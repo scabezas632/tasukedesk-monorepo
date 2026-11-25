@@ -18,12 +18,14 @@
   - Nunca ve el correo ni el teléfono del contacto: [ADR-0057](0057-lectura-de-contactos-en-el-panel.md) §3 se mantiene
     (solo los miembros del equipo dueño). Un `VIEWER` nunca pertenece a un equipo (un miembro de equipo sigue necesitando
     al menos `AGENT`), así que nunca está en el equipo dueño (§2, §4).
-  - Ve **todos** los tickets del producto, sin cartera por empresa; una cartera sería un ADR futuro (§2).
+  - Ve **todos** los tickets del producto, sin cartera por empresa. No es seguro que una cartera haga falta: queda fuera
+    de alcance y, si se pide, sería un ADR futuro (§2).
+  - Descarga los adjuntos de los mensajes que ve, como un `AGENT` (§2).
   - En los clientes MCP (Slackbot y Claude, [ADR-0077](0077-servidor-mcp-de-solo-lectura-para-slackbot.md) y
     [ADR-0103](0103-servidor-mcp-para-varios-clientes.md)) es un agente más: las mismas herramientas, las mismas reglas
     de salida y los mismos interruptores por organización; si se acepta
     [ADR-0104](0104-conversacion-publica-en-los-clientes-mcp.md) (Propuesta), aplica igual. Nuevo **para todos los
-    agentes**: `search_tickets` suma dos filtros, la empresa y el correo del contacto por coincidencia **exacta**
+    agentes**: `search_tickets` suma dos filtros, la empresa (por su id o por su nombre exacto) y el correo del contacto por coincidencia **exacta**
     normalizada, que nunca se devuelve ni se registra (§6).
   - Bandeja: sí, en solo lectura (vistas y filtros, sin acciones por fila; «Asignadas a mí» no aplica). Informes: los
     gobierna el `reportMinimumRole` del producto ([ADR-0089](0089-metricas-csat-en-analytics-y-visibilidad-del-informe.md)),
@@ -107,7 +109,7 @@ ADR-0091, ADR-0118, ADR-0110). Un rol nuevo por debajo de `AGENT` obliga a separ
   mostrar un ticket que solo trae ids ([ADR-0038](0038-lectura-de-la-configuracion-para-los-miembros-de-un-producto.md)
   §1 y §3). Lo que ADR-0038 §2 reserva a los administradores (`customerIdentity`, por ejemplo) sigue reservado.
 - **Los contactos y las empresas**, con la proyección sin correo ni teléfono (§4).
-- Los adjuntos de los mensajes que ve: queda abierto si los descarga (pregunta abierta 1).
+- **Los adjuntos de los mensajes que ve**, que descarga como un `AGENT`. No sube adjuntos (§3).
 
 ### 3. Qué nunca hace
 
@@ -161,7 +163,10 @@ código de error de la acción, nunca un dato nuevo sobre el ticket.
   Si se acepta [ADR-0104](0104-conversacion-publica-en-los-clientes-mcp.md), que hoy es una propuesta, aplica igual que a
   cualquier agente. `list_my_escalations` no le devuelve filas, porque no tiene equipos.
 - **Nuevo para todos los agentes** (modifica ADR-0077 §2): `search_tickets` suma dos filtros.
-  - **Empresa:** los tickets cuyo cliente está vinculado a esa empresa (`ListTickets` ya filtra por `companyId`).
+  - **Empresa, por su id o por su nombre exacto:** los tickets cuyo cliente está vinculado a esa empresa (`ListTickets`
+    ya filtra por `companyId`). El nombre se compara como en la unicidad del registro de empresas
+    ([ADR-0032](0032-contactos-resolucion-y-administracion.md)), sin coincidencia parcial; un nombre o un id que no
+    existe da la misma respuesta vacía que una empresa sin tickets visibles.
   - **Correo del contacto, por coincidencia exacta:** Tasuke normaliza el correo como lo hace la resolución de contactos
     ([ADR-0032](0032-contactos-resolucion-y-administracion.md)), busca el contacto de la organización con ese correo y
     filtra sus tickets (`ListTickets` ya filtra por `contactId`). No hay coincidencia parcial ni por prefijo.
@@ -194,7 +199,7 @@ código de error de la acción, nunca un dato nuevo sobre el ticket.
   privilegio de ADR-0017. Para encontrar los tickets de un cliente basta el filtro por correo exacto de §6, que no lo
   devuelve. Se descartó.
 - **Cartera por empresa** (cada Lector ve solo las empresas que acompaña): más fino, pero agrega un modelo de asignación de
-  empresas a personas que nadie pidió todavía. Queda para un ADR futuro (pregunta abierta 2).
+  empresas a personas que nadie pidió todavía. No es seguro que haga falta; si se pide, sería un ADR futuro.
 - **Filtros de empresa y correo en `search_tickets` solo para el Lector:** dos comportamientos de la misma herramienta según
   el rol, sin beneficio de seguridad, porque los filtros solo quitan tickets. Se dan a todos los agentes.
 - **Llamarlo «Observador» o «Customer Success»:** «Customer Success» ata el rol a un equipo y a un uso; «Observador» suena a
@@ -262,8 +267,6 @@ código de error de la acción, nunca un dato nuevo sobre el ticket.
 
 ## Preguntas abiertas
 
-1. **Adjuntos:** si un `VIEWER` descarga los adjuntos de los mensajes que ve. No está decidido.
-2. **Cartera por empresa:** si más adelante hace falta que un Lector vea solo las empresas que acompaña. Sería un ADR
-   propio.
-3. **Cómo se nombra la empresa en `search_tickets`:** por su id, por su nombre exacto en el registro o por los dos. No
-   está decidido.
+Ninguna. El dueño del producto respondió las tres del borrador el 2026-11-25: el Lector descarga adjuntos, la cartera
+por empresa queda fuera de alcance porque no es seguro que haga falta, y el filtro de empresa acepta el id y el nombre
+exacto.

@@ -64,8 +64,8 @@ entonces ningún agente tiene ese rol.
 ¹ Además deben cumplirse las condiciones de la transición en el flujo de trabajo (rol mínimo, solo la
 persona asignada, equipos permitidos). Ningún rol se salta esas condiciones.
 ² Cualquier agente que pertenezca al menos a un equipo, en cualquier producto.
-⁸ El Lector lee las notas internas y la conversación completa, pero no escribe nada. Si descarga los adjuntos de los
-mensajes que ve está por decidir (ADR-0121, pregunta abierta 1).
+⁸ El Lector lee las notas internas y la conversación completa, pero no escribe nada. Descarga los adjuntos de los
+mensajes que ve, pero no sube ninguno.
 
 ## Derivaciones
 
