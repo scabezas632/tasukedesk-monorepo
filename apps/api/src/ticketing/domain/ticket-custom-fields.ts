@@ -81,6 +81,11 @@ export interface CustomFieldFormEntry {
   readonly checked?: CheckedCustomFieldValue;
   /** ADR-0118 §8, a CONTEXT field only: the value the request's context keeps for it (declared, through the channel of its trust, of its type). */
   readonly context?: Extract<CheckedCustomFieldValue, { readonly ok: true }>;
+  /**
+   * ADR-0120 §5 «Unificar»: the ids of the fields unified with this one, under which a ticket may hold its value: the organization field a product's field is being
+   * unified into (a ticket the task already rewrote), or the product's fields merged into this organization field (a ticket it has not rewritten yet).
+   */
+  readonly unifiedFieldIds?: readonly string[];
 }
 
 export interface CustomFieldForm {
@@ -116,15 +121,16 @@ function isAvailable(entry: CustomFieldFormEntry | undefined, editor: CustomFiel
 }
 
 /**
- * Where the ticket keeps the value of a field: by its id, else by its key without regard to letter case. A key is unique in a product's catalog, so a value of the
- * same key under another id is the field's own one the ADR-0120 §5 unification already rewrote into the organization field while the form still offers the
- * product's field: an edit replaces or clears it in place instead of leaving two values of one key.
+ * Where the ticket keeps the value of a field: by its id, else, during or after an ADR-0120 §5 unification, by the id of a field unified with it
+ * (`unifiedFieldIds`) of the same key without regard to letter case and of the same type: the field's own value under the other id, which an edit replaces or
+ * clears in place instead of leaving two values of one key. A value of the same key under any other id (an orphan of an unrelated field) is never taken.
  */
 function indexOfFieldValue(values: readonly TicketCustomFieldValue[], entry: CustomFieldFormEntry): number {
   const byId = values.findIndex((v) => v.fieldId === entry.fieldId);
-  if (byId !== -1) return byId;
+  if (byId !== -1 || entry.unifiedFieldIds === undefined || entry.unifiedFieldIds.length === 0) return byId;
+  const unified = new Set(entry.unifiedFieldIds);
   const key = entry.key.toLowerCase();
-  return values.findIndex((v) => v.key.toLowerCase() === key);
+  return values.findIndex((v) => unified.has(v.fieldId) && v.key.toLowerCase() === key && (v.type === undefined || v.type === entry.type));
 }
 
 /** A list value or label is copied, so the aggregate never shares an array. */
