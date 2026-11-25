@@ -1,3 +1,4 @@
+import { MCP_OAUTH_SCOPES } from '@tasuke/contracts';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import type { AppLogger, LogFields } from '../../../shared/application/app-logger.js';
 import type { RateLimiter } from '../../../shared/application/rate-limiter.js';
@@ -64,6 +65,12 @@ export type McpOAuthAuthentication =
 
 export type McpOAuthDecision = McpOAuthRefusal | { readonly kind: 'unknown-host' } | { readonly kind: 'admitted'; readonly text: string; readonly ctx: McpCallContext };
 
+/**
+ * The scopes the 401 challenge names: `mcp:tickets` and every content scope of this build (ADR-0104 §5), so the first consent asks for the content scopes. One
+ * fixed list for every organization, never what it allowed: the uniform 401 of ADR-0103 §8 reveals neither which organizations exist nor what they enabled.
+ */
+const CHALLENGE_SCOPES = MCP_OAUTH_SCOPES.join(' ');
+
 /** RFC 6750 §2.1: `Bearer` (any letter case) and the token, nothing else. */
 const BEARER = /^Bearer +([A-Za-z0-9\-._~+/]+=*)$/i;
 
@@ -110,7 +117,7 @@ export class McpOAuthGate {
     const metadata = mcpProtectedResourceMetadataOf(named.origin);
     const unauthorized = (code: string, fields: LogFields = {}): McpOAuthRefusal => {
       this.refusal(code, fields);
-      return refused(401, McpOAuthRpcError.UNAUTHORIZED, 'Unauthorized', { 'WWW-Authenticate': `Bearer resource_metadata="${metadata}", scope="${MCP_TICKETS_SCOPE}"` });
+      return refused(401, McpOAuthRpcError.UNAUTHORIZED, 'Unauthorized', { 'WWW-Authenticate': `Bearer resource_metadata="${metadata}", scope="${CHALLENGE_SCOPES}"` });
     };
 
     const token = BEARER.exec(request.authorization ?? '')?.[1];

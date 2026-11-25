@@ -20,7 +20,7 @@ import { OidcTestProvider } from './support/oidc-test-provider.js';
 const ORIGIN = 'https://acme.desk.example.com';
 const ISSUER = 'https://login.acme.example.com';
 const PRM = `${ORIGIN}/.well-known/oauth-protected-resource/v1/mcp`;
-const CHALLENGE = `Bearer resource_metadata="${PRM}", scope="mcp:tickets"`;
+const CHALLENGE = `Bearer resource_metadata="${PRM}", scope="mcp:tickets mcp:conversation mcp:internal-notes"`; // ADR-0103 §8: one fixed list for every organization
 const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
 const sealing = { keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', key: randomBytes(32) }] } };
 

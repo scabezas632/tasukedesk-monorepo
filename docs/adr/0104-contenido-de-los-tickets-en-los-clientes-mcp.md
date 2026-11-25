@@ -255,6 +255,10 @@ cliente los descubra antes de buscar en lugar de adivinarlos.
   - **Visibilidad en `tools/list`:** cada herramienta nueva se lista solo cuando el cliente tiene al menos uno de sus
     permisos **y** al menos uno de los productos del agente tiene encendido ese tipo; `list_ticket_fields`, con
     `ticketData`. Los filtros de datos del ticket de `search_tickets` siguen la misma regla.
+  - **Primer consentimiento:** el `401` sin token nombra siempre la misma lista fija, `mcp:tickets` y todos los alcances
+    de contenido que existen, igual para toda organización (ADR-0103 §8), para que el primer consentimiento pida los
+    alcances de contenido; un alcance otorgado para un tipo que la organización no permite responde el mismo texto
+    fijo de «no disponible».
   - **Casos de uso:** leen con la vista del agente de `GetTicket` (mensajes filtrados a los tipos permitidos) y de la
     derivación, del lado de ticketing y de derivaciones, nunca en el adaptador; la política comprueba en el orden de
     arriba.
