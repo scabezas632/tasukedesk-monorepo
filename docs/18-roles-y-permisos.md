@@ -107,6 +107,7 @@ diálogo ni las colas de los equipos, y no es asignable.
 | Casilla de correo por defecto (sin producto) | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Grupos de productos: crearlos, renombrarlos y eliminarlos; sus miembros, su identidad de clientes, sus alias y su apariencia ⁷ | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Ver los alias de los grupos que apuntan al producto (condición de alias de las reglas, filtros de los informes) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| Contenido de los tickets para los asistentes de IA (cuatro interruptores, [ADR-0104](adr/0104-contenido-de-los-tickets-en-los-clientes-mcp.md)) | ❌ | ❌ | ❌ | Si la organización lo permite ¹¹ | ✅ ¹¹ |
 
 ³ Algunas pantallas de configuración se pueden leer sin rol en el producto; las de trabajo diario no.
 
@@ -118,6 +119,12 @@ sus temas, cualquier rol en ese producto.
 otros productos se usan: eso solo lo ve el administrador de la organización. En un campo de la organización,
 el producto decide el orden, la regla por tema, la condición, si lo ve el cliente y si se comparte con las
 integraciones; el nombre, la ayuda y las opciones son de la organización.
+
+¹¹ El administrador de la organización los enciende o apaga en cualquier producto, aunque no sea miembro:
+es una excepción a la regla de que no opera los productos, porque autoriza una salida de datos de la
+organización hacia un tercero. El Administrador del producto los ve siempre, pero solo los cambia en sus
+productos mientras la organización lo permite; si la organización lo retira, los interruptores quedan
+como están.
 
 ### Respuestas rápidas
 
@@ -169,6 +176,8 @@ Los filtros por grupo de productos y por alias no cambian quién ve un reporte: 
 | Importar desde Zendesk | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Motor de búsqueda de tickets | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Retención de adjuntos y contenido en integraciones | ❌ | ❌ | ❌ | Solo ver | ✅ |
+| Asistentes de IA: habilitarlos y sus permisos de contenido ([ADR-0104](adr/0104-contenido-de-los-tickets-en-los-clientes-mcp.md)) | ❌ | ❌ | ❌ | Solo ver | ✅ |
+| Permitir que el administrador de cada producto encienda el contenido de sus productos para los asistentes de IA | ❌ | ❌ | ❌ | Solo ver | ✅ |
 | Estado de la instalación y primeros pasos | ❌ | ❌ | ❌ | ❌ | ✅ |
 
 ⁶ Nadie puede cambiar su propia cuenta (roles, administración, desactivación): lo hace otro

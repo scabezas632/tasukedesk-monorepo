@@ -56,6 +56,13 @@ describe('the AI assistants of the organization', () => {
     expect(call?.body).toEqual({ clients: [{ client: 'slackbot' }] });
   });
 
+  it('passes the content permissions of each client to the API (ADR-0104 §7)', async () => {
+    api.stub('PUT', '/v1/mcp-clients', { status: 200, body: view });
+    const body = { clients: [{ client: 'claude', conversation: true, internalNotes: false, escalationDialogue: true, ticketData: false }] };
+    expect((await mutate(jar, 'PUT', '/api/mcp-clients', body)).status).toBe(200);
+    expect(callTo('PUT', '/v1/mcp-clients')?.body).toEqual(body);
+  });
+
   it('leaves which clients exist to the API: an id it does not know yet still reaches it', async () => {
     api.stub('PUT', '/v1/mcp-clients', { status: 422, code: 'VALIDATION_FAILED' });
     const response = await mutate(jar, 'PUT', '/api/mcp-clients', { clients: [{ client: 'claude' }] });
@@ -67,7 +74,8 @@ describe('the AI assistants of the organization', () => {
     ['no list', {}],
     ['a client as a bare name', { clients: ['slackbot'] }],
     ['a client id that is not one', { clients: [{ client: 'Slack Bot' }] }],
-    ['a flag on a client', { clients: [{ client: 'slackbot', conversation: true }] }],
+    ['a content permission that is not a flag', { clients: [{ client: 'slackbot', conversation: 'yes' }] }],
+    ['a content kind ADR-0104 does not have', { clients: [{ client: 'slackbot', attachments: true }] }],
     ['a field it does not know', { clients: [], tenantId: 'acme' }],
   ])('refuses %s before it reaches the API', async (_label, body) => {
     const response = await mutate(jar, 'PUT', '/api/mcp-clients', body);
@@ -87,10 +95,70 @@ describe('the AI assistants of the organization', () => {
   });
 });
 
+const PRODUCT = '00000000-0000-7000-8000-0000000000a1';
+const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false };
+
+describe('the MCP content delegation of the organization (ADR-0104 §7)', () => {
+  it('reads and sets the flag through the API as the agent', async () => {
+    api.stub('GET', '/v1/mcp-content-delegation', { status: 200, body: { productAdminsMayConfigure: false, updatedAt: null } });
+    expect(await (await send(jar, '/api/mcp-content-delegation')).json()).toEqual({ productAdminsMayConfigure: false, updatedAt: null });
+
+    api.stub('PUT', '/v1/mcp-content-delegation', { status: 200, body: { productAdminsMayConfigure: true, updatedAt: '2026-11-25T10:00:00.000Z' } });
+    const response = await mutate(jar, 'PUT', '/api/mcp-content-delegation', { productAdminsMayConfigure: true });
+    expect([response.status, await response.json()]).toEqual([200, { productAdminsMayConfigure: true, updatedAt: '2026-11-25T10:00:00.000Z' }]);
+    expect(callTo('PUT', '/v1/mcp-content-delegation')?.body).toEqual({ productAdminsMayConfigure: true });
+  });
+
+  it.each([
+    ['no flag', {}],
+    ['a flag that is not a boolean', { productAdminsMayConfigure: 'yes' }],
+    ['a field it does not know', { productAdminsMayConfigure: true, productId: PRODUCT }],
+  ])('refuses %s before it reaches the API', async (_label, body) => {
+    expect((await mutate(jar, 'PUT', '/api/mcp-content-delegation', body)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+});
+
+describe('the MCP content switches of a product (ADR-0104 §7)', () => {
+  it('reads and sets the four switches through the API as the agent, answering 204 to a change', async () => {
+    api.stub('GET', `/v1/products/${PRODUCT}/mcp-content`, { status: 200, body: { ...OFF, mayConfigure: true } });
+    expect(await (await send(jar, `/api/products/${PRODUCT}/mcp-content`)).json()).toEqual({ ...OFF, mayConfigure: true });
+
+    api.stub('PUT', `/v1/products/${PRODUCT}/mcp-content`, { status: 204 });
+    const response = await mutate(jar, 'PUT', `/api/products/${PRODUCT}/mcp-content`, { ...OFF, internalNotes: true });
+    expect(response.status).toBe(204);
+    expect(callTo('PUT', `/v1/products/${PRODUCT}/mcp-content`)?.body).toEqual({ ...OFF, internalNotes: true });
+  });
+
+  it('forwards a 403 of the API: who may change them is the API\'s to say', async () => {
+    api.stub('PUT', `/v1/products/${PRODUCT}/mcp-content`, { status: 403, code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' });
+    const response = await mutate(jar, 'PUT', `/api/products/${PRODUCT}/mcp-content`, OFF);
+    expect([response.status, await response.json()]).toMatchObject([403, { data: { code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' } }]);
+  });
+
+  it.each([
+    ['a missing kind', { conversation: true }],
+    ['a switch that is not a boolean', { ...OFF, ticketData: 'yes' }],
+    ['a field it does not know', { ...OFF, mayConfigure: true }],
+  ])('refuses %s before it reaches the API', async (_label, body) => {
+    expect((await mutate(jar, 'PUT', `/api/products/${PRODUCT}/mcp-content`, body)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('refuses a product id that is not one before it reaches the API', async () => {
+    expect((await send(jar, '/api/products/not-an-id/mcp-content')).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+});
+
 describe('without a session', () => {
   it.each([
     ['GET', '/api/mcp-clients'],
     ['PUT', '/api/mcp-clients'],
+    ['GET', '/api/mcp-content-delegation'],
+    ['PUT', '/api/mcp-content-delegation'],
+    ['GET', `/api/products/${PRODUCT}/mcp-content`],
+    ['PUT', `/api/products/${PRODUCT}/mcp-content`],
   ])('%s %s answers 401 and asks nothing of the API', async (method, path) => {
     const response = await fetch(path, { method, headers: method === 'GET' ? {} : { origin: panelOrigin(), 'x-tasuke-csrf': '1' } });
     expect(response.status).toBe(401);

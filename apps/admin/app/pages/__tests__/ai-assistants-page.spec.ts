@@ -9,8 +9,9 @@ import AiAssistantPage from '../platform/ai-assistants/[client].vue';
 
 /** «Asistentes de IA» outside Nuxt (ADR-0103 §6): who sees it, what it asks of the BFF, and how a client is enabled and disabled from its page. */
 type Standing = { client: string; enabled: boolean; available: boolean; unavailableReason: 'SLACK_NOT_CONNECTED' | 'SLACK_SIGNING_SECRET_MISSING' | null };
+const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false };
 interface View {
-  clients: { client: string }[];
+  clients: ({ client: string } & Partial<typeof OFF>)[];
   updatedAt: string | null;
   catalog: Standing[];
 }
@@ -26,6 +27,9 @@ let saveFails: string | undefined;
 let agent: { platformAdmin: boolean; memberships: { productId: string; role: string }[] };
 let selfHosted: boolean;
 let route: { params: Record<string, string> };
+let delegation: { productAdminsMayConfigure: boolean; updatedAt: string | null };
+let productContent: typeof OFF & { mayConfigure: boolean };
+const PRODUCT = '00000000-0000-7000-8000-0000000000p1';
 
 beforeEach(() => {
   view = viewOf(false, true);
@@ -33,15 +37,27 @@ beforeEach(() => {
   agent = { platformAdmin: true, memberships: [] };
   selfHosted = true;
   route = { params: { client: 'slackbot' } };
+  delegation = { productAdminsMayConfigure: false, updatedAt: null };
+  productContent = { ...OFF, mayConfigure: true };
   toasts.value = [];
-  api = vi.fn((url: string, options?: { method?: string; body?: { clients: { client: string }[] } }) => {
+  api = vi.fn((url: string, options?: { method?: string; body?: Record<string, unknown> & { clients?: View['clients'] } }) => {
     if (url === '/api/mcp-clients' && options?.method === 'PUT') {
       if (saveFails !== undefined) return Promise.reject(Object.assign(new Error('refused'), { data: { data: { code: saveFails } } }));
-      const enabled = (options.body?.clients ?? []).some((entry) => entry.client === 'slackbot');
-      view = viewOf(enabled, view.catalog[0]?.available ?? true);
+      const entry = (options.body?.clients ?? []).find((chosen) => chosen.client === 'slackbot');
+      view = { ...viewOf(entry !== undefined, view.catalog[0]?.available ?? true), clients: entry === undefined ? [] : [entry] };
       return Promise.resolve(view);
     }
     if (url === '/api/mcp-clients') return Promise.resolve(view);
+    if (url === '/api/mcp-content-delegation' && options?.method === 'PUT') {
+      delegation = { productAdminsMayConfigure: options.body?.['productAdminsMayConfigure'] === true, updatedAt: '2026-11-25T10:00:00.000Z' };
+      return Promise.resolve(delegation);
+    }
+    if (url === '/api/mcp-content-delegation') return Promise.resolve(delegation);
+    if (url === `/api/products/${PRODUCT}/mcp-content` && options?.method === 'PUT') {
+      productContent = { ...(options.body as typeof OFF), mayConfigure: true };
+      return Promise.resolve(undefined);
+    }
+    if (url === `/api/products/${PRODUCT}/mcp-content`) return Promise.resolve(productContent);
     return Promise.reject(new Error(`unexpected ${url}`));
   });
   Object.assign(globalThis, {
@@ -59,6 +75,7 @@ beforeEach(() => {
       selfHosted: ref(selfHosted),
       mcpUrl: ref('https://acme.desk.example/v1/mcp'),
       organizationPending: ref(false),
+      productList: ref([{ id: PRODUCT, name: 'iBuilder', prefix: 'IBU' }]),
     }),
     useAsyncData: (_key: string, handler: () => Promise<unknown>, options: { watch?: unknown[] } = {}) => {
       const data = ref<unknown>(null);
@@ -154,7 +171,7 @@ describe('the page of one AI assistant', () => {
     await wrapper.get('[data-part="assistant-accept"]').trigger('click');
     await flushPromises();
 
-    expect(puts()).toEqual([['/api/mcp-clients', { method: 'PUT', body: { clients: [{ client: 'slackbot' }] } }]]);
+    expect(puts()).toEqual([['/api/mcp-clients', { method: 'PUT', body: { clients: [{ client: 'slackbot', ...OFF }] } }]]);
     expect(wrapper.get('[data-part="state-word"]').text()).toBe('Habilitado');
     expect(toasts.value.at(-1)).toMatchObject({ kind: 'success', message: 'Slackbot quedó habilitado.' });
     wrapper.unmount();
@@ -212,6 +229,58 @@ describe('the page of one AI assistant', () => {
 
     expect(wrapper.get('[data-part="assistant-not-found"]').text()).toContain('No encontramos este asistente');
     expect(wrapper.find('[data-part="assistant-panel"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+/** ADR-0104 §7, §8 on the pages of «Asistentes de IA»: the content permissions of a client, the delegation flag and the switches of every product. */
+describe('the MCP content on «Asistentes de IA»', () => {
+  it('lets the organization administrator turn on a content permission of an enabled client after its warning, keeping the whole list', async () => {
+    view = { ...viewOf(true, true), clients: [{ client: 'slackbot', ...OFF }] };
+    const wrapper = mountClient();
+    await flushPromises();
+
+    await wrapper.get<HTMLInputElement>('[data-part="assistant-content-escalationDialogue"] input[type="checkbox"]').setValue(true);
+    expect(wrapper.get('[data-part="mcp-content-warning"]').text()).toContain('Slack Connect');
+    await wrapper.get('[data-part="mcp-content-accept"]').trigger('click');
+    await flushPromises();
+
+    expect(puts()).toEqual([['/api/mcp-clients', { method: 'PUT', body: { clients: [{ client: 'slackbot', ...OFF, escalationDialogue: true }] } }]]);
+    expect(wrapper.get<HTMLInputElement>('[data-part="assistant-content-escalationDialogue"] input[type="checkbox"]').element.checked).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('shows no content permissions for a client that is not enabled', async () => {
+    const wrapper = mountClient();
+    await flushPromises();
+
+    expect(wrapper.find('[data-part="assistant-content"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('lets the organization administrator delegate the switches to the product administrators', async () => {
+    const wrapper = mountCatalog();
+    await flushPromises();
+
+    await wrapper.get('[data-part="mcp-content-delegation-switch"] button[role="switch"]').trigger('click');
+    await flushPromises();
+
+    expect(puts()).toEqual([['/api/mcp-content-delegation', { method: 'PUT', body: { productAdminsMayConfigure: true } }]]);
+    expect(wrapper.get('[data-part="mcp-content-delegation-switch"] button[role="switch"]').attributes('aria-checked')).toBe('true');
+    wrapper.unmount();
+  });
+
+  it('lists every product with its switches for the organization administrator, and turns one on after its warning', async () => {
+    const wrapper = mountCatalog();
+    await flushPromises();
+
+    expect(wrapper.get('[data-part="product-mcp-content"]').text()).toContain('iBuilder');
+    await wrapper.get('[data-part="product-mcp-content-ticketData"] button[role="switch"]').trigger('click');
+    await wrapper.get('[data-part="mcp-content-accept"]').trigger('click');
+    await flushPromises();
+
+    expect(puts()).toEqual([[`/api/products/${PRODUCT}/mcp-content`, { method: 'PUT', body: { ...OFF, ticketData: true } }]]);
+    expect(wrapper.get('[data-part="product-mcp-content-ticketData"] button[role="switch"]').attributes('aria-checked')).toBe('true');
     wrapper.unmount();
   });
 });

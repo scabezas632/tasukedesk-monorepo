@@ -5024,6 +5024,67 @@
     "mcpUrl": {
       "label": "MCP server address",
       "hint": "Share it with the agents: each one adds it to their {client}."
+    },
+    "content": {
+      "title": "Ticket content",
+      "description": "Besides the facts, what {client} may receive from the tickets each agent can see. Each kind leaves only from the products that also turn it on.",
+      "kinds": {
+        "conversation": {
+          "label": "Public conversation",
+          "hint": "The public messages: the customer's, the delivered replies and the imported public ones."
+        },
+        "internalNotes": {
+          "label": "Internal notes",
+          "hint": "The internal notes of the ticket, including those of automations and the imported ones."
+        },
+        "escalationDialogue": {
+          "label": "Escalation dialogue",
+          "hint": "The reason, questions, answers and closing texts of escalations, including those that come from Linear."
+        },
+        "ticketData": {
+          "label": "Ticket data",
+          "hint": "The tags of the ticket and of the company, and the values of the custom fields shared with integrations."
+        }
+      },
+      "warning": {
+        "title": "{kind} reaches third parties: {provider}",
+        "conversation": "The text the customer wrote and the replies are processed by {provider}'s AI, and not by Tasuke Desk's local AI.",
+        "internalNotes": "The internal work of the help desk is processed by {provider}'s AI, and not by Tasuke Desk's local AI.",
+        "escalationDialogue": "The internal work of the help desk and of the escalation teams is processed by {provider}'s AI, and not by Tasuke Desk's local AI.",
+        "ticketData": "The tags and the field values, which may hold personal data in a text field, are processed by {provider}'s AI, and not by Tasuke Desk's local AI.",
+        "slackChannel": "The answer of {client} may end up in a Slack channel.",
+        "externalChannel": "The question and the answer may happen in an external Slack channel (Slack Connect) shared with another company: Tasuke Desk does not know the channel, and internal content may be seen by people of that company.",
+        "retention": "How long {provider} keeps it is not verified. Your acceptance will be recorded.",
+        "accept": "Accept and enable",
+        "cancel": "Cancel"
+      },
+      "toast": {
+        "saved": "The content permissions of {client} were saved."
+      }
+    },
+    "delegation": {
+      "title": "Who turns on the content of each product",
+      "label": "Let the administrator of each product turn on the content of their products",
+      "hint": "If you withdraw it, the products that already have content turned on stay as they are; only who may change them changes.",
+      "toast": {
+        "on": "Product administrators can now turn on the content of their products.",
+        "off": "Only you can turn on the content of the products."
+      }
+    },
+    "products": {
+      "title": "Content of each product",
+      "description": "As the organization's administrator you can turn on the content of any product, even without being a member.",
+      "empty": "The organization has no products yet."
+    },
+    "productContent": {
+      "title": "Content for AI assistants",
+      "description": "Which content of the tickets of {product} the organization's AI assistants may receive. Each kind reaches only the assistants that also have its permission.",
+      "readOnly": "Only the organization's administrator can change these switches.",
+      "clients": "Received by: {clients}.",
+      "noClients": "No assistant has this permission yet: turning it on has no effect until the organization gives it to one.",
+      "toast": {
+        "saved": "The content for AI assistants of {product} was saved."
+      }
     }
   },
   "firstSteps": {

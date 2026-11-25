@@ -1,4 +1,6 @@
 import type { McpClientStanding, McpClients } from '@tasuke/sdk';
+import { contentOf, NO_MCP_CONTENT } from './mcp-content';
+import type { McpContentFlags, McpContentKind } from './mcp-content';
 
 /** ADR-0103 §6: the page of «Asistentes de IA» and the page of each client, deep-linkable. */
 export const AI_ASSISTANTS_ADDRESS = '/platform/ai-assistants';
@@ -24,10 +26,23 @@ export function aiAssistantDisplayState(standing: McpClientStanding): AiAssistan
   return standing.available ? 'disabled' : 'unavailable';
 }
 
-/** The whole list of enabled clients after enabling or disabling one: the API takes the whole list, each client once. */
-export function clientsAfter(view: McpClients, client: string, enabled: boolean): Array<{ client: string }> {
-  const others = view.clients.filter((entry) => entry.client !== client).map((entry) => ({ client: entry.client }));
-  return enabled ? [...others, { client }] : others;
+/** One client as the API takes it in the whole list: its id and its four content permissions (ADR-0104 §7). */
+export type McpClientChoice = { client: string } & McpContentFlags;
+
+const choiceOf = (entry: Pick<McpClients['clients'][number], 'client'> & Partial<McpContentFlags>): McpClientChoice => ({ client: entry.client, ...contentOf(entry) });
+
+/**
+ * The whole list of enabled clients after enabling or disabling one: the API takes the whole list, each client once, so the others keep their content
+ * permissions; a client enabled now starts with every kind off.
+ */
+export function clientsAfter(view: Pick<McpClients, 'clients'>, client: string, enabled: boolean): McpClientChoice[] {
+  const others = view.clients.filter((entry) => entry.client !== client).map(choiceOf);
+  return enabled ? [...others, { client, ...NO_MCP_CONTENT }] : others;
+}
+
+/** The whole list after one content permission of one enabled client changes (ADR-0104 §7); every other client and kind stays as it was. */
+export function permissionsAfter(view: Pick<McpClients, 'clients'>, client: string, kind: McpContentKind, value: boolean): McpClientChoice[] {
+  return view.clients.map((entry) => (entry.client === client ? { ...choiceOf(entry), [kind]: value } : choiceOf(entry)));
 }
 
 /**

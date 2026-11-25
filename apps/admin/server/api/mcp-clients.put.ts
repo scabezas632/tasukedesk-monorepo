@@ -1,10 +1,13 @@
 import { z } from 'zod';
 
+/** ADR-0104 §7: the four kinds of ticket content a client may receive, each optional (left out: off). */
+const contentPermissions = { conversation: z.boolean().optional(), internalNotes: z.boolean().optional(), escalationDialogue: z.boolean().optional(), ticketData: z.boolean().optional() };
+
 /**
- * The whole list of enabled clients, each by its id, and nothing else. Which ids exist, whether one can be enabled (Slackbot needs Slack) and who may change it
+ * The whole list of enabled clients, each by its id with its content permissions, and nothing else. Which ids exist, whether one can be enabled (Slackbot needs Slack) and who may change it
  * (the organization administrator) are the API's to say (golden rule 9): a client the API adds needs no change here.
  */
-const configureMcpClientsBody = z.object({ clients: z.array(z.object({ client: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/) }).strict()).max(16) }).strict();
+const configureMcpClientsBody = z.object({ clients: z.array(z.object({ client: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/), ...contentPermissions }).strict()).max(16) }).strict();
 
 /** ADR-0103 §6: replaces the AI assistants the organization enables. Both install modes; the API audits the change. */
 export default defineEventHandler(async (event) => {

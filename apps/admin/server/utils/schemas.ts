@@ -544,6 +544,10 @@ export const relatedTicketParams = z.object({ id: uuid, relatedId: uuid });
  * interlocutor's message to the other product (§5). Shape only: which products take requests, which topics are active and who is the interlocutor are the API's to decide.
  */
 export const internalRequestSettingsBody = z.object({ receivesInternalRequests: z.boolean() }).strict();
+/** ADR-0104 §7: the four MCP content switches of a product, all of them. Who may change them is the API's to say. */
+export const productMcpContentBody = z.object({ conversation: z.boolean(), internalNotes: z.boolean(), escalationDialogue: z.boolean(), ticketData: z.boolean() }).strict();
+/** ADR-0104 §7: whether a PRODUCT_ADMIN may turn the MCP content of their own products on and off. */
+export const mcpContentDelegationBody = z.object({ productAdminsMayConfigure: z.boolean() }).strict();
 export const openInternalRequestBody = z.object({ targetProductId: uuid, subject: freeText(200), description: freeText(20_000), topicId: uuid.optional() }).strict();
 export const internalRequestReplyBody = z.object({ body: freeText(20_000) }).strict();
 export const dependencyParams = z.object({ id: uuid, dependentId: uuid });

@@ -5024,6 +5024,67 @@
     "mcpUrl": {
       "label": "Dirección del servidor MCP",
       "hint": "Compártela con los agentes: cada uno la agrega en su {client}."
+    },
+    "content": {
+      "title": "Contenido de los tickets",
+      "description": "Además de los hechos, lo que {client} puede recibir de los tickets que cada agente puede ver. Cada tipo sale solo de los productos que también lo tienen encendido.",
+      "kinds": {
+        "conversation": {
+          "label": "Conversación pública",
+          "hint": "Los mensajes públicos: los del cliente, las respuestas entregadas y los públicos importados."
+        },
+        "internalNotes": {
+          "label": "Notas internas",
+          "hint": "Las notas internas del ticket, también las de las automatizaciones y las importadas."
+        },
+        "escalationDialogue": {
+          "label": "Diálogo de la derivación",
+          "hint": "El motivo, las preguntas, las respuestas y los textos de cierre de las derivaciones, también los que vienen de Linear."
+        },
+        "ticketData": {
+          "label": "Datos del ticket",
+          "hint": "Las etiquetas del ticket y de la empresa, y los valores de los campos personalizados compartidos con las integraciones."
+        }
+      },
+      "warning": {
+        "title": "{kind} llega a terceros: {provider}",
+        "conversation": "El texto que escribió el cliente y las respuestas los procesa la IA de {provider}, y no la IA local de Tasuke Desk.",
+        "internalNotes": "El trabajo interno de la mesa de ayuda lo procesa la IA de {provider}, y no la IA local de Tasuke Desk.",
+        "escalationDialogue": "El trabajo interno de la mesa de ayuda y de los equipos de las derivaciones lo procesa la IA de {provider}, y no la IA local de Tasuke Desk.",
+        "ticketData": "Las etiquetas y los valores de los campos, que pueden traer datos personales en un campo de texto, los procesa la IA de {provider}, y no la IA local de Tasuke Desk.",
+        "slackChannel": "La respuesta de {client} puede terminar en un canal de Slack.",
+        "externalChannel": "La pregunta y la respuesta pueden ocurrir en un canal external de Slack (Slack Connect) compartido con otra empresa: Tasuke Desk no conoce el canal, y lo interno puede quedar a la vista de personas de esa empresa.",
+        "retention": "No está verificado cuánto tiempo lo conserva {provider}. Quedará registrado que lo aceptaste.",
+        "accept": "Aceptar y habilitar",
+        "cancel": "Cancelar"
+      },
+      "toast": {
+        "saved": "Los permisos de contenido de {client} quedaron guardados."
+      }
+    },
+    "delegation": {
+      "title": "Quién enciende el contenido de cada producto",
+      "label": "Permitir que el administrador de cada producto encienda el contenido de sus productos",
+      "hint": "Si lo retiras, los productos que ya tienen contenido encendido quedan como están; solo cambia quién puede cambiarlos.",
+      "toast": {
+        "on": "Los administradores de producto ya pueden encender el contenido de sus productos.",
+        "off": "Solo tú puedes encender el contenido de los productos."
+      }
+    },
+    "products": {
+      "title": "Contenido de cada producto",
+      "description": "Como administrador de la organización puedes encender el contenido de cualquier producto, aunque no seas miembro.",
+      "empty": "La organización todavía no tiene productos."
+    },
+    "productContent": {
+      "title": "Contenido para los asistentes de IA",
+      "description": "Qué contenido de los tickets de {product} pueden recibir los asistentes de IA de la organización. Cada tipo llega solo a los asistentes que también tienen su permiso.",
+      "readOnly": "Solo el administrador de la organización puede cambiar estos interruptores.",
+      "clients": "Lo reciben: {clients}.",
+      "noClients": "Ningún asistente tiene este permiso todavía: encenderlo no tiene efecto hasta que la organización se lo dé a uno.",
+      "toast": {
+        "saved": "El contenido para los asistentes de IA de {product} quedó guardado."
+      }
     }
   },
   "firstSteps": {

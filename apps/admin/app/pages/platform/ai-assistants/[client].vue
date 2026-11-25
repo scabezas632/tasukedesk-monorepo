@@ -3,8 +3,10 @@ import { computed, ref } from 'vue';
 import type { McpClients } from '@tasuke/sdk';
 import ConfigPage from '../../../components/config/ConfigPage.vue';
 import AiAssistantPanel from '../../../components/platform/AiAssistantPanel.vue';
+import AiAssistantContentPermissions from '../../../components/platform/AiAssistantContentPermissions.vue';
 import UiState from '../../../components/ui/UiState.vue';
-import { AI_ASSISTANTS_ADDRESS, aiAssistantText, clientsAfter } from '../../../utils/ai-assistants';
+import { AI_ASSISTANTS_ADDRESS, aiAssistantText, clientsAfter, permissionsAfter } from '../../../utils/ai-assistants';
+import type { McpContentKind } from '../../../utils/mcp-content';
 import { platformScreenState } from '../../../utils/platform-screen';
 import { problemCode, problemMessageKey } from '../../../utils/problem';
 import { pushToast } from '../../../utils/toasts';
@@ -29,6 +31,8 @@ const entitled = computed(() => agent.value?.platformAdmin === true);
 
 const clients = useAsyncData('mcp-clients', () => (entitled.value ? api<McpClients>('/api/mcp-clients') : Promise.resolve(null)), { watch: [entitled] });
 const standing = computed(() => clients.data.value?.catalog.find((entry) => entry.client === client.value));
+/** ADR-0104 §7: the enabled client's content permissions, as saved. */
+const entry = computed(() => clients.data.value?.clients.find((enabled) => enabled.client === client.value));
 
 const failure = (error: unknown): string | undefined => (error === undefined || error === null ? undefined : problemCode(error));
 const screen = computed(() =>
@@ -59,6 +63,22 @@ async function change(enabled: boolean): Promise<void> {
     saving.value = false;
   }
 }
+
+/** ADR-0104 §7: one content permission of this client changes; the API takes the whole list, so the other clients keep theirs. */
+async function changePermission(kind: McpContentKind, value: boolean): Promise<void> {
+  const view = clients.data.value;
+  if (view === null || view === undefined) return;
+  saving.value = true;
+  try {
+    clients.data.value = await api<McpClients>('/api/mcp-clients', { method: 'PUT', body: { clients: permissionsAfter(view, client.value, kind, value) } });
+    pushToast({ kind: 'success', message: t('aiAssistants.content.toast.saved', { client: name.value }) });
+  } catch (error) {
+    pushToast({ kind: 'error', message: t(problemMessageKey(problemCode(error), (key) => te(key))) });
+    await clients.refresh();
+  } finally {
+    saving.value = false;
+  }
+}
 </script>
 
 <template>
@@ -83,6 +103,17 @@ async function change(enabled: boolean): Promise<void> {
       @enable="change(true)"
       @disable="change(false)"
     />
+    <section
+      v-if="standing?.enabled && entry"
+      class="cfg-card assistant-content"
+    >
+      <AiAssistantContentPermissions
+        :client="client"
+        :permissions="entry"
+        :busy="saving"
+        @change="changePermission"
+      />
+    </section>
     <UiState
       v-else-if="clients.data.value"
       kind="empty"
@@ -92,3 +123,9 @@ async function change(enabled: boolean): Promise<void> {
     />
   </ConfigPage>
 </template>
+
+<style scoped>
+.assistant-content {
+  margin-block-start: var(--space-4);
+}
+</style>
