@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import {
   addCustomFieldRequestSchema,
+  adoptCustomFieldRequestSchema,
   changeCustomFieldRequestSchema,
   customFieldCatalogSchema,
   customFieldCreatedSchema,
@@ -9,7 +10,7 @@ import {
   reorderCustomFieldsRequestSchema,
   setTopicFieldRuleRequestSchema,
 } from '@tasuke/contracts';
-import type { AddCustomFieldRequest, ChangeCustomFieldRequest, CustomerForm, CustomerFormQuery, CustomFieldCatalog, CustomFieldCreated, ReorderCustomFieldsRequest, SetTopicFieldRuleRequest } from '@tasuke/contracts';
+import type { AddCustomFieldRequest, AdoptCustomFieldRequest, ChangeCustomFieldRequest, CustomerForm, CustomerFormQuery, CustomFieldCatalog, CustomFieldCreated, ReorderCustomFieldsRequest, SetTopicFieldRuleRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact, CurrentCustomerTokenData } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { CustomerTokenData } from '../../../contacts/application/ports/customer-token.verifier.js';
@@ -21,9 +22,11 @@ import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decora
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { AddCustomField, ArchiveCustomField, ChangeCustomField, ReorderCustomFields, RestoreCustomField } from '../../application/custom-field-administration.js';
+import { AdoptOrganizationCustomField, StopUsingOrganizationCustomField } from '../../application/custom-field-adoption.js';
 import { GetCustomerForm, GetCustomFieldCatalog } from '../../application/custom-field-reads.js';
 import type { CustomerFormView, CustomFieldCatalogView } from '../../application/custom-field-reads.js';
 import { ClearTopicFieldRule, SetTopicFieldRule } from '../../application/topic-field-rules.js';
+import { scopeOf } from '../../domain/custom-field-catalog.js';
 import { productPath } from './products.controller.js';
 import type { ProductPath } from './products.controller.js';
 
@@ -37,7 +40,7 @@ type RulePath = z.infer<typeof ruleBodyPath>;
 const catalogToWire = (view: CustomFieldCatalogView): CustomFieldCatalog => ({
   productId: view.productId,
   maxActiveFields: view.maxActiveFields,
-  fields: view.fields.map((f) => ({ ...f, options: f.options.map((o) => ({ ...o })), condition: f.condition === null ? null : { ...f.condition, values: [...f.condition.values] } })),
+  fields: view.fields.map((f) => ({ ...f, scope: scopeOf(f), options: f.options.map((o) => ({ ...o })), condition: f.condition === null ? null : { ...f.condition, values: [...f.condition.values] } })),
   topicRules: view.topicRules.map((r) => ({ ...r })),
 });
 const formToWire = (view: CustomerFormView): CustomerForm => ({
@@ -62,6 +65,8 @@ export class CustomFieldsController {
     private readonly setRule: SetTopicFieldRule,
     private readonly clearRule: ClearTopicFieldRule,
     private readonly getCustomerForm: GetCustomerForm,
+    private readonly adoptField: AdoptOrganizationCustomField,
+    private readonly stopUsingField: StopUsingOrganizationCustomField,
   ) {}
 
   /** The fields of the product in form order, archived ones included, and the rules its topics fix. Any agent with a role in the product; 403 to anybody else. */
@@ -97,7 +102,8 @@ export class CustomFieldsController {
 
   /**
    * ADR-0118 §2: replaces the editable part of an active field (key, type, fill, source and trust never change). 409 `CUSTOM_FIELD_ARCHIVED`, or `CUSTOM_FIELD_CONTROLS_OTHERS` with the
-   * `dependentFieldId` whose condition the change would break (an option it uses, a chain made too deep).
+   * `dependentFieldId` whose condition the change would break (an option it uses, a chain made too deep). For an adopted field (ADR-0120 §3) the label, help and options
+   * sent must be the organization's: 409 `CUSTOM_FIELD_SHARED_WITH_ORGANIZATION` otherwise.
    */
   @Put('products/:productId/custom-fields/:fieldId')
   @UseGuards(AgentAuthGuard)
@@ -123,6 +129,31 @@ export class CustomFieldsController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async restore(@Param({ schema: fieldPath }) path: FieldPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.restoreField.execute({ actor, productId: path.productId, fieldId: path.fieldId }));
+  }
+
+  /**
+   * ADR-0120 §2, §4: the PRODUCT_ADMIN adopts the organization field `fieldId` in the product, with the same id and the `defaultRule` given (`OPTIONAL` when absent);
+   * adopting one the product stopped using restores its entry (idempotent). 404 `ORGANIZATION_CUSTOM_FIELD_NOT_FOUND`, 409 `ORGANIZATION_CUSTOM_FIELD_ARCHIVED`, 422
+   * `CUSTOM_FIELD_KEY_TAKEN` (a field of the product has its key) or `CUSTOM_FIELD_LIMIT_REACHED`.
+   */
+  @Post('products/:productId/custom-fields/:fieldId/adopt')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The product uses the field of the organization' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async adopt(@Param({ schema: fieldPath }) path: FieldPath, @Body({ schema: adoptCustomFieldRequestSchema }) body: AdoptCustomFieldRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.adoptField.execute({ actor, productId: path.productId, fieldId: path.fieldId, defaultRule: body.defaultRule }));
+  }
+
+  /**
+   * ADR-0120 §7: the product stops using an adopted field: only its entry is archived and its topic rules dropped (idempotent); the other products keep it. 404 for a
+   * field of the product itself (archive it instead), 409 `CUSTOM_FIELD_CONTROLS_OTHERS` while it controls an active field.
+   */
+  @Post('products/:productId/custom-fields/:fieldId/stop-using')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The product no longer uses the field' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async stopUsing(@Param({ schema: fieldPath }) path: FieldPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.stopUsingField.execute({ actor, productId: path.productId, fieldId: path.fieldId }));
   }
 
   /** ADR-0118 §4: the topic fixes the rule of an active field, for itself and the subtopics that inherit it. 409 `TOPIC_ARCHIVED` or `CUSTOM_FIELD_ARCHIVED`. */

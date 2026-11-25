@@ -12,6 +12,7 @@ import type { WidgetOriginDirectory, WidgetOriginOwner } from '../../ticketing/a
 import type { CustomFieldFormDirectory, CustomFieldFormQuery } from '../../ticketing/application/ports/custom-field-form.directory.js';
 import type { CustomFieldCatalogField, CustomFieldForm, CustomFieldFormEntry } from '../../ticketing/domain/ticket-custom-fields.js';
 import type { CustomFieldCatalogRepository } from '../domain/custom-field-catalog.repository.js';
+import type { OrganizationCustomFieldCatalogRepository } from '../domain/organization-custom-field-catalog.repository.js';
 import { CustomFieldSource } from '../domain/custom-field-catalog.js';
 import type { CustomFieldDefinitionSnapshot } from '../domain/custom-field-catalog.js';
 import { contextValueOf } from '../domain/custom-field-context.js';
@@ -164,6 +165,18 @@ function shownOptionsOf(field: CustomFieldDefinitionSnapshot, hostOptions: Custo
 export function customFieldFormOf(fields: readonly CustomFieldDefinitionSnapshot[], topics: readonly FormTopic[], query: Pick<CustomFieldFormQuery, 'topicId' | 'values' | 'hostOptions' | 'context'>): CustomFieldForm {
   const { hostOptions } = query;
   const rules = new Map(resolveCustomFieldForm({ fields, topics, topicId: query.topicId, values: query.values, hostOptions }).map((r) => [r.fieldId, r.rule]));
+  // ADR-0120 §5 «Unificar»: the ids under which a ticket may hold a field's value: the organization field a product's field unifies into, and the product's fields
+  // merged into an organization field.
+  const unified = new Map<string, string[]>();
+  const link = (fieldId: string, other: string): void => void unified.set(fieldId, [...(unified.get(fieldId) ?? []), other]);
+  for (const field of fields) {
+    if (field.unifyingInto !== undefined) link(field.id, field.unifyingInto);
+    if (field.mergedInto !== undefined) link(field.mergedInto, field.id);
+  }
+  const unifiedOf = (fieldId: string): { unifiedFieldIds?: readonly string[] } => {
+    const ids = unified.get(fieldId);
+    return ids === undefined ? {} : { unifiedFieldIds: ids };
+  };
   return {
     fields: fields.map((field): CustomFieldFormEntry => {
       const given = Object.hasOwn(query.values, field.key) ? query.values[field.key] : undefined;
@@ -178,6 +191,7 @@ export function customFieldFormOf(fields: readonly CustomFieldDefinitionSnapshot
         definition,
         rule: rules.get(field.id) ?? null, // the resolver answers no rule for an archived, CONTEXT or option-less HOST field
         visibleToCustomer: field.visibleToCustomer,
+        ...unifiedOf(field.id),
       };
       const context = query.context === undefined ? undefined : contextValueOf(field, query.context);
       if (context !== undefined) return { ...entry, context: { ok: true, ...context } };
@@ -216,6 +230,8 @@ export class ProductsCustomFieldFormDirectory implements CustomFieldFormDirector
   constructor(
     private readonly catalogs: Pick<CustomFieldCatalogRepository, 'findByProduct'>,
     private readonly trees: Pick<TopicTreeRepository, 'findByProduct'>,
+    /** ADR-0120 §2, §8: adopted fields read with the organization's label, help and options, the same field id in every product. */
+    private readonly organizations: Pick<OrganizationCustomFieldCatalogRepository, 'currentDefinitions'>,
   ) {}
 
   async formOf(query: CustomFieldFormQuery): Promise<CustomFieldForm> {
@@ -226,13 +242,27 @@ export class ProductsCustomFieldFormDirectory implements CustomFieldFormDirector
     const tree = await this.trees.findByProduct(productId);
     const topics = tree.isSome() ? tree.unwrap().topics() : [];
     const topicId = query.topicId === null ? null : (canonicalUuid(query.topicId) ?? null);
-    return customFieldFormOf(catalog.unwrap().fields(), topics, { topicId, values: query.values, hostOptions: query.hostOptions, ...(query.context === undefined ? {} : { context: query.context }) });
+    return customFieldFormOf(catalog.unwrap().fields(await this.organizations.currentDefinitions()), topics, { topicId, values: query.values, hostOptions: query.hostOptions, ...(query.context === undefined ? {} : { context: query.context }) });
   }
 
   async catalogOf(productId: string): Promise<readonly CustomFieldCatalogField[]> {
     const id = canonicalUuid(productId);
     const catalog = id === undefined ? None : await this.catalogs.findByProduct(id);
-    return catalog.isSome() ? customFieldCatalogOf(catalog.unwrap().fields()) : [];
+    return catalog.isSome() ? customFieldCatalogOf(catalog.unwrap().fields(await this.organizations.currentDefinitions())) : [];
+  }
+
+  async organizationCatalogOf(): Promise<readonly CustomFieldCatalogField[]> {
+    return (await this.organizations.currentDefinitions()).map((field) => ({
+      fieldId: field.id,
+      key: field.key,
+      type: field.type,
+      fill: field.fill,
+      ...(field.trust === null ? {} : { trust: field.trust }),
+      ...(field.source === CustomFieldSource.HOST ? { source: field.source } : {}),
+      ...(field.source !== CustomFieldSource.HOST && (field.type === 'SELECT' || field.type === 'MULTI_SELECT') ? { options: field.options.map((o) => ({ value: o.value, label: o.label })) } : {}),
+      archived: field.archived,
+      label: field.label,
+    }));
   }
 }
 

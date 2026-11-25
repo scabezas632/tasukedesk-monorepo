@@ -16,6 +16,14 @@ import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/ou
 import { fromBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { CustomFieldCatalog } from '../../../domain/custom-field-catalog.js';
+import { OrganizationCustomFieldCatalog } from '../../../domain/organization-custom-field-catalog.js';
+import type { OrganizationCustomFieldDefinitionSnapshot } from '../../../domain/organization-custom-field-catalog.js';
+
+const definitionOf = (organization: OrganizationCustomFieldCatalog, id: string): OrganizationCustomFieldDefinitionSnapshot => {
+  const definition = organization.field(id);
+  if (definition === undefined) throw new Error('missing organization field');
+  return definition;
+};
 import { CustomFieldCatalogSchema } from '../custom-field-catalog.schema.js';
 import type { CustomFieldCatalogDoc } from '../custom-field-catalog.schema.js';
 import { MongoCustomFieldCatalogRepository } from '../mongo-custom-field-catalog.repository.js';
@@ -88,6 +96,22 @@ describe('MongoCustomFieldCatalogRepository', () => {
       ['STATIC', null],
       ['STATIC', null],
     ]);
+  });
+
+  // ADR-0120 §2: the scope is stored only on an adopted field (absent reads as PRODUCT, no migration), and an adopted field has no label, help or options of its own.
+  it('stores an adopted field with its scope and without label, help or options, and a field of the product without a scope', async () => {
+    await reset();
+    const organization = expectOk(OrganizationCustomFieldCatalog.open(TEST_TENANT_ID));
+    const plan = expectOk(organization.addField({ key: 'plan', label: 'Secret shared label', help: 'Secret shared help', type: 'SELECT', options: [{ value: 'basic', label: 'Secret shared option' }] }, ctx));
+    const catalog = aCatalog();
+    expectOk(catalog.adoptOrganizationField(definitionOf(organization, plan), {}, ctx));
+    expectOk(await repository.save(catalog));
+    const fields = (await catalogs.collection.findOne({}))?.['fields'] as Array<Record<string, unknown>>;
+    expect(fields.map((f) => f['scope'] ?? null)).toEqual([null, null, 'ORGANIZATION']);
+    expect(Object.keys(fields[2] ?? {}).sort()).toEqual(['archived', 'condition', 'defaultRule', 'fill', 'id', 'key', 'scope', 'sharedWithIntegrations', 'source', 'trust', 'type', 'visibleToCustomer']);
+    expect(JSON.stringify(fields)).not.toMatch(/Secret shared/);
+    const rows = await outbox.find({ type: 'products.custom-field-adopted' }).lean();
+    expect(rows.map((r) => r.payload)).toEqual([{ productId: PRODUCT, fieldId: plan, key: 'plan' }]);
   });
 
   // ADR-0118 phase 3 adds `source` and `trust` with no migration: a field stored before them has STATIC options (phase 2 had no other) and, never CONTEXT, no trust.

@@ -26,6 +26,7 @@ const field = (id: string, key: string, type: CustomField['type'], extra: Partia
   sharedWithIntegrations: false,
   archived: false,
   condition: null,
+  scope: 'PRODUCT',
   ...extra,
 });
 

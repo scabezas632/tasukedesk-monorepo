@@ -912,8 +912,9 @@ export const listTicketsQuerySchema = z.strictObject({
   syncRole: z.enum(['INTERNAL_REVIEW', 'PENDING_COMMUNICATION', 'REOPEN']).optional(),
   /**
    * ADR-0118 §10, Q9: the tickets whose custom field values match EVERY clause (`customFieldFilterClause`), on fields of `productId`, which is then required (422
-   * `CUSTOM_FIELD_FILTER_NEEDS_PRODUCT`). A field the product lacks, a TEXT field, an operator its type does not take or a value of another type is 422
-   * `INVALID_TICKET_QUERY` naming `customField`. Optional: a client that does not send it lists as before.
+   * `CUSTOM_FIELD_FILTER_NEEDS_PRODUCT`), except when every clause names an organization field (ADR-0120 §8): then it applies over every product the agent sees. A field
+   * the product (or, without one, the organization) lacks, a TEXT field, an operator its type does not take or a value of another type is 422 `INVALID_TICKET_QUERY`
+   * naming `customField`. Optional: a client that does not send it lists as before.
    */
   customField: oneOrMany(customFieldFilterClause).optional(),
   /** ADR-0118 §10: the fields (by id) whose values each row carries in `customFields`, for the columns of the inbox. Without it a row carries none. */

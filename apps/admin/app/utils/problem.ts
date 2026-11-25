@@ -95,3 +95,9 @@ export function problemOpenDependencies(error: unknown): Array<{ ticketId: strin
     return typeof entry?.ticketId === 'string' && typeof entry.number === 'string' && typeof entry.productId === 'string' ? [{ ticketId: entry.ticketId, number: entry.number, productId: entry.productId }] : [];
   });
 }
+
+/** ADR-0120 §7: the products an `ORGANIZATION_CUSTOM_FIELD_IN_USE` refusal names (`productIds`), only the string ones; empty when it names none. */
+export function problemProductIds(error: unknown): string[] {
+  const listed = problemMember(error, 'productIds');
+  return (Array.isArray(listed) ? listed : []).filter((item): item is string => typeof item === 'string');
+}

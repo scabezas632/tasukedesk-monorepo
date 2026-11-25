@@ -200,7 +200,7 @@ describe('a tag action', () => {
 // ADR-0118 §13, golden rule 1: the template helper lists the custom fields a notice or a note may name.
 describe('the custom field placeholders of an action', () => {
   const field = (key: string, extra: Partial<CustomField> = {}): CustomField => ({
-    id: `00000000-0000-7000-8000-0000000${String(key.length).padStart(5, '0')}`, key, label: key, help: null, type: 'TEXT', fill: 'MANUAL', source: 'STATIC', trust: null, options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false, archived: false, condition: null, ...extra,
+    id: `00000000-0000-7000-8000-0000000${String(key.length).padStart(5, '0')}`, key, label: key, help: null, type: 'TEXT', fill: 'MANUAL', source: 'STATIC', trust: null, options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false, archived: false, condition: null, scope: 'PRODUCT', ...extra,
   });
   const customFields = [field('project'), field('internal', { visibleToCustomer: false }), field('appVersion', { fill: 'CONTEXT', trust: 'PAGE', visibleToCustomer: false })];
   const listed = (wrapper: ReturnType<typeof mount>, part: string) => wrapper.findAll(`[data-part="${part}"] code`).map((code) => code.text());

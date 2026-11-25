@@ -43,6 +43,7 @@ test.describe('the sections of the panel', () => {
       message('shell.platform.products'),
       message('shell.platform.productGroups'),
       message('shell.platform.widgetAppearance'),
+      message('shell.platform.organizationFields'),
     ]);
     await sectionNav(page).getByRole('link', { name: message('shell.platform.widgetAppearance') }).click();
     await expect(page).toHaveURL(/\/platform\/widget-appearance$/);

@@ -89,7 +89,7 @@ export interface TicketListFilterQuery {
   /** ADR-0074 §1: only the tickets in the status that holds this sync role in their product (`PENDING_COMMUNICATION`: «Pendientes de comunicar»). */
   readonly syncRole?: ListSyncRole;
   /**
-   * ADR-0118 §10, Q9: clauses `<fieldId>:<op>:<value>` on the custom fields of `productId` (required with them): `is` (SELECT, CHECKBOX), `includes` (MULTI_SELECT,
+   * ADR-0118 §10, Q9: clauses `<fieldId>:<op>:<value>` on the custom fields of `productId` (required with them, except for organization fields: ADR-0120 §8): `is` (SELECT, CHECKBOX), `includes` (MULTI_SELECT,
    * repeated: any of the options), `gte` / `lte` (NUMBER, DATE). Every clause applies; 1 to `MAX_FILTER_VALUES` of them.
    */
   readonly customFields?: readonly string[];
@@ -116,8 +116,11 @@ export class TicketListFilters {
     private readonly statuses: StatusDirectory,
     /** ADR-0058 §4: the instant «Vencidos» compares with. */
     private readonly sla: TicketSlaReadout,
-    /** ADR-0118 §10: the product's custom field catalog, to check each clause of a custom field filter against its field's type. Without it, no field is known. */
-    private readonly customFields: Pick<CustomFieldFormDirectory, 'catalogOf'> = { catalogOf: () => Promise.resolve([]) },
+    /**
+     * ADR-0118 §10: the product's custom field catalog, to check each clause of a custom field filter against its field's type; ADR-0120 §8: the organization's, when no
+     * product is asked. Without it, no field is known.
+     */
+    private readonly customFields: Pick<CustomFieldFormDirectory, 'catalogOf' | 'organizationCatalogOf'> = { catalogOf: () => Promise.resolve([]), organizationCatalogOf: () => Promise.resolve([]) },
   ) {}
 
   /** The scope of an agent's list, or a refusal: a list is for agents (docs/04 "Consultas"); a customer, a service and the system are refused. */
@@ -161,14 +164,22 @@ export class TicketListFilters {
 
   /**
    * ADR-0118 §10, Q9: the clauses of a custom field filter, checked against the catalog of the product asked for (one read of it): the operator must be one its field's
-   * type takes and the value of that type. A filter needs the product (otherwise there is no catalog to read); the refusals name `customField` and repeat no value.
+   * type takes and the value of that type. The refusals name `customField` and repeat no value.
+   *
+   * ADR-0120 §8: without a product, the clauses are checked against the organization's catalog (archived fields included), because an organization field has the same id
+   * in every product that adopted it. It only narrows the scope: the products the agent sees stay the ones they see. A clause on any other field still needs the product
+   * (a product's own field is known only to its catalog).
    */
   private async customFieldFiltersOf(asked: readonly string[] | undefined, productId: string | undefined): Promise<Result<readonly CustomFieldFilter[] | undefined, InvalidTicketQueryError | CustomFieldFilterNeedsProductError>> {
     if (asked === undefined) return Ok(undefined);
     const clauses = valuesOf<CustomFieldFilterClause>(asked, customFieldFilterClauseOf, (c) => `${c.fieldId}:${c.op}:${c.value}`);
     if (clauses === undefined) return Err(new InvalidTicketQueryError('customField'));
-    if (productId === undefined) return Err(new CustomFieldFilterNeedsProductError());
-    const filters = customFieldFiltersOf(clauses, await this.customFields.catalogOf(productId));
+    const catalog = productId === undefined ? await this.customFields.organizationCatalogOf() : await this.customFields.catalogOf(productId);
+    if (productId === undefined) {
+      const organizationFields = new Set(catalog.map((field) => field.fieldId));
+      if (!clauses.every((clause) => organizationFields.has(clause.fieldId))) return Err(new CustomFieldFilterNeedsProductError());
+    }
+    const filters = customFieldFiltersOf(clauses, catalog);
     return filters === undefined ? Err(new InvalidTicketQueryError('customField')) : Ok(filters);
   }
 

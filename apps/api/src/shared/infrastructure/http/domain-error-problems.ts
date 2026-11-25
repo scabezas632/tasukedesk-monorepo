@@ -204,8 +204,19 @@ import {
   CustomerFormAliasNotAvailableError,
   CustomerFormNotAllowedError,
   CustomerFormRequiresAliasError,
+  CustomFieldSharedWithOrganizationError,
+  CustomFieldUnificationIneligibleError,
+  CustomFieldUnificationNotFoundError,
+  CustomFieldUnifyingError,
   InvalidCustomFieldDataError,
 } from '../../../products/domain/custom-field.errors.js';
+import {
+  OrganizationCustomFieldArchivedError,
+  OrganizationCustomFieldInUseError,
+  OrganizationCustomFieldKeyTakenError,
+  OrganizationCustomFieldLimitReachedError,
+  OrganizationCustomFieldNotFoundError,
+} from '../../../products/domain/organization-custom-field.errors.js';
 import { CompanyTagLimitReachedError, CompanyTagNotAvailableError, InvalidTagDataError, TagCatalogFullError, TagNameTakenError, TagNotFoundError } from '../../../products/domain/tag.errors.js';
 import {
   HelpDeskAlreadyExistsError,
@@ -473,6 +484,17 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [CustomFieldConditionInvalidError, 422, 'Custom field condition invalid'],
   [CustomFieldArchivedError, 409, 'Custom field archived'],
   [CustomFieldControlsOthersError, 409, 'Custom field controls others'],
+  // ADR-0120 §1-§3, §7: the organization's catalog and the fields products adopt from it, with the same split (input 422, state 409).
+  [CustomFieldSharedWithOrganizationError, 409, 'Custom field shared with organization'],
+  [OrganizationCustomFieldNotFoundError, 404, 'Organization custom field not found'],
+  [OrganizationCustomFieldKeyTakenError, 422, 'Organization custom field key taken'],
+  [OrganizationCustomFieldLimitReachedError, 422, 'Organization custom field limit reached'],
+  [OrganizationCustomFieldArchivedError, 409, 'Organization custom field archived'],
+  [OrganizationCustomFieldInUseError, 409, 'Organization custom field in use'],
+  // ADR-0120 §5 «Unificar»: a field being unified is read only, a pair that does not meet the requirements is refused, an unknown unification is a 404.
+  [CustomFieldUnifyingError, 409, 'Custom field unifying'],
+  [CustomFieldUnificationIneligibleError, 409, 'Custom field unification ineligible'],
+  [CustomFieldUnificationNotFoundError, 404, 'Custom field unification not found'],
   [CustomerFormNotAllowedError, 403, 'Customer form not allowed'],
   [CustomerFormRequiresAliasError, 422, 'Customer form requires alias'],
   [CustomerFormAliasNotAvailableError, 422, 'Customer form alias not available'],

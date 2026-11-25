@@ -135,6 +135,16 @@ const cases: Array<[string, ConfigAction, { method: string; url: string; body?: 
   ['orders the custom fields', { kind: 'customField.reorder', productId: P, fieldIds: ['f2', 'f1'] }, { method: 'PUT', url: `/api/products/${P}/custom-fields/order`, body: { fieldIds: ['f2', 'f1'] }, successKey: 'config.toast.customFieldsReordered' }],
   ['archives a custom field', { kind: 'customField.archive', productId: P, fieldId: 'f1' }, { method: 'POST', url: `/api/products/${P}/custom-fields/f1/archive`, successKey: 'config.toast.customFieldArchived' }],
   ['restores a custom field', { kind: 'customField.restore', productId: P, fieldId: 'f1' }, { method: 'POST', url: `/api/products/${P}/custom-fields/f1/restore`, successKey: 'config.toast.customFieldRestored' }],
+  // ADR-0120 §2, §7: a product uses a field of the organization, with its default rule, and stops using it.
+  ['adopts a field of the organization', { kind: 'customField.adopt', productId: P, fieldId: 'o1', defaultRule: 'OPTIONAL' }, { method: 'POST', url: `/api/products/${P}/custom-fields/o1/adopt`, body: { defaultRule: 'OPTIONAL' }, successKey: 'config.toast.customFieldAdopted' }],
+  // ADR-0120 §5: the tenant admin makes a field of the product the organization's.
+  ['promotes a field to the organization', { kind: 'customField.promote', productId: P, fieldId: 'f/1' }, { method: 'POST', url: '/api/organization/custom-fields/promotions', body: { productId: P, fieldId: 'f/1' }, successKey: 'config.toast.customFieldPromoted' }],
+  ['stops using a field of the organization', { kind: 'customField.stopUsing', productId: P, fieldId: 'o1' }, { method: 'POST', url: `/api/products/${P}/custom-fields/o1/stop-using`, successKey: 'config.toast.customFieldStoppedUsing' }],
+  // ADR-0120 §1, §3, §7: the tenant admin's catalog of the organization.
+  ['adds a field of the organization', { kind: 'organizationField.add', field: { key: 'plan', type: 'TEXT', label: 'Plan' } }, { method: 'POST', url: '/api/organization/custom-fields', body: { key: 'plan', type: 'TEXT', label: 'Plan' }, successKey: 'organizationFields.toast.added' }],
+  ['changes a field of the organization', { kind: 'organizationField.change', fieldId: 'o/1', field: { label: 'Plan', help: null, options: [] } }, { method: 'PUT', url: '/api/organization/custom-fields/o%2F1', body: { label: 'Plan', help: null, options: [] }, successKey: 'organizationFields.toast.changed' }],
+  ['archives a field of the organization', { kind: 'organizationField.archive', fieldId: 'o1' }, { method: 'POST', url: '/api/organization/custom-fields/o1/archive', successKey: 'organizationFields.toast.archived' }],
+  ['restores a field of the organization', { kind: 'organizationField.restore', fieldId: 'o1' }, { method: 'POST', url: '/api/organization/custom-fields/o1/restore', successKey: 'organizationFields.toast.restored' }],
   [
     'fixes the rule of a field on a topic',
     { kind: 'fieldRule.set', productId: P, topicId: 't1', fieldId: 'f1', rule: 'REQUIRED' },
@@ -218,6 +228,12 @@ describe('running an action', () => {
       code: 'CUSTOM_FIELD_CONTROLS_OTHERS',
       dependentFieldId: '2c1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a03',
     });
+  });
+
+  // ADR-0120 §7: a field of the organization in use is refused naming the products by id, which the page says by their names.
+  it('reports the products a refused field of the organization names', async () => {
+    const inUse = vi.fn().mockRejectedValue(Object.assign(new Error('x'), { statusCode: 409, data: { data: { code: 'ORGANIZATION_CUSTOM_FIELD_IN_USE', productIds: ['p1', 'p2', 7] } } }));
+    expect(await runConfigAction({ kind: 'organizationField.archive', fieldId: 'o1' }, { api: inUse, refresh: vi.fn(), notify: vi.fn() })).toEqual({ ok: false, code: 'ORGANIZATION_CUSTOM_FIELD_IN_USE', productIds: ['p1', 'p2'] });
   });
 
   it('reports a refusal by its code only, never a contrast member beside it: a widget appearance is never refused for contrast (ADR-0119)', async () => {

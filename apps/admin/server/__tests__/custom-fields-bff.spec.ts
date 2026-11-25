@@ -209,3 +209,119 @@ describe('the custom field values of a ticket (ADR-0118 §10)', () => {
     expect(api.calls).toHaveLength(0);
   });
 });
+
+describe('the custom field catalog of the organization (ADR-0120 §1, §2, §6, §7)', () => {
+  const orgBase = '/v1/organization/custom-fields';
+  const orgPanel = '/api/organization/custom-fields';
+
+  it('reads the catalog and forwards a refusal', async () => {
+    const catalog = { maxActiveFields: 30, fields: [{ id: FIELD, key: 'plan', label: 'Plan', help: null, type: 'TEXT', fill: 'MANUAL', source: 'STATIC', trust: null, options: [], archived: false }] };
+    api.stub('GET', orgBase, { status: 200, body: catalog });
+    const response = await send(jar, orgPanel);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(catalog);
+    api.stub('GET', orgBase, { status: 403, code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' });
+    expect((await send(jar, orgPanel)).status).toBe(403);
+  });
+
+  it('adds a field with its kind and shared part, answering its id, and forwards a taken key', async () => {
+    api.stub('POST', orgBase, { status: 201, body: { id: FIELD } });
+    const body = { key: 'plan', type: 'SELECT', fill: 'MANUAL', source: 'STATIC', label: 'Plan', help: 'El plan contratado', options: [{ value: 'pro', label: 'Pro' }] };
+    const response = await mutate(jar, 'POST', orgPanel, body);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ id: FIELD });
+    expect(callTo('POST', orgBase)?.body).toEqual(body);
+    api.stub('POST', orgBase, { status: 422, code: 'ORGANIZATION_CUSTOM_FIELD_KEY_TAKEN', field: 'key' });
+    const taken = await mutate(jar, 'POST', orgPanel, body);
+    expect(taken.status).toBe(422);
+    expect(await taken.json()).toMatchObject({ data: { code: 'ORGANIZATION_CUSTOM_FIELD_KEY_TAKEN' } });
+  });
+
+  it('refuses what a product decides, or a malformed field, before the API sees it', async () => {
+    for (const body of [
+      { key: 'plan', type: 'TEXT', label: 'Plan', defaultRule: 'HIDDEN' },
+      { key: 'plan', type: 'TEXT', label: 'Plan', visibleToCustomer: true },
+      { key: '1st', type: 'TEXT', label: 'Plan' },
+      { key: 'plan', type: 'TEXT', label: '  ' },
+    ]) {
+      expect((await mutate(jar, 'POST', orgPanel, body)).status).toBe(422);
+    }
+    expect((await mutate(jar, 'PUT', `${orgPanel}/${FIELD}`, { label: 'Plan', help: null, options: [], defaultRule: 'OPTIONAL' })).status).toBe(422);
+    expect((await mutate(jar, 'PUT', `${orgPanel}/not-a-uuid`, { label: 'Plan', help: null, options: [] })).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('changes the shared part, and archives and restores a field, forwarding the products that keep it in use', async () => {
+    api.stub('PUT', `${orgBase}/${FIELD}`, { status: 204 });
+    const change = { label: 'Plan', help: null, options: [{ value: 'pro', label: 'Pro' }] };
+    expect((await mutate(jar, 'PUT', `${orgPanel}/${FIELD}`, change)).status).toBe(204);
+    expect(callTo('PUT', `${orgBase}/${FIELD}`)?.body).toEqual(change);
+    api.stub('POST', `${orgBase}/${FIELD}/archive`, { status: 409, code: 'ORGANIZATION_CUSTOM_FIELD_IN_USE', members: { productIds: [PRODUCT] } });
+    const inUse = await mutate(jar, 'POST', `${orgPanel}/${FIELD}/archive`);
+    expect(inUse.status).toBe(409);
+    expect(await inUse.json()).toMatchObject({ data: { code: 'ORGANIZATION_CUSTOM_FIELD_IN_USE', productIds: [PRODUCT] } });
+    api.stub('POST', `${orgBase}/${FIELD}/restore`, { status: 204 });
+    expect((await mutate(jar, 'POST', `${orgPanel}/${FIELD}/restore`)).status).toBe(204);
+    expect(callTo('POST', `${orgBase}/${FIELD}/restore`)).toBeDefined();
+  });
+
+  it('adopts a field in several products and answers the outcome of each', async () => {
+    const result = { products: [{ productId: PRODUCT, outcome: 'ADOPTED' }, { productId: OTHER, outcome: 'CUSTOM_FIELD_KEY_TAKEN' }] };
+    api.stub('POST', `${orgBase}/${FIELD}/adoptions`, { status: 200, body: result });
+    const response = await mutate(jar, 'POST', `${orgPanel}/${FIELD}/adoptions`, { productIds: [PRODUCT, OTHER] });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(result);
+    expect(callTo('POST', `${orgBase}/${FIELD}/adoptions`)?.body).toEqual({ productIds: [PRODUCT, OTHER] });
+    api.clearCalls();
+    expect((await mutate(jar, 'POST', `${orgPanel}/${FIELD}/adoptions`, { productIds: [] })).status).toBe(422);
+    expect((await mutate(jar, 'POST', `${orgPanel}/${FIELD}/adoptions`, { productIds: Array.from({ length: 51 }, () => PRODUCT) })).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('promotes a field of a product to the organization, answering its id, and passes a refusal through', async () => {
+    api.stub('POST', `${orgBase}/promotions`, { status: 201, body: { id: FIELD } });
+    const response = await mutate(jar, 'POST', `${orgPanel}/promotions`, { productId: PRODUCT, fieldId: FIELD });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ id: FIELD });
+    expect(callTo('POST', `${orgBase}/promotions`)?.body).toEqual({ productId: PRODUCT, fieldId: FIELD });
+    api.stub('POST', `${orgBase}/promotions`, { status: 422, code: 'ORGANIZATION_CUSTOM_FIELD_KEY_TAKEN' });
+    const refused = await mutate(jar, 'POST', `${orgPanel}/promotions`, { productId: PRODUCT, fieldId: FIELD });
+    expect(refused.status).toBe(422);
+    expect(await refused.json()).toMatchObject({ data: { code: 'ORGANIZATION_CUSTOM_FIELD_KEY_TAKEN' } });
+    api.clearCalls();
+    expect((await mutate(jar, 'POST', `${orgPanel}/promotions`, { productId: PRODUCT })).status).toBe(422);
+    expect((await mutate(jar, 'POST', `${orgPanel}/promotions`, { productId: PRODUCT, fieldId: FIELD, label: 'Plan' })).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('reads the unifications of an organization field, asks for one, and passes a refusal with its reason through (ADR-0120 §5)', async () => {
+    const view = { candidates: [{ productId: PRODUCT, name: 'iBuilder', localFieldId: OTHER, tickets: 3, eligible: true }], unifications: [] };
+    api.stub('GET', `${orgBase}/${FIELD}/unifications`, { status: 200, body: view });
+    expect(await (await send(jar, `${orgPanel}/${FIELD}/unifications`)).json()).toEqual(view);
+    const started = { id: FIELD, productId: PRODUCT, localFieldId: OTHER, status: 'RUNNING', ticketsAtStart: 3, rewritten: { tickets: 0, topicRules: 0, conditions: 0, automationRules: 0 }, startedAt: '2026-11-24T10:00:00.000Z', completedAt: null };
+    api.stub('POST', `${orgBase}/${FIELD}/unifications`, { status: 201, body: started });
+    expect(await (await mutate(jar, 'POST', `${orgPanel}/${FIELD}/unifications`, { productId: PRODUCT, localFieldId: OTHER })).json()).toEqual(started);
+    expect(callTo('POST', `${orgBase}/${FIELD}/unifications`)?.body).toEqual({ productId: PRODUCT, localFieldId: OTHER });
+    api.stub('POST', `${orgBase}/${FIELD}/unifications`, { status: 409, code: 'CUSTOM_FIELD_UNIFICATION_INELIGIBLE', members: { field: 'localFieldId', reason: 'VALUES' } });
+    const refused = await mutate(jar, 'POST', `${orgPanel}/${FIELD}/unifications`, { productId: PRODUCT, localFieldId: OTHER });
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ data: { code: 'CUSTOM_FIELD_UNIFICATION_INELIGIBLE', reason: 'VALUES' } });
+    api.clearCalls();
+    expect((await mutate(jar, 'POST', `${orgPanel}/${FIELD}/unifications`, { productId: PRODUCT })).status).toBe(422);
+    expect((await mutate(jar, 'POST', `${orgPanel}/not-an-id/unifications`, { productId: PRODUCT, localFieldId: OTHER })).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('adopts a field in one product with its default rule, and stops using it', async () => {
+    api.stub('POST', `${base}/${FIELD}/adopt`, { status: 204 });
+    api.stub('POST', `${base}/${FIELD}/stop-using`, { status: 409, code: 'CUSTOM_FIELD_CONTROLS_OTHERS', members: { dependentFieldId: OTHER } });
+    expect((await mutate(jar, 'POST', `${panel}/${FIELD}/adopt`, { defaultRule: 'OPTIONAL' })).status).toBe(204);
+    expect(callTo('POST', `${base}/${FIELD}/adopt`)?.body).toEqual({ defaultRule: 'OPTIONAL' });
+    const refused = await mutate(jar, 'POST', `${panel}/${FIELD}/stop-using`);
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ data: { code: 'CUSTOM_FIELD_CONTROLS_OTHERS', dependentFieldId: OTHER } });
+    api.clearCalls();
+    expect((await mutate(jar, 'POST', `${panel}/${FIELD}/adopt`, { defaultRule: 'SOMETIMES' })).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+});

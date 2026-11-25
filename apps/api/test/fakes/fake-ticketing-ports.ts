@@ -204,6 +204,20 @@ export class FakeCustomFieldFormDirectory implements CustomFieldFormDirectory {
     const catalog = this.catalogs.get(productId);
     return Promise.resolve(catalog === undefined ? [] : customFieldCatalogOf(catalog.fields));
   }
+
+  /** ADR-0120 §8: the organization's catalog, set by the test; none until then. */
+  private organization: CustomFieldDefinitionSnapshot[] = [];
+  organizationReads = 0;
+
+  defineOrganization(fields: CustomFieldDefinitionSnapshot[]): void {
+    this.organization = fields;
+  }
+
+  organizationCatalogOf(): Promise<readonly CustomFieldCatalogField[]> {
+    this.organizationReads += 1;
+    const productPart = new Set(['visibleToCustomer', 'sharedWithIntegrations']); // differs per product: the organization's catalog has none
+    return Promise.resolve(customFieldCatalogOf(this.organization).map((field) => Object.fromEntries(Object.entries(field).filter(([key]) => !productPart.has(key))) as unknown as CustomFieldCatalogField));
+  }
 }
 
 /** The active tags of each product, set by the test (ADR-0091): a tag never allowed is archived, another product's or unknown. `asked` records every tag asked about. */

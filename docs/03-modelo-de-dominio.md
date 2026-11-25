@@ -16,6 +16,7 @@
 | Dependencia (solicitud interna) | ticketing | `TicketDependency`: un ticket de origen espera a un ticket de otro producto que abrió una solicitud interna, con bloqueo débil al resolver ([ADR-0110](adr/0110-solicitudes-internas-a-otro-producto.md)) |
 | Contacto / Empresa | contacts | Solicitante y su empresa |
 | Catálogo de campos | products | `CustomFieldCatalog`: los campos personalizados de un producto, un documento por producto con control de versión; las reglas por tema viven en el `TopicTree` ([ADR-0118](adr/0118-campos-personalizados-del-ticket.md)) |
+| Catálogo de campos de la organización | products | `OrganizationCustomFieldCatalog`: los campos comunes a los productos de una organización, un documento por organización con control de versión; cada producto los adopta en su `CustomFieldCatalog` ([ADR-0120](adr/0120-catalogo-de-campos-de-la-organizacion.md)) |
 | Grupo de productos | products | `ProductGroup`: varios productos de la organización detrás de un solo widget, con su propia identidad de cliente, su apariencia y sus alias ordenados ([ADR-0116](adr/0116-grupos-de-productos-en-el-widget.md)) |
 | Respuesta rápida | canned-responses | Texto con campos permitidos y adjuntos opcionales que el agente inserta en un compositor, sin enviar nada. Siempre de un producto, con alcance de producto, de equipo o personal; filtrable por tema ([ADR-0080](adr/0080-respuestas-rapidas-por-producto.md)) |
 | Regla de automatización | automations | Evento o tiempo → condición → acción |
@@ -214,6 +215,12 @@ a 3 construidas; la analítica por campo queda para un ADR futuro de informes pe
   `visibleToCustomer`, `sharedWithIntegrations` y una condición opcional. La `key`, el `type`, el `fill`, el `source` y el
   `trust` no cambian. Un campo no se borra: se archiva. Hasta 20 campos activos por producto. Lo administra el
   `PRODUCT_ADMIN`; lo lee cualquier agente con un rol en el producto.
+- **Campos de la organización** ([ADR-0120](adr/0120-catalogo-de-campos-de-la-organizacion.md), fase 1). El
+  `OrganizationCustomFieldCatalog` (un documento por organización, hasta 30 campos activos) define un dato común una sola
+  vez; lo administra el administrador de la organización. Un producto lo **adopta**: su catálogo suma una entrada con
+  `scope: ORGANIZATION` y el mismo `fieldId`, que cuenta en sus 20. El nombre, la ayuda y las opciones `STATIC` se leen
+  siempre de la organización; el orden, las reglas, la condición, `visibleToCustomer` y `sharedWithIntegrations` son del
+  producto. **Dejar de usar** archiva solo la entrada del producto; archivar en la organización la retira de todos.
 - **Modo de llenado** (`fill`): `MANUAL` (lo escribe el cliente), `SUGGESTED` (la página del producto puede dejar un valor
   ya elegido, que el cliente ve y puede cambiar) o `CONTEXT` (lo manda el producto, el cliente no lo ve y los agentes lo
   leen sin editarlo). Un `CONTEXT` es `TEXT` (hasta 200), `NUMBER` o `SELECT` estático, sin regla por tema, condición ni
@@ -825,6 +832,8 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Etiqueta (del catálogo del producto; del ticket; de la empresa, por producto) | `Tag` (`TagCatalog`; `Ticket.tagIds`, `ChangeTicketTags`; `company_tags`, `SetCompanyTags`; campo de lectura `companyTagIds`, [ADR-0091](adr/0091-etiquetas-de-tickets-y-empresas.md)) |
 | Campo personalizado (definición) | `CustomFieldDefinition` (`key`, `label`, `type`, `fill`, `source`, `trust`, `defaultRule`, `visibleToCustomer`, `sharedWithIntegrations`; [ADR-0118](adr/0118-campos-personalizados-del-ticket.md)) |
 | Catálogo de campos | `CustomFieldCatalog` (uno por producto; `AddCustomField`, `ChangeCustomField`, `ReorderCustomFields`, `ArchiveCustomField`, `RestoreCustomField`) |
+| Campo de la organización / catálogo de campos de la organización | definición `AdoptableCustomFieldDefinition` / `OrganizationCustomFieldCatalog` (uno por organización; `AddOrganizationCustomField`, `ChangeOrganizationCustomField`, `ArchiveOrganizationCustomField`, `RestoreOrganizationCustomField`; [ADR-0120](adr/0120-catalogo-de-campos-de-la-organizacion.md)) |
+| Adoptar un campo de la organización / dejar de usarlo | `AdoptOrganizationCustomField` (entrada con `scope: ORGANIZATION`; en varios productos, `AdoptOrganizationCustomFieldInProducts`) / `StopUsingOrganizationCustomField` |
 | Tipo de campo | `type` (`TEXT`, `NUMBER`, `DATE`, `CHECKBOX`, `SELECT`, `MULTI_SELECT`) |
 | Selección múltiple | `MULTI_SELECT` (valor: lista de `value` de opciones, `label`: lista de instantáneas) |
 | Modo de llenado (manual / sugerido / de contexto) | `fill` (`MANUAL` / `SUGGESTED` / `CONTEXT`) |

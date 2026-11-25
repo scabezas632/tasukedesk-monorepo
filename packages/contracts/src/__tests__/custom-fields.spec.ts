@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   addCustomFieldRequestSchema,
+  addOrganizationCustomFieldRequestSchema,
+  adoptOrganizationCustomFieldInProductsRequestSchema,
+  promoteCustomFieldToOrganizationRequestSchema,
+  changeOrganizationCustomFieldRequestSchema,
   customFieldSchema,
   customFieldSourceSchema,
   customFieldTrustSchema,
@@ -39,7 +43,7 @@ describe('custom field definitions (ADR-0118 §2, §7, §8)', () => {
   });
 
   it('reads a field with its source and its trust', () => {
-    expect(customFieldSchema.parse(field)).toEqual(field);
+    expect(customFieldSchema.parse(field)).toEqual({ ...field, scope: 'PRODUCT' }); // ADR-0120 §2: a field without a scope is the product's
     expect(customFieldSchema.safeParse({ ...field, fill: 'CONTEXT', type: 'TEXT', options: [], trust: 'TOKEN' }).success).toBe(true);
   });
 
@@ -109,5 +113,31 @@ describe('customFieldValuesRequestSchema takes a MULTI_SELECT value (ADR-0118 §
     ['a list of labelled values with another member', { projects: [{ value: 'prj_1', label: 'Obra', extra: true }] }],
   ])('refuses %s', (_, values) => {
     expect(customFieldValuesRequestSchema.safeParse(values).success).toBe(false);
+  });
+});
+
+// ADR-0120 §2, §11: the product catalog gains a scope (a response without one reads as PRODUCT); the organization's requests are strict.
+describe('organization custom fields (ADR-0120 §1, §2, §11)', () => {
+  const base = { id: FIELD, key: 'plan', label: 'Plan', help: null, type: 'TEXT', fill: 'MANUAL', source: 'STATIC', trust: null, options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false, archived: false, condition: null };
+
+  it('reads a field without a scope as PRODUCT, and keeps ORGANIZATION', () => {
+    expect(customFieldSchema.parse(base).scope).toBe('PRODUCT');
+    expect(customFieldSchema.parse({ ...base, scope: 'ORGANIZATION' }).scope).toBe('ORGANIZATION');
+  });
+
+  it('refuses members a product decides in the organization requests, and an empty or too long bulk adoption', () => {
+    expect(addOrganizationCustomFieldRequestSchema.safeParse({ key: 'plan', type: 'TEXT', label: 'Plan' }).success).toBe(true);
+    expect(addOrganizationCustomFieldRequestSchema.safeParse({ key: 'plan', type: 'TEXT', label: 'Plan', defaultRule: 'REQUIRED' }).success).toBe(false);
+    expect(changeOrganizationCustomFieldRequestSchema.safeParse({ label: 'Plan', help: null, options: [] }).success).toBe(true);
+    expect(changeOrganizationCustomFieldRequestSchema.safeParse({ label: 'Plan', help: null, options: [], key: 'other' }).success).toBe(false);
+    expect(adoptOrganizationCustomFieldInProductsRequestSchema.safeParse({ productIds: [] }).success).toBe(false);
+    expect(adoptOrganizationCustomFieldInProductsRequestSchema.safeParse({ productIds: Array.from({ length: 51 }, () => FIELD) }).success).toBe(false);
+  });
+
+  it('takes a promotion as a product and a field, nothing else', () => {
+    expect(promoteCustomFieldToOrganizationRequestSchema.safeParse({ productId: FIELD, fieldId: FIELD }).success).toBe(true);
+    expect(promoteCustomFieldToOrganizationRequestSchema.safeParse({ productId: FIELD }).success).toBe(false);
+    expect(promoteCustomFieldToOrganizationRequestSchema.safeParse({ productId: FIELD, fieldId: FIELD, label: 'Plan' }).success).toBe(false);
+    expect(promoteCustomFieldToOrganizationRequestSchema.safeParse({ productId: '', fieldId: FIELD }).success).toBe(false);
   });
 });

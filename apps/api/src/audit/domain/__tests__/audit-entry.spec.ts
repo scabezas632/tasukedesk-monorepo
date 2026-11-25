@@ -157,6 +157,38 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
     });
   });
 
+  // ADR-0120 §6: the organization field events and an adoption carry the field id and its key (a bounded identifier), never its label, help or options.
+  describe('the organization custom field facts (ADR-0120 §6: the field id and key, only on those events)', () => {
+    const FIELD = '00000000-0000-7000-8000-0000000000f1';
+    const payload = { fieldId: FIELD, key: 'plan', label: 'Plan', help: 'Lo contratado', options: [{ value: 'pro', label: 'Pro' }] };
+
+    it.each(['products.organization-custom-field-added', 'products.organization-custom-field-changed', 'products.organization-custom-field-archived', 'products.organization-custom-field-restored'])(
+      'keeps the field id and key of %s',
+      (eventType) => {
+        expect(factsOf(payload, eventType)).toEqual({ fieldId: FIELD, key: 'plan' });
+      },
+    );
+
+    it('keeps the field id, key and product of a promotion', () => {
+      expect(factsOf({ ...payload, productId: 'p-1' }, 'products.organization-custom-field-promoted')).toEqual({ fieldId: FIELD, key: 'plan', productId: 'p-1' });
+    });
+
+    // ADR-0120 §5-§6: a unification is audited with its ids, the key and the counts of what it rewrote, and only on its own events.
+    it('keeps the ids, the key and the counts of a unification, and the counts only there', () => {
+      const kept = { unificationId: 'u-1', productId: 'p-1', localFieldId: 'f-0', fieldId: FIELD, key: 'plan', tickets: 120, topicRules: 2, conditions: 1, automationRules: 3 };
+      expect(factsOf({ ...kept, label: 'Plan' }, 'products.organization-custom-field-unification-completed')).toEqual(kept);
+      expect(factsOf({ tickets: 4, topicRules: 1 }, 'products.custom-field-archived')).toEqual({});
+    });
+
+    it('keeps the key of an adoption by a product', () => {
+      expect(factsOf({ productId: 'p-1', ...payload }, 'products.custom-field-adopted')).toEqual({ productId: 'p-1', fieldId: FIELD, key: 'plan' });
+    });
+
+    it.each([['products.custom-field-added'], ['ticketing.ticket-custom-fields-changed'], [undefined]])('drops the key outside those events (%s)', (eventType) => {
+      expect(factsOf(payload, eventType)).toEqual({ fieldId: FIELD });
+    });
+  });
+
   it('drops nested values: a summary has facts, not documents', () => {
     expect(factsOf({ id: 'x', nested: { a: 1 }, list: [1, 2], from: { a: 1 } })).toEqual({ id: 'x' });
   });
