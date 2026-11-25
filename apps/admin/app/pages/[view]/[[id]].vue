@@ -17,7 +17,7 @@ import UiButton from '../../components/ui/UiButton.vue';
 import UiIcon from '../../components/ui/UiIcon.vue';
 import UiState from '../../components/ui/UiState.vue';
 import UiNotice from '../../components/ui/UiNotice.vue';
-import { isView } from '../../utils/navigation';
+import { isView, worksInProduct } from '../../utils/navigation';
 import { neighbour, queueKey, stepTarget } from '../../utils/queue';
 import { createTicketListStore } from '../../utils/ticket-list-store';
 import { DEFAULT_LAYOUT, layoutOf, layoutToRoute, offersKanban } from '../../utils/inbox-layout';
@@ -52,6 +52,8 @@ const route = useRoute();
 const router = useRouter();
 const api = useApi();
 const { products, productId, productList, view, agent } = useWorkspace();
+/** ADR-0121 §5: a VIEWER reads the queue of the product with its views and filters, without row or bulk actions; the API refuses them all the same. */
+const works = computed(() => agent.value !== undefined && worksInProduct(agent.value, productId.value));
 useHead({ title: () => (view.value ? t(`shell.queue.${view.value}`) : undefined) });
 const { lookup, directory, ready: directoryReady, error: directoryError, refresh: refreshDirectory } = useDirectory();
 const now = useNow();
@@ -357,6 +359,7 @@ function onKey(event: KeyboardEvent): void {
   const shown = board.value;
   if (action === undefined || (list === undefined && shown === undefined) || view.value === undefined) return;
   if (action === 'select') {
+    if (!works.value) return; // ADR-0121 §5: a VIEWER marks nothing, there is no bulk action to take
     // The ticket whose row or card has the focus (Tab reaches its number), else the one j/k moved to.
     const focused = event.target instanceof Element ? (event.target.closest('[data-ticket-id]')?.getAttribute('data-ticket-id') ?? undefined) : undefined;
     const id = focused ?? activeId.value;
@@ -558,7 +561,8 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
           :board="board"
           :moves="moves"
           :assignments="assignments"
-          :selection="selection"
+          :selection="works ? selection : undefined"
+          :read-only="!works"
           :announcement="bulkAnnouncement"
           :lookup="lookup"
           :now="now"
@@ -661,11 +665,11 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
             :selected-id="activeId"
             :ticket-link="rowLink"
             :sort="filters.sort"
-            menu
+            :menu="works"
             :loading="listLoading"
-            :moves="moves"
-            :assignments="assignments"
-            :selection="selection"
+            :moves="works ? moves : undefined"
+            :assignments="works ? assignments : undefined"
+            :selection="works ? selection : undefined"
             :announcement="bulkAnnouncement"
             :density="preferences.inboxDensity"
             :field-columns="fieldColumns"

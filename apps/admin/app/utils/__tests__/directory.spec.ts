@@ -54,6 +54,21 @@ describe('the directory lookup', () => {
     expect(many.activeAgents().map((agent) => agent.displayName)).toEqual(['Álvaro', 'Zoe']);
   });
 
+  // ADR-0121 §4: the directory lists every agent with a role (the history names them); a viewer is marked not assignable and is never offered. No mark reads as assignable.
+  it('lists who can be given work in the product by name: active, and not marked as not assignable', () => {
+    const marked = createLookup({
+      ...directory,
+      agents: [
+        { id: 'v', displayName: 'Vera', active: true, assignable: false },
+        { id: 'z', displayName: 'Zoe', active: true, assignable: true },
+        { id: 'x', displayName: 'Álvaro', active: true },
+        { id: 'y', displayName: 'Bea', active: false, assignable: false },
+      ],
+    });
+    expect(marked.assignableAgents().map((agent) => agent.displayName)).toEqual(['Álvaro', 'Zoe']);
+    expect(marked.agentName('v')).toBe('Vera');
+  });
+
   // ADR-0042: a ticket shows the whole path of its topic, and the choices of a filter are the active topics in the order of their tree.
   it('says the path of a topic, root first, and nothing for an unknown one', () => {
     const tree = createLookup({ ...directory, topics: [...directory.topics, { id: 't4', name: 'Problema de Login', archived: false, productId: 'p', parentTopicId: 't1', depth: 2 }] });

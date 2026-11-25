@@ -56,6 +56,9 @@ describe('the values of a bulk action', () => {
       { value: 'bo', label: 'Bruno', mark: { kind: 'initials', initials: 'B', hue: agentHueOf('bo') } },
       { value: 'none', label: 'inbox.row.unassigned', mark: { kind: 'nobody' } },
     ]);
+    // ADR-0121 §4: a viewer of the product is listed in the directory and never offered.
+    const withViewer = createLookup({ defaultNewStatusId: 'new', statuses: [], topics: [], teams: [], agents: [agent('me', 'Ada'), { ...agent('vi', 'Vera'), assignable: false }], companies: [] });
+    expect(bulkChoices('ASSIGN', { me, lookup: withViewer, tickets, t, separator: ' › ' }).map((choice) => choice.value)).toEqual(['me', 'none']);
     expect(actionOf('ASSIGN', 'bo')).toEqual({ type: 'ASSIGN', agentId: 'bo' });
     expect(actionOf('ASSIGN', 'none')).toEqual({ type: 'ASSIGN', agentId: null });
   });

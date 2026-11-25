@@ -86,14 +86,14 @@ interface ChoiceContext {
 }
 
 /**
- * The values a bulk action offers, from the directory of the product: for «Asignar» who the assignee picker offers (`ticket-assignments`: «Asignarme» when the viewer is an active
- * agent of the product, the other active agents by name, «Sin asignar»); the priorities; the active topics by their whole path; the categories that have a status in use (§3: the
+ * The values a bulk action offers, from the directory of the product: for «Asignar» who the assignee picker offers (`ticket-assignments`: «Asignarme» when the viewer is an assignable
+ * agent of the product, the other assignable agents by name (ADR-0121 §4: never a VIEWER), «Sin asignar»); the priorities; the active topics by their whole path; the categories that have a status in use (§3: the
  * category, never a status); one of the selected tickets as the main one of «Relacionar»; a discard reason. «Restaurar» takes no value. Who may do what is the API's to say, ticket by ticket.
  */
 export function bulkChoices(type: BulkActionType, { me, lookup, tickets, t, separator }: ChoiceContext): BulkChoice[] {
   switch (type) {
     case 'ASSIGN': {
-      const agents = lookup.activeAgents();
+      const agents = lookup.assignableAgents();
       const self = agents.find((agent) => agent.id === me?.id);
       return [
         ...(self === undefined ? [] : [{ value: self.id, label: t('inbox.assign.me'), mark: personMark(self) }]),
