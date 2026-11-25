@@ -14,6 +14,10 @@ export const PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT'] as const;
 /** `INTERNAL`: an internal request opened from another ticket (ADR-0110 §2). */
 export const SOURCES = ['WEB', 'EMAIL', 'API', 'INTERNAL'] as const;
 export const DISCARD_REASONS = ['SPAM', 'AUTOMATED', 'NOT_SUPPORT'] as const;
+/** ADR-0121 §1: the roles of a product, the read-only VIEWER below AGENT. */
+const PRODUCT_ROLES = ['VIEWER', 'AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'] as const;
+/** The roles that work tickets: the least role of a workflow edge and of the time in status report never is a VIEWER (ADR-0121 §5), who changes no status. */
+const WORKING_ROLES = ['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'] as const;
 
 /** A filter of the list that takes several values: the parameter repeated (`?priority=HIGH&priority=URGENT`), one value read as a list of one. The API bounds how many. */
 const oneOrMany = <T extends z.ZodType>(value: T) => z.preprocess((raw: unknown): unknown[] => (Array.isArray(raw) ? (raw as unknown[]) : [raw]), z.array(value).min(1));
@@ -97,7 +101,7 @@ export const satisfactionSurveyBody = z
     lowRatingReasons: z.array(z.object({ id: uuid, text: z.string().trim().normalize('NFC').min(1).max(120), archived: z.boolean().optional() }).strict()).max(100),
     lowRatingBellEnabled: z.boolean(),
     // ADR-0089 §3: the least role that sees the CSAT report; left out, the API keeps the product's current one.
-    reportMinimumRole: z.enum(['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']).optional(),
+    reportMinimumRole: z.enum(PRODUCT_ROLES).optional(), // ADR-0121 §5: the VIEWER may be the least role that sees the CSAT report
     // ADR-0086 §11: the companies and topics that never receive the survey, up to 100 each; left out, the API keeps the product's current lists.
     excludedCompanyIds: z.array(uuid).max(100).optional(),
     excludedTopicIds: z.array(uuid).max(100).optional(),
@@ -240,12 +244,11 @@ export const customerIdentityBody = z
  * Publishing the next version of a product's workflow (docs/04): the COMPLETE graph and the version it was edited from. Shape and bounds of the wire only; whether the statuses are active, the
  * way into SOLVED carries its validator, the REOPEN status is referenced and the teams are the product's is the API's to decide and to explain.
  */
-const PRODUCT_ROLES = ['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'] as const;
 const workflowEdge = z
   .object({
     fromStatusId: uuid,
     toStatusId: uuid,
-    conditions: z.object({ minimumRole: z.enum(PRODUCT_ROLES).nullable().optional(), assigneeOnly: z.boolean().optional(), teamIds: z.array(uuid).max(100).optional() }).strict().optional(),
+    conditions: z.object({ minimumRole: z.enum(WORKING_ROLES).nullable().optional(), assigneeOnly: z.boolean().optional(), teamIds: z.array(uuid).max(100).optional() }).strict().optional(),
     validators: z.array(z.enum(['NO_OPEN_ESCALATIONS'])).max(10).optional(),
   })
   .strict();
@@ -443,7 +446,7 @@ const reportEntryFilters = { groupId: uuid.optional(), aliasId: uuid.optional() 
 export const entryFilteredReportQuery = z.object({ from: z.iso.datetime(), to: z.iso.datetime(), ...reportEntryFilters }).strict();
 
 /** `PUT /v1/products/{productId}/time-in-status-report` (ADR-0114 decision 12): the least role that sees the time in status report. STRICT; the API decides who may set it. */
-export const timeInStatusReportBody = z.object({ minimumRole: z.enum(['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']) }).strict();
+export const timeInStatusReportBody = z.object({ minimumRole: z.enum(WORKING_ROLES) }).strict();
 /** `GET /api/products/:productId/satisfaction-survey/metrics/breakdown`: the same period and the dimension to break it down by; who may ask for which is the API's to judge. */
 export const satisfactionSurveyBreakdownQuery = z.object({ from: z.iso.datetime(), to: z.iso.datetime(), dimension: z.enum(['assignee', 'ownerTeam', 'topic', 'channel']), ...reportEntryFilters }).strict();
 export const workflowParams = z.object({ productId: uuid, number: z.string().regex(/^[1-9][0-9]{0,15}$/).refine((value) => Number.isSafeInteger(Number(value))) });

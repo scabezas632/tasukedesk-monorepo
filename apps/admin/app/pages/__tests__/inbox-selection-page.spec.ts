@@ -36,6 +36,8 @@ const directory: Directory = { defaultNewStatusId: 's-new', statuses: [{ id: 's-
 let route: { params: Record<string, string>; query: Record<string, string>; path: string };
 let lists: Array<{ items: unknown[]; nextCursor: null }>;
 let currentView: ReturnType<typeof ref<string>>;
+/** The agent reading the page: an AGENT of the product, unless a test makes them a VIEWER (ADR-0121). */
+let currentAgent: ReturnType<typeof ref<unknown>>;
 let api: ReturnType<typeof vi.fn>;
 let bulkCalls: unknown[];
 let bulkAnswer: () => Promise<unknown>;
@@ -45,6 +47,7 @@ let slowList: (() => Promise<unknown>) | undefined;
 beforeEach(() => {
   route = reactive({ params: { view: 'inbox' }, query: {}, path: '/inbox' });
   currentView = ref('inbox');
+  currentAgent = ref({ kind: 'AGENT', id: 'me', displayName: 'Ada', active: true, platformAdmin: false, memberships: [{ productId: 'p', role: 'AGENT' }], teamIds: [], tenant: { id: 'x', slug: 'default', name: 'Default' } });
   lists = [];
   bulkCalls = [];
   bulkAnswer = () => Promise.resolve({ results: [] });
@@ -74,7 +77,7 @@ beforeEach(() => {
       productList: ref([{ id: 'p', name: 'Producto Uno', prefix: 'UNO', active: true }]),
       productId: ref('p'),
       view: currentView,
-      agent: ref(undefined),
+      agent: currentAgent,
     }),
     // ADR-0118 §10: the custom field catalog of the product (none here), read through `useCustomFieldCatalog`.
     useAsyncData: () => ({ data: ref(null), status: ref('success'), error: ref(undefined), refresh: vi.fn() }),
@@ -194,6 +197,23 @@ async function confirmAction(wrapper: ReturnType<typeof mountPage>, type: string
   await wrapper.get('dialog form').trigger('submit');
   await flushPromises();
 }
+
+// ADR-0121 §5: a viewer reads the queue with its views and filters, without row or bulk actions.
+describe('the inbox page of a viewer', () => {
+  it('shows the tickets with no box, no menu of the row, and marks nothing with x', async () => {
+    currentAgent.value = { kind: 'AGENT', id: 'me', displayName: 'Vera', active: true, platformAdmin: false, memberships: [{ productId: 'p', role: 'VIEWER' }], teamIds: [], tenant: { id: 'x', slug: 'default', name: 'Default' } };
+    lists = [{ items: [item('t1', 'UNO-1'), item('t2', 'UNO-2')], nextCursor: null }];
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.find('[data-ticket-id="t1"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="select"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="ticket-menu"]').exists()).toBe(false);
+    await press('j');
+    await press('x');
+    expect(wrapper.find('[data-part="selection-bar"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
 
 describe('the bulk actions of the inbox page (ADR-0084)', () => {
   it('offers every action but «Restaurar» on the inbox, and only «Restaurar» on the discarded list', async () => {

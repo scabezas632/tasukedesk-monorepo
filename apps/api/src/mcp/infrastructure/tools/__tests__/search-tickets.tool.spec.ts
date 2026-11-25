@@ -1,5 +1,7 @@
 import { MCP_TOOL_ROWS, searchTicketsToolResultSchema } from '@tasuke/contracts';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { trace } from '@opentelemetry/api';
+import type { Span, Tracer } from '@opentelemetry/api';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { InMemoryTicketFactsReader } from '../../../../../test/in-memory/in-memory-ticket-facts.reader.js';
@@ -121,6 +123,8 @@ describe('the search_tickets tool', () => {
       tickets: { execute: (q) => (limits.push(q.limit), Promise.resolve(Ok({ items: items.slice(0, q.limit), nextCursor: null }))) },
       facts,
       products: { idOfPrefix: (prefix) => Promise.resolve(prefix === 'BIL' ? Some(PRODUCT) : None) },
+      companies: { idOf: () => Promise.resolve(None) },
+      contacts: { idOfEmail: () => Promise.resolve(None) },
       logger: new FakeAppLogger(),
     });
     server = new McpToolServer([searchTicketsTool(search)], { clock: new FakeClock(), logger: new FakeAppLogger(), version: '1.0.0' });
@@ -136,5 +140,61 @@ describe('the search_tickets tool', () => {
 
     expect(result.isError).toBe(true);
     expect(asked).toEqual([]);
+  });
+  describe('by company and by the exact contact e-mail (ADR-0121 §6)', () => {
+    const EMAIL = 'jane.canary@acme.example.com';
+    let spans: unknown[];
+
+    beforeEach(() => {
+      spans = [];
+      const span = {
+        setAttributes: (attributes: unknown) => (spans.push(attributes), span),
+        setAttribute: (key: string, value: unknown) => (spans.push({ [key]: value }), span),
+        setStatus: (status: unknown) => (spans.push(status), span),
+        recordException: (exception: unknown) => void spans.push(exception),
+        addEvent: (name: string, attributes?: unknown) => (spans.push([name, attributes]), span),
+        updateName: (name: string) => (spans.push(name), span),
+        end: () => undefined,
+      } as unknown as Span;
+      const tracer = { startActiveSpan: (_name: string, fn: (s: Span) => unknown) => fn(span) } as unknown as Tracer;
+      vi.spyOn(trace, 'getTracer').mockReturnValue(tracer);
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('takes the two filters, describes them for the assistant, and hands them to the query', async () => {
+      const listed = (await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, ctx)) as unknown as { result: { tools: { description: string; inputSchema: { properties: Record<string, unknown> } }[] } };
+      await call({ company: 'Acme SpA', contactEmail: EMAIL });
+
+      expect(Object.keys(listed.result.tools[0]?.inputSchema.properties ?? {})).toEqual(expect.arrayContaining(['company', 'contactEmail']));
+      expect(listed.result.tools[0]?.description).toMatch(/company \(its id or its exact name\).*exact contact e-mail/su);
+      expect(asked).toEqual([{ actor, filters: { company: 'Acme SpA', contactEmail: EMAIL } }]);
+    });
+
+    it('never writes the e-mail in a log line, a span or the answer, and answers an unknown one like any empty search', async () => {
+      const logger = new FakeAppLogger();
+      const toolLogger = new FakeAppLogger();
+      const asks: unknown[] = [];
+      const search = new SearchTicketFacts({
+        tickets: { execute: (q) => (asks.push(q), Promise.resolve(Ok({ items: [], nextCursor: null }))) },
+        facts: new InMemoryTicketFactsReader(),
+        products: { idOfPrefix: () => Promise.resolve(None) },
+        companies: { idOf: () => Promise.resolve(None) },
+        contacts: { idOfEmail: (email) => Promise.resolve(email === EMAIL ? Some('00000000-0000-7000-8000-0000000000c1') : None) },
+        logger: toolLogger,
+      });
+      server = new McpToolServer([searchTicketsTool(search)], { clock: new FakeClock(), logger, version: '1.0.0' });
+
+      const known = await call({ contactEmail: EMAIL });
+      const unknown = await call({ contactEmail: 'nobody.canary@acme.example.com' });
+      const empty = await call({});
+
+      expect(asks).toHaveLength(2);
+      expect([known, unknown]).toEqual([empty, empty]);
+      expect(spans.length).toBeGreaterThan(0);
+      expect(JSON.stringify([known, unknown, logger.lines(), toolLogger.lines(), spans])).not.toMatch(/canary|acme\.example/u);
+    });
   });
 });

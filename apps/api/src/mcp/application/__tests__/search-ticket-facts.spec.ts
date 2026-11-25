@@ -14,6 +14,9 @@ import type { TicketSearchFilters, TicketSearchView } from '../search-ticket-fac
 const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
 const AGENT = '00000000-0000-7000-8000-0000000000a1';
 const CANARY = 'CANARY';
+const COMPANY = '00000000-0000-7000-8000-0000000000f1';
+const CONTACT = '00000000-0000-7000-8000-0000000000c1';
+const EMAIL = 'jane@acme.example.com';
 const at = new Date('2026-11-09T10:00:00Z');
 const clock = (standing: 'ON_TIME' | 'AT_RISK' | 'BREACHED') => ({ state: 'RUNNING' as const, standing, dueAt: at, breachedAt: null, metAt: null });
 
@@ -53,6 +56,8 @@ describe('SearchTicketFacts', () => {
   let page: Result<TicketPage, ListTicketsError>;
   let asked: ListTicketsQuery[];
   let prefixes: Record<string, string>;
+  let companies: Record<string, string>;
+  let contacts: Record<string, string>;
   let query: SearchTicketFacts;
   let logger: FakeAppLogger;
   /** The search of an actor whose list answers: what a refusal of the actor or the scope also answers. */
@@ -66,11 +71,15 @@ describe('SearchTicketFacts', () => {
     page = Ok({ items: [itemOf(1), itemOf(2)], nextCursor: null });
     asked = [];
     prefixes = { BIL: PRODUCT, OTH: '00000000-0000-7000-8000-0000000000b2' };
+    companies = { [COMPANY]: COMPANY, 'Acme SpA': COMPANY };
+    contacts = { [EMAIL]: CONTACT };
     logger = new FakeAppLogger();
     query = new SearchTicketFacts({
       tickets: { execute: (q) => (asked.push(q), Promise.resolve(page)) },
       facts,
       products: { idOfPrefix: (prefix: string): Promise<Option<string>> => Promise.resolve(prefix in prefixes ? Some(prefixes[prefix] as string) : None) },
+      companies: { idOf: (idOrName: string): Promise<Option<string>> => Promise.resolve(idOrName in companies ? Some(companies[idOrName] as string) : None) },
+      contacts: { idOfEmail: (email: string): Promise<Option<string>> => Promise.resolve(email in contacts ? Some(contacts[email] as string) : None) },
       logger,
     });
   });
@@ -165,5 +174,34 @@ describe('SearchTicketFacts', () => {
 
     expect(result.isErr() && result.unwrapErr()).toBeInstanceOf(InvalidTicketQueryError);
     expect(logger.errors).toEqual([{ event: 'mcp_ticket_search_failed', fields: { errorName: 'InvalidTicketQueryError' } }]);
+  });
+  describe('by company and by the exact contact e-mail (ADR-0121 §6)', () => {
+    it('asks the list for the company and the contact the lookups name, inside the agent scope', async () => {
+      await search({ actor: agent, filters: { company: 'Acme SpA', contactEmail: EMAIL } });
+
+      expect(asked).toEqual([{ actor: agent, sort: 'triage', limit: 10, companyId: COMPANY, contactId: CONTACT }]);
+    });
+
+    it('answers an unknown company or e-mail exactly like a known one without visible tickets, without asking the list', async () => {
+      page = Ok({ items: [], nextCursor: null });
+      const known = await search({ actor: agent, filters: { product: 'BIL', company: 'Acme SpA', contactEmail: EMAIL } });
+      asked = [];
+
+      const unknownCompany = await search({ actor: agent, filters: { product: 'BIL', company: 'Nobody Ltd', contactEmail: EMAIL } });
+      const unknownEmail = await search({ actor: agent, filters: { product: 'BIL', company: 'Acme SpA', contactEmail: 'nobody@acme.example.com' } });
+
+      expect(known).toEqual({ productId: PRODUCT, tickets: [] });
+      expect([unknownCompany, unknownEmail]).toEqual([known, known]);
+      expect(asked).toEqual([]);
+    });
+
+    it('never logs the e-mail, not even when the list fails', async () => {
+      page = Err(new InvalidTicketQueryError('contactId'));
+
+      await query.execute({ actor: agent, filters: { contactEmail: EMAIL } });
+
+      expect(logger.errors).toEqual([{ event: 'mcp_ticket_search_failed', fields: { errorName: 'InvalidTicketQueryError' } }]);
+      expect(JSON.stringify(logger.lines())).not.toContain('acme.example.com');
+    });
   });
 });

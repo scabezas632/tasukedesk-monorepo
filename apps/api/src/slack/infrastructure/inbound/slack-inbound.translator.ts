@@ -414,7 +414,10 @@ export class SlackInboundTranslator {
     return open;
   }
 
-  /** The ticket as an agent reads it, or `undefined` once the refusal was told (a view that is not an agent's is told as not found). */
+  /**
+   * The ticket as an agent works it, or `undefined` once the refusal was told (a view that is not an agent's is told as not found). ADR-0121 §7: a viewer's view
+   * (`readOnlyAccess`, decided by `GetTicket`) works nothing, so it is told so in a fixed text before a modal opens; the use cases refuse it anyway.
+   */
   private async agentTicket(to: EphemeralTarget, actor: AgentActorRef, ticketId: string) {
     const read = await this.deps.useCases.getTicket.execute({ actor, ticketId });
     if (read.isErr()) {
@@ -422,8 +425,12 @@ export class SlackInboundTranslator {
       return undefined;
     }
     const ticket = read.unwrap();
-    if (ticket.viewer === 'AGENT') return ticket;
-    await this.say(to, errorTextOf(this.deps.copy, 'TICKET_NOT_FOUND'));
+    if (ticket.viewer !== 'AGENT') {
+      await this.say(to, errorTextOf(this.deps.copy, 'TICKET_NOT_FOUND'));
+      return undefined;
+    }
+    if (ticket.readOnlyAccess !== true) return ticket;
+    await this.say(to, this.deps.copy.readOnly);
     return undefined;
   }
 

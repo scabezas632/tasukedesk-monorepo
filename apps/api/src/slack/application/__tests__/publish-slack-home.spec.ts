@@ -19,6 +19,7 @@ const CONTENT: HomeContent = {
   myEscalations: { kind: 'HIDDEN' }, teamEscalations: { kind: 'HIDDEN' },
   teamIds: [],
   teamProductId: null,
+  productTickets: [],
 };
 const HOME: SlackHomeView = { type: 'home', blocks: [{ type: 'section', text: { type: 'mrkdwn', text: 'home of Ana Pérez' } }] };
 const NOW = new Date('2026-10-20T14:00:00.000Z');

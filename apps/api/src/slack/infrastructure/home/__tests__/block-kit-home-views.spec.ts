@@ -44,6 +44,7 @@ const content = (overrides: Partial<HomeContent> = {}): HomeContent => ({
   teamEscalations: HIDDEN,
   teamIds: [],
   teamProductId: null,
+  productTickets: [],
   ...overrides,
 });
 
@@ -218,6 +219,36 @@ describe('BlockKitHomeViews', () => {
     expect(textOf(new BlockKitHomeViews('es', undefined).unmapped())).not.toContain('http');
   });
 
+  // ADR-0121 §7: a viewer («Lector») sees the open tickets of the product it reads, after the escalations, without a button: it only reads.
+  it('lists the open tickets of each product a viewer reads, named by the product, linking the product inbox with the same filters', () => {
+    const view = views.home(
+      content({
+        productTickets: [
+          { productId: PRODUCT, productName: 'iBuilder', section: rows([1, 2, 3, 4, 5, 6].map((n) => ticketRow(n)), true) },
+          { productId: OTHER_PRODUCT, productName: null, section: { kind: 'FAILED' } },
+        ],
+      }),
+    );
+    const text = textOf(view);
+
+    expect(text).toContain('Tickets de iBuilder');
+    expect(text).toContain('IBU-1005');
+    expect(text).not.toContain('IBU-1006');
+    expect(text).toContain(`<${PANEL}/inbox?sort=triage&status=NEW&status=OPEN&status=WAITING_CUSTOMER&status=ON_HOLD&product=${PRODUCT}|Hay más: ver todo en el panel>`);
+    expect(text).toContain('Tickets del producto');
+    expect(text).toContain('No se pudo cargar esta sección.');
+    expect(buttonsOf(view)).toHaveLength(1); // Refresh only
+    expect(text).not.toContain('No tienes trabajo pendiente');
+  });
+
+  it('puts a viewer\'s product tickets after the escalations, and names them in English too', () => {
+    const view = views.home(content({ teamEscalations: rows([escalationRow(2)]), productTickets: [{ productId: PRODUCT, productName: 'iBuilder', section: rows([ticketRow(1)]) }] }));
+    const text = textOf(view);
+
+    expect(text.indexOf('Tickets de iBuilder')).toBeGreaterThan(text.indexOf('Derivaciones de mi equipo'));
+    expect(textOf(new BlockKitHomeViews('en', PANEL).home(content({ productTickets: [{ productId: PRODUCT, productName: 'iBuilder', section: rows([ticketRow(1)]) }] })))).toContain('iBuilder tickets');
+  });
+
   it('writes in the installation\'s language', () => {
     const english = new BlockKitHomeViews('en', PANEL);
     const text = textOf(english.home(content({ myTickets: rows([ticketRow(1)]), teamEscalations: rows([escalationRow(2, { yours: true, state: 'IN_PROGRESS' })]) })));
@@ -290,6 +321,26 @@ describe('BlockKitHomeViews', () => {
     );
 
     expect(view.blocks.length).toBeLessThan(70);
+  });
+
+  it('stays under Slack\'s 100 blocks with every section full and three products a viewer reads', () => {
+    const five = [1, 2, 3, 4, 5];
+    const full = rows(five.map((n) => ticketRow(n)), true);
+    const view = views.home(
+      content({
+        slaAtRisk: full,
+        myTickets: full,
+        pendingCommunication: full,
+        pendingUnassigned: { count: 12, capped: false, teamIds: ['t9'], productId: PRODUCT },
+        myEscalations: rows(five.map((n) => escalationRow(n, { linkedTickets: 4 })), true),
+        teamEscalations: rows(five.map((n) => escalationRow(n + 10, { takeable: true })), true),
+        teamIds: ['t1'],
+        productTickets: [1, 2, 3].map((n) => ({ productId: `p${n}`, productName: `Product ${n}`, section: full })),
+      }),
+      'Tomaste la derivación.',
+    );
+
+    expect(view.blocks.length).toBeLessThan(100);
   });
 
   // ADR-0074 §1, §2 (rollout slice 2): sections 1 and 3, in the order 1, 2, 3, 4, 5.

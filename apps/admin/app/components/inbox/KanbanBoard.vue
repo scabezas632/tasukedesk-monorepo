@@ -38,8 +38,10 @@ const props = withDefaults(
     view: View;
     query: LocationQueryRaw;
     selectedId: string | undefined;
+    /** ADR-0121 §5: the board of a VIEWER, read only: no card is dragged and the menus of the cards change nothing. */
+    readOnly?: boolean;
   }>(),
-  { assignments: undefined, selection: undefined, announcement: undefined },
+  { assignments: undefined, selection: undefined, announcement: undefined, readOnly: false },
 );
 const { t, te } = useI18n();
 
@@ -69,7 +71,7 @@ const dropTargets = computed(() => {
 });
 const accepts = (statusId: string): boolean => dropTargets.value?.has(statusId) === true;
 const busy = (item: TicketListItem): boolean => props.moves.state.moving[item.id] !== undefined;
-const draggable = (item: TicketListItem): 'true' | 'false' => (props.moves.movable(item) && !busy(item) ? 'true' : 'false');
+const draggable = (item: TicketListItem): 'true' | 'false' => (!props.readOnly && props.moves.movable(item) && !busy(item) ? 'true' : 'false');
 
 function onDragStart(item: TicketListItem, event: DragEvent): void {
   if (draggable(item) === 'false') {
@@ -277,9 +279,9 @@ function check(item: TicketListItem, range: boolean): void {
             :to="to"
             :moving="busy(item)"
             :draggable="draggable(item)"
-            :moves="moves"
-            :assignments="assignments"
-            :checkable="selection !== undefined"
+            :moves="readOnly ? undefined : moves"
+            :assignments="readOnly ? undefined : assignments"
+            :checkable="!readOnly && selection !== undefined"
             :checked="selection?.has(item.id) === true"
             :check-locked="selection?.state.locked === true"
             @check="(range) => check(item, range)"

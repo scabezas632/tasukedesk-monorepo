@@ -84,6 +84,15 @@ export const searchTicketsToolArgumentsSchema = z.strictObject({
   priorities: distinctOf(PRIORITIES).optional().meta({ description: 'Only tickets with one of these priorities' }),
   breached: z.boolean().optional().meta({ description: 'Only tickets with a breached SLA target now' }),
   slaAtRisk: z.boolean().optional().meta({ description: 'Only tickets with an SLA target at risk or breached now' }),
+  // ADR-0121 §6: a company by its id or its exact name (no partial match), and a contact by the exact e-mail, for every agent. Filters only take tickets away.
+  company: z.string().trim().normalize('NFC').min(1).max(200).optional().meta({ description: 'Only tickets of customers linked to this company, given by its id or its exact name (no partial match)' }),
+  contactEmail: z
+    .string()
+    .trim()
+    .max(254)
+    .regex(/^[^\s@<>]+@[^\s@<>]+$/u)
+    .optional()
+    .meta({ description: "Only tickets of the customer with exactly this e-mail address (no partial match); the address is never returned" }),
 });
 export type SearchTicketsToolArguments = z.infer<typeof searchTicketsToolArgumentsSchema>;
 

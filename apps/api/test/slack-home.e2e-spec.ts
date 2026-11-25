@@ -1,5 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
+import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
 import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
@@ -10,7 +12,8 @@ import { SLACK_ENVELOPE_SINK } from '../src/slack/slack.tokens.js';
 import { FakeAppLogger } from './fakes/fake-app-logger.js';
 import { configurationWorld } from './support/configuration-world.js';
 import { FakeSlackServer } from './support/fake-slack-server.js';
-import { SECRET_BODY, SECRET_EMAIL } from './support/ticketing-world.js';
+import { expectOk } from './support/result.js';
+import { admin, SECRET_BODY, SECRET_EMAIL } from './support/ticketing-world.js';
 
 const BOT = 'xoxb-e2e-bot';
 const APP = 'xapp-e2e-app';
@@ -133,6 +136,28 @@ describe('the Slack Home tab (ADR-0074)', () => {
     expect(text).toContain('*Tuya*');
     expect(text).not.toContain('Mis tickets');
     expect(text).not.toContain(SECRET_EMAIL);
+  });
+
+  // ADR-0121 §7: a viewer («Lector») is never assigned nor in a team: its Home shows the open tickets of its product, without a personal queue or a button.
+  it('publishes the open tickets of the product to a viewer, with no personal section, no button and no contact e-mail', async () => {
+    const { agentId } = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: `Vera Viewer ${round}` }));
+    expectOk(await w.app.get(GrantProductRole).execute({ actor: admin, agentId, productId, role: 'VIEWER' }));
+    const VERA = `U0VERA${round}`;
+    slack.addUser({ id: VERA, email: `vera${round}@acme.example.com` });
+    await w.connection.collection('agents').updateOne({ _id: toBinary(agentId) }, { $set: { email: `vera${round}@acme.example.com` } });
+    const { number } = (await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body as { number: string };
+
+    await envelope('events_api', opened(VERA));
+
+    const text = textOf(homesOf(VERA)[0]?.view);
+    expect(text).toMatch(/Tickets de /u);
+    expect(text).toContain(number);
+    expect(text).toContain(`${PANEL}/inbox/${ticketId}?product=${productId}|`);
+    expect(text).not.toContain('Mis tickets');
+    expect(text).not.toContain('Derivaciones de mi equipo');
+    expect(text).not.toContain(SECRET_EMAIL);
+    expect(text).not.toContain('secreto');
+    expect((homesOf(VERA)[0]?.view['blocks'] as { accessory?: unknown }[]).filter((block) => block.accessory !== undefined)).toEqual([]);
   });
 
   it('records who opened the Home, with ids and the instant only, and forgets a Slack user who maps to no agent', async () => {

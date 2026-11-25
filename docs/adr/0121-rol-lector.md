@@ -1,7 +1,10 @@
 # ADR-0121: Rol de producto «Lector», de solo lectura
 
 - Estado: Aceptada (2026-11-25)
-- Implementación: Pendiente (aceptada el 2026-11-25; la implementación empieza en feat/viewer-role)
+- Implementación: Completa (2026-11-25, en feat/viewer-role). Límites conocidos: el Inicio de Slack muestra a lo sumo 3
+  productos de Lector y solo las categorías abiertas; «Asignadas a mí» sigue visible en la bandeja del Lector, siempre
+  vacía; una regla de automatización no acepta a un Lector como agente avisado; el rol mínimo del informe de tiempo en
+  estado no admite `VIEWER`. Ver «Notas de implementación».
 - Decisiones del dueño del producto: 2026-11-25.
   - El equipo de Customer Success necesita ver qué pasa en la mesa de ayuda con los tickets de sus clientes. El rol se
     nombra de forma genérica, porque otros equipos pueden usarlo (§1).
@@ -264,6 +267,42 @@ código de error de la acción, nunca un dato nuevo sobre el ticket.
   pasa por el registro de la llamada ni por los atributos de las trazas; una prueba lo fija.
 - **Avisos de la campana:** siguen la visibilidad del ticket, como hoy; los que se envían por asignación o por equipo nunca
   llegan al Lector, porque nunca es asignado ni miembro.
+
+### Estado de la implementación (2026-11-25)
+
+Las notas anteriores se escribieron antes de implementar; las marcadas *(propuesto)* se resolvieron así:
+
+- **Rol y jerarquía:** `ProductRole` suma `VIEWER` en `packages/contracts/src/identity.ts` y `ROLE_RANK` en
+  `apps/api/src/shared/kernel/actor-ref.ts`. El SDK y `openapi.json` se regeneraron.
+- **Tickets:** `TicketAccessPolicy` (`apps/api/src/ticketing/application/ticket-access.policy.ts`) separa leer
+  (`readerOf`, `listScopeOf`) de trabajar: `viewerOf` exige al menos `AGENT`, y `isProductWorker` gobierna prioridad, tema,
+  asignado, etiquetas, campos y solicitudes a otro producto. Un `VIEWER` que los datos dejaran en un equipo o como asignado
+  sigue sin trabajar nada. `GET /v1/tickets/:id` lleva la marca aditiva `readOnlyAccess` (`get-ticket.ts`), junto a
+  `productAccess` o `escalationAccess`.
+- **Asignado:** `AssignTicket` responde `ASSIGNEE_NOT_IN_PRODUCT` para un `VIEWER`; el directorio de agentes del producto
+  suma el campo aditivo `assignable` (`list-product-agents.ts`), que usan los selectores del panel.
+- **Bajar a `VIEWER`:** `product-role-changed.handler.ts` saca al agente de los equipos del producto, y la limpieza de
+  `deactivated-agent-work` libera sus tickets y derivaciones.
+- **Flujo de trabajo:** la condición `minimumRole` de una transición tiene su propio enum, sin `VIEWER`
+  (`packages/contracts/src/workflows.ts`).
+- **Derivaciones y respuestas rápidas:** `EscalationPolicy` y las escrituras de derivaciones exigen `AGENT`;
+  `canned-response.policy.ts` también.
+- **Contactos:** `ContactReadPolicy` cuenta la mesa de ayuda solo con al menos `AGENT` en el producto, así que un `VIEWER`
+  recibe la proyección sin correo aunque una membresía de equipo quede mientras corre la limpieza del cambio de rol. Lo
+  fijan las pruebas de la política.
+- **Informes:** `reportMinimumRole` admite `VIEWER` (`packages/contracts/src/satisfaction-survey-settings.ts`); el rol
+  mínimo del informe de tiempo en estado no lo admite.
+- **MCP:** `search_tickets` suma `company` y `contactEmail` (`packages/contracts/src/mcp.ts`,
+  `apps/api/src/mcp/application/search-ticket-facts.ts`, `apps/api/src/contacts/application/company-lookup.ts`).
+- **Slack:** el Inicio del Lector (`compose-slack-home.ts`) lista los tickets abiertos de cada producto donde es Lector, a lo
+  sumo 3 productos por el presupuesto de bloques de ADR-0074 §2. Los botones de trabajo responden el texto fijo de solo
+  lectura (`slack-inbound-copy.ts`), y el caso de uso los rechaza igual.
+- **Panel:** `ticket-capabilities.ts` (según `readOnlyAccess`) y `navigation.ts` (según el rol) muestran el ticket y la
+  bandeja en solo lectura; «Asignadas a mí» sigue en la bandeja, siempre vacía para el Lector.
+- **Automatizaciones:** una regla no acepta a un `VIEWER` como agente asignado ni avisado
+  (`automation-rule-references.ts`); es más estricto que el ADR, que no lo mencionaba.
+- **Contrato `/v1`:** los cuatro valores `VIEWER` nuevos en respuestas se aceptaron en
+  `.github/oasdiff/accepted-breaks-v0.13.0.txt` (ADR-0016).
 
 ## Preguntas abiertas
 

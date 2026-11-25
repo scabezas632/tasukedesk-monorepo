@@ -54,6 +54,12 @@ export function createLookup(directory: Directory) {
     companyName: (id: MaybeId) => find(directory.companies, id)?.name,
     /** The active agents of the product by name (ADR-0063 §3: any of them can be given a ticket of the product, whatever their team). The API decides the rest. */
     activeAgents: (): ProductAgent[] => directory.agents.filter((agent) => agent.active).sort((a, b) => a.displayName.localeCompare(b.displayName)),
+    /**
+     * Who can be given work in the product, by name (ADR-0121 §4): the active agents the API does not mark `assignable: false`, so never a VIEWER (listed, because the history names them,
+     * never assignable). An agent with no mark (a directory read before the API sent it, a test fixture) is assignable, as every active agent was. The pickers of an assignee, of the
+     * agents a rule names and of the members of a team offer these; the API decides.
+     */
+    assignableAgents: (): ProductAgent[] => directory.agents.filter((agent) => agent.active && agent.assignable !== false).sort((a, b) => a.displayName.localeCompare(b.displayName)),
     /** Every company of the registry by name (case and accents ignored), for choosing one. */
     companies: (): Company[] => sortedCompanies(directory.companies),
     activeTopics: (): Topic[] => byName(directory.topics.filter((topic) => !topic.archived)),

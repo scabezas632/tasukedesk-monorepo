@@ -48,9 +48,12 @@ export function memberViews(team: Team, agents: readonly ProductAgent[]): Member
   });
 }
 
-/** Who can be added to the team: the active agents with a role in the product that are not members yet. The API still checks the role and the membership. */
+/**
+ * Who can be added to the team: the active agents with at least AGENT in the product that are not members yet (ADR-0121 §4: a VIEWER, marked `assignable: false`, never belongs to a
+ * team; no mark reads as assignable). The API still checks the role and the membership.
+ */
 export function memberCandidates(team: Team, agents: readonly ProductAgent[]): ProductAgent[] {
-  return agents.filter((agent) => agent.active && !team.memberIds.includes(agent.id)).sort((a, b) => a.displayName.localeCompare(b.displayName));
+  return agents.filter((agent) => agent.active && agent.assignable !== false && !team.memberIds.includes(agent.id)).sort((a, b) => a.displayName.localeCompare(b.displayName));
 }
 
 export const MAX_NAME_LENGTH = 100;
