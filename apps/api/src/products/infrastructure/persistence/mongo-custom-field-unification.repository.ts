@@ -1,13 +1,15 @@
 import type { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
+import { isDuplicateKeyOn } from '../../../shared/infrastructure/persistence/mongo-errors.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
-import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
-import { None, Some } from '../../../shared/kernel/result.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { Err, None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { CustomFieldUnification, CustomFieldUnificationStatus } from '../../domain/custom-field-unification.js';
 import type { CustomFieldUnificationStatus as Status, CustomFieldUnificationStep as Step } from '../../domain/custom-field-unification.js';
 import type { CustomFieldUnificationRepository } from '../../domain/custom-field-unification.repository.js';
+import { CUSTOM_FIELD_UNIFICATIONS_RUNNING_BY_FIELD_INDEX } from './custom-field-unification.schema.js';
 import type { CustomFieldUnificationDoc } from './custom-field-unification.schema.js';
 
 // The enums come back as the strings the schema's `enum` let in, and `fromSnapshot` checks them again.
@@ -53,7 +55,11 @@ export class MongoCustomFieldUnificationRepository implements CustomFieldUnifica
     return (await this.unifications.find({ organizationFieldId: toBinary(canonical) }, { sort: { _id: -1 } })).map(toAggregate);
   }
 
-  save(unification: CustomFieldUnification): Promise<Result<void, ConcurrencyError>> {
+  /**
+   * A second running unification of the same field (two requests that both found none) violates the partial unique index: answered as a conflict, like a stale write,
+   * so the caller's unit of work rolls back and its retry reads the running one.
+   */
+  async save(unification: CustomFieldUnification): Promise<Result<void, ConcurrencyError>> {
     const s = unification.toSnapshot();
     const document = {
       _id: toBinary(s.id),
@@ -68,6 +74,11 @@ export class MongoCustomFieldUnificationRepository implements CustomFieldUnifica
       startedAt: s.startedAt,
       completedAt: s.completedAt,
     };
-    return this.writer.saveAggregate(this.unifications, unification, { aggregateType: 'CustomFieldUnification', document });
+    try {
+      return await this.writer.saveAggregate(this.unifications, unification, { aggregateType: 'CustomFieldUnification', document });
+    } catch (error) {
+      if (isDuplicateKeyOn(error, ...(Object.keys(CUSTOM_FIELD_UNIFICATIONS_RUNNING_BY_FIELD_INDEX) as [string, string]))) return Err(new ConcurrencyError('CustomFieldUnification', s.id));
+      throw error;
+    }
   }
 }

@@ -13,7 +13,9 @@ import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
+import { Err, None } from '../../../shared/kernel/result.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { CustomFieldCatalog } from '../../domain/custom-field-catalog.js';
 import { CustomFieldNotFoundError, CustomFieldUnificationIneligibleError, CustomFieldUnificationNotFoundError, CustomFieldUnifyingError } from '../../domain/custom-field.errors.js';
@@ -103,6 +105,37 @@ describe('custom field unification requests (ADR-0120 §5 «Unificar», §6)', (
       expect(again.id).toBe(first.id);
       expect(unifications.outbox).toHaveLength(1);
       expect(scheduler.tasks).toHaveLength(1);
+    });
+
+    it('answers the unification another request started meanwhile: the store keeps one running per field, and the retry reads the winner', async () => {
+      const winner = expectOk(await request.execute({ actor: admin, fieldId: ids.org, productId: ids.product, localFieldId: ids.local }));
+      const findRunningOf = unifications.findRunningOf.bind(unifications);
+      let missed = false;
+      unifications.findRunningOf = (id) => {
+        if (missed) return findRunningOf(id);
+        missed = true; // the first attempt read the store before the winner committed
+        return Promise.resolve(None);
+      };
+      const loser = expectOk(await request.execute({ actor: admin, fieldId: ids.org, productId: ids.product, localFieldId: ids.local }));
+      expect(loser.id).toBe(winner.id);
+      expect(missed).toBe(true);
+      expect(unifications.outbox.map((e) => e.type)).toEqual(['products.organization-custom-field-unification-started']);
+      expect(new Set(scheduler.tasks.map((t) => t.dedupeKey))).toEqual(new Set([`unify-custom-field:${winner.id}`]));
+    });
+
+    it('decides on the organization field as each attempt reads it: a change that won the race makes the retry refuse the pair', async () => {
+      const save = catalogs.save.bind(catalogs);
+      let raced = false;
+      catalogs.save = async (catalog) => {
+        if (raced) return save(catalog);
+        raced = true; // meanwhile the tenant admin removed the option the product's field has, and this attempt's write conflicts
+        const organization = (await organizations.findByTenant(TEST_TENANT_ID)).unwrap();
+        expectOk(organization.changeField(ids.org, { label: 'Plan', options: [{ value: 'basic', label: 'Básico' }] }, ctx()));
+        expectOk(await organizations.save(organization));
+        return Err(new ConcurrencyError('CustomFieldCatalog', catalog.productId));
+      };
+      expect(expectErr(await request.execute({ actor: admin, fieldId: ids.org, productId: ids.product, localFieldId: ids.local }), CustomFieldUnificationIneligibleError).reason).toBe('OPTIONS');
+      nothingWritten();
     });
 
     it.each([

@@ -110,9 +110,8 @@ export class RequestCustomFieldUnification {
   async execute(command: RequestCustomFieldUnificationCommand): Promise<Result<CustomFieldUnificationView, RequestCustomFieldUnificationError>> {
     const allowed = this.deps.policy.check(command.actor);
     if (allowed.isErr()) return allowed;
-    const found = await targetOf(this.deps.organizations, command.fieldId, true);
-    if (found.isErr()) return found;
-    const { target, definitions } = found.unwrap();
+    const known = await targetOf(this.deps.organizations, command.fieldId, true);
+    if (known.isErr()) return known;
     const productId = canonicalUuid(command.productId);
     if (productId === undefined || (await this.deps.products.findById(productId)).isNone()) return Err(new ProductNotFoundError(productId ?? 'unknown'));
     const localFieldId = canonicalUuid(command.localFieldId);
@@ -120,6 +119,10 @@ export class RequestCustomFieldUnification {
     const ctx = this.deps.contexts.create({ actor: command.actor, correlationId: command.correlationId });
     const started = await retryOnTreeConflict(() =>
       this.deps.unitOfWork.run(async (): Promise<Result<CustomFieldUnification, RequestCustomFieldUnificationError>> => {
+        // The organization field as THIS attempt reads it, inside its unit of work: a change the admin made meanwhile is what the pair is checked against.
+        const found = await targetOf(this.deps.organizations, command.fieldId, true);
+        if (found.isErr()) return found;
+        const { target, definitions } = found.unwrap();
         const running = await this.deps.unifications.findRunningOf(localFieldId);
         if (running.isSome() && running.unwrap().organizationFieldId === target.id && running.unwrap().productId === productId) return Ok(running.unwrap());
         const catalog = await this.deps.catalogs.findByProduct(productId);

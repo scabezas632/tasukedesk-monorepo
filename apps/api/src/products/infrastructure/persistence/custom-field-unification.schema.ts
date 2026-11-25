@@ -45,7 +45,9 @@ export const CustomFieldUnificationSchema = new Schema<CustomFieldUnificationDoc
 // The unifications into an organization field, newest first (UUIDv7 ids are in creation order): its page and the read-only guard of the field.
 // Built on every location by the forward migration `2026-11-24-001-custom-field-unifications` too, with the same key and name.
 export const CUSTOM_FIELD_UNIFICATIONS_BY_TARGET_INDEX = { tenantId: 1, organizationFieldId: 1, _id: -1 } as const;
-// The unification running for a product's field (the task's resume and a repeated request).
-export const CUSTOM_FIELD_UNIFICATIONS_BY_FIELD_INDEX = { tenantId: 1, localFieldId: 1, status: 1 } as const;
+// The unification running for a product's field (the task's resume and a repeated request): at most ONE per field, a partial unique index over the running ones, so
+// two requests that both found none cannot both start one (the loser's save is a conflict, and its retry answers the winner). A completed one leaves the index.
+export const CUSTOM_FIELD_UNIFICATIONS_RUNNING_BY_FIELD_INDEX = { tenantId: 1, localFieldId: 1 } as const;
+export const CUSTOM_FIELD_UNIFICATIONS_RUNNING_BY_FIELD_OPTIONS = { name: 'custom_field_unifications_running_by_field', unique: true, partialFilterExpression: { status: CustomFieldUnificationStatus.RUNNING } } as const;
 CustomFieldUnificationSchema.index(CUSTOM_FIELD_UNIFICATIONS_BY_TARGET_INDEX, { name: 'custom_field_unifications_by_target' });
-CustomFieldUnificationSchema.index(CUSTOM_FIELD_UNIFICATIONS_BY_FIELD_INDEX, { name: 'custom_field_unifications_by_field' });
+CustomFieldUnificationSchema.index(CUSTOM_FIELD_UNIFICATIONS_RUNNING_BY_FIELD_INDEX, { ...CUSTOM_FIELD_UNIFICATIONS_RUNNING_BY_FIELD_OPTIONS, partialFilterExpression: { ...CUSTOM_FIELD_UNIFICATIONS_RUNNING_BY_FIELD_OPTIONS.partialFilterExpression } });

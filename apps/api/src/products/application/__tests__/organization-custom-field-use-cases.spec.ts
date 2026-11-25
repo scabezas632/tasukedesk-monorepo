@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryCustomFieldUnificationRepository } from '../../../../test/in-memory/in-memory-custom-field-unification.repository.js';
 import { InMemoryCustomFieldCatalogRepository } from '../../../../test/in-memory/in-memory-custom-field-catalog.repository.js';
 import { InMemoryProductReader } from '../../../../test/in-memory/in-memory-product.reader.js';
 import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
@@ -75,10 +76,10 @@ describe('organization custom field use cases (ADR-0120 §1, §6, §7)', () => {
     ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } });
     const policy = new OrganizationCustomFieldPolicy();
     const uow = new InMemoryUnitOfWork();
-    add = new AddOrganizationCustomField(organizations, catalogs, trees, policy, uow, contexts);
-    change = new ChangeOrganizationCustomField(organizations, catalogs, trees, policy, uow, contexts);
-    archive = new ArchiveOrganizationCustomField(organizations, catalogs, trees, policy, uow, contexts);
-    restore = new RestoreOrganizationCustomField(organizations, catalogs, trees, policy, uow, contexts);
+    add = new AddOrganizationCustomField(organizations, catalogs, trees, policy, uow, contexts, new InMemoryCustomFieldUnificationRepository());
+    change = new ChangeOrganizationCustomField(organizations, catalogs, trees, policy, uow, contexts, new InMemoryCustomFieldUnificationRepository());
+    archive = new ArchiveOrganizationCustomField(organizations, catalogs, trees, policy, uow, contexts, new InMemoryCustomFieldUnificationRepository());
+    restore = new RestoreOrganizationCustomField(organizations, catalogs, trees, policy, uow, contexts, new InMemoryCustomFieldUnificationRepository());
     read = new GetOrganizationCustomFieldCatalog(organizations, catalogs, new InMemoryProductReader(products), policy);
   });
 

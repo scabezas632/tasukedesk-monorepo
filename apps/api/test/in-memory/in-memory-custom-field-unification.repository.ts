@@ -30,6 +30,9 @@ export class InMemoryCustomFieldUnificationRepository implements CustomFieldUnif
   save(unification: CustomFieldUnification): Promise<Result<void, ConcurrencyError>> {
     const snapshot = unification.toSnapshot();
     if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('CustomFieldUnification', snapshot.id)));
+    // The partial unique index of the Mongo store: at most one running unification per field.
+    const running = (r: CustomFieldUnificationSnapshot): boolean => r.status === CustomFieldUnificationStatus.RUNNING && r.localFieldId === snapshot.localFieldId && r.id !== snapshot.id;
+    if (snapshot.status === CustomFieldUnificationStatus.RUNNING && this.rows.values().some(running)) return Promise.resolve(Err(new ConcurrencyError('CustomFieldUnification', snapshot.id)));
     this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
     this.outbox.push(...unification.pullEvents());
     return Promise.resolve(Ok(undefined));

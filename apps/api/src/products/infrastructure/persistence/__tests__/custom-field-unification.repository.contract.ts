@@ -64,6 +64,22 @@ export function customFieldUnificationRepositoryContract(make: () => Promise<Cus
       expect((await world.repository.findRunningOf(OTHER_LOCAL)).isNone()).toBe(true);
     });
 
+    it('keeps at most one running unification per field: a second one is refused as a conflict, writing nothing, and one after a completed one is stored', async () => {
+      const first = started();
+      expectOk(await world.repository.save(first));
+      const second = started();
+      expectErr(await world.repository.save(second), ConcurrencyError);
+      expect((await world.repository.findById(second.id)).isNone()).toBe(true);
+      expect((await world.repository.findRunningOf(LOCAL)).unwrap().id).toBe(first.id);
+      const done = (await world.repository.findById(first.id)).unwrap();
+      done.recordSwitch({ topicRules: 0, conditions: 0, automationRules: 0 });
+      done.complete(ctx());
+      expectOk(await world.repository.save(done));
+      const third = started();
+      expectOk(await world.repository.save(third));
+      expect((await world.repository.findRunningOf(LOCAL)).unwrap().id).toBe(third.id);
+    });
+
     it('lists the unifications into an organization field newest first', async () => {
       const first = started();
       const second = started(OTHER_LOCAL);

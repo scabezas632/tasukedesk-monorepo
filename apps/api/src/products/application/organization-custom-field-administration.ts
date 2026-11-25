@@ -175,13 +175,13 @@ abstract class OrganizationCustomFieldWrite {
     protected readonly policy: OrganizationCustomFieldPolicy,
     protected readonly unitOfWork: UnitOfWork,
     protected readonly contexts: DomainContextFactory,
-    /** ADR-0120 §5: the unifications into the organization's fields, which keep a field read only while they run; without it nothing is refused for them. */
-    protected readonly unifications?: CustomFieldUnificationRepository,
+    /** ADR-0120 §5: the unifications into the organization's fields, which keep a field read only while they run. Always given: a write never skips that check. */
+    protected readonly unifications: CustomFieldUnificationRepository,
   ) {}
 
   /** ADR-0120 §5 «Unificar»: the field is read only while a unification into it runs, so its kind and options stay what the unification was checked against. */
   protected async refusedWhileUnifying(fieldId: string): Promise<Result<void, CustomFieldUnifyingError>> {
-    const into = this.unifications === undefined ? [] : await this.unifications.listInto(fieldId);
+    const into = await this.unifications.listInto(fieldId);
     return into.some((u) => u.running) ? Err(new CustomFieldUnifyingError()) : Ok(undefined);
   }
 
