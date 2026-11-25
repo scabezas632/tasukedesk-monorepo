@@ -6,9 +6,12 @@ import { MCP_TOOL_SERVER } from '../src/mcp/mcp.tokens.js';
 import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
 import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
+import { CreateCompany } from '../src/contacts/application/create-company.js';
+import { LinkContactToCompany } from '../src/contacts/application/link-contact-to-company.js';
 import { captureLogs } from './support/log-capture.js';
+import { expectOk } from './support/result.js';
 import { inTenant, TEST_TENANT_ID } from './support/tenant.js';
-import { SECRET_BODY, SECRET_EMAIL, SECRET_NAME, SECRET_NOTE, ticketingWorld } from './support/ticketing-world.js';
+import { admin, adminOf, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, SECRET_NOTE, ticketingWorld } from './support/ticketing-world.js';
 
 /**
  * ADR-0103 §1, ADR-0077 §1–§3 through the real wiring: the common read-only tool layer answers `get_ticket` with the panel's own use cases and stores, as the
@@ -161,6 +164,30 @@ describe('the MCP tool layer through the app', () => {
     expect(JSON.stringify([found, partial, unseen, nobody])).not.toMatch(/acme\.example|nobody@/u);
     logs.expectCaptured();
     expect(logs.lines.join('\n')).not.toMatch(/acme\.example|nobody@/iu);
+  });
+
+  it('finds the tickets of a company by its id or its exact name, and answers a company nobody has like one without visible tickets (ADR-0121 §6)', async () => {
+    const before = await aTicket(); // opened before the link: a ticket keeps the company its customer had when it was opened
+    const aCompany = async (name: string) => expectOk(await inTenant(TEST_TENANT_ID, () => w.app.get(CreateCompany).execute({ actor: admin, name }))).companyId;
+    const companyId = await aCompany('Constructora Andes');
+    const unlinkedCompany = await aCompany('Constructora Sin Tickets');
+    const { contactId } = ((await w.as(w.http.get(`/v1/tickets/${before.id}`), w.agent(w.ada)).expect(200)).body as { contact: { contactId: string } }).contact;
+    expectOk(await inTenant(TEST_TENANT_ID, () => w.app.get(LinkContactToCompany).execute({ actor: adminOf(w.productA), productId: w.productA, contactId, companyId })));
+    const linked = await aTicket();
+    const ada = await agentOf(w.ada, w.productA);
+    const numbersOf = async (args: Record<string, unknown>) => searchTicketsToolResultSchema.parse((await searchTickets(ada, args)).structuredContent).tickets.map((row) => row.number).sort();
+
+    expect(await numbersOf({})).toEqual([before.number, linked.number].sort());
+    expect(await numbersOf({ company: companyId })).toEqual([linked.number]);
+    expect(await numbersOf({ company: '  Constructora Andes ' })).toEqual([linked.number]);
+    const partial = await searchTickets(ada, { company: 'Constructora' });
+    const empty = await searchTickets(ada, { company: unlinkedCompany });
+    const unseen = await searchTickets(await agentOf(w.bob, w.productB), { company: companyId });
+    const nobody = await searchTickets(ada, { company: 'Nadie SpA' });
+    const unknownId = await searchTickets(ada, { company: '00000000-0000-7000-8000-0000000000c9' });
+
+    for (const answer of [partial, empty, unseen, unknownId]) expect(answer).toEqual(nobody);
+    expect(searchTicketsToolResultSchema.parse(nobody.structuredContent)).toEqual({ tickets: [], url: 'https://desk.example.com/inbox' });
   });
 
   it('narrows the search to one exact ticket number, as the panel\'s list does', async () => {
