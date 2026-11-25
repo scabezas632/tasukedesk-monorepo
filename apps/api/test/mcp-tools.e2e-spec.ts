@@ -144,6 +144,25 @@ describe('the MCP tool layer through the app', () => {
     expect(searchTicketsToolResultSchema.parse(nobody.structuredContent)).toEqual({ tickets: [], url: 'https://desk.example.com/inbox' });
   });
 
+  it('finds the tickets of a customer by the exact e-mail, and answers an e-mail nobody has like one whose tickets the agent may not see (ADR-0121 §6)', async () => {
+    const ticket = await aTicket();
+    const outsider = await agentOf(w.bob, w.productB);
+    logs.start();
+
+    const found = searchTicketsToolResultSchema.parse((await searchTickets(await agentOf(w.ada, w.productA), { contactEmail: `  ${SECRET_EMAIL.toUpperCase()} ` })).structuredContent);
+    const partial = await searchTickets(await agentOf(w.ada, w.productA), { contactEmail: 'jane@acme.example.com' });
+    const unseen = await searchTickets(outsider, { contactEmail: SECRET_EMAIL });
+    const nobody = await searchTickets(outsider, { contactEmail: 'nobody@example.com' });
+
+    expect(found.tickets.map((row) => row.number)).toEqual([ticket.number]);
+    expect(unseen).toEqual(nobody);
+    expect(searchTicketsToolResultSchema.parse(partial.structuredContent).tickets).toEqual([]);
+    expect(searchTicketsToolResultSchema.parse(nobody.structuredContent)).toEqual({ tickets: [], url: 'https://desk.example.com/inbox' });
+    expect(JSON.stringify([found, partial, unseen, nobody])).not.toMatch(/acme\.example|nobody@/u);
+    logs.expectCaptured();
+    expect(logs.lines.join('\n')).not.toMatch(/acme\.example|nobody@/iu);
+  });
+
   it('narrows the search to one exact ticket number, as the panel\'s list does', async () => {
     const first = await aTicket();
     const second = await aTicket();
