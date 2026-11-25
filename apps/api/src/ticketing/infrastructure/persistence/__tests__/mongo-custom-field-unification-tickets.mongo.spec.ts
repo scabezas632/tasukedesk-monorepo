@@ -87,13 +87,13 @@ describe('MongoCustomFieldUnificationTickets (ADR-0120 §5 «Unificar»)', () =>
     await Promise.all([tickets.deleteMany({}), outbox.deleteMany({}), merges.deleteMany({})]);
   });
 
-  const aTicketWith = async (values: readonly TicketCustomFieldValue[]): Promise<string> => {
+  const aTicketWith = async (values: readonly TicketCustomFieldValue[], productId: string = PRODUCT): Promise<string> => {
     sequence += 1;
     const opened = expectOk(
       Ticket.open(
         {
           number: expectOk(TicketNumber.of('IBU', sequence)),
-          productId: PRODUCT,
+          productId,
           ownerTeamId: TEAM,
           statusId: STATUS,
           workflowVersion: 1,
@@ -242,6 +242,22 @@ describe('MongoCustomFieldUnificationTickets (ADR-0120 §5 «Unificar»)', () =>
     expect(await store.countHolding(local)).toBe(0);
     expect((await valuesOf(late as string))[0]).toMatchObject({ fieldId: orgPlan, key: 'Plan', value: 'pro' });
     expect((await unifications.findById(unification.id)).unwrap().toSnapshot()).toMatchObject({ status: 'COMPLETED', rewritten: { tickets: 2 } });
+  });
+
+  it('gives one product\'s tickets back to its field (a failed unification), never touching the organization field in another product', async () => {
+    const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
+    const orgValue = { ...plan('pro'), fieldId: ORG_PLAN, key: 'Plan' };
+    const mine = await aTicketWith([notes, orgValue]);
+    const theirs = await aTicketWith([orgValue], OTHER_PRODUCT);
+    const back = { from: ORG_PLAN, to: LOCAL_PLAN, key: 'plan' };
+    expect(await store.countHoldingIn(PRODUCT, ORG_PLAN)).toBe(1);
+    expect(await store.rewriteProductBatch(PRODUCT, back, 10)).toBe(1);
+    expect(await store.rewriteProductBatch(PRODUCT, back, 10)).toBe(0);
+    expect(await valuesOf(mine)).toEqual([notes, plan('pro')]);
+    expect(await valuesOf(theirs)).toEqual([orgValue]);
+    expect(await store.countHoldingIn(PRODUCT, ORG_PLAN)).toBe(0);
+    expect(await store.countHoldingIn(OTHER_PRODUCT, ORG_PLAN)).toBe(1);
+    expect(await inTenant(OTHER_TENANT_ID, () => store.countHoldingIn(OTHER_PRODUCT, ORG_PLAN))).toBe(0);
   });
 
   it('reads only ticket ids to rewrite them: no value reaches the process', async () => {

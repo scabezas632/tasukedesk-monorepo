@@ -635,6 +635,18 @@ export class CustomFieldCatalog extends AggregateRoot<string> {
   }
 
   /**
+   * ADR-0120 §5 «Unificar»: a unification into `into` that could not merge releases the field: it is the product's own field again, editable, and may be unified
+   * again later. Records nothing (the start recorded nothing either). Idempotent; a field unifying into another organization field, or merged, is left as it is.
+   */
+  releaseUnification(fieldId: string, into: string): void {
+    const field = this.find(fieldId);
+    if (field === undefined || isAdopted(field) || field.unifyingInto !== into.toLowerCase()) return;
+    const released: ProductCustomFieldEntry = { ...copy(field) };
+    delete released.unifyingInto;
+    this.state = { ...this.state, fields: this.state.fields.map((f) => (f.id === field.id ? released : f)) };
+  }
+
+  /**
    * ADR-0120 §5 «Unificar», once no ticket holds the field's id: the field is archived with `mergedInto` (its key released, never restored) and the organization
    * field is adopted in its place with the product part it had (rule, visibility, integrations, condition); every condition that named the field names the
    * organization field. Records the archive and the adoption. Idempotent once done; refused for a field that is not unifying into `target`, and refused, changing

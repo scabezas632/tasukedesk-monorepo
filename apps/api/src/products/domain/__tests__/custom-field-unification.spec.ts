@@ -78,10 +78,36 @@ describe('CustomFieldUnification (ADR-0120 §5 «Unificar», §6)', () => {
     expect(unification.toSnapshot()).toMatchObject({ step: 'TICKETS', rewritten: { tickets: 0, topicRules: 0, conditions: 0, automationRules: 0 } });
   });
 
+  it('fails with a bounded reason: it first undoes the tickets it rewrote (still running), then ends FAILED, recording nothing', () => {
+    const unification = started();
+    unification.recordTickets(40);
+    unification.pullEvents();
+    unification.fail('OPTIONS');
+    expect(unification.toSnapshot()).toMatchObject({ status: 'RUNNING', step: 'REVERT', failureReason: 'OPTIONS', failedAt: null });
+    expect(unification.running).toBe(true);
+    unification.fail('TYPE'); // idempotent: the first reason stays
+    clock.advance({ minutes: 1 });
+    unification.finishFailure(ctx());
+    unification.finishFailure(ctx());
+    expect(unification.toSnapshot()).toMatchObject({ status: 'FAILED', step: 'DONE', failureReason: 'OPTIONS', failedAt: clock.now(), completedAt: null, rewritten: { tickets: 40 } });
+    expect(unification.running).toBe(false);
+    expect(unification.peekEvents()).toEqual([]);
+    expect(CustomFieldUnification.fromSnapshot(unification.toSnapshot()).toSnapshot()).toEqual(unification.toSnapshot());
+  });
+
+  it('never fails after the switch, and never finishes a failure that did not start', () => {
+    const unification = started();
+    expect(() => unification.finishFailure(ctx())).toThrow(/fail/);
+    unification.recordSwitch({ topicRules: 0, conditions: 0, automationRules: 0 });
+    expect(() => unification.fail('OPTIONS')).toThrow(/switch/);
+  });
+
   it('round-trips through a snapshot and refuses one that breaks its invariants', () => {
     const unification = started();
     expect(CustomFieldUnification.fromSnapshot(unification.toSnapshot()).toSnapshot()).toEqual(unification.toSnapshot());
     expect(() => CustomFieldUnification.fromSnapshot({ ...unification.toSnapshot(), status: 'COMPLETED' })).toThrow(/invariants/);
+    expect(() => CustomFieldUnification.fromSnapshot({ ...unification.toSnapshot(), status: 'FAILED', step: 'DONE', failedAt: clock.now() })).toThrow(/invariants/); // no reason
+    expect(() => CustomFieldUnification.fromSnapshot({ ...unification.toSnapshot(), step: 'REVERT' })).toThrow(/invariants/); // reverting without a reason
     expect(() => CustomFieldUnification.fromSnapshot({ ...unification.toSnapshot(), rewritten: { tickets: -1, topicRules: 0, conditions: 0, automationRules: 0 } })).toThrow(/invariants/);
   });
 });

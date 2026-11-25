@@ -32,9 +32,21 @@ export class MongoCustomFieldUnificationTickets implements CustomFieldUnificatio
     return found !== null;
   }
 
-  async rewriteBatch(rewrite: CustomFieldIdRewrite, limit: number): Promise<number> {
+  countHoldingIn(productId: string, fieldId: string): Promise<number> {
+    return this.tickets.countDocuments({ productId: toBinary(productId), 'customFields.fieldId': toBinary(fieldId) });
+  }
+
+  rewriteBatch(rewrite: CustomFieldIdRewrite, limit: number): Promise<number> {
+    return this.rewrite({}, rewrite, limit);
+  }
+
+  rewriteProductBatch(productId: string, rewrite: CustomFieldIdRewrite, limit: number): Promise<number> {
+    return this.rewrite({ productId: toBinary(productId) }, rewrite, limit);
+  }
+
+  private async rewrite(scope: Record<string, unknown>, rewrite: CustomFieldIdRewrite, limit: number): Promise<number> {
     const from = toBinary(rewrite.from);
-    const holding = await this.tickets.find({ 'customFields.fieldId': from }, { projection: { _id: 1 }, limit });
+    const holding = await this.tickets.find({ ...scope, 'customFields.fieldId': from }, { projection: { _id: 1 }, limit });
     if (holding.length === 0) return 0;
     const ids = { $in: holding.map((t) => t._id) };
     const to = toBinary(rewrite.to);

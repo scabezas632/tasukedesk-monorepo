@@ -22,8 +22,29 @@ export class InMemoryCustomFieldUnificationTickets implements CustomFieldUnifica
   readonly merges = new Map<string, CustomFieldIdRewrite>();
   beforeBatch: (() => void) | undefined;
 
-  hold(ticketId: string, values: StoredTicketValue[]): void {
+  /** The product of a ticket, when a test gives one; a ticket without one belongs to every product (the run specs hold the tickets of one product). */
+  readonly products = new Map<string, string>();
+
+  hold(ticketId: string, values: StoredTicketValue[], productId?: string): void {
     this.tickets.set(ticketId, values.map((v) => ({ ...v })));
+    if (productId !== undefined) this.products.set(ticketId, productId);
+  }
+
+  private ofProduct(ticketId: string, productId: string): boolean {
+    const product = this.products.get(ticketId);
+    return product === undefined || product === productId;
+  }
+
+  countHoldingIn(productId: string, fieldId: string): Promise<number> {
+    return Promise.resolve([...this.tickets.entries()].filter(([id, values]) => this.ofProduct(id, productId) && values.some((v) => v.fieldId === fieldId)).length);
+  }
+
+  rewriteProductBatch(productId: string, rewrite: CustomFieldIdRewrite, limit: number): Promise<number> {
+    this.beforeBatch?.();
+    const holding = [...this.tickets.entries()].filter(([id, values]) => this.ofProduct(id, productId) && values.some((v) => v.fieldId === rewrite.from)).slice(0, limit);
+    for (const [id, values] of holding) this.tickets.set(id, values.map((v) => (v.fieldId === rewrite.from ? { ...v, fieldId: rewrite.to, key: rewrite.key } : v)));
+    this.batches.push(holding.length);
+    return Promise.resolve(holding.length);
   }
 
   countHolding(fieldId: string): Promise<number> {

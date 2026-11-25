@@ -43,6 +43,20 @@ export function customFieldUnificationRepositoryContract(make: () => Promise<Cus
       expect((await world.repository.findById('not-an-id')).isNone()).toBe(true);
     });
 
+    it('persists a failure: its reason while it undoes the tickets, then FAILED with its time, which no longer counts as running', async () => {
+      const unification = started();
+      unification.recordTickets(3);
+      unification.fail('OPTIONS');
+      expectOk(await world.repository.save(unification));
+      expect((await world.repository.findById(unification.id)).unwrap().toSnapshot()).toMatchObject({ status: 'RUNNING', step: 'REVERT', failureReason: 'OPTIONS', failedAt: null });
+      const stored = (await world.repository.findById(unification.id)).unwrap();
+      stored.finishFailure(ctx());
+      expectOk(await world.repository.save(stored));
+      expect((await world.repository.findById(unification.id)).unwrap().toSnapshot()).toEqual({ ...stored.toSnapshot(), version: 2 });
+      expect((await world.repository.findRunningOf(LOCAL)).isNone()).toBe(true);
+      expectOk(await world.repository.save(started())); // the field may be unified again
+    });
+
     it('returns Err(ConcurrencyError) on a stale write', async () => {
       const unification = started();
       expectOk(await world.repository.save(unification));

@@ -34,6 +34,13 @@ export interface CustomFieldUnificationTickets {
    * idempotent.
    */
   recordMerge(rewrite: CustomFieldIdRewrite): Promise<void>;
+  /** How many tickets OF THE PRODUCT hold a value of the field: a failed unification undoes its rewrite until none does. */
+  countHoldingIn(productId: string, fieldId: string): Promise<number>;
+  /**
+   * `rewriteBatch` limited to the tickets of one product: a failed unification (ADR-0120 §5) gives the tickets it rewrote back to the product's field, without
+   * touching the organization field's values in the other products. Same guarantees: values never read, one unit of work, idempotent, answers how many.
+   */
+  rewriteProductBatch(productId: string, rewrite: CustomFieldIdRewrite, limit: number): Promise<number>;
 }
 
 /**

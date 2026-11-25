@@ -1,7 +1,7 @@
 import { Schema } from 'mongoose';
 import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
-import { CustomFieldUnificationStatus, CustomFieldUnificationStep } from '../../domain/custom-field-unification.js';
+import { CUSTOM_FIELD_UNIFICATION_FAILURES, CustomFieldUnificationStatus, CustomFieldUnificationStep } from '../../domain/custom-field-unification.js';
 
 export const CUSTOM_FIELD_UNIFICATIONS_COLLECTION = 'custom_field_unifications';
 
@@ -18,6 +18,9 @@ export interface CustomFieldUnificationDoc extends VersionedDoc {
   rewritten: { tickets: number; topicRules: number; conditions: number; automationRules: number };
   startedAt: Date;
   completedAt: Date | null;
+  /** Absent on a unification stored before failures existed: read as `null`. */
+  failureReason?: string | null;
+  failedAt?: Date | null;
 }
 
 // Every count is a whole number, 0 or more, as the aggregate checks it: the schema refuses a fraction too.
@@ -38,6 +41,8 @@ export const CustomFieldUnificationSchema = new Schema<CustomFieldUnificationDoc
     rewritten: { tickets: count, topicRules: count, conditions: count, automationRules: count },
     startedAt: { type: Date, required: true },
     completedAt: { type: Date, default: null },
+    failureReason: { type: String, default: null, enum: [...CUSTOM_FIELD_UNIFICATION_FAILURES, null] },
+    failedAt: { type: Date, default: null },
   },
   { collection: CUSTOM_FIELD_UNIFICATIONS_COLLECTION, versionKey: false, timestamps: false },
 );

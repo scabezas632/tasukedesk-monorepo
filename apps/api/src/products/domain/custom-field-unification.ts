@@ -2,15 +2,27 @@ import { AggregateRoot } from '../../shared/kernel/aggregate-root.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 
-/** ADR-0120 §5 «Unificar»: a unification runs until its background task finished, then stays as the record of what it rewrote. */
-export const CustomFieldUnificationStatus = { RUNNING: 'RUNNING', COMPLETED: 'COMPLETED' } as const;
+import type { CustomFieldUnificationProblem } from './custom-field.errors.js';
+
+/**
+ * ADR-0120 §5 «Unificar»: a unification runs until its background task finished, then stays as the record of what it rewrote (`COMPLETED`), or of why it could
+ * not merge (`FAILED`: nothing merged, both fields released).
+ */
+export const CustomFieldUnificationStatus = { RUNNING: 'RUNNING', COMPLETED: 'COMPLETED', FAILED: 'FAILED' } as const;
 export type CustomFieldUnificationStatus = (typeof CustomFieldUnificationStatus)[keyof typeof CustomFieldUnificationStatus];
 
 /**
  * Where the task is: rewriting the tickets in batches (`TICKETS`), the catalog, topic rules and automations switched to the organization field and a last pass over
- * the tickets written meanwhile (`FINAL_PASS`), or done (`DONE`, exactly when `COMPLETED`).
+ * the tickets written meanwhile (`FINAL_PASS`), undoing the tickets it rewrote because it cannot merge (`REVERT`), or done (`DONE`, exactly when it ended).
  */
-export const CustomFieldUnificationStep = { TICKETS: 'TICKETS', FINAL_PASS: 'FINAL_PASS', DONE: 'DONE' } as const;
+export const CustomFieldUnificationStep = { TICKETS: 'TICKETS', FINAL_PASS: 'FINAL_PASS', REVERT: 'REVERT', DONE: 'DONE' } as const;
+
+/**
+ * Why a unification could not merge, found at the switch (ADR-0120 §5): a requirement the pair no longer meets (a change that raced the request), or the
+ * organization field gone or archived. A fixed code, never a value.
+ */
+export type CustomFieldUnificationFailure = Exclude<CustomFieldUnificationProblem, 'VALUES'> | 'ORGANIZATION_FIELD_UNAVAILABLE';
+export const CUSTOM_FIELD_UNIFICATION_FAILURES: readonly CustomFieldUnificationFailure[] = ['KEY', 'TYPE', 'FILL', 'SOURCE', 'TRUST', 'OPTIONS', 'ORGANIZATION_FIELD_UNAVAILABLE'];
 export type CustomFieldUnificationStep = (typeof CustomFieldUnificationStep)[keyof typeof CustomFieldUnificationStep];
 
 /** How many documents of each kind were rewritten to the organization field: counts only, never which (ADR-0017, ADR-0120 §6). */
@@ -37,6 +49,10 @@ export interface CustomFieldUnificationSnapshot {
   rewritten: CustomFieldUnificationCounts;
   startedAt: Date;
   completedAt: Date | null;
+  /** Why it could not merge: set when it starts undoing (`REVERT`) and kept once `FAILED`; `null` otherwise. */
+  failureReason: CustomFieldUnificationFailure | null;
+  /** When it ended `FAILED`. */
+  failedAt: Date | null;
 }
 
 export interface StartCustomFieldUnificationInput {
@@ -57,8 +73,11 @@ function assertInvariants(s: CustomFieldUnificationSnapshot): void {
     throw new Error(`The custom field unification snapshot breaks its invariants: ${rule}`);
   };
   if (!Object.values(CustomFieldUnificationStatus).includes(s.status) || !Object.values(CustomFieldUnificationStep).includes(s.step)) broken('a status or step outside the fixed set');
-  if ((s.status === CustomFieldUnificationStatus.COMPLETED) !== (s.step === CustomFieldUnificationStep.DONE)) broken('a step that does not match the status');
+  if ((s.status !== CustomFieldUnificationStatus.RUNNING) !== (s.step === CustomFieldUnificationStep.DONE)) broken('a step that does not match the status');
   if ((s.status === CustomFieldUnificationStatus.COMPLETED) !== (s.completedAt !== null)) broken('a completion time that does not match the status');
+  if ((s.status === CustomFieldUnificationStatus.FAILED) !== (s.failedAt !== null)) broken('a failure time that does not match the status');
+  const failing = s.status === CustomFieldUnificationStatus.FAILED || s.step === CustomFieldUnificationStep.REVERT;
+  if (failing !== (s.failureReason !== null) || (s.failureReason !== null && !CUSTOM_FIELD_UNIFICATION_FAILURES.includes(s.failureReason))) broken('a failure reason that does not match the step');
   if (!isCount(s.ticketsAtStart) || !Object.values(s.rewritten).every(isCount)) broken('a count that is not a whole number');
 }
 
@@ -86,6 +105,8 @@ export class CustomFieldUnification extends AggregateRoot<string> {
       rewritten: { tickets: 0, topicRules: 0, conditions: 0, automationRules: 0 },
       startedAt: ctx.now,
       completedAt: null,
+      failureReason: null,
+      failedAt: null,
     });
     assertInvariants(unification.state);
     unification.emit(CUSTOM_FIELD_UNIFICATION_STARTED, { tickets: input.tickets }, ctx);
@@ -140,6 +161,27 @@ export class CustomFieldUnification extends AggregateRoot<string> {
     if (this.state.step !== CustomFieldUnificationStep.FINAL_PASS) throw new Error('A unification completes only after the switch to the organization field');
     this.state = { ...this.state, status: CustomFieldUnificationStatus.COMPLETED, step: CustomFieldUnificationStep.DONE, completedAt: ctx.now };
     this.emit(CUSTOM_FIELD_UNIFICATION_COMPLETED, { ...this.state.rewritten }, ctx);
+  }
+
+  /**
+   * The switch found it cannot merge (`reason`): nothing is merged, and the task undoes the tickets it rewrote (`REVERT`) before it ends `FAILED`. Still running
+   * meanwhile, so both fields stay read only. Idempotent (the first reason stays); a failure after the switch is a bug.
+   */
+  fail(reason: CustomFieldUnificationFailure): void {
+    if (this.state.step === CustomFieldUnificationStep.REVERT) return;
+    if (this.state.step !== CustomFieldUnificationStep.TICKETS) throw new Error('A unification fails only before the switch to the organization field');
+    this.state = { ...this.state, step: CustomFieldUnificationStep.REVERT, failureReason: reason };
+  }
+
+  /** No ticket of the product holds the organization field's id any more: the unification ends `FAILED`. Records nothing (§6: start and end events only for a merge). Idempotent. */
+  finishFailure(ctx: DomainContext): void {
+    if (this.state.status === CustomFieldUnificationStatus.FAILED) return;
+    if (this.state.step !== CustomFieldUnificationStep.REVERT) throw new Error('A unification finishes a failure only after it started to fail');
+    this.state = { ...this.state, status: CustomFieldUnificationStatus.FAILED, step: CustomFieldUnificationStep.DONE, failedAt: ctx.now };
+  }
+
+  get failureReason(): CustomFieldUnificationFailure | null {
+    return this.state.failureReason;
   }
 
   toSnapshot(): CustomFieldUnificationSnapshot {

@@ -11,10 +11,10 @@ import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import type { CustomFieldCatalogRepository } from '../domain/custom-field-catalog.repository.js';
 import { CustomFieldUnificationIneligibleError, CustomFieldUnificationNotFoundError } from '../domain/custom-field.errors.js';
 import { CustomFieldUnificationStep } from '../domain/custom-field-unification.js';
-import type { CustomFieldUnification } from '../domain/custom-field-unification.js';
+import type { CustomFieldUnification, CustomFieldUnificationFailure, CustomFieldUnificationSnapshot } from '../domain/custom-field-unification.js';
 import type { CustomFieldUnificationRepository } from '../domain/custom-field-unification.repository.js';
 import type { OrganizationCustomFieldCatalogRepository } from '../domain/organization-custom-field-catalog.repository.js';
-import { OrganizationCustomFieldNotFoundError } from '../domain/organization-custom-field.errors.js';
+import { OrganizationCustomFieldArchivedError, OrganizationCustomFieldNotFoundError } from '../domain/organization-custom-field.errors.js';
 import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
 import { saveCustomFieldCatalog } from './organization-custom-field-administration.js';
 import type { CustomFieldIdRewrite, CustomFieldUnificationAutomations, CustomFieldUnificationTickets } from './ports/custom-field-unification-stores.js';
@@ -47,6 +47,13 @@ export interface RunCustomFieldUnificationDeps {
 
 const rewriteOf = (u: CustomFieldUnification): CustomFieldIdRewrite => ({ from: u.localFieldId, to: u.organizationFieldId, key: u.key });
 
+/** The fixed reason a refusal at the switch makes a unification fail with, or `undefined` for one that is a bug (left to fail the task for good). */
+function failureOf(error: DomainError): CustomFieldUnificationFailure | undefined {
+  if (error instanceof CustomFieldUnificationIneligibleError) return error.reason === 'VALUES' ? undefined : error.reason;
+  if (error instanceof OrganizationCustomFieldNotFoundError || error instanceof OrganizationCustomFieldArchivedError) return 'ORGANIZATION_FIELD_UNAVAILABLE';
+  return undefined;
+}
+
 /**
  * ADR-0120 §5 «Unificar», §9: the background work of one unification. In batches, each its own unit of work that rewrites the tickets holding the product's field
  * and adds their count to the unification (so the count is exact however often the task stops and resumes); once none holds it, ONE unit of work switches the
@@ -64,6 +71,11 @@ export class RunCustomFieldUnification {
       if (found.isNone()) return 'GONE';
       const unification = found.unwrap();
       if (!unification.running) return 'DONE';
+      if (unification.step === CustomFieldUnificationStep.REVERT) {
+        if ((await this.revertBatch(unification.id)) > 0) continue;
+        if (await this.finishFailure(command.tenantId, unification.id, ctx)) return 'DONE';
+        continue;
+      }
       if ((await this.rewriteBatch(unification.id)) > 0) continue;
       if (unification.step === CustomFieldUnificationStep.TICKETS) await this.switchToOrganizationField(command.tenantId, unification.id, ctx);
       else if (await this.complete(command.tenantId, unification.id, ctx)) return 'DONE';
@@ -117,16 +129,68 @@ export class RunCustomFieldUnification {
     if (switched.isErr()) {
       const error = switched.unwrapErr();
       if (error instanceof ConcurrencyError) throw error; // still conflicting after the retries: the scheduler retries later
-      // A refusal no retry can change (the organization field is gone, or the pair no longer meets the requirements because a change raced the request): nothing
-      // is merged, the task fails for good and the field stays read only until someone decides. The reason is one of the fixed problems, never a value.
-      if (error instanceof CustomFieldUnificationIneligibleError) {
-        const u = (await this.deps.unifications.findById(unificationId)).unwrap().toSnapshot();
-        this.deps.logger.error('custom_field_unification_ineligible', { tenantId, unificationId, productId: u.productId, fieldId: u.organizationFieldId, localFieldId: u.localFieldId, key: u.key, reason: error.reason });
-      }
-      throw new PermanentHandlerError('A custom field unification cannot switch to the organization field', error.code);
+      // A refusal no retry can change: the pair no longer meets the requirements (a change raced the request), or the organization field is gone or archived.
+      // Nothing is merged: the unification fails with that fixed reason (never a value), undoes the tickets it rewrote and releases both fields (`REVERT`).
+      const reason = failureOf(error);
+      if (reason === undefined) throw new PermanentHandlerError('A custom field unification cannot switch to the organization field', error.code);
+      const u = await this.fail(unificationId, reason);
+      this.deps.logger.error('custom_field_unification_ineligible', { tenantId, unificationId, productId: u.productId, fieldId: u.organizationFieldId, localFieldId: u.localFieldId, key: u.key, reason });
+      return;
     }
     const u = switched.unwrap().toSnapshot();
     this.deps.logger.info('custom_field_unification_switched', { tenantId, unificationId, productId: u.productId, fieldId: u.organizationFieldId, localFieldId: u.localFieldId, key: u.key, topicRules: u.rewritten.topicRules, conditions: u.rewritten.conditions, automationRules: u.rewritten.automationRules });
+  }
+
+  private async fail(unificationId: string, reason: CustomFieldUnificationFailure): Promise<CustomFieldUnificationSnapshot> {
+    const failed = await this.deps.unitOfWork.run(async (): Promise<Result<CustomFieldUnification, ConcurrencyError>> => {
+      const unification = (await this.deps.unifications.findById(unificationId)).unwrap();
+      unification.fail(reason);
+      const saved = await this.deps.unifications.save(unification);
+      return saved.isErr() ? saved : Ok(unification);
+    });
+    if (failed.isErr()) throw failed.unwrapErr();
+    return failed.unwrap().toSnapshot();
+  }
+
+  /** Gives a batch of the product's tickets that hold the organization field's id back to the product's field and its own key (values never read). */
+  private async revertBatch(unificationId: string): Promise<number> {
+    const reverted = await this.deps.unitOfWork.run(async (): Promise<Result<number, never>> => {
+      const unification = (await this.deps.unifications.findById(unificationId)).unwrap();
+      const catalog = await this.deps.catalogs.findByProduct(unification.productId);
+      const key = catalog.isSome() ? catalog.unwrap().field(unification.localFieldId)?.key : undefined;
+      if (key === undefined) throw new PermanentHandlerError('A failed custom field unification lost the field of the product', 'CUSTOM_FIELD_NOT_FOUND');
+      const back = { from: unification.organizationFieldId, to: unification.localFieldId, key };
+      return Ok(await this.deps.tickets.rewriteProductBatch(unification.productId, back, this.deps.batchSize ?? UNIFICATION_BATCH_SIZE));
+    });
+    return reverted.unwrap();
+  }
+
+  /**
+   * Ends a failed unification, unless a ticket of the product holds the organization field's id again (checked inside the unit of work that ends it: `false`, undo
+   * again): the product's field is released (its own, editable, may be unified again) and the unification is `FAILED`, so the organization field is editable too.
+   */
+  private async finishFailure(tenantId: TenantId, unificationId: string, ctx: DomainContext): Promise<boolean> {
+    const finished = await retryOnTreeConflict(() =>
+      this.deps.unitOfWork.run(async (): Promise<Result<CustomFieldUnification | null, ConcurrencyError>> => {
+        const unification = (await this.deps.unifications.findById(unificationId)).unwrap();
+        if ((await this.deps.tickets.countHoldingIn(unification.productId, unification.organizationFieldId)) > 0) return Ok(null);
+        const catalog = await this.deps.catalogs.findByProduct(unification.productId);
+        if (catalog.isSome()) {
+          catalog.unwrap().releaseUnification(unification.localFieldId, unification.organizationFieldId);
+          const saved = await this.deps.catalogs.save(catalog.unwrap());
+          if (saved.isErr()) return saved;
+        }
+        unification.finishFailure(ctx);
+        const saved = await this.deps.unifications.save(unification);
+        return saved.isErr() ? saved : Ok(unification);
+      }),
+    );
+    if (finished.isErr()) throw finished.unwrapErr();
+    const done = finished.unwrap();
+    if (done === null) return false;
+    const u = done.toSnapshot();
+    this.deps.logger.info('custom_field_unification_failed', { tenantId, unificationId, productId: u.productId, fieldId: u.organizationFieldId, localFieldId: u.localFieldId, key: u.key, reason: u.failureReason ?? '' });
+    return true;
   }
 
   /**

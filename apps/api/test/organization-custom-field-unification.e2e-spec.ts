@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
 import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
 import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
+import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { configurationWorld } from './support/configuration-world.js';
 import { expectOk } from './support/result.js';
 import { admin, SECRET_BODY } from './support/ticketing-world.js';
@@ -103,6 +104,38 @@ describe('organization custom field unification through the app: /v1/organizatio
     const listed = customFieldUnificationsSchema.parse((await w.as(w.http.get(`${base}/${org}/unifications`), world.owner).expect(200)).body);
     expect(listed.unifications.map((u) => u.id)).toEqual([id]);
     expect(w.problem(await w.as(w.http.put(`${base}/${org}`), world.owner).send({ label: 'Otro', help: null, options: OPTIONS }).expect(409))).toMatchObject({ code: 'CUSTOM_FIELD_UNIFYING' });
+  });
+
+  it('shows FAILED with its reason when the pair no longer holds at the switch, merging nothing, and releases both fields so it can be tried again', async () => {
+    const org = customFieldCreatedSchema.parse((await w.as(w.http.post(base), world.owner).send({ key: 'plan', label: 'Plan', type: 'SELECT', options: OPTIONS }).expect(201)).body).id;
+    const localA = await ownPlan(w.productA);
+    const ticket = (await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY, customFields: { plan: 'free' } }).expect(201)).body.id as string;
+    const started = customFieldUnificationSchema.parse((await w.as(w.http.post(`${base}/${org}/unifications`), world.owner).send({ productId: w.productA, localFieldId: localA }).expect(201)).body);
+    // A change that raced the request and the read-only guard: the organization field lost the option `gold` the product's field has.
+    await w.connection.collection('organization_custom_field_catalogs').updateOne({}, { $pull: { 'fields.$[].options': { value: 'gold' } } } as never);
+    await runTasks();
+    const failed = customFieldUnificationSchema.parse((await w.as(w.http.get(`${base}/${org}/unifications/${started.id}`), world.owner).expect(200)).body);
+    expect(failed).toMatchObject({ status: 'FAILED', failureReason: 'OPTIONS', completedAt: null });
+    expect(failed.failedAt).not.toBeNull();
+    expect(JSON.stringify(failed)).not.toMatch(/gold|free|Oro|Gratis/);
+
+    const adminA = await world.productAdminOf(w.productA);
+    const field = customFieldCatalogSchema.parse((await w.as(w.http.get(productBase(w.productA)), adminA).expect(200)).body).fields.find((f) => f.id === localA);
+    expect(field).toMatchObject({ archived: false, key: 'plan' });
+    expect(field?.unifyingInto).toBeUndefined();
+    expect(field?.mergedInto).toBeUndefined();
+    const values = (await w.connection.collection('tickets').findOne({ _id: toBinary(ticket) } as never))?.['customFields'] as { fieldId: unknown; key: string }[];
+    expect(values.map((v) => [String(v.fieldId), v.key])).toEqual([[String(toBinary(localA)), 'plan']]);
+    // both fields are editable again
+    await w.as(w.http.put(`${productBase(w.productA)}/${localA}`), adminA).send({ label: 'Plan propio', help: null, options: OPTIONS, defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false, condition: null }).expect(204);
+    await w.as(w.http.put(`${base}/${org}`), world.owner).send({ label: 'Plan', help: null, options: OPTIONS }).expect(204);
+    // and it can be tried again: offered as a candidate, and a new request starts a new unification
+    const offered = customFieldUnificationsSchema.parse((await w.as(w.http.get(`${base}/${org}/unifications`), world.owner).expect(200)).body);
+    expect(offered.candidates.map((c) => [c.localFieldId, c.eligible])).toEqual([[localA, true]]);
+    const again = customFieldUnificationSchema.parse((await w.as(w.http.post(`${base}/${org}/unifications`), world.owner).send({ productId: w.productA, localFieldId: localA }).expect(201)).body);
+    expect(again.id).not.toBe(started.id);
+    await runTasks();
+    expect(customFieldUnificationSchema.parse((await w.as(w.http.get(`${base}/${org}/unifications/${again.id}`), world.owner).expect(200)).body)).toMatchObject({ status: 'COMPLETED', failureReason: null });
   });
 
   it('reads a unification only under the field it goes into, and answers 404 for an id that is not one', async () => {

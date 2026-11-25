@@ -7,7 +7,7 @@ import { Err, None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { CustomFieldUnification, CustomFieldUnificationStatus } from '../../domain/custom-field-unification.js';
-import type { CustomFieldUnificationStatus as Status, CustomFieldUnificationStep as Step } from '../../domain/custom-field-unification.js';
+import type { CustomFieldUnificationFailure as Failure, CustomFieldUnificationStatus as Status, CustomFieldUnificationStep as Step } from '../../domain/custom-field-unification.js';
 import type { CustomFieldUnificationRepository } from '../../domain/custom-field-unification.repository.js';
 import { CUSTOM_FIELD_UNIFICATIONS_RUNNING_BY_FIELD_INDEX } from './custom-field-unification.schema.js';
 import type { CustomFieldUnificationDoc } from './custom-field-unification.schema.js';
@@ -27,6 +27,8 @@ const toAggregate = (doc: CustomFieldUnificationDoc): CustomFieldUnification =>
     rewritten: { tickets: doc.rewritten.tickets, topicRules: doc.rewritten.topicRules, conditions: doc.rewritten.conditions, automationRules: doc.rewritten.automationRules },
     startedAt: doc.startedAt,
     completedAt: doc.completedAt ?? null,
+    failureReason: (doc.failureReason ?? null) as Failure | null,
+    failedAt: doc.failedAt ?? null,
   });
 
 export class MongoCustomFieldUnificationRepository implements CustomFieldUnificationRepository {
@@ -73,6 +75,8 @@ export class MongoCustomFieldUnificationRepository implements CustomFieldUnifica
       rewritten: { ...s.rewritten },
       startedAt: s.startedAt,
       completedAt: s.completedAt,
+      failureReason: s.failureReason,
+      failedAt: s.failedAt,
     };
     try {
       return await this.writer.saveAggregate(this.unifications, unification, { aggregateType: 'CustomFieldUnification', document });

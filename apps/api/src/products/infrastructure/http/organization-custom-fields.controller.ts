@@ -57,6 +57,8 @@ const unificationToWire = (u: CustomFieldUnificationView): CustomFieldUnificatio
   rewritten: { ...u.rewritten },
   startedAt: u.startedAt.toISOString(),
   completedAt: u.completedAt === null ? null : u.completedAt.toISOString(),
+  failureReason: u.failureReason,
+  failedAt: u.failedAt === null ? null : u.failedAt.toISOString(),
 });
 
 /**

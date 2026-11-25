@@ -139,6 +139,22 @@ describe('CustomFieldCatalog unifying a field of the product with an organizatio
     });
   });
 
+  describe('releaseUnification', () => {
+    it('makes the field the product\'s own and editable again, recording nothing, so it can be unified again; idempotent and only for that organization field', () => {
+      const { catalog, plan } = aProduct();
+      expectOk(catalog.startUnification(plan, orgPlan(), ctx()));
+      catalog.releaseUnification(plan, ORG_OTHER);
+      expect(catalog.field(plan)?.unifyingInto).toBe(ORG_PLAN);
+      catalog.releaseUnification(plan, ORG_PLAN.toUpperCase());
+      catalog.releaseUnification(plan, ORG_PLAN);
+      expect(catalog.field(plan)).toMatchObject({ archived: false, key: 'plan' });
+      expect(catalog.field(plan)?.unifyingInto).toBeUndefined();
+      expect(eventsOf(catalog)).toEqual([]);
+      expectOk(catalog.changeField(plan, { label: 'Plan nuevo', options: LOCAL_PLAN.options }, ctx()));
+      expectOk(catalog.startUnification(plan, orgPlan(), ctx()));
+    });
+  });
+
   describe('completeUnification', () => {
     function unified() {
       const product = aProduct();

@@ -31,7 +31,18 @@ export type CustomFieldUnificationView = Omit<CustomFieldUnificationSnapshot, 'v
 
 const viewOf = (u: CustomFieldUnification): CustomFieldUnificationView => {
   const s = u.toSnapshot();
-  return { id: s.id, productId: s.productId, localFieldId: s.localFieldId, status: s.status, ticketsAtStart: s.ticketsAtStart, rewritten: { ...s.rewritten }, startedAt: s.startedAt, completedAt: s.completedAt };
+  return {
+    id: s.id,
+    productId: s.productId,
+    localFieldId: s.localFieldId,
+    status: s.status,
+    ticketsAtStart: s.ticketsAtStart,
+    rewritten: { ...s.rewritten },
+    startedAt: s.startedAt,
+    completedAt: s.completedAt,
+    failureReason: s.failureReason,
+    failedAt: s.failedAt,
+  };
 };
 
 /** A product whose own active field has the key of the organization field, and whether it can be unified into it now (else why). */

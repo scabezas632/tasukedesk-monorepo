@@ -105,18 +105,30 @@ export type RequestCustomFieldUnificationRequest = z.infer<typeof requestCustomF
 
 const count = z.number().int().min(0);
 
-/** One unification and the progress of its background task: how many documents it rewrote, never which (ADR-0017, ADR-0120 §6). */
+/**
+ * Why a unification could not merge (ADR-0120 §5), found when it switches the product: a requirement the pair no longer meets, or the organization field no longer
+ * available. A fixed code, never a value.
+ */
+export const customFieldUnificationFailureSchema = z.enum(['KEY', 'TYPE', 'FILL', 'SOURCE', 'TRUST', 'OPTIONS', 'ORGANIZATION_FIELD_UNAVAILABLE']);
+export type CustomFieldUnificationFailure = z.infer<typeof customFieldUnificationFailureSchema>;
+
+/**
+ * One unification and the progress of its background task: how many documents it rewrote, never which (ADR-0017, ADR-0120 §6). `FAILED`: it merged nothing, the
+ * tickets it had rewritten went back to the product's field, and both fields are editable again (`failureReason` says why, `failedAt` when).
+ */
 export const customFieldUnificationSchema = z
   .object({
     id,
     productId: id,
     localFieldId: id,
-    status: z.enum(['RUNNING', 'COMPLETED']),
+    status: z.enum(['RUNNING', 'COMPLETED', 'FAILED']),
     /** How many tickets held a value of the field when it was asked. */
     ticketsAtStart: count,
     rewritten: z.object({ tickets: count, topicRules: count, conditions: count, automationRules: count }),
     startedAt: z.iso.datetime(),
     completedAt: z.iso.datetime().nullable(),
+    failureReason: customFieldUnificationFailureSchema.nullable(),
+    failedAt: z.iso.datetime().nullable(),
   })
   .meta({ id: 'CustomFieldUnification' });
 export type CustomFieldUnification = z.infer<typeof customFieldUnificationSchema>;
