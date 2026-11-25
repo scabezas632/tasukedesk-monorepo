@@ -20,10 +20,11 @@ export class MongoCustomFieldUnificationTickets implements CustomFieldUnificatio
   }
 
   async holdsValueOutside(fieldId: string, type: CustomFieldOptionType, values: readonly string[]): Promise<boolean> {
-    // A SELECT keeps one value; a MULTI_SELECT a list, which holds a value outside when one of its items is.
+    // A SELECT keeps one value; a MULTI_SELECT a list, which holds a value outside when one of its items is. Through the tenant-scoped query (ADR-0030), which joins the
+    // unit of work of the caller: the first match is enough, and only its id is read, never a value.
     const value = type === 'SELECT' ? { $nin: [...values] } : { $elemMatch: { $nin: [...values] } };
-    const found = await this.tickets.driver.countDocuments({ customFields: { $elemMatch: { fieldId: toBinary(fieldId), value } } }, { limit: 1 });
-    return found > 0;
+    const found = await this.tickets.findOne({ customFields: { $elemMatch: { fieldId: toBinary(fieldId), value } } }, { projection: { _id: 1 } });
+    return found !== null;
   }
 
   async rewriteBatch(rewrite: CustomFieldIdRewrite, limit: number): Promise<number> {

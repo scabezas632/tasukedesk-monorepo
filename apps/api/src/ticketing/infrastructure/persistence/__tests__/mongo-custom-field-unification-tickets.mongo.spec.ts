@@ -144,6 +144,18 @@ describe('MongoCustomFieldUnificationTickets (ADR-0120 §5 «Unificar»)', () =>
     expect(await valuesOf(id)).toEqual([{ ...plan('basic', 'Básico'), fieldId: ORG_PLAN, key: 'Plan' }]);
   });
 
+  it('checks the values through the tenant-scoped collection inside the unit of work, reading at most one ticket id and never a value', async () => {
+    await aTicketWith([notes, plan('pro')]);
+    const scopedTickets = scoped(tickets);
+    const findOne = vi.spyOn(scopedTickets, 'findOne');
+    const driverCount = vi.spyOn(scopedTickets.driver, 'countDocuments');
+    expect(await new MongoCustomFieldUnificationTickets(scopedTickets).holdsValueOutside(LOCAL_PLAN, 'SELECT', ['basic'])).toBe(true);
+    expect(driverCount).not.toHaveBeenCalled();
+    expect(findOne).toHaveBeenCalledTimes(1);
+    expect(findOne.mock.calls[0]?.[1]).toMatchObject({ projection: { _id: 1 } });
+    expect(JSON.stringify(await findOne.mock.results[0]?.value)).not.toContain(CANARY_TEXT);
+  });
+
   it('reads only ticket ids to rewrite them: no value reaches the process', async () => {
     await aTicketWith([notes]);
     const scopedTickets = scoped(tickets);
@@ -171,9 +183,11 @@ describe('MongoCustomFieldUnificationTickets (ADR-0120 §5 «Unificar»)', () =>
     expect(explained).not.toContain('COLLSCAN');
   });
 
-  it('counts and rewrites the tickets of the tenant of the work in progress only (ADR-0030)', async () => {
+  it('counts, checks and rewrites the tickets of the tenant of the work in progress only (ADR-0030)', async () => {
     const id = await aTicketWith([plan('pro')]);
     expect(await inTenant(OTHER_TENANT_ID, () => store.countHolding(LOCAL_PLAN))).toBe(0);
+    expect(await inTenant(OTHER_TENANT_ID, () => store.holdsValueOutside(LOCAL_PLAN, 'SELECT', ['basic']))).toBe(false);
+    expect(await store.holdsValueOutside(LOCAL_PLAN, 'SELECT', ['basic'])).toBe(true);
     expect(await inTenant(OTHER_TENANT_ID, () => store.rewriteBatch(RENAME, 10))).toBe(0);
     expect((await valuesOf(id))[0]?.fieldId).toBe(LOCAL_PLAN);
     expect(await store.countHolding(LOCAL_PLAN)).toBe(1);
