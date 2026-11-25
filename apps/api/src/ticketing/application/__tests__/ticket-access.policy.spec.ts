@@ -437,6 +437,22 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
       const triage = ticket({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
       for (const actor of [helpDeskAgent, supervisorInside, adminOutside, tenantAdmin]) expect(policy.canAssign(actor, triage)).toBe(false);
     });
+
+    // ADR-0121 §7: AssignTicket refuses a reader with ASSIGNMENT_NOT_ALLOWED only through canAssign, and Slack tells that code as "read-only access". It is
+    // true only while, among the agents who read the ticket, the VIEWER is the only one canAssign refuses, whatever its teams or the current assignee.
+    it('refuses, among the agents who read the ticket, only a VIEWER', () => {
+      const roles: readonly ProductRole[] = ['VIEWER', 'AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'];
+      for (const role of roles) {
+        for (const teamIds of [[], [TEAM], [SPECIALISTS]]) {
+          for (const current of [null, ADA, GRACE]) {
+            const actor = agent(GRACE, role, teamIds);
+            const read = ticket({ assigneeId: current });
+            expect(policy.canRead(actor, read)).toBe(true);
+            expect({ role, teamIds, current, assign: policy.canAssign(actor, read) }).toEqual({ role, teamIds, current, assign: role !== 'VIEWER' });
+          }
+        }
+      }
+    });
   });
 
   // ADR-0085 §5: an automation acts with the actor of its rule, and its reach is the rule's product, never more (golden rule 9). It is no agent: every
