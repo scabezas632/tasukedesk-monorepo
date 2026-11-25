@@ -153,10 +153,12 @@ propios. Los nombres marcados *(propuesto)* todavía no existen en el código.
   (ADR-0077 §1). Un ticket que no puede leer devuelve el mismo resultado fijo que «no existe». Las notas internas y el
   diálogo de la derivación siguen lo que el agente ve en el panel: un especialista lee las notas del ticket vinculado y
   el diálogo de las derivaciones de su equipo (ADR-0055 §6).
-- **Tickets relacionados** (ADR-0076): `get_ticket` devuelve siempre, sin permiso nuevo, hasta **10** *(propuesto)*
+- **Tickets relacionados** (ADR-0076): `get_ticket` devuelve siempre, sin permiso nuevo, hasta **10**
   relacionados (la relación más nueva primero, como `ListRelatedTickets`), cada uno como hechos: número, estado y su
-  categoría, y producto. Cada uno pasa la misma política de lectura que el propio `get_ticket`; uno que el agente no
-  puede leer se omite en silencio y no cuenta en «y N más».
+  categoría, producto y el enlace al panel. Cada uno pasa la misma política de lectura que el propio `get_ticket`; uno
+  que el agente no puede leer se omite en silencio. Se comprueban en orden y en tandas, con hasta 30 lecturas por
+  llamada, y se para al llegar a 10. En lugar de «y N más», `moreRelated` dice solo si puede haber más: un número
+  revelaría cuántos no puede leer.
 - **Razón:** el contenido es un dato más del ticket; no hace falta otra regla de visibilidad. Los relacionados son
   hechos, como la derivación, y omitir los ilegibles no revela que existen.
 
