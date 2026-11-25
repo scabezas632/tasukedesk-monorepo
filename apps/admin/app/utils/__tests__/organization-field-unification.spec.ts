@@ -45,7 +45,7 @@ describe('organization field unification in words (ADR-0120 §5, §12)', () => {
   it('tells progress while it runs and the count once done', () => {
     expect(unificationProgressOf(aUnification())).toEqual({ key: 'organizationFields.unify.running', params: { done: 4, total: 10 } });
     // tickets written meanwhile can make the count pass the start: never "11 of 10"
-    expect(unificationProgressOf(aUnification({ rewritten: { tickets: 11, topicRules: 0, conditions: 0, automationRules: 0 } })).params).toEqual({ done: 11, total: 11 });
+    expect(unificationProgressOf(aUnification({ rewritten: { tickets: 11, topicRules: 0, conditions: 0, automationRules: 0 } }))?.params).toEqual({ done: 11, total: 11 });
     expect(unificationProgressOf(aUnification({ status: 'COMPLETED', rewritten: { tickets: 11, topicRules: 1, conditions: 0, automationRules: 0 } }))).toEqual({ key: 'organizationFields.unify.completed', params: { done: 11 } });
     expect(anyUnificationRunning({ candidates: [], unifications: [aUnification({ status: 'COMPLETED' }), aUnification()] })).toBe(true);
     expect(anyUnificationRunning({ candidates: [], unifications: [aUnification({ status: 'COMPLETED' })] })).toBe(false);
