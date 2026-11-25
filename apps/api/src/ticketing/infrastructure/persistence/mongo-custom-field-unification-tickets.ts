@@ -10,7 +10,9 @@ import type { TicketDoc } from './ticket.schema.js';
  *
  * The rewrite never reads a value (ADR-0120 §9, golden rule 7): it reads the ids of the tickets to take, then two positional `$set` change, on the store's side,
  * the field id and key of the value's entry and the field id of its text under `pii`, each matched by the old id. A ticket holds one value per field, so the first
- * match is the only one. Both updates run in the unit of work of the caller, so a ticket never keeps an entry and a text of different ids (which would not read).
+ * match is the only one. A ticket that already holds `to` keeps that value and loses the entry and the text of `from` (`$pull`), in either direction (a unification or
+ * the revert of a failed one): never two values of one field, and the count of `from` reaches 0. The updates run in the unit of work of the caller, so a ticket
+ * never keeps an entry and a text of different ids (which would not read).
  * The version of the ticket is not bumped: an agent's save of a ticket loaded before the pass still succeeds (the edit is kept). Before the switch it writes the old id
  * back, which the next pass takes; from the switch on, the merge recorded here (`custom_field_merges`) makes the ticket repository store it as the organization field's.
  */
@@ -50,9 +52,16 @@ export class MongoCustomFieldUnificationTickets implements CustomFieldUnificatio
     if (holding.length === 0) return 0;
     const ids = { $in: holding.map((t) => t._id) };
     const to = toBinary(rewrite.to);
+    // A ticket that already holds `to` keeps that value: the entry of `from` and its text go, so no ticket ever holds two values of one field and the
+    // count of `from` reaches 0. Matched on the store's side by the ids the ticket holds, so no value is read; it runs first, and the `$set` below then
+    // matches only the tickets that do not hold `to`.
+    const dropped = await this.tickets.updateMany(
+      { _id: ids, 'customFields.fieldId': { $all: [from, to] } },
+      { $pull: { customFields: { fieldId: from }, 'pii.customFieldTexts': { fieldId: from } } },
+    );
     const entries = await this.tickets.updateMany({ _id: ids, 'customFields.fieldId': from }, { $set: { 'customFields.$.fieldId': to, 'customFields.$.key': rewrite.key } });
     await this.tickets.updateMany({ _id: ids, 'pii.customFieldTexts.fieldId': from }, { $set: { 'pii.customFieldTexts.$.fieldId': to } });
-    return entries.matchedCount;
+    return dropped.matchedCount + entries.matchedCount;
   }
 
   async recordMerge(rewrite: CustomFieldIdRewrite): Promise<void> {

@@ -127,6 +127,37 @@ describe('MongoCustomFieldUnificationTickets (ADR-0120 §5 «Unificar»)', () =>
     expect(await tickets.collection.countDocuments({ 'pii.customFieldTexts.fieldId': toBinary(ORG_NOTES) })).toBe(1);
   });
 
+  it('keeps the organization field\'s value of a ticket that already holds it and drops the old entry: one value per field, and none holds the old id', async () => {
+    const orgValue = { ...plan('basic', 'Básico'), fieldId: ORG_PLAN, key: 'Plan' };
+    const id = await aTicketWith([plan('pro'), other, orgValue]);
+    const moved = await aTicketWith([plan('pro')]);
+    expect(await store.rewriteBatch(RENAME, 10)).toBe(2);
+    expect(await valuesOf(id)).toEqual([other, orgValue]);
+    expect(await valuesOf(moved)).toEqual([{ ...plan('pro'), fieldId: ORG_PLAN, key: 'Plan' }]);
+    expect(await store.countHolding(LOCAL_PLAN)).toBe(0);
+    expect(await store.rewriteBatch(RENAME, 10)).toBe(0);
+  });
+
+  it('drops the old TEXT entry and its text under `pii` when the ticket already holds the organization field, keeping the organization field\'s text', async () => {
+    const orgNotes = { ...notes, fieldId: ORG_NOTES, value: 'Organization text' };
+    const id = await aTicketWith([notes, orgNotes]);
+    expect(await store.rewriteBatch({ from: LOCAL_NOTES, to: ORG_NOTES, key: 'notes' }, 10)).toBe(1);
+    expect(await valuesOf(id)).toEqual([orgNotes]);
+    expect(await tickets.collection.countDocuments({ 'pii.customFieldTexts.fieldId': toBinary(LOCAL_NOTES) })).toBe(0);
+    const stored = await tickets.collection.findOne({ _id: toBinary(id) } as never);
+    expect(stored?.pii?.customFieldTexts).toHaveLength(1);
+  });
+
+  it('gives a ticket back to the product\'s field keeping the product field\'s value when it already holds one (a failed unification): never two values of one field', async () => {
+    const orgValue = { ...plan('pro'), fieldId: ORG_PLAN, key: 'Plan' };
+    const id = await aTicketWith([orgValue, plan('basic', 'Básico')]);
+    const back = { from: ORG_PLAN, to: LOCAL_PLAN, key: 'plan' };
+    expect(await store.rewriteProductBatch(PRODUCT, back, 10)).toBe(1);
+    expect(await valuesOf(id)).toEqual([plan('basic', 'Básico')]);
+    expect(await store.countHoldingIn(PRODUCT, ORG_PLAN)).toBe(0);
+    expect(await store.rewriteProductBatch(PRODUCT, back, 10)).toBe(0);
+  });
+
   it('works in batches and is idempotent: a second pass over rewritten tickets rewrites none', async () => {
     const ids = await Promise.all([1, 2, 3, 4, 5].map(() => aTicketWith([plan('basic', 'Básico')])));
     expect(await store.rewriteBatch(RENAME, 2)).toBe(2);
@@ -209,7 +240,8 @@ describe('MongoCustomFieldUnificationTickets (ADR-0120 §5 «Unificar»)', () =>
     expect((await valuesOf(id))[0]?.fieldId).toBe(LOCAL_PLAN);
   });
 
-  it('completes a unification only when, inside the unit of work that completes, no ticket holds the old id (a save between the last empty batch and the completion)', async () => {
+  /** A unification of the product's `plan` (option `pro`) into the organization's `Plan` (`basic`, `pro`), started over the tickets that exist when it is called. */
+  const aRunningUnification = async (seed: (value: (v: string) => TicketCustomFieldValue, orgPlan: string) => Promise<void>) => {
     const organizations = new InMemoryOrganizationCustomFieldCatalogRepository();
     const catalogs = new InMemoryCustomFieldCatalogRepository();
     const unifications = new InMemoryCustomFieldUnificationRepository();
@@ -221,9 +253,32 @@ describe('MongoCustomFieldUnificationTickets (ADR-0120 §5 «Unificar»)', () =>
     expectOk(catalog.startUnification(local, organization.field(orgPlan) as never, system()));
     expectOk(await catalogs.save(catalog));
     const value = (v: string): TicketCustomFieldValue => ({ fieldId: local, key: 'plan', type: 'SELECT', fill: 'MANUAL', value: v, label: 'Pro' });
-    await aTicketWith([value('pro')]);
+    await seed(value, orgPlan);
     const unification = CustomFieldUnification.start({ productId: PRODUCT, localFieldId: local, organizationFieldId: orgPlan, key: 'Plan', tickets: 1 }, system());
     expectOk(await unifications.save(unification));
+    const runWith = (racing: MongoCustomFieldUnificationTickets) =>
+      new RunCustomFieldUnification({
+        unifications, catalogs, organizations, trees: new InMemoryTopicTreeRepository(), tickets: racing, automations: new InMemoryCustomFieldUnificationAutomations(),
+        unitOfWork: runner, contexts, logger: new FakeAppLogger(),
+      });
+    return { unifications, unification, local, orgPlan, value, runWith };
+  };
+
+  it('completes a unification over a ticket that already holds the organization field: its value is kept once and the run ends (no pass left holding the old id)', async () => {
+    let both = '';
+    const { unifications, unification, local, orgPlan, runWith } = await aRunningUnification(async (localValue, target) => {
+      both = await aTicketWith([localValue('pro'), { ...localValue('basic'), fieldId: target, key: 'Plan', label: 'Básico' }]);
+    });
+    expect(await runWith(store).execute({ tenantId: TEST_TENANT_ID, unificationId: unification.id })).toBe('DONE');
+    expect(await valuesOf(both)).toEqual([{ fieldId: orgPlan, key: 'Plan', type: 'SELECT', fill: 'MANUAL', value: 'basic', label: 'Básico' }]);
+    expect(await store.countHolding(local)).toBe(0);
+    expect((await unifications.findById(unification.id)).unwrap().toSnapshot()).toMatchObject({ status: 'COMPLETED' });
+  });
+
+  it('completes a unification only when, inside the unit of work that completes, no ticket holds the old id (a save between the last empty batch and the completion)', async () => {
+    const { unifications, unification, local, orgPlan, value, runWith } = await aRunningUnification(async (localValue) => {
+      await aTicketWith([localValue('pro')]);
+    });
     let late: string | undefined;
     const racing = new MongoCustomFieldUnificationTickets(scoped(tickets), scoped(merges));
     const rewriteBatch = racing.rewriteBatch.bind(racing);
@@ -233,10 +288,7 @@ describe('MongoCustomFieldUnificationTickets (ADR-0120 §5 «Unificar»)', () =>
       if (count === 0 && late === undefined && (await unifications.findById(unification.id)).unwrap().step === 'FINAL_PASS') late = await aTicketWith([value('pro')]);
       return count;
     };
-    const run = new RunCustomFieldUnification({
-      unifications, catalogs, organizations, trees: new InMemoryTopicTreeRepository(), tickets: racing, automations: new InMemoryCustomFieldUnificationAutomations(),
-      unitOfWork: runner, contexts, logger: new FakeAppLogger(),
-    });
+    const run = runWith(racing);
     expect(await run.execute({ tenantId: TEST_TENANT_ID, unificationId: unification.id })).toBe('DONE');
     expect(late).toBeDefined();
     expect(await store.countHolding(local)).toBe(0);

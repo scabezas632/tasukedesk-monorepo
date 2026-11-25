@@ -14,6 +14,12 @@ export interface StoredTicketValue {
   value: string | number | boolean | string[];
 }
 
+/** A ticket that already holds `to` keeps that value and loses the one of `from`; otherwise the value of `from` names `to` and its key (the port's rule). */
+const rewritten = (values: readonly StoredTicketValue[], rewrite: CustomFieldIdRewrite): StoredTicketValue[] =>
+  values.some((v) => v.fieldId === rewrite.to)
+    ? values.filter((v) => v.fieldId !== rewrite.from)
+    : values.map((v) => (v.fieldId === rewrite.from ? { ...v, fieldId: rewrite.to, key: rewrite.key } : v));
+
 /** The tickets of one tenant as the unification sees them: values by ticket. `beforeBatch` lets a test write a ticket between two batches. */
 export class InMemoryCustomFieldUnificationTickets implements CustomFieldUnificationTickets {
   readonly tickets = new Map<string, StoredTicketValue[]>();
@@ -42,7 +48,7 @@ export class InMemoryCustomFieldUnificationTickets implements CustomFieldUnifica
   rewriteProductBatch(productId: string, rewrite: CustomFieldIdRewrite, limit: number): Promise<number> {
     this.beforeBatch?.();
     const holding = [...this.tickets.entries()].filter(([id, values]) => this.ofProduct(id, productId) && values.some((v) => v.fieldId === rewrite.from)).slice(0, limit);
-    for (const [id, values] of holding) this.tickets.set(id, values.map((v) => (v.fieldId === rewrite.from ? { ...v, fieldId: rewrite.to, key: rewrite.key } : v)));
+    for (const [id, values] of holding) this.tickets.set(id, rewritten(values, rewrite));
     this.batches.push(holding.length);
     return Promise.resolve(holding.length);
   }
@@ -59,7 +65,7 @@ export class InMemoryCustomFieldUnificationTickets implements CustomFieldUnifica
   rewriteBatch(rewrite: CustomFieldIdRewrite, limit: number): Promise<number> {
     this.beforeBatch?.();
     const holding = [...this.tickets.entries()].filter(([, values]) => values.some((v) => v.fieldId === rewrite.from)).slice(0, limit);
-    for (const [id, values] of holding) this.tickets.set(id, values.map((v) => (v.fieldId === rewrite.from ? { ...v, fieldId: rewrite.to, key: rewrite.key } : v)));
+    for (const [id, values] of holding) this.tickets.set(id, rewritten(values, rewrite));
     this.batches.push(holding.length);
     return Promise.resolve(holding.length);
   }

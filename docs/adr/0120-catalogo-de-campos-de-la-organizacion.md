@@ -401,6 +401,12 @@ Fase 4 (2026-11-25), unificación (§5, segunda parte, §6, §7, §9, §12):
   hasta que no quede ningún ticket con el id local, y la unificación termina con su evento: la unidad de trabajo que la
   termina vuelve a contar los tickets con el id local y, si alguno lo tiene, hace otra pasada. Cada corrida hace una
   parte de los lotes y se vuelve a agendar; una que falla se reintenta, hasta 10 veces.
+- §5, §9: un ticket que ya tiene un valor del campo de destino conserva ese valor, y la tarea le quita, en el mismo lote
+  y sin leer valores (`$pull` por id en el almacén), la entrada del campo de origen y su texto en `pii.customFieldTexts`.
+  Vale en los dos sentidos: al unificar se queda el valor del campo de la organización (el que la escritura de un ticket
+  ya fusionado deja junto al id local); al devolver los tickets de una unificación fallida (`REVERT`), el del campo
+  local. Así un ticket nunca tiene dos valores de un mismo campo y la cuenta de tickets con el id de origen llega a cero,
+  de modo que la unificación termina.
 - §5: mientras la tarea corre, una edición de un agente sobre un ticket ya reescrito encuentra el valor por su `key`
   (sin distinguir mayúsculas) y lo reemplaza o lo borra, en vez de dejar dos valores con la misma `key`. Solo lo busca
   bajo el id de un campo unificado con el editado (el de la organización hacia el que se unifica, o el local ya

@@ -24,7 +24,8 @@ export interface CustomFieldUnificationTickets {
   holdsValueOutside(fieldId: string, type: CustomFieldOptionType, values: readonly string[]): Promise<boolean>;
   /**
    * Rewrites up to `limit` tickets that hold `from` so their value (its entry and, for a TEXT, its text under `pii`) names `to` and its key, keeping the value
-   * and its label snapshot. Joins the unit of work it is called in, so a batch commits whole or not at all; idempotent (a rewritten ticket no longer matches).
+   * and its label snapshot. A ticket that already holds `to` keeps that value and loses the one of `from` (never two values of one field; none holds `from`
+   * afterwards). Joins the unit of work it is called in, so a batch commits whole or not at all; idempotent (a rewritten ticket no longer matches).
    * Answers how many tickets it rewrote: 0 when none holds `from`.
    */
   rewriteBatch(rewrite: CustomFieldIdRewrite, limit: number): Promise<number>;
