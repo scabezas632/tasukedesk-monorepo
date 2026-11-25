@@ -536,6 +536,17 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'POST', '/v1/organization/custom-fields/promotions', NOT_FOUND, { productId: b.productId, fieldId: orgFields.bOwn }),
     probe('attacker', 'POST', '/v1/organization/custom-fields/promotions', NOT_FOUND, { productId: a.productId, fieldId: orgFields.bOwn }),
   ],
+  // ADR-0120 §5 «Unificar»: B's organization field is not found from A, and B's own field is never unified into A's field (B's product is no product of A).
+  'GET /v1/organization/custom-fields/{fieldId}/unifications': () => [probe('attacker', 'GET', `/v1/organization/custom-fields/${orgFields.b}/unifications`, NOT_FOUND)],
+  'POST /v1/organization/custom-fields/{fieldId}/unifications': (a, b) => [
+    probe('attacker', 'POST', `/v1/organization/custom-fields/${orgFields.b}/unifications`, NOT_FOUND, { productId: b.productId, localFieldId: orgFields.bOwn }),
+    probe('attacker', 'POST', `/v1/organization/custom-fields/${orgFields.a}/unifications`, NOT_FOUND, { productId: b.productId, localFieldId: orgFields.bOwn }),
+    probe('attacker', 'POST', `/v1/organization/custom-fields/${orgFields.a}/unifications`, NOT_FOUND, { productId: a.productId, localFieldId: orgFields.bOwn }),
+  ],
+  'GET /v1/organization/custom-fields/{fieldId}/unifications/{unificationId}': () => [
+    probe('attacker', 'GET', `/v1/organization/custom-fields/${orgFields.b}/unifications/${orgFields.bOwn}`, NOT_FOUND),
+    probe('attacker', 'GET', `/v1/organization/custom-fields/${orgFields.a}/unifications/${orgFields.bOwn}`, NOT_FOUND),
+  ],
   'PUT /v1/products/{productId}/topics/{topicId}/field-rules/{fieldId}': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/topics/${b.topicId}/field-rules/${b.statusId}`, NOT_FOUND, { rule: 'REQUIRED' })],
   'DELETE /v1/products/{productId}/topics/{topicId}/field-rules/{fieldId}': (_, b) => [probe('attacker', 'DELETE', `/v1/products/${b.productId}/topics/${b.topicId}/field-rules/${b.statusId}`, NOT_FOUND)],
   'GET /v1/products/{productId}/statuses': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/statuses`, NOT_FOUND)],

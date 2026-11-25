@@ -94,3 +94,41 @@ export const bulkAdoptionResultSchema = z
   .object({ products: z.array(z.object({ productId: z.string(), outcome: z.string() })) })
   .meta({ id: 'BulkCustomFieldAdoptionResult' });
 export type BulkAdoptionResult = z.infer<typeof bulkAdoptionResultSchema>;
+
+/** ADR-0120 §5 «Unificar»: why a product's field cannot be unified with the organization field (same set as the API's `reason`). */
+export const customFieldUnificationProblemSchema = z.enum(['KEY', 'TYPE', 'FILL', 'SOURCE', 'TRUST', 'OPTIONS', 'VALUES']);
+export type CustomFieldUnificationProblem = z.infer<typeof customFieldUnificationProblemSchema>;
+
+/** `POST /v1/organization/custom-fields/:fieldId/unifications`: the product and its own field of the same key to unify into the organization field of the path. */
+export const requestCustomFieldUnificationRequestSchema = z.strictObject({ productId: productRef, localFieldId: productRef }).meta({ id: 'RequestCustomFieldUnificationRequest' });
+export type RequestCustomFieldUnificationRequest = z.infer<typeof requestCustomFieldUnificationRequestSchema>;
+
+const count = z.number().int().min(0);
+
+/** One unification and the progress of its background task: how many documents it rewrote, never which (ADR-0017, ADR-0120 §6). */
+export const customFieldUnificationSchema = z
+  .object({
+    id,
+    productId: id,
+    localFieldId: id,
+    status: z.enum(['RUNNING', 'COMPLETED']),
+    /** How many tickets held a value of the field when it was asked. */
+    ticketsAtStart: count,
+    rewritten: z.object({ tickets: count, topicRules: count, conditions: count, automationRules: count }),
+    startedAt: z.iso.datetime(),
+    completedAt: z.iso.datetime().nullable(),
+  })
+  .meta({ id: 'CustomFieldUnification' });
+export type CustomFieldUnification = z.infer<typeof customFieldUnificationSchema>;
+
+/** A product whose own active field has the key of the organization field: whether it can be unified (else the first `reason`) and how many tickets hold a value. */
+export const customFieldUnificationCandidateSchema = z
+  .object({ productId: id, name: z.string(), localFieldId: id, tickets: count, eligible: z.boolean(), reason: customFieldUnificationProblemSchema.optional() })
+  .meta({ id: 'CustomFieldUnificationCandidate' });
+export type CustomFieldUnificationCandidate = z.infer<typeof customFieldUnificationCandidateSchema>;
+
+/** `GET /v1/organization/custom-fields/:fieldId/unifications`: the products that could unify a field into it, and every unification into it, newest first. */
+export const customFieldUnificationsSchema = z
+  .object({ candidates: z.array(customFieldUnificationCandidateSchema), unifications: z.array(customFieldUnificationSchema) })
+  .meta({ id: 'CustomFieldUnifications' });
+export type CustomFieldUnifications = z.infer<typeof customFieldUnificationsSchema>;
