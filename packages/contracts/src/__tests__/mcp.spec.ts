@@ -146,12 +146,12 @@ describe('the get_ticket tool result (ADR-0077 §3, ADR-0104 §3)', () => {
   const related = { number: 'IBU-2', product: 'iBuilder', status: { name: 'Resuelto', category: 'SOLVED' }, url: null };
 
   it('answers the related tickets as facts only: number, status and its category, product and link; anything else is stripped', () => {
-    const parsed = getTicketToolResultSchema.parse({ ...ticket, related: [{ ...related, subject: 'secret', assignee: 'Ana' }], moreRelated: 3 });
-    expect(parsed).toEqual({ ...ticket, related: [related], moreRelated: 3 });
+    const parsed = getTicketToolResultSchema.parse({ ...ticket, related: [{ ...related, subject: 'secret', assignee: 'Ana' }], moreRelated: true });
+    expect(parsed).toEqual({ ...ticket, related: [related], moreRelated: true });
   });
 
-  it('answers at most the rows of the ADR, and a count that cannot be negative', () => {
-    expect(getTicketToolResultSchema.safeParse({ ...ticket, related: Array.from({ length: MCP_TOOL_ROWS + 1 }, () => related), moreRelated: 0 }).success).toBe(false);
-    expect(getTicketToolResultSchema.safeParse({ ...ticket, related: [], moreRelated: -1 }).success).toBe(false);
+  it('answers at most the rows of the ADR, and only whether there may be more, never a count', () => {
+    expect(getTicketToolResultSchema.safeParse({ ...ticket, related: Array.from({ length: MCP_TOOL_ROWS + 1 }, () => related), moreRelated: false }).success).toBe(false);
+    expect(getTicketToolResultSchema.safeParse({ ...ticket, related: [], moreRelated: 2 }).success).toBe(false);
   });
 });

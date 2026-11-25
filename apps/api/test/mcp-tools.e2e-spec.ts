@@ -104,11 +104,11 @@ describe('the MCP tool layer through the app', () => {
     const result = await getTicket(await agentOf(w.ada, w.productA), ticket.number);
     const facts = getTicketToolResultSchema.parse(result.structuredContent);
     expect(facts.related).toEqual([{ number: other.number, product: 'Product AAA', status: { name: expect.any(String), category: 'NEW' }, url: `https://desk.example.com/inbox/${other.id}?product=${w.productA}` }]);
-    expect(facts.moreRelated).toBe(0);
+    expect(facts.moreRelated).toBe(false);
     for (const secret of [SECRET_EMAIL, 'about the invoice']) expect(JSON.stringify(facts.related)).not.toContain(secret);
 
     const specialist = getTicketToolResultSchema.parse((await getTicket(await agentOf(w.grace, w.productA), ticket.number)).structuredContent);
-    expect(specialist).toMatchObject({ related: [], moreRelated: 0 });
+    expect(specialist).toMatchObject({ related: [], moreRelated: false });
   });
 
   it('answers an agent of another product exactly as it answers a number nobody has', async () => {

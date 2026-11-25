@@ -1,4 +1,4 @@
-import { getTicketToolResultSchema } from '@tasuke/contracts';
+import { getTicketToolResultSchema, MCP_TOOL_ROWS } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
@@ -36,7 +36,7 @@ const view: TicketFactsView = {
   sla: { firstResponse: 'BREACHED', resolution: 'AT_RISK' },
   escalations: [{ escalationId: ESCALATION, productId: PRODUCT, state: 'IN_PROGRESS', teamName: 'Finance', level: 2, assigneeName: 'Tomás', sla: null, linkedTickets: 2 }],
   related: [{ ticketId: RELATED, productId: PRODUCT, number: 'BIL-8', productName: 'Billing', statusName: 'Solved', statusCategory: 'SOLVED' }],
-  moreRelated: 2,
+  moreRelated: true,
 };
 
 const expected = {
@@ -52,7 +52,7 @@ const expected = {
   url: `https://desk.example.com/inbox/${TICKET}?product=${PRODUCT}`,
   escalations: [{ state: 'IN_PROGRESS', team: 'Finance', level: 2, assignee: 'Tomás', sla: null, linkedTickets: 2, url: `https://desk.example.com/escalations/${ESCALATION}?product=${PRODUCT}` }],
   related: [{ number: 'BIL-8', product: 'Billing', status: { name: 'Solved', category: 'SOLVED' }, url: `https://desk.example.com/inbox/${RELATED}?product=${PRODUCT}` }],
-  moreRelated: 2,
+  moreRelated: true,
 };
 
 /** What a reference MCP client checks of each answer (the shapes of the MCP specification, 2025-06-18 and 2025-11-25). */
@@ -129,7 +129,7 @@ describe('the get_ticket tool', () => {
   it('says in its description that the related tickets come as facts, never their text (ADR-0104 §3)', async () => {
     const list = ((await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, ctx)) as unknown as { result: { tools: { description: string }[] } }).result;
 
-    expect(list.tools[0]?.description).toContain('up to 10 related tickets it may read (number, status and product');
+    expect(list.tools[0]?.description).toContain(`up to ${MCP_TOOL_ROWS} related tickets it may read (number, status and product`);
   });
 
   it('declares a title and the read-only annotations', async () => {

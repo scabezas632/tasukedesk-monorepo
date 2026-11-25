@@ -150,12 +150,12 @@ const relatedTicketFactsSchema = z.object({
 
 /**
  * ADR-0077 §3, ADR-0104 §3: what `get_ticket` answers, the ticket and its escalations as facts, and at most `MCP_TOOL_ROWS` of its related tickets the agent
- * may read, with how many more it may read («y N más»; one it may not read is never counted).
+ * may read. `moreRelated`: there may be more readable related tickets than shown, never a count (a count could reveal the unreadable ones).
  */
 export const getTicketToolResultSchema = ticketFactsSchema.extend({
   escalations: z.array(escalationFactsSchema),
   related: z.array(relatedTicketFactsSchema).max(MCP_TOOL_ROWS),
-  moreRelated: z.number().int().min(0),
+  moreRelated: z.boolean(),
 });
 export type GetTicketToolResult = z.infer<typeof getTicketToolResultSchema>;
 

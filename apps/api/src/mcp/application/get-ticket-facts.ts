@@ -7,7 +7,7 @@ import type { SlaStanding } from '../../shared/kernel/sla-clock.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
-import type { GetTicketQuery, TicketView } from '../../ticketing/application/get-ticket.js';
+import type { AgentTicketView, GetTicketQuery, TicketView } from '../../ticketing/application/get-ticket.js';
 import type { ListRelatedTicketsError, RelatedTicketRow } from '../../ticketing/application/list-related-tickets.js';
 import type { AgentDirectory } from '../../ticketing/application/ports/agent.directory.js';
 import type { TicketFactsReader } from '../../ticketing/application/ports/ticket-facts.reader.js';
@@ -57,8 +57,8 @@ export interface TicketFactsView {
   readonly escalations: readonly EscalationFactsView[];
   /** ADR-0104 §3: at most `MCP_TOOL_ROWS` related tickets the agent may read, newest relation first. */
   readonly related: readonly RelatedTicketFactsView[];
-  /** How many more related tickets the agent may read beyond `related`; one it may not read is never counted. */
-  readonly moreRelated: number;
+  /** There may be more related tickets the agent may read than `related` shows: relations were left unread. Never a count, which could reveal the unreadable ones. */
+  readonly moreRelated: boolean;
 }
 
 export interface GetTicketFactsDeps {
@@ -72,6 +72,13 @@ export interface GetTicketFactsDeps {
   readonly teams: { nameOf(teamId: string): Promise<Option<string>> };
   readonly agents: AgentDirectory;
 }
+
+/**
+ * The most related tickets one `get_ticket` call authorizes (one `GetTicket` read each). Three times the rows it shows: in one help desk almost every related
+ * ticket is readable (ADR-0076 §1 relates tickets of the same help desk), so 30 fills the 10 rows unless two out of three are refused, while one call never
+ * fans out to the 200 relations a ticket may have.
+ */
+export const RELATED_READ_CAP = 3 * MCP_TOOL_ROWS;
 
 const nameOr = (found: Option<string>): string | null => (found.isSome() ? found.unwrap() : null);
 
@@ -119,26 +126,33 @@ export class GetTicketFacts {
 
   /**
    * ADR-0104 §3: the related tickets as facts, each read with the same policy as the ticket itself (`GetTicket`); one the agent may not read is left out
-   * silently and not counted, so the answer does not reveal it exists. An agent who may not list them (outside the owner help desk) gets none, without error.
+   * silently and never counted, so the answer does not reveal it exists. At most `RELATED_READ_CAP` reads per call. An agent who may not list them (outside the owner help desk) gets none, without error.
    */
   private async relatedOf(actor: ActorRef, ticketId: string): Promise<Pick<TicketFactsView, 'related' | 'moreRelated'>> {
     const listed = await this.deps.related.execute({ actor, ticketId });
-    if (listed.isErr()) return { related: [], moreRelated: 0 };
-    const reads = await Promise.all(listed.unwrap().map((row) => this.deps.tickets.execute({ actor, ticketId: row.id })));
-    const visible = reads.flatMap((read) => {
-      if (read.isErr()) return [];
-      const view = read.unwrap();
-      return view.viewer === 'AGENT' ? [view] : [];
-    });
-    const shown = visible.slice(0, MCP_TOOL_ROWS);
+    if (listed.isErr()) return { related: [], moreRelated: false };
+    const rows = listed.unwrap();
+    const visible: AgentTicketView[] = [];
+    let examined = 0;
+    // In the order of the relations, each batch only as large as the rows still missing, so it stops as soon as the list is full or the cap is reached.
+    while (visible.length < MCP_TOOL_ROWS && examined < Math.min(rows.length, RELATED_READ_CAP)) {
+      const batch = rows.slice(examined, examined + Math.min(MCP_TOOL_ROWS - visible.length, RELATED_READ_CAP - examined));
+      examined += batch.length;
+      const reads = await Promise.all(batch.map((row) => this.deps.tickets.execute({ actor, ticketId: row.id })));
+      for (const read of reads) {
+        if (read.isErr()) continue;
+        const view = read.unwrap();
+        if (view.viewer === 'AGENT') visible.push(view);
+      }
+    }
     const related = await Promise.all(
-      shown.map(async (view): Promise<RelatedTicketFactsView> => {
+      visible.map(async (view): Promise<RelatedTicketFactsView> => {
         const found = await this.deps.facts.factsOf(view.id);
         const facts = found.isSome() ? found.unwrap() : undefined;
         return { ticketId: view.id, productId: view.productId, number: view.number, productName: facts?.productName ?? null, statusName: facts?.statusName ?? null, statusCategory: view.statusCategory };
       }),
     );
-    return { related, moreRelated: visible.length - shown.length };
+    return { related, moreRelated: examined < rows.length };
   }
 }
 

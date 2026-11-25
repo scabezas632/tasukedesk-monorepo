@@ -1,4 +1,4 @@
-import { getTicketToolArgumentsSchema, getTicketToolResultSchema } from '@tasuke/contracts';
+import { getTicketToolArgumentsSchema, getTicketToolResultSchema, MCP_TOOL_ROWS } from '@tasuke/contracts';
 import type { GetTicketToolArguments, GetTicketToolResult } from '@tasuke/contracts';
 import type { GetTicketFacts, TicketFactsView } from '../../application/get-ticket-facts.js';
 import type { McpCallContext, McpTool, McpToolOutcome } from '../protocol/mcp-tool.js';
@@ -23,7 +23,7 @@ export function getTicketTool(query: Pick<GetTicketFacts, 'execute'>): McpTool {
     name: 'get_ticket',
     title: 'Get a ticket',
     description:
-      'Reads one support ticket by its exact number (for example IBU-1042) as the signed-in agent sees it in Tasuke Desk: product, working subject, contact name and company, status, priority, topic, assignee, SLA badge, its escalations, up to 10 related tickets it may read (number, status and product, with how many more) and a link to the panel. It never returns messages, internal notes, e-mail addresses, phone numbers or attachments.',
+      `Reads one support ticket by its exact number (for example IBU-1042) as the signed-in agent sees it in Tasuke Desk: product, working subject, contact name and company, status, priority, topic, assignee, SLA badge, its escalations, up to ${MCP_TOOL_ROWS} related tickets it may read (number, status and product, and whether there may be more) and a link to the panel. It never returns messages, internal notes, e-mail addresses, phone numbers or attachments.`,
     input: getTicketToolArgumentsSchema,
     output: getTicketToolResultSchema,
     async call(args: unknown, ctx: McpCallContext): Promise<McpToolOutcome> {

@@ -10,7 +10,7 @@ import type { Option, Result } from '../../../shared/kernel/result.js';
 import type { AgentTicketView, TicketView } from '../../../ticketing/application/get-ticket.js';
 import type { RelatedTicketRow } from '../../../ticketing/application/list-related-tickets.js';
 import { TicketNotFoundError, TicketRelationNotAllowedError } from '../../../ticketing/domain/ticketing.errors.js';
-import { GetTicketFacts } from '../get-ticket-facts.js';
+import { GetTicketFacts, RELATED_READ_CAP } from '../get-ticket-facts.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
 const HELP_DESK = '00000000-0000-7000-8000-0000000000d1';
@@ -133,7 +133,7 @@ describe('GetTicketFacts', () => {
       sla: { firstResponse: 'BREACHED', resolution: 'AT_RISK' },
       escalations: [{ escalationId: ESCALATION, productId: PRODUCT, state: 'IN_PROGRESS', teamName: 'Finance', level: 2, assigneeName: 'Tomás', sla: { take: 'ON_TIME', resolve: 'ON_TIME' }, linkedTickets: 2 }],
       related: [],
-      moreRelated: 0,
+      moreRelated: false,
     });
     expect(JSON.stringify(view)).not.toContain(CANARY);
   });
@@ -210,7 +210,7 @@ describe('GetTicketFacts', () => {
         { ticketId: relatedId(2), productId: PRODUCT, number: 'BIL-102', productName: 'Billing', statusName: 'Status 2', statusCategory: 'OPEN' },
         { ticketId: relatedId(1), productId: PRODUCT, number: 'BIL-101', productName: 'Billing', statusName: 'Status 1', statusCategory: 'SOLVED' },
       ]);
-      expect(view.moreRelated).toBe(0);
+      expect(view.moreRelated).toBe(false);
       expect(asked).toContainEqual({ actor: agent, ticketId: relatedId(1) });
       expect(JSON.stringify(view)).not.toContain(CANARY);
     });
@@ -223,10 +223,12 @@ describe('GetTicketFacts', () => {
       const view = expectOk(await query.execute({ actor: agent, number: 'BIL-7' }));
 
       expect(view.related.map((row) => row.number)).toEqual(['BIL-101', 'BIL-103']);
-      expect(view.moreRelated).toBe(0);
+      expect(view.moreRelated).toBe(false);
     });
 
-    it('answers at most 10, and counts only the readable ones beyond them', async () => {
+    const relatedReads = (): number => asked.filter((q) => q.ticketId !== TICKET).length;
+
+    it('answers at most 10, skipping the unreadable ones, and says there may be more without counting them', async () => {
       relatedResult = Ok(Array.from({ length: 14 }, (_, n) => aRelatedRow(n)));
       for (let n = 0; n < 14; n += 1) if (n !== 4 && n !== 12) readableRelated(n);
 
@@ -234,7 +236,48 @@ describe('GetTicketFacts', () => {
 
       expect(view.related).toHaveLength(10);
       expect(view.related.map((row) => row.number)).not.toContain('BIL-104');
-      expect(view.moreRelated).toBe(2);
+      expect(view.moreRelated).toBe(true);
+    });
+
+    it('stops reading as soon as it has 10 readable ones, in the order of the relations', async () => {
+      relatedResult = Ok(Array.from({ length: 25 }, (_, n) => aRelatedRow(n)));
+      for (let n = 0; n < 25; n += 1) readableRelated(n);
+
+      const view = expectOk(await query.execute({ actor: agent, number: 'BIL-7' }));
+
+      expect(view.related.map((row) => row.number)).toEqual(Array.from({ length: 10 }, (_, n) => `BIL-${100 + n}`));
+      expect(relatedReads()).toBe(10);
+      expect(view.moreRelated).toBe(true);
+    });
+
+    it('says there are no more when exactly the last relation fills the list', async () => {
+      relatedResult = Ok(Array.from({ length: 11 }, (_, n) => aRelatedRow(n)));
+      for (let n = 1; n < 11; n += 1) readableRelated(n);
+
+      const view = expectOk(await query.execute({ actor: agent, number: 'BIL-7' }));
+
+      expect(view.related).toHaveLength(10);
+      expect(view.moreRelated).toBe(false);
+    });
+
+    it('reads at most RELATED_READ_CAP related tickets per call, and says there may be more when relations are left unread', async () => {
+      relatedResult = Ok(Array.from({ length: RELATED_READ_CAP + 10 }, (_, n) => aRelatedRow(n)));
+      readableRelated(RELATED_READ_CAP + 1);
+
+      const view = expectOk(await query.execute({ actor: agent, number: 'BIL-7' }));
+
+      expect(relatedReads()).toBe(RELATED_READ_CAP);
+      expect(view.related).toEqual([]);
+      expect(view.moreRelated).toBe(true);
+    });
+
+    it('says there are no more when the cap is reached with no relation left', async () => {
+      relatedResult = Ok(Array.from({ length: RELATED_READ_CAP }, (_, n) => aRelatedRow(n)));
+
+      const view = expectOk(await query.execute({ actor: agent, number: 'BIL-7' }));
+
+      expect(relatedReads()).toBe(RELATED_READ_CAP);
+      expect(view).toMatchObject({ related: [], moreRelated: false });
     });
 
     it('answers the ticket with none when the agent may not list its related tickets (outside its owner help desk)', async () => {
@@ -243,7 +286,7 @@ describe('GetTicketFacts', () => {
       const view = expectOk(await query.execute({ actor: agent, number: 'BIL-7' }));
 
       expect(view.related).toEqual([]);
-      expect(view.moreRelated).toBe(0);
+      expect(view.moreRelated).toBe(false);
     });
   });
 });
