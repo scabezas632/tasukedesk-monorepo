@@ -4635,6 +4635,7 @@ export const McpConsentScopesItem = {
   'mcp:tickets': 'mcp:tickets',
   'mcp:conversation': 'mcp:conversation',
   'mcp:internal-notes': 'mcp:internal-notes',
+  'mcp:escalation-dialogue': 'mcp:escalation-dialogue',
 } as const;
 
 export type McpConsentStatus = typeof McpConsentStatus[keyof typeof McpConsentStatus];

@@ -1,5 +1,5 @@
 import { createHmac, randomBytes } from 'node:crypto';
-import { getTicketToolResultSchema, searchTicketsToolResultSchema } from '@tasuke/contracts';
+import { getEscalationDialogueToolResultSchema, getTicketToolResultSchema, searchTicketsToolResultSchema } from '@tasuke/contracts';
 import type request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Connection } from 'mongoose';
@@ -175,6 +175,32 @@ describe('the Slackbot MCP gate: POST /v1/mcp/slack', () => {
       expect(line).toContain(`actorId=${w.ada}`);
       const all = logs.lines.join('\n');
       for (const secret of [SIGNING_SECRET, SECRET_EMAIL, 'ada@acme.example.com', ticket.number, 'invoice', BOT, APP]) expect(all).not.toContain(secret);
+    });
+
+    // ADR-0104 §5: Slackbot has no OAuth scopes (ADR-0077 §5): the escalation dialogue leaves through it with its two keys alone, never with another kind's.
+    it('lists and answers get_escalation_dialogue with the dialogue\'s two keys on, and neither with another kind\'s keys only', async () => {
+      const ticket = await aTicket();
+      const specialists = (await w.teamIdsOf(w.grace))[0] as string;
+      await w.as(w.http.post(`/v1/tickets/${ticket.id}/escalations`), w.agent(w.ada)).send({ teamId: specialists, reason: 'Canary reason', summary: `Canary summary for ${SECRET_EMAIL}` }).expect(201);
+      await open();
+      const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false };
+      const keys = async (client: boolean, product: boolean) => {
+        await w.http.put('/v1/mcp-clients').set(world.owner).send({ clients: [{ client: 'slackbot', conversation: true, escalationDialogue: client }] }).expect(200);
+        await w.http.put(`/v1/products/${w.productA}/mcp-content`).set(world.owner).send({ ...OFF, conversation: true, escalationDialogue: product }).expect(204);
+      };
+      const tools = async (id: number) => ((await signed(rpc(id, 'tools/list')).expect(200)).body as { result: { tools: { name: string }[] } }).result.tools.map((tool) => tool.name);
+      const call = async (id: number) => ((await signed(rpc(id, 'tools/call', { name: 'get_escalation_dialogue', arguments: { number: ticket.number } })).expect(200)).body as { result: { isError: boolean; structuredContent?: unknown } }).result;
+
+      await keys(true, false);
+      expect(await tools(1)).not.toContain('get_escalation_dialogue');
+      expect((await call(2)).isError).toBe(true);
+      await keys(true, true);
+      expect(await tools(3)).toContain('get_escalation_dialogue');
+      const answered = await call(4);
+      expect(answered.isError).toBe(false);
+      const read = getEscalationDialogueToolResultSchema.parse(answered.structuredContent);
+      expect(read.escalations[0]?.steps).toEqual([expect.objectContaining({ kind: 'OPENED', side: 'HELP_DESK', text: "Canary reason\n\nCanary summary for [customer's e-mail]" })]);
+      expect(JSON.stringify(answered)).not.toContain(SECRET_EMAIL);
     });
 
     it('refuses a wrong signature and a stale timestamp with 401 as a JSON-RPC error, never problem+json', async () => {

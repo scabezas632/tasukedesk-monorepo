@@ -20,7 +20,7 @@ import { OidcTestProvider } from './support/oidc-test-provider.js';
 const ORIGIN = 'https://acme.desk.example.com';
 const ISSUER = 'https://login.acme.example.com';
 const PRM = `${ORIGIN}/.well-known/oauth-protected-resource/v1/mcp`;
-const CHALLENGE = `Bearer resource_metadata="${PRM}", scope="mcp:tickets mcp:conversation mcp:internal-notes"`; // ADR-0103 §8: one fixed list for every organization
+const CHALLENGE = `Bearer resource_metadata="${PRM}", scope="mcp:tickets mcp:conversation mcp:internal-notes mcp:escalation-dialogue"`; // ADR-0103 §8: one fixed list for every organization
 const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
 const sealing = { keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', key: randomBytes(32) }] } };
 
@@ -66,7 +66,7 @@ describe('the OAuth gate of the MCP, POST /v1/mcp, and its Protected Resource Me
     expect(res.body).toEqual({
       resource: `${ORIGIN}/v1/mcp`,
       authorization_servers: [ORIGIN],
-      scopes_supported: ['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes'],
+      scopes_supported: ['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes', 'mcp:escalation-dialogue'],
       bearer_methods_supported: ['header'],
       resource_name: 'Tasuke Desk',
     });
@@ -112,6 +112,18 @@ describe('the OAuth gate of the MCP, POST /v1/mcp, and its Protected Resource Me
     expect(scope).toBe('mcp:tickets mcp:internal-notes'); // the facts are always part of a grant
     const answered = await http.post('/v1/mcp').set(bearer(notes)).send(call).expect(200);
     expect(answered.body).toMatchObject({ id: 1, result: { isError: true } }); // Ada has no role and nothing is turned on: the fixed text
+  });
+
+  it('asks a token without the dialogue scope for it with 403 insufficient_scope, even holding the conversation scopes, and runs the call with it (ADR-0104 §5)', async () => {
+    const call = rpc('tools/call', { name: 'get_escalation_dialogue', arguments: { number: 'IBU-404' } });
+    const { access_token: conversation } = await flow.tokens('mcp:conversation mcp:internal-notes');
+    const refused = await http.post('/v1/mcp').set(bearer(conversation)).send(call).expect(403);
+    expect(refused.headers['www-authenticate']).toBe(`Bearer error="insufficient_scope", scope="mcp:escalation-dialogue", resource_metadata="${PRM}"`);
+
+    const { access_token: dialogue, scope } = await flow.tokens('mcp:escalation-dialogue');
+    expect(scope).toBe('mcp:tickets mcp:escalation-dialogue');
+    const answered = await http.post('/v1/mcp').set(bearer(dialogue)).send(call).expect(200);
+    expect(answered.body).toMatchObject({ id: 1, result: { isError: true } }); // nothing is turned on: the fixed text
   });
 
   it('keeps the audiences apart (golden rule 10): a panel token, a bridge token or a customer token is the uniform 401', async () => {

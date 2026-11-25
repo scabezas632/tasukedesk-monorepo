@@ -1,3 +1,4 @@
+import { cutToCodePoints } from '../../shared/kernel/text-cut.js';
 import type { Message } from '../domain/message.js';
 import { withoutAddresses } from './customer-address-redaction.js';
 import type { IntegrationText, MessageTextOptions, TicketTextRedaction } from './ports/ticket-texts.reader.js';
@@ -13,11 +14,9 @@ function writtenTextOf(message: Message, options: MessageTextOptions): string {
   return options.cut === 'SIGNATURE' ? message.textWithoutSignature() : message.textWithoutQuoteOrSignature();
 }
 
-/** Step 4: at most `maxLength` characters, counted in code points so that a character is never split in two. */
+/** Step 4: at most `maxLength` characters, counted in code points so that a character is never split in two (`cutToCodePoints`, the one rule). */
 export function truncatedTo(text: string, maxLength: number | undefined): IntegrationText {
-  if (maxLength === undefined) return { text, truncated: false };
-  const characters = Array.from(text);
-  return characters.length <= maxLength ? { text, truncated: false } : { text: characters.slice(0, maxLength).join(''), truncated: true };
+  return cutToCodePoints(text, maxLength);
 }
 
 /** The redaction of these exact addresses: the e-mail is replaced before the cut, so that a cut never leaves a piece of an address behind. */

@@ -1,5 +1,6 @@
-import { getTicketConversationToolResultSchema, getTicketToolResultSchema, listMyEscalationsToolResultSchema, searchTicketsToolResultSchema } from '@tasuke/contracts';
+import { getEscalationDialogueToolResultSchema, getTicketConversationToolResultSchema, getTicketToolResultSchema, listMyEscalationsToolResultSchema, searchTicketsToolResultSchema } from '@tasuke/contracts';
 import { ConfigureMcpClients } from '../src/installation/application/mcp-clients.js';
+import { GET_ESCALATION_DIALOGUE_UNAVAILABLE_TEXT } from '../src/mcp/infrastructure/tools/get-escalation-dialogue.tool.js';
 import { GET_TICKET_CONVERSATION_UNAVAILABLE_TEXT } from '../src/mcp/infrastructure/tools/get-ticket-conversation.tool.js';
 import { ConfigureProductMcpContent } from '../src/products/application/product-mcp-content.js';
 import { NO_MCP_CONTENT } from '../src/shared/kernel/mcp-content.js';
@@ -384,6 +385,96 @@ describe('the get_ticket_conversation tool through the app', () => {
 });
 
 /** ADR-0077 §2, ADR-0074 §1: «SLA en riesgo» of `search_tickets` is the panel's own `slaAtRisk`, so a ticket enters it when its at-risk notice runs. */
+/**
+ * ADR-0104 §5 through the real wiring: `get_escalation_dialogue` answers the dialogue of the escalations of a ticket, read on the escalations side with the
+ * panel's rules (ADR-0055 §6), only with its two keys and, through OAuth, its scope; every failure is one fixed text.
+ */
+describe('the get_escalation_dialogue tool through the app', () => {
+  const w = ticketingWorld();
+  const logs = captureLogs();
+  const ALL_SCOPES = ['mcp:tickets', 'mcp:escalation-dialogue'];
+
+  const agentOf = async (agentId: string, productId: string): Promise<ActorRef> => ({
+    type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [{ productId, role: 'AGENT' }], teamIds: await w.teamIdsOf(agentId),
+  });
+  const rpc = (actor: ActorRef, message: unknown, scopes: readonly string[] = ALL_SCOPES) =>
+    inTenant(TEST_TENANT_ID, () => w.app.get<McpToolServer>(MCP_TOOL_SERVER).handle(message, { actor, client: 'claude', panelUrl: 'https://desk.example.com', scopes }));
+  const dialogue = async (actor: ActorRef, number: string, scopes?: readonly string[]) =>
+    ((await rpc(actor, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_escalation_dialogue', arguments: { number } } }, scopes)) as unknown as {
+      result: { content: { text: string }[]; structuredContent?: unknown; isError: boolean };
+    }).result;
+  const listed = async (actor: ActorRef): Promise<string[]> =>
+    ((await rpc(actor, { jsonrpc: '2.0', id: 1, method: 'tools/list' })) as unknown as { result: { tools: { name: string }[] } }).result.tools.map((tool) => tool.name);
+
+  const turnOn = async (client: Partial<McpContentFlags>, product: Partial<McpContentFlags>): Promise<void> => {
+    await inTenant(TEST_TENANT_ID, async () => {
+      expectOk(await w.app.get(ConfigureMcpClients).execute({ actor: admin, clients: [{ client: 'claude', ...client }] }));
+      expectOk(await w.app.get(ConfigureProductMcpContent).execute({ actor: admin, productId: w.productA, content: { ...NO_MCP_CONTENT, ...product } }));
+    });
+  };
+
+  /** A ticket of product A escalated to Grace's team, which takes it and asks; the help desk answers; a note naming the customer's e-mail. */
+  const anEscalatedTicket = async (): Promise<{ id: string; number: string; escalationId: string }> => {
+    const opened = (await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ subject: 'Invoice', body: SECRET_BODY }).expect(201)).body as { id: string; number: string };
+    const specialists = (await w.teamIdsOf(w.grace))[0] as string;
+    const { escalationId } = (await w.as(w.http.post(`/v1/tickets/${opened.id}/escalations`), w.agent(w.ada)).send({ teamId: specialists, reason: 'Canary reason', summary: 'Canary summary' }).expect(201)).body as { escalationId: string };
+    await w.as(w.http.post(`/v1/escalations/${escalationId}/take`), w.agent(w.grace)).expect(200);
+    await w.as(w.http.post(`/v1/escalations/${escalationId}/request-information`), w.agent(w.grace)).send({ question: 'Canary question' }).expect(200);
+    await w.as(w.http.post(`/v1/escalations/${escalationId}/provide-information`), w.agent(w.ada)).send({ answer: 'Canary answer' }).expect(200);
+    await w.as(w.http.post(`/v1/escalations/${escalationId}/notes`), w.agent(w.grace)).send({ body: `Called ${SECRET_EMAIL}` }).expect(201);
+    return { ...opened, escalationId };
+  };
+
+  it('is not listed while either key is off, nor with another kind on, and is listed once the client may receive it and its product turned it on', async () => {
+    const ada = await agentOf(w.ada, w.productA);
+    expect(await listed(ada)).not.toContain('get_escalation_dialogue');
+    await turnOn({ escalationDialogue: true, conversation: true }, { conversation: true });
+    expect(await listed(ada)).not.toContain('get_escalation_dialogue');
+    await turnOn({ escalationDialogue: true }, { escalationDialogue: true });
+    expect(await listed(ada)).toContain('get_escalation_dialogue');
+    expect(await listed(await agentOf(w.bob, w.productB))).not.toContain('get_escalation_dialogue');
+  });
+
+  it('answers the dialogue to the help desk and to the specialist of the team, by side and never by name, the e-mail redacted, logging no text', async () => {
+    const ticket = await anEscalatedTicket();
+    await turnOn({ escalationDialogue: true }, { escalationDialogue: true });
+    logs.start();
+
+    for (const actor of [await agentOf(w.ada, w.productA), await agentOf(w.grace, w.productA)]) {
+      const result = await dialogue(actor, ticket.number);
+      expect(result.isError).toBe(false);
+      const read = getEscalationDialogueToolResultSchema.parse(result.structuredContent);
+      expect(read).toMatchObject({ number: ticket.number, moreEscalations: 0, url: `https://desk.example.com/inbox/${ticket.id}?product=${w.productA}` });
+      expect(read.escalations).toHaveLength(1);
+      expect(read.escalations[0]).toMatchObject({ state: 'IN_PROGRESS', team: 'Facturación', level: 2, closedAt: null, earlierSteps: 0, url: `https://desk.example.com/escalations/${ticket.escalationId}?product=${w.productA}` });
+      expect(read.escalations[0]?.steps.map(({ kind, side, text }) => ({ kind, side, text }))).toEqual([
+        { kind: 'OPENED', side: 'HELP_DESK', text: 'Canary reason\n\nCanary summary' },
+        { kind: 'INFORMATION_REQUESTED', side: 'TEAM', text: 'Canary question' },
+        { kind: 'INFORMATION_PROVIDED', side: 'HELP_DESK', text: 'Canary answer' },
+        { kind: 'ESCALATION_NOTE', side: 'TEAM', text: "Called [customer's e-mail]" },
+      ]);
+      expect(JSON.stringify(result)).not.toMatch(/jane\.canary|Ada Lovelace|Grace Hopper/u);
+    }
+    logs.expectCaptured();
+    expect(logs.lines.find((entry) => entry.includes('tool=get_escalation_dialogue'))).toContain('outcome=ok');
+    for (const secret of ['Canary', SECRET_EMAIL, ticket.number]) expect(logs.lines.join('\n')).not.toContain(secret);
+  });
+
+  it('answers the same fixed text for a ticket of another product, a number nobody has, a token without the scope and a ticket whose keys are off', async () => {
+    const ticket = await anEscalatedTicket();
+    await turnOn({ escalationDialogue: true }, { escalationDialogue: true });
+    const refused = { content: [{ type: 'text', text: GET_ESCALATION_DIALOGUE_UNAVAILABLE_TEXT }], isError: true };
+
+    expect(await dialogue(await agentOf(w.bob, w.productB), ticket.number)).toEqual(refused);
+    expect(await dialogue(await agentOf(w.ada, w.productA), 'AAA-999999')).toEqual(refused);
+    expect(await dialogue(await agentOf(w.ada, w.productA), ticket.number, ['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes'])).toEqual(refused);
+    await turnOn({ escalationDialogue: true, conversation: true, internalNotes: true }, { conversation: true, internalNotes: true });
+    expect(await dialogue(await agentOf(w.ada, w.productA), ticket.number)).toEqual(refused);
+    await turnOn({ conversation: true }, { escalationDialogue: true });
+    expect(await dialogue(await agentOf(w.ada, w.productA), ticket.number)).toEqual(refused);
+  });
+});
+
 describe('the search_tickets SLA filter through the app', () => {
   const w = ticketingWorld({ scheduler: { enabled: false } }); // the runner is driven by hand, on the fake clock
   const to = (iso: string) => w.clock.advance({ milliseconds: Date.parse(iso) - w.clock.now().getTime() });

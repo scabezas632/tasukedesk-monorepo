@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   configureMcpClientsRequestSchema,
+  getEscalationDialogueToolArgumentsSchema,
+  getEscalationDialogueToolResultSchema,
   getTicketConversationToolArgumentsSchema,
   getTicketConversationToolResultSchema,
   getTicketToolArgumentsSchema,
@@ -11,6 +13,9 @@ import {
   MCP_ATTACHMENT_NAMES,
   MCP_CLIENT_IDS,
   MCP_CONVERSATION_MESSAGES,
+  MCP_DIALOGUE_ESCALATIONS,
+  MCP_DIALOGUE_STEP_TEXT_LENGTH,
+  MCP_DIALOGUE_STEPS,
   MCP_MESSAGE_TEXT_LENGTH,
   MCP_OAUTH_SCOPES,
   MCP_TEXT_CONTINUES_MARK,
@@ -230,6 +235,57 @@ describe('the get_ticket_conversation tool (ADR-0104 §5)', () => {
   });
 
   it('offers the two OAuth scopes of the conversation beside the facts (ADR-0104 §2)', () => {
-    expect(MCP_OAUTH_SCOPES).toEqual(['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes']);
+    expect(MCP_OAUTH_SCOPES.slice(0, 3)).toEqual(['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes']);
+  });
+});
+
+describe('the get_escalation_dialogue tool (ADR-0104 §5)', () => {
+  it('takes the exact number of a ticket, and nothing else', () => {
+    expect(getEscalationDialogueToolArgumentsSchema.parse({ number: 'IBU-1042' })).toEqual({ number: 'IBU-1042' });
+    for (const args of [{ number: 'ibu-1042' }, {}, { number: 'IBU-1042', escalationId: 'x' }, { number: 'IBU-1042', limit: 50 }]) {
+      expect(getEscalationDialogueToolArgumentsSchema.safeParse(args).success).toBe(false);
+    }
+  });
+
+  it('keeps the caps of the ADR: 5 escalations, 8 steps each, 1,000 characters of text', () => {
+    expect([MCP_DIALOGUE_ESCALATIONS, MCP_DIALOGUE_STEPS, MCP_DIALOGUE_STEP_TEXT_LENGTH]).toEqual([5, 8, 1000]);
+  });
+
+  const step = { kind: 'OPENED', side: 'HELP_DESK', at: '2026-11-25T10:00:00.000Z', text: 'Charge twice', truncated: false };
+  const escalation = { state: 'IN_PROGRESS', team: 'Billing L2', level: 2, openedAt: '2026-11-25T10:00:00.000Z', closedAt: null, steps: [step], earlierSteps: 0, url: null };
+  const result = { number: 'IBU-1', escalations: [escalation], moreEscalations: 0, url: null };
+
+  it('answers each escalation as facts with its steps, each with its kind, side, instant and text; anything else is stripped', () => {
+    const parsed = getEscalationDialogueToolResultSchema.parse({
+      ...result,
+      escalations: [{ ...escalation, assignee: 'Ada', openedBy: 'Grace', steps: [{ ...step, authorId: 'x', authorName: 'Grace', attachments: ['a.pdf'] }] }],
+      subject: 'secret',
+    });
+    expect(parsed).toEqual(result);
+  });
+
+  it.each([
+    ['a step kind outside the ADR', { kind: 'TAKEN' }],
+    ['a side that does not exist', { side: 'CUSTOMER' }],
+    ['a text longer than the cap plus its continuation suffix', { text: 'x'.repeat(MCP_DIALOGUE_STEP_TEXT_LENGTH + MCP_TEXT_CONTINUES_SUFFIX.length + 1) }],
+  ])('refuses %s', (_, change) => {
+    expect(getEscalationDialogueToolResultSchema.safeParse({ ...result, escalations: [{ ...escalation, steps: [{ ...step, ...change }] }] }).success).toBe(false);
+  });
+
+  it('takes every step kind of the ADR, a side the read could not tell, and a text cut at the cap with its suffix, counted in characters', () => {
+    const kinds = ['OPENED', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RESOLVED', 'RETURNED', 'ESCALATION_NOTE'];
+    const steps = kinds.map((kind) => ({ ...step, kind }));
+    expect(getEscalationDialogueToolResultSchema.safeParse({ ...result, escalations: [{ ...escalation, steps }] }).success).toBe(true);
+    const longest = `${'😀'.repeat(MCP_DIALOGUE_STEP_TEXT_LENGTH)}${MCP_TEXT_CONTINUES_SUFFIX}`;
+    expect(getEscalationDialogueToolResultSchema.safeParse({ ...result, escalations: [{ ...escalation, steps: [{ ...step, side: null, text: longest, truncated: true }] }] }).success).toBe(true);
+  });
+
+  it('answers at most the escalations and the steps of the ADR', () => {
+    expect(getEscalationDialogueToolResultSchema.safeParse({ ...result, escalations: Array.from({ length: MCP_DIALOGUE_ESCALATIONS + 1 }, () => escalation) }).success).toBe(false);
+    expect(getEscalationDialogueToolResultSchema.safeParse({ ...result, escalations: [{ ...escalation, steps: Array.from({ length: MCP_DIALOGUE_STEPS + 1 }, () => step) }] }).success).toBe(false);
+  });
+
+  it('offers its own OAuth scope after the conversation scopes (ADR-0104 §2)', () => {
+    expect(MCP_OAUTH_SCOPES).toEqual(['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes', 'mcp:escalation-dialogue']);
   });
 });

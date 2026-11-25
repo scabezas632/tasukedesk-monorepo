@@ -4,8 +4,10 @@ export const MCP_TICKETS_SCOPE = 'mcp:tickets';
 export const MCP_CONVERSATION_SCOPE = 'mcp:conversation';
 /** ADR-0104 §2: the internal notes of the tickets (`get_ticket_conversation`). */
 export const MCP_INTERNAL_NOTES_SCOPE = 'mcp:internal-notes';
+/** ADR-0104 §2: the escalation dialogue of the tickets (`get_escalation_dialogue`). */
+export const MCP_ESCALATION_DIALOGUE_SCOPE = 'mcp:escalation-dialogue';
 /** Mirrors `MCP_OAUTH_SCOPES` of `@tasuke/contracts`, in its order (a test fails when they diverge). */
-export const MCP_SCOPES = [MCP_TICKETS_SCOPE, MCP_CONVERSATION_SCOPE, MCP_INTERNAL_NOTES_SCOPE] as const;
+export const MCP_SCOPES = [MCP_TICKETS_SCOPE, MCP_CONVERSATION_SCOPE, MCP_INTERNAL_NOTES_SCOPE, MCP_ESCALATION_DIALOGUE_SCOPE] as const;
 export type McpScope = (typeof MCP_SCOPES)[number];
 
 /**

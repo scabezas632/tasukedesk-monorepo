@@ -20,7 +20,7 @@ import type { McpOAuthGateDeps, McpOAuthRequest } from '../mcp-oauth-gate.js';
 const TENANT = TenantId('00000000-0000-7000-a000-0000000000a1');
 const ORIGIN = 'https://acme.desk.example.com';
 const HOST = 'acme.desk.example.com';
-const CHALLENGE = `Bearer resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/v1/mcp", scope="mcp:tickets mcp:conversation mcp:internal-notes"`; // ADR-0103 §8: one fixed list for every organization
+const CHALLENGE = `Bearer resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/v1/mcp", scope="mcp:tickets mcp:conversation mcp:internal-notes mcp:escalation-dialogue"`; // ADR-0103 §8: one fixed list for every organization
 const ADA = '00000000-0000-7000-8000-0000000000ad';
 const ADA_ACTOR: AgentActorRef = { type: 'AGENT', tenantId: TENANT, agentId: ADA, tenantAdmin: false, memberships: [], teamIds: [] };
 const TOKEN = 'a-valid-mcp-access-token';

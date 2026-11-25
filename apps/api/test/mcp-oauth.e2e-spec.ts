@@ -131,7 +131,7 @@ describe('MCP authorization server: metadata, /v1/oauth/authorize and the consen
       code_challenge_methods_supported: ['S256'],
       token_endpoint_auth_methods_supported: ['none'],
       revocation_endpoint_auth_methods_supported: ['none'],
-      scopes_supported: ['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes'],
+      scopes_supported: ['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes', 'mcp:escalation-dialogue'],
       client_id_metadata_document_supported: true,
       authorization_response_iss_parameter_supported: true,
     });
@@ -167,7 +167,7 @@ describe('MCP authorization server: metadata, /v1/oauth/authorize and the consen
     ['a redirect that is not exact', { redirect_uri: 'https://claude.ai/api/mcp/auth_callback/x' }],
     ['PKCE plain', { code_challenge_method: 'plain' }],
     ['the resource of another organization', { resource: 'https://other.desk.example.com/v1/mcp' }],
-    ['a scope of a later slice of ADR-0104', { scope: 'mcp:escalation-dialogue' }],
+    ['a scope of a later slice of ADR-0104', { scope: 'mcp:ticket-data' }],
     ['no state', { state: '' }],
   ])('sends %s to the one generic error of the panel', async (_, overrides) => {
     genericErrorOf(await authorize(authorizeQuery(overrides)));

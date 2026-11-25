@@ -6,6 +6,12 @@ import { ContactsModule } from '../contacts/contacts.module.js';
 import { RepositoryCompanyLookup } from '../contacts/application/company-lookup.js';
 import { COMPANY_REPOSITORY, CONTACT_REPOSITORY } from '../contacts/contacts.tokens.js';
 import { ListMyHelpDeskEscalations, ListTeamEscalations, ListTicketEscalations } from '../escalations/application/escalation-queries.js';
+import { EscalationPolicy } from '../escalations/application/escalation.policy.js';
+import { GetTicketEscalationDialogue } from '../escalations/application/get-ticket-escalation-dialogue.js';
+import type { EscalationTeamDirectory } from '../escalations/application/ports/escalation-team.directory.js';
+import type { EscalationRepository } from '../escalations/domain/escalation.repository.js';
+import { EscalationStoreModule } from '../escalations/escalation-store.module.js';
+import { ESCALATION_REPOSITORY } from '../escalations/escalations.tokens.js';
 import { EscalationsModule } from '../escalations/escalations.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { TICKET_AGENT_DIRECTORY } from '../identity/identity.tokens.js';
@@ -13,7 +19,7 @@ import type { ProductRepository } from '../products/domain/product.repository.js
 import type { StatusCatalogRepository } from '../products/domain/status-catalog.repository.js';
 import type { TopicTreeRepository } from '../products/domain/topic-tree.repository.js';
 import { ProductsModule } from '../products/products.module.js';
-import { PRODUCT_REPOSITORY, STATUS_CATALOG_REPOSITORY, TICKET_TEAM_DIRECTORY, TOPIC_TREE_REPOSITORY } from '../products/products.tokens.js';
+import { ESCALATION_TEAM_DIRECTORY, PRODUCT_REPOSITORY, STATUS_CATALOG_REPOSITORY, TICKET_TEAM_DIRECTORY, TOPIC_TREE_REPOSITORY } from '../products/products.tokens.js';
 import { parseMigrationsEnv } from '../shared/infrastructure/migrations/migrations.config.js';
 import { TENANT_MODELS } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
@@ -36,17 +42,28 @@ import type { TicketFactsReader } from '../ticketing/application/ports/ticket-fa
 import type { TicketRepository } from '../ticketing/domain/ticket.repository.js';
 import { ListRelatedTickets } from '../ticketing/application/list-related-tickets.js';
 import { GetTicketConversation } from '../ticketing/application/get-ticket-conversation.js';
+import { CUSTOMER_EMAIL_MARK } from '../ticketing/application/customer-address-redaction.js';
+import { SyncTicketWithEscalations } from '../ticketing/application/sync-ticket-with-escalations.js';
 import { StoreTicketTexts } from '../ticketing/infrastructure/store-ticket-texts.js';
 import { StoreTicketFacts } from '../ticketing/infrastructure/store-ticket-facts.reader.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
 import { TicketingModule } from '../ticketing/ticketing.module.js';
 import { TICKET_REPOSITORY } from '../ticketing/ticketing.tokens.js';
-import { MCP_ATTACHMENT_NAME_LENGTH, MCP_ATTACHMENT_NAMES, MCP_CONVERSATION_MESSAGES, MCP_MESSAGE_TEXT_LENGTH } from '@tasuke/contracts';
+import {
+  MCP_ATTACHMENT_NAME_LENGTH,
+  MCP_ATTACHMENT_NAMES,
+  MCP_CONVERSATION_MESSAGES,
+  MCP_DIALOGUE_ESCALATIONS,
+  MCP_DIALOGUE_STEP_TEXT_LENGTH,
+  MCP_DIALOGUE_STEPS,
+  MCP_MESSAGE_TEXT_LENGTH,
+} from '@tasuke/contracts';
 import { GetTicketFacts } from './application/get-ticket-facts.js';
 import { ListEscalationFacts } from './application/list-escalation-facts.js';
 import { SearchTicketFacts } from './application/search-ticket-facts.js';
 import { McpSigningKeys } from './application/mcp-signing-keys.js';
 import { McpContentAccess } from './application/mcp-content-access.js';
+import { McpEscalationDialogue } from './application/mcp-escalation-dialogue.js';
 import { McpTicketConversation } from './application/mcp-ticket-conversation.js';
 import { McpClientSwitch } from '../installation/application/mcp-clients.js';
 import { IntegrationSettingsModule } from '../installation/integration-settings.module.js';
@@ -59,6 +76,7 @@ import type { McpSigningKeyRingDoc } from './infrastructure/persistence/mcp-sign
 import { MongoMcpSigningKeyRingRepository } from './infrastructure/persistence/mongo-mcp-signing-key-ring.repository.js';
 import { McpToolServer } from './infrastructure/protocol/mcp-server.js';
 import { getTicketTool } from './infrastructure/tools/get-ticket.tool.js';
+import { getEscalationDialogueTool } from './infrastructure/tools/get-escalation-dialogue.tool.js';
 import { getTicketConversationTool } from './infrastructure/tools/get-ticket-conversation.tool.js';
 import { listMyEscalationsTool } from './infrastructure/tools/list-my-escalations.tool.js';
 import { searchTicketsTool } from './infrastructure/tools/search-tickets.tool.js';
@@ -71,7 +89,7 @@ import { MCP_ACCESS_TOKENS, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REP
  * and the access tokens signed with it, for the authorization server (slice 3b) and the `/v1/mcp` gate (slice 3c).
  */
 @Module({
-  imports: [SharedModule, SecretSealingModule, IdentityModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, EscalationsModule, IntegrationSettingsModule],
+  imports: [SharedModule, SecretSealingModule, IdentityModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, EscalationStoreModule, EscalationsModule, IntegrationSettingsModule],
   providers: [
     // ADR-0104 §7: which kinds of ticket content a client may receive for a product (its two keys), for the content tools (ADR-0104 §5).
     { provide: McpContentAccess, useFactory: (clients: McpClientSwitch, products: ProductMcpContentSwitch) => new McpContentAccess(clients, products), inject: [McpClientSwitch, ProductMcpContentSwitch] },
@@ -110,6 +128,37 @@ import { MCP_ACCESS_TOKENS, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REP
       inject: [TICKET_FACTS_READER, GetTicket, TICKET_REPOSITORY, CONTACT_REPOSITORY, McpContentAccess],
     },
     {
+      // ADR-0104 §5: the dialogue of `get_escalation_dialogue`, read on the escalations side with the panel's rules (ADR-0055 §6) and the shared reader of the
+      // texts (§4, the customers' e-mails of every linked ticket replaced), at the caps of the ADR.
+      provide: McpEscalationDialogue,
+      useFactory: (
+        facts: TicketFactsReader,
+        escalations: EscalationRepository,
+        tickets: SyncTicketWithEscalations,
+        escalationTeams: EscalationTeamDirectory,
+        teams: TeamDirectory,
+        ticketRepository: TicketRepository,
+        contacts: ContactRepository,
+        access: McpContentAccess,
+      ) => {
+        const texts = new StoreTicketTexts({ tickets: ticketRepository, contacts });
+        return new McpEscalationDialogue({
+          facts,
+          access,
+          teams,
+          dialogue: new GetTicketEscalationDialogue({
+            escalations,
+            tickets,
+            policy: new EscalationPolicy(),
+            teams: escalationTeams,
+            texts: { redactionOf: async (ticketIds) => (await texts.redactionOf(ticketIds, CUSTOMER_EMAIL_MARK)).redact },
+            limits: { escalations: MCP_DIALOGUE_ESCALATIONS, steps: MCP_DIALOGUE_STEPS, textLength: MCP_DIALOGUE_STEP_TEXT_LENGTH },
+          }),
+        });
+      },
+      inject: [TICKET_FACTS_READER, ESCALATION_REPOSITORY, SyncTicketWithEscalations, ESCALATION_TEAM_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_REPOSITORY, CONTACT_REPOSITORY, McpContentAccess],
+    },
+    {
       provide: SearchTicketFacts,
       useFactory: (tickets: ListTickets, facts: TicketFactsReader, products: ProductRepository, companies: CompanyRepository, contacts: ContactRepository) =>
         new SearchTicketFacts({
@@ -129,13 +178,13 @@ import { MCP_ACCESS_TOKENS, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REP
     },
     {
       provide: MCP_TOOL_SERVER,
-      useFactory: (clock: Clock, ticket: GetTicketFacts, search: SearchTicketFacts, escalations: ListEscalationFacts, conversation: McpTicketConversation) =>
-        new McpToolServer([getTicketTool(ticket), searchTicketsTool(search), listMyEscalationsTool(escalations), getTicketConversationTool(conversation)], {
+      useFactory: (clock: Clock, ticket: GetTicketFacts, search: SearchTicketFacts, escalations: ListEscalationFacts, conversation: McpTicketConversation, dialogue: McpEscalationDialogue) =>
+        new McpToolServer([getTicketTool(ticket), searchTicketsTool(search), listMyEscalationsTool(escalations), getTicketConversationTool(conversation), getEscalationDialogueTool(dialogue)], {
           clock,
           logger: new NestAppLogger('Mcp'),
           version: parseMigrationsEnv(process.env).appVersion ?? '0.0.0',
         }),
-      inject: [CLOCK, GetTicketFacts, SearchTicketFacts, ListEscalationFacts, McpTicketConversation],
+      inject: [CLOCK, GetTicketFacts, SearchTicketFacts, ListEscalationFacts, McpTicketConversation, McpEscalationDialogue],
     },
     {
       provide: MCP_SIGNING_KEY_RING_MODEL,

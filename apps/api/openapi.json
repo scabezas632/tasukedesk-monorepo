@@ -8467,7 +8467,8 @@
               "enum": [
                 "mcp:tickets",
                 "mcp:conversation",
-                "mcp:internal-notes"
+                "mcp:internal-notes",
+                "mcp:escalation-dialogue"
               ],
               "type": "string"
             },

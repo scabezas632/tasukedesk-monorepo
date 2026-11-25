@@ -62,8 +62,12 @@ export interface EscalationView {
  */
 async function readsTicket(deps: EscalationDeps, actor: ActorRef, ticketId: string): Promise<boolean> {
   if ((await deps.tickets.findFor(actor, ticketId)).isSome()) return true;
+  return readsThroughEscalations(actor, await deps.escalations.findByTicket(ticketId));
+}
+
+/** ADR-0055 §6: an agent with a role in the product reads a ticket when they are a member of a team one of its escalations (these) passed through. */
+export function readsThroughEscalations(actor: ActorRef, escalations: readonly Escalation[]): boolean {
   if (actor.type !== 'AGENT') return false;
-  const escalations = await deps.escalations.findByTicket(ticketId);
   return escalations.some((escalation) => roleIn(actor, escalation.productId).isSome() && escalation.toSnapshot().legs.some((leg) => actor.teamIds.includes(leg.teamId)));
 }
 

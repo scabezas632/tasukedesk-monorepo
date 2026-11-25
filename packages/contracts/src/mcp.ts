@@ -217,3 +217,56 @@ export const getTicketConversationToolResultSchema = z.object({
   url: z.string().nullable(),
 });
 export type GetTicketConversationToolResult = z.infer<typeof getTicketConversationToolResultSchema>;
+
+/** ADR-0104 §5: `get_escalation_dialogue` answers at most 5 escalations of a ticket, each with its 8 most recent steps with text, of at most 1,000 characters. */
+export const MCP_DIALOGUE_ESCALATIONS = 5;
+export const MCP_DIALOGUE_STEPS = 8;
+export const MCP_DIALOGUE_STEP_TEXT_LENGTH = 1000;
+
+/** ADR-0104 §5, ADR-0070 §2: the steps of an escalation that carry text, in the code's vocabulary. */
+export const MCP_DIALOGUE_STEP_KINDS = ['OPENED', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RESOLVED', 'RETURNED', 'ESCALATION_NOTE'] as const;
+
+/** ADR-0104 §5: the arguments of `get_escalation_dialogue`, a closed schema: the exact number of the ticket, nothing else (no escalation, page or size). */
+export const getEscalationDialogueToolArgumentsSchema = z.strictObject({
+  number: ticketNumberSchema.meta({ description: 'The exact ticket number, for example IBU-1042' }),
+});
+export type GetEscalationDialogueToolArguments = z.infer<typeof getEscalationDialogueToolArgumentsSchema>;
+
+/**
+ * ADR-0104 §5: one step of an escalation's dialogue, as an allowlist: its kind, the side that wrote it (the help desk or the team; `null` when the read cannot
+ * tell), its instant and its text, plain, already redacted and cut (§4). Never a person's name or id, never a file name. PERSONAL DATA for the assistant only.
+ */
+const dialogueStepSchema = z.object({
+  kind: z.enum(MCP_DIALOGUE_STEP_KINDS),
+  side: z.enum(['HELP_DESK', 'TEAM']).nullable(),
+  at: z.iso.datetime(),
+  text: z.string().max(MCP_DIALOGUE_STEP_TEXT_LENGTH + MCP_TEXT_CONTINUES_SUFFIX.length),
+  truncated: z.boolean(),
+});
+
+/**
+ * ADR-0104 §5: an escalation with its dialogue: the facts of `get_ticket` (state, target team, level) and when it opened and closed, at most
+ * `MCP_DIALOGUE_STEPS` steps in chronological order, how many earlier steps with text are left out and the link to the escalation in the panel.
+ */
+const dialogueEscalationSchema = z.object({
+  state: z.enum(['PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION', 'RESOLVED', 'RETURNED']),
+  team: z.string().nullable(),
+  level: z.number().int(),
+  openedAt: z.iso.datetime(),
+  closedAt: z.iso.datetime().nullable(),
+  steps: z.array(dialogueStepSchema).max(MCP_DIALOGUE_STEPS),
+  earlierSteps: z.number().int().min(0),
+  url: z.string().nullable(),
+});
+
+/**
+ * ADR-0104 §5: what `get_escalation_dialogue` answers: at most `MCP_DIALOGUE_ESCALATIONS` escalations of the ticket the agent may read (the open ones first,
+ * then the most recent), how many more there are and the link to the ticket in the panel (`null` without the panel's address).
+ */
+export const getEscalationDialogueToolResultSchema = z.object({
+  number: z.string(),
+  escalations: z.array(dialogueEscalationSchema).max(MCP_DIALOGUE_ESCALATIONS),
+  moreEscalations: z.number().int().min(0),
+  url: z.string().nullable(),
+});
+export type GetEscalationDialogueToolResult = z.infer<typeof getEscalationDialogueToolResultSchema>;
