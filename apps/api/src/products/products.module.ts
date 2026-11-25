@@ -518,6 +518,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
   ],
   exports: [
     ...CUSTOM_FIELD_EXPORTS,
+    PRODUCT_READER, // ADR-0120 §5: the names of the products a unification may come from
     GetPublicWidgetAppearance,
     ...WIDGET_LOGO_EXPORTS,
     ...PRODUCT_DELETION_EXPORTS,

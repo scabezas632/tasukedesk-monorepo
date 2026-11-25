@@ -27,6 +27,7 @@ import { ProductConfigurationPolicy } from './application/product-configuration.
 import { ProductMemberReadPolicy } from './application/product-member-read.policy.js';
 import { ClearTopicFieldRule, SetTopicFieldRule } from './application/topic-field-rules.js';
 import type { CustomFieldCatalogRepository } from './domain/custom-field-catalog.repository.js';
+import type { CustomFieldUnificationRepository } from './domain/custom-field-unification.repository.js';
 import type { OrganizationCustomFieldCatalogRepository } from './domain/organization-custom-field-catalog.repository.js';
 import type { ProductRepository } from './domain/product.repository.js';
 import type { ProductGroupRepository } from './domain/product-group.repository.js';
@@ -108,8 +109,9 @@ export const CUSTOM_FIELD_PROVIDERS: readonly Provider[] = [
       policy: OrganizationCustomFieldPolicy,
       uow: Config['uow'],
       contexts: Config['contexts'],
-    ) => new useCase(organizations, catalogs, trees, policy, uow, contexts),
-    inject: [ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY, CUSTOM_FIELD_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY, OrganizationCustomFieldPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      unifications: CustomFieldUnificationRepository,
+    ) => new useCase(organizations, catalogs, trees, policy, uow, contexts, unifications),
+    inject: [ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY, CUSTOM_FIELD_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY, OrganizationCustomFieldPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, CUSTOM_FIELD_UNIFICATION_REPOSITORY],
   })),
   {
     provide: GetOrganizationCustomFieldCatalog,
@@ -162,5 +164,5 @@ export const CUSTOM_FIELD_EXPORTS = [
   AdoptOrganizationCustomField, StopUsingOrganizationCustomField, AdoptOrganizationCustomFieldInProducts, PromoteCustomFieldToOrganization,
   GetOrganizationCustomFieldCatalog, AddOrganizationCustomField, ChangeOrganizationCustomField, ArchiveOrganizationCustomField, RestoreOrganizationCustomField,
   CUSTOM_FIELD_CATALOG_REPOSITORY, CUSTOM_FIELD_CATALOG_MODEL, ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY, ORGANIZATION_CUSTOM_FIELD_CATALOG_MODEL,
-  CUSTOM_FIELD_UNIFICATION_REPOSITORY, CUSTOM_FIELD_UNIFICATION_MODEL,
+  CUSTOM_FIELD_UNIFICATION_REPOSITORY, CUSTOM_FIELD_UNIFICATION_MODEL, OrganizationCustomFieldPolicy,
 ];

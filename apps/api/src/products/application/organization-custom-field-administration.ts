@@ -9,7 +9,9 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { CUSTOM_FIELD_ARCHIVED, CustomFieldScope } from '../domain/custom-field-catalog.js';
 import type { CustomFieldCatalog, SharedCustomFieldInput } from '../domain/custom-field-catalog.js';
 import type { CustomFieldCatalogRepository } from '../domain/custom-field-catalog.repository.js';
-import type { CustomFieldControlsOthersError, CustomFieldNotFoundError, CustomFieldUnifyingError, InvalidCustomFieldDataError } from '../domain/custom-field.errors.js';
+import { CustomFieldUnifyingError } from '../domain/custom-field.errors.js';
+import type { CustomFieldControlsOthersError, CustomFieldNotFoundError, InvalidCustomFieldDataError } from '../domain/custom-field.errors.js';
+import type { CustomFieldUnificationRepository } from '../domain/custom-field-unification.repository.js';
 import { MAX_ACTIVE_ORGANIZATION_CUSTOM_FIELDS, OrganizationCustomFieldCatalog, productsBlockedByOrganizationChange } from '../domain/organization-custom-field-catalog.js';
 import type { AddOrganizationCustomFieldInput, OrganizationCustomFieldDefinitionSnapshot } from '../domain/organization-custom-field-catalog.js';
 import type { OrganizationCustomFieldCatalogRepository } from '../domain/organization-custom-field-catalog.repository.js';
@@ -157,7 +159,7 @@ export interface ChangeOrganizationCustomFieldCommand extends OrganizationCustom
 
 type Common = ProductAdministrationNotAllowedError | InvalidCustomFieldDataError | ConcurrencyError;
 export type AddOrganizationCustomFieldError = Common | OrganizationCustomFieldKeyTakenError | OrganizationCustomFieldLimitReachedError;
-export type ChangeOrganizationCustomFieldError = Common | OrganizationCustomFieldNotFoundError | OrganizationCustomFieldArchivedError | OrganizationCustomFieldInUseError;
+export type ChangeOrganizationCustomFieldError = Common | OrganizationCustomFieldNotFoundError | OrganizationCustomFieldArchivedError | OrganizationCustomFieldInUseError | CustomFieldUnifyingError;
 export type ArchiveOrganizationCustomFieldError = Common | OrganizationCustomFieldNotFoundError | OrganizationCustomFieldInUseError | CustomFieldNotFoundError | CustomFieldControlsOthersError | CustomFieldUnifyingError;
 export type RestoreOrganizationCustomFieldError = Common | OrganizationCustomFieldNotFoundError | OrganizationCustomFieldLimitReachedError;
 
@@ -173,7 +175,15 @@ abstract class OrganizationCustomFieldWrite {
     protected readonly policy: OrganizationCustomFieldPolicy,
     protected readonly unitOfWork: UnitOfWork,
     protected readonly contexts: DomainContextFactory,
+    /** ADR-0120 §5: the unifications into the organization's fields, which keep a field read only while they run; without it nothing is refused for them. */
+    protected readonly unifications?: CustomFieldUnificationRepository,
   ) {}
+
+  /** ADR-0120 §5 «Unificar»: the field is read only while a unification into it runs, so its kind and options stay what the unification was checked against. */
+  protected async refusedWhileUnifying(fieldId: string): Promise<Result<void, CustomFieldUnifyingError>> {
+    const into = this.unifications === undefined ? [] : await this.unifications.listInto(fieldId);
+    return into.some((u) => u.running) ? Err(new CustomFieldUnifyingError()) : Ok(undefined);
+  }
 
   protected write<T, E>(
     command: OrganizationCatalogCommand,
@@ -225,6 +235,8 @@ export class ChangeOrganizationCustomField extends OrganizationCustomFieldWrite 
     return this.write(command, async (catalog, ctx): Promise<Result<void, ChangeOrganizationCustomFieldError>> => {
       const fieldId = organizationFieldIdOf(command.fieldId);
       if (fieldId.isErr()) return fieldId;
+      const unifying = await this.refusedWhileUnifying(fieldId.unwrap());
+      if (unifying.isErr()) return unifying;
       const changed = catalog.changeField(fieldId.unwrap(), command.field, ctx);
       if (changed.isErr()) return changed;
       const next = catalog.field(fieldId.unwrap());
@@ -246,6 +258,8 @@ export class ArchiveOrganizationCustomField extends OrganizationCustomFieldWrite
       const field = catalog.field(fieldId.unwrap());
       if (field === undefined) return Err(new OrganizationCustomFieldNotFoundError());
       if (field.archived) return Ok(undefined);
+      const unifying = await this.refusedWhileUnifying(field.id);
+      if (unifying.isErr()) return unifying;
       const adopting = await this.productCatalogs.findAdopting(field.id); // one read: the products the refusal checks are the ones written
       const refused = this.refusedByProducts(catalog, { ...field, archived: true }, adopting);
       if (refused.isErr()) return refused;
