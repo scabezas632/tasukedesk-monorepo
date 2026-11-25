@@ -60,7 +60,8 @@ const { t, te, locale } = useI18n();
 const rows = computed(() => agentRows(props.agents, props.products, props.meId));
 const filterOptions = computed(() => [...props.products].sort((a, b) => a.name.localeCompare(b.name)).map((product) => ({ value: product.id, label: product.name })));
 const roleLabel = (role: string): string => t(`platform.roles.${role}`);
-const ROLES = ['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'] as const;
+// ADR-0121 §1: from the least role, the read-only «Lector», up; a new role still starts as AGENT.
+const ROLES = ['VIEWER', 'AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'] as const;
 const roleOptions = ROLES.map((value) => ({ value, label: roleLabel(value) }));
 
 // Registering.

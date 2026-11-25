@@ -1,7 +1,7 @@
 import { TagColor } from '@tasuke/sdk';
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
-import { dependencyParams, internalRequestReplyBody, internalRequestSettingsBody, openInternalRequestBody } from '../schemas';
+import { dependencyParams, grantRoleBody, internalRequestReplyBody, internalRequestSettingsBody, openInternalRequestBody, publishWorkflowBody, timeInStatusReportBody } from '../schemas';
 import { addTagBody, addTopicBody, companyTagsBody, tagColorBody, ticketSearchBody, ticketTagsBody, assigneeBody, commonReplyBody, signatureFileParams, escalateBody, escalationQueueQuery, escalationRedirectBody, companyBody, companySuggestionParams, companySuggestionsQuery, myEscalationsQuery, nameBody, noteBody, organizationWidgetLogoParams, replyBody, replyParams, replySettingsBody, satisfactionSurveyBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, transitionBody, validationProblem, widgetAppearanceBody, widgetLogoParams, workflowParams } from '../schemas';
 
 const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
@@ -334,6 +334,10 @@ describe('the satisfaction survey settings (ADR-0086, ADR-0089)', () => {
     expect(satisfactionSurveyBody.safeParse({ ...body, reportMinimumRole: 'TENANT_ADMIN' }).success).toBe(false);
   });
 
+  it('takes the viewer as the least role that sees the CSAT report (ADR-0121 §5)', () => {
+    expect(satisfactionSurveyBody.parse({ ...body, reportMinimumRole: 'VIEWER' }).reportMinimumRole).toBe('VIEWER');
+  });
+
   it('takes the archived mark of each reason, optional, and up to 100 reasons archived included (ADR-0089 §2)', () => {
     const reason = { id: ID, text: 'Lento' };
     expect(satisfactionSurveyBody.parse({ ...body, lowRatingReasons: [{ ...reason, archived: true }] }).lowRatingReasons).toEqual([{ ...reason, archived: true }]);
@@ -438,5 +442,25 @@ describe('the widget appearance of a product (ADR-0107 §17)', () => {
   it('names a logo of the organization by one of the two themes only', () => {
     expect(organizationWidgetLogoParams.parse({ theme: 'light' })).toEqual({ theme: 'light' });
     expect(organizationWidgetLogoParams.safeParse({ theme: 'auto' }).success).toBe(false);
+  });
+});
+
+// ADR-0121: a product role may be VIEWER; a workflow edge and the time in status report never take it as their minimum (a viewer changes no status and reads no such report).
+describe('the roles of a product', () => {
+  const edge = (minimumRole: string) => ({ basedOnVersion: 1, transitions: [{ fromStatusId: '0195f9a6-7c1e-7000-8000-000000000001', toStatusId: '0195f9a6-7c1e-7000-8000-000000000002', conditions: { minimumRole } }] });
+
+  it.each(['VIEWER', 'AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'])('grant %s', (role) => {
+    expect(grantRoleBody.parse({ role })).toEqual({ role });
+  });
+
+  it('grant no role the API does not know', () => {
+    expect(grantRoleBody.safeParse({ role: 'TENANT_ADMIN' }).success).toBe(false);
+  });
+
+  it('keep the viewer out of the minimum role of a workflow edge and of the time in status report', () => {
+    expect(publishWorkflowBody.safeParse(edge('AGENT')).success).toBe(true);
+    expect(publishWorkflowBody.safeParse(edge('VIEWER')).success).toBe(false);
+    expect(timeInStatusReportBody.safeParse({ minimumRole: 'AGENT' }).success).toBe(true);
+    expect(timeInStatusReportBody.safeParse({ minimumRole: 'VIEWER' }).success).toBe(false);
   });
 });

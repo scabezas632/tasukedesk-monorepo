@@ -167,6 +167,17 @@ describe('moving a card on the kanban board', () => {
     expect(card(wrapper, 't2').get('[data-part="move-note"]').text()).toBe(es.inbox.kanban.move.none);
   });
 
+  // ADR-0121 §5: a viewer reads the board with no actions: no card is dragged and its menu changes nothing.
+  it('drags no card and offers no change in the menus of a board read only', async () => {
+    const { wrapper } = await setup();
+    await wrapper.setProps({ readOnly: true });
+    expect(card(wrapper, 't1').attributes('draggable')).toBe('false');
+    await card(wrapper, 't1').get('[data-part="ticket-menu"]').trigger('click');
+    await flushPromises();
+    expect(card(wrapper, 't1').find('[data-part="menu-change-status"]').exists()).toBe(false);
+    expect(card(wrapper, 't1').find('[data-part="menu-assign"]').exists()).toBe(false);
+  });
+
   it('highlights while dragging only the columns its workflow version reaches, never an archived one, and only those take the drop', async () => {
     const { wrapper } = await setup();
     const started = drag(card(wrapper, 't1'), 'dragstart');

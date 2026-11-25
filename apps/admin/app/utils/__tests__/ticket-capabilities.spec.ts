@@ -95,6 +95,28 @@ describe('a ticket read by an agent of its product (ADR-0063)', () => {
   });
 });
 
+// ADR-0121 §3, §5: a viewer reads the whole ticket and writes nothing of it; the API marks the view (`readOnlyAccess`, next to `productAccess`).
+describe('a ticket read by a viewer of its product (ADR-0121)', () => {
+  const viewer = me({ teamIds: [], memberships: [{ productId: PRODUCT, role: 'VIEWER' }] });
+  const read = ticket({ productAccess: true as const, readOnlyAccess: true as const });
+
+  it('offers nothing, the triage and the tags included, whatever the state of the ticket', () => {
+    for (const facts of [read, { ...read, statusCategory: 'NEW' }, { ...read, statusCategory: 'CLOSED' }, { ...read, discard: { reason: 'SPAM', discardedAt: '2026-10-01T00:00:00.000Z' } }]) {
+      expect(Object.entries(capabilitiesOf(viewer, facts)).filter(([, value]) => value)).toEqual([]);
+    }
+  });
+
+  it('offers nothing even to somebody the view says reads only, whatever else they hold', () => {
+    const admin = me({ memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] });
+    expect(Object.entries(capabilitiesOf(admin, ticket({ readOnlyAccess: true as const }))).filter(([, value]) => value)).toEqual([]);
+  });
+
+  it('gives the ticket to nobody', () => {
+    const agents = [{ id: 'bruno', displayName: 'Bruno', active: true, assignable: true }];
+    expect(assignTargets(viewer, read, createLookup({ defaultNewStatusId: '', statuses: [], topics: [], teams: [], agents, companies: [] }))).toEqual([]);
+  });
+});
+
 // ADR-0063 §7: the current assignee outside the owner team works the ticket (notes, attachments, moves, split), and never replies, rewrites the subject or discards.
 describe('a ticket worked by its assignee outside the owner team (ADR-0063 §7)', () => {
   const assignee = me({ teamIds: [OTHER_TEAM] });
@@ -164,6 +186,23 @@ describe('who a ticket can be given to (ADR-0063 §3)', () => {
       { id: 'carla', displayName: 'Carla', active: true },
       { id: 'gone', displayName: 'Gone', active: false },
     ]);
+  });
+
+  // ADR-0121 §4: a viewer is listed in the directory (the history names them) but never assignable; an agent the API does not mark is, as before the mark existed.
+  it('leaves out who the directory marks as not assignable, a viewer of the product', () => {
+    const withViewer = createLookup({
+      defaultNewStatusId: 's',
+      statuses: [],
+      topics: [],
+      teams: [],
+      agents: [
+        { id: 'me', displayName: 'Ada', active: true, assignable: true },
+        { id: 'bruno', displayName: 'Bruno', active: true },
+        { id: 'vera', displayName: 'Vera', active: true, assignable: false },
+      ],
+      companies: [],
+    });
+    expect(ids(assignTargets(me(), ticket(), withViewer))).toEqual(['me', 'bruno']);
   });
 
   it('offers no one on a ticket that cannot be changed', () => {

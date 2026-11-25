@@ -341,7 +341,7 @@ describe('changing a role', () => {
     const dialog = await open(wrapper);
     const select = dialog.get('[data-part="role"] select');
     expect((select.element as HTMLSelectElement).value).toBe('SUPERVISOR');
-    expect(dialog.findAll('[data-part="role"] option').map((o) => o.text())).toEqual(['Agente', 'Supervisor', 'Administrador del producto']);
+    expect(dialog.findAll('[data-part="role"] option').map((o) => o.text())).toEqual(['Lector', 'Agente', 'Supervisor', 'Administrador del producto']);
     await select.setValue('PRODUCT_ADMIN');
     await submitForm(dialog);
     expect(submit).toHaveBeenCalledWith({ kind: 'agent.changeRole', agentId: 'a2', productId: 'p1', role: 'PRODUCT_ADMIN' });
@@ -429,7 +429,7 @@ describe('giving a role', () => {
     const { wrapper } = make();
     const dialog = await open(wrapper, 'Barbara');
     expect(dialog.findAll('[data-part="product"] option').map((o) => o.text())).toEqual([es.platform.agents.productChoose, 'Alfa']);
-    expect(dialog.findAll('[data-part="role"] option').map((o) => o.text())).toEqual(['Agente', 'Supervisor', 'Administrador del producto']);
+    expect(dialog.findAll('[data-part="role"] option').map((o) => o.text())).toEqual(['Lector', 'Agente', 'Supervisor', 'Administrador del producto']);
     wrapper.unmount();
   });
 

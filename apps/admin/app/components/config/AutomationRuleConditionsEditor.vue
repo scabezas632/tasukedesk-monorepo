@@ -118,7 +118,7 @@ const topicOptions = computed(() =>
 const teamOptions = computed(() => props.lookup.teams().map((team) => ({ value: team.id, label: team.name })));
 const agentOptions = computed(() => [
   { value: '', label: t('config.automations.conditions.unassigned'), mark: agentMark(undefined) },
-  ...props.lookup.activeAgents().map((agent) => ({ value: agent.id, label: agent.displayName, mark: personMark(agent) })),
+  ...props.lookup.assignableAgents().map((agent) => ({ value: agent.id, label: agent.displayName, mark: personMark(agent) })), // ADR-0121 §4: a VIEWER is never the assignee
 ]);
 const companyOptions = computed(() => [
   { value: '', label: t('config.automations.conditions.noCompany') },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentPage, currentSection, entitledEntries, holdsPath, navigationSections, pickProduct, searchProducts, SECTIONS, VIEWS } from '../navigation';
+import { currentPage, currentSection, entitledEntries, holdsPath, navigationSections, pickProduct, searchProducts, SECTIONS, VIEWS, worksInProduct } from '../navigation';
 import type { NavSection } from '../navigation';
 import type { AgentMe } from '@tasuke/sdk';
 
@@ -155,6 +155,33 @@ describe('the entries a role is entitled to', () => {
 
   it('do not mistake a supervisor for an admin', () => {
     expect(entitledEntries(me({ memberships: [{ productId: P1, role: 'SUPERVISOR' }] }), P1).product.map((item) => item.id)).toEqual(['sla', 'quickReplies']); // the SLA to read, not to configure
+  });
+
+  // ADR-0121 §3, §5: the viewer reads the product's configuration and uses no quick replies; the CSAT report only when its minimum is VIEWER, and never the time in status report.
+  it('give a viewer the SLA to read and no quick replies, the CSAT report only with the minimum VIEWER, and keep the directory', () => {
+    const viewer = me({ memberships: [{ productId: P1, role: 'VIEWER' }] });
+    expect(entitledEntries(viewer, P1).product.map((item) => item.id)).toEqual(['sla']);
+    expect(entitledEntries(viewer, P1, { satisfactionReportMinimumRole: 'AGENT', timeInStatusMinimumRole: 'AGENT' }).product.map((item) => item.id)).toEqual(['sla']);
+    expect(entitledEntries(viewer, P1, { satisfactionReportMinimumRole: 'VIEWER' }).product.map((item) => item.id)).toEqual(['sla', 'satisfactionReport']);
+    expect(entitledEntries(viewer, P1).directory.map((item) => item.id)).toEqual(['companies', 'contacts']);
+  });
+});
+
+// ADR-0121 §5: who works the tickets of a product (at least AGENT); a viewer reads them without row or bulk actions.
+describe('who works the tickets of a product', () => {
+  it.each([
+    ['VIEWER', false],
+    ['AGENT', true],
+    ['SUPERVISOR', true],
+    ['PRODUCT_ADMIN', true],
+  ] as const)('a %s: %s', (role, works) => {
+    expect(worksInProduct(me({ memberships: [{ productId: P1, role }] }), P1)).toBe(works);
+  });
+
+  it('is nobody without a role in the product, nor without a product, the organization admin included', () => {
+    expect(worksInProduct(me({ memberships: [{ productId: P2, role: 'PRODUCT_ADMIN' }] }), P1)).toBe(false);
+    expect(worksInProduct(me({ platformAdmin: true, memberships: [] }), P1)).toBe(false);
+    expect(worksInProduct(me(), undefined)).toBe(false);
   });
 });
 

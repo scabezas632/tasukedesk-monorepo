@@ -28,7 +28,7 @@ describe('the confirmation of a bulk action', () => {
   });
 
   it('shows the viewer\'s initials on «Asignarme», and the ring only on nobody, even beside an agent called «Sin asignar»', () => {
-    const lookup = { activeAgents: () => [{ id: 'me', displayName: 'Grace Hopper', active: true }, { id: 'same', displayName: es.inbox.row.unassigned, active: true }] } as unknown as Lookup;
+    const lookup = { assignableAgents: () => [{ id: 'me', displayName: 'Grace Hopper', active: true }, { id: 'same', displayName: es.inbox.row.unassigned, active: true }] } as unknown as Lookup;
     const t = (key: string): string => (key === 'inbox.assign.me' ? es.inbox.assign.me : es.inbox.row.unassigned);
     const choices = bulkChoices('ASSIGN', { me: { id: 'me' } as AgentMe, lookup, tickets: [], t, separator: ' › ' });
     const wrapper = make({ type: 'ASSIGN', choices });

@@ -1,0 +1,12 @@
+# Breaking changes of /v1 accepted against the v0.13.0 release (ADR-0016).
+# Applied by the openapi-compatibility job of ci.yml only when the comparison base is the v0.13.0 tag.
+# oasdiff ignores an ERR finding when one line holds its method, its path and its full text.
+# Every line must be reviewed in the next release commit and listed in docs/17 under "Cambios que rompen".
+# Do not add lines to this file for a later base: a later break needs its own file for its own base tag.
+# ADR-0121: the read-only VIEWER product role. ProductRole gains the VIEWER value, so an agent's memberships (the agent
+# directory and /v1/me) may carry it, and the satisfaction survey's reportMinimumRole may be VIEWER. Accepted by the
+# product owner with ADR-0121 on 2026-11-25.
+GET /v1/agents added the new `VIEWER` enum value to the `items/items/memberships/items/role` response property for the response status `200`
+GET /v1/agents/{id} added the new `VIEWER` enum value to the `memberships/items/role` response property for the response status `200`
+GET /v1/me added the new `VIEWER` enum value to the `oneOf[#/components/schemas/AgentMe]/memberships/items/role` response property for the response status `200`
+GET /v1/products/{productId}/satisfaction-survey added the new `VIEWER` enum value to the `reportMinimumRole` response property for the response status `200`

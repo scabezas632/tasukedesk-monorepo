@@ -455,6 +455,22 @@ describe('ComposeSlackHome, a viewer', () => {
     expect((await refused.compose.execute({ actor: VIEWER })).productTickets).toEqual([{ productId: PRODUCT, productName: null, section: { kind: 'HIDDEN' } }]);
   });
 
+  // The Home's block budget (ADR-0074 §2): at most three products, the first ones of its memberships, and never a product it works in.
+  it('reads the tickets of at most three of the products it only reads, in the order of its memberships', async () => {
+    const { products, compose } = setup();
+    const productIds = ['b1', 'b2', 'b3', 'b4'].map((suffix) => `00000000-0000-7000-8000-0000000000${suffix}`);
+    const many: AgentActorRef = {
+      ...ADA,
+      memberships: [{ productId: OTHER, role: 'AGENT' }, ...productIds.map((productId) => ({ productId, role: 'VIEWER' as const }))],
+      teamIds: [],
+    };
+
+    const home = await compose.execute({ actor: many });
+
+    expect(products.calls.map((call) => call.productId)).toEqual(productIds.slice(0, 3));
+    expect(home.productTickets.map((read) => read.productId)).toEqual(productIds.slice(0, 3));
+  });
+
   it('reads no product tickets for an agent with no viewer role', async () => {
     const { products, compose } = setup();
 
