@@ -42,9 +42,9 @@ Los roles y los equipos siempre se administran en Tasuke Desk; nunca se leen del
 La columna **Admin. organización** describe a un administrador de la organización **sin rol** en el
 producto. Si además tiene un rol, suma los permisos de ese rol.
 
-La columna **Lector** describe el rol de producto de solo lectura que **propone**
-[ADR-0121](adr/0121-rol-lector.md), por debajo de Agente. Es una propuesta: no está aceptada ni implementada, y hasta
-entonces ningún agente tiene ese rol.
+La columna **Lector** describe el rol de producto de solo lectura de [ADR-0121](adr/0121-rol-lector.md), por debajo de
+Agente. Lo otorga y lo quita el administrador de la organización, como cualquier rol de producto. Un Lector nunca
+pertenece a un equipo ni es persona asignable.
 
 ## Tickets y respuestas
 
@@ -64,8 +64,8 @@ entonces ningún agente tiene ese rol.
 ¹ Además deben cumplirse las condiciones de la transición en el flujo de trabajo (rol mínimo, solo la
 persona asignada, equipos permitidos). Ningún rol se salta esas condiciones.
 ² Cualquier agente que pertenezca al menos a un equipo, en cualquier producto.
-⁸ El Lector lee las notas internas y la conversación completa, pero no escribe nada. Si descarga los adjuntos de los
-mensajes que ve está por decidir (ADR-0121, pregunta abierta 1).
+⁸ El Lector lee las notas internas y la conversación completa, pero no escribe nada. Descarga los adjuntos de los
+mensajes que ve, pero no sube ninguno.
 
 ## Derivaciones
 
@@ -127,7 +127,7 @@ integraciones; el nombre, la ayuda y las opciones son de la organización.
 | De un equipo | Los miembros del equipo | Los miembros del equipo y el Admin. producto |
 | Personales | Solo su dueño | Solo su dueño |
 
-El Lector (ADR-0121, propuesta) no usa ni administra respuestas rápidas de ningún alcance.
+El Lector (ADR-0121) no usa ni administra respuestas rápidas de ningún alcance.
 
 ## Contactos y empresas
 
@@ -147,8 +147,8 @@ El Lector (ADR-0121, propuesta) no usa ni administra respuestas rápidas de ning
 | Reporte de satisfacción | Según ajuste ⁵ | Según ajuste ⁵ | Según ajuste ⁵ | ✅ | ❌ |
 | Desglose del reporte por persona asignada | ❌ | ❌ | ✅ | ✅ | ❌ |
 
-⁵ Cada producto elige el rol mínimo que ve el reporte; por defecto, solo el Administrador del producto. ADR-0121 propone
-que ese ajuste admita también al Lector.
+⁵ Cada producto elige el rol mínimo que ve el reporte; por defecto, solo el Administrador del producto. El ajuste admite
+también al Lector (ADR-0121). El reporte de tiempo en estado tiene su propio rol mínimo, que no admite al Lector.
 
 Los filtros por grupo de productos y por alias no cambian quién ve un reporte: siguen su acceso.
 

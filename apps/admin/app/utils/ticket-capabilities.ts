@@ -18,7 +18,27 @@ export interface TicketFacts {
   readonly productAccess?: true;
   /** Present (true) when the agent is the current assignee outside the owner team (ADR-0063 §7): they also add notes and attachments, move and split the ticket. */
   readonly assigneeAccess?: true;
+  /** Present (true) when the agent reads the ticket and writes nothing of it, a VIEWER of its product (ADR-0121 §5): the panel offers no change at all. */
+  readonly readOnlyAccess?: true;
 }
+
+/** Every capability off: what a read-only ticket offers (ADR-0121). */
+const NOTHING = {
+  subject: false,
+  triage: false,
+  tags: false,
+  createTag: false,
+  reply: false,
+  replyLocked: false,
+  note: false,
+  split: false,
+  transition: false,
+  discard: false,
+  surveySuppress: false,
+  restore: false,
+  escalate: false,
+  linkCompany: false,
+} as const satisfies Record<string, false>;
 
 /**
  * What the panel OFFERS on a ticket, from `GET /v1/me` and the ticket itself (docs/04, ADR-0017, ADR-0063): a ticket that is discarded or closed offers no change; the topic, the priority
@@ -27,6 +47,8 @@ export interface TicketFacts {
  * as what it is.
  */
 export function capabilitiesOf(me: AgentMe, ticket: TicketFacts) {
+  // ADR-0121 §3, §5: a ticket the API marks read-only offers nothing, whatever else the view or the agent's memberships say; attachments are still downloaded.
+  if (ticket.readOnlyAccess === true) return NOTHING;
   const discarded = ticket.discard !== null;
   const open = !discarded && ticket.statusCategory !== 'CLOSED';
   // ADR-0055 §6 and ADR-0063 §1: through an escalation, or as an agent of the product, the ticket is read; the owner team and a supervisor work it (`viewerOf` of the API).
@@ -69,12 +91,12 @@ export function capabilitiesOf(me: AgentMe, ticket: TicketFacts) {
 }
 
 /**
- * Who the ticket can be given to (ADR-0063 §3): every active agent with a role in its product, the agent included, whatever their team; nobody when the agent cannot triage it. A current
+ * Who the ticket can be given to (ADR-0063 §3, ADR-0121 §4): every active agent with at least AGENT in its product (`assignableAgents`), the agent included, whatever their team; nobody when the agent cannot triage it. A current
  * assignee who is no longer active stays in the list, marked inactive, so the choice still says who has the ticket.
  */
 export function assignTargets(me: AgentMe, ticket: TicketFacts, lookup: Lookup): ProductAgent[] {
   if (!capabilitiesOf(me, ticket).triage) return [];
-  const agents = lookup.activeAgents();
+  const agents = lookup.assignableAgents();
   if (ticket.assigneeId === null || agents.some((agent) => agent.id === ticket.assigneeId)) return agents;
   return [...agents, { id: ticket.assigneeId, displayName: lookup.agentName(ticket.assigneeId) ?? UNKNOWN, active: false }];
 }

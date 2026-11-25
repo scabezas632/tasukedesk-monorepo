@@ -8,7 +8,8 @@ import { panelLink, ticketFactsOutput } from './tool-output.js';
 /**
  * The link «ver todo en el panel» (ADR-0077 §2): the agent's list, or «Asignados a mí» with `assignedToMe`, with the filters the panel's address can carry
  * (`status`, `priority`, `breached` and the product). The number is not one of them (the panel's `q` is its text search box, and this tool has no text), nor
- * is «SLA en riesgo», which the address does not express: the panel then shows more rows, never other ones.
+ * is «SLA en riesgo», which the address does not express: the panel then shows more rows, never other ones. Neither are the company nor the contact (ADR-0121
+ * §6): the link is the same whether they name anyone or not, so it says nothing of who exists, and the e-mail never reaches an address.
  */
 function seeAllOf(args: SearchTicketsToolArguments, view: TicketSearchView, panelUrl: string | undefined): string | null {
   const query: [string, string][] = [
@@ -25,7 +26,7 @@ export function searchTicketsTool(query: Pick<SearchTicketFacts, 'execute'>): Mc
     name: 'search_tickets',
     title: 'Search tickets',
     description:
-      'Lists up to 10 support tickets the signed-in agent can see in Tasuke Desk, filtered only by closed filters: product (its ticket prefix, such as IBU), status categories, assigned to me, exact ticket number, priorities, breached SLA and SLA at risk. There is no text search. Each row has the product, working subject, contact name and company, status, priority, topic, assignee, SLA badge and a link to the panel, plus a link to see them all in the panel. It never returns messages, internal notes, e-mail addresses, phone numbers or attachments.',
+      'Lists up to 10 support tickets the signed-in agent can see in Tasuke Desk, filtered only by closed filters: product (its ticket prefix, such as IBU), status categories, assigned to me, exact ticket number, priorities, breached SLA, SLA at risk, company (its id or its exact name) and the exact contact e-mail, to find the tickets of a customer you already know. There is no text search and no partial match. Each row has the product, working subject, contact name and company, status, priority, topic, assignee, SLA badge and a link to the panel, plus a link to see them all in the panel. It never returns messages, internal notes, e-mail addresses, phone numbers or attachments.',
     input: searchTicketsToolArgumentsSchema,
     output: searchTicketsToolResultSchema,
     async call(args: unknown, ctx: McpCallContext): Promise<McpToolOutcome> {

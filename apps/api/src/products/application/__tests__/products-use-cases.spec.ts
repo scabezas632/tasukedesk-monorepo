@@ -447,6 +447,16 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
       expect(teams.outbox).toEqual([]);
     });
 
+    // ADR-0121 §4: a member of a team needs at least AGENT, so a VIEWER never belongs to one.
+    it('rejects a VIEWER of the product as a member, writing nothing', async () => {
+      const team = await aTeam(2);
+      access.give(ADA, productId, 'VIEWER');
+      teams.outbox.length = 0;
+      expectErr(await addMember.execute({ actor: productAdmin, teamId: team, agentId: ADA }), MemberNotInProductError);
+      expect((await teams.findById(team)).unwrap().toSnapshot().members).toEqual([]);
+      expect(teams.outbox).toEqual([]);
+    });
+
     it('rejects a duplicate, an invalid agent id, an unknown team and an actor that does not administer the product', async () => {
       const team = await aTeam(2);
       access.give(ADA, productId, 'AGENT');

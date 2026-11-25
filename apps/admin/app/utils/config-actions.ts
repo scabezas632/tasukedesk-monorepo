@@ -41,8 +41,8 @@ export type ConfigAction =
   | { readonly kind: 'companySuggestion.restore'; readonly domain: string }
   | { readonly kind: 'agent.register'; readonly displayName: string; readonly email?: string }
   | { readonly kind: 'agent.linkIdentity'; readonly agentId: string; readonly provider: string; readonly subject: string }
-  | { readonly kind: 'agent.grantRole'; readonly agentId: string; readonly productId: string; readonly role: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN' }
-  | { readonly kind: 'agent.changeRole'; readonly agentId: string; readonly productId: string; readonly role: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN' }
+  | { readonly kind: 'agent.grantRole'; readonly agentId: string; readonly productId: string; readonly role: 'VIEWER' | 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN' }
+  | { readonly kind: 'agent.changeRole'; readonly agentId: string; readonly productId: string; readonly role: 'VIEWER' | 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN' }
   | { readonly kind: 'agent.revokeRole'; readonly agentId: string; readonly productId: string }
   | { readonly kind: 'agent.platformAdmin'; readonly agentId: string; readonly platformAdmin: boolean }
   | { readonly kind: 'agent.deactivate'; readonly agentId: string }

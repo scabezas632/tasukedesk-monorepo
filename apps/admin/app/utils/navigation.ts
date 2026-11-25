@@ -52,7 +52,17 @@ export const administersAnyProduct = (me: AgentMe): boolean => me.memberships.so
 /** Whether the agent has a role in this product, whichever. */
 export const memberOfProduct = (me: AgentMe, productId: string | undefined): boolean => productId !== undefined && me.memberships.some((membership) => membership.productId === productId);
 
-const ROLE_RANK: Readonly<Record<ProductRole, number>> = { AGENT: 1, SUPERVISOR: 2, PRODUCT_ADMIN: 3 };
+/** ADR-0121 §1: `VIEWER` < `AGENT` < `SUPERVISOR` < `PRODUCT_ADMIN`; each role includes the one below it. */
+const ROLE_RANK: Readonly<Record<ProductRole, number>> = { VIEWER: 0, AGENT: 1, SUPERVISOR: 2, PRODUCT_ADMIN: 3 };
+
+/**
+ * ADR-0121 §3, §5: whether the agent works the tickets of this product, at least AGENT in it. A VIEWER reads them only: no row or bulk actions, no quick replies. A tenant admin without
+ * a role never does. The API is the authority; this only decides what the panel offers.
+ */
+export const worksInProduct = (me: AgentMe, productId: string | undefined): boolean => {
+  const role = productId === undefined ? undefined : me.memberships.find((membership) => membership.productId === productId)?.role;
+  return role !== undefined && ROLE_RANK[role] >= ROLE_RANK.AGENT;
+};
 
 /**
  * ADR-0089 §3: whether the agent's role in this product reaches the least role that sees its CSAT report (PRODUCT_ADMIN while unknown). A tenant admin without a role never does.
@@ -80,7 +90,13 @@ export function entitledEntries(me: AgentMe, productId: string | undefined, opti
     product: administersProduct(me, productId)
       ? items('product', ['teams', 'statuses', 'workflow', 'topics', 'form', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'timeInStatus', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'widget'])
       : memberOfProduct(me, productId)
-        ? items('product', ['sla', ...(seesSatisfactionReport(me, productId, options.satisfactionReportMinimumRole) ? ['satisfactionReport'] : []), ...(seesTimeInStatusReport(me, productId, options.timeInStatusMinimumRole) ? ['timeInStatus'] : []), 'quickReplies'])
+        ? items('product', [
+            'sla',
+            ...(seesSatisfactionReport(me, productId, options.satisfactionReportMinimumRole) ? ['satisfactionReport'] : []),
+            ...(seesTimeInStatusReport(me, productId, options.timeInStatusMinimumRole) ? ['timeInStatus'] : []),
+            // ADR-0121 §3: a viewer neither uses nor manages quick replies.
+            ...(worksInProduct(me, productId) ? ['quickReplies'] : []),
+          ])
         : [],
     platform: [
       // ADR-0079 §1: «Importar desde Zendesk» belongs to the organization, so it is there in single and hosted mode alike; so do «Búsqueda de tickets» (ADR-0082 §2)

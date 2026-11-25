@@ -40,6 +40,13 @@ export function agentRepositoryContract(make: () => Promise<AgentRepositoryWorld
       expect((await stored(agent)).toSnapshot()).toEqual({ ...agent.toSnapshot(), version: 1 });
     });
 
+    it('persists and reloads the read-only VIEWER role (ADR-0121)', async () => {
+      const agent = anAgent();
+      expectOk(agent.grantProductRole(PRODUCT, 'VIEWER', ctx));
+      expectOk(await world.repository.save(agent));
+      expect((await stored(agent)).toSnapshot().memberships).toEqual([{ productId: PRODUCT, role: 'VIEWER' }]);
+    });
+
     it('persists and reloads the profile of ADR-0102: the avatar version and the preferences, notification choices included', async () => {
       const agent = anAgent();
       expectOk(await world.repository.save(agent));

@@ -1,4 +1,5 @@
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
+import { hasAtLeast } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
@@ -68,7 +69,8 @@ export class AssignTicket {
       if (assigneeId === undefined) return Err(new InvalidTicketDataError('assigneeId'));
       if (!this.access.canAssign(command.actor, ticket)) return Err(new AssignmentNotAllowedError());
       const productId = ticket.productId as string; // an agent may assign only a ticket of a product
-      if (assigneeId !== null && (await this.agents.roleIn(assigneeId, productId)).isNone()) return Err(new AssigneeNotInProductError());
+      // ADR-0063 §3 with ADR-0121 §4: the assignee holds at least AGENT in the product; a VIEWER is never assignable and is told apart from nobody
+      if (assigneeId !== null && !(await this.agents.roleIn(assigneeId, productId)).map((role) => hasAtLeast(role, 'AGENT')).unwrapOr(false)) return Err(new AssigneeNotInProductError());
 
       const category = await categoryOfTicket(this.statuses, ticket);
       const changed = assigneeId === null ? ticket.unassign(category, ctx) : ticket.assign(assigneeId, category, ctx);

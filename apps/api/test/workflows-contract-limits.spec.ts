@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { StatusCatalog } from '../src/products/domain/status-catalog.js';
 import { TransitionValidator, Workflow } from '../src/products/domain/workflow.js';
 import type { TransitionInput } from '../src/products/domain/workflow.js';
-import { ProductRole } from '../src/shared/kernel/actor-ref.js';
+import { ProductRole, WORKING_PRODUCT_ROLES } from '../src/shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../src/shared/kernel/domain-context.js';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
@@ -48,9 +48,9 @@ describe('the limits of the workflows contracts are the limits of the domain', (
     expect(wirePublishes([]), 'contract none').toBe(false);
   });
 
-  it('roles: exactly the roles of a product, in the request and in what is read', () => {
+  it('roles: exactly the working roles of a product, in the request and in what is read (never VIEWER, ADR-0121)', () => {
     for (const minimumRole of [...Object.values(ProductRole), null, 'ROOT', 'agent']) {
-      const accepted = minimumRole === null || (Object.values(ProductRole) as string[]).includes(minimumRole);
+      const accepted = minimumRole === null || (WORKING_PRODUCT_ROLES as readonly string[]).includes(minimumRole);
       const edge = { fromStatusId: world.ids.NEW, toStatusId: world.ids.IN_PROGRESS, conditions: { minimumRole } };
       expect(publishes([edge as TransitionInput]), `domain ${String(minimumRole)}`).toBe(accepted);
       expect(wirePublishes([edge]), `contract ${String(minimumRole)}`).toBe(accepted);

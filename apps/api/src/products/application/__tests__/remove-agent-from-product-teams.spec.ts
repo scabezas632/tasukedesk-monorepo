@@ -92,6 +92,17 @@ describe('RemoveAgentFromProductTeams (reaction to identity.product-role-revoked
     expect(teams.outbox).toEqual([]);
   });
 
+  // ADR-0121 §4: a VIEWER is never in a team. An agent downgraded to VIEWER is not entitled to stay, while a downgrade
+  // that keeps at least AGENT (a supervisor made an agent) is.
+  it('removes an agent that holds only VIEWER in the product now, and keeps one that still holds at least AGENT', async () => {
+    const team = await aTeam(PRODUCT, 1, [ADA, GRACE]);
+    access.give(ADA, PRODUCT, 'VIEWER');
+    access.give(GRACE, PRODUCT, 'AGENT');
+    expect(expectOk(await useCase.execute({ actor: SYSTEM, agentId: ADA, productId: PRODUCT })).removedFrom).toBe(1);
+    expect(expectOk(await useCase.execute({ actor: SYSTEM, agentId: GRACE, productId: PRODUCT })).removedFrom).toBe(0);
+    expect(await membersOf(team)).toEqual([GRACE]);
+  });
+
   // A deactivated agent holds no role anywhere (the access query answers None for it), so it leaves every team. The role
   // is still read per team: an agent that holds one in some product stays in that product's teams.
   describe('without a product (the agent was deactivated)', () => {

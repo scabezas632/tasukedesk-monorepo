@@ -132,7 +132,7 @@ en la versión alojada, y no devuelve texto escrito por personas ni notas intern
 
 | Herramienta *(propuesta)* | Caso de uso | Argumentos | Devuelve |
 |---|---|---|---|
-| `search_tickets` | `ListTickets` | producto (por su prefijo de tickets, `IBU`; decidido por el dueño del producto el 2026-11-09), categorías de estado, `assignedToMe`, número exacto, prioridad, `breached`, `slaAtRisk` | filas de la bandeja (punto 3) |
+| `search_tickets` | `ListTickets` | producto (por su prefijo de tickets, `IBU`; decidido por el dueño del producto el 2026-11-09), categorías de estado, `assignedToMe`, número exacto, prioridad, `breached`, `slaAtRisk`; desde [ADR-0121](0121-rol-lector.md) §6, `company` (la empresa por su id o por su nombre exacto, sin coincidencia parcial) y `contactEmail` (el correo exacto del contacto, que nunca se devuelve, se registra ni se traza; un correo o una empresa que no existen dan la misma lista vacía que una sin tickets visibles) | filas de la bandeja (punto 3) |
 | `get_ticket` | `GetTicket`, más `ListTicketEscalations` | número del ticket (`IBU-1042`) | el ticket y sus derivaciones como hechos (punto 3) |
 | `list_my_escalations` | `ListMyHelpDeskEscalations` (mesa de ayuda) y `ListTeamEscalations` de cada equipo del agente | vista («Asignadas a mí», «Todas», «Derivé yo», o la cola de mis equipos) | filas de derivación (punto 3) |
 

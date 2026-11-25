@@ -46,7 +46,7 @@ const priorityOptions = ['LOW', 'NORMAL', 'HIGH', 'URGENT'].map((value) => ({ va
 const categoryOptions = STATUS_CATEGORIES.map((value) => ({ value, label: t(`config.automations.statusCategory.${value}`), mark: statusMark(value) }));
 const agentOptions = computed(() => [
   { value: '', label: t('config.automations.conditions.unassigned'), mark: agentMark(undefined) },
-  ...props.lookup.activeAgents().map((agent) => ({ value: agent.id, label: agent.displayName, mark: personMark(agent) })),
+  ...props.lookup.assignableAgents().map((agent) => ({ value: agent.id, label: agent.displayName, mark: personMark(agent) })),
 ]);
 const topicOptions = computed(() =>
   props.lookup.activeTopics().map((topic) => ({
@@ -65,9 +65,9 @@ const setTag = (tagId: string): void => {
 
 /** A topic or agent the rule still names after it was archived or deactivated stays selected with a mark (ADR-0085). */
 const held = (kind: 'topic' | 'agent') => (id: string): string => referenceLabel(props.lookup, kind, id, t);
-/** The agents to tick for NOTIFY_AGENTS: the active ones, plus any the rule already names that is no longer active. */
+/** The agents to tick for NOTIFY_AGENTS: the assignable ones (ADR-0121 §4: a rule never notifies a VIEWER), plus any the rule already names that no longer is. */
 const notifyAgentChoices = computed(() => {
-  const active = props.lookup.activeAgents().map((agent) => ({ id: agent.id, label: agent.displayName }));
+  const active = props.lookup.assignableAgents().map((agent) => ({ id: agent.id, label: agent.displayName }));
   if (action.value.type !== 'NOTIFY_AGENTS' || action.value.recipients.kind !== 'AGENTS') return active;
   const extra = action.value.recipients.agentIds
     .filter((id) => !active.some((agent) => agent.id === id))

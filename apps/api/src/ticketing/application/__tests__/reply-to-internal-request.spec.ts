@@ -77,6 +77,14 @@ describe('ReplyToInternalRequest (ADR-0110 §5: the interlocutor writes to the o
     writesNothing();
   });
 
+  // ADR-0121 §3: a VIEWER never writes to another product, even as the interlocutor (the opener, whose role was lowered after opening the request).
+  it('refuses the opener once its role in the origin product is VIEWER, and writes nothing', async () => {
+    if (ada.type !== 'AGENT') throw new Error('ada is an agent');
+    const viewer = { ...ada, memberships: ada.memberships.map((m) => ({ ...m, role: 'VIEWER' as const })), teamIds: [] };
+    expectErr(await useCase.execute(command({ actor: viewer })), InternalRequestReplyNotAllowedError);
+    writesNothing();
+  });
+
   it('answers "not found" for a dependent ticket that is not a dependency of that origin, and for values that are not ids', async () => {
     expectErr(await useCase.execute(command({ dependentTicketId: w.originId })), TicketNotFoundError);
     expectErr(await useCase.execute(command({ dependentTicketId: 'nope' })), TicketNotFoundError);

@@ -13,8 +13,12 @@ export interface EscalationParties {
 
 const isAgent = (actor: ActorRef): actor is Agent => actor.type === 'AGENT';
 
-/** An agent with a role in the product (at least AGENT) and a member of the team. Roles and teams come from Tasuke (golden rule 9), never from a token. */
-const memberOf = (actor: ActorRef, productId: string, teamId: string): actor is Agent => isAgent(actor) && roleIn(actor, productId).isSome() && actor.teamIds.includes(teamId);
+/**
+ * An agent with at least AGENT in the product and a member of the team. Roles and teams come from Tasuke (golden rule 9), never from a token. A VIEWER never
+ * belongs to a team (ADR-0121 §4), and is not taken for a member if data said it did.
+ */
+const memberOf = (actor: ActorRef, productId: string, teamId: string): actor is Agent =>
+  isAgent(actor) && roleIn(actor, productId).map((role) => hasAtLeast(role, 'AGENT')).unwrapOr(false) && actor.teamIds.includes(teamId);
 
 const supervises = (actor: ActorRef, productId: string): actor is Agent => isAgent(actor) && roleIn(actor, productId).map((role) => hasAtLeast(role, 'SUPERVISOR')).unwrapOr(false);
 

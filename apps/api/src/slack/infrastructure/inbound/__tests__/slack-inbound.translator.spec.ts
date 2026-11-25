@@ -453,6 +453,30 @@ describe('translating what comes in from Slack', () => {
       expect(responder.said()).toEqual([copy.errors['TICKET_NOT_FOUND']]);
     });
 
+    // ADR-0121 §7: a viewer («Lector») reads the ticket and works nothing of it; the use case's view says so, and its refusals read the same fixed text.
+    it.each([
+      ['"Derivar"', SlackAction.ESCALATE],
+      ['"Responder al cliente"', SlackAction.REPLY],
+      ['"Cambiar estado"', SlackAction.CHANGE_STATUS],
+    ])('tells a viewer its access is read-only after %s, and opens nothing', async (_, action) => {
+      useCases.getTicket.next = Ok(agentView({ productAccess: true, readOnlyAccess: true }));
+      await translator.handle(press(action));
+
+      expect(responder.views).toEqual([]);
+      expect(responder.said()).toEqual([copy.readOnly]);
+      expect(copy.readOnly).not.toMatch(/equipo|nota/u);
+    });
+
+    it('tells a viewer who presses "Tomar" its access is read-only, as the use case refused it, never that the ticket is of another team', async () => {
+      useCases.assign.refuse('ASSIGNMENT_NOT_ALLOWED');
+      await translator.handle(press(SlackAction.TAKE_TICKET));
+
+      expect(useCases.assign.calls).toHaveLength(1);
+      expect(responder.said()).toEqual([copy.errors['ASSIGNMENT_NOT_ALLOWED']]);
+      expect(copy.errors['ASSIGNMENT_NOT_ALLOWED']).toMatch(/solo lectura/u);
+      expect(copy.errors['ASSIGNMENT_NOT_ALLOWED']).not.toMatch(/equipo/u);
+    });
+
     it('answers a refused status change by its code (golden rule 6)', async () => {
       useCases.transition.refuse('TRANSITION_VALIDATION_FAILED');
       await translator.handle(submit(SlackView.CHANGE_STATUS, { status: STATUS_SOLVED }));

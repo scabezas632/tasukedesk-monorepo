@@ -1,4 +1,5 @@
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
+import { hasAtLeast } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
@@ -13,7 +14,7 @@ export interface RemoveAgentFromProductTeamsCommand {
   readonly actor: Extract<ActorRef, { type: 'SYSTEM' }>;
   readonly agentId: string;
   /**
-   * The product whose teams are examined (a role revoked in it). Left out, the agent's teams in EVERY product are
+   * The product whose teams are examined (a role revoked in it, or changed to VIEWER, ADR-0121 §4). Left out, the agent's teams in EVERY product are
    * examined: the agent was deactivated, which takes every role away at once.
    */
   readonly productId?: string;
@@ -26,9 +27,10 @@ export type RemoveAgentFromProductTeamsError = ConcurrencyError | HelpDeskAlread
 
 /**
  * Keeps the invariant "a team member holds at least AGENT in the team's product" (ADR-0017) when identity takes access
- * away: it revokes a product role (`identity.product-role-revoked`, the teams of that product) or deactivates the agent
+ * away: it revokes a product role (`identity.product-role-revoked`, the teams of that product), changes it to VIEWER
+ * (`identity.product-role-changed`, ADR-0121 §4, the teams of that product) or deactivates the agent
  * (`identity.agent-deactivated`, every team). Both events are delivered at least once and not in order, so it decides
- * from the CURRENT state, team by team: an agent that holds a role in a team's product (re-granted or reactivated
+ * from the CURRENT state, team by team: an agent that holds at least AGENT in a team's product (re-granted or reactivated
  * before the event was processed) stays there. Removing is idempotent: nothing to remove, nothing recorded. A conflict is
  * returned, so the consumer retries instead of losing the event.
  */
@@ -49,7 +51,7 @@ export class RemoveAgentFromProductTeams {
         if (found.isNone()) continue;
         const team = found.unwrap();
         if (command.productId !== undefined && team.productId !== command.productId) continue; // a team of another product keeps its member
-        if ((await this.agents.roleIn(command.agentId, team.productId)).isSome()) continue; // still entitled to be there
+        if ((await this.agents.roleIn(command.agentId, team.productId)).map((role) => hasAtLeast(role, 'AGENT')).unwrapOr(false)) continue; // still entitled to be there
         if (!team.hasMember(command.agentId)) continue; // already gone (the index was ahead of the document): the goal is reached
         const removed = team.removeMember(command.agentId, ctx);
         if (removed.isErr()) return removed; // any other failure is a fault to surface, never a silent skip

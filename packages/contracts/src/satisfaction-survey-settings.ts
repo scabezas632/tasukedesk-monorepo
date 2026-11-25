@@ -36,7 +36,7 @@ const configureSatisfactionLowRatingReasonSchema = z
 export const MAX_SATISFACTION_LOW_RATING_REASONS = 100;
 
 /** ADR-0089 §3: the least product role that sees the CSAT report, from the least to the most privileged (`ProductRole`). PRODUCT_ADMIN until a PRODUCT_ADMIN changes it. */
-const reportMinimumRole = z.enum(['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']);
+const reportMinimumRole = z.enum(['VIEWER', 'AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']); // VIEWER: ADR-0121 §5
 
 /** ADR-0086 §11: the companies and the topics on the exclusion list of a product, each list of distinct ids (duplicates are dropped). */
 export const MAX_SATISFACTION_SURVEY_EXCLUDED_IDS = 100;

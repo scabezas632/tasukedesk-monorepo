@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasAtLeast, isGroupContact, isScope, isTenantAdmin, roleIn, SCOPES } from '../actor-ref.js';
+import { hasAtLeast, isGroupContact, isProductRole, isScope, isTenantAdmin, isWorkingProductRole, roleIn, SCOPES, WORKING_PRODUCT_ROLES } from '../actor-ref.js';
 import type { ActorRef, ProductRole } from '../actor-ref.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
@@ -25,8 +25,35 @@ describe('hasAtLeast', () => {
     ['PRODUCT_ADMIN', 'AGENT', true],
     ['PRODUCT_ADMIN', 'SUPERVISOR', true],
     ['PRODUCT_ADMIN', 'PRODUCT_ADMIN', true],
+    // ADR-0121: VIEWER is the least role, below AGENT; every role includes it
+    ['VIEWER', 'VIEWER', true],
+    ['VIEWER', 'AGENT', false],
+    ['VIEWER', 'SUPERVISOR', false],
+    ['VIEWER', 'PRODUCT_ADMIN', false],
+    ['AGENT', 'VIEWER', true],
+    ['SUPERVISOR', 'VIEWER', true],
+    ['PRODUCT_ADMIN', 'VIEWER', true],
   ])('%s at least %s -> %s', (role, required, expected) => {
     expect(hasAtLeast(role, required)).toBe(expected);
+  });
+});
+
+// ADR-0121: VIEWER is a product role, but never one that works tickets (a workflow edge or a time in status report cannot require it).
+describe('product roles and working product roles', () => {
+  it.each([
+    ['VIEWER', true, false],
+    ['AGENT', true, true],
+    ['SUPERVISOR', true, true],
+    ['PRODUCT_ADMIN', true, true],
+    ['ROOT', false, false],
+    ['viewer', false, false],
+  ])('%s: product role %s, working role %s', (value, product, working) => {
+    expect(isProductRole(value)).toBe(product);
+    expect(isWorkingProductRole(value)).toBe(working);
+  });
+
+  it('lists the working roles from the least to the most privileged', () => {
+    expect(WORKING_PRODUCT_ROLES).toEqual(['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']);
   });
 });
 

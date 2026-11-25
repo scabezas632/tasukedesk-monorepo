@@ -28,6 +28,7 @@ const GRACE = '00000000-0000-7000-8000-0000000000e2';
 const LINUS = '00000000-0000-7000-8000-0000000000e3'; // an agent of the product, in the owner team
 const MARGARET = '00000000-0000-7000-8000-0000000000e4'; // an agent of the product, in another team
 const ALAN = '00000000-0000-7000-8000-0000000000e5'; // an agent of ANOTHER product only, or an inactive one
+const VIEWER_AGENT = '00000000-0000-7000-8000-0000000000e6'; // a VIEWER of the product (ADR-0121): reads, never assigns, never assignable
 
 const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[], options: { productId?: string; tenantAdmin?: boolean } = {}): ActorRef => ({
   type: 'AGENT',
@@ -57,6 +58,7 @@ describe('AssignTicket (ADR-0063: every agent with a role in the product assigns
     agents = new FakeProductAgentDirectory();
     for (const member of [ADA, LINUS, MARGARET, GRACE]) agents.add(PRODUCT, member, 'AGENT');
     agents.add(OTHER_PRODUCT, ALAN, 'SUPERVISOR');
+    agents.add(PRODUCT, VIEWER_AGENT, 'VIEWER');
     assign = new AssignTicket(tickets, statuses, agents, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts);
     const opened = expectOk(
       Ticket.open(
@@ -182,6 +184,16 @@ describe('AssignTicket (ADR-0063: every agent with a role in the product assigns
       await unchanged();
     });
 
+    // ADR-0121 §3: a VIEWER reads the ticket (so it is not "not found") and assigns nothing, not even to itself.
+    it.each<[string, string | null]>([
+      ['to itself', VIEWER_AGENT],
+      ['to another agent', ADA],
+      ['to nobody', null],
+    ])('refuses a VIEWER of the product assigning %s', async (_, assigneeId) => {
+      expectErr(await assign.execute({ actor: agent(VIEWER_AGENT, 'VIEWER', []), ticketId, assigneeId }), AssignmentNotAllowedError);
+      await unchanged();
+    });
+
     it('refuses the contact who owns the ticket: they know it exists, and it is not theirs to assign', async () => {
       expectErr(await assign.execute({ actor: customer, ticketId, assigneeId: ADA }), AssignmentNotAllowedError);
       await unchanged();
@@ -191,6 +203,7 @@ describe('AssignTicket (ADR-0063: every agent with a role in the product assigns
     it.each([
       ['an agent of another product only', ALAN],
       ['an agent the organization does not have, or an inactive one', '00000000-0000-7000-8000-0000000000e9'],
+      ['a VIEWER of the product: never assignable (ADR-0121 §4)', VIEWER_AGENT],
     ])('refuses as assignee %s, and says nothing about the agent', async (_, assigneeId) => {
       const error = expectErr(await assign.execute({ actor: agent(GRACE, 'PRODUCT_ADMIN', []), ticketId, assigneeId }), AssigneeNotInProductError);
       expect(error.code).toBe('ASSIGNEE_NOT_IN_PRODUCT');

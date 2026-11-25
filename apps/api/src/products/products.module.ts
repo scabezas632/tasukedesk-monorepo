@@ -65,6 +65,7 @@ import { PRODUCT_CONFIGURATION_EXPORTS, PRODUCT_CONFIGURATION_PROVIDERS } from '
 import { CUSTOM_FIELD_EXPORTS, CUSTOM_FIELD_PROVIDERS } from './custom-field.providers.js';
 import { PRODUCT_READ_EXPORTS, PRODUCT_READ_PROVIDERS } from './product-read.providers.js';
 import { AgentDeactivatedHandler } from './infrastructure/messaging/agent-deactivated.handler.js';
+import { ProductRoleChangedHandler } from './infrastructure/messaging/product-role-changed.handler.js';
 import { ProductRoleRevokedHandler } from './infrastructure/messaging/product-role-revoked.handler.js';
 import { MongoProductRepository } from './infrastructure/persistence/mongo-product.repository.js';
 import { MongoTeamRepository } from './infrastructure/persistence/mongo-team.repository.js';
@@ -266,8 +267,8 @@ class ProductsEventRegistration implements OnModuleInit {
 
 /**
  * Registers the products consumers of other contexts' events before the dispatcher starts (a late registration fails
- * the boot, see `EventHandlerRegistry`): revoking a product role in identity removes the agent from that product's teams,
- * and deactivating an agent removes it from all of them.
+ * the boot, see `EventHandlerRegistry`): revoking a product role in identity, or changing it to VIEWER (ADR-0121 §4),
+ * removes the agent from that product's teams, and deactivating an agent removes it from all of them.
  */
 @Injectable()
 class ProductsHandlerRegistration implements OnModuleInit {
@@ -278,6 +279,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
 
   onModuleInit(): void {
     this.registry.register(new ProductRoleRevokedHandler(this.removeAgent));
+    this.registry.register(new ProductRoleChangedHandler(this.removeAgent));
     this.registry.register(new AgentDeactivatedHandler(this.removeAgent));
   }
 }

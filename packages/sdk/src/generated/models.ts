@@ -404,6 +404,7 @@ export type AgentMembershipsItemRole = typeof AgentMembershipsItemRole[keyof typ
 
 
 export const AgentMembershipsItemRole = {
+  VIEWER: 'VIEWER',
   AGENT: 'AGENT',
   SUPERVISOR: 'SUPERVISOR',
   PRODUCT_ADMIN: 'PRODUCT_ADMIN',
@@ -466,6 +467,7 @@ export type AgentMeMembershipsItemRole = typeof AgentMeMembershipsItemRole[keyof
 
 
 export const AgentMeMembershipsItemRole = {
+  VIEWER: 'VIEWER',
   AGENT: 'AGENT',
   SUPERVISOR: 'SUPERVISOR',
   PRODUCT_ADMIN: 'PRODUCT_ADMIN',
@@ -1209,6 +1211,7 @@ export interface AgentTicketView {
   productAccess?: true;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   productId: string;
+  readOnlyAccess?: true;
   reviewAutomationRules?: true;
   satisfactionSurveySuppressed: boolean;
   sla?: TicketSlaDetail;
@@ -2384,6 +2387,7 @@ export type ConfigureSatisfactionSurveyRequestReportMinimumRole = typeof Configu
 
 
 export const ConfigureSatisfactionSurveyRequestReportMinimumRole = {
+  VIEWER: 'VIEWER',
   AGENT: 'AGENT',
   SUPERVISOR: 'SUPERVISOR',
   PRODUCT_ADMIN: 'PRODUCT_ADMIN',
@@ -4114,6 +4118,7 @@ export type GrantProductRoleRequestRole = typeof GrantProductRoleRequestRole[key
 
 
 export const GrantProductRoleRequestRole = {
+  VIEWER: 'VIEWER',
   AGENT: 'AGENT',
   SUPERVISOR: 'SUPERVISOR',
   PRODUCT_ADMIN: 'PRODUCT_ADMIN',
@@ -5228,6 +5233,7 @@ export interface Product {
 
 export interface ProductAgent {
   active: boolean;
+  assignable?: boolean;
   avatar?: AgentAvatar | null;
   displayName: string;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
@@ -6258,6 +6264,7 @@ export type SatisfactionSurveySettingsReportMinimumRole = typeof SatisfactionSur
 
 
 export const SatisfactionSurveySettingsReportMinimumRole = {
+  VIEWER: 'VIEWER',
   AGENT: 'AGENT',
   SUPERVISOR: 'SUPERVISOR',
   PRODUCT_ADMIN: 'PRODUCT_ADMIN',

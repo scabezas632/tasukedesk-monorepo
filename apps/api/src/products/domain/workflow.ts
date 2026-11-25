@@ -1,5 +1,6 @@
 import { AggregateRoot } from '../../shared/kernel/aggregate-root.js';
-import { ProductRole } from '../../shared/kernel/actor-ref.js';
+import { WORKING_PRODUCT_ROLES } from '../../shared/kernel/actor-ref.js';
+import type { ProductRole } from '../../shared/kernel/actor-ref.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
@@ -88,7 +89,7 @@ export const DEFAULT_TRANSITIONS: ReadonlyArray<readonly [DefaultStatusKey, Defa
   ['SOLVED', 'CLOSED'], // manual in Phase 1
 ];
 
-const ROLES: readonly string[] = Object.values(ProductRole);
+const ROLES: readonly string[] = WORKING_PRODUCT_ROLES; // ADR-0121: a Lector never changes a status, so no edge requires VIEWER
 const VALIDATORS: readonly string[] = Object.values(TransitionValidator);
 const MAX_TRANSITIONS = 1000;
 const unique = (values: readonly string[]): boolean => new Set(values).size === values.length;

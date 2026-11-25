@@ -129,6 +129,15 @@ export interface HomeContent {
   readonly teamIds: readonly string[];
   /** The one product of those teams, which the queue's link opens in (ADR-0074 §2); `null` when there are none or they are in several. */
   readonly teamProductId: string | null;
+  /** ADR-0121 §7: after section 5, the open tickets of each product where the agent is a viewer («Lector»), who has no personal queue there. */
+  readonly productTickets: readonly HomeProductTickets[];
+}
+
+/** ADR-0121 §7: the open tickets of one product a viewer reads, in the inbox order, with the product's name from its first row (`null` without rows). */
+export interface HomeProductTickets {
+  readonly productId: string;
+  readonly productName: string | null;
+  readonly section: HomeSection<HomeTicketRow>;
 }
 
 /** Writes the Home views (Block Kit), in the installation's language, with links to the panel when its address is known. */

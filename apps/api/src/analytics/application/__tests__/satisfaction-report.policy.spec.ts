@@ -39,6 +39,25 @@ describe('SatisfactionReportPolicy.checkBreakdown: who sees the CSAT report by d
     else expect(expectErr(result, ProductAdministrationNotAllowedError).required).toBe(minimum);
   });
 
+  // ADR-0121 §5: a product may open the report to VIEWER; the breakdown by assignee still needs SUPERVISOR.
+  it.each([
+    ['VIEWER', 'VIEWER', 'topic', null],
+    ['VIEWER', 'VIEWER', 'ownerTeam', null],
+    ['VIEWER', 'VIEWER', 'assignee', 'SUPERVISOR'],
+    ['VIEWER', 'AGENT', 'channel', null],
+    ['AGENT', 'VIEWER', 'topic', 'AGENT'],
+    ['SUPERVISOR', 'VIEWER', 'ownerTeam', 'SUPERVISOR'],
+    ['PRODUCT_ADMIN', 'VIEWER', 'topic', 'PRODUCT_ADMIN'],
+  ] as const)('with minimum %s, a %s sees the breakdown by %s unless it needs %s', (minimum, role, dimension, required) => {
+    const result = policy.checkBreakdown(agent(role), PRODUCT, minimum, dimension);
+    if (required === null) expectOk(result);
+    else expect(expectErr(result, ProductAdministrationNotAllowedError).required).toBe(required);
+  });
+
+  it('refuses a VIEWER minimum to someone without a role in the product, as a non-member', () => {
+    expect(expectErr(policy.check(agent(null, true), PRODUCT, 'VIEWER'), ProductAdministrationNotAllowedError).required).toBe('PRODUCT_MEMBER');
+  });
+
   it('never lets a tenant admin without a role in the product see it', () => {
     expect(expectErr(policy.checkBreakdown(agent(null, true), PRODUCT, 'AGENT', 'channel'), ProductAdministrationNotAllowedError).required).toBe('PRODUCT_MEMBER');
   });

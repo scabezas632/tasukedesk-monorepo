@@ -224,3 +224,18 @@ describe('identity.agent-* of the agent profile (ADR-0102)', () => {
     expect(identityEventSchemas[type].safeParse(payload).success).toBe(false);
   });
 });
+
+// ADR-0121: VIEWER, the read-only role, is granted, changed and revoked like any product role, with the same audit.
+describe('the product role events carry VIEWER', () => {
+  const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
+
+  it('grants, changes and revokes VIEWER', () => {
+    expect(identityEventSchemas['identity.product-role-granted'].parse({ agentId: AGENT, productId: PRODUCT, role: 'VIEWER' }).role).toBe('VIEWER');
+    expect(identityEventSchemas['identity.product-role-changed'].parse({ agentId: AGENT, productId: PRODUCT, from: 'AGENT', to: 'VIEWER' }).to).toBe('VIEWER');
+    expect(identityEventSchemas['identity.product-role-revoked'].parse({ agentId: AGENT, productId: PRODUCT, role: 'VIEWER' }).role).toBe('VIEWER');
+  });
+
+  it('still refuses a role that does not exist', () => {
+    expect(identityEventSchemas['identity.product-role-granted'].safeParse({ agentId: AGENT, productId: PRODUCT, role: 'OWNER' }).success).toBe(false);
+  });
+});

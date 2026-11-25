@@ -81,6 +81,7 @@ export class ReplyToInternalRequest {
       const found = dependentTicketId === undefined ? undefined : await d.dependencies.findByDependentTicket(dependentTicketId);
       if (found === undefined || found.isNone() || found.unwrap().originTicketId !== origin.id) return Err(new TicketNotFoundError());
       if (found.unwrap().interlocutorFor(origin.assigneeId) !== actor.agentId) return Err(new InternalRequestReplyNotAllowedError());
+      if (!d.access.canRequestFromAnotherProduct(actor, origin)) return Err(new InternalRequestReplyNotAllowedError()); // ADR-0121 §3: never a VIEWER, even the opener
 
       const dependentLoaded = await loadTicket(d.tickets, found.unwrap().dependentTicketId);
       if (dependentLoaded.isErr()) return dependentLoaded;

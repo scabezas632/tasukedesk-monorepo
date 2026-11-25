@@ -68,6 +68,7 @@ describe('Workflow (ADR-0002, ADR-0020: a versioned graph of statuses; modeling 
       ['the same transition twice', [{ fromStatusId: 'NEW', toStatusId: 'IN_PROGRESS' }, { fromStatusId: 'NEW', toStatusId: 'IN_PROGRESS' }], 'transitions'],
       ['a status id that is not a UUID', [{ fromStatusId: 'nuevo', toStatusId: 'IN_PROGRESS' }], 'transitions'],
       ['a role outside ProductRole', [{ fromStatusId: 'NEW', toStatusId: 'IN_PROGRESS', conditions: { minimumRole: 'ROOT' } }], 'conditions'],
+      ['VIEWER as the least role (ADR-0121: a Lector never changes a status)', [{ fromStatusId: 'NEW', toStatusId: 'IN_PROGRESS', conditions: { minimumRole: 'VIEWER' } }], 'conditions'],
       ['a team id that is not a UUID', [{ fromStatusId: 'NEW', toStatusId: 'IN_PROGRESS', conditions: { teamIds: ['help desk'] } }], 'conditions'],
       ['the same team twice', [{ fromStatusId: 'NEW', toStatusId: 'IN_PROGRESS', conditions: { teamIds: [TEAM, TEAM] } }], 'conditions'],
       ['a validator that does not exist', [{ fromStatusId: 'NEW', toStatusId: 'IN_PROGRESS', validators: ['ALWAYS_TRUE'] }], 'validators'],

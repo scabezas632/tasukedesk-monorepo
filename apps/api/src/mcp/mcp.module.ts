@@ -3,6 +3,7 @@ import type { Model } from 'mongoose';
 import type { CompanyRepository } from '../contacts/domain/company.repository.js';
 import type { ContactRepository } from '../contacts/domain/contact.repository.js';
 import { ContactsModule } from '../contacts/contacts.module.js';
+import { RepositoryCompanyLookup } from '../contacts/application/company-lookup.js';
 import { COMPANY_REPOSITORY, CONTACT_REPOSITORY } from '../contacts/contacts.tokens.js';
 import { ListMyHelpDeskEscalations, ListTeamEscalations, ListTicketEscalations } from '../escalations/application/escalation-queries.js';
 import { EscalationsModule } from '../escalations/escalations.module.js';
@@ -82,14 +83,16 @@ import { MCP_ACCESS_TOKENS, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REP
     },
     {
       provide: SearchTicketFacts,
-      useFactory: (tickets: ListTickets, facts: TicketFactsReader, products: ProductRepository) =>
+      useFactory: (tickets: ListTickets, facts: TicketFactsReader, products: ProductRepository, companies: CompanyRepository, contacts: ContactRepository) =>
         new SearchTicketFacts({
           tickets,
           facts,
           products: { idOfPrefix: async (prefix) => (await products.findByPrefix(prefix)).map((product) => product.id) },
+          companies: new RepositoryCompanyLookup(companies),
+          contacts: { idOfEmail: async (email) => (await contacts.findByEmail(email)).map((contact) => contact.id) },
           logger: new NestAppLogger('Mcp'),
         }),
-      inject: [ListTickets, TICKET_FACTS_READER, PRODUCT_REPOSITORY],
+      inject: [ListTickets, TICKET_FACTS_READER, PRODUCT_REPOSITORY, COMPANY_REPOSITORY, CONTACT_REPOSITORY],
     },
     {
       provide: ListEscalationFacts,

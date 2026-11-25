@@ -60,6 +60,9 @@ describe('the visibility scope of a ticket list (ADR-0017, ADR-0025)', () => {
     ['a member of team 1 with no role in any product', agent([], [TEAM_1])],
     ['a platform admin without a membership', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: true, memberships: [], teamIds: [] }],
     ['an AGENT of a product that has no ticket here', agent([role(PRODUCT_C, 'AGENT')], [TEAM_1, TEAM_2, TEAM_3])],
+    // ADR-0121 §2: the read-only VIEWER sees every ticket of its product, with no team and no portfolio
+    ['a VIEWER in A with no team', agent([role(PRODUCT_A, 'VIEWER')], [])],
+    ['a VIEWER in A and an AGENT in B, of team 2', agent([role(PRODUCT_A, 'VIEWER'), role(PRODUCT_B, 'AGENT')], [TEAM_2])],
   ];
   const tickets = [PRODUCT_A, PRODUCT_B].flatMap((p) => [TEAM_1, TEAM_2, TEAM_3].map((t) => [`product ${p === PRODUCT_A ? 'A' : 'B'}, team ${t.slice(-1)}`, ticketOf(p, t)] as const));
 

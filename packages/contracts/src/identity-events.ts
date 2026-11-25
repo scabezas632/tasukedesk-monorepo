@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 const agentId = z.uuid();
-const productRole = z.enum(['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']);
+const productRole = z.enum(['VIEWER', 'AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']);
 /** An identity provider name (a slug). The subject at the provider and the e-mail are never in an event. */
 const provider = z.string().regex(/^[a-z][a-z0-9-]{1,31}$/);
 const providerId = z.uuid();

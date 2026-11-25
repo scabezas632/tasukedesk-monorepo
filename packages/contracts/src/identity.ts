@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { pageCursorSchema, pageLimitSchema } from './pagination.js';
 
 const id = z.uuid();
-const productRole = z.enum(['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']);
+/** The roles of a product, from the least to the most privileged (`ProductRole`); VIEWER is the read-only one (ADR-0121). */
+const productRole = z.enum(['VIEWER', 'AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']);
 const instant = z.iso.datetime();
 /** The closed catalog of scopes an API key can carry (auth-and-identity); `apps/api/test/identity-contract-limits.spec.ts` ties it to the kernel's `SCOPES`. */
 const apiKeyScope = z.enum(['tickets:create', 'tickets:read', 'analytics:read']);
@@ -72,6 +73,11 @@ export const productAgentSchema = z
      * it keep compiling.
      */
     avatar: agentAvatarSchema.nullable().optional(),
+    /**
+     * ADR-0121 §4, §5: whether the agent may be offered as an assignee of the product's tickets: active and with at least `AGENT` in THIS product (never a VIEWER).
+     * Always answered; optional in the schema only so that clients written before it keep compiling.
+     */
+    assignable: z.boolean().optional(),
   })
   .meta({ id: 'ProductAgent' });
 export type ProductAgent = z.infer<typeof productAgentSchema>;

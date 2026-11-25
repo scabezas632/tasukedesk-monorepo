@@ -2,6 +2,7 @@ import { Schema } from 'mongoose';
 import type { Connection, Model } from 'mongoose';
 import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import { ProductRole } from '../../../shared/kernel/actor-ref.js';
 
 export const AGENTS_COLLECTION = 'agents';
 
@@ -22,7 +23,7 @@ export interface AgentDoc extends VersionedDoc {
 
 const IdentitySchema = new Schema({ provider: { type: String, required: true }, subject: { type: String, required: true } }, { _id: false });
 const MembershipSchema = new Schema(
-  { productId: { type: Schema.Types.UUID, required: true }, role: { type: String, required: true, enum: ['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'] } },
+  { productId: { type: Schema.Types.UUID, required: true }, role: { type: String, required: true, enum: Object.values(ProductRole) } },
   { _id: false },
 );
 

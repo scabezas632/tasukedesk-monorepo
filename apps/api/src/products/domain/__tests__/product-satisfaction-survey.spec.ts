@@ -100,7 +100,7 @@ describe('the satisfaction survey settings of a product (ADR-0086 §1)', () => {
     expect(product().satisfactionSurvey.reportMinimumRole).toBe('PRODUCT_ADMIN');
   });
 
-  it.each(['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'] as const)('keeps %s as the minimum role that sees the report', (role) => {
+  it.each(['VIEWER', 'AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'] as const)('keeps %s as the minimum role that sees the report', (role) => {
     const p = product();
     expectOk(p.configureSatisfactionSurvey(validInput({ reportMinimumRole: role }), ctx));
     expect(p.satisfactionSurvey.reportMinimumRole).toBe(role);

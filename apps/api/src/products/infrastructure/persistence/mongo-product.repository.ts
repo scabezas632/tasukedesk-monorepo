@@ -20,7 +20,7 @@ import type { CustomerLanguage, SenderNameOption } from '../../../shared/kernel/
 import { isSatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
 import type { TimeInStatusReportSettings } from '../../../shared/kernel/time-in-status-report-settings.js';
 import type { SatisfactionSurveySettings } from '../../../shared/kernel/satisfaction-survey-settings.js';
-import { isProductRole, ProductRole } from '../../../shared/kernel/actor-ref.js';
+import { isProductRole, isWorkingProductRole, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { parseWidgetAppearance } from '../../../shared/kernel/widget-appearance.js';
 import type { WidgetAppearanceOptions } from '../../../shared/kernel/widget-appearance.js';
 
@@ -52,7 +52,7 @@ const slaPoliciesDocOf = (set: SlaPolicySet | null): SlaPoliciesDoc | null =>
 /** ADR-0086: stored settings match what configuration validated; a bad `scale` is corruption, not a business outcome. */
 const timeInStatusReportOf = (doc: TimeInStatusReportDoc | null | undefined): TimeInStatusReportSettings | null => {
   if (doc === null || doc === undefined) return null; // absent: the default (PRODUCT_ADMIN) applies, no migration
-  if (!isProductRole(doc.minimumRole)) throw new Error('The product has a corrupt time in status report setting');
+  if (!isWorkingProductRole(doc.minimumRole)) throw new Error('The product has a corrupt time in status report setting');
   return { minimumRole: doc.minimumRole };
 };
 

@@ -102,6 +102,36 @@ describe('UnassignDeactivatedAgentTickets (ADR-0065)', () => {
     expect(await assigneeOf(elsewhere)).toBeNull();
   });
 
+  // ADR-0121 §4: a VIEWER is never assignable, so a role below AGENT is no entitlement to keep a ticket.
+  it('unassigns the tickets of a product where the agent holds only VIEWER now', async () => {
+    const id = await aTicket(AGENT);
+    agents.add(PRODUCT, AGENT, 'VIEWER');
+    expect(await make().execute(command)).toEqual({ unassigned: 1, complete: true });
+    expect(await assigneeOf(id)).toBeNull();
+  });
+
+  describe('scoped to one product (ADR-0121 §4: the agent was downgraded to VIEWER there)', () => {
+    const scoped = { ...command, productId: PRODUCT };
+
+    it('unassigns only the tickets of that product, as the system with the reason of the downgrade', async () => {
+      const here = await aTicket(AGENT);
+      const elsewhere = await aTicket(AGENT, StatusCategory.NEW, OTHER_PRODUCT); // no role there either: another event's work, not this one's
+      agents.add(PRODUCT, AGENT, 'VIEWER');
+      tickets.outbox.length = 0;
+      expect(await make({ pageSize: 1 }).execute(scoped)).toEqual({ unassigned: 1, complete: true });
+      expect(await assigneeOf(here)).toBeNull();
+      expect(await assigneeOf(elsewhere)).toBe(AGENT);
+      expect(unassignedEvents().map((event) => [event.aggregateId, event.actor, event.causationId])).toEqual([[here, { type: 'SYSTEM', id: 'product-role-changed' }, EVENT]]);
+    });
+
+    it('keeps the tickets when the agent holds at least AGENT there again by the time the work runs', async () => {
+      const id = await aTicket(AGENT);
+      agents.add(PRODUCT, AGENT, 'SUPERVISOR');
+      expect(await make().execute(scoped)).toEqual({ unassigned: 0, complete: true });
+      expect(await assigneeOf(id)).toBe(AGENT);
+    });
+  });
+
   it('is idempotent: a second run finds nothing and writes nothing', async () => {
     await aTicket(AGENT);
     await make().execute(command);

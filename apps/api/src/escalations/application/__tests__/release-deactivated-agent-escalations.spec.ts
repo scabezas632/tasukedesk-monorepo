@@ -20,6 +20,8 @@ import { LevelSlaNotices } from '../level-sla-notices.js';
 import { ReleaseDeactivatedAgentEscalations } from '../release-deactivated-agent-escalations.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
+const OTHER_TECH = { id: '00000000-0000-7000-8000-0000000000c5', productId: OTHER_PRODUCT, level: 2 };
 const TICKET = '00000000-0000-7000-8000-0000000000b1';
 const HELP_DESK = '00000000-0000-7000-8000-0000000000c1';
 const TECH = { id: '00000000-0000-7000-8000-0000000000c2', productId: PRODUCT, level: 2 };
@@ -55,6 +57,7 @@ describe('ReleaseDeactivatedAgentEscalations (ADR-0065)', () => {
     agents = new FakeProductAgentDirectory();
     const terms = new FakeLevelSlaTermsDirectory();
     terms.configure(PRODUCT, levelSlaOn());
+    terms.configure(OTHER_PRODUCT, levelSlaOn());
     const digests = new FakeEscalationTicketDigests();
     digests.put({ id: TICKET, number: 'IBU-7', subject: null, excerpt: 'x', priority: 'NORMAL' });
     logger = new FakeAppLogger();
@@ -63,8 +66,8 @@ describe('ReleaseDeactivatedAgentEscalations (ADR-0065)', () => {
   });
 
   /** An escalation with its level clocks, after `act`, kept as a use case keeps it. */
-  const anEscalation = async (act: (escalation: Escalation) => void = () => undefined): Promise<string> => {
-    const escalation = expectOk(Escalation.open({ productId: PRODUCT, ownerTeamId: HELP_DESK, ticketId: TICKET, windowKey: null, target: TECH, reason: 'Login fails', summary: 'Since Monday' }, agentCtx(HELPER)));
+  const anEscalation = async (act: (escalation: Escalation) => void = () => undefined, target = TECH): Promise<string> => {
+    const escalation = expectOk(Escalation.open({ productId: target.productId, ownerTeamId: HELP_DESK, ticketId: TICKET, windowKey: null, target, reason: 'Login fails', summary: 'Since Monday' }, agentCtx(HELPER)));
     await keeper.follow(escalation, agentCtx(HELPER));
     act(escalation);
     await keeper.follow(escalation, agentCtx(HELPER));
@@ -128,6 +131,36 @@ describe('ReleaseDeactivatedAgentEscalations (ADR-0065)', () => {
     agents.add(PRODUCT, AGENT, 'AGENT');
     expect(await make().execute(command)).toEqual({ released: 0, complete: true });
     expect((await stored(id)).takerId).toBe(AGENT);
+  });
+
+  // ADR-0121 §4: a VIEWER never works escalations, so a role below AGENT is no entitlement to keep one.
+  it('releases what the agent holds in a product where they hold only VIEWER now', async () => {
+    const id = await anEscalation(takenBy(AGENT));
+    agents.add(PRODUCT, AGENT, 'VIEWER');
+    expect(await make().execute(command)).toEqual({ released: 1, complete: true });
+    expect((await stored(id)).takerId).toBeNull();
+  });
+
+  describe('scoped to one product (ADR-0121 §4: the agent was downgraded to VIEWER there)', () => {
+    const scoped = { ...command, productId: PRODUCT };
+
+    it('releases only what the agent holds in that product, as the system with the reason of the downgrade', async () => {
+      const here = await anEscalation(takenBy(AGENT));
+      const elsewhere = await anEscalation(takenBy(AGENT), OTHER_TECH); // no role there either: another event's work, not this one's
+      agents.add(PRODUCT, AGENT, 'VIEWER');
+      escalations.outbox.length = 0;
+      expect(await make({ pageSize: 1 }).execute(scoped)).toEqual({ released: 1, complete: true });
+      expect((await stored(here)).takerId).toBeNull();
+      expect((await stored(elsewhere)).takerId).toBe(AGENT);
+      expect(released().map((event) => [event.aggregateId, event.actor, event.causationId])).toEqual([[here, { type: 'SYSTEM', id: 'product-role-changed' }, EVENT]]);
+    });
+
+    it('keeps what the agent holds when they hold at least AGENT there again by the time the work runs', async () => {
+      const id = await anEscalation(takenBy(AGENT));
+      agents.add(PRODUCT, AGENT, 'AGENT');
+      expect(await make().execute(scoped)).toEqual({ released: 0, complete: true });
+      expect((await stored(id)).takerId).toBe(AGENT);
+    });
   });
 
   it('passes by, with no side effect, an escalation the agent still names that was closed after the page was read', async () => {

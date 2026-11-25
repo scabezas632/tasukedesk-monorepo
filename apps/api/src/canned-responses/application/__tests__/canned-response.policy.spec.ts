@@ -39,6 +39,10 @@ describe('CannedResponsePolicy', () => {
     ['an AGENT outside the team, a team reply', agent('AGENT'), TEAM_SCOPE, false, false],
     ['a team member with a role in another product only, a team reply', agent('AGENT', [TEAM], OTHER_PRODUCT), TEAM_SCOPE, false, false],
     ['the owner, a personal reply', agent('AGENT'), ADA_SCOPE, true, true],
+    // ADR-0121 §3: a VIEWER never sees, uses or manages a quick reply, whatever its scope or teams
+    ['a VIEWER, a product reply', agent('VIEWER'), PRODUCT_SCOPE, false, false],
+    ['a VIEWER in the team, a team reply', agent('VIEWER', [TEAM]), TEAM_SCOPE, false, false],
+    ['a VIEWER, its own personal reply', agent('VIEWER'), ADA_SCOPE, false, false],
     ['the owner without a role in the product any more, a personal reply', agent(null), ADA_SCOPE, false, false],
     ['a PRODUCT_ADMIN, someone else\'s personal reply', agent('PRODUCT_ADMIN', [TEAM], PRODUCT, GRACE), ADA_SCOPE, false, false],
     ['a tenant admin, someone else\'s personal reply', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: GRACE, tenantAdmin: true, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] }, ADA_SCOPE, false, false],
@@ -55,6 +59,9 @@ describe('CannedResponsePolicy', () => {
     ['a PRODUCT_ADMIN outside the team, a team reply', agent('PRODUCT_ADMIN'), TEAM_SCOPE, false],
     ['a team member with a role in another product only, a team reply', agent('AGENT', [TEAM], OTHER_PRODUCT), TEAM_SCOPE, false],
     ['the owner, a personal reply', agent('AGENT'), ADA_SCOPE, true],
+    ['a VIEWER, a product reply (ADR-0121)', agent('VIEWER'), PRODUCT_SCOPE, false],
+    ['a VIEWER in the team, a team reply (ADR-0121)', agent('VIEWER', [TEAM]), TEAM_SCOPE, false],
+    ['a VIEWER, its own personal reply (ADR-0121)', agent('VIEWER'), ADA_SCOPE, false],
     ['the owner without a role in the product any more, a personal reply', agent(null), ADA_SCOPE, false],
     ['a PRODUCT_ADMIN, someone else\'s personal reply', agent('PRODUCT_ADMIN', [TEAM], PRODUCT, GRACE), ADA_SCOPE, false],
   ])('%s: uses it %s', (_, actor, owner, uses) => {

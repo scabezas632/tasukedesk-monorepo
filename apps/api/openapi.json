@@ -521,6 +521,7 @@
                 },
                 "role": {
                   "enum": [
+                    "VIEWER",
                     "AGENT",
                     "SUPERVISOR",
                     "PRODUCT_ADMIN"
@@ -665,6 +666,7 @@
                 },
                 "role": {
                   "enum": [
+                    "VIEWER",
                     "AGENT",
                     "SUPERVISOR",
                     "PRODUCT_ADMIN"
@@ -1347,6 +1349,12 @@
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
+          },
+          "readOnlyAccess": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
           },
           "reviewAutomationRules": {
             "enum": [
@@ -4337,6 +4345,7 @@
           },
           "reportMinimumRole": {
             "enum": [
+              "VIEWER",
               "AGENT",
               "SUPERVISOR",
               "PRODUCT_ADMIN"
@@ -7335,6 +7344,7 @@
         "properties": {
           "role": {
             "enum": [
+              "VIEWER",
               "AGENT",
               "SUPERVISOR",
               "PRODUCT_ADMIN"
@@ -9409,6 +9419,9 @@
         "additionalProperties": false,
         "properties": {
           "active": {
+            "type": "boolean"
+          },
+          "assignable": {
             "type": "boolean"
           },
           "avatar": {
@@ -11754,6 +11767,7 @@
           },
           "reportMinimumRole": {
             "enum": [
+              "VIEWER",
               "AGENT",
               "SUPERVISOR",
               "PRODUCT_ADMIN"

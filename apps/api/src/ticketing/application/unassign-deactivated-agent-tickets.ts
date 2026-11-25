@@ -1,6 +1,7 @@
 import type { AppLogger } from '../../shared/application/app-logger.js';
 import { walkDeactivatedAgentWork } from '../../shared/application/deactivated-agent-work.js';
 import type { DeactivatedAgentWalkDeps, DeactivatedAgentWorkCommand, DeactivatedAgentWorkRunner, DeactivatedAgentWorkTypes } from '../../shared/application/deactivated-agent-work.js';
+import { hasAtLeast } from '../../shared/kernel/actor-ref.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
@@ -28,7 +29,8 @@ export interface UnassignDeactivatedAgentTicketsDeps extends DeactivatedAgentWal
  *
  * Each ticket is its own unit of work, so a page never holds a lock on many tickets; one that another write changed in between is loaded again. It decides from
  * the CURRENT state, ticket by ticket, like the products context when it takes the agent out of its teams: a ticket no longer theirs is passed by, and so is one
- * of a product where the agent holds a role again (reactivated before this ran). Idempotent: an unassigned ticket is not answered by the store again.
+ * of a product where the agent holds at least AGENT again (reactivated before this ran). Scoped to one product (ADR-0121 §4: the agent was downgraded to
+ * VIEWER there, by `identity.product-role-changed`), only that product's tickets are examined, with the reason `product-role-changed`. Idempotent: an unassigned ticket is not answered by the store again.
  */
 export class UnassignDeactivatedAgentTickets implements DeactivatedAgentWorkRunner {
   constructor(private readonly deps: UnassignDeactivatedAgentTicketsDeps) {}
@@ -49,7 +51,9 @@ export class UnassignDeactivatedAgentTickets implements DeactivatedAgentWorkRunn
     const ticket = found.unwrap();
     const state = ticket.ticketState;
     if (ticket.assigneeId !== command.agentId || ticket.productId === null || state.type !== 'PRODUCT') return Ok(false); // no longer theirs, or no longer open
-    if ((await this.deps.agents.roleIn(command.agentId, ticket.productId)).isSome()) return Ok(false); // entitled to it again
+    if (command.productId !== undefined && ticket.productId !== command.productId) return Ok(false); // scoped to another product (a downgrade there)
+    // Entitled to it again: at least AGENT in the ticket's product (ADR-0121 §4, a VIEWER is never assignable).
+    if ((await this.deps.agents.roleIn(command.agentId, ticket.productId)).map((role) => hasAtLeast(role, 'AGENT')).unwrapOr(false)) return Ok(false);
     if (ticket.unassign(state.statusCategory, ctx).isErr()) return Ok(false); // CLOSED since the read: immutable, nothing to do
     const saved = await this.deps.tickets.save(ticket);
     if (saved.isOk()) return Ok(true);

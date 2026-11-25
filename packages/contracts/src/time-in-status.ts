@@ -7,7 +7,7 @@ const seconds = z.int().min(0);
 /** The fixed categories of a status (ADR-0002). */
 const statusCategory = z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED']);
 
-/** The roles of a product an agent can hold (ADR-0038); the report is read by this one and every higher role. */
+/** The roles of a product that work tickets (ADR-0038), never the read-only VIEWER (ADR-0121 covers only the CSAT report); the report is read by this one and every higher role. */
 const minimumRole = z.enum(['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']);
 
 /**

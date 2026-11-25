@@ -1,3 +1,4 @@
+import { hasAtLeast } from '../../shared/kernel/actor-ref.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
@@ -112,7 +113,8 @@ async function check(directories: ReferenceDirectories, productId: string, refer
       return usable ? Ok(undefined) : Err(new AutomationRuleStatusUnavailableError(reference.part));
     }
     case 'AGENT':
-      return (await directories.agents.roleIn(reference.id, productId)).isSome() ? Ok(undefined) : Err(new AutomationRuleAgentUnavailableError(reference.part));
+      // ADR-0121 §4: an agent a rule names works tickets (at least AGENT); a VIEWER is never assigned, looked for as the assignee or notified by a rule
+      return (await directories.agents.roleIn(reference.id, productId)).map((role) => hasAtLeast(role, 'AGENT')).unwrapOr(false) ? Ok(undefined) : Err(new AutomationRuleAgentUnavailableError(reference.part));
     case 'TEAM':
       return (await directories.products.isTeamOf(productId, reference.id)) ? Ok(undefined) : Err(new AutomationRuleTeamUnavailableError(reference.part));
     case 'TAG': {

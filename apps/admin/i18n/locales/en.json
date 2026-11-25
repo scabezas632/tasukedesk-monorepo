@@ -2753,6 +2753,7 @@
       "reportMinimumRole": {
         "label": "Who sees the satisfaction report",
         "hint": "The least role in the product that sees the report. Lower roles do not see it.",
+        "VIEWER": "Every member of the product, viewers included",
         "AGENT": "Every agent of the product",
         "SUPERVISOR": "Supervisors and administrators",
         "PRODUCT_ADMIN": "Product administrators only"
@@ -3763,6 +3764,7 @@
       "productGroupAliasRemoved": "Alias deleted."
     },
     "roles": {
+      "VIEWER": "Viewer",
       "AGENT": "Agent",
       "SUPERVISOR": "Supervisor",
       "PRODUCT_ADMIN": "Product administrator"

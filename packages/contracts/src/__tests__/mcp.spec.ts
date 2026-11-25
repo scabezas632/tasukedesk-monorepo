@@ -71,6 +71,11 @@ describe('the search_tickets tool arguments (ADR-0077 §2): closed filters, neve
     expect(searchTicketsToolArgumentsSchema.parse({})).toEqual({});
   });
 
+  it('takes a company by its id or its exact name and a contact e-mail (ADR-0121 §6), trimmed', () => {
+    expect(searchTicketsToolArgumentsSchema.parse({ company: '  Acme SpA ', contactEmail: ' Jane@Example.com ' })).toEqual({ company: 'Acme SpA', contactEmail: 'Jane@Example.com' });
+    expect(searchTicketsToolArgumentsSchema.parse({ company: '00000000-0000-7000-8000-0000000000c1' })).toEqual({ company: '00000000-0000-7000-8000-0000000000c1' });
+  });
+
   it.each([
     ['free text', { q: 'invoice' }],
     ['a subject', { subject: 'invoice' }],
@@ -85,6 +90,11 @@ describe('the search_tickets tool arguments (ADR-0077 §2): closed filters, neve
     ['a flag as text', { breached: 'true' }],
     ['a page size', { limit: 50 }],
     ['a cursor', { cursor: 'abc' }],
+    ['an empty company', { company: '   ' }],
+    ['a company name longer than any company', { company: 'a'.repeat(201) }],
+    ['an e-mail without an at sign', { contactEmail: 'jane.example.com' }],
+    ['an e-mail with a display name', { contactEmail: 'Jane <jane@example.com>' }],
+    ['an e-mail longer than any address', { contactEmail: `${'a'.repeat(250)}@example.com` }],
   ])('refuses %s', (_, args) => {
     expect(searchTicketsToolArgumentsSchema.safeParse(args).success).toBe(false);
   });

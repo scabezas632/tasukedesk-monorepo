@@ -1,7 +1,10 @@
 # ADR-0121: Rol de producto «Lector», de solo lectura
 
-- Estado: Propuesta
-- Implementación: Pendiente (propuesta; falta que se acepte)
+- Estado: Aceptada (2026-11-25)
+- Implementación: Completa (2026-11-25, en feat/viewer-role). Límites conocidos: el Inicio de Slack muestra a lo sumo 3
+  productos de Lector y solo las categorías abiertas; «Asignadas a mí» sigue visible en la bandeja del Lector, siempre
+  vacía; una regla de automatización no acepta a un Lector como agente avisado; el rol mínimo del informe de tiempo en
+  estado no admite `VIEWER`. Ver «Notas de implementación».
 - Decisiones del dueño del producto: 2026-11-25.
   - El equipo de Customer Success necesita ver qué pasa en la mesa de ayuda con los tickets de sus clientes. El rol se
     nombra de forma genérica, porque otros equipos pueden usarlo (§1).
@@ -18,12 +21,14 @@
   - Nunca ve el correo ni el teléfono del contacto: [ADR-0057](0057-lectura-de-contactos-en-el-panel.md) §3 se mantiene
     (solo los miembros del equipo dueño). Un `VIEWER` nunca pertenece a un equipo (un miembro de equipo sigue necesitando
     al menos `AGENT`), así que nunca está en el equipo dueño (§2, §4).
-  - Ve **todos** los tickets del producto, sin cartera por empresa; una cartera sería un ADR futuro (§2).
+  - Ve **todos** los tickets del producto, sin cartera por empresa. No es seguro que una cartera haga falta: queda fuera
+    de alcance y, si se pide, sería un ADR futuro (§2).
+  - Descarga los adjuntos de los mensajes que ve, como un `AGENT` (§2).
   - En los clientes MCP (Slackbot y Claude, [ADR-0077](0077-servidor-mcp-de-solo-lectura-para-slackbot.md) y
     [ADR-0103](0103-servidor-mcp-para-varios-clientes.md)) es un agente más: las mismas herramientas, las mismas reglas
     de salida y los mismos interruptores por organización; si se acepta
     [ADR-0104](0104-conversacion-publica-en-los-clientes-mcp.md) (Propuesta), aplica igual. Nuevo **para todos los
-    agentes**: `search_tickets` suma dos filtros, la empresa y el correo del contacto por coincidencia **exacta**
+    agentes**: `search_tickets` suma dos filtros, la empresa (por su id o por su nombre exacto) y el correo del contacto por coincidencia **exacta**
     normalizada, que nunca se devuelve ni se registra (§6).
   - Bandeja: sí, en solo lectura (vistas y filtros, sin acciones por fila; «Asignadas a mí» no aplica). Informes: los
     gobierna el `reportMinimumRole` del producto ([ADR-0089](0089-metricas-csat-en-analytics-y-visibilidad-del-informe.md)),
@@ -52,7 +57,7 @@
   [ADR-0070](0070-contenido-de-los-mensajes-en-las-integraciones.md) (texto escrito por personas en Slack),
   [ADR-0032](0032-contactos-resolucion-y-administracion.md) (normalización del correo del contacto),
   [ADR-0104](0104-conversacion-publica-en-los-clientes-mcp.md) (Propuesta: conversación pública en los clientes MCP),
-  [18 — Roles y permisos](../18-roles-y-permisos.md) (la columna «Lector» describe esta propuesta)
+  [18 — Roles y permisos](../18-roles-y-permisos.md) (la columna «Lector» describe este rol)
 
 ## Contexto
 
@@ -107,7 +112,7 @@ ADR-0091, ADR-0118, ADR-0110). Un rol nuevo por debajo de `AGENT` obliga a separ
   mostrar un ticket que solo trae ids ([ADR-0038](0038-lectura-de-la-configuracion-para-los-miembros-de-un-producto.md)
   §1 y §3). Lo que ADR-0038 §2 reserva a los administradores (`customerIdentity`, por ejemplo) sigue reservado.
 - **Los contactos y las empresas**, con la proyección sin correo ni teléfono (§4).
-- Los adjuntos de los mensajes que ve: queda abierto si los descarga (pregunta abierta 1).
+- **Los adjuntos de los mensajes que ve**, que descarga como un `AGENT`. No sube adjuntos (§3).
 
 ### 3. Qué nunca hace
 
@@ -161,7 +166,10 @@ código de error de la acción, nunca un dato nuevo sobre el ticket.
   Si se acepta [ADR-0104](0104-conversacion-publica-en-los-clientes-mcp.md), que hoy es una propuesta, aplica igual que a
   cualquier agente. `list_my_escalations` no le devuelve filas, porque no tiene equipos.
 - **Nuevo para todos los agentes** (modifica ADR-0077 §2): `search_tickets` suma dos filtros.
-  - **Empresa:** los tickets cuyo cliente está vinculado a esa empresa (`ListTickets` ya filtra por `companyId`).
+  - **Empresa, por su id o por su nombre exacto:** los tickets cuyo cliente está vinculado a esa empresa (`ListTickets`
+    ya filtra por `companyId`). El nombre se compara como en la unicidad del registro de empresas
+    ([ADR-0032](0032-contactos-resolucion-y-administracion.md)), sin coincidencia parcial; un nombre o un id que no
+    existe da la misma respuesta vacía que una empresa sin tickets visibles.
   - **Correo del contacto, por coincidencia exacta:** Tasuke normaliza el correo como lo hace la resolución de contactos
     ([ADR-0032](0032-contactos-resolucion-y-administracion.md)), busca el contacto de la organización con ese correo y
     filtra sus tickets (`ListTickets` ya filtra por `contactId`). No hay coincidencia parcial ni por prefijo.
@@ -194,7 +202,7 @@ código de error de la acción, nunca un dato nuevo sobre el ticket.
   privilegio de ADR-0017. Para encontrar los tickets de un cliente basta el filtro por correo exacto de §6, que no lo
   devuelve. Se descartó.
 - **Cartera por empresa** (cada Lector ve solo las empresas que acompaña): más fino, pero agrega un modelo de asignación de
-  empresas a personas que nadie pidió todavía. Queda para un ADR futuro (pregunta abierta 2).
+  empresas a personas que nadie pidió todavía. No es seguro que haga falta; si se pide, sería un ADR futuro.
 - **Filtros de empresa y correo en `search_tickets` solo para el Lector:** dos comportamientos de la misma herramienta según
   el rol, sin beneficio de seguridad, porque los filtros solo quitan tickets. Se dan a todos los agentes.
 - **Llamarlo «Observador» o «Customer Success»:** «Customer Success» ata el rol a un equipo y a un uso; «Observador» suena a
@@ -260,10 +268,44 @@ código de error de la acción, nunca un dato nuevo sobre el ticket.
 - **Avisos de la campana:** siguen la visibilidad del ticket, como hoy; los que se envían por asignación o por equipo nunca
   llegan al Lector, porque nunca es asignado ni miembro.
 
+### Estado de la implementación (2026-11-25)
+
+Las notas anteriores se escribieron antes de implementar; las marcadas *(propuesto)* se resolvieron así:
+
+- **Rol y jerarquía:** `ProductRole` suma `VIEWER` en `packages/contracts/src/identity.ts` y `ROLE_RANK` en
+  `apps/api/src/shared/kernel/actor-ref.ts`. El SDK y `openapi.json` se regeneraron.
+- **Tickets:** `TicketAccessPolicy` (`apps/api/src/ticketing/application/ticket-access.policy.ts`) separa leer
+  (`readerOf`, `listScopeOf`) de trabajar: `viewerOf` exige al menos `AGENT`, y `isProductWorker` gobierna prioridad, tema,
+  asignado, etiquetas, campos y solicitudes a otro producto. Un `VIEWER` que los datos dejaran en un equipo o como asignado
+  sigue sin trabajar nada. `GET /v1/tickets/:id` lleva la marca aditiva `readOnlyAccess` (`get-ticket.ts`), junto a
+  `productAccess` o `escalationAccess`.
+- **Asignado:** `AssignTicket` responde `ASSIGNEE_NOT_IN_PRODUCT` para un `VIEWER`; el directorio de agentes del producto
+  suma el campo aditivo `assignable` (`list-product-agents.ts`), que usan los selectores del panel.
+- **Bajar a `VIEWER`:** `product-role-changed.handler.ts` saca al agente de los equipos del producto, y la limpieza de
+  `deactivated-agent-work` libera sus tickets y derivaciones.
+- **Flujo de trabajo:** la condición `minimumRole` de una transición tiene su propio enum, sin `VIEWER`
+  (`packages/contracts/src/workflows.ts`).
+- **Derivaciones y respuestas rápidas:** `EscalationPolicy` y las escrituras de derivaciones exigen `AGENT`;
+  `canned-response.policy.ts` también.
+- **Contactos:** `ContactReadPolicy` cuenta la mesa de ayuda solo con al menos `AGENT` en el producto, así que un `VIEWER`
+  recibe la proyección sin correo aunque una membresía de equipo quede mientras corre la limpieza del cambio de rol. Lo
+  fijan las pruebas de la política.
+- **Informes:** `reportMinimumRole` admite `VIEWER` (`packages/contracts/src/satisfaction-survey-settings.ts`); el rol
+  mínimo del informe de tiempo en estado no lo admite.
+- **MCP:** `search_tickets` suma `company` y `contactEmail` (`packages/contracts/src/mcp.ts`,
+  `apps/api/src/mcp/application/search-ticket-facts.ts`, `apps/api/src/contacts/application/company-lookup.ts`).
+- **Slack:** el Inicio del Lector (`compose-slack-home.ts`) lista los tickets abiertos de cada producto donde es Lector, a lo
+  sumo 3 productos por el presupuesto de bloques de ADR-0074 §2. Los botones de trabajo responden el texto fijo de solo
+  lectura (`slack-inbound-copy.ts`), y el caso de uso los rechaza igual.
+- **Panel:** `ticket-capabilities.ts` (según `readOnlyAccess`) y `navigation.ts` (según el rol) muestran el ticket y la
+  bandeja en solo lectura; «Asignadas a mí» sigue en la bandeja, siempre vacía para el Lector.
+- **Automatizaciones:** una regla no acepta a un `VIEWER` como agente asignado ni avisado
+  (`automation-rule-references.ts`); es más estricto que el ADR, que no lo mencionaba.
+- **Contrato `/v1`:** los cuatro valores `VIEWER` nuevos en respuestas se aceptaron en
+  `.github/oasdiff/accepted-breaks-v0.13.0.txt` (ADR-0016).
+
 ## Preguntas abiertas
 
-1. **Adjuntos:** si un `VIEWER` descarga los adjuntos de los mensajes que ve. No está decidido.
-2. **Cartera por empresa:** si más adelante hace falta que un Lector vea solo las empresas que acompaña. Sería un ADR
-   propio.
-3. **Cómo se nombra la empresa en `search_tickets`:** por su id, por su nombre exacto en el registro o por los dos. No
-   está decidido.
+Ninguna. El dueño del producto respondió las tres del borrador el 2026-11-25: el Lector descarga adjuntos, la cartera
+por empresa queda fuera de alcance porque no es seguro que haga falta, y el filtro de empresa acepta el id y el nombre
+exacto.

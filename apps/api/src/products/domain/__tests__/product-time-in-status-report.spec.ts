@@ -51,6 +51,15 @@ describe('the minimum role that reads the time in status report of a product (AD
     expect(p.peekEvents()).toEqual([]);
   });
 
+  // ADR-0121 covers only the CSAT report: the read-only role is not a minimum role of this one.
+  it('refuses VIEWER, the read-only role, changing nothing', () => {
+    const p = product();
+    const error = expectErr(p.configureTimeInStatusReport('VIEWER', ctx), InvalidProductDataError);
+    expect(error.field).toBe('minimumRole');
+    expect(p.timeInStatusReport).toEqual({ minimumRole: 'PRODUCT_ADMIN' });
+    expect(p.peekEvents()).toEqual([]);
+  });
+
   it('refuses a role that does not exist, changing nothing', () => {
     const p = product();
     const error = expectErr(p.configureTimeInStatusReport('OWNER', ctx), InvalidProductDataError);
