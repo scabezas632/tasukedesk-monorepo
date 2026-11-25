@@ -10,7 +10,9 @@ import ConfigDialog from '../config/ConfigDialog.vue';
 /**
  * ADR-0120 §5 «Unificar», §12: the products that already have their own field with the key of this organization field, each with how many of its tickets hold a value
  * (how many, never which) and, in words, whether it can be unified. Unifying asks first, saying what happens and what stays read only meanwhile; a background task
- * does it, whose progress the dialog follows, asking again every `pollMs` while one runs. The API decides; its refusals are said in words.
+ * does it, whose progress the dialog follows, asking again every `pollMs` while one runs (a failed read is said and asked again, waiting twice as long after each
+ * failure, up to `maxPollMs`). The page reads its fields again (`unified`) whenever a unification is seen done, and when the dialog closes while one runs. The API
+ * decides; its refusals are said in words.
  */
 const props = withDefaults(
   defineProps<{
@@ -19,8 +21,9 @@ const props = withDefaults(
     load: (fieldId: string) => Promise<CustomFieldUnifications>;
     unify: (fieldId: string, productId: string, localFieldId: string) => Promise<CustomFieldUnification>;
     pollMs?: number;
+    maxPollMs?: number;
   }>(),
-  { pollMs: 3000 },
+  { pollMs: 3000, maxPollMs: 60_000 },
 );
 const emit = defineEmits<{ close: []; unified: [] }>();
 const { t } = useI18n();
@@ -32,10 +35,18 @@ const error = ref<string>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 /** The field whose answers the dialog waits for: another field, or closing, starts over and drops a late answer. */
 let generation = 0;
+/** Reads that failed in a row while a unification runs: each one doubles the wait before the next. */
+let failures = 0;
+/** The unifications already seen done, so the page is told once for each. */
+let seenCompleted = new Set<string>();
 
 const stopPolling = (): void => {
   if (timer !== undefined) clearTimeout(timer);
   timer = undefined;
+};
+const pollLater = (mine: number): void => {
+  stopPolling();
+  timer = setTimeout(() => void refresh(mine), Math.min(props.pollMs * 2 ** failures, props.maxPollMs));
 };
 
 async function refresh(mine: number): Promise<void> {
@@ -44,14 +55,29 @@ async function refresh(mine: number): Promise<void> {
   try {
     const answer = await props.load(field.id);
     if (mine !== generation) return;
-    const wasRunning = view.value !== undefined && anyUnificationRunning(view.value);
+    failures = 0;
+    error.value = undefined;
     view.value = answer;
-    if (wasRunning && !anyUnificationRunning(answer)) emit('unified');
+    const completed = answer.unifications.filter((u) => u.status === 'COMPLETED').map((u) => u.id);
+    if (completed.some((id) => !seenCompleted.has(id))) emit('unified'); // the fields of the page changed (the first answer included)
+    seenCompleted = new Set(completed);
     stopPolling();
-    if (anyUnificationRunning(answer)) timer = setTimeout(() => void refresh(mine), props.pollMs);
+    if (anyUnificationRunning(answer)) pollLater(mine);
   } catch (failure) {
-    if (mine === generation) error.value = problemCode(failure);
+    if (mine !== generation) return;
+    error.value = problemCode(failure);
+    // While one runs, keep following it: a failed read is asked again later, waiting longer each time.
+    if (view.value !== undefined && anyUnificationRunning(view.value)) {
+      failures += 1;
+      pollLater(mine);
+    }
   }
+}
+
+/** Closing while a unification runs: the page reads its fields again, since the dialog no longer tells it when it ends. */
+function leave(): void {
+  if (view.value !== undefined && anyUnificationRunning(view.value)) emit('unified');
+  emit('close');
 }
 
 watch(
@@ -63,6 +89,8 @@ watch(
     confirming.value = undefined;
     busy.value = false;
     error.value = undefined;
+    failures = 0;
+    seenCompleted = new Set();
     if (id !== undefined) void refresh(generation);
   },
   { immediate: true },
@@ -91,7 +119,7 @@ async function submit(): Promise<void> {
   const field = props.field;
   const candidate = confirming.value;
   if (field === undefined || candidate === undefined) {
-    emit('close');
+    leave();
     return;
   }
   const mine = generation;
@@ -115,7 +143,7 @@ function close(): void {
     error.value = undefined;
     return;
   }
-  emit('close');
+  leave();
 }
 </script>
 

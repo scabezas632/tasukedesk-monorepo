@@ -86,6 +86,67 @@ describe('«Unificar productos»: a product field of the same key into an organi
     expect(wrapper.get('[data-part="unify-progress"]').text()).toBe(`Obras: ${copy.completed.replace('{done}', '12')}`);
     await vi.advanceTimersByTimeAsync(5000);
     expect(load).toHaveBeenCalledTimes(2);
+    expect(wrapper.emitted('unified')).toHaveLength(1);
+  });
+
+  it('tells the page to read the fields again when the first answer already shows it done, and only once', async () => {
+    vi.useFakeTimers();
+    const { wrapper } = make(() => Promise.resolve({ candidates: [], unifications: [running(12, 'COMPLETED')] }));
+    await flushPromises();
+    expect(wrapper.emitted('unified')).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(wrapper.emitted('unified')).toHaveLength(1);
+  });
+
+  it('tells the page when the unification it just asked for is already done at the first read after it', async () => {
+    let view = OFFERED;
+    const { wrapper } = make(() => Promise.resolve(view));
+    await flushPromises();
+    await wrapper.get('[data-part="unify-start"]').trigger('click');
+    view = { candidates: OFFERED.candidates.slice(1), unifications: [running(12, 'COMPLETED')] };
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.emitted('unified')).toHaveLength(1);
+  });
+
+  it('tells the page to read the fields again when it closes while a unification runs, and stops asking', async () => {
+    vi.useFakeTimers();
+    const { wrapper, load } = make(() => Promise.resolve({ candidates: [], unifications: [running(4)] }));
+    await flushPromises();
+    expect(wrapper.emitted('unified')).toBeUndefined();
+    await wrapper.get('form').trigger('submit'); // «Cerrar»
+    expect(wrapper.emitted('unified')).toHaveLength(1);
+    expect(wrapper.emitted('close')).toHaveLength(1);
+    await wrapper.setProps({ field: undefined });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('says a failed read in words and keeps asking while it runs, waiting longer after each failure, until it is done', async () => {
+    vi.useFakeTimers();
+    const answers: (CustomFieldUnifications | Error)[] = [{ candidates: [], unifications: [running(4)] }, aProblem('INTERNAL_ERROR'), aProblem('INTERNAL_ERROR'), { candidates: [], unifications: [running(12, 'COMPLETED')] }];
+    const { wrapper, load } = make(() => {
+      const next = answers.shift() ?? { candidates: [], unifications: [running(12, 'COMPLETED')] };
+      return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
+    });
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(1000); // the first poll fails
+    await flushPromises();
+    expect(wrapper.find('[data-part="error"]').exists()).toBe(true);
+    expect(load).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1999); // after a failure it waits twice as long
+    expect(load).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    await flushPromises();
+    expect(load).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(3999); // and twice again after the second
+    expect(load).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(1);
+    await flushPromises();
+    expect(load).toHaveBeenCalledTimes(4);
+    expect(wrapper.find('[data-part="error"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="unify-progress"]').text()).toBe(`Obras: ${copy.completed.replace('{done}', '12')}`);
+    expect(wrapper.emitted('unified')).toHaveLength(1);
   });
 
   it('says a refusal in words and stays on the confirmation', async () => {

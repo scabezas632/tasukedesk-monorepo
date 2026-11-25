@@ -50,4 +50,19 @@ describe('organization field unification in words (ADR-0120 §5, §12)', () => {
     expect(isUnifyingField(catalog.fields[1]!)).toBe(false);
     expect(archivedFields(catalog).map((f) => f.id)).toEqual(['f2']);
   });
+
+  it('reads a null `unifyingInto` or `mergedInto` as absent, like a missing one', () => {
+    const base = { scope: 'PRODUCT', label: 'Plan', help: null, type: 'TEXT', fill: 'MANUAL', source: 'STATIC', trust: null, options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false, condition: null } as const;
+    const catalog = {
+      productId: 'p1',
+      maxActiveFields: 20,
+      topicRules: [],
+      fields: [
+        { ...base, id: 'f1', key: 'plan', archived: false, unifyingInto: null },
+        { ...base, id: 'f2', key: 'old', archived: true, mergedInto: null },
+      ],
+    } as unknown as CustomFieldCatalog;
+    expect(isUnifyingField(catalog.fields[0]!)).toBe(false);
+    expect(archivedFields(catalog).map((f) => f.id)).toEqual(['f2']);
+  });
 });

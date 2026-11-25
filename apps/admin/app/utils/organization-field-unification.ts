@@ -17,4 +17,4 @@ export function unificationProgressOf(u: CustomFieldUnification): { key: string;
 }
 
 /** ADR-0120 §5: a field of the product being unified into an organization field is read only on «Formulario» until it ends. */
-export const isUnifyingField = (field: Pick<CustomField, 'unifyingInto'>): boolean => field.unifyingInto !== undefined;
+export const isUnifyingField = (field: Pick<CustomField, 'unifyingInto'>): boolean => field.unifyingInto != null; // absent or null: not unifying
