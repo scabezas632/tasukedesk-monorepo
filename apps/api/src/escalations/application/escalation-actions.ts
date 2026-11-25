@@ -1,3 +1,4 @@
+import { hasAtLeast } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
@@ -161,7 +162,7 @@ export class AssignEscalation {
   private async isActiveMember(agentId: string, escalation: Escalation): Promise<boolean> {
     const team = await this.deps.teams.find(escalation.teamId);
     if (team.isNone() || !team.unwrap().memberIds.includes(agentId)) return false;
-    return (await this.agents.roleIn(agentId, escalation.productId)).isSome();
+    return (await this.agents.roleIn(agentId, escalation.productId)).map((role) => hasAtLeast(role, 'AGENT')).unwrapOr(false); // ADR-0121: never a VIEWER
   }
 }
 

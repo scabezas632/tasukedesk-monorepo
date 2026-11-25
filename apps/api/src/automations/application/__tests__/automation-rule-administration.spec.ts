@@ -62,6 +62,7 @@ const FOREIGN_TEAM = '00000000-0000-7000-8000-0000000000b2';
 const ADA = '00000000-0000-7000-8000-0000000000e1';
 const GRACE = '00000000-0000-7000-8000-0000000000e2';
 const OUTSIDER = '00000000-0000-7000-8000-0000000000e3';
+const READER = '00000000-0000-7000-8000-0000000000e4'; // a VIEWER of the product (ADR-0121): never assigned, notified or looked for by a rule
 const QUICK_REPLY = '00000000-0000-7000-8000-0000000000f1';
 const TEAM_REPLY = '00000000-0000-7000-8000-0000000000f2';
 const UNKNOWN = '00000000-0000-7000-8000-0000000000ff';
@@ -186,6 +187,7 @@ class FakeProducts implements AutomationProductDirectory {
 
 class FakeAgents implements AutomationAgentDirectory {
   roleIn(agentId: string, productId: string): Promise<Option<ProductRole>> {
+    if (agentId === READER && productId === PRODUCT) return Promise.resolve(Some('VIEWER'));
     return Promise.resolve([ADA, GRACE].includes(agentId) && productId === PRODUCT ? Some('AGENT') : None);
   }
 }
@@ -332,6 +334,10 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
       ['an assignee to set who is not an active agent of the product', { actions: [{ type: 'SET_ASSIGNEE', agentId: OUTSIDER }] }, AutomationRuleAgentUnavailableError, 'actions'],
       ['an assignee to look for who is not an agent of the product', { conditions: { all: [{ field: 'ASSIGNEE', operator: 'IS', value: OUTSIDER }], any: [] } }, AutomationRuleAgentUnavailableError, 'conditions'],
       ['an agent to notify who is not an agent of the product', { actions: [{ type: 'NOTIFY_AGENTS', recipients: { kind: 'AGENTS', agentIds: [ADA, OUTSIDER] }, text: 'x' }] }, AutomationRuleAgentUnavailableError, 'actions'],
+      // ADR-0121 §4: a VIEWER is no assignee, so no rule sets it, looks for it as one or names it among the agents it notifies
+      ['a VIEWER of the product as the assignee to set', { actions: [{ type: 'SET_ASSIGNEE', agentId: READER }] }, AutomationRuleAgentUnavailableError, 'actions'],
+      ['a VIEWER of the product as the assignee to look for', { conditions: { all: [{ field: 'ASSIGNEE', operator: 'IS', value: READER }], any: [] } }, AutomationRuleAgentUnavailableError, 'conditions'],
+      ['a VIEWER of the product as an agent to notify', { actions: [{ type: 'NOTIFY_AGENTS', recipients: { kind: 'AGENTS', agentIds: [ADA, READER] }, text: 'x' }] }, AutomationRuleAgentUnavailableError, 'actions'],
       ['a team of another product to notify', { actions: [{ type: 'NOTIFY_AGENTS', recipients: { kind: 'TEAM', teamId: FOREIGN_TEAM }, text: 'x' }] }, AutomationRuleTeamUnavailableError, 'actions'],
       ['an owner team of another product', { conditions: { all: [{ field: 'OWNER_TEAM', operator: 'IS', value: FOREIGN_TEAM }], any: [] } }, AutomationRuleTeamUnavailableError, 'conditions'],
       // ADR-0085 §3: only a PRODUCT quick reply of the product, not archived: a team's or a personal one is not the product's to put in a note.

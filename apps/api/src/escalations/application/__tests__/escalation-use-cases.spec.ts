@@ -242,6 +242,12 @@ describe('escalation use cases (docs/04, ADR-0055)', () => {
       expectErr(await assign(SPECIALIST, id, idOf(COLLEAGUE)), AssigneeNotInTeamError);
     });
 
+    it('refuses a member of the team whose role in the product is VIEWER (ADR-0121: never assignable)', async () => {
+      const id = await anEscalation();
+      agents.grant(idOf(COLLEAGUE), PRODUCT, 'VIEWER');
+      expectErr(await assign(SPECIALIST, id, idOf(COLLEAGUE)), AssigneeNotInTeamError);
+    });
+
     it('reassigns one somebody holds, naming who had it; a reassignment to who holds it changes nothing', async () => {
       const id = await takenBy(SPECIALIST);
       expect(expectOk(await assign(TECH_LEAD, id, idOf(COLLEAGUE))).state).toBe('IN_PROGRESS');

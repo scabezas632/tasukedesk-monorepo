@@ -6,8 +6,11 @@ type Agent = Extract<ActorRef, { type: 'AGENT' }>;
 
 const isAgent = (actor: ActorRef): actor is Agent => actor.type === 'AGENT';
 
-/** An agent with a role in the product (at least AGENT). A role in another product grants nothing, and the tenant admin mark alone neither (ADR-0017). */
-const memberOf = (actor: ActorRef, productId: string): actor is Agent => isAgent(actor) && roleIn(actor, productId).isSome();
+/**
+ * An agent with at least AGENT in the product. A role in another product grants nothing, and the tenant admin mark alone neither (ADR-0017); a VIEWER never sees,
+ * uses or manages a quick reply (ADR-0121 §3).
+ */
+const memberOf = (actor: ActorRef, productId: string): actor is Agent => isAgent(actor) && roleIn(actor, productId).map((role) => hasAtLeast(role, 'AGENT')).unwrapOr(false);
 
 const adminOf = (actor: ActorRef, productId: string): boolean => isAgent(actor) && roleIn(actor, productId).map((role) => hasAtLeast(role, 'PRODUCT_ADMIN')).unwrapOr(false);
 
