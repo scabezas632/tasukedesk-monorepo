@@ -236,11 +236,14 @@ export type GetEscalationDialogueToolArguments = z.infer<typeof getEscalationDia
  * ADR-0104 §5: one step of an escalation's dialogue, as an allowlist: its kind, the side that wrote it (the help desk or the team; `null` when the read cannot
  * tell), its instant and its text, plain, already redacted and cut (§4). Never a person's name or id, never a file name. PERSONAL DATA for the assistant only.
  */
+/** Counts code points explicitly, as the API's `cutToCodePoints` does, so the cap never depends on how a zod version measures a string. */
+const atMostCodePoints = (limit: number) => (text: string) => Array.from(text).length <= limit;
+
 const dialogueStepSchema = z.object({
   kind: z.enum(MCP_DIALOGUE_STEP_KINDS),
   side: z.enum(['HELP_DESK', 'TEAM']).nullable(),
   at: z.iso.datetime(),
-  text: z.string().max(MCP_DIALOGUE_STEP_TEXT_LENGTH + MCP_TEXT_CONTINUES_SUFFIX.length),
+  text: z.string().refine(atMostCodePoints(MCP_DIALOGUE_STEP_TEXT_LENGTH + MCP_TEXT_CONTINUES_SUFFIX.length)),
   truncated: z.boolean(),
 });
 

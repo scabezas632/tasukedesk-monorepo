@@ -278,6 +278,7 @@ describe('the get_escalation_dialogue tool (ADR-0104 §5)', () => {
     expect(getEscalationDialogueToolResultSchema.safeParse({ ...result, escalations: [{ ...escalation, steps }] }).success).toBe(true);
     const longest = `${'😀'.repeat(MCP_DIALOGUE_STEP_TEXT_LENGTH)}${MCP_TEXT_CONTINUES_SUFFIX}`;
     expect(getEscalationDialogueToolResultSchema.safeParse({ ...result, escalations: [{ ...escalation, steps: [{ ...step, side: null, text: longest, truncated: true }] }] }).success).toBe(true);
+    expect(getEscalationDialogueToolResultSchema.safeParse({ ...result, escalations: [{ ...escalation, steps: [{ ...step, side: null, text: `😀${longest}`, truncated: true }] }] }).success).toBe(false);
   });
 
   it('answers at most the escalations and the steps of the ADR', () => {
