@@ -18,6 +18,8 @@ export interface StoredTicketValue {
 export class InMemoryCustomFieldUnificationTickets implements CustomFieldUnificationTickets {
   readonly tickets = new Map<string, StoredTicketValue[]>();
   readonly batches: number[] = [];
+  /** The merges recorded at the switch: a product field's id and the organization field it went into. */
+  readonly merges = new Map<string, CustomFieldIdRewrite>();
   beforeBatch: (() => void) | undefined;
 
   hold(ticketId: string, values: StoredTicketValue[]): void {
@@ -39,6 +41,11 @@ export class InMemoryCustomFieldUnificationTickets implements CustomFieldUnifica
     for (const [id, values] of holding) this.tickets.set(id, values.map((v) => (v.fieldId === rewrite.from ? { ...v, fieldId: rewrite.to, key: rewrite.key } : v)));
     this.batches.push(holding.length);
     return Promise.resolve(holding.length);
+  }
+
+  recordMerge(rewrite: CustomFieldIdRewrite): Promise<void> {
+    this.merges.set(rewrite.from, { ...rewrite });
+    return Promise.resolve();
   }
 }
 

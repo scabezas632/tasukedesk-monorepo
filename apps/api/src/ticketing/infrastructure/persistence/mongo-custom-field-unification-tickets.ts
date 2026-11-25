@@ -1,6 +1,7 @@
 import type { CustomFieldIdRewrite, CustomFieldOptionType, CustomFieldUnificationTickets } from '../../../products/application/ports/custom-field-unification-stores.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { CustomFieldMergeDoc } from './custom-field-merge.schema.js';
 import type { TicketDoc } from './ticket.schema.js';
 
 /**
@@ -10,10 +11,14 @@ import type { TicketDoc } from './ticket.schema.js';
  * The rewrite never reads a value (ADR-0120 §9, golden rule 7): it reads the ids of the tickets to take, then two positional `$set` change, on the store's side,
  * the field id and key of the value's entry and the field id of its text under `pii`, each matched by the old id. A ticket holds one value per field, so the first
  * match is the only one. Both updates run in the unit of work of the caller, so a ticket never keeps an entry and a text of different ids (which would not read).
- * The version of the ticket is not bumped: an agent's save of a ticket loaded before the pass still succeeds, and writes the old id back, which the next pass takes.
+ * The version of the ticket is not bumped: an agent's save of a ticket loaded before the pass still succeeds (the edit is kept). Before the switch it writes the old id
+ * back, which the next pass takes; from the switch on, the merge recorded here (`custom_field_merges`) makes the ticket repository store it as the organization field's.
  */
 export class MongoCustomFieldUnificationTickets implements CustomFieldUnificationTickets {
-  constructor(private readonly tickets: TenantScopedCollection<TicketDoc>) {}
+  constructor(
+    private readonly tickets: TenantScopedCollection<TicketDoc>,
+    private readonly merges: TenantScopedCollection<CustomFieldMergeDoc>,
+  ) {}
 
   countHolding(fieldId: string): Promise<number> {
     return this.tickets.countDocuments({ 'customFields.fieldId': toBinary(fieldId) });
@@ -36,5 +41,9 @@ export class MongoCustomFieldUnificationTickets implements CustomFieldUnificatio
     const entries = await this.tickets.updateMany({ _id: ids, 'customFields.fieldId': from }, { $set: { 'customFields.$.fieldId': to, 'customFields.$.key': rewrite.key } });
     await this.tickets.updateMany({ _id: ids, 'pii.customFieldTexts.fieldId': from }, { $set: { 'pii.customFieldTexts.$.fieldId': to } });
     return entries.matchedCount;
+  }
+
+  async recordMerge(rewrite: CustomFieldIdRewrite): Promise<void> {
+    await this.merges.updateOne({ _id: toBinary(rewrite.from) }, { $set: { toFieldId: toBinary(rewrite.to), key: rewrite.key } }, { upsert: true });
   }
 }

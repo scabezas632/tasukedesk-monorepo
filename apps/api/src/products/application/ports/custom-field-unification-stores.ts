@@ -28,6 +28,12 @@ export interface CustomFieldUnificationTickets {
    * Answers how many tickets it rewrote: 0 when none holds `from`.
    */
   rewriteBatch(rewrite: CustomFieldIdRewrite, limit: number): Promise<number>;
+  /**
+   * From now on, a ticket saved with a value of `from` (an agent's or a handler's save of a ticket loaded before a batch rewrote it) is stored with `to` and its key,
+   * keeping the value and its label: the edit is kept, and no value is left behind once the unification completes. Called at the switch, in its unit of work;
+   * idempotent.
+   */
+  recordMerge(rewrite: CustomFieldIdRewrite): Promise<void>;
 }
 
 /**

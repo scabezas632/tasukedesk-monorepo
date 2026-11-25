@@ -229,7 +229,7 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
   {
     file: 'shared/infrastructure/migrations/scripts/2026-11-24-001-custom-field-unifications.ts',
     classes: [],
-    reason: 'Creates the collection of the custom field unifications (ADR-0120 section 5) and its two indexes led by tenantId, in every organization location: a collection and indexes, never a document.',
+    reason: 'Creates the collections of the custom field unifications (ADR-0120 section 5), with its two indexes led by tenantId, and of the custom field merges the ticket store maps, in every organization location: collections and indexes, never a document.',
   },
   // The install diagnosis (`doctor` role, docs/14) runs outside any tenant, on whole databases, and writes nothing but its own probes, which it deletes.
   {

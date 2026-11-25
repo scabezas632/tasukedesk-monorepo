@@ -191,6 +191,18 @@ describe('CustomFieldCatalog unifying a field of the product with an organizatio
       expectErr(reloaded.addField({ key: 'PLAN', label: 'Plan', type: 'TEXT' }, ctx()), CustomFieldKeyTakenError);
     });
 
+    it.each([
+      ['an option the field has is gone from the organization field', { options: [{ value: 'basic', label: 'Básico' }] }, 'OPTIONS'],
+      ['the organization field is of another fill', { fill: 'SUGGESTED' as const }, 'FILL'],
+    ])('checks the pair again at the switch and refuses, changing nothing, when %s', (_name, change, reason) => {
+      const { catalog, plan } = aProduct();
+      expectOk(catalog.startUnification(plan, orgPlan(), ctx()));
+      const before = catalog.toSnapshot();
+      expect(expectErr(catalog.completeUnification(plan, orgPlan(change), ctx(), [orgPlan(change)]), CustomFieldUnificationIneligibleError).reason).toBe(reason);
+      expect(catalog.toSnapshot()).toEqual(before);
+      expect(eventsOf(catalog)).toEqual([]);
+    });
+
     it('is idempotent once done, and refused for a field that is not unifying into it', () => {
       const { catalog, plan } = unified();
       forget(catalog);

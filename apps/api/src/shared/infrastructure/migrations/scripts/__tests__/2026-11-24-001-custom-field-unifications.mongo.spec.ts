@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { openTestDatabase } from '../../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../../test/support/mongo.js';
 import { CUSTOM_FIELD_UNIFICATIONS_BY_TARGET_INDEX, CUSTOM_FIELD_UNIFICATIONS_RUNNING_BY_FIELD_INDEX, CUSTOM_FIELD_UNIFICATIONS_COLLECTION, CustomFieldUnificationSchema } from '../../../../../products/infrastructure/persistence/custom-field-unification.schema.js';
+import { CUSTOM_FIELD_MERGES_COLLECTION } from '../../../../../ticketing/infrastructure/persistence/custom-field-merge.schema.js';
 import type { MigrationDb } from '../../migration.js';
 import { MIGRATIONS } from '../../registry.js';
 import { customFieldUnifications } from '../2026-11-24-001-custom-field-unifications.js';
@@ -19,6 +20,7 @@ describe('migration 2026-11-24-001-custom-field-unifications', () => {
   });
   beforeEach(async () => {
     await db.collection(CUSTOM_FIELD_UNIFICATIONS_COLLECTION).drop().catch(() => undefined);
+    await db.collection(CUSTOM_FIELD_MERGES_COLLECTION).drop().catch(() => undefined);
   });
 
   const indexesOf = async () => (await db.collection(CUSTOM_FIELD_UNIFICATIONS_COLLECTION).indexes()).map((i) => [i.name, i.key]);
@@ -51,6 +53,12 @@ describe('migration 2026-11-24-001-custom-field-unifications', () => {
     const of = (id: string, status: string) => ({ _id: id as never, tenantId: 't', localFieldId: 'f', status });
     await unifications.insertMany([of('u-1', 'COMPLETED'), of('u-2', 'RUNNING')]);
     await expect(unifications.insertOne(of('u-3', 'RUNNING'))).rejects.toMatchObject({ code: 11000 });
+  });
+
+  it('creates the collection of the merges the ticket store maps, with its _id index only', async () => {
+    await customFieldUnifications.up(db, { tenantIds: [] });
+    await customFieldUnifications.up(db, { tenantIds: [] });
+    expect((await db.collection(CUSTOM_FIELD_MERGES_COLLECTION).indexes()).map((i) => i.name)).toEqual(['_id_']);
   });
 
   it('leaves a unification already stored as it was', async () => {

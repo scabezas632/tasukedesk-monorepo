@@ -9,7 +9,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import type { CustomFieldCatalogRepository } from '../domain/custom-field-catalog.repository.js';
-import { CustomFieldUnificationNotFoundError } from '../domain/custom-field.errors.js';
+import { CustomFieldUnificationIneligibleError, CustomFieldUnificationNotFoundError } from '../domain/custom-field.errors.js';
 import { CustomFieldUnificationStep } from '../domain/custom-field-unification.js';
 import type { CustomFieldUnification } from '../domain/custom-field-unification.js';
 import type { CustomFieldUnificationRepository } from '../domain/custom-field-unification.repository.js';
@@ -66,7 +66,7 @@ export class RunCustomFieldUnification {
       if (!unification.running) return 'DONE';
       if ((await this.rewriteBatch(unification.id)) > 0) continue;
       if (unification.step === CustomFieldUnificationStep.TICKETS) await this.switchToOrganizationField(command.tenantId, unification.id, ctx);
-      else return this.complete(command.tenantId, unification.id, ctx);
+      else if (await this.complete(command.tenantId, unification.id, ctx)) return 'DONE';
     }
     return 'MORE';
   }
@@ -106,6 +106,7 @@ export class RunCustomFieldUnification {
         }
         const automationRules = await this.deps.automations.rewriteConditions(unification.productId, rewriteOf(unification), ctx);
         if (automationRules.isErr()) return automationRules;
+        await this.deps.tickets.recordMerge(rewriteOf(unification)); // from now on a stale save of a ticket stores the organization field's id
         const catalogSaved = await saveCustomFieldCatalog(this.deps.catalogs, this.deps.trees, catalog, ctx); // the merged field had its topic rules moved: none to drop
         if (catalogSaved.isErr()) return catalogSaved;
         unification.recordSwitch({ topicRules, conditions: done.unwrap().conditions, automationRules: automationRules.unwrap() });
@@ -116,23 +117,36 @@ export class RunCustomFieldUnification {
     if (switched.isErr()) {
       const error = switched.unwrapErr();
       if (error instanceof ConcurrencyError) throw error; // still conflicting after the retries: the scheduler retries later
-      // A refusal no retry can change (the organization field is gone): the task fails for good, the field stays read only until someone decides.
+      // A refusal no retry can change (the organization field is gone, or the pair no longer meets the requirements because a change raced the request): nothing
+      // is merged, the task fails for good and the field stays read only until someone decides. The reason is one of the fixed problems, never a value.
+      if (error instanceof CustomFieldUnificationIneligibleError) {
+        const u = (await this.deps.unifications.findById(unificationId)).unwrap().toSnapshot();
+        this.deps.logger.error('custom_field_unification_ineligible', { tenantId, unificationId, productId: u.productId, fieldId: u.organizationFieldId, localFieldId: u.localFieldId, key: u.key, reason: error.reason });
+      }
       throw new PermanentHandlerError('A custom field unification cannot switch to the organization field', error.code);
     }
     const u = switched.unwrap().toSnapshot();
     this.deps.logger.info('custom_field_unification_switched', { tenantId, unificationId, productId: u.productId, fieldId: u.organizationFieldId, localFieldId: u.localFieldId, key: u.key, topicRules: u.rewritten.topicRules, conditions: u.rewritten.conditions, automationRules: u.rewritten.automationRules });
   }
 
-  private async complete(tenantId: TenantId, unificationId: string, ctx: DomainContext): Promise<UnificationRunOutcome> {
-    const completed = await this.deps.unitOfWork.run(async (): Promise<Result<CustomFieldUnification, ConcurrencyError>> => {
+  /**
+   * Completes the unification, unless a ticket holds the old id again: checked inside the unit of work that completes, after the empty batch, so a ticket written
+   * with it in between is taken by another pass instead of being left behind (`false`: pass again). A save that reaches the store after this commit is not left
+   * behind either: from the switch on, the ticket store writes the old id as the organization field's (`recordMerge`).
+   */
+  private async complete(tenantId: TenantId, unificationId: string, ctx: DomainContext): Promise<boolean> {
+    const completed = await this.deps.unitOfWork.run(async (): Promise<Result<CustomFieldUnification | null, ConcurrencyError>> => {
       const unification = (await this.deps.unifications.findById(unificationId)).unwrap();
+      if ((await this.deps.tickets.countHolding(unification.localFieldId)) > 0) return Ok(null);
       unification.complete(ctx);
       const saved = await this.deps.unifications.save(unification);
       return saved.isErr() ? saved : Ok(unification);
     });
     if (completed.isErr()) throw completed.unwrapErr();
-    const u = completed.unwrap().toSnapshot();
+    const done = completed.unwrap();
+    if (done === null) return false;
+    const u = done.toSnapshot();
     this.deps.logger.info('custom_field_unification_completed', { tenantId, unificationId, productId: u.productId, fieldId: u.organizationFieldId, localFieldId: u.localFieldId, key: u.key, tickets: u.rewritten.tickets });
-    return 'DONE';
+    return true;
   }
 }

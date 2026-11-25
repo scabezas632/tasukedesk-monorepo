@@ -637,20 +637,26 @@ export class CustomFieldCatalog extends AggregateRoot<string> {
   /**
    * ADR-0120 §5 «Unificar», once no ticket holds the field's id: the field is archived with `mergedInto` (its key released, never restored) and the organization
    * field is adopted in its place with the product part it had (rule, visibility, integrations, condition); every condition that named the field names the
-   * organization field. Records the archive and the adoption. Idempotent once done; refused for a field that is not unifying into `target`.
+   * organization field. Records the archive and the adoption. Idempotent once done; refused for a field that is not unifying into `target`, and refused, changing
+   * nothing, when the pair no longer meets the requirements (`customFieldUnificationProblem` against `target` as it is now: a change that raced the request).
    */
   completeUnification(
     fieldId: string,
     target: AdoptableCustomFieldDefinition,
     ctx: DomainContext,
     organization: SharedCustomFieldDefinitions = [],
-  ): Result<{ conditions: number }, CustomFieldUnificationNotFoundError | OrganizationCustomFieldArchivedError | CustomFieldConditionInvalidError | CustomFieldControlsOthersError> {
+  ): Result<
+    { conditions: number },
+    CustomFieldUnificationNotFoundError | OrganizationCustomFieldArchivedError | CustomFieldUnificationIneligibleError | CustomFieldConditionInvalidError | CustomFieldControlsOthersError
+  > {
     const into = target.id.toLowerCase();
     const field = this.find(fieldId);
     if (field === undefined || isAdopted(field)) return Err(new CustomFieldUnificationNotFoundError());
     if (field.mergedInto === into) return Ok({ conditions: 0 });
     if (field.unifyingInto !== into) return Err(new CustomFieldUnificationNotFoundError());
     if (target.archived) return Err(new OrganizationCustomFieldArchivedError());
+    const problem = customFieldUnificationProblem(field, target);
+    if (problem !== undefined) return Err(new CustomFieldUnificationIneligibleError(problem));
     const definitions = [...organization.filter((d) => d.id.toLowerCase() !== into), target];
     const entry: OrganizationCustomFieldEntry = {
       id: into,

@@ -75,6 +75,7 @@ describe('RunCustomFieldUnification (ADR-0120 §5 «Unificar», §9)', () => {
     expect(catalog.field(ids.detail)?.condition?.fieldId).toBe(ids.orgPlan);
     expect((await trees.findByProduct(PRODUCT)).unwrap().topic(ids.topic)?.fieldRules).toEqual([{ fieldId: ids.orgPlan, rule: 'REQUIRED' }]);
     expect(automations.rules.get(PRODUCT)).toEqual([[ids.orgPlan], ['other']]);
+    expect([...tickets.merges.values()]).toEqual([{ from: ids.local, to: ids.orgPlan, key: 'Plan' }]); // a stale save stores the organization field's id from the switch on
     expect(await unification()).toMatchObject({ status: 'COMPLETED', rewritten: { tickets: 5, topicRules: 1, conditions: 1, automationRules: 1 } });
     expect(unifications.outbox.map((e) => [e.type, e.payload])).toEqual([
       [
@@ -122,6 +123,37 @@ describe('RunCustomFieldUnification (ADR-0120 §5 «Unificar», §9)', () => {
     await expect(execute()).rejects.toBeInstanceOf(PermanentHandlerError);
     expect((await catalogs.findByProduct(PRODUCT)).unwrap().field(ids.local)?.unifyingInto).toBe(ids.orgPlan);
     expect(await unification()).toMatchObject({ status: 'RUNNING', step: 'TICKETS', rewritten: { tickets: 5 } });
+  });
+
+  it('fails for good without merging when the pair no longer meets the requirements at the switch, logging why', async () => {
+    const organization = (await organizations.findByTenant(TEST_TENANT_ID)).unwrap();
+    expectOk(organization.changeField(ids.orgPlan, { label: 'Plan', options: [{ value: 'basic', label: 'Básico' }] }, ctx())); // a change that raced the request
+    expectOk(await organizations.save(organization));
+    await expect(execute()).rejects.toMatchObject({ name: 'PermanentHandlerError', code: 'CUSTOM_FIELD_UNIFICATION_INELIGIBLE' });
+    const catalog = (await catalogs.findByProduct(PRODUCT)).unwrap();
+    expect(catalog.field(ids.local)).toMatchObject({ archived: false, unifyingInto: ids.orgPlan });
+    expect(catalog.field(ids.local)?.mergedInto).toBeUndefined();
+    expect(automations.rules.get(PRODUCT)).toEqual([[ids.local], ['other']]);
+    expect(tickets.merges.size).toBe(0);
+    expect(await unification()).toMatchObject({ status: 'RUNNING', step: 'TICKETS' });
+    expect(logger.errors.map((l) => [l.event, l.fields])).toEqual([['custom_field_unification_ineligible', { tenantId: TEST_TENANT_ID, unificationId: ids.unification, productId: PRODUCT, fieldId: ids.orgPlan, localFieldId: ids.local, key: 'Plan', reason: 'OPTIONS' }]]);
+  });
+
+  it('checks again, inside the unit of work that completes, that no ticket holds the old id, and passes again when one does', async () => {
+    const countHolding = tickets.countHolding.bind(tickets);
+    let late = false;
+    tickets.countHolding = async (fieldId) => {
+      // A ticket written with the old id after the last empty batch, before the completion commits.
+      if (!late && (await unification()).step === 'FINAL_PASS' && (await countHolding(fieldId)) === 0) {
+        late = true;
+        tickets.hold('late', [{ fieldId: ids.local, key: 'plan', value: 'pro' }]);
+      }
+      return countHolding(fieldId);
+    };
+    expect(await execute()).toBe('DONE');
+    expect(late).toBe(true);
+    expect(await countHolding(ids.local)).toBe(0);
+    expect(await unification()).toMatchObject({ status: 'COMPLETED', rewritten: { tickets: 6 } });
   });
 
   it('logs ids, the key, counts and the tenant only, never a value (golden rule 7)', async () => {

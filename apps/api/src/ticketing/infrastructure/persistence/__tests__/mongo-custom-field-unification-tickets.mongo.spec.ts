@@ -1,12 +1,22 @@
 import { ticketingEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { InMemoryCustomFieldCatalogRepository } from '../../../../../test/in-memory/in-memory-custom-field-catalog.repository.js';
+import { InMemoryCustomFieldUnificationAutomations } from '../../../../../test/in-memory/in-memory-custom-field-unification-stores.js';
+import { InMemoryCustomFieldUnificationRepository } from '../../../../../test/in-memory/in-memory-custom-field-unification.repository.js';
+import { InMemoryOrganizationCustomFieldCatalogRepository } from '../../../../../test/in-memory/in-memory-organization-custom-field-catalog.repository.js';
+import { InMemoryTopicTreeRepository } from '../../../../../test/in-memory/in-memory-topic-tree.repository.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { expectOk } from '../../../../../test/support/result.js';
 import { contextOfCurrentTenant, inTenant, OTHER_TENANT_ID, scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { RunCustomFieldUnification } from '../../../../products/application/custom-field-unification-run.js';
+import { CustomFieldCatalog } from '../../../../products/domain/custom-field-catalog.js';
+import { CustomFieldUnification } from '../../../../products/domain/custom-field-unification.js';
+import { OrganizationCustomFieldCatalog } from '../../../../products/domain/organization-custom-field-catalog.js';
 import { AggregateWriter } from '../../../../shared/infrastructure/persistence/aggregate-writer.js';
 import { EventSchemaRegistry } from '../../../../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoTransactionRunner } from '../../../../shared/infrastructure/persistence/mongo-transaction-runner.js';
@@ -20,6 +30,8 @@ import { Err, Ok } from '../../../../shared/kernel/result.js';
 import { Ticket } from '../../../domain/ticket.js';
 import type { TicketCustomFieldValue } from '../../../domain/ticket-custom-fields.js';
 import { TicketNumber } from '../../../domain/ticket-number.js';
+import { CustomFieldMergeSchema } from '../custom-field-merge.schema.js';
+import type { CustomFieldMergeDoc } from '../custom-field-merge.schema.js';
 import { MongoCustomFieldUnificationTickets } from '../mongo-custom-field-unification-tickets.js';
 import { MongoTicketRepository } from '../mongo-ticket.repository.js';
 import { TicketSchema } from '../ticket.schema.js';
@@ -45,7 +57,9 @@ describe('MongoCustomFieldUnificationTickets (ADR-0120 §5 «Unificar»)', () =>
   let db: TestDatabase;
   let tickets: Model<TicketDoc>;
   let outbox: Model<OutboxDoc>;
+  let merges: Model<CustomFieldMergeDoc>;
   let repository: MongoTicketRepository;
+  let unmerged: MongoTicketRepository;
   let runner: MongoTransactionRunner;
   let store: MongoCustomFieldUnificationTickets;
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
@@ -56,18 +70,21 @@ describe('MongoCustomFieldUnificationTickets (ADR-0120 §5 «Unificar»)', () =>
     db = await openTestDatabase();
     tickets = db.connection.model<TicketDoc>('Ticket', TicketSchema);
     outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
-    await Promise.all([tickets.init(), outbox.init()]);
+    merges = db.connection.model<CustomFieldMergeDoc>('CustomFieldMerge', CustomFieldMergeSchema);
+    await Promise.all([tickets.init(), outbox.init(), merges.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(ticketingEventSchemas)) schemas.register(type, schema);
     runner = new MongoTransactionRunner(db.connection);
-    repository = new MongoTicketRepository(scoped(tickets), new AggregateWriter(runner, outbox, new OutboxMapper(schemas)));
-    store = new MongoCustomFieldUnificationTickets(scoped(tickets));
+    const writer = new AggregateWriter(runner, outbox, new OutboxMapper(schemas));
+    repository = new MongoTicketRepository(scoped(tickets), writer, scoped(merges));
+    unmerged = new MongoTicketRepository(scoped(tickets), writer); // a save that read the merges before the switch committed
+    store = new MongoCustomFieldUnificationTickets(scoped(tickets), scoped(merges));
   });
   afterAll(async () => {
     await db.close();
   });
   beforeEach(async () => {
-    await Promise.all([tickets.deleteMany({}), outbox.deleteMany({})]);
+    await Promise.all([tickets.deleteMany({}), outbox.deleteMany({}), merges.deleteMany({})]);
   });
 
   const aTicketWith = async (values: readonly TicketCustomFieldValue[]): Promise<string> => {
@@ -90,7 +107,7 @@ describe('MongoCustomFieldUnificationTickets (ADR-0120 §5 «Unificar»)', () =>
       ),
     );
     const ticket = Ticket.fromSnapshot({ ...opened.toSnapshot(), version: 0, customFields: values.map((v) => ({ ...v })) });
-    expectOk(await repository.save(ticket));
+    expectOk(await unmerged.save(ticket));
     return ticket.id;
   };
   const valuesOf = async (id: string): Promise<readonly TicketCustomFieldValue[]> => (await repository.findById(id)).unwrap().toSnapshot().customFields;
@@ -138,7 +155,7 @@ describe('MongoCustomFieldUnificationTickets (ADR-0120 §5 «Unificar»)', () =>
     expect(await store.rewriteBatch(RENAME, 10)).toBe(1);
     // An agent's save that loaded the ticket before the pass writes the old id back (the rewrite does not bump the version, so it succeeds).
     const edited = Ticket.fromSnapshot({ ...stale.toSnapshot(), customFields: [plan('basic', 'Básico')] });
-    expectOk(await repository.save(edited));
+    expectOk(await unmerged.save(edited));
     expect(await store.countHolding(LOCAL_PLAN)).toBe(1);
     expect(await store.rewriteBatch(RENAME, 10)).toBe(1);
     expect(await valuesOf(id)).toEqual([{ ...plan('basic', 'Básico'), fieldId: ORG_PLAN, key: 'Plan' }]);
@@ -149,18 +166,89 @@ describe('MongoCustomFieldUnificationTickets (ADR-0120 §5 «Unificar»)', () =>
     const scopedTickets = scoped(tickets);
     const findOne = vi.spyOn(scopedTickets, 'findOne');
     const driverCount = vi.spyOn(scopedTickets.driver, 'countDocuments');
-    expect(await new MongoCustomFieldUnificationTickets(scopedTickets).holdsValueOutside(LOCAL_PLAN, 'SELECT', ['basic'])).toBe(true);
+    expect(await new MongoCustomFieldUnificationTickets(scopedTickets, scoped(merges)).holdsValueOutside(LOCAL_PLAN, 'SELECT', ['basic'])).toBe(true);
     expect(driverCount).not.toHaveBeenCalled();
     expect(findOne).toHaveBeenCalledTimes(1);
     expect(findOne.mock.calls[0]?.[1]).toMatchObject({ projection: { _id: 1 } });
     expect(JSON.stringify(await findOne.mock.results[0]?.value)).not.toContain(CANARY_TEXT);
   });
 
+  it('stores a stale save after the switch under the organization field and its key, keeping the edit and its label (a save that loaded the ticket before the pass)', async () => {
+    const id = await aTicketWith([other, plan('pro')]);
+    const stale = (await repository.findById(id)).unwrap();
+    expect(await store.rewriteBatch(RENAME, 10)).toBe(1);
+    await store.recordMerge(RENAME);
+    await store.recordMerge(RENAME); // idempotent
+    expectOk(await repository.save(Ticket.fromSnapshot({ ...stale.toSnapshot(), customFields: [other, plan('basic', 'Básico')] })));
+    expect(await valuesOf(id)).toEqual([other, { ...plan('basic', 'Básico'), fieldId: ORG_PLAN, key: 'Plan' }]);
+    expect(await store.countHolding(LOCAL_PLAN)).toBe(0);
+  });
+
+  it('stores the text of a stale TEXT value under `pii` with the organization field too, so the ticket still reads', async () => {
+    const id = await aTicketWith([notes]);
+    const stale = (await repository.findById(id)).unwrap();
+    const rewrite = { from: LOCAL_NOTES, to: ORG_NOTES, key: 'notes' };
+    expect(await store.rewriteBatch(rewrite, 10)).toBe(1);
+    await store.recordMerge(rewrite);
+    expectOk(await repository.save(stale));
+    expect(await valuesOf(id)).toEqual([{ ...notes, fieldId: ORG_NOTES }]);
+    expect(await tickets.collection.countDocuments({ 'pii.customFieldTexts.fieldId': toBinary(LOCAL_NOTES) })).toBe(0);
+  });
+
+  it('keeps a value of the old id as it is when the ticket already holds the organization field: never two values of one field', async () => {
+    const id = await aTicketWith([plan('pro'), { ...plan('basic', 'Básico'), fieldId: ORG_PLAN, key: 'Plan' }]);
+    await store.recordMerge(RENAME);
+    expectOk(await repository.save((await repository.findById(id)).unwrap()));
+    expect((await valuesOf(id)).map((v) => v.fieldId)).toEqual([LOCAL_PLAN, ORG_PLAN]);
+  });
+
+  it('maps the merges of the tenant of the work in progress only (ADR-0030)', async () => {
+    const id = await aTicketWith([plan('pro')]);
+    await inTenant(OTHER_TENANT_ID, () => store.recordMerge(RENAME));
+    expectOk(await repository.save((await repository.findById(id)).unwrap()));
+    expect((await valuesOf(id))[0]?.fieldId).toBe(LOCAL_PLAN);
+  });
+
+  it('completes a unification only when, inside the unit of work that completes, no ticket holds the old id (a save between the last empty batch and the completion)', async () => {
+    const organizations = new InMemoryOrganizationCustomFieldCatalogRepository();
+    const catalogs = new InMemoryCustomFieldCatalogRepository();
+    const unifications = new InMemoryCustomFieldUnificationRepository();
+    const organization = expectOk(OrganizationCustomFieldCatalog.open(TEST_TENANT_ID));
+    const orgPlan = expectOk(organization.addField({ key: 'Plan', label: 'Plan', type: 'SELECT', options: [{ value: 'basic', label: 'Básico' }, { value: 'pro', label: 'Pro' }] }, system()));
+    expectOk(await organizations.save(organization));
+    const catalog = expectOk(CustomFieldCatalog.open(PRODUCT));
+    const local = expectOk(catalog.addField({ key: 'plan', label: 'Plan', type: 'SELECT', options: [{ value: 'pro', label: 'Pro' }] }, system()));
+    expectOk(catalog.startUnification(local, organization.field(orgPlan) as never, system()));
+    expectOk(await catalogs.save(catalog));
+    const value = (v: string): TicketCustomFieldValue => ({ fieldId: local, key: 'plan', type: 'SELECT', fill: 'MANUAL', value: v, label: 'Pro' });
+    await aTicketWith([value('pro')]);
+    const unification = CustomFieldUnification.start({ productId: PRODUCT, localFieldId: local, organizationFieldId: orgPlan, key: 'Plan', tickets: 1 }, system());
+    expectOk(await unifications.save(unification));
+    let late: string | undefined;
+    const racing = new MongoCustomFieldUnificationTickets(scoped(tickets), scoped(merges));
+    const rewriteBatch = racing.rewriteBatch.bind(racing);
+    racing.rewriteBatch = async (rewrite, limit) => {
+      const count = await rewriteBatch(rewrite, limit);
+      // The last pass found none; a save that read the merges before the switch committed lands now, with the old id, before the completion.
+      if (count === 0 && late === undefined && (await unifications.findById(unification.id)).unwrap().step === 'FINAL_PASS') late = await aTicketWith([value('pro')]);
+      return count;
+    };
+    const run = new RunCustomFieldUnification({
+      unifications, catalogs, organizations, trees: new InMemoryTopicTreeRepository(), tickets: racing, automations: new InMemoryCustomFieldUnificationAutomations(),
+      unitOfWork: runner, contexts, logger: new FakeAppLogger(),
+    });
+    expect(await run.execute({ tenantId: TEST_TENANT_ID, unificationId: unification.id })).toBe('DONE');
+    expect(late).toBeDefined();
+    expect(await store.countHolding(local)).toBe(0);
+    expect((await valuesOf(late as string))[0]).toMatchObject({ fieldId: orgPlan, key: 'Plan', value: 'pro' });
+    expect((await unifications.findById(unification.id)).unwrap().toSnapshot()).toMatchObject({ status: 'COMPLETED', rewritten: { tickets: 2 } });
+  });
+
   it('reads only ticket ids to rewrite them: no value reaches the process', async () => {
     await aTicketWith([notes]);
     const scopedTickets = scoped(tickets);
     const find = vi.spyOn(scopedTickets, 'find');
-    await new MongoCustomFieldUnificationTickets(scopedTickets).rewriteBatch({ from: LOCAL_NOTES, to: ORG_NOTES, key: 'notes' }, 10);
+    await new MongoCustomFieldUnificationTickets(scopedTickets, scoped(merges)).rewriteBatch({ from: LOCAL_NOTES, to: ORG_NOTES, key: 'notes' }, 10);
     expect(find).toHaveBeenCalledTimes(1);
     expect(find.mock.calls[0]?.[1]).toMatchObject({ projection: { _id: 1 } });
     expect(JSON.stringify(await find.mock.results[0]?.value)).not.toContain(CANARY_TEXT);
