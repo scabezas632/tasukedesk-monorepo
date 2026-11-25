@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { McpClientId } from '../../../installation/application/mcp-client.js';
 import { NO_MCP_CONTENT } from '../../../shared/kernel/mcp-content.js';
 import type { McpContentFlags } from '../../../shared/kernel/mcp-content.js';
-import { McpContentAccess } from '../mcp-content-access.js';
+import { MCP_CONTENT_SWITCH_READS_AT_ONCE, McpContentAccess } from '../mcp-content-access.js';
 import type { McpClientContentPermissions, ProductMcpContentSwitches } from '../ports/mcp-content-permissions.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
@@ -22,13 +22,18 @@ class FakeProductSwitches implements ProductMcpContentSwitches {
   /** The most reads that were open at once. */
   inFlight = 0;
   private open = 0;
-  constructor(private readonly on: Record<string, McpContentFlags>) {}
+  constructor(
+    private readonly on: Record<string, McpContentFlags>,
+    /** The products whose read fails. */
+    private readonly failing: readonly string[] = [],
+  ) {}
   async contentOf(productId: string): Promise<McpContentFlags> {
     this.asked.push(productId);
     this.open += 1;
     this.inFlight = Math.max(this.inFlight, this.open);
     await Promise.resolve();
     this.open -= 1;
+    if (this.failing.includes(productId)) throw new Error('the products context did not answer');
     return this.on[productId] ?? NO_MCP_CONTENT;
   }
 }
@@ -91,7 +96,7 @@ describe('which kinds of ticket content an MCP client may receive for a product'
       expect(await some.kindsInAnyOf('claude', [])).toEqual([]);
     });
 
-    it('asks each product once, all of them together, and none while the client has no permission', async () => {
+    it('asks each product once, a batch of them together, and none while the client has no permission', async () => {
       const products = new FakeProductSwitches({ [PRODUCT]: { ...NO_MCP_CONTENT, conversation: true }, [OTHER]: { ...NO_MCP_CONTENT, conversation: true } });
       const one = new McpContentAccess(new FakeClientPermissions({ claude: { ...NO_MCP_CONTENT, conversation: true } }), products);
 
@@ -100,6 +105,29 @@ describe('which kinds of ticket content an MCP client may receive for a product'
       expect(products.inFlight).toBe(3); // asked in parallel, not one after the other
       expect(await new McpContentAccess(new FakeClientPermissions({}), products).kindsInAnyOf('claude', [OTHER])).toEqual([]);
       expect(products.asked).toEqual([PRODUCT, OTHER, THIRD]);
+    });
+
+    const many = (n: number): string[] => Array.from({ length: n }, (_, i) => `00000000-0000-7000-8000-${String(100 + i).padStart(12, '0')}`);
+
+    it('asks the products in small batches, never all of them at once, and stops once every kind the client may receive was found', async () => {
+      const products = many(12);
+      const late = new FakeProductSwitches({ [products[11] as string]: { ...NO_MCP_CONTENT, conversation: true } });
+      const early = new FakeProductSwitches({ [products[1] as string]: { ...NO_MCP_CONTENT, conversation: true } });
+      const client = new FakeClientPermissions({ claude: { ...NO_MCP_CONTENT, conversation: true } });
+
+      expect(await new McpContentAccess(client, late).kindsInAnyOf('claude', products)).toEqual(['conversation']);
+      expect(late.asked).toEqual(products);
+      expect(late.inFlight).toBe(MCP_CONTENT_SWITCH_READS_AT_ONCE);
+      expect(await new McpContentAccess(client, early).kindsInAnyOf('claude', products)).toEqual(['conversation']);
+      expect(early.asked).toEqual(products.slice(0, MCP_CONTENT_SWITCH_READS_AT_ONCE));
+    });
+
+    it('counts a product whose switches cannot be read as off: the listing still answers for the others', async () => {
+      const products = new FakeProductSwitches({ [OTHER]: { ...NO_MCP_CONTENT, internalNotes: true }, [PRODUCT]: { ...NO_MCP_CONTENT, conversation: true, internalNotes: true } }, [PRODUCT]);
+      const one = new McpContentAccess(new FakeClientPermissions({ claude: { ...NO_MCP_CONTENT, conversation: true, internalNotes: true } }), products);
+
+      expect(await one.kindsInAnyOf('claude', [PRODUCT, OTHER])).toEqual(['internalNotes']);
+      expect(await one.kindsInAnyOf('claude', [PRODUCT])).toEqual([]);
     });
   });
 });

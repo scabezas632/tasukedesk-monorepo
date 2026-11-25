@@ -202,6 +202,16 @@ function cleanEmailDetails(details: EmailDetailsInput, body: string, attachmentI
 }
 
 /** ADR-0073 §2: a whole offset inside the body, before the quote when there is one; anything else is no signature. */
+/**
+ * ADR-0073 §2, ADR-0104 §4 (1): the one rule every cut of a customer's text follows: the body before the first of these positions, with the blanks before it;
+ * the whole body without one. A position that cannot be trusted (not a whole number, negative or past the end of the body) cuts the whole text: fail closed, so a
+ * damaged position never lets the signature or the quoted history leave.
+ */
+function bodyBeforeCuts(body: string, cuts: readonly (number | null)[]): string {
+  const at = cuts.filter((cut): cut is number => cut !== null).map((cut) => (Number.isSafeInteger(cut) && cut >= 0 && cut <= body.length ? cut : 0));
+  return at.length === 0 ? body : body.slice(0, Math.min(...at)).trimEnd();
+}
+
 function signatureStartOf(signatureStart: number | null | undefined, quoteStart: number | null, body: string): number | null {
   if (signatureStart === undefined || signatureStart === null || !Number.isSafeInteger(signatureStart) || signatureStart < 0 || signatureStart >= body.length) return null;
   return quoteStart !== null && signatureStart >= quoteStart ? null : signatureStart;
@@ -725,8 +735,7 @@ export class Message extends AggregateRoot<string> {
    * blanks before the cut. The whole body, as it is, when no signature was detected (a message of another channel never has one).
    */
   textWithoutSignature(): string {
-    const signatureStart = this.state.email?.signatureStart ?? null;
-    return signatureStart === null ? this.state.body : this.state.body.slice(0, signatureStart).trimEnd();
+    return bodyBeforeCuts(this.state.body, [this.state.email?.signatureStart ?? null]);
   }
 
   /**
@@ -734,8 +743,7 @@ export class Message extends AggregateRoot<string> {
    * before the cut. The whole body when neither was detected (a message of another channel never has them). PERSONAL DATA, like the body.
    */
   textWithoutQuoteOrSignature(): string {
-    const cuts = [this.state.email?.signatureStart ?? null, this.state.email?.quoteStart ?? null].filter((at): at is number => at !== null);
-    return cuts.length === 0 ? this.state.body : this.state.body.slice(0, Math.min(...cuts)).trimEnd();
+    return bodyBeforeCuts(this.state.body, [this.state.email?.signatureStart ?? null, this.state.email?.quoteStart ?? null]);
   }
 
   /** The files of the message (ADR-0049), in the order they were given. */

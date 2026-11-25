@@ -1,7 +1,10 @@
 import type { McpClientId } from '../../installation/application/mcp-client.js';
-import { MCP_CONTENT_KINDS } from '../../shared/kernel/mcp-content.js';
-import type { McpContentKind } from '../../shared/kernel/mcp-content.js';
+import { MCP_CONTENT_KINDS, NO_MCP_CONTENT } from '../../shared/kernel/mcp-content.js';
+import type { McpContentFlags, McpContentKind } from '../../shared/kernel/mcp-content.js';
 import type { McpClientContentPermissions, ProductMcpContentSwitches } from './ports/mcp-content-permissions.js';
+
+/** How many products' switches `kindsInAnyOf` reads at once: an agent has a handful of products, a tenant administrator may have many. */
+export const MCP_CONTENT_SWITCH_READS_AT_ONCE = 5;
 
 /**
  * ADR-0104 §2, §7: which kinds of ticket content a client may receive for a ticket of a product: a kind only with its TWO keys on, the client's permission in
@@ -29,13 +32,20 @@ export class McpContentAccess {
 
   /**
    * ADR-0104 §5, «Visibilidad en tools/list»: the kinds the client may receive that at least one of these products (the agent's) turned on, in the order of
-   * `MCP_CONTENT_KINDS`. Each product is asked once, all of them in parallel (an agent has a handful); none while the client may receive no kind.
+   * `MCP_CONTENT_KINDS`. Each product is asked at most once, `MCP_CONTENT_SWITCH_READS_AT_ONCE` at a time, and no more once every kind the client may receive was
+   * found; none while the client may receive no kind. A product whose switches cannot be read counts as off: the listing never fails for one product, and an
+   * unreadable switch never lists a tool (fail closed). The call itself reads its own product's switches again (`kindsFor`).
    */
   async kindsInAnyOf(client: McpClientId, productIds: readonly string[]): Promise<readonly McpContentKind[]> {
     const allowed = await this.clients.contentAllowed(client);
     const wanted = MCP_CONTENT_KINDS.filter((kind) => allowed[kind]);
-    if (wanted.length === 0) return [];
-    const switches = await Promise.all([...new Set(productIds)].map((productId) => this.products.contentOf(productId)));
-    return wanted.filter((kind) => switches.some((on) => on[kind]));
+    const found = new Set<McpContentKind>();
+    const products = [...new Set(productIds)];
+    for (let start = 0; start < products.length && found.size < wanted.length; start += MCP_CONTENT_SWITCH_READS_AT_ONCE) {
+      const batch = products.slice(start, start + MCP_CONTENT_SWITCH_READS_AT_ONCE);
+      const switches = await Promise.all(batch.map((productId) => this.products.contentOf(productId).catch((): McpContentFlags => NO_MCP_CONTENT)));
+      for (const kind of wanted) if (switches.some((on) => on[kind])) found.add(kind);
+    }
+    return wanted.filter((kind) => found.has(kind));
   }
 }

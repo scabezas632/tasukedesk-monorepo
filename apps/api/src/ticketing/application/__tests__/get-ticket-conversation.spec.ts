@@ -1,14 +1,25 @@
 import { describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { FakeStatusDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
+import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { StatusCategory } from '../../../shared/kernel/status-category.js';
+import { Ticket } from '../../domain/ticket.js';
+import { TicketNumber } from '../../domain/ticket-number.js';
+import { GetTicket } from '../get-ticket.js';
+import { TicketAccessPolicy } from '../ticket-access.policy.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
 import { Message } from '../../domain/message.js';
-import type { StoredMessageSnapshot } from '../../domain/message.js';
+import type { EmailDetails, StoredMessageSnapshot } from '../../domain/message.js';
 import type { MessageVisibility } from '../../domain/ticket-vocabulary.js';
 import { TicketNotFoundError } from '../../domain/ticketing.errors.js';
-import type { AgentTicketView, AttachmentView, GetTicketQuery, TicketView } from '../get-ticket.js';
+import type { AgentTicketView, AttachmentView, GetTicketQuery, TicketRead, TicketView } from '../get-ticket.js';
 import { GetTicketConversation } from '../get-ticket-conversation.js';
 import type { TicketConversationLimits } from '../get-ticket-conversation.js';
 import type { TicketTexts } from '../ports/ticket-texts.reader.js';
@@ -55,10 +66,13 @@ function viewOf(messages: readonly Message[], files: Record<string, AttachmentVi
 
 class FakeTickets {
   readonly asked: GetTicketQuery[] = [];
-  constructor(private readonly answer: Result<TicketView, TicketNotFoundError>) {}
-  execute(query: GetTicketQuery): Promise<Result<TicketView, TicketNotFoundError>> {
+  constructor(
+    private readonly answer: Result<TicketView, TicketNotFoundError>,
+    private readonly thread: readonly Message[],
+  ) {}
+  readWithThread(query: GetTicketQuery): Promise<Result<TicketRead, TicketNotFoundError>> {
     this.asked.push(query);
-    return Promise.resolve(this.answer);
+    return Promise.resolve(this.answer.isErr() ? Err(this.answer.unwrapErr()) : Ok({ view: this.answer.unwrap(), thread: this.thread }));
   }
 }
 
@@ -68,8 +82,8 @@ const texts: TicketTexts = {
 };
 
 function useCase(messages: readonly Message[], options: { files?: Record<string, AttachmentView[]>; answer?: Result<TicketView, TicketNotFoundError> } = {}) {
-  const tickets = new FakeTickets(options.answer ?? Ok(viewOf(messages, options.files)));
-  // No store of messages: the texts come from the same read of the thread as the timeline and its count, so they can never drift apart.
+  const tickets = new FakeTickets(options.answer ?? Ok(viewOf(messages, options.files)), messages);
+  // No store of messages: the texts come from the stored messages of the same read as the timeline and its count, so they can never drift apart.
   const conversation = new GetTicketConversation({ tickets, texts, limits: LIMITS });
   return { tickets, conversation };
 }
@@ -190,5 +204,66 @@ describe('GetTicketConversation', () => {
     expectErr(await useCase([], { answer: Err(new TicketNotFoundError()) }).conversation.execute({ actor: agent, ticketId: TICKET, visibilitiesFor }), TicketNotFoundError);
     expectErr(await useCase([aMessage(1)]).conversation.execute({ actor: customer, ticketId: TICKET, visibilitiesFor }), TicketNotFoundError);
     expect(asked).toEqual([]);
+  });
+});
+
+/**
+ * R1 of the slice 3 review: the cut of the quote and the signature takes its positions from the stored message itself, the same source as every other
+ * integration's text (`TicketTexts.messageText`), never from what the panel's view chose to show of it.
+ */
+describe('GetTicketConversation over the panel\'s own read', () => {
+  const TEAM = '00000000-0000-7000-8000-0000000000d1';
+  const STATUS = '00000000-0000-7000-8000-0000000000d2';
+  const signed = 'Sigue sin funcionar\n\n-- \nJane Canary\n+56 9 1234 5678';
+  const emailOf = (cuts: { quoteStart?: number | null; signatureStart?: number | null }): EmailDetails =>
+    ({ messageId: 'x@y', senderAuthenticated: true, quoteStart: cuts.quoteStart ?? null, truncated: false, rejectedAttachments: [], signatureStart: cuts.signatureStart ?? null, inlineImages: [] });
+  const productAgent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: AGENT, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [TEAM] };
+
+  async function overGetTicket(thread: readonly Message[]) {
+    const contexts = new DefaultDomainContextFactory(new FakeClock(at(0)), new FakeIdGenerator());
+    const tickets = new InMemoryTicketRepository();
+    const messages = new InMemoryMessageRepository();
+    const statuses = new FakeStatusDirectory();
+    statuses.set(PRODUCT, STATUS, StatusCategory.OPEN);
+    const opened = expectOk(
+      Ticket.open(
+        {
+          number: expectOk(TicketNumber.of('BIL', 7)), productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 1, source: 'EMAIL', priority: 'NORMAL', topicId: null,
+          contactId: CONTACT, contact: { displayName: 'Jane', email: EMAIL, companyId: null }, firstMessageId: idOf(500), firstMessageBody: 'hello', subject: 'Help',
+        },
+        contexts.create({ actor: customer }),
+      ),
+    );
+    expectOk(await tickets.save(opened));
+    for (const message of thread) expectOk(await messages.save(Message.fromSnapshot({ ...message.toSnapshot(), ticketId: opened.id })));
+    const conversation = new GetTicketConversation({ tickets: new GetTicket(tickets, messages, statuses, new TicketAccessPolicy()), texts, limits: { ...LIMITS, textLength: 500 } });
+    return { conversation, ticketId: opened.id };
+  }
+
+  it('cuts a customer e-mail at its stored signature and quote: the phone in the signature and the quoted history never leave', async () => {
+    const body = `${signed}\n\nEl lun ${EMAIL} escribió:\n> +56 9 8765 4321`;
+    const { conversation, ticketId } = await overGetTicket([aMessage(1, { body, email: emailOf({ signatureStart: signed.indexOf('-- '), quoteStart: signed.length + 2 }) })]);
+
+    const view = expectOk(await conversation.execute({ actor: productAgent, ticketId, visibilitiesFor: both }));
+
+    expect(view.messages.map((message) => message.text)).toEqual(['Sigue sin funcionar']);
+    expect(JSON.stringify(view)).not.toMatch(/\+56|Jane Canary|jane\.canary/u);
+  });
+
+  it('cuts by the stored positions even where the panel\'s view shows no e-mail details (a message not written by the customer)', async () => {
+    const reply = aMessage(1, { author: { type: 'AGENT', id: AGENT }, body: signed, email: emailOf({ signatureStart: signed.indexOf('-- ') }) });
+    const { conversation, ticketId } = await overGetTicket([reply]);
+
+    const view = expectOk(await conversation.execute({ actor: productAgent, ticketId, visibilitiesFor: both }));
+
+    expect(view.messages.map((message) => message.text)).toEqual(['Sigue sin funcionar']);
+  });
+
+  it('cuts the whole text when a stored position cannot be trusted, never less', async () => {
+    const { conversation, ticketId } = await overGetTicket([aMessage(1, { body: signed, email: emailOf({ signatureStart: -3 }) })]);
+
+    const view = expectOk(await conversation.execute({ actor: productAgent, ticketId, visibilitiesFor: both }));
+
+    expect(view.messages.map((message) => message.text)).toEqual(['']);
   });
 });

@@ -221,6 +221,12 @@ export interface AgentReplyView {
 
 export type TicketView = CustomerTicketView | AgentTicketView;
 
+/** `GetTicket.readWithThread`: the view and the stored messages it was built from, in the same order (the customer's, only their PUBLIC ones). PERSONAL DATA. */
+export interface TicketRead {
+  readonly view: TicketView;
+  readonly thread: readonly Message[];
+}
+
 /**
  * Reads a ticket for whoever may see it (policy): the customer who owns it (golden rule 2: only PUBLIC messages, asked for at the
  * query, so the store never hands over an internal note for it) or an agent of the product that sees it. Anybody else, and a
@@ -256,24 +262,33 @@ export class GetTicket {
   ) {}
 
   async execute(query: GetTicketQuery): Promise<Result<TicketView, TicketNotFoundError>> {
+    const read = await this.readWithThread(query);
+    return read.isErr() ? Err(read.unwrapErr()) : Ok(read.unwrap().view);
+  }
+
+  /**
+   * The same read, with the stored messages the view was built from (`TicketRead`), for a caller inside the API that takes their texts from the same read: the
+   * stored message is the one source of where a customer's quote and signature start (ADR-0104 §4), which the view shows only for the customer's own e-mails.
+   */
+  async readWithThread(query: GetTicketQuery): Promise<Result<TicketRead, TicketNotFoundError>> {
     const loaded = await loadTicket(this.tickets, query.ticketId);
     if (loaded.isErr()) return loaded;
     const ticket = loaded.unwrap();
     const viewer = await this.readerOf(await withGroupMembers(this.groups, query.actor), ticket);
     if (viewer.isNone()) return Err(new TicketNotFoundError());
     if (viewer.unwrap() === 'CONTACT') {
-      const view = await this.customerView(ticket, query.hostOptions ?? {});
-      return view === undefined ? Err(new TicketNotFoundError()) : Ok(view);
+      const read = await this.customerView(ticket, query.hostOptions ?? {});
+      return read === undefined ? Err(new TicketNotFoundError()) : Ok(read);
     }
-    const view = await this.agentView(ticket, query.actor);
+    const { view, thread } = await this.agentView(ticket, query.actor);
     const reader = viewer.unwrap();
     // ADR-0063 §7: the current assignee outside the owner team works the ticket; derived from the ticket now, never stored.
     const assignee = reader !== 'AGENT' && this.access.workerOf(query.actor, ticket).isSome();
     // ADR-0121 §5: a VIEWER reads as a product agent (or a specialist) and works nothing of it, not even as its assignee.
     const readOnly = reader !== 'AGENT' && this.access.readsOnly(query.actor, ticket) ? ({ readOnlyAccess: true } as const) : {};
-    if (reader === 'SPECIALIST') return Ok(assignee ? { ...view, escalationAccess: true, assigneeAccess: true } : { ...view, escalationAccess: true, ...readOnly });
-    if (reader !== 'PRODUCT_AGENT') return Ok(view);
-    return Ok(assignee ? { ...view, assigneeAccess: true } : { ...view, productAccess: true, ...readOnly });
+    if (reader === 'SPECIALIST') return Ok({ view: assignee ? { ...view, escalationAccess: true, assigneeAccess: true } : { ...view, escalationAccess: true, ...readOnly }, thread });
+    if (reader !== 'PRODUCT_AGENT') return Ok({ view, thread });
+    return Ok({ view: assignee ? { ...view, assigneeAccess: true } : { ...view, productAccess: true, ...readOnly }, thread });
   }
 
   /**
@@ -285,7 +300,7 @@ export class GetTicket {
   }
 
   /** `undefined` for a ticket without the category of a status (in triage): the policy never shows one to a customer, and if it did, it is "not found" (ADR-0043). */
-  private async customerView(ticket: Ticket, hostOptions: Readonly<Record<string, readonly HostFieldOption[]>>): Promise<CustomerTicketView | undefined> {
+  private async customerView(ticket: Ticket, hostOptions: Readonly<Record<string, readonly HostFieldOption[]>>): Promise<{ view: CustomerTicketView; thread: readonly Message[] } | undefined> {
     const [thread, category] = await Promise.all([this.messages.findCustomerVisibleByTicket(ticket.id), categoryOfTicket(this.statuses, ticket)]);
     const snapshot = ticket.toSnapshot();
     const place = snapshot.state.type === 'DISCARDED' ? (snapshot.state.previous ?? undefined) : snapshot.state.type === 'PRODUCT' ? { statusId: snapshot.state.statusId, statusCategory: category } : undefined;
@@ -294,7 +309,7 @@ export class GetTicket {
     const statusCategory = customerStatusCategoryOf(place.statusCategory, place.statusId, await this.statuses.escalationStatusIdsOf(snapshot.productId));
     const files = await this.filesOf(thread, 'CONTACT');
     const image = thread.some((message) => message.bodyFormat === 'MARKDOWN') ? imageLabelOf(await this.customerLanguageOf(ticket.id, snapshot.productId)) : undefined;
-    return {
+    const view: CustomerTicketView = {
       viewer: 'CONTACT',
       id: ticket.id,
       number: ticket.number,
@@ -318,6 +333,7 @@ export class GetTicket {
         };
       }),
     };
+    return { view, thread };
   }
 
   /**
@@ -374,7 +390,7 @@ export class GetTicket {
     };
   }
 
-  private async agentView(ticket: Ticket, actor: ActorRef): Promise<AgentTicketView> {
+  private async agentView(ticket: Ticket, actor: ActorRef): Promise<{ view: AgentTicketView; thread: readonly Message[] }> {
     const [thread, category] = await Promise.all([this.messages.findByTicket(ticket.id), categoryOfTicket(this.statuses, ticket)]);
     const snapshot = ticket.toSnapshot();
     // A discarded ticket is in no workflow (ADR-0024): the agent reads the place it had when it was discarded, and why and when.
@@ -392,7 +408,7 @@ export class GetTicket {
     ]);
     const origin = snapshot.origin === null ? undefined : links.link(snapshot.origin.ticketId);
     const movedTo = snapshot.state.type === 'DISCARDED' && snapshot.state.movedToTicketId !== undefined ? links.link(snapshot.state.movedToTicketId) : undefined;
-    return {
+    const view: AgentTicketView = {
       viewer: 'AGENT',
       id: snapshot.id,
       number: snapshot.number,
@@ -460,6 +476,7 @@ export class GetTicket {
         };
       }),
     };
+    return { view, thread };
   }
 
   /**

@@ -8,7 +8,6 @@ import { CUSTOMER_EMAIL_MARK } from '../../application/customer-address-redactio
 import type { EmailDetails, StoredMessageSnapshot } from '../../domain/message.js';
 import { Message } from '../../domain/message.js';
 import { Ticket } from '../../domain/ticket.js';
-import { messageTextSourceOf } from '../../application/ticket-text.js';
 import { StoreTicketTexts } from '../store-ticket-texts.js';
 
 const CONTACT = '00000000-0000-7000-8000-0000000000c9';
@@ -118,20 +117,6 @@ describe('StoreTicketTexts: the shared reader of what a person wrote on a ticket
       expect(redaction.messageText(message, { cut: 'QUOTE_OR_SIGNATURE', maxLength: 8 })).toEqual({ text: 'Hi [x] 😀', truncated: true });
       expect(redaction.messageText(message, { cut: 'QUOTE_OR_SIGNATURE', maxLength: 9 })).toEqual({ text: 'Hi [x] 😀😀', truncated: false });
     });
-  
-    it('gives the same text from the parts of a message a view already read as from the message itself, without reading it again', async () => {
-      const redaction = await run(() => texts.redactionOf([ticketId], '[x]'));
-      const messages = [
-        aMessage(ticketId, signed, { email: email({ signatureStart: signed.indexOf('-- ') }) }),
-        aMessage(ticketId, quoted, { email: email({ quoteStart: quoted.indexOf('El lun'), signatureStart: quoted.length - 1 }) }),
-        aMessage(ticketId, `La **factura** de ${CURRENT_EMAIL}`, { author: { type: 'AGENT', id: AGENT }, bodyFormat: 'MARKDOWN' }),
-      ];
 
-      for (const message of messages) {
-        for (const cut of ['QUOTE_OR_SIGNATURE', 'SIGNATURE'] as const) {
-          expect(redaction.sourceText(messageTextSourceOf(message.toSnapshot()), { cut, maxLength: 20 })).toEqual(redaction.messageText(message, { cut, maxLength: 20 }));
-        }
-      }
-    });
   });
 });

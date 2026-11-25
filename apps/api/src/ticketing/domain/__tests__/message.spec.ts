@@ -110,6 +110,37 @@ describe('Message (docs/03: public or internal; the body is personal data and ne
       expect(isAcceptableMessageBody(body)).toBe(expected);
     });
 
+    // ADR-0073 §2, ADR-0104 §4 (1): the one place the customer's text is cut; a stored position that cannot be trusted cuts more, never less (fail closed).
+    describe('cut before the signature and the quoted history', () => {
+      const signed = 'Sigue sin funcionar\n\n-- \nJane Canary\n+56 9 1234 5678';
+      const stored = (body: string, cuts: { quoteStart?: number | null; signatureStart?: number | null }): Message =>
+        Message.fromSnapshot({
+          id: FIRST, version: 0, ticketId: TICKET, visibility: 'PUBLIC', author: { type: 'CONTACT', id: CONTACT }, body, createdAt: new Date('2026-06-01T12:00:00Z'), reply: null, attachmentIds: [],
+          email: { messageId: 'x@y', senderAuthenticated: true, quoteStart: cuts.quoteStart ?? null, truncated: false, rejectedAttachments: [], signatureStart: cuts.signatureStart ?? null, inlineImages: [] },
+        });
+
+      it('cuts at the signature, and at the first of the signature and the quote, with the blanks before the cut', () => {
+        const message = stored(`${signed}\n\nEl lun escribió:\n> hola`, { signatureStart: signed.indexOf('-- '), quoteStart: signed.length + 2 });
+
+        expect(message.textWithoutSignature()).toBe('Sigue sin funcionar');
+        expect(message.textWithoutQuoteOrSignature()).toBe('Sigue sin funcionar');
+        expect(stored(signed, {}).textWithoutQuoteOrSignature()).toBe(signed);
+      });
+
+      it.each([
+        ['past the end of the body', signed.length + 5],
+        ['negative', -1],
+        ['not a whole number', 3.5],
+        ['not a number at all', Number.NaN],
+      ])('cuts the whole text when a stored position is %s: the phone in the signature never leaves', (_, at) => {
+        const message = stored(signed, { signatureStart: at });
+
+        expect(message.textWithoutSignature()).toBe('');
+        expect(message.textWithoutQuoteOrSignature()).toBe('');
+        expect(stored(signed, { quoteStart: at }).textWithoutQuoteOrSignature()).toBe('');
+      });
+    });
+
     it('never echoes the body in the error', () => {
       const error = expectErr(Message.customerMessage({ ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, body: `${SECRET_BODY}\u0000` }, ctx()), InvalidMessageDataError);
       expect(error.message).toBe('Invalid message data: body');

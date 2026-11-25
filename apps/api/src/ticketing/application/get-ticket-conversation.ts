@@ -5,9 +5,10 @@ import { DeliveryStatus } from '../domain/message.js';
 import type { MessageVisibility } from '../domain/ticket-vocabulary.js';
 import { TicketNotFoundError } from '../domain/ticketing.errors.js';
 import { CUSTOMER_EMAIL_MARK } from './customer-address-redaction.js';
-import type { AgentTicketView, AttachmentView, GetTicketQuery, TicketView } from './get-ticket.js';
+import type { Message } from '../domain/message.js';
+import type { AgentTicketView, AttachmentView, GetTicketQuery, TicketRead } from './get-ticket.js';
 import type { TicketTextRedaction, TicketTexts } from './ports/ticket-texts.reader.js';
-import { messageTextSourceOf, truncatedTo } from './ticket-text.js';
+import { truncatedTo } from './ticket-text.js';
 
 /** One message of the timeline, as an integration may hand it over (ADR-0104 §5). PERSONAL DATA: the text and the file names, never in a log or a span. */
 export interface TicketConversationMessage {
@@ -53,8 +54,11 @@ export interface GetTicketConversationQuery {
 }
 
 export interface GetTicketConversationDeps {
-  /** `GetTicket`: the panel's own read, which decides whether the actor may see the ticket and what each message is. */
-  readonly tickets: { execute(query: GetTicketQuery): Promise<Result<TicketView, TicketNotFoundError>> };
+  /**
+   * `GetTicket`: the panel's own read, which decides whether the actor may see the ticket and what each message is, with the stored messages it read, the one
+   * source of each text (ADR-0104 §4: where a customer's quote and signature start), so the timeline and its texts come from one read and never drift apart.
+   */
+  readonly tickets: { readWithThread(query: GetTicketQuery): Promise<Result<TicketRead, TicketNotFoundError>> };
   readonly texts: TicketTexts;
   readonly limits: TicketConversationLimits;
 }
@@ -80,25 +84,27 @@ export class GetTicketConversation {
 
   async execute(query: GetTicketConversationQuery): Promise<Result<TicketConversationView, TicketNotFoundError>> {
     if (query.actor.type !== 'AGENT') return Err(new TicketNotFoundError());
-    const read = await this.deps.tickets.execute({ actor: query.actor, ticketId: query.ticketId });
+    const read = await this.deps.tickets.readWithThread({ actor: query.actor, ticketId: query.ticketId });
     if (read.isErr()) return Err(new TicketNotFoundError());
-    const view = read.unwrap();
+    const { view, thread } = read.unwrap();
     if (view.viewer !== 'AGENT') return Err(new TicketNotFoundError());
     const visibilities = new Set(await query.visibilitiesFor(view.productId));
     if (visibilities.size === 0) return Err(new TicketNotFoundError());
 
     const { limits } = this.deps;
     const included = view.messages.filter((message) => visibilities.has(message.visibility) && delivered(message));
-    // One read of the thread (the panel's view) gives the messages, their texts and the count of the earlier ones, so they never drift apart.
+    // One read of the thread gives the messages, their texts and the count of the earlier ones, so they never drift apart.
     const shown = included.slice(Math.max(0, included.length - limits.messages));
+    const stored = new Map(thread.map((message) => [message.id, message]));
     const redaction = await this.deps.texts.redactionOf([view.id], CUSTOMER_EMAIL_MARK);
-    const messages = shown.map((message) => this.messageOf(message, redaction));
+    const messages = shown.map((message) => this.messageOf(message, stored.get(message.id), redaction));
     return Ok({ ticketId: view.id, productId: view.productId, number: view.number, messages, earlierMessages: included.length - shown.length });
   }
 
-  private messageOf(message: ViewMessage, redaction: TicketTextRedaction): TicketConversationMessage {
+  /** The text from the stored message alone; one the read did not give back (it never happens: the view is built from it) answers no text at all, fail closed. */
+  private messageOf(message: ViewMessage, stored: Message | undefined, redaction: TicketTextRedaction): TicketConversationMessage {
     const { limits } = this.deps;
-    const { text, truncated } = redaction.sourceText(messageTextSourceOf(message), { cut: 'QUOTE_OR_SIGNATURE', maxLength: limits.textLength });
+    const { text, truncated } = stored === undefined ? { text: '', truncated: false } : redaction.messageText(stored, { cut: 'QUOTE_OR_SIGNATURE', maxLength: limits.textLength });
     const names = this.attachmentNamesOf(message.attachments, redaction);
     return {
       visibility: message.visibility,

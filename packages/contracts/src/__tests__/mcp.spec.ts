@@ -213,6 +213,18 @@ describe('the get_ticket_conversation tool (ADR-0104 §5)', () => {
     expect(getTicketConversationToolResultSchema.safeParse({ ...result, messages: [{ ...message, text: longest, truncated: true }] }).success).toBe(true);
   });
 
+  // The use case counts its caps in characters (code points); Zod 4's `max` counts code points too (not UTF-16 units), which this pins against an upgrade.
+  it('counts the caps of a text and a file name in characters: astral characters up to the cap pass, one more does not', () => {
+    const emoji = '😀';
+    const longest = `${emoji.repeat(MCP_MESSAGE_TEXT_LENGTH)}${MCP_TEXT_CONTINUES_SUFFIX}`;
+    const parsed = (change: Record<string, unknown>) => getTicketConversationToolResultSchema.safeParse({ ...result, messages: [{ ...message, ...change }] }).success;
+
+    expect(parsed({ text: longest, truncated: true })).toBe(true);
+    expect(parsed({ text: `${emoji}${longest}`, truncated: true })).toBe(false);
+    expect(parsed({ attachments: [emoji.repeat(MCP_ATTACHMENT_NAME_LENGTH)] })).toBe(true);
+    expect(parsed({ attachments: [emoji.repeat(MCP_ATTACHMENT_NAME_LENGTH + 1)] })).toBe(false);
+  });
+
   it('answers at most the messages of the ADR', () => {
     expect(getTicketConversationToolResultSchema.safeParse({ ...result, messages: Array.from({ length: MCP_CONVERSATION_MESSAGES + 1 }, () => message) }).success).toBe(false);
   });
