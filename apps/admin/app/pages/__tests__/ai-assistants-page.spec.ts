@@ -58,6 +58,7 @@ beforeEach(() => {
       return Promise.resolve(undefined);
     }
     if (url === `/api/products/${PRODUCT}/mcp-content`) return Promise.resolve(productContent);
+    if (url === '/api/platform/products') return Promise.resolve({ items: [{ id: PRODUCT, name: 'iBuilder', prefix: 'IBU', active: true }] });
     return Promise.reject(new Error(`unexpected ${url}`));
   });
   Object.assign(globalThis, {
@@ -75,7 +76,8 @@ beforeEach(() => {
       selfHosted: ref(selfHosted),
       mcpUrl: ref('https://acme.desk.example/v1/mcp'),
       organizationPending: ref(false),
-      productList: ref([{ id: PRODUCT, name: 'iBuilder', prefix: 'IBU' }]),
+      // The organization administrator has no role in any product: the workspace lists none, the page reads the organization's catalog.
+      productList: ref([]),
     }),
     useAsyncData: (_key: string, handler: () => Promise<unknown>, options: { watch?: unknown[] } = {}) => {
       const data = ref<unknown>(null);
@@ -281,6 +283,25 @@ describe('the MCP content on «Asistentes de IA»', () => {
 
     expect(puts()).toEqual([[`/api/products/${PRODUCT}/mcp-content`, { method: 'PUT', body: { ...OFF, ticketData: true } }]]);
     expect(wrapper.get('[data-part="product-mcp-content-ticketData"] button[role="switch"]').attributes('aria-checked')).toBe('true');
+    wrapper.unmount();
+  });
+
+  it('shows a disabled client without saying it was not found', async () => {
+    const wrapper = mountClient();
+    await flushPromises();
+
+    expect(wrapper.find('[data-part="assistant-panel"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="assistant-not-found"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('names, in the enable notice of a client, the products that already have ticket content turned on', async () => {
+    productContent = { ...OFF, internalNotes: true, mayConfigure: true };
+    const wrapper = mountClient();
+    await flushPromises();
+
+    await box(wrapper).setValue(true);
+    expect(wrapper.get('[data-part="assistant-products-with-content"]').text()).toContain('iBuilder');
     wrapper.unmount();
   });
 });

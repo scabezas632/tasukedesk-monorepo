@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { McpClients } from '@tasuke/sdk';
+import type { McpClients, ProductMcpContent } from '@tasuke/sdk';
 import ConfigPage from '../../../components/config/ConfigPage.vue';
 import AiAssistantPanel from '../../../components/platform/AiAssistantPanel.vue';
 import AiAssistantContentPermissions from '../../../components/platform/AiAssistantContentPermissions.vue';
 import UiState from '../../../components/ui/UiState.vue';
 import { AI_ASSISTANTS_ADDRESS, aiAssistantText, clientsAfter, permissionsAfter } from '../../../utils/ai-assistants';
+import { contentOf, MCP_CONTENT_KINDS } from '../../../utils/mcp-content';
 import type { McpContentKind } from '../../../utils/mcp-content';
 import { platformScreenState } from '../../../utils/platform-screen';
 import { problemCode, problemMessageKey } from '../../../utils/problem';
@@ -31,6 +32,20 @@ const entitled = computed(() => agent.value?.platformAdmin === true);
 
 const clients = useAsyncData('mcp-clients', () => (entitled.value ? api<McpClients>('/api/mcp-clients') : Promise.resolve(null)), { watch: [entitled] });
 const standing = computed(() => clients.data.value?.catalog.find((entry) => entry.client === client.value));
+/**
+ * ADR-0104 §8: the products of the organization that already have a kind of ticket content turned on, named in the enable notice of a client. Read from the
+ * organization's catalog (its administrator may have no role in them), one switch read per product; a product whose read fails is left out.
+ */
+const productsWithContent = useAsyncData(
+  () => `ai-assistant-products-with-content-${client.value}`,
+  async (): Promise<string[]> => {
+    if (!entitled.value) return [];
+    const catalog = await api<{ items: { id: string; name: string }[] }>('/api/platform/products');
+    const read = await Promise.all(catalog.items.map(async (product) => ({ product, content: await api<ProductMcpContent>(`/api/products/${product.id}/mcp-content`).catch(() => undefined) })));
+    return read.filter(({ content }) => content !== undefined && MCP_CONTENT_KINDS.some((kind) => contentOf(content)[kind])).map(({ product }) => product.name);
+  },
+  { watch: [entitled] },
+);
 /** ADR-0104 §7: the enabled client's content permissions, as saved. */
 const entry = computed(() => clients.data.value?.clients.find((enabled) => enabled.client === client.value));
 
@@ -93,27 +108,29 @@ async function changePermission(kind: McpContentKind, value: boolean): Promise<v
     :code="screen.state === 'error' ? screen.code : undefined"
     @retry="retry"
   >
-    <AiAssistantPanel
-      v-if="standing"
-      :standing="standing"
-      :busy="saving"
-      :self-hosted="selfHosted"
-      :updated-at="clients.data.value?.updatedAt ?? null"
-      :mcp-url="mcpUrl"
-      @enable="change(true)"
-      @disable="change(false)"
-    />
-    <section
-      v-if="standing?.enabled && entry"
-      class="cfg-card assistant-content"
-    >
-      <AiAssistantContentPermissions
-        :client="client"
-        :permissions="entry"
+    <template v-if="standing">
+      <AiAssistantPanel
+        :standing="standing"
         :busy="saving"
-        @change="changePermission"
+        :self-hosted="selfHosted"
+        :updated-at="clients.data.value?.updatedAt ?? null"
+        :mcp-url="mcpUrl"
+        :products-with-content="productsWithContent.data.value ?? []"
+        @enable="change(true)"
+        @disable="change(false)"
       />
-    </section>
+      <section
+        v-if="standing.enabled && entry"
+        class="cfg-card assistant-content"
+      >
+        <AiAssistantContentPermissions
+          :client="client"
+          :permissions="entry"
+          :busy="saving"
+          @change="changePermission"
+        />
+      </section>
+    </template>
     <UiState
       v-else-if="clients.data.value"
       kind="empty"

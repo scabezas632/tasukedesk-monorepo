@@ -15,12 +15,15 @@ useHead({ title: () => t('aiAssistants.title') });
 
 // ADR-0103 §6: the AI assistants the organization enables, for its administrator (TENANT_ADMIN, the platform mark) in single and hosted mode alike. Nothing
 // is asked of the API for anyone else, and the API still decides the read.
-const { me, agent, organizationPending, productList } = useWorkspace();
+const { me, agent, organizationPending } = useWorkspace();
 const entitled = computed(() => agent.value?.platformAdmin === true);
 
 const clients = useAsyncData('mcp-clients', () => (entitled.value ? api<McpClients>('/api/mcp-clients') : Promise.resolve(null)), { watch: [entitled] });
 // ADR-0104 §7: whether each product's administrator may turn its MCP content on, and the switches of every product (the TENANT_ADMIN exception to ADR-0026).
 const delegation = useAsyncData('mcp-content-delegation', () => (entitled.value ? api<McpContentDelegation>('/api/mcp-content-delegation') : Promise.resolve(null)), { watch: [entitled] });
+// The organization's whole catalog: its administrator may have no role in any product, so the workspace's list (products with a role) is not it.
+const products = useAsyncData('ai-assistants-products', () => (entitled.value ? api<{ items: { id: string; name: string }[] }>('/api/platform/products') : Promise.resolve(null)), { watch: [entitled] });
+const productList = computed(() => products.data.value?.items ?? []);
 const delegating = ref(false);
 async function delegate(value: boolean): Promise<void> {
   delegating.value = true;
@@ -70,7 +73,7 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), entitled.value 
       @change="delegate"
     />
     <section
-      v-if="clients.data.value"
+      v-if="clients.data.value && products.data.value"
       class="ai-products"
       aria-labelledby="ai-products-title"
       data-part="ai-products"

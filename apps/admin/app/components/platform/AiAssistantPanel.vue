@@ -19,13 +19,18 @@ import type { AiAssistantText } from '../../utils/ai-assistants';
  * enabled while Slack is gone it stays enabled, says so, and can always be disabled. The page owns the calls; this panel says what was chosen.
  * A client each agent connects by the organization's MCP address (Claude, ADR-0103 §9) shows that address to copy once it is enabled (`mcpUrl`, from the BFF's known
  * origin of the panel, never the browser's address), and its disable dialog says that the agents' authorizations are revoked too (§6).
+ * ADR-0104 §8: the enable notice also names the products that already have a kind of ticket content turned on (`productsWithContent`), which the client will
+ * receive once the organization gives it the permission of that kind.
  */
-const props = defineProps<{ standing: McpClientStanding; busy: boolean; selfHosted: boolean; updatedAt: string | null; mcpUrl?: string }>();
+const props = defineProps<{ standing: McpClientStanding; busy: boolean; selfHosted: boolean; updatedAt: string | null; mcpUrl?: string; productsWithContent?: readonly string[] }>();
 const emit = defineEmits<{ enable: []; disable: [] }>();
 const { t, te, locale } = useI18n();
 
 const text = (part: AiAssistantText): string => aiAssistantText(t, te, props.standing.client, part);
 const names = computed(() => ({ client: text('name'), provider: text('provider') }));
+const productsWithContentText = computed(() =>
+  props.productsWithContent === undefined || props.productsWithContent.length === 0 ? undefined : new Intl.ListFormat(locale.value, { type: 'conjunction' }).format([...props.productsWithContent]),
+);
 const state = computed(() => aiAssistantDisplayState(props.standing));
 /** The dialog's sentence: a client that holds the agents' grants says they are revoked, any other that there is none to revoke. */
 const disableText = computed(() => t(aiAssistantDisableKey(props.standing.client), names.value));
@@ -158,6 +163,13 @@ function choose(value: boolean): void {
       data-part="assistant-third-party"
     >
       {{ t('aiAssistants.thirdParty.text', names) }}
+      <p
+        v-if="productsWithContentText"
+        class="assistant__line"
+        data-part="assistant-products-with-content"
+      >
+        {{ t('aiAssistants.thirdParty.productsWithContent', { ...names, products: productsWithContentText }) }}
+      </p>
       <template #actions>
         <UiButton
           data-part="assistant-accept"

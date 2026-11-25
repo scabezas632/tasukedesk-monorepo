@@ -21,10 +21,11 @@ const pending = ref<McpContentKind>();
 const redraw = ref(0);
 const saved = (kind: McpContentKind): boolean => contentOf(props.permissions)[kind];
 
+// A saved change closes the warning of its own kind only: saving another kind meanwhile leaves the open one as it was.
 watch(
   () => contentOf(props.permissions),
-  () => {
-    pending.value = undefined;
+  (now, before) => {
+    if (pending.value !== undefined && now[pending.value] !== before[pending.value]) pending.value = undefined;
   },
 );
 

@@ -12,6 +12,9 @@ import type { McpContentFlags, McpContentKind } from '../../utils/mcp-content';
  * ADR-0104 §7, §8 (presentational): the four MCP content switches of one product, off by default. Turning one on shows its third-party warning with the assistants
  * that have that permission (`clients`, the organization's list) and only «Aceptar y habilitar» emits `change` with the four switches; turning one off emits at once.
  * Without `content.mayConfigure` (a PRODUCT_ADMIN the organization does not delegate it to) the switches are shown but disabled. The API decides who may.
+ * `clients` null means the organization's assistants are not known (still loading, or the read failed): no warning can name who would receive a kind, so a kind
+ * that is off cannot be turned on until they are, and the panel says so; one that is on can always be turned off. That nobody receives a kind is said only for
+ * a list that is known and holds nobody with that permission.
  */
 const props = defineProps<{ productName: string; content: ProductMcpContent; clients: McpClients | null; busy: boolean; error?: string }>();
 const emit = defineEmits<{ change: [content: McpContentFlags] }>();
@@ -19,8 +22,13 @@ const { t, te, locale } = useI18n();
 
 const pending = ref<McpContentKind>();
 const saved = computed(() => contentOf(props.content));
-watch(saved, () => {
-  pending.value = undefined;
+const clientsKnown = computed(() => props.clients !== null);
+// A saved change closes the warning of its own kind only: saving another kind meanwhile leaves the open one as it was.
+watch(saved, (now, before) => {
+  if (pending.value !== undefined && now[pending.value] !== before[pending.value]) pending.value = undefined;
+});
+watch(clientsKnown, (known) => {
+  if (!known) pending.value = undefined;
 });
 
 const names = (kind: McpContentKind): string =>
@@ -28,7 +36,7 @@ const names = (kind: McpContentKind): string =>
 
 function choose(kind: McpContentKind, value: boolean): void {
   if (value) {
-    pending.value = kind;
+    if (clientsKnown.value) pending.value = kind;
     return;
   }
   if (pending.value === kind) pending.value = undefined;
@@ -60,6 +68,15 @@ function choose(kind: McpContentKind, value: boolean): void {
     >
       {{ t('aiAssistants.productContent.readOnly') }}
     </UiNotice>
+    <UiNotice
+      v-else-if="!clientsKnown"
+      tone="warning"
+      silent
+      compact
+      data-part="product-mcp-content-clients-unknown"
+    >
+      {{ t('aiAssistants.productContent.clientsUnknown') }}
+    </UiNotice>
     <div
       v-for="kind in MCP_CONTENT_KINDS"
       :key="kind"
@@ -70,12 +87,12 @@ function choose(kind: McpContentKind, value: boolean): void {
         :data-part="`product-mcp-content-${kind}`"
         :model-value="saved[kind] || pending === kind"
         :label="t(`aiAssistants.content.kinds.${kind}.label`)"
-        :hint="clientsAllowed(clients, kind).length > 0 ? t('aiAssistants.productContent.clients', { clients: names(kind) }) : t(`aiAssistants.content.kinds.${kind}.hint`)"
-        :disabled="busy || !content.mayConfigure"
+        :hint="clientsKnown && clientsAllowed(clients, kind).length > 0 ? t('aiAssistants.productContent.clients', { clients: names(kind) }) : t(`aiAssistants.content.kinds.${kind}.hint`)"
+        :disabled="busy || !content.mayConfigure || (!clientsKnown && !saved[kind])"
         @update:model-value="(value) => choose(kind, value)"
       />
       <McpContentWarning
-        v-if="pending === kind"
+        v-if="pending === kind && clientsKnown"
         :kind="kind"
         :clients="clientsAllowed(clients, kind)"
         :busy="busy"

@@ -75,4 +75,16 @@ describe('the content permissions of an AI assistant', () => {
     expect(wrapper.emitted('change')).toEqual([['conversation', false]]);
     wrapper.unmount();
   });
+
+  it('keeps the warning of one kind open when another kind is saved meanwhile', async () => {
+    const wrapper = make('claude');
+    await box(wrapper, 'internalNotes').setValue(true);
+
+    await wrapper.setProps({ permissions: { ...OFF, ticketData: true } });
+    expect(wrapper.get('[data-part="mcp-content-warning"]').attributes('data-kind')).toBe('internalNotes');
+
+    await wrapper.setProps({ permissions: { ...OFF, ticketData: true, internalNotes: true } });
+    expect(wrapper.find('[data-part="mcp-content-warning"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
 });

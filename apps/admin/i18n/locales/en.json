@@ -4984,6 +4984,7 @@
     "thirdParty": {
       "title": "{client} is an AI by {provider}, a third party",
       "text": "The answers are processed by {provider}'s AI, a third party, and not by Tasuke Desk's local AI. {provider} receives the facts of the tickets and escalations each agent can see; never text written by people, internal content, or customers' e-mail or phone. Your acceptance will be recorded.",
+      "productsWithContent": "These products already have ticket content turned on: {products}. {client} will receive it only for the kinds you allow it on this page.",
       "accept": "Accept and enable",
       "cancel": "Cancel"
     },
@@ -5080,6 +5081,7 @@
       "title": "Content for AI assistants",
       "description": "Which content of the tickets of {product} the organization's AI assistants may receive. Each kind reaches only the assistants that also have its permission.",
       "readOnly": "Only the organization's administrator can change these switches.",
+      "clientsUnknown": "We could not read which AI assistants the organization has, so we cannot say who would receive each kind. To turn one on, reload the page; turning them off still works.",
       "clients": "Received by: {clients}.",
       "noClients": "No assistant has this permission yet: turning it on has no effect until the organization gives it to one.",
       "toast": {

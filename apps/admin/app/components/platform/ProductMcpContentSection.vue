@@ -7,11 +7,12 @@ import { pushToast } from '../../utils/toasts';
 import type { McpContentFlags } from '../../utils/mcp-content';
 
 /**
- * ADR-0104 §7 (container): the MCP content switches of one product, read and changed through the BFF. On the product's configuration it is shown only to who may
- * change them (`onlyIfConfigurable`: a PRODUCT_ADMIN the organization delegates it to, or a TENANT_ADMIN); on «Asistentes de IA» the organization's administrator
- * sees every product. A failed read hides the card; a refused change is said under the switches and read again.
+ * ADR-0104 §7 (container): the MCP content switches of one product, read and changed through the BFF. Whoever the API lets read them sees them: the product's
+ * PRODUCT_ADMIN always (read-only while the organization does not delegate them, docs/18 note 8) and the organization's administrator on «Asistentes de IA»
+ * for every product. A failed read (a lower role is refused) hides the card; a refused change is said under the switches and read again.
  */
-const props = defineProps<{ productId: string; productName: string; clients: McpClients | null; onlyIfConfigurable?: boolean }>();
+/** `clients` null: the organization's assistants are not known (loading or a failed read). */
+const props = defineProps<{ productId: string; productName: string; clients: McpClients | null }>();
 const { t, te } = useI18n();
 const api = useApi();
 
@@ -40,7 +41,7 @@ async function change(next: McpContentFlags): Promise<void> {
 
 <template>
   <ProductMcpContentPanel
-    v-if="content.data.value && (!onlyIfConfigurable || content.data.value.mayConfigure)"
+    v-if="content.data.value"
     :product-name="productName"
     :content="content.data.value"
     :clients="clients"

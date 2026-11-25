@@ -17,8 +17,9 @@ const { data: internalRequests, refresh: refreshInternalRequests } = useAsyncDat
   () => (workspaceProductId.value === undefined ? Promise.resolve(null) : api<InternalRequestSettings>(`/api/products/${workspaceProductId.value}/internal-requests`)),
   { watch: [workspaceProductId] },
 );
-// ADR-0104 §7, §8: the organization's AI assistants, so turning on a kind of MCP content names who would receive it. A failed read names nobody.
-const { data: mcpClients } = useAsyncData('product-mcp-clients', () => api<McpClients>('/api/mcp-clients').catch(() => null));
+// ADR-0104 §7, §8: the organization's AI assistants, so turning on a kind of MCP content names who would receive it. Pending or failed they are not known
+// (null): the card waits for the read to settle, then a failed one is said instead of claiming that nobody receives a kind.
+const { data: mcpClients, status: mcpClientsStatus } = useAsyncData('product-mcp-clients', () => api<McpClients>('/api/mcp-clients').catch(() => null));
 const { productId, productName, directory, state, code, retry, submit } = useConfigScreen({ alsoRefresh: () => Promise.all([products.refresh(), refreshInternalRequests()]) });
 const prefix = computed(() => productList.value.find((product) => product.id === productId.value)?.prefix);
 useHead({ title: () => t('config.teams.title') });
@@ -49,12 +50,11 @@ useHead({ title: () => t('config.teams.title') });
       :submit="submit"
     />
     <ProductMcpContentSection
-      v-if="productId"
+      v-if="productId && mcpClientsStatus !== 'pending'"
       :key="`mcp-${productId}`"
       :product-id="productId"
       :product-name="productName"
       :clients="mcpClients ?? null"
-      only-if-configurable
     />
     <TeamsPanel
       v-if="productId"

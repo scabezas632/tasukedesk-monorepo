@@ -69,4 +69,38 @@ describe('the MCP content switches of a product', () => {
     expect(wrapper.get('[data-part="product-mcp-content-read-only"]').text()).toContain('Solo el administrador de la organización');
     wrapper.unmount();
   });
+
+  it('keeps every kind it cannot warn about off while the assistants of the organization are not known, and says so; turning a kind off still works', async () => {
+    const wrapper = make({ ...OFF, conversation: true, mayConfigure: true }, null);
+
+    expect(wrapper.get('[data-part="product-mcp-content-clients-unknown"]').text()).toContain('No pudimos leer');
+    expect(toggle(wrapper, 'internalNotes').attributes('disabled')).toBeDefined();
+    await toggle(wrapper, 'internalNotes').trigger('click');
+    expect(wrapper.find('[data-part="mcp-content-warning"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="mcp-content-no-clients"]').exists()).toBe(false);
+
+    await toggle(wrapper, 'conversation').trigger('click');
+    expect(wrapper.emitted('change')).toEqual([[OFF]]);
+    wrapper.unmount();
+  });
+
+  it('says no assistant receives a kind only when the list is known and empty', async () => {
+    const wrapper = make({ ...OFF, mayConfigure: true }, { ...clients, clients: [] });
+    expect(wrapper.find('[data-part="product-mcp-content-clients-unknown"]').exists()).toBe(false);
+    await toggle(wrapper, 'conversation').trigger('click');
+    expect(wrapper.find('[data-part="mcp-content-no-clients"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('keeps the warning of one kind open when another kind is saved meanwhile', async () => {
+    const wrapper = make({ ...OFF, mayConfigure: true });
+    await toggle(wrapper, 'internalNotes').trigger('click');
+
+    await wrapper.setProps({ content: { ...OFF, ticketData: true, mayConfigure: true } });
+    expect(wrapper.get('[data-part="mcp-content-warning"]').attributes('data-kind')).toBe('internalNotes');
+
+    await wrapper.setProps({ content: { ...OFF, ticketData: true, internalNotes: true, mayConfigure: true } });
+    expect(wrapper.find('[data-part="mcp-content-warning"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
 });

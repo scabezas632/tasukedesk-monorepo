@@ -4984,6 +4984,7 @@
     "thirdParty": {
       "title": "{client} es una IA de {provider}, un tercero",
       "text": "Las respuestas las procesa la IA de {provider}, un tercero, y no la IA local de Tasuke Desk. {provider} recibe los hechos de los tickets y las derivaciones que cada agente puede ver; nunca el texto escrito por personas, el contenido interno, el correo ni el teléfono de los clientes. Quedará registrado que lo aceptaste.",
+      "productsWithContent": "Estos productos ya tienen contenido de los tickets encendido: {products}. {client} lo recibirá solo de los tipos que le permitas en esta página.",
       "accept": "Aceptar y habilitar",
       "cancel": "Cancelar"
     },
@@ -5080,6 +5081,7 @@
       "title": "Contenido para los asistentes de IA",
       "description": "Qué contenido de los tickets de {product} pueden recibir los asistentes de IA de la organización. Cada tipo llega solo a los asistentes que también tienen su permiso.",
       "readOnly": "Solo el administrador de la organización puede cambiar estos interruptores.",
+      "clientsUnknown": "No pudimos leer qué asistentes de IA tiene la organización, así que no podemos decir quién recibiría cada tipo. Para encender uno, vuelve a cargar la página; apagarlos sigue disponible.",
       "clients": "Lo reciben: {clients}.",
       "noClients": "Ningún asistente tiene este permiso todavía: encenderlo no tiene efecto hasta que la organización se lo dé a uno.",
       "toast": {

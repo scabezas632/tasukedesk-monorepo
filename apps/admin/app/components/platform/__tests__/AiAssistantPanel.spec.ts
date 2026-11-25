@@ -163,4 +163,20 @@ describe('the page of an AI assistant', () => {
     expect(wrapper.get('[data-part="assistant-updated"]').text()).toContain('Último cambio:');
     wrapper.unmount();
   });
+
+  it('names, in the enable notice, the products that already have ticket content turned on (ADR-0104 §8)', async () => {
+    const wrapper = make(slackbot(false, true), { productsWithContent: ['iBuilder', 'Finanzas'] });
+    await box(wrapper).setValue(true);
+
+    expect(wrapper.get('[data-part="assistant-products-with-content"]').text()).toContain('iBuilder y Finanzas');
+    wrapper.unmount();
+  });
+
+  it('names no product when none has ticket content turned on', async () => {
+    const wrapper = make(slackbot(false, true), { productsWithContent: [] });
+    await box(wrapper).setValue(true);
+
+    expect(wrapper.find('[data-part="assistant-products-with-content"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
 });
