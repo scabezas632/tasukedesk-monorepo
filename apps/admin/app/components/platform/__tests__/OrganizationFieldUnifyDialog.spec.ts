@@ -170,12 +170,28 @@ describe('«Unificar productos»: a product field of the same key into an organi
     expect(unify).toHaveBeenCalledWith('o1', 'p1', 'f1');
   });
 
+  it('tells the page to read the fields again when a running unification is next seen failed, once, and stops asking', async () => {
+    vi.useFakeTimers();
+    const answers = [{ candidates: [], unifications: [running(4)] }];
+    const { wrapper, load } = make(() => Promise.resolve(answers.shift() ?? { candidates: [OFFERED.candidates[0]!], unifications: [failed('OPTIONS')] }));
+    await flushPromises();
+    expect(wrapper.emitted('unified')).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1000);
+    await flushPromises();
+    expect(wrapper.get('[data-part="unify-progress"]').attributes('data-status')).toBe('FAILED');
+    expect(wrapper.emitted('unified')).toHaveLength(1); // the product's field is editable again
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(wrapper.emitted('unified')).toHaveLength(1);
+  });
+
   it('offers no retry for a failed unification while its field cannot be unified now, nor once a newer one exists', async () => {
     const ineligible: CustomFieldUnifications = { candidates: [{ ...OFFERED.candidates[0]!, eligible: false, reason: 'OPTIONS' }], unifications: [failed('OPTIONS')] };
     const { wrapper } = make(() => Promise.resolve(ineligible));
     await flushPromises();
     expect(wrapper.find('[data-part="unify-retry"]').exists()).toBe(false);
-    const superseded: CustomFieldUnifications = { candidates: [], unifications: [{ ...running(12, 'COMPLETED'), id: 'u2' }, failed('OPTIONS')] };
+    // The field is offered and eligible again: only the newer unification of `f1` (newest first) hides the retry of the failed one.
+    const superseded: CustomFieldUnifications = { candidates: [OFFERED.candidates[0]!], unifications: [{ ...running(12, 'COMPLETED'), id: 'u2' }, failed('OPTIONS')] };
     const again = make(() => Promise.resolve(superseded));
     await flushPromises();
     expect(again.wrapper.find('[data-part="unify-retry"]').exists()).toBe(false);
