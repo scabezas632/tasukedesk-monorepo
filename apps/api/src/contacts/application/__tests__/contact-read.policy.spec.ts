@@ -30,6 +30,7 @@ describe('ContactReadPolicy', () => {
     ['the tenant admin, help desk of B', agent([[B, 'AGENT']], [HELP_DESK_B], true), [B], [B]],
     ['help desk of A and specialist of B', agent([[A, 'AGENT'], [B, 'AGENT']], [HELP_DESK_A]), [A, B], [A]],
     ['a member of the help desk team of A without a role in A', agent([[B, 'AGENT']], [HELP_DESK_A]), [B], []],
+    ['a VIEWER of A (ADR-0121 §4: never in a team)', agent([[A, 'VIEWER']], []), [A], []],
   ])('scope of %s: products %j, help desk in %j', (_, actor, productIds, helpDeskProductIds) => {
     expect(policy.scopeOf(actor, HELP_DESKS)).toEqual({ productIds, helpDeskProductIds });
   });
@@ -67,6 +68,18 @@ describe('ContactReadPolicy', () => {
     expect(Object.keys(hidden)).not.toContain('email');
     expect(Object.keys(policy.project(mixed, row([B])))).not.toContain('email'); // known only where the agent is a specialist
     expect(policy.project(mixed, row([B, A])).email).toBe('ana@acme.example.com');
+  });
+
+  // ADR-0121 §2, §4: a VIEWER reads the contacts of its product with the projection without the address, and searches by name and company only.
+  it('lets a VIEWER read the contact of its product without the address, and compare no address', () => {
+    const viewer = policy.scopeOf(agent([[A, 'VIEWER']], []), HELP_DESKS);
+    expect(policy.canSee(viewer, row([A]))).toBe(true);
+    expect(policy.canSee(viewer, row([B]))).toBe(false);
+    const view = policy.project(viewer, row([A]));
+    expect(view).toEqual({ id: row([]).id, displayName: 'Ana', companyId: null });
+    expect(Object.keys(view)).not.toContain('email');
+    expect(policy.searchOf(viewer, 'ana@acme.example.com')).toBeUndefined();
+    expect(policy.searchOf(viewer, 'Ana')).toEqual({ nameTerms: ['ana'], companyText: 'Ana' });
   });
 
   describe('what a search compares (§3: an address is never compared for a specialist, so the search is no oracle)', () => {
