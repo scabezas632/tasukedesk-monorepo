@@ -375,7 +375,10 @@ Fase 4 (2026-11-25), unificación (§5, segunda parte, §6, §7, §9, §12):
   organización porque es el destino y ya es de esa colección (a diferencia de la promoción). `GET` en la misma ruta da
   los productos candidatos y las unificaciones hacia el campo; `GET .../:unificationId`, una con su avance. Solo el
   administrador de la organización; una solicitud repetida responde la que está en curso y vuelve a agendar su tarea,
-  que es como se retoma una tarea que falló del todo.
+  que es como se retoma una tarea que falló del todo. Hay a lo más una en curso por campo local: un índice único parcial
+  (`tenantId, localFieldId` de las que están en curso) hace que de dos solicitudes simultáneas la segunda choque, se
+  reintente y responda la primera. Cada intento lee el campo de la organización dentro de su unidad de trabajo. Un
+  `unificationId` que no es un id es 404 `CUSTOM_FIELD_UNIFICATION_NOT_FOUND`, como el de otro campo.
 - §5: los requisitos se comprueban en el dominio (`key` sin distinguir mayúsculas, tipo, llenado, origen, confianza y
   las opciones `STATIC` del campo local en las de la organización) y, en el almacén, que ningún ticket guarde un valor
   que la organización no tenga (`VALUES`), sin leer los valores. Se rechaza con 409
@@ -387,20 +390,29 @@ Fase 4 (2026-11-25), unificación (§5, segunda parte, §6, §7, §9, §12):
   encuentran por `customFields.fieldId` con el índice multivalor de ADR-0118.
 - §5, §9: la tarea `products.unify-custom-field` reescribe, en lotes de 200 en una unidad de trabajo cada uno, la
   entrada del valor (`fieldId` y `key`) y su texto en `pii.customFieldTexts` con `$set` posicional en el almacén, sin leer
-  valores; el `label` de la opción no cambia. La versión del ticket no se sube: si un agente guarda un ticket cargado
-  antes del lote, vuelve a escribir el id local y lo toma la pasada siguiente. Cuando ningún ticket tiene el id local,
+  valores; el `label` de la opción no cambia. La versión del ticket no se sube, para no perder la edición de un agente
+  que guarda un ticket cargado antes del lote (rechazarla como conflicto la perdería): antes del cambio de producto
+  vuelve a escribir el id local y lo toma la pasada siguiente; desde el cambio, el almacén de tickets guarda la fusión
+  (`custom_field_merges`, del contexto de tickets, creada por la misma migración) y el repositorio de tickets escribe un
+  valor del campo fusionado con el id y la `key` del campo de la organización, conservando el valor y su `label`. Cuando ningún ticket tiene el id local,
   una sola unidad de trabajo cambia el producto al campo de la organización: el campo local se archiva con `mergedInto`,
   la entrada adoptada toma su lugar con su parte del producto, las condiciones del catálogo, las reglas por tema y las
   condiciones `CUSTOM_FIELD` de las automatizaciones pasan al id de la organización. Después, la última pasada corre
-  hasta que no quede ningún ticket con el id local, y la unificación termina con su evento. Cada corrida hace una parte
-  de los lotes y se vuelve a agendar; una que falla se reintenta, hasta 10 veces.
+  hasta que no quede ningún ticket con el id local, y la unificación termina con su evento: la unidad de trabajo que la
+  termina vuelve a contar los tickets con el id local y, si alguno lo tiene, hace otra pasada. Cada corrida hace una
+  parte de los lotes y se vuelve a agendar; una que falla se reintenta, hasta 10 veces.
 - §5: mientras la tarea corre, una edición de un agente sobre un ticket ya reescrito encuentra el valor por su `key`
-  (sin distinguir mayúsculas) y lo reemplaza o lo borra, en vez de dejar dos valores con la misma `key`. Mientras tanto,
+  (sin distinguir mayúsculas) y lo reemplaza o lo borra, en vez de dejar dos valores con la misma `key`. Solo lo busca
+  bajo el id de un campo unificado con el editado (el de la organización hacia el que se unifica, o el local ya
+  fusionado) y del mismo tipo: el valor huérfano de otro campo con la misma `key` nunca se toma. Mientras tanto,
   el filtro y las automatizaciones sobre el campo ven los tickets a medio reescribir; la tarea es corta.
 - §5, §7: mientras corre, el campo local es de solo lectura (definición, archivo, promoción, reglas por tema) y también
-  el campo de la organización (editarlo o archivarlo), con 409 `CUSTOM_FIELD_UNIFYING`. Si al cambiar el producto el
-  campo de la organización ya no existe, la tarea falla del todo y el campo local queda de solo lectura hasta que
-  alguien decida.
+  el campo de la organización (editarlo o archivarlo), con 409 `CUSTOM_FIELD_UNIFYING`. Al cambiar el producto se
+  vuelven a comprobar los requisitos contra el campo de la organización tal como está (un cambio que se cruzó con la
+  solicitud). Si ya no existe o ya no cumple, no se fusiona nada: la tarea falla del todo (`CUSTOM_FIELD_UNIFICATION_INELIGIBLE`
+  con el motivo en una línea de error), la unificación sigue `RUNNING` en el paso `TICKETS` y el campo local queda de
+  solo lectura hasta que alguien decida. La API todavía no muestra ese estado: un estado `FAILED` visible necesita
+  cambiar el contrato y el SDK y queda pendiente.
 - §5: la historia del ticket conserva el id local; la lectura del catálogo del producto nombra el campo unificado con el
   nombre del campo de la organización (`mergedInto`), así que la historia y la auditoría siguen diciendo su nombre.
   «Formulario» no lo lista entre los archivados ni deja restaurarlo.
@@ -409,5 +421,7 @@ Fase 4 (2026-11-25), unificación (§5, segunda parte, §6, §7, §9, §12):
   conteos solo en esos eventos. Al cambiar el producto se registran también el archivo del campo local y la adopción.
 - §12: «Unificar productos», en el menú de cada campo de «Campos de la organización», muestra cada producto con un campo
   propio de la misma clave, cuántos tickets tienen un valor, si se puede unificar o por qué no, una confirmación y el
-  avance mientras corre. «Formulario» muestra el campo local de solo lectura mientras se unifica.
+  avance mientras corre. «Formulario» muestra el campo local de solo lectura mientras se unifica. La página vuelve a
+  leer los campos cada vez que ve una unificación terminada (también si la primera respuesta ya la trae terminada) y al
+  cerrar el diálogo mientras una corre; una lectura que falla se dice y se repite, esperando el doble cada vez.
 
