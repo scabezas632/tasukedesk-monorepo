@@ -8,7 +8,7 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../../../products/domain/product.errors.js';
 import { Product } from '../../../products/domain/product.js';
-import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
+import type { ActorRef, ProductRole, WorkingProductRole } from '../../../shared/kernel/actor-ref.js';
 import { BusinessCalendar } from '../../../shared/kernel/business-calendar.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { None, Some } from '../../../shared/kernel/result.js';
@@ -91,14 +91,16 @@ describe('GetTimeInStatusMetrics: the time the tickets of a product spent in eac
   };
 
   describe('access: a role in the product that reaches the minimum of this report', () => {
-    const ROLES: readonly ProductRole[] = ['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'];
-    const RANK = { AGENT: 0, SUPERVISOR: 1, PRODUCT_ADMIN: 2 } as const;
+    const MINIMUMS: readonly WorkingProductRole[] = ['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'];
+    const ROLES: readonly ProductRole[] = ['VIEWER', ...MINIMUMS];
+    const RANK = { VIEWER: -1, AGENT: 0, SUPERVISOR: 1, PRODUCT_ADMIN: 2 } as const;
 
-    it.each(ROLES.flatMap((minimum) => ROLES.map((role) => [minimum, role] as const)))('with minimum %s a %s of the product %s', async (minimum, role) => {
+    // ADR-0121: the minimum is never VIEWER, so a VIEWER never reads this report; under an AGENT minimum it is told AGENT.
+    it.each(MINIMUMS.flatMap((minimum) => ROLES.map((role) => [minimum, role] as const)))('with minimum %s a %s of the product %s', async (minimum, role) => {
       await setMinimum(minimum);
       const result = await read(agent([{ productId, role }]));
       if (RANK[role] >= RANK[minimum]) expectOk(result);
-      else expect(expectErr(result, ProductAdministrationNotAllowedError).required).toBe(minimum === 'AGENT' ? 'PRODUCT_MEMBER' : minimum);
+      else expect(expectErr(result, ProductAdministrationNotAllowedError).required).toBe(minimum);
     });
 
     it('defaults to PRODUCT_ADMIN and ignores the CSAT report minimum role', async () => {

@@ -2,7 +2,9 @@ import { None, Some } from './result.js';
 import type { Option } from './result.js';
 import type { TenantId } from './tenant-id.js';
 
+/** The roles of a product, from the least to the most privileged. VIEWER (ADR-0121, «Lector») only reads; every write needs at least AGENT. */
 export const ProductRole = {
+  VIEWER: 'VIEWER',
   AGENT: 'AGENT',
   SUPERVISOR: 'SUPERVISOR',
   PRODUCT_ADMIN: 'PRODUCT_ADMIN',
@@ -11,6 +13,17 @@ export type ProductRole = (typeof ProductRole)[keyof typeof ProductRole];
 
 export function isProductRole(value: string): value is ProductRole {
   return Object.values<string>(ProductRole).includes(value);
+}
+
+/**
+ * ADR-0121: the roles of a product that work tickets, from the least to the most privileged: every role but the read-only VIEWER. A setting that names who
+ * changes something (a workflow edge's least role) or a setting the ADR does not open to the Lector (the time in status report) takes only these.
+ */
+export const WORKING_PRODUCT_ROLES = [ProductRole.AGENT, ProductRole.SUPERVISOR, ProductRole.PRODUCT_ADMIN] as const satisfies readonly ProductRole[];
+export type WorkingProductRole = (typeof WORKING_PRODUCT_ROLES)[number];
+
+export function isWorkingProductRole(value: string): value is WorkingProductRole {
+  return (WORKING_PRODUCT_ROLES as readonly string[]).includes(value);
 }
 
 /**
@@ -85,6 +98,7 @@ export type ActorRef =
   | { readonly type: 'SYSTEM'; readonly tenantId: TenantId; readonly reason: string }; // scheduler, fixed behaviors
 
 const ROLE_RANK = {
+  VIEWER: 0,
   AGENT: 1,
   SUPERVISOR: 2,
   PRODUCT_ADMIN: 3,

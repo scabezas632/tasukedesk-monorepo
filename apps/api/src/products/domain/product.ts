@@ -11,7 +11,7 @@ import { DEFAULT_ACKNOWLEDGEMENT_SETTINGS, parseAcknowledgementTemplate } from '
 import type { AcknowledgementSettings } from '../../shared/kernel/acknowledgement-template.js';
 import { DEFAULT_ESCALATION_NOTICE_SETTINGS, parseEscalationNoticeTemplate } from '../../shared/kernel/escalation-notice-template.js';
 import type { EscalationNoticeSettings } from '../../shared/kernel/escalation-notice-template.js';
-import { isProductRole } from '../../shared/kernel/actor-ref.js';
+import { isWorkingProductRole } from '../../shared/kernel/actor-ref.js';
 import { DEFAULT_TIME_IN_STATUS_REPORT_SETTINGS } from '../../shared/kernel/time-in-status-report-settings.js';
 import type { TimeInStatusReportSettings } from '../../shared/kernel/time-in-status-report-settings.js';
 import { DEFAULT_SATISFACTION_SURVEY_SETTINGS, fieldOfSatisfactionSettingsProblem, parseSatisfactionSurveySettings } from '../../shared/kernel/satisfaction-survey-settings.js';
@@ -444,7 +444,7 @@ export class Product extends AggregateRoot<string> {
    * refused. The same role changes nothing and records nothing; the event says that it changed (the id only), as every setting of a product.
    */
   configureTimeInStatusReport(minimumRole: string, ctx: DomainContext): Result<void, InvalidProductDataError> {
-    if (!isProductRole(minimumRole)) return Err(new InvalidProductDataError('minimumRole'));
+    if (!isWorkingProductRole(minimumRole)) return Err(new InvalidProductDataError('minimumRole')); // ADR-0121 opens only the CSAT report to VIEWER
     if (this.timeInStatusReport.minimumRole === minimumRole) return Ok(undefined);
     this.state = { ...this.state, timeInStatusReport: { minimumRole } };
     this.record(eventOf(TIME_IN_STATUS_REPORT_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));

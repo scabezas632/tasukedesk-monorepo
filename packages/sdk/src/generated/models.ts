@@ -323,6 +323,7 @@ export type AgentMembershipsItemRole = typeof AgentMembershipsItemRole[keyof typ
 
 
 export const AgentMembershipsItemRole = {
+  VIEWER: 'VIEWER',
   AGENT: 'AGENT',
   SUPERVISOR: 'SUPERVISOR',
   PRODUCT_ADMIN: 'PRODUCT_ADMIN',
@@ -385,6 +386,7 @@ export type AgentMeMembershipsItemRole = typeof AgentMeMembershipsItemRole[keyof
 
 
 export const AgentMeMembershipsItemRole = {
+  VIEWER: 'VIEWER',
   AGENT: 'AGENT',
   SUPERVISOR: 'SUPERVISOR',
   PRODUCT_ADMIN: 'PRODUCT_ADMIN',
@@ -2279,6 +2281,7 @@ export type ConfigureSatisfactionSurveyRequestReportMinimumRole = typeof Configu
 
 
 export const ConfigureSatisfactionSurveyRequestReportMinimumRole = {
+  VIEWER: 'VIEWER',
   AGENT: 'AGENT',
   SUPERVISOR: 'SUPERVISOR',
   PRODUCT_ADMIN: 'PRODUCT_ADMIN',
@@ -3885,6 +3888,7 @@ export type GrantProductRoleRequestRole = typeof GrantProductRoleRequestRole[key
 
 
 export const GrantProductRoleRequestRole = {
+  VIEWER: 'VIEWER',
   AGENT: 'AGENT',
   SUPERVISOR: 'SUPERVISOR',
   PRODUCT_ADMIN: 'PRODUCT_ADMIN',
@@ -5926,6 +5930,7 @@ export type SatisfactionSurveySettingsReportMinimumRole = typeof SatisfactionSur
 
 
 export const SatisfactionSurveySettingsReportMinimumRole = {
+  VIEWER: 'VIEWER',
   AGENT: 'AGENT',
   SUPERVISOR: 'SUPERVISOR',
   PRODUCT_ADMIN: 'PRODUCT_ADMIN',

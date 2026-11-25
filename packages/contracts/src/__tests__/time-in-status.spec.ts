@@ -13,6 +13,12 @@ describe('the minimum role of the time in status report of a product (ADR-0114 d
     expect(updateTimeInStatusReportSettingsRequestSchema.safeParse({ minimumRole: 'AGENT', name: 'x' }).success).toBe(false);
     expect(timeInStatusReportSettingsSchema.safeParse({ minimumRole: 'OWNER' }).success).toBe(false);
   });
+
+  // ADR-0121: the read-only role is not a minimum role of this report (the ADR covers only the CSAT report).
+  it('refuses VIEWER, the read-only role', () => {
+    expect(updateTimeInStatusReportSettingsRequestSchema.safeParse({ minimumRole: 'VIEWER' }).success).toBe(false);
+    expect(timeInStatusReportSettingsSchema.safeParse({ minimumRole: 'VIEWER' }).success).toBe(false);
+  });
 });
 
 const TICKET = '00000000-0000-7000-8000-0000000000a1';

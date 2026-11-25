@@ -44,6 +44,7 @@ describe('workflowVersionSchema and workflowVersionSummarySchema (what a PRODUCT
 
   it.each([
     ['a role outside the roles of a product', { conditions: { ...transition.conditions, minimumRole: 'ROOT' } }],
+    ['VIEWER, a role that never changes a status (ADR-0121)', { conditions: { ...transition.conditions, minimumRole: 'VIEWER' } }],
     ['a validator that does not exist', { validators: ['ANY'] }],
     ['a team that is not a UUID', { conditions: { ...transition.conditions, teamIds: ['ada'] } }],
   ])('refuses an edge with %s', (_, change) => {
@@ -98,6 +99,7 @@ describe('publishWorkflowVersionRequestSchema (POST /v1/products/:productId/work
     ['an edge with an id that is not a UUID', { transitions: [{ fromStatusId: 'new', toStatusId: OTHER }] }],
     ['an edge with an extra key', { transitions: [{ fromStatusId: ID, toStatusId: OTHER, name: 'x' }] }],
     ['an edge with a role outside the roles of a product', { transitions: [{ fromStatusId: ID, toStatusId: OTHER, conditions: { minimumRole: 'ROOT' } }] }],
+    ['an edge whose least role is VIEWER (ADR-0121: a Lector never changes a status)', { transitions: [{ fromStatusId: ID, toStatusId: OTHER, conditions: { minimumRole: 'VIEWER' } }] }],
     ['an edge with a condition nobody declared', { transitions: [{ fromStatusId: ID, toStatusId: OTHER, conditions: { onlyOnMondays: true } }] }],
     ['an edge with more than a hundred teams', { transitions: [{ fromStatusId: ID, toStatusId: OTHER, conditions: { teamIds: Array.from({ length: 101 }, () => PRODUCT) } }] }],
     ['an edge with a validator that does not exist', { transitions: [{ fromStatusId: ID, toStatusId: OTHER, validators: ['ANY'] }] }],

@@ -23,7 +23,8 @@ export class SatisfactionReportPolicy {
     const role = this.member(actor, productId);
     if (role.isErr()) return role;
     if (hasAtLeast(role.unwrap(), minimum)) return Ok(undefined);
-    return Err(new ProductAdministrationNotAllowedError(minimum === 'AGENT' ? 'PRODUCT_MEMBER' : minimum));
+    // Only a role below the minimum gets here: a VIEWER under an AGENT minimum is told AGENT (ADR-0121); a VIEWER minimum lets every member through.
+    return Err(new ProductAdministrationNotAllowedError(minimum === 'VIEWER' ? 'PRODUCT_MEMBER' : minimum));
   }
 
   /**

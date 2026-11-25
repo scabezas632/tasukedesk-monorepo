@@ -423,6 +423,7 @@
                 },
                 "role": {
                   "enum": [
+                    "VIEWER",
                     "AGENT",
                     "SUPERVISOR",
                     "PRODUCT_ADMIN"
@@ -567,6 +568,7 @@
                 },
                 "role": {
                   "enum": [
+                    "VIEWER",
                     "AGENT",
                     "SUPERVISOR",
                     "PRODUCT_ADMIN"
@@ -4183,6 +4185,7 @@
           },
           "reportMinimumRole": {
             "enum": [
+              "VIEWER",
               "AGENT",
               "SUPERVISOR",
               "PRODUCT_ADMIN"
@@ -6986,6 +6989,7 @@
         "properties": {
           "role": {
             "enum": [
+              "VIEWER",
               "AGENT",
               "SUPERVISOR",
               "PRODUCT_ADMIN"
@@ -11231,6 +11235,7 @@
           },
           "reportMinimumRole": {
             "enum": [
+              "VIEWER",
               "AGENT",
               "SUPERVISOR",
               "PRODUCT_ADMIN"

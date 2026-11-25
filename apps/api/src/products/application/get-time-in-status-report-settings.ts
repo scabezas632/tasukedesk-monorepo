@@ -1,4 +1,4 @@
-import type { ActorRef, ProductRole } from '../../shared/kernel/actor-ref.js';
+import type { ActorRef, WorkingProductRole } from '../../shared/kernel/actor-ref.js';
 import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
@@ -9,7 +9,7 @@ import type { ProductReadPolicy } from './product-read.policy.js';
 
 /** What the panel reads (ADR-0114 decision 12). */
 export interface TimeInStatusReportSettingsView {
-  readonly minimumRole: ProductRole;
+  readonly minimumRole: WorkingProductRole;
 }
 
 /** The least role that reads the time in status report of a product, read by every agent with a role in it (ADR-0038: configuration reads) and the tenant admin; PRODUCT_ADMIN until set. */

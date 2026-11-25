@@ -83,6 +83,10 @@ describe('agentSchema (what a platform admin reads of an agent)', () => {
     expect(agentSchema.parse({ ...anAgent, memberships: [], identities: [] }).memberships).toEqual([]);
   });
 
+  it('accepts the read-only role VIEWER in a membership (ADR-0121)', () => {
+    expect(agentSchema.parse({ ...anAgent, memberships: [{ productId: PRODUCT, role: 'VIEWER' }] }).memberships).toEqual([{ productId: PRODUCT, role: 'VIEWER' }]);
+  });
+
   // A response schema is an allowlist (golden rule 7): the e-mail and the subject at a provider never leave, even if a use case handed them over by mistake.
   it('strips what it does not declare: the e-mail, and the subject at a provider', () => {
     const parsed = agentSchema.parse({ ...anAgent, email: 'ada@example.test', identities: [{ provider: 'google', subject: 'subject-123' }] });
@@ -196,7 +200,7 @@ describe('linkIdentityRequestSchema (POST /v1/agents/:id/identities: who the age
 });
 
 describe('grantProductRoleRequestSchema (PUT /v1/agents/:id/roles/:productId: the role the agent holds in the product, ADR-0017)', () => {
-  it.each(['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'])('takes %s', (role) => {
+  it.each(['VIEWER', 'AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'])('takes %s', (role) => {
     expect(grantProductRoleRequestSchema.parse({ role })).toEqual({ role });
   });
 

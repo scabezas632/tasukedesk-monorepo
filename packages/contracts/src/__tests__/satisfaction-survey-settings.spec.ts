@@ -32,7 +32,7 @@ describe('satisfaction survey product settings (ADR-0086)', () => {
     delete withoutRole.reportMinimumRole;
     expect(satisfactionSurveySettingsSchema.safeParse({ ...withoutRole, defaultTemplate: 'x' }).success).toBe(false);
     expect(configureSatisfactionSurveyRequestSchema.parse(withoutRole)).not.toHaveProperty('reportMinimumRole');
-    for (const role of ['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'] as const) {
+    for (const role of ['VIEWER', 'AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'] as const) { // ADR-0121 §5: the Lector sees it when a product picks it
       expect(configureSatisfactionSurveyRequestSchema.parse({ ...base, reportMinimumRole: role }).reportMinimumRole).toBe(role);
     }
     expect(configureSatisfactionSurveyRequestSchema.safeParse({ ...base, reportMinimumRole: 'TENANT_ADMIN' }).success).toBe(false);

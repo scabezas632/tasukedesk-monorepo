@@ -1,7 +1,7 @@
 import { Schema } from 'mongoose';
 import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
-import { ProductRole } from '../../../shared/kernel/actor-ref.js';
+import { WORKING_PRODUCT_ROLES } from '../../../shared/kernel/actor-ref.js';
 import { TransitionValidator } from '../../domain/workflow.js';
 
 export const WORKFLOWS_COLLECTION = 'workflows';
@@ -30,7 +30,7 @@ const TransitionSchema = new Schema<TransitionDoc>(
     conditions: {
       type: new Schema(
         {
-          minimumRole: { type: String, required: false, default: null, enum: [...Object.values(ProductRole), null] },
+          minimumRole: { type: String, required: false, default: null, enum: [...WORKING_PRODUCT_ROLES, null] },
           assigneeOnly: { type: Boolean, required: true },
           teamIds: { type: [{ type: Schema.Types.UUID }], default: [] },
         },

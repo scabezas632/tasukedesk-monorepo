@@ -3,8 +3,11 @@ import { pageCursorSchema, pageLimitSchema } from './pagination.js';
 
 const id = z.uuid();
 const instant = z.iso.datetime();
-/** The roles of a product, from the least to the most privileged (`ProductRole`). Kept equal to the API's by a test there. */
-const productRole = z.enum(['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']);
+/**
+ * The least role an edge may require, from the least to the most privileged: the roles of a product that work tickets, never the read-only VIEWER (ADR-0121: a
+ * Lector never changes a status). Kept equal to the API's `WORKING_PRODUCT_ROLES` by a test there.
+ */
+const transitionMinimumRole = z.enum(['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']);
 /** What must hold for an edge to run (golden rule 6). Kept equal to the API's `TransitionValidator` by a test there. */
 const validator = z.enum(['NO_OPEN_ESCALATIONS']);
 
@@ -12,7 +15,7 @@ const validator = z.enum(['NO_OPEN_ESCALATIONS']);
 const workflowTransitionSchema = z.object({
   fromStatusId: id,
   toStatusId: id,
-  conditions: z.object({ minimumRole: productRole.nullable(), assigneeOnly: z.boolean(), teamIds: z.array(id) }),
+  conditions: z.object({ minimumRole: transitionMinimumRole.nullable(), assigneeOnly: z.boolean(), teamIds: z.array(id) }),
   validators: z.array(validator),
 });
 
@@ -46,7 +49,7 @@ export type WorkflowVersionList = z.infer<typeof workflowVersionListSchema>;
 const transitionRequest = z.strictObject({
   fromStatusId: id,
   toStatusId: id,
-  conditions: z.strictObject({ minimumRole: productRole.nullable().optional(), assigneeOnly: z.boolean().optional(), teamIds: z.array(id).max(100).optional() }).optional(),
+  conditions: z.strictObject({ minimumRole: transitionMinimumRole.nullable().optional(), assigneeOnly: z.boolean().optional(), teamIds: z.array(id).max(100).optional() }).optional(),
   validators: z.array(validator).max(10).optional(),
 });
 
