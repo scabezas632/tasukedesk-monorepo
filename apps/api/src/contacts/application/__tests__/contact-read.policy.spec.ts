@@ -31,6 +31,8 @@ describe('ContactReadPolicy', () => {
     ['help desk of A and specialist of B', agent([[A, 'AGENT'], [B, 'AGENT']], [HELP_DESK_A]), [A, B], [A]],
     ['a member of the help desk team of A without a role in A', agent([[B, 'AGENT']], [HELP_DESK_A]), [B], []],
     ['a VIEWER of A (ADR-0121 §4: never in a team)', agent([[A, 'VIEWER']], []), [A], []],
+    // ADR-0121 §4: a membership left in the help desk while the downgrade cleanup runs never gives a VIEWER the address.
+    ['a VIEWER of A still listed in its help desk team', agent([[A, 'VIEWER']], [HELP_DESK_A]), [A], []],
   ])('scope of %s: products %j, help desk in %j', (_, actor, productIds, helpDeskProductIds) => {
     expect(policy.scopeOf(actor, HELP_DESKS)).toEqual({ productIds, helpDeskProductIds });
   });
