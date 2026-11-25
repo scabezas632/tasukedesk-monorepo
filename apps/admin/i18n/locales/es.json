@@ -96,7 +96,8 @@
         "scopes": {
           "tickets": "ver tus tickets y derivaciones como hechos",
           "conversation": "leer la conversación pública de los tickets: los mensajes del cliente y las respuestas enviadas",
-          "internal-notes": "leer las notas internas de los tickets"
+          "internal-notes": "leer las notas internas de los tickets",
+          "escalation-dialogue": "leer el diálogo de las derivaciones: motivos, preguntas, respuestas, notas y cierres"
         },
         "unknownScope": "un permiso que este panel aún no describe ({scope})",
         "cannotRead": "leer lo que escriben las personas, ni las notas internas",

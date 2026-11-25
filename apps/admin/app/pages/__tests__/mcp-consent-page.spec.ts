@@ -98,9 +98,9 @@ describe('the consent before signing in', () => {
   });
 
   it('names a scope this panel has no words for as a permission it does not know, with its name', async () => {
-    consent = { ...awaitingSignIn, status: 'AWAITING_CONSENT', agentName: 'Ana Pérez', scopes: ['mcp:tickets', 'mcp:escalation-dialogue'] };
+    consent = { ...awaitingSignIn, status: 'AWAITING_CONSENT', agentName: 'Ana Pérez', scopes: ['mcp:tickets', 'mcp:ticket-data'] };
     const wrapper = await open();
-    expect(wrapper.get('[data-part="consent-can"]').findAll('li').map((item) => item.text())).toEqual(['ver tus tickets y derivaciones como hechos', 'un permiso que este panel aún no describe (mcp:escalation-dialogue)']);
+    expect(wrapper.get('[data-part="consent-can"]').findAll('li').map((item) => item.text())).toEqual(['ver tus tickets y derivaciones como hechos', 'un permiso que este panel aún no describe (mcp:ticket-data)']);
     wrapper.unmount();
   });
 
@@ -153,6 +153,28 @@ describe('the consent once signed in', () => {
       copy.consent.cannotReadOther,
       copy.consent.cannotWrite,
     ]);
+    wrapper.unmount();
+  });
+
+  it('says in words the escalation dialogue it asks for, and still that it cannot read the conversation nor the notes it was not given (ADR-0104 §2)', async () => {
+    consent = { ...awaitingConsent, scopes: ['mcp:tickets', 'mcp:escalation-dialogue'] };
+    const wrapper = await open();
+    expect(copy.consent.scopes['escalation-dialogue']).toBe('leer el diálogo de las derivaciones: motivos, preguntas, respuestas, notas y cierres');
+    expect(wrapper.get('[data-part="consent-can"]').findAll('li').map((item) => item.text())).toEqual([copy.consent.scopes.tickets, copy.consent.scopes['escalation-dialogue']]);
+    expect(wrapper.get('[data-part="consent-cannot"]').findAll('li').map((item) => item.text())).toEqual([
+      copy.consent.cannotReadConversation,
+      copy.consent.cannotReadNotes,
+      copy.consent.cannotReadOther,
+      copy.consent.cannotWrite,
+    ]);
+    expect(wrapper.find('[data-part="consent-content-notice"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('names no kind it cannot read once every content scope is asked for, only what never leaves', async () => {
+    consent = { ...awaitingConsent, scopes: ['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes', 'mcp:escalation-dialogue'] };
+    const wrapper = await open();
+    expect(wrapper.get('[data-part="consent-cannot"]').findAll('li').map((item) => item.text())).toEqual([copy.consent.cannotReadOther, copy.consent.cannotWrite]);
     wrapper.unmount();
   });
 

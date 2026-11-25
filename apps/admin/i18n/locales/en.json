@@ -96,7 +96,8 @@
         "scopes": {
           "tickets": "see your tickets and escalations as facts",
           "conversation": "read the public conversation of tickets: the customer's messages and the replies sent",
-          "internal-notes": "read the internal notes of tickets"
+          "internal-notes": "read the internal notes of tickets",
+          "escalation-dialogue": "read the dialogue of escalations: reasons, questions, answers, notes and closing texts"
         },
         "unknownScope": "a permission this panel does not describe yet ({scope})",
         "cannotRead": "read what people write, or internal notes",
