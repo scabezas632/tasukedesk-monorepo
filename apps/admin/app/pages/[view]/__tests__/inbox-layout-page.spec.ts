@@ -94,7 +94,7 @@ beforeEach(() => {
     usePolling: (callback: () => void) => {
       poll = callback;
     },
-    useTicketCache: () => ({ prefetch: vi.fn() }),
+    useTicketCache: () => ({ prefetch: vi.fn(), peek: () => undefined, get: vi.fn(() => new Promise(() => {})), invalidate: vi.fn() }),
     useWorkspace: () => ({
       products: { status: ref('success'), error: ref(undefined), refresh: vi.fn() },
       productList: ref([{ id: 'p', name: 'Producto Uno', prefix: 'UNO', active: true }]),
@@ -298,7 +298,7 @@ describe('the keyboard on the board', () => {
     });
     Object.assign(globalThis, {
       useRouter: () => ({ replace, push }),
-      useTicketCache: () => ({ prefetch }),
+      useTicketCache: () => ({ prefetch, peek: () => undefined, get: vi.fn(() => new Promise(() => {})), invalidate: vi.fn() }),
       useApi: () => (url: string, options?: { query?: Record<string, unknown> }) => {
         if (url === '/api/tickets/status-counts') return Promise.resolve({ counts: [] });
         if (url.startsWith('/api/products/')) return Promise.resolve(WORKFLOW);
