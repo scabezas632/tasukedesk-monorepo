@@ -34,6 +34,7 @@ import type { AgentDirectory } from '../ticketing/application/ports/agent.direct
 import type { TeamDirectory } from '../ticketing/application/ports/team.directory.js';
 import type { TicketFactsReader } from '../ticketing/application/ports/ticket-facts.reader.js';
 import type { TicketRepository } from '../ticketing/domain/ticket.repository.js';
+import { ListRelatedTickets } from '../ticketing/application/list-related-tickets.js';
 import { StoreTicketFacts } from '../ticketing/infrastructure/store-ticket-facts.reader.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
 import { TicketingModule } from '../ticketing/ticketing.module.js';
@@ -78,8 +79,9 @@ import { MCP_ACCESS_TOKENS, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REP
     },
     {
       provide: GetTicketFacts,
-      useFactory: (facts: TicketFactsReader, tickets: GetTicket, escalations: ListTicketEscalations, teams: TeamDirectory, agents: AgentDirectory) => new GetTicketFacts({ facts, tickets, escalations, teams, agents }),
-      inject: [TICKET_FACTS_READER, GetTicket, ListTicketEscalations, TICKET_TEAM_DIRECTORY, TICKET_AGENT_DIRECTORY],
+      useFactory: (facts: TicketFactsReader, tickets: GetTicket, escalations: ListTicketEscalations, related: ListRelatedTickets, teams: TeamDirectory, agents: AgentDirectory) =>
+        new GetTicketFacts({ facts, tickets, escalations, related, teams, agents }),
+      inject: [TICKET_FACTS_READER, GetTicket, ListTicketEscalations, ListRelatedTickets, TICKET_TEAM_DIRECTORY, TICKET_AGENT_DIRECTORY],
     },
     {
       provide: SearchTicketFacts,

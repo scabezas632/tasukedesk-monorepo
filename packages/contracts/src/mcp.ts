@@ -140,8 +140,23 @@ const escalationFactsSchema = z.object({
   url: z.string().nullable(),
 });
 
-/** ADR-0077 §3: what `get_ticket` answers, the ticket and its escalations as facts. */
-export const getTicketToolResultSchema = ticketFactsSchema.extend({ escalations: z.array(escalationFactsSchema) });
+/** ADR-0104 §3: a related ticket as facts: its number, status and its category, product and link. Never its subject, customer or assignee. */
+const relatedTicketFactsSchema = z.object({
+  number: z.string(),
+  product: z.string().nullable(),
+  status: z.object({ name: z.string().nullable(), category: z.enum(STATUS_CATEGORIES) }),
+  url: z.string().nullable(),
+});
+
+/**
+ * ADR-0077 §3, ADR-0104 §3: what `get_ticket` answers, the ticket and its escalations as facts, and at most `MCP_TOOL_ROWS` of its related tickets the agent
+ * may read, with how many more it may read («y N más»; one it may not read is never counted).
+ */
+export const getTicketToolResultSchema = ticketFactsSchema.extend({
+  escalations: z.array(escalationFactsSchema),
+  related: z.array(relatedTicketFactsSchema).max(MCP_TOOL_ROWS),
+  moreRelated: z.number().int().min(0),
+});
 export type GetTicketToolResult = z.infer<typeof getTicketToolResultSchema>;
 
 /** ADR-0077 §2–§3: what `search_tickets` answers: at most `MCP_TOOL_ROWS` tickets as facts and the link «ver todo en el panel» (`null` without the panel's address). */

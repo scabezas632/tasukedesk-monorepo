@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   configureMcpClientsRequestSchema,
   getTicketToolArgumentsSchema,
+  getTicketToolResultSchema,
   listMyEscalationsToolArgumentsSchema,
   listMyEscalationsToolResultSchema,
   MCP_CLIENT_IDS,
@@ -134,5 +135,23 @@ describe('the list_my_escalations tool arguments (ADR-0077 §2): one view', () =
   it('answers at most the rows of the ADR, as facts: anything else is stripped', () => {
     expect(listMyEscalationsToolResultSchema.parse({ escalations: [{ ...row, reason: 'secret' }], url: null })).toEqual({ escalations: [row], url: null });
     expect(listMyEscalationsToolResultSchema.safeParse({ escalations: Array.from({ length: MCP_TOOL_ROWS + 1 }, () => row), url: null }).success).toBe(false);
+  });
+});
+
+describe('the get_ticket tool result (ADR-0077 §3, ADR-0104 §3)', () => {
+  const ticket = {
+    number: 'IBU-1', product: 'iBuilder', subject: null, contact: { name: 'Jane', company: null }, status: { name: 'Abierto', category: 'OPEN' }, priority: 'HIGH',
+    topic: null, assignee: null, sla: null, url: null, escalations: [],
+  };
+  const related = { number: 'IBU-2', product: 'iBuilder', status: { name: 'Resuelto', category: 'SOLVED' }, url: null };
+
+  it('answers the related tickets as facts only: number, status and its category, product and link; anything else is stripped', () => {
+    const parsed = getTicketToolResultSchema.parse({ ...ticket, related: [{ ...related, subject: 'secret', assignee: 'Ana' }], moreRelated: 3 });
+    expect(parsed).toEqual({ ...ticket, related: [related], moreRelated: 3 });
+  });
+
+  it('answers at most the rows of the ADR, and a count that cannot be negative', () => {
+    expect(getTicketToolResultSchema.safeParse({ ...ticket, related: Array.from({ length: MCP_TOOL_ROWS + 1 }, () => related), moreRelated: 0 }).success).toBe(false);
+    expect(getTicketToolResultSchema.safeParse({ ...ticket, related: [], moreRelated: -1 }).success).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 # ADR-0104: Contenido de los tickets en los clientes MCP
 
 - Estado: Aceptada (2026-11-25)
-- Implementación: Pendiente (aceptada el 2026-11-25; ningún slice del Rollout construido todavía)
+- Implementación: Parcial (slice 1 del Rollout construido: el lector compartido `TicketTexts` del lado de ticketing y contactos, que usan Slack y `get_ticket`, y los tickets relacionados en `get_ticket`; faltan los slices 2 a 6: los permisos por cliente, los interruptores por producto y la marca de delegación, `get_ticket_conversation`, `get_escalation_dialogue`, los datos del ticket con `list_ticket_fields` y la búsqueda con texto y filtros)
 - Decidida por: el dueño del producto, que la aceptó el 2026-11-25. El dueño del producto decidió el 2026-11-07 la dirección: enmendar la regla de
   oro 7 solo para los clientes MCP, en los términos de este ADR, punto por punto; este ADR propone cómo. El mismo día
   decidió el permiso por cliente, la excepción de `TENANT_ADMIN` y los mensajes importados (preguntas abiertas 2 a 4).

@@ -1,4 +1,4 @@
-import type { EscalationFactsView } from '../../application/get-ticket-facts.js';
+import type { EscalationFactsView, RelatedTicketFactsView } from '../../application/get-ticket-facts.js';
 import type { TicketRowFactsView } from '../../application/search-ticket-facts.js';
 
 /**
@@ -38,5 +38,15 @@ export function escalationFactsOutput(view: EscalationFactsView, panelUrl: strin
     sla: view.sla === null ? null : { take: view.sla.take, resolve: view.sla.resolve },
     linkedTickets: view.linkedTickets,
     url: panelLink(panelUrl, `/escalations/${encodeURIComponent(view.escalationId)}`, [], view.productId),
+  };
+}
+
+/** A related ticket as the strict whitelist of ADR-0104 §3: its number, status and its category, product and link, nothing passed through. */
+export function relatedTicketFactsOutput(view: RelatedTicketFactsView, panelUrl: string | undefined) {
+  return {
+    number: view.number,
+    product: view.productName,
+    status: { name: view.statusName, category: view.statusCategory },
+    url: panelLink(panelUrl, `/inbox/${encodeURIComponent(view.ticketId)}`, [], view.productId),
   };
 }

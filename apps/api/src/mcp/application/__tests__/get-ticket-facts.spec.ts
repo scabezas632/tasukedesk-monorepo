@@ -8,7 +8,8 @@ import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { Err, None, Ok, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import type { AgentTicketView, TicketView } from '../../../ticketing/application/get-ticket.js';
-import { TicketNotFoundError } from '../../../ticketing/domain/ticketing.errors.js';
+import type { RelatedTicketRow } from '../../../ticketing/application/list-related-tickets.js';
+import { TicketNotFoundError, TicketRelationNotAllowedError } from '../../../ticketing/domain/ticketing.errors.js';
 import { GetTicketFacts } from '../get-ticket-facts.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
@@ -87,6 +88,8 @@ describe('GetTicketFacts', () => {
   let facts: InMemoryTicketFactsReader;
   let ticketResult: Result<TicketView, TicketNotFoundError>;
   let escalationsResult: Result<readonly EscalationSummaryRow[], EscalatedTicketNotFoundError>;
+  let relatedResult: Result<readonly RelatedTicketRow[], TicketNotFoundError | TicketRelationNotAllowedError>;
+  let readable: Map<string, Result<TicketView, TicketNotFoundError>>;
   let asked: { ticketId: string; actor: ActorRef }[];
   let query: GetTicketFacts;
 
@@ -95,13 +98,16 @@ describe('GetTicketFacts', () => {
     facts.put({ ticketId: TICKET, number: 'BIL-7', productName: 'Billing', subject: "Duplicated invoice, write to [customer's e-mail]", contactName: 'Jane Doe', companyName: 'Acme', statusName: 'Waiting for finance', topicName: 'Invoices', assigneeName: 'Ana' });
     ticketResult = Ok(agentView);
     escalationsResult = Ok([escalationRow]);
+    relatedResult = Ok([]);
+    readable = new Map();
     asked = [];
     const teams = names({ [SPECIALISTS]: 'Finance' });
     const agents = { displayNameOf: names({ [TAKER]: 'Tomás' }).nameOf };
     query = new GetTicketFacts({
       facts,
-      tickets: { execute: (q) => (asked.push(q), Promise.resolve(ticketResult)) },
+      tickets: { execute: (q) => (asked.push(q), Promise.resolve(q.ticketId === TICKET ? ticketResult : (readable.get(q.ticketId) ?? Err(new TicketNotFoundError())))) },
       escalations: { execute: () => Promise.resolve(escalationsResult) },
+      related: { execute: () => Promise.resolve(relatedResult) },
       teams,
       agents,
     });
@@ -126,6 +132,8 @@ describe('GetTicketFacts', () => {
       assigneeName: 'Ana',
       sla: { firstResponse: 'BREACHED', resolution: 'AT_RISK' },
       escalations: [{ escalationId: ESCALATION, productId: PRODUCT, state: 'IN_PROGRESS', teamName: 'Finance', level: 2, assigneeName: 'Tomás', sla: { take: 'ON_TIME', resolve: 'ON_TIME' }, linkedTickets: 2 }],
+      related: [],
+      moreRelated: 0,
     });
     expect(JSON.stringify(view)).not.toContain(CANARY);
   });
@@ -171,5 +179,71 @@ describe('GetTicketFacts', () => {
     escalationsResult = Err(new EscalatedTicketNotFoundError());
 
     expect(expectOk(await query.execute({ actor: agent, number: 'BIL-7' })).escalations).toEqual([]);
+  });
+
+  /** ADR-0104 §3: the related tickets always come, as facts, only the ones the agent may read with the same policy as `get_ticket` itself. */
+  describe('the related tickets (ADR-0104 §3, ADR-0076)', () => {
+    const relatedId = (n: number): string => `00000000-0000-7000-8000-0000000001${String(n).padStart(2, '0')}`;
+    const aRelatedRow = (n: number): RelatedTicketRow => ({
+      id: relatedId(n),
+      number: `BIL-${100 + n}`,
+      subject: `${CANARY} related subject`,
+      statusId: '00000000-0000-7000-8000-0000000000s2',
+      statusCategory: 'OPEN',
+      assigneeId: TAKER,
+      discard: null,
+      relatedAt: at,
+    });
+    const readableRelated = (n: number, statusCategory: AgentTicketView['statusCategory'] = 'OPEN'): void => {
+      readable.set(relatedId(n), Ok({ ...agentView, id: relatedId(n), number: `BIL-${100 + n}`, statusCategory }));
+      facts.put({ ticketId: relatedId(n), number: `BIL-${100 + n}`, productName: 'Billing', subject: `${CANARY} subject`, contactName: `${CANARY} contact`, companyName: null, statusName: `Status ${n}`, topicName: null, assigneeName: `${CANARY} assignee` });
+    };
+
+    it('answers each one as facts only: number, status and its category, and product, in the order of the relations', async () => {
+      relatedResult = Ok([aRelatedRow(2), aRelatedRow(1)]);
+      readableRelated(1, 'SOLVED');
+      readableRelated(2);
+
+      const view = expectOk(await query.execute({ actor: agent, number: 'BIL-7' }));
+
+      expect(view.related).toEqual([
+        { ticketId: relatedId(2), productId: PRODUCT, number: 'BIL-102', productName: 'Billing', statusName: 'Status 2', statusCategory: 'OPEN' },
+        { ticketId: relatedId(1), productId: PRODUCT, number: 'BIL-101', productName: 'Billing', statusName: 'Status 1', statusCategory: 'SOLVED' },
+      ]);
+      expect(view.moreRelated).toBe(0);
+      expect(asked).toContainEqual({ actor: agent, ticketId: relatedId(1) });
+      expect(JSON.stringify(view)).not.toContain(CANARY);
+    });
+
+    it('leaves out, silently, one the policy refuses the agent, and does not count it', async () => {
+      relatedResult = Ok([aRelatedRow(1), aRelatedRow(2), aRelatedRow(3)]);
+      readableRelated(1);
+      readableRelated(3);
+
+      const view = expectOk(await query.execute({ actor: agent, number: 'BIL-7' }));
+
+      expect(view.related.map((row) => row.number)).toEqual(['BIL-101', 'BIL-103']);
+      expect(view.moreRelated).toBe(0);
+    });
+
+    it('answers at most 10, and counts only the readable ones beyond them', async () => {
+      relatedResult = Ok(Array.from({ length: 14 }, (_, n) => aRelatedRow(n)));
+      for (let n = 0; n < 14; n += 1) if (n !== 4 && n !== 12) readableRelated(n);
+
+      const view = expectOk(await query.execute({ actor: agent, number: 'BIL-7' }));
+
+      expect(view.related).toHaveLength(10);
+      expect(view.related.map((row) => row.number)).not.toContain('BIL-104');
+      expect(view.moreRelated).toBe(2);
+    });
+
+    it('answers the ticket with none when the agent may not list its related tickets (outside its owner help desk)', async () => {
+      relatedResult = Err(new TicketRelationNotAllowedError());
+
+      const view = expectOk(await query.execute({ actor: agent, number: 'BIL-7' }));
+
+      expect(view.related).toEqual([]);
+      expect(view.moreRelated).toBe(0);
+    });
   });
 });

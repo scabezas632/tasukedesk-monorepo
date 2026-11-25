@@ -94,6 +94,23 @@ describe('the MCP tool layer through the app', () => {
     }
   });
 
+  it('answers its related tickets as facts to the owner help desk, and none to a specialist, who may not list them (ADR-0104 §3)', async () => {
+    const ticket = await aTicket();
+    const other = await aTicket();
+    await w.as(w.http.post(`/v1/tickets/${ticket.id}/related-tickets`), w.agent(w.ada)).send({ relatedTicketId: other.id }).expect(200);
+    const specialists = (await w.teamIdsOf(w.grace))[0] as string;
+    await w.as(w.http.post(`/v1/tickets/${ticket.id}/escalations`), w.agent(w.ada)).send({ teamId: specialists, reason: 'Canary reason', summary: 'Canary summary' }).expect(201);
+
+    const result = await getTicket(await agentOf(w.ada, w.productA), ticket.number);
+    const facts = getTicketToolResultSchema.parse(result.structuredContent);
+    expect(facts.related).toEqual([{ number: other.number, product: 'Product AAA', status: { name: expect.any(String), category: 'NEW' }, url: `https://desk.example.com/inbox/${other.id}?product=${w.productA}` }]);
+    expect(facts.moreRelated).toBe(0);
+    for (const secret of [SECRET_EMAIL, 'about the invoice']) expect(JSON.stringify(facts.related)).not.toContain(secret);
+
+    const specialist = getTicketToolResultSchema.parse((await getTicket(await agentOf(w.grace, w.productA), ticket.number)).structuredContent);
+    expect(specialist).toMatchObject({ related: [], moreRelated: 0 });
+  });
+
   it('answers an agent of another product exactly as it answers a number nobody has', async () => {
     const ticket = await aTicket();
     const outsider = await agentOf(w.bob, w.productB);

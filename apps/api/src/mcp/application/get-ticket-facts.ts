@@ -8,6 +8,7 @@ import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import type { GetTicketQuery, TicketView } from '../../ticketing/application/get-ticket.js';
+import type { ListRelatedTicketsError, RelatedTicketRow } from '../../ticketing/application/list-related-tickets.js';
 import type { AgentDirectory } from '../../ticketing/application/ports/agent.directory.js';
 import type { TicketFactsReader } from '../../ticketing/application/ports/ticket-facts.reader.js';
 import type { TicketPriority } from '../../ticketing/domain/ticket-vocabulary.js';
@@ -27,6 +28,16 @@ export interface EscalationFactsView {
   readonly linkedTickets: number;
 }
 
+/** ADR-0104 §3: a related ticket as facts: its number, status and its category, and product, with the ids a link needs. Never its subject or its customer. */
+export interface RelatedTicketFactsView {
+  readonly ticketId: string;
+  readonly productId: string;
+  readonly number: string;
+  readonly productName: string | null;
+  readonly statusName: string | null;
+  readonly statusCategory: StatusCategory;
+}
+
 /** ADR-0077 §3: a ticket as facts, the ids a link needs and the names an assistant can read. Never an e-mail, a message, an excerpt or an attachment. */
 export interface TicketFactsView {
   readonly ticketId: string;
@@ -44,6 +55,10 @@ export interface TicketFactsView {
   /** The SLA badge (ADR-0058 §4), `null` without clocks or with the product's SLA off. */
   readonly sla: { readonly firstResponse: SlaStanding; readonly resolution: SlaStanding } | null;
   readonly escalations: readonly EscalationFactsView[];
+  /** ADR-0104 §3: at most `MCP_TOOL_ROWS` related tickets the agent may read, newest relation first. */
+  readonly related: readonly RelatedTicketFactsView[];
+  /** How many more related tickets the agent may read beyond `related`; one it may not read is never counted. */
+  readonly moreRelated: number;
 }
 
 export interface GetTicketFactsDeps {
@@ -52,6 +67,8 @@ export interface GetTicketFactsDeps {
   readonly tickets: { execute(query: GetTicketQuery): Promise<Result<TicketView, TicketNotFoundError>> };
   /** `ListTicketEscalations`: the panel's own list, which decides which escalations of the ticket the actor may see. */
   readonly escalations: { execute(query: { readonly actor: ActorRef; readonly ticketId: string }): Promise<Result<readonly EscalationSummaryRow[], EscalatedTicketNotFoundError>> };
+  /** `ListRelatedTickets` (ADR-0076 §1): the panel's own list of the related tickets, for the owner help desk only. */
+  readonly related: { execute(query: { readonly actor: ActorRef; readonly ticketId: string }): Promise<Result<readonly RelatedTicketRow[], ListRelatedTicketsError>> };
   readonly teams: { nameOf(teamId: string): Promise<Option<string>> };
   readonly agents: AgentDirectory;
 }
@@ -96,7 +113,32 @@ export class GetTicketFacts {
       assigneeName: facts.assigneeName,
       sla: view.sla === undefined ? null : { firstResponse: view.sla.firstResponse.standing, resolution: view.sla.resolution.standing },
       escalations: await Promise.all(rows.map((row) => escalationFactsOf(row, this.deps))),
+      ...(await this.relatedOf(actor, ticketId)),
     });
+  }
+
+  /**
+   * ADR-0104 §3: the related tickets as facts, each read with the same policy as the ticket itself (`GetTicket`); one the agent may not read is left out
+   * silently and not counted, so the answer does not reveal it exists. An agent who may not list them (outside the owner help desk) gets none, without error.
+   */
+  private async relatedOf(actor: ActorRef, ticketId: string): Promise<Pick<TicketFactsView, 'related' | 'moreRelated'>> {
+    const listed = await this.deps.related.execute({ actor, ticketId });
+    if (listed.isErr()) return { related: [], moreRelated: 0 };
+    const reads = await Promise.all(listed.unwrap().map((row) => this.deps.tickets.execute({ actor, ticketId: row.id })));
+    const visible = reads.flatMap((read) => {
+      if (read.isErr()) return [];
+      const view = read.unwrap();
+      return view.viewer === 'AGENT' ? [view] : [];
+    });
+    const shown = visible.slice(0, MCP_TOOL_ROWS);
+    const related = await Promise.all(
+      shown.map(async (view): Promise<RelatedTicketFactsView> => {
+        const found = await this.deps.facts.factsOf(view.id);
+        const facts = found.isSome() ? found.unwrap() : undefined;
+        return { ticketId: view.id, productId: view.productId, number: view.number, productName: facts?.productName ?? null, statusName: facts?.statusName ?? null, statusCategory: view.statusCategory };
+      }),
+    );
+    return { related, moreRelated: visible.length - shown.length };
   }
 }
 

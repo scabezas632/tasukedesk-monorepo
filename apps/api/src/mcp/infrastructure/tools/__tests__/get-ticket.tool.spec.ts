@@ -16,6 +16,7 @@ import { GET_TICKET_NOT_FOUND_TEXT, getTicketTool } from '../get-ticket.tool.js'
 const TICKET = '00000000-0000-7000-8000-0000000000e1';
 const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
 const ESCALATION = '00000000-0000-7000-8000-0000000000f1';
+const RELATED = '00000000-0000-7000-8000-0000000000e2';
 const actor: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000a1', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] };
 const ctx: McpCallContext = { actor, client: 'slackbot', panelUrl: 'https://desk.example.com' };
 
@@ -34,6 +35,8 @@ const view: TicketFactsView = {
   assigneeName: 'Ana',
   sla: { firstResponse: 'BREACHED', resolution: 'AT_RISK' },
   escalations: [{ escalationId: ESCALATION, productId: PRODUCT, state: 'IN_PROGRESS', teamName: 'Finance', level: 2, assigneeName: 'Tomás', sla: null, linkedTickets: 2 }],
+  related: [{ ticketId: RELATED, productId: PRODUCT, number: 'BIL-8', productName: 'Billing', statusName: 'Solved', statusCategory: 'SOLVED' }],
+  moreRelated: 2,
 };
 
 const expected = {
@@ -48,6 +51,8 @@ const expected = {
   sla: { firstResponse: 'BREACHED', resolution: 'AT_RISK' },
   url: `https://desk.example.com/inbox/${TICKET}?product=${PRODUCT}`,
   escalations: [{ state: 'IN_PROGRESS', team: 'Finance', level: 2, assignee: 'Tomás', sla: null, linkedTickets: 2, url: `https://desk.example.com/escalations/${ESCALATION}?product=${PRODUCT}` }],
+  related: [{ number: 'BIL-8', product: 'Billing', status: { name: 'Solved', category: 'SOLVED' }, url: `https://desk.example.com/inbox/${RELATED}?product=${PRODUCT}` }],
+  moreRelated: 2,
 };
 
 /** What a reference MCP client checks of each answer (the shapes of the MCP specification, 2025-06-18 and 2025-11-25). */
@@ -103,7 +108,7 @@ describe('the get_ticket tool', () => {
   it('answers the links as null when the panel address is not known', async () => {
     const result = await call({ number: 'BIL-7' }, { actor, client: 'slackbot' });
 
-    expect(result.structuredContent).toMatchObject({ url: null, escalations: [{ url: null }] });
+    expect(result.structuredContent).toMatchObject({ url: null, escalations: [{ url: null }], related: [{ url: null }] });
   });
 
   it('answers a ticket it cannot show (missing or refused by the policy) with one fixed text', async () => {
@@ -119,6 +124,12 @@ describe('the get_ticket tool', () => {
 
     expect(result.isError).toBe(true);
     expect(asked).toEqual([]);
+  });
+
+  it('says in its description that the related tickets come as facts, never their text (ADR-0104 §3)', async () => {
+    const list = ((await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, ctx)) as unknown as { result: { tools: { description: string }[] } }).result;
+
+    expect(list.tools[0]?.description).toContain('up to 10 related tickets it may read (number, status and product');
   });
 
   it('declares a title and the read-only annotations', async () => {

@@ -26,7 +26,7 @@ export interface TicketSearchFilters {
 }
 
 /** A row of the inbox as facts (ADR-0077 §3): a ticket without its escalations. */
-export type TicketRowFactsView = Omit<TicketFactsView, 'escalations'>;
+export type TicketRowFactsView = Omit<TicketFactsView, 'escalations' | 'related' | 'moreRelated'>;
 
 export interface TicketSearchView {
   readonly tickets: readonly TicketRowFactsView[];
