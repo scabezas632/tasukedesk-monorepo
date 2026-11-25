@@ -98,9 +98,9 @@ describe('the consent before signing in', () => {
   });
 
   it('names a scope this panel has no words for as a permission it does not know, with its name', async () => {
-    consent = { ...awaitingSignIn, status: 'AWAITING_CONSENT', agentName: 'Ana Pérez', scopes: ['mcp:tickets', 'mcp:conversation'] };
+    consent = { ...awaitingSignIn, status: 'AWAITING_CONSENT', agentName: 'Ana Pérez', scopes: ['mcp:tickets', 'mcp:escalation-dialogue'] };
     const wrapper = await open();
-    expect(wrapper.get('[data-part="consent-can"]').findAll('li').map((item) => item.text())).toEqual(['ver tus tickets y derivaciones como hechos', 'un permiso que este panel aún no describe (mcp:conversation)']);
+    expect(wrapper.get('[data-part="consent-can"]').findAll('li').map((item) => item.text())).toEqual(['ver tus tickets y derivaciones como hechos', 'un permiso que este panel aún no describe (mcp:escalation-dialogue)']);
     wrapper.unmount();
   });
 
@@ -125,6 +125,25 @@ describe('the consent once signed in', () => {
     expect(wrapper.get('[data-part="consent-cannot"]').findAll('li').map((item) => item.text())).toEqual([copy.consent.cannotRead, copy.consent.cannotWrite]);
     expect(wrapper.find('[data-part="consent-providers"]').exists()).toBe(false);
     expect(api).not.toHaveBeenCalledWith('/api/auth/providers');
+    wrapper.unmount();
+  });
+
+  it('says in words each content scope it asks for (ADR-0104 §2), that a third party processes what it reads, and no longer that it cannot read what people write', async () => {
+    consent = { ...awaitingConsent, scopes: ['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes'] };
+    const wrapper = await open();
+    expect(wrapper.get('[data-part="consent-can"]').findAll('li').map((item) => item.text())).toEqual([
+      copy.consent.scopes.tickets,
+      copy.consent.scopes.conversation,
+      copy.consent.scopes['internal-notes'],
+    ]);
+    expect(wrapper.get('[data-part="consent-cannot"]').findAll('li').map((item) => item.text())).toEqual([copy.consent.cannotReadOther, copy.consent.cannotWrite]);
+    expect(wrapper.get('[data-part="consent-content-notice"]').text()).toBe(copy.consent.contentNotice.replace('{client}', 'Claude'));
+    wrapper.unmount();
+  });
+
+  it('shows no third-party notice for the facts alone', async () => {
+    const wrapper = await open();
+    expect(wrapper.find('[data-part="consent-content-notice"]').exists()).toBe(false);
     wrapper.unmount();
   });
 

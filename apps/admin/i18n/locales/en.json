@@ -94,10 +94,14 @@
         "can": "It will be able to:",
         "cannot": "It will not be able to:",
         "scopes": {
-          "tickets": "see your tickets and escalations as facts"
+          "tickets": "see your tickets and escalations as facts",
+          "conversation": "read the public conversation of tickets: the customer's messages and the replies sent",
+          "internal-notes": "read the internal notes of tickets"
         },
         "unknownScope": "a permission this panel does not describe yet ({scope})",
         "cannotRead": "read what people write, or internal notes",
+        "cannotReadOther": "see the content of attachments or the customers' e-mail addresses",
+        "contentNotice": "What it reads of the tickets will be processed by {client}'s AI model, a third-party service.",
         "cannotWrite": "reply, change or create anything",
         "allow": "Allow",
         "cancel": "Cancel",

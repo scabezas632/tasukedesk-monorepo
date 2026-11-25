@@ -16,6 +16,11 @@ const { t, te } = useI18n();
 const returnsTo = computed(() => (isLoopbackHost(props.consent.redirectHost) ? t('auth.mcp.consent.thisComputer', { host: props.consent.redirectHost }) : props.consent.redirectHost));
 const signedIn = computed(() => props.consent.status === 'AWAITING_CONSENT');
 /**
+ * ADR-0104 §2, §8: a scope beyond the facts lets the AI read text people wrote on the tickets. The consent then says that a third party processes it, and «No podrá»
+ * stops saying it cannot read what people write: it names what never leaves instead (the content of the files, the customers' e-mail).
+ */
+const readsContent = computed(() => props.consent.scopes.some((scope) => scope !== 'mcp:tickets'));
+/**
  * A scope in words (`auth.mcp.consent.scopes.<name>`). One this panel has no words for yet is never hidden and never passed off as described: it reads as a
  * permission the panel does not know, with the name the API gives it.
  */
@@ -84,7 +89,7 @@ const scopeText = (scope: string): string => {
             name="minus"
             :size="18"
           />
-          <span>{{ t('auth.mcp.consent.cannotRead') }}</span>
+          <span>{{ readsContent ? t('auth.mcp.consent.cannotReadOther') : t('auth.mcp.consent.cannotRead') }}</span>
         </li>
         <li class="consent-scopes__no">
           <UiIcon
@@ -95,6 +100,13 @@ const scopeText = (scope: string): string => {
         </li>
       </ul>
     </div>
+    <p
+      v-if="readsContent"
+      class="consent-notice"
+      data-part="consent-content-notice"
+    >
+      {{ t('auth.mcp.consent.contentNotice', { client: consent.clientName }) }}
+    </p>
   </template>
 </template>
 
@@ -156,6 +168,12 @@ const scopeText = (scope: string): string => {
 }
 
 .consent-scopes__no :deep(svg) {
+  color: var(--color-ink-muted);
+}
+
+.consent-notice {
+  margin: 0;
+  font-size: var(--text-sm);
   color: var(--color-ink-muted);
 }
 </style>

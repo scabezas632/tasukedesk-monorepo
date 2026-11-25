@@ -94,10 +94,14 @@
         "can": "Podrá:",
         "cannot": "No podrá:",
         "scopes": {
-          "tickets": "ver tus tickets y derivaciones como hechos"
+          "tickets": "ver tus tickets y derivaciones como hechos",
+          "conversation": "leer la conversación pública de los tickets: los mensajes del cliente y las respuestas enviadas",
+          "internal-notes": "leer las notas internas de los tickets"
         },
         "unknownScope": "un permiso que este panel aún no describe ({scope})",
         "cannotRead": "leer lo que escriben las personas, ni las notas internas",
+        "cannotReadOther": "ver el contenido de los adjuntos ni el correo de los clientes",
+        "contentNotice": "Lo que lea de los tickets lo procesará el modelo de IA de {client}, un servicio de terceros.",
         "cannotWrite": "responder, cambiar ni crear nada",
         "allow": "Permitir",
         "cancel": "Cancelar",
