@@ -81,6 +81,8 @@ export type ConfigAction =
   /** ADR-0120 §2, §7: the PRODUCT_ADMIN uses a field of the organization in the product (the API's default rule when none is given), and stops using it. */
   | { readonly kind: 'customField.adopt'; readonly productId: string; readonly fieldId: string; readonly defaultRule?: AdoptCustomFieldRequestDefaultRule }
   | { readonly kind: 'customField.stopUsing'; readonly productId: string; readonly fieldId: string }
+  /** ADR-0120 §5: the tenant admin makes a field of the product the organization's, with the same id. */
+  | { readonly kind: 'customField.promote'; readonly productId: string; readonly fieldId: string }
   /** ADR-0120 §1, §3, §7: the tenant admin's catalog of the organization. */
   | { readonly kind: 'organizationField.add'; readonly field: AddOrganizationCustomFieldRequest }
   | { readonly kind: 'organizationField.change'; readonly fieldId: string; readonly field: ChangeOrganizationCustomFieldRequest }
@@ -251,6 +253,8 @@ export function requestOf(action: ConfigAction): ConfigRequest {
       };
     case 'customField.stopUsing':
       return { method: 'POST', url: `/api/products/${id(action.productId)}/custom-fields/${id(action.fieldId)}/stop-using`, successKey: 'config.toast.customFieldStoppedUsing' };
+    case 'customField.promote':
+      return { method: 'POST', url: '/api/organization/custom-fields/promotions', body: { productId: action.productId, fieldId: action.fieldId }, successKey: 'config.toast.customFieldPromoted' };
     case 'organizationField.add':
       return { method: 'POST', url: '/api/organization/custom-fields', body: action.field, successKey: 'organizationFields.toast.added' };
     case 'organizationField.change':

@@ -720,10 +720,16 @@ export {
   adoptOrganizationCustomFieldInProductsRequestSchema,
   bulkAdoptionResultSchema,
   changeOrganizationCustomFieldRequestSchema,
+  customFieldUnificationCandidateSchema,
+  customFieldUnificationProblemSchema,
+  customFieldUnificationSchema,
+  customFieldUnificationsSchema,
   MAX_ACTIVE_ORGANIZATION_CUSTOM_FIELDS,
   MAX_BULK_ADOPTION_PRODUCTS,
   organizationCustomFieldCatalogSchema,
   organizationCustomFieldSchema,
+  promoteCustomFieldToOrganizationRequestSchema,
+  requestCustomFieldUnificationRequestSchema,
 } from './organization-custom-fields.js';
 export type {
   AddOrganizationCustomFieldRequest,
@@ -733,4 +739,10 @@ export type {
   ChangeOrganizationCustomFieldRequest,
   OrganizationCustomField,
   OrganizationCustomFieldCatalog,
+  PromoteCustomFieldToOrganizationRequest,
+  CustomFieldUnification,
+  CustomFieldUnificationCandidate,
+  CustomFieldUnificationProblem,
+  CustomFieldUnifications,
+  RequestCustomFieldUnificationRequest,
 } from './organization-custom-fields.js';

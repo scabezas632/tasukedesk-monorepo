@@ -57,6 +57,8 @@ const KEYS_BY_EVENT_PREFIX: ReadonlyArray<readonly [prefix: string, keys: Readon
   // ADR-0120 §6: an organization field's events and an adoption carry its key, which their contracts bound to the key pattern; a ticket's `key` stays out.
   ['products.organization-custom-field-', new Set(['key'])],
   ['products.custom-field-adopted', new Set(['key'])],
+  // ADR-0120 §5-§6: a unification is audited with how many documents of each kind it rewrote; its contracts bound them to whole numbers.
+  ['products.organization-custom-field-unification-', new Set(['tickets', 'topicRules', 'conditions', 'automationRules'])],
 ];
 const isEventScopedKey = (key: string, eventType: string | undefined): boolean =>
   eventType !== undefined && KEYS_BY_EVENT_PREFIX.some(([prefix, keys]) => eventType.startsWith(prefix) && keys.has(key));

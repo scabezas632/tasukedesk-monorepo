@@ -85,6 +85,8 @@ internas del ticket ni habla con el cliente.
 | Campos personalizados y sus reglas por tema (página «Formulario», [ADR-0118](adr/0118-campos-personalizados-del-ticket.md)) | ❌ | ❌ | ✅ | ❌ |
 | Usar un campo de la organización en el producto o dejar de usarlo (página «Formulario», [ADR-0120](adr/0120-catalogo-de-campos-de-la-organizacion.md)) ⁸ | ❌ | ❌ | ✅ | ❌ |
 | Campos de la organización: crearlos, editarlos, archivarlos y restaurarlos; usarlos en varios productos a la vez (página «Campos de la organización») ⁸ | ❌ | ❌ | ❌ | ✅ |
+| Pasar un campo propio de un producto a la organización, con el mismo id (página «Formulario», ADR-0120 §5) ⁸ | ❌ | ❌ | ❌ | ✅ |
+| Unificar el campo propio de un producto con un campo de la organización de la misma clave, y ver su avance y cuántos tickets afecta, no cuáles (página «Campos de la organización», ADR-0120 §5) ⁸ | ❌ | ❌ | ❌ | ✅ |
 | Políticas de SLA | ❌ | ❌ | ✅ | ❌ |
 | Reglas de automatización | ❌ | ❌ | ✅ | ❌ |
 | Ajustes de respuesta, acuse de recibo y aviso de derivación | ❌ | ❌ | ✅ | ❌ |

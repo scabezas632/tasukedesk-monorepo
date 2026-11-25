@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryCustomFieldUnificationRepository } from '../../../../test/in-memory/in-memory-custom-field-unification.repository.js';
 import { InMemoryCustomFieldCatalogRepository } from '../../../../test/in-memory/in-memory-custom-field-catalog.repository.js';
 import { InMemoryProductReader } from '../../../../test/in-memory/in-memory-product.reader.js';
 import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
@@ -75,10 +76,10 @@ describe('organization custom field use cases (ADR-0120 §1, §6, §7)', () => {
     ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } });
     const policy = new OrganizationCustomFieldPolicy();
     const uow = new InMemoryUnitOfWork();
-    add = new AddOrganizationCustomField(organizations, catalogs, trees, policy, uow, contexts);
-    change = new ChangeOrganizationCustomField(organizations, catalogs, trees, policy, uow, contexts);
-    archive = new ArchiveOrganizationCustomField(organizations, catalogs, trees, policy, uow, contexts);
-    restore = new RestoreOrganizationCustomField(organizations, catalogs, trees, policy, uow, contexts);
+    add = new AddOrganizationCustomField(organizations, catalogs, trees, policy, uow, contexts, new InMemoryCustomFieldUnificationRepository());
+    change = new ChangeOrganizationCustomField(organizations, catalogs, trees, policy, uow, contexts, new InMemoryCustomFieldUnificationRepository());
+    archive = new ArchiveOrganizationCustomField(organizations, catalogs, trees, policy, uow, contexts, new InMemoryCustomFieldUnificationRepository());
+    restore = new RestoreOrganizationCustomField(organizations, catalogs, trees, policy, uow, contexts, new InMemoryCustomFieldUnificationRepository());
     read = new GetOrganizationCustomFieldCatalog(organizations, catalogs, new InMemoryProductReader(products), policy);
   });
 
@@ -134,6 +135,30 @@ describe('organization custom field use cases (ADR-0120 §1, §6, §7)', () => {
         [vip, []],
       ]);
       expect(reads).toBe(1);
+    });
+
+    // ADR-0115 §4: deactivating a product keeps its configuration, so the field stays in use there and archiving it must still be weighed against that product.
+    it('names an inactive product that adopted the field', async () => {
+      const plan = await addPlan();
+      const obras = await aProduct('Obras', 'OBR');
+      await adoptIn(obras, plan);
+      const product = (await products.findById(obras)).unwrap();
+      product.deactivate(ctx);
+      expectOk(await products.save(product));
+      expect(expectOk(await read.execute({ actor: tenantAdmin })).fields[0]?.adoptedBy).toEqual([{ productId: obras, name: 'Obras' }]);
+    });
+
+    it('names every adopting product, however many: the read of their names is not cut at a page size', async () => {
+      const plan = await addPlan();
+      const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+      const adopters: { productId: string; name: string }[] = [];
+      for (let i = 0; i < 60; i += 1) {
+        const name = `Producto ${String(i).padStart(2, '0')}`;
+        const productId = await aProduct(name, `P${letters[Math.floor(i / 26)]}${letters[i % 26]}`);
+        await adoptIn(productId, plan);
+        adopters.push({ productId, name });
+      }
+      expect(expectOk(await read.execute({ actor: tenantAdmin })).fields[0]?.adoptedBy).toEqual(adopters);
     });
 
     it('names no product for a field the organization archived', async () => {

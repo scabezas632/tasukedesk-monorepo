@@ -5,7 +5,7 @@ import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import { addRequestOf, archivedFields, changeRequestOf, contextFields, fieldLimit, fieldSentenceKeys, formFields, moveField } from '../../utils/custom-fields';
 import type { FieldDraft, FieldRule } from '../../utils/custom-fields';
-import { adoptableFields, isAdopted, sharedChangeRequestOf } from '../../utils/organization-fields';
+import { adoptableFields, isAdopted, promotionBlocker, sharedChangeRequestOf } from '../../utils/organization-fields';
 import { controllerCandidates, dependentsOf, rulesFor, subtopicWarnings } from '../../utils/form-rules';
 import { problemMessageKey } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
@@ -24,6 +24,7 @@ import FormPreview from './FormPreview.vue';
 import FormRulesHelp from './FormRulesHelp.vue';
 import FormTopicList from './FormTopicList.vue';
 import OrganizationFieldBadge from './OrganizationFieldBadge.vue';
+import { isUnifyingField } from '../../utils/organization-field-unification';
 
 /**
  * The «Formulario» page (ADR-0118 §9): the topics to look at the form through, the custom fields of the product in form order and a live preview of the widget's form.
@@ -35,8 +36,18 @@ import OrganizationFieldBadge from './OrganizationFieldBadge.vue';
  * ADR-0120 §12: a field the product uses from the organization says so («De la organización»); its name, help and options are the organization's (read-only, with a
  * link to `organizationPage` for who can open it) and the rest is the product's. It is not archived but no longer used («Dejar de usar»), and used again from
  * «Archivados». «Agregar un campo de la organización» lists the ones of `organizationFields` the product does not use (absent when it could not be read).
+ * ADR-0120 §5: the organization's administrator (`canPromote`) passes an active field of the product to the organization («Pasar a la organización»), after a dialog
+ * that says what happens (the same field becomes shared, nothing changes in the tickets, other products can then use it) and when it cannot be done.
  */
-const props = defineProps<{ productId: string; catalog: CustomFieldCatalog; topics: readonly Topic[]; submit: SubmitAction; organizationFields?: OrganizationCustomFieldCatalog; organizationPage?: string }>();
+const props = defineProps<{
+  productId: string;
+  catalog: CustomFieldCatalog;
+  topics: readonly Topic[];
+  submit: SubmitAction;
+  organizationFields?: OrganizationCustomFieldCatalog;
+  organizationPage?: string;
+  canPromote?: boolean;
+}>();
 const { t, te } = useI18n();
 
 // The topic the page looks through: `null` is a ticket without one, where every field has its default rule.
@@ -144,6 +155,25 @@ async function restore(): Promise<void> {
 /** The words of the archive and restore dialogs, for a field of the product or one of the organization. */
 const archiveCopy = computed(() => (archiving.value !== undefined && isAdopted(archiving.value) ? { title: 'stopUsingTitle', submit: 'stopUsing', text: 'stopUsingText' } : undefined));
 const restoreCopy = computed(() => (restoring.value !== undefined && isAdopted(restoring.value) ? { title: 'useAgainTitle', submit: 'useAgain', text: 'useAgainText' } : undefined));
+
+// ADR-0120 §5: passing a field of the product to the organization. What the organization would refuse is said beforehand; a refusal of the API, in its words.
+const promoting = ref<CustomField>();
+const promoteAction = useDialogAction(props.submit);
+const blocker = computed(() => (promoting.value === undefined ? undefined : promotionBlocker(promoting.value, props.organizationFields)));
+const blockerText = computed(() =>
+  blocker.value === undefined ? undefined : t(`config.formFields.organization.promoteBlocked.${blocker.value}`, { key: promoting.value?.key ?? '', max: props.organizationFields?.maxActiveFields ?? 0 }),
+);
+const refusedKey = computed(() => (promoteAction.error.value === undefined ? undefined : `config.formFields.organization.promoteRefused.${promoteAction.error.value}`));
+const refusedText = computed(() => (refusedKey.value !== undefined && te(refusedKey.value) ? t(refusedKey.value) : undefined));
+function openPromote(field: CustomField): void {
+  promoting.value = field;
+  promoteAction.reset();
+}
+async function promote(): Promise<void> {
+  const field = promoting.value;
+  if (field === undefined || blocker.value !== undefined) return;
+  if (await promoteAction.run({ kind: 'customField.promote', productId: props.productId, fieldId: field.id })) promoting.value = undefined;
+}
 
 // ADR-0120 §2: using a field of the organization the product has no entry for, with its rule.
 const adoptOpen = ref(false);
@@ -276,6 +306,11 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
               class="field__sentence"
               data-part="field-controls"
             >{{ controlsText(field) }}</span>
+            <span
+              v-if="isUnifyingField(field)"
+              class="field__sentence cfg-muted"
+              data-part="unifying"
+            >{{ t('config.formFields.unifying') }}</span>
           </td>
           <td role="cell" :data-label="t('config.formFields.columns.rule')">
             <FieldRuleControl
@@ -284,7 +319,7 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
               :topic-name="topicName(selectedTopic)"
               :resolved="rules.get(field.id)!"
               :source-topic-name="rules.get(field.id)?.ruleTopicId ? topicName(rules.get(field.id)!.ruleTopicId) : undefined"
-              :busy="ruleBusy !== undefined"
+              :busy="ruleBusy !== undefined || isUnifyingField(field)"
               @set="(rule) => changeRule(field, rule)"
               @inherit="changeRule(field, 'INHERIT')"
             />
@@ -298,6 +333,7 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
               <UiButton
                 variant="quiet"
                 data-part="edit"
+                :disabled="isUnifyingField(field)"
                 @click="openDialog(field)"
               >
                 {{ t('config.formFields.edit') }}
@@ -335,6 +371,15 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
                       {{ t('config.formFields.moveDown') }}
                     </UiButton>
                     <UiButton
+                      v-if="canPromote && !isAdopted(field) && !isUnifyingField(field)"
+                      variant="quiet"
+                      data-part="promote"
+                      @click="choose(() => openPromote(field))"
+                    >
+                      {{ t('config.formFields.organization.promote') }}
+                    </UiButton>
+                    <UiButton
+                      v-if="!isUnifyingField(field)"
                       variant="quiet"
                       :data-part="isAdopted(field) ? 'stop-using' : 'archive'"
                       @click="choose(() => openArchive(field))"
@@ -352,8 +397,10 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
 
     <FormContextBlock
       :catalog="catalog"
+      :can-promote="canPromote"
       @edit="openDialog"
       @archive="openArchive"
+      @promote="openPromote"
     />
 
     <section
@@ -431,6 +478,45 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
       @close="restoring = undefined"
     >
       <p>{{ restoreCopy ? t(`config.formFields.organization.${restoreCopy.text}`) : t('config.formFields.restoreText') }}</p>
+    </ConfigDialog>
+
+    <ConfigDialog
+      v-if="canPromote"
+      :open="promoting !== undefined"
+      :title="t('config.formFields.organization.promoteTitle', { name: promoting?.label ?? '' })"
+      :submit-label="t('config.formFields.organization.promote')"
+      :busy="promoteAction.busy.value"
+      :disabled="blocker !== undefined"
+      :error="refusedText === undefined ? promoteAction.error.value : undefined"
+      @submit="promote"
+      @close="promoting = undefined"
+    >
+      <p data-part="promote-text">
+        {{ t('config.formFields.organization.promoteText') }}
+      </p>
+      <p data-part="promote-keeps">
+        {{ t('config.formFields.organization.promoteKeeps') }}
+      </p>
+      <p
+        class="cfg-muted"
+        data-part="promote-when-not"
+      >
+        {{ t('config.formFields.organization.promoteWhenNot') }}
+      </p>
+      <UiNotice
+        v-if="blockerText !== undefined"
+        tone="warning"
+        data-part="promote-blocked"
+      >
+        {{ blockerText }}
+      </UiNotice>
+      <UiNotice
+        v-if="refusedText !== undefined"
+        tone="error"
+        data-part="promote-refused"
+      >
+        {{ refusedText }}
+      </UiNotice>
     </ConfigDialog>
 
     <FormAdoptDialog

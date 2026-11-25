@@ -48,6 +48,8 @@ export const ORGANIZATION_CUSTOM_FIELD_ADDED = 'products.organization-custom-fie
 export const ORGANIZATION_CUSTOM_FIELD_CHANGED = 'products.organization-custom-field-changed';
 export const ORGANIZATION_CUSTOM_FIELD_ARCHIVED = 'products.organization-custom-field-archived';
 export const ORGANIZATION_CUSTOM_FIELD_RESTORED = 'products.organization-custom-field-restored';
+/** ADR-0120 §5: a product's field became the organization's, with the same id; the payload also names the product it came from. */
+export const ORGANIZATION_CUSTOM_FIELD_PROMOTED = 'products.organization-custom-field-promoted';
 
 /** What a stored catalog must satisfy (§1, ADR-0118 §2). A document that does not is corruption: loading it throws, naming the rule only. */
 function assertSnapshotInvariants(snapshot: OrganizationCustomFieldCatalogSnapshot): void {
@@ -119,6 +121,31 @@ export class OrganizationCustomFieldCatalog extends AggregateRoot<string> {
     return Ok(field.id);
   }
 
+  /**
+   * ADR-0120 §5 «Promover»: the field of product `productId` joins the catalog, active, with the SAME id, its definition data and its static options, as the
+   * product's catalog gave them (`CustomFieldCatalog.promoteToOrganization`, same unit of work, which refuses an archived field). Refused for a key the organization
+   * already has (active or archived, any letter case), an id it already has, and past the limit; the definition is checked again as a new field would be.
+   */
+  promoteField(
+    definition: AdoptableCustomFieldDefinition,
+    productId: string,
+    ctx: DomainContext,
+  ): Result<void, InvalidCustomFieldDataError | OrganizationCustomFieldKeyTakenError | OrganizationCustomFieldLimitReachedError> {
+    if (!isCanonicalUuid(productId)) return Err(new InvalidCustomFieldDataError('productId'));
+    if (!CUSTOM_FIELD_KEY_PATTERN.test(definition.key)) return Err(new InvalidCustomFieldDataError('key'));
+    const kind = parseCustomFieldKind(definition);
+    if (kind.isErr()) return kind;
+    const shared = parseCustomFieldSharedPart(definition, kind.unwrap());
+    if (shared.isErr()) return shared;
+    const id = definition.id.toLowerCase();
+    if (this.state.fields.some((f) => f.id === id || customFieldKeyOf(f.key) === customFieldKeyOf(definition.key))) return Err(new OrganizationCustomFieldKeyTakenError());
+    if (this.activeCount() >= MAX_ACTIVE_ORGANIZATION_CUSTOM_FIELDS) return Err(new OrganizationCustomFieldLimitReachedError(MAX_ACTIVE_ORGANIZATION_CUSTOM_FIELDS));
+    const field: OrganizationCustomFieldDefinitionSnapshot = { id, key: definition.key, ...kind.unwrap(), ...shared.unwrap(), archived: false };
+    this.state = { ...this.state, fields: [...this.state.fields, field] };
+    this.emit(ORGANIZATION_CUSTOM_FIELD_PROMOTED, field, ctx, { productId });
+    return Ok(undefined);
+  }
+
   /** Replaces the label, the help and the static options of an active field, for every product that adopted it at once (§2). Idempotent. */
   changeField(
     fieldId: string,
@@ -174,9 +201,9 @@ export class OrganizationCustomFieldCatalog extends AggregateRoot<string> {
     this.state = { ...this.state, fields: this.state.fields.map((f) => (f.id === id ? { ...f, ...change } : f)) };
   }
 
-  /** §6: the field id and key only, never its label, help or options. */
-  private emit(type: string, field: Pick<OrganizationCustomFieldDefinitionSnapshot, 'id' | 'key'>, ctx: DomainContext): void {
-    this.record(eventOf(type, { type: 'OrganizationCustomFieldCatalog', id: this.id, productId: null }, { fieldId: field.id, key: field.key }, ctx));
+  /** §6: the field id and key only (and, for a promotion, the product it came from), never its label, help or options. */
+  private emit(type: string, field: Pick<OrganizationCustomFieldDefinitionSnapshot, 'id' | 'key'>, ctx: DomainContext, origin: { productId?: string } = {}): void {
+    this.record(eventOf(type, { type: 'OrganizationCustomFieldCatalog', id: this.id, productId: null }, { fieldId: field.id, key: field.key, ...origin }, ctx));
   }
 }
 

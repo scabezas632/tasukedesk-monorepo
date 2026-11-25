@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { OrganizationCustomField, OrganizationCustomFieldCatalog } from '@tasuke/sdk';
 import { aCatalog, aField } from './custom-field-fixtures';
 import { emptyDraft, fieldDraftOf } from '../custom-fields';
-import { adoptableFields, adoptionOutcomeKey, namesOfProducts, sharedChangeRequestOf, organizationAddRequestOf, organizationChangeRequestOf, organizationFieldLimit } from '../organization-fields';
+import { adoptableFields, adoptionOutcomeKey, promotionBlocker, namesOfProducts, sharedChangeRequestOf, organizationAddRequestOf, organizationChangeRequestOf, organizationFieldLimit } from '../organization-fields';
 
 const anOrgField = (overrides: Partial<OrganizationCustomField> = {}): OrganizationCustomField => ({
   id: 'o1',
@@ -60,5 +60,24 @@ describe('the custom fields of the organization (ADR-0120 §1, §3)', () => {
     const field = aField({ id: 'o1', key: 'plan', label: 'Plan', help: null, type: 'SELECT', options: [{ value: 'pro', label: 'Pro' }], scope: 'ORGANIZATION' });
     const draft = { ...fieldDraftOf(field), label: 'Changed', help: 'Changed', defaultRule: 'REQUIRED' as const };
     expect(sharedChangeRequestOf(field, draft)).toEqual({ label: 'Plan', help: null, options: [{ value: 'pro', label: 'Pro' }], defaultRule: 'REQUIRED', visibleToCustomer: true, sharedWithIntegrations: false, condition: null });
+  });
+});
+
+describe('promoting a field of a product to the organization (ADR-0120 §5)', () => {
+  const own = aField({ id: 'f1', key: 'projectId', label: 'Obra' });
+
+  it('is blocked when the organization has the key, active or archived, ignoring case', () => {
+    expect(promotionBlocker(own, catalogOf([anOrgField({ key: 'ProjectID' })]))).toBe('KEY_TAKEN');
+    expect(promotionBlocker(own, catalogOf([anOrgField({ key: 'projectid', archived: true })]))).toBe('KEY_TAKEN');
+  });
+
+  it('is blocked when the organization has its maximum of active fields; archived ones do not count', () => {
+    expect(promotionBlocker(own, catalogOf([anOrgField({ id: 'o1', key: 'a' }), anOrgField({ id: 'o2', key: 'b' })], 2))).toBe('LIMIT_REACHED');
+    expect(promotionBlocker(own, catalogOf([anOrgField({ id: 'o1', key: 'a' }), anOrgField({ id: 'o2', key: 'b', archived: true })], 2))).toBeUndefined();
+  });
+
+  it('is not blocked otherwise, nor when the organization could not be read (the API still decides)', () => {
+    expect(promotionBlocker(own, catalogOf([anOrgField()]))).toBeUndefined();
+    expect(promotionBlocker(own, undefined)).toBeUndefined();
   });
 });

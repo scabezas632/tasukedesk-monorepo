@@ -32,7 +32,8 @@ const OPTION_VALUE = /^[A-Za-z0-9_-]{1,60}$/;
 
 /** The active fields in form order, then the archived ones (the API lists them in that order; the page keeps it). */
 export const activeFields = (catalog: CustomFieldCatalog): CustomField[] => catalog.fields.filter((field) => !field.archived);
-export const archivedFields = (catalog: CustomFieldCatalog): CustomField[] => catalog.fields.filter((field) => field.archived);
+/** The archived fields the product may restore; one unified into an organization field (ADR-0120 §5) is that field now, which the list already shows. */
+export const archivedFields = (catalog: CustomFieldCatalog): CustomField[] => catalog.fields.filter((field) => field.archived && field.mergedInto == null); // absent or null: not merged
 /** ADR-0118 §9: the active fields the customer's form may show (MANUAL and SUGGESTED), and the active CONTEXT ones, which the page lists apart. */
 export const formFields = (catalog: CustomFieldCatalog): CustomField[] => activeFields(catalog).filter((field) => field.fill !== 'CONTEXT');
 export const contextFields = (catalog: CustomFieldCatalog): CustomField[] => activeFields(catalog).filter((field) => field.fill === 'CONTEXT');

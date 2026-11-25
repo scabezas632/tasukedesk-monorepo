@@ -137,6 +137,8 @@ const cases: Array<[string, ConfigAction, { method: string; url: string; body?: 
   ['restores a custom field', { kind: 'customField.restore', productId: P, fieldId: 'f1' }, { method: 'POST', url: `/api/products/${P}/custom-fields/f1/restore`, successKey: 'config.toast.customFieldRestored' }],
   // ADR-0120 §2, §7: a product uses a field of the organization, with its default rule, and stops using it.
   ['adopts a field of the organization', { kind: 'customField.adopt', productId: P, fieldId: 'o1', defaultRule: 'OPTIONAL' }, { method: 'POST', url: `/api/products/${P}/custom-fields/o1/adopt`, body: { defaultRule: 'OPTIONAL' }, successKey: 'config.toast.customFieldAdopted' }],
+  // ADR-0120 §5: the tenant admin makes a field of the product the organization's.
+  ['promotes a field to the organization', { kind: 'customField.promote', productId: P, fieldId: 'f/1' }, { method: 'POST', url: '/api/organization/custom-fields/promotions', body: { productId: P, fieldId: 'f/1' }, successKey: 'config.toast.customFieldPromoted' }],
   ['stops using a field of the organization', { kind: 'customField.stopUsing', productId: P, fieldId: 'o1' }, { method: 'POST', url: `/api/products/${P}/custom-fields/o1/stop-using`, successKey: 'config.toast.customFieldStoppedUsing' }],
   // ADR-0120 §1, §3, §7: the tenant admin's catalog of the organization.
   ['adds a field of the organization', { kind: 'organizationField.add', field: { key: 'plan', type: 'TEXT', label: 'Plan' } }, { method: 'POST', url: '/api/organization/custom-fields', body: { key: 'plan', type: 'TEXT', label: 'Plan' }, successKey: 'organizationFields.toast.added' }],

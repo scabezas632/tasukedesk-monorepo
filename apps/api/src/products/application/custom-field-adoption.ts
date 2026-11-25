@@ -8,7 +8,7 @@ import { CustomFieldFill, CustomFieldRule, CustomFieldScope } from '../domain/cu
 import type { AdoptableCustomFieldDefinition } from '../domain/custom-field-catalog.js';
 import type { CustomFieldCatalogRepository } from '../domain/custom-field-catalog.repository.js';
 import { CustomFieldNotFoundError, InvalidCustomFieldDataError } from '../domain/custom-field.errors.js';
-import type { CustomFieldConditionInvalidError, CustomFieldControlsOthersError, CustomFieldKeyTakenError, CustomFieldLimitReachedError } from '../domain/custom-field.errors.js';
+import type { CustomFieldConditionInvalidError, CustomFieldControlsOthersError, CustomFieldKeyTakenError, CustomFieldLimitReachedError, CustomFieldUnifyingError } from '../domain/custom-field.errors.js';
 import type { OrganizationCustomFieldCatalogRepository } from '../domain/organization-custom-field-catalog.repository.js';
 import { OrganizationCustomFieldArchivedError, OrganizationCustomFieldNotFoundError } from '../domain/organization-custom-field.errors.js';
 import type { ProductAdministrationNotAllowedError } from '../domain/product.errors.js';
@@ -39,7 +39,7 @@ export type AdoptOrganizationCustomFieldError =
   | CustomFieldLimitReachedError
   | CustomFieldConditionInvalidError
   | CustomFieldControlsOthersError;
-export type StopUsingOrganizationCustomFieldError = Common | CustomFieldNotFoundError | CustomFieldControlsOthersError;
+export type StopUsingOrganizationCustomFieldError = Common | CustomFieldNotFoundError | CustomFieldControlsOthersError | CustomFieldUnifyingError;
 
 /** The organization's definition of `text`, or `Err(NotFound)` for an id it does not have or a value that is not an id. */
 const definitionOf = (definitions: readonly AdoptableCustomFieldDefinition[], text: string): Result<AdoptableCustomFieldDefinition, OrganizationCustomFieldNotFoundError> => {

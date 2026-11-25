@@ -371,6 +371,9 @@
     "ORGANIZATION_CUSTOM_FIELD_ARCHIVED": "The field is archived in the organization: restore it there to use or change it.",
     "ORGANIZATION_CUSTOM_FIELD_IN_USE": "The field decides whether another field shows in some product. Remove that condition on the product's «Form» page first.",
     "CUSTOM_FIELD_SHARED_WITH_ORGANIZATION": "The name, help and options of this field belong to the organization and are changed in «Organization fields».",
+    "CUSTOM_FIELD_UNIFYING": "This field is being unified with an organization field. You can edit it once it finishes.",
+    "CUSTOM_FIELD_UNIFICATION_INELIGIBLE": "These fields cannot be unified: they are not of the same kind, or the organization field lacks options.",
+    "CUSTOM_FIELD_UNIFICATION_NOT_FOUND": "That unification was not found.",
     "CUSTOMER_FORM_REQUIRES_ALIAS": "The form of a product group needs the customer to choose first what it is about.",
     "ALIAS_NOT_AVAILABLE": "That option of the product group is no longer available."
   },
@@ -2125,6 +2128,7 @@
       "customFieldRestored": "Field restored.",
       "customFieldAdopted": "The product uses the organization field.",
       "customFieldStoppedUsing": "The product stopped using the field.",
+      "customFieldPromoted": "The field now belongs to the organization.",
       "fieldRuleSet": "Topic rule saved.",
       "fieldRuleCleared": "The field inherits its rule again."
     },
@@ -3483,6 +3487,7 @@
       "restore": "Restore",
       "archivedTitle": "Archived",
       "archivedHint": "They do not appear in new forms; their values stay on the tickets that have them.",
+      "unifying": "Being unified with an organization field: it cannot be edited until it finishes.",
       "addTitle": "New field",
       "editTitle": "Edit «{name}»",
       "label": "Name",
@@ -3562,7 +3567,23 @@
         "addHint": "The name, help and options are the organization's; this product decides the rule, the condition and who sees it.",
         "addNone": "This product already uses every active organization field.",
         "choose": "Field",
-        "keyTaken": "This product already has a field of its own with the key {key}, so it cannot be added."
+        "keyTaken": "This product already has a field of its own with the key {key}, so it cannot be added.",
+        "promote": "Move to the organization",
+        "promoteOf": "Move «{name}» to the organization",
+        "promoteTitle": "Move «{name}» to the organization",
+        "promoteText": "The same field becomes the organization's: the other products can then use it from «Add an organization field».",
+        "promoteKeeps": "Nothing changes in the tickets: they keep their values, and the topic rules, conditions and automations stay as they are. This product still decides the rule, the condition and who sees it; the name, help and options are then changed in «Organization fields».",
+        "promoteWhenNot": "It cannot be done when the organization already has a field with the same key, active or archived, or already has its maximum of active fields.",
+        "promoteBlocked": {
+          "KEY_TAKEN": "The organization already has a field with the key {key}, so this one cannot be moved.",
+          "LIMIT_REACHED": "The organization already has its maximum of {max} active fields. Archive one in «Organization fields» to move this one."
+        },
+        "promoteRefused": {
+          "ORGANIZATION_CUSTOM_FIELD_KEY_TAKEN": "The organization already has a field with this key, active or archived, so this one cannot be moved.",
+          "ORGANIZATION_CUSTOM_FIELD_LIMIT_REACHED": "The organization already has its maximum of active fields. Archive one in «Organization fields» to move this one.",
+          "CUSTOM_FIELD_ARCHIVED": "The field is archived: restore it to move it to the organization.",
+          "CUSTOM_FIELD_SHARED_WITH_ORGANIZATION": "This field already belongs to the organization."
+        }
       },
       "archiveTitle": "Archive «{name}»",
       "archiveText": "The field stops appearing in new forms and the topics lose their rules for it. The values tickets already have are kept.",
@@ -6175,6 +6196,42 @@
         "PRODUCT_NOT_FOUND": "Not added: the product no longer exists.",
         "ORGANIZATION_CUSTOM_FIELD_ARCHIVED": "Not added: the field was archived meanwhile.",
         "other": "Not added. Try from the product's «Form» page."
+      }
+    },
+    "unify": {
+      "action": "Unify products",
+      "title": "Unify «{name}» with products",
+      "hint": "A product that already has its own field with the key {key} can switch to this one. Its tickets are rewritten in the background and keep their values.",
+      "loading": "Looking for products with their own field with this key…",
+      "none": "No product has its own field with the key {key}.",
+      "tickets": "Tickets with a value in that field: {count}",
+      "submit": "Unify",
+      "close": "Close",
+      "confirmTitle": "Unify the field of {product}",
+      "confirmText": "{count} tickets of {product} will use the organization field, with the same values. The product's topic rules, conditions and automations keep working with this field.",
+      "confirmReadOnly": "Meanwhile the field of {product} cannot be edited, and neither can this organization field.",
+      "running": "In progress: {done} of {total} tickets done.",
+      "completed": "Done: {done} tickets use the organization field.",
+      "failed": "Could not be unified.",
+      "retry": "Try again",
+      "unknownProduct": "A product",
+      "reasons": {
+        "KEY": "Cannot be unified: the key is not the same.",
+        "TYPE": "Cannot be unified: the data type is not the same.",
+        "FILL": "Cannot be unified: who fills the field is not the same.",
+        "SOURCE": "Cannot be unified: the options come from somewhere else.",
+        "TRUST": "Cannot be unified: the data arrives through another channel.",
+        "OPTIONS": "Cannot be unified: the product's field has options this field lacks. Add them here first.",
+        "VALUES": "Cannot be unified: some tickets hold values this field does not offer. Add them here first."
+      },
+      "failureReasons": {
+        "KEY": "The key is no longer the same. The tickets keep the product's field.",
+        "TYPE": "The data type is no longer the same. The tickets keep the product's field.",
+        "FILL": "Who fills the field is no longer the same. The tickets keep the product's field.",
+        "SOURCE": "The options now come from somewhere else. The tickets keep the product's field.",
+        "TRUST": "The data now arrives through another channel. The tickets keep the product's field.",
+        "OPTIONS": "This field no longer has every option of the product's field. Add them here and try again.",
+        "ORGANIZATION_FIELD_UNAVAILABLE": "This organization field is no longer available. The tickets keep the product's field."
       }
     },
     "toast": {

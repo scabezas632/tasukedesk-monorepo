@@ -84,6 +84,12 @@ export const changeOrganizationCustomFieldBody = z.strictObject({ label, help, o
 /** ADR-0120 §2: `POST /api/organization/custom-fields/:fieldId/adoptions`, the products the tenant admin adopts the field in (1 to 50, the API's bounds). */
 export const adoptOrganizationCustomFieldBody = z.strictObject({ productIds: z.array(z.string().min(1).max(100)).min(1).max(50) });
 
+/** ADR-0120 §5: `POST /api/organization/custom-fields/promotions`, the field of a product the tenant admin makes the organization's (with the same id). */
+export const promoteCustomFieldBody = z.strictObject({ productId: id, fieldId: id });
+
+/** ADR-0120 §5 «Unificar»: `POST /api/organization/custom-fields/:fieldId/unifications`, the product and its own field of the same key to unify into the field. */
+export const unifyCustomFieldBody = z.strictObject({ productId: id, localFieldId: id });
+
 /** ADR-0120 §2: `POST /api/products/:productId/custom-fields/:fieldId/adopt`, the rule the field takes in the product (the API's default when absent). */
 export const adoptCustomFieldBody = z.strictObject({ defaultRule: rule.optional() });
 

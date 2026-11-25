@@ -154,4 +154,43 @@ describe('organization custom fields through the app: /v1/organization/custom-fi
     await w.as(w.http.post(`${base}/${fieldId}/restore`), world.owner).expect(204);
     expect((await catalogOf(adminB, w.productB)).fields.find((f) => f.id === fieldId)?.archived).toBe(true);
   });
+
+  it('promotes a product field to the organization with the same id (§5): the product keeps its part, another product can adopt it, and refusals change nothing', async () => {
+    const adminA = await world.productAdminOf(w.productA);
+    const adminB = await world.productAdminOf(w.productB);
+    const own = customFieldCreatedSchema.parse((await w.as(w.http.post(productBase(w.productA)), adminA).send({ ...PLAN, label: SECRET_LABEL, defaultRule: 'REQUIRED' }).expect(201)).body).id;
+    const promote = (who: Headers, body: object) => w.as(w.http.post(`${base}/promotions`), who).send(body);
+
+    expect(w.problem(await promote(adminA, { productId: w.productA, fieldId: own }).expect(403))).toMatchObject({ code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' });
+    expect(w.problem(await promote(world.owner, { productId: w.productA, fieldId: own, label: 'Otro' }).expect(422))).toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect(w.problem(await promote(world.owner, { productId: '00000000-0000-7000-8000-0000000000ee', fieldId: own }).expect(404))).toMatchObject({ code: 'PRODUCT_NOT_FOUND' });
+    expect(w.problem(await promote(world.owner, { productId: w.productB, fieldId: own }).expect(404))).toMatchObject({ code: 'CUSTOM_FIELD_NOT_FOUND' });
+
+    expect(customFieldCreatedSchema.parse((await promote(world.owner, { productId: w.productA, fieldId: own }).expect(201)).body)).toEqual({ id: own });
+    expect((await catalogOf(adminA, w.productA)).fields).toEqual([expect.objectContaining({ id: own, scope: 'ORGANIZATION', key: 'plan', label: SECRET_LABEL, options: PLAN.options, defaultRule: 'REQUIRED', archived: false })]);
+    const organization = organizationCustomFieldCatalogSchema.parse((await w.as(w.http.get(base), world.owner).expect(200)).body);
+    expect(organization.fields.map((f) => [f.id, f.key, f.label, f.adoptedBy?.map((a) => a.productId)])).toEqual([[own, 'plan', SECRET_LABEL, [w.productA]]]);
+    expect(w.problem(await promote(world.owner, { productId: w.productA, fieldId: own }).expect(409))).toMatchObject({ code: 'CUSTOM_FIELD_SHARED_WITH_ORGANIZATION' });
+
+    const sameKey = customFieldCreatedSchema.parse((await w.as(w.http.post(productBase(w.productB)), adminB).send({ ...PLAN, key: 'PLAN' }).expect(201)).body).id;
+    expect(w.problem(await promote(world.owner, { productId: w.productB, fieldId: sameKey }).expect(422))).toMatchObject({ code: 'ORGANIZATION_CUSTOM_FIELD_KEY_TAKEN' });
+    expect((await catalogOf(adminB, w.productB)).fields).toEqual([expect.objectContaining({ id: sameKey, scope: 'PRODUCT' })]);
+    await w.as(w.http.post(`${productBase(w.productB)}/${sameKey}/archive`), adminB).expect(204);
+    expect(w.problem(await promote(world.owner, { productId: w.productB, fieldId: sameKey }).expect(409))).toMatchObject({ code: 'CUSTOM_FIELD_ARCHIVED' });
+
+    const vip = customFieldCreatedSchema.parse((await w.as(w.http.post(productBase(w.productB)), adminB).send({ key: 'vip', label: 'VIP', type: 'CHECKBOX' }).expect(201)).body).id;
+    expect(w.problem(await adopt(adminB, w.productB, own).expect(422))).toMatchObject({ code: 'CUSTOM_FIELD_KEY_TAKEN' }); // B still holds the key `PLAN`, archived (ADR-0120 §5 «Unificar» is phase 4)
+    await promote(world.owner, { productId: w.productB, fieldId: vip }).expect(201);
+    await adopt(adminA, w.productA, vip).expect(204);
+
+    await w.dispatcher.drain();
+    const outbox = await w.connection.collection<{ type: string; payload: unknown }>('outbox').find({ type: 'products.organization-custom-field-promoted' }).toArray();
+    expect(outbox.map((e) => e.payload)).toEqual([
+      { fieldId: own, key: 'plan', productId: w.productA },
+      { fieldId: vip, key: 'vip', productId: w.productB },
+    ]);
+    expect(JSON.stringify(outbox)).not.toContain(SECRET_LABEL);
+    const audit = await w.connection.collection<{ facts: unknown }>('audit_entries').find({ eventType: 'products.organization-custom-field-promoted' }).toArray();
+    expect(audit.map((e) => e.facts)).toEqual(outbox.map((e) => e.payload));
+  });
 });

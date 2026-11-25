@@ -620,4 +620,22 @@ describe('ProductsCustomFieldFormDirectory.catalogOf (a move or a split to anoth
     const changed = await directory.formOf({ productId: PRODUCT, topicId: null, values: {}, hostOptions: 'LABELLED' });
     expect(changed.fields).toEqual([expect.objectContaining({ fieldId: plan, rule: 'REQUIRED', definition: expect.objectContaining({ label: 'Plan contratado', help: 'Lo contratado', options }) })]);
   });
+
+  // ADR-0120 §8: the inbox checks a filter by an organization field without a product against the organization's catalog.
+  it('answers the organization catalog, archived fields included, with the organization label and options and no product part', async () => {
+    const organizations = new InMemoryOrganizationCustomFieldCatalogRepository();
+    const directory = new ProductsCustomFieldFormDirectory(new InMemoryCustomFieldCatalogRepository(), new InMemoryTopicTreeRepository(), organizations);
+    expect(await directory.organizationCatalogOf()).toEqual([]);
+    const organization = expectOk(OrganizationCustomFieldCatalog.open(TEST_TENANT_ID));
+    const plan = expectOk(organization.addField({ key: 'plan', label: 'Plan', type: 'SELECT', options: [{ value: 'basic', label: 'Básico' }] }, ctx()));
+    const seats = expectOk(organization.addField({ key: 'seats', label: 'Seats', type: 'NUMBER' }, ctx()));
+    const site = expectOk(organization.addField({ key: 'site', label: 'Site', type: 'SELECT', source: 'HOST' }, ctx()));
+    expectOk(organization.archiveField(seats, ctx()));
+    expectOk(await organizations.save(organization));
+    expect(await directory.organizationCatalogOf()).toEqual([
+      { fieldId: plan, key: 'plan', type: 'SELECT', fill: 'MANUAL', options: [{ value: 'basic', label: 'Básico' }], archived: false, label: 'Plan' },
+      { fieldId: seats, key: 'seats', type: 'NUMBER', fill: 'MANUAL', archived: true, label: 'Seats' },
+      { fieldId: site, key: 'site', type: 'SELECT', fill: 'MANUAL', source: 'HOST', archived: false, label: 'Site' },
+    ]);
+  });
 });

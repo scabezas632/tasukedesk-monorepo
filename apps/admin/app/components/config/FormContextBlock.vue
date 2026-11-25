@@ -3,6 +3,7 @@ import { computed, useId } from 'vue';
 import type { CustomField, CustomFieldCatalog } from '@tasuke/sdk';
 import { contextFields } from '../../utils/custom-fields';
 import { contextExamples } from '../../utils/form-context';
+import { isUnifyingField } from '../../utils/organization-field-unification';
 import { isAdopted } from '../../utils/organization-fields';
 import UiButton from '../ui/UiButton.vue';
 import OrganizationFieldBadge from './OrganizationFieldBadge.vue';
@@ -11,10 +12,11 @@ import OrganizationFieldBadge from './OrganizationFieldBadge.vue';
  * ADR-0118 §9: «Contexto» on the «Formulario» page, the CONTEXT fields apart from the form: each by its name, its key and where its value comes from (the page,
  * unsigned, or the customer's signed token), said in words, with «Editar» and «Archivar». Under them, the code the product uses to send what it knows, with its own
  * keys and sample values: page context, token context, the options of a list of site options and a value chosen beforehand. Only the ways the product has a field for.
- * A field of the organization (ADR-0120 §12) says so, and the product stops using it instead of archiving it.
+ * A field of the organization (ADR-0120 §12) says so, and the product stops using it instead of archiving it. A field of the product is offered to the organization's
+ * administrator (`canPromote`) to pass to the organization (§5).
  */
-const props = defineProps<{ catalog: CustomFieldCatalog }>();
-const emit = defineEmits<{ edit: [field: CustomField]; archive: [field: CustomField] }>();
+const props = defineProps<{ catalog: CustomFieldCatalog; canPromote?: boolean }>();
+const emit = defineEmits<{ edit: [field: CustomField]; archive: [field: CustomField]; promote: [field: CustomField] }>();
 const { t } = useI18n();
 const headingId = useId();
 
@@ -66,17 +68,33 @@ const hasExamples = computed(() => Object.keys(examples.value).length > 0);
             data-part="context-trust"
           >{{ t(`config.formFields.trusts.${field.trust ?? 'PAGE'}.name`) }}</span>
           <span class="context__sentence">{{ t(`config.formFields.trusts.${field.trust ?? 'PAGE'}.sentence`) }}</span>
+          <span
+            v-if="isUnifyingField(field)"
+            class="context__sentence"
+            data-part="unifying"
+          >{{ t('config.formFields.unifying') }}</span>
         </div>
         <div class="cfg-actions">
           <UiButton
             variant="quiet"
             data-part="edit"
             :aria-label="t('config.formFields.context.editOf', { name: field.label })"
+            :disabled="isUnifyingField(field)"
             @click="emit('edit', field)"
           >
             {{ t('config.formFields.edit') }}
           </UiButton>
           <UiButton
+            v-if="canPromote && !isAdopted(field) && !isUnifyingField(field)"
+            variant="quiet"
+            data-part="promote"
+            :aria-label="t('config.formFields.organization.promoteOf', { name: field.label })"
+            @click="emit('promote', field)"
+          >
+            {{ t('config.formFields.organization.promote') }}
+          </UiButton>
+          <UiButton
+            v-if="!isUnifyingField(field)"
             variant="quiet"
             :data-part="isAdopted(field) ? 'stop-using' : 'archive'"
             :aria-label="isAdopted(field) ? t('config.formFields.organization.stopUsingOf', { name: field.label }) : t('config.formFields.context.archiveOf', { name: field.label })"

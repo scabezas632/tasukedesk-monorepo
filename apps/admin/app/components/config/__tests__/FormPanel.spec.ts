@@ -27,6 +27,23 @@ const act = async (target: ReturnType<typeof row>, part: string) => {
 };
 
 describe('the fields of the «Formulario» page (ADR-0118 §2, §9)', () => {
+  // ADR-0120 §5 «Unificar»: while its unification runs a field is read only, and once merged it is the organization field, never listed to restore.
+  it('shows a field being unified as read only, and leaves a merged one out of the archived fields', async () => {
+    const unifying = aField({ id: 'f4', key: 'plan', label: 'Plan', unifyingInto: 'o1' });
+    const merged = aField({ id: 'f5', key: 'oldPlan', label: 'Plan viejo', archived: true, mergedInto: 'o2' });
+    const { wrapper } = make([project, unifying, old, merged]);
+    const target = row(wrapper, 'plan');
+    expect(target.get('[data-part="unifying"]').text()).toBe(copy.unifying);
+    expect(target.get('[data-part="edit"]').attributes('disabled')).toBeDefined();
+    await target.get('[data-part="row-menu"]').trigger('click');
+    expect(target.find('[data-part="archive"]').exists()).toBe(false);
+    expect(target.find('[data-part="promote"]').exists()).toBe(false);
+    expect(row(wrapper, 'projectId').find('[data-part="unifying"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="archived-fields"]').text()).not.toContain('Plan viejo');
+    expect(wrapper.text()).not.toMatch(/mergedInto|unifyingInto/);
+    wrapper.unmount();
+  });
+
   it('lists the active fields in form order with their key and what the customer does, and the archived ones apart', () => {
     const { wrapper } = make();
     expect(wrapper.findAll('tbody [data-part="field-name"]').map((n) => n.text())).toEqual(['Obra', 'Plataforma']);

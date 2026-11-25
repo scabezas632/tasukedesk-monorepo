@@ -71,3 +71,13 @@ export const sharedChangeRequestOf = (field: Pick<CustomField, 'label' | 'help' 
   help: field.help,
   options: field.options.map((option) => ({ value: option.value, label: option.label })),
 });
+
+/**
+ * ADR-0120 §5: why the organization would refuse to take a field of the product, known beforehand: it already has its key (active or archived, ignoring case), or its
+ * maximum of active fields. `undefined` when nothing stands in the way, or when the organization's fields could not be read: the API still decides.
+ */
+export function promotionBlocker(field: Pick<CustomField, 'key'>, organization: OrganizationCustomFieldCatalog | undefined): 'KEY_TAKEN' | 'LIMIT_REACHED' | undefined {
+  if (organization === undefined) return undefined;
+  if (organization.fields.some((candidate) => candidate.key.toLowerCase() === field.key.toLowerCase())) return 'KEY_TAKEN';
+  return organizationFieldLimit(organization).reached ? 'LIMIT_REACHED' : undefined;
+}

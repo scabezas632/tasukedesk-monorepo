@@ -14,7 +14,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err } from '../../../shared/kernel/result.js';
-import { CustomFieldArchivedError, CustomFieldControlsOthersError, CustomFieldKeyTakenError, CustomFieldNotFoundError, CustomerFormNotAllowedError, CustomerFormRequiresAliasError, InvalidCustomFieldDataError } from '../../domain/custom-field.errors.js';
+import { CustomFieldArchivedError, CustomFieldControlsOthersError, CustomFieldKeyTakenError, CustomFieldNotFoundError, CustomerFormNotAllowedError, CustomerFormRequiresAliasError, CustomFieldUnifyingError, InvalidCustomFieldDataError } from '../../domain/custom-field.errors.js';
 import { Product } from '../../domain/product.js';
 import { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../../domain/product.errors.js';
 import { TopicArchivedError, TopicNotFoundError } from '../../domain/topic.errors.js';
@@ -220,6 +220,19 @@ describe('custom field use cases (ADR-0118 §2, §4, §9-§10)', () => {
       expect(trees.outbox).toEqual([]);
       expectOk(await setRule.execute({ actor: admin, productId, topicId: incident, fieldId: project, rule: 'REQUIRED' }));
       expect(await rulesOf(incident)).toEqual([{ fieldId: project, rule: 'REQUIRED' }]);
+    });
+
+    it('refuses setting or clearing a rule of a field being unified with the organization (ADR-0120 §5: read only)', async () => {
+      const { incident } = await plantTopics();
+      const a = await addText('a');
+      const catalog = (await catalogs.findByProduct(productId)).unwrap();
+      const target = { id: GHOST, key: 'A', label: 'A', help: null, type: 'TEXT' as const, fill: 'MANUAL' as const, source: 'STATIC' as const, trust: null, options: [], archived: false };
+      expectOk(catalog.startUnification(a, target, ctx));
+      expectOk(await catalogs.save(catalog));
+      trees.outbox.length = 0;
+      expectErr(await setRule.execute({ actor: admin, productId, topicId: incident, fieldId: a, rule: 'REQUIRED' }), CustomFieldUnifyingError);
+      expectErr(await clearRule.execute({ actor: admin, productId, topicId: incident, fieldId: a }), CustomFieldUnifyingError);
+      expect(trees.outbox).toEqual([]);
     });
 
     it('answers a clear of a rule the topic does not fix as done, writing nothing', async () => {

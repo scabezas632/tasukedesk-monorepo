@@ -13,9 +13,12 @@ import {
   CustomFieldLimitReachedError,
   CustomFieldNotFoundError,
   CustomFieldSharedWithOrganizationError,
+  CustomFieldUnificationIneligibleError,
+  CustomFieldUnificationNotFoundError,
+  CustomFieldUnifyingError,
   InvalidCustomFieldDataError,
 } from './custom-field.errors.js';
-import type { CustomFieldConditionProblem } from './custom-field.errors.js';
+import type { CustomFieldConditionProblem, CustomFieldUnificationProblem } from './custom-field.errors.js';
 import { OrganizationCustomFieldArchivedError } from './organization-custom-field.errors.js';
 
 /** ADR-0118 §2: the types of a custom field. Fixed for the life of a field. A `MULTI_SELECT` holds several options of the field (phase 3, Q8). */
@@ -134,6 +137,10 @@ export interface CustomFieldDefinitionSnapshot {
   archived: boolean;
   /** Never on a `CONTEXT` field (§5). */
   condition: CustomFieldCondition | null;
+  /** ADR-0120 §5 «Unificar»: the organization field an ACTIVE field of the product is being unified into; the field is read only meanwhile. */
+  unifyingInto?: string;
+  /** ADR-0120 §5 «Unificar»: the organization field an ARCHIVED field of the product was unified into; its key is released and it never comes back. */
+  mergedInto?: string;
 }
 
 /** A field of the product as it is stored: the whole definition, without a scope or with `PRODUCT`. */
@@ -142,7 +149,7 @@ export type ProductCustomFieldEntry = Omit<CustomFieldDefinitionSnapshot, 'scope
  * ADR-0120 §2-§3: a field adopted from the organization as it is stored: the same id, a copy of what never changes (key, type, fill, source, trust) and the part the
  * product decides. Its label, help and static options are NOT here: reads compose them from the organization's catalog.
  */
-export type OrganizationCustomFieldEntry = Omit<CustomFieldDefinitionSnapshot, 'scope' | 'label' | 'help' | 'options'> & { scope: typeof CustomFieldScope.ORGANIZATION };
+export type OrganizationCustomFieldEntry = Omit<CustomFieldDefinitionSnapshot, 'scope' | 'label' | 'help' | 'options' | 'unifyingInto' | 'mergedInto'> & { scope: typeof CustomFieldScope.ORGANIZATION };
 export type CustomFieldEntrySnapshot = ProductCustomFieldEntry | OrganizationCustomFieldEntry;
 
 export interface CustomFieldCatalogSnapshot {
@@ -178,6 +185,26 @@ export interface AdoptableCustomFieldDefinition extends SharedCustomFieldDefinit
 /** The scope of a field as read: absent means a field of the product. */
 export const scopeOf = (field: Pick<CustomFieldDefinitionSnapshot, 'scope'>): CustomFieldScope => field.scope ?? CustomFieldScope.PRODUCT;
 const isAdopted = (entry: CustomFieldEntrySnapshot): entry is OrganizationCustomFieldEntry => entry.scope === CustomFieldScope.ORGANIZATION;
+const unifying = (entry: CustomFieldEntrySnapshot): boolean => !isAdopted(entry) && entry.unifyingInto !== undefined;
+
+/**
+ * ADR-0120 §5 «Unificar»: why a field of the product cannot become the organization field `target`, or `undefined` when it can: the same key without regard to
+ * letter case, the same type, fill, source and trust, and for a STATIC SELECT or MULTI_SELECT every option value of the field among the target's options (the
+ * labels may differ: a ticket keeps its label snapshot). The values stored in tickets are checked apart (`VALUES`), by the use case.
+ */
+export function customFieldUnificationProblem(
+  local: Pick<CustomFieldDefinitionSnapshot, 'key' | 'type' | 'fill' | 'source' | 'trust'> & { readonly options: readonly CustomFieldOption[] },
+  target: Pick<AdoptableCustomFieldDefinition, 'key' | 'type' | 'fill' | 'source' | 'trust' | 'options'>,
+): CustomFieldUnificationProblem | undefined {
+  if (keyOf(local.key) !== keyOf(target.key)) return 'KEY';
+  if (local.type !== target.type) return 'TYPE';
+  if (local.fill !== target.fill) return 'FILL';
+  if (local.source !== target.source) return 'SOURCE';
+  if (local.trust !== target.trust) return 'TRUST';
+  const values = new Set(target.options.map((o) => o.value));
+  if (OPTION_TYPES.includes(local.type) && local.source === CustomFieldSource.STATIC && !local.options.every((o) => values.has(o.value))) return 'OPTIONS';
+  return undefined;
+}
 
 /** What a field accepts as input; validated by the catalog, so the strings are not yet the enums. */
 export interface CustomFieldConditionInput {
@@ -415,7 +442,11 @@ const byIdOf = (organization: SharedCustomFieldDefinitions): ReadonlyMap<string,
  * without them); a READ of one fails closed instead: archived, named by its key and without options, so it never reaches a form.
  */
 function composed(entry: CustomFieldEntrySnapshot, shared: ReadonlyMap<string, SharedCustomFieldDefinition>, forChecks: boolean): CheckedField {
-  if (!isAdopted(entry)) return copy(entry);
+  if (!isAdopted(entry)) {
+    // ADR-0120 §5: a field unified into an organization field is named as that field now, so old history lines and audit entries read its current name.
+    const into = entry.mergedInto === undefined ? undefined : shared.get(entry.mergedInto);
+    return into === undefined ? copy(entry) : { ...copy(entry), label: into.label };
+  }
   const definition = shared.get(entry.id);
   const condition = entry.condition === null ? null : { ...entry.condition, values: [...entry.condition.values] };
   if (definition === undefined) {
@@ -437,7 +468,12 @@ function assertSnapshotInvariants(snapshot: CustomFieldCatalogSnapshot): void {
   };
   const { fields } = snapshot;
   if (new Set(fields.map((f) => f.id)).size !== fields.length) broken('duplicated field id');
-  if (new Set(fields.map((f) => keyOf(f.key))).size !== fields.length) broken('duplicated key');
+  // ADR-0120 §5: a field merged into an organization field releases its key to the adopted entry that replaced it.
+  const holders = fields.filter((f) => isAdopted(f) || f.mergedInto === undefined);
+  if (new Set(holders.map((f) => keyOf(f.key))).size !== holders.length) broken('duplicated key');
+  const adoptedIds = new Set(fields.filter(isAdopted).map((f) => f.id));
+  if (!fields.every((f) => isAdopted(f) || f.mergedInto === undefined || (f.archived && f.unifyingInto === undefined && adoptedIds.has(f.mergedInto)))) broken('a merged field that is active or whose adopted entry is missing');
+  if (!fields.every((f) => isAdopted(f) || f.unifyingInto === undefined || !f.archived)) broken('an archived field that is unifying');
   if (fields.filter((f) => !f.archived).length > MAX_ACTIVE_CUSTOM_FIELDS) broken('too many active fields');
   if (!fields.every((f) => f.scope === undefined || CUSTOM_FIELD_SCOPES.includes(f.scope))) broken('a scope outside the fixed set');
   if (!fields.every((f) => CUSTOM_FIELD_KEY_PATTERN.test(f.key) && CUSTOM_FIELD_TYPES.includes(f.type) && CUSTOM_FIELD_FILLS.includes(f.fill) && isCustomFieldRule(f.defaultRule))) broken('a field outside the fixed sets');
@@ -574,6 +610,98 @@ export class CustomFieldCatalog extends AggregateRoot<string> {
   }
 
   /**
+   * ADR-0120 §5 «Unificar»: marks an active field of the product as being unified into the organization field `target`, once they meet the requirements
+   * (`customFieldUnificationProblem`); the stored ticket values are the use case's to check. The field is read only until `completeUnification`. Records nothing:
+   * the unification records its own start. Idempotent for the same target; refused into another one.
+   */
+  startUnification(
+    fieldId: string,
+    target: AdoptableCustomFieldDefinition,
+    ctx: DomainContext,
+    organization: SharedCustomFieldDefinitions = [],
+  ): Result<void, CustomFieldNotFoundError | CustomFieldSharedWithOrganizationError | CustomFieldArchivedError | CustomFieldUnifyingError | CustomFieldUnificationIneligibleError | OrganizationCustomFieldArchivedError> {
+    this.settle(organization, ctx);
+    const field = this.find(fieldId);
+    if (field === undefined) return Err(new CustomFieldNotFoundError());
+    if (isAdopted(field)) return Err(new CustomFieldSharedWithOrganizationError());
+    if (field.archived) return Err(new CustomFieldArchivedError());
+    const into = target.id.toLowerCase();
+    if (field.unifyingInto !== undefined) return field.unifyingInto === into ? Ok(undefined) : Err(new CustomFieldUnifyingError());
+    if (target.archived) return Err(new OrganizationCustomFieldArchivedError());
+    const problem = customFieldUnificationProblem(field, target);
+    if (problem !== undefined) return Err(new CustomFieldUnificationIneligibleError(problem));
+    this.state = { ...this.state, fields: this.state.fields.map((f) => (f.id === field.id ? { ...f, unifyingInto: into } : f)) };
+    return Ok(undefined);
+  }
+
+  /**
+   * ADR-0120 §5 «Unificar»: a unification into `into` that could not merge releases the field: it is the product's own field again, editable, and may be unified
+   * again later. Records nothing (the start recorded nothing either). Idempotent; a field unifying into another organization field, or merged, is left as it is.
+   */
+  releaseUnification(fieldId: string, into: string): void {
+    const field = this.find(fieldId);
+    if (field === undefined || isAdopted(field) || field.unifyingInto !== into.toLowerCase()) return;
+    const released: ProductCustomFieldEntry = { ...copy(field) };
+    delete released.unifyingInto;
+    this.state = { ...this.state, fields: this.state.fields.map((f) => (f.id === field.id ? released : f)) };
+  }
+
+  /**
+   * ADR-0120 §5 «Unificar», once no ticket holds the field's id: the field is archived with `mergedInto` (its key released, never restored) and the organization
+   * field is adopted in its place with the product part it had (rule, visibility, integrations, condition); every condition that named the field names the
+   * organization field. Records the archive and the adoption. Idempotent once done; refused for a field that is not unifying into `target`, and refused, changing
+   * nothing, when the pair no longer meets the requirements (`customFieldUnificationProblem` against `target` as it is now: a change that raced the request).
+   */
+  completeUnification(
+    fieldId: string,
+    target: AdoptableCustomFieldDefinition,
+    ctx: DomainContext,
+    organization: SharedCustomFieldDefinitions = [],
+  ): Result<
+    { conditions: number },
+    CustomFieldUnificationNotFoundError | OrganizationCustomFieldArchivedError | CustomFieldUnificationIneligibleError | CustomFieldConditionInvalidError | CustomFieldControlsOthersError
+  > {
+    const into = target.id.toLowerCase();
+    const field = this.find(fieldId);
+    if (field === undefined || isAdopted(field)) return Err(new CustomFieldUnificationNotFoundError());
+    if (field.mergedInto === into) return Ok({ conditions: 0 });
+    if (field.unifyingInto !== into) return Err(new CustomFieldUnificationNotFoundError());
+    if (target.archived) return Err(new OrganizationCustomFieldArchivedError());
+    const problem = customFieldUnificationProblem(field, target);
+    if (problem !== undefined) return Err(new CustomFieldUnificationIneligibleError(problem));
+    const definitions = [...organization.filter((d) => d.id.toLowerCase() !== into), target];
+    const entry: OrganizationCustomFieldEntry = {
+      id: into,
+      scope: CustomFieldScope.ORGANIZATION,
+      key: target.key,
+      type: field.type,
+      fill: field.fill,
+      source: field.source,
+      trust: field.trust,
+      defaultRule: field.defaultRule,
+      visibleToCustomer: field.visibleToCustomer,
+      sharedWithIntegrations: field.sharedWithIntegrations,
+      archived: false,
+      condition: copyCondition(field.condition),
+    };
+    const merged: ProductCustomFieldEntry = { ...copy(field), archived: true, mergedInto: into };
+    delete merged.unifyingInto;
+    let conditions = 0;
+    const repoint = (f: CustomFieldEntrySnapshot): CustomFieldEntrySnapshot => {
+      if (f.condition?.fieldId !== field.id) return f;
+      conditions += 1;
+      return { ...f, condition: { ...f.condition, fieldId: into } };
+    };
+    const fields = [...this.state.fields.flatMap((f) => (f.id === field.id ? [entry] : [f])).map(repoint), merged];
+    const refused = this.refusal(composedAll(fields, definitions), into);
+    if (refused !== undefined) return Err(refused);
+    this.state = { ...this.state, fields };
+    this.emit(CUSTOM_FIELD_ARCHIVED, { fieldId: field.id }, ctx);
+    this.emit(CUSTOM_FIELD_ADOPTED, { fieldId: into, key: target.key }, ctx);
+    return Ok({ conditions });
+  }
+
+  /**
    * Replaces the editable part of an active field (§2). Idempotent: what the field already has records nothing. For an adopted field (ADR-0120 §3) only the product
    * part changes: the label, help and options sent must be the organization's (`organization`), else `CustomFieldSharedWithOrganizationError`.
    */
@@ -584,12 +712,19 @@ export class CustomFieldCatalog extends AggregateRoot<string> {
     organization: SharedCustomFieldDefinitions = [],
   ): Result<
     void,
-    CustomFieldNotFoundError | CustomFieldArchivedError | InvalidCustomFieldDataError | CustomFieldConditionInvalidError | CustomFieldControlsOthersError | CustomFieldSharedWithOrganizationError
+    | CustomFieldNotFoundError
+    | CustomFieldArchivedError
+    | InvalidCustomFieldDataError
+    | CustomFieldConditionInvalidError
+    | CustomFieldControlsOthersError
+    | CustomFieldSharedWithOrganizationError
+    | CustomFieldUnifyingError
   > {
     this.settle(organization, ctx);
     const field = this.find(fieldId);
     if (field === undefined) return Err(new CustomFieldNotFoundError());
     if (field.archived) return Err(new CustomFieldArchivedError());
+    if (unifying(field)) return Err(new CustomFieldUnifyingError());
     if (isAdopted(field)) {
       const part = this.adoptedChange(field, input, organization);
       if (part.isErr()) return part;
@@ -602,11 +737,12 @@ export class CustomFieldCatalog extends AggregateRoot<string> {
   }
 
   /** Idempotent. Refused while it controls an active field (§5); its rules on topics are dropped by the use case, in the same unit of work (§4). Also how a product stops using an adopted field (ADR-0120 §7). */
-  archiveField(fieldId: string, ctx: DomainContext, organization: SharedCustomFieldDefinitions = []): Result<void, CustomFieldNotFoundError | CustomFieldControlsOthersError> {
+  archiveField(fieldId: string, ctx: DomainContext, organization: SharedCustomFieldDefinitions = []): Result<void, CustomFieldNotFoundError | CustomFieldControlsOthersError | CustomFieldUnifyingError> {
     this.settle(organization, ctx);
     const field = this.find(fieldId);
     if (field === undefined) return Err(new CustomFieldNotFoundError());
     if (field.archived) return Ok(undefined);
+    if (unifying(field)) return Err(new CustomFieldUnifyingError());
     const fields = this.state.fields.map((f) => (f.id === field.id ? { ...f, archived: true } : f));
     const broken = firstBrokenCondition(composedAll(fields, organization));
     if (broken !== undefined) return Err(new CustomFieldControlsOthersError(broken.fieldId, broken.problem));
@@ -628,8 +764,32 @@ export class CustomFieldCatalog extends AggregateRoot<string> {
     const field = this.find(fieldId);
     if (field === undefined) return Err(new CustomFieldNotFoundError());
     if (!field.archived) return Ok(undefined);
-    if (isAdopted(field)) return Err(new CustomFieldSharedWithOrganizationError());
+    // An adopted field comes back by adopting it again; one merged into an organization field is that field now (ADR-0120 §5).
+    if (isAdopted(field) || field.mergedInto !== undefined) return Err(new CustomFieldSharedWithOrganizationError());
     return this.reactivate(field.id, CUSTOM_FIELD_RESTORED, organization, ctx);
+  }
+
+  /**
+   * ADR-0120 §5 «Promover»: an active field of the product becomes an entry adopted from the organization, with the SAME id, so no ticket, topic rule, condition or
+   * automation changes. The entry keeps its place and the product part (rule, visibility, integrations, condition); its label, help and static options leave the
+   * product and are returned as the definition the organization's catalog takes in the same unit of work (`OrganizationCustomFieldCatalog.promoteField`), which
+   * records the promotion: this catalog records no event of its own. Refused for an archived field and for one already adopted from the organization.
+   */
+  promoteToOrganization(
+    fieldId: string,
+    ctx: DomainContext,
+    organization: SharedCustomFieldDefinitions = [],
+  ): Result<AdoptableCustomFieldDefinition, CustomFieldNotFoundError | CustomFieldArchivedError | CustomFieldSharedWithOrganizationError | CustomFieldUnifyingError> {
+    this.settle(organization, ctx);
+    const field = this.find(fieldId);
+    if (field === undefined) return Err(new CustomFieldNotFoundError());
+    if (isAdopted(field)) return Err(new CustomFieldSharedWithOrganizationError());
+    if (field.archived) return Err(new CustomFieldArchivedError());
+    if (unifying(field)) return Err(new CustomFieldUnifyingError());
+    const { label, help, options, ...rest } = copy(field);
+    const entry: OrganizationCustomFieldEntry = { ...rest, scope: CustomFieldScope.ORGANIZATION };
+    this.state = { ...this.state, fields: this.state.fields.map((f) => (f.id === field.id ? entry : f)) };
+    return Ok({ id: field.id, key: field.key, label, help, type: field.type, fill: field.fill, source: field.source, trust: field.trust, options, archived: false });
   }
 
   /** The active fields in the order given (each exactly once), archived ones after them in the order they had. Idempotent. */
@@ -673,7 +833,7 @@ export class CustomFieldCatalog extends AggregateRoot<string> {
   }
 
   private keyTaken(key: string): boolean {
-    return this.state.fields.some((f) => keyOf(f.key) === keyOf(key));
+    return this.state.fields.some((f) => (isAdopted(f) || f.mergedInto === undefined) && keyOf(f.key) === keyOf(key)); // a merged field released its key (ADR-0120 §5)
   }
 
   /**

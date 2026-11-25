@@ -12,6 +12,7 @@ import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { AddCustomField, ArchiveCustomField, ChangeCustomField, ReorderCustomFields, RestoreCustomField } from './application/custom-field-administration.js';
 import { AdoptOrganizationCustomField, AdoptOrganizationCustomFieldInProducts, StopUsingOrganizationCustomField } from './application/custom-field-adoption.js';
+import { PromoteCustomFieldToOrganization } from './application/organization-custom-field-promotion.js';
 import { GetCustomerForm, GetCustomFieldCatalog } from './application/custom-field-reads.js';
 import {
   AddOrganizationCustomField,
@@ -26,6 +27,7 @@ import { ProductConfigurationPolicy } from './application/product-configuration.
 import { ProductMemberReadPolicy } from './application/product-member-read.policy.js';
 import { ClearTopicFieldRule, SetTopicFieldRule } from './application/topic-field-rules.js';
 import type { CustomFieldCatalogRepository } from './domain/custom-field-catalog.repository.js';
+import type { CustomFieldUnificationRepository } from './domain/custom-field-unification.repository.js';
 import type { OrganizationCustomFieldCatalogRepository } from './domain/organization-custom-field-catalog.repository.js';
 import type { ProductRepository } from './domain/product.repository.js';
 import type { ProductGroupRepository } from './domain/product-group.repository.js';
@@ -33,12 +35,17 @@ import type { TopicTreeRepository } from './domain/topic-tree.repository.js';
 import { CustomFieldCatalogSchema } from './infrastructure/persistence/custom-field-catalog.schema.js';
 import type { CustomFieldCatalogDoc } from './infrastructure/persistence/custom-field-catalog.schema.js';
 import { MongoCustomFieldCatalogRepository } from './infrastructure/persistence/mongo-custom-field-catalog.repository.js';
+import { CustomFieldUnificationSchema } from './infrastructure/persistence/custom-field-unification.schema.js';
+import type { CustomFieldUnificationDoc } from './infrastructure/persistence/custom-field-unification.schema.js';
+import { MongoCustomFieldUnificationRepository } from './infrastructure/persistence/mongo-custom-field-unification.repository.js';
 import { MongoOrganizationCustomFieldCatalogRepository } from './infrastructure/persistence/mongo-organization-custom-field-catalog.repository.js';
 import { OrganizationCustomFieldCatalogSchema } from './infrastructure/persistence/organization-custom-field-catalog.schema.js';
 import type { OrganizationCustomFieldCatalogDoc } from './infrastructure/persistence/organization-custom-field-catalog.schema.js';
 import {
   CUSTOM_FIELD_CATALOG_MODEL,
   CUSTOM_FIELD_CATALOG_REPOSITORY,
+  CUSTOM_FIELD_UNIFICATION_MODEL,
+  CUSTOM_FIELD_UNIFICATION_REPOSITORY,
   ORGANIZATION_CUSTOM_FIELD_CATALOG_MODEL,
   ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY,
   PRODUCT_GROUP_REPOSITORY,
@@ -70,6 +77,13 @@ export const CUSTOM_FIELD_PROVIDERS: readonly Provider[] = [
       new MongoOrganizationCustomFieldCatalogRepository(new TenantScopedCollection(model, tenants), writer),
     inject: [ORGANIZATION_CUSTOM_FIELD_CATALOG_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
   },
+  // ADR-0120 §5 «Unificar»: one document per unification asked.
+  { provide: CUSTOM_FIELD_UNIFICATION_MODEL, useFactory: (models: TenantModels) => models.model<CustomFieldUnificationDoc>('CustomFieldUnification', CustomFieldUnificationSchema), inject: [TENANT_MODELS] },
+  {
+    provide: CUSTOM_FIELD_UNIFICATION_REPOSITORY,
+    useFactory: (model: Model<CustomFieldUnificationDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoCustomFieldUnificationRepository(new TenantScopedCollection(model, tenants), writer),
+    inject: [CUSTOM_FIELD_UNIFICATION_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
+  },
   // Every write on a product catalog reads the organization's definitions (ADR-0120 §2-§3) and drops the topic rules of a field it archives (ADR-0118 §4).
   ...[AddCustomField, ChangeCustomField, ReorderCustomFields, RestoreCustomField, ArchiveCustomField, AdoptOrganizationCustomField, StopUsingOrganizationCustomField, SetTopicFieldRule, ClearTopicFieldRule].map((useCase) => ({
     provide: useCase,
@@ -95,8 +109,9 @@ export const CUSTOM_FIELD_PROVIDERS: readonly Provider[] = [
       policy: OrganizationCustomFieldPolicy,
       uow: Config['uow'],
       contexts: Config['contexts'],
-    ) => new useCase(organizations, catalogs, trees, policy, uow, contexts),
-    inject: [ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY, CUSTOM_FIELD_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY, OrganizationCustomFieldPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      unifications: CustomFieldUnificationRepository,
+    ) => new useCase(organizations, catalogs, trees, policy, uow, contexts, unifications),
+    inject: [ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY, CUSTOM_FIELD_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY, OrganizationCustomFieldPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, CUSTOM_FIELD_UNIFICATION_REPOSITORY],
   })),
   {
     provide: GetOrganizationCustomFieldCatalog,
@@ -118,6 +133,19 @@ export const CUSTOM_FIELD_PROVIDERS: readonly Provider[] = [
     inject: [PRODUCT_REPOSITORY, CUSTOM_FIELD_CATALOG_REPOSITORY, ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY, OrganizationCustomFieldPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
   },
   {
+    provide: PromoteCustomFieldToOrganization,
+    useFactory: (
+      organizations: OrganizationCustomFieldCatalogRepository,
+      products: ProductRepository,
+      catalogs: CustomFieldCatalogRepository,
+      trees: TopicTreeRepository,
+      policy: OrganizationCustomFieldPolicy,
+      uow: Config['uow'],
+      contexts: Config['contexts'],
+    ) => new PromoteCustomFieldToOrganization(organizations, products, catalogs, trees, policy, uow, contexts),
+    inject: [ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY, PRODUCT_REPOSITORY, CUSTOM_FIELD_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY, OrganizationCustomFieldPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+  },
+  {
     provide: GetCustomFieldCatalog,
     useFactory: (products: ProductRepository, catalogs: CustomFieldCatalogRepository, trees: TopicTreeRepository, policy: ProductMemberReadPolicy, organizations: OrganizationCustomFieldCatalogRepository) =>
       new GetCustomFieldCatalog(products, catalogs, trees, policy, organizations),
@@ -133,7 +161,8 @@ export const CUSTOM_FIELD_PROVIDERS: readonly Provider[] = [
 
 export const CUSTOM_FIELD_EXPORTS = [
   AddCustomField, ChangeCustomField, ReorderCustomFields, ArchiveCustomField, RestoreCustomField, SetTopicFieldRule, ClearTopicFieldRule, GetCustomFieldCatalog, GetCustomerForm,
-  AdoptOrganizationCustomField, StopUsingOrganizationCustomField, AdoptOrganizationCustomFieldInProducts,
+  AdoptOrganizationCustomField, StopUsingOrganizationCustomField, AdoptOrganizationCustomFieldInProducts, PromoteCustomFieldToOrganization,
   GetOrganizationCustomFieldCatalog, AddOrganizationCustomField, ChangeOrganizationCustomField, ArchiveOrganizationCustomField, RestoreOrganizationCustomField,
   CUSTOM_FIELD_CATALOG_REPOSITORY, CUSTOM_FIELD_CATALOG_MODEL, ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY, ORGANIZATION_CUSTOM_FIELD_CATALOG_MODEL,
+  CUSTOM_FIELD_UNIFICATION_REPOSITORY, CUSTOM_FIELD_UNIFICATION_MODEL, OrganizationCustomFieldPolicy,
 ];

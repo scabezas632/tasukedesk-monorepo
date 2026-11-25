@@ -531,6 +531,22 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'POST', `/v1/organization/custom-fields/${orgFields.b}/adoptions`, NOT_FOUND, { productIds: [a.productId] }),
     answering(probe('attacker', 'POST', `/v1/organization/custom-fields/${orgFields.a}/adoptions`, 200, { productIds: [b.productId] }), { products: [{ productId: b.productId, outcome: 'PRODUCT_NOT_FOUND' }] }),
   ],
+  // ADR-0120 §5: B's own field cannot become A's organization field, through B's product or named under A's.
+  'POST /v1/organization/custom-fields/promotions': (a, b) => [
+    probe('attacker', 'POST', '/v1/organization/custom-fields/promotions', NOT_FOUND, { productId: b.productId, fieldId: orgFields.bOwn }),
+    probe('attacker', 'POST', '/v1/organization/custom-fields/promotions', NOT_FOUND, { productId: a.productId, fieldId: orgFields.bOwn }),
+  ],
+  // ADR-0120 §5 «Unificar»: B's organization field is not found from A, and B's own field is never unified into A's field (B's product is no product of A).
+  'GET /v1/organization/custom-fields/{fieldId}/unifications': () => [probe('attacker', 'GET', `/v1/organization/custom-fields/${orgFields.b}/unifications`, NOT_FOUND)],
+  'POST /v1/organization/custom-fields/{fieldId}/unifications': (a, b) => [
+    probe('attacker', 'POST', `/v1/organization/custom-fields/${orgFields.b}/unifications`, NOT_FOUND, { productId: b.productId, localFieldId: orgFields.bOwn }),
+    probe('attacker', 'POST', `/v1/organization/custom-fields/${orgFields.a}/unifications`, NOT_FOUND, { productId: b.productId, localFieldId: orgFields.bOwn }),
+    probe('attacker', 'POST', `/v1/organization/custom-fields/${orgFields.a}/unifications`, NOT_FOUND, { productId: a.productId, localFieldId: orgFields.bOwn }),
+  ],
+  'GET /v1/organization/custom-fields/{fieldId}/unifications/{unificationId}': () => [
+    probe('attacker', 'GET', `/v1/organization/custom-fields/${orgFields.b}/unifications/${orgFields.bOwn}`, NOT_FOUND),
+    probe('attacker', 'GET', `/v1/organization/custom-fields/${orgFields.a}/unifications/${orgFields.bOwn}`, NOT_FOUND),
+  ],
   'PUT /v1/products/{productId}/topics/{topicId}/field-rules/{fieldId}': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/topics/${b.topicId}/field-rules/${b.statusId}`, NOT_FOUND, { rule: 'REQUIRED' })],
   'DELETE /v1/products/{productId}/topics/{topicId}/field-rules/{fieldId}': (_, b) => [probe('attacker', 'DELETE', `/v1/products/${b.productId}/topics/${b.topicId}/field-rules/${b.statusId}`, NOT_FOUND)],
   'GET /v1/products/{productId}/statuses': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/statuses`, NOT_FOUND)],
@@ -798,8 +814,10 @@ async function storeZendeskImport(tenant: Tenant, which: 'A' | 'B'): Promise<voi
 
 /** B's organization custom field (ADR-0120): its label is a canary no answer to A may carry. */
 const B_ORG_FIELD = { key: 'canaryOrgField', label: 'Canary Org Field B' } as const;
-/** The ids of A's and B's organization fields, known once `beforeAll` stored them (B's adopted in B's product). */
-const orgFields = { a: '', b: '' };
+/** B's own field of its product (ADR-0120 §5, promotion): its label is a canary too. */
+const B_OWN_FIELD = { key: 'canaryOwnField', label: 'Canary Own Field B' } as const;
+/** The ids of A's and B's organization fields, known once `beforeAll` stored them (B's adopted in B's product), and of B's own product field. */
+const orgFields = { a: '', b: '', bOwn: '' };
 
 /** A refresh token of the right shape that no session holds. */
 const UNKNOWN_REFRESH_TOKEN = `tsr_${'A'.repeat(43)}`;
@@ -903,6 +921,7 @@ describe.each<[string, WorldLocation]>([
     // B's organization field, adopted in B's product: A's 404 on it below is the tenancy, never a field that is not there. A has one of its own, adopted nowhere.
     orgFields.b = ((await b.http.post('/v1/organization/custom-fields').set(bossOfB).send({ ...B_ORG_FIELD, type: 'TEXT' }).expect(201)).body as { id: string }).id;
     await b.http.post(`/v1/organization/custom-fields/${orgFields.b}/adoptions`).set(bossOfB).send({ productIds: [b.productId] }).expect(200, { products: [{ productId: b.productId, outcome: 'ADOPTED' }] });
+    orgFields.bOwn = ((await b.http.post(`/v1/products/${b.productId}/custom-fields`).set(bossOfB).send({ ...B_OWN_FIELD, type: 'TEXT' }).expect(201)).body as { id: string }).id;
     const bossOfA = await world.tokenOf('a', a.bossId);
     orgFields.a = ((await a.http.post('/v1/organization/custom-fields').set(bossOfA).send({ key: 'alphaOrgField', label: 'Alpha field', type: 'TEXT' }).expect(201)).body as { id: string }).id;
     attacker = await world.tokenOf('a', a.bossId);
@@ -957,7 +976,7 @@ describe.each<[string, WorldLocation]>([
       const before = await world.snapshotOf(b.tenantId);
       const res = await send(a, p);
       const echoed = `${p.path} ${JSON.stringify(p.body ?? {})}`;
-      const leaked = [...b.secrets, B_ZENDESK.subdomain, B_ZENDESK.email, B_ZENDESK.zendeskId, zendeskOfB.runId, B_ORG_FIELD.label, orgFields.b].filter((secret) => !forged(p).has(secret) && !echoed.includes(secret) && JSON.stringify(res.body ?? '').includes(secret));
+      const leaked = [...b.secrets, B_ZENDESK.subdomain, B_ZENDESK.email, B_ZENDESK.zendeskId, zendeskOfB.runId, B_ORG_FIELD.label, orgFields.b, B_OWN_FIELD.label, orgFields.bOwn].filter((secret) => !forged(p).has(secret) && !echoed.includes(secret) && JSON.stringify(res.body ?? '').includes(secret));
       expect({ probe: `${p.as} ${p.method} ${p.path}`, status: res.status, leaked }).toEqual({ probe: `${p.as} ${p.method} ${p.path}`, status: p.status, leaked: [] });
       if (p.answers !== undefined) expect(res.body).toEqual(p.answers);
       expect(await world.snapshotOf(b.tenantId)).toEqual(before);

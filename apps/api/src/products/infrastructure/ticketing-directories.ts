@@ -165,6 +165,18 @@ function shownOptionsOf(field: CustomFieldDefinitionSnapshot, hostOptions: Custo
 export function customFieldFormOf(fields: readonly CustomFieldDefinitionSnapshot[], topics: readonly FormTopic[], query: Pick<CustomFieldFormQuery, 'topicId' | 'values' | 'hostOptions' | 'context'>): CustomFieldForm {
   const { hostOptions } = query;
   const rules = new Map(resolveCustomFieldForm({ fields, topics, topicId: query.topicId, values: query.values, hostOptions }).map((r) => [r.fieldId, r.rule]));
+  // ADR-0120 §5 «Unificar»: the ids under which a ticket may hold a field's value: the organization field a product's field unifies into, and the product's fields
+  // merged into an organization field.
+  const unified = new Map<string, string[]>();
+  const link = (fieldId: string, other: string): void => void unified.set(fieldId, [...(unified.get(fieldId) ?? []), other]);
+  for (const field of fields) {
+    if (field.unifyingInto !== undefined) link(field.id, field.unifyingInto);
+    if (field.mergedInto !== undefined) link(field.mergedInto, field.id);
+  }
+  const unifiedOf = (fieldId: string): { unifiedFieldIds?: readonly string[] } => {
+    const ids = unified.get(fieldId);
+    return ids === undefined ? {} : { unifiedFieldIds: ids };
+  };
   return {
     fields: fields.map((field): CustomFieldFormEntry => {
       const given = Object.hasOwn(query.values, field.key) ? query.values[field.key] : undefined;
@@ -179,6 +191,7 @@ export function customFieldFormOf(fields: readonly CustomFieldDefinitionSnapshot
         definition,
         rule: rules.get(field.id) ?? null, // the resolver answers no rule for an archived, CONTEXT or option-less HOST field
         visibleToCustomer: field.visibleToCustomer,
+        ...unifiedOf(field.id),
       };
       const context = query.context === undefined ? undefined : contextValueOf(field, query.context);
       if (context !== undefined) return { ...entry, context: { ok: true, ...context } };
@@ -236,6 +249,20 @@ export class ProductsCustomFieldFormDirectory implements CustomFieldFormDirector
     const id = canonicalUuid(productId);
     const catalog = id === undefined ? None : await this.catalogs.findByProduct(id);
     return catalog.isSome() ? customFieldCatalogOf(catalog.unwrap().fields(await this.organizations.currentDefinitions())) : [];
+  }
+
+  async organizationCatalogOf(): Promise<readonly CustomFieldCatalogField[]> {
+    return (await this.organizations.currentDefinitions()).map((field) => ({
+      fieldId: field.id,
+      key: field.key,
+      type: field.type,
+      fill: field.fill,
+      ...(field.trust === null ? {} : { trust: field.trust }),
+      ...(field.source === CustomFieldSource.HOST ? { source: field.source } : {}),
+      ...(field.source !== CustomFieldSource.HOST && (field.type === 'SELECT' || field.type === 'MULTI_SELECT') ? { options: field.options.map((o) => ({ value: o.value, label: o.label })) } : {}),
+      archived: field.archived,
+      label: field.label,
+    }));
   }
 }
 
