@@ -42,62 +42,71 @@ Los roles y los equipos siempre se administran en Tasuke Desk; nunca se leen del
 La columna **Admin. organización** describe a un administrador de la organización **sin rol** en el
 producto. Si además tiene un rol, suma los permisos de ese rol.
 
+La columna **Lector** describe el rol de producto de solo lectura que **propone**
+[ADR-0121](adr/0121-rol-lector.md), por debajo de Agente. Es una propuesta: no está aceptada ni implementada, y hasta
+entonces ningún agente tiene ese rol.
+
 ## Tickets y respuestas
 
-| Acción | Agente | Supervisor | Admin. producto | Admin. organización |
-|---|---|---|---|---|
-| Ver todos los tickets del producto | ✅ | ✅ | ✅ | ❌ |
-| Cambiar prioridad, tema y persona asignada | ✅ | ✅ | ✅ | ❌ |
-| Cambiar los campos personalizados del ticket (sección «Campos») | ✅ | ✅ | ✅ | ❌ |
-| Responder al cliente, reenviar una respuesta fallida, respuesta común | Equipo | Equipo | Equipo | ❌ |
-| Relacionar tickets | Equipo | Equipo | Equipo | ❌ |
-| Descartar o restaurar, cambiar el asunto, omitir la encuesta de satisfacción | Equipo | Equipo | Equipo | ❌ |
-| Notas internas, adjuntos, dividir un ticket | Trabaja | ✅ | ✅ | ❌ |
-| Cambiar el estado | Trabaja ¹ | ✅ ¹ | ✅ ¹ | ❌ |
-| Vincular al cliente con una empresa desde el ticket | ❌ | ❌ | ✅ | ❌ |
-| Bandeja de triaje (tickets sin producto): ver, clasificar, descartar, notas | ✅ ² | ✅ ² | ✅ ² | ❌ |
+| Acción | Lector | Agente | Supervisor | Admin. producto | Admin. organización |
+|---|---|---|---|---|---|
+| Ver todos los tickets del producto | ✅ | ✅ | ✅ | ✅ | ❌ |
+| Cambiar prioridad, tema y persona asignada | ❌ | ✅ | ✅ | ✅ | ❌ |
+| Cambiar los campos personalizados del ticket (sección «Campos») | ❌ | ✅ | ✅ | ✅ | ❌ |
+| Responder al cliente, reenviar una respuesta fallida, respuesta común | ❌ | Equipo | Equipo | Equipo | ❌ |
+| Relacionar tickets | ❌ | Equipo | Equipo | Equipo | ❌ |
+| Descartar o restaurar, cambiar el asunto, omitir la encuesta de satisfacción | ❌ | Equipo | Equipo | Equipo | ❌ |
+| Notas internas, adjuntos, dividir un ticket | ❌ ⁸ | Trabaja | ✅ | ✅ | ❌ |
+| Cambiar el estado | ❌ | Trabaja ¹ | ✅ ¹ | ✅ ¹ | ❌ |
+| Vincular al cliente con una empresa desde el ticket | ❌ | ❌ | ❌ | ✅ | ❌ |
+| Bandeja de triaje (tickets sin producto): ver, clasificar, descartar, notas | ❌ | ✅ ² | ✅ ² | ✅ ² | ❌ |
 
 ¹ Además deben cumplirse las condiciones de la transición en el flujo de trabajo (rol mínimo, solo la
 persona asignada, equipos permitidos). Ningún rol se salta esas condiciones.
 ² Cualquier agente que pertenezca al menos a un equipo, en cualquier producto.
+⁸ El Lector lee las notas internas y la conversación completa, pero no escribe nada. Si descarga los adjuntos de los
+mensajes que ve está por decidir (ADR-0121, pregunta abierta 1).
 
 ## Derivaciones
 
-| Acción | Agente | Supervisor | Admin. producto | Admin. organización |
-|---|---|---|---|---|
-| Derivar un ticket, contestar una solicitud de información | Equipo | Equipo | Equipo | ❌ |
-| Tomar, pedir información, devolver, redirigir | Derivación | Derivación | Derivación | ❌ |
-| Resolver | Derivación, si la tomó | Derivación | Derivación | ❌ |
-| Asignar o liberar | Derivación | ✅ | ✅ | ❌ |
-| Notas de la derivación | Equipo o Derivación | Equipo o Derivación | Equipo o Derivación | ❌ |
-| Ver una derivación o la cola de un equipo | Equipo o Derivación | ✅ | ✅ | ❌ |
+| Acción | Lector | Agente | Supervisor | Admin. producto | Admin. organización |
+|---|---|---|---|---|---|
+| Derivar un ticket, contestar una solicitud de información | ❌ | Equipo | Equipo | Equipo | ❌ |
+| Tomar, pedir información, devolver, redirigir | ❌ | Derivación | Derivación | Derivación | ❌ |
+| Resolver | ❌ | Derivación, si la tomó | Derivación | Derivación | ❌ |
+| Asignar o liberar | ❌ | Derivación | ✅ | ✅ | ❌ |
+| Notas de la derivación | ❌ | Equipo o Derivación | Equipo o Derivación | Equipo o Derivación | ❌ |
+| Ver una derivación o la cola de un equipo | ❌ ⁹ | Equipo o Derivación | ✅ | ✅ | ❌ |
 
 Quien solo pertenece al equipo de la derivación ve el ticket y sus adjuntos, pero no escribe notas
 internas del ticket ni habla con el cliente.
 
+⁹ El Lector lee las derivaciones igual que un Agente: como no pertenece a ningún equipo, no ve las derivaciones, su
+diálogo ni las colas de los equipos, y no es asignable.
+
 ## Configuración del producto
 
-| Acción | Agente | Supervisor | Admin. producto | Admin. organización |
-|---|---|---|---|---|
-| Ver la configuración (equipos, estados, flujos, temas, SLA, ajustes) | ✅ | ✅ | ✅ | Parcial ³ |
-| Equipos y sus miembros | ❌ | ❌ | ✅ | ❌ |
-| Estados, flujos de trabajo y temas | ❌ | ❌ | ✅ | ❌ |
-| Campos personalizados y sus reglas por tema (página «Formulario», [ADR-0118](adr/0118-campos-personalizados-del-ticket.md)) | ❌ | ❌ | ✅ | ❌ |
-| Usar un campo de la organización en el producto o dejar de usarlo (página «Formulario», [ADR-0120](adr/0120-catalogo-de-campos-de-la-organizacion.md)) ⁸ | ❌ | ❌ | ✅ | ❌ |
-| Campos de la organización: crearlos, editarlos, archivarlos y restaurarlos; usarlos en varios productos a la vez (página «Campos de la organización») ⁸ | ❌ | ❌ | ❌ | ✅ |
-| Pasar un campo propio de un producto a la organización, con el mismo id (página «Formulario», ADR-0120 §5) ⁸ | ❌ | ❌ | ❌ | ✅ |
-| Unificar el campo propio de un producto con un campo de la organización de la misma clave, y ver su avance y cuántos tickets afecta, no cuáles (página «Campos de la organización», ADR-0120 §5) ⁸ | ❌ | ❌ | ❌ | ✅ |
-| Políticas de SLA | ❌ | ❌ | ✅ | ❌ |
-| Reglas de automatización | ❌ | ❌ | ✅ | ❌ |
-| Ajustes de respuesta, acuse de recibo y aviso de derivación | ❌ | ❌ | ✅ | ❌ |
-| Encuesta de satisfacción | ❌ | ❌ | ✅ | ❌ |
-| Identidad de clientes (claves, JWKS, orígenes del widget) | ❌ | ❌ | ✅ | Solo ver |
-| Crear un producto | ❌ | ❌ | ❌ | ✅ |
-| Renombrar un producto | ❌ | ❌ | ✅ | ✅ |
-| Casillas de correo del producto | ❌ | ❌ | ✅ | ✅ |
-| Casilla de correo por defecto (sin producto) | ❌ | ❌ | ❌ | ✅ |
-| Grupos de productos: crearlos, renombrarlos y eliminarlos; sus miembros, su identidad de clientes, sus alias y su apariencia ⁷ | ❌ | ❌ | ❌ | ✅ |
-| Ver los alias de los grupos que apuntan al producto (condición de alias de las reglas, filtros de los informes) | ✅ | ✅ | ✅ | ❌ |
+| Acción | Lector | Agente | Supervisor | Admin. producto | Admin. organización |
+|---|---|---|---|---|---|
+| Ver la configuración (equipos, estados, flujos, temas, SLA, ajustes) | ✅ | ✅ | ✅ | ✅ | Parcial ³ |
+| Equipos y sus miembros | ❌ | ❌ | ❌ | ✅ | ❌ |
+| Estados, flujos de trabajo y temas | ❌ | ❌ | ❌ | ✅ | ❌ |
+| Campos personalizados y sus reglas por tema (página «Formulario», [ADR-0118](adr/0118-campos-personalizados-del-ticket.md)) | ❌ | ❌ | ❌ | ✅ | ❌ |
+| Usar un campo de la organización en el producto o dejar de usarlo (página «Formulario», [ADR-0120](adr/0120-catalogo-de-campos-de-la-organizacion.md)) ¹⁰ | ❌ | ❌ | ❌ | ✅ | ❌ |
+| Campos de la organización: crearlos, editarlos, archivarlos y restaurarlos; usarlos en varios productos a la vez (página «Campos de la organización») ¹⁰ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Pasar un campo propio de un producto a la organización, con el mismo id (página «Formulario», ADR-0120 §5) ¹⁰ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Unificar el campo propio de un producto con un campo de la organización de la misma clave, y ver su avance y cuántos tickets afecta, no cuáles (página «Campos de la organización», ADR-0120 §5) ¹⁰ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Políticas de SLA | ❌ | ❌ | ❌ | ✅ | ❌ |
+| Reglas de automatización | ❌ | ❌ | ❌ | ✅ | ❌ |
+| Ajustes de respuesta, acuse de recibo y aviso de derivación | ❌ | ❌ | ❌ | ✅ | ❌ |
+| Encuesta de satisfacción | ❌ | ❌ | ❌ | ✅ | ❌ |
+| Identidad de clientes (claves, JWKS, orígenes del widget) | ❌ | ❌ | ❌ | ✅ | Solo ver |
+| Crear un producto | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Renombrar un producto | ❌ | ❌ | ❌ | ✅ | ✅ |
+| Casillas de correo del producto | ❌ | ❌ | ❌ | ✅ | ✅ |
+| Casilla de correo por defecto (sin producto) | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Grupos de productos: crearlos, renombrarlos y eliminarlos; sus miembros, su identidad de clientes, sus alias y su apariencia ⁷ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Ver los alias de los grupos que apuntan al producto (condición de alias de las reglas, filtros de los informes) | ✅ | ✅ | ✅ | ✅ | ❌ |
 
 ³ Algunas pantallas de configuración se pueden leer sin rol en el producto; las de trabajo diario no.
 
@@ -105,7 +114,7 @@ internas del ticket ni habla con el cliente.
 ve ni cambia los grupos, aunque su producto sea miembro. Los alias que apuntan a un producto los ve, como
 sus temas, cualquier rol en ese producto.
 
-⁸ El administrador del producto ve los campos de la organización para elegir cuáles usar, pero no en qué
+¹⁰ El administrador del producto ve los campos de la organización para elegir cuáles usar, pero no en qué
 otros productos se usan: eso solo lo ve el administrador de la organización. En un campo de la organización,
 el producto decide el orden, la regla por tema, la condición, si lo ve el cliente y si se comparte con las
 integraciones; el nombre, la ayuda y las opciones son de la organización.
@@ -118,46 +127,49 @@ integraciones; el nombre, la ayuda y las opciones son de la organización.
 | De un equipo | Los miembros del equipo | Los miembros del equipo y el Admin. producto |
 | Personales | Solo su dueño | Solo su dueño |
 
+El Lector (ADR-0121, propuesta) no usa ni administra respuestas rápidas de ningún alcance.
+
 ## Contactos y empresas
 
-| Acción | Agente | Supervisor | Admin. producto | Admin. organización |
-|---|---|---|---|---|
-| Ver contactos del producto | ✅ ⁴ | ✅ ⁴ | ✅ ⁴ | ❌ |
-| Editar un contacto | ❌ | ❌ | ✅ | ❌ |
-| Ver empresas | ✅ | ✅ | ✅ | ✅ |
-| Administrar el registro de empresas | ❌ | ❌ | ❌ | ✅ |
+| Acción | Lector | Agente | Supervisor | Admin. producto | Admin. organización |
+|---|---|---|---|---|---|
+| Ver contactos del producto | ✅ ⁴ | ✅ ⁴ | ✅ ⁴ | ✅ ⁴ | ❌ |
+| Editar un contacto | ❌ | ❌ | ❌ | ✅ | ❌ |
+| Ver empresas | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Administrar el registro de empresas | ❌ | ❌ | ❌ | ❌ | ✅ |
 
 ⁴ El correo del contacto solo lo ven los miembros del equipo dueño del producto.
 
 ## Reportes
 
-| Acción | Agente | Supervisor | Admin. producto | Admin. organización |
-|---|---|---|---|---|
-| Reporte de satisfacción | Según ajuste ⁵ | Según ajuste ⁵ | ✅ | ❌ |
-| Desglose del reporte por persona asignada | ❌ | ✅ | ✅ | ❌ |
+| Acción | Lector | Agente | Supervisor | Admin. producto | Admin. organización |
+|---|---|---|---|---|---|
+| Reporte de satisfacción | Según ajuste ⁵ | Según ajuste ⁵ | Según ajuste ⁵ | ✅ | ❌ |
+| Desglose del reporte por persona asignada | ❌ | ❌ | ✅ | ✅ | ❌ |
 
-⁵ Cada producto elige el rol mínimo que ve el reporte; por defecto, solo el Administrador del producto.
+⁵ Cada producto elige el rol mínimo que ve el reporte; por defecto, solo el Administrador del producto. ADR-0121 propone
+que ese ajuste admita también al Lector.
 
 Los filtros por grupo de productos y por alias no cambian quién ve un reporte: siguen su acceso.
 
 ## Personas e instalación
 
-| Acción | Agente | Supervisor | Admin. producto | Admin. organización |
-|---|---|---|---|---|
-| Ver las personas | ❌ | ❌ | De sus productos | ✅ |
-| Registrar, invitar o vincular una identidad | ❌ | ❌ | ❌ | ✅ |
-| Dar o quitar roles de producto | ❌ | ❌ | ❌ | ✅ ⁶ |
-| Nombrar o quitar administradores de la organización | ❌ | ❌ | ❌ | ✅ ⁶ |
-| Desactivar o reactivar una cuenta | ❌ | ❌ | ❌ | ✅ ⁶ |
-| Proveedores de identidad | ❌ | ❌ | ❌ | ✅ |
-| Claves de API | ❌ | ❌ | ❌ | ✅ |
-| Conectar Slack y elegir el canal de triaje | ❌ | ❌ | ❌ | ✅ |
-| Elegir el canal de Slack del producto o de un equipo | ❌ | ❌ | ✅ | ❌ |
-| Cliente de Gmail | ❌ | ❌ | ❌ | ✅ |
-| Importar desde Zendesk | ❌ | ❌ | ❌ | ✅ |
-| Motor de búsqueda de tickets | ❌ | ❌ | ❌ | ✅ |
-| Retención de adjuntos y contenido en integraciones | ❌ | ❌ | Solo ver | ✅ |
-| Estado de la instalación y primeros pasos | ❌ | ❌ | ❌ | ✅ |
+| Acción | Lector | Agente | Supervisor | Admin. producto | Admin. organización |
+|---|---|---|---|---|---|
+| Ver las personas | ❌ | ❌ | ❌ | De sus productos | ✅ |
+| Registrar, invitar o vincular una identidad | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Dar o quitar roles de producto | ❌ | ❌ | ❌ | ❌ | ✅ ⁶ |
+| Nombrar o quitar administradores de la organización | ❌ | ❌ | ❌ | ❌ | ✅ ⁶ |
+| Desactivar o reactivar una cuenta | ❌ | ❌ | ❌ | ❌ | ✅ ⁶ |
+| Proveedores de identidad | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Claves de API | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Conectar Slack y elegir el canal de triaje | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Elegir el canal de Slack del producto o de un equipo | ❌ | ❌ | ❌ | ✅ | ❌ |
+| Cliente de Gmail | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Importar desde Zendesk | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Motor de búsqueda de tickets | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Retención de adjuntos y contenido en integraciones | ❌ | ❌ | ❌ | Solo ver | ✅ |
+| Estado de la instalación y primeros pasos | ❌ | ❌ | ❌ | ❌ | ✅ |
 
 ⁶ Nadie puede cambiar su propia cuenta (roles, administración, desactivación): lo hace otro
 administrador de la organización. El último administrador de la organización no se puede quitar ni
