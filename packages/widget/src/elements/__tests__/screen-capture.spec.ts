@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
-import { canCaptureScreen, captureScreen, screenshotStamp } from '../screen-capture.js';
-import type { ScreenCaptureEnvironment, ScreenCapturePhase } from '../screen-capture.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { browserEnvironment, canCaptureScreen, captureScreen, screenshotStamp } from '../screen-capture.js';
+import type { ScreenCaptureDetail, ScreenCaptureEnvironment } from '../screen-capture.js';
 
 /** A stream with one video track that records whether it was stopped. */
 function aStream() {
@@ -39,7 +39,7 @@ function anEnvironment(overrides: Partial<ScreenCaptureEnvironment> = {}) {
 
 const request = (steps: string[]) => ({
   name: (at: Date) => `captura-${screenshotStamp(at)}.png`,
-  announce: (phase: ScreenCapturePhase) => void steps.push(phase),
+  announce: (detail: ScreenCaptureDetail) => void steps.push(detail.phase),
 });
 
 describe('screen capture (ADR-0122)', () => {
@@ -57,13 +57,25 @@ describe('screen capture (ADR-0122)', () => {
   it('asks for the screen without audio, hides the panel, waits for a paint, takes one frame and stops sharing before showing it again', async () => {
     const { environment, steps, getDisplayMedia } = anEnvironment();
     const result = await captureScreen(request(steps), environment);
-    expect(getDisplayMedia).toHaveBeenCalledWith(expect.objectContaining({ video: true, audio: false, preferCurrentTab: true, selfBrowserSurface: 'include' }));
+    expect(getDisplayMedia).toHaveBeenCalledOnce();
+    expect(getDisplayMedia.mock.calls[0]).toEqual([{ video: true, audio: false, preferCurrentTab: true, selfBrowserSurface: 'include' }]);
     expect(steps).toEqual(['permission', 'start', 'paint', 'frame', 'stop', 'end']);
     expect(result.kind).toBe('captured');
     const file = result.kind === 'captured' ? result.file : undefined;
     expect(file?.name).toBe('captura-2026-11-26-1305.png');
     expect(file?.type).toBe('image/png');
     expect(await file?.text()).toBe('png-bytes');
+  });
+
+  // A launcher that never hears `end` (the picker left the page meanwhile) still shows its panel again when `settled` does.
+  it('tells when the capture is over with the start itself, whatever happens to the picker', async () => {
+    const { environment, track } = anEnvironment({ grabFrame: () => Promise.reject(new Error('no frame')) });
+    let settled: Promise<void> | undefined;
+    const result = captureScreen({ name: () => 'x.png', announce: (detail) => void (detail.phase === 'start' && (settled = detail.settled)) }, environment);
+    await vi.waitFor(() => expect(settled).toBeDefined());
+    await settled;
+    expect(track.stop).toHaveBeenCalledOnce(); // sharing already stopped when it settles
+    expect(await result).toEqual({ kind: 'failed' });
   });
 
   it.each(['NotAllowedError', 'AbortError'])('says nothing when the customer does not share the screen (%s)', async (name) => {
@@ -88,5 +100,57 @@ describe('screen capture (ADR-0122)', () => {
   it('fails without asking when the browser has no screen sharing', async () => {
     const { environment, steps } = anEnvironment({ mediaDevices: undefined });
     expect(await captureScreen(request(steps), environment)).toEqual({ kind: 'failed' });
+  });
+});
+
+describe('one frame through a <video> where the browser has no ImageCapture (ADR-0122 §2)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** A video whose size the test sets; `play` starts it before its size is known, as a stream may. */
+  function aVideo(size: { width: number; height: number }) {
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
+    const drawn: Array<[number, number]> = [];
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+      drawn.push([this.width, this.height]);
+      return { drawImage: () => undefined } as unknown as CanvasRenderingContext2D;
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done: BlobCallback) => done(png()));
+    let video: HTMLVideoElement | undefined;
+    const create = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
+      const element = create(tag);
+      if (tag === 'video') {
+        video = element as HTMLVideoElement;
+        Object.defineProperty(video, 'videoWidth', { get: () => size.width });
+        Object.defineProperty(video, 'videoHeight', { get: () => size.height });
+        Object.defineProperty(video, 'srcObject', { value: null, writable: true }); // the fake stream is no MediaStream
+      }
+      return element;
+    }));
+    return { drawn, video: () => video };
+  }
+
+  it('waits for the video to know its size before drawing the frame', async () => {
+    const size = { width: 0, height: 0 };
+    const { drawn, video } = aVideo(size);
+    const frame = browserEnvironment().grabFrame(aStream().stream);
+    await vi.waitFor(() => expect(video()).toBeDefined());
+    await Promise.resolve();
+    expect(drawn).toEqual([]);
+    Object.assign(size, { width: 1280, height: 720 });
+    video()?.dispatchEvent(new Event('loadedmetadata'));
+    expect(await (await frame).text()).toBe('png-bytes');
+    expect(drawn).toEqual([[1280, 720]]);
+  });
+
+  it('fails when the video still has no size, instead of sending an empty picture', async () => {
+    const { drawn, video } = aVideo({ width: 0, height: 0 });
+    const frame = browserEnvironment().grabFrame(aStream().stream);
+    await vi.waitFor(() => expect(video()).toBeDefined());
+    await Promise.resolve();
+    video()?.dispatchEvent(new Event('loadedmetadata'));
+    await expect(frame).rejects.toThrow();
+    expect(drawn).toEqual([]);
   });
 });

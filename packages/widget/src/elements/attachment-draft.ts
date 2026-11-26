@@ -100,8 +100,8 @@ export class AttachmentDraft implements ReactiveController {
     this.capturingNow = true;
     this.captureFailed = false;
     this.host.requestUpdate();
-    const announce = (phase: ScreenCaptureDetail['phase']): void =>
-      void from.dispatchEvent(new CustomEvent<ScreenCaptureDetail>(SCREEN_CAPTURE_EVENT, { detail: { phase }, bubbles: true, composed: true }));
+    const announce = (detail: ScreenCaptureDetail): void =>
+      void from.dispatchEvent(new CustomEvent<ScreenCaptureDetail>(SCREEN_CAPTURE_EVENT, { detail, bubbles: true, composed: true }));
     try {
       const result = await captureScreen({ name, announce });
       if (result.kind === 'captured') this.add([result.file]);

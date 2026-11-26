@@ -69,7 +69,7 @@ describe('«Capturar pantalla» in the attachment picker (ADR-0122)', () => {
     expect(track.stop).toHaveBeenCalled();
     expect(text(rows(element)[0]?.querySelector('[part~="attachment-name"]'))).toBe('captura-2026-11-26-1305.png');
     expect(api.calls.filter((call) => call.method === 'POST')).toEqual([{ method: 'POST', path: '/v1/me/attachments', body: { file: 'captura-2026-11-26-1305.png' } }]);
-    expect(events.map((event) => event.detail)).toEqual([{ phase: 'start' }, { phase: 'end' }]);
+    expect(events.map((event) => (event.detail as { phase: string }).phase)).toEqual(['start', 'end']);
   });
 
   it('names the button and the file in English', async () => {

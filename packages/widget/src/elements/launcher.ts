@@ -8,7 +8,7 @@ import { back, close, speech } from './icons.js';
 import type { TicketSelectedDetail } from './my-tickets.js';
 import { clampPanelSize, clearPanelSize, draggedSize, keyboardResize, panelLimits, panelSizeKey, readPanelSize, writePanelSize } from './panel-size.js';
 import type { DragStart, PanelSize } from './panel-size.js';
-import { SCREEN_CAPTURE_EVENT } from './screen-capture.js';
+import { SCREEN_CAPTURE_EVENT, SCREEN_CAPTURE_MAX_MS } from './screen-capture.js';
 import type { ScreenCaptureDetail } from './screen-capture.js';
 import { TasukeElement } from './tasuke-element.js';
 import type { ReplySentDetail, TasukeTicketThread } from './ticket-thread.js';
@@ -388,6 +388,9 @@ export class TasukeLauncher extends TasukeElement {
     if (this.size !== undefined) this.requestUpdate(); // the kept size is fitted again to the new window, and kept as it was
   };
   private focusAfterUpdate: FocusTarget;
+  /** The latest screenshot announced (ADR-0122 §3), and its safety timer. */
+  private captureCount = 0;
+  private captureTimer: ReturnType<typeof setTimeout> | undefined;
   private countRequest = 0;
 
   constructor() {
@@ -398,9 +401,28 @@ export class TasukeLauncher extends TasukeElement {
     this.waiting = 0;
     this.size = undefined;
     this.capturing = false;
-    this.addEventListener(SCREEN_CAPTURE_EVENT, (event) => {
-      this.capturing = (event as CustomEvent<ScreenCaptureDetail>).detail.phase === 'start';
-    });
+    this.addEventListener(SCREEN_CAPTURE_EVENT, (event) => this.onScreenCapture((event as CustomEvent<ScreenCaptureDetail>).detail));
+  }
+
+  /**
+   * ADR-0122 §3: hidden from `start` until `end`, or until the capture's `settled` (its `end` may fire from a picker no longer on the page), or at most
+   * `SCREEN_CAPTURE_MAX_MS`. Only the latest capture shows the panel again: a late settling of an earlier one does not cut the next one short.
+   */
+  private onScreenCapture(detail: ScreenCaptureDetail): void {
+    clearTimeout(this.captureTimer);
+    const capture = (this.captureCount += 1);
+    const reveal = (): void => {
+      if (capture !== this.captureCount) return;
+      clearTimeout(this.captureTimer);
+      this.capturing = false;
+    };
+    if (detail.phase === 'end') {
+      reveal();
+      return;
+    }
+    this.capturing = true;
+    this.captureTimer = setTimeout(reveal, SCREEN_CAPTURE_MAX_MS);
+    void detail.settled.then(reveal, reveal);
   }
 
   override connectedCallback(): void {
@@ -411,6 +433,8 @@ export class TasukeLauncher extends TasukeElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     window.removeEventListener('resize', this.onWindowResize);
+    clearTimeout(this.captureTimer);
+    this.capturing = false;
   }
 
   /**

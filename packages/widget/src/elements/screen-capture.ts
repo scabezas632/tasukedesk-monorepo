@@ -8,9 +8,14 @@ export type ScreenCapturePhase = 'start' | 'end';
 
 /** The event a picker fires around the frame (ADR-0122 §3): it bubbles and crosses shadow roots, so the launcher, or the host page, hides its overlays. */
 export const SCREEN_CAPTURE_EVENT = 'tasuke:screen-capture';
-export interface ScreenCaptureDetail {
-  readonly phase: ScreenCapturePhase;
-}
+/**
+ * `start` carries `settled`, which resolves once the capture is over (tracks stopped), whatever happened: a listener that never hears `end` (the picker left
+ * the page meanwhile, so its `end` fires on a detached node) still knows when to show its overlays again.
+ */
+export type ScreenCaptureDetail = { readonly phase: 'start'; readonly settled: Promise<void> } | { readonly phase: 'end' };
+
+/** How long a listener keeps its overlays hidden at most, should a capture never settle (ADR-0122 §3). */
+export const SCREEN_CAPTURE_MAX_MS = 10_000;
 
 export type CaptureResult = { readonly kind: 'captured'; readonly file: File } | { readonly kind: 'cancelled' } | { readonly kind: 'failed' };
 
@@ -27,7 +32,7 @@ export interface ScreenCaptureEnvironment {
 export interface CaptureRequest {
   /** The file's name for the moment it was taken (its copy comes from i18n). */
   readonly name: (at: Date) => string;
-  readonly announce: (phase: ScreenCapturePhase) => void;
+  readonly announce: (detail: ScreenCaptureDetail) => void;
 }
 
 /** Hints a browser may ignore: the current tab first, the tab itself offered, no audio. */
@@ -57,7 +62,9 @@ export async function captureScreen(request: CaptureRequest, environment: Screen
   } catch (error) {
     return error instanceof Error && CANCELLED.has(error.name) ? { kind: 'cancelled' } : { kind: 'failed' };
   }
-  request.announce('start');
+  let settle: () => void = () => undefined;
+  const settled = new Promise<void>((resolve) => (settle = resolve));
+  request.announce({ phase: 'start', settled });
   try {
     await environment.nextPaint();
     const frame = await environment.grabFrame(stream);
@@ -66,7 +73,8 @@ export async function captureScreen(request: CaptureRequest, environment: Screen
     return { kind: 'failed' };
   } finally {
     for (const track of stream.getTracks()) track.stop();
-    request.announce('end');
+    settle();
+    request.announce({ phase: 'end' });
   }
 }
 
@@ -102,11 +110,31 @@ async function grabFrame(stream: MediaStream): Promise<Blob> {
   video.srcObject = stream;
   try {
     await video.play();
+    await sized(video);
+    if (video.videoWidth === 0 || video.videoHeight === 0) throw new Error('The shared video has no size');
     return await encode(video, video.videoWidth, video.videoHeight);
   } finally {
     video.pause();
     video.srcObject = null;
   }
+}
+
+/** How long a `<video>` may take to show its first frame before the capture fails. */
+const FIRST_FRAME_MS = 3_000;
+
+/** A playing stream may not know its size yet: waits for its first frame (`requestVideoFrameCallback`) or its metadata, at most `FIRST_FRAME_MS`. */
+function sized(video: HTMLVideoElement): Promise<void> {
+  if (video.videoWidth > 0 && video.videoHeight > 0) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(done, FIRST_FRAME_MS);
+    function done(): void {
+      clearTimeout(timer);
+      video.removeEventListener('loadedmetadata', done);
+      resolve();
+    }
+    video.addEventListener('loadedmetadata', done);
+    if (typeof video.requestVideoFrameCallback === 'function') video.requestVideoFrameCallback(done);
+  });
 }
 
 async function encode(source: CanvasImageSource, width: number, height: number): Promise<Blob> {

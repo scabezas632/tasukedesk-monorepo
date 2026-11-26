@@ -14,9 +14,10 @@ const view = (element: TasukeLauncher) => dialog(element).querySelector('tasuke-
 const hidden = (element: Element) => element.classList.contains('capturing');
 
 /** What a view's picker says around a capture (ADR-0122 §3), from inside its own shadow root. */
-function announce(element: TasukeLauncher, phase: 'start' | 'end'): Promise<void> {
+function announce(element: TasukeLauncher, phase: 'start' | 'end', settled: Promise<void> = new Promise(() => undefined)): Promise<void> {
   const inner = shadow(view(element)).firstElementChild ?? view(element);
-  inner.dispatchEvent(new CustomEvent('tasuke:screen-capture', { detail: { phase }, bubbles: true, composed: true }));
+  const detail = phase === 'start' ? { phase, settled } : { phase };
+  inner.dispatchEvent(new CustomEvent('tasuke:screen-capture', { detail, bubbles: true, composed: true }));
   return element.updateComplete.then(() => undefined);
 }
 
@@ -35,5 +36,49 @@ describe('<tasuke-launcher> while the screen is captured (ADR-0122 §3)', () => 
     await announce(element, 'end');
     expect([hidden(button(element)), hidden(dialog(element))]).toEqual([false, false]);
     expect(dialog(element).open).toBe(true);
+  });
+
+  async function anOpenLauncher(): Promise<TasukeLauncher> {
+    stubApi({ 'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }) });
+    const element = await mount<TasukeLauncher>('tasuke-launcher');
+    button(element).click();
+    await settle(element);
+    return element;
+  }
+
+  it('shows them again when the capture is over even if its end never arrives (the picker left the page meanwhile)', async () => {
+    const element = await anOpenLauncher();
+    let finish: () => void = () => undefined;
+    await announce(element, 'start', new Promise<void>((resolve) => (finish = resolve)));
+    view(element).remove(); // its `end` would fire on a detached node and reach nobody
+    expect(hidden(dialog(element))).toBe(true);
+    finish();
+    await settle(element);
+    expect([hidden(button(element)), hidden(dialog(element))]).toEqual([false, false]);
+  });
+
+  it('never stays hidden for good: a capture that never ends gives the panel back after a while', async () => {
+    const element = await anOpenLauncher();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await announce(element, 'start');
+      expect(hidden(dialog(element))).toBe(true);
+      vi.advanceTimersByTime(15_000);
+      await element.updateComplete;
+      expect([hidden(button(element)), hidden(dialog(element))]).toEqual([false, false]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a capture that ends does not cut short the next one', async () => {
+    const element = await anOpenLauncher();
+    let finishFirst: () => void = () => undefined;
+    await announce(element, 'start', new Promise<void>((resolve) => (finishFirst = resolve)));
+    await announce(element, 'end');
+    await announce(element, 'start');
+    finishFirst(); // the first one's settling arrives late
+    await settle(element);
+    expect(hidden(dialog(element))).toBe(true);
   });
 });
