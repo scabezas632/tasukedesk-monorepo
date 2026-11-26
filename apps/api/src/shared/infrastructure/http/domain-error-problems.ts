@@ -1,4 +1,12 @@
 import {
+  LinearConnectionFailedError,
+  LinearConnectionRevokedError,
+  LinearNotConfiguredError,
+  LinearNotConnectedError,
+  LinearUnavailableError,
+  LinearUnexpectedResponseError,
+} from '../../../linear/domain/linear.errors.js';
+import {
   InvalidZendeskConnectionError,
   InvalidZendeskImportRunError,
   InvalidZendeskImportSetupError,
@@ -696,6 +704,14 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [ZendeskImportSetupIncompleteError, 409, 'Zendesk import setup incomplete'],
   [ZendeskImportFinishedError, 409, 'Zendesk import finished'],
   [ZendeskImportRunNotFoundError, 404, 'Zendesk import run not found'],
+  // ADR-0124 §1: the organization's Linear connection. No OAuth app is a state of the installation (like the mailbox client); a refused connection is a 422 with
+  // its reason only in the log; Linear unreachable or rate-limited is a 503, an answer it does not expect a 502, like Zendesk's.
+  [LinearNotConfiguredError, 409, 'Linear not configured'],
+  [LinearConnectionFailedError, 422, 'Linear connection failed'],
+  [LinearUnavailableError, 503, 'Linear unavailable'],
+  [LinearUnexpectedResponseError, 502, 'Linear unexpected response'],
+  [LinearNotConnectedError, 409, 'Linear not connected'],
+  [LinearConnectionRevokedError, 409, 'Linear connection revoked'],
   // ADR-0080: quick replies. A reply the caller may not see is a 404; a title or shortcut taken, a limit, or a delete before archiving, a 409.
   [InvalidCannedResponseError, 422, 'Invalid canned response'],
   [CannedResponseNotFoundError, 404, 'Canned response not found'],

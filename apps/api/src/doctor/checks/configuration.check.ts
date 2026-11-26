@@ -2,6 +2,7 @@ import { InvalidEnvironmentError, parseEnv } from '../../config/env.js';
 import { parseGmailEnv } from '../../email/infrastructure/gmail.config.js';
 import type { GmailOAuthSettings } from '../../email/infrastructure/gmail.config.js';
 import { parsePublicUrlEnv } from '../../config/public-url.config.js';
+import { parseLinearEnv } from '../../linear/infrastructure/linear.config.js';
 import { parseTrustedProxiesEnv } from '../../config/trusted-proxies.config.js';
 import { parseAgentAuthEnv } from '../../identity/infrastructure/config/agent-auth.config.js';
 import type { AgentIdentityProviderConfig } from '../../identity/infrastructure/config/agent-auth.config.js';
@@ -46,6 +47,7 @@ const PARSERS = {
   signInOptionsRateLimit: parseSignInOptionsRateLimitEnv,
   tenantLookupRateLimit: parseTenantLookupRateLimitEnv,
   gmail: parseGmailEnv,
+  linear: parseLinearEnv,
   metrics: parseMetricsEnv,
 } as const satisfies Record<string, (env: NodeJS.ProcessEnv) => unknown>;
 
