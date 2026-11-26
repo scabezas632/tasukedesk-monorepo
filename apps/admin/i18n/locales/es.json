@@ -97,13 +97,15 @@
           "tickets": "ver tus tickets y derivaciones como hechos",
           "conversation": "leer la conversación pública de los tickets: los mensajes del cliente y las respuestas enviadas",
           "internal-notes": "leer las notas internas de los tickets",
-          "escalation-dialogue": "leer el diálogo de las derivaciones: motivos, preguntas, respuestas, notas y cierres"
+          "escalation-dialogue": "leer el diálogo de las derivaciones: motivos, preguntas, respuestas, notas y cierres",
+          "ticket-data": "ver las etiquetas de los tickets y de sus empresas y los valores de los campos compartidos con integraciones, y filtrar por ellos"
         },
         "unknownScope": "un permiso que este panel aún no describe ({scope})",
         "cannotRead": "leer lo que escriben las personas, ni las notas internas",
         "cannotReadConversation": "leer la conversación pública de los tickets",
         "cannotReadNotes": "leer las notas internas de los tickets",
         "cannotReadDialogue": "leer el diálogo de las derivaciones",
+        "cannotReadTicketData": "ver las etiquetas ni los campos personalizados de los tickets",
         "cannotReadOther": "ver el contenido de los adjuntos ni el correo de los clientes",
         "contentNotice": "Lo que lea de los tickets lo procesará el modelo de IA de {client}, un servicio de terceros.",
         "cannotWrite": "responder, cambiar ni crear nada",

@@ -31,6 +31,7 @@ const cannotRead = computed((): string[] => {
     ['mcp:conversation', 'auth.mcp.consent.cannotReadConversation'],
     ['mcp:internal-notes', 'auth.mcp.consent.cannotReadNotes'],
     ['mcp:escalation-dialogue', 'auth.mcp.consent.cannotReadDialogue'],
+    ['mcp:ticket-data', 'auth.mcp.consent.cannotReadTicketData'],
   ];
   return [...kinds.filter(([scope]) => !asked.has(scope)).map(([, key]) => t(key)), t('auth.mcp.consent.cannotReadOther')];
 });
