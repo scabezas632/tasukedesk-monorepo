@@ -6,6 +6,8 @@ export const SLACKBOT_GATE = Symbol('SlackbotGate');
 export const MCP_SLACK_RATE_LIMITER = Symbol('McpSlackRateLimiter');
 /** `TicketFactsReader` (ADR-0103 §1): the shared reader of ticket facts, on the ticketing side. */
 export const TICKET_FACTS_READER = Symbol('TicketFactsReader');
+/** `TicketDataReader` (ADR-0104 §2): the reader of the ticket data (tags and shared custom field values), on the ticketing side. */
+export const TICKET_DATA_READER = Symbol('TicketDataReader');
 /** The Mongoose model of `mcp_signing_key_rings` (ADR-0103 §3, Firma), among the tenants' models. */
 export const MCP_SIGNING_KEY_RING_MODEL = Symbol('McpSigningKeyRingModel');
 /** `McpSigningKeyRingRepository`: the MCP key ring of the organization of the context. */

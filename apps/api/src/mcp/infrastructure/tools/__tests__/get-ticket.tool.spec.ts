@@ -76,7 +76,7 @@ const spec = {
 /** ADR-0077 §2–§3: `get_ticket` over the common layer, as a reference client sees it. */
 describe('the get_ticket tool', () => {
   let answer: Result<TicketFactsView, TicketNotFoundError>;
-  let asked: { actor: ActorRef; number: string }[];
+  let asked: { actor: ActorRef; client: string; scopes?: readonly string[] | undefined; number: string }[];
   let server: McpToolServer;
 
   beforeEach(() => {
@@ -102,7 +102,7 @@ describe('the get_ticket tool', () => {
     expect(result.structuredContent).toEqual(expected);
     expect(JSON.parse(result.content[0]?.text ?? '')).toEqual(expected);
     expect(getTicketToolResultSchema.parse(result.structuredContent)).toEqual(expected);
-    expect(asked).toEqual([{ actor, number: 'BIL-7' }]);
+    expect(asked).toEqual([{ actor, client: 'slackbot', scopes: undefined, number: 'BIL-7' }]);
   });
 
   it('answers the links as null when the panel address is not known', async () => {
@@ -136,5 +136,20 @@ describe('the get_ticket tool', () => {
     const list = spec.toolsList.parse(((await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, ctx)) as { result: unknown }).result);
 
     expect(list.tools[0]).toMatchObject({ title: 'Get a ticket', annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false } });
+  });
+
+  it('answers the ticket data the use case let through, with the caller and its scopes passed on (ADR-0104 §5)', async () => {
+    const ticketData = { tags: ['Churn risk'], moreTags: 0, companyTags: [], moreCompanyTags: 0, fields: [{ key: 'plan', label: 'Plan', type: 'SELECT' as const, value: 'Pro', truncated: false }], moreFields: 1 };
+    answer = Ok({ ...view, ticketData });
+
+    const result = await call({ number: 'BIL-7' }, { ...ctx, client: 'claude', scopes: ['mcp:tickets', 'mcp:ticket-data'] });
+
+    expect(result.structuredContent).toEqual({ ...expected, ticketData });
+    expect(asked).toEqual([{ actor, client: 'claude', scopes: ['mcp:tickets', 'mcp:ticket-data'], number: 'BIL-7' }]);
+  });
+
+  it('needs no scope besides mcp:tickets: without the ticket data the answer simply has none', async () => {
+    expect(server.scopesRequiredBy(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_ticket', arguments: { number: 'BIL-7' } } }))).toEqual([]);
+    expect((await call({ number: 'BIL-7' })).structuredContent).not.toHaveProperty('ticketData');
   });
 });

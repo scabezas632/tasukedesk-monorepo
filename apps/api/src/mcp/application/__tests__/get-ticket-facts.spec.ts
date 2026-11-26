@@ -10,6 +10,9 @@ import type { Option, Result } from '../../../shared/kernel/result.js';
 import type { AgentTicketView, TicketView } from '../../../ticketing/application/get-ticket.js';
 import type { RelatedTicketRow } from '../../../ticketing/application/list-related-tickets.js';
 import { TicketNotFoundError, TicketRelationNotAllowedError } from '../../../ticketing/domain/ticketing.errors.js';
+import type { McpClientId } from '../../../installation/application/mcp-client.js';
+import type { McpContentKind } from '../../../shared/kernel/mcp-content.js';
+import type { TicketData } from '../../../ticketing/application/ports/ticket-data.reader.js';
 import { GetTicketFacts, RELATED_READ_CAP } from '../get-ticket-facts.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
@@ -20,6 +23,7 @@ const ESCALATION = '00000000-0000-7000-8000-0000000000f1';
 const AGENT = '00000000-0000-7000-8000-0000000000a1';
 const TAKER = '00000000-0000-7000-8000-0000000000a2';
 const CANARY = 'CANARY';
+const CLIENT: McpClientId = 'claude';
 const at = new Date('2026-11-07T10:00:00Z');
 const clock = (standing: 'ON_TIME' | 'AT_RISK' | 'BREACHED') => ({ state: 'RUNNING' as const, standing, dueAt: at, breachedAt: null, metAt: null });
 
@@ -91,6 +95,10 @@ describe('GetTicketFacts', () => {
   let relatedResult: Result<readonly RelatedTicketRow[], TicketNotFoundError | TicketRelationNotAllowedError>;
   let readable: Map<string, Result<TicketView, TicketNotFoundError>>;
   let asked: { ticketId: string; actor: ActorRef }[];
+  let kinds: readonly McpContentKind[];
+  let kindsAsked: { client: McpClientId; productId: string | null }[];
+  let data: Map<string, TicketData>;
+  let dataAsked: string[];
   let query: GetTicketFacts;
 
   beforeEach(() => {
@@ -101,6 +109,10 @@ describe('GetTicketFacts', () => {
     relatedResult = Ok([]);
     readable = new Map();
     asked = [];
+    kinds = [];
+    kindsAsked = [];
+    data = new Map();
+    dataAsked = [];
     const teams = names({ [SPECIALISTS]: 'Finance' });
     const agents = { displayNameOf: names({ [TAKER]: 'Tomás' }).nameOf };
     query = new GetTicketFacts({
@@ -110,11 +122,13 @@ describe('GetTicketFacts', () => {
       related: { execute: () => Promise.resolve(relatedResult) },
       teams,
       agents,
+      access: { kindsFor: (client, productId) => (kindsAsked.push({ client, productId }), Promise.resolve(kinds)) },
+      data: { dataOf: (ticketId) => (dataAsked.push(ticketId), Promise.resolve(data.has(ticketId) ? Some(data.get(ticketId) as TicketData) : None)) },
     });
   });
 
   it('answers the facts of the ticket and of its escalations, names in place of ids', async () => {
-    const view = expectOk(await query.execute({ actor: agent, number: 'BIL-7' }));
+    const view = expectOk(await query.execute({ actor: agent, client: CLIENT, number: 'BIL-7' }));
 
     expect(asked).toEqual([{ actor: agent, ticketId: TICKET }]);
     expect(view).toEqual({
@@ -144,7 +158,7 @@ describe('GetTicketFacts', () => {
     ticketResult = Ok(withoutSla);
     escalationsResult = Ok([]);
 
-    const view = expectOk(await query.execute({ actor: agent, number: 'BIL-7' }));
+    const view = expectOk(await query.execute({ actor: agent, client: CLIENT, number: 'BIL-7' }));
 
     expect(view.sla).toBeNull();
     expect(view.escalations).toEqual([]);
@@ -153,32 +167,32 @@ describe('GetTicketFacts', () => {
   it('answers at most 10 escalations', async () => {
     escalationsResult = Ok(Array.from({ length: 12 }, (_, n) => ({ ...escalationRow, id: `e${n}` })));
 
-    expect(expectOk(await query.execute({ actor: agent, number: 'BIL-7' })).escalations).toHaveLength(10);
+    expect(expectOk(await query.execute({ actor: agent, client: CLIENT, number: 'BIL-7' })).escalations).toHaveLength(10);
   });
 
   it('answers "not found" for a number nobody has, without asking the ticket', async () => {
-    expectErr(await query.execute({ actor: agent, number: 'BIL-8' }), TicketNotFoundError);
+    expectErr(await query.execute({ actor: agent, client: CLIENT, number: 'BIL-8' }), TicketNotFoundError);
     expect(asked).toEqual([]);
   });
 
   it('answers the same "not found" when the policy refuses the agent the ticket (golden rule: no oracle)', async () => {
     ticketResult = Err(new TicketNotFoundError());
 
-    const refused = await query.execute({ actor: agent, number: 'BIL-7' });
-    const missing = await query.execute({ actor: agent, number: 'BIL-8' });
+    const refused = await query.execute({ actor: agent, client: CLIENT, number: 'BIL-7' });
+    const missing = await query.execute({ actor: agent, client: CLIENT, number: 'BIL-8' });
 
     expect(expectErr(refused, TicketNotFoundError).message).toBe(expectErr(missing, TicketNotFoundError).message);
   });
 
   it('answers "not found" to anyone but an agent, before reading anything', async () => {
-    expectErr(await query.execute({ actor: customer, number: 'BIL-7' }), TicketNotFoundError);
+    expectErr(await query.execute({ actor: customer, client: CLIENT, number: 'BIL-7' }), TicketNotFoundError);
     expect(asked).toEqual([]);
   });
 
   it('answers the ticket without escalations when they cannot be read', async () => {
     escalationsResult = Err(new EscalatedTicketNotFoundError());
 
-    expect(expectOk(await query.execute({ actor: agent, number: 'BIL-7' })).escalations).toEqual([]);
+    expect(expectOk(await query.execute({ actor: agent, client: CLIENT, number: 'BIL-7' })).escalations).toEqual([]);
   });
 
   /** ADR-0104 §3: the related tickets always come, as facts, only the ones the agent may read with the same policy as `get_ticket` itself. */
@@ -204,7 +218,7 @@ describe('GetTicketFacts', () => {
       readableRelated(1, 'SOLVED');
       readableRelated(2);
 
-      const view = expectOk(await query.execute({ actor: agent, number: 'BIL-7' }));
+      const view = expectOk(await query.execute({ actor: agent, client: CLIENT, number: 'BIL-7' }));
 
       expect(view.related).toEqual([
         { ticketId: relatedId(2), productId: PRODUCT, number: 'BIL-102', productName: 'Billing', statusName: 'Status 2', statusCategory: 'OPEN' },
@@ -220,7 +234,7 @@ describe('GetTicketFacts', () => {
       readableRelated(1);
       readableRelated(3);
 
-      const view = expectOk(await query.execute({ actor: agent, number: 'BIL-7' }));
+      const view = expectOk(await query.execute({ actor: agent, client: CLIENT, number: 'BIL-7' }));
 
       expect(view.related.map((row) => row.number)).toEqual(['BIL-101', 'BIL-103']);
       expect(view.moreRelated).toBe(false);
@@ -232,7 +246,7 @@ describe('GetTicketFacts', () => {
       relatedResult = Ok(Array.from({ length: 14 }, (_, n) => aRelatedRow(n)));
       for (let n = 0; n < 14; n += 1) if (n !== 4 && n !== 12) readableRelated(n);
 
-      const view = expectOk(await query.execute({ actor: agent, number: 'BIL-7' }));
+      const view = expectOk(await query.execute({ actor: agent, client: CLIENT, number: 'BIL-7' }));
 
       expect(view.related).toHaveLength(10);
       expect(view.related.map((row) => row.number)).not.toContain('BIL-104');
@@ -243,7 +257,7 @@ describe('GetTicketFacts', () => {
       relatedResult = Ok(Array.from({ length: 25 }, (_, n) => aRelatedRow(n)));
       for (let n = 0; n < 25; n += 1) readableRelated(n);
 
-      const view = expectOk(await query.execute({ actor: agent, number: 'BIL-7' }));
+      const view = expectOk(await query.execute({ actor: agent, client: CLIENT, number: 'BIL-7' }));
 
       expect(view.related.map((row) => row.number)).toEqual(Array.from({ length: 10 }, (_, n) => `BIL-${100 + n}`));
       expect(relatedReads()).toBe(10);
@@ -254,7 +268,7 @@ describe('GetTicketFacts', () => {
       relatedResult = Ok(Array.from({ length: 11 }, (_, n) => aRelatedRow(n)));
       for (let n = 1; n < 11; n += 1) readableRelated(n);
 
-      const view = expectOk(await query.execute({ actor: agent, number: 'BIL-7' }));
+      const view = expectOk(await query.execute({ actor: agent, client: CLIENT, number: 'BIL-7' }));
 
       expect(view.related).toHaveLength(10);
       expect(view.moreRelated).toBe(false);
@@ -264,7 +278,7 @@ describe('GetTicketFacts', () => {
       relatedResult = Ok(Array.from({ length: RELATED_READ_CAP + 10 }, (_, n) => aRelatedRow(n)));
       readableRelated(RELATED_READ_CAP + 1);
 
-      const view = expectOk(await query.execute({ actor: agent, number: 'BIL-7' }));
+      const view = expectOk(await query.execute({ actor: agent, client: CLIENT, number: 'BIL-7' }));
 
       expect(relatedReads()).toBe(RELATED_READ_CAP);
       expect(view.related).toEqual([]);
@@ -274,7 +288,7 @@ describe('GetTicketFacts', () => {
     it('says there are no more when the cap is reached with no relation left', async () => {
       relatedResult = Ok(Array.from({ length: RELATED_READ_CAP }, (_, n) => aRelatedRow(n)));
 
-      const view = expectOk(await query.execute({ actor: agent, number: 'BIL-7' }));
+      const view = expectOk(await query.execute({ actor: agent, client: CLIENT, number: 'BIL-7' }));
 
       expect(relatedReads()).toBe(RELATED_READ_CAP);
       expect(view).toMatchObject({ related: [], moreRelated: false });
@@ -283,10 +297,101 @@ describe('GetTicketFacts', () => {
     it('answers the ticket with none when the agent may not list its related tickets (outside its owner help desk)', async () => {
       relatedResult = Err(new TicketRelationNotAllowedError());
 
-      const view = expectOk(await query.execute({ actor: agent, number: 'BIL-7' }));
+      const view = expectOk(await query.execute({ actor: agent, client: CLIENT, number: 'BIL-7' }));
 
       expect(view.related).toEqual([]);
       expect(view.moreRelated).toBe(false);
+    });
+  });
+
+  /** ADR-0104 §2, §5: the ticket data, only with its two keys and, through OAuth, `mcp:ticket-data`; without them the answer is the facts, without saying why. */
+  describe('the ticket data', () => {
+    const someData = (change: Partial<TicketData> = {}): TicketData => ({
+      productId: PRODUCT,
+      tags: ['Churn risk'],
+      companyTags: ['Enterprise'],
+      fields: [{ key: 'plan', label: 'Plan', type: 'SELECT', text: 'Pro' }],
+      ...change,
+    });
+
+    it('answers the tags of the ticket and of its company and the shared field values when both keys and the scope pass', async () => {
+      kinds = ['ticketData'];
+      data.set(TICKET, someData());
+
+      const view = expectOk(await query.execute({ actor: agent, client: CLIENT, scopes: ['mcp:tickets', 'mcp:ticket-data'], number: 'BIL-7' }));
+
+      expect(kindsAsked).toEqual([{ client: CLIENT, productId: PRODUCT }]);
+      expect(view.ticketData).toEqual({
+        tags: ['Churn risk'],
+        moreTags: 0,
+        companyTags: ['Enterprise'],
+        moreCompanyTags: 0,
+        fields: [{ key: 'plan', label: 'Plan', type: 'SELECT', value: 'Pro', truncated: false }],
+        moreFields: 0,
+      });
+    });
+
+    it('answers them through Slackbot, which has no scopes, with the two keys alone', async () => {
+      kinds = ['ticketData'];
+      data.set(TICKET, someData());
+
+      expect(expectOk(await query.execute({ actor: agent, client: 'slackbot', number: 'BIL-7' })).ticketData).toBeDefined();
+    });
+
+    it.each([
+      ['the client or the product does not have the kind on', ['conversation', 'internalNotes', 'escalationDialogue'] as McpContentKind[], ['mcp:tickets', 'mcp:ticket-data']],
+      ['the token lacks mcp:ticket-data', ['ticketData'] as McpContentKind[], ['mcp:tickets', 'mcp:conversation']],
+    ])('leaves the ticket data out, and the rest of the answer as it was, when %s', async (_, on, scopes) => {
+      kinds = on;
+      data.set(TICKET, someData());
+
+      const view = expectOk(await query.execute({ actor: agent, client: CLIENT, scopes, number: 'BIL-7' }));
+
+      expect(view).not.toHaveProperty('ticketData');
+      expect(view.number).toBe('BIL-7');
+      expect(dataAsked).toEqual([]);
+    });
+
+    it('checks the keys only after the agent may read the ticket (the fixed order)', async () => {
+      kinds = ['ticketData'];
+      ticketResult = Err(new TicketNotFoundError());
+
+      expectErr(await query.execute({ actor: agent, client: CLIENT, scopes: ['mcp:tickets', 'mcp:ticket-data'], number: 'BIL-7' }), TicketNotFoundError);
+      expect(kindsAsked).toEqual([]);
+      expect(dataAsked).toEqual([]);
+    });
+
+    it('answers at most 20 tags of each kind cut at 60 characters, and how many more there are', async () => {
+      kinds = ['ticketData'];
+      const long = '😀'.repeat(61);
+      data.set(TICKET, someData({ tags: [long, ...Array.from({ length: 21 }, (_, n) => `t${n}`)], companyTags: Array.from({ length: 25 }, (_, n) => `c${n}`) }));
+
+      const ticketData = expectOk(await query.execute({ actor: agent, client: CLIENT, number: 'BIL-7' })).ticketData;
+
+      expect(ticketData?.tags).toHaveLength(20);
+      expect(ticketData?.tags[0]).toBe('😀'.repeat(60));
+      expect(ticketData?.moreTags).toBe(2);
+      expect(ticketData?.companyTags).toHaveLength(20);
+      expect(ticketData?.moreCompanyTags).toBe(5);
+    });
+
+    it('answers at most 20 field values, labels cut at 60 and values at 500 characters with the continuation mark', async () => {
+      kinds = ['ticketData'];
+      const fields = Array.from({ length: 22 }, (_, n) => ({ key: `f${n}`, label: n === 0 ? '😀'.repeat(70) : `F${n}`, type: 'TEXT' as const, text: n === 0 ? '😀'.repeat(501) : `v${n}` }));
+      data.set(TICKET, someData({ fields }));
+
+      const ticketData = expectOk(await query.execute({ actor: agent, client: CLIENT, number: 'BIL-7' })).ticketData;
+
+      expect(ticketData?.fields).toHaveLength(20);
+      expect(ticketData?.moreFields).toBe(2);
+      expect(ticketData?.fields[0]).toEqual({ key: 'f0', label: '😀'.repeat(60), type: 'TEXT', value: `${'😀'.repeat(500)} (continues in Tasuke Desk)`, truncated: true });
+      expect(ticketData?.fields[1]).toEqual({ key: 'f1', label: 'F1', type: 'TEXT', value: 'v1', truncated: false });
+    });
+
+    it('leaves the ticket data out when the ticket has none to read (gone meanwhile)', async () => {
+      kinds = ['ticketData'];
+
+      expect(expectOk(await query.execute({ actor: agent, client: CLIENT, number: 'BIL-7' }))).not.toHaveProperty('ticketData');
     });
   });
 });

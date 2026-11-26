@@ -131,7 +131,7 @@ describe('McpAuthorization: /v1/oauth/authorize (ADR-0103 §2 step 1, §4, §5)'
     ['the resource of another organization', { ...good, resource: 'https://other.desk.example.com/v1/mcp' }, 'RESOURCE_MISMATCH'],
     ['no resource', { ...good, resource: undefined }, 'RESOURCE_MISMATCH'],
     ['a resource with a trailing slash', { ...good, resource: `${ORIGIN}/v1/mcp/` }, 'RESOURCE_MISMATCH'],
-    ['a scope of a later slice of ADR-0104', { ...good, scope: 'mcp:tickets mcp:ticket-data' }, 'INVALID_SCOPE'],
+    ['a scope that does not exist', { ...good, scope: 'mcp:tickets mcp:attachments' }, 'INVALID_SCOPE'],
     ['no state', { ...good, state: undefined }, 'STATE_REQUIRED'],
   ])('refuses %s with the one generic failure', async (_, request, reason) => {
     const { authorization, transactions } = world();

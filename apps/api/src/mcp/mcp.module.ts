@@ -19,7 +19,17 @@ import type { ProductRepository } from '../products/domain/product.repository.js
 import type { StatusCatalogRepository } from '../products/domain/status-catalog.repository.js';
 import type { TopicTreeRepository } from '../products/domain/topic-tree.repository.js';
 import { ProductsModule } from '../products/products.module.js';
-import { ESCALATION_TEAM_DIRECTORY, PRODUCT_REPOSITORY, STATUS_CATALOG_REPOSITORY, TICKET_TEAM_DIRECTORY, TOPIC_TREE_REPOSITORY } from '../products/products.tokens.js';
+import type { TagCatalogRepository } from '../products/domain/tag-catalog.repository.js';
+import {
+  ESCALATION_TEAM_DIRECTORY,
+  PRODUCT_REPOSITORY,
+  STATUS_CATALOG_REPOSITORY,
+  TAG_CATALOG_REPOSITORY,
+  TICKET_COMPANY_TAG_DIRECTORY,
+  TICKET_CUSTOM_FIELD_FORM_DIRECTORY,
+  TICKET_TEAM_DIRECTORY,
+  TOPIC_TREE_REPOSITORY,
+} from '../products/products.tokens.js';
 import { parseMigrationsEnv } from '../shared/infrastructure/migrations/migrations.config.js';
 import { TENANT_MODELS } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
@@ -37,6 +47,9 @@ import { CLOCK, ID_GENERATOR } from '../shared/shared.tokens.js';
 import { GetTicket } from '../ticketing/application/get-ticket.js';
 import { ListTickets } from '../ticketing/application/list-tickets.js';
 import type { AgentDirectory } from '../ticketing/application/ports/agent.directory.js';
+import type { CompanyTagDirectory } from '../ticketing/application/ports/company-tag.directory.js';
+import type { CustomFieldFormDirectory } from '../ticketing/application/ports/custom-field-form.directory.js';
+import type { TicketDataReader } from '../ticketing/application/ports/ticket-data.reader.js';
 import type { TeamDirectory } from '../ticketing/application/ports/team.directory.js';
 import type { TicketFactsReader } from '../ticketing/application/ports/ticket-facts.reader.js';
 import type { TicketRepository } from '../ticketing/domain/ticket.repository.js';
@@ -45,6 +58,7 @@ import { GetTicketConversation } from '../ticketing/application/get-ticket-conve
 import { CUSTOMER_EMAIL_MARK } from '../ticketing/application/customer-address-redaction.js';
 import { SyncTicketWithEscalations } from '../ticketing/application/sync-ticket-with-escalations.js';
 import { StoreTicketTexts } from '../ticketing/infrastructure/store-ticket-texts.js';
+import { StoreTicketData } from '../ticketing/infrastructure/store-ticket-data.reader.js';
 import { StoreTicketFacts } from '../ticketing/infrastructure/store-ticket-facts.reader.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
 import { TicketingModule } from '../ticketing/ticketing.module.js';
@@ -80,7 +94,7 @@ import { getEscalationDialogueTool } from './infrastructure/tools/get-escalation
 import { getTicketConversationTool } from './infrastructure/tools/get-ticket-conversation.tool.js';
 import { listMyEscalationsTool } from './infrastructure/tools/list-my-escalations.tool.js';
 import { searchTicketsTool } from './infrastructure/tools/search-tickets.tool.js';
-import { MCP_ACCESS_TOKENS, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REPOSITORY, MCP_TOOL_SERVER, TICKET_FACTS_READER } from './mcp.tokens.js';
+import { MCP_ACCESS_TOKENS, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REPOSITORY, MCP_TOOL_SERVER, TICKET_DATA_READER, TICKET_FACTS_READER } from './mcp.tokens.js';
 
 /**
  * ADR-0103 §1, ADR-0077 §1: the common read-only tool layer of the MCP server, an inbound adapter that turns each tool call into a query of an existing use
@@ -107,10 +121,25 @@ import { MCP_ACCESS_TOKENS, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REP
       inject: [TICKET_REPOSITORY, PRODUCT_REPOSITORY, STATUS_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY, COMPANY_REPOSITORY, CONTACT_REPOSITORY, TICKET_AGENT_DIRECTORY],
     },
     {
+      // ADR-0104 §2, §4: the ticket data (tags and shared custom field values) with the contact's e-mail replaced, for `get_ticket`, `list_ticket_fields` and the filters of `search_tickets`.
+      provide: TICKET_DATA_READER,
+      useFactory: (tickets: TicketRepository, contacts: ContactRepository, tagCatalogs: TagCatalogRepository, companyTags: CompanyTagDirectory, customFields: CustomFieldFormDirectory): TicketDataReader =>
+        new StoreTicketData({ tickets, contacts, tagCatalogs, companyTags, customFields }),
+      inject: [TICKET_REPOSITORY, CONTACT_REPOSITORY, TAG_CATALOG_REPOSITORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY],
+    },
+    {
       provide: GetTicketFacts,
-      useFactory: (facts: TicketFactsReader, tickets: GetTicket, escalations: ListTicketEscalations, related: ListRelatedTickets, teams: TeamDirectory, agents: AgentDirectory) =>
-        new GetTicketFacts({ facts, tickets, escalations, related, teams, agents }),
-      inject: [TICKET_FACTS_READER, GetTicket, ListTicketEscalations, ListRelatedTickets, TICKET_TEAM_DIRECTORY, TICKET_AGENT_DIRECTORY],
+      useFactory: (
+        facts: TicketFactsReader,
+        tickets: GetTicket,
+        escalations: ListTicketEscalations,
+        related: ListRelatedTickets,
+        teams: TeamDirectory,
+        agents: AgentDirectory,
+        access: McpContentAccess,
+        data: TicketDataReader,
+      ) => new GetTicketFacts({ facts, tickets, escalations, related, teams, agents, access, data }),
+      inject: [TICKET_FACTS_READER, GetTicket, ListTicketEscalations, ListRelatedTickets, TICKET_TEAM_DIRECTORY, TICKET_AGENT_DIRECTORY, McpContentAccess, TICKET_DATA_READER],
     },
     {
       // ADR-0104 §5: the timeline of `get_ticket_conversation`, read with the panel's `GetTicket` and the shared reader of the texts (§4), at the caps of the ADR.

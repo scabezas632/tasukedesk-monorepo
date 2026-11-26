@@ -16,10 +16,15 @@ import {
   MCP_DIALOGUE_ESCALATIONS,
   MCP_DIALOGUE_STEP_TEXT_LENGTH,
   MCP_DIALOGUE_STEPS,
+  MCP_FIELD_LABEL_LENGTH,
+  MCP_FIELD_VALUE_LENGTH,
   MCP_MESSAGE_TEXT_LENGTH,
   MCP_OAUTH_SCOPES,
+  MCP_TAG_NAME_LENGTH,
   MCP_TEXT_CONTINUES_MARK,
   MCP_TEXT_CONTINUES_SUFFIX,
+  MCP_TICKET_DATA_FIELDS,
+  MCP_TICKET_DATA_TAGS,
   MCP_TOOL_ROWS,
   mcpClientsSchema,
   searchTicketsToolArgumentsSchema,
@@ -287,6 +292,56 @@ describe('the get_escalation_dialogue tool (ADR-0104 §5)', () => {
   });
 
   it('offers its own OAuth scope after the conversation scopes (ADR-0104 §2)', () => {
-    expect(MCP_OAUTH_SCOPES).toEqual(['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes', 'mcp:escalation-dialogue']);
+    expect(MCP_OAUTH_SCOPES.slice(0, 4)).toEqual(['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes', 'mcp:escalation-dialogue']);
+  });
+});
+
+describe('the ticket data of get_ticket (ADR-0104 §5)', () => {
+  const facts = {
+    number: 'IBU-1',
+    product: 'Billing',
+    subject: null,
+    contact: { name: 'Jane', company: null },
+    status: { name: null, category: 'OPEN' },
+    priority: 'NORMAL',
+    topic: null,
+    assignee: null,
+    sla: null,
+    url: null,
+    escalations: [],
+    related: [],
+    moreRelated: false,
+  };
+  const field = { key: 'plan', label: 'Plan', type: 'SELECT', value: 'Pro', truncated: false };
+  const ticketData = { tags: ['Churn risk'], moreTags: 0, companyTags: ['Enterprise'], moreCompanyTags: 3, fields: [field], moreFields: 0 };
+  const parsed = (change: Record<string, unknown>) => getTicketToolResultSchema.safeParse({ ...facts, ticketData: { ...ticketData, ...change } }).success;
+
+  it('keeps the caps of the ADR: 20 tags of each kind cut at 60 characters, 20 fields, labels at 60 and values at 500', () => {
+    expect([MCP_TICKET_DATA_TAGS, MCP_TAG_NAME_LENGTH, MCP_TICKET_DATA_FIELDS, MCP_FIELD_LABEL_LENGTH, MCP_FIELD_VALUE_LENGTH]).toEqual([20, 60, 20, 60, 500]);
+  });
+
+  it('answers the facts without ticket data, and the ticket data with its tags and fields; anything else is stripped', () => {
+    expect(getTicketToolResultSchema.parse(facts)).toEqual(facts);
+    expect(getTicketToolResultSchema.parse({ ...facts, ticketData: { ...ticketData, fields: [{ ...field, fieldId: 'x', trust: 'PAGE' }], systemContext: 'secret' } })).toEqual({ ...facts, ticketData });
+  });
+
+  it('counts every cap in characters (code points)', () => {
+    expect(parsed({ tags: ['😀'.repeat(MCP_TAG_NAME_LENGTH)] })).toBe(true);
+    expect(parsed({ tags: ['😀'.repeat(MCP_TAG_NAME_LENGTH + 1)] })).toBe(false);
+    expect(parsed({ companyTags: ['x'.repeat(MCP_TAG_NAME_LENGTH + 1)] })).toBe(false);
+    expect(parsed({ fields: [{ ...field, label: '😀'.repeat(MCP_FIELD_LABEL_LENGTH + 1) }] })).toBe(false);
+    expect(parsed({ fields: [{ ...field, value: `${'😀'.repeat(MCP_FIELD_VALUE_LENGTH)}${MCP_TEXT_CONTINUES_SUFFIX}`, truncated: true }] })).toBe(true);
+    expect(parsed({ fields: [{ ...field, value: `😀${'😀'.repeat(MCP_FIELD_VALUE_LENGTH)}${MCP_TEXT_CONTINUES_SUFFIX}`, truncated: true }] })).toBe(false);
+  });
+
+  it('answers at most the tags and fields of the ADR, and only the field types of ADR-0118', () => {
+    expect(parsed({ tags: Array.from({ length: MCP_TICKET_DATA_TAGS + 1 }, () => 'x') })).toBe(false);
+    expect(parsed({ companyTags: Array.from({ length: MCP_TICKET_DATA_TAGS + 1 }, () => 'x') })).toBe(false);
+    expect(parsed({ fields: Array.from({ length: MCP_TICKET_DATA_FIELDS + 1 }, () => field) })).toBe(false);
+    expect(parsed({ fields: [{ ...field, type: 'CONTEXT' }] })).toBe(false);
+  });
+
+  it('offers its own OAuth scope after the escalation dialogue (ADR-0104 §2)', () => {
+    expect(MCP_OAUTH_SCOPES).toEqual(['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes', 'mcp:escalation-dialogue', 'mcp:ticket-data']);
   });
 });

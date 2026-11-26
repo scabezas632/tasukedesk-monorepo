@@ -1,18 +1,24 @@
-import { MCP_TOOL_ROWS } from '@tasuke/contracts';
+import { MCP_FIELD_LABEL_LENGTH, MCP_FIELD_VALUE_LENGTH, MCP_TAG_NAME_LENGTH, MCP_TEXT_CONTINUES_SUFFIX, MCP_TICKET_DATA_FIELDS, MCP_TICKET_DATA_TAGS, MCP_TOOL_ROWS } from '@tasuke/contracts';
 import type { EscalationSummaryRow } from '../../escalations/application/escalation-queries.js';
 import type { EscalatedTicketNotFoundError } from '../../escalations/domain/escalation.errors.js';
 import type { EscalationState } from '../../escalations/domain/escalation.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { SlaStanding } from '../../shared/kernel/sla-clock.js';
+import { cutToCodePoints } from '../../shared/kernel/text-cut.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import type { AgentTicketView, GetTicketQuery, TicketView } from '../../ticketing/application/get-ticket.js';
 import type { ListRelatedTicketsError, RelatedTicketRow } from '../../ticketing/application/list-related-tickets.js';
 import type { AgentDirectory } from '../../ticketing/application/ports/agent.directory.js';
+import type { TicketData, TicketDataReader } from '../../ticketing/application/ports/ticket-data.reader.js';
 import type { TicketFactsReader } from '../../ticketing/application/ports/ticket-facts.reader.js';
 import type { TicketPriority } from '../../ticketing/domain/ticket-vocabulary.js';
 import { TicketNotFoundError } from '../../ticketing/domain/ticketing.errors.js';
+import type { CustomFieldDefinitionType } from '../../ticketing/domain/ticket-custom-fields.js';
+import { MCP_TICKET_DATA_SCOPE } from '../domain/mcp-oauth-clients.js';
+import type { McpContentAccess } from './mcp-content-access.js';
+import type { McpConversationCaller } from './mcp-ticket-conversation.js';
 
 /** ADR-0077 §3: an escalation as facts: never its reason, summary, questions, answers, notes or closing text, nor the subjects of its tickets. */
 export interface EscalationFactsView {
@@ -38,6 +44,25 @@ export interface RelatedTicketFactsView {
   readonly statusCategory: StatusCategory;
 }
 
+/** ADR-0104 §5: one custom field value as `get_ticket` answers it: its label cut at 60 characters, its text at 500 with the continuation mark. PERSONAL DATA in a `TEXT`. */
+export interface TicketDataFieldView {
+  readonly key: string;
+  readonly label: string;
+  readonly type: CustomFieldDefinitionType;
+  readonly value: string;
+  readonly truncated: boolean;
+}
+
+/** ADR-0104 §2, §5: the ticket data within the caps of `get_ticket`, and how many of each are left out. */
+export interface TicketDataView {
+  readonly tags: readonly string[];
+  readonly moreTags: number;
+  readonly companyTags: readonly string[];
+  readonly moreCompanyTags: number;
+  readonly fields: readonly TicketDataFieldView[];
+  readonly moreFields: number;
+}
+
 /** ADR-0077 §3: a ticket as facts, the ids a link needs and the names an assistant can read. Never an e-mail, a message, an excerpt or an attachment. */
 export interface TicketFactsView {
   readonly ticketId: string;
@@ -59,6 +84,8 @@ export interface TicketFactsView {
   readonly related: readonly RelatedTicketFactsView[];
   /** There may be more related tickets the agent may read than `related` shows: relations were left unread. Never a count, which could reveal the unreadable ones. */
   readonly moreRelated: boolean;
+  /** ADR-0104 §5: only when the ticket data passes its checks; absent otherwise, without saying why. */
+  readonly ticketData?: TicketDataView;
 }
 
 export interface GetTicketFactsDeps {
@@ -71,6 +98,10 @@ export interface GetTicketFactsDeps {
   readonly related: { execute(query: { readonly actor: ActorRef; readonly ticketId: string }): Promise<Result<readonly RelatedTicketRow[], ListRelatedTicketsError>> };
   readonly teams: { nameOf(teamId: string): Promise<Option<string>> };
   readonly agents: AgentDirectory;
+  /** ADR-0104 §7: the two keys of the ticket data, read on every call. */
+  readonly access: Pick<McpContentAccess, 'kindsFor'>;
+  /** ADR-0104 §2, §4: the ticket data, read on the ticketing side with the contact's e-mail replaced. */
+  readonly data: Pick<TicketDataReader, 'dataOf'>;
 }
 
 /**
@@ -82,6 +113,29 @@ export const RELATED_READ_CAP = 3 * MCP_TOOL_ROWS;
 
 const nameOr = (found: Option<string>): string | null => (found.isSome() ? found.unwrap() : null);
 
+const tagNames = (names: readonly string[]): readonly string[] => names.slice(0, MCP_TICKET_DATA_TAGS).map((name) => cutToCodePoints(name, MCP_TAG_NAME_LENGTH).text);
+
+/** ADR-0104 §5: the ticket data within the caps of `get_ticket`, in the order the reader gave. */
+function ticketDataViewOf(data: TicketData): TicketDataView {
+  return {
+    tags: tagNames(data.tags),
+    moreTags: Math.max(0, data.tags.length - MCP_TICKET_DATA_TAGS),
+    companyTags: tagNames(data.companyTags),
+    moreCompanyTags: Math.max(0, data.companyTags.length - MCP_TICKET_DATA_TAGS),
+    fields: data.fields.slice(0, MCP_TICKET_DATA_FIELDS).map((field) => {
+      const value = cutToCodePoints(field.text, MCP_FIELD_VALUE_LENGTH);
+      return {
+        key: field.key,
+        label: cutToCodePoints(field.label, MCP_FIELD_LABEL_LENGTH).text,
+        type: field.type,
+        value: value.truncated ? `${value.text}${MCP_TEXT_CONTINUES_SUFFIX}` : value.text,
+        truncated: value.truncated,
+      };
+    }),
+    moreFields: Math.max(0, data.fields.length - MCP_TICKET_DATA_FIELDS),
+  };
+}
+
 /**
  * The `get_ticket` tool of ADR-0077 §2 (`GetTicket` plus `ListTicketEscalations`), as the agent who asks: what the agent does not see in the panel is
  * not seen here either (§1). The number is only a way to find the ticket; whether the agent may read it is `GetTicket`'s policy, and a refusal answers
@@ -90,7 +144,7 @@ const nameOr = (found: Option<string>): string | null => (found.isSome() ? found
 export class GetTicketFacts {
   constructor(private readonly deps: GetTicketFactsDeps) {}
 
-  async execute(query: { readonly actor: ActorRef; readonly number: string }): Promise<Result<TicketFactsView, TicketNotFoundError>> {
+  async execute(query: McpConversationCaller & { readonly number: string }): Promise<Result<TicketFactsView, TicketNotFoundError>> {
     const { actor } = query;
     if (actor.type !== 'AGENT') return Err(new TicketNotFoundError());
     const id = await this.deps.facts.idOfNumber(query.number);
@@ -105,6 +159,7 @@ export class GetTicketFacts {
     const facts = found.unwrap();
     const listed = await this.deps.escalations.execute({ actor, ticketId });
     const rows = listed.isOk() ? listed.unwrap().slice(0, MCP_TOOL_ROWS) : [];
+    const ticketData = await this.ticketDataOf(query, ticketId, view.productId);
     return Ok({
       ticketId,
       productId: view.productId,
@@ -121,7 +176,19 @@ export class GetTicketFacts {
       sla: view.sla === undefined ? null : { firstResponse: view.sla.firstResponse.standing, resolution: view.sla.resolution.standing },
       escalations: await Promise.all(rows.map((row) => escalationFactsOf(row, this.deps))),
       ...(await this.relatedOf(actor, ticketId)),
+      ...(ticketData === undefined ? {} : { ticketData }),
     });
+  }
+
+  /**
+   * ADR-0104 §5, after the policy (the agent read the ticket): the ticket data only with the client's permission and the product's switch (step 2 and 3, read now)
+   * and, through OAuth, `mcp:ticket-data` in the token; Slackbot has no scopes (ADR-0077 §5). Whatever fails, the data is left out without saying why.
+   */
+  private async ticketDataOf(caller: McpConversationCaller, ticketId: string, productId: string): Promise<TicketDataView | undefined> {
+    if (caller.scopes !== undefined && !caller.scopes.includes(MCP_TICKET_DATA_SCOPE)) return undefined;
+    if (!(await this.deps.access.kindsFor(caller.client, productId)).includes('ticketData')) return undefined;
+    const found = await this.deps.data.dataOf(ticketId);
+    return found.isSome() ? ticketDataViewOf(found.unwrap()) : undefined;
   }
 
   /**

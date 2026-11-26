@@ -18,8 +18,11 @@ export interface IntegrationCustomField {
  * comes here. A value of a field the catalog no longer has is left out. Where it may go (internal channels, the content setting for a TEXT) is the caller's.
  * Values are never logged (golden rule 7).
  */
+/** ADR-0118 §12, §8: whether a field of the catalog may reach an integration: `sharedWithIntegrations` now, and never a CONTEXT field the page reports. */
+export const isIntegrationField = (field: CustomFieldCatalogField): boolean => field.sharedWithIntegrations === true && (field.fill !== 'CONTEXT' || field.trust === 'TOKEN');
+
 export function integrationCustomFieldsOf(catalog: readonly CustomFieldCatalogField[], values: readonly TicketCustomFieldValue[], language: CustomerLanguage): IntegrationCustomField[] {
-  const shared = catalog.filter((field) => field.sharedWithIntegrations === true && (field.fill !== 'CONTEXT' || field.trust === 'TOKEN'));
+  const shared = catalog.filter(isIntegrationField);
   const ids = new Set(shared.map((field) => field.fieldId));
   const kept = values.filter((v) => ids.has(v.fieldId) && v.trust !== 'PAGE');
   const texts = customFieldTextsOf(kept, () => true, language);

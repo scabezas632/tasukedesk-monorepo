@@ -1,0 +1,112 @@
+import { customFieldCreatedSchema, getTicketToolResultSchema } from '@tasuke/contracts';
+import { describe, expect, it } from 'vitest';
+import { ConfigureMcpClients } from '../src/installation/application/mcp-clients.js';
+import type { McpToolServer } from '../src/mcp/infrastructure/protocol/mcp-server.js';
+import { MCP_TOOL_SERVER } from '../src/mcp/mcp.tokens.js';
+import { ConfigureProductMcpContent } from '../src/products/application/product-mcp-content.js';
+import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
+import { NO_MCP_CONTENT } from '../src/shared/kernel/mcp-content.js';
+import type { McpContentFlags } from '../src/shared/kernel/mcp-content.js';
+import { configurationWorld } from './support/configuration-world.js';
+import { captureLogs } from './support/log-capture.js';
+import { expectOk } from './support/result.js';
+import { inTenant, TEST_TENANT_ID } from './support/tenant.js';
+import { admin, SECRET_BODY, SECRET_EMAIL } from './support/ticketing-world.js';
+import type { Headers } from './support/ticketing-world.js';
+
+const ALL_SCOPES = ['mcp:tickets', 'mcp:ticket-data'];
+const NOT_SHARED = 'CANARY-NOT-SHARED';
+
+/**
+ * ADR-0104 §2, §5, §6 through the real wiring: the ticket data (the tags of the ticket and of its company, the values of the custom fields shared with
+ * integrations) leaves only with its two keys and, through OAuth, `mcp:ticket-data`; never a field that is not shared, and the customer's e-mail is replaced.
+ */
+describe('the ticket data through the app', () => {
+  const world = configurationWorld();
+  const { w } = world;
+  const logs = captureLogs();
+
+  const agentOf = async (agentId: string, productId: string): Promise<ActorRef> => ({
+    type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [{ productId, role: 'AGENT' }], teamIds: await w.teamIdsOf(agentId),
+  });
+  const rpc = (actor: ActorRef, message: unknown, scopes: readonly string[] = ALL_SCOPES) =>
+    inTenant(TEST_TENANT_ID, () => w.app.get<McpToolServer>(MCP_TOOL_SERVER).handle(message, { actor, client: 'claude', panelUrl: 'https://desk.example.com', scopes }));
+  const call = async (actor: ActorRef, name: string, args: unknown, scopes?: readonly string[]) =>
+    ((await rpc(actor, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }, scopes)) as unknown as {
+      result: { content: { text: string }[]; structuredContent?: unknown; isError: boolean };
+    }).result;
+
+  const turnOn = async (client: Partial<McpContentFlags>, product: Partial<McpContentFlags>): Promise<void> => {
+    await inTenant(TEST_TENANT_ID, async () => {
+      expectOk(await w.app.get(ConfigureMcpClients).execute({ actor: admin, clients: [{ client: 'claude', ...client }] }));
+      expectOk(await w.app.get(ConfigureProductMcpContent).execute({ actor: admin, productId: w.productA, content: { ...NO_MCP_CONTENT, ...product } }));
+    });
+  };
+
+  const addField = async (headers: Headers, body: object): Promise<string> =>
+    customFieldCreatedSchema.parse((await w.as(w.http.post(`/v1/products/${w.productA}/custom-fields`), headers).send(body).expect(201)).body).id;
+  const addTag = async (headers: Headers, name: string): Promise<string> => ((await w.as(w.http.post(`/v1/products/${w.productA}/tags`), headers).send({ name }).expect(201)).body as { id: string }).id;
+  const company = async (name: string): Promise<string> => ((await w.as(w.http.post('/v1/companies'), world.owner).send({ name }).expect(201)).body as { id: string }).id;
+
+  /** Product A's catalog: two shared fields and one that is not; three tags. One ticket with values, two tags of its own and a company with one tag. */
+  const seed = async () => {
+    const productAdmin = await world.productAdminOf(w.productA);
+    await addField(productAdmin, { key: 'platform', label: 'Plataforma', type: 'SELECT', options: [{ value: 'web', label: 'Web' }, { value: 'app', label: 'App móvil' }], sharedWithIntegrations: true });
+    await addField(productAdmin, { key: 'site', label: 'Obra', type: 'TEXT', sharedWithIntegrations: true });
+    await addField(productAdmin, { key: 'seats', label: 'Puestos', type: 'NUMBER', sharedWithIntegrations: true });
+    await addField(productAdmin, { key: 'internalCode', label: 'Código', type: 'TEXT' });
+    const [churn, vip, migration] = [await addTag(productAdmin, 'Riesgo de churn'), await addTag(productAdmin, 'VIP'), await addTag(productAdmin, 'En migración')];
+    const acme = await company('Acme');
+    await w.as(w.http.put(`/v1/products/${w.productA}/company-tags/${acme}`), productAdmin).send({ tagIds: [migration] }).expect(200);
+    const customer = await w.customer({ email: SECRET_EMAIL });
+    const opened = (await w.as(w.http.post('/v1/tickets'), customer).send({ body: SECRET_BODY, customFields: { platform: 'app', site: `Las Condes, write to ${SECRET_EMAIL}`, seats: 12, internalCode: NOT_SHARED } }).expect(201))
+      .body as { id: string; number: string };
+    await w.as(w.http.put(`/v1/tickets/${opened.id}/customer-company`), productAdmin).send({ companyId: acme }).expect(204);
+    await w.as(w.http.post(`/v1/tickets/${opened.id}/tags`), w.agent(w.ada)).send({ add: [churn, vip], remove: [] }).expect(200);
+    return { ticket: opened, tags: { churn, vip, migration }, acme };
+  };
+
+  describe('in get_ticket', () => {
+    it('answers the tags and the shared field values with both keys and the scope, the e-mail replaced, logging none of them', async () => {
+      const { ticket } = await seed();
+      await turnOn({ ticketData: true }, { ticketData: true });
+      logs.start();
+
+      const result = await call(await agentOf(w.ada, w.productA), 'get_ticket', { number: ticket.number });
+
+      expect(result.isError).toBe(false);
+      const read = getTicketToolResultSchema.parse(result.structuredContent);
+      expect(read.ticketData).toMatchObject({
+        tags: ['Riesgo de churn', 'VIP'],
+        moreTags: 0,
+        companyTags: ['En migración'],
+        moreCompanyTags: 0,
+        fields: [
+          { key: 'platform', label: 'Plataforma', type: 'SELECT', value: 'App móvil', truncated: false },
+          { key: 'site', label: 'Obra', type: 'TEXT', value: "Las Condes, write to [customer's e-mail]", truncated: false },
+          { key: 'seats', label: 'Puestos', type: 'NUMBER', value: '12', truncated: false },
+        ],
+        moreFields: 0,
+      });
+      expect(JSON.stringify(result)).not.toMatch(/jane\.canary|CANARY-NOT-SHARED|Código/u);
+      logs.expectCaptured();
+      for (const secret of ['Riesgo de churn', 'Las Condes', 'App móvil', SECRET_EMAIL]) expect(logs.lines.join('\n')).not.toContain(secret);
+    });
+
+    it('answers the facts without the ticket data while a key is off, another kind is on, or the token lacks the scope', async () => {
+      const { ticket } = await seed();
+      const ada = await agentOf(w.ada, w.productA);
+      const without = async (scopes?: readonly string[]) => getTicketToolResultSchema.parse((await call(ada, 'get_ticket', { number: ticket.number }, scopes)).structuredContent);
+
+      expect(await without()).not.toHaveProperty('ticketData');
+      await turnOn({ ticketData: true, conversation: true }, { conversation: true });
+      expect(await without()).not.toHaveProperty('ticketData');
+      await turnOn({ conversation: true }, { ticketData: true });
+      expect(await without()).not.toHaveProperty('ticketData');
+      await turnOn({ ticketData: true }, { ticketData: true });
+      const facts = await without(['mcp:tickets', 'mcp:conversation']);
+      expect(facts).not.toHaveProperty('ticketData');
+      expect(facts.number).toBe(ticket.number);
+    });
+  });
+});

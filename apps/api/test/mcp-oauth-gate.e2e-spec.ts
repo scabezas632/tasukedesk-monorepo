@@ -20,7 +20,7 @@ import { OidcTestProvider } from './support/oidc-test-provider.js';
 const ORIGIN = 'https://acme.desk.example.com';
 const ISSUER = 'https://login.acme.example.com';
 const PRM = `${ORIGIN}/.well-known/oauth-protected-resource/v1/mcp`;
-const CHALLENGE = `Bearer resource_metadata="${PRM}", scope="mcp:tickets mcp:conversation mcp:internal-notes mcp:escalation-dialogue"`; // ADR-0103 §8: one fixed list for every organization
+const CHALLENGE = `Bearer resource_metadata="${PRM}", scope="mcp:tickets mcp:conversation mcp:internal-notes mcp:escalation-dialogue mcp:ticket-data"`; // ADR-0103 §8: one fixed list for every organization
 const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
 const sealing = { keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', key: randomBytes(32) }] } };
 
@@ -66,7 +66,7 @@ describe('the OAuth gate of the MCP, POST /v1/mcp, and its Protected Resource Me
     expect(res.body).toEqual({
       resource: `${ORIGIN}/v1/mcp`,
       authorization_servers: [ORIGIN],
-      scopes_supported: ['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes', 'mcp:escalation-dialogue'],
+      scopes_supported: ['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes', 'mcp:escalation-dialogue', 'mcp:ticket-data'],
       bearer_methods_supported: ['header'],
       resource_name: 'Tasuke Desk',
     });

@@ -131,7 +131,7 @@ describe('MCP authorization server: metadata, /v1/oauth/authorize and the consen
       code_challenge_methods_supported: ['S256'],
       token_endpoint_auth_methods_supported: ['none'],
       revocation_endpoint_auth_methods_supported: ['none'],
-      scopes_supported: ['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes', 'mcp:escalation-dialogue'],
+      scopes_supported: ['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes', 'mcp:escalation-dialogue', 'mcp:ticket-data'],
       client_id_metadata_document_supported: true,
       authorization_response_iss_parameter_supported: true,
     });

@@ -8468,7 +8468,8 @@
                 "mcp:tickets",
                 "mcp:conversation",
                 "mcp:internal-notes",
-                "mcp:escalation-dialogue"
+                "mcp:escalation-dialogue",
+                "mcp:ticket-data"
               ],
               "type": "string"
             },

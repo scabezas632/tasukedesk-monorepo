@@ -62,6 +62,9 @@ export const MCP_TOOL_ROWS = 10;
 /** The exact number people use (`IBU-1042`, in capitals), never free text. */
 const ticketNumberSchema = z.string().regex(/^[A-Z]{2,5}-[1-9][0-9]{0,14}$/);
 
+/** Counts code points explicitly, as the API's `cutToCodePoints` does, so the cap never depends on how a zod version measures a string. */
+const atMostCodePoints = (limit: number) => (text: string) => Array.from(text).length <= limit;
+
 /** ADR-0077 §2: the arguments of the `get_ticket` tool, a closed schema: the exact number people use (`IBU-1042`, in capitals), never free text. */
 export const getTicketToolArgumentsSchema = z.strictObject({
   number: ticketNumberSchema.meta({ description: 'The exact ticket number, for example IBU-1042' }),
@@ -155,14 +158,59 @@ const relatedTicketFactsSchema = z.object({
   url: z.string().nullable(),
 });
 
+/** ADR-0104 §5, «(continúa en Tasuke Desk)»: what follows a text that was cut, in the language of the tools' answers (English, like the e-mail mark). */
+export const MCP_TEXT_CONTINUES_MARK = '(continues in Tasuke Desk)';
+/** What a cut text ends with: one space, then the continuation mark. The longest text is `MCP_MESSAGE_TEXT_LENGTH` plus this. */
+export const MCP_TEXT_CONTINUES_SUFFIX = ` ${MCP_TEXT_CONTINUES_MARK}`;
+
+/** ADR-0104 §5: `get_ticket` answers at most 20 tags of the ticket and 20 of its company, each name cut at 60 characters, and at most 20 custom field values. */
+export const MCP_TICKET_DATA_TAGS = 20;
+export const MCP_TAG_NAME_LENGTH = 60;
+export const MCP_TICKET_DATA_FIELDS = 20;
+/** ADR-0104 §5: a field's label is cut at 60 characters and its value at 500, then the continuation mark. */
+export const MCP_FIELD_LABEL_LENGTH = 60;
+export const MCP_FIELD_VALUE_LENGTH = 500;
+
+/** ADR-0118 §1: the types of a custom field, in the code's vocabulary. */
+export const MCP_CUSTOM_FIELD_TYPES = ['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT', 'MULTI_SELECT'] as const;
+
+const tagNameSchema = z.string().refine(atMostCodePoints(MCP_TAG_NAME_LENGTH));
+const fieldLabelSchema = z.string().refine(atMostCodePoints(MCP_FIELD_LABEL_LENGTH));
+
+/**
+ * ADR-0104 §2, §5: the ticket data of `get_ticket`, only with its two keys and, through OAuth, `mcp:ticket-data`: the current names of the ticket's tags and of its
+ * company's tags in the product, and the values of the fields shared with integrations (`label` and the text a template shows: an option's label, a CHECKBOX as
+ * Yes or No), plain and redacted (§4), how many of each are left out. Never the system context nor a CONTEXT value the page reported. PERSONAL DATA in a `TEXT`.
+ */
+const ticketDataSchema = z.object({
+  tags: z.array(tagNameSchema).max(MCP_TICKET_DATA_TAGS),
+  moreTags: z.number().int().min(0),
+  companyTags: z.array(tagNameSchema).max(MCP_TICKET_DATA_TAGS),
+  moreCompanyTags: z.number().int().min(0),
+  fields: z
+    .array(
+      z.object({
+        key: z.string(),
+        label: fieldLabelSchema,
+        type: z.enum(MCP_CUSTOM_FIELD_TYPES),
+        value: z.string().refine(atMostCodePoints(MCP_FIELD_VALUE_LENGTH + MCP_TEXT_CONTINUES_SUFFIX.length)),
+        truncated: z.boolean(),
+      }),
+    )
+    .max(MCP_TICKET_DATA_FIELDS),
+  moreFields: z.number().int().min(0),
+});
+
 /**
  * ADR-0077 §3, ADR-0104 §3: what `get_ticket` answers, the ticket and its escalations as facts, and at most `MCP_TOOL_ROWS` of its related tickets the agent
- * may read. `moreRelated`: there may be more readable related tickets than shown, never a count (a count could reveal the unreadable ones).
+ * may read. `moreRelated`: there may be more readable related tickets than shown, never a count (a count could reveal the unreadable ones). `ticketData` only
+ * when the ticket data passes its checks (ADR-0104 §5); absent otherwise, without saying why.
  */
 export const getTicketToolResultSchema = ticketFactsSchema.extend({
   escalations: z.array(escalationFactsSchema),
   related: z.array(relatedTicketFactsSchema).max(MCP_TOOL_ROWS),
   moreRelated: z.boolean(),
+  ticketData: ticketDataSchema.optional(),
 });
 export type GetTicketToolResult = z.infer<typeof getTicketToolResultSchema>;
 
@@ -181,10 +229,6 @@ export const MCP_MESSAGE_TEXT_LENGTH = 2000;
 /** ADR-0104 §4: at most 5 file names per message, each at most 100 characters, and how many more there are. */
 export const MCP_ATTACHMENT_NAMES = 5;
 export const MCP_ATTACHMENT_NAME_LENGTH = 100;
-/** ADR-0104 §5, «(continúa en Tasuke Desk)»: what follows a text that was cut, in the language of the tools' answers (English, like the e-mail mark). */
-export const MCP_TEXT_CONTINUES_MARK = '(continues in Tasuke Desk)';
-/** What a cut text ends with: one space, then the continuation mark. The longest text is `MCP_MESSAGE_TEXT_LENGTH` plus this. */
-export const MCP_TEXT_CONTINUES_SUFFIX = ` ${MCP_TEXT_CONTINUES_MARK}`;
 
 /** ADR-0104 §5: the arguments of `get_ticket_conversation`, a closed schema: the exact number of the ticket, nothing else (no kind, page or size). */
 export const getTicketConversationToolArgumentsSchema = z.strictObject({
@@ -236,9 +280,6 @@ export type GetEscalationDialogueToolArguments = z.infer<typeof getEscalationDia
  * ADR-0104 §5: one step of an escalation's dialogue, as an allowlist: its kind, the side that wrote it (the help desk or the team; `null` when the read cannot
  * tell), its instant and its text, plain, already redacted and cut (§4). Never a person's name or id, never a file name. PERSONAL DATA for the assistant only.
  */
-/** Counts code points explicitly, as the API's `cutToCodePoints` does, so the cap never depends on how a zod version measures a string. */
-const atMostCodePoints = (limit: number) => (text: string) => Array.from(text).length <= limit;
-
 const dialogueStepSchema = z.object({
   kind: z.enum(MCP_DIALOGUE_STEP_KINDS),
   side: z.enum(['HELP_DESK', 'TEAM']).nullable(),

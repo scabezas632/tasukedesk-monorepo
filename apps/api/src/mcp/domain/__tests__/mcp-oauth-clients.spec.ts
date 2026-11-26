@@ -68,7 +68,9 @@ describe('the closed list of MCP OAuth clients (ADR-0103 §5)', () => {
     ['mcp:conversation mcp:internal-notes', ['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes']],
     ['mcp:escalation-dialogue', ['mcp:tickets', 'mcp:escalation-dialogue']],
     ['mcp:escalation-dialogue mcp:internal-notes', ['mcp:tickets', 'mcp:internal-notes', 'mcp:escalation-dialogue']],
-    ['mcp:ticket-data', undefined],
+    ['mcp:ticket-data', ['mcp:tickets', 'mcp:ticket-data']],
+    ['mcp:ticket-data mcp:conversation', ['mcp:tickets', 'mcp:conversation', 'mcp:ticket-data']],
+    ['mcp:attachments', undefined],
     ['mcp:tickets openid', undefined],
   ])('scope %s is granted as %j (the facts, and the content scopes of ADR-0104 built so far)', (scope, expected) => {
     expect(scopesWithin(scope)).toEqual(expected);

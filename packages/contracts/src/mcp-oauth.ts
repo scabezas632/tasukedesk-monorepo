@@ -29,9 +29,9 @@ export const mcpBrowserBindingSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 
 /**
  * ADR-0103 §3, ADR-0104 §2: the scopes of the MCP: `mcp:tickets`, the facts of every tool, and one per kind of ticket content built so far (`mcp:conversation`,
- * the public conversation; `mcp:internal-notes`, the internal notes; `mcp:escalation-dialogue`, the escalation dialogue), each asked for apart in the consent.
+ * the public conversation; `mcp:internal-notes`, the internal notes; `mcp:escalation-dialogue`, the escalation dialogue; `mcp:ticket-data`, the tags and custom field values), each asked for apart in the consent.
  */
-export const MCP_OAUTH_SCOPES = ['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes', 'mcp:escalation-dialogue'] as const;
+export const MCP_OAUTH_SCOPES = ['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes', 'mcp:escalation-dialogue', 'mcp:ticket-data'] as const;
 
 /** The opaque reference of an authorization in progress, as the panel received it in the consent URL. */
 export const mcpTransactionPathSchema = z.strictObject({ transaction: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/) });
