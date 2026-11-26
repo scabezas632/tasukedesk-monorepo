@@ -298,6 +298,37 @@ describe('«Grabar pantalla» in the attachment picker (ADR-0123)', () => {
     expect(getDisplayMedia).not.toHaveBeenCalled();
   });
 
+  it('stops the shared screen at once, and records and adds nothing, when the view leaves while the browser asks', async () => {
+    let share: (stream: MediaStream) => void = () => undefined;
+    const { display } = stubRecording({ display: () => new Promise<MediaStream>((resolve) => (share = resolve)) });
+    stubXhr();
+    const api = stubApi({ 'POST /v1/me/attachments': uploaded });
+    const element = await recording();
+    element.remove();
+    share(streamOf(display));
+    await settle(element);
+    expect(display.stop).toHaveBeenCalled();
+    expect(FakeRecorder.created).toEqual([]);
+    expect(api.calls.filter((call) => call.method === 'POST')).toEqual([]);
+  });
+
+  it('stops the screen and the microphone at once when the view leaves while the browser asks for the voice', async () => {
+    let give: (stream: MediaStream) => void = () => undefined;
+    const { display, mic, getUserMedia } = stubRecording({ voice: () => new Promise<MediaStream>((resolve) => (give = resolve)) });
+    stubApi({});
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+    (part(shadow(element), 'record-voice') as HTMLInputElement).click();
+    await settle(element);
+    part(shadow(element), 'record')?.click();
+    await vi.waitFor(() => expect(getUserMedia).toHaveBeenCalled());
+    element.remove();
+    give(streamOf(mic));
+    await settle(element);
+    expect(display.stop).toHaveBeenCalled();
+    expect(mic.stop).toHaveBeenCalled();
+    expect(FakeRecorder.created).toEqual([]);
+  });
+
   it('plays the clip from the draft only when asked, and lets its address go when it is removed', async () => {
     stubRecording();
     stubXhr();

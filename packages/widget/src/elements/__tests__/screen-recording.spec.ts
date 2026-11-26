@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { canRecordScreen, formatClock, recordingTypeOf, recordScreen, RECORDING_MAX_SECONDS } from '../screen-recording.js';
-import type { RecorderLike, RecordingRequest, ScreenRecordingEnvironment } from '../screen-recording.js';
+import type { RecorderLike, RecordingRequest, ScreenRecording, ScreenRecordingEnvironment } from '../screen-recording.js';
 
 const named = (name: string) => Object.assign(new Error(name), { name });
 
@@ -25,6 +25,9 @@ class FakeRecorder implements RecorderLike {
   static created: FakeRecorder[] = [];
   static supported = new Set(['video/webm;codecs=vp9', 'video/webm;codecs=vp9,opus', 'video/webm']);
   static chunks: Blob[] = [new Blob(['clip-bytes'])];
+  /** Like a real recorder: `state` turns inactive at once, `onstop` follows later (`flush`). */
+  static deferStop = false;
+  pendingStop: (() => void) | undefined;
   static isTypeSupported = (type: string): boolean => FakeRecorder.supported.has(type);
   state: 'inactive' | 'recording' = 'inactive';
   ondataavailable: ((event: { data: Blob }) => void) | null = null;
@@ -44,14 +47,19 @@ class FakeRecorder implements RecorderLike {
   stop(): void {
     if (this.state === 'inactive') return;
     this.state = 'inactive';
-    for (const data of FakeRecorder.chunks) this.ondataavailable?.({ data });
-    this.onstop?.();
+    const finish = () => {
+      for (const data of FakeRecorder.chunks) this.ondataavailable?.({ data });
+      this.onstop?.();
+    };
+    if (FakeRecorder.deferStop) this.pendingStop = finish;
+    else finish();
   }
 }
 
 /** A clock the test moves, and the one ticking timer the recording uses. */
 function anEnvironment(overrides: Partial<ScreenRecordingEnvironment> = {}) {
   FakeRecorder.created = [];
+  FakeRecorder.deferStop = false;
   FakeRecorder.chunks = [new Blob(['clip-bytes'])];
   FakeRecorder.supported = new Set(['video/webm;codecs=vp9', 'video/webm;codecs=vp9,opus', 'video/webm']);
   const display = aTrack('video');
@@ -190,6 +198,58 @@ describe('screen recording (ADR-0123)', () => {
     expect(FakeRecorder.created[0]?.state).toBe('inactive');
     expect(display.stop).toHaveBeenCalled();
     expect(cancel).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the time limit', (_: ScreenRecording, advance: (seconds: number) => void, end: () => void) => (advance(60), end)],
+    ['«Stop sharing»', (_: ScreenRecording, _advance: (seconds: number) => void, end: () => void) => (end(), end)],
+  ])('keeps the clip when %s and «Detener» both stop it before the recorder hands it over', async (_name, first) => {
+    const { environment, display, advance } = anEnvironment();
+    FakeRecorder.deferStop = true;
+    const started = await recordScreen(aRequest().request, environment);
+    if (started.kind !== 'recording') throw new Error('not recording');
+    first(started.recording, advance, () => display.end());
+    started.recording.stop(); // «Detener», pressed while the recorder still finishes
+    started.recording.stop();
+    FakeRecorder.created[0]?.pendingStop?.();
+    expect((await started.recording.done).kind).toBe('recorded');
+  });
+
+  it('stops the shared screen at once and never records when the view left while the browser asked', async () => {
+    const { environment, display } = anEnvironment();
+    let share: (stream: MediaStream) => void = () => undefined;
+    const pending = { ...environment, mediaDevices: { ...environment.mediaDevices, getDisplayMedia: () => new Promise<MediaStream>((resolve) => (share = resolve)) } };
+    const abandon = new AbortController();
+    const result = recordScreen(aRequest({ signal: abandon.signal }).request, pending);
+    abandon.abort();
+    share(streamOf(display));
+    expect(await result).toEqual({ kind: 'cancelled' });
+    expect(display.stop).toHaveBeenCalled();
+    expect(FakeRecorder.created).toEqual([]);
+  });
+
+  it('stops the screen and the microphone at once and never records when the view left while the browser asked for the voice', async () => {
+    const { environment, display, mic, getDisplayMedia } = anEnvironment();
+    let give: (stream: MediaStream) => void = () => undefined;
+    const pending = { ...environment, mediaDevices: { getDisplayMedia, getUserMedia: () => new Promise<MediaStream>((resolve) => (give = resolve)) } };
+    const abandon = new AbortController();
+    const result = recordScreen(aRequest({ withVoice: true, signal: abandon.signal }).request, pending);
+    await vi.waitFor(() => expect(getDisplayMedia).toHaveBeenCalled());
+    await Promise.resolve();
+    abandon.abort();
+    give(streamOf(mic));
+    expect(await result).toEqual({ kind: 'cancelled' });
+    expect(display.stop).toHaveBeenCalled();
+    expect(mic.stop).toHaveBeenCalled();
+    expect(FakeRecorder.created).toEqual([]);
+  });
+
+  it('asks nothing when the view already left', async () => {
+    const { environment, getDisplayMedia } = anEnvironment();
+    const abandon = new AbortController();
+    abandon.abort();
+    expect(await recordScreen(aRequest({ signal: abandon.signal }).request, environment)).toEqual({ kind: 'cancelled' });
+    expect(getDisplayMedia).not.toHaveBeenCalled();
   });
 
   it('stops when the customer stops sharing from the browser', async () => {

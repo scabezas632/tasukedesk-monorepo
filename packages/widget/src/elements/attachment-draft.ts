@@ -76,8 +76,8 @@ export class AttachmentDraft implements ReactiveController {
   private voiceDenied = false;
   private voiceOn = false;
   private recordAnnounced: RecordingAnnouncement | undefined;
-  /** The view left while recording: the clip it gives is dropped. */
-  private recordAbandoned = false;
+  /** Aborted when the view leaves during a recording or its prompts: a stream given afterwards is stopped at once, and the clip it gives is dropped. */
+  private recordAbandon: AbortController | undefined;
   /** The bytes of the playable files, kept in the page until they leave the draft, and the addresses of those the customer played. */
   private readonly sources = new Map<number, File>();
   private previews = new Map<number, string>();
@@ -90,10 +90,8 @@ export class AttachmentDraft implements ReactiveController {
 
   /** A view that leaves the page takes its uploads with it. */
   hostDisconnected(): void {
-    if (this.recordingNow?.phase === 'recording') {
-      this.recordAbandoned = true;
-      this.recordingNow.session.stop();
-    }
+    this.recordAbandon?.abort();
+    if (this.recordingNow?.phase === 'recording') this.recordingNow.session.stop();
     this.clear();
   }
 
@@ -185,11 +183,15 @@ export class AttachmentDraft implements ReactiveController {
     this.recordingNow = { phase: 'asking' };
     this.recordFailed = false;
     this.voiceDenied = false;
-    this.recordAbandoned = false;
+    const abandon = (this.recordAbandon = new AbortController());
     this.recordAnnounced = undefined;
     this.host.requestUpdate();
     try {
-      const started = await recordScreen({ withVoice: this.voiceOn, name, onTick: (seconds) => this.tick(seconds) });
+      const started = await recordScreen({ withVoice: this.voiceOn, name, onTick: (seconds) => this.tick(seconds), signal: abandon.signal });
+      if (abandon.signal.aborted) {
+        if (started.kind === 'recording') started.recording.stop(); // never left running without its view
+        return;
+      }
       if (started.kind !== 'recording') {
         this.recordFailed = started.kind === 'failed';
         return;
@@ -199,12 +201,13 @@ export class AttachmentDraft implements ReactiveController {
       this.recordAnnounced = { key: 'attachments.recordStarted' };
       this.host.requestUpdate();
       const result = await started.recording.done;
-      if (this.recordAbandoned) return;
+      if (abandon.signal.aborted) return;
       this.recordAnnounced = { key: 'attachments.recordDone' };
       if (result.kind === 'recorded') this.add([result.file]);
       this.recordFailed = result.kind === 'failed';
     } finally {
       this.recordingNow = undefined;
+      if (this.recordAbandon === abandon) this.recordAbandon = undefined;
       this.host.requestUpdate();
     }
   }

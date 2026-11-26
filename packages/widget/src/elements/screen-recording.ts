@@ -52,6 +52,11 @@ export interface RecordingRequest {
   readonly name: (at: Date, extension: RecordingType['extension']) => string;
   /** The whole seconds recorded so far, about once a second. */
   readonly onTick: (seconds: number) => void;
+  /**
+   * Aborted when the view that asked left the page: a screen or a voice the browser gives afterwards is stopped at once and nothing is recorded (the
+   * customer would be recorded with no «Detener» in sight).
+   */
+  readonly signal?: AbortSignal;
 }
 
 export type RecordingResult = { readonly kind: 'recorded'; readonly file: File } | { readonly kind: 'failed' };
@@ -116,6 +121,8 @@ export function formatClock(seconds: number): string {
 export async function recordScreen(request: RecordingRequest, environment: ScreenRecordingEnvironment = browserRecordingEnvironment()): Promise<RecordingStart> {
   const { mediaDevices, Recorder } = environment;
   if (mediaDevices?.getDisplayMedia === undefined || Recorder === undefined || !canRecordScreen(environment)) return { kind: 'failed' };
+  const abandoned = (): boolean => request.signal?.aborted === true;
+  if (abandoned()) return { kind: 'cancelled' };
   let display: MediaStream;
   try {
     display = await mediaDevices.getDisplayMedia(DISPLAY_MEDIA_OPTIONS);
@@ -135,6 +142,10 @@ export async function recordScreen(request: RecordingRequest, environment: Scree
   const stopTracks = (): void => {
     for (const stream of streams) for (const track of stream.getTracks()) track.stop();
   };
+  if (abandoned()) {
+    stopTracks();
+    return { kind: 'cancelled' };
+  }
   try {
     const type = recordingTypeOf((candidate) => Recorder.isTypeSupported(candidate), audio.length > 0);
     if (type === undefined) throw new Error('No recording format');
@@ -155,6 +166,8 @@ function run(recorder: RecorderLike, type: RecordingType, display: MediaStream, 
   let finish: (result: RecordingResult) => void = () => undefined;
   const done = new Promise<RecordingResult>((resolve) => (finish = resolve));
   let over = false;
+  /** `recorder.stop()` was called: `state` is already inactive, but the last chunk and `onstop` are still to come. */
+  let stopping = false;
   let cancelTicks: () => void = () => undefined;
   const end = (result: RecordingResult): void => {
     if (over) return;
@@ -165,11 +178,12 @@ function run(recorder: RecorderLike, type: RecordingType, display: MediaStream, 
     finish(result);
   };
   function stop(): void {
-    if (over) return;
+    if (over || stopping) return;
     if (recorder.state === 'inactive') {
       end({ kind: 'failed' });
       return;
     }
+    stopping = true;
     try {
       recorder.stop(); // `onstop` follows, with the last chunk
     } catch {
