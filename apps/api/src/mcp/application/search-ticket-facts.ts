@@ -14,7 +14,7 @@ import { InvalidTicketQueryError, TicketListNotAllowedError } from '../../ticket
 import { MCP_TICKET_DATA_SCOPE } from '../domain/mcp-oauth-clients.js';
 import type { TicketFactsView } from './get-ticket-facts.js';
 import type { McpContentAccess } from './mcp-content-access.js';
-import type { McpConversationCaller } from './mcp-ticket-conversation.js';
+import type { McpCaller } from './mcp-caller.js';
 
 /** The closed filters of `search_tickets` (ADR-0077 §2), already parsed by the tool's schema. The product is named by its ticket prefix (decided 2026-11-09). */
 export interface TicketSearchFilters {
@@ -115,7 +115,7 @@ const namesTicketData = (filters: TicketSearchFilters): boolean => filters.tags 
 export class SearchTicketFacts {
   constructor(private readonly deps: SearchTicketFactsDeps) {}
 
-  async execute(query: McpConversationCaller & { readonly filters: TicketSearchFilters }): Promise<Result<TicketSearchView, SearchTicketFactsError>> {
+  async execute(query: McpCaller & { readonly filters: TicketSearchFilters }): Promise<Result<TicketSearchView, SearchTicketFactsError>> {
     const { actor, filters } = query;
     if (actor.type !== 'AGENT') return Ok(NOTHING);
     const productId = filters.product === undefined ? undefined : await this.productOf(actor, filters.product);
@@ -161,7 +161,7 @@ export class SearchTicketFacts {
    * the product's switch (read now) and, through OAuth, `mcp:ticket-data` (the gate already refused a call without it; Slackbot has no scopes). Then the names and
    * keys are resolved in this use case against the product's catalog. `undefined` when any of it fails: the search answers like one with no matches.
    */
-  private async ticketDataOf(caller: McpConversationCaller & { readonly filters: TicketSearchFilters }, productId: string | undefined): Promise<TicketDataFilters | undefined> {
+  private async ticketDataOf(caller: McpCaller & { readonly filters: TicketSearchFilters }, productId: string | undefined): Promise<TicketDataFilters | undefined> {
     if (productId === undefined) return undefined;
     if (caller.scopes !== undefined && !caller.scopes.includes(MCP_TICKET_DATA_SCOPE)) return undefined;
     if (!(await this.deps.access.kindsFor(caller.client, productId)).includes('ticketData')) return undefined;
@@ -172,7 +172,7 @@ export class SearchTicketFacts {
    * ADR-0104 §5, «Visibilidad en tools/list»: the ticket data filters are listed when the client may receive the ticket data and one of the agent's products turned it
    * on. The scopes of a token do not count: a client without `mcp:ticket-data` must see them to use them and be answered `403 insufficient_scope`, which asks for it.
    */
-  async listsTicketDataFor(caller: McpConversationCaller): Promise<boolean> {
+  async listsTicketDataFor(caller: McpCaller): Promise<boolean> {
     const { actor } = caller;
     if (actor.type !== 'AGENT') return false;
     return (await this.deps.access.kindsInAnyOf(caller.client, actor.memberships.map((membership) => membership.productId))).includes('ticketData');

@@ -1,5 +1,3 @@
-import type { McpClientId } from '../../installation/application/mcp-client.js';
-import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { McpContentKind } from '../../shared/kernel/mcp-content.js';
 import { Err } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
@@ -8,6 +6,7 @@ import type { TicketFactsReader } from '../../ticketing/application/ports/ticket
 import type { MessageVisibility } from '../../ticketing/domain/ticket-vocabulary.js';
 import { TicketNotFoundError } from '../../ticketing/domain/ticketing.errors.js';
 import { MCP_CONVERSATION_SCOPE, MCP_INTERNAL_NOTES_SCOPE } from '../domain/mcp-oauth-clients.js';
+import type { McpCaller } from './mcp-caller.js';
 import type { McpContentAccess } from './mcp-content-access.js';
 
 /** ADR-0104 §2: the two kinds `get_ticket_conversation` reads, each with the visibility of its messages and its own OAuth scope. */
@@ -19,12 +18,6 @@ const CONVERSATION_KINDS: readonly { readonly kind: McpContentKind; readonly vis
 /** The OAuth scopes of `get_ticket_conversation`: a token needs ANY of them (ADR-0104 §5). */
 export const TICKET_CONVERSATION_SCOPES: readonly string[] = CONVERSATION_KINDS.map((entry) => entry.scope);
 
-/** Who calls, as the gate established it: the agent, the client and, through OAuth, the scopes of the token (absent for Slackbot, which has none). */
-export interface McpConversationCaller {
-  readonly actor: ActorRef;
-  readonly client: McpClientId;
-  readonly scopes?: readonly string[] | undefined;
-}
 
 export interface McpTicketConversationDeps {
   readonly facts: Pick<TicketFactsReader, 'idOfNumber'>;
@@ -43,7 +36,7 @@ export interface McpTicketConversationDeps {
 export class McpTicketConversation {
   constructor(private readonly deps: McpTicketConversationDeps) {}
 
-  async execute(query: McpConversationCaller & { readonly number: string }): Promise<Result<TicketConversationView, TicketNotFoundError>> {
+  async execute(query: McpCaller & { readonly number: string }): Promise<Result<TicketConversationView, TicketNotFoundError>> {
     if (query.actor.type !== 'AGENT') return Err(new TicketNotFoundError());
     const id = await this.deps.facts.idOfNumber(query.number);
     if (id.isNone()) return Err(new TicketNotFoundError());
@@ -61,7 +54,7 @@ export class McpTicketConversation {
    * ADR-0104 §5, «Visibilidad en tools/list»: the tool is listed when the client may receive one of its kinds and one of the agent's products turned that kind on.
    * The scopes of a token do not count: a client without them must see the tool to call it and be answered `403 insufficient_scope`, which asks for them.
    */
-  async listedFor(caller: McpConversationCaller): Promise<boolean> {
+  async listedFor(caller: McpCaller): Promise<boolean> {
     const { actor } = caller;
     if (actor.type !== 'AGENT') return false;
     const kinds = await this.deps.access.kindsInAnyOf(caller.client, actor.memberships.map((membership) => membership.productId));

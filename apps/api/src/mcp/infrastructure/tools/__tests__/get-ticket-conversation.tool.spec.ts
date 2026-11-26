@@ -8,7 +8,7 @@ import { Err, Ok } from '../../../../shared/kernel/result.js';
 import type { Result } from '../../../../shared/kernel/result.js';
 import type { TicketConversationView } from '../../../../ticketing/application/get-ticket-conversation.js';
 import { TicketNotFoundError } from '../../../../ticketing/domain/ticketing.errors.js';
-import type { McpConversationCaller } from '../../../application/mcp-ticket-conversation.js';
+import type { McpCaller } from '../../../application/mcp-caller.js';
 import { McpToolServer } from '../../protocol/mcp-server.js';
 import type { McpCallContext } from '../../protocol/mcp-tool.js';
 import { GET_TICKET_CONVERSATION_UNAVAILABLE_TEXT, getTicketConversationTool } from '../get-ticket-conversation.tool.js';
@@ -31,17 +31,17 @@ const view: TicketConversationView = {
 };
 
 class FakeQuery {
-  readonly asked: (McpConversationCaller & { number: string })[] = [];
-  readonly listings: McpConversationCaller[] = [];
+  readonly asked: (McpCaller & { number: string })[] = [];
+  readonly listings: McpCaller[] = [];
   constructor(
     private readonly answer: Result<TicketConversationView, TicketNotFoundError>,
     private readonly listed = true,
   ) {}
-  execute(query: McpConversationCaller & { number: string }): Promise<Result<TicketConversationView, TicketNotFoundError>> {
+  execute(query: McpCaller & { number: string }): Promise<Result<TicketConversationView, TicketNotFoundError>> {
     this.asked.push(query);
     return Promise.resolve(this.answer);
   }
-  listedFor(caller: McpConversationCaller): Promise<boolean> {
+  listedFor(caller: McpCaller): Promise<boolean> {
     this.listings.push(caller);
     return Promise.resolve(this.listed);
   }

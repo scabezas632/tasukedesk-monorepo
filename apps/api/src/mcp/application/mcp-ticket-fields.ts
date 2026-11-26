@@ -9,7 +9,7 @@ import type { CustomFieldFilterOperator } from '../../ticketing/domain/ticket-cu
 import type { CustomFieldDefinitionType } from '../../ticketing/domain/ticket-custom-fields.js';
 import { MCP_TICKET_DATA_SCOPE } from '../domain/mcp-oauth-clients.js';
 import type { McpContentAccess } from './mcp-content-access.js';
-import type { McpConversationCaller } from './mcp-ticket-conversation.js';
+import type { McpCaller } from './mcp-caller.js';
 
 /** The OAuth scopes of `list_ticket_fields`: the ticket data's (ADR-0104 §5). */
 export const TICKET_FIELDS_SCOPES: readonly string[] = [MCP_TICKET_DATA_SCOPE];
@@ -76,7 +76,7 @@ function viewOf(productId: string, catalog: TicketDataCatalog): TicketFieldsView
 export class McpTicketFields {
   constructor(private readonly deps: McpTicketFieldsDeps) {}
 
-  async execute(query: McpConversationCaller & { readonly product: string }): Promise<Option<TicketFieldsView>> {
+  async execute(query: McpCaller & { readonly product: string }): Promise<Option<TicketFieldsView>> {
     const productId = await this.productOf(query.actor, query.product);
     if (productId === undefined) return None;
     if (query.scopes !== undefined && !query.scopes.includes(MCP_TICKET_DATA_SCOPE)) return None;
@@ -85,7 +85,7 @@ export class McpTicketFields {
   }
 
   /** ADR-0104 §5, «Visibilidad en tools/list»: listed when the client may receive the ticket data and one of the agent's products turned it on; scopes do not count. */
-  async listedFor(caller: McpConversationCaller): Promise<boolean> {
+  async listedFor(caller: McpCaller): Promise<boolean> {
     const { actor } = caller;
     if (actor.type !== 'AGENT') return false;
     return (await this.deps.access.kindsInAnyOf(caller.client, actor.memberships.map((membership) => membership.productId))).includes('ticketData');

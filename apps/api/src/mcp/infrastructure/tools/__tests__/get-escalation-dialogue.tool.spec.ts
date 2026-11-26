@@ -8,7 +8,7 @@ import type { ActorRef } from '../../../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../../../shared/kernel/result.js';
 import type { Result } from '../../../../shared/kernel/result.js';
 import type { McpEscalationDialogueView } from '../../../application/mcp-escalation-dialogue.js';
-import type { McpConversationCaller } from '../../../application/mcp-ticket-conversation.js';
+import type { McpCaller } from '../../../application/mcp-caller.js';
 import { McpToolServer } from '../../protocol/mcp-server.js';
 import type { McpCallContext } from '../../protocol/mcp-tool.js';
 import { GET_ESCALATION_DIALOGUE_UNAVAILABLE_TEXT, getEscalationDialogueTool } from '../get-escalation-dialogue.tool.js';
@@ -46,17 +46,17 @@ const view: McpEscalationDialogueView = {
 };
 
 class FakeQuery {
-  readonly asked: (McpConversationCaller & { number: string })[] = [];
-  readonly listings: McpConversationCaller[] = [];
+  readonly asked: (McpCaller & { number: string })[] = [];
+  readonly listings: McpCaller[] = [];
   constructor(
     private readonly answer: Result<McpEscalationDialogueView, EscalatedTicketNotFoundError>,
     private readonly listed = true,
   ) {}
-  execute(query: McpConversationCaller & { number: string }): Promise<Result<McpEscalationDialogueView, EscalatedTicketNotFoundError>> {
+  execute(query: McpCaller & { number: string }): Promise<Result<McpEscalationDialogueView, EscalatedTicketNotFoundError>> {
     this.asked.push(query);
     return Promise.resolve(this.answer);
   }
-  listedFor(caller: McpConversationCaller): Promise<boolean> {
+  listedFor(caller: McpCaller): Promise<boolean> {
     this.listings.push(caller);
     return Promise.resolve(this.listed);
   }

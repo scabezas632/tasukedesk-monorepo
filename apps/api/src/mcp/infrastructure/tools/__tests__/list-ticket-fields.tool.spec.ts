@@ -6,7 +6,7 @@ import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../../shared/kernel/actor-ref.js';
 import { None, Some } from '../../../../shared/kernel/result.js';
 import type { Option } from '../../../../shared/kernel/result.js';
-import type { McpConversationCaller } from '../../../application/mcp-ticket-conversation.js';
+import type { McpCaller } from '../../../application/mcp-caller.js';
 import type { TicketFieldsView } from '../../../application/mcp-ticket-fields.js';
 import { McpToolServer } from '../../protocol/mcp-server.js';
 import type { McpCallContext } from '../../protocol/mcp-tool.js';
@@ -24,12 +24,12 @@ const view: TicketFieldsView = {
 };
 
 class FakeQuery {
-  readonly asked: (McpConversationCaller & { product: string })[] = [];
+  readonly asked: (McpCaller & { product: string })[] = [];
   constructor(
     private readonly answer: Option<TicketFieldsView>,
     private readonly listed = true,
   ) {}
-  execute(query: McpConversationCaller & { product: string }): Promise<Option<TicketFieldsView>> {
+  execute(query: McpCaller & { product: string }): Promise<Option<TicketFieldsView>> {
     this.asked.push(query);
     return Promise.resolve(this.answer);
   }

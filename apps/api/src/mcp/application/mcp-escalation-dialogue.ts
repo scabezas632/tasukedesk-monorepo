@@ -5,7 +5,7 @@ import type { Option, Result } from '../../shared/kernel/result.js';
 import type { TicketFactsReader } from '../../ticketing/application/ports/ticket-facts.reader.js';
 import { MCP_ESCALATION_DIALOGUE_SCOPE } from '../domain/mcp-oauth-clients.js';
 import type { McpContentAccess } from './mcp-content-access.js';
-import type { McpConversationCaller } from './mcp-ticket-conversation.js';
+import type { McpCaller } from './mcp-caller.js';
 
 /** The OAuth scopes of `get_escalation_dialogue`: its own one (ADR-0104 §5). */
 export const ESCALATION_DIALOGUE_SCOPES: readonly string[] = [MCP_ESCALATION_DIALOGUE_SCOPE];
@@ -31,7 +31,7 @@ export interface McpEscalationDialogueDeps {
 export class McpEscalationDialogue {
   constructor(private readonly deps: McpEscalationDialogueDeps) {}
 
-  async execute(query: McpConversationCaller & { readonly number: string }): Promise<Result<McpEscalationDialogueView, EscalatedTicketNotFoundError>> {
+  async execute(query: McpCaller & { readonly number: string }): Promise<Result<McpEscalationDialogueView, EscalatedTicketNotFoundError>> {
     if (query.actor.type !== 'AGENT') return Err(new EscalatedTicketNotFoundError());
     const id = await this.deps.facts.idOfNumber(query.number);
     if (id.isNone()) return Err(new EscalatedTicketNotFoundError());
@@ -51,7 +51,7 @@ export class McpEscalationDialogue {
    * ADR-0104 §5, «Visibilidad en tools/list»: listed when the client may receive the dialogue and one of the agent's products turned it on. The scopes of a token
    * do not count: a client without the scope must see the tool to call it and be answered `403 insufficient_scope`, which asks for it.
    */
-  async listedFor(caller: McpConversationCaller): Promise<boolean> {
+  async listedFor(caller: McpCaller): Promise<boolean> {
     const { actor } = caller;
     if (actor.type !== 'AGENT') return false;
     const kinds = await this.deps.access.kindsInAnyOf(caller.client, actor.memberships.map((membership) => membership.productId));

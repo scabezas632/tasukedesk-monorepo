@@ -18,7 +18,7 @@ import { TicketNotFoundError } from '../../ticketing/domain/ticketing.errors.js'
 import type { CustomFieldDefinitionType } from '../../ticketing/domain/ticket-custom-fields.js';
 import { MCP_TICKET_DATA_SCOPE } from '../domain/mcp-oauth-clients.js';
 import type { McpContentAccess } from './mcp-content-access.js';
-import type { McpConversationCaller } from './mcp-ticket-conversation.js';
+import type { McpCaller } from './mcp-caller.js';
 
 /** ADR-0077 §3: an escalation as facts: never its reason, summary, questions, answers, notes or closing text, nor the subjects of its tickets. */
 export interface EscalationFactsView {
@@ -144,7 +144,7 @@ function ticketDataViewOf(data: TicketData): TicketDataView {
 export class GetTicketFacts {
   constructor(private readonly deps: GetTicketFactsDeps) {}
 
-  async execute(query: McpConversationCaller & { readonly number: string }): Promise<Result<TicketFactsView, TicketNotFoundError>> {
+  async execute(query: McpCaller & { readonly number: string }): Promise<Result<TicketFactsView, TicketNotFoundError>> {
     const { actor } = query;
     if (actor.type !== 'AGENT') return Err(new TicketNotFoundError());
     const id = await this.deps.facts.idOfNumber(query.number);
@@ -184,7 +184,7 @@ export class GetTicketFacts {
    * ADR-0104 §5, after the policy (the agent read the ticket): the ticket data only with the client's permission and the product's switch (step 2 and 3, read now)
    * and, through OAuth, `mcp:ticket-data` in the token; Slackbot has no scopes (ADR-0077 §5). Whatever fails, the data is left out without saying why.
    */
-  private async ticketDataOf(caller: McpConversationCaller, ticketId: string, productId: string): Promise<TicketDataView | undefined> {
+  private async ticketDataOf(caller: McpCaller, ticketId: string, productId: string): Promise<TicketDataView | undefined> {
     if (caller.scopes !== undefined && !caller.scopes.includes(MCP_TICKET_DATA_SCOPE)) return undefined;
     if (!(await this.deps.access.kindsFor(caller.client, productId)).includes('ticketData')) return undefined;
     const found = await this.deps.data.dataOf(ticketId);
