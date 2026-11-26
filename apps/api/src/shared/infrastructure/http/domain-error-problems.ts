@@ -1,4 +1,5 @@
 import {
+  LinearClientRejectedError,
   LinearConnectionFailedError,
   LinearConnectionRevokedError,
   LinearNotConfiguredError,
@@ -712,6 +713,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [LinearUnexpectedResponseError, 502, 'Linear unexpected response'],
   [LinearNotConnectedError, 409, 'Linear not connected'],
   [LinearConnectionRevokedError, 409, 'Linear connection revoked'],
+  // The installation's client secret is wrong: a state of the installation an operator fixes (like no OAuth app), never a 503 a client would retry.
+  [LinearClientRejectedError, 409, 'Linear client rejected'],
   // ADR-0080: quick replies. A reply the caller may not see is a 404; a title or shortcut taken, a limit, or a delete before archiving, a 409.
   [InvalidCannedResponseError, 422, 'Invalid canned response'],
   [CannedResponseNotFoundError, 404, 'Canned response not found'],

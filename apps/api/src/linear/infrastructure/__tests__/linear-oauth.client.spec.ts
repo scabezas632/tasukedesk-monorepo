@@ -111,7 +111,13 @@ describe('LinearOAuthClient', () => {
     it.each([
       ['invalid_grant as revoked', () => http.answer(400, { error: 'invalid_grant' }), { kind: 'REVOKED' }],
       ['another 400 as unavailable', () => http.answer(400, { error: 'invalid_request' }), { kind: 'UNAVAILABLE' }],
+      ['a refused client (401 invalid_client) as a rejected client, never transient', () => http.answer(401, { error: 'invalid_client' }), { kind: 'CLIENT_REJECTED' }],
+      ['a 401 without a body as a rejected client', () => http.answer(401, {}), { kind: 'CLIENT_REJECTED' }],
+      ['a 400 invalid_client as a rejected client', () => http.answer(400, { error: 'invalid_client' }), { kind: 'CLIENT_REJECTED' }],
       ['a rate limit as unavailable until Retry-After', () => http.answer(429, {}, { 'retry-after': '120' }), { kind: 'UNAVAILABLE', retryAt: new Date(NOW.getTime() + 120_000) }],
+      ['a Retry-After HTTP date as that instant', () => http.answer(503, {}, { 'retry-after': 'Thu, 26 Nov 2026 12:10:00 GMT' }), { kind: 'UNAVAILABLE', retryAt: new Date('2026-11-26T12:10:00.000Z') }],
+      ['an unreadable Retry-After as unavailable without a time', () => http.answer(503, {}, { 'retry-after': 'soon' }), { kind: 'UNAVAILABLE' }],
+      ['a blank Retry-After as unavailable without a time', () => http.answer(503, {}, { 'retry-after': '  ' }), { kind: 'UNAVAILABLE' }],
       ['an answer without the rotated refresh token as unavailable', () => http.answer(200, { ...tokenBody, refresh_token: undefined }), { kind: 'UNAVAILABLE' }],
       ['a network failure as unavailable', () => http.fail(), { kind: 'UNAVAILABLE' }],
     ])('maps %s', async (_, arrange, expected) => {
@@ -122,12 +128,17 @@ describe('LinearOAuthClient', () => {
 
   describe('revoke', () => {
     it.each([
-      [200, true],
-      [400, true],
-      [401, false],
-      [500, false],
-    ])('answers %i as revoked: %s', async (status, revoked) => {
-      http.answer(status, {});
+      ['200', true, 200, {}],
+      ['a 400 for a token Linear already forgot (invalid_token)', true, 400, { error: 'invalid_token' }],
+      ['a 400 for a token Linear already forgot (invalid_grant)', true, 400, { error: 'invalid_grant' }],
+      ['a 400 without a reason', false, 400, {}],
+      ['a malformed request (400 invalid_request)', false, 400, { error: 'invalid_request' }],
+      ['an unsupported hint (400 unsupported_token_type)', false, 400, { error: 'unsupported_token_type' }],
+      ['a refused client (400 invalid_client)', false, 400, { error: 'invalid_client' }],
+      ['401', false, 401, {}],
+      ['500', false, 500, {}],
+    ])('answers %s as revoked: %s', async (_, revoked, status, body) => {
+      http.answer(status, body);
 
       expect(await client.revoke('refresh-1', 'refresh_token')).toBe(revoked);
       expect(http.sent[0]?.url).toBe(LINEAR_ENDPOINTS.revokeUrl);

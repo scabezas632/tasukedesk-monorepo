@@ -35,6 +35,17 @@ export class LinearUnexpectedResponseError extends DomainError {
   }
 }
 
+/**
+ * Linear refused the installation's OAuth client itself (`invalid_client`, a 401): the client secret is wrong or was rotated at Linear. A configuration
+ * error of the installation, never transient: retrying cannot succeed until `LINEAR_OAUTH_CLIENT_SECRET` is fixed. The connection stays as it is.
+ */
+export class LinearClientRejectedError extends DomainError {
+  readonly code = 'LINEAR_CLIENT_REJECTED';
+  constructor() {
+    super('Linear refused the installation OAuth client: check LINEAR_OAUTH_CLIENT_ID and LINEAR_OAUTH_CLIENT_SECRET');
+  }
+}
+
 /** The organization has no Linear connection. */
 export class LinearNotConnectedError extends DomainError {
   readonly code = 'LINEAR_NOT_CONNECTED';

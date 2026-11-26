@@ -8,7 +8,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import type { LinearConnection } from '../domain/linear-connection.js';
 import type { LinearConnectionRepository } from '../domain/linear-connection.repository.js';
-import { LinearConnectionRevokedError, LinearNotConnectedError, LinearUnavailableError } from '../domain/linear.errors.js';
+import { LinearClientRejectedError, LinearConnectionRevokedError, LinearNotConnectedError, LinearUnavailableError, LinearUnexpectedResponseError } from '../domain/linear.errors.js';
 import { linearAccessTokenContext, linearRefreshTokenContext } from './linear-token-contexts.js';
 import type { LinearAuthorizer } from './ports/linear-oauth.js';
 
@@ -23,7 +23,11 @@ export interface LinearAccess {
   readonly workspaceId: string;
 }
 
-export type LinearAccessError = LinearNotConnectedError | LinearConnectionRevokedError | LinearUnavailableError;
+/**
+ * `LinearClientRejectedError` (the installation's client secret is wrong) and `LinearUnexpectedResponseError` (a refreshed pair that cannot be kept) are not
+ * transient: a caller does not retry them.
+ */
+export type LinearAccessError = LinearNotConnectedError | LinearConnectionRevokedError | LinearUnavailableError | LinearClientRejectedError | LinearUnexpectedResponseError;
 
 /** Application port for the later tasks of ADR-0124: a valid access token of the organization, never the refresh token. Server-only (golden rule 10). */
 export interface LinearAccessTokens {
@@ -48,7 +52,8 @@ const MAX_ATTEMPTS = 3;
  * refresh token on every refresh, so the new pair is saved conditionally on the version that was read: when another refresh committed first, this one's
  * save is refused and the connection is read again, so the newest refresh token is never overwritten by an older one (Linear accepts a refresh token
  * again for 30 minutes, so the loser's own call did not break the winner's pair). A refused refresh token (`invalid_grant`) marks the connection REVOKED
- * (`linear.connection-revoked`), unless another refresh committed meanwhile. Tokens are only ever unsealed here, never logged.
+ * (`linear.connection-revoked`), unless another refresh committed meanwhile. A refused OAuth client (`invalid_client`) is a configuration error, answered at
+ * once and never retried. Tokens are only ever unsealed here, never logged.
  */
 export class RefreshingLinearAccessTokens implements LinearAccessTokens {
   constructor(private readonly deps: RefreshingLinearAccessTokensDeps) {}
@@ -73,6 +78,11 @@ export class RefreshingLinearAccessTokens implements LinearAccessTokens {
     const refreshToken = await sealer.unseal(connection.tokens.refreshToken, linearRefreshTokenContext(tenantId));
     const refreshed = await authorizer.refresh(refreshToken, clock.now());
     if (refreshed.kind === 'UNAVAILABLE') return Err(new LinearUnavailableError(refreshed.retryAt));
+    if (refreshed.kind === 'CLIENT_REJECTED') {
+      // The stored connection is fine; the installation's OAuth client is not. Nothing is changed, and an operator must fix the configuration.
+      this.deps.logger.error('linear_client_rejected');
+      return Err(new LinearClientRejectedError());
+    }
     if (refreshed.kind === 'REVOKED') {
       const ctx = this.deps.contexts.create({ actor: { type: 'SYSTEM', tenantId, reason: 'linear-token-refresh' } });
       if (!connection.markRevoked(ctx)) return Err(new LinearConnectionRevokedError());
@@ -85,7 +95,8 @@ export class RefreshingLinearAccessTokens implements LinearAccessTokens {
     const [access, refresh] = await Promise.all([sealer.seal(refreshed.accessToken, linearAccessTokenContext(tenantId)), sealer.seal(refreshed.refreshToken, linearRefreshTokenContext(tenantId))]);
     // The installation lost its master key since the connection was made: a fault of the installation, never an outcome of the caller.
     if (access.isErr() || refresh.isErr()) throw new Error('The Linear tokens cannot be sealed: the installation has no master key');
-    connection.rotateTokens({ accessToken: access.unwrap(), refreshToken: refresh.unwrap(), accessExpiresAt: new Date(clock.now().getTime() + refreshed.expiresInSeconds * 1000) });
+    const rotated = connection.rotateTokens({ accessToken: access.unwrap(), refreshToken: refresh.unwrap(), accessExpiresAt: new Date(clock.now().getTime() + refreshed.expiresInSeconds * 1000) });
+    if (rotated.isErr()) return rotated;
     const saved = await this.deps.unitOfWork.run(() => connections.save(connection));
     if (saved.isErr()) return 'RACED';
     return Ok(this.accessOf(connection, refreshed.accessToken));

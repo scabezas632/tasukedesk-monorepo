@@ -18,8 +18,8 @@ export type LinearCodeExchange =
   | { readonly kind: 'REJECTED' }
   | LinearUnavailable;
 
-/** `REVOKED`: Linear refused the refresh token (`invalid_grant`). */
-export type LinearTokenRefresh = ({ readonly kind: 'OK' } & LinearTokens) | { readonly kind: 'REVOKED' } | LinearUnavailable;
+/** `REVOKED`: Linear refused the refresh token (`invalid_grant`). `CLIENT_REJECTED`: Linear refused the OAuth client itself (`invalid_client`, 401). */
+export type LinearTokenRefresh = ({ readonly kind: 'OK' } & LinearTokens) | { readonly kind: 'REVOKED' } | { readonly kind: 'CLIENT_REJECTED' } | LinearUnavailable;
 
 /** What `viewer` and `organization` answer right after the exchange: the app actor and the workspace. */
 export type LinearWorkspaceRead =
@@ -39,6 +39,6 @@ export interface LinearAuthorizer {
   exchange(input: { readonly code: string; readonly codeVerifier: string }, now: Date): Promise<LinearCodeExchange>;
   refresh(refreshToken: string, now: Date): Promise<LinearTokenRefresh>;
   readWorkspace(accessToken: string, now: Date): Promise<LinearWorkspaceRead>;
-  /** Best effort: true when Linear forgot the token (or already had: 400). Never throws. */
+  /** Best effort: true when Linear forgot the token (or already had: a 400 that says the token is unknown). Never throws. */
   revoke(token: string, hint: 'access_token' | 'refresh_token'): Promise<boolean>;
 }

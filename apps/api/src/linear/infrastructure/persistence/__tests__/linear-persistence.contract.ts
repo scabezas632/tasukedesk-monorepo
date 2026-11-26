@@ -58,7 +58,7 @@ export function linearConnectionRepositoryContract(make: () => Promise<LinearCon
     expectOk(await world.repository.save(connected()));
     const rotated = await reload();
     const tokens = { accessToken: 'v1.sealed-access-2' as SealedSecret, refreshToken: 'v1.sealed-refresh-2' as SealedSecret, accessExpiresAt: new Date('2026-11-28T12:00:00.000Z') };
-    rotated.rotateTokens(tokens);
+    expectOk(rotated.rotateTokens(tokens));
     expectOk(await world.repository.save(rotated));
     expect((await reload()).tokens).toEqual(tokens);
 
@@ -73,10 +73,10 @@ export function linearConnectionRepositoryContract(make: () => Promise<LinearCon
     expectOk(await world.repository.save(connected()));
     const first = await reload();
     const second = await reload();
-    first.rotateTokens({ ...first.tokens, refreshToken: 'v1.newest' as SealedSecret });
+    expectOk(first.rotateTokens({ ...first.tokens, refreshToken: 'v1.newest' as SealedSecret }));
     expectOk(await world.repository.save(first));
 
-    second.rotateTokens({ ...second.tokens, refreshToken: 'v1.older' as SealedSecret });
+    expectOk(second.rotateTokens({ ...second.tokens, refreshToken: 'v1.older' as SealedSecret }));
     expectErr(await world.repository.save(second), ConcurrencyError);
     expect((await reload()).tokens.refreshToken).toBe('v1.newest');
   });
@@ -105,7 +105,7 @@ export function linearConnectionRepositoryContract(make: () => Promise<LinearCon
     expectOk(await world.repository.save(connected()));
     const first = await reload();
     const second = await reload();
-    first.rotateTokens(first.tokens);
+    expectOk(first.rotateTokens(first.tokens));
     expectOk(await world.repository.save(first));
 
     second.disconnect('BY_ADMIN', ctx());
@@ -141,6 +141,22 @@ export function linearConnectionAttemptStoreContract(make: () => Promise<{ reado
 
     expect((await store.consume(attempt.stateHash, AGENT, now)).isNone()).toBe(true);
     expect((await store.consume(attempt.stateHash, ADMIN, now)).unwrap()).toEqual(attempt);
+    expect((await store.consume(attempt.stateHash, ADMIN, now)).isNone()).toBe(true);
+  });
+
+  it('gives a state to exactly one of two concurrent returns', async () => {
+    await store.save(attempt);
+
+    const answers = await Promise.all([store.consume(attempt.stateHash, ADMIN, now), store.consume(attempt.stateHash, ADMIN, now)]);
+
+    expect(answers.filter((answer) => answer.isSome())).toHaveLength(1);
+  });
+
+  it('refuses a second save of the same state, so a consumed attempt can never be consumed again', async () => {
+    await store.save(attempt);
+    expect((await store.consume(attempt.stateHash, ADMIN, now)).isSome()).toBe(true);
+
+    await expect(store.save(attempt)).rejects.toThrow();
     expect((await store.consume(attempt.stateHash, ADMIN, now)).isNone()).toBe(true);
   });
 

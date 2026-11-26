@@ -64,7 +64,9 @@ export class InMemoryLinearConnectionRepository implements LinearConnectionRepos
 export class InMemoryLinearConnectionAttemptStore implements LinearConnectionAttemptStore {
   private readonly rows = new TenantRows<{ attempt: LinearConnectionAttempt; consumed: boolean }>();
 
+  /** Like Mongo's duplicate `_id`: a second save of one state is refused, so it never resets a consumed attempt. */
   save(attempt: LinearConnectionAttempt): Promise<void> {
+    if (this.rows.get(attempt.stateHash) !== undefined) return Promise.reject(new Error('InMemoryLinearConnectionAttemptStore: an attempt of this state already exists'));
     this.rows.set(attempt.stateHash, { attempt, consumed: false });
     return Promise.resolve();
   }

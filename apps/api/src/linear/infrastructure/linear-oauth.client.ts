@@ -22,6 +22,14 @@ const tokenAnswerSchema = z.object({ access_token: nonEmpty, refresh_token: z.st
 const workspaceAnswerSchema = z.object({
   data: z.object({ viewer: z.object({ id: nonEmpty }), organization: z.object({ id: nonEmpty, name: nonEmpty, urlKey: nonEmpty }) }),
 });
+const oauthErrorSchema = z.object({ error: z.string() });
+/** The OAuth `error` of an answer (RFC 6749 §5.2), when it has one. */
+const errorOf = (body: unknown): string | undefined => {
+  const parsed = oauthErrorSchema.safeParse(body);
+  return parsed.success ? parsed.data.error : undefined;
+};
+/** The 400s of the revocation endpoint that mean Linear does not hold the token (any more). */
+const TOKEN_UNKNOWN_ERRORS: ReadonlySet<string> = new Set(['invalid_token', 'invalid_grant']);
 const graphqlErrorsSchema = z.object({ errors: z.array(z.object({ extensions: z.object({ code: z.string() }).optional() })) });
 
 /** Linear's rate limit: a 429, or a GraphQL error `RATELIMITED` (which Linear may answer with another status). */
@@ -46,7 +54,8 @@ interface Answer {
  * The installation's OAuth app at Linear (ADR-0124 §1; linear.app/developers/oauth-2-0-authentication and oauth-actor-authorization): the consent URL
  * (`actor=app`, PKCE S256, `prompt=consent`), the code exchange and the refresh (form-encoded, with the client secret), the revocation, and the read of the
  * app actor and the workspace over GraphQL. Nothing of a request or an answer is logged: they carry codes and tokens. A refused refresh token
- * (`invalid_grant`) is `REVOKED`; a failure of Linear, a timeout or a rate limit (`Retry-After`) is `UNAVAILABLE`.
+ * (`invalid_grant`) is `REVOKED`; a refused client (`invalid_client`, 401) is `CLIENT_REJECTED`; a failure of Linear, a timeout or a rate limit
+ * (`Retry-After`) is `UNAVAILABLE`.
  */
 export class LinearOAuthClient implements LinearAuthorizer {
   constructor(
@@ -92,7 +101,9 @@ export class LinearOAuthClient implements LinearAuthorizer {
     const { clientId, clientSecret } = this.settings();
     const answer = await this.postForm(this.config.endpoints.tokenUrl, { grant_type: 'refresh_token', refresh_token: refreshToken, client_id: clientId, client_secret: clientSecret });
     if (answer === undefined) return unavailable(undefined);
-    if (answer.status === 400 && z.object({ error: z.literal('invalid_grant') }).safeParse(answer.body).success) return { kind: 'REVOKED' };
+    if (answer.status === 400 && errorOf(answer.body) === 'invalid_grant') return { kind: 'REVOKED' };
+    // A wrong or rotated client secret: permanent until the installation is fixed, so never reported as an outage a caller would retry.
+    if (answer.status === 401 || errorOf(answer.body) === 'invalid_client') return { kind: 'CLIENT_REJECTED' };
     if (answer.status !== 200) return unavailable(retryAfterOf(answer.retryAfter, now));
     const parsed = tokenAnswerSchema.safeParse(answer.body);
     // Linear rotates the refresh token on every refresh: an answer without the new one cannot be kept (the old one dies with it).
@@ -100,10 +111,18 @@ export class LinearOAuthClient implements LinearAuthorizer {
     return { kind: 'OK', accessToken: parsed.data.access_token, refreshToken: parsed.data.refresh_token, expiresInSeconds: parsed.data.expires_in ?? DEFAULT_EXPIRES_IN_SECONDS };
   }
 
-  /** 200 revoked, 400 already revoked (both: Linear forgot it), anything else or no answer: not revoked. Never throws. */
+  /**
+   * 200: revoked. Linear answers 400 "unable to revoke token (e.g. token was already revoked)" (linear.app/developers/oauth-2-0-authentication), so a 400 is
+   * success only when its `error` says the token is unknown (`invalid_token`, `invalid_grant`): a malformed request, an unsupported hint, a refused client or
+   * a 400 without a reason may leave the token live, so they are not revoked. Linear documents no client authentication for this endpoint (only the token and
+   * its hint), so none is sent. Anything else or no answer: not revoked. Never throws.
+   */
   async revoke(token: string, hint: 'access_token' | 'refresh_token'): Promise<boolean> {
     const answer = await this.postForm(this.config.endpoints.revokeUrl, { token, token_type_hint: hint });
-    return answer !== undefined && (answer.status === 200 || answer.status === 400);
+    if (answer === undefined) return false;
+    if (answer.status === 200) return true;
+    const error = errorOf(answer.body);
+    return answer.status === 400 && error !== undefined && TOKEN_UNKNOWN_ERRORS.has(error);
   }
 
   async readWorkspace(accessToken: string, now: Date): Promise<LinearWorkspaceRead> {

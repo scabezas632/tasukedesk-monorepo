@@ -11,7 +11,7 @@ import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
 import { LINEAR_CONNECTION_REVOKED, LinearConnection } from '../../domain/linear-connection.js';
-import { LinearConnectionRevokedError, LinearNotConnectedError, LinearUnavailableError } from '../../domain/linear.errors.js';
+import { LinearClientRejectedError, LinearConnectionRevokedError, LinearNotConnectedError, LinearUnavailableError, LinearUnexpectedResponseError } from '../../domain/linear.errors.js';
 import { RefreshingLinearAccessTokens } from '../linear-access-tokens.js';
 import { linearAccessTokenContext, linearRefreshTokenContext } from '../linear-token-contexts.js';
 
@@ -25,6 +25,7 @@ describe('RefreshingLinearAccessTokens', () => {
   let connections: InMemoryLinearConnectionRepository;
   let authorizer: FakeLinearAuthorizer;
   let tokens: RefreshingLinearAccessTokens;
+  let logger: FakeAppLogger;
   const contexts = () => new DefaultDomainContextFactory(clock, new FakeIdGenerator());
 
   /** Stores a connection whose access token expires `expiresInMinutes` from now. */
@@ -44,7 +45,8 @@ describe('RefreshingLinearAccessTokens', () => {
     clock = new FakeClock(new Date('2026-11-26T12:00:00.000Z'));
     connections = new InMemoryLinearConnectionRepository();
     authorizer = new FakeLinearAuthorizer();
-    tokens = new RefreshingLinearAccessTokens({ connections, authorizer, sealer: new FakeSecretSealer(), clock, contexts: contexts(), unitOfWork: new InMemoryUnitOfWork(), logger: new FakeAppLogger() });
+    logger = new FakeAppLogger();
+    tokens = new RefreshingLinearAccessTokens({ connections, authorizer, sealer: new FakeSecretSealer(), clock, contexts: contexts(), unitOfWork: new InMemoryUnitOfWork(), logger });
   });
 
   it('answers the stored access token while it is valid beyond five minutes, without asking Linear', async () => {
@@ -121,5 +123,42 @@ describe('RefreshingLinearAccessTokens', () => {
     expect(expectOk(await tokens.accessToken(TEST_TENANT_ID)).accessToken).toBe('access-winner');
     expect(connections.stored()?.status).toBe('CONNECTED');
     expect(connections.outbox).toEqual([]);
+  });
+
+  it('refuses a refreshed pair whose lifetime makes no date, keeping the stored pair', async () => {
+    await store(1);
+    authorizer.refreshAnswers = [{ kind: 'OK', accessToken: 'access-2', refreshToken: 'refresh-2', expiresInSeconds: Number.MAX_VALUE }];
+
+    expectErr(await tokens.accessToken(TEST_TENANT_ID), LinearUnexpectedResponseError);
+    expect(connections.stored()?.tokens.refreshToken).toBe(sealedRefresh('refresh-1'));
+  });
+
+  it('answers a client Linear refuses (a wrong or rotated client secret) as a configuration error, never as a transient outage', async () => {
+    await store(1);
+    authorizer.refreshAnswers = [{ kind: 'CLIENT_REJECTED' }];
+
+    expectErr(await tokens.accessToken(TEST_TENANT_ID), LinearClientRejectedError);
+
+    expect(authorizer.refreshes).toHaveLength(1);
+    expect(connections.stored()?.status).toBe('CONNECTED');
+    expect(connections.outbox).toEqual([]);
+    expect(logger.errors).toEqual([{ event: 'linear_client_rejected', fields: {} }]);
+  });
+
+  it('gives up as unavailable, without a retry time, after three reads that each lost the race to another refresh', async () => {
+    await store(1);
+    // Every save finds that another process stored a newer version, still about to expire: each round refreshes and loses again.
+    const anotherRefreshWins = (): void => {
+      const current = connections.stored();
+      if (current === undefined) throw new Error('no connection');
+      connections.overwrite({ ...current, version: current.version + 1, tokens: { ...current.tokens, accessExpiresAt: new Date(clock.now().getTime() + 60_000) } });
+      connections.beforeNextWrite = anotherRefreshWins;
+    };
+    connections.beforeNextWrite = anotherRefreshWins;
+
+    expect(expectErr(await tokens.accessToken(TEST_TENANT_ID), LinearUnavailableError).retryAt).toBeUndefined();
+
+    expect(authorizer.refreshes).toHaveLength(3);
+    expect(logger.warnings).toEqual([{ event: 'linear_token_refresh_contended', fields: { attempts: 3 } }]);
   });
 });

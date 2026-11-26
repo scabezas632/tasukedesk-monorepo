@@ -59,10 +59,13 @@ const LINEAR_ID = /^[A-Za-z0-9-]{1,64}$/;
 const URL_KEY = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_NAME_LENGTH = 256;
 
+/** An expiry that is no date (NaN, an overflow) would never compare as due, so the connection would keep using an expired token. */
+const isDate = (value: Date): boolean => Number.isFinite(value.getTime());
+
 function validate(input: LinearConnectionInput): Result<LinearConnectionInput, LinearUnexpectedResponseError> {
-  const { workspace, appActorId } = input;
+  const { workspace, appActorId, tokens } = input;
   const name = workspace.name.trim();
-  const valid = LINEAR_ID.test(workspace.id) && LINEAR_ID.test(appActorId) && URL_KEY.test(workspace.urlKey) && name.length > 0 && name.length <= MAX_NAME_LENGTH;
+  const valid = LINEAR_ID.test(workspace.id) && LINEAR_ID.test(appActorId) && URL_KEY.test(workspace.urlKey) && name.length > 0 && name.length <= MAX_NAME_LENGTH && isDate(tokens.accessExpiresAt);
   return valid ? Ok({ ...input, workspace: { ...workspace, name } }) : Err(new LinearUnexpectedResponseError());
 }
 
@@ -117,15 +120,20 @@ export class LinearConnection extends AggregateRoot<string> {
     return this.state.appActorId;
   }
 
-  /** Whether the access token expires within `REFRESH_MARGIN_MS` of `now` (or already did). */
+  /** Whether the access token expires within `REFRESH_MARGIN_MS` of `now` (or already did). A stored expiry that is no date is due: it cannot be trusted. */
   needsRefresh(now: Date): boolean {
-    return this.state.tokens.accessExpiresAt.getTime() - now.getTime() <= REFRESH_MARGIN_MS;
+    const expiresAt = this.state.tokens.accessExpiresAt;
+    return !isDate(expiresAt) || expiresAt.getTime() - now.getTime() <= REFRESH_MARGIN_MS;
   }
 
-  /** Keeps the pair a refresh answered (the refresh token rotates). Not an audited fact: it happens every day. Ignored once revoked. */
-  rotateTokens(tokens: LinearTokenPair): void {
-    if (this.state.status !== 'CONNECTED') return;
-    this.state = { ...this.state, tokens: { ...tokens } };
+  /**
+   * Keeps the pair a refresh answered (the refresh token rotates). Not an audited fact: it happens every day. Ignored once revoked. A pair whose expiry is
+   * no date is refused and the stored pair stays.
+   */
+  rotateTokens(tokens: LinearTokenPair): Result<void, LinearUnexpectedResponseError> {
+    if (!isDate(tokens.accessExpiresAt)) return Err(new LinearUnexpectedResponseError());
+    if (this.state.status === 'CONNECTED') this.state = { ...this.state, tokens: { ...tokens } };
+    return Ok(undefined);
   }
 
   /** Linear refused the refresh token. False when it already was revoked: nothing changes and nothing is recorded. */
