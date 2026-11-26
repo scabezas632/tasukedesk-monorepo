@@ -130,4 +130,31 @@ describe('which kinds of ticket content an MCP client may receive for a product'
       expect(await one.kindsInAnyOf('claude', [PRODUCT])).toEqual([]);
     });
   });
+
+  // ADR-0104 §6: the products whose public messages `search_tickets` may match: those where the client may receive the conversation and the product turned it on.
+  describe('for a search (ADR-0104 §6)', () => {
+    const conversation = { ...NO_MCP_CONTENT, conversation: true };
+    const THIRD = '00000000-0000-7000-8000-0000000000b3';
+
+    it('is each product where the kind has both keys, in the order given, without repeats', async () => {
+      const products = new FakeProductSwitches({ [PRODUCT]: conversation, [OTHER]: { ...NO_MCP_CONTENT, internalNotes: true }, [THIRD]: conversation });
+      const one = new McpContentAccess(new FakeClientPermissions({ claude: conversation }), products);
+      expect(await one.productsAllowing('claude', [THIRD, PRODUCT, OTHER, THIRD], 'conversation')).toEqual([THIRD, PRODUCT]);
+      expect(products.asked.sort()).toEqual([OTHER, PRODUCT, THIRD].sort());
+    });
+
+    it('is none, asking no product, while the client may not receive the kind', async () => {
+      const products = new FakeProductSwitches({ [PRODUCT]: conversation });
+      expect(await new McpContentAccess(new FakeClientPermissions({ claude: { ...NO_MCP_CONTENT, internalNotes: true } }), products).productsAllowing('claude', [PRODUCT], 'conversation')).toEqual([]);
+      expect(products.asked).toEqual([]);
+    });
+
+    it('asks the products in small batches and counts one whose switches cannot be read as off (fail closed)', async () => {
+      const many = Array.from({ length: MCP_CONTENT_SWITCH_READS_AT_ONCE * 2 + 1 }, (_, i) => `00000000-0000-7000-8000-0000000001${String(i).padStart(2, '0')}`);
+      const products = new FakeProductSwitches(Object.fromEntries(many.map((id) => [id, conversation])), [many[0] as string]);
+      const found = await new McpContentAccess(new FakeClientPermissions({ claude: conversation }), products).productsAllowing('claude', many, 'conversation');
+      expect(found).toEqual(many.slice(1));
+      expect(products.inFlight).toBeLessThanOrEqual(MCP_CONTENT_SWITCH_READS_AT_ONCE);
+    });
+  });
 });

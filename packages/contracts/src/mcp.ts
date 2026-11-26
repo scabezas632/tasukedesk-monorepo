@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { mcpContentFlagsShape, optionalMcpContentFlagsShape } from './mcp-content.js';
+import { MAX_SEARCH_TEXT, MIN_SEARCH_TEXT } from './ticket-search.js';
 
 /**
  * ADR-0103 §6: the MCP clients an organization can enable, one entry each. Adding a client is one more entry here; the API, the panel and the audit event read
@@ -86,10 +87,30 @@ const distinctOf = <const T extends readonly [string, ...string[]]>(values: T) =
     .refine((asked) => new Set(asked).size === asked.length, { error: 'validation.duplicates' });
 
 /**
- * ADR-0077 §2: the arguments of `search_tickets`, closed filters only (strict: an unknown key is refused). «Buscar» is filtering: there is no text of any
- * kind, no page size and no cursor (at most `MCP_TOOL_ROWS` rows and a link to the panel). The product is named by its ticket prefix (decided 2026-11-09).
+ * ADR-0104 §6: the words `search_tickets` searches, with the length of the panel's search (ADR-0082 §5): 3 to 200 characters (code points) once trimmed and in
+ * NFC. PERSONAL DATA (ADR-0082 §7): never logged, measured, kept or put in a link.
  */
-export const searchTicketsToolArgumentsSchema = z.strictObject({
+const searchTextSchema = z
+  .string()
+  .max(MAX_SEARCH_TEXT * 4) // a bound on what is read at all; the rule is the one in characters below
+  .trim()
+  .normalize('NFC')
+  .refine((text) => Array.from(text).length >= MIN_SEARCH_TEXT && Array.from(text).length <= MAX_SEARCH_TEXT, { error: 'validation.search_text_length' });
+
+/** ADR-0104 §6: a text and an exact number are two different lookups; a call names one of them. */
+const textOrNumber = (args: { readonly text?: string | undefined; readonly number?: string | undefined }): boolean => args.text === undefined || args.number === undefined;
+
+/**
+ * ADR-0077 §2: the closed filters of `search_tickets`; ADR-0104 §6: and a text (strict: an unknown key is refused). No page size and no cursor (at most
+ * `MCP_TOOL_ROWS` rows and a link to the panel). The product is named by its ticket prefix (decided 2026-11-09).
+ */
+const searchTicketsToolArgumentsShape = {
+  text: searchTextSchema
+    .optional()
+    .meta({
+      description:
+        'Words to search for (3 to 200 characters), most relevant first: in the ticket number, the working subject and the contact name, and in the public messages of the products where your organization and the product allow the conversation. Never in internal notes or escalations. Not together with number',
+    }),
   product: productPrefixSchema.optional().meta({ description: 'The ticket prefix of a product, as in its ticket numbers (IBU for IBU-1042)' }),
   statusCategories: distinctOf(STATUS_CATEGORIES).optional().meta({ description: 'Only tickets whose status is in one of these categories' }),
   assignedToMe: z.boolean().optional().meta({ description: 'Only the tickets assigned to the signed-in agent' }),
@@ -106,7 +127,8 @@ export const searchTicketsToolArgumentsSchema = z.strictObject({
     .regex(/^[^\s@<>]+@[^\s@<>]+$/u)
     .optional()
     .meta({ description: "Only tickets of the customer with exactly this e-mail address (no partial match); the address is never returned" }),
-});
+};
+export const searchTicketsToolArgumentsSchema = z.strictObject(searchTicketsToolArgumentsShape).refine(textOrNumber, { error: 'validation.text_with_number', path: ['text'] });
 export type SearchTicketsToolArguments = z.infer<typeof searchTicketsToolArgumentsSchema>;
 
 /** ADR-0077 §2, ADR-0062 §1: the views of `list_my_escalations`: «Todas» (the default), «Asignadas a mí», «Derivé yo» and the queue of the agent's teams. */
@@ -296,7 +318,8 @@ const ticketDataFiltersShape = {
  * ticket data in one of their products. A filter of the ticket data without the product is refused, like the inbox's custom field filter.
  */
 export const searchTicketsWithTicketDataToolArgumentsSchema = z
-  .strictObject({ ...searchTicketsToolArgumentsSchema.shape, ...ticketDataFiltersShape })
+  .strictObject({ ...searchTicketsToolArgumentsShape, ...ticketDataFiltersShape })
+  .refine(textOrNumber, { error: 'validation.text_with_number', path: ['text'] })
   .refine((args) => args.product !== undefined || (args.tags === undefined && args.companyTags === undefined && args.fields === undefined), { error: 'validation.required', path: ['product'] });
 export type SearchTicketsWithTicketDataToolArguments = z.infer<typeof searchTicketsWithTicketDataToolArgumentsSchema>;
 

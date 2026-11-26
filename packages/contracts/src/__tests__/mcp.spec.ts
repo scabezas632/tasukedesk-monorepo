@@ -103,7 +103,7 @@ describe('the get_ticket tool arguments (ADR-0077 §2)', () => {
   });
 });
 
-describe('the search_tickets tool arguments (ADR-0077 §2): closed filters, never text', () => {
+describe('the search_tickets tool arguments (ADR-0077 §2): closed filters', () => {
   it('takes every filter of the ADR, and none at all', () => {
     const all = { product: 'IBU', statusCategories: ['OPEN', 'WAITING_CUSTOMER'], assignedToMe: true, number: 'IBU-1042', priorities: ['URGENT'], breached: true, slaAtRisk: false };
     expect(searchTicketsToolArgumentsSchema.parse(all)).toEqual(all);
@@ -136,6 +136,24 @@ describe('the search_tickets tool arguments (ADR-0077 §2): closed filters, neve
     ['an e-mail longer than any address', { contactEmail: `${'a'.repeat(250)}@example.com` }],
   ])('refuses %s', (_, args) => {
     expect(searchTicketsToolArgumentsSchema.safeParse(args).success).toBe(false);
+  });
+
+  // ADR-0104 §6: words to search, with the length of the panel's search (ADR-0082 §5), never with an exact number (its own lookup).
+  it('takes a text of 3 to 200 characters once trimmed and in NFC, alone or with the filters', () => {
+    expect(searchTicketsToolArgumentsSchema.parse({ text: '  factura  ' })).toEqual({ text: 'factura' });
+    expect(searchTicketsToolArgumentsSchema.parse({ text: 'e\u0301xito', product: 'IBU', priorities: ['HIGH'] })).toEqual({ text: 'éxito', product: 'IBU', priorities: ['HIGH'] });
+    expect(searchTicketsToolArgumentsSchema.parse({ text: '🙂'.repeat(200) }).text).toHaveLength(400);
+    expect(searchTicketsWithTicketDataToolArgumentsSchema.parse({ text: 'factura', product: 'IBU', tags: ['Obra'] })).toEqual({ text: 'factura', product: 'IBU', tags: ['Obra'] });
+  });
+
+  it.each([
+    ['a text too short once trimmed', { text: '  ab  ' }],
+    ['a text too long', { text: 'a'.repeat(201) }],
+    ['a text that is not a string', { text: 42 }],
+    ['a text with an exact number', { text: 'factura', number: 'IBU-1042' }],
+  ])('refuses %s', (_, args) => {
+    expect(searchTicketsToolArgumentsSchema.safeParse(args).success).toBe(false);
+    expect(searchTicketsWithTicketDataToolArgumentsSchema.safeParse(args).success).toBe(false);
   });
 
   const row = {
@@ -404,7 +422,7 @@ describe('the ticket data filters of search_tickets (ADR-0104 §6)', () => {
     ['an empty list of tags', { product: 'IBU', tags: [] }],
     ['a tag name longer than a name', { product: 'IBU', tags: ['x'.repeat(61)] }],
     ['more tags than the cap', { product: 'IBU', tags: Array.from({ length: 21 }, () => 'x') }],
-    ['free text', { product: 'IBU', text: 'Las Condes' }],
+    ['free text under a key that is not `text` (ADR-0104 §6: the text is its own argument)', { product: 'IBU', q: 'Las Condes' }],
   ])('refuses %s', (_, args) => {
     expect(parsed(args)).toBe(false);
   });

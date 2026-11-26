@@ -104,6 +104,30 @@ describe('the search_tickets tool', () => {
     expect(searchTicketsToolResultSchema.parse((await call({ product: 'BIL' })).structuredContent).url).toBe(`https://desk.example.com/inbox?product=${PRODUCT}`);
   });
 
+  // ADR-0104 §6: words to search, listed to every caller (what they may match is the use case's), never in the link and never with an exact number.
+  describe('the text (ADR-0104 §6)', () => {
+    it('lists the text and hands it, trimmed and in NFC, to the query with the other filters', async () => {
+      const listed = (await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, ctx)) as unknown as { result: { tools: { inputSchema: { properties: Record<string, unknown> } }[] } };
+      expect(Object.keys(listed.result.tools[0]?.inputSchema.properties ?? {})).toContain('text');
+
+      await call({ text: '  e\u0301xito  ', priorities: ['HIGH'] });
+
+      expect(asked).toEqual([{ actor, client: 'claude', scopes: undefined, filters: { text: 'éxito', priorities: ['HIGH'] } }]);
+    });
+
+    it('never puts the text in the link «ver todo en el panel»: it is personal data, and an address reaches access logs', async () => {
+      const url = searchTicketsToolResultSchema.parse((await call({ text: 'CANARY factura', priorities: ['URGENT'] })).structuredContent).url;
+
+      expect(url).toBe('https://desk.example.com/inbox?priority=URGENT');
+      expect(url).not.toContain('CANARY');
+    });
+
+    it.each([[{ text: 'ab' }], [{ text: 'factura', number: 'BIL-7' }]])('refuses %j before the query is asked', async (args) => {
+      expect((await call(args)).isError).toBe(true);
+      expect(asked).toEqual([]);
+    });
+  });
+
   describe('the ticket data filters (ADR-0104 §6)', () => {
     const inputOf = async (): Promise<string[]> =>
       Object.keys(((await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, ctx)) as unknown as { result: { tools: { inputSchema: { properties: Record<string, unknown> } }[] } }).result.tools[0]?.inputSchema.properties ?? {});
@@ -180,7 +204,8 @@ describe('the search_tickets tool', () => {
       products: { idOfPrefix: (prefix) => Promise.resolve(prefix === 'BIL' ? Some(PRODUCT) : None) },
       companies: { idOf: () => Promise.resolve(None) },
       contacts: { idOfEmail: () => Promise.resolve(None) },
-      access: { kindsFor: () => Promise.resolve([]), kindsInAnyOf: () => Promise.resolve([]) },
+      search: { execute: () => Promise.reject(new Error('no text in this call')) },
+      access: { kindsFor: () => Promise.resolve([]), kindsInAnyOf: () => Promise.resolve([]), productsAllowing: () => Promise.resolve([]) },
       data: { catalogOf: () => Promise.resolve({ tags: [], fields: [] }) },
       logger: new FakeAppLogger(),
     });
@@ -240,7 +265,8 @@ describe('the search_tickets tool', () => {
         products: { idOfPrefix: () => Promise.resolve(None) },
         companies: { idOf: () => Promise.resolve(None) },
         contacts: { idOfEmail: (email) => Promise.resolve(email === EMAIL ? Some('00000000-0000-7000-8000-0000000000c1') : None) },
-        access: { kindsFor: () => Promise.resolve([]), kindsInAnyOf: () => Promise.resolve([]) },
+        search: { execute: () => Promise.reject(new Error('no text in this call')) },
+        access: { kindsFor: () => Promise.resolve([]), kindsInAnyOf: () => Promise.resolve([]), productsAllowing: () => Promise.resolve([]) },
         data: { catalogOf: () => Promise.resolve({ tags: [], fields: [] }) },
         logger: toolLogger,
       });

@@ -7,6 +7,7 @@ import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { Err, None, Ok, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import type { ListTicketsError, ListTicketsQuery, TicketListItem, TicketPage } from '../../../ticketing/application/list-tickets.js';
+import type { SearchTicketsError, SearchTicketsQuery, TicketSearchPage } from '../../../ticketing/application/search-tickets.js';
 import { InvalidTicketQueryError, TicketListNotAllowedError } from '../../../ticketing/domain/ticketing.errors.js';
 import type { McpClientId } from '../../../installation/application/mcp-client.js';
 import type { McpContentKind } from '../../../shared/kernel/mcp-content.js';
@@ -88,6 +89,11 @@ describe('SearchTicketFacts', () => {
   let kinds: readonly McpContentKind[];
   let kindsAsked: { client: McpClientId; productId: string | null }[];
   let catalogsAsked: string[];
+  let found: Result<TicketSearchPage, SearchTicketsError>;
+  let searched: SearchTicketsQuery[];
+  /** The products where the client and the product allow the conversation (ADR-0104 §6), and what was asked of them. */
+  let conversationIn: readonly string[];
+  let productsAsked: { client: McpClientId; productIds: readonly string[]; kind: McpContentKind }[];
   const search = async (q: { actor: ActorRef; client: McpClientId; scopes?: readonly string[]; filters: TicketSearchFilters }): Promise<TicketSearchView> => expectOk(await query.execute(q));
 
   beforeEach(() => {
@@ -105,11 +111,17 @@ describe('SearchTicketFacts', () => {
     catalog = baseCatalog;
     kindsAsked = [];
     catalogsAsked = [];
+    found = Ok({ items: [itemOf(1), itemOf(2)], degraded: false, truncated: false });
+    searched = [];
+    conversationIn = [PRODUCT];
+    productsAsked = [];
     query = new SearchTicketFacts({
       access: {
         kindsFor: (client, productId) => (kindsAsked.push({ client, productId }), Promise.resolve(kinds)),
         kindsInAnyOf: (_client, productIds) => Promise.resolve(productIds.length > 0 ? kinds : []),
+        productsAllowing: (client, productIds, kind) => (productsAsked.push({ client, productIds, kind }), Promise.resolve(productIds.filter((id) => conversationIn.includes(id)))),
       },
+      search: { execute: (q) => (searched.push(q), Promise.resolve(found)) },
       data: { catalogOf: (productId) => (catalogsAsked.push(productId), Promise.resolve(catalog)) },
       tickets: { execute: (q) => (asked.push(q), Promise.resolve(page)) },
       facts,
@@ -238,6 +250,73 @@ describe('SearchTicketFacts', () => {
 
       expect(logger.errors).toEqual([{ event: 'mcp_ticket_search_failed', fields: { errorName: 'InvalidTicketQueryError' } }]);
       expect(JSON.stringify(logger.lines())).not.toContain('acme.example.com');
+    });
+  });
+
+  /**
+   * ADR-0104 §6: with a text, the panel's text search as the agent: number, working subject and name of the contact always; public messages only in the products
+   * where the client and the product allow the conversation; never internal notes; never a sign that there are more matches.
+   */
+  describe('the text', () => {
+    const OTHER = '00000000-0000-7000-8000-0000000000b2';
+    const twoProducts: ActorRef = { ...agent, memberships: [{ productId: PRODUCT, role: 'AGENT' }, { productId: OTHER, role: 'AGENT' }] } as ActorRef;
+    const publicIn = (productIds: readonly string[]) => ({ messages: { visibility: 'PUBLIC', productIds } });
+
+    it('asks the panel search as the agent, with the filters, at most 10 rows, and never the list', async () => {
+      await search({ actor: agent, client: CLIENT, filters: { text: 'factura', product: 'BIL', statusCategories: ['OPEN'], assignedToMe: true, priorities: ['URGENT'], breached: true, slaAtRisk: true } });
+
+      expect(searched).toEqual([
+        { actor: agent, text: 'factura', limit: 10, productId: PRODUCT, statusCategories: ['OPEN'], assignees: ['me'], priorities: ['URGENT'], breached: true, slaAtRisk: true, restriction: publicIn([PRODUCT]) },
+      ]);
+      expect(asked).toEqual([]);
+    });
+
+    it('matches public messages only in the products where the client and the product allow the conversation, of the products searched', async () => {
+      conversationIn = [OTHER];
+      await search({ actor: twoProducts, client: CLIENT, filters: { text: 'factura' } });
+      await search({ actor: twoProducts, client: CLIENT, filters: { text: 'factura', product: 'BIL' } });
+
+      expect(productsAsked).toEqual([
+        { client: CLIENT, productIds: [PRODUCT, OTHER], kind: 'conversation' },
+        { client: CLIENT, productIds: [PRODUCT], kind: 'conversation' },
+      ]);
+      expect(searched.map((q) => q.restriction)).toEqual([publicIn([OTHER]), publicIn([])]);
+    });
+
+    it('matches the fields of the tickets only for a token without `mcp:conversation`, without asking the switches', async () => {
+      await search({ actor: agent, client: CLIENT, scopes: ['mcp:tickets'], filters: { text: 'factura' } });
+      await search({ actor: agent, client: CLIENT, scopes: ['mcp:tickets', 'mcp:conversation'], filters: { text: 'factura' } });
+
+      expect(searched.map((q) => q.restriction)).toEqual([publicIn([]), publicIn([PRODUCT])]);
+      expect(productsAsked).toHaveLength(1);
+    });
+
+    it('combines the text with the ticket data filters, resolved as without it', async () => {
+      await search({ actor: agent, client: CLIENT, scopes: ['mcp:tickets', 'mcp:ticket-data'], filters: { text: 'factura', product: 'BIL', tags: ['VIP'] } });
+
+      expect(searched).toEqual([{ actor: agent, text: 'factura', limit: 10, productId: PRODUCT, tagIds: [TAG_VIP], restriction: publicIn([]) }]);
+    });
+
+    it('never says there are more matches: a truncated answer with more pages is its rows and nothing else', async () => {
+      found = Ok({ items: [itemOf(1)], nextCursor: 'next', degraded: true, truncated: true });
+
+      const view = await search({ actor: agent, client: CLIENT, filters: { text: 'factura' } });
+
+      expect(Object.keys(view).sort()).toEqual(['productId', 'tickets']);
+      expect(view.tickets.map((ticket) => ticket.number)).toEqual(['BIL-1']);
+      expect(JSON.stringify(view)).not.toMatch(/truncat|degraded|cursor|next/i);
+    });
+
+    it('answers nothing when the search refuses the actor; a failure is logged by its name only, never with the text', async () => {
+      found = Err(new TicketListNotAllowedError());
+      expect(await search({ actor: agent, client: CLIENT, filters: { text: 'CANARY factura' } })).toEqual({ productId: null, tickets: [] });
+
+      found = Err(new InvalidTicketQueryError('limit'));
+      const failed = await query.execute({ actor: agent, client: CLIENT, filters: { text: 'CANARY factura' } });
+
+      expect(failed.isErr() && failed.unwrapErr()).toBeInstanceOf(InvalidTicketQueryError);
+      expect(logger.errors).toEqual([{ event: 'mcp_ticket_search_failed', fields: { errorName: 'InvalidTicketQueryError' } }]);
+      expect(JSON.stringify([logger.errors, logger.warnings, logger.infos])).not.toContain(CANARY);
     });
   });
 

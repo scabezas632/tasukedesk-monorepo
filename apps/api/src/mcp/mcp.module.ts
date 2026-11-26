@@ -46,6 +46,7 @@ import { SharedModule } from '../shared/shared.module.js';
 import { CLOCK, ID_GENERATOR } from '../shared/shared.tokens.js';
 import { GetTicket } from '../ticketing/application/get-ticket.js';
 import { ListTickets } from '../ticketing/application/list-tickets.js';
+import { SearchTickets } from '../ticketing/application/search-tickets.js';
 import type { AgentDirectory } from '../ticketing/application/ports/agent.directory.js';
 import type { CompanyTagDirectory } from '../ticketing/application/ports/company-tag.directory.js';
 import type { CustomFieldFormDirectory } from '../ticketing/application/ports/custom-field-form.directory.js';
@@ -193,6 +194,7 @@ import { MCP_ACCESS_TOKENS, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REP
       provide: SearchTicketFacts,
       useFactory: (
         tickets: ListTickets,
+        search: SearchTickets,
         facts: TicketFactsReader,
         products: ProductRepository,
         companies: CompanyRepository,
@@ -202,6 +204,7 @@ import { MCP_ACCESS_TOKENS, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REP
       ) =>
         new SearchTicketFacts({
           tickets,
+          search, // ADR-0104 §6: the panel's text search, for a call with a text
           facts,
           products: { idOfPrefix: async (prefix) => (await products.findByPrefix(prefix)).map((product) => product.id) },
           companies: new RepositoryCompanyLookup(companies),
@@ -210,7 +213,7 @@ import { MCP_ACCESS_TOKENS, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REP
           data,
           logger: new NestAppLogger('Mcp'),
         }),
-      inject: [ListTickets, TICKET_FACTS_READER, PRODUCT_REPOSITORY, COMPANY_REPOSITORY, CONTACT_REPOSITORY, McpContentAccess, TICKET_DATA_READER],
+      inject: [ListTickets, SearchTickets, TICKET_FACTS_READER, PRODUCT_REPOSITORY, COMPANY_REPOSITORY, CONTACT_REPOSITORY, McpContentAccess, TICKET_DATA_READER],
     },
     {
       // ADR-0104 §5: the valid values of the ticket data filters of `search_tickets`, for `list_ticket_fields`.

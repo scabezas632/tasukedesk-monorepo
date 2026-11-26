@@ -48,4 +48,23 @@ export class McpContentAccess {
     }
     return wanted.filter((kind) => found.has(kind));
   }
+
+  /**
+   * ADR-0104 §6: the products, of these, where the client may receive `kind` and the product turned it on (the public messages `search_tickets` may match), in the
+   * order given and without repeats. None, asking no product, while the client may not receive it. Each product is asked once, `MCP_CONTENT_SWITCH_READS_AT_ONCE`
+   * at a time; one whose switches cannot be read counts as off (fail closed): the search then matches the fields of its tickets only.
+   */
+  async productsAllowing(client: McpClientId, productIds: readonly string[], kind: McpContentKind): Promise<readonly string[]> {
+    if (!(await this.clients.contentAllowed(client))[kind]) return [];
+    const products = [...new Set(productIds)];
+    const allowed: string[] = [];
+    for (let start = 0; start < products.length; start += MCP_CONTENT_SWITCH_READS_AT_ONCE) {
+      const batch = products.slice(start, start + MCP_CONTENT_SWITCH_READS_AT_ONCE);
+      const switches = await Promise.all(batch.map((productId) => this.products.contentOf(productId).catch((): McpContentFlags => NO_MCP_CONTENT)));
+      batch.forEach((productId, at) => {
+        if (switches[at]?.[kind] === true) allowed.push(productId);
+      });
+    }
+    return allowed;
+  }
 }

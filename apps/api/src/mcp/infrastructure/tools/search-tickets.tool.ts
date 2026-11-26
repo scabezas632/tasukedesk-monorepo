@@ -8,9 +8,11 @@ import { panelLink, ticketFactsOutput } from './tool-output.js';
 
 /**
  * The link «ver todo en el panel» (ADR-0077 §2): the agent's list, or «Asignados a mí» with `assignedToMe`, with the filters the panel's address can carry
- * (`status`, `priority`, `breached`, the product and the ticket data filters). The number is not one of them (the panel's `q` is its text search box, and this tool has no text), nor
- * is «SLA en riesgo», which the address does not express: the panel then shows more rows, never other ones. Neither are the company nor the contact (ADR-0121
- * §6): the link is the same whether they name anyone or not, so it says nothing of who exists, and the e-mail never reaches an address.
+ * (`status`, `priority`, `breached`, the product and the ticket data filters). The number is not one of them (the panel's `q` is its text search box), nor is «SLA en
+ * riesgo», which the address does not express: the panel then shows more rows, never other ones. Nor is the text (ADR-0104 §6): it is personal data, and an address
+ * ends up in proxies and access logs (ADR-0082 §5 keeps it in the body of a request), so the link opens the list with the filters and the panel's own box searches.
+ * Neither are the company nor the contact (ADR-0121 §6): the link is the same whether they name anyone or not, so it says nothing of who exists, and the
+ * e-mail never reaches an address.
  */
 function seeAllOf(args: SearchTicketsWithTicketDataToolArguments, view: TicketSearchView, panelUrl: string | undefined): string | null {
   const query: [string, string][] = [
@@ -34,7 +36,7 @@ export function searchTicketsTool(query: Pick<SearchTicketFacts, 'execute' | 'li
     name: 'search_tickets',
     title: 'Search tickets',
     description:
-      'Lists up to 10 support tickets the signed-in agent can see in Tasuke Desk, filtered only by closed filters: product (its ticket prefix, such as IBU), status categories, assigned to me, exact ticket number, priorities, breached SLA, SLA at risk, company (its id or its exact name) and the exact contact e-mail, to find the tickets of a customer you already know. Only when your organization and the product allow ticket data, and within one product, it also filters by exact tag names of the ticket or of its company and by custom field clauses, with the values list_ticket_fields lists. There is no text search and no partial match. Each row has the product, working subject, contact name and company, status, priority, topic, assignee, SLA badge and a link to the panel, plus a link to see them all in the panel. It never returns messages, internal notes, e-mail addresses, phone numbers or attachments.',
+      'Lists up to 10 support tickets the signed-in agent can see in Tasuke Desk, by closed filters: product (its ticket prefix, such as IBU), status categories, assigned to me, exact ticket number, priorities, breached SLA, SLA at risk, company (its id or its exact name) and the exact contact e-mail, to find the tickets of a customer you already know; and by text: words searched in the ticket number, the working subject and the contact name and, only in the products where your organization and the product allow the conversation, in the public messages, most relevant first. Internal notes and escalations are never searched. Only when your organization and the product allow ticket data, and within one product, it also filters by exact tag names of the ticket or of its company and by custom field clauses, with the values list_ticket_fields lists. It never says whether more tickets match than the rows it returns; the link opens the full list in the panel. Each row has the product, working subject, contact name and company, status, priority, topic, assignee, SLA badge and a link to the panel, plus a link to see them all in the panel. It never returns messages, internal notes, e-mail addresses, phone numbers or attachments.',
     input: searchTicketsWithTicketDataToolArgumentsSchema,
     output: searchTicketsToolResultSchema,
     narrowInput: searchTicketsToolArgumentsSchema,

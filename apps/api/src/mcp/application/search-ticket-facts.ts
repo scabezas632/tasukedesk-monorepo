@@ -5,19 +5,26 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { ListTicketsError, ListTicketsQuery, TicketListItem, TicketPage } from '../../ticketing/application/list-tickets.js';
+import type { TicketSearchRestriction } from '../../ticketing/application/ports/ticket-search.js';
+import type { SearchTicketsError, SearchTicketsQuery, TicketSearchPage } from '../../ticketing/application/search-tickets.js';
 import type { TicketDataCatalog, TicketDataReader, TicketDataTag } from '../../ticketing/application/ports/ticket-data.reader.js';
 import type { TicketFactsReader } from '../../ticketing/application/ports/ticket-facts.reader.js';
 import { CUSTOM_FIELD_FILTER_OPERATORS } from '../../ticketing/domain/ticket-custom-field-filter.js';
 import type { CustomFieldFilterOperator } from '../../ticketing/domain/ticket-custom-field-filter.js';
 import type { TicketPriority } from '../../ticketing/domain/ticket-vocabulary.js';
 import { InvalidTicketQueryError, TicketListNotAllowedError } from '../../ticketing/domain/ticketing.errors.js';
-import { MCP_TICKET_DATA_SCOPE } from '../domain/mcp-oauth-clients.js';
+import { MCP_CONVERSATION_SCOPE, MCP_TICKET_DATA_SCOPE } from '../domain/mcp-oauth-clients.js';
 import type { TicketFactsView } from './get-ticket-facts.js';
 import type { McpContentAccess } from './mcp-content-access.js';
 import type { McpCaller } from './mcp-caller.js';
 
 /** The closed filters of `search_tickets` (ADR-0077 §2), already parsed by the tool's schema. The product is named by its ticket prefix (decided 2026-11-09). */
 export interface TicketSearchFilters {
+  /**
+   * ADR-0104 §6: words to search, already trimmed and in NFC by the tool's schema (never with `number`). PERSONAL DATA (ADR-0082 §7): never logged, measured,
+   * kept or put in the link to the panel.
+   */
+  readonly text?: string | undefined;
   readonly product?: string | undefined;
   readonly statusCategories?: readonly StatusCategory[] | undefined;
   readonly assignedToMe?: boolean | undefined;
@@ -64,15 +71,20 @@ export interface SearchTicketFactsDeps {
   readonly companies: { idOf(idOrName: string): Promise<Option<string>> };
   /** ADR-0121 §6: the contact of the organization with that address, normalized as contact resolution does; no partial match. */
   readonly contacts: { idOfEmail(email: string): Promise<Option<string>> };
-  /** ADR-0104 §7: the two keys of the ticket data, read on every search that names one of its filters. */
-  readonly access: Pick<McpContentAccess, 'kindsFor' | 'kindsInAnyOf'>;
+  /**
+   * ADR-0082 §5, ADR-0104 §6: `SearchTickets`, the panel's text search, with the same scope as the list; for a search with a text, with the restriction of the
+   * MCP. Its signals of more matches (`truncated`, `nextCursor`) and of a fallback (`degraded`) never reach the answer.
+   */
+  readonly search: { execute(query: SearchTicketsQuery): Promise<Result<TicketSearchPage, SearchTicketsError>> };
+  /** ADR-0104 §7: the two keys of the ticket data, read on every search that names one of its filters, and of the conversation, read on every search with a text. */
+  readonly access: Pick<McpContentAccess, 'kindsFor' | 'kindsInAnyOf' | 'productsAllowing'>;
   /** ADR-0104 §6: the catalog the names and keys of the filters are resolved against. */
   readonly data: Pick<TicketDataReader, 'catalogOf'>;
   readonly logger: AppLogger;
 }
 
 /** What the list may refuse besides the actor: a search the tool's schema let through and the list did not take (a bug), so the tool answers an error. */
-export type SearchTicketFactsError = Exclude<ListTicketsError, TicketListNotAllowedError>;
+export type SearchTicketFactsError = Exclude<ListTicketsError | SearchTicketsError, TicketListNotAllowedError>;
 
 const NOTHING: TicketSearchView = { tickets: [], productId: null };
 
@@ -113,13 +125,15 @@ function ticketDataFiltersOf(filters: TicketSearchFilters, catalog: TicketDataCa
 const namesTicketData = (filters: TicketSearchFilters): boolean => MCP_TICKET_DATA_SEARCH_FILTERS.some((filter) => filters[filter] !== undefined);
 
 /**
- * The `search_tickets` tool of ADR-0077 §2 (`ListTickets`), as the agent who asks: «buscar» is filtering with closed filters, never text. The list decides
+ * The `search_tickets` tool of ADR-0077 §2 (`ListTickets`), as the agent who asks: closed filters and, since ADR-0104 §6, a text. The list (or the search) decides
  * what the agent may see, inside the query, so a ticket the agent may not see is simply not a row. A prefix that names no product, and one that names a
  * product the agent has no role in, answer exactly like a search with no matches, without asking the list: nothing says which products exist. A company or a
  * contact e-mail that names nobody answers the same empty list as one without tickets the agent may see (ADR-0121 §6). So does a
  * list that refuses the actor or its scope; any other refusal is returned, logged by its name only. At most `MCP_TOOL_ROWS` rows (the cap of the tool's
  * output schema too), in the panel's default order (`triage`), so the link «ver todo en el panel» opens on the same first rows. It writes nothing.
- * ADR-0104 §6: with the ticket data, tags and custom fields are exact filters too, never free text; the rows stay facts, without tags or fields.
+ * ADR-0104 §6: with the ticket data, tags and custom fields are exact filters too, never free text; the rows stay facts, without tags or fields. With a text, the
+ * search is the panel's text search (`SearchTickets`) with the same filters and the restriction of `restrictionOf`, most relevant first; the answer never says
+ * whether more tickets match than the rows it has (ADR-0104 §6: `truncated` would reveal volume outside the agent's scope), only the link to the panel.
  */
 export class SearchTicketFacts {
   constructor(private readonly deps: SearchTicketFactsDeps) {}
@@ -138,21 +152,21 @@ export class SearchTicketFacts {
     const ticketData = namesTicketData(filters) ? await this.ticketDataOf(query, productId) : {};
     if (ticketData === undefined) return Ok(NOTHING);
 
-    const listed = await this.deps.tickets.execute({
-      actor,
-      sort: 'triage',
-      limit: MCP_TOOL_ROWS,
+    const closed = {
       ...(productId === undefined ? {} : { productId }),
       ...(filters.statusCategories === undefined ? {} : { statusCategories: filters.statusCategories }),
       ...(filters.assignedToMe === true ? { assignees: ['me'] } : {}),
-      ...(filters.number === undefined ? {} : { number: filters.number }),
       ...(filters.priorities === undefined ? {} : { priorities: filters.priorities }),
       ...(filters.breached === true ? { breached: true } : {}),
       ...(filters.slaAtRisk === true ? { slaAtRisk: true } : {}),
       ...(companyId === undefined ? {} : { companyId }),
       ...(contactId === undefined ? {} : { contactId }),
       ...ticketData,
-    });
+    };
+    const listed =
+      filters.text === undefined
+        ? await this.deps.tickets.execute({ actor, sort: 'triage', limit: MCP_TOOL_ROWS, ...closed, ...(filters.number === undefined ? {} : { number: filters.number }) })
+        : await this.deps.search.execute({ actor, text: filters.text, limit: MCP_TOOL_ROWS, ...closed, restriction: await this.restrictionOf(query, productId) });
     if (listed.isErr()) {
       const refused = listed.unwrapErr();
       if (refused instanceof TicketListNotAllowedError) return Ok(NOTHING);
@@ -179,6 +193,20 @@ export class SearchTicketFacts {
     if (caller.scopes !== undefined && !caller.scopes.includes(MCP_TICKET_DATA_SCOPE)) return undefined;
     if (!(await this.deps.access.kindsFor(caller.client, productId)).includes('ticketData')) return undefined;
     return ticketDataFiltersOf(caller.filters, await this.deps.data.catalogOf(productId));
+  }
+
+  /**
+   * ADR-0104 §6: what a search with a text may match besides the number, the working subject and the name of the contact (always): the PUBLIC messages of the
+   * products searched (the one asked, or every product the agent holds a role in) where the client may receive the conversation and the product turned it on
+   * (read now), and, through OAuth, only with `mcp:conversation` (Slackbot has no scopes). Never internal notes, whatever is allowed: the restriction has no way
+   * to ask for them. A product the agent sees without a role in it (a tenant administrator) has its tickets searched by their fields only.
+   */
+  private async restrictionOf(caller: McpCaller, productId: string | undefined): Promise<TicketSearchRestriction> {
+    const { actor } = caller;
+    const searched = productId === undefined ? (actor.type === 'AGENT' ? actor.memberships.map((membership) => membership.productId) : []) : [productId];
+    const mayRead = caller.scopes === undefined || caller.scopes.includes(MCP_CONVERSATION_SCOPE);
+    const productIds = mayRead && searched.length > 0 ? await this.deps.access.productsAllowing(caller.client, searched, 'conversation') : [];
+    return { messages: { visibility: 'PUBLIC', productIds } };
   }
 
   /**
