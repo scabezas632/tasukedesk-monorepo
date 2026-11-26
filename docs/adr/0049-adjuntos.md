@@ -47,8 +47,8 @@ la salida, el panel no deja enviar.
 
 ### 3. Tipos permitidos
 - **Lista de permitidos**, no de prohibidos: imágenes (`png`, `jpeg`, `gif`, `webp`, `heic`), PDF, texto (`txt`,
-  `csv`, `log`), documentos de Office y OpenDocument sin macros (`docx`, `xlsx`, `pptx`, `odt`, `ods`, `odp`) y correo
-  adjunto (`eml`). La instalación puede agregar tipos (por ejemplo `zip`), bajo su responsabilidad.
+  `csv`, `log`), documentos de Office y OpenDocument sin macros (`docx`, `xlsx`, `pptx`, `odt`, `ods`, `odp`), correo
+  adjunto (`eml`) y video (`webm`, `mp4`; ADR-0123). La instalación puede agregar tipos (por ejemplo `zip`), bajo su responsabilidad.
 - Siempre prohibidos, aunque la instalación los agregue: ejecutables y scripts (`exe`, `msi`, `bat`, `cmd`, `com`,
   `scr`, `ps1`, `vbs`, `js`, `jar`, `apk`, `dmg`, `sh`), documentos con macros (`docm`, `xlsm`, `pptm`), `html` y `svg`
   (pueden ejecutar código en un navegador).

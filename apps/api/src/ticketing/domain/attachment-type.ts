@@ -20,12 +20,14 @@ export const AttachmentType = {
   ODS: 'ods',
   ODP: 'odp',
   EML: 'eml',
+  WEBM: 'webm',
+  MP4: 'mp4',
   ZIP: 'zip',
 } as const;
 export type AttachmentType = (typeof AttachmentType)[keyof typeof AttachmentType];
 export const ATTACHMENT_TYPES: readonly AttachmentType[] = Object.freeze(Object.values(AttachmentType));
 
-/** The allowlist of every installation (ADR-0049 §3): images, PDF, text, Office and OpenDocument without macros, and attached e-mail. */
+/** The allowlist of every installation (ADR-0049 §3): images, PDF, text, Office and OpenDocument without macros, attached e-mail, and webm and mp4 videos (ADR-0123 §4). */
 export const DEFAULT_ATTACHMENT_TYPES: readonly AttachmentType[] = Object.freeze(ATTACHMENT_TYPES.filter((type) => type !== AttachmentType.ZIP));
 
 /** What an installation may add to the allowlist, under its own responsibility. */
@@ -50,11 +52,19 @@ export const MEDIA_TYPE_OF: Readonly<Record<AttachmentType, string>> = Object.fr
   ods: 'application/vnd.oasis.opendocument.spreadsheet',
   odp: 'application/vnd.oasis.opendocument.presentation',
   eml: 'message/rfc822',
+  webm: 'video/webm',
+  mp4: 'video/mp4',
   zip: 'application/zip',
 });
 
 /** The raster images a browser shows: the only ones the panel previews inline (ADR-0049 §4). HEIC is kept as a file (few browsers draw it). */
 export const INLINE_ATTACHMENT_TYPES: readonly AttachmentType[] = Object.freeze([AttachmentType.PNG, AttachmentType.JPEG, AttachmentType.GIF, AttachmentType.WEBP]);
+
+/**
+ * The videos the panel and the widget play in the page (ADR-0123 §5): from a blob of the whole download, never served inline, so they stay apart from the inline
+ * images above (a markdown body, a signature or a canned response never shows one).
+ */
+export const PLAYABLE_ATTACHMENT_TYPES: readonly AttachmentType[] = Object.freeze([AttachmentType.WEBM, AttachmentType.MP4]);
 
 /** The extensions a file of each type may carry: a name that says another type is refused (ADR-0049 §3). */
 export const ATTACHMENT_EXTENSIONS: Readonly<Record<AttachmentType, readonly string[]>> = {
@@ -74,6 +84,8 @@ export const ATTACHMENT_EXTENSIONS: Readonly<Record<AttachmentType, readonly str
   ods: ['ods'],
   odp: ['odp'],
   eml: ['eml'],
+  webm: ['webm'],
+  mp4: ['mp4', 'm4v'],
   zip: ['zip'],
 };
 

@@ -14,6 +14,10 @@ export const MAX_OUTBOUND_MESSAGE_BYTES = 18 * 1024 * 1024;
 const PREVIEWABLE = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 export const isPreviewable = (attachment: Pick<Attachment, 'contentType' | 'scanStatus' | 'copying'>): boolean => PREVIEWABLE.has(attachment.contentType) && isDownloadable(attachment);
 
+/** The videos the API takes (ADR-0123 §4): played in the page from a blob of the whole download (ADR-0123 §5), never as a preview. */
+const PLAYABLE = new Set(['video/webm', 'video/mp4']);
+export const isPlayable = (attachment: Pick<Attachment, 'contentType' | 'scanStatus' | 'copying'>): boolean => PLAYABLE.has(attachment.contentType) && isDownloadable(attachment);
+
 /** ADR-0049 §5: a file the scanner holds back is shown blocked, never offered; nor is one whose bytes are still being copied to a moved ticket (ADR-0095 section 4). */
 export const isDownloadable = (attachment: Pick<Attachment, 'scanStatus' | 'copying'>): boolean => attachment.copying !== true && attachment.scanStatus !== 'PENDING' && attachment.scanStatus !== 'INFECTED';
 

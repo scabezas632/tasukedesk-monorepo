@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FILES } from '../../../../test/support/files.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
-import { AttachmentType, classifyAttachment, DEFAULT_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
+import { AttachmentType, classifyAttachment, DEFAULT_ATTACHMENT_TYPES, INLINE_ATTACHMENT_TYPES, MEDIA_TYPE_OF, PLAYABLE_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
 import { AttachmentTypeNotAllowedError } from '../../domain/ticketing.errors.js';
 import { sniffAttachment } from '../sniff-attachment.js';
 
@@ -78,5 +78,70 @@ describe('the type of an attachment, by its content (ADR-0049 §3)', () => {
 
   it('never trusts a zip it cannot read', () => {
     expect(reasonOf(FILES.docx.subarray(0, FILES.docx.length - 30), 'contrato.docx')).toBe('NOT_ALLOWED');
+  });
+});
+
+/** The EBML header of a Matroska family file (`1A 45 DF A3`) with this `DocType`, then the start of its segment: what a browser's MediaRecorder writes first. */
+const ebml = (docType: string): Buffer => {
+  const element = (id: number[], data: Buffer): Buffer => Buffer.concat([Buffer.from(id), Buffer.from([0x80 | data.length]), data]);
+  const header = Buffer.concat([
+    element([0x42, 0x86], Buffer.from([1])), // EBMLVersion
+    element([0x42, 0xf7], Buffer.from([1])), // EBMLReadVersion
+    element([0x42, 0xf2], Buffer.from([4])), // EBMLMaxIDLength
+    element([0x42, 0xf3], Buffer.from([8])), // EBMLMaxSizeLength
+    element([0x42, 0x82], Buffer.from(docType)), // DocType
+    element([0x42, 0x87], Buffer.from([4])), // DocTypeVersion
+    element([0x42, 0x85], Buffer.from([2])), // DocTypeReadVersion
+  ]);
+  return Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x80 | header.length]), header, Buffer.from([0x18, 0x53, 0x80, 0x67, 0x01, 0xff]), Buffer.from('fake clusters')]);
+};
+
+/** An ISO-BMFF file: its `ftyp` box with these brands, then a media box. */
+const ftyp = (major: string, ...compatible: string[]): Buffer => {
+  const body = Buffer.concat([Buffer.from('ftyp'), Buffer.from(major), Buffer.from([0, 0, 2, 0]), ...compatible.map((brand) => Buffer.from(brand))]);
+  const size = Buffer.alloc(4);
+  size.writeUInt32BE(body.length + 4);
+  return Buffer.concat([size, body, Buffer.from([0, 0, 0, 0x10]), Buffer.from('mdat'), Buffer.from('fake samples')]);
+};
+
+describe('a video attachment, by its content (ADR-0123 §4)', () => {
+  it.each<[string, Buffer, string, AttachmentType]>([
+    ['a webm recording', ebml('webm'), 'grabacion-de-pantalla.webm', AttachmentType.WEBM],
+    ['an mp4 of the isom brand', ftyp('isom', 'isom', 'iso2', 'avc1', 'mp41'), 'clip.mp4', AttachmentType.MP4],
+    ['an mp4 of the mp42 brand', ftyp('mp42', 'mp42', 'isom'), 'Clip.MP4', AttachmentType.MP4],
+    ['an mp4 named m4v', ftyp('mp41', 'mp41'), 'clip.m4v', AttachmentType.MP4],
+    ['an mp4 of another major brand that lists an ISO one', ftyp('M4V ', 'M4V ', 'mp42', 'isom'), 'clip.mp4', AttachmentType.MP4],
+    ['a DASH mp4', ftyp('dash', 'iso6', 'mp41'), 'clip.mp4', AttachmentType.MP4],
+    ['a HEIC photo that also lists an ISO brand', ftyp('heic', 'mif1', 'heic', 'isom'), 'IMG_0002.heic', AttachmentType.HEIC],
+  ])('accepts %s', (_, bytes, filename, type) => {
+    expect(expectOk(typeOf(bytes, filename))).toBe(type);
+  });
+
+  it.each<[string, Buffer, string]>([
+    ['a Matroska video that is not webm', ebml('matroska'), 'video.webm'],
+    ['an EBML header without a DocType', Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x84, 0x42, 0x86, 0x81, 0x01]), Buffer.from('rest')]), 'video.webm'],
+    ['an EBML header cut short', ebml('webm').subarray(0, 12), 'video.webm'],
+    ['a QuickTime movie', ftyp('qt  ', 'qt  '), 'clip.mov'],
+    ['a QuickTime movie named as an mp4', ftyp('qt  ', 'qt  '), 'clip.mp4'],
+    ['an ISO-BMFF file of no video brand', ftyp('3gp4', '3gp4'), 'clip.mp4'],
+    ['an image that lists HEIF only after its major brand', ftyp('avif', 'mif1', 'isom'), 'photo.mp4'],
+  ])('refuses %s (NOT_ALLOWED)', (_, bytes, filename) => {
+    expect(reasonOf(bytes, filename)).toBe('NOT_ALLOWED');
+  });
+
+  it.each<[string, Buffer, string]>([
+    ['a webm named as an mp4', ebml('webm'), 'clip.mp4'],
+    ['an mp4 named as a webm', ftyp('isom', 'isom'), 'clip.webm'],
+    ['an mp4 named as a picture', ftyp('isom', 'isom'), 'clip.png'],
+  ])('refuses %s, whose name says another type (MISMATCH)', (_, bytes, filename) => {
+    expect(reasonOf(bytes, filename)).toBe('MISMATCH');
+  });
+
+  it('allows both in every channel, served as video, and plays them apart from the inline images', () => {
+    expect(DEFAULT_ATTACHMENT_TYPES).toEqual(expect.arrayContaining([AttachmentType.WEBM, AttachmentType.MP4]));
+    expect(MEDIA_TYPE_OF.webm).toBe('video/webm');
+    expect(MEDIA_TYPE_OF.mp4).toBe('video/mp4');
+    expect(PLAYABLE_ATTACHMENT_TYPES).toEqual([AttachmentType.WEBM, AttachmentType.MP4]);
+    expect(INLINE_ATTACHMENT_TYPES).toEqual([AttachmentType.PNG, AttachmentType.JPEG, AttachmentType.GIF, AttachmentType.WEBP]);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { attachmentUrl, downloadAttachment, formatBytes, isDownloadable, isExpired, isPreviewable, MAX_FILE_BYTES, MAX_FILES, refusalOf } from '../attachments';
+import { attachmentUrl, downloadAttachment, formatBytes, isDownloadable, isExpired, isPlayable, isPreviewable, MAX_FILE_BYTES, MAX_FILES, refusalOf } from '../attachments';
 
 describe('attachments in the panel (ADR-0049)', () => {
   it('previews only the raster images the API shows inline, and only when they may be downloaded', () => {
@@ -8,6 +8,16 @@ describe('attachments in the panel (ADR-0049)', () => {
     expect(isPreviewable({ contentType: 'application/pdf', scanStatus: 'CLEAN' })).toBe(false);
     expect(isPreviewable({ contentType: 'image/png', scanStatus: 'INFECTED' })).toBe(false);
     expect(isDownloadable({ scanStatus: 'PENDING' })).toBe(false);
+  });
+
+  it('plays only the webm and mp4 videos, apart from the previews, and only when they may be downloaded (ADR-0123 §5)', () => {
+    expect(isPlayable({ contentType: 'video/webm', scanStatus: 'NOT_SCANNED' })).toBe(true);
+    expect(isPlayable({ contentType: 'video/mp4', scanStatus: 'CLEAN' })).toBe(true);
+    expect(isPlayable({ contentType: 'video/quicktime', scanStatus: 'CLEAN' })).toBe(false);
+    expect(isPlayable({ contentType: 'image/png', scanStatus: 'CLEAN' })).toBe(false);
+    expect(isPlayable({ contentType: 'video/mp4', scanStatus: 'INFECTED' })).toBe(false);
+    expect(isPlayable({ contentType: 'video/webm', scanStatus: 'CLEAN', copying: true })).toBe(false);
+    expect(isPreviewable({ contentType: 'video/mp4', scanStatus: 'CLEAN' })).toBe(false);
   });
 
   it('offers no file whose bytes are still being copied to a moved ticket (ADR-0095 section 4)', () => {

@@ -12,7 +12,7 @@ export const CUSTOMER_ATTACHMENT_RULES = Object.freeze({
   /** The files of one message, together. */
   maxMessageBytes: 25 * 1024 * 1024,
   /** The extensions a file may have, lower case and without the dot. */
-  extensions: Object.freeze(['png', 'jpg', 'jpeg', 'jpe', 'jfif', 'gif', 'webp', 'heic', 'heif', 'pdf', 'txt', 'text', 'csv', 'log', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'eml'] as const),
+  extensions: Object.freeze(['png', 'jpg', 'jpeg', 'jpe', 'jfif', 'gif', 'webp', 'heic', 'heif', 'pdf', 'txt', 'text', 'csv', 'log', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'eml', 'webm', 'mp4', 'm4v'] as const),
 });
 
 /**

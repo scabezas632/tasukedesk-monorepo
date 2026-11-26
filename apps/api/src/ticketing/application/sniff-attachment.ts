@@ -11,9 +11,13 @@ const ascii = (bytes: Uint8Array, from: number, to: number): string => String.fr
 
 /** The brands of an ISO-BMFF `ftyp` box that are HEIF/HEIC images. */
 const HEIF_BRANDS = new Set(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'msf1']);
+/** The ISO video brands of an `ftyp` box that make an mp4 (ADR-0123 §4); QuickTime (`qt  `) is not one. */
+const MP4_BRANDS = new Set(['isom', 'iso2', 'iso3', 'iso4', 'iso5', 'iso6', 'mp41', 'mp42', 'avc1', 'dash']);
+/** How far the header of a Matroska family file is read for its `DocType`: a recorder writes it in the first few dozen bytes. */
+const EBML_HEADER_LIMIT = 64;
 
 /**
- * What a file is, by its bytes only (ADR-0049 §3): the signature of an image or a PDF, the parts of an Office or OpenDocument file, or UTF-8 text. Anything
+ * What a file is, by its bytes only (ADR-0049 §3): the signature of an image, a video (ADR-0123 §4) or a PDF, the parts of an Office or OpenDocument file, or UTF-8 text. Anything
  * that runs is `DENIED` (executables of Windows, Linux and macOS, installers, Java and Android archives, Office documents with macros, scripts with a `#!`,
  * HTML and SVG); anything else not recognized is `UNKNOWN`. Never the name and never the type the browser declared: `classifyAttachment` checks the name
  * against this.
@@ -23,11 +27,65 @@ export function sniffAttachment(bytes: Uint8Array): SniffedContent {
   if (startsWith(bytes, [0xff, 0xd8, 0xff])) return TYPE(AttachmentType.JPEG);
   if (ascii(bytes, 0, 6) === 'GIF87a' || ascii(bytes, 0, 6) === 'GIF89a') return TYPE(AttachmentType.GIF);
   if (ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 12) === 'WEBP') return TYPE(AttachmentType.WEBP);
-  if (ascii(bytes, 4, 8) === 'ftyp') return HEIF_BRANDS.has(ascii(bytes, 8, 12)) ? TYPE(AttachmentType.HEIC) : UNKNOWN;
+  if (ascii(bytes, 4, 8) === 'ftyp') return sniffFtyp(bytes);
+  if (startsWith(bytes, [0x1a, 0x45, 0xdf, 0xa3])) return sniffEbml(bytes);
   if (ascii(bytes, 0, 5) === '%PDF-') return TYPE(AttachmentType.PDF);
   if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04]) || startsWith(bytes, [0x50, 0x4b, 0x05, 0x06])) return sniffZip(bytes);
   if (isExecutable(bytes)) return DENIED;
   return sniffText(bytes);
+}
+
+/**
+ * An ISO-BMFF file by the brands of its `ftyp` box: HEIC when its major brand is HEIF (as before ADR-0123), mp4 when its major or a compatible brand is an ISO
+ * video one, and nothing else. A file that lists a HEIF brand among its compatible ones is an image of another kind (AVIF), never an mp4; QuickTime is refused.
+ */
+function sniffFtyp(bytes: Uint8Array): SniffedContent {
+  const major = ascii(bytes, 8, 12);
+  if (HEIF_BRANDS.has(major)) return TYPE(AttachmentType.HEIC);
+  if (major === 'qt  ') return UNKNOWN;
+  const boxSize = bytes.length >= 4 ? new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0) : 0;
+  const compatible: string[] = [];
+  for (let at = 16; at + 4 <= Math.min(boxSize, bytes.length, 16 + 4 * 64); at += 4) compatible.push(ascii(bytes, at, at + 4));
+  if (compatible.some((brand) => HEIF_BRANDS.has(brand))) return UNKNOWN;
+  return MP4_BRANDS.has(major) || compatible.some((brand) => MP4_BRANDS.has(brand)) ? TYPE(AttachmentType.MP4) : UNKNOWN;
+}
+
+/** An EBML variable-length integer at `at`: its length in bytes and its value without the length marker; `undefined` when it does not fit before `end`. */
+function ebmlNumber(bytes: Uint8Array, at: number, end: number): { readonly length: number; readonly value: number } | undefined {
+  const first = bytes[at];
+  if (at >= end || first === undefined || first === 0) return undefined;
+  const length = Math.clz32(first) - 23; // 1 for 1xxxxxxx ... 8 for 00000001
+  if (at + length > end) return undefined;
+  let value = first & (0xff >> length);
+  for (let i = 1; i < length; i += 1) value = value * 256 + (bytes[at + i] ?? 0);
+  return { length, value };
+}
+
+/**
+ * A Matroska family file by the `DocType` of its EBML header (ADR-0123 §4): webm, or nothing (a Matroska that is not webm stays refused). The header is walked
+ * element by element, never past its own size nor past its first bytes.
+ */
+function sniffEbml(bytes: Uint8Array): SniffedContent {
+  const limit = Math.min(bytes.length, EBML_HEADER_LIMIT);
+  const headerSize = ebmlNumber(bytes, 4, limit);
+  if (headerSize === undefined) return UNKNOWN;
+  const end = Math.min(limit, 4 + headerSize.length + headerSize.value);
+  let at = 4 + headerSize.length;
+  while (at < end) {
+    const id = ebmlNumber(bytes, at, end);
+    if (id === undefined || id.length > 4) return UNKNOWN;
+    const size = ebmlNumber(bytes, at + id.length, end);
+    if (size === undefined) return UNKNOWN;
+    const data = at + id.length + size.length;
+    if (bytes[at] === 0x42 && bytes[at + 1] === 0x82 && id.length === 2) {
+      let to = data + size.value;
+      if (to > end) return UNKNOWN;
+      while (to > data && bytes[to - 1] === 0) to -= 1; // a string of EBML may be padded with NUL
+      return ascii(bytes, data, to) === 'webm' ? TYPE(AttachmentType.WEBM) : UNKNOWN;
+    }
+    at = data + size.value;
+  }
+  return UNKNOWN;
 }
 
 function isExecutable(bytes: Uint8Array): boolean {
