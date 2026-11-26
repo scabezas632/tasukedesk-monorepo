@@ -41,12 +41,15 @@ import type { AttachmentsConfig } from './infrastructure/attachments/attachments
 import { attachmentStoreOf } from './infrastructure/attachments/attachment-store.factory.js';
 import { NoOpMalwareScanner } from './infrastructure/attachments/no-op-malware.scanner.js';
 import { PurgePendingAttachmentsTaskHandler } from './infrastructure/attachments/purge-pending-attachments.task-handler.js';
+import { MongoMessageProductStamper } from './infrastructure/persistence/mongo-message-product-stamper.js';
+import { RestampMessageProductsTaskHandler } from './infrastructure/persistence/restamp-message-products.task-handler.js';
 import { AttachmentSchema } from './infrastructure/persistence/attachment.schema.js';
 import type { AttachmentDoc } from './infrastructure/persistence/attachment.schema.js';
 import { MongoAttachmentRepository } from './infrastructure/persistence/mongo-attachment.repository.js';
 import { AttachmentsController } from './infrastructure/http/attachments.controller.js';
 import { AttachmentUploadInterceptor } from './infrastructure/http/attachment-upload.interceptor.js';
 import { PurgePendingAttachments } from './application/pending-attachments-purge.js';
+import { RestampMessageProducts } from './application/restamp-message-products.js';
 import { CopyMovedAttachments } from './application/copy-moved-attachments.js';
 import { CopyMovedAttachmentsTaskHandler } from './infrastructure/attachments/copy-moved-attachments.task-handler.js';
 import { UploadAttachment } from './application/upload-attachment.js';
@@ -286,6 +289,7 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     @Inject(DeliverReply) private readonly deliver: DeliverReply,
     @Inject(ApplyReplyDeliveredEffects) private readonly effects: ApplyReplyDeliveredEffects,
     @Inject(PurgePendingAttachments) private readonly purge: PurgePendingAttachments,
+    @Inject(RestampMessageProducts) private readonly restamp: RestampMessageProducts,
     @Inject(ExpireAttachments) private readonly expiry: ExpireAttachments,
     @Inject(CopyMovedAttachments) private readonly copyMoved: CopyMovedAttachments,
     @Inject(SendSystemNotice) private readonly notices: SendSystemNotice,
@@ -312,6 +316,8 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     this.tasks.register(new DeliverReplyTaskHandler(this.deliver));
     this.events.register(new ReplyDeliveredHandler(this.effects));
     this.tasks.register(new PurgePendingAttachmentsTaskHandler(this.purge));
+    // ADR-0104 §6: the messages a replica of the previous version wrote without their product during the rolling update, stamped later.
+    this.tasks.register(new RestampMessageProductsTaskHandler(this.restamp));
     // ADR-0072 §7, §10: the daily expiry of the files whose retention ran out, brought forward when the retention is saved.
     this.tasks.register(new ExpireAttachmentsTaskHandler(this.expiry));
     this.events.register(new AttachmentRetentionConfiguredHandler(this.scheduler));
@@ -504,6 +510,16 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
           maxPendingPerContact: uploads.maxPendingPerContact,
         }),
       inject: [ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, MALWARE_SCANNER, SCHEDULER, DOMAIN_CONTEXT_FACTORY, attachmentsConfig.KEY, CUSTOMER_UPLOAD_RATE_LIMITER, customerUploadsConfig.KEY],
+    },
+    {
+      provide: RestampMessageProducts,
+      useFactory: (messages: Model<MessageDoc>, tickets: Model<TicketDoc>, tenants: TenantContext, clock: Clock) =>
+        new RestampMessageProducts({
+          stamper: new MongoMessageProductStamper(new TenantScopedCollection(messages, tenants), new TenantScopedCollection(tickets, tenants)),
+          clock,
+          logger: new NestAppLogger(RestampMessageProducts.name),
+        }),
+      inject: [MESSAGE_MODEL, TICKET_MODEL, TENANT_CONTEXT, CLOCK],
     },
     {
       provide: PurgePendingAttachments,

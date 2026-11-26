@@ -129,9 +129,11 @@ en el panel (en los dos modos de instalación) y elige «Atlas Search»:
   organización que ya tenía Atlas Search elegido ve «Hay una versión nueva del índice de búsqueda» y sus búsquedas usan
   los índices de texto (motivo `outdated`) hasta que alguien pulsa **Reintentar**. La misma versión trae la migración
   `2026-11-26-001-message-product-id`, que copia en cada mensaje el producto de su ticket, por páginas de 500 y sin
-  reescribir la colección de una vez; se puede repetir sin efecto. Mientras corre, y para los mensajes que escriba una
-  réplica de la versión anterior durante una actualización gradual, la búsqueda de los asistentes no encuentra por el
-  texto de esos mensajes (la del panel no cambia). Conviene decirlo en las notas de la versión.
+  reescribir la colección de una vez; se puede repetir sin efecto. Mientras corre, la búsqueda de los asistentes no
+  encuentra por el texto de esos mensajes (la del panel no cambia). Los mensajes que escriba una réplica de la versión
+  anterior durante una actualización gradual los completa después la tarea programada
+  `ticketing.restamp-message-products`, que la migración deja en cada organización: corre cada hora durante un día y
+  luego termina. Conviene decirlo en las notas de la versión.
 - Si el panel dice que no pudo saber cómo va el índice (o si el servidor tiene Atlas Search), el cambio ya quedó
   guardado: basta con volver a abrir la página en unos minutos.
 - Volver a «Índices de texto de MongoDB» es inmediato y no borra el índice de Atlas. Un cambio de motor queda en el

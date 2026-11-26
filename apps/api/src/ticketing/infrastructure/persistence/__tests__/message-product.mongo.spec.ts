@@ -152,6 +152,6 @@ describe('the product of a message (ADR-0104 §6)', () => {
     expectOk(classified.triage({ productId: OTHER_PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 1 }, ctx()));
     expectOk(await ticketRepository.save(classified));
     expect((await messages.collection.findOne({ _id: foreign._id } as never))?.['productId']).toBeUndefined();
-    expect(await inTenant(OTHER_TENANT_ID, () => messages.collection.countDocuments({ productId: { $exists: true } } as never))).toBe(0);
+    expect(await inTenant(OTHER_TENANT_ID, () => messages.collection.countDocuments({ productId: { $exists: true } }))).toBe(0);
   });
 });

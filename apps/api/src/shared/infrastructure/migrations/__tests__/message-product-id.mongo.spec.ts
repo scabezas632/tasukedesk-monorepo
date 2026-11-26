@@ -33,7 +33,7 @@ describe('migration 2026-11-26-001-message-product-id', () => {
     await database.close();
   });
   beforeEach(async () => {
-    await Promise.all([db.collection('messages').deleteMany({}), db.collection('tickets').deleteMany({})]);
+    await Promise.all([db.collection('messages').deleteMany({}), db.collection('tickets').deleteMany({}), db.collection('scheduled_tasks').deleteMany({})]);
   });
 
   const productOf = async (id: mongo.UUID): Promise<unknown> => (await db.collection('messages').findOne({ _id: id } as never))?.['productId'];
@@ -92,5 +92,31 @@ describe('migration 2026-11-26-001-message-product-id', () => {
     await db.collection('messages').insertOne(message as never);
     await messageProductId.up(db);
     expect(await db.collection('messages').findOne({ _id: message._id } as never)).toEqual({ ...message, productId: PRODUCT });
+  });
+
+  const followUps = () => db.collection('scheduled_tasks').find({ type: 'ticketing.restamp-message-products' } as never).sort({ tenantId: 1 }).toArray();
+
+  it('schedules, for each organization of the location, the later stamping of what a replica of the previous version writes meanwhile', async () => {
+    const before = Date.now();
+    await messageProductId.up(db, { tenantIds: [TENANT, OTHER_TENANT] });
+    const tasks = await followUps();
+    expect(tasks.map((task): unknown => task['tenantId'])).toEqual([TENANT, OTHER_TENANT]);
+    for (const task of tasks) {
+      expect(task).toMatchObject({ status: 'PENDING', attempts: 0, dedupeKey: 'ticketing.restamp-message-products', claimedBy: null, leaseUntil: null, lastError: null, finishedAt: null });
+      const runAt = (task['runAt'] as Date).getTime();
+      expect(runAt).toBeGreaterThanOrEqual(before + 3_600_000);
+      expect(new Date(String((task['payload'] as { until: string }).until)).getTime() - runAt).toBe(23 * 3_600_000);
+    }
+  });
+
+  it('never schedules a second follow-up where one is active, when it runs again', async () => {
+    await messageProductId.up(db, { tenantIds: [TENANT] });
+    await messageProductId.up(db, { tenantIds: [TENANT] });
+    expect(await followUps()).toHaveLength(1);
+  });
+
+  it('schedules nothing on a location without organizations', async () => {
+    await messageProductId.up(db, { tenantIds: [] });
+    expect(await followUps()).toEqual([]);
   });
 });
