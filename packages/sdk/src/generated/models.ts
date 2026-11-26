@@ -4503,6 +4503,41 @@ export interface LinearConnectionState {
   connection: LinearConnection | null;
 }
 
+/**
+ * @pattern ^[A-Za-z0-9-]{1,64}$
+ */
+export type LinearId = string;
+
+export interface LinearProject {
+  id: LinearId;
+  name: string;
+}
+
+export interface LinearProjectList {
+  projects: LinearProject[];
+}
+
+export interface LinearTeam {
+  id: LinearId;
+  key: string;
+  name: string;
+}
+
+export interface LinearTeamList {
+  teams: LinearTeam[];
+}
+
+export interface LinearWorkflowState {
+  id: LinearId;
+  name: string;
+  position: number;
+  type: string;
+}
+
+export interface LinearWorkflowStateList {
+  states: LinearWorkflowState[];
+}
+
 export interface LinkContactCompanyRequest {
   /**
      * @nullable

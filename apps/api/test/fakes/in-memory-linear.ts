@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import type { LinearAccess, LinearAccessError, LinearAccessTokens } from '../../src/linear/application/linear-access-tokens.js';
+import type { LinearDirectory, LinearLookup, LinearProject, LinearTeam, LinearWorkflowState } from '../../src/linear/application/ports/linear-directory.js';
 import type { LinearConnectionAttempt, LinearConnectionAttemptStore, LinearConnectionSecrets } from '../../src/linear/application/ports/linear-connection-attempts.js';
 import type { LinearAuthorizer, LinearCodeExchange, LinearTokenRefresh, LinearWorkspaceRead } from '../../src/linear/application/ports/linear-oauth.js';
 import { LINEAR_CONNECTION_AGGREGATE, LinearConnection } from '../../src/linear/domain/linear-connection.js';
@@ -8,6 +10,7 @@ import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
 import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
 import type { Option, Result } from '../../src/shared/kernel/result.js';
+import type { TenantId } from '../../src/shared/kernel/tenant-id.js';
 import { TenantRows } from '../in-memory/tenant-rows.js';
 
 /** Same contract as the Mongo repository: one connection per organization, written and deleted conditionally on its version. */
@@ -138,5 +141,49 @@ export class FakeLinearAuthorizer implements LinearAuthorizer {
   revoke(token: string, hint: 'access_token' | 'refresh_token'): Promise<boolean> {
     this.revoked.push({ token, hint });
     return Promise.resolve(this.revokeAnswer);
+  }
+}
+
+/** The access tokens of the organization's connection, as the test says: a token of the workspace, or the error. */
+export class FakeLinearAccessTokens implements LinearAccessTokens {
+  answer: Result<LinearAccess, LinearAccessError> = Ok({ accessToken: 'access-1', appActorId: 'app-user-1', workspaceId: '8f3c1c1e-0d5b-4c43-9a4e-6f1f2c3d4e5f' });
+  readonly asked: TenantId[] = [];
+
+  accessToken(tenantId: TenantId): Promise<Result<LinearAccess, LinearAccessError>> {
+    this.asked.push(tenantId);
+    return Promise.resolve(this.answer);
+  }
+}
+
+/** A Linear workspace's teams, projects and workflow states as the test says, and which lookups were made with which token. */
+export class FakeLinearDirectory implements LinearDirectory {
+  teamsAnswer: LinearLookup<LinearTeam> = { kind: 'OK', items: [] };
+  readonly projects = new Map<string, LinearLookup<LinearProject>>();
+  readonly states = new Map<string, LinearLookup<LinearWorkflowState>>();
+  readonly lookups: Array<{ kind: 'teams' | 'projects' | 'states'; accessToken: string; teamId?: string }> = [];
+
+  /** The workspace has these teams, each with its projects and states. */
+  withTeams(teams: ReadonlyArray<LinearTeam & { readonly projects?: readonly LinearProject[]; readonly states?: readonly LinearWorkflowState[] }>): this {
+    this.teamsAnswer = { kind: 'OK', items: teams.map(({ id, name, key }) => ({ id, name, key })) };
+    for (const team of teams) {
+      this.projects.set(team.id, { kind: 'OK', items: team.projects ?? [] });
+      this.states.set(team.id, { kind: 'OK', items: team.states ?? [] });
+    }
+    return this;
+  }
+
+  teams(accessToken: string): Promise<LinearLookup<LinearTeam>> {
+    this.lookups.push({ kind: 'teams', accessToken });
+    return Promise.resolve(this.teamsAnswer);
+  }
+
+  projectsOf(accessToken: string, teamId: string): Promise<LinearLookup<LinearProject>> {
+    this.lookups.push({ kind: 'projects', accessToken, teamId });
+    return Promise.resolve(this.projects.get(teamId) ?? { kind: 'OK', items: [] });
+  }
+
+  statesOf(accessToken: string, teamId: string): Promise<LinearLookup<LinearWorkflowState>> {
+    this.lookups.push({ kind: 'states', accessToken, teamId });
+    return Promise.resolve(this.states.get(teamId) ?? { kind: 'OK', items: [] });
   }
 }

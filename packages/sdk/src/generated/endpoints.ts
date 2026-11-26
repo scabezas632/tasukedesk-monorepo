@@ -165,6 +165,9 @@ import type {
   LinearAuthorization,
   LinearConnection,
   LinearConnectionState,
+  LinearProjectList,
+  LinearTeamList,
+  LinearWorkflowStateList,
   LinkContactCompanyRequest,
   LinkEscalationTicketRequest,
   LinkIdentityRequest,
@@ -3707,6 +3710,69 @@ export const linearConnectionStart = async ( options?: Parameters<typeof tasukeF
   {
     ...options,
     method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getLinearLookupsTeamsUrl = () => {
+
+
+
+
+  return `/v1/integrations/linear/teams`
+}
+
+export const linearLookupsTeams = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<LinearTeamList> => {
+
+  return tasukeFetch<LinearTeamList>(getLinearLookupsTeamsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getLinearLookupsProjectsUrl = (teamId: string,) => {
+
+
+
+
+  return `/v1/integrations/linear/teams/${encodeURIComponent(String(teamId))}/projects`
+}
+
+export const linearLookupsProjects = async (teamId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<LinearProjectList> => {
+
+  return tasukeFetch<LinearProjectList>(getLinearLookupsProjectsUrl(teamId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getLinearLookupsStatesUrl = (teamId: string,) => {
+
+
+
+
+  return `/v1/integrations/linear/teams/${encodeURIComponent(String(teamId))}/states`
+}
+
+export const linearLookupsStates = async (teamId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<LinearWorkflowStateList> => {
+
+  return tasukeFetch<LinearWorkflowStateList>(getLinearLookupsStatesUrl(teamId),
+  {
+    ...options,
+    method: 'GET'
 
 
   }

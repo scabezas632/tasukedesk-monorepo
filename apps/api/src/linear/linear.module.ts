@@ -24,6 +24,10 @@ import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { RefreshingLinearAccessTokens } from './application/linear-access-tokens.js';
+import type { LinearAccessTokens } from './application/linear-access-tokens.js';
+import { ListLinearProjects, ListLinearTeams, ListLinearWorkflowStates } from './application/linear-lookups.js';
+import type { LinearLookupsDeps } from './application/linear-lookups.js';
+import type { LinearDirectory } from './application/ports/linear-directory.js';
 import { CompleteLinearConnection, DisconnectLinear, GetLinearConnection, StartLinearConnection } from './application/linear-connection.js';
 import type { LinearConnectionDeps } from './application/linear-connection.js';
 import type { LinearConnectionAttemptStore } from './application/ports/linear-connection-attempts.js';
@@ -31,6 +35,8 @@ import type { LinearAuthorizer } from './application/ports/linear-oauth.js';
 import type { LinearConnectionRepository } from './domain/linear-connection.repository.js';
 import { CryptoLinearSecrets } from './infrastructure/crypto-linear-secrets.js';
 import { LinearConnectionController } from './infrastructure/http/linear-connection.controller.js';
+import { LinearLookupsController } from './infrastructure/http/linear-lookups.controller.js';
+import { LinearGraphqlDirectory } from './infrastructure/linear-graphql.directory.js';
 import { linearConfig } from './infrastructure/linear.config.js';
 import { LinearOAuthClient } from './infrastructure/linear-oauth.client.js';
 import { LinearConnectionSchema } from './infrastructure/persistence/linear-connection.schema.js';
@@ -38,7 +44,7 @@ import type { LinearConnectionDoc } from './infrastructure/persistence/linear-co
 import { LinearConnectionAttemptSchema, MongoLinearConnectionAttemptStore } from './infrastructure/persistence/mongo-linear-connection-attempt.store.js';
 import type { LinearConnectionAttemptDoc } from './infrastructure/persistence/mongo-linear-connection-attempt.store.js';
 import { MongoLinearConnectionRepository } from './infrastructure/persistence/mongo-linear-connection.repository.js';
-import { LINEAR_ACCESS_TOKENS, LINEAR_AUTHORIZER, LINEAR_CONNECTION_ATTEMPTS, LINEAR_CONNECTION_DEPS, LINEAR_CONNECTION_REPOSITORY } from './linear.tokens.js';
+import { LINEAR_ACCESS_TOKENS, LINEAR_AUTHORIZER, LINEAR_CONNECTION_ATTEMPTS, LINEAR_CONNECTION_DEPS, LINEAR_CONNECTION_REPOSITORY, LINEAR_DIRECTORY, LINEAR_LOOKUPS_DEPS } from './linear.tokens.js';
 
 /** Registers the payload contract of every Linear event before the dispatcher starts (ADR-0021). */
 @Injectable()
@@ -53,11 +59,12 @@ class LinearEventRegistration implements OnModuleInit {
 /**
  * The Linear integration (ADR-0124), its first part (§1): the organization connects one Linear workspace through OAuth, Tasuke being the client of the
  * installation's Linear app (`LINEAR_OAUTH_*`, `linear.config.ts`). Without the app the routes answer `LINEAR_NOT_CONFIGURED`. The tokens are sealed and
- * server-only; `LINEAR_ACCESS_TOKENS` hands a valid access token to the later sync tasks.
+ * server-only; `LINEAR_ACCESS_TOKENS` hands a valid access token to the later sync tasks, and `LINEAR_DIRECTORY` reads the workspace's teams, projects and
+ * workflow states (§6).
  */
 @Module({
   imports: [MongoModule, EventingModule, SharedModule, SecretSealingModule, IdentityModule, ConfigModule.forFeature(linearConfig)],
-  controllers: [LinearConnectionController],
+  controllers: [LinearConnectionController, LinearLookupsController],
   providers: [
     LinearEventRegistration,
     {
@@ -94,7 +101,16 @@ class LinearEventRegistration implements OnModuleInit {
       useFactory: (deps: LinearConnectionDeps) => new RefreshingLinearAccessTokens({ ...deps, logger: new NestAppLogger(RefreshingLinearAccessTokens.name) }),
       inject: [LINEAR_CONNECTION_DEPS],
     },
+    { provide: LINEAR_DIRECTORY, useFactory: (config: ConfigType<typeof linearConfig>) => new LinearGraphqlDirectory(config), inject: [linearConfig.KEY] },
+    {
+      provide: LINEAR_LOOKUPS_DEPS,
+      useFactory: (accessTokens: LinearAccessTokens, directory: LinearDirectory, clock: Clock): LinearLookupsDeps => ({ accessTokens, directory, clock }),
+      inject: [LINEAR_ACCESS_TOKENS, LINEAR_DIRECTORY, CLOCK],
+    },
+    { provide: ListLinearTeams, useFactory: (deps: LinearLookupsDeps) => new ListLinearTeams(deps), inject: [LINEAR_LOOKUPS_DEPS] },
+    { provide: ListLinearProjects, useFactory: (deps: LinearLookupsDeps) => new ListLinearProjects(deps), inject: [LINEAR_LOOKUPS_DEPS] },
+    { provide: ListLinearWorkflowStates, useFactory: (deps: LinearLookupsDeps) => new ListLinearWorkflowStates(deps), inject: [LINEAR_LOOKUPS_DEPS] },
   ],
-  exports: [LINEAR_ACCESS_TOKENS],
+  exports: [LINEAR_ACCESS_TOKENS, LINEAR_DIRECTORY],
 })
 export class LinearModule {}

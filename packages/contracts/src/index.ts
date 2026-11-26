@@ -480,8 +480,32 @@ export {
   updateMailboxRequestSchema,
 } from './mailboxes.js';
 export type { CompleteMailboxConnectionRequest, Mailbox, MailboxAuthorization, MailboxConnected, MailboxCreated, MailboxList, RegisterMailboxRequest, UpdateMailboxRequest } from './mailboxes.js';
-export { completeLinearConnectionRequestSchema, linearAuthorizationSchema, linearConnectionSchema, linearConnectionStateSchema, linearConnectionStatusValueSchema } from './linear.js';
-export type { CompleteLinearConnectionRequest, LinearAuthorization, LinearConnection, LinearConnectionState } from './linear.js';
+export {
+  completeLinearConnectionRequestSchema,
+  linearAuthorizationSchema,
+  linearConnectionSchema,
+  linearConnectionStateSchema,
+  linearConnectionStatusValueSchema,
+  linearIdSchema,
+  linearProjectListSchema,
+  linearProjectSchema,
+  linearTeamListSchema,
+  linearTeamSchema,
+  linearWorkflowStateListSchema,
+  linearWorkflowStateSchema,
+} from './linear.js';
+export type {
+  CompleteLinearConnectionRequest,
+  LinearAuthorization,
+  LinearConnection,
+  LinearConnectionState,
+  LinearProject,
+  LinearProjectList,
+  LinearTeam,
+  LinearTeamList,
+  LinearWorkflowState,
+  LinearWorkflowStateList,
+} from './linear.js';
 export { accountNoticeListSchema, accountNoticeSchema, agentNotificationListSchema, agentNotificationSchema, listMyNotificationsQuerySchema, notificationKindSchema, unreadNotificationCountSchema } from './notifications.js';
 export type { AccountNotice, AccountNoticeList, AgentNotification, AgentNotificationList, ListMyNotificationsQuery, UnreadNotificationCount } from './notifications.js';
 export { chooseSlackChannelRequestSchema, chosenSlackChannelSchema, connectSlackAppRequestSchema, setSlackSigningSecretRequestSchema, slackAppConnectedSchema, slackAppSchema, slackChannelListSchema, slackChannelSchema, slackWorkspaceSchema } from './slack.js';
