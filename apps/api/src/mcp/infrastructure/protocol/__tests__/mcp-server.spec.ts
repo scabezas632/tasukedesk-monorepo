@@ -110,7 +110,9 @@ describe('McpToolServer', () => {
 
     it('leaves it out when it cannot say (fail closed), logging the failure by its class only', async () => {
       expect(await names('boom')).toEqual(['echo_count']);
-      expect(logger.errors).toEqual([{ event: 'mcp_tool_listing_failed', fields: { tool: 'gated_count', client: 'slackbot', errorName: 'Error' } }]);
+      expect(logger.warnings).toEqual([{ event: 'mcp_tool_listing_failed', fields: { tool: 'gated_count', part: 'tool', client: 'slackbot', errorName: 'Error' } }]);
+      expect(logger.errors).toEqual([]);
+      expect(JSON.stringify(logger.warnings)).not.toContain(CANARY);
     });
 
     it('names the scopes a call of such a tool needs, and none for any other message', () => {
@@ -142,7 +144,8 @@ describe('McpToolServer', () => {
       expect(await listedProperties(true)).toEqual(['word', 'tag']);
       expect(await listedProperties(false)).toEqual(['word']);
       expect(await listedProperties('boom')).toEqual(['word']);
-      expect(logger.errors.map((line) => line.event)).toEqual(['mcp_tool_listing_failed']);
+      expect(logger.warnings).toEqual([{ event: 'mcp_tool_listing_failed', fields: { tool: 'filtered_count', part: 'input', client: 'slackbot', errorName: 'Error' } }]);
+      expect(JSON.stringify(logger.warnings)).not.toContain(CANARY);
     });
 
     it('always parses a call with the wider input: what a caller may not use is answered by the tool, never by a schema error', async () => {

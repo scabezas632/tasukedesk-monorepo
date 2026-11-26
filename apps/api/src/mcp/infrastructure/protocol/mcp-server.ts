@@ -148,7 +148,7 @@ export class McpToolServer {
         try {
           if (tool.listedFor !== undefined && !(await tool.listedFor(ctx))) return undefined;
         } catch (error) {
-          this.deps.logger.error('mcp_tool_listing_failed', { tool: tool.name, client: ctx.client, errorName: errorNameOf(error) });
+          this.listingFailed(tool, 'tool', ctx, error);
           return undefined;
         }
         return narrowEntry === undefined ? entry : this.inputListed(tool, ctx, entry, narrowEntry);
@@ -162,9 +162,17 @@ export class McpToolServer {
     try {
       return tool.wideInputListedFor !== undefined && (await tool.wideInputListedFor(ctx)) ? wide : narrow;
     } catch (error) {
-      this.deps.logger.error('mcp_tool_listing_failed', { tool: tool.name, client: ctx.client, errorName: errorNameOf(error) });
+      this.listingFailed(tool, 'input', ctx, error);
       return narrow;
     }
+  }
+
+  /**
+   * A listing that could not say whether to show a tool (`tool`, left out) or its wider input (`input`, the narrower one shown): a warning, since the listing
+   * still answers, naming the tool and which part failed, by the error's class only (never its message, which may carry what a store held).
+   */
+  private listingFailed(tool: McpTool, part: 'tool' | 'input', ctx: McpCallContext, error: unknown): void {
+    this.deps.logger.warn('mcp_tool_listing_failed', { tool: tool.name, part, client: ctx.client, errorName: errorNameOf(error) });
   }
 
   /** The id of a message that is not a valid request, when it has a valid one; `null` otherwise (a batch included). */
