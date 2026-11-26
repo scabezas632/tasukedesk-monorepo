@@ -484,13 +484,28 @@ function renderRecorder(host: AttachmentPickerHost, draft: AttachmentDraft, lock
       : nothing}<span class="visually-hidden record-announcement" role="status">${announcement}</span>`;
 }
 
+/** How many characters of a long name always stay in view: the time and the extension of a screenshot or a clip (`-1305.webm`). */
+const NAME_END = 10;
+
+/**
+ * A file name truncated in the middle: the start shrinks behind an ellipsis, the last characters stay; the whole name is the text read out and the title.
+ * Characters are counted by code point, so an emoji is never cut in half.
+ */
+function renderName(name: string): TemplateResult {
+  const characters = Array.from(name);
+  if (characters.length <= NAME_END * 2) return html`<span class="attachment-name" part="attachment-name" title=${name}><span class="name-start">${name}</span></span>`;
+  const start = characters.slice(0, -NAME_END).join('');
+  const end = characters.slice(-NAME_END).join('');
+  return html`<span class="attachment-name" part="attachment-name" title=${name}><span class="name-start">${start}</span><span class="name-end">${end}</span></span>`;
+}
+
 function renderRow(host: AttachmentPickerHost, draft: AttachmentDraft, file: DraftFile, prefix: string): TemplateResult {
   const remove = (): void => draft.remove(file.key);
   const preview = file.playable === true && file.state !== 'error' ? draft.previewOf(file.key) : undefined;
   const errorId = `${prefix}-file-${file.key}-error`;
   const status = file.state === 'uploading' ? host.t('attachments.uploading') : file.state === 'ready' ? host.t('attachments.ready') : host.t('attachments.failed');
   return html`<li class="attachment ${file.state}" part="attachment">
-    <span class="attachment-name" part="attachment-name">${file.name}</span>
+    ${renderName(file.name)}
     <span class="attachment-size" part="attachment-size">${formatBytes(file.size, host.language)}</span>
     <span class="attachment-status" part="attachment-status" aria-live="polite">${status}</span>
     ${file.state === 'uploading'
@@ -508,7 +523,7 @@ function renderRow(host: AttachmentPickerHost, draft: AttachmentDraft, file: Dra
     ${file.playable !== true || file.state === 'error'
       ? nothing
       : preview === undefined
-        ? html`<button type="button" class="attachment-play" part="attachment-play" aria-label=${host.t('attachments.playName', { name: file.name })} @click=${() => draft.play(file.key)}>
+        ? html`<button type="button" class="video-play attachment-play" part="attachment-play" aria-label=${host.t('attachments.playName', { name: file.name })} @click=${() => draft.play(file.key)}>
             ${host.t('attachments.play')}
           </button>`
         : html`<video class="attachment-video" part="attachment-video" controls preload="metadata" src=${preview} aria-label=${file.name}></video>`}
@@ -594,12 +609,16 @@ export const attachmentStyles = css`
   .record.recording {
     color: var(--_danger);
   }
-  .voice[aria-pressed='true'] {
-    background: color-mix(in srgb, var(--_accent) 14%, var(--_surface));
-    color: var(--_accent);
+  /* «Incluir mi voz» on: the accent ground with its own ink (the theme's contrast pair), unmistakable next to the outlined off state; it stays solid while recording. */
+  .record-group > .voice[aria-pressed='true'] {
+    background: var(--_accent);
+    color: var(--_accent-ink);
   }
-  .voice[aria-pressed='true'][aria-disabled='true'] {
-    color: color-mix(in srgb, var(--_accent) 60%, var(--_surface));
+  .record-group > .voice[aria-pressed='true']:hover {
+    background: var(--_accent-hover);
+  }
+  .record-group > .voice[aria-pressed='true'][aria-disabled='true'] {
+    background: var(--_accent);
   }
   /* The tooltip: the button's own name, transparent until hover or keyboard focus (never hidden, so it stays the accessible name). The first button aligns it
      to its start and the last to its end, so it never leaves the panel. */
@@ -658,21 +677,23 @@ export const attachmentStyles = css`
     color: var(--_muted);
     font-size: 0.875rem;
   }
-  .attachment-play {
-    justify-self: start;
-    min-height: var(--_tap);
-    padding: 0 var(--_space-2);
+  /* ADR-0123 §5: «Reproducir video» looks the same in the draft and in the thread, like the other actions of a file: the accent, bold, no ground. */
+  .video-play {
+    padding: 0;
     border: 0;
-    border-radius: var(--_radius-sm);
     background: none;
     color: var(--_accent);
     font: inherit;
-    font-size: 0.875rem;
     font-weight: 600;
     cursor: pointer;
   }
-  .attachment-play:hover {
-    background: var(--_hover);
+  .video-play:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .attachment-play {
+    justify-self: start;
+    min-height: var(--_tap);
   }
   .attachment-play,
   .attachment-video {
@@ -706,10 +727,18 @@ export const attachmentStyles = css`
     border-color: var(--_danger);
   }
   .attachment-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
+    display: flex;
+    min-width: 0;
     white-space: nowrap;
     font-weight: 600;
+  }
+  .name-start {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .name-end {
+    flex: none;
   }
   .attachment-size,
   .attachment-status {

@@ -251,6 +251,7 @@ describe('<tasuke-ticket-thread> videos (ADR-0123 §5)', () => {
     const play = letter.querySelector<HTMLButtonElement>('[part~="file-play"]');
     expect(text(play)).toBe('Reproducir video');
     expect(play?.getAttribute('aria-label')).toBe(`Reproducir ${filename}`);
+    expect(play?.classList.contains('video-play')).toBe(true); // the same look as «Reproducir video» in the draft
     expect(letter.querySelector('video')).toBeNull();
     expect(api.calls.some((call) => call.path.includes('/attachments/'))).toBe(false);
     play?.click();

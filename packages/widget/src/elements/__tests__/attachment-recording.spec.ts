@@ -153,7 +153,10 @@ describe('«Grabar pantalla» in the attachment picker (ADR-0123)', () => {
     stop?.click();
     await vi.waitFor(() => expect(text(rows(element)[0]?.querySelector('[part~="attachment-status"]'))).toBe('Listo'));
     expect(display.stop).toHaveBeenCalled();
-    expect(text(rows(element)[0]?.querySelector('[part~="attachment-name"]'))).toBe('grabacion-2026-11-26-1305.webm');
+    const name = rows(element)[0]?.querySelector('[part~="attachment-name"]');
+    expect(text(name)).toBe('grabacion-2026-11-26-1305.webm');
+    expect(name?.getAttribute('title')).toBe('grabacion-2026-11-26-1305.webm');
+    expect(text(name?.querySelector('.name-end'))).toBe('-1305.webm'); // a long name loses its middle, never its time and extension
     expect(api.calls.filter((call) => call.method === 'POST')).toEqual([{ method: 'POST', path: '/v1/me/attachments', body: { file: 'grabacion-2026-11-26-1305.webm' } }]);
     expect(part(shadow(element), 'record')).toBe(button);
     expect(part(shadow(element), 'record-timer')).toBeNull();
@@ -341,6 +344,7 @@ describe('«Grabar pantalla» in the attachment picker (ADR-0123)', () => {
     const play = rows(element)[0]?.querySelector<HTMLButtonElement>('[part~="attachment-play"]');
     expect(play?.getAttribute('aria-label')).toBe('Reproducir grabacion-2026-11-26-1305.webm');
     expect(text(play)).toBe('Reproducir video');
+    expect(play?.classList.contains('video-play')).toBe(true); // the same look as «Reproducir video» in the thread
     play?.click();
     await settle(element);
     const video = rows(element)[0]?.querySelector('video');

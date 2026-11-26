@@ -411,6 +411,7 @@ describe('<tasuke-new-ticket>', () => {
       await choose(element, pdf());
       const [row] = rows(element);
       expect(text(row?.querySelector('[part~="attachment-name"]'))).toBe('factura.pdf');
+      expect(row?.querySelector('[part~="attachment-name"] .name-end')).toBeNull(); // a short name is never split
       expect(text(row?.querySelector('[part~="attachment-size"]'))).toBe('2 KB');
       expect(row?.querySelector('[part~="attachment-status"]')?.getAttribute('aria-live')).toBe('polite');
       expect(text(row?.querySelector('[part~="attachment-status"]'))).toBe('Listo');

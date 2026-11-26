@@ -309,16 +309,7 @@ export class TasukeTicketThread extends TasukeElement {
         color: var(--_muted);
         font-size: 0.8125rem;
       }
-      /* ADR-0123 §5: «Reproducir video» reads like the other actions of a file; the player takes the whole line, no wider than the letter. */
-      .file-play {
-        padding: 0;
-        border: 0;
-        background: none;
-        color: var(--_accent);
-        font: inherit;
-        font-weight: 600;
-        cursor: pointer;
-      }
+      /* ADR-0123 §5: «Reproducir video» is styled by the shared .video-play of attachmentStyles; the player takes the whole line, no wider than the letter. */
       .file-video {
         flex-basis: 100%;
         width: 100%;
@@ -1099,7 +1090,7 @@ export class TasukeTicketThread extends TasukeElement {
     if (video?.kind === 'ready') return html`<video class="file-video" part="file-video" controls preload="metadata" src=${video.url} aria-label=${file.filename}></video>`;
     return html`<button
         type="button"
-        class="file-play"
+        class="video-play file-play"
         part="file-play"
         aria-label=${this.t('attachments.playName', { name: file.filename })}
         aria-busy=${video?.kind === 'loading' ? 'true' : nothing}
