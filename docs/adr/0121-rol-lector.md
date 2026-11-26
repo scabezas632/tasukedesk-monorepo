@@ -26,8 +26,8 @@
   - Descarga los adjuntos de los mensajes que ve, como un `AGENT` (§2).
   - En los clientes MCP (Slackbot y Claude, [ADR-0077](0077-servidor-mcp-de-solo-lectura-para-slackbot.md) y
     [ADR-0103](0103-servidor-mcp-para-varios-clientes.md)) es un agente más: las mismas herramientas, las mismas reglas
-    de salida y los mismos interruptores por organización; si se acepta
-    [ADR-0104](0104-conversacion-publica-en-los-clientes-mcp.md) (Propuesta), aplica igual. Nuevo **para todos los
+    de salida y los mismos interruptores por organización;
+    [ADR-0104](0104-contenido-de-los-tickets-en-los-clientes-mcp.md), aceptada el 2026-11-25, aplica igual. Nuevo **para todos los
     agentes**: `search_tickets` suma dos filtros, la empresa (por su id o por su nombre exacto) y el correo del contacto por coincidencia **exacta**
     normalizada, que nunca se devuelve ni se registra (§6).
   - Bandeja: sí, en solo lectura (vistas y filtros, sin acciones por fila; «Asignadas a mí» no aplica). Informes: los
@@ -56,7 +56,7 @@
   [ADR-0057](0057-lectura-de-contactos-en-el-panel.md) (§3: quién ve el correo),
   [ADR-0070](0070-contenido-de-los-mensajes-en-las-integraciones.md) (texto escrito por personas en Slack),
   [ADR-0032](0032-contactos-resolucion-y-administracion.md) (normalización del correo del contacto),
-  [ADR-0104](0104-conversacion-publica-en-los-clientes-mcp.md) (Propuesta: conversación pública en los clientes MCP),
+  [ADR-0104](0104-contenido-de-los-tickets-en-los-clientes-mcp.md) (contenido de los tickets en los clientes MCP),
   [18 — Roles y permisos](../18-roles-y-permisos.md) (la columna «Lector» describe este rol)
 
 ## Contexto
@@ -163,7 +163,7 @@ código de error de la acción, nunca un dato nuevo sobre el ticket.
 - En Slackbot y en Claude ([ADR-0077](0077-servidor-mcp-de-solo-lectura-para-slackbot.md),
   [ADR-0103](0103-servidor-mcp-para-varios-clientes.md)) el `VIEWER` es un agente más: las mismas herramientas, las mismas
   reglas de salida (hechos, sin correo ni teléfono, sin contenido `INTERNAL`) y los mismos interruptores por organización.
-  Si se acepta [ADR-0104](0104-conversacion-publica-en-los-clientes-mcp.md), que hoy es una propuesta, aplica igual que a
+  [ADR-0104](0104-contenido-de-los-tickets-en-los-clientes-mcp.md), aceptada el 2026-11-25, aplica igual que a
   cualquier agente. `list_my_escalations` no le devuelve filas, porque no tiene equipos.
 - **Nuevo para todos los agentes** (modifica ADR-0077 §2): `search_tickets` suma dos filtros.
   - **Empresa, por su id o por su nombre exacto:** los tickets cuyo cliente está vinculado a esa empresa (`ListTickets`
