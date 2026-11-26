@@ -236,3 +236,62 @@ describe('<tasuke-ticket-thread> bodies and files', () => {
     expect(shadow(element).querySelector('[part~="letter-files"]')?.getAttribute('aria-label')).toBe('Attached files');
   });
 });
+
+describe('<tasuke-ticket-thread> videos (ADR-0123 §5)', () => {
+  const clip = '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1e05';
+  const route = `GET /v1/tickets/${ids.a}/attachments/${clip}`;
+  // Downloads arrive as bytes without a usable type: the player gets the file's own media type back.
+  const octets = (): Response => new Response(new Blob(['clip-bytes']), { status: 200, headers: { 'content-type': 'application/octet-stream' } });
+
+  it.each([
+    ['clip.webm', 'video/webm'],
+    ['clip.mp4', 'video/mp4'],
+  ])('offers to play %s without loading it, and loads it into a player with controls only when asked', async (filename, contentType) => {
+    const { api, letter, element } = await showing([support({ attachments: [attachment(clip, filename, contentType, 2_000_000)] })], { [route]: octets() });
+    const play = letter.querySelector<HTMLButtonElement>('[part~="file-play"]');
+    expect(text(play)).toBe('Reproducir video');
+    expect(play?.getAttribute('aria-label')).toBe(`Reproducir ${filename}`);
+    expect(letter.querySelector('video')).toBeNull();
+    expect(api.calls.some((call) => call.path.includes('/attachments/'))).toBe(false);
+    play?.click();
+    await settle(element);
+    const video = letter.querySelector('video');
+    expect(video?.getAttribute('part')).toBe('file-video');
+    expect(video?.hasAttribute('controls')).toBe(true);
+    expect(video?.hasAttribute('autoplay')).toBe(false);
+    expect(video?.getAttribute('preload')).toBe('metadata');
+    expect(video?.getAttribute('src')).toBe(urls[0]);
+    expect(video?.getAttribute('aria-label')).toBe(filename);
+    const blob = vi.spyOn(URL, 'createObjectURL').mock.calls[0]?.[0] as Blob;
+    expect(blob.type).toBe(contentType);
+    expect(letter.querySelector('[part~="file-play"]')).toBeNull();
+    expect(text(letter.querySelector('[part~="file-download"]'))).toBe(filename); // still downloadable
+  });
+
+  it('says so and keeps the download when the video cannot be loaded', async () => {
+    const { letter, element } = await showing([support({ attachments: [attachment(clip, 'clip.webm', 'video/webm', 2_000_000)] })], { [route]: respond.problem(410, 'ATTACHMENT_EXPIRED') });
+    letter.querySelector<HTMLButtonElement>('[part~="file-play"]')?.click();
+    await settle(element);
+    expect(letter.querySelector('video')).toBeNull();
+    const error = letter.querySelector('[part~="file-video-error"]');
+    expect(error?.getAttribute('role')).toBe('status');
+    expect(text(error)).toBe('No pudimos cargar el video. Puedes descargarlo.');
+    expect(letter.querySelector('[part~="file-download"]')).not.toBeNull();
+  });
+
+  it('lets the video go when the element leaves the page', async () => {
+    const { letter, element } = await showing([support({ attachments: [attachment(clip, 'clip.webm', 'video/webm', 2_000_000)] })], { [route]: octets() });
+    letter.querySelector<HTMLButtonElement>('[part~="file-play"]')?.click();
+    await settle(element);
+    expect(revoked).toEqual([]);
+    element.remove();
+    expect(revoked).toEqual([urls[0]]);
+  });
+
+  it('offers no player for a file that is not a video, nor for one whose retention ran out', async () => {
+    const { letter } = await showing([
+      support({ attachments: [attachment(files.pdf, 'factura.pdf', 'application/pdf', 830), attachment(clip, null, 'video/webm', 0, '2026-10-20T00:00:00.000Z')] }),
+    ]);
+    expect(letter.querySelector('[part~="file-play"]')).toBeNull();
+  });
+});

@@ -43,7 +43,8 @@ export const THREAD_REFRESH_INTERVAL_MS = 10_000;
  * docked, the case card climbs over the panel header, and the reply view's heading is the header's («Responder»). `closeReply()` leaves the reply view, draft kept.
  * Events: `tasuke:reply-sent` ({ ticketId, followUp }), `tasuke:reply-opened` and `tasuke:reply-closed` ({ ticketId }). Parts: `header` (also `case-card`),
  * `case-meta`, `ticket-number`, `case-status`, `case-status-text`, `seal`, `letters`, `letter`, `letter-customer`, `letter-support`, `letter-body`, `letter-files`,
- * `letter-file`, `file-download`, `file-size`, `file-expired`, `file-error`, `link`, `inline-image`, `inline-image-label`, `inline-file`, `thread-foot`, `notice`,
+ * `letter-file`, `file-download`, `file-size`, `file-expired`, `file-error`, `file-play` («Reproducir video», a webm or mp4 loaded only
+ * when pressed), `file-video` (its `<video controls>`, from an object URL let go with the request), `file-video-error`, `link`, `inline-image`, `inline-image-label`, `inline-file`, `thread-foot`, `notice`,
  * `reply-button`, `reply`, `reply-head`, `reply-context`, `reply-quote`, `reply-quote-head`, `reply-quote-body`, `reply-input`, `reply-actions`, `cancel`, `send`,
  * `state`, `tasu`.
  *
@@ -308,6 +309,24 @@ export class TasukeTicketThread extends TasukeElement {
         color: var(--_muted);
         font-size: 0.8125rem;
       }
+      /* ADR-0123 §5: «Reproducir video» reads like the other actions of a file; the player takes the whole line, no wider than the letter. */
+      .file-play {
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--_accent);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .file-video {
+        flex-basis: 100%;
+        width: 100%;
+        max-height: 20rem;
+        margin-top: var(--_space-1);
+        border-radius: var(--_radius-sm);
+        background: var(--_sunken);
+      }
       .no-letters {
         color: var(--_muted);
       }
@@ -544,6 +563,7 @@ export class TasukeTicketThread extends TasukeElement {
     replyError: { state: true },
     notice: { state: true },
     images: { state: true },
+    videos: { state: true },
     failures: { state: true },
   };
 
@@ -560,6 +580,8 @@ export class TasukeTicketThread extends TasukeElement {
   declare private notice: Notice | undefined;
   /** The object URLs of the inline images already loaded, by file id, all of the request shown. */
   declare private images: ReadonlyMap<string, string>;
+  /** The videos the customer asked to play (ADR-0123 §5), by file id: on their way, loaded as an object URL, or failed. */
+  declare private videos: ReadonlyMap<string, VideoState>;
   /** The copy of a download that failed, by file id; cleared when it is tried again. */
   declare private failures: ReadonlyMap<string, MessageKey>;
   /** The request the loaded images belong to, and the images still on their way (each asked once). */
@@ -587,6 +609,7 @@ export class TasukeTicketThread extends TasukeElement {
     this.sending = false;
     this.replying = false;
     this.images = new Map();
+    this.videos = new Map();
     this.failures = new Map();
     new VisiblePoller(this, () => this.refresh(), THREAD_REFRESH_INTERVAL_MS); // Support's replies show up without a reload
   }
@@ -601,10 +624,12 @@ export class TasukeTicketThread extends TasukeElement {
     this.releaseImages();
   }
 
-  /** Lets go of every inline image's object URL; an image still on its way is dropped when it arrives. */
+  /** Lets go of every inline image's and video's object URL; one still on its way is dropped when it arrives. */
   private releaseImages(): void {
     for (const url of this.images.values()) URL.revokeObjectURL(url);
+    for (const video of this.videos.values()) if (video.kind === 'ready') URL.revokeObjectURL(video.url);
     this.images = new Map();
+    this.videos = new Map();
     this.imagesFor = undefined;
     this.loadingImages = new Set();
   }
@@ -756,6 +781,26 @@ export class TasukeTicketThread extends TasukeElement {
           .finally(() => loading.delete(attachmentId));
       }
     }
+  }
+
+  /**
+   * «Reproducir video» (ADR-0123 §5): the whole clip (10 MB at most) through the API, typed again as the file's video (a download arrives as bytes), played from
+   * an object URL; no HTTP Range is needed. One that arrives after the request changed or the element left the page is never turned into an address.
+   */
+  private async playVideo(ticketId: string, file: Attachment): Promise<void> {
+    const api = this.api;
+    if (api === undefined || this.videos.get(file.id)?.kind === 'loading' || this.videos.get(file.id)?.kind === 'ready') return;
+    this.videos = new Map([...this.videos, [file.id, { kind: 'loading' }]]);
+    let next: VideoState;
+    try {
+      const blob = await api.downloadAttachment(ticketId, file.id);
+      if (this.videos.get(file.id)?.kind !== 'loading' || !this.isConnected) return; // released meanwhile
+      next = { kind: 'ready', url: URL.createObjectURL(new Blob([blob], { type: file.contentType })) };
+    } catch {
+      if (this.videos.get(file.id)?.kind !== 'loading') return;
+      next = { kind: 'failed' };
+    }
+    this.videos = new Map([...this.videos, [file.id, next]]);
   }
 
   /** Saves a file of the request under its name, through the API; a refusal is said next to the file. */
@@ -1042,9 +1087,25 @@ export class TasukeTicketThread extends TasukeElement {
           <button type="button" class="file-download" part="file-download" @click=${() => void this.download(ticketId, available)}>${available.filename}</button>
           <span class="file-size" part="file-size">${formatBytes(file.size, this.language)}</span>
           ${error === undefined ? nothing : html`<span class="field-error" part="file-error" role="alert">${error}</span>`}
+          ${PLAYABLE_TYPES.has(file.contentType) ? this.renderVideo(ticketId, available) : nothing}
         </li>`;
       })}
     </ul>`;
+  }
+
+  /** A video of a letter (ADR-0123 §5): «Reproducir video» until it is asked for, then its player; a failure keeps the download next to it. */
+  private renderVideo(ticketId: string, file: Attachment & { readonly filename: string }): TemplateResult {
+    const video = this.videos.get(file.id);
+    if (video?.kind === 'ready') return html`<video class="file-video" part="file-video" controls preload="metadata" src=${video.url} aria-label=${file.filename}></video>`;
+    return html`<button
+        type="button"
+        class="file-play"
+        part="file-play"
+        aria-label=${this.t('attachments.playName', { name: file.filename })}
+        aria-busy=${video?.kind === 'loading' ? 'true' : nothing}
+        @click=${() => void this.playVideo(ticketId, file)}
+      >${this.t('attachments.play')}</button
+      >${video?.kind === 'failed' ? html`<span class="field-error file-video-error" part="file-video-error" role="status">${this.t('attachments.videoFailed')}</span>` : nothing}`;
   }
 
   /**
@@ -1098,6 +1159,11 @@ export class TasukeTicketThread extends TasukeElement {
     </form>`;
   }
 }
+
+type VideoState = { readonly kind: 'loading' } | { readonly kind: 'ready'; readonly url: string } | { readonly kind: 'failed' };
+
+/** The files a letter plays (ADR-0123 §5). */
+const PLAYABLE_TYPES: ReadonlySet<string> = new Set(['video/webm', 'video/mp4']);
 
 /** The customer's own subject names the request; an empty one leaves the number (ADR-0043). */
 const subjectOf = (ticket: CustomerTicketView): string => (ticket.subject.trim() === '' ? ticket.number : ticket.subject);
