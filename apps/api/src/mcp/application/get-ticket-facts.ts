@@ -3,6 +3,7 @@ import type { EscalationSummaryRow } from '../../escalations/application/escalat
 import type { EscalatedTicketNotFoundError } from '../../escalations/domain/escalation.errors.js';
 import type { EscalationState } from '../../escalations/domain/escalation.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { SlaStanding } from '../../shared/kernel/sla-clock.js';
 import { cutToCodePoints } from '../../shared/kernel/text-cut.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
@@ -102,6 +103,7 @@ export interface GetTicketFactsDeps {
   readonly access: Pick<McpContentAccess, 'kindsFor'>;
   /** ADR-0104 §2, §4: the ticket data, read on the ticketing side with the contact's e-mail replaced. */
   readonly data: Pick<TicketDataReader, 'dataOf'>;
+  readonly logger: AppLogger;
 }
 
 /**
@@ -182,13 +184,19 @@ export class GetTicketFacts {
 
   /**
    * ADR-0104 §5, after the policy (the agent read the ticket): the ticket data only with the client's permission and the product's switch (step 2 and 3, read now)
-   * and, through OAuth, `mcp:ticket-data` in the token; Slackbot has no scopes (ADR-0077 §5). Whatever fails, the data is left out without saying why.
+   * and, through OAuth, `mcp:ticket-data` in the token; Slackbot has no scopes (ADR-0077 §5). Whatever fails, a read that throws included, the data is left out without saying why.
    */
   private async ticketDataOf(caller: McpCaller, ticketId: string, productId: string): Promise<TicketDataView | undefined> {
     if (caller.scopes !== undefined && !caller.scopes.includes(MCP_TICKET_DATA_SCOPE)) return undefined;
-    if (!(await this.deps.access.kindsFor(caller.client, productId)).includes('ticketData')) return undefined;
-    const found = await this.deps.data.dataOf(ticketId);
-    return found.isSome() ? ticketDataViewOf(found.unwrap()) : undefined;
+    try {
+      if (!(await this.deps.access.kindsFor(caller.client, productId)).includes('ticketData')) return undefined;
+      const found = await this.deps.data.dataOf(ticketId);
+      return found.isSome() ? ticketDataViewOf(found.unwrap()) : undefined;
+    } catch (error) {
+      // The data is an addition to the facts: a read that fails leaves it out (fail closed) and the facts still answer. Never a message: it may carry the data.
+      this.deps.logger.warn('mcp_ticket_data_unavailable', { errorName: error instanceof Error ? error.name : 'Unknown' });
+      return undefined;
+    }
   }
 
   /**

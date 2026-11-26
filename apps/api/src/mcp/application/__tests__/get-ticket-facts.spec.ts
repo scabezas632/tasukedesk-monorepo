@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { InMemoryTicketFactsReader } from '../../../../test/in-memory/in-memory-ticket-facts.reader.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
@@ -99,6 +100,8 @@ describe('GetTicketFacts', () => {
   let kindsAsked: { client: McpClientId; productId: string | null }[];
   let data: Map<string, TicketData>;
   let dataAsked: string[];
+  let dataFails: 'access' | 'data' | undefined;
+  let logger: FakeAppLogger;
   let query: GetTicketFacts;
 
   beforeEach(() => {
@@ -113,6 +116,8 @@ describe('GetTicketFacts', () => {
     kindsAsked = [];
     data = new Map();
     dataAsked = [];
+    dataFails = undefined;
+    logger = new FakeAppLogger();
     const teams = names({ [SPECIALISTS]: 'Finance' });
     const agents = { displayNameOf: names({ [TAKER]: 'Tomás' }).nameOf };
     query = new GetTicketFacts({
@@ -122,8 +127,12 @@ describe('GetTicketFacts', () => {
       related: { execute: () => Promise.resolve(relatedResult) },
       teams,
       agents,
-      access: { kindsFor: (client, productId) => (kindsAsked.push({ client, productId }), Promise.resolve(kinds)) },
-      data: { dataOf: (ticketId) => (dataAsked.push(ticketId), Promise.resolve(data.has(ticketId) ? Some(data.get(ticketId) as TicketData) : None)) },
+      access: { kindsFor: (client, productId) => (kindsAsked.push({ client, productId }), dataFails === 'access' ? Promise.reject(new Error(`${CANARY} switch`)) : Promise.resolve(kinds)) },
+      data: {
+        dataOf: (ticketId) =>
+          (dataAsked.push(ticketId), dataFails === 'data' ? Promise.reject(new Error(`${CANARY} Las Condes`)) : Promise.resolve(data.has(ticketId) ? Some(data.get(ticketId) as TicketData) : None)),
+      },
+      logger,
     });
   });
 
@@ -392,6 +401,19 @@ describe('GetTicketFacts', () => {
       kinds = ['ticketData'];
 
       expect(expectOk(await query.execute({ actor: agent, client: CLIENT, number: 'BIL-7' }))).not.toHaveProperty('ticketData');
+    });
+
+    it.each(['access', 'data'] as const)('answers the facts without the ticket data when reading the %s fails, logging the failure by its class only', async (failing) => {
+      kinds = ['ticketData'];
+      data.set(TICKET, someData());
+      dataFails = failing;
+
+      const view = expectOk(await query.execute({ actor: agent, client: CLIENT, scopes: ['mcp:tickets', 'mcp:ticket-data'], number: 'BIL-7' }));
+
+      expect(view).not.toHaveProperty('ticketData');
+      expect(view.number).toBe('BIL-7');
+      expect(logger.warnings).toEqual([{ event: 'mcp_ticket_data_unavailable', fields: { errorName: 'Error' } }]);
+      expect(JSON.stringify(logger)).not.toContain(CANARY);
     });
   });
 });

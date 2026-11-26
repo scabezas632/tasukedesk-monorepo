@@ -140,7 +140,7 @@ import { MCP_ACCESS_TOKENS, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REP
         agents: AgentDirectory,
         access: McpContentAccess,
         data: TicketDataReader,
-      ) => new GetTicketFacts({ facts, tickets, escalations, related, teams, agents, access, data }),
+      ) => new GetTicketFacts({ facts, tickets, escalations, related, teams, agents, access, data, logger: new NestAppLogger('Mcp') }),
       inject: [TICKET_FACTS_READER, GetTicket, ListTicketEscalations, ListRelatedTickets, TICKET_TEAM_DIRECTORY, TICKET_AGENT_DIRECTORY, McpContentAccess, TICKET_DATA_READER],
     },
     {

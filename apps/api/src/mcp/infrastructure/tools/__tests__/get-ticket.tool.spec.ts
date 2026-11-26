@@ -152,4 +152,10 @@ describe('the get_ticket tool', () => {
     expect(server.scopesRequiredBy(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_ticket', arguments: { number: 'BIL-7' } } }))).toEqual([]);
     expect((await call({ number: 'BIL-7' })).structuredContent).not.toHaveProperty('ticketData');
   });
+
+  it('says in its description that a truncated value is no exact filter value', async () => {
+    const list = ((await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, ctx)) as unknown as { result: { tools: { description: string }[] } }).result;
+
+    expect(list.tools[0]?.description).toContain('except a value marked truncated, which was cut and matches nothing');
+  });
 });
