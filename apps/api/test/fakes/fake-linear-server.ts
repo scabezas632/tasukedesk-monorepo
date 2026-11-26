@@ -25,6 +25,10 @@ export class FakeLinear {
   readonly issued: string[] = [];
   workspace = { id: '8f3c1c1e-0d5b-4c43-9a4e-6f1f2c3d4e5f', name: 'Acme', urlKey: 'acme' };
   appActorId = '2b9d6a3e-7c41-4f0e-8d2a-1a2b3c4d5e6f';
+  /** While set, the token endpoint answers this instead (an outage or a rate limit of Linear). */
+  tokenOutage: { readonly status: number; readonly headers?: Record<string, string> } | undefined;
+  /** While set, the GraphQL endpoint answers this body with a 200 (an answer the integration does not expect). */
+  graphqlOverride: unknown;
 
   constructor(private readonly options: FakeLinearOptions) {}
 
@@ -60,7 +64,10 @@ export class FakeLinear {
       request.on('end', () => resolve(data));
     });
     const path = new URL(request.url ?? '/', 'http://fake').pathname;
-    if (request.method === 'POST' && path === '/oauth/token') return this.token(new URLSearchParams(body), response);
+    if (request.method === 'POST' && path === '/oauth/token') {
+      if (this.tokenOutage !== undefined) return this.json(response, this.tokenOutage.status, {}, this.tokenOutage.headers);
+      return this.token(new URLSearchParams(body), response);
+    }
     if (request.method === 'POST' && path === '/oauth/revoke') {
       this.revoked.push(new URLSearchParams(body).get('token') ?? '');
       return this.json(response, 200, {});
@@ -68,7 +75,7 @@ export class FakeLinear {
     if (request.method === 'POST' && path === '/graphql') {
       const bearer = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1];
       if (bearer === undefined || !this.accessTokens.has(bearer)) return this.json(response, 401, { errors: [{ message: 'Authentication required' }] });
-      return this.json(response, 200, { data: { viewer: { id: this.appActorId }, organization: this.workspace } });
+      return this.json(response, 200, this.graphqlOverride ?? { data: { viewer: { id: this.appActorId }, organization: this.workspace } });
     }
     return this.json(response, 404, {});
   }
@@ -99,8 +106,8 @@ export class FakeLinear {
     return { access_token: access, token_type: 'Bearer', expires_in: 86_399, scope: ['read', 'write', 'issues:create', 'comments:create'], refresh_token: refresh };
   }
 
-  private json(response: ServerResponse, status: number, body: unknown): void {
-    response.writeHead(status, { 'content-type': 'application/json' });
+  private json(response: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
+    response.writeHead(status, { 'content-type': 'application/json', ...headers });
     response.end(JSON.stringify(body));
   }
 }

@@ -3,12 +3,13 @@ import type { Model } from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
-import { scoped } from '../../../../../test/support/tenant.js';
+import { scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { AggregateWriter } from '../../../../shared/infrastructure/persistence/aggregate-writer.js';
 import { EventSchemaRegistry } from '../../../../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoTransactionRunner } from '../../../../shared/infrastructure/persistence/mongo-transaction-runner.js';
 import { OutboxMapper } from '../../../../shared/infrastructure/persistence/outbox.mapper.js';
 import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
+import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import { LinearConnectionSchema } from '../linear-connection.schema.js';
 import type { LinearConnectionDoc } from '../linear-connection.schema.js';
@@ -52,6 +53,28 @@ describe('Mongo Linear persistence (ADR-0124 §1)', () => {
       expect(connectionIndexes.find((index) => index.name === 'linear_connections_one_per_tenant')).toMatchObject({ key: { tenantId: 1 }, unique: true });
       const attemptIndexes = await attempts.collection.indexes();
       expect(attemptIndexes.find((index) => index.key['expiresAt'] === 1)).toMatchObject({ expireAfterSeconds: 0 });
+    });
+
+    it('refuses to read a stored connection whose status the model does not know, instead of acting on it', async () => {
+      await reset();
+      const now = new Date('2026-11-26T12:00:00.000Z');
+      const raw: Record<string, unknown> = {
+        _id: toBinary('00000000-0000-7000-8000-00000000c0c1'),
+        tenantId: toBinary(TEST_TENANT_ID),
+        version: 1,
+        workspace: { id: 'org-1', name: 'Acme', urlKey: 'acme' },
+        appActorId: 'app-user-1',
+        accessToken: 'v1.sealed-access',
+        refreshToken: 'v1.sealed-refresh',
+        accessExpiresAt: now,
+        status: 'PAUSED',
+        connectedBy: null,
+        connectedAt: now,
+        revokedAt: null,
+      };
+      await connections.collection.insertOne(raw);
+
+      await expect(repository.find()).rejects.toThrow(/corrupt/);
     });
   });
 

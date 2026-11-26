@@ -1,5 +1,5 @@
 import {
-  automationsEventSchemas, cannedResponsesEventSchemas, contactsEventSchemas, escalationsEventSchemas, identityEventSchemas, installationEventSchemas, mcpEventSchemas, productsCustomFieldEventSchemas, productsEventSchemas, productsStatusEventSchemas, productsTagEventSchemas, productsTopicEventSchemas, productsWorkflowEventSchemas, ticketingEventSchemas,
+  automationsEventSchemas, cannedResponsesEventSchemas, contactsEventSchemas, escalationsEventSchemas, identityEventSchemas, installationEventSchemas, linearEventSchemas, mcpEventSchemas, productsCustomFieldEventSchemas, productsEventSchemas, productsStatusEventSchemas, productsTagEventSchemas, productsTopicEventSchemas, productsWorkflowEventSchemas, ticketingEventSchemas,
 } from '@tasuke/contracts';
 import type { z } from 'zod';
 import { describe, expect, it } from 'vitest';
@@ -28,6 +28,7 @@ const registries: Record<string, z.ZodType> = {
   ...cannedResponsesEventSchemas,
   ...automationsEventSchemas,
   ...mcpEventSchemas,
+  ...linearEventSchemas,
 };
 
 interface ObjectSchema {
@@ -63,7 +64,7 @@ describe('every event contract is a strict object (the shape the audit gate belo
 describe('audited payload keys are bounded by every event contract that declares them (ADR-0021, golden rule 7)', () => {
   it('finds the audited keys of the event contracts (guards against a broken traversal)', () => {
     expect(audited.length).toBeGreaterThan(20);
-    expect(audited.map(([, key]) => key)).toEqual(expect.arrayContaining(['agentId', 'role', 'level', 'from', 'to', 'prefix', 'provider', 'statusCategory', 'count', 'statusId', 'topicId', 'workflowId', 'contactId', 'companyId', 'domain', 'ticketId', 'ownerTeamId', 'messageId', 'priority', 'source', 'visibility', 'reason', 'fromStatusId', 'toStatusId', 'previousStatusId', 'enabled', 'client', 'kid', 'fieldType', 'fill', 'trust']));
+    expect(audited.map(([, key]) => key)).toEqual(expect.arrayContaining(['agentId', 'role', 'level', 'from', 'to', 'prefix', 'provider', 'statusCategory', 'count', 'statusId', 'topicId', 'workflowId', 'contactId', 'companyId', 'domain', 'ticketId', 'ownerTeamId', 'messageId', 'priority', 'source', 'visibility', 'reason', 'fromStatusId', 'toStatusId', 'previousStatusId', 'enabled', 'client', 'kid', 'fieldType', 'fill', 'trust', 'connectionId', 'workspaceId']));
   });
 
   it.each(audited.map(([eventType, key, field]) => [`${eventType}.${key}`, field] as const))('%s refuses free text', (_, field) => {

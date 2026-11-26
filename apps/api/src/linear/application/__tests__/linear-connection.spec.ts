@@ -11,8 +11,10 @@ import { InsufficientRoleError } from '../../../identity/domain/identity.errors.
 import { SecretSealingNotConfiguredError } from '../../../shared/domain/secret-sealing.errors.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
-import { LINEAR_CONNECTED, LINEAR_DISCONNECTED } from '../../domain/linear-connection.js';
+import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
+import { LINEAR_CONNECTED, LINEAR_DISCONNECTED, LinearConnection } from '../../domain/linear-connection.js';
 import { LinearConnectionFailedError, LinearNotConfiguredError, LinearUnavailableError, LinearUnexpectedResponseError } from '../../domain/linear.errors.js';
 import { CompleteLinearConnection, DisconnectLinear, GetLinearConnection, LINEAR_CONNECTION_ATTEMPT_TTL_SECONDS, StartLinearConnection } from '../linear-connection.js';
 import type { LinearConnectionDeps } from '../linear-connection.js';
@@ -190,6 +192,45 @@ describe('the Linear connection of an organization', () => {
         [LINEAR_DISCONNECTED, { connectionId: previous?.id, workspaceId: 'org-1', reason: 'REPLACED' }],
         [LINEAR_CONNECTED, { connectionId: connections.stored()?.id, workspaceId: 'org-9' }],
       ]);
+      expect(authorizer.revoked).toEqual([
+        { token: 'refresh-1', hint: 'refresh_token' },
+        { token: 'access-1', hint: 'access_token' },
+      ]);
+    });
+
+    it('revokes only the fresh grant when the replacement cannot be committed, keeping the previous connection and its tokens', async () => {
+      await connected();
+      authorizer.exchangeAnswer = { kind: 'OK', accessToken: 'access-9', refreshToken: 'refresh-9', expiresInSeconds: 86_399 };
+      authorizer.workspaceAnswer = { kind: 'OK', appActorId: 'app-user-9', workspace: { id: 'org-9', name: 'Globex', urlKey: 'globex' } };
+      const state = await started();
+      // A concurrent refresh rotated the previous connection between this one's read and its delete.
+      connections.beforeNextWrite = () => {
+        const current = connections.stored();
+        if (current === undefined) throw new Error('no connection');
+        connections.overwrite({ ...current, version: current.version + 1 });
+      };
+
+      expectErr(await complete(state), ConcurrencyError);
+
+      expect(connections.stored()).toMatchObject({ workspace: { id: 'org-1' }, tokens: { refreshToken: `sealed(${linearRefreshTokenContext(TEST_TENANT_ID)})refresh-1` } });
+      expect(connections.outbox.map((event) => event.type)).toEqual([LINEAR_CONNECTED]);
+      expect(authorizer.revoked).toEqual([
+        { token: 'refresh-9', hint: 'refresh_token' },
+        { token: 'access-9', hint: 'access_token' },
+      ]);
+      expect(logger.warnings.at(-1)).toEqual({ event: 'linear_connection_failed', fields: { code: 'CONCURRENT_MODIFICATION' } });
+    });
+
+    it('revokes the fresh grant when another connection was stored meanwhile, which stays', async () => {
+      const state = await started();
+      connections.beforeNextWrite = () => {
+        const other = expectOk(LinearConnection.connect({ workspace: { id: 'org-7', name: 'Initech', urlKey: 'initech' }, appActorId: 'app-user-7', tokens: { accessToken: 'v1.a7' as SealedSecret, refreshToken: 'v1.r7' as SealedSecret, accessExpiresAt: new Date(clock.now().getTime() + 86_399_000) } }, deps.contexts.create({ actor: otherAdmin })));
+        connections.overwrite({ ...other.toSnapshot(), version: 1 });
+      };
+
+      expectErr(await complete(state), ConcurrencyError);
+
+      expect(connections.stored()?.workspace.id).toBe('org-7');
       expect(authorizer.revoked).toEqual([
         { token: 'refresh-1', hint: 'refresh_token' },
         { token: 'access-1', hint: 'access_token' },

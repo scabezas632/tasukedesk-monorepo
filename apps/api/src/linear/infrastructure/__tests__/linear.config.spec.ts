@@ -64,6 +64,7 @@ describe('parseLinearEnv', () => {
   });
 
   it('never names a value in its error', () => {
+    expect.assertions(1);
     try {
       parseLinearEnv({ LINEAR_OAUTH_CLIENT_ID: 'very-secret-id' });
     } catch (error) {
