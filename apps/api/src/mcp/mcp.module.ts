@@ -79,6 +79,7 @@ import { McpSigningKeys } from './application/mcp-signing-keys.js';
 import { McpContentAccess } from './application/mcp-content-access.js';
 import { McpEscalationDialogue } from './application/mcp-escalation-dialogue.js';
 import { McpTicketConversation } from './application/mcp-ticket-conversation.js';
+import { McpTicketFields } from './application/mcp-ticket-fields.js';
 import { McpClientSwitch } from '../installation/application/mcp-clients.js';
 import { IntegrationSettingsModule } from '../installation/integration-settings.module.js';
 import { ProductMcpContentSwitch } from '../products/application/product-mcp-content.js';
@@ -93,6 +94,7 @@ import { getTicketTool } from './infrastructure/tools/get-ticket.tool.js';
 import { getEscalationDialogueTool } from './infrastructure/tools/get-escalation-dialogue.tool.js';
 import { getTicketConversationTool } from './infrastructure/tools/get-ticket-conversation.tool.js';
 import { listMyEscalationsTool } from './infrastructure/tools/list-my-escalations.tool.js';
+import { listTicketFieldsTool } from './infrastructure/tools/list-ticket-fields.tool.js';
 import { searchTicketsTool } from './infrastructure/tools/search-tickets.tool.js';
 import { MCP_ACCESS_TOKENS, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REPOSITORY, MCP_TOOL_SERVER, TICKET_DATA_READER, TICKET_FACTS_READER } from './mcp.tokens.js';
 
@@ -201,19 +203,33 @@ import { MCP_ACCESS_TOKENS, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REP
       inject: [ListTickets, TICKET_FACTS_READER, PRODUCT_REPOSITORY, COMPANY_REPOSITORY, CONTACT_REPOSITORY],
     },
     {
+      // ADR-0104 §5: the valid values of the ticket data filters of `search_tickets`, for `list_ticket_fields`.
+      provide: McpTicketFields,
+      useFactory: (data: TicketDataReader, products: ProductRepository, access: McpContentAccess) =>
+        new McpTicketFields({ data, access, products: { idOfPrefix: async (prefix) => (await products.findByPrefix(prefix)).map((product) => product.id) } }),
+      inject: [TICKET_DATA_READER, PRODUCT_REPOSITORY, McpContentAccess],
+    },
+    {
       provide: ListEscalationFacts,
       useFactory: (helpDesk: ListMyHelpDeskEscalations, teamQueue: ListTeamEscalations, teams: TeamDirectory, agents: AgentDirectory) => new ListEscalationFacts({ helpDesk, teamQueue, teams, agents, logger: new NestAppLogger('Mcp') }),
       inject: [ListMyHelpDeskEscalations, ListTeamEscalations, TICKET_TEAM_DIRECTORY, TICKET_AGENT_DIRECTORY],
     },
     {
       provide: MCP_TOOL_SERVER,
-      useFactory: (clock: Clock, ticket: GetTicketFacts, search: SearchTicketFacts, escalations: ListEscalationFacts, conversation: McpTicketConversation, dialogue: McpEscalationDialogue) =>
-        new McpToolServer([getTicketTool(ticket), searchTicketsTool(search), listMyEscalationsTool(escalations), getTicketConversationTool(conversation), getEscalationDialogueTool(dialogue)], {
-          clock,
-          logger: new NestAppLogger('Mcp'),
-          version: parseMigrationsEnv(process.env).appVersion ?? '0.0.0',
-        }),
-      inject: [CLOCK, GetTicketFacts, SearchTicketFacts, ListEscalationFacts, McpTicketConversation, McpEscalationDialogue],
+      useFactory: (
+        clock: Clock,
+        ticket: GetTicketFacts,
+        search: SearchTicketFacts,
+        escalations: ListEscalationFacts,
+        conversation: McpTicketConversation,
+        dialogue: McpEscalationDialogue,
+        fields: McpTicketFields,
+      ) =>
+        new McpToolServer(
+          [getTicketTool(ticket), searchTicketsTool(search), listMyEscalationsTool(escalations), getTicketConversationTool(conversation), getEscalationDialogueTool(dialogue), listTicketFieldsTool(fields)],
+          { clock, logger: new NestAppLogger('Mcp'), version: parseMigrationsEnv(process.env).appVersion ?? '0.0.0' },
+        ),
+      inject: [CLOCK, GetTicketFacts, SearchTicketFacts, ListEscalationFacts, McpTicketConversation, McpEscalationDialogue, McpTicketFields],
     },
     {
       provide: MCP_SIGNING_KEY_RING_MODEL,

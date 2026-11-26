@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { customFieldFilterClauseOf, customFieldFiltersOf } from '../ticket-custom-field-filter.js';
+import { CUSTOM_FIELD_FILTER_OPERATORS, customFieldFilterClauseOf, customFieldFiltersOf } from '../ticket-custom-field-filter.js';
 import type { CustomFieldFilterClause } from '../ticket-custom-field-filter.js';
 import type { CustomFieldCatalogField } from '../ticket-custom-fields.js';
 
@@ -79,5 +79,18 @@ describe('customFieldFiltersOf (ADR-0118 §10, Q9)', () => {
 
   it('keeps the same «is» given twice as one clause', () => {
     expect(customFieldFiltersOf([clause(PLATFORM, 'is', 'ios'), clause(PLATFORM, 'is', 'ios')], CATALOG)).toEqual([{ fieldId: PLATFORM, match: 'EQUALS', value: 'ios' }]);
+  });
+});
+
+describe('CUSTOM_FIELD_FILTER_OPERATORS (ADR-0118 §10, Q9; what ADR-0104 §5 lists per field)', () => {
+  const FIELD = '00000000-0000-7000-8000-00000000ff01';
+  const sample: Record<string, string> = { SELECT: 'pro', MULTI_SELECT: 'pro', CHECKBOX: 'true', NUMBER: '3', DATE: '2026-11-25', TEXT: 'x' };
+
+  it.each(Object.entries(CUSTOM_FIELD_FILTER_OPERATORS))('names exactly the operators the filter takes for a %s field', (type, operators) => {
+    const field: CustomFieldCatalogField = { fieldId: FIELD, key: 'f', type: type as CustomFieldCatalogField['type'], fill: 'MANUAL', archived: false };
+    for (const op of ['is', 'includes', 'gte', 'lte']) {
+      const taken = customFieldFiltersOf([{ fieldId: FIELD, op, value: sample[type] as string }], [field]) !== undefined;
+      expect(taken).toBe((operators as readonly string[]).includes(op));
+    }
   });
 });

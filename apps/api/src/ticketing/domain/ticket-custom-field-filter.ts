@@ -1,5 +1,5 @@
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import type { CustomFieldCatalogField } from './ticket-custom-fields.js';
+import type { CustomFieldCatalogField, CustomFieldDefinitionType } from './ticket-custom-fields.js';
 
 /**
  * ADR-0118 §10, §14, Q9: the inbox filter by custom field value. Within ONE product, a clause names a field of its catalog by id, an operator and a value; which
@@ -12,6 +12,19 @@ import type { CustomFieldCatalogField } from './ticket-custom-fields.js';
  *
  * An archived field and a CONTEXT field are filtered like the others: their values stay on the tickets. Every clause of the query applies (AND).
  */
+
+/** The operators of a clause. */
+export type CustomFieldFilterOperator = 'is' | 'includes' | 'gte' | 'lte';
+
+/** The rule above as data, per type, for whoever lists what a field takes (ADR-0104 §5, `list_ticket_fields`): none for a TEXT. `customFieldFiltersOf` is the check. */
+export const CUSTOM_FIELD_FILTER_OPERATORS: Readonly<Record<CustomFieldDefinitionType, readonly CustomFieldFilterOperator[]>> = {
+  SELECT: ['is'],
+  CHECKBOX: ['is'],
+  MULTI_SELECT: ['includes'],
+  NUMBER: ['gte', 'lte'],
+  DATE: ['gte', 'lte'],
+  TEXT: [],
+};
 
 /** One clause as the caller wrote it: the field's id (canonical), the operator and the value, both still text. */
 export interface CustomFieldFilterClause {

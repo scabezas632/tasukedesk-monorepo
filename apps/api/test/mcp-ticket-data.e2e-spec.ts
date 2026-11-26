@@ -1,7 +1,8 @@
-import { customFieldCreatedSchema, getTicketToolResultSchema } from '@tasuke/contracts';
+import { customFieldCreatedSchema, getTicketToolResultSchema, listTicketFieldsToolResultSchema } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import { ConfigureMcpClients } from '../src/installation/application/mcp-clients.js';
 import type { McpToolServer } from '../src/mcp/infrastructure/protocol/mcp-server.js';
+import { LIST_TICKET_FIELDS_UNAVAILABLE_TEXT } from '../src/mcp/infrastructure/tools/list-ticket-fields.tool.js';
 import { MCP_TOOL_SERVER } from '../src/mcp/mcp.tokens.js';
 import { ConfigureProductMcpContent } from '../src/products/application/product-mcp-content.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
@@ -35,6 +36,9 @@ describe('the ticket data through the app', () => {
     ((await rpc(actor, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }, scopes)) as unknown as {
       result: { content: { text: string }[]; structuredContent?: unknown; isError: boolean };
     }).result;
+
+  const listed = async (actor: ActorRef): Promise<string[]> =>
+    ((await rpc(actor, { jsonrpc: '2.0', id: 1, method: 'tools/list' })) as unknown as { result: { tools: { name: string }[] } }).result.tools.map((tool) => tool.name);
 
   const turnOn = async (client: Partial<McpContentFlags>, product: Partial<McpContentFlags>): Promise<void> => {
     await inTenant(TEST_TENANT_ID, async () => {
@@ -107,6 +111,52 @@ describe('the ticket data through the app', () => {
       const facts = await without(['mcp:tickets', 'mcp:conversation']);
       expect(facts).not.toHaveProperty('ticketData');
       expect(facts.number).toBe(ticket.number);
+    });
+  });
+
+  describe('in list_ticket_fields', () => {
+    it('is not listed while either key is off, nor with another kind on, and is listed once both are on', async () => {
+      const ada = await agentOf(w.ada, w.productA);
+      expect(await listed(ada)).not.toContain('list_ticket_fields');
+      await turnOn({ ticketData: true, conversation: true }, { conversation: true });
+      expect(await listed(ada)).not.toContain('list_ticket_fields');
+      await turnOn({ ticketData: true }, { ticketData: true });
+      expect(await listed(ada)).toContain('list_ticket_fields');
+      expect(await listed(await agentOf(w.bob, w.productB))).not.toContain('list_ticket_fields');
+    });
+
+    it('answers the active tags and the shared fields of the product, with their operators and static options, never a field that is not shared', async () => {
+      await seed();
+      await turnOn({ ticketData: true }, { ticketData: true });
+      const prefix = (await w.as(w.http.get(`/v1/products/${w.productA}`), world.owner).expect(200)).body.prefix as string;
+
+      const result = await call(await agentOf(w.ada, w.productA), 'list_ticket_fields', { product: prefix });
+
+      expect(result.isError).toBe(false);
+      expect(listTicketFieldsToolResultSchema.parse(result.structuredContent)).toEqual({
+        product: prefix,
+        tags: ['Riesgo de churn', 'VIP', 'En migración'],
+        moreTags: 0,
+        fields: [
+          { key: 'platform', label: 'Plataforma', type: 'SELECT', operators: ['is'], options: [{ value: 'web', label: 'Web' }, { value: 'app', label: 'App móvil' }], moreOptions: 0 },
+          { key: 'site', label: 'Obra', type: 'TEXT', operators: [], options: [], moreOptions: 0 },
+          { key: 'seats', label: 'Puestos', type: 'NUMBER', operators: ['gte', 'lte'], options: [], moreOptions: 0 },
+        ],
+        url: `https://desk.example.com/product/form?product=${w.productA}`,
+      });
+    });
+
+    it('answers the same fixed text for a product of another agent, a prefix nobody has, a token without the scope and a product whose keys are off', async () => {
+      await turnOn({ ticketData: true }, { ticketData: true });
+      const prefix = (await w.as(w.http.get(`/v1/products/${w.productA}`), world.owner).expect(200)).body.prefix as string;
+      const refused = { content: [{ type: 'text', text: LIST_TICKET_FIELDS_UNAVAILABLE_TEXT }], isError: true };
+      const ada = await agentOf(w.ada, w.productA);
+
+      expect(await call(await agentOf(w.bob, w.productB), 'list_ticket_fields', { product: prefix })).toEqual(refused);
+      expect(await call(ada, 'list_ticket_fields', { product: 'ZZZZ' })).toEqual(refused);
+      expect(await call(ada, 'list_ticket_fields', { product: prefix }, ['mcp:tickets', 'mcp:conversation'])).toEqual(refused);
+      await turnOn({ ticketData: true }, { conversation: true });
+      expect(await call(ada, 'list_ticket_fields', { product: prefix })).toEqual(refused);
     });
   });
 });

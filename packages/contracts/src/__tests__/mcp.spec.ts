@@ -9,17 +9,23 @@ import {
   getTicketToolResultSchema,
   listMyEscalationsToolArgumentsSchema,
   listMyEscalationsToolResultSchema,
+  listTicketFieldsToolArgumentsSchema,
+  listTicketFieldsToolResultSchema,
   MCP_ATTACHMENT_NAME_LENGTH,
   MCP_ATTACHMENT_NAMES,
+  MCP_CATALOG_OPTIONS,
+  MCP_CATALOG_TAGS,
   MCP_CLIENT_IDS,
   MCP_CONVERSATION_MESSAGES,
   MCP_DIALOGUE_ESCALATIONS,
   MCP_DIALOGUE_STEP_TEXT_LENGTH,
   MCP_DIALOGUE_STEPS,
   MCP_FIELD_LABEL_LENGTH,
+  MCP_FIELD_OPTIONS,
   MCP_FIELD_VALUE_LENGTH,
   MCP_MESSAGE_TEXT_LENGTH,
   MCP_OAUTH_SCOPES,
+  MCP_OPTION_LABEL_LENGTH,
   MCP_TAG_NAME_LENGTH,
   MCP_TEXT_CONTINUES_MARK,
   MCP_TEXT_CONTINUES_SUFFIX,
@@ -343,5 +349,35 @@ describe('the ticket data of get_ticket (ADR-0104 §5)', () => {
 
   it('offers its own OAuth scope after the escalation dialogue (ADR-0104 §2)', () => {
     expect(MCP_OAUTH_SCOPES).toEqual(['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes', 'mcp:escalation-dialogue', 'mcp:ticket-data']);
+  });
+});
+
+describe('the list_ticket_fields tool (ADR-0104 §5)', () => {
+  it('takes one product by its ticket prefix, and nothing else', () => {
+    expect(listTicketFieldsToolArgumentsSchema.parse({ product: 'IBU' })).toEqual({ product: 'IBU' });
+    for (const args of [{}, { product: 'ibu' }, { product: 'IBU', limit: 5 }, { product: ['IBU', 'BIL'] }, { product: 'IBU-1' }]) {
+      expect(listTicketFieldsToolArgumentsSchema.safeParse(args).success).toBe(false);
+    }
+  });
+
+  it('keeps the caps of the ADR: 100 tags, 50 options of a field and 200 in all, labels at 60', () => {
+    expect([MCP_CATALOG_TAGS, MCP_FIELD_OPTIONS, MCP_CATALOG_OPTIONS, MCP_OPTION_LABEL_LENGTH]).toEqual([100, 50, 200, 60]);
+  });
+
+  const field = { key: 'plan', label: 'Plan', type: 'SELECT', operators: ['is'], options: [{ value: 'pro', label: 'Pro' }], moreOptions: 0 };
+  const result = { product: 'IBU', tags: ['VIP'], moreTags: 0, fields: [field], url: null };
+  const parsed = (change: Record<string, unknown>, fieldChange: Record<string, unknown> = {}) =>
+    listTicketFieldsToolResultSchema.safeParse({ ...result, ...change, fields: [{ ...field, ...fieldChange }] }).success;
+
+  it('answers the tags and the fields with their operators and options; anything else is stripped', () => {
+    expect(listTicketFieldsToolResultSchema.parse({ ...result, fields: [{ ...field, fieldId: 'x', sharedWithIntegrations: true }], productId: 'y' })).toEqual(result);
+  });
+
+  it('refuses what is outside the caps or the vocabulary', () => {
+    expect(parsed({ tags: Array.from({ length: MCP_CATALOG_TAGS + 1 }, () => 'x') })).toBe(false);
+    expect(parsed({}, { options: Array.from({ length: MCP_FIELD_OPTIONS + 1 }, () => ({ value: 'v', label: 'l' })) })).toBe(false);
+    expect(parsed({}, { options: [{ value: 'v', label: '😀'.repeat(MCP_OPTION_LABEL_LENGTH + 1) }] })).toBe(false);
+    expect(parsed({}, { options: [{ value: 'v', label: '😀'.repeat(MCP_OPTION_LABEL_LENGTH) }] })).toBe(true);
+    expect(parsed({}, { operators: ['contains'] })).toBe(false);
   });
 });

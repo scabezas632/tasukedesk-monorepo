@@ -62,6 +62,9 @@ export const MCP_TOOL_ROWS = 10;
 /** The exact number people use (`IBU-1042`, in capitals), never free text. */
 const ticketNumberSchema = z.string().regex(/^[A-Z]{2,5}-[1-9][0-9]{0,14}$/);
 
+/** The ticket prefix of a product, as in its ticket numbers (`IBU` for `IBU-1042`). */
+const productPrefixSchema = z.string().regex(/^[A-Z]{2,5}$/);
+
 /** Counts code points explicitly, as the API's `cutToCodePoints` does, so the cap never depends on how a zod version measures a string. */
 const atMostCodePoints = (limit: number) => (text: string) => Array.from(text).length <= limit;
 
@@ -87,7 +90,7 @@ const distinctOf = <const T extends readonly [string, ...string[]]>(values: T) =
  * kind, no page size and no cursor (at most `MCP_TOOL_ROWS` rows and a link to the panel). The product is named by its ticket prefix (decided 2026-11-09).
  */
 export const searchTicketsToolArgumentsSchema = z.strictObject({
-  product: z.string().regex(/^[A-Z]{2,5}$/).optional().meta({ description: 'The ticket prefix of a product, as in its ticket numbers (IBU for IBU-1042)' }),
+  product: productPrefixSchema.optional().meta({ description: 'The ticket prefix of a product, as in its ticket numbers (IBU for IBU-1042)' }),
   statusCategories: distinctOf(STATUS_CATEGORIES).optional().meta({ description: 'Only tickets whose status is in one of these categories' }),
   assignedToMe: z.boolean().optional().meta({ description: 'Only the tickets assigned to the signed-in agent' }),
   number: ticketNumberSchema.optional().meta({ description: 'The exact ticket number, for example IBU-1042' }),
@@ -213,6 +216,51 @@ export const getTicketToolResultSchema = ticketFactsSchema.extend({
   ticketData: ticketDataSchema.optional(),
 });
 export type GetTicketToolResult = z.infer<typeof getTicketToolResultSchema>;
+
+/** ADR-0104 §5: `list_ticket_fields` answers at most 100 active tags, and at most 50 options of a field and 200 in all, each label cut at 60 characters. */
+export const MCP_CATALOG_TAGS = 100;
+export const MCP_FIELD_OPTIONS = 50;
+export const MCP_CATALOG_OPTIONS = 200;
+export const MCP_OPTION_LABEL_LENGTH = 60;
+/** ADR-0118 §2: a product has at most 20 active custom fields. */
+export const MCP_CATALOG_FIELDS = 20;
+
+/** ADR-0118 §10, Q9: the operators of the inbox filter by custom field value (`is`, `includes`, `gte`, `lte`); which ones a field takes depends on its type. */
+export const MCP_FIELD_OPERATORS = ['is', 'includes', 'gte', 'lte'] as const;
+export type McpFieldOperator = (typeof MCP_FIELD_OPERATORS)[number];
+
+/** ADR-0104 §5: the arguments of `list_ticket_fields`, a closed schema: one product by its ticket prefix, nothing else. */
+export const listTicketFieldsToolArgumentsSchema = z.strictObject({
+  product: productPrefixSchema.meta({ description: 'The ticket prefix of a product, as in its ticket numbers (IBU for IBU-1042)' }),
+});
+export type ListTicketFieldsToolArguments = z.infer<typeof listTicketFieldsToolArgumentsSchema>;
+
+/**
+ * ADR-0104 §5: one active custom field shared with integrations as `list_ticket_fields` answers it: its `key` (what a filter names), label, type, the operators
+ * it takes as a filter (none for a `TEXT`, which never filters) and, for a STATIC SELECT or MULTI_SELECT, its options (never a HOST field's: the product signs
+ * them per customer) with how many more there are.
+ */
+const catalogFieldSchema = z.object({
+  key: z.string(),
+  label: fieldLabelSchema,
+  type: z.enum(MCP_CUSTOM_FIELD_TYPES),
+  operators: z.array(z.enum(MCP_FIELD_OPERATORS)).max(MCP_FIELD_OPERATORS.length),
+  options: z.array(z.object({ value: z.string(), label: z.string().refine(atMostCodePoints(MCP_OPTION_LABEL_LENGTH)) })).max(MCP_FIELD_OPTIONS),
+  moreOptions: z.number().int().min(0),
+});
+
+/**
+ * ADR-0104 §5: what `list_ticket_fields` answers for one product: the valid values of the ticket data filters of `search_tickets`. Its active tags (for the ticket
+ * and for the company alike) and how many more, its active fields shared with integrations, and the link to the product's form in the panel.
+ */
+export const listTicketFieldsToolResultSchema = z.object({
+  product: z.string(),
+  tags: z.array(tagNameSchema).max(MCP_CATALOG_TAGS),
+  moreTags: z.number().int().min(0),
+  fields: z.array(catalogFieldSchema).max(MCP_CATALOG_FIELDS),
+  url: z.string().nullable(),
+});
+export type ListTicketFieldsToolResult = z.infer<typeof listTicketFieldsToolResultSchema>;
 
 /** ADR-0077 §2–§3: what `search_tickets` answers: at most `MCP_TOOL_ROWS` tickets as facts and the link «ver todo en el panel» (`null` without the panel's address). */
 export const searchTicketsToolResultSchema = z.object({ tickets: z.array(ticketFactsSchema).max(MCP_TOOL_ROWS), url: z.string().nullable() });
