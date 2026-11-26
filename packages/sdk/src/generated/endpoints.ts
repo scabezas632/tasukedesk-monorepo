@@ -88,6 +88,7 @@ import type {
   CompanyTagsByProduct,
   CompanyTagsCompaniesParams,
   CompleteIdentityLinkRequest,
+  CompleteLinearConnectionRequest,
   CompleteMailboxConnectionRequest,
   CompleteOidcSignInRequest,
   ConfigureAcknowledgementRequest,
@@ -161,6 +162,9 @@ import type {
   InternalRequestTargetList,
   IssueAgentInvitationRequest,
   JustInTimeEnabled,
+  LinearAuthorization,
+  LinearConnection,
+  LinearConnectionState,
   LinkContactCompanyRequest,
   LinkEscalationTicketRequest,
   LinkIdentityRequest,
@@ -3607,6 +3611,104 @@ formData.append(`file`, organizationWidgetAppearanceUploadLogoBody.file);
     method: 'PUT'
     ,
     body: formData
+  }
+);}
+
+
+
+export const getLinearConnectionDisconnectUrl = () => {
+
+
+
+
+  return `/v1/integrations/linear/connection`
+}
+
+export const linearConnectionDisconnect = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getLinearConnectionDisconnectUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getLinearConnectionStateUrl = () => {
+
+
+
+
+  return `/v1/integrations/linear/connection`
+}
+
+export const linearConnectionState = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<LinearConnectionState> => {
+
+  return tasukeFetch<LinearConnectionState>(getLinearConnectionStateUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getLinearConnectionCompleteUrl = () => {
+
+
+
+
+  return `/v1/integrations/linear/connection`
+}
+
+export const linearConnectionComplete = async (completeLinearConnectionRequest: CompleteLinearConnectionRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<LinearConnection> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<LinearConnection>(getLinearConnectionCompleteUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(completeLinearConnectionRequest)
+  }
+);}
+
+
+
+export const getLinearConnectionStartUrl = () => {
+
+
+
+
+  return `/v1/integrations/linear/connection-attempts`
+}
+
+export const linearConnectionStart = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<LinearAuthorization> => {
+
+  return tasukeFetch<LinearAuthorization>(getLinearConnectionStartUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
   }
 );}
 

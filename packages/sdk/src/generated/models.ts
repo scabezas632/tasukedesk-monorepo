@@ -2175,6 +2175,19 @@ export interface CompleteIdentityLinkRequest {
   state: string;
 }
 
+export interface CompleteLinearConnectionRequest {
+  /**
+     * @minLength 1
+     * @maxLength 2048
+     */
+  code: string;
+  /**
+     * @minLength 1
+     * @maxLength 512
+     */
+  state: string;
+}
+
 export interface CompleteMailboxConnectionRequest {
   /**
      * @minLength 1
@@ -4451,6 +4464,43 @@ export interface IssueAgentInvitationRequest {
 
 export interface JustInTimeEnabled {
   domain: string;
+}
+
+export interface LinearAuthorization {
+  authorizationUrl: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  expiresAt: string;
+}
+
+export type LinearConnectionWorkspace = {
+  id: string;
+  name: string;
+  urlKey: string;
+};
+
+export type LinearConnectionStatusValue = typeof LinearConnectionStatusValue[keyof typeof LinearConnectionStatusValue];
+
+
+export const LinearConnectionStatusValue = {
+  CONNECTED: 'CONNECTED',
+  REVOKED: 'REVOKED',
+} as const;
+
+export interface LinearConnection {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  connectedAt: string;
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  connectedBy: string | null;
+  status: LinearConnectionStatusValue;
+  workspace: LinearConnectionWorkspace;
+}
+
+export interface LinearConnectionState {
+  configured: boolean;
+  connection: LinearConnection | null;
 }
 
 export interface LinkContactCompanyRequest {
