@@ -41,10 +41,13 @@ No cambia cómo se suben ni cómo se guardan los archivos, ni el límite de sali
 ### 2. Botón «Grabar pantalla» en el widget
 
 El selector de adjuntos suma «Grabar pantalla» junto a «Capturar pantalla». Aparece solo cuando el navegador tiene
-`getDisplayMedia` y `MediaRecorder` (no en iOS ni Android). Durante la grabación:
+`getDisplayMedia` y `MediaRecorder` (no en iOS ni Android). Es un botón de ícono con nombre accesible y tooltip,
+como los demás del selector, agrupado visualmente con el micrófono «Incluir mi voz» (part `record-group`), para que
+quede claro que el micrófono pertenece a la grabación. Durante la grabación:
 
 - El navegador muestra su propio aviso de que se comparte la pantalla, y el widget muestra el tiempo transcurrido
-  y un botón «Detener». Dejar de compartir desde el navegador también detiene la grabación.
+  y un botón «Detener». El mismo botón se vuelve un cuadrado rojo de detener y el tiempo aparece en la misma fila,
+  después del grupo. Dejar de compartir desde el navegador también detiene la grabación.
 - El panel del launcher no se oculta (a diferencia de la captura): el cliente necesita el botón «Detener». Se
   recomienda grabar otra pestaña o ventana; el widget no lo impone.
 - Al terminar, el clip entra al borrador como cualquier adjunto (`AttachmentDraft.add`): el cliente lo ve, lo
@@ -56,7 +59,7 @@ El nombre del archivo sigue el de la captura: `grabacion-AAAA-MM-DD-HHmm.webm` o
 
 ### 3. Micrófono opcional, apagado por defecto
 
-Antes de empezar, un interruptor «Incluir mi voz» (apagado) permite sumar el micrófono. Solo cuando está encendido
+Antes de empezar, un botón de alternancia «Incluir mi voz» (`aria-pressed`, apagado) permite sumar el micrófono. Solo cuando está encendido
 el widget pide el permiso del micrófono; si el cliente lo niega, graba sin audio y lo avisa. Nunca se graba el
 audio del sistema ni de la pestaña. La voz es un dato personal: queda en el adjunto, con la misma retención
 (ADR-0072) y las mismas reglas que cualquier archivo.

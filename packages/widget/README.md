@@ -262,10 +262,12 @@ Style what the properties do not reach with `::part(...)` on the element that ow
 | `tasuke-ticket-thread` | `header`, `case-card`, `case-meta`, `ticket-number`, `case-status`, `case-status-text`, `status`, `seal`, `letters`, `notice`, `send`, `letter-files`, `letter-file`, `file-download`, `file-size`, `file-expired`, `file-error`, `file-play`, `file-video`, `file-video-error`, `link`, `inline-image`, `inline-image-label`, `inline-file`, `state`, `skeleton`, `error`, `tasu`; in `case`: `letter`, `letter-customer`, `letter-support`, `letter-body`, `thread-foot`, `reply-button`, `reply`, `reply-head`, `reply-context`, `reply-quote`, `reply-quote-head`, `reply-quote-body`, `reply-input`, `reply-actions`, `cancel`; in `chat`: `bubble-row`, `bubble`, `bubble-customer`, `bubble-support`, `bubble-body`, `bubble-time`, `day`, `composer`, `composer-input`; custom fields: `ticket-fields`, `ticket-fields-list`, `ticket-field`, `ticket-field-<key>`, `ticket-fields-edit`, `ticket-fields-form`, `ticket-fields-cancel`, `ticket-fields-save`, `custom-field`, `custom-field-<key>`, `custom-field-input` |
 | `tasuke-new-ticket` | `form`, `topic-card`, `topic`, `topic-1`, `topic-2`, `topic-3`, `topic-path`, `custom-fields`, `custom-field`, `custom-field-<key>`, `custom-field-input`, `message-card`, `subject`, `message`, `foot`, `submit`, `sent`, `sent-check`, `sent-text`, `sent-summary`, `sent-actions`, `view-ticket`, `home` |
 
-The attachment picker of `tasuke-new-ticket` and of the reply in `tasuke-ticket-thread` has the parts `attachments`, `attach`,
+The attachment picker of `tasuke-new-ticket` and of the reply in `tasuke-ticket-thread` has the parts `attachments`,
+`attachment-toolbar` (one row of icon buttons, each named by its tooltip on hover and focus), `attach`,
 `capture` («Capturar pantalla», only where the browser can share the screen: not on phones, ADR-0122), `capture-error`,
-`record` («Grabar pantalla», a clip of up to one minute, only where the browser can also record it, ADR-0123), `record-stop`
-(the same button, «Detener», while it records), `record-timer`, `record-voice` (the «Incluir mi voz» switch, off), `record-error`,
+`record-group` (record and microphone joined), `record` («Grabar pantalla», a clip of up to one minute, only where the browser
+can also record it, ADR-0123), `record-stop` (the same button, a red stop square named «Detener», while it records),
+`record-timer` (in the same row, after the group), `record-voice` (the «Incluir mi voz» toggle, `aria-pressed`, off), `record-error`,
 `record-notice` (a refused microphone: the clip has no voice), `attachments-hint`, `attachment-list`, `attachment`,
 `attachment-name`, `attachment-size`, `attachment-progress`, `attachment-status`, `attachment-error`, `attachment-play`
 («Reproducir video», for a webm or mp4), `attachment-video` and `attachment-remove`. The launcher keeps its panel open while

@@ -32,6 +32,9 @@ aparece, un mensaje de error, un dato mal mostrado) se explica más rápido con 
   aparece.
 - Queda deshabilitado (`aria-disabled`) mientras el mensaje se envía (`locked`, como «Adjuntar archivos») y mientras
   una captura está en curso.
+- Los controles del selector son botones de ícono en una sola fila (part `attachment-toolbar`): un clip para
+  «Adjuntar archivos» y una cámara para «Capturar pantalla». Cada uno conserva su nombre accesible y lo muestra como
+  tooltip al pasar el mouse y al recibir el foco del teclado.
 
 ### 2. Una sola imagen con la API del navegador
 

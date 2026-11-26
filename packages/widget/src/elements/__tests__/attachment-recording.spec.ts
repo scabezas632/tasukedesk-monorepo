@@ -123,11 +123,11 @@ describe('«Grabar pantalla» in the attachment picker (ADR-0123)', () => {
     expect(record?.tagName).toBe('BUTTON');
     expect(text(record)).toBe('Grabar pantalla');
     expect(record?.getAttribute('aria-disabled')).toBe('false');
-    expect(record?.previousElementSibling?.getAttribute('part')).toContain('capture');
-    const voice = part(shadow(element), 'record-voice') as HTMLInputElement;
-    expect(voice.type).toBe('checkbox');
-    expect(voice.checked).toBe(false);
-    expect(text(voice.closest('label'))).toBe('Incluir mi voz');
+    expect(record?.closest('[part~="record-group"]')?.previousElementSibling?.getAttribute('part')).toContain('capture');
+    const voice = part(shadow(element), 'record-voice');
+    expect(voice?.tagName).toBe('BUTTON');
+    expect(voice?.getAttribute('aria-pressed')).toBe('false');
+    expect(text(voice)).toBe('Incluir mi voz');
   });
 
   it('records without hiding the panel, shows the time and «Detener» on the same button, and adds the clip to the draft like any file', async () => {
@@ -146,7 +146,7 @@ describe('«Grabar pantalla» in the attachment picker (ADR-0123)', () => {
     expect(part(shadow(element), 'record')).toBeNull();
     expect(text(part(shadow(element), 'record-timer'))).toBe('0:00 / 1:00');
     expect(part(shadow(element), 'capture')?.getAttribute('aria-disabled')).toBe('true');
-    expect((part(shadow(element), 'record-voice') as HTMLInputElement).disabled).toBe(true);
+    expect(part(shadow(element), 'record-voice')?.getAttribute('aria-disabled')).toBe('true');
     vi.advanceTimersByTime(12_000);
     await settle(element);
     expect(text(part(shadow(element), 'record-timer'))).toBe('0:12 / 1:00');
@@ -202,7 +202,7 @@ describe('«Grabar pantalla» in the attachment picker (ADR-0123)', () => {
     stubApi({ 'POST /v1/me/attachments': uploaded });
     const element = await mount<TasukeNewTicket>('tasuke-new-ticket', { lang: 'en' });
     expect(text(part(shadow(element), 'record'))).toBe('Record screen');
-    expect(text(part(shadow(element), 'record-voice')?.closest('label'))).toBe('Include my voice');
+    expect(text(part(shadow(element), 'record-voice'))).toBe('Include my voice');
     part(shadow(element), 'record')?.click();
     await settle(element);
     expect(text(part(shadow(element), 'record-stop'))).toBe('Stop');
@@ -215,10 +215,9 @@ describe('«Grabar pantalla» in the attachment picker (ADR-0123)', () => {
     const { getUserMedia } = stubRecording();
     stubApi({});
     const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
-    const voice = part(shadow(element), 'record-voice') as HTMLInputElement;
-    voice.click();
+    part(shadow(element), 'record-voice')?.click();
     await settle(element);
-    expect((part(shadow(element), 'record-voice') as HTMLInputElement).checked).toBe(true);
+    expect(part(shadow(element), 'record-voice')?.getAttribute('aria-pressed')).toBe('true');
     part(shadow(element), 'record')?.click();
     await settle(element);
     expect(getUserMedia).toHaveBeenCalledOnce();
@@ -230,7 +229,7 @@ describe('«Grabar pantalla» in the attachment picker (ADR-0123)', () => {
     stubRecording({ voice: async () => Promise.reject(named('NotAllowedError')) });
     stubApi({});
     const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
-    (part(shadow(element), 'record-voice') as HTMLInputElement).click();
+    part(shadow(element), 'record-voice')?.click();
     await settle(element);
     part(shadow(element), 'record')?.click();
     await settle(element);
@@ -292,7 +291,9 @@ describe('«Grabar pantalla» in the attachment picker (ADR-0123)', () => {
     document.body.append(container);
     render(renderAttachmentPicker({ t: (key, params) => translate('es', key, params), language: 'es' }, draft, 'p', { locked: true }), container);
     expect(part(container, 'record')?.getAttribute('aria-disabled')).toBe('true');
-    expect((part(container, 'record-voice') as HTMLInputElement).disabled).toBe(true);
+    expect(part(container, 'record-voice')?.getAttribute('aria-disabled')).toBe('true');
+    part(container, 'record-voice')?.click();
+    expect(draft.withVoice).toBe(false);
     part(container, 'record')?.click();
     await Promise.resolve();
     expect(getDisplayMedia).not.toHaveBeenCalled();
@@ -317,7 +318,7 @@ describe('«Grabar pantalla» in the attachment picker (ADR-0123)', () => {
     const { display, mic, getUserMedia } = stubRecording({ voice: () => new Promise<MediaStream>((resolve) => (give = resolve)) });
     stubApi({});
     const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
-    (part(shadow(element), 'record-voice') as HTMLInputElement).click();
+    part(shadow(element), 'record-voice')?.click();
     await settle(element);
     part(shadow(element), 'record')?.click();
     await vi.waitFor(() => expect(getUserMedia).toHaveBeenCalled());
@@ -364,5 +365,75 @@ describe('«Grabar pantalla» in the attachment picker (ADR-0123)', () => {
     input.dispatchEvent(new Event('change'));
     await vi.waitFor(() => expect(rows(element)).toHaveLength(1));
     expect(rows(element)[0]?.querySelector('[part~="attachment-play"]')).toBeNull();
+  });
+});
+
+describe('the toolbar of icon buttons in the attachment picker', () => {
+  const tipOf = (button: Element | null | undefined) => text(button?.querySelector('.tip'));
+
+  it('puts attach, capture and the record group with the microphone in one row of named icon buttons with tooltips', async () => {
+    stubRecording();
+    stubApi({});
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+    const root = shadow(element);
+    const toolbar = part(root, 'attachment-toolbar');
+    expect([...(toolbar?.querySelectorAll(':scope > [part]') ?? [])].map((child) => child.getAttribute('part'))).toEqual(['attach', 'capture', 'record-group']);
+    expect([...(part(root, 'record-group')?.children ?? [])].map((child) => child.getAttribute('part'))).toEqual(['record', 'record-voice']);
+    const buttons = ['attach', 'capture', 'record', 'record-voice'].map((name) => part(root, name));
+    expect(buttons.map((button) => text(button))).toEqual(['Adjuntar archivos', 'Capturar pantalla', 'Grabar pantalla', 'Incluir mi voz']);
+    expect(buttons.map((button) => tipOf(button))).toEqual(['Adjuntar archivos', 'Capturar pantalla', 'Grabar pantalla', 'Incluir mi voz']);
+    for (const button of buttons) {
+      expect(button?.tagName).toBe('BUTTON');
+      expect(button?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    }
+    expect(buttons.map((button) => button?.dataset.tip)).toEqual(['start', 'center', 'center', 'end']); // the edge buttons keep their tooltip inside the panel
+    const hint = part(root, 'attachments-hint');
+    expect(part(root, 'attach')?.getAttribute('aria-describedby')).toBe(hint?.id);
+    expect(toolbar?.contains(hint ?? null)).toBe(false);
+  });
+
+  it('keeps the tooltip of the last button inside the panel when the browser cannot record', async () => {
+    Object.defineProperty(navigator, 'mediaDevices', { value: { getDisplayMedia: vi.fn() }, configurable: true });
+    stubApi({});
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+    expect(part(shadow(element), 'capture')?.dataset.tip).toBe('end');
+  });
+
+  it('toggles «Incluir mi voz» with aria-pressed, and keeps it while recording', async () => {
+    stubRecording();
+    stubApi({});
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+    const voice = part(shadow(element), 'record-voice');
+    voice?.click();
+    await settle(element);
+    expect(voice?.getAttribute('aria-pressed')).toBe('true');
+    voice?.click();
+    await settle(element);
+    expect(voice?.getAttribute('aria-pressed')).toBe('false');
+    voice?.click();
+    part(shadow(element), 'record')?.click();
+    await settle(element);
+    expect(voice?.getAttribute('aria-disabled')).toBe('true');
+    voice?.click();
+    await settle(element);
+    expect(voice?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('turns the record button into «Detener» in place, with the timer right after the group in the same row', async () => {
+    stubRecording();
+    stubApi({});
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+    const root = shadow(element);
+    const button = part(root, 'record');
+    button?.click();
+    await settle(element);
+    expect(part(root, 'record-stop')).toBe(button);
+    expect(button?.classList.contains('recording')).toBe(true);
+    expect(tipOf(button)).toBe('Detener');
+    expect(button?.closest('[part~="record-group"]')).not.toBeNull();
+    const timer = part(root, 'record-timer');
+    expect(timer?.parentElement).toBe(part(root, 'attachment-toolbar'));
+    expect(timer?.previousElementSibling?.getAttribute('part')).toBe('record-group');
+    expect(timer?.getAttribute('role')).toBe('timer');
   });
 });

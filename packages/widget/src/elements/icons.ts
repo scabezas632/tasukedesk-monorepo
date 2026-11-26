@@ -16,3 +16,15 @@ export const clock = (className: string): TemplateResult => icon(className, svg`
 export const check = (className: string): TemplateResult => icon(className, svg`<path d="M4.5 10.5l3.5 3.5 7.5-8" />`);
 export const plus = (className: string): TemplateResult => icon(className, svg`<path d="M10 4.5v11M4.5 10h11" />`);
 export const send = (className: string): TemplateResult => icon(className, svg`<path d="M10 16V4.5M5 9.5l5-5 5 5" />`);
+export const paperclip = (className: string): TemplateResult =>
+  icon(className, svg`<path d="M17.4 9.4l-7.4 7.4a4.75 4.75 0 0 1-6.7-6.7l7.4-7.4a3.15 3.15 0 0 1 4.45 4.45l-7.4 7.4a1.6 1.6 0 0 1-2.25-2.25l6.7-6.7" />`);
+export const camera = (className: string): TemplateResult =>
+  icon(
+    className,
+    svg`<path d="M3.5 6.5h3l1.5-2h4l1.5 2h3A1.5 1.5 0 0 1 18 8v7a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 2 15V8a1.5 1.5 0 0 1 1.5-1.5z" /><circle cx="10" cy="11.25" r="2.75" />`,
+  );
+export const record = (className: string): TemplateResult => icon(className, svg`<circle cx="10" cy="10" r="7" /><circle cx="10" cy="10" r="3.25" fill="currentColor" />`);
+export const stop = (className: string): TemplateResult => icon(className, svg`<rect x="5" y="5" width="10" height="10" rx="1.75" fill="currentColor" />`);
+const microphonePaths = svg`<rect x="7.5" y="2.5" width="5" height="9" rx="2.5" /><path d="M4.75 9.25a5.25 5.25 0 0 0 10.5 0M10 14.5v3M7.5 17.5h5" />`;
+export const microphone = (className: string): TemplateResult => icon(className, microphonePaths);
+export const microphoneOff = (className: string): TemplateResult => icon(className, svg`${microphonePaths}<path d="M3.5 3.5l13 13" />`);

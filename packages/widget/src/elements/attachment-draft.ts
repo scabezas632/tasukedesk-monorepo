@@ -5,6 +5,7 @@ import { errorKeyOf } from '../api/error-copy.js';
 import type { WidgetApi } from '../api/widget-api.js';
 import { formatBytes } from '../format/bytes.js';
 import type { Locale, MessageKey } from '../i18n/messages.js';
+import { camera, microphone, microphoneOff, paperclip, record, stop } from './icons.js';
 import { canCaptureScreen, captureScreen, SCREEN_CAPTURE_EVENT, screenshotStamp } from './screen-capture.js';
 import type { ScreenCaptureDetail } from './screen-capture.js';
 import { canRecordScreen, formatClock, RECORDING_MAX_SECONDS, recordScreen } from './screen-recording.js';
@@ -343,22 +344,27 @@ const limitsOf = (language: Locale): Readonly<Record<string, string>> => ({
 const errorText = (host: AttachmentPickerHost, key: MessageKey): string => host.t(key, limitsOf(host.language));
 
 /**
- * The picker and the list of a draft (ADR-0111 §6), drawn in the shadow root of the view that holds it (`prefix` keeps its ids apart): a labelled «Adjuntar
- * archivos» button that opens the file dialog, a hint with the limits, and one row per file with its name, size, progress (`role="progressbar"`), a status read
- * out politely (uploading, ready, error), its error tied to the file by `aria-describedby`, and «Quitar» naming it. Parts: `attachments`, `attach`,
- * `attachments-hint`, `attachment-list`, `attachment`, `attachment-name`, `attachment-size`, `attachment-progress`, `attachment-status`, `attachment-error`,
- * `attachment-remove`. `locked` (while the message is on its way) keeps new files out: they would miss the message that is leaving.
+ * The picker and the list of a draft (ADR-0111 §6), drawn in the shadow root of the view that holds it (`prefix` keeps its ids apart): one row of icon buttons
+ * (part `attachment-toolbar`), first a paperclip «Adjuntar archivos» (part `attach`, described by the limits hint) that opens the file dialog, then a hint with
+ * the limits, and one row per file with its name, size, progress (`role="progressbar"`), a status read out politely (uploading, ready, error), its error tied to
+ * the file by `aria-describedby`, and «Quitar» naming it. Parts: `attachments`, `attachment-toolbar`, `attach`, `attachments-hint`, `attachment-list`,
+ * `attachment`, `attachment-name`, `attachment-size`, `attachment-progress`, `attachment-status`, `attachment-error`, `attachment-remove`. `locked` (while the
+ * message is on its way) keeps new files out: they would miss the message that is leaving.
  *
- * Where the browser can share the screen (not on phones), a «Capturar pantalla» button (part `capture`) next to it adds one frame of what the customer
+ * Every icon button is named by its own text, which is also its tooltip: drawn on hover and keyboard focus, aligned to the start of the first button and the end
+ * of the last so the panel never clips it, still under reduced motion.
+ *
+ * Where the browser can share the screen (not on phones), a camera «Capturar pantalla» button (part `capture`) follows and adds one frame of what the customer
  * shares as a PNG (ADR-0122); it is disabled while `locked` and while a capture is in progress, and a failure other than a cancelled prompt is read out
  * politely under the hint (part `capture-error`).
  *
- * Where the browser can also record it (ADR-0123), a «Grabar pantalla» button (part `record`) follows, with an «Incluir mi voz» switch (part `record-voice`,
- * off). While it records the same button reads «Detener» (part `record-stop`, so focus stays on it) next to the time recorded (part `record-timer`,
- * `role="timer"`: read out only at the start, every 15 seconds and at the end, through a hidden polite status); the panel is not hidden. A failure other
- * than a cancelled prompt is read out under the hint (part `record-error`), and so is a refused microphone (part `record-notice`). A clip joins the list
- * like a chosen file; a webm or mp4 of the list offers «Reproducir video» (part `attachment-play`), which plays it from the page in a
- * `<video controls>` (part `attachment-video`). Screenshot and recording wait for each other, and new ones wait while `locked`.
+ * Where the browser can also record it (ADR-0123), a group (part `record-group`) joins a «Grabar pantalla» button (part `record`) and the microphone toggle
+ * «Incluir mi voz» (part `record-voice`, `aria-pressed`, off; disabled while recording). While it records the same button is a red stop square named «Detener»
+ * (part `record-stop`, so focus stays on it), and the time recorded follows the group in the same row (part `record-timer`, `role="timer"`: read out only at
+ * the start, every 15 seconds and at the end, through a hidden polite status); the panel is not hidden. A failure other than a cancelled prompt is read out
+ * under the hint (part `record-error`), and so is a refused microphone (part `record-notice`). A clip joins the list like a chosen file; a webm or mp4 of the
+ * list offers «Reproducir video» (part `attachment-play`), which plays it from the page in a `<video controls>` (part `attachment-video`). Screenshot and
+ * recording wait for each other, and new ones wait while `locked`.
  */
 export function renderAttachmentPicker(host: AttachmentPickerHost, draft: AttachmentDraft, prefix: string, options: { readonly locked?: boolean } = {}): TemplateResult {
   const locked = options.locked === true;
@@ -380,21 +386,32 @@ export function renderAttachmentPicker(host: AttachmentPickerHost, draft: Attach
     draft.add([...(input.files ?? [])]);
     input.value = ''; // the same file may be chosen again after it was removed
   };
+  const recorder = canRecordScreen();
+  const captureShown = canCaptureScreen();
   return html`<div class="attachments" part="attachments">
     <input id=${inputId} type="file" multiple hidden accept=${ACCEPT} ?disabled=${locked} @change=${chosen} />
-    <div class="attach-actions">
-      <button type="button" class="secondary attach" part="attach" aria-describedby=${hintId} aria-disabled=${locked ? 'true' : 'false'} @click=${open}>${host.t('attachments.attach')}</button>
-      ${canCaptureScreen()
+    <div class="attachment-toolbar" part="attachment-toolbar">
+      <button
+        type="button"
+        class="tool attach"
+        part="attach"
+        data-tip="start"
+        aria-describedby=${hintId}
+        aria-disabled=${locked ? 'true' : 'false'}
+        @click=${open}
+      >${paperclip('tool-icon')}${tip(host.t('attachments.attach'))}</button>
+      ${captureShown
         ? html`<button
             type="button"
-            class="secondary capture"
+            class="tool capture"
             part="capture"
+            data-tip=${recorder ? 'center' : 'end'}
             aria-disabled=${locked || capturing || recording !== undefined ? 'true' : 'false'}
             aria-busy=${capturing ? 'true' : nothing}
             @click=${capture}
-          >${host.t('attachments.capture')}</button>`
+          >${camera('tool-icon')}${tip(host.t('attachments.capture'))}</button>`
         : nothing}
-      ${canRecordScreen() ? renderRecorder(host, draft, prefix, locked) : nothing}
+      ${recorder ? renderRecorder(host, draft, locked) : nothing}
     </div>
     <p class="hint" id=${hintId} part="attachments-hint">${host.t('attachments.hint', limitsOf(host.language))}</p>
     ${draft.captureError === undefined ? nothing : html`<p class="field-error capture-error" part="capture-error" role="status">${host.t(draft.captureError)}</p>`}
@@ -410,8 +427,14 @@ export function renderAttachmentPicker(host: AttachmentPickerHost, draft: Attach
 
 const MAX_CLOCK = formatClock(RECORDING_MAX_SECONDS);
 
-/** «Grabar pantalla» / «Detener» (one button, so focus stays on it), the time recorded and «Incluir mi voz» (ADR-0123 §2–§3). */
-function renderRecorder(host: AttachmentPickerHost, draft: AttachmentDraft, prefix: string, locked: boolean): TemplateResult {
+/** The name of an icon button, shown as its tooltip on hover and keyboard focus; transparent, not hidden, so it stays the button's accessible name. */
+const tip = (name: string): TemplateResult => html`<span class="tip">${name}</span>`;
+
+/**
+ * The record group (ADR-0123 §2–§3): «Grabar pantalla» / «Detener» (one button, so focus stays on it) joined to the «Incluir mi voz» toggle, then the time
+ * recorded in the same row while it records.
+ */
+function renderRecorder(host: AttachmentPickerHost, draft: AttachmentDraft, locked: boolean): TemplateResult {
   const phase = draft.recording;
   const active = phase === 'recording';
   const blocked = !active && (locked || draft.capturing || phase === 'asking');
@@ -423,6 +446,10 @@ function renderRecorder(host: AttachmentPickerHost, draft: AttachmentDraft, pref
     if (blocked) return;
     void draft.record((at, extension) => host.t('attachments.recordFile', { stamp: screenshotStamp(at), extension }));
   };
+  const voiceLocked = locked || phase !== undefined;
+  const toggleVoice = (): void => {
+    if (!voiceLocked) draft.withVoice = !draft.withVoice;
+  };
   const elapsed = formatClock(draft.recordedSeconds);
   const announced = draft.recordAnnouncement;
   const announcement =
@@ -431,32 +458,30 @@ function renderRecorder(host: AttachmentPickerHost, draft: AttachmentDraft, pref
       : announced.key === 'attachments.recordElapsed'
         ? host.t(announced.key, { elapsed: formatClock(announced.seconds), max: MAX_CLOCK })
         : host.t(announced.key, { max: MAX_CLOCK });
-  const voiceId = `${prefix}-record-voice`;
-  return html`<button
-      type="button"
-      class="secondary record ${active ? 'recording' : ''}"
-      part=${active ? 'record-stop' : 'record'}
-      aria-disabled=${blocked ? 'true' : 'false'}
-      aria-busy=${phase === 'asking' ? 'true' : nothing}
-      @click=${press}
-    >${active ? host.t('attachments.recordStop') : host.t('attachments.record')}</button>
-    ${active
+  return html`<div class="record-group" part="record-group"
+      ><button
+        type="button"
+        class="tool record ${active ? 'recording' : ''}"
+        part=${active ? 'record-stop' : 'record'}
+        data-tip="center"
+        aria-disabled=${blocked ? 'true' : 'false'}
+        aria-busy=${phase === 'asking' ? 'true' : nothing}
+        @click=${press}
+      >${active ? stop('tool-icon') : record('tool-icon')}${tip(active ? host.t('attachments.recordStop') : host.t('attachments.record'))}</button
+      ><button
+        type="button"
+        class="tool voice"
+        part="record-voice"
+        data-tip="end"
+        aria-pressed=${draft.withVoice ? 'true' : 'false'}
+        aria-disabled=${voiceLocked ? 'true' : 'false'}
+        @click=${toggleVoice}
+      >${draft.withVoice ? microphone('tool-icon') : microphoneOff('tool-icon')}${tip(host.t('attachments.recordVoice'))}</button></div
+    >${active
       ? html`<span class="record-timer" part="record-timer" role="timer" aria-label=${host.t('attachments.recordTimerLabel', { elapsed, max: MAX_CLOCK })}
           >${host.t('attachments.recordTimer', { elapsed, max: MAX_CLOCK })}</span
         >`
-      : nothing}
-    <label class="record-voice" for=${voiceId}
-      ><input
-        id=${voiceId}
-        type="checkbox"
-        role="switch"
-        part="record-voice"
-        .checked=${draft.withVoice}
-        ?disabled=${locked || phase !== undefined}
-        @change=${(event: Event) => (draft.withVoice = (event.target as HTMLInputElement).checked)}
-      />${host.t('attachments.recordVoice')}</label
-    >
-    <span class="visually-hidden record-announcement" role="status">${announcement}</span>`;
+      : nothing}<span class="visually-hidden record-announcement" role="status">${announcement}</span>`;
 }
 
 function renderRow(host: AttachmentPickerHost, draft: AttachmentDraft, file: DraftFile, prefix: string): TemplateResult {
@@ -504,10 +529,124 @@ export const attachmentStyles = css`
     display: grid;
     gap: var(--_space-2);
   }
-  .attach-actions {
+  /* One row of icon buttons (attach, capture, then record joined to the microphone, then the timer); it wraps only when the panel is very narrow. */
+  .attachment-toolbar {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: var(--_space-2);
+  }
+  .tool {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--_tap);
+    height: var(--_tap);
+    padding: 0;
+    border: 1px solid var(--_edge);
+    border-radius: var(--_radius-control);
+    background: var(--_card);
+    color: var(--_ink);
+    cursor: pointer;
+    transition: background-color 150ms var(--_ease);
+  }
+  .tool:hover {
+    background: var(--_hover);
+  }
+  .tool:focus-visible {
+    z-index: 1;
+  }
+  .tool[aria-disabled='true'] {
+    cursor: not-allowed;
+    color: var(--_muted);
+  }
+  .tool[aria-busy='true'] {
+    cursor: progress;
+  }
+  .tool-icon {
+    flex: none;
+  }
+  /* Record and microphone read as one control: a shared edge and ground, a hairline between them. */
+  .record-group {
+    display: inline-flex;
+    border: 1px solid var(--_edge);
+    border-radius: var(--_radius-control);
+    background: var(--_card);
+  }
+  .record-group > .tool {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  .record-group > .tool:hover {
+    background: var(--_hover);
+  }
+  .record-group > .tool:first-child {
+    border-start-start-radius: calc(var(--_radius-control) - 1px);
+    border-end-start-radius: calc(var(--_radius-control) - 1px);
+  }
+  .record-group > .tool:last-child {
+    border-inline-start: 1px solid var(--_line);
+    border-start-end-radius: calc(var(--_radius-control) - 1px);
+    border-end-end-radius: calc(var(--_radius-control) - 1px);
+  }
+  .record.recording {
+    color: var(--_danger);
+  }
+  .voice[aria-pressed='true'] {
+    background: color-mix(in srgb, var(--_accent) 14%, var(--_surface));
+    color: var(--_accent);
+  }
+  .voice[aria-pressed='true'][aria-disabled='true'] {
+    color: color-mix(in srgb, var(--_accent) 60%, var(--_surface));
+  }
+  /* The tooltip: the button's own name, transparent until hover or keyboard focus (never hidden, so it stays the accessible name). The first button aligns it
+     to its start and the last to its end, so it never leaves the panel. */
+  .tip {
+    position: absolute;
+    bottom: calc(100% + var(--_space-2));
+    left: 50%;
+    z-index: 2;
+    padding: var(--_space-1) var(--_space-2);
+    border-radius: var(--_radius-sm);
+    background: var(--_ink);
+    color: var(--_surface);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transform: translate(-50%, 2px);
+    transition:
+      opacity 120ms var(--_ease),
+      transform 120ms var(--_ease);
+  }
+  .tool[data-tip='start'] .tip {
+    left: 0;
+    transform: translateY(2px);
+  }
+  .tool[data-tip='end'] .tip {
+    right: 0;
+    left: auto;
+    transform: translateY(2px);
+  }
+  .tool:hover .tip,
+  .tool:focus-visible .tip {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  .tool[data-tip='start']:hover .tip,
+  .tool[data-tip='start']:focus-visible .tip,
+  .tool[data-tip='end']:hover .tip,
+  .tool[data-tip='end']:focus-visible .tip {
+    transform: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tip {
+      transition: none;
+    }
   }
   .capture-error,
   .record-error,
@@ -515,16 +654,8 @@ export const attachmentStyles = css`
     margin: 0;
   }
   .record-timer {
-    align-self: center;
     font-variant-numeric: tabular-nums;
     color: var(--_muted);
-    font-size: 0.875rem;
-  }
-  .record-voice {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--_space-1);
-    min-height: var(--_tap);
     font-size: 0.875rem;
   }
   .attachment-play {
