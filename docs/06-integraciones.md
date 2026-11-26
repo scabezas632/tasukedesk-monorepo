@@ -318,11 +318,20 @@ Lo que sigue es el resumen.
 
 ## Linear
 
-- Una derivación puede crear un issue vinculado; el estado se sincroniza solo para la
-  derivación.
-- Comentarios de Linear → notas internas de la derivación. No existe camino hacia el
-  cliente.
-- El issue lleva resumen y enlace, sin datos personales. Webhooks firmados.
+Lo rige [ADR-0124](adr/0124-sincronizacion-de-tickets-con-linear.md) (sin construir).
+
+- La organización conecta su workspace de Linear con OAuth; cada producto elige un equipo y, opcionalmente, un
+  proyecto.
+- Cada ticket nuevo de un producto vinculado crea un issue con el resumen y el enlace al ticket, sin el correo ni el
+  teléfono del solicitante. Los tickets anteriores crean el suyo con la acción «Crear issue en Linear» del panel.
+- Comentarios de Linear → nota interna o respuesta pública, según el producto. La respuesta pública pasa por
+  `ReplyToCustomer` y solo vale si el autor es de la mesa de ayuda dueña del ticket; si no, entra como nota interna.
+- Los mensajes públicos y las notas internas salen a Linear solo con su interruptor del producto encendido (apagados
+  por defecto). Los adjuntos nunca se suben: van sus nombres enlazados al ticket.
+- Solo se sincroniza la creación de los comentarios, no sus ediciones ni borrados.
+- Los estados se sincronizan en los dos sentidos con una tabla por producto; si una regla de Tasuke impide el cambio,
+  el ticket no cambia y queda una nota interna.
+- Webhooks firmados, con inbox idempotente; los cambios propios de Tasuke se ignoran al volver.
 
 ## Widget y SDK
 

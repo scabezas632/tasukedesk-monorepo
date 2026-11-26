@@ -90,8 +90,10 @@ stop and ask.
    client to receive (the public messages of a ticket's conversation, internal notes,
    escalation dialogue, and ticket data: tags and custom field values), and only for
    products where that kind is turned on, it may receive that content, with the customer's
-   exact email replaced (ADR-0104). Attachments are never uploaded to an integration; at
-   most their file names, linking to the ticket in the panel.
+   exact email replaced (ADR-0104). A Linear team linked to a product may also receive, as
+   issue comments, the public messages and the internal notes of that product's tickets,
+   each only when the product turns that kind on (ADR-0124). Attachments are never uploaded
+   to an integration; at most their file names, linking to the ticket in the panel.
 8. The domain layer imports nothing from NestJS, Mongoose, RabbitMQ or Slack SDKs.
 9. Guards only authenticate and produce an `ActorRef`; authorization lives in use-case
    policies. Roles and team memberships always come from Tasuke Desk, never from claims
