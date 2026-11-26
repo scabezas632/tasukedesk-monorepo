@@ -167,7 +167,7 @@ describe('MCP authorization server: metadata, /v1/oauth/authorize and the consen
     ['a redirect that is not exact', { redirect_uri: 'https://claude.ai/api/mcp/auth_callback/x' }],
     ['PKCE plain', { code_challenge_method: 'plain' }],
     ['the resource of another organization', { resource: 'https://other.desk.example.com/v1/mcp' }],
-    ['a scope of a later slice of ADR-0104', { scope: 'mcp:ticket-data' }],
+    ['a scope that does not exist', { scope: 'mcp:attachments' }],
     ['no state', { state: '' }],
   ])('sends %s to the one generic error of the panel', async (_, overrides) => {
     genericErrorOf(await authorize(authorizeQuery(overrides)));
