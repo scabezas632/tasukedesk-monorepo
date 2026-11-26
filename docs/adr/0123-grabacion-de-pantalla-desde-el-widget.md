@@ -1,7 +1,7 @@
 # ADR-0123: Grabación de pantalla desde el widget
 
 - Estado: Aceptada (2026-11-26)
-- Implementación: Pendiente (se implementa después de aceptar este ADR)
+- Implementación: Completa
 - Decisiones del dueño del producto: 2026-11-26. Clips cortos que caben en el límite actual de 10 MB (no videos
   largos), micrófono opcional y apagado por defecto, y webm/mp4 permitidos en todos los canales.
 - Fecha: 2026-11-26
