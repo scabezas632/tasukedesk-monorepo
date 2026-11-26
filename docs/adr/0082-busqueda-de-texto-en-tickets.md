@@ -10,6 +10,9 @@
   ADR tuvo que decidir sin él está en «Preguntas abiertas»
 - Fecha: 2026-10-23
 - Concreta: [ADR-0031](0031-perfiles-de-instalacion.md) §3 (búsqueda detrás de un puerto)
+- Modificada por: [ADR-0104](0104-contenido-de-los-tickets-en-los-clientes-mcp.md) (§6: `messages_search` gana el producto y la
+  visibilidad como filtros; `TicketSearch` admite una restricción por consulta para el MCP, que nunca da la señal `truncated`; la
+  búsqueda del panel no cambia)
 - Relacionada con: [ADR-0015](0015-panel-exclusivo-de-tasuke.md) (el panel), [ADR-0018](0018-triage-y-numeracion.md)
   (números de ticket), [ADR-0030](0030-workspace-multi-tenant.md) (organizaciones, índices que empiezan por `tenantId`,
   operador del servicio), [ADR-0039](0039-asunto-y-extracto-del-ticket.md) (asunto y extracto),

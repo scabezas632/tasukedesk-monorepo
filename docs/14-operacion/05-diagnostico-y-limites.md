@@ -124,6 +124,14 @@ en el panel (en los dos modos de instalación) y elige «Atlas Search»:
   la consulta pide. Mientras Atlas reconstruye el índice, el panel dice «Preparando el índice de Atlas Search» y las
   búsquedas siguen con los índices de texto hasta que esté listo. Conviene decirlo en las
   notas de la versión.
+- **Al actualizar a la versión que busca texto desde los asistentes de IA** ([ADR-0104](../adr/0104-contenido-de-los-tickets-en-los-clientes-mcp.md)
+  §6), `messages_search` gana el producto y la visibilidad de cada mensaje como filtros. Igual que en el caso anterior, una
+  organización que ya tenía Atlas Search elegido ve «Hay una versión nueva del índice de búsqueda» y sus búsquedas usan
+  los índices de texto (motivo `outdated`) hasta que alguien pulsa **Reintentar**. La misma versión trae la migración
+  `2026-11-26-001-message-product-id`, que copia en cada mensaje el producto de su ticket, por páginas de 500 y sin
+  reescribir la colección de una vez; se puede repetir sin efecto. Mientras corre, y para los mensajes que escriba una
+  réplica de la versión anterior durante una actualización gradual, la búsqueda de los asistentes no encuentra por el
+  texto de esos mensajes (la del panel no cambia). Conviene decirlo en las notas de la versión.
 - Si el panel dice que no pudo saber cómo va el índice (o si el servidor tiene Atlas Search), el cambio ya quedó
   guardado: basta con volver a abrir la página en unos minutos.
 - Volver a «Índices de texto de MongoDB» es inmediato y no borra el índice de Atlas. Un cambio de motor queda en el
