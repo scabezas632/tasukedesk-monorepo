@@ -5,10 +5,16 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { ListTicketsError, ListTicketsQuery, TicketListItem, TicketPage } from '../../ticketing/application/list-tickets.js';
+import type { TicketDataCatalog, TicketDataReader, TicketDataTag } from '../../ticketing/application/ports/ticket-data.reader.js';
 import type { TicketFactsReader } from '../../ticketing/application/ports/ticket-facts.reader.js';
+import { CUSTOM_FIELD_FILTER_OPERATORS } from '../../ticketing/domain/ticket-custom-field-filter.js';
+import type { CustomFieldFilterOperator } from '../../ticketing/domain/ticket-custom-field-filter.js';
 import type { TicketPriority } from '../../ticketing/domain/ticket-vocabulary.js';
-import { TicketListNotAllowedError } from '../../ticketing/domain/ticketing.errors.js';
+import { InvalidTicketQueryError, TicketListNotAllowedError } from '../../ticketing/domain/ticketing.errors.js';
+import { MCP_TICKET_DATA_SCOPE } from '../domain/mcp-oauth-clients.js';
 import type { TicketFactsView } from './get-ticket-facts.js';
+import type { McpContentAccess } from './mcp-content-access.js';
+import type { McpConversationCaller } from './mcp-ticket-conversation.js';
 
 /** The closed filters of `search_tickets` (ADR-0077 §2), already parsed by the tool's schema. The product is named by its ticket prefix (decided 2026-11-09). */
 export interface TicketSearchFilters {
@@ -23,7 +29,16 @@ export interface TicketSearchFilters {
   readonly company?: string | undefined;
   /** ADR-0121 §6: the exact e-mail of a contact. Personal data: never returned, logged or traced. */
   readonly contactEmail?: string | undefined;
+  /** ADR-0104 §6: tag names of the ticket's own (ANY of them), resolved against the product's catalog. Needs the product. */
+  readonly tags?: readonly string[] | undefined;
+  /** ADR-0104 §6: tag names the ticket's company has in the product (ANY of them). Needs the product. */
+  readonly companyTags?: readonly string[] | undefined;
+  /** ADR-0104 §6: custom field clauses by key, each with an operator of the inbox and an exact value; every one applies. Needs the product. */
+  readonly fields?: readonly { readonly key: string; readonly op: CustomFieldFilterOperator; readonly value: string }[] | undefined;
 }
+
+/** The ticket data filters of a search, translated into the panel list's own: ids, never names, and the clauses of ADR-0118 §10. */
+type TicketDataFilters = Pick<ListTicketsQuery, 'tagIds' | 'companyTagIds' | 'customFields'>;
 
 /** A row of the inbox as facts (ADR-0077 §3): a ticket without its escalations. */
 export type TicketRowFactsView = Omit<TicketFactsView, 'escalations' | 'related' | 'moreRelated'>;
@@ -44,6 +59,10 @@ export interface SearchTicketFactsDeps {
   readonly companies: { idOf(idOrName: string): Promise<Option<string>> };
   /** ADR-0121 §6: the contact of the organization with that address, normalized as contact resolution does; no partial match. */
   readonly contacts: { idOfEmail(email: string): Promise<Option<string>> };
+  /** ADR-0104 §7: the two keys of the ticket data, read on every search that names one of its filters. */
+  readonly access: Pick<McpContentAccess, 'kindsFor' | 'kindsInAnyOf'>;
+  /** ADR-0104 §6: the catalog the names and keys of the filters are resolved against. */
+  readonly data: Pick<TicketDataReader, 'catalogOf'>;
   readonly logger: AppLogger;
 }
 
@@ -54,6 +73,36 @@ const NOTHING: TicketSearchView = { tickets: [], productId: null };
 
 const orNull = (found: Option<string>): string | null => (found.isSome() ? found.unwrap() : null);
 
+/** What makes two tag names the same tag (ADR-0091 §1): letter case, surrounding blanks and the Unicode form of accents do not count. */
+const tagNameKey = (name: string): string => name.trim().normalize('NFC').toLowerCase();
+
+/** The ids of the tags so named, every name one of the catalog's (archived ones too: a ticket keeps them); `undefined` when any name is not. */
+function tagIdsNamed(names: readonly string[], tags: readonly TicketDataTag[]): string[] | undefined {
+  const byName = new Map(tags.map((tag) => [tagNameKey(tag.name), tag.id]));
+  const ids = names.map((name) => byName.get(tagNameKey(name)));
+  return ids.every((id): id is string => id !== undefined) ? [...new Set(ids)] : undefined;
+}
+
+/**
+ * The ticket data filters as the panel list asks them; `undefined` when a name or a key is not of the catalog (only fields an integration may receive are), the
+ * field is a TEXT (never a filter) or the operator is not one its type takes: the search then answers like one with no matches.
+ */
+function ticketDataFiltersOf(filters: TicketSearchFilters, catalog: TicketDataCatalog): TicketDataFilters | undefined {
+  const tagIds = filters.tags === undefined ? undefined : tagIdsNamed(filters.tags, catalog.tags);
+  const companyTagIds = filters.companyTags === undefined ? undefined : tagIdsNamed(filters.companyTags, catalog.tags);
+  if ((filters.tags !== undefined && tagIds === undefined) || (filters.companyTags !== undefined && companyTagIds === undefined)) return undefined;
+  const fields = new Map(catalog.fields.map((field) => [field.key, field]));
+  const customFields: string[] = [];
+  for (const clause of filters.fields ?? []) {
+    const field = fields.get(clause.key);
+    if (field === undefined || !CUSTOM_FIELD_FILTER_OPERATORS[field.type].includes(clause.op)) return undefined;
+    customFields.push(`${field.fieldId}:${clause.op}:${clause.value}`);
+  }
+  return { ...(tagIds === undefined ? {} : { tagIds }), ...(companyTagIds === undefined ? {} : { companyTagIds }), ...(customFields.length === 0 ? {} : { customFields }) };
+}
+
+const namesTicketData = (filters: TicketSearchFilters): boolean => filters.tags !== undefined || filters.companyTags !== undefined || filters.fields !== undefined;
+
 /**
  * The `search_tickets` tool of ADR-0077 §2 (`ListTickets`), as the agent who asks: «buscar» is filtering with closed filters, never text. The list decides
  * what the agent may see, inside the query, so a ticket the agent may not see is simply not a row. A prefix that names no product, and one that names a
@@ -61,11 +110,12 @@ const orNull = (found: Option<string>): string | null => (found.isSome() ? found
  * contact e-mail that names nobody answers the same empty list as one without tickets the agent may see (ADR-0121 §6). So does a
  * list that refuses the actor or its scope; any other refusal is returned, logged by its name only. At most `MCP_TOOL_ROWS` rows (the cap of the tool's
  * output schema too), in the panel's default order (`triage`), so the link «ver todo en el panel» opens on the same first rows. It writes nothing.
+ * ADR-0104 §6: with the ticket data, tags and custom fields are exact filters too, never free text; the rows stay facts, without tags or fields.
  */
 export class SearchTicketFacts {
   constructor(private readonly deps: SearchTicketFactsDeps) {}
 
-  async execute(query: { readonly actor: ActorRef; readonly filters: TicketSearchFilters }): Promise<Result<TicketSearchView, SearchTicketFactsError>> {
+  async execute(query: McpConversationCaller & { readonly filters: TicketSearchFilters }): Promise<Result<TicketSearchView, SearchTicketFactsError>> {
     const { actor, filters } = query;
     if (actor.type !== 'AGENT') return Ok(NOTHING);
     const productId = filters.product === undefined ? undefined : await this.productOf(actor, filters.product);
@@ -76,6 +126,8 @@ export class SearchTicketFacts {
     if (companyId === null) return Ok(empty);
     const contactId = filters.contactEmail === undefined ? undefined : orNull(await this.deps.contacts.idOfEmail(filters.contactEmail));
     if (contactId === null) return Ok(empty);
+    const ticketData = namesTicketData(filters) ? await this.ticketDataOf(query, productId) : {};
+    if (ticketData === undefined) return Ok(NOTHING);
 
     const listed = await this.deps.tickets.execute({
       actor,
@@ -90,15 +142,40 @@ export class SearchTicketFacts {
       ...(filters.slaAtRisk === true ? { slaAtRisk: true } : {}),
       ...(companyId === undefined ? {} : { companyId }),
       ...(contactId === undefined ? {} : { contactId }),
+      ...ticketData,
     });
     if (listed.isErr()) {
       const refused = listed.unwrapErr();
       if (refused instanceof TicketListNotAllowedError) return Ok(NOTHING);
+      // ADR-0104 §6: a value that is not of its field's type (a date that is not one) answers like a value nobody has; nothing of it is logged.
+      if (refused instanceof InvalidTicketQueryError && refused.field === 'customField' && ticketData.customFields !== undefined) return Ok(NOTHING);
       this.deps.logger.error('mcp_ticket_search_failed', { errorName: refused.name });
       return Err(refused);
     }
     const rows = await Promise.all(listed.unwrap().items.slice(0, MCP_TOOL_ROWS).map((item) => this.rowOf(item)));
     return Ok({ tickets: rows.filter((row): row is TicketRowFactsView => row !== undefined), productId: productId ?? null });
+  }
+
+  /**
+   * ADR-0104 §6, in the fixed order of §5 after the policy (the agent's role in the product, `productOf`): the filters need the product, the client's permission and
+   * the product's switch (read now) and, through OAuth, `mcp:ticket-data` (the gate already refused a call without it; Slackbot has no scopes). Then the names and
+   * keys are resolved in this use case against the product's catalog. `undefined` when any of it fails: the search answers like one with no matches.
+   */
+  private async ticketDataOf(caller: McpConversationCaller & { readonly filters: TicketSearchFilters }, productId: string | undefined): Promise<TicketDataFilters | undefined> {
+    if (productId === undefined) return undefined;
+    if (caller.scopes !== undefined && !caller.scopes.includes(MCP_TICKET_DATA_SCOPE)) return undefined;
+    if (!(await this.deps.access.kindsFor(caller.client, productId)).includes('ticketData')) return undefined;
+    return ticketDataFiltersOf(caller.filters, await this.deps.data.catalogOf(productId));
+  }
+
+  /**
+   * ADR-0104 §5, «Visibilidad en tools/list»: the ticket data filters are listed when the client may receive the ticket data and one of the agent's products turned it
+   * on. The scopes of a token do not count: a client without `mcp:ticket-data` must see them to use them and be answered `403 insufficient_scope`, which asks for it.
+   */
+  async listsTicketDataFor(caller: McpConversationCaller): Promise<boolean> {
+    const { actor } = caller;
+    if (actor.type !== 'AGENT') return false;
+    return (await this.deps.access.kindsInAnyOf(caller.client, actor.memberships.map((membership) => membership.productId))).includes('ticketData');
   }
 
   /** The id of the product with that prefix when the agent holds a role in it; `null` otherwise, whether it exists or not. */

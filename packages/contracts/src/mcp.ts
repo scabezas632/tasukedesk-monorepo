@@ -262,6 +262,47 @@ export const listTicketFieldsToolResultSchema = z.object({
 });
 export type ListTicketFieldsToolResult = z.infer<typeof listTicketFieldsToolResultSchema>;
 
+/** ADR-0104 §6: at most 20 tag names of each kind and 20 field clauses in one search, each value at most 100 characters (the longest option value). */
+export const MCP_SEARCH_TAGS = 20;
+export const MCP_SEARCH_FIELD_CLAUSES = 20;
+export const MCP_SEARCH_FIELD_VALUE_LENGTH = 100;
+
+const searchTagNamesSchema = z.array(z.string().min(1).refine(atMostCodePoints(MCP_TAG_NAME_LENGTH))).min(1).max(MCP_SEARCH_TAGS);
+
+/**
+ * ADR-0104 §6: the ticket data filters of `search_tickets`, exact filters only, never free text in a value: tags of the ticket and tags of its company by name
+ * (a ticket with ANY of the names of a filter), and custom field clauses by `key` with an operator of the inbox (ADR-0118 §10: `is`, `includes`, `gte`, `lte`),
+ * every clause applying. They need the product, like the inbox. `list_ticket_fields` lists the valid names, keys, operators and options.
+ */
+const ticketDataFiltersShape = {
+  tags: searchTagNamesSchema.optional().meta({ description: 'Only tickets with ANY of these tags of their own (names as list_ticket_fields lists them). Needs product' }),
+  companyTags: searchTagNamesSchema.optional().meta({ description: "Only tickets whose company has ANY of these tags in the product. Needs product" }),
+  fields: z
+    .array(
+      z.strictObject({
+        key: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/),
+        op: z.enum(MCP_FIELD_OPERATORS),
+        value: z.string().min(1).refine(atMostCodePoints(MCP_SEARCH_FIELD_VALUE_LENGTH)),
+      }),
+    )
+    .min(1)
+    .max(MCP_SEARCH_FIELD_CLAUSES)
+    .optional()
+    .meta({ description: 'Custom field clauses (key, operator and exact value, as list_ticket_fields lists them; a CHECKBOX takes true or false, a DATE YYYY-MM-DD), every one applying. Needs product' }),
+};
+
+/**
+ * ADR-0104 §5, §6: `search_tickets` with the ticket data filters, the schema its calls are parsed with and the one `tools/list` shows a caller who may receive the
+ * ticket data in one of their products. A filter of the ticket data without the product is refused, like the inbox's custom field filter.
+ */
+export const searchTicketsWithTicketDataToolArgumentsSchema = z
+  .strictObject({ ...searchTicketsToolArgumentsSchema.shape, ...ticketDataFiltersShape })
+  .refine((args) => args.product !== undefined || (args.tags === undefined && args.companyTags === undefined && args.fields === undefined), { error: 'validation.required', path: ['product'] });
+export type SearchTicketsWithTicketDataToolArguments = z.infer<typeof searchTicketsWithTicketDataToolArgumentsSchema>;
+
+/** The arguments of `search_tickets` that only a caller with the ticket data may use: a call that names any of them needs `mcp:ticket-data` (ADR-0104 §6). */
+export const MCP_TICKET_DATA_SEARCH_FILTERS = ['tags', 'companyTags', 'fields'] as const;
+
 /** ADR-0077 §2–§3: what `search_tickets` answers: at most `MCP_TOOL_ROWS` tickets as facts and the link «ver todo en el panel» (`null` without the panel's address). */
 export const searchTicketsToolResultSchema = z.object({ tickets: z.array(ticketFactsSchema).max(MCP_TOOL_ROWS), url: z.string().nullable() });
 export type SearchTicketsToolResult = z.infer<typeof searchTicketsToolResultSchema>;

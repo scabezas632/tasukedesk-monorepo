@@ -48,6 +48,17 @@ export interface McpTool {
    * naming them all (ADR-0103 §3). Absent: `mcp:tickets` is enough.
    */
   readonly scopes?: readonly string[];
+  /**
+   * The scopes a call needs ANY of by its arguments (as sent, before they are parsed), in place of `scopes` (ADR-0104 §6: a search that names a ticket data
+   * filter needs `mcp:ticket-data`). None: the call needs only `mcp:tickets`.
+   */
+  scopesFor?(args: Readonly<Record<string, unknown>>): readonly string[];
+  /**
+   * The input `tools/list` shows a caller for whom `wideInputListedFor` does not answer true (ADR-0104 §5-§6: the ticket data filters are listed only to a caller
+   * who may receive the ticket data). A call is always parsed with `input`: an argument the caller may not use is answered by the tool, never by a schema error.
+   */
+  readonly narrowInput?: z.ZodType;
+  wideInputListedFor?(ctx: McpCallContext): Promise<boolean>;
   /** Whether `tools/list` shows the tool to this caller (ADR-0104 §5, «Visibilidad en tools/list»); absent: always. Never an authorization: the call checks again. */
   listedFor?(ctx: McpCallContext): Promise<boolean>;
   call(args: unknown, ctx: McpCallContext): Promise<McpToolOutcome>;

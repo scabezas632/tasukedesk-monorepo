@@ -126,6 +126,23 @@ describe('the OAuth gate of the MCP, POST /v1/mcp, and its Protected Resource Me
     expect(answered.body).toMatchObject({ id: 1, result: { isError: true } }); // nothing is turned on: the fixed text
   });
 
+  it('asks for mcp:ticket-data with 403 insufficient_scope for list_ticket_fields and for a search with a ticket data filter, never for a plain search (ADR-0104 §6)', async () => {
+    const fields = rpc('tools/call', { name: 'list_ticket_fields', arguments: { product: 'IBU' } });
+    const filtered = rpc('tools/call', { name: 'search_tickets', arguments: { product: 'IBU', tags: ['VIP'] } });
+    const plain = rpc('tools/call', { name: 'search_tickets', arguments: { product: 'IBU' } });
+    const { access_token: facts } = await flow.tokens('mcp:conversation');
+    for (const call of [fields, filtered]) {
+      const refused = await http.post('/v1/mcp').set(bearer(facts)).send(call).expect(403);
+      expect(refused.headers['www-authenticate']).toBe(`Bearer error="insufficient_scope", scope="mcp:ticket-data", resource_metadata="${PRM}"`);
+    }
+    await http.post('/v1/mcp').set(bearer(facts)).send(plain).expect(200);
+
+    const { access_token: data, scope } = await flow.tokens('mcp:ticket-data');
+    expect(scope).toBe('mcp:tickets mcp:ticket-data');
+    expect((await http.post('/v1/mcp').set(bearer(data)).send(fields).expect(200)).body).toMatchObject({ id: 1, result: { isError: true } }); // nothing is turned on: the fixed text
+    expect((await http.post('/v1/mcp').set(bearer(data)).send(filtered).expect(200)).body).toMatchObject({ id: 1, result: { isError: false, structuredContent: { tickets: [] } } });
+  });
+
   it('keeps the audiences apart (golden rule 10): a panel token, a bridge token or a customer token is the uniform 401', async () => {
     expectUniform401(await http.post('/v1/mcp').set(world.adaPanel).send(rpc('tools/list')));
     for (const audience of ['tasuke-agent', 'tasuke-contact', 'tasuke-api']) {

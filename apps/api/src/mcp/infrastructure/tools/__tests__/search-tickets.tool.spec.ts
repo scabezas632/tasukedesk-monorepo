@@ -40,14 +40,20 @@ const row: TicketRowFactsView = {
 
 /** ADR-0077 §2–§3: `search_tickets` through the protocol core: closed arguments, facts only, at most 10 rows and the link «ver todo en el panel». */
 describe('the search_tickets tool', () => {
-  let asked: { actor: ActorRef; filters: TicketSearchFilters }[];
+  let asked: { actor: ActorRef; client: string; scopes?: readonly string[] | undefined; filters: TicketSearchFilters }[];
   let answer: Result<TicketSearchView, SearchTicketFactsError>;
+  let listsTicketData: boolean;
   let server: McpToolServer;
 
   beforeEach(() => {
     asked = [];
     answer = Ok({ tickets: [row], productId: null });
-    server = new McpToolServer([searchTicketsTool({ execute: (q) => (asked.push(q), Promise.resolve(answer)) })], { clock: new FakeClock(), logger: new FakeAppLogger(), version: '1.0.0' });
+    listsTicketData = false;
+    server = new McpToolServer([searchTicketsTool({ execute: (q) => (asked.push(q), Promise.resolve(answer)), listsTicketDataFor: () => Promise.resolve(listsTicketData) })], {
+      clock: new FakeClock(),
+      logger: new FakeAppLogger(),
+      version: '1.0.0',
+    });
   });
 
   type CallResult = { result: { content: { text: string }[]; structuredContent?: unknown; isError: boolean } };
@@ -64,7 +70,7 @@ describe('the search_tickets tool', () => {
   it('hands the parsed filters to the query as the agent of the call, and answers each row as facts with its link', async () => {
     const result = await call({ statusCategories: ['OPEN'], assignedToMe: true });
 
-    expect(asked).toEqual([{ actor, filters: { statusCategories: ['OPEN'], assignedToMe: true } }]);
+    expect(asked).toEqual([{ actor, client: 'claude', scopes: undefined, filters: { statusCategories: ['OPEN'], assignedToMe: true } }]);
     expect(result.isError).toBe(false);
     expect(searchTicketsToolResultSchema.parse(result.structuredContent).tickets).toEqual([
       {
@@ -98,6 +104,38 @@ describe('the search_tickets tool', () => {
     expect(searchTicketsToolResultSchema.parse((await call({ product: 'BIL' })).structuredContent).url).toBe(`https://desk.example.com/inbox?product=${PRODUCT}`);
   });
 
+  describe('the ticket data filters (ADR-0104 §6)', () => {
+    const inputOf = async (): Promise<string[]> =>
+      Object.keys(((await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, ctx)) as unknown as { result: { tools: { inputSchema: { properties: Record<string, unknown> } }[] } }).result.tools[0]?.inputSchema.properties ?? {});
+    const message = (args: unknown) => JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'search_tickets', arguments: args } });
+
+    it('lists them only to a caller who may receive the ticket data in one of their products', async () => {
+      expect(await inputOf()).not.toContain('tags');
+      listsTicketData = true;
+      expect(await inputOf()).toEqual(expect.arrayContaining(['product', 'tags', 'companyTags', 'fields']));
+    });
+
+    it('hands them to the query with the caller and the scopes of the call', async () => {
+      const scoped = { ...ctx, scopes: ['mcp:tickets', 'mcp:ticket-data'] };
+      const filters = { product: 'BIL', tags: ['VIP'], companyTags: ['Churn risk'], fields: [{ key: 'plan', op: 'is', value: 'pro' }] };
+
+      expect((await call(filters, scoped)).isError).toBe(false);
+      expect(asked).toEqual([{ actor, client: 'claude', scopes: ['mcp:tickets', 'mcp:ticket-data'], filters }]);
+    });
+
+    it('needs mcp:ticket-data for a call that names any of them, and nothing more for one that does not', () => {
+      expect(server.scopesRequiredBy(message({ product: 'BIL', tags: ['VIP'] }))).toEqual(['mcp:ticket-data']);
+      expect(server.scopesRequiredBy(message({ product: 'BIL', companyTags: ['VIP'] }))).toEqual(['mcp:ticket-data']);
+      expect(server.scopesRequiredBy(message({ product: 'BIL', fields: [] }))).toEqual(['mcp:ticket-data']);
+      expect(server.scopesRequiredBy(message({ product: 'BIL', statusCategories: ['OPEN'] }))).toEqual([]);
+    });
+
+    it('refuses them without the product before the query is asked', async () => {
+      expect((await call({ tags: ['VIP'] })).isError).toBe(true);
+      expect(asked).toEqual([]);
+    });
+  });
+
   it('answers no links without the panel address', async () => {
     const parsed = searchTicketsToolResultSchema.parse((await call({}, { actor, client: 'slackbot' })).structuredContent);
 
@@ -125,6 +163,8 @@ describe('the search_tickets tool', () => {
       products: { idOfPrefix: (prefix) => Promise.resolve(prefix === 'BIL' ? Some(PRODUCT) : None) },
       companies: { idOf: () => Promise.resolve(None) },
       contacts: { idOfEmail: () => Promise.resolve(None) },
+      access: { kindsFor: () => Promise.resolve([]), kindsInAnyOf: () => Promise.resolve([]) },
+      data: { catalogOf: () => Promise.resolve({ tags: [], fields: [] }) },
       logger: new FakeAppLogger(),
     });
     server = new McpToolServer([searchTicketsTool(search)], { clock: new FakeClock(), logger: new FakeAppLogger(), version: '1.0.0' });
@@ -170,7 +210,7 @@ describe('the search_tickets tool', () => {
 
       expect(Object.keys(listed.result.tools[0]?.inputSchema.properties ?? {})).toEqual(expect.arrayContaining(['company', 'contactEmail']));
       expect(listed.result.tools[0]?.description).toMatch(/company \(its id or its exact name\).*exact contact e-mail/su);
-      expect(asked).toEqual([{ actor, filters: { company: 'Acme SpA', contactEmail: EMAIL } }]);
+      expect(asked).toEqual([{ actor, client: 'claude', scopes: undefined, filters: { company: 'Acme SpA', contactEmail: EMAIL } }]);
     });
 
     it('never writes the e-mail in a log line, a span or the answer, and answers an unknown one like any empty search', async () => {

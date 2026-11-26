@@ -1,10 +1,12 @@
-import { customFieldCreatedSchema, getTicketToolResultSchema, listTicketFieldsToolResultSchema } from '@tasuke/contracts';
+import { customFieldCreatedSchema, getTicketToolResultSchema, listTicketFieldsToolResultSchema, searchTicketsToolResultSchema } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import { ConfigureMcpClients } from '../src/installation/application/mcp-clients.js';
 import type { McpToolServer } from '../src/mcp/infrastructure/protocol/mcp-server.js';
 import { LIST_TICKET_FIELDS_UNAVAILABLE_TEXT } from '../src/mcp/infrastructure/tools/list-ticket-fields.tool.js';
 import { MCP_TOOL_SERVER } from '../src/mcp/mcp.tokens.js';
 import { ConfigureProductMcpContent } from '../src/products/application/product-mcp-content.js';
+import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
+import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { NO_MCP_CONTENT } from '../src/shared/kernel/mcp-content.js';
 import type { McpContentFlags } from '../src/shared/kernel/mcp-content.js';
@@ -157,6 +159,61 @@ describe('the ticket data through the app', () => {
       expect(await call(ada, 'list_ticket_fields', { product: prefix }, ['mcp:tickets', 'mcp:conversation'])).toEqual(refused);
       await turnOn({ ticketData: true }, { conversation: true });
       expect(await call(ada, 'list_ticket_fields', { product: prefix })).toEqual(refused);
+    });
+  });
+
+  describe('in search_tickets', () => {
+    const prefixOf = async (): Promise<string> => (await w.as(w.http.get(`/v1/products/${w.productA}`), world.owner).expect(200)).body.prefix as string;
+    const numbers = async (args: Record<string, unknown>, scopes?: readonly string[]): Promise<string[]> => {
+      const result = await call(await agentOf(w.ada, w.productA), 'search_tickets', args, scopes);
+      expect(result.isError).toBe(false);
+      return searchTicketsToolResultSchema.parse(result.structuredContent).tickets.map((row) => row.number);
+    };
+    const inputOf = async (): Promise<string[]> =>
+      Object.keys(
+        ((await rpc(await agentOf(w.ada, w.productA), { jsonrpc: '2.0', id: 1, method: 'tools/list' })) as unknown as { result: { tools: { name: string; inputSchema: { properties: Record<string, unknown> } }[] } }).result.tools.find(
+          (tool) => tool.name === 'search_tickets',
+        )?.inputSchema.properties ?? {},
+      );
+    /** The outbox, then the walks it scheduled for the companies whose tags changed (the inbox's read field, ADR-0091 §4). */
+    const settle = async (): Promise<void> => {
+      await w.dispatcher.drain();
+      await w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER).runDue();
+    };
+
+    it('lists the ticket data filters only once the client may receive the ticket data and the product turned it on', async () => {
+      expect(await inputOf()).not.toContain('tags');
+      await turnOn({ ticketData: true }, { ticketData: true });
+      expect(await inputOf()).toEqual(expect.arrayContaining(['tags', 'companyTags', 'fields']));
+    });
+
+    it('filters by tag names, company tag names and field clauses, exact and within the product, and the rows stay facts', async () => {
+      const { ticket } = await seed();
+      const other = (await w.as(w.http.post('/v1/tickets'), await w.customer({ sub: 'ann-1', email: 'ann@example.com', name: 'Ann' })).send({ body: SECRET_BODY, customFields: { platform: 'web', seats: 40 } }).expect(201)).body as { number: string };
+      await settle();
+      await turnOn({ ticketData: true }, { ticketData: true });
+      const product = await prefixOf();
+
+      expect(await numbers({ product, tags: ['riesgo de churn'] })).toEqual([ticket.number]);
+      expect(await numbers({ product, companyTags: ['En migración'] })).toEqual([ticket.number]);
+      expect(await numbers({ product, fields: [{ key: 'platform', op: 'is', value: 'web' }] })).toEqual([other.number]);
+      expect(await numbers({ product, fields: [{ key: 'seats', op: 'gte', value: '10' }, { key: 'seats', op: 'lte', value: '20' }] })).toEqual([ticket.number]);
+      const row = await call(await agentOf(w.ada, w.productA), 'search_tickets', { product, tags: ['VIP'] });
+      expect(JSON.stringify(row)).not.toMatch(/VIP|Riesgo|App móvil|jane\.canary/u);
+    });
+
+    it('answers like a search with no matches for an unknown name or key, a TEXT field, a wrong value, and a product without the ticket data', async () => {
+      await seed();
+      await turnOn({ ticketData: true }, { ticketData: true });
+      const product = await prefixOf();
+
+      expect(await numbers({ product, tags: ['Nadie'] })).toEqual([]);
+      expect(await numbers({ product, fields: [{ key: 'internalCode', op: 'is', value: NOT_SHARED }] })).toEqual([]);
+      expect(await numbers({ product, fields: [{ key: 'site', op: 'is', value: 'Las Condes' }] })).toEqual([]);
+      expect(await numbers({ product, fields: [{ key: 'seats', op: 'gte', value: 'diez' }] })).toEqual([]);
+      await turnOn({ ticketData: true }, { conversation: true });
+      expect(await numbers({ product, tags: ['VIP'] })).toEqual([]);
+      expect((await numbers({ product })).length).toBeGreaterThan(0);
     });
   });
 });

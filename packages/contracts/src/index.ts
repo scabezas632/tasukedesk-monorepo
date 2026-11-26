@@ -53,10 +53,14 @@ export {
   MCP_FIELD_VALUE_LENGTH,
   MCP_MESSAGE_TEXT_LENGTH,
   MCP_OPTION_LABEL_LENGTH,
+  MCP_SEARCH_FIELD_CLAUSES,
+  MCP_SEARCH_FIELD_VALUE_LENGTH,
+  MCP_SEARCH_TAGS,
   MCP_TAG_NAME_LENGTH,
   MCP_TEXT_CONTINUES_MARK,
   MCP_TEXT_CONTINUES_SUFFIX,
   MCP_TICKET_DATA_FIELDS,
+  MCP_TICKET_DATA_SEARCH_FILTERS,
   MCP_TICKET_DATA_TAGS,
   MCP_TOOL_ROWS,
   mcpClientIdSchema,
@@ -65,6 +69,7 @@ export {
   mcpClientStandingSchema,
   searchTicketsToolArgumentsSchema,
   searchTicketsToolResultSchema,
+  searchTicketsWithTicketDataToolArgumentsSchema,
 } from './mcp.js';
 export type {
   ConfigureMcpClientsRequest,
@@ -86,6 +91,7 @@ export type {
   McpFieldOperator,
   SearchTicketsToolArguments,
   SearchTicketsToolResult,
+  SearchTicketsWithTicketDataToolArguments,
 } from './mcp.js';
 export {
   bindMcpBridgeSignInRequestSchema,

@@ -88,7 +88,7 @@ const refused = (status: number, code: number, message: string, headers: Readonl
  * 4. **Scope:** `mcp:tickets`, else 403 `insufficient_scope` naming it (§3).
  * 5. **Rate:** per agent (429 with when to come back).
  * 6. **Size:** a body over the limit is refused before anything parses it (413).
- * 7. **Content scope** (ADR-0104 §5): a call of a content tool (`get_ticket_conversation`) needs ANY of its scopes besides `mcp:tickets`, else 403
+ * 7. **Content scope** (ADR-0104 §5, §6): a call of a content tool (`get_ticket_conversation`), or a search with ticket data filters, needs ANY of its scopes besides `mcp:tickets`, else 403
  *    `insufficient_scope` naming them all, so the client asks for them in a new consent (ADR-0103 §3: turning content on never widens an existing grant). The
  *    scopes ride on to the tools in `McpCallContext`, which keep only the kinds a scope of the token names.
  * Logs carry the code, the reason and ids, plus the client id once a grant vouched for it (§10); never the token.

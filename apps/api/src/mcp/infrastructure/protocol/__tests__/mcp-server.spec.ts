@@ -124,6 +124,43 @@ describe('McpToolServer', () => {
     });
   });
 
+  describe('a tool whose wider input only some callers see (ADR-0104 §6: the ticket data filters of search_tickets)', () => {
+    const wide = (listed: boolean | 'boom'): McpTool => ({
+      ...echo,
+      name: 'filtered_count',
+      input: z.strictObject({ word: z.string().min(1).max(40), tag: z.string().optional() }),
+      narrowInput: z.strictObject({ word: z.string().min(1).max(40) }),
+      wideInputListedFor: () => (listed === 'boom' ? Promise.reject(new Error(`store said ${CANARY}`)) : Promise.resolve(listed)),
+      scopesFor: (args) => ('tag' in args ? ['mcp:ticket-data'] : []),
+    });
+    const listedProperties = async (listed: boolean | 'boom') => {
+      const answer = await new McpToolServer([wide(listed)], { clock, logger, version: '1' }).handle(request('tools/list'), ctx);
+      return Object.keys((answer as unknown as { result: { tools: { inputSchema: { properties: Record<string, unknown> } }[] } }).result.tools[0]?.inputSchema.properties ?? {});
+    };
+
+    it('lists the wider input to a caller it says so for, and the narrower one to any other, failing closed', async () => {
+      expect(await listedProperties(true)).toEqual(['word', 'tag']);
+      expect(await listedProperties(false)).toEqual(['word']);
+      expect(await listedProperties('boom')).toEqual(['word']);
+      expect(logger.errors.map((line) => line.event)).toEqual(['mcp_tool_listing_failed']);
+    });
+
+    it('always parses a call with the wider input: what a caller may not use is answered by the tool, never by a schema error', async () => {
+      const answer = await new McpToolServer([wide(false)], { clock, logger, version: '1' }).handle(request('tools/call', { name: 'filtered_count', arguments: { word: 'abc', tag: 'VIP' } }), ctx);
+
+      expect(answer).toMatchObject({ result: { isError: false, structuredContent: { letters: 3 } } });
+    });
+
+    it('names the scopes the arguments of a call need, none for the others', () => {
+      const server = new McpToolServer([wide(true)], { clock, logger, version: '1' });
+      const call = (args: unknown) => JSON.stringify(request('tools/call', { name: 'filtered_count', arguments: args }));
+
+      expect(server.scopesRequiredBy(call({ word: 'abc', tag: 'VIP' }))).toEqual(['mcp:ticket-data']);
+      expect(server.scopesRequiredBy(call({ word: 'abc' }))).toEqual([]);
+      expect(server.scopesRequiredBy(JSON.stringify(request('tools/call', { name: 'filtered_count' })))).toEqual([]);
+    });
+  });
+
   describe('tools/call', () => {
     it('answers what the tool answered, through its output allowlist, as text and as structured content', async () => {
       const answer = await server.handle(request('tools/call', { name: 'echo_count', arguments: { word: 'abcd' } }), ctx);

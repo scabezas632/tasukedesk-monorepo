@@ -35,6 +35,7 @@ import {
   mcpClientsSchema,
   searchTicketsToolArgumentsSchema,
   searchTicketsToolResultSchema,
+  searchTicketsWithTicketDataToolArgumentsSchema,
 } from '../index.js';
 
 describe('the MCP clients setting (ADR-0103 §6)', () => {
@@ -379,5 +380,36 @@ describe('the list_ticket_fields tool (ADR-0104 §5)', () => {
     expect(parsed({}, { options: [{ value: 'v', label: '😀'.repeat(MCP_OPTION_LABEL_LENGTH + 1) }] })).toBe(false);
     expect(parsed({}, { options: [{ value: 'v', label: '😀'.repeat(MCP_OPTION_LABEL_LENGTH) }] })).toBe(true);
     expect(parsed({}, { operators: ['contains'] })).toBe(false);
+  });
+});
+
+describe('the ticket data filters of search_tickets (ADR-0104 §6)', () => {
+  const parsed = (args: unknown) => searchTicketsWithTicketDataToolArgumentsSchema.safeParse(args).success;
+
+  it('takes tags, company tags and field clauses with the operators of the inbox, within one product', () => {
+    const args = { product: 'IBU', tags: ['VIP'], companyTags: ['Churn risk'], fields: [{ key: 'plan', op: 'is', value: 'pro' }, { key: 'seats', op: 'gte', value: '10' }] };
+    expect(searchTicketsWithTicketDataToolArgumentsSchema.parse(args)).toEqual(args);
+    expect(parsed({ statusCategories: ['OPEN'] })).toBe(true);
+  });
+
+  it.each([
+    ['a tag without the product', { tags: ['VIP'] }],
+    ['a company tag without the product', { companyTags: ['VIP'] }],
+    ['a field clause without the product', { fields: [{ key: 'plan', op: 'is', value: 'pro' }] }],
+    ['an operator the inbox does not have', { product: 'IBU', fields: [{ key: 'plan', op: 'contains', value: 'pro' }] }],
+    ['an empty value', { product: 'IBU', fields: [{ key: 'plan', op: 'is', value: '' }] }],
+    ['a value longer than an option value', { product: 'IBU', fields: [{ key: 'plan', op: 'is', value: 'x'.repeat(101) }] }],
+    ['a key that is not one', { product: 'IBU', fields: [{ key: 'pl an', op: 'is', value: 'pro' }] }],
+    ['a field id in place of its key', { product: 'IBU', fields: [{ fieldId: 'x', op: 'is', value: 'pro' }] }],
+    ['an empty list of tags', { product: 'IBU', tags: [] }],
+    ['a tag name longer than a name', { product: 'IBU', tags: ['x'.repeat(61)] }],
+    ['more tags than the cap', { product: 'IBU', tags: Array.from({ length: 21 }, () => 'x') }],
+    ['free text', { product: 'IBU', text: 'Las Condes' }],
+  ])('refuses %s', (_, args) => {
+    expect(parsed(args)).toBe(false);
+  });
+
+  it('keeps the base schema without them, for a caller who may not receive the ticket data', () => {
+    expect(searchTicketsToolArgumentsSchema.safeParse({ product: 'IBU', tags: ['VIP'] }).success).toBe(false);
   });
 });

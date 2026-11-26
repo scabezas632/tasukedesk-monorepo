@@ -8,6 +8,10 @@ import { Err, None, Ok, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import type { ListTicketsError, ListTicketsQuery, TicketListItem, TicketPage } from '../../../ticketing/application/list-tickets.js';
 import { InvalidTicketQueryError, TicketListNotAllowedError } from '../../../ticketing/domain/ticketing.errors.js';
+import type { McpClientId } from '../../../installation/application/mcp-client.js';
+import type { McpContentKind } from '../../../shared/kernel/mcp-content.js';
+import type { TicketDataCatalog } from '../../../ticketing/application/ports/ticket-data.reader.js';
+import { CustomFieldFilterNeedsProductError } from '../../../ticketing/domain/ticketing.errors.js';
 import { SearchTicketFacts } from '../search-ticket-facts.js';
 import type { TicketSearchFilters, TicketSearchView } from '../search-ticket-facts.js';
 
@@ -17,6 +21,23 @@ const CANARY = 'CANARY';
 const COMPANY = '00000000-0000-7000-8000-0000000000f1';
 const CONTACT = '00000000-0000-7000-8000-0000000000c1';
 const EMAIL = 'jane@acme.example.com';
+const CLIENT: McpClientId = 'claude';
+const TAG_VIP = '00000000-0000-7000-8000-00000000aa01';
+const TAG_OLD = '00000000-0000-7000-8000-00000000aa02';
+const FIELD_PLAN = '00000000-0000-7000-8000-00000000ff01';
+const FIELD_SITE = '00000000-0000-7000-8000-00000000ff02';
+const FIELD_DUE = '00000000-0000-7000-8000-00000000ff03';
+const catalog: TicketDataCatalog = {
+  tags: [
+    { id: TAG_VIP, name: 'VIP', archived: false },
+    { id: TAG_OLD, name: 'Obra Las Condes', archived: true },
+  ],
+  fields: [
+    { fieldId: FIELD_PLAN, key: 'plan', label: 'Plan', type: 'SELECT', archived: false, options: [{ value: 'pro', label: 'Pro' }] },
+    { fieldId: FIELD_SITE, key: 'site', label: 'Site', type: 'TEXT', archived: false },
+    { fieldId: FIELD_DUE, key: 'due', label: 'Due', type: 'DATE', archived: true },
+  ],
+};
 const at = new Date('2026-11-09T10:00:00Z');
 const clock = (standing: 'ON_TIME' | 'AT_RISK' | 'BREACHED') => ({ state: 'RUNNING' as const, standing, dueAt: at, breachedAt: null, metAt: null });
 
@@ -61,7 +82,10 @@ describe('SearchTicketFacts', () => {
   let query: SearchTicketFacts;
   let logger: FakeAppLogger;
   /** The search of an actor whose list answers: what a refusal of the actor or the scope also answers. */
-  const search = async (q: { actor: ActorRef; filters: TicketSearchFilters }): Promise<TicketSearchView> => expectOk(await query.execute(q));
+  let kinds: readonly McpContentKind[];
+  let kindsAsked: { client: McpClientId; productId: string | null }[];
+  let catalogsAsked: string[];
+  const search = async (q: { actor: ActorRef; client: McpClientId; scopes?: readonly string[]; filters: TicketSearchFilters }): Promise<TicketSearchView> => expectOk(await query.execute(q));
 
   beforeEach(() => {
     facts = new InMemoryTicketFactsReader();
@@ -74,7 +98,15 @@ describe('SearchTicketFacts', () => {
     companies = { [COMPANY]: COMPANY, 'Acme SpA': COMPANY };
     contacts = { [EMAIL]: CONTACT };
     logger = new FakeAppLogger();
+    kinds = ['ticketData'];
+    kindsAsked = [];
+    catalogsAsked = [];
     query = new SearchTicketFacts({
+      access: {
+        kindsFor: (client, productId) => (kindsAsked.push({ client, productId }), Promise.resolve(kinds)),
+        kindsInAnyOf: (_client, productIds) => Promise.resolve(productIds.length > 0 ? kinds : []),
+      },
+      data: { catalogOf: (productId) => (catalogsAsked.push(productId), Promise.resolve(catalog)) },
       tickets: { execute: (q) => (asked.push(q), Promise.resolve(page)) },
       facts,
       products: { idOfPrefix: (prefix: string): Promise<Option<string>> => Promise.resolve(prefix in prefixes ? Some(prefixes[prefix] as string) : None) },
@@ -85,7 +117,7 @@ describe('SearchTicketFacts', () => {
   });
 
   it('asks the panel list as the agent, with the filters translated and at most 10 rows in the panel order', async () => {
-    await search({ actor: agent, filters: { product: 'BIL', statusCategories: ['OPEN', 'ON_HOLD'], assignedToMe: true, number: 'BIL-1', priorities: ['URGENT'], breached: true, slaAtRisk: true } });
+    await search({ actor: agent, client: CLIENT, filters: { product: 'BIL', statusCategories: ['OPEN', 'ON_HOLD'], assignedToMe: true, number: 'BIL-1', priorities: ['URGENT'], breached: true, slaAtRisk: true } });
 
     expect(asked).toEqual([
       { actor: agent, sort: 'triage', limit: 10, productId: PRODUCT, statusCategories: ['OPEN', 'ON_HOLD'], assignees: ['me'], number: 'BIL-1', priorities: ['URGENT'], breached: true, slaAtRisk: true },
@@ -93,13 +125,13 @@ describe('SearchTicketFacts', () => {
   });
 
   it('asks without filters for no filters, and treats false flags as no filter', async () => {
-    await search({ actor: agent, filters: { assignedToMe: false, breached: false, slaAtRisk: false } });
+    await search({ actor: agent, client: CLIENT, filters: { assignedToMe: false, breached: false, slaAtRisk: false } });
 
     expect(asked).toEqual([{ actor: agent, sort: 'triage', limit: 10 }]);
   });
 
   it('answers each row as facts, names in place of ids, with its SLA standing', async () => {
-    const view = await search({ actor: agent, filters: {} });
+    const view = await search({ actor: agent, client: CLIENT, filters: {} });
 
     expect(view).toEqual({
       productId: null,
@@ -124,7 +156,7 @@ describe('SearchTicketFacts', () => {
   });
 
   it('names the product it filtered by, for the link', async () => {
-    expect((await search({ actor: agent, filters: { product: 'BIL' } })).productId).toBe(PRODUCT);
+    expect((await search({ actor: agent, client: CLIENT, filters: { product: 'BIL' } })).productId).toBe(PRODUCT);
   });
 
   it('answers no SLA for a row without clocks, and leaves out a row whose facts are gone', async () => {
@@ -132,15 +164,15 @@ describe('SearchTicketFacts', () => {
     delete (withoutSla as { sla?: unknown }).sla;
     page = Ok({ items: [withoutSla, itemOf(3)], nextCursor: null });
 
-    const view = await search({ actor: agent, filters: {} });
+    const view = await search({ actor: agent, client: CLIENT, filters: {} });
 
     expect(view.tickets.map((ticket) => [ticket.number, ticket.sla])).toEqual([['BIL-1', null]]);
   });
 
   it('answers an unknown prefix exactly like a search with no matches, without asking the list', async () => {
-    const unknown = await search({ actor: agent, filters: { product: 'ZZZ' } });
+    const unknown = await search({ actor: agent, client: CLIENT, filters: { product: 'ZZZ' } });
     page = Ok({ items: [], nextCursor: null });
-    const empty = await search({ actor: agent, filters: { product: 'BIL' } });
+    const empty = await search({ actor: agent, client: CLIENT, filters: { product: 'BIL' } });
 
     expect(unknown).toEqual({ productId: null, tickets: [] });
     expect(empty.tickets).toEqual(unknown.tickets);
@@ -148,47 +180,47 @@ describe('SearchTicketFacts', () => {
   });
 
   it('answers a product the agent has no role in exactly like an unknown prefix: nothing says it exists', async () => {
-    const elsewhere = await search({ actor: agent, filters: { product: 'OTH' } });
-    const unknown = await search({ actor: agent, filters: { product: 'ZZZ' } });
+    const elsewhere = await search({ actor: agent, client: CLIENT, filters: { product: 'OTH' } });
+    const unknown = await search({ actor: agent, client: CLIENT, filters: { product: 'ZZZ' } });
 
     expect(elsewhere).toEqual(unknown);
     expect(asked).toEqual([]);
   });
 
   it('answers nothing to anyone but an agent, before reading anything', async () => {
-    expect(await search({ actor: customer, filters: {} })).toEqual({ productId: null, tickets: [] });
+    expect(await search({ actor: customer, client: CLIENT, filters: {} })).toEqual({ productId: null, tickets: [] });
     expect(asked).toEqual([]);
   });
 
   it('answers nothing when the list refuses the actor, and logs nothing', async () => {
     page = Err(new TicketListNotAllowedError());
 
-    expect(await search({ actor: agent, filters: {} })).toEqual({ productId: null, tickets: [] });
+    expect(await search({ actor: agent, client: CLIENT, filters: {} })).toEqual({ productId: null, tickets: [] });
     expect(logger.errors).toEqual([]);
   });
 
   it('fails when the list refuses the query for anything but the actor, with one log line that names only the error', async () => {
     page = Err(new InvalidTicketQueryError('number'));
 
-    const result = await query.execute({ actor: agent, filters: { product: 'BIL', number: 'BIL-1' } });
+    const result = await query.execute({ actor: agent, client: CLIENT, filters: { product: 'BIL', number: 'BIL-1' } });
 
     expect(result.isErr() && result.unwrapErr()).toBeInstanceOf(InvalidTicketQueryError);
     expect(logger.errors).toEqual([{ event: 'mcp_ticket_search_failed', fields: { errorName: 'InvalidTicketQueryError' } }]);
   });
   describe('by company and by the exact contact e-mail (ADR-0121 §6)', () => {
     it('asks the list for the company and the contact the lookups name, inside the agent scope', async () => {
-      await search({ actor: agent, filters: { company: 'Acme SpA', contactEmail: EMAIL } });
+      await search({ actor: agent, client: CLIENT, filters: { company: 'Acme SpA', contactEmail: EMAIL } });
 
       expect(asked).toEqual([{ actor: agent, sort: 'triage', limit: 10, companyId: COMPANY, contactId: CONTACT }]);
     });
 
     it('answers an unknown company or e-mail exactly like a known one without visible tickets, without asking the list', async () => {
       page = Ok({ items: [], nextCursor: null });
-      const known = await search({ actor: agent, filters: { product: 'BIL', company: 'Acme SpA', contactEmail: EMAIL } });
+      const known = await search({ actor: agent, client: CLIENT, filters: { product: 'BIL', company: 'Acme SpA', contactEmail: EMAIL } });
       asked = [];
 
-      const unknownCompany = await search({ actor: agent, filters: { product: 'BIL', company: 'Nobody Ltd', contactEmail: EMAIL } });
-      const unknownEmail = await search({ actor: agent, filters: { product: 'BIL', company: 'Acme SpA', contactEmail: 'nobody@acme.example.com' } });
+      const unknownCompany = await search({ actor: agent, client: CLIENT, filters: { product: 'BIL', company: 'Nobody Ltd', contactEmail: EMAIL } });
+      const unknownEmail = await search({ actor: agent, client: CLIENT, filters: { product: 'BIL', company: 'Acme SpA', contactEmail: 'nobody@acme.example.com' } });
 
       expect(known).toEqual({ productId: PRODUCT, tickets: [] });
       expect([unknownCompany, unknownEmail]).toEqual([known, known]);
@@ -198,10 +230,108 @@ describe('SearchTicketFacts', () => {
     it('never logs the e-mail, not even when the list fails', async () => {
       page = Err(new InvalidTicketQueryError('contactId'));
 
-      await query.execute({ actor: agent, filters: { contactEmail: EMAIL } });
+      await query.execute({ actor: agent, client: CLIENT, filters: { contactEmail: EMAIL } });
 
       expect(logger.errors).toEqual([{ event: 'mcp_ticket_search_failed', fields: { errorName: 'InvalidTicketQueryError' } }]);
       expect(JSON.stringify(logger.lines())).not.toContain('acme.example.com');
+    });
+  });
+
+  /** ADR-0104 §6: tags and custom fields as exact filters, within one product, resolved to ids against its catalog, only with the ticket data's keys and scope. */
+  describe('the ticket data filters', () => {
+    const SCOPES = ['mcp:tickets', 'mcp:ticket-data'];
+
+    it('resolves the names and keys against the product catalog and asks the panel list with the ids', async () => {
+      await search({
+        actor: agent,
+        client: CLIENT,
+        scopes: SCOPES,
+        filters: { product: 'BIL', tags: [' vip ', 'obra las condes'], companyTags: ['VIP'], fields: [{ key: 'plan', op: 'is', value: 'pro' }, { key: 'due', op: 'gte', value: '2026-11-01' }] },
+      });
+
+      expect(kindsAsked).toEqual([{ client: CLIENT, productId: PRODUCT }]);
+      expect(catalogsAsked).toEqual([PRODUCT]);
+      expect(asked).toEqual([
+        {
+          actor: agent,
+          sort: 'triage',
+          limit: 10,
+          productId: PRODUCT,
+          tagIds: [TAG_VIP, TAG_OLD],
+          companyTagIds: [TAG_VIP],
+          customFields: [`${FIELD_PLAN}:is:pro`, `${FIELD_DUE}:gte:2026-11-01`],
+        },
+      ]);
+    });
+
+    it('filters through Slackbot, which has no scopes, with the two keys alone', async () => {
+      await search({ actor: agent, client: 'slackbot', filters: { product: 'BIL', tags: ['VIP'] } });
+
+      expect(asked[0]).toMatchObject({ tagIds: [TAG_VIP] });
+    });
+
+    it.each([
+      ['a tag name the catalog does not have', { tags: ['VIP', 'Unknown'] }],
+      ['a company tag name the catalog does not have', { companyTags: ['Unknown'] }],
+      ['a key the catalog does not share', { fields: [{ key: 'secret', op: 'is' as const, value: 'x' }] }],
+      ['a TEXT field, which never filters', { fields: [{ key: 'site', op: 'is' as const, value: 'Las Condes' }] }],
+      ['an operator its type does not take', { fields: [{ key: 'plan', op: 'gte' as const, value: 'pro' }] }],
+    ])('answers like a search with no matches, without asking the list, for %s', async (_, filters) => {
+      const view = await search({ actor: agent, client: CLIENT, scopes: SCOPES, filters: { product: 'BIL', ...filters } });
+
+      expect(view).toEqual({ tickets: [], productId: null });
+      expect(asked).toEqual([]);
+    });
+
+    it.each([
+      ['the client or the product does not have the ticket data on', ['conversation'] as McpContentKind[], SCOPES],
+      ['the token lacks mcp:ticket-data', ['ticketData'] as McpContentKind[], ['mcp:tickets']],
+    ])('answers like a search with no matches, reading no catalog, when %s', async (_, on, scopes) => {
+      kinds = on;
+
+      const view = await search({ actor: agent, client: CLIENT, scopes, filters: { product: 'BIL', tags: ['VIP'] } });
+
+      expect(view).toEqual({ tickets: [], productId: null });
+      expect(catalogsAsked).toEqual([]);
+      expect(asked).toEqual([]);
+    });
+
+    it('answers like a search with no matches for a filter without the product, and for a product the agent has no role in', async () => {
+      expect(await search({ actor: agent, client: CLIENT, scopes: SCOPES, filters: { tags: ['VIP'] } })).toEqual({ tickets: [], productId: null });
+      expect(await search({ actor: agent, client: CLIENT, scopes: SCOPES, filters: { product: 'OTH', tags: ['VIP'] } })).toEqual({ tickets: [], productId: null });
+      expect(kindsAsked).toEqual([]);
+      expect(asked).toEqual([]);
+    });
+
+    it('answers like a search with no matches when the list refuses a value that is not of its field type, logging nothing of it', async () => {
+      page = Err(new InvalidTicketQueryError('customField'));
+
+      const view = await search({ actor: agent, client: CLIENT, scopes: SCOPES, filters: { product: 'BIL', fields: [{ key: 'due', op: 'gte', value: 'yesterday' }] } });
+
+      expect(view).toEqual({ tickets: [], productId: null });
+      expect(logger.errors).toEqual([]);
+    });
+
+    it('still answers an error for a refusal of the list that is not about the filters', async () => {
+      page = Err(new CustomFieldFilterNeedsProductError());
+
+      expect((await query.execute({ actor: agent, client: CLIENT, scopes: SCOPES, filters: { product: 'BIL', tags: ['VIP'] } })).isErr()).toBe(true);
+    });
+
+    it('reads neither the switches nor the catalog for a search without them', async () => {
+      await search({ actor: agent, client: CLIENT, scopes: ['mcp:tickets'], filters: { product: 'BIL' } });
+
+      expect(kindsAsked).toEqual([]);
+      expect(catalogsAsked).toEqual([]);
+      expect(asked).toHaveLength(1);
+    });
+
+    it('lists its filters to an agent whose client and one of whose products have the ticket data on', async () => {
+      expect(await query.listsTicketDataFor({ actor: agent, client: CLIENT })).toBe(true);
+      kinds = ['conversation'];
+      expect(await query.listsTicketDataFor({ actor: agent, client: CLIENT })).toBe(false);
+      kinds = ['ticketData'];
+      expect(await query.listsTicketDataFor({ actor: customer, client: CLIENT })).toBe(false);
     });
   });
 });

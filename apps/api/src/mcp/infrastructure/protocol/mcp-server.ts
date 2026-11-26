@@ -69,25 +69,26 @@ const errorNameOf = (error: unknown): string => (error instanceof ToolFault ? er
  */
 export class McpToolServer {
   private readonly tools: ReadonlyMap<string, McpTool>;
-  private readonly listed: readonly { readonly tool: McpTool; readonly entry: Record<string, unknown> }[];
+  private readonly listed: readonly { readonly tool: McpTool; readonly entry: Record<string, unknown>; readonly narrowEntry?: Record<string, unknown> }[];
 
   constructor(
     tools: readonly McpTool[],
     private readonly deps: McpToolServerDeps,
   ) {
     this.tools = new Map(tools.map((tool) => [tool.name, tool]));
-    this.listed = tools.map((tool) => ({ tool, entry: {
+    const entryOf = (tool: McpTool, input: z.ZodType): Record<string, unknown> => ({
       name: tool.name,
       title: tool.title,
       description: tool.description,
-      inputSchema: z.toJSONSchema(tool.input, { target: 'draft-2020-12', io: 'input' }),
+      inputSchema: z.toJSONSchema(input, { target: 'draft-2020-12', io: 'input' }),
       outputSchema: z.toJSONSchema(tool.output, { target: 'draft-2020-12', io: 'output' }),
       annotations: { title: tool.title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    } }));
+    });
+    this.listed = tools.map((tool) => ({ tool, entry: entryOf(tool, tool.input), ...(tool.narrowInput === undefined ? {} : { narrowEntry: entryOf(tool, tool.narrowInput) }) }));
   }
 
   /**
-   * The OAuth scopes a message needs ANY of (ADR-0104 §5): those of the tool a `tools/call` names, when it declares some; none for anything else (a message
+   * The OAuth scopes a message needs ANY of (ADR-0104 §5): those of the tool a `tools/call` names, when it declares some (by the call's arguments for a tool with `scopesFor`, §6); none for anything else (a message
    * that does not parse included: the server answers it as usual). The OAuth gate reads it to refuse with `403 insufficient_scope` before the call runs.
    */
   scopesRequiredBy(text: string): readonly string[] {
@@ -100,7 +101,10 @@ export class McpToolServer {
     const parsed = messageSchema.safeParse(message);
     if (!parsed.success || parsed.data.method !== 'tools/call') return [];
     const params = callParamsSchema.safeParse(parsed.data.params);
-    return params.success ? (this.tools.get(params.data.name)?.scopes ?? []) : [];
+    if (!params.success) return [];
+    const tool = this.tools.get(params.data.name);
+    if (tool === undefined) return [];
+    return tool.scopesFor === undefined ? (tool.scopes ?? []) : tool.scopesFor(params.data.arguments ?? {});
   }
 
   /** A message as text, as a transport receives it: text that is not JSON is a parse error. */
@@ -140,17 +144,27 @@ export class McpToolServer {
    */
   private async listedFor(ctx: McpCallContext): Promise<Record<string, unknown>[]> {
     const shown = await Promise.all(
-      this.listed.map(async ({ tool, entry }) => {
-        if (tool.listedFor === undefined) return entry;
+      this.listed.map(async ({ tool, entry, narrowEntry }) => {
         try {
-          return (await tool.listedFor(ctx)) ? entry : undefined;
+          if (tool.listedFor !== undefined && !(await tool.listedFor(ctx))) return undefined;
         } catch (error) {
           this.deps.logger.error('mcp_tool_listing_failed', { tool: tool.name, client: ctx.client, errorName: errorNameOf(error) });
           return undefined;
         }
+        return narrowEntry === undefined ? entry : this.inputListed(tool, ctx, entry, narrowEntry);
       }),
     );
     return shown.filter((entry): entry is Record<string, unknown> => entry !== undefined);
+  }
+
+  /** The wider entry for a caller the tool says so for; the narrower one otherwise, also when it cannot say (fail closed, logged by its class only). */
+  private async inputListed(tool: McpTool, ctx: McpCallContext, wide: Record<string, unknown>, narrow: Record<string, unknown>): Promise<Record<string, unknown>> {
+    try {
+      return tool.wideInputListedFor !== undefined && (await tool.wideInputListedFor(ctx)) ? wide : narrow;
+    } catch (error) {
+      this.deps.logger.error('mcp_tool_listing_failed', { tool: tool.name, client: ctx.client, errorName: errorNameOf(error) });
+      return narrow;
+    }
   }
 
   /** The id of a message that is not a valid request, when it has a valid one; `null` otherwise (a batch included). */

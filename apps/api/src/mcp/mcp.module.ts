@@ -191,16 +191,26 @@ import { MCP_ACCESS_TOKENS, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REP
     },
     {
       provide: SearchTicketFacts,
-      useFactory: (tickets: ListTickets, facts: TicketFactsReader, products: ProductRepository, companies: CompanyRepository, contacts: ContactRepository) =>
+      useFactory: (
+        tickets: ListTickets,
+        facts: TicketFactsReader,
+        products: ProductRepository,
+        companies: CompanyRepository,
+        contacts: ContactRepository,
+        access: McpContentAccess,
+        data: TicketDataReader,
+      ) =>
         new SearchTicketFacts({
           tickets,
           facts,
           products: { idOfPrefix: async (prefix) => (await products.findByPrefix(prefix)).map((product) => product.id) },
           companies: new RepositoryCompanyLookup(companies),
           contacts: { idOfEmail: async (email) => (await contacts.findByEmail(email)).map((contact) => contact.id) },
+          access,
+          data,
           logger: new NestAppLogger('Mcp'),
         }),
-      inject: [ListTickets, TICKET_FACTS_READER, PRODUCT_REPOSITORY, COMPANY_REPOSITORY, CONTACT_REPOSITORY],
+      inject: [ListTickets, TICKET_FACTS_READER, PRODUCT_REPOSITORY, COMPANY_REPOSITORY, CONTACT_REPOSITORY, McpContentAccess, TICKET_DATA_READER],
     },
     {
       // ADR-0104 §5: the valid values of the ticket data filters of `search_tickets`, for `list_ticket_fields`.
