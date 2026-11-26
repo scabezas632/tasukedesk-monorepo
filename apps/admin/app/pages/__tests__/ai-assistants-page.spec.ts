@@ -29,6 +29,8 @@ let selfHosted: boolean;
 let route: { params: Record<string, string> };
 let delegation: { productAdminsMayConfigure: boolean; updatedAt: string | null };
 let productContent: typeof OFF & { mayConfigure: boolean };
+let productContentFails: boolean;
+let catalogFails: boolean;
 const PRODUCT = '00000000-0000-7000-8000-0000000000p1';
 
 beforeEach(() => {
@@ -39,6 +41,8 @@ beforeEach(() => {
   route = { params: { client: 'slackbot' } };
   delegation = { productAdminsMayConfigure: false, updatedAt: null };
   productContent = { ...OFF, mayConfigure: true };
+  productContentFails = false;
+  catalogFails = false;
   toasts.value = [];
   api = vi.fn((url: string, options?: { method?: string; body?: Record<string, unknown> & { clients?: View['clients'] } }) => {
     if (url === '/api/mcp-clients' && options?.method === 'PUT') {
@@ -57,7 +61,8 @@ beforeEach(() => {
       productContent = { ...(options.body as typeof OFF), mayConfigure: true };
       return Promise.resolve(undefined);
     }
-    if (url === `/api/products/${PRODUCT}/mcp-content`) return Promise.resolve(productContent);
+    if (url === `/api/products/${PRODUCT}/mcp-content`) return productContentFails ? Promise.reject(new Error('503')) : Promise.resolve(productContent);
+    if (url === '/api/platform/products' && catalogFails) return Promise.reject(new Error('503'));
     if (url === '/api/platform/products') return Promise.resolve({ items: [{ id: PRODUCT, name: 'iBuilder', prefix: 'IBU', active: true }] });
     return Promise.reject(new Error(`unexpected ${url}`));
   });
@@ -252,6 +257,24 @@ describe('the MCP content on «Asistentes de IA»', () => {
     wrapper.unmount();
   });
 
+  it('says why the API refused a content permission, reads the list again and keeps the switch as the API has it', async () => {
+    view = { ...viewOf(true, true), clients: [{ client: 'slackbot', ...OFF, escalationDialogue: true }] };
+    saveFails = 'FORBIDDEN';
+    const wrapper = mountClient();
+    await flushPromises();
+    const reads = () => api.mock.calls.filter(([url, options]) => url === '/api/mcp-clients' && (options as { method?: string } | undefined)?.method === undefined).length;
+    const before = reads();
+
+    await wrapper.get<HTMLInputElement>('[data-part="assistant-content-escalationDialogue"] input[type="checkbox"]').setValue(false);
+    await flushPromises();
+
+    expect(puts()).toHaveLength(1);
+    expect(toasts.value.at(-1)).toMatchObject({ kind: 'error' });
+    expect(reads()).toBe(before + 1);
+    expect(wrapper.get<HTMLInputElement>('[data-part="assistant-content-escalationDialogue"] input[type="checkbox"]').element.checked).toBe(true);
+    wrapper.unmount();
+  });
+
   it('shows no content permissions for a client that is not enabled', async () => {
     const wrapper = mountClient();
     await flushPromises();
@@ -302,6 +325,21 @@ describe('the MCP content on «Asistentes de IA»', () => {
 
     await box(wrapper).setValue(true);
     expect(wrapper.get('[data-part="assistant-products-with-content"]').text()).toContain('iBuilder');
+    expect(wrapper.find('[data-part="assistant-products-with-content-unknown"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it.each([
+    ['the switches of a product', () => (productContentFails = true)],
+    ['the catalog of products', () => (catalogFails = true)],
+  ])('says, without blocking the enable, that it could not read %s', async (_, fail) => {
+    fail();
+    const wrapper = mountClient();
+    await flushPromises();
+
+    await box(wrapper).setValue(true);
+    expect(wrapper.get('[data-part="assistant-products-with-content-unknown"]').text()).toBe('No se pudo saber qué productos ya tienen contenido de los tickets encendido.');
+    expect(wrapper.get('[data-part="assistant-accept"]').attributes('disabled')).toBeUndefined();
     wrapper.unmount();
   });
 });

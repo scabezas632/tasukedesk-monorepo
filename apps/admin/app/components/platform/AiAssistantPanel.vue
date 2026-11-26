@@ -20,9 +20,10 @@ import type { AiAssistantText } from '../../utils/ai-assistants';
  * A client each agent connects by the organization's MCP address (Claude, ADR-0103 §9) shows that address to copy once it is enabled (`mcpUrl`, from the BFF's known
  * origin of the panel, never the browser's address), and its disable dialog says that the agents' authorizations are revoked too (§6).
  * ADR-0104 §8: the enable notice also names the products that already have a kind of ticket content turned on (`productsWithContent`), which the client will
- * receive once the organization gives it the permission of that kind.
+ * receive once the organization gives it the permission of that kind. When some of them could not be read (`productsWithContentUnknown`) it says so, and the
+ * enable is still possible.
  */
-const props = defineProps<{ standing: McpClientStanding; busy: boolean; selfHosted: boolean; updatedAt: string | null; mcpUrl?: string; productsWithContent?: readonly string[] }>();
+const props = defineProps<{ standing: McpClientStanding; busy: boolean; selfHosted: boolean; updatedAt: string | null; mcpUrl?: string; productsWithContent?: readonly string[]; productsWithContentUnknown?: boolean }>();
 const emit = defineEmits<{ enable: []; disable: [] }>();
 const { t, te, locale } = useI18n();
 
@@ -169,6 +170,13 @@ function choose(value: boolean): void {
         data-part="assistant-products-with-content"
       >
         {{ t('aiAssistants.thirdParty.productsWithContent', { ...names, products: productsWithContentText }) }}
+      </p>
+      <p
+        v-if="productsWithContentUnknown"
+        class="assistant__line"
+        data-part="assistant-products-with-content-unknown"
+      >
+        {{ t('aiAssistants.thirdParty.productsWithContentUnknown') }}
       </p>
       <template #actions>
         <UiButton

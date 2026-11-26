@@ -160,7 +160,7 @@ describe('the consent once signed in', () => {
   it('says in words the escalation dialogue it asks for, and still that it cannot read the conversation nor the notes it was not given (ADR-0104 §2)', async () => {
     consent = { ...awaitingConsent, scopes: ['mcp:tickets', 'mcp:escalation-dialogue'] };
     const wrapper = await open();
-    expect(copy.consent.scopes['escalation-dialogue']).toBe('leer el diálogo de las derivaciones: motivos, preguntas, respuestas, notas y cierres');
+    expect(copy.consent.scopes['escalation-dialogue']).toMatch(/\S/); // the words come from the messages, never from this test
     expect(wrapper.get('[data-part="consent-can"]').findAll('li').map((item) => item.text())).toEqual([copy.consent.scopes.tickets, copy.consent.scopes['escalation-dialogue']]);
     expect(wrapper.get('[data-part="consent-cannot"]').findAll('li').map((item) => item.text())).toEqual([
       copy.consent.cannotReadConversation,

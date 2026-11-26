@@ -41,6 +41,28 @@ describe('the MCP content switches of a product on its configuration', () => {
     wrapper.unmount();
   });
 
+  it('keep a refused change said under the switches, even when the read that follows it fails too', async () => {
+    const calls: string[] = [];
+    let reads = 0;
+    answer = () => {
+      calls.push('call');
+      if (calls.length === 1) return Promise.resolve({ ...OFF, conversation: true, mayConfigure: true }); // the first read
+      if (calls.length === 2) return Promise.reject(new Error('409')); // the change
+      reads += 1;
+      return Promise.reject(new Error('503')); // the read again
+    };
+    const wrapper = make();
+    await flushPromises();
+
+    await wrapper.get('[data-part="product-mcp-content-conversation"] button[role="switch"]').trigger('click'); // turning off needs no warning
+    await flushPromises();
+
+    expect(reads).toBe(1);
+    expect(wrapper.find('[data-part="product-mcp-content"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="product-mcp-content-error"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
   it('are not shown to who may not read them (the API refuses lower roles)', async () => {
     answer = () => Promise.reject(new Error('403'));
     const wrapper = make();

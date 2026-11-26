@@ -67,6 +67,7 @@ describe('the MCP content of products: /v1/products/:productId/mcp-content and /
 
   it('refuses everybody else, even with the delegation on: nothing changes and they may not read it', async () => {
     await delegate(world.owner, true).expect(200);
+    const before = await w.connection.collection('products').findOne({ _id: toBinary(w.productA) });
     const others = [w.agent(w.ada), w.agent(w.sam), w.agent(w.bob), await world.agentWithoutRole()];
     for (const who of others) {
       expect(w.problem(await configure(who, w.productA, { ...OFF, ticketData: true }).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
@@ -74,8 +75,11 @@ describe('the MCP content of products: /v1/products/:productId/mcp-content and /
     }
     const adminOfB = await world.productAdminOf(w.productB);
     expect(w.problem(await configure(adminOfB, w.productA, { ...OFF, ticketData: true }).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+    // The whole product as it was, its version included: a refusal writes nothing, and the switches stay exactly the four flags off.
     const stored = await w.connection.collection('products').findOne({ _id: toBinary(w.productA) });
-    expect(stored?.['mcpContent']).toEqual(OFF);
+    expect(stored).not.toBeNull();
+    expect(stored).toStrictEqual(before);
+    expect(stored?.['mcpContent']).toStrictEqual(OFF);
     expect(await w.connection.collection('outbox').countDocuments({ type: 'products.mcp-content-configured' })).toBe(0);
   });
 

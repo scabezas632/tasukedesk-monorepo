@@ -34,18 +34,23 @@ const clients = useAsyncData('mcp-clients', () => (entitled.value ? api<McpClien
 const standing = computed(() => clients.data.value?.catalog.find((entry) => entry.client === client.value));
 /**
  * ADR-0104 §8: the products of the organization that already have a kind of ticket content turned on, named in the enable notice of a client. Read from the
- * organization's catalog (its administrator may have no role in them), one switch read per product; a product whose read fails is left out.
+ * organization's catalog (its administrator may have no role in them), one switch read per product. A product whose read fails is left out and the list is
+ * not `complete`; a catalog that cannot be read gives no list at all. Either way the notice says it could not know, and never blocks the enable.
  */
 const productsWithContent = useAsyncData(
   () => `ai-assistant-products-with-content-${client.value}`,
-  async (): Promise<string[]> => {
-    if (!entitled.value) return [];
+  async (): Promise<{ names: string[]; complete: boolean }> => {
+    if (!entitled.value) return { names: [], complete: true };
     const catalog = await api<{ items: { id: string; name: string }[] }>('/api/platform/products');
     const read = await Promise.all(catalog.items.map(async (product) => ({ product, content: await api<ProductMcpContent>(`/api/products/${product.id}/mcp-content`).catch(() => undefined) })));
-    return read.filter(({ content }) => content !== undefined && MCP_CONTENT_KINDS.some((kind) => contentOf(content)[kind])).map(({ product }) => product.name);
+    return {
+      names: read.filter(({ content }) => content !== undefined && MCP_CONTENT_KINDS.some((kind) => contentOf(content)[kind])).map(({ product }) => product.name),
+      complete: read.every(({ content }) => content !== undefined),
+    };
   },
   { watch: [entitled] },
 );
+const productsWithContentUnknown = computed(() => (productsWithContent.error.value !== undefined && productsWithContent.error.value !== null) || productsWithContent.data.value?.complete === false);
 /** ADR-0104 §7: the enabled client's content permissions, as saved. */
 const entry = computed(() => clients.data.value?.clients.find((enabled) => enabled.client === client.value));
 
@@ -115,7 +120,8 @@ async function changePermission(kind: McpContentKind, value: boolean): Promise<v
         :self-hosted="selfHosted"
         :updated-at="clients.data.value?.updatedAt ?? null"
         :mcp-url="mcpUrl"
-        :products-with-content="productsWithContent.data.value ?? []"
+        :products-with-content="productsWithContent.data.value?.names ?? []"
+        :products-with-content-unknown="productsWithContentUnknown"
         @enable="change(true)"
         @disable="change(false)"
       />

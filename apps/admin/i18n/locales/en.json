@@ -4995,6 +4995,7 @@
       "title": "{client} is an AI by {provider}, a third party",
       "text": "The answers are processed by {provider}'s AI, a third party, and not by Tasuke Desk's local AI. {provider} receives the facts of the tickets and escalations each agent can see; never text written by people, internal content, or customers' e-mail or phone. Your acceptance will be recorded.",
       "productsWithContent": "These products already have ticket content turned on: {products}. {client} will receive it only for the kinds you allow it on this page.",
+      "productsWithContentUnknown": "Could not find out which products already have ticket content turned on.",
       "accept": "Accept and enable",
       "cancel": "Cancel"
     },

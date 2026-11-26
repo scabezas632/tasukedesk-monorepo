@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { McpConsent } from '@tasuke/sdk';
+import type { McpConsent, McpConsentScopesItem } from '@tasuke/sdk';
 import UiIcon from '../ui/UiIcon.vue';
 import { isLoopbackHost, mcpScopeKeyOf } from '../../utils/mcp-consent';
 
@@ -24,15 +24,17 @@ const readsContent = computed(() => props.consent.scopes.some((scope) => scope !
  * What the AI may not read, by the scopes asked for: with the facts alone, nothing people write (one line); with a content scope, each kind of content it was
  * not given by name, then what never leaves whatever is given. A scope the panel does not know never removes a line: it can only describe less, never more.
  */
+/** The line of each content scope (every scope of the contract but the facts), in the order the consent says them: a new scope fails the build until it has one. */
+const CANNOT_READ: Readonly<Record<Exclude<McpConsentScopesItem, 'mcp:tickets'>, string>> = {
+  'mcp:conversation': 'auth.mcp.consent.cannotReadConversation',
+  'mcp:internal-notes': 'auth.mcp.consent.cannotReadNotes',
+  'mcp:escalation-dialogue': 'auth.mcp.consent.cannotReadDialogue',
+  'mcp:ticket-data': 'auth.mcp.consent.cannotReadTicketData',
+};
 const cannotRead = computed((): string[] => {
   if (!readsContent.value) return [t('auth.mcp.consent.cannotRead')];
   const asked = new Set<string>(props.consent.scopes);
-  const kinds: [string, string][] = [
-    ['mcp:conversation', 'auth.mcp.consent.cannotReadConversation'],
-    ['mcp:internal-notes', 'auth.mcp.consent.cannotReadNotes'],
-    ['mcp:escalation-dialogue', 'auth.mcp.consent.cannotReadDialogue'],
-    ['mcp:ticket-data', 'auth.mcp.consent.cannotReadTicketData'],
-  ];
+  const kinds = Object.entries(CANNOT_READ) as [McpConsentScopesItem, string][];
   return [...kinds.filter(([scope]) => !asked.has(scope)).map(([, key]) => t(key)), t('auth.mcp.consent.cannotReadOther')];
 });
 /**

@@ -4995,6 +4995,7 @@
       "title": "{client} es una IA de {provider}, un tercero",
       "text": "Las respuestas las procesa la IA de {provider}, un tercero, y no la IA local de Tasuke Desk. {provider} recibe los hechos de los tickets y las derivaciones que cada agente puede ver; nunca el texto escrito por personas, el contenido interno, el correo ni el teléfono de los clientes. Quedará registrado que lo aceptaste.",
       "productsWithContent": "Estos productos ya tienen contenido de los tickets encendido: {products}. {client} lo recibirá solo de los tipos que le permitas en esta página.",
+      "productsWithContentUnknown": "No se pudo saber qué productos ya tienen contenido de los tickets encendido.",
       "accept": "Aceptar y habilitar",
       "cancel": "Cancelar"
     },
