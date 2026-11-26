@@ -95,7 +95,12 @@ export class RefreshingLinearAccessTokens implements LinearAccessTokens {
     const [access, refresh] = await Promise.all([sealer.seal(refreshed.accessToken, linearAccessTokenContext(tenantId)), sealer.seal(refreshed.refreshToken, linearRefreshTokenContext(tenantId))]);
     // The installation lost its master key since the connection was made: a fault of the installation, never an outcome of the caller.
     if (access.isErr() || refresh.isErr()) throw new Error('The Linear tokens cannot be sealed: the installation has no master key');
-    const rotated = connection.rotateTokens({ accessToken: access.unwrap(), refreshToken: refresh.unwrap(), accessExpiresAt: new Date(clock.now().getTime() + refreshed.expiresInSeconds * 1000) });
+    // Linear has already rotated the refresh token: a lifetime that makes no date (NaN, an overflow) must not discard the new pair, or the stored refresh
+    // token would be the dead one. The access token is kept as due now, so the next call refreshes again.
+    const now = clock.now();
+    const expiresAt = new Date(now.getTime() + refreshed.expiresInSeconds * 1000);
+    const accessExpiresAt = Number.isFinite(expiresAt.getTime()) ? expiresAt : now;
+    const rotated = connection.rotateTokens({ accessToken: access.unwrap(), refreshToken: refresh.unwrap(), accessExpiresAt });
     if (rotated.isErr()) return rotated;
     const saved = await this.deps.unitOfWork.run(() => connections.save(connection));
     if (saved.isErr()) return 'RACED';

@@ -11,7 +11,7 @@ import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
 import { LINEAR_CONNECTION_REVOKED, LinearConnection } from '../../domain/linear-connection.js';
-import { LinearClientRejectedError, LinearConnectionRevokedError, LinearNotConnectedError, LinearUnavailableError, LinearUnexpectedResponseError } from '../../domain/linear.errors.js';
+import { LinearClientRejectedError, LinearConnectionRevokedError, LinearNotConnectedError, LinearUnavailableError } from '../../domain/linear.errors.js';
 import { RefreshingLinearAccessTokens } from '../linear-access-tokens.js';
 import { linearAccessTokenContext, linearRefreshTokenContext } from '../linear-token-contexts.js';
 
@@ -125,13 +125,20 @@ describe('RefreshingLinearAccessTokens', () => {
     expect(connections.outbox).toEqual([]);
   });
 
-  it('refuses a refreshed pair whose lifetime makes no date, keeping the stored pair', async () => {
-    await store(1);
-    authorizer.refreshAnswers = [{ kind: 'OK', accessToken: 'access-2', refreshToken: 'refresh-2', expiresInSeconds: Number.MAX_VALUE }];
+  it.each([['an overflow', Number.MAX_VALUE], ['NaN', Number.NaN]])(
+    'keeps the rotated refresh token of a refreshed pair whose lifetime makes no date (%s), due for refresh at once',
+    async (_, expiresInSeconds) => {
+      await store(1);
+      authorizer.refreshAnswers = [{ kind: 'OK', accessToken: 'access-2', refreshToken: 'refresh-2', expiresInSeconds }];
 
-    expectErr(await tokens.accessToken(TEST_TENANT_ID), LinearUnexpectedResponseError);
-    expect(connections.stored()?.tokens.refreshToken).toBe(sealedRefresh('refresh-1'));
-  });
+      // Linear already rotated the refresh token: dropping the new one would leave a stale one stored.
+      expect(expectOk(await tokens.accessToken(TEST_TENANT_ID)).accessToken).toBe('access-2');
+      expect(connections.stored()?.tokens).toEqual({ accessToken: sealedAccess('access-2'), refreshToken: sealedRefresh('refresh-2'), accessExpiresAt: clock.now() });
+      authorizer.refreshAnswers = [{ kind: 'OK', accessToken: 'access-3', refreshToken: 'refresh-3', expiresInSeconds: 86_399 }];
+      expect(expectOk(await tokens.accessToken(TEST_TENANT_ID)).accessToken).toBe('access-3');
+      expect(authorizer.refreshes).toEqual(['refresh-1', 'refresh-2']);
+    },
+  );
 
   it('answers a client Linear refuses (a wrong or rotated client secret) as a configuration error, never as a transient outage', async () => {
     await store(1);
