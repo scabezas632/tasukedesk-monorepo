@@ -90,6 +90,19 @@
   autorización que el mensaje, nunca con URLs públicas ni prefirmadas; escaneo antivirus opcional detrás de un puerto
   ([ADR-0049](adr/0049-adjuntos.md)).
 
+### Registro de terceros que procesan datos (versión alojada)
+
+Qué datos de la mesa llegan a cada tercero cuando una organización de la versión alojada lo habilita. Por ahora registra
+los clientes MCP; las demás integraciones se suman a medida que se documenten.
+
+| Tercero | Cómo llega | Qué puede recibir | Quién lo habilita |
+|---|---|---|---|
+| Anthropic (Claude) | Cliente MCP con OAuth por agente ([ADR-0103](adr/0103-servidor-mcp-para-varios-clientes.md)) | Hechos del ticket y, por tipo, la conversación pública, las notas internas, el diálogo de las derivaciones y los datos del ticket (etiquetas y campos compartidos con integraciones), con el correo exacto del cliente reemplazado ([ADR-0104](adr/0104-contenido-de-los-tickets-en-los-clientes-mcp.md)). Nunca el contenido de los adjuntos | `TENANT_ADMIN`, por tipo, en «Asistentes de IA», y el interruptor de cada producto |
+| Slack (Slackbot) | Cliente MCP con la identidad de Slack del agente ([ADR-0077](adr/0077-servidor-mcp-de-solo-lectura-para-slackbot.md)) | Lo mismo que Claude. La respuesta puede quedar en un canal `external` (Slack Connect) compartido con otra empresa, porque Tasuke Desk no conoce el canal | Igual que Claude |
+
+Cada tipo de contenido sale solo con sus dos llaves encendidas (el permiso del cliente y el interruptor del producto),
+todas apagadas por defecto, y su activación queda en la auditoría.
+
 ## Auditoría
 
 Timeline inmutable por ticket y derivación: cambios de estado, asignación, equipo,
