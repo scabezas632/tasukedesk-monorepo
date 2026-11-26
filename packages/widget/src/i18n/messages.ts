@@ -186,6 +186,26 @@ export const es = {
     capture: 'Capturar pantalla',
     captureFile: 'captura-{stamp}.png',
     captureFailed: 'No pudimos capturar la pantalla. Inténtalo de nuevo.',
+    /**
+     * ADR-0123: the recording button (and «Detener» in its place while it records), «Incluir mi voz», the file it adds (`stamp` as for a screenshot,
+     * `extension` webm or mp4), the timer (`elapsed` and `max` read as 0:12 and 1:00), what a screen reader hears at the start, every 15 seconds and at the
+     * end, its failure and the notice of a refused microphone.
+     */
+    record: 'Grabar pantalla',
+    recordStop: 'Detener',
+    recordVoice: 'Incluir mi voz',
+    recordFile: 'grabacion-{stamp}.{extension}',
+    recordTimer: '{elapsed} / {max}',
+    recordTimerLabel: 'Tiempo grabado: {elapsed} de {max}',
+    recordStarted: 'Grabando la pantalla. Se detiene sola al llegar a {max}.',
+    recordElapsed: 'Grabando: {elapsed} de {max}.',
+    recordDone: 'Grabación terminada.',
+    recordFailed: 'No pudimos grabar la pantalla. Inténtalo de nuevo.',
+    recordVoiceDenied: 'No pudimos usar tu micrófono, así que grabamos sin tu voz.',
+    /** ADR-0123 §5: a video is loaded only when the customer asks to play it (`name` is the file's). */
+    play: 'Reproducir video',
+    playName: 'Reproducir {name}',
+    videoFailed: 'No pudimos cargar el video. Puedes descargarlo.',
   },
   errors: {
     title: 'No pudimos completar esto',
@@ -384,6 +404,20 @@ export const en: Catalog<typeof es> = {
     capture: 'Take screenshot',
     captureFile: 'screenshot-{stamp}.png',
     captureFailed: 'We couldn’t capture the screen. Please try again.',
+    record: 'Record screen',
+    recordStop: 'Stop',
+    recordVoice: 'Include my voice',
+    recordFile: 'recording-{stamp}.{extension}',
+    recordTimer: '{elapsed} / {max}',
+    recordTimerLabel: 'Time recorded: {elapsed} of {max}',
+    recordStarted: 'Recording the screen. It stops by itself at {max}.',
+    recordElapsed: 'Recording: {elapsed} of {max}.',
+    recordDone: 'Recording finished.',
+    recordFailed: 'We couldn’t record the screen. Please try again.',
+    recordVoiceDenied: 'We couldn’t use your microphone, so we’re recording without your voice.',
+    play: 'Play video',
+    playName: 'Play {name}',
+    videoFailed: 'We couldn’t load the video. You can download it.',
   },
   errors: {
     title: 'We could not complete this',

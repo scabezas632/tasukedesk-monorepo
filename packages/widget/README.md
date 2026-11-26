@@ -264,8 +264,12 @@ Style what the properties do not reach with `::part(...)` on the element that ow
 
 The attachment picker of `tasuke-new-ticket` and of the reply in `tasuke-ticket-thread` has the parts `attachments`, `attach`,
 `capture` («Capturar pantalla», only where the browser can share the screen: not on phones, ADR-0122), `capture-error`,
-`attachments-hint`, `attachment-list`, `attachment`, `attachment-name`, `attachment-size`, `attachment-progress`,
-`attachment-status`, `attachment-error` and `attachment-remove`.
+`record` («Grabar pantalla», a clip of up to one minute, only where the browser can also record it, ADR-0123), `record-stop`
+(the same button, «Detener», while it records), `record-timer`, `record-voice` (the «Incluir mi voz» switch, off), `record-error`,
+`record-notice` (a refused microphone: the clip has no voice), `attachments-hint`, `attachment-list`, `attachment`,
+`attachment-name`, `attachment-size`, `attachment-progress`, `attachment-status`, `attachment-error`, `attachment-play`
+(«Reproducir video», for a webm or mp4), `attachment-video` and `attachment-remove`. The launcher keeps its panel open while
+the customer records, so «Detener» stays at hand.
 
 Each status label also has a part of its category (`status-new`, `status-open`, `status-waiting-customer`, `status-on-hold`,
 `status-solved`, `status-closed`), so a host can style one category: `tasuke-my-tickets::part(status-waiting-customer) { … }`.
@@ -288,6 +292,7 @@ A page with a CSP allows:
 - `connect-src` for the API origin;
 - `img-src` for the API's public origin, where the product's logos are served (`/v1/widget/logos/…`);
 - `img-src data: blob:` for Tasu's art and the inline images of a reply.
+- `media-src blob:` for the videos the customer plays, from the draft or from a request (ADR-0123 §5).
 
 The fonts come from the bundle's own bytes.
 
