@@ -94,6 +94,25 @@ describe('TenantScopedCollection.searchIds', () => {
     ]);
   });
 
+  // ADR-0104 §6: a restricted search of the messages filters by their visibility too, as an index filter after the tenant and the products.
+  it('adds exact filters of the index after the tenant and the products, copying only their typed fields', async () => {
+    const { model, calls } = stubModel();
+    const smuggled = { path: 'visibility', value: 'PUBLIC', extra: { $where: 'x' } } as unknown as { path: string; value: string };
+    await inA(() => new TenantScopedCollection(model, tenants).searchIds({ ...search, index: 'messages_search', equals: [smuggled] }));
+    const stage = calls[0]?.pipeline[0] as { $search: { compound: { filter: unknown[] } } };
+    expect(stage.$search.compound.filter).toEqual([
+      { equals: { path: 'tenantId', value: toBinary(TEST_TENANT_ID) } },
+      { in: { path: 'productId', value: [toBinary(PRODUCT)] } },
+      { equals: { path: 'visibility', value: 'PUBLIC' } },
+    ]);
+  });
+
+  it('refuses an exact filter on the tenant: the chokepoint owns it, and the caller can never name it', async () => {
+    const { model, calls } = stubModel();
+    await expect(inA(() => new TenantScopedCollection(model, tenants).searchIds({ ...search, equals: [{ path: 'tenantId', value: 'x' }] }))).rejects.toThrow();
+    expect(calls).toHaveLength(0);
+  });
+
   it('keeps the tenant of the context when the products are not an index filter: another context searches another tenant', async () => {
     const { model, calls } = stubModel();
     await tenants.run(OTHER_TENANT_ID, () => new TenantScopedCollection(model, tenants).searchIds({ ...search, productIds: null }));

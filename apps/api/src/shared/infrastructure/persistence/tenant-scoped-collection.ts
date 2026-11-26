@@ -49,6 +49,11 @@ export interface ScopedSearch {
    * messages, ADR-0082 §6), so the tenant is the only filter and the caller applies the scope when it reads the hits again through this chokepoint.
    */
   readonly productIds: readonly string[] | null;
+  /**
+   * Exact filters of the index besides the tenant and the products (ADR-0104 §6: the `visibility` of a message, a `token` field), each an `equals` the chokepoint
+   * builds itself after the tenant's. Never the tenant: naming it is a bug of the caller, refused before reaching the store.
+   */
+  readonly equals?: readonly { readonly path: string; readonly value: string }[];
   readonly limit: number;
 }
 
@@ -201,6 +206,10 @@ export class TenantScopedCollection<TDoc extends object> {
     const tenantId = await this.located();
     if (!Number.isInteger(search.limit) || search.limit < 1) throw new RangeError('A search limit is a positive integer');
     const should = search.should.map(operatorOf);
+    const equals = (search.equals ?? []).map(({ path, value }) => {
+      if (path === TENANT_FIELD) throw new TenantIsolationError('A search names the tenant as a filter: the chokepoint owns it');
+      return { equals: { path: String(path), value: String(value) } }; // the typed fields only: nothing smuggled in reaches the pipeline
+    });
     if (search.productIds !== null && search.productIds.length === 0) return [];
     const tenant = { equals: { path: TENANT_FIELD, value: toBinary(tenantId) } };
     const pipeline = [
@@ -208,7 +217,7 @@ export class TenantScopedCollection<TDoc extends object> {
         $search: {
           index: search.index,
           compound: {
-            filter: search.productIds === null ? [tenant] : [tenant, { in: { path: 'productId', value: search.productIds.map(toBinary) } }],
+            filter: [...(search.productIds === null ? [tenant] : [tenant, { in: { path: 'productId', value: search.productIds.map(toBinary) } }]), ...equals],
             should,
             minimumShouldMatch: 1,
           },

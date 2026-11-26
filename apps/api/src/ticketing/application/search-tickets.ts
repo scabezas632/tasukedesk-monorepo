@@ -13,7 +13,7 @@ import { isSearchable, worstSearchIndexStatus } from './ports/search-index-catal
 import type { SearchIndexCatalog, SearchIndexDefinition } from './ports/search-index-catalog.js';
 import type { TicketListReader } from './ports/ticket-list.reader.js';
 import { TICKET_SEARCH_ENGINES } from './ports/ticket-search.js';
-import type { TicketSearch, TicketSearchCriteria, TicketSearchEngine } from './ports/ticket-search.js';
+import type { TicketSearch, TicketSearchCriteria, TicketSearchEngine, TicketSearchRestriction } from './ports/ticket-search.js';
 import type { TicketSearchSettings } from './ports/ticket-search-settings.js';
 import { decodeSearchCursor, encodeSearchCursor } from './search-tickets-cursor.js';
 import type { TicketListFilterQuery, TicketListFilters } from './ticket-list-filters.js';
@@ -65,6 +65,11 @@ export interface SearchTicketsQuery extends Omit<TicketListFilterQuery, 'number'
   readonly limit?: number;
   /** Where the previous page ended: the `nextCursor` it answered. */
   readonly cursor?: string;
+  /**
+   * ADR-0104 §6: what the search may match, for a caller other than the panel (the MCP: the fields of the ticket and the public messages of some products). Absent
+   * for the panel, whose search is unchanged. The caller decides it (its own permissions); this use case hands it to the engine as it is.
+   */
+  readonly restriction?: TicketSearchRestriction;
 }
 
 /** ADR-0082 §5: a page of the matches, as rows of the list, most relevant first. */
@@ -142,7 +147,7 @@ export class SearchTickets {
   constructor(private readonly deps: SearchTicketsDeps) {}
 
   async execute(query: SearchTicketsQuery): Promise<Result<TicketSearchPage, SearchTicketsError>> {
-    const { actor, text: typed, limit: asked, cursor, ...filterQuery } = query;
+    const { actor, text: typed, limit: asked, cursor, restriction, ...filterQuery } = query;
     const granted = this.deps.filters.scopeOf(actor);
     if (granted.isErr()) return granted;
     const text = typed.normalize('NFC').trim();
@@ -156,7 +161,7 @@ export class SearchTickets {
     if (filters === undefined) return Ok({ items: [], degraded: false, truncated: false });
 
     const started = this.deps.clock.now().getTime();
-    const found = await this.searchOf(actor.tenantId, { ...filters, text, limit: SEARCH_RESULT_CAP + 1 }, started);
+    const found = await this.searchOf(actor.tenantId, { ...filters, text, limit: SEARCH_RESULT_CAP + 1, ...(restriction === undefined ? {} : { restriction }) }, started);
     const truncated = found.ids.length > SEARCH_RESULT_CAP || found.capped;
     const matches = found.ids.slice(0, SEARCH_RESULT_CAP);
     const { limit, offset } = paged.unwrap();

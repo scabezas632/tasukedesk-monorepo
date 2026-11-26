@@ -48,7 +48,7 @@ describe('MongoTextTicketSearch', () => {
     for (const [type, schema] of Object.entries(ticketingEventSchemas)) schemas.register(type, schema);
     const writer = new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas));
     repository = new MongoTicketRepository(scoped(tickets), writer);
-    messageRepository = new MongoMessageRepository(scoped(messages), writer);
+    messageRepository = new MongoMessageRepository(scoped(messages), writer, scoped(tickets));
     scopedMessages = scoped(messages);
     search = new MongoTextTicketSearch(scoped(tickets), scopedMessages);
   });
@@ -100,7 +100,7 @@ describe('MongoTextTicketSearch', () => {
     const scope = () => ({ wholeProductIds: [PRODUCT], memberProductIds: [PRODUCT], teamIds: [] });
     let numbers = 100;
     /** A ticket stored through the repository, and `count` raw messages of it whose body has the word, as the repository would write them (`reply` as given). */
-    const ticketWith = async (count: number, reply?: { status: string } | null): Promise<string> => {
+    const ticketWith = async (count: number, reply?: { status: string } | null, fields: Record<string, unknown> = {}): Promise<string> => {
       const id = randomUUID();
       numbers += 1;
       const template = await sampleDoc();
@@ -117,6 +117,7 @@ describe('MongoTextTicketSearch', () => {
         createdAt: new Date(),
         ...(reply === undefined ? {} : { reply }),
         pii: { body: 'El escritorio remoto no conecta' },
+        ...fields,
       }));
       await db.connection.collection<{ _id: unknown }>(messages.collection.collectionName).insertMany(docs);
       return id;
@@ -157,6 +158,57 @@ describe('MongoTextTicketSearch', () => {
       await ticketWith(1, null);
       expect(await search.search({ scope: scope(), text: 'escritorio', limit: 10 })).toMatchObject({ capped: true, engine: 'text' });
       expect(TEXT_MESSAGE_CANDIDATES).toBe(1000);
+    });
+  });
+
+  describe('a search restricted to the public messages of some products (ADR-0104 §6)', () => {
+    const scope = () => ({ wholeProductIds: [PRODUCT], memberProductIds: [PRODUCT], teamIds: [] });
+    const restriction = { messages: { visibility: 'PUBLIC', productIds: [PRODUCT] } } as const;
+    let numbers = 500;
+    const ticketWith = async (count: number, fields: Record<string, unknown>): Promise<string> => {
+      const id = randomUUID();
+      numbers += 1;
+      const template = await sampleDoc();
+      await outbox.deleteMany({});
+      await db.connection.collection<{ _id: unknown; number: string }>(tickets.collection.collectionName).insertOne({ ...template, _id: toBinary(id), number: `IBU-${String(numbers)}` });
+      const docs = Array.from({ length: count }, () => ({
+        _id: toBinary(randomUUID()),
+        version: 1,
+        tenantId: toBinary(TEST_TENANT_ID),
+        ticketId: toBinary(id),
+        author: { type: 'SYSTEM' },
+        createdAt: new Date(),
+        reply: null,
+        pii: { body: 'El escritorio remoto no conecta' },
+        ...fields,
+      }));
+      await db.connection.collection<{ _id: unknown }>(messages.collection.collectionName).insertMany(docs);
+      return id;
+    };
+
+    it('never matches a public message whose product is unknown (stored before it, not backfilled yet): fail closed', async () => {
+      await reset();
+      await ticketWith(1, { visibility: 'PUBLIC' });
+      const stamped = await ticketWith(1, { visibility: 'PUBLIC', productId: toBinary(PRODUCT) });
+      expect((await search.search({ scope: scope(), text: 'escritorio', limit: 10, restriction })).ticketIds).toEqual([stamped]);
+    });
+
+    it('filters the candidates in the query: messages it leaves out never fill the cap', async () => {
+      await reset();
+      await ticketWith(TEXT_MESSAGE_CANDIDATES, { visibility: 'INTERNAL', productId: toBinary(PRODUCT) });
+      const publicOne = await ticketWith(1, { visibility: 'PUBLIC', productId: toBinary(PRODUCT) });
+      const found = await search.search({ scope: scope(), text: 'escritorio', limit: 10, restriction });
+      expect(found.ticketIds).toEqual([publicOne]);
+      expect(found).not.toHaveProperty('capped');
+    });
+
+    it('reads no message at all when no product is given', async () => {
+      await reset();
+      await ticketWith(1, { visibility: 'PUBLIC', productId: toBinary(PRODUCT) });
+      const find = vi.spyOn(scopedMessages.driver, 'find');
+      expect((await search.search({ scope: scope(), text: 'escritorio', limit: 10, restriction: { messages: { visibility: 'PUBLIC', productIds: [] } } })).ticketIds).toEqual([]);
+      expect(find).not.toHaveBeenCalled();
+      find.mockRestore();
     });
   });
 

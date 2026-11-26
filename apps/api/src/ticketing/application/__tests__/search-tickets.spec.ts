@@ -197,6 +197,16 @@ describe('SearchTickets (ADR-0082 §3, §5: text search over the tickets an agen
       expect(text.asked[1]).toMatchObject({ statusCategories: ['OPEN'], scope: { memberProductIds: [PRODUCT] } });
     });
 
+    // ADR-0104 §6: the restriction of the MCP reaches the engine as it was given; the panel's search never has one.
+    it('hands the engine the restriction of a restricted search, and none to the panel', async () => {
+      await seed({ subject: 'Reembolso' });
+      expectOk(await run());
+      const restriction = { messages: { visibility: 'PUBLIC', productIds: [PRODUCT] } } as const;
+      expectOk(await run({ restriction }));
+      expect(text.asked[0]).not.toHaveProperty('restriction');
+      expect(text.asked[1]?.restriction).toEqual(restriction);
+    });
+
     it('answers nothing, without searching, to an agent with no role in any product', async () => {
       await seed({ subject: 'Reembolso' });
       expect(expectOk(await run({ actor: agent(null) }))).toEqual({ items: [], degraded: false, truncated: false });

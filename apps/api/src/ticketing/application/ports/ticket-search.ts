@@ -18,6 +18,21 @@ export interface TicketSearchCriteria extends TicketSearchFilters {
   readonly text: string;
   /** The most ids to answer (the cap of a search, ADR-0082 §5). A use case that must tell a truncated result asks for one more. */
   readonly limit: number;
+  /**
+   * ADR-0104 §6: what a restricted search (the MCP's) may match. Absent: the panel's search, unchanged (every field of the ticket and every searchable message,
+   * internal notes included, ADR-0082 §6).
+   */
+  readonly restriction?: TicketSearchRestriction;
+}
+
+/**
+ * ADR-0104 §6: a search that matches the fields of the ticket (number, subject, excerpt, name of the contact) and, of the messages, only the `PUBLIC` ones of
+ * `productIds` (none: the fields only). Internal notes never match, whatever products are given. Both conditions are part of the query of the candidates in
+ * every engine, never applied to what an engine already capped: a message whose product is unknown (`MessageDoc.productId` absent) never matches, and a ticket
+ * found only by a message must itself be of one of `productIds`.
+ */
+export interface TicketSearchRestriction {
+  readonly messages: { readonly visibility: 'PUBLIC'; readonly productIds: readonly string[] };
 }
 
 export interface TicketSearchResult {

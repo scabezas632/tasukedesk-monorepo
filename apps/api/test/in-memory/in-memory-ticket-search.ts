@@ -35,7 +35,7 @@ export class InMemoryTicketSearch implements TicketSearch {
   }
 
   async search(criteria: TicketSearchCriteria): Promise<TicketSearchResult> {
-    const { text, limit, ...filters } = criteria;
+    const { text, limit, restriction, ...filters } = criteria;
     if (!Number.isInteger(limit) || limit < 1) throw new RangeError('A search limit is a positive integer'); // a bug of the caller, like the store adapters
     const asked = wordsOf(text);
     const stored = this.tickets.snapshots().length;
@@ -49,9 +49,13 @@ export class InMemoryTicketSearch implements TicketSearch {
       .map((row: TicketListRow) => ({ id: row.id, relevance: relevanceOf(`${row.number} ${row.subject ?? ''} ${row.excerpt} ${row.contact.displayName}`) }))
       .filter((hit) => hit.relevance > 0)
       .sort((a, b) => b.relevance - a.relevance);
+    // ADR-0104 §6: a restricted search matches the PUBLIC messages of the products given only (the product of a message is its ticket's).
+    const productOf = new Map(candidates.map((row) => [row.id, row.productId]));
+    const allowed = restriction === undefined ? undefined : new Set(restriction.messages.productIds);
     const messageMatches = this.messages
       .stored()
       .filter(isSearchableMessage)
+      .filter((message) => allowed === undefined || (message.visibility === restriction?.messages.visibility && allowed.has(productOf.get(message.ticketId) ?? '')))
       .map((message) => ({ ticketId: message.ticketId, score: relevanceOf(searchTextOf(message.body, message.bodyFormat)) })) // ADR-0087 §9: the search form, as the stores index it
       .filter((match) => match.score > 0);
     const created = new Map(candidates.map((row) => [row.id, row.createdAt.getTime()]));

@@ -45,10 +45,11 @@ function fakeMessages(hits: ReadonlyArray<readonly [string, number]> = [], store
   return { messages, searches, finds };
 }
 
-/** The ids of the `_id: { $in }` clause of a `$and` filter, as text. */
+/** The ids of the `_id: { $in }` clauses of a `$and` filter (also inside a `$or` of it), as text. */
 function askedIds(filter: Record<string, unknown>): Set<string> {
-  const and = filter.$and as Array<{ _id?: { $in: Array<{ toUUID(): { toHexString(dashes: boolean): string } }> } }>;
-  return new Set(and.flatMap((clause) => clause._id?.$in.map((id) => id.toUUID().toHexString(true)) ?? []));
+  type Clause = { _id?: { $in: Array<{ toUUID(): { toHexString(dashes: boolean): string } }> }; $or?: Clause[] };
+  const and = filter.$and as Clause[];
+  return new Set(and.flatMap((clause) => [clause, ...(clause.$or ?? [])]).flatMap((clause) => clause._id?.$in.map((id) => id.toUUID().toHexString(true)) ?? []));
 }
 
 /**
@@ -246,6 +247,44 @@ describe('AtlasTicketSearch over the messages (ADR-0082 §6 phase B)', () => {
     const unavailable = new SearchUnavailableError({ cause: { code: 31082 } });
     const { search } = fakeTickets([[T1, 1]], undefined, undefined, fakeMessages([], [], unavailable));
     await expect(search.search(criteria())).rejects.toBe(unavailable);
+  });
+});
+
+describe('AtlasTicketSearch restricted to the public messages of some products (ADR-0104 §6)', () => {
+  const restriction = { messages: { visibility: 'PUBLIC', productIds: [PRODUCT_A] } } as const;
+
+  it('filters the messages index by the products given and the visibility, in `$search` itself', async () => {
+    const { search, messages } = fakeTickets([]);
+    await search.search(criteria({ restriction }));
+    expect(messages.searches).toEqual([
+      {
+        index: MESSAGES_SEARCH_INDEX.name,
+        productIds: [PRODUCT_A],
+        equals: [{ path: 'visibility', value: 'PUBLIC' }],
+        should: [{ kind: 'text', path: ['pii.body'], query: 'factura reembolso', fuzzy: { maxEdits: 1 } }],
+        limit: ATLAS_SEARCH_CANDIDATES,
+      },
+    ]);
+  });
+
+  it('reads the message hits, and the tickets they name, again with the same conditions', async () => {
+    const withMessages = fakeMessages([[M1, 3]], [[M1, T2, true]]);
+    const { search, finds } = fakeTickets([[T1, 5]], [[T1, 1], [T2, 2]], undefined, withMessages);
+    await search.search(criteria({ restriction }));
+    const products = { $in: [toBinary(PRODUCT_A)] };
+    expect(withMessages.finds).toEqual([{ filter: { $and: [SEARCHABLE_MESSAGES, { visibility: 'PUBLIC', productId: products }, { _id: { $in: [toBinary(M1)] } }] }, options: { projection: { _id: 1, ticketId: 1 } } }]);
+    const listFilter = ticketListFilter({ scope: supervisor });
+    // A ticket found only by a message must itself be of a product given, whatever product its message stored.
+    expect(finds).toEqual([
+      { filter: { $and: [listFilter, { $or: [{ _id: { $in: [toBinary(T1)] } }, { _id: { $in: [toBinary(T2)] }, productId: products }] }] }, options: { projection: { _id: 1, createdAt: 1 } } },
+    ]);
+  });
+
+  it('never queries the messages index when no product is given: the fields of the tickets only', async () => {
+    const withMessages = fakeMessages([[M1, 3]], [[M1, T2, true]]);
+    const { search } = fakeTickets([[T1, 5]], [[T1, 1]], undefined, withMessages);
+    expect((await search.search(criteria({ restriction: { messages: { visibility: 'PUBLIC', productIds: [] } } }))).ticketIds).toEqual([T1]);
+    expect(withMessages.messages.searchIds).not.toHaveBeenCalled();
   });
 });
 

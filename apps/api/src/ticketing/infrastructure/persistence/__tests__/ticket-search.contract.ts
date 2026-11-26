@@ -319,6 +319,51 @@ export function ticketSearchContract(make: () => Promise<TicketSearchWorld>, cap
           expect(await find('impresora', { actor: agentOf([]) })).toEqual([]);
         });
 
+        describe('a search restricted to the public messages of some products (ADR-0104 §6: the MCP)', () => {
+          const supervisorOfBoth = agentOf([
+            { productId: PRODUCT_A, role: 'SUPERVISOR' },
+            { productId: PRODUCT_B, role: 'SUPERVISOR' },
+          ]);
+          const publicIn = (productIds: readonly string[]): Pick<TicketSearchCriteria, 'restriction'> => ({ restriction: { messages: { visibility: 'PUBLIC', productIds } } });
+
+          it('finds a ticket by its own fields in every product, and by a public message only in the products given', async () => {
+            const bySubjectInB = await seed({ productId: PRODUCT_B, subject: 'La impresora', minutes: 1 });
+            const byMessageInA = await seed({ minutes: 2 });
+            await say(byMessageInA, 'La impresora', 'customer');
+            const byMessageInB = await seed({ productId: PRODUCT_B, minutes: 3 });
+            await say(byMessageInB, 'La impresora', 'customer', PRODUCT_B);
+            expect(await find('impresora', { actor: supervisorOfBoth, ...publicIn([PRODUCT_A]) })).toEqual([bySubjectInB.id, byMessageInA.id]);
+            expect(await find('impresora', { actor: supervisorOfBoth, ...publicIn([PRODUCT_A, PRODUCT_B]) })).toEqual([bySubjectInB.id, byMessageInB.id, byMessageInA.id]);
+          });
+
+          it('never finds a ticket by an internal note, though its product is given; a reply that left is public and finds it', async () => {
+            const byNote = await seed();
+            await say(byNote, 'La impresora', 'note');
+            const byReply = await seed();
+            await say(byReply, 'La impresora', 'SENT');
+            expect(await find('impresora', publicIn([PRODUCT_A]))).toEqual([byReply.id]);
+          });
+
+          it('matches the fields of the tickets only when no product is given', async () => {
+            const bySubject = await seed({ subject: 'La impresora' });
+            await say(await seed(), 'La impresora', 'customer');
+            expect(await find('impresora', publicIn([]))).toEqual([bySubject.id]);
+          });
+
+          it('keeps the scope and the filters of the list: a product given that the agent may not list stays out', async () => {
+            await say(await seed({ productId: PRODUCT_B }), 'La impresora', 'customer', PRODUCT_B);
+            expect(await find('impresora', publicIn([PRODUCT_B]))).toEqual([]);
+          });
+
+          it('without a restriction, finds by every message as the panel always did (internal notes and other products included)', async () => {
+            const byNote = await seed({ minutes: 1 });
+            await say(byNote, 'La impresora', 'note');
+            const inB = await seed({ productId: PRODUCT_B, minutes: 2 });
+            await say(inB, 'La impresora', 'customer', PRODUCT_B);
+            expect(await find('impresora', { actor: supervisorOfBoth })).toEqual([inB.id, byNote.id]);
+          });
+        });
+
         it('answers ids only: the text of a message never comes back', async () => {
           await say(await seed(), 'La impresora del tercer piso');
           await world.settle?.();

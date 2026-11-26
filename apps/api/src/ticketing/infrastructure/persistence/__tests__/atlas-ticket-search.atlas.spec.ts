@@ -82,7 +82,7 @@ describeWithAtlas('AtlasTicketSearch against Atlas Search (set ATLAS_SEARCH_MONG
     for (const [type, schema] of Object.entries(ticketingEventSchemas)) schemas.register(type, schema);
     const writer = new AggregateWriter(new MongoTransactionRunner(connection), outbox, new OutboxMapper(schemas));
     repository = new MongoTicketRepository(scoped(tickets), writer);
-    messageRepository = new MongoMessageRepository(scoped(messages), writer);
+    messageRepository = new MongoMessageRepository(scoped(messages), writer, scoped(tickets));
     search = new AtlasTicketSearch(scoped(tickets), scoped(messages));
   }, INDEX_READY_TIMEOUT_MS + 30_000);
 

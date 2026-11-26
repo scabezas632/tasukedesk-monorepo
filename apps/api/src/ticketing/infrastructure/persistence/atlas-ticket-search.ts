@@ -1,10 +1,10 @@
 import type { SearchClause, TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import type { TicketSearch, TicketSearchCriteria, TicketSearchFilters, TicketSearchResult } from '../../application/ports/ticket-search.js';
+import type { TicketSearch, TicketSearchCriteria, TicketSearchFilters, TicketSearchRestriction, TicketSearchResult } from '../../application/ports/ticket-search.js';
 import type { MessageDoc } from './message.schema.js';
 import { MESSAGES_SEARCH_INDEX } from './message-search-index.js';
-import { SEARCHABLE_MESSAGES, textSearchOf } from './mongo-text-ticket-search.js';
+import { restrictedMessagesOf, SEARCHABLE_MESSAGES, textSearchOf } from './mongo-text-ticket-search.js';
 import { ticketListFilter } from './mongo-ticket-list.reader.js';
 import { TICKETS_SEARCH_INDEX } from './ticket-search-index.js';
 import { rankTicketMatches } from './ticket-search-ranking.js';
@@ -50,7 +50,7 @@ const nothing: TicketSearchResult = { ticketIds: [], engine: 'atlas' };
 /**
  * ADR-0082 §1, §5, §6: the Atlas Search engine, over `TICKETS_SEARCH_INDEX` and `MESSAGES_SEARCH_INDEX`: prefixes (fields of the ticket only), one typo per word and Lucene
  * relevance, in Spanish. Through the tenant chokepoint, in parallel: `searchIds` answers up to `ATLAS_SEARCH_CANDIDATES` ticket ids of the visible products,
- * and up to as many message ids of the tenant (messages have no product). The message hits are read back with `SEARCHABLE_MESSAGES` (golden rule 4), for their
+ * and up to as many message ids of the tenant (of the products and the visibility of a restriction, ADR-0104 §6, which the panel's search never has). The message hits are read back with `SEARCHABLE_MESSAGES` (golden rule 4), for their
  * id and their ticket only, never the body (golden rule 2). Then one `find` of the tickets matched and named, with the list's own query (`ticketListFilter`),
  * keeps what the agent may list and the filters let through, and `rankTicketMatches` orders them: field matches by relevance then newest, then message-only
  * matches by their best message.
@@ -64,16 +64,17 @@ export class AtlasTicketSearch implements TicketSearch {
   ) {}
 
   async search(criteria: TicketSearchCriteria): Promise<TicketSearchResult> {
-    const { text, limit, ...filters } = criteria;
+    const { text, limit, restriction, ...filters } = criteria;
     if (!Number.isInteger(limit) || limit < 1) throw new RangeError('A search limit is a positive integer');
     const words = textSearchOf(text);
     const filter = ticketListFilter(filters);
     const productIds = productsOf(filters);
     if (words === undefined || filter === undefined || productIds.length === 0) return nothing;
+    const restricted = restrictedMessagesOf(restriction);
 
     const [ticketHits, { messageMatches, messageHits }] = await Promise.all([
       this.tickets.searchIds({ index: TICKETS_SEARCH_INDEX.name, should: clausesOf(words), productIds, limit: ATLAS_SEARCH_CANDIDATES }),
-      this.messageMatchesOf(words),
+      restricted === null ? { messageMatches: [], messageHits: 0 } : this.messageMatchesOf(words, restriction, restricted?.messages),
     ]);
     // ADR-0082 §5 and the T3 review: the filters narrowed at most `ATLAS_SEARCH_CANDIDATES` of each; a full set of them may have left matches out.
     const capped = ticketHits.length >= ATLAS_SEARCH_CANDIDATES || messageHits >= ATLAS_SEARCH_CANDIDATES ? { capped: true as const } : {};
@@ -82,7 +83,13 @@ export class AtlasTicketSearch implements TicketSearch {
     const candidates = [...new Set([...scores.keys(), ...named])];
     if (candidates.length === 0) return { ...nothing, ...capped };
 
-    const docs = await this.tickets.driver.find({ $and: [filter, { _id: { $in: candidates.map(toBinary) } }] }, { projection: { _id: 1, createdAt: 1 } });
+    // ADR-0104 §6: restricted, a ticket found only by a message must itself be of a product given, whatever product its message stored.
+    const scored = [...scores.keys()];
+    const which =
+      restricted === undefined || named.length === 0
+        ? { _id: { $in: candidates.map(toBinary) } }
+        : { $or: [{ _id: { $in: scored.map(toBinary) } }, { _id: { $in: [...new Set(named)].map(toBinary) }, ...restricted?.tickets }] };
+    const docs = await this.tickets.driver.find({ $and: [filter, which] }, { projection: { _id: 1, createdAt: 1 } });
     const created = new Map(docs.map((doc) => [fromBinary(doc._id), doc.createdAt.getTime()]));
     const ticketMatches = [...created.entries()]
       .filter(([id]) => scores.has(id))
@@ -93,12 +100,20 @@ export class AtlasTicketSearch implements TicketSearch {
     return { ticketIds, engine: 'atlas', ...capped };
   }
 
-  /** The eligible messages that matched, with their Atlas score, and how many hits the messages index answered (for the cap). */
-  private async messageMatchesOf(words: string): Promise<{ readonly messageMatches: MessageMatch[]; readonly messageHits: number }> {
-    const hits = await this.messages.searchIds({ index: MESSAGES_SEARCH_INDEX.name, should: messageClausesOf(words), productIds: null, limit: ATLAS_SEARCH_CANDIDATES });
+  /**
+   * The eligible messages that matched, with their Atlas score, and how many hits the messages index answered (for the cap). Restricted (ADR-0104 §6), the products
+   * and the visibility are filters of `$search` itself, so the cap counts only what they let through, and the read-back repeats them (`conditions`).
+   */
+  private async messageMatchesOf(
+    words: string,
+    restriction: TicketSearchRestriction | undefined,
+    conditions: Record<string, unknown> | undefined,
+  ): Promise<{ readonly messageMatches: MessageMatch[]; readonly messageHits: number }> {
+    const narrowed = restriction === undefined ? { productIds: null } : { productIds: restriction.messages.productIds, equals: [{ path: 'visibility', value: restriction.messages.visibility }] };
+    const hits = await this.messages.searchIds({ index: MESSAGES_SEARCH_INDEX.name, should: messageClausesOf(words), ...narrowed, limit: ATLAS_SEARCH_CANDIDATES });
     if (hits.length === 0) return { messageMatches: [], messageHits: 0 };
     const scores = new Map(hits.map((hit) => [fromBinary(hit._id), hit.score]));
-    const eligible = await this.messages.driver.find({ $and: [SEARCHABLE_MESSAGES, { _id: { $in: hits.map((hit) => hit._id) } }] }, { projection: { _id: 1, ticketId: 1 } });
+    const eligible = await this.messages.driver.find({ $and: [SEARCHABLE_MESSAGES, ...(conditions === undefined ? [] : [conditions]), { _id: { $in: hits.map((hit) => hit._id) } }] }, { projection: { _id: 1, ticketId: 1 } });
     return { messageMatches: eligible.map((doc) => ({ ticketId: fromBinary(doc.ticketId), score: scores.get(fromBinary(doc._id)) ?? 0 })), messageHits: hits.length };
   }
 }
