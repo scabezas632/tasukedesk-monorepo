@@ -69,11 +69,13 @@ export function saveBlob(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
+export type FetchedAttachment = { readonly ok: true; readonly blob: Blob } | { readonly ok: false; readonly code: string };
+
 /**
- * A download through the BFF that can fail with words (ADR-0072 §8): a file about to expire still carries its name, so only the download learns that its retention
- * ran out (410 ATTACHMENT_EXPIRED). The file is fetched first and saved only when it arrived; a refusal answers the code of its problem (UNKNOWN when there is none).
+ * The bytes of a file through the BFF, or the code of its refusal (ADR-0072 §8: 410 ATTACHMENT_EXPIRED when its retention ran out; UNKNOWN when there is no
+ * problem). With `type`, the blob is retyped: the BFF hands every file over as application/octet-stream, and a video plays only as the video it is (ADR-0123 §5).
  */
-export async function downloadAttachment(url: string, filename: string, deps: DownloadDeps = { fetch: (input, init) => fetch(input, init), save: saveBlob }): Promise<DownloadOutcome> {
+export async function fetchAttachmentBlob(url: string, type?: string, deps: Pick<DownloadDeps, 'fetch'> = { fetch: (input, init) => fetch(input, init) }): Promise<FetchedAttachment> {
   let response: Response;
   try {
     response = await deps.fetch(url, { credentials: 'same-origin' });
@@ -84,12 +86,18 @@ export async function downloadAttachment(url: string, filename: string, deps: Do
     const body: unknown = await response.json().catch(() => undefined);
     return { ok: false, code: problemCode({ data: body }) };
   }
-  let file: Blob;
   try {
-    file = await response.blob();
+    const blob = await response.blob();
+    return { ok: true, blob: type === undefined ? blob : new Blob([blob], { type }) };
   } catch {
     return { ok: false, code: 'UNKNOWN' };
   }
-  deps.save(file, filename);
+}
+
+/** A download through the BFF that can fail with words: the file is fetched first and saved only when it arrived (a file about to expire still carries its name). */
+export async function downloadAttachment(url: string, filename: string, deps: DownloadDeps = { fetch: (input, init) => fetch(input, init), save: saveBlob }): Promise<DownloadOutcome> {
+  const fetched = await fetchAttachmentBlob(url, undefined, deps);
+  if (!fetched.ok) return fetched;
+  deps.save(fetched.blob, filename);
   return { ok: true };
 }

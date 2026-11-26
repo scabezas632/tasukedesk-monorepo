@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Attachment } from '@tasuke/sdk';
-import { reactive } from 'vue';
-import { attachmentUrl, downloadAttachment, formatBytes, isDownloadable, isExpired, isPreviewable } from '../../utils/attachments';
+import { onBeforeUnmount, reactive, watch } from 'vue';
+import { attachmentUrl, downloadAttachment, fetchAttachmentBlob, formatBytes, isDownloadable, isExpired, isPlayable, isPreviewable } from '../../utils/attachments';
 import { formatDate } from '../../utils/format';
 import { problemMessageKey } from '../../utils/problem';
 
@@ -9,7 +9,9 @@ import { problemMessageKey } from '../../utils/problem';
  * The files of a message (ADR-0049): each one downloads through the BFF with the agent's session, never from the API or the store; a raster image shows a small
  * preview through the same route. A file nobody scanned says so; one the scanner holds back is shown blocked, with no link. An expired one (ADR-0072 §8) keeps its
  * place as «Adjunto expirado», with its type and size, no name and nothing to open. A file whose retention runs out between the read and the click answers 410
- * ATTACHMENT_EXPIRED: the download says why, under the file, instead of saving a broken one.
+ * ATTACHMENT_EXPIRED: the download says why, under the file, instead of saving a broken one. A webm or mp4 video (ADR-0123 §5) is fetched whole through the same route
+ * only when the agent asks to play it, retyped as the video it is, and played from an object URL with controls and no autoplay; the URL is revoked when the file
+ * leaves the list or the list goes away. A clip that cannot load says so and keeps its download link.
  */
 const props = defineProps<{ ticketId: string; attachments: readonly Attachment[] }>();
 const { t, te, locale } = useI18n();
@@ -17,6 +19,43 @@ const { t, te, locale } = useI18n();
 /** The words of a failed download, per file; a preview that cannot load is dropped instead of showing a broken image. */
 const failures = reactive(new Map<string, string>());
 const brokenPreviews = reactive(new Set<string>());
+
+/** The object URL of each video being played, the ones being fetched and the ones that could not load. */
+const videos = reactive(new Map<string, string>());
+const loadingVideos = reactive(new Set<string>());
+const brokenVideos = reactive(new Set<string>());
+let disposed = false;
+
+async function play(attachment: Attachment): Promise<void> {
+  brokenVideos.delete(attachment.id);
+  loadingVideos.add(attachment.id);
+  const fetched = await fetchAttachmentBlob(attachmentUrl(props.ticketId, attachment.id), attachment.contentType);
+  loadingVideos.delete(attachment.id);
+  if (!fetched.ok) {
+    brokenVideos.add(attachment.id);
+    return;
+  }
+  const url = URL.createObjectURL(fetched.blob);
+  if (disposed || !props.attachments.some((listed) => listed.id === attachment.id)) URL.revokeObjectURL(url);
+  else videos.set(attachment.id, url);
+}
+
+watch(
+  () => props.attachments.map((attachment) => attachment.id),
+  (ids) => {
+    for (const [id, url] of videos) {
+      if (ids.includes(id)) continue;
+      URL.revokeObjectURL(url);
+      videos.delete(id);
+    }
+  },
+);
+
+onBeforeUnmount(() => {
+  disposed = true;
+  for (const url of videos.values()) URL.revokeObjectURL(url);
+  videos.clear();
+});
 
 async function download(attachment: Attachment): Promise<void> {
   failures.delete(attachment.id);
@@ -67,6 +106,33 @@ async function download(attachment: Attachment): Promise<void> {
           data-part="attachment-thumbnail"
           @error="brokenPreviews.add(attachment.id)"
         >
+        <template v-if="isPlayable(attachment)">
+          <video
+            v-if="videos.has(attachment.id)"
+            class="attached__video"
+            :src="videos.get(attachment.id)"
+            controls
+            preload="metadata"
+            :aria-label="attachment.filename ?? undefined"
+            data-part="attachment-video"
+          />
+          <button
+            v-else
+            type="button"
+            class="attached__play"
+            :aria-label="t('tickets.attachments.playNamed', { name: attachment.filename })"
+            :disabled="loadingVideos.has(attachment.id)"
+            :aria-busy="loadingVideos.has(attachment.id)"
+            data-part="attachment-play"
+            @click="play(attachment)"
+          >{{ loadingVideos.has(attachment.id) ? t('tickets.attachments.videoLoading') : t('tickets.attachments.play') }}</button>
+          <span
+            v-if="brokenVideos.has(attachment.id)"
+            class="attached__error"
+            role="alert"
+            data-part="attachment-error"
+          >{{ t('tickets.attachments.videoFailed') }}</span>
+        </template>
         <a
           v-if="isDownloadable(attachment)"
           class="attached__link"
@@ -121,6 +187,20 @@ async function download(attachment: Attachment): Promise<void> {
   max-width: 160px;
   max-height: 120px;
   object-fit: contain;
+}
+
+.attached__video {
+  display: block;
+  width: 320px;
+  max-width: 100%;
+  max-height: 240px;
+  background: var(--color-ink);
+  border-radius: var(--radius-sm);
+}
+
+.attached__play {
+  justify-self: start;
+  font-size: var(--text-sm);
 }
 
 .attached__link,

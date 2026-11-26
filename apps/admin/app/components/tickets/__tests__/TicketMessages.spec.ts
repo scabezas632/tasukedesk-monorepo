@@ -379,6 +379,85 @@ describe('the delivery of a reply (ADR-0008, ADR-0048 §9)', () => {
     expect(wrapper.get('[data-part="attachment-error"]').text()).toBe('El archivo se borró según la política de retención de adjuntos.');
     vi.unstubAllGlobals();
   });
+
+  // ADR-0123 §5: a video is fetched whole only when the agent asks to play it, typed as the video it is, and played from an object URL without autoplay.
+  describe('a video of a message', () => {
+    const video = { id: 'v1', filename: 'grabacion.webm', contentType: 'video/webm', size: 4096, scanStatus: 'CLEAN' as const, expiredAt: null };
+    const withVideo = (attachment: Record<string, unknown> = video) => {
+      const [first, ...rest] = ticket().messages;
+      return make({ messages: [{ ...first, attachments: [attachment] }, ...rest] });
+    };
+
+    it('fetches nothing until asked, then plays the whole clip from a blob with controls and no autoplay, and keeps the download link', async () => {
+      const fetcher = vi.fn(() => Promise.resolve(new Response('clip', { status: 200, headers: { 'content-type': 'application/octet-stream' } })));
+      vi.stubGlobal('fetch', fetcher);
+      const created = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:video-1');
+      const revoked = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+      const wrapper = withVideo();
+
+      expect(wrapper.find('video').exists()).toBe(false);
+      expect(fetcher).not.toHaveBeenCalled();
+      const play = wrapper.get('[data-part="attachment-play"]');
+      expect(play.text()).toBe('Reproducir video');
+      expect(play.attributes('aria-label')).toBe('Reproducir grabacion.webm');
+
+      await play.trigger('click');
+      await flushPromises();
+
+      expect(fetcher).toHaveBeenCalledWith('/api/tickets/t1/attachments/v1', { credentials: 'same-origin' });
+      expect((created.mock.calls[0]![0] as Blob).type).toBe('video/webm');
+      const player = wrapper.get('[data-part="attachment-video"]');
+      expect(player.element.tagName).toBe('VIDEO');
+      expect(player.attributes()).toMatchObject({ src: 'blob:video-1', preload: 'metadata', 'aria-label': 'grabacion.webm' });
+      expect(player.attributes()).toHaveProperty('controls');
+      expect(player.attributes()).not.toHaveProperty('autoplay');
+      expect(player.attributes()).not.toHaveProperty('muted');
+      expect(wrapper.find('[data-part="attachment-play"]').exists()).toBe(false);
+      expect(wrapper.get('[data-part="attachment-download"]').text()).toBe('grabacion.webm');
+
+      wrapper.unmount();
+      expect(revoked).toHaveBeenCalledWith('blob:video-1');
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+
+    it('drops the object URL of a video that leaves the message', async () => {
+      vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('clip', { status: 200 }))));
+      vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:video-1');
+      const revoked = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+      const wrapper = withVideo();
+      await wrapper.get('[data-part="attachment-play"]').trigger('click');
+      await flushPromises();
+
+      const [first, ...rest] = ticket().messages;
+      await wrapper.setProps({ messages: [{ ...first!, attachments: [] }, ...rest] });
+
+      expect(revoked).toHaveBeenCalledWith('blob:video-1');
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+
+    it('says the video could not be loaded and keeps the download link when the fetch fails', async () => {
+      vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('offline'))));
+      const wrapper = withVideo({ ...video, contentType: 'video/mp4', filename: 'clip.mp4' });
+
+      await wrapper.get('[data-part="attachment-play"]').trigger('click');
+      await flushPromises();
+
+      expect(wrapper.find('video').exists()).toBe(false);
+      expect(wrapper.get('[data-part="attachment-error"]').text()).toBe('No se pudo cargar el video. Puedes descargarlo.');
+      expect(wrapper.get('[data-part="attachment-download"]').text()).toBe('clip.mp4');
+      vi.unstubAllGlobals();
+    });
+
+    it('offers no player for an expired video or one the scanner holds back', () => {
+      const expired = withVideo({ ...video, filename: null, expiredAt: '2027-01-11T12:00:00.000Z' });
+      expect(expired.find('[data-part="attachment-play"]').exists()).toBe(false);
+      expect(expired.find('video').exists()).toBe(false);
+      const blocked = withVideo({ ...video, scanStatus: 'INFECTED' });
+      expect(blocked.find('[data-part="attachment-play"]').exists()).toBe(false);
+    });
+  });
 });
 
 describe('«Todo»: the conversation with the facts of the history (ADR-0067 §1)', () => {

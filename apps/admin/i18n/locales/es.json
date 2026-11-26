@@ -727,7 +727,11 @@
       "derived": "Generado del correo · solo agentes",
       "expired": "Adjunto expirado",
       "expiredOn": "Se borró el {date} según la política de retención",
-      "copying": "Copiando…"
+      "copying": "Copiando…",
+      "play": "Reproducir video",
+      "playNamed": "Reproducir {name}",
+      "videoLoading": "Cargando video…",
+      "videoFailed": "No se pudo cargar el video. Puedes descargarlo."
     },
     "email": {
       "unverified": "Remitente no verificado",

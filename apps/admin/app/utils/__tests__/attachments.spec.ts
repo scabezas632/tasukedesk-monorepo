@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { attachmentUrl, downloadAttachment, formatBytes, isDownloadable, isExpired, isPlayable, isPreviewable, MAX_FILE_BYTES, MAX_FILES, refusalOf } from '../attachments';
+import { attachmentUrl, downloadAttachment, fetchAttachmentBlob, formatBytes, isDownloadable, isExpired, isPlayable, isPreviewable, MAX_FILE_BYTES, MAX_FILES, refusalOf } from '../attachments';
 
 describe('attachments in the panel (ADR-0049)', () => {
   it('previews only the raster images the API shows inline, and only when they may be downloaded', () => {
@@ -85,5 +85,28 @@ describe('a download through the BFF', () => {
 
     expect(await downloadAttachment('/x', 'a', { fetch: () => Promise.resolve(broken), save })).toEqual({ ok: false, code: 'UNKNOWN' });
     expect(save).not.toHaveBeenCalled();
+  });
+});
+
+// ADR-0123 §5: a video plays from a blob of the whole download, typed as the video it is, since the BFF hands every file over as application/octet-stream.
+describe('a video fetched through the BFF to play in the page', () => {
+  it('hands back the bytes typed as the video, fetched with the session of the panel', async () => {
+    const fetcher = vi.fn(() => Promise.resolve(new Response('bytes', { status: 200, headers: { 'content-type': 'application/octet-stream' } })));
+
+    const outcome = await fetchAttachmentBlob('/api/tickets/t1/attachments/v1', 'video/webm', { fetch: fetcher });
+
+    expect(fetcher).toHaveBeenCalledWith('/api/tickets/t1/attachments/v1', { credentials: 'same-origin' });
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    expect(outcome.blob.type).toBe('video/webm');
+    expect(await outcome.blob.text()).toBe('bytes');
+  });
+
+  it('answers the code of the refusal, or UNKNOWN when the network or the body fails', async () => {
+    const expired = new Response(JSON.stringify({ statusCode: 410, data: { code: 'ATTACHMENT_EXPIRED' } }), { status: 410, headers: { 'content-type': 'application/json' } });
+    expect(await fetchAttachmentBlob('/x', 'video/mp4', { fetch: () => Promise.resolve(expired) })).toEqual({ ok: false, code: 'ATTACHMENT_EXPIRED' });
+    expect(await fetchAttachmentBlob('/x', 'video/mp4', { fetch: () => Promise.reject(new TypeError('offline')) })).toEqual({ ok: false, code: 'UNKNOWN' });
+    const broken = new Response(new ReadableStream({ start: (controller) => controller.error(new TypeError('network')) }), { status: 200 });
+    expect(await fetchAttachmentBlob('/x', 'video/mp4', { fetch: () => Promise.resolve(broken) })).toEqual({ ok: false, code: 'UNKNOWN' });
   });
 });

@@ -727,7 +727,11 @@
       "derived": "Made from the e-mail · agents only",
       "expired": "Expired attachment",
       "expiredOn": "Deleted on {date} under the retention policy",
-      "copying": "Copying…"
+      "copying": "Copying…",
+      "play": "Play video",
+      "playNamed": "Play {name}",
+      "videoLoading": "Loading video…",
+      "videoFailed": "The video could not be loaded. You can download it."
     },
     "email": {
       "unverified": "Unverified sender",
