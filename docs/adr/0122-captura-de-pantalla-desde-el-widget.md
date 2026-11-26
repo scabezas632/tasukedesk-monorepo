@@ -48,13 +48,16 @@ aparece, un mensaje de error, un dato mal mostrado) se explica más rápido con 
 
 ### 3. El panel se oculta mientras se toma la imagen
 
-- Después de que el cliente elige qué compartir, el selector emite `tasuke:screen-capture` con
-  `{ phase: 'start' }` (burbujea y cruza shadow roots). El launcher oculta el botón «Ayuda» y el panel (con
-  opacidad cero, así el foco sigue donde estaba) y el widget espera dos cuadros de animación antes de tomar la
-  imagen, para que la página se vea sin el panel.
-- Al terminar, con éxito o no, emite `{ phase: 'end' }` y el launcher los vuelve a mostrar.
+- Después de que el cliente elige qué compartir, el selector emite un evento interno con `{ phase: 'start' }`
+  (burbujea y cruza shadow roots hasta el launcher). No es un evento `tasuke:*` ni parte del contrato con la página
+  del producto: el launcher lo detiene (`stopPropagation`) y la página no lo recibe.
+- El launcher oculta el botón «Ayuda» y el panel (con opacidad cero, así el foco sigue donde estaba) y el widget
+  espera dos cuadros de animación antes de tomar la imagen, para que la página se vea sin el panel.
+- Al terminar, con éxito o no, emite `{ phase: 'end' }` y el launcher los vuelve a mostrar. El inicio también trae
+  una promesa que se resuelve al terminar, por si el selector salió de la página antes de emitir el fin, y el
+  launcher nunca queda oculto más de 10 segundos.
 - Fuera del launcher (un `<tasuke-new-ticket>` embebido en la página) nadie oculta nada: la captura se toma igual.
-  La página puede escuchar el mismo evento para ocultar sus propios elementos flotantes.
+  El evento sigue subiendo, pero no está documentado ni es un contrato público.
 
 ### 4. Errores
 

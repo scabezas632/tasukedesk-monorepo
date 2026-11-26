@@ -92,7 +92,7 @@ export class AttachmentDraft implements ReactiveController {
   }
 
   /**
-   * Takes one screenshot (ADR-0122) and adds it like a chosen file. `from` fires `tasuke:screen-capture` around the frame, so the launcher hides its panel;
+   * Takes one screenshot (ADR-0122) and adds it like a chosen file. `from` fires the internal `SCREEN_CAPTURE_EVENT` around the frame, so the launcher hides its panel;
    * `name` gives the file its name for the moment it was taken. One at a time.
    */
   async capture(from: EventTarget, name: (at: Date) => string): Promise<void> {

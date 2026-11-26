@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../launcher.js';
 import type { TasukeLauncher } from '../launcher.js';
+import { SCREEN_CAPTURE_EVENT } from '../screen-capture.js';
 import { mount, respond, settle, shadow, stubApi } from './support.js';
 
 afterEach(() => {
@@ -17,7 +18,7 @@ const hidden = (element: Element) => element.classList.contains('capturing');
 function announce(element: TasukeLauncher, phase: 'start' | 'end', settled: Promise<void> = new Promise(() => undefined)): Promise<void> {
   const inner = shadow(view(element)).firstElementChild ?? view(element);
   const detail = phase === 'start' ? { phase, settled } : { phase };
-  inner.dispatchEvent(new CustomEvent('tasuke:screen-capture', { detail, bubbles: true, composed: true }));
+  inner.dispatchEvent(new CustomEvent(SCREEN_CAPTURE_EVENT, { detail, bubbles: true, composed: true }));
   return element.updateComplete.then(() => undefined);
 }
 
@@ -36,6 +37,20 @@ describe('<tasuke-launcher> while the screen is captured (ADR-0122 §3)', () => 
     await announce(element, 'end');
     expect([hidden(button(element)), hidden(dialog(element))]).toEqual([false, false]);
     expect(dialog(element).open).toBe(true);
+  });
+
+  it('keeps the event to itself: it is internal, not a tasuke:* event, and never reaches the host page', async () => {
+    expect(SCREEN_CAPTURE_EVENT.startsWith('tasuke:')).toBe(false);
+    const heard = vi.fn();
+    document.addEventListener(SCREEN_CAPTURE_EVENT, heard);
+    try {
+      const element = await anOpenLauncher();
+      await announce(element, 'start');
+      await announce(element, 'end');
+      expect(heard).not.toHaveBeenCalled();
+    } finally {
+      document.removeEventListener(SCREEN_CAPTURE_EVENT, heard);
+    }
   });
 
   async function anOpenLauncher(): Promise<TasukeLauncher> {

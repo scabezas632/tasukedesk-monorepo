@@ -6,6 +6,7 @@ import { AttachmentDraft, renderAttachmentPicker } from '../attachment-draft.js'
 import type { AttachmentDraftHost } from '../attachment-draft.js';
 import '../new-ticket.js';
 import type { TasukeNewTicket } from '../new-ticket.js';
+import { SCREEN_CAPTURE_EVENT } from '../screen-capture.js';
 import { ids, mount, recordEvents, respond, settle, shadow, stubApi, stubXhr, text } from './support.js';
 
 const uploaded = respond.json({ id: ids.b, filename: 'captura.png', contentType: 'image/png', size: 9, scanStatus: 'NOT_SCANNED', expiredAt: null }, 201);
@@ -57,7 +58,7 @@ describe('«Capturar pantalla» in the attachment picker (ADR-0122)', () => {
     const { ask, track } = stubScreenSharing();
     stubXhr();
     const api = stubApi({ 'POST /v1/me/attachments': uploaded });
-    const events = recordEvents('tasuke:screen-capture');
+    const events = recordEvents(SCREEN_CAPTURE_EVENT) // a composer without a launcher: nobody stops it;
     const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
     const capture = captureButton(shadow(element));
     expect(capture?.tagName).toBe('BUTTON');

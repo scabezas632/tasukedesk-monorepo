@@ -45,7 +45,7 @@ type FocusTarget = 'title' | 'back' | 'form' | undefined;
  * whole screen. The browser keeps the size per `product-key` or `group-key` in `localStorage` (`tasuke.widget.panel-size:<key>`), fits it to the window on
  * opening and whenever the window changes without forgetting it, and opens at the initial size when it cannot keep it.
  *
- * Screenshots (ADR-0122 §3): while a view's «Capturar pantalla» takes its frame (`tasuke:screen-capture`, `start` to `end`), the pill and the panel turn
+ * Screenshots (ADR-0122 §3): while a view's «Capturar pantalla» takes its frame (an internal event the launcher stops, from `start` to `end`), the pill and the panel turn
  * transparent, so the capture shows the page and not the panel; the dialog stays open and focus stays where it was.
  *
  * The count is read from the first page of the customer's requests when the launcher is configured and again whenever the panel closes; when it cannot be read,
@@ -401,7 +401,10 @@ export class TasukeLauncher extends TasukeElement {
     this.waiting = 0;
     this.size = undefined;
     this.capturing = false;
-    this.addEventListener(SCREEN_CAPTURE_EVENT, (event) => this.onScreenCapture((event as CustomEvent<ScreenCaptureDetail>).detail));
+    this.addEventListener(SCREEN_CAPTURE_EVENT, (event) => {
+      event.stopPropagation(); // internal: the host page never hears it
+      this.onScreenCapture((event as CustomEvent<ScreenCaptureDetail>).detail);
+    });
   }
 
   /**

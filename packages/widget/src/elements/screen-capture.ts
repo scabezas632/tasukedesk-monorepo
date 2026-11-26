@@ -6,8 +6,11 @@
 /** Before the frame (`start`: hide what covers the page) and after it, whatever happened (`end`: show it again). */
 export type ScreenCapturePhase = 'start' | 'end';
 
-/** The event a picker fires around the frame (ADR-0122 §3): it bubbles and crosses shadow roots, so the launcher, or the host page, hides its overlays. */
-export const SCREEN_CAPTURE_EVENT = 'tasuke:screen-capture';
+/**
+ * The event a picker fires around the frame (ADR-0122 §3): it bubbles and crosses shadow roots up to the launcher, which hides its overlays and stops it there.
+ * Internal: not a `tasuke:*` event and no contract with the host page, which never hears it from a launcher.
+ */
+export const SCREEN_CAPTURE_EVENT = 'tasuke-internal-screen-capture';
 /**
  * `start` carries `settled`, which resolves once the capture is over (tracks stopped), whatever happened: a listener that never hears `end` (the picker left
  * the page meanwhile, so its `end` fires on a detached node) still knows when to show its overlays again.

@@ -185,7 +185,6 @@ what the customer wrote or who they are.
 | `tasuke:home-requested` | `<tasuke-new-ticket>` («Volver al inicio») | `{}` |
 | `tasuke:reply-sent` | `<tasuke-ticket-thread>` | `{ ticketId, followUp }`: `followUp` is true when the request was closed and the reply opened a new one (ADR-0035) |
 | `tasuke:reply-opened` / `tasuke:reply-closed` | `<tasuke-ticket-thread>` (the reply view of `case`) | `{ ticketId }` |
-| `tasuke:screen-capture` | `<tasuke-new-ticket>`, `<tasuke-ticket-thread>` («Capturar pantalla», ADR-0122) | `{ phase, settled? }`: `start` once the customer chose what to share, before the frame is taken, with `settled` (a promise that resolves once the capture is over, even if the view left the page and `end` never arrives); `end` after it, whatever happened. The launcher hides its pill and panel in between, for 10 s at most; a page can hide its own floating elements too |
 
 ## Styling
 
