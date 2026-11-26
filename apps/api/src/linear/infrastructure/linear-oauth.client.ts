@@ -8,14 +8,14 @@ export const LINEAR_SCOPES = 'read,write,issues:create,comments:create';
 const TIMEOUT_MS = 10_000;
 
 /** RFC 9110 `Retry-After`: seconds or an HTTP date; `undefined` when absent or unreadable. */
-function retryAfterOf(value: string | null, now: Date): Date | undefined {
+export function retryAfterOf(value: string | null, now: Date): Date | undefined {
   if (value === null || value.trim() === '') return undefined;
   if (/^\d+$/.test(value.trim())) return new Date(now.getTime() + Number(value.trim()) * 1000);
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? undefined : date;
 }
 
-const unavailable = (retryAt: Date | undefined): LinearUnavailable => (retryAt === undefined ? { kind: 'UNAVAILABLE' } : { kind: 'UNAVAILABLE', retryAt });
+export const unavailable = (retryAt: Date | undefined): LinearUnavailable => (retryAt === undefined ? { kind: 'UNAVAILABLE' } : { kind: 'UNAVAILABLE', retryAt });
 
 const nonEmpty = z.string().min(1);
 const tokenAnswerSchema = z.object({ access_token: nonEmpty, refresh_token: z.string().optional(), expires_in: z.number().positive().optional() });
@@ -33,7 +33,7 @@ const TOKEN_UNKNOWN_ERRORS: ReadonlySet<string> = new Set(['invalid_token', 'inv
 const graphqlErrorsSchema = z.object({ errors: z.array(z.object({ extensions: z.object({ code: z.string() }).optional() })) });
 
 /** Linear's rate limit: a 429, or a GraphQL error `RATELIMITED` (which Linear may answer with another status). */
-function isRateLimited(status: number, body: unknown): boolean {
+export function isRateLimited(status: number, body: unknown): boolean {
   if (status === 429) return true;
   const parsed = graphqlErrorsSchema.safeParse(body);
   return parsed.success && parsed.data.errors.some((error) => error.extensions?.code === 'RATELIMITED');

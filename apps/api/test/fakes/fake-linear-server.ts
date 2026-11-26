@@ -1,6 +1,7 @@
 /**
- * A fake of the Linear endpoints the connection uses (ADR-0124 §1): the token endpoint (code exchange with PKCE, rotating refresh), the revocation endpoint
- * and the GraphQL query of the app actor and the workspace. No real Linear endpoint is ever called by the tests. Node built-ins only.
+ * A fake of the Linear endpoints the integration uses (ADR-0124 §1, §6): the token endpoint (code exchange with PKCE, rotating refresh), the revocation
+ * endpoint, and the GraphQL queries of the app actor and the workspace, and of its teams, a team's projects and a team's workflow states (paginated with
+ * `first`/`after` and `pageInfo`, as Linear's connections are). No real Linear endpoint is ever called by the tests. Node built-ins only.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -13,6 +14,39 @@ export interface FakeLinearOptions {
 }
 
 const token = (prefix: string): string => `${prefix}_${randomBytes(12).toString('hex')}`;
+
+export interface FakeLinearTeam {
+  readonly id: string;
+  readonly name: string;
+  readonly key: string;
+  readonly projects: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+  readonly states: ReadonlyArray<{ readonly id: string; readonly name: string; readonly type: string; readonly position: number }>;
+}
+
+/** The team of the default workspace: two projects and the four usual workflow states. */
+export const FAKE_LINEAR_TEAM: FakeLinearTeam = {
+  id: '5d1e0c4a-1b2c-4d3e-8f4a-5b6c7d8e9f01',
+  name: 'Engineering',
+  key: 'ENG',
+  projects: [
+    { id: '7a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c01', name: 'Platform' },
+    { id: '7a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c02', name: 'Billing' },
+  ],
+  states: [
+    { id: '9c0d1e2f-3a4b-4c5d-8e6f-7a8b9c0d1e01', name: 'Todo', type: 'unstarted', position: 1 },
+    { id: '9c0d1e2f-3a4b-4c5d-8e6f-7a8b9c0d1e02', name: 'In Progress', type: 'started', position: 2 },
+    { id: '9c0d1e2f-3a4b-4c5d-8e6f-7a8b9c0d1e03', name: 'Done', type: 'completed', position: 3 },
+    { id: '9c0d1e2f-3a4b-4c5d-8e6f-7a8b9c0d1e04', name: 'Canceled', type: 'canceled', position: 4 },
+  ],
+};
+
+/** Linear's largest page. */
+const MAX_FIRST = 250;
+
+interface GraphqlRequest {
+  readonly query?: string;
+  readonly variables?: { readonly first?: number; readonly after?: string | null; readonly teamId?: string };
+}
 
 export class FakeLinear {
   private server: Server | undefined;
@@ -29,6 +63,12 @@ export class FakeLinear {
   tokenOutage: { readonly status: number; readonly headers?: Record<string, string> } | undefined;
   /** While set, the GraphQL endpoint answers this body with a 200 (an answer the integration does not expect). */
   graphqlOverride: unknown;
+  /** While set, the GraphQL endpoint answers this instead (an outage, or a rate limit: a 429 or Linear's `RATELIMITED` error). */
+  graphqlOutage: { readonly status: number; readonly body?: unknown; readonly headers?: Record<string, string> } | undefined;
+  /** The teams of the workspace, with their projects and workflow states. */
+  teams: FakeLinearTeam[] = [FAKE_LINEAR_TEAM];
+  /** Every GraphQL request, in order (its query and variables): to count pages. */
+  readonly graphqlRequests: GraphqlRequest[] = [];
 
   constructor(private readonly options: FakeLinearOptions) {}
 
@@ -75,9 +115,42 @@ export class FakeLinear {
     if (request.method === 'POST' && path === '/graphql') {
       const bearer = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1];
       if (bearer === undefined || !this.accessTokens.has(bearer)) return this.json(response, 401, { errors: [{ message: 'Authentication required' }] });
-      return this.json(response, 200, this.graphqlOverride ?? { data: { viewer: { id: this.appActorId }, organization: this.workspace } });
+      if (this.graphqlOutage !== undefined) return this.json(response, this.graphqlOutage.status, this.graphqlOutage.body ?? {}, this.graphqlOutage.headers);
+      if (this.graphqlOverride !== undefined) return this.json(response, 200, this.graphqlOverride);
+      return this.json(response, 200, this.graphql(JSON.parse(body) as GraphqlRequest));
     }
     return this.json(response, 404, {});
+  }
+
+  /** Revokes every access token issued so far, as an uninstalled app or a revoked grant would. */
+  revokeAllAccessTokens(): void {
+    this.accessTokens.clear();
+  }
+
+  /** Issues a valid access token, as a finished connection would hold (for tests that only read through GraphQL). */
+  issueAccessToken(): string {
+    return this.pair().access_token as string;
+  }
+
+  /** The queries the integration sends, told apart by their operation name. */
+  private graphql(request: GraphqlRequest): unknown {
+    this.graphqlRequests.push(request);
+    const query = request.query ?? '';
+    const variables = request.variables ?? {};
+    const team = this.teams.find((candidate) => candidate.id === variables.teamId);
+    if (query.includes('query TasukeTeams')) return { data: { teams: this.page(this.teams.map(({ id, name, key }) => ({ id, name, key })), variables) } };
+    if (query.includes('query TasukeTeamProjects')) return { data: { projects: this.page(team?.projects ?? [], variables) } };
+    if (query.includes('query TasukeTeamStates')) return { data: { workflowStates: this.page(team?.states ?? [], variables) } };
+    return { data: { viewer: { id: this.appActorId }, organization: this.workspace } };
+  }
+
+  /** A Linear connection page: `first` (at most 250) after the opaque cursor `after`. */
+  private page<T>(items: readonly T[], variables: GraphqlRequest['variables']): { nodes: T[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } {
+    const start = variables?.after === undefined || variables.after === null ? 0 : Number(Buffer.from(variables.after, 'base64url').toString('utf8'));
+    const first = Math.min(variables?.first ?? 50, MAX_FIRST);
+    const nodes = items.slice(start, start + first);
+    const end = start + nodes.length;
+    return { nodes, pageInfo: { hasNextPage: end < items.length, endCursor: nodes.length === 0 ? null : Buffer.from(String(end), 'utf8').toString('base64url') } };
   }
 
   private token(form: URLSearchParams, response: ServerResponse): void {
