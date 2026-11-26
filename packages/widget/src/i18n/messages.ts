@@ -182,6 +182,10 @@ export const es = {
     scanUnavailable: 'No pudimos revisar este archivo ahora. Quítalo y vuelve a adjuntarlo en un momento.',
     invalid: 'No pudimos leer este archivo.',
     busy: 'Espera a que terminen de subir los archivos, o quita los que no se adjuntaron.',
+    /** ADR-0122: the screenshot button, the name of the file it adds (`stamp` is the local date and time) and its failure. */
+    capture: 'Capturar pantalla',
+    captureFile: 'captura-{stamp}.png',
+    captureFailed: 'No pudimos capturar la pantalla. Inténtalo de nuevo.',
   },
   errors: {
     title: 'No pudimos completar esto',
@@ -377,6 +381,9 @@ export const en: Catalog<typeof es> = {
     scanUnavailable: 'We couldn’t check this file right now. Remove it and attach it again in a moment.',
     invalid: 'We couldn’t read this file.',
     busy: 'Wait for the files to finish uploading, or remove the ones that were not attached.',
+    capture: 'Take screenshot',
+    captureFile: 'screenshot-{stamp}.png',
+    captureFailed: 'We couldn’t capture the screen. Please try again.',
   },
   errors: {
     title: 'We could not complete this',

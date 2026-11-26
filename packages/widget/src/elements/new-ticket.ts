@@ -80,7 +80,7 @@ const FIELD_ERROR: Readonly<Record<Field, MessageKey>> = { subject: 'newTicket.i
  * `layout="panel"` is the launcher's: its header names the view, so the form's heading is for assistive technology only, and the submit stays docked at the foot of
  * the panel. Files (ADR-0111 §6) are chosen under the message, uploaded one by one with their progress, and sent with the request; «Enviar consulta» waits while
  * one uploads or a refused one is still listed, and the request still needs its text. Parts: `form`, `topic-card`, `topic`, `topic-1`, `topic-2`, `topic-3`,
- * `topic-path`, `message-card`, `subject`, `message`, the parts of the picker (`attachments`, `attach`, `attachment`... see `renderAttachmentPicker`), `foot`,
+ * `topic-path`, `message-card`, `subject`, `message`, the parts of the picker (`attachments`, `attach`, `capture`, `attachment`... see `renderAttachmentPicker`), `foot`,
  * `submit`, `sent`, `sent-check`, `sent-text`, `sent-summary`, `sent-actions`, `view-ticket`, `home`.
  */
 export class TasukeNewTicket extends TasukeElement {

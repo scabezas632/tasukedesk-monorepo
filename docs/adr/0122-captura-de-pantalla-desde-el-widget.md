@@ -1,7 +1,7 @@
 # ADR-0122: Captura de pantalla desde el widget
 
 - Estado: Aceptada (2026-11-26)
-- Implementación: Pendiente (se implementa en la misma rama, después de este ADR)
+- Implementación: Completa
 - Decisiones del dueño del producto: 2026-11-26. Aprobó usar solo la API de captura del navegador
   (`getDisplayMedia`), sin librerías que dibujan el DOM, y dejar la grabación de pantalla para otro ADR.
 - Fecha: 2026-11-26

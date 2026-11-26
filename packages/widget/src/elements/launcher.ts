@@ -8,6 +8,8 @@ import { back, close, speech } from './icons.js';
 import type { TicketSelectedDetail } from './my-tickets.js';
 import { clampPanelSize, clearPanelSize, draggedSize, keyboardResize, panelLimits, panelSizeKey, readPanelSize, writePanelSize } from './panel-size.js';
 import type { DragStart, PanelSize } from './panel-size.js';
+import { SCREEN_CAPTURE_EVENT } from './screen-capture.js';
+import type { ScreenCaptureDetail } from './screen-capture.js';
 import { TasukeElement } from './tasuke-element.js';
 import type { ReplySentDetail, TasukeTicketThread } from './ticket-thread.js';
 import './my-tickets.js';
@@ -42,6 +44,9 @@ type FocusTarget = 'title' | 'back' | 'form' | undefined;
  * 20rem × 24rem to the window less its edges and the space above the pill. The product cannot hide the handle; below 480 px there is none, and the panel is the
  * whole screen. The browser keeps the size per `product-key` or `group-key` in `localStorage` (`tasuke.widget.panel-size:<key>`), fits it to the window on
  * opening and whenever the window changes without forgetting it, and opens at the initial size when it cannot keep it.
+ *
+ * Screenshots (ADR-0122 §3): while a view's «Capturar pantalla» takes its frame (`tasuke:screen-capture`, `start` to `end`), the pill and the panel turn
+ * transparent, so the capture shows the page and not the panel; the dialog stays open and focus stays where it was.
  *
  * The count is read from the first page of the customer's requests when the launcher is configured and again whenever the panel closes; when it cannot be read,
  * the pill shows none.
@@ -136,6 +141,13 @@ export class TasukeLauncher extends TasukeElement {
           opacity: 0;
           transform: translateY(0.5rem);
         }
+      }
+      /* ADR-0122 §3: out of the screenshot while its frame is taken. Opacity, not visibility or display, so the dialog stays open and focus stays put. */
+      .fab.capturing,
+      dialog.capturing {
+        opacity: 0;
+        animation: none;
+        transition: none;
       }
       /* Phones: the panel is the whole screen. */
       @media (max-width: 479.98px) {
@@ -332,6 +344,7 @@ export class TasukeLauncher extends TasukeElement {
     view: { state: true },
     waiting: { state: true },
     size: { state: true },
+    capturing: { state: true },
     sourcePage: { attribute: 'source-page' },
     fieldValues: { attribute: 'field-values', converter: hostValuesAttribute },
     context: { converter: hostValuesAttribute },
@@ -360,6 +373,8 @@ export class TasukeLauncher extends TasukeElement {
   declare private view: View;
   /** How many of the customer's requests wait for their reply, for the pill. */
   declare private waiting: number;
+  /** A view's picker takes a screenshot (ADR-0122 §3): the pill and the panel are out of it. */
+  declare private capturing: boolean;
   /** The size the customer chose (ADR-0117), as kept; drawn fitted to the window. `undefined` is the initial size. */
   declare private size: PanelSize | undefined;
   /** The storage key the size was read for; `null` until it is first read. */
@@ -382,6 +397,10 @@ export class TasukeLauncher extends TasukeElement {
     this.view = { kind: 'home' };
     this.waiting = 0;
     this.size = undefined;
+    this.capturing = false;
+    this.addEventListener(SCREEN_CAPTURE_EVENT, (event) => {
+      this.capturing = (event as CustomEvent<ScreenCaptureDetail>).detail.phase === 'start';
+    });
   }
 
   override connectedCallback(): void {
@@ -555,7 +574,7 @@ export class TasukeLauncher extends TasukeElement {
     return html`
       <button
         type="button"
-        class="fab"
+        class="fab ${this.capturing ? 'capturing' : ''}"
         part="launcher-button"
         aria-label=${this.pillLabel()}
         aria-haspopup="dialog"
@@ -570,6 +589,7 @@ export class TasukeLauncher extends TasukeElement {
       <dialog
         id="panel"
         part="panel"
+        class=${this.capturing ? 'capturing' : ''}
         aria-labelledby="launcher-title"
         style=${styleMap(this.panelStyle())}
         @close=${() => this.onClosed()}

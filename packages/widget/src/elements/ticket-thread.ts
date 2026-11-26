@@ -60,7 +60,7 @@ export const THREAD_REFRESH_INTERVAL_MS = 10_000;
  *
  * Each letter lists its files (ADR-0049 §4), downloaded through the API with the customer's token. An agent's MARKDOWN reply (ADR-0087 §8, Phase 8d) is
  * drawn from the subset with Lit templates only; its inline images are loaded the same way, as object URLs let go when the request changes or the element
- * leaves the page. The files a reply shows inline are not listed again (as in the panel). In the reply view the customer attaches files (ADR-0111 §6), with the
+ * leaves the page. The files a reply shows inline are not listed again (as in the panel). In the reply view the customer attaches files (ADR-0111 §6) or a screenshot (ADR-0122), with the
  * parts of `renderAttachmentPicker`: each uploads on its own with its progress, «Enviar respuesta» waits while one uploads or a refused one is listed, and a reply
  * may carry files only. The files stay with the draft when the view is left, and go with the request named.
  */

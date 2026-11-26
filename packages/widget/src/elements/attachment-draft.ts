@@ -5,6 +5,8 @@ import { errorKeyOf } from '../api/error-copy.js';
 import type { WidgetApi } from '../api/widget-api.js';
 import { formatBytes } from '../format/bytes.js';
 import type { Locale, MessageKey } from '../i18n/messages.js';
+import { canCaptureScreen, captureScreen, SCREEN_CAPTURE_EVENT, screenshotStamp } from './screen-capture.js';
+import type { ScreenCaptureDetail } from './screen-capture.js';
 
 /** One file the customer chose for the message they are writing (ADR-0111 §6). */
 export interface DraftFile {
@@ -51,6 +53,8 @@ export class AttachmentDraft implements ReactiveController {
   private entries: DraftFile[] = [];
   private readonly uploads = new Map<number, AbortController>();
   private next = 0;
+  private capturingNow = false;
+  private captureFailed = false;
 
   constructor(private readonly host: AttachmentDraftHost) {
     host.addController(this);
@@ -75,6 +79,37 @@ export class AttachmentDraft implements ReactiveController {
   /** The pending uploads the message carries, in the order they were chosen. */
   get attachmentIds(): string[] {
     return this.entries.flatMap((file) => (file.state === 'ready' && file.attachmentId !== undefined ? [file.attachmentId] : []));
+  }
+
+  /** A screenshot is being taken (ADR-0122): the browser asks, or the frame is on its way. */
+  get capturing(): boolean {
+    return this.capturingNow;
+  }
+
+  /** Why the last screenshot could not be taken; a cancelled prompt says nothing, and the next try clears it. */
+  get captureError(): MessageKey | undefined {
+    return this.captureFailed ? 'attachments.captureFailed' : undefined;
+  }
+
+  /**
+   * Takes one screenshot (ADR-0122) and adds it like a chosen file. `from` fires `tasuke:screen-capture` around the frame, so the launcher hides its panel;
+   * `name` gives the file its name for the moment it was taken. One at a time.
+   */
+  async capture(from: EventTarget, name: (at: Date) => string): Promise<void> {
+    if (this.capturingNow) return;
+    this.capturingNow = true;
+    this.captureFailed = false;
+    this.host.requestUpdate();
+    const announce = (phase: ScreenCaptureDetail['phase']): void =>
+      void from.dispatchEvent(new CustomEvent<ScreenCaptureDetail>(SCREEN_CAPTURE_EVENT, { detail: { phase }, bubbles: true, composed: true }));
+    try {
+      const result = await captureScreen({ name, announce });
+      if (result.kind === 'captured') this.add([result.file]);
+      this.captureFailed = result.kind === 'failed';
+    } finally {
+      this.capturingNow = false;
+      this.host.requestUpdate();
+    }
   }
 
   add(chosen: Iterable<File>): void {
@@ -175,6 +210,10 @@ const errorText = (host: AttachmentPickerHost, key: MessageKey): string => host.
  * out politely (uploading, ready, error), its error tied to the file by `aria-describedby`, and «Quitar» naming it. Parts: `attachments`, `attach`,
  * `attachments-hint`, `attachment-list`, `attachment`, `attachment-name`, `attachment-size`, `attachment-progress`, `attachment-status`, `attachment-error`,
  * `attachment-remove`. `locked` (while the message is on its way) keeps new files out: they would miss the message that is leaving.
+ *
+ * Where the browser can share the screen (not on phones), a «Capturar pantalla» button (part `capture`) next to it adds one frame of what the customer
+ * shares as a PNG (ADR-0122); it is disabled while `locked` and while a capture is in progress, and a failure other than a cancelled prompt is read out
+ * politely under the hint (part `capture-error`).
  */
 export function renderAttachmentPicker(host: AttachmentPickerHost, draft: AttachmentDraft, prefix: string, options: { readonly locked?: boolean } = {}): TemplateResult {
   const locked = options.locked === true;
@@ -185,6 +224,11 @@ export function renderAttachmentPicker(host: AttachmentPickerHost, draft: Attach
     const root = (event.currentTarget as HTMLElement).getRootNode() as ParentNode;
     root.querySelector<HTMLInputElement>(`#${inputId}`)?.click();
   };
+  const capturing = draft.capturing;
+  const capture = (event: Event): void => {
+    if (locked || capturing) return;
+    void draft.capture(event.currentTarget as HTMLElement, (at) => host.t('attachments.captureFile', { stamp: screenshotStamp(at) }));
+  };
   const chosen = (event: Event): void => {
     const input = event.target as HTMLInputElement;
     draft.add([...(input.files ?? [])]);
@@ -192,8 +236,21 @@ export function renderAttachmentPicker(host: AttachmentPickerHost, draft: Attach
   };
   return html`<div class="attachments" part="attachments">
     <input id=${inputId} type="file" multiple hidden accept=${ACCEPT} ?disabled=${locked} @change=${chosen} />
-    <button type="button" class="secondary attach" part="attach" aria-describedby=${hintId} aria-disabled=${locked ? 'true' : 'false'} @click=${open}>${host.t('attachments.attach')}</button>
+    <div class="attach-actions">
+      <button type="button" class="secondary attach" part="attach" aria-describedby=${hintId} aria-disabled=${locked ? 'true' : 'false'} @click=${open}>${host.t('attachments.attach')}</button>
+      ${canCaptureScreen()
+        ? html`<button
+            type="button"
+            class="secondary capture"
+            part="capture"
+            aria-disabled=${locked || capturing ? 'true' : 'false'}
+            aria-busy=${capturing ? 'true' : nothing}
+            @click=${capture}
+          >${host.t('attachments.capture')}</button>`
+        : nothing}
+    </div>
     <p class="hint" id=${hintId} part="attachments-hint">${host.t('attachments.hint', limitsOf(host.language))}</p>
+    ${draft.captureError === undefined ? nothing : html`<p class="field-error capture-error" part="capture-error" role="status">${host.t(draft.captureError)}</p>`}
     ${draft.files.length === 0
       ? nothing
       : html`<ul class="attachment-list" part="attachment-list" aria-label=${host.t('attachments.list')}>
@@ -238,8 +295,13 @@ export const attachmentStyles = css`
     display: grid;
     gap: var(--_space-2);
   }
-  .attach {
-    justify-self: start;
+  .attach-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--_space-2);
+  }
+  .capture-error {
+    margin: 0;
   }
   .attachment-list {
     display: grid;
