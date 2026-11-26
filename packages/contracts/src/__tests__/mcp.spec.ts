@@ -248,7 +248,7 @@ describe('the get_ticket_conversation tool (ADR-0104 §5)', () => {
     expect(getTicketConversationToolResultSchema.safeParse({ ...result, messages: [{ ...message, text: longest, truncated: true }] }).success).toBe(true);
   });
 
-  // The use case counts its caps in characters (code points); Zod 4's `max` counts code points too (not UTF-16 units), which this pins against an upgrade.
+  // The use case counts its caps in characters (code points), and so does the schema, explicitly (`atMostCodePoints`, as for a dialogue step): never UTF-16 units.
   it('counts the caps of a text and a file name in characters: astral characters up to the cap pass, one more does not', () => {
     const emoji = '😀';
     const longest = `${emoji.repeat(MCP_MESSAGE_TEXT_LENGTH)}${MCP_TEXT_CONTINUES_SUFFIX}`;
@@ -258,6 +258,9 @@ describe('the get_ticket_conversation tool (ADR-0104 §5)', () => {
     expect(parsed({ text: `${emoji}${longest}`, truncated: true })).toBe(false);
     expect(parsed({ attachments: [emoji.repeat(MCP_ATTACHMENT_NAME_LENGTH)] })).toBe(true);
     expect(parsed({ attachments: [emoji.repeat(MCP_ATTACHMENT_NAME_LENGTH + 1)] })).toBe(false);
+    // A character outside the BMP is two UTF-16 units: a cap in units would refuse half the longest text the use case writes.
+    expect(parsed({ text: `${'x'.repeat(MCP_MESSAGE_TEXT_LENGTH - 1)}${emoji}${MCP_TEXT_CONTINUES_SUFFIX}`, truncated: true })).toBe(true);
+    expect(parsed({ attachments: [`${'x'.repeat(MCP_ATTACHMENT_NAME_LENGTH - 1)}${emoji}`] })).toBe(true);
   });
 
   it('answers at most the messages of the ADR', () => {

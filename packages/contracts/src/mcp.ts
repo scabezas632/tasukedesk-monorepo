@@ -356,9 +356,9 @@ const conversationMessageSchema = z.object({
   visibility: z.enum(['PUBLIC', 'INTERNAL']),
   author: z.enum(['CONTACT', 'AGENT', 'AUTOMATION', 'IMPORTED']),
   at: z.iso.datetime(),
-  text: z.string().max(MCP_MESSAGE_TEXT_LENGTH + MCP_TEXT_CONTINUES_SUFFIX.length),
+  text: z.string().refine(atMostCodePoints(MCP_MESSAGE_TEXT_LENGTH + MCP_TEXT_CONTINUES_SUFFIX.length)),
   truncated: z.boolean(),
-  attachments: z.array(z.string().max(MCP_ATTACHMENT_NAME_LENGTH)).max(MCP_ATTACHMENT_NAMES),
+  attachments: z.array(z.string().refine(atMostCodePoints(MCP_ATTACHMENT_NAME_LENGTH))).max(MCP_ATTACHMENT_NAMES),
   moreAttachments: z.number().int().min(0),
 });
 
