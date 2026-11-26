@@ -546,8 +546,10 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     { provide: MESSAGE_MODEL, useFactory: (models: TenantModels) => models.model<MessageDoc>('Message', MessageSchema), inject: [TENANT_MODELS] },
     {
       provide: MESSAGE_REPOSITORY,
-      useFactory: (model: Model<MessageDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoMessageRepository(new TenantScopedCollection(model, tenants), writer),
-      inject: [MESSAGE_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
+      // ADR-0104 §6: with the tickets, whose product a new message is stamped with.
+      useFactory: (model: Model<MessageDoc>, writer: AggregateWriter, tenants: TenantContext, tickets: Model<TicketDoc>) =>
+        new MongoMessageRepository(new TenantScopedCollection(model, tenants), writer, new TenantScopedCollection(tickets, tenants)),
+      inject: [MESSAGE_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT, TICKET_MODEL],
     },
     { provide: TICKET_COUNTER_MODEL, useFactory: (models: TenantModels) => models.model<TicketCounterDoc>('TicketCounter', TicketCounterSchema), inject: [TENANT_MODELS] },
     {

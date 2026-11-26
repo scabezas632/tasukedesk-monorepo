@@ -23,9 +23,10 @@ import { ticketCustomFieldValuesIndex } from './scripts/2026-11-20-001-ticket-cu
 import { ticketPersonalContextUnderPii } from './scripts/2026-11-21-001-ticket-personal-context-under-pii.js';
 import { organizationCustomFieldCatalogs } from './scripts/2026-11-23-001-organization-custom-field-catalogs.js';
 import { customFieldUnifications } from './scripts/2026-11-24-001-custom-field-unifications.js';
+import { messageProductId } from './scripts/2026-11-26-001-message-product-id.js';
 
 /**
  * Every migration of this build. Add a module under `scripts/` named after its id and list it here; the runner orders them by id. A released migration is
  * never edited or removed: its id is recorded in the databases it ran in, and a build without it refuses them (docs/14).
  */
-export const MIGRATIONS: readonly Migration[] = [directoryBaseline, organizationBaseline, systemNoticesWindowKey, ticketRetentionStartsAt, ticketStatusChangedAt, automationAutoCloseExample, automationTimeRulesSchedule, automationNoticeRules, satisfactionSurveyTenantId, csatSurveyFactsBackfill, satisfactionHistoricalReasons, contactEmailDomain, companySuggestions, signatureMarkdown, quickRepliesMarkdown, messageSearchText, expiredAttachmentReferences, ticketSolvedAt, automationProductChangeNoticeRules, ticketStatusFactsBackfill, ticketCustomFieldValuesIndex, ticketPersonalContextUnderPii, organizationCustomFieldCatalogs, customFieldUnifications];
+export const MIGRATIONS: readonly Migration[] = [directoryBaseline, organizationBaseline, systemNoticesWindowKey, ticketRetentionStartsAt, ticketStatusChangedAt, automationAutoCloseExample, automationTimeRulesSchedule, automationNoticeRules, satisfactionSurveyTenantId, csatSurveyFactsBackfill, satisfactionHistoricalReasons, contactEmailDomain, companySuggestions, signatureMarkdown, quickRepliesMarkdown, messageSearchText, expiredAttachmentReferences, ticketSolvedAt, automationProductChangeNoticeRules, ticketStatusFactsBackfill, ticketCustomFieldValuesIndex, ticketPersonalContextUnderPii, organizationCustomFieldCatalogs, customFieldUnifications, messageProductId];

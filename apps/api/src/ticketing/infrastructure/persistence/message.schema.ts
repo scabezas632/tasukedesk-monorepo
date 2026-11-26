@@ -15,6 +15,14 @@ export interface MessageDoc extends VersionedDoc {
   /** ADR-0030: the tenant the message (and its ticket) belongs to, stamped by the TenantScopedCollection. */
   tenantId: Binary;
   ticketId: Binary;
+  /**
+   * ADR-0104 §6: the product of the ticket, copied so that a search restricted to some products filters its candidates in the query itself (both text engines). Stamped
+   * when the message is written, from the ticket the same unit of work reads, and set on every message of a triage ticket when it is classified (ADR-0018); a move or a
+   * split writes new messages, stamped with the new ticket's. Absent while the ticket is in triage, on a message stored before it (until
+   * `2026-11-26-001-message-product-id` backfills it) and on one an older replica wrote during a rolling update: absent is UNKNOWN, which a restricted search never
+   * matches (fail closed). The panel's search does not read it.
+   */
+  productId?: Binary;
   /** `PUBLIC` or `INTERNAL` (golden rule 2). */
   visibility: string;
   /** ADR-0087 §1: `PLAIN` or `MARKDOWN`, where the body comes from. Absent on a message stored before it, which is `PLAIN`. */
@@ -163,6 +171,7 @@ export const MessageSchema = new Schema<MessageDoc>(
     version: { type: Number, required: true },
     tenantId: { type: Schema.Types.UUID, required: true },
     ticketId: { type: Schema.Types.UUID, required: true },
+    productId: { type: Schema.Types.UUID, required: false, default: undefined },
     visibility: { type: String, required: true },
     bodyFormat: { type: String, required: false, default: undefined },
     author: { type: AuthorSchema, required: true },

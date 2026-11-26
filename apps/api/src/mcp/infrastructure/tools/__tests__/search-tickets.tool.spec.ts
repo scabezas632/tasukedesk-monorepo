@@ -240,6 +240,8 @@ describe('the search_tickets tool', () => {
         products: { idOfPrefix: () => Promise.resolve(None) },
         companies: { idOf: () => Promise.resolve(None) },
         contacts: { idOfEmail: (email) => Promise.resolve(email === EMAIL ? Some('00000000-0000-7000-8000-0000000000c1') : None) },
+        access: { kindsFor: () => Promise.resolve([]), kindsInAnyOf: () => Promise.resolve([]) },
+        data: { catalogOf: () => Promise.resolve({ tags: [], fields: [] }) },
         logger: toolLogger,
       });
       server = new McpToolServer([searchTicketsTool(search)], { clock: new FakeClock(), logger, version: '1.0.0' });

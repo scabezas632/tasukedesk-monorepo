@@ -10,7 +10,7 @@ import { isStatusCategory, StatusCategory } from '../../../shared/kernel/status-
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { SLA_CLOCK_STATES } from '../../domain/sla-clock.js';
 import type { SlaClockSnapshot, SlaClockState } from '../../domain/sla-clock.js';
-import { Ticket } from '../../domain/ticket.js';
+import { Ticket, TICKET_TRIAGED } from '../../domain/ticket.js';
 import { SLA_NOTICES, slaBreachAtOf, slaDueKeyOf, slaNoticeKeyOf } from '../../domain/ticket-sla.js';
 import type { SlaNoticeKey, TicketSlaSnapshot } from '../../domain/ticket-sla.js';
 import type { SystemContext } from '../../domain/system-context.js';
@@ -22,6 +22,7 @@ import { DiscardReason, isDiscardReason, isImportSystem, PRIORITY_RANK, TicketOr
 import { TICKET_EXTERNAL_ID_INDEX_KEY, TICKET_FOLLOW_UP_INDEX_KEY, TICKET_MOVE_INDEX_KEY, TICKET_SPLIT_INDEX_KEY } from './ticket.schema.js';
 import type { CustomFieldTextDoc, CustomFieldValueDoc, SlaClockDoc, SystemContextDoc, TicketDoc } from './ticket.schema.js';
 import type { CustomFieldMergeDoc } from './custom-field-merge.schema.js';
+import type { MessageDoc } from './message.schema.js';
 import type { CustomFieldDefinitionType, CustomFieldValueFill, CustomFieldValueTrust, TicketCustomFieldValue } from '../../domain/ticket-custom-fields.js';
 
 const optionalId = (binary: TicketDoc['productId']): string | null => (binary === null ? null : fromBinary(binary));
@@ -299,6 +300,12 @@ export class MongoTicketRepository implements TicketRepository, TicketSplitsRead
     private readonly writer: AggregateWriter,
     /** ADR-0120 §5 «Unificar»: the product fields unified into organization fields; without it (a store with no unification) a value is stored as it is. */
     private readonly merges?: TenantScopedCollection<CustomFieldMergeDoc>,
+    /**
+     * ADR-0104 §6: the messages, which carry the product of their ticket (`MessageDoc.productId`): a classification out of triage (ADR-0018), the one change of
+     * product a ticket has in place, gives it to every message of the ticket in the same unit of work. Without them they stay unknown, which a search restricted to
+     * some products never matches (fail closed); the app always passes them.
+     */
+    private readonly messages?: TenantScopedCollection<MessageDoc>,
   ) {}
 
   /**
@@ -435,7 +442,16 @@ export class MongoTicketRepository implements TicketRepository, TicketSplitsRead
     try {
       const snapshot = ticket.toSnapshot();
       const customFields = await this.mergedValues(snapshot.customFields);
-      return await this.writer.saveAggregate(this.tickets, ticket, { aggregateType: 'Ticket', document: toDocument({ ...snapshot, customFields: [...customFields] }) });
+      const write = () => this.writer.saveAggregate(this.tickets, ticket, { aggregateType: 'Ticket', document: toDocument({ ...snapshot, customFields: [...customFields] }) });
+      const { messages } = this;
+      const classifiedInto = snapshot.productId !== null && ticket.peekEvents().some((event) => event.type === TICKET_TRIAGED) ? snapshot.productId : undefined;
+      if (classifiedInto === undefined || messages === undefined) return await write();
+      return await this.writer.atomically(async () => {
+        const saved = await write();
+        // The thread's index (tenant, ticket) serves it; idempotent, so a re-run of the unit of work, or a second save of the same instance, writes the same.
+        if (saved.isOk()) await messages.updateMany({ ticketId: toBinary(ticket.id) }, { $set: { productId: toBinary(classifiedInto) } });
+        return saved;
+      });
     } catch (error) {
       // The writer rethrows violations of indexes other than _id: only this repository knows what the keys of intake, of a follow-up and of a split mean.
       // A repeated number is not translated: the counter of the tenant never repeats one, so it is a bug, and no caller could do better than fail.

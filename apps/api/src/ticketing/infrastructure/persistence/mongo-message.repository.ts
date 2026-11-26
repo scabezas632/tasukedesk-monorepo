@@ -13,6 +13,7 @@ import { Err } from '../../../shared/kernel/result.js';
 import type { MessageRepository } from '../../domain/message.repository.js';
 import { MessageVisibility } from '../../domain/ticket-vocabulary.js';
 import type { LinkMarkDoc, MessageDoc } from './message.schema.js';
+import type { TicketDoc } from './ticket.schema.js';
 
 /** What an imported author without a name reads as (its name cleared with the personal data): the neutral mark the panel shows for a missing name. */
 export const IMPORTED_AUTHOR_WITHOUT_NAME = '—';
@@ -96,13 +97,30 @@ export class MongoMessageRepository implements MessageRepository {
   constructor(
     private readonly messages: TenantScopedCollection<MessageDoc>,
     private readonly writer: AggregateWriter,
+    /**
+     * ADR-0104 §6: the tickets, read for the product a NEW message is stamped with (`MessageDoc.productId`). Without them no message is stamped, which a search
+     * restricted to some products reads as unknown (fail closed); the app always passes them.
+     */
+    private readonly tickets?: TenantScopedCollection<TicketDoc>,
   ) {}
 
   save(message: Message): Promise<Result<void, ConcurrencyError>> {
+    // ADR-0104 §6: only an insert is stamped. A later save is a `$set` without the field, so it keeps what the message has (and what a classification gave it).
+    if (message.version !== 0 || this.tickets === undefined) return this.write(message, undefined);
+    const tickets = this.tickets;
+    return this.writer.atomically(async () => {
+      // In the unit of work of the save: a new ticket saved just before its first message is read as that unit of work wrote it.
+      const ticket = await tickets.findOne({ _id: toBinary(message.ticketId) }, { projection: { productId: 1 } });
+      return this.write(message, ticket?.productId ?? undefined);
+    });
+  }
+
+  private write(message: Message, productId: MessageDoc['productId']): Promise<Result<void, ConcurrencyError>> {
     const s = message.toSnapshot();
     const document = {
       _id: toBinary(s.id),
       ticketId: toBinary(s.ticketId),
+      ...(productId === undefined ? {} : { productId }),
       visibility: s.visibility,
       bodyFormat: s.bodyFormat,
       author: s.author.type === 'IMPORTED' ? { type: s.author.type } : { type: s.author.type, id: toBinary(s.author.id) },

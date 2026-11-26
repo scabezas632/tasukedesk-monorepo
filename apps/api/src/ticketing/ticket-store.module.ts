@@ -61,8 +61,14 @@ class TicketingEventRegistration implements OnModuleInit {
       provide: TICKET_REPOSITORY,
       // Also TICKET_SPLITS_READER (`useExisting` in TicketingModule, ADR-0095 section 10): the return type makes any store bound here read the splits too.
       // ADR-0120 §5: with the merges of the unified fields, so a stale save stores a unified field's value as the organization field's.
+      // ADR-0104 §6: with the messages, which take the product of their ticket when it is classified out of triage.
       useFactory: (model: Model<TicketDoc>, writer: AggregateWriter, tenants: TenantContext, models: TenantModels): TicketRepository & TicketSplitsReader =>
-        new MongoTicketRepository(new TenantScopedCollection(model, tenants), writer, new TenantScopedCollection(mergesOf(models), tenants)),
+        new MongoTicketRepository(
+          new TenantScopedCollection(model, tenants),
+          writer,
+          new TenantScopedCollection(mergesOf(models), tenants),
+          new TenantScopedCollection(models.model<MessageDoc>('Message', MessageSchema), tenants),
+        ),
       inject: [TICKET_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT, TENANT_MODELS],
     },
     // Implements the products context's `TeamTicketOwnershipReader`: a help desk that owns tickets cannot change level.

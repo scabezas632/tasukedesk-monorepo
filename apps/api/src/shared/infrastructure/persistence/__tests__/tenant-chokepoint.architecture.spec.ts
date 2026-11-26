@@ -231,6 +231,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: [],
     reason: 'Creates the collections of the custom field unifications (ADR-0120 section 5), with its two indexes led by tenantId, and of the custom field merges the ticket store maps, in every organization location: collections and indexes, never a document.',
   },
+  {
+    file: 'shared/infrastructure/migrations/scripts/2026-11-26-001-message-product-id.ts',
+    classes: [],
+    reason: 'Gives every message stored before ADR-0104 §6 the product of its ticket, in every organization location: a message takes it only from a ticket of its own tenant, each document by its own id.',
+  },
   // The install diagnosis (`doctor` role, docs/14) runs outside any tenant, on whole databases, and writes nothing but its own probes, which it deletes.
   {
     file: 'doctor/mongo-doctor-database.ts',
