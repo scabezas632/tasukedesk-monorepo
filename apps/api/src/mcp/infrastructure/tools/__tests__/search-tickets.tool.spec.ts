@@ -130,6 +130,23 @@ describe('the search_tickets tool', () => {
       expect(server.scopesRequiredBy(message({ product: 'BIL', statusCategories: ['OPEN'] }))).toEqual([]);
     });
 
+    it('carries them into the link «ver todo en el panel» as the panel address takes them: ids and clauses, never names', async () => {
+      const field = '00000000-0000-7000-8000-00000000ff01';
+      answer = Ok({ tickets: [], productId: PRODUCT, ticketData: { tagIds: ['t1', 't2'], companyTagIds: ['c1'], customFields: [`${field}:is:a:b`] } });
+
+      const url = searchTicketsToolResultSchema.parse((await call({ product: 'BIL', tags: ['VIP', 'Churn'], companyTags: ['Acme'], fields: [{ key: 'plan', op: 'is', value: 'a:b' }] })).structuredContent).url;
+
+      const link = new URL(url ?? '');
+      expect([link.pathname, link.searchParams.getAll('tag'), link.searchParams.getAll('companyTag'), link.searchParams.getAll('field'), link.searchParams.get('product')]).toEqual([
+        '/inbox',
+        ['t1', 't2'],
+        ['c1'],
+        [`${field}:is:a:b`],
+        PRODUCT,
+      ]);
+      expect(url).not.toMatch(/VIP|Churn|Acme/u);
+    });
+
     it('refuses them without the product before the query is asked', async () => {
       expect((await call({ tags: ['VIP'] })).isError).toBe(true);
       expect(asked).toEqual([]);

@@ -188,7 +188,7 @@ describe('the ticket data through the app', () => {
     });
 
     it('filters by tag names, company tag names and field clauses, exact and within the product, and the rows stay facts', async () => {
-      const { ticket } = await seed();
+      const { ticket, tags } = await seed();
       const other = (await w.as(w.http.post('/v1/tickets'), await w.customer({ sub: 'ann-1', email: 'ann@example.com', name: 'Ann' })).send({ body: SECRET_BODY, customFields: { platform: 'web', seats: 40 } }).expect(201)).body as { number: string };
       await settle();
       await turnOn({ ticketData: true }, { ticketData: true });
@@ -199,6 +199,7 @@ describe('the ticket data through the app', () => {
       expect(await numbers({ product, fields: [{ key: 'platform', op: 'is', value: 'web' }] })).toEqual([other.number]);
       expect(await numbers({ product, fields: [{ key: 'seats', op: 'gte', value: '10' }, { key: 'seats', op: 'lte', value: '20' }] })).toEqual([ticket.number]);
       const row = await call(await agentOf(w.ada, w.productA), 'search_tickets', { product, tags: ['VIP'] });
+      expect(searchTicketsToolResultSchema.parse(row.structuredContent).url).toBe(`https://desk.example.com/inbox?tag=${tags.vip}&product=${w.productA}`);
       expect(JSON.stringify(row)).not.toMatch(/VIP|Riesgo|App móvil|jane\.canary/u);
     });
 

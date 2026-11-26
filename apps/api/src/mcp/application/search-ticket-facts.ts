@@ -1,4 +1,4 @@
-import { MCP_TOOL_ROWS } from '@tasuke/contracts';
+import { MCP_TICKET_DATA_SEARCH_FILTERS, MCP_TOOL_ROWS } from '@tasuke/contracts';
 import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
@@ -37,8 +37,11 @@ export interface TicketSearchFilters {
   readonly fields?: readonly { readonly key: string; readonly op: CustomFieldFilterOperator; readonly value: string }[] | undefined;
 }
 
-/** The ticket data filters of a search, translated into the panel list's own: ids, never names, and the clauses of ADR-0118 §10. */
-type TicketDataFilters = Pick<ListTicketsQuery, 'tagIds' | 'companyTagIds' | 'customFields'>;
+/**
+ * The ticket data filters of a search, translated into the panel list's own: ids, never names, and the clauses of ADR-0118 §10 (`<fieldId>:<op>:<value>`, whose
+ * parser splits at the first two colons only, so a value keeps any colon it has). The panel's address carries the same ids and clauses.
+ */
+export type TicketDataFilters = Pick<ListTicketsQuery, 'tagIds' | 'companyTagIds' | 'customFields'>;
 
 /** A row of the inbox as facts (ADR-0077 §3): a ticket without its escalations. */
 export type TicketRowFactsView = Omit<TicketFactsView, 'escalations' | 'related' | 'moreRelated'>;
@@ -47,6 +50,8 @@ export interface TicketSearchView {
   readonly tickets: readonly TicketRowFactsView[];
   /** The product the search was narrowed to, for the link to the panel; `null` without one (and for a prefix that names no product of the agent). */
   readonly productId: string | null;
+  /** ADR-0104 §6: the ticket data filters as the list was asked them, for the link «ver todo en el panel»; absent without them. Ids and clauses, never names. */
+  readonly ticketData?: TicketDataFilters;
 }
 
 export interface SearchTicketFactsDeps {
@@ -76,11 +81,15 @@ const orNull = (found: Option<string>): string | null => (found.isSome() ? found
 /** What makes two tag names the same tag (ADR-0091 §1): letter case, surrounding blanks and the Unicode form of accents do not count. */
 const tagNameKey = (name: string): string => name.trim().normalize('NFC').toLowerCase();
 
-/** The ids of the tags so named, every name one of the catalog's (archived ones too: a ticket keeps them); `undefined` when any name is not. */
+/**
+ * The ids of the tags so named, every name one of the catalog's (archived ones too: a ticket keeps them); `undefined` when any name is not. The catalog keeps names
+ * unique by this same key, but should two tags ever share one, the name matches all of them, never just the first.
+ */
 function tagIdsNamed(names: readonly string[], tags: readonly TicketDataTag[]): string[] | undefined {
-  const byName = new Map(tags.map((tag) => [tagNameKey(tag.name), tag.id]));
+  const byName = new Map<string, string[]>();
+  for (const tag of tags) byName.set(tagNameKey(tag.name), [...(byName.get(tagNameKey(tag.name)) ?? []), tag.id]);
   const ids = names.map((name) => byName.get(tagNameKey(name)));
-  return ids.every((id): id is string => id !== undefined) ? [...new Set(ids)] : undefined;
+  return ids.every((found): found is string[] => found !== undefined) ? [...new Set(ids.flat())] : undefined;
 }
 
 /**
@@ -101,7 +110,7 @@ function ticketDataFiltersOf(filters: TicketSearchFilters, catalog: TicketDataCa
   return { ...(tagIds === undefined ? {} : { tagIds }), ...(companyTagIds === undefined ? {} : { companyTagIds }), ...(customFields.length === 0 ? {} : { customFields }) };
 }
 
-const namesTicketData = (filters: TicketSearchFilters): boolean => filters.tags !== undefined || filters.companyTags !== undefined || filters.fields !== undefined;
+const namesTicketData = (filters: TicketSearchFilters): boolean => MCP_TICKET_DATA_SEARCH_FILTERS.some((filter) => filters[filter] !== undefined);
 
 /**
  * The `search_tickets` tool of ADR-0077 §2 (`ListTickets`), as the agent who asks: «buscar» is filtering with closed filters, never text. The list decides
@@ -153,7 +162,11 @@ export class SearchTicketFacts {
       return Err(refused);
     }
     const rows = await Promise.all(listed.unwrap().items.slice(0, MCP_TOOL_ROWS).map((item) => this.rowOf(item)));
-    return Ok({ tickets: rows.filter((row): row is TicketRowFactsView => row !== undefined), productId: productId ?? null });
+    return Ok({
+      tickets: rows.filter((row): row is TicketRowFactsView => row !== undefined),
+      productId: productId ?? null,
+      ...(namesTicketData(filters) ? { ticketData } : {}),
+    });
   }
 
   /**

@@ -8,7 +8,7 @@ import { panelLink, ticketFactsOutput } from './tool-output.js';
 
 /**
  * The link «ver todo en el panel» (ADR-0077 §2): the agent's list, or «Asignados a mí» with `assignedToMe`, with the filters the panel's address can carry
- * (`status`, `priority`, `breached` and the product). The number is not one of them (the panel's `q` is its text search box, and this tool has no text), nor
+ * (`status`, `priority`, `breached`, the product and the ticket data filters). The number is not one of them (the panel's `q` is its text search box, and this tool has no text), nor
  * is «SLA en riesgo», which the address does not express: the panel then shows more rows, never other ones. Neither are the company nor the contact (ADR-0121
  * §6): the link is the same whether they name anyone or not, so it says nothing of who exists, and the e-mail never reaches an address.
  */
@@ -17,6 +17,10 @@ function seeAllOf(args: SearchTicketsWithTicketDataToolArguments, view: TicketSe
     ...(args.statusCategories ?? []).map((category): [string, string] => ['status', category]),
     ...(args.priorities ?? []).map((priority): [string, string] => ['priority', priority]),
     ...(args.breached === true ? [['breached', 'true'] as [string, string]] : []),
+    // ADR-0104 §6: the ticket data filters as the panel address takes them (`tag`, `companyTag`, `field`), by id and clause, never by name.
+    ...(view.ticketData?.tagIds ?? []).map((tagId): [string, string] => ['tag', tagId]),
+    ...(view.ticketData?.companyTagIds ?? []).map((tagId): [string, string] => ['companyTag', tagId]),
+    ...(view.ticketData?.customFields ?? []).map((clause): [string, string] => ['field', clause]),
   ];
   return panelLink(panelUrl, args.assignedToMe === true ? '/assigned' : '/inbox', query, view.productId);
 }

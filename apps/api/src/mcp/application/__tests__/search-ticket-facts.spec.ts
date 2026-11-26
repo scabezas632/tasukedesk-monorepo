@@ -11,6 +11,7 @@ import { InvalidTicketQueryError, TicketListNotAllowedError } from '../../../tic
 import type { McpClientId } from '../../../installation/application/mcp-client.js';
 import type { McpContentKind } from '../../../shared/kernel/mcp-content.js';
 import type { TicketDataCatalog } from '../../../ticketing/application/ports/ticket-data.reader.js';
+import { customFieldFilterClauseOf } from '../../../ticketing/domain/ticket-custom-field-filter.js';
 import { CustomFieldFilterNeedsProductError } from '../../../ticketing/domain/ticketing.errors.js';
 import { SearchTicketFacts } from '../search-ticket-facts.js';
 import type { TicketSearchFilters, TicketSearchView } from '../search-ticket-facts.js';
@@ -27,7 +28,9 @@ const TAG_OLD = '00000000-0000-7000-8000-00000000aa02';
 const FIELD_PLAN = '00000000-0000-7000-8000-00000000ff01';
 const FIELD_SITE = '00000000-0000-7000-8000-00000000ff02';
 const FIELD_DUE = '00000000-0000-7000-8000-00000000ff03';
-const catalog: TicketDataCatalog = {
+const TAG_VIP_TWIN = '00000000-0000-7000-8000-00000000aa03';
+let catalog: TicketDataCatalog;
+const baseCatalog: TicketDataCatalog = {
   tags: [
     { id: TAG_VIP, name: 'VIP', archived: false },
     { id: TAG_OLD, name: 'Obra Las Condes', archived: true },
@@ -99,6 +102,7 @@ describe('SearchTicketFacts', () => {
     contacts = { [EMAIL]: CONTACT };
     logger = new FakeAppLogger();
     kinds = ['ticketData'];
+    catalog = baseCatalog;
     kindsAsked = [];
     catalogsAsked = [];
     query = new SearchTicketFacts({
@@ -262,6 +266,27 @@ describe('SearchTicketFacts', () => {
           customFields: [`${FIELD_PLAN}:is:pro`, `${FIELD_DUE}:gte:2026-11-01`],
         },
       ]);
+    });
+
+    it('answers the resolved filters with the rows, for the link to the panel', async () => {
+      const view = await search({ actor: agent, client: CLIENT, scopes: SCOPES, filters: { product: 'BIL', tags: ['VIP'], fields: [{ key: 'plan', op: 'is', value: 'pro' }] } });
+
+      expect(view.ticketData).toEqual({ tagIds: [TAG_VIP], customFields: [`${FIELD_PLAN}:is:pro`] });
+    });
+
+    it.each([['a:b'], ['is'], ['x:is:y']])('keeps a value with colons or named like an operator exactly as it was (%s)', async (value) => {
+      await search({ actor: agent, client: CLIENT, scopes: SCOPES, filters: { product: 'BIL', fields: [{ key: 'plan', op: 'is', value }] } });
+
+      const [clause] = asked[0]?.customFields ?? [];
+      expect(customFieldFilterClauseOf(clause ?? '')).toEqual({ fieldId: FIELD_PLAN, op: 'is', value });
+    });
+
+    it('matches every tag of the catalog with the same name once normalized', async () => {
+      catalog = { ...baseCatalog, tags: [...baseCatalog.tags, { id: TAG_VIP_TWIN, name: 'vip ', archived: true }] };
+
+      await search({ actor: agent, client: CLIENT, scopes: SCOPES, filters: { product: 'BIL', tags: ['Vip'] } });
+
+      expect(asked[0]?.tagIds).toEqual([TAG_VIP, TAG_VIP_TWIN]);
     });
 
     it('filters through Slackbot, which has no scopes, with the two keys alone', async () => {
