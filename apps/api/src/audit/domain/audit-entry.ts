@@ -71,11 +71,12 @@ const KEYS_BY_EVENT_PREFIX: ReadonlyArray<readonly [prefix: string, keys: Readon
 const MCP_CONTENT_FLAGS: ReadonlySet<string> = new Set(['conversation', 'internalNotes', 'escalationDialogue', 'ticketData']);
 const MCP_CLIENTS_KEY = 'clients';
 const MCP_CLIENTS_CONFIGURED = 'installation.mcp-clients-configured';
-const KEYS_BY_EVENT_TYPE: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+/** The switches opened on their own event only: booleans, and nothing else is kept under them (a broken payload never leaves a text in the trail). */
+const BOOLEAN_KEYS_BY_EVENT_TYPE: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ['products.mcp-content-configured', MCP_CONTENT_FLAGS],
   ['installation.mcp-content-delegation-configured', new Set(['productAdminsMayConfigure'])],
-  [MCP_CLIENTS_CONFIGURED, new Set([MCP_CLIENTS_KEY])],
 ]);
+const KEYS_BY_EVENT_TYPE: ReadonlyMap<string, ReadonlySet<string>> = new Map([...BOOLEAN_KEYS_BY_EVENT_TYPE, [MCP_CLIENTS_CONFIGURED, new Set([MCP_CLIENTS_KEY])]]);
 const MCP_CLIENT_ID = /^[a-z][a-z0-9-]{0,31}$/;
 
 const isEventScopedKey = (key: string, eventType: string | undefined): boolean =>
@@ -119,6 +120,10 @@ export function factsOf(payload: Readonly<Record<string, unknown>>, eventType?: 
     }
     if (NAME_SET_KEYS.has(key)) {
       if (isNameSet(value)) facts[key] = [...value];
+      continue;
+    }
+    if (eventType !== undefined && BOOLEAN_KEYS_BY_EVENT_TYPE.get(eventType)?.has(key) === true) {
+      if (typeof value === 'boolean') facts[key] = value;
       continue;
     }
     if (key === MCP_CLIENTS_KEY && eventType === MCP_CLIENTS_CONFIGURED) {

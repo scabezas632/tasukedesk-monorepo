@@ -201,17 +201,19 @@ function cleanEmailDetails(details: EmailDetailsInput, body: string, attachmentI
   return { messageId, senderAuthenticated, quoteStart, truncated, rejectedAttachments: rejected, signatureStart, inlineImages: inlineImagesOf(details.inlineImages, body, attachmentIds) };
 }
 
-/** ADR-0073 §2: a whole offset inside the body, before the quote when there is one; anything else is no signature. */
 /**
  * ADR-0073 §2, ADR-0104 §4 (1): the one rule every cut of a customer's text follows: the body before the first of these positions, with the blanks before it;
- * the whole body without one. A position that cannot be trusted (not a whole number, negative or past the end of the body) cuts the whole text: fail closed, so a
- * damaged position never lets the signature or the quoted history leave.
+ * the whole body without one. What a position that cannot be trusted (not a whole number, negative or past the end of the body) does is the caller's:
+ * `FAIL_CLOSED` cuts the whole text, so a damaged position never lets the signature or the quoted history leave (the MCP, ADR-0104 §4); `SLICE` cuts where the
+ * position says, as the Slack mirror always did (ADR-0073 §2). Only a stored message can hold one: a new message's positions are checked when it is built.
  */
-function bodyBeforeCuts(body: string, cuts: readonly (number | null)[]): string {
-  const at = cuts.filter((cut): cut is number => cut !== null).map((cut) => (Number.isSafeInteger(cut) && cut >= 0 && cut <= body.length ? cut : 0));
+function bodyBeforeCuts(body: string, cuts: readonly (number | null)[], untrusted: 'FAIL_CLOSED' | 'SLICE'): string {
+  const trusted = (cut: number): boolean => Number.isSafeInteger(cut) && cut >= 0 && cut <= body.length;
+  const at = cuts.filter((cut): cut is number => cut !== null).map((cut) => (untrusted === 'SLICE' || trusted(cut) ? cut : 0));
   return at.length === 0 ? body : body.slice(0, Math.min(...at)).trimEnd();
 }
 
+/** ADR-0073 §2: a whole offset inside the body, before the quote when there is one; anything else is no signature. */
 function signatureStartOf(signatureStart: number | null | undefined, quoteStart: number | null, body: string): number | null {
   if (signatureStart === undefined || signatureStart === null || !Number.isSafeInteger(signatureStart) || signatureStart < 0 || signatureStart >= body.length) return null;
   return quoteStart !== null && signatureStart >= quoteStart ? null : signatureStart;
@@ -735,7 +737,7 @@ export class Message extends AggregateRoot<string> {
    * blanks before the cut. The whole body, as it is, when no signature was detected (a message of another channel never has one).
    */
   textWithoutSignature(): string {
-    return bodyBeforeCuts(this.state.body, [this.state.email?.signatureStart ?? null]);
+    return bodyBeforeCuts(this.state.body, [this.state.email?.signatureStart ?? null], 'SLICE');
   }
 
   /**
@@ -743,7 +745,7 @@ export class Message extends AggregateRoot<string> {
    * before the cut. The whole body when neither was detected (a message of another channel never has them). PERSONAL DATA, like the body.
    */
   textWithoutQuoteOrSignature(): string {
-    return bodyBeforeCuts(this.state.body, [this.state.email?.signatureStart ?? null, this.state.email?.quoteStart ?? null]);
+    return bodyBeforeCuts(this.state.body, [this.state.email?.signatureStart ?? null, this.state.email?.quoteStart ?? null], 'FAIL_CLOSED');
   }
 
   /** The files of the message (ADR-0049), in the order they were given. */

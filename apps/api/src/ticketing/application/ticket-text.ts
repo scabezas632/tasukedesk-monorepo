@@ -6,7 +6,7 @@ import type { IntegrationText, MessageTextOptions, TicketTextRedaction } from '.
 /**
  * Steps 1 and 2 of ADR-0104 §4: only what the customer wrote (cut as `options.cut` says, ADR-0073 §2) and plain text, never HTML (a MARKDOWN body as its text
  * without marks, ADR-0087 §9). Always from the stored message itself, the one source of where its quote and signature start, through `Message`'s own cuts, the
- * one place their rule lives (a position that cannot be trusted cuts the whole text). A MARKDOWN body is always an agent's and never has a quote or a
+ * one place their rule lives (a position that cannot be trusted cuts the whole text for an assistant, and where it says for Slack). A MARKDOWN body is always an agent's and never has a quote or a
  * signature to cut.
  */
 function writtenTextOf(message: Message, options: MessageTextOptions): string {

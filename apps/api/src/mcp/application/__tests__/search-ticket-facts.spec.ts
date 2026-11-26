@@ -259,7 +259,7 @@ describe('SearchTicketFacts', () => {
    */
   describe('the text', () => {
     const OTHER = '00000000-0000-7000-8000-0000000000b2';
-    const twoProducts: ActorRef = { ...agent, memberships: [{ productId: PRODUCT, role: 'AGENT' }, { productId: OTHER, role: 'AGENT' }] } as ActorRef;
+    const twoProducts: ActorRef = { ...agent, memberships: [{ productId: PRODUCT, role: 'AGENT' }, { productId: OTHER, role: 'AGENT' }] };
     const publicIn = (productIds: readonly string[]) => ({ messages: { visibility: 'PUBLIC', productIds } });
 
     it('asks the panel search as the agent, with the filters, at most 10 rows, and never the list', async () => {
@@ -281,6 +281,14 @@ describe('SearchTicketFacts', () => {
         { client: CLIENT, productIds: [PRODUCT], kind: 'conversation' },
       ]);
       expect(searched.map((q) => q.restriction)).toEqual([publicIn([OTHER]), publicIn([])]);
+    });
+
+    it('matches the fields of the tickets only for an agent without a role in any product (a tenant administrator), without asking the switches', async () => {
+      const admin = { ...agent, tenantAdmin: true, memberships: [] } as ActorRef;
+      await search({ actor: admin, client: CLIENT, filters: { text: 'factura' } });
+
+      expect(searched.map((q) => q.restriction)).toEqual([publicIn([])]);
+      expect(productsAsked).toEqual([]);
     });
 
     it('matches the fields of the tickets only for a token without `mcp:conversation`, without asking the switches', async () => {
@@ -366,6 +374,19 @@ describe('SearchTicketFacts', () => {
       await search({ actor: agent, client: CLIENT, scopes: SCOPES, filters: { product: 'BIL', tags: ['Vip'] } });
 
       expect(asked[0]?.tagIds).toEqual([TAG_VIP, TAG_VIP_TWIN]);
+    });
+
+    // ADR-0091 §1: letter case, surrounding blanks and the Unicode form of accents never make two tags. Should the catalog ever hold twins, a name matches
+    // them all (never just the first, which would hide tickets), and naming both twins asks each id once.
+    it('matches twins whose names differ only by the Unicode form of an accent, in both tag filters, each id once', async () => {
+      const composed = 'Atenci\u00f3n';
+      const decomposed = 'Atencio\u0301n';
+      catalog = { ...baseCatalog, tags: [...baseCatalog.tags, { id: TAG_VIP, name: composed, archived: false }, { id: TAG_VIP_TWIN, name: ` ${decomposed.toUpperCase()}`, archived: false }] };
+
+      await search({ actor: agent, client: CLIENT, scopes: SCOPES, filters: { product: 'BIL', tags: [decomposed, composed], companyTags: [composed.toLowerCase()] } });
+
+      expect(asked[0]?.tagIds).toEqual([TAG_VIP, TAG_VIP_TWIN]);
+      expect(asked[0]?.companyTagIds).toEqual([TAG_VIP, TAG_VIP_TWIN]);
     });
 
     it('filters through Slackbot, which has no scopes, with the two keys alone', async () => {

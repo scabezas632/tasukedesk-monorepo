@@ -148,6 +148,22 @@ describe('McpToolServer', () => {
       expect(JSON.stringify(logger.warnings)).not.toContain(CANARY);
     });
 
+    it('keeps the tool and every other tool listed when its wide-input decision fails, even by throwing at once, with one warning', async () => {
+      const throwing: McpTool = {
+        ...wide(true),
+        wideInputListedFor: () => {
+          throw new TypeError(`store said ${CANARY}`);
+        },
+      };
+      const answer = await new McpToolServer([throwing, echo], { clock, logger, version: '1' }).handle(request('tools/list'), ctx);
+      const tools = (answer as unknown as { result: { tools: { name: string; inputSchema: { properties: Record<string, unknown> } }[] } }).result.tools;
+
+      expect(tools.map((tool) => tool.name)).toEqual(['filtered_count', echo.name]);
+      expect(Object.keys(tools[0]?.inputSchema.properties ?? {})).toEqual(['word']);
+      expect(logger.warnings).toEqual([{ event: 'mcp_tool_listing_failed', fields: { tool: 'filtered_count', part: 'input', client: 'slackbot', errorName: 'TypeError' } }]);
+      expect(JSON.stringify(logger.warnings)).not.toContain(CANARY);
+    });
+
     it('always parses a call with the wider input: what a caller may not use is answered by the tool, never by a schema error', async () => {
       const answer = await new McpToolServer([wide(false)], { clock, logger, version: '1' }).handle(request('tools/call', { name: 'filtered_count', arguments: { word: 'abc', tag: 'VIP' } }), ctx);
 

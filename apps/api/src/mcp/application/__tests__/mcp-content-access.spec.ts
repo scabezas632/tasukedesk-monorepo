@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import type { McpClientId } from '../../../installation/application/mcp-client.js';
 import { NO_MCP_CONTENT } from '../../../shared/kernel/mcp-content.js';
 import type { McpContentFlags } from '../../../shared/kernel/mcp-content.js';
@@ -129,6 +130,16 @@ describe('which kinds of ticket content an MCP client may receive for a product'
       expect(await one.kindsInAnyOf('claude', [PRODUCT, OTHER])).toEqual(['internalNotes']);
       expect(await one.kindsInAnyOf('claude', [PRODUCT])).toEqual([]);
     });
+
+    it('logs a switch read that failed, with the class of its error only, and never the product or the error text', async () => {
+      const products = new FakeProductSwitches({ [OTHER]: { ...NO_MCP_CONTENT, internalNotes: true } }, [PRODUCT]);
+      const logger = new FakeAppLogger();
+      const one = new McpContentAccess(new FakeClientPermissions({ claude: { ...NO_MCP_CONTENT, internalNotes: true } }), products, logger);
+
+      await one.kindsInAnyOf('claude', [PRODUCT, OTHER]);
+      expect(logger.warnings).toEqual([{ event: 'mcp_content_switch_read_failed', fields: { errorName: 'Error' } }]);
+      expect(JSON.stringify(logger.lines())).not.toContain(PRODUCT);
+    });
   });
 
   // ADR-0104 §6: the products whose public messages `search_tickets` may match: those where the client may receive the conversation and the product turned it on.
@@ -155,6 +166,13 @@ describe('which kinds of ticket content an MCP client may receive for a product'
       const found = await new McpContentAccess(new FakeClientPermissions({ claude: conversation }), products).productsAllowing('claude', many, 'conversation');
       expect(found).toEqual(many.slice(1));
       expect(products.inFlight).toBeLessThanOrEqual(MCP_CONTENT_SWITCH_READS_AT_ONCE);
+    });
+
+    it('logs a switch read that failed, with the class of its error only', async () => {
+      const products = new FakeProductSwitches({ [OTHER]: conversation }, [PRODUCT]);
+      const logger = new FakeAppLogger();
+      expect(await new McpContentAccess(new FakeClientPermissions({ claude: conversation }), products, logger).productsAllowing('claude', [PRODUCT, OTHER], 'conversation')).toEqual([OTHER]);
+      expect(logger.warnings).toEqual([{ event: 'mcp_content_switch_read_failed', fields: { errorName: 'Error' } }]);
     });
   });
 });

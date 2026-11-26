@@ -222,16 +222,32 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
       expect(factsOf({ clients }, 'installation.mcp-clients-configured')).toEqual({});
     });
 
-    it.each([['products.mcp-content-configured'], ['installation.mcp-clients-configured'], ['installation.settings-changed'], [undefined]])(
-      'opens each key only on its own event (%s)',
-      (eventType) => {
-        const payload = { productId: PRODUCT, ...FLAGS, productAdminsMayConfigure: true, clients: [{ client: 'claude', ...FLAGS }] };
-        const expected: Record<string, unknown> = { productId: PRODUCT };
-        if (eventType === 'products.mcp-content-configured') Object.assign(expected, FLAGS);
-        if (eventType === 'installation.mcp-clients-configured') expected['clients'] = [{ client: 'claude', ...FLAGS }];
-        expect(factsOf(payload, eventType)).toEqual(expected);
-      },
-    );
+    it.each([
+      ['products.mcp-content-configured'],
+      ['installation.mcp-content-delegation-configured'],
+      ['installation.mcp-clients-configured'],
+      ['installation.settings-changed'],
+      ['products.mcp-content-configured-v2'],
+      ['mcp.grant-issued'],
+      [undefined],
+    ])('opens each key only on its own event (%s)', (eventType) => {
+      const payload = { productId: PRODUCT, ...FLAGS, productAdminsMayConfigure: true, clients: [{ client: 'claude', ...FLAGS }] };
+      const expected: Record<string, unknown> = { productId: PRODUCT };
+      if (eventType === 'products.mcp-content-configured') Object.assign(expected, FLAGS);
+      if (eventType === 'installation.mcp-content-delegation-configured') expected['productAdminsMayConfigure'] = true;
+      if (eventType === 'installation.mcp-clients-configured') expected['clients'] = [{ client: 'claude', ...FLAGS }];
+      expect(factsOf(payload, eventType)).toEqual(expected);
+    });
+
+    // The flags are booleans: a text, a number or null under one of them on its own event (a broken payload) never enters the trail.
+    it.each([
+      ['a text', 'Jane wrote'],
+      ['a number', 1],
+      ['null', null],
+    ])('drops a content flag that holds %s, keeping the flags that are booleans', (_, value) => {
+      expect(factsOf({ productId: PRODUCT, ...FLAGS, conversation: value }, 'products.mcp-content-configured')).toEqual({ productId: PRODUCT, internalNotes: false, escalationDialogue: false, ticketData: true });
+      expect(factsOf({ productAdminsMayConfigure: value }, 'installation.mcp-content-delegation-configured')).toEqual({});
+    });
   });
 
   it('drops nested values: a summary has facts, not documents', () => {

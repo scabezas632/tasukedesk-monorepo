@@ -132,12 +132,18 @@ describe('Message (docs/03: public or internal; the body is personal data and ne
         ['negative', -1],
         ['not a whole number', 3.5],
         ['not a number at all', Number.NaN],
-      ])('cuts the whole text when a stored position is %s: the phone in the signature never leaves', (_, at) => {
-        const message = stored(signed, { signatureStart: at });
-
-        expect(message.textWithoutSignature()).toBe('');
-        expect(message.textWithoutQuoteOrSignature()).toBe('');
+      ])('cuts the whole text for an assistant when a stored position is %s: the phone in the signature never leaves through the MCP', (_, at) => {
+        expect(stored(signed, { signatureStart: at }).textWithoutQuoteOrSignature()).toBe('');
         expect(stored(signed, { quoteStart: at }).textWithoutQuoteOrSignature()).toBe('');
+      });
+
+      // The fail-closed blank is the MCP's alone (ADR-0104 §4): the Slack mirror keeps its ADR-0073 §2 cut, a plain slice at the stored position.
+      it.each([
+        ['past the end of the body', signed.length + 5, signed],
+        ['negative', -1, signed.slice(0, -1)],
+        ['not a whole number', 3.5, signed.slice(0, 3.5).trimEnd()],
+      ])('keeps the previous cut for Slack when a stored position is %s', (_, at, expected) => {
+        expect(stored(signed, { signatureStart: at }).textWithoutSignature()).toBe(expected);
       });
     });
 

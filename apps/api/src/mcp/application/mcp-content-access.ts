@@ -1,4 +1,5 @@
 import type { McpClientId } from '../../installation/application/mcp-client.js';
+import type { AppLogger } from '../../shared/application/app-logger.js';
 import { MCP_CONTENT_KINDS, NO_MCP_CONTENT } from '../../shared/kernel/mcp-content.js';
 import type { McpContentFlags, McpContentKind } from '../../shared/kernel/mcp-content.js';
 import type { McpClientContentPermissions, ProductMcpContentSwitches } from './ports/mcp-content-permissions.js';
@@ -16,7 +17,17 @@ export class McpContentAccess {
   constructor(
     private readonly clients: McpClientContentPermissions,
     private readonly products: ProductMcpContentSwitches,
+    /** Where a switch read that failed is told (the class of its error only, never the product or its text). Omitted: nowhere. */
+    private readonly logger?: AppLogger,
   ) {}
+
+  /** The switches of a product, or all off when they cannot be read (fail closed), logged as the listing's own failures are. */
+  private switchesOrOff(productId: string): Promise<McpContentFlags> {
+    return this.products.contentOf(productId).catch((error: unknown): McpContentFlags => {
+      this.logger?.warn('mcp_content_switch_read_failed', { errorName: error instanceof Error ? error.name : 'Unknown' });
+      return NO_MCP_CONTENT;
+    });
+  }
 
   async kindsFor(client: McpClientId, productId: string | null): Promise<readonly McpContentKind[]> {
     if (productId === null) return [];
@@ -43,7 +54,7 @@ export class McpContentAccess {
     const products = [...new Set(productIds)];
     for (let start = 0; start < products.length && found.size < wanted.length; start += MCP_CONTENT_SWITCH_READS_AT_ONCE) {
       const batch = products.slice(start, start + MCP_CONTENT_SWITCH_READS_AT_ONCE);
-      const switches = await Promise.all(batch.map((productId) => this.products.contentOf(productId).catch((): McpContentFlags => NO_MCP_CONTENT)));
+      const switches = await Promise.all(batch.map((productId) => this.switchesOrOff(productId)));
       for (const kind of wanted) if (switches.some((on) => on[kind])) found.add(kind);
     }
     return wanted.filter((kind) => found.has(kind));
@@ -60,7 +71,7 @@ export class McpContentAccess {
     const allowed: string[] = [];
     for (let start = 0; start < products.length; start += MCP_CONTENT_SWITCH_READS_AT_ONCE) {
       const batch = products.slice(start, start + MCP_CONTENT_SWITCH_READS_AT_ONCE);
-      const switches = await Promise.all(batch.map((productId) => this.products.contentOf(productId).catch((): McpContentFlags => NO_MCP_CONTENT)));
+      const switches = await Promise.all(batch.map((productId) => this.switchesOrOff(productId)));
       batch.forEach((productId, at) => {
         if (switches[at]?.[kind] === true) allowed.push(productId);
       });

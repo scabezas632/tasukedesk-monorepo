@@ -109,7 +109,7 @@ import { MCP_ACCESS_TOKENS, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REP
   imports: [SharedModule, SecretSealingModule, IdentityModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, EscalationStoreModule, EscalationsModule, IntegrationSettingsModule],
   providers: [
     // ADR-0104 §7: which kinds of ticket content a client may receive for a product (its two keys), for the content tools (ADR-0104 §5).
-    { provide: McpContentAccess, useFactory: (clients: McpClientSwitch, products: ProductMcpContentSwitch) => new McpContentAccess(clients, products), inject: [McpClientSwitch, ProductMcpContentSwitch] },
+    { provide: McpContentAccess, useFactory: (clients: McpClientSwitch, products: ProductMcpContentSwitch) => new McpContentAccess(clients, products, new NestAppLogger(McpContentAccess.name)), inject: [McpClientSwitch, ProductMcpContentSwitch] },
     {
       provide: TICKET_FACTS_READER,
       useFactory: (
