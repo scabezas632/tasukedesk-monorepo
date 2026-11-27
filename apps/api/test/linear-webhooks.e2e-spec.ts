@@ -124,6 +124,32 @@ describe('Linear webhooks: POST /v1/integrations/linear/webhooks', () => {
     expect(await runner.runDue()).toBe(0);
   });
 
+  it('keeps a delivery whose id Linear spelled in mixed case under one lower-case id, which its task finds and processes', async () => {
+    const deliveryId = randomUUID();
+    const mixed = [...deliveryId].map((char, index) => (index % 2 === 0 ? char.toUpperCase() : char)).join('');
+    await deliver(comment(), { deliveryId: mixed }).expect(200);
+
+    expect(await deliveries()).toEqual([expect.objectContaining({ deliveryId })]);
+    expect(await webhookTasks()).toEqual([expect.objectContaining({ payload: { deliveryId }, dedupeKey: `linear-webhook:${deliveryId}` })]);
+    expect(await runner.runDue()).toBe(1);
+    expect((await deliveries())[0]?.['processedAt']).toEqual(clock.now());
+
+    await deliver(comment(), { deliveryId: deliveryId.toUpperCase() }).expect(200);
+    expect(await deliveries()).toHaveLength(1);
+  });
+
+  it('schedules the work of a delivery recorded without its task again when Linear retries it', async () => {
+    const deliveryId = randomUUID();
+    await deliver(comment(), { deliveryId }).expect(200);
+    await db().collection('scheduled_tasks').deleteMany({ type: 'linear.process-webhook' }); // the task was lost
+
+    await deliver(comment(), { deliveryId }).expect(200);
+
+    expect(await webhookTasks()).toEqual([expect.objectContaining({ status: 'PENDING', payload: { deliveryId } })]);
+    expect(await runner.runDue()).toBe(1);
+    expect((await deliveries())[0]?.['event']).toBeUndefined();
+  });
+
   it('rejects a delivery with a bad signature, another secret or tampered bytes, keeping nothing', async () => {
     expectRejected(await deliver(comment(), { secret: 'another-secret' }));
     expectRejected(await deliver(comment(), { tamper: true }));

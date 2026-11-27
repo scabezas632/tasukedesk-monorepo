@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { linearWebhookDeliveryOf, linearWebhookEventSchema } from '../linear-webhook.schemas.js';
+import { linearDeliveryIdSchema, linearWebhookDeliveryOf, linearWebhookEventSchema } from '../linear-webhook.schemas.js';
 
 const ORGANIZATION = '8f3c1c1e-0d5b-4c43-9a4e-6f1f2c3d4e5f';
 const DELIVERY = '3f1e4d2c-6b7a-4c8d-9e0f-1a2b3c4d5e6f';
@@ -69,6 +69,14 @@ describe('linearWebhookDeliveryOf', () => {
     expect(read).toMatchObject({ kind: 'DELIVERY', delivery: { actorId: null, event: { issueId: null, userId: null, userEmail: null } } });
   });
 
+  it.each([
+    ['no e-mail', { id: USER, name: 'Grace Hopper' }],
+    ['a null e-mail', { id: USER, name: 'Grace Hopper', email: null }],
+  ])('reads a comment whose user has %s, with no e-mail to map (the author is then mapped without it)', (_, user) => {
+    const read = deliveryOf(entity('Comment', { ...commentData, user }));
+    expect(read).toMatchObject({ kind: 'DELIVERY', delivery: { event: { kind: 'COMMENT', commentId: commentData.id, userId: USER, userEmail: null } } });
+  });
+
   it('reads an issue: its ids and the type of its workflow state', () => {
     expect(deliveryOf(entity('Issue', issueData, { action: 'update', updatedFrom: { stateId: 'old' } }))).toMatchObject({
       kind: 'DELIVERY',
@@ -109,5 +117,23 @@ describe('linearWebhookEventSchema (what a stored delivery holds)', () => {
     expect(linearWebhookEventSchema.safeParse({ kind: 'APP_REVOKED' }).success).toBe(true);
     expect(linearWebhookEventSchema.safeParse({ kind: 'APP_REVOKED', extra: 1 }).success).toBe(false);
     expect(linearWebhookEventSchema.safeParse({ kind: 'PROJECT' }).success).toBe(false);
+  });
+});
+
+describe('linearDeliveryIdSchema (the `Linear-Delivery` header, the key of the inbox)', () => {
+  it('takes a UUID v4 in any letter case and answers it in lower case, the one spelling the inbox and its task use', () => {
+    expect(linearDeliveryIdSchema.parse(DELIVERY)).toBe(DELIVERY);
+    expect(linearDeliveryIdSchema.parse(DELIVERY.toUpperCase())).toBe(DELIVERY);
+    expect(linearDeliveryIdSchema.parse('3F1E4d2c-6B7a-4c8d-9E0f-1a2b3c4d5e6f')).toBe(DELIVERY);
+  });
+
+  it.each([
+    ['a UUID of another version (v7)', '0190a3b4-5c6d-7e8f-9a0b-1c2d3e4f5a6b'],
+    ['a UUID with a wrong variant', '3f1e4d2c-6b7a-4c8d-1e0f-1a2b3c4d5e6f'],
+    ['text', 'delivery-1'],
+    ['a UUID with more around it', `${DELIVERY} OR 1=1`],
+    ['nothing', ''],
+  ])('refuses %s', (_, value) => {
+    expect(linearDeliveryIdSchema.safeParse(value).success).toBe(false);
   });
 });

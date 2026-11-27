@@ -534,7 +534,7 @@ export class InMemoryLinearWebhookDeliveries implements LinearWebhookDeliveries 
   record(delivery: { readonly deliveryId: string; readonly workspaceId: string; readonly receivedAt: Date; readonly event: LinearWebhookEvent }): Promise<void> {
     const key = this.keyOf(delivery.deliveryId);
     if (this.rows.has(key)) return Promise.reject(new Error('E11000 duplicate key: linear_webhook_deliveries'));
-    this.rows.set(key, { ...delivery, deliveryId: delivery.deliveryId.toLowerCase() });
+    this.rows.set(key, { ...delivery });
     return Promise.resolve();
   }
 
@@ -552,6 +552,6 @@ export class InMemoryLinearWebhookDeliveries implements LinearWebhookDeliveries 
   }
 
   private keyOf(deliveryId: string): string {
-    return `${testTenants.current()}:${deliveryId.toLowerCase()}`;
+    return `${testTenants.current()}:${deliveryId}`;
   }
 }

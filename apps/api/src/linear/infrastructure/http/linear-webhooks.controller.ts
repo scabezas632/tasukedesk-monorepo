@@ -1,11 +1,12 @@
-import { Controller, Inject, NotFoundException, Post, Req, Res } from '@nestjs/common';
+import { Controller, Inject, NotFoundException, Optional, Post, Req, Res } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import type { AppLogger } from '../../../shared/application/app-logger.js';
 import { DomainProblemException } from '../../../shared/infrastructure/http/problem-exceptions.js';
 import { NestAppLogger } from '../../../shared/infrastructure/nest-app-logger.js';
 import { LinearWebhookRejectedError, LinearWebhookTooLargeError } from '../../domain/linear.errors.js';
-import { LINEAR_WEBHOOK_GATE } from '../../linear.tokens.js';
-import type { LinearWebhookGate } from '../webhooks/linear-webhook-gate.js';
+import { LINEAR_WEBHOOK_GATE, LINEAR_WEBHOOKS_LOGGER } from '../../linear.tokens.js';
+import type { LinearWebhookDecision, LinearWebhookGate } from '../webhooks/linear-webhook-gate.js';
+import { linearDeliveryIdSchema } from '../webhooks/linear-webhook.schemas.js';
 import type { RequestWithLinearRawBody } from '../webhooks/linear-webhook-raw-body.js';
 
 /** The part of the response the controller writes on success. */
@@ -27,14 +28,23 @@ const header = (request: RequestWithLinearRawBody, name: string): string | undef
 @ApiExcludeController()
 @Controller({ path: 'integrations/linear/webhooks', version: '1' })
 export class LinearWebhooksController {
-  constructor(@Inject(LINEAR_WEBHOOK_GATE) private readonly gate: LinearWebhookGate) {}
+  private readonly logger: AppLogger;
 
-  private readonly logger: AppLogger = new NestAppLogger('LinearWebhooks');
+  constructor(
+    @Inject(LINEAR_WEBHOOK_GATE) private readonly gate: Pick<LinearWebhookGate, 'admit'>,
+    /** Not provided in the app (Nest's logger then); a test passes its fake. */
+    @Optional() @Inject(LINEAR_WEBHOOKS_LOGGER) logger?: AppLogger,
+  ) {
+    this.logger = logger ?? new NestAppLogger('LinearWebhooks');
+  }
 
   @Post()
   async receive(@Req() request: RequestWithLinearRawBody, @Res() response: EmptyReply): Promise<void> {
-    const decision = await this.gate.admit({ rawBody: request.linearRawBody, signature: header(request, 'linear-signature'), deliveryId: header(request, 'linear-delivery') }).catch((error: unknown) => {
-      this.logger.error('linear_webhook_failed', { errorName: error instanceof Error ? error.name : 'Unknown' });
+    const deliveryId = header(request, 'linear-delivery');
+    const decision = await this.gate.admit({ rawBody: request.linearRawBody, signature: header(request, 'linear-signature'), deliveryId }).catch((error: unknown) => {
+      // The delivery id ties the 500 to the delivery Linear will retry; only a valid one is logged, never other text of the header.
+      const valid = linearDeliveryIdSchema.safeParse(deliveryId);
+      this.logger.error('linear_webhook_failed', { errorName: error instanceof Error ? error.name : 'Unknown', ...(valid.success ? { deliveryId: valid.data } : {}) });
       throw error;
     });
     switch (decision.kind) {
@@ -47,6 +57,13 @@ export class LinearWebhooksController {
       case 'answered':
         response.status(200).end();
         return;
+      default:
+        // A new kind of decision must be answered here: with `@Res()` a case that falls through would leave Linear's request hanging.
+        return unanswered(decision);
     }
   }
+}
+
+function unanswered(decision: never): never {
+  throw new Error(`Unanswered Linear webhook decision ${(decision as LinearWebhookDecision).kind}`);
 }

@@ -33,19 +33,17 @@ export const LinearWebhookDeliverySchema = new Schema<LinearWebhookDeliveryDoc>(
   },
   { collection: LINEAR_WEBHOOK_DELIVERIES_COLLECTION, versionKey: false, timestamps: false, minimize: false },
 );
-// The unique key is what makes a delivery Linear sends again (its retries) a no-op.
+// One record per organization and delivery. A retry of Linear is found by the caller's lookup first; the index only refuses (throws on) the loser of two
+// copies racing each other, whose request then fails for Linear to retry. It never makes a second record a silent no-op.
 LinearWebhookDeliverySchema.index({ tenantId: 1, deliveryId: 1 }, { unique: true, name: 'linear_webhook_deliveries_one_per_delivery' });
 LinearWebhookDeliverySchema.index({ receivedAt: 1 }, { expireAfterSeconds: LINEAR_WEBHOOK_DELIVERY_RETENTION_SECONDS });
-
-/** The delivery id as stored: the header's UUID in lower case, so a retry spelled in another case is the same delivery. */
-const keyOf = (deliveryId: string): string => deliveryId.toLowerCase();
 
 /** `LinearWebhookDeliveries` behind the tenant chokepoint. */
 export class MongoLinearWebhookDeliveries implements LinearWebhookDeliveries {
   constructor(private readonly deliveries: TenantScopedCollection<LinearWebhookDeliveryDoc>) {}
 
   async find(deliveryId: string): Promise<Option<LinearWebhookDeliveryRecord>> {
-    const doc = await this.deliveries.findOne({ deliveryId: keyOf(deliveryId) });
+    const doc = await this.deliveries.findOne({ deliveryId });
     if (doc === null) return None;
     let event: LinearWebhookEvent | null = null;
     if (doc.event !== undefined && doc.event !== null) {
@@ -57,10 +55,10 @@ export class MongoLinearWebhookDeliveries implements LinearWebhookDeliveries {
   }
 
   async record(delivery: { readonly deliveryId: string; readonly workspaceId: string; readonly receivedAt: Date; readonly event: LinearWebhookEvent }): Promise<void> {
-    await this.deliveries.create([{ deliveryId: keyOf(delivery.deliveryId), workspaceId: delivery.workspaceId, receivedAt: delivery.receivedAt, event: delivery.event }]);
+    await this.deliveries.create([{ deliveryId: delivery.deliveryId, workspaceId: delivery.workspaceId, receivedAt: delivery.receivedAt, event: delivery.event }]);
   }
 
   async markProcessed(deliveryId: string, at: Date): Promise<void> {
-    await this.deliveries.updateOne({ deliveryId: keyOf(deliveryId) }, { $set: { processedAt: at }, $unset: { event: '' } });
+    await this.deliveries.updateOne({ deliveryId }, { $set: { processedAt: at }, $unset: { event: '' } });
   }
 }

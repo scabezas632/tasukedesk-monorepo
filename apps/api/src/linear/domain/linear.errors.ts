@@ -155,7 +155,10 @@ export class LinearWorkspaceTakenError extends DomainError {
   }
 }
 
-/** ADR-0124 §7: a delivery to the Linear webhook route without a valid signature, a delivery id, or inside the replay window. Its answer says nothing more. */
+/**
+ * ADR-0124 §7: a delivery to the Linear webhook route that is refused (401): its signature is missing or wrong, its `Linear-Delivery` is missing or no UUID
+ * v4, or its `webhookTimestamp` is OUTSIDE the replay window (more than a minute from now: a replay). Its answer says nothing more.
+ */
 export class LinearWebhookRejectedError extends DomainError {
   readonly code = 'LINEAR_WEBHOOK_REJECTED';
   constructor() {

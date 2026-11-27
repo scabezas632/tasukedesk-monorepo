@@ -11,8 +11,8 @@ import type { LinearWebhookDeliveries } from './ports/linear-webhook-deliveries.
 
 /** The task that processes one accepted delivery (ADR-0124 §7): the webhook is answered at once, its work runs after, retried by the scheduler. */
 export const PROCESS_LINEAR_WEBHOOK_TASK = 'linear.process-webhook';
-/** One task per delivery, whatever schedules it. */
-export const linearWebhookTaskKeyOf = (deliveryId: string): string => `linear-webhook:${deliveryId.toLowerCase()}`;
+/** One task per delivery, whatever schedules it. `deliveryId` is the canonical (lower-case) id the gate answers. */
+export const linearWebhookTaskKeyOf = (deliveryId: string): string => `linear-webhook:${deliveryId}`;
 
 export type LinearWebhookAcceptance = 'ACCEPTED' | 'DUPLICATE' | 'IGNORED';
 type IgnoredReason = 'NOT_CONNECTED' | 'OWN_CHANGE' | 'REVOKED';
@@ -41,7 +41,8 @@ function ownChange(connection: LinearConnection, delivery: LinearWebhookDelivery
 /**
  * ADR-0124 §7, the inbox of Linear's webhooks, in the organization the workspace resolved to: a verified delivery of the CONNECTED workspace is recorded once
  * (idempotent by `Linear-Delivery`) and one `linear.process-webhook` task is scheduled in the same unit of work; the caller answers Linear at once. A
- * delivery already recorded is a duplicate and does nothing. One of no connection (or another workspace), one the app itself made, or anything but the
+ * delivery already recorded is a duplicate; while its work is not done (its event still kept) its task is scheduled again under the same dedupe key, a
+ * no-op while that task is pending or running, so a delivery recorded without a task recovers on Linear's next retry. One of no connection (or another workspace), one the app itself made, or anything but the
  * revocation of the app while the connection is REVOKED is ignored: answered, never recorded. Logged with ids and closed codes only: never a comment's body
  * nor its author.
  */
@@ -57,14 +58,25 @@ export class AcceptLinearWebhook {
     if (connection.status === 'REVOKED' && delivery.event.kind !== 'APP_REVOKED') return this.ignored(delivery, 'REVOKED');
 
     const now = this.deps.clock.now();
+    // `deliveryId` is canonical (lower case, `linearDeliveryIdSchema`): the lookup, the record, the payload and the dedupe key all use this one value.
+    const { deliveryId } = delivery;
     const accepted = await this.deps.unitOfWork.run(async () => {
       // Looked up first: Linear's retries come minutes apart, so only two copies racing reach the unique index, and the loser fails for Linear to retry.
-      if ((await this.deps.deliveries.find(delivery.deliveryId)).isSome()) return Ok<LinearWebhookAcceptance>('DUPLICATE');
-      await this.deps.deliveries.record({ deliveryId: delivery.deliveryId, workspaceId: delivery.workspaceId, receivedAt: now, event: delivery.event });
-      await this.deps.scheduler.schedule({ type: PROCESS_LINEAR_WEBHOOK_TASK, payload: { deliveryId: delivery.deliveryId.toLowerCase() }, runAt: now, dedupeKey: linearWebhookTaskKeyOf(delivery.deliveryId) });
+      const recorded = await this.deps.deliveries.find(deliveryId);
+      if (recorded.isSome()) {
+        if (recorded.unwrap().event !== null) await this.schedule(deliveryId, now); // its work is not done: make sure a task drives it
+        return Ok<LinearWebhookAcceptance>('DUPLICATE');
+      }
+      await this.deps.deliveries.record({ deliveryId, workspaceId: delivery.workspaceId, receivedAt: now, event: delivery.event });
+      await this.schedule(deliveryId, now);
       return Ok<LinearWebhookAcceptance>('ACCEPTED');
     });
     return accepted.unwrap();
+  }
+
+  /** Under the delivery's dedupe key: scheduling again while its task is pending or running changes nothing. */
+  private async schedule(deliveryId: string, now: Date): Promise<void> {
+    await this.deps.scheduler.schedule({ type: PROCESS_LINEAR_WEBHOOK_TASK, payload: { deliveryId }, runAt: now, dedupeKey: linearWebhookTaskKeyOf(deliveryId) });
   }
 
   private ignored(delivery: LinearWebhookDelivery, reason: IgnoredReason): LinearWebhookAcceptance {

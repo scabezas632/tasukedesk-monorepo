@@ -75,6 +75,17 @@ describe('LinearWebhookGate', () => {
     expect(accepted).toEqual([expect.objectContaining({ deliveryId: DELIVERY, workspaceId: WORKSPACE, actorId: 'grace', event: expect.objectContaining({ kind: 'COMMENT', commentId: 'c1' }) as unknown })]);
   });
 
+  it('hands the delivery id on in lower case, however Linear spelled it, so the inbox and its task share one key', async () => {
+    expect(await admit(comment(), { deliveryId: '3F1E4D2C-6b7a-4C8D-9e0f-1A2B3C4D5E6F' })).toEqual({ kind: 'answered', outcome: 'ACCEPTED' });
+
+    expect(accepted.map((delivery) => delivery.deliveryId)).toEqual([DELIVERY]);
+  });
+
+  it('fails loud when the body was not read raw (the raw-body middleware is not mounted): a 500 for Linear to retry, never a guess', async () => {
+    await expect(gate().admit({ rawBody: undefined, signature: 'x', deliveryId: DELIVERY })).rejects.toThrow(/useLinearRawBodies/);
+    expect(accepted).toEqual([]);
+  });
+
   it.each(['DUPLICATE', 'IGNORED'] as const)('answers what the inbox decided (%s)', async (outcome) => {
     acceptance = outcome;
     expect(await admit(comment())).toEqual({ kind: 'answered', outcome });

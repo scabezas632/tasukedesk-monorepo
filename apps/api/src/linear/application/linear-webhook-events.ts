@@ -38,7 +38,7 @@ export type LinearWebhookKind = LinearWebhookEvent['kind'];
 
 /** One verified delivery of a webhook, as the acceptance reads it. */
 export interface LinearWebhookDelivery {
-  /** `Linear-Delivery`: a UUID v4 that identifies the delivery, the same on Linear's retries. */
+  /** `Linear-Delivery`: a UUID v4 that identifies the delivery, the same on Linear's retries; always in lower case (normalised once, at the gate). */
   readonly deliveryId: string;
   /** Linear's `organizationId`: the workspace the webhook belongs to. */
   readonly workspaceId: string;

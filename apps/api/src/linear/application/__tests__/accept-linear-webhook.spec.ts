@@ -12,6 +12,7 @@ import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
 import { LinearConnection } from '../../domain/linear-connection.js';
 import { AcceptLinearWebhook, linearWebhookTaskKeyOf, PROCESS_LINEAR_WEBHOOK_TASK } from '../accept-linear-webhook.js';
 import type { LinearCommentChange, LinearWebhookDelivery } from '../linear-webhook-events.js';
+import type { LinearWebhookDeliveries } from '../ports/linear-webhook-deliveries.js';
 
 const APP = 'app-user-1';
 const WORKSPACE = 'org-1';
@@ -59,14 +60,44 @@ describe('AcceptLinearWebhook', () => {
     expect(PROCESS_LINEAR_WEBHOOK_TASK).toBe('linear.process-webhook');
   });
 
-  it('answers a delivery Linear sends again as a duplicate and does nothing more', async () => {
+  it('answers a delivery Linear sends again as a duplicate and does nothing more while its task is there', async () => {
     await connect();
     await accept.execute({ actor, delivery: delivery() });
 
-    expect(await accept.execute({ actor, delivery: delivery({ deliveryId: DELIVERY.toUpperCase() }) })).toBe('DUPLICATE');
+    expect(await accept.execute({ actor, delivery: delivery() })).toBe('DUPLICATE');
 
     expect(deliveries.all()).toHaveLength(1);
     expect(scheduler.tasks).toHaveLength(1);
+  });
+
+  it('schedules the task again for a delivery recorded whose work is not done and that has no task: the inbox recovers itself, with the same key', async () => {
+    await connect();
+    await deliveries.record({ deliveryId: DELIVERY, workspaceId: WORKSPACE, receivedAt: clock.now(), event: COMMENT }); // its task was lost
+
+    expect(await accept.execute({ actor, delivery: delivery() })).toBe('DUPLICATE');
+
+    expect(scheduler.tasks).toEqual([expect.objectContaining({ type: PROCESS_LINEAR_WEBHOOK_TASK, payload: { deliveryId: DELIVERY }, dedupeKey: linearWebhookTaskKeyOf(DELIVERY) })]);
+    expect(deliveries.all()).toHaveLength(1);
+  });
+
+  it('schedules nothing for a duplicate of a delivery already processed', async () => {
+    await connect();
+    await accept.execute({ actor, delivery: delivery() });
+    scheduler.complete(linearWebhookTaskKeyOf(DELIVERY));
+    await (deliveries as LinearWebhookDeliveries).markProcessed(DELIVERY, clock.now());
+
+    expect(await accept.execute({ actor, delivery: delivery() })).toBe('DUPLICATE');
+
+    expect(scheduler.tasks).toEqual([]);
+  });
+
+  it('lets a failed record propagate (the loser of two racing copies, for Linear to retry) and schedules nothing', async () => {
+    await connect();
+    deliveries.record = () => Promise.reject(new Error('E11000 duplicate key: linear_webhook_deliveries'));
+
+    await expect(accept.execute({ actor, delivery: delivery() })).rejects.toThrow(/E11000/);
+
+    expect(scheduler.tasks).toEqual([]);
   });
 
   it.each([

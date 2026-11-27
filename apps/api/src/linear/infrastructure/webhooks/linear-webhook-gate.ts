@@ -1,10 +1,10 @@
 import type { AppLogger } from '../../../shared/application/app-logger.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
-import type { RawBody } from '../../../mcp/infrastructure/http/mcp-raw-body.js';
 import type { AcceptLinearWebhook, LinearWebhookAcceptance } from '../../application/accept-linear-webhook.js';
 import type { LinearWorkspaceTenants } from '../../application/ports/linear-workspace-tenants.js';
 import { verifyLinearSignature, withinLinearWebhookWindow } from './linear-signature.js';
+import type { LinearRawBody } from './linear-webhook-raw-body.js';
 import { linearDeliveryIdSchema, linearWebhookDeliveryOf } from './linear-webhook.schemas.js';
 
 /** Why a delivery was rejected (401), for the log only: the answer names none. */
@@ -32,7 +32,7 @@ export interface LinearWebhookGateDeps {
 }
 
 export interface LinearWebhookRequest {
-  readonly rawBody: RawBody | undefined;
+  readonly rawBody: LinearRawBody | undefined;
   /** `Linear-Signature`. */
   readonly signature: string | undefined;
   /** `Linear-Delivery`. */

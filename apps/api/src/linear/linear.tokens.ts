@@ -28,5 +28,7 @@ export const LINEAR_WORKSPACE_TENANTS = Symbol('LinearWorkspaceTenants');
 export const LINEAR_WEBHOOK_DELIVERIES = Symbol('LinearWebhookDeliveries');
 /** `LinearWebhookGate`: the checks of a delivery before the inbox (ADR-0124 §7). */
 export const LINEAR_WEBHOOK_GATE = Symbol('LinearWebhookGate');
+/** An `AppLogger` for `LinearWebhooksController`, optional: not provided in the app, where it logs through Nest's logger. */
+export const LINEAR_WEBHOOKS_LOGGER = Symbol('LinearWebhooksLogger');
 /** `LinearWebhookTaskHandler`: runs `linear.process-webhook`, the work of one accepted delivery (ADR-0124 §7); plural as its siblings' tokens. */
 export const LINEAR_WEBHOOK_TASKS = Symbol('LinearWebhookTaskHandler');

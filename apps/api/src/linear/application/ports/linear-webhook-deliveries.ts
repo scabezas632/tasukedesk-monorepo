@@ -15,7 +15,7 @@ export interface LinearWebhookDeliveryRecord {
 
 /**
  * ADR-0124 §7, the inbox of Linear's webhooks: one record per (organization, `Linear-Delivery`), kept `LINEAR_WEBHOOK_DELIVERY_RETENTION_SECONDS`. Always in
- * the organization of the context.
+ * the organization of the context. Every `deliveryId` is the canonical lower-case id (`LinearWebhookDelivery.deliveryId`); stores compare it as given.
  */
 export interface LinearWebhookDeliveries {
   find(deliveryId: string): Promise<Option<LinearWebhookDeliveryRecord>>;

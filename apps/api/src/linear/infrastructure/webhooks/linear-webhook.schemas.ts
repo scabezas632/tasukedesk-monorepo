@@ -7,7 +7,10 @@ import type { LinearWebhookDelivery, LinearWebhookEvent } from '../../applicatio
  * Linear sends is dropped by the parse, so it is never stored.
  */
 
-/** Linear ids are UUIDs; a bound that refuses anything else keeps text out of the stores and the logs (as `linear-connection.ts`). */
+/**
+ * A Linear id. Linear's entity ids are UUIDs, but this does not check that they are: it bounds them to 1-64 letters, digits and hyphens (as
+ * `linear-connection.ts`), which keeps free text out of the stores and the logs. Nothing downstream may rely on an id being a UUID.
+ */
 const linearId = z.string().regex(/^[A-Za-z0-9-]{1,64}$/);
 const action = z.enum(['create', 'update', 'remove']);
 
@@ -34,7 +37,8 @@ const commentDataSchema = z.object({
   body: z.string(),
   issueId: linearId.nullish(),
   userId: linearId.nullish(),
-  user: z.object({ id: linearId, email: z.string().max(320) }).nullish(),
+  /** The author, when a user wrote it. Linear may send it without an e-mail: the comment still counts, its author is then mapped without one (T6). */
+  user: z.object({ id: linearId, email: z.string().max(320).nullish() }).nullish(),
 });
 
 /** What a parsed delivery is: one Tasuke takes, a valid one of a kind it does not take, or one it cannot read. */
@@ -59,12 +63,12 @@ function eventOf(envelope: z.infer<typeof envelopeSchema>): LinearWebhookEvent |
     if (!comment.success) return undefined;
     const { id, body, issueId, userId, user } = comment.data;
     const author = userId ?? null;
-    return { kind: 'COMMENT', action: changed.data, commentId: id, issueId: issueId ?? null, body, userId: author, userEmail: user !== null && user !== undefined && user.id === author ? user.email : null };
+    return { kind: 'COMMENT', action: changed.data, commentId: id, issueId: issueId ?? null, body, userId: author, userEmail: user !== null && user !== undefined && user.id === author ? (user.email ?? null) : null };
   }
   return undefined;
 }
 
-/** Reads a delivery whose signature was already verified: `body` is the parsed JSON, `deliveryId` the `Linear-Delivery` header (checked by the caller). */
+/** Reads a delivery whose signature was already verified: `body` is the parsed JSON, `deliveryId` the `Linear-Delivery` id as `linearDeliveryIdSchema` answered it. */
 export function linearWebhookDeliveryOf(body: unknown, deliveryId: string): LinearWebhookReading {
   const parsed = envelopeSchema.safeParse(body);
   if (!parsed.success) return { kind: 'UNREADABLE' };
@@ -78,8 +82,14 @@ export function linearWebhookDeliveryOf(body: unknown, deliveryId: string): Line
   };
 }
 
-/** `Linear-Delivery`: a UUID v4 (linear.app/developers/webhooks), any letter case. */
-export const linearDeliveryIdSchema = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+/**
+ * `Linear-Delivery`: a UUID v4 (linear.app/developers/webhooks), any letter case, answered in lower case. This is the one place the id is normalised: the
+ * inbox lookup, its record, the task's payload and its dedupe key all use the value it answers, so a retry spelled in another case is the same delivery.
+ */
+export const linearDeliveryIdSchema = z
+  .string()
+  .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i)
+  .transform((id) => id.toLowerCase());
 
 /** A stored delivery's event (`linear_webhook_deliveries.event`): exactly a `LinearWebhookEvent`, so a corrupt row is refused, never handed on. */
 export const linearWebhookEventSchema = z.discriminatedUnion('kind', [
