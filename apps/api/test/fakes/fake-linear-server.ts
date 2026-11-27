@@ -2,7 +2,7 @@
  * A fake of the Linear endpoints the integration uses (ADR-0124 §1, §6): the token endpoint (code exchange with PKCE, rotating refresh), the revocation
  * endpoint, and the GraphQL queries of the app actor and the workspace, and of its teams, a team's projects and a team's workflow states (paginated with
  * `first`/`after` and `pageInfo`, as Linear's connections are), and the issue mutations of ADR-0124 §2 (`issueCreate` with a client-chosen id, an issue by id,
- * `attachmentCreate` kept once per issue and URL). No real Linear endpoint is ever called by the tests. Node built-ins only.
+ * `attachmentCreate` kept once per issue and URL) and the comments of ADR-0124 §4 (`commentCreate` with a client-chosen id, a comment by id). No real Linear endpoint is ever called by the tests. Node built-ins only.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -66,6 +66,14 @@ export interface FakeLinearAttachment {
   readonly subtitle: string | undefined;
 }
 
+/** A comment created in the fake, as `commentCreate` received it. */
+export interface FakeLinearComment {
+  readonly id: string;
+  readonly issueId: string;
+  readonly body: string;
+  readonly createAsUser: string | undefined;
+}
+
 interface GraphqlRequest {
   readonly query?: string;
   readonly variables?: {
@@ -110,6 +118,10 @@ export class FakeLinear {
   readonly attachments: FakeLinearAttachment[] = [];
   /** While set, the next `issueCreate` creates the issue and then answers this status instead (Linear's answer lost on the way back). */
   loseNextIssueCreateAnswer: number | undefined;
+  /** The comments created, in order. */
+  readonly comments: FakeLinearComment[] = [];
+  /** While set, the next `commentCreate` creates the comment and then answers this status instead (Linear's answer lost on the way back). */
+  loseNextCommentCreateAnswer: number | undefined;
 
   constructor(private readonly options: FakeLinearOptions) {}
 
@@ -176,6 +188,11 @@ export class FakeLinear {
         this.loseNextIssueCreateAnswer = undefined;
         return this.json(response, status, {});
       }
+      if (/^\s*mutation\s+TasukeCommentCreate\b/.test(parsed.query ?? '') && this.loseNextCommentCreateAnswer !== undefined) {
+        const status = this.loseNextCommentCreateAnswer;
+        this.loseNextCommentCreateAnswer = undefined;
+        return this.json(response, status, {});
+      }
       return this.json(response, 200, answer);
     }
     return this.json(response, 404, {});
@@ -217,6 +234,10 @@ export class FakeLinear {
         return this.createIssue(variables.input ?? {});
       case 'TasukeAttachmentCreate':
         return this.createAttachment(variables.input ?? {});
+      case 'TasukeCommentById':
+        return { data: { comments: { nodes: this.comments.filter((candidate) => candidate.id === variables.id).map(({ id }) => ({ id })) } } };
+      case 'TasukeCommentCreate':
+        return this.createComment(variables.input ?? {});
       default:
         return { data: { viewer: { id: this.appActorId }, organization: this.workspace } };
     }
@@ -242,6 +263,19 @@ export class FakeLinear {
     };
     this.issues.push(issue);
     return { data: { issueCreate: { success: true, issue: { id: issue.id, identifier: issue.identifier, url: issue.url } } } };
+  }
+
+  /**
+   * `commentCreate`: a comment on an issue of the fake, with the id given. ASSUMPTION (Linear does not document it): an id that is taken is refused with a
+   * GraphQL error, as any invalid input is (the same assumption as `issueCreate`).
+   */
+  private createComment(input: Record<string, unknown>): unknown {
+    const id = typeof input['id'] === 'string' ? input['id'] : randomBytes(16).toString('hex');
+    const issueId = textOf(input['issueId']);
+    if (!this.issues.some((issue) => issue.id === issueId) || this.comments.some((existing) => existing.id === id)) return { data: null, errors: [{ message: 'Argument Validation Error', extensions: { code: 'INVALID_INPUT' } }] };
+    const comment: FakeLinearComment = { id, issueId, body: textOf(input['body']), createAsUser: typeof input['createAsUser'] === 'string' ? input['createAsUser'] : undefined };
+    this.comments.push(comment);
+    return { data: { commentCreate: { success: true, comment: { id } } } };
   }
 
   /** `attachmentCreate`: a link on an issue, the one with the same URL updated rather than repeated. */

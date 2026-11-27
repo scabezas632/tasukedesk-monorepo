@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { LinearCommentInput, LinearCommentRef, LinearComments } from '../application/ports/linear-comments.js';
 import type { LinearCall, LinearIssueInput, LinearIssueRef, LinearIssues, LinearLinkInput } from '../application/ports/linear-issues.js';
 import { isAuthenticationRefused, isRateLimited, retryAfterOf } from './linear-oauth.client.js';
 import type { LinearEndpoints } from './linear.config.js';
@@ -16,15 +17,27 @@ const TIMEOUT_MS = 10_000;
  *   page, where `Query.issue(id)` would answer an error.
  * - `attachmentCreate(input: AttachmentCreateInput!)`: «Creates an attachment, or updates the existing attachment with the same URL on the same issue»
  *   (`issueId: String!`, `url: String!`, `title: String!`, `subtitle`), answering `AttachmentPayload { success }`.
+ * - ADR-0124 §4, `CommentCreateInput.id: String`: «The identifier in UUID v4 format. If none is provided, the backend will generate one», like an issue's, so a
+ *   comment is reserved and read back the same way. `issueId`, `body` («The comment's message in Markdown»), `createAsUser` («Display name credited with
+ *   creating the comment. Available only to OAuth applications using actor=app», which the connection is), `doNotSubscribeToIssue` («Skip automatically
+ *   subscribing the author to the issue»). `displayIconUrl` (an avatar URL for `createAsUser`) is left out: Tasuke has no public avatar address to give.
+ *   `commentCreate(input:)` answers `CommentPayload { success, comment: Comment! }`.
+ * - `Query.comments(first, includeArchived, filter: CommentFilter)`, `CommentFilter.id: IDComparator { eq }`: an empty page for an id Linear does not have,
+ *   where `Query.comment(id)` «returns an error if no accessible comment matches».
  */
 const ISSUE_FIELDS = 'id identifier url';
 const ISSUE_BY_ID_QUERY = `query TasukeIssueById($id: ID!) { issues(first: 1, includeArchived: true, filter: { id: { eq: $id } }) { nodes { ${ISSUE_FIELDS} } } }`;
 const ISSUE_CREATE_MUTATION = `mutation TasukeIssueCreate($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { ${ISSUE_FIELDS} } } }`;
+const COMMENT_BY_ID_QUERY = `query TasukeCommentById($id: ID!) { comments(first: 1, includeArchived: true, filter: { id: { eq: $id } }) { nodes { id } } }`;
+const COMMENT_CREATE_MUTATION = `mutation TasukeCommentCreate($input: CommentCreateInput!) { commentCreate(input: $input) { success comment { id } } }`;
 const ATTACHMENT_CREATE_MUTATION = `mutation TasukeAttachmentCreate($input: AttachmentCreateInput!) { attachmentCreate(input: $input) { success } }`;
 
 const issueSchema = z.object({ id: z.string().min(1), identifier: z.string().min(1), url: z.url() });
 const issueByIdSchema = z.object({ data: z.object({ issues: z.object({ nodes: z.array(issueSchema).max(1) }) }) });
 const issueCreateSchema = z.object({ data: z.object({ issueCreate: z.object({ success: z.literal(true), issue: issueSchema }) }) });
+const commentSchema = z.object({ id: z.string().regex(/^[A-Za-z0-9-]{1,64}$/) });
+const commentByIdSchema = z.object({ data: z.object({ comments: z.object({ nodes: z.array(commentSchema).max(1) }) }) });
+const commentCreateSchema = z.object({ data: z.object({ commentCreate: z.object({ success: z.literal(true), comment: commentSchema }) }) });
 const attachmentCreateSchema = z.object({ data: z.object({ attachmentCreate: z.object({ success: z.literal(true) }) }) });
 /** A GraphQL `errors` member with at least one error: beside `data` too, the answer is not read as whole. */
 const withErrorsSchema = z.object({ errors: z.array(z.unknown()).min(1) });
@@ -33,12 +46,12 @@ const withErrorsSchema = z.object({ errors: z.array(z.unknown()).min(1) });
 const UNREADABLE: unique symbol = Symbol('unreadable');
 
 /**
- * `LinearIssues` over Linear's GraphQL API (ADR-0124 §2), with the bearer access token of the organization's connection. A 401/403, or an authentication
+ * `LinearIssues` and `LinearComments` over Linear's GraphQL API (ADR-0124 §2, §4), with the bearer access token of the organization's connection. A 401/403, or an authentication
  * error in the GraphQL errors whatever the status, is `REJECTED`; a 429 or a
  * `RATELIMITED` error is `RATE_LIMITED` (with `Retry-After`); a 5xx, a timeout, no answer or a 200 whose body cannot be read is `UNAVAILABLE`; a GraphQL
  * error (even beside data), `success: false` or a shape it does not read is `UNEXPECTED`. Nothing is logged: the requests carry a token and people's text.
  */
-export class LinearGraphqlIssues implements LinearIssues {
+export class LinearGraphqlIssues implements LinearIssues, LinearComments {
   constructor(
     private readonly config: { readonly endpoints: Pick<LinearEndpoints, 'graphqlUrl'> },
     private readonly fetchImpl: typeof fetch = fetch,
@@ -60,6 +73,19 @@ export class LinearGraphqlIssues implements LinearIssues {
   async linkUrl(accessToken: string, input: LinearLinkInput, now: Date): Promise<LinearCall<void>> {
     const answer = await this.call(accessToken, now, ATTACHMENT_CREATE_MUTATION, { input: { ...input } }, attachmentCreateSchema);
     return answer.kind === 'OK' ? { kind: 'OK', value: undefined } : answer;
+  }
+
+  async findComment(accessToken: string, commentId: string, now: Date): Promise<LinearCall<LinearCommentRef | null>> {
+    const answer = await this.call(accessToken, now, COMMENT_BY_ID_QUERY, { id: commentId }, commentByIdSchema);
+    if (answer.kind !== 'OK') return answer;
+    const [found] = answer.value.data.comments.nodes;
+    return { kind: 'OK', value: found === undefined ? null : { id: found.id } };
+  }
+
+  async createComment(accessToken: string, input: LinearCommentInput, now: Date): Promise<LinearCall<LinearCommentRef>> {
+    const { id, issueId, body, createAsUser } = input;
+    const answer = await this.call(accessToken, now, COMMENT_CREATE_MUTATION, { input: { id, issueId, body, createAsUser, doNotSubscribeToIssue: true } }, commentCreateSchema);
+    return answer.kind === 'OK' ? { kind: 'OK', value: { id: answer.value.data.commentCreate.comment.id } } : answer;
   }
 
   private async call<S extends z.ZodType>(accessToken: string, now: Date, query: string, variables: Record<string, unknown>, schema: S): Promise<LinearCall<z.infer<S>>> {
