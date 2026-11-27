@@ -13,6 +13,7 @@ import type { LinearCommentLinkRepository } from '../../src/linear/domain/linear
 import { LINEAR_CONNECTION_AGGREGATE, LinearConnection } from '../../src/linear/domain/linear-connection.js';
 import type { LinearConnectionSnapshot } from '../../src/linear/domain/linear-connection.js';
 import type { LinearConnectionRepository } from '../../src/linear/domain/linear-connection.repository.js';
+import { isLinearId } from '../../src/linear/domain/linear-ids.js';
 import { LINEAR_PRODUCT_LINK_AGGREGATE, LinearProductLink } from '../../src/linear/domain/linear-product-link.js';
 import type { LinearProductLinkSnapshot } from '../../src/linear/domain/linear-product-link.js';
 import type { LinearProductLinkRepository } from '../../src/linear/domain/linear-product-link.repository.js';
@@ -164,8 +165,8 @@ export class InMemoryLinearTicketIssueRepository implements LinearTicketIssueRep
 export class InMemoryLinearCommentLinkRepository implements LinearCommentLinkRepository {
   private readonly rows = new TenantRows<LinearCommentLinkSnapshot>();
   readonly outbox: DomainEvent[] = [];
-  /** Runs before the next write, once: a test plays a concurrent writer that wins the race. */
-  beforeNextWrite: (() => void) | undefined;
+  /** Runs before the next write, once, and is awaited: a test plays a concurrent writer that wins the race. */
+  beforeNextWrite: (() => void | Promise<void>) | undefined;
 
   findByMessage(messageId: string): Promise<Option<LinearCommentLink>> {
     const id = canonicalUuid(messageId);
@@ -173,22 +174,22 @@ export class InMemoryLinearCommentLinkRepository implements LinearCommentLinkRep
   }
 
   findByLinearComment(linearCommentId: string): Promise<Option<LinearCommentLink>> {
-    const id = /^[A-Za-z0-9-]{1,64}$/.test(linearCommentId) ? linearCommentId.toLowerCase() : undefined;
+    const id = isLinearId(linearCommentId) ? linearCommentId.toLowerCase() : undefined;
     return this.found(id === undefined ? undefined : this.rows.values().find((row) => row.linearCommentId === id));
   }
 
-  save(link: LinearCommentLink): Promise<Result<void, ConcurrencyError>> {
+  async save(link: LinearCommentLink): Promise<Result<void, ConcurrencyError>> {
     const race = this.beforeNextWrite;
     this.beforeNextWrite = undefined;
-    race?.();
+    await race?.();
     const snapshot = link.toSnapshot();
     const stored = this.rows.get(snapshot.id);
     const stale = (stored?.version ?? 0) !== snapshot.version;
     const second = this.rows.values().some((row) => row.id !== snapshot.id && (row.messageId === snapshot.messageId || row.linearCommentId === snapshot.linearCommentId));
-    if (stale || second) return Promise.resolve(Err(new ConcurrencyError(LINEAR_COMMENT_LINK_AGGREGATE, snapshot.id)));
+    if (stale || second) return Err(new ConcurrencyError(LINEAR_COMMENT_LINK_AGGREGATE, snapshot.id));
     this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
     this.outbox.push(...link.pullEvents());
-    return Promise.resolve(Ok(undefined));
+    return Ok(undefined);
   }
 
   /** Every stored link of the current organization, as it is (for tests). */

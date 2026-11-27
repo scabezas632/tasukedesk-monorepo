@@ -7,7 +7,7 @@ import { Err, None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { isLinearId } from '../../domain/linear-ids.js';
-import { LINEAR_COMMENT_LINK_AGGREGATE, LINEAR_COMMENT_LINK_STATUSES, LINEAR_COMMENT_ORIGINS, LINEAR_COMMENT_VISIBILITIES, LinearCommentLink } from '../../domain/linear-comment-link.js';
+import { isStoredLinearCommentId, LINEAR_COMMENT_LINK_AGGREGATE, LINEAR_COMMENT_LINK_STATUSES, LINEAR_COMMENT_ORIGINS, LINEAR_COMMENT_VISIBILITIES, LinearCommentLink } from '../../domain/linear-comment-link.js';
 import type { LinearCommentLinkSnapshot } from '../../domain/linear-comment-link.js';
 import type { LinearCommentLinkRepository } from '../../domain/linear-comment-link.repository.js';
 import { LINEAR_COMMENT_LINK_COMMENT_INDEX_KEY, LINEAR_COMMENT_LINK_MESSAGE_INDEX_KEY } from './linear-comment-link.schema.js';
@@ -19,8 +19,17 @@ function oneOf<T extends string>(doc: LinearCommentLinkDoc, value: string, allow
   return value as T;
 }
 
-const toAggregate = (doc: LinearCommentLinkDoc): LinearCommentLink =>
-  LinearCommentLink.fromSnapshot({
+/** A pair the model could never have written (a posted one without its time, a comment id that is no lowercase UUID v4) is corrupt, never acted on. */
+function checked(doc: LinearCommentLinkDoc): LinearCommentLinkDoc {
+  const corrupt = (what: string) => new Error(`The stored Linear comment link ${fromBinary(doc._id)} is corrupt: ${what}`);
+  if (!isStoredLinearCommentId(doc.linearCommentId)) throw corrupt('a comment id that is no UUID v4');
+  if (doc.status === 'POSTED' && !(doc.postedAt instanceof Date)) throw corrupt('a posted comment without its time');
+  return doc;
+}
+
+const toAggregate = (stored: LinearCommentLinkDoc): LinearCommentLink => {
+  const doc = checked(stored);
+  return LinearCommentLink.fromSnapshot({
     id: fromBinary(doc._id),
     version: doc.version,
     ticketId: fromBinary(doc.ticketId),
@@ -34,6 +43,7 @@ const toAggregate = (doc: LinearCommentLinkDoc): LinearCommentLink =>
     reservedAt: doc.reservedAt,
     postedAt: doc.postedAt,
   });
+};
 
 const toDocument = (s: LinearCommentLinkSnapshot): Omit<LinearCommentLinkDoc, 'version' | 'tenantId'> => ({
   _id: toBinary(s.id),

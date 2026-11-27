@@ -13,7 +13,6 @@ import type { PostLinearComment } from '../../application/post-linear-comment.js
 import type { LinearCommentVisibility } from '../../domain/linear-comment-link.js';
 import type { LinearConnectionRepository } from '../../domain/linear-connection.repository.js';
 import type { LinearProductLinkRepository } from '../../domain/linear-product-link.repository.js';
-import type { LinearTicketIssueRepository } from '../../domain/linear-ticket-issue.repository.js';
 import { LinearClientRejectedError, LinearConnectionRevokedError, LinearNotConnectedError, LinearUnavailableError, LinearUnexpectedResponseError } from '../../domain/linear.errors.js';
 import { rateLimitPause } from './linear-ticket-issue.handlers.js';
 
@@ -36,16 +35,15 @@ export interface LinearMessageEventsHandlerDeps {
   readonly scheduler: Scheduler;
   readonly links: Pick<LinearProductLinkRepository, 'findByProduct'>;
   readonly connections: Pick<LinearConnectionRepository, 'find'>;
-  readonly ticketIssues: Pick<LinearTicketIssueRepository, 'findByTicket'>;
-  /** Whether the task that creates the ticket's issue is still to run (`linear.create-ticket-issue` held). */
-  readonly issueInProgress: (ticketId: string) => Promise<boolean>;
 }
 
 /**
  * ADR-0124 §4: a new message of a ticket of a linked product becomes a comment of its issue. It schedules one task per message inside this consumer's inbox
  * transaction (a redelivered event schedules nothing more, and the dedupe key keeps one per message), only while the product has a link of the workspace
- * connected now (CONNECTED) whose switch for that kind is on, and the ticket has an issue or one on its way. The tasks of one ticket post in the order their
- * events were recorded (`sequence`, by the time-ordered event id). It reads ids only; the task reads the message, and every condition again, when it runs.
+ * connected now (CONNECTED) whose switch for that kind is on. Whether the ticket has an issue is not asked here: the ticket-opened consumer runs apart from
+ * this one and may not have scheduled the issue's task yet, so the task waits for the issue (bounded) instead of the message being dropped. The tasks of one
+ * ticket post in the order their events were recorded (`sequence`, by the time-ordered event id). It reads ids only; the task reads the message, and every
+ * condition again, when it runs.
  */
 export class LinearMessageEventsHandler implements EventHandler {
   /** Part of the inbox key. Never rename it. */
@@ -69,7 +67,6 @@ export class LinearMessageEventsHandler implements EventHandler {
     if (connection.isNone()) return;
     const { status, workspace } = connection.unwrap();
     if (status !== 'CONNECTED' || workspace.id !== settings.workspaceId) return;
-    if ((await this.deps.ticketIssues.findByTicket(ticketId)).isNone() && !(await this.deps.issueInProgress(ticketId))) return;
     await this.deps.scheduler.schedule({
       type: POST_LINEAR_COMMENT_TASK,
       payload: { ticketId, messageId, visibility },
@@ -83,16 +80,35 @@ export class LinearMessageEventsHandler implements EventHandler {
 /** Ids and the kind only: the comment is composed from what the message holds when the task runs (golden rule 7: no text in a task). */
 const payloadSchema = z.strictObject({ ticketId: z.uuid(), messageId: z.uuid(), visibility: z.enum(['PUBLIC', 'INTERNAL']) });
 
-/**
- * Linear that does not answer, or an issue that is not created yet, is tried eight times in about six and a half hours: longer than the issue's own task (six
- * tries in about an hour and a half, plus rate-limit pauses of up to two hours), so a message is not dropped while its issue is still on its way. A wait
- * Linear asks for (429) spends no attempt.
- */
+/** Linear that does not answer is tried eight times in about six and a half hours; a wait Linear asks for (429), or a wait for the issue, spends no attempt. */
 export const LINEAR_COMMENT_RETRY: RetryPolicy = { maxAttempts: 8, delaysMs: [30_000, 120_000, 600_000, 1_800_000, 3_600_000, 7_200_000, 10_800_000] };
 /**
  * The failures after which there is nothing to post to, done for good: the organization's connection is gone, revoked or its OAuth client refused. Any other
  * failure, a new one too, is retried: a comment is never dropped because nobody listed its error.
  */
+/**
+ * How long a comment waits for an issue on its way (pending, or its task still to run), from its first wait: longer than the issue's task can take, six tries
+ * in about an hour and three quarters, each of which may follow a run of rate-limit pauses of up to two hours (about fourteen hours in all).
+ */
+export const LINEAR_COMMENT_ISSUE_WAIT_MAX_MS = 24 * 60 * 60_000;
+/**
+ * How long a comment waits for an issue nothing has asked for yet, from its first wait: the ticket-opened consumer may be behind this one (dispatch lag, a
+ * redelivery). Past it the ticket has no issue (it opened before its product was linked, say) and the message is done for good.
+ */
+export const LINEAR_COMMENT_UNSEEN_ISSUE_WAIT_MAX_MS = 60 * 60_000;
+const ISSUE_WAIT_FIRST_MS = 30_000;
+const ISSUE_WAIT_LONGEST_MS = 15 * 60_000;
+
+/**
+ * A wait for the ticket's issue as a task's outcome: a pause that spends no attempt (the scheduler's `DEFERRED`, whose streak `deferredSince` measures from the
+ * first wait), as long as the waits so far (sooner at first, then every 15 minutes at most); `undefined` once the bound of that kind of wait is reached.
+ */
+function issueWait(issue: 'ON_ITS_WAY' | 'NOT_SEEN', run: ScheduledTaskRun, now: Date): TaskOutcome | undefined {
+  const waited = run.deferredSince === undefined ? 0 : now.getTime() - run.deferredSince.getTime();
+  if (waited >= (issue === 'ON_ITS_WAY' ? LINEAR_COMMENT_ISSUE_WAIT_MAX_MS : LINEAR_COMMENT_UNSEEN_ISSUE_WAIT_MAX_MS)) return undefined;
+  return TaskOutcome.deferred(new Date(now.getTime() + Math.min(Math.max(waited, ISSUE_WAIT_FIRST_MS), ISSUE_WAIT_LONGEST_MS)));
+}
+
 const PERMANENT_FAILURES = [LinearNotConnectedError, LinearConnectionRevokedError, LinearClientRejectedError] as const;
 const isPermanent = (error: unknown): boolean => PERMANENT_FAILURES.some((kind) => error instanceof kind);
 
@@ -104,8 +120,10 @@ export interface LinearCommentTaskHandlerDeps {
 
 /**
  * The scheduler's handler of `linear.post-ticket-comment` (ADR-0124 §4): `PostLinearComment` as the SYSTEM of the task's organization. Posted or nothing to
- * post (a closed reason, logged) is done; an issue not created yet, Linear unavailable, an answer it did not mean or a lost race is retried (the reservation
- * makes a retry find the comment an earlier run posted); a rate limit pauses as the issue's task does. Logs carry ids and closed sets only.
+ * post (a closed reason, logged) is done; an issue not created yet is waited for without spending an attempt, up to its bound (then done, logged); Linear
+ * unavailable, an answer it did not mean or a lost race is retried (the reservation makes a retry find the comment an earlier run posted); a rate limit pauses
+ * as the issue's task does. A rate limit right after a wait for the issue shares that streak's `deferredSince`, so it may spend an attempt sooner: the next
+ * streak starts afresh. Logs carry ids and closed sets only.
  */
 export class LinearCommentTaskHandler implements ScheduledTaskHandler {
   readonly type = POST_LINEAR_COMMENT_TASK;
@@ -120,7 +138,12 @@ export class LinearCommentTaskHandler implements ScheduledTaskHandler {
     const posted = await this.deps.post.execute({ actor: { type: 'SYSTEM', tenantId: run.tenantId, reason: 'linear-comment' }, ticketId, messageId, visibility });
     if (posted.isOk()) {
       const outcome = posted.unwrap();
-      if (outcome.kind === 'WAITING_FOR_ISSUE') return TaskOutcome.retry();
+      if (outcome.kind === 'WAITING_FOR_ISSUE') {
+        const wait = issueWait(outcome.issue, run, this.deps.clock.now());
+        if (wait !== undefined) return wait;
+        this.deps.logger.warn('linear_comment_issue_wait_over', { ticketId, messageId, issue: outcome.issue });
+        return TaskOutcome.completed();
+      }
       if (outcome.kind === 'SKIPPED') this.deps.logger.info('linear_comment_skipped', { ticketId, messageId, reason: outcome.reason });
       return TaskOutcome.completed();
     }

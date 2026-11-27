@@ -336,9 +336,8 @@ class LinearHandlerRegistration implements OnModuleInit {
     },
     {
       provide: LINEAR_MESSAGE_EVENTS,
-      useFactory: (scheduler: Scheduler, links: LinearProductLinkRepository, connections: LinearConnectionRepository, ticketIssues: LinearTicketIssueRepository, lookup: ScheduledTaskLookup) =>
-        new LinearMessageEventsHandler({ scheduler, links, connections, ticketIssues, issueInProgress: (ticketId) => lookup.isHeld(linearIssueTaskKeyOf(ticketId)) }),
-      inject: [SCHEDULER, LINEAR_PRODUCT_LINK_REPOSITORY, LINEAR_CONNECTION_REPOSITORY, LINEAR_TICKET_ISSUE_REPOSITORY, SCHEDULED_TASK_LOOKUP],
+      useFactory: (scheduler: Scheduler, links: LinearProductLinkRepository, connections: LinearConnectionRepository) => new LinearMessageEventsHandler({ scheduler, links, connections }),
+      inject: [SCHEDULER, LINEAR_PRODUCT_LINK_REPOSITORY, LINEAR_CONNECTION_REPOSITORY],
     },
     {
       provide: LINEAR_COMMENT_TASKS,

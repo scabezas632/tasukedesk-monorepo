@@ -46,6 +46,9 @@ export interface LinearTicketSource {
 /** Who wrote a message, as Linear may show it: the requester, an agent, or anybody else (a rule's note, an imported author), whose messages never leave. */
 export type LinearMessageAuthor = 'CUSTOMER' | 'AGENT' | 'OTHER';
 
+/** A message whose author may be named in Linear: the requester's or an agent's. Only these are ever composed as comments. */
+export type LinearSyncedMessage = LinearTicketMessage & { readonly author: Exclude<LinearMessageAuthor, 'OTHER'> };
+
 /**
  * A message of a ticket as it may leave for Linear as a comment (ADR-0124 §4). PERSONAL DATA in `authorName`, `text` and `attachmentNames`: never in a log or
  * a span. The facts the use case decides on are read from the stored message when the task runs, never from the event.
@@ -59,7 +62,10 @@ export interface LinearTicketMessage {
   readonly author: LinearMessageAuthor;
   /** The author's display name (an agent's, the requester's, or the agent who wrote as the requester, ADR-0110 §5); empty when there is none. Never an address. */
   readonly authorName: string;
-  /** Golden rule 4: a PUBLIC message of an agent counts once it reached the customer (SENT); every other message is delivered as it is written. */
+  /**
+   * Golden rule 4: a PUBLIC message of an agent counts once it reached the customer (it was SENT: `ReplyDelivered` fired then, and a later bounce or resend
+   * does not undo that, so it is read from `sentAt`, not from the status of now); every other message is delivered as it is written.
+   */
   readonly delivered: boolean;
   /** The ticket's first public message: the issue's description carries it, or it is older than the issue (ADR-0124 §2). */
   readonly openedTicket: boolean;

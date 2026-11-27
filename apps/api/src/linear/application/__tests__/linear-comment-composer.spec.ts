@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { composeLinearComment, LINEAR_COMMENT_AUTHOR_MAX } from '../linear-comment-composer.js';
-import type { LinearTicketMessage } from '../ports/linear-ticket-source.js';
+import type { LinearSyncedMessage } from '../ports/linear-ticket-source.js';
 
 const EMAIL = 'jane.canary@acme.example.com';
 const URL = 'https://desk.example.com/inbox/t1?product=p1';
 const redact = (text: string): string => text.replaceAll(EMAIL, '[correo del cliente]');
-const message = (override: Partial<LinearTicketMessage> = {}): LinearTicketMessage => ({
+const message = (override: Partial<LinearSyncedMessage> = {}): LinearSyncedMessage => ({
   ticketId: '00000000-0000-7000-8000-0000000000c1',
   messageId: '00000000-0000-7000-8000-0000000000f1',
   productId: '00000000-0000-7000-8000-0000000000a1',
@@ -39,6 +39,13 @@ describe('composeLinearComment', () => {
 
     expect(note.body.split('\n')[0]).toBe('**Nota interna**');
     expect(note.createAsUser).toBe('Ada Lovelace');
+  });
+
+  it('never composes a message of anybody else (a rule, an imported author): it never leaves, so it is never labelled a reply nor credited to an agent', () => {
+    for (const visibility of ['PUBLIC', 'INTERNAL'] as const) {
+      // @ts-expect-error only the requester's and the agents' messages are composed
+      expect(() => composeLinearComment({ message: message({ visibility, author: 'OTHER', authorName: '' }), ticketUrl: URL })).toThrow(/never leaves/);
+    }
   });
 
   it('names the files of the message, each linked to the ticket in the panel, never uploading one', () => {

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
-import { InMemoryLinearConnectionRepository, InMemoryLinearProductLinkRepository, InMemoryLinearTicketIssueRepository } from '../../../../../test/fakes/in-memory-linear.js';
+import { InMemoryLinearConnectionRepository, InMemoryLinearProductLinkRepository } from '../../../../../test/fakes/in-memory-linear.js';
 import { InMemoryScheduler } from '../../../../../test/in-memory/in-memory-scheduler.js';
 import { expectOk } from '../../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
@@ -20,10 +20,9 @@ import type { PostLinearCommentCommand, PostLinearCommentError, PostLinearCommen
 import { LinearConnection } from '../../../domain/linear-connection.js';
 import { LinearProductLink } from '../../../domain/linear-product-link.js';
 import type { LinearContentSwitches } from '../../../domain/linear-product-link.js';
-import { LinearTicketIssue } from '../../../domain/linear-ticket-issue.js';
 import { LinearClientRejectedError, LinearCommentLinkInvalidError, LinearConnectionRevokedError, LinearNotConnectedError, LinearUnavailableError, LinearUnexpectedResponseError } from '../../../domain/linear.errors.js';
-import { LINEAR_RATE_LIMIT_WAIT_MAX_MS } from '../linear-ticket-issue.handlers.js';
-import { LINEAR_COMMENT_RETRY, LinearCommentTaskHandler, LinearMessageEventsHandler, POST_LINEAR_COMMENT_TASK } from '../linear-ticket-comment.handlers.js';
+import { LINEAR_ISSUE_RETRY, LINEAR_RATE_LIMIT_WAIT_MAX_MS } from '../linear-ticket-issue.handlers.js';
+import { LINEAR_COMMENT_ISSUE_WAIT_MAX_MS, LINEAR_COMMENT_RETRY, LINEAR_COMMENT_UNSEEN_ISSUE_WAIT_MAX_MS, LinearCommentTaskHandler, LinearMessageEventsHandler, POST_LINEAR_COMMENT_TASK } from '../linear-ticket-comment.handlers.js';
 
 class SomethingNewError extends DomainError {
   readonly code = 'SOMETHING_NEW';
@@ -58,10 +57,8 @@ describe('LinearMessageEventsHandler (ADR-0124 §4)', () => {
   const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
   let links: InMemoryLinearProductLinkRepository;
   let connections: InMemoryLinearConnectionRepository;
-  let ticketIssues: InMemoryLinearTicketIssueRepository;
   let scheduler: InMemoryScheduler;
-  let issueInProgress: boolean;
-  const handler = () => new LinearMessageEventsHandler({ scheduler, links, connections, ticketIssues, issueInProgress: () => Promise.resolve(issueInProgress) });
+  const handler = () => new LinearMessageEventsHandler({ scheduler, links, connections });
 
   const connect = async (status: 'CONNECTED' | 'REVOKED' = 'CONNECTED'): Promise<void> => {
     const sealed = (value: string) => value as SealedSecret;
@@ -71,23 +68,17 @@ describe('LinearMessageEventsHandler (ADR-0124 §4)', () => {
     if (status === 'REVOKED') connection.markRevoked(contexts.create({ actor: system }));
     expectOk(await connections.save(connection));
   };
-  const link = async (content: LinearContentSwitches = ON): Promise<void> => {
-    const settings = { workspaceId: WORKSPACE, team: { id: 'team-1', name: 'Engineering', key: 'ENG' }, project: null, commentMode: 'INTERNAL_NOTE' as const, content, statusesFromLinear: [], statusesToLinear: [] };
+  const link = async (content: LinearContentSwitches = ON, workspaceId = WORKSPACE): Promise<void> => {
+    const settings = { workspaceId, team: { id: 'team-1', name: 'Engineering', key: 'ENG' }, project: null, commentMode: 'INTERNAL_NOTE' as const, content, statusesFromLinear: [], statusesToLinear: [] };
     expectOk(await links.save(expectOk(LinearProductLink.link(PRODUCT, settings, contexts.create({ actor: system })))));
-  };
-  const issue = async (): Promise<void> => {
-    expectOk(await ticketIssues.save(expectOk(LinearTicketIssue.reserve({ ticketId: TICKET, productId: PRODUCT, linearIssueId: '3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d', target: { workspaceId: WORKSPACE, teamId: 'team-1', projectId: null } }, contexts.create({ actor: system })))));
   };
 
   beforeEach(async () => {
     links = new InMemoryLinearProductLinkRepository();
     connections = new InMemoryLinearConnectionRepository();
-    ticketIssues = new InMemoryLinearTicketIssueRepository();
     scheduler = new InMemoryScheduler(new FakeIdGenerator());
-    issueInProgress = false;
     await connect();
     await link();
-    await issue();
   });
 
   it('consumes the customer messages, the delivered replies and the internal notes, never a reply in its undo window, under a name it keeps', () => {
@@ -127,16 +118,24 @@ describe('LinearMessageEventsHandler (ADR-0124 §4)', () => {
     expect(scheduler.tasks).toEqual([]);
   });
 
-  it('schedules nothing without a link, a connection that is CONNECTED, or an issue (made or on its way)', async () => {
-    const event = envelope('ticketing.customer-message-added', payloads['ticketing.customer-message-added']());
-    ticketIssues = new InMemoryLinearTicketIssueRepository();
-    await handler().handle(event);
-    expect(scheduler.tasks).toEqual([]);
-    issueInProgress = true;
-    await handler().handle(event);
-    expect(scheduler.tasks).toHaveLength(1);
+  it('schedules the task of a ticket that has no issue yet, nor a task to create one: the ticket-opened consumer may not have run yet', async () => {
+    // No issue was ever saved in this suite: the comment task waits for it, bounded, instead of the message being dropped here.
+    await handler().handle(envelope('ticketing.customer-message-added', payloads['ticketing.customer-message-added']()));
 
-    scheduler = new InMemoryScheduler(new FakeIdGenerator());
+    expect(scheduler.tasks).toEqual([expect.objectContaining({ type: POST_LINEAR_COMMENT_TASK, payload: { ticketId: TICKET, messageId: MESSAGE, visibility: 'PUBLIC' } })]);
+  });
+
+  it('schedules nothing while the link is of another workspace than the one connected now', async () => {
+    links = new InMemoryLinearProductLinkRepository();
+    await link(ON, '8f3c1c1e-0d5b-4c43-9a4e-6f1f2c3d4e60');
+
+    await handler().handle(envelope('ticketing.customer-message-added', payloads['ticketing.customer-message-added']()));
+
+    expect(scheduler.tasks).toEqual([]);
+  });
+
+  it('schedules nothing without a link or a connection that is CONNECTED', async () => {
+    const event = envelope('ticketing.customer-message-added', payloads['ticketing.customer-message-added']());
     connections = new InMemoryLinearConnectionRepository();
     await connect('REVOKED');
     await handler().handle(event);
@@ -203,13 +202,35 @@ describe('LinearCommentTaskHandler (ADR-0124 §4)', () => {
     expect(logger.infos).toEqual([{ event: 'linear_comment_skipped', fields: { ticketId: TICKET, messageId: MESSAGE, reason: 'SWITCHED_OFF' } }]);
   });
 
-  it('tries again later while the issue is not created yet, spending an attempt so the wait is bounded by the retry policy', async () => {
-    answer = Ok({ kind: 'WAITING_FOR_ISSUE' });
+  const waitedFor = (minutes: number) => run(undefined, { deferredSince: new Date(AT.getTime() - minutes * 60_000) });
+  const at = (ms: number) => new Date(AT.getTime() + ms);
 
-    expect(await handler().handle(run())).toEqual({ kind: 'RETRY' });
-    const waited = LINEAR_COMMENT_RETRY.delaysMs.slice(0, LINEAR_COMMENT_RETRY.maxAttempts - 1).reduce((sum, delay) => sum + delay, 0);
-    expect(waited).toBeGreaterThanOrEqual(4 * 60 * 60_000); // longer than an issue that waits out its own rate limits (2 h) and retries
-    expect(waited).toBeLessThanOrEqual(12 * 60 * 60_000);
+  it('waits for an issue on its way without spending an attempt, sooner at first and every 15 minutes at most', async () => {
+    answer = Ok({ kind: 'WAITING_FOR_ISSUE', issue: 'ON_ITS_WAY' });
+
+    expect(await handler().handle(run())).toEqual({ kind: 'DEFERRED', until: at(30_000) });
+    expect(await handler().handle(waitedFor(4))).toEqual({ kind: 'DEFERRED', until: at(4 * 60_000) });
+    expect(await handler().handle(waitedFor(10 * 60))).toEqual({ kind: 'DEFERRED', until: at(15 * 60_000) });
+    expect(logger.lines()).toEqual([]);
+  });
+
+  it.each([
+    ['an issue on its way', 'ON_ITS_WAY', LINEAR_COMMENT_ISSUE_WAIT_MAX_MS],
+    ['an issue nothing has asked for yet', 'NOT_SEEN', LINEAR_COMMENT_UNSEEN_ISSUE_WAIT_MAX_MS],
+  ] as const)('stops waiting for %s at its bound, measured from the first wait, and is done logging why', async (_, issue, bound) => {
+    answer = Ok({ kind: 'WAITING_FOR_ISSUE', issue });
+
+    expect(await handler().handle(waitedFor(bound / 60_000 - 1))).toMatchObject({ kind: 'DEFERRED' });
+    expect(await handler().handle(waitedFor(bound / 60_000))).toEqual({ kind: 'COMPLETED' });
+    expect(logger.warnings).toEqual([{ event: 'linear_comment_issue_wait_over', fields: { ticketId: TICKET, messageId: MESSAGE, issue } }]);
+  });
+
+  it('waits longer for an issue on its way than its own task can take, rate limits included, and for an unseen one longer than the opening event takes', () => {
+    const issueTries = LINEAR_ISSUE_RETRY.delaysMs.slice(0, LINEAR_ISSUE_RETRY.maxAttempts - 1).reduce((sum, delay) => sum + delay, 0);
+    // Each attempt of the issue task may follow a full run of rate-limit pauses.
+    expect(LINEAR_COMMENT_ISSUE_WAIT_MAX_MS).toBeGreaterThan(issueTries + LINEAR_ISSUE_RETRY.maxAttempts * LINEAR_RATE_LIMIT_WAIT_MAX_MS);
+    expect(LINEAR_COMMENT_UNSEEN_ISSUE_WAIT_MAX_MS).toBeGreaterThanOrEqual(60 * 60_000);
+    expect(LINEAR_COMMENT_UNSEEN_ISSUE_WAIT_MAX_MS).toBeLessThan(LINEAR_COMMENT_ISSUE_WAIT_MAX_MS);
   });
 
   it('retries while Linear is unavailable, at the time Linear said when it said one, and on an answer it does not read or a lost race', async () => {

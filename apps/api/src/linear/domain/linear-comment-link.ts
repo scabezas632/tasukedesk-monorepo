@@ -47,12 +47,20 @@ export interface LinearCommentLinkReservation {
   readonly linearCommentId: string;
 }
 
+/** What a pending pair is reserved for: the ticket's issue of now and the visibility of the message's event. */
+export interface LinearCommentLinkTarget {
+  readonly linearIssueId: string;
+  readonly visibility: LinearCommentVisibility;
+}
+
 /** `CommentCreateInput.id`: «The identifier in UUID v4 format» (Linear's schema). */
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const commentIdOf = (value: string): string | undefined => {
   const lower = value.toLowerCase();
   return UUID_V4.test(lower) ? lower : undefined;
 };
+/** Whether a value is a comment id as a link keeps it: a UUID v4 in lowercase (a stored one that is not is corrupt). */
+export const isStoredLinearCommentId = (value: string): boolean => UUID_V4.test(value);
 
 /**
  * The pair of a message and its Linear comment (ADR-0124 §4, §5), in its own collection: no message document changes shape. It is unique per message and per
@@ -107,6 +115,30 @@ export class LinearCommentLink extends AggregateRoot<string> {
     return this.state.linearIssueId;
   }
 
+  get visibility(): LinearCommentVisibility {
+    return this.state.visibility;
+  }
+
+  /** Whether the pair is for this issue and this visibility. */
+  matches(target: LinearCommentLinkTarget): boolean {
+    return this.state.linearIssueId === target.linearIssueId && this.state.visibility === target.visibility;
+  }
+
+  /**
+   * A pending pair reserved for another issue than the ticket's of now, or another visibility than its event's, is reserved again for those with a new comment
+   * id: the old id may name a comment of the old issue, and a comment never names two messages. A posted pair is never reserved again (`status`). Nothing is
+   * recorded: a reservation has no event.
+   */
+  reserveAgain(input: LinearCommentLinkTarget & { readonly linearCommentId: string }, ctx: DomainContext): Result<void, LinearCommentLinkInvalidError> {
+    if (this.state.status !== 'PENDING') return Err(new LinearCommentLinkInvalidError('status'));
+    if (!LINEAR_COMMENT_VISIBILITIES.includes(input.visibility)) return Err(new LinearCommentLinkInvalidError('visibility'));
+    if (!isLinearId(input.linearIssueId)) return Err(new LinearCommentLinkInvalidError('linearIssueId'));
+    const linearCommentId = commentIdOf(input.linearCommentId);
+    if (linearCommentId === undefined) return Err(new LinearCommentLinkInvalidError('linearCommentId'));
+    this.state = { ...this.state, linearIssueId: input.linearIssueId, visibility: input.visibility, linearCommentId, reservedAt: ctx.now };
+    return Ok(undefined);
+  }
+
   get linearCommentId(): string {
     return this.state.linearCommentId;
   }
@@ -117,11 +149,11 @@ export class LinearCommentLink extends AggregateRoot<string> {
 
   /**
    * Linear has the comment: `linear.comment-posted` is recorded once. An answer naming another comment than the one reserved, or no id, is refused (the pair
-   * would point at a comment Tasuke did not ask for), and the link stays pending.
+   * would point at a comment Tasuke did not ask for), and the link stays pending; once posted too, so an `Ok` always means the reserved comment.
    */
   markPosted(comment: { readonly id: string }, ctx: DomainContext): Result<void, LinearUnexpectedResponseError> {
-    if (this.state.status === 'POSTED') return Ok(undefined);
     if (commentIdOf(comment.id) !== this.state.linearCommentId) return Err(new LinearUnexpectedResponseError());
+    if (this.state.status === 'POSTED') return Ok(undefined);
     this.state = { ...this.state, status: 'POSTED', postedAt: ctx.now };
     const { ticketId, productId, messageId, visibility, linearIssueId, linearCommentId } = this.state;
     this.record(eventOf(LINEAR_COMMENT_POSTED, { type: LINEAR_COMMENT_LINK_AGGREGATE, id: this.id, productId }, { commentLinkId: this.id, ticketId, productId, messageId, visibility, linearIssueId, linearCommentId }, ctx));

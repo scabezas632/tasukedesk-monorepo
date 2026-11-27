@@ -134,4 +134,31 @@ describe('Messages of a ticket as Linear comments', () => {
     expect(await links(ticketId)).toEqual([]);
     expect(await w.connection.collection('scheduled_tasks').countDocuments({ type: 'linear.post-ticket-comment' })).toBe(0);
   });
+
+  it('keeps a message written while the issue is still on its way waiting past an hour, without spending its attempts, and posts it once the issue exists', async () => {
+    await connect();
+    await linkProductA({ publicMessages: true, internalNotes: false });
+    linear.graphqlOutage = { status: 503 }; // the issue's task keeps retrying: its scheduler key is what tells the comment the issue is on its way
+
+    const ticketId = ((await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
+    await w.as(w.http.post(`/v1/tickets/${ticketId}/messages`), await w.customer()).send({ body: FOLLOW_UP }).expect(201);
+    for (let minutes = 0; minutes < 100; minutes += 5) {
+      await settle();
+      w.clock.advance({ minutes: 5 });
+    }
+    expect(linear.issues).toEqual([]);
+    const waiting = await w.connection.collection('scheduled_tasks').findOne({ type: 'linear.post-ticket-comment', status: 'PENDING' });
+    expect(waiting).toMatchObject({ attempts: 0, deferredSince: expect.any(Date) as unknown });
+
+    linear.graphqlOutage = undefined;
+    for (let minutes = 0; minutes < 30; minutes += 5) {
+      await settle();
+      w.clock.advance({ minutes: 5 });
+    }
+    await settle();
+
+    expect(linear.issues).toHaveLength(1);
+    expect(linear.comments).toEqual([expect.objectContaining({ issueId: linear.issues[0]?.id, body: expect.stringContaining(FOLLOW_UP) as unknown })]);
+    expect(await links(ticketId)).toEqual([expect.objectContaining({ status: 'POSTED' })]);
+  });
 });

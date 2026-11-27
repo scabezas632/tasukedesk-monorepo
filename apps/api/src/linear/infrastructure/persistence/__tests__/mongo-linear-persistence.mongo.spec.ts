@@ -183,10 +183,10 @@ describe('Mongo Linear persistence (ADR-0124 §1)', () => {
       expect(indexes.find((index) => index.name === 'linear_comment_links_one_per_comment')).toMatchObject({ key: { tenantId: 1, linearCommentId: 1 }, unique: true });
     });
 
-    it('refuses to read a stored link whose status or origin the model does not know, instead of acting on it', async () => {
+    it('refuses to read a stored link whose status or origin the model does not know, a posted one without its time, or a comment id that is no UUID v4', async () => {
       await reset();
       const now = new Date('2026-11-27T12:00:00.000Z');
-      const raw = (status: string, origin: string, n: string): Record<string, unknown> => ({
+      const raw = (status: string, origin: string, n: string, override: Record<string, unknown> = {}): Record<string, unknown> => ({
         _id: toBinary(`00000000-0000-7000-8000-00000000c0f${n}`),
         tenantId: toBinary(TEST_TENANT_ID),
         version: 1,
@@ -200,11 +200,19 @@ describe('Mongo Linear persistence (ADR-0124 §1)', () => {
         status,
         reservedAt: now,
         postedAt: null,
+        ...override,
       });
-      await commentLinks.collection.insertMany([raw('LOST', 'TASUKE', '1'), raw('PENDING', 'ELSEWHERE', '2')]);
+      await commentLinks.collection.insertMany([
+        raw('LOST', 'TASUKE', '1'),
+        raw('PENDING', 'ELSEWHERE', '2'),
+        raw('POSTED', 'TASUKE', '3'),
+        raw('PENDING', 'TASUKE', '4', { linearCommentId: '00000000-0000-7000-8000-0000000000d4' }),
+      ]);
 
       await expect(commentLinkRepository.findByMessage('00000000-0000-7000-8000-0000000000f1')).rejects.toThrow(/corrupt/);
       await expect(commentLinkRepository.findByMessage('00000000-0000-7000-8000-0000000000f2')).rejects.toThrow(/corrupt/);
+      await expect(commentLinkRepository.findByMessage('00000000-0000-7000-8000-0000000000f3')).rejects.toThrow(/corrupt/);
+      await expect(commentLinkRepository.findByMessage('00000000-0000-7000-8000-0000000000f4')).rejects.toThrow(/corrupt/);
     });
   });
 });

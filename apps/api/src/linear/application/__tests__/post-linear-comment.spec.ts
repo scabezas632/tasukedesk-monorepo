@@ -15,6 +15,7 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err } from '../../../shared/kernel/result.js';
 import { LINEAR_COMMENT_POSTED, LinearCommentLink } from '../../domain/linear-comment-link.js';
 import { LinearProductLink } from '../../domain/linear-product-link.js';
@@ -31,6 +32,9 @@ const MESSAGE = '00000000-0000-7000-8000-0000000000f1';
 const WORKSPACE = '8f3c1c1e-0d5b-4c43-9a4e-6f1f2c3d4e5f';
 const OTHER_WORKSPACE = '8f3c1c1e-0d5b-4c43-9a4e-6f1f2c3d4e60';
 const ISSUE = '3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
+const OLD_ISSUE = '4a3c2d1e-6f70-4b8c-9d0e-1f2a3b4c5d6e';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000a2';
+const STALE_COMMENT = '8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e1f';
 const COMMENT_IDS = ['6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9d', '7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0e'];
 const EMAIL = 'ana.perez@cliente.example';
 const TEXT = 'The VPN still drops every hour';
@@ -135,6 +139,7 @@ describe('PostLinearComment', () => {
     ['an internal note while the product sends no internal notes', { visibility: 'INTERNAL', author: 'AGENT' }, { publicMessages: true, internalNotes: false }, 'INTERNAL', 'SWITCHED_OFF'],
     ['a reply still in its undo window, or never delivered (golden rule 4)', { author: 'AGENT', delivered: false }, ON, 'PUBLIC', 'NOT_SYNCED'],
     ['a note of an automation rule', { visibility: 'INTERNAL', author: 'OTHER' }, ON, 'INTERNAL', 'NOT_SYNCED'],
+    ['a public message of anybody else (an automation rule, an imported author)', { author: 'OTHER', authorName: '' }, ON, 'PUBLIC', 'NOT_SYNCED'],
     ['a message copied from another ticket or imported', { copied: true }, ON, 'PUBLIC', 'NOT_SYNCED'],
     ['the message that opened the ticket (the issue description carries it)', { openedTicket: true }, ON, 'PUBLIC', 'NOT_SYNCED'],
     ['a message whose visibility is not the event\'s', { visibility: 'INTERNAL', author: 'AGENT' }, ON, 'PUBLIC', 'NOT_SYNCED'],
@@ -149,11 +154,9 @@ describe('PostLinearComment', () => {
     expect(commentLinks.stored()).toEqual([]);
   });
 
-  it('posts nothing for a message it cannot find, a product without a link, or a ticket without an issue', async () => {
+  it('posts nothing for a message it cannot find or a product without a link', async () => {
     expect(expectOk(await post({ messageId: '00000000-0000-7000-8000-0000000000f9' }))).toEqual({ kind: 'SKIPPED', reason: 'NO_MESSAGE' });
     expect(expectOk(await post({ messageId: 'not-an-id' }))).toEqual({ kind: 'SKIPPED', reason: 'NO_MESSAGE' });
-    ticketIssues = new InMemoryLinearTicketIssueRepository();
-    expect(expectOk(await post())).toEqual({ kind: 'SKIPPED', reason: 'NO_ISSUE' });
     links = new InMemoryLinearProductLinkRepository();
     expect(expectOk(await post())).toEqual({ kind: 'SKIPPED', reason: 'NOT_LINKED' });
     expect(comments.calls).toEqual([]);
@@ -162,12 +165,43 @@ describe('PostLinearComment', () => {
   it('waits for the issue while it is pending, or while the task that creates it is still to run', async () => {
     ticketIssues = new InMemoryLinearTicketIssueRepository();
     issueInProgress = true;
-    expect(expectOk(await post())).toEqual({ kind: 'WAITING_FOR_ISSUE' });
+    expect(expectOk(await post())).toEqual({ kind: 'WAITING_FOR_ISSUE', issue: 'ON_ITS_WAY' });
     await issue('PENDING');
-    expect(expectOk(await post())).toEqual({ kind: 'WAITING_FOR_ISSUE' });
+    expect(expectOk(await post())).toEqual({ kind: 'WAITING_FOR_ISSUE', issue: 'ON_ITS_WAY' });
 
     expect(comments.calls).toEqual([]);
     expect(commentLinks.stored()).toEqual([]);
+  });
+
+  it('waits too for an issue nothing has asked for yet (the ticket-opened consumer may lag behind this one), for the task to bound the wait', async () => {
+    ticketIssues = new InMemoryLinearTicketIssueRepository();
+
+    expect(expectOk(await post())).toEqual({ kind: 'WAITING_FOR_ISSUE', issue: 'NOT_SEEN' });
+    expect(comments.calls).toEqual([]);
+    expect(commentLinks.stored()).toEqual([]);
+  });
+
+  it('posts nothing on an issue of another product than the message\'s: it is in that product\'s team (ADR-0124 §8)', async () => {
+    ticketIssues = new InMemoryLinearTicketIssueRepository();
+    const reserved = expectOk(LinearTicketIssue.reserve({ ticketId: TICKET, productId: OTHER_PRODUCT, linearIssueId: ISSUE, target: { workspaceId: WORKSPACE, teamId: 'team-2', projectId: null } }, contexts.create({ actor: system })));
+    expectOk(reserved.markCreated({ id: ISSUE, identifier: 'OPS-1', url: 'https://linear.app/acme/issue/OPS-1' }, contexts.create({ actor: system })));
+    expectOk(await ticketIssues.save(reserved));
+
+    expect(expectOk(await post())).toEqual({ kind: 'SKIPPED', reason: 'NOT_LINKED' });
+    expect(comments.calls).toEqual([]);
+    expect(commentLinks.stored()).toEqual([]);
+  });
+
+  it.each([
+    ['another issue than the ticket\'s of now', { linearIssueId: OLD_ISSUE }],
+    ['another visibility than the event\'s', { visibility: 'INTERNAL' as const }],
+  ])('reserves again a pending pair kept for %s, with a new comment id, and posts on the ticket\'s issue', async (_, stale) => {
+    const theirs = expectOk(LinearCommentLink.reserve({ ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, visibility: 'PUBLIC', linearIssueId: ISSUE, linearCommentId: STALE_COMMENT, ...stale }, contexts.create({ actor: system })));
+    expectOk(await commentLinks.save(theirs));
+
+    expect(expectOk(await post())).toEqual({ kind: 'POSTED', linearCommentId: COMMENT_IDS[0] });
+    expect(comments.comments).toEqual([expect.objectContaining({ id: COMMENT_IDS[0], issueId: ISSUE })]);
+    expect(commentLinks.stored()).toEqual([expect.objectContaining({ linearIssueId: ISSUE, visibility: 'PUBLIC', linearCommentId: COMMENT_IDS[0], status: 'POSTED' })]);
   });
 
   it('posts nothing when the link or the issue is of another workspace than the one connected now', async () => {
@@ -228,11 +262,29 @@ describe('PostLinearComment', () => {
   it('goes on with the reservation of a run that reserved the message first, so both ask Linear for one comment', async () => {
     commentLinks.beforeNextWrite = () => {
       const theirs = expectOk(LinearCommentLink.reserve({ ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, visibility: 'PUBLIC', linearIssueId: ISSUE, linearCommentId: COMMENT_IDS[1] ?? '' }, contexts.create({ actor: system })));
-      void commentLinks.save(theirs);
+      return commentLinks.save(theirs).then(() => undefined);
     };
 
     expect(expectOk(await post())).toEqual({ kind: 'POSTED', linearCommentId: COMMENT_IDS[1] });
     expect(comments.comments.map((comment) => comment.id)).toEqual([COMMENT_IDS[1]]);
+  });
+
+  it('logs a pair it could not mark posted after Linear took the comment, and the next run finds that comment by its id, never posting a second', async () => {
+    commentLinks.beforeNextWrite = () => {
+      // The reservation goes through; a concurrent write lands just before the pair is marked posted.
+      commentLinks.beforeNextWrite = async () => {
+        expectOk(await commentLinks.save((await commentLinks.findByMessage(MESSAGE)).unwrap()));
+      };
+    };
+
+    expectErr(await post(), ConcurrencyError);
+    expect(logger.warnings).toEqual([{ event: 'linear_comment_not_posted', fields: { ticketId: TICKET, messageId: MESSAGE, code: 'CONCURRENT_MODIFICATION' } }]);
+    expect(commentLinks.stored()).toEqual([expect.objectContaining({ status: 'PENDING', linearCommentId: COMMENT_IDS[0] })]);
+
+    expect(expectOk(await post())).toEqual({ kind: 'POSTED', linearCommentId: COMMENT_IDS[0] });
+    expect(comments.comments).toHaveLength(1);
+    expect(comments.calls).toEqual(['find', 'create', 'find']);
+    expect(commentLinks.outbox.map((event) => event.type)).toEqual([LINEAR_COMMENT_POSTED]);
   });
 
   it('logs ids and closed sets only, never a text, a name or a file name (golden rule 7)', async () => {

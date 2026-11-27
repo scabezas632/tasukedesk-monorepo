@@ -1,13 +1,14 @@
 import { cutToCodePoints } from '../../shared/kernel/text-cut.js';
 import { LINEAR_COPY } from './linear-copy.js';
 import { escaped, linked, oneLine, quoted } from './linear-markdown.js';
-import type { LinearTicketMessage } from './ports/linear-ticket-source.js';
+import type { LinearSyncedMessage } from './ports/linear-ticket-source.js';
 
 /** The most characters (code points) of the name a comment is credited to: a name read beside a comment, never a paragraph. Linear documents no bound. */
 export const LINEAR_COMMENT_AUTHOR_MAX = 100;
 
 export interface LinearCommentComposition {
-  readonly message: LinearTicketMessage;
+  /** The requester's or an agent's message: anybody else's (a rule's, an imported author's) never leaves, so it is never labelled or credited here. */
+  readonly message: LinearSyncedMessage;
   /** The panel's address of the ticket; `undefined` when the installation has none (no links). */
   readonly ticketUrl: string | undefined;
 }
@@ -20,7 +21,7 @@ export interface LinearCommentDraft {
   readonly createAsUser: string;
 }
 
-const labelOf = ({ visibility, author }: LinearTicketMessage): string => {
+const labelOf = ({ visibility, author }: LinearSyncedMessage): string => {
   if (visibility === 'INTERNAL') return LINEAR_COPY.internalNote;
   return author === 'CUSTOMER' ? LINEAR_COPY.customerMessage : LINEAR_COPY.agentReply;
 };
@@ -35,6 +36,8 @@ const labelOf = ({ visibility, author }: LinearTicketMessage): string => {
  * sent as its plain text, as the Slack mirror does (ADR-0087 §9): its marks are not translated into Linear's.
  */
 export function composeLinearComment({ message, ticketUrl }: LinearCommentComposition): LinearCommentDraft {
+  // A fault, not an outcome: the use case filters these out first (its `isSynced`); the type says so, this guards a caller the type does not reach.
+  if ((message.author as string) !== 'CUSTOMER' && (message.author as string) !== 'AGENT') throw new Error('A message of anybody else than the requester or an agent never leaves for Linear');
   const { redact } = message;
   const lines = [`**${labelOf(message)}**`];
   const text = redact(message.text);

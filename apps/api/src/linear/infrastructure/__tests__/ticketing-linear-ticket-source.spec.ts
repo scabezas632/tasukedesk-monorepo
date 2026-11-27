@@ -16,6 +16,7 @@ import type { Option } from '../../../shared/kernel/result.js';
 import type { AgentDirectory } from '../../../ticketing/application/ports/agent.directory.js';
 import type { MessageSnapshot, ReplyDetails } from '../../../ticketing/domain/message.js';
 import { composeLinearComment } from '../../application/linear-comment-composer.js';
+import type { LinearSyncedMessage } from '../../application/ports/linear-ticket-source.js';
 import { composeLinearIssue } from '../../application/linear-issue-composer.js';
 import { TicketingLinearTicketSource } from '../ticketing-linear-ticket-source.js';
 
@@ -117,7 +118,7 @@ describe('TicketingLinearTicketSource with the shared ticket texts (golden rule 
       const message = await read('00000000-0000-7000-8000-0000000000e2');
 
       expect(message).toMatchObject({ visibility: 'PUBLIC', author: 'CUSTOMER', delivered: true, openedTicket: false, copied: false, productId: PRODUCT });
-      const comment = JSON.stringify(composeLinearComment({ message, ticketUrl: URL })).toLowerCase();
+      const comment = JSON.stringify(composeLinearComment({ message: message as LinearSyncedMessage, ticketUrl: URL })).toLowerCase(); // the requester's, asserted above
       expect(comment).not.toContain(CURRENT_EMAIL);
       expect(comment).not.toContain(SNAPSHOT_EMAIL); // the display name the ticket kept is the address itself
       expect(comment).not.toContain('8765');
@@ -136,6 +137,14 @@ describe('TicketingLinearTicketSource with the shared ticket texts (golden rule 
 
       expect(await read('00000000-0000-7000-8000-0000000000e3')).toMatchObject({ author: 'AGENT', authorName: 'Ada Lovelace', delivered: false });
       expect(await read('00000000-0000-7000-8000-0000000000e4')).toMatchObject({ author: 'AGENT', delivered: true });
+    });
+
+    it('keeps a reply delivered once it was sent, even when it bounced later (ReplyDelivered fired then), and a reply that failed unsent undelivered', async () => {
+      await save('00000000-0000-7000-8000-0000000000d1', { author: { type: 'AGENT', id: AGENT }, reply: reply({ status: 'FAILED', sentAt: at, failureReason: 'BOUNCED' }) });
+      await save('00000000-0000-7000-8000-0000000000d2', { author: { type: 'AGENT', id: AGENT }, reply: reply({ status: 'FAILED', sentAt: null, failureReason: 'RETRIES_EXHAUSTED' }) });
+
+      expect(await read('00000000-0000-7000-8000-0000000000d1')).toMatchObject({ delivered: true });
+      expect(await read('00000000-0000-7000-8000-0000000000d2')).toMatchObject({ delivered: false });
     });
 
     it('reads a panel note as its plain text, a rule\'s note as nobody\'s, and a copied or imported message as a copy', async () => {

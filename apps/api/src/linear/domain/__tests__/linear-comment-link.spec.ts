@@ -14,6 +14,8 @@ const PRODUCT = '00000000-0000-7000-8000-0000000000a1';
 const MESSAGE = '00000000-0000-7000-8000-0000000000f1';
 const ISSUE = '3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
 const COMMENT = '6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9d';
+const OTHER_ISSUE = '4a3c2d1e-6f70-4b8c-9d0e-1f2a3b4c5d6e';
+const OTHER_COMMENT = '7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0e';
 const reservation: LinearCommentLinkReservation = { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, visibility: 'PUBLIC', linearIssueId: ISSUE, linearCommentId: COMMENT };
 
 describe('LinearCommentLink (ADR-0124 §4, §5)', () => {
@@ -71,6 +73,39 @@ describe('LinearCommentLink (ADR-0124 §4, §5)', () => {
 
     expect(link.posted).toBe(false);
     expect(link.peekEvents()).toEqual([]);
+  });
+
+  it('refuses, once posted, an answer naming another comment or no id: an Ok means Linear has the reserved comment', () => {
+    const link = expectOk(LinearCommentLink.reserve(reservation, system()));
+    expectOk(link.markPosted({ id: COMMENT }, system()));
+
+    expectOk(link.markPosted({ id: COMMENT.toUpperCase() }, system()));
+    expectErr(link.markPosted({ id: 'a7b8c9d0-1e2f-4a3b-8c4d-5e6f7a8b9c0d' }, system()), LinearUnexpectedResponseError);
+    expectErr(link.markPosted({ id: 'not an id' }, system()), LinearUnexpectedResponseError);
+    expect(link.pullEvents()).toHaveLength(1);
+  });
+
+  it('reserves a pending pair again for the issue and the visibility of now, with a new comment id, recording nothing', () => {
+    const link = expectOk(LinearCommentLink.reserve(reservation, system()));
+    clock.advance({ minutes: 5 });
+
+    expectOk(link.reserveAgain({ linearIssueId: OTHER_ISSUE, visibility: 'INTERNAL', linearCommentId: OTHER_COMMENT.toUpperCase() }, system()));
+
+    expect(link.toSnapshot()).toMatchObject({ linearIssueId: OTHER_ISSUE, visibility: 'INTERNAL', linearCommentId: OTHER_COMMENT, status: 'PENDING', reservedAt: clock.now() });
+    expect(link.matches({ linearIssueId: OTHER_ISSUE, visibility: 'INTERNAL' })).toBe(true);
+    expect(link.matches({ linearIssueId: ISSUE, visibility: 'INTERNAL' })).toBe(false);
+    expect(link.matches({ linearIssueId: OTHER_ISSUE, visibility: 'PUBLIC' })).toBe(false);
+    expect(link.peekEvents()).toEqual([]);
+  });
+
+  it('refuses to reserve again a posted pair, or with ids that are not ids', () => {
+    const link = expectOk(LinearCommentLink.reserve(reservation, system()));
+    expect(expectErr(link.reserveAgain({ linearIssueId: 'issue one', visibility: 'PUBLIC', linearCommentId: OTHER_COMMENT }, system()), LinearCommentLinkInvalidError).field).toBe('linearIssueId');
+    expect(expectErr(link.reserveAgain({ linearIssueId: OTHER_ISSUE, visibility: 'PUBLIC', linearCommentId: 'not-v4' }, system()), LinearCommentLinkInvalidError).field).toBe('linearCommentId');
+    expectOk(link.markPosted({ id: COMMENT }, system()));
+
+    expect(expectErr(link.reserveAgain({ linearIssueId: OTHER_ISSUE, visibility: 'PUBLIC', linearCommentId: OTHER_COMMENT }, system()), LinearCommentLinkInvalidError).field).toBe('status');
+    expect(link.toSnapshot()).toMatchObject({ linearIssueId: ISSUE, linearCommentId: COMMENT });
   });
 
   it('reads a stored link back as it was', () => {

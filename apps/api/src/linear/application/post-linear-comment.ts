@@ -18,7 +18,7 @@ import { composeLinearComment } from './linear-comment-composer.js';
 import type { LinearCommentDraft } from './linear-comment-composer.js';
 import { failureOf } from './open-linear-issue.js';
 import type { LinearCommentRef, LinearComments } from './ports/linear-comments.js';
-import type { LinearMessageSource, LinearPanelLinks, LinearTicketMessage } from './ports/linear-ticket-source.js';
+import type { LinearMessageSource, LinearPanelLinks, LinearSyncedMessage, LinearTicketMessage } from './ports/linear-ticket-source.js';
 
 export interface PostLinearCommentDeps {
   readonly accessTokens: LinearAccessTokens;
@@ -47,16 +47,20 @@ export interface PostLinearCommentCommand {
 
 /**
  * Why nothing is posted, a closed set (safe to log): already posted; the message is gone or never leaves (`NOT_SYNCED`: not a new message of a person of the
- * ticket, not the kind its event said, or a reply not yet delivered); the product has no link (or the ticket none); the product does not send that kind; the
- * ticket has no issue; the link or the issue is of another workspace than the connected one.
+ * ticket, not the kind its event said, or a reply not yet delivered); the product has no link (or the ticket none, or its issue is of another product); the
+ * product does not send that kind; the link or the issue is of another workspace than the connected one. A ticket without a created issue is no skip: it is
+ * `WAITING_FOR_ISSUE`, and the task bounds that wait.
  */
-export type LinearCommentSkip = 'ALREADY_POSTED' | 'NO_MESSAGE' | 'NOT_SYNCED' | 'NOT_LINKED' | 'SWITCHED_OFF' | 'NO_ISSUE' | 'WORKSPACE_MISMATCH';
+export type LinearCommentSkip = 'ALREADY_POSTED' | 'NO_MESSAGE' | 'NOT_SYNCED' | 'NOT_LINKED' | 'SWITCHED_OFF' | 'WORKSPACE_MISMATCH';
 
 export type PostLinearCommentOutcome =
   | { readonly kind: 'POSTED'; readonly linearCommentId: string }
   | { readonly kind: 'SKIPPED'; readonly reason: LinearCommentSkip }
-  /** The ticket's issue is pending (or its task still to run): try again later, the message is not dropped. */
-  | { readonly kind: 'WAITING_FOR_ISSUE' };
+  /**
+   * The ticket has no created issue yet: try again later, the message is not dropped. `ON_ITS_WAY`: the issue is pending or the task that creates it is still
+   * to run. `NOT_SEEN`: neither yet, which the ticket-opened consumer may still change (it runs apart from this one); the task bounds each wait.
+   */
+  | { readonly kind: 'WAITING_FOR_ISSUE'; readonly issue: 'ON_ITS_WAY' | 'NOT_SEEN' };
 
 export type PostLinearCommentError = LinearAccessError | LinearConnectionRevokedError | LinearUnavailableError | LinearUnexpectedResponseError | LinearCommentLinkInvalidError | ConcurrencyError;
 
@@ -68,7 +72,7 @@ const skipped = (reason: LinearCommentSkip): Outcome => Ok({ kind: 'SKIPPED', re
  * public message, an agent's public reply once delivered (never while its undo window is open), or an agent's internal note. A rule's note, an imported or
  * copied message, and the message that opened the ticket (the issue's description carries it) never do.
  */
-const isSynced = (message: LinearTicketMessage, visibility: LinearCommentVisibility): boolean => {
+const isSynced = (message: LinearTicketMessage, visibility: LinearCommentVisibility): message is LinearSyncedMessage => {
   if (message.visibility !== visibility || message.copied || message.openedTicket) return false;
   if (visibility === 'INTERNAL') return message.author === 'AGENT';
   return message.author === 'CUSTOMER' || (message.author === 'AGENT' && message.delivered);
@@ -80,9 +84,9 @@ const isSynced = (message: LinearTicketMessage, visibility: LinearCommentVisibil
  * 1. A message paired with a comment already (posted by an earlier run, or a comment of Linear imported as it, T6) is never posted again.
  * 2. The message, the product's link with its switch on, the ticket's CREATED issue (a pending one is waited for), a valid access token, and the link and the
  *    issue of the workspace connected now: without them nothing is reserved.
- * 3. The pair is reserved PENDING in `linear_comment_links` (unique per message and per comment) with a UUID v4 chosen now, and Linear is asked to post the
- *    comment with that id (`CommentCreateInput.id`). A retry after a lost answer reads that id back first, so it finds the comment it posted; a create Linear
- *    refuses is read back too before it is believed.
+ * 3. The pair is reserved PENDING in `linear_comment_links` (unique per message and per comment) with a UUID v4 chosen now (a pending pair of another issue
+ *    or visibility is reserved again with a new one), and Linear is asked to post the comment with that id (`CommentCreateInput.id`). A retry after a lost
+ *    answer reads that id back first, so it finds the comment it posted; a create Linear refuses is read back too before it is believed.
  * 4. The pair becomes POSTED with `linear.comment-posted`. Any failure of Linear leaves it PENDING for the next try. The log names ids and closed sets only.
  */
 export class PostLinearComment {
@@ -108,10 +112,10 @@ export class PostLinearComment {
     if (!(command.visibility === 'PUBLIC' ? settings.content.publicMessages : settings.content.internalNotes)) return skipped('SWITCHED_OFF');
 
     const ticketIssue = await deps.ticketIssues.findByTicket(ticketId);
-    if (ticketIssue.isNone()) return (await deps.issueInProgress(ticketId)) ? Ok({ kind: 'WAITING_FOR_ISSUE' }) : skipped('NO_ISSUE');
+    if (ticketIssue.isNone()) return Ok({ kind: 'WAITING_FOR_ISSUE', issue: (await deps.issueInProgress(ticketId)) ? 'ON_ITS_WAY' : 'NOT_SEEN' });
     const issue = ticketIssue.unwrap();
     const created = issue.created;
-    if (created === undefined) return Ok({ kind: 'WAITING_FOR_ISSUE' });
+    if (created === undefined) return Ok({ kind: 'WAITING_FOR_ISSUE', issue: 'ON_ITS_WAY' });
     if (issue.productId !== productId) return skipped('NOT_LINKED'); // the issue belongs to the product's team it was created for (ADR-0124 §8)
     const access = await deps.accessTokens.accessToken(command.actor.tenantId);
     if (access.isErr()) return Err(access.unwrapErr());
@@ -119,7 +123,8 @@ export class PostLinearComment {
     if (settings.workspaceId !== workspaceId || issue.target.workspaceId !== workspaceId) return skipped('WORKSPACE_MISMATCH');
 
     const ctx = deps.contexts.create({ actor: command.actor });
-    const reserved = existing.isSome() ? Ok(existing.unwrap()) : await this.reserve({ ticketId, productId, messageId, visibility: command.visibility, linearIssueId: created.id }, ctx);
+    const target = { linearIssueId: created.id, visibility: command.visibility };
+    const reserved = existing.isSome() ? await this.current(existing.unwrap(), target, ctx) : await this.reserve({ ticketId, productId, messageId, ...target }, ctx);
     if (reserved.isErr()) return Err(reserved.unwrapErr());
     const pending = reserved.unwrap();
     if (pending.posted) return skipped('ALREADY_POSTED');
@@ -132,12 +137,26 @@ export class PostLinearComment {
     if (marked.isErr()) return this.failed(marked.unwrapErr(), ticketId, messageId);
     const saved = await deps.commentLinks.save(pending);
     if (saved.isErr()) {
-      // A concurrent run marked it first: the same comment (the same reserved id).
+      // A concurrent run marked it first: the same comment (the same reserved id). Anything else leaves the pair pending: the next run finds the comment by id.
       const again = await deps.commentLinks.findByMessage(messageId);
-      return again.isSome() && again.unwrap().posted ? skipped('ALREADY_POSTED') : Err(saved.unwrapErr());
+      return again.isSome() && again.unwrap().posted ? skipped('ALREADY_POSTED') : this.failed(saved.unwrapErr(), ticketId, messageId);
     }
     deps.logger.info('linear_comment_posted', { ticketId, messageId, linearCommentId: pending.linearCommentId });
     return Ok({ kind: 'POSTED', linearCommentId: pending.linearCommentId });
+  }
+
+  /**
+   * A stored pending pair, as it is when it is for the ticket's issue of now and the event's visibility; else reserved again for them with a new comment id
+   * (the issue was created again, or the pair came from another event), never posting on a stale issue. A posted pair is returned as it is.
+   */
+  private async current(stored: LinearCommentLink, target: { readonly linearIssueId: string; readonly visibility: LinearCommentVisibility }, ctx: DomainContext): Promise<Result<LinearCommentLink, LinearCommentLinkInvalidError | ConcurrencyError>> {
+    if (stored.posted || stored.matches(target)) return Ok(stored);
+    const again = stored.reserveAgain({ ...target, linearCommentId: this.deps.newCommentId() }, ctx);
+    if (again.isErr()) return Err(again.unwrapErr());
+    const saved = await this.deps.commentLinks.save(stored);
+    if (saved.isErr()) return Err(saved.unwrapErr()); // a concurrent run changed it: the retry reads it again
+    const reread = await this.deps.commentLinks.findByMessage(stored.messageId);
+    return reread.isSome() ? Ok(reread.unwrap()) : Err(new ConcurrencyError('LinearCommentLink', stored.messageId));
   }
 
   /** The pair reserved now, or the one another run reserved first (the unique indexes let one in): either way the stored one is the one to go on with. */

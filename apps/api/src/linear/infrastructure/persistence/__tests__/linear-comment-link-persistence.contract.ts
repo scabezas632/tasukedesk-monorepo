@@ -96,4 +96,26 @@ export function linearCommentLinkRepositoryContract(make: () => Promise<LinearCo
       expect((await world.repository.findByLinearComment(COMMENT_A)).isNone()).toBe(true);
     });
   });
+
+  it('keeps the uniqueness of a message and of a comment per organization: another one may pair the same ids', async () => {
+    expectOk(await world.repository.save(reserved()));
+
+    await inTenant(OTHER_TENANT_ID, async () => {
+      expectOk(await world.repository.save(reserved()));
+      expect((await world.repository.findByMessage(MESSAGE_A)).isSome()).toBe(true);
+      expect((await world.repository.findByLinearComment(COMMENT_A)).isSome()).toBe(true);
+    });
+    expect((await byMessage()).linearCommentId).toBe(COMMENT_A);
+  });
+
+  it('keeps a pair reserved again with its new issue and comment, and finds it by the new comment only', async () => {
+    expectOk(await world.repository.save(reserved()));
+    const link = await byMessage();
+    expectOk(link.reserveAgain({ linearIssueId: '4a3c2d1e-6f70-4b8c-9d0e-1f2a3b4c5d6e', visibility: 'PUBLIC', linearCommentId: COMMENT_B }, ctx()));
+    expectOk(await world.repository.save(link));
+
+    expect((await byMessage()).toSnapshot()).toMatchObject({ linearCommentId: COMMENT_B, linearIssueId: '4a3c2d1e-6f70-4b8c-9d0e-1f2a3b4c5d6e', status: 'PENDING', version: 2 });
+    expect((await world.repository.findByLinearComment(COMMENT_A)).isNone()).toBe(true);
+    expect((await world.repository.findByLinearComment(COMMENT_B)).isSome()).toBe(true);
+  });
 }
