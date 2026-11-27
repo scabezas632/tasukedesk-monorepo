@@ -482,11 +482,16 @@ export {
 export type { CompleteMailboxConnectionRequest, Mailbox, MailboxAuthorization, MailboxConnected, MailboxCreated, MailboxList, RegisterMailboxRequest, UpdateMailboxRequest } from './mailboxes.js';
 export {
   completeLinearConnectionRequestSchema,
+  configureLinearProductLinkRequestSchema,
+  LINEAR_STATUS_TABLE_MAX_ROWS,
   linearAuthorizationSchema,
+  linearCommentModeSchema,
   linearConnectionSchema,
   linearConnectionStateSchema,
   linearConnectionStatusValueSchema,
   linearIdSchema,
+  linearProductLinkSchema,
+  linearProductLinkStateSchema,
   linearProjectListSchema,
   linearProjectSchema,
   linearTeamListSchema,
@@ -496,9 +501,13 @@ export {
 } from './linear.js';
 export type {
   CompleteLinearConnectionRequest,
+  ConfigureLinearProductLinkRequest,
   LinearAuthorization,
+  LinearCommentMode,
   LinearConnection,
   LinearConnectionState,
+  LinearProductLink,
+  LinearProductLinkState,
   LinearProject,
   LinearProjectList,
   LinearTeam,

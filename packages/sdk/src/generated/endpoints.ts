@@ -98,6 +98,7 @@ import type {
   ConfigureGmailClientRequest,
   ConfigureIntegrationContentRequest,
   ConfigureInternalRequestsRequest,
+  ConfigureLinearProductLinkRequest,
   ConfigureMcpClientsRequest,
   ConfigureMcpContentDelegationRequest,
   ConfigureProductMcpContentRequest,
@@ -165,6 +166,7 @@ import type {
   LinearAuthorization,
   LinearConnection,
   LinearConnectionState,
+  LinearProductLinkState,
   LinearProjectList,
   LinearTeamList,
   LinearWorkflowStateList,
@@ -6807,6 +6809,84 @@ return tasukeFetch<void>(getProductsConfigureInternalRequestsUrl(productId),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(configureInternalRequestsRequest)
+  }
+);}
+
+
+
+export const getLinearProductLinkUnlinkUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/linear`
+}
+
+export const linearProductLinkUnlink = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getLinearProductLinkUnlinkUrl(productId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getLinearProductLinkLinkUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/linear`
+}
+
+export const linearProductLinkLink = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<LinearProductLinkState> => {
+
+  return tasukeFetch<LinearProductLinkState>(getLinearProductLinkLinkUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getLinearProductLinkConfigureUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/linear`
+}
+
+export const linearProductLinkConfigure = async (productId: string,
+    configureLinearProductLinkRequest: ConfigureLinearProductLinkRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<LinearProductLinkState> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<LinearProductLinkState>(getLinearProductLinkConfigureUrl(productId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(configureLinearProductLinkRequest)
   }
 );}
 

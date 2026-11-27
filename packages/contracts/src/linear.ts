@@ -50,3 +50,56 @@ export const linearWorkflowStateSchema = z.object({ id: linearIdSchema, name: z.
 export type LinearWorkflowState = z.infer<typeof linearWorkflowStateSchema>;
 export const linearWorkflowStateListSchema = z.object({ states: z.array(linearWorkflowStateSchema) }).meta({ id: 'LinearWorkflowStateList' });
 export type LinearWorkflowStateList = z.infer<typeof linearWorkflowStateListSchema>;
+
+/** ADR-0124 §3: what a comment written in Linear becomes in the ticket. `INTERNAL_NOTE` by default; `PUBLIC_REPLY` goes through `ReplyToCustomer`. */
+export const linearCommentModeSchema = z.enum(['INTERNAL_NOTE', 'PUBLIC_REPLY']).meta({ id: 'LinearCommentMode' });
+export type LinearCommentMode = z.infer<typeof linearCommentModeSchema>;
+
+/** The most rows a status table holds: far more than a team's workflow states or a product's statuses. */
+export const LINEAR_STATUS_TABLE_MAX_ROWS = 200;
+
+/** ADR-0124 §6, Linear → Tasuke: a workflow state of the team and the status of the product it moves the ticket to. */
+const linearStateToStatusSchema = z.strictObject({ linearStateId: linearIdSchema, statusId: z.uuid() }).meta({ id: 'LinearStateToStatus' });
+/** ADR-0124 §6, Tasuke → Linear: a status of the product and the workflow state of the team it moves the issue to. */
+const statusToLinearStateSchema = z.strictObject({ statusId: z.uuid(), linearStateId: linearIdSchema }).meta({ id: 'StatusToLinearState' });
+/** ADR-0124 §4: what of Tasuke's text goes to Linear, both off by default. */
+const linearContentSwitchesSchema = z.strictObject({ publicMessages: z.boolean(), internalNotes: z.boolean() }).meta({ id: 'LinearContentSwitches' });
+
+/**
+ * Links a product to a team (and optionally a project) of the connected workspace, or changes its link (ADR-0124 §1, §3, §4, §6). A state or a status
+ * without a row in its table does not sync. Each id is checked against Linear and the product.
+ */
+export const configureLinearProductLinkRequestSchema = z
+  .strictObject({
+    teamId: linearIdSchema,
+    projectId: linearIdSchema.nullable(),
+    commentMode: linearCommentModeSchema,
+    content: linearContentSwitchesSchema,
+    statusesFromLinear: z.array(linearStateToStatusSchema).max(LINEAR_STATUS_TABLE_MAX_ROWS),
+    statusesToLinear: z.array(statusToLinearStateSchema).max(LINEAR_STATUS_TABLE_MAX_ROWS),
+  })
+  .meta({ id: 'ConfigureLinearProductLinkRequest' });
+export type ConfigureLinearProductLinkRequest = z.infer<typeof configureLinearProductLinkRequestSchema>;
+
+/** A product's link. The team and project names are what Linear said when the link was saved, for display only. */
+export const linearProductLinkSchema = z
+  .object({
+    /** The workspace of the team: a link whose workspace is not the organization's current connection does not sync. */
+    workspaceId: linearIdSchema,
+    team: linearTeamSchema,
+    project: linearProjectSchema.nullable(),
+    commentMode: linearCommentModeSchema,
+    content: linearContentSwitchesSchema,
+    statusesFromLinear: z.array(linearStateToStatusSchema),
+    statusesToLinear: z.array(statusToLinearStateSchema),
+    linkedAt: z.iso.datetime(),
+    linkedBy: z.uuid().nullable(),
+    updatedAt: z.iso.datetime(),
+    updatedBy: z.uuid().nullable(),
+  })
+  .meta({ id: 'LinearProductLink' });
+export type LinearProductLink = z.infer<typeof linearProductLinkSchema>;
+
+/** `linked: false` (and `link: null`) while the product has no link: its new tickets create no issue. */
+export const linearProductLinkStateSchema = z.object({ linked: z.boolean(), link: linearProductLinkSchema.nullable() }).meta({ id: 'LinearProductLinkState' });
+export type LinearProductLinkState = z.infer<typeof linearProductLinkStateSchema>;

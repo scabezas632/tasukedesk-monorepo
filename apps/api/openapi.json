@@ -4232,6 +4232,51 @@
         ],
         "type": "object"
       },
+      "ConfigureLinearProductLinkRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "commentMode": {
+            "$ref": "#/components/schemas/LinearCommentMode"
+          },
+          "content": {
+            "$ref": "#/components/schemas/LinearContentSwitches"
+          },
+          "projectId": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LinearId"
+              }
+            ],
+            "nullable": true
+          },
+          "statusesFromLinear": {
+            "items": {
+              "$ref": "#/components/schemas/LinearStateToStatus"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "statusesToLinear": {
+            "items": {
+              "$ref": "#/components/schemas/StatusToLinearState"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "teamId": {
+            "$ref": "#/components/schemas/LinearId"
+          }
+        },
+        "required": [
+          "teamId",
+          "projectId",
+          "commentMode",
+          "content",
+          "statusesFromLinear",
+          "statusesToLinear"
+        ],
+        "type": "object"
+      },
       "ConfigureMcpClientsRequest": {
         "additionalProperties": false,
         "properties": {
@@ -8163,6 +8208,13 @@
         ],
         "type": "object"
       },
+      "LinearCommentMode": {
+        "enum": [
+          "INTERNAL_NOTE",
+          "PUBLIC_REPLY"
+        ],
+        "type": "string"
+      },
       "LinearConnection": {
         "additionalProperties": false,
         "properties": {
@@ -8237,9 +8289,119 @@
         ],
         "type": "string"
       },
+      "LinearContentSwitches": {
+        "additionalProperties": false,
+        "properties": {
+          "internalNotes": {
+            "type": "boolean"
+          },
+          "publicMessages": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "publicMessages",
+          "internalNotes"
+        ],
+        "type": "object"
+      },
       "LinearId": {
         "pattern": "^[A-Za-z0-9-]{1,64}$",
         "type": "string"
+      },
+      "LinearProductLink": {
+        "additionalProperties": false,
+        "properties": {
+          "commentMode": {
+            "$ref": "#/components/schemas/LinearCommentMode"
+          },
+          "content": {
+            "$ref": "#/components/schemas/LinearContentSwitches"
+          },
+          "linkedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "linkedBy": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "project": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LinearProject"
+              }
+            ],
+            "nullable": true
+          },
+          "statusesFromLinear": {
+            "items": {
+              "$ref": "#/components/schemas/LinearStateToStatus"
+            },
+            "type": "array"
+          },
+          "statusesToLinear": {
+            "items": {
+              "$ref": "#/components/schemas/StatusToLinearState"
+            },
+            "type": "array"
+          },
+          "team": {
+            "$ref": "#/components/schemas/LinearTeam"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "updatedBy": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "workspaceId": {
+            "$ref": "#/components/schemas/LinearId"
+          }
+        },
+        "required": [
+          "workspaceId",
+          "team",
+          "project",
+          "commentMode",
+          "content",
+          "statusesFromLinear",
+          "statusesToLinear",
+          "linkedAt",
+          "linkedBy",
+          "updatedAt",
+          "updatedBy"
+        ],
+        "type": "object"
+      },
+      "LinearProductLinkState": {
+        "additionalProperties": false,
+        "properties": {
+          "link": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LinearProductLink"
+              }
+            ],
+            "nullable": true
+          },
+          "linked": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "linked",
+          "link"
+        ],
+        "type": "object"
       },
       "LinearProject": {
         "additionalProperties": false,
@@ -8269,6 +8431,24 @@
         },
         "required": [
           "projects"
+        ],
+        "type": "object"
+      },
+      "LinearStateToStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "linearStateId": {
+            "$ref": "#/components/schemas/LinearId"
+          },
+          "statusId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "linearStateId",
+          "statusId"
         ],
         "type": "object"
       },
@@ -13278,6 +13458,24 @@
         },
         "required": [
           "id"
+        ],
+        "type": "object"
+      },
+      "StatusToLinearState": {
+        "additionalProperties": false,
+        "properties": {
+          "linearStateId": {
+            "$ref": "#/components/schemas/LinearId"
+          },
+          "statusId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "statusId",
+          "linearStateId"
         ],
         "type": "object"
       },
@@ -40254,6 +40452,261 @@
         },
         "tags": [
           "Products"
+        ]
+      }
+    },
+    "/v1/products/{productId}/linear": {
+      "delete": {
+        "operationId": "linearProductLinkUnlink",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The product has no Linear link"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "LinearProductLink"
+        ]
+      },
+      "get": {
+        "operationId": "linearProductLinkLink",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinearProductLinkState"
+                }
+              }
+            },
+            "description": "The Linear link of the product"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "LinearProductLink"
+        ]
+      },
+      "put": {
+        "operationId": "linearProductLinkConfigure",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigureLinearProductLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinearProductLinkState"
+                }
+              }
+            },
+            "description": "The Linear link of the product from now on"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "LinearProductLink"
         ]
       }
     },
