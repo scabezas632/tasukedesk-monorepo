@@ -3,8 +3,9 @@ import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { isLinearId } from './linear-ids.js';
-import { LinearUnexpectedResponseError } from './linear.errors.js';
+import { LinearTicketIssueInvalidError, LinearUnexpectedResponseError } from './linear.errors.js';
 
 /** ADR-0124 §2: the issue of a ticket exists in Linear, linked to the ticket. */
 export const LINEAR_ISSUE_CREATED = 'linear.issue-created';
@@ -47,13 +48,34 @@ export interface LinearTicketIssueSnapshot extends LinearTicketIssueTarget {
 /** A team key, a dash and a number, as Linear writes an identifier. */
 const IDENTIFIER = /^[A-Za-z0-9]{1,16}-\d{1,10}$/;
 const MAX_URL_LENGTH = 2048;
-const isHttpsUrl = (value: string): boolean => value.length <= MAX_URL_LENGTH && URL.canParse(value) && new URL(value).protocol === 'https:';
+/** Where Linear's issues live (`https://linear.app/<workspace>/issue/<identifier>`): an answer pointing anywhere else never becomes a link in the panel. */
+const LINEAR_HOST = 'linear.app';
+const isLinearIssueUrl = (value: string): boolean => {
+  if (value.length > MAX_URL_LENGTH || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  return url.protocol === 'https:' && url.hostname === LINEAR_HOST && url.port === '' && url.username === '' && url.password === '';
+};
+/** `IssueCreateInput.id`: «The identifier in UUID v4 format» (Linear's schema). */
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const issueIdOf = (value: string): string | undefined => {
+  const lower = value.toLowerCase();
+  return UUID_V4.test(lower) ? lower : undefined;
+};
+const isTarget = ({ workspaceId, teamId, projectId }: LinearTicketIssueTarget): boolean => [workspaceId, teamId, ...(projectId === null ? [] : [projectId])].every(isLinearId);
 
 export interface LinearTicketIssueReservation {
   readonly ticketId: string;
   readonly productId: string;
   readonly linearIssueId: string;
   readonly target: LinearTicketIssueTarget;
+}
+
+/** Where a pending issue goes now: the ticket's product and that product's link (a ticket moved, a link changed, another workspace connected). */
+export interface LinearTicketIssueRetarget {
+  readonly productId: string;
+  readonly target: LinearTicketIssueTarget;
+  /** A fresh UUID v4, taken only when the workspace changes: the old id may name an issue of the old workspace, which the new token cannot read. */
+  readonly linearIssueId: string;
 }
 
 /**
@@ -66,17 +88,23 @@ export class LinearTicketIssue extends AggregateRoot<string> {
     super(state.id, state.version);
   }
 
-  static reserve(input: LinearTicketIssueReservation, ctx: DomainContext): Result<LinearTicketIssue, LinearUnexpectedResponseError> {
+  /** Every id in canonical form: the ticket and product as UUIDs, the issue id as the UUID v4 Linear takes, the target as Linear ids. */
+  static reserve(input: LinearTicketIssueReservation, ctx: DomainContext): Result<LinearTicketIssue, LinearTicketIssueInvalidError> {
     const { target } = input;
-    const ids = [input.linearIssueId, target.workspaceId, target.teamId, ...(target.projectId === null ? [] : [target.projectId])];
-    if (!ids.every(isLinearId)) return Err(new LinearUnexpectedResponseError());
+    const ticketId = canonicalUuid(input.ticketId);
+    if (ticketId === undefined) return Err(new LinearTicketIssueInvalidError('ticketId'));
+    const productId = canonicalUuid(input.productId);
+    if (productId === undefined) return Err(new LinearTicketIssueInvalidError('productId'));
+    const linearIssueId = issueIdOf(input.linearIssueId);
+    if (linearIssueId === undefined) return Err(new LinearTicketIssueInvalidError('linearIssueId'));
+    if (!isTarget(target)) return Err(new LinearTicketIssueInvalidError('target'));
     return Ok(
       new LinearTicketIssue({
         id: ctx.nextId(),
         version: 0,
-        ticketId: input.ticketId,
-        productId: input.productId,
-        linearIssueId: input.linearIssueId,
+        ticketId,
+        productId,
+        linearIssueId,
         ...target,
         identifier: null,
         url: null,
@@ -109,6 +137,10 @@ export class LinearTicketIssue extends AggregateRoot<string> {
     return { workspaceId, teamId, projectId };
   }
 
+  get productId(): string {
+    return this.state.productId;
+  }
+
   /** The issue Linear has; `undefined` while pending. */
   get created(): LinearCreatedIssue | undefined {
     const { status, linearIssueId, identifier, url } = this.state;
@@ -116,12 +148,36 @@ export class LinearTicketIssue extends AggregateRoot<string> {
   }
 
   /**
+   * A pending reservation follows the ticket's current product and link, so a retry never asks a workspace for a team it does not have. In the same
+   * workspace the reserved id stays (an issue an earlier try created in the old team is then found by it, never created twice); in another workspace the
+   * fresh id is taken. A created issue is never moved: it is in Linear already.
+   */
+  retarget(input: LinearTicketIssueRetarget): Result<void, LinearTicketIssueInvalidError> {
+    if (this.state.status !== 'PENDING') return Err(new LinearTicketIssueInvalidError('status'));
+    const productId = canonicalUuid(input.productId);
+    if (productId === undefined) return Err(new LinearTicketIssueInvalidError('productId'));
+    if (!isTarget(input.target)) return Err(new LinearTicketIssueInvalidError('target'));
+    const sameWorkspace = input.target.workspaceId === this.state.workspaceId;
+    const linearIssueId = sameWorkspace ? this.state.linearIssueId : issueIdOf(input.linearIssueId);
+    if (linearIssueId === undefined) return Err(new LinearTicketIssueInvalidError('linearIssueId'));
+    const { workspaceId, teamId, projectId } = input.target;
+    this.state = { ...this.state, productId, workspaceId, teamId, projectId, linearIssueId };
+    return Ok(undefined);
+  }
+
+  /** Whether the reservation goes where the product's link points now. */
+  isAimedAt(productId: string, target: LinearTicketIssueTarget): boolean {
+    const { state } = this;
+    return state.productId === productId && state.workspaceId === target.workspaceId && state.teamId === target.teamId && state.projectId === target.projectId;
+  }
+
+  /**
    * Linear has the issue: kept with its identifier and address, and `linear.issue-created` recorded once. An answer that is not an id, an identifier and an
-   * https address is refused (it would end up in the panel as a link), and the issue stays pending.
+   * https address on linear.app is refused (it would end up in the panel as a link), and the issue stays pending.
    */
   markCreated(issue: LinearCreatedIssue, ctx: DomainContext): Result<void, LinearUnexpectedResponseError> {
     if (this.state.status === 'CREATED') return Ok(undefined);
-    if (!isLinearId(issue.id) || !IDENTIFIER.test(issue.identifier) || !isHttpsUrl(issue.url)) return Err(new LinearUnexpectedResponseError());
+    if (!isLinearId(issue.id) || !IDENTIFIER.test(issue.identifier) || !isLinearIssueUrl(issue.url)) return Err(new LinearUnexpectedResponseError());
     this.state = { ...this.state, linearIssueId: issue.id, identifier: issue.identifier, url: issue.url, status: 'CREATED', createdAt: ctx.now };
     const { ticketId, productId, workspaceId, teamId } = this.state;
     this.record(

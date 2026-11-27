@@ -8,6 +8,7 @@ import {
   LinearIssueNotAllowedError,
   LinearProductLinkInvalidError,
   LinearProductNotLinkedError,
+  LinearTicketIssueInvalidError,
   LinearUnavailableError,
   LinearUnexpectedResponseError,
 } from '../../../linear/domain/linear.errors.js';
@@ -727,6 +728,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   // ticket (a VIEWER) may not open one.
   [LinearProductNotLinkedError, 409, 'Linear product not linked'],
   [LinearIssueNotAllowedError, 403, 'Linear issue not allowed'],
+  // ADR-0124 §2: ids Tasuke chose that a ticket's Linear issue cannot keep: a fault of the server, never the client's input.
+  [LinearTicketIssueInvalidError, 500, 'Invalid Linear ticket issue'],
   // ADR-0080: quick replies. A reply the caller may not see is a 404; a title or shortcut taken, a limit, or a delete before archiving, a 409.
   [InvalidCannedResponseError, 422, 'Invalid canned response'],
   [CannedResponseNotFoundError, 404, 'Canned response not found'],

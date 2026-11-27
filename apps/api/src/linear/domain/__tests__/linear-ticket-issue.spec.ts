@@ -7,7 +7,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { LINEAR_ISSUE_CREATED, LinearTicketIssue } from '../linear-ticket-issue.js';
 import type { LinearTicketIssueTarget } from '../linear-ticket-issue.js';
-import { LinearUnexpectedResponseError } from '../linear.errors.js';
+import { LinearTicketIssueInvalidError, LinearUnexpectedResponseError } from '../linear.errors.js';
 
 const TICKET = '00000000-0000-7000-8000-0000000000c1';
 const PRODUCT = '00000000-0000-7000-8000-0000000000a1';
@@ -29,9 +29,44 @@ describe('LinearTicketIssue (ADR-0124 §2)', () => {
     expect(issue.peekEvents()).toEqual([]);
   });
 
-  it('refuses an id Linear would not take, or a target that is not of Linear ids', () => {
-    expectErr(LinearTicketIssue.reserve({ ticketId: TICKET, productId: PRODUCT, linearIssueId: 'not an id', target }, system()), LinearUnexpectedResponseError);
-    expectErr(LinearTicketIssue.reserve({ ticketId: TICKET, productId: PRODUCT, linearIssueId: ISSUE_ID, target: { ...target, teamId: 'team 1' } }, system()), LinearUnexpectedResponseError);
+  it.each([
+    ['an issue id that is no UUID', { linearIssueId: 'not an id' }, 'linearIssueId'],
+    ['an issue id that is a Linear-like id but no UUID v4', { linearIssueId: 'team-1' }, 'linearIssueId'],
+    ['an issue id that is a UUID of another version', { linearIssueId: '00000000-0000-7000-8000-0000000000d1' }, 'linearIssueId'],
+    ['a ticket id that is no UUID', { ticketId: 'TI-482' }, 'ticketId'],
+    ['a product id that is no UUID', { productId: 'product 1' }, 'productId'],
+    ['a target that is not of Linear ids', { target: { ...target, teamId: 'team 1' } }, 'target'],
+  ] as const)('refuses to reserve %s, as a Result (never a throw in the store)', (_, override, field) => {
+    const error = expectErr(LinearTicketIssue.reserve({ ticketId: TICKET, productId: PRODUCT, linearIssueId: ISSUE_ID, target, ...override }, system()), LinearTicketIssueInvalidError);
+    expect(error.field).toBe(field);
+  });
+
+  it('keeps the ids in their canonical lowercase form, so another spelling finds the same reservation', () => {
+    const issue = expectOk(LinearTicketIssue.reserve({ ticketId: TICKET.toUpperCase(), productId: PRODUCT.toUpperCase(), linearIssueId: ISSUE_ID.toUpperCase(), target }, system()));
+
+    expect(issue.toSnapshot()).toMatchObject({ ticketId: TICKET, productId: PRODUCT, linearIssueId: ISSUE_ID });
+  });
+
+  it('retargets a pending reservation to the current link: a new workspace gets a new issue id, the same workspace keeps it', () => {
+    const issue = expectOk(LinearTicketIssue.reserve({ ticketId: TICKET, productId: PRODUCT, linearIssueId: ISSUE_ID, target }, system()));
+    const otherProduct = '00000000-0000-7000-8000-0000000000a2';
+
+    expectOk(issue.retarget({ productId: otherProduct, target: { workspaceId: 'org-1', teamId: 'team-2', projectId: 'project-2' }, linearIssueId: '9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b' }));
+    expect(issue.toSnapshot()).toMatchObject({ productId: otherProduct, workspaceId: 'org-1', teamId: 'team-2', projectId: 'project-2', linearIssueId: ISSUE_ID, status: 'PENDING' });
+
+    expectOk(issue.retarget({ productId: otherProduct, target: { workspaceId: 'org-2', teamId: 'team-3', projectId: null }, linearIssueId: '9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b' }));
+    expect(issue.toSnapshot()).toMatchObject({ workspaceId: 'org-2', teamId: 'team-3', projectId: null, linearIssueId: '9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b' });
+    expect(issue.peekEvents()).toEqual([]);
+  });
+
+  it('never retargets a created issue, nor to ids it would not reserve', () => {
+    const issue = expectOk(LinearTicketIssue.reserve({ ticketId: TICKET, productId: PRODUCT, linearIssueId: ISSUE_ID, target }, system()));
+    expectErr(issue.retarget({ productId: PRODUCT, target: { ...target, teamId: 'team 2' }, linearIssueId: ISSUE_ID }), LinearTicketIssueInvalidError);
+    expectErr(issue.retarget({ productId: PRODUCT, target: { ...target, workspaceId: 'org-2' }, linearIssueId: 'nope' }), LinearTicketIssueInvalidError);
+
+    expectOk(issue.markCreated(created, system()));
+    expectErr(issue.retarget({ productId: PRODUCT, target: { ...target, teamId: 'team-2' }, linearIssueId: ISSUE_ID }), LinearTicketIssueInvalidError);
+    expect(issue.toSnapshot().teamId).toBe('team-1');
   });
 
   it('records the created issue once, with ids only, as its event contract says', () => {
@@ -58,6 +93,8 @@ describe('LinearTicketIssue (ADR-0124 §2)', () => {
   it.each([
     ['an identifier that is not a key and a number', { ...created, identifier: 'ENG 123 <b>' }],
     ['an address that is not https', { ...created, url: 'javascript:alert(1)' }],
+    ['an https address outside Linear', { ...created, url: 'https://evil.example/acme/issue/ENG-123' }],
+    ['an https address on a look-alike host', { ...created, url: 'https://linear.app.evil.example/acme/issue/ENG-123' }],
     ['an id that is not a Linear id', { ...created, id: 'x y' }],
   ])('refuses %s, and stays pending', (_, answer) => {
     const issue = expectOk(LinearTicketIssue.reserve({ ticketId: TICKET, productId: PRODUCT, linearIssueId: ISSUE_ID, target }, system()));

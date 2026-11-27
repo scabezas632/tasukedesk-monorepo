@@ -115,3 +115,17 @@ export class LinearIssueNotAllowedError extends DomainError {
     super('Only an agent who works the ticket may open its Linear issue');
   }
 }
+
+/** What a ticket's Linear issue refuses to keep (ADR-0124 §2): the field only, a closed set, never the value. */
+export type LinearTicketIssueInvalidField = 'ticketId' | 'productId' | 'linearIssueId' | 'target' | 'status';
+
+/**
+ * A reservation of a ticket's Linear issue with an id that is not one (a ticket or product id that is no UUID, an issue id that is no UUID v4, a target that
+ * is not of Linear ids), or a change a created issue no longer takes. Tasuke chose every one of them, so it is a fault of the server: a 500, retried by the task.
+ */
+export class LinearTicketIssueInvalidError extends DomainError {
+  readonly code = 'LINEAR_TICKET_ISSUE_INVALID';
+  constructor(readonly field: LinearTicketIssueInvalidField) {
+    super(`The Linear issue of the ticket cannot be kept: invalid ${field}`);
+  }
+}

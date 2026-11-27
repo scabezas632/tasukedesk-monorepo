@@ -9,9 +9,9 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { TicketNotFoundError } from '../../ticketing/domain/ticketing.errors.js';
 import type { LinearProductLinkRepository } from '../domain/linear-product-link.repository.js';
 import { LinearTicketIssue } from '../domain/linear-ticket-issue.js';
-import type { LinearCreatedIssue } from '../domain/linear-ticket-issue.js';
+import type { LinearCreatedIssue, LinearTicketIssueTarget } from '../domain/linear-ticket-issue.js';
 import type { LinearTicketIssueRepository } from '../domain/linear-ticket-issue.repository.js';
-import { LinearConnectionRevokedError, LinearProductNotLinkedError, LinearUnavailableError, LinearUnexpectedResponseError } from '../domain/linear.errors.js';
+import { LinearConnectionRevokedError, LinearProductNotLinkedError, LinearTicketIssueInvalidError, LinearUnavailableError, LinearUnexpectedResponseError } from '../domain/linear.errors.js';
 import type { LinearAccessError, LinearAccessTokens } from './linear-access-tokens.js';
 import { composeLinearIssue } from './linear-issue-composer.js';
 import type { LinearCall, LinearIssueRef, LinearIssues } from './ports/linear-issues.js';
@@ -44,7 +44,14 @@ export interface OpenedLinearIssue {
   readonly issue: { readonly identifier: string; readonly url: string };
 }
 
-export type OpenLinearIssueError = TicketNotFoundError | LinearProductNotLinkedError | LinearAccessError | LinearUnavailableError | LinearUnexpectedResponseError | ConcurrencyError;
+export type OpenLinearIssueError =
+  | TicketNotFoundError
+  | LinearProductNotLinkedError
+  | LinearAccessError
+  | LinearUnavailableError
+  | LinearUnexpectedResponseError
+  | LinearTicketIssueInvalidError
+  | ConcurrencyError;
 
 const viewOf = (issue: LinearCreatedIssue): OpenedLinearIssue['issue'] => ({ identifier: issue.identifier, url: issue.url });
 
@@ -70,8 +77,11 @@ function failureOf(call: Exclude<LinearCall<unknown>, { kind: 'OK' }>): LinearCo
  * 3. The issue is reserved PENDING in `linear_ticket_issues` (unique per ticket) with a UUID v4 chosen now, and Linear is asked to create the issue with that
  *    id (`IssueCreateInput.id`). A retry after a lost answer (the task, or a second click) reads that id back first, so it finds the issue it created; a
  *    create Linear refuses is read back too before it is believed.
- * 4. The panel link is pinned on the issue (`attachmentCreate`, one per issue and URL), and the reservation becomes CREATED with `linear.issue-created`.
- * Any failure of Linear leaves the reservation PENDING for the next try. The log names ids and closed sets only (golden rule 7).
+ *    A pending reservation of an earlier try is aimed at the product's link of now first (`retarget`): a ticket moved, a link changed or another workspace
+ *    connected never leaves it asking a workspace for a team it does not have.
+ * 4. The panel link is pinned on the issue (`attachmentCreate`, one per issue and URL), and the reservation becomes CREATED with `linear.issue-created`. A
+ *    link Linear refuses for good (`UNEXPECTED`) is logged and the issue kept: it exists, and its description links the ticket too.
+ * Any other failure of Linear leaves the reservation PENDING for the next try. The log names ids and closed sets only (golden rule 7).
  */
 export class OpenLinearIssue {
   constructor(private readonly deps: OpenLinearIssueDeps) {}
@@ -98,11 +108,21 @@ export class OpenLinearIssue {
     if (settings.workspaceId !== workspaceId) return Err(new LinearProductNotLinkedError('WORKSPACE_MISMATCH'));
 
     const ctx = deps.contexts.create({ actor: command.actor, correlationId: command.correlationId });
+    const target: LinearTicketIssueTarget = { workspaceId, teamId: settings.team.id, projectId: settings.project === null ? null : settings.project.id };
     let pending: LinearTicketIssue;
     if (existing.isSome()) {
       pending = existing.unwrap();
+      if (!pending.isAimedAt(productId, target)) {
+        const retargeted = pending.retarget({ productId, target, linearIssueId: deps.newIssueId() });
+        if (retargeted.isErr()) return Err(retargeted.unwrapErr());
+        const saved = await deps.ticketIssues.save(pending);
+        // Another run changed the reservation meanwhile: its issue if it created one, else the conflict for the task to retry.
+        if (saved.isErr()) return this.theirsOr(ticketId, saved.unwrapErr());
+        const stored = await deps.ticketIssues.findByTicket(ticketId);
+        if (stored.isNone()) return Err(new ConcurrencyError('LinearTicketIssue', ticketId));
+        pending = stored.unwrap();
+      }
     } else {
-      const target = { workspaceId, teamId: settings.team.id, projectId: settings.project === null ? null : settings.project.id };
       const reserved = LinearTicketIssue.reserve({ ticketId, productId, linearIssueId: deps.newIssueId(), target }, ctx);
       if (reserved.isErr()) return Err(reserved.unwrapErr());
       const saved = await deps.ticketIssues.save(reserved.unwrap());
@@ -123,18 +143,15 @@ export class OpenLinearIssue {
     const ref = issue.unwrap();
     if (draft.link !== null) {
       const linkedUrl = await deps.issues.linkUrl(accessToken, { issueId: ref.id, ...draft.link }, now);
-      if (linkedUrl.kind !== 'OK') return this.failed(failureOf(linkedUrl), ticketId, ref.id);
+      if (linkedUrl.kind === 'UNEXPECTED') deps.logger.warn('linear_issue_link_not_attached', { ticketId, linearIssueId: ref.id, code: new LinearUnexpectedResponseError().code });
+      else if (linkedUrl.kind !== 'OK') return this.failed(failureOf(linkedUrl), ticketId, ref.id);
     }
 
     const marked = pending.markCreated(ref, ctx);
     if (marked.isErr()) return this.failed(marked.unwrapErr(), ticketId, ref.id);
     const saved = await deps.ticketIssues.save(pending);
-    if (saved.isErr()) {
-      // A concurrent run marked it first: its issue is the same one (the same reserved id).
-      const again = await deps.ticketIssues.findByTicket(ticketId);
-      const theirs = again.isSome() ? again.unwrap().created : undefined;
-      return theirs === undefined ? Err(saved.unwrapErr()) : Ok({ created: false, issue: viewOf(theirs) });
-    }
+    // A concurrent run marked it first: its issue is the same one (the same reserved id).
+    if (saved.isErr()) return this.theirsOr(ticketId, saved.unwrapErr());
     deps.logger.info('linear_issue_created', { ticketId, productId, linearIssueId: ref.id });
     return Ok({ created: true, issue: viewOf(ref) });
   }
@@ -153,6 +170,13 @@ export class OpenLinearIssue {
     const after = await issues.findIssue(accessToken, id, now);
     if (after.kind !== 'OK') return Err(failureOf(after));
     return after.value === null ? Err(new LinearUnexpectedResponseError()) : Ok(after.value);
+  }
+
+  /** After a lost race: the issue the other run created, or the conflict when it created none. */
+  private async theirsOr(ticketId: string, conflict: ConcurrencyError): Promise<Result<OpenedLinearIssue, ConcurrencyError>> {
+    const again = await this.deps.ticketIssues.findByTicket(ticketId);
+    const theirs = again.isSome() ? again.unwrap().created : undefined;
+    return theirs === undefined ? Err(conflict) : Ok({ created: false, issue: viewOf(theirs) });
   }
 
   private failed<E extends OpenLinearIssueError>(error: E, ticketId: string, linearIssueId: string): Result<never, E> {
