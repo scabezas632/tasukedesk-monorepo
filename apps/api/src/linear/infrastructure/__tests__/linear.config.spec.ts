@@ -17,7 +17,7 @@ const refusedVariables = (env: NodeJS.ProcessEnv): readonly string[] => {
 /** ADR-0124 §1: the installation's Linear OAuth app, from `LINEAR_*`. */
 describe('parseLinearEnv', () => {
   it('leaves the integration off without a client, with Linear endpoints', () => {
-    expect(parseLinearEnv({})).toEqual({ oauth: undefined, endpoints: LINEAR_ENDPOINTS, panelUrl: undefined });
+    expect(parseLinearEnv({})).toEqual({ oauth: undefined, webhookSecret: undefined, endpoints: LINEAR_ENDPOINTS, panelUrl: undefined });
     expect(LINEAR_ENDPOINTS).toEqual({
       authorizationUrl: 'https://linear.app/oauth/authorize',
       tokenUrl: 'https://api.linear.app/oauth/token',
@@ -50,8 +50,15 @@ describe('parseLinearEnv', () => {
     ['a plain http redirect URI off loopback', { ...client, LINEAR_OAUTH_REDIRECT_URI: 'http://desk.example.com/integrations/linear/callback' }, ['LINEAR_OAUTH_REDIRECT_URI']],
     ['a redirect URI with a fragment', { ...client, LINEAR_OAUTH_REDIRECT_URI: 'https://desk.example.com/cb#x' }, ['LINEAR_OAUTH_REDIRECT_URI']],
     ['an endpoint that is no URL', { LINEAR_OAUTH_TOKEN_URL: 'not a url' }, ['LINEAR_OAUTH_TOKEN_URL']],
+    ['a template placeholder as the webhook secret', { LINEAR_WEBHOOK_SECRET: '<webhook signing secret>' }, ['LINEAR_WEBHOOK_SECRET']],
   ])('refuses %s, naming the variable', (_, env, variables) => {
     expect(refusedVariables(env)).toEqual(variables);
+  });
+
+  it("reads the webhooks' signing secret (ADR-0124 §7), trimmed, with or without an OAuth app; unset, it is undefined", () => {
+    expect(parseLinearEnv({ LINEAR_WEBHOOK_SECRET: '  lin_wh_secret  ' }).webhookSecret).toBe('lin_wh_secret');
+    expect(parseLinearEnv({ ...client, PUBLIC_URL: 'https://desk.example.com', LINEAR_WEBHOOK_SECRET: 'lin_wh_secret' }).webhookSecret).toBe('lin_wh_secret');
+    expect(parseLinearEnv({ LINEAR_WEBHOOK_SECRET: '   ' }).webhookSecret).toBeUndefined();
   });
 
   it('accepts an explicit redirect URI in hosted mode', () => {
@@ -71,9 +78,9 @@ describe('parseLinearEnv', () => {
   it('never names a value in its error', () => {
     expect.assertions(1);
     try {
-      parseLinearEnv({ LINEAR_OAUTH_CLIENT_ID: 'very-secret-id' });
+      parseLinearEnv({ LINEAR_OAUTH_CLIENT_ID: 'very-secret-id', LINEAR_WEBHOOK_SECRET: '<very-secret-webhook>' });
     } catch (error) {
-      expect(String(error)).not.toContain('very-secret-id');
+      expect(String(error)).not.toMatch(/very-secret/);
     }
   });
 });

@@ -92,6 +92,8 @@ function featuresOf(parsed: Required<Parsed>): Facts {
     migrationsAutoRun: parsed.migrations.autoRun,
     trustedProxies: parsed.trustedProxies.length,
     gmailClient: parsed.gmail.oauth !== undefined,
+    linearClient: parsed.linear.oauth !== undefined,
+    linearWebhooks: parsed.linear.webhookSecret !== undefined,
     metrics: parsed.metrics.enabled,
   };
 }

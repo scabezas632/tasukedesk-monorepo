@@ -31,6 +31,11 @@ export interface LinearEndpoints {
 export interface LinearConfig {
   /** `undefined`: the installation has no Linear OAuth app, so the integration is off (its endpoints answer `LINEAR_NOT_CONFIGURED`). */
   readonly oauth: LinearOAuthSettings | undefined;
+  /**
+   * `LINEAR_WEBHOOK_SECRET` (ADR-0124 §7): the signing secret of the webhook of the installation's OAuth app, which signs every delivery (`Linear-Signature`).
+   * Server-only: never logged, never returned. `undefined`: the webhook endpoint answers 404 and nothing from Linear is taken in.
+   */
+  readonly webhookSecret?: string | undefined;
   /** `LINEAR_OAUTH_{AUTHORIZATION,TOKEN,REVOKE}_URL` and `LINEAR_API_URL` replace Linear's endpoints for tests only (a fake of Linear). */
   readonly endpoints: LinearEndpoints;
   /**
@@ -40,7 +45,7 @@ export interface LinearConfig {
   readonly panelUrl?: string | undefined;
 }
 
-export const DEFAULT_LINEAR_CONFIG: LinearConfig = { oauth: undefined, endpoints: { ...LINEAR_ENDPOINTS }, panelUrl: undefined };
+export const DEFAULT_LINEAR_CONFIG: LinearConfig = { oauth: undefined, webhookSecret: undefined, endpoints: { ...LINEAR_ENDPOINTS }, panelUrl: undefined };
 
 const read = (env: NodeJS.ProcessEnv, variable: string): string => env[variable]?.trim() ?? '';
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -82,10 +87,19 @@ function oauthOf(env: NodeJS.ProcessEnv): LinearOAuthSettings | undefined {
   return { clientId, clientSecret, redirectUri: urlOf(redirect, 'LINEAR_OAUTH_REDIRECT_URI') };
 }
 
+/** The webhooks' signing secret, apart from the OAuth app: a template placeholder is refused, an empty value is none. */
+function webhookSecretOf(env: NodeJS.ProcessEnv): string | undefined {
+  const secret = read(env, 'LINEAR_WEBHOOK_SECRET');
+  if (secret === '') return undefined;
+  if (isTemplatePlaceholder(secret)) throw new InvalidEnvironmentError(['LINEAR_WEBHOOK_SECRET']);
+  return secret;
+}
+
 export function parseLinearEnv(env: NodeJS.ProcessEnv): LinearConfig {
   const hosted = read(env, 'TENANCY_MODE').toLowerCase() === 'hosted';
   return {
     oauth: oauthOf(env),
+    webhookSecret: webhookSecretOf(env),
     panelUrl: hosted ? undefined : parsePublicUrlEnv(env),
     endpoints: {
       authorizationUrl: endpointOf(env, 'LINEAR_OAUTH_AUTHORIZATION_URL', LINEAR_ENDPOINTS.authorizationUrl),
