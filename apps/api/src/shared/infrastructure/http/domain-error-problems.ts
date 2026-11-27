@@ -5,7 +5,9 @@ import {
   LinearLookupTooLargeError,
   LinearNotConfiguredError,
   LinearNotConnectedError,
+  LinearIssueNotAllowedError,
   LinearProductLinkInvalidError,
+  LinearProductNotLinkedError,
   LinearUnavailableError,
   LinearUnexpectedResponseError,
 } from '../../../linear/domain/linear.errors.js';
@@ -721,6 +723,10 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [LinearClientRejectedError, 409, 'Linear client rejected'],
   // ADR-0124 §1, §6: a product's Linear settings that cannot be kept (a malformed id, or a team, project, state or status that is not the workspace's or the product's).
   [LinearProductLinkInvalidError, 422, 'Invalid Linear product link'],
+  // ADR-0124 §2: a ticket whose product has no link to the connected workspace has no issue to open (a state of its configuration); an agent who only reads the
+  // ticket (a VIEWER) may not open one.
+  [LinearProductNotLinkedError, 409, 'Linear product not linked'],
+  [LinearIssueNotAllowedError, 403, 'Linear issue not allowed'],
   // ADR-0080: quick replies. A reply the caller may not see is a 404; a title or shortcut taken, a limit, or a delete before archiving, a 409.
   [InvalidCannedResponseError, 422, 'Invalid canned response'],
   [CannedResponseNotFoundError, 404, 'Canned response not found'],

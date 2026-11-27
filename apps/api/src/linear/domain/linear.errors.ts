@@ -19,10 +19,16 @@ export class LinearConnectionFailedError extends DomainError {
   }
 }
 
-/** Linear could not be reached, or asked to wait (429 `RATELIMITED`): the request may succeed later. `retryAt` only when Linear said when. */
+/**
+ * Linear could not be reached, or asked to wait (429 `RATELIMITED`): the request may succeed later. `retryAt` only when Linear said when; `rateLimited` when
+ * Linear asked to wait, which a task waits out without counting it as a failed attempt.
+ */
 export class LinearUnavailableError extends DomainError {
   readonly code = 'LINEAR_UNAVAILABLE';
-  constructor(readonly retryAt?: Date) {
+  constructor(
+    readonly retryAt?: Date,
+    readonly rateLimited = false,
+  ) {
     super('Linear could not be reached');
   }
 }
@@ -85,5 +91,27 @@ export class LinearProductLinkInvalidError extends DomainError {
   readonly code = 'LINEAR_PRODUCT_LINK_INVALID';
   constructor(readonly reason: LinearProductLinkRefusal) {
     super(`The Linear settings of the product were refused: ${reason}`);
+  }
+}
+
+/**
+ * Why a ticket cannot have a Linear issue (ADR-0124 §2): `NO_PRODUCT` (in triage), `NOT_LINKED` (its product has no link) or `WORKSPACE_MISMATCH` (the link is
+ * of another workspace than the organization's connection now, so it does not sync until it is saved again).
+ */
+export type LinearProductNotLinkedReason = 'NO_PRODUCT' | 'NOT_LINKED' | 'WORKSPACE_MISMATCH';
+
+/** The ticket's product is not linked to the connected Linear workspace; `reason` says why (a closed set, safe for the Problem's detail). */
+export class LinearProductNotLinkedError extends DomainError {
+  readonly code = 'LINEAR_PRODUCT_NOT_LINKED';
+  constructor(readonly reason: LinearProductNotLinkedReason) {
+    super(`The ticket's product is not linked to Linear: ${reason}`);
+  }
+}
+
+/** ADR-0124 §2: only an agent who may work the ticket asks for its Linear issue; one who only reads it (a VIEWER, ADR-0121 §5) may not. */
+export class LinearIssueNotAllowedError extends DomainError {
+  readonly code = 'LINEAR_ISSUE_NOT_ALLOWED';
+  constructor() {
+    super('Only an agent who works the ticket may open its Linear issue');
   }
 }

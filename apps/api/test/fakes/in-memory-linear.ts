@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
 import type { LinearAccess, LinearAccessError, LinearAccessTokens } from '../../src/linear/application/linear-access-tokens.js';
 import type { LinearDirectory, LinearLookup, LinearProject, LinearTeam, LinearWorkflowState } from '../../src/linear/application/ports/linear-directory.js';
+import type { LinearCall, LinearIssueInput, LinearIssueRef, LinearIssues, LinearLinkInput } from '../../src/linear/application/ports/linear-issues.js';
 import type { LinearProductCatalog } from '../../src/linear/application/ports/linear-product-catalog.js';
+import type { LinearPanelLinks, LinearTicketContent, LinearTicketSource } from '../../src/linear/application/ports/linear-ticket-source.js';
 import type { LinearConnectionAttempt, LinearConnectionAttemptStore, LinearConnectionSecrets } from '../../src/linear/application/ports/linear-connection-attempts.js';
 import type { LinearAuthorizer, LinearCodeExchange, LinearTokenRefresh, LinearWorkspaceRead } from '../../src/linear/application/ports/linear-oauth.js';
 import { LINEAR_CONNECTION_AGGREGATE, LinearConnection } from '../../src/linear/domain/linear-connection.js';
@@ -326,5 +328,75 @@ export class FakeLinearProductCatalog implements LinearProductCatalog {
 
   activeStatusIdsOf(productId: string): Promise<readonly string[]> {
     return Promise.resolve(this.products.get(productId) ?? []);
+  }
+}
+
+/** Linear's issues as the test says: created with the id given (a taken id refused), found by id, links kept once per issue and URL. */
+export class FakeLinearIssues implements LinearIssues {
+  readonly issues: Array<LinearIssueInput & LinearIssueRef> = [];
+  readonly links: LinearLinkInput[] = [];
+  /** Every call, in order: `find`, `create`, `link`. */
+  readonly calls: Array<'find' | 'create' | 'link'> = [];
+  /** Answers given instead of the fake's own, once each, in order. */
+  readonly forced: { find: Array<LinearCall<LinearIssueRef | null>>; create: Array<LinearCall<LinearIssueRef>>; link: Array<LinearCall<void>> } = { find: [], create: [], link: [] };
+  /** While true, the next create makes the issue and answers `UNAVAILABLE` (Linear's answer lost on the way back). */
+  loseNextCreateAnswer = false;
+
+  findIssue(_accessToken: string, issueId: string): Promise<LinearCall<LinearIssueRef | null>> {
+    this.calls.push('find');
+    const forced = this.forced.find.shift();
+    if (forced !== undefined) return Promise.resolve(forced);
+    const issue = this.issues.find((candidate) => candidate.id === issueId);
+    return Promise.resolve({ kind: 'OK', value: issue === undefined ? null : { id: issue.id, identifier: issue.identifier, url: issue.url } });
+  }
+
+  createIssue(_accessToken: string, input: LinearIssueInput): Promise<LinearCall<LinearIssueRef>> {
+    this.calls.push('create');
+    const forced = this.forced.create.shift();
+    if (forced !== undefined) return Promise.resolve(forced);
+    if (this.issues.some((issue) => issue.id === input.id)) return Promise.resolve({ kind: 'UNEXPECTED' });
+    const identifier = `ENG-${this.issues.length + 1}`;
+    const ref = { id: input.id, identifier, url: `https://linear.app/acme/issue/${identifier}` };
+    this.issues.push({ ...input, ...ref });
+    if (this.loseNextCreateAnswer) {
+      this.loseNextCreateAnswer = false;
+      return Promise.resolve({ kind: 'UNAVAILABLE' });
+    }
+    return Promise.resolve({ kind: 'OK', value: ref });
+  }
+
+  linkUrl(_accessToken: string, input: LinearLinkInput): Promise<LinearCall<void>> {
+    this.calls.push('link');
+    const forced = this.forced.link.shift();
+    if (forced !== undefined) return Promise.resolve(forced);
+    const index = this.links.findIndex((link) => link.issueId === input.issueId && link.url === input.url);
+    if (index === -1) this.links.push({ ...input });
+    else this.links[index] = { ...input };
+    return Promise.resolve({ kind: 'OK', value: undefined });
+  }
+}
+
+/** The tickets the Linear context reads, as the test says; the redaction replaces `redacted` addresses. */
+export class FakeLinearTicketSource implements LinearTicketSource {
+  private readonly contents = new Map<string, LinearTicketContent>();
+
+  with(content: Omit<LinearTicketContent, 'redact'> & { readonly redacted?: readonly string[] }): this {
+    const { redacted = [], ...rest } = content;
+    this.contents.set(rest.ticketId, { ...rest, redact: (text) => redacted.reduce((out, address) => out.replaceAll(address, '[correo]'), text) });
+    return this;
+  }
+
+  contentOf(ticketId: string): Promise<Option<LinearTicketContent>> {
+    const content = this.contents.get(ticketId);
+    return Promise.resolve(content === undefined ? None : Some(content));
+  }
+}
+
+/** The panel at `base` (none when `undefined`): `/inbox/<ticket>?product=<product>`. */
+export class FakeLinearPanelLinks implements LinearPanelLinks {
+  constructor(public base: string | undefined = 'https://desk.example.com') {}
+
+  ticketUrl(_tenantId: TenantId, ticketId: string, productId: string): Promise<string | undefined> {
+    return Promise.resolve(this.base === undefined ? undefined : `${this.base}/inbox/${ticketId}?product=${productId}`);
   }
 }
