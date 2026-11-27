@@ -19,7 +19,7 @@ const productLinkFacts = {
 };
 
 /**
- * Payload contract of the Linear context's events (outbox, ADR-0021, ADR-0124 §1, §2). The connection, the workspace and a product's link by id, why a
+ * Payload contract of the Linear context's events (outbox, ADR-0021, ADR-0124 §1, §2, §4). The connection, the workspace and a product's link by id, why a
  * connection ended, and the switches of a link: never a token, a code, a name of the workspace, a team or a project, or anybody's address.
  */
 export const linearEventSchemas = {
@@ -40,5 +40,18 @@ export const linearEventSchemas = {
    * actor). Ids only: never the identifier, the address, the title or anything of the ticket's text.
    */
   'linear.issue-created': z.strictObject({ ticketIssueId: uuid, ticketId: uuid, productId: uuid, workspaceId: linearId, linearTeamId: linearId, linearIssueId: linearId }),
+  /**
+   * ADR-0124 §4, §5: a message of the ticket is a comment of its issue now, posted once by the app in its author's name: a public message or an internal note
+   * (`visibility`). Ids only: never the comment's text, its author's name or its address.
+   */
+  'linear.comment-posted': z.strictObject({
+    commentLinkId: uuid,
+    ticketId: uuid,
+    productId: uuid,
+    messageId: uuid,
+    visibility: z.enum(['PUBLIC', 'INTERNAL']),
+    linearIssueId: linearId,
+    linearCommentId: linearId,
+  }),
 } as const;
 export type LinearEventType = keyof typeof linearEventSchemas;

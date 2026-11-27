@@ -1,5 +1,6 @@
 import { describe } from 'vitest';
-import { InMemoryLinearConnectionAttemptStore, InMemoryLinearConnectionRepository, InMemoryLinearProductLinkRepository, InMemoryLinearTicketIssueRepository } from '../../../../../test/fakes/in-memory-linear.js';
+import { InMemoryLinearCommentLinkRepository, InMemoryLinearConnectionAttemptStore, InMemoryLinearConnectionRepository, InMemoryLinearProductLinkRepository, InMemoryLinearTicketIssueRepository } from '../../../../../test/fakes/in-memory-linear.js';
+import { linearCommentLinkRepositoryContract } from './linear-comment-link-persistence.contract.js';
 import { linearTicketIssueRepositoryContract } from './linear-ticket-issue-persistence.contract.js';
 import { linearProductLinkRepositoryContract } from './linear-product-link-persistence.contract.js';
 import { linearConnectionAttemptStoreContract, linearConnectionRepositoryContract } from './linear-persistence.contract.js';
@@ -25,6 +26,13 @@ describe('InMemoryLinearProductLinkRepository', () => {
 describe('InMemoryLinearTicketIssueRepository', () => {
   linearTicketIssueRepositoryContract(() => {
     const repository = new InMemoryLinearTicketIssueRepository();
+    return Promise.resolve({ repository, reset: () => Promise.resolve(), events: () => Promise.resolve(repository.outbox.map(({ type, payload }) => ({ type, payload }))) });
+  });
+});
+
+describe('InMemoryLinearCommentLinkRepository', () => {
+  linearCommentLinkRepositoryContract(() => {
+    const repository = new InMemoryLinearCommentLinkRepository();
     return Promise.resolve({ repository, reset: () => Promise.resolve(), events: () => Promise.resolve(repository.outbox.map(({ type, payload }) => ({ type, payload }))) });
   });
 });

@@ -129,3 +129,17 @@ export class LinearTicketIssueInvalidError extends DomainError {
     super(`The Linear issue of the ticket cannot be kept: invalid ${field}`);
   }
 }
+
+/** What a link between a message and its Linear comment refuses to keep (ADR-0124 §4): the field only, a closed set, never the value. */
+export type LinearCommentLinkInvalidField = 'ticketId' | 'productId' | 'messageId' | 'visibility' | 'linearIssueId' | 'linearCommentId';
+
+/**
+ * A reservation of a message's Linear comment with an id that is not one (a ticket, product or message id that is no UUID, an issue id that is no Linear id, a
+ * comment id that is no UUID v4) or a visibility no message has. Tasuke chose every one of them, so it is a fault of the server, retried by the task.
+ */
+export class LinearCommentLinkInvalidError extends DomainError {
+  readonly code = 'LINEAR_COMMENT_LINK_INVALID';
+  constructor(readonly field: LinearCommentLinkInvalidField) {
+    super(`The Linear comment of the message cannot be kept: invalid ${field}`);
+  }
+}

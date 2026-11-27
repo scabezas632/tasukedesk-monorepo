@@ -1,5 +1,6 @@
 import {
   LinearClientRejectedError,
+  LinearCommentLinkInvalidError,
   LinearConnectionFailedError,
   LinearConnectionRevokedError,
   LinearLookupTooLargeError,
@@ -730,6 +731,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [LinearIssueNotAllowedError, 403, 'Linear issue not allowed'],
   // ADR-0124 §2: ids Tasuke chose that a ticket's Linear issue cannot keep: a fault of the server, never the client's input.
   [LinearTicketIssueInvalidError, 500, 'Invalid Linear ticket issue'],
+  // ADR-0124 §4: ids Tasuke chose that the link of a message to its Linear comment cannot keep: a fault of the server, like the one above.
+  [LinearCommentLinkInvalidError, 500, 'Invalid Linear comment link'],
   // ADR-0080: quick replies. A reply the caller may not see is a 404; a title or shortcut taken, a limit, or a delete before archiving, a 409.
   [InvalidCannedResponseError, 422, 'Invalid canned response'],
   [CannedResponseNotFoundError, 404, 'Canned response not found'],

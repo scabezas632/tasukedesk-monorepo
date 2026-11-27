@@ -11,6 +11,9 @@ import { OutboxMapper } from '../../../../shared/infrastructure/persistence/outb
 import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
+import { LinearCommentLinkSchema } from '../linear-comment-link.schema.js';
+import type { LinearCommentLinkDoc } from '../linear-comment-link.schema.js';
+import { MongoLinearCommentLinkRepository } from '../mongo-linear-comment-link.repository.js';
 import { LinearConnectionSchema } from '../linear-connection.schema.js';
 import type { LinearConnectionDoc } from '../linear-connection.schema.js';
 import { LinearConnectionAttemptSchema, MongoLinearConnectionAttemptStore } from '../mongo-linear-connection-attempt.store.js';
@@ -22,6 +25,7 @@ import { MongoLinearProductLinkRepository } from '../mongo-linear-product-link.r
 import { LinearTicketIssueSchema } from '../linear-ticket-issue.schema.js';
 import type { LinearTicketIssueDoc } from '../linear-ticket-issue.schema.js';
 import { MongoLinearTicketIssueRepository } from '../mongo-linear-ticket-issue.repository.js';
+import { linearCommentLinkRepositoryContract } from './linear-comment-link-persistence.contract.js';
 import { linearProductLinkRepositoryContract } from './linear-product-link-persistence.contract.js';
 import { linearTicketIssueRepositoryContract } from './linear-ticket-issue-persistence.contract.js';
 import { linearConnectionAttemptStoreContract, linearConnectionRepositoryContract } from './linear-persistence.contract.js';
@@ -34,6 +38,8 @@ describe('Mongo Linear persistence (ADR-0124 §1)', () => {
   let links: Model<LinearProductLinkDoc>;
   let ticketIssues: Model<LinearTicketIssueDoc>;
   let ticketIssueRepository: MongoLinearTicketIssueRepository;
+  let commentLinks: Model<LinearCommentLinkDoc>;
+  let commentLinkRepository: MongoLinearCommentLinkRepository;
   let repository: MongoLinearConnectionRepository;
   let linkRepository: MongoLinearProductLinkRepository;
   let store: MongoLinearConnectionAttemptStore;
@@ -45,19 +51,21 @@ describe('Mongo Linear persistence (ADR-0124 §1)', () => {
     outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
     links = db.connection.model<LinearProductLinkDoc>('LinearProductLink', LinearProductLinkSchema);
     ticketIssues = db.connection.model<LinearTicketIssueDoc>('LinearTicketIssue', LinearTicketIssueSchema);
-    await Promise.all([connections.init(), attempts.init(), outbox.init(), links.init(), ticketIssues.init()]);
+    commentLinks = db.connection.model<LinearCommentLinkDoc>('LinearCommentLink', LinearCommentLinkSchema);
+    await Promise.all([connections.init(), attempts.init(), outbox.init(), links.init(), ticketIssues.init(), commentLinks.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(linearEventSchemas)) schemas.register(type, schema); // the real contracts
     repository = new MongoLinearConnectionRepository(scoped(connections), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
     store = new MongoLinearConnectionAttemptStore(scoped(attempts));
     linkRepository = new MongoLinearProductLinkRepository(scoped(links), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
     ticketIssueRepository = new MongoLinearTicketIssueRepository(scoped(ticketIssues), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    commentLinkRepository = new MongoLinearCommentLinkRepository(scoped(commentLinks), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
   });
   afterAll(async () => {
     await db.close();
   });
   const reset = async (): Promise<void> => {
-    await Promise.all([connections.deleteMany({}), attempts.deleteMany({}), outbox.deleteMany({}), links.deleteMany({}), ticketIssues.deleteMany({})]);
+    await Promise.all([connections.deleteMany({}), attempts.deleteMany({}), outbox.deleteMany({}), links.deleteMany({}), ticketIssues.deleteMany({}), commentLinks.deleteMany({})]);
   };
   const events = async () => (await outbox.find().sort({ occurredAt: 1, _id: 1 }).lean()).map((row) => ({ type: row.type, payload: row.payload }));
 
@@ -163,6 +171,40 @@ describe('Mongo Linear persistence (ADR-0124 §1)', () => {
       } as Record<string, unknown>);
 
       await expect(ticketIssueRepository.findByTicket('00000000-0000-7000-8000-0000000000c1')).rejects.toThrow(/corrupt/);
+    });
+  });
+
+  describe('MongoLinearCommentLinkRepository', () => {
+    linearCommentLinkRepositoryContract(() => Promise.resolve({ repository: commentLinkRepository, reset, events }));
+
+    it('keeps one comment per message and one message per comment of an organization with unique indexes', async () => {
+      const indexes = await commentLinks.collection.indexes();
+      expect(indexes.find((index) => index.name === 'linear_comment_links_one_per_message')).toMatchObject({ key: { tenantId: 1, messageId: 1 }, unique: true });
+      expect(indexes.find((index) => index.name === 'linear_comment_links_one_per_comment')).toMatchObject({ key: { tenantId: 1, linearCommentId: 1 }, unique: true });
+    });
+
+    it('refuses to read a stored link whose status or origin the model does not know, instead of acting on it', async () => {
+      await reset();
+      const now = new Date('2026-11-27T12:00:00.000Z');
+      const raw = (status: string, origin: string, n: string): Record<string, unknown> => ({
+        _id: toBinary(`00000000-0000-7000-8000-00000000c0f${n}`),
+        tenantId: toBinary(TEST_TENANT_ID),
+        version: 1,
+        ticketId: toBinary('00000000-0000-7000-8000-0000000000c1'),
+        productId: toBinary('00000000-0000-7000-8000-0000000000a1'),
+        messageId: toBinary(`00000000-0000-7000-8000-0000000000f${n}`),
+        visibility: 'PUBLIC',
+        origin,
+        linearIssueId: '3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d',
+        linearCommentId: `6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9${n}`,
+        status,
+        reservedAt: now,
+        postedAt: null,
+      });
+      await commentLinks.collection.insertMany([raw('LOST', 'TASUKE', '1'), raw('PENDING', 'ELSEWHERE', '2')]);
+
+      await expect(commentLinkRepository.findByMessage('00000000-0000-7000-8000-0000000000f1')).rejects.toThrow(/corrupt/);
+      await expect(commentLinkRepository.findByMessage('00000000-0000-7000-8000-0000000000f2')).rejects.toThrow(/corrupt/);
     });
   });
 });

@@ -6,6 +6,9 @@ import type { LinearProductCatalog } from '../../src/linear/application/ports/li
 import type { LinearPanelLinks, LinearTicketContent, LinearTicketSource } from '../../src/linear/application/ports/linear-ticket-source.js';
 import type { LinearConnectionAttempt, LinearConnectionAttemptStore, LinearConnectionSecrets } from '../../src/linear/application/ports/linear-connection-attempts.js';
 import type { LinearAuthorizer, LinearCodeExchange, LinearTokenRefresh, LinearWorkspaceRead } from '../../src/linear/application/ports/linear-oauth.js';
+import { LINEAR_COMMENT_LINK_AGGREGATE, LinearCommentLink } from '../../src/linear/domain/linear-comment-link.js';
+import type { LinearCommentLinkSnapshot } from '../../src/linear/domain/linear-comment-link.js';
+import type { LinearCommentLinkRepository } from '../../src/linear/domain/linear-comment-link.repository.js';
 import { LINEAR_CONNECTION_AGGREGATE, LinearConnection } from '../../src/linear/domain/linear-connection.js';
 import type { LinearConnectionSnapshot } from '../../src/linear/domain/linear-connection.js';
 import type { LinearConnectionRepository } from '../../src/linear/domain/linear-connection.repository.js';
@@ -153,6 +156,47 @@ export class InMemoryLinearTicketIssueRepository implements LinearTicketIssueRep
   /** Every stored issue of the current organization, as it is (for tests). */
   stored(): LinearTicketIssueSnapshot[] {
     return this.rows.values();
+  }
+}
+
+/** Same contract as the Mongo repository: one comment per message and one message per comment, written conditionally on its version. */
+export class InMemoryLinearCommentLinkRepository implements LinearCommentLinkRepository {
+  private readonly rows = new TenantRows<LinearCommentLinkSnapshot>();
+  readonly outbox: DomainEvent[] = [];
+  /** Runs before the next write, once: a test plays a concurrent writer that wins the race. */
+  beforeNextWrite: (() => void) | undefined;
+
+  findByMessage(messageId: string): Promise<Option<LinearCommentLink>> {
+    const id = canonicalUuid(messageId);
+    return this.found(id === undefined ? undefined : this.rows.values().find((row) => row.messageId === id));
+  }
+
+  findByLinearComment(linearCommentId: string): Promise<Option<LinearCommentLink>> {
+    const id = /^[A-Za-z0-9-]{1,64}$/.test(linearCommentId) ? linearCommentId.toLowerCase() : undefined;
+    return this.found(id === undefined ? undefined : this.rows.values().find((row) => row.linearCommentId === id));
+  }
+
+  save(link: LinearCommentLink): Promise<Result<void, ConcurrencyError>> {
+    const race = this.beforeNextWrite;
+    this.beforeNextWrite = undefined;
+    race?.();
+    const snapshot = link.toSnapshot();
+    const stored = this.rows.get(snapshot.id);
+    const stale = (stored?.version ?? 0) !== snapshot.version;
+    const second = this.rows.values().some((row) => row.id !== snapshot.id && (row.messageId === snapshot.messageId || row.linearCommentId === snapshot.linearCommentId));
+    if (stale || second) return Promise.resolve(Err(new ConcurrencyError(LINEAR_COMMENT_LINK_AGGREGATE, snapshot.id)));
+    this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
+    this.outbox.push(...link.pullEvents());
+    return Promise.resolve(Ok(undefined));
+  }
+
+  /** Every stored link of the current organization, as it is (for tests). */
+  stored(): LinearCommentLinkSnapshot[] {
+    return this.rows.values();
+  }
+
+  private found(row: LinearCommentLinkSnapshot | undefined): Promise<Option<LinearCommentLink>> {
+    return Promise.resolve(row === undefined ? None : Some(LinearCommentLink.fromSnapshot(row)));
   }
 }
 

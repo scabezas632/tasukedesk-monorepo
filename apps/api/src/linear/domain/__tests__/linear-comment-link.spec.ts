@@ -1,0 +1,82 @@
+import { linearEventSchemas } from '@tasuke/contracts';
+import { describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { LINEAR_COMMENT_POSTED, LinearCommentLink } from '../linear-comment-link.js';
+import type { LinearCommentLinkReservation } from '../linear-comment-link.js';
+import { LinearCommentLinkInvalidError, LinearUnexpectedResponseError } from '../linear.errors.js';
+
+const TICKET = '00000000-0000-7000-8000-0000000000c1';
+const PRODUCT = '00000000-0000-7000-8000-0000000000a1';
+const MESSAGE = '00000000-0000-7000-8000-0000000000f1';
+const ISSUE = '3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
+const COMMENT = '6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9d';
+const reservation: LinearCommentLinkReservation = { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, visibility: 'PUBLIC', linearIssueId: ISSUE, linearCommentId: COMMENT };
+
+describe('LinearCommentLink (ADR-0124 §4, §5)', () => {
+  const clock = new FakeClock(new Date('2026-11-27T12:00:00.000Z'));
+  const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
+  const system = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'linear-comment' } });
+
+  it('reserves the comment of a message as pending, with the id Linear is asked to use, and records nothing yet', () => {
+    const link = expectOk(LinearCommentLink.reserve(reservation, system()));
+
+    expect(link.toSnapshot()).toMatchObject({ ...reservation, origin: 'TASUKE', status: 'PENDING', reservedAt: clock.now(), postedAt: null });
+    expect(link.posted).toBe(false);
+    expect(link.peekEvents()).toEqual([]);
+  });
+
+  it('keeps every id in canonical form: a message id in capitals and a comment id in capitals are the same ones', () => {
+    const link = expectOk(LinearCommentLink.reserve({ ...reservation, messageId: MESSAGE.toUpperCase(), linearCommentId: COMMENT.toUpperCase() }, system()));
+
+    expect(link.toSnapshot()).toMatchObject({ messageId: MESSAGE, linearCommentId: COMMENT });
+  });
+
+  it.each([
+    ['a ticket id that is no UUID', { ticketId: 'TI-1' }, 'ticketId'],
+    ['a product id that is no UUID', { productId: 'product 1' }, 'productId'],
+    ['a message id that is no UUID', { messageId: 'message-1' }, 'messageId'],
+    ['an issue id that is not a Linear id', { linearIssueId: 'issue one' }, 'linearIssueId'],
+    ['a comment id that is no UUID v4', { linearCommentId: '00000000-0000-7000-8000-0000000000d1' }, 'linearCommentId'],
+    ['a visibility of no message', { visibility: 'SECRET' as never }, 'visibility'],
+  ] as const)('refuses to reserve %s, as a Result', (_, override, field) => {
+    const error = expectErr(LinearCommentLink.reserve({ ...reservation, ...override }, system()), LinearCommentLinkInvalidError);
+
+    expect(error.field).toBe(field);
+  });
+
+  it('marks it posted once, recording `linear.comment-posted` with ids and the visibility only', () => {
+    const link = expectOk(LinearCommentLink.reserve({ ...reservation, visibility: 'INTERNAL' }, system()));
+    clock.advance({ seconds: 5 });
+
+    expectOk(link.markPosted({ id: COMMENT }, system()));
+    expectOk(link.markPosted({ id: COMMENT }, system()));
+
+    expect(link.posted).toBe(true);
+    expect(link.toSnapshot()).toMatchObject({ status: 'POSTED', postedAt: clock.now(), linearCommentId: COMMENT });
+    const events = link.pullEvents();
+    expect(events.map((event) => event.type)).toEqual([LINEAR_COMMENT_POSTED]);
+    const payload = linearEventSchemas[LINEAR_COMMENT_POSTED].parse(events[0]?.payload);
+    expect(payload).toEqual({ commentLinkId: link.id, ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, visibility: 'INTERNAL', linearIssueId: ISSUE, linearCommentId: COMMENT });
+  });
+
+  it('refuses an answer of Linear with another comment id or one that is no id, and stays pending', () => {
+    const link = expectOk(LinearCommentLink.reserve(reservation, system()));
+
+    expectErr(link.markPosted({ id: 'a7b8c9d0-1e2f-4a3b-8c4d-5e6f7a8b9c0d' }, system()), LinearUnexpectedResponseError);
+    expectErr(link.markPosted({ id: 'not an id' }, system()), LinearUnexpectedResponseError);
+
+    expect(link.posted).toBe(false);
+    expect(link.peekEvents()).toEqual([]);
+  });
+
+  it('reads a stored link back as it was', () => {
+    const link = expectOk(LinearCommentLink.reserve(reservation, system()));
+    const snapshot = link.toSnapshot();
+
+    expect(LinearCommentLink.fromSnapshot(snapshot).toSnapshot()).toEqual(snapshot);
+  });
+});
