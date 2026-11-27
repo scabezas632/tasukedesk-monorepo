@@ -1,8 +1,9 @@
 import { describe } from 'vitest';
-import { InMemoryLinearCommentLinkRepository, InMemoryLinearConnectionAttemptStore, InMemoryLinearConnectionRepository, InMemoryLinearProductLinkRepository, InMemoryLinearTicketIssueRepository, InMemoryLinearWorkspaceTenants } from '../../../../../test/fakes/in-memory-linear.js';
+import { InMemoryLinearCommentLinkRepository, InMemoryLinearConnectionAttemptStore, InMemoryLinearConnectionRepository, InMemoryLinearProductLinkRepository, InMemoryLinearTicketIssueRepository, InMemoryLinearWebhookDeliveries, InMemoryLinearWorkspaceTenants } from '../../../../../test/fakes/in-memory-linear.js';
 import { linearCommentLinkRepositoryContract } from './linear-comment-link-persistence.contract.js';
 import { linearTicketIssueRepositoryContract } from './linear-ticket-issue-persistence.contract.js';
 import { linearProductLinkRepositoryContract } from './linear-product-link-persistence.contract.js';
+import { linearWebhookDeliveriesContract } from './linear-webhook-deliveries.contract.js';
 import { linearWorkspaceTenantsContract } from './linear-workspace-tenants.contract.js';
 import { linearConnectionAttemptStoreContract, linearConnectionRepositoryContract } from './linear-persistence.contract.js';
 
@@ -40,4 +41,8 @@ describe('InMemoryLinearCommentLinkRepository', () => {
 
 describe('InMemoryLinearWorkspaceTenants', () => {
   linearWorkspaceTenantsContract(() => Promise.resolve({ workspaces: new InMemoryLinearWorkspaceTenants(), reset: () => Promise.resolve() }));
+});
+
+describe('InMemoryLinearWebhookDeliveries', () => {
+  linearWebhookDeliveriesContract(() => Promise.resolve({ deliveries: new InMemoryLinearWebhookDeliveries(), reset: () => Promise.resolve() }));
 });

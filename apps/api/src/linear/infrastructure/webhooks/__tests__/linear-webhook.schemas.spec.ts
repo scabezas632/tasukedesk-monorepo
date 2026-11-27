@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest';
+import { linearWebhookDeliveryOf, linearWebhookEventSchema } from '../linear-webhook.schemas.js';
+
+const ORGANIZATION = '8f3c1c1e-0d5b-4c43-9a4e-6f1f2c3d4e5f';
+const DELIVERY = '3f1e4d2c-6b7a-4c8d-9e0f-1a2b3c4d5e6f';
+const USER = '0f1e2d3c-1a2b-4c3d-8e9f-0a1b2c3d4e5f';
+const ISSUE = '9a8b7c6d-1a2b-4c3d-8e9f-0a1b2c3d4e5f';
+
+/** The fields every data-change webhook has (linear.app/developers/webhooks, schema `EntityWebhookPayload`), with more than Tasuke reads. */
+const entity = (type: string, data: unknown, over: Record<string, unknown> = {}) => ({
+  action: 'create',
+  type,
+  actor: { id: USER, type: 'user', name: 'Grace Hopper', email: 'grace@example.com', url: 'https://linear.app/acme/profiles/grace' },
+  createdAt: '2026-11-27T12:00:00.000Z',
+  data,
+  url: 'https://linear.app/acme/issue/ENG-1#comment-1',
+  organizationId: ORGANIZATION,
+  webhookId: 'a1b2c3d4-0000-4000-8000-000000000001',
+  webhookTimestamp: 1_764_244_800_000,
+  ...over,
+});
+
+/** Linear's `CommentWebhookPayload`, trimmed to a plausible delivery. */
+const commentData = {
+  id: '5d6e7f80-1a2b-4c3d-8e9f-0a1b2c3d4e5f',
+  createdAt: '2026-11-27T12:00:00.000Z',
+  updatedAt: '2026-11-27T12:00:00.000Z',
+  body: 'Indeed, I think this is definitely an improvement over the previous version.',
+  issueId: ISSUE,
+  userId: USER,
+  user: { id: USER, name: 'Grace Hopper', email: 'grace@example.com', url: 'https://linear.app/acme/profiles/grace' },
+  reactionData: {},
+  botActor: null,
+};
+
+/** Linear's `IssueWebhookPayload`, trimmed. */
+const issueData = {
+  id: ISSUE,
+  identifier: 'ENG-1',
+  number: 1,
+  title: 'Charged twice',
+  teamId: 'b0c1d2e3-1a2b-4c3d-8e9f-0a1b2c3d4e5f',
+  stateId: 'c1d2e3f4-1a2b-4c3d-8e9f-0a1b2c3d4e5f',
+  state: { id: 'c1d2e3f4-1a2b-4c3d-8e9f-0a1b2c3d4e5f', name: 'In Progress', type: 'started', color: '#f2c94c' },
+  url: 'https://linear.app/acme/issue/ENG-1',
+};
+
+const deliveryOf = (body: unknown) => linearWebhookDeliveryOf(body, DELIVERY);
+
+/** ADR-0124 §7: what Tasuke reads of a verified delivery, with strict types for the fields it keeps and nothing else. */
+describe('linearWebhookDeliveryOf', () => {
+  it('reads a comment: its ids, its body and its author, with the e-mail only of the user who wrote it', () => {
+    expect(deliveryOf(entity('Comment', commentData))).toEqual({
+      kind: 'DELIVERY',
+      webhookTimestamp: 1_764_244_800_000,
+      delivery: {
+        deliveryId: DELIVERY,
+        workspaceId: ORGANIZATION,
+        actorId: USER,
+        event: { kind: 'COMMENT', action: 'create', commentId: commentData.id, issueId: ISSUE, body: commentData.body, userId: USER, userEmail: 'grace@example.com' },
+      },
+    });
+    const otherUser = deliveryOf(entity('Comment', { ...commentData, user: { ...commentData.user, id: 'someone-else' } }));
+    expect(otherUser.kind === 'DELIVERY' && otherUser.delivery.event).toMatchObject({ userEmail: null });
+  });
+
+  it('reads a comment of no issue and no user (an integration), and an event whose actor is gone', () => {
+    const read = deliveryOf(entity('Comment', { ...commentData, issueId: null, userId: undefined, user: undefined }, { actor: null }));
+    expect(read).toMatchObject({ kind: 'DELIVERY', delivery: { actorId: null, event: { issueId: null, userId: null, userEmail: null } } });
+  });
+
+  it('reads an issue: its ids and the type of its workflow state', () => {
+    expect(deliveryOf(entity('Issue', issueData, { action: 'update', updatedFrom: { stateId: 'old' } }))).toMatchObject({
+      kind: 'DELIVERY',
+      delivery: { event: { kind: 'ISSUE', action: 'update', issueId: ISSUE, teamId: issueData.teamId, stateId: issueData.stateId, stateType: 'started' } },
+    });
+    const noState = deliveryOf(entity('Issue', { ...issueData, state: undefined }, { action: 'remove' }));
+    expect(noState).toMatchObject({ kind: 'DELIVERY', delivery: { event: { kind: 'ISSUE', action: 'remove', stateType: null } } });
+  });
+
+  it("reads the app's revocation (schema `OAuthAppWebhookPayload`: no actor, no data)", () => {
+    const body = { action: 'revoked', type: 'OAuthApp', createdAt: '2026-11-27T12:00:00.000Z', oauthClientId: 'c0ffee', organizationId: ORGANIZATION, webhookId: 'w', webhookTimestamp: 1_764_244_800_000 };
+    expect(deliveryOf(body)).toEqual({ kind: 'DELIVERY', webhookTimestamp: 1_764_244_800_000, delivery: { deliveryId: DELIVERY, workspaceId: ORGANIZATION, actorId: null, event: { kind: 'APP_REVOKED' } } });
+  });
+
+  it.each([
+    ['a kind Tasuke does not take (a project)', entity('Project', { id: 'p1' })],
+    ['an action Linear did not document on a comment', entity('Comment', commentData, { action: 'archive' })],
+    ['a comment without its body', entity('Comment', { ...commentData, body: undefined })],
+    ['an issue without its state id', entity('Issue', { ...issueData, stateId: undefined })],
+    ['an OAuth app event that is no revocation', { action: 'created', type: 'OAuthApp', organizationId: ORGANIZATION, webhookTimestamp: 1 }],
+  ])('answers UNHANDLED, with its type only, for %s', (_, body) => {
+    expect(deliveryOf(body)).toMatchObject({ kind: 'UNHANDLED', webhookTimestamp: expect.any(Number) as unknown, workspaceId: ORGANIZATION });
+  });
+
+  it.each([
+    ['no object', 'hello'],
+    ['no organization', { ...entity('Comment', commentData), organizationId: undefined }],
+    ['an organization that is no id', { ...entity('Comment', commentData), organizationId: 'not an id!' }],
+    ['no timestamp', { ...entity('Comment', commentData), webhookTimestamp: undefined }],
+    ['a timestamp that is text', { ...entity('Comment', commentData), webhookTimestamp: '1764244800000' }],
+  ])('answers UNREADABLE for %s', (_, body) => {
+    expect(deliveryOf(body)).toEqual({ kind: 'UNREADABLE' });
+  });
+});
+
+describe('linearWebhookEventSchema (what a stored delivery holds)', () => {
+  it('keeps the kinds Tasuke takes and nothing more', () => {
+    expect(linearWebhookEventSchema.safeParse({ kind: 'APP_REVOKED' }).success).toBe(true);
+    expect(linearWebhookEventSchema.safeParse({ kind: 'APP_REVOKED', extra: 1 }).success).toBe(false);
+    expect(linearWebhookEventSchema.safeParse({ kind: 'PROJECT' }).success).toBe(false);
+  });
+});

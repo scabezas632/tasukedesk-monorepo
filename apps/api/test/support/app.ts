@@ -13,6 +13,7 @@ import type { OpenEscalationsReader } from '../../src/ticketing/application/port
 import { MALWARE_SCANNER, OPEN_ESCALATIONS_READER } from '../../src/ticketing/ticketing.tokens.js';
 import type { MalwareScanner } from '../../src/ticketing/application/ports/malware.scanner.js';
 import { useMcpRawBodies } from '../../src/mcp/infrastructure/http/mcp-raw-body.js';
+import { useLinearRawBodies } from '../../src/linear/infrastructure/webhooks/linear-webhook-raw-body.js';
 import { MCP_OAUTH_ADDRESS_RATE_LIMITER, MCP_OAUTH_GATE_RATE_LIMITER, MCP_OAUTH_METADATA_RATE_LIMITER, MCP_SLACK_RATE_LIMITER } from '../../src/mcp/mcp.tokens.js';
 import { mcpAuthorizationConfig } from '../../src/mcp/infrastructure/mcp-authorization.config.js';
 import type { McpAuthorizationConfig } from '../../src/mcp/infrastructure/mcp-authorization.config.js';
@@ -269,6 +270,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   try {
     configureApp(app, options.trustedProxies === undefined ? {} : { trustedProxies: options.trustedProxies });
     useMcpRawBodies(app); // as main.ts does
+    useLinearRawBodies(app);
     await app.init();
   } catch (error) {
     // A failed boot (database down) must not leak the half-started app: its shutdown hooks release what opened.

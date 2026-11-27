@@ -1,0 +1,48 @@
+/** What a Linear data-change webhook did to its entity (linear.app/developers/webhooks: `action`). */
+export type LinearChangeAction = 'create' | 'update' | 'remove';
+
+/** ADR-0124 §7: the installation's OAuth app was de-authorized from the workspace (Linear's «OAuthApp revoked» event). */
+export interface LinearAppRevoked {
+  readonly kind: 'APP_REVOKED';
+}
+
+/** An issue of the workspace changed: what the status sync (ADR-0124 §6) reads of it. */
+export interface LinearIssueChange {
+  readonly kind: 'ISSUE';
+  readonly action: LinearChangeAction;
+  readonly issueId: string;
+  readonly teamId: string;
+  readonly stateId: string;
+  /** The type of the issue's workflow state (`triage`, `backlog`, `unstarted`, `started`, `completed`, `canceled`); `null` when Linear sent no state. */
+  readonly stateType: string | null;
+}
+
+/** A comment of the workspace changed: what the comment sync (ADR-0124 §3) reads of it. */
+export interface LinearCommentChange {
+  readonly kind: 'COMMENT';
+  readonly action: LinearChangeAction;
+  readonly commentId: string;
+  /** `null` for a comment that is not an issue's (a project update's, a document's). */
+  readonly issueId: string | null;
+  /** The comment's markdown, as Linear sent it. Stored with the delivery until it is processed, never logged. */
+  readonly body: string;
+  /** The Linear user who wrote it; `null` for a comment of an integration or an external user. */
+  readonly userId: string | null;
+  /** That user's e-mail, to map the author to an agent (ADR-0124 §3); never logged, never sent anywhere. */
+  readonly userEmail: string | null;
+}
+
+/** The webhooks Tasuke takes in (ADR-0124 §7). Any other kind Linear sends is ignored before it is recorded. */
+export type LinearWebhookEvent = LinearAppRevoked | LinearIssueChange | LinearCommentChange;
+export type LinearWebhookKind = LinearWebhookEvent['kind'];
+
+/** One verified delivery of a webhook, as the acceptance reads it. */
+export interface LinearWebhookDelivery {
+  /** `Linear-Delivery`: a UUID v4 that identifies the delivery, the same on Linear's retries. */
+  readonly deliveryId: string;
+  /** Linear's `organizationId`: the workspace the webhook belongs to. */
+  readonly workspaceId: string;
+  /** Linear's `actor.id`: who made the change; `null` when Linear names none (a deleted user, an app event). */
+  readonly actorId: string | null;
+  readonly event: LinearWebhookEvent;
+}

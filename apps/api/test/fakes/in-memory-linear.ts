@@ -6,6 +6,8 @@ import type { LinearProductCatalog } from '../../src/linear/application/ports/li
 import type { LinearCommentInput, LinearCommentRef, LinearComments } from '../../src/linear/application/ports/linear-comments.js';
 import type { LinearMessageSource, LinearPanelLinks, LinearTicketContent, LinearTicketMessage, LinearTicketSource } from '../../src/linear/application/ports/linear-ticket-source.js';
 import type { LinearConnectionAttempt, LinearConnectionAttemptStore, LinearConnectionSecrets } from '../../src/linear/application/ports/linear-connection-attempts.js';
+import type { LinearWebhookEvent } from '../../src/linear/application/linear-webhook-events.js';
+import type { LinearWebhookDeliveries, LinearWebhookDeliveryRecord } from '../../src/linear/application/ports/linear-webhook-deliveries.js';
 import type { LinearWorkspaceRecording, LinearWorkspaceTenants } from '../../src/linear/application/ports/linear-workspace-tenants.js';
 import type { LinearAuthorizer, LinearCodeExchange, LinearTokenRefresh, LinearWorkspaceRead } from '../../src/linear/application/ports/linear-oauth.js';
 import { LINEAR_COMMENT_LINK_AGGREGATE, LinearCommentLink } from '../../src/linear/domain/linear-comment-link.js';
@@ -516,5 +518,40 @@ export class InMemoryLinearWorkspaceTenants implements LinearWorkspaceTenants {
   forget(workspaceId: string): Promise<void> {
     if (this.owners.get(workspaceId) === testTenants.current()) this.owners.delete(workspaceId);
     return Promise.resolve();
+  }
+}
+
+/** Same contract as the Mongo inbox of Linear's webhooks: one record per organization and delivery; a second record of one throws, as the unique index does. */
+export class InMemoryLinearWebhookDeliveries implements LinearWebhookDeliveries {
+  /** Keyed by organization and delivery, as the unique index is: two organizations may receive the same delivery id. */
+  private readonly rows = new Map<string, LinearWebhookDeliveryRecord>();
+
+  find(deliveryId: string): Promise<Option<LinearWebhookDeliveryRecord>> {
+    const row = this.rows.get(this.keyOf(deliveryId));
+    return Promise.resolve(row === undefined ? None : Some({ ...row }));
+  }
+
+  record(delivery: { readonly deliveryId: string; readonly workspaceId: string; readonly receivedAt: Date; readonly event: LinearWebhookEvent }): Promise<void> {
+    const key = this.keyOf(delivery.deliveryId);
+    if (this.rows.has(key)) return Promise.reject(new Error('E11000 duplicate key: linear_webhook_deliveries'));
+    this.rows.set(key, { ...delivery, deliveryId: delivery.deliveryId.toLowerCase() });
+    return Promise.resolve();
+  }
+
+  markProcessed(deliveryId: string): Promise<void> {
+    const key = this.keyOf(deliveryId);
+    const row = this.rows.get(key);
+    if (row !== undefined) this.rows.set(key, { ...row, event: null });
+    return Promise.resolve();
+  }
+
+  /** Every delivery of the organization of the context (for tests). */
+  all(): LinearWebhookDeliveryRecord[] {
+    const prefix = `${testTenants.current()}:`;
+    return [...this.rows].filter(([key]) => key.startsWith(prefix)).map(([, row]) => row);
+  }
+
+  private keyOf(deliveryId: string): string {
+    return `${testTenants.current()}:${deliveryId.toLowerCase()}`;
   }
 }
