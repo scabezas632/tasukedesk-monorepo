@@ -4577,12 +4577,17 @@ export interface LinearProductLink {
      */
   updatedBy: string | null;
   workspaceId: LinearId;
+  workspaceMismatch: boolean;
 }
 
-export interface LinearProductLinkState {
-  link: LinearProductLink | null;
-  linked: boolean;
-}
+export type LinearProductLinkState = {
+  link: LinearProductLink;
+  linked: true;
+} | {
+  /** @nullable */
+  link: null;
+  linked: false;
+};
 
 export interface LinearProjectList {
   projects: LinearProject[];

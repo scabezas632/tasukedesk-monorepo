@@ -36,6 +36,17 @@ export class LinearUnexpectedResponseError extends DomainError {
 }
 
 /**
+ * A list of the connected workspace (its teams, a team's projects or workflow states) goes on past what one lookup reads (5,000 rows): it is refused
+ * rather than answered in part as if it were whole. An upstream limit, never transient: retrying answers the same until the workspace has fewer.
+ */
+export class LinearLookupTooLargeError extends DomainError {
+  readonly code = 'LINEAR_LOOKUP_TOO_LARGE';
+  constructor() {
+    super('The Linear workspace has more teams, projects or workflow states than one lookup reads');
+  }
+}
+
+/**
  * Linear refused the installation's OAuth client itself (`invalid_client`, a 401): the client secret is wrong or was rotated at Linear. A configuration
  * error of the installation, never transient: retrying cannot succeed until `LINEAR_OAUTH_CLIENT_SECRET` is fixed. The connection stays as it is.
  */
@@ -64,7 +75,7 @@ export class LinearConnectionRevokedError extends DomainError {
 
 /**
  * Why the Linear settings of a product cannot be kept (ADR-0124 §1, §6). `INVALID_SETTINGS`: a malformed id, a state or status mapped twice, a table too
- * long. The others are checked against Linear and the product: the team is not in the connected workspace, the project or a state not of that team, a
+ * long, an empty team name, team key or project name. The others are checked against Linear and the product: the team is not in the connected workspace, the project or a state not of that team, a
  * status not an active one of the product.
  */
 export type LinearProductLinkRefusal = 'INVALID_SETTINGS' | 'TEAM_NOT_FOUND' | 'PROJECT_NOT_IN_TEAM' | 'STATE_NOT_IN_TEAM' | 'STATUS_NOT_IN_PRODUCT';

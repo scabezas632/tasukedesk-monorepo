@@ -62,6 +62,21 @@ export const LINEAR_STATUS_TABLE_MAX_ROWS = 200;
 const linearStateToStatusSchema = z.strictObject({ linearStateId: linearIdSchema, statusId: z.uuid() }).meta({ id: 'LinearStateToStatus' });
 /** ADR-0124 §6, Tasuke → Linear: a status of the product and the workflow state of the team it moves the issue to. */
 const statusToLinearStateSchema = z.strictObject({ statusId: z.uuid(), linearStateId: linearIdSchema }).meta({ id: 'StatusToLinearState' });
+/**
+ * A status table holds one row per key (its Linear state, or its Tasuke status, whose UUID is compared in any letter case): a second row of the same key
+ * would make the sync ambiguous. The issue points at the repeated row. The domain refuses it too.
+ */
+const oneRowPer =
+  <T>(keyOf: (row: T) => string) =>
+  (rows: readonly T[], ctx: z.RefinementCtx<readonly T[]>): void => {
+    const seen = new Set<string>();
+    rows.forEach((row, index) => {
+      const key = keyOf(row);
+      if (seen.has(key)) ctx.addIssue({ code: 'custom', message: 'validation.duplicates', path: [index], input: row });
+      seen.add(key);
+    });
+  };
+
 /** ADR-0124 §4: what of Tasuke's text goes to Linear, both off by default. */
 const linearContentSwitchesSchema = z.strictObject({ publicMessages: z.boolean(), internalNotes: z.boolean() }).meta({ id: 'LinearContentSwitches' });
 
@@ -75,8 +90,16 @@ export const configureLinearProductLinkRequestSchema = z
     projectId: linearIdSchema.nullable(),
     commentMode: linearCommentModeSchema,
     content: linearContentSwitchesSchema,
-    statusesFromLinear: z.array(linearStateToStatusSchema).max(LINEAR_STATUS_TABLE_MAX_ROWS),
-    statusesToLinear: z.array(statusToLinearStateSchema).max(LINEAR_STATUS_TABLE_MAX_ROWS),
+    /** One row per Linear state. */
+    statusesFromLinear: z
+      .array(linearStateToStatusSchema)
+      .max(LINEAR_STATUS_TABLE_MAX_ROWS)
+      .superRefine(oneRowPer((row) => row.linearStateId)),
+    /** One row per Tasuke status. */
+    statusesToLinear: z
+      .array(statusToLinearStateSchema)
+      .max(LINEAR_STATUS_TABLE_MAX_ROWS)
+      .superRefine(oneRowPer((row) => row.statusId.toLowerCase())),
   })
   .meta({ id: 'ConfigureLinearProductLinkRequest' });
 export type ConfigureLinearProductLinkRequest = z.infer<typeof configureLinearProductLinkRequestSchema>;
@@ -86,6 +109,8 @@ export const linearProductLinkSchema = z
   .object({
     /** The workspace of the team: a link whose workspace is not the organization's current connection does not sync. */
     workspaceId: linearIdSchema,
+    /** The organization is connected now to another workspace than `workspaceId`: the link does not sync until it is saved again. */
+    workspaceMismatch: z.boolean(),
     team: linearTeamSchema,
     project: linearProjectSchema.nullable(),
     commentMode: linearCommentModeSchema,
@@ -100,6 +125,8 @@ export const linearProductLinkSchema = z
   .meta({ id: 'LinearProductLink' });
 export type LinearProductLink = z.infer<typeof linearProductLinkSchema>;
 
-/** `linked: false` (and `link: null`) while the product has no link: its new tickets create no issue. */
-export const linearProductLinkStateSchema = z.object({ linked: z.boolean(), link: linearProductLinkSchema.nullable() }).meta({ id: 'LinearProductLinkState' });
+/** `linked: true` with its `link`, or `linked: false` (and `link: null`) while the product has no link: its new tickets create no issue. */
+export const linearProductLinkStateSchema = z
+  .discriminatedUnion('linked', [z.object({ linked: z.literal(true), link: linearProductLinkSchema }), z.object({ linked: z.literal(false), link: z.null() })])
+  .meta({ id: 'LinearProductLinkState' });
 export type LinearProductLinkState = z.infer<typeof linearProductLinkStateSchema>;

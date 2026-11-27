@@ -5,7 +5,7 @@ import { ProductAdministrationNotAllowedError } from '../../shared/kernel/produc
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { isLinearId } from '../domain/linear-ids.js';
-import { LinearConnectionRevokedError, LinearUnavailableError, LinearUnexpectedResponseError } from '../domain/linear.errors.js';
+import { LinearConnectionRevokedError, LinearLookupTooLargeError, LinearUnavailableError, LinearUnexpectedResponseError } from '../domain/linear.errors.js';
 import type { LinearAccess, LinearAccessError, LinearAccessTokens } from './linear-access-tokens.js';
 import type { LinearDirectory, LinearLookup, LinearProject, LinearTeam, LinearWorkflowState } from './ports/linear-directory.js';
 
@@ -15,7 +15,7 @@ export interface LinearLookupsDeps {
   readonly clock: Clock;
 }
 
-export type LinearLookupError = ProductAdministrationNotAllowedError | LinearAccessError;
+export type LinearLookupError = ProductAdministrationNotAllowedError | LinearAccessError | LinearLookupTooLargeError;
 
 /**
  * Who looks up the workspace: whoever links a product to it, a PRODUCT_ADMIN of any product, and the organization administrator, who owns the connection
@@ -26,8 +26,11 @@ function mayLookUp(actor: ActorRef): Result<void, ProductAdministrationNotAllowe
   return allowed ? Ok(undefined) : Err(new ProductAdministrationNotAllowedError('PRODUCT_ADMIN'));
 }
 
-/** What a lookup of Linear answered, as the use case's outcome: a refused token is the connection revoked at Linear (an administrator connects again). */
-export function lookedUp<T extends { readonly id: string }>(lookup: LinearLookup<T>): Result<readonly T[], LinearConnectionRevokedError | LinearUnavailableError | LinearUnexpectedResponseError> {
+/**
+ * What a lookup of Linear answered, as the use case's outcome: a refused token is the connection revoked at Linear (an administrator connects again); a
+ * list past the lookup's cap is too large, never a part of it.
+ */
+export function lookedUp<T extends { readonly id: string }>(lookup: LinearLookup<T>): Result<readonly T[], LinearConnectionRevokedError | LinearUnavailableError | LinearUnexpectedResponseError | LinearLookupTooLargeError> {
   switch (lookup.kind) {
     case 'OK':
       // A row whose id is no Linear id could never be linked (nor be sent back to Linear): it is left out.
@@ -36,6 +39,8 @@ export function lookedUp<T extends { readonly id: string }>(lookup: LinearLookup
       return Err(new LinearConnectionRevokedError());
     case 'UNEXPECTED':
       return Err(new LinearUnexpectedResponseError());
+    case 'TOO_MANY':
+      return Err(new LinearLookupTooLargeError());
     case 'UNAVAILABLE':
       return Err(new LinearUnavailableError(lookup.retryAt));
   }

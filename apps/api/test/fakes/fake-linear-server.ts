@@ -45,7 +45,7 @@ const MAX_FIRST = 250;
 
 interface GraphqlRequest {
   readonly query?: string;
-  readonly variables?: { readonly first?: number; readonly after?: string | null; readonly teamId?: string };
+  readonly variables?: { readonly first?: number; readonly after?: string | null; readonly teamId?: string; readonly projectId?: string; readonly stateIds?: readonly string[] };
 }
 
 export class FakeLinear {
@@ -63,6 +63,10 @@ export class FakeLinear {
   tokenOutage: { readonly status: number; readonly headers?: Record<string, string> } | undefined;
   /** While set, the GraphQL endpoint answers this body with a 200 (an answer the integration does not expect). */
   graphqlOverride: unknown;
+  /** While set, the GraphQL endpoint answers this raw text with this status (a body that is no JSON). */
+  graphqlRaw: { readonly status: number; readonly text: string } | undefined;
+  /** While true, the GraphQL endpoint sends a 200's headers and half a body, then drops the connection (a read cut off after the headers). */
+  graphqlCutOff = false;
   /** While set, the GraphQL endpoint answers this instead (an outage, or a rate limit: a 429 or Linear's `RATELIMITED` error). */
   graphqlOutage: { readonly status: number; readonly body?: unknown; readonly headers?: Record<string, string> } | undefined;
   /** The teams of the workspace, with their projects and workflow states. */
@@ -117,6 +121,17 @@ export class FakeLinear {
       if (bearer === undefined || !this.accessTokens.has(bearer)) return this.json(response, 401, { errors: [{ message: 'Authentication required' }] });
       if (this.graphqlOutage !== undefined) return this.json(response, this.graphqlOutage.status, this.graphqlOutage.body ?? {}, this.graphqlOutage.headers);
       if (this.graphqlOverride !== undefined) return this.json(response, 200, this.graphqlOverride);
+      if (this.graphqlRaw !== undefined) {
+        response.writeHead(this.graphqlRaw.status, { 'content-type': 'application/json' });
+        response.end(this.graphqlRaw.text);
+        return;
+      }
+      if (this.graphqlCutOff) {
+        response.writeHead(200, { 'content-type': 'application/json', 'content-length': '4096' });
+        response.write('{"data":{"teams":');
+        response.destroy();
+        return;
+      }
       return this.json(response, 200, this.graphql(JSON.parse(body) as GraphqlRequest));
     }
     return this.json(response, 404, {});
@@ -132,16 +147,29 @@ export class FakeLinear {
     return this.pair().access_token as string;
   }
 
-  /** The queries the integration sends, told apart by their operation name. */
+  /** The queries the integration sends, told apart by their operation name; the `ById` ones apply the id filters Linear would. */
   private graphql(request: GraphqlRequest): unknown {
     this.graphqlRequests.push(request);
-    const query = request.query ?? '';
+    const operation = /^\s*query\s+(\w+)/.exec(request.query ?? '')?.[1];
     const variables = request.variables ?? {};
     const team = this.teams.find((candidate) => candidate.id === variables.teamId);
-    if (query.includes('query TasukeTeams')) return { data: { teams: this.page(this.teams.map(({ id, name, key }) => ({ id, name, key })), variables) } };
-    if (query.includes('query TasukeTeamProjects')) return { data: { projects: this.page(team?.projects ?? [], variables) } };
-    if (query.includes('query TasukeTeamStates')) return { data: { workflowStates: this.page(team?.states ?? [], variables) } };
-    return { data: { viewer: { id: this.appActorId }, organization: this.workspace } };
+    const teams = this.teams.map(({ id, name, key }) => ({ id, name, key }));
+    switch (operation) {
+      case 'TasukeTeams':
+        return { data: { teams: this.page(teams, variables) } };
+      case 'TasukeTeamById':
+        return { data: { teams: this.page(teams.filter((candidate) => candidate.id === variables.teamId), variables) } };
+      case 'TasukeTeamProjects':
+        return { data: { projects: this.page(team?.projects ?? [], variables) } };
+      case 'TasukeTeamProjectById':
+        return { data: { projects: this.page((team?.projects ?? []).filter((project) => project.id === variables.projectId), variables) } };
+      case 'TasukeTeamStates':
+        return { data: { workflowStates: this.page(team?.states ?? [], variables) } };
+      case 'TasukeTeamStatesById':
+        return { data: { workflowStates: this.page((team?.states ?? []).filter((state) => (variables.stateIds ?? []).includes(state.id)), variables) } };
+      default:
+        return { data: { viewer: { id: this.appActorId }, organization: this.workspace } };
+    }
   }
 
   /** A Linear connection page: `first` (at most 250) after the opaque cursor `after`. */

@@ -83,6 +83,8 @@ export class MongoLinearProductLinkRepository implements LinearProductLinkReposi
   }
 
   async delete(link: LinearProductLink): Promise<Result<void, ConcurrencyError>> {
+    // A programming error, not an outcome: a delete without `unlink()` would leave no `linear.product-unlinked` behind.
+    if (!link.unlinking) throw new Error(`The Linear link ${link.id} is deleted without its unlinking event: call unlink() first`);
     const events = link.peekEvents();
     const deleted = await this.writer.atomically(async (): Promise<Result<void, ConcurrencyError>> => {
       const { deletedCount } = await this.links.deleteOne({ _id: toBinary(link.id), version: link.version });

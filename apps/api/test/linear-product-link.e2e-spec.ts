@@ -105,7 +105,7 @@ describe('linking a product to Linear', () => {
     };
 
     const linked = linearProductLinkStateSchema.parse((await w.http.put(linkOf(w.productA)).set(admin).send(request).expect(200)).body);
-    expect(linked.link).toMatchObject({ workspaceId: linear.workspace.id, team: { id: FAKE_LINEAR_TEAM.id, name: 'Engineering', key: 'ENG' }, project: { id: PLATFORM, name: 'Platform' }, commentMode: 'INTERNAL_NOTE' });
+    expect(linked.link).toMatchObject({ workspaceId: linear.workspace.id, workspaceMismatch: false, team: { id: FAKE_LINEAR_TEAM.id, name: 'Engineering', key: 'ENG' }, project: { id: PLATFORM, name: 'Platform' }, commentMode: 'INTERNAL_NOTE' });
     const read = await w.http.get(linkOf(w.productA)).set(admin).expect(200);
     expect(read.headers['cache-control']).toBe('no-store');
     expect(linearProductLinkStateSchema.parse(read.body)).toEqual(linked);
@@ -161,5 +161,39 @@ describe('linking a product to Linear', () => {
 
     expectProblem(await w.http.put(linkOf(w.productA)).set(admin).send({ ...request, commentMode: 'SHOUT' }), 422, 'VALIDATION_FAILED');
     expect(await w.connection.collection('linear_product_links').countDocuments()).toBe(0);
+  });
+
+  it('refuses a state or a status mapped twice in its table as a validation error, before asking Linear', async () => {
+    const { open, solved } = await statusesOfA();
+    const request: ConfigureLinearProductLinkRequest = { teamId: FAKE_LINEAR_TEAM.id, projectId: null, commentMode: 'INTERNAL_NOTE', content: { publicMessages: false, internalNotes: false }, statusesFromLinear: [], statusesToLinear: [] };
+    linear.graphqlRequests.length = 0;
+
+    expectProblem(await w.http.put(linkOf(w.productA)).set(admin).send({ ...request, statusesFromLinear: [{ linearStateId: DONE, statusId: open }, { linearStateId: DONE, statusId: solved }] }), 422, 'VALIDATION_FAILED');
+    expectProblem(await w.http.put(linkOf(w.productA)).set(admin).send({ ...request, statusesToLinear: [{ statusId: open, linearStateId: TODO }, { statusId: open.toUpperCase(), linearStateId: DONE }] }), 422, 'VALIDATION_FAILED');
+    expect(linear.graphqlRequests).toEqual([]);
+    expect(await w.connection.collection('linear_product_links').countDocuments()).toBe(0);
+  });
+
+  it('answers a list of the workspace longer than one lookup reads as too large, and still links a team past it', async () => {
+    const many = Array.from({ length: 5_000 }, (_, n) => ({ id: `0a0b0c0d-0000-4000-8000-${String(n).padStart(12, '0')}`, name: `Team ${n}`, key: `T${n}`, projects: [], states: [] }));
+    linear.teams = [...many, FAKE_LINEAR_TEAM];
+
+    expectProblem(await w.http.get(TEAMS).set(admin), 502, 'LINEAR_LOOKUP_TOO_LARGE');
+    const request: ConfigureLinearProductLinkRequest = { teamId: FAKE_LINEAR_TEAM.id, projectId: PLATFORM, commentMode: 'INTERNAL_NOTE', content: { publicMessages: false, internalNotes: false }, statusesFromLinear: [], statusesToLinear: [] };
+    expect(linearProductLinkStateSchema.parse((await w.http.put(linkOf(w.productA)).set(admin).send(request).expect(200)).body).link?.team.id).toBe(FAKE_LINEAR_TEAM.id);
+  });
+
+  it('flags a link to another workspace than the current connection, and saving it again moves it to the current one', async () => {
+    const request: ConfigureLinearProductLinkRequest = { teamId: FAKE_LINEAR_TEAM.id, projectId: null, commentMode: 'INTERNAL_NOTE', content: { publicMessages: false, internalNotes: false }, statusesFromLinear: [], statusesToLinear: [] };
+    await w.http.put(linkOf(w.productA)).set(admin).send(request).expect(200);
+    const other = '8f3c1c1e-0d5b-4c43-9a4e-6f1f2c3d4e99';
+    await w.connection.collection('linear_connections').updateMany({}, { $set: { 'workspace.id': other } });
+
+    expect(linearProductLinkStateSchema.parse((await w.http.get(linkOf(w.productA)).set(admin).expect(200)).body).link).toMatchObject({ workspaceId: linear.workspace.id, workspaceMismatch: true });
+
+    // The fake's tokens answer the workspace it was connected with; the stored connection now names the other one, so the saved link takes that id.
+    const saved = linearProductLinkStateSchema.parse((await w.http.put(linkOf(w.productA)).set(admin).send(request).expect(200)).body);
+    expect(saved.link).toMatchObject({ workspaceId: other, workspaceMismatch: false });
+    expect(linearProductLinkStateSchema.parse((await w.http.get(linkOf(w.productA)).set(admin).expect(200)).body).link?.workspaceMismatch).toBe(false);
   });
 });

@@ -1,14 +1,17 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeLinearAccessTokens, FakeLinearDirectory, FakeLinearProductCatalog, InMemoryLinearProductLinkRepository } from '../../../../test/fakes/in-memory-linear.js';
+import { FakeLinearAccessTokens, FakeLinearDirectory, FakeLinearProductCatalog, InMemoryLinearConnectionRepository, InMemoryLinearProductLinkRepository } from '../../../../test/fakes/in-memory-linear.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef, ProductMembership } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../../../shared/kernel/product-access.errors.js';
-import { Err } from '../../../shared/kernel/result.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { Err, Ok } from '../../../shared/kernel/result.js';
+import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
+import { LinearConnection } from '../../domain/linear-connection.js';
 import { LINEAR_PRODUCT_LINK_CHANGED, LINEAR_PRODUCT_LINKED, LINEAR_PRODUCT_UNLINKED } from '../../domain/linear-product-link.js';
 import { LinearConnectionRevokedError, LinearNotConnectedError, LinearProductLinkInvalidError, LinearUnavailableError } from '../../domain/linear.errors.js';
 import { ConfigureLinearProductLink, GetLinearProductLink, UnlinkProductFromLinear } from '../linear-product-link.js';
@@ -22,6 +25,7 @@ const ARCHIVED = '00000000-0000-7000-8000-0000000000b3';
 const TEAM = '5d1e0c4a-1b2c-4d3e-8f4a-5b6c7d8e9f01';
 const OTHER_TEAM = '5d1e0c4a-1b2c-4d3e-8f4a-5b6c7d8e9f02';
 const WORKSPACE = '8f3c1c1e-0d5b-4c43-9a4e-6f1f2c3d4e5f';
+const OTHER_WORKSPACE = '8f3c1c1e-0d5b-4c43-9a4e-6f1f2c3d4e60';
 const ADMIN = '00000000-0000-7000-8000-0000000000e1';
 const agent = (memberships: ProductMembership[], tenantAdmin = false): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN, tenantAdmin, memberships, teamIds: [] });
 const productAdmin = agent([{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }]);
@@ -32,8 +36,23 @@ describe('the Linear link of a product', () => {
   let catalog: FakeLinearProductCatalog;
   let tokens: FakeLinearAccessTokens;
   let directory: FakeLinearDirectory;
+  let connections: InMemoryLinearConnectionRepository;
   const clock = new FakeClock(new Date('2026-11-26T12:00:00.000Z'));
-  const deps = () => ({ links, catalog, accessTokens: tokens, directory, clock, contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()), unitOfWork: new InMemoryUnitOfWork() });
+  const deps = () => ({ links, connections, catalog, accessTokens: tokens, directory, clock, contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()), unitOfWork: new InMemoryUnitOfWork() });
+  /** The organization's connection is now to this workspace, and its access tokens are of it. */
+  const connectTo = async (workspaceId: string): Promise<void> => {
+    connections = new InMemoryLinearConnectionRepository();
+    const sealed = (value: string) => value as SealedSecret;
+    const connection = expectOk(
+      LinearConnection.connect(
+        { workspace: { id: workspaceId, name: 'Acme', urlKey: 'acme' }, appActorId: 'app-user-1', tokens: { accessToken: sealed('a'), refreshToken: sealed('r'), accessExpiresAt: new Date('2026-11-27T12:00:00.000Z') } },
+        new DefaultDomainContextFactory(clock, new FakeIdGenerator()).create({ actor: productAdmin }),
+      ),
+    );
+    expectOk(await connections.save(connection));
+    tokens.answer = Ok({ accessToken: 'access-1', appActorId: 'app-user-1', workspaceId });
+  };
+  const read = async () => expectOk(await new GetLinearProductLink(deps()).execute({ actor: productAdmin, productId: PRODUCT })).link;
   const configure = (overrides: Partial<ConfigureLinearProductLinkCommand> = {}) =>
     new ConfigureLinearProductLink(deps()).execute({
       actor: productAdmin,
@@ -51,6 +70,7 @@ describe('the Linear link of a product', () => {
     links = new InMemoryLinearProductLinkRepository();
     catalog = new FakeLinearProductCatalog().withProduct(PRODUCT, [OPEN, SOLVED]).withProduct(OTHER_PRODUCT, [OPEN]);
     tokens = new FakeLinearAccessTokens();
+    connections = new InMemoryLinearConnectionRepository();
     directory = new FakeLinearDirectory().withTeams([
       { id: TEAM, name: 'Engineering', key: 'ENG', projects: [{ id: 'project-1', name: 'Platform' }], states: [{ id: 'state-started', name: 'In Progress', type: 'started', position: 2 }, { id: 'state-done', name: 'Done', type: 'completed', position: 3 }] },
       { id: OTHER_TEAM, name: 'Design', key: 'DES', projects: [{ id: 'project-2', name: 'Brand' }], states: [{ id: 'state-other', name: 'Todo', type: 'unstarted', position: 1 }] },
@@ -73,9 +93,10 @@ describe('the Linear link of a product', () => {
       statusesFromLinear: [{ linearStateId: 'state-done', statusId: SOLVED }],
       statusesToLinear: [{ statusId: OPEN, linearStateId: 'state-started' }],
     });
-    expect(view).toMatchObject({ productId: PRODUCT, linkedBy: ADMIN, linkedAt: clock.now() });
+    expect(view).toMatchObject({ productId: PRODUCT, linkedBy: ADMIN, linkedAt: clock.now(), workspaceMismatch: false });
     expect(links.outbox.map((event) => event.type)).toEqual([LINEAR_PRODUCT_LINKED]);
-    expect(directory.lookups.map((lookup) => lookup.kind)).toEqual(['teams', 'projects', 'states']);
+    // By id, never through the lists: a valid team, project or state past the lists' cap is never refused.
+    expect(directory.lookups.map((lookup) => lookup.kind)).toEqual(['findTeam', 'findProject', 'findStates']);
     expect(expectOk(await new GetLinearProductLink(deps()).execute({ actor: productAdmin, productId: PRODUCT })).link).toEqual(view);
   });
 
@@ -93,7 +114,36 @@ describe('the Linear link of a product', () => {
   it('asks Linear for no states when neither table names one', async () => {
     expectOk(await configure({ projectId: null, statusesFromLinear: [], statusesToLinear: [] }));
 
-    expect(directory.lookups.map((lookup) => lookup.kind)).toEqual(['teams']);
+    expect(directory.lookups.map((lookup) => lookup.kind)).toEqual(['findTeam']);
+  });
+
+  it('links a team, project and states the lists of Linear would not reach', async () => {
+    directory.teamsAnswer = { kind: 'TOO_MANY' };
+    directory.projects.set(TEAM, { kind: 'TOO_MANY' });
+    directory.states.set(TEAM, { kind: 'TOO_MANY' });
+
+    expectOk(await configure());
+    expect(links.stored()).toHaveLength(1);
+  });
+
+  it('keeps the Tasuke status ids in canonical form, whatever letter case they were sent in', async () => {
+    const view = expectOk(await configure({ statusesFromLinear: [{ linearStateId: 'state-done', statusId: SOLVED.toUpperCase() }], statusesToLinear: [{ statusId: OPEN.toUpperCase(), linearStateId: 'state-started' }] }));
+
+    expect(view.settings.statusesFromLinear).toEqual([{ linearStateId: 'state-done', statusId: SOLVED }]);
+    expect(links.stored()[0]?.settings.statusesToLinear).toEqual([{ statusId: OPEN, linearStateId: 'state-started' }]);
+  });
+
+  it('asks Linear for a state named in both tables once', async () => {
+    const asked: string[][] = [];
+    const findStates = directory.findStates.bind(directory);
+    directory.findStates = (accessToken, teamId, stateIds) => {
+      asked.push([...stateIds]);
+      return findStates(accessToken, teamId, stateIds);
+    };
+
+    expectOk(await configure({ statusesFromLinear: [{ linearStateId: 'state-done', statusId: SOLVED }], statusesToLinear: [{ statusId: OPEN, linearStateId: 'state-done' }] }));
+
+    expect(asked).toEqual([['state-done']]);
   });
 
   it.each<[string, Partial<ConfigureLinearProductLinkCommand>, string]>([
@@ -105,6 +155,7 @@ describe('the Linear link of a product', () => {
     ['a status of another product, Tasuke to Linear', { statusesToLinear: [{ statusId: ARCHIVED, linearStateId: 'state-done' }] }, 'STATUS_NOT_IN_PRODUCT'],
     ['a team id that is no Linear id', { teamId: 'team; drop' }, 'INVALID_SETTINGS'],
     ['a state mapped twice', { statusesFromLinear: [{ linearStateId: 'state-done', statusId: SOLVED }, { linearStateId: 'state-done', statusId: OPEN }] }, 'INVALID_SETTINGS'],
+    ['a status mapped twice, in two letter cases', { statusesToLinear: [{ statusId: OPEN, linearStateId: 'state-started' }, { statusId: OPEN.toUpperCase(), linearStateId: 'state-done' }] }, 'INVALID_SETTINGS'],
   ])('refuses %s and writes nothing', async (_, overrides, reason) => {
     expect(expectErr(await configure(overrides), LinearProductLinkInvalidError).reason).toBe(reason);
     expect(links.stored()).toEqual([]);
@@ -129,6 +180,54 @@ describe('the Linear link of a product', () => {
     directory.teamsAnswer = { kind: 'UNAVAILABLE' };
     expectErr(await configure(), LinearUnavailableError);
     expect(links.stored()).toEqual([]);
+  });
+
+  it.each<[string, (directory: FakeLinearDirectory) => void]>([
+    ['the projects', (d) => d.projects.set(TEAM, { kind: 'UNAVAILABLE' })],
+    ['the workflow states', (d) => d.states.set(TEAM, { kind: 'UNAVAILABLE' })],
+  ])('writes nothing when Linear cannot be asked for %s', async (_, outage) => {
+    outage(directory);
+
+    expectErr(await configure(), LinearUnavailableError);
+    expect(links.stored()).toEqual([]);
+    expect(links.outbox).toEqual([]);
+  });
+
+  it('answers a concurrent write of the link as a concurrency error, keeping the one that won', async () => {
+    expectOk(await configure());
+    links.beforeNextWrite = () => {
+      const [stored] = links.stored();
+      if (stored !== undefined) links.overwrite({ ...stored, version: stored.version + 1 });
+    };
+
+    expectErr(await configure({ commentMode: 'PUBLIC_REPLY' }), ConcurrencyError);
+    expect(links.stored()[0]?.settings.commentMode).toBe('INTERNAL_NOTE');
+    expect(links.outbox.map((event) => event.type)).toEqual([LINEAR_PRODUCT_LINKED]);
+  });
+
+  it("flags a link to another workspace than the organization's current connection, and saving it again checks it against the current one", async () => {
+    await connectTo(WORKSPACE);
+    expectOk(await configure());
+    expect((await read())?.workspaceMismatch).toBe(false);
+
+    await connectTo(OTHER_WORKSPACE);
+    expect((await read())?.workspaceMismatch).toBe(true);
+
+    const saved = expectOk(await configure());
+    expect(saved).toMatchObject({ workspaceMismatch: false, settings: { workspaceId: OTHER_WORKSPACE } });
+    expect((await read())?.workspaceMismatch).toBe(false);
+    expect(links.outbox.map((event) => event.type)).toEqual([LINEAR_PRODUCT_LINKED, LINEAR_PRODUCT_LINK_CHANGED]);
+
+    await connectTo(WORKSPACE);
+    directory.withTeams([]);
+    expect(expectErr(await configure(), LinearProductLinkInvalidError).reason).toBe('TEAM_NOT_FOUND');
+    expect(links.stored()[0]?.settings.workspaceId).toBe(OTHER_WORKSPACE);
+  });
+
+  it('does not flag a link while the organization has no connection', async () => {
+    expectOk(await configure());
+
+    expect((await read())?.workspaceMismatch).toBe(false);
   });
 
   it.each([

@@ -72,6 +72,10 @@ describe('LinearProductLink', () => {
     ['a Tasuke status mapped twice', { statusesToLinear: [{ statusId: OPEN, linearStateId: 'state-a' }, { statusId: OPEN, linearStateId: 'state-b' }] }],
     ['a Tasuke status that is no id', { statusesFromLinear: [{ linearStateId: 'state-a', statusId: 'Open' }] }],
     ['a table longer than any team', { statusesFromLinear: Array.from({ length: 201 }, (_, n) => ({ linearStateId: `state-${n}`, statusId: OPEN })) }],
+    ['an empty team name', { team: { id: 'team-1', name: '', key: 'ENG' } }],
+    ['a team name of only spaces', { team: { id: 'team-1', name: '   ', key: 'ENG' } }],
+    ['a team key of only spaces', { team: { id: 'team-1', name: 'Engineering', key: ' \t ' } }],
+    ['a project name of only spaces', { project: { id: 'project-1', name: '  ' } }],
   ])('refuses %s', (_, overrides) => {
     expect(expectErr(LinearProductLink.link(PRODUCT, settings(overrides), ctx()), LinearProductLinkInvalidError).reason).toBe('INVALID_SETTINGS');
   });
@@ -113,6 +117,14 @@ describe('LinearProductLink', () => {
     link.unlink(ctx());
 
     expect(link.pullEvents().map(({ type, payload }) => ({ type, payload }))).toEqual([{ type: LINEAR_PRODUCT_UNLINKED, payload: { linkId: link.id, productId: PRODUCT, linearTeamId: 'team-1' } }]);
+  });
+
+  it('keeps the Tasuke status ids in canonical form, so a status id in any letter case is the same status', () => {
+    const link = linked({ statusesFromLinear: [{ linearStateId: 'state-a', statusId: OPEN.toUpperCase() }], statusesToLinear: [{ statusId: SOLVED.toUpperCase(), linearStateId: 'state-b' }] });
+
+    expect(link.settings.statusesFromLinear).toEqual([{ linearStateId: 'state-a', statusId: OPEN }]);
+    expect(link.settings.statusesToLinear).toEqual([{ statusId: SOLVED, linearStateId: 'state-b' }]);
+    expect(LinearProductLink.link(PRODUCT, settings({ statusesToLinear: [{ statusId: OPEN, linearStateId: 'state-a' }, { statusId: OPEN.toUpperCase(), linearStateId: 'state-b' }] }), ctx()).isErr()).toBe(true);
   });
 
   it('comes back from its snapshot unchanged', () => {

@@ -7,12 +7,14 @@ import { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../.
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import type { LinearConnectionRepository } from '../domain/linear-connection.repository.js';
 import { isLinearId } from '../domain/linear-ids.js';
 import { LinearProductLink } from '../domain/linear-product-link.js';
 import type { LinearCommentMode, LinearContentSwitches, LinearProductLinkSettings, LinearStateToStatus, StatusToLinearState } from '../domain/linear-product-link.js';
 import { LinearProductLinkPolicy } from '../domain/linear-product-link.policy.js';
 import type { LinearProductLinkRepository } from '../domain/linear-product-link.repository.js';
 import { LinearProductLinkInvalidError } from '../domain/linear.errors.js';
+import type { LinearLookupTooLargeError } from '../domain/linear.errors.js';
 import type { LinearAccessError, LinearAccessTokens } from './linear-access-tokens.js';
 import { lookedUp } from './linear-lookups.js';
 import type { LinearDirectory } from './ports/linear-directory.js';
@@ -20,6 +22,8 @@ import type { LinearProductCatalog } from './ports/linear-product-catalog.js';
 
 export interface LinearProductLinkDeps {
   readonly links: LinearProductLinkRepository;
+  /** Read only to tell whether a link is of the workspace the organization is connected to now. */
+  readonly connections: Pick<LinearConnectionRepository, 'find'>;
   readonly catalog: LinearProductCatalog;
   readonly accessTokens: LinearAccessTokens;
   readonly directory: LinearDirectory;
@@ -28,19 +32,24 @@ export interface LinearProductLinkDeps {
   readonly unitOfWork: UnitOfWork;
 }
 
-/** What the panel shows of a product's link: the settings with the names Linear gave when it was saved, and who linked and last changed it. */
+/**
+ * What the panel shows of a product's link: the settings with the names Linear gave when it was saved, and who linked and last changed it.
+ * `workspaceMismatch`: the organization is connected now to another workspace than the link's, so the link does not sync until it is saved again (and
+ * checked against the current workspace). `false` while the organization has no connection: nothing syncs then anyway.
+ */
 export interface LinearProductLinkView {
   readonly productId: string;
   readonly settings: LinearProductLinkSettings;
+  readonly workspaceMismatch: boolean;
   readonly linkedAt: Date;
   readonly linkedBy: string | null;
   readonly updatedAt: Date;
   readonly updatedBy: string | null;
 }
 
-const viewOf = (link: LinearProductLink): LinearProductLinkView => {
+const viewOf = (link: LinearProductLink, currentWorkspaceId: string | null): LinearProductLinkView => {
   const { productId, settings, linkedAt, linkedBy, updatedAt, updatedBy } = link.toSnapshot();
-  return { productId, settings, linkedAt, linkedBy, updatedAt, updatedBy };
+  return { productId, settings, workspaceMismatch: currentWorkspaceId !== null && currentWorkspaceId !== settings.workspaceId, linkedAt, linkedBy, updatedAt, updatedBy };
 };
 
 const policy = new LinearProductLinkPolicy();
@@ -65,13 +74,15 @@ async function existing(deps: Pick<LinearProductLinkDeps, 'catalog'>, actor: Act
 
 /** ADR-0124 §1: the product's Linear link, or `null` while it has none (its new tickets create no issue). */
 export class GetLinearProductLink {
-  constructor(private readonly deps: Pick<LinearProductLinkDeps, 'links' | 'catalog'>) {}
+  constructor(private readonly deps: Pick<LinearProductLinkDeps, 'links' | 'connections' | 'catalog'>) {}
 
   async execute(query: { readonly actor: ActorRef; readonly productId: string }): Promise<Result<{ readonly link: LinearProductLinkView | null }, ProductAdministrationNotAllowedError | ProductNotFoundError>> {
     const productId = await existing(this.deps, query.actor, query.productId);
     if (productId.isErr()) return productId;
     const found = await this.deps.links.findByProduct(productId.unwrap());
-    return Ok({ link: found.isSome() ? viewOf(found.unwrap()) : null });
+    if (found.isNone()) return Ok({ link: null });
+    const connection = await this.deps.connections.find();
+    return Ok({ link: viewOf(found.unwrap(), connection.isSome() ? connection.unwrap().workspace.id : null) });
   }
 }
 
@@ -86,7 +97,7 @@ export interface ConfigureLinearProductLinkCommand {
   readonly statusesToLinear: readonly StatusToLinearState[];
 }
 
-export type ConfigureLinearProductLinkError = ProductAdministrationNotAllowedError | ProductNotFoundError | LinearProductLinkInvalidError | LinearAccessError | ConcurrencyError;
+export type ConfigureLinearProductLinkError = ProductAdministrationNotAllowedError | ProductNotFoundError | LinearProductLinkInvalidError | LinearAccessError | LinearLookupTooLargeError | ConcurrencyError;
 
 const invalid = (reason: LinearProductLinkInvalidError['reason']): Result<never, LinearProductLinkInvalidError> => Err(new LinearProductLinkInvalidError(reason));
 
@@ -94,9 +105,11 @@ const invalid = (reason: LinearProductLinkInvalidError['reason']): Result<never,
  * Links the product to a team of the organization's connected Linear workspace, or changes its link (ADR-0124 §1, §3, §4, §6). Its PRODUCT_ADMIN only.
  * 1. Ids that are no Linear id or no status id are refused before anything is asked.
  * 2. With an access token of the connection (`LINEAR_ACCESS_TOKENS`): the team must be one of the workspace's teams, the project one the team reaches,
- *    and every state of either table one of the team's workflow states. The names Linear answered are kept for display.
+ *    and every state of either table one of the team's workflow states, each asked of Linear by id (never through the capped lists). The names Linear
+ *    answered are kept for display, and the workspace is the connection's: saving a link of another workspace again checks it against the current one.
  * 3. Every status of either table must be an active status of the product (through `LinearProductCatalog`).
  * 4. The link is created, or changed in place; the same settings write nothing. A concurrent write answers `ConcurrencyError` (the caller retries).
+ *    The domain keeps the status ids canonical and refuses a state or a status mapped twice.
  */
 export class ConfigureLinearProductLink {
   constructor(private readonly deps: LinearProductLinkDeps) {}
@@ -106,7 +119,7 @@ export class ConfigureLinearProductLink {
     const product = await existing(this.deps, command.actor, command.productId);
     if (product.isErr()) return product;
     const productId = product.unwrap();
-    const stateIds = [...command.statusesFromLinear.map((row) => row.linearStateId), ...command.statusesToLinear.map((row) => row.linearStateId)];
+    const stateIds = [...new Set([...command.statusesFromLinear.map((row) => row.linearStateId), ...command.statusesToLinear.map((row) => row.linearStateId)])];
     const statusIds = [...command.statusesFromLinear.map((row) => row.statusId), ...command.statusesToLinear.map((row) => row.statusId)].map((id) => canonicalUuid(id));
     const wellFormed = isLinearId(command.teamId) && (command.projectId === null || isLinearId(command.projectId)) && stateIds.every(isLinearId) && statusIds.every((id) => id !== undefined);
     if (!wellFormed) return invalid('INVALID_SETTINGS');
@@ -114,20 +127,20 @@ export class ConfigureLinearProductLink {
     const access = await accessTokens.accessToken(command.actor.tenantId);
     if (access.isErr()) return access;
     const { accessToken, workspaceId } = access.unwrap();
-    const teams = lookedUp(await directory.teams(accessToken, clock.now()));
+    const teams = lookedUp(await directory.findTeam(accessToken, command.teamId, clock.now()));
     if (teams.isErr()) return teams;
     const team = teams.unwrap().find((candidate) => candidate.id === command.teamId);
     if (team === undefined) return invalid('TEAM_NOT_FOUND');
     let project: LinearProductLinkSettings['project'] = null;
     if (command.projectId !== null) {
-      const projects = lookedUp(await directory.projectsOf(accessToken, team.id, clock.now()));
+      const projects = lookedUp(await directory.findProject(accessToken, team.id, command.projectId, clock.now()));
       if (projects.isErr()) return projects;
       const found = projects.unwrap().find((candidate) => candidate.id === command.projectId);
       if (found === undefined) return invalid('PROJECT_NOT_IN_TEAM');
       project = { id: found.id, name: found.name };
     }
     if (stateIds.length > 0) {
-      const states = lookedUp(await directory.statesOf(accessToken, team.id, clock.now()));
+      const states = lookedUp(await directory.findStates(accessToken, team.id, stateIds, clock.now()));
       if (states.isErr()) return states;
       const known = new Set(states.unwrap().map((state) => state.id));
       if (!stateIds.every((id) => known.has(id))) return invalid('STATE_NOT_IN_TEAM');
@@ -151,7 +164,7 @@ export class ConfigureLinearProductLink {
       link = found.unwrap();
       const changed = link.change(settings, ctx);
       if (changed.isErr()) return changed;
-      if (!changed.unwrap()) return Ok(viewOf(link));
+      if (!changed.unwrap()) return Ok(viewOf(link, workspaceId));
     } else {
       const created = LinearProductLink.link(productId, settings, ctx);
       if (created.isErr()) return created;
@@ -159,7 +172,7 @@ export class ConfigureLinearProductLink {
     }
     const saved = await this.deps.unitOfWork.run(() => this.deps.links.save(link));
     if (saved.isErr()) return saved;
-    return Ok(viewOf(link));
+    return Ok(viewOf(link, workspaceId));
   }
 }
 

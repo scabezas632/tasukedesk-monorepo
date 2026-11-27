@@ -8365,10 +8365,14 @@
           },
           "workspaceId": {
             "$ref": "#/components/schemas/LinearId"
+          },
+          "workspaceMismatch": {
+            "type": "boolean"
           }
         },
         "required": [
           "workspaceId",
+          "workspaceMismatch",
           "team",
           "project",
           "commentMode",
@@ -8383,25 +8387,50 @@
         "type": "object"
       },
       "LinearProductLinkState": {
-        "additionalProperties": false,
-        "properties": {
-          "link": {
-            "allOf": [
-              {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "link": {
                 "$ref": "#/components/schemas/LinearProductLink"
+              },
+              "linked": {
+                "enum": [
+                  true
+                ],
+                "type": "boolean"
               }
+            },
+            "required": [
+              "linked",
+              "link"
             ],
-            "nullable": true
+            "type": "object"
           },
-          "linked": {
-            "type": "boolean"
+          {
+            "additionalProperties": false,
+            "properties": {
+              "link": {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              },
+              "linked": {
+                "enum": [
+                  false
+                ],
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "linked",
+              "link"
+            ],
+            "type": "object"
           }
-        },
-        "required": [
-          "linked",
-          "link"
-        ],
-        "type": "object"
+        ]
       },
       "LinearProject": {
         "additionalProperties": false,

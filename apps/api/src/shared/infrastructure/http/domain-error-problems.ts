@@ -2,6 +2,7 @@ import {
   LinearClientRejectedError,
   LinearConnectionFailedError,
   LinearConnectionRevokedError,
+  LinearLookupTooLargeError,
   LinearNotConfiguredError,
   LinearNotConnectedError,
   LinearProductLinkInvalidError,
@@ -712,6 +713,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [LinearConnectionFailedError, 422, 'Linear connection failed'],
   [LinearUnavailableError, 503, 'Linear unavailable'],
   [LinearUnexpectedResponseError, 502, 'Linear unexpected response'],
+  // A list of the workspace past what one lookup reads: refused rather than answered in part; an upstream limit, like an answer it does not expect.
+  [LinearLookupTooLargeError, 502, 'Linear lookup too large'],
   [LinearNotConnectedError, 409, 'Linear not connected'],
   [LinearConnectionRevokedError, 409, 'Linear connection revoked'],
   // The installation's client secret is wrong: a state of the installation an operator fixes (like no OAuth app), never a 503 a client would retry.

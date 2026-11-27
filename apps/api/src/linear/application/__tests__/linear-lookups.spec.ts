@@ -6,7 +6,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef, ProductMembership } from '../../../shared/kernel/actor-ref.js';
 import { ProductAdministrationNotAllowedError } from '../../../shared/kernel/product-access.errors.js';
 import { Err } from '../../../shared/kernel/result.js';
-import { LinearConnectionRevokedError, LinearNotConnectedError, LinearUnavailableError, LinearUnexpectedResponseError } from '../../domain/linear.errors.js';
+import { LinearConnectionRevokedError, LinearLookupTooLargeError, LinearNotConnectedError, LinearUnavailableError, LinearUnexpectedResponseError } from '../../domain/linear.errors.js';
 import { ListLinearProjects, ListLinearTeams, ListLinearWorkflowStates } from '../linear-lookups.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000a1';
@@ -45,7 +45,18 @@ describe('Linear lookups', () => {
 
   it('answers nothing for a team id that is no Linear id, without asking Linear', async () => {
     expect(expectOk(await new ListLinearProjects(deps()).execute({ actor: productAdmin, teamId: 'not an id; drop' }))).toEqual([]);
+    expect(expectOk(await new ListLinearWorkflowStates(deps()).execute({ actor: productAdmin, teamId: 'not an id; drop' }))).toEqual([]);
+    expect(expectOk(await new ListLinearWorkflowStates(deps()).execute({ actor: productAdmin, teamId: 'x'.repeat(65) }))).toEqual([]);
     expect(directory.lookups).toEqual([]);
+    expect(tokens.asked).toEqual([]);
+  });
+
+  it('answers a list longer than Linear is read for as too large, never a part of it as the whole', async () => {
+    directory.teamsAnswer = { kind: 'TOO_MANY' };
+    expectErr(await new ListLinearTeams(deps()).execute({ actor: productAdmin }), LinearLookupTooLargeError);
+
+    directory.projects.set(TEAM, { kind: 'TOO_MANY' });
+    expectErr(await new ListLinearProjects(deps()).execute({ actor: productAdmin, teamId: TEAM }), LinearLookupTooLargeError);
   });
 
   it.each([

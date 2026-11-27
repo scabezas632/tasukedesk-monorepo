@@ -114,6 +114,20 @@ export function linearProductLinkRepositoryContract(make: () => Promise<LinearPr
     expect((await world.events()).map((event) => event.type)).toEqual([LINEAR_PRODUCT_LINKED, LINEAR_PRODUCT_LINK_CHANGED, LINEAR_PRODUCT_UNLINKED]);
   });
 
+  it('refuses to delete a link that was not unlinked, since its event would be missing', async () => {
+    expectOk(await world.repository.save(linked()));
+
+    await expect(world.repository.delete(await reload())).rejects.toThrow(/unlinking event/);
+    expect((await world.repository.findByProduct(PRODUCT_A)).isSome()).toBe(true);
+  });
+
+  it('finds a link by its product id in any letter case, and none for a value that is no id', async () => {
+    expectOk(await world.repository.save(linked()));
+
+    expect((await world.repository.findByProduct(PRODUCT_A.toUpperCase())).isSome()).toBe(true);
+    expect((await world.repository.findByProduct('not-an-id')).isNone()).toBe(true);
+  });
+
   it("never reads or writes another organization's link", async () => {
     expectOk(await world.repository.save(linked()));
 

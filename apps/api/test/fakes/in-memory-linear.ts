@@ -15,6 +15,7 @@ import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
 import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
 import type { Option, Result } from '../../src/shared/kernel/result.js';
 import type { TenantId } from '../../src/shared/kernel/tenant-id.js';
+import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 import { TenantRows } from '../in-memory/tenant-rows.js';
 
 /** Same contract as the Mongo repository: one connection per organization, written and deleted conditionally on its version. */
@@ -71,13 +72,20 @@ export class InMemoryLinearConnectionRepository implements LinearConnectionRepos
 export class InMemoryLinearProductLinkRepository implements LinearProductLinkRepository {
   private readonly rows = new TenantRows<LinearProductLinkSnapshot>();
   readonly outbox: DomainEvent[] = [];
+  /** Runs before the next write, once: a test plays a concurrent writer that wins the race. */
+  beforeNextWrite: (() => void) | undefined;
 
   findByProduct(productId: string): Promise<Option<LinearProductLink>> {
-    const row = this.rows.values().find((candidate) => candidate.productId === productId);
+    // As the Mongo repository: the canonical id, and no link for a value that is no id.
+    const id = canonicalUuid(productId);
+    const row = id === undefined ? undefined : this.rows.values().find((candidate) => candidate.productId === id);
     return Promise.resolve(row === undefined ? None : Some(LinearProductLink.fromSnapshot(row)));
   }
 
   save(link: LinearProductLink): Promise<Result<void, ConcurrencyError>> {
+    const race = this.beforeNextWrite;
+    this.beforeNextWrite = undefined;
+    race?.();
     const snapshot = link.toSnapshot();
     const stored = this.rows.get(snapshot.id);
     const stale = (stored?.version ?? 0) !== snapshot.version;
@@ -89,8 +97,11 @@ export class InMemoryLinearProductLinkRepository implements LinearProductLinkRep
   }
 
   delete(link: LinearProductLink): Promise<Result<void, ConcurrencyError>> {
+    if (!link.unlinking) return Promise.reject(new Error(`The Linear link ${link.id} is deleted without its unlinking event: call unlink() first`));
+    // The same version source as `save`.
+    const { version } = link.toSnapshot();
     const stored = this.rows.get(link.id);
-    if (stored === undefined || stored.version !== link.version) return Promise.resolve(Err(new ConcurrencyError(LINEAR_PRODUCT_LINK_AGGREGATE, link.id)));
+    if (stored === undefined || stored.version !== version) return Promise.resolve(Err(new ConcurrencyError(LINEAR_PRODUCT_LINK_AGGREGATE, link.id)));
     this.rows.delete(link.id);
     this.outbox.push(...link.pullEvents());
     return Promise.resolve(Ok(undefined));
@@ -99,6 +110,11 @@ export class InMemoryLinearProductLinkRepository implements LinearProductLinkRep
   /** Every stored link of the current organization, as it is (for tests). */
   stored(): LinearProductLinkSnapshot[] {
     return this.rows.values();
+  }
+
+  /** Writes a row as it is, bypassing the version check (a concurrent writer of a test). */
+  overwrite(snapshot: LinearProductLinkSnapshot): void {
+    this.rows.set(snapshot.id, snapshot);
   }
 }
 
@@ -199,12 +215,21 @@ export class FakeLinearDirectory implements LinearDirectory {
   teamsAnswer: LinearLookup<LinearTeam> = { kind: 'OK', items: [] };
   readonly projects = new Map<string, LinearLookup<LinearProject>>();
   readonly states = new Map<string, LinearLookup<LinearWorkflowState>>();
-  readonly lookups: Array<{ kind: 'teams' | 'projects' | 'states'; accessToken: string; teamId?: string }> = [];
+  readonly lookups: Array<{ kind: 'teams' | 'projects' | 'states' | 'findTeam' | 'findProject' | 'findStates'; accessToken: string; teamId?: string }> = [];
+  /** What the workspace has, whatever the lists answer: the lookups by id find in it while a list is `TOO_MANY`. */
+  private readonly rows = { teams: [] as LinearTeam[], projects: new Map<string, readonly LinearProject[]>(), states: new Map<string, readonly LinearWorkflowState[]>() };
 
   /** The workspace has these teams, each with its projects and states. */
   withTeams(teams: ReadonlyArray<LinearTeam & { readonly projects?: readonly LinearProject[]; readonly states?: readonly LinearWorkflowState[] }>): this {
-    this.teamsAnswer = { kind: 'OK', items: teams.map(({ id, name, key }) => ({ id, name, key })) };
+    this.rows.teams = teams.map(({ id, name, key }) => ({ id, name, key }));
+    this.teamsAnswer = { kind: 'OK', items: this.rows.teams };
+    this.projects.clear();
+    this.states.clear();
+    this.rows.projects.clear();
+    this.rows.states.clear();
     for (const team of teams) {
+      this.rows.projects.set(team.id, team.projects ?? []);
+      this.rows.states.set(team.id, team.states ?? []);
       this.projects.set(team.id, { kind: 'OK', items: team.projects ?? [] });
       this.states.set(team.id, { kind: 'OK', items: team.states ?? [] });
     }
@@ -225,7 +250,29 @@ export class FakeLinearDirectory implements LinearDirectory {
     this.lookups.push({ kind: 'states', accessToken, teamId });
     return Promise.resolve(this.states.get(teamId) ?? { kind: 'OK', items: [] });
   }
+
+  /**
+   * The lookups by id fail as the list of the same rows fails (Linear unavailable, a refused token), and otherwise find in what the workspace has, as
+   * Linear's id filters would, also while the list is too long to read.
+   */
+  findTeam(accessToken: string, teamId: string): Promise<LinearLookup<LinearTeam>> {
+    this.lookups.push({ kind: 'findTeam', accessToken, teamId });
+    return Promise.resolve(found(this.teamsAnswer, this.rows.teams, (team) => team.id === teamId));
+  }
+
+  findProject(accessToken: string, teamId: string, projectId: string): Promise<LinearLookup<LinearProject>> {
+    this.lookups.push({ kind: 'findProject', accessToken, teamId });
+    return Promise.resolve(found(this.projects.get(teamId), this.rows.projects.get(teamId) ?? [], (project) => project.id === projectId));
+  }
+
+  findStates(accessToken: string, teamId: string, stateIds: readonly string[]): Promise<LinearLookup<LinearWorkflowState>> {
+    this.lookups.push({ kind: 'findStates', accessToken, teamId });
+    return Promise.resolve(found(this.states.get(teamId), this.rows.states.get(teamId) ?? [], (state) => stateIds.includes(state.id)));
+  }
 }
+
+const found = <T>(list: LinearLookup<T> | undefined, rows: readonly T[], keep: (item: T) => boolean): LinearLookup<T> =>
+  list === undefined || list.kind === 'OK' || list.kind === 'TOO_MANY' ? { kind: 'OK', items: rows.filter(keep) } : list;
 
 /** The products of the organization and their active statuses, as the test says. */
 export class FakeLinearProductCatalog implements LinearProductCatalog {

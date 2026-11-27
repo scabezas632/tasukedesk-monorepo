@@ -132,6 +132,7 @@ class LinearEventRegistration implements OnModuleInit {
       provide: LINEAR_PRODUCT_LINK_DEPS,
       useFactory: (
         links: LinearProductLinkRepository,
+        connections: LinearConnectionRepository,
         products: ProductRepository,
         catalogs: StatusCatalogRepository,
         accessTokens: LinearAccessTokens,
@@ -139,8 +140,8 @@ class LinearEventRegistration implements OnModuleInit {
         clock: Clock,
         contexts: DomainContextFactory,
         unitOfWork: UnitOfWork,
-      ): LinearProductLinkDeps => ({ links, catalog: new ProductsLinearCatalog(products, catalogs), accessTokens, directory, clock, contexts, unitOfWork }),
-      inject: [LINEAR_PRODUCT_LINK_REPOSITORY, PRODUCT_REPOSITORY, STATUS_CATALOG_REPOSITORY, LINEAR_ACCESS_TOKENS, LINEAR_DIRECTORY, CLOCK, DOMAIN_CONTEXT_FACTORY, UNIT_OF_WORK],
+      ): LinearProductLinkDeps => ({ links, connections, catalog: new ProductsLinearCatalog(products, catalogs), accessTokens, directory, clock, contexts, unitOfWork }),
+      inject: [LINEAR_PRODUCT_LINK_REPOSITORY, LINEAR_CONNECTION_REPOSITORY, PRODUCT_REPOSITORY, STATUS_CATALOG_REPOSITORY, LINEAR_ACCESS_TOKENS, LINEAR_DIRECTORY, CLOCK, DOMAIN_CONTEXT_FACTORY, UNIT_OF_WORK],
     },
     { provide: GetLinearProductLink, useFactory: (deps: LinearProductLinkDeps) => new GetLinearProductLink(deps), inject: [LINEAR_PRODUCT_LINK_DEPS] },
     { provide: ConfigureLinearProductLink, useFactory: (deps: LinearProductLinkDeps) => new ConfigureLinearProductLink(deps), inject: [LINEAR_PRODUCT_LINK_DEPS] },

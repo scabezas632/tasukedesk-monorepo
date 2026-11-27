@@ -20,6 +20,7 @@ const stateOf = (view: LinearProductLinkView | null): LinearProductLinkState => 
     linked: true,
     link: {
       workspaceId: settings.workspaceId,
+      workspaceMismatch: view.workspaceMismatch,
       team: { ...settings.team },
       project: settings.project === null ? null : { ...settings.project },
       commentMode: settings.commentMode,

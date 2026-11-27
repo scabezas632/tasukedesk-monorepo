@@ -68,10 +68,14 @@ export const MAX_STATUS_ROWS = 200;
 
 const bounded = (value: string, max: number): string => value.trim().slice(0, max);
 
-/** Canonical ids, trimmed bounded names, tables sorted by their key; `undefined` when a rule is broken. */
+/** Canonical ids, trimmed bounded names (never empty: the panel shows them), tables sorted by their key; `undefined` when a rule is broken. */
 function normalized(input: LinearProductLinkSettings): LinearProductLinkSettings | undefined {
   const { workspaceId, team, project, commentMode, content, statusesFromLinear, statusesToLinear } = input;
   if (!isLinearId(workspaceId) || !isLinearId(team.id) || (project !== null && !isLinearId(project.id))) return undefined;
+  const teamName = bounded(team.name, MAX_NAME_LENGTH);
+  const teamKey = bounded(team.key, MAX_KEY_LENGTH);
+  const projectName = project === null ? null : bounded(project.name, MAX_NAME_LENGTH);
+  if (teamName === '' || teamKey === '' || projectName === '') return undefined;
   if (!LINEAR_COMMENT_MODES.includes(commentMode) || statusesFromLinear.length > MAX_STATUS_ROWS || statusesToLinear.length > MAX_STATUS_ROWS) return undefined;
   const fromLinear: LinearStateToStatus[] = [];
   for (const row of statusesFromLinear) {
@@ -87,8 +91,8 @@ function normalized(input: LinearProductLinkSettings): LinearProductLinkSettings
   }
   return {
     workspaceId,
-    team: { id: team.id, name: bounded(team.name, MAX_NAME_LENGTH), key: bounded(team.key, MAX_KEY_LENGTH) },
-    project: project === null ? null : { id: project.id, name: bounded(project.name, MAX_NAME_LENGTH) },
+    team: { id: team.id, name: teamName, key: teamKey },
+    project: project === null || projectName === null ? null : { id: project.id, name: projectName },
     commentMode,
     content: { publicMessages: content.publicMessages, internalNotes: content.internalNotes },
     statusesFromLinear: fromLinear.sort((a, b) => a.linearStateId.localeCompare(b.linearStateId, 'en')),
@@ -114,6 +118,8 @@ const agentOf = (ctx: DomainContext): string | null => (ctx.actor.type === 'AGEN
  * carry ids and switches, never a name.
  */
 export class LinearProductLink extends AggregateRoot<string> {
+  private unlinked = false;
+
   private constructor(private state: LinearProductLinkSnapshot) {
     super(state.id, state.version);
   }
@@ -148,8 +154,14 @@ export class LinearProductLink extends AggregateRoot<string> {
     return Ok(true);
   }
 
+  /** Whether `unlink` recorded the unlinking: a repository deletes only such a link, so a delete always carries its event. */
+  get unlinking(): boolean {
+    return this.unlinked;
+  }
+
   /** Records the unlinking; the repository deletes the link with this event. */
   unlink(ctx: DomainContext): void {
+    this.unlinked = true;
     this.record(eventOf(LINEAR_PRODUCT_UNLINKED, this.ref(), { linkId: this.id, productId: this.state.productId, linearTeamId: this.state.settings.team.id }, ctx));
   }
 
