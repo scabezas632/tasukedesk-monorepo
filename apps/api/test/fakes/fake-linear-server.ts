@@ -1,7 +1,8 @@
 /**
  * A fake of the Linear endpoints the integration uses (ADR-0124 §1, §6): the token endpoint (code exchange with PKCE, rotating refresh), the revocation
  * endpoint, and the GraphQL queries of the app actor and the workspace, and of its teams, a team's projects and a team's workflow states (paginated with
- * `first`/`after` and `pageInfo`, as Linear's connections are). No real Linear endpoint is ever called by the tests. Node built-ins only.
+ * `first`/`after` and `pageInfo`, as Linear's connections are), and the issue mutations of ADR-0124 §2 (`issueCreate` with a client-chosen id, an issue by id,
+ * `attachmentCreate` kept once per issue and URL). No real Linear endpoint is ever called by the tests. Node built-ins only.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -12,6 +13,9 @@ export interface FakeLinearOptions {
   readonly clientId: string;
   readonly clientSecret: string;
 }
+
+/** A text field of a GraphQL input, empty when it is not text. */
+const textOf = (value: unknown): string => (typeof value === 'string' ? value : '');
 
 const token = (prefix: string): string => `${prefix}_${randomBytes(12).toString('hex')}`;
 
@@ -43,9 +47,36 @@ export const FAKE_LINEAR_TEAM: FakeLinearTeam = {
 /** Linear's largest page. */
 const MAX_FIRST = 250;
 
+/** An issue created in the fake, as `issueCreate` received it. */
+export interface FakeLinearIssue {
+  readonly id: string;
+  readonly identifier: string;
+  readonly url: string;
+  readonly teamId: string;
+  readonly projectId: string | null;
+  readonly title: string;
+  readonly description: string;
+}
+
+/** A link attachment, one per issue and URL (`attachmentCreate` updates the one with the same URL). */
+export interface FakeLinearAttachment {
+  readonly issueId: string;
+  readonly url: string;
+  readonly title: string;
+  readonly subtitle: string | undefined;
+}
+
 interface GraphqlRequest {
   readonly query?: string;
-  readonly variables?: { readonly first?: number; readonly after?: string | null; readonly teamId?: string; readonly projectId?: string; readonly stateIds?: readonly string[] };
+  readonly variables?: {
+    readonly first?: number;
+    readonly after?: string | null;
+    readonly teamId?: string;
+    readonly projectId?: string;
+    readonly stateIds?: readonly string[];
+    readonly id?: string;
+    readonly input?: Record<string, unknown>;
+  };
 }
 
 export class FakeLinear {
@@ -73,6 +104,12 @@ export class FakeLinear {
   teams: FakeLinearTeam[] = [FAKE_LINEAR_TEAM];
   /** Every GraphQL request, in order (its query and variables): to count pages. */
   readonly graphqlRequests: GraphqlRequest[] = [];
+  /** The issues created, in order. */
+  readonly issues: FakeLinearIssue[] = [];
+  /** The link attachments, in order of creation. */
+  readonly attachments: FakeLinearAttachment[] = [];
+  /** While set, the next `issueCreate` creates the issue and then answers this status instead (Linear's answer lost on the way back). */
+  loseNextIssueCreateAnswer: number | undefined;
 
   constructor(private readonly options: FakeLinearOptions) {}
 
@@ -132,7 +169,14 @@ export class FakeLinear {
         response.destroy();
         return;
       }
-      return this.json(response, 200, this.graphql(JSON.parse(body) as GraphqlRequest));
+      const parsed = JSON.parse(body) as GraphqlRequest;
+      const answer = this.graphql(parsed);
+      if (/^\s*mutation\s+TasukeIssueCreate\b/.test(parsed.query ?? '') && this.loseNextIssueCreateAnswer !== undefined) {
+        const status = this.loseNextIssueCreateAnswer;
+        this.loseNextIssueCreateAnswer = undefined;
+        return this.json(response, status, {});
+      }
+      return this.json(response, 200, answer);
     }
     return this.json(response, 404, {});
   }
@@ -150,7 +194,7 @@ export class FakeLinear {
   /** The queries the integration sends, told apart by their operation name; the `ById` ones apply the id filters Linear would. */
   private graphql(request: GraphqlRequest): unknown {
     this.graphqlRequests.push(request);
-    const operation = /^\s*query\s+(\w+)/.exec(request.query ?? '')?.[1];
+    const operation = /^\s*(?:query|mutation)\s+(\w+)/.exec(request.query ?? '')?.[1];
     const variables = request.variables ?? {};
     const team = this.teams.find((candidate) => candidate.id === variables.teamId);
     const teams = this.teams.map(({ id, name, key }) => ({ id, name, key }));
@@ -167,9 +211,49 @@ export class FakeLinear {
         return { data: { workflowStates: this.page(team?.states ?? [], variables) } };
       case 'TasukeTeamStatesById':
         return { data: { workflowStates: this.page((team?.states ?? []).filter((state) => (variables.stateIds ?? []).includes(state.id)), variables) } };
+      case 'TasukeIssueById':
+        return { data: { issues: { nodes: this.issues.filter((issue) => issue.id === variables.id).map(({ id, identifier, url }) => ({ id, identifier, url })) } } };
+      case 'TasukeIssueCreate':
+        return this.createIssue(variables.input ?? {});
+      case 'TasukeAttachmentCreate':
+        return this.createAttachment(variables.input ?? {});
       default:
         return { data: { viewer: { id: this.appActorId }, organization: this.workspace } };
     }
+  }
+
+  /**
+   * `issueCreate`: the issue in a team of the workspace, with the id given. ASSUMPTION (Linear does not document it): an id that is taken is refused with a
+   * GraphQL error, as any invalid input is.
+   */
+  private createIssue(input: Record<string, unknown>): unknown {
+    const id = typeof input['id'] === 'string' ? input['id'] : randomBytes(16).toString('hex');
+    const team = this.teams.find((candidate) => candidate.id === input['teamId']);
+    if (team === undefined || this.issues.some((issue) => issue.id === id)) return { data: null, errors: [{ message: 'Argument Validation Error', extensions: { code: 'INVALID_INPUT' } }] };
+    const identifier = `${team.key}-${this.issues.filter((issue) => issue.teamId === team.id).length + 1}`;
+    const issue: FakeLinearIssue = {
+      id,
+      identifier,
+      url: `https://linear.app/${this.workspace.urlKey}/issue/${identifier}`,
+      teamId: team.id,
+      projectId: typeof input['projectId'] === 'string' ? input['projectId'] : null,
+      title: textOf(input['title']),
+      description: textOf(input['description']),
+    };
+    this.issues.push(issue);
+    return { data: { issueCreate: { success: true, issue: { id: issue.id, identifier: issue.identifier, url: issue.url } } } };
+  }
+
+  /** `attachmentCreate`: a link on an issue, the one with the same URL updated rather than repeated. */
+  private createAttachment(input: Record<string, unknown>): unknown {
+    const issueId = textOf(input['issueId']);
+    const url = textOf(input['url']);
+    if (!this.issues.some((issue) => issue.id === issueId)) return { data: null, errors: [{ message: 'Entity not found', extensions: { code: 'INVALID_INPUT' } }] };
+    const attachment: FakeLinearAttachment = { issueId, url, title: textOf(input['title']), subtitle: typeof input['subtitle'] === 'string' ? input['subtitle'] : undefined };
+    const index = this.attachments.findIndex((existing) => existing.issueId === issueId && existing.url === url);
+    if (index === -1) this.attachments.push(attachment);
+    else this.attachments[index] = attachment;
+    return { data: { attachmentCreate: { success: true, attachment: { id: `${issueId}:${url}` } } } };
   }
 
   /** A Linear connection page: `first` (at most 250) after the opaque cursor `after`. */

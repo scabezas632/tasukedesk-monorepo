@@ -1,0 +1,91 @@
+import { z } from 'zod';
+import type { LinearCall, LinearIssueInput, LinearIssueRef, LinearIssues, LinearLinkInput } from '../application/ports/linear-issues.js';
+import { isRateLimited, retryAfterOf } from './linear-oauth.client.js';
+import type { LinearEndpoints } from './linear.config.js';
+
+const TIMEOUT_MS = 10_000;
+
+/*
+ * Checked against Linear's schema (github.com/linear/linear, packages/sdk/src/schema.graphql, master 2440c73cfd29, 2026-11-27):
+ * - `IssueCreateInput.id: String`: «The identifier in UUID v4 format. If none is provided, the backend will generate one.» So Tasuke chooses the id before it
+ *   asks, and a lost answer is settled by reading that id back instead of creating again. What Linear answers to a second create with a taken id is not
+ *   documented: any refusal is `UNEXPECTED`, and the caller reads the id back before it believes it.
+ * - `IssueCreateInput { teamId: String!, projectId, title, description }`, `createAsUser` left out: the issue is the app's (ADR-0124 §2).
+ *   `issueCreate(input:)` answers `IssuePayload { success, issue: Issue }`, `Issue { id identifier url }`.
+ * - `Query.issues(first, includeArchived, filter: IssueFilter)`, `IssueFilter.id: IssueIDComparator { eq }`: a filter that matches nothing answers an empty
+ *   page, where `Query.issue(id)` would answer an error.
+ * - `attachmentCreate(input: AttachmentCreateInput!)`: «Creates an attachment, or updates the existing attachment with the same URL on the same issue»
+ *   (`issueId: String!`, `url: String!`, `title: String!`, `subtitle`), answering `AttachmentPayload { success }`.
+ */
+const ISSUE_FIELDS = 'id identifier url';
+const ISSUE_BY_ID_QUERY = `query TasukeIssueById($id: ID!) { issues(first: 1, includeArchived: true, filter: { id: { eq: $id } }) { nodes { ${ISSUE_FIELDS} } } }`;
+const ISSUE_CREATE_MUTATION = `mutation TasukeIssueCreate($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { ${ISSUE_FIELDS} } } }`;
+const ATTACHMENT_CREATE_MUTATION = `mutation TasukeAttachmentCreate($input: AttachmentCreateInput!) { attachmentCreate(input: $input) { success } }`;
+
+const issueSchema = z.object({ id: z.string().min(1), identifier: z.string().min(1), url: z.url() });
+const issueByIdSchema = z.object({ data: z.object({ issues: z.object({ nodes: z.array(issueSchema).max(1) }) }) });
+const issueCreateSchema = z.object({ data: z.object({ issueCreate: z.object({ success: z.literal(true), issue: issueSchema }) }) });
+const attachmentCreateSchema = z.object({ data: z.object({ attachmentCreate: z.object({ success: z.literal(true) }) }) });
+/** A GraphQL `errors` member with at least one error: beside `data` too, the answer is not read as whole. */
+const withErrorsSchema = z.object({ errors: z.array(z.unknown()).min(1) });
+
+/** A body that could not be read: the read failed after the headers, or the text is no JSON. */
+const UNREADABLE: unique symbol = Symbol('unreadable');
+
+/**
+ * `LinearIssues` over Linear's GraphQL API (ADR-0124 §2), with the bearer access token of the organization's connection. A 401/403 is `REJECTED`; a 429 or a
+ * `RATELIMITED` error is `RATE_LIMITED` (with `Retry-After`); a 5xx, a timeout, no answer or a 200 whose body cannot be read is `UNAVAILABLE`; a GraphQL
+ * error (even beside data), `success: false` or a shape it does not read is `UNEXPECTED`. Nothing is logged: the requests carry a token and people's text.
+ */
+export class LinearGraphqlIssues implements LinearIssues {
+  constructor(
+    private readonly config: { readonly endpoints: Pick<LinearEndpoints, 'graphqlUrl'> },
+    private readonly fetchImpl: typeof fetch = fetch,
+  ) {}
+
+  async findIssue(accessToken: string, issueId: string, now: Date): Promise<LinearCall<LinearIssueRef | null>> {
+    const answer = await this.call(accessToken, now, ISSUE_BY_ID_QUERY, { id: issueId }, issueByIdSchema);
+    if (answer.kind !== 'OK') return answer;
+    const [issue] = answer.value.data.issues.nodes;
+    return { kind: 'OK', value: issue === undefined ? null : refOf(issue) };
+  }
+
+  async createIssue(accessToken: string, input: LinearIssueInput, now: Date): Promise<LinearCall<LinearIssueRef>> {
+    const { projectId, ...rest } = input;
+    const answer = await this.call(accessToken, now, ISSUE_CREATE_MUTATION, { input: projectId === null ? rest : { ...rest, projectId } }, issueCreateSchema);
+    return answer.kind === 'OK' ? { kind: 'OK', value: refOf(answer.value.data.issueCreate.issue) } : answer;
+  }
+
+  async linkUrl(accessToken: string, input: LinearLinkInput, now: Date): Promise<LinearCall<void>> {
+    const answer = await this.call(accessToken, now, ATTACHMENT_CREATE_MUTATION, { input: { ...input } }, attachmentCreateSchema);
+    return answer.kind === 'OK' ? { kind: 'OK', value: undefined } : answer;
+  }
+
+  private async call<S extends z.ZodType>(accessToken: string, now: Date, query: string, variables: Record<string, unknown>, schema: S): Promise<LinearCall<z.infer<S>>> {
+    let response: Response;
+    let body: unknown;
+    try {
+      response = await this.fetchImpl(this.config.endpoints.graphqlUrl, {
+        method: 'POST',
+        headers: { accept: 'application/json', 'content-type': 'application/json', authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify({ query, variables }),
+        redirect: 'error',
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      // The timeout signal also aborts a body still being read: that read failing is an unreadable body, not a missing answer.
+      body = await response.json().catch(() => UNREADABLE);
+    } catch {
+      return { kind: 'UNAVAILABLE' };
+    }
+    const retryAt = retryAfterOf(response.headers.get('retry-after'), now);
+    const waiting = retryAt === undefined ? {} : { retryAt };
+    if (isRateLimited(response.status, body)) return { kind: 'RATE_LIMITED', ...waiting };
+    if (response.status >= 500 || (response.status === 200 && body === UNREADABLE)) return { kind: 'UNAVAILABLE', ...waiting };
+    if (response.status === 401 || response.status === 403) return { kind: 'REJECTED' };
+    const parsed = schema.safeParse(body);
+    if (response.status !== 200 || !parsed.success || withErrorsSchema.safeParse(body).success) return { kind: 'UNEXPECTED' };
+    return { kind: 'OK', value: parsed.data };
+  }
+}
+
+const refOf = (issue: z.infer<typeof issueSchema>): LinearIssueRef => ({ id: issue.id, identifier: issue.identifier, url: issue.url });
