@@ -143,3 +143,14 @@ export class LinearCommentLinkInvalidError extends DomainError {
     super(`The Linear comment of the message cannot be kept: invalid ${field}`);
   }
 }
+
+/**
+ * ADR-0124 §7: the Linear workspace is already connected to another organization of the installation. Linear sends a workspace's webhooks once, to the
+ * installation's OAuth app, so they can reach one organization only: a second one is refused. A state the request conflicts with.
+ */
+export class LinearWorkspaceTakenError extends DomainError {
+  readonly code = 'LINEAR_WORKSPACE_TAKEN';
+  constructor() {
+    super('The Linear workspace is already connected to another organization');
+  }
+}

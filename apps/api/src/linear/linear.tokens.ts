@@ -22,3 +22,5 @@ export const LINEAR_TICKET_ACCESS = Symbol('LinearTicketAccess');
 export const LINEAR_COMMENT_LINK_REPOSITORY = Symbol('LinearCommentLinkRepository');
 export const LINEAR_MESSAGE_EVENTS = Symbol('LinearMessageEventsHandler');
 export const LINEAR_COMMENT_TASKS = Symbol('LinearCommentTaskHandler');
+/** `LinearWorkspaceTenants`: which organization each Linear workspace is connected to (`linear_workspace_tenants`, unscoped, ADR-0124 §7). */
+export const LINEAR_WORKSPACE_TENANTS = Symbol('LinearWorkspaceTenants');

@@ -40,7 +40,8 @@ import { ATTACHMENT_REPOSITORY, MESSAGE_REPOSITORY, TICKET_REPOSITORY } from '..
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
 import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
-import { TENANT_MODELS, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import { DIRECTORY_CONNECTION, TENANT_MODELS, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import type { Connection } from 'mongoose';
 import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { SecretSealingModule } from '../shared/infrastructure/secrets/secret-sealing.module.js';
@@ -103,6 +104,9 @@ import type { LinearConnectionDoc } from './infrastructure/persistence/linear-co
 import { LinearConnectionAttemptSchema, MongoLinearConnectionAttemptStore } from './infrastructure/persistence/mongo-linear-connection-attempt.store.js';
 import type { LinearConnectionAttemptDoc } from './infrastructure/persistence/mongo-linear-connection-attempt.store.js';
 import { MongoLinearConnectionRepository } from './infrastructure/persistence/mongo-linear-connection.repository.js';
+import { LinearWorkspaceTenantSchema, MongoLinearWorkspaceTenants } from './infrastructure/persistence/mongo-linear-workspace-tenants.js';
+import type { LinearWorkspaceTenantDoc } from './infrastructure/persistence/mongo-linear-workspace-tenants.js';
+import type { LinearWorkspaceTenants } from './application/ports/linear-workspace-tenants.js';
 import {
   LINEAR_ACCESS_TOKENS,
   LINEAR_AUTHORIZER,
@@ -121,6 +125,7 @@ import {
   LINEAR_TICKET_ACCESS,
   LINEAR_TICKET_ISSUE_REPOSITORY,
   LINEAR_TICKET_OPENED_EVENTS,
+  LINEAR_WORKSPACE_TENANTS,
 } from './linear.tokens.js';
 
 /** Registers the payload contract of every Linear event before the dispatcher starts (ADR-0021). */
@@ -192,6 +197,13 @@ class LinearHandlerRegistration implements OnModuleInit {
       useFactory: (models: TenantModels, tenants: TenantContext) => new MongoLinearConnectionAttemptStore(new TenantScopedCollection(models.model<LinearConnectionAttemptDoc>('LinearConnectionAttempt', LinearConnectionAttemptSchema), tenants)),
       inject: [TENANT_MODELS, TENANT_CONTEXT],
     },
+    {
+      // ADR-0124 §7: asked before any tenant is known, so in the global directory's database (ADR-0030 §3), never behind the tenant chokepoint.
+      provide: LINEAR_WORKSPACE_TENANTS,
+      useFactory: (directory: Connection, tenants: TenantContext): LinearWorkspaceTenants =>
+        new MongoLinearWorkspaceTenants(directory.models['LinearWorkspaceTenant'] ?? directory.model<LinearWorkspaceTenantDoc>('LinearWorkspaceTenant', LinearWorkspaceTenantSchema), tenants),
+      inject: [DIRECTORY_CONNECTION, TENANT_CONTEXT],
+    },
     { provide: LINEAR_AUTHORIZER, useFactory: (config: ConfigType<typeof linearConfig>) => new LinearOAuthClient(config), inject: [linearConfig.KEY] },
     {
       provide: LINEAR_CONNECTION_DEPS,
@@ -203,8 +215,9 @@ class LinearHandlerRegistration implements OnModuleInit {
         clock: Clock,
         contexts: DomainContextFactory,
         unitOfWork: UnitOfWork,
-      ): LinearConnectionDeps => ({ connections, attempts, authorizer, sealer, secrets: new CryptoLinearSecrets(), clock, contexts, unitOfWork, logger: new NestAppLogger('LinearConnection') }),
-      inject: [LINEAR_CONNECTION_REPOSITORY, LINEAR_CONNECTION_ATTEMPTS, LINEAR_AUTHORIZER, SECRET_SEALER, CLOCK, DOMAIN_CONTEXT_FACTORY, UNIT_OF_WORK],
+        workspaces: LinearWorkspaceTenants,
+      ): LinearConnectionDeps => ({ connections, attempts, authorizer, sealer, secrets: new CryptoLinearSecrets(), clock, contexts, unitOfWork, logger: new NestAppLogger('LinearConnection'), workspaces }),
+      inject: [LINEAR_CONNECTION_REPOSITORY, LINEAR_CONNECTION_ATTEMPTS, LINEAR_AUTHORIZER, SECRET_SEALER, CLOCK, DOMAIN_CONTEXT_FACTORY, UNIT_OF_WORK, LINEAR_WORKSPACE_TENANTS],
     },
     { provide: StartLinearConnection, useFactory: (deps: LinearConnectionDeps) => new StartLinearConnection(deps), inject: [LINEAR_CONNECTION_DEPS] },
     { provide: CompleteLinearConnection, useFactory: (deps: LinearConnectionDeps) => new CompleteLinearConnection(deps), inject: [LINEAR_CONNECTION_DEPS] },

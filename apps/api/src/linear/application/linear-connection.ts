@@ -13,10 +13,11 @@ import type { Result } from '../../shared/kernel/result.js';
 import { LinearConnection } from '../domain/linear-connection.js';
 import type { LinearConnectionStatus, LinearWorkspace } from '../domain/linear-connection.js';
 import type { LinearConnectionRepository } from '../domain/linear-connection.repository.js';
-import { LinearConnectionFailedError, LinearNotConfiguredError, LinearUnavailableError, LinearUnexpectedResponseError } from '../domain/linear.errors.js';
+import { LinearConnectionFailedError, LinearNotConfiguredError, LinearUnavailableError, LinearUnexpectedResponseError, LinearWorkspaceTakenError } from '../domain/linear.errors.js';
 import { linearAccessTokenContext, linearRefreshTokenContext, linearVerifierContext } from './linear-token-contexts.js';
 import type { LinearConnectionAttemptStore, LinearConnectionSecrets } from './ports/linear-connection-attempts.js';
 import type { LinearAuthorizer } from './ports/linear-oauth.js';
+import type { LinearWorkspaceTenants } from './ports/linear-workspace-tenants.js';
 
 /** How long a started connection waits for the browser to come back: the time to consent at Linear, not more. */
 export const LINEAR_CONNECTION_ATTEMPT_TTL_SECONDS = 600;
@@ -39,6 +40,8 @@ export interface LinearConnectionDeps {
   readonly contexts: DomainContextFactory;
   readonly unitOfWork: UnitOfWork;
   readonly logger: AppLogger;
+  /** ADR-0124 §7: which organization each workspace's webhooks belong to, written with the connection. */
+  readonly workspaces: LinearWorkspaceTenants;
 }
 
 /**
@@ -100,6 +103,7 @@ export type CompleteLinearConnectionError =
   | LinearUnavailableError
   | LinearUnexpectedResponseError
   | SecretSealingNotConfiguredError
+  | LinearWorkspaceTakenError
   | ConcurrencyError;
 
 /**
@@ -110,7 +114,10 @@ export type CompleteLinearConnectionError =
  * 4. Both tokens are sealed for the organization (never returned, never logged), and the connection REPLACES any previous one in one unit of work (deleted
  *    with `linear.disconnected` REPLACED). The previous tokens are revoked after the commit, best effort, unless they are of the same workspace: revoking
  *    them could revoke the fresh grant of the same app (unverified at Linear, so not risked).
- * A fresh grant Tasuke does not keep, whatever made it fail, is revoked at once.
+ * 5. The same unit of work records the workspace for the organization (`LinearWorkspaceTenants`, ADR-0124 §7) and forgets a replaced one, so a webhook
+ *    finds its organization exactly while the connection exists. A workspace another organization is connected to is refused (`LINEAR_WORKSPACE_TAKEN`).
+ * A fresh grant Tasuke does not keep is revoked at once, except one refused for a workspace another organization holds: it is the same app in the same
+ * workspace, so revoking it could revoke that organization's grant.
  */
 export class CompleteLinearConnection {
   constructor(private readonly deps: LinearConnectionDeps) {}
@@ -150,6 +157,11 @@ export class CompleteLinearConnection {
       const created = LinearConnection.connect({ workspace: read.workspace, appActorId: read.appActorId, tokens }, ctx);
       if (created.isErr()) return this.failed(created.unwrapErr());
       const connection = created.unwrap();
+      const owner = await this.deps.workspaces.tenantOf(connection.workspace.id);
+      if (owner.isSome() && owner.unwrap() !== ctx.tenantId) {
+        kept = true; // never revoked: see above
+        return this.failed(new LinearWorkspaceTakenError());
+      }
 
       const found = await connections.find();
       const previous = found.isSome() ? found.unwrap() : undefined;
@@ -160,10 +172,18 @@ export class CompleteLinearConnection {
           previous.disconnect('REPLACED', ctx);
           const deleted = await connections.delete(previous);
           if (deleted.isErr()) return deleted;
+          if (previous.workspace.id !== connection.workspace.id) await this.deps.workspaces.forget(previous.workspace.id);
         }
-        return connections.save(connection);
+        const saved = await connections.save(connection);
+        if (saved.isErr()) return saved;
+        // Last: a workspace another organization recorded since the check rolls the whole connection back.
+        return (await this.deps.workspaces.record(connection.workspace.id)) === 'TAKEN' ? Err(new LinearWorkspaceTakenError()) : Ok(undefined);
       });
-      if (committed.isErr()) return this.failed(committed.unwrapErr());
+      if (committed.isErr()) {
+        const error = committed.unwrapErr();
+        if (error instanceof LinearWorkspaceTakenError) kept = true; // never revoked: see above
+        return this.failed(error);
+      }
       kept = true;
 
       if (previous !== undefined && previousTokens !== undefined && previous.workspace.id !== connection.workspace.id) {
@@ -183,11 +203,12 @@ export class CompleteLinearConnection {
 }
 
 /**
- * The administrator disconnects the workspace: the connection is deleted with `linear.disconnected` BY_ADMIN, then both tokens are revoked at Linear, best
+ * The administrator disconnects the workspace: the connection is deleted with `linear.disconnected` BY_ADMIN, and its workspace forgotten (its webhooks are
+ * ignored from then on, ADR-0124 §7) in the same unit of work; then both tokens are revoked at Linear, best
  * effort (a failed save keeps a working connection; a grant left at Linear is visible in the log, with ids only). Idempotent.
  */
 export class DisconnectLinear {
-  constructor(private readonly deps: Pick<LinearConnectionDeps, 'connections' | 'authorizer' | 'sealer' | 'contexts' | 'unitOfWork' | 'logger'>) {}
+  constructor(private readonly deps: Pick<LinearConnectionDeps, 'connections' | 'authorizer' | 'sealer' | 'contexts' | 'unitOfWork' | 'logger' | 'workspaces'>) {}
 
   async execute(command: { readonly actor: ActorRef; readonly correlationId?: string }): Promise<Result<void, InsufficientRoleError | ConcurrencyError>> {
     const permitted = allowed(command.actor);
@@ -197,9 +218,12 @@ export class DisconnectLinear {
     const connection = found.unwrap();
     const ctx = this.deps.contexts.create({ actor: command.actor, correlationId: command.correlationId });
     const tokens = await openedTokens(this.deps.sealer, connection, ctx);
-    const deleted = await this.deps.unitOfWork.run(() => {
+    const deleted = await this.deps.unitOfWork.run(async () => {
       connection.disconnect('BY_ADMIN', ctx);
-      return this.deps.connections.delete(connection);
+      const removed = await this.deps.connections.delete(connection);
+      if (removed.isErr()) return removed;
+      await this.deps.workspaces.forget(connection.workspace.id); // its webhooks are ignored from now on
+      return Ok(undefined);
     });
     if (deleted.isErr()) return deleted;
     if (!(await revokeAll(this.deps.authorizer, tokens))) this.deps.logger.warn('linear_grant_not_revoked', { connectionId: connection.id });

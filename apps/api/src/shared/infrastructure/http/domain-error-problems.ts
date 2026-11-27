@@ -10,6 +10,7 @@ import {
   LinearProductLinkInvalidError,
   LinearProductNotLinkedError,
   LinearTicketIssueInvalidError,
+  LinearWorkspaceTakenError,
   LinearUnavailableError,
   LinearUnexpectedResponseError,
 } from '../../../linear/domain/linear.errors.js';
@@ -733,6 +734,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [LinearTicketIssueInvalidError, 500, 'Invalid Linear ticket issue'],
   // ADR-0124 §4: ids Tasuke chose that the link of a message to its Linear comment cannot keep: a fault of the server, like the one above.
   [LinearCommentLinkInvalidError, 500, 'Invalid Linear comment link'],
+  // ADR-0124 §7: a workspace already connected to another organization (its webhooks can reach one only): a state the request conflicts with.
+  [LinearWorkspaceTakenError, 409, 'Linear workspace taken'],
   // ADR-0080: quick replies. A reply the caller may not see is a 404; a title or shortcut taken, a limit, or a delete before archiving, a 409.
   [InvalidCannedResponseError, 422, 'Invalid canned response'],
   [CannedResponseNotFoundError, 404, 'Canned response not found'],

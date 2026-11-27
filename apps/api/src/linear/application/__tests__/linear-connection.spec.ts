@@ -3,10 +3,10 @@ import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeSecretSealer } from '../../../../test/fakes/fake-secret-sealer.js';
-import { FakeLinearAuthorizer, FakeLinearSecrets, InMemoryLinearConnectionAttemptStore, InMemoryLinearConnectionRepository } from '../../../../test/fakes/in-memory-linear.js';
+import { FakeLinearAuthorizer, FakeLinearSecrets, InMemoryLinearConnectionAttemptStore, InMemoryLinearConnectionRepository, InMemoryLinearWorkspaceTenants } from '../../../../test/fakes/in-memory-linear.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
-import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { InsufficientRoleError } from '../../../identity/domain/identity.errors.js';
 import { SecretSealingNotConfiguredError } from '../../../shared/domain/secret-sealing.errors.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
@@ -15,7 +15,7 @@ import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
 import { LINEAR_CONNECTED, LINEAR_DISCONNECTED, LinearConnection } from '../../domain/linear-connection.js';
-import { LinearConnectionFailedError, LinearNotConfiguredError, LinearUnavailableError, LinearUnexpectedResponseError } from '../../domain/linear.errors.js';
+import { LinearConnectionFailedError, LinearNotConfiguredError, LinearUnavailableError, LinearUnexpectedResponseError, LinearWorkspaceTakenError } from '../../domain/linear.errors.js';
 import { CompleteLinearConnection, DisconnectLinear, GetLinearConnection, LINEAR_CONNECTION_ATTEMPT_TTL_SECONDS, StartLinearConnection } from '../linear-connection.js';
 import type { LinearConnectionDeps } from '../linear-connection.js';
 import { linearAccessTokenContext, linearRefreshTokenContext, linearVerifierContext } from '../linear-token-contexts.js';
@@ -34,6 +34,7 @@ describe('the Linear connection of an organization', () => {
   let authorizer: FakeLinearAuthorizer;
   let sealer: FakeSecretSealer;
   let logger: FakeAppLogger;
+  let workspaces: InMemoryLinearWorkspaceTenants;
   let deps: LinearConnectionDeps;
 
   const start = (actor: ActorRef = admin) => new StartLinearConnection(deps).execute({ actor });
@@ -49,7 +50,8 @@ describe('the Linear connection of an organization', () => {
     authorizer = new FakeLinearAuthorizer();
     sealer = new FakeSecretSealer();
     logger = new FakeAppLogger();
-    deps = { connections, attempts, authorizer, sealer, secrets: new FakeLinearSecrets(), clock, contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()), unitOfWork: new InMemoryUnitOfWork(), logger };
+    workspaces = new InMemoryLinearWorkspaceTenants();
+    deps = { connections, attempts, authorizer, sealer, secrets: new FakeLinearSecrets(), clock, contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()), unitOfWork: new InMemoryUnitOfWork(), logger, workspaces };
   });
 
   describe('StartLinearConnection', () => {
@@ -187,6 +189,7 @@ describe('the Linear connection of an organization', () => {
       expectOk(await complete(await started()));
 
       expect(connections.stored()).toMatchObject({ workspace: { id: 'org-9' }, appActorId: 'app-user-9' });
+      expect([...workspaces.owners]).toEqual([['org-9', TEST_TENANT_ID]]); // the webhooks of the old workspace no longer reach the organization
       expect(connections.outbox.map((event) => [event.type, event.payload])).toEqual([
         [LINEAR_CONNECTED, { connectionId: previous?.id, workspaceId: 'org-1' }],
         [LINEAR_DISCONNECTED, { connectionId: previous?.id, workspaceId: 'org-1', reason: 'REPLACED' }],
@@ -246,11 +249,51 @@ describe('the Linear connection of an organization', () => {
       expect(connections.stored()?.tokens.refreshToken).toBe(`sealed(${linearRefreshTokenContext(TEST_TENANT_ID)})refresh-9`);
       expect(authorizer.revoked).toEqual([]);
       expect(connections.outbox.map((event) => event.type)).toEqual([LINEAR_CONNECTED, LINEAR_DISCONNECTED, LINEAR_CONNECTED]);
+      expect([...workspaces.owners]).toEqual([['org-1', TEST_TENANT_ID]]);
+    });
+
+    it('records the workspace for the organization, so its webhooks find it (ADR-0124 §7)', async () => {
+      await connected();
+
+      expect([...workspaces.owners]).toEqual([['org-1', TEST_TENANT_ID]]);
+    });
+
+    it("refuses a workspace another organization is connected to, keeping nothing and leaving the grant at Linear (revoking it could revoke the other organization's)", async () => {
+      workspaces.owners.set('org-1', OTHER_TENANT_ID);
+      const state = await started();
+
+      expectErr(await complete(state), LinearWorkspaceTakenError);
+
+      expect(connections.stored()).toBeUndefined();
+      expect(connections.outbox).toEqual([]);
+      expect([...workspaces.owners]).toEqual([['org-1', OTHER_TENANT_ID]]);
+      expect(authorizer.revoked).toEqual([]);
+      expect(logger.warnings.at(-1)).toEqual({ event: 'linear_connection_failed', fields: { code: 'LINEAR_WORKSPACE_TAKEN' } });
+    });
+
+    it('refuses the workspace when another organization records it between the check and the commit', async () => {
+      const state = await started();
+      const record = workspaces.record.bind(workspaces);
+      workspaces.record = (workspaceId) => {
+        workspaces.owners.set(workspaceId, OTHER_TENANT_ID); // the other organization won the race
+        return record(workspaceId);
+      };
+
+      expectErr(await complete(state), LinearWorkspaceTakenError);
+      expect(authorizer.revoked).toEqual([]);
     });
   });
 
   describe('DisconnectLinear', () => {
     const disconnect = (actor: ActorRef = admin) => new DisconnectLinear(deps).execute({ actor });
+
+    it("forgets the organization's workspace with the connection: its webhooks are ignored from then on", async () => {
+      await connected();
+
+      expectOk(await disconnect());
+
+      expect(workspaces.owners.size).toBe(0);
+    });
 
     it('deletes the connection with its event and revokes both tokens at Linear', async () => {
       await connected();

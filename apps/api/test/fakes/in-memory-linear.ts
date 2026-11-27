@@ -6,6 +6,7 @@ import type { LinearProductCatalog } from '../../src/linear/application/ports/li
 import type { LinearCommentInput, LinearCommentRef, LinearComments } from '../../src/linear/application/ports/linear-comments.js';
 import type { LinearMessageSource, LinearPanelLinks, LinearTicketContent, LinearTicketMessage, LinearTicketSource } from '../../src/linear/application/ports/linear-ticket-source.js';
 import type { LinearConnectionAttempt, LinearConnectionAttemptStore, LinearConnectionSecrets } from '../../src/linear/application/ports/linear-connection-attempts.js';
+import type { LinearWorkspaceRecording, LinearWorkspaceTenants } from '../../src/linear/application/ports/linear-workspace-tenants.js';
 import type { LinearAuthorizer, LinearCodeExchange, LinearTokenRefresh, LinearWorkspaceRead } from '../../src/linear/application/ports/linear-oauth.js';
 import { LINEAR_COMMENT_LINK_AGGREGATE, LinearCommentLink } from '../../src/linear/domain/linear-comment-link.js';
 import type { LinearCommentLinkSnapshot } from '../../src/linear/domain/linear-comment-link.js';
@@ -27,6 +28,7 @@ import type { Option, Result } from '../../src/shared/kernel/result.js';
 import type { TenantId } from '../../src/shared/kernel/tenant-id.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 import { TenantRows } from '../in-memory/tenant-rows.js';
+import { testTenants } from '../support/tenant.js';
 
 /** Same contract as the Mongo repository: one connection per organization, written and deleted conditionally on its version. */
 export class InMemoryLinearConnectionRepository implements LinearConnectionRepository {
@@ -491,5 +493,28 @@ export class FakeLinearPanelLinks implements LinearPanelLinks {
 
   ticketUrl(_tenantId: TenantId, ticketId: string, productId: string): Promise<string | undefined> {
     return Promise.resolve(this.base === undefined ? undefined : `${this.base}/inbox/${ticketId}?product=${productId}`);
+  }
+}
+
+/** Same contract as the Mongo lookup: which organization each Linear workspace is connected to, asked from any tenant, written in the tenant of the context. */
+export class InMemoryLinearWorkspaceTenants implements LinearWorkspaceTenants {
+  readonly owners = new Map<string, TenantId>();
+
+  tenantOf(workspaceId: string): Promise<Option<TenantId>> {
+    const owner = this.owners.get(workspaceId);
+    return Promise.resolve(owner === undefined ? None : Some(owner));
+  }
+
+  record(workspaceId: string): Promise<LinearWorkspaceRecording> {
+    const tenant = testTenants.current();
+    const owner = this.owners.get(workspaceId);
+    if (owner !== undefined && owner !== tenant) return Promise.resolve('TAKEN');
+    this.owners.set(workspaceId, tenant);
+    return Promise.resolve('RECORDED');
+  }
+
+  forget(workspaceId: string): Promise<void> {
+    if (this.owners.get(workspaceId) === testTenants.current()) this.owners.delete(workspaceId);
+    return Promise.resolve();
   }
 }
