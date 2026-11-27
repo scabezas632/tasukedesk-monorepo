@@ -1,6 +1,6 @@
 import { registerAs } from '@nestjs/config';
 import { InvalidEnvironmentError } from '../../config/env.js';
-import { publicUrlDerived } from '../../config/public-url.config.js';
+import { parsePublicUrlEnv, publicUrlDerived } from '../../config/public-url.config.js';
 import { isTemplatePlaceholder } from '../../config/template-placeholder.js';
 
 /** Linear's own endpoints (linear.app/developers/oauth-2-0-authentication); a test points them at a fake (`LINEAR_*_URL`, never in production). */
@@ -33,9 +33,14 @@ export interface LinearConfig {
   readonly oauth: LinearOAuthSettings | undefined;
   /** `LINEAR_OAUTH_{AUTHORIZATION,TOKEN,REVOKE}_URL` and `LINEAR_API_URL` replace Linear's endpoints for tests only (a fake of Linear). */
   readonly endpoints: LinearEndpoints;
+  /**
+   * ADR-0124 §2: the panel the issues link their ticket to, in single mode `PUBLIC_URL` (ADR-0052). `undefined` in hosted mode, where each organization's
+   * panel is its own subdomain of `PANEL_BASE_URL` (F82, built per organization by the panel links), and when the installation has no public address.
+   */
+  readonly panelUrl?: string | undefined;
 }
 
-export const DEFAULT_LINEAR_CONFIG: LinearConfig = { oauth: undefined, endpoints: { ...LINEAR_ENDPOINTS } };
+export const DEFAULT_LINEAR_CONFIG: LinearConfig = { oauth: undefined, endpoints: { ...LINEAR_ENDPOINTS }, panelUrl: undefined };
 
 const read = (env: NodeJS.ProcessEnv, variable: string): string => env[variable]?.trim() ?? '';
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -78,8 +83,10 @@ function oauthOf(env: NodeJS.ProcessEnv): LinearOAuthSettings | undefined {
 }
 
 export function parseLinearEnv(env: NodeJS.ProcessEnv): LinearConfig {
+  const hosted = read(env, 'TENANCY_MODE').toLowerCase() === 'hosted';
   return {
     oauth: oauthOf(env),
+    panelUrl: hosted ? undefined : parsePublicUrlEnv(env),
     endpoints: {
       authorizationUrl: endpointOf(env, 'LINEAR_OAUTH_AUTHORIZATION_URL', LINEAR_ENDPOINTS.authorizationUrl),
       tokenUrl: endpointOf(env, 'LINEAR_OAUTH_TOKEN_URL', LINEAR_ENDPOINTS.tokenUrl),

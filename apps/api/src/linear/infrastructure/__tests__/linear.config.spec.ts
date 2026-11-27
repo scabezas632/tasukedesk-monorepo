@@ -17,7 +17,7 @@ const refusedVariables = (env: NodeJS.ProcessEnv): readonly string[] => {
 /** ADR-0124 §1: the installation's Linear OAuth app, from `LINEAR_*`. */
 describe('parseLinearEnv', () => {
   it('leaves the integration off without a client, with Linear endpoints', () => {
-    expect(parseLinearEnv({})).toEqual({ oauth: undefined, endpoints: LINEAR_ENDPOINTS });
+    expect(parseLinearEnv({})).toEqual({ oauth: undefined, endpoints: LINEAR_ENDPOINTS, panelUrl: undefined });
     expect(LINEAR_ENDPOINTS).toEqual({
       authorizationUrl: 'https://linear.app/oauth/authorize',
       tokenUrl: 'https://api.linear.app/oauth/token',
@@ -28,6 +28,11 @@ describe('parseLinearEnv', () => {
 
   it('derives the redirect URI from PUBLIC_URL: the panel callback', () => {
     expect(parseLinearEnv({ ...client, PUBLIC_URL: 'https://desk.example.com' }).oauth).toEqual({ clientId: 'linear-client', clientSecret: 'linear-secret', redirectUri: 'https://desk.example.com/integrations/linear/callback' });
+  });
+
+  it("links tickets to the panel at PUBLIC_URL, a single installation's one address, and to none in hosted mode (each organization has its own)", () => {
+    expect(parseLinearEnv({ PUBLIC_URL: 'https://desk.example.com' }).panelUrl).toBe('https://desk.example.com');
+    expect(parseLinearEnv({ PUBLIC_URL: 'https://desk.example.com', TENANCY_MODE: 'hosted' }).panelUrl).toBeUndefined();
   });
 
   it('takes an explicit redirect URI over PUBLIC_URL', () => {

@@ -2,7 +2,11 @@ import { Inject, Injectable, Module } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
+import { randomUUID } from 'node:crypto';
 import { linearEventSchemas } from '@tasuke/contracts';
+import type { ContactRepository } from '../contacts/domain/contact.repository.js';
+import { ContactsModule } from '../contacts/contacts.module.js';
+import { CONTACT_REPOSITORY } from '../contacts/contacts.tokens.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import type { ProductRepository } from '../products/domain/product.repository.js';
 import type { StatusCatalogRepository } from '../products/domain/status-catalog.repository.js';
@@ -12,7 +16,24 @@ import type { SecretSealer } from '../shared/application/secret-sealer.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { AGGREGATE_WRITER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import type { Scheduler } from '../shared/application/scheduler.js';
+import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
+import { EVENT_HANDLER_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
+import type { ScheduledTaskHandlerRegistry } from '../shared/infrastructure/scheduling/scheduled-task-handler-registry.js';
+import { SchedulingModule } from '../shared/infrastructure/scheduling/scheduling.module.js';
+import { SCHEDULED_TASK_HANDLER_REGISTRY, SCHEDULER } from '../shared/infrastructure/scheduling/scheduling.tokens.js';
+import { tenancyConfig } from '../shared/infrastructure/tenancy/tenancy.config.js';
+import type { TenantRepository } from '../tenancy/domain/tenant.repository.js';
+import { TenancyModule } from '../tenancy/tenancy.module.js';
+import { TENANT_REPOSITORY } from '../tenancy/tenancy.tokens.js';
+import type { AttachmentRepository } from '../ticketing/domain/attachment.repository.js';
+import type { MessageRepository } from '../ticketing/domain/message.repository.js';
+import type { TicketRepository } from '../ticketing/domain/ticket.repository.js';
+import { StoreTicketTexts } from '../ticketing/infrastructure/store-ticket-texts.js';
+import { TicketingModule } from '../ticketing/ticketing.module.js';
+import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
+import { ATTACHMENT_REPOSITORY, MESSAGE_REPOSITORY, TICKET_REPOSITORY } from '../ticketing/ticketing.tokens.js';
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
 import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
@@ -35,6 +56,16 @@ import { ConfigureLinearProductLink, GetLinearProductLink, UnlinkProductFromLine
 import type { LinearProductLinkDeps } from './application/linear-product-link.js';
 import type { LinearDirectory } from './application/ports/linear-directory.js';
 import type { LinearProductLinkRepository } from './domain/linear-product-link.repository.js';
+import { OpenLinearIssue } from './application/open-linear-issue.js';
+import type { LinearIssues } from './application/ports/linear-issues.js';
+import type { LinearTicketIssueRepository } from './domain/linear-ticket-issue.repository.js';
+import { LinearGraphqlIssues } from './infrastructure/linear-graphql.issues.js';
+import { ConfiguredLinearPanelLinks } from './infrastructure/linear-panel-links.js';
+import { LinearIssueTaskHandler, LinearTicketOpenedHandler } from './infrastructure/messaging/linear-ticket-issue.handlers.js';
+import { LinearTicketIssueSchema } from './infrastructure/persistence/linear-ticket-issue.schema.js';
+import type { LinearTicketIssueDoc } from './infrastructure/persistence/linear-ticket-issue.schema.js';
+import { MongoLinearTicketIssueRepository } from './infrastructure/persistence/mongo-linear-ticket-issue.repository.js';
+import { TicketingLinearTicketSource } from './infrastructure/ticketing-linear-ticket-source.js';
 import { CompleteLinearConnection, DisconnectLinear, GetLinearConnection, StartLinearConnection } from './application/linear-connection.js';
 import type { LinearConnectionDeps } from './application/linear-connection.js';
 import type { LinearConnectionAttemptStore } from './application/ports/linear-connection-attempts.js';
@@ -56,7 +87,21 @@ import type { LinearConnectionDoc } from './infrastructure/persistence/linear-co
 import { LinearConnectionAttemptSchema, MongoLinearConnectionAttemptStore } from './infrastructure/persistence/mongo-linear-connection-attempt.store.js';
 import type { LinearConnectionAttemptDoc } from './infrastructure/persistence/mongo-linear-connection-attempt.store.js';
 import { MongoLinearConnectionRepository } from './infrastructure/persistence/mongo-linear-connection.repository.js';
-import { LINEAR_ACCESS_TOKENS, LINEAR_AUTHORIZER, LINEAR_CONNECTION_ATTEMPTS, LINEAR_CONNECTION_DEPS, LINEAR_CONNECTION_REPOSITORY, LINEAR_DIRECTORY, LINEAR_LOOKUPS_DEPS, LINEAR_PRODUCT_LINK_DEPS, LINEAR_PRODUCT_LINK_REPOSITORY } from './linear.tokens.js';
+import {
+  LINEAR_ACCESS_TOKENS,
+  LINEAR_AUTHORIZER,
+  LINEAR_CONNECTION_ATTEMPTS,
+  LINEAR_CONNECTION_DEPS,
+  LINEAR_CONNECTION_REPOSITORY,
+  LINEAR_DIRECTORY,
+  LINEAR_ISSUE_TASKS,
+  LINEAR_ISSUES,
+  LINEAR_LOOKUPS_DEPS,
+  LINEAR_PRODUCT_LINK_DEPS,
+  LINEAR_PRODUCT_LINK_REPOSITORY,
+  LINEAR_TICKET_ISSUE_REPOSITORY,
+  LINEAR_TICKET_OPENED_EVENTS,
+} from './linear.tokens.js';
 
 /** Registers the payload contract of every Linear event before the dispatcher starts (ADR-0021). */
 @Injectable()
@@ -68,17 +113,49 @@ class LinearEventRegistration implements OnModuleInit {
   }
 }
 
+/** Registers the consumer of new tickets and the handler of the issue tasks before the dispatcher and the scheduler start. */
+@Injectable()
+class LinearHandlerRegistration implements OnModuleInit {
+  constructor(
+    @Inject(EVENT_HANDLER_REGISTRY) private readonly events: EventHandlerRegistry,
+    @Inject(SCHEDULED_TASK_HANDLER_REGISTRY) private readonly tasks: ScheduledTaskHandlerRegistry,
+    @Inject(LINEAR_TICKET_OPENED_EVENTS) private readonly ticketOpened: LinearTicketOpenedHandler,
+    @Inject(LINEAR_ISSUE_TASKS) private readonly issueTasks: LinearIssueTaskHandler,
+  ) {}
+
+  onModuleInit(): void {
+    this.events.register(this.ticketOpened);
+    this.tasks.register(this.issueTasks);
+  }
+}
+
 /**
  * The Linear integration (ADR-0124), its first part (§1): the organization connects one Linear workspace through OAuth, Tasuke being the client of the
  * installation's Linear app (`LINEAR_OAUTH_*`, `linear.config.ts`). Without the app the routes answer `LINEAR_NOT_CONFIGURED`. The tokens are sealed and
  * server-only; `LINEAR_ACCESS_TOKENS` hands a valid access token to the later sync tasks, `LINEAR_DIRECTORY` reads the workspace's teams, projects and
- * workflow states (§6), and `LINEAR_PRODUCT_LINK_REPOSITORY` holds each product's link (§1, §3, §4, §6).
+ * workflow states (§6), and `LINEAR_PRODUCT_LINK_REPOSITORY` holds each product's link (§1, §3, §4, §6). §2: each new ticket of a linked product gets its
+ * issue through the scheduler (`linear.create-ticket-issue`), held in `LINEAR_TICKET_ISSUE_REPOSITORY`.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SecretSealingModule, IdentityModule, ProductsModule, ConfigModule.forFeature(linearConfig)],
+  imports: [
+    MongoModule,
+    EventingModule,
+    SchedulingModule,
+    SharedModule,
+    SecretSealingModule,
+    IdentityModule,
+    ProductsModule,
+    ContactsModule,
+    TicketStoreModule,
+    TicketingModule,
+    TenancyModule,
+    ConfigModule.forFeature(linearConfig),
+    ConfigModule.forFeature(tenancyConfig),
+  ],
   controllers: [LinearConnectionController, LinearLookupsController, LinearProductLinkController],
   providers: [
     LinearEventRegistration,
+    LinearHandlerRegistration,
     {
       provide: LINEAR_CONNECTION_REPOSITORY,
       useFactory: (models: TenantModels, tenants: TenantContext, writer: AggregateWriter) =>
@@ -146,6 +223,70 @@ class LinearEventRegistration implements OnModuleInit {
     { provide: GetLinearProductLink, useFactory: (deps: LinearProductLinkDeps) => new GetLinearProductLink(deps), inject: [LINEAR_PRODUCT_LINK_DEPS] },
     { provide: ConfigureLinearProductLink, useFactory: (deps: LinearProductLinkDeps) => new ConfigureLinearProductLink(deps), inject: [LINEAR_PRODUCT_LINK_DEPS] },
     { provide: UnlinkProductFromLinear, useFactory: (deps: LinearProductLinkDeps) => new UnlinkProductFromLinear(deps), inject: [LINEAR_PRODUCT_LINK_DEPS] },
+    {
+      provide: LINEAR_TICKET_ISSUE_REPOSITORY,
+      useFactory: (models: TenantModels, tenants: TenantContext, writer: AggregateWriter) =>
+        new MongoLinearTicketIssueRepository(new TenantScopedCollection(models.model<LinearTicketIssueDoc>('LinearTicketIssue', LinearTicketIssueSchema), tenants), writer),
+      inject: [TENANT_MODELS, TENANT_CONTEXT, AGGREGATE_WRITER],
+    },
+    { provide: LINEAR_ISSUES, useFactory: (config: ConfigType<typeof linearConfig>) => new LinearGraphqlIssues(config), inject: [linearConfig.KEY] },
+    {
+      provide: OpenLinearIssue,
+      useFactory: (
+        accessTokens: LinearAccessTokens,
+        links: LinearProductLinkRepository,
+        ticketIssues: LinearTicketIssueRepository,
+        issues: LinearIssues,
+        tickets: TicketRepository,
+        messages: MessageRepository,
+        attachments: AttachmentRepository,
+        contacts: ContactRepository,
+        products: ProductRepository,
+        tenantRepository: TenantRepository,
+        config: ConfigType<typeof linearConfig>,
+        tenancy: ConfigType<typeof tenancyConfig>,
+        clock: Clock,
+        contexts: DomainContextFactory,
+      ) =>
+        new OpenLinearIssue({
+          accessTokens,
+          links,
+          ticketIssues,
+          issues,
+          tickets: new TicketingLinearTicketSource({ tickets, messages, attachments, products, texts: new StoreTicketTexts({ tickets, contacts }) }),
+          panel: new ConfiguredLinearPanelLinks({ tenancy, panelUrl: config.panelUrl, tenants: tenantRepository }),
+          clock,
+          contexts,
+          newIssueId: randomUUID,
+          logger: new NestAppLogger(OpenLinearIssue.name),
+        }),
+      inject: [
+        LINEAR_ACCESS_TOKENS,
+        LINEAR_PRODUCT_LINK_REPOSITORY,
+        LINEAR_TICKET_ISSUE_REPOSITORY,
+        LINEAR_ISSUES,
+        TICKET_REPOSITORY,
+        MESSAGE_REPOSITORY,
+        ATTACHMENT_REPOSITORY,
+        CONTACT_REPOSITORY,
+        PRODUCT_REPOSITORY,
+        TENANT_REPOSITORY,
+        linearConfig.KEY,
+        tenancyConfig.KEY,
+        CLOCK,
+        DOMAIN_CONTEXT_FACTORY,
+      ],
+    },
+    {
+      provide: LINEAR_TICKET_OPENED_EVENTS,
+      useFactory: (scheduler: Scheduler, links: LinearProductLinkRepository, connections: LinearConnectionRepository) => new LinearTicketOpenedHandler({ scheduler, links, connections }),
+      inject: [SCHEDULER, LINEAR_PRODUCT_LINK_REPOSITORY, LINEAR_CONNECTION_REPOSITORY],
+    },
+    {
+      provide: LINEAR_ISSUE_TASKS,
+      useFactory: (open: OpenLinearIssue, clock: Clock) => new LinearIssueTaskHandler({ open, clock, logger: new NestAppLogger(LinearIssueTaskHandler.name) }),
+      inject: [OpenLinearIssue, CLOCK],
+    },
   ],
   exports: [LINEAR_ACCESS_TOKENS, LINEAR_DIRECTORY, LINEAR_PRODUCT_LINK_REPOSITORY],
 })

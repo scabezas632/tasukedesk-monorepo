@@ -10,3 +10,9 @@ export const LINEAR_LOOKUPS_DEPS = Symbol('LinearLookupsDeps');
 /** `LinearProductLinkRepository`: the Linear link of each product (`linear_product_links`). */
 export const LINEAR_PRODUCT_LINK_REPOSITORY = Symbol('LinearProductLinkRepository');
 export const LINEAR_PRODUCT_LINK_DEPS = Symbol('LinearProductLinkDeps');
+/** `LinearTicketIssueRepository`: the Linear issue of each ticket (`linear_ticket_issues`, ADR-0124 §2). */
+export const LINEAR_TICKET_ISSUE_REPOSITORY = Symbol('LinearTicketIssueRepository');
+/** `LinearIssues`: creating issues and pinning links over Linear's GraphQL API. */
+export const LINEAR_ISSUES = Symbol('LinearIssues');
+export const LINEAR_TICKET_OPENED_EVENTS = Symbol('LinearTicketOpenedHandler');
+export const LINEAR_ISSUE_TASKS = Symbol('LinearIssueTaskHandler');
