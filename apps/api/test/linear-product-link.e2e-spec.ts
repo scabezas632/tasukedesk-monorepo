@@ -3,6 +3,7 @@ import { linearAuthorizationSchema, linearProductLinkStateSchema, linearProjectL
 import type { ConfigureLinearProductLinkRequest } from '@tasuke/contracts';
 import type request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { FAKE_LINEAR_TEAM, FakeLinear } from './fakes/fake-linear-server.js';
 import type { TestAppOptions } from './support/app.js';
 import { configurationWorld } from './support/configuration-world.js';
@@ -11,7 +12,13 @@ import type { Headers } from './support/ticketing-world.js';
 const CLIENT = { clientId: 'tasuke-linear-client', clientSecret: 'tasuke-linear-secret' };
 const TEAMS = '/v1/integrations/linear/teams';
 const [TODO, IN_PROGRESS, DONE] = FAKE_LINEAR_TEAM.states.map((state) => state.id) as [string, string, string];
-const PLATFORM = FAKE_LINEAR_TEAM.projects[0]?.id ?? '';
+const PLATFORM = present(FAKE_LINEAR_TEAM.projects[0]?.id, 'the fake team has a project');
+
+/** A fixture the test needs: a missing one fails here, by name, instead of turning into a misleading answer later. */
+function present<T>(value: T | undefined, what: string): T {
+  if (value === undefined) throw new Error(`Test setup: expected ${what}`);
+  return value;
+}
 
 function expectProblem(res: request.Response, status: number, code: string): void {
   expect(res.status).toBe(status);
@@ -55,6 +62,9 @@ describe('linking a product to Linear', () => {
   beforeEach(async () => {
     linear.teams = [FAKE_LINEAR_TEAM];
     linear.graphqlOutage = undefined;
+    linear.graphqlOverride = undefined;
+    linear.graphqlRaw = undefined;
+    linear.graphqlCutOff = false;
     await Promise.all(['linear_connections', 'linear_connection_attempts', 'linear_product_links'].map((name) => w.connection.collection(name).deleteMany({})));
     await connect();
     admin = await world.productAdminOf(w.productA);
@@ -84,10 +94,19 @@ describe('linking a product to Linear', () => {
     expectProblem(await w.http.get(TEAMS).set(admin), 409, 'LINEAR_NOT_CONNECTED');
   });
 
+  it('answers no projects and no states, without asking Linear, for a team id the route takes but that is no Linear id', async () => {
+    linear.graphqlRequests.length = 0;
+    const longId = 'a'.repeat(65);
+
+    expect(linearProjectListSchema.parse((await w.http.get(`${TEAMS}/${longId}/projects`).set(admin).expect(200)).body)).toEqual({ projects: [] });
+    expect(linearWorkflowStateListSchema.parse((await w.http.get(`${TEAMS}/${longId}/states`).set(admin).expect(200)).body)).toEqual({ states: [] });
+    expect(linear.graphqlRequests).toEqual([]);
+  });
+
   /** The ids of product A's statuses by category: the status tables point at concrete statuses. */
   const statusesOfA = async (): Promise<{ readonly open: string; readonly solved: string }> => {
     const catalog = statusCatalogSchema.parse((await w.http.get(`/v1/products/${w.productA}/statuses`).set(admin).expect(200)).body);
-    const of = (category: string): string => catalog.statuses.find((status) => status.category === category && !status.archived)?.id ?? '';
+    const of = (category: string): string => present(catalog.statuses.find((status) => status.category === category && !status.archived)?.id, `an active ${category} status of product A`);
     return { open: of('OPEN'), solved: of('SOLVED') };
   };
   const linkOf = (productId: string): string => `/v1/products/${productId}/linear`;
@@ -135,10 +154,54 @@ describe('linking a product to Linear', () => {
     expect(JSON.stringify(events)).not.toMatch(/Engineering|Platform/);
   });
 
+  const minimal: ConfigureLinearProductLinkRequest = { teamId: FAKE_LINEAR_TEAM.id, projectId: null, commentMode: 'INTERNAL_NOTE', content: { publicMessages: false, internalNotes: false }, statusesFromLinear: [], statusesToLinear: [] };
+
+  it('writes nothing and records nothing when the same settings are sent again', async () => {
+    const { solved } = await statusesOfA();
+    const request: ConfigureLinearProductLinkRequest = { ...minimal, projectId: PLATFORM, statusesFromLinear: [{ linearStateId: DONE, statusId: solved }] };
+    const first = linearProductLinkStateSchema.parse((await w.http.put(linkOf(w.productA)).set(admin).send(request).expect(200)).body);
+    const stored = await w.connection.collection('linear_product_links').findOne({});
+
+    const again = linearProductLinkStateSchema.parse((await w.http.put(linkOf(w.productA)).set(admin).send({ ...request, statusesFromLinear: [{ linearStateId: DONE, statusId: solved.toUpperCase() }] }).expect(200)).body);
+
+    expect(again).toEqual(first);
+    expect(await w.connection.collection('linear_product_links').findOne({})).toEqual(stored);
+    expect(await w.connection.collection('outbox').countDocuments({ type: /^linear\.product-/ })).toBe(1);
+  });
+
+  it('answers a product the organization does not have as not found, writing nothing', async () => {
+    const adminOfB = await world.productAdminOf(w.productB);
+    await w.connection.collection('products').deleteOne({ _id: toBinary(w.productB) });
+
+    expectProblem(await w.http.get(linkOf(w.productB)).set(adminOfB), 404, 'PRODUCT_NOT_FOUND');
+    expectProblem(await w.http.put(linkOf(w.productB)).set(adminOfB).send(minimal), 404, 'PRODUCT_NOT_FOUND');
+    expect(await w.connection.collection('linear_product_links').countDocuments()).toBe(0);
+  });
+
+  it('answers why the link cannot be checked against Linear, writing nothing', async () => {
+    linear.graphqlOutage = { status: 503, headers: { 'retry-after': '30' } };
+    expectProblem(await w.http.put(linkOf(w.productA)).set(admin).send(minimal), 503, 'LINEAR_UNAVAILABLE');
+
+    linear.graphqlOutage = undefined;
+    linear.graphqlOverride = { errors: [{ message: 'Cannot query field', extensions: { code: 'GRAPHQL_VALIDATION_FAILED' } }] };
+    expectProblem(await w.http.put(linkOf(w.productA)).set(admin).send(minimal), 502, 'LINEAR_UNEXPECTED_RESPONSE');
+
+    linear.graphqlOverride = undefined;
+    linear.revokeAllAccessTokens();
+    expectProblem(await w.http.put(linkOf(w.productA)).set(admin).send(minimal), 409, 'LINEAR_CONNECTION_REVOKED');
+
+    await w.http.delete('/v1/integrations/linear/connection').set(world.owner).expect(204);
+    expectProblem(await w.http.put(linkOf(w.productA)).set(admin).send(minimal), 409, 'LINEAR_NOT_CONNECTED');
+    expect(await w.connection.collection('linear_product_links').countDocuments()).toBe(0);
+    expect(await w.connection.collection('outbox').countDocuments({ type: /^linear\.product-/ })).toBe(0);
+  });
+
   it('refuses everybody who does not administer product A, writing nothing', async () => {
     const request: ConfigureLinearProductLinkRequest = { teamId: FAKE_LINEAR_TEAM.id, projectId: null, commentMode: 'INTERNAL_NOTE', content: { publicMessages: false, internalNotes: false }, statusesFromLinear: [], statusesToLinear: [] };
 
-    for (const outsider of await world.notAdminsOfA()) {
+    const outsiders = await world.notAdminsOfA();
+    expect(outsiders.length).toBeGreaterThan(0);
+    for (const outsider of outsiders) {
       expectProblem(await w.http.get(linkOf(w.productA)).set(outsider), 403, 'PRODUCT_ADMINISTRATION_NOT_ALLOWED');
       expectProblem(await w.http.put(linkOf(w.productA)).set(outsider).send(request), 403, 'PRODUCT_ADMINISTRATION_NOT_ALLOWED');
       expectProblem(await w.http.delete(linkOf(w.productA)).set(outsider), 403, 'PRODUCT_ADMINISTRATION_NOT_ALLOWED');
