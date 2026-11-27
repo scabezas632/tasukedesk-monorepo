@@ -28,3 +28,4 @@ export const LINEAR_WORKSPACE_TENANTS = Symbol('LinearWorkspaceTenants');
 export const LINEAR_WEBHOOK_DELIVERIES = Symbol('LinearWebhookDeliveries');
 /** `LinearWebhookGate`: the checks of a delivery before the inbox (ADR-0124 §7). */
 export const LINEAR_WEBHOOK_GATE = Symbol('LinearWebhookGate');
+export const LINEAR_WEBHOOK_TASKS = Symbol('LinearWebhookTaskHandler');

@@ -1,4 +1,4 @@
-import { Inject, Injectable, Module } from '@nestjs/common';
+import { Inject, Injectable, Logger, Module } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
@@ -70,6 +70,10 @@ import type { LinearWebhookDeliveries } from './application/ports/linear-webhook
 import { LinearWebhookDeliverySchema, MongoLinearWebhookDeliveries } from './infrastructure/persistence/mongo-linear-webhook-deliveries.js';
 import type { LinearWebhookDeliveryDoc } from './infrastructure/persistence/mongo-linear-webhook-deliveries.js';
 import { LinearWebhookGate } from './infrastructure/webhooks/linear-webhook-gate.js';
+import { LinearAppRevokedHandler, LinearCommentChangeHandler, LinearIssueChangeHandler } from './application/linear-webhook-handlers.js';
+import type { LinearWebhookDebug } from './application/linear-webhook-handlers.js';
+import { LinearWebhookRouter } from './application/linear-webhook-router.js';
+import { LinearWebhookTaskHandler } from './infrastructure/messaging/linear-webhook.handlers.js';
 import { TicketingLinearTicketAccess } from './infrastructure/ticketing-linear-ticket-access.js';
 import { GetTicket } from '../ticketing/application/get-ticket.js';
 import type { LinearIssues } from './application/ports/linear-issues.js';
@@ -133,6 +137,7 @@ import {
   LINEAR_TICKET_OPENED_EVENTS,
   LINEAR_WEBHOOK_DELIVERIES,
   LINEAR_WEBHOOK_GATE,
+  LINEAR_WEBHOOK_TASKS,
   LINEAR_WORKSPACE_TENANTS,
 } from './linear.tokens.js';
 
@@ -146,6 +151,12 @@ class LinearEventRegistration implements OnModuleInit {
   }
 }
 
+/** The debug lines of the webhook seams (off by default): `event key=value`, ids and closed codes only. */
+const webhookDebug = (): LinearWebhookDebug => {
+  const logger = new Logger('LinearWebhooks');
+  return (event, fields) => logger.debug([event, ...Object.entries(fields).map(([key, value]) => `${key}=${value}`)].join(' '));
+};
+
 /** Registers the consumers of new tickets and new messages and the handlers of their tasks before the dispatcher and the scheduler start. */
 @Injectable()
 class LinearHandlerRegistration implements OnModuleInit {
@@ -156,6 +167,7 @@ class LinearHandlerRegistration implements OnModuleInit {
     @Inject(LINEAR_ISSUE_TASKS) private readonly issueTasks: LinearIssueTaskHandler,
     @Inject(LINEAR_MESSAGE_EVENTS) private readonly messageEvents: LinearMessageEventsHandler,
     @Inject(LINEAR_COMMENT_TASKS) private readonly commentTasks: LinearCommentTaskHandler,
+    @Inject(LINEAR_WEBHOOK_TASKS) private readonly webhookTasks: LinearWebhookTaskHandler,
   ) {}
 
   onModuleInit(): void {
@@ -163,6 +175,7 @@ class LinearHandlerRegistration implements OnModuleInit {
     this.tasks.register(this.issueTasks);
     this.events.register(this.messageEvents);
     this.tasks.register(this.commentTasks);
+    this.tasks.register(this.webhookTasks);
   }
 }
 
@@ -173,6 +186,8 @@ class LinearHandlerRegistration implements OnModuleInit {
  * workflow states (§6), and `LINEAR_PRODUCT_LINK_REPOSITORY` holds each product's link (§1, §3, §4, §6). §2: each new ticket of a linked product gets its
  * issue through the scheduler (`linear.create-ticket-issue`), held in `LINEAR_TICKET_ISSUE_REPOSITORY`. §4: each new message of a ticket with an issue, of the
  * kinds its product sends, becomes one comment of the issue through the scheduler (`linear.post-ticket-comment`), paired in `LINEAR_COMMENT_LINK_REPOSITORY`.
+ * §7: Linear's webhooks arrive at `POST /v1/integrations/linear/webhooks` (signed, `LINEAR_WEBHOOK_SECRET`), resolve their organization through
+ * `LINEAR_WORKSPACE_TENANTS`, are kept once in `LINEAR_WEBHOOK_DELIVERIES` and processed by `linear.process-webhook`.
  */
 @Module({
   imports: [
@@ -378,6 +393,20 @@ class LinearHandlerRegistration implements OnModuleInit {
       useFactory: (config: ConfigType<typeof linearConfig>, clock: Clock, workspaces: LinearWorkspaceTenants, tenants: TenantContext, accept: AcceptLinearWebhook) =>
         new LinearWebhookGate({ secret: config.webhookSecret, clock, workspaces, enter: (tenantId) => tenants.set(tenantId), accept, logger: new NestAppLogger('LinearWebhooks') }),
       inject: [linearConfig.KEY, CLOCK, LINEAR_WORKSPACE_TENANTS, TENANT_CONTEXT, AcceptLinearWebhook],
+    },
+    {
+      // ADR-0124 §7: the work of each accepted delivery, by kind. T6 (comments) and T7 (issue statuses) fill in their handlers.
+      provide: LINEAR_WEBHOOK_TASKS,
+      useFactory: (deliveries: LinearWebhookDeliveries, connections: LinearConnectionRepository, contexts: DomainContextFactory, unitOfWork: UnitOfWork, clock: Clock) => {
+        const debug = webhookDebug();
+        const router = new LinearWebhookRouter([
+          new LinearAppRevokedHandler({ connections, contexts, unitOfWork, logger: new NestAppLogger(LinearAppRevokedHandler.name) }),
+          new LinearIssueChangeHandler({ debug }),
+          new LinearCommentChangeHandler({ debug }),
+        ]);
+        return new LinearWebhookTaskHandler({ deliveries, router, clock, logger: new NestAppLogger(LinearWebhookTaskHandler.name) });
+      },
+      inject: [LINEAR_WEBHOOK_DELIVERIES, LINEAR_CONNECTION_REPOSITORY, DOMAIN_CONTEXT_FACTORY, UNIT_OF_WORK, CLOCK],
     },
     {
       provide: LINEAR_COMMENT_TASKS,

@@ -70,7 +70,7 @@ describe('AcceptLinearWebhook', () => {
   });
 
   it.each([
-    ['the organization has no Linear connection', async () => undefined, delivery(), 'NOT_CONNECTED'],
+    ['the organization has no Linear connection', () => Promise.resolve(), delivery(), 'NOT_CONNECTED'],
     ['the delivery is of another workspace than the connected one', connect, delivery({ workspaceId: 'org-9' }), 'NOT_CONNECTED'],
     ['the app itself made the change (its actor is the app user)', connect, delivery({ actorId: APP }), 'OWN_CHANGE'],
     ['the app itself wrote the comment', connect, delivery({ actorId: null, event: { ...COMMENT, userId: APP } }), 'OWN_CHANGE'],

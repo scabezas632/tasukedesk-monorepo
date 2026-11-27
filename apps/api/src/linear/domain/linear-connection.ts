@@ -37,7 +37,7 @@ export interface LinearTokenPair {
 
 export interface LinearConnectionInput {
   readonly workspace: LinearWorkspace;
-  /** The `viewer.id` of the app actor (`actor=app`). */
+  /** The `viewer.id` of the app actor (`actor=app`): a webhook whose actor it is reports Tasuke's own change (ADR-0124 §7, `AcceptLinearWebhook`). */
   readonly appActorId: string;
   readonly tokens: LinearTokenPair;
 }

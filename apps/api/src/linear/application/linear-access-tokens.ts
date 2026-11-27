@@ -16,8 +16,9 @@ import type { LinearAuthorizer } from './ports/linear-oauth.js';
 export interface LinearAccess {
   readonly accessToken: string;
   /**
-   * The `viewer.id` of the app actor. ASSUMPTION to confirm against real webhooks (ADR-0124 §7): a change Tasuke made through the app arrives with
-   * `actor.id` equal to this id, which is how the webhook handler will ignore Tasuke's own changes.
+   * The `viewer.id` of the app actor. ASSUMPTION still to confirm against real webhooks (ADR-0124 §7; Linear documents only that actor=app mutations «will
+   * be performed by the app»): a change Tasuke made through the app arrives with `actor.id` (or, for a comment, `data.userId`) equal to this id, which is
+   * how `AcceptLinearWebhook` ignores Tasuke's own changes; the comments Tasuke posted are also known by their ids (`linear_comment_links`).
    */
   readonly appActorId: string;
   readonly workspaceId: string;
