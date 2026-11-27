@@ -30,13 +30,23 @@ const errorOf = (body: unknown): string | undefined => {
 };
 /** The 400s of the revocation endpoint that mean Linear does not hold the token (any more). */
 const TOKEN_UNKNOWN_ERRORS: ReadonlySet<string> = new Set(['invalid_token', 'invalid_grant']);
-const graphqlErrorsSchema = z.object({ errors: z.array(z.object({ extensions: z.object({ code: z.string() }).optional() })) });
+const graphqlErrorsSchema = z.object({ errors: z.array(z.object({ extensions: z.object({ code: z.string().optional(), type: z.string().optional() }).optional() })) });
 
 /** Linear's rate limit: a 429, or a GraphQL error `RATELIMITED` (which Linear may answer with another status). */
 export function isRateLimited(status: number, body: unknown): boolean {
   if (status === 429) return true;
   const parsed = graphqlErrorsSchema.safeParse(body);
   return parsed.success && parsed.data.errors.some((error) => error.extensions?.code === 'RATELIMITED');
+}
+
+/**
+ * Linear refusing the token in a GraphQL error, which it may answer with 200 or 400 instead of 401: the SDK (github.com/linear/linear,
+ * packages/sdk/src/error.ts) reads the kind from `extensions.type`, «authentication error»; Linear's answers also carry `extensions.code`
+ * `AUTHENTICATION_ERROR`. Any other error (a forbidden team, an invalid input) is not the connection's.
+ */
+export function isAuthenticationRefused(body: unknown): boolean {
+  const parsed = graphqlErrorsSchema.safeParse(body);
+  return parsed.success && parsed.data.errors.some(({ extensions }) => extensions?.code === 'AUTHENTICATION_ERROR' || extensions?.type?.toLowerCase() === 'authentication error');
 }
 
 /** About a day, when Linear does not say. */

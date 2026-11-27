@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { LinearCall, LinearIssueInput, LinearIssueRef, LinearIssues, LinearLinkInput } from '../application/ports/linear-issues.js';
-import { isRateLimited, retryAfterOf } from './linear-oauth.client.js';
+import { isAuthenticationRefused, isRateLimited, retryAfterOf } from './linear-oauth.client.js';
 import type { LinearEndpoints } from './linear.config.js';
 
 const TIMEOUT_MS = 10_000;
@@ -33,7 +33,8 @@ const withErrorsSchema = z.object({ errors: z.array(z.unknown()).min(1) });
 const UNREADABLE: unique symbol = Symbol('unreadable');
 
 /**
- * `LinearIssues` over Linear's GraphQL API (ADR-0124 §2), with the bearer access token of the organization's connection. A 401/403 is `REJECTED`; a 429 or a
+ * `LinearIssues` over Linear's GraphQL API (ADR-0124 §2), with the bearer access token of the organization's connection. A 401/403, or an authentication
+ * error in the GraphQL errors whatever the status, is `REJECTED`; a 429 or a
  * `RATELIMITED` error is `RATE_LIMITED` (with `Retry-After`); a 5xx, a timeout, no answer or a 200 whose body cannot be read is `UNAVAILABLE`; a GraphQL
  * error (even beside data), `success: false` or a shape it does not read is `UNEXPECTED`. Nothing is logged: the requests carry a token and people's text.
  */
@@ -81,7 +82,7 @@ export class LinearGraphqlIssues implements LinearIssues {
     const waiting = retryAt === undefined ? {} : { retryAt };
     if (isRateLimited(response.status, body)) return { kind: 'RATE_LIMITED', ...waiting };
     if (response.status >= 500 || (response.status === 200 && body === UNREADABLE)) return { kind: 'UNAVAILABLE', ...waiting };
-    if (response.status === 401 || response.status === 403) return { kind: 'REJECTED' };
+    if (response.status === 401 || response.status === 403 || isAuthenticationRefused(body)) return { kind: 'REJECTED' };
     const parsed = schema.safeParse(body);
     if (response.status !== 200 || !parsed.success || withErrorsSchema.safeParse(body).success) return { kind: 'UNEXPECTED' };
     return { kind: 'OK', value: parsed.data };

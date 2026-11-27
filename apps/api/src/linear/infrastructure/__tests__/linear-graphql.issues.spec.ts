@@ -35,6 +35,7 @@ describe('LinearGraphqlIssues', () => {
     linear.graphqlOverride = undefined;
     linear.graphqlRaw = undefined;
     linear.graphqlRequests.length = 0;
+    linear.loseNextIssueCreateAnswer = undefined;
     token = linear.issueAccessToken();
   });
 
@@ -89,6 +90,33 @@ describe('LinearGraphqlIssues', () => {
     linear.revokeAllAccessTokens();
 
     expect(await issues().createIssue(token, input, NOW)).toEqual({ kind: 'REJECTED' });
+  });
+
+  /*
+   * Linear's SDK (github.com/linear/linear, packages/sdk/src/error.ts) reads the kind of a GraphQL error from `extensions.type`, where an authentication
+   * failure is «authentication error», whatever the HTTP status; Linear's answers also carry `extensions.code: 'AUTHENTICATION_ERROR'`.
+   */
+  it.each([
+    ['a 400 with an authentication error type', 400, { errors: [{ message: 'Authentication required, not authenticated', extensions: { type: 'authentication error', userError: true } }] }],
+    ['a 200 with an authentication error code', 200, { data: null, errors: [{ message: 'Authentication required', extensions: { code: 'AUTHENTICATION_ERROR' } }] }],
+  ])('is rejected for %s, as a revoked grant', async (_, status, body) => {
+    linear.graphqlOutage = { status, body };
+
+    expect(await issues().findIssue(token, ISSUE_ID, NOW)).toEqual({ kind: 'REJECTED' });
+  });
+
+  it('stays unexpected for a GraphQL error of another kind, such as a forbidden team', async () => {
+    linear.graphqlOutage = { status: 400, body: { errors: [{ message: 'Forbidden', extensions: { type: 'forbidden', code: 'FORBIDDEN' } }] } };
+
+    expect(await issues().createIssue(token, input, NOW)).toEqual({ kind: 'UNEXPECTED' });
+  });
+
+  it('finds the issue whose create answer was lost, by the id Tasuke chose, so nothing is created twice', async () => {
+    linear.loseNextIssueCreateAnswer = 502;
+
+    expect(await issues().createIssue(token, input, NOW)).toEqual({ kind: 'UNAVAILABLE' });
+    expect(await issues().findIssue(token, ISSUE_ID, NOW)).toEqual({ kind: 'OK', value: { id: ISSUE_ID, identifier: 'ENG-1', url: 'https://linear.app/acme/issue/ENG-1' } });
+    expect(linear.issues).toHaveLength(1);
   });
 
   it('answers unexpected for an answer it does not read, a refused payload, or an error beside data', async () => {
