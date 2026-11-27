@@ -63,18 +63,25 @@ const KEYS_BY_EVENT_PREFIX: ReadonlyArray<readonly [prefix: string, keys: Readon
   ['products.custom-field-adopted', new Set(['key'])],
   // ADR-0120 §5-§6: a unification is audited with how many documents of each kind it rewrote; its contracts bound them to whole numbers.
   ['products.organization-custom-field-unification-', new Set(['tickets', 'topicRules', 'conditions', 'automationRules'])],
+  // ADR-0124 §3: a product's Linear link is audited with what a comment from Linear becomes; its contracts bound it to a closed enum.
+  ['linear.product-link', new Set(['commentMode'])],
 ];
 /**
  * Product owner decision 2026-11-25 (ADR-0104 §7): the trail shows which kinds of ticket content were turned on or off. The flags are booleans, opened only on
  * the exact event that declares them; `clients` keeps, of each enabled client, its id and those same flags (`mcpClientFactsOf`).
  */
 const MCP_CONTENT_FLAGS: ReadonlySet<string> = new Set(['conversation', 'internalNotes', 'escalationDialogue', 'ticketData']);
+/** ADR-0124 §4: the two switches of what a product sends to Linear. */
+const LINEAR_CONTENT_FLAGS: ReadonlySet<string> = new Set(['publicMessages', 'internalNotes']);
 const MCP_CLIENTS_KEY = 'clients';
 const MCP_CLIENTS_CONFIGURED = 'installation.mcp-clients-configured';
 /** The switches opened on their own event only: booleans, and nothing else is kept under them (a broken payload never leaves a text in the trail). */
 const BOOLEAN_KEYS_BY_EVENT_TYPE: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ['products.mcp-content-configured', MCP_CONTENT_FLAGS],
   ['installation.mcp-content-delegation-configured', new Set(['productAdminsMayConfigure'])],
+  // ADR-0124 §4, as ADR-0104 §7: the trail shows which of Tasuke's text a product sends to Linear, on the events of its link.
+  ['linear.product-linked', LINEAR_CONTENT_FLAGS],
+  ['linear.product-link-changed', LINEAR_CONTENT_FLAGS],
 ]);
 const KEYS_BY_EVENT_TYPE: ReadonlyMap<string, ReadonlySet<string>> = new Map([...BOOLEAN_KEYS_BY_EVENT_TYPE, [MCP_CLIENTS_CONFIGURED, new Set([MCP_CLIENTS_KEY])]]);
 const MCP_CLIENT_ID = /^[a-z][a-z0-9-]{0,31}$/;

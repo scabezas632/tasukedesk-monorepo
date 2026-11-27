@@ -16,6 +16,10 @@ import type { LinearConnectionDoc } from '../linear-connection.schema.js';
 import { LinearConnectionAttemptSchema, MongoLinearConnectionAttemptStore } from '../mongo-linear-connection-attempt.store.js';
 import type { LinearConnectionAttemptDoc } from '../mongo-linear-connection-attempt.store.js';
 import { MongoLinearConnectionRepository } from '../mongo-linear-connection.repository.js';
+import { LinearProductLinkSchema } from '../linear-product-link.schema.js';
+import type { LinearProductLinkDoc } from '../linear-product-link.schema.js';
+import { MongoLinearProductLinkRepository } from '../mongo-linear-product-link.repository.js';
+import { linearProductLinkRepositoryContract } from './linear-product-link-persistence.contract.js';
 import { linearConnectionAttemptStoreContract, linearConnectionRepositoryContract } from './linear-persistence.contract.js';
 
 describe('Mongo Linear persistence (ADR-0124 §1)', () => {
@@ -23,7 +27,9 @@ describe('Mongo Linear persistence (ADR-0124 §1)', () => {
   let connections: Model<LinearConnectionDoc>;
   let attempts: Model<LinearConnectionAttemptDoc>;
   let outbox: Model<OutboxDoc>;
+  let links: Model<LinearProductLinkDoc>;
   let repository: MongoLinearConnectionRepository;
+  let linkRepository: MongoLinearProductLinkRepository;
   let store: MongoLinearConnectionAttemptStore;
 
   beforeAll(async () => {
@@ -31,17 +37,19 @@ describe('Mongo Linear persistence (ADR-0124 §1)', () => {
     connections = db.connection.model<LinearConnectionDoc>('LinearConnection', LinearConnectionSchema);
     attempts = db.connection.model<LinearConnectionAttemptDoc>('LinearConnectionAttempt', LinearConnectionAttemptSchema);
     outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
-    await Promise.all([connections.init(), attempts.init(), outbox.init()]);
+    links = db.connection.model<LinearProductLinkDoc>('LinearProductLink', LinearProductLinkSchema);
+    await Promise.all([connections.init(), attempts.init(), outbox.init(), links.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(linearEventSchemas)) schemas.register(type, schema); // the real contracts
     repository = new MongoLinearConnectionRepository(scoped(connections), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
     store = new MongoLinearConnectionAttemptStore(scoped(attempts));
+    linkRepository = new MongoLinearProductLinkRepository(scoped(links), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
   });
   afterAll(async () => {
     await db.close();
   });
   const reset = async (): Promise<void> => {
-    await Promise.all([connections.deleteMany({}), attempts.deleteMany({}), outbox.deleteMany({})]);
+    await Promise.all([connections.deleteMany({}), attempts.deleteMany({}), outbox.deleteMany({}), links.deleteMany({})]);
   };
   const events = async () => (await outbox.find().sort({ occurredAt: 1, _id: 1 }).lean()).map((row) => ({ type: row.type, payload: row.payload }));
 
@@ -80,5 +88,40 @@ describe('Mongo Linear persistence (ADR-0124 §1)', () => {
 
   describe('MongoLinearConnectionAttemptStore', () => {
     linearConnectionAttemptStoreContract(() => Promise.resolve({ store, reset }));
+  });
+
+  describe('MongoLinearProductLinkRepository', () => {
+    linearProductLinkRepositoryContract(() => Promise.resolve({ repository: linkRepository, reset, events }));
+
+    it('keeps one link per product of an organization with a unique index, and the ids as BSON UUIDs', async () => {
+      const indexes = await links.collection.indexes();
+      expect(indexes.find((index) => index.name === 'linear_product_links_one_per_product')).toMatchObject({ key: { tenantId: 1, productId: 1 }, unique: true });
+    });
+
+    it('refuses to read a stored link whose comment mode the model does not know, instead of acting on it', async () => {
+      await reset();
+      const now = new Date('2026-11-26T12:00:00.000Z');
+      const raw: Record<string, unknown> = {
+        _id: toBinary('00000000-0000-7000-8000-00000000c0d1'),
+        tenantId: toBinary(TEST_TENANT_ID),
+        version: 1,
+        productId: toBinary('00000000-0000-7000-8000-0000000000a1'),
+        workspaceId: 'org-1',
+        team: { id: 'team-1', name: 'Engineering', key: 'ENG' },
+        project: null,
+        commentMode: 'SHOUT',
+        publicMessages: false,
+        internalNotes: false,
+        statusesFromLinear: [],
+        statusesToLinear: [],
+        linkedAt: now,
+        linkedBy: null,
+        updatedAt: now,
+        updatedBy: null,
+      };
+      await links.collection.insertOne(raw);
+
+      await expect(linkRepository.findByProduct('00000000-0000-7000-8000-0000000000a1')).rejects.toThrow(/corrupt/);
+    });
   });
 });

@@ -61,3 +61,18 @@ export class LinearConnectionRevokedError extends DomainError {
     super('The Linear connection was revoked at Linear: connect it again');
   }
 }
+
+/**
+ * Why the Linear settings of a product cannot be kept (ADR-0124 §1, §6). `INVALID_SETTINGS`: a malformed id, a state or status mapped twice, a table too
+ * long. The others are checked against Linear and the product: the team is not in the connected workspace, the project or a state not of that team, a
+ * status not an active one of the product.
+ */
+export type LinearProductLinkRefusal = 'INVALID_SETTINGS' | 'TEAM_NOT_FOUND' | 'PROJECT_NOT_IN_TEAM' | 'STATE_NOT_IN_TEAM' | 'STATUS_NOT_IN_PRODUCT';
+
+/** The Linear settings of a product were refused; `reason` says which rule (a closed set, safe for the Problem's detail). */
+export class LinearProductLinkInvalidError extends DomainError {
+  readonly code = 'LINEAR_PRODUCT_LINK_INVALID';
+  constructor(readonly reason: LinearProductLinkRefusal) {
+    super(`The Linear settings of the product were refused: ${reason}`);
+  }
+}

@@ -6,6 +6,9 @@ import type { LinearAuthorizer, LinearCodeExchange, LinearTokenRefresh, LinearWo
 import { LINEAR_CONNECTION_AGGREGATE, LinearConnection } from '../../src/linear/domain/linear-connection.js';
 import type { LinearConnectionSnapshot } from '../../src/linear/domain/linear-connection.js';
 import type { LinearConnectionRepository } from '../../src/linear/domain/linear-connection.repository.js';
+import { LINEAR_PRODUCT_LINK_AGGREGATE, LinearProductLink } from '../../src/linear/domain/linear-product-link.js';
+import type { LinearProductLinkSnapshot } from '../../src/linear/domain/linear-product-link.js';
+import type { LinearProductLinkRepository } from '../../src/linear/domain/linear-product-link.repository.js';
 import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
 import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
@@ -60,6 +63,41 @@ export class InMemoryLinearConnectionRepository implements LinearConnectionRepos
     const race = this.beforeNextWrite;
     this.beforeNextWrite = undefined;
     race?.();
+  }
+}
+
+/** Same contract as the Mongo repository: one link per product, written and deleted conditionally on its version. */
+export class InMemoryLinearProductLinkRepository implements LinearProductLinkRepository {
+  private readonly rows = new TenantRows<LinearProductLinkSnapshot>();
+  readonly outbox: DomainEvent[] = [];
+
+  findByProduct(productId: string): Promise<Option<LinearProductLink>> {
+    const row = this.rows.values().find((candidate) => candidate.productId === productId);
+    return Promise.resolve(row === undefined ? None : Some(LinearProductLink.fromSnapshot(row)));
+  }
+
+  save(link: LinearProductLink): Promise<Result<void, ConcurrencyError>> {
+    const snapshot = link.toSnapshot();
+    const stored = this.rows.get(snapshot.id);
+    const stale = (stored?.version ?? 0) !== snapshot.version;
+    const second = stored === undefined && this.rows.values().some((row) => row.productId === snapshot.productId);
+    if (stale || second) return Promise.resolve(Err(new ConcurrencyError(LINEAR_PRODUCT_LINK_AGGREGATE, snapshot.id)));
+    this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
+    this.outbox.push(...link.pullEvents());
+    return Promise.resolve(Ok(undefined));
+  }
+
+  delete(link: LinearProductLink): Promise<Result<void, ConcurrencyError>> {
+    const stored = this.rows.get(link.id);
+    if (stored === undefined || stored.version !== link.version) return Promise.resolve(Err(new ConcurrencyError(LINEAR_PRODUCT_LINK_AGGREGATE, link.id)));
+    this.rows.delete(link.id);
+    this.outbox.push(...link.pullEvents());
+    return Promise.resolve(Ok(undefined));
+  }
+
+  /** Every stored link of the current organization, as it is (for tests). */
+  stored(): LinearProductLinkSnapshot[] {
+    return this.rows.values();
   }
 }
 
