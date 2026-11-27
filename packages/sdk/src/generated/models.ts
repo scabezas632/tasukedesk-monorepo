@@ -4597,6 +4597,25 @@ export interface LinearTeamList {
   teams: LinearTeam[];
 }
 
+export interface LinearTicketIssue {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  identifier: string;
+  /** @maxLength 2048 */
+  url: string;
+}
+
+export type LinearTicketIssueState = {
+  issue: LinearTicketIssue;
+  linked: true;
+} | {
+  /** @nullable */
+  issue: null;
+  linked: false;
+};
+
 export interface LinearWorkflowState {
   id: LinearId;
   name: string;

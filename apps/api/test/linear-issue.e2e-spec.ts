@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto';
+import { linearTicketIssueStateSchema, problemDetailsSchema } from '@tasuke/contracts';
+import type request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CompleteLinearConnection, StartLinearConnection } from '../src/linear/application/linear-connection.js';
 import { ConfigureLinearProductLink } from '../src/linear/application/linear-product-link.js';
@@ -14,6 +16,12 @@ import { admin, adminOf, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld 
 const CLIENT = { clientId: 'tasuke-linear-client', clientSecret: 'tasuke-linear-secret' };
 const PANEL = 'https://desk.example.com';
 const PROJECT = FAKE_LINEAR_TEAM.projects[0]?.id ?? null;
+
+function expectProblem(res: request.Response, status: number, code: string): void {
+  expect(res.status).toBe(status);
+  expect(res.headers['content-type']).toContain('application/problem+json');
+  expect(problemDetailsSchema.parse(res.body).code).toBe(code);
+}
 
 /**
  * ADR-0124 §2 through the real app and a fake of Linear: a ticket opened in a linked product gets its Linear issue through the outbox and the scheduler, in
@@ -108,5 +116,58 @@ describe('Linear issues of tickets', () => {
 
     expect(linear.issues).toEqual([]);
     expect(await w.connection.collection('linear_ticket_issues').countDocuments()).toBe(0);
+  });
+
+  describe('«Crear issue en Linear» for an older ticket', () => {
+    const path = (ticketId: string) => `/v1/tickets/${ticketId}/linear-issue`;
+
+    it('lets an agent who works the ticket create its issue once: asking again answers the same issue', async () => {
+      const ticketId = await openTicket(); // before the product was linked: no issue of its own
+      await settle();
+      await connect();
+      await linkProductA();
+      expect(linearTicketIssueStateSchema.parse((await w.http.get(path(ticketId)).set(w.agent(w.ada)).expect(200)).body)).toEqual({ linked: false, issue: null });
+
+      const created = linearTicketIssueStateSchema.parse((await w.http.post(path(ticketId)).set(w.agent(w.ada)).expect(201)).body);
+      const again = linearTicketIssueStateSchema.parse((await w.http.post(path(ticketId)).set(w.agent(w.sam)).expect(200)).body);
+
+      expect(created).toEqual({ linked: true, issue: { identifier: 'ENG-1', url: 'https://linear.app/acme/issue/ENG-1' } });
+      expect(again).toEqual(created);
+      expect(linear.issues).toHaveLength(1);
+      expect(linear.attachments).toEqual([expect.objectContaining({ issueId: linear.issues[0]?.id, url: `${PANEL}/inbox/${ticketId}?product=${w.productA}` })]);
+      expect(linearTicketIssueStateSchema.parse((await w.http.get(path(ticketId)).set(w.agent(w.ada)).expect(200)).body)).toEqual(created);
+      expect(await stored(ticketId)).toMatchObject({ status: 'CREATED', requestedBy: toBinary(w.ada) });
+    });
+
+    it('answers not found to an agent who may not see the ticket, creating nothing', async () => {
+      await connect();
+      const ticketId = await openTicket();
+      await linkProductA();
+
+      expectProblem(await w.http.post(path(ticketId)).set(w.agent(w.bob)), 404, 'TICKET_NOT_FOUND');
+      expectProblem(await w.http.get(path(ticketId)).set(w.agent(w.bob)), 404, 'TICKET_NOT_FOUND');
+      expect(linear.issues).toEqual([]);
+    });
+
+    it('says why a ticket cannot have an issue: its product has no link, or the organization no connection', async () => {
+      const ticketId = await openTicket();
+
+      expectProblem(await w.http.post(path(ticketId)).set(w.agent(w.ada)), 409, 'LINEAR_NOT_CONNECTED');
+      await connect();
+      expectProblem(await w.http.post(path(ticketId)).set(w.agent(w.ada)), 409, 'LINEAR_PRODUCT_NOT_LINKED');
+      expect(linear.issues).toEqual([]);
+    });
+
+    it('answers 503 while Linear cannot be asked, and creates the issue once on the next try', async () => {
+      const ticketId = await openTicket();
+      await connect();
+      await linkProductA();
+      linear.loseNextIssueCreateAnswer = 503;
+
+      expectProblem(await w.http.post(path(ticketId)).set(w.agent(w.ada)), 503, 'LINEAR_UNAVAILABLE');
+      await w.http.post(path(ticketId)).set(w.agent(w.ada)).expect(201);
+
+      expect(linear.issues).toHaveLength(1);
+    });
   });
 });

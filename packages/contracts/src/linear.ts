@@ -130,3 +130,17 @@ export const linearProductLinkStateSchema = z
   .discriminatedUnion('linked', [z.object({ linked: z.literal(true), link: linearProductLinkSchema }), z.object({ linked: z.literal(false), link: z.null() })])
   .meta({ id: 'LinearProductLinkState' });
 export type LinearProductLinkState = z.infer<typeof linearProductLinkStateSchema>;
+
+/** A ticket's issue in Linear (ADR-0124 §2): its identifier (`ENG-123`) and its address in Linear. Never anything of the ticket's text. */
+export const linearTicketIssueSchema = z
+  .object({ identifier: z.string().min(1).max(64), url: z.url().max(2048) })
+  .meta({ id: 'LinearTicketIssue' });
+export type LinearTicketIssue = z.infer<typeof linearTicketIssueSchema>;
+
+/**
+ * `linked: true` with its `issue`, or `linked: false` (and `issue: null`) while the ticket has none: the panel offers «Crear issue en Linear» only then.
+ */
+export const linearTicketIssueStateSchema = z
+  .discriminatedUnion('linked', [z.object({ linked: z.literal(true), issue: linearTicketIssueSchema }), z.object({ linked: z.literal(false), issue: z.null() })])
+  .meta({ id: 'LinearTicketIssueState' });
+export type LinearTicketIssueState = z.infer<typeof linearTicketIssueStateSchema>;

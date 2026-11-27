@@ -57,6 +57,11 @@ import type { LinearProductLinkDeps } from './application/linear-product-link.js
 import type { LinearDirectory } from './application/ports/linear-directory.js';
 import type { LinearProductLinkRepository } from './domain/linear-product-link.repository.js';
 import { OpenLinearIssue } from './application/open-linear-issue.js';
+import { GetLinearTicketIssue, RequestLinearIssue } from './application/linear-ticket-issue-requests.js';
+import type { LinearTicketAccess } from './application/ports/linear-ticket-access.js';
+import { LinearTicketIssueController } from './infrastructure/http/linear-ticket-issue.controller.js';
+import { TicketingLinearTicketAccess } from './infrastructure/ticketing-linear-ticket-access.js';
+import { GetTicket } from '../ticketing/application/get-ticket.js';
 import type { LinearIssues } from './application/ports/linear-issues.js';
 import type { LinearTicketIssueRepository } from './domain/linear-ticket-issue.repository.js';
 import { LinearGraphqlIssues } from './infrastructure/linear-graphql.issues.js';
@@ -99,6 +104,7 @@ import {
   LINEAR_LOOKUPS_DEPS,
   LINEAR_PRODUCT_LINK_DEPS,
   LINEAR_PRODUCT_LINK_REPOSITORY,
+  LINEAR_TICKET_ACCESS,
   LINEAR_TICKET_ISSUE_REPOSITORY,
   LINEAR_TICKET_OPENED_EVENTS,
 } from './linear.tokens.js';
@@ -152,7 +158,7 @@ class LinearHandlerRegistration implements OnModuleInit {
     ConfigModule.forFeature(linearConfig),
     ConfigModule.forFeature(tenancyConfig),
   ],
-  controllers: [LinearConnectionController, LinearLookupsController, LinearProductLinkController],
+  controllers: [LinearConnectionController, LinearLookupsController, LinearProductLinkController, LinearTicketIssueController],
   providers: [
     LinearEventRegistration,
     LinearHandlerRegistration,
@@ -281,6 +287,13 @@ class LinearHandlerRegistration implements OnModuleInit {
       provide: LINEAR_TICKET_OPENED_EVENTS,
       useFactory: (scheduler: Scheduler, links: LinearProductLinkRepository, connections: LinearConnectionRepository) => new LinearTicketOpenedHandler({ scheduler, links, connections }),
       inject: [SCHEDULER, LINEAR_PRODUCT_LINK_REPOSITORY, LINEAR_CONNECTION_REPOSITORY],
+    },
+    { provide: LINEAR_TICKET_ACCESS, useFactory: (tickets: GetTicket) => new TicketingLinearTicketAccess(tickets), inject: [GetTicket] },
+    { provide: RequestLinearIssue, useFactory: (access: LinearTicketAccess, open: OpenLinearIssue) => new RequestLinearIssue({ access, open }), inject: [LINEAR_TICKET_ACCESS, OpenLinearIssue] },
+    {
+      provide: GetLinearTicketIssue,
+      useFactory: (access: LinearTicketAccess, ticketIssues: LinearTicketIssueRepository) => new GetLinearTicketIssue({ access, ticketIssues }),
+      inject: [LINEAR_TICKET_ACCESS, LINEAR_TICKET_ISSUE_REPOSITORY],
     },
     {
       provide: LINEAR_ISSUE_TASKS,

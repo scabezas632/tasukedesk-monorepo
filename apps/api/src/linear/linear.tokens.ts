@@ -16,3 +16,5 @@ export const LINEAR_TICKET_ISSUE_REPOSITORY = Symbol('LinearTicketIssueRepositor
 export const LINEAR_ISSUES = Symbol('LinearIssues');
 export const LINEAR_TICKET_OPENED_EVENTS = Symbol('LinearTicketOpenedHandler');
 export const LINEAR_ISSUE_TASKS = Symbol('LinearIssueTaskHandler');
+/** `LinearTicketAccess`: who may read a ticket's Linear issue and ask for one, decided by the ticketing context. */
+export const LINEAR_TICKET_ACCESS = Symbol('LinearTicketAccess');

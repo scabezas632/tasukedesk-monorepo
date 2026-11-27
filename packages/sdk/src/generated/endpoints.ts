@@ -169,6 +169,7 @@ import type {
   LinearProductLinkState,
   LinearProjectList,
   LinearTeamList,
+  LinearTicketIssueState,
   LinearWorkflowStateList,
   LinkContactCompanyRequest,
   LinkEscalationTicketRequest,
@@ -10090,6 +10091,48 @@ return tasukeFetch<TicketTransition>(getTicketsTransitionUrl(id),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(transitionTicketRequest)
+  }
+);}
+
+
+
+export const getLinearTicketIssueReadUrl = (ticketId: string,) => {
+
+
+
+
+  return `/v1/tickets/${encodeURIComponent(String(ticketId))}/linear-issue`
+}
+
+export const linearTicketIssueRead = async (ticketId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<LinearTicketIssueState> => {
+
+  return tasukeFetch<LinearTicketIssueState>(getLinearTicketIssueReadUrl(ticketId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getLinearTicketIssueCreateUrl = (ticketId: string,) => {
+
+
+
+
+  return `/v1/tickets/${encodeURIComponent(String(ticketId))}/linear-issue`
+}
+
+export const linearTicketIssueCreate = async (ticketId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<LinearTicketIssueState> => {
+
+  return tasukeFetch<LinearTicketIssueState>(getLinearTicketIssueCreateUrl(ticketId),
+  {
+    ...options,
+    method: 'POST'
+
+
   }
 );}
 

@@ -496,6 +496,8 @@ export {
   linearProjectSchema,
   linearTeamListSchema,
   linearTeamSchema,
+  linearTicketIssueSchema,
+  linearTicketIssueStateSchema,
   linearWorkflowStateListSchema,
   linearWorkflowStateSchema,
 } from './linear.js';
@@ -512,6 +514,8 @@ export type {
   LinearProjectList,
   LinearTeam,
   LinearTeamList,
+  LinearTicketIssue,
+  LinearTicketIssueState,
   LinearWorkflowState,
   LinearWorkflowStateList,
 } from './linear.js';
