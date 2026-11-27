@@ -19,7 +19,11 @@ import { MongoLinearConnectionRepository } from '../mongo-linear-connection.repo
 import { LinearProductLinkSchema } from '../linear-product-link.schema.js';
 import type { LinearProductLinkDoc } from '../linear-product-link.schema.js';
 import { MongoLinearProductLinkRepository } from '../mongo-linear-product-link.repository.js';
+import { LinearTicketIssueSchema } from '../linear-ticket-issue.schema.js';
+import type { LinearTicketIssueDoc } from '../linear-ticket-issue.schema.js';
+import { MongoLinearTicketIssueRepository } from '../mongo-linear-ticket-issue.repository.js';
 import { linearProductLinkRepositoryContract } from './linear-product-link-persistence.contract.js';
+import { linearTicketIssueRepositoryContract } from './linear-ticket-issue-persistence.contract.js';
 import { linearConnectionAttemptStoreContract, linearConnectionRepositoryContract } from './linear-persistence.contract.js';
 
 describe('Mongo Linear persistence (ADR-0124 §1)', () => {
@@ -28,6 +32,8 @@ describe('Mongo Linear persistence (ADR-0124 §1)', () => {
   let attempts: Model<LinearConnectionAttemptDoc>;
   let outbox: Model<OutboxDoc>;
   let links: Model<LinearProductLinkDoc>;
+  let ticketIssues: Model<LinearTicketIssueDoc>;
+  let ticketIssueRepository: MongoLinearTicketIssueRepository;
   let repository: MongoLinearConnectionRepository;
   let linkRepository: MongoLinearProductLinkRepository;
   let store: MongoLinearConnectionAttemptStore;
@@ -38,18 +44,20 @@ describe('Mongo Linear persistence (ADR-0124 §1)', () => {
     attempts = db.connection.model<LinearConnectionAttemptDoc>('LinearConnectionAttempt', LinearConnectionAttemptSchema);
     outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
     links = db.connection.model<LinearProductLinkDoc>('LinearProductLink', LinearProductLinkSchema);
-    await Promise.all([connections.init(), attempts.init(), outbox.init(), links.init()]);
+    ticketIssues = db.connection.model<LinearTicketIssueDoc>('LinearTicketIssue', LinearTicketIssueSchema);
+    await Promise.all([connections.init(), attempts.init(), outbox.init(), links.init(), ticketIssues.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(linearEventSchemas)) schemas.register(type, schema); // the real contracts
     repository = new MongoLinearConnectionRepository(scoped(connections), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
     store = new MongoLinearConnectionAttemptStore(scoped(attempts));
     linkRepository = new MongoLinearProductLinkRepository(scoped(links), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    ticketIssueRepository = new MongoLinearTicketIssueRepository(scoped(ticketIssues), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
   });
   afterAll(async () => {
     await db.close();
   });
   const reset = async (): Promise<void> => {
-    await Promise.all([connections.deleteMany({}), attempts.deleteMany({}), outbox.deleteMany({}), links.deleteMany({})]);
+    await Promise.all([connections.deleteMany({}), attempts.deleteMany({}), outbox.deleteMany({}), links.deleteMany({}), ticketIssues.deleteMany({})]);
   };
   const events = async () => (await outbox.find().sort({ occurredAt: 1, _id: 1 }).lean()).map((row) => ({ type: row.type, payload: row.payload }));
 
@@ -122,6 +130,39 @@ describe('Mongo Linear persistence (ADR-0124 §1)', () => {
       await links.collection.insertOne(raw);
 
       await expect(linkRepository.findByProduct('00000000-0000-7000-8000-0000000000a1')).rejects.toThrow(/corrupt/);
+    });
+  });
+
+  describe('MongoLinearTicketIssueRepository', () => {
+    linearTicketIssueRepositoryContract(() => Promise.resolve({ repository: ticketIssueRepository, reset, events }));
+
+    it('keeps one issue per ticket of an organization with a unique index', async () => {
+      const indexes = await ticketIssues.collection.indexes();
+      expect(indexes.find((index) => index.name === 'linear_ticket_issues_one_per_ticket')).toMatchObject({ key: { tenantId: 1, ticketId: 1 }, unique: true });
+    });
+
+    it('refuses to read a stored issue whose status the model does not know, instead of acting on it', async () => {
+      await reset();
+      const now = new Date('2026-11-27T12:00:00.000Z');
+      await ticketIssues.collection.insertOne({
+        _id: toBinary('00000000-0000-7000-8000-00000000c0e1'),
+        tenantId: toBinary(TEST_TENANT_ID),
+        version: 1,
+        ticketId: toBinary('00000000-0000-7000-8000-0000000000c1'),
+        productId: toBinary('00000000-0000-7000-8000-0000000000a1'),
+        workspaceId: 'org-1',
+        teamId: 'team-1',
+        projectId: null,
+        linearIssueId: '3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d',
+        identifier: null,
+        url: null,
+        status: 'LOST',
+        requestedAt: now,
+        requestedBy: null,
+        createdAt: null,
+      } as Record<string, unknown>);
+
+      await expect(ticketIssueRepository.findByTicket('00000000-0000-7000-8000-0000000000c1')).rejects.toThrow(/corrupt/);
     });
   });
 });

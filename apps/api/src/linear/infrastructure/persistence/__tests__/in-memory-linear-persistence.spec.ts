@@ -1,5 +1,6 @@
 import { describe } from 'vitest';
-import { InMemoryLinearConnectionAttemptStore, InMemoryLinearConnectionRepository, InMemoryLinearProductLinkRepository } from '../../../../../test/fakes/in-memory-linear.js';
+import { InMemoryLinearConnectionAttemptStore, InMemoryLinearConnectionRepository, InMemoryLinearProductLinkRepository, InMemoryLinearTicketIssueRepository } from '../../../../../test/fakes/in-memory-linear.js';
+import { linearTicketIssueRepositoryContract } from './linear-ticket-issue-persistence.contract.js';
 import { linearProductLinkRepositoryContract } from './linear-product-link-persistence.contract.js';
 import { linearConnectionAttemptStoreContract, linearConnectionRepositoryContract } from './linear-persistence.contract.js';
 
@@ -17,6 +18,13 @@ describe('InMemoryLinearConnectionAttemptStore', () => {
 describe('InMemoryLinearProductLinkRepository', () => {
   linearProductLinkRepositoryContract(() => {
     const repository = new InMemoryLinearProductLinkRepository();
+    return Promise.resolve({ repository, reset: () => Promise.resolve(), events: () => Promise.resolve(repository.outbox.map(({ type, payload }) => ({ type, payload }))) });
+  });
+});
+
+describe('InMemoryLinearTicketIssueRepository', () => {
+  linearTicketIssueRepositoryContract(() => {
+    const repository = new InMemoryLinearTicketIssueRepository();
     return Promise.resolve({ repository, reset: () => Promise.resolve(), events: () => Promise.resolve(repository.outbox.map(({ type, payload }) => ({ type, payload }))) });
   });
 });

@@ -10,6 +10,9 @@ import type { LinearConnectionRepository } from '../../src/linear/domain/linear-
 import { LINEAR_PRODUCT_LINK_AGGREGATE, LinearProductLink } from '../../src/linear/domain/linear-product-link.js';
 import type { LinearProductLinkSnapshot } from '../../src/linear/domain/linear-product-link.js';
 import type { LinearProductLinkRepository } from '../../src/linear/domain/linear-product-link.repository.js';
+import { LINEAR_TICKET_ISSUE_AGGREGATE, LinearTicketIssue } from '../../src/linear/domain/linear-ticket-issue.js';
+import type { LinearTicketIssueSnapshot } from '../../src/linear/domain/linear-ticket-issue.js';
+import type { LinearTicketIssueRepository } from '../../src/linear/domain/linear-ticket-issue.repository.js';
 import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
 import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
@@ -115,6 +118,39 @@ export class InMemoryLinearProductLinkRepository implements LinearProductLinkRep
   /** Writes a row as it is, bypassing the version check (a concurrent writer of a test). */
   overwrite(snapshot: LinearProductLinkSnapshot): void {
     this.rows.set(snapshot.id, snapshot);
+  }
+}
+
+/** Same contract as the Mongo repository: one issue per ticket, written conditionally on its version. */
+export class InMemoryLinearTicketIssueRepository implements LinearTicketIssueRepository {
+  private readonly rows = new TenantRows<LinearTicketIssueSnapshot>();
+  readonly outbox: DomainEvent[] = [];
+  /** Runs before the next write, once: a test plays a concurrent writer that wins the race. */
+  beforeNextWrite: (() => void) | undefined;
+
+  findByTicket(ticketId: string): Promise<Option<LinearTicketIssue>> {
+    const id = canonicalUuid(ticketId);
+    const row = id === undefined ? undefined : this.rows.values().find((candidate) => candidate.ticketId === id);
+    return Promise.resolve(row === undefined ? None : Some(LinearTicketIssue.fromSnapshot(row)));
+  }
+
+  save(issue: LinearTicketIssue): Promise<Result<void, ConcurrencyError>> {
+    const race = this.beforeNextWrite;
+    this.beforeNextWrite = undefined;
+    race?.();
+    const snapshot = issue.toSnapshot();
+    const stored = this.rows.get(snapshot.id);
+    const stale = (stored?.version ?? 0) !== snapshot.version;
+    const second = stored === undefined && this.rows.values().some((row) => row.ticketId === snapshot.ticketId);
+    if (stale || second) return Promise.resolve(Err(new ConcurrencyError(LINEAR_TICKET_ISSUE_AGGREGATE, snapshot.id)));
+    this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
+    this.outbox.push(...issue.pullEvents());
+    return Promise.resolve(Ok(undefined));
+  }
+
+  /** Every stored issue of the current organization, as it is (for tests). */
+  stored(): LinearTicketIssueSnapshot[] {
+    return this.rows.values();
   }
 }
 

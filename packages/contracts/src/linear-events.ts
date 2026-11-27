@@ -19,7 +19,7 @@ const productLinkFacts = {
 };
 
 /**
- * Payload contract of the Linear context's events (outbox, ADR-0021, ADR-0124 §1). The connection, the workspace and a product's link by id, why a
+ * Payload contract of the Linear context's events (outbox, ADR-0021, ADR-0124 §1, §2). The connection, the workspace and a product's link by id, why a
  * connection ended, and the switches of a link: never a token, a code, a name of the workspace, a team or a project, or anybody's address.
  */
 export const linearEventSchemas = {
@@ -35,5 +35,10 @@ export const linearEventSchemas = {
   'linear.product-link-changed': z.strictObject(productLinkFacts),
   /** The product was unlinked: its new tickets create no issue. */
   'linear.product-unlinked': z.strictObject({ linkId: uuid, productId: uuid, linearTeamId: linearId }),
+  /**
+   * ADR-0124 §2: the ticket's issue exists in Linear, in the team of the product's link, created for a new ticket or asked for by an agent (the envelope's
+   * actor). Ids only: never the identifier, the address, the title or anything of the ticket's text.
+   */
+  'linear.issue-created': z.strictObject({ ticketIssueId: uuid, ticketId: uuid, productId: uuid, workspaceId: linearId, linearTeamId: linearId, linearIssueId: linearId }),
 } as const;
 export type LinearEventType = keyof typeof linearEventSchemas;
