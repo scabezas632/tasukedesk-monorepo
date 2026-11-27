@@ -2,6 +2,10 @@ import { randomBytes } from 'node:crypto';
 import { linearTicketIssueStateSchema, problemDetailsSchema } from '@tasuke/contracts';
 import type request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
+import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
+import { RegisterAgent } from '../src/identity/application/register-agent.js';
+import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import { CompleteLinearConnection, StartLinearConnection } from '../src/linear/application/linear-connection.js';
 import { ConfigureLinearProductLink } from '../src/linear/application/linear-product-link.js';
 import type { LinearContentSwitches } from '../src/linear/domain/linear-product-link.js';
@@ -11,6 +15,7 @@ import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/s
 import { FAKE_LINEAR_TEAM, FakeLinear } from './fakes/fake-linear-server.js';
 import type { TestAppOptions } from './support/app.js';
 import { expectOk } from './support/result.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 import { admin, adminOf, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld } from './support/ticketing-world.js';
 
 const CLIENT = { clientId: 'tasuke-linear-client', clientSecret: 'tasuke-linear-secret' };
@@ -58,6 +63,7 @@ describe('Linear issues of tickets', () => {
     await Promise.all(['linear_connections', 'linear_connection_attempts', 'linear_product_links', 'linear_ticket_issues', 'scheduled_tasks'].map((name) => w.connection.collection(name).deleteMany({})));
     linear.issues.length = 0;
     linear.attachments.length = 0;
+    linear.loseNextIssueCreateAnswer = undefined;
   });
 
   /** The organization administrator connects the workspace through the fake's consent screen. */
@@ -107,11 +113,21 @@ describe('Linear issues of tickets', () => {
     expect(JSON.stringify(linear.issues)).not.toContain(SECRET_EMAIL);
   });
 
-  it('creates nothing for a ticket of a product without a link, nor while the organization is not connected', async () => {
-    await openTicket();
-    await settle();
+  it('creates nothing for a ticket of a product without a link', async () => {
     await connect();
     await openTicket(w.productB);
+    await settle();
+
+    expect(linear.issues).toEqual([]);
+    expect(await w.connection.collection('linear_ticket_issues').countDocuments()).toBe(0);
+  });
+
+  it('creates nothing for a ticket of a linked product once the organization disconnected (review R3-e2e-not-connected-unproved)', async () => {
+    await connect();
+    await linkProductA();
+    await w.connection.collection('linear_connections').deleteMany({});
+
+    await openTicket();
     await settle();
 
     expect(linear.issues).toEqual([]);
@@ -128,8 +144,14 @@ describe('Linear issues of tickets', () => {
       await linkProductA();
       expect(linearTicketIssueStateSchema.parse((await w.http.get(path(ticketId)).set(w.agent(w.ada)).expect(200)).body)).toEqual({ linked: false, issue: null });
 
-      const created = linearTicketIssueStateSchema.parse((await w.http.post(path(ticketId)).set(w.agent(w.ada)).expect(201)).body);
-      const again = linearTicketIssueStateSchema.parse((await w.http.post(path(ticketId)).set(w.agent(w.sam)).expect(200)).body);
+      const createdBody: unknown = (await w.http.post(path(ticketId)).set(w.agent(w.ada)).expect(201)).body;
+      const againBody: unknown = (await w.http.post(path(ticketId)).set(w.agent(w.sam)).expect(200)).body;
+      // The raw bodies, before any schema strips a key: exactly what GET projects, never Linear's id (review R3-post-issue-passthrough).
+      expect(createdBody).toStrictEqual({ linked: true, issue: { identifier: 'ENG-1', url: 'https://linear.app/acme/issue/ENG-1' } });
+      expect(againBody).toStrictEqual(createdBody);
+      expect(JSON.stringify(createdBody)).not.toContain(linear.issues[0]?.id ?? 'no issue');
+      const created = linearTicketIssueStateSchema.parse(createdBody);
+      const again = linearTicketIssueStateSchema.parse(againBody);
 
       expect(created).toEqual({ linked: true, issue: { identifier: 'ENG-1', url: 'https://linear.app/acme/issue/ENG-1' } });
       expect(again).toEqual(created);
@@ -147,6 +169,21 @@ describe('Linear issues of tickets', () => {
       expectProblem(await w.http.post(path(ticketId)).set(w.agent(w.bob)), 404, 'TICKET_NOT_FOUND');
       expectProblem(await w.http.get(path(ticketId)).set(w.agent(w.bob)), 404, 'TICKET_NOT_FOUND');
       expect(linear.issues).toEqual([]);
+    });
+
+    it('lets a read-only VIEWER of the product see the issue, but refuses them to create it with 403 LINEAR_ISSUE_NOT_ALLOWED', async () => {
+      const { agentId: viewer } = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: 'Vera Viewer' }));
+      expectOk(await w.app.get(GrantProductRole).execute({ actor: admin, agentId: viewer, productId: w.productA, role: 'VIEWER' }));
+      const asViewer = { Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(viewer, TEST_TENANT_ID)).accessToken}` };
+      await connect();
+      await linkProductA();
+      const ticketId = await openTicket();
+
+      expectProblem(await w.http.post(path(ticketId)).set(asViewer), 403, 'LINEAR_ISSUE_NOT_ALLOWED');
+      expect(linear.issues).toEqual([]);
+      expect(await stored(ticketId)).toBeNull();
+      await settle();
+      expect(linearTicketIssueStateSchema.parse((await w.http.get(path(ticketId)).set(asViewer).expect(200)).body)).toEqual({ linked: true, issue: { identifier: 'ENG-1', url: 'https://linear.app/acme/issue/ENG-1' } });
     });
 
     it('says why a ticket cannot have an issue: its product has no link, or the organization no connection', async () => {
