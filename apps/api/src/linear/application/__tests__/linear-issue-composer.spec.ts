@@ -3,10 +3,12 @@ import { composeLinearIssue, LINEAR_ISSUE_TITLE_MAX } from '../linear-issue-comp
 import type { LinearTicketContent } from '../ports/linear-ticket-source.js';
 
 const EMAIL = 'ana.perez@cliente.example';
-const PHONE = '+56 9 8765 4321';
 const URL = 'https://desk.example.com/inbox/00000000-0000-7000-8000-0000000000t1?product=00000000-0000-7000-8000-0000000000a1';
-/** What the source's redaction does for this ticket: the requester's exact e-mail (and, here, a phone) replaced wherever it is. */
-const redact = (text: string): string => text.replaceAll(EMAIL, '[correo]').replaceAll(PHONE, '[teléfono]');
+/**
+ * What the source's redaction does for this ticket: the requester's exact e-mail replaced wherever it is. Contacts hold no phone, so there is none to replace;
+ * the real redaction is proved in `ticketing-linear-ticket-source.spec.ts`.
+ */
+const redact = (text: string): string => text.replaceAll(EMAIL, '[correo]');
 
 const content = (overrides: Partial<LinearTicketContent> = {}): LinearTicketContent => ({
   ticketId: '00000000-0000-7000-8000-0000000000t1',
@@ -60,17 +62,16 @@ describe('composeLinearIssue (ADR-0124 §2)', () => {
     expect(none.description).not.toContain('Primer mensaje');
   });
 
-  it('never carries the requester e-mail or phone, wherever the input holds them (golden rule 7)', () => {
+  it("runs every text through the ticket's redaction, so the requester e-mail never leaves wherever the input holds it (golden rule 7)", () => {
     const leaky = content({
-      subject: `Call me at ${PHONE} or write to ${EMAIL}`,
+      subject: `Write to ${EMAIL}`,
       requesterName: EMAIL,
       productName: `TI ${EMAIL}`,
-      firstMessage: { text: `My address is ${EMAIL}\nand my phone ${PHONE}`, truncated: false, attachmentNames: [`${EMAIL}.pdf`] },
+      firstMessage: { text: `My address is ${EMAIL}`, truncated: false, attachmentNames: [`${EMAIL}.pdf`] },
     });
     const draft = composeLinearIssue({ content: leaky, ticketUrl: URL, includeFirstMessage: true });
     const everything = JSON.stringify(draft);
     expect(everything).not.toContain(EMAIL);
-    expect(everything).not.toContain(PHONE);
     expect(draft.description).toContain('\\[correo\\]');
   });
 

@@ -27,7 +27,9 @@ export interface LinearTicketContent {
   readonly firstMessage: LinearFirstMessage | null;
   /**
    * The safety net of ADR-0070 §6 for this ticket: replaces the contacts' exact e-mails in any text (they are held by the source, never handed out). The
-   * composer runs every text through it, so a display name that is the address itself never reaches Linear.
+   * composer runs every text through it, so a display name that is the address itself never reaches Linear. Contacts hold no phone number (ADR-0104 §4), so
+   * Tasuke has none to compose or replace; a phone a person writes is not detected (ADR-0070 §6 refuses generic patterns), and the customer's signature, where
+   * it usually is, is cut from the first message.
    */
   readonly redact: (text: string) => string;
 }
