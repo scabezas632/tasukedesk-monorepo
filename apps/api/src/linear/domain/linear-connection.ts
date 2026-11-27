@@ -120,6 +120,11 @@ export class LinearConnection extends AggregateRoot<string> {
     return this.state.appActorId;
   }
 
+  /** When the workspace was connected: a webhook received before it speaks of an earlier grant (`LinearAppRevokedHandler`). */
+  get connectedAt(): Date {
+    return new Date(this.state.connectedAt);
+  }
+
   /** Whether the access token expires within `REFRESH_MARGIN_MS` of `now` (or already did). A stored expiry that is no date is due: it cannot be trusted. */
   needsRefresh(now: Date): boolean {
     const expiresAt = this.state.tokens.accessExpiresAt;

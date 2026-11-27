@@ -16,8 +16,10 @@ export interface LinearAppRevokedHandlerDeps {
 /**
  * ADR-0124 §7: the installation's OAuth app was de-authorized from the workspace («OAuthApp revoked»). The organization's connection to THAT workspace
  * becomes REVOKED through the aggregate (`markRevoked`, `linear.connection-revoked`), as when Linear refuses its refresh token: it stays until an administrator
- * connects again, and the sync stops meanwhile. Already REVOKED, gone, or replaced by another workspace since the delivery: nothing to do. A connection
- * changed meanwhile (a refresh rotated it) is retried.
+ * connects again, and the sync stops meanwhile. Nothing to do when the connection is already REVOKED, gone, of another workspace, or made after the
+ * delivery was received (the workspace was connected again since, with a fresh grant the delivery does not speak of; a retry can run hours later).
+ * A connection changed meanwhile (a version conflict: a refresh rotated it) is retried, with an info line. Any other failure of the save is a fault: logged
+ * at warn level with the ids and thrown, so the scheduler retries it within `LINEAR_WEBHOOK_RETRY` and then gives up (logged by the runner).
  */
 export class LinearAppRevokedHandler implements LinearWebhookKindHandler<'APP_REVOKED'> {
   readonly kind = 'APP_REVOKED';
@@ -29,10 +31,22 @@ export class LinearAppRevokedHandler implements LinearWebhookKindHandler<'APP_RE
     if (found.isNone()) return DONE;
     const connection = found.unwrap();
     if (connection.workspace.id !== ctx.workspaceId) return DONE;
+    const ids = { connectionId: connection.id, deliveryId: ctx.deliveryId };
+    if (connection.connectedAt.getTime() > ctx.receivedAt.getTime()) {
+      this.deps.logger.info('linear_revocation_stale', ids);
+      return DONE;
+    }
     const domain = this.deps.contexts.create({ actor: { type: 'SYSTEM', tenantId: ctx.tenantId, reason: 'linear-app-revoked' } });
     if (!connection.markRevoked(domain)) return DONE;
-    const saved = await this.deps.unitOfWork.run(() => this.deps.connections.save(connection));
-    if (saved.isErr()) return { kind: 'RETRY' };
+    const saved = await this.deps.unitOfWork.run(() => this.deps.connections.save(connection)).catch((error: unknown) => {
+      this.deps.logger.warn('linear_revocation_failed', { ...ids, errorName: error instanceof Error ? error.name : 'Unknown' });
+      throw error;
+    });
+    if (saved.isErr()) {
+      // The repository's only Err: the connection changed since it was read (a refresh rotated it). Read again on the next run.
+      this.deps.logger.info('linear_revocation_conflict', ids);
+      return { kind: 'RETRY' };
+    }
     this.deps.logger.warn('linear_connection_revoked', { connectionId: connection.id, source: 'WEBHOOK' });
     return DONE;
   }

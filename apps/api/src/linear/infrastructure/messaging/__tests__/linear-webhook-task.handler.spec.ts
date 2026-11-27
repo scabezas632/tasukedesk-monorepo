@@ -8,6 +8,7 @@ import type { ScheduledTaskRun } from '../../../../shared/application/scheduled-
 import { PROCESS_LINEAR_WEBHOOK_TASK } from '../../../application/accept-linear-webhook.js';
 import type { LinearWebhookEvent } from '../../../application/linear-webhook-events.js';
 import type { LinearWebhookContext, LinearWebhookDispatcher, LinearWebhookOutcome } from '../../../application/linear-webhook-router.js';
+import { LINEAR_ISSUE_RETRY } from '../linear-ticket-issue.handlers.js';
 import { LINEAR_WEBHOOK_RETRY, LinearWebhookTaskHandler } from '../linear-webhook-task.handler.js';
 
 const DELIVERY = '3f1e4d2c-6b7a-4c8d-9e0f-1a2b3c4d5e6f';
@@ -22,7 +23,7 @@ describe('LinearWebhookTaskHandler', () => {
   let logger: FakeAppLogger;
   let handler: LinearWebhookTaskHandler;
 
-  const run = (payload: Record<string, unknown> = { deliveryId: DELIVERY }): ScheduledTaskRun => ({ id: 'task-1', type: PROCESS_LINEAR_WEBHOOK_TASK, tenantId: TEST_TENANT_ID, payload, attempt: 1, runAt: AT });
+  const run = (payload: Record<string, unknown> = { deliveryId: DELIVERY }, attempt = 1): ScheduledTaskRun => ({ id: 'task-1', type: PROCESS_LINEAR_WEBHOOK_TASK, tenantId: TEST_TENANT_ID, payload, attempt, runAt: AT });
   const router: LinearWebhookDispatcher = {
     route: (event, ctx) => {
       routed.push({ event, ctx });
@@ -44,7 +45,7 @@ describe('LinearWebhookTaskHandler', () => {
 
     expect(await handler.handle(run())).toEqual({ kind: 'COMPLETED' });
 
-    expect(routed).toEqual([{ event: ISSUE, ctx: { tenantId: TEST_TENANT_ID, deliveryId: DELIVERY, workspaceId: 'org-1' } }]);
+    expect(routed).toEqual([{ event: ISSUE, ctx: { tenantId: TEST_TENANT_ID, deliveryId: DELIVERY, workspaceId: 'org-1', receivedAt: AT } }]);
     expect((await deliveries.find(DELIVERY)).unwrap().event).toBeNull();
   });
 
@@ -62,6 +63,21 @@ describe('LinearWebhookTaskHandler', () => {
     expect(await handler.handle(run())).toEqual({ kind: 'RETRY', at });
     expect((await deliveries.find(DELIVERY)).unwrap().event).toEqual(ISSUE);
     expect(LINEAR_WEBHOOK_RETRY.maxAttempts).toBeGreaterThan(1);
+    expect(logger.warnings).toEqual([]);
+  });
+
+  it('retries on the schedule of the creation of an issue, the one policy, not a copy of it', () => {
+    expect(handler.retry).toBe(LINEAR_WEBHOOK_RETRY);
+    expect(LINEAR_WEBHOOK_RETRY).toBe(LINEAR_ISSUE_RETRY);
+  });
+
+  it('drops the event when the last attempt still asks for a retry: the work is given up, and the text of a comment is kept no longer', async () => {
+    outcome = { kind: 'RETRY' };
+
+    expect(await handler.handle(run(undefined, LINEAR_WEBHOOK_RETRY.maxAttempts))).toEqual({ kind: 'RETRY' });
+
+    expect((await deliveries.find(DELIVERY)).unwrap().event).toBeNull();
+    expect(logger.warnings).toEqual([{ event: 'linear_webhook_given_up', fields: { deliveryId: DELIVERY, kind: 'ISSUE' } }]);
   });
 
   it('is done with a delivery that is no longer kept (past its retention)', async () => {

@@ -7,6 +7,8 @@ export interface LinearWebhookContext {
   readonly deliveryId: string;
   /** The workspace of the delivery: a handler acts only while the organization is still connected to it. */
   readonly workspaceId: string;
+  /** When Tasuke took the delivery in: a connection made after it is not the one the delivery speaks of. */
+  readonly receivedAt: Date;
 }
 
 /** `DONE`: nothing is left to do (also when nothing was to be done). `RETRY`: try again later (at `at` when known); the scheduler bounds the attempts. */

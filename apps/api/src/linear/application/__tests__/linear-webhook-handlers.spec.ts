@@ -12,7 +12,7 @@ import { LINEAR_CONNECTED, LINEAR_CONNECTION_REVOKED, LinearConnection } from '.
 import { LinearAppRevokedHandler, LinearCommentChangeHandler, LinearIssueChangeHandler } from '../linear-webhook-handlers.js';
 import type { LinearWebhookContext } from '../linear-webhook-router.js';
 
-const ctx: LinearWebhookContext = { tenantId: TEST_TENANT_ID, deliveryId: '3f1e4d2c-6b7a-4c8d-9e0f-1a2b3c4d5e6f', workspaceId: 'org-1' };
+const ctx: LinearWebhookContext = { tenantId: TEST_TENANT_ID, deliveryId: '3f1e4d2c-6b7a-4c8d-9e0f-1a2b3c4d5e6f', workspaceId: 'org-1', receivedAt: new Date('2026-11-27T12:00:00.000Z') };
 const system = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } as const;
 
 /** ADR-0124 §7: what an accepted delivery does. T5 acts on the app's revocation only; the issue and comment handlers are seams for T7 and T6. */
@@ -73,7 +73,7 @@ describe('the handlers of Linear webhooks', () => {
       expect(connections.outbox.filter((event) => event.type === LINEAR_CONNECTION_REVOKED)).toEqual([]);
     });
 
-    it('retries when the connection changed meanwhile (a refresh rotated it)', async () => {
+    it('retries when the connection changed meanwhile (a refresh rotated it), with an info line and no warning', async () => {
       await connect();
       connections.beforeNextWrite = () => {
         const current = connections.stored();
@@ -82,6 +82,37 @@ describe('the handlers of Linear webhooks', () => {
 
       expect(await handler().handle({ kind: 'APP_REVOKED' }, ctx)).toEqual({ kind: 'RETRY' });
       expect(connections.stored()?.status).toBe('CONNECTED');
+      expect(logger.infos).toEqual([{ event: 'linear_revocation_conflict', fields: { connectionId: connections.stored()?.id ?? '', deliveryId: ctx.deliveryId } }]);
+      expect(logger.warnings).toEqual([]);
+    });
+
+    it('logs any other failure of the save with its ids at warn level, and lets it through for the scheduler to retry within its bound', async () => {
+      await connect();
+      connections.save = () => Promise.reject(new TypeError('connection refused'));
+
+      await expect(handler().handle({ kind: 'APP_REVOKED' }, ctx)).rejects.toThrow(TypeError);
+
+      expect(logger.warnings).toEqual([{ event: 'linear_revocation_failed', fields: { connectionId: connections.stored()?.id ?? '', deliveryId: ctx.deliveryId, errorName: 'TypeError' } }]);
+    });
+
+    it('leaves alone a connection made after the delivery was received (the workspace was connected again since): the revocation was of an older grant', async () => {
+      clock.advance({ minutes: 30 });
+      await connect(); // the same workspace, connected again after the delivery
+
+      expect(await handler().handle({ kind: 'APP_REVOKED' }, ctx)).toEqual({ kind: 'DONE' });
+
+      expect(connections.stored()?.status).toBe('CONNECTED');
+      expect(connections.outbox.filter((event) => event.type === LINEAR_CONNECTION_REVOKED)).toEqual([]);
+      expect(logger.infos).toEqual([{ event: 'linear_revocation_stale', fields: { connectionId: connections.stored()?.id ?? '', deliveryId: ctx.deliveryId } }]);
+    });
+
+    it('still revokes a connection made before the delivery was received', async () => {
+      clock.advance({ minutes: -30 });
+      await connect();
+      clock.advance({ minutes: 30 });
+
+      expect(await handler().handle({ kind: 'APP_REVOKED' }, ctx)).toEqual({ kind: 'DONE' });
+      expect(connections.stored()?.status).toBe('REVOKED');
     });
   });
 
