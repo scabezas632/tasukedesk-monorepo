@@ -56,7 +56,7 @@ export type OpenLinearIssueError =
 const viewOf = (issue: LinearCreatedIssue): OpenedLinearIssue['issue'] => ({ identifier: issue.identifier, url: issue.url });
 
 /** A call to Linear that did not answer as asked, as the use case's error: a refused token is the connection revoked at Linear (an administrator connects again). */
-function failureOf(call: Exclude<LinearCall<unknown>, { kind: 'OK' }>): LinearConnectionRevokedError | LinearUnavailableError | LinearUnexpectedResponseError {
+export function failureOf(call: Exclude<LinearCall<unknown>, { kind: 'OK' }>): LinearConnectionRevokedError | LinearUnavailableError | LinearUnexpectedResponseError {
   switch (call.kind) {
     case 'REJECTED':
       return new LinearConnectionRevokedError();

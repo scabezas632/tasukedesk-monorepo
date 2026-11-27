@@ -1,0 +1,246 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import {
+  FakeLinearAccessTokens,
+  FakeLinearComments,
+  FakeLinearMessageSource,
+  FakeLinearPanelLinks,
+  InMemoryLinearCommentLinkRepository,
+  InMemoryLinearProductLinkRepository,
+  InMemoryLinearTicketIssueRepository,
+} from '../../../../test/fakes/in-memory-linear.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { Err } from '../../../shared/kernel/result.js';
+import { LINEAR_COMMENT_POSTED, LinearCommentLink } from '../../domain/linear-comment-link.js';
+import { LinearProductLink } from '../../domain/linear-product-link.js';
+import type { LinearContentSwitches } from '../../domain/linear-product-link.js';
+import { LinearTicketIssue } from '../../domain/linear-ticket-issue.js';
+import { LinearNotConnectedError, LinearUnavailableError, LinearUnexpectedResponseError } from '../../domain/linear.errors.js';
+import type { LinearTicketMessage } from '../ports/linear-ticket-source.js';
+import { PostLinearComment } from '../post-linear-comment.js';
+import type { PostLinearCommentCommand } from '../post-linear-comment.js';
+
+const TICKET = '00000000-0000-7000-8000-0000000000c1';
+const PRODUCT = '00000000-0000-7000-8000-0000000000a1';
+const MESSAGE = '00000000-0000-7000-8000-0000000000f1';
+const WORKSPACE = '8f3c1c1e-0d5b-4c43-9a4e-6f1f2c3d4e5f';
+const OTHER_WORKSPACE = '8f3c1c1e-0d5b-4c43-9a4e-6f1f2c3d4e60';
+const ISSUE = '3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
+const COMMENT_IDS = ['6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9d', '7b8c9d0e-1f2a-4b3c-9d4e-5f6a7b8c9d0e'];
+const EMAIL = 'ana.perez@cliente.example';
+const TEXT = 'The VPN still drops every hour';
+const system: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'linear-comment' };
+const PANEL_URL = `https://desk.example.com/inbox/${TICKET}?product=${PRODUCT}`;
+const ON: LinearContentSwitches = { publicMessages: true, internalNotes: true };
+
+const customerMessage = (override: Partial<LinearTicketMessage> = {}): Omit<LinearTicketMessage, 'redact'> & { readonly redacted: readonly string[] } => ({
+  ticketId: TICKET,
+  messageId: MESSAGE,
+  productId: PRODUCT,
+  visibility: 'PUBLIC',
+  author: 'CUSTOMER',
+  authorName: 'Ana Pérez',
+  delivered: true,
+  openedTicket: false,
+  copied: false,
+  text: `${TEXT}, write to ${EMAIL}`,
+  truncated: false,
+  attachmentNames: ['log.txt'],
+  redacted: [EMAIL],
+  ...override,
+});
+
+/** ADR-0124 §4, §5: a message of a ticket with an issue becomes one comment of it, posted once, only of the kinds its product sends. */
+describe('PostLinearComment', () => {
+  const clock = new FakeClock(new Date('2026-11-27T12:00:00.000Z'));
+  const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
+  let links: InMemoryLinearProductLinkRepository;
+  let ticketIssues: InMemoryLinearTicketIssueRepository;
+  let commentLinks: InMemoryLinearCommentLinkRepository;
+  let messages: FakeLinearMessageSource;
+  let tokens: FakeLinearAccessTokens;
+  let comments: FakeLinearComments;
+  let ids: string[];
+  let issueInProgress: boolean;
+  let logger: FakeAppLogger;
+
+  const useCase = () =>
+    new PostLinearComment({
+      accessTokens: tokens,
+      links,
+      ticketIssues,
+      commentLinks,
+      messages,
+      panel: new FakeLinearPanelLinks(),
+      comments,
+      issueInProgress: () => Promise.resolve(issueInProgress),
+      clock,
+      contexts,
+      newCommentId: () => ids.shift() ?? 'no-more-ids',
+      logger,
+    });
+  const post = (override: Partial<PostLinearCommentCommand> = {}) => useCase().execute({ actor: system, ticketId: TICKET, messageId: MESSAGE, visibility: 'PUBLIC', ...override });
+  const link = async (content: LinearContentSwitches = ON, workspaceId = WORKSPACE): Promise<void> => {
+    const settings = { workspaceId, team: { id: 'team-1', name: 'Engineering', key: 'ENG' }, project: null, commentMode: 'INTERNAL_NOTE' as const, content, statusesFromLinear: [], statusesToLinear: [] };
+    expectOk(await links.save(expectOk(LinearProductLink.link(PRODUCT, settings, contexts.create({ actor: system })))));
+  };
+  const issue = async (state: 'PENDING' | 'CREATED' = 'CREATED', workspaceId = WORKSPACE): Promise<void> => {
+    const reserved = expectOk(LinearTicketIssue.reserve({ ticketId: TICKET, productId: PRODUCT, linearIssueId: ISSUE, target: { workspaceId, teamId: 'team-1', projectId: null } }, contexts.create({ actor: system })));
+    if (state === 'CREATED') expectOk(reserved.markCreated({ id: ISSUE, identifier: 'ENG-1', url: 'https://linear.app/acme/issue/ENG-1' }, contexts.create({ actor: system })));
+    expectOk(await ticketIssues.save(reserved));
+  };
+
+  beforeEach(async () => {
+    links = new InMemoryLinearProductLinkRepository();
+    ticketIssues = new InMemoryLinearTicketIssueRepository();
+    commentLinks = new InMemoryLinearCommentLinkRepository();
+    messages = new FakeLinearMessageSource().with(customerMessage());
+    tokens = new FakeLinearAccessTokens();
+    comments = new FakeLinearComments();
+    ids = [...COMMENT_IDS];
+    issueInProgress = false;
+    logger = new FakeAppLogger();
+    await link();
+    await issue();
+  });
+
+  it('posts a customer message on the issue in the name of its author, redacted, and keeps the pair with `linear.comment-posted`', async () => {
+    expect(expectOk(await post())).toEqual({ kind: 'POSTED', linearCommentId: COMMENT_IDS[0] });
+
+    expect(comments.comments).toEqual([{ id: COMMENT_IDS[0], issueId: ISSUE, createAsUser: 'Ana Pérez', body: expect.stringContaining('**Mensaje del cliente**') as unknown }]);
+    const body = comments.comments[0]?.body ?? '';
+    expect(body).toContain(TEXT);
+    expect(body).toContain(`[log.txt](${PANEL_URL})`);
+    expect(body).not.toContain(EMAIL);
+    expect(commentLinks.stored()).toEqual([expect.objectContaining({ messageId: MESSAGE, linearCommentId: COMMENT_IDS[0], linearIssueId: ISSUE, visibility: 'PUBLIC', status: 'POSTED' })]);
+    expect(commentLinks.outbox.map((event) => event.type)).toEqual([LINEAR_COMMENT_POSTED]);
+    expect(logger.infos).toEqual([{ event: 'linear_comment_posted', fields: { ticketId: TICKET, messageId: MESSAGE, linearCommentId: COMMENT_IDS[0] } }]);
+  });
+
+  it('posts an internal note of an agent marked as internal', async () => {
+    messages.with(customerMessage({ visibility: 'INTERNAL', author: 'AGENT', authorName: 'Ada Lovelace', text: 'Check the billing log' }));
+
+    expectOk(await post({ visibility: 'INTERNAL' }));
+
+    expect(comments.comments[0]).toMatchObject({ createAsUser: 'Ada Lovelace', body: expect.stringMatching(/^\*\*Nota interna\*\*/) as unknown });
+  });
+
+  it.each([
+    ['a public message while the product sends no public messages', {}, { publicMessages: false, internalNotes: true }, 'PUBLIC', 'SWITCHED_OFF'],
+    ['an internal note while the product sends no internal notes', { visibility: 'INTERNAL', author: 'AGENT' }, { publicMessages: true, internalNotes: false }, 'INTERNAL', 'SWITCHED_OFF'],
+    ['a reply still in its undo window, or never delivered (golden rule 4)', { author: 'AGENT', delivered: false }, ON, 'PUBLIC', 'NOT_SYNCED'],
+    ['a note of an automation rule', { visibility: 'INTERNAL', author: 'OTHER' }, ON, 'INTERNAL', 'NOT_SYNCED'],
+    ['a message copied from another ticket or imported', { copied: true }, ON, 'PUBLIC', 'NOT_SYNCED'],
+    ['the message that opened the ticket (the issue description carries it)', { openedTicket: true }, ON, 'PUBLIC', 'NOT_SYNCED'],
+    ['a message whose visibility is not the event\'s', { visibility: 'INTERNAL', author: 'AGENT' }, ON, 'PUBLIC', 'NOT_SYNCED'],
+    ['a message of a ticket in triage', { productId: null }, ON, 'PUBLIC', 'NOT_LINKED'],
+  ] as const)('posts nothing for %s', async (_, override, content, visibility, reason) => {
+    links = new InMemoryLinearProductLinkRepository();
+    await link(content);
+    messages.with(customerMessage(override));
+
+    expect(expectOk(await post({ visibility }))).toEqual({ kind: 'SKIPPED', reason });
+    expect(comments.calls).toEqual([]);
+    expect(commentLinks.stored()).toEqual([]);
+  });
+
+  it('posts nothing for a message it cannot find, a product without a link, or a ticket without an issue', async () => {
+    expect(expectOk(await post({ messageId: '00000000-0000-7000-8000-0000000000f9' }))).toEqual({ kind: 'SKIPPED', reason: 'NO_MESSAGE' });
+    expect(expectOk(await post({ messageId: 'not-an-id' }))).toEqual({ kind: 'SKIPPED', reason: 'NO_MESSAGE' });
+    ticketIssues = new InMemoryLinearTicketIssueRepository();
+    expect(expectOk(await post())).toEqual({ kind: 'SKIPPED', reason: 'NO_ISSUE' });
+    links = new InMemoryLinearProductLinkRepository();
+    expect(expectOk(await post())).toEqual({ kind: 'SKIPPED', reason: 'NOT_LINKED' });
+    expect(comments.calls).toEqual([]);
+  });
+
+  it('waits for the issue while it is pending, or while the task that creates it is still to run', async () => {
+    ticketIssues = new InMemoryLinearTicketIssueRepository();
+    issueInProgress = true;
+    expect(expectOk(await post())).toEqual({ kind: 'WAITING_FOR_ISSUE' });
+    await issue('PENDING');
+    expect(expectOk(await post())).toEqual({ kind: 'WAITING_FOR_ISSUE' });
+
+    expect(comments.calls).toEqual([]);
+    expect(commentLinks.stored()).toEqual([]);
+  });
+
+  it('posts nothing when the link or the issue is of another workspace than the one connected now', async () => {
+    links = new InMemoryLinearProductLinkRepository();
+    await link(ON, OTHER_WORKSPACE);
+    expect(expectOk(await post())).toEqual({ kind: 'SKIPPED', reason: 'WORKSPACE_MISMATCH' });
+    links = new InMemoryLinearProductLinkRepository();
+    await link();
+    ticketIssues = new InMemoryLinearTicketIssueRepository();
+    await issue('CREATED', OTHER_WORKSPACE);
+    expect(expectOk(await post())).toEqual({ kind: 'SKIPPED', reason: 'WORKSPACE_MISMATCH' });
+
+    expect(comments.calls).toEqual([]);
+  });
+
+  it('answers the access error when the organization has no usable connection, reserving nothing', async () => {
+    tokens.answer = Err(new LinearNotConnectedError());
+
+    expectErr(await post(), LinearNotConnectedError);
+    expect(commentLinks.stored()).toEqual([]);
+  });
+
+  it('never posts a message twice: a second run, or a message already paired with a comment, asks Linear nothing', async () => {
+    expectOk(await post());
+    expect(expectOk(await post())).toEqual({ kind: 'SKIPPED', reason: 'ALREADY_POSTED' });
+
+    expect(comments.comments).toHaveLength(1);
+    expect(comments.calls).toEqual(['find', 'create']);
+    expect(commentLinks.outbox).toHaveLength(1);
+  });
+
+  it('finds the comment an earlier run posted when Linear\'s answer was lost, instead of posting it again', async () => {
+    comments.loseNextCreateAnswer = true;
+    expectErr(await post(), LinearUnavailableError);
+    expect(commentLinks.stored()).toEqual([expect.objectContaining({ status: 'PENDING', linearCommentId: COMMENT_IDS[0] })]);
+
+    expect(expectOk(await post())).toEqual({ kind: 'POSTED', linearCommentId: COMMENT_IDS[0] });
+    expect(comments.comments).toHaveLength(1);
+    expect(comments.calls).toEqual(['find', 'create', 'find']);
+  });
+
+  it('reads a refused create back before it believes it, and stays pending when Linear has no such comment', async () => {
+    comments.forced.create.push({ kind: 'UNEXPECTED' });
+
+    expectErr(await post(), LinearUnexpectedResponseError);
+    expect(comments.calls).toEqual(['find', 'create', 'find']);
+    expect(commentLinks.stored()).toEqual([expect.objectContaining({ status: 'PENDING' })]);
+  });
+
+  it('answers a rate limit of Linear with its wait, for the task to pause', async () => {
+    const retryAt = new Date('2026-11-27T12:01:00.000Z');
+    comments.forced.create.push({ kind: 'RATE_LIMITED', retryAt });
+
+    const error = expectErr(await post(), LinearUnavailableError);
+    expect(error).toMatchObject({ rateLimited: true, retryAt });
+  });
+
+  it('goes on with the reservation of a run that reserved the message first, so both ask Linear for one comment', async () => {
+    commentLinks.beforeNextWrite = () => {
+      const theirs = expectOk(LinearCommentLink.reserve({ ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, visibility: 'PUBLIC', linearIssueId: ISSUE, linearCommentId: COMMENT_IDS[1] ?? '' }, contexts.create({ actor: system })));
+      void commentLinks.save(theirs);
+    };
+
+    expect(expectOk(await post())).toEqual({ kind: 'POSTED', linearCommentId: COMMENT_IDS[1] });
+    expect(comments.comments.map((comment) => comment.id)).toEqual([COMMENT_IDS[1]]);
+  });
+
+  it('logs ids and closed sets only, never a text, a name or a file name (golden rule 7)', async () => {
+    comments.forced.create.push({ kind: 'UNAVAILABLE' });
+    await post();
+    await post();
+
+    const logged = JSON.stringify(logger.lines());
+    for (const secret of [TEXT, 'Ana Pérez', 'log.txt', EMAIL]) expect(logged).not.toContain(secret);
+  });
+});
