@@ -13,15 +13,23 @@ import type { ScheduledTaskRun } from '../../../../shared/application/scheduled-
 import type { SealedSecret } from '../../../../shared/application/secret-sealer.js';
 import type { ActorRef } from '../../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
-import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
+import { ConcurrencyError, DomainError } from '../../../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../../../shared/kernel/result.js';
 import type { Result } from '../../../../shared/kernel/result.js';
 import { TicketNotFoundError } from '../../../../ticketing/domain/ticketing.errors.js';
 import type { OpenedLinearIssue, OpenLinearIssueCommand, OpenLinearIssueError } from '../../../application/open-linear-issue.js';
 import { LinearConnection } from '../../../domain/linear-connection.js';
 import { LinearProductLink } from '../../../domain/linear-product-link.js';
-import { LinearClientRejectedError, LinearConnectionRevokedError, LinearNotConnectedError, LinearProductNotLinkedError, LinearUnavailableError, LinearUnexpectedResponseError } from '../../../domain/linear.errors.js';
-import { CREATE_LINEAR_ISSUE_TASK, LINEAR_ISSUE_RETRY, LinearIssueTaskHandler, LinearTicketOpenedHandler } from '../linear-ticket-issue.handlers.js';
+import { LinearClientRejectedError, LinearConnectionRevokedError, LinearNotConnectedError, LinearProductNotLinkedError, LinearTicketIssueInvalidError, LinearUnavailableError, LinearUnexpectedResponseError } from '../../../domain/linear.errors.js';
+import { CREATE_LINEAR_ISSUE_TASK, LINEAR_ISSUE_RETRY, LINEAR_RATE_LIMIT_WAIT_MAX_MS, LinearIssueTaskHandler, LinearTicketOpenedHandler } from '../linear-ticket-issue.handlers.js';
+
+/** A failure the handler does not know: one a later change of `OpenLinearIssue` could add. */
+class SomethingNewError extends DomainError {
+  readonly code = 'SOMETHING_NEW';
+  constructor() {
+    super('Something new');
+  }
+}
 
 const TICKET = '00000000-0000-7000-8000-0000000000c1';
 const PRODUCT = '00000000-0000-7000-8000-0000000000a1';
@@ -195,6 +203,25 @@ describe('LinearIssueTaskHandler (ADR-0124 §2)', () => {
 
     expect(await handler().handle(run())).toEqual({ kind: 'COMPLETED' });
     expect(logger.lines()).toEqual([expect.objectContaining({ event: 'linear_issue_skipped', fields: { ticketId: TICKET, code: failure.code } })]);
+  });
+
+  it('stops pausing for a rate limit that lasts past its bound: it spends an attempt, so a permanent 429 ends with the retry policy', async () => {
+    answer = Err(new LinearUnavailableError(undefined, true));
+    const paused = (minutes: number): ScheduledTaskRun => ({ ...run(), deferredSince: new Date(AT.getTime() - minutes * 60_000) });
+
+    expect(await handler().handle(paused(LINEAR_RATE_LIMIT_WAIT_MAX_MS / 60_000 - 1))).toEqual({ kind: 'DEFERRED', until: new Date(AT.getTime() + 60_000) });
+    expect(await handler().handle(paused(LINEAR_RATE_LIMIT_WAIT_MAX_MS / 60_000))).toEqual({ kind: 'RETRY' });
+    expect(logger.warnings).toEqual([expect.objectContaining({ event: 'linear_issue_rate_limited_too_long', fields: { ticketId: TICKET, attempt: 1 } })]);
+  });
+
+  it.each([
+    ['an error of no known kind', new SomethingNewError()],
+    ['a reservation Tasuke could not keep', new LinearTicketIssueInvalidError('linearIssueId')],
+  ])('retries, logging a warning, after %s: only a known permanent outcome ends the task', async (_, failure) => {
+    answer = Err(failure as OpenLinearIssueError);
+
+    expect(await handler().handle(run())).toEqual({ kind: 'RETRY' });
+    expect(logger.warnings).toEqual([{ event: 'linear_issue_failed', fields: { ticketId: TICKET, code: failure.code, attempt: 1 } }]);
   });
 
   it('fails for good on a payload it never schedules, and never echoes it', async () => {
