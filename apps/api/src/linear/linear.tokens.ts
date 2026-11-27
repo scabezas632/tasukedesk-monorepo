@@ -24,3 +24,7 @@ export const LINEAR_MESSAGE_EVENTS = Symbol('LinearMessageEventsHandler');
 export const LINEAR_COMMENT_TASKS = Symbol('LinearCommentTaskHandler');
 /** `LinearWorkspaceTenants`: which organization each Linear workspace is connected to (`linear_workspace_tenants`, unscoped, ADR-0124 §7). */
 export const LINEAR_WORKSPACE_TENANTS = Symbol('LinearWorkspaceTenants');
+/** `LinearWebhookDeliveries`: the inbox of Linear's webhooks (`linear_webhook_deliveries`, ADR-0124 §7). */
+export const LINEAR_WEBHOOK_DELIVERIES = Symbol('LinearWebhookDeliveries');
+/** `LinearWebhookGate`: the checks of a delivery before the inbox (ADR-0124 §7). */
+export const LINEAR_WEBHOOK_GATE = Symbol('LinearWebhookGate');

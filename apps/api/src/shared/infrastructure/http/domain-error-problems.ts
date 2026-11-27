@@ -10,6 +10,8 @@ import {
   LinearProductLinkInvalidError,
   LinearProductNotLinkedError,
   LinearTicketIssueInvalidError,
+  LinearWebhookRejectedError,
+  LinearWebhookTooLargeError,
   LinearWorkspaceTakenError,
   LinearUnavailableError,
   LinearUnexpectedResponseError,
@@ -736,6 +738,9 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [LinearCommentLinkInvalidError, 500, 'Invalid Linear comment link'],
   // ADR-0124 §7: a workspace already connected to another organization (its webhooks can reach one only): a state the request conflicts with.
   [LinearWorkspaceTakenError, 409, 'Linear workspace taken'],
+  // ADR-0124 §7: the webhook route of Linear. A bad or missing signature, delivery id or a replay is a 401 that says nothing more; a body over the limit a 413.
+  [LinearWebhookRejectedError, 401, 'Linear webhook rejected'],
+  [LinearWebhookTooLargeError, 413, 'Linear webhook too large'],
   // ADR-0080: quick replies. A reply the caller may not see is a 404; a title or shortcut taken, a limit, or a delete before archiving, a 409.
   [InvalidCannedResponseError, 422, 'Invalid canned response'],
   [CannedResponseNotFoundError, 404, 'Canned response not found'],

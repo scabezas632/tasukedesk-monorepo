@@ -64,6 +64,12 @@ import { OpenLinearIssue } from './application/open-linear-issue.js';
 import { GetLinearTicketIssue, RequestLinearIssue } from './application/linear-ticket-issue-requests.js';
 import type { LinearTicketAccess } from './application/ports/linear-ticket-access.js';
 import { LinearTicketIssueController } from './infrastructure/http/linear-ticket-issue.controller.js';
+import { LinearWebhooksController } from './infrastructure/http/linear-webhooks.controller.js';
+import { AcceptLinearWebhook } from './application/accept-linear-webhook.js';
+import type { LinearWebhookDeliveries } from './application/ports/linear-webhook-deliveries.js';
+import { LinearWebhookDeliverySchema, MongoLinearWebhookDeliveries } from './infrastructure/persistence/mongo-linear-webhook-deliveries.js';
+import type { LinearWebhookDeliveryDoc } from './infrastructure/persistence/mongo-linear-webhook-deliveries.js';
+import { LinearWebhookGate } from './infrastructure/webhooks/linear-webhook-gate.js';
 import { TicketingLinearTicketAccess } from './infrastructure/ticketing-linear-ticket-access.js';
 import { GetTicket } from '../ticketing/application/get-ticket.js';
 import type { LinearIssues } from './application/ports/linear-issues.js';
@@ -125,6 +131,8 @@ import {
   LINEAR_TICKET_ACCESS,
   LINEAR_TICKET_ISSUE_REPOSITORY,
   LINEAR_TICKET_OPENED_EVENTS,
+  LINEAR_WEBHOOK_DELIVERIES,
+  LINEAR_WEBHOOK_GATE,
   LINEAR_WORKSPACE_TENANTS,
 } from './linear.tokens.js';
 
@@ -182,7 +190,7 @@ class LinearHandlerRegistration implements OnModuleInit {
     ConfigModule.forFeature(linearConfig),
     ConfigModule.forFeature(tenancyConfig),
   ],
-  controllers: [LinearConnectionController, LinearLookupsController, LinearProductLinkController, LinearTicketIssueController],
+  controllers: [LinearConnectionController, LinearLookupsController, LinearProductLinkController, LinearTicketIssueController, LinearWebhooksController],
   providers: [
     LinearEventRegistration,
     LinearHandlerRegistration,
@@ -351,6 +359,25 @@ class LinearHandlerRegistration implements OnModuleInit {
       provide: LINEAR_MESSAGE_EVENTS,
       useFactory: (scheduler: Scheduler, links: LinearProductLinkRepository, connections: LinearConnectionRepository) => new LinearMessageEventsHandler({ scheduler, links, connections }),
       inject: [SCHEDULER, LINEAR_PRODUCT_LINK_REPOSITORY, LINEAR_CONNECTION_REPOSITORY],
+    },
+    {
+      provide: LINEAR_WEBHOOK_DELIVERIES,
+      useFactory: (models: TenantModels, tenants: TenantContext): LinearWebhookDeliveries =>
+        new MongoLinearWebhookDeliveries(new TenantScopedCollection(models.model<LinearWebhookDeliveryDoc>('LinearWebhookDelivery', LinearWebhookDeliverySchema), tenants)),
+      inject: [TENANT_MODELS, TENANT_CONTEXT],
+    },
+    {
+      provide: AcceptLinearWebhook,
+      useFactory: (connections: LinearConnectionRepository, deliveries: LinearWebhookDeliveries, scheduler: Scheduler, unitOfWork: UnitOfWork, clock: Clock) =>
+        new AcceptLinearWebhook({ connections, deliveries, scheduler, unitOfWork, clock, logger: new NestAppLogger('LinearWebhooks') }),
+      inject: [LINEAR_CONNECTION_REPOSITORY, LINEAR_WEBHOOK_DELIVERIES, SCHEDULER, UNIT_OF_WORK, CLOCK],
+    },
+    {
+      // ADR-0124 §7: public; the organization comes from the workspace, stamped on the request before anything of it is read.
+      provide: LINEAR_WEBHOOK_GATE,
+      useFactory: (config: ConfigType<typeof linearConfig>, clock: Clock, workspaces: LinearWorkspaceTenants, tenants: TenantContext, accept: AcceptLinearWebhook) =>
+        new LinearWebhookGate({ secret: config.webhookSecret, clock, workspaces, enter: (tenantId) => tenants.set(tenantId), accept, logger: new NestAppLogger('LinearWebhooks') }),
+      inject: [linearConfig.KEY, CLOCK, LINEAR_WORKSPACE_TENANTS, TENANT_CONTEXT, AcceptLinearWebhook],
     },
     {
       provide: LINEAR_COMMENT_TASKS,

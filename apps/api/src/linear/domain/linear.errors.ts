@@ -154,3 +154,19 @@ export class LinearWorkspaceTakenError extends DomainError {
     super('The Linear workspace is already connected to another organization');
   }
 }
+
+/** ADR-0124 §7: a delivery to the Linear webhook route without a valid signature, a delivery id, or inside the replay window. Its answer says nothing more. */
+export class LinearWebhookRejectedError extends DomainError {
+  readonly code = 'LINEAR_WEBHOOK_REJECTED';
+  constructor() {
+    super('The Linear webhook delivery was rejected');
+  }
+}
+
+/** ADR-0124 §7: a delivery to the Linear webhook route over its size limit; nothing of it was kept or read. */
+export class LinearWebhookTooLargeError extends DomainError {
+  readonly code = 'LINEAR_WEBHOOK_TOO_LARGE';
+  constructor() {
+    super('The Linear webhook delivery is too large');
+  }
+}
