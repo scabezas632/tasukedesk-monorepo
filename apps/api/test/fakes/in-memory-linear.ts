@@ -3,7 +3,8 @@ import type { LinearAccess, LinearAccessError, LinearAccessTokens } from '../../
 import type { LinearDirectory, LinearLookup, LinearProject, LinearTeam, LinearWorkflowState } from '../../src/linear/application/ports/linear-directory.js';
 import type { LinearCall, LinearIssueInput, LinearIssueRef, LinearIssues, LinearLinkInput } from '../../src/linear/application/ports/linear-issues.js';
 import type { LinearProductCatalog } from '../../src/linear/application/ports/linear-product-catalog.js';
-import type { LinearPanelLinks, LinearTicketContent, LinearTicketSource } from '../../src/linear/application/ports/linear-ticket-source.js';
+import type { LinearCommentInput, LinearCommentRef, LinearComments } from '../../src/linear/application/ports/linear-comments.js';
+import type { LinearMessageSource, LinearPanelLinks, LinearTicketContent, LinearTicketMessage, LinearTicketSource } from '../../src/linear/application/ports/linear-ticket-source.js';
 import type { LinearConnectionAttempt, LinearConnectionAttemptStore, LinearConnectionSecrets } from '../../src/linear/application/ports/linear-connection-attempts.js';
 import type { LinearAuthorizer, LinearCodeExchange, LinearTokenRefresh, LinearWorkspaceRead } from '../../src/linear/application/ports/linear-oauth.js';
 import { LINEAR_COMMENT_LINK_AGGREGATE, LinearCommentLink } from '../../src/linear/domain/linear-comment-link.js';
@@ -417,6 +418,53 @@ export class FakeLinearIssues implements LinearIssues {
     if (index === -1) this.links.push({ ...input });
     else this.links[index] = { ...input };
     return Promise.resolve({ kind: 'OK', value: undefined });
+  }
+}
+
+/** Linear's comments as the test says: created with the id given (a taken id refused), found by id. */
+export class FakeLinearComments implements LinearComments {
+  readonly comments: LinearCommentInput[] = [];
+  /** Every call, in order: `find`, `create`. */
+  readonly calls: Array<'find' | 'create'> = [];
+  /** Answers given instead of the fake's own, once each, in order. */
+  readonly forced: { find: Array<LinearCall<LinearCommentRef | null>>; create: Array<LinearCall<LinearCommentRef>> } = { find: [], create: [] };
+  /** While true, the next create posts the comment and answers `UNAVAILABLE` (Linear's answer lost on the way back). */
+  loseNextCreateAnswer = false;
+
+  findComment(_accessToken: string, commentId: string): Promise<LinearCall<LinearCommentRef | null>> {
+    this.calls.push('find');
+    const forced = this.forced.find.shift();
+    if (forced !== undefined) return Promise.resolve(forced);
+    return Promise.resolve({ kind: 'OK', value: this.comments.some((comment) => comment.id === commentId) ? { id: commentId } : null });
+  }
+
+  createComment(_accessToken: string, input: LinearCommentInput): Promise<LinearCall<LinearCommentRef>> {
+    this.calls.push('create');
+    const forced = this.forced.create.shift();
+    if (forced !== undefined) return Promise.resolve(forced);
+    if (this.comments.some((comment) => comment.id === input.id)) return Promise.resolve({ kind: 'UNEXPECTED' });
+    this.comments.push({ ...input });
+    if (this.loseNextCreateAnswer) {
+      this.loseNextCreateAnswer = false;
+      return Promise.resolve({ kind: 'UNAVAILABLE' });
+    }
+    return Promise.resolve({ kind: 'OK', value: { id: input.id } });
+  }
+}
+
+/** The messages the Linear context reads, as the test says; the redaction replaces `redacted` addresses. */
+export class FakeLinearMessageSource implements LinearMessageSource {
+  private readonly messages = new Map<string, LinearTicketMessage>();
+
+  with(message: Omit<LinearTicketMessage, 'redact'> & { readonly redacted?: readonly string[] }): this {
+    const { redacted = [], ...rest } = message;
+    this.messages.set(rest.messageId, { ...rest, redact: (text) => redacted.reduce((out, address) => out.replaceAll(address, '[correo]'), text) });
+    return this;
+  }
+
+  messageOf(ticketId: string, messageId: string): Promise<Option<LinearTicketMessage>> {
+    const message = this.messages.get(messageId);
+    return Promise.resolve(message === undefined || message.ticketId !== ticketId ? None : Some(message));
   }
 }
 

@@ -11,6 +11,11 @@ import type { EmailDetails } from '../../../ticketing/domain/message.js';
 import { Message } from '../../../ticketing/domain/message.js';
 import { Ticket } from '../../../ticketing/domain/ticket.js';
 import { StoreTicketTexts } from '../../../ticketing/infrastructure/store-ticket-texts.js';
+import { None, Some } from '../../../shared/kernel/result.js';
+import type { Option } from '../../../shared/kernel/result.js';
+import type { AgentDirectory } from '../../../ticketing/application/ports/agent.directory.js';
+import type { MessageSnapshot, ReplyDetails } from '../../../ticketing/domain/message.js';
+import { composeLinearComment } from '../../application/linear-comment-composer.js';
 import { composeLinearIssue } from '../../application/linear-issue-composer.js';
 import { TicketingLinearTicketSource } from '../ticketing-linear-ticket-source.js';
 
@@ -20,6 +25,11 @@ const SNAPSHOT_EMAIL = 'ana.perez@cliente.example';
 const CURRENT_EMAIL = 'ana@nuevo-cliente.example';
 const PHONE = '+56 9 8765 4321';
 const URL = 'https://desk.example.com/inbox/t1?product=a1';
+
+const AGENT = '00000000-0000-7000-8000-0000000000d1';
+const FIRST = '00000000-0000-7000-8000-0000000000e1';
+/** The agents of the organization by display name: Ada only. */
+const agents: AgentDirectory = { displayNameOf: (agentId: string): Promise<Option<string>> => Promise.resolve(agentId === AGENT ? Some('Ada Lovelace') : None) };
 
 const run = <T>(work: () => Promise<T>): Promise<T> => inTenant(TEST_TENANT_ID, work);
 const email = (overrides: Partial<EmailDetails>): EmailDetails => ({ messageId: 'CAF00@mail.example.org', senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [], signatureStart: null, inlineImages: [], ...overrides });
@@ -45,6 +55,7 @@ describe('TicketingLinearTicketSource with the shared ticket texts (golden rule 
       attachments: new InMemoryAttachmentRepository(),
       products: new InMemoryProductRepository(),
       texts: new StoreTicketTexts({ tickets, contacts }),
+      agents,
     });
     const snapshot = aTriageTicket({
       productId: PRODUCT,
@@ -59,7 +70,7 @@ describe('TicketingLinearTicketSource with the shared ticket texts (golden rule 
       await contacts.save(Contact.fromSnapshot({ id: CONTACT, version: 0, email: CURRENT_EMAIL, displayName: 'Ana Pérez', companyId: null, identities: [], bouncedAddress: null, bounceClearedAt: null }));
       await messages.save(
         Message.fromSnapshot({
-          id: '00000000-0000-7000-8000-0000000000e1',
+          id: FIRST,
           version: 0,
           ticketId,
           visibility: 'PUBLIC',
@@ -86,5 +97,63 @@ describe('TicketingLinearTicketSource with the shared ticket texts (golden rule 
     expect(draft.description).toContain('> It refuses my password, write to \\[correo del cliente\\] or \\[correo del cliente\\]');
     expect(draft.description).toContain('**Solicitante:** \\[correo del cliente\\]');
     expect(draft.title).toBe(`${content.number} Write to [correo del cliente]`);
+  });
+
+  describe('the messages a comment is made of (ADR-0124 §4)', () => {
+    const at = new Date('2026-11-27T11:00:00Z');
+    const reply = (overrides: Partial<ReplyDetails>): ReplyDetails => ({
+      productId: PRODUCT, status: 'SCHEDULED', sendAt: at, sentAt: null, failureReason: null, effectsAppliedAt: null, channelWaitSince: null, channelWarnedAt: null,
+      signature: null, senderName: 'Ada', awaitCustomerReply: false, sendNumber: 1, deliveryDelayedAt: null, bounceCode: null, ...overrides,
+    });
+    const save = async (id: string, overrides: Partial<MessageSnapshot>): Promise<void> => {
+      await run(() => messages.save(Message.fromSnapshot({ id, version: 0, ticketId, visibility: 'PUBLIC', author: { type: 'CONTACT', id: CONTACT }, body: 'Hello', createdAt: at, reply: null, attachmentIds: [], ...overrides })));
+    };
+    const read = async (id: string) => (await run(() => source.messageOf(ticketId, id))).unwrap();
+
+    it('reads a later message of the requester cut at its signature, by the name the ticket keeps, and the comment carries no e-mail', async () => {
+      const body = `Still failing, write to ${CURRENT_EMAIL}\n\n-- \nAna Pérez\n${PHONE}`;
+      await save('00000000-0000-7000-8000-0000000000e2', { body, email: email({ messageId: 'CAF01@mail.example.org', signatureStart: body.indexOf('-- ') }) });
+
+      const message = await read('00000000-0000-7000-8000-0000000000e2');
+
+      expect(message).toMatchObject({ visibility: 'PUBLIC', author: 'CUSTOMER', delivered: true, openedTicket: false, copied: false, productId: PRODUCT });
+      const comment = JSON.stringify(composeLinearComment({ message, ticketUrl: URL })).toLowerCase();
+      expect(comment).not.toContain(CURRENT_EMAIL);
+      expect(comment).not.toContain(SNAPSHOT_EMAIL); // the display name the ticket kept is the address itself
+      expect(comment).not.toContain('8765');
+      expect(comment).toContain('still failing');
+    });
+
+    it('tells the message that opened the ticket apart, and answers none for a message of another ticket or none at all', async () => {
+      expect(await read(FIRST)).toMatchObject({ openedTicket: true });
+      expect((await run(() => source.messageOf('00000000-0000-7000-8000-0000000000c2', FIRST))).isNone()).toBe(true);
+      expect((await run(() => source.messageOf(ticketId, '00000000-0000-7000-8000-0000000000e9'))).isNone()).toBe(true);
+    });
+
+    it('reads an agent\'s reply as delivered only once it was sent (golden rule 4), by the agent\'s name', async () => {
+      await save('00000000-0000-7000-8000-0000000000e3', { author: { type: 'AGENT', id: AGENT }, reply: reply({}) });
+      await save('00000000-0000-7000-8000-0000000000e4', { author: { type: 'AGENT', id: AGENT }, reply: reply({ status: 'SENT', sentAt: at }) });
+
+      expect(await read('00000000-0000-7000-8000-0000000000e3')).toMatchObject({ author: 'AGENT', authorName: 'Ada Lovelace', delivered: false });
+      expect(await read('00000000-0000-7000-8000-0000000000e4')).toMatchObject({ author: 'AGENT', delivered: true });
+    });
+
+    it('reads a panel note as its plain text, a rule\'s note as nobody\'s, and a copied or imported message as a copy', async () => {
+      await save('00000000-0000-7000-8000-0000000000e5', { visibility: 'INTERNAL', author: { type: 'AGENT', id: AGENT }, body: '**Check** the log', bodyFormat: 'MARKDOWN' });
+      await save('00000000-0000-7000-8000-0000000000e6', { visibility: 'INTERNAL', author: { type: 'AUTOMATION', id: '00000000-0000-7000-8000-0000000000b1' } });
+      await save('00000000-0000-7000-8000-0000000000e7', { copiedFrom: { ticketId: '00000000-0000-7000-8000-0000000000c2', messageId: '00000000-0000-7000-8000-0000000000e8' } });
+      await save('00000000-0000-7000-8000-0000000000e8', { externalId: 'zendesk:1', author: { type: 'IMPORTED', displayName: 'Old agent' } });
+
+      expect(await read('00000000-0000-7000-8000-0000000000e5')).toMatchObject({ visibility: 'INTERNAL', author: 'AGENT', text: 'Check the log' });
+      expect(await read('00000000-0000-7000-8000-0000000000e6')).toMatchObject({ author: 'OTHER', authorName: '' });
+      expect(await read('00000000-0000-7000-8000-0000000000e7')).toMatchObject({ copied: true });
+      expect(await read('00000000-0000-7000-8000-0000000000e8')).toMatchObject({ copied: true, author: 'OTHER' });
+    });
+
+    it('names the agent who wrote as the requester of an internal request (ADR-0110 §5)', async () => {
+      await save('00000000-0000-7000-8000-0000000000ea', { writtenByAgentId: AGENT });
+
+      expect(await read('00000000-0000-7000-8000-0000000000ea')).toMatchObject({ author: 'CUSTOMER', authorName: 'Ada Lovelace' });
+    });
   });
 });

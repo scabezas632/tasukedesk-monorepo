@@ -8,6 +8,8 @@ import type { ContactRepository } from '../contacts/domain/contact.repository.js
 import { ContactsModule } from '../contacts/contacts.module.js';
 import { CONTACT_REPOSITORY } from '../contacts/contacts.tokens.js';
 import { IdentityModule } from '../identity/identity.module.js';
+import { TICKET_AGENT_DIRECTORY } from '../identity/identity.tokens.js';
+import type { AgentDirectory } from '../ticketing/application/ports/agent.directory.js';
 import type { ProductRepository } from '../products/domain/product.repository.js';
 import type { StatusCatalogRepository } from '../products/domain/status-catalog.repository.js';
 import { ProductsModule } from '../products/products.module.js';
@@ -253,13 +255,14 @@ class LinearHandlerRegistration implements OnModuleInit {
         tenancy: ConfigType<typeof tenancyConfig>,
         clock: Clock,
         contexts: DomainContextFactory,
+        agents: AgentDirectory,
       ) =>
         new OpenLinearIssue({
           accessTokens,
           links,
           ticketIssues,
           issues,
-          tickets: new TicketingLinearTicketSource({ tickets, messages, attachments, products, texts: new StoreTicketTexts({ tickets, contacts }) }),
+          tickets: new TicketingLinearTicketSource({ tickets, messages, attachments, products, texts: new StoreTicketTexts({ tickets, contacts }), agents }),
           panel: new ConfiguredLinearPanelLinks({ tenancy, panelUrl: config.panelUrl, tenants: tenantRepository }),
           clock,
           contexts,
@@ -281,6 +284,7 @@ class LinearHandlerRegistration implements OnModuleInit {
         tenancyConfig.KEY,
         CLOCK,
         DOMAIN_CONTEXT_FACTORY,
+        TICKET_AGENT_DIRECTORY,
       ],
     },
     {

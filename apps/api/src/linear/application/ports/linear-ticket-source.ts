@@ -43,6 +43,43 @@ export interface LinearTicketSource {
   contentOf(ticketId: string): Promise<Option<LinearTicketContent>>;
 }
 
+/** Who wrote a message, as Linear may show it: the requester, an agent, or anybody else (a rule's note, an imported author), whose messages never leave. */
+export type LinearMessageAuthor = 'CUSTOMER' | 'AGENT' | 'OTHER';
+
+/**
+ * A message of a ticket as it may leave for Linear as a comment (ADR-0124 §4). PERSONAL DATA in `authorName`, `text` and `attachmentNames`: never in a log or
+ * a span. The facts the use case decides on are read from the stored message when the task runs, never from the event.
+ */
+export interface LinearTicketMessage {
+  readonly ticketId: string;
+  readonly messageId: string;
+  /** The ticket's product now; `null` while it is in triage. */
+  readonly productId: string | null;
+  readonly visibility: 'PUBLIC' | 'INTERNAL';
+  readonly author: LinearMessageAuthor;
+  /** The author's display name (an agent's, the requester's, or the agent who wrote as the requester, ADR-0110 §5); empty when there is none. Never an address. */
+  readonly authorName: string;
+  /** Golden rule 4: a PUBLIC message of an agent counts once it reached the customer (SENT); every other message is delivered as it is written. */
+  readonly delivered: boolean;
+  /** The ticket's first public message: the issue's description carries it, or it is older than the issue (ADR-0124 §2). */
+  readonly openedTicket: boolean;
+  /** A copy of another ticket's message (a move, ADR-0095) or one imported from another help desk (ADR-0078): never a new message of this ticket. */
+  readonly copied: boolean;
+  /** Plain text (a panel message without its marks, ADR-0087 §9), cut where the customer's quote or signature starts and to the source's length. */
+  readonly text: string;
+  readonly truncated: boolean;
+  /** The file names of its attachments, in their order: only names ever leave, never a file (golden rule 7). */
+  readonly attachmentNames: readonly string[];
+  /** The ticket's redaction (ADR-0070 §6), as `LinearTicketContent.redact`: the composer runs every text through it. */
+  readonly redact: (text: string) => string;
+}
+
+/** The messages the Linear context reads of a ticket, on the ticketing side (ADR-0124 §4), in the organization of the work in progress. */
+export interface LinearMessageSource {
+  /** `None` when the message does not exist in the organization, or is not of that ticket. */
+  messageOf(ticketId: string, messageId: string): Promise<Option<LinearTicketMessage>>;
+}
+
 /** The panel's address of a ticket (ADR-0124 §2, the link of the description and of the attachment). `undefined` when the installation has no panel address. */
 export interface LinearPanelLinks {
   ticketUrl(tenantId: TenantId, ticketId: string, productId: string): Promise<string | undefined>;

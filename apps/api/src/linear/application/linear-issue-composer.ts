@@ -1,4 +1,6 @@
 import { cutToCodePoints } from '../../shared/kernel/text-cut.js';
+import { LINEAR_COPY } from './linear-copy.js';
+import { escaped, linked, oneLine, quoted } from './linear-markdown.js';
 import type { LinearTicketContent } from './ports/linear-ticket-source.js';
 
 /** The most characters (code points) of an issue's title: a ticket number and a subject read in a list, never a whole paragraph. */
@@ -27,13 +29,6 @@ export interface LinearIssueDraft {
   readonly link: LinearIssueLink | null;
 }
 
-/** The marks of Linear's markdown that change what text means (a link, emphasis, code, a heading, a table, HTML), so what a person wrote stays text. */
-const MARKDOWN_MARK = /[\\`*_{}[\]()#<>|~]/g;
-const escaped = (text: string): string => text.replace(MARKDOWN_MARK, (mark) => `\\${mark}`);
-/** One line of a field: a line break in a subject or a name would end the field's line and start markdown of its own. */
-const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
-const linked = (text: string, url: string | undefined): string => (url === undefined ? text : `[${text}](${url})`);
-
 /**
  * ADR-0124 §2: the issue of a ticket. The title is the ticket's number and subject; the description names the ticket (linked to the panel), its subject, its
  * product and its requester by display name, and, only with the product's public messages switch on, the first public message with the file names of its
@@ -57,15 +52,10 @@ export function composeLinearIssue({ content, ticketUrl, includeFirstMessage }: 
   ];
   const message = includeFirstMessage ? content.firstMessage : null;
   if (message !== null) {
-    const text = redact(message.text);
-    const quoted = `${escaped(text)}${message.truncated ? '…' : ''}`
-      .split(/\r?\n/)
-      .map((line) => `> ${line}`)
-      .join('\n');
-    lines.push('', '### Primer mensaje', '', quoted);
-    if (message.attachmentNames.length > 0) lines.push('', `**Adjuntos:** ${message.attachmentNames.map((name) => linked(escaped(oneLine(redact(name))), ticketUrl)).join(', ')}`);
+    lines.push('', '### Primer mensaje', '', quoted(redact(message.text), message.truncated));
+    if (message.attachmentNames.length > 0) lines.push('', `**${LINEAR_COPY.attachments}:** ${message.attachmentNames.map((name) => linked(escaped(oneLine(redact(name))), ticketUrl)).join(', ')}`);
   }
-  if (ticketUrl !== undefined) lines.push('', `[Abrir el ticket en Tasuke Desk](${ticketUrl})`);
+  if (ticketUrl !== undefined) lines.push('', `[${LINEAR_COPY.openTicket}](${ticketUrl})`);
 
   return {
     title: cutToCodePoints(subject === '' ? number : `${number} ${subject}`, LINEAR_ISSUE_TITLE_MAX).text,
