@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { LinearAccess, LinearAccessError, LinearAccessTokens } from '../../src/linear/application/linear-access-tokens.js';
 import type { LinearDirectory, LinearLookup, LinearProject, LinearTeam, LinearWorkflowState } from '../../src/linear/application/ports/linear-directory.js';
+import type { LinearProductCatalog } from '../../src/linear/application/ports/linear-product-catalog.js';
 import type { LinearConnectionAttempt, LinearConnectionAttemptStore, LinearConnectionSecrets } from '../../src/linear/application/ports/linear-connection-attempts.js';
 import type { LinearAuthorizer, LinearCodeExchange, LinearTokenRefresh, LinearWorkspaceRead } from '../../src/linear/application/ports/linear-oauth.js';
 import { LINEAR_CONNECTION_AGGREGATE, LinearConnection } from '../../src/linear/domain/linear-connection.js';
@@ -223,5 +224,24 @@ export class FakeLinearDirectory implements LinearDirectory {
   statesOf(accessToken: string, teamId: string): Promise<LinearLookup<LinearWorkflowState>> {
     this.lookups.push({ kind: 'states', accessToken, teamId });
     return Promise.resolve(this.states.get(teamId) ?? { kind: 'OK', items: [] });
+  }
+}
+
+/** The products of the organization and their active statuses, as the test says. */
+export class FakeLinearProductCatalog implements LinearProductCatalog {
+  readonly products = new Map<string, string[]>();
+
+  /** The product exists with these active statuses. */
+  withProduct(productId: string, statusIds: string[]): this {
+    this.products.set(productId, statusIds);
+    return this;
+  }
+
+  productExists(productId: string): Promise<boolean> {
+    return Promise.resolve(this.products.has(productId));
+  }
+
+  activeStatusIdsOf(productId: string): Promise<readonly string[]> {
+    return Promise.resolve(this.products.get(productId) ?? []);
   }
 }
