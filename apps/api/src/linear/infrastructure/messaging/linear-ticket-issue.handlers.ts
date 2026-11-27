@@ -18,7 +18,8 @@ import { LinearClientRejectedError, LinearConnectionRevokedError, LinearNotConne
 /** The task that creates the Linear issue of one ticket (ADR-0124 §2): through the scheduler, so Linear being down or asking to wait never loses it. */
 export const CREATE_LINEAR_ISSUE_TASK = 'linear.create-ticket-issue';
 const TICKET_OPENED = 'ticketing.ticket-opened';
-const dedupeKeyOf = (ticketId: string): string => `linear-ticket-issue:${ticketId}`;
+/** The dedupe key of the task that creates a ticket's issue: while it is held, the issue is on its way (a comment waits for it, ADR-0124 §4). */
+export const linearIssueTaskKeyOf = (ticketId: string): string => `linear-ticket-issue:${ticketId}`;
 
 export interface LinearTicketOpenedHandlerDeps {
   readonly scheduler: Scheduler;
@@ -50,7 +51,7 @@ export class LinearTicketOpenedHandler implements EventHandler {
     if (connection.isNone()) return;
     const { status, workspace } = connection.unwrap();
     if (status !== 'CONNECTED' || workspace.id !== link.unwrap().settings.workspaceId) return;
-    await this.deps.scheduler.schedule({ type: CREATE_LINEAR_ISSUE_TASK, payload: { ticketId }, runAt: event.occurredAt, dedupeKey: dedupeKeyOf(ticketId) });
+    await this.deps.scheduler.schedule({ type: CREATE_LINEAR_ISSUE_TASK, payload: { ticketId }, runAt: event.occurredAt, dedupeKey: linearIssueTaskKeyOf(ticketId) });
   }
 }
 
@@ -66,6 +67,15 @@ const RATE_LIMIT_WAIT_MS = 60_000;
  * longer one is no pause. Past it each rate limit spends an attempt, and the retry policy ends a task Linear never lets through.
  */
 export const LINEAR_RATE_LIMIT_WAIT_MAX_MS = 2 * 60 * 60_000;
+
+/**
+ * A rate limit of Linear as a task's outcome: a pause until `Retry-After` (a minute when Linear does not say) that spends no attempt, while the run of pauses
+ * in a row is shorter than `LINEAR_RATE_LIMIT_WAIT_MAX_MS`; `undefined` past it, for the caller to spend an attempt.
+ */
+export function rateLimitPause(error: LinearUnavailableError, run: ScheduledTaskRun, now: Date): TaskOutcome | undefined {
+  if (run.deferredSince !== undefined && now.getTime() - run.deferredSince.getTime() >= LINEAR_RATE_LIMIT_WAIT_MAX_MS) return undefined;
+  return TaskOutcome.deferred(error.retryAt ?? new Date(now.getTime() + RATE_LIMIT_WAIT_MS));
+}
 /**
  * The failures after which nothing is left to create, done for good: the ticket is gone, its product has no link (to the workspace of now), or the
  * organization's connection is gone, revoked or its OAuth client refused (an administrator connects again, and a new ticket gets its issue then). Any other
@@ -101,10 +111,8 @@ export class LinearIssueTaskHandler implements ScheduledTaskHandler {
     const error = opened.unwrapErr();
     if (error instanceof LinearUnavailableError) {
       if (!error.rateLimited) return TaskOutcome.retry(error.retryAt);
-      const now = this.deps.clock.now();
-      if (run.deferredSince === undefined || now.getTime() - run.deferredSince.getTime() < LINEAR_RATE_LIMIT_WAIT_MAX_MS) {
-        return TaskOutcome.deferred(error.retryAt ?? new Date(now.getTime() + RATE_LIMIT_WAIT_MS));
-      }
+      const pause = rateLimitPause(error, run, this.deps.clock.now());
+      if (pause !== undefined) return pause;
       this.deps.logger.warn('linear_issue_rate_limited_too_long', { ticketId, attempt: run.attempt });
       return TaskOutcome.retry(error.retryAt);
     }

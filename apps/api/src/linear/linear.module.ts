@@ -24,7 +24,8 @@ import { EVENT_HANDLER_REGISTRY } from '../shared/infrastructure/messaging/messa
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import type { ScheduledTaskHandlerRegistry } from '../shared/infrastructure/scheduling/scheduled-task-handler-registry.js';
 import { SchedulingModule } from '../shared/infrastructure/scheduling/scheduling.module.js';
-import { SCHEDULED_TASK_HANDLER_REGISTRY, SCHEDULER } from '../shared/infrastructure/scheduling/scheduling.tokens.js';
+import { SCHEDULED_TASK_HANDLER_REGISTRY, SCHEDULED_TASK_LOOKUP, SCHEDULER } from '../shared/infrastructure/scheduling/scheduling.tokens.js';
+import type { ScheduledTaskLookup } from '../shared/application/scheduler.js';
 import { tenancyConfig } from '../shared/infrastructure/tenancy/tenancy.config.js';
 import type { TenantRepository } from '../tenancy/domain/tenant.repository.js';
 import { TenancyModule } from '../tenancy/tenancy.module.js';
@@ -68,7 +69,15 @@ import type { LinearIssues } from './application/ports/linear-issues.js';
 import type { LinearTicketIssueRepository } from './domain/linear-ticket-issue.repository.js';
 import { LinearGraphqlIssues } from './infrastructure/linear-graphql.issues.js';
 import { ConfiguredLinearPanelLinks } from './infrastructure/linear-panel-links.js';
-import { LinearIssueTaskHandler, LinearTicketOpenedHandler } from './infrastructure/messaging/linear-ticket-issue.handlers.js';
+import { LinearIssueTaskHandler, LinearTicketOpenedHandler, linearIssueTaskKeyOf } from './infrastructure/messaging/linear-ticket-issue.handlers.js';
+import { LinearCommentTaskHandler, LinearMessageEventsHandler } from './infrastructure/messaging/linear-ticket-comment.handlers.js';
+import { PostLinearComment } from './application/post-linear-comment.js';
+import type { LinearComments } from './application/ports/linear-comments.js';
+import type { LinearPanelLinks } from './application/ports/linear-ticket-source.js';
+import type { LinearCommentLinkRepository } from './domain/linear-comment-link.repository.js';
+import { LinearCommentLinkSchema } from './infrastructure/persistence/linear-comment-link.schema.js';
+import type { LinearCommentLinkDoc } from './infrastructure/persistence/linear-comment-link.schema.js';
+import { MongoLinearCommentLinkRepository } from './infrastructure/persistence/mongo-linear-comment-link.repository.js';
 import { LinearTicketIssueSchema } from './infrastructure/persistence/linear-ticket-issue.schema.js';
 import type { LinearTicketIssueDoc } from './infrastructure/persistence/linear-ticket-issue.schema.js';
 import { MongoLinearTicketIssueRepository } from './infrastructure/persistence/mongo-linear-ticket-issue.repository.js';
@@ -97,6 +106,8 @@ import { MongoLinearConnectionRepository } from './infrastructure/persistence/mo
 import {
   LINEAR_ACCESS_TOKENS,
   LINEAR_AUTHORIZER,
+  LINEAR_COMMENT_LINK_REPOSITORY,
+  LINEAR_COMMENT_TASKS,
   LINEAR_CONNECTION_ATTEMPTS,
   LINEAR_CONNECTION_DEPS,
   LINEAR_CONNECTION_REPOSITORY,
@@ -104,6 +115,7 @@ import {
   LINEAR_ISSUE_TASKS,
   LINEAR_ISSUES,
   LINEAR_LOOKUPS_DEPS,
+  LINEAR_MESSAGE_EVENTS,
   LINEAR_PRODUCT_LINK_DEPS,
   LINEAR_PRODUCT_LINK_REPOSITORY,
   LINEAR_TICKET_ACCESS,
@@ -121,7 +133,7 @@ class LinearEventRegistration implements OnModuleInit {
   }
 }
 
-/** Registers the consumer of new tickets and the handler of the issue tasks before the dispatcher and the scheduler start. */
+/** Registers the consumers of new tickets and new messages and the handlers of their tasks before the dispatcher and the scheduler start. */
 @Injectable()
 class LinearHandlerRegistration implements OnModuleInit {
   constructor(
@@ -129,11 +141,15 @@ class LinearHandlerRegistration implements OnModuleInit {
     @Inject(SCHEDULED_TASK_HANDLER_REGISTRY) private readonly tasks: ScheduledTaskHandlerRegistry,
     @Inject(LINEAR_TICKET_OPENED_EVENTS) private readonly ticketOpened: LinearTicketOpenedHandler,
     @Inject(LINEAR_ISSUE_TASKS) private readonly issueTasks: LinearIssueTaskHandler,
+    @Inject(LINEAR_MESSAGE_EVENTS) private readonly messageEvents: LinearMessageEventsHandler,
+    @Inject(LINEAR_COMMENT_TASKS) private readonly commentTasks: LinearCommentTaskHandler,
   ) {}
 
   onModuleInit(): void {
     this.events.register(this.ticketOpened);
     this.tasks.register(this.issueTasks);
+    this.events.register(this.messageEvents);
+    this.tasks.register(this.commentTasks);
   }
 }
 
@@ -142,7 +158,8 @@ class LinearHandlerRegistration implements OnModuleInit {
  * installation's Linear app (`LINEAR_OAUTH_*`, `linear.config.ts`). Without the app the routes answer `LINEAR_NOT_CONFIGURED`. The tokens are sealed and
  * server-only; `LINEAR_ACCESS_TOKENS` hands a valid access token to the later sync tasks, `LINEAR_DIRECTORY` reads the workspace's teams, projects and
  * workflow states (§6), and `LINEAR_PRODUCT_LINK_REPOSITORY` holds each product's link (§1, §3, §4, §6). §2: each new ticket of a linked product gets its
- * issue through the scheduler (`linear.create-ticket-issue`), held in `LINEAR_TICKET_ISSUE_REPOSITORY`.
+ * issue through the scheduler (`linear.create-ticket-issue`), held in `LINEAR_TICKET_ISSUE_REPOSITORY`. §4: each new message of a ticket with an issue, of the
+ * kinds its product sends, becomes one comment of the issue through the scheduler (`linear.post-ticket-comment`), paired in `LINEAR_COMMENT_LINK_REPOSITORY`.
  */
 @Module({
   imports: [
@@ -239,53 +256,30 @@ class LinearHandlerRegistration implements OnModuleInit {
     },
     { provide: LINEAR_ISSUES, useFactory: (config: ConfigType<typeof linearConfig>) => new LinearGraphqlIssues(config), inject: [linearConfig.KEY] },
     {
+      provide: TicketingLinearTicketSource,
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, attachments: AttachmentRepository, contacts: ContactRepository, products: ProductRepository, agents: AgentDirectory) =>
+        new TicketingLinearTicketSource({ tickets, messages, attachments, products, texts: new StoreTicketTexts({ tickets, contacts }), agents }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, CONTACT_REPOSITORY, PRODUCT_REPOSITORY, TICKET_AGENT_DIRECTORY],
+    },
+    {
+      provide: ConfiguredLinearPanelLinks,
+      useFactory: (tenantRepository: TenantRepository, config: ConfigType<typeof linearConfig>, tenancy: ConfigType<typeof tenancyConfig>) =>
+        new ConfiguredLinearPanelLinks({ tenancy, panelUrl: config.panelUrl, tenants: tenantRepository }),
+      inject: [TENANT_REPOSITORY, linearConfig.KEY, tenancyConfig.KEY],
+    },
+    {
       provide: OpenLinearIssue,
       useFactory: (
         accessTokens: LinearAccessTokens,
         links: LinearProductLinkRepository,
         ticketIssues: LinearTicketIssueRepository,
         issues: LinearIssues,
-        tickets: TicketRepository,
-        messages: MessageRepository,
-        attachments: AttachmentRepository,
-        contacts: ContactRepository,
-        products: ProductRepository,
-        tenantRepository: TenantRepository,
-        config: ConfigType<typeof linearConfig>,
-        tenancy: ConfigType<typeof tenancyConfig>,
+        tickets: TicketingLinearTicketSource,
+        panel: LinearPanelLinks,
         clock: Clock,
         contexts: DomainContextFactory,
-        agents: AgentDirectory,
-      ) =>
-        new OpenLinearIssue({
-          accessTokens,
-          links,
-          ticketIssues,
-          issues,
-          tickets: new TicketingLinearTicketSource({ tickets, messages, attachments, products, texts: new StoreTicketTexts({ tickets, contacts }), agents }),
-          panel: new ConfiguredLinearPanelLinks({ tenancy, panelUrl: config.panelUrl, tenants: tenantRepository }),
-          clock,
-          contexts,
-          newIssueId: randomUUID,
-          logger: new NestAppLogger(OpenLinearIssue.name),
-        }),
-      inject: [
-        LINEAR_ACCESS_TOKENS,
-        LINEAR_PRODUCT_LINK_REPOSITORY,
-        LINEAR_TICKET_ISSUE_REPOSITORY,
-        LINEAR_ISSUES,
-        TICKET_REPOSITORY,
-        MESSAGE_REPOSITORY,
-        ATTACHMENT_REPOSITORY,
-        CONTACT_REPOSITORY,
-        PRODUCT_REPOSITORY,
-        TENANT_REPOSITORY,
-        linearConfig.KEY,
-        tenancyConfig.KEY,
-        CLOCK,
-        DOMAIN_CONTEXT_FACTORY,
-        TICKET_AGENT_DIRECTORY,
-      ],
+      ) => new OpenLinearIssue({ accessTokens, links, ticketIssues, issues, tickets, panel, clock, contexts, newIssueId: randomUUID, logger: new NestAppLogger(OpenLinearIssue.name) }),
+      inject: [LINEAR_ACCESS_TOKENS, LINEAR_PRODUCT_LINK_REPOSITORY, LINEAR_TICKET_ISSUE_REPOSITORY, LINEAR_ISSUES, TicketingLinearTicketSource, ConfiguredLinearPanelLinks, CLOCK, DOMAIN_CONTEXT_FACTORY],
     },
     {
       provide: LINEAR_TICKET_OPENED_EVENTS,
@@ -303,6 +297,53 @@ class LinearHandlerRegistration implements OnModuleInit {
       provide: LINEAR_ISSUE_TASKS,
       useFactory: (open: OpenLinearIssue, clock: Clock) => new LinearIssueTaskHandler({ open, clock, logger: new NestAppLogger(LinearIssueTaskHandler.name) }),
       inject: [OpenLinearIssue, CLOCK],
+    },
+    {
+      provide: LINEAR_COMMENT_LINK_REPOSITORY,
+      useFactory: (models: TenantModels, tenants: TenantContext, writer: AggregateWriter) =>
+        new MongoLinearCommentLinkRepository(new TenantScopedCollection(models.model<LinearCommentLinkDoc>('LinearCommentLink', LinearCommentLinkSchema), tenants), writer),
+      inject: [TENANT_MODELS, TENANT_CONTEXT, AGGREGATE_WRITER],
+    },
+    {
+      provide: PostLinearComment,
+      useFactory: (
+        accessTokens: LinearAccessTokens,
+        links: LinearProductLinkRepository,
+        ticketIssues: LinearTicketIssueRepository,
+        commentLinks: LinearCommentLinkRepository,
+        messages: TicketingLinearTicketSource,
+        panel: LinearPanelLinks,
+        comments: LinearComments,
+        lookup: ScheduledTaskLookup,
+        clock: Clock,
+        contexts: DomainContextFactory,
+      ) =>
+        new PostLinearComment({
+          accessTokens,
+          links,
+          ticketIssues,
+          commentLinks,
+          messages,
+          panel,
+          comments,
+          issueInProgress: (ticketId) => lookup.isHeld(linearIssueTaskKeyOf(ticketId)),
+          clock,
+          contexts,
+          newCommentId: randomUUID,
+          logger: new NestAppLogger(PostLinearComment.name),
+        }),
+      inject: [LINEAR_ACCESS_TOKENS, LINEAR_PRODUCT_LINK_REPOSITORY, LINEAR_TICKET_ISSUE_REPOSITORY, LINEAR_COMMENT_LINK_REPOSITORY, TicketingLinearTicketSource, ConfiguredLinearPanelLinks, LINEAR_ISSUES, SCHEDULED_TASK_LOOKUP, CLOCK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: LINEAR_MESSAGE_EVENTS,
+      useFactory: (scheduler: Scheduler, links: LinearProductLinkRepository, connections: LinearConnectionRepository, ticketIssues: LinearTicketIssueRepository, lookup: ScheduledTaskLookup) =>
+        new LinearMessageEventsHandler({ scheduler, links, connections, ticketIssues, issueInProgress: (ticketId) => lookup.isHeld(linearIssueTaskKeyOf(ticketId)) }),
+      inject: [SCHEDULER, LINEAR_PRODUCT_LINK_REPOSITORY, LINEAR_CONNECTION_REPOSITORY, LINEAR_TICKET_ISSUE_REPOSITORY, SCHEDULED_TASK_LOOKUP],
+    },
+    {
+      provide: LINEAR_COMMENT_TASKS,
+      useFactory: (post: PostLinearComment, clock: Clock) => new LinearCommentTaskHandler({ post, clock, logger: new NestAppLogger(LinearCommentTaskHandler.name) }),
+      inject: [PostLinearComment, CLOCK],
     },
   ],
   exports: [LINEAR_ACCESS_TOKENS, LINEAR_DIRECTORY, LINEAR_PRODUCT_LINK_REPOSITORY],

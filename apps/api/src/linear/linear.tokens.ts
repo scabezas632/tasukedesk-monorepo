@@ -18,3 +18,7 @@ export const LINEAR_TICKET_OPENED_EVENTS = Symbol('LinearTicketOpenedHandler');
 export const LINEAR_ISSUE_TASKS = Symbol('LinearIssueTaskHandler');
 /** `LinearTicketAccess`: who may read a ticket's Linear issue and ask for one, decided by the ticketing context. */
 export const LINEAR_TICKET_ACCESS = Symbol('LinearTicketAccess');
+/** `LinearCommentLinkRepository`: which message each Linear comment is, both ways (`linear_comment_links`, ADR-0124 §4, §5). */
+export const LINEAR_COMMENT_LINK_REPOSITORY = Symbol('LinearCommentLinkRepository');
+export const LINEAR_MESSAGE_EVENTS = Symbol('LinearMessageEventsHandler');
+export const LINEAR_COMMENT_TASKS = Symbol('LinearCommentTaskHandler');
