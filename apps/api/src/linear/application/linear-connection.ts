@@ -142,7 +142,9 @@ export class CompleteLinearConnection {
       return this.failed(new LinearConnectionFailedError('NO_REFRESH_TOKEN'));
     }
 
-    let kept = false;
+    // The fresh grant stays at Linear: kept by Tasuke (committed), or refused for a workspace another organization holds (revoking it could revoke
+    // that organization's grant: same app, same workspace). Any other exit revokes it.
+    let grantMustStay = false;
     try {
       const read = await authorizer.readWorkspace(accessToken, clock.now());
       if (read.kind === 'UNAVAILABLE') return this.failed(new LinearUnavailableError(read.retryAt));
@@ -157,9 +159,10 @@ export class CompleteLinearConnection {
       const created = LinearConnection.connect({ workspace: read.workspace, appActorId: read.appActorId, tokens }, ctx);
       if (created.isErr()) return this.failed(created.unwrapErr());
       const connection = created.unwrap();
+      // A pre-check only, to refuse before anything is written or a previous token opened; `record` below decides again inside the unit of work.
       const owner = await this.deps.workspaces.tenantOf(connection.workspace.id);
       if (owner.isSome() && owner.unwrap() !== ctx.tenantId) {
-        kept = true; // never revoked: see above
+        grantMustStay = true;
         return this.failed(new LinearWorkspaceTakenError());
       }
 
@@ -181,17 +184,17 @@ export class CompleteLinearConnection {
       });
       if (committed.isErr()) {
         const error = committed.unwrapErr();
-        if (error instanceof LinearWorkspaceTakenError) kept = true; // never revoked: see above
+        if (error instanceof LinearWorkspaceTakenError) grantMustStay = true;
         return this.failed(error);
       }
-      kept = true;
+      grantMustStay = true;
 
       if (previous !== undefined && previousTokens !== undefined && previous.workspace.id !== connection.workspace.id) {
         if (!(await revokeAll(authorizer, previousTokens))) this.deps.logger.warn('linear_grant_not_revoked', { connectionId: previous.id });
       }
       return Ok(viewOf(connection));
     } finally {
-      if (!kept) await revokeAll(authorizer, { refreshToken, accessToken });
+      if (!grantMustStay) await revokeAll(authorizer, { refreshToken, accessToken });
     }
   }
 

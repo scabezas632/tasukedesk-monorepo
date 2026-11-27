@@ -9,6 +9,8 @@ import type { LinearWebhookDeliveries, LinearWebhookDeliveryRecord } from '../..
 import { linearWebhookEventSchema } from '../webhooks/linear-webhook.schemas.js';
 
 export const LINEAR_WEBHOOK_DELIVERIES_COLLECTION = 'linear_webhook_deliveries';
+/** The Mongoose model name of the collection, one spelling for its registration and its lookup. */
+export const LINEAR_WEBHOOK_DELIVERY_MODEL = 'LinearWebhookDelivery';
 
 /** One delivery of a Linear webhook (ADR-0124 §7): its ids, and its event until it is processed (`$unset` then). Never the raw body or its signature. */
 export interface LinearWebhookDeliveryDoc {

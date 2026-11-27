@@ -67,13 +67,13 @@ import { LinearTicketIssueController } from './infrastructure/http/linear-ticket
 import { LinearWebhooksController } from './infrastructure/http/linear-webhooks.controller.js';
 import { AcceptLinearWebhook } from './application/accept-linear-webhook.js';
 import type { LinearWebhookDeliveries } from './application/ports/linear-webhook-deliveries.js';
-import { LinearWebhookDeliverySchema, MongoLinearWebhookDeliveries } from './infrastructure/persistence/mongo-linear-webhook-deliveries.js';
+import { LINEAR_WEBHOOK_DELIVERY_MODEL, LinearWebhookDeliverySchema, MongoLinearWebhookDeliveries } from './infrastructure/persistence/mongo-linear-webhook-deliveries.js';
 import type { LinearWebhookDeliveryDoc } from './infrastructure/persistence/mongo-linear-webhook-deliveries.js';
 import { LinearWebhookGate } from './infrastructure/webhooks/linear-webhook-gate.js';
 import { LinearAppRevokedHandler, LinearCommentChangeHandler, LinearIssueChangeHandler } from './application/linear-webhook-handlers.js';
 import type { LinearWebhookDebug } from './application/linear-webhook-handlers.js';
 import { LinearWebhookRouter } from './application/linear-webhook-router.js';
-import { LinearWebhookTaskHandler } from './infrastructure/messaging/linear-webhook.handlers.js';
+import { LinearWebhookTaskHandler } from './infrastructure/messaging/linear-webhook-task.handler.js';
 import { TicketingLinearTicketAccess } from './infrastructure/ticketing-linear-ticket-access.js';
 import { GetTicket } from '../ticketing/application/get-ticket.js';
 import type { LinearIssues } from './application/ports/linear-issues.js';
@@ -114,7 +114,7 @@ import type { LinearConnectionDoc } from './infrastructure/persistence/linear-co
 import { LinearConnectionAttemptSchema, MongoLinearConnectionAttemptStore } from './infrastructure/persistence/mongo-linear-connection-attempt.store.js';
 import type { LinearConnectionAttemptDoc } from './infrastructure/persistence/mongo-linear-connection-attempt.store.js';
 import { MongoLinearConnectionRepository } from './infrastructure/persistence/mongo-linear-connection.repository.js';
-import { LinearWorkspaceTenantSchema, MongoLinearWorkspaceTenants } from './infrastructure/persistence/mongo-linear-workspace-tenants.js';
+import { LINEAR_WORKSPACE_TENANT_MODEL, LinearWorkspaceTenantSchema, MongoLinearWorkspaceTenants } from './infrastructure/persistence/mongo-linear-workspace-tenants.js';
 import type { LinearWorkspaceTenantDoc } from './infrastructure/persistence/mongo-linear-workspace-tenants.js';
 import type { LinearWorkspaceTenants } from './application/ports/linear-workspace-tenants.js';
 import {
@@ -224,7 +224,7 @@ class LinearHandlerRegistration implements OnModuleInit {
       // ADR-0124 §7: asked before any tenant is known, so in the global directory's database (ADR-0030 §3), never behind the tenant chokepoint.
       provide: LINEAR_WORKSPACE_TENANTS,
       useFactory: (directory: Connection, tenants: TenantContext): LinearWorkspaceTenants =>
-        new MongoLinearWorkspaceTenants(directory.models['LinearWorkspaceTenant'] ?? directory.model<LinearWorkspaceTenantDoc>('LinearWorkspaceTenant', LinearWorkspaceTenantSchema), tenants),
+        new MongoLinearWorkspaceTenants(directory.models[LINEAR_WORKSPACE_TENANT_MODEL] ?? directory.model<LinearWorkspaceTenantDoc>(LINEAR_WORKSPACE_TENANT_MODEL, LinearWorkspaceTenantSchema), tenants),
       inject: [DIRECTORY_CONNECTION, TENANT_CONTEXT],
     },
     { provide: LINEAR_AUTHORIZER, useFactory: (config: ConfigType<typeof linearConfig>) => new LinearOAuthClient(config), inject: [linearConfig.KEY] },
@@ -378,7 +378,7 @@ class LinearHandlerRegistration implements OnModuleInit {
     {
       provide: LINEAR_WEBHOOK_DELIVERIES,
       useFactory: (models: TenantModels, tenants: TenantContext): LinearWebhookDeliveries =>
-        new MongoLinearWebhookDeliveries(new TenantScopedCollection(models.model<LinearWebhookDeliveryDoc>('LinearWebhookDelivery', LinearWebhookDeliverySchema), tenants)),
+        new MongoLinearWebhookDeliveries(new TenantScopedCollection(models.model<LinearWebhookDeliveryDoc>(LINEAR_WEBHOOK_DELIVERY_MODEL, LinearWebhookDeliverySchema), tenants)),
       inject: [TENANT_MODELS, TENANT_CONTEXT],
     },
     {

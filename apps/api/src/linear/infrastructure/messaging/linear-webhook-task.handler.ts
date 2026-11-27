@@ -5,7 +5,7 @@ import { TaskOutcome } from '../../../shared/application/scheduled-task-handler.
 import type { RetryPolicy, ScheduledTaskHandler, ScheduledTaskRun } from '../../../shared/application/scheduled-task-handler.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
 import { PROCESS_LINEAR_WEBHOOK_TASK } from '../../application/accept-linear-webhook.js';
-import type { LinearWebhookHandler } from '../../application/linear-webhook-router.js';
+import type { LinearWebhookDispatcher } from '../../application/linear-webhook-router.js';
 import type { LinearWebhookDeliveries } from '../../application/ports/linear-webhook-deliveries.js';
 
 /** The delivery id only: the event is read from the inbox when the task runs (golden rule 7: no text in a task). */
@@ -16,7 +16,7 @@ export const LINEAR_WEBHOOK_RETRY: RetryPolicy = { maxAttempts: 6, delaysMs: [30
 
 export interface LinearWebhookTaskHandlerDeps {
   readonly deliveries: LinearWebhookDeliveries;
-  readonly router: LinearWebhookHandler;
+  readonly router: LinearWebhookDispatcher;
   readonly clock: Clock;
   readonly logger: AppLogger;
 }

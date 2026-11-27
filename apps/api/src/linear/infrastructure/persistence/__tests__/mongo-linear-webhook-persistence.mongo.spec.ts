@@ -5,10 +5,10 @@ import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { scoped, testTenants } from '../../../../../test/support/tenant.js';
 import { MongoTransactionRunner } from '../../../../shared/infrastructure/persistence/mongo-transaction-runner.js';
 import { Err, Ok } from '../../../../shared/kernel/result.js';
-import { LINEAR_WORKSPACE_TENANTS_COLLECTION, LinearWorkspaceTenantSchema, MongoLinearWorkspaceTenants } from '../mongo-linear-workspace-tenants.js';
+import { LINEAR_WORKSPACE_TENANT_MODEL, LINEAR_WORKSPACE_TENANTS_COLLECTION, LinearWorkspaceTenantSchema, MongoLinearWorkspaceTenants } from '../mongo-linear-workspace-tenants.js';
 import type { LinearWorkspaceTenantDoc } from '../mongo-linear-workspace-tenants.js';
 import { LINEAR_WEBHOOK_DELIVERY_RETENTION_SECONDS } from '../../../application/ports/linear-webhook-deliveries.js';
-import { LINEAR_WEBHOOK_DELIVERIES_COLLECTION, LinearWebhookDeliverySchema, MongoLinearWebhookDeliveries } from '../mongo-linear-webhook-deliveries.js';
+import { LINEAR_WEBHOOK_DELIVERIES_COLLECTION, LINEAR_WEBHOOK_DELIVERY_MODEL, LinearWebhookDeliverySchema, MongoLinearWebhookDeliveries } from '../mongo-linear-webhook-deliveries.js';
 import type { LinearWebhookDeliveryDoc } from '../mongo-linear-webhook-deliveries.js';
 import { linearWebhookDeliveriesContract } from './linear-webhook-deliveries.contract.js';
 import { linearWorkspaceTenantsContract } from './linear-workspace-tenants.contract.js';
@@ -25,10 +25,10 @@ describe('Mongo Linear webhook persistence', () => {
 
   beforeAll(async () => {
     db = await openTestDatabase();
-    workspaceTenants = db.connection.model<LinearWorkspaceTenantDoc>('LinearWorkspaceTenant', LinearWorkspaceTenantSchema);
+    workspaceTenants = db.connection.model<LinearWorkspaceTenantDoc>(LINEAR_WORKSPACE_TENANT_MODEL, LinearWorkspaceTenantSchema);
     await workspaceTenants.init();
     workspaces = new MongoLinearWorkspaceTenants(workspaceTenants, testTenants);
-    deliveryDocs = db.connection.model<LinearWebhookDeliveryDoc>('LinearWebhookDelivery', LinearWebhookDeliverySchema);
+    deliveryDocs = db.connection.model<LinearWebhookDeliveryDoc>(LINEAR_WEBHOOK_DELIVERY_MODEL, LinearWebhookDeliverySchema);
     await deliveryDocs.init();
     deliveries = new MongoLinearWebhookDeliveries(scoped(deliveryDocs));
   });

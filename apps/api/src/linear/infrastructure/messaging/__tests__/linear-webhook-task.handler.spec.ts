@@ -7,8 +7,8 @@ import { PermanentHandlerError } from '../../../../shared/application/permanent-
 import type { ScheduledTaskRun } from '../../../../shared/application/scheduled-task-handler.js';
 import { PROCESS_LINEAR_WEBHOOK_TASK } from '../../../application/accept-linear-webhook.js';
 import type { LinearWebhookEvent } from '../../../application/linear-webhook-events.js';
-import type { LinearWebhookContext, LinearWebhookHandler, LinearWebhookOutcome } from '../../../application/linear-webhook-router.js';
-import { LINEAR_WEBHOOK_RETRY, LinearWebhookTaskHandler } from '../linear-webhook.handlers.js';
+import type { LinearWebhookContext, LinearWebhookDispatcher, LinearWebhookOutcome } from '../../../application/linear-webhook-router.js';
+import { LINEAR_WEBHOOK_RETRY, LinearWebhookTaskHandler } from '../linear-webhook-task.handler.js';
 
 const DELIVERY = '3f1e4d2c-6b7a-4c8d-9e0f-1a2b3c4d5e6f';
 const AT = new Date('2026-11-27T12:00:00.000Z');
@@ -23,7 +23,7 @@ describe('LinearWebhookTaskHandler', () => {
   let handler: LinearWebhookTaskHandler;
 
   const run = (payload: Record<string, unknown> = { deliveryId: DELIVERY }): ScheduledTaskRun => ({ id: 'task-1', type: PROCESS_LINEAR_WEBHOOK_TASK, tenantId: TEST_TENANT_ID, payload, attempt: 1, runAt: AT });
-  const router: LinearWebhookHandler = {
+  const router: LinearWebhookDispatcher = {
     route: (event, ctx) => {
       routed.push({ event, ctx });
       return Promise.resolve(outcome);

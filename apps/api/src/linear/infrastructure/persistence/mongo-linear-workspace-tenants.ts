@@ -10,6 +10,8 @@ import { TenantId } from '../../../shared/kernel/tenant-id.js';
 import type { LinearWorkspaceRecording, LinearWorkspaceTenants } from '../../application/ports/linear-workspace-tenants.js';
 
 export const LINEAR_WORKSPACE_TENANTS_COLLECTION = 'linear_workspace_tenants';
+/** The Mongoose model name of the collection, one spelling for its registration and its lookup. */
+export const LINEAR_WORKSPACE_TENANT_MODEL = 'LinearWorkspaceTenant';
 
 /** One Linear workspace and the organization connected to it: ids only. The key is the workspace (Linear's organization id), so it has one owner. */
 export interface LinearWorkspaceTenantDoc {

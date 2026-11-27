@@ -3,9 +3,8 @@ import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { LinearConnectionRepository } from '../domain/linear-connection.repository.js';
 import type { LinearAppRevoked, LinearCommentChange, LinearIssueChange } from './linear-webhook-events.js';
+import { LINEAR_WEBHOOK_DONE as DONE } from './linear-webhook-router.js';
 import type { LinearWebhookContext, LinearWebhookKindHandler, LinearWebhookOutcome } from './linear-webhook-router.js';
-
-const DONE: LinearWebhookOutcome = { kind: 'DONE' };
 
 export interface LinearAppRevokedHandlerDeps {
   readonly connections: Pick<LinearConnectionRepository, 'find' | 'save'>;

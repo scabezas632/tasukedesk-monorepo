@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { LinearWebhookEvent } from '../linear-webhook-events.js';
 import { LinearWebhookRouter } from '../linear-webhook-router.js';
-import type { LinearWebhookContext, LinearWebhookHandler, LinearWebhookKindHandler } from '../linear-webhook-router.js';
+import type { LinearWebhookContext, LinearWebhookDispatcher, LinearWebhookKindHandler } from '../linear-webhook-router.js';
 
 const ctx: LinearWebhookContext = { tenantId: TEST_TENANT_ID, deliveryId: '3f1e4d2c-6b7a-4c8d-9e0f-1a2b3c4d5e6f', workspaceId: 'org-1' };
 const ISSUE: LinearWebhookEvent = { kind: 'ISSUE', action: 'update', issueId: 'i1', teamId: 't1', stateId: 's1', stateType: 'started' };
@@ -25,7 +25,7 @@ describe('LinearWebhookRouter', () => {
   it('hands each event to the handler of its kind, with the delivery it came in', async () => {
     const issues = recording('ISSUE');
     const comments = recording('COMMENT');
-    const router: LinearWebhookHandler = new LinearWebhookRouter([issues, comments]);
+    const router: LinearWebhookDispatcher = new LinearWebhookRouter([issues, comments]);
 
     expect(await router.route(ISSUE, ctx)).toEqual({ kind: 'DONE' });
 

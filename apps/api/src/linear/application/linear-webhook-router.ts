@@ -12,8 +12,8 @@ export interface LinearWebhookContext {
 /** `DONE`: nothing is left to do (also when nothing was to be done). `RETRY`: try again later (at `at` when known); the scheduler bounds the attempts. */
 export type LinearWebhookOutcome = { readonly kind: 'DONE' } | { readonly kind: 'RETRY'; readonly at?: Date };
 
-/** The work of one accepted delivery (ADR-0124 §7). */
-export interface LinearWebhookHandler {
+/** Hands the event of one accepted delivery to the work of its kind (ADR-0124 §7): what the task handler calls; `LinearWebhookRouter` implements it. */
+export interface LinearWebhookDispatcher {
   route(event: LinearWebhookEvent, ctx: LinearWebhookContext): Promise<LinearWebhookOutcome>;
 }
 
@@ -26,10 +26,11 @@ export interface LinearWebhookKindHandler<K extends LinearWebhookKind> {
 /** Any one of them, whatever its kind. */
 export type AnyLinearWebhookKindHandler = { [K in LinearWebhookKind]: LinearWebhookKindHandler<K> }[LinearWebhookKind];
 
-const DONE: LinearWebhookOutcome = { kind: 'DONE' };
+/** The one `DONE` outcome, shared by the router and the handlers of each kind. */
+export const LINEAR_WEBHOOK_DONE: LinearWebhookOutcome = { kind: 'DONE' };
 
 /** Routes an event to the one handler of its kind; a kind without a handler is done. Two handlers of one kind are a wiring bug, refused at once. */
-export class LinearWebhookRouter implements LinearWebhookHandler {
+export class LinearWebhookRouter implements LinearWebhookDispatcher {
   private readonly handlers = new Map<LinearWebhookKind, AnyLinearWebhookKindHandler>();
 
   constructor(handlers: readonly AnyLinearWebhookKindHandler[]) {
@@ -41,7 +42,7 @@ export class LinearWebhookRouter implements LinearWebhookHandler {
 
   async route(event: LinearWebhookEvent, ctx: LinearWebhookContext): Promise<LinearWebhookOutcome> {
     const handler = this.handlers.get(event.kind);
-    if (handler === undefined) return DONE;
+    if (handler === undefined) return LINEAR_WEBHOOK_DONE;
     // The map holds each handler under its own kind, so the event is of the handler's kind.
     return handler.handle(event as never, ctx);
   }
