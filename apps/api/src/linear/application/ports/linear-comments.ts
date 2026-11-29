@@ -12,8 +12,11 @@ export interface LinearCommentInput {
   readonly issueId: string;
   /** Markdown. */
   readonly body: string;
-  /** The display name of the message's author (never an address): Linear shows it as «<name> (via <app>)». */
-  readonly createAsUser: string;
+  /**
+   * The display name of the message's author (never an address): Linear shows it as «<name> (via <app>)». Left out for what the app says itself (the notice
+   * of a refused comment, ADR-0124 §3).
+   */
+  readonly createAsUser?: string;
 }
 
 /**

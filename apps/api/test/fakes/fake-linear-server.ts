@@ -74,6 +74,14 @@ export interface FakeLinearComment {
   readonly createAsUser: string | undefined;
 }
 
+/** A user of the workspace: `active` false for a suspended or disabled account, which Linear leaves out of `users` by default. */
+export interface FakeLinearUser {
+  readonly id: string;
+  readonly email: string;
+  readonly app: boolean;
+  readonly active: boolean;
+}
+
 interface GraphqlRequest {
   readonly query?: string;
   readonly variables?: {
@@ -118,6 +126,8 @@ export class FakeLinear {
   readonly attachments: FakeLinearAttachment[] = [];
   /** While set, the next `issueCreate` creates the issue and then answers this status instead (Linear's answer lost on the way back). */
   loseNextIssueCreateAnswer: number | undefined;
+  /** The users of the workspace. */
+  users: FakeLinearUser[] = [];
   /** The comments created, in order. */
   readonly comments: FakeLinearComment[] = [];
   /** While set, the next `commentCreate` creates the comment and then answers this status instead (Linear's answer lost on the way back). */
@@ -238,6 +248,8 @@ export class FakeLinear {
         return { data: { comments: { nodes: this.comments.filter((candidate) => candidate.id === variables.id).map(({ id }) => ({ id })) } } };
       case 'TasukeCommentCreate':
         return this.createComment(variables.input ?? {});
+      case 'TasukeUserById':
+        return { data: { users: { nodes: this.users.filter((user) => user.active && user.id === variables.id).map(({ id, email, app }) => ({ id, email, app })) } } };
       default:
         return { data: { viewer: { id: this.appActorId }, organization: this.workspace } };
     }

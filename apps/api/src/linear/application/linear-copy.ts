@@ -14,4 +14,12 @@ export const LINEAR_COPY = {
   agent: 'Agente',
   /** ADR-0087 §9: an inline image of a panel message reads as its label, never the image (the words the Slack mirror uses). */
   image: (alt: string): string => `[imagen: ${alt}]`,
+  /** ADR-0124 §3: what a comment of Linear says in the ticket where it had an image or a file uploaded to Linear, which is never brought in (golden rule 7). */
+  droppedImage: (name: string): string => `[imagen de Linear no importada: ${name}]`,
+  droppedFile: (name: string): string => `[archivo de Linear no importado: ${name}]`,
+  truncatedComment: '[comentario recortado]',
+  emptyComment: '[comentario de Linear sin texto]',
+  /** ADR-0124 §3: the notice Tasuke leaves on the issue, by the app, for a comment that did not enter the ticket. */
+  refusedUnmapped: 'Este comentario no llegó a Tasuke Desk: su autor no tiene una cuenta de agente activa con este correo.',
+  refusedNotAllowed: 'Este comentario no llegó a Tasuke Desk: su autor no puede escribir en este ticket, o el ticket ya no admite mensajes.',
 } as const;

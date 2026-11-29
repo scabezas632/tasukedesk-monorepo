@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { LinearCommentInput, LinearCommentRef, LinearComments } from '../application/ports/linear-comments.js';
 import type { LinearCall, LinearIssueInput, LinearIssueRef, LinearIssues, LinearLinkInput } from '../application/ports/linear-issues.js';
+import type { LinearUserRef, LinearUsers } from '../application/ports/linear-users.js';
 import { isAuthenticationRefused, isRateLimited, retryAfterOf } from './linear-oauth.client.js';
 import type { LinearEndpoints } from './linear.config.js';
 
@@ -24,12 +25,16 @@ const TIMEOUT_MS = 10_000;
  *   `commentCreate(input:)` answers `CommentPayload { success, comment: Comment! }`.
  * - `Query.comments(first, includeArchived, filter: CommentFilter)`, `CommentFilter.id: IDComparator { eq }`: an empty page for an id Linear does not have,
  *   where `Query.comment(id)` «returns an error if no accessible comment matches».
+ * - ADR-0124 §3 (2026-11-29, same master): `Query.users(first, filter: UserFilter, includeDisabled)`, `UserFilter.id: IDComparator { eq }`, disabled and
+ *   suspended accounts left out by default; `User { id: ID!, email: String! («The user's email address»), app: Boolean! («Whether this account represents an
+ *   installed application rather than a person») }`. `Query.user(id)` answers `User!`, an error for an unknown id, so the connection is filtered instead.
  */
 const ISSUE_FIELDS = 'id identifier url';
 const ISSUE_BY_ID_QUERY = `query TasukeIssueById($id: ID!) { issues(first: 1, includeArchived: true, filter: { id: { eq: $id } }) { nodes { ${ISSUE_FIELDS} } } }`;
 const ISSUE_CREATE_MUTATION = `mutation TasukeIssueCreate($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { ${ISSUE_FIELDS} } } }`;
 const COMMENT_BY_ID_QUERY = `query TasukeCommentById($id: ID!) { comments(first: 1, includeArchived: true, filter: { id: { eq: $id } }) { nodes { id } } }`;
 const COMMENT_CREATE_MUTATION = `mutation TasukeCommentCreate($input: CommentCreateInput!) { commentCreate(input: $input) { success comment { id } } }`;
+const USER_BY_ID_QUERY = `query TasukeUserById($id: ID!) { users(first: 1, filter: { id: { eq: $id } }) { nodes { id email app } } }`;
 const ATTACHMENT_CREATE_MUTATION = `mutation TasukeAttachmentCreate($input: AttachmentCreateInput!) { attachmentCreate(input: $input) { success } }`;
 
 const issueSchema = z.object({ id: z.string().min(1), identifier: z.string().min(1), url: z.url() });
@@ -38,6 +43,8 @@ const issueCreateSchema = z.object({ data: z.object({ issueCreate: z.object({ su
 const commentSchema = z.object({ id: z.string().regex(/^[A-Za-z0-9-]{1,64}$/) });
 const commentByIdSchema = z.object({ data: z.object({ comments: z.object({ nodes: z.array(commentSchema).max(1) }) }) });
 const commentCreateSchema = z.object({ data: z.object({ commentCreate: z.object({ success: z.literal(true), comment: commentSchema }) }) });
+const userSchema = z.object({ id: z.string().regex(/^[A-Za-z0-9-]{1,64}$/), email: z.string().min(1).max(320), app: z.boolean() });
+const userByIdSchema = z.object({ data: z.object({ users: z.object({ nodes: z.array(userSchema).max(1) }) }) });
 const attachmentCreateSchema = z.object({ data: z.object({ attachmentCreate: z.object({ success: z.literal(true) }) }) });
 /** A GraphQL `errors` member with at least one error: beside `data` too, the answer is not read as whole. */
 const withErrorsSchema = z.object({ errors: z.array(z.unknown()).min(1) });
@@ -51,7 +58,7 @@ const UNREADABLE: unique symbol = Symbol('unreadable');
  * `RATELIMITED` error is `RATE_LIMITED` (with `Retry-After`); a 5xx, a timeout, no answer or a 200 whose body cannot be read is `UNAVAILABLE`; a GraphQL
  * error (even beside data), `success: false` or a shape it does not read is `UNEXPECTED`. Nothing is logged: the requests carry a token and people's text.
  */
-export class LinearGraphqlIssues implements LinearIssues, LinearComments {
+export class LinearGraphqlIssues implements LinearIssues, LinearComments, LinearUsers {
   constructor(
     private readonly config: { readonly endpoints: Pick<LinearEndpoints, 'graphqlUrl'> },
     private readonly fetchImpl: typeof fetch = fetch,
@@ -84,8 +91,16 @@ export class LinearGraphqlIssues implements LinearIssues, LinearComments {
 
   async createComment(accessToken: string, input: LinearCommentInput, now: Date): Promise<LinearCall<LinearCommentRef>> {
     const { id, issueId, body, createAsUser } = input;
-    const answer = await this.call(accessToken, now, COMMENT_CREATE_MUTATION, { input: { id, issueId, body, createAsUser, doNotSubscribeToIssue: true } }, commentCreateSchema);
+    const credited = createAsUser === undefined ? {} : { createAsUser };
+    const answer = await this.call(accessToken, now, COMMENT_CREATE_MUTATION, { input: { id, issueId, body, ...credited, doNotSubscribeToIssue: true } }, commentCreateSchema);
     return answer.kind === 'OK' ? { kind: 'OK', value: { id: answer.value.data.commentCreate.comment.id } } : answer;
+  }
+
+  async findUser(accessToken: string, userId: string, now: Date): Promise<LinearCall<LinearUserRef | null>> {
+    const answer = await this.call(accessToken, now, USER_BY_ID_QUERY, { id: userId }, userByIdSchema);
+    if (answer.kind !== 'OK') return answer;
+    const [user] = answer.value.data.users.nodes;
+    return { kind: 'OK', value: user === undefined ? null : { id: user.id, email: user.email, app: user.app } };
   }
 
   private async call<S extends z.ZodType>(accessToken: string, now: Date, query: string, variables: Record<string, unknown>, schema: S): Promise<LinearCall<z.infer<S>>> {

@@ -47,6 +47,14 @@ describe('LinearGraphqlIssues: comments', () => {
     expect(linear.graphqlRequests[0]?.variables).toEqual({ input: { id: COMMENT_ID, issueId: ISSUE_ID, body: comment.body, createAsUser: 'Ada Lovelace', doNotSubscribeToIssue: true } });
   });
 
+  it('creates a comment of the app itself, credited to nobody, when no author is given (a notice of Tasuke, ADR-0124 §3)', async () => {
+    const { createAsUser: _, ...notice } = comment;
+
+    expect(await comments().createComment(token, notice, NOW)).toEqual({ kind: 'OK', value: { id: COMMENT_ID } });
+    expect(linear.graphqlRequests[0]?.variables).toEqual({ input: { id: COMMENT_ID, issueId: ISSUE_ID, body: comment.body, doNotSubscribeToIssue: true } });
+    expect(linear.comments[0]?.createAsUser).toBeUndefined();
+  });
+
   it('finds a comment by its id, and answers null for an id Linear does not have', async () => {
     await comments().createComment(token, comment, NOW);
 
