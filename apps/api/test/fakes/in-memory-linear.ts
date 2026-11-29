@@ -34,6 +34,8 @@ import { testTenants } from '../support/tenant.js';
 import { LINEAR_COMMENT_REFUSAL_AGGREGATE, LinearCommentRefusal } from '../../src/linear/domain/linear-comment-refusal.js';
 import type { LinearCommentRefusalSnapshot } from '../../src/linear/domain/linear-comment-refusal.js';
 import type { LinearCommentRefusalRepository } from '../../src/linear/domain/linear-comment-refusal.repository.js';
+import type { LinearUserRef, LinearUsers } from '../../src/linear/application/ports/linear-users.js';
+import type { LinearAgentActor, LinearAgentDirectory, LinearTicketWrite, LinearTicketWriter, LinearWriteRefusal } from '../../src/linear/application/ports/linear-ticket-writer.js';
 
 /** Same contract as the Mongo repository: one connection per organization, written and deleted conditionally on its version. */
 export class InMemoryLinearConnectionRepository implements LinearConnectionRepository {
@@ -595,5 +597,61 @@ export class InMemoryLinearWebhookDeliveries implements LinearWebhookDeliveries 
 
   private keyOf(deliveryId: string): string {
     return `${testTenants.current()}:${deliveryId}`;
+  }
+}
+
+/** The users of the workspace as the test says, by id; every call counted. */
+export class FakeLinearUsers implements LinearUsers {
+  readonly users = new Map<string, LinearUserRef>();
+  calls = 0;
+  /** An answer given instead of the fake's own, once. */
+  forced: LinearCall<LinearUserRef | null> | undefined;
+
+  findUser(_accessToken: string, userId: string): Promise<LinearCall<LinearUserRef | null>> {
+    this.calls += 1;
+    const forced = this.forced;
+    this.forced = undefined;
+    return Promise.resolve(forced ?? { kind: 'OK', value: this.users.get(userId) ?? null });
+  }
+}
+
+/** The active agents of the organization by e-mail, as the test says (lower case, as the identity context normalizes it). */
+export class FakeLinearAgentDirectory implements LinearAgentDirectory {
+  private readonly agents = new Map<string, LinearAgentActor>();
+  readonly asked: string[] = [];
+
+  with(email: string, actor: LinearAgentActor): this {
+    this.agents.set(email.trim().toLowerCase(), actor);
+    return this;
+  }
+
+  activeAgentByEmail(email: string): Promise<Option<LinearAgentActor>> {
+    this.asked.push(email);
+    const actor = this.agents.get(email.trim().toLowerCase());
+    return Promise.resolve(actor === undefined ? None : Some(actor));
+  }
+}
+
+/** The ticketing use cases as the test says: each write answered in order (a refusal, or a new message id), and recorded only when taken. */
+export class FakeLinearTicketWriter implements LinearTicketWriter {
+  readonly notes: LinearTicketWrite[] = [];
+  readonly replies: LinearTicketWrite[] = [];
+  /** Refusals answered instead of taking the write, once each, in order. */
+  readonly refuse: { note: LinearWriteRefusal[]; reply: LinearWriteRefusal[] } = { note: [], reply: [] };
+  private next = 0;
+
+  addInternalNote(write: LinearTicketWrite): Promise<Result<{ readonly messageId: string }, LinearWriteRefusal>> {
+    return this.take(write, this.notes, this.refuse.note.shift());
+  }
+
+  replyToCustomer(write: LinearTicketWrite): Promise<Result<{ readonly messageId: string }, LinearWriteRefusal>> {
+    return this.take(write, this.replies, this.refuse.reply.shift());
+  }
+
+  private take(write: LinearTicketWrite, into: LinearTicketWrite[], refusal: LinearWriteRefusal | undefined): Promise<Result<{ readonly messageId: string }, LinearWriteRefusal>> {
+    if (refusal !== undefined) return Promise.resolve(Err(refusal));
+    into.push(write);
+    this.next += 1;
+    return Promise.resolve(Ok({ messageId: `00000000-0000-7000-8000-${String(this.next).padStart(12, '0')}` }));
   }
 }
