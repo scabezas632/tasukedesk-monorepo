@@ -75,6 +75,20 @@ export function linearTicketIssueRepositoryContract(make: () => Promise<LinearTi
     expect((await world.events()).map((event) => event.type)).toEqual([LINEAR_ISSUE_CREATED]);
   });
 
+  it('finds a ticket\'s issue by the Linear issue, in any letter case, only in its organization, and answers None for an unknown one or no id', async () => {
+    const other = '4a3c2d1e-6f70-4b8c-9d0e-1f2a3b4c5d6e';
+    expectOk(await world.repository.save(reserved(TICKET_A)));
+    expectOk(await world.repository.save(expectOk(LinearTicketIssue.reserve({ ticketId: TICKET_B, productId: PRODUCT, linearIssueId: other, target: { workspaceId: 'org-1', teamId: 'team-1', projectId: null } }, ctx()))));
+
+    expect((await world.repository.findByLinearIssue(ISSUE_ID)).unwrap().ticketId).toBe(TICKET_A);
+    expect((await world.repository.findByLinearIssue(other.toUpperCase())).unwrap().ticketId).toBe(TICKET_B);
+    expect((await world.repository.findByLinearIssue('5b4d3e2f-7081-4c9d-8e1f-2a3b4c5d6e7f')).isNone()).toBe(true);
+    expect((await world.repository.findByLinearIssue('not an id!')).isNone()).toBe(true);
+    await inTenant(OTHER_TENANT_ID, async () => {
+      expect((await world.repository.findByLinearIssue(ISSUE_ID)).isNone()).toBe(true);
+    });
+  });
+
   it('keeps each ticket apart, and each organization apart', async () => {
     expectOk(await world.repository.save(reserved(TICKET_A)));
     expectOk(await world.repository.save(reserved(TICKET_B)));

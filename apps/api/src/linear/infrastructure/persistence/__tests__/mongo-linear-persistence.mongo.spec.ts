@@ -214,5 +214,30 @@ describe('Mongo Linear persistence (ADR-0124 §1)', () => {
       await expect(commentLinkRepository.findByMessage('00000000-0000-7000-8000-0000000000f3')).rejects.toThrow(/corrupt/);
       await expect(commentLinkRepository.findByMessage('00000000-0000-7000-8000-0000000000f4')).rejects.toThrow(/corrupt/);
     });
+
+    it('reads an imported pair whose comment id Linear chose (no UUID v4), and refuses one whose comment id is no Linear id or not in lower case', async () => {
+      await reset();
+      const now = new Date('2026-11-27T12:00:00.000Z');
+      const raw = (n: string, linearCommentId: string): Record<string, unknown> => ({
+        _id: toBinary(`00000000-0000-7000-8000-00000000c1f${n}`),
+        tenantId: toBinary(TEST_TENANT_ID),
+        version: 1,
+        ticketId: toBinary('00000000-0000-7000-8000-0000000000c1'),
+        productId: toBinary('00000000-0000-7000-8000-0000000000a1'),
+        messageId: toBinary(`00000000-0000-7000-8000-0000000000e${n}`),
+        visibility: 'INTERNAL',
+        origin: 'LINEAR',
+        linearIssueId: '3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d',
+        linearCommentId,
+        status: 'POSTED',
+        reservedAt: now,
+        postedAt: now,
+      });
+      await commentLinks.collection.insertMany([raw('1', '018f3a2b-7c4d-7e5f-8a6b-1c2d3e4f5a6b'), raw('2', 'not a linear id!'), raw('3', '018F3A2B-7C4D-7E5F-8A6B-1C2D3E4F5A6C')]);
+
+      expect((await commentLinkRepository.findByMessage('00000000-0000-7000-8000-0000000000e1')).unwrap().origin).toBe('LINEAR');
+      await expect(commentLinkRepository.findByMessage('00000000-0000-7000-8000-0000000000e2')).rejects.toThrow(/corrupt/);
+      await expect(commentLinkRepository.findByMessage('00000000-0000-7000-8000-0000000000e3')).rejects.toThrow(/corrupt/);
+    });
   });
 });

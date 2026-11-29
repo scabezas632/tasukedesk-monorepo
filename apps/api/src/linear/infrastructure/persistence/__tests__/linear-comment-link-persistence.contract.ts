@@ -6,7 +6,7 @@ import { contextOfCurrentTenant, inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } fro
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../../../shared/kernel/domain-event.js';
-import { LINEAR_COMMENT_POSTED, LinearCommentLink } from '../../../domain/linear-comment-link.js';
+import { LINEAR_COMMENT_IMPORTED, LINEAR_COMMENT_POSTED, LinearCommentLink } from '../../../domain/linear-comment-link.js';
 import type { LinearCommentLinkReservation } from '../../../domain/linear-comment-link.js';
 import type { LinearCommentLinkRepository } from '../../../domain/linear-comment-link.repository.js';
 
@@ -69,6 +69,17 @@ export function linearCommentLinkRepositoryContract(make: () => Promise<LinearCo
 
     expect((await byMessage()).toSnapshot()).toMatchObject({ status: 'POSTED', postedAt: clock.now(), version: 2 });
     expect((await world.events()).map((event) => event.type)).toEqual([LINEAR_COMMENT_POSTED]);
+  });
+
+  it('keeps a comment of Linear imported as a message, with an id Linear chose (any UUID, any case), found by that id in any case', async () => {
+    const linearId = '018F3A2B-7C4D-7E5F-8A6B-1C2D3E4F5A6B';
+    expectOk(await world.repository.save(expectOk(LinearCommentLink.imported({ ...base, messageId: MESSAGE_B, visibility: 'INTERNAL', linearCommentId: linearId, reason: 'NOTE' }, ctx()))));
+
+    const found = (await world.repository.findByLinearComment(linearId)).unwrap();
+    expect(found.toSnapshot()).toMatchObject({ messageId: MESSAGE_B, origin: 'LINEAR', status: 'POSTED', linearCommentId: linearId.toLowerCase() });
+    expect((await world.repository.findByLinearComment(linearId.toLowerCase())).isSome()).toBe(true);
+    expect((await byMessage(MESSAGE_B)).origin).toBe('LINEAR');
+    expect((await world.events()).map((event) => event.type)).toEqual([LINEAR_COMMENT_IMPORTED]);
   });
 
   it('refuses a second link of the same message, a second link of the same comment, and a write of a stale version', async () => {

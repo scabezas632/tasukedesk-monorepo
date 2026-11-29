@@ -53,5 +53,20 @@ export const linearEventSchemas = {
     linearIssueId: linearId,
     linearCommentId: linearId,
   }),
+  /**
+   * ADR-0124 §3, §5: a comment written in Linear on the ticket's issue entered the ticket once, as the message `messageId` of the agent its author was mapped to
+   * (the envelope's actor): an internal note (`NOTE`), a public reply through `ReplyToCustomer` (`REPLY`, its undo window open), or a note because the reply was
+   * refused to that agent (`NOTE_REPLY_REFUSED`). Ids only: never the comment's text, its author's name or address.
+   */
+  'linear.comment-imported': z.strictObject({
+    commentLinkId: uuid,
+    ticketId: uuid,
+    productId: uuid,
+    messageId: uuid,
+    visibility: z.enum(['PUBLIC', 'INTERNAL']),
+    linearIssueId: linearId,
+    linearCommentId: linearId,
+    reason: z.enum(['NOTE', 'REPLY', 'NOTE_REPLY_REFUSED']),
+  }),
 } as const;
 export type LinearEventType = keyof typeof linearEventSchemas;

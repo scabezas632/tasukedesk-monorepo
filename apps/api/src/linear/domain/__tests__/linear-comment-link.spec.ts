@@ -5,8 +5,8 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
-import { LINEAR_COMMENT_POSTED, LinearCommentLink } from '../linear-comment-link.js';
-import type { LinearCommentLinkReservation } from '../linear-comment-link.js';
+import { LINEAR_COMMENT_IMPORTED, LINEAR_COMMENT_POSTED, LinearCommentLink } from '../linear-comment-link.js';
+import type { LinearCommentLinkImport, LinearCommentLinkReservation } from '../linear-comment-link.js';
 import { LinearCommentLinkInvalidError, LinearUnexpectedResponseError } from '../linear.errors.js';
 
 const TICKET = '00000000-0000-7000-8000-0000000000c1';
@@ -106,6 +106,40 @@ describe('LinearCommentLink (ADR-0124 §4, §5)', () => {
 
     expect(expectErr(link.reserveAgain({ linearIssueId: OTHER_ISSUE, visibility: 'PUBLIC', linearCommentId: OTHER_COMMENT }, system()), LinearCommentLinkInvalidError).field).toBe('status');
     expect(link.toSnapshot()).toMatchObject({ linearIssueId: ISSUE, linearCommentId: COMMENT });
+  });
+
+  describe('a comment of Linear imported as a message (ADR-0124 §3)', () => {
+    /** An id Linear assigned itself: a UUID, though not of version 4, in capitals. */
+    const LINEAR_COMMENT = '018F3A2B-7C4D-7E5F-8A6B-1C2D3E4F5A6B';
+    const imported: LinearCommentLinkImport = { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, visibility: 'INTERNAL', linearIssueId: ISSUE, linearCommentId: LINEAR_COMMENT, reason: 'NOTE' };
+
+    it('pairs the message with the comment as posted already, origin LINEAR, and records `linear.comment-imported` with ids and closed sets only', () => {
+      const link = expectOk(LinearCommentLink.imported(imported, system()));
+
+      expect(link.toSnapshot()).toMatchObject({ ticketId: TICKET, messageId: MESSAGE, visibility: 'INTERNAL', origin: 'LINEAR', linearCommentId: LINEAR_COMMENT.toLowerCase(), status: 'POSTED', reservedAt: clock.now(), postedAt: clock.now() });
+      expect(link.posted).toBe(true);
+      expect(link.origin).toBe('LINEAR');
+      const [event] = link.peekEvents();
+      expect(event?.type).toBe(LINEAR_COMMENT_IMPORTED);
+      expect(event?.payload).toEqual({ commentLinkId: link.id, ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, visibility: 'INTERNAL', linearIssueId: ISSUE, linearCommentId: LINEAR_COMMENT.toLowerCase(), reason: 'NOTE' });
+      expect(linearEventSchemas[LINEAR_COMMENT_IMPORTED].safeParse(event?.payload).success).toBe(true);
+    });
+
+    it.each([
+      ['ticketId', { ticketId: 'nope' }],
+      ['messageId', { messageId: 'nope' }],
+      ['linearIssueId', { linearIssueId: 'not an id' }],
+      ['linearCommentId', { linearCommentId: 'not an id' }],
+      ['visibility', { visibility: 'SECRET' as never }],
+    ] as const)('refuses an import whose %s is not one', (field, override) => {
+      expect(expectErr(LinearCommentLink.imported({ ...imported, ...override }, system()), LinearCommentLinkInvalidError).field).toBe(field);
+    });
+
+    it('never reserves an imported pair again: it is posted', () => {
+      const link = expectOk(LinearCommentLink.imported(imported, system()));
+
+      expect(expectErr(link.reserveAgain({ linearIssueId: OTHER_ISSUE, visibility: 'PUBLIC', linearCommentId: OTHER_COMMENT }, system()), LinearCommentLinkInvalidError).field).toBe('status');
+    });
   });
 
   it('reads a stored link back as it was', () => {

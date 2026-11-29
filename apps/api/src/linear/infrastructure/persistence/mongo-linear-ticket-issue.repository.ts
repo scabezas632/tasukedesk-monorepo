@@ -6,6 +6,7 @@ import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err, None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
+import { isLinearId } from '../../domain/linear-ids.js';
 import { LINEAR_TICKET_ISSUE_AGGREGATE, LINEAR_TICKET_ISSUE_STATUSES, LinearTicketIssue } from '../../domain/linear-ticket-issue.js';
 import type { LinearTicketIssueSnapshot, LinearTicketIssueStatus } from '../../domain/linear-ticket-issue.js';
 import type { LinearTicketIssueRepository } from '../../domain/linear-ticket-issue.repository.js';
@@ -66,6 +67,12 @@ export class MongoLinearTicketIssueRepository implements LinearTicketIssueReposi
     const id = canonicalUuid(ticketId);
     if (id === undefined) return None;
     const doc = await this.issues.findOne({ ticketId: toBinary(id) }, { readPreference: 'primary' });
+    return doc === null ? None : Some(toAggregate(doc));
+  }
+
+  async findByLinearIssue(linearIssueId: string): Promise<Option<LinearTicketIssue>> {
+    if (!isLinearId(linearIssueId)) return None;
+    const doc = await this.issues.findOne({ linearIssueId: linearIssueId.toLowerCase() }, { readPreference: 'primary' });
     return doc === null ? None : Some(toAggregate(doc));
   }
 

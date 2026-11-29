@@ -145,6 +145,12 @@ export class InMemoryLinearTicketIssueRepository implements LinearTicketIssueRep
     return Promise.resolve(row === undefined ? None : Some(LinearTicketIssue.fromSnapshot(row)));
   }
 
+  findByLinearIssue(linearIssueId: string): Promise<Option<LinearTicketIssue>> {
+    const id = isLinearId(linearIssueId) ? linearIssueId.toLowerCase() : undefined;
+    const row = id === undefined ? undefined : this.rows.values().find((candidate) => candidate.linearIssueId === id);
+    return Promise.resolve(row === undefined ? None : Some(LinearTicketIssue.fromSnapshot(row)));
+  }
+
   save(issue: LinearTicketIssue): Promise<Result<void, ConcurrencyError>> {
     const race = this.beforeNextWrite;
     this.beforeNextWrite = undefined;

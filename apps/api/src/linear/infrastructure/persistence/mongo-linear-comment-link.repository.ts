@@ -19,10 +19,14 @@ function oneOf<T extends string>(doc: LinearCommentLinkDoc, value: string, allow
   return value as T;
 }
 
-/** A pair the model could never have written (a posted one without its time, a comment id that is no lowercase UUID v4) is corrupt, never acted on. */
+/**
+ * A pair the model could never have written (a posted one without its time; a comment id that is no lowercase UUID v4 for a message Tasuke posted, or no
+ * lowercase Linear id for a comment imported from Linear) is corrupt, never acted on.
+ */
 function checked(doc: LinearCommentLinkDoc): LinearCommentLinkDoc {
   const corrupt = (what: string) => new Error(`The stored Linear comment link ${fromBinary(doc._id)} is corrupt: ${what}`);
-  if (!isStoredLinearCommentId(doc.linearCommentId)) throw corrupt('a comment id that is no UUID v4');
+  const origin = oneOf(doc, doc.origin, LINEAR_COMMENT_ORIGINS, 'origin');
+  if (!isStoredLinearCommentId(doc.linearCommentId, origin)) throw corrupt(origin === 'TASUKE' ? 'a comment id that is no UUID v4' : 'a comment id that is no Linear id');
   if (doc.status === 'POSTED' && !(doc.postedAt instanceof Date)) throw corrupt('a posted comment without its time');
   return doc;
 }
