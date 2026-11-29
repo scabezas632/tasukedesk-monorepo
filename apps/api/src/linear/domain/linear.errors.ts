@@ -131,7 +131,7 @@ export class LinearTicketIssueInvalidError extends DomainError {
 }
 
 /** What a link between a message and its Linear comment refuses to keep (ADR-0124 §4): the field only, a closed set, never the value. */
-export type LinearCommentLinkInvalidField = 'ticketId' | 'productId' | 'messageId' | 'visibility' | 'linearIssueId' | 'linearCommentId' | 'status';
+export type LinearCommentLinkInvalidField = 'ticketId' | 'productId' | 'messageId' | 'visibility' | 'linearIssueId' | 'linearCommentId' | 'status' | 'noticeCommentId' | 'reason';
 
 /**
  * A reservation of a message's Linear comment with an id that is not one (a ticket, product or message id that is no UUID, an issue id that is no Linear id, a

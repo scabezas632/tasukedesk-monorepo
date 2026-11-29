@@ -31,6 +31,9 @@ import type { TenantId } from '../../src/shared/kernel/tenant-id.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 import { TenantRows } from '../in-memory/tenant-rows.js';
 import { testTenants } from '../support/tenant.js';
+import { LINEAR_COMMENT_REFUSAL_AGGREGATE, LinearCommentRefusal } from '../../src/linear/domain/linear-comment-refusal.js';
+import type { LinearCommentRefusalSnapshot } from '../../src/linear/domain/linear-comment-refusal.js';
+import type { LinearCommentRefusalRepository } from '../../src/linear/domain/linear-comment-refusal.repository.js';
 
 /** Same contract as the Mongo repository: one connection per organization, written and deleted conditionally on its version. */
 export class InMemoryLinearConnectionRepository implements LinearConnectionRepository {
@@ -209,6 +212,39 @@ export class InMemoryLinearCommentLinkRepository implements LinearCommentLinkRep
 
   private found(row: LinearCommentLinkSnapshot | undefined): Promise<Option<LinearCommentLink>> {
     return Promise.resolve(row === undefined ? None : Some(LinearCommentLink.fromSnapshot(row)));
+  }
+}
+
+/** Same contract as the Mongo repository: one refusal per comment and per notice, written conditionally on its version. */
+export class InMemoryLinearCommentRefusalRepository implements LinearCommentRefusalRepository {
+  private readonly rows = new TenantRows<LinearCommentRefusalSnapshot>();
+  readonly outbox: DomainEvent[] = [];
+  /** Runs before the next write, once, and is awaited: a test plays a concurrent writer that wins the race. */
+  beforeNextWrite: (() => void | Promise<void>) | undefined;
+
+  findByLinearComment(linearCommentId: string): Promise<Option<LinearCommentRefusal>> {
+    const id = isLinearId(linearCommentId) ? linearCommentId.toLowerCase() : undefined;
+    const row = id === undefined ? undefined : this.rows.values().find((candidate) => candidate.linearCommentId === id || candidate.noticeCommentId === id);
+    return Promise.resolve(row === undefined ? None : Some(LinearCommentRefusal.fromSnapshot(row)));
+  }
+
+  async save(refusal: LinearCommentRefusal): Promise<Result<void, ConcurrencyError>> {
+    const race = this.beforeNextWrite;
+    this.beforeNextWrite = undefined;
+    await race?.();
+    const snapshot = refusal.toSnapshot();
+    const stored = this.rows.get(snapshot.id);
+    const stale = (stored?.version ?? 0) !== snapshot.version;
+    const second = this.rows.values().some((row) => row.id !== snapshot.id && (row.linearCommentId === snapshot.linearCommentId || row.noticeCommentId === snapshot.noticeCommentId));
+    if (stale || second) return Err(new ConcurrencyError(LINEAR_COMMENT_REFUSAL_AGGREGATE, snapshot.id));
+    this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
+    this.outbox.push(...refusal.pullEvents());
+    return Ok(undefined);
+  }
+
+  /** Every stored refusal of the current organization, as it is (for tests). */
+  stored(): LinearCommentRefusalSnapshot[] {
+    return this.rows.values();
   }
 }
 

@@ -68,5 +68,19 @@ export const linearEventSchemas = {
     linearCommentId: linearId,
     reason: z.enum(['NOTE', 'REPLY', 'NOTE_REPLY_REFUSED']),
   }),
+  /**
+   * ADR-0124 §3: a comment written in Linear on the ticket's issue did not enter the ticket (golden rule 3): its author maps to no active agent of the
+   * organization by e-mail (`AUTHOR_UNMAPPED`), or the agent may not add a note to the ticket (`NOT_ALLOWED`). Tasuke answers it once with a notice on the
+   * issue, `noticeCommentId`. Ids only: never the comment's text, its author's name or address.
+   */
+  'linear.comment-refused': z.strictObject({
+    refusalId: uuid,
+    ticketId: uuid,
+    productId: uuid,
+    linearIssueId: linearId,
+    linearCommentId: linearId,
+    noticeCommentId: linearId,
+    reason: z.enum(['AUTHOR_UNMAPPED', 'NOT_ALLOWED']),
+  }),
 } as const;
 export type LinearEventType = keyof typeof linearEventSchemas;

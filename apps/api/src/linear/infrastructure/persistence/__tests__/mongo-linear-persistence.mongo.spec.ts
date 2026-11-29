@@ -14,6 +14,10 @@ import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/ou
 import { LinearCommentLinkSchema } from '../linear-comment-link.schema.js';
 import type { LinearCommentLinkDoc } from '../linear-comment-link.schema.js';
 import { MongoLinearCommentLinkRepository } from '../mongo-linear-comment-link.repository.js';
+import { LinearCommentRefusalSchema } from '../linear-comment-refusal.schema.js';
+import type { LinearCommentRefusalDoc } from '../linear-comment-refusal.schema.js';
+import { MongoLinearCommentRefusalRepository } from '../mongo-linear-comment-refusal.repository.js';
+import { linearCommentRefusalRepositoryContract } from './linear-comment-refusal-persistence.contract.js';
 import { LinearConnectionSchema } from '../linear-connection.schema.js';
 import type { LinearConnectionDoc } from '../linear-connection.schema.js';
 import { LinearConnectionAttemptSchema, MongoLinearConnectionAttemptStore } from '../mongo-linear-connection-attempt.store.js';
@@ -40,6 +44,8 @@ describe('Mongo Linear persistence (ADR-0124 §1)', () => {
   let ticketIssueRepository: MongoLinearTicketIssueRepository;
   let commentLinks: Model<LinearCommentLinkDoc>;
   let commentLinkRepository: MongoLinearCommentLinkRepository;
+  let refusals: Model<LinearCommentRefusalDoc>;
+  let refusalRepository: MongoLinearCommentRefusalRepository;
   let repository: MongoLinearConnectionRepository;
   let linkRepository: MongoLinearProductLinkRepository;
   let store: MongoLinearConnectionAttemptStore;
@@ -52,7 +58,8 @@ describe('Mongo Linear persistence (ADR-0124 §1)', () => {
     links = db.connection.model<LinearProductLinkDoc>('LinearProductLink', LinearProductLinkSchema);
     ticketIssues = db.connection.model<LinearTicketIssueDoc>('LinearTicketIssue', LinearTicketIssueSchema);
     commentLinks = db.connection.model<LinearCommentLinkDoc>('LinearCommentLink', LinearCommentLinkSchema);
-    await Promise.all([connections.init(), attempts.init(), outbox.init(), links.init(), ticketIssues.init(), commentLinks.init()]);
+    refusals = db.connection.model<LinearCommentRefusalDoc>('LinearCommentRefusal', LinearCommentRefusalSchema);
+    await Promise.all([connections.init(), attempts.init(), outbox.init(), links.init(), ticketIssues.init(), commentLinks.init(), refusals.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(linearEventSchemas)) schemas.register(type, schema); // the real contracts
     repository = new MongoLinearConnectionRepository(scoped(connections), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
@@ -60,12 +67,13 @@ describe('Mongo Linear persistence (ADR-0124 §1)', () => {
     linkRepository = new MongoLinearProductLinkRepository(scoped(links), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
     ticketIssueRepository = new MongoLinearTicketIssueRepository(scoped(ticketIssues), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
     commentLinkRepository = new MongoLinearCommentLinkRepository(scoped(commentLinks), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+    refusalRepository = new MongoLinearCommentRefusalRepository(scoped(refusals), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
   });
   afterAll(async () => {
     await db.close();
   });
   const reset = async (): Promise<void> => {
-    await Promise.all([connections.deleteMany({}), attempts.deleteMany({}), outbox.deleteMany({}), links.deleteMany({}), ticketIssues.deleteMany({}), commentLinks.deleteMany({})]);
+    await Promise.all([connections.deleteMany({}), attempts.deleteMany({}), outbox.deleteMany({}), links.deleteMany({}), ticketIssues.deleteMany({}), commentLinks.deleteMany({}), refusals.deleteMany({})]);
   };
   const events = async () => (await outbox.find().sort({ occurredAt: 1, _id: 1 }).lean()).map((row) => ({ type: row.type, payload: row.payload }));
 
@@ -171,6 +179,43 @@ describe('Mongo Linear persistence (ADR-0124 §1)', () => {
       } as Record<string, unknown>);
 
       await expect(ticketIssueRepository.findByTicket('00000000-0000-7000-8000-0000000000c1')).rejects.toThrow(/corrupt/);
+    });
+  });
+
+  describe('MongoLinearCommentRefusalRepository', () => {
+    linearCommentRefusalRepositoryContract(() => Promise.resolve({ repository: refusalRepository, reset, events }));
+
+    it('keeps one refusal per comment and per notice of an organization with unique indexes, and only ids', async () => {
+      const indexes = await refusals.collection.indexes();
+      expect(indexes).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ key: { tenantId: 1, linearCommentId: 1 }, unique: true }),
+          expect.objectContaining({ key: { tenantId: 1, noticeCommentId: 1 }, unique: true }),
+        ]),
+      );
+    });
+
+    it('refuses to read a stored refusal whose reason or status the model does not know, or whose ids are not as it keeps them', async () => {
+      await reset();
+      const now = new Date('2026-11-27T12:00:00.000Z');
+      const raw = (n: string, override: Record<string, unknown>): Record<string, unknown> => ({
+        _id: toBinary(`00000000-0000-7000-8000-00000000c2f${n}`),
+        tenantId: toBinary(TEST_TENANT_ID),
+        version: 1,
+        ticketId: toBinary('00000000-0000-7000-8000-0000000000c1'),
+        productId: toBinary('00000000-0000-7000-8000-0000000000a1'),
+        linearIssueId: '3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d',
+        linearCommentId: `018f3a2b-7c4d-7e5f-8a6b-1c2d3e4f5a6${n}`,
+        noticeCommentId: `6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9${n}`,
+        reason: 'AUTHOR_UNMAPPED',
+        status: 'PENDING',
+        refusedAt: now,
+        postedAt: null,
+        ...override,
+      });
+      await refusals.collection.insertMany([raw('1', { reason: 'WHO_KNOWS' }), raw('2', { status: 'LOST' }), raw('3', { noticeCommentId: '00000000-0000-7000-8000-0000000000d3' }), raw('4', { status: 'POSTED' })]);
+
+      for (const n of ['1', '2', '3', '4']) await expect(refusalRepository.findByLinearComment(`018f3a2b-7c4d-7e5f-8a6b-1c2d3e4f5a6${n}`)).rejects.toThrow(/corrupt/);
     });
   });
 
