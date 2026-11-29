@@ -71,13 +71,44 @@ describe('LinearWebhookTaskHandler', () => {
     expect(LINEAR_WEBHOOK_RETRY).toBe(LINEAR_ISSUE_RETRY);
   });
 
-  it('drops the event when the last attempt still asks for a retry: the work is given up, and the text of a comment is kept no longer', async () => {
+  it('gives up when the last attempt still asks for a retry: the event is dropped (the text of a comment is kept no longer) and the task is done', async () => {
     outcome = { kind: 'RETRY' };
 
-    expect(await handler.handle(run(undefined, LINEAR_WEBHOOK_RETRY.maxAttempts))).toEqual({ kind: 'RETRY' });
+    expect(await handler.handle(run(undefined, LINEAR_WEBHOOK_RETRY.maxAttempts))).toEqual({ kind: 'COMPLETED' });
 
     expect((await deliveries.find(DELIVERY)).unwrap().event).toBeNull();
-    expect(logger.warnings).toEqual([{ event: 'linear_webhook_given_up', fields: { deliveryId: DELIVERY, kind: 'ISSUE' } }]);
+    expect(logger.warnings).toEqual([{ event: 'linear_webhook_given_up', fields: { deliveryId: DELIVERY, kind: 'ISSUE', reason: 'RETRY' } }]);
+  });
+
+  it('gives up the same way when the work throws on the last attempt: the event is dropped and the task is done, the fault named by its class only', async () => {
+    const failing: LinearWebhookDispatcher = { route: () => Promise.reject(new TypeError('grace@example.com broke it')) };
+    handler = new LinearWebhookTaskHandler({ deliveries, router: failing, clock: new FakeClock(AT), logger });
+
+    expect(await handler.handle(run(undefined, LINEAR_WEBHOOK_RETRY.maxAttempts))).toEqual({ kind: 'COMPLETED' });
+
+    expect((await deliveries.find(DELIVERY)).unwrap().event).toBeNull();
+    expect(logger.warnings).toEqual([{ event: 'linear_webhook_given_up', fields: { deliveryId: DELIVERY, kind: 'ISSUE', reason: 'FAULT', errorName: 'TypeError' } }]);
+    expect(JSON.stringify(logger.warnings)).not.toContain('grace');
+  });
+
+  it('drops the event of work that fails for good, at any attempt, and lets the failure through so the task fails', async () => {
+    const failing: LinearWebhookDispatcher = { route: () => Promise.reject(new PermanentHandlerError('never', 'TEST')) };
+    handler = new LinearWebhookTaskHandler({ deliveries, router: failing, clock: new FakeClock(AT), logger });
+
+    await expect(handler.handle(run(undefined, 1))).rejects.toThrow(PermanentHandlerError);
+
+    expect((await deliveries.find(DELIVERY)).unwrap().event).toBeNull();
+    expect(logger.warnings).toEqual([{ event: 'linear_webhook_given_up', fields: { deliveryId: DELIVERY, kind: 'ISSUE', reason: 'PERMANENT', errorName: 'PermanentHandlerError' } }]);
+  });
+
+  it('keeps the event and lets the fault through before the last attempt, so the scheduler retries it', async () => {
+    const failing: LinearWebhookDispatcher = { route: () => Promise.reject(new Error('mongo down')) };
+    handler = new LinearWebhookTaskHandler({ deliveries, router: failing, clock: new FakeClock(AT), logger });
+
+    await expect(handler.handle(run(undefined, LINEAR_WEBHOOK_RETRY.maxAttempts - 1))).rejects.toThrow('mongo down');
+
+    expect((await deliveries.find(DELIVERY)).unwrap().event).toEqual(ISSUE);
+    expect(logger.warnings).toEqual([]);
   });
 
   it('is done with a delivery that is no longer kept (past its retention)', async () => {

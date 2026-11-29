@@ -5,7 +5,8 @@ import { TaskOutcome } from '../../../shared/application/scheduled-task-handler.
 import type { RetryPolicy, ScheduledTaskHandler, ScheduledTaskRun } from '../../../shared/application/scheduled-task-handler.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
 import { PROCESS_LINEAR_WEBHOOK_TASK } from '../../application/accept-linear-webhook.js';
-import type { LinearWebhookDispatcher } from '../../application/linear-webhook-router.js';
+import type { LinearWebhookKind } from '../../application/linear-webhook-events.js';
+import type { LinearWebhookDispatcher, LinearWebhookOutcome } from '../../application/linear-webhook-router.js';
 import type { LinearWebhookDeliveries } from '../../application/ports/linear-webhook-deliveries.js';
 import { LINEAR_ISSUE_RETRY } from './linear-ticket-issue.handlers.js';
 
@@ -25,8 +26,14 @@ export interface LinearWebhookTaskHandlerDeps {
 /**
  * The scheduler's handler of `linear.process-webhook` (ADR-0124 §7), in the organization of the delivery: reads the event the inbox kept, hands it to the
  * `LinearWebhookRouter`, and once its work is done drops the event from the inbox (the record stays, so a retry of Linear is still a duplicate). A retry the
- * work asks for keeps the event, except on the last attempt: the work is given up then (logged), so the event is dropped too, and a comment's text is kept
- * no longer than its work. A delivery no longer kept, or already processed, is done.
+ * work asks for, or a fault it throws, keeps the event for the next attempt; on the last attempt the work is given up instead (logged with the delivery, the
+ * kind and a closed reason, a fault by its class only): the event is dropped, so a comment's text is kept no longer than its work, and the task is done. Work
+ * that fails for good (`PermanentHandlerError`) drops the event the same way and fails the task. A delivery no longer kept, or already processed, is done.
+ *
+ * A duplicate of the delivery (Linear's retry, AcceptLinearWebhook) schedules this task again under the same dedupe key only while the event is still kept:
+ * pending or running, the key is held and nothing new is scheduled; done or given up, the event is gone and nothing is scheduled at all. The one exception is
+ * a worker that dies during the last attempt (the runner fails the task when its lease expires, before this handler could drop the event): a duplicate then
+ * schedules one fresh task, on purpose, so the delivery is still worked (Linear retries three times at most).
  */
 export class LinearWebhookTaskHandler implements ScheduledTaskHandler {
   readonly type = PROCESS_LINEAR_WEBHOOK_TASK;
@@ -43,17 +50,30 @@ export class LinearWebhookTaskHandler implements ScheduledTaskHandler {
       this.deps.logger.info('linear_webhook_delivery_gone', { deliveryId });
       return TaskOutcome.completed();
     }
-    const { event, workspaceId } = found.unwrap();
+    const { event, workspaceId, receivedAt } = found.unwrap();
     if (event === null) return TaskOutcome.completed();
-    const { receivedAt } = found.unwrap();
-    const outcome = await this.deps.router.route(event, { tenantId: run.tenantId, deliveryId, workspaceId, receivedAt });
-    if (outcome.kind === 'RETRY') {
-      if (run.attempt >= this.retry.maxAttempts) {
-        this.deps.logger.warn('linear_webhook_given_up', { deliveryId, kind: event.kind });
-        await this.deps.deliveries.markProcessed(deliveryId, this.deps.clock.now());
+    const lastAttempt = run.attempt >= this.retry.maxAttempts;
+    let outcome: LinearWebhookOutcome;
+    try {
+      outcome = await this.deps.router.route(event, { tenantId: run.tenantId, deliveryId, workspaceId, receivedAt });
+    } catch (error) {
+      const errorName = error instanceof Error ? error.name : 'Unknown';
+      if (error instanceof PermanentHandlerError) {
+        // Never tried again (the runner fails the task): the event goes now, so a duplicate finds nothing left to schedule.
+        await this.givenUp(deliveryId, event.kind, { reason: 'PERMANENT', errorName });
+        throw error;
       }
-      return TaskOutcome.retry(outcome.at);
+      if (!lastAttempt) throw error; // the scheduler retries it, the event kept
+      return this.givenUp(deliveryId, event.kind, { reason: 'FAULT', errorName });
     }
+    if (outcome.kind === 'RETRY') return lastAttempt ? this.givenUp(deliveryId, event.kind, { reason: 'RETRY' }) : TaskOutcome.retry(outcome.at);
+    await this.deps.deliveries.markProcessed(deliveryId, this.deps.clock.now());
+    return TaskOutcome.completed();
+  }
+
+  /** The last attempt did not finish the work: it is not tried again, and the event goes with it. */
+  private async givenUp(deliveryId: string, kind: LinearWebhookKind, why: Readonly<Record<string, string>>): Promise<TaskOutcome> {
+    this.deps.logger.warn('linear_webhook_given_up', { deliveryId, kind, ...why });
     await this.deps.deliveries.markProcessed(deliveryId, this.deps.clock.now());
     return TaskOutcome.completed();
   }
