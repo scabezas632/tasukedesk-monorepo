@@ -48,19 +48,21 @@ export interface PostLinearCommentCommand {
 /**
  * Why nothing is posted, a closed set (safe to log): already posted; the message is gone or never leaves (`NOT_SYNCED`: not a new message of a person of the
  * ticket, not the kind its event said, or a reply not yet delivered); the product has no link (or the ticket none, or its issue is of another product); the
- * product does not send that kind; the link or the issue is of another workspace than the connected one. A ticket without a created issue is no skip: it is
- * `WAITING_FOR_ISSUE`, and the task bounds that wait.
+ * product does not send that kind; the link or the issue is of another workspace than the connected one; the ticket opened before its product was linked
+ * and nobody asked for its issue (`NO_ISSUE`: none will ever come). Any other ticket without a created issue is no skip: it is `WAITING_FOR_ISSUE`, and the
+ * task bounds that wait.
  */
-export type LinearCommentSkip = 'ALREADY_POSTED' | 'NO_MESSAGE' | 'NOT_SYNCED' | 'NOT_LINKED' | 'SWITCHED_OFF' | 'WORKSPACE_MISMATCH';
+export type LinearCommentSkip = 'ALREADY_POSTED' | 'NO_MESSAGE' | 'NOT_SYNCED' | 'NOT_LINKED' | 'SWITCHED_OFF' | 'WORKSPACE_MISMATCH' | 'NO_ISSUE';
 
 export type PostLinearCommentOutcome =
   | { readonly kind: 'POSTED'; readonly linearCommentId: string }
   | { readonly kind: 'SKIPPED'; readonly reason: LinearCommentSkip }
   /**
    * The ticket has no created issue yet: try again later, the message is not dropped. `ON_ITS_WAY`: the issue is pending or the task that creates it is still
-   * to run. `NOT_SEEN`: neither yet, which the ticket-opened consumer may still change (it runs apart from this one); the task bounds each wait.
+   * to run. `NOT_SEEN`: neither yet, which the ticket-opened consumer may still change (it runs apart from this one). `since`: when the issue was due from
+   * (asked for, or the ticket opened), from which the task bounds each wait, whatever pauses the task made for other reasons (a rate limit).
    */
-  | { readonly kind: 'WAITING_FOR_ISSUE'; readonly issue: 'ON_ITS_WAY' | 'NOT_SEEN' };
+  | { readonly kind: 'WAITING_FOR_ISSUE'; readonly issue: 'ON_ITS_WAY' | 'NOT_SEEN'; readonly since: Date };
 
 export type PostLinearCommentError = LinearAccessError | LinearConnectionRevokedError | LinearUnavailableError | LinearUnexpectedResponseError | LinearCommentLinkInvalidError | ConcurrencyError;
 
@@ -108,14 +110,19 @@ export class PostLinearComment {
     if (productId === null) return skipped('NOT_LINKED');
     const linked = await deps.links.findByProduct(productId);
     if (linked.isNone()) return skipped('NOT_LINKED');
-    const settings = linked.unwrap().settings;
+    const { settings, linkedAt } = linked.unwrap();
     if (!(command.visibility === 'PUBLIC' ? settings.content.publicMessages : settings.content.internalNotes)) return skipped('SWITCHED_OFF');
 
     const ticketIssue = await deps.ticketIssues.findByTicket(ticketId);
-    if (ticketIssue.isNone()) return Ok({ kind: 'WAITING_FOR_ISSUE', issue: (await deps.issueInProgress(ticketId)) ? 'ON_ITS_WAY' : 'NOT_SEEN' });
+    if (ticketIssue.isNone()) {
+      // The task that creates it (the ticket-opened consumer's, or none yet) counts from the opening. A ticket opened before the link never gets one by itself.
+      if (await deps.issueInProgress(ticketId)) return Ok({ kind: 'WAITING_FOR_ISSUE', issue: 'ON_ITS_WAY', since: message.ticketOpenedAt });
+      if (message.ticketOpenedAt.getTime() < linkedAt.getTime()) return skipped('NO_ISSUE');
+      return Ok({ kind: 'WAITING_FOR_ISSUE', issue: 'NOT_SEEN', since: message.ticketOpenedAt });
+    }
     const issue = ticketIssue.unwrap();
     const created = issue.created;
-    if (created === undefined) return Ok({ kind: 'WAITING_FOR_ISSUE', issue: 'ON_ITS_WAY' });
+    if (created === undefined) return Ok({ kind: 'WAITING_FOR_ISSUE', issue: 'ON_ITS_WAY', since: issue.requestedAt });
     if (issue.productId !== productId) return skipped('NOT_LINKED'); // the issue belongs to the product's team it was created for (ADR-0124 §8)
     const access = await deps.accessTokens.accessToken(command.actor.tenantId);
     if (access.isErr()) return Err(access.unwrapErr());

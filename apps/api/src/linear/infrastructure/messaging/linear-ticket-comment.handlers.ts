@@ -100,11 +100,12 @@ const ISSUE_WAIT_FIRST_MS = 30_000;
 const ISSUE_WAIT_LONGEST_MS = 15 * 60_000;
 
 /**
- * A wait for the ticket's issue as a task's outcome: a pause that spends no attempt (the scheduler's `DEFERRED`, whose streak `deferredSince` measures from the
- * first wait), as long as the waits so far (sooner at first, then every 15 minutes at most); `undefined` once the bound of that kind of wait is reached.
+ * A wait for the ticket's issue as a task's outcome: a pause that spends no attempt (the scheduler's `DEFERRED`), as long as the wait so far (sooner at first,
+ * then every 15 minutes at most); `undefined` once the bound of that kind of wait is reached. The wait is measured from `since`, when the issue was due from
+ * (the use case reads it from the issue or the ticket), never from the task's deferral streak, which a run of rate-limit pauses may have started earlier.
  */
-function issueWait(issue: 'ON_ITS_WAY' | 'NOT_SEEN', run: ScheduledTaskRun, now: Date): TaskOutcome | undefined {
-  const waited = run.deferredSince === undefined ? 0 : now.getTime() - run.deferredSince.getTime();
+function issueWait(issue: 'ON_ITS_WAY' | 'NOT_SEEN', since: Date, now: Date): TaskOutcome | undefined {
+  const waited = Math.max(0, now.getTime() - since.getTime());
   if (waited >= (issue === 'ON_ITS_WAY' ? LINEAR_COMMENT_ISSUE_WAIT_MAX_MS : LINEAR_COMMENT_UNSEEN_ISSUE_WAIT_MAX_MS)) return undefined;
   return TaskOutcome.deferred(new Date(now.getTime() + Math.min(Math.max(waited, ISSUE_WAIT_FIRST_MS), ISSUE_WAIT_LONGEST_MS)));
 }
@@ -122,8 +123,9 @@ export interface LinearCommentTaskHandlerDeps {
  * The scheduler's handler of `linear.post-ticket-comment` (ADR-0124 §4): `PostLinearComment` as the SYSTEM of the task's organization. Posted or nothing to
  * post (a closed reason, logged) is done; an issue not created yet is waited for without spending an attempt, up to its bound (then done, logged); Linear
  * unavailable, an answer it did not mean or a lost race is retried (the reservation makes a retry find the comment an earlier run posted); a rate limit pauses
- * as the issue's task does. A rate limit right after a wait for the issue shares that streak's `deferredSince`, so it may spend an attempt sooner: the next
- * streak starts afresh. Logs carry ids and closed sets only.
+ * as the issue's task does. The wait for the issue is bounded from when the issue was due, apart from the rate-limit pauses, so neither eats the other's
+ * bound (a rate limit right after a wait for the issue still shares that streak's `deferredSince`, and may spend an attempt sooner). Logs carry ids and
+ * closed sets only.
  */
 export class LinearCommentTaskHandler implements ScheduledTaskHandler {
   readonly type = POST_LINEAR_COMMENT_TASK;
@@ -139,7 +141,7 @@ export class LinearCommentTaskHandler implements ScheduledTaskHandler {
     if (posted.isOk()) {
       const outcome = posted.unwrap();
       if (outcome.kind === 'WAITING_FOR_ISSUE') {
-        const wait = issueWait(outcome.issue, run, this.deps.clock.now());
+        const wait = issueWait(outcome.issue, outcome.since, this.deps.clock.now());
         if (wait !== undefined) return wait;
         this.deps.logger.warn('linear_comment_issue_wait_over', { ticketId, messageId, issue: outcome.issue });
         return TaskOutcome.completed();

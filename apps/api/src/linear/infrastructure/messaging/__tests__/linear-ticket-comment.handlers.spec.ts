@@ -202,27 +202,37 @@ describe('LinearCommentTaskHandler (ADR-0124 §4)', () => {
     expect(logger.infos).toEqual([{ event: 'linear_comment_skipped', fields: { ticketId: TICKET, messageId: MESSAGE, reason: 'SWITCHED_OFF' } }]);
   });
 
-  const waitedFor = (minutes: number) => run(undefined, { deferredSince: new Date(AT.getTime() - minutes * 60_000) });
+  /** A wait measured from `minutes` ago (the moment the use case says the issue was due from), whatever the deferral streak of the task. */
+  const waitingSince = (minutes: number) => new Date(AT.getTime() - minutes * 60_000);
   const at = (ms: number) => new Date(AT.getTime() + ms);
 
   it('waits for an issue on its way without spending an attempt, sooner at first and every 15 minutes at most', async () => {
-    answer = Ok({ kind: 'WAITING_FOR_ISSUE', issue: 'ON_ITS_WAY' });
-
+    answer = Ok({ kind: 'WAITING_FOR_ISSUE', issue: 'ON_ITS_WAY', since: AT });
     expect(await handler().handle(run())).toEqual({ kind: 'DEFERRED', until: at(30_000) });
-    expect(await handler().handle(waitedFor(4))).toEqual({ kind: 'DEFERRED', until: at(4 * 60_000) });
-    expect(await handler().handle(waitedFor(10 * 60))).toEqual({ kind: 'DEFERRED', until: at(15 * 60_000) });
+    answer = Ok({ kind: 'WAITING_FOR_ISSUE', issue: 'ON_ITS_WAY', since: waitingSince(4) });
+    expect(await handler().handle(run())).toEqual({ kind: 'DEFERRED', until: at(4 * 60_000) });
+    answer = Ok({ kind: 'WAITING_FOR_ISSUE', issue: 'ON_ITS_WAY', since: waitingSince(10 * 60) });
+    expect(await handler().handle(run())).toEqual({ kind: 'DEFERRED', until: at(15 * 60_000) });
     expect(logger.lines()).toEqual([]);
   });
 
   it.each([
     ['an issue on its way', 'ON_ITS_WAY', LINEAR_COMMENT_ISSUE_WAIT_MAX_MS],
     ['an issue nothing has asked for yet', 'NOT_SEEN', LINEAR_COMMENT_UNSEEN_ISSUE_WAIT_MAX_MS],
-  ] as const)('stops waiting for %s at its bound, measured from the first wait, and is done logging why', async (_, issue, bound) => {
-    answer = Ok({ kind: 'WAITING_FOR_ISSUE', issue });
-
-    expect(await handler().handle(waitedFor(bound / 60_000 - 1))).toMatchObject({ kind: 'DEFERRED' });
-    expect(await handler().handle(waitedFor(bound / 60_000))).toEqual({ kind: 'COMPLETED' });
+  ] as const)('stops waiting for %s at its bound, measured from when the issue was due, and is done logging why', async (_, issue, bound) => {
+    answer = Ok({ kind: 'WAITING_FOR_ISSUE', issue, since: waitingSince(bound / 60_000 - 1) });
+    expect(await handler().handle(run())).toMatchObject({ kind: 'DEFERRED' });
+    answer = Ok({ kind: 'WAITING_FOR_ISSUE', issue, since: waitingSince(bound / 60_000) });
+    expect(await handler().handle(run())).toEqual({ kind: 'COMPLETED' });
     expect(logger.warnings).toEqual([{ event: 'linear_comment_issue_wait_over', fields: { ticketId: TICKET, messageId: MESSAGE, issue } }]);
+  });
+
+  it('never lets a deferral streak of rate limits eat the wait for the issue: the bound is measured from the issue, not from the streak', async () => {
+    // The task has been pausing for 23 hours (rate limits, then the issue): the issue itself was due only ten minutes ago.
+    answer = Ok({ kind: 'WAITING_FOR_ISSUE', issue: 'NOT_SEEN', since: waitingSince(10) });
+
+    expect(await handler().handle(run(undefined, { deferredSince: waitingSince(23 * 60) }))).toEqual({ kind: 'DEFERRED', until: at(10 * 60_000) });
+    expect(logger.lines()).toEqual([]);
   });
 
   it('waits longer for an issue on its way than its own task can take, rate limits included, and for an unseen one longer than the opening event takes', () => {

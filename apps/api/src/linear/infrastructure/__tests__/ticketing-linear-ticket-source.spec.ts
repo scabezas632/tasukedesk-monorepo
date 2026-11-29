@@ -45,6 +45,7 @@ describe('TicketingLinearTicketSource with the shared ticket texts (golden rule 
   let messages: InMemoryMessageRepository;
   let source: TicketingLinearTicketSource;
   let ticketId: string;
+  let snapshotOpenedAt: Date;
 
   beforeEach(async () => {
     tickets = new InMemoryTicketRepository();
@@ -65,6 +66,7 @@ describe('TicketingLinearTicketSource with the shared ticket texts (golden rule 
       subject: `Write to ${CURRENT_EMAIL.toUpperCase()}`,
     });
     ticketId = snapshot.id;
+    snapshotOpenedAt = snapshot.createdAt;
     const body = `It refuses my password, write to ${SNAPSHOT_EMAIL} or ${CURRENT_EMAIL}\n\n-- \nAna Pérez\n${PHONE}`;
     await run(async () => {
       await tickets.save(Ticket.fromSnapshot(snapshot));
@@ -117,7 +119,7 @@ describe('TicketingLinearTicketSource with the shared ticket texts (golden rule 
 
       const message = await read('00000000-0000-7000-8000-0000000000e2');
 
-      expect(message).toMatchObject({ visibility: 'PUBLIC', author: 'CUSTOMER', delivered: true, openedTicket: false, copied: false, productId: PRODUCT });
+      expect(message).toMatchObject({ visibility: 'PUBLIC', author: 'CUSTOMER', delivered: true, openedTicket: false, copied: false, productId: PRODUCT, ticketOpenedAt: snapshotOpenedAt });
       const comment = JSON.stringify(composeLinearComment({ message: message as LinearSyncedMessage, ticketUrl: URL })).toLowerCase(); // the requester's, asserted above
       expect(comment).not.toContain(CURRENT_EMAIL);
       expect(comment).not.toContain(SNAPSHOT_EMAIL); // the display name the ticket kept is the address itself

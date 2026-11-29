@@ -18,6 +18,7 @@ const message = (override: Partial<LinearSyncedMessage> = {}): LinearSyncedMessa
   text: 'The VPN still drops every hour',
   truncated: false,
   attachmentNames: [],
+  ticketOpenedAt: new Date('2026-11-27T12:00:00.000Z'),
   redact,
   ...override,
 });

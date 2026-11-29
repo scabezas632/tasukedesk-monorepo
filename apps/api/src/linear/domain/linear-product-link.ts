@@ -140,6 +140,11 @@ export class LinearProductLink extends AggregateRoot<string> {
     return this.state.productId;
   }
 
+  /** When the product was linked: a ticket opened before it never got an issue of its own (ADR-0124 §2). */
+  get linkedAt(): Date {
+    return this.state.linkedAt;
+  }
+
   get settings(): LinearProductLinkSettings {
     return copyOf(this.state.settings);
   }

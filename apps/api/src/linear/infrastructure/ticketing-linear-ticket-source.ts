@@ -92,6 +92,7 @@ export class TicketingLinearTicketSource implements LinearTicketSource, LinearMe
       text,
       truncated,
       attachmentNames: await this.fileNamesOf(message),
+      ticketOpenedAt: ticket.createdAt,
       redact: redaction.redact,
     });
   }

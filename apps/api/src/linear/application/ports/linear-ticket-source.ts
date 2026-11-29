@@ -76,6 +76,8 @@ export interface LinearTicketMessage {
   readonly truncated: boolean;
   /** The file names of its attachments, in their order: only names ever leave, never a file (golden rule 7). */
   readonly attachmentNames: readonly string[];
+  /** When the ticket opened: one opened before its product was linked gets no issue of its own (ADR-0124 §2), and the wait for an issue counts from it. */
+  readonly ticketOpenedAt: Date;
   /** The ticket's redaction (ADR-0070 §6), as `LinearTicketContent.redact`: the composer runs every text through it. */
   readonly redact: (text: string) => string;
 }
