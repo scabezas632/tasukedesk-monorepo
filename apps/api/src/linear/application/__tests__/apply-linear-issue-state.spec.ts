@@ -24,7 +24,7 @@ import { LinearConnection } from '../../domain/linear-connection.js';
 import { LinearProductLink } from '../../domain/linear-product-link.js';
 import type { LinearProductLinkSettings } from '../../domain/linear-product-link.js';
 import { LinearTicketIssue } from '../../domain/linear-ticket-issue.js';
-import { LinearConnectionRevokedError, LinearUnavailableError } from '../../domain/linear.errors.js';
+import { LinearConnectionRevokedError, LinearUnavailableError, LinearUnexpectedResponseError } from '../../domain/linear.errors.js';
 import { ApplyLinearIssueState } from '../apply-linear-issue-state.js';
 import { LINEAR_COPY } from '../linear-copy.js';
 import type { LinearChangeActor, LinearIssueChange } from '../linear-webhook-events.js';
@@ -199,6 +199,28 @@ describe('ApplyLinearIssueState', () => {
       expect(changes.all()).toEqual([]);
       expect(expectOk(await receive())).toEqual({ kind: 'AUTHOR_UNMAPPED' });
       expect(comments.comments).toHaveLength(1);
+    });
+
+    // Linear answers a create with an id it already has as an error: the comment is read back before that answer is believed.
+    it('reads the comment back when Linear answers its create unexpectedly, and records the change once it finds it, posting no second', async () => {
+      agents = new FakeLinearAgentDirectory();
+      comments.forced.find.push({ kind: 'OK', value: null }); // the first look missed the comment an earlier try had posted
+      comments.comments.push({ id: `NOTICE:${keyOf()}`, issueId: ISSUE, body: LINEAR_COPY.stateChangeUnmapped });
+      comments.forced.create.push({ kind: 'UNEXPECTED' });
+
+      expect(expectOk(await receive())).toEqual({ kind: 'AUTHOR_UNMAPPED' });
+      expect(comments.calls).toEqual(['find', 'create', 'find']);
+      expect(comments.comments).toHaveLength(1);
+      expect(changes.all()).toEqual([expect.objectContaining({ key: keyOf(), outcome: 'AUTHOR_UNMAPPED' })]);
+    });
+
+    it('answers an unexpected response, recording nothing, when the comment Linear answered unexpectedly is not there either', async () => {
+      agents = new FakeLinearAgentDirectory();
+      comments.forced.create.push({ kind: 'UNEXPECTED' });
+
+      expectErr(await receive(), LinearUnexpectedResponseError);
+      expect(comments.calls).toEqual(['find', 'create', 'find']);
+      nothingDone();
     });
 
     it('answers a person without a Linear account (an external user) the same way, without asking Linear who they are', async () => {

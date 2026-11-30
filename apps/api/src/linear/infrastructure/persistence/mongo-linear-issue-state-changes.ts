@@ -57,7 +57,7 @@ export class MongoLinearIssueStateChanges implements LinearIssueStateChanges {
       await this.changes.create([{ key: change.key, ticketId: toBinary(change.ticketId), linearIssueId: change.linearIssueId, linearStateId: change.linearStateId, outcome: change.outcome, recordedAt: change.recordedAt }]);
       return Ok(undefined);
     } catch (error) {
-      if (isDuplicateKey(error)) return Err(new ConcurrencyError('LinearIssueStateChange', change.ticketId));
+      if (isDuplicateKey(error)) return Err(new ConcurrencyError('LinearIssueStateChange', change.key)); // the uniqueness is (tenantId, key): the key names what collided
       throw error;
     }
   }

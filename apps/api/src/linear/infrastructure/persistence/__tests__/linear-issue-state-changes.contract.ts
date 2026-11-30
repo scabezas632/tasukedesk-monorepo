@@ -36,7 +36,10 @@ export function linearIssueStateChangesContract(make: () => Promise<LinearIssueS
   it('refuses a second record of one key as a conflict, keeping the first', async () => {
     await world.changes.record(CHANGE);
 
-    expect((await world.changes.record({ ...CHANGE, outcome: 'REFUSED' })).unwrapErr()).toBeInstanceOf(ConcurrencyError);
+    const conflict = (await world.changes.record({ ...CHANGE, outcome: 'REFUSED' })).unwrapErr();
+    expect(conflict).toBeInstanceOf(ConcurrencyError);
+    expect(conflict.message).toContain(CHANGE.key); // the change that collided, not its ticket (which has many changes)
+    expect(conflict.message).not.toContain(CHANGE.ticketId);
     expect((await world.changes.find(CHANGE.key)).unwrap().outcome).toBe('APPLIED');
   });
 
