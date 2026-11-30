@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { LinearCommentInput, LinearCommentRef, LinearComments } from '../application/ports/linear-comments.js';
+import type { LinearIssueStates } from '../application/ports/linear-issue-states.js';
 import type { LinearCall, LinearIssueInput, LinearIssueRef, LinearIssues, LinearLinkInput } from '../application/ports/linear-issues.js';
 import type { LinearUserRef, LinearUsers } from '../application/ports/linear-users.js';
 import { isAuthenticationRefused, isRateLimited, retryAfterOf } from './linear-oauth.client.js';
@@ -28,6 +29,9 @@ const TIMEOUT_MS = 10_000;
  * - ADR-0124 §3 (2026-11-29, same master): `Query.users(first, filter: UserFilter, includeDisabled)`, `UserFilter.id: IDComparator { eq }`, disabled and
  *   suspended accounts left out by default; `User { id: ID!, email: String! («The user's email address»), app: Boolean! («Whether this account represents an
  *   installed application rather than a person») }`. `Query.user(id)` answers `User!`, an error for an unknown id, so the connection is filtered instead.
+ * - ADR-0124 §6 (2026-11-29, same master): `Issue.state: WorkflowState!` («The issue's current status in its team's workflow»), read through the same
+ *   filtered `Query.issues`; `Mutation.issueUpdate(id: String!, input: IssueUpdateInput!): IssuePayload!` («Updates an issue … Omitted fields keep their
+ *   values»), `IssueUpdateInput.stateId: String` («UUID of a status in the issue's team»), `IssuePayload { success: Boolean! }`.
  */
 const ISSUE_FIELDS = 'id identifier url';
 const ISSUE_BY_ID_QUERY = `query TasukeIssueById($id: ID!) { issues(first: 1, includeArchived: true, filter: { id: { eq: $id } }) { nodes { ${ISSUE_FIELDS} } } }`;
@@ -35,6 +39,8 @@ const ISSUE_CREATE_MUTATION = `mutation TasukeIssueCreate($input: IssueCreateInp
 const COMMENT_BY_ID_QUERY = `query TasukeCommentById($id: ID!) { comments(first: 1, includeArchived: true, filter: { id: { eq: $id } }) { nodes { id } } }`;
 const COMMENT_CREATE_MUTATION = `mutation TasukeCommentCreate($input: CommentCreateInput!) { commentCreate(input: $input) { success comment { id } } }`;
 const USER_BY_ID_QUERY = `query TasukeUserById($id: ID!) { users(first: 1, filter: { id: { eq: $id } }) { nodes { id email app } } }`;
+const ISSUE_STATE_QUERY = `query TasukeIssueState($id: ID!) { issues(first: 1, includeArchived: true, filter: { id: { eq: $id } }) { nodes { id state { id } } } }`;
+const ISSUE_MOVE_MUTATION = `mutation TasukeIssueMove($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }`;
 const ATTACHMENT_CREATE_MUTATION = `mutation TasukeAttachmentCreate($input: AttachmentCreateInput!) { attachmentCreate(input: $input) { success } }`;
 
 const issueSchema = z.object({ id: z.string().min(1), identifier: z.string().min(1), url: z.url() });
@@ -45,6 +51,9 @@ const commentByIdSchema = z.object({ data: z.object({ comments: z.object({ nodes
 const commentCreateSchema = z.object({ data: z.object({ commentCreate: z.object({ success: z.literal(true), comment: commentSchema }) }) });
 const userSchema = z.object({ id: z.string().regex(/^[A-Za-z0-9-]{1,64}$/), email: z.string().min(1).max(320), app: z.boolean() });
 const userByIdSchema = z.object({ data: z.object({ users: z.object({ nodes: z.array(userSchema).max(1) }) }) });
+const stateIdSchema = z.string().regex(/^[A-Za-z0-9-]{1,64}$/);
+const issueStateSchema = z.object({ data: z.object({ issues: z.object({ nodes: z.array(z.object({ id: z.string().min(1), state: z.object({ id: stateIdSchema }) })).max(1) }) }) });
+const issueMoveSchema = z.object({ data: z.object({ issueUpdate: z.object({ success: z.literal(true) }) }) });
 const attachmentCreateSchema = z.object({ data: z.object({ attachmentCreate: z.object({ success: z.literal(true) }) }) });
 /** A GraphQL `errors` member with at least one error: beside `data` too, the answer is not read as whole. */
 const withErrorsSchema = z.object({ errors: z.array(z.unknown()).min(1) });
@@ -53,12 +62,12 @@ const withErrorsSchema = z.object({ errors: z.array(z.unknown()).min(1) });
 const UNREADABLE: unique symbol = Symbol('unreadable');
 
 /**
- * `LinearIssues` and `LinearComments` over Linear's GraphQL API (ADR-0124 §2, §4), with the bearer access token of the organization's connection. A 401/403, or an authentication
+ * `LinearIssues`, `LinearComments`, `LinearUsers` and `LinearIssueStates` over Linear's GraphQL API (ADR-0124 §2, §3, §4, §6), with the bearer access token of the organization's connection. A 401/403, or an authentication
  * error in the GraphQL errors whatever the status, is `REJECTED`; a 429 or a
  * `RATELIMITED` error is `RATE_LIMITED` (with `Retry-After`); a 5xx, a timeout, no answer or a 200 whose body cannot be read is `UNAVAILABLE`; a GraphQL
  * error (even beside data), `success: false` or a shape it does not read is `UNEXPECTED`. Nothing is logged: the requests carry a token and people's text.
  */
-export class LinearGraphqlIssues implements LinearIssues, LinearComments, LinearUsers {
+export class LinearGraphqlIssues implements LinearIssues, LinearComments, LinearUsers, LinearIssueStates {
   constructor(
     private readonly config: { readonly endpoints: Pick<LinearEndpoints, 'graphqlUrl'> },
     private readonly fetchImpl: typeof fetch = fetch,
@@ -79,6 +88,18 @@ export class LinearGraphqlIssues implements LinearIssues, LinearComments, Linear
 
   async linkUrl(accessToken: string, input: LinearLinkInput, now: Date): Promise<LinearCall<void>> {
     const answer = await this.call(accessToken, now, ATTACHMENT_CREATE_MUTATION, { input: { ...input } }, attachmentCreateSchema);
+    return answer.kind === 'OK' ? { kind: 'OK', value: undefined } : answer;
+  }
+
+  async stateOf(accessToken: string, issueId: string, now: Date): Promise<LinearCall<{ readonly stateId: string } | null>> {
+    const answer = await this.call(accessToken, now, ISSUE_STATE_QUERY, { id: issueId }, issueStateSchema);
+    if (answer.kind !== 'OK') return answer;
+    const [issue] = answer.value.data.issues.nodes;
+    return { kind: 'OK', value: issue === undefined ? null : { stateId: issue.state.id } };
+  }
+
+  async moveIssue(accessToken: string, issueId: string, stateId: string, now: Date): Promise<LinearCall<void>> {
+    const answer = await this.call(accessToken, now, ISSUE_MOVE_MUTATION, { id: issueId, input: { stateId } }, issueMoveSchema);
     return answer.kind === 'OK' ? { kind: 'OK', value: undefined } : answer;
   }
 

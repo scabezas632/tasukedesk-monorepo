@@ -126,6 +126,10 @@ export class FakeLinear {
   readonly attachments: FakeLinearAttachment[] = [];
   /** While set, the next `issueCreate` creates the issue and then answers this status instead (Linear's answer lost on the way back). */
   loseNextIssueCreateAnswer: number | undefined;
+  /** The state each issue was moved to (`issueUpdate`); an issue not in it is in its team's first state, as Linear puts a new issue in the team's default. */
+  readonly issueStates = new Map<string, string>();
+  /** Every `issueUpdate` of a state, in order. */
+  readonly stateUpdates: Array<{ readonly issueId: string; readonly stateId: string }> = [];
   /** The users of the workspace. */
   users: FakeLinearUser[] = [];
   /** The comments created, in order. */
@@ -242,6 +246,10 @@ export class FakeLinear {
         return { data: { issues: { nodes: this.issues.filter((issue) => issue.id === variables.id).map(({ id, identifier, url }) => ({ id, identifier, url })) } } };
       case 'TasukeIssueCreate':
         return this.createIssue(variables.input ?? {});
+      case 'TasukeIssueState':
+        return { data: { issues: { nodes: this.issues.filter((issue) => issue.id === variables.id).map((issue) => ({ id: issue.id, state: { id: this.stateOf(issue) } })) } } };
+      case 'TasukeIssueMove':
+        return this.moveIssue(textOf(variables.id), variables.input ?? {});
       case 'TasukeAttachmentCreate':
         return this.createAttachment(variables.input ?? {});
       case 'TasukeCommentById':
@@ -288,6 +296,22 @@ export class FakeLinear {
     const comment: FakeLinearComment = { id, issueId, body: textOf(input['body']), createAsUser: typeof input['createAsUser'] === 'string' ? input['createAsUser'] : undefined };
     this.comments.push(comment);
     return { data: { commentCreate: { success: true, comment: { id } } } };
+  }
+
+  /** The state an issue of the fake is in: the one it was moved to, else its team's first. */
+  stateOf(issue: FakeLinearIssue): string | undefined {
+    return this.issueStates.get(issue.id) ?? this.teams.find((team) => team.id === issue.teamId)?.states[0]?.id;
+  }
+
+  /** `issueUpdate` of the state: only to a state of the issue's own team, as Linear asks («UUID of a status in the issue's team»). */
+  private moveIssue(issueId: string, input: Record<string, unknown>): unknown {
+    const issue = this.issues.find((candidate) => candidate.id === issueId);
+    const stateId = textOf(input['stateId']);
+    const team = this.teams.find((candidate) => candidate.id === issue?.teamId);
+    if (issue === undefined || !(team?.states ?? []).some((state) => state.id === stateId)) return { data: null, errors: [{ message: 'Argument Validation Error', extensions: { code: 'INVALID_INPUT' } }] };
+    this.issueStates.set(issue.id, stateId);
+    this.stateUpdates.push({ issueId: issue.id, stateId });
+    return { data: { issueUpdate: { success: true } } };
   }
 
   /** `attachmentCreate`: a link on an issue, the one with the same URL updated rather than repeated. */
