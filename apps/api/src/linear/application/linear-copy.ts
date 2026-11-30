@@ -17,6 +17,8 @@ export const LINEAR_COPY = {
   /** ADR-0124 §3: what a comment of Linear says in the ticket where it had an image or a file uploaded to Linear, which is never brought in (golden rule 7). */
   droppedImage: (name: string): string => `[imagen de Linear no importada: ${name}]`,
   droppedFile: (name: string): string => `[archivo de Linear no importado: ${name}]`,
+  /** In place of an address of a file Linear hosts, written as text (no name to keep). */
+  droppedLinearFile: '[archivo de Linear no importado]',
   truncatedComment: '[comentario recortado]',
   emptyComment: '[comentario de Linear sin texto]',
   /** ADR-0124 §3: the notice Tasuke leaves on the issue, by the app, for a comment that did not enter the ticket. */

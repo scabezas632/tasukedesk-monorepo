@@ -34,6 +34,30 @@ describe('messageBodyOfLinearComment', () => {
     expect(valid(markdown)).toBe('Screenshot: [imagen de Linear no importada: vpn-error.png] and log [archivo de Linear no importado: vpn.log]');
   });
 
+  it.each([
+    ['an angle-bracket destination', 'log [vpn.log](<https://uploads.linear.app/a/b/c>)'],
+    ['a single-quoted title', "log [vpn.log](https://uploads.linear.app/a/b/c 'the log')"],
+    ['a parenthesized title', 'log [vpn.log](https://uploads.linear.app/a/b/c (the log))'],
+    ['an address with parentheses', 'log [vpn.log](https://uploads.linear.app/a/b(1)/c)'],
+    ['a reference-style link', 'log [vpn.log][1]\n\n[1]: https://uploads.linear.app/a/b/c'],
+    ['a reference-style image', 'see ![shot][img]\n\n[img]: https://uploads.linear.app/a/b/c "shot"'],
+    ['a bare address', 'log at https://uploads.linear.app/a/b/c?signature=xyz'],
+    ['an address without scheme', 'log at uploads.linear.app/a/b/c'],
+    ['an autolink', 'log at <https://uploads.linear.app/a/b/c>'],
+    ['HTML', 'log <img src="https://uploads.linear.app/a/b/c"> <a href=\'https://UPLOADS.linear.app/d\'>x</a>'],
+    ['another Linear file host', 'log https://public.linear.app/a/b/c.png'],
+    ['a link text that is an upload', '[https://uploads.linear.app/a/b/c](https://wiki.example.com)'],
+  ])('never lets a file hosted by Linear through, in %s (golden rule 7: no signed upload address reaches a ticket, nor a customer)', (_, comment) => {
+    const markdown = messageBodyOfLinearComment(comment);
+
+    expect(markdown.toLowerCase().replace(/\\/g, '')).not.toMatch(/[a-z0-9-]+\.linear\.app/);
+    expect(valid(markdown)).toContain('[archivo de Linear no importado');
+  });
+
+  it('keeps a link to a Linear page (an issue, a project): it is no file', () => {
+    expect(valid(messageBodyOfLinearComment('Dup of [OPS-7](https://linear.app/acme/issue/OPS-7)'))).toBe('Dup of OPS-7 <https://linear.app/acme/issue/OPS-7>');
+  });
+
   it('drops an image hosted anywhere else too, keeping its name: a message carries no remote image', () => {
     const markdown = messageBodyOfLinearComment('![chart](https://cdn.example.com/chart.png)');
 
