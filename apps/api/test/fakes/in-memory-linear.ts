@@ -1,3 +1,5 @@
+import type { LinearIssueStates } from '../../src/linear/application/ports/linear-issue-states.js';
+import type { LinearTicketStatus, LinearTicketStatusReader } from '../../src/linear/application/ports/linear-ticket-statuses.js';
 import { createHash } from 'node:crypto';
 import type { LinearAccess, LinearAccessError, LinearAccessTokens } from '../../src/linear/application/linear-access-tokens.js';
 import type { LinearDirectory, LinearLookup, LinearProject, LinearTeam, LinearWorkflowState } from '../../src/linear/application/ports/linear-directory.js';
@@ -663,3 +665,44 @@ export class FakeLinearTicketWriter implements LinearTicketWriter {
     return Promise.resolve(Ok({ messageId: `00000000-0000-7000-8000-${String(this.next).padStart(12, '0')}` }));
   }
 }
+
+/** The tickets' place in their workflow as the test says (ADR-0124 §6). */
+export class FakeLinearTicketStatuses implements LinearTicketStatusReader {
+  readonly tickets = new Map<string, LinearTicketStatus>();
+
+  with(status: LinearTicketStatus): this {
+    this.tickets.set(status.ticketId, status);
+    return this;
+  }
+
+  statusOf(ticketId: string): Promise<Option<LinearTicketStatus>> {
+    const found = this.tickets.get(ticketId);
+    return Promise.resolve(found === undefined ? None : Some(found));
+  }
+}
+
+/** The issues' workflow states as the test says, the moves asked of it in order, and answers forced once each (ADR-0124 §6). */
+export class FakeLinearIssueStates implements LinearIssueStates {
+  readonly states = new Map<string, string>();
+  readonly moves: Array<{ readonly issueId: string; readonly stateId: string }> = [];
+  readonly calls: Array<'state' | 'move'> = [];
+  readonly forced: { state: Array<LinearCall<{ readonly stateId: string } | null>>; move: Array<LinearCall<void>> } = { state: [], move: [] };
+
+  stateOf(_accessToken: string, issueId: string): Promise<LinearCall<{ readonly stateId: string } | null>> {
+    this.calls.push('state');
+    const forced = this.forced.state.shift();
+    if (forced !== undefined) return Promise.resolve(forced);
+    const stateId = this.states.get(issueId);
+    return Promise.resolve({ kind: 'OK', value: stateId === undefined ? null : { stateId } });
+  }
+
+  moveIssue(_accessToken: string, issueId: string, stateId: string): Promise<LinearCall<void>> {
+    this.calls.push('move');
+    const forced = this.forced.move.shift();
+    if (forced !== undefined) return Promise.resolve(forced);
+    this.states.set(issueId, stateId);
+    this.moves.push({ issueId, stateId });
+    return Promise.resolve({ kind: 'OK', value: undefined });
+  }
+}
+
