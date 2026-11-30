@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { MESSAGE_BODY_FORMATS } from './message-markdown.js';
 import { reportPeriodQuerySchema } from './satisfaction-survey-metrics.js';
+import { copiedNoteIdsSchema } from './tickets.js';
 import { MAX_TOPIC_DEPTH } from './topics.js';
 
 const id = z.uuid();
@@ -42,7 +43,8 @@ export type InternalRequestTargetList = z.infer<typeof internalRequestTargetList
 
 /**
  * `POST /v1/tickets/:id/internal-requests` (ADR-0110 §2): an agent who reads the ticket opens a ticket in a product that receives internal requests, which then
- * depends on it. STRICT: the requester, the source, the product's team and status are the system's, and nothing of the origin ticket rides along (golden rule 7).
+ * depends on it. STRICT: the requester, the source, the product's team and status are the system's. The new ticket takes copies of the origin's public
+ * conversation and of the internal notes named in `noteIds` (ADR-0125 §1: at most 50, each once; none by default), never its customer as contact.
  * `subject` and `description` are what the agent writes for the other product; `topicId`, an ACTIVE topic of the target. PERSONAL DATA (a person typed them).
  * It answers `TicketOpened` (201): the id and the number of the new ticket.
  */
@@ -52,6 +54,7 @@ export const openInternalRequestRequestSchema = z
     subject: z.string().trim().normalize('NFC').min(1).max(200),
     description: z.string().min(1).max(20_000),
     topicId: id.optional(),
+    noteIds: copiedNoteIdsSchema.optional(),
   })
   .meta({ id: 'OpenInternalRequestRequest' });
 export type OpenInternalRequestRequest = z.infer<typeof openInternalRequestRequestSchema>;

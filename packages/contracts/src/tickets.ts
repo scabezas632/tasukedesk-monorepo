@@ -660,8 +660,24 @@ export type TicketDiscard = z.infer<typeof ticketDiscardSchema>;
 
 /** ADR-0095 §2: how long the reason of a move may be, in characters (code points of the NFC form, as the domain counts them). */
 export const MAX_PRODUCT_MOVE_REASON = 2000;
-/** ADR-0095 §4: how many internal notes of the origin a move carries at most. */
+/** ADR-0095 §4, ADR-0125 §1: how many internal notes of the origin a move or an internal request carries at most. */
 export const MAX_MOVED_NOTES = 50;
+
+/**
+ * ADR-0095 §4, ADR-0125 §1: the internal notes of the origin a new ticket takes, at most 50 ids, each named once (UUID text is case insensitive: the same id in
+ * another case is the same note). Whether each is an agent's note of the origin is the API's to say.
+ */
+export const copiedNoteIdsSchema = z
+  .array(id)
+  .max(MAX_MOVED_NOTES)
+  .superRefine((noteIds, ctx) => {
+    const seen = new Set<string>();
+    noteIds.forEach((noteId, index) => {
+      const key = noteId.toLowerCase();
+      if (seen.has(key)) ctx.addIssue({ code: 'custom', path: [index], message: 'validation.duplicate' });
+      seen.add(key);
+    });
+  });
 
 /**
  * `POST /v1/tickets/:id/product-move` (ADR-0095 §9): the product the ticket goes to, why (an internal note of the agent in both tickets, trimmed, 1 to 2000
@@ -673,16 +689,8 @@ export const moveTicketToProductRequestSchema = z
     productId: id,
     reason: z.string().trim().normalize('NFC').min(1).max(MAX_PRODUCT_MOVE_REASON),
     topicId: id.optional(),
-    noteIds: z.array(id).max(MAX_MOVED_NOTES).optional(),
+    noteIds: copiedNoteIdsSchema.optional(),
     expectedVersion: z.number().int().min(0).optional(),
-  })
-  .superRefine((value, ctx) => {
-    const seen = new Set<string>();
-    (value.noteIds ?? []).forEach((noteId, index) => {
-      const key = noteId.toLowerCase(); // UUID text is case insensitive: the same id in another case is the same note
-      if (seen.has(key)) ctx.addIssue({ code: 'custom', path: ['noteIds', index], message: 'validation.duplicate' });
-      seen.add(key);
-    });
   })
   .meta({ id: 'MoveTicketToProductRequest' });
 export type MoveTicketToProductRequest = z.infer<typeof moveTicketToProductRequestSchema>;

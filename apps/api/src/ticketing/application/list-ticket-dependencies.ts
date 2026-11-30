@@ -100,7 +100,7 @@ export function agentNames(agents: AgentDirectory): (agentId: string) => Promise
  * or without a role in those products: reading the origin ticket is the authorization (the conversation is its interlocutor's, and the others follow it). Per
  * dependency: the dependent ticket's number, product, subject and status by category, the dates of the dependency, the interlocutor computed now (the origin's
  * assignee, else who opened it) and whether the caller is it, and the PUBLIC conversation of the dependent ticket as the requester reads it: never an internal
- * note, and of the other product's replies only those that were SENT (golden rules 2 and 4), at the query. Whoever does not read the origin ticket is told it
+ * note, of the other product's replies only those that were SENT (golden rules 2 and 4), and never a copy of the origin's own conversation (ADR-0125 §1), at the query. Whoever does not read the origin ticket is told it
  * does not exist. It writes nothing.
  */
 export class ListTicketDependencies {
@@ -126,7 +126,8 @@ export class ListTicketDependencies {
     const { openedBy, openedAt, resolvedAt } = dependency.toSnapshot();
     const snapshot = dependent.toSnapshot();
     const interlocutorId = dependency.interlocutorFor(origin.assigneeId);
-    const thread = await this.deps.messages.findCustomerVisibleByTicket(dependent.id);
+    // ADR-0125 §1: the copies of the origin's conversation the request took are not shown; that conversation is already in the origin («Cliente»).
+    const thread = (await this.deps.messages.findCustomerVisibleByTicket(dependent.id)).filter((message) => message.copiedFrom === undefined);
     const latest = thread.slice(-MAX_DEPENDENCY_MESSAGES);
     const messages = await Promise.all(latest.map((message) => this.messageOf(message, snapshot.contact.displayName, nameOf)));
     return {

@@ -45,8 +45,13 @@ describe('opening an internal request through the app (ADR-0110 §2)', () => {
     expect([fromBinary(stored?.['productId']), stored?.['source'], stored?.['origin'] ?? null]).toEqual([w.productB, 'INTERNAL', null]);
     const requester = await w.connection.collection('contacts').findOne({ _id: stored?.['contactId'] });
     expect(requester?.['pii']?.email).toBe(ADA_EMAIL);
-    const messages = await w.connection.collection('messages').find({ ticketId: toBinary(opened.id) }).toArray();
-    expect(messages.map((m): unknown[] => [m['visibility'], (m['author'] as { type?: string } | undefined)?.type, (m['pii'] as { body?: string } | undefined)?.body])).toEqual([['PUBLIC', 'CONTACT', DESCRIPTION]]);
+    // ADR-0125 §1: the customer's message is copied first, saying where it comes from; the description follows.
+    const messages = await w.connection.collection('messages').find({ ticketId: toBinary(opened.id) }).sort({ createdAt: 1 }).toArray();
+    expect(messages.map((m): unknown[] => [m['visibility'], (m['author'] as { type?: string } | undefined)?.type, (m['pii'] as { body?: string } | undefined)?.body, m['copiedFrom'] === undefined ? null : fromBinary(m['copiedFrom'].ticketId)])).toEqual([
+      ['PUBLIC', 'CONTACT', SECRET_BODY, origin],
+      ['PUBLIC', 'CONTACT', DESCRIPTION, null],
+    ]);
+    expect(stored?.['messageCount']).toBe(2);
 
     const dependencies = await w.connection.collection('ticket_dependencies').find({}).toArray();
     expect(dependencies.map((d): unknown[] => [fromBinary(d['originTicketId']), fromBinary(d['dependentTicketId']), fromBinary(d['dependentProductId']), fromBinary(d['openedBy']), d['resolvedAt']])).toEqual([
@@ -59,8 +64,10 @@ describe('opening an internal request through the app (ADR-0110 §2)', () => {
     const dependencyId = fromBinary(dependencies[0]?.['_id'] as unknown as Parameters<typeof fromBinary>[0]);
     const trail = await w.audit.listByAggregate('TicketDependency', dependencyId);
     expect(trail.map((e) => [e.eventType, e.actor])).toEqual([['ticketing.internal-request-opened', { type: 'AGENT', id: w.ada }]]);
-    const written = JSON.stringify([res.body, stored, messages, await w.connection.collection('outbox').find({ aggregateId: { $in: [toBinary(opened.id), toBinary(dependencyId)] } }).toArray(), trail]);
-    for (const secret of [SECRET_EMAIL, SECRET_NAME, SECRET_BODY, 'AAA-']) expect(written, secret).not.toContain(secret);
+    const written = JSON.stringify([res.body, stored, await w.connection.collection('outbox').find({ aggregateId: { $in: [toBinary(opened.id), toBinary(dependencyId)] } }).toArray(), trail]);
+    for (const secret of [SECRET_EMAIL, SECRET_NAME, SECRET_BODY, 'AAA-']) expect(written, secret).not.toContain(secret); // golden rule 7: the copies record no event
+    const view = agentTicketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${opened.id}`), w.agent(w.bob)).expect(200)).body);
+    expect(JSON.stringify(view)).not.toContain(SECRET_EMAIL); // the specialist of the other product never reads the customer's address
   });
 
   it('answers every refusal with a problem and writes nothing', async () => {
@@ -301,7 +308,8 @@ describe('the conversation of an internal request through the app (ADR-0110 §4,
     const where = ticketDependencyOriginSchema.parse((await w.as(w.http.get(`/v1/tickets/${opened.id}/dependency-origin`), w.agent(w.bob)).expect(200)).body);
     expect(where.origin).toMatchObject({ productId: w.productA, interlocutor: { agentId: w.sam }, ticket: null });
     const view = agentTicketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${opened.id}`), w.agent(w.bob)).expect(200)).body);
-    expect(view.messages.filter((m) => m.visibility === 'PUBLIC').map((m) => m.writtenByAgentId)).toEqual([w.ada, w.ada, w.sam]);
+    // ADR-0125 §1: TI reads the copy of the customer's message first (signed by nobody), then the requester's messages.
+    expect(view.messages.filter((m) => m.visibility === 'PUBLIC').map((m) => [m.writtenByAgentId, m.copiedFrom === undefined])).toEqual([[undefined, false], [w.ada, true], [w.ada, true], [w.sam, true]]);
 
     const written = JSON.stringify([seen, after, where, event]);
     for (const secret of [SECRET_EMAIL, SECRET_NAME, SECRET_BODY, ADA_EMAIL]) expect(written, secret).not.toContain(secret);

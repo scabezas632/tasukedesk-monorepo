@@ -33,9 +33,11 @@ export class InternalRequestsController {
 
   /**
    * «Abrir solicitud a otro producto»: opens a ticket (`source: INTERNAL`) in a product that receives internal requests, with the agent's contact as its requester and
-   * the description as its first message, and records that this ticket depends on it. Nothing of this ticket is copied. 201 answers the id and the number of the new
-   * ticket. 422 `INTERNAL_REQUEST_TARGET_NOT_AVAILABLE` for a target that does not receive them, is this ticket's own product, is inactive or does not exist; 422
-   * `TOPIC_NOT_AVAILABLE` for a topic that is not an active topic of the target; 409 `TICKET_NOT_MODIFIABLE` for a CLOSED, discarded or triage ticket.
+   * the description as its first message, and records that this ticket depends on it. The new ticket takes copies of this ticket's public conversation and of
+   * the agent notes named in `noteIds` (ADR-0125 §1), never its customer as contact. 201 answers the id and the number of the new ticket. 422
+   * `INTERNAL_REQUEST_TARGET_NOT_AVAILABLE` for a target that does not receive them, is this ticket's own product, is inactive or does not exist; 422
+   * `TOPIC_NOT_AVAILABLE` for a topic that is not an active topic of the target; 422 `INVALID_TICKET_DATA` (field `noteIds`, no id repeated) for a note that is
+   * not an agent's note of this ticket; 409 `TICKET_NOT_MODIFIABLE` for a CLOSED, discarded or triage ticket.
    */
   @Post(':id/internal-requests')
   @ApiOk(ticketOpenedSchema, { status: 201, description: 'The ticket was opened in the target product' })
@@ -49,6 +51,7 @@ export class InternalRequestsController {
         subject: body.subject,
         description: body.description,
         ...(body.topicId === undefined ? {} : { topicId: body.topicId }),
+        ...(body.noteIds === undefined ? {} : { noteIds: body.noteIds }),
       }),
     );
     return { id: opened.ticketId, number: opened.number };
@@ -57,7 +60,7 @@ export class InternalRequestsController {
   /**
    * The tickets of other products this ticket depends on (ADR-0110 §4, §5), for every agent who reads it, with or without a role in those products: number,
    * product, status by category, dates, the interlocutor now and whether the caller is it (`canReply`), and the dependent ticket's PUBLIC conversation (its latest
-   * messages; never an internal note, and of the other product's replies only those SENT). 404 to whoever does not read this ticket.
+   * messages; never an internal note nor a copy of this ticket's conversation, and of the other product's replies only those SENT). 404 to whoever does not read this ticket.
    */
   @Get(':id/dependencies')
   @ApiOk(ticketDependencyListSchema)
