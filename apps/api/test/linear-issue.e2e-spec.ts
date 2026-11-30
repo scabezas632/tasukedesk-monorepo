@@ -3,6 +3,7 @@ import { linearTicketIssueStateSchema, problemDetailsSchema } from '@tasuke/cont
 import type request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
+import { SetTenantAdmin } from '../src/identity/application/set-tenant-admin.js';
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
@@ -132,6 +133,17 @@ describe('Linear issues of tickets', () => {
 
     expect(linear.issues).toEqual([]);
     expect(await w.connection.collection('linear_ticket_issues').countDocuments()).toBe(0);
+  });
+
+  it("lists the organization's linked products to its administrator only, for its «Linear» page", async () => {
+    await connect();
+    await linkProductA();
+    expectOk(await w.app.get(SetTenantAdmin).execute({ actor: admin, agentId: w.root, tenantAdmin: true }));
+
+    const listed = (await w.as(w.http.get('/v1/integrations/linear/product-links'), w.agent(w.root)).expect(200)).body as unknown;
+    expect(listed).toStrictEqual({ items: [{ productId: w.productA, team: { id: FAKE_LINEAR_TEAM.id, name: FAKE_LINEAR_TEAM.name, key: FAKE_LINEAR_TEAM.key }, project: { id: PROJECT, name: expect.any(String) as unknown }, commentMode: 'INTERNAL_NOTE', workspaceMismatch: false }] });
+    const refused = await w.as(w.http.get('/v1/integrations/linear/product-links'), w.agent(w.ada)).expect(403);
+    expect((refused.body as { code: string }).code).toBe('INSUFFICIENT_ROLE');
   });
 
   describe('«Crear issue en Linear» for an older ticket', () => {

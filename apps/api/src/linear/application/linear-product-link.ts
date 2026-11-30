@@ -1,4 +1,6 @@
+import { InsufficientRoleError } from '../../identity/domain/identity.errors.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
+import { isTenantAdmin } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { Clock } from '../../shared/kernel/clock.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
@@ -70,6 +72,35 @@ async function existing(deps: Pick<LinearProductLinkDeps, 'catalog'>, actor: Act
   if (id.isErr()) return id;
   // After the policy, so a non-administrator learns nothing: a role that names a product the organization does not have (ADR-0030) reaches nothing.
   return (await deps.catalog.productExists(id.unwrap())) ? id : Err(new ProductNotFoundError(id.unwrap()));
+}
+
+/** One linked product as the organization page lists it: where its issues go and what a comment becomes, never its tables or who changed it. */
+export interface LinearProductLinkSummary {
+  readonly productId: string;
+  readonly team: LinearProductLinkSettings['team'];
+  readonly project: LinearProductLinkSettings['project'];
+  readonly commentMode: LinearCommentMode;
+  readonly workspaceMismatch: boolean;
+}
+
+/**
+ * ADR-0124 §1: the organization's linked products, for its administrator (TENANT_ADMIN), who owns the connection, on the organization's «Linear» page. Read
+ * only: each link is still read and changed by its product's PRODUCT_ADMIN alone.
+ */
+export class ListLinearProductLinks {
+  constructor(private readonly deps: Pick<LinearProductLinkDeps, 'links' | 'connections'>) {}
+
+  async execute(query: { readonly actor: ActorRef }): Promise<Result<{ readonly items: readonly LinearProductLinkSummary[] }, InsufficientRoleError>> {
+    if (!isTenantAdmin(query.actor)) return Err(new InsufficientRoleError('TENANT_ADMIN'));
+    const [links, connection] = await Promise.all([this.deps.links.list(), this.deps.connections.find()]);
+    const workspaceId = connection.isSome() ? connection.unwrap().workspace.id : null;
+    return Ok({
+      items: links.map((link) => {
+        const { productId, settings, workspaceMismatch } = viewOf(link, workspaceId);
+        return { productId, team: settings.team, project: settings.project, commentMode: settings.commentMode, workspaceMismatch };
+      }),
+    });
+  }
 }
 
 /** ADR-0124 §1: the product's Linear link, or `null` while it has none (its new tickets create no issue). */

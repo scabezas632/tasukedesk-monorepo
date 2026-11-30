@@ -8433,6 +8433,56 @@
           }
         ]
       },
+      "LinearProductLinkSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "commentMode": {
+            "$ref": "#/components/schemas/LinearCommentMode"
+          },
+          "productId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "project": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LinearProject"
+              }
+            ],
+            "nullable": true
+          },
+          "team": {
+            "$ref": "#/components/schemas/LinearTeam"
+          },
+          "workspaceMismatch": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "productId",
+          "team",
+          "project",
+          "commentMode",
+          "workspaceMismatch"
+        ],
+        "type": "object"
+      },
+      "LinearProductLinkSummaryList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LinearProductLinkSummary"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "LinearProject": {
         "additionalProperties": false,
         "properties": {
@@ -31178,6 +31228,57 @@
         },
         "tags": [
           "LinearConnection"
+        ]
+      }
+    },
+    "/v1/integrations/linear/product-links": {
+      "get": {
+        "operationId": "linearProductLinksList",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinearProductLinkSummaryList"
+                }
+              }
+            },
+            "description": "The organization's linked products"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "LinearProductLinks"
         ]
       }
     },

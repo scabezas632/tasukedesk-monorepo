@@ -8,6 +8,7 @@ import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { LINEAR_COMMENT_MODES, LINEAR_PRODUCT_LINK_AGGREGATE, LinearProductLink } from '../../domain/linear-product-link.js';
 import type { LinearCommentMode, LinearProductLinkSnapshot } from '../../domain/linear-product-link.js';
+import { LINEAR_PRODUCT_LINKS_MAX } from '../../domain/linear-product-link.repository.js';
 import type { LinearProductLinkRepository } from '../../domain/linear-product-link.repository.js';
 import { LINEAR_PRODUCT_LINK_INDEX_KEY } from './linear-product-link.schema.js';
 import type { LinearProductLinkDoc } from './linear-product-link.schema.js';
@@ -71,6 +72,11 @@ export class MongoLinearProductLinkRepository implements LinearProductLinkReposi
     if (id === undefined) return None;
     const doc = await this.links.findOne({ productId: toBinary(id) }, { readPreference: 'primary' });
     return doc === null ? None : Some(toAggregate(doc));
+  }
+
+  async list(): Promise<readonly LinearProductLink[]> {
+    const docs = await this.links.find({}, { sort: { productId: 1 }, limit: LINEAR_PRODUCT_LINKS_MAX });
+    return docs.map(toAggregate);
   }
 
   async save(link: LinearProductLink): Promise<Result<void, ConcurrencyError>> {

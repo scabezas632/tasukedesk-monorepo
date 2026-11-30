@@ -66,7 +66,7 @@ import { RefreshingLinearAccessTokens } from './application/linear-access-tokens
 import type { LinearAccessTokens } from './application/linear-access-tokens.js';
 import { ListLinearProjects, ListLinearTeams, ListLinearWorkflowStates } from './application/linear-lookups.js';
 import type { LinearLookupsDeps } from './application/linear-lookups.js';
-import { ConfigureLinearProductLink, GetLinearProductLink, UnlinkProductFromLinear } from './application/linear-product-link.js';
+import { ConfigureLinearProductLink, GetLinearProductLink, ListLinearProductLinks, UnlinkProductFromLinear } from './application/linear-product-link.js';
 import type { LinearProductLinkDeps } from './application/linear-product-link.js';
 import type { LinearDirectory } from './application/ports/linear-directory.js';
 import type { LinearProductLinkRepository } from './domain/linear-product-link.repository.js';
@@ -122,7 +122,7 @@ import type { LinearConnectionRepository } from './domain/linear-connection.repo
 import { CryptoLinearSecrets } from './infrastructure/crypto-linear-secrets.js';
 import { LinearConnectionController } from './infrastructure/http/linear-connection.controller.js';
 import { LinearLookupsController } from './infrastructure/http/linear-lookups.controller.js';
-import { LinearProductLinkController } from './infrastructure/http/linear-product-link.controller.js';
+import { LinearProductLinkController, LinearProductLinksController } from './infrastructure/http/linear-product-link.controller.js';
 import { LinearProductLinkSchema } from './infrastructure/persistence/linear-product-link.schema.js';
 import type { LinearProductLinkDoc } from './infrastructure/persistence/linear-product-link.schema.js';
 import { MongoLinearProductLinkRepository } from './infrastructure/persistence/mongo-linear-product-link.repository.js';
@@ -237,7 +237,7 @@ class LinearHandlerRegistration implements OnModuleInit {
     ConfigModule.forFeature(linearConfig),
     ConfigModule.forFeature(tenancyConfig),
   ],
-  controllers: [LinearConnectionController, LinearLookupsController, LinearProductLinkController, LinearTicketIssueController, LinearWebhooksController],
+  controllers: [LinearConnectionController, LinearLookupsController, LinearProductLinkController, LinearProductLinksController, LinearTicketIssueController, LinearWebhooksController],
   providers: [
     LinearEventRegistration,
     LinearHandlerRegistration,
@@ -308,6 +308,7 @@ class LinearHandlerRegistration implements OnModuleInit {
       inject: [LINEAR_PRODUCT_LINK_REPOSITORY, LINEAR_CONNECTION_REPOSITORY, PRODUCT_REPOSITORY, STATUS_CATALOG_REPOSITORY, LINEAR_ACCESS_TOKENS, LINEAR_DIRECTORY, CLOCK, DOMAIN_CONTEXT_FACTORY, UNIT_OF_WORK],
     },
     { provide: GetLinearProductLink, useFactory: (deps: LinearProductLinkDeps) => new GetLinearProductLink(deps), inject: [LINEAR_PRODUCT_LINK_DEPS] },
+    { provide: ListLinearProductLinks, useFactory: (deps: LinearProductLinkDeps) => new ListLinearProductLinks(deps), inject: [LINEAR_PRODUCT_LINK_DEPS] },
     { provide: ConfigureLinearProductLink, useFactory: (deps: LinearProductLinkDeps) => new ConfigureLinearProductLink(deps), inject: [LINEAR_PRODUCT_LINK_DEPS] },
     { provide: UnlinkProductFromLinear, useFactory: (deps: LinearProductLinkDeps) => new UnlinkProductFromLinear(deps), inject: [LINEAR_PRODUCT_LINK_DEPS] },
     {

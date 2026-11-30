@@ -14,7 +14,8 @@ import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
 import { LinearConnection } from '../../domain/linear-connection.js';
 import { LINEAR_PRODUCT_LINK_CHANGED, LINEAR_PRODUCT_LINKED, LINEAR_PRODUCT_UNLINKED } from '../../domain/linear-product-link.js';
 import { LinearConnectionRevokedError, LinearNotConnectedError, LinearProductLinkInvalidError, LinearUnavailableError } from '../../domain/linear.errors.js';
-import { ConfigureLinearProductLink, GetLinearProductLink, UnlinkProductFromLinear } from '../linear-product-link.js';
+import { ConfigureLinearProductLink, GetLinearProductLink, ListLinearProductLinks, UnlinkProductFromLinear } from '../linear-product-link.js';
+import { InsufficientRoleError } from '../../../identity/domain/identity.errors.js';
 import type { ConfigureLinearProductLinkCommand } from '../linear-product-link.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000a1';
@@ -75,6 +76,27 @@ describe('the Linear link of a product', () => {
       { id: TEAM, name: 'Engineering', key: 'ENG', projects: [{ id: 'project-1', name: 'Platform' }], states: [{ id: 'state-started', name: 'In Progress', type: 'started', position: 2 }, { id: 'state-done', name: 'Done', type: 'completed', position: 3 }] },
       { id: OTHER_TEAM, name: 'Design', key: 'DES', projects: [{ id: 'project-2', name: 'Brand' }], states: [{ id: 'state-other', name: 'Todo', type: 'unstarted', position: 1 }] },
     ]);
+  });
+
+  describe('ListLinearProductLinks (the organization page)', () => {
+    const tenantAdmin = agent([], true);
+    const list = (actor: ActorRef = tenantAdmin) => new ListLinearProductLinks(deps()).execute({ actor });
+
+    it("lists each linked product's team, project and comment mode for the organization administrator, and whether it syncs with the current workspace", async () => {
+      expect(expectOk(await list())).toEqual({ items: [] });
+      await connectTo(WORKSPACE);
+      expectOk(await configure());
+
+      expect(expectOk(await list())).toEqual({
+        items: [{ productId: PRODUCT, team: { id: TEAM, name: 'Engineering', key: 'ENG' }, project: { id: 'project-1', name: 'Platform' }, commentMode: 'INTERNAL_NOTE', workspaceMismatch: false }],
+      });
+      await connectTo(OTHER_WORKSPACE);
+      expect(expectOk(await list()).items[0]?.workspaceMismatch).toBe(true);
+    });
+
+    it('refuses anyone but the organization administrator, a product administrator included', async () => {
+      expectErr(await list(productAdmin), InsufficientRoleError);
+    });
   });
 
   it('answers that a product without a link is not linked', async () => {

@@ -167,6 +167,7 @@ import type {
   LinearConnection,
   LinearConnectionState,
   LinearProductLinkState,
+  LinearProductLinkSummaryList,
   LinearProjectList,
   LinearTeamList,
   LinearTicketIssueState,
@@ -3713,6 +3714,27 @@ export const linearConnectionStart = async ( options?: Parameters<typeof tasukeF
   {
     ...options,
     method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getLinearProductLinksListUrl = () => {
+
+
+
+
+  return `/v1/integrations/linear/product-links`
+}
+
+export const linearProductLinksList = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<LinearProductLinkSummaryList> => {
+
+  return tasukeFetch<LinearProductLinkSummaryList>(getLinearProductLinksListUrl(),
+  {
+    ...options,
+    method: 'GET'
 
 
   }

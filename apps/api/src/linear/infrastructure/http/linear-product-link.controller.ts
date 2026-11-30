@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Header, Param, Put, UseGuards } from '@nestjs/common';
-import { configureLinearProductLinkRequestSchema, linearProductLinkStateSchema } from '@tasuke/contracts';
+import { configureLinearProductLinkRequestSchema, linearCommentModeSchema, linearProductLinkStateSchema, linearProjectSchema, linearTeamSchema } from '@tasuke/contracts';
 import type { ConfigureLinearProductLinkRequest, LinearProductLinkState } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
@@ -8,10 +8,20 @@ import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
-import { ConfigureLinearProductLink, GetLinearProductLink, UnlinkProductFromLinear } from '../../application/linear-product-link.js';
+import { ConfigureLinearProductLink, GetLinearProductLink, ListLinearProductLinks, UnlinkProductFromLinear } from '../../application/linear-product-link.js';
 import type { LinearProductLinkView } from '../../application/linear-product-link.js';
 
 const productPath = z.object({ productId: z.string().min(1).max(100) });
+
+/**
+ * One linked product on the organization's «Linear» page (ADR-0124 §1): where its issues go and what a comment becomes. Only this controller answers it, so
+ * it is declared here; the SDK gets it from the OpenAPI document.
+ */
+const linearProductLinkSummarySchema = z
+  .object({ productId: z.uuid(), team: linearTeamSchema, project: linearProjectSchema.nullable(), commentMode: linearCommentModeSchema, workspaceMismatch: z.boolean() })
+  .meta({ id: 'LinearProductLinkSummary' });
+const linearProductLinkSummaryListSchema = z.object({ items: z.array(linearProductLinkSummarySchema) }).meta({ id: 'LinearProductLinkSummaryList' });
+type LinearProductLinkSummaryList = z.infer<typeof linearProductLinkSummaryListSchema>;
 
 const stateOf = (view: LinearProductLinkView | null): LinearProductLinkState => {
   if (view === null) return { linked: false, link: null };
@@ -73,5 +83,21 @@ export class LinearProductLinkController {
   @ApiProblems(401, 403, 409, 500)
   async unlink(@Param({ schema: productPath }) path: z.infer<typeof productPath>, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.unlinkProduct.execute({ actor, productId: path.productId }));
+  }
+}
+
+/** The organization's linked products (ADR-0124 §1), for its administrator's «Linear» page: 403 `INSUFFICIENT_ROLE` for anyone else. Read only. */
+@Controller({ path: 'integrations/linear/product-links', version: '1' })
+@UseGuards(AgentAuthGuard)
+export class LinearProductLinksController {
+  constructor(private readonly listLinks: ListLinearProductLinks) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(linearProductLinkSummaryListSchema, { description: "The organization's linked products" })
+  @ApiProblems(401, 403, 500)
+  async list(@CurrentActor() actor: AgentActorRef): Promise<LinearProductLinkSummaryList> {
+    const { items } = orProblem(await this.listLinks.execute({ actor }));
+    return { items: items.map((item) => ({ productId: item.productId, team: { ...item.team }, project: item.project === null ? null : { ...item.project }, commentMode: item.commentMode, workspaceMismatch: item.workspaceMismatch })) };
   }
 }

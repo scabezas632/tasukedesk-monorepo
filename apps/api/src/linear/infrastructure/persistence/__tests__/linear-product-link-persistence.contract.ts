@@ -128,6 +128,19 @@ export function linearProductLinkRepositoryContract(make: () => Promise<LinearPr
     expect((await world.repository.findByProduct('not-an-id')).isNone()).toBe(true);
   });
 
+  it("lists the organization's links, each product once, and none of another organization", async () => {
+    expect(await world.repository.list()).toEqual([]);
+    expectOk(await world.repository.save(linked()));
+    expectOk(await world.repository.save(linked(PRODUCT_B, { team: { id: 'team-2', name: 'Design', key: 'DES' } })));
+    await inTenant(OTHER_TENANT_ID, async () => {
+      expectOk(await world.repository.save(linked()));
+    });
+
+    const listed = await world.repository.list();
+    expect(listed.map((link) => link.productId).sort()).toEqual([PRODUCT_A, PRODUCT_B].sort());
+    expect(listed.find((link) => link.productId === PRODUCT_B)?.settings.team.id).toBe('team-2');
+  });
+
   it("never reads or writes another organization's link", async () => {
     expectOk(await world.repository.save(linked()));
 

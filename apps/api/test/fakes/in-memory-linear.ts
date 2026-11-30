@@ -98,6 +98,10 @@ export class InMemoryLinearProductLinkRepository implements LinearProductLinkRep
   /** Runs before the next write, once: a test plays a concurrent writer that wins the race. */
   beforeNextWrite: (() => void) | undefined;
 
+  list(): Promise<readonly LinearProductLink[]> {
+    return Promise.resolve(this.rows.values().map((row) => LinearProductLink.fromSnapshot(row)));
+  }
+
   findByProduct(productId: string): Promise<Option<LinearProductLink>> {
     // As the Mongo repository: the canonical id, and no link for a value that is no id.
     const id = canonicalUuid(productId);
