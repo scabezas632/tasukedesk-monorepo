@@ -97,9 +97,12 @@ describe('linearWebhookDeliveryOf', () => {
     ['missing', undefined],
     ['not text', 7],
     ['text too long to be a time', '2'.repeat(65)],
-  ])('reads when the change happened from the signed `webhookTimestamp` when its `createdAt` is %s', (_, createdAt) => {
-    const read = deliveryOf(entity('Issue', issueData, { action: 'update', updatedFrom: { stateId: 'old' }, createdAt }));
-    expect(read).toMatchObject({ kind: 'DELIVERY', delivery: { event: { kind: 'ISSUE', changedAt: new Date(1_764_244_800_000).toISOString() } } });
+  ])('reads no moment of the change when its `createdAt` is %s, whatever moment Linear sent the delivery (review t9a)', (_, createdAt) => {
+    // `webhookTimestamp` is when Linear SENT the delivery: a retry carries another one, so it would key one change twice. The key falls back to the states.
+    const first = deliveryOf(entity('Issue', issueData, { action: 'update', updatedFrom: { stateId: 'old' }, createdAt }));
+    const retry = deliveryOf(entity('Issue', issueData, { action: 'update', updatedFrom: { stateId: 'old' }, createdAt, webhookTimestamp: 1_764_244_860_000 }));
+    expect(first).toMatchObject({ kind: 'DELIVERY', delivery: { event: { kind: 'ISSUE', changedAt: null } } });
+    expect(retry).toMatchObject({ kind: 'DELIVERY', delivery: { event: { kind: 'ISSUE', changedAt: null } } });
   });
 
   it('reads no previous state for an update that did not change the state, or whose previous state is no id', () => {

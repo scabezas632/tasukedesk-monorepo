@@ -75,13 +75,12 @@ export type LinearWebhookReading =
   | { readonly kind: 'UNREADABLE' };
 
 /**
- * When a change happened, from signed fields only: the payload's `createdAt`, else the delivery's `webhookTimestamp` (an ISO time when it is one). A replay
- * of the same body reproduces it; a later move between the same two states does not (t8a).
+ * When a change happened, from signed fields only: the payload's `createdAt` (the same on Linear's retries of one delivery), or `null` without one. Never the
+ * delivery's `webhookTimestamp`: it is when Linear SENT the delivery, so a retry carries another one and one change would get two keys (review t9a). Without a
+ * moment the key falls back to the states the issue moved between, and a genuine repeat of the same move is then taken for a replay (the documented limit).
  */
-function changedAtOf(envelope: z.infer<typeof envelopeSchema>): string {
-  if (envelope.createdAt !== undefined) return envelope.createdAt;
-  const sent = new Date(envelope.webhookTimestamp);
-  return Number.isNaN(sent.getTime()) ? String(envelope.webhookTimestamp) : sent.toISOString();
+function changedAtOf(envelope: z.infer<typeof envelopeSchema>): string | null {
+  return envelope.createdAt ?? null;
 }
 
 function eventOf(envelope: z.infer<typeof envelopeSchema>): LinearWebhookEvent | undefined {
