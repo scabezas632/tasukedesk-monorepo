@@ -137,3 +137,35 @@ describe("a product's Linear link", () => {
     expect([response.status, await response.json()]).toMatchObject([422, { data: { code: 'LINEAR_PRODUCT_LINK_INVALID' } }]);
   });
 });
+
+const TICKET = '00000000-0000-7000-8000-0000000000c1';
+
+describe("a ticket's Linear issue", () => {
+  it('reads the issue and creates it through the API as the agent, answering the state the API answered', async () => {
+    const none = { linked: false, issue: null, previous: null, creatable: true };
+    api.stub('GET', `/v1/tickets/${TICKET}/linear-issue`, { status: 200, body: none });
+    expect(await (await send(jar, `/api/tickets/${TICKET}/linear-issue`)).json()).toEqual(none);
+    expect(callTo('GET', `/v1/tickets/${TICKET}/linear-issue`)?.headers.authorization).toMatch(/^Bearer /);
+
+    const created = { linked: true, issue: { identifier: 'ENG-1', url: 'https://linear.app/acme/issue/ENG-1' }, previous: null, creatable: false };
+    api.stub('POST', `/v1/tickets/${TICKET}/linear-issue`, { status: 201, body: created });
+    const response = await mutate(jar, 'POST', `/api/tickets/${TICKET}/linear-issue`);
+    expect(await response.json()).toEqual(created);
+    expect(callTo('POST', `/v1/tickets/${TICKET}/linear-issue`)).toBeDefined();
+  });
+
+  it.each([
+    [409, 'LINEAR_PRODUCT_NOT_LINKED'],
+    [403, 'LINEAR_ISSUE_NOT_ALLOWED'],
+  ])('forwards a %i %s with its status and code', async (status, code) => {
+    api.stub('POST', `/v1/tickets/${TICKET}/linear-issue`, { status, code });
+    const response = await mutate(jar, 'POST', `/api/tickets/${TICKET}/linear-issue`);
+    expect([response.status, await response.json()]).toMatchObject([status, { data: { code } }]);
+  });
+
+  it('refuses a ticket id that is no id before it reaches the API', async () => {
+    expect((await send(jar, '/api/tickets/not-an-id/linear-issue')).status).toBe(422);
+    expect((await mutate(jar, 'POST', '/api/tickets/not-an-id/linear-issue')).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+});
