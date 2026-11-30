@@ -1,5 +1,5 @@
 /**
- * «Abrir solicitud a otro producto» (ADR-0110 §2): a ticket in the target product whose requester is this ticket, with only what the agent wrote (golden rule 7). Which products
+ * «Abrir solicitud a otro producto» (ADR-0110 §2): a ticket in the target product whose requester is this ticket, with a copy of this ticket's public conversation and the marked notes (ADR-0125 §1). Which products
  * take requests, which topics are active and who may open one are the API's.
  */
 export default defineEventHandler(async (event) => {
