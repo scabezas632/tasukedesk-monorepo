@@ -124,7 +124,7 @@ describe('reading the workflow versions: ListWorkflowVersions and GetWorkflowVer
       await seed(PRODUCT, 1);
       const version = expectOk(await get.execute({ actor: adminOfProduct, productId: PRODUCT, number: '2' }));
       expect([version.number, version.transitions.length]).toEqual([2, 1]);
-      expect(expectOk(await get.execute({ actor: adminOfProduct, productId: PRODUCT, number: '1' })).transitions).toHaveLength(11);
+      expect(expectOk(await get.execute({ actor: adminOfProduct, productId: PRODUCT, number: '1' })).transitions).toHaveLength(13);
     });
 
     it('finds the product by any spelling of its id', async () => {

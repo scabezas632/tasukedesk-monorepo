@@ -371,6 +371,23 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect((await stored(ticket)).toSnapshot().satisfactionSurveySuppressed).toBe(false);
     });
 
+    // ADR-0125 §2: the escalation window ticketing tracks survives a reload, what it remembers too, and closing it sticks.
+    it('persists the escalation window a ticket tracks, what it remembers, and its closing', async () => {
+      const ticket = aTicket();
+      expect(ticket.escalationWindow).toBeNull();
+      ticket.keepEscalationWindowOpen(false);
+      expectOk(await world.repository.save(ticket));
+      const opened = await stored(ticket);
+      expect(opened.escalationWindow).toEqual({ anyResolved: false });
+      opened.keepEscalationWindowOpen(true);
+      expectOk(await world.repository.save(opened));
+      const remembered = await stored(ticket);
+      expect(remembered.escalationWindow).toEqual({ anyResolved: true });
+      remembered.closeEscalationWindow();
+      expectOk(await world.repository.save(remembered));
+      expect((await stored(ticket)).escalationWindow).toBeNull();
+    });
+
     // ADR-0091 §2: the tags of a ticket survive a reload, in their order, and taking them all out sticks.
     it('persists the tags of a ticket in their order, and their removal', async () => {
       const [churn, migration] = ['00000000-0000-7000-8000-00000000a0a1', '00000000-0000-7000-8000-00000000a0a2'];

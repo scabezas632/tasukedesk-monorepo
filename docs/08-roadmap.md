@@ -179,6 +179,10 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
   avisos en la campana y la métrica del tiempo esperando a otro producto. Lo rige
   [ADR-0110](adr/0110-solicitudes-internas-a-otro-producto.md) (Aceptada); construido en el panel y la API, sin publicar.
   Desde Slack, en nombre de un cliente y la vista «Mis solicitudes» quedan fuera (ADR-0110 §8).
+- Estado por turnos con otros equipos: las solicitudes internas mueven el ticket de origen como las derivaciones (una sola
+  ventana), y el rol nuevo «Información solicitada» (`INFORMATION_REQUESTED`) marca cuándo el otro lado espera a la mesa de
+  ayuda. Lo rige [ADR-0125](adr/0125-contexto-y-estado-en-las-solicitudes-internas.md) (Aceptada); §2 a §5 construidos,
+  sin publicar; falta copiar el contexto al abrir la solicitud (§1).
 - Borradores compartidos: el especialista propone y la mesa de ayuda revisa y envía con
   `ReplyToCustomer` (ADR-0003). Fuera del piloto.
 - Sugerencia de derivaciones abiertas similares al derivar. Fuera del piloto.

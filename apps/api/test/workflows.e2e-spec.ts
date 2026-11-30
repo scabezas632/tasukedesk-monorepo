@@ -42,7 +42,7 @@ describe('workflow versions through the app: /v1/products/:productId/workflow-ve
       const res = await list(await world.productAdminOf(w.productA), w.productA).expect(200);
       expect(workflowVersionListSchema.parse(res.body)).toEqual(res.body);
       const page = res.body as Page;
-      expect(page.items.map((v) => [v.number, v.transitionCount])).toEqual([[3, 1], [2, 1], [1, 11]]);
+      expect(page.items.map((v) => [v.number, v.transitionCount])).toEqual([[3, 1], [2, 1], [1, 13]]);
       expect(page.nextCursor).toBeNull();
       expect(JSON.stringify(res.body)).not.toContain('fromStatusId');
     });
@@ -101,13 +101,13 @@ describe('workflow versions through the app: /v1/products/:productId/workflow-ve
   });
 
   describe('reading one version (PRODUCT_ADMIN of the product)', () => {
-    it('reads the seed in full as the schema says: its eleven edges by id, with the open-escalations validator on every way into SOLVED (golden rule 6)', async () => {
+    it('reads the seed in full as the schema says: its thirteen edges by id, with the open-escalations validator on every way into SOLVED (golden rule 6)', async () => {
       const res = await read(await world.productAdminOf(w.productA), w.productA, 1).expect(200);
       expect(workflowVersionSchema.parse(res.body)).toEqual(res.body);
       const version = res.body as Version;
       const statuses = await statusIds(w.productA);
       const solved = statuses.find((s) => s.category === 'SOLVED')?.id;
-      expect([version.productId, version.number, version.transitions.length]).toEqual([w.productA, 1, 11]);
+      expect([version.productId, version.number, version.transitions.length]).toEqual([w.productA, 1, 13]);
       expect(solved).toBeDefined(); // without a SOLVED status the check below would hold for no edge at all
       expect(version.transitions.length).toBeGreaterThan(0);
       const intoSolved = version.transitions.filter((t) => t.toStatusId === solved);

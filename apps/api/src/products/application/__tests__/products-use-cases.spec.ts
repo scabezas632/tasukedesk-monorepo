@@ -95,7 +95,7 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
     });
 
     // ADR-0020: a new product is usable at once; configuring it is an adjustment, not a prerequisite.
-    it('seeds the seven statuses with the default NEW one and the default workflow version 1, with their events, stamped with the acting platform admin', async () => {
+    it('seeds the eight statuses with the default NEW one and the default workflow version 1, with their events, stamped with the acting platform admin', async () => {
       const { productId: id } = expectOk(await createProduct.execute({ actor: tenantAdmin, name: 'Finance', prefix: 'FIN', timeZone: 'America/Santiago' }));
       const catalog = (await catalogs.findByProduct(id)).unwrap().toSnapshot();
       expect(catalog.statuses.map((s) => [s.name, s.category, s.syncRole])).toEqual([
@@ -106,11 +106,12 @@ describe('products use cases (ADR-0017, ADR-0019, ADR-0025)', () => {
         ['En revisión interna', 'ON_HOLD', 'INTERNAL_REVIEW'],
         ['Resuelto', 'SOLVED', null],
         ['Cerrado', 'CLOSED', null],
+        ['Información solicitada', 'OPEN', 'INFORMATION_REQUESTED'], // ADR-0125 §4: another team asked the help desk something
       ]);
       expect(catalog.defaultNewStatusId).toBe(catalog.statuses[0]!.id);
       const workflow = (await workflows.findCurrent(id)).unwrap().toSnapshot();
       expect(workflow.number).toBe(1);
-      expect(workflow.transitions).toHaveLength(11);
+      expect(workflow.transitions).toHaveLength(13);
       expect([...catalogs.outbox, ...workflows.outbox].map((e) => [e.type, e.actor])).toEqual([
         ['products.status-catalog-seeded', { type: 'AGENT', id: PLATFORM_ADMIN_ID }],
         ['products.workflow-version-published', { type: 'AGENT', id: PLATFORM_ADMIN_ID }],

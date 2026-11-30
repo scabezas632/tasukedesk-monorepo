@@ -35,7 +35,7 @@ describe('products through the app: /v1/products', () => {
   const customerIdentity = { issuer: 'https://login.billing.example', jwksUri: `https://keys.billing.example/.well-known/jwks.json?token=${JWKS_SECRET}`, algorithms: ['ES256'] };
 
   describe('creating a product (platform admins only)', () => {
-    it('creates it: 201 with its id, born with its seven statuses and its first workflow, and readable at once', async () => {
+    it('creates it: 201 with its id, born with its eight statuses and its first workflow, and readable at once', async () => {
       const res = await create(owner(), body()).expect(201);
       expect(productCreatedSchema.parse(res.body)).toEqual(res.body);
       const { id } = res.body as { id: string };

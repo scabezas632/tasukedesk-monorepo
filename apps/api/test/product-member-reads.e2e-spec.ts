@@ -33,7 +33,7 @@ describe('reading the configuration of a product as a member: /v1/products/:prod
       const res = await get(who(), `/v1/products/${w.productA}/statuses`).expect(200);
       expect(statusCatalogSchema.parse(res.body)).toEqual(res.body);
       const statuses = (res.body as { statuses: Array<{ name: string; archived: boolean }> }).statuses;
-      expect(statuses).toHaveLength(8);
+      expect(statuses).toHaveLength(9); // the eight seeded (ADR-0020, ADR-0125 §4) and the archived one
       expect(statuses.find((s) => s.name === 'Obsoleto')?.archived).toBe(true);
     });
 

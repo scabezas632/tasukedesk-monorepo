@@ -32,7 +32,7 @@ describe('statuses through the app: /v1/products/:productId/statuses', () => {
   type Catalog = { productId: string; defaultNewStatusId: string; statuses: Array<{ id: string; name: string; category: string; archived: boolean; syncRole: string | null }> };
 
   describe('reading the statuses (PRODUCT_ADMIN of the product)', () => {
-    it('tells the seven statuses of a product as the schema says, with their category, their sync role and the default NEW one', async () => {
+    it('tells the eight statuses of a product as the schema says, with their category, their sync role and the default NEW one', async () => {
       const res = await read(await world.productAdminOf(w.productA), w.productA).expect(200);
       expect(statusCatalogSchema.parse(res.body)).toEqual(res.body);
       const catalog = res.body as Catalog;
@@ -46,6 +46,7 @@ describe('statuses through the app: /v1/products/:productId/statuses', () => {
         ['En revisión interna', 'ON_HOLD', 'INTERNAL_REVIEW'],
         ['Resuelto', 'SOLVED', null],
         ['Cerrado', 'CLOSED', null],
+        ['Información solicitada', 'OPEN', 'INFORMATION_REQUESTED'],
       ]);
       expect(catalog.statuses.find((s) => s.id === catalog.defaultNewStatusId)?.category).toBe('NEW');
       expect(JSON.stringify(res.body)).not.toContain('version');
@@ -70,7 +71,7 @@ describe('statuses through the app: /v1/products/:productId/statuses', () => {
       await storeCatalog(w.app, LETTERED_PRODUCT);
       const lettered = (await catalogOf(LETTERED_PRODUCT)).statuses.map((s) => s.id);
       const others = [...(await catalogOf(w.productA)).statuses, ...(await catalogOf(w.productB)).statuses].map((s) => s.id);
-      expect(lettered).toHaveLength(7);
+      expect(lettered).toHaveLength(8);
       expect(lettered.filter((id) => others.includes(id))).toEqual([]);
       expect(lettered.filter((id) => id <= others.reduce((max, other) => (other > max ? other : max), ''))).toEqual([]); // the counter goes on from where the world left it: nothing the world made later can meet them
     });
@@ -139,7 +140,7 @@ describe('statuses through the app: /v1/products/:productId/statuses', () => {
       const admin = await world.productAdminOf(w.productA);
       const outbox = await w.count('outbox');
       expect(w.problem(await add(admin, w.productA, body({ name: 'resuelto', category: 'SOLVED' })).expect(409))).toMatchObject({ code: 'STATUS_NAME_TAKEN', status: 409 });
-      expect((await catalogOf(w.productA)).statuses).toHaveLength(7);
+      expect((await catalogOf(w.productA)).statuses).toHaveLength(8);
       expect(await w.count('outbox')).toBe(outbox);
     });
 
@@ -155,7 +156,7 @@ describe('statuses through the app: /v1/products/:productId/statuses', () => {
     ])('refuses %s as a body (422 VALIDATION_FAILED), writing nothing', async (_, overrides) => {
       const admin = await world.productAdminOf(w.productA);
       expect(w.problem(await add(admin, w.productA, body(overrides)).expect(422)).code).toBe('VALIDATION_FAILED');
-      expect((await catalogOf(w.productA)).statuses).toHaveLength(7);
+      expect((await catalogOf(w.productA)).statuses).toHaveLength(8);
     });
 
     it('answers 404 PRODUCT_NOT_FOUND to a product admin of a product that has no catalog', async () => {
@@ -168,7 +169,7 @@ describe('statuses through the app: /v1/products/:productId/statuses', () => {
         expect(w.problem(await add(who, w.productA, body()).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
         expect((await add(who, UNKNOWN, body()).expect(403)).status).toBe(403);
       }
-      expect((await catalogOf(w.productA)).statuses).toHaveLength(7);
+      expect((await catalogOf(w.productA)).statuses).toHaveLength(8);
     });
 
     it('is the agents\' alone: a customer token, an API key and no credentials are refused at the door (401)', async () => {

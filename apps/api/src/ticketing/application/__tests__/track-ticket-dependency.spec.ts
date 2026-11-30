@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { FakeOpenEscalationsReader, FakeStatusDirectory, FakeWorkflowDirectory, slaKeeper } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryTicketDependencyRepository } from '../../../../test/in-memory/in-memory-ticket-dependency.repository.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -14,6 +16,7 @@ import { Ticket } from '../../domain/ticket.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
 import { TicketDependency } from '../../domain/ticket-dependency.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
+import { EscalationWindow } from '../escalation-window.js';
 import { TrackTicketDependency } from '../track-ticket-dependency.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -23,6 +26,9 @@ const TI_TEAM = '00000000-0000-7000-8000-0000000000b2';
 const OPEN_STATUS = '00000000-0000-7000-8000-0000000000c2';
 const SOLVED_STATUS = '00000000-0000-7000-8000-0000000000c3';
 const CLOSED_STATUS = '00000000-0000-7000-8000-0000000000c5';
+const REVIEW_STATUS = '00000000-0000-7000-8000-0000000000c6';
+const PENDING_STATUS = '00000000-0000-7000-8000-0000000000c7';
+const ASKED_STATUS = '00000000-0000-7000-8000-0000000000c8';
 const ADA = '00000000-0000-7000-8000-0000000000e1';
 const JANE = '00000000-0000-7000-8000-0000000000c9';
 
@@ -79,7 +85,14 @@ describe('TrackTicketDependency (ADR-0110 §3: the dependent ticket\'s lifecycle
   beforeEach(() => {
     tickets = new InMemoryTicketRepository();
     dependencies = new InMemoryTicketDependencyRepository();
-    track = new TrackTicketDependency(dependencies, tickets, new InMemoryUnitOfWork(), contexts);
+    const unitOfWork = new InMemoryUnitOfWork();
+    const statuses = new FakeStatusDirectory();
+    statuses.setReopen(PRODUCT, OPEN_STATUS);
+    statuses.setEscalationSync(PRODUCT, REVIEW_STATUS, PENDING_STATUS);
+    statuses.setInformationRequested(PRODUCT, ASKED_STATUS);
+    const escalations = new FakeOpenEscalationsReader();
+    const window = new EscalationWindow({ statuses, workflows: new FakeWorkflowDirectory(), dependencies, tickets, escalations, unitOfWork, logger: new FakeAppLogger(), sla: slaKeeper() });
+    track = new TrackTicketDependency(dependencies, tickets, unitOfWork, contexts, escalations, window);
   });
 
   it.each([

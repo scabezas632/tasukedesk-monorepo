@@ -24,6 +24,12 @@ export interface StatusDirectory {
    */
   internalReviewStatusOf(productId: string): Promise<Option<{ readonly statusId: string; readonly statusCategory: StatusCategory }>>;
   pendingCommunicationStatusOf(productId: string): Promise<Option<{ readonly statusId: string; readonly statusCategory: StatusCategory }>>;
+  /**
+   * ADR-0125 §4: the status a ticket is in while an escalation or internal request of its window waits for the help desk (the holder of the
+   * INFORMATION_REQUESTED role, category OPEN), found by role and never by name, with its category. `None` for a product without statuses, an unknown one
+   * or an id that is not one.
+   */
+  informationRequestedStatusOf(productId: string): Promise<Option<{ readonly statusId: string; readonly statusCategory: StatusCategory }>>;
   /** The category of the status of that product, archived or not (a ticket may still be in an archived status); `None` for one that is not the product's. */
   categoryOf(productId: string, statusId: string): Promise<Option<StatusCategory>>;
   /**

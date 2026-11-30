@@ -89,7 +89,7 @@ export function workflowReaderContract(make: () => Promise<WorkflowReaderWorld>)
       const rows = await world.reader.page({ productId: PRODUCT_A, limit: 10 });
       expect(rows).toEqual([
         { id: workflows[1]?.id, productId: PRODUCT_A, number: 2, publishedAt: workflows[1]?.toSnapshot().publishedAt, transitionCount: 2 },
-        { id: workflows[0]?.id, productId: PRODUCT_A, number: 1, publishedAt: workflows[0]?.toSnapshot().publishedAt, transitionCount: 11 },
+        { id: workflows[0]?.id, productId: PRODUCT_A, number: 1, publishedAt: workflows[0]?.toSnapshot().publishedAt, transitionCount: 13 },
       ]);
       expect(Object.keys(rows[0] ?? {}).sort()).toEqual(['id', 'number', 'productId', 'publishedAt', 'transitionCount']);
     });
@@ -113,7 +113,7 @@ export function workflowReaderContract(make: () => Promise<WorkflowReaderWorld>)
             { fromStatusId: ids.IN_PROGRESS, toStatusId: ids.SOLVED, conditions: { minimumRole: 'SUPERVISOR', assigneeOnly: true, teamIds: [TEAM] }, validators: ['NO_OPEN_ESCALATIONS'] },
           ],
         });
-        expect((await world.reader.findVersion(PRODUCT_A, 1)).unwrap().transitions).toHaveLength(11);
+        expect((await world.reader.findVersion(PRODUCT_A, 1)).unwrap().transitions).toHaveLength(13);
       });
 
       it('answers None for a version that does not exist, one of another product and a product that is not an id', async () => {

@@ -66,7 +66,7 @@ test.describe('the workflow of a product', () => {
       const published = await world.asAgent.workflowsRead(world.productId, '2');
       const catalog = await world.asAgent.statusesRead(world.productId);
       const named = (name: string): string => catalog.statuses.find((status) => status.name === name)!.id;
-      expect(published.transitions).toHaveLength(12);
+      expect(published.transitions).toHaveLength(14); // the 13 seeded steps (ADR-0020, ADR-0125 §4) and the new one
       expect(published.transitions).toContainEqual(expect.objectContaining({ fromStatusId: named('Esperando cliente'), toStatusId: named('Cerrado'), conditions: expect.objectContaining({ teamIds: [world.teamId] }) }));
     });
 
@@ -75,7 +75,7 @@ test.describe('the workflow of a product', () => {
       await expect(page.locator('tr[data-version="2"] [data-part="current"]')).toBeVisible();
       await expect(page.locator('tr[data-version="1"] [data-part="replaced"]')).toHaveText('Reemplazada por la versión 2');
       await tab(page, 'compare').click();
-      await expect(page.locator('[data-part="summary"]')).toHaveText('1 de 12 pasos distintos');
+      await expect(page.locator('[data-part="summary"]')).toHaveText('1 de 14 pasos distintos');
       await expect(page.locator('tr[data-kind="added"]')).toHaveCount(1);
       await expect(page.locator('tr[data-kind="removed"]')).toHaveCount(0);
     });
@@ -117,7 +117,7 @@ test.describe('the workflow of a product', () => {
     const catalog = await world.asAgent.statusesRead(world.productId);
     const named = (name: string): string => catalog.statuses.find((status) => status.name === name)!.id;
     const latest = await world.asAgent.workflowsRead(world.productId, '3');
-    expect(latest.transitions).toHaveLength(13);
+    expect(latest.transitions).toHaveLength(15); // the 13 seeded steps (ADR-0020, ADR-0125 §4) and both new ones
     expect(latest.transitions).toContainEqual(expect.objectContaining({ fromStatusId: named('Nuevo'), toStatusId: named('Cerrado') }));
     expect(latest.transitions).toContainEqual(expect.objectContaining({ fromStatusId: named('Esperando cliente'), toStatusId: named('Cerrado') }));
   });

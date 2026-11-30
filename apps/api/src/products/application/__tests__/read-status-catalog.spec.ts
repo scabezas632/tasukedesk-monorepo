@@ -36,13 +36,13 @@ describe('reading the status catalog: GetStatusCatalog', () => {
     expectOk(await catalogs.save(StatusCatalog.seed(PRODUCT, ctx).catalog));
   });
 
-  it('tells the seven statuses with their category, whether they are archived and their sync role, and the default NEW one, without bookkeeping', async () => {
+  it('tells the eight statuses with their category, whether they are archived and their sync role, and the default NEW one, without bookkeeping', async () => {
     const view = expectOk(await get.execute({ actor: agentWith([PRODUCT, 'PRODUCT_ADMIN']), productId: PRODUCT }));
     const stored = (await catalogs.findByProduct(PRODUCT)).unwrap().toSnapshot();
     expect(view.productId).toBe(PRODUCT);
     expect(view.defaultNewStatusId).toBe(stored.defaultNewStatusId);
     expect(view.statuses).toEqual(stored.statuses);
-    expect(view.statuses).toHaveLength(7);
+    expect(view.statuses).toHaveLength(8);
     expect(Object.keys(view).sort()).toEqual(['defaultNewStatusId', 'productId', 'statuses']);
   });
 
@@ -51,7 +51,7 @@ describe('reading the status catalog: GetStatusCatalog', () => {
   });
 
   it.each<[string, ProductRole]>([['an AGENT', 'AGENT'], ['a SUPERVISOR', 'SUPERVISOR'], ['a PRODUCT_ADMIN', 'PRODUCT_ADMIN']])('answers the catalog to %s of the product (ADR-0038)', async (_, role) => {
-    expect(expectOk(await get.execute({ actor: agentWith([PRODUCT, role]), productId: PRODUCT })).statuses).toHaveLength(7);
+    expect(expectOk(await get.execute({ actor: agentWith([PRODUCT, role]), productId: PRODUCT })).statuses).toHaveLength(8);
   });
 
   it.each<[string, ActorRef]>([

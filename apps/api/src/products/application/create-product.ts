@@ -39,7 +39,7 @@ export type CreateProductError =
   | ProductAdministrationNotAllowedError | InvalidProductDataError | ProductPrefixTakenError | CustomerIssuerTakenError | ProductOwnerUnavailableError | ConcurrencyError;
 
 /**
- * ADR-0017: TENANT_ADMIN only. ADR-0020: the same transaction seeds the product's seven statuses (with the default
+ * ADR-0017: TENANT_ADMIN only. ADR-0020: the same transaction seeds the product's eight statuses (with the default
  * `NEW` one) and its default workflow, version 1 (and ADR-0058 §8: the product itself is born with its SLA on, with the default targets and hours in the
  * creator's zone), so a new product is configured and usable at once; only its level-1 team
  * (ADR-0025) is still needed before it takes tickets. If any of the three writes fails, none of them stays. Topics start

@@ -52,7 +52,9 @@ describe('deactivating an agent releases the escalations they took (ADR-0065)', 
     const working = await takenByGrace();
     const waiting = await takenByGrace();
     await act(waiting.escalationId, 'request-information', w.agent(w.grace), { question: 'Which card?' }).expect(200);
-    const review = (await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(w.productA)).unwrap().toSnapshot().statuses.find((s) => s.syncRole === 'INTERNAL_REVIEW')?.id as string;
+    const statuses = (await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(w.productA)).unwrap().toSnapshot().statuses;
+    const review = statuses.find((s) => s.syncRole === 'INTERNAL_REVIEW')?.id as string;
+    const asked = statuses.find((s) => s.syncRole === 'INFORMATION_REQUESTED')?.id as string; // ADR-0125 §3: the waiting one is the help desk's turn
 
     await w.dispatcher.drain();
     const notices = await w.count('agent_notifications');
@@ -62,8 +64,8 @@ describe('deactivating an agent releases the escalations they took (ADR-0065)', 
 
     expect(await view(working.escalationId)).toMatchObject({ state: 'PENDING', takerId: null, redirectCount: 0 });
     expect(await view(waiting.escalationId)).toMatchObject({ state: 'AWAITING_INFORMATION', takerId: null });
-    for (const { ticketId, escalationId } of [working, waiting]) {
-      expect((await w.stored(ticketId))?.['statusId']).toEqual(toBinary(review)); // still in internal review (ADR-0055 §5)
+    for (const [{ ticketId, escalationId }, statusId] of [[working, review], [waiting, asked]] as const) {
+      expect((await w.stored(ticketId))?.['statusId']).toEqual(toBinary(statusId)); // where the window put it: the release does not move it (ADR-0055 §5)
       const entries = await releasedEntries(escalationId);
       expect(entries).toHaveLength(1);
       expect(entries[0]).toMatchObject({ actor: { type: 'SYSTEM', id: 'agent-deactivated' }, facts: { escalationId, agentId: w.grace } });

@@ -74,13 +74,18 @@ Detalle operativo para el desarrollo: `.claude/skills/tasuke-architecture/SKILL.
 equipo) y su API (`/v1/tickets/{id}/escalations`, `/v1/escalations`). Cómo se relaciona con los demás contextos:
 
 - **Con `ticketing`, en la misma transacción.** El contexto pide a ticketing el ticket que ve el actor y la sincronización del
-  ticket por el puerto `EscalatedTickets`, que implementa `SyncTicketWithEscalations` de ticketing: la primera derivación abierta
-  abre la ventana del ticket (estado con el rol `INTERNAL_REVIEW` y aviso de ADR-0053) y la última que se cierra la cierra
-  (`PENDING_COMMUNICATION` si algo se resolvió en la ventana; si no, `REOPEN`). Cada apertura y cada cierre guardan el ticket
+  ticket por el puerto `EscalatedTickets`, que implementa `SyncTicketWithEscalations` de ticketing. La ventana del ticket cuenta
+  sus derivaciones y sus dependencias abiertas (solicitudes internas, ADR-0125 §2) con un solo cálculo, `EscalationWindow`, que
+  usan `SyncTicketWithEscalations` y `TrackTicketDependency`: el primer elemento abierto abre la ventana (estado con el rol
+  `INTERNAL_REVIEW`; el aviso de ADR-0053 solo si es una derivación) y el último que se cierra la cierra
+  (`PENDING_COMMUNICATION` si algo se resolvió en la ventana; si no, `REOPEN`). Mientras está abierta, el turno (ADR-0125 §3)
+  se recalcula sobre toda la ventana: `INTERNAL_REVIEW` ⇄ `INFORMATION_REQUESTED` según algún elemento espere a la mesa de
+  ayuda. Lo disparan los eventos `escalations.information-requested` y `escalations.information-provided` (consumidor
+  `ticketing-escalation-turn`, caso de uso `FollowEscalationTurn`) y el seguimiento de la dependencia. Cada apertura y cada cierre guardan el ticket
   aunque no se mueva, así que dos derivaciones del mismo ticket que se abren o cierran a la vez, o un paso a `SOLVED`, chocan en
   su versión y el perdedor se reintenta (regla de oro 6). Cada derivación guarda, por ticket, la clave de su ventana.
-- **De `ticketing` hacia acá, por puertos de ticketing.** `OpenEscalationsReader` (validador `NO_OPEN_ESCALATIONS` y ventana de
-  ADR-0053) y `EscalatedTeamsReader` (lectura de solo lectura de cada equipo por el que pasó la derivación, ADR-0055 §6) los implementa
+- **De `ticketing` hacia acá, por puertos de ticketing.** `OpenEscalationsReader` (validador `NO_OPEN_ESCALATIONS`, ventana de
+  ADR-0053 y turno de ADR-0125 §3: `hasEscalationAwaitingInformation`) y `EscalatedTeamsReader` (lectura de solo lectura de cada equipo por el que pasó la derivación, ADR-0055 §6) los implementa
   `MongoEscalationTicketReader`. `EscalationStoreModule` es un módulo propio, como `TicketStoreModule`, para que ticketing lo
   importe sin formar un ciclo con `EscalationsModule`.
 - **Con `products`.** El equipo destino (producto, nivel, miembros; nunca el nombre) por `EscalationTeamDirectory`.
