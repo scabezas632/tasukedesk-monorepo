@@ -23,6 +23,8 @@ const WEBHOOK_SECRET = 'lin_wh_e2e-signing-secret';
 const [TODO, IN_PROGRESS, DONE, CANCELED] = FAKE_LINEAR_TEAM.states.map((state) => state.id) as [string, string, string, string];
 const ADA_EMAIL = 'ada@acme.example.com';
 const ADA_LINEAR = '5c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f';
+/** A person of the workspace with no agent account in Tasuke. */
+const STRANGER_LINEAR = 'b8c9d0e1-1a2b-4c3d-8e9f-0a1b2c3d4e5f';
 
 /**
  * ADR-0124 §6 through the real app, the real ticketing use cases and a fake of Linear, Tasuke → Linear: an agent's change of a ticket's status moves its
@@ -233,23 +235,26 @@ describe('Linear issue states from the ticket', () => {
       const { ticketId, issueId, status } = await aTicketWithItsIssue();
       await move(ticketId, status.IN_PROGRESS);
       escalations.open(ticketId);
-      const body = issueMovedBody(issueId, DONE, ADA_LINEAR);
+      try {
+        const body = issueMovedBody(issueId, DONE, ADA_LINEAR);
 
-      await deliver(body);
-      await deliver(body); // the same change again, under a new delivery
+        await deliver(body);
+        await deliver(body); // the same change again, under a new delivery
 
-      expect(await w.stored(ticketId)).toMatchObject({ statusCategory: 'OPEN' });
-      const notes = await w.connection.collection<{ author: { type: string }; pii: { body: string } }>('messages').find({ ticketId: toBinary(ticketId), visibility: 'INTERNAL' }).toArray();
-      expect(notes.map((note) => note.author.type)).toEqual(['INTEGRATION']);
-      expect(notes.map((note) => note.pii.body)).toEqual([LINEAR_COPY.stateChangeRefusedOpenEscalations]);
-      escalations.close(ticketId);
+        expect(await w.stored(ticketId)).toMatchObject({ statusCategory: 'OPEN' });
+        const notes = await w.connection.collection<{ author: { type: string }; pii: { body: string } }>('messages').find({ ticketId: toBinary(ticketId), visibility: 'INTERNAL' }).toArray();
+        expect(notes.map((note) => note.author.type)).toEqual(['INTEGRATION']);
+        expect(notes.map((note) => note.pii.body)).toEqual([LINEAR_COPY.stateChangeRefusedOpenEscalations]);
+      } finally {
+        escalations.close(ticketId); // the reader is shared by the file: a failed assertion must not leave the escalation open for the next tests
+      }
     });
 
     it('changes nothing for a person with no agent account, and leaves one comment on the issue', async () => {
       const { ticketId, issueId, status } = await aTicketWithItsIssue();
       await move(ticketId, status.IN_PROGRESS);
-      linear.users.push({ id: 'b8c9d0e1-1a2b-4c3d-8e9f-0a1b2c3d4e5f', email: 'stranger@example.com', app: false, active: true });
-      const body = issueMovedBody(issueId, DONE, 'b8c9d0e1-1a2b-4c3d-8e9f-0a1b2c3d4e5f');
+      linear.users.push({ id: STRANGER_LINEAR, email: 'stranger@example.com', app: false, active: true });
+      const body = issueMovedBody(issueId, DONE, STRANGER_LINEAR);
 
       await deliver(body);
       await deliver(body);

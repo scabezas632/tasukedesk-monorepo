@@ -51,8 +51,7 @@ import { ATTACHMENT_REPOSITORY, MESSAGE_REPOSITORY, TICKET_REPOSITORY } from '..
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
 import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
-import { DIRECTORY_CONNECTION, TENANT_MODELS, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
-import type { Connection } from 'mongoose';
+import { TENANT_MODELS, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { SecretSealingModule } from '../shared/infrastructure/secrets/secret-sealing.module.js';
@@ -134,8 +133,7 @@ import type { LinearConnectionDoc } from './infrastructure/persistence/linear-co
 import { LinearConnectionAttemptSchema, MongoLinearConnectionAttemptStore } from './infrastructure/persistence/mongo-linear-connection-attempt.store.js';
 import type { LinearConnectionAttemptDoc } from './infrastructure/persistence/mongo-linear-connection-attempt.store.js';
 import { MongoLinearConnectionRepository } from './infrastructure/persistence/mongo-linear-connection.repository.js';
-import { LINEAR_WORKSPACE_TENANT_MODEL, LinearWorkspaceTenantSchema, MongoLinearWorkspaceTenants } from './infrastructure/persistence/mongo-linear-workspace-tenants.js';
-import type { LinearWorkspaceTenantDoc } from './infrastructure/persistence/mongo-linear-workspace-tenants.js';
+import { linearWorkspaceTenantsProvider } from './infrastructure/persistence/linear-workspace-tenants.provider.js';
 import type { LinearWorkspaceTenants } from './application/ports/linear-workspace-tenants.js';
 import {
   LINEAR_ACCESS_TOKENS,
@@ -244,13 +242,7 @@ class LinearHandlerRegistration implements OnModuleInit {
       useFactory: (models: TenantModels, tenants: TenantContext) => new MongoLinearConnectionAttemptStore(new TenantScopedCollection(models.model<LinearConnectionAttemptDoc>('LinearConnectionAttempt', LinearConnectionAttemptSchema), tenants)),
       inject: [TENANT_MODELS, TENANT_CONTEXT],
     },
-    {
-      // ADR-0124 §7: asked before any tenant is known, so in the global directory's database (ADR-0030 §3), never behind the tenant chokepoint.
-      provide: LINEAR_WORKSPACE_TENANTS,
-      useFactory: (directory: Connection, tenants: TenantContext): LinearWorkspaceTenants =>
-        new MongoLinearWorkspaceTenants(directory.models[LINEAR_WORKSPACE_TENANT_MODEL] ?? directory.model<LinearWorkspaceTenantDoc>(LINEAR_WORKSPACE_TENANT_MODEL, LinearWorkspaceTenantSchema), tenants),
-      inject: [DIRECTORY_CONNECTION, TENANT_CONTEXT],
-    },
+    linearWorkspaceTenantsProvider, // ADR-0124 §7: over the directory connection, wired in its own file
     { provide: LINEAR_AUTHORIZER, useFactory: (config: ConfigType<typeof linearConfig>) => new LinearOAuthClient(config), inject: [linearConfig.KEY] },
     {
       provide: LINEAR_CONNECTION_DEPS,
