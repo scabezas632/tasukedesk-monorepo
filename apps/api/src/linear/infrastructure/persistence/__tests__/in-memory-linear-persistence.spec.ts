@@ -1,10 +1,11 @@
 import { describe } from 'vitest';
-import { InMemoryLinearCommentLinkRepository, InMemoryLinearCommentRefusalRepository, InMemoryLinearConnectionAttemptStore, InMemoryLinearConnectionRepository, InMemoryLinearProductLinkRepository, InMemoryLinearTicketIssueRepository, InMemoryLinearWebhookDeliveries, InMemoryLinearWorkspaceTenants } from '../../../../../test/fakes/in-memory-linear.js';
+import { InMemoryLinearCommentLinkRepository, InMemoryLinearCommentRefusalRepository, InMemoryLinearConnectionAttemptStore, InMemoryLinearConnectionRepository, InMemoryLinearIssueStateChanges, InMemoryLinearProductLinkRepository, InMemoryLinearTicketIssueRepository, InMemoryLinearWebhookDeliveries, InMemoryLinearWorkspaceTenants } from '../../../../../test/fakes/in-memory-linear.js';
 import { linearCommentLinkRepositoryContract } from './linear-comment-link-persistence.contract.js';
 import { linearCommentRefusalRepositoryContract } from './linear-comment-refusal-persistence.contract.js';
 import { linearTicketIssueRepositoryContract } from './linear-ticket-issue-persistence.contract.js';
 import { linearProductLinkRepositoryContract } from './linear-product-link-persistence.contract.js';
 import { linearWebhookDeliveriesContract } from './linear-webhook-deliveries.contract.js';
+import { linearIssueStateChangesContract } from './linear-issue-state-changes.contract.js';
 import { linearWorkspaceTenantsContract } from './linear-workspace-tenants.contract.js';
 import { linearConnectionAttemptStoreContract, linearConnectionRepositoryContract } from './linear-persistence.contract.js';
 
@@ -53,4 +54,8 @@ describe('InMemoryLinearCommentRefusalRepository', () => {
     const repository = new InMemoryLinearCommentRefusalRepository();
     return Promise.resolve({ repository, reset: () => Promise.resolve(), events: () => Promise.resolve(repository.outbox.map(({ type, payload }) => ({ type, payload }))) });
   });
+});
+
+describe('InMemoryLinearIssueStateChanges', () => {
+  linearIssueStateChangesContract(() => Promise.resolve({ changes: new InMemoryLinearIssueStateChanges(), reset: () => Promise.resolve() }));
 });

@@ -11,6 +11,10 @@ import { LINEAR_WEBHOOK_DELIVERY_RETENTION_SECONDS } from '../../../application/
 import { LINEAR_WEBHOOK_DELIVERIES_COLLECTION, LINEAR_WEBHOOK_DELIVERY_MODEL, LinearWebhookDeliverySchema, MongoLinearWebhookDeliveries } from '../mongo-linear-webhook-deliveries.js';
 import type { LinearWebhookDeliveryDoc } from '../mongo-linear-webhook-deliveries.js';
 import { linearWebhookDeliveriesContract } from './linear-webhook-deliveries.contract.js';
+import { linearIssueStateChangesContract } from './linear-issue-state-changes.contract.js';
+import { LINEAR_ISSUE_STATE_CHANGE_RETENTION_SECONDS } from '../../../application/ports/linear-issue-state-changes.js';
+import { LINEAR_ISSUE_STATE_CHANGE_MODEL, LINEAR_ISSUE_STATE_CHANGES_COLLECTION, LinearIssueStateChangeSchema, MongoLinearIssueStateChanges } from '../mongo-linear-issue-state-changes.js';
+import type { LinearIssueStateChangeDoc } from '../mongo-linear-issue-state-changes.js';
 import { linearWorkspaceTenantsContract } from './linear-workspace-tenants.contract.js';
 
 const WORKSPACE = '8f3c1c1e-0d5b-4c43-9a4e-6f1f2c3d4e5f';
@@ -22,6 +26,8 @@ describe('Mongo Linear webhook persistence', () => {
   let workspaces: MongoLinearWorkspaceTenants;
   let deliveryDocs: Model<LinearWebhookDeliveryDoc>;
   let deliveries: MongoLinearWebhookDeliveries;
+  let changeDocs: Model<LinearIssueStateChangeDoc>;
+  let changes: MongoLinearIssueStateChanges;
 
   beforeAll(async () => {
     db = await openTestDatabase();
@@ -31,6 +37,9 @@ describe('Mongo Linear webhook persistence', () => {
     deliveryDocs = db.connection.model<LinearWebhookDeliveryDoc>(LINEAR_WEBHOOK_DELIVERY_MODEL, LinearWebhookDeliverySchema);
     await deliveryDocs.init();
     deliveries = new MongoLinearWebhookDeliveries(scoped(deliveryDocs));
+    changeDocs = db.connection.model<LinearIssueStateChangeDoc>(LINEAR_ISSUE_STATE_CHANGE_MODEL, LinearIssueStateChangeSchema);
+    await changeDocs.init();
+    changes = new MongoLinearIssueStateChanges(scoped(changeDocs));
   });
   afterAll(async () => {
     await db.close();
@@ -81,6 +90,25 @@ describe('Mongo Linear webhook persistence', () => {
       await deliveryDocs.collection.updateOne({}, { $set: { event: { kind: 'SOMETHING_ELSE' } } });
 
       await expect(deliveries.find('3f1e4d2c-6b7a-4c8d-9e0f-1a2b3c4d5e6f')).rejects.toThrow(/corrupt/);
+    });
+  });
+
+  describe('MongoLinearIssueStateChanges', () => {
+    linearIssueStateChangesContract(() => Promise.resolve({ changes, reset: async () => void (await changeDocs.deleteMany({})) }));
+
+    it('is unique per organization and change, forgets a change after 30 days, and joins the unit of work it is called in', async () => {
+      expect(changeDocs.collection.collectionName).toBe(LINEAR_ISSUE_STATE_CHANGES_COLLECTION);
+      const indexes = await changeDocs.collection.indexes();
+      expect(indexes.find((index) => index.unique === true && index.key['key'] === 1)).toMatchObject({ key: { tenantId: 1, key: 1 } });
+      expect(indexes.find((index) => index.key['recordedAt'] === 1)).toMatchObject({ expireAfterSeconds: LINEAR_ISSUE_STATE_CHANGE_RETENTION_SECONDS });
+
+      await changeDocs.deleteMany({});
+      const record = { key: 'k-1', ticketId: '00000000-0000-7000-8000-0000000000c1', linearIssueId: 'i1', linearStateId: 's1', outcome: 'APPLIED' as const, recordedAt: new Date() };
+      await new MongoTransactionRunner(db.connection).run(async () => {
+        await changes.record(record);
+        return Err('rolled back');
+      });
+      expect((await changes.find('k-1')).isNone()).toBe(true);
     });
   });
 });
