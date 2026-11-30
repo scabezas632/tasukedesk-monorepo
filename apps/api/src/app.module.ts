@@ -39,6 +39,7 @@ import { SlackbotMcpModule } from './mcp/slackbot-mcp.module.js';
 import { McpAuthorizationModule } from './mcp/mcp-authorization.module.js';
 import { ZendeskImportHttpModule } from './ticketing/infrastructure/import/zendesk-import-http.module.js';
 import { ZendeskImportModule } from './ticketing/infrastructure/import/zendesk-import.module.js';
+import { LinearModule } from './linear/linear.module.js';
 import { SatisfactionModule } from './satisfaction/satisfaction.module.js';
 import { AnalyticsModule } from './analytics/analytics.module.js';
 
@@ -83,6 +84,8 @@ import { AnalyticsModule } from './analytics/analytics.module.js';
     // ADR-0079: the Zendesk import of each organization. Its scheduler handler (ticketing.zendesk-import-run) registers in the API process.
     ZendeskImportModule,
     ZendeskImportHttpModule,
+    // ADR-0124 §1: the organization's Linear connection (OAuth, sealed tokens); the sync itself arrives in later slices.
+    LinearModule,
   ],
   controllers: [HealthController, ReadinessController],
   providers: [

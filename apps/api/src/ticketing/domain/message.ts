@@ -17,7 +17,7 @@ import { InvalidMessageDataError, InvalidMessageMarkdownError, ReplyCancelNotAll
  * `IMPORTED` author wrote it in another help desk and matched no agent here (ADR-0078 §4): only the name it showed there, never an id, so it is never an actor
  * and never resolved as an agent or a contact. `id?: never` keeps `author.id` readable (as `undefined`) on the union. PERSONAL DATA: the display name.
  */
-export type MessageAuthor = PersonAuthor | AutomationAuthor | ImportedAuthor;
+export type MessageAuthor = PersonAuthor | AutomationAuthor | IntegrationAuthor | ImportedAuthor;
 
 export interface PersonAuthor {
   type: 'CONTACT' | 'AGENT';
@@ -27,6 +27,15 @@ export interface PersonAuthor {
 /** ADR-0085 §3, §5: a rule of the product left an internal note; `id` is the rule's. Never a public message: a rule never writes to the customer (golden rule 1). */
 export interface AutomationAuthor {
   type: 'AUTOMATION';
+  id: string;
+}
+
+/**
+ * ADR-0126 §2, §3: an integration left the fixed internal note that explains a change it could not apply; `id` is its connection's. Never a public message
+ * (golden rule 1), and the panel shows it by the integration's name (only Linear today).
+ */
+export interface IntegrationAuthor {
+  type: 'INTEGRATION';
   id: string;
 }
 
@@ -564,6 +573,30 @@ export class Message extends AggregateRoot<string> {
       MessageVisibility.INTERNAL,
       { ticketId: input.ticketId, body: input.body, bodyFormat: input.bodyFormat ?? 'PLAIN', author: { type: 'AUTOMATION', id: input.ruleId }, attachmentIds: [] },
       input.id ?? ctx.nextId(),
+      ctx,
+    );
+    if (message.isErr()) return message;
+    const created = message.unwrap();
+    created.record(eventOf(INTERNAL_NOTE_ADDED, { type: 'Message', id: created.id, productId: input.productId }, { ticketId: input.ticketId, productId: input.productId, messageId: created.id, visibility: MessageVisibility.INTERNAL }, ctx));
+    return Ok(created);
+  }
+
+  /**
+   * ADR-0126 §2: an integration (Linear) leaves on a ticket of its product the fixed note that explains a change it could not apply, authored by its connection,
+   * with the id derived from what it explains (`id`). Whether it may is the use case's; it carries no files. `PLAIN` by default.
+   */
+  static integrationNote(
+    input: { ticketId: string; productId: string; connectionId: string; body: string; bodyFormat?: MessageBodyFormat; id: string },
+    ctx: DomainContext,
+  ): Result<Message, InvalidMessageDataError | InvalidMessageMarkdownError> {
+    if (!isCanonicalUuid(input.productId)) return invalid('productId');
+    if (!isCanonicalUuid(input.id)) return invalid('messageId');
+    const markdown = markdownCheckOf(input.body, input.bodyFormat ?? 'PLAIN', []);
+    if (markdown.isErr()) return markdown;
+    const message = Message.create(
+      MessageVisibility.INTERNAL,
+      { ticketId: input.ticketId, body: input.body, bodyFormat: input.bodyFormat ?? 'PLAIN', author: { type: 'INTEGRATION', id: input.connectionId }, attachmentIds: [] },
+      input.id,
       ctx,
     );
     if (message.isErr()) return message;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasAtLeast, isGroupContact, isProductRole, isScope, isTenantAdmin, isWorkingProductRole, roleIn, SCOPES, WORKING_PRODUCT_ROLES } from '../actor-ref.js';
+import { actorSummary, hasAtLeast, isGroupContact, isProductRole, isScope, isTenantAdmin, isWorkingProductRole, roleIn, SCOPES, WORKING_PRODUCT_ROLES } from '../actor-ref.js';
 import type { ActorRef, ProductRole } from '../actor-ref.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
@@ -130,5 +130,15 @@ describe('isGroupContact', () => {
   it('narrows the actor so the product is only read for a customer of a product', () => {
     const scopeOf = (actor: Extract<ActorRef, { type: 'CONTACT' }>): string => (isGroupContact(actor) ? `group ${actor.groupId}` : `product ${actor.productId}`);
     expect([scopeOf({ ...base, groupId: 'group-1' }), scopeOf({ ...base, productId: 'product-1' })]).toEqual(['group group-1', 'product product-1']);
+  });
+});
+
+/** ADR-0126 §1, §3: an integration acts as its connection with one product; what events and the audit trail keep of it is its kind and the connection's id. */
+describe('actorSummary of an INTEGRATION actor', () => {
+  it('keeps the kind and the connection id, never the product or a name', () => {
+    const integration: ActorRef = { type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'LINEAR', productId: '00000000-0000-7000-8000-0000000000a1', connectionId: '00000000-0000-7000-8000-00000000c0c1' };
+
+    expect(actorSummary(integration)).toEqual({ type: 'INTEGRATION', id: '00000000-0000-7000-8000-00000000c0c1' });
+    expect(isTenantAdmin(integration)).toBe(false);
   });
 });

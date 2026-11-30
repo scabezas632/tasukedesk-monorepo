@@ -18,7 +18,7 @@ export interface NavItem {
 }
 
 /** The entries of the Product and Platform areas that have a screen. Each is added here when its screen lands (B5 to B8): the rail never names a screen that is not there. */
-export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'form', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'timeInStatus', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'widget', 'companies', 'contacts', 'products', 'productGroups', 'widgetAppearance', 'organizationFields', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'installation', 'retention', 'zendeskImport', 'search', 'aiAssistants']);
+export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'form', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'timeInStatus', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'widget', 'companies', 'contacts', 'products', 'productGroups', 'widgetAppearance', 'organizationFields', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'installation', 'retention', 'zendeskImport', 'search', 'aiAssistants', 'linear', 'linearConnection']);
 
 /** What the rail knows of the installation besides the agent: a self-hosted one (single mode) has an «Instalación» page (ADR-0052 §5) and a «Retención de datos» page (ADR-0072 §5). */
 export interface NavigationOptions {
@@ -32,8 +32,11 @@ export interface NavigationOptions {
 /** The entries with pages under them: «Instalación» is the diagnosis (general, at the entry's own address), Slack and Gmail, each at its own address. */
 const CHILDREN: Readonly<Record<string, readonly string[]>> = { installation: ['general', 'slack', 'gmail'] };
 
-/** The entries whose page is not at the address their id spells: «Importar desde Zendesk» sits under `/platform/import`, where other sources can join it. */
-const ADDRESSES: Readonly<Record<string, string>> = { zendeskImport: '/platform/import/zendesk' };
+/**
+ * The entries whose page is not at the address their id spells: «Importar desde Zendesk» sits under `/platform/import`, where other sources can join it; the organization's «Linear»
+ * (`linearConnection`, an id apart from the product's `linear`) is `/platform/linear`.
+ */
+const ADDRESSES: Readonly<Record<string, string>> = { zendeskImport: '/platform/import/zendesk', linearConnection: '/platform/linear' };
 
 const items = (section: 'product' | 'platform', ids: readonly string[]): NavItem[] =>
   ids.map((id) => {
@@ -88,7 +91,7 @@ export function entitledEntries(me: AgentMe, productId: string | undefined, opti
     // one is its owner's; the product's scope is its administrator's). The CSAT report is for
     // the roles that reach the product's minimum (ADR-0089 §3).
     product: administersProduct(me, productId)
-      ? items('product', ['teams', 'statuses', 'workflow', 'topics', 'form', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'timeInStatus', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'widget'])
+      ? items('product', ['teams', 'statuses', 'workflow', 'topics', 'form', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'timeInStatus', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'linear', 'widget'])
       : memberOfProduct(me, productId)
         ? items('product', [
             'sla',
@@ -101,8 +104,9 @@ export function entitledEntries(me: AgentMe, productId: string | undefined, opti
     platform: [
       // ADR-0079 §1: «Importar desde Zendesk» belongs to the organization, so it is there in single and hosted mode alike; so do «Búsqueda de tickets» (ADR-0082 §2)
       // and «Asistentes de IA» (ADR-0103 §6: Claude needs no Slack and works in the hosted version), «Apariencia del widget» (ADR-0107 §22), which every product
-      // inherits, «Grupos» (ADR-0116 §1: the product groups of the organization) and «Campos de la organización» (ADR-0120 §12: the fields its products adopt).
-      ...(me.platformAdmin ? items('platform', ['products', 'productGroups', 'widgetAppearance', 'organizationFields', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'zendeskImport', 'search', 'aiAssistants', ...(options.installation === true ? ['installation'] : [])]) : []),
+      // inherits, «Grupos» (ADR-0116 §1: the product groups of the organization), «Campos de la organización» (ADR-0120 §12: the fields its products adopt) and «Linear»
+      // (ADR-0124 §1: the organization's workspace connection; each product's link is its PRODUCT_ADMIN's, on the product's own «Linear» page).
+      ...(me.platformAdmin ? items('platform', ['products', 'productGroups', 'widgetAppearance', 'organizationFields', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'zendeskImport', 'search', 'aiAssistants', 'linearConnection', ...(options.installation === true ? ['installation'] : [])]) : []),
       // ADR-0072 §5: the organization's attachment retention, saved by its administrator and read by the admin of any product (who never changes it).
       ...(options.installation === true && (me.platformAdmin || administersAnyProduct(me)) ? items('platform', ['retention']) : []),
     ],
@@ -124,7 +128,7 @@ export const SECTIONS = {
     { id: 'identity', labelKey: 'shell.product.identity', entries: ['identity'] },
     { id: 'tickets', labelKey: 'shell.product.sections.tickets', entries: ['statuses', 'workflow', 'topics', 'form', 'tags', 'sla', 'automations'] },
     { id: 'replies', labelKey: 'shell.product.sections.replies', entries: ['replies', 'quickReplies'] },
-    { id: 'channels', labelKey: 'shell.product.sections.channels', entries: ['mailbox', 'slack', 'widget'] },
+    { id: 'channels', labelKey: 'shell.product.sections.channels', entries: ['mailbox', 'slack', 'linear', 'widget'] },
     { id: 'satisfaction', labelKey: 'shell.product.sections.satisfaction', entries: ['satisfactionSurvey', 'satisfactionReport'] },
     // ADR-0114: the product's reports that are not about one channel or survey; «Tiempo en estado» is the first, and later reports join it here.
     { id: 'reports', labelKey: 'shell.product.sections.reports', entries: ['timeInStatus'] },
@@ -133,8 +137,8 @@ export const SECTIONS = {
     { id: 'products', labelKey: 'shell.platform.products', entries: ['products', 'productGroups', 'widgetAppearance', 'organizationFields'] },
     { id: 'agents', labelKey: 'shell.platform.agents', entries: ['agents'] },
     { id: 'access', labelKey: 'shell.platform.sections.access', entries: ['identityProviders', 'apiKeys'] },
-    // «Instalación» (self-hosted only) splits around the mailboxes: its diagnosis first, then the mailboxes and «Asistentes de IA» (both modes), then its Slack and Gmail pages.
-    { id: 'integrations', labelKey: 'shell.platform.sections.integrations', entries: ['installation', 'mailboxes', 'aiAssistants'] },
+    // «Instalación» (self-hosted only) splits around the mailboxes: its diagnosis first, then the mailboxes, «Asistentes de IA» and «Linear» (both modes), then its Slack and Gmail pages.
+    { id: 'integrations', labelKey: 'shell.platform.sections.integrations', entries: ['installation', 'mailboxes', 'aiAssistants', 'linearConnection'] },
     { id: 'migration', labelKey: 'shell.platform.sections.migration', entries: ['zendeskImport'] },
     { id: 'retention', labelKey: 'shell.platform.retention', entries: ['retention'] },
   ],

@@ -387,6 +387,32 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
       await nothingWritten();
     });
 
+    // ADR-0126 §2: the actor of an integration leaves the fixed note of a refused change on a ticket of its product, authored by the integration, once per id.
+    describe('by an INTEGRATION actor', () => {
+      const CONNECTION = '00000000-0000-7000-8000-00000000c0c1';
+      const integration = (productId = PRODUCT): ActorRef => ({ type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'LINEAR', productId, connectionId: CONNECTION });
+      const NOTE = '00000000-0000-7000-8000-0000000000f9';
+
+      it('takes the note on a ticket of its product, authored and announced as the integration, once per id', async () => {
+        expect(expectOk(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor: integration(), ticketId, body: 'Linear note', noteId: NOTE, correlationId: 'linear:x' }))).toEqual({ messageId: NOTE });
+        const [stored] = await messages.findByTicket(ticketId);
+        expect(stored?.toSnapshot()).toMatchObject({ id: NOTE, visibility: 'INTERNAL', author: { type: 'INTEGRATION', id: CONNECTION }, body: 'Linear note' });
+        expect(messages.outbox.map((e) => [e.type, e.actor, e.correlationId])).toEqual([['ticketing.internal-note-added', { type: 'INTEGRATION', id: CONNECTION }, 'linear:x']]);
+        messages.outbox.length = 0;
+
+        expect(expectOk(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor: integration(), ticketId, body: 'Linear note', noteId: NOTE }))).toEqual({ messageId: NOTE, alreadyAdded: true });
+        expect(await messages.findByTicket(ticketId)).toHaveLength(1);
+        expect(messages.outbox).toEqual([]);
+      });
+
+      it('does not find a ticket of another product, and refuses files, an e-mail or a note without its id', async () => {
+        expectErr(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor: integration(OTHER_PRODUCT), ticketId, body: 'x', noteId: NOTE }), TicketNotFoundError);
+        expectErr(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor: integration(), ticketId, body: 'x', noteId: NOTE, attachmentIds: ['00000000-0000-7000-8000-0000000000f7'] }), NoteNotAllowedError);
+        expectErr(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor: integration(), ticketId, body: 'x' }), NoteNotAllowedError);
+        await nothingWritten();
+      });
+    });
+
     it('refuses a note on a CLOSED ticket (it is immutable), writing nothing', async () => {
       statuses.set(PRODUCT, STATUS, StatusCategory.CLOSED);
       expect(expectErr(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor: agent(ADA, 'AGENT', [TEAM]), ticketId, body: 'x' }), TicketNotModifiableError).reason).toBe('CLOSED');

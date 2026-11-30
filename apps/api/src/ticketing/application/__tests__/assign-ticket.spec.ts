@@ -178,6 +178,7 @@ describe('AssignTicket (ADR-0063: every agent with a role in the product assigns
       ['a platform admin without a membership', agent(GRACE, null, [], { tenantAdmin: true })],
       ['an AGENT of another product', agent(GRACE, 'AGENT', [TEAM], { productId: OTHER_PRODUCT })],
       ['a SUPERVISOR of another product', agent(GRACE, 'SUPERVISOR', [], { productId: OTHER_PRODUCT })],
+      ['an integration of the product (ADR-0126 §2: it assigns nothing)', { type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'LINEAR', productId: PRODUCT, connectionId: '00000000-0000-7000-8000-00000000c0c1' }],
       ['the system', system],
     ])('tells %s that the ticket does not exist', async (_, actor) => {
       expectErr(await assign.execute({ actor, ticketId, assigneeId: ADA }), TicketNotFoundError);

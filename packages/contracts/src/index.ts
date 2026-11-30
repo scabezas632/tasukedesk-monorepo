@@ -13,6 +13,7 @@ export { attachmentRetentionPreviewQuerySchema, attachmentRetentionPreviewSchema
 export type { AttachmentRetention, AttachmentRetentionPreview, AttachmentRetentionPreviewQuery, AttachmentRetentionStartsFrom, ConfigureAttachmentRetentionRequest, ConfigureGmailClientRequest, ConfigureIntegrationContentRequest, EnableJustInTimeRequest, FirstSteps, GmailClient, GmailClientConfigured, InstallationFinding, InstallationSetup, InstallationStatus, IntegrationContent, JustInTimeEnabled } from './installation.js';
 export { installationEventSchemas } from './installation-events.js';
 export { mcpEventSchemas, type McpEventType } from './mcp-events.js';
+export { linearEventSchemas, type LinearEventType } from './linear-events.js';
 export {
   configureMcpContentDelegationRequestSchema,
   configureProductMcpContentRequestSchema,
@@ -479,6 +480,45 @@ export {
   updateMailboxRequestSchema,
 } from './mailboxes.js';
 export type { CompleteMailboxConnectionRequest, Mailbox, MailboxAuthorization, MailboxConnected, MailboxCreated, MailboxList, RegisterMailboxRequest, UpdateMailboxRequest } from './mailboxes.js';
+export {
+  completeLinearConnectionRequestSchema,
+  configureLinearProductLinkRequestSchema,
+  LINEAR_STATUS_TABLE_MAX_ROWS,
+  linearAuthorizationSchema,
+  linearCommentModeSchema,
+  linearConnectionSchema,
+  linearConnectionStateSchema,
+  linearConnectionStatusValueSchema,
+  linearIdSchema,
+  linearProductLinkSchema,
+  linearProductLinkStateSchema,
+  linearProjectListSchema,
+  linearProjectSchema,
+  linearTeamListSchema,
+  linearTeamSchema,
+  linearTicketIssueSchema,
+  linearTicketIssueStateSchema,
+  linearWorkflowStateListSchema,
+  linearWorkflowStateSchema,
+} from './linear.js';
+export type {
+  CompleteLinearConnectionRequest,
+  ConfigureLinearProductLinkRequest,
+  LinearAuthorization,
+  LinearCommentMode,
+  LinearConnection,
+  LinearConnectionState,
+  LinearProductLink,
+  LinearProductLinkState,
+  LinearProject,
+  LinearProjectList,
+  LinearTeam,
+  LinearTeamList,
+  LinearTicketIssue,
+  LinearTicketIssueState,
+  LinearWorkflowState,
+  LinearWorkflowStateList,
+} from './linear.js';
 export { accountNoticeListSchema, accountNoticeSchema, agentNotificationListSchema, agentNotificationSchema, listMyNotificationsQuerySchema, notificationKindSchema, unreadNotificationCountSchema } from './notifications.js';
 export type { AccountNotice, AccountNoticeList, AgentNotification, AgentNotificationList, ListMyNotificationsQuery, UnreadNotificationCount } from './notifications.js';
 export { chooseSlackChannelRequestSchema, chosenSlackChannelSchema, connectSlackAppRequestSchema, setSlackSigningSecretRequestSchema, slackAppConnectedSchema, slackAppSchema, slackChannelListSchema, slackChannelSchema, slackWorkspaceSchema } from './slack.js';

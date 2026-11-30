@@ -23,13 +23,24 @@ import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
  * Step 1 of a transition (below), shared with the bulk status by category (ADR-0084 §3) so the two cannot drift: the ticket, refused as not found to whoever
  * does not work it (ADR-0063 §7: its current assignee too) and as not allowed to the customer who owns it. Whether the ticket can move at all is asked of the
  * ticket itself (`placeInWorkflow`) by each caller, after its own check of the target.
+ *
+ * ADR-0126 §2: an INTEGRATION is admitted only when the caller says so (`admitIntegration`, `TransitionTicket` alone), so the status by category (the bulk
+ * action, the automations) keeps refusing it; it goes through the same load as everybody else, so no check of the ticket can be skipped for it.
  */
-export async function loadTicketToMove(tickets: TicketRepository, access: TicketAccessPolicy, actor: ActorRef, ticketId: string): Promise<Result<Ticket, TicketNotFoundError | TransitionNotAllowedError>> {
+export async function loadTicketToMove(
+  tickets: TicketRepository,
+  access: TicketAccessPolicy,
+  actor: ActorRef,
+  ticketId: string,
+  options: { readonly admitIntegration?: boolean } = {},
+): Promise<Result<Ticket, TicketNotFoundError | TransitionNotAllowedError>> {
   const loaded = await loadTicket(tickets, ticketId);
   if (loaded.isErr()) return loaded;
   const ticket = loaded.unwrap();
   // ADR-0085 §5: an automation moves the tickets of its rule's product only; the edge's conditions are `canTransition`'s, as for anyone.
   if (actor.type === 'AUTOMATION') return access.automates(actor, ticket) ? Ok(ticket) : Err(new TicketNotFoundError());
+  // ADR-0126 §2: an integration moves the tickets of its connection's product only, and only where the caller admits it.
+  if (actor.type === 'INTEGRATION') return options.admitIntegration === true && access.integrates(actor, ticket) ? Ok(ticket) : Err(new TicketNotFoundError());
   const viewer = access.workerOf(actor, ticket);
   if (viewer.isNone()) return Err(new TicketNotFoundError());
   if (viewer.unwrap() !== 'AGENT') return Err(new TransitionNotAllowedError());
@@ -103,7 +114,7 @@ export class TransitionTicket {
   async execute(command: TransitionTicketCommand): Promise<Result<TransitionTicketResult, TransitionTicketError>> {
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
     return this.unitOfWork.run(async (): Promise<Result<TransitionTicketResult, TransitionTicketError>> => {
-      const loaded = await loadTicketToMove(this.tickets, this.access, command.actor, command.ticketId);
+      const loaded = await loadTicketToMove(this.tickets, this.access, command.actor, command.ticketId, { admitIntegration: true });
       if (loaded.isErr()) return loaded;
       const ticket = loaded.unwrap();
       const toStatusId = canonicalUuid(command.toStatusId);

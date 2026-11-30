@@ -740,7 +740,7 @@ export const AgentTicketViewImportedFrom = {
 export type AgentTicketViewMessagesItemAuthor = {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
-  type: 'CONTACT' | 'AGENT' | 'AUTOMATION';
+  type: 'CONTACT' | 'AGENT' | 'AUTOMATION' | 'INTEGRATION';
 } | {
   /** @minLength 1 */
   displayName: string;
@@ -2175,6 +2175,19 @@ export interface CompleteIdentityLinkRequest {
   state: string;
 }
 
+export interface CompleteLinearConnectionRequest {
+  /**
+     * @minLength 1
+     * @maxLength 2048
+     */
+  code: string;
+  /**
+     * @minLength 1
+     * @maxLength 512
+     */
+  state: string;
+}
+
 export interface CompleteMailboxConnectionRequest {
   /**
      * @minLength 1
@@ -2313,6 +2326,47 @@ export interface ConfigureIntegrationContentRequest {
 
 export interface ConfigureInternalRequestsRequest {
   receivesInternalRequests: boolean;
+}
+
+export type LinearCommentMode = typeof LinearCommentMode[keyof typeof LinearCommentMode];
+
+
+export const LinearCommentMode = {
+  INTERNAL_NOTE: 'INTERNAL_NOTE',
+  PUBLIC_REPLY: 'PUBLIC_REPLY',
+} as const;
+
+export interface LinearContentSwitches {
+  internalNotes: boolean;
+  publicMessages: boolean;
+}
+
+/**
+ * @pattern ^[A-Za-z0-9-]{1,64}$
+ */
+export type LinearId = string;
+
+export interface LinearStateToStatus {
+  linearStateId: LinearId;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  statusId: string;
+}
+
+export interface StatusToLinearState {
+  linearStateId: LinearId;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  statusId: string;
+}
+
+export interface ConfigureLinearProductLinkRequest {
+  commentMode: LinearCommentMode;
+  content: LinearContentSwitches;
+  projectId: LinearId | null;
+  /** @maxItems 200 */
+  statusesFromLinear: LinearStateToStatus[];
+  /** @maxItems 200 */
+  statusesToLinear: StatusToLinearState[];
+  teamId: LinearId;
 }
 
 export type ConfigureMcpClientsRequestClientsItemClient = typeof ConfigureMcpClientsRequestClientsItemClient[keyof typeof ConfigureMcpClientsRequestClientsItemClient];
@@ -4451,6 +4505,143 @@ export interface IssueAgentInvitationRequest {
 
 export interface JustInTimeEnabled {
   domain: string;
+}
+
+export interface LinearAuthorization {
+  authorizationUrl: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  expiresAt: string;
+}
+
+export type LinearConnectionWorkspace = {
+  id: string;
+  name: string;
+  urlKey: string;
+};
+
+export type LinearConnectionStatusValue = typeof LinearConnectionStatusValue[keyof typeof LinearConnectionStatusValue];
+
+
+export const LinearConnectionStatusValue = {
+  CONNECTED: 'CONNECTED',
+  REVOKED: 'REVOKED',
+} as const;
+
+export interface LinearConnection {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  connectedAt: string;
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  connectedBy: string | null;
+  status: LinearConnectionStatusValue;
+  workspace: LinearConnectionWorkspace;
+}
+
+export interface LinearConnectionState {
+  configured: boolean;
+  connection: LinearConnection | null;
+}
+
+export interface LinearProject {
+  id: LinearId;
+  name: string;
+}
+
+export interface LinearTeam {
+  id: LinearId;
+  key: string;
+  name: string;
+}
+
+export interface LinearProductLink {
+  commentMode: LinearCommentMode;
+  content: LinearContentSwitches;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  linkedAt: string;
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  linkedBy: string | null;
+  project: LinearProject | null;
+  statusesFromLinear: LinearStateToStatus[];
+  statusesToLinear: StatusToLinearState[];
+  team: LinearTeam;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  updatedAt: string;
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  updatedBy: string | null;
+  workspaceId: LinearId;
+  workspaceMismatch: boolean;
+}
+
+export type LinearProductLinkState = {
+  link: LinearProductLink;
+  linked: true;
+} | {
+  /** @nullable */
+  link: null;
+  linked: false;
+};
+
+export interface LinearProductLinkSummary {
+  commentMode: LinearCommentMode;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  project: LinearProject | null;
+  team: LinearTeam;
+  workspaceMismatch: boolean;
+}
+
+export interface LinearProductLinkSummaryList {
+  items: LinearProductLinkSummary[];
+}
+
+export interface LinearProjectList {
+  projects: LinearProject[];
+}
+
+export interface LinearTeamList {
+  teams: LinearTeam[];
+}
+
+export interface LinearTicketIssue {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  identifier: string;
+  /** @maxLength 2048 */
+  url: string;
+}
+
+export type LinearTicketIssueState = {
+  creatable: boolean;
+  issue: LinearTicketIssue;
+  linked: true;
+  previous: LinearTicketIssue | null;
+} | {
+  creatable: boolean;
+  /** @nullable */
+  issue: null;
+  linked: false;
+  previous: LinearTicketIssue | null;
+};
+
+export interface LinearWorkflowState {
+  id: LinearId;
+  name: string;
+  position: number;
+  type: string;
+}
+
+export interface LinearWorkflowStateList {
+  states: LinearWorkflowState[];
 }
 
 export interface LinkContactCompanyRequest {
@@ -7068,6 +7259,7 @@ export const TicketActivityActorType = {
   CONTACT: 'CONTACT',
   SERVICE: 'SERVICE',
   AUTOMATION: 'AUTOMATION',
+  INTEGRATION: 'INTEGRATION',
   SYSTEM: 'SYSTEM',
 } as const;
 

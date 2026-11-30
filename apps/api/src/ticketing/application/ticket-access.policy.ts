@@ -33,9 +33,14 @@ export type TicketReader = TicketViewer | 'SPECIALIST' | 'PRODUCT_AGENT';
  *   `viewerOf` itself), even for a VIEWER that some data put in the owner team or on the ticket.
  * - ADR-0085 §5: an AUTOMATION works only the tickets of its rule's product (`automates`), and only through the branches that name it: reading, the assignee,
  *   the priority, the topic and transitions without conditions on who moves. It is never a viewer, a worker or a reader, so no agent-only write opens to it.
+ * - ADR-0126 §2: an INTEGRATION (Linear's connection with a product) is no agent and no rule. It `integrates` only the tickets of its product, and only
+ *   `canTransition` (an edge that asks nothing of who moves) names it; `AddInternalNote` asks `integrates` for its fixed note. Every other branch refuses it.
  * - A ticket without a product or an owner team (triage, not built in this slice) is seen by nobody here: whoever may see it is
  *   the triage team's membership (ADR-0018), which is its own policy.
  */
+/** An edge any actor without a role, an assignment or a team may take (ADR-0084 §3): the only ones an AUTOMATION or an INTEGRATION moves through. */
+const asksNothingOfWhoMoves = (conditions: TransitionConditions): boolean => conditions.minimumRole === null && !conditions.assigneeOnly && conditions.teamIds.length === 0;
+
 /** A ticket of the triage queue, or one discarded from it: a ticket without a product (ADR-0018). Classifying gives it one for good. */
 export const isTriageTicket = (ticket: Ticket): boolean => ticket.productId === null;
 
@@ -211,7 +216,8 @@ export class TicketAccessPolicy {
    * never moves it.
    */
   canTransition(actor: ActorRef, ticket: Ticket, conditions: TransitionConditions): boolean {
-    if (actor.type === 'AUTOMATION') return this.automates(actor, ticket) && conditions.minimumRole === null && !conditions.assigneeOnly && conditions.teamIds.length === 0;
+    if (actor.type === 'AUTOMATION') return this.automates(actor, ticket) && asksNothingOfWhoMoves(conditions);
+    if (actor.type === 'INTEGRATION') return this.integrates(actor, ticket) && asksNothingOfWhoMoves(conditions); // ADR-0126 §2: no role, assignee or team
     if (actor.type !== 'AGENT') return false;
     const viewer = this.workerOf(actor, ticket); // ADR-0063 §7: the current assignee of another team moves it too, under the same conditions
     if (viewer.isNone() || viewer.unwrap() !== 'AGENT') return false;
@@ -246,6 +252,15 @@ export class TicketAccessPolicy {
    */
   automates(actor: ActorRef, ticket: Ticket): boolean {
     if (actor.type !== 'AUTOMATION' || ticket.productId === null || ticket.ownerTeamId === null) return false;
+    return actor.productId === ticket.productId;
+  }
+
+  /**
+   * ADR-0126 §2: whether an integration acts on the ticket: one of the product its connection is linked to, never more (golden rule 9), and never one in triage.
+   * Every other actor answers no. Only `TransitionTicket` (through `canTransition`) and `AddInternalNote` ask it.
+   */
+  integrates(actor: ActorRef, ticket: Ticket): boolean {
+    if (actor.type !== 'INTEGRATION' || ticket.productId === null || ticket.ownerTeamId === null) return false;
     return actor.productId === ticket.productId;
   }
 

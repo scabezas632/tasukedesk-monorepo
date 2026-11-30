@@ -22,6 +22,8 @@ describe('the configuration check', () => {
           migrationsAutoRun: true,
           trustedProxies: 1,
           gmailClient: false,
+          linearClient: false,
+          linearWebhooks: false,
           metrics: false,
         },
       },
@@ -40,6 +42,15 @@ describe('the configuration check', () => {
     expect(findings[0]?.facts).toMatchObject({ gmailClient: true });
     expect(config.gmail?.redirectUri).toBe('https://desk.example.com/mailboxes/callback');
     expect(JSON.stringify(findings)).not.toContain('gmail-secret');
+  });
+
+  it('says whether the Linear OAuth app and its webhooks are configured (ADR-0124 §1, §7), never the secrets', () => {
+    const { findings } = checkConfiguration(
+      installationEnv({ LINEAR_OAUTH_CLIENT_ID: 'linear-client', LINEAR_OAUTH_CLIENT_SECRET: 'linear-oauth-secret', LINEAR_WEBHOOK_SECRET: 'lin_wh_webhook-secret' }),
+    );
+
+    expect(findings[0]?.facts).toMatchObject({ linearClient: true, linearWebhooks: true });
+    expect(JSON.stringify(findings)).not.toMatch(/linear-oauth-secret|lin_wh_webhook-secret/);
   });
 
   it('names every invalid variable, never its value, and keeps the parts that parsed', () => {

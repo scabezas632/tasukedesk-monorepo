@@ -109,6 +109,16 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
   },
   { file: 'email/email.module.ts', classes: [], reason: 'Wires the mailbox address directory over the directory connection: reads and writes no document itself.' },
   {
+    file: 'linear/infrastructure/persistence/mongo-linear-workspace-tenants.ts',
+    classes: ['MongoLinearWorkspaceTenants'],
+    reason: 'The Linear workspace of each organization, unique across organizations, in the directory database (ADR-0124 §7): a webhook names the workspace, never the tenant.',
+  },
+  {
+    file: 'linear/infrastructure/persistence/linear-workspace-tenants.provider.ts',
+    classes: [],
+    reason: 'Wires the Linear workspace lookup over the directory connection, and nothing else (the rest of the Linear module stays under the chokepoint): reads and writes no document itself.',
+  },
+  {
     file: 'slack/infrastructure/persistence/installation-slack-app.store.ts',
     classes: ['MongoInstallationSlackAppStore'],
     reason: 'The Slack app a self-hosted installation saved from its panel (ADR-0054 §3), one document in the directory database: it serves the installation, no tenant.',

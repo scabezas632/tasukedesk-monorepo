@@ -1,4 +1,22 @@
 import {
+  LinearClientRejectedError,
+  LinearCommentLinkInvalidError,
+  LinearConnectionFailedError,
+  LinearConnectionRevokedError,
+  LinearLookupTooLargeError,
+  LinearNotConfiguredError,
+  LinearNotConnectedError,
+  LinearIssueNotAllowedError,
+  LinearProductLinkInvalidError,
+  LinearProductNotLinkedError,
+  LinearTicketIssueInvalidError,
+  LinearWebhookRejectedError,
+  LinearWebhookTooLargeError,
+  LinearWorkspaceTakenError,
+  LinearUnavailableError,
+  LinearUnexpectedResponseError,
+} from '../../../linear/domain/linear.errors.js';
+import {
   InvalidZendeskConnectionError,
   InvalidZendeskImportRunError,
   InvalidZendeskImportSetupError,
@@ -696,6 +714,33 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [ZendeskImportSetupIncompleteError, 409, 'Zendesk import setup incomplete'],
   [ZendeskImportFinishedError, 409, 'Zendesk import finished'],
   [ZendeskImportRunNotFoundError, 404, 'Zendesk import run not found'],
+  // ADR-0124 §1: the organization's Linear connection. No OAuth app is a state of the installation (like the mailbox client); a refused connection is a 422 with
+  // its reason only in the log; Linear unreachable or rate-limited is a 503, an answer it does not expect a 502, like Zendesk's.
+  [LinearNotConfiguredError, 409, 'Linear not configured'],
+  [LinearConnectionFailedError, 422, 'Linear connection failed'],
+  [LinearUnavailableError, 503, 'Linear unavailable'],
+  [LinearUnexpectedResponseError, 502, 'Linear unexpected response'],
+  // A list of the workspace past what one lookup reads: refused rather than answered in part; an upstream limit, like an answer it does not expect.
+  [LinearLookupTooLargeError, 502, 'Linear lookup too large'],
+  [LinearNotConnectedError, 409, 'Linear not connected'],
+  [LinearConnectionRevokedError, 409, 'Linear connection revoked'],
+  // The installation's client secret is wrong: a state of the installation an operator fixes (like no OAuth app), never a 503 a client would retry.
+  [LinearClientRejectedError, 409, 'Linear client rejected'],
+  // ADR-0124 §1, §6: a product's Linear settings that cannot be kept (a malformed id, or a team, project, state or status that is not the workspace's or the product's).
+  [LinearProductLinkInvalidError, 422, 'Invalid Linear product link'],
+  // ADR-0124 §2: a ticket whose product has no link to the connected workspace has no issue to open (a state of its configuration); an agent who only reads the
+  // ticket (a VIEWER) may not open one.
+  [LinearProductNotLinkedError, 409, 'Linear product not linked'],
+  [LinearIssueNotAllowedError, 403, 'Linear issue not allowed'],
+  // ADR-0124 §2: ids Tasuke chose that a ticket's Linear issue cannot keep: a fault of the server, never the client's input.
+  [LinearTicketIssueInvalidError, 500, 'Invalid Linear ticket issue'],
+  // ADR-0124 §4: ids Tasuke chose that the link of a message to its Linear comment cannot keep: a fault of the server, like the one above.
+  [LinearCommentLinkInvalidError, 500, 'Invalid Linear comment link'],
+  // ADR-0124 §7: a workspace already connected to another organization (its webhooks can reach one only): a state the request conflicts with.
+  [LinearWorkspaceTakenError, 409, 'Linear workspace taken'],
+  // ADR-0124 §7: the webhook route of Linear. A bad or missing signature, delivery id or a replay is a 401 that says nothing more; a body over the limit a 413.
+  [LinearWebhookRejectedError, 401, 'Linear webhook rejected'],
+  [LinearWebhookTooLargeError, 413, 'Linear webhook too large'],
   // ADR-0080: quick replies. A reply the caller may not see is a 404; a title or shortcut taken, a limit, or a delete before archiving, a 409.
   [InvalidCannedResponseError, 422, 'Invalid canned response'],
   [CannedResponseNotFoundError, 404, 'Canned response not found'],

@@ -172,6 +172,56 @@ describe('TransitionTicket (docs/04 "Cambiar estado", ADR-0017, ADR-0020, ADR-00
     });
   });
 
+  // ADR-0126 §2: the actor of an integration (Linear) moves the tickets of its product only, under the same conditions and validators as anyone (golden rule 6).
+  describe('an INTEGRATION actor (ADR-0126 §2)', () => {
+    const CONNECTION = '00000000-0000-7000-8000-00000000c0c1';
+    const integration = (productId = PRODUCT): ActorRef => ({ type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'LINEAR', productId, connectionId: CONNECTION });
+
+    it('moves a ticket of its product, and the event names the connection', async () => {
+      expect(expectOk(await move(integration()))).toEqual({ statusId: IN_PROGRESS, statusCategory: 'OPEN' });
+      expect(tickets.outbox.map((e) => [e.type, e.actor])).toEqual([['ticketing.ticket-status-changed', { type: 'INTEGRATION', id: CONNECTION }]]);
+    });
+
+    it('is told a ticket of another product, or in triage, does not exist, and changes nothing', async () => {
+      expectErr(await move(integration(OTHER_PRODUCT)), TicketNotFoundError);
+      await unchanged();
+      const triage = await store({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
+      expectErr(await move(integration(), IN_PROGRESS, { ticketId: triage }), TicketNotFoundError);
+    });
+
+    // The integration goes through the same loader as an agent, so every refusal that is about the ticket (not about who asks) is the same for both.
+    it.each<[string, Partial<TicketSnapshot>, typeof TicketNotFoundError | typeof TicketNotModifiableError]>([
+      ['DISCARDED', { state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date('2026-05-30T00:00:00.000Z'), previous: { statusId: NEW_STATUS, statusCategory: 'NEW', workflowVersion: 3 } } }, TicketNotModifiableError],
+      ['moved to another product', { state: { type: 'DISCARDED', reason: 'MOVED', discardedAt: new Date('2026-05-30T00:00:00.000Z'), previous: { statusId: NEW_STATUS, statusCategory: 'NEW', workflowVersion: 3 }, movedToTicketId: '00000000-0000-7000-8000-0000000000f9' } }, TicketNotModifiableError],
+      ['CLOSED', { state: { type: 'PRODUCT', statusId: CLOSED, statusCategory: 'CLOSED', workflowVersion: 3 } }, TicketNotModifiableError],
+      ['in triage', { state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null }, TicketNotFoundError],
+      ['discarded from triage', { state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date('2026-05-30T00:00:00.000Z'), previous: null }, productId: null, ownerTeamId: null }, TicketNotFoundError],
+    ])('is refused a ticket that is %s exactly as an agent of its help desk is', async (_, override, expected) => {
+      const id = await store(override);
+      tickets.outbox.length = 0;
+      const asAgent = await move(ada, IN_PROGRESS, { ticketId: id });
+      const asIntegration = await move(integration(), IN_PROGRESS, { ticketId: id });
+      expect(asAgent.isErr() && asAgent.unwrapErr()).toBeInstanceOf(expected);
+      expect(asIntegration.isErr() && asIntegration.unwrapErr()).toBeInstanceOf(expected);
+      expect(tickets.outbox).toEqual([]);
+    });
+
+    it('does not take a transition that asks for a role, the assignee or a team', async () => {
+      workflows.add({ productId: PRODUCT, version: 3, from: NEW_STATUS, to: CLOSED, toCategory: StatusCategory.CLOSED, conditions: { ...anyone, teamIds: [TEAM] } });
+      expectErr(await move(integration(), CLOSED), TransitionNotAllowedError);
+      await unchanged();
+    });
+
+    it('cannot solve a ticket with open escalations (golden rule 6): the ticket stays where it is', async () => {
+      expectOk(await move(integration(), IN_PROGRESS));
+      tickets.outbox.length = 0;
+      escalations.open(ticketId);
+      expect(expectErr(await move(integration(), SOLVED), TransitionValidationFailedError).code).toBe('TRANSITION_VALIDATION_FAILED');
+      expect((await tickets.findById(ticketId)).unwrap().toSnapshot().state).toMatchObject({ statusId: IN_PROGRESS });
+      expect(tickets.outbox).toEqual([]);
+    });
+  });
+
   describe('who may ask: they must see the ticket (golden rule 9); the conditions of the transition do the rest', () => {
     it.each<[string, ActorRef]>([
       ['another contact', customer(JOHN)],

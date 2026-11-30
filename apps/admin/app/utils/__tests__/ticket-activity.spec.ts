@@ -123,6 +123,18 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     setLocale('es');
   });
 
+  // ADR-0126 §3: a change Linear made (an automation of Linear, or the note of a change Tasuke refused) is said as «Linear», never by the connection id.
+  it('names a change of an integration as Linear, in Spanish and English, and never shows the connection id', () => {
+    const changed = { type: 'STATUS_CHANGED', fromStatusId: 's-new', toStatusId: 's-prog', fromCategory: 'NEW', toCategory: 'OPEN' };
+    const linear = { type: 'INTEGRATION' as const, id: 'connection-1' };
+    const summary = text(describeFact(entry(changed, linear), context).summary);
+    expect(summary).toBe('Linear cambió el estado a En progreso');
+    expect(summary).not.toContain('connection-1');
+    setLocale('en');
+    expect(text(describeFact(entry(changed, linear), context).summary).startsWith('Linear ')).toBe(true);
+    setLocale('es');
+  });
+
   it('names an automation by its rule, and by what it is when the panel does not know the rule', () => {
     const changed = { type: 'PRIORITY_CHANGED', from: 'NORMAL', to: 'URGENT' };
     const automation = { type: 'AUTOMATION' as const, id: 'r1' };

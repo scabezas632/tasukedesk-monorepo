@@ -81,6 +81,7 @@ export class GetMe {
       }
       case 'SERVICE':
       case 'AUTOMATION':
+      case 'INTEGRATION': // ADR-0126: never a person, and no token carries it
       case 'SYSTEM':
         return Err(new AuthenticationFailedError('INVALID_TOKEN'));
     }

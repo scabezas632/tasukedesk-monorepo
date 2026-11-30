@@ -13,6 +13,7 @@ import type { OpenEscalationsReader } from '../../src/ticketing/application/port
 import { MALWARE_SCANNER, OPEN_ESCALATIONS_READER } from '../../src/ticketing/ticketing.tokens.js';
 import type { MalwareScanner } from '../../src/ticketing/application/ports/malware.scanner.js';
 import { useMcpRawBodies } from '../../src/mcp/infrastructure/http/mcp-raw-body.js';
+import { useLinearRawBodies } from '../../src/linear/infrastructure/webhooks/linear-webhook-raw-body.js';
 import { MCP_OAUTH_ADDRESS_RATE_LIMITER, MCP_OAUTH_GATE_RATE_LIMITER, MCP_OAUTH_METADATA_RATE_LIMITER, MCP_SLACK_RATE_LIMITER } from '../../src/mcp/mcp.tokens.js';
 import { mcpAuthorizationConfig } from '../../src/mcp/infrastructure/mcp-authorization.config.js';
 import type { McpAuthorizationConfig } from '../../src/mcp/infrastructure/mcp-authorization.config.js';
@@ -64,6 +65,8 @@ import type { MigrationsConfig } from '../../src/shared/infrastructure/migration
 import { MIGRATION_LIST } from '../../src/shared/infrastructure/migrations/migrations.tokens.js';
 import { DEFAULT_GMAIL_CONFIG, gmailConfig } from '../../src/email/infrastructure/gmail.config.js';
 import type { GmailConfig } from '../../src/email/infrastructure/gmail.config.js';
+import { DEFAULT_LINEAR_CONFIG, linearConfig } from '../../src/linear/infrastructure/linear.config.js';
+import type { LinearConfig } from '../../src/linear/infrastructure/linear.config.js';
 import { DEFAULT_SLACK_CONFIG, slackConfig } from '../../src/slack/infrastructure/slack.config.js';
 import type { SlackConfig } from '../../src/slack/infrastructure/slack.config.js';
 import type { InstallationDiagnosis } from '../../src/installation/application/ports/installation-diagnosis.js';
@@ -175,6 +178,8 @@ export interface TestAppOptions {
   readonly migrations?: { readonly list?: readonly Migration[]; readonly config?: Partial<MigrationsConfig> };
   /** The e-mail channel (`GMAIL_*`, ADR-0048): the OAuth client and Google's endpoints (a fake of them). Left out: no OAuth client, whatever the process environment holds. */
   readonly gmail?: Partial<GmailConfig>;
+  /** The Linear integration (`LINEAR_*`, ADR-0124): the OAuth app and Linear's endpoints (a fake of them). Left out: no OAuth app, whatever the process environment holds. */
+  readonly linear?: Partial<LinearConfig>;
   /** The «Instalación» page (ADR-0052 §5): the diagnosis (default: none, never the real probes), `PUBLIC_URL` and the limit of its reads (default: none). */
   readonly installation?: { readonly diagnosis?: InstallationDiagnosis; readonly publicUrl?: string; readonly rateLimiter?: RateLimiter };
   /**
@@ -246,6 +251,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   builder = builder.overrideProvider(attachmentsConfig.KEY).useValue(options.attachments ?? DEFAULT_ATTACHMENTS_CONFIG);
   builder = builder.overrideProvider(customerUploadsConfig.KEY).useValue(options.customerUploads ?? DEFAULT_CUSTOMER_UPLOADS_CONFIG);
   builder = builder.overrideProvider(gmailConfig.KEY).useValue({ ...DEFAULT_GMAIL_CONFIG, ...options.gmail } satisfies GmailConfig);
+  builder = builder.overrideProvider(linearConfig.KEY).useValue({ ...DEFAULT_LINEAR_CONFIG, ...options.linear } satisfies LinearConfig);
   builder = builder.overrideProvider(slackConfig.KEY).useValue({ ...DEFAULT_SLACK_CONFIG, socketMode: false, ...options.slack } satisfies SlackConfig);
   builder = builder.overrideProvider(MCP_SLACK_RATE_LIMITER).useValue(options.mcpSlackRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(mcpAuthorizationConfig.KEY).useValue(options.mcpAuthorization ?? {});
@@ -264,6 +270,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   try {
     configureApp(app, options.trustedProxies === undefined ? {} : { trustedProxies: options.trustedProxies });
     useMcpRawBodies(app); // as main.ts does
+    useLinearRawBodies(app);
     await app.init();
   } catch (error) {
     // A failed boot (database down) must not leak the half-started app: its shutdown hooks release what opened.

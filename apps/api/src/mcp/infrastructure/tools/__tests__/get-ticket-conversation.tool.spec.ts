@@ -26,6 +26,7 @@ const view: TicketConversationView = {
   messages: [
     { visibility: 'PUBLIC', authorType: 'CONTACT', at: new Date('2026-11-25T10:00:00.000Z'), text: CANARY, truncated: false, attachmentNames: ['invoice.pdf'], moreAttachments: 3 },
     { visibility: 'INTERNAL', authorType: 'AUTOMATION', at: new Date('2026-11-25T10:05:00.000Z'), text: 'A note cut her', truncated: true, attachmentNames: [], moreAttachments: 0 },
+    { visibility: 'INTERNAL', authorType: 'INTEGRATION', at: new Date('2026-11-25T10:06:00.000Z'), text: 'A Linear note', truncated: false, attachmentNames: [], moreAttachments: 0 },
   ],
   earlierMessages: 4,
 };
@@ -69,11 +70,16 @@ describe('the get_ticket_conversation tool', () => {
       messages: [
         { visibility: 'PUBLIC', author: 'CONTACT', at: '2026-11-25T10:00:00.000Z', text: CANARY, truncated: false, attachments: ['invoice.pdf'], moreAttachments: 3 },
         { visibility: 'INTERNAL', author: 'AUTOMATION', at: '2026-11-25T10:05:00.000Z', text: `A note cut her ${MCP_TEXT_CONTINUES_MARK}`, truncated: true, attachments: [], moreAttachments: 0 },
+        { visibility: 'INTERNAL', author: 'INTEGRATION', at: '2026-11-25T10:06:00.000Z', text: 'A Linear note', truncated: false, attachments: [], moreAttachments: 0 },
       ],
       earlierMessages: 4,
       url: `https://desk.example.com/inbox/${TICKET}?product=${PRODUCT}`,
     });
     expect(query.asked).toEqual([{ actor, client: 'claude', scopes: ['mcp:tickets', 'mcp:conversation'], number: 'BIL-7' }]);
+  });
+
+  it('tells the assistant every author kind it may see, an integration\'s note (ADR-0126) included', () => {
+    expect(getTicketConversationTool(new FakeQuery(Ok(view))).description).toContain('CONTACT, AGENT, AUTOMATION, INTEGRATION or IMPORTED');
   });
 
   it('answers every failure with the same fixed text, which names nothing it was asked', async () => {

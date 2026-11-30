@@ -5,7 +5,7 @@ import type { Lookup } from '../../utils/directory';
 import { UNKNOWN, cellText } from '../../utils/directory';
 import { canLinkTicket } from '../../utils/escalations';
 import { useProductCalendarZone } from '../../composables/useProductCalendarZone';
-import { administersProduct } from '../../utils/navigation';
+import { administersProduct, worksInProduct } from '../../utils/navigation';
 import { PRODUCT_PARAMETER } from '../../utils/product-address';
 import { problemCode, problemCustomFieldErrors } from '../../utils/problem';
 import { swipeDirection } from '../../utils/swipe';
@@ -41,6 +41,7 @@ import { readActivityView, storeActivityView } from '../../utils/ticket-activity
 import type { ActivityView } from '../../utils/ticket-activity';
 import EscalationsPanel from '../escalations/EscalationsPanel.vue';
 import RelatedTicketsSection from './RelatedTicketsSection.vue';
+import TicketLinearIssue from './TicketLinearIssue.vue';
 import TicketTimeInStatus from './TicketTimeInStatus.vue';
 import TicketSystemContext from './TicketSystemContext.vue';
 import TicketCustomFields from './TicketCustomFields.vue';
@@ -860,6 +861,12 @@ const onTouchEnd = (event: TouchEvent): void => {
         :owner-help-desk="ownerHelpDesk"
         @count="(count) => (relatedCount = count)"
         @changed="relationChanged"
+      />
+      <!-- ADR-0124 §2, §8: the ticket's Linear issue and the one a move detached; «Crear issue en Linear» only for an agent who works the ticket (never a VIEWER). -->
+      <TicketLinearIssue
+        :ticket-id="ticket.id"
+        :can-create="worksInProduct(me, ticket.productId ?? undefined)"
+        :revision="`${ticket.productId ?? ''}|${ticket.statusId}|${ticket.discard ? 'discarded' : ''}`"
       />
       <!-- ADR-0118 §6, §10: the custom field values, by their labels, editable by the agents who change the topic; nothing for a ticket and product without them. -->
       <TicketCustomFields

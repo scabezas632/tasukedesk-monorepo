@@ -128,6 +128,7 @@ describe('GetMe (GET /v1/me: who is calling)', () => {
   it.each<[string, ActorRef]>([
     ['a service (an API key)', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: 'k', scopes: ['tickets:create', 'tickets:read', 'analytics:read'] }],
     ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }],
+    ['an integration (ADR-0126: never an agent)', { type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'LINEAR', productId: PRODUCT, connectionId: '00000000-0000-7000-8000-00000000c0c1' }],
   ])('is the generic authentication failure for %s, which is not a person: nothing is read', async (_, actor) => {
     const asked = [vi.spyOn(profiles, 'displayNameOf')];
     expect(expectErr(await me.execute({ actor }), AuthenticationFailedError).reason).toBe('INVALID_TOKEN');

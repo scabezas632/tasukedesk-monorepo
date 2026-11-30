@@ -318,10 +318,13 @@ Lo que sigue es el resumen.
 
 ## Linear
 
-Lo rige [ADR-0124](adr/0124-sincronizacion-de-tickets-con-linear.md) (sin construir).
+Lo rigen [ADR-0124](adr/0124-sincronizacion-de-tickets-con-linear.md) y
+[ADR-0126](adr/0126-actor-de-integracion.md) (el actor de la integración).
 
-- La organización conecta su workspace de Linear con OAuth; cada producto elige un equipo y, opcionalmente, un
-  proyecto.
+- La organización conecta su workspace de Linear con OAuth, desde su página «Linear». Un workspace se conecta a una sola
+  organización de Tasuke: Linear entrega una sola vez los webhooks de cada workspace (`LINEAR_WORKSPACE_TAKEN`).
+- Cada producto elige un equipo y, opcionalmente, un proyecto en su página «Linear» (pestañas «Sincronización» y
+  «Estados»), que es de su administrador de producto.
 - Cada ticket nuevo de un producto vinculado crea un issue con el resumen y el enlace al ticket, sin el correo ni el
   teléfono del solicitante. Los tickets anteriores crean el suyo con la acción «Crear issue en Linear» del panel.
 - Comentarios de Linear → nota interna o respuesta pública, según el producto. La respuesta pública pasa por
@@ -330,7 +333,10 @@ Lo rige [ADR-0124](adr/0124-sincronizacion-de-tickets-con-linear.md) (sin constr
   por defecto). Los adjuntos nunca se suben: van sus nombres enlazados al ticket.
 - Solo se sincroniza la creación de los comentarios, no sus ediciones ni borrados.
 - Los estados se sincronizan en los dos sentidos con una tabla por producto; si una regla de Tasuke impide el cambio,
-  el ticket no cambia y queda una nota interna.
+  el ticket no cambia y queda una nota interna. Un cambio hecho por una automatización de Linear, sin una persona
+  detrás, lo aplica el actor de la integración, que el ticket muestra como «Linear».
+- Al mover un ticket a otro producto, el issue deja de sincronizarse y recibe un último comentario; el ticket nuevo crea
+  su propio issue si su producto está vinculado, y muestra el anterior como «Issue anterior» (desvinculado).
 - Webhooks firmados, con inbox idempotente; los cambios propios de Tasuke se ignoran al volver.
 
 ## Widget y SDK

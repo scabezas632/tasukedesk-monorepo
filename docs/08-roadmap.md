@@ -268,8 +268,9 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
   campo queda para un ADR futuro de informes personalizados de tickets.
 - Macros (respuesta rápida + acciones): fuera de [ADR-0080](adr/0080-respuestas-rapidas-por-producto.md), requieren su propio ADR.
 - Vistas guardadas.
-- Sincronización de tickets con Linear: la decide [ADR-0124](adr/0124-sincronizacion-de-tickets-con-linear.md)
-  (aceptado el 2026-11-26, sin construir); fase por decidir.
+- Sincronización de tickets con Linear: la deciden [ADR-0124](adr/0124-sincronizacion-de-tickets-con-linear.md)
+  (aceptado el 2026-11-26) y [ADR-0126](adr/0126-actor-de-integracion.md) (el actor de la integración), los dos construidos
+  por completo.
 - Seguidores y CC.
 - Vínculos entre tickets: duplicado, padre/hijo, incidente/problema. El vínculo «relacionado» lo decide
   [ADR-0076](adr/0076-respuesta-comun-a-tickets-relacionados.md) (Fase 3, en el piloto, construido); los demás siguen aquí.

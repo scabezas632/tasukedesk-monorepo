@@ -54,7 +54,8 @@ export class RepositoryTicketSurveyContextReader implements TicketSurveyContextR
       return earliest;
     }, undefined);
     const rawAuthor = first === undefined ? 'NONE' : first.toSnapshot().author.type;
-    const author = rawAuthor === 'AUTOMATION' ? 'AGENT' : rawAuthor;
+    // Only PUBLIC messages are read: a rule's and an integration's notes are INTERNAL (ADR-0085 §3, ADR-0126 §2), so neither is ever first; were one, it is support's.
+    const author = rawAuthor === 'AUTOMATION' || rawAuthor === 'INTEGRATION' ? 'AGENT' : rawAuthor;
     return {
       ticketId: snapshot.id,
       productId: snapshot.productId,

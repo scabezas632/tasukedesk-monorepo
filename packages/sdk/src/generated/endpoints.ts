@@ -88,6 +88,7 @@ import type {
   CompanyTagsByProduct,
   CompanyTagsCompaniesParams,
   CompleteIdentityLinkRequest,
+  CompleteLinearConnectionRequest,
   CompleteMailboxConnectionRequest,
   CompleteOidcSignInRequest,
   ConfigureAcknowledgementRequest,
@@ -97,6 +98,7 @@ import type {
   ConfigureGmailClientRequest,
   ConfigureIntegrationContentRequest,
   ConfigureInternalRequestsRequest,
+  ConfigureLinearProductLinkRequest,
   ConfigureMcpClientsRequest,
   ConfigureMcpContentDelegationRequest,
   ConfigureProductMcpContentRequest,
@@ -161,6 +163,15 @@ import type {
   InternalRequestTargetList,
   IssueAgentInvitationRequest,
   JustInTimeEnabled,
+  LinearAuthorization,
+  LinearConnection,
+  LinearConnectionState,
+  LinearProductLinkState,
+  LinearProductLinkSummaryList,
+  LinearProjectList,
+  LinearTeamList,
+  LinearTicketIssueState,
+  LinearWorkflowStateList,
   LinkContactCompanyRequest,
   LinkEscalationTicketRequest,
   LinkIdentityRequest,
@@ -3612,6 +3623,188 @@ formData.append(`file`, organizationWidgetAppearanceUploadLogoBody.file);
 
 
 
+export const getLinearConnectionDisconnectUrl = () => {
+
+
+
+
+  return `/v1/integrations/linear/connection`
+}
+
+export const linearConnectionDisconnect = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getLinearConnectionDisconnectUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getLinearConnectionStateUrl = () => {
+
+
+
+
+  return `/v1/integrations/linear/connection`
+}
+
+export const linearConnectionState = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<LinearConnectionState> => {
+
+  return tasukeFetch<LinearConnectionState>(getLinearConnectionStateUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getLinearConnectionCompleteUrl = () => {
+
+
+
+
+  return `/v1/integrations/linear/connection`
+}
+
+export const linearConnectionComplete = async (completeLinearConnectionRequest: CompleteLinearConnectionRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<LinearConnection> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<LinearConnection>(getLinearConnectionCompleteUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(completeLinearConnectionRequest)
+  }
+);}
+
+
+
+export const getLinearConnectionStartUrl = () => {
+
+
+
+
+  return `/v1/integrations/linear/connection-attempts`
+}
+
+export const linearConnectionStart = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<LinearAuthorization> => {
+
+  return tasukeFetch<LinearAuthorization>(getLinearConnectionStartUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getLinearProductLinksListUrl = () => {
+
+
+
+
+  return `/v1/integrations/linear/product-links`
+}
+
+export const linearProductLinksList = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<LinearProductLinkSummaryList> => {
+
+  return tasukeFetch<LinearProductLinkSummaryList>(getLinearProductLinksListUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getLinearLookupsTeamsUrl = () => {
+
+
+
+
+  return `/v1/integrations/linear/teams`
+}
+
+export const linearLookupsTeams = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<LinearTeamList> => {
+
+  return tasukeFetch<LinearTeamList>(getLinearLookupsTeamsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getLinearLookupsProjectsUrl = (teamId: string,) => {
+
+
+
+
+  return `/v1/integrations/linear/teams/${encodeURIComponent(String(teamId))}/projects`
+}
+
+export const linearLookupsProjects = async (teamId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<LinearProjectList> => {
+
+  return tasukeFetch<LinearProjectList>(getLinearLookupsProjectsUrl(teamId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getLinearLookupsStatesUrl = (teamId: string,) => {
+
+
+
+
+  return `/v1/integrations/linear/teams/${encodeURIComponent(String(teamId))}/states`
+}
+
+export const linearLookupsStates = async (teamId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<LinearWorkflowStateList> => {
+
+  return tasukeFetch<LinearWorkflowStateList>(getLinearLookupsStatesUrl(teamId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
 export const getInternalRequestTargetsListUrl = () => {
 
 
@@ -6639,6 +6832,84 @@ return tasukeFetch<void>(getProductsConfigureInternalRequestsUrl(productId),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(configureInternalRequestsRequest)
+  }
+);}
+
+
+
+export const getLinearProductLinkUnlinkUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/linear`
+}
+
+export const linearProductLinkUnlink = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getLinearProductLinkUnlinkUrl(productId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getLinearProductLinkLinkUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/linear`
+}
+
+export const linearProductLinkLink = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<LinearProductLinkState> => {
+
+  return tasukeFetch<LinearProductLinkState>(getLinearProductLinkLinkUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getLinearProductLinkConfigureUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/linear`
+}
+
+export const linearProductLinkConfigure = async (productId: string,
+    configureLinearProductLinkRequest: ConfigureLinearProductLinkRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<LinearProductLinkState> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<LinearProductLinkState>(getLinearProductLinkConfigureUrl(productId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(configureLinearProductLinkRequest)
   }
 );}
 
@@ -9842,6 +10113,48 @@ return tasukeFetch<TicketTransition>(getTicketsTransitionUrl(id),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(transitionTicketRequest)
+  }
+);}
+
+
+
+export const getLinearTicketIssueReadUrl = (ticketId: string,) => {
+
+
+
+
+  return `/v1/tickets/${encodeURIComponent(String(ticketId))}/linear-issue`
+}
+
+export const linearTicketIssueRead = async (ticketId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<LinearTicketIssueState> => {
+
+  return tasukeFetch<LinearTicketIssueState>(getLinearTicketIssueReadUrl(ticketId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getLinearTicketIssueCreateUrl = (ticketId: string,) => {
+
+
+
+
+  return `/v1/tickets/${encodeURIComponent(String(ticketId))}/linear-issue`
+}
+
+export const linearTicketIssueCreate = async (ticketId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<LinearTicketIssueState> => {
+
+  return tasukeFetch<LinearTicketIssueState>(getLinearTicketIssueCreateUrl(ticketId),
+  {
+    ...options,
+    method: 'POST'
+
+
   }
 );}
 

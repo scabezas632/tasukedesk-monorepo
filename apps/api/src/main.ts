@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 import { appOptionsFromEnv, configureApp } from './configure-app.js';
+import { useLinearRawBodies } from './linear/infrastructure/webhooks/linear-webhook-raw-body.js';
 import { useMcpRawBodies } from './mcp/infrastructure/http/mcp-raw-body.js';
 import { runDoctorCommand } from './doctor/doctor.command.js';
 import { runMigrateCommand } from './shared/infrastructure/migrations/migrate.command.js';
@@ -13,8 +14,9 @@ async function bootstrap(): Promise<void> {
   const options = appOptionsFromEnv(process.env); // a malformed list fails the boot before anything opens
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   configureApp(app, options);
-  // Before `listen` initializes the app: the MCP gate reads its body raw, before Nest's JSON parser (ADR-0077 §5).
+  // Before `listen` initializes the app: the MCP gates and Linear's webhooks read their bodies raw, before Nest's JSON parser (ADR-0077 §5, ADR-0124 §7).
   useMcpRawBodies(app);
+  useLinearRawBodies(app);
   app.enableShutdownHooks();
   await app.listen(Number(process.env['PORT'] ?? 3000));
 }
