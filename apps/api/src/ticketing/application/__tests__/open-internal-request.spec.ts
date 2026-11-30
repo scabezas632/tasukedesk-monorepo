@@ -31,6 +31,7 @@ import {
   TicketNotModifiableError,
   TopicNotAvailableError,
 } from '../../domain/ticketing.errors.js';
+import { GetTicket } from '../get-ticket.js';
 import { COPY_MOVED_ATTACHMENTS_TASK } from '../move-ticket-to-product.js';
 import { OpenInternalRequest } from '../open-internal-request.js';
 import type { OpenInternalRequestCommand } from '../open-internal-request.js';
@@ -385,6 +386,21 @@ describe('OpenInternalRequest (ADR-0110 §2: a ticket in another product, opened
       expect((await tickets.findById(originId)).unwrap().toSnapshot()).toEqual(before);
       expect(tickets.outbox.every((e) => e.aggregateId !== originId)).toBe(true);
     });
+  });
+
+  it("shows the other product the customer's name on a copy they wrote, never their address (ADR-0125 §1, as ADR-0055 §6); the requester's messages keep theirs", async () => {
+    const made = expectOk(await useCase.execute(command()));
+    const tiAgent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: OUTSIDER, tenantAdmin: false, memberships: [{ productId: TI, role: 'AGENT' }], teamIds: [TI_DESK] };
+    const view = expectOk(await new GetTicket(tickets, messages, statuses, new TicketAccessPolicy(), attachments).execute({ actor: tiAgent, ticketId: made.ticketId }));
+    if (view.viewer !== 'AGENT') throw new Error('an agent reads the agent view');
+    expect(view.messages.map((m) => [m.author.type, m.authorName, m.copiedFrom?.number])).toEqual([
+      ['CONTACT', 'Jane Canary', 'IMP-214'],
+      ['AGENT', undefined, 'IMP-214'],
+      ['CONTACT', 'Jane Canary', 'IMP-214'],
+      ['CONTACT', undefined, undefined], // the description: the requester, named by the ticket's contact and the agent who signed it
+    ]);
+    expect(view.messages[0]?.copiedFrom?.ticketId).toBeNull(); // TI does not read the origin ticket
+    expect(JSON.stringify(view)).not.toContain(CUSTOMER_EMAIL);
   });
 
   it('lets an agent who reads the ticket without being of its help desk open one: a SUPERVISOR of the product', async () => {

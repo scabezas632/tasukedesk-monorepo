@@ -67,7 +67,9 @@ describe('opening an internal request through the app (ADR-0110 §2)', () => {
     const written = JSON.stringify([res.body, stored, await w.connection.collection('outbox').find({ aggregateId: { $in: [toBinary(opened.id), toBinary(dependencyId)] } }).toArray(), trail]);
     for (const secret of [SECRET_EMAIL, SECRET_NAME, SECRET_BODY, 'AAA-']) expect(written, secret).not.toContain(secret); // golden rule 7: the copies record no event
     const view = agentTicketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${opened.id}`), w.agent(w.bob)).expect(200)).body);
-    expect(JSON.stringify(view)).not.toContain(SECRET_EMAIL); // the specialist of the other product never reads the customer's address
+    // ADR-0125 §1, as ADR-0055 §6: the other product reads the customer's name on the copy, never their address.
+    expect(view.messages[0]).toMatchObject({ author: { type: 'CONTACT' }, authorName: SECRET_NAME, body: SECRET_BODY });
+    expect(JSON.stringify(view)).not.toContain(SECRET_EMAIL);
   });
 
   it('answers every refusal with a problem and writes nothing', async () => {

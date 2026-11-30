@@ -620,6 +620,11 @@ export const agentTicketViewSchema = z
         author: z.discriminatedUnion('type', [z.object({ type: z.enum(['CONTACT', 'AGENT', 'AUTOMATION', 'INTEGRATION']), id }), z.object({ type: z.literal('IMPORTED'), displayName: z.string().min(1) })]),
         /** ADR-0110 §5: the agent who wrote this requester message of an internal request (its author is the requester contact); absent on every other message. */
         writtenByAgentId: id.optional(),
+        /**
+         * ADR-0125 §1: on a copy an internal request took of a customer who is not the ticket's contact, that customer's name. Never their address or phone
+         * (as ADR-0055 §6); absent on every other message.
+         */
+        authorName: z.string().optional(),
         /** ADR-0095 §4: present only on a copy a move or a split made, naming what it copies («copiado de ABC-77»). Never in the customer's view. */
         copiedFrom: copiedMessageLinkSchema.optional(),
         /** ADR-0035 §5, ADR-0095 §10: present only on a customer message that was split into another ticket («Dividido a IBU-1043»), in this or another product. */

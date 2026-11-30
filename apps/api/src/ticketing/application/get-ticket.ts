@@ -179,6 +179,11 @@ export interface AgentTicketView extends Partial<ImportedSource> {
     readonly author: { readonly type: 'CONTACT' | 'AGENT' | 'AUTOMATION' | 'INTEGRATION'; readonly id: string } | { readonly type: 'IMPORTED'; readonly displayName: string };
     /** ADR-0110 §5: the agent who wrote this requester message of an internal request (the author stays the requester contact); absent on every other message. */
     readonly writtenByAgentId?: string;
+    /**
+     * ADR-0125 §1: on a copy an internal request took of a customer who is not this ticket's contact, that customer's name, as their ticket keeps it. Never
+     * their address or phone (as ADR-0055 §6 for a specialist); absent on every other message.
+     */
+    readonly authorName?: string;
     /** ADR-0095 §4: on a copy a move or a split made, what it copies («copiado de ABC-77»); the source message's id, like the ticket's, only for whoever reads it. */
     readonly copiedFrom?: TicketLinkView & { readonly messageId: string | null };
     /** ADR-0035 §5, ADR-0095 §10: on a customer message split into another ticket, that ticket («Dividido a IBU-1043»). */
@@ -378,7 +383,11 @@ export class GetTicket {
    * ADR-0095 §5, §10: the tickets this one links to (its origin, the ticket a move opened, the sources of its copies, the tickets split from it), read in one
    * query. Each is named by its number; its id only for whoever reads it (ADR-0017). A ticket that is not found is left out (a ticket is never deleted).
    */
-  private async linksOf(ticket: TicketSnapshot, thread: readonly Message[], actor: ActorRef): Promise<{ readonly link: (ticketId: string) => TicketLinkView | undefined; readonly splitOf: (messageId: string) => string | undefined }> {
+  private async linksOf(
+    ticket: TicketSnapshot,
+    thread: readonly Message[],
+    actor: ActorRef,
+  ): Promise<{ readonly link: (ticketId: string) => TicketLinkView | undefined; readonly splitOf: (messageId: string) => string | undefined; readonly contactNameOf: (ticketId: string, contactId: string) => string | undefined }> {
     const splits = this.splits === undefined ? [] : await this.splits.splitsOf(ticket.id);
     const movedTo = ticket.state.type === 'DISCARDED' ? ticket.state.movedToTicketId : undefined;
     const ids = new Set([...(ticket.origin === null ? [] : [ticket.origin.ticketId]), ...(movedTo === undefined ? [] : [movedTo]), ...thread.flatMap((message) => message.copiedFrom?.ticketId ?? []), ...splits.map((split) => split.ticketId)]);
@@ -390,6 +399,11 @@ export class GetTicket {
         return other === undefined ? undefined : { number: other.number, ticketId: this.access.canRead(actor, other) ? other.id : null };
       },
       splitOf: (messageId) => splitByMessage.get(messageId),
+      // ADR-0125 §1: the name a linked ticket keeps for its contact, whoever reads; never the address it keeps with it.
+      contactNameOf: (ticketId, contactId) => {
+        const other = others.get(ticketId)?.toSnapshot();
+        return other === undefined || other.contactId !== contactId ? undefined : other.contact.displayName;
+      },
     };
   }
 
@@ -449,11 +463,14 @@ export class GetTicket {
         const source = copiedFrom === undefined ? undefined : links.link(copiedFrom.ticketId);
         const splitId = links.splitOf(id);
         const splitTo = splitId === undefined ? undefined : links.link(splitId);
+        // ADR-0125 §1: a customer of another ticket, copied by an internal request, is named; this ticket's own contact is named by the ticket.
+        const authorName = author.type === 'CONTACT' && copiedFrom !== undefined && author.id !== snapshot.contactId ? links.contactNameOf(copiedFrom.ticketId, author.id) : undefined;
         return {
           id,
           visibility,
           author,
           ...(writtenByAgentId === undefined ? {} : { writtenByAgentId }),
+          ...(authorName === undefined ? {} : { authorName }),
           ...(source === undefined || copiedFrom === undefined ? {} : { copiedFrom: { ...source, messageId: source.ticketId === null ? null : copiedFrom.messageId } }),
           ...(splitTo === undefined ? {} : { splitTo }),
           body,
