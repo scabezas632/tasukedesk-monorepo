@@ -7,7 +7,17 @@ import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
  */
 export type LinearTicketAccessLevel = 'WORKS' | 'READS' | 'NONE';
 
+/**
+ * What an agent reads of a ticket for its Linear issue: their access, and the ticket a move (ADR-0095 §4) opened this one from, when they may read that
+ * one (`null` otherwise, and for a ticket born any other way): its detached issue is shown as the previous one.
+ */
+export interface LinearTicketReading {
+  readonly level: LinearTicketAccessLevel;
+  readonly movedFromTicketId: string | null;
+}
+
 /** ADR-0124 §2: who may see a ticket's Linear issue and ask for one. Implemented over the ticketing context's own read policy. */
 export interface LinearTicketAccess {
   accessOf(actor: ActorRef, ticketId: string): Promise<LinearTicketAccessLevel>;
+  readingOf(actor: ActorRef, ticketId: string): Promise<LinearTicketReading>;
 }

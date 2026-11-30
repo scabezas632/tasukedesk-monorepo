@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CompleteLinearConnection, StartLinearConnection } from '../src/linear/application/linear-connection.js';
 import { LINEAR_COPY } from '../src/linear/application/linear-copy.js';
 import { ConfigureLinearProductLink } from '../src/linear/application/linear-product-link.js';
+import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
 import { AGENTS_COLLECTION } from '../src/identity/infrastructure/persistence/agent.schema.js';
 import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
 import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
@@ -179,6 +180,14 @@ describe('Linear issues of moved and split tickets', () => {
       expect(linear.issues).toHaveLength(2);
       const newIssue = issuesOf(TEAM_B.id)[0];
       expect(await linkOf(toTicketId)).toMatchObject({ status: 'CREATED', linearIssueId: newIssue?.id });
+
+      // The panel's read of the new ticket: its own issue and, for an agent who may read the ticket it came from, the old one as its previous issue
+      // (identifier and address only). Bob works B only: the origin is named to him by number alone (ADR-0017), so its issue is not shown either.
+      const readAs = async (agentId: string) => (await w.as(w.http.get(`/v1/tickets/${toTicketId}/linear-issue`), w.agent(agentId)).expect(200)).body as unknown;
+      const own = { identifier: newIssue?.identifier, url: newIssue?.url };
+      expect(await readAs(w.bob)).toStrictEqual({ linked: true, issue: own, previous: null });
+      expectOk(await w.app.get(GrantProductRole).execute({ actor: admin, agentId: w.sam, productId: w.productB, role: 'VIEWER' }));
+      expect(await readAs(w.sam)).toStrictEqual({ linked: true, issue: own, previous: { identifier: oldIssue.identifier, url: oldIssue.url } });
 
       // Linear → Tasuke on the old issue: a comment reaches neither ticket, nor is it answered; a state change moves nothing.
       const [fromMessages, toMessages, comments] = [await messagesOf(fromTicketId), await messagesOf(toTicketId), linear.comments.length];

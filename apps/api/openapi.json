@@ -8550,11 +8550,20 @@
                   true
                 ],
                 "type": "boolean"
+              },
+              "previous": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/LinearTicketIssue"
+                  }
+                ],
+                "nullable": true
               }
             },
             "required": [
               "linked",
-              "issue"
+              "issue",
+              "previous"
             ],
             "type": "object"
           },
@@ -8573,11 +8582,20 @@
                   false
                 ],
                 "type": "boolean"
+              },
+              "previous": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/LinearTicketIssue"
+                  }
+                ],
+                "nullable": true
               }
             },
             "required": [
               "linked",
-              "issue"
+              "issue",
+              "previous"
             ],
             "type": "object"
           }

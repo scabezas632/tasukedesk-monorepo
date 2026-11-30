@@ -15,11 +15,13 @@ describe('LinearTicketIssueController', () => {
   it.each([true, false])('answers exactly the identifier and the url on POST (created: %s), never the Linear id', async (created) => {
     const statuses: number[] = [];
     const request = { execute: () => Promise.resolve(Ok({ created, issue })) } as unknown as RequestLinearIssue;
-    const controller = new LinearTicketIssueController({} as GetLinearTicketIssue, request);
+    const previous = { identifier: 'INF-123', url: 'https://linear.app/acme/issue/INF-123' };
+    const read = { execute: () => Promise.resolve(Ok({ linked: true, issue, previous })) } as unknown as GetLinearTicketIssue;
+    const controller = new LinearTicketIssueController(read, request);
 
     const body = await controller.create({ ticketId: TICKET }, actor, { status: (code: number) => statuses.push(code) });
 
-    expect(body).toStrictEqual({ linked: true, issue: { identifier: 'ENG-1', url: 'https://linear.app/acme/issue/ENG-1' } });
+    expect(body).toStrictEqual({ linked: true, issue: { identifier: 'ENG-1', url: 'https://linear.app/acme/issue/ENG-1' }, previous: { identifier: 'INF-123', url: 'https://linear.app/acme/issue/INF-123' } });
     expect(JSON.stringify(body)).not.toContain(LINEAR_ID);
     expect(statuses).toEqual(created ? [] : [200]);
   });

@@ -34,21 +34,37 @@ export class RequestLinearIssue {
   }
 }
 
-export type LinearTicketIssueState = { readonly linked: true; readonly issue: OpenedLinearIssue['issue'] } | { readonly linked: false; readonly issue: null };
+type IssueView = OpenedLinearIssue['issue'];
+
+/** `previous`: the detached issue of the ticket a move opened this one from (ADR-0124 §8), shown above the ticket's own; `null` for none. */
+export type LinearTicketIssueState =
+  | { readonly linked: true; readonly issue: IssueView; readonly previous: IssueView | null }
+  | { readonly linked: false; readonly issue: null; readonly previous: IssueView | null };
 
 export interface GetLinearTicketIssueDeps {
   readonly access: LinearTicketAccess;
   readonly ticketIssues: Pick<LinearTicketIssueRepository, 'findByTicket'>;
 }
 
-/** ADR-0124 §2: the ticket's Linear issue, for whoever may read the ticket; none while it has none or while it is still being created. */
+/**
+ * ADR-0124 §2: the ticket's Linear issue, for whoever may read the ticket; none while it has none or while it is still being created. A ticket a move opened
+ * (ADR-0124 §8) also answers the issue its origin had, detached, when the agent may read the origin: its identifier and address only, never Linear's id.
+ */
 export class GetLinearTicketIssue {
   constructor(private readonly deps: GetLinearTicketIssueDeps) {}
 
   async execute(query: LinearTicketIssueQuery): Promise<Result<LinearTicketIssueState, TicketNotFoundError>> {
-    if ((await this.deps.access.accessOf(query.actor, query.ticketId)) === 'NONE') return Err(new TicketNotFoundError());
-    const found = await this.deps.ticketIssues.findByTicket(query.ticketId);
+    const reading = await this.deps.access.readingOf(query.actor, query.ticketId);
+    if (reading.level === 'NONE') return Err(new TicketNotFoundError());
+    const [found, previous] = await Promise.all([this.deps.ticketIssues.findByTicket(query.ticketId), this.previousOf(reading.movedFromTicketId)]);
     const created = found.isSome() ? found.unwrap().created : undefined;
-    return Ok(created === undefined ? { linked: false, issue: null } : { linked: true, issue: { identifier: created.identifier, url: created.url } });
+    return Ok(created === undefined ? { linked: false, issue: null, previous } : { linked: true, issue: { identifier: created.identifier, url: created.url }, previous });
+  }
+
+  private async previousOf(movedFromTicketId: string | null): Promise<IssueView | null> {
+    if (movedFromTicketId === null) return null;
+    const found = await this.deps.ticketIssues.findByTicket(movedFromTicketId);
+    const detached = found.isSome() ? found.unwrap().detachedIssue : undefined;
+    return detached === undefined ? null : { identifier: detached.identifier, url: detached.url };
   }
 }

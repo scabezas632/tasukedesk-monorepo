@@ -4610,10 +4610,12 @@ export interface LinearTicketIssue {
 export type LinearTicketIssueState = {
   issue: LinearTicketIssue;
   linked: true;
+  previous: LinearTicketIssue | null;
 } | {
   /** @nullable */
   issue: null;
   linked: false;
+  previous: LinearTicketIssue | null;
 };
 
 export interface LinearWorkflowState {

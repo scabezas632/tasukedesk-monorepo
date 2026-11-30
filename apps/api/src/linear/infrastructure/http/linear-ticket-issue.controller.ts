@@ -49,7 +49,9 @@ export class LinearTicketIssueController {
   async create(@Param({ schema: ticketPath }) path: z.infer<typeof ticketPath>, @CurrentActor() actor: AgentActorRef, @Res({ passthrough: true }) response: StatusSink): Promise<LinearTicketIssueState> {
     const opened = orProblem(await this.requestIssue.execute({ actor, ticketId: path.ticketId }));
     if (!opened.created) response.status(200);
-    // The same projection as GET: the identifier and the address only, whatever the use case's issue carries (never Linear's id).
-    return { linked: true, issue: { identifier: opened.issue.identifier, url: opened.issue.url } };
+    // The same projection as GET: the identifier and the address only, whatever the use case's issue carries (never Linear's id), and the previous issue.
+    const read = await this.getIssue.execute({ actor, ticketId: path.ticketId });
+    const previous = read.isOk() ? read.unwrap().previous : null;
+    return { linked: true, issue: { identifier: opened.issue.identifier, url: opened.issue.url }, previous };
   }
 }
