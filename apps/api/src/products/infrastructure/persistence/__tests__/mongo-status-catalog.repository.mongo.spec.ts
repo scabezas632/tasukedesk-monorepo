@@ -64,7 +64,7 @@ describe('MongoStatusCatalogRepository', () => {
     const subtype = (value: unknown): number => (value as { sub_type: number }).sub_type;
     expect(subtype(raw?._id)).toBe(4); // Binary subtype 4: UUID (ADR-0018)
     expect(subtype(raw?.['defaultNewStatusId'])).toBe(4);
-    expect((raw?.['statuses'] as Array<{ id: unknown }>).map((s) => subtype(s.id))).toEqual([4, 4, 4, 4, 4, 4, 4]);
+    expect((raw?.['statuses'] as Array<{ id: unknown }>).map((s) => subtype(s.id))).toEqual([4, 4, 4, 4, 4, 4, 4, 4]);
     expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'defaultNewStatusId', 'statuses', 'tenantId', 'version']);
     expect(Object.keys((raw?.['statuses'] as object[])[0] ?? {}).sort()).toEqual(['archived', 'category', 'id', 'name', 'syncRole']);
     expect(await catalogs.countDocuments()).toBe(1);

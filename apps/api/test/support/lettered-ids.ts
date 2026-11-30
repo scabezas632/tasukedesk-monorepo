@@ -81,7 +81,7 @@ export async function storeTeam(app: TestApp, id: string, productId: string, lev
   expectOk(await app.get<TeamRepository>(TEAM_REPOSITORY).save(Team.fromSnapshot({ id, version: 0, productId, name: 'Lettered Team', level, members })));
 }
 
-/** Stores the seven default statuses of a product under that id (through the real repository), plus the statuses it is given (ids with letters: the world's counter has none). */
+/** Stores the eight default statuses of a product under that id (through the real repository), plus the statuses it is given (ids with letters: the world's counter has none). */
 export async function storeCatalog(app: TestApp, productId: string, extra: ReadonlyArray<{ readonly id: string; readonly name: string; readonly category: StatusCategory }> = []): Promise<void> {
   const ctx = new DefaultDomainContextFactory(new FakeClock(), app.get<IdGenerator>(ID_GENERATOR)).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   const seeded = StatusCatalog.seed(productId, ctx).catalog.toSnapshot();
@@ -89,7 +89,7 @@ export async function storeCatalog(app: TestApp, productId: string, extra: Reado
   expectOk(await app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).save(StatusCatalog.fromSnapshot({ ...seeded, statuses })));
 }
 
-/** Stores the seven default statuses and the first version of the default flow of a product under that id (through the real repositories); answers the ids of the seven statuses. */
+/** Stores the eight default statuses and the first version of the default flow of a product under that id (through the real repositories); answers the ids of the eight statuses. */
 export async function storeWorkflow(app: TestApp, productId: string): Promise<Record<string, string>> {
   const ctx = new DefaultDomainContextFactory(new FakeClock(), app.get<IdGenerator>(ID_GENERATOR)).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   const seeded = StatusCatalog.seed(productId, ctx);

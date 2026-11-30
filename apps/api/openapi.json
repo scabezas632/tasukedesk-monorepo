@@ -12693,7 +12693,8 @@
             "enum": [
               "INTERNAL_REVIEW",
               "PENDING_COMMUNICATION",
-              "REOPEN"
+              "REOPEN",
+              "INFORMATION_REQUESTED"
             ],
             "type": "string"
           },
@@ -13577,7 +13578,8 @@
             "enum": [
               "INTERNAL_REVIEW",
               "PENDING_COMMUNICATION",
-              "REOPEN"
+              "REOPEN",
+              "INFORMATION_REQUESTED"
             ],
             "nullable": true,
             "type": "string"
@@ -47802,7 +47804,8 @@
               "enum": [
                 "INTERNAL_REVIEW",
                 "PENDING_COMMUNICATION",
-                "REOPEN"
+                "REOPEN",
+                "INFORMATION_REQUESTED"
               ],
               "type": "string"
             }
@@ -48373,7 +48376,8 @@
               "enum": [
                 "INTERNAL_REVIEW",
                 "PENDING_COMMUNICATION",
-                "REOPEN"
+                "REOPEN",
+                "INFORMATION_REQUESTED"
               ],
               "type": "string"
             }

@@ -56,14 +56,14 @@ describe('a product and its configuration through the app', () => {
     await Promise.all(['products', 'status_catalogs', 'workflows', 'topic_trees', 'outbox', 'inbox', 'audit_entries'].map((name) => connection.collection(name).deleteMany({})));
   });
 
-  it('creates a usable product: seven statuses, the default workflow, and the audited events of the product, its catalog and its workflow, none carrying a name', async () => {
+  it('creates a usable product: eight statuses, the default workflow, and the audited events of the product, its catalog and its workflow, none carrying a name', async () => {
     const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: 'iBuilder', prefix: 'IBU', ownerMembership: false, timeZone: 'America/Santiago' }));
     await dispatcher.drain();
 
     const catalog = (await catalogs.findByProduct(productId)).unwrap().toSnapshot();
-    expect(catalog.statuses).toHaveLength(7);
+    expect(catalog.statuses).toHaveLength(8);
     const workflow = (await workflows.findCurrent(productId)).unwrap().toSnapshot();
-    expect([workflow.number, workflow.transitions.length]).toEqual([1, 11]);
+    expect([workflow.number, workflow.transitions.length]).toEqual([1, 13]);
 
     const events = [
       ...(await audit.listByAggregate('Product', productId)),
@@ -72,7 +72,7 @@ describe('a product and its configuration through the app', () => {
     ];
     expect(events.map((e) => [e.eventType, e.facts])).toEqual([
       ['products.product-created', { productId, prefix: 'IBU' }],
-      ['products.status-catalog-seeded', { productId, count: 7 }],
+      ['products.status-catalog-seeded', { productId, count: 8 }],
       ['products.workflow-version-published', { productId, workflowId: workflow.id, from: null, to: 1 }],
     ]);
     expect(JSON.stringify(events)).not.toMatch(/Nuevo|Resuelto|Cerrado|iBuilder/);
@@ -113,7 +113,7 @@ describe('a product and its configuration through the app', () => {
     expectOk(await testApp.get(ArchiveTopic).execute({ actor: productAdmin, topicId }));
 
     expect((await workflows.findCurrent(productId)).unwrap().number).toBe(3);
-    expect((await workflows.findVersion(productId, 1)).unwrap().toSnapshot().transitions).toHaveLength(11); // version 1 is untouched
+    expect((await workflows.findVersion(productId, 1)).unwrap().toSnapshot().transitions).toHaveLength(13); // version 1 is untouched
     expect((await workflows.findVersion(productId, 2)).unwrap().toSnapshot().transitions).toHaveLength(2); // and so is version 2, which still points at the archived status
     await dispatcher.drain();
     const types = (await connection.collection('audit_entries').find({}).toArray()).map((e) => e['eventType'] as string);

@@ -309,6 +309,17 @@ export class FakeStatusDirectory implements StatusDirectory {
     return Promise.resolve(found === undefined ? None : Some(found));
   }
 
+  /** The holder of the INFORMATION_REQUESTED role (ADR-0125 §4), of category OPEN. A product that never set one has none. */
+  setInformationRequested(productId: string, statusId: string): void {
+    this.set(productId, statusId, 'OPEN');
+    this.syncHolders.set(`${productId}|INFORMATION_REQUESTED`, { statusId, statusCategory: 'OPEN' });
+  }
+
+  informationRequestedStatusOf(productId: string): Promise<Option<{ readonly statusId: string; readonly statusCategory: StatusCategory }>> {
+    const found = this.syncHolders.get(`${productId}|INFORMATION_REQUESTED`);
+    return Promise.resolve(found === undefined ? None : Some(found));
+  }
+
   private readonly waiting = new Map<string, string>();
 
   /** The status of the product a delivered reply puts a ticket in (P18), of category WAITING_CUSTOMER. A product that never set one has none. */

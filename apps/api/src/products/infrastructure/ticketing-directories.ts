@@ -331,6 +331,11 @@ export class ProductsStatusDirectory implements StatusDirectory {
     return this.holderOf(productId, SyncRole.PENDING_COMMUNICATION);
   }
 
+  /** ADR-0125 §4: the status that holds the INFORMATION_REQUESTED role, with its category: where the ticket waits while another team asked the help desk something. */
+  informationRequestedStatusOf(productId: string): Promise<Option<{ readonly statusId: string; readonly statusCategory: StatusCategory }>> {
+    return this.holderOf(productId, SyncRole.INFORMATION_REQUESTED);
+  }
+
   private async holderOf(productId: string, role: SyncRole): Promise<Option<{ readonly statusId: string; readonly statusCategory: StatusCategory }>> {
     const product = canonicalUuid(productId);
     if (product === undefined) return None;

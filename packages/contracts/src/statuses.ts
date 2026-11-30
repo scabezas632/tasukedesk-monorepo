@@ -3,8 +3,8 @@ import { z } from 'zod';
 const id = z.uuid();
 /** The fixed categories of a status (ADR-0002). Kept equal to the API's `STATUS_CATEGORIES` by a test there. */
 const statusCategory = z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED']);
-/** The statuses the system moves tickets into by itself (ADR-0020, ADR-0035); found by role, never by name. Kept equal to the API's `SyncRole` by a test there. */
-const syncRole = z.enum(['INTERNAL_REVIEW', 'PENDING_COMMUNICATION', 'REOPEN']);
+/** The statuses the system moves tickets into by itself (ADR-0020, ADR-0035, ADR-0125); found by role, never by name. Kept equal to the API's `SyncRole` by a test there. */
+const syncRole = z.enum(['INTERNAL_REVIEW', 'PENDING_COMMUNICATION', 'REOPEN', 'INFORMATION_REQUESTED']);
 /** A status name as the domain keeps it: trimmed, in one Unicode form (so 100 characters are 100 however the accents were typed). `apps/api/test/statuses-contract-limits.spec.ts` ties the limit to the domain's. */
 const statusName = z.string().trim().normalize('NFC').min(1).max(100);
 

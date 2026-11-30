@@ -20,6 +20,11 @@ describe('statusCatalogSchema (what a PRODUCT_ADMIN reads of the statuses of a p
     expect(JSON.stringify(statusCatalogSchema.parse({ ...catalog, version: 3 }))).not.toContain('version');
   });
 
+  // ADR-0125 §4: the fourth sync role.
+  it('accepts a status that holds the INFORMATION_REQUESTED role', () => {
+    expect(statusSchema.parse({ ...aStatus, category: 'OPEN', syncRole: 'INFORMATION_REQUESTED' }).syncRole).toBe('INFORMATION_REQUESTED');
+  });
+
   it.each([
     ['a category outside the fixed set', { category: 'PENDING_TRIAGE' }],
     ['a sync role outside the fixed set', { syncRole: 'ANY' }],

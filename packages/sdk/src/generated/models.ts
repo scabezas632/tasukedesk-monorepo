@@ -6624,6 +6624,7 @@ export const SearchTicketsRequestSyncRole = {
   INTERNAL_REVIEW: 'INTERNAL_REVIEW',
   PENDING_COMMUNICATION: 'PENDING_COMMUNICATION',
   REOPEN: 'REOPEN',
+  INFORMATION_REQUESTED: 'INFORMATION_REQUESTED',
 } as const;
 
 export type SearchTicketsRequestTopicScope = typeof SearchTicketsRequestTopicScope[keyof typeof SearchTicketsRequestTopicScope];
@@ -7148,6 +7149,7 @@ export const StatusSyncRole = {
   INTERNAL_REVIEW: 'INTERNAL_REVIEW',
   PENDING_COMMUNICATION: 'PENDING_COMMUNICATION',
   REOPEN: 'REOPEN',
+  INFORMATION_REQUESTED: 'INFORMATION_REQUESTED',
 } as const;
 
 export interface Status {
@@ -10902,6 +10904,7 @@ export const TicketsListSyncRole = {
   INTERNAL_REVIEW: 'INTERNAL_REVIEW',
   PENDING_COMMUNICATION: 'PENDING_COMMUNICATION',
   REOPEN: 'REOPEN',
+  INFORMATION_REQUESTED: 'INFORMATION_REQUESTED',
 } as const;
 
 export type TicketsStatusCountsParams = {
@@ -11057,6 +11060,7 @@ export const TicketsStatusCountsSyncRole = {
   INTERNAL_REVIEW: 'INTERNAL_REVIEW',
   PENDING_COMMUNICATION: 'PENDING_COMMUNICATION',
   REOPEN: 'REOPEN',
+  INFORMATION_REQUESTED: 'INFORMATION_REQUESTED',
 } as const;
 
 export type TicketsActivityParams = {

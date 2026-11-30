@@ -87,6 +87,8 @@ export const DEFAULT_TRANSITIONS: ReadonlyArray<readonly [DefaultStatusKey, Defa
   ['IN_PROGRESS', 'SOLVED'],
   ['SOLVED', 'IN_PROGRESS'], // the customer writes again, or a manual reopening
   ['SOLVED', 'CLOSED'], // manual in Phase 1
+  ['INFORMATION_REQUESTED', 'IN_PROGRESS'], // ADR-0125 §4: an agent takes it out by hand; the system moves need no edge
+  ['INFORMATION_REQUESTED', 'SOLVED'],
 ];
 
 const ROLES: readonly string[] = WORKING_PRODUCT_ROLES; // ADR-0121: a Lector never changes a status, so no edge requires VIEWER

@@ -187,7 +187,7 @@ describe('Workflow (ADR-0002, ADR-0020: a versioned graph of statuses; modeling 
   describe('seedDefault: the simple flow of ADR-0020, version 1', () => {
     const names = (catalog: StatusCatalog) => new Map(catalog.toSnapshot().statuses.map((s) => [s.id, s.name]));
 
-    it('has exactly the eleven transitions of the ADR, nothing else', () => {
+    it('has exactly the thirteen transitions of ADR-0020 and ADR-0125, nothing else', () => {
       const { catalog, ids } = world();
       const workflow = Workflow.seedDefault(PRODUCT, ids, catalog, ctx());
       const label = names(catalog);
@@ -203,6 +203,8 @@ describe('Workflow (ADR-0002, ADR-0020: a versioned graph of statuses; modeling 
         ['En progreso', 'Resuelto'],
         ['Resuelto', 'En progreso'],
         ['Resuelto', 'Cerrado'],
+        ['Información solicitada', 'En progreso'], // ADR-0125 §4: an agent takes it out by hand
+        ['Información solicitada', 'Resuelto'],
       ]);
     });
 
@@ -210,7 +212,7 @@ describe('Workflow (ADR-0002, ADR-0020: a versioned graph of statuses; modeling 
       const { catalog, ids } = world();
       const transitions = Workflow.seedDefault(PRODUCT, ids, catalog, ctx()).toSnapshot().transitions;
       const guarded = transitions.filter((t) => t.validators.length > 0);
-      expect(guarded.map((t) => t.toStatusId)).toEqual([ids.SOLVED, ids.SOLVED]);
+      expect(guarded.map((t) => t.toStatusId)).toEqual([ids.SOLVED, ids.SOLVED, ids.SOLVED]);
       expect(guarded.every((t) => t.validators[0] === 'NO_OPEN_ESCALATIONS')).toBe(true);
     });
 
