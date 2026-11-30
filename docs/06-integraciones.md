@@ -319,7 +319,7 @@ Lo que sigue es el resumen.
 ## Linear
 
 Lo rigen [ADR-0124](adr/0124-sincronizacion-de-tickets-con-linear.md) y
-[ADR-0125](adr/0125-actor-de-integracion.md) (el actor de la integración).
+[ADR-0126](adr/0126-actor-de-integracion.md) (el actor de la integración).
 
 - La organización conecta su workspace de Linear con OAuth, desde su página «Linear». Un workspace se conecta a una sola
   organización de Tasuke: Linear entrega una sola vez los webhooks de cada workspace (`LINEAR_WORKSPACE_TAKEN`).

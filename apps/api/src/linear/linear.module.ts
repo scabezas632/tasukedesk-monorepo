@@ -488,7 +488,7 @@ class LinearHandlerRegistration implements OnModuleInit {
       inject: [TENANT_MODELS, TENANT_CONTEXT],
     },
     {
-      // ADR-0124 §6 with ADR-0125: a change of an issue's state moves its ticket through TransitionTicket only (golden rules 5, 6, 9), as the agent its
+      // ADR-0124 §6 with ADR-0126: a change of an issue's state moves its ticket through TransitionTicket only (golden rules 5, 6, 9), as the agent its
       // author is (golden rule 3) or as the integration's actor; a refusal leaves the integration's fixed note through AddInternalNote.
       provide: ApplyLinearIssueState,
       useFactory: (

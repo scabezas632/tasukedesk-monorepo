@@ -102,7 +102,7 @@ const PREFIX = 'tickets.activity';
 
 /**
  * Who acted, by name when the panel knows it: an agent of the product, the customer of the ticket, a rule of the product; anyone else by what they are
- * (an integration, ADR-0125 §3, as «Linear», the only one today). Never an id.
+ * (an integration, ADR-0126 §3, as «Linear», the only one today). Never an id.
  */
 function actorName(actor: TicketActivityEntry['actor'], context: ActivityContext): string {
   if (actor.type === 'AGENT') return context.lookup.agentName(actor.id) ?? context.t(`${PREFIX}.actor.unknownAgent`);

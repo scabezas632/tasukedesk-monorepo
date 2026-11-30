@@ -82,7 +82,7 @@ export class GetTriageTicket {
       messages: thread.map((message) => {
         const { id, visibility, author, body, bodyFormat, createdAt } = message.toSnapshot();
         // Imported messages belong to imported tickets, which always have a product (ADR-0078 §2): one here is a bug, never a view.
-        // A ticket in triage has no product: neither an import (ADR-0078), a rule (ADR-0085) nor an integration (ADR-0125 §2) writes on one.
+        // A ticket in triage has no product: neither an import (ADR-0078), a rule (ADR-0085) nor an integration (ADR-0126 §2) writes on one.
         if (author.type === 'IMPORTED' || author.type === 'AUTOMATION' || author.type === 'INTEGRATION') throw new Error(`The ticket ${s.id} in triage has a message of an import, a rule or an integration`);
         return { id, visibility, author, body, bodyFormat, createdAt };
       }),

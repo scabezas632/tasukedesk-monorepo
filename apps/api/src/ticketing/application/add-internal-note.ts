@@ -101,7 +101,7 @@ export class AddInternalNote {
         if ((command.attachmentIds ?? []).length > 0 || command.email !== undefined || command.received !== undefined) return Err(new NoteNotAllowedError());
         return this.addAutomationNote(command.actor, ticket, command.body, command.bodyFormat, command.noteId, ctx);
       } else if (command.actor.type === 'INTEGRATION') {
-        // ADR-0125 §2: an integration reaches its product's tickets only, and leaves the fixed note that explains a refused change, once per id (`noteId`,
+        // ADR-0126 §2: an integration reaches its product's tickets only, and leaves the fixed note that explains a refused change, once per id (`noteId`,
         // derived from what it explains): no files, never an e-mail, never a note without its id.
         if (!this.access.integrates(command.actor, ticket)) return Err(new TicketNotFoundError());
         const { noteId } = command;

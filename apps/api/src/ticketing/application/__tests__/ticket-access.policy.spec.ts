@@ -519,8 +519,8 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
     });
   });
 
-  // ADR-0125 §2: an integration's actor moves the tickets of its product and leaves the fixed note of a refused change; every other branch refuses it.
-  describe('an INTEGRATION actor (ADR-0125 §2: only tickets of its product, only transitions)', () => {
+  // ADR-0126 §2: an integration's actor moves the tickets of its product and leaves the fixed note of a refused change; every other branch refuses it.
+  describe('an INTEGRATION actor (ADR-0126 §2: only tickets of its product, only transitions)', () => {
     const integration = (productId = PRODUCT): ActorRef => ({ type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'LINEAR', productId, connectionId: '00000000-0000-7000-8000-00000000c0c1' });
     const open = { minimumRole: null, assigneeOnly: false, teamIds: [] };
     const triage = (): Ticket => ticket({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });

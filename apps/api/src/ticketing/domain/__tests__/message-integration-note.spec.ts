@@ -15,7 +15,7 @@ const NOTE = '00000000-0000-7000-8000-0000000000f9';
 const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2026-06-01T12:00:00.000Z')), new FakeIdGenerator());
 const ctx = () => contexts.create({ actor: { type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'LINEAR', productId: PRODUCT, connectionId: CONNECTION }, correlationId: 'corr-1' });
 
-/** ADR-0125 §2, §3: the note an integration leaves is internal, authored by its connection, with the id derived from what it explains, and announced. */
+/** ADR-0126 §2, §3: the note an integration leaves is internal, authored by its connection, with the id derived from what it explains, and announced. */
 describe('an integration note', () => {
   it('is an internal plain note authored by the connection, under the id it was given, announced as a note', () => {
     const note = expectOk(Message.integrationNote({ ticketId: TICKET, productId: PRODUCT, connectionId: CONNECTION, body: 'Linear note', id: NOTE }, ctx()));

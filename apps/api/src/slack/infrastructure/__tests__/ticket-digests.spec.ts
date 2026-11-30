@@ -163,7 +163,7 @@ describe('StoreTicketDigests: the safety net for the customer e-mail (ADR-0070 �
     });
   });
 
-  // ADR-0125 §3: the note an integration (Linear) left is support's, without a person's name: never the customer's, whatever id its connection has.
+  // ADR-0126 §3: the note an integration (Linear) left is support's, without a person's name: never the customer's, whatever id its connection has.
   it.each([
     ['its own connection id', '00000000-0000-7000-8000-00000000c0c1'],
     ['an id that happens to be the ticket\'s contact', CONTACT],

@@ -269,7 +269,7 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
 - Macros (respuesta rápida + acciones): fuera de [ADR-0080](adr/0080-respuestas-rapidas-por-producto.md), requieren su propio ADR.
 - Vistas guardadas.
 - Sincronización de tickets con Linear: la deciden [ADR-0124](adr/0124-sincronizacion-de-tickets-con-linear.md)
-  (aceptado el 2026-11-26) y [ADR-0125](adr/0125-actor-de-integracion.md) (el actor de la integración), los dos construidos
+  (aceptado el 2026-11-26) y [ADR-0126](adr/0126-actor-de-integracion.md) (el actor de la integración), los dos construidos
   por completo.
 - Seguidores y CC.
 - Vínculos entre tickets: duplicado, padre/hijo, incidente/problema. El vínculo «relacionado» lo decide

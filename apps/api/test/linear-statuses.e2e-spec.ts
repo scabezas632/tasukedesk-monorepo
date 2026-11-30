@@ -203,7 +203,7 @@ describe('Linear issue states from the ticket', () => {
     expect(await w.stored(ticketId)).toMatchObject({ statusCategory: 'SOLVED' });
   });
 
-  // ADR-0124 §6 with ADR-0125, Linear → Tasuke: a change made in Linear moves the ticket by Tasuke's rules, once, and never bounces back.
+  // ADR-0124 §6 with ADR-0126, Linear → Tasuke: a change made in Linear moves the ticket by Tasuke's rules, once, and never bounces back.
   describe('from Linear', () => {
     it('solves the ticket when a person mapped to an agent moves the issue to Done: the history shows that agent, and nothing goes back to Linear', async () => {
       const { ticketId, issueId, status } = await aTicketWithItsIssue();

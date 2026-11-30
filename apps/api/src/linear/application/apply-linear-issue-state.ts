@@ -97,7 +97,7 @@ interface Target {
 type Mover = { readonly kind: 'AGENT'; readonly actor: LinearAgentActor } | { readonly kind: 'INTEGRATION' } | { readonly kind: 'UNMAPPED' };
 
 /**
- * ADR-0124 §6 with ADR-0125: a change of a ticket's issue's state made in Linear moves the ticket, through `TransitionTicket` only, by Tasuke's own rules.
+ * ADR-0124 §6 with ADR-0126: a change of a ticket's issue's state made in Linear moves the ticket, through `TransitionTicket` only, by Tasuke's own rules.
  * 1. Only an update that moved the state counts (`updatedFrom.stateId`). Its key (`linearIssueStateChangeKey`) is made of signed fields only: a change acted
  *    on is recorded under it, so a redelivery or a replay with a new `Linear-Delivery` (not signed) never acts twice.
  * 2. The issue is a ticket's CREATED issue, the product is still linked, the organization CONNECTED (the access tokens say), all of the delivery's workspace,

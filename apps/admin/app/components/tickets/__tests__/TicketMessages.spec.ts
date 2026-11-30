@@ -201,7 +201,7 @@ describe('the conversation', () => {
     expect(wrapper.text()).not.toContain('rule-1');
   });
 
-  // ADR-0125 §3: the note Linear left to explain a refused change is Linear's, never an agent's, and never shows the connection's id.
+  // ADR-0126 §3: the note Linear left to explain a refused change is Linear's, never an agent's, and never shows the connection's id.
   it('names the note of an integration as Linear, and never takes it for an agent or the agent reading', () => {
     const linear = { ...ticket().messages[2]!, author: { type: 'INTEGRATION' as const, id: 'connection-1' } };
     const wrapper = make({ messages: [linear], meId: 'connection-1' });

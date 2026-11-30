@@ -11,7 +11,7 @@ const priority = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
 
 /**
  * Who did it: the kind of actor and its id. `null` for the system (the scheduler, a fixed behavior), which has no id of its own; an automation is the id of its
- * rule (ADR-0085 §5); an integration (ADR-0125 §3: only Linear today) is the id of its connection, and the panel shows it by the integration's name. Never a
+ * rule (ADR-0085 §5); an integration (ADR-0126 §3: only Linear today) is the id of its connection, and the panel shows it by the integration's name. Never a
  * name or an address: the panel resolves the names (ADR-0067 §4).
  */
 const activityActorSchema = z.object({ type: z.enum(['AGENT', 'CONTACT', 'SERVICE', 'AUTOMATION', 'INTEGRATION', 'SYSTEM']), id: id.nullable() }).meta({ id: 'TicketActivityActor' });

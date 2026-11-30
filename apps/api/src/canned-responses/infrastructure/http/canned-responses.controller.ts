@@ -60,7 +60,7 @@ interface HeaderSink {
 /** The schemas guarantee exactly one of the two. */
 /**
  * The actor of a history entry, in the kinds the contract names. An automation never changes a reply (ADR-0085 §3: a rule only reads a PRODUCT reply into a
- * note) and an integration never does either (ADR-0125 §2), so neither is ever in this history; were one there, it reads as the system rather than widening
+ * note) and an integration never does either (ADR-0126 §2), so neither is ever in this history; were one there, it reads as the system rather than widening
  * the `/v1` contract for a value that does not occur.
  */
 export const historyActorOf = (actor: ActorSummary): CannedResponseHistory['items'][number]['actor'] =>

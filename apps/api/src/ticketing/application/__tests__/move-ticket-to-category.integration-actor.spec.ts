@@ -23,10 +23,10 @@ const IN_PROGRESS = '00000000-0000-7000-8000-0000000000c2';
 const JANE = '00000000-0000-7000-8000-0000000000c9';
 
 /**
- * ADR-0125 §2: the actor of an integration moves a ticket to one STATUS through `TransitionTicket` only. The status by category (ADR-0084 §3), shared by the
+ * ADR-0126 §2: the actor of an integration moves a ticket to one STATUS through `TransitionTicket` only. The status by category (ADR-0084 §3), shared by the
  * bulk action and the automations, never admits it, even where `TransitionTicket` would take the same edge for it.
  */
-describe('MoveTicketToCategory with an INTEGRATION actor (ADR-0125 §2)', () => {
+describe('MoveTicketToCategory with an INTEGRATION actor (ADR-0126 §2)', () => {
   const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
   const ids = new FakeIdGenerator();
   const contexts = new DefaultDomainContextFactory(clock, ids);

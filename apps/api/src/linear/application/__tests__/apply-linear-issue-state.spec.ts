@@ -61,7 +61,7 @@ const change = (override: Partial<LinearIssueChange> = {}): LinearIssueChange =>
   ...override,
 });
 
-/** ADR-0124 §6 with ADR-0125: a change of an issue's state made in Linear moves its ticket through Tasuke's own rules, once, or is answered once. */
+/** ADR-0124 §6 with ADR-0126: a change of an issue's state made in Linear moves its ticket through Tasuke's own rules, once, or is answered once. */
 describe('ApplyLinearIssueState', () => {
   const clock = new FakeClock(new Date('2026-11-29T12:00:05.000Z'));
   const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
@@ -254,7 +254,7 @@ describe('ApplyLinearIssueState', () => {
     });
   });
 
-  // ADR-0125: no person behind the change (an app, an integration, an automation of Linear): the integration's actor applies it, built from the connection
+  // ADR-0126: no person behind the change (an app, an integration, an automation of Linear): the integration's actor applies it, built from the connection
   // and the product's link, never from the webhook.
   describe('a change with no person behind it', () => {
     it.each<[string, LinearChangeActor]>([

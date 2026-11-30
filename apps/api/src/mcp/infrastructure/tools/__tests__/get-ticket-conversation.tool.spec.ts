@@ -78,7 +78,7 @@ describe('the get_ticket_conversation tool', () => {
     expect(query.asked).toEqual([{ actor, client: 'claude', scopes: ['mcp:tickets', 'mcp:conversation'], number: 'BIL-7' }]);
   });
 
-  it('tells the assistant every author kind it may see, an integration\'s note (ADR-0125) included', () => {
+  it('tells the assistant every author kind it may see, an integration\'s note (ADR-0126) included', () => {
     expect(getTicketConversationTool(new FakeQuery(Ok(view))).description).toContain('CONTACT, AGENT, AUTOMATION, INTEGRATION or IMPORTED');
   });
 

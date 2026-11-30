@@ -11,7 +11,7 @@
   ticket de origen (§8).
 - Fecha: 2026-11-26
 - Modifica: [06 Integraciones](../06-integraciones.md) (sección «Linear»), regla de oro 7 de `CLAUDE.md`
-- Modificada por: [ADR-0125](0125-actor-de-integracion.md) (§6: el actor de la integración)
+- Modificada por: [ADR-0126](0126-actor-de-integracion.md) (§6: el actor de la integración)
 - Relacionada con: [ADR-0070](0070-contenido-de-los-mensajes-en-las-integraciones.md) (contenido de los mensajes en las
   integraciones), [ADR-0104](0104-contenido-de-los-tickets-en-los-clientes-mcp.md) (contenido de los tickets en los
   clientes MCP), [ADR-0108](0108-enlaces-del-panel-con-pagina-de-redireccion.md) (enlaces del panel),

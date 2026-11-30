@@ -31,7 +31,7 @@ export interface AutomationAuthor {
 }
 
 /**
- * ADR-0125 §2, §3: an integration left the fixed internal note that explains a change it could not apply; `id` is its connection's. Never a public message
+ * ADR-0126 §2, §3: an integration left the fixed internal note that explains a change it could not apply; `id` is its connection's. Never a public message
  * (golden rule 1), and the panel shows it by the integration's name (only Linear today).
  */
 export interface IntegrationAuthor {
@@ -582,7 +582,7 @@ export class Message extends AggregateRoot<string> {
   }
 
   /**
-   * ADR-0125 §2: an integration (Linear) leaves on a ticket of its product the fixed note that explains a change it could not apply, authored by its connection,
+   * ADR-0126 §2: an integration (Linear) leaves on a ticket of its product the fixed note that explains a change it could not apply, authored by its connection,
    * with the id derived from what it explains (`id`). Whether it may is the use case's; it carries no files. `PLAIN` by default.
    */
   static integrationNote(

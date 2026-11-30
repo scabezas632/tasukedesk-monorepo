@@ -172,8 +172,8 @@ describe('TransitionTicket (docs/04 "Cambiar estado", ADR-0017, ADR-0020, ADR-00
     });
   });
 
-  // ADR-0125 §2: the actor of an integration (Linear) moves the tickets of its product only, under the same conditions and validators as anyone (golden rule 6).
-  describe('an INTEGRATION actor (ADR-0125 §2)', () => {
+  // ADR-0126 §2: the actor of an integration (Linear) moves the tickets of its product only, under the same conditions and validators as anyone (golden rule 6).
+  describe('an INTEGRATION actor (ADR-0126 §2)', () => {
     const CONNECTION = '00000000-0000-7000-8000-00000000c0c1';
     const integration = (productId = PRODUCT): ActorRef => ({ type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'LINEAR', productId, connectionId: CONNECTION });
 

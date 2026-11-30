@@ -23,7 +23,7 @@ const TRANSITION_REFUSALS = [TicketNotFoundError, TransitionNotAllowedError, Inv
 const NOTE_REFUSALS = [TicketNotFoundError, NoteNotAllowedError, TicketNotModifiableError] as const;
 
 /**
- * Implements `LinearTicketTransitions` (ADR-0124 §6, ADR-0125 §2) over the ticketing use cases themselves: `TransitionTicket` decides who moves and by which
+ * Implements `LinearTicketTransitions` (ADR-0124 §6, ADR-0126 §2) over the ticketing use cases themselves: `TransitionTicket` decides who moves and by which
  * edge (golden rules 5, 6, 9) and never confirms open dependencies, so a resolving move is refused while one is open; `AddInternalNote` takes the
  * integration's fixed note once per id. Each joins the caller's unit of work. A note the ticketing context finds invalid is a bug of this integration, never
  * a refusal: it is thrown, so the task retries and then gives up, logged.

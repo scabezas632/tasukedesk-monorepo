@@ -123,7 +123,7 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     setLocale('es');
   });
 
-  // ADR-0125 §3: a change Linear made (an automation of Linear, or the note of a change Tasuke refused) is said as «Linear», never by the connection id.
+  // ADR-0126 §3: a change Linear made (an automation of Linear, or the note of a change Tasuke refused) is said as «Linear», never by the connection id.
   it('names a change of an integration as Linear, in Spanish and English, and never shows the connection id', () => {
     const changed = { type: 'STATUS_CHANGED', fromStatusId: 's-new', toStatusId: 's-prog', fromCategory: 'NEW', toCategory: 'OPEN' };
     const linear = { type: 'INTEGRATION' as const, id: 'connection-1' };

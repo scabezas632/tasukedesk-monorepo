@@ -2,7 +2,7 @@ import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import type { Result } from '../../../shared/kernel/result.js';
 import type { LinearAgentActor } from './linear-ticket-writer.js';
 
-/** ADR-0125 §1: the actor of Linear's connection with one product, built in this context from the connection and the product's link only. */
+/** ADR-0126 §1: the actor of Linear's connection with one product, built in this context from the connection and the product's link only. */
 export type LinearIntegrationActor = Extract<ActorRef, { readonly type: 'INTEGRATION' }>;
 
 /**
@@ -13,14 +13,14 @@ export type LinearIntegrationActor = Extract<ActorRef, { readonly type: 'INTEGRA
 export type LinearTransitionRefusal = 'OPEN_ESCALATIONS' | 'NOT_ALLOWED' | 'CONFLICT';
 
 export interface LinearTicketTransition {
-  /** The agent a person of Linear is (golden rule 3), or the integration's actor for a change no person made (ADR-0125). */
+  /** The agent a person of Linear is (golden rule 3), or the integration's actor for a change no person made (ADR-0126). */
   readonly actor: LinearAgentActor | LinearIntegrationActor;
   readonly ticketId: string;
   readonly toStatusId: string;
   readonly correlationId: string;
 }
 
-/** The fixed note of a refused change (ADR-0125 §2), by the integration's actor, once per id. Its body is Tasuke's own text, never a third party's. */
+/** The fixed note of a refused change (ADR-0126 §2), by the integration's actor, once per id. Its body is Tasuke's own text, never a third party's. */
 export interface LinearRefusalNote {
   readonly actor: LinearIntegrationActor;
   readonly ticketId: string;

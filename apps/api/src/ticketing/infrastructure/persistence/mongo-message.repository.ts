@@ -20,7 +20,7 @@ export const IMPORTED_AUTHOR_WITHOUT_NAME = '—';
 
 /**
  * ADR-0078 §4: an imported author is a name kept with the personal data; every other author is a contact, an agent, a rule (ADR-0085 §3) or an integration
- * (ADR-0125 §3: its connection) by id.
+ * (ADR-0126 §3: its connection) by id.
  */
 const authorOf = (doc: MessageDoc): MessageAuthor =>
   doc.author.type === 'IMPORTED' || doc.author.id === undefined

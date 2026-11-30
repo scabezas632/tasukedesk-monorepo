@@ -212,7 +212,7 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
       ['a specialist', agent(LINUS, 'AGENT', [SPECIALISTS]), TicketNotFoundError],
       ['a tenant admin without a membership', agent(LINUS, null, [], { tenantAdmin: true }), TicketNotFoundError],
       ['an agent of another product', agent(LINUS, 'PRODUCT_ADMIN', [TEAM], { productId: OTHER_PRODUCT }), TicketNotFoundError],
-      ['an integration of the product (ADR-0125 §2, golden rule 1)', { type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'LINEAR', productId: PRODUCT, connectionId: '00000000-0000-7000-8000-00000000c0c1' }, TicketNotFoundError],
+      ['an integration of the product (ADR-0126 §2, golden rule 1)', { type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'LINEAR', productId: PRODUCT, connectionId: '00000000-0000-7000-8000-00000000c0c1' }, TicketNotFoundError],
     ])('refuses %s, and writes nothing', async (_, actor, error) => {
       expectErr(await reply.execute({ bodyFormat: 'PLAIN', actor, ticketId, body: 'hi' }), error);
       expect(messages.outbox).toEqual([]);

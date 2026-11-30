@@ -1,4 +1,4 @@
-# ADR-0125: Actor de integración
+# ADR-0126: Actor de integración
 
 - Estado: Aceptada (2026-11-29)
 - Implementación: Completa

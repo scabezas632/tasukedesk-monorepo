@@ -387,7 +387,7 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
       await nothingWritten();
     });
 
-    // ADR-0125 §2: the actor of an integration leaves the fixed note of a refused change on a ticket of its product, authored by the integration, once per id.
+    // ADR-0126 §2: the actor of an integration leaves the fixed note of a refused change on a ticket of its product, authored by the integration, once per id.
     describe('by an INTEGRATION actor', () => {
       const CONNECTION = '00000000-0000-7000-8000-00000000c0c1';
       const integration = (productId = PRODUCT): ActorRef => ({ type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'LINEAR', productId, connectionId: CONNECTION });

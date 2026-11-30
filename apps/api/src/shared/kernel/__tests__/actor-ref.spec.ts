@@ -133,7 +133,7 @@ describe('isGroupContact', () => {
   });
 });
 
-/** ADR-0125 §1, §3: an integration acts as its connection with one product; what events and the audit trail keep of it is its kind and the connection's id. */
+/** ADR-0126 §1, §3: an integration acts as its connection with one product; what events and the audit trail keep of it is its kind and the connection's id. */
 describe('actorSummary of an INTEGRATION actor', () => {
   it('keeps the kind and the connection id, never the product or a name', () => {
     const integration: ActorRef = { type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'LINEAR', productId: '00000000-0000-7000-8000-0000000000a1', connectionId: '00000000-0000-7000-8000-00000000c0c1' };

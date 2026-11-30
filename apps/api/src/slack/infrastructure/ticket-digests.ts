@@ -176,7 +176,7 @@ export class StoreTicketDigests implements TicketDigests, TicketSharedFields {
       const name = await this.sources.agents.displayNameOf(message.author.id);
       authorName = name.isSome() ? name.unwrap() : null;
     } else if (message.author.type === 'AUTOMATION' || message.author.type === 'INTEGRATION') {
-      // ADR-0085 §3: a note of a rule, mirrored as support's without a person's name (the rule's name is configuration, not looked up here). ADR-0125 §3: the
+      // ADR-0085 §3: a note of a rule, mirrored as support's without a person's name (the rule's name is configuration, not looked up here). ADR-0126 §3: the
       // note an integration (Linear) left, the same way: it is no person, and never the customer, whatever id its connection has.
       authorName = null;
     } else {

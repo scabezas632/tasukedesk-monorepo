@@ -21,7 +21,7 @@ const SYSTEM_ACTOR_KEY = `${REQUEST_ACTOR_KEY_PREFIX}System`;
 /** Nor an AUTOMATION actor (ADR-0085 §5): rules run from events and the scheduler. If one ever reached a request, its tenant would be checked like any other. */
 const automationOf = (tenantId: TenantId): ActorRef => ({ type: 'AUTOMATION', tenantId, productId: '00000000-0000-7000-8000-0000000000c1', ruleId: '00000000-0000-7000-8000-0000000000f1' });
 const AUTOMATION_ACTOR_KEY = `${REQUEST_ACTOR_KEY_PREFIX}Automation`;
-/** Nor an INTEGRATION actor (ADR-0125 §1): built in the integration's context from its connection, never by a guard. Its tenant would be checked too. */
+/** Nor an INTEGRATION actor (ADR-0126 §1): built in the integration's context from its connection, never by a guard. Its tenant would be checked too. */
 const integrationOf = (tenantId: TenantId): ActorRef => ({ type: 'INTEGRATION', tenantId, integration: 'LINEAR', productId: '00000000-0000-7000-8000-0000000000c1', connectionId: '00000000-0000-7000-8000-00000000c0c1' });
 const INTEGRATION_ACTOR_KEY = `${REQUEST_ACTOR_KEY_PREFIX}Integration`;
 

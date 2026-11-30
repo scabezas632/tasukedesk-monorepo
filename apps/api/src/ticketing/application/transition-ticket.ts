@@ -24,7 +24,7 @@ import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
  * does not work it (ADR-0063 §7: its current assignee too) and as not allowed to the customer who owns it. Whether the ticket can move at all is asked of the
  * ticket itself (`placeInWorkflow`) by each caller, after its own check of the target.
  *
- * ADR-0125 §2: an INTEGRATION is admitted only when the caller says so (`admitIntegration`, `TransitionTicket` alone), so the status by category (the bulk
+ * ADR-0126 §2: an INTEGRATION is admitted only when the caller says so (`admitIntegration`, `TransitionTicket` alone), so the status by category (the bulk
  * action, the automations) keeps refusing it; it goes through the same load as everybody else, so no check of the ticket can be skipped for it.
  */
 export async function loadTicketToMove(
@@ -39,7 +39,7 @@ export async function loadTicketToMove(
   const ticket = loaded.unwrap();
   // ADR-0085 §5: an automation moves the tickets of its rule's product only; the edge's conditions are `canTransition`'s, as for anyone.
   if (actor.type === 'AUTOMATION') return access.automates(actor, ticket) ? Ok(ticket) : Err(new TicketNotFoundError());
-  // ADR-0125 §2: an integration moves the tickets of its connection's product only, and only where the caller admits it.
+  // ADR-0126 §2: an integration moves the tickets of its connection's product only, and only where the caller admits it.
   if (actor.type === 'INTEGRATION') return options.admitIntegration === true && access.integrates(actor, ticket) ? Ok(ticket) : Err(new TicketNotFoundError());
   const viewer = access.workerOf(actor, ticket);
   if (viewer.isNone()) return Err(new TicketNotFoundError());

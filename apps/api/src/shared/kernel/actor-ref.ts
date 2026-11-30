@@ -41,7 +41,7 @@ export interface ProductMembership {
   readonly role: ProductRole;
 }
 
-/** ADR-0125 §1: the integrations that act through an `INTEGRATION` actor. Another one needs its own ADR saying what it may do. */
+/** ADR-0126 §1: the integrations that act through an `INTEGRATION` actor. Another one needs its own ADR saying what it may do. */
 export type IntegrationName = 'LINEAR';
 
 /** What every customer actor holds, whichever widget it came through (ADR-0023, ADR-0116 §2). */
@@ -99,7 +99,7 @@ export type ActorRef =
    */
   | { readonly type: 'AUTOMATION'; readonly tenantId: TenantId; readonly productId: string; readonly ruleId: string }
   /**
-   * ADR-0125 §1: an integration's connection acting on a ticket of the product linked to it (`connectionId`: the organization's Linear connection, ADR-0124
+   * ADR-0126 §1: an integration's connection acting on a ticket of the product linked to it (`connectionId`: the organization's Linear connection, ADR-0124
    * §1). Built only inside the integration's context from its connection and its product link, never from a webhook's data. Like an AUTOMATION it holds no
    * role and is in no team, so it is never an agent: each policy that lets it act says so explicitly (today only `TransitionTicket` and `AddInternalNote`).
    */
@@ -155,7 +155,7 @@ export function actorSummary(actor: ActorRef): ActorSummary {
     case 'AUTOMATION':
       return { type: 'AUTOMATION', id: actor.ruleId };
     case 'INTEGRATION':
-      return { type: 'INTEGRATION', id: actor.connectionId }; // ADR-0125 §3: the product is the event's own; only LINEAR exists
+      return { type: 'INTEGRATION', id: actor.connectionId }; // ADR-0126 §3: the product is the event's own; only LINEAR exists
     case 'SYSTEM':
       return { type: 'SYSTEM', id: actor.reason };
   }

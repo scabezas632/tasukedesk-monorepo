@@ -173,7 +173,7 @@ export interface AgentTicketView extends Partial<ImportedSource> {
     readonly id: string;
     readonly visibility: MessageVisibility;
     /**
-     * A contact or an agent by id, a rule of the product by id (ADR-0085 §3: its notes), an integration by its connection's id (ADR-0125 §3: the note of a
+     * A contact or an agent by id, a rule of the product by id (ADR-0085 §3: its notes), an integration by its connection's id (ADR-0126 §3: the note of a
      * refused change), or an author imported from another help desk by the name it had there (ADR-0078 §4).
      */
     readonly author: { readonly type: 'CONTACT' | 'AGENT' | 'AUTOMATION' | 'INTEGRATION'; readonly id: string } | { readonly type: 'IMPORTED'; readonly displayName: string };

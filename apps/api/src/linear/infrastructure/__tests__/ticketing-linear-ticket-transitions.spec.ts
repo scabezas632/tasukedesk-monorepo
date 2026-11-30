@@ -35,7 +35,7 @@ const adapter = (moved: () => Moved, noted: () => Noted = () => Ok({ messageId: 
   return { transitions, calls };
 };
 
-/** ADR-0124 §6, ADR-0125 §2: the status sync writes through `TransitionTicket` and `AddInternalNote` only, which decide; their refusals are a closed set. */
+/** ADR-0124 §6, ADR-0126 §2: the status sync writes through `TransitionTicket` and `AddInternalNote` only, which decide; their refusals are a closed set. */
 describe('TicketingLinearTicketTransitions', () => {
   it('moves the ticket through TransitionTicket, as the actor it is given, never confirming open dependencies', async () => {
     const { transitions, calls } = adapter(() => Ok({ statusId: STATUS, statusCategory: 'SOLVED' }));
