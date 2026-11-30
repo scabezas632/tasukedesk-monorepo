@@ -10,8 +10,13 @@ type Written = Result<{ readonly messageId: string }, LinearWriteRefusal>;
 
 /** A refusal a retry cannot change: the use case's policy said no (golden rules 1 and 9), or the ticket does not take that message (closed, discarded, triage). */
 const NOTE_REFUSALS = [TicketNotFoundError, NoteNotAllowedError, TicketNotModifiableError] as const;
-const REPLY_REFUSALS = [TicketNotFoundError, ReplyNotAllowedError, TicketNotModifiableError, MailboxReadOnlyError, ReplyMarkNotApplicableError, ReplySettingsUnavailableError] as const;
-const CONFLICTS = [ConcurrencyError, TicketAlreadyExistsError] as const;
+const REPLY_REFUSALS = [TicketNotFoundError, ReplyNotAllowedError, TicketNotModifiableError, MailboxReadOnlyError, ReplyMarkNotApplicableError] as const;
+/**
+ * A failure a retry may change, so the task tries again: the ticket changed meanwhile (`ConcurrencyError`; `TicketAlreadyExistsError` is what the ticket's
+ * save answers when a write of the same ticket raced on one of its unique keys), or the product's reply settings could not be read right then
+ * (`ReplySettingsUnavailableError`: a public reply refused for it would become a note the customer never gets).
+ */
+const RETRYABLE = [ConcurrencyError, TicketAlreadyExistsError, ReplySettingsUnavailableError] as const;
 
 /**
  * Implements `LinearTicketWriter` (ADR-0124 §3) over the ticketing use cases themselves: `AddInternalNote` and `ReplyToCustomer` decide who may write (golden
@@ -38,7 +43,7 @@ export class TicketingLinearTicketWriter implements LinearTicketWriter {
 const correlated = (write: LinearTicketWrite): { readonly correlationId?: string } => (write.correlationId === undefined ? {} : { correlationId: write.correlationId });
 
 function refusalOf(error: AddInternalNoteError | ReplyToCustomerError, refusals: ReadonlyArray<abstract new (...args: never[]) => unknown>): Written {
-  if (CONFLICTS.some((kind) => error instanceof kind)) return Err('CONFLICT');
+  if (RETRYABLE.some((kind) => error instanceof kind)) return Err('CONFLICT');
   if (refusals.some((kind) => error instanceof kind)) return Err('NOT_ALLOWED');
   throw new Error(`The ticketing context refused a message composed from a Linear comment: ${error.code}`); // a code, never the body
 }

@@ -13,7 +13,7 @@ import { LinearAppRevokedHandler, LinearCommentChangeHandler, LinearIssueChangeH
 import type { LinearWebhookContext } from '../linear-webhook-router.js';
 import type { ImportLinearCommentCommand, ImportLinearCommentError, ImportLinearCommentOutcome } from '../import-linear-comment.js';
 import type { LinearCommentChange } from '../linear-webhook-events.js';
-import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { ConcurrencyError, DomainError } from '../../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
 import { LinearClientRejectedError, LinearCommentLinkInvalidError, LinearConnectionRevokedError, LinearNotConnectedError, LinearUnavailableError, LinearUnexpectedResponseError } from '../../domain/linear.errors.js';
@@ -188,7 +188,24 @@ describe('the handlers of Linear webhooks', () => {
       answer = Err(error);
 
       expect(await handler().handle(change, ctx)).toEqual({ kind: 'DONE' });
-      expect(logger.infos).toEqual([{ event: 'linear_comment_skipped', fields: { deliveryId: ctx.deliveryId, commentId: 'c1', code: error.code } }]);
+      expect(logger.infos).toEqual([{ event: 'linear_comment_not_connected', fields: { deliveryId: ctx.deliveryId, commentId: 'c1', code: error.code } }]);
+    });
+
+    it('retries, warning with its code, an error it does not know: only the refusals it names end a comment for good', async () => {
+      class SomethingNewError extends DomainError {
+        readonly code = 'SOMETHING_NEW';
+      }
+      answer = Err(new SomethingNewError('new') as unknown as ImportLinearCommentError); // any failure the union may grow to hold
+
+      expect(await handler().handle(change, ctx)).toEqual({ kind: 'RETRY' });
+      expect(logger.warnings).toEqual([{ event: 'linear_comment_import_failed', fields: { deliveryId: ctx.deliveryId, commentId: 'c1', code: 'SOMETHING_NEW' } }]);
+    });
+
+    it('lets a fault of the import through (a body ticketing refused, a store down), for the task to retry it and then give it up', async () => {
+      const fault = new Error('The ticketing context refused a message composed from a Linear comment: INVALID_MESSAGE_DATA');
+      const failing = new LinearCommentChangeHandler({ importComment: { execute: () => Promise.reject(fault) }, logger });
+
+      await expect(failing.handle(change, ctx)).rejects.toBe(fault);
     });
 
     it('is done, warning, with a pair that cannot be kept: a retry would not change it', async () => {

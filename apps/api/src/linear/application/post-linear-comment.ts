@@ -115,8 +115,11 @@ export class PostLinearComment {
 
     const ticketIssue = await deps.ticketIssues.findByTicket(ticketId);
     if (ticketIssue.isNone()) {
-      // The task that creates it (the ticket-opened consumer's, or none yet) counts from the opening. A ticket opened before the link never gets one by itself.
-      if (await deps.issueInProgress(ticketId)) return Ok({ kind: 'WAITING_FOR_ISSUE', issue: 'ON_ITS_WAY', since: message.ticketOpenedAt });
+      // The task that creates it (the ticket-opened consumer's, or none yet) was asked for no sooner than the opening, and no sooner than the link: its
+      // consumer schedules it only for a linked product. The later of the two is the closest instant known to the request, so an old ticket whose issue is
+      // asked for now does not start its wait spent. A ticket opened before the link never gets one by itself.
+      const asked = new Date(Math.max(message.ticketOpenedAt.getTime(), linkedAt.getTime()));
+      if (await deps.issueInProgress(ticketId)) return Ok({ kind: 'WAITING_FOR_ISSUE', issue: 'ON_ITS_WAY', since: asked });
       if (message.ticketOpenedAt.getTime() < linkedAt.getTime()) return skipped('NO_ISSUE');
       return Ok({ kind: 'WAITING_FOR_ISSUE', issue: 'NOT_SEEN', since: message.ticketOpenedAt });
     }

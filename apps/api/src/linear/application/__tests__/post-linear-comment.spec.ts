@@ -196,6 +196,17 @@ describe('PostLinearComment', () => {
     expect(comments.calls).toEqual([]);
   });
 
+  it('counts the wait for an issue asked for a ticket older than its link from the link, never from the opening: its task was asked no sooner', async () => {
+    ticketIssues = new InMemoryLinearTicketIssueRepository();
+    const openedLongAgo = new Date(OPENED_AT.getTime() - 30 * 24 * 60 * 60_000);
+    messages = new FakeLinearMessageSource().with(customerMessage({ ticketOpenedAt: openedLongAgo }));
+    issueInProgress = true;
+    const { linkedAt } = (await links.findByProduct(PRODUCT)).unwrap();
+
+    expect(linkedAt.getTime()).toBeGreaterThan(openedLongAgo.getTime());
+    expect(expectOk(await post())).toEqual({ kind: 'WAITING_FOR_ISSUE', issue: 'ON_ITS_WAY', since: linkedAt });
+  });
+
   it('posts nothing on an issue of another product than the message\'s: it is in that product\'s team (ADR-0124 §8)', async () => {
     ticketIssues = new InMemoryLinearTicketIssueRepository();
     const reserved = expectOk(LinearTicketIssue.reserve({ ticketId: TICKET, productId: OTHER_PRODUCT, linearIssueId: ISSUE, target: { workspaceId: WORKSPACE, teamId: 'team-2', projectId: null } }, contexts.create({ actor: system })));

@@ -2,7 +2,7 @@ import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
-import { LinearClientRejectedError, LinearConnectionRevokedError, LinearNotConnectedError, LinearUnavailableError, LinearUnexpectedResponseError } from '../domain/linear.errors.js';
+import { LinearClientRejectedError, LinearCommentLinkInvalidError, LinearConnectionRevokedError, LinearNotConnectedError, LinearUnavailableError, LinearUnexpectedResponseError } from '../domain/linear.errors.js';
 import type { ImportLinearComment } from './import-linear-comment.js';
 import type { LinearConnectionRepository } from '../domain/linear-connection.repository.js';
 import type { LinearAppRevoked, LinearCommentChange, LinearIssueChange } from './linear-webhook-events.js';
@@ -73,7 +73,7 @@ export class LinearIssueChangeHandler implements LinearWebhookKindHandler<'ISSUE
   }
 }
 
-/** What the comment handler needs of `ImportLinearComment`. */
+/** What the comment handler needs: `ImportLinearComment`, and the logger of its outcomes. */
 export interface LinearCommentChangeHandlerDeps {
   readonly importComment: Pick<ImportLinearComment, 'execute'>;
   readonly logger: AppLogger;
@@ -84,9 +84,11 @@ const NOTHING_TO_TAKE_IN = [LinearNotConnectedError, LinearConnectionRevokedErro
 
 /**
  * ADR-0124 §3, §5: a comment of the workspace enters its ticket through `ImportLinearComment`, in the delivery's organization and workspace. Imported, refused
- * and answered, or nothing to do (a closed reason, logged): done. Linear unavailable (when it said, at that time), an answer it does not read, or a lost race:
- * retried within the task's attempts (`LINEAR_WEBHOOK_RETRY`; the last one gives up, logged). No connection, a revoked one, or a refused OAuth client: done,
- * nothing can be taken in. A pair the model refuses (a bug): done, warned, since a retry cannot change it. Its body and its author's e-mail are never logged.
+ * and answered, or nothing to do (a closed reason, `linear_comment_skipped`): done. Linear unavailable (when it said, at that time), an answer it does not
+ * read, or a lost race: retried within the task's attempts (`LINEAR_WEBHOOK_RETRY`; the last one gives up, logged). No connection, a revoked one, or a refused
+ * OAuth client: done (`linear_comment_not_connected`), nothing can be taken in. A pair the model refuses (a bug): done, warned, since a retry cannot change it.
+ * Only those refusals end a comment for good: any other error is retried, warned with its code, and a fault the import throws goes through to the task.
+ * Its body and its author's e-mail are never logged.
  */
 export class LinearCommentChangeHandler implements LinearWebhookKindHandler<'COMMENT'> {
   readonly kind = 'COMMENT';
@@ -105,10 +107,15 @@ export class LinearCommentChangeHandler implements LinearWebhookKindHandler<'COM
     if (error instanceof LinearUnavailableError) return error.retryAt === undefined ? { kind: 'RETRY' } : { kind: 'RETRY', at: error.retryAt };
     if (error instanceof LinearUnexpectedResponseError || error instanceof ConcurrencyError) return { kind: 'RETRY' };
     if (NOTHING_TO_TAKE_IN.some((kind) => error instanceof kind)) {
-      this.deps.logger.info('linear_comment_skipped', { ...ids, code: error.code });
+      this.deps.logger.info('linear_comment_not_connected', { ...ids, code: error.code });
       return DONE;
     }
-    this.deps.logger.warn('linear_comment_not_imported', { ...ids, code: error.code });
-    return DONE;
+    if (error instanceof LinearCommentLinkInvalidError) {
+      this.deps.logger.warn('linear_comment_not_imported', { ...ids, code: error.code });
+      return DONE;
+    }
+    // Not a refusal this handler knows (a variant the union may grow to hold): never dropped in silence, tried again within the task's attempts.
+    this.deps.logger.warn('linear_comment_import_failed', { ...ids, code: (error as { readonly code: string }).code });
+    return { kind: 'RETRY' };
   }
 }

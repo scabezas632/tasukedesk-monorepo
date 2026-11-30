@@ -71,8 +71,12 @@ export class LinearWebhookTaskHandler implements ScheduledTaskHandler {
     return TaskOutcome.completed();
   }
 
-  /** The last attempt did not finish the work: it is not tried again, and the event goes with it. */
-  private async givenUp(deliveryId: string, kind: LinearWebhookKind, why: Readonly<Record<string, string>>): Promise<TaskOutcome> {
+  /**
+   * The work is not tried again, and the event goes with it (so a duplicate delivery finds nothing left to schedule), logged with a closed reason: the last
+   * attempt asked for a retry (`RETRY`) or threw (`FAULT`), and the task completes; or, at any attempt, the work threw a `PermanentHandlerError`
+   * (`PERMANENT`), and the caller rethrows it so the runner fails the task.
+   */
+  private async givenUp(deliveryId: string, kind: LinearWebhookKind, why: { readonly reason: 'RETRY' | 'FAULT' | 'PERMANENT'; readonly errorName?: string }): Promise<TaskOutcome> {
     this.deps.logger.warn('linear_webhook_given_up', { deliveryId, kind, ...why });
     await this.deps.deliveries.markProcessed(deliveryId, this.deps.clock.now());
     return TaskOutcome.completed();

@@ -12,7 +12,8 @@ export interface LinearAgentDirectory {
 
 /**
  * Why the ticketing context did not take a message (a closed set): `NOT_ALLOWED`, its use case refused it (the agent may not write it on that ticket, or the
- * ticket no longer takes it), a retry cannot change that; `CONFLICT`, the ticket changed meanwhile, a retry may.
+ * ticket no longer takes it), a retry cannot change that; `CONFLICT`, a retry may: the ticket changed meanwhile, or what the use case reads of its product
+ * (the reply settings) was not there to read.
  */
 export type LinearWriteRefusal = 'NOT_ALLOWED' | 'CONFLICT';
 

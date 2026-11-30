@@ -141,12 +141,12 @@ export class LinearTicketIssue extends AggregateRoot<string> {
     return this.state.productId;
   }
 
-  /** The issue Linear has; `undefined` while pending. */
   /** When the issue was asked for (reserved): a message waiting for it counts its wait from then. */
   get requestedAt(): Date {
     return this.state.requestedAt;
   }
 
+  /** The issue Linear has; `undefined` while pending. */
   get created(): LinearCreatedIssue | undefined {
     const { status, linearIssueId, identifier, url } = this.state;
     return status === 'CREATED' && identifier !== null && url !== null ? { id: linearIssueId, identifier, url } : undefined;
