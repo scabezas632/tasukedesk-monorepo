@@ -124,6 +124,15 @@
     }
   },
   "errors": {
+    "LINEAR_NOT_CONFIGURED": "This installation has no Linear app configured. Ask whoever runs Tasuke Desk to configure it.",
+    "LINEAR_NOT_CONNECTED": "The organization has not connected Linear. An administrator of the organization can connect it.",
+    "LINEAR_CONNECTION_REVOKED": "Linear revoked the access of Tasuke Desk. An administrator of the organization has to authorize it again.",
+    "LINEAR_WORKSPACE_TAKEN": "That Linear workspace is already connected to another Tasuke Desk organization.",
+    "LINEAR_CONNECTION_FAILED": "Linear could not be connected. Try again from the organization's Linear page.",
+    "LINEAR_CONSENT_DENIED": "Access was not granted in Linear, so nothing was connected.",
+    "LINEAR_UNAVAILABLE": "Linear is not answering right now. Try again in a few minutes.",
+    "LINEAR_UNEXPECTED_RESPONSE": "Linear gave an answer Tasuke Desk did not expect. Try again later.",
+    "LINEAR_CLIENT_REJECTED": "Linear rejected this installation's app. Ask whoever runs Tasuke Desk to check its configuration.",
     "INVITATION_INVALID": "The invitation link is not valid, expired or was already used. Ask an administrator of the organization for a new one.",
     "IDENTITY_LINKED_TO_ANOTHER_AGENT": "This account is already linked to another agent. Open the invitation link again and sign in with another account.",
     "AGENT_INACTIVE": "The agent is deactivated: reactivate them before inviting them.",
@@ -1436,6 +1445,7 @@
         "gmail": "Gmail"
       },
       "aiAssistants": "AI assistants",
+      "linear": "Linear",
       "retention": "Data retention"
     },
     "work": {
@@ -6320,6 +6330,60 @@
       "changed": "Field saved in every product that uses it.",
       "archived": "Field archived.",
       "restored": "Field restored."
+    }
+  },
+  "linear": {
+    "organization": {
+      "title": "Linear",
+      "description": "Connect the organization's Linear workspace. Then each product chooses its team and what is synced."
+    },
+    "connection": {
+      "title": "Connection",
+      "state": {
+        "connected": "Connected",
+        "revoked": "No access",
+        "disconnected": "Not connected",
+        "notConfigured": "Not available"
+      },
+      "workspace": "Workspace",
+      "connectedAt": "Connected on",
+      "appNote": "In Linear, Tasuke's changes appear as made by the Tasuke Desk app, with the agent's name on each comment.",
+      "disconnectedText": "The organization has not connected Linear. To connect it, sign in to Linear and authorize Tasuke Desk in the workspace.",
+      "notConfigured": "This installation has no Linear app. Whoever runs Tasuke Desk configures it with LINEAR_OAUTH_CLIENT_ID and LINEAR_OAUTH_CLIENT_SECRET.",
+      "revoked": "Linear revoked the access of Tasuke Desk: nothing syncs until you authorize it again.",
+      "connect": "Connect Linear",
+      "reauthorize": "Authorize again",
+      "disconnect": "Disconnect Linear",
+      "disconnectTitle": "Disconnect Linear",
+      "disconnectText": "Tasuke Desk stops syncing every product with Linear and removes its access to the workspace. Issues and tickets are kept, and each product's link stays saved.",
+      "toast": {
+        "connected": "Linear is connected.",
+        "disconnected": "Linear is disconnected."
+      }
+    },
+    "products": {
+      "title": "Products",
+      "label": "Products and their Linear link",
+      "product": "Product",
+      "team": "Linear team",
+      "comments": "Linear comments",
+      "actions": "Actions",
+      "unlinked": "Not linked",
+      "noValue": "—",
+      "configure": "Configure",
+      "link": "Link",
+      "mismatch": "From another workspace: it does not sync until it is saved again",
+      "none": "The organization has no products yet."
+    },
+    "commentMode": {
+      "INTERNAL_NOTE": "Internal note",
+      "PUBLIC_REPLY": "Public reply"
+    },
+    "callback": {
+      "title": "Connect Linear",
+      "working": "Connecting Linear…",
+      "failed": "Linear could not be connected",
+      "back": "Back"
     }
   }
 }
