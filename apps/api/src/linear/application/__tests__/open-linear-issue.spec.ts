@@ -349,5 +349,24 @@ describe('OpenLinearIssue (ADR-0124 §2)', () => {
       expectErr(await open(), ConcurrencyError);
       expect(ticketIssues.stored()).toEqual([expect.objectContaining({ status: 'PENDING' })]);
     });
+
+    // t8b: the ticket moved while the creation task was asking Linear. Its save loses to the detach, nothing of the late issue is kept, and the retry ends.
+    it('keeps the link detached when the ticket moved while a late run was creating its issue, and its retry creates nothing', async () => {
+      racingTheFinalSave(() => {
+        const stored = ticketIssues.stored()[0];
+        if (stored === undefined) return;
+        const moved = LinearTicketIssue.fromSnapshot(stored);
+        expectOk(moved.detach(contexts.create({ actor: system })));
+        void ticketIssues.save(moved);
+      });
+
+      expectErr(await open(), ConcurrencyError);
+      expect(ticketIssues.stored()).toEqual([expect.objectContaining({ status: 'DETACHED', identifier: null })]);
+      expect(ticketIssues.outbox.map((event) => event.type)).not.toContain(LINEAR_ISSUE_CREATED);
+
+      const calls = issues.calls.length;
+      expect(expectErr(await open(), LinearProductNotLinkedError).reason).toBe('TICKET_MOVED');
+      expect(issues.calls).toHaveLength(calls);
+    });
   });
 });
