@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
-import { LINEAR_ORGANIZATION_PAGE, linearCallbackAnswerOf, takeLinearReturn } from '../../../utils/linear';
+import { LINEAR_ORGANIZATION_PAGE, linearCallbackAnswerOf, sessionPathStore, takeLinearReturn } from '../../../utils/linear';
 import { problemCode, problemMessageKey } from '../../../utils/problem';
 import { pushToast } from '../../../utils/toasts';
 import UiButton from '../../../components/ui/UiButton.vue';
@@ -23,8 +23,9 @@ const goBack = (): void => void navigateTo(back.value);
 
 onMounted(async () => {
   const answer = linearCallbackAnswerOf(route.query);
-  back.value = takeLinearReturn(window.sessionStorage);
-  window.history.replaceState(window.history.state, '', route.path); // the code is single use; it still never stays in the address bar
+  // The code is single use; it still never stays in the address bar. The browser's own path keeps the app's base, which the router's `route.path` leaves out.
+  window.history.replaceState(window.history.state, '', window.location.pathname);
+  back.value = takeLinearReturn(sessionPathStore()); // blocked storage is caught inside: the organization page will do
   if (answer.kind === 'FAILED') {
     failure.value = answer.code;
     return;

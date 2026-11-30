@@ -61,6 +61,29 @@ describe('the Linear callback page', () => {
     wrapper.unmount();
   });
 
+  // Review t9c: a browser that blocks storage throws on reading `window.sessionStorage` itself; the page must still clean the address and go on.
+  it('connects, cleans the address and goes back to the organization page when the browser blocks storage', async () => {
+    const storage = Object.getOwnPropertyDescriptor(window, 'sessionStorage');
+    Object.defineProperty(window, 'sessionStorage', {
+      configurable: true,
+      get: () => {
+        throw new DOMException('The operation is insecure.', 'SecurityError');
+      },
+    });
+    try {
+      const wrapper = mountPage();
+      await flushPromises();
+
+      expect(window.location.search).toBe('');
+      expect(api).toHaveBeenCalledTimes(1);
+      expect(navigated).toEqual(['/platform/linear']);
+      wrapper.unmount();
+    } finally {
+      if (storage === undefined) Reflect.deleteProperty(window, 'sessionStorage');
+      else Object.defineProperty(window, 'sessionStorage', storage);
+    }
+  });
+
   it('asks nothing of the API when the administrator refused the consent at Linear', async () => {
     route = { path: '/integrations/linear/callback', query: { error: 'access_denied', state: 'st' } };
     const wrapper = mountPage();

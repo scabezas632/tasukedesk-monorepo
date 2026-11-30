@@ -35,6 +35,18 @@ const RETURN_KEY = 'tasuke.linear-connect.return';
 export const LINEAR_ORGANIZATION_PAGE = '/platform/linear';
 const isPanelPath = (path: string): boolean => path.startsWith('/') && !path.startsWith('//') && !path.includes('\\');
 
+/**
+ * The tab's `sessionStorage` as a `PathStore` that reaches it only when it is used: a browser that blocks storage throws on reading `window.sessionStorage`
+ * itself, and `rememberLinearReturn`/`takeLinearReturn` catch that inside their guard.
+ */
+export function sessionPathStore(): PathStore {
+  return {
+    getItem: (key) => window.sessionStorage.getItem(key),
+    setItem: (key, value) => window.sessionStorage.setItem(key, value),
+    removeItem: (key) => window.sessionStorage.removeItem(key),
+  };
+}
+
 /** Where Linear's return should take the administrator back to (the screen that started the connection), kept in the tab only. */
 export function rememberLinearReturn(store: PathStore, path: string): void {
   try {
