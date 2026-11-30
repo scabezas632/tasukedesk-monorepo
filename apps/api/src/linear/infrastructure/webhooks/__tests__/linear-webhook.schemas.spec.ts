@@ -77,13 +77,37 @@ describe('linearWebhookDeliveryOf', () => {
     expect(read).toMatchObject({ kind: 'DELIVERY', delivery: { event: { kind: 'COMMENT', commentId: commentData.id, userId: USER, userEmail: null } } });
   });
 
-  it('reads an issue: its ids and the type of its workflow state', () => {
-    expect(deliveryOf(entity('Issue', issueData, { action: 'update', updatedFrom: { stateId: 'old' } }))).toMatchObject({
+  it('reads an issue: its ids, the type of its workflow state, the state it had before an update, when it was updated and who changed it', () => {
+    expect(deliveryOf(entity('Issue', { ...issueData, updatedAt: '2026-11-27T12:00:01.000Z' }, { action: 'update', updatedFrom: { stateId: 'old', updatedAt: '2026-11-27T11:00:00.000Z' } }))).toMatchObject({
       kind: 'DELIVERY',
-      delivery: { event: { kind: 'ISSUE', action: 'update', issueId: ISSUE, teamId: issueData.teamId, stateId: issueData.stateId, stateType: 'started' } },
+      delivery: {
+        event: { kind: 'ISSUE', action: 'update', issueId: ISSUE, teamId: issueData.teamId, stateId: issueData.stateId, stateType: 'started', previousStateId: 'old', updatedAt: '2026-11-27T12:00:01.000Z', actor: { kind: 'USER', userId: USER } },
+      },
     });
     const noState = deliveryOf(entity('Issue', { ...issueData, state: undefined }, { action: 'remove' }));
-    expect(noState).toMatchObject({ kind: 'DELIVERY', delivery: { event: { kind: 'ISSUE', action: 'remove', stateType: null } } });
+    expect(noState).toMatchObject({ kind: 'DELIVERY', delivery: { event: { kind: 'ISSUE', action: 'remove', stateType: null, previousStateId: null, updatedAt: null } } });
+  });
+
+  it('reads no previous state for an update that did not change the state, or whose previous state is no id', () => {
+    for (const updatedFrom of [{ title: 'Old title' }, { stateId: null }, { stateId: 'not an id!' }, 'nonsense']) {
+      const read = deliveryOf(entity('Issue', issueData, { action: 'update', updatedFrom }));
+      expect(read).toMatchObject({ kind: 'DELIVERY', delivery: { event: { kind: 'ISSUE', previousStateId: null } } });
+    }
+  });
+
+  // schema.graphql `EntityActorWebhookPayload` (l. 8493): User, OauthClient, Integration or ExternalUser, each with a free `type`; the docs show `"type": "user"`.
+  it.each([
+    ['a user', { id: USER, type: 'user', name: 'Grace Hopper', email: 'grace@example.com' }, { kind: 'USER', userId: USER }],
+    ['a user spelled in capitals', { id: USER, type: 'User' }, { kind: 'USER', userId: USER }],
+    ['an external user', { id: USER, type: 'ExternalUser', name: 'Grace', email: 'grace@example.com' }, { kind: 'EXTERNAL_USER' }],
+    ['an OAuth client', { id: 'c0ffee', type: 'OauthClient', name: 'Some app' }, { kind: 'APP' }],
+    ['an integration', { id: 'i1', type: 'integration', service: 'github' }, { kind: 'APP' }],
+    ['an actor of a type Tasuke does not know', { id: 'x1', type: 'robot' }, { kind: 'UNKNOWN' }],
+    ['an actor without a type', { id: 'x1' }, { kind: 'UNKNOWN' }],
+    ['no actor (Linear names none)', null, { kind: 'NONE' }],
+  ])('reads who changed an issue: %s', (_, actor, expected) => {
+    const read = deliveryOf(entity('Issue', issueData, { action: 'update', actor, updatedFrom: { stateId: 'old' } }));
+    expect(read.kind === 'DELIVERY' && read.delivery.event).toMatchObject({ kind: 'ISSUE', actor: expected });
   });
 
   it("reads the app's revocation (schema `OAuthAppWebhookPayload`: no actor, no data)", () => {
@@ -113,6 +137,12 @@ describe('linearWebhookDeliveryOf', () => {
 });
 
 describe('linearWebhookEventSchema (what a stored delivery holds)', () => {
+  it('reads an issue change stored before the status sync read who changed it as one without a previous state (no migration: nothing to apply)', () => {
+    const stored = { kind: 'ISSUE', action: 'update', issueId: ISSUE, teamId: 't1', stateId: 's1', stateType: 'started' };
+    expect(linearWebhookEventSchema.parse(stored)).toEqual({ ...stored, previousStateId: null, updatedAt: null, actor: { kind: 'NONE' } });
+    expect(linearWebhookEventSchema.safeParse({ ...stored, actor: { kind: 'USER' } }).success).toBe(false);
+  });
+
   it('keeps the kinds Tasuke takes and nothing more', () => {
     expect(linearWebhookEventSchema.safeParse({ kind: 'APP_REVOKED' }).success).toBe(true);
     expect(linearWebhookEventSchema.safeParse({ kind: 'APP_REVOKED', extra: 1 }).success).toBe(false);

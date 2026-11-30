@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { LinearWebhookDelivery, LinearWebhookEvent } from '../../application/linear-webhook-events.js';
+import type { LinearChangeActor, LinearWebhookDelivery, LinearWebhookEvent } from '../../application/linear-webhook-events.js';
 
 /**
  * The wire shapes of Linear's webhooks (linear.app/developers/webhooks; schema.graphql of linear/linear master 2440c73cfd29: `EntityWebhookPayload`,
@@ -21,8 +21,11 @@ const envelopeSchema = z.object({
   organizationId: linearId,
   /** Unix milliseconds when Linear sent the delivery: the replay window is checked on it (it is signed, the `Linear-Timestamp` header is not). */
   webhookTimestamp: z.number(),
-  actor: z.object({ id: linearId }).nullish(),
+  /** `type` is free text (`"user"` in Linear's docs); only its letters are compared, in any case. Its name, e-mail and URL are never read. */
+  actor: z.object({ id: linearId, type: z.string().max(64).optional() }).nullish(),
   data: z.unknown().optional(),
+  /** For an update, the previous values of what changed: only a previous state id is read. */
+  updatedFrom: z.unknown().optional(),
 });
 
 const issueDataSchema = z.object({
@@ -30,7 +33,25 @@ const issueDataSchema = z.object({
   teamId: linearId,
   stateId: linearId,
   state: z.object({ id: linearId, type: z.string().max(64) }).nullish(),
+  updatedAt: z.string().max(64).nullish(),
 });
+
+/** The previous state of an update that moved it: a Linear id or nothing (`updatedFrom` may say nothing of the state, or `null` for one never set). */
+const previousStateSchema = z.object({ stateId: linearId }).transform(({ stateId }) => stateId);
+
+/** The kinds of actor Linear documents, by the letters of their `type` in lower case. */
+const ACTOR_KINDS: ReadonlyMap<string, LinearChangeActor['kind']> = new Map([
+  ['user', 'USER'],
+  ['externaluser', 'EXTERNAL_USER'],
+  ['oauthclient', 'APP'],
+  ['integration', 'APP'],
+]);
+
+function actorOf(actor: z.infer<typeof envelopeSchema>['actor']): LinearChangeActor {
+  if (actor === null || actor === undefined) return { kind: 'NONE' };
+  const kind = ACTOR_KINDS.get((actor.type ?? '').replace(/[^A-Za-z]/g, '').toLowerCase()) ?? 'UNKNOWN';
+  return kind === 'USER' ? { kind, userId: actor.id } : { kind };
+}
 
 const commentDataSchema = z.object({
   id: linearId,
@@ -55,8 +76,19 @@ function eventOf(envelope: z.infer<typeof envelopeSchema>): LinearWebhookEvent |
   if (type === 'Issue') {
     const issue = issueDataSchema.safeParse(envelope.data);
     if (!issue.success) return undefined;
-    const { id, teamId, stateId, state } = issue.data;
-    return { kind: 'ISSUE', action: changed.data, issueId: id, teamId, stateId, stateType: state?.type ?? null };
+    const { id, teamId, stateId, state, updatedAt } = issue.data;
+    const previous = changed.data === 'update' ? previousStateSchema.safeParse(envelope.updatedFrom) : undefined;
+    return {
+      kind: 'ISSUE',
+      action: changed.data,
+      issueId: id,
+      teamId,
+      stateId,
+      stateType: state?.type ?? null,
+      previousStateId: previous?.success === true ? previous.data : null,
+      updatedAt: updatedAt ?? null,
+      actor: actorOf(envelope.actor),
+    };
   }
   if (type === 'Comment') {
     const comment = commentDataSchema.safeParse(envelope.data);
@@ -91,10 +123,32 @@ export const linearDeliveryIdSchema = z
   .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i)
   .transform((id) => id.toLowerCase());
 
-/** A stored delivery's event (`linear_webhook_deliveries.event`): exactly a `LinearWebhookEvent`, so a corrupt row is refused, never handed on. */
+const storedActorSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('USER'), userId: linearId }),
+  z.strictObject({ kind: z.literal('EXTERNAL_USER') }),
+  z.strictObject({ kind: z.literal('APP') }),
+  z.strictObject({ kind: z.literal('NONE') }),
+  z.strictObject({ kind: z.literal('UNKNOWN') }),
+]);
+
+/**
+ * A stored delivery's event (`linear_webhook_deliveries.event`): exactly a `LinearWebhookEvent`, so a corrupt row is refused, never handed on. An issue change
+ * stored before the status sync (T7b) has no previous state, update time nor actor: it reads as a change that did not move the state, so nothing is applied
+ * and no migration is needed.
+ */
 export const linearWebhookEventSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('APP_REVOKED') }),
-  z.strictObject({ kind: z.literal('ISSUE'), action, issueId: linearId, teamId: linearId, stateId: linearId, stateType: z.string().max(64).nullable() }),
+  z.strictObject({
+    kind: z.literal('ISSUE'),
+    action,
+    issueId: linearId,
+    teamId: linearId,
+    stateId: linearId,
+    stateType: z.string().max(64).nullable(),
+    previousStateId: linearId.nullable().default(null),
+    updatedAt: z.string().max(64).nullable().default(null),
+    actor: storedActorSchema.default({ kind: 'NONE' }),
+  }),
   z.strictObject({
     kind: z.literal('COMMENT'),
     action,

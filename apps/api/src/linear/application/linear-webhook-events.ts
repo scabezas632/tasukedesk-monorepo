@@ -6,6 +6,18 @@ export interface LinearAppRevoked {
   readonly kind: 'APP_REVOKED';
 }
 
+/**
+ * Who made a change, as the webhook's `actor` names it (schema `EntityActorWebhookPayload`: User, OauthClient, Integration or ExternalUser, each with a free
+ * `type`). `USER`: a user of the workspace, a person or an app's user (only Linear says which, ADR-0124 §3). `EXTERNAL_USER`: a person without a Linear account.
+ * `APP`: an OAuth client or an integration (no person). `NONE`: Linear named nobody. `UNKNOWN`: a kind Tasuke does not know, which changes nothing.
+ */
+export type LinearChangeActor =
+  | { readonly kind: 'USER'; readonly userId: string }
+  | { readonly kind: 'EXTERNAL_USER' }
+  | { readonly kind: 'APP' }
+  | { readonly kind: 'NONE' }
+  | { readonly kind: 'UNKNOWN' };
+
 /** An issue of the workspace changed: what the status sync (ADR-0124 §6) reads of it. */
 export interface LinearIssueChange {
   readonly kind: 'ISSUE';
@@ -15,6 +27,11 @@ export interface LinearIssueChange {
   readonly stateId: string;
   /** The type of the issue's workflow state (`triage`, `backlog`, `unstarted`, `started`, `completed`, `canceled`); `null` when Linear sent no state. */
   readonly stateType: string | null;
+  /** `updatedFrom.stateId`: the state the issue had before an update that changed it; `null` for any other change (its state did not move). */
+  readonly previousStateId: string | null;
+  /** The issue's `updatedAt` as Linear sent it: with the issue and the state, the key of one change, whatever delivery brings it again. */
+  readonly updatedAt: string | null;
+  readonly actor: LinearChangeActor;
 }
 
 /** A comment of the workspace changed: what the comment sync (ADR-0124 §3) reads of it. */

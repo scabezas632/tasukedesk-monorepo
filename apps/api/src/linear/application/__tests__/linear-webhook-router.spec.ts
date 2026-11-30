@@ -5,7 +5,7 @@ import { LinearWebhookRouter } from '../linear-webhook-router.js';
 import type { LinearWebhookContext, LinearWebhookDispatcher, LinearWebhookKindHandler } from '../linear-webhook-router.js';
 
 const ctx: LinearWebhookContext = { tenantId: TEST_TENANT_ID, deliveryId: '3f1e4d2c-6b7a-4c8d-9e0f-1a2b3c4d5e6f', workspaceId: 'org-1', receivedAt: new Date('2026-11-27T12:00:00.000Z') };
-const ISSUE: LinearWebhookEvent = { kind: 'ISSUE', action: 'update', issueId: 'i1', teamId: 't1', stateId: 's1', stateType: 'started' };
+const ISSUE: LinearWebhookEvent = { kind: 'ISSUE', action: 'update', issueId: 'i1', teamId: 't1', stateId: 's1', stateType: 'started', previousStateId: null, updatedAt: null, actor: { kind: 'NONE' } };
 
 /** A handler that records what it was handed. */
 function recording<K extends LinearWebhookEvent['kind']>(kind: K): LinearWebhookKindHandler<K> & { readonly seen: unknown[] } {

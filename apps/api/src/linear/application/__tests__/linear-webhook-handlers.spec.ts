@@ -127,7 +127,7 @@ describe('the handlers of Linear webhooks', () => {
       const lines: Array<{ event: string; fields: object }> = [];
       const debug = (event: string, fields: Readonly<Record<string, string>>) => void lines.push({ event, fields });
 
-      expect(await new LinearIssueChangeHandler({ debug }).handle({ kind: 'ISSUE', action: 'update', issueId: 'i1', teamId: 't1', stateId: 's1', stateType: 'started' }, ctx)).toEqual({ kind: 'DONE' });
+      expect(await new LinearIssueChangeHandler({ debug }).handle({ kind: 'ISSUE', action: 'update', issueId: 'i1', teamId: 't1', stateId: 's1', stateType: 'started', previousStateId: null, updatedAt: null, actor: { kind: 'NONE' } }, ctx)).toEqual({ kind: 'DONE' });
 
       expect(lines).toEqual([{ event: 'linear_issue_change_received', fields: { deliveryId: ctx.deliveryId, issueId: 'i1', action: 'update' } }]);
     });

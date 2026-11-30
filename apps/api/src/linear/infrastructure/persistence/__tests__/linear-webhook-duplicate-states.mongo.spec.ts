@@ -34,7 +34,7 @@ const delivery: LinearWebhookDelivery = {
   deliveryId: DELIVERY,
   workspaceId: WORKSPACE,
   actorId: 'grace',
-  event: { kind: 'ISSUE', action: 'update', issueId: 'i1', teamId: 't1', stateId: 's1', stateType: 'started' },
+  event: { kind: 'ISSUE', action: 'update', issueId: 'i1', teamId: 't1', stateId: 's1', stateType: 'started', previousStateId: null, updatedAt: null, actor: { kind: 'NONE' } },
 };
 
 /**
