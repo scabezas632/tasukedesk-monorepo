@@ -35,7 +35,7 @@ export type RequestedLinearIssue = OpenedLinearIssue & { readonly previous: Issu
  *
  * The previous issue (ADR-0124 §8) comes from the same reading that authorized the request, looked up next to the creation: the ticket is never read a second
  * time. It is only shown, so a failure to read it never fails a request whose issue exists: it answers `previous: null` and logs
- * `linear_previous_issue_not_read`; the panel's next read (GET) shows it again.
+ * `linear_previous_issue_not_read` with the error's name, never its message (a store error can echo stored values); the panel's next read (GET) shows it again.
  */
 export class RequestLinearIssue {
   constructor(private readonly deps: RequestLinearIssueDeps) {}
@@ -51,8 +51,8 @@ export class RequestLinearIssue {
   private async previousOf(ticketId: string, movedFromTicketId: string | null): Promise<IssueView | null> {
     try {
       return await previousIssueOf(this.deps.ticketIssues, movedFromTicketId);
-    } catch {
-      this.deps.logger.warn('linear_previous_issue_not_read', { ticketId });
+    } catch (error) {
+      this.deps.logger.warn('linear_previous_issue_not_read', { ticketId, errorName: error instanceof Error ? error.name : 'Unknown' });
       return null;
     }
   }

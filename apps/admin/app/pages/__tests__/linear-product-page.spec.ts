@@ -276,6 +276,25 @@ describe('the product\'s «Linear» page', () => {
     wrapper.unmount();
   });
 
+  // «Estados» saves only the rows its tables show; with no team states to show it must never send a PUT that empties the saved mappings.
+  it('never empties the saved status mappings when the team states cannot be read for a passing reason', async () => {
+    failing.set(`/api/integrations/linear/teams/${INF}/states`, 'LINEAR_UNAVAILABLE');
+    const wrapper = mountPage();
+    await flushPromises();
+    await openTab(wrapper, 'Estados');
+
+    expect(wrapper.get('[data-part="linear-lookup-failed"]').text()).toContain('Linear no responde en este momento');
+    expect(wrapper.find('[data-part="linear-from-linear"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="linear-save-states"]').exists()).toBe(false);
+
+    await openTab(wrapper, 'Sincronización');
+    await wrapper.get('[data-part="linear-save-sync"]').trigger('click');
+    await flushPromises();
+
+    expect(puts()).toMatchObject([{ statusesFromLinear: saved.statusesFromLinear, statusesToLinear: saved.statusesToLinear }]);
+    wrapper.unmount();
+  });
+
   it('offers to retry when the teams cannot be read for a passing reason', async () => {
     teamsRefusal = 'LINEAR_UNAVAILABLE';
     const wrapper = mountPage();
