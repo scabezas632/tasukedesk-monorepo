@@ -1985,7 +1985,8 @@
       "syncRole": {
         "INTERNAL_REVIEW": "Internal review",
         "PENDING_COMMUNICATION": "Pending communication",
-        "REOPEN": "Reopen"
+        "REOPEN": "Reopen",
+        "INFORMATION_REQUESTED": "Information requested"
       },
       "syncRoleLabel": "Role in synchronization: {role}",
       "rename": "Rename",

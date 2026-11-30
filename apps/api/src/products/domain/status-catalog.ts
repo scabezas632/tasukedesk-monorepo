@@ -9,13 +9,15 @@ import { InvalidStatusDataError, StatusArchivedError, StatusArchiveNotAllowedErr
 
 /**
  * The statuses the system moves tickets into by itself. Escalations move them through `INTERNAL_REVIEW` and `PENDING_COMMUNICATION`
- * (ADR-0020); a customer message on a SOLVED ticket reopens it into `REOPEN` (ADR-0035). They are found by role, never by name, and never
- * archived while they hold it.
+ * (ADR-0020); a customer message on a SOLVED ticket reopens it into `REOPEN` (ADR-0035); an escalation or internal request that waits for
+ * the help desk puts the ticket in `INFORMATION_REQUESTED` (ADR-0125 §4). They are found by role, never by name, and never archived while
+ * they hold it. Only the seed (or the migration that brings an older catalog the role) assigns them.
  */
 export const SyncRole = {
   INTERNAL_REVIEW: 'INTERNAL_REVIEW',
   PENDING_COMMUNICATION: 'PENDING_COMMUNICATION',
   REOPEN: 'REOPEN',
+  INFORMATION_REQUESTED: 'INFORMATION_REQUESTED',
 } as const;
 export type SyncRole = (typeof SyncRole)[keyof typeof SyncRole];
 
@@ -64,6 +66,8 @@ export const DEFAULT_STATUSES = [
   { key: 'INTERNAL_REVIEW', name: 'En revisión interna', category: StatusCategory.ON_HOLD, syncRole: SyncRole.INTERNAL_REVIEW },
   { key: 'SOLVED', name: 'Resuelto', category: StatusCategory.SOLVED, syncRole: null },
   { key: 'CLOSED', name: 'Cerrado', category: StatusCategory.CLOSED, syncRole: null },
+  // ADR-0125 §4: last, where the migration also adds it to the catalogs from before it.
+  { key: 'INFORMATION_REQUESTED', name: 'Información solicitada', category: StatusCategory.OPEN, syncRole: SyncRole.INFORMATION_REQUESTED },
 ] as const;
 export type DefaultStatusKey = (typeof DEFAULT_STATUSES)[number]['key'];
 

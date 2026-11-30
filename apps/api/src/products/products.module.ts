@@ -28,7 +28,16 @@ import { MongoProductWidgetAppearances } from './infrastructure/product-widget-a
 import { ProductsPublicWidgetAppearanceDirectory } from './infrastructure/public-widget-appearance.directory.js';
 import { GetPublicWidgetAppearance } from './application/public-widget-appearance.js';
 import type { OrganizationWidgetAppearanceReader } from './application/product-widget-appearance.js';
-import { ORGANIZATION_WIDGET_APPEARANCE_READER, PRODUCT_WIDGET_APPEARANCES, WIDGET_APPEARANCE_REVISION } from './products.tokens.js';
+import { ORGANIZATION_WIDGET_APPEARANCE_READER, PRODUCT_WIDGET_APPEARANCES, STATUS_CATALOG_MODEL, WIDGET_APPEARANCE_REVISION } from './products.tokens.js';
+import { SchedulingModule } from '../shared/infrastructure/scheduling/scheduling.module.js';
+import { SCHEDULED_TASK_HANDLER_REGISTRY } from '../shared/infrastructure/scheduling/scheduling.tokens.js';
+import type { ScheduledTaskHandlerRegistry } from '../shared/infrastructure/scheduling/scheduled-task-handler-registry.js';
+import { ID_GENERATOR } from '../shared/shared.tokens.js';
+import type { IdGenerator } from '../shared/kernel/id-generator.js';
+import { FinishInformationRequestedRollout } from './application/finish-information-requested-rollout.js';
+import { MongoInformationRequestedBackfill } from './infrastructure/persistence/mongo-information-requested-backfill.js';
+import { FinishInformationRequestedRolloutTaskHandler } from './infrastructure/scheduling/finish-information-requested-rollout.task-handler.js';
+import type { StatusCatalogDoc } from './infrastructure/persistence/status-catalog.schema.js';
 import { TICKET_SIGNATURE_FILES_IN_USE_READER, TICKET_TEAM_OWNERSHIP_READER, TICKET_TOPIC_USAGE_READER } from '../ticketing/ticketing.tokens.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
@@ -285,6 +294,19 @@ class ProductsHandlerRegistration implements OnModuleInit {
   }
 }
 
+/** Registers the products scheduler tasks before the runner starts: the post-rollout step of the INFORMATION_REQUESTED status (ADR-0125 §5). */
+@Injectable()
+class ProductsTaskRegistration implements OnModuleInit {
+  constructor(
+    @Inject(SCHEDULED_TASK_HANDLER_REGISTRY) private readonly tasks: ScheduledTaskHandlerRegistry,
+    @Inject(FinishInformationRequestedRollout) private readonly rollout: FinishInformationRequestedRollout,
+  ) {}
+
+  onModuleInit(): void {
+    this.tasks.register(new FinishInformationRequestedRolloutTaskHandler(this.rollout));
+  }
+}
+
 /**
  * Products context (ADR-0017, ADR-0019, ADR-0020, ADR-0025): products with their immutable prefix, teams with their level
  * and members, and the product's configuration: statuses on fixed categories, the versioned workflow and topics
@@ -297,7 +319,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
  */
 @Module({
   // ConfigModule: the attachments' store choice, which the widget logos follow (ADR-0107 §21)
-  imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule, TicketStoreModule, EscalationStoreModule, ProductErasureModule, CannedResponseStoreModule, AutomationRuleStoreModule, WidgetAppearanceSettingsModule, IntegrationSettingsModule, ConfigModule.forFeature(attachmentsConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, AgentStoreModule, TicketStoreModule, EscalationStoreModule, ProductErasureModule, CannedResponseStoreModule, AutomationRuleStoreModule, WidgetAppearanceSettingsModule, IntegrationSettingsModule, ConfigModule.forFeature(attachmentsConfig)],
   providers: [
     { provide: PRODUCT_MODEL, useFactory: (models: TenantModels) => models.model<ProductDoc>('Product', ProductSchema), inject: [TENANT_MODELS] },
     { provide: TEAM_MODEL, useFactory: (models: TenantModels) => models.model<TeamDoc>('Team', TeamSchema), inject: [TENANT_MODELS] },
@@ -518,6 +540,13 @@ class ProductsHandlerRegistration implements OnModuleInit {
     ...PRODUCT_GROUP_PROVIDERS, // ADR-0116: the product groups, their repository and their administration
     ProductsEventRegistration,
     ProductsHandlerRegistration,
+    {
+      provide: FinishInformationRequestedRollout,
+      useFactory: (model: Model<StatusCatalogDoc>, tenants: TenantContext, ids: IdGenerator) =>
+        new FinishInformationRequestedRollout({ catalogs: new MongoInformationRequestedBackfill(new TenantScopedCollection(model, tenants), ids) }),
+      inject: [STATUS_CATALOG_MODEL, TENANT_CONTEXT, ID_GENERATOR],
+    },
+    ProductsTaskRegistration,
   ],
   exports: [
     ...CUSTOM_FIELD_EXPORTS,

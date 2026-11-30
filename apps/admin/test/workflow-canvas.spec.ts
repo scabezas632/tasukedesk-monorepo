@@ -342,7 +342,7 @@ test.describe('reading the workflow canvas (ADR-0099)', () => {
     await signIn(page, world.agent);
     await openEditor(page);
     await openCanvas(page);
-    expect(await labelFacts(page)).toEqual({ labels: 2, onStatus: 0, onLabel: 0 }); // only the two steps into Resuelto ask something
+    expect(await labelFacts(page)).toEqual({ labels: 3, onStatus: 0, onLabel: 0 }); // only the three steps into Resuelto ask something (ADR-0125 §4 adds one)
     await expect(modal(page).locator(`[data-edge-label="${id('Nuevo')}>${id('En progreso')}"]`)).toHaveCount(0);
     for (const name of ['Pendiente de comunicar', 'En revisión interna', 'Esperando cliente']) {
       const text = node(page, id(name)).locator('[data-part="status-name"]');

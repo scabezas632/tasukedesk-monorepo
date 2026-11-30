@@ -150,8 +150,10 @@ Mesa de ayuda            Tasuke Desk                       Equipo especialista
      │                        │                                   │ Tomar → IN_PROGRESS
      │ ◀── Alerta ─────────── │ ◀── Solicitar información ─────── │
      │ Pregunta al cliente    │ AWAITING_INFORMATION              │
+     │                        │ Ticket → "Información solicitada" │
      │ Responder a la         │                                   │
      │ derivación ──────────▶ │ ── IN_PROGRESS ─────────────────▶ │
+     │                        │ Ticket → "En revisión interna"    │
      │                        │ ◀── Resolver (nota) ───────────── │
      │ ◀── "Pendiente de      │ Ticket → "Pendiente de comunicar" │
      │      comunicar"        │                                   │
@@ -175,7 +177,12 @@ solo lectura, sin el correo ni el teléfono del cliente, y nunca le responde.
 **Solicitar información:** la derivación pasa a `AWAITING_INFORMATION` y el agente asignado al ticket recibe un aviso en la
 campana (`ESCALATION_INFORMATION_REQUESTED`; sin asignado no hay aviso, ADR-0056 §2). Si hace
 falta, la mesa de ayuda pregunta al cliente con `ReplyToCustomer`, como siempre; después contesta con «Responder a la
-derivación» (`ProvideEscalationInformation`) y la derivación vuelve a `IN_PROGRESS`. El estado del ticket no cambia.
+derivación» (`ProvideEscalationInformation`) y la derivación vuelve a `IN_PROGRESS`. Desde
+[ADR-0125](adr/0125-contexto-y-estado-en-las-solicitudes-internas.md) §3 el ticket se mueve por turnos: al pedirse la
+información pasa de «En revisión interna» a «Información solicitada» (rol `INFORMATION_REQUESTED`, categoría `OPEN`: el
+SLA corre) y, cuando ya no queda ningún elemento de la ventana que espere a la mesa de ayuda, vuelve a «En revisión
+interna». Solo se mueve desde el estado que puso el sistema: si un agente movió el ticket mientras tanto (por ejemplo, a
+«Esperando cliente»), no se toca.
 
 **Devolver:** con motivo; la derivación queda `RETURNED`, que es terminal, y si hace falta la mesa de ayuda crea otra.
 
@@ -196,11 +203,18 @@ En Slack, la mesa de ayuda agrega notas y responde a la derivación con los boto
 hilo del ticket del canal del producto, sin entrar a los canales de los equipos. En el panel, «Mis derivaciones» lista
 las derivaciones abiertas de sus tickets (asignados a ella o de todo su equipo), primero las que esperan información.
 
-**Varias derivaciones abiertas (ADR-0055 §5):** el ticket sigue en el estado con el rol `INTERNAL_REVIEW` mientras
-tenga al menos una abierta (`PENDING`, `IN_PROGRESS` o `AWAITING_INFORMATION`); cerrar una que no es la última no lo
-mueve. Al cerrarse la última pasa al estado con el rol `PENDING_COMMUNICATION` si alguna de esa ventana se resolvió, o
-al de rol `REOPEN` si todas se devolvieron. Son transiciones del sistema, como la reapertura: no usan aristas,
-condiciones ni validadores del flujo, y si la versión del flujo del ticket no tiene la transición el ticket se mueve
+**Varias derivaciones y solicitudes internas abiertas (ADR-0055 §5, ADR-0125 §2):** la ventana del ticket cuenta sus
+derivaciones abiertas (`PENDING`, `IN_PROGRESS` o `AWAITING_INFORMATION`) y sus dependencias abiertas (el ticket de la
+solicitud interna no está en `SOLVED`, `CLOSED` ni `DISCARDED`). Al abrirse el primer elemento, el ticket pasa al estado
+con el rol `INTERNAL_REVIEW` (o directo a `INFORMATION_REQUESTED` si ese elemento ya espera a la mesa de ayuda); abrir
+otro o cerrar uno que no es el último no lo mueve, salvo por el turno. Al cerrarse el último pasa al estado con el rol
+`PENDING_COMMUNICATION` si alguna derivación de esa ventana se resolvió o algún ticket dependiente terminó en `SOLVED` o
+`CLOSED`, o al de rol `REOPEN` si todas se devolvieron o se descartaron; el cierre aplica también desde «Información
+solicitada». El turno se recalcula sobre toda la ventana: con al menos un elemento que espera a la mesa de ayuda (una
+derivación en `AWAITING_INFORMATION` o un ticket dependiente en `WAITING_CUSTOMER`), «Información solicitada»; sin
+ninguno, «En revisión interna». El aviso al cliente de ADR-0053 solo lo abre una derivación, nunca una solicitud interna.
+Son transiciones del sistema, como la reapertura: no salen de `SOLVED`, `CLOSED` ni `DISCARDED`, nunca llevan a
+`SOLVED`, no usan aristas, condiciones ni validadores del flujo, y si la versión del flujo del ticket no tiene la transición el ticket se mueve
 igual y queda un aviso en el log con ids solamente. El cliente sigue viendo «En curso» todo el tiempo (ADR-0053 §7,
 ADR-0043).
 

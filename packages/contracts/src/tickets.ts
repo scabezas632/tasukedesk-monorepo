@@ -920,10 +920,10 @@ export const listTicketsQuerySchema = z.strictObject({
    */
   slaAtRisk: z.enum(['true', 'false']).optional(),
   /**
-   * ADR-0074 §1: only the tickets in the status that holds this sync role in their product, found by role and never by name (`PENDING_COMMUNICATION`: «Pendientes de comunicar»).
-   * Optional: a client that does not send it lists as before.
+   * ADR-0074 §1: only the tickets in the status that holds this sync role in their product, found by role and never by name (`PENDING_COMMUNICATION`: «Pendientes de comunicar»;
+   * `INFORMATION_REQUESTED`, ADR-0125 §4: «Información solicitada»). Optional: a client that does not send it lists as before.
    */
-  syncRole: z.enum(['INTERNAL_REVIEW', 'PENDING_COMMUNICATION', 'REOPEN']).optional(),
+  syncRole: z.enum(['INTERNAL_REVIEW', 'PENDING_COMMUNICATION', 'REOPEN', 'INFORMATION_REQUESTED']).optional(),
   /**
    * ADR-0118 §10, Q9: the tickets whose custom field values match EVERY clause (`customFieldFilterClause`), on fields of `productId`, which is then required (422
    * `CUSTOM_FIELD_FILTER_NEEDS_PRODUCT`), except when every clause names an organization field (ADR-0120 §8): then it applies over every product the agent sees. A field

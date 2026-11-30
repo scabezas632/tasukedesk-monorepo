@@ -7,7 +7,7 @@ import { specialistOf } from './support/specialist';
 import { changeStatusFromMenu } from './support/ticket-menu';
 
 /** The statuses a product starts with, in the order of the board: by category in the order a ticket travels, by name inside one (ADR-0064 §2). */
-const BOARD_ORDER = ['Nuevo', 'En progreso', 'Pendiente de comunicar', 'Esperando cliente', 'En revisión interna', 'Resuelto', 'Cerrado'];
+const BOARD_ORDER = ['Nuevo', 'En progreso', 'Información solicitada', 'Pendiente de comunicar', 'Esperando cliente', 'En revisión interna', 'Resuelto', 'Cerrado'];
 
 const toggle = (page: Page, layout: 'table' | 'kanban'): Locator => page.locator(`[data-layout="${layout}"]`);
 const columns = (page: Page): Locator => page.locator('section[data-status-id]');

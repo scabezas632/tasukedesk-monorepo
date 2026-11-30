@@ -11,3 +11,13 @@ GET /v1/agents added the new `VIEWER` enum value to the `items/items/memberships
 GET /v1/agents/{id} added the new `VIEWER` enum value to the `memberships/items/role` response property for the response status `200`
 GET /v1/me added the new `VIEWER` enum value to the `oneOf[#/components/schemas/AgentMe]/memberships/items/role` response property for the response status `200`
 GET /v1/products/{productId}/satisfaction-survey added the new `VIEWER` enum value to the `reportMinimumRole` response property for the response status `200`
+# ADR-0104: content an MCP client may receive. The OAuth transaction's scopes gain mcp:conversation, mcp:internal-notes,
+# mcp:escalation-dialogue and mcp:ticket-data. ADR-0124: Linear issue comments. A message author may be the INTEGRATION
+# actor, and the activity entries' actor gains that variant, so oasdiff reports every activity entry as a new oneOf
+# subschema. Accepted by the product owner on 2026-11-30.
+GET /v1/oauth/transactions/{transaction} added the new `mcp:conversation` enum value to the `scopes/items/` response property for the response status `200`
+GET /v1/oauth/transactions/{transaction} added the new `mcp:escalation-dialogue` enum value to the `scopes/items/` response property for the response status `200`
+GET /v1/oauth/transactions/{transaction} added the new `mcp:internal-notes` enum value to the `scopes/items/` response property for the response status `200`
+GET /v1/oauth/transactions/{transaction} added the new `mcp:ticket-data` enum value to the `scopes/items/` response property for the response status `200`
+GET /v1/tickets/{id} added the new `INTEGRATION` enum value to the `oneOf[#/components/schemas/AgentTicketView]/messages/items/author/oneOf[subschema #1]/type` response property for the response status `200`
+GET /v1/tickets/{id}/activity added `subschema #1, subschema #2, subschema #3, subschema #4, subschema #5, subschema #6, subschema #7, subschema #8, subschema #9, subschema #10, subschema #11, subschema #12, subschema #13, subschema #14, subschema #15, subschema #16, subschema #17, subschema #18, subschema #19, subschema #20, subschema #21, subschema #22, subschema #23, subschema #24, subschema #25, subschema #26, subschema #27, subschema #28, subschema #29, subschema #30, subschema #31, subschema #32, subschema #33, subschema #34, subschema #35, subschema #36, subschema #37, subschema #38, subschema #39, subschema #40, subschema #41, subschema #42, subschema #43, subschema #44` to the `items/items/` response property `oneOf` list for the response status `200`

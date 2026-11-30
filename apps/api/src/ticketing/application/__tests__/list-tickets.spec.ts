@@ -275,6 +275,16 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       expect(expectOk(await run(supervisor, { syncRole: 'PENDING_COMMUNICATION' })).items.map((i) => i.id)).toEqual([pending]); // never wider than the scope
     });
 
+    // ADR-0125 §4: «Información solicitada», another team asked the help desk something.
+    it('lists the tickets in the holder of the INFORMATION_REQUESTED role', async () => {
+      const ASKED = '00000000-0000-7000-8000-0000000000d5';
+      statuses.setEscalationSync(PRODUCT, REVIEW, PENDING);
+      statuses.setInformationRequested(PRODUCT, ASKED);
+      const asked = await seed(pendingIn(ASKED));
+      await seed(pendingIn(PENDING));
+      expect(expectOk(await run(supervisor, { syncRole: 'INFORMATION_REQUESTED' })).items.map((i) => i.id)).toEqual([asked]);
+    });
+
     it('lists nothing for a product with no holder of the role', async () => {
       await seed(pendingIn(PENDING));
       expect(expectOk(await run(supervisor, { syncRole: 'PENDING_COMMUNICATION' })).items).toEqual([]);

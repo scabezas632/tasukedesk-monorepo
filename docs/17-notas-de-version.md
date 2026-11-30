@@ -12,6 +12,202 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.14.0 — 2026-11-30
+
+Publicada desde la etiqueta `v0.14.0` (commit `883c01fa`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
+La organización define campos personalizados comunes que cada producto adopta, con el mismo id en todos, y puede pasar
+o unificar los campos que ya existían. El rol de producto «Lector» da acceso de solo lectura a los tickets de un
+producto. Los asistentes de IA pueden leer, con permiso de la organización y del producto, la conversación, las notas
+internas, el diálogo de las derivaciones y los datos del ticket. Cada producto puede vincularse a un equipo de Linear,
+con issues, comentarios y estados sincronizados. El widget suma «Capturar pantalla» y «Grabar pantalla», y webm y mp4
+pasan a ser adjuntos permitidos. Tres migraciones por organización, variables nuevas solo para Linear y sin cambios en
+el chart; en Kubernetes se actualiza sin que convivan las dos versiones.
+
+### Qué trae
+
+- **Campos de la organización** ([ADR-0120](adr/0120-catalogo-de-campos-de-la-organizacion.md)):
+  - la página nueva «Campos de la organización», del administrador de la organización, define campos (clave, tipo,
+    nombre, forma de llenarse y opciones fijas) una sola vez, con un tope de 30 activos, y muestra en qué productos se
+    usa cada uno;
+  - cada producto adopta los que necesita desde «Formulario» («Agregar un campo de la organización») y deja de usarlos
+    cuando quiere. El campo adoptado tiene el mismo id en todos los productos, lleva la marca «De la organización» con
+    lo compartido en solo lectura, y el producto sigue decidiendo el orden, las reglas por tema, las condiciones, si el
+    cliente lo ve y si se comparte con integraciones. Cuenta en los 20 campos activos del producto;
+  - **Promover:** un campo existente de un producto pasa a la organización con el mismo id, sin tocar sus tickets,
+    reglas ni automatizaciones;
+  - **Unificar:** el campo propio de otro producto con la misma clave se une a uno de la organización con una tarea de
+    fondo que reescribe, por lotes, los valores de los tickets, las reglas por tema, las condiciones y las
+    automatizaciones del producto. La página muestra el avance; una unificación que ya no se puede hacer termina como
+    fallida, dice por qué y se puede volver a intentar. Mientras corre, el campo del producto queda de solo lectura;
+  - la bandeja filtra y muestra columnas por un campo de la organización sin elegir producto, sobre los tickets que el
+    agente ya ve;
+  - **API:** las rutas `/v1/organization/custom-fields/**` (con la promoción y las unificaciones) y la adopción en el
+    catálogo del producto, que suma `scope` (`PRODUCT` u `ORGANIZATION`) en cada campo. `GET /v1/me/form`, los claims
+    `tasuke_fields` y `tasuke_context` y el widget no cambian. Eventos nuevos:
+    `products.organization-custom-field-added`, `-changed`, `-archived`, `-restored` y `-promoted`, `products.custom-field-adopted` y
+    `products.organization-custom-field-unification-started`, `-completed` y `-failed`.
+- **Rol «Lector»** ([ADR-0121](adr/0121-rol-lector.md)):
+  - un rol de producto nuevo, `VIEWER`, por debajo de `AGENT`, que da y quita el administrador de la organización. Lee
+    todos los tickets del producto, su conversación con las notas internas, el historial, los campos, las etiquetas y
+    los adjuntos, y nunca escribe: no responde, no toma ni asigna, no deriva, no cambia estado ni datos, no divide ni
+    mueve, no trabaja el triaje y no usa respuestas rápidas;
+  - nunca pertenece a un equipo, así que no lee las derivaciones ni ve el correo ni el teléfono del contacto. Bajar a
+    alguien a Lector lo saca de los equipos del producto y libera sus tickets y derivaciones;
+  - el panel muestra la bandeja y el ticket en solo lectura. El informe de satisfacción puede abrirse al Lector con
+    `reportMinimumRole: VIEWER`; el valor por defecto sigue siendo `PRODUCT_ADMIN`;
+  - en Slack, el Inicio del Lector lista los tickets abiertos de sus productos y los botones de trabajo responden un
+    texto fijo de solo lectura. En los asistentes de IA es un agente más;
+  - **API:** la vista del ticket suma la marca `readOnlyAccess` y el directorio de agentes del producto suma
+    `assignable`, que usan los selectores de asignado del panel.
+- **Búsqueda por empresa y correo en los asistentes de IA** ([ADR-0121](adr/0121-rol-lector.md) §6): `search_tickets`
+  filtra por empresa (id o nombre exacto) y por el correo exacto del contacto, para todos los agentes. El correo nunca
+  se devuelve ni se registra, y uno sin contacto responde igual que uno sin tickets visibles.
+- **Contenido de los tickets en los asistentes de IA**
+  ([ADR-0104](adr/0104-contenido-de-los-tickets-en-los-clientes-mcp.md)):
+  - cuatro tipos de contenido, cada uno con dos llaves apagadas por defecto: el permiso de cada asistente, en
+    «Asistentes de IA» (del administrador de la organización), y el interruptor de cada producto. Los tipos son la
+    conversación pública, las notas internas, el diálogo de las derivaciones y los datos del ticket (etiquetas y campos
+    compartidos con integraciones). El administrador de la organización enciende los interruptores de cualquier producto
+    y puede permitir que lo haga el administrador de cada producto. Cada permiso muestra su aviso de tercero;
+  - herramientas nuevas: `get_ticket_conversation` (los 20 mensajes más recientes), `get_escalation_dialogue` y
+    `list_ticket_fields`. `get_ticket` suma hasta 10 tickets relacionados y, con su permiso, los datos del ticket;
+    `search_tickets` busca por texto (los mensajes públicos solo con la conversación permitida, nunca las notas ni el
+    diálogo) y filtra por etiquetas y campos;
+  - el correo exacto del cliente se reemplaza siempre y el contenido de los adjuntos nunca sale;
+  - **API:** los alcances OAuth `mcp:conversation`, `mcp:internal-notes`, `mcp:escalation-dialogue` y `mcp:ticket-data`,
+    que el desafío `401` y el `403 insufficient_scope` nombran. Eventos nuevos: `products.mcp-content-configured` e
+    `installation.mcp-content-delegation-configured`;
+  - para la versión alojada, [07](07-requisitos-no-funcionales.md) suma el registro de terceros que procesan datos.
+- **Sincronización de tickets con Linear** ([ADR-0124](adr/0124-sincronizacion-de-tickets-con-linear.md),
+  [ADR-0126](adr/0126-actor-de-integracion.md)):
+  - el administrador de la organización conecta su workspace de Linear con OAuth en la página «Linear». Un workspace se
+    conecta a una sola organización (`LINEAR_WORKSPACE_TAKEN`);
+  - el administrador de cada producto elige un equipo y, opcionalmente, un proyecto en la página «Linear» del producto
+    (pestañas «Sincronización» y «Estados»), qué es un comentario de Linear (nota interna, por defecto, o respuesta
+    pública) y los interruptores de mensajes públicos y de notas internas, apagados por defecto;
+  - cada ticket nuevo de un producto vinculado crea un issue con el número, el asunto, el nombre del solicitante (nunca
+    su correo ni su teléfono) y el enlace al ticket. Para un ticket anterior, la acción «Crear issue en Linear» del
+    panel; el ticket muestra su issue;
+  - los comentarios de Linear entran al ticket con el agente mapeado por su correo; una respuesta pública pasa por
+    `ReplyToCustomer` y, si el autor no es de la mesa de ayuda dueña, entra como nota interna. Un autor sin mapear se
+    rechaza con un comentario en el issue. Los mensajes del ticket salen como comentarios según los interruptores, con
+    los nombres de los adjuntos, nunca los archivos. Solo se sincroniza la creación de un comentario;
+  - los estados se sincronizan en los dos sentidos con la tabla del producto. Si una regla de Tasuke impide el cambio,
+    el ticket no cambia y queda una nota interna. Un cambio de una automatización de Linear lo aplica el actor nuevo
+    `INTEGRATION`, que el historial, la conversación y Slack muestran como «Linear»;
+  - al mover un ticket a otro producto, el issue deja de sincronizarse con un último comentario, y el ticket nuevo
+    muestra el anterior como «Issue anterior»;
+  - webhooks firmados (`Linear-Signature`), con inbox idempotente; los cambios propios de Tasuke se ignoran al volver;
+  - **API:** las rutas `/v1/integrations/linear/**` (conexión, equipos, productos vinculados y
+    `POST /v1/integrations/linear/webhooks`), `/v1/products/{productId}/linear` y
+    `/v1/tickets/{ticketId}/linear-issue`. Eventos nuevos `linear.*`.
+- **Captura y grabación de pantalla en el widget**
+  ([ADR-0122](adr/0122-captura-de-pantalla-desde-el-widget.md),
+  [ADR-0123](adr/0123-grabacion-de-pantalla-desde-el-widget.md)):
+  - el selector de adjuntos pasa a ser una fila de botones de ícono con tooltip: «Adjuntar archivos», «Capturar
+    pantalla» y «Grabar pantalla», con el micrófono «Incluir mi voz», apagado por defecto. Las capturas y grabaciones
+    usan la API del navegador, que pide permiso; no aparecen en iOS ni Android;
+  - la captura oculta el panel del launcher mientras toma la imagen y agrega un PNG al borrador. La grabación dura como
+    máximo 60 segundos, a 720p, y agrega un clip webm o mp4 que el cliente puede reproducir y quitar antes de enviar;
+  - **Adjuntos de video:** `webm` y `mp4` (también `m4v`) pasan a la lista de tipos permitidos en todos los canales,
+    con los mismos límites. El panel y el widget los reproducen en la conversación.
+- **Correcciones:** en el widget, los tooltips del selector de adjuntos quedan dentro de un panel angosto.
+
+### Cambios que rompen
+
+- **Cambios aceptados en `/v1`**, listados en `.github/oasdiff/accepted-breaks-v0.13.0.txt` (ADR-0016). Un cliente
+  tiene que tolerar valores que no conoce:
+  - **El rol `VIEWER`** ([ADR-0121](adr/0121-rol-lector.md), aceptado el 2026-11-25) puede llegar en el rol de las
+    membresías de `GET /v1/agents`, `GET /v1/agents/{id}` y `GET /v1/me`, y en `reportMinimumRole` de
+    `GET /v1/products/{productId}/satisfaction-survey`.
+  - **Los alcances `mcp:conversation`, `mcp:internal-notes`, `mcp:escalation-dialogue` y `mcp:ticket-data`**
+    ([ADR-0104](adr/0104-contenido-de-los-tickets-en-los-clientes-mcp.md), aceptados el 2026-11-30) pueden llegar en
+    `scopes` de `GET /v1/oauth/transactions/{transaction}`.
+  - **El actor `INTEGRATION`** ([ADR-0124](adr/0124-sincronizacion-de-tickets-con-linear.md),
+    [ADR-0126](adr/0126-actor-de-integracion.md), aceptado el 2026-11-30) puede ser el tipo del autor de un mensaje en
+    `GET /v1/tickets/{id}`. En `GET /v1/tickets/{id}/activity` el actor de cada entrada suma esa variante, así que
+    oasdiff informa cada entrada como un `oneOf` nuevo.
+- **Despliegue sin convivencia de versiones:** ver «Actualizar desde 0.13.0».
+
+### Actualizar desde 0.13.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin cambios en el chart. Respaldar antes.
+
+- **Tres migraciones,** hacia adelante e idempotentes, en cada base de organización:
+  - `2026-11-23-001-organization-custom-field-catalogs` crea la colección `organization_custom_field_catalogs`. No
+    cambia datos;
+  - `2026-11-24-001-custom-field-unifications` crea las colecciones `custom_field_unifications` (con los índices
+    `custom_field_unifications_by_target` y `custom_field_unifications_running_by_field`, único entre las que corren) y
+    `custom_field_merges`. No cambia datos;
+  - `2026-11-26-001-message-product-id` copia en cada mensaje el producto de su ticket (`productId`), por páginas de
+    500, y deja en cada organización la tarea `ticketing.restamp-message-products`, que corre cada hora durante un día
+    para los mensajes que haya escrito una réplica de la versión anterior. Mientras corre, la búsqueda de los asistentes
+    de IA no encuentra por el texto de esos mensajes; la del panel no cambia.
+
+  Con `MIGRATIONS_AUTO_RUN=true` (lo predeterminado) la API las aplica al arrancar; con `false`, correr `migrate`
+  primero.
+- **Atlas Search:** `messages_search` suma el producto y la visibilidad como filtros. Una organización con Atlas Search
+  elegido ve «Hay una versión nueva del índice de búsqueda» y busca con los índices de texto hasta que alguien pulsa
+  **Reintentar** ([Diagnóstico y límites](14-operacion/05-diagnostico-y-limites.md)).
+- **Colecciones nuevas:** además de las de las migraciones, la integración con Linear guarda sus datos en colecciones
+  propias (`linear_connections`, `linear_connection_attempts`, `linear_workspace_tenants`, `linear_product_links`,
+  `linear_ticket_issues`, `linear_comment_links`, `linear_comment_refusals`, `linear_issue_state_changes` y
+  `linear_webhook_deliveries`), sin cambiar la forma de los tickets. Los campos nuevos de los productos (`mcpContent`),
+  de los permisos de los asistentes y de los catálogos (`scope`) son opcionales: un documento sin ellos se lee como
+  hasta hoy, apagado.
+- **Linear (opcional):** para usarla, registrar una aplicación OAuth en Linear y definir en la API
+  `LINEAR_OAUTH_CLIENT_ID` y `LINEAR_OAUTH_CLIENT_SECRET` (los dos o ninguno), `LINEAR_OAUTH_REDIRECT_URI` (sin ella, en
+  el modo de una organización se usa `<PUBLIC_URL>/integrations/linear/callback`; en la versión alojada es obligatoria)
+  y `LINEAR_WEBHOOK_SECRET`, el secreto de firma del webhook de la aplicación, que apunta a
+  `<api-url>/v1/integrations/linear/webhooks`. Sin la aplicación, las rutas de Linear responden `LINEAR_NOT_CONFIGURED`;
+  sin el secreto, el webhook responde 404 y nada entra desde Linear. `doctor` informa `linearClient` y
+  `linearWebhooks`. Las variables `LINEAR_OAUTH_*_URL` y `LINEAR_API_URL` son solo para pruebas. El chart no tiene
+  valores propios para Linear: los secretos van en `api.existingSecret` y lo demás en `api.extraEnv`.
+- **Kubernetes: actualizar la API sin que convivan las dos versiones,** con los pasos de
+  [«Actualizar desde 0.8.2»](#actualizar-desde-082): escalar la API a cero
+  (`kubectl scale deployment -n tasuke -l app.kubernetes.io/component=api --replicas=0`) y luego `helm upgrade` con
+  `--set api.strategy.type=Recreate --set api.strategy.rollingUpdate=null`. Una réplica de 0.13.0 no conoce los eventos
+  y las tareas nuevos (`products.organization-custom-field-*`, `products.custom-field-adopted`,
+  `products.unify-custom-field`, `products.mcp-content-configured`, `installation.mcp-content-delegation-configured`,
+  `linear.*` y `ticketing.restamp-message-products`) y los deja en `failed`. Después, comprobar que
+  `tasuke_outbox_failed_events` y `tasuke_scheduler_failed_tasks` no subieron.
+- **Asistentes de IA:** no sale contenido nuevo hasta que la organización da el permiso a un asistente y el producto
+  enciende el tipo.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.14.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). Los botones de captura y grabación llegan con ese archivo.
+- **Desde 0.12.0 o antes:** vale además lo de [«Actualizar desde 0.12.0»](#actualizar-desde-0120).
+- **Volver a 0.13.0:** por las migraciones, 0.13.0 se niega a arrancar (`MigrationDowngradeError`); lo indicado es
+  restaurar el respaldo. No usar `MIGRATIONS_ALLOW_DOWNGRADE=true`: 0.13.0 no conoce el rol `VIEWER`, los campos de la
+  organización, el actor `INTEGRATION` ni los adjuntos de video.
+
+### Limitaciones conocidas (0.14.0)
+
+- El panel no tiene una bandeja de todos los productos: el filtro sin producto por un campo de la organización está en
+  la API. Sigue sin haber analítica por campo personalizado.
+- Lector: el Inicio de Slack muestra a lo sumo 3 productos y solo las categorías abiertas; «Asignadas a mí» sigue
+  visible en su bandeja, siempre vacía; una regla de automatización no lo acepta como agente avisado, y el rol mínimo
+  del informe de tiempo en estado no admite `VIEWER`.
+- Linear: solo se sincroniza la creación de los comentarios, no sus ediciones ni borrados. Un cambio hecho en Linear
+  por una persona sin cuenta de agente no se aplica. Vincular una derivación con un issue queda para otro ADR.
+- La captura y la grabación no están en iOS ni Android. Una grabación dura a lo sumo un minuto, y una instalación no
+  puede quitar webm y mp4 de los tipos permitidos.
+- La búsqueda de los asistentes de IA nunca busca en las notas internas ni en el diálogo de las derivaciones.
+- [ADR-0125](adr/0125-contexto-y-estado-en-las-solicitudes-internas.md) (contexto copiado en las solicitudes internas
+  y estado «Información solicitada») está aceptado, sin construir.
+- Siguen las [limitaciones de 0.13.0](#limitaciones-conocidas-0130).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.14.0` (`sha256:dea630f98d2a4df9b948fb3d0fa81272b5da7e3697a32e12d25c14ecccc45142`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.14.0` (`sha256:aab840c85e5e11388b930ada46f9755b56fd9cd1f24f59c192583c8e2fd5af8f`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.14.0` (`sha256:8e59af717d06332ab2f84df2a314d0c10e18463e360f6ca727852e4b09a2660b`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.14.0` |
+
 ## 0.13.0 — 2026-11-21
 
 Publicada desde la etiqueta `v0.13.0` (commit `433b8b1c`). Las referencias de las imágenes y del chart están en

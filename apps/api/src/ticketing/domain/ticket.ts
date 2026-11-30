@@ -132,6 +132,17 @@ export interface TicketSnapshot {
    * opened without them (e-mail, an import, a move or a split in this phase) and for one stored before ADR-0118.
    */
   customFields: TicketCustomFieldValue[];
+  /**
+   * ADR-0125 §2: the escalation window of the ticket as ticketing tracks it, open while any escalation of the ticket or any dependency it opened (ADR-0110 §3) is open,
+   * with what the window must remember when its last item closes. Absent (or `null`) while none is tracked, and on a ticket stored before ADR-0125 (no migration: a
+   * window open at the deploy is learnt at its next change). Flags only.
+   */
+  escalationWindow?: TicketEscalationWindow | null;
+}
+
+/** ADR-0125 §2: an open escalation window. `anyResolved`: an escalation of the window was resolved, or a dependency of it ended SOLVED or CLOSED. */
+export interface TicketEscalationWindow {
+  readonly anyResolved: boolean;
 }
 
 /** ADR-0116 §8: the group and the alias a ticket entered through, with the label it stored; the three always together. */
@@ -1226,6 +1237,24 @@ export class Ticket extends AggregateRoot<string> {
     return Ok(true);
   }
 
+  /** ADR-0125 §2: the escalation window the ticket tracks, `null` when none is. */
+  get escalationWindow(): TicketEscalationWindow | null {
+    return this.state.escalationWindow ?? null;
+  }
+
+  /**
+   * ADR-0125 §2: the escalation window stays (or becomes) open, remembering whether an item of it ended resolved (`resolved`: the item that just closed did). Once
+   * remembered it stays until the window closes. Ticketing's memory only: no event, and the status is the use case's (`moveForEscalations`).
+   */
+  keepEscalationWindowOpen(resolved: boolean): void {
+    this.state = { ...this.state, escalationWindow: { anyResolved: (this.state.escalationWindow?.anyResolved ?? false) || resolved } };
+  }
+
+  /** ADR-0125 §2: the last item of the escalation window closed: nothing of it is remembered. */
+  closeEscalationWindow(): void {
+    this.state = { ...this.state, escalationWindow: null };
+  }
+
   /**
    * ADR-0053 §4, ADR-0085 §1 («una derivación se creó»): the ticket went from no open escalation to at least one, opened by the escalation `windowKey`. Announced
    * once per window, whether or not the ticket moved, so that the rules of that event run once per window of each ticket. A ticket without a product has none.
@@ -1612,6 +1641,8 @@ function copy(snapshot: TicketSnapshot): TicketSnapshot {
     aliasLabel: snapshot.aliasLabel ?? null,
     systemContext: copySystemContext(snapshot.systemContext ?? null), // a snapshot of before ADR-0118 has none
     customFields: copyCustomFieldValues(snapshot.customFields ?? []), // nor custom field values
+    // ADR-0125 §2: present only while a window is tracked, so a snapshot without one reads as before (the store writes `null` to close it).
+    ...(snapshot.escalationWindow === undefined || snapshot.escalationWindow === null ? {} : { escalationWindow: { ...snapshot.escalationWindow } }),
   };
 }
 

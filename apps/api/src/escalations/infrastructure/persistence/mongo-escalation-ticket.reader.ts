@@ -8,7 +8,7 @@ import type { EscalationGroup, EscalationGroupReader } from '../../../ticketing/
 import type { EscalatedTeamsReader } from '../../../ticketing/application/ports/escalated-teams.reader.js';
 import type { EscalatedTicketsCustomer, EscalatedTicketsReader } from '../../../ticketing/application/ports/escalated-tickets.reader.js';
 import type { OpenEscalationsReader } from '../../../ticketing/application/ports/open-escalations.reader.js';
-import { OPEN_ESCALATION_STATES } from '../../domain/escalation.js';
+import { EscalationState, OPEN_ESCALATION_STATES } from '../../domain/escalation.js';
 import type { EscalationDoc } from './escalation.schema.js';
 
 const OPEN = { $in: [...OPEN_ESCALATION_STATES] };
@@ -34,6 +34,13 @@ export class MongoEscalationTicketReader implements OpenEscalationsReader, Escal
     const doc = await this.escalations.findOne({ ticketIds: toBinary(id), state: OPEN }, { projection: { windows: 1 } });
     const link = doc?.windows.find((window) => fromBinary(window.ticketId) === id);
     return link === undefined ? null : fromBinary(link.windowKey);
+  }
+
+  /** ADR-0125 §3: whether an escalation of the ticket asked its help desk and waits for the answer. */
+  async hasEscalationAwaitingInformation(ticketId: string): Promise<boolean> {
+    const id = canonicalUuid(ticketId);
+    if (id === undefined) return false;
+    return (await this.escalations.findOne({ ticketIds: toBinary(id), state: EscalationState.AWAITING_INFORMATION }, { projection: { _id: 1 } })) !== null;
   }
 
   /** ADR-0076 §3: the tickets the escalation links now, in the order they were linked (the origin ticket first), whatever its state. */

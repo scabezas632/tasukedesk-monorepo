@@ -246,6 +246,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: [],
     reason: 'Gives every message stored before ADR-0104 §6 the product of its ticket, in every organization location: a message takes it only from a ticket of its own tenant, each document by its own id.',
   },
+  {
+    file: 'shared/infrastructure/migrations/scripts/2026-11-30-001-information-requested-status.ts',
+    classes: [],
+    reason: 'Gives every status catalog the INFORMATION_REQUESTED status (ADR-0125 section 5), each catalog by its own id at its own version, and schedules the post-rollout step once per organization of the location, keyed by its tenant.',
+  },
   // The install diagnosis (`doctor` role, docs/14) runs outside any tenant, on whole databases, and writes nothing but its own probes, which it deletes.
   {
     file: 'doctor/mongo-doctor-database.ts',

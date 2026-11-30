@@ -45,7 +45,7 @@ describe('what the products context offers ticketing', () => {
     topics = new InMemoryTopicTreeRepository();
   });
 
-  /** A product as `CreateProduct` leaves it (seven statuses, workflow version 1), with its level-1 team unless told otherwise. */
+  /** A product as `CreateProduct` leaves it (eight statuses, workflow version 1), with its level-1 team unless told otherwise. */
   const seedProduct = async (options: { helpDesk?: boolean; active?: boolean; prefix?: string; catalog?: boolean; workflow?: boolean } = {}) => {
     const created = expectOk(Product.create({ name: 'iBuilder', prefix: options.prefix ?? 'IBU', timeZone: 'America/Santiago' }, ctx()));
     const product = options.active === false ? Product.fromSnapshot({ ...created.toSnapshot(), active: false }) : created;
@@ -235,12 +235,23 @@ describe('what the products context offers ticketing', () => {
       expect((await directory.pendingCommunicationStatusOf(productId)).unwrap()).toEqual({ statusId: ids.PENDING_COMMUNICATION, statusCategory: 'OPEN' });
     });
 
+    // ADR-0125 §4: the turn of an escalation or internal request that waits for the help desk.
+    it('answers the holder of the INFORMATION_REQUESTED role with its category, whatever it is called', async () => {
+      const { productId, ids } = await seedProduct();
+      const stored = (await catalogs.findByProduct(productId)).unwrap();
+      expectOk(stored.renameStatus(ids.INFORMATION_REQUESTED, 'Te preguntaron', ctx()));
+      expectOk(await catalogs.save(stored));
+      const directory = new ProductsStatusDirectory(catalogs);
+      expect((await directory.informationRequestedStatusOf(productId.toUpperCase())).unwrap()).toEqual({ statusId: ids.INFORMATION_REQUESTED, statusCategory: 'OPEN' });
+    });
+
     it('answers None for a product without statuses, an unknown one and ids that are not ids', async () => {
       const bare = await seedProduct({ prefix: 'BAR', catalog: false });
       const directory = new ProductsStatusDirectory(catalogs);
       for (const productId of [bare.productId, GHOST, 'not-a-uuid']) {
         expect((await directory.internalReviewStatusOf(productId)).isNone()).toBe(true);
         expect((await directory.pendingCommunicationStatusOf(productId)).isNone()).toBe(true);
+        expect((await directory.informationRequestedStatusOf(productId)).isNone()).toBe(true);
       }
     });
   });

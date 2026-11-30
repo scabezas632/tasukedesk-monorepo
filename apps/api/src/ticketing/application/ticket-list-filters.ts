@@ -26,7 +26,7 @@ const TOPIC_SCOPES: ReadonlySet<string> = new Set(['topic', 'subtree']);
  * ADR-0074 §1: the sync roles a list filters by (ADR-0020, ADR-0055 §5), each found in a product by role and never by name. Ticketing knows them by these words only:
  * the catalog is the products context's. A closed set: the HTTP contract refuses any other word before it reaches the use case.
  */
-export const LIST_SYNC_ROLES = ['INTERNAL_REVIEW', 'PENDING_COMMUNICATION', 'REOPEN'] as const;
+export const LIST_SYNC_ROLES = ['INTERNAL_REVIEW', 'PENDING_COMMUNICATION', 'REOPEN', 'INFORMATION_REQUESTED'] as const;
 export type ListSyncRole = (typeof LIST_SYNC_ROLES)[number];
 /** The most distinct values one filter of the list takes: a few teams, topics or agents to combine, never a way around paging. */
 export const MAX_FILTER_VALUES = 20;
@@ -193,6 +193,8 @@ export class TicketListFilters {
           return this.statuses.internalReviewStatusOf(productId);
         case 'REOPEN':
           return this.statuses.reopenStatusOf(productId);
+        case 'INFORMATION_REQUESTED':
+          return this.statuses.informationRequestedStatusOf(productId);
         default: {
           const unknown: never = role;
           throw new Error(`Unknown sync role: ${String(unknown)}`);

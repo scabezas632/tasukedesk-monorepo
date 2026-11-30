@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { FakeOpenEscalationsReader, FakeStatusDirectory, FakeWorkflowDirectory, slaKeeper } from '../../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryTicketDependencyRepository } from '../../../../../test/in-memory/in-memory-ticket-dependency.repository.js';
 import { InMemoryTicketRepository } from '../../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -11,6 +13,7 @@ import { PermanentHandlerError } from '../../../../shared/application/permanent-
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../../../shared/kernel/result.js';
+import { EscalationWindow } from '../../../application/escalation-window.js';
 import { TrackTicketDependency } from '../../../application/track-ticket-dependency.js';
 import { Ticket } from '../../../domain/ticket.js';
 import { TicketDependency } from '../../../domain/ticket-dependency.js';
@@ -53,15 +56,28 @@ describe('TicketDependencyLifecycleHandler (ADR-0110 §3: a dependency follows i
     handler = new TicketDependencyLifecycleHandler({ execute } as unknown as TrackTicketDependency);
   });
 
-  it('has a stable inbox name and listens to the moves, reopenings, discards and restores of a ticket', () => {
+  it('has a stable inbox name and listens to the moves, reopenings, discards and restores of a ticket, and to the opening of an internal request', () => {
     expect(handler.consumer).toBe('ticketing-dependency-lifecycle');
-    expect(handler.eventTypes).toEqual(['ticketing.ticket-status-changed', 'ticketing.ticket-reopened', 'ticketing.ticket-discarded', 'ticketing.ticket-restored']);
+    expect(handler.eventTypes).toEqual(['ticketing.ticket-status-changed', 'ticketing.ticket-reopened', 'ticketing.ticket-discarded', 'ticketing.ticket-restored', 'ticketing.internal-request-opened']);
+  });
+
+  it('tracks the dependent ticket of an internal request that opened (ADR-0125 §2: its dependency opens the window of the origin ticket)', async () => {
+    await handler.handle(envelope('ticketing.internal-request-opened', { originTicketId: ORIGIN, originProductId: PRODUCT, dependentTicketId: TICKET, dependentProductId: TI }));
+    expect(execute).toHaveBeenCalledWith({
+      actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'ticket-dependency-lifecycle' },
+      dependentTicketId: TICKET,
+      occurredAt: AT,
+      correlationId: 'corr',
+      causationId: EVENT,
+    });
   });
 
   it.each<[string, Record<string, unknown>]>([
     ['ticketing.ticket-status-changed', moved('OPEN', 'SOLVED')],
     ['ticketing.ticket-status-changed', moved('OPEN', 'CLOSED')],
     ['ticketing.ticket-status-changed', moved('SOLVED', 'OPEN')],
+    ['ticketing.ticket-status-changed', moved('OPEN', 'WAITING_CUSTOMER')],
+    ['ticketing.ticket-status-changed', moved('WAITING_CUSTOMER', 'OPEN')],
     ['ticketing.ticket-reopened', { ...moved('SOLVED', 'OPEN'), messageId: EVENT, resolutionCycle: 1 }],
     ['ticketing.ticket-discarded', { ticketId: TICKET, productId: TI, reason: 'SPAM', previousStatusId: OPEN_STATUS }],
     ['ticketing.ticket-restored', { ticketId: TICKET, productId: TI, statusId: OPEN_STATUS, workflowVersion: 1 }],
@@ -76,8 +92,9 @@ describe('TicketDependencyLifecycleHandler (ADR-0110 §3: a dependency follows i
     });
   });
 
-  it('ignores a move that neither enters nor leaves SOLVED or CLOSED: it cannot change a dependency', async () => {
+  it('ignores a move that neither enters nor leaves SOLVED, CLOSED or WAITING_CUSTOMER: it changes neither a dependency nor the turn (ADR-0125 §3)', async () => {
     await handler.handle(envelope('ticketing.ticket-status-changed', moved('NEW', 'OPEN')));
+    await handler.handle(envelope('ticketing.ticket-status-changed', moved('OPEN', 'ON_HOLD')));
     expect(execute).not.toHaveBeenCalled();
   });
 
@@ -116,7 +133,10 @@ describe('TicketDependencyLifecycleHandler (ADR-0110 §3: a dependency follows i
     expectOk(await tickets.save(Ticket.fromSnapshot({ ...opened.toSnapshot(), state: { type: 'PRODUCT', statusId: SOLVED_STATUS, statusCategory: 'SOLVED', workflowVersion: 1 }, version: 0 })));
     expectOk(await dependencies.save(expectOk(TicketDependency.open({ originTicketId: ORIGIN, originProductId: PRODUCT, dependentTicketId: opened.id, dependentProductId: TI, openedBy: ADA }, contexts.create({ actor: system })))));
     dependencies.outbox.length = 0;
-    const real = new TicketDependencyLifecycleHandler(new TrackTicketDependency(dependencies, tickets, new InMemoryUnitOfWork(), contexts));
+    const uow = new InMemoryUnitOfWork();
+    const escalations = new FakeOpenEscalationsReader();
+    const window = new EscalationWindow({ statuses: new FakeStatusDirectory(), workflows: new FakeWorkflowDirectory(), dependencies, tickets, escalations, unitOfWork: uow, logger: new FakeAppLogger(), sla: slaKeeper() });
+    const real = new TicketDependencyLifecycleHandler(new TrackTicketDependency(dependencies, tickets, uow, contexts, escalations, window));
     const event = envelope('ticketing.ticket-status-changed', { ...moved('OPEN', 'SOLVED'), ticketId: opened.id });
     await real.handle(event);
     await real.handle(event);
