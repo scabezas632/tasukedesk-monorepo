@@ -163,7 +163,7 @@ export const linearWebhookEventSchema = z.discriminatedUnion('kind', [
     stateType: z.string().max(64).nullable(),
     previousStateId: linearId.nullable().default(null),
     updatedAt: z.string().max(64).nullable().default(null),
-    /** Stored before the moment of a change was read: none, and the key keeps its earlier form. */
+    /** `null` when the delivery had no `createdAt`: the key is then the states alone. */
     changedAt: z.string().max(64).nullable().default(null),
     actor: storedActorSchema.default({ kind: 'NONE' }),
   }),

@@ -33,8 +33,8 @@ export interface LinearIssueChange {
   readonly updatedAt: string | null;
   /**
    * When the change happened, from the payload's signed `createdAt` (the same on Linear's retries): with the states it moved between, the key of a change
-   * Linear sent without `updatedAt`. `null` when the payload had none (never the delivery's `webhookTimestamp`, which a retry changes), and for a change stored
-   * before this was read: the key is then the states alone.
+   * Linear sent without `updatedAt`. `null` when the payload had none (never the delivery's `webhookTimestamp`, which a retry changes): the key is then the
+   * states alone.
    */
   readonly changedAt: string | null;
   readonly actor: LinearChangeActor;

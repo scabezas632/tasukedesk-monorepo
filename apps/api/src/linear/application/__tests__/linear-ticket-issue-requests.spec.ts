@@ -90,10 +90,10 @@ describe('the agents\' Linear issue of a ticket (ADR-0124 §2)', () => {
 
     it('answers the issue it opened with no previous one, and logs it, when the origin\'s link cannot be read', async () => {
       movedFrom = ORIGIN;
-      ticketIssues.findByTicket = () => Promise.reject(new Error('store unavailable'));
+      ticketIssues.findByTicket = () => Promise.reject(Object.assign(new Error('store unavailable: canary-1@example.test'), { name: 'MongoServerError' }));
 
       expect(expectOk(await request())).toStrictEqual({ created: true, issue, previous: null });
-      expect(logger.warnings).toEqual([{ event: 'linear_previous_issue_not_read', fields: { ticketId: TICKET } }]);
+      expect(logger.warnings).toEqual([{ event: 'linear_previous_issue_not_read', fields: { ticketId: TICKET, errorName: 'MongoServerError' } }]);
       expect(commands).toEqual([{ actor: agent, ticketId: TICKET }]);
     });
   });

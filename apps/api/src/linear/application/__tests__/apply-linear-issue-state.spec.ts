@@ -187,7 +187,7 @@ describe('ApplyLinearIssueState', () => {
       expect(transitions.transitions).toHaveLength(2);
     });
 
-    it('keeps the key of a change stored before its moment was read (no update time, no moment): the states it moved between', async () => {
+    it('keys a change Linear sent with no update time and no moment by the states it moved between', async () => {
       expectOk(await receive(change({ updatedAt: null, changedAt: null })));
       expect(changes.all().map((record) => record.key)).toEqual([`${ISSUE}|from:${IN_PROGRESS}|${DONE}`]);
     });
