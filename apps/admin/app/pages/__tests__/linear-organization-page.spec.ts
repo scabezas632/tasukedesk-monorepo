@@ -187,6 +187,27 @@ describe('the organization\'s «Linear» page', () => {
     wrapper.unmount();
   });
 
+  // Review R3: the start itself can throw (here, leaving for Linear fails); the button must not stay busy and the administrator is told.
+  it('leaves the busy state and says why when starting the connection throws', async () => {
+    state = { configured: true, connection: null };
+    let leave: (error: unknown) => void = () => undefined;
+    Object.assign(globalThis, { navigateTo: () => new Promise((_, reject) => (leave = reject)) });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await button(wrapper, 'linear-connect').trigger('click');
+    await flushPromises();
+    expect(button(wrapper, 'linear-connect').attributes('aria-busy')).toBe('true');
+
+    leave(Object.assign(new Error('failed'), { data: { data: { code: 'LINEAR_UNAVAILABLE' } } }));
+    await flushPromises();
+
+    expect(button(wrapper, 'linear-connect').attributes('aria-busy')).toBeUndefined();
+    expect(button(wrapper, 'linear-connect').attributes('disabled')).toBeUndefined();
+    expect(toasts.value.map((toast) => toast.kind)).toEqual(['error']);
+    wrapper.unmount();
+  });
+
   it('says the installation has no Linear app, and offers no connection', async () => {
     state = { configured: false, connection: null };
     const wrapper = mountPage();

@@ -48,6 +48,17 @@ describe('the Linear callback page', () => {
     wrapper.unmount();
   });
 
+  // Review R3: the cleanup drops the query only; the panel may be served under a base path, which must stay in the address bar.
+  it('keeps the whole pathname, an app base path included, when it cleans the query from the address', async () => {
+    window.history.replaceState(null, '', '/desk/integrations/linear/callback?state=st&code=co');
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(window.location.pathname).toBe('/desk/integrations/linear/callback');
+    expect(window.location.search).toBe('');
+    wrapper.unmount();
+  });
+
   it('says the workspace is already connected to another organization, with the way back', async () => {
     refusal = 'LINEAR_WORKSPACE_TAKEN';
     const wrapper = mountPage();

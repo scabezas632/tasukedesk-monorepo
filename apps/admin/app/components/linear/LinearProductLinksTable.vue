@@ -91,7 +91,7 @@ const administers = (productId: string): boolean => props.administered.includes(
               </NuxtLink>
               <span
                 v-else
-                class="linear-products__unlinked"
+                class="linear-products__not-administered"
                 data-part="linear-not-administered"
               >{{ t('linear.products.notAdministered') }}</span>
             </td>
@@ -114,7 +114,8 @@ const administers = (productId: string): boolean => props.administered.includes(
 }
 
 .linear-products__none,
-.linear-products__unlinked {
+.linear-products__unlinked,
+.linear-products__not-administered {
   color: var(--color-ink-muted);
 }
 
