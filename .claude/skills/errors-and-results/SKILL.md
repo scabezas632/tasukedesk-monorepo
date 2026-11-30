@@ -131,6 +131,12 @@ schema message (an i18n key or code per `zod-4`), `code` is the Zod issue code. 
 values.** Wire it with `new StandardSchemaValidationPipe({ exceptionFactory })` (option verified in
 `@nestjs/common` 12.1.2) so the pipe throws a `ValidationProblemException`.
 
+A field that only a use case can refuse because it needs stored state, yet that the ADR answers as
+`VALIDATION_FAILED` (ADR-0095 §4, ADR-0125 §1: a `noteIds` entry that is not an agent's note of the
+origin), returns the kernel `ValidationFailedError(field)`. `buildProblem` writes it as the same
+problem, with one `errors[]` entry (`pointer: '#/<field>'`, `detail: 'validation.invalid'`) and no
+`field` member, so it satisfies `ValidationProblemDetails`. Never a value of the request.
+
 ### Implementation (infrastructure only)
 
 - One table `DomainError class → HTTP status + title` (`satisfies`-typed) in

@@ -1,4 +1,4 @@
-import { agentTicketViewSchema, internalRequestMessageAddedSchema, internalRequestMetricsSchema, ticketActivityPageSchema, ticketDependencyListSchema, ticketDependencyOriginSchema, ticketHasOpenDependenciesProblemSchema, ticketOpenedSchema, ticketTransitionSchema } from '@tasuke/contracts';
+import { agentTicketViewSchema, internalRequestMessageAddedSchema, internalRequestMetricsSchema, ticketActivityPageSchema, ticketDependencyListSchema, ticketDependencyOriginSchema, ticketHasOpenDependenciesProblemSchema, ticketOpenedSchema, ticketTransitionSchema, validationProblemDetailsSchema } from '@tasuke/contracts';
 import type request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
@@ -79,6 +79,7 @@ describe('opening an internal request through the app (ADR-0110 §2)', () => {
       [() => request_(origin, { targetProductId: w.productEmpty }), 422, 'INTERNAL_REQUEST_TARGET_NOT_AVAILABLE'], // does not receive them
       [() => request_(origin, { topicId: '00000000-0000-7000-8000-0000000000ee' }), 422, 'TOPIC_NOT_AVAILABLE'],
       [() => request_(origin, { copyMessages: true }), 422, 'VALIDATION_FAILED'],
+      [() => request_(origin, { noteIds: ['00000000-0000-7000-8000-0000000000fd'] }), 422, 'VALIDATION_FAILED'], // no agent note of the origin (ADR-0125 §1)
       [() => request_(origin, {}, w.agent(w.bob)), 404, 'TICKET_NOT_FOUND'], // an agent of B does not read A's ticket
     ];
     for (const [call, status, code] of refusals) {
@@ -86,6 +87,10 @@ describe('opening an internal request through the app (ADR-0110 §2)', () => {
       expect(res.headers['content-type']).toContain('application/problem+json');
       expect(w.problem(res).code).toBe(code);
     }
+    // A note the origin does not have is refused as the field, never which one.
+    const notNote = (await request_(origin, { noteIds: ['00000000-0000-7000-8000-0000000000fd'] }).expect(422)).body as unknown;
+    expect(validationProblemDetailsSchema.parse(notNote).errors).toEqual([{ pointer: '#/noteIds', detail: 'validation.invalid' }]);
+    expect(JSON.stringify(notNote)).not.toContain('0000000000fd');
     expect(await w.count('tickets')).toBe(1);
     expect(await w.count('ticket_dependencies')).toBe(0);
     expect(await w.count('outbox', { type: 'ticketing.internal-request-opened' })).toBe(0);

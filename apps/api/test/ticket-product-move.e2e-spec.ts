@@ -196,8 +196,11 @@ describe('tickets through the app: POST /v1/tickets/:id/product-move', () => {
     const note = await addNote(ticketId);
     const customerMessage = fromBinary((await messagesOf(ticketId))[0]?.['_id'] as never);
     // A note that is not one of the ticket's agent notes is refused as the field, never which one.
-    const notNote = refused(await move(ticketId, toB({ noteIds: [note, customerMessage] })).expect(422), customerMessage);
-    expect(notNote).toMatchObject({ code: 'INVALID_TICKET_DATA', field: 'noteIds' });
+    const notNoteRes = await move(ticketId, toB({ noteIds: [note, customerMessage] })).expect(422);
+    refused(notNoteRes, customerMessage);
+    const notNote = validationProblemDetailsSchema.parse(notNoteRes.body);
+    expect(notNote.errors).toEqual([{ pointer: '#/noteIds', detail: 'validation.invalid' }]);
+    expect(notNoteRes.body).not.toHaveProperty('field');
     expect(await w.count('tickets')).toBe(1);
   });
 

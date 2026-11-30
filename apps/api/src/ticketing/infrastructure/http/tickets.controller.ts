@@ -556,8 +556,8 @@ export class TicketsController {
    * and writes nothing. 404 `TICKET_NOT_FOUND` to whoever does not see the ticket and `PRODUCT_NOT_FOUND` for a destination that is not a product of the
    * organization; 403 `TICKET_MOVE_NOT_ALLOWED` to one who sees it outside its help desk; 409 `TICKET_NOT_MOVABLE` with its `reason` (`PENDING_TRIAGE`,
    * `DISCARDED`, `SOLVED`, `CLOSED`, `SAME_PRODUCT`, `OPEN_ESCALATIONS`, `REPLY_PENDING`, `DESTINATION_HAS_NO_MAILBOX`), `PRODUCT_NOT_ACCEPTING_TICKETS` and
-   * `CONCURRENT_MODIFICATION`; 422 `VALIDATION_FAILED`, `INVALID_TICKET_DATA` (a note that is not an agent's note of the ticket, named by `field` only) and
-   * `TOPIC_NOT_AVAILABLE`. No problem repeats a value of the request.
+   * `CONCURRENT_MODIFICATION`; 422 `VALIDATION_FAILED` (also a note that is not an agent's note of the ticket, an `errors[]` entry for `noteIds` only),
+   * `INVALID_TICKET_DATA` and `TOPIC_NOT_AVAILABLE`. No problem repeats a value of the request.
    */
   @Post(':id/product-move')
   @HttpCode(200)

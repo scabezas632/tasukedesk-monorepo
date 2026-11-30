@@ -14,6 +14,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ValidationFailedError } from '../../../shared/kernel/domain-error.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
@@ -310,10 +311,10 @@ describe('OpenInternalRequest (ADR-0110 §2: a ticket in another product, opened
       ['an id of no message of the ticket', () => ['00000000-0000-7000-8000-0000000000fd']],
       ['a value that is not an id', () => ['note-1']],
       ['more than 50 notes', () => Array.from({ length: 51 }, (_, n) => `00000000-0000-7000-8000-${n.toString(16).padStart(12, '0')}`)],
-    ] as const)('refuses %s as a note to copy (INVALID_TICKET_DATA, field noteIds), naming no id, and writes nothing', async (_, noteIdsOf) => {
+    ] as const)('refuses %s as a note to copy (VALIDATION_FAILED, field noteIds), naming no id, and writes nothing', async (_, noteIdsOf) => {
       const noteIds = await noteIdsOf();
-      const refused = expectErr(await useCase.execute(command({ noteIds })), InvalidTicketDataError);
-      expect(refused.field).toBe('noteIds');
+      const refused = expectErr(await useCase.execute(command({ noteIds })), ValidationFailedError);
+      expect([refused.code, refused.field]).toEqual(['VALIDATION_FAILED', 'noteIds']);
       expect(JSON.stringify(refused)).not.toContain(noteIds[0]);
       writesNothing();
       expect(contacts.resolveCalls).toEqual([]);

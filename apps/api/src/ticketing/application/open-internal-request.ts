@@ -2,7 +2,7 @@ import type { Scheduler } from '../../shared/application/scheduler.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
-import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import type { ConcurrencyError, ValidationFailedError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { StatusCategory } from '../../shared/kernel/status-category.js';
@@ -71,6 +71,7 @@ export type OpenInternalRequestError =
   | InternalRequestTargetNotAvailableError
   | TopicNotAvailableError
   | InvalidTicketDataError
+  | ValidationFailedError
   | InvalidMessageDataError
   | RequesterConflictError
   | TicketAlreadyExistsError

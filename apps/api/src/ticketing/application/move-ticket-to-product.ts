@@ -3,6 +3,7 @@ import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import type { ValidationFailedError } from '../../shared/kernel/domain-error.js';
 import { ProductNotFoundError } from '../../shared/kernel/product-access.errors.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
@@ -82,6 +83,7 @@ export type MoveTicketToProductError =
   | ProductNotInTicketGroupError
   | TopicNotAvailableError
   | InvalidTicketDataError
+  | ValidationFailedError
   | InvalidMessageDataError
   | TicketNotModifiableError
   | TicketAlreadyExistsError
@@ -355,7 +357,7 @@ export class MoveTicketToProduct {
 }
 
 /** The input on its own: the destination and the topic are ids, the reason 1 to 2000 characters, the notes at most 50 ids (each named once). Nothing is echoed. */
-function checkCommand(command: MoveTicketToProductCommand): Result<CheckedMove, InvalidTicketDataError> {
+function checkCommand(command: MoveTicketToProductCommand): Result<CheckedMove, InvalidTicketDataError | ValidationFailedError> {
   const productId = canonicalUuid(command.productId);
   if (productId === undefined) return Err(new InvalidTicketDataError('productId'));
   const topicId = command.topicId === undefined ? undefined : canonicalUuid(command.topicId);
