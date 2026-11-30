@@ -5,6 +5,7 @@ import { StatusCatalog } from '../../../../products/domain/status-catalog.js';
 import type { StatusCatalogSnapshot, SyncRole } from '../../../../products/domain/status-catalog.js';
 import { DefaultDomainContextFactory } from '../../../kernel/domain-context.js';
 import type { StatusCategory } from '../../../kernel/status-category.js';
+import { TenantId } from '../../../kernel/tenant-id.js';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { fromBinary, toBinary } from '../../persistence/uuid-binary.js';
@@ -32,10 +33,13 @@ interface CatalogRow {
 const TENANT = '00000000-0000-7000-8000-0000000000e1';
 const PRODUCT = '00000000-0000-7000-8000-0000000000e2';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000e3';
+const OTHER_TENANT = '00000000-0000-7000-8000-0000000000e4';
+/** An organization of the location without products yet: a product a process of the previous release creates in it still needs the step. */
+const EMPTY_TENANT = '00000000-0000-7000-8000-0000000000e5';
 
 /** A catalog as a product created before ADR-0125 has it: the seed of today without the INFORMATION_REQUESTED holder. */
 function legacyCatalog(productId: string, change: (statuses: StatusRow[]) => StatusRow[] = (s) => s): CatalogRow {
-  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TENANT, reason: 'test' } });
+  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TenantId(TENANT), reason: 'test' } });
   const seeded = StatusCatalog.seed(productId, ctx).catalog.toSnapshot();
   const statuses = seeded.statuses
     .filter((status) => status.syncRole !== 'INFORMATION_REQUESTED')
@@ -66,6 +70,7 @@ describe('migration 2026-11-30-001-information-requested-status', () => {
     await db.collection('status_catalogs').deleteMany({});
     await db.collection('workflows').deleteMany({});
     await db.collection('tickets').deleteMany({});
+    await db.collection('scheduled_tasks').deleteMany({});
   });
 
   const catalogs = () => db.collection<CatalogRow>('status_catalogs');
@@ -127,11 +132,25 @@ describe('migration 2026-11-30-001-information-requested-status', () => {
     await catalogs().insertOne(legacyCatalog(PRODUCT));
     const workflow = { _id: toBinary('00000000-0000-7000-8000-0000000000f2'), productId: toBinary(PRODUCT), number: 1, transitions: [] };
     const ticket = { _id: toBinary('00000000-0000-7000-8000-0000000000f3'), productId: toBinary(PRODUCT), state: { type: 'PRODUCT', statusCategory: 'OPEN' } };
-    await db.collection('workflows').insertOne(workflow);
-    await db.collection('tickets').insertOne(ticket);
+    await db.collection<{ _id: Binary }>('workflows').insertOne(workflow);
+    await db.collection<{ _id: Binary }>('tickets').insertOne(ticket);
     await informationRequestedStatus.up(db);
     expect(await db.collection('workflows').find({}).toArray()).toEqual([workflow]);
     expect(await db.collection('tickets').find({}).toArray()).toEqual([ticket]);
+  });
+
+  it('schedules the post-rollout step once per organization of the location, one without catalogs included, an hour from now', async () => {
+    const other = { ...legacyCatalog(OTHER_PRODUCT), tenantId: toBinary(OTHER_TENANT) };
+    await catalogs().insertMany([legacyCatalog(PRODUCT), other]);
+    const before = Date.now();
+    await informationRequestedStatus.up(db, { tenantIds: [toBinary(TENANT), toBinary(EMPTY_TENANT)] });
+    await informationRequestedStatus.up(db, { tenantIds: [toBinary(TENANT), toBinary(EMPTY_TENANT)] });
+    const tasks = await db.collection('scheduled_tasks').find({ type: 'products.finish-information-requested-rollout' }).toArray();
+    expect(tasks.map((task) => fromBinary(task['tenantId'] as Binary)).sort()).toEqual([TENANT, OTHER_TENANT, EMPTY_TENANT].sort());
+    for (const task of tasks) {
+      expect(task).toMatchObject({ payload: {}, status: 'PENDING', attempts: 0, dedupeKey: 'products.finish-information-requested-rollout' });
+      expect((task['runAt'] as Date).getTime()).toBeGreaterThanOrEqual(before + 3_600_000);
+    }
   });
 
   it('does nothing on a location without catalogs', async () => {
