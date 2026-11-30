@@ -177,6 +177,8 @@ const author = (message: Message, contactName: string, lookup: Lookup): string =
     const name = props.automationRuleName?.(by.id);
     return name === undefined ? t('tickets.activity.actor.AUTOMATION') : t('tickets.activity.actor.automationRule', { name });
   }
+  // ADR-0125 §3: the note an integration left (Linear, the only one today) is said by its name, never as an agent nor by the connection's id.
+  if (by.type === 'INTEGRATION') return t('tickets.activity.actor.INTEGRATION');
   if (by.type !== 'CONTACT') return cellText(by.id, lookup.agentName(by.id));
   // ADR-0110 §5: on an INTERNAL ticket an agent of the origin product writes as the requester; the directory of this product may not know them, the origin of the request may.
   const writer = message.writtenByAgentId;

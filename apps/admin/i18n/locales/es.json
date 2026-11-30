@@ -815,6 +815,7 @@
         "SERVICE": "Una integración",
         "AUTOMATION": "Una automatización",
         "automationRule": "Automatización: {name}",
+        "INTEGRATION": "Linear",
         "SYSTEM": "El sistema"
       },
       "source": {

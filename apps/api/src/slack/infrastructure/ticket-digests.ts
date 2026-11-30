@@ -175,15 +175,17 @@ export class StoreTicketDigests implements TicketDigests, TicketSharedFields {
     if (message.author.type === 'AGENT') {
       const name = await this.sources.agents.displayNameOf(message.author.id);
       authorName = name.isSome() ? name.unwrap() : null;
-    } else if (message.author.type === 'AUTOMATION') {
-      authorName = null; // ADR-0085 §3: a note of a rule, mirrored as support's without a person's name (the rule's name is configuration, not looked up here)
+    } else if (message.author.type === 'AUTOMATION' || message.author.type === 'INTEGRATION') {
+      // ADR-0085 §3: a note of a rule, mirrored as support's without a person's name (the rule's name is configuration, not looked up here). ADR-0125 §3: the
+      // note an integration (Linear) left, the same way: it is no person, and never the customer, whatever id its connection has.
+      authorName = null;
     } else {
       authorName = ticket !== undefined && ticket.contactId === message.author.id ? redaction.redact(ticket.contact.displayName) : null;
     }
     return {
       ticketId: message.ticketId,
       visibility: message.visibility,
-      author: message.author.type === 'AGENT' || message.author.type === 'AUTOMATION' ? 'AGENT' : 'CUSTOMER',
+      author: message.author.type === 'AGENT' || message.author.type === 'AUTOMATION' || message.author.type === 'INTEGRATION' ? 'AGENT' : 'CUSTOMER',
       authorName,
       body,
       attachments: message.attachmentIds.length,
