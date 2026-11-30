@@ -189,6 +189,23 @@ describe('TransitionTicket (docs/04 "Cambiar estado", ADR-0017, ADR-0020, ADR-00
       expectErr(await move(integration(), IN_PROGRESS, { ticketId: triage }), TicketNotFoundError);
     });
 
+    // The integration goes through the same loader as an agent, so every refusal that is about the ticket (not about who asks) is the same for both.
+    it.each<[string, Partial<TicketSnapshot>, typeof TicketNotFoundError | typeof TicketNotModifiableError]>([
+      ['DISCARDED', { state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date('2026-05-30T00:00:00.000Z'), previous: { statusId: NEW_STATUS, statusCategory: 'NEW', workflowVersion: 3 } } }, TicketNotModifiableError],
+      ['moved to another product', { state: { type: 'DISCARDED', reason: 'MOVED', discardedAt: new Date('2026-05-30T00:00:00.000Z'), previous: { statusId: NEW_STATUS, statusCategory: 'NEW', workflowVersion: 3 }, movedToTicketId: '00000000-0000-7000-8000-0000000000f9' } }, TicketNotModifiableError],
+      ['CLOSED', { state: { type: 'PRODUCT', statusId: CLOSED, statusCategory: 'CLOSED', workflowVersion: 3 } }, TicketNotModifiableError],
+      ['in triage', { state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null }, TicketNotFoundError],
+      ['discarded from triage', { state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date('2026-05-30T00:00:00.000Z'), previous: null }, productId: null, ownerTeamId: null }, TicketNotFoundError],
+    ])('is refused a ticket that is %s exactly as an agent of its help desk is', async (_, override, expected) => {
+      const id = await store(override);
+      tickets.outbox.length = 0;
+      const asAgent = await move(ada, IN_PROGRESS, { ticketId: id });
+      const asIntegration = await move(integration(), IN_PROGRESS, { ticketId: id });
+      expect(asAgent.isErr() && asAgent.unwrapErr()).toBeInstanceOf(expected);
+      expect(asIntegration.isErr() && asIntegration.unwrapErr()).toBeInstanceOf(expected);
+      expect(tickets.outbox).toEqual([]);
+    });
+
     it('does not take a transition that asks for a role, the assignee or a team', async () => {
       workflows.add({ productId: PRODUCT, version: 3, from: NEW_STATUS, to: CLOSED, toCategory: StatusCategory.CLOSED, conditions: { ...anyone, teamIds: [TEAM] } });
       expectErr(await move(integration(), CLOSED), TransitionNotAllowedError);
