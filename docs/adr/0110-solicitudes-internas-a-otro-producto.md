@@ -69,6 +69,9 @@ agente activo.
 de origen. Lleva solo lo que escribe el agente y la referencia al ticket de origen. Si TI necesita contexto, el agente
 lo escribe en la descripción.
 
+> Modificado por [ADR-0125](0125-contexto-y-estado-en-las-solicitudes-internas.md) §1: el ticket nuevo copia la
+> conversación pública, las notas elegidas y sus adjuntos; reemplaza «Datos mínimos».
+
 ### 3. La dependencia y el bloqueo débil
 Una **dependencia** une un ticket de origen con un ticket de otro producto que nació del punto 2. Guarda los dos ids,
 los dos productos, quién la abrió y cuándo se abrió y cuándo se resolvió. Está **abierta** mientras el ticket
@@ -135,6 +138,9 @@ cumple ese papel es la conversación del ticket dependiente, que ya existe:
   así que la regla de oro 1 no cambia: lo que se escribe ahí le llega a TI, no al cliente.
 - **Los demás agentes del ticket de origen** leen esa conversación pero no escriben en ella. Para que responda otra
   persona, se reasigna el ticket de origen.
+
+> Modificado por [ADR-0125](0125-contexto-y-estado-en-las-solicitudes-internas.md) §2: las dependencias mueven el
+> estado del ticket de origen como las derivaciones (ADR-0055 §5).
 
 ### 6. Métricas
 La dependencia no es un nivel: los niveles y sus metas siguen siendo los tramos de una derivación dentro de un producto

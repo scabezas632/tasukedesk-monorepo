@@ -93,6 +93,9 @@ Puntos de la documentación vigente que no encajan del todo con estas decisiones
 - El estado del ticket no cambia en ninguno de los dos pasos. Si hace falta preguntarle al cliente, la mesa de ayuda lo
   hace con `ReplyToCustomer` como en cualquier otro caso (regla de oro 1), y después responde a la derivación.
 
+> Modificado por [ADR-0125](0125-contexto-y-estado-en-las-solicitudes-internas.md) §3: pedir información pasa el
+> ticket de «En revisión interna» a «Información solicitada», y responder lo devuelve a «En revisión interna».
+
 ### 5. El ticket con una o varias derivaciones abiertas
 - Una derivación está abierta en `PENDING`, `IN_PROGRESS` y `AWAITING_INFORMATION`; cerrada en `RESOLVED` y `RETURNED`.
   La **ventana de derivación** de un ticket es la de [ADR-0053](0053-aviso-al-cliente-al-derivar.md) §4: se abre cuando
@@ -110,6 +113,9 @@ Puntos de la documentación vigente que no encajan del todo con estas decisiones
   ticket se mueve igual y se deja un aviso en el log con ids solamente, como en la reapertura
   ([05](../05-flujos.md)).
 - Ninguno de estos movimientos lleva a una categoría `SOLVED` (regla de oro 6).
+
+> Modificado por [ADR-0125](0125-contexto-y-estado-en-las-solicitudes-internas.md) §2: las dependencias de las
+> solicitudes internas (ADR-0110) cuentan en la misma ventana.
 
 ### 6. Qué ve el especialista
 - Los miembros del equipo destino ven el ticket vinculado y su conversación, mensajes públicos y notas internas, **en
