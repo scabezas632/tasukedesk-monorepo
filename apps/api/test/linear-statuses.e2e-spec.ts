@@ -6,7 +6,12 @@ import type { StatusCatalogRepository } from '../src/products/domain/status-cata
 import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
 import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
 import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
+import { AGENTS_COLLECTION } from '../src/identity/infrastructure/persistence/agent.schema.js';
+import { LINEAR_COPY } from '../src/linear/application/linear-copy.js';
+import { fromBinary, toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import type { Binary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { AssignTicket } from '../src/ticketing/application/assign-ticket.js';
+import { FakeOpenEscalationsReader } from './fakes/fake-ticketing-ports.js';
 import { FAKE_LINEAR_TEAM, FakeLinear } from './fakes/fake-linear-server.js';
 import type { TestAppOptions } from './support/app.js';
 import { expectOk } from './support/result.js';
@@ -16,6 +21,8 @@ import { admin, adminOf, SECRET_BODY, ticketingWorld } from './support/ticketing
 const CLIENT = { clientId: 'tasuke-linear-client', clientSecret: 'tasuke-linear-secret' };
 const WEBHOOK_SECRET = 'lin_wh_e2e-signing-secret';
 const [TODO, IN_PROGRESS, DONE, CANCELED] = FAKE_LINEAR_TEAM.states.map((state) => state.id) as [string, string, string, string];
+const ADA_EMAIL = 'ada@acme.example.com';
+const ADA_LINEAR = '5c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f';
 
 /**
  * ADR-0124 §6 through the real app, the real ticketing use cases and a fake of Linear, Tasuke → Linear: an agent's change of a ticket's status moves its
@@ -31,8 +38,10 @@ describe('Linear issue states from the ticket', () => {
   afterAll(async () => {
     await linear.stop();
   });
+  const escalations = new FakeOpenEscalationsReader();
   const options: Parameters<typeof ticketingWorld>[0] & Pick<TestAppOptions, 'linear'> = {
     scheduler: { enabled: false }, // the runner is driven by hand, on the fake clock
+    openEscalations: escalations,
     secretSealing: { keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', key: randomBytes(32) }] } },
     linear: {
       oauth: { ...CLIENT, redirectUri: 'http://localhost:3001/integrations/linear/callback' },
@@ -50,8 +59,10 @@ describe('Linear issue states from the ticket', () => {
     runner = w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER);
   });
   beforeEach(async () => {
-    const collections = ['linear_connections', 'linear_connection_attempts', 'linear_product_links', 'linear_ticket_issues', 'linear_comment_links', 'linear_webhook_deliveries', 'scheduled_tasks'];
+    const collections = ['linear_connections', 'linear_connection_attempts', 'linear_product_links', 'linear_ticket_issues', 'linear_comment_links', 'linear_webhook_deliveries', 'linear_issue_state_changes', 'ticket_activity', 'scheduled_tasks'];
     await Promise.all(collections.map((name) => w.connection.collection(name).deleteMany({})));
+    await w.connection.collection(AGENTS_COLLECTION).updateOne({ _id: toBinary(w.ada) }, { $set: { email: ADA_EMAIL } });
+    linear.users = [{ id: ADA_LINEAR, email: ADA_EMAIL, app: false, active: true }];
     linear.issues.length = 0;
     linear.attachments.length = 0;
     linear.comments.length = 0;
@@ -113,19 +124,21 @@ describe('Linear issue states from the ticket', () => {
     const issue = linear.issues.find((candidate) => candidate.id === issueId);
     return issue === undefined ? undefined : linear.stateOf(issue);
   };
-  /** An issue webhook as Linear sends it, signed: the issue moved to `stateId` by `actorId`. */
-  const issueMoved = async (issueId: string, stateId: string, actorId: string): Promise<void> => {
-    const text = JSON.stringify({
+  /** An issue webhook's body as Linear sends it: the issue moved from `from` to `stateId` by `actor` (a user by id, or an actor as Linear names it). */
+  const issueMovedBody = (issueId: string, stateId: string, actor: string | { readonly id: string; readonly type: string } | null, from = IN_PROGRESS): string =>
+    JSON.stringify({
       action: 'update',
       type: 'Issue',
-      actor: { id: actorId, type: 'user' },
+      actor: typeof actor === 'string' ? { id: actor, type: 'user' } : actor,
       createdAt: w.clock.now().toISOString(),
       data: { id: issueId, teamId: FAKE_LINEAR_TEAM.id, stateId, state: { id: stateId, type: 'completed' }, updatedAt: w.clock.now().toISOString() },
-      updatedFrom: { stateId: IN_PROGRESS, updatedAt: w.clock.now().toISOString() },
+      updatedFrom: { stateId: from, updatedAt: w.clock.now().toISOString() },
       organizationId: linear.workspace.id,
       webhookId: randomUUID(),
       webhookTimestamp: w.clock.now().getTime(),
     });
+  /** A signed delivery of that body, under a new `Linear-Delivery` each time (a replay of a captured body gets one too: it is not signed). */
+  const deliver = async (text: string): Promise<void> => {
     await w.http
       .post('/v1/integrations/linear/webhooks')
       .set('content-type', 'application/json; charset=utf-8')
@@ -135,6 +148,17 @@ describe('Linear issue states from the ticket', () => {
       .send(text)
       .expect(200);
     await settle();
+  };
+  const issueMoved = (issueId: string, stateId: string, actor: string | { readonly id: string; readonly type: string } | null): Promise<void> => deliver(issueMovedBody(issueId, stateId, actor));
+  /** The ticket's status changes in its history, oldest first: who made each and where it went. */
+  const statusChanges = async (ticketId: string): Promise<Array<{ actor: { type: string; id: string | null }; toStatusId: string }>> => {
+    const page = (await w.as(w.http.get(`/v1/tickets/${ticketId}/activity`), w.agent(w.ada)).expect(200)).body as { items: Array<{ type: string; actor: { type: string; id: string | null }; toStatusId?: string }> };
+    return page.items.filter((item) => item.type === 'STATUS_CHANGED').map(({ actor, toStatusId }) => ({ actor, toStatusId: toStatusId as string })).reverse();
+  };
+  const connectionId = async (): Promise<string> => {
+    const doc = await w.connection.collection<{ _id: Binary }>('linear_connections').findOne({});
+    if (doc === null) throw new Error('no connection');
+    return fromBinary(doc._id);
   };
 
   it('moves the issue to the state the product maps each new status of the ticket to, once each', async () => {
@@ -175,5 +199,76 @@ describe('Linear issue states from the ticket', () => {
     expect(await w.connection.collection('linear_webhook_deliveries').countDocuments()).toBe(0);
     expect(linear.stateUpdates).toHaveLength(updates);
     expect(await w.stored(ticketId)).toMatchObject({ statusCategory: 'SOLVED' });
+  });
+
+  // ADR-0124 §6 with ADR-0125, Linear → Tasuke: a change made in Linear moves the ticket by Tasuke's rules, once, and never bounces back.
+  describe('from Linear', () => {
+    it('solves the ticket when a person mapped to an agent moves the issue to Done: the history shows that agent, and nothing goes back to Linear', async () => {
+      const { ticketId, issueId, status } = await aTicketWithItsIssue();
+      await move(ticketId, status.IN_PROGRESS);
+      linear.issueStates.set(issueId, DONE); // the person's move, in Linear
+      const updates = linear.stateUpdates.length;
+
+      await issueMoved(issueId, DONE, ADA_LINEAR);
+
+      expect(await w.stored(ticketId)).toMatchObject({ statusCategory: 'SOLVED' });
+      expect((await statusChanges(ticketId)).at(-1)).toEqual({ actor: { type: 'AGENT', id: w.ada }, toStatusId: status.SOLVED });
+      expect(linear.stateUpdates).toHaveLength(updates);
+    });
+
+    it('solves the ticket when an automation of Linear moves the issue: the history shows Linear (the integration\'s actor), never a person', async () => {
+      const { ticketId, issueId, status } = await aTicketWithItsIssue();
+      await move(ticketId, status.IN_PROGRESS);
+      linear.issueStates.set(issueId, DONE);
+      const updates = linear.stateUpdates.length;
+
+      await issueMoved(issueId, DONE, { id: 'integration-1', type: 'integration' });
+
+      expect(await w.stored(ticketId)).toMatchObject({ statusCategory: 'SOLVED' });
+      expect((await statusChanges(ticketId)).at(-1)).toEqual({ actor: { type: 'INTEGRATION', id: await connectionId() }, toStatusId: status.SOLVED });
+      expect(linear.stateUpdates).toHaveLength(updates);
+    });
+
+    it('leaves the ticket as it is while an escalation is open (golden rule 6), with one internal note by Linear, once', async () => {
+      const { ticketId, issueId, status } = await aTicketWithItsIssue();
+      await move(ticketId, status.IN_PROGRESS);
+      escalations.open(ticketId);
+      const body = issueMovedBody(issueId, DONE, ADA_LINEAR);
+
+      await deliver(body);
+      await deliver(body); // the same change again, under a new delivery
+
+      expect(await w.stored(ticketId)).toMatchObject({ statusCategory: 'OPEN' });
+      const notes = await w.connection.collection<{ author: { type: string }; pii: { body: string } }>('messages').find({ ticketId: toBinary(ticketId), visibility: 'INTERNAL' }).toArray();
+      expect(notes.map((note) => note.author.type)).toEqual(['INTEGRATION']);
+      expect(notes.map((note) => note.pii.body)).toEqual([LINEAR_COPY.stateChangeRefusedOpenEscalations]);
+      escalations.close(ticketId);
+    });
+
+    it('changes nothing for a person with no agent account, and leaves one comment on the issue', async () => {
+      const { ticketId, issueId, status } = await aTicketWithItsIssue();
+      await move(ticketId, status.IN_PROGRESS);
+      linear.users.push({ id: 'b8c9d0e1-1a2b-4c3d-8e9f-0a1b2c3d4e5f', email: 'stranger@example.com', app: false, active: true });
+      const body = issueMovedBody(issueId, DONE, 'b8c9d0e1-1a2b-4c3d-8e9f-0a1b2c3d4e5f');
+
+      await deliver(body);
+      await deliver(body);
+
+      expect(await w.stored(ticketId)).toMatchObject({ statusCategory: 'OPEN' });
+      expect(linear.comments.filter((comment) => comment.issueId === issueId && comment.body === LINEAR_COPY.stateChangeUnmapped)).toHaveLength(1);
+    });
+
+    it('never applies a replayed change twice: a ticket moved back in Tasuke stays where it is', async () => {
+      const { ticketId, issueId, status } = await aTicketWithItsIssue();
+      await move(ticketId, status.IN_PROGRESS);
+      const body = issueMovedBody(issueId, DONE, ADA_LINEAR);
+      await deliver(body);
+      expect(await w.stored(ticketId)).toMatchObject({ statusCategory: 'SOLVED' });
+      await move(ticketId, status.IN_PROGRESS);
+
+      await deliver(body); // a captured body sent again with a new Linear-Delivery
+
+      expect(await w.stored(ticketId)).toMatchObject({ statusCategory: 'OPEN' });
+    });
   });
 });

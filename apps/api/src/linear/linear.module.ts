@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, Module } from '@nestjs/common';
+import { Inject, Injectable, Module } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
@@ -82,7 +82,6 @@ import { LINEAR_WEBHOOK_DELIVERY_MODEL, LinearWebhookDeliverySchema, MongoLinear
 import type { LinearWebhookDeliveryDoc } from './infrastructure/persistence/mongo-linear-webhook-deliveries.js';
 import { LinearWebhookGate } from './infrastructure/webhooks/linear-webhook-gate.js';
 import { LinearAppRevokedHandler, LinearCommentChangeHandler, LinearIssueChangeHandler } from './application/linear-webhook-handlers.js';
-import type { LinearWebhookDebug } from './application/linear-webhook-handlers.js';
 import { LinearWebhookRouter } from './application/linear-webhook-router.js';
 import { LinearWebhookTaskHandler } from './infrastructure/messaging/linear-webhook-task.handler.js';
 import { TicketingLinearTicketAccess } from './infrastructure/ticketing-linear-ticket-access.js';
@@ -96,6 +95,13 @@ import { LinearIssueStateTaskHandler, LinearTicketStatusEventsHandler } from './
 import { LinearCommentTaskHandler, LinearMessageEventsHandler } from './infrastructure/messaging/linear-ticket-comment.handlers.js';
 import { TicketingLinearTicketStatuses } from './infrastructure/ticketing-linear-ticket-statuses.js';
 import { PushLinearIssueState } from './application/push-linear-issue-state.js';
+import { ApplyLinearIssueState } from './application/apply-linear-issue-state.js';
+import type { LinearIssueStateChanges } from './application/ports/linear-issue-state-changes.js';
+import { linearDerivedIdOf } from './infrastructure/linear-derived-ids.js';
+import { LINEAR_ISSUE_STATE_CHANGE_MODEL, LinearIssueStateChangeSchema, MongoLinearIssueStateChanges } from './infrastructure/persistence/mongo-linear-issue-state-changes.js';
+import type { LinearIssueStateChangeDoc } from './infrastructure/persistence/mongo-linear-issue-state-changes.js';
+import { TicketingLinearTicketTransitions } from './infrastructure/ticketing-linear-ticket-transitions.js';
+import { TransitionTicket } from '../ticketing/application/transition-ticket.js';
 import { PostLinearComment } from './application/post-linear-comment.js';
 import type { LinearComments } from './application/ports/linear-comments.js';
 import type { LinearPanelLinks } from './application/ports/linear-ticket-source.js';
@@ -141,6 +147,7 @@ import {
   LINEAR_CONNECTION_DEPS,
   LINEAR_CONNECTION_REPOSITORY,
   LINEAR_DIRECTORY,
+  LINEAR_ISSUE_STATE_CHANGES,
   LINEAR_ISSUE_STATE_TASKS,
   LINEAR_ISSUE_TASKS,
   LINEAR_ISSUES,
@@ -167,12 +174,6 @@ class LinearEventRegistration implements OnModuleInit {
     for (const [type, schema] of Object.entries(linearEventSchemas)) this.schemas.register(type, schema);
   }
 }
-
-/** The debug lines of the webhook seams (off by default): `event key=value`, ids and closed codes only. */
-const webhookDebug = (): LinearWebhookDebug => {
-  const logger = new Logger('LinearWebhooks');
-  return (event, fields) => logger.debug([event, ...Object.entries(fields).map(([key, value]) => `${key}=${value}`)].join(' '));
-};
 
 /** Registers the consumers of new tickets, new messages and status changes, and the handlers of their tasks, before the dispatcher and the scheduler start. */
 @Injectable()
@@ -472,18 +473,79 @@ class LinearHandlerRegistration implements OnModuleInit {
       inject: [linearConfig.KEY, CLOCK, LINEAR_WORKSPACE_TENANTS, TENANT_CONTEXT, AcceptLinearWebhook],
     },
     {
-      // ADR-0124 §7: the work of each accepted delivery, by kind: the app's revocation, the comments (§3); T7 fills in the issue statuses.
+      provide: LINEAR_ISSUE_STATE_CHANGES,
+      useFactory: (models: TenantModels, tenants: TenantContext): LinearIssueStateChanges =>
+        new MongoLinearIssueStateChanges(new TenantScopedCollection(models.model<LinearIssueStateChangeDoc>(LINEAR_ISSUE_STATE_CHANGE_MODEL, LinearIssueStateChangeSchema), tenants)),
+      inject: [TENANT_MODELS, TENANT_CONTEXT],
+    },
+    {
+      // ADR-0124 §6 with ADR-0125: a change of an issue's state moves its ticket through TransitionTicket only (golden rules 5, 6, 9), as the agent its
+      // author is (golden rule 3) or as the integration's actor; a refusal leaves the integration's fixed note through AddInternalNote.
+      provide: ApplyLinearIssueState,
+      useFactory: (
+        accessTokens: LinearAccessTokens,
+        connections: LinearConnectionRepository,
+        links: LinearProductLinkRepository,
+        ticketIssues: LinearTicketIssueRepository,
+        tickets: TicketRepository,
+        changes: LinearIssueStateChanges,
+        graphql: LinearComments & LinearUsers,
+        senders: InternalSenderDirectory,
+        transitionTicket: TransitionTicket,
+        addInternalNote: AddInternalNote,
+        unitOfWork: UnitOfWork,
+        clock: Clock,
+      ) =>
+        new ApplyLinearIssueState({
+          accessTokens,
+          connections,
+          links,
+          ticketIssues,
+          tickets: new TicketingLinearTicketStatuses(tickets),
+          changes,
+          users: graphql,
+          agents: new IdentityLinearAgentDirectory(senders),
+          transitions: new TicketingLinearTicketTransitions({ transitionTicket, addInternalNote }),
+          comments: graphql,
+          unitOfWork,
+          clock,
+          derivedId: linearDerivedIdOf,
+        }),
+      inject: [
+        LINEAR_ACCESS_TOKENS,
+        LINEAR_CONNECTION_REPOSITORY,
+        LINEAR_PRODUCT_LINK_REPOSITORY,
+        LINEAR_TICKET_ISSUE_REPOSITORY,
+        TICKET_REPOSITORY,
+        LINEAR_ISSUE_STATE_CHANGES,
+        LINEAR_ISSUES,
+        TICKET_INTERNAL_SENDER_DIRECTORY,
+        TransitionTicket,
+        AddInternalNote,
+        UNIT_OF_WORK,
+        CLOCK,
+      ],
+    },
+    {
+      // ADR-0124 §7: the work of each accepted delivery, by kind: the app's revocation, the issues' states (§6) and the comments (§3).
       provide: LINEAR_WEBHOOK_TASKS,
-      useFactory: (deliveries: LinearWebhookDeliveries, connections: LinearConnectionRepository, contexts: DomainContextFactory, unitOfWork: UnitOfWork, clock: Clock, importComment: ImportLinearComment) => {
-        const debug = webhookDebug();
+      useFactory: (
+        deliveries: LinearWebhookDeliveries,
+        connections: LinearConnectionRepository,
+        contexts: DomainContextFactory,
+        unitOfWork: UnitOfWork,
+        clock: Clock,
+        importComment: ImportLinearComment,
+        applyState: ApplyLinearIssueState,
+      ) => {
         const router = new LinearWebhookRouter([
           new LinearAppRevokedHandler({ connections, contexts, unitOfWork, logger: new NestAppLogger(LinearAppRevokedHandler.name) }),
-          new LinearIssueChangeHandler({ debug }),
+          new LinearIssueChangeHandler({ applyState, logger: new NestAppLogger(LinearIssueChangeHandler.name) }),
           new LinearCommentChangeHandler({ importComment, logger: new NestAppLogger(LinearCommentChangeHandler.name) }),
         ]);
         return new LinearWebhookTaskHandler({ deliveries, router, clock, logger: new NestAppLogger(LinearWebhookTaskHandler.name) });
       },
-      inject: [LINEAR_WEBHOOK_DELIVERIES, LINEAR_CONNECTION_REPOSITORY, DOMAIN_CONTEXT_FACTORY, UNIT_OF_WORK, CLOCK, ImportLinearComment],
+      inject: [LINEAR_WEBHOOK_DELIVERIES, LINEAR_CONNECTION_REPOSITORY, DOMAIN_CONTEXT_FACTORY, UNIT_OF_WORK, CLOCK, ImportLinearComment, ApplyLinearIssueState],
     },
     {
       provide: LINEAR_STATUS_EVENTS,

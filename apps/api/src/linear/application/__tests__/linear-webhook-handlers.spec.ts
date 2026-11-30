@@ -12,7 +12,8 @@ import { LINEAR_CONNECTED, LINEAR_CONNECTION_REVOKED, LinearConnection } from '.
 import { LinearAppRevokedHandler, LinearCommentChangeHandler, LinearIssueChangeHandler } from '../linear-webhook-handlers.js';
 import type { LinearWebhookContext } from '../linear-webhook-router.js';
 import type { ImportLinearCommentCommand, ImportLinearCommentError, ImportLinearCommentOutcome } from '../import-linear-comment.js';
-import type { LinearCommentChange } from '../linear-webhook-events.js';
+import type { LinearCommentChange, LinearIssueChange } from '../linear-webhook-events.js';
+import type { ApplyLinearIssueStateCommand, ApplyLinearIssueStateError, ApplyLinearIssueStateOutcome } from '../apply-linear-issue-state.js';
 import { ConcurrencyError, DomainError } from '../../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
@@ -21,7 +22,7 @@ import { LinearClientRejectedError, LinearCommentLinkInvalidError, LinearConnect
 const ctx: LinearWebhookContext = { tenantId: TEST_TENANT_ID, deliveryId: '3f1e4d2c-6b7a-4c8d-9e0f-1a2b3c4d5e6f', workspaceId: 'org-1', receivedAt: new Date('2026-11-27T12:00:00.000Z') };
 const system = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } as const;
 
-/** ADR-0124 §7: what an accepted delivery does: the app's revocation and the comments (T6); the issue handler is a seam for T7. */
+/** ADR-0124 §7: what an accepted delivery does: the app's revocation, the issues' states (§6) and the comments (§3). */
 describe('the handlers of Linear webhooks', () => {
   let clock: FakeClock;
   let connections: InMemoryLinearConnectionRepository;
@@ -122,14 +123,70 @@ describe('the handlers of Linear webhooks', () => {
     });
   });
 
-  describe('the seam of the issue sync', () => {
-    it('takes an issue change, does nothing yet, and says so at debug level with ids only', async () => {
-      const lines: Array<{ event: string; fields: object }> = [];
-      const debug = (event: string, fields: Readonly<Record<string, string>>) => void lines.push({ event, fields });
+  describe('LinearIssueChangeHandler (ADR-0124 §6)', () => {
+    const change: LinearIssueChange = { kind: 'ISSUE', action: 'update', issueId: 'i1', teamId: 't1', stateId: 's2', stateType: 'completed', previousStateId: 's1', updatedAt: '2026-11-27T12:00:00.000Z', actor: { kind: 'USER', userId: 'u1' } };
+    let answer: Result<ApplyLinearIssueStateOutcome, ApplyLinearIssueStateError>;
+    let commands: ApplyLinearIssueStateCommand[];
+    const handler = () =>
+      new LinearIssueChangeHandler({
+        applyState: {
+          execute: (command) => {
+            commands.push(command);
+            return Promise.resolve(answer);
+          },
+        },
+        logger,
+      });
 
-      expect(await new LinearIssueChangeHandler({ debug }).handle({ kind: 'ISSUE', action: 'update', issueId: 'i1', teamId: 't1', stateId: 's1', stateType: 'started', previousStateId: null, updatedAt: null, actor: { kind: 'NONE' } }, ctx)).toEqual({ kind: 'DONE' });
+    beforeEach(() => {
+      commands = [];
+      answer = Ok({ kind: 'APPLIED', toStatusId: '00000000-0000-7000-8000-0000000000b2', by: 'AGENT' });
+    });
 
-      expect(lines).toEqual([{ event: 'linear_issue_change_received', fields: { deliveryId: ctx.deliveryId, issueId: 'i1', action: 'update' } }]);
+    it('applies the change in the delivery\'s organization and workspace, and is done, logging ids and closed codes only', async () => {
+      expect(await handler().handle(change, ctx)).toEqual({ kind: 'DONE' });
+      expect(commands).toEqual([{ tenantId: TEST_TENANT_ID, workspaceId: 'org-1', deliveryId: ctx.deliveryId, change }]);
+      expect(logger.infos).toEqual([{ event: 'linear_issue_state_applied', fields: { deliveryId: ctx.deliveryId, issueId: 'i1', toStatusId: '00000000-0000-7000-8000-0000000000b2', by: 'AGENT' } }]);
+    });
+
+    it.each<[string, ApplyLinearIssueStateOutcome, string, Record<string, string>]>([
+      ['refused by Tasuke\'s rules', { kind: 'REFUSED', reason: 'OPEN_ESCALATIONS' }, 'linear_issue_state_refused', { reason: 'OPEN_ESCALATIONS' }],
+      ['made by a person with no agent account', { kind: 'AUTHOR_UNMAPPED' }, 'linear_issue_state_unmapped', {}],
+      ['nothing to do', { kind: 'SKIPPED', reason: 'NOT_MAPPED' }, 'linear_issue_state_skipped', { reason: 'NOT_MAPPED' }],
+    ])('is done for a change %s', async (_, outcome, event, fields) => {
+      answer = Ok(outcome);
+
+      expect(await handler().handle(change, ctx)).toEqual({ kind: 'DONE' });
+      expect(logger.infos).toEqual([{ event, fields: { deliveryId: ctx.deliveryId, issueId: 'i1', ...fields } }]);
+    });
+
+    it('retries Linear unavailable (when it said), an answer it does not read, and a lost race', async () => {
+      const at = new Date('2026-11-27T12:05:00.000Z');
+      answer = Err(new LinearUnavailableError(at));
+      expect(await handler().handle(change, ctx)).toEqual({ kind: 'RETRY', at });
+      answer = Err(new LinearUnavailableError());
+      expect(await handler().handle(change, ctx)).toEqual({ kind: 'RETRY' });
+      for (const error of [new LinearUnexpectedResponseError(), new ConcurrencyError('Ticket', 't1')]) {
+        answer = Err(error);
+        expect(await handler().handle(change, ctx)).toEqual({ kind: 'RETRY' });
+      }
+    });
+
+    it.each([new LinearNotConnectedError(), new LinearConnectionRevokedError(), new LinearClientRejectedError()])('is done when there is nothing to apply with: %s', async (error) => {
+      answer = Err(error);
+
+      expect(await handler().handle(change, ctx)).toEqual({ kind: 'DONE' });
+      expect(logger.infos).toEqual([{ event: 'linear_issue_state_not_connected', fields: { deliveryId: ctx.deliveryId, issueId: 'i1', code: error.code } }]);
+    });
+
+    it('never drops an error it does not know in silence: warned with its code, and retried', async () => {
+      class SomethingNewError extends DomainError {
+        readonly code = 'SOMETHING_NEW';
+      }
+      answer = Err(new SomethingNewError('new') as unknown as ApplyLinearIssueStateError);
+
+      expect(await handler().handle(change, ctx)).toEqual({ kind: 'RETRY' });
+      expect(logger.warnings).toEqual([{ event: 'linear_issue_state_failed', fields: { deliveryId: ctx.deliveryId, issueId: 'i1', code: 'SOMETHING_NEW' } }]);
     });
   });
 

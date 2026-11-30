@@ -28,6 +28,8 @@ export const LINEAR_COMMENT_TASKS = Symbol('LinearCommentTaskHandler');
 export const LINEAR_WORKSPACE_TENANTS = Symbol('LinearWorkspaceTenants');
 /** `LinearWebhookDeliveries`: the inbox of Linear's webhooks (`linear_webhook_deliveries`, ADR-0124 §7). */
 export const LINEAR_WEBHOOK_DELIVERIES = Symbol('LinearWebhookDeliveries');
+/** ADR-0124 §6: the changes of issues' states Tasuke acted on, one per change. */
+export const LINEAR_ISSUE_STATE_CHANGES = Symbol('LinearIssueStateChanges');
 /** `LinearWebhookGate`: the checks of a delivery before the inbox (ADR-0124 §7). */
 export const LINEAR_WEBHOOK_GATE = Symbol('LinearWebhookGate');
 /** An `AppLogger` for `LinearWebhooksController`, optional: not provided in the app, where it logs through Nest's logger. */
