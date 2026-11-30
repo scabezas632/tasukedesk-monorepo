@@ -276,7 +276,7 @@ describe('the product\'s «Linear» page', () => {
     wrapper.unmount();
   });
 
-  // Review R3: «Estados» saves only the rows its tables show; with no team states to show it must never send a PUT that empties the saved mappings.
+  // «Estados» saves only the rows its tables show; with no team states to show it must never send a PUT that empties the saved mappings.
   it('never empties the saved status mappings when the team states cannot be read for a passing reason', async () => {
     failing.set(`/api/integrations/linear/teams/${INF}/states`, 'LINEAR_UNAVAILABLE');
     const wrapper = mountPage();

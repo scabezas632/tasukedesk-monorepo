@@ -187,7 +187,7 @@ describe('the organization\'s «Linear» page', () => {
     wrapper.unmount();
   });
 
-  // Review R3: the start itself can throw (here, leaving for Linear fails); the button must not stay busy and the administrator is told.
+  // the start itself can throw (here, leaving for Linear fails); the button must not stay busy and the administrator is told.
   it('leaves the busy state and says why when starting the connection throws', async () => {
     state = { configured: true, connection: null };
     let leave: (error: unknown) => void = () => undefined;
