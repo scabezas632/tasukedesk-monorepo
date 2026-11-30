@@ -9,15 +9,26 @@ import { LINEAR_COPY } from './linear-copy.js';
  */
 export const LINEAR_COMMENT_TEXT_MAX = 10_000;
 
-/** A link or an image of Linear's markdown: `[text](address)` or `![alt](address)`, with an optional title. Nested brackets are left as text. */
-const LINK = /(!?)\[([^\]\n]*)\]\(\s*([^\s()]+)(?:\s+"[^"\n]*")?\s*\)/g;
+/**
+ * A link or an image of Linear's markdown: `[text](address)` or `![alt](address)`, with an optional title. Nested brackets are left as text. The text excludes
+ * `[` so that each attempt stops at the next bracket: a run of brackets is read in linear time, never rescanned from each of them.
+ */
+const LINK = /(!?)\[([^[\]\n]*)\]\(\s*([^\s()]+)(?:\s+"[^"\n]*")?\s*\)/g;
+
+/**
+ * A host as a browser reads it, for the check below: in lower case, without the final dot of a fully-qualified name (`uploads.linear.app.` is the same server).
+ * `URL` already folds IDN and percent-encoded spellings into ASCII.
+ */
+const normalizedHost = (hostname: string): string => hostname.toLowerCase().replace(/\.$/, '');
+
 /**
  * A host that serves Linear's files: any subdomain of `linear.app` (`uploads.linear.app` keeps a comment's uploads, signed, behind the workspace's sign-in;
  * others serve its public assets). `linear.app` itself serves pages (an issue, a project), which are links like any other.
  */
-const isLinearFileHost = (hostname: string): boolean => hostname.toLowerCase().endsWith('.linear.app');
+const isLinearFileHost = (hostname: string): boolean => normalizedHost(hostname).endsWith('.linear.app');
 
-const isLinearUpload = (href: string): boolean => {
+/** Whether a link's address is a Linear file host, however its host is spelled (case, trailing dot, IDN, percent escapes: `URL` normalizes them). */
+const isLinearFileHref = (href: string): boolean => {
   try {
     return isLinearFileHost(new URL(href).hostname);
   } catch {
@@ -25,21 +36,56 @@ const isLinearUpload = (href: string): boolean => {
   }
 };
 
+/** What ends an address in every form text holds it: whitespace and the delimiters of autolinks, HTML attributes and link destinations. */
+const ADDRESS_END = /([\s<>"'`\]]+)/;
+/** The dots a browser's host parser (UTS #46) reads as `.`: ideographic, full-width and half-width full stops. */
+const HOST_DOTS = /[\u3002\uFF0E\uFF61]/g;
+/** What a host parser removes (soft hyphen, zero-width characters, word joiner, BOM), and markdown's escapes, which plain text drops. */
+const IGNORED_IN_HOST = /[\u00AD\u200B-\u200D\u2060\uFEFF\\]/g;
+const LABEL_CHAR = /[a-z0-9-]/;
+const LINEAR_APP = 'linear.app';
+
+/** A piece of text as a browser would read a host in it: compatibility forms folded (full-width letters), host dots, percent-encoded bytes, ignored marks. */
+function hostReadingOf(token: string): string {
+  return token
+    .normalize('NFKC')
+    .replace(HOST_DOTS, '.')
+    .replace(/%([0-9a-f]{2})/gi, (escape, hex: string) => {
+      const char = String.fromCharCode(Number.parseInt(hex, 16));
+      return /[a-z0-9.-]/i.test(char) ? char : escape;
+    })
+    .replace(IGNORED_IN_HOST, '')
+    .toLowerCase();
+}
+
 /**
- * An address on a Linear file host in any spelling text can hold it: with or without a scheme, inside an autolink, a markdown destination, a reference
- * definition or an HTML attribute, in any letter case. It runs until whitespace or a delimiter of those forms, so the signed part never stays behind.
+ * Whether a piece of text without delimiters names a Linear file host anywhere: a label, a dot and `linear.app`, then the end of the host (an optional final
+ * dot, then anything that is not a host character). One `indexOf` pass, no regular expression that could backtrack.
  */
-const LINEAR_FILE_ADDRESS = /(?:[a-z][a-z0-9+.-]*:)?(?:\/\/)?(?:[a-z0-9-]+\.)+linear\.app(?![a-z0-9.-])[^\s<>"'`\]]*/gi;
+function namesLinearFileHost(token: string): boolean {
+  const text = hostReadingOf(token);
+  for (let at = text.indexOf(LINEAR_APP); at !== -1; at = text.indexOf(LINEAR_APP, at + 1)) {
+    if (at < 2 || text[at - 1] !== '.' || !LABEL_CHAR.test(text[at - 2] as string)) continue;
+    let end = at + LINEAR_APP.length;
+    if (text[end] === '.') end += 1;
+    const next = text[end];
+    if (next === undefined || !/[a-z0-9.-]/.test(next)) return true;
+  }
+  return false;
+}
 
-/** The text with every address of a Linear file in it replaced by the file note (golden rule 7: no file, nor the address of one, comes from an integration). */
-const withoutLinearFiles = (text: string): string => text.replace(LINEAR_FILE_ADDRESS, () => LINEAR_COPY.droppedLinearFile);
+/**
+ * The text with every piece that names a Linear file host replaced by the file note (golden rule 7: no file, nor the address of one, comes from an integration).
+ * The text is cut at whitespace and delimiters in one linear pass (a split by a character class), and each piece is checked on its own: an address in any
+ * spelling (with or without a scheme, inside an autolink, a destination, a reference or an HTML attribute) goes whole, so the signed part never stays behind.
+ */
+const withoutLinearFiles = (text: string): string =>
+  text
+    .split(ADDRESS_END)
+    .map((piece, index) => (index % 2 === 0 && piece !== '' && namesLinearFileHost(piece) ? LINEAR_COPY.droppedLinearFile : piece))
+    .join('');
 
-const hasLinearFile = (text: string): boolean => {
-  LINEAR_FILE_ADDRESS.lastIndex = 0;
-  const found = LINEAR_FILE_ADDRESS.test(text);
-  LINEAR_FILE_ADDRESS.lastIndex = 0;
-  return found;
-};
+const hasLinearFile = (text: string): boolean => text.split(ADDRESS_END).some((piece, index) => index % 2 === 0 && namesLinearFileHost(piece));
 
 /** The comment as literal pieces: text, the https links the subset takes, and a short note in place of each image or uploaded file. */
 function partsOf(markdown: string): LiteralBodyPart[] {
@@ -52,7 +98,7 @@ function partsOf(markdown: string): LiteralBodyPart[] {
     from = match.index + whole.length;
     // Golden rule 7: no file reaches an integration, and none is brought from one; a remote image never becomes part of a message either.
     if (bang === '!') parts.push({ type: 'text', value: LINEAR_COPY.droppedImage(withoutLinearFiles(label)) });
-    else if (isLinearUpload(href)) parts.push({ type: 'text', value: LINEAR_COPY.droppedFile(withoutLinearFiles(label)) });
+    else if (isLinearFileHref(href)) parts.push({ type: 'text', value: LINEAR_COPY.droppedFile(withoutLinearFiles(label)) });
     else if (isAllowedHref(href) && /^https:/i.test(href) && label.trim() !== '' && !hasLinearFile(label)) parts.push({ type: 'link', value: label, href });
     else parts.push({ type: 'text', value: withoutLinearFiles(label) });
   }
@@ -67,7 +113,8 @@ function partsOf(markdown: string): LiteralBodyPart[] {
  */
 function scrubbed(body: string): string {
   const text = plainTextOf(body, 'MARKDOWN');
-  return hasLinearFile(text) || hasLinearFile(body.replace(/\\/g, '')) ? literalMarkdownOf([{ type: 'text', value: withoutLinearFiles(text) }]) : body;
+  // The body itself is checked too: a markdown escape inside a host (`uploads\\.linear\\.app`) is dropped by the host reading, whatever plain text kept.
+  return hasLinearFile(text) || hasLinearFile(body) ? literalMarkdownOf([{ type: 'text', value: withoutLinearFiles(text) }]) : body;
 }
 
 /** The pieces cut to `budget` code points of text (never inside a surrogate pair); `true` when something was cut. */

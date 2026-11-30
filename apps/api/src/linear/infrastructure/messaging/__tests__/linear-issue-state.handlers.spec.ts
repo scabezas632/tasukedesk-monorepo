@@ -90,13 +90,28 @@ describe('LinearTicketStatusEventsHandler (ADR-0124 §6)', () => {
     ]);
   });
 
-  it('schedules nothing for a product without a link, an organization not connected, or a connection revoked', async () => {
-    await connect();
-    await handler().handle(envelope('ticketing.ticket-status-changed'));
-    await link();
-    const connection = (await connections.find()).unwrap();
-    connection.markRevoked(contexts.create({ actor: system }));
-    expectOk(await connections.save(connection));
+  it.each([
+    ['a product without a link', async (): Promise<void> => void (await connect())],
+    ['an organization not connected', link],
+    [
+      'a connection revoked',
+      async (): Promise<void> => {
+        await link();
+        const connection = await connect();
+        connection.markRevoked(contexts.create({ actor: system }));
+        expectOk(await connections.save(connection));
+      },
+    ],
+    [
+      'a connection of another workspace than the link',
+      async (): Promise<void> => {
+        await link();
+        await connect('8f3c1c1e-0d5b-4c43-9a4e-6f1f2c3d4e60');
+      },
+    ],
+  ])('schedules nothing for %s', async (_, arrange) => {
+    await arrange();
+
     await handler().handle(envelope('ticketing.ticket-status-changed'));
 
     expect(scheduler.tasks).toEqual([]);

@@ -8,6 +8,15 @@ const valid = (markdown: string): string => {
   return plainTextOf(markdown, 'MARKDOWN');
 };
 
+/** What a browser reads as a host in the body: full-width and ideographic forms folded, percent escapes decoded, invisible characters and escapes removed. */
+const revealed = (markdown: string): string =>
+  markdown
+    .normalize('NFKC')
+    .replace(/[\u3002\uFF0E\uFF61]/g, '.')
+    .replace(/%2e/gi, '.')
+    .replace(/[\u00AD\u200B-\u200D\u2060\uFEFF\\]/g, '')
+    .toLowerCase();
+
 /** ADR-0124 §3 and ADR-0087: a comment written in Linear's markdown becomes a message body of the panel's closed subset, read literally. */
 describe('messageBodyOfLinearComment', () => {
   it('keeps the text literal: a mark of Linear\'s markdown is text, never formatting of the panel', () => {
@@ -47,11 +56,32 @@ describe('messageBodyOfLinearComment', () => {
     ['HTML', 'log <img src="https://uploads.linear.app/a/b/c"> <a href=\'https://UPLOADS.linear.app/d\'>x</a>'],
     ['another Linear file host', 'log https://public.linear.app/a/b/c.png'],
     ['a link text that is an upload', '[https://uploads.linear.app/a/b/c](https://wiki.example.com)'],
+    ['a fully-qualified host with a trailing dot', 'log [vpn.log](https://uploads.linear.app./a/b/c) and https://uploads.linear.app./d/e'],
+    ['a scheme-less host with a trailing dot', 'log at uploads.linear.app./a/b/c'],
+    ['a host in capitals with a trailing dot', 'log <a href="HTTPS://UPLOADS.LINEAR.APP./a">x</a>'],
+    ['a host in full-width letters (IDN)', 'log [vpn.log](https://uploads.ｌｉｎｅａｒ.ａｐｐ/a/b/c) and https://uploads．ｌｉｎｅａｒ．app/d'],
+    ['a host with ideographic full stops', 'log https://uploads。linear。app/a/b/c'],
+    ['a host with percent-encoded dots', 'log [vpn.log](https://uploads%2Elinear%2eapp/a/b/c) and https://uploads%2elinear.app/d'],
+    ['a host with an invisible character inside', 'log https://uploads.lin\u200Bear.app/a/b/c'],
   ])('never lets a file hosted by Linear through, in %s (golden rule 7: no signed upload address reaches a ticket, nor a customer)', (_, comment) => {
     const markdown = messageBodyOfLinearComment(comment);
 
-    expect(markdown.toLowerCase().replace(/\\/g, '')).not.toMatch(/[a-z0-9-]+\.linear\.app/);
+    expect(revealed(markdown)).not.toMatch(/[a-z0-9-]+\.linear\.app/);
     expect(valid(markdown)).toContain('[archivo de Linear no importado');
+  });
+
+  it.each([
+    ['dotted runs without a Linear host', 'a.'.repeat(50_000)],
+    ['dotted runs ending in a Linear host', `${'a.'.repeat(50_000)}linear.app`],
+    ['a scheme-like run', 'a-'.repeat(50_000)],
+    ['opening brackets', '['.repeat(100_000)],
+    ['links that never close', '[a](b'.repeat(20_000)],
+    ['images whose text never ends', '![x'.repeat(33_000)],
+  ])('reads a 100,000-character comment of %s in linear time (no backtracking blocks the event loop)', (_, comment) => {
+    const started = performance.now();
+    messageBodyOfLinearComment(comment);
+
+    expect(performance.now() - started).toBeLessThan(1_000);
   });
 
   it('keeps a link to a Linear page (an issue, a project): it is no file', () => {

@@ -12,7 +12,7 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
-import { Err } from '../../../shared/kernel/result.js';
+import { Err, Ok } from '../../../shared/kernel/result.js';
 import { LinearProductLink } from '../../domain/linear-product-link.js';
 import type { LinearProductLinkSettings } from '../../domain/linear-product-link.js';
 import { LinearTicketIssue } from '../../domain/linear-ticket-issue.js';
@@ -147,12 +147,26 @@ describe('PushLinearIssueState', () => {
     expect(expectOk(await push())).toEqual({ kind: 'SKIPPED', reason: 'NOT_LINKED' });
   });
 
-  it('does nothing when the link, the issue or the connection is of another workspace', async () => {
-    await link({ workspaceId: OTHER_WORKSPACE });
+  it.each([
+    ['the link', async (): Promise<void> => link({ workspaceId: OTHER_WORKSPACE })],
+    ['the issue', async (): Promise<void> => issue('CREATED', PRODUCT, OTHER_WORKSPACE)],
+    [
+      'the connection',
+      (): Promise<void> => {
+        tokens.answer = Ok({ accessToken: 'access-1', appActorId: 'app-user-1', workspaceId: OTHER_WORKSPACE });
+        return Promise.resolve();
+      },
+    ],
+  ])('does nothing when only %s is of another workspace, asking Linear nothing', async (_, otherWorkspace) => {
+    await otherWorkspace();
+
     expect(expectOk(await push())).toEqual({ kind: 'SKIPPED', reason: 'WORKSPACE_MISMATCH' });
-    await link();
-    await issue('CREATED', PRODUCT, OTHER_WORKSPACE);
-    expect(expectOk(await push())).toEqual({ kind: 'SKIPPED', reason: 'WORKSPACE_MISMATCH' });
+    expect(states.calls).toEqual([]);
+  });
+
+  it('skips a ticket id that is not a UUID without reading the ticket or asking Linear', async () => {
+    expect(expectOk(await new PushLinearIssueState({ accessTokens: tokens, links, ticketIssues, tickets, states, clock: new FakeClock(new Date()) }).execute({ tenantId: TEST_TENANT_ID, ticketId: 'not-a-uuid' }))).toEqual({ kind: 'SKIPPED', reason: 'NO_TICKET' });
+    expect(tokens.asked).toEqual([]);
     expect(states.calls).toEqual([]);
   });
 
