@@ -24,4 +24,9 @@ export const LINEAR_COPY = {
   /** ADR-0124 §3: the notice Tasuke leaves on the issue, by the app, for a comment that did not enter the ticket. */
   refusedUnmapped: 'Este comentario no llegó a Tasuke Desk: su autor no tiene una cuenta de agente activa con este correo.',
   refusedNotAllowed: 'Este comentario no llegó a Tasuke Desk: su autor no puede escribir en este ticket, o el ticket ya no admite mensajes.',
+  /** ADR-0124 §6: the comment Tasuke leaves on the issue, by the app, when a person with no agent account moved it: the ticket did not change. */
+  stateChangeUnmapped: 'Este cambio de estado no llegó a Tasuke Desk: quien lo hizo no tiene una cuenta de agente activa con este correo.',
+  /** ADR-0125 §2: the internal note, by «Linear», of a change Tasuke's rules refused: fixed words, never a third party's content nor a state's name. */
+  stateChangeRefusedOpenEscalations: 'Linear cambió el estado del issue, pero el ticket no cambió: tiene derivaciones abiertas.',
+  stateChangeRefusedNotAllowed: 'Linear cambió el estado del issue, pero el ticket no cambió: el flujo del ticket no permite ese cambio o quien lo hizo no puede mover este ticket.',
 } as const;

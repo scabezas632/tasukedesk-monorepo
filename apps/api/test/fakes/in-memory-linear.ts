@@ -37,6 +37,8 @@ import { LINEAR_COMMENT_REFUSAL_AGGREGATE, LinearCommentRefusal } from '../../sr
 import type { LinearCommentRefusalSnapshot } from '../../src/linear/domain/linear-comment-refusal.js';
 import type { LinearCommentRefusalRepository } from '../../src/linear/domain/linear-comment-refusal.repository.js';
 import type { LinearUserRef, LinearUsers } from '../../src/linear/application/ports/linear-users.js';
+import type { LinearIssueStateChangeRecord, LinearIssueStateChanges } from '../../src/linear/application/ports/linear-issue-state-changes.js';
+import type { LinearRefusalNote, LinearTicketTransition, LinearTicketTransitions, LinearTransitionRefusal } from '../../src/linear/application/ports/linear-ticket-transitions.js';
 import type { LinearAgentActor, LinearAgentDirectory, LinearTicketWrite, LinearTicketWriter, LinearWriteRefusal } from '../../src/linear/application/ports/linear-ticket-writer.js';
 
 /** Same contract as the Mongo repository: one connection per organization, written and deleted conditionally on its version. */
@@ -706,3 +708,51 @@ export class FakeLinearIssueStates implements LinearIssueStates {
   }
 }
 
+
+/** Same contract as the Mongo store: one record per organization and key; a second one is a conflict. */
+export class InMemoryLinearIssueStateChanges implements LinearIssueStateChanges {
+  private readonly rows = new Map<string, LinearIssueStateChangeRecord>();
+
+  find(key: string): Promise<Option<LinearIssueStateChangeRecord>> {
+    const row = this.rows.get(this.keyOf(key));
+    return Promise.resolve(row === undefined ? None : Some({ ...row }));
+  }
+
+  record(change: LinearIssueStateChangeRecord): Promise<Result<void, ConcurrencyError>> {
+    const key = this.keyOf(change.key);
+    if (this.rows.has(key)) return Promise.resolve(Err(new ConcurrencyError('LinearIssueStateChange', change.key)));
+    this.rows.set(key, { ...change });
+    return Promise.resolve(Ok(undefined));
+  }
+
+  /** Every record of the organization of the context (for tests). */
+  all(): LinearIssueStateChangeRecord[] {
+    const prefix = `${testTenants.current()}:`;
+    return [...this.rows].filter(([key]) => key.startsWith(prefix)).map(([, row]) => row);
+  }
+
+  private keyOf(key: string): string {
+    return `${testTenants.current()}:${key}`;
+  }
+}
+
+/** The ticketing use cases of the status sync as the test says: each call recorded, refused in order when the test says so. */
+export class FakeLinearTicketTransitions implements LinearTicketTransitions {
+  readonly transitions: LinearTicketTransition[] = [];
+  readonly notes: LinearRefusalNote[] = [];
+  readonly refuse: { transition: LinearTransitionRefusal[]; note: Array<'NOT_ALLOWED' | 'CONFLICT'> } = { transition: [], note: [] };
+
+  transition(command: LinearTicketTransition): Promise<Result<void, LinearTransitionRefusal>> {
+    const refusal = this.refuse.transition.shift();
+    if (refusal !== undefined) return Promise.resolve(Err(refusal));
+    this.transitions.push(command);
+    return Promise.resolve(Ok(undefined));
+  }
+
+  addRefusalNote(note: LinearRefusalNote): Promise<Result<void, 'NOT_ALLOWED' | 'CONFLICT'>> {
+    const refusal = this.refuse.note.shift();
+    if (refusal !== undefined) return Promise.resolve(Err(refusal));
+    if (!this.notes.some((existing) => existing.noteId === note.noteId)) this.notes.push(note);
+    return Promise.resolve(Ok(undefined));
+  }
+}
