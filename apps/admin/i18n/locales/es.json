@@ -124,6 +124,8 @@
     }
   },
   "errors": {
+    "LINEAR_LOOKUP_TOO_LARGE": "El workspace de Linear tiene más equipos, proyectos o estados de los que Tasuke Desk puede listar aquí.",
+    "LINEAR_PRODUCT_LINK_INVALID": "Linear o el producto no reconocen algo de lo elegido (el equipo, el proyecto, un estado o un estado de Tasuke). Vuelve a cargar la página y revísalo.",
     "LINEAR_NOT_CONFIGURED": "Esta instalación no tiene una aplicación de Linear configurada. Pide a quien opera Tasuke Desk que la configure.",
     "LINEAR_NOT_CONNECTED": "La organización no tiene Linear conectado. Un administrador de la organización puede conectarlo.",
     "LINEAR_CONNECTION_REVOKED": "Linear retiró el acceso de Tasuke Desk. Un administrador de la organización tiene que volver a autorizarlo.",
@@ -1416,6 +1418,7 @@
       "automations": "Automatizaciones",
       "mailbox": "Casilla de correo",
       "slack": "Slack",
+      "linear": "Linear",
       "widget": "Widget",
       "quickReplies": "Respuestas rápidas",
       "tags": "Etiquetas",
@@ -1445,7 +1448,7 @@
         "gmail": "Gmail"
       },
       "aiAssistants": "Asistentes de IA",
-      "linear": "Linear",
+      "linearConnection": "Linear",
       "retention": "Retención de datos"
     },
     "work": {
@@ -6333,6 +6336,66 @@
     }
   },
   "linear": {
+    "product": {
+      "title": "Linear",
+      "description": "Cada ticket nuevo de {product} crea un issue en Linear. Los estados y los comentarios se sincronizan en los dos sentidos.",
+      "descriptionNoName": "Cada ticket nuevo del producto crea un issue en Linear. Los estados y los comentarios se sincronizan en los dos sentidos.",
+      "tabs": {
+        "label": "Configuración de Linear",
+        "sync": "Sincronización",
+        "states": "Estados"
+      },
+      "notConnected": "La organización no tiene Linear conectado. Un administrador de la organización lo conecta en la página de Linear de la organización.",
+      "revoked": "Linear retiró el acceso de Tasuke Desk: nada se sincroniza hasta que un administrador de la organización vuelva a autorizarlo.",
+      "mismatch": "Este vínculo es de otro workspace de Linear: no se sincroniza hasta que vuelvas a guardar la sincronización con un equipo del workspace conectado.",
+      "tooLarge": "El workspace de Linear tiene más equipos, proyectos o estados de los que Tasuke Desk puede listar aquí.",
+      "unlinkText": "Desvincular deja de crear issues y corta la sincronización de los que ya existen.",
+      "unlink": "Desvincular el producto",
+      "unlinkTitle": "Desvincular el producto",
+      "unlinkConfirm": "Los issues que ya existen se conservan en Linear, pero dejan de sincronizarse con sus tickets. Los tickets nuevos no crean issues.",
+      "toast": {
+        "saved": "Sincronización guardada.",
+        "statesSaved": "Estados guardados.",
+        "unlinked": "El producto quedó desvinculado de Linear."
+      }
+    },
+    "sync": {
+      "destination": "Destino",
+      "team": "Equipo de Linear",
+      "teamPlaceholder": "Elige un equipo",
+      "project": "Proyecto (opcional)",
+      "noProject": "Sin proyecto",
+      "onlyNew": "Solo los tickets creados desde ahora crean su issue. Para un ticket anterior, usa «Crear issue en Linear» en el ticket.",
+      "teamChange": "Al cambiar de equipo, las tablas de estados quedan vacías: los estados son de cada equipo.",
+      "commentsTitle": "Comentarios que llegan de Linear",
+      "commentsLegend": "Un comentario nuevo en el issue entra al ticket como:",
+      "internalNote": "Nota interna",
+      "internalNoteHint": "Solo la ven los agentes. Recomendado cuando el solicitante no debe leer lo que se escribe en Linear.",
+      "publicReply": "Respuesta pública al solicitante",
+      "publicReplyHint": "Se envía con la ventana para deshacer. Solo vale si quien comenta es de la mesa de ayuda de {product}; si no, entra como nota interna.",
+      "authors": "Quien comenta en Linear tiene que tener una cuenta de agente con el mismo correo. Si no la tiene, el comentario no entra y Tasuke lo avisa en el issue. Editar o borrar un comentario no cambia la copia del otro lado.",
+      "outgoingTitle": "Qué sale de Tasuke a Linear",
+      "outgoingText": "El issue siempre lleva el resumen y el enlace al ticket. El correo y el teléfono del solicitante nunca salen.",
+      "publicMessages": "Mensajes públicos de la conversación",
+      "publicMessagesHint": "Lo que escriben el solicitante y los agentes, como comentarios del issue.",
+      "internalNotes": "Notas internas",
+      "internalNotesHint": "Las notas de los agentes, marcadas como internas en el comentario.",
+      "attachments": "Los adjuntos nunca se suben a Linear: el comentario muestra sus nombres, con un enlace al ticket.",
+      "save": "Guardar sincronización"
+    },
+    "states": {
+      "intro": "Un estado sin pareja no se sincroniza. Si una regla de Tasuke impide el cambio, por ejemplo un Done con derivaciones abiertas, el ticket no cambia y queda una nota interna.",
+      "linkFirst": "Guarda primero la sincronización con un equipo de Linear: los estados son de ese equipo.",
+      "fromLinear": "De Linear a Tasuke",
+      "toLinear": "De Tasuke a Linear",
+      "linearState": "Estado de Linear",
+      "tasukeStatus": "Estado de Tasuke",
+      "category": "Categoría",
+      "noSync": "No sincronizar",
+      "tasukeFor": "Estado de Tasuke para {state}",
+      "linearFor": "Estado de Linear para {status}",
+      "save": "Guardar estados"
+    },
     "organization": {
       "title": "Linear",
       "description": "Conecta el workspace de Linear de la organización. Después, cada producto elige su equipo y qué se sincroniza."

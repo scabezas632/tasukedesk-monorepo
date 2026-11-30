@@ -1,4 +1,4 @@
-import type { LinearConnectionState, LinearProductLinkSummary } from '@tasuke/sdk';
+import type { ConfigureLinearProductLinkRequest, LinearCommentMode, LinearConnectionState, LinearProductLink, LinearProductLinkSummary } from '@tasuke/sdk';
 
 /**
  * Where the organization's Linear connection stands (ADR-0124 §1), the word its card says: the installation has no Linear app (`LINEAR_OAUTH_CLIENT_*`), the
@@ -77,4 +77,70 @@ export function linkedProductRows(products: ReadonlyArray<{ readonly id: string;
     ...links.filter((link) => !named.has(link.productId)).map((link) => ({ productId: link.productId, productName: link.productId, link })),
   ];
   return [...rows.filter((row) => row.link !== null).sort(byName), ...rows.filter((row) => row.link === null).sort(byName)];
+}
+
+/**
+ * What the product page edits of its link (ADR-0124 §1, §3, §4, §6): the team and the optional project (`''` for none), what a Linear comment becomes, the two content switches (off by
+ * default) and the two status tables as maps, where `''` is «No sincronizar».
+ */
+export interface LinearLinkDraft {
+  readonly teamId: string;
+  readonly projectId: string;
+  readonly commentMode: LinearCommentMode;
+  readonly publicMessages: boolean;
+  readonly internalNotes: boolean;
+  /** Linear state id → Tasuke status id. */
+  readonly fromLinear: Readonly<Record<string, string>>;
+  /** Tasuke status id → Linear state id. */
+  readonly toLinear: Readonly<Record<string, string>>;
+}
+
+export function linkDraftOf(link: LinearProductLink | null): LinearLinkDraft {
+  if (link === null) return { teamId: '', projectId: '', commentMode: 'INTERNAL_NOTE', publicMessages: false, internalNotes: false, fromLinear: {}, toLinear: {} };
+  return {
+    teamId: link.team.id,
+    projectId: link.project?.id ?? '',
+    commentMode: link.commentMode,
+    publicMessages: link.content.publicMessages,
+    internalNotes: link.content.internalNotes,
+    fromLinear: Object.fromEntries(link.statusesFromLinear.map((row) => [row.linearStateId, row.statusId])),
+    toLinear: Object.fromEntries(link.statusesToLinear.map((row) => [row.statusId, row.linearStateId])),
+  };
+}
+
+const fromLinearRows = (map: Readonly<Record<string, string>>): ConfigureLinearProductLinkRequest['statusesFromLinear'] =>
+  Object.entries(map)
+    .filter(([, statusId]) => statusId !== '')
+    .map(([linearStateId, statusId]) => ({ linearStateId, statusId }));
+const toLinearRows = (map: Readonly<Record<string, string>>): ConfigureLinearProductLinkRequest['statusesToLinear'] =>
+  Object.entries(map)
+    .filter(([, linearStateId]) => linearStateId !== '')
+    .map(([statusId, linearStateId]) => ({ statusId, linearStateId }));
+
+/**
+ * The body of «Guardar sincronización»: the tab's fields, and the status tables AS SAVED (another tab's unsaved rows are not saved by this one). A new team empties the tables: the states of
+ * the old team are not the new one's, and the API would refuse them.
+ */
+export function syncBody(draft: LinearLinkDraft, saved: LinearProductLink | null): ConfigureLinearProductLinkRequest {
+  const sameTeam = saved !== null && saved.team.id === draft.teamId;
+  return {
+    teamId: draft.teamId,
+    projectId: draft.projectId === '' ? null : draft.projectId,
+    commentMode: draft.commentMode,
+    content: { publicMessages: draft.publicMessages, internalNotes: draft.internalNotes },
+    statusesFromLinear: sameTeam ? saved.statusesFromLinear.map((row) => ({ ...row })) : [],
+    statusesToLinear: sameTeam ? saved.statusesToLinear.map((row) => ({ ...row })) : [],
+  };
+}
+
+/** The body of «Guardar estados»: the synchronization AS SAVED and the tab's two tables, a state or a status «No sincronizar» left out. Only for a product already linked. */
+export function statesBody(draft: LinearLinkDraft, saved: LinearProductLink): ConfigureLinearProductLinkRequest {
+  return {
+    teamId: saved.team.id,
+    projectId: saved.project?.id ?? null,
+    commentMode: saved.commentMode,
+    content: { ...saved.content },
+    statusesFromLinear: fromLinearRows(draft.fromLinear),
+    statusesToLinear: toLinearRows(draft.toLinear),
+  };
 }
