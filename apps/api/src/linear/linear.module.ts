@@ -92,7 +92,10 @@ import type { LinearTicketIssueRepository } from './domain/linear-ticket-issue.r
 import { LinearGraphqlIssues } from './infrastructure/linear-graphql.issues.js';
 import { ConfiguredLinearPanelLinks } from './infrastructure/linear-panel-links.js';
 import { LinearIssueTaskHandler, LinearTicketOpenedHandler, linearIssueTaskKeyOf } from './infrastructure/messaging/linear-ticket-issue.handlers.js';
+import { LinearIssueStateTaskHandler, LinearTicketStatusEventsHandler } from './infrastructure/messaging/linear-issue-state.handlers.js';
 import { LinearCommentTaskHandler, LinearMessageEventsHandler } from './infrastructure/messaging/linear-ticket-comment.handlers.js';
+import { TicketingLinearTicketStatuses } from './infrastructure/ticketing-linear-ticket-statuses.js';
+import { PushLinearIssueState } from './application/push-linear-issue-state.js';
 import { PostLinearComment } from './application/post-linear-comment.js';
 import type { LinearComments } from './application/ports/linear-comments.js';
 import type { LinearPanelLinks } from './application/ports/linear-ticket-source.js';
@@ -138,12 +141,14 @@ import {
   LINEAR_CONNECTION_DEPS,
   LINEAR_CONNECTION_REPOSITORY,
   LINEAR_DIRECTORY,
+  LINEAR_ISSUE_STATE_TASKS,
   LINEAR_ISSUE_TASKS,
   LINEAR_ISSUES,
   LINEAR_LOOKUPS_DEPS,
   LINEAR_MESSAGE_EVENTS,
   LINEAR_PRODUCT_LINK_DEPS,
   LINEAR_PRODUCT_LINK_REPOSITORY,
+  LINEAR_STATUS_EVENTS,
   LINEAR_TICKET_ACCESS,
   LINEAR_TICKET_ISSUE_REPOSITORY,
   LINEAR_TICKET_OPENED_EVENTS,
@@ -169,7 +174,7 @@ const webhookDebug = (): LinearWebhookDebug => {
   return (event, fields) => logger.debug([event, ...Object.entries(fields).map(([key, value]) => `${key}=${value}`)].join(' '));
 };
 
-/** Registers the consumers of new tickets and new messages and the handlers of their tasks before the dispatcher and the scheduler start. */
+/** Registers the consumers of new tickets, new messages and status changes, and the handlers of their tasks, before the dispatcher and the scheduler start. */
 @Injectable()
 class LinearHandlerRegistration implements OnModuleInit {
   constructor(
@@ -180,6 +185,8 @@ class LinearHandlerRegistration implements OnModuleInit {
     @Inject(LINEAR_MESSAGE_EVENTS) private readonly messageEvents: LinearMessageEventsHandler,
     @Inject(LINEAR_COMMENT_TASKS) private readonly commentTasks: LinearCommentTaskHandler,
     @Inject(LINEAR_WEBHOOK_TASKS) private readonly webhookTasks: LinearWebhookTaskHandler,
+    @Inject(LINEAR_STATUS_EVENTS) private readonly statusEvents: LinearTicketStatusEventsHandler,
+    @Inject(LINEAR_ISSUE_STATE_TASKS) private readonly issueStateTasks: LinearIssueStateTaskHandler,
   ) {}
 
   onModuleInit(): void {
@@ -188,6 +195,8 @@ class LinearHandlerRegistration implements OnModuleInit {
     this.events.register(this.messageEvents);
     this.tasks.register(this.commentTasks);
     this.tasks.register(this.webhookTasks);
+    this.events.register(this.statusEvents);
+    this.tasks.register(this.issueStateTasks);
   }
 }
 
@@ -475,6 +484,21 @@ class LinearHandlerRegistration implements OnModuleInit {
         return new LinearWebhookTaskHandler({ deliveries, router, clock, logger: new NestAppLogger(LinearWebhookTaskHandler.name) });
       },
       inject: [LINEAR_WEBHOOK_DELIVERIES, LINEAR_CONNECTION_REPOSITORY, DOMAIN_CONTEXT_FACTORY, UNIT_OF_WORK, CLOCK, ImportLinearComment],
+    },
+    {
+      provide: LINEAR_STATUS_EVENTS,
+      useFactory: (scheduler: Scheduler, links: LinearProductLinkRepository, connections: LinearConnectionRepository) => new LinearTicketStatusEventsHandler({ scheduler, links, connections }),
+      inject: [SCHEDULER, LINEAR_PRODUCT_LINK_REPOSITORY, LINEAR_CONNECTION_REPOSITORY],
+    },
+    {
+      provide: LINEAR_ISSUE_STATE_TASKS,
+      useFactory: (accessTokens: LinearAccessTokens, links: LinearProductLinkRepository, ticketIssues: LinearTicketIssueRepository, tickets: TicketRepository, states: LinearGraphqlIssues, clock: Clock) =>
+        new LinearIssueStateTaskHandler({
+          push: new PushLinearIssueState({ accessTokens, links, ticketIssues, tickets: new TicketingLinearTicketStatuses(tickets), states, clock }),
+          clock,
+          logger: new NestAppLogger(LinearIssueStateTaskHandler.name),
+        }),
+      inject: [LINEAR_ACCESS_TOKENS, LINEAR_PRODUCT_LINK_REPOSITORY, LINEAR_TICKET_ISSUE_REPOSITORY, TICKET_REPOSITORY, LINEAR_ISSUES, CLOCK],
     },
     {
       provide: LINEAR_COMMENT_TASKS,

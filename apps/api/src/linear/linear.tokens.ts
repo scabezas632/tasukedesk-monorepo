@@ -34,3 +34,7 @@ export const LINEAR_WEBHOOK_GATE = Symbol('LinearWebhookGate');
 export const LINEAR_WEBHOOKS_LOGGER = Symbol('LinearWebhooksLogger');
 /** `LinearWebhookTaskHandler`: runs `linear.process-webhook`, the work of one accepted delivery (ADR-0124 §7); plural as its siblings' tokens. */
 export const LINEAR_WEBHOOK_TASKS = Symbol('LinearWebhookTaskHandler');
+
+/** ADR-0124 §6: the consumer of a ticket's status changes and the handler of the task that pushes it to the issue. */
+export const LINEAR_STATUS_EVENTS = Symbol('LinearTicketStatusEventsHandler');
+export const LINEAR_ISSUE_STATE_TASKS = Symbol('LinearIssueStateTaskHandler');

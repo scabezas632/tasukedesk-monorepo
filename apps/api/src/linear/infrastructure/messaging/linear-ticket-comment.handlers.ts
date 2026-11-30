@@ -83,10 +83,6 @@ const payloadSchema = z.strictObject({ ticketId: z.uuid(), messageId: z.uuid(), 
 /** Linear that does not answer is tried eight times in about six and a half hours; a wait Linear asks for (429), or a wait for the issue, spends no attempt. */
 export const LINEAR_COMMENT_RETRY: RetryPolicy = { maxAttempts: 8, delaysMs: [30_000, 120_000, 600_000, 1_800_000, 3_600_000, 7_200_000, 10_800_000] };
 /**
- * The failures after which there is nothing to post to, done for good: the organization's connection is gone, revoked or its OAuth client refused. Any other
- * failure, a new one too, is retried: a comment is never dropped because nobody listed its error.
- */
-/**
  * How long a comment waits for an issue on its way (pending, or its task still to run), from its first wait: longer than the issue's task can take, six tries
  * in about an hour and three quarters, each of which may follow a run of rate-limit pauses of up to two hours (about fourteen hours in all).
  */
@@ -110,6 +106,10 @@ function issueWait(issue: 'ON_ITS_WAY' | 'NOT_SEEN', since: Date, now: Date): Ta
   return TaskOutcome.deferred(new Date(now.getTime() + Math.min(Math.max(waited, ISSUE_WAIT_FIRST_MS), ISSUE_WAIT_LONGEST_MS)));
 }
 
+/**
+ * The failures after which there is nothing to post to, done for good: the organization's connection is gone, revoked or its OAuth client refused. Any other
+ * failure, a new one too, is retried: a comment is never dropped because nobody listed its error.
+ */
 const PERMANENT_FAILURES = [LinearNotConnectedError, LinearConnectionRevokedError, LinearClientRejectedError] as const;
 const isPermanent = (error: unknown): boolean => PERMANENT_FAILURES.some((kind) => error instanceof kind);
 
