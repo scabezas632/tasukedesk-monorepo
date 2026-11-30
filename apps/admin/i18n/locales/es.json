@@ -6342,7 +6342,7 @@
       "title": "Linear",
       "issue": "Issue",
       "previousLabel": "Issue anterior:",
-        "detached": "(desvinculado)",
+      "detached": "(desvinculado)",
       "opensInLinear": "(se abre en Linear)",
       "create": "Crear issue en Linear",
       "created": "Issue creado en Linear.",
@@ -6448,7 +6448,10 @@
       "configure": "Configurar",
       "link": "Vincular",
       "mismatch": "De otro workspace: no se sincroniza hasta que se guarde de nuevo",
-      "none": "La organización todavía no tiene productos."
+      "none": "La organización todavía no tiene productos.",
+      "notAdministered": "Lo configura un administrador del producto",
+      "failed": "No se pudieron cargar los productos",
+      "retry": "Reintentar"
     },
     "commentMode": {
       "INTERNAL_NOTE": "Nota interna",

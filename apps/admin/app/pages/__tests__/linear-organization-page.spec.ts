@@ -21,6 +21,7 @@ let state: LinearConnectionState;
 let links: LinearProductLinkSummary[];
 let agent: { platformAdmin: boolean; memberships: { productId: string; role: string }[] };
 let startFails: string | undefined;
+let failing: Set<string>;
 let navigated: Array<{ to: string; external?: boolean }>;
 const route = { fullPath: '/platform/linear', path: '/platform/linear', query: {} };
 
@@ -29,10 +30,13 @@ beforeEach(() => {
   links = [link];
   agent = { platformAdmin: true, memberships: [] };
   startFails = undefined;
+  failing = new Set();
   navigated = [];
   toasts.value = [];
   window.sessionStorage.clear();
   api = vi.fn((url: string, options?: { method?: string }) => {
+    const key = options?.method === undefined ? url : `${options.method} ${url}`;
+    if (failing.has(key)) return Promise.reject(Object.assign(new Error('failed'), { data: { data: { code: 'LINEAR_UNAVAILABLE' } } }));
     if (url === '/api/integrations/linear/connection' && options?.method === 'DELETE') {
       state = { configured: true, connection: null };
       return Promise.resolve(null);
@@ -101,6 +105,7 @@ describe('the organization\'s «Linear» page', () => {
   });
 
   it('lists every product with its team, project and comment mode, and links each to its own «Linear» page', async () => {
+    agent = { platformAdmin: true, memberships: [{ productId: TI, role: 'PRODUCT_ADMIN' }, { productId: DESK, role: 'PRODUCT_ADMIN' }] };
     const wrapper = mountPage();
     await flushPromises();
 
@@ -112,6 +117,44 @@ describe('the organization\'s «Linear» page', () => {
     expect(rows[0]?.get('a').text()).toBe('Configurar');
     expect(rows[1]?.text()).toContain('Sin vincular');
     expect(rows[1]?.get('a').text()).toBe('Vincular');
+    wrapper.unmount();
+  });
+
+  // Review T10: the product's «Linear» page is its PRODUCT_ADMIN's; an organization administrator without that role would land on a forbidden page.
+  it('offers «Configurar» and «Vincular» only for the products the administrator administers, and says who configures the others', async () => {
+    agent = { platformAdmin: true, memberships: [{ productId: TI, role: 'AGENT' }, { productId: DESK, role: 'PRODUCT_ADMIN' }] };
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const [ti, desk] = wrapper.findAll('[data-part="linear-product-row"]');
+    expect(ti?.find('a').exists()).toBe(false);
+    expect(ti?.get('[data-part="linear-not-administered"]').text()).toBe('Lo configura un administrador del producto');
+    expect(desk?.get('a').text()).toBe('Vincular');
+    wrapper.unmount();
+  });
+
+  it('says a product of another workspace does not sync', async () => {
+    links = [{ ...link, workspaceMismatch: true }];
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(wrapper.get('[data-part="linear-mismatch"]').text()).toBe('De otro workspace: no se sincroniza hasta que se guarde de nuevo');
+    wrapper.unmount();
+  });
+
+  // Review t9d: a failed products request must not look like an organization without products.
+  it.each(['/api/integrations/linear/product-links', '/api/platform/products'])('says the products could not be read when %s fails, and reads them again on retry', async (url) => {
+    failing.add(url);
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(wrapper.find('[data-part="linear-products"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="linear-products-failed"]').text()).toContain('No se pudieron cargar los productos');
+    failing.clear();
+    await wrapper.get('[data-part="linear-products-retry"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="linear-products-failed"]').exists()).toBe(false);
+    expect(wrapper.findAll('[data-part="linear-product-row"]')).toHaveLength(2);
     wrapper.unmount();
   });
 
@@ -182,6 +225,22 @@ describe('the organization\'s «Linear» page', () => {
     expect(api).toHaveBeenCalledWith('/api/integrations/linear/connection', { method: 'DELETE' });
     expect(wrapper.find('[data-part="linear-connect"]').exists()).toBe(true);
     expect(toasts.value.map((toast) => toast.kind)).toEqual(['success']);
+    wrapper.unmount();
+  });
+
+  it('keeps the dialog open and says why when the disconnection fails', async () => {
+    failing.add('DELETE /api/integrations/linear/connection');
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await button(wrapper, 'linear-disconnect').trigger('click');
+    await flushPromises();
+    document.body.querySelector<HTMLButtonElement>('[data-part="linear-disconnect-dialog"] button[type="submit"]')?.click();
+    await flushPromises();
+
+    expect(toasts.value.map((toast) => toast.kind)).toEqual(['error']);
+    expect(document.body.querySelector('[data-part="linear-disconnect-dialog"]')?.textContent).toContain('Desconectar Linear');
+    expect(document.body.querySelector<HTMLButtonElement>('[data-part="linear-disconnect-dialog"] button[type="submit"]')?.disabled).toBe(false);
     wrapper.unmount();
   });
 

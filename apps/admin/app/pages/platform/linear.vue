@@ -5,6 +5,8 @@ import ConfigDialog from '../../components/config/ConfigDialog.vue';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import LinearConnectionCard from '../../components/linear/LinearConnectionCard.vue';
 import LinearProductLinksTable from '../../components/linear/LinearProductLinksTable.vue';
+import UiButton from '../../components/ui/UiButton.vue';
+import UiState from '../../components/ui/UiState.vue';
 import { useLinearConnect } from '../../composables/useLinearConnect';
 import { linkedProductRows } from '../../utils/linear';
 import { platformScreenState } from '../../utils/platform-screen';
@@ -28,6 +30,8 @@ const links = useAsyncData('linear-product-links', () => (entitled.value ? api<L
 // The organization's whole catalog: its administrator may have no role in any product, so the workspace's list (products with a role) is not it.
 const products = useAsyncData('linear-products', () => (entitled.value ? api<{ items: { id: string; name: string }[] }>('/api/platform/products') : Promise.resolve(null)), { watch: [entitled] });
 const rows = computed(() => (links.data.value && products.data.value ? linkedProductRows(products.data.value.items, links.data.value.items) : undefined));
+// The products whose «Linear» page this administrator may open: that page is its product's PRODUCT_ADMIN's (the platform mark alone configures no product, ADR-0017).
+const administered = computed(() => (agent.value?.memberships ?? []).filter((membership) => membership.role === 'PRODUCT_ADMIN').map((membership) => membership.productId));
 
 const say = (error: unknown): void => void pushToast({ kind: 'error', message: t(problemMessageKey(problemCode(error), (key) => te(key))) });
 
@@ -35,8 +39,14 @@ const busy = ref<'connect' | 'disconnect'>();
 const startConnection = useLinearConnect();
 async function connect(): Promise<void> {
   busy.value = 'connect';
-  const refused = await startConnection();
-  busy.value = undefined;
+  let refused: string | undefined;
+  try {
+    refused = await startConnection();
+  } catch (error) {
+    refused = problemCode(error);
+  } finally {
+    busy.value = undefined;
+  }
   if (refused !== undefined) pushToast({ kind: 'error', message: t(problemMessageKey(refused, (key) => te(key))) });
 }
 
@@ -65,6 +75,9 @@ const screen = computed(() =>
     dataReady: connection.data.value !== null && connection.data.value !== undefined,
   }),
 );
+// A failed products request is said next to the connection, never shown as an organization without products (review t9d).
+const productsFailure = computed(() => failure(links.error.value) ?? failure(products.error.value));
+const retryProducts = (): Promise<unknown> => Promise.all([links.refresh(), products.refresh()]);
 const retry = (): Promise<unknown> => Promise.all([me.refresh(), entitled.value ? Promise.all([connection.refresh(), links.refresh(), products.refresh()]) : undefined]);
 </script>
 
@@ -89,9 +102,28 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), entitled.value 
         @connect="connect"
         @disconnect="confirming = true"
       />
+      <div
+        v-if="connected && productsFailure !== undefined"
+        class="linear-org__failed"
+        data-part="linear-products-failed"
+      >
+        <UiState
+          kind="error"
+          compact
+          :title="t('linear.products.failed')"
+          :code="productsFailure"
+        />
+        <UiButton
+          data-part="linear-products-retry"
+          @click="retryProducts"
+        >
+          {{ t('linear.products.retry') }}
+        </UiButton>
+      </div>
       <LinearProductLinksTable
-        v-if="connected && rows"
+        v-else-if="connected && rows"
         :rows="rows"
+        :administered="administered"
       />
     </div>
     <ConfigDialog
@@ -112,5 +144,11 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), entitled.value 
 .linear-org {
   display: grid;
   gap: var(--space-5);
+}
+
+.linear-org__failed {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
 }
 </style>

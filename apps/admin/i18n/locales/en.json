@@ -6448,7 +6448,10 @@
       "configure": "Configure",
       "link": "Link",
       "mismatch": "From another workspace: it does not sync until it is saved again",
-      "none": "The organization has no products yet."
+      "none": "The organization has no products yet.",
+      "notAdministered": "A product administrator configures it",
+      "failed": "The products could not be loaded",
+      "retry": "Try again"
     },
     "commentMode": {
       "INTERNAL_NOTE": "Internal note",

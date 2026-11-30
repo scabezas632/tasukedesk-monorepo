@@ -2,14 +2,16 @@
 import type { LinkedProductRow } from '../../utils/linear';
 
 /**
- * The organization's products and their Linear link (ADR-0124 §1), presentational: team · project and what a Linear comment becomes, or «Sin vincular». Each row leads to the product's own
- * «Linear» page, where its PRODUCT_ADMIN links and configures it («Configurar», «Vincular»). A link of another workspace says it does not sync, in words.
+ * The organization's products and their Linear link (ADR-0124 §1), presentational: team · project and what a Linear comment becomes, or «Sin vincular». A row of a product the viewer
+ * administers (`administered`: its PRODUCT_ADMIN) leads to the product's own «Linear» page, where it is linked and configured («Configurar», «Vincular»); any other row says who configures
+ * it instead of leading to a page that would refuse them. A link of another workspace says it does not sync, in words.
  */
-defineProps<{ rows: readonly LinkedProductRow[] }>();
+const props = defineProps<{ rows: readonly LinkedProductRow[]; administered: readonly string[] }>();
 const { t } = useI18n();
 
 const destination = (row: LinkedProductRow): string => (row.link === null ? '' : [row.link.team.name, row.link.project?.name].filter((part) => part !== undefined).join(' · '));
 const productPage = (productId: string): string => `/product/linear?product=${encodeURIComponent(productId)}`;
+const administers = (productId: string): boolean => props.administered.includes(productId);
 </script>
 
 <template>
@@ -81,11 +83,17 @@ const productPage = (productId: string): string => `/product/linear?product=${en
             <td>{{ row.link ? t(`linear.commentMode.${row.link.commentMode}`) : t('linear.products.noValue') }}</td>
             <td class="cfg-table__actions">
               <NuxtLink
+                v-if="administers(row.productId)"
                 class="linear-products__action"
                 :to="productPage(row.productId)"
               >
                 {{ row.link ? t('linear.products.configure') : t('linear.products.link') }}
               </NuxtLink>
+              <span
+                v-else
+                class="linear-products__unlinked"
+                data-part="linear-not-administered"
+              >{{ t('linear.products.notAdministered') }}</span>
             </td>
           </tr>
         </tbody>
