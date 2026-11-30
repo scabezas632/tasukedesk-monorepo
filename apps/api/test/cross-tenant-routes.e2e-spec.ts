@@ -780,7 +780,108 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'PUT /v1/tags/{tagId}/color': (_, b) => [probe('attacker', 'PUT', `/v1/tags/${b.tagId}/color`, NOT_FOUND, { color: 'red' })],
   'POST /v1/tags/{tagId}/archive': (_, b) => [probe('attacker', 'POST', `/v1/tags/${b.tagId}/archive`, NOT_FOUND)],
   'POST /v1/tags/{tagId}/restore': (_, b) => [probe('attacker', 'POST', `/v1/tags/${b.tagId}/restore`, NOT_FOUND)],
+  // Linear (ADR-0124). B is connected, its product linked and its ticket has an issue (`storeLinearOfB`); A has none of them, so every answer below is A's own
+  // empty state, and no canary of B's Linear may appear. The webhook (`POST /v1/integrations/linear/webhooks`) is not in the OpenAPI document: it is public, the
+  // signature authenticates it and the tenant comes from the signed workspace through the directory (ADR-0124 §7), never from a header or a token.
+  'GET /v1/integrations/linear/connection': () => [answering(probe('attacker', 'GET', '/v1/integrations/linear/connection', 200), { configured: false, connection: null })],
+  'POST /v1/integrations/linear/connection-attempts': () => [probe('attacker', 'POST', '/v1/integrations/linear/connection-attempts', LINEAR_NOT_CONFIGURED)],
+  'POST /v1/integrations/linear/connection': () => [probe('attacker', 'POST', '/v1/integrations/linear/connection', LINEAR_NOT_CONFIGURED, { state: 'a-state-of-b', code: 'a-code-of-b' })],
+  'DELETE /v1/integrations/linear/connection': () => [probe('attacker', 'DELETE', '/v1/integrations/linear/connection', NOTHING_TO_REMOVE)],
+  'GET /v1/integrations/linear/product-links': () => [answering(probe('attacker', 'GET', '/v1/integrations/linear/product-links', 200), { items: [] })],
+  'GET /v1/integrations/linear/teams': () => [probe('attacker', 'GET', '/v1/integrations/linear/teams', LINEAR_NOT_CONNECTED)],
+  'GET /v1/integrations/linear/teams/{teamId}/projects': () => [probe('attacker', 'GET', `/v1/integrations/linear/teams/${B_LINEAR.teamId}/projects`, LINEAR_NOT_CONNECTED)],
+  'GET /v1/integrations/linear/teams/{teamId}/states': () => [probe('attacker', 'GET', `/v1/integrations/linear/teams/${B_LINEAR.teamId}/states`, LINEAR_NOT_CONNECTED)],
+  'GET /v1/products/{productId}/linear': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/linear`, NOT_FOUND)],
+  'PUT /v1/products/{productId}/linear': (_, b) => [
+    probe('attacker', 'PUT', `/v1/products/${b.productId}/linear`, NOT_FOUND, {
+      teamId: B_LINEAR.teamId,
+      projectId: null,
+      commentMode: 'INTERNAL_NOTE',
+      content: { publicMessages: true, internalNotes: true },
+      statusesFromLinear: [],
+      statusesToLinear: [],
+    }),
+  ],
+  'DELETE /v1/products/{productId}/linear': (_, b) => [probe('attacker', 'DELETE', `/v1/products/${b.productId}/linear`, NOTHING_TO_REMOVE)],
+  'GET /v1/tickets/{ticketId}/linear-issue': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/linear-issue`, NOT_FOUND)],
+  'POST /v1/tickets/{ticketId}/linear-issue': (_, b) => [probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/linear-issue`, NOT_FOUND)],
 };
+
+/** The test app has no Linear OAuth app (no `linear` option): starting or finishing a connection is refused as not configured (409 `LINEAR_NOT_CONFIGURED`). */
+const LINEAR_NOT_CONFIGURED = 409;
+/** Disconnecting and unlinking are idempotent: with nothing of A's to remove they answer 204, and B's connection and link stay (the snapshot below). */
+const NOTHING_TO_REMOVE = 204;
+/** A has no Linear connection (B's is invisible to it): what needs one is refused as not connected (409 `LINEAR_NOT_CONNECTED`). */
+const LINEAR_NOT_CONNECTED = 409;
+/** B's Linear (ADR-0124): its workspace, its product's team and its ticket's issue. Canaries: no answer to A may carry them. */
+const B_LINEAR = {
+  connectionId: '019a0000-0000-7000-8000-00000000b0d1',
+  linkId: '019a0000-0000-7000-8000-00000000b0d2',
+  issueRowId: '019a0000-0000-7000-8000-00000000b0d3',
+  workspaceId: 'b0d4b0d4-0000-4000-8000-00000000b0d4',
+  workspaceName: 'Canary Linear Workspace B',
+  teamId: 'b0d5b0d5-0000-4000-8000-00000000b0d5',
+  teamName: 'Canary Linear Team B',
+  issueId: 'b0d6b0d6-0000-4000-8000-00000000b0d6',
+  identifier: 'CANB-1',
+} as const;
+
+/** Stores B's Linear connection, its product's link and its ticket's issue straight into B's storage (the shapes of `linear_connections`, `linear_product_links`, `linear_ticket_issues`). */
+async function storeLinearOfB(world: ReturnType<typeof twoTenantWorld>): Promise<void> {
+  const { b } = world;
+  const now = new Date();
+  const data = world.dataOf('b');
+  await data.collection('linear_connections').insertOne({
+    _id: toBinary(B_LINEAR.connectionId),
+    version: 1,
+    tenantId: toBinary(b.tenantId),
+    workspace: { id: B_LINEAR.workspaceId, name: B_LINEAR.workspaceName, urlKey: 'canary-b' },
+    appActorId: 'b0d7b0d7-0000-4000-8000-00000000b0d7',
+    accessToken: 'sealed-canary-b-access',
+    refreshToken: 'sealed-canary-b-refresh',
+    accessExpiresAt: new Date('2999-01-01T00:00:00.000Z'),
+    status: 'CONNECTED',
+    connectedBy: null,
+    connectedAt: now,
+    revokedAt: null,
+  } as never);
+  await data.collection('linear_product_links').insertOne({
+    _id: toBinary(B_LINEAR.linkId),
+    version: 1,
+    tenantId: toBinary(b.tenantId),
+    productId: toBinary(b.productId),
+    workspaceId: B_LINEAR.workspaceId,
+    team: { id: B_LINEAR.teamId, name: B_LINEAR.teamName, key: 'CANB' },
+    project: null,
+    commentMode: 'INTERNAL_NOTE',
+    publicMessages: false,
+    internalNotes: false,
+    statusesFromLinear: [],
+    statusesToLinear: [],
+    linkedAt: now,
+    linkedBy: null,
+    updatedAt: now,
+    updatedBy: null,
+  } as never);
+  await data.collection('linear_ticket_issues').insertOne({
+    _id: toBinary(B_LINEAR.issueRowId),
+    version: 1,
+    tenantId: toBinary(b.tenantId),
+    ticketId: toBinary(b.ticketId),
+    productId: toBinary(b.productId),
+    workspaceId: B_LINEAR.workspaceId,
+    teamId: B_LINEAR.teamId,
+    projectId: null,
+    linearIssueId: B_LINEAR.issueId,
+    identifier: B_LINEAR.identifier,
+    url: `https://linear.app/canary-b/issue/${B_LINEAR.identifier}`,
+    status: 'CREATED',
+    requestedAt: now,
+    requestedBy: null,
+    createdAt: now,
+    detachedAt: null,
+  } as never);
+}
 
 /** B's Zendesk import (ADR-0079): its account, its admin's address and one ticket of its run. Canaries: no answer to A may carry them. */
 const B_ZENDESK = { subdomain: 'canary-b-zendesk', email: 'canary.b.admin@zendesk.example.com', zendeskId: '987654321' } as const;
@@ -908,6 +1009,7 @@ describe.each<[string, WorldLocation]>([
       deletedAt: new Date(),
     } as never);
     await storeZendeskImport(b, 'B');
+    await storeLinearOfB(world);
     await storeZendeskImport(a, 'A');
     // B reads its own run and its report: A's 404 on the same ids below is the tenancy, never a run that is not there.
     const bossOfB = await world.tokenOf('b', b.bossId);
@@ -983,7 +1085,7 @@ describe.each<[string, WorldLocation]>([
       const before = await world.snapshotOf(b.tenantId);
       const res = await send(a, p);
       const echoed = `${p.path} ${JSON.stringify(p.body ?? {})}`;
-      const leaked = [...b.secrets, B_ZENDESK.subdomain, B_ZENDESK.email, B_ZENDESK.zendeskId, zendeskOfB.runId, B_ORG_FIELD.label, orgFields.b, B_OWN_FIELD.label, orgFields.bOwn].filter((secret) => !forged(p).has(secret) && !echoed.includes(secret) && JSON.stringify(res.body ?? '').includes(secret));
+      const leaked = [...b.secrets, B_LINEAR.workspaceName, B_LINEAR.teamName, B_LINEAR.identifier, B_LINEAR.workspaceId, B_ZENDESK.subdomain, B_ZENDESK.email, B_ZENDESK.zendeskId, zendeskOfB.runId, B_ORG_FIELD.label, orgFields.b, B_OWN_FIELD.label, orgFields.bOwn].filter((secret) => !forged(p).has(secret) && !echoed.includes(secret) && JSON.stringify(res.body ?? '').includes(secret));
       expect({ probe: `${p.as} ${p.method} ${p.path}`, status: res.status, leaked }).toEqual({ probe: `${p.as} ${p.method} ${p.path}`, status: p.status, leaked: [] });
       if (p.answers !== undefined) expect(res.body).toEqual(p.answers);
       expect(await world.snapshotOf(b.tenantId)).toEqual(before);
