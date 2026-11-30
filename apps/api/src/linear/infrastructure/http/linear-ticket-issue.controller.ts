@@ -52,6 +52,6 @@ export class LinearTicketIssueController {
     // The same projection as GET: the identifier and the address only, whatever the use case's issue carries (never Linear's id), and the previous issue.
     const read = await this.getIssue.execute({ actor, ticketId: path.ticketId });
     const previous = read.isOk() ? read.unwrap().previous : null;
-    return { linked: true, issue: { identifier: opened.issue.identifier, url: opened.issue.url }, previous };
+    return { linked: true, issue: { identifier: opened.issue.identifier, url: opened.issue.url }, previous, creatable: false };
   }
 }

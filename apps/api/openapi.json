@@ -8592,6 +8592,9 @@
           {
             "additionalProperties": false,
             "properties": {
+              "creatable": {
+                "type": "boolean"
+              },
               "issue": {
                 "$ref": "#/components/schemas/LinearTicketIssue"
               },
@@ -8613,13 +8616,17 @@
             "required": [
               "linked",
               "issue",
-              "previous"
+              "previous",
+              "creatable"
             ],
             "type": "object"
           },
           {
             "additionalProperties": false,
             "properties": {
+              "creatable": {
+                "type": "boolean"
+              },
               "issue": {
                 "enum": [
                   null
@@ -8645,7 +8652,8 @@
             "required": [
               "linked",
               "issue",
-              "previous"
+              "previous",
+              "creatable"
             ],
             "type": "object"
           }

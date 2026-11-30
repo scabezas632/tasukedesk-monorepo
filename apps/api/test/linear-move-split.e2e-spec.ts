@@ -185,9 +185,9 @@ describe('Linear issues of moved and split tickets', () => {
       // (identifier and address only). Bob works B only: the origin is named to him by number alone (ADR-0017), so its issue is not shown either.
       const readAs = async (agentId: string) => (await w.as(w.http.get(`/v1/tickets/${toTicketId}/linear-issue`), w.agent(agentId)).expect(200)).body as unknown;
       const own = { identifier: newIssue?.identifier, url: newIssue?.url };
-      expect(await readAs(w.bob)).toStrictEqual({ linked: true, issue: own, previous: null });
+      expect(await readAs(w.bob)).toStrictEqual({ linked: true, issue: own, previous: null, creatable: false });
       expectOk(await w.app.get(GrantProductRole).execute({ actor: admin, agentId: w.sam, productId: w.productB, role: 'VIEWER' }));
-      expect(await readAs(w.sam)).toStrictEqual({ linked: true, issue: own, previous: { identifier: oldIssue.identifier, url: oldIssue.url } });
+      expect(await readAs(w.sam)).toStrictEqual({ linked: true, issue: own, previous: { identifier: oldIssue.identifier, url: oldIssue.url }, creatable: false });
 
       // Linear → Tasuke on the old issue: a comment reaches neither ticket, nor is it answered; a state change moves nothing.
       const [fromMessages, toMessages, comments] = [await messagesOf(fromTicketId), await messagesOf(toTicketId), linear.comments.length];

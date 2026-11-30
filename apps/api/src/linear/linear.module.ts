@@ -353,8 +353,9 @@ class LinearHandlerRegistration implements OnModuleInit {
     { provide: RequestLinearIssue, useFactory: (access: LinearTicketAccess, open: OpenLinearIssue) => new RequestLinearIssue({ access, open }), inject: [LINEAR_TICKET_ACCESS, OpenLinearIssue] },
     {
       provide: GetLinearTicketIssue,
-      useFactory: (access: LinearTicketAccess, ticketIssues: LinearTicketIssueRepository) => new GetLinearTicketIssue({ access, ticketIssues }),
-      inject: [LINEAR_TICKET_ACCESS, LINEAR_TICKET_ISSUE_REPOSITORY],
+      useFactory: (access: LinearTicketAccess, ticketIssues: LinearTicketIssueRepository, links: LinearProductLinkRepository, connections: LinearConnectionRepository) =>
+        new GetLinearTicketIssue({ access, ticketIssues, links, connections }),
+      inject: [LINEAR_TICKET_ACCESS, LINEAR_TICKET_ISSUE_REPOSITORY, LINEAR_PRODUCT_LINK_REPOSITORY, LINEAR_CONNECTION_REPOSITORY],
     },
     {
       provide: LINEAR_ISSUE_TASKS,

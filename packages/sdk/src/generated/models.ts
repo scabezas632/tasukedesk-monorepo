@@ -4621,10 +4621,12 @@ export interface LinearTicketIssue {
 }
 
 export type LinearTicketIssueState = {
+  creatable: boolean;
   issue: LinearTicketIssue;
   linked: true;
   previous: LinearTicketIssue | null;
 } | {
+  creatable: boolean;
   /** @nullable */
   issue: null;
   linked: false;

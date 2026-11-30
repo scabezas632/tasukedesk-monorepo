@@ -154,18 +154,18 @@ describe('Linear issues of tickets', () => {
       await settle();
       await connect();
       await linkProductA();
-      expect(linearTicketIssueStateSchema.parse((await w.http.get(path(ticketId)).set(w.agent(w.ada)).expect(200)).body)).toEqual({ linked: false, issue: null, previous: null });
+      expect(linearTicketIssueStateSchema.parse((await w.http.get(path(ticketId)).set(w.agent(w.ada)).expect(200)).body)).toEqual({ linked: false, issue: null, previous: null, creatable: true });
 
       const createdBody: unknown = (await w.http.post(path(ticketId)).set(w.agent(w.ada)).expect(201)).body;
       const againBody: unknown = (await w.http.post(path(ticketId)).set(w.agent(w.sam)).expect(200)).body;
       // The raw bodies, before any schema strips a key: exactly what GET projects, never Linear's id (review R3-post-issue-passthrough).
-      expect(createdBody).toStrictEqual({ linked: true, issue: { identifier: 'ENG-1', url: 'https://linear.app/acme/issue/ENG-1' }, previous: null });
+      expect(createdBody).toStrictEqual({ linked: true, issue: { identifier: 'ENG-1', url: 'https://linear.app/acme/issue/ENG-1' }, previous: null, creatable: false });
       expect(againBody).toStrictEqual(createdBody);
       expect(JSON.stringify(createdBody)).not.toContain(linear.issues[0]?.id ?? 'no issue');
       const created = linearTicketIssueStateSchema.parse(createdBody);
       const again = linearTicketIssueStateSchema.parse(againBody);
 
-      expect(created).toEqual({ linked: true, issue: { identifier: 'ENG-1', url: 'https://linear.app/acme/issue/ENG-1' }, previous: null });
+      expect(created).toEqual({ linked: true, issue: { identifier: 'ENG-1', url: 'https://linear.app/acme/issue/ENG-1' }, previous: null, creatable: false });
       expect(again).toEqual(created);
       expect(linear.issues).toHaveLength(1);
       expect(linear.attachments).toEqual([expect.objectContaining({ issueId: linear.issues[0]?.id, url: `${PANEL}/inbox/${ticketId}?product=${w.productA}` })]);
@@ -195,7 +195,7 @@ describe('Linear issues of tickets', () => {
       expect(linear.issues).toEqual([]);
       expect(await stored(ticketId)).toBeNull();
       await settle();
-      expect(linearTicketIssueStateSchema.parse((await w.http.get(path(ticketId)).set(asViewer).expect(200)).body)).toEqual({ linked: true, issue: { identifier: 'ENG-1', url: 'https://linear.app/acme/issue/ENG-1' }, previous: null });
+      expect(linearTicketIssueStateSchema.parse((await w.http.get(path(ticketId)).set(asViewer).expect(200)).body)).toEqual({ linked: true, issue: { identifier: 'ENG-1', url: 'https://linear.app/acme/issue/ENG-1' }, previous: null, creatable: false });
     });
 
     it('says why a ticket cannot have an issue: its product has no link, or the organization no connection', async () => {

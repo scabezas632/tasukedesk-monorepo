@@ -139,13 +139,14 @@ export type LinearTicketIssue = z.infer<typeof linearTicketIssueSchema>;
 
 /**
  * `linked: true` with its `issue`, or `linked: false` (and `issue: null`) while the ticket has none: the panel offers «Crear issue en Linear» only then.
- * `previous`: for a ticket a move opened (ADR-0124 §8), the detached issue of the ticket it came from («Issue anterior»), else `null`.
+ * `previous`: for a ticket a move opened (ADR-0124 §8), the detached issue of the ticket it came from («Issue anterior»), else `null`. `creatable`: whether
+ * «Crear issue en Linear» can make the issue now (no issue yet, not moved away, the product linked to the connected workspace); the API still decides who asks.
  */
 const previousIssue = linearTicketIssueSchema.nullable();
 export const linearTicketIssueStateSchema = z
   .discriminatedUnion('linked', [
-    z.object({ linked: z.literal(true), issue: linearTicketIssueSchema, previous: previousIssue }),
-    z.object({ linked: z.literal(false), issue: z.null(), previous: previousIssue }),
+    z.object({ linked: z.literal(true), issue: linearTicketIssueSchema, previous: previousIssue, creatable: z.boolean() }),
+    z.object({ linked: z.literal(false), issue: z.null(), previous: previousIssue, creatable: z.boolean() }),
   ])
   .meta({ id: 'LinearTicketIssueState' });
 export type LinearTicketIssueState = z.infer<typeof linearTicketIssueStateSchema>;

@@ -36,11 +36,11 @@ describe('TicketingLinearTicketAccess', () => {
 
   it('reads the ticket a move opened this one from, only when the agent may read it (ADR-0095 §4)', async () => {
     const ORIGIN = '00000000-0000-7000-8000-0000000000c0';
-    expect(await accessWith(() => viewOf({ origin: { kind: 'MOVE', number: 'IBU-1', ticketId: ORIGIN } })).readingOf(agent, TICKET)).toEqual({ level: 'WORKS', movedFromTicketId: ORIGIN });
-    expect(await accessWith(() => viewOf({ readOnlyAccess: true, origin: { kind: 'MOVE', number: 'IBU-1', ticketId: null } })).readingOf(agent, TICKET)).toEqual({ level: 'READS', movedFromTicketId: null });
-    expect(await accessWith(() => viewOf({ origin: { kind: 'SPLIT', number: 'IBU-1', ticketId: ORIGIN } })).readingOf(agent, TICKET)).toEqual({ level: 'WORKS', movedFromTicketId: null });
-    expect(await accessWith(() => viewOf({})).readingOf(agent, TICKET)).toEqual({ level: 'WORKS', movedFromTicketId: null });
-    expect(await accessWith(() => Promise.resolve(Err(new TicketNotFoundError()))).readingOf(agent, TICKET)).toEqual({ level: 'NONE', movedFromTicketId: null });
+    expect(await accessWith(() => viewOf({ productId: 'p1', origin: { kind: 'MOVE', number: 'IBU-1', ticketId: ORIGIN } })).readingOf(agent, TICKET)).toEqual({ level: 'WORKS', productId: 'p1', movedFromTicketId: ORIGIN });
+    expect(await accessWith(() => viewOf({ readOnlyAccess: true, origin: { kind: 'MOVE', number: 'IBU-1', ticketId: null } })).readingOf(agent, TICKET)).toEqual({ level: 'READS', productId: null, movedFromTicketId: null });
+    expect(await accessWith(() => viewOf({ productId: 'p1', origin: { kind: 'SPLIT', number: 'IBU-1', ticketId: ORIGIN } })).readingOf(agent, TICKET)).toEqual({ level: 'WORKS', productId: 'p1', movedFromTicketId: null });
+    expect(await accessWith(() => viewOf({ productId: null })).readingOf(agent, TICKET)).toEqual({ level: 'WORKS', productId: null, movedFromTicketId: null });
+    expect(await accessWith(() => Promise.resolve(Err(new TicketNotFoundError()))).readingOf(agent, TICKET)).toEqual({ level: 'NONE', productId: null, movedFromTicketId: null });
   });
 
   it('never turns a failure of the read into "not found": it propagates, as a 5xx', async () => {

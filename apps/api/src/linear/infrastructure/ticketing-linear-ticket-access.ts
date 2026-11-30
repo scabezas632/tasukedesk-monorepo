@@ -18,7 +18,7 @@ export class TicketingLinearTicketAccess implements LinearTicketAccess {
 
   /** The origin of a moved ticket comes from the same read: its id only when the agent may read it (`GetTicket` names it by number alone otherwise). */
   async readingOf(actor: ActorRef, ticketId: string): Promise<LinearTicketReading> {
-    const none: LinearTicketReading = { level: 'NONE', movedFromTicketId: null };
+    const none: LinearTicketReading = { level: 'NONE', productId: null, movedFromTicketId: null };
     if (actor.type !== 'AGENT') return none;
     const read = await this.tickets.execute({ actor, ticketId });
     if (read.isErr()) {
@@ -29,6 +29,6 @@ export class TicketingLinearTicketAccess implements LinearTicketAccess {
     const view = read.unwrap();
     if (view.viewer !== 'AGENT') return none;
     const origin = view.origin;
-    return { level: view.readOnlyAccess === true ? 'READS' : 'WORKS', movedFromTicketId: origin?.kind === 'MOVE' ? origin.ticketId : null };
+    return { level: view.readOnlyAccess === true ? 'READS' : 'WORKS', productId: view.productId ?? null, movedFromTicketId: origin?.kind === 'MOVE' ? origin.ticketId : null };
   }
 }

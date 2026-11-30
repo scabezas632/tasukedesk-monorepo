@@ -13,6 +13,8 @@ export type LinearTicketAccessLevel = 'WORKS' | 'READS' | 'NONE';
  */
 export interface LinearTicketReading {
   readonly level: LinearTicketAccessLevel;
+  /** The ticket's product, `null` for a ticket in triage (no product) or without access. */
+  readonly productId: string | null;
   readonly movedFromTicketId: string | null;
 }
 
