@@ -8,7 +8,18 @@ import type { ContactRepository } from '../contacts/domain/contact.repository.js
 import { ContactsModule } from '../contacts/contacts.module.js';
 import { CONTACT_REPOSITORY } from '../contacts/contacts.tokens.js';
 import { IdentityModule } from '../identity/identity.module.js';
-import { TICKET_AGENT_DIRECTORY } from '../identity/identity.tokens.js';
+import { TICKET_AGENT_DIRECTORY, TICKET_INTERNAL_SENDER_DIRECTORY } from '../identity/identity.tokens.js';
+import type { InternalSenderDirectory } from '../ticketing/application/ports/internal-sender.directory.js';
+import { AddInternalNote } from '../ticketing/application/add-internal-note.js';
+import { ReplyToCustomer } from '../ticketing/application/reply-to-customer.js';
+import { ImportLinearComment } from './application/import-linear-comment.js';
+import type { LinearUsers } from './application/ports/linear-users.js';
+import type { LinearCommentRefusalRepository } from './domain/linear-comment-refusal.repository.js';
+import { LinearCommentRefusalSchema } from './infrastructure/persistence/linear-comment-refusal.schema.js';
+import type { LinearCommentRefusalDoc } from './infrastructure/persistence/linear-comment-refusal.schema.js';
+import { MongoLinearCommentRefusalRepository } from './infrastructure/persistence/mongo-linear-comment-refusal.repository.js';
+import { IdentityLinearAgentDirectory } from './infrastructure/identity-linear-agent-directory.js';
+import { TicketingLinearTicketWriter } from './infrastructure/ticketing-linear-ticket-writer.js';
 import type { AgentDirectory } from '../ticketing/application/ports/agent.directory.js';
 import type { ProductRepository } from '../products/domain/product.repository.js';
 import type { StatusCatalogRepository } from '../products/domain/status-catalog.repository.js';
@@ -121,6 +132,7 @@ import {
   LINEAR_ACCESS_TOKENS,
   LINEAR_AUTHORIZER,
   LINEAR_COMMENT_LINK_REPOSITORY,
+  LINEAR_COMMENT_REFUSAL_REPOSITORY,
   LINEAR_COMMENT_TASKS,
   LINEAR_CONNECTION_ATTEMPTS,
   LINEAR_CONNECTION_DEPS,
@@ -187,7 +199,9 @@ class LinearHandlerRegistration implements OnModuleInit {
  * issue through the scheduler (`linear.create-ticket-issue`), held in `LINEAR_TICKET_ISSUE_REPOSITORY`. §4: each new message of a ticket with an issue, of the
  * kinds its product sends, becomes one comment of the issue through the scheduler (`linear.post-ticket-comment`), paired in `LINEAR_COMMENT_LINK_REPOSITORY`.
  * §7: Linear's webhooks arrive at `POST /v1/integrations/linear/webhooks` (signed, `LINEAR_WEBHOOK_SECRET`), resolve their organization through
- * `LINEAR_WORKSPACE_TENANTS`, are kept once in `LINEAR_WEBHOOK_DELIVERIES` and processed by `linear.process-webhook`.
+ * `LINEAR_WORKSPACE_TENANTS`, are kept once in `LINEAR_WEBHOOK_DELIVERIES` and processed by `linear.process-webhook`. §3: a comment created in Linear on a
+ * ticket's issue enters the ticket through `ImportLinearComment` (the ticketing use cases, as the agent its author is), paired in
+ * `LINEAR_COMMENT_LINK_REPOSITORY`; a refused one is kept, with Tasuke's notice, in `LINEAR_COMMENT_REFUSAL_REPOSITORY`.
  */
 @Module({
   imports: [
@@ -371,6 +385,60 @@ class LinearHandlerRegistration implements OnModuleInit {
       inject: [LINEAR_ACCESS_TOKENS, LINEAR_PRODUCT_LINK_REPOSITORY, LINEAR_TICKET_ISSUE_REPOSITORY, LINEAR_COMMENT_LINK_REPOSITORY, TicketingLinearTicketSource, ConfiguredLinearPanelLinks, LINEAR_ISSUES, SCHEDULED_TASK_LOOKUP, CLOCK, DOMAIN_CONTEXT_FACTORY],
     },
     {
+      provide: LINEAR_COMMENT_REFUSAL_REPOSITORY,
+      useFactory: (models: TenantModels, tenants: TenantContext, writer: AggregateWriter) =>
+        new MongoLinearCommentRefusalRepository(new TenantScopedCollection(models.model<LinearCommentRefusalDoc>('LinearCommentRefusal', LinearCommentRefusalSchema), tenants), writer),
+      inject: [TENANT_MODELS, TENANT_CONTEXT, AGGREGATE_WRITER],
+    },
+    {
+      // ADR-0124 §3: a comment of Linear enters its ticket through the ticketing use cases themselves (golden rule 1), as the agent its author is (golden rule 3).
+      provide: ImportLinearComment,
+      useFactory: (
+        accessTokens: LinearAccessTokens,
+        links: LinearProductLinkRepository,
+        ticketIssues: LinearTicketIssueRepository,
+        commentLinks: LinearCommentLinkRepository,
+        refusals: LinearCommentRefusalRepository,
+        graphql: LinearComments & LinearUsers,
+        senders: InternalSenderDirectory,
+        addInternalNote: AddInternalNote,
+        replyToCustomer: ReplyToCustomer,
+        unitOfWork: UnitOfWork,
+        clock: Clock,
+        contexts: DomainContextFactory,
+      ) =>
+        new ImportLinearComment({
+          accessTokens,
+          links,
+          ticketIssues,
+          commentLinks,
+          refusals,
+          users: graphql,
+          agents: new IdentityLinearAgentDirectory(senders),
+          tickets: new TicketingLinearTicketWriter({ addInternalNote, replyToCustomer }),
+          comments: graphql,
+          unitOfWork,
+          clock,
+          contexts,
+          newCommentId: randomUUID,
+          logger: new NestAppLogger(ImportLinearComment.name),
+        }),
+      inject: [
+        LINEAR_ACCESS_TOKENS,
+        LINEAR_PRODUCT_LINK_REPOSITORY,
+        LINEAR_TICKET_ISSUE_REPOSITORY,
+        LINEAR_COMMENT_LINK_REPOSITORY,
+        LINEAR_COMMENT_REFUSAL_REPOSITORY,
+        LINEAR_ISSUES,
+        TICKET_INTERNAL_SENDER_DIRECTORY,
+        AddInternalNote,
+        ReplyToCustomer,
+        UNIT_OF_WORK,
+        CLOCK,
+        DOMAIN_CONTEXT_FACTORY,
+      ],
+    },
+    {
       provide: LINEAR_MESSAGE_EVENTS,
       useFactory: (scheduler: Scheduler, links: LinearProductLinkRepository, connections: LinearConnectionRepository) => new LinearMessageEventsHandler({ scheduler, links, connections }),
       inject: [SCHEDULER, LINEAR_PRODUCT_LINK_REPOSITORY, LINEAR_CONNECTION_REPOSITORY],
@@ -395,18 +463,18 @@ class LinearHandlerRegistration implements OnModuleInit {
       inject: [linearConfig.KEY, CLOCK, LINEAR_WORKSPACE_TENANTS, TENANT_CONTEXT, AcceptLinearWebhook],
     },
     {
-      // ADR-0124 §7: the work of each accepted delivery, by kind. T6 (comments) and T7 (issue statuses) fill in their handlers.
+      // ADR-0124 §7: the work of each accepted delivery, by kind: the app's revocation, the comments (§3); T7 fills in the issue statuses.
       provide: LINEAR_WEBHOOK_TASKS,
-      useFactory: (deliveries: LinearWebhookDeliveries, connections: LinearConnectionRepository, contexts: DomainContextFactory, unitOfWork: UnitOfWork, clock: Clock) => {
+      useFactory: (deliveries: LinearWebhookDeliveries, connections: LinearConnectionRepository, contexts: DomainContextFactory, unitOfWork: UnitOfWork, clock: Clock, importComment: ImportLinearComment) => {
         const debug = webhookDebug();
         const router = new LinearWebhookRouter([
           new LinearAppRevokedHandler({ connections, contexts, unitOfWork, logger: new NestAppLogger(LinearAppRevokedHandler.name) }),
           new LinearIssueChangeHandler({ debug }),
-          new LinearCommentChangeHandler({ debug }),
+          new LinearCommentChangeHandler({ importComment, logger: new NestAppLogger(LinearCommentChangeHandler.name) }),
         ]);
         return new LinearWebhookTaskHandler({ deliveries, router, clock, logger: new NestAppLogger(LinearWebhookTaskHandler.name) });
       },
-      inject: [LINEAR_WEBHOOK_DELIVERIES, LINEAR_CONNECTION_REPOSITORY, DOMAIN_CONTEXT_FACTORY, UNIT_OF_WORK, CLOCK],
+      inject: [LINEAR_WEBHOOK_DELIVERIES, LINEAR_CONNECTION_REPOSITORY, DOMAIN_CONTEXT_FACTORY, UNIT_OF_WORK, CLOCK, ImportLinearComment],
     },
     {
       provide: LINEAR_COMMENT_TASKS,

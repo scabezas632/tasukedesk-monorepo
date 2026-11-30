@@ -21,6 +21,8 @@ export const LINEAR_TICKET_ACCESS = Symbol('LinearTicketAccess');
 /** `LinearCommentLinkRepository`: which message each Linear comment is, both ways (`linear_comment_links`, ADR-0124 §4, §5). */
 export const LINEAR_COMMENT_LINK_REPOSITORY = Symbol('LinearCommentLinkRepository');
 export const LINEAR_MESSAGE_EVENTS = Symbol('LinearMessageEventsHandler');
+/** `LinearCommentRefusalRepository`: the comments of Linear that did not enter a ticket, and Tasuke's notice of each (`linear_comment_refusals`, ADR-0124 §3). */
+export const LINEAR_COMMENT_REFUSAL_REPOSITORY = Symbol('LinearCommentRefusalRepository');
 export const LINEAR_COMMENT_TASKS = Symbol('LinearCommentTaskHandler');
 /** `LinearWorkspaceTenants`: which organization each Linear workspace is connected to (`linear_workspace_tenants`, unscoped, ADR-0124 §7). */
 export const LINEAR_WORKSPACE_TENANTS = Symbol('LinearWorkspaceTenants');

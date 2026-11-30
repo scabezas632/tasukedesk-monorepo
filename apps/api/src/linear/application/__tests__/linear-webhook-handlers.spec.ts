@@ -11,11 +11,17 @@ import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
 import { LINEAR_CONNECTED, LINEAR_CONNECTION_REVOKED, LinearConnection } from '../../domain/linear-connection.js';
 import { LinearAppRevokedHandler, LinearCommentChangeHandler, LinearIssueChangeHandler } from '../linear-webhook-handlers.js';
 import type { LinearWebhookContext } from '../linear-webhook-router.js';
+import type { ImportLinearCommentCommand, ImportLinearCommentError, ImportLinearCommentOutcome } from '../import-linear-comment.js';
+import type { LinearCommentChange } from '../linear-webhook-events.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { Err, Ok } from '../../../shared/kernel/result.js';
+import type { Result } from '../../../shared/kernel/result.js';
+import { LinearClientRejectedError, LinearCommentLinkInvalidError, LinearConnectionRevokedError, LinearNotConnectedError, LinearUnavailableError, LinearUnexpectedResponseError } from '../../domain/linear.errors.js';
 
 const ctx: LinearWebhookContext = { tenantId: TEST_TENANT_ID, deliveryId: '3f1e4d2c-6b7a-4c8d-9e0f-1a2b3c4d5e6f', workspaceId: 'org-1', receivedAt: new Date('2026-11-27T12:00:00.000Z') };
 const system = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } as const;
 
-/** ADR-0124 §7: what an accepted delivery does. T5 acts on the app's revocation only; the issue and comment handlers are seams for T7 and T6. */
+/** ADR-0124 §7: what an accepted delivery does: the app's revocation and the comments (T6); the issue handler is a seam for T7. */
 describe('the handlers of Linear webhooks', () => {
   let clock: FakeClock;
   let connections: InMemoryLinearConnectionRepository;
@@ -116,20 +122,81 @@ describe('the handlers of Linear webhooks', () => {
     });
   });
 
-  describe('the seams of the issue and comment syncs', () => {
-    it('take an issue change and a comment, do nothing yet, and say so at debug level with ids only', async () => {
+  describe('the seam of the issue sync', () => {
+    it('takes an issue change, does nothing yet, and says so at debug level with ids only', async () => {
       const lines: Array<{ event: string; fields: object }> = [];
       const debug = (event: string, fields: Readonly<Record<string, string>>) => void lines.push({ event, fields });
 
       expect(await new LinearIssueChangeHandler({ debug }).handle({ kind: 'ISSUE', action: 'update', issueId: 'i1', teamId: 't1', stateId: 's1', stateType: 'started' }, ctx)).toEqual({ kind: 'DONE' });
-      expect(
-        await new LinearCommentChangeHandler({ debug }).handle({ kind: 'COMMENT', action: 'create', commentId: 'c1', issueId: 'i1', body: 'Secret comment body', userId: 'u1', userEmail: 'grace@example.com' }, ctx),
-      ).toEqual({ kind: 'DONE' });
 
-      expect(lines).toEqual([
-        { event: 'linear_issue_change_received', fields: { deliveryId: ctx.deliveryId, issueId: 'i1', action: 'update' } },
-        { event: 'linear_comment_received', fields: { deliveryId: ctx.deliveryId, commentId: 'c1', action: 'create' } },
-      ]);
+      expect(lines).toEqual([{ event: 'linear_issue_change_received', fields: { deliveryId: ctx.deliveryId, issueId: 'i1', action: 'update' } }]);
+    });
+  });
+
+  describe('LinearCommentChangeHandler (ADR-0124 §3)', () => {
+    const change: LinearCommentChange = { kind: 'COMMENT', action: 'create', commentId: 'c1', issueId: 'i1', body: 'Secret comment body', userId: 'u1', userEmail: 'grace@example.com' };
+    let answer: Result<ImportLinearCommentOutcome, ImportLinearCommentError>;
+    let commands: ImportLinearCommentCommand[];
+    const handler = () =>
+      new LinearCommentChangeHandler({
+        importComment: {
+          execute: (command) => {
+            commands.push(command);
+            return Promise.resolve(answer);
+          },
+        },
+        logger,
+      });
+
+    beforeEach(() => {
+      commands = [];
+      answer = Ok({ kind: 'IMPORTED', messageId: '00000000-0000-7000-8000-0000000000f1', reason: 'NOTE' });
+    });
+
+    it('imports the comment in the delivery\'s organization and workspace, and is done', async () => {
+      expect(await handler().handle(change, ctx)).toEqual({ kind: 'DONE' });
+      expect(commands).toEqual([{ tenantId: TEST_TENANT_ID, workspaceId: 'org-1', deliveryId: ctx.deliveryId, comment: change }]);
+    });
+
+    it('is done when nothing was to be taken in, logging the reason with ids only', async () => {
+      answer = Ok({ kind: 'SKIPPED', reason: 'NO_ISSUE' });
+
+      expect(await handler().handle(change, ctx)).toEqual({ kind: 'DONE' });
+      expect(logger.infos).toEqual([{ event: 'linear_comment_skipped', fields: { deliveryId: ctx.deliveryId, commentId: 'c1', reason: 'NO_ISSUE' } }]);
+    });
+
+    it('is done once a comment was refused and answered', async () => {
+      answer = Ok({ kind: 'REFUSED', reason: 'AUTHOR_UNMAPPED' });
+      expect(await handler().handle(change, ctx)).toEqual({ kind: 'DONE' });
+    });
+
+    it('retries while Linear is unavailable (when it said), on an answer it does not read, and on a lost race', async () => {
+      const at = new Date('2026-11-27T12:05:00.000Z');
+      answer = Err(new LinearUnavailableError(at, true));
+      expect(await handler().handle(change, ctx)).toEqual({ kind: 'RETRY', at });
+      answer = Err(new LinearUnexpectedResponseError());
+      expect(await handler().handle(change, ctx)).toEqual({ kind: 'RETRY' });
+      answer = Err(new ConcurrencyError('LinearCommentLink', 'x'));
+      expect(await handler().handle(change, ctx)).toEqual({ kind: 'RETRY' });
+    });
+
+    it.each([
+      ['no connection', new LinearNotConnectedError()],
+      ['a revoked connection', new LinearConnectionRevokedError()],
+      ['a refused OAuth client', new LinearClientRejectedError()],
+    ])('is done with %s: nothing can be taken in (logged by its code)', async (_, error) => {
+      answer = Err(error);
+
+      expect(await handler().handle(change, ctx)).toEqual({ kind: 'DONE' });
+      expect(logger.infos).toEqual([{ event: 'linear_comment_skipped', fields: { deliveryId: ctx.deliveryId, commentId: 'c1', code: error.code } }]);
+    });
+
+    it('is done, warning, with a pair that cannot be kept: a retry would not change it', async () => {
+      answer = Err(new LinearCommentLinkInvalidError('linearCommentId'));
+
+      expect(await handler().handle(change, ctx)).toEqual({ kind: 'DONE' });
+      expect(logger.warnings).toEqual([{ event: 'linear_comment_not_imported', fields: { deliveryId: ctx.deliveryId, commentId: 'c1', code: 'LINEAR_COMMENT_LINK_INVALID' } }]);
+      expect(JSON.stringify(logger.lines())).not.toContain('grace');
     });
   });
 });

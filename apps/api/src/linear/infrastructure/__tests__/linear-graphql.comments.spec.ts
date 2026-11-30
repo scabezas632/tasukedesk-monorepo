@@ -48,7 +48,7 @@ describe('LinearGraphqlIssues: comments', () => {
   });
 
   it('creates a comment of the app itself, credited to nobody, when no author is given (a notice of Tasuke, ADR-0124 §3)', async () => {
-    const { createAsUser: _, ...notice } = comment;
+    const notice = { id: comment.id, issueId: comment.issueId, body: comment.body };
 
     expect(await comments().createComment(token, notice, NOW)).toEqual({ kind: 'OK', value: { id: COMMENT_ID } });
     expect(linear.graphqlRequests[0]?.variables).toEqual({ input: { id: COMMENT_ID, issueId: ISSUE_ID, body: comment.body, doNotSubscribeToIssue: true } });

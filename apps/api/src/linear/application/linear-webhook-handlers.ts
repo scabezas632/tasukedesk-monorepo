@@ -1,6 +1,9 @@
 import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import { LinearClientRejectedError, LinearConnectionRevokedError, LinearNotConnectedError, LinearUnavailableError, LinearUnexpectedResponseError } from '../domain/linear.errors.js';
+import type { ImportLinearComment } from './import-linear-comment.js';
 import type { LinearConnectionRepository } from '../domain/linear-connection.repository.js';
 import type { LinearAppRevoked, LinearCommentChange, LinearIssueChange } from './linear-webhook-events.js';
 import { LINEAR_WEBHOOK_DONE as DONE } from './linear-webhook-router.js';
@@ -70,17 +73,42 @@ export class LinearIssueChangeHandler implements LinearWebhookKindHandler<'ISSUE
   }
 }
 
+/** What the comment handler needs of `ImportLinearComment`. */
+export interface LinearCommentChangeHandlerDeps {
+  readonly importComment: Pick<ImportLinearComment, 'execute'>;
+  readonly logger: AppLogger;
+}
+
+/** The failures after which there is nothing to take in: the organization's connection is gone, revoked, or its OAuth client refused. */
+const NOTHING_TO_TAKE_IN = [LinearNotConnectedError, LinearConnectionRevokedError, LinearClientRejectedError] as const;
+
 /**
- * ADR-0124 §3: a comment of the workspace. The seam of the comment sync (T6), which will map its author to an agent and add it to the ticket; until then the
- * comment is taken and dropped. Its body and its author's e-mail are never logged.
+ * ADR-0124 §3, §5: a comment of the workspace enters its ticket through `ImportLinearComment`, in the delivery's organization and workspace. Imported, refused
+ * and answered, or nothing to do (a closed reason, logged): done. Linear unavailable (when it said, at that time), an answer it does not read, or a lost race:
+ * retried within the task's attempts (`LINEAR_WEBHOOK_RETRY`; the last one gives up, logged). No connection, a revoked one, or a refused OAuth client: done,
+ * nothing can be taken in. A pair the model refuses (a bug): done, warned, since a retry cannot change it. Its body and its author's e-mail are never logged.
  */
 export class LinearCommentChangeHandler implements LinearWebhookKindHandler<'COMMENT'> {
   readonly kind = 'COMMENT';
 
-  constructor(private readonly deps: { readonly debug: LinearWebhookDebug }) {}
+  constructor(private readonly deps: LinearCommentChangeHandlerDeps) {}
 
-  handle(event: LinearCommentChange, ctx: LinearWebhookContext): Promise<LinearWebhookOutcome> {
-    this.deps.debug('linear_comment_received', { deliveryId: ctx.deliveryId, commentId: event.commentId, action: event.action });
-    return Promise.resolve(DONE);
+  async handle(event: LinearCommentChange, ctx: LinearWebhookContext): Promise<LinearWebhookOutcome> {
+    const ids = { deliveryId: ctx.deliveryId, commentId: event.commentId };
+    const imported = await this.deps.importComment.execute({ tenantId: ctx.tenantId, workspaceId: ctx.workspaceId, deliveryId: ctx.deliveryId, comment: event });
+    if (imported.isOk()) {
+      const outcome = imported.unwrap();
+      if (outcome.kind === 'SKIPPED') this.deps.logger.info('linear_comment_skipped', { ...ids, reason: outcome.reason });
+      return DONE;
+    }
+    const error = imported.unwrapErr();
+    if (error instanceof LinearUnavailableError) return error.retryAt === undefined ? { kind: 'RETRY' } : { kind: 'RETRY', at: error.retryAt };
+    if (error instanceof LinearUnexpectedResponseError || error instanceof ConcurrencyError) return { kind: 'RETRY' };
+    if (NOTHING_TO_TAKE_IN.some((kind) => error instanceof kind)) {
+      this.deps.logger.info('linear_comment_skipped', { ...ids, code: error.code });
+      return DONE;
+    }
+    this.deps.logger.warn('linear_comment_not_imported', { ...ids, code: error.code });
+    return DONE;
   }
 }
