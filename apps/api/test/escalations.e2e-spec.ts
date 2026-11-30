@@ -19,7 +19,7 @@ describe('escalations through the app', () => {
     const catalog = (await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(w.productA)).unwrap().toSnapshot();
     const role = (syncRole: string) => catalog.statuses.find((s) => s.syncRole === syncRole)?.id as string;
     const category = (name: string) => catalog.statuses.find((s) => s.category === name)?.id as string;
-    return { IN_PROGRESS: role('REOPEN'), REVIEW: role('INTERNAL_REVIEW'), PENDING: role('PENDING_COMMUNICATION'), SOLVED: category('SOLVED'), WAITING: category('WAITING_CUSTOMER') };
+    return { IN_PROGRESS: role('REOPEN'), REVIEW: role('INTERNAL_REVIEW'), PENDING: role('PENDING_COMMUNICATION'), ASKED: role('INFORMATION_REQUESTED'), SOLVED: category('SOLVED'), WAITING: category('WAITING_CUSTOMER') };
   };
   const specialists = async (): Promise<string> => (await w.teamIdsOf(w.grace))[0] as string;
   /** Escalates the ticket and checks the status of the answer (an async helper cannot hand back an unsent request: awaiting it sends it). */
@@ -41,8 +41,11 @@ describe('escalations through the app', () => {
 
     expect((await act(id, 'take', w.agent(w.grace)).expect(200)).body).toEqual({ escalationId: id, state: 'IN_PROGRESS' });
     expect((await act(id, 'request-information', w.agent(w.grace), { question: 'Which card?' }).expect(200)).body).toMatchObject({ escalationId: id, state: 'AWAITING_INFORMATION' });
-    expect(await statusOf(ticketId)).toEqual(toBinary(status.REVIEW)); // ADR-0055 §4: the ticket does not move
+    await w.dispatcher.drain();
+    expect(await statusOf(ticketId)).toEqual(toBinary(status.ASKED)); // ADR-0125 §3: the help desk's turn
     await act(id, 'provide-information', w.agent(w.ada), { answer: 'The Visa' }).expect(200);
+    await w.dispatcher.drain();
+    expect(await statusOf(ticketId)).toEqual(toBinary(status.REVIEW)); // and back to the specialists
     await act(id, 'notes', w.agent(w.grace), { body: 'Refund requested' }).expect(201);
     await act(id, 'notes', w.agent(w.ada), { body: 'Customer confirmed' }).expect(201); // ADR-0056 §1: the help desk adds notes too
     expect((await act(id, 'resolve', w.agent(w.grace), { resolution: 'Refunded' }).expect(200)).body).toEqual({ escalationId: id, state: 'RESOLVED' });
@@ -55,7 +58,7 @@ describe('escalations through the app', () => {
 
     // The moves of the ticket are the system's, recorded like any change of status; the escalation's events carry no text (golden rule 7).
     const moves = await w.connection.collection('outbox').find({ type: 'ticketing.ticket-status-changed', aggregateId: toBinary(ticketId) }).toArray();
-    expect(moves.map((row) => row['actor'] as unknown)).toEqual([{ type: 'SYSTEM', id: 'escalation-sync' }, { type: 'SYSTEM', id: 'escalation-sync' }]);
+    expect(moves.map((row) => row['actor'] as unknown)).toEqual(Array.from({ length: 4 }, () => ({ type: 'SYSTEM', id: 'escalation-sync' })));
     // In the order they were written: an aggregate's version orders its events, whatever order the store reads them in.
     const events = await w.connection.collection('outbox').find({ aggregateType: 'Escalation' }, { sort: { aggregateVersion: 1 } }).toArray();
     expect(events.map((row) => row['type'] as unknown)).toEqual(['escalations.escalation-opened', 'escalations.escalation-taken', 'escalations.information-requested', 'escalations.information-provided', 'escalations.note-added', 'escalations.note-added', 'escalations.escalation-resolved']);

@@ -263,6 +263,25 @@ describe('MongoEscalationRepository', () => {
         expect(await reader.openWindowOf(TICKET)).toBeNull();
       });
 
+      it('says whether an escalation of a ticket waits for the help desk (ADR-0125 §3: AWAITING_INFORMATION), for that ticket and tenant only', async () => {
+        const escalation = anEscalation();
+        expectOk(escalation.take(ctxOf(SPECIALIST)));
+        expectOk(await repository.save(escalation));
+        expect(await reader.hasEscalationAwaitingInformation(TICKET)).toBe(false);
+        const asking = (await repository.findById(escalation.id)).unwrap();
+        expectOk(asking.requestInformation('Which card?', ctxOf(SPECIALIST)));
+        expectOk(await repository.save(asking));
+        expect(await reader.hasEscalationAwaitingInformation(TICKET)).toBe(true);
+        expect(await reader.hasEscalationAwaitingInformation(TICKET.toUpperCase())).toBe(true);
+        expect(await reader.hasEscalationAwaitingInformation(OTHER_TICKET)).toBe(false);
+        expect(await reader.hasEscalationAwaitingInformation('not-an-id')).toBe(false);
+        expect(await inTenant(OTHER_TENANT_ID, () => reader.hasEscalationAwaitingInformation(TICKET))).toBe(false);
+        const answered = (await repository.findById(escalation.id)).unwrap();
+        expectOk(answered.provideInformation('The Visa one', ctxOf(HELPER)));
+        expectOk(await repository.save(answered));
+        expect(await reader.hasEscalationAwaitingInformation(TICKET)).toBe(false);
+      });
+
       it('answers the tickets an escalation links, the origin first, for a common reply (ADR-0076 §3)', async () => {
         const escalation = anEscalation();
         expectOk(escalation.linkTicket({ ticketId: OTHER_TICKET, windowKey: escalation.id }, ctxOf(HELPER)));

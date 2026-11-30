@@ -76,6 +76,8 @@ describe('TicketDependencyLifecycleHandler (ADR-0110 §3: a dependency follows i
     ['ticketing.ticket-status-changed', moved('OPEN', 'SOLVED')],
     ['ticketing.ticket-status-changed', moved('OPEN', 'CLOSED')],
     ['ticketing.ticket-status-changed', moved('SOLVED', 'OPEN')],
+    ['ticketing.ticket-status-changed', moved('OPEN', 'WAITING_CUSTOMER')],
+    ['ticketing.ticket-status-changed', moved('WAITING_CUSTOMER', 'OPEN')],
     ['ticketing.ticket-reopened', { ...moved('SOLVED', 'OPEN'), messageId: EVENT, resolutionCycle: 1 }],
     ['ticketing.ticket-discarded', { ticketId: TICKET, productId: TI, reason: 'SPAM', previousStatusId: OPEN_STATUS }],
     ['ticketing.ticket-restored', { ticketId: TICKET, productId: TI, statusId: OPEN_STATUS, workflowVersion: 1 }],
@@ -90,8 +92,9 @@ describe('TicketDependencyLifecycleHandler (ADR-0110 §3: a dependency follows i
     });
   });
 
-  it('ignores a move that neither enters nor leaves SOLVED or CLOSED: it cannot change a dependency', async () => {
+  it('ignores a move that neither enters nor leaves SOLVED, CLOSED or WAITING_CUSTOMER: it changes neither a dependency nor the turn (ADR-0125 §3)', async () => {
     await handler.handle(envelope('ticketing.ticket-status-changed', moved('NEW', 'OPEN')));
+    await handler.handle(envelope('ticketing.ticket-status-changed', moved('OPEN', 'ON_HOLD')));
     expect(execute).not.toHaveBeenCalled();
   });
 
@@ -131,8 +134,9 @@ describe('TicketDependencyLifecycleHandler (ADR-0110 §3: a dependency follows i
     expectOk(await dependencies.save(expectOk(TicketDependency.open({ originTicketId: ORIGIN, originProductId: PRODUCT, dependentTicketId: opened.id, dependentProductId: TI, openedBy: ADA }, contexts.create({ actor: system })))));
     dependencies.outbox.length = 0;
     const uow = new InMemoryUnitOfWork();
-    const window = new EscalationWindow({ statuses: new FakeStatusDirectory(), workflows: new FakeWorkflowDirectory(), dependencies, unitOfWork: uow, logger: new FakeAppLogger(), sla: slaKeeper() });
-    const real = new TicketDependencyLifecycleHandler(new TrackTicketDependency(dependencies, tickets, uow, contexts, new FakeOpenEscalationsReader(), window));
+    const escalations = new FakeOpenEscalationsReader();
+    const window = new EscalationWindow({ statuses: new FakeStatusDirectory(), workflows: new FakeWorkflowDirectory(), dependencies, tickets, escalations, unitOfWork: uow, logger: new FakeAppLogger(), sla: slaKeeper() });
+    const real = new TicketDependencyLifecycleHandler(new TrackTicketDependency(dependencies, tickets, uow, contexts, escalations, window));
     const event = envelope('ticketing.ticket-status-changed', { ...moved('OPEN', 'SOLVED'), ticketId: opened.id });
     await real.handle(event);
     await real.handle(event);

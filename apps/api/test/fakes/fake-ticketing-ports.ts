@@ -517,6 +517,7 @@ export class FakeOpenEscalationsReader implements OpenEscalationsReader {
   private readonly withOpen = new Set<string>();
 
   private readonly windows = new Map<string, string>();
+  private readonly awaiting = new Set<string>();
 
   /** The ticket has an open escalation; with a window key, that window is the ticket's open one. */
   open(ticketId: string, windowKey?: string): void {
@@ -528,6 +529,17 @@ export class FakeOpenEscalationsReader implements OpenEscalationsReader {
   close(ticketId: string): void {
     this.withOpen.delete(ticketId);
     this.windows.delete(ticketId);
+    this.awaiting.delete(ticketId);
+  }
+
+  /** An open escalation of the ticket asks its help desk (`true`) or got its answer (`false`). */
+  awaitInformation(ticketId: string, waits = true): void {
+    if (waits) this.awaiting.add(ticketId);
+    else this.awaiting.delete(ticketId);
+  }
+
+  hasEscalationAwaitingInformation(ticketId: string): Promise<boolean> {
+    return Promise.resolve(this.withOpen.has(ticketId) && this.awaiting.has(ticketId));
   }
 
   hasOpenEscalations(ticketId: string): Promise<boolean> {

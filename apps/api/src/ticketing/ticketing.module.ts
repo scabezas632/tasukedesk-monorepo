@@ -270,7 +270,9 @@ import { ExpireAttachmentsTaskHandler } from './infrastructure/attachments/expir
 import type { AttachmentRetentionReader } from './application/ports/attachment-retention.reader.js';
 import { TicketingAttachmentExpiryPreview } from './infrastructure/attachment-expiry-preview.js';
 import { InstallationAttachmentRetentionReader } from './infrastructure/installation-attachment-retention.reader.js';
+import { FollowEscalationTurn } from './application/follow-escalation-turn.js';
 import { TrackTicketDependency } from './application/track-ticket-dependency.js';
+import { EscalationTurnHandler } from './infrastructure/messaging/escalation-turn.handler.js';
 import { TicketDependencyLifecycleHandler } from './infrastructure/messaging/ticket-dependency-lifecycle.handler.js';
 import { InternalRequestNotificationsHandler } from './infrastructure/messaging/internal-request-notifications.handler.js';
 import { NotifyAgents } from '../notifications/application/notify-agents.js';
@@ -305,6 +307,7 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     @Inject(FollowContactCompanyByDomain) private readonly followDomain: FollowContactCompanyByDomain,
     @Inject(RefreshTicketCompanyTags) private readonly companyTags: RefreshTicketCompanyTags,
     @Inject(TrackTicketDependency) private readonly trackDependency: TrackTicketDependency,
+    @Inject(FollowEscalationTurn) private readonly escalationTurn: FollowEscalationTurn,
     @Inject(TICKET_DEPENDENCY_REPOSITORY) private readonly dependencies: TicketDependencyRepository,
     @Inject(NotifyAgents) private readonly notify: NotifyAgents,
     @Optional() @Inject(METRICS) metrics?: Metrics,
@@ -350,6 +353,8 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     // ADR-0110 §3, §5: a dependency follows its dependent ticket, and its interlocutor hears that it was resolved or replied.
     this.events.register(new TicketDependencyLifecycleHandler(this.trackDependency));
     this.events.register(new InternalRequestNotificationsHandler(this.notify, this.dependencies));
+    // ADR-0125 §3: an escalation that starts or stops waiting for the help desk gives the turn of its tickets' windows.
+    this.events.register(new EscalationTurnHandler(this.escalationTurn));
     this.readiness.register(this.storeReadiness);
   }
 
@@ -869,9 +874,16 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     // ADR-0055 §5: the ticket's side of an escalation, which the escalations context calls inside the unit of work of each command.
     {
       provide: EscalationWindow,
-      useFactory: (statuses: StatusDirectory, workflows: WorkflowDirectory, dependencies: TicketDependencyRepository, unitOfWork: UnitOfWork, sla: TicketSlaKeeper) =>
-        new EscalationWindow({ statuses, workflows, dependencies, unitOfWork, logger: new NestAppLogger(EscalationWindow.name), sla }),
-      inject: [TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_DEPENDENCY_REPOSITORY, UNIT_OF_WORK, TicketSlaKeeper],
+      useFactory: (
+        statuses: StatusDirectory,
+        workflows: WorkflowDirectory,
+        dependencies: TicketDependencyRepository,
+        tickets: TicketRepository,
+        escalations: OpenEscalationsReader,
+        unitOfWork: UnitOfWork,
+        sla: TicketSlaKeeper,
+      ) => new EscalationWindow({ statuses, workflows, dependencies, tickets, escalations, unitOfWork, logger: new NestAppLogger(EscalationWindow.name), sla }),
+      inject: [TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_DEPENDENCY_REPOSITORY, TICKET_REPOSITORY, OPEN_ESCALATIONS_READER, UNIT_OF_WORK, TicketSlaKeeper],
     },
     {
       provide: SyncTicketWithEscalations,
@@ -897,6 +909,12 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
       useFactory: (dependencies: TicketDependencyRepository, tickets: TicketRepository, uow: UnitOfWork, contexts: DomainContextFactory, escalations: OpenEscalationsReader, window: EscalationWindow) =>
         new TrackTicketDependency(dependencies, tickets, uow, contexts, escalations, window),
       inject: [TICKET_DEPENDENCY_REPOSITORY, TICKET_REPOSITORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, OPEN_ESCALATIONS_READER, EscalationWindow],
+    },
+    {
+      provide: FollowEscalationTurn,
+      useFactory: (tickets: TicketRepository, uow: UnitOfWork, contexts: DomainContextFactory, escalations: OpenEscalationsReader, window: EscalationWindow) =>
+        new FollowEscalationTurn(tickets, uow, contexts, escalations, window),
+      inject: [TICKET_REPOSITORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, OPEN_ESCALATIONS_READER, EscalationWindow],
     },
     {
       provide: DiscardTicket,

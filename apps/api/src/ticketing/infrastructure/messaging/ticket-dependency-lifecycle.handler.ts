@@ -12,16 +12,19 @@ const LIFECYCLE_EVENTS = ['ticketing.ticket-status-changed', 'ticketing.ticket-r
 type LifecycleEvent = (typeof LIFECYCLE_EVENTS)[number];
 const isLifecycleEvent = (type: string): type is LifecycleEvent => (LIFECYCLE_EVENTS as readonly string[]).includes(type);
 
-/** The categories whose entry or exit may change a dependency (ADR-0110 §3). */
-const RESOLVING: ReadonlySet<string> = new Set(['SOLVED', 'CLOSED']);
+/**
+ * The categories whose entry or exit may change a dependency (ADR-0110 §3: SOLVED, CLOSED) or whose turn it is in the window of its origin ticket (ADR-0125
+ * §3: WAITING_CUSTOMER, the other product waits for the requester).
+ */
+const TRACKED: ReadonlySet<string> = new Set(['SOLVED', 'CLOSED', 'WAITING_CUSTOMER']);
 
 const REASON = 'ticket-dependency-lifecycle';
 
 /**
  * ADR-0110 §3: a dependency is open while its dependent ticket is not SOLVED, CLOSED or DISCARDED, and opens again if that ticket is reopened. This only translates
  * the events of a ticket into `TrackTicketDependency` as the system (golden rule 3), caused by the event; the use case reads the ticket as it is now, so a late or
- * repeated event converges, and records `ticket-dependency-resolved` or `-reopened` at most once. A move that neither enters nor leaves SOLVED or CLOSED is not asked
- * about. A payload that breaks its contract fails for good without being echoed; a stale write is thrown so that the dispatcher retries.
+ * repeated event converges, and records `ticket-dependency-resolved` or `-reopened` at most once. A move that neither enters nor leaves SOLVED, CLOSED or
+ * WAITING_CUSTOMER is not asked about. A payload that breaks its contract fails for good without being echoed; a stale write is thrown so that the dispatcher retries.
  */
 export class TicketDependencyLifecycleHandler implements EventHandler {
   /** Part of the inbox key. Never rename it. */
@@ -50,7 +53,7 @@ export class TicketDependencyLifecycleHandler implements EventHandler {
     if (!parsed.success) throw new PermanentHandlerError(`The payload of ${type} breaks its contract`, 'INVALID_PAYLOAD'); // never echoes it
     if (type === 'ticketing.ticket-status-changed') {
       const { from, to } = parsed.data as { from: string; to: string };
-      if (!RESOLVING.has(from) && !RESOLVING.has(to)) return undefined;
+      if (!TRACKED.has(from) && !TRACKED.has(to)) return undefined;
     }
     if (type === 'ticketing.internal-request-opened') return (parsed.data as { dependentTicketId: string }).dependentTicketId;
     return (parsed.data as { ticketId: string }).ticketId;

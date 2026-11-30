@@ -14,4 +14,6 @@ export interface OpenEscalationsReader {
    * `null` when none is open. The escalation notice of a window leaves only while this still answers that window's key.
    */
   openWindowOf(ticketId: string): Promise<string | null>;
+  /** ADR-0125 §3: whether an escalation of the ticket waits for its help desk (`AWAITING_INFORMATION`, ADR-0055 §4): then it is the help desk's turn. */
+  hasEscalationAwaitingInformation(ticketId: string): Promise<boolean>;
 }

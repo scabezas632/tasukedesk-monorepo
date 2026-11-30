@@ -3,9 +3,12 @@ import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import type { Option } from '../../shared/kernel/result.js';
 import type { StatusMove, Ticket } from '../domain/ticket.js';
+import { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { TicketDependency } from '../domain/ticket-dependency.js';
+import type { TicketRepository } from '../domain/ticket.repository.js';
 import type { TicketDependencyRepository } from '../domain/ticket-dependency.repository.js';
 import { TicketStateType } from '../domain/ticket-vocabulary.js';
+import type { OpenEscalationsReader } from './ports/open-escalations.reader.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { WorkflowDirectory } from './ports/workflow.directory.js';
 import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
@@ -14,6 +17,10 @@ export interface EscalationWindowDeps {
   readonly statuses: StatusDirectory;
   readonly workflows: WorkflowDirectory;
   readonly dependencies: TicketDependencyRepository;
+  /** To read the dependent tickets of the open dependencies: one in WAITING_CUSTOMER waits for the help desk (ADR-0125 §3). */
+  readonly tickets: TicketRepository;
+  /** Whether an escalation of the ticket waits for the help desk (AWAITING_INFORMATION, ADR-0125 §3). */
+  readonly escalations: OpenEscalationsReader;
   readonly unitOfWork: UnitOfWork;
   readonly logger: AppLogger;
   /** The customer's SLA clocks (ADR-0058), which follow the moves of the escalation window. */
@@ -46,6 +53,10 @@ const SYNC_REASON = 'escalation-sync';
  *
  * - The first open item opens the window: the ticket moves to the status with the INTERNAL_REVIEW role. Opening another one moves nothing.
  * - The last item that closes closes it: to the PENDING_COMMUNICATION status when an item of the window ended resolved, else to the REOPEN one.
+ * - While it is open, the turn (§3) is recomputed over the WHOLE window on every call: when any item waits for the help desk (an escalation in
+ *   AWAITING_INFORMATION, a dependent ticket in WAITING_CUSTOMER) the ticket moves from the INTERNAL_REVIEW status to the INFORMATION_REQUESTED one, and back
+ *   when none does. Only from the status of the other role: a ticket an agent or the conversation moved elsewhere stays where it is. A window whose first item
+ *   already waits opens straight in INFORMATION_REQUESTED. The close moves from any status but SOLVED and CLOSED, INFORMATION_REQUESTED included.
  * - The ticket remembers the open window and whether an item of it ended resolved (`Ticket.escalationWindow`), because the window spans both contexts: an
  *   escalation resolved while a dependency kept the window open still counts when that dependency closes.
  *
@@ -62,12 +73,20 @@ export class EscalationWindow {
   async follow(ticket: Ticket, change: EscalationWindowChange, ctx: DomainContext): Promise<void> {
     const productId = ticket.productId;
     if (productId === null) return; // a ticket in triage has no workflow to move in
-    const openDependencies = await this.openDependenciesOf(ticket.id, change.dependency);
+    const open = await this.openDependenciesOf(ticket.id, change.dependency);
+    const openDependencies = open.length > 0;
     const tracked = ticket.escalationWindow;
     if (change.openEscalations || openDependencies) {
+      const waits = (change.openEscalations && (await this.deps.escalations.hasEscalationAwaitingInformation(ticket.id))) || (await this.anyDependentWaits(open));
+      const review = await this.statusFor(this.deps.statuses.internalReviewStatusOf(productId), 'INTERNAL_REVIEW', productId);
+      const asked = await this.statusFor(this.deps.statuses.informationRequestedStatusOf(productId), 'INFORMATION_REQUESTED', productId);
       if (this.opensWindow(change, tracked !== null, openDependencies)) {
         ticket.closeEscalationWindow(); // a new window remembers nothing of an earlier one
-        await this.move(ticket, await this.statusFor(this.deps.statuses.internalReviewStatusOf(productId), 'INTERNAL_REVIEW', productId), ctx);
+        await this.move(ticket, waits ? asked : review, ctx);
+      } else {
+        const at = this.statusIdOf(ticket);
+        if (waits && at === review.statusId) await this.move(ticket, asked, ctx);
+        if (!waits && at === asked.statusId) await this.move(ticket, review, ctx);
       }
       ticket.keepEscalationWindowOpen(change.closed?.resolved ?? false);
     } else if (tracked !== null || change.closed !== null) {
@@ -92,11 +111,27 @@ export class EscalationWindow {
     return change.opened === 'DEPENDENCY' && !tracked && !change.openEscalations;
   }
 
-  private async openDependenciesOf(ticketId: string, changed: TicketDependency | undefined): Promise<boolean> {
+  /** The open dependencies of the ticket, the one that changed as it is now. */
+  private async openDependenciesOf(ticketId: string, changed: TicketDependency | undefined): Promise<TicketDependency[]> {
     const all = await this.deps.dependencies.listByOriginTicket(ticketId);
     const current = all.map((dependency) => (changed !== undefined && dependency.id === changed.id ? changed : dependency));
     if (changed !== undefined && changed.originTicketId === ticketId && !current.includes(changed)) current.push(changed);
-    return current.some((dependency) => dependency.isOpen);
+    return current.filter((dependency) => dependency.isOpen);
+  }
+
+  /** ADR-0125 §3: a dependent ticket in WAITING_CUSTOMER waits for the help desk (the other product answered the requester and waits for the reply). */
+  private async anyDependentWaits(open: readonly TicketDependency[]): Promise<boolean> {
+    if (open.length === 0) return false;
+    const dependents = await this.deps.tickets.findByIds(open.map((dependency) => dependency.dependentTicketId));
+    return dependents.some((dependent) => {
+      const state = dependent.ticketState;
+      return state.type === TicketStateType.PRODUCT && state.statusCategory === StatusCategory.WAITING_CUSTOMER;
+    });
+  }
+
+  private statusIdOf(ticket: Ticket): string | undefined {
+    const state = ticket.ticketState;
+    return state.type === TicketStateType.PRODUCT ? state.statusId : undefined;
   }
 
   /** A catalog always has a status for each sync role (ADR-0027, ADR-0035): one missing is a bug of ours, never an outcome. */

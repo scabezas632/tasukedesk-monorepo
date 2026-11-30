@@ -260,7 +260,12 @@ describe('the conversation of an internal request through the app (ADR-0110 §4,
   const statusesOf = async (productId: string) => {
     const catalog = (await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(productId)).unwrap().toSnapshot();
     const of = (category: string, syncRole: string | null = null) => catalog.statuses.find((s) => s.category === category && s.syncRole === syncRole)?.id as string;
-    return { IN_PROGRESS: of('OPEN', 'REOPEN'), WAITING: of('WAITING_CUSTOMER') };
+    return { IN_PROGRESS: of('OPEN', 'REOPEN'), WAITING: of('WAITING_CUSTOMER'), INTERNAL_REVIEW: of('ON_HOLD', 'INTERNAL_REVIEW'), INFORMATION_REQUESTED: of('OPEN', 'INFORMATION_REQUESTED') };
+  };
+  const statusIdOf = async (ticketId: string): Promise<string> => fromBinary((await w.stored(ticketId))?.['statusId'] as Parameters<typeof fromBinary>[0]);
+  const drained = async (): Promise<void> => {
+    await w.dispatcher.drain();
+    await w.dispatcher.drain();
   };
   const dependenciesOf = async (ticketId: string, agentId: string) => ticketDependencyListSchema.parse((await w.as(w.http.get(`/v1/tickets/${ticketId}/dependencies`), w.agent(agentId)).expect(200)).body).items;
   const write = (origin: string, dependent: string, agentId: string, body = MESSAGE): request.Test => w.as(w.http.post(`/v1/tickets/${origin}/dependencies/${dependent}/messages`), w.agent(agentId)).send({ body });
@@ -275,6 +280,9 @@ describe('the conversation of an internal request through the app (ADR-0110 §4,
     const ti = await statusesOf(w.productB);
     await w.as(w.http.post(`/v1/tickets/${opened.id}/transitions`), w.agent(w.bob)).send({ statusId: ti.IN_PROGRESS }).expect(200);
     await w.as(w.http.post(`/v1/tickets/${opened.id}/transitions`), w.agent(w.bob)).send({ statusId: ti.WAITING }).expect(200);
+    await drained();
+    const a = await statusesOf(w.productA);
+    expect(await statusIdOf(origin)).toBe(a.INFORMATION_REQUESTED); // ADR-0125 §3: TI waits for the requester, the help desk's turn
 
     // The origin's readers (Ada, and Sam who has no role in TI) see the description and nothing of TI's note; Ada, the opener, is the interlocutor.
     const [seen] = await dependenciesOf(origin, w.sam);
@@ -289,6 +297,8 @@ describe('the conversation of an internal request through the app (ADR-0110 §4,
     expect(w.problem(refused).code).toBe('INTERNAL_REQUEST_REPLY_NOT_ALLOWED');
     const { messageId } = internalRequestMessageAddedSchema.parse((await write(origin, opened.id, w.ada).expect(201)).body);
     expect(await w.stored(opened.id)).toMatchObject({ statusCategory: 'OPEN' });
+    await drained();
+    expect(await statusIdOf(origin)).toBe(a.INTERNAL_REVIEW); // the reply gives the turn back to TI
     const [event] = await w.connection.collection('outbox').find({ type: 'ticketing.customer-message-added', 'payload.messageId': messageId }).toArray();
     expect(event?.['payload']).toEqual({ ticketId: opened.id, productId: w.productB, messageId, visibility: 'PUBLIC', writtenByAgentId: w.ada });
 

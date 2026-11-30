@@ -28,6 +28,7 @@ const SOLVED_STATUS = '00000000-0000-7000-8000-0000000000c3';
 const CLOSED_STATUS = '00000000-0000-7000-8000-0000000000c5';
 const REVIEW_STATUS = '00000000-0000-7000-8000-0000000000c6';
 const PENDING_STATUS = '00000000-0000-7000-8000-0000000000c7';
+const ASKED_STATUS = '00000000-0000-7000-8000-0000000000c8';
 const ADA = '00000000-0000-7000-8000-0000000000e1';
 const JANE = '00000000-0000-7000-8000-0000000000c9';
 
@@ -88,8 +89,10 @@ describe('TrackTicketDependency (ADR-0110 §3: the dependent ticket\'s lifecycle
     const statuses = new FakeStatusDirectory();
     statuses.setReopen(PRODUCT, OPEN_STATUS);
     statuses.setEscalationSync(PRODUCT, REVIEW_STATUS, PENDING_STATUS);
-    const window = new EscalationWindow({ statuses, workflows: new FakeWorkflowDirectory(), dependencies, unitOfWork, logger: new FakeAppLogger(), sla: slaKeeper() });
-    track = new TrackTicketDependency(dependencies, tickets, unitOfWork, contexts, new FakeOpenEscalationsReader(), window);
+    statuses.setInformationRequested(PRODUCT, ASKED_STATUS);
+    const escalations = new FakeOpenEscalationsReader();
+    const window = new EscalationWindow({ statuses, workflows: new FakeWorkflowDirectory(), dependencies, tickets, escalations, unitOfWork, logger: new FakeAppLogger(), sla: slaKeeper() });
+    track = new TrackTicketDependency(dependencies, tickets, unitOfWork, contexts, escalations, window);
   });
 
   it.each([
