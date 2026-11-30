@@ -72,12 +72,12 @@ describe('the entries a role is entitled to', () => {
   });
 
   it('give the platform entries to the platform admin, whatever the product', () => {
-    expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).toEqual(['products', 'productGroups', 'widgetAppearance', 'organizationFields', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'zendeskImport', 'search', 'aiAssistants']);
+    expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).toEqual(['products', 'productGroups', 'widgetAppearance', 'organizationFields', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'zendeskImport', 'search', 'aiAssistants', 'linear']);
   });
 
   it('point each entry at the page that has it: the address is kebab-case, the id is not', () => {
     const entries = entitledEntries(me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1);
-    expect(entries.platform.map((item) => item.to)).toEqual(['/platform/products', '/platform/product-groups', '/platform/widget-appearance', '/platform/organization-fields', '/platform/agents', '/platform/api-keys', '/platform/identity-providers', '/platform/mailboxes', '/platform/import/zendesk', '/platform/search', '/platform/ai-assistants']);
+    expect(entries.platform.map((item) => item.to)).toEqual(['/platform/products', '/platform/product-groups', '/platform/widget-appearance', '/platform/organization-fields', '/platform/agents', '/platform/api-keys', '/platform/identity-providers', '/platform/mailboxes', '/platform/import/zendesk', '/platform/search', '/platform/ai-assistants', '/platform/linear']);
     expect(entries.product.map((item) => item.to)).toEqual(['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/form', '/product/tags', '/product/sla', '/product/satisfaction-survey', '/product/satisfaction-report', '/product/time-in-status', '/product/identity', '/product/replies', '/product/automations', '/product/quick-replies', '/product/mailbox', '/product/slack', '/product/widget']);
   });
 
@@ -103,6 +103,14 @@ describe('the entries a role is entitled to', () => {
     expect(entitledEntries(me({ platformAdmin: true }), P1).platform).toContainEqual(entry);
     expect(entitledEntries(me({ platformAdmin: true }), P1, { installation: true }).platform).toContainEqual(entry);
     expect(entitledEntries(me({ memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1, { installation: true }).platform.map((item) => item.id)).not.toContain('aiAssistants');
+  });
+
+  // ADR-0124 §1: the Linear connection belongs to the organization (its administrator, TENANT_ADMIN, in both install modes); each product's link is its PRODUCT_ADMIN's.
+  it('give the organization\'s «Linear» to its administrator only', () => {
+    const entry = { id: 'linear', labelKey: 'shell.platform.linear', to: '/platform/linear' };
+    expect(entitledEntries(me({ platformAdmin: true }), P1).platform).toContainEqual(entry);
+    expect(entitledEntries(me({ platformAdmin: true }), P1, { installation: true }).platform).toContainEqual(entry);
+    expect(entitledEntries(me({ memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1, { installation: true }).platform.map((item) => item.id)).not.toContain('linear');
   });
 
   // ADR-0107 §22: the organization's widget appearance, inherited by every product, is its administrator's (TENANT_ADMIN), in single and hosted mode alike.
@@ -279,7 +287,7 @@ describe('the sections of the navigation', () => {
       ['products', ['products', 'productGroups', 'widgetAppearance', 'organizationFields']],
       ['agents', ['agents']],
       ['access', ['identityProviders', 'apiKeys']],
-      ['integrations', ['installation-general', 'mailboxes', 'aiAssistants', 'installation-slack', 'installation-gmail']],
+      ['integrations', ['installation-general', 'mailboxes', 'aiAssistants', 'linear', 'installation-slack', 'installation-gmail']],
       ['migration', ['zendeskImport']],
       ['retention', ['retention']],
     ]);
@@ -289,7 +297,7 @@ describe('the sections of the navigation', () => {
 
   it('leave only the mailboxes under Integraciones when the installation has no page of its own (hosted mode)', () => {
     const integrations = navigationSections(everything, P1).platform?.find((section) => section.id === 'integrations');
-    expect(integrations?.pages.map((page) => page.id)).toEqual(['mailboxes', 'aiAssistants']);
+    expect(integrations?.pages.map((page) => page.id)).toEqual(['mailboxes', 'aiAssistants', 'linear']);
     expect(integrations?.to).toBe('/platform/mailboxes');
     expect(navigationSections(everything, P1).platform?.map((section) => section.id)).toEqual(['products', 'agents', 'access', 'integrations', 'migration']);
   });
