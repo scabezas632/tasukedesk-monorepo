@@ -127,6 +127,8 @@ export interface TicketDoc extends VersionedDoc {
    * read as none, with no migration. Never in an event's metadata, a log line or an integration (golden rule 7).
    */
   customFields?: CustomFieldValueDoc[];
+  /** ADR-0125 §2: the escalation window ticketing tracks (flags only); absent on a ticket stored before it → read as none, with no migration. */
+  escalationWindow?: { anyResolved: boolean } | null;
   /**
    * ADR-0091 §4: a READ field, outside the aggregate: the tags the ticket's company (`contact.companyId`) has in the ticket's product, for the inbox to show and filter.
    * No use case of the ticket writes it and the repository never names it (its `$set` leaves it as it is); `RefreshTicketCompanyTags` keeps it from the outbox. Absent → none.
@@ -360,6 +362,7 @@ export const TicketSchema = new Schema<TicketDoc>(
     aliasLabel: { type: String, required: false, default: null },
     systemContext: { type: SystemContextSchema, required: false, default: null },
     customFields: { type: [CustomFieldValueSchema], required: false, default: undefined },
+    escalationWindow: { type: new Schema({ anyResolved: { type: Boolean, required: true } }, { _id: false }), required: false, default: null },
     companyTagIds: { type: [{ type: Schema.Types.UUID }], required: false, default: undefined },
     companyTagsRevision: { type: Number, required: false },
   },

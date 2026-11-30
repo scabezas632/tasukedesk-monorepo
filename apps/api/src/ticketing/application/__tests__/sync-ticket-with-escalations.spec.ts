@@ -3,6 +3,7 @@ import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeStatusDirectory, FakeWorkflowDirectory, slaKeeper, FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { InMemoryTicketDependencyRepository } from '../../../../test/in-memory/in-memory-ticket-dependency.repository.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectOk } from '../../../../test/support/result.js';
@@ -16,7 +17,9 @@ import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { Ticket } from '../../domain/ticket.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
+import { EscalationWindow } from '../escalation-window.js';
 import { SyncTicketWithEscalations } from '../sync-ticket-with-escalations.js';
+import type { TicketSlaKeeper } from '../ticket-sla-keeper.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 import { startClocksOf } from '../../../../test/support/sla-clocks.js';
 
@@ -50,6 +53,11 @@ describe('SyncTicketWithEscalations (ADR-0053 §4, ADR-0055 §5: the ticket foll
   const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
   const helper = (): DomainContext => contexts.create({ actor: agent([HELP_DESK]) });
 
+  const syncOf = (statuses: FakeStatusDirectory, sla: TicketSlaKeeper): SyncTicketWithEscalations => {
+    const unitOfWork = new InMemoryUnitOfWork();
+    const window = new EscalationWindow({ statuses, workflows, dependencies: new InMemoryTicketDependencyRepository(), unitOfWork, logger, sla });
+    return new SyncTicketWithEscalations({ tickets, access: new TicketAccessPolicy(), unitOfWork, window });
+  };
   const current = async (): Promise<TicketSnapshot> => (await tickets.findById(ticketId)).unwrap().toSnapshot();
   const putIn = async (statusId: string, statusCategory: StatusCategory): Promise<void> => {
     const ticket = (await tickets.findById(ticketId)).unwrap();
@@ -71,7 +79,7 @@ describe('SyncTicketWithEscalations (ADR-0053 §4, ADR-0055 §5: the ticket foll
       workflows.add({ productId: PRODUCT, version: 1, from, to, toCategory: StatusCategory.OPEN, conditions: { minimumRole: null, assigneeOnly: false, teamIds: [] } });
     }
     logger = new FakeAppLogger();
-    sync = new SyncTicketWithEscalations({ tickets, statuses, workflows, access: new TicketAccessPolicy(), unitOfWork: new InMemoryUnitOfWork(), logger, sla: slaKeeper() });
+    sync = syncOf(statuses, slaKeeper());
     const opened = expectOk(
       Ticket.open(
         {
@@ -199,7 +207,7 @@ describe('SyncTicketWithEscalations (ADR-0053 §4, ADR-0055 §5: the ticket foll
       statuses.setEscalationSync(PRODUCT, REVIEW, PENDING);
       const terms = new FakeSlaTermsDirectory();
       terms.configure(PRODUCT, slaOn({ pauseOnHold }));
-      return new SyncTicketWithEscalations({ tickets, statuses, workflows, access: new TicketAccessPolicy(), unitOfWork: new InMemoryUnitOfWork(), logger, sla: slaKeeper(terms) });
+      return syncOf(statuses, slaKeeper(terms));
     };
     const clocks = async () => (await tickets.findById(ticketId)).unwrap().slaClocks;
 

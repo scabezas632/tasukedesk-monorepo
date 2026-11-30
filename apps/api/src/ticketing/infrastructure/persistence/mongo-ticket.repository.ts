@@ -191,6 +191,7 @@ const toAggregate = (doc: TicketDoc): Ticket =>
     // ADR-0118 §8 under `pii`; a document of the layout before 2026-11-21-001 (or of an older pod) has no such key and keeps it outside; one before ADR-0118 has none.
     systemContext: systemContextOf(doc.pii?.systemContext === undefined ? (doc.systemContext ?? null) : doc.pii.systemContext),
     customFields: customFieldsOf(doc), // none on a ticket stored before them
+    ...(doc.escalationWindow === undefined || doc.escalationWindow === null ? {} : { escalationWindow: { anyResolved: doc.escalationWindow.anyResolved } }), // none before ADR-0125
   });
 
 function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> {
@@ -248,6 +249,7 @@ function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> 
     aliasLabel: s.aliasLabel,
     systemContext: null, // ADR-0118 §8: under `pii` now; null here, so that an earlier layout's copy never lingers
     customFields: customFields.entries,
+    escalationWindow: s.escalationWindow === undefined || s.escalationWindow === null ? null : { anyResolved: s.escalationWindow.anyResolved }, // null, never absent: closing it is an update
     // ADR-0058 §4: the keys of the inbox's `triage` order and of its «Vencidos» filter, kept with the clocks they come from.
     slaDueKey: slaDueKeyOf(s.sla),
     slaBreachAt: slaBreachAtOf(s.sla),

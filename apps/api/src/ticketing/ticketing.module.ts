@@ -206,6 +206,7 @@ import type { TicketDoc } from './infrastructure/persistence/ticket.schema.js';
 import { TicketStoreModule } from './ticket-store.module.js';
 import { EscalationStoreModule } from '../escalations/escalation-store.module.js';
 import { ESCALATION_READ_ACCESS, ESCALATION_TICKET_READER } from '../escalations/escalations.tokens.js';
+import { EscalationWindow } from './application/escalation-window.js';
 import { SyncTicketWithEscalations } from './application/sync-ticket-with-escalations.js';
 import { ChooseTicketSearchEngine } from './application/choose-ticket-search-engine.js';
 import { GetTicketSearchEngine } from './application/get-ticket-search-engine.js';
@@ -867,10 +868,15 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     { provide: ESCALATED_TEAMS_READER, useExisting: ESCALATION_TICKET_READER },
     // ADR-0055 §5: the ticket's side of an escalation, which the escalations context calls inside the unit of work of each command.
     {
+      provide: EscalationWindow,
+      useFactory: (statuses: StatusDirectory, workflows: WorkflowDirectory, dependencies: TicketDependencyRepository, unitOfWork: UnitOfWork, sla: TicketSlaKeeper) =>
+        new EscalationWindow({ statuses, workflows, dependencies, unitOfWork, logger: new NestAppLogger(EscalationWindow.name), sla }),
+      inject: [TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_DEPENDENCY_REPOSITORY, UNIT_OF_WORK, TicketSlaKeeper],
+    },
+    {
       provide: SyncTicketWithEscalations,
-      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, workflows: WorkflowDirectory, access: TicketAccessPolicy, unitOfWork: UnitOfWork, sla: TicketSlaKeeper) =>
-        new SyncTicketWithEscalations({ tickets, statuses, workflows, access, unitOfWork, logger: new NestAppLogger(SyncTicketWithEscalations.name), sla }),
-      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, TicketSlaKeeper],
+      useFactory: (tickets: TicketRepository, access: TicketAccessPolicy, unitOfWork: UnitOfWork, window: EscalationWindow) => new SyncTicketWithEscalations({ tickets, access, unitOfWork, window }),
+      inject: [TICKET_REPOSITORY, TicketAccessPolicy, UNIT_OF_WORK, EscalationWindow],
     },
     {
       provide: TransitionTicket,
@@ -888,8 +894,9 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     },
     {
       provide: TrackTicketDependency,
-      useFactory: (dependencies: TicketDependencyRepository, tickets: TicketRepository, uow: UnitOfWork, contexts: DomainContextFactory) => new TrackTicketDependency(dependencies, tickets, uow, contexts),
-      inject: [TICKET_DEPENDENCY_REPOSITORY, TICKET_REPOSITORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      useFactory: (dependencies: TicketDependencyRepository, tickets: TicketRepository, uow: UnitOfWork, contexts: DomainContextFactory, escalations: OpenEscalationsReader, window: EscalationWindow) =>
+        new TrackTicketDependency(dependencies, tickets, uow, contexts, escalations, window),
+      inject: [TICKET_DEPENDENCY_REPOSITORY, TICKET_REPOSITORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, OPEN_ESCALATIONS_READER, EscalationWindow],
     },
     {
       provide: DiscardTicket,

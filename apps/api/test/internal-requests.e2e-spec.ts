@@ -152,8 +152,9 @@ describe('the lifecycle of an internal request through the app (ADR-0110 §3, §
   const statusesOf = async (productId: string) => {
     const catalog = (await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(productId)).unwrap().toSnapshot();
     const of = (category: string, syncRole: string | null = null) => catalog.statuses.find((s) => s.category === category && s.syncRole === syncRole)?.id as string;
-    return { IN_PROGRESS: of('OPEN', 'REOPEN'), SOLVED: of('SOLVED') };
+    return { IN_PROGRESS: of('OPEN', 'REOPEN'), SOLVED: of('SOLVED'), INTERNAL_REVIEW: of('ON_HOLD', 'INTERNAL_REVIEW'), PENDING_COMMUNICATION: of('OPEN', 'PENDING_COMMUNICATION') };
   };
+  const statusIdOf = async (ticketId: string): Promise<string> => fromBinary((await w.stored(ticketId))?.['statusId'] as Parameters<typeof fromBinary>[0]);
   const move = (ticketId: string, agentId: string, body: object): request.Test => w.as(w.http.post(`/v1/tickets/${ticketId}/transitions`), w.agent(agentId)).send(body);
   const noticesOf = async (agentId: string) => ((await w.as(w.http.get('/v1/me/notifications'), w.agent(agentId)).expect(200)).body as { items: Array<Record<string, unknown>> }).items;
   const drain = async (): Promise<void> => {
@@ -167,6 +168,9 @@ describe('the lifecycle of an internal request through the app (ADR-0110 §3, §
       (await w.as(w.http.post(`/v1/tickets/${origin}/internal-requests`), w.agent(w.ada)).send({ targetProductId: w.productB, subject: 'VPN down', description: DESCRIPTION }).expect(201)).body,
     );
     const originNumber = (await w.stored(origin))?.['number'] as string;
+    const a = await statusesOf(w.productA);
+    await drain();
+    expect(await statusIdOf(origin)).toBe(a.INTERNAL_REVIEW); // ADR-0125 §2: the request opened the escalation window of the origin ticket
 
     // TI (Bob) answers the request: the notice follows the delivery, never the scheduling (golden rule 4).
     await w.as(w.http.post(`/v1/tickets/${opened.id}/replies`), w.agent(w.bob)).send({ body: 'Restarted the VPN, please check' }).expect(201);
@@ -185,6 +189,7 @@ describe('the lifecycle of an internal request through the app (ADR-0110 §3, §
     await drain();
     const [dependency] = await w.connection.collection('ticket_dependencies').find({}).toArray();
     expect(dependency?.['resolvedAt']).toBeInstanceOf(Date);
+    expect(await statusIdOf(origin)).toBe(a.PENDING_COMMUNICATION); // and its resolution closed the window with something to tell the customer
     expect((await noticesOf(w.ada)).filter((n) => n['kind'] === 'INTERNAL_REQUEST_RESOLVED')).toEqual([expect.objectContaining({ ticketId: origin, ticketNumber: originNumber })]);
     expect((await noticesOf(w.bob)).map((n) => n['kind'])).not.toContain('INTERNAL_REQUEST_RESOLVED');
 
@@ -194,7 +199,6 @@ describe('the lifecycle of an internal request through the app (ADR-0110 §3, §
     expect(steps).toEqual(expect.arrayContaining([expect.objectContaining({ dependentTicketId: opened.id, dependentProductId: w.productB })]));
 
     // Nothing is open any more: the origin ticket solves without asking.
-    const a = await statusesOf(w.productA);
     await move(origin, w.ada, { statusId: a.IN_PROGRESS }).expect(200);
     await move(origin, w.ada, { statusId: a.SOLVED }).expect(200);
 

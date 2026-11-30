@@ -4,8 +4,11 @@ import type { EventHandler } from '../../../shared/application/event-handler.js'
 import { PermanentHandlerError } from '../../../shared/application/permanent-handler-error.js';
 import type { TrackTicketDependency } from '../../application/track-ticket-dependency.js';
 
-/** What may resolve a dependency, or open it again: a move of its dependent ticket, its reopening by a customer message, its discard and its restore. */
-const LIFECYCLE_EVENTS = ['ticketing.ticket-status-changed', 'ticketing.ticket-reopened', 'ticketing.ticket-discarded', 'ticketing.ticket-restored'] as const;
+/**
+ * What may resolve a dependency, or open it again: a move of its dependent ticket, its reopening by a customer message, its discard and its restore. And the
+ * opening of the internal request itself, whose dependency opens the escalation window of its origin ticket (ADR-0125 §2).
+ */
+const LIFECYCLE_EVENTS = ['ticketing.ticket-status-changed', 'ticketing.ticket-reopened', 'ticketing.ticket-discarded', 'ticketing.ticket-restored', 'ticketing.internal-request-opened'] as const;
 type LifecycleEvent = (typeof LIFECYCLE_EVENTS)[number];
 const isLifecycleEvent = (type: string): type is LifecycleEvent => (LIFECYCLE_EVENTS as readonly string[]).includes(type);
 
@@ -49,6 +52,7 @@ export class TicketDependencyLifecycleHandler implements EventHandler {
       const { from, to } = parsed.data as { from: string; to: string };
       if (!RESOLVING.has(from) && !RESOLVING.has(to)) return undefined;
     }
-    return parsed.data.ticketId;
+    if (type === 'ticketing.internal-request-opened') return (parsed.data as { dependentTicketId: string }).dependentTicketId;
+    return (parsed.data as { ticketId: string }).ticketId;
   }
 }
