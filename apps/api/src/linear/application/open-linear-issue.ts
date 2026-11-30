@@ -72,7 +72,7 @@ export function failureOf(call: Exclude<LinearCall<unknown>, { kind: 'OK' }>): L
 /**
  * ADR-0124 §2: the Linear issue of a ticket, created once. The issue of a new ticket of a linked product (the SYSTEM, from the scheduler's task) and the
  * «Crear issue en Linear» action of an agent for an older ticket both come here, so neither ever makes a second issue:
- * 1. A ticket that has its issue answers it, and Linear is not asked.
+ * 1. A ticket that has its issue answers it, and Linear is not asked. A ticket moved to another product (its link DETACHED, ADR-0124 §8) gets none.
  * 2. The ticket, its product's link (of the workspace connected now) and a valid access token: without them nothing is reserved.
  * 3. The issue is reserved PENDING in `linear_ticket_issues` (unique per ticket) with a UUID v4 chosen now, and Linear is asked to create the issue with that
  *    id (`IssueCreateInput.id`). A retry after a lost answer (the task, or a second click) reads that id back first, so it finds the issue it created; a
@@ -91,6 +91,8 @@ export class OpenLinearIssue {
     const ticketId = canonicalUuid(command.ticketId);
     if (ticketId === undefined) return Err(new TicketNotFoundError());
     const existing = await deps.ticketIssues.findByTicket(ticketId);
+    // ADR-0124 §8: the ticket moved to another product and the sync with its issue ended; the new ticket gets one of its own, this one never a second.
+    if (existing.isSome() && existing.unwrap().status === 'DETACHED') return Err(new LinearProductNotLinkedError('TICKET_MOVED'));
     const known = existing.isSome() ? existing.unwrap().created : undefined;
     if (known !== undefined) return Ok({ created: false, issue: viewOf(known) });
 

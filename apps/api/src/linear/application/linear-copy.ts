@@ -28,5 +28,10 @@ export const LINEAR_COPY = {
   stateChangeUnmapped: 'Este cambio de estado no llegó a Tasuke Desk: quien lo hizo no tiene una cuenta de agente activa con este correo.',
   /** ADR-0125 §2: the internal note, by «Linear», of a change Tasuke's rules refused: fixed words, never a third party's content nor a state's name. */
   stateChangeRefusedOpenEscalations: 'Linear cambió el estado del issue, pero el ticket no cambió: tiene derivaciones abiertas.',
+  /**
+   * ADR-0124 §8: the last comment Tasuke leaves, by the app, on the issue of a ticket moved to another product. It never names that product (it is another
+   * team's, perhaps another Linear team's), and the issue's state is left as it is.
+   */
+  ticketMovedAway: 'Este ticket pasó a otro producto en Tasuke Desk: este issue ya no se sincroniza con él.',
   stateChangeRefusedNotAllowed: 'Linear cambió el estado del issue, pero el ticket no cambió: el flujo del ticket no permite ese cambio o quien lo hizo no puede mover este ticket.',
 } as const;

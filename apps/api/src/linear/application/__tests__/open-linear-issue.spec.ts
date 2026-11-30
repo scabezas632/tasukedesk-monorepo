@@ -111,6 +111,18 @@ describe('OpenLinearIssue (ADR-0124 §2)', () => {
     expect(JSON.stringify(issues.issues)).not.toContain(EMAIL);
   });
 
+  // ADR-0124 §8: the ticket moved to another product, where the NEW ticket gets an issue of its own; this one never gets a second.
+  it.each(['CREATED', 'PENDING'] as const)('creates nothing for a ticket whose issue was detached while %s, asking Linear nothing', async (state) => {
+    const ended = expectOk(LinearTicketIssue.reserve({ ticketId: TICKET, productId: PRODUCT, linearIssueId: '9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b', target: { workspaceId: WORKSPACE, teamId: TEAM, projectId: PROJECT } }, contexts.create({ actor: system })));
+    if (state === 'CREATED') expectOk(ended.markCreated({ id: '9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b', identifier: 'ENG-9', url: 'https://linear.app/acme/issue/ENG-9' }, contexts.create({ actor: system })));
+    expectOk(ended.detach(contexts.create({ actor: system })));
+    expectOk(await ticketIssues.save(ended));
+
+    expect(expectErr(await open(agent), LinearProductNotLinkedError).reason).toBe('TICKET_MOVED');
+    expect(issues.calls).toEqual([]);
+    expect(ticketIssues.stored()).toEqual([expect.objectContaining({ status: 'DETACHED', version: 1 })]);
+  });
+
   it('answers the issue the ticket already has, and asks Linear nothing', async () => {
     expectOk(await open());
     issues.calls.length = 0;

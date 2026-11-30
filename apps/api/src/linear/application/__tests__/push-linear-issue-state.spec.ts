@@ -67,10 +67,11 @@ describe('PushLinearIssueState', () => {
     links = new InMemoryLinearProductLinkRepository();
     expectOk(await links.save(expectOk(LinearProductLink.link(PRODUCT, settings(override), contexts.create({ actor: system })))));
   };
-  const issue = async (state: 'PENDING' | 'CREATED' = 'CREATED', productId = PRODUCT, workspaceId = WORKSPACE): Promise<void> => {
+  const issue = async (state: 'PENDING' | 'CREATED' | 'DETACHED' = 'CREATED', productId = PRODUCT, workspaceId = WORKSPACE): Promise<void> => {
     ticketIssues = new InMemoryLinearTicketIssueRepository();
     const reserved = expectOk(LinearTicketIssue.reserve({ ticketId: TICKET, productId, linearIssueId: ISSUE, target: { workspaceId, teamId: 'team-1', projectId: null } }, contexts.create({ actor: system })));
-    if (state === 'CREATED') expectOk(reserved.markCreated({ id: ISSUE, identifier: 'ENG-1', url: 'https://linear.app/acme/issue/ENG-1' }, contexts.create({ actor: system })));
+    if (state !== 'PENDING') expectOk(reserved.markCreated({ id: ISSUE, identifier: 'ENG-1', url: 'https://linear.app/acme/issue/ENG-1' }, contexts.create({ actor: system })));
+    if (state === 'DETACHED') expectOk(reserved.detach(contexts.create({ actor: system })));
     expectOk(await ticketIssues.save(reserved));
   };
   const ticketIn = (statusId: string | null, productId: string | null = PRODUCT): void => {
@@ -138,6 +139,13 @@ describe('PushLinearIssueState', () => {
     await issue();
     links = new InMemoryLinearProductLinkRepository();
     expect(expectOk(await push())).toEqual({ kind: 'SKIPPED', reason: 'NOT_LINKED' });
+    expect(states.calls).toEqual([]);
+  });
+
+  it('never moves the issue of a ticket moved to another product (ADR-0124 §8): the sync with it ended', async () => {
+    await issue('DETACHED');
+
+    expect(expectOk(await push())).toEqual({ kind: 'SKIPPED', reason: 'NO_ISSUE' });
     expect(states.calls).toEqual([]);
   });
 

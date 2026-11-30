@@ -96,9 +96,10 @@ describe('PostLinearComment', () => {
     const settings = { workspaceId, team: { id: 'team-1', name: 'Engineering', key: 'ENG' }, project: null, commentMode: 'INTERNAL_NOTE' as const, content, statusesFromLinear: [], statusesToLinear: [] };
     expectOk(await links.save(expectOk(LinearProductLink.link(PRODUCT, settings, contexts.create({ actor: system })))));
   };
-  const issue = async (state: 'PENDING' | 'CREATED' = 'CREATED', workspaceId = WORKSPACE): Promise<void> => {
+  const issue = async (state: 'PENDING' | 'CREATED' | 'DETACHED' = 'CREATED', workspaceId = WORKSPACE): Promise<void> => {
     const reserved = expectOk(LinearTicketIssue.reserve({ ticketId: TICKET, productId: PRODUCT, linearIssueId: ISSUE, target: { workspaceId, teamId: 'team-1', projectId: null } }, contexts.create({ actor: system })));
-    if (state === 'CREATED') expectOk(reserved.markCreated({ id: ISSUE, identifier: 'ENG-1', url: 'https://linear.app/acme/issue/ENG-1' }, contexts.create({ actor: system })));
+    if (state !== 'PENDING') expectOk(reserved.markCreated({ id: ISSUE, identifier: 'ENG-1', url: 'https://linear.app/acme/issue/ENG-1' }, contexts.create({ actor: system })));
+    if (state === 'DETACHED') expectOk(reserved.detach(contexts.create({ actor: system })));
     expectOk(await ticketIssues.save(reserved));
   };
 
@@ -205,6 +206,19 @@ describe('PostLinearComment', () => {
 
     expect(linkedAt.getTime()).toBeGreaterThan(openedLongAgo.getTime());
     expect(expectOk(await post())).toEqual({ kind: 'WAITING_FOR_ISSUE', issue: 'ON_ITS_WAY', since: linkedAt });
+  });
+
+  it.each(['CREATED', 'PENDING'] as const)('posts nothing, and waits for nothing, on the issue of a ticket moved to another product (detached while %s, ADR-0124 §8)', async (state) => {
+    ticketIssues = new InMemoryLinearTicketIssueRepository();
+    await issue(state);
+    const stored = (await ticketIssues.findByTicket(TICKET)).unwrap();
+    expectOk(stored.detach(contexts.create({ actor: system })));
+    expectOk(await ticketIssues.save(stored));
+    issueInProgress = true; // a creation task still scheduled for it changes nothing
+
+    expect(expectOk(await post())).toEqual({ kind: 'SKIPPED', reason: 'ISSUE_DETACHED' });
+    expect(comments.calls).toEqual([]);
+    expect(commentLinks.stored()).toEqual([]);
   });
 
   it('posts nothing on an issue of another product than the message\'s: it is in that product\'s team (ADR-0124 §8)', async () => {

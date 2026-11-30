@@ -52,7 +52,7 @@ export interface PostLinearCommentCommand {
  * and nobody asked for its issue (`NO_ISSUE`: none will ever come). Any other ticket without a created issue is no skip: it is `WAITING_FOR_ISSUE`, and the
  * task bounds that wait.
  */
-export type LinearCommentSkip = 'ALREADY_POSTED' | 'NO_MESSAGE' | 'NOT_SYNCED' | 'NOT_LINKED' | 'SWITCHED_OFF' | 'WORKSPACE_MISMATCH' | 'NO_ISSUE';
+export type LinearCommentSkip = 'ALREADY_POSTED' | 'NO_MESSAGE' | 'NOT_SYNCED' | 'NOT_LINKED' | 'SWITCHED_OFF' | 'WORKSPACE_MISMATCH' | 'NO_ISSUE' | 'ISSUE_DETACHED';
 
 export type PostLinearCommentOutcome =
   | { readonly kind: 'POSTED'; readonly linearCommentId: string }
@@ -124,6 +124,7 @@ export class PostLinearComment {
       return Ok({ kind: 'WAITING_FOR_ISSUE', issue: 'NOT_SEEN', since: message.ticketOpenedAt });
     }
     const issue = ticketIssue.unwrap();
+    if (issue.status === 'DETACHED') return skipped('ISSUE_DETACHED'); // ADR-0124 §8: the ticket moved to another product, the sync with its issue ended
     const created = issue.created;
     if (created === undefined) return Ok({ kind: 'WAITING_FOR_ISSUE', issue: 'ON_ITS_WAY', since: issue.requestedAt });
     if (issue.productId !== productId) return skipped('NOT_LINKED'); // the issue belongs to the product's team it was created for (ADR-0124 §8)

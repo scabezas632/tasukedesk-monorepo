@@ -21,8 +21,11 @@ import type { LinearIntegrationActor, LinearTicketTransitions, LinearTransitionR
 import type { LinearAgentActor, LinearAgentDirectory } from './ports/linear-ticket-writer.js';
 import type { LinearUsers } from './ports/linear-users.js';
 
-/** What an id is derived for: the refused change's note in the ticket, or the comment that answers a person with no agent account on the issue. */
-export type LinearDerivedIdPurpose = 'NOTE' | 'NOTICE';
+/**
+ * What an id is derived for: the refused change's note in the ticket, the comment that answers a person with no agent account on the issue, or (ADR-0124 §8)
+ * the last comment on the issue of a ticket moved to another product.
+ */
+export type LinearDerivedIdPurpose = 'NOTE' | 'NOTICE' | 'MOVE_NOTICE';
 
 export interface ApplyLinearIssueStateDeps {
   readonly accessTokens: LinearAccessTokens;

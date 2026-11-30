@@ -85,9 +85,10 @@ describe('ImportLinearComment', () => {
     const settings = { workspaceId, team: { id: 'team-1', name: 'Engineering', key: 'ENG' }, project: null, commentMode, content: { publicMessages: true, internalNotes: true }, statusesFromLinear: [], statusesToLinear: [] };
     expectOk(await links.save(expectOk(LinearProductLink.link(PRODUCT, settings, system()))));
   };
-  const issue = async (state: 'PENDING' | 'CREATED' = 'CREATED', workspaceId = WORKSPACE): Promise<void> => {
+  const issue = async (state: 'PENDING' | 'CREATED' | 'DETACHED' = 'CREATED', workspaceId = WORKSPACE): Promise<void> => {
     const reserved = expectOk(LinearTicketIssue.reserve({ ticketId: TICKET, productId: PRODUCT, linearIssueId: ISSUE, target: { workspaceId, teamId: 'team-1', projectId: null } }, system()));
-    if (state === 'CREATED') expectOk(reserved.markCreated({ id: ISSUE, identifier: 'ENG-1', url: 'https://linear.app/acme/issue/ENG-1' }, system()));
+    if (state !== 'PENDING') expectOk(reserved.markCreated({ id: ISSUE, identifier: 'ENG-1', url: 'https://linear.app/acme/issue/ENG-1' }, system()));
+    if (state === 'DETACHED') expectOk(reserved.detach(system()));
     expectOk(await ticketIssues.save(reserved));
   };
 
@@ -279,6 +280,16 @@ describe('ImportLinearComment', () => {
     it.each(['update', 'remove'] as const)('ignores a comment\'s %s: only its creation syncs', async (action) => {
       expect(expectOk(await receive(comment({ action })))).toEqual({ kind: 'SKIPPED', reason: 'NOT_CREATED' });
       expect(tokens.asked).toEqual([]);
+    });
+
+    // ADR-0124 §8: the issue of a ticket moved to another product is no longer synced, whoever writes on it.
+    it('takes nothing in and answers nothing for a comment on the issue of a ticket moved to another product', async () => {
+      ticketIssues = new InMemoryLinearTicketIssueRepository();
+      await issue('DETACHED');
+
+      expect(expectOk(await receive())).toEqual({ kind: 'SKIPPED', reason: 'NO_ISSUE' });
+      expect(writer.notes).toEqual([]);
+      expect(comments.comments).toEqual([]);
     });
 
     it('does nothing for a comment of no issue, of an issue no ticket has, or of an issue still pending', async () => {

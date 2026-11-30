@@ -96,9 +96,10 @@ export class LinearProductLinkInvalidError extends DomainError {
 
 /**
  * Why a ticket cannot have a Linear issue (ADR-0124 §2): `NO_PRODUCT` (in triage), `NOT_LINKED` (its product has no link) or `WORKSPACE_MISMATCH` (the link is
- * of another workspace than the organization's connection now, so it does not sync until it is saved again).
+ * of another workspace than the organization's connection now, so it does not sync until it is saved again), or `TICKET_MOVED` (ADR-0124 §8: the ticket moved
+ * to another product, the sync with its issue ended, and the new ticket has an issue of its own).
  */
-export type LinearProductNotLinkedReason = 'NO_PRODUCT' | 'NOT_LINKED' | 'WORKSPACE_MISMATCH';
+export type LinearProductNotLinkedReason = 'NO_PRODUCT' | 'NOT_LINKED' | 'WORKSPACE_MISMATCH' | 'TICKET_MOVED';
 
 /** The ticket's product is not linked to the connected Linear workspace; `reason` says why (a closed set, safe for the Problem's detail). */
 export class LinearProductNotLinkedError extends DomainError {
