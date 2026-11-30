@@ -416,23 +416,28 @@ SLA, estadísticas y automatizaciones operan sobre la categoría, no sobre el no
 Reglas: al menos un estado por categoría y producto; un estado por defecto para `NEW`;
 los estados en uso no se borran, se archivan (con migración de tickets).
 
-Estados de sincronización que cada producto debe tener configurados: **"En revisión interna"**
-(categoría `ON_HOLD`, mientras el ticket tiene al menos una derivación abierta), **"Pendiente de comunicar"** (categoría
-`OPEN`, al cerrarse la última derivación abierta si alguna de esa ventana se resolvió; el reloj del SLA corre porque la
+Estados de sincronización que cada producto debe tener configurados (cuatro roles): **"En revisión interna"**
+(categoría `ON_HOLD`, mientras el ticket tiene al menos una derivación o una dependencia abierta y le toca al otro lado),
+**"Información solicitada"** (rol `INFORMATION_REQUESTED`, categoría `OPEN`, desde
+[ADR-0125](adr/0125-contexto-y-estado-en-las-solicitudes-internas.md) §4: mientras algún elemento abierto de la ventana espera
+a la mesa de ayuda; el reloj del SLA corre porque la mesa de ayuda debe actuar), **"Pendiente de comunicar"** (categoría
+`OPEN`, al cerrarse el último elemento abierto de la ventana si alguno se resolvió; el reloj del SLA corre porque la
 mesa de ayuda debe actuar) y, desde ADR-0035, **"En progreso"** con el rol `REOPEN` (categoría `OPEN`): el estado al que
-un mensaje del cliente devuelve un ticket `SOLVED` y, desde ADR-0055, al que vuelve el ticket cuando todas las
-derivaciones de la ventana se devolvieron.
+un mensaje del cliente devuelve un ticket `SOLVED` y, desde ADR-0055, al que vuelve el ticket cuando todos los
+elementos de la ventana se devolvieron o se descartaron.
 Se encuentran por rol, nunca por nombre. Mientras un ticket está en un estado con el rol `INTERNAL_REVIEW` o
 `PENDING_COMMUNICATION`, las vistas del cliente informan la categoría `OPEN` («En curso»): derivar no cambia lo que ve el
-cliente; los agentes, el SLA y las estadísticas siguen con la categoría real
+cliente («Información solicitada» ya es de categoría `OPEN`); los agentes, el SLA y las estadísticas siguen con la categoría real
 ([ADR-0053](adr/0053-aviso-al-cliente-al-derivar.md) §7). Cuando todas las derivaciones se devuelven, el estado con el rol
 `REOPEN` ya es de categoría `OPEN`, así que el cliente sigue viendo «En curso» (ADR-0055 §2).
 
 Modelado (ADR-0027): el catálogo de estados de un producto es un solo agregado (`StatusCatalog`); un
 estado no se archiva si es el `NEW` por defecto, tiene un rol de sincronización (`INTERNAL_REVIEW`,
-`PENDING_COMMUNICATION`, `REOPEN`) o es el último activo de su categoría; un catálogo que no tiene exactamente un estado activo con
+`PENDING_COMMUNICATION`, `REOPEN`, `INFORMATION_REQUESTED`) o es el último activo de su categoría; un catálogo que no tiene exactamente un estado activo con
 cada rol, y el de `REOPEN` en la categoría `OPEN`, no se carga (un catálogo anterior a ADR-0035 no se rellena: no hay datos que
-migrar). Cada versión del flujo es un documento inmutable; publicar una versión nueva exige indicar
+migrar; a uno anterior a ADR-0125 lo completa la migración `2026-11-30-001-information-requested-status`, y una hora después la
+tarea `products.finish-information-requested-rollout` de cada organización completa los catálogos que un proceso de la versión
+anterior sembró durante el despliegue). Cada versión del flujo es un documento inmutable; publicar una versión nueva exige indicar
 sobre cuál se editó y que referencie el estado `REOPEN` (ADR-0035). Los temas forman un único árbol por producto (`TopicTree`, ADR-0042): hasta tres niveles y nombre único entre hermanos activos. Mover un tema
 (`MoveTopic`) mueve su subárbol sin cambiar ningún id y se rechaza si crea un ciclo o si alguna hoja, archivadas incluidas, quedaría en un cuarto nivel; un tema con
 hijos activos no se archiva, y uno archivado se restaura (`RestoreTopic`) solo bajo un padre activo. El árbol entero es un documento con versión: dos escrituras
@@ -448,9 +453,10 @@ existe por él; la auditoría y analytics se conservan.
 
 ### Valores iniciales de un producto (ADR-0020)
 
-`CreateProduct` siembra siete estados editables en nombre: Nuevo (`NEW`, por defecto), En
+`CreateProduct` siembra ocho estados editables en nombre: Nuevo (`NEW`, por defecto), En
 progreso (`OPEN`, con el rol `REOPEN`) y Pendiente de comunicar (`OPEN`), Esperando cliente (`WAITING_CUSTOMER`), En revisión
-interna (`ON_HOLD`), Resuelto (`SOLVED`) y Cerrado (`CLOSED`), y un flujo simple (versión 1):
+interna (`ON_HOLD`), Resuelto (`SOLVED`), Cerrado (`CLOSED`) e Información solicitada (`OPEN`, con el rol
+`INFORMATION_REQUESTED`, el último, ADR-0125 §4), y un flujo simple (versión 1):
 
 ```
 Nuevo → En progreso ⇄ Esperando cliente
@@ -459,6 +465,7 @@ En progreso → Resuelto            (validador: sin derivaciones abiertas)
 Resuelto → En progreso            (reapertura manual; la del cliente no usa la arista: es una transición del sistema, ADR-0035)
 En progreso → Esperando cliente   (también automática al entregarse una respuesta; el mensaje del cliente lo devuelve, P18)
 Resuelto → Cerrado                (manual en la Fase 1)
+Información solicitada → En progreso | Resuelto   (para sacarlo a mano; el sistema entra y sale sin aristas, ADR-0125 §4)
 ```
 
 Crear un producto exige además un prefijo único e inmutable (ADR-0018). Solo admite tickets
@@ -549,8 +556,9 @@ Las reglas del piloto las fija [ADR-0055](adr/0055-reglas-de-las-derivaciones-de
   obligatoria) solo puede quien la tomó o un miembro del equipo destino con rol `SUPERVISOR` o superior. Roles y
   membresías salen siempre de Tasuke Desk (regla de oro 9).
 - Solicitar información la pasa a `AWAITING_INFORMATION`; la mesa de ayuda contesta con «Responder a la derivación»
-  (`ProvideEscalationInformation`), que la vuelve a `IN_PROGRESS`. El estado del ticket no cambia; si hay que
-  preguntarle al cliente, la mesa de ayuda lo hace con `ReplyToCustomer`.
+  (`ProvideEscalationInformation`), que la vuelve a `IN_PROGRESS`. Desde ADR-0125 §3 el ticket se mueve por turnos:
+  pasa de «En revisión interna» a «Información solicitada» y, al responderse, vuelve (ver «Sincronización con el ticket»).
+  Si hay que preguntarle al cliente, la mesa de ayuda lo hace con `ReplyToCustomer`.
 - Al desactivar a quien la tomó, el sistema la **libera** (ADR-0065): `IN_PROGRESS` vuelve a `PENDING` en el mismo tramo, sin
   tomar y sin redirección nueva; `AWAITING_INFORMATION` sigue esperando la respuesta, sin quien la tomó, y al responderse pasa a
   `PENDING` en lugar de `IN_PROGRESS`. El reloj de tomar queda cumplido, el ticket no se mueve y el equipo no recibe aviso. Evento
@@ -581,11 +589,22 @@ Las reglas del piloto las fija [ADR-0055](adr/0055-reglas-de-las-derivaciones-de
 - Los eventos llevan ids solamente, más lo que necesitan las metas por nivel de la Fase 4: el momento de cada hecho, el
   equipo y el nivel de cada tramo, y cuándo entra y sale de `AWAITING_INFORMATION`.
 
-**Sincronización con el ticket (ADR-0055 §5).** Mientras el ticket tenga al menos una derivación abierta, está en el
-estado con el rol `INTERNAL_REVIEW`. Al cerrarse la última, pasa al estado con el rol `PENDING_COMMUNICATION` si alguna
-derivación de esa ventana se resolvió, o al de rol `REOPEN` si todas se devolvieron. Son transiciones del sistema
-(actor `SYSTEM`), como la reapertura de ADR-0035: no usan aristas, condiciones ni validadores, y si la versión del flujo
-no tiene la transición el ticket se mueve igual y queda un aviso en el log con ids solamente. El cliente sigue viendo
+**Sincronización con el ticket (ADR-0055 §5, ADR-0125 §2-3).** La **ventana** del ticket cuenta sus derivaciones abiertas y
+sus dependencias abiertas (solicitudes internas, ADR-0110 §3); las dos comparten el mismo cálculo (`EscalationWindow`) y el
+ticket guarda en `escalationWindow` si algo de la ventana se resolvió. Al abrirse el primer elemento de la ventana, el
+ticket pasa al estado con el rol `INTERNAL_REVIEW`. Al cerrarse el último, pasa al estado con el rol `PENDING_COMMUNICATION`
+si alguna derivación de esa ventana se resolvió o algún ticket dependiente terminó en `SOLVED` o `CLOSED`, o al de rol
+`REOPEN` si todas se devolvieron o se descartaron. Mientras la ventana sigue abierta, se mueve por **turnos**: un elemento
+espera a la mesa de ayuda si es una derivación en `AWAITING_INFORMATION` o una dependencia cuyo ticket dependiente está en
+`WAITING_CUSTOMER`; cuando hay al menos uno, el ticket pasa de `INTERNAL_REVIEW` a `INFORMATION_REQUESTED`, y cuando ya no
+queda ninguno, vuelve. El turno se recalcula sobre toda la ventana en cada cambio (eventos
+`escalations.information-requested` y `escalations.information-provided`, y el seguimiento de la dependencia), y cada movimiento parte
+solo del rol que puso el sistema: si un agente movió el ticket, no se toca. Si el primer elemento de una ventana nueva ya
+espera a la mesa de ayuda, el ticket pasa directo a «Información solicitada». El cierre de la ventana aplica también desde
+«Información solicitada». El aviso al cliente de ADR-0053 («Aviso al derivar») solo lo abre una derivación, nunca una
+dependencia. Son transiciones del sistema (actor `SYSTEM`), como la reapertura de ADR-0035: no usan aristas, condiciones
+ni validadores, nunca salen de `SOLVED`, `CLOSED` o `DISCARDED` ni llevan a `SOLVED`, y si la versión del flujo no tiene
+la transición el ticket se mueve igual y queda un aviso en el log con ids solamente. El cliente sigue viendo
 «En curso» (ADR-0053 §7, ADR-0043). El validador `NO_OPEN_ESCALATIONS` usa el lector real de derivaciones abiertas.
 
 ## Tickets relacionados y respuesta común (ADR-0076)
@@ -654,6 +673,11 @@ producto de la organización (un servicio transversal, como TI) y que el ticket 
   `openDependencyTicketIds`. **De `SOLVED` a `CLOSED` no se pide** (lo ya resuelto se cierra sin confirmar). La edición
   masiva, las automatizaciones y Slack nunca confirman. Descartar no está bloqueado. No es un validador del flujo ni la
   regla de oro 6.
+- **Estado del ticket de origen (ADR-0125 §2-3):** cada dependencia abierta cuenta en la ventana del ticket de origen como
+  una derivación (ver «Sincronización con el ticket»): abrir la primera lo pasa a «En revisión interna», que el ticket
+  dependiente quede en `WAITING_CUSTOMER` lo pasa a «Información solicitada» y cerrarse la última lo pasa a «Pendiente de
+  comunicar» (si el dependiente terminó en `SOLVED` o `CLOSED`) o a «En progreso» (si se descartó). Lo mueve
+  `TrackTicketDependency`; el bloqueo débil no cambia.
 - **Interlocutor:** el asignado actual del ticket de origen o, si no tiene, quien abrió la solicitud. Se calcula en cada
   momento, nunca se guarda. Solo él escribe al otro producto (`ReplyToInternalRequest`); los demás que leen el ticket de
   origen leen la conversación pública del ticket dependiente, nunca sus notas internas (regla de oro 2).

@@ -103,7 +103,7 @@ to several product mailboxes (ambiguous). Widget/API requests without a resolvab
 ## Product bootstrap, priority and topics (ADR-0020)
 
 `CreateProduct` (`PLATFORM_ADMIN`) takes a unique, immutable prefix (2-5 uppercase letters, `TRI`
-reserved) and seeds, in one transaction, seven statuses (names are editable, categories are not)
+reserved) and seeds, in one transaction, eight statuses (names are editable, categories are not)
 and workflow version 1:
 
 | Category | Seeded status | Role |
@@ -115,15 +115,19 @@ and workflow version 1:
 | `ON_HOLD` | En revisión interna | Sync status when an escalation opens |
 | `SOLVED` | Resuelto | |
 | `CLOSED` | Cerrado | |
+| `OPEN` | Información solicitada | Sync status `INFORMATION_REQUESTED` (ADR-0125): the other side of the window waits for the help desk (SLA runs). Seeded last |
 
 Default transitions: Nuevo → En progreso; En progreso ⇄ Esperando cliente; En progreso ⇄ En
 revisión interna; En revisión interna → Pendiente de comunicar; Pendiente de comunicar → En
 progreso | Resuelto; En progreso → Resuelto; Resuelto → En progreso (manual reopen; the customer's reopening
 is a system transition that uses no edge, ADR-0035); Resuelto → Cerrado (manual in Phase 1; automatic close needs the scheduler and
-automations). Every move into a `SOLVED` category status carries the "no open escalations"
-validator (golden rule 6). The three sync statuses (`INTERNAL_REVIEW`, `PENDING_COMMUNICATION`, `REOPEN`) are identified by role, not by name, and cannot
+automations); Información solicitada → En progreso | Resuelto (ADR-0125 §4: an agent takes it out by hand; the system
+enters and leaves it without edges). Every move into a `SOLVED` category status carries the "no open escalations"
+validator (golden rule 6). The four sync statuses (`INTERNAL_REVIEW`, `PENDING_COMMUNICATION`, `REOPEN`, `INFORMATION_REQUESTED`) are identified by role, not by name, and cannot
 be archived while they hold it. A catalog that does not have exactly one active holder of each role, with the `REOPEN` one in category
-`OPEN`, does not load (no backfill of catalogs from before ADR-0035: Phase 1 has no data).
+`OPEN`, does not load (no backfill of catalogs from before ADR-0035: Phase 1 has no data; catalogs from before ADR-0125 get the
+`INFORMATION_REQUESTED` holder from migration `2026-11-30-001-information-requested-status`, and the post-rollout task
+`products.finish-information-requested-rollout` an hour later fills the ones a previous-release process seeded meanwhile).
 
 How it is modeled (ADR-0027), all in `products`:
 
@@ -346,13 +350,22 @@ Ticket synchronization (via events, eventual consistency):
 | Escalation event | Effect on linked tickets |
 |---|---|
 | `EscalationOpened` | First open escalation of the ticket: move to the `INTERNAL_REVIEW` role status; otherwise no move |
-| `InformationRequested` | Alert the help desk owner; ticket status does not change |
+| `InformationRequested` | Alert the help desk owner; turn (ADR-0125 §3): `INTERNAL_REVIEW` → `INFORMATION_REQUESTED` role status |
+| `InformationProvided` | Turn: back to `INTERNAL_REVIEW` when no item of the window waits for the help desk any more |
 | `EscalationResolved` | If it was the last open one: move to the `PENDING_COMMUNICATION` role status |
 | `EscalationReturned` | Terminal `RETURNED`, with reason. If it was the last open one: move to the `PENDING_COMMUNICATION` role status when any escalation of that window was resolved, else to the `REOPEN` role status |
 
-Per ADR-0055 §5, the ticket stays in the `INTERNAL_REVIEW` role status while any linked escalation
-is open (`PENDING`, `IN_PROGRESS`, `AWAITING_INFORMATION`); closing one that is not the last does
-not move it. These are `SYSTEM` transitions (like the ADR-0035 reopen): no workflow edges,
+Per ADR-0055 §5 and ADR-0125 §2, the ticket's **window** counts its open escalations (`PENDING`, `IN_PROGRESS`,
+`AWAITING_INFORMATION`) and its open dependencies (internal requests, ADR-0110: dependent ticket not `SOLVED`, `CLOSED` or
+`DISCARDED`), computed once in `EscalationWindow` for `SyncTicketWithEscalations` and `TrackTicketDependency`. The first open
+item moves the ticket to the `INTERNAL_REVIEW` role status; the last one closing moves it to `PENDING_COMMUNICATION` when an
+escalation of the window was resolved or a dependent ticket ended `SOLVED`/`CLOSED`, else to `REOPEN`; closing one that is
+not the last does not move it. While the window is open the **turn** (ADR-0125 §3) is recomputed over the whole window: any
+escalation in `AWAITING_INFORMATION` or dependent ticket in `WAITING_CUSTOMER` → `INFORMATION_REQUESTED`, none → back to
+`INTERNAL_REVIEW`, each move only from the other role's status (an agent's move is never overridden); a new window whose first
+item already waits opens straight in `INFORMATION_REQUESTED`. The ADR-0053 customer notice («Aviso al derivar»,
+`ticketing.escalation-window-opened`) fires for escalations only, never for dependencies. No move from `SOLVED`, `CLOSED`
+or `DISCARDED`, never into `SOLVED`. These are `SYSTEM` transitions (like the ADR-0035 reopen): no workflow edges,
 conditions or validators; if the ticket's workflow version lacks the transition, move anyway and
 log a warning with ids only. Statuses are looked up by role, never by name. The customer keeps
 seeing "In progress" (ADR-0053 §7, ADR-0043).

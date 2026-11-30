@@ -21,11 +21,11 @@ the tests and `docs/` in the same PR.
 - [ ] Edits/deletes of the source Slack message after sending do not change the sent message.
 
 ## Product bootstrap (ADR-0020)
-- [ ] `CreateProduct` seeds seven statuses (one per category plus "Pendiente de comunicar" in `OPEN`),
+- [ ] `CreateProduct` seeds eight statuses (one per category plus "Pendiente de comunicar" and "Información solicitada" in `OPEN`),
       the default `NEW` status and workflow version 1, in one transaction.
 - [ ] The default workflow has exactly the transitions listed in `tasuke-domain`; every move into
       `SOLVED` carries the open-escalations validator.
-- [ ] The sync statuses (internal review, pending communication) exist and cannot be archived
+- [ ] The sync statuses (internal review, pending communication, reopen, information requested) exist and cannot be archived
       while they hold that role.
 - [ ] A product without a level-1 team rejects `OpenTicket` and `TriageTicket` with a domain error.
 - [ ] The statuses of a product are one aggregate (`StatusCatalog`, its id is the product's): two admins
