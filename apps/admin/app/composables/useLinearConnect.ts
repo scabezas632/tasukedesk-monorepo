@@ -1,5 +1,5 @@
 import type { LinearAuthorization } from '@tasuke/sdk';
-import { rememberLinearReturn } from '../utils/linear';
+import { rememberLinearReturn, sessionPathStore } from '../utils/linear';
 import { problemCode } from '../utils/problem';
 
 /**
@@ -16,7 +16,7 @@ export function useLinearConnect(): () => Promise<string | undefined> {
     } catch (error) {
       return problemCode(error);
     }
-    rememberLinearReturn(window.sessionStorage, route.fullPath);
+    rememberLinearReturn(sessionPathStore(), route.fullPath); // blocked storage is caught inside: the way back is then the organization page
     await navigateTo(answer.authorizationUrl, { external: true });
     return undefined;
   };
