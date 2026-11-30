@@ -40,22 +40,56 @@ const isLinearFileHref = (href: string): boolean => {
 const ADDRESS_END = /([\s<>"'`\]]+)/;
 /** The dots a browser's host parser (UTS #46) reads as `.`: ideographic, full-width and half-width full stops. */
 const HOST_DOTS = /[\u3002\uFF0E\uFF61]/g;
-/** What a host parser removes (soft hyphen, zero-width characters, word joiner, BOM), and markdown's escapes, which plain text drops. */
-const IGNORED_IN_HOST = /[\u00AD\u200B-\u200D\u2060\uFEFF\\]/g;
+/**
+ * What a host parser removes (UTS #46 maps them to nothing): soft hyphen, combining grapheme joiner, Hangul fillers, Khmer inherent vowels, Mongolian free
+ * variation selectors and vowel separator, zero-width characters, word joiner and invisible operators, deprecated format characters, variation selectors,
+ * BOM, shorthand format controls, musical symbol formatting and the supplementary variation selectors; and markdown's escapes, which plain text drops.
+ */
+const IGNORED_IN_HOST: ReadonlyArray<readonly [from: number, to: number]> = [
+  [0x00ad, 0x00ad],
+  [0x034f, 0x034f],
+  [0x115f, 0x1160],
+  [0x17b4, 0x17b5],
+  [0x180b, 0x180f],
+  [0x200b, 0x200d],
+  [0x2060, 0x2064],
+  [0x206a, 0x206f],
+  [0x3164, 0x3164],
+  [0xfe00, 0xfe0f],
+  [0xfeff, 0xfeff],
+  [0xffa0, 0xffa0],
+  [0x1bca0, 0x1bca3],
+  [0x1d173, 0x1d17a],
+  [0xe0100, 0xe01ef],
+  [0x005c, 0x005c], // `\`
+];
+/** The text without those characters, by code point (a character class would hold combining marks, which a regular expression reads as joined to the one before). */
+const withoutIgnored = (text: string): string =>
+  Array.from(text)
+    .filter((char) => {
+      const code = char.codePointAt(0) as number;
+      return !IGNORED_IN_HOST.some(([from, to]) => code >= from && code <= to);
+    })
+    .join('');
+/** A run of percent-encoded bytes. */
+const PERCENT_RUN = /(?:%[0-9a-f]{2})+/gi;
 const LABEL_CHAR = /[a-z0-9-]/;
 const LINEAR_APP = 'linear.app';
 
-/** A piece of text as a browser would read a host in it: compatibility forms folded (full-width letters), host dots, percent-encoded bytes, ignored marks. */
+/**
+ * A piece of text as a browser would read a host in it, in the host parser's order: percent-encoded bytes decoded as UTF-8 first (a run that is not UTF-8
+ * stays as written), then compatibility forms folded (full-width letters), host dots and ignored marks. Reading too much as a host only scrubs more.
+ */
 function hostReadingOf(token: string): string {
-  return token
-    .normalize('NFKC')
-    .replace(HOST_DOTS, '.')
-    .replace(/%([0-9a-f]{2})/gi, (escape, hex: string) => {
-      const char = String.fromCharCode(Number.parseInt(hex, 16));
-      return /[a-z0-9.-]/i.test(char) ? char : escape;
-    })
-    .replace(IGNORED_IN_HOST, '')
-    .toLowerCase();
+  const decoded = token.replace(PERCENT_RUN, (run) => {
+    try {
+      return decodeURIComponent(run);
+    } catch {
+      return run;
+    }
+  });
+  // NFKC can fold a character into one of the ignored ones (U+FFA0 into U+1160): they are removed before and after it.
+  return withoutIgnored(withoutIgnored(decoded).normalize('NFKC').replace(HOST_DOTS, '.')).toLowerCase();
 }
 
 /**

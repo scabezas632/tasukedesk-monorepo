@@ -9,13 +9,43 @@ const valid = (markdown: string): string => {
 };
 
 /** What a browser reads as a host in the body: full-width and ideographic forms folded, percent escapes decoded, invisible characters and escapes removed. */
-const revealed = (markdown: string): string =>
+/**
+ * The Linear file hosts a browser would reach from the text, judged by the WHATWG URL parser itself (an oracle independent of the implementation's own
+ * reading): every run between delimiters, without a scheme and its path, parsed as the host of an `https:` address. Markdown's escapes are dropped first,
+ * as plain text drops them.
+ */
+const linearHostsIn = (markdown: string): string[] =>
   markdown
-    .normalize('NFKC')
-    .replace(/[\u3002\uFF0E\uFF61]/g, '.')
-    .replace(/%2e/gi, '.')
-    .replace(/[\u00AD\u200B-\u200D\u2060\uFEFF\\]/g, '')
-    .toLowerCase();
+    .replace(/\\/g, '')
+    .split(/[\s<>"'`()[\]]+/)
+    .flatMap((token) => {
+      const host = token.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').split(/[/?#]/)[0] ?? '';
+      if (host === '') return [];
+      try {
+        const { hostname } = new URL(`https://${host}/`);
+        return /\.linear\.app\.?$/.test(hostname) ? [hostname] : [];
+      } catch {
+        return [];
+      }
+    });
+
+/** The code points the WHATWG host parser drops inside a host (UTS #46 maps them to nothing), as the parser itself answers: no list copied from the code. */
+const ignoredInHost: readonly string[] = (() => {
+  const found: string[] = [];
+  for (const [from, to] of [[0x0, 0xffff], [0x1bc00, 0x1d1ff], [0xe0000, 0xe0fff]] as const) {
+    for (let code = from; code <= to; code += 1) {
+      if (code >= 0xd800 && code <= 0xdfff) continue;
+      const char = String.fromCodePoint(code);
+      try {
+        if (new URL(`https://uploads.lin${char}ear.app/a`).hostname === 'uploads.linear.app') found.push(char);
+      } catch {
+        // not a host character at all
+      }
+    }
+  }
+  return found;
+})();
+const percentEncoded = (char: string): string => [...new TextEncoder().encode(char)].map((byte) => `%${byte.toString(16).toUpperCase().padStart(2, '0')}`).join('');
 
 /** ADR-0124 §3 and ADR-0087: a comment written in Linear's markdown becomes a message body of the panel's closed subset, read literally. */
 describe('messageBodyOfLinearComment', () => {
@@ -66,8 +96,22 @@ describe('messageBodyOfLinearComment', () => {
   ])('never lets a file hosted by Linear through, in %s (golden rule 7: no signed upload address reaches a ticket, nor a customer)', (_, comment) => {
     const markdown = messageBodyOfLinearComment(comment);
 
-    expect(revealed(markdown)).not.toMatch(/[a-z0-9-]+\.linear\.app/);
+    expect(linearHostsIn(markdown)).toEqual([]);
     expect(valid(markdown)).toContain('[archivo de Linear no importado');
+  });
+
+  it('finds the characters a host parser ignores (the oracle is not empty)', () => {
+    expect(ignoredInHost.length).toBeGreaterThan(50);
+  });
+
+  // UTS #46 maps variation selectors, U+034F, U+180B-180F and more to nothing; a percent-encoded one is decoded first. Each still names a Linear file host.
+  it.each([
+    ['as it is', (char: string) => char],
+    ['percent-encoded', percentEncoded],
+  ])('never lets a file hosted by Linear through with any character a host parser ignores inside it, written %s', (_, spell) => {
+    const leaks = ignoredInHost.filter((char) => linearHostsIn(messageBodyOfLinearComment(`log https://uploads.lin${spell(char)}ear.app/a/b/c and uploads.lin${spell(char)}ear.app/d`)).length > 0);
+
+    expect(leaks.map((char) => `U+${(char.codePointAt(0) as number).toString(16).toUpperCase()}`)).toEqual([]);
   });
 
   it.each([
