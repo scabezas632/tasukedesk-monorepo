@@ -14,6 +14,7 @@ import { LINEAR_COPY } from './linear-copy.js';
 import type { LinearIssueChange } from './linear-webhook-events.js';
 import { failureOf } from './open-linear-issue.js';
 import type { LinearComments } from './ports/linear-comments.js';
+import { linearIssueStateChangeKey } from './ports/linear-issue-state-changes.js';
 import type { LinearIssueStateChangeOutcome, LinearIssueStateChanges } from './ports/linear-issue-state-changes.js';
 import type { LinearTicketStatusReader } from './ports/linear-ticket-statuses.js';
 import type { LinearIntegrationActor, LinearTicketTransitions, LinearTransitionRefusal } from './ports/linear-ticket-transitions.js';
@@ -45,7 +46,7 @@ export interface ApplyLinearIssueStateCommand {
   readonly tenantId: TenantId;
   /** The workspace of the delivery: the issue, the product's link and the connection must all be of it. */
   readonly workspaceId: string;
-  /** The delivery: the correlation of what the change writes, and its key when Linear sent no update time. */
+  /** The delivery: the correlation of what the change writes, never part of its key (the header is not signed, and a replay carries a new one). */
   readonly deliveryId: string;
   readonly change: LinearIssueChange;
 }
@@ -94,8 +95,8 @@ type Mover = { readonly kind: 'AGENT'; readonly actor: LinearAgentActor } | { re
 
 /**
  * ADR-0124 §6 with ADR-0125: a change of a ticket's issue's state made in Linear moves the ticket, through `TransitionTicket` only, by Tasuke's own rules.
- * 1. Only an update that moved the state counts (`updatedFrom.stateId`). Its key is the issue, Linear's update time (the delivery when none) and the new
- *    state: a change acted on is recorded under it, so a redelivery or a replay with a new `Linear-Delivery` (not signed) never acts twice.
+ * 1. Only an update that moved the state counts (`updatedFrom.stateId`). Its key (`linearIssueStateChangeKey`) is made of signed fields only: a change acted
+ *    on is recorded under it, so a redelivery or a replay with a new `Linear-Delivery` (not signed) never acts twice.
  * 2. The issue is a ticket's CREATED issue, the product is still linked, the organization CONNECTED (the access tokens say), all of the delivery's workspace,
  *    and the ticket is still in that product's workflow.
  * 3. The new state goes through the product's Linear → Tasuke table: no row, nothing (golden rule 5: the status catalog decides). The ticket in that status
@@ -116,7 +117,7 @@ export class ApplyLinearIssueState {
     const { deps } = this;
     const { change } = command;
     if (change.action !== 'update' || change.previousStateId === null || change.previousStateId === change.stateId) return skipped('NOT_A_STATE_CHANGE');
-    const key = `${change.issueId}|${change.updatedAt ?? `delivery:${command.deliveryId}`}|${change.stateId}`;
+    const key = linearIssueStateChangeKey(change.issueId, change.updatedAt, change.previousStateId, change.stateId);
     if ((await deps.changes.find(key)).isSome()) return skipped('ALREADY_HANDLED');
 
     const found = await deps.ticketIssues.findByLinearIssue(change.issueId);

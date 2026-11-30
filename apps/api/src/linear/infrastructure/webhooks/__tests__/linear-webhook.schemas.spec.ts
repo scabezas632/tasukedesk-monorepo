@@ -104,10 +104,27 @@ describe('linearWebhookDeliveryOf', () => {
     ['an integration', { id: 'i1', type: 'integration', service: 'github' }, { kind: 'APP' }],
     ['an actor of a type Tasuke does not know', { id: 'x1', type: 'robot' }, { kind: 'UNKNOWN' }],
     ['an actor without a type', { id: 'x1' }, { kind: 'UNKNOWN' }],
+    ['an actor whose type is null', { id: 'x1', type: null }, { kind: 'UNKNOWN' }],
+    ['an actor whose type is not text', { id: 'x1', type: 7 }, { kind: 'UNKNOWN' }],
+    ['an actor whose type is too long to be one Tasuke knows', { id: 'x1', type: 'u'.repeat(65) }, { kind: 'UNKNOWN' }],
     ['no actor (Linear names none)', null, { kind: 'NONE' }],
   ])('reads who changed an issue: %s', (_, actor, expected) => {
     const read = deliveryOf(entity('Issue', issueData, { action: 'update', actor, updatedFrom: { stateId: 'old' } }));
     expect(read.kind === 'DELIVERY' && read.delivery.event).toMatchObject({ kind: 'ISSUE', actor: expected });
+  });
+
+  it.each([
+    ['a number', 1_764_244_800_000],
+    ['an object', { at: '2026-11-27T12:00:00.000Z' }],
+    ['text too long to be a time', '2'.repeat(65)],
+  ])('reads an issue whose update time is %s as one without an update time, never dropping the change', (_, updatedAt) => {
+    const read = deliveryOf(entity('Issue', { ...issueData, updatedAt }, { action: 'update', updatedFrom: { stateId: 'old' } }));
+    expect(read).toMatchObject({ kind: 'DELIVERY', delivery: { event: { kind: 'ISSUE', previousStateId: 'old', updatedAt: null } } });
+  });
+
+  it('still reads a comment whose actor has an odd type: the type only classifies who changed an issue', () => {
+    const read = deliveryOf(entity('Comment', commentData, { actor: { id: USER, type: null } }));
+    expect(read).toMatchObject({ kind: 'DELIVERY', delivery: { actorId: USER, event: { kind: 'COMMENT' } } });
   });
 
   it("reads the app's revocation (schema `OAuthAppWebhookPayload`: no actor, no data)", () => {

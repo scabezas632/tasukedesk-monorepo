@@ -92,7 +92,7 @@ describe('ApplyLinearIssueState', () => {
       clock,
       derivedId: (purpose, key) => `${purpose}:${key}`,
     });
-  const receive = (issueChange: LinearIssueChange = change(), workspaceId = WORKSPACE) => useCase().execute({ tenantId: TEST_TENANT_ID, workspaceId, deliveryId: 'd-1', change: issueChange });
+  const receive = (issueChange: LinearIssueChange = change(), workspaceId = WORKSPACE, deliveryId = 'd-1') => useCase().execute({ tenantId: TEST_TENANT_ID, workspaceId, deliveryId, change: issueChange });
   const settings = (override: Partial<LinearProductLinkSettings> = {}): LinearProductLinkSettings => ({
     workspaceId: WORKSPACE,
     team: { id: 'team-1', name: 'Engineering', key: 'ENG' },
@@ -165,10 +165,14 @@ describe('ApplyLinearIssueState', () => {
       expect(transitions.transitions).toHaveLength(1);
     });
 
-    it('keys a change Linear sent without its update time by its delivery', async () => {
-      expectOk(await receive(change({ updatedAt: null })));
+    // The `Linear-Delivery` header is not signed and a replay carries a new one: the key is made of signed fields only, which a replay reproduces.
+    it('keys a change Linear sent without its update time by the states it moved between, so a replay under a new delivery does nothing', async () => {
+      expectOk(await receive(change({ updatedAt: null }), WORKSPACE, 'd-1'));
+      tickets.with({ ticketId: TICKET, productId: PRODUCT, statusId: OPEN }); // moved back in Tasuke since
 
-      expect(changes.all().map((record) => record.key)).toEqual([`${ISSUE}|delivery:d-1|${DONE}`]);
+      expect(expectOk(await receive(change({ updatedAt: null }), WORKSPACE, 'd-2'))).toEqual({ kind: 'SKIPPED', reason: 'ALREADY_HANDLED' });
+      expect(transitions.transitions).toHaveLength(1);
+      expect(changes.all().map((record) => record.key)).toEqual([`${ISSUE}|from:${IN_PROGRESS}|${DONE}`]);
     });
 
     it.each([

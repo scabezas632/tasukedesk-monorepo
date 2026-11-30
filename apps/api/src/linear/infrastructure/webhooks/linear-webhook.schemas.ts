@@ -21,8 +21,11 @@ const envelopeSchema = z.object({
   organizationId: linearId,
   /** Unix milliseconds when Linear sent the delivery: the replay window is checked on it (it is signed, the `Linear-Timestamp` header is not). */
   webhookTimestamp: z.number(),
-  /** `type` is free text (`"user"` in Linear's docs); only its letters are compared, in any case. Its name, e-mail and URL are never read. */
-  actor: z.object({ id: linearId, type: z.string().max(64).optional() }).nullish(),
+  /**
+   * `type` is free text (`"user"` in Linear's docs); only its letters are compared, in any case. Its name, e-mail and URL are never read. A type that is not
+   * text of at most 64 characters (`null`, a number) reads as none, so the actor is UNKNOWN and the delivery is still read: the type only classifies the actor.
+   */
+  actor: z.object({ id: linearId, type: z.string().max(64).optional().catch(undefined) }).nullish(),
   data: z.unknown().optional(),
   /** For an update, the previous values of what changed: only a previous state id is read. */
   updatedFrom: z.unknown().optional(),
@@ -33,7 +36,8 @@ const issueDataSchema = z.object({
   teamId: linearId,
   stateId: linearId,
   state: z.object({ id: linearId, type: z.string().max(64) }).nullish(),
-  updatedAt: z.string().max(64).nullish(),
+  /** Only a part of the change's key: a value that is not text of at most 64 characters reads as none, and the change is still read. */
+  updatedAt: z.string().max(64).nullish().catch(null),
 });
 
 /** The previous state of an update that moved it: a Linear id or nothing (`updatedFrom` may say nothing of the state, or `null` for one never set). */
@@ -133,7 +137,7 @@ const storedActorSchema = z.discriminatedUnion('kind', [
 
 /**
  * A stored delivery's event (`linear_webhook_deliveries.event`): exactly a `LinearWebhookEvent`, so a corrupt row is refused, never handed on. An issue change
- * stored before the status sync (T7b) has no previous state, update time nor actor: it reads as a change that did not move the state, so nothing is applied
+ * stored before the status sync (ADR-0124 §6) has no previous state, update time nor actor: it reads as a change that did not move the state, so nothing is applied
  * and no migration is needed.
  */
 export const linearWebhookEventSchema = z.discriminatedUnion('kind', [
