@@ -138,13 +138,15 @@ describe('a Linear comment and its message in one transaction (ImportLinearComme
     expectOk(issue.markCreated({ id: ISSUE, identifier: 'ENG-1', url: 'https://linear.app/acme/issue/ENG-1' }, system));
     expectOk(await ticketIssues.save(issue));
 
+    const users = new FakeLinearUsers();
+    users.users.set('grace-1', { id: 'grace-1', email: ADA_EMAIL, app: false });
     importComment = new ImportLinearComment({
       accessTokens: new FakeLinearAccessTokens(),
       links,
       ticketIssues,
       commentLinks,
       refusals: new InMemoryLinearCommentRefusalRepository(),
-      users: new FakeLinearUsers(),
+      users,
       agents: new FakeLinearAgentDirectory().with(ADA_EMAIL, ada),
       tickets: new TicketingLinearTicketWriter({ addInternalNote, replyToCustomer }),
       comments: new FakeLinearComments(),

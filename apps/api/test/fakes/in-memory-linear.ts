@@ -225,9 +225,17 @@ export class InMemoryLinearCommentRefusalRepository implements LinearCommentRefu
   beforeNextWrite: (() => void | Promise<void>) | undefined;
 
   findByLinearComment(linearCommentId: string): Promise<Option<LinearCommentRefusal>> {
-    const id = isLinearId(linearCommentId) ? linearCommentId.toLowerCase() : undefined;
-    const row = id === undefined ? undefined : this.rows.values().find((candidate) => candidate.linearCommentId === id || candidate.noticeCommentId === id);
-    return Promise.resolve(row === undefined ? None : Some(LinearCommentRefusal.fromSnapshot(row)));
+    return Promise.resolve(this.findOneBy('linearCommentId', linearCommentId));
+  }
+
+  findByNotice(noticeCommentId: string): Promise<Option<LinearCommentRefusal>> {
+    return Promise.resolve(this.findOneBy('noticeCommentId', noticeCommentId));
+  }
+
+  private findOneBy(field: 'linearCommentId' | 'noticeCommentId', value: string): Option<LinearCommentRefusal> {
+    const id = isLinearId(value) ? value.toLowerCase() : undefined;
+    const row = id === undefined ? undefined : this.rows.values().find((candidate) => candidate[field] === id);
+    return row === undefined ? None : Some(LinearCommentRefusal.fromSnapshot(row));
   }
 
   async save(refusal: LinearCommentRefusal): Promise<Result<void, ConcurrencyError>> {

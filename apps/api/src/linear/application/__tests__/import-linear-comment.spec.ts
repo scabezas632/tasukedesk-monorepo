@@ -98,6 +98,7 @@ describe('ImportLinearComment', () => {
     refusals = new InMemoryLinearCommentRefusalRepository();
     tokens = new FakeLinearAccessTokens();
     users = new FakeLinearUsers();
+    users.users.set(GRACE, { id: GRACE, email: GRACE_EMAIL, app: false });
     agents = new FakeLinearAgentDirectory().with(GRACE_EMAIL, ada);
     writer = new FakeLinearTicketWriter();
     comments = new FakeLinearComments();
@@ -196,9 +197,21 @@ describe('ImportLinearComment', () => {
       expect(agents.asked).toEqual(['Grace@Acme.example.com']);
     });
 
-    it('asks Linear nothing when the webhook carried the e-mail', async () => {
-      expectOk(await receive());
-      expect(users.calls).toBe(0);
+    it('asks Linear who the author is even when the webhook carried an e-mail, and maps the address Linear has now', async () => {
+      users.users.set(GRACE, { id: GRACE, email: 'grace@acme.example.com', app: false });
+
+      expect(expectOk(await receive(comment({ userEmail: 'old-grace@acme.example.com' })))).toMatchObject({ kind: 'IMPORTED' });
+      expect(users.calls).toBe(1);
+      expect(agents.asked).toEqual(['grace@acme.example.com']);
+    });
+
+    it('takes nothing in and answers nothing from an app of the workspace whose webhook carried an e-mail: a notice to another app could loop', async () => {
+      users.users.set('bot-1', { id: 'bot-1', email: 'bot@apps.linear.app', app: true });
+
+      expect(expectOk(await receive(comment({ userId: 'bot-1', userEmail: 'bot@apps.linear.app' })))).toEqual({ kind: 'SKIPPED', reason: 'NO_AUTHOR' });
+      expect(agents.asked).toEqual([]);
+      expect(comments.calls).toEqual([]);
+      expect(refusals.stored()).toEqual([]);
     });
 
     it('answers Linear being unavailable while it reads the author, for the task to try again', async () => {

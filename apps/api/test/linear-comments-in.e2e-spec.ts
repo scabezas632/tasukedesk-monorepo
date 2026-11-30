@@ -84,10 +84,14 @@ describe('Linear comments into the ticket', () => {
     if (issueId === undefined) throw new Error('the ticket got no issue');
     return { ticketId, issueId };
   };
-  /** A comment webhook as Linear sends it, signed, with a fresh delivery id unless one is given. */
-  const comment = (issueId: string, over: { id?: string; action?: string; email?: string | null; userId?: string; body?: string } = {}) => {
+  /**
+   * A comment webhook as Linear sends it, signed, with a fresh delivery id unless one is given. Its author is a user of the workspace (Linear answers for
+   * them, with the address given) unless `email` is `null`, the webhook's `user` then carrying no address.
+   */
+  const comment = (issueId: string, over: { id?: string; action?: string; email?: string | null; userId?: string; body?: string; app?: boolean } = {}) => {
     const userId = over.userId ?? ADA_LINEAR;
     const user = over.email === null ? { id: userId } : { id: userId, email: over.email ?? ADA_EMAIL };
+    if (over.email !== null && !linear.users.some((known) => known.id === userId)) linear.users.push({ id: userId, email: over.email ?? ADA_EMAIL, app: over.app ?? false, active: true });
     return {
       action: over.action ?? 'create',
       type: 'Comment',
@@ -156,6 +160,16 @@ describe('Linear comments into the ticket', () => {
     expect(JSON.stringify(after.body)).toContain('Fixed in v2.3');
     expect(await pairs(ticketId)).toEqual([expect.objectContaining({ origin: 'LINEAR', visibility: 'PUBLIC' })]);
     expect(linear.comments).toEqual([]); // the delivered reply found its pair
+  });
+
+  it('takes nothing in and answers nothing from an app of the workspace, even when its webhook carried an address: a notice to another app could loop', async () => {
+    const { ticketId, issueId } = await aTicketWithItsIssue('INTERNAL_NOTE');
+
+    await deliver(comment(issueId, { userId: randomUUID(), email: ADA_EMAIL, app: true }));
+
+    expect(await added(ticketId)).toEqual([]);
+    expect(linear.comments).toEqual([]);
+    expect(await w.connection.collection('linear_comment_refusals').countDocuments()).toBe(0);
   });
 
   it('takes a comment of an agent who is not of the owning help desk in as an internal note: ReplyToCustomer refused it, nothing reached the customer', async () => {

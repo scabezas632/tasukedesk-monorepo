@@ -28,7 +28,7 @@ export interface LinearCommentChange {
   readonly body: string;
   /** The Linear user who wrote it; `null` for a comment of an integration or an external user. */
   readonly userId: string | null;
-  /** That user's e-mail, to map the author to an agent (ADR-0124 §3); never logged, never sent anywhere. */
+  /** That user's e-mail as the webhook carried it; the author is mapped by the address Linear has now (ADR-0124 §3). Never logged, never sent anywhere. */
   readonly userEmail: string | null;
 }
 

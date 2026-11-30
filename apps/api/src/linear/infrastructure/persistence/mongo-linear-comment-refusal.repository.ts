@@ -64,10 +64,18 @@ export class MongoLinearCommentRefusalRepository implements LinearCommentRefusal
     private readonly writer: AggregateWriter,
   ) {}
 
-  async findByLinearComment(linearCommentId: string): Promise<Option<LinearCommentRefusal>> {
-    if (!isLinearId(linearCommentId)) return None;
-    const id = linearCommentId.toLowerCase();
-    const doc = await this.refusals.findOne({ $or: [{ linearCommentId: id }, { noticeCommentId: id }] }, { readPreference: 'primary' });
+  findByLinearComment(linearCommentId: string): Promise<Option<LinearCommentRefusal>> {
+    return this.findOneBy('linearCommentId', linearCommentId);
+  }
+
+  findByNotice(noticeCommentId: string): Promise<Option<LinearCommentRefusal>> {
+    return this.findOneBy('noticeCommentId', noticeCommentId);
+  }
+
+  /** One field per lookup, each served by its unique index: one document or none, never a choice between two. */
+  private async findOneBy(field: 'linearCommentId' | 'noticeCommentId', value: string): Promise<Option<LinearCommentRefusal>> {
+    if (!isLinearId(value)) return None;
+    const doc = await this.refusals.findOne({ [field]: value.toLowerCase() }, { readPreference: 'primary' });
     return doc === null ? None : Some(toAggregate(doc));
   }
 

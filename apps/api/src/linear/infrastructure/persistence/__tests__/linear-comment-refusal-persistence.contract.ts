@@ -46,16 +46,20 @@ export function linearCommentRefusalRepositoryContract(make: () => Promise<Linea
   it('answers None for a comment it never refused, and for a value that is no Linear id', async () => {
     expect((await world.repository.findByLinearComment(REFUSED_A)).isNone()).toBe(true);
     expect((await world.repository.findByLinearComment('not an id!')).isNone()).toBe(true);
+    expect((await world.repository.findByNotice(NOTICE_A)).isNone()).toBe(true);
+    expect((await world.repository.findByNotice('not an id!')).isNone()).toBe(true);
   });
 
-  it('stores a refusal with its event and finds it by the refused comment and by its notice, in any letter case', async () => {
+  it('stores a refusal with its event and finds it by the refused comment, and apart by its notice, in any letter case', async () => {
     const refusal = refused();
     expectOk(await world.repository.save(refusal));
 
     const expected = { ...refusal.toSnapshot(), version: 1 };
     expect((await world.repository.findByLinearComment(REFUSED_A)).unwrap().toSnapshot()).toEqual(expected);
     expect((await world.repository.findByLinearComment(REFUSED_A.toLowerCase())).unwrap().toSnapshot()).toEqual(expected);
-    expect((await world.repository.findByLinearComment(NOTICE_A.toUpperCase())).unwrap().toSnapshot()).toEqual(expected);
+    expect((await world.repository.findByNotice(NOTICE_A.toUpperCase())).unwrap().toSnapshot()).toEqual(expected);
+    expect((await world.repository.findByLinearComment(NOTICE_A)).isNone()).toBe(true);
+    expect((await world.repository.findByNotice(REFUSED_A)).isNone()).toBe(true);
     expect((await world.events()).map((event) => event.type)).toEqual([LINEAR_COMMENT_REFUSED]);
   });
 
@@ -80,6 +84,14 @@ export function linearCommentRefusalRepositoryContract(make: () => Promise<Linea
     expectOk(second.markNoticePosted({ id: NOTICE_A }, ctx()));
     expectErr(await world.repository.save(second), ConcurrencyError);
     expect(await world.events()).toHaveLength(1);
+  });
+
+  it('answers each lookup unambiguously when one refusal\'s notice is another refusal\'s refused comment (Tasuke\'s own notice refused by a race)', async () => {
+    expectOk(await world.repository.save(refused()));
+    expectOk(await world.repository.save(refused({ linearCommentId: NOTICE_A, noticeCommentId: NOTICE_B })));
+
+    expect((await world.repository.findByNotice(NOTICE_A)).unwrap().toSnapshot()).toMatchObject({ linearCommentId: REFUSED_A.toLowerCase(), noticeCommentId: NOTICE_A });
+    expect((await world.repository.findByLinearComment(NOTICE_A)).unwrap().toSnapshot()).toMatchObject({ linearCommentId: NOTICE_A, noticeCommentId: NOTICE_B });
   });
 
   it('keeps each organization apart: another one may refuse the same comment ids', async () => {

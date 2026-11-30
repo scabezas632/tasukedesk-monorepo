@@ -85,7 +85,7 @@ type WriteFailure = { readonly kind: 'REFUSED'; readonly refusal: LinearWriteRef
  * 1. Only a creation counts. A comment already paired with a message (imported before, or one Tasuke posted), Tasuke's own notice, or one refused and answered,
  *    is done: the pair and the refusal are unique per Linear comment, so a replayed delivery (its id is not signed) never imports twice.
  * 2. The issue is a ticket's CREATED issue, of the delivery's workspace; the product is still linked to it, and the organization connected to it.
- * 3. The author is mapped by e-mail (the webhook's, else read from Linear with the access token) to an ACTIVE agent of the organization, whose roles and teams
+ * 3. The author, read from Linear with the access token (an app is no person, whatever address it has), is mapped by e-mail to an ACTIVE agent of the organization, whose roles and teams
  *    come from Tasuke (golden rule 9). No person (an integration, an external user, an app) is done in silence; nobody of Tasuke is refused.
  * 4. The product's mode: an internal note through `AddInternalNote` (the default), or a public reply through `ReplyToCustomer` (golden rule 1: that use case
  *    authorizes, the undo window holds, golden rule 4); a reply it refuses becomes the agent's internal note, never a way around it.
@@ -105,12 +105,9 @@ export class ImportLinearComment {
     if (comment.issueId === null) return skipped('NO_ISSUE');
     const paired = await deps.commentLinks.findByLinearComment(comment.commentId);
     if (paired.isSome()) return skipped(paired.unwrap().origin === 'TASUKE' ? 'OWN_COMMENT' : 'ALREADY_IMPORTED');
+    if ((await deps.refusals.findByNotice(comment.commentId)).isSome()) return skipped('OWN_NOTICE');
     const refused = await deps.refusals.findByLinearComment(comment.commentId);
-    if (refused.isSome()) {
-      const refusal = refused.unwrap();
-      if (refusal.isNotice(comment.commentId)) return skipped('OWN_NOTICE');
-      if (refusal.noticePosted) return skipped('ALREADY_REFUSED');
-    }
+    if (refused.isSome() && refused.unwrap().noticePosted) return skipped('ALREADY_REFUSED');
 
     const found = await deps.ticketIssues.findByLinearIssue(comment.issueId);
     const created = found.isSome() ? found.unwrap().created : undefined;
@@ -130,7 +127,7 @@ export class ImportLinearComment {
 
     if (comment.userId === null) return skipped('NO_AUTHOR');
     if (comment.userId === access.unwrap().appActorId) return skipped('OWN_COMMENT');
-    const author = await this.authorOf(comment, access.unwrap());
+    const author = await this.authorOf(comment.userId, access.unwrap());
     if (author.isErr()) return Err(author.unwrapErr());
     const agent = author.unwrap();
     if (agent === 'NO_PERSON') return skipped('NO_AUTHOR');
@@ -153,18 +150,16 @@ export class ImportLinearComment {
   }
 
   /**
-   * The comment's author as an active agent, `None` for nobody of Tasuke, or `NO_PERSON` for an app of the workspace. The e-mail is the webhook's, else
-   * Linear's for that user (a user Linear no longer has, or has suspended, maps to nobody).
+   * The comment's author as an active agent, `None` for nobody of Tasuke, or `NO_PERSON` for an app of the workspace. Linear is always asked who the user is,
+   * even when the webhook carried an e-mail: only Linear says whether the user is an app (an app's account has an address too), and the address it has now
+   * is the one mapped. A user Linear no longer has, or has suspended, maps to nobody.
    */
-  private async authorOf(comment: LinearCommentChange, access: LinearAccess): Promise<Result<Option<LinearAgentActor> | 'NO_PERSON', ImportLinearCommentError>> {
-    let email = comment.userEmail;
-    if (email === null && comment.userId !== null) {
-      const user = await this.deps.users.findUser(access.accessToken, comment.userId, this.deps.clock.now());
-      if (user.kind !== 'OK') return Err(failureOf(user));
-      if (user.value?.app === true) return Ok('NO_PERSON');
-      email = user.value?.email ?? null;
-    }
-    return Ok(email === null ? None : await this.deps.agents.activeAgentByEmail(email));
+  private async authorOf(userId: string, access: LinearAccess): Promise<Result<Option<LinearAgentActor> | 'NO_PERSON', ImportLinearCommentError>> {
+    const user = await this.deps.users.findUser(access.accessToken, userId, this.deps.clock.now());
+    if (user.kind !== 'OK') return Err(failureOf(user));
+    if (user.value === null) return Ok(None);
+    if (user.value.app) return Ok('NO_PERSON');
+    return Ok(await this.deps.agents.activeAgentByEmail(user.value.email));
   }
 
   /**
