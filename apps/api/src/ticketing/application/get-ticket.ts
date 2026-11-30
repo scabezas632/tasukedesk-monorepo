@@ -172,8 +172,11 @@ export interface AgentTicketView extends Partial<ImportedSource> {
   readonly messages: ReadonlyArray<{
     readonly id: string;
     readonly visibility: MessageVisibility;
-    /** A contact or an agent by id, a rule of the product by id (ADR-0085 §3: its notes), or an author imported from another help desk by the name it had there (ADR-0078 §4). */
-    readonly author: { readonly type: 'CONTACT' | 'AGENT' | 'AUTOMATION'; readonly id: string } | { readonly type: 'IMPORTED'; readonly displayName: string };
+    /**
+     * A contact or an agent by id, a rule of the product by id (ADR-0085 §3: its notes), an integration by its connection's id (ADR-0125 §3: the note of a
+     * refused change), or an author imported from another help desk by the name it had there (ADR-0078 §4).
+     */
+    readonly author: { readonly type: 'CONTACT' | 'AGENT' | 'AUTOMATION' | 'INTEGRATION'; readonly id: string } | { readonly type: 'IMPORTED'; readonly displayName: string };
     /** ADR-0110 §5: the agent who wrote this requester message of an internal request (the author stays the requester contact); absent on every other message. */
     readonly writtenByAgentId?: string;
     /** ADR-0095 §4: on a copy a move or a split made, what it copies («copiado de ABC-77»); the source message's id, like the ticket's, only for whoever reads it. */

@@ -1190,7 +1190,8 @@
                           "enum": [
                             "CONTACT",
                             "AGENT",
-                            "AUTOMATION"
+                            "AUTOMATION",
+                            "INTEGRATION"
                           ],
                           "type": "string"
                         }
@@ -13902,6 +13903,7 @@
               "CONTACT",
               "SERVICE",
               "AUTOMATION",
+              "INTEGRATION",
               "SYSTEM"
             ],
             "type": "string"

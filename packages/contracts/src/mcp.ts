@@ -350,11 +350,11 @@ export type GetTicketConversationToolArguments = z.infer<typeof getTicketConvers
 
 /**
  * ADR-0104 §5: one message of the timeline, as an allowlist. The author is a kind of the code's vocabulary (`IMPORTED` without the name it had at the other help
- * desk; `AUTOMATION` only on internal notes), never a name or an address. The text is plain, already cut and redacted (§4): PERSONAL DATA for the assistant only.
+ * desk; `AUTOMATION` and `INTEGRATION`, an integration's note (ADR-0125), only on internal notes), never a name or an address. The text is plain, already cut and redacted (§4): PERSONAL DATA for the assistant only.
  */
 const conversationMessageSchema = z.object({
   visibility: z.enum(['PUBLIC', 'INTERNAL']),
-  author: z.enum(['CONTACT', 'AGENT', 'AUTOMATION', 'IMPORTED']),
+  author: z.enum(['CONTACT', 'AGENT', 'AUTOMATION', 'INTEGRATION', 'IMPORTED']),
   at: z.iso.datetime(),
   text: z.string().refine(atMostCodePoints(MCP_MESSAGE_TEXT_LENGTH + MCP_TEXT_CONTINUES_SUFFIX.length)),
   truncated: z.boolean(),

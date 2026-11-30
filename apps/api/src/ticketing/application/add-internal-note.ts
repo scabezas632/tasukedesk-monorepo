@@ -100,6 +100,14 @@ export class AddInternalNote {
         if (!this.access.automates(command.actor, ticket)) return Err(new TicketNotFoundError());
         if ((command.attachmentIds ?? []).length > 0 || command.email !== undefined || command.received !== undefined) return Err(new NoteNotAllowedError());
         return this.addAutomationNote(command.actor, ticket, command.body, command.bodyFormat, command.noteId, ctx);
+      } else if (command.actor.type === 'INTEGRATION') {
+        // ADR-0125 §2: an integration reaches its product's tickets only, and leaves the fixed note that explains a refused change, once per id (`noteId`,
+        // derived from what it explains): no files, never an e-mail, never a note without its id.
+        if (!this.access.integrates(command.actor, ticket)) return Err(new TicketNotFoundError());
+        const { noteId } = command;
+        if ((command.attachmentIds ?? []).length > 0 || command.email !== undefined || command.received !== undefined || noteId === undefined) return Err(new NoteNotAllowedError());
+        const { connectionId } = command.actor;
+        return this.addNoteOnce(ticket, noteId, ctx, () => Message.integrationNote({ ticketId: ticket.id, productId: ticket.productId as string, connectionId, body: command.body, bodyFormat: command.bodyFormat, id: noteId }, ctx));
       } else {
         const viewer = this.access.workerOf(command.actor, ticket); // ADR-0063 §7: its current assignee too
         if (viewer.isNone()) return Err(new TicketNotFoundError());
@@ -137,16 +145,22 @@ export class AddInternalNote {
     noteId: string | undefined,
     ctx: DomainContext,
   ): Promise<Result<AddedNote, AddInternalNoteError>> {
+    // `automates`: it has a product
+    return this.addNoteOnce(ticket, noteId, ctx, () => Message.automationNote({ ticketId: ticket.id, productId: ticket.productId as string, ruleId: actor.ruleId, body, bodyFormat, ...(noteId === undefined ? {} : { id: noteId }) }, ctx));
+  }
+
+  /** A note no person wrote (a rule's, an integration's), taken once per id it names, counted on the ticket. */
+  private async addNoteOnce(ticket: Ticket, noteId: string | undefined, ctx: DomainContext, build: () => Result<Message, InvalidMessageDataError | InvalidMessageMarkdownError>): Promise<Result<AddedNote, AddInternalNoteError>> {
     if (noteId !== undefined) {
       const existing = await this.messages.findById(noteId);
       if (existing.isSome()) {
-        // The id names a note of this ticket the rule already left; held by another ticket's message, it can never be this note (a refusal, not a conflict
-        // a retry could resolve), and the other message is neither touched nor reported.
+        // The id names a note of this ticket already left; held by another ticket's message, it can never be this note (a refusal, not a conflict a retry
+        // could resolve), and the other message is neither touched nor reported.
         if (existing.unwrap().ticketId !== ticket.id) return Err(new NoteNotAllowedError());
         return Ok({ messageId: existing.unwrap().id, alreadyAdded: true });
       }
     }
-    const note = Message.automationNote({ ticketId: ticket.id, productId: ticket.productId as string, ruleId: actor.ruleId, body, bodyFormat, ...(noteId === undefined ? {} : { id: noteId }) }, ctx); // `automates`: it has a product
+    const note = build();
     if (note.isErr()) return note;
     const accepted = ticket.acceptMessage(await categoryOfTicket(this.statuses, ticket), ctx);
     if (accepted.isErr()) return accepted;

@@ -172,6 +172,39 @@ describe('TransitionTicket (docs/04 "Cambiar estado", ADR-0017, ADR-0020, ADR-00
     });
   });
 
+  // ADR-0125 §2: the actor of an integration (Linear) moves the tickets of its product only, under the same conditions and validators as anyone (golden rule 6).
+  describe('an INTEGRATION actor (ADR-0125 §2)', () => {
+    const CONNECTION = '00000000-0000-7000-8000-00000000c0c1';
+    const integration = (productId = PRODUCT): ActorRef => ({ type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'LINEAR', productId, connectionId: CONNECTION });
+
+    it('moves a ticket of its product, and the event names the connection', async () => {
+      expect(expectOk(await move(integration()))).toEqual({ statusId: IN_PROGRESS, statusCategory: 'OPEN' });
+      expect(tickets.outbox.map((e) => [e.type, e.actor])).toEqual([['ticketing.ticket-status-changed', { type: 'INTEGRATION', id: CONNECTION }]]);
+    });
+
+    it('is told a ticket of another product, or in triage, does not exist, and changes nothing', async () => {
+      expectErr(await move(integration(OTHER_PRODUCT)), TicketNotFoundError);
+      await unchanged();
+      const triage = await store({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
+      expectErr(await move(integration(), IN_PROGRESS, { ticketId: triage }), TicketNotFoundError);
+    });
+
+    it('does not take a transition that asks for a role, the assignee or a team', async () => {
+      workflows.add({ productId: PRODUCT, version: 3, from: NEW_STATUS, to: CLOSED, toCategory: StatusCategory.CLOSED, conditions: { ...anyone, teamIds: [TEAM] } });
+      expectErr(await move(integration(), CLOSED), TransitionNotAllowedError);
+      await unchanged();
+    });
+
+    it('cannot solve a ticket with open escalations (golden rule 6): the ticket stays where it is', async () => {
+      expectOk(await move(integration(), IN_PROGRESS));
+      tickets.outbox.length = 0;
+      escalations.open(ticketId);
+      expect(expectErr(await move(integration(), SOLVED), TransitionValidationFailedError).code).toBe('TRANSITION_VALIDATION_FAILED');
+      expect((await tickets.findById(ticketId)).unwrap().toSnapshot().state).toMatchObject({ statusId: IN_PROGRESS });
+      expect(tickets.outbox).toEqual([]);
+    });
+  });
+
   describe('who may ask: they must see the ticket (golden rule 9); the conditions of the transition do the rest', () => {
     it.each<[string, ActorRef]>([
       ['another contact', customer(JOHN)],

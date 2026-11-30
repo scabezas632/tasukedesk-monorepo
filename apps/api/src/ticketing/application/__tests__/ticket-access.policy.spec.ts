@@ -518,4 +518,60 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
       for (const actor of [helpDeskAgent, supervisorOutside, adminOutside, tenantAdmin, contact(CONTACT), service, system]) expect(policy.automates(actor, ticket())).toBe(false);
     });
   });
+
+  // ADR-0125 §2: an integration's actor moves the tickets of its product and leaves the fixed note of a refused change; every other branch refuses it.
+  describe('an INTEGRATION actor (ADR-0125 §2: only tickets of its product, only transitions)', () => {
+    const integration = (productId = PRODUCT): ActorRef => ({ type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'LINEAR', productId, connectionId: '00000000-0000-7000-8000-00000000c0c1' });
+    const open = { minimumRole: null, assigneeOnly: false, teamIds: [] };
+    const triage = (): Ticket => ticket({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
+
+    it('integrates a ticket of its product and moves it through a transition that asks nothing of who moves', () => {
+      expect(policy.integrates(integration(), ticket())).toBe(true);
+      expect(policy.canTransition(integration(), ticket(), open)).toBe(true);
+    });
+
+    it('integrates nothing of another product, nor of a ticket in triage', () => {
+      expect(policy.integrates(integration(OTHER_PRODUCT), ticket())).toBe(false);
+      expect(policy.canTransition(integration(OTHER_PRODUCT), ticket(), open)).toBe(false);
+      expect(policy.integrates(integration(), triage())).toBe(false);
+      expect(policy.canTransition(integration(), triage(), open)).toBe(false);
+      expect(policy.canWorkTriage(integration())).toBe(false);
+    });
+
+    it.each([
+      ['a minimum role', { ...open, minimumRole: 'AGENT' as const }],
+      ['only the assignee', { ...open, assigneeOnly: true }],
+      ['some teams', { ...open, teamIds: [TEAM] }],
+    ])('does not take a transition that asks for %s', (_, conditions) => {
+      expect(policy.canTransition(integration(), ticket({ assigneeId: ADA }), conditions)).toBe(false);
+    });
+
+    it('is no agent and no automation: it reads, assigns, triages, replies, rewrites, discards, relates and links nothing', () => {
+      const actor = integration();
+      expect(policy.viewerOf(actor, ticket()).isNone()).toBe(true);
+      expect(policy.workerOf(actor, ticket()).isNone()).toBe(true);
+      expect(policy.readerOf(actor, ticket(), []).isNone()).toBe(true);
+      expect(policy.automates(actor, ticket())).toBe(false);
+      expect(policy.canRead(actor, ticket())).toBe(false);
+      expect(policy.readsOnly(actor, ticket())).toBe(false);
+      expect(policy.canAssign(actor, ticket())).toBe(false);
+      expect(policy.canChangePriority(actor, ticket())).toBe(false);
+      expect(policy.canChangeTopic(actor, ticket())).toBe(false);
+      expect(policy.canChangeTags(actor, ticket())).toBe(false);
+      expect(policy.canChangeCustomFields(actor, ticket())).toBe(false);
+      expect(policy.canReplyToCustomer(actor, ticket())).toBe(false);
+      expect(policy.canChangeSubject(actor, ticket())).toBe(false);
+      expect(policy.canDiscard(actor, ticket())).toBe(false);
+      expect(policy.canSuppressSatisfactionSurvey(actor, ticket())).toBe(false);
+      expect(policy.canRelate(actor, ticket())).toBe(false);
+      expect(policy.canLinkCustomerCompany(actor, ticket())).toBe(false);
+      expect(policy.canRequestFromAnotherProduct(actor, ticket())).toBe(false);
+      expect(policy.listScopeOf(actor)).toBeUndefined();
+    });
+
+    it('is not what any other actor is: no agent, contact, service, rule or the system integrates a ticket', () => {
+      const rule: ActorRef = { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: PRODUCT, ruleId: '00000000-0000-7000-8000-0000000000f1' };
+      for (const actor of [helpDeskAgent, supervisorOutside, adminOutside, tenantAdmin, contact(CONTACT), service, system, rule]) expect(policy.integrates(actor, ticket())).toBe(false);
+    });
+  });
 });

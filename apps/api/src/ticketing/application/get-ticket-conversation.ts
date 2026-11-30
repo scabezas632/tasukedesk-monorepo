@@ -13,8 +13,8 @@ import { truncatedTo } from './ticket-text.js';
 /** One message of the timeline, as an integration may hand it over (ADR-0104 §5). PERSONAL DATA: the text and the file names, never in a log or a span. */
 export interface TicketConversationMessage {
   readonly visibility: MessageVisibility;
-  /** The kind of author, in the code's vocabulary: never a name (an imported message's included) nor an id. */
-  readonly authorType: 'CONTACT' | 'AGENT' | 'AUTOMATION' | 'IMPORTED';
+  /** The kind of author, in the code's vocabulary: never a name (an imported message's included) nor an id. `INTEGRATION`: an integration's note (ADR-0125). */
+  readonly authorType: 'CONTACT' | 'AGENT' | 'AUTOMATION' | 'INTEGRATION' | 'IMPORTED';
   readonly at: Date;
   /** The four protections of ADR-0104 §4, in order: only what the customer wrote, plain text, the customer's e-mail replaced, the cut. */
   readonly text: string;

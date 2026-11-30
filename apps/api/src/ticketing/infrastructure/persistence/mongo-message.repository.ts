@@ -18,11 +18,14 @@ import type { TicketDoc } from './ticket.schema.js';
 /** What an imported author without a name reads as (its name cleared with the personal data): the neutral mark the panel shows for a missing name. */
 export const IMPORTED_AUTHOR_WITHOUT_NAME = '—';
 
-/** ADR-0078 §4: an imported author is a name kept with the personal data; every other author is a contact, an agent or a rule (ADR-0085 §3) by id. */
+/**
+ * ADR-0078 §4: an imported author is a name kept with the personal data; every other author is a contact, an agent, a rule (ADR-0085 §3) or an integration
+ * (ADR-0125 §3: its connection) by id.
+ */
 const authorOf = (doc: MessageDoc): MessageAuthor =>
   doc.author.type === 'IMPORTED' || doc.author.id === undefined
     ? { type: 'IMPORTED', displayName: doc.pii.authorName === undefined || doc.pii.authorName === '' ? IMPORTED_AUTHOR_WITHOUT_NAME : doc.pii.authorName }
-    : { type: doc.author.type as 'CONTACT' | 'AGENT' | 'AUTOMATION', id: fromBinary(doc.author.id) };
+    : { type: doc.author.type as 'CONTACT' | 'AGENT' | 'AUTOMATION' | 'INTEGRATION', id: fromBinary(doc.author.id) };
 
 /**
  * ADR-0087 §9: the body of a stored message (`MessageDoc.pii`): the markdown of a `MARKDOWN` one, apart from the search form `pii.body` holds; a `PLAIN` one is

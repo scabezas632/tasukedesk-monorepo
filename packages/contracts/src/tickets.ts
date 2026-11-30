@@ -614,9 +614,10 @@ export const agentTicketViewSchema = z
         /**
          * A contact or an agent by id, or (ADR-0078 §4) an author of a comment imported from another help desk who matched no agent here: only the name it showed
          * there, never an id, and never an actor. Clients tolerate the IMPORTED branch the way they tolerate new values. `AUTOMATION` (ADR-0085 §3): an internal
-         * note a rule of the product left, by the rule's id; never a public message.
+         * note a rule of the product left, by the rule's id; never a public message. `INTEGRATION` (ADR-0125 §3): the internal note an integration (Linear) left
+         * to explain a change it could not apply, by its connection's id; never a public message.
          */
-        author: z.discriminatedUnion('type', [z.object({ type: z.enum(['CONTACT', 'AGENT', 'AUTOMATION']), id }), z.object({ type: z.literal('IMPORTED'), displayName: z.string().min(1) })]),
+        author: z.discriminatedUnion('type', [z.object({ type: z.enum(['CONTACT', 'AGENT', 'AUTOMATION', 'INTEGRATION']), id }), z.object({ type: z.literal('IMPORTED'), displayName: z.string().min(1) })]),
         /** ADR-0110 §5: the agent who wrote this requester message of an internal request (its author is the requester contact); absent on every other message. */
         writtenByAgentId: id.optional(),
         /** ADR-0095 §4: present only on a copy a move or a split made, naming what it copies («copiado de ABC-77»). Never in the customer's view. */
