@@ -9,11 +9,16 @@ import { LinearTicketIssueInvalidError, LinearUnexpectedResponseError } from './
 
 /** ADR-0124 §2: the issue of a ticket exists in Linear, linked to the ticket. */
 export const LINEAR_ISSUE_CREATED = 'linear.issue-created';
+/** ADR-0124 §8: the ticket moved to another product, so its issue is no longer synced (the link is kept, as history). */
+export const LINEAR_ISSUE_DETACHED = 'linear.issue-detached';
 export const LINEAR_TICKET_ISSUE_AGGREGATE = 'LinearTicketIssue';
 
-/** `PENDING`: reserved, the id chosen, Linear not yet known to have it. `CREATED`: Linear has it. (T8 adds the end of the sync on a move.) */
-export type LinearTicketIssueStatus = 'PENDING' | 'CREATED';
-export const LINEAR_TICKET_ISSUE_STATUSES: readonly LinearTicketIssueStatus[] = ['PENDING', 'CREATED'];
+/**
+ * `PENDING`: reserved, the id chosen, Linear not yet known to have it. `CREATED`: Linear has it. `DETACHED` (ADR-0124 §8): the ticket moved to another
+ * product, and the sync with this issue ended for good; the link stays as history, and no path reads it as the ticket's issue.
+ */
+export type LinearTicketIssueStatus = 'PENDING' | 'CREATED' | 'DETACHED';
+export const LINEAR_TICKET_ISSUE_STATUSES: readonly LinearTicketIssueStatus[] = ['PENDING', 'CREATED', 'DETACHED'];
 
 /** Where the issue goes: the workspace and team of the product's link when it was reserved, and its project if any. */
 export interface LinearTicketIssueTarget {
@@ -43,6 +48,8 @@ export interface LinearTicketIssueSnapshot extends LinearTicketIssueTarget {
   /** The agent who asked for it (the manual action); `null` for the automatic issue of a new ticket. */
   readonly requestedBy: string | null;
   readonly createdAt: Date | null;
+  /** When the sync ended (ADR-0124 §8); `null` while it goes on. */
+  readonly detachedAt: Date | null;
 }
 
 /** A team key, a dash and a number, as Linear writes an identifier. */
@@ -79,7 +86,8 @@ export interface LinearTicketIssueRetarget {
 }
 
 /**
- * The link of a ticket to its Linear issue (ADR-0124 §2), one per ticket, in its own collection: no ticket document changes shape. It is reserved before
+ * The link of a ticket to its Linear issue (ADR-0124 §2), one per ticket, in its own collection (a move opens a NEW ticket, ADR-0095 §1, so the moved
+ * ticket keeps its one link, detached, and the new ticket gets its own): no ticket document changes shape. It is reserved before
  * Linear is asked, with the id Linear is asked to use, so asking again after a lost answer finds that issue rather than creating a second one. Only ids,
  * the identifier and the address are kept: nothing of the ticket's text.
  */
@@ -112,6 +120,7 @@ export class LinearTicketIssue extends AggregateRoot<string> {
         requestedAt: ctx.now,
         requestedBy: ctx.actor.type === 'AGENT' ? ctx.actor.agentId : null,
         createdAt: null,
+        detachedAt: null,
       }),
     );
   }
@@ -146,10 +155,16 @@ export class LinearTicketIssue extends AggregateRoot<string> {
     return this.state.requestedAt;
   }
 
-  /** The issue Linear has; `undefined` while pending. */
+  /** The issue Linear has; `undefined` while pending, and once detached (ADR-0124 §8: it is no longer the ticket's). */
   get created(): LinearCreatedIssue | undefined {
     const { status, linearIssueId, identifier, url } = this.state;
     return status === 'CREATED' && identifier !== null && url !== null ? { id: linearIssueId, identifier, url } : undefined;
+  }
+
+  /** The issue a detached link had in Linear, to leave the last comment on; `undefined` while the link goes on, or when it was detached still pending. */
+  get detachedIssue(): LinearCreatedIssue | undefined {
+    const { status, linearIssueId, identifier, url } = this.state;
+    return status === 'DETACHED' && identifier !== null && url !== null ? { id: linearIssueId, identifier, url } : undefined;
   }
 
   /**
@@ -180,8 +195,9 @@ export class LinearTicketIssue extends AggregateRoot<string> {
    * Linear has the issue: kept with its identifier and address, and `linear.issue-created` recorded once. An answer that is not an id, an identifier and an
    * https address on linear.app is refused (it would end up in the panel as a link), and the issue stays pending.
    */
-  markCreated(issue: LinearCreatedIssue, ctx: DomainContext): Result<void, LinearUnexpectedResponseError> {
+  markCreated(issue: LinearCreatedIssue, ctx: DomainContext): Result<void, LinearUnexpectedResponseError | LinearTicketIssueInvalidError> {
     if (this.state.status === 'CREATED') return Ok(undefined);
+    if (this.state.status === 'DETACHED') return Err(new LinearTicketIssueInvalidError('status')); // a late run of the creation task: the sync ended
     if (!isLinearId(issue.id) || !IDENTIFIER.test(issue.identifier) || !isLinearIssueUrl(issue.url)) return Err(new LinearUnexpectedResponseError());
     this.state = { ...this.state, linearIssueId: issue.id, identifier: issue.identifier, url: issue.url, status: 'CREATED', createdAt: ctx.now };
     const { ticketId, productId, workspaceId, teamId } = this.state;
@@ -189,6 +205,18 @@ export class LinearTicketIssue extends AggregateRoot<string> {
       eventOf(LINEAR_ISSUE_CREATED, { type: LINEAR_TICKET_ISSUE_AGGREGATE, id: this.id, productId }, { ticketIssueId: this.id, ticketId, productId, workspaceId, linearTeamId: teamId, linearIssueId: issue.id }, ctx),
     );
     return Ok(undefined);
+  }
+
+  /**
+   * ADR-0124 §8: the ticket moved to another product, so the sync with this issue ends: from PENDING or CREATED the link becomes DETACHED, keeping the
+   * issue it had, and `linear.issue-detached` is recorded with ids only. `true` when this call ended it; `false` when it had ended already (nothing recorded).
+   */
+  detach(ctx: DomainContext): Result<boolean, never> {
+    if (this.state.status === 'DETACHED') return Ok(false);
+    this.state = { ...this.state, status: 'DETACHED', detachedAt: ctx.now };
+    const { ticketId, productId, workspaceId, linearIssueId } = this.state;
+    this.record(eventOf(LINEAR_ISSUE_DETACHED, { type: LINEAR_TICKET_ISSUE_AGGREGATE, id: this.id, productId }, { ticketIssueId: this.id, ticketId, productId, workspaceId, linearIssueId }, ctx));
+    return Ok(true);
   }
 
   toSnapshot(): LinearTicketIssueSnapshot {

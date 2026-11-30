@@ -5,7 +5,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
-import { LINEAR_ISSUE_CREATED, LinearTicketIssue } from '../linear-ticket-issue.js';
+import { LINEAR_ISSUE_CREATED, LINEAR_ISSUE_DETACHED, LinearTicketIssue } from '../linear-ticket-issue.js';
 import type { LinearTicketIssueTarget } from '../linear-ticket-issue.js';
 import { LinearTicketIssueInvalidError, LinearUnexpectedResponseError } from '../linear.errors.js';
 
@@ -102,5 +102,51 @@ describe('LinearTicketIssue (ADR-0124 §2)', () => {
     expectErr(issue.markCreated(answer, system()), LinearUnexpectedResponseError);
     expect(issue.toSnapshot().status).toBe('PENDING');
     expect(issue.peekEvents()).toEqual([]);
+  });
+
+  // ADR-0124 §8: a ticket moved to another product ends the sync with its issue. The link stays, as history; nothing reads it as the ticket's issue again.
+  describe('detaching the issue of a ticket moved to another product (ADR-0124 §8)', () => {
+    const createdIssue = (): LinearTicketIssue => {
+      const issue = expectOk(LinearTicketIssue.reserve({ ticketId: TICKET, productId: PRODUCT, linearIssueId: ISSUE_ID, target }, system()));
+      expectOk(issue.markCreated(created, system()));
+      issue.pullEvents();
+      return issue;
+    };
+
+    it('ends the link of a created issue, keeping what it was, and records the detach once, with ids only, as its event contract says', () => {
+      const issue = createdIssue();
+
+      expect(expectOk(issue.detach(system()))).toBe(true);
+      expect(expectOk(issue.detach(system()))).toBe(false);
+
+      expect(issue.toSnapshot()).toMatchObject({ status: 'DETACHED', detachedAt: clock.now(), linearIssueId: ISSUE_ID, identifier: 'ENG-123', url: created.url });
+      expect(issue.created).toBeUndefined(); // no path takes it for the ticket's issue any more
+      expect(issue.detachedIssue).toEqual(created); // the issue it was, to say goodbye on
+      const events = issue.pullEvents();
+      expect(events.map((event) => event.type)).toEqual([LINEAR_ISSUE_DETACHED]);
+      const payload = { ticketIssueId: issue.id, ticketId: TICKET, productId: PRODUCT, workspaceId: 'org-1', linearIssueId: ISSUE_ID };
+      expect(events[0]?.payload).toEqual(payload);
+      expect(linearEventSchemas[LINEAR_ISSUE_DETACHED].safeParse(payload).success).toBe(true);
+    });
+
+    it('ends a pending reservation too, which then has no issue to say goodbye on', () => {
+      const issue = expectOk(LinearTicketIssue.reserve({ ticketId: TICKET, productId: PRODUCT, linearIssueId: ISSUE_ID, target }, system()));
+
+      expect(expectOk(issue.detach(system()))).toBe(true);
+
+      expect(issue.toSnapshot()).toMatchObject({ status: 'DETACHED', detachedAt: clock.now() });
+      expect(issue.detachedIssue).toBeUndefined();
+    });
+
+    it('is never created, nor retargeted, once detached: a late run of the creation task finds it ended', () => {
+      const issue = expectOk(LinearTicketIssue.reserve({ ticketId: TICKET, productId: PRODUCT, linearIssueId: ISSUE_ID, target }, system()));
+      expectOk(issue.detach(system()));
+      issue.pullEvents();
+
+      expect(expectErr(issue.markCreated(created, system()), LinearTicketIssueInvalidError).field).toBe('status');
+      expect(expectErr(issue.retarget({ productId: PRODUCT, target, linearIssueId: ISSUE_ID }), LinearTicketIssueInvalidError).field).toBe('status');
+      expect(issue.toSnapshot().status).toBe('DETACHED');
+      expect(issue.peekEvents()).toEqual([]);
+    });
   });
 });

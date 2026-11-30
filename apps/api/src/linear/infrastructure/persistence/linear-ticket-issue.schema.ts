@@ -27,6 +27,8 @@ export interface LinearTicketIssueDoc extends VersionedDoc {
   requestedAt: Date;
   requestedBy: Binary | null;
   createdAt: Date | null;
+  /** ADR-0124 §8: when the sync ended (the ticket moved). Absent from links stored before it existed, which read as `null`: no migration. */
+  detachedAt?: Date | null;
 }
 
 export const LinearTicketIssueSchema = new Schema<LinearTicketIssueDoc>(
@@ -46,6 +48,7 @@ export const LinearTicketIssueSchema = new Schema<LinearTicketIssueDoc>(
     requestedAt: { type: Date, required: true },
     requestedBy: { type: Schema.Types.UUID, default: null },
     createdAt: { type: Date, default: null },
+    detachedAt: { type: Date, default: null },
   },
   { collection: LINEAR_TICKET_ISSUES_COLLECTION, versionKey: false, timestamps: false, minimize: false },
 );

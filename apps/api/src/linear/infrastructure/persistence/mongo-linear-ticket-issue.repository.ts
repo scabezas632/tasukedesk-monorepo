@@ -34,6 +34,7 @@ const toAggregate = (doc: LinearTicketIssueDoc): LinearTicketIssue =>
     requestedAt: doc.requestedAt,
     requestedBy: doc.requestedBy === null ? null : fromBinary(doc.requestedBy),
     createdAt: doc.createdAt,
+    detachedAt: doc.detachedAt ?? null,
   });
 
 const toDocument = (s: LinearTicketIssueSnapshot): Omit<LinearTicketIssueDoc, 'version' | 'tenantId'> => ({
@@ -50,6 +51,7 @@ const toDocument = (s: LinearTicketIssueSnapshot): Omit<LinearTicketIssueDoc, 'v
   requestedAt: s.requestedAt,
   requestedBy: s.requestedBy === null ? null : toBinary(s.requestedBy),
   createdAt: s.createdAt,
+  detachedAt: s.detachedAt,
 });
 
 /**

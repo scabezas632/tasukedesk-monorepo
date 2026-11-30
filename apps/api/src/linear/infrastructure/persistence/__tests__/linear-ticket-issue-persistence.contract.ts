@@ -6,7 +6,7 @@ import { contextOfCurrentTenant, inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } fro
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../../../shared/kernel/domain-event.js';
-import { LINEAR_ISSUE_CREATED, LinearTicketIssue } from '../../../domain/linear-ticket-issue.js';
+import { LINEAR_ISSUE_CREATED, LINEAR_ISSUE_DETACHED, LinearTicketIssue } from '../../../domain/linear-ticket-issue.js';
 import type { LinearTicketIssueRepository } from '../../../domain/linear-ticket-issue.repository.js';
 
 export interface LinearTicketIssueRepositoryWorld {
@@ -60,6 +60,23 @@ export function linearTicketIssueRepositoryContract(make: () => Promise<LinearTi
 
     expect((await reload()).toSnapshot()).toMatchObject({ status: 'CREATED', identifier: 'ENG-123', url: created.url, projectId: null, createdAt: clock.now(), version: 2 });
     expect((await world.events()).map((event) => event.type)).toEqual([LINEAR_ISSUE_CREATED]);
+  });
+
+  // ADR-0124 §8: the link of a moved ticket is kept, detached, and still found by either key (every path then sees it is no longer the ticket's issue).
+  it('keeps a detached link whole, with its event, found by its ticket and by its Linear issue', async () => {
+    expectOk(await world.repository.save(reserved()));
+    const issue = await reload();
+    expectOk(issue.markCreated(created, ctx()));
+    expectOk(await world.repository.save(issue));
+    const stored = await reload();
+    expectOk(stored.detach(ctx()));
+    const expected = { ...stored.toSnapshot(), version: 3 };
+    expectOk(await world.repository.save(stored));
+
+    expect((await reload()).toSnapshot()).toEqual(expected);
+    expect(expected).toMatchObject({ status: 'DETACHED', detachedAt: clock.now(), identifier: 'ENG-123' });
+    expect((await world.repository.findByLinearIssue(ISSUE_ID)).unwrap().toSnapshot()).toEqual(expected);
+    expect((await world.events()).map((event) => event.type)).toEqual([LINEAR_ISSUE_CREATED, LINEAR_ISSUE_DETACHED]);
   });
 
   it('refuses a second reservation of the same ticket, and a write of a stale version', async () => {

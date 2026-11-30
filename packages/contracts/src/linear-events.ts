@@ -41,6 +41,11 @@ export const linearEventSchemas = {
    */
   'linear.issue-created': z.strictObject({ ticketIssueId: uuid, ticketId: uuid, productId: uuid, workspaceId: linearId, linearTeamId: linearId, linearIssueId: linearId }),
   /**
+   * ADR-0124 §8: the ticket moved to another product, so the sync with its issue ended (the link is kept, detached). Recorded by the SYSTEM. Ids only: never
+   * the identifier, the address, nor the product the ticket moved to.
+   */
+  'linear.issue-detached': z.strictObject({ ticketIssueId: uuid, ticketId: uuid, productId: uuid, workspaceId: linearId, linearIssueId: linearId }),
+  /**
    * ADR-0124 §4, §5: a message of the ticket is a comment of its issue now, posted once by the app in its author's name: a public message or an internal note
    * (`visibility`). Ids only: never the comment's text, its author's name or its address.
    */

@@ -157,6 +157,32 @@ describe('Mongo Linear persistence (ADR-0124 §1)', () => {
       expect(indexes.find((index) => index.name === 'linear_ticket_issues_one_per_ticket')).toMatchObject({ key: { tenantId: 1, ticketId: 1 }, unique: true });
     });
 
+    it('reads a link stored before a link could be detached (no detachedAt) as one that goes on: no migration', async () => {
+      await reset();
+      const now = new Date('2026-11-27T12:00:00.000Z');
+      await ticketIssues.collection.insertOne({
+        _id: toBinary('00000000-0000-7000-8000-00000000c0e2'),
+        tenantId: toBinary(TEST_TENANT_ID),
+        version: 2,
+        ticketId: toBinary('00000000-0000-7000-8000-0000000000c1'),
+        productId: toBinary('00000000-0000-7000-8000-0000000000a1'),
+        workspaceId: 'org-1',
+        teamId: 'team-1',
+        projectId: null,
+        linearIssueId: '3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d',
+        identifier: 'ENG-1',
+        url: 'https://linear.app/acme/issue/ENG-1',
+        status: 'CREATED',
+        requestedAt: now,
+        requestedBy: null,
+        createdAt: now,
+      } as Record<string, unknown>);
+
+      const issue = (await ticketIssueRepository.findByTicket('00000000-0000-7000-8000-0000000000c1')).unwrap();
+      expect(issue.toSnapshot()).toMatchObject({ status: 'CREATED', detachedAt: null });
+      expect(issue.created).toMatchObject({ identifier: 'ENG-1' });
+    });
+
     it('refuses to read a stored issue whose status the model does not know, instead of acting on it', async () => {
       await reset();
       const now = new Date('2026-11-27T12:00:00.000Z');
