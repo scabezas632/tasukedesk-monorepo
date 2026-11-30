@@ -11,6 +11,7 @@ import { LinearConnection } from '../../domain/linear-connection.js';
 import { LinearProductLink } from '../../domain/linear-product-link.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { LinearTicketIssue } from '../../domain/linear-ticket-issue.js';
 import { LinearIssueNotAllowedError, LinearProductNotLinkedError } from '../../domain/linear.errors.js';
@@ -48,10 +49,14 @@ describe('the agents\' Linear issue of a ticket (ADR-0124 §2)', () => {
   });
 
   describe('RequestLinearIssue', () => {
-    const request = () => new RequestLinearIssue({ access, open }).execute({ actor: agent, ticketId: TICKET });
+    let logger: FakeAppLogger;
+    beforeEach(() => {
+      logger = new FakeAppLogger();
+    });
+    const request = () => new RequestLinearIssue({ access, open, ticketIssues, logger }).execute({ actor: agent, ticketId: TICKET });
 
     it('opens the issue as the agent who works the ticket, and says whether it created it', async () => {
-      expect(expectOk(await request())).toEqual({ created: true, issue });
+      expect(expectOk(await request())).toEqual({ created: true, issue, previous: null });
       expect(commands).toEqual([{ actor: agent, ticketId: TICKET }]);
 
       opened = Ok({ created: false, issue });
@@ -69,6 +74,27 @@ describe('the agents\' Linear issue of a ticket (ADR-0124 §2)', () => {
     it('passes on why the ticket cannot have an issue', async () => {
       opened = Err(new LinearProductNotLinkedError('NOT_LINKED'));
       expect(expectErr(await request(), LinearProductNotLinkedError).reason).toBe('NOT_LINKED');
+    });
+
+    // Review t9a: POST answers `previous` from the reading it authorized with, never from a second full read of the ticket after creating.
+    it('answers the detached issue of the ticket a move came from with the issue it opened', async () => {
+      const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2026-11-27T12:00:00.000Z')), new FakeIdGenerator());
+      const origin = expectOk(LinearTicketIssue.reserve({ ticketId: ORIGIN, productId: PRODUCT, linearIssueId: previousIssue.id, target: { workspaceId: 'org-1', teamId: 'team-1', projectId: null } }, contexts.create({ actor: agent })));
+      expectOk(origin.markCreated(previousIssue, contexts.create({ actor: agent })));
+      expectOk(origin.detach(contexts.create({ actor: agent })));
+      expectOk(await ticketIssues.save(origin));
+      movedFrom = ORIGIN;
+
+      expect(expectOk(await request())).toStrictEqual({ created: true, issue, previous: { identifier: 'INF-123', url: 'https://linear.app/acme/issue/INF-123' } });
+    });
+
+    it('answers the issue it opened with no previous one, and logs it, when the origin\'s link cannot be read', async () => {
+      movedFrom = ORIGIN;
+      ticketIssues.findByTicket = () => Promise.reject(new Error('store unavailable'));
+
+      expect(expectOk(await request())).toStrictEqual({ created: true, issue, previous: null });
+      expect(logger.warnings).toEqual([{ event: 'linear_previous_issue_not_read', fields: { ticketId: TICKET } }]);
+      expect(commands).toEqual([{ actor: agent, ticketId: TICKET }]);
     });
   });
 
@@ -158,6 +184,18 @@ describe('the agents\' Linear issue of a ticket (ADR-0124 §2)', () => {
       const own = await reserve();
       expectOk(own.detach(contexts.create({ actor: agent })));
       expectOk(await ticketIssues.save(own));
+      expect(expectOk(await read()).creatable).toBe(false);
+    });
+
+    // Review t9b: a revoked connection cannot create the issue (OpenLinearIssue answers LINEAR_CONNECTION_REVOKED), so the panel must not offer it.
+    it('offers no creation while the connection to the linked workspace is revoked', async () => {
+      await connectTo('org-1');
+      await linkProduct();
+      expect(expectOk(await read()).creatable).toBe(true);
+      const connection = (await connections.find()).unwrap();
+      expect(connection.markRevoked(contexts.create({ actor: agent }))).toBe(true);
+      expectOk(await connections.save(connection));
+
       expect(expectOk(await read()).creatable).toBe(false);
     });
 

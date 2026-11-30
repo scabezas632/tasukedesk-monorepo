@@ -14,9 +14,10 @@ const issue = { id: LINEAR_ID, identifier: 'ENG-1', url: 'https://linear.app/acm
 describe('LinearTicketIssueController', () => {
   it.each([true, false])('answers exactly the identifier and the url on POST (created: %s), never the Linear id', async (created) => {
     const statuses: number[] = [];
-    const request = { execute: () => Promise.resolve(Ok({ created, issue })) } as unknown as RequestLinearIssue;
     const previous = { identifier: 'INF-123', url: 'https://linear.app/acme/issue/INF-123' };
-    const read = { execute: () => Promise.resolve(Ok({ linked: true, issue, previous, creatable: false })) } as unknown as GetLinearTicketIssue;
+    const request = { execute: () => Promise.resolve(Ok({ created, issue, previous })) } as unknown as RequestLinearIssue;
+    // Review t9a: POST never reads the ticket a second time after creating its issue (a failure there would turn a created issue into a 5xx).
+    const read = { execute: () => Promise.reject(new Error('POST must not read again')) } as unknown as GetLinearTicketIssue;
     const controller = new LinearTicketIssueController(read, request);
 
     const body = await controller.create({ ticketId: TICKET }, actor, { status: (code: number) => statuses.push(code) });

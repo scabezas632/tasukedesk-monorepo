@@ -350,7 +350,12 @@ class LinearHandlerRegistration implements OnModuleInit {
       inject: [SCHEDULER, LINEAR_PRODUCT_LINK_REPOSITORY, LINEAR_CONNECTION_REPOSITORY],
     },
     { provide: LINEAR_TICKET_ACCESS, useFactory: (tickets: GetTicket) => new TicketingLinearTicketAccess(tickets), inject: [GetTicket] },
-    { provide: RequestLinearIssue, useFactory: (access: LinearTicketAccess, open: OpenLinearIssue) => new RequestLinearIssue({ access, open }), inject: [LINEAR_TICKET_ACCESS, OpenLinearIssue] },
+    {
+      provide: RequestLinearIssue,
+      useFactory: (access: LinearTicketAccess, open: OpenLinearIssue, ticketIssues: LinearTicketIssueRepository) =>
+        new RequestLinearIssue({ access, open, ticketIssues, logger: new NestAppLogger(RequestLinearIssue.name) }),
+      inject: [LINEAR_TICKET_ACCESS, OpenLinearIssue, LINEAR_TICKET_ISSUE_REPOSITORY],
+    },
     {
       provide: GetLinearTicketIssue,
       useFactory: (access: LinearTicketAccess, ticketIssues: LinearTicketIssueRepository, links: LinearProductLinkRepository, connections: LinearConnectionRepository) =>
