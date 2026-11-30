@@ -11,7 +11,12 @@ import UiNotice from '../ui/UiNotice.vue';
  * ticket's own issue, each linked to Linear by its identifier. «Crear issue en Linear» appears while the API says the ticket can have one (`creatable`) and only for an agent who works it
  * (`canCreate`: a read-only VIEWER never sees it); asking again never makes a second issue. A refusal is said in words. Nothing shows for a ticket with no issue that cannot have one.
  */
-const props = defineProps<{ ticketId: string; canCreate: boolean }>();
+const props = defineProps<{
+  ticketId: string;
+  canCreate: boolean;
+  /** What of the ticket can change its Linear issue in place (its product, its state, a discard): a change reads the issue again (a move detaches it, ADR-0124 §8). */
+  revision?: string;
+}>();
 const { t, te } = useI18n();
 const api = useApi();
 const headingId = useId();
@@ -21,9 +26,9 @@ const failure = ref<string>();
 let generation = 0;
 const url = (ticketId: string): string => `/api/tickets/${encodeURIComponent(ticketId)}/linear-issue`;
 
-async function load(ticketId: string): Promise<void> {
+async function load(ticketId: string, sameTicket: boolean): Promise<void> {
   const mine = ++generation;
-  state.value = undefined;
+  if (!sameTicket) state.value = undefined; // the same ticket read again keeps what it showed until the answer
   failure.value = undefined;
   try {
     const answer = await api<LinearTicketIssueState>(url(ticketId));
@@ -33,17 +38,23 @@ async function load(ticketId: string): Promise<void> {
     if (mine === generation) state.value = undefined;
   }
 }
-watch(() => props.ticketId, (ticketId) => void load(ticketId), { immediate: true });
+watch(
+  () => [props.ticketId, props.revision] as const,
+  ([ticketId], previousValue) => void load(ticketId, previousValue?.[0] === ticketId),
+  { immediate: true },
+);
 
 const issue = computed<LinearTicketIssue | null>(() => state.value?.issue ?? null);
 const previous = computed<LinearTicketIssue | null>(() => state.value?.previous ?? null);
 const offersCreation = computed(() => props.canCreate && state.value?.linked === false && state.value.creatable);
 const shown = computed(() => issue.value !== null || previous.value !== null || offersCreation.value);
 
-const creating = ref(false);
+// The ticket whose issue is being created: another ticket opened meanwhile has its own button, free.
+const creatingFor = ref<string>();
+const creating = computed(() => creatingFor.value === props.ticketId);
 async function create(): Promise<void> {
   const forTicket = props.ticketId;
-  creating.value = true;
+  creatingFor.value = forTicket;
   failure.value = undefined;
   try {
     const answer = await api<LinearTicketIssueState>(url(forTicket), { method: 'POST' });
@@ -53,7 +64,7 @@ async function create(): Promise<void> {
   } catch (error) {
     if (forTicket === props.ticketId) failure.value = problemMessageKey(problemCode(error), (key) => te(key));
   } finally {
-    creating.value = false;
+    if (creatingFor.value === forTicket) creatingFor.value = undefined;
   }
 }
 </script>

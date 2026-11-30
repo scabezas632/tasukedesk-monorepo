@@ -6345,8 +6345,7 @@
       "detached": "(desvinculado)",
       "opensInLinear": "(se abre en Linear)",
       "create": "Crear issue en Linear",
-      "created": "Issue creado en Linear.",
-      "loadFailed": "No se pudo leer el issue de Linear de este ticket."
+      "created": "Issue creado en Linear."
     },
     "product": {
       "title": "Linear",

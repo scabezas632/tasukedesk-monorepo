@@ -866,6 +866,7 @@ const onTouchEnd = (event: TouchEvent): void => {
       <TicketLinearIssue
         :ticket-id="ticket.id"
         :can-create="worksInProduct(me, ticket.productId ?? undefined)"
+        :revision="`${ticket.productId ?? ''}|${ticket.statusId}|${ticket.discard ? 'discarded' : ''}`"
       />
       <!-- ADR-0118 §6, §10: the custom field values, by their labels, editable by the agents who change the topic; nothing for a ticket and product without them. -->
       <TicketCustomFields
