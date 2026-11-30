@@ -97,6 +97,8 @@ import { PushLinearIssueState } from './application/push-linear-issue-state.js';
 import { ApplyLinearIssueState } from './application/apply-linear-issue-state.js';
 import type { LinearIssueStateChanges } from './application/ports/linear-issue-state-changes.js';
 import { linearDerivedIdOf } from './infrastructure/linear-derived-ids.js';
+import { DetachLinearIssue, PostLinearMoveNotice } from './application/end-linear-issue-sync.js';
+import { LinearMoveNoticeTaskHandler, LinearTicketMovedHandler } from './infrastructure/messaging/linear-ticket-move.handlers.js';
 import { LINEAR_ISSUE_STATE_CHANGE_MODEL, LinearIssueStateChangeSchema, MongoLinearIssueStateChanges } from './infrastructure/persistence/mongo-linear-issue-state-changes.js';
 import type { LinearIssueStateChangeDoc } from './infrastructure/persistence/mongo-linear-issue-state-changes.js';
 import { TicketingLinearTicketTransitions } from './infrastructure/ticketing-linear-ticket-transitions.js';
@@ -156,7 +158,9 @@ import {
   LINEAR_STATUS_EVENTS,
   LINEAR_TICKET_ACCESS,
   LINEAR_TICKET_ISSUE_REPOSITORY,
+  LINEAR_TICKET_MOVED_EVENTS,
   LINEAR_TICKET_OPENED_EVENTS,
+  LINEAR_MOVE_NOTICE_TASKS,
   LINEAR_WEBHOOK_DELIVERIES,
   LINEAR_WEBHOOK_GATE,
   LINEAR_WEBHOOK_TASKS,
@@ -173,7 +177,7 @@ class LinearEventRegistration implements OnModuleInit {
   }
 }
 
-/** Registers the consumers of new tickets, new messages and status changes, and the handlers of their tasks, before the dispatcher and the scheduler start. */
+/** Registers the consumers of new tickets, new messages, status changes and moves, and the handlers of their tasks, before the dispatcher and the scheduler start. */
 @Injectable()
 class LinearHandlerRegistration implements OnModuleInit {
   constructor(
@@ -186,6 +190,8 @@ class LinearHandlerRegistration implements OnModuleInit {
     @Inject(LINEAR_WEBHOOK_TASKS) private readonly webhookTasks: LinearWebhookTaskHandler,
     @Inject(LINEAR_STATUS_EVENTS) private readonly statusEvents: LinearTicketStatusEventsHandler,
     @Inject(LINEAR_ISSUE_STATE_TASKS) private readonly issueStateTasks: LinearIssueStateTaskHandler,
+    @Inject(LINEAR_TICKET_MOVED_EVENTS) private readonly ticketMoved: LinearTicketMovedHandler,
+    @Inject(LINEAR_MOVE_NOTICE_TASKS) private readonly moveNoticeTasks: LinearMoveNoticeTaskHandler,
   ) {}
 
   onModuleInit(): void {
@@ -196,6 +202,8 @@ class LinearHandlerRegistration implements OnModuleInit {
     this.tasks.register(this.webhookTasks);
     this.events.register(this.statusEvents);
     this.tasks.register(this.issueStateTasks);
+    this.events.register(this.ticketMoved);
+    this.tasks.register(this.moveNoticeTasks);
   }
 }
 
@@ -209,7 +217,9 @@ class LinearHandlerRegistration implements OnModuleInit {
  * §7: Linear's webhooks arrive at `POST /v1/integrations/linear/webhooks` (signed, `LINEAR_WEBHOOK_SECRET`), resolve their organization through
  * `LINEAR_WORKSPACE_TENANTS`, are kept once in `LINEAR_WEBHOOK_DELIVERIES` and processed by `linear.process-webhook`. §3: a comment created in Linear on a
  * ticket's issue enters the ticket through `ImportLinearComment` (the ticketing use cases, as the agent its author is), paired in
- * `LINEAR_COMMENT_LINK_REPOSITORY`; a refused one is kept, with Tasuke's notice, in `LINEAR_COMMENT_REFUSAL_REPOSITORY`.
+ * `LINEAR_COMMENT_LINK_REPOSITORY`; a refused one is kept, with Tasuke's notice, in `LINEAR_COMMENT_REFUSAL_REPOSITORY`. §8: a ticket moved to another product
+ * ends the sync with its issue (`linear-ticket-moves`, the link DETACHED) and leaves it a last comment (`linear.post-move-notice`); the new ticket gets its own
+ * issue as any new ticket.
  */
 @Module({
   imports: [
@@ -553,6 +563,22 @@ class LinearHandlerRegistration implements OnModuleInit {
           logger: new NestAppLogger(LinearIssueStateTaskHandler.name),
         }),
       inject: [LINEAR_ACCESS_TOKENS, LINEAR_PRODUCT_LINK_REPOSITORY, LINEAR_TICKET_ISSUE_REPOSITORY, TICKET_REPOSITORY, LINEAR_ISSUES, CLOCK],
+    },
+    {
+      provide: LINEAR_TICKET_MOVED_EVENTS,
+      useFactory: (scheduler: Scheduler, ticketIssues: LinearTicketIssueRepository, contexts: DomainContextFactory, unitOfWork: UnitOfWork) =>
+        new LinearTicketMovedHandler({ scheduler, detach: new DetachLinearIssue({ ticketIssues, contexts, unitOfWork }) }),
+      inject: [SCHEDULER, LINEAR_TICKET_ISSUE_REPOSITORY, DOMAIN_CONTEXT_FACTORY, UNIT_OF_WORK],
+    },
+    {
+      provide: LINEAR_MOVE_NOTICE_TASKS,
+      useFactory: (accessTokens: LinearAccessTokens, ticketIssues: LinearTicketIssueRepository, comments: LinearGraphqlIssues, clock: Clock) =>
+        new LinearMoveNoticeTaskHandler({
+          notice: new PostLinearMoveNotice({ accessTokens, ticketIssues, comments, clock, derivedId: linearDerivedIdOf }),
+          clock,
+          logger: new NestAppLogger(LinearMoveNoticeTaskHandler.name),
+        }),
+      inject: [LINEAR_ACCESS_TOKENS, LINEAR_TICKET_ISSUE_REPOSITORY, LINEAR_ISSUES, CLOCK],
     },
     {
       provide: LINEAR_COMMENT_TASKS,

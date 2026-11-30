@@ -40,3 +40,7 @@ export const LINEAR_WEBHOOK_TASKS = Symbol('LinearWebhookTaskHandler');
 /** ADR-0124 §6: the consumer of a ticket's status changes and the handler of the task that pushes it to the issue. */
 export const LINEAR_STATUS_EVENTS = Symbol('LinearTicketStatusEventsHandler');
 export const LINEAR_ISSUE_STATE_TASKS = Symbol('LinearIssueStateTaskHandler');
+
+/** ADR-0124 §8: the consumer of a ticket's move to another product and the handler of the task that leaves the old issue its last comment. */
+export const LINEAR_TICKET_MOVED_EVENTS = Symbol('LinearTicketMovedHandler');
+export const LINEAR_MOVE_NOTICE_TASKS = Symbol('LinearMoveNoticeTaskHandler');
