@@ -37,6 +37,11 @@ let api: ReturnType<typeof vi.fn>;
 let state: LinearProductLinkState;
 let teamsRefusal: string | undefined;
 let administers: boolean;
+/** Requests that fail with a code, by `METHOD url` (GET without the method). */
+let failing: Map<string, string>;
+/** A PUT held until the test releases it. */
+let heldPut: { release: () => void } | undefined;
+let holdPuts: boolean;
 
 const refusal = (code: string) => Promise.reject(Object.assign(new Error('refused'), { data: { data: { code } } }));
 
@@ -44,9 +49,21 @@ beforeEach(() => {
   state = { linked: true, link: saved };
   teamsRefusal = undefined;
   administers = true;
+  failing = new Map();
+  heldPut = undefined;
+  holdPuts = false;
   toasts.value = [];
   api = vi.fn((url: string, options?: { method?: string; body?: unknown }) => {
-    if (url === `/api/products/${PRODUCT}/linear` && options?.method === 'PUT') return Promise.resolve(state);
+    const failure = failing.get(options?.method === undefined ? url : `${options.method} ${url}`);
+    if (failure !== undefined) return refusal(failure);
+    if (url === `/api/products/${PRODUCT}/linear` && options?.method === 'PUT') {
+      // The API answers the link it saved: the body as the new saved link.
+      const body = options.body as Pick<LinearProductLink, 'commentMode' | 'content' | 'statusesFromLinear' | 'statusesToLinear'> & { teamId: string; projectId: string | null };
+      const team = body.teamId === PLT ? { id: PLT, name: 'Plataforma', key: 'PLT' } : { id: INF, name: 'Infraestructura', key: 'INF' };
+      state = { linked: true, link: { ...saved, team, project: body.projectId === null ? null : { id: body.projectId, name: 'Soporte interno' }, commentMode: body.commentMode, content: body.content, statusesFromLinear: body.statusesFromLinear, statusesToLinear: body.statusesToLinear } };
+      if (!holdPuts) return Promise.resolve(state);
+      return new Promise((resolve) => (heldPut = { release: () => resolve(state) }));
+    }
     if (url === `/api/products/${PRODUCT}/linear` && options?.method === 'DELETE') {
       state = { linked: false, link: null };
       return Promise.resolve(null);
@@ -222,6 +239,131 @@ describe('the product\'s «Linear» page', () => {
     await flushPromises();
 
     expect(api).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  // Review t9f: rows of an archived status or of a state the team no longer has are not shown, so they are not saved again unseen.
+  it('saves «Estados» without the rows of archived statuses or of states the team no longer has', async () => {
+    state = {
+      linked: true,
+      link: { ...saved, statusesFromLinear: [{ linearStateId: 's-done', statusId: SOLVED }, { linearStateId: 's-gone', statusId: OPEN }, { linearStateId: 's-started', statusId: 'old' }], statusesToLinear: [{ statusId: 'old', linearStateId: 's-done' }] },
+    };
+    const wrapper = mountPage();
+    await flushPromises();
+    await openTab(wrapper, 'Estados');
+
+    await wrapper.get('[data-part="linear-save-states"]').trigger('click');
+    await flushPromises();
+
+    expect(puts()).toMatchObject([{ statusesFromLinear: [{ linearStateId: 's-done', statusId: SOLVED }], statusesToLinear: [] }]);
+    wrapper.unmount();
+  });
+
+  // Review t9g: only a confirmed state of the connection replaces the form; a passing failure is said with a way to retry.
+  it('keeps the form and offers to retry when a lookup fails for a passing reason', async () => {
+    failing.set(`/api/integrations/linear/teams/${INF}/projects`, 'LINEAR_UNAVAILABLE');
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(wrapper.find('[data-part="linear-unavailable"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="linear-team"]').exists()).toBe(true);
+    expect(wrapper.get('[data-part="linear-lookup-failed"]').text()).toContain('Linear no responde en este momento');
+    failing.clear();
+    await wrapper.get('[data-part="linear-lookup-retry"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="linear-lookup-failed"]').exists()).toBe(false);
+    expect(wrapper.findAll('[data-part="linear-project"] option').map((option) => option.text())).toContain('Soporte interno');
+    wrapper.unmount();
+  });
+
+  it('offers to retry when the teams cannot be read for a passing reason', async () => {
+    teamsRefusal = 'LINEAR_UNAVAILABLE';
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(wrapper.find('[data-part="linear-unavailable"]').exists()).toBe(false);
+    teamsRefusal = undefined;
+    await wrapper.get('[data-part="linear-lookup-retry"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="linear-team"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  // Review t9g: saving one tab keeps the other tab's unsaved edits, and the link read back does not overwrite them.
+  it('keeps the unsaved rows of «Estados» when «Sincronización» is saved, and saves them later', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    await openTab(wrapper, 'Estados');
+    await wrapper.findAll('[data-part="linear-from-linear"] select')[0]?.setValue(OPEN);
+    await openTab(wrapper, 'Sincronización');
+    await wrapper.get('[data-part="linear-comment-mode"] input[value="PUBLIC_REPLY"]').setValue(true);
+    await wrapper.get('[data-part="linear-save-sync"]').trigger('click');
+    await flushPromises();
+
+    await openTab(wrapper, 'Estados');
+    expect((wrapper.findAll('[data-part="linear-from-linear"] select')[0]?.element as HTMLSelectElement).value).toBe(OPEN);
+    await wrapper.get('[data-part="linear-save-states"]').trigger('click');
+    await flushPromises();
+    expect(puts().at(-1)).toMatchObject({ commentMode: 'PUBLIC_REPLY', statusesFromLinear: [{ linearStateId: 's-done', statusId: SOLVED }, { linearStateId: 's-started', statusId: OPEN }] });
+    wrapper.unmount();
+  });
+
+  it('keeps the unsaved fields of «Sincronización» when «Estados» is saved', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    await wrapper.get('[data-part="linear-comment-mode"] input[value="PUBLIC_REPLY"]').setValue(true);
+    await openTab(wrapper, 'Estados');
+    await wrapper.findAll('[data-part="linear-to-linear"] select')[0]?.setValue('s-started');
+    await wrapper.get('[data-part="linear-save-states"]').trigger('click');
+    await flushPromises();
+
+    expect(puts()).toMatchObject([{ commentMode: 'INTERNAL_NOTE', statusesToLinear: [{ statusId: OPEN, linearStateId: 's-started' }] }]);
+    await openTab(wrapper, 'Sincronización');
+    expect((wrapper.get('[data-part="linear-comment-mode"] input[value="PUBLIC_REPLY"]').element as HTMLInputElement).checked).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('saves one tab at a time: a save asked while another runs sends nothing', async () => {
+    holdPuts = true;
+    const wrapper = mountPage();
+    await flushPromises();
+    await wrapper.get('[data-part="linear-save-sync"]').trigger('click');
+    await flushPromises();
+    await openTab(wrapper, 'Estados');
+    await wrapper.get('[data-part="linear-save-states"]').trigger('click');
+    await flushPromises();
+
+    expect(puts()).toHaveLength(1);
+    heldPut?.release();
+    await flushPromises();
+    wrapper.unmount();
+  });
+
+  it('says why a save failed and keeps the draft', async () => {
+    failing.set(`PUT /api/products/${PRODUCT}/linear`, 'LINEAR_PRODUCT_LINK_INVALID');
+    const wrapper = mountPage();
+    await flushPromises();
+    await wrapper.get('[data-part="linear-comment-mode"] input[value="PUBLIC_REPLY"]').setValue(true);
+    await wrapper.get('[data-part="linear-save-sync"]').trigger('click');
+    await flushPromises();
+
+    expect(toasts.value.map((toast) => toast.kind)).toEqual(['error']);
+    expect((wrapper.get('[data-part="linear-comment-mode"] input[value="PUBLIC_REPLY"]').element as HTMLInputElement).checked).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('keeps the unlink dialog open and says why when unlinking fails', async () => {
+    failing.set(`DELETE /api/products/${PRODUCT}/linear`, 'LINEAR_UNAVAILABLE');
+    const wrapper = mountPage();
+    await flushPromises();
+    await wrapper.get('[data-part="linear-unlink"]').trigger('click');
+    await flushPromises();
+    document.body.querySelector<HTMLButtonElement>('[data-part="linear-unlink-dialog"] button[type="submit"]')?.click();
+    await flushPromises();
+
+    expect(toasts.value.map((toast) => toast.kind)).toEqual(['error']);
+    expect(document.body.querySelector('[data-part="linear-unlink-dialog"]')?.textContent).toContain('Desvincular el producto');
+    expect(wrapper.find('[data-part="linear-unlink-section"]').exists()).toBe(true);
     wrapper.unmount();
   });
 });

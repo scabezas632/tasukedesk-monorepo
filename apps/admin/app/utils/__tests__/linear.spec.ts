@@ -133,4 +133,12 @@ describe("the drafts of a product's link (ADR-0124 §1, §3, §4, §6)", () => {
       statusesToLinear: [{ statusId: 'solved', linearStateId: 's-done' }],
     });
   });
+
+  // Review t9f: the tables only show active statuses and the team's current states; a row hidden from them is never saved again unseen.
+  it('leaves out of «Estados» the rows of statuses or states the tables do not show', () => {
+    const draft = { ...linkDraftOf(saved), fromLinear: { 's-done': 'solved', 's-gone': 'open', 's-started': 'archived' }, toLinear: { solved: 's-done', archived: 's-done', open: 's-gone' } };
+    const body = statesBody(draft, saved, { stateIds: ['s-done', 's-started'], statusIds: ['open', 'solved'] });
+    expect(body.statusesFromLinear).toEqual([{ linearStateId: 's-done', statusId: 'solved' }]);
+    expect(body.statusesToLinear).toEqual([{ statusId: 'solved', linearStateId: 's-done' }]);
+  });
 });

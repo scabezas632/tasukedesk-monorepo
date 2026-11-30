@@ -12,9 +12,10 @@ const STATES = [
   { id: 's-started', name: 'In Progress', type: 'started', position: 2 },
 ];
 const STATUSES: Status[] = [
-  { id: 'open', name: 'Abierto', category: 'OPEN', archived: false, syncRole: null },
+  // Names unlike their category labels («Abierto», «Resuelto»), so the category column is told apart from the name (review t9f).
+  { id: 'open', name: 'En curso', category: 'OPEN', archived: false, syncRole: null },
   { id: 'gone', name: 'Viejo', category: 'OPEN', archived: true, syncRole: null },
-  { id: 'solved', name: 'Resuelto', category: 'SOLVED', archived: false, syncRole: null },
+  { id: 'solved', name: 'Listo', category: 'SOLVED', archived: false, syncRole: null },
 ];
 const mountTab = (draft: LinearLinkDraft = linkDraftOf(null)) => mount(LinearStatesTab, { props: { draft, states: STATES, statuses: STATUSES, busy: false } });
 const updates = (wrapper: ReturnType<typeof mountTab>) => (wrapper.emitted('update') ?? []).map(([draft]) => draft as LinearLinkDraft);
@@ -24,8 +25,8 @@ describe('LinearStatesTab', () => {
     const wrapper = mountTab();
     expect(wrapper.findAll('[data-part="linear-from-linear"] tbody th').map((cell) => cell.text())).toEqual(['In Progress', 'Done']);
     expect(wrapper.findAll('[data-part="linear-to-linear"] tbody tr').map((row) => row.findAll('th, td').slice(0, 2).map((cell) => cell.text()))).toEqual([
-      ['Abierto', 'Abierto'],
-      ['Resuelto', 'Resuelto'],
+      ['En curso', 'Abierto'],
+      ['Listo', 'Resuelto'],
     ]);
   });
 
@@ -33,7 +34,7 @@ describe('LinearStatesTab', () => {
     const wrapper = mountTab();
     const labels = wrapper.findAll('label').map((label) => label.text());
     expect(labels).toContain('Estado de Tasuke para In Progress');
-    expect(labels).toContain('Estado de Linear para Resuelto');
+    expect(labels).toContain('Estado de Linear para Listo');
     expect(wrapper.findAll('select').map((select) => (select.element as HTMLSelectElement).value)).toEqual(['', '', '', '']);
   });
 

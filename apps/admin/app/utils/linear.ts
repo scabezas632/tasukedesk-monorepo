@@ -145,14 +145,26 @@ export function syncBody(draft: LinearLinkDraft, saved: LinearProductLink | null
   };
 }
 
-/** The body of «Guardar estados»: the synchronization AS SAVED and the tab's two tables, a state or a status «No sincronizar» left out. Only for a product already linked. */
-export function statesBody(draft: LinearLinkDraft, saved: LinearProductLink): ConfigureLinearProductLinkRequest {
+/** The rows the «Estados» tables show: the team's current states and the product's active statuses. */
+export interface ShownStateRows {
+  readonly stateIds: readonly string[];
+  readonly statusIds: readonly string[];
+}
+
+/**
+ * The body of «Guardar estados»: the synchronization AS SAVED and the tab's two tables, a state or a status «No sincronizar» left out. Only for a product already linked. With `shown`,
+ * a row the tables do not show (an archived status, a state the team no longer has, on either side) is left out too: it is never saved again unseen.
+ */
+export function statesBody(draft: LinearLinkDraft, saved: LinearProductLink, shown?: ShownStateRows): ConfigureLinearProductLinkRequest {
+  const states = shown === undefined ? undefined : new Set(shown.stateIds);
+  const statuses = shown === undefined ? undefined : new Set(shown.statusIds);
+  const visible = (stateId: string, statusId: string): boolean => states === undefined || statuses === undefined || (states.has(stateId) && statuses.has(statusId));
   return {
     teamId: saved.team.id,
     projectId: saved.project?.id ?? null,
     commentMode: saved.commentMode,
     content: { ...saved.content },
-    statusesFromLinear: fromLinearRows(draft.fromLinear),
-    statusesToLinear: toLinearRows(draft.toLinear),
+    statusesFromLinear: fromLinearRows(draft.fromLinear).filter((row) => visible(row.linearStateId, row.statusId)),
+    statusesToLinear: toLinearRows(draft.toLinear).filter((row) => visible(row.linearStateId, row.statusId)),
   };
 }

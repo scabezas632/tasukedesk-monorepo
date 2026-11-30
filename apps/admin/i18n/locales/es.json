@@ -6361,6 +6361,8 @@
       "revoked": "Linear retiró el acceso de Tasuke Desk: nada se sincroniza hasta que un administrador de la organización vuelva a autorizarlo.",
       "mismatch": "Este vínculo es de otro workspace de Linear: no se sincroniza hasta que vuelvas a guardar la sincronización con un equipo del workspace conectado.",
       "tooLarge": "El workspace de Linear tiene más equipos, proyectos o estados de los que Tasuke Desk puede listar aquí.",
+      "lookupFailed": "No se pudo consultar Linear",
+      "retry": "Reintentar",
       "unlinkText": "Desvincular deja de crear issues y corta la sincronización de los que ya existen.",
       "unlink": "Desvincular el producto",
       "unlinkTitle": "Desvincular el producto",

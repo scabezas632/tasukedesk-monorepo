@@ -7,6 +7,7 @@ import LinearStatesTab from '../../components/linear/LinearStatesTab.vue';
 import LinearSyncTab from '../../components/linear/LinearSyncTab.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiNotice from '../../components/ui/UiNotice.vue';
+import UiState from '../../components/ui/UiState.vue';
 import UiTabs from '../../components/ui/UiTabs.vue';
 import { linkDraftOf, statesBody, syncBody } from '../../utils/linear';
 import type { LinearLinkDraft } from '../../utils/linear';
@@ -53,14 +54,18 @@ const states = useAsyncData(
   { watch: [savedTeam] },
 );
 
-/** Why the form cannot be offered: the organization is not connected, Linear revoked it, or the workspace is too large to list. */
-const unavailable = computed(() => {
+const lookupCode = computed(() => {
   const failure = teams.error.value ?? states.error.value ?? projects.error.value;
-  if (failure === undefined || failure === null) return undefined;
-  const code = problemCode(failure);
-  const known: Readonly<Record<string, string>> = { LINEAR_NOT_CONNECTED: 'linear.product.notConnected', LINEAR_CONNECTION_REVOKED: 'linear.product.revoked', LINEAR_LOOKUP_TOO_LARGE: 'linear.product.tooLarge' };
-  return known[code] ?? problemMessageKey(code, (key) => te(key));
+  return failure === undefined || failure === null ? undefined : problemCode(failure);
 });
+/**
+ * Why the form cannot be offered, only for a confirmed state of the connection: the organization is not connected, Linear revoked it, or the workspace is too large to list. Any
+ * other failure of a lookup (Linear unavailable, a network error) keeps the form and is said with a retry (review t9g).
+ */
+const CONFIRMED: Readonly<Record<string, string>> = { LINEAR_NOT_CONNECTED: 'linear.product.notConnected', LINEAR_CONNECTION_REVOKED: 'linear.product.revoked', LINEAR_LOOKUP_TOO_LARGE: 'linear.product.tooLarge' };
+const unavailable = computed(() => (lookupCode.value === undefined ? undefined : CONFIRMED[lookupCode.value]));
+const lookupFailure = computed(() => (lookupCode.value !== undefined && unavailable.value === undefined ? lookupCode.value : undefined));
+const retryLookups = (): Promise<unknown> => Promise.all([teams.refresh(), projects.refresh(), states.refresh()]);
 
 const linkFailure = computed(() => (link.error.value === undefined || link.error.value === null ? undefined : problemCode(link.error.value)));
 const state = computed(() => (baseState.value !== 'ready' ? baseState.value : linkFailure.value !== undefined ? 'error' : link.data.value ? 'ready' : 'loading'));
@@ -82,8 +87,9 @@ async function put(body: ReturnType<typeof syncBody>): Promise<LinearProductLink
   return answer.link;
 }
 
-/** Saves «Sincronización»; the unsaved rows of «Estados» stay in the draft while the team is the same. */
+/** Saves «Sincronización»; the unsaved rows of «Estados» stay in the draft while the team is the same. One save at a time: each PUT carries the other tab as saved. */
 async function saveSync(): Promise<void> {
+  if (busy.value !== undefined) return;
   const before = draft.value;
   busy.value = 'sync';
   try {
@@ -101,11 +107,13 @@ async function saveSync(): Promise<void> {
 /** Saves «Estados»; the unsaved fields of «Sincronización» stay in the draft. */
 async function saveStates(): Promise<void> {
   const current = saved.value;
-  if (current === null) return;
+  if (current === null || busy.value !== undefined) return;
   const before = draft.value;
   busy.value = 'states';
+  // Only the rows the tables show: an archived status or a state the team no longer has is never saved again unseen (review t9f).
+  const shown = { stateIds: (states.data.value?.states ?? []).map((state) => state.id), statusIds: directory.value.statuses.filter((status) => !status.archived).map((status) => status.id) };
   try {
-    const next = await put(statesBody(before, current));
+    const next = await put(statesBody(before, current, shown));
     if (next) draft.value = { ...linkDraftOf(next), teamId: before.teamId, projectId: before.projectId, commentMode: before.commentMode, publicMessages: before.publicMessages, internalNotes: before.internalNotes };
     pushToast({ kind: 'success', message: t('linear.product.toast.statesSaved') });
   } catch (error) {
@@ -117,6 +125,7 @@ async function saveStates(): Promise<void> {
 
 const confirmingUnlink = ref(false);
 async function unlink(): Promise<void> {
+  if (busy.value !== undefined) return;
   busy.value = 'unlink';
   try {
     await api(`/api/products/${productId.value ?? ''}/linear`, { method: 'DELETE' });
@@ -162,7 +171,26 @@ const reload = (): Promise<unknown> => Promise.all([retry(), link.refresh(), tea
       >
         {{ t(unavailable) }}
       </UiNotice>
-      <template v-else-if="teams.data.value">
+      <div
+        v-if="!unavailable && lookupFailure"
+        class="linear-product__failed"
+        data-part="linear-lookup-failed"
+      >
+        <UiState
+          kind="error"
+          compact
+          :title="t('linear.product.lookupFailed')"
+          :code="lookupFailure"
+        />
+        <UiButton
+          variant="secondary"
+          data-part="linear-lookup-retry"
+          @click="retryLookups"
+        >
+          {{ t('linear.product.retry') }}
+        </UiButton>
+      </div>
+      <template v-if="!unavailable && teams.data.value">
         <UiTabs
           :model-value="tab"
           :tabs="tabs"
@@ -248,6 +276,12 @@ const reload = (): Promise<unknown> => Promise.all([retry(), link.refresh(), tea
 .linear-product {
   display: grid;
   gap: var(--space-4);
+}
+
+.linear-product__failed {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
 }
 
 .linear-product__panel {

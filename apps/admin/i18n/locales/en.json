@@ -6361,6 +6361,8 @@
       "revoked": "Linear revoked the access of Tasuke Desk: nothing syncs until an administrator of the organization authorizes it again.",
       "mismatch": "This link is of another Linear workspace: it does not sync until you save the sync again with a team of the connected workspace.",
       "tooLarge": "The Linear workspace has more teams, projects or states than Tasuke Desk can list here.",
+      "lookupFailed": "Linear could not be read",
+      "retry": "Try again",
       "unlinkText": "Unlinking stops creating issues and ends the sync of the existing ones.",
       "unlink": "Unlink the product",
       "unlinkTitle": "Unlink the product",

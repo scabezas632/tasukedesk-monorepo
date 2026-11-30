@@ -28,6 +28,14 @@ describe('LinearSyncTab', () => {
     expect(wrapper.get('[data-part="linear-team-change"]').text()).toContain('las tablas de estados quedan vacías');
   });
 
+  it.each([
+    ['a first link (no saved team)', undefined],
+    ['the saved team', 't1'],
+  ])('does not warn about emptied tables for %s', (_, savedTeamId) => {
+    const wrapper = mountTab({ ...linkDraftOf(null), teamId: 't1' }, savedTeamId);
+    expect(wrapper.find('[data-part="linear-team-change"]').exists()).toBe(false);
+  });
+
   it('asks what a Linear comment becomes in a fieldset with its legend, one radio each, and turns each content switch on its own', async () => {
     const wrapper = mountTab({ ...linkDraftOf(null), teamId: 't1' });
     const radios = wrapper.findAll('[data-part="linear-comment-mode"] input[type="radio"]');
