@@ -43,6 +43,7 @@ import type { TopicDirectory } from './ports/topic.directory.js';
 import { isTriageTicket } from './ticket-access.policy.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
 import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
+import { checkNoteIds, contextToCopy } from './ticket-context-copy.js';
 
 export interface MoveTicketToProductCommand {
   /** An agent of the help desk that owns the ticket, with at least AGENT in its product (ADR-0095 §2), authenticated with a Tasuke access token. */
@@ -159,9 +160,6 @@ export async function copyMessagesInto(
   return Ok({ messages, files, toCopy });
 }
 
-/** ADR-0095 §4: how many internal notes a move carries at most. */
-export const MAX_MOVED_NOTES = 50;
-
 /** A move that loses the race for the same origin reads the winner and answers it: once is enough, a few are allowed. */
 const MAX_ATTEMPTS = 3;
 
@@ -266,9 +264,9 @@ export class MoveTicketToProduct {
     const thread = await messages.findByTicket(origin.id);
     const blocked = await this.blockerOf(origin, move.productId, thread);
     if (blocked !== undefined) return Err(new TicketNotMovableError(blocked));
-    const chosen = thread.filter((message) => move.noteIds.has(message.id));
-    if (chosen.length !== move.noteIds.size || !chosen.every(isAgentNote)) return Err(new InvalidTicketDataError('noteIds')); // never says which one
-    const copied = thread.filter((message) => seenByCustomer(message) || move.noteIds.has(message.id));
+    const context = contextToCopy(thread, move.noteIds);
+    if (context.isErr()) return context;
+    const copied = context.unwrap();
 
     const { intake, topicId } = destination.unwrap();
     const number = TicketNumber.of(intake.prefix, await this.deps.numbers.next(intake.prefix));
@@ -363,11 +361,9 @@ function checkCommand(command: MoveTicketToProductCommand): Result<CheckedMove, 
   const topicId = command.topicId === undefined ? undefined : canonicalUuid(command.topicId);
   if (command.topicId !== undefined && topicId === undefined) return Err(new InvalidTicketDataError('topicId'));
   if (command.reason.trim() === '' || characterCount(command.reason) > MAX_MOVE_REASON) return Err(new InvalidTicketDataError('reason'));
-  const raw = command.noteIds ?? [];
-  if (raw.length > MAX_MOVED_NOTES) return Err(new InvalidTicketDataError('noteIds'));
-  const noteIds = raw.map(canonicalUuid);
-  if (noteIds.some((id) => id === undefined)) return Err(new InvalidTicketDataError('noteIds'));
-  return Ok({ productId, reason: command.reason, topicId, noteIds: new Set(noteIds as string[]) });
+  const noteIds = checkNoteIds(command.noteIds);
+  if (noteIds.isErr()) return noteIds;
+  return Ok({ productId, reason: command.reason, topicId, noteIds: noteIds.unwrap() });
 }
 
 /**
@@ -399,11 +395,5 @@ function lostTheRace(result: Result<unknown, MoveTicketToProductError>, command:
   return (error instanceof TicketAlreadyExistsError && error.reason === 'MOVE') || (error instanceof ConcurrencyError && command.expectedVersion === undefined);
 }
 
-/** What the customer saw of the thread (golden rules 2 and 4): the PUBLIC messages that are not replies, and the replies that left. */
-const seenByCustomer = (message: Message): boolean => message.visibility === MessageVisibility.PUBLIC && (message.deliveryStatus === undefined || message.deliveryStatus === DeliveryStatus.SENT);
-
 /** A public reply that is still leaving: it would leave from a discarded ticket, and its effects would land there (golden rule 4). */
 const isReplyOnItsWay = (message: Message): boolean => message.visibility === MessageVisibility.PUBLIC && (message.deliveryStatus === DeliveryStatus.SCHEDULED || message.deliveryStatus === DeliveryStatus.SENDING);
-
-/** A note the agent may carry: INTERNAL and written by an agent (not a rule's, ADR-0085). */
-const isAgentNote = (message: Message): boolean => message.visibility === MessageVisibility.INTERNAL && message.toSnapshot().author.type === 'AGENT';
