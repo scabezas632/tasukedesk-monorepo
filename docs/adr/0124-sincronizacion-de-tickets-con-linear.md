@@ -1,13 +1,14 @@
 # ADR-0124: Sincronización de tickets con Linear
 
 - Estado: Aceptada (2026-11-26)
-- Implementación: Pendiente (sin construir)
+- Implementación: Completa
 - Decisiones del dueño del producto: 2026-11-26. La sincronización es por producto y a nivel ticket (no solo de
   derivaciones); un comentario de Linear entra como nota interna o como respuesta pública según una opción del
   producto; el texto de Tasuke sale a Linear solo con interruptores por producto apagados por defecto; el issue lleva
   siempre el enlace al ticket; solo los tickets nuevos crean su issue, y los anteriores con una acción manual; solo se sincroniza la creación de los comentarios, no sus ediciones ni borrados; los
   estados se sincronizan en los dos sentidos con una tabla por producto, y las reglas
-  de Tasuke ganan en un conflicto.
+  de Tasuke ganan en un conflicto. 2026-11-30: el ticket que abre un movimiento muestra el issue desvinculado de su
+  ticket de origen (§8).
 - Fecha: 2026-11-26
 - Modifica: [06 Integraciones](../06-integraciones.md) (sección «Linear»), regla de oro 7 de `CLAUDE.md`
 - Modificada por: [ADR-0125](0125-actor-de-integracion.md) (§6: el actor de la integración)
@@ -48,6 +49,9 @@ configuración del producto, siempre detrás de las reglas de Tasuke.
   que los cambios de Tasuke aparecen como hechos por la aplicación). Cada producto elige, por separado, un equipo de
   Linear y, opcionalmente, un proyecto. Un producto sin vínculo no crea issues.
 - El token se guarda cifrado, solo en el servidor, y nunca sale por la API ni por el SDK.
+- Un workspace de Linear se conecta a una sola organización de Tasuke. Conectarlo desde otra organización se rechaza
+  (`LINEAR_WORKSPACE_TAKEN`): Linear entrega una sola vez los webhooks de cada workspace, y Tasuke no podría repartirlos
+  entre dos organizaciones.
 - **Razón:** la conexión es de la organización; el destino depende del producto.
 
 ### 2. Creación del issue
@@ -117,6 +121,9 @@ configuración del producto, siempre detrás de las reglas de Tasuke.
   sincronización con su issue termina: Tasuke deja un último comentario en el issue que avisa que el ticket pasó a otro
   producto, sin nombrarlo, y no cambia el estado del issue. Si el producto destino está vinculado, el ticket crea un
   issue nuevo en su equipo, como un ticket nuevo.
+- En el panel, el ticket que abre el movimiento muestra el issue del ticket de origen como «Issue anterior»
+  (desvinculado), con su identificador y su enlace, sobre su propio issue si lo tiene. Solo lo ve quien puede leer el
+  ticket de origen (decisión del 2026-11-30).
 - Al dividir un ticket, el original conserva su issue; cada ticket nuevo sigue la regla de su producto (punto 2).
 - **Razón:** el issue pertenece al equipo de Linear del producto de origen; seguir sincronizándolo mezclaría el trabajo
   de dos equipos.
@@ -137,5 +144,7 @@ subirse. Redacción aplicada en `CLAUDE.md` el 2026-11-26.
 
 ## Preguntas abiertas
 
-1. Verificar en la documentación de Linear el encabezado y el algoritmo de la firma de los webhooks, y los límites de
-   la API.
+1. ~~Verificar en la documentación de Linear el encabezado y el algoritmo de la firma de los webhooks, y los límites de
+   la API.~~ Resuelta al construir: el encabezado `Linear-Signature` lleva el HMAC-SHA256 en hexadecimal del cuerpo sin
+   procesar, `webhookTimestamp` (firmado) tiene que estar a menos de un minuto de la hora actual, y la API admite 5.000
+   solicitudes por hora por usuario de la aplicación (429 `RATELIMITED` con `Retry-After`).

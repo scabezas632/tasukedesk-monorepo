@@ -1,7 +1,7 @@
 # ADR-0125: Actor de integración
 
 - Estado: Aceptada (2026-11-29)
-- Implementación: Pendiente (sin construir)
+- Implementación: Completa
 - Decisiones del dueño del producto: 2026-11-29. Un actor propio para las integraciones, en lugar de ignorar los cambios
   hechos sin una persona detrás o de dar permisos nuevos al actor `SYSTEM`.
 - Fecha: 2026-11-29
@@ -53,8 +53,9 @@ dejar la nota interna fija que explica un cambio rechazado.
 
 ### 3. Cómo se muestra
 
-- **Decisión:** el historial del ticket, la actividad y la conversación muestran el actor como «Linear» (clave i18n), y
-  la auditoría guarda el tipo y los ids (`integration`, `productId`, `connectionId`), sin nombres.
+- **Decisión:** el historial del ticket, la actividad y la conversación muestran el actor como «Linear» (clave i18n).
+  La auditoría y los eventos guardan el actor como `{ type: 'INTEGRATION', id }`, con el id de la conexión como `id`,
+  sin nombres; el producto queda en el campo de producto de la propia entrada.
 - **Razón:** quien lee el ticket tiene que saber que el cambio vino de Linear y no de una persona de Tasuke.
 
 ### 4. ADR-0124 §6
