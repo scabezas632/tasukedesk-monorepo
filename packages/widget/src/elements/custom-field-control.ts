@@ -3,6 +3,7 @@ import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
 import type { MessageKey } from '../i18n/messages.js';
+import { isSearchable } from './option-search.js';
 
 /**
  * ADR-0118 §10: one custom field as the customer fills it, in «Nueva consulta» and on their request: the same visible label with its mark, control, help and error
@@ -78,6 +79,45 @@ export const customFieldStyles = css`
     font-family: inherit;
     font-size: 1rem;
   }
+  /* A SELECT with more than 10 options: a combobox whose list opens under it. */
+  .search {
+    position: relative;
+  }
+  .search-list {
+    position: absolute;
+    z-index: 1;
+    inset-inline: 0;
+    top: calc(100% + var(--_space-1));
+    max-height: 15rem;
+    overflow-y: auto;
+    margin: 0;
+    padding: var(--_space-1) 0;
+    list-style: none;
+    border: 1px solid var(--_edge);
+    border-radius: var(--_radius-control);
+    background: var(--_surface);
+    color: var(--_ink);
+    box-shadow: var(--_elevation-raised);
+  }
+  .search-list[hidden] {
+    display: none;
+  }
+  .search-list [role='option'] {
+    padding: var(--_space-2) var(--_space-3);
+    cursor: pointer;
+  }
+  .search-list [role='option'].chosen {
+    font-weight: 700;
+  }
+  .search-list [role='option'][aria-selected='true'],
+  .search-list [role='option']:hover {
+    background: color-mix(in srgb, var(--_accent) 14%, var(--_surface));
+  }
+  .search-empty {
+    margin: 0;
+    color: var(--_muted);
+    font-size: 0.8125rem;
+  }
   /* A CHECKBOX field (two radios) and a MULTI_SELECT (a checkbox per option): a group under its legend, written like a label. */
   fieldset.field {
     min-width: 0;
@@ -126,7 +166,8 @@ export interface CustomFieldControl {
 /**
  * One custom field: its visible label with «(obligatorio)» or «(opcional)», its control, its help and its error, the last two tied to the control by
  * `aria-describedby`. A CHECKBOX asks «Sí» or «No», so not answering stays possible; a MULTI_SELECT is a group of checkboxes, one per option, the first with the
- * control's id. Parts: `custom-field`, `custom-field-<key>` and `custom-field-input`.
+ * control's id. A SELECT with more than 10 options is a searchable combobox (`option-search.ts`). Parts: `custom-field`, `custom-field-<key>` and
+ * `custom-field-input`.
  */
 export function renderCustomField(host: { t(key: MessageKey): string }, control: CustomFieldControl): TemplateResult {
   const { field, required, input, error } = control;
@@ -182,8 +223,19 @@ export function renderCustomField(host: { t(key: MessageKey): string }, control:
   }
   const text = typeof input === 'string' ? input : '';
   const onInput = (event: Event) => control.onInput((event.target as HTMLInputElement | HTMLSelectElement).value);
-  const element =
-    field.type === 'SELECT'
+  const element = isSearchable(field)
+    ? html`<tasuke-option-search
+        .inputId=${id}
+        .options=${field.options}
+        .value=${text}
+        .required=${required}
+        .describedBy=${describedBy}
+        .invalid=${error !== undefined}
+        .placeholder=${host.t('customFields.searchOption')}
+        .noResults=${host.t('customFields.noMatchingOption')}
+        .onPick=${(value: string) => control.onInput(value)}
+      ></tasuke-option-search>`
+    : field.type === 'SELECT'
       ? html`<select id=${id} part="custom-field-input" ?required=${required} aria-describedby=${describedBy} aria-invalid=${invalid} .value=${live(text)} @change=${onInput}>
           <option value="" ?selected=${text === ''}>${host.t('customFields.chooseOption')}</option>
           ${field.options.map((option) => html`<option value=${option.value} ?selected=${text === option.value}>${option.label}</option>`)}
