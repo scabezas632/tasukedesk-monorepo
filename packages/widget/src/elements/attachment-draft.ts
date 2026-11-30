@@ -546,6 +546,7 @@ export const attachmentStyles = css`
   }
   /* One row of icon buttons (attach, capture, then record joined to the microphone, then the timer); it wraps only when the panel is very narrow. */
   .attachment-toolbar {
+    container-type: inline-size;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -661,6 +662,26 @@ export const attachmentStyles = css`
   .tool[data-tip='end']:hover .tip,
   .tool[data-tip='end']:focus-visible .tip {
     transform: none;
+  }
+  /* Too narrow for the four buttons in one row (large text on a phone), the toolbar wraps the record group under the other two: «Capturar pantalla» then ends
+     the first row and «Grabar pantalla» starts the second, so their tooltips align like the edge buttons' instead of running past the panel. The width is four
+     buttons, the two gaps and the borders of the record group. */
+  @container (width < calc(4 * 2.75rem + 2 * 0.5rem + 2px)) {
+    .capture[data-tip='center'] .tip {
+      right: 0;
+      left: auto;
+      transform: translateY(2px);
+    }
+    .record-group > .record .tip {
+      left: 0;
+      transform: translateY(2px);
+    }
+    .capture[data-tip='center']:hover .tip,
+    .capture[data-tip='center']:focus-visible .tip,
+    .record-group > .record:hover .tip,
+    .record-group > .record:focus-visible .tip {
+      transform: none;
+    }
   }
   @media (prefers-reduced-motion: reduce) {
     .tip {
