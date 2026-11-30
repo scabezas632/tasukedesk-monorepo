@@ -125,7 +125,17 @@ describe('the requests of a ticket to other products (ADR-0110)', () => {
     expect([...(product?.options ?? [])].map((option) => option.textContent?.trim())).not.toContain('Portal de obras');
     // The only other product is chosen for the agent, with what it receives in so many words.
     expect(product?.value).toBe('ti');
-    expect(open?.querySelector('[data-part="internal-request-scope"]')?.textContent).toContain('TI recibe solo lo que escribes aquí y una referencia a IBU-1042. No se copian mensajes, notas, adjuntos ni datos del cliente. Tú quedas como solicitante.');
+    // ADR-0125 §1: what is copied, and that the customer's address and phone are not shown.
+    expect(open?.querySelector('[data-part="internal-request-scope"]')?.textContent).toContain(
+      'TI recibe la conversación pública de IBU-1042, las notas que marques y sus adjuntos, además de lo que escribes aquí. No se muestran el correo ni el teléfono del cliente. Tú quedas como solicitante.',
+    );
+    // The agent's notes, none checked, with the same warning as a move: a customer message or a reply is never offered.
+    const notes = open?.querySelector('[data-part="move-notes"]');
+    expect(notes?.textContent).toContain('Revisa que no nombren derivaciones ni equipos de este producto.');
+    const boxes = [...(notes?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]') ?? [])];
+    expect(boxes.map((box) => [box.value, box.checked])).toEqual([['m2', false]]);
+    expect(notes?.textContent).toContain('Pedir logs antes de escalar');
+    boxes[0]!.click();
 
     const topic = open?.querySelector<HTMLSelectElement>('#internal-request-topic');
     topic!.value = 'net';
@@ -139,7 +149,7 @@ describe('the requests of a ticket to other products (ADR-0110)', () => {
     open?.querySelector<HTMLButtonElement>('[data-part="submit"]')?.click();
     await flushPromises();
 
-    expect(calls.find((call) => call.method === 'POST')).toEqual({ url: '/api/tickets/tk1/internal-requests', method: 'POST', body: { targetProductId: 'ti', subject: 'VPN caída', description: 'No conecta desde ayer', topicId: 'net' } });
+    expect(calls.find((call) => call.method === 'POST')).toEqual({ url: '/api/tickets/tk1/internal-requests', method: 'POST', body: { targetProductId: 'ti', subject: 'VPN caída', description: 'No conecta desde ayer', topicId: 'net', noteIds: ['m2'] } });
     expect(dialog()).toBeNull();
     expect(toasts.value.at(-1)?.message).toBe('Se abrió la solicitud TI-4.');
     expect(wrapper.emitted('changed')).toHaveLength(1);

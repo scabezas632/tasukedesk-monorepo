@@ -4,6 +4,7 @@ import type { AgentTicketView, InternalRequestTarget, InternalRequestTargetList,
 import type { Lookup } from '../../utils/directory';
 import { canOpenInternalRequest, dependencyStateKey, isOpenDependency } from '../../utils/internal-requests';
 import { waitsOnThisSide } from '../../utils/conversation-tabs';
+import { moveNoteChoices } from '../../utils/ticket-move';
 import { problemCode, problemMessageKey } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
 import UiButton from '../ui/UiButton.vue';
@@ -62,6 +63,8 @@ const targetsStatus = ref<'loading' | 'ready' | 'error'>('loading');
 const openBusy = ref(false);
 const openError = ref<string>();
 let targetsGeneration = 0;
+/** ADR-0125 §1: the agent's notes of this ticket the request may copy, as a move offers them. */
+const notes = computed(() => moveNoteChoices(props.ticket.messages, (id) => props.lookup.agentName(id)));
 async function loadTargets(): Promise<void> {
   const mine = ++targetsGeneration;
   targetsStatus.value = 'loading';
@@ -278,6 +281,7 @@ defineExpose({ openRequest, send });
     :number="ticket.number"
     :targets="targets"
     :status="targetsStatus"
+    :notes="notes"
     :busy="openBusy"
     :error="openError"
     @submit="submitRequest"

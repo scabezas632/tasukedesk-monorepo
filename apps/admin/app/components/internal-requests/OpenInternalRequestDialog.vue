@@ -2,21 +2,24 @@
 import { computed, ref, watch } from 'vue';
 import type { InternalRequestTarget, OpenInternalRequestRequest } from '@tasuke/sdk';
 import { targetTopicChoices } from '../../utils/internal-requests';
+import type { MoveNoteChoice } from '../../utils/ticket-move';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import UiState from '../ui/UiState.vue';
+import NoteCopyChoices from '../tickets/NoteCopyChoices.vue';
 
 /**
  * «Abrir solicitud a otro producto» (ADR-0110 §2): the agent chooses a product that receives internal requests (`targets`, read when the dialog opens), maybe one of its active topics,
- * and writes the subject and the description. It says what the other product receives: only what is written here and a reference to this ticket, never its messages, notes, files or
- * customer data (golden rule 7). It only asks: the parent sends the request, and when the API refuses its code is said here, with what was typed kept.
+ * writes the subject and the description, and checks the internal notes to copy (`notes`, none checked when it opens), with the warning of a move. It says what the other product
+ * receives (ADR-0125 §1): the public conversation of this ticket, the checked notes and their files, and what is written here, never the customer's address or phone. It only
+ * asks: the parent sends the request, and when the API refuses its code is said here, with what was typed kept.
  */
 const props = withDefaults(
-  defineProps<{ open: boolean; number: string; targets: readonly InternalRequestTarget[]; status: 'loading' | 'ready' | 'error'; busy?: boolean; error?: string }>(),
-  { busy: false, error: undefined },
+  defineProps<{ open: boolean; number: string; targets: readonly InternalRequestTarget[]; status: 'loading' | 'ready' | 'error'; notes?: readonly MoveNoteChoice[]; busy?: boolean; error?: string }>(),
+  { notes: () => [], busy: false, error: undefined },
 );
 const emit = defineEmits<{ submit: [request: OpenInternalRequestRequest]; close: []; retry: [] }>();
 const { t } = useI18n();
@@ -25,6 +28,7 @@ const productId = ref('');
 const topicId = ref('');
 const subject = ref('');
 const description = ref('');
+const copied = ref<string[]>([]);
 watch(
   () => props.open,
   (open) => {
@@ -33,6 +37,7 @@ watch(
     topicId.value = '';
     subject.value = '';
     description.value = '';
+    copied.value = [];
   },
   { immediate: true },
 );
@@ -53,11 +58,14 @@ const complete = computed(() => target.value !== undefined && subject.value.trim
 
 function submit(): void {
   if (!complete.value) return;
+  // The notes in the order of the ticket, whatever order they were checked in.
+  const noteIds = props.notes.filter((note) => copied.value.includes(note.id)).map((note) => note.id);
   emit('submit', {
     targetProductId: productId.value,
     subject: subject.value.trim(),
     description: description.value.trim(),
     ...(topicId.value === '' ? {} : { topicId: topicId.value }),
+    ...(noteIds.length === 0 ? {} : { noteIds }),
   });
 }
 </script>
@@ -135,6 +143,10 @@ function submit(): void {
         :maxlength="20000"
         multiline
         required
+      />
+      <NoteCopyChoices
+        v-model="copied"
+        :notes="notes"
       />
       <UiNotice
         v-if="target"
