@@ -124,6 +124,8 @@
     }
   },
   "errors": {
+    "LINEAR_PRODUCT_NOT_LINKED": "The ticket's product is not linked to Linear, or the ticket moved to another product.",
+    "LINEAR_ISSUE_NOT_ALLOWED": "Only someone who works the ticket can create its Linear issue.",
     "LINEAR_LOOKUP_TOO_LARGE": "The Linear workspace has more teams, projects or states than Tasuke Desk can list here.",
     "LINEAR_PRODUCT_LINK_INVALID": "Linear or the product does not recognize something chosen (the team, the project, a state or a Tasuke status). Reload the page and check it.",
     "LINEAR_NOT_CONFIGURED": "This installation has no Linear app configured. Ask whoever runs Tasuke Desk to configure it.",
@@ -6336,6 +6338,16 @@
     }
   },
   "linear": {
+    "ticket": {
+      "title": "Linear",
+      "issue": "Issue",
+      "previousLabel": "Previous issue:",
+        "detached": "(detached)",
+      "opensInLinear": "(opens in Linear)",
+      "create": "Create Linear issue",
+      "created": "Issue created in Linear.",
+      "loadFailed": "The Linear issue of this ticket could not be read."
+    },
     "product": {
       "title": "Linear",
       "description": "Each new ticket of {product} creates an issue in Linear. Statuses and comments sync both ways.",
