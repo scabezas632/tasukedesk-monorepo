@@ -124,7 +124,7 @@ describe('the handlers of Linear webhooks', () => {
   });
 
   describe('LinearIssueChangeHandler (ADR-0124 §6)', () => {
-    const change: LinearIssueChange = { kind: 'ISSUE', action: 'update', issueId: 'i1', teamId: 't1', stateId: 's2', stateType: 'completed', previousStateId: 's1', updatedAt: '2026-11-27T12:00:00.000Z', actor: { kind: 'USER', userId: 'u1' } };
+    const change: LinearIssueChange = { kind: 'ISSUE', action: 'update', issueId: 'i1', teamId: 't1', stateId: 's2', stateType: 'completed', previousStateId: 's1', updatedAt: '2026-11-27T12:00:00.000Z', changedAt: null, actor: { kind: 'USER', userId: 'u1' } };
     let answer: Result<ApplyLinearIssueStateOutcome, ApplyLinearIssueStateError>;
     let commands: ApplyLinearIssueStateCommand[];
     const handler = () =>

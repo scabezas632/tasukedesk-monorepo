@@ -63,8 +63,8 @@ export function linearWebhookDeliveriesContract(make: () => Promise<LinearWebhoo
 
   it.each([
     ['an app revocation', { kind: 'APP_REVOKED' } as const],
-    ['an issue change', { kind: 'ISSUE', action: 'update', issueId: '9a8b7c6d-1a2b-4c3d-8e9f-0a1b2c3d4e5f', teamId: 't1', stateId: 's1', stateType: 'started', previousStateId: null, updatedAt: null, actor: { kind: 'NONE' } } as const],
-    ['an issue change without a state type', { kind: 'ISSUE', action: 'remove', issueId: '9a8b7c6d-1a2b-4c3d-8e9f-0a1b2c3d4e5f', teamId: 't1', stateId: 's1', stateType: null, previousStateId: null, updatedAt: null, actor: { kind: 'NONE' } } as const],
+    ['an issue change', { kind: 'ISSUE', action: 'update', issueId: '9a8b7c6d-1a2b-4c3d-8e9f-0a1b2c3d4e5f', teamId: 't1', stateId: 's1', stateType: 'started', previousStateId: null, updatedAt: null, changedAt: null, actor: { kind: 'NONE' } } as const],
+    ['an issue change without a state type', { kind: 'ISSUE', action: 'remove', issueId: '9a8b7c6d-1a2b-4c3d-8e9f-0a1b2c3d4e5f', teamId: 't1', stateId: 's1', stateType: null, previousStateId: null, updatedAt: null, changedAt: null, actor: { kind: 'NONE' } } as const],
     ['a comment of no issue and no user', { ...COMMENT, issueId: null, userId: null, userEmail: null }],
   ])('keeps %s as it was recorded', async (_, event) => {
     await world.deliveries.record({ deliveryId: DELIVERY, workspaceId: WORKSPACE, receivedAt: RECEIVED, event });

@@ -44,6 +44,7 @@ const BACKLOG = '9c0d1e2f-3a4b-4c5d-8e6f-7a8b9c0d1e05';
 const GRACE = '5c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f';
 const GRACE_EMAIL = 'grace@acme.example.com';
 const UPDATED_AT = '2026-11-29T12:00:00.000Z';
+const CHANGED_AT = '2026-11-29T12:00:00.500Z';
 const ada: LinearAgentActor = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000e1', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] };
 
 const change = (override: Partial<LinearIssueChange> = {}): LinearIssueChange => ({
@@ -55,6 +56,7 @@ const change = (override: Partial<LinearIssueChange> = {}): LinearIssueChange =>
   stateType: 'completed',
   previousStateId: IN_PROGRESS,
   updatedAt: UPDATED_AT,
+  changedAt: CHANGED_AT,
   actor: { kind: 'USER', userId: GRACE },
   ...override,
 });
@@ -167,12 +169,26 @@ describe('ApplyLinearIssueState', () => {
     });
 
     // The `Linear-Delivery` header is not signed and a replay carries a new one: the key is made of signed fields only, which a replay reproduces.
-    it('keys a change Linear sent without its update time by the states it moved between, so a replay under a new delivery does nothing', async () => {
+    it('keys a change Linear sent without its update time by when it happened and the states it moved between, so a replay under a new delivery does nothing', async () => {
       expectOk(await receive(change({ updatedAt: null }), WORKSPACE, 'd-1'));
       tickets.with({ ticketId: TICKET, productId: PRODUCT, statusId: OPEN }); // moved back in Tasuke since
 
       expect(expectOk(await receive(change({ updatedAt: null }), WORKSPACE, 'd-2'))).toEqual({ kind: 'SKIPPED', reason: 'ALREADY_HANDLED' });
       expect(transitions.transitions).toHaveLength(1);
+      expect(changes.all().map((record) => record.key)).toEqual([`${ISSUE}|at:${CHANGED_AT}|from:${IN_PROGRESS}|${DONE}`]);
+    });
+
+    // t8a: the same two states, moved between again later (reopened in Linear and done again), is a new change, not a replay of the first.
+    it('acts on a genuine repeat of the same move when Linear sent no update time, because it happened at another moment', async () => {
+      expectOk(await receive(change({ updatedAt: null, changedAt: '2026-11-29T12:00:00.000Z' }), WORKSPACE, 'd-1'));
+      tickets.with({ ticketId: TICKET, productId: PRODUCT, statusId: OPEN }); // reopened since
+
+      expect(expectOk(await receive(change({ updatedAt: null, changedAt: '2026-11-29T13:00:00.000Z' }), WORKSPACE, 'd-2'))).toEqual({ kind: 'APPLIED', toStatusId: SOLVED, by: 'AGENT' });
+      expect(transitions.transitions).toHaveLength(2);
+    });
+
+    it('keeps the key of a change stored before its moment was read (no update time, no moment): the states it moved between', async () => {
+      expectOk(await receive(change({ updatedAt: null, changedAt: null })));
       expect(changes.all().map((record) => record.key)).toEqual([`${ISSUE}|from:${IN_PROGRESS}|${DONE}`]);
     });
 

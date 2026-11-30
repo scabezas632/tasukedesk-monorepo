@@ -120,7 +120,7 @@ export class ApplyLinearIssueState {
     const { deps } = this;
     const { change } = command;
     if (change.action !== 'update' || change.previousStateId === null || change.previousStateId === change.stateId) return skipped('NOT_A_STATE_CHANGE');
-    const key = linearIssueStateChangeKey(change.issueId, change.updatedAt, change.previousStateId, change.stateId);
+    const key = linearIssueStateChangeKey(change.issueId, change.updatedAt, change.changedAt, change.previousStateId, change.stateId);
     if ((await deps.changes.find(key)).isSome()) return skipped('ALREADY_HANDLED');
 
     const found = await deps.ticketIssues.findByLinearIssue(change.issueId);

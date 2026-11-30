@@ -13,7 +13,7 @@ import { LINEAR_WEBHOOK_RETRY, LinearWebhookTaskHandler } from '../linear-webhoo
 
 const DELIVERY = '3f1e4d2c-6b7a-4c8d-9e0f-1a2b3c4d5e6f';
 const AT = new Date('2026-11-27T12:00:00.000Z');
-const ISSUE: LinearWebhookEvent = { kind: 'ISSUE', action: 'update', issueId: 'i1', teamId: 't1', stateId: 's1', stateType: 'started', previousStateId: null, updatedAt: null, actor: { kind: 'NONE' } };
+const ISSUE: LinearWebhookEvent = { kind: 'ISSUE', action: 'update', issueId: 'i1', teamId: 't1', stateId: 's1', stateType: 'started', previousStateId: null, updatedAt: null, changedAt: null, actor: { kind: 'NONE' } };
 
 /** ADR-0124 §7: the scheduler's handler of `linear.process-webhook`, which runs the work of one accepted delivery after Linear was answered. */
 describe('LinearWebhookTaskHandler', () => {

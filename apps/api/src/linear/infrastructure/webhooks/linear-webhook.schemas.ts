@@ -21,6 +21,8 @@ const envelopeSchema = z.object({
   organizationId: linearId,
   /** Unix milliseconds when Linear sent the delivery: the replay window is checked on it (it is signed, the `Linear-Timestamp` header is not). */
   webhookTimestamp: z.number(),
+  /** When the action took place (signed, the same on Linear's retries of one delivery): only a part of an issue change's key. Text of at most 64 characters, or none. */
+  createdAt: z.string().max(64).optional().catch(undefined),
   /**
    * `type` is free text (`"user"` in Linear's docs); only its letters are compared, in any case. Its name, e-mail and URL are never read. A type that is not
    * text of at most 64 characters (`null`, a number) reads as none, so the actor is UNKNOWN and the delivery is still read: the type only classifies the actor.
@@ -72,6 +74,16 @@ export type LinearWebhookReading =
   | { readonly kind: 'UNHANDLED'; readonly webhookTimestamp: number; readonly workspaceId: string; readonly type: string }
   | { readonly kind: 'UNREADABLE' };
 
+/**
+ * When a change happened, from signed fields only: the payload's `createdAt`, else the delivery's `webhookTimestamp` (an ISO time when it is one). A replay
+ * of the same body reproduces it; a later move between the same two states does not (t8a).
+ */
+function changedAtOf(envelope: z.infer<typeof envelopeSchema>): string {
+  if (envelope.createdAt !== undefined) return envelope.createdAt;
+  const sent = new Date(envelope.webhookTimestamp);
+  return Number.isNaN(sent.getTime()) ? String(envelope.webhookTimestamp) : sent.toISOString();
+}
+
 function eventOf(envelope: z.infer<typeof envelopeSchema>): LinearWebhookEvent | undefined {
   const { type } = envelope;
   if (type === 'OAuthApp') return envelope.action === 'revoked' ? { kind: 'APP_REVOKED' } : undefined;
@@ -91,6 +103,7 @@ function eventOf(envelope: z.infer<typeof envelopeSchema>): LinearWebhookEvent |
       stateType: state?.type ?? null,
       previousStateId: previous?.success === true ? previous.data : null,
       updatedAt: updatedAt ?? null,
+      changedAt: changedAtOf(envelope),
       actor: actorOf(envelope.actor),
     };
   }
@@ -151,6 +164,8 @@ export const linearWebhookEventSchema = z.discriminatedUnion('kind', [
     stateType: z.string().max(64).nullable(),
     previousStateId: linearId.nullable().default(null),
     updatedAt: z.string().max(64).nullable().default(null),
+    /** Stored before the moment of a change was read: none, and the key keeps its earlier form. */
+    changedAt: z.string().max(64).nullable().default(null),
     actor: storedActorSchema.default({ kind: 'NONE' }),
   }),
   z.strictObject({

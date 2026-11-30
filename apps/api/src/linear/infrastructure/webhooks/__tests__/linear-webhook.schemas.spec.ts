@@ -88,6 +88,20 @@ describe('linearWebhookDeliveryOf', () => {
     expect(noState).toMatchObject({ kind: 'DELIVERY', delivery: { event: { kind: 'ISSUE', action: 'remove', stateType: null, previousStateId: null, updatedAt: null } } });
   });
 
+  it("reads when the change happened from the payload's signed `createdAt`, the same on every retry and replay of it", () => {
+    const read = deliveryOf(entity('Issue', issueData, { action: 'update', updatedFrom: { stateId: 'old' } }));
+    expect(read).toMatchObject({ kind: 'DELIVERY', delivery: { event: { kind: 'ISSUE', changedAt: '2026-11-27T12:00:00.000Z' } } });
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['not text', 7],
+    ['text too long to be a time', '2'.repeat(65)],
+  ])('reads when the change happened from the signed `webhookTimestamp` when its `createdAt` is %s', (_, createdAt) => {
+    const read = deliveryOf(entity('Issue', issueData, { action: 'update', updatedFrom: { stateId: 'old' }, createdAt }));
+    expect(read).toMatchObject({ kind: 'DELIVERY', delivery: { event: { kind: 'ISSUE', changedAt: new Date(1_764_244_800_000).toISOString() } } });
+  });
+
   it('reads no previous state for an update that did not change the state, or whose previous state is no id', () => {
     for (const updatedFrom of [{ title: 'Old title' }, { stateId: null }, { stateId: 'not an id!' }, 'nonsense']) {
       const read = deliveryOf(entity('Issue', issueData, { action: 'update', updatedFrom }));
@@ -156,7 +170,7 @@ describe('linearWebhookDeliveryOf', () => {
 describe('linearWebhookEventSchema (what a stored delivery holds)', () => {
   it('reads an issue change stored before the status sync read who changed it as one without a previous state (no migration: nothing to apply)', () => {
     const stored = { kind: 'ISSUE', action: 'update', issueId: ISSUE, teamId: 't1', stateId: 's1', stateType: 'started' };
-    expect(linearWebhookEventSchema.parse(stored)).toEqual({ ...stored, previousStateId: null, updatedAt: null, actor: { kind: 'NONE' } });
+    expect(linearWebhookEventSchema.parse(stored)).toEqual({ ...stored, previousStateId: null, updatedAt: null, changedAt: null, actor: { kind: 'NONE' } });
     expect(linearWebhookEventSchema.safeParse({ ...stored, actor: { kind: 'USER' } }).success).toBe(false);
   });
 

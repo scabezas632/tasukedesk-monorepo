@@ -59,7 +59,7 @@ const ISSUE = '3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
 const IN_PROGRESS = '9c0d1e2f-3a4b-4c5d-8e6f-7a8b9c0d1e02';
 const DONE = '9c0d1e2f-3a4b-4c5d-8e6f-7a8b9c0d1e03';
 const UPDATED_AT = '2026-11-29T12:00:00.000Z';
-const change: LinearIssueChange = { kind: 'ISSUE', action: 'update', issueId: ISSUE, teamId: 'team-1', stateId: DONE, stateType: 'completed', previousStateId: IN_PROGRESS, updatedAt: UPDATED_AT, actor: { kind: 'APP' } };
+const change: LinearIssueChange = { kind: 'ISSUE', action: 'update', issueId: ISSUE, teamId: 'team-1', stateId: DONE, stateType: 'completed', previousStateId: IN_PROGRESS, updatedAt: UPDATED_AT, changedAt: null, actor: { kind: 'APP' } };
 
 /**
  * ADR-0124 §6 on the real replica set, with the real `TransitionTicket` and Mongo stores: the move of the ticket and the record of the change are ONE
@@ -174,7 +174,7 @@ describe('a Linear state change and its record in one transaction (ApplyLinearIs
   });
 
   it('rolls the move back when a concurrent run recorded the same change first: the ticket stays, no event, the winner kept', async () => {
-    const key = linearIssueStateChangeKey(ISSUE, UPDATED_AT, IN_PROGRESS, DONE);
+    const key = linearIssueStateChangeKey(ISSUE, UPDATED_AT, null, IN_PROGRESS, DONE);
     expectOk(await changes.record({ key, ticketId, linearIssueId: ISSUE, linearStateId: DONE, outcome: 'APPLIED', recordedAt: new Date('2026-11-29T12:00:04.000Z') }));
     changes.find = () => Promise.resolve(None); // this run read before the winner's record landed (a race the unique index settles)
     const before = await stored();

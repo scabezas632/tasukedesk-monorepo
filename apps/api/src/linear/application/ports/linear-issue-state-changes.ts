@@ -12,12 +12,14 @@ export type LinearIssueStateChangeOutcome = 'APPLIED' | 'REFUSED' | 'AUTHOR_UNMA
 
 /**
  * The key of one change of an issue's state, from signed fields of the delivery only (the `Linear-Delivery` header is not signed, and a replay or a retry
- * carries a new one): the issue, the moment Linear says it was updated, and the new state. When Linear sent no update time, the state it moved FROM takes
- * its place, so a replay still finds the record; the cost is that the same move between the same two states of that issue is acted on once per retention
- * window, which never acts twice on one change.
+ * carries a new one): the issue, the moment Linear says it was updated, and the new state. When Linear sent no update time, the moment the change happened
+ * (`changedAt`, signed) and the state it moved FROM take its place: a replay still finds the record, and a later move between the same two states is a new
+ * change (t8a). A change stored before its moment was read keys by the states alone, as it did then.
  */
-export const linearIssueStateChangeKey = (issueId: string, updatedAt: string | null, previousStateId: string | null, stateId: string): string =>
-  `${issueId}|${updatedAt ?? `from:${previousStateId ?? ''}`}|${stateId}`;
+export const linearIssueStateChangeKey = (issueId: string, updatedAt: string | null, changedAt: string | null, previousStateId: string, stateId: string): string => {
+  if (updatedAt !== null) return `${issueId}|${updatedAt}|${stateId}`;
+  return changedAt === null ? `${issueId}|from:${previousStateId}|${stateId}` : `${issueId}|at:${changedAt}|from:${previousStateId}|${stateId}`;
+};
 
 /** One change acted on, by its key: ids and the outcome only, never who made it. */
 export interface LinearIssueStateChangeRecord {
