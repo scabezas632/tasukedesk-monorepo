@@ -832,6 +832,32 @@ describe('the other open tickets of the customer of a ticket (ADR-0041)', () => 
   });
 });
 
+describe('the participants of a ticket (ADR-0127)', () => {
+  it('reads them through the API and answers them as they are, never cached', async () => {
+    const body = { count: 2, participants: [{ address: 'bob@acme.example.com', contactId: CONTACT, displayName: 'Bob' }, { address: 'carol@supplier.example.org' }] };
+    api.stub('GET', `/v1/tickets/${TICKET}/participants`, { status: 200, body });
+    const response = await send(jar, `/api/tickets/${TICKET}/participants`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(body);
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    expect(callTo('GET', `/v1/tickets/${TICKET}/participants`)?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it('keeps a count-only answer without participants', async () => {
+    api.stub('GET', `/v1/tickets/${TICKET}/participants`, { status: 200, body: { count: 3 } });
+    expect(await (await send(jar, `/api/tickets/${TICKET}/participants`)).json()).toEqual({ count: 3 });
+  });
+
+  it('refuses a ticket that is not an id without asking the API, and forwards the refusal of the API with its code', async () => {
+    expect((await send(jar, '/api/tickets/jane/participants')).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+    api.stub('GET', `/v1/tickets/${TICKET}/participants`, { status: 404, code: 'TICKET_NOT_FOUND' });
+    const response = await send(jar, `/api/tickets/${TICKET}/participants`);
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ data: { code: 'TICKET_NOT_FOUND' } });
+  });
+});
+
 describe('a domain that needs percent-encoding in the address (the SDK encodes it once, not twice)', () => {
   it('reaches the API as the domain the agent typed, not with its escapes escaped again', async () => {
     const apiPath = `/v1/companies/${COMPANY}/domains/m%C3%BCnchen.example.com`;
@@ -1199,6 +1225,7 @@ describe('without a session', () => {
     ['DELETE', `/api/companies/${COMPANY}/domains/acme.test`],
     ['PUT', `/api/tickets/${TICKET}/customer-company`],
     ['GET', `/api/tickets/${TICKET}/customer-open-tickets`],
+    ['GET', `/api/tickets/${TICKET}/participants`],
     ['POST', `/api/products/${PRODUCT}/topics`],
     ['PUT', `/api/topics/${TOPIC}/parent`],
     ['POST', `/api/topics/${TOPIC}/restore`],

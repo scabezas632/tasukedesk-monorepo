@@ -384,3 +384,40 @@ describe('the reply composer (ADR-0008)', () => {
     });
   });
 });
+
+// ADR-0127 §2: who the reply goes to, between the composer's title and the editor, as a mail client says it; the editor refers to it.
+describe('the recipients of the reply', () => {
+  const copies = [{ address: 'bob@acme.example.com', contactId: 'ct2', displayName: 'Bob Stone' }, { address: 'carol@supplier.example.org' }, { address: 'it@acme.example.com' }, { address: 'boss@acme.example.com' }, { address: 'ops@acme.example.com' }];
+
+  it('says «Para» the contact and «Cc» the first three by name or address, and how many more', async () => {
+    const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1', contactName: 'Jane Customer', copies } });
+    await flushPromises();
+    const recipients = wrapper.get('[data-part="reply-recipients"]');
+    expect(recipients.element.tagName).toBe('DL');
+    expect(recipients.findAll('dt').map((term) => term.text())).toEqual(['Para', 'Cc']);
+    expect(recipients.get('[data-part="reply-to"]').text()).toBe('Jane Customer');
+    expect(recipients.get('[data-part="reply-cc"]').text()).toBe('Bob Stone, carol@supplier.example.org, it@acme.example.com y 2 más');
+  });
+
+  it('sits between the title and the editor, is referred to by the editor and is no live region', async () => {
+    const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1', contactName: 'Jane Customer', copies: copies.slice(0, 2) }, attachTo: document.body });
+    await flushPromises();
+    const recipients = wrapper.get('[data-part="reply-recipients"]');
+    const head = wrapper.get('[data-part="reply-head"]').element;
+    const frame = wrapper.get('[data-part="rich-frame"]').element;
+    expect(head.compareDocumentPosition(recipients.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(recipients.element.compareDocumentPosition(frame) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(recipients.get('[data-part="reply-cc"]').text()).toBe('Bob Stone, carol@supplier.example.org');
+    expect(fieldOf(wrapper).attributes('aria-describedby')?.split(' ')).toContain(recipients.attributes('id'));
+    expect(recipients.attributes('role')).toBeUndefined();
+    expect(recipients.attributes('aria-live')).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('says nothing of recipients when nobody is in copy', async () => {
+    const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1', contactName: 'Jane Customer', copies: [] } });
+    await flushPromises();
+    expect(wrapper.find('[data-part="reply-recipients"]').exists()).toBe(false);
+    expect(fieldOf(wrapper).attributes('aria-describedby')).not.toMatch(/recipients/);
+  });
+});

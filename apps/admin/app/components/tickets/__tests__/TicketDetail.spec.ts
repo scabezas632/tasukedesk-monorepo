@@ -46,6 +46,8 @@ let changedOnServer: Record<string, Parameters<typeof ticket>[0]> = {};
 /** ADR-0110: the requests of a ticket to other products, and where an INTERNAL ticket came from, as the fake API answers them. */
 let dependencies: unknown[] = [];
 let origin: unknown = null;
+/** ADR-0127: who the tickets' replies go in copy to, as the API answers it (none by default). */
+let participantsOnServer: unknown = { count: 0, participants: [] };
 /** When set, a change of status without the confirmation is refused for these open dependencies (ADR-0110 §3). */
 let openOnServer: unknown[] | undefined;
 
@@ -73,6 +75,7 @@ function installApi(): void {
   dependencies = [];
   origin = null;
   openOnServer = undefined;
+  participantsOnServer = { count: 0, participants: [] };
   const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }), tk3: ticket({ id: 'tk3', number: 'IBU-3', escalationAccess: true }), tk5: ticket({ id: 'tk5', number: 'IBU-5', productAccess: true, assigneeId: 'a2' }), tk6: ticket({ id: 'tk6', number: 'IBU-6', assigneeAccess: true, assigneeId: 'a1' }), tk4: ticket({ id: 'tk4', number: 'IBU-4', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'c1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'UNKNOWN_RECIPIENT' } } }), tk7: ticket({ id: 'tk7', number: 'IBU-7', messages: [...ticket().messages, scheduledReply] }), tk8: ticket({ id: 'tk8', number: 'IBU-8', reviewAutomationRules: true }), tk9: ticket({ id: 'tk9', number: 'IBU-9', productAccess: true, statusCategory: 'CLOSED', tagIds: ['tg-churn'] }), tk0: ticket({ id: 'tk0', number: 'IBU-10', mailboxReadOnly: true }), tkLive: ticket({ id: 'tkLive', number: 'IBU-11' }) };
   const api = vi.fn((url: string, options?: { method?: string; body?: unknown; query?: unknown }) => {
     calls.push({ url, method: options?.method ?? 'GET', ...(options?.body === undefined ? {} : { body: options.body }), ...(options?.query === undefined ? {} : { query: options.query }) });
@@ -93,6 +96,7 @@ function installApi(): void {
     if (url === '/api/products/p/custom-fields') return Promise.resolve(fieldCatalog);
     if (/^\/api\/tickets\/\w+\/custom-fields$/.test(url) && failing.customFields !== undefined) return Promise.reject(failing.customFields);
     if (/^\/api\/tickets\/\w+\/custom-fields$/.test(url)) return Promise.resolve({ customFields: [] });
+    if (url.endsWith('/participants')) return participantsOnServer instanceof Error ? Promise.reject(participantsOnServer) : Promise.resolve(participantsOnServer);
     if (url.endsWith('/dependencies')) return Promise.resolve({ items: dependencies });
     if (url.endsWith('/dependency-origin')) return Promise.resolve({ origin });
     if (url === '/api/internal-request-targets') return Promise.resolve({ items: [] });
@@ -205,6 +209,27 @@ describe('the open ticket when another one is opened in the same place (j, k, a 
     await flushPromises();
     expect(wrapper.find('input:not([type="file"])').exists()).toBe(false); // the file pickers of the composers stay
     wrapper.unmount();
+  });
+});
+
+// ADR-0127 §4: the participants are read with the detail, and shown in the header and in the reply composer.
+describe('the people in copy of the ticket', () => {
+  it('reads them with the detail and shows them under «Contacto» and between the title and the editor of the reply', async () => {
+    participantsOnServer = { count: 1, participants: [{ address: 'bob@acme.example.com', contactId: 'ct2', displayName: 'Bob Stone' }] };
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    expect(calls.some((call) => call.url === '/api/tickets/tk1/participants' && call.method === 'GET')).toBe(true);
+    expect(wrapper.get('[data-part="in-copy"]').text()).toContain('Bob Stone');
+    expect(wrapper.get('[data-part="reply-recipients"] [data-part="reply-cc"]').text()).toBe('Bob Stone');
+    expect(wrapper.get('[data-part="reply-recipients"] [data-part="reply-to"]').text()).toBe('Jane Customer');
+  });
+
+  it('shows no row and no recipients when the read fails: the ticket works without it', async () => {
+    participantsOnServer = new Error('down');
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    expect(wrapper.find('[data-part="in-copy"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="reply-recipients"]').exists()).toBe(false);
   });
 });
 

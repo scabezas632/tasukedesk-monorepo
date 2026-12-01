@@ -383,3 +383,56 @@ describe('the tickets this one is linked to', () => {
     expect(header().find('[data-part="ticket-links"]').exists()).toBe(false);
   });
 });
+
+// ADR-0127 §1, §3: who every reply goes in copy to, under «Contacto»; the addresses only when the API sent them (the owner help desk).
+describe('the people in copy', () => {
+  const person = (n: number) => ({ address: `person${n}@acme.example.com` });
+  const helpDesk = { count: 5, participants: [{ address: 'bob@acme.example.com', contactId: 'ct2', displayName: 'Bob Stone' }, person(2), person(3), person(4), person(5)] };
+
+  it('shows no row while they are unknown or when there are none', () => {
+    expect(header().find('[data-part="in-copy"]').exists()).toBe(false);
+    expect(header({}, { participants: { count: 0, participants: [] } }).find('[data-part="in-copy"]').exists()).toBe(false);
+    expect(header({}, { participants: { count: 0 } }).find('[data-part="in-copy"]').exists()).toBe(false);
+  });
+
+  it('lists the first three under «En copia», one per line, a contact by name linked to their page with the address beside it', () => {
+    const row = header({}, { participants: helpDesk }).get('[data-part="in-copy"]');
+    expect(row.get('dt').text()).toBe(es.tickets.detail.inCopy);
+    const lines = row.findAll('[data-part="in-copy-person"]');
+    expect(lines.map((line) => line.text())).toEqual(['Bob Stone bob@acme.example.com', 'person2@acme.example.com', 'person3@acme.example.com']);
+    const link = lines[0]?.get('[data-part="in-copy-contact"]');
+    expect(link?.attributes('href')).toBe('/contacts/ct2');
+    expect(link?.attributes('aria-label')).toBe(es.tickets.detail.openContactOf.replace('{name}', 'Bob Stone'));
+    expect(lines[1]?.find('a').exists()).toBe(false);
+  });
+
+  it('unfolds the rest in the same list and folds it back, saying so to a screen reader', async () => {
+    const row = header({}, { participants: helpDesk }).get('[data-part="in-copy"]');
+    const toggle = row.get('[data-part="in-copy-toggle"]');
+    const list = row.get('[data-part="in-copy-list"]');
+    expect(toggle.text()).toBe(es.tickets.detail.inCopyMore.replace('{count}', '2'));
+    expect(toggle.attributes('aria-expanded')).toBe('false');
+    expect(toggle.attributes('aria-controls')).toBe(list.attributes('id'));
+    await toggle.trigger('click');
+    expect(row.findAll('[data-part="in-copy-person"]')).toHaveLength(5);
+    expect(toggle.attributes('aria-expanded')).toBe('true');
+    expect(toggle.text()).toBe(es.tickets.detail.inCopyLess);
+    await toggle.trigger('click');
+    expect(row.findAll('[data-part="in-copy-person"]')).toHaveLength(3);
+  });
+
+  it('offers no toggle for three people or fewer', () => {
+    const row = header({}, { participants: { count: 2, participants: [person(1), person(2)] } }).get('[data-part="in-copy"]');
+    expect(row.findAll('[data-part="in-copy-person"]')).toHaveLength(2);
+    expect(row.find('[data-part="in-copy-toggle"]').exists()).toBe(false);
+  });
+
+  it('gives anyone else how many, and why without names, and no address or list at all', () => {
+    const row = header({}, { participants: { count: 3 } }).get('[data-part="in-copy"]');
+    expect(row.get('[data-part="in-copy-count"]').text()).toBe('3 personas');
+    expect(row.get('[data-part="in-copy-hidden"]').text()).toBe(es.tickets.detail.inCopyHidden);
+    expect(row.find('[data-part="in-copy-list"]').exists()).toBe(false);
+    expect(row.text()).not.toContain('@');
+    expect(header({}, { participants: { count: 1 } }).get('[data-part="in-copy-count"]').text()).toBe('1 persona');
+  });
+});

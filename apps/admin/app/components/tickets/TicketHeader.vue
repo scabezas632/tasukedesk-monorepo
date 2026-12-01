@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef } from 'vue';
+import { computed, nextTick, ref, useId, useTemplateRef } from 'vue';
 import { slaBadge } from '../../utils/sla-badge';
 import { productZoneTime } from '../../utils/sla-zone';
-import type { AgentTicketView } from '@tasuke/sdk';
+import type { AgentTicketView, TicketParticipants } from '@tasuke/sdk';
 import { cellText } from '../../utils/directory';
 import { problemMessageKey } from '../../utils/problem';
 import type { Lookup } from '../../utils/directory';
@@ -23,10 +23,12 @@ import { SOURCE_ICONS } from '../../utils/ticket-source';
  * and who it is about. The SLA badge (ADR-0058 §4) sits on the line of the number, a target met included. The facts of the ticket (topic, team, priority, assignee, status) are given to it
  * in its default slot (`TicketFields`), under the customer, so each is shown once and changed in place.
  * The subject can be rewritten by the owner team (`canEdit`); it is internal, the customer never sees it.
+ * `participants` (ADR-0127 §1, §3): who every reply goes in copy to, as the API answered it; the «En copia» row shows them under «Contacto» (the addresses only when the API sent them, which
+ * it does for the owner help desk; anyone else reads how many). No row while they are unknown or there are none.
  */
 const props = withDefaults(
-  defineProps<{ ticket: AgentTicketView; lookup: Lookup; now: number; canEdit: boolean; saving: boolean; canLinkCompany?: boolean; productZone?: string | undefined }>(),
-  { canLinkCompany: false, productZone: undefined },
+  defineProps<{ ticket: AgentTicketView; lookup: Lookup; now: number; canEdit: boolean; saving: boolean; canLinkCompany?: boolean; productZone?: string | undefined; participants?: TicketParticipants | undefined }>(),
+  { canLinkCompany: false, productZone: undefined, participants: undefined },
 );
 const emit = defineEmits<{ 'change-subject': [subject: string | null]; 'link-company': [] }>();
 const { t, te, locale } = useI18n();
@@ -97,6 +99,14 @@ function settle(code?: string): void {
   if (code === undefined) void close();
   else failure.value = code;
 }
+
+/** ADR-0127 §1: the first people in copy are in sight; the rest unfold in the same list (at most 50 lines, so never a dialog). */
+const COPIES_IN_SIGHT = 3;
+const copiesId = useId();
+const copiesOpen = ref(false);
+const copies = computed(() => props.participants?.participants);
+const shownCopies = computed(() => (copies.value === undefined ? [] : copiesOpen.value ? copies.value : copies.value.slice(0, COPIES_IN_SIGHT)));
+const foldedCopies = computed(() => Math.max(0, (copies.value?.length ?? 0) - COPIES_IN_SIGHT));
 
 defineExpose({ settle });
 </script>
@@ -259,6 +269,52 @@ defineExpose({ settle });
             >
               {{ t(ticket.contact.companyId == null ? 'tickets.detail.linkCompany' : 'tickets.detail.changeCompany') }}
             </UiButton>
+          </dd>
+        </div>
+        <div
+          v-if="participants !== undefined && participants.count > 0"
+          data-part="in-copy"
+        >
+          <dt>{{ t('tickets.detail.inCopy') }}</dt>
+          <dd v-if="copies !== undefined">
+            <ul
+              :id="copiesId"
+              class="head__copies"
+              data-part="in-copy-list"
+            >
+              <li
+                v-for="copy in shownCopies"
+                :key="copy.address"
+                data-part="in-copy-person"
+              >
+                <template v-if="copy.contactId !== undefined && copy.displayName !== undefined">
+                  <NuxtLink
+                    class="head__contact-link"
+                    data-part="in-copy-contact"
+                    :to="`/contacts/${copy.contactId}`"
+                    :aria-label="t('tickets.detail.openContactOf', { name: copy.displayName })"
+                  >{{ copy.displayName }}</NuxtLink>{{ ' ' }}<span class="head__address">{{ copy.address }}</span>
+                </template>
+                <template v-else>{{ copy.address }}</template>
+              </li>
+            </ul>
+            <UiButton
+              v-if="foldedCopies > 0"
+              variant="link"
+              data-part="in-copy-toggle"
+              :aria-expanded="copiesOpen ? 'true' : 'false'"
+              :aria-controls="copiesId"
+              @click="copiesOpen = !copiesOpen"
+            >
+              {{ copiesOpen ? t('tickets.detail.inCopyLess') : t('tickets.detail.inCopyMore', { count: foldedCopies }) }}
+            </UiButton>
+          </dd>
+          <dd v-else>
+            <span data-part="in-copy-count">{{ t('tickets.detail.inCopyCount', { count: participants.count }, participants.count) }}</span>
+            <span
+              class="head__copies-note"
+              data-part="in-copy-hidden"
+            >{{ t('tickets.detail.inCopyHidden') }}</span>
           </dd>
         </div>
       </dl>
@@ -444,6 +500,34 @@ defineExpose({ settle });
 .head__contact dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+.head__contact > div + div {
+  margin-block-start: var(--space-2);
+}
+
+/* ADR-0127 §1: one person per line; a long address breaks instead of being cut, the pane is narrow. */
+.head__copies {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.head__copies li {
+  overflow-wrap: anywhere;
+}
+
+.head__address {
+  color: var(--color-ink-muted);
+}
+
+/* Why the count comes without names, so it does not read as missing data. */
+.head__copies-note {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--color-ink-muted);
 }
 
 .head__history {
