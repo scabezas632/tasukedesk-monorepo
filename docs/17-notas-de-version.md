@@ -12,6 +12,122 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.15.0 — 2026-12-01
+
+Publicada desde la etiqueta `v0.15.0` (commit `PENDIENTE`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
+Una solicitud interna a otro producto lleva el contexto del ticket de origen: la conversación pública, las notas
+internas que el agente marca y sus adjuntos. El ticket de origen cambia de estado según de quién es el turno, con las
+solicitudes internas y con las derivaciones, y suma el estado «Información solicitada» cuando el otro lado espera a la
+mesa de ayuda. El detalle del ticket muestra las personas «En copia» de un ticket de correo, y el compositor dice a quién
+le llega la respuesta. Una migración por organización, un cambio aceptado en `/v1`, sin variables nuevas ni cambios en el
+chart; en Kubernetes se actualiza sin que convivan las dos versiones.
+
+### Qué trae
+
+- **Contexto copiado en las solicitudes internas**
+  ([ADR-0125](adr/0125-contexto-y-estado-en-las-solicitudes-internas.md) §1):
+  - al abrir una solicitud a otro producto se copian al ticket nuevo la conversación pública del origen (los mensajes
+    del cliente y las respuestas que ya salieron), las notas internas que el agente marca (hasta 50; sin marcar, ninguna)
+    y sus adjuntos. Los campos personalizados se heredan como al mover; las etiquetas no se copian;
+  - cada copia se muestra como «copiado de» el ticket de origen. Una copia no es un mensaje nuevo: no envía nada, no
+    fija la primera respuesta del SLA, no dispara automatizaciones ni avisos y no llega a Slack, al correo, a Linear ni a
+    otra integración;
+  - en el ticket nuevo, una copia escrita por el cliente muestra su nombre, nunca su correo ni su teléfono. El contacto
+    del cliente no pasa a ser contacto del ticket nuevo;
+  - el diálogo «Abrir solicitud a otro producto» dice qué se copia y ofrece la lista de notas para marcar, con la misma
+    advertencia del diálogo de mover: revisar que no nombren derivaciones ni equipos de este producto;
+  - **API:** `POST /v1/tickets/{id}/internal-requests` acepta `noteIds` opcional; un id que no es
+    una nota interna de un agente del ticket de origen responde 422 `VALIDATION_FAILED`. Los mensajes de la vista del
+    ticket suman `authorName` en una copia.
+- **Estado por turnos con otros equipos y productos**
+  ([ADR-0125](adr/0125-contexto-y-estado-en-las-solicitudes-internas.md) §2 a §5):
+  - las solicitudes internas abiertas cuentan como derivaciones abiertas: al abrirse la primera, el ticket de origen
+    pasa a «En revisión interna»; al cerrarse la última, a «Pendiente de comunicar» si alguna se resolvió, o a «En
+    progreso» si todas se devolvieron o descartaron;
+  - **«Información solicitada»:** cuando una derivación pide información a la mesa de ayuda, o el ticket del otro
+    producto espera la respuesta del solicitante, el ticket de origen pasa de «En revisión interna» a «Información
+    solicitada», y vuelve cuando la mesa de ayuda responde. Pedir información en una derivación ya no deja el ticket
+    quieto;
+  - son movimientos del sistema, solo desde el estado que puso el sistema: si un agente movió el ticket mientras tanto,
+    no se mueve, y nunca va a una categoría `SOLVED`;
+  - «Información solicitada» es un estado nuevo de cada producto, de categoría `OPEN` (el reloj del SLA corre y el
+    cliente ve «En curso»), con el cuarto rol de sincronización `INFORMATION_REQUESTED`. No se archiva; la bandeja
+    filtra por él;
+  - **API:** el rol de sincronización suma `INFORMATION_REQUESTED` en el catálogo de estados, en los filtros de
+    `GET /v1/tickets` y `GET /v1/tickets/status-counts` y en `POST /v1/tickets/search`.
+- **Participantes «En copia» en el detalle del ticket**
+  ([ADR-0127](adr/0127-participantes-en-copia-en-el-detalle-del-ticket.md)):
+  - el encabezado de un ticket de correo muestra, debajo de «Contacto», la fila «En copia» con las personas que recibían
+    el hilo en `To` y `Cc`, en orden de llegada: las 3 primeras y «Ver N más» para el resto. Un ticket sin participantes
+    no muestra la fila;
+  - el compositor de respuestas al cliente muestra «Para» con el contacto y «Cc» con los participantes, antes de
+    escribir. Solo informa: el agente sigue sin agregar ni quitar destinatarios;
+  - solo los miembros de la mesa de ayuda dueña del producto ven las direcciones y los nombres; los demás lectores ven
+    la cantidad («3 personas») con la aclaración «Solo la mesa de ayuda del producto ve quiénes son.»;
+  - **API:** la ruta nueva `GET /v1/tickets/{id}/participants` (`Cache-Control: no-store`) devuelve
+    `{ count, participants }` a la mesa de ayuda y solo `{ count }` al resto. La vista del ticket no cambia.
+
+### Cambios que rompen
+
+- **Cambio aceptado en `/v1`**, listado en `.github/oasdiff/accepted-breaks-v0.14.0.txt` (ADR-0016). Un cliente tiene
+  que tolerar valores que no conoce:
+  - **El rol de sincronización `INFORMATION_REQUESTED`**
+    ([ADR-0125](adr/0125-contexto-y-estado-en-las-solicitudes-internas.md), aceptado el 2026-12-01) puede llegar en
+    `syncRole` de los estados de `GET /v1/products/{productId}/statuses`.
+- **Las derivaciones mueven el estado del ticket** al pedir información y al responderla (ver «Qué trae»). Una
+  automatización o un filtro que dependía de que el ticket quedara quieto tiene que revisarse.
+- **Despliegue sin convivencia de versiones:** ver «Actualizar desde 0.14.0».
+
+### Actualizar desde 0.14.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin variables nuevas ni cambios en el
+chart. Respaldar antes.
+
+- **Una migración,** hacia adelante e idempotente, en cada base de organización:
+  - `2026-11-30-001-information-requested-status` agrega a cada catálogo de estados el estado «Información solicitada»
+    (categoría `OPEN`, rol `INFORMATION_REQUESTED`) al final de la lista. Si ya hay un estado activo con ese nombre, usa
+    «Información solicitada (sistema)». No publica versiones nuevas del flujo ni reescribe tickets ni estados pasados.
+    Deja en cada organización la tarea `products.finish-information-requested-rollout`, una hora después, que agrega el
+    estado a un catálogo creado mientras tanto sin él.
+
+  Con `MIGRATIONS_AUTO_RUN=true` (lo predeterminado) la API la aplica al arrancar; con `false`, correr `migrate`
+  primero.
+- **Flujos:** un ticket con una versión del flujo anterior no tiene aristas desde «Información solicitada»; sale de él
+  con los movimientos del sistema. Para sacarlo a mano, el administrador del producto publica una versión nueva del
+  flujo con esas aristas (los productos nuevos las traen sembradas).
+- **Lo que ya esperaba:** una derivación o solicitud que ya esperaba a la mesa de ayuda al actualizar no mueve el ticket
+  hasta su próximo cambio.
+- **Kubernetes: actualizar la API sin que convivan las dos versiones,** con los pasos de
+  [«Actualizar desde 0.8.2»](#actualizar-desde-082): escalar la API a cero
+  (`kubectl scale deployment -n tasuke -l app.kubernetes.io/component=api --replicas=0`) y luego `helm upgrade` con
+  `--set api.strategy.type=Recreate --set api.strategy.rollingUpdate=null`. Una réplica de 0.14.0 no conoce el rol
+  `INFORMATION_REQUESTED` de los catálogos migrados ni la tarea `products.finish-information-requested-rollout`. Después,
+  comprobar que `tasuke_outbox_failed_events` y `tasuke_scheduler_failed_tasks` no subieron.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.15.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). El widget no cambia en esta versión.
+- **Desde 0.13.0 o antes:** vale además lo de [«Actualizar desde 0.13.0»](#actualizar-desde-0130).
+- **Volver a 0.14.0:** por la migración, 0.14.0 se niega a arrancar (`MigrationDowngradeError`); lo indicado es
+  restaurar el respaldo. No usar `MIGRATIONS_ALLOW_DOWNGRADE=true`: 0.14.0 no conoce el rol `INFORMATION_REQUESTED`.
+
+### Limitaciones conocidas (0.15.0)
+
+- El agente no puede agregar ni quitar participantes «En copia» desde el panel, y los participantes no se envían a
+  Slack, Linear ni a los asistentes de IA.
+- Las etiquetas del ticket de origen no se copian a la solicitud interna.
+- Siguen las [limitaciones de 0.14.0](#limitaciones-conocidas-0140), salvo la de ADR-0125, que ya está construido.
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.15.0` (`PENDIENTE`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.15.0` (`PENDIENTE`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.15.0` (`PENDIENTE`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.15.0` |
+
 ## 0.14.0 — 2026-11-30
 
 Publicada desde la etiqueta `v0.14.0` (commit `883c01fa`). Las referencias de las imágenes y del chart están en
