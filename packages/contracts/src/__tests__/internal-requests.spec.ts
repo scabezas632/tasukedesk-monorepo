@@ -120,8 +120,8 @@ describe('the dependencies of a ticket and the conversation with the other produ
     interlocutor: { agentId: AGENT, displayName: 'Ada Lovelace' },
     canReply: true,
     messages: [
-      { id: MESSAGE, author: { kind: 'REQUESTER', agentId: AGENT, displayName: 'Ada Lovelace' }, body: 'The VPN is down', bodyFormat: 'PLAIN', createdAt: '2026-11-13T12:00:00.000Z' },
-      { id: CHILD, author: { kind: 'PRODUCT', agentId: null, displayName: '' }, body: 'Which office?', bodyFormat: 'MARKDOWN', createdAt: '2026-11-13T12:05:00.000Z' },
+      { id: MESSAGE, author: { kind: 'REQUESTER', agentId: AGENT, displayName: 'Ada Lovelace' }, body: 'The VPN is down', bodyFormat: 'PLAIN', createdAt: '2026-11-13T12:00:00.000Z', attachments: [] },
+      { id: CHILD, author: { kind: 'PRODUCT', agentId: null, displayName: '' }, body: 'Which office?', bodyFormat: 'MARKDOWN', createdAt: '2026-11-13T12:05:00.000Z', attachments: [] },
     ],
     earlierMessagesOmitted: false,
   };
