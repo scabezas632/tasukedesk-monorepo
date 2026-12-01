@@ -14,13 +14,15 @@ interface CustomerRoute {
   readonly methods: readonly string[];
 }
 
-/** The customer routes of ADR-0044: open a ticket, my tickets, read a ticket, write in it, download its files, upload a file, the customer topics or a group's aliases, and the widget's appearance. */
+/** The customer routes of ADR-0044: open a ticket, my tickets, read a ticket, write in it, download its files, upload a file, the customer topics or a group's aliases, the customer's form, and the widget's appearance. */
 export const CUSTOMER_ROUTES: readonly CustomerRoute[] = [
   { path: /^\/v1\/tickets\/?$/, methods: ['POST'] },
   { path: /^\/v1\/me\/tickets\/?$/, methods: ['GET'] },
   { path: /^\/v1\/me\/topics\/?$/, methods: ['GET'] },
   // ADR-0116 §9: the aliases a group's widget offers, with the topics under each.
   { path: /^\/v1\/me\/aliases\/?$/, methods: ['GET'] },
+  // ADR-0118 §10: the custom fields of the customer's form (a group's widget names its alias in the query string).
+  { path: /^\/v1\/me\/form\/?$/, methods: ['GET'] },
   { path: /^\/v1\/tickets\/[^/]+\/?$/, methods: ['GET'] },
   { path: /^\/v1\/tickets\/[^/]+\/messages\/?$/, methods: ['POST'] },
   // A file of the conversation, downloaded by the widget with the customer's token (ADR-0049 §4) and shown inline when it is an image (ADR-0087 §8).

@@ -12,6 +12,48 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.16.2 — 2026-12-01
+
+Publicada desde la etiqueta `v0.16.2` (commit `PENDIENTE`). Las referencias de las imágenes y del chart están en «Artefactos», al final de
+esta sección.
+
+Corrige el widget insertado en la página de un producto: no mostraba ningún campo personalizado. Solo cambia la API: sin
+migraciones, sin variables nuevas y sin cambios en el chart; en Kubernetes se actualiza con el despliegue habitual.
+
+### Qué trae
+
+- **Campos personalizados en el widget:** `GET /v1/me/form` ahora responde CORS como el resto de las rutas del cliente
+  ([Autenticación](09-autenticacion.md)). Antes, el navegador bloqueaba esa petición desde la página de un producto o de un
+  grupo, y el widget abría el ticket sin campos personalizados, incluidos los campos «Del sitio» con las opciones que firma
+  el producto. Con un campo así obligatorio, el ticket no se podía crear desde el widget.
+
+### Cambios que rompen
+
+Ninguno. Sin cambios en `/v1`.
+
+### Actualizar desde 0.16.1
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin variables nuevas, sin migraciones y sin
+cambios en el chart; una actualización progresiva (`rolling`) basta, y volver a 0.16.1 es posible con `helm rollback`.
+
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.16.2/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). La corrección está en la API: un widget fijado a 0.16.1 o anterior también muestra los campos.
+- **Desde 0.16.0 o antes:** vale además lo de [«Actualizar desde 0.16.0»](#actualizar-desde-0160).
+
+### Limitaciones conocidas (0.16.2)
+
+- Siguen las [limitaciones de 0.16.0](#limitaciones-conocidas-0160).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.16.2` (`PENDIENTE`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.16.2` (`PENDIENTE`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.16.2` (`PENDIENTE`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.16.2` |
+
 ## 0.16.1 — 2026-12-01
 
 Publicada desde la etiqueta `v0.16.1` (commit `523664fd`). Las referencias de las imágenes y del chart están en «Artefactos», al final de

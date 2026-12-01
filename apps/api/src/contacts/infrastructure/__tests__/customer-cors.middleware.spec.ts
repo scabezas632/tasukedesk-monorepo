@@ -203,6 +203,10 @@ describe('CustomerCorsMiddleware (ADR-0044)', () => {
       expect(request[RESOLVED_CUSTOMER_GROUP]).toBeUndefined();
     });
 
+    it('answers CORS on the customer form (GET /v1/me/form), the alias it names in the query string', () => {
+      expect(CUSTOMER_ROUTES.some((route) => route.path.test('/v1/me/form') && route.methods.includes('GET'))).toBe(true);
+    });
+
     it('answers CORS on the aliases of the group (GET /v1/me/aliases)', () => {
       expect(CUSTOMER_ROUTES.some((route) => route.path.test('/v1/me/aliases') && route.methods.includes('GET'))).toBe(true);
     });
