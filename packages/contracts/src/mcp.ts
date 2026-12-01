@@ -59,9 +59,11 @@ export const mcpClientsConfiguredPayloadSchema = z.strictObject({ clients: mcpCl
 
 /** ADR-0077 §2: a tool answers at most 10 rows, and a link to see them all in the panel. ADR-0128 §1: the rows of a `search_tickets` page when none are asked. */
 export const MCP_TOOL_ROWS = 10;
-/** ADR-0128 §1: the most rows of a `search_tickets` page, for Claude and Slackbot alike; with a text, the panel search's own page (`MAX_SEARCH_PAGE_SIZE`). */
-export const MCP_SEARCH_MAX_ROWS = 100;
-export const MCP_TEXT_SEARCH_MAX_ROWS = 50;
+/**
+ * ADR-0128 §1: the most rows of a `search_tickets` page, for Claude and Slackbot alike, with or without a text. 100 was measured (L6, 2026-12-01) at 15k-25k tokens,
+ * sent twice by the server (text and structured content): past Claude Code's limit, so the product owner set 50.
+ */
+export const MCP_SEARCH_MAX_ROWS = 50;
 /**
  * ADR-0128 §2: the notice every answer of a search with a text carries. It is fixed, the same whatever was found, so it says nothing of what the agent may not see:
  * the text engine may stop before every match, and whether it did is never told (ADR-0104 §6).
@@ -123,12 +125,9 @@ const dateRangesShape = {
   solvedTo: rangeInstantSchema.optional().meta({ description: 'Only tickets whose last entry into a solved status was before this instant (excluded); after solvedFrom when both are given' }),
 };
 
-/** ADR-0128 §1: a page with a text holds at most `MCP_TEXT_SEARCH_MAX_ROWS` rows. */
-const textPageFits = (args: { readonly text?: string | undefined; readonly limit?: number | undefined }): boolean => args.text === undefined || args.limit === undefined || args.limit <= MCP_TEXT_SEARCH_MAX_ROWS;
-
 /**
  * ADR-0077 §2: the closed filters of `search_tickets`; ADR-0104 §6: and a text (strict: an unknown key is refused). The product is named by its ticket prefix
- * (decided 2026-11-09). ADR-0128 §1, §4: the size of the page (10 by default, up to 100, 50 with a text), the cursor of the next page and the date ranges.
+ * (decided 2026-11-09). ADR-0128 §1, §4: the size of the page (10 by default, up to 50), the cursor of the next page and the date ranges.
  */
 const searchTicketsToolArgumentsShape = {
   text: searchTextSchema
@@ -159,13 +158,12 @@ const searchTicketsToolArgumentsShape = {
     .min(1)
     .max(MCP_SEARCH_MAX_ROWS)
     .optional()
-    .meta({ description: `How many tickets this page returns: ${MCP_TOOL_ROWS} by default, up to ${MCP_SEARCH_MAX_ROWS} (up to ${MCP_TEXT_SEARCH_MAX_ROWS} with text)` }),
+    .meta({ description: `How many tickets this page returns: ${MCP_TOOL_ROWS} by default, up to ${MCP_SEARCH_MAX_ROWS}` }),
   cursor: z.string().min(1).max(200).optional().meta({ description: 'The nextCursor of the previous page, with the same other arguments, to get the next page' }),
 };
 export const searchTicketsToolArgumentsSchema = z
   .strictObject(searchTicketsToolArgumentsShape)
-  .refine(textOrNumber, { error: 'validation.text_with_number', path: ['text'] })
-  .refine(textPageFits, { error: 'validation.text_page_size', path: ['limit'] });
+  .refine(textOrNumber, { error: 'validation.text_with_number', path: ['text'] });
 export type SearchTicketsToolArguments = z.infer<typeof searchTicketsToolArgumentsSchema>;
 
 /** ADR-0077 §2, ADR-0062 §1: the views of `list_my_escalations`: «Todas» (the default), «Asignadas a mí», «Derivé yo» and the queue of the agent's teams. */
@@ -357,7 +355,6 @@ const ticketDataFiltersShape = {
 export const searchTicketsWithTicketDataToolArgumentsSchema = z
   .strictObject({ ...searchTicketsToolArgumentsShape, ...ticketDataFiltersShape })
   .refine(textOrNumber, { error: 'validation.text_with_number', path: ['text'] })
-  .refine(textPageFits, { error: 'validation.text_page_size', path: ['limit'] })
   .refine((args) => args.product !== undefined || (args.tags === undefined && args.companyTags === undefined && args.fields === undefined), { error: 'validation.required', path: ['product'] });
 export type SearchTicketsWithTicketDataToolArguments = z.infer<typeof searchTicketsWithTicketDataToolArgumentsSchema>;
 

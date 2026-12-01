@@ -1,12 +1,13 @@
 # ADR-0128: Paginación y conteos en el MCP
 
 - Estado: Aceptada (2026-12-01)
-- Implementación: Pendiente (aceptada, sin construir)
+- Implementación: Parcial (construidos los filtros por fecha en la lista, la búsqueda, el tablero, `GET /v1/tickets`, el SDK y el panel, con los índices de `solvedAt`; `search_tickets` con `limit`, `cursor`, `nextCursor` y el aviso fijo con texto; y `count_tickets` con `CountTickets`, la agrupación por dimensión y por período en la zona horaria del agente y sus etiquetas, en las dos puertas; falta la medición en staging y la prueba de un informe en Slackbot del paso 1 del Rollout)
 - Decidida por: el dueño del producto, que la aceptó el 2026-12-01. Pidió el 2026-12-01 que los asistentes de IA sirvan para encontrar
   tickets puntuales y para analítica, con hasta 100 filas por llamada y 10 por defecto. El mismo día decidió sumar los
   filtros por fecha (creación y resolución), también en la lista del panel, y agrupar por semana o por mes (pregunta
   abierta 1) y darle a Slackbot el mismo máximo que a Claude, para que entregue un informe de los tickets abiertos
-  (pregunta abierta 2), con 50 filas como máximo en la búsqueda con texto (pregunta abierta 3).
+  (pregunta abierta 2), con 50 filas como máximo en la búsqueda con texto (pregunta abierta 3). Durante la
+  implementación (2026-12-01) bajó el máximo a 50 filas también sin texto, tras medir una página de 100 (punto 1).
 - Fecha: 2026-12-01
 - Modifica a: [ADR-0077](0077-servidor-mcp-de-solo-lectura-para-slackbot.md) (§2: como máximo 10 filas por
   herramienta), [ADR-0103](0103-servidor-mcp-para-varios-clientes.md) (las respuestas acotadas a 10 filas) y
@@ -48,8 +49,11 @@ revelaría volumen fuera del alcance del agente. Las demás señales no tienen e
 
 ### 1. `search_tickets`: tamaño de página y cursor
 
-- **Argumento `limit`**: opcional, 10 por defecto. El máximo es el mismo para Claude y Slackbot: 100 sin texto y 50
-  con texto (`MAX_SEARCH_PAGE_SIZE`). El tope de 10 de ADR-0077 no respondía a un límite de Slackbot: la única
+- **Argumento `limit`**: opcional, 10 por defecto. El máximo es el mismo para Claude y Slackbot, con y sin texto: 50
+  (`MAX_SEARCH_PAGE_SIZE` con texto). Se decidió primero 100 sin texto; al implementarlo, una página de 100 filas con datos
+  realistas midió de 15.000 a 25.000 tokens, que el servidor MCP envía dos veces (como texto y como contenido
+  estructurado), así que pasaba el límite de 25.000 de Claude Code y el dueño del producto bajó el máximo a 50
+  (2026-12-01). El tope de 10 de ADR-0077 no respondía a un límite de Slackbot: la única
   restricción documentada es responder en 60 segundos, y la salida de una herramienta la lee el modelo de Slackbot, que
   redacta su propio mensaje; no se publica tal cual en el canal. El dueño del producto quiere que Slackbot pueda
   entregar un informe de los tickets abiertos, que pueden ser más de 25. Un `limit` por encima del máximo es un error de
@@ -60,7 +64,7 @@ revelaría volumen fuera del alcance del agente. Las demás señales no tienen e
   cursor inválido, o de otro orden, es un error de argumentos.
 - **Respuesta**: además de `tickets` y `url`, devuelve `nextCursor` (`string | null`). Si es `null`, no hay más
   páginas. El esquema de salida pasa de `.max(MCP_TOOL_ROWS)` a `.max(MCP_SEARCH_MAX_ROWS)`, con
-  `MCP_SEARCH_MAX_ROWS = 100` en `@tasuke/contracts`. `MCP_TOOL_ROWS` sigue en 10 y es el valor por defecto.
+  `MCP_SEARCH_MAX_ROWS = 50` en `@tasuke/contracts`. `MCP_TOOL_ROWS` sigue en 10 y es el valor por defecto.
 - **El orden no cambia**: `triage` sin texto y relevancia con texto, así que la primera página sigue coincidiendo con
   lo que abre el enlace del panel.
 
@@ -92,7 +96,10 @@ Responde preguntas de analítica con conteos exactos, en lugar de que la IA cuen
 - **Respuesta**: el total y, si se pidió `groupBy`, un conteo por grupo, cada uno con su etiqueta legible (el prefijo
   del producto, el nombre del tema, del estado o del agente asignado, como ya aparecen en las filas), más el enlace
   «ver todo en el panel» con los mismos filtros. Cada conteo tiene el tope de 1.000 y la marca `capped`, como el
-  tablero. Como el conteo se hace dentro del alcance, `capped` no revela volumen ajeno.
+  tablero. Como el conteo se hace dentro del alcance, `capped` no revela volumen ajeno. El lector recorre solo los campos
+  que agrupa, con el mismo filtro de alcance que la lista, y agrupa en la aplicación: la colección con el alcance de la
+  organización no ofrece agregaciones. El costo crece con los tickets que coinciden; si llega a pesar, se suma una
+  agregación a esa colección sin cambiar el puerto.
 - **Sin texto, a propósito**: el motor de texto no da conteos exactos y su tope se cuenta antes del alcance
   (ADR-0104 §6). Contar por texto daría totales falsos o filtraría volumen.
 - **Alcance OAuth**: `mcp:tickets`, el base. Un conteo dice menos que las filas que `search_tickets` ya devuelve con ese
@@ -139,10 +146,9 @@ Muchas preguntas de analítica son «este mes» o «la semana pasada», y hoy `T
 
 - La IA puede recorrer todos los resultados de una búsqueda sin texto y responder preguntas de analítica con números
   exactos, en lugar de extrapolar a partir de una muestra.
-- Una página de 100 filas cuesta más tokens. La estimación es de 100 a 150 tokens por fila (de 10.000 a 15.000 por
-  página), dentro de los 25.000 de Claude Code pero sin mucho margen. Es una estimación: el Rollout la mide antes de
-  fijar el máximo.
-- Recorrer muchas páginas consume el límite de ritmo: 60 llamadas por minuto alcanzan para 6.000 filas sin texto. Para
+- Una página de 50 filas cuesta de 7.500 a 12.500 tokens, enviada dos veces por el servidor (como texto y como contenido
+  estructurado). Es una medición local con filas realistas; falta confirmarla en staging (Rollout, paso 1).
+- Recorrer muchas páginas consume el límite de ritmo: 60 llamadas por minuto alcanzan para 3.000 filas. Para
   totales, `count_tickets` responde con una sola llamada.
 - La búsqueda con texto sigue siendo aproximada. Lo nuevo es que la respuesta lo dice.
 - El cambio no se queda en el MCP: la lista del panel, el tablero y `GET /v1/tickets` ganan los filtros por fecha. Para
@@ -154,9 +160,10 @@ Muchas preguntas de analítica son «este mes» o «la semana pasada», y hoy `T
 
 ## Rollout
 
-1. Medir los tokens de una página de 100 filas con datos reales de staging (asuntos largos, todos los campos con
-   valor) y ajustar el máximo si no cabe con holgura. Probar en Slackbot un informe de los tickets abiertos (con
-   `count_tickets` y una página de 100 filas): cuánto de la salida usa en su respuesta y si tiene un tope propio para la
+1. Medir los tokens de una página con datos reales de staging (asuntos largos, todos los campos con valor) y ajustar el
+   máximo si no cabe con holgura. Hecho en local el 2026-12-01: 100 filas no cabían y el máximo bajó a 50; falta
+   confirmarlo en staging. Probar en Slackbot un informe de los tickets abiertos (con `count_tickets` y una página de 50
+   filas): cuánto de la salida usa en su respuesta y si tiene un tope propio para la
    salida de una herramienta, que su documentación no nombra.
 2. `search_tickets`: `limit`, `cursor`, `nextCursor` y el aviso fijo con texto, en las dos puertas.
 3. Los filtros por fecha en `TicketListFilterQuery`, en `GET /v1/tickets` (y el SDK) y en la lista del panel, con el
@@ -178,7 +185,7 @@ Muchas preguntas de analítica son «este mes» o «la semana pasada», y hoy `T
   solución única, aunque forma parte de esta decisión.
 - **Devolver un total en `search_tickets`:** con texto, el total depende del tope del motor contado antes del alcance,
   así que filtraría volumen o sería falso. Sin texto funciona, pero `count_tickets` lo cubre mejor y con agrupación.
-- **Que la IA pagine y cuente por su cuenta:** para 2.000 tickets serían 20 llamadas de 100 filas y miles de tokens
+- **Que la IA pagine y cuente por su cuenta:** para 2.000 tickets serían 40 llamadas de 50 filas y miles de tokens
   para obtener un número que Mongo calcula en una consulta. Además, los modelos cuentan mal listas largas.
 - **Un máximo menor para Slackbot (10 o 25):** se descarta porque su documentación no fija un límite así y el dueño del
   producto quiere que Slackbot entregue informes de más de 25 tickets abiertos.

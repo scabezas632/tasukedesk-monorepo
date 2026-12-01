@@ -38,7 +38,6 @@ import {
   MCP_TICKET_DATA_FIELDS,
   MCP_TICKET_DATA_TAGS,
   MCP_SEARCH_MAX_ROWS,
-  MCP_TEXT_SEARCH_MAX_ROWS,
   MCP_TEXT_SEARCH_NOTICE,
   MCP_TOOL_ROWS,
   mcpClientsSchema,
@@ -137,7 +136,7 @@ describe('the search_tickets tool arguments (ADR-0077 §2): closed filters', () 
     ['a number in lower case', { number: 'ibu-1042' }],
     ['a flag as text', { breached: 'true' }],
     ['an empty page', { limit: 0 }],
-    ['a page over 100 rows', { limit: 101 }],
+    ['a page over 50 rows', { limit: 51 }],
     ['a page size as text', { limit: '50' }],
     ['a page over 50 rows with a text', { text: 'factura', limit: 51 }],
     ['an empty cursor', { cursor: '' }],
@@ -152,13 +151,14 @@ describe('the search_tickets tool arguments (ADR-0077 §2): closed filters', () 
     expect(searchTicketsToolArgumentsSchema.safeParse(args).success).toBe(false);
   });
 
-  // ADR-0128 §1, §4: the page (10 by default, up to 100, 50 with a text), the cursor of the next one and the date ranges, ISO instants with their offset.
+  // ADR-0128 §1, §4: the page (10 by default, up to 50, with or without a text), the cursor of the next one and the date ranges, ISO instants with their offset.
   it('takes the size of a page, a cursor and the date ranges', () => {
-    const args = { limit: 100, cursor: 'abc', createdFrom: '2026-11-01T00:00:00-03:00', createdTo: '2026-12-01T03:00:00Z', solvedFrom: '2026-11-15T03:00:00.000Z', solvedTo: '2026-11-20T03:00:00Z' };
+    const args = { limit: 50, cursor: 'abc', createdFrom: '2026-11-01T00:00:00-03:00', createdTo: '2026-12-01T03:00:00Z', solvedFrom: '2026-11-15T03:00:00.000Z', solvedTo: '2026-11-20T03:00:00Z' };
     expect(searchTicketsToolArgumentsSchema.parse(args)).toEqual(args);
     expect(searchTicketsToolArgumentsSchema.parse({ text: 'factura', limit: 50 })).toEqual({ text: 'factura', limit: 50 });
     expect(searchTicketsWithTicketDataToolArgumentsSchema.safeParse({ text: 'factura', limit: 51 }).success).toBe(false);
-    expect([MCP_TOOL_ROWS, MCP_SEARCH_MAX_ROWS, MCP_TEXT_SEARCH_MAX_ROWS]).toEqual([10, 100, 50]);
+    expect([MCP_TOOL_ROWS, MCP_SEARCH_MAX_ROWS]).toEqual([10, 50]);
+    expect(searchTicketsToolArgumentsSchema.safeParse({ limit: 51 }).success).toBe(false);
   });
 
   // ADR-0104 §6: words to search, with the length of the panel's search (ADR-0082 §5), never with an exact number (its own lookup).
@@ -184,7 +184,7 @@ describe('the search_tickets tool arguments (ADR-0077 §2): closed filters', () 
     topic: null, assignee: null, sla: null, url: null,
   };
 
-  // ADR-0128 §1-§2: up to 100 rows, where the next page begins, and only the fixed notice of a text search: anything else is stripped.
+  // ADR-0128 §1-§2: up to 50 rows, where the next page begins, and only the fixed notice of a text search: anything else is stripped.
   it('answers at most the rows of a page, as facts, the next cursor and only the fixed notice: anything else is stripped', () => {
     const parsed = searchTicketsToolResultSchema.parse({ tickets: [{ ...row, email: 'jane@example.com', excerpt: 'secret' }], url: null, nextCursor: 'next', truncated: true });
     expect(parsed).toEqual({ tickets: [row], url: null, nextCursor: 'next' });

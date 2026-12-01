@@ -184,9 +184,9 @@ describe('the search_tickets tool', () => {
     it('hands the page size, the cursor and the date ranges to the query, and answers the next cursor without a notice', async () => {
       answer = Ok({ tickets: [row], productId: null, nextCursor: 'after-7' });
 
-      const result = await call({ limit: 100, cursor: 'after-0', ...ranges });
+      const result = await call({ limit: 50, cursor: 'after-0', ...ranges });
 
-      expect(asked[0]?.filters).toEqual({ limit: 100, cursor: 'after-0', ...ranges });
+      expect(asked[0]?.filters).toEqual({ limit: 50, cursor: 'after-0', ...ranges });
       const parsed = searchTicketsToolResultSchema.parse(result.structuredContent);
       expect(parsed.nextCursor).toBe('after-7');
       expect(parsed).not.toHaveProperty('notice');
@@ -232,7 +232,7 @@ describe('the search_tickets tool', () => {
       const description = listed.result.tools[0]?.description ?? '';
 
       expect(description).toMatch(/nextCursor/);
-      expect(description).toMatch(/up to 100/);
+      expect(description).toMatch(/up to 50/);
       expect(description).not.toMatch(/never says whether more tickets match/);
     });
   });
