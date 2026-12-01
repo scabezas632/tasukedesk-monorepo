@@ -4,7 +4,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import type { CountGroupBy, CountTicketsError, CountTicketsQuery, TicketCount, TicketCountGroup, TicketCounts } from '../../ticketing/application/count-tickets.js';
 import type { AgentTimeZoneDirectory } from '../../ticketing/application/ports/agent.directory.js';
 import type { GroupLabelKeys, GroupLabels, TicketFactsReader } from '../../ticketing/application/ports/ticket-facts.reader.js';
-import { CustomFieldFilterNeedsProductError, InvalidTicketQueryError, TicketListNotAllowedError } from '../../ticketing/domain/ticketing.errors.js';
+import { InvalidTicketQueryError, TicketListNotAllowedError } from '../../ticketing/domain/ticketing.errors.js';
 import type { McpCaller } from './mcp-caller.js';
 import { isArgumentRefusal, listsTicketDataTo, namesTicketData, orNull, productOfPrefix, ticketDataFiltersFor } from './search-ticket-facts.js';
 import type { SearchTicketFactsDeps, TicketDataFilters, TicketSearchFilters } from './search-ticket-facts.js';
