@@ -26,9 +26,16 @@ describe('organization custom field unification through the app: /v1/organizatio
   const productBase = (productId: string) => `/v1/products/${productId}/custom-fields`;
   const ownPlan = async (productId: string): Promise<string> =>
     customFieldCreatedSchema.parse((await w.as(w.http.post(productBase(productId)), await world.productAdminOf(productId)).send({ key: 'plan', label: 'Plan local', type: 'SELECT', options: OPTIONS }).expect(201)).body).id;
+  /**
+   * Runs the due tasks until the unifications are done. Two unifications of the same organization field may meet in one unit of work: the loser's run throws a
+   * concurrency error and the runner retries it 30 s later (the handler's `RetryPolicy`), so each round moves the clock past that delay.
+   */
   const runTasks = async (): Promise<void> => {
     const runner = w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER);
-    for (let i = 0; i < 5; i += 1) await runner.runDue();
+    for (let i = 0; i < 8; i += 1) {
+      await runner.runDue();
+      w.clock.advance({ seconds: 31 });
+    }
   };
 
   it('unifies two products into the organization field, rewriting their tickets, so the filter by it spans both and the history still names the field', async () => {
