@@ -14,7 +14,7 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.16.1 — 2026-12-01
 
-Publicada desde la etiqueta `v0.16.1`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
+Publicada desde la etiqueta `v0.16.1` (commit `523664fd`). Las referencias de las imágenes y del chart están en «Artefactos», al final de
 esta sección.
 
 Corrige la pantalla «Formulario» del panel (producto › formulario) cuando un producto tiene muchos temas. Solo cambia el
@@ -52,9 +52,9 @@ cambios en el chart; una actualización progresiva (`rolling`) basta, y volver a
 
 | Artefacto | Referencia |
 |---|---|
-| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.16.1` (`sha256:PENDING`) |
-| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.16.1` (`sha256:PENDING`) |
-| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.16.1` (`sha256:PENDING`) |
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.16.1` (`sha256:fba17dca2c553d77b7ddacf4d7ebcf2cc150e6f2db6700f6af3e7026611be1f3`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.16.1` (`sha256:67d3cf9a5bc3203b71ed3b03b88880e6781388442f7088fa3a42e1c6b6f90730`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.16.1` (`sha256:93acfd14e8855cae8feca5362465ddf578d4609c17dab8e04b2ac8050d1acd95`) |
 | Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.16.1` |
 
 ## 0.16.0 — 2026-12-01
