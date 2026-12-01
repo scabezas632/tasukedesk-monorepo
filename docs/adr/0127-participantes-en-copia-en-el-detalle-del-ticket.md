@@ -1,7 +1,7 @@
 # ADR-0127: Participantes en copia en el detalle del ticket
 
 - Estado: Aceptada (2026-11-30)
-- Implementación: Pendiente (en curso)
+- Implementación: Completa
 - Fecha: 2026-11-30
 - Modifica a: [ADR-0048](0048-canal-de-correo.md) (§8: los participantes se muestran en el panel; el agente
   sigue sin agregar ni quitar destinatarios)
