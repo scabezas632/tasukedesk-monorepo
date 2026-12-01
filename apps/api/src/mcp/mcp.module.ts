@@ -45,9 +45,10 @@ import type { Clock } from '../shared/kernel/clock.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { CLOCK, ID_GENERATOR } from '../shared/shared.tokens.js';
 import { GetTicket } from '../ticketing/application/get-ticket.js';
+import { CountTickets } from '../ticketing/application/count-tickets.js';
 import { ListTickets } from '../ticketing/application/list-tickets.js';
 import { SearchTickets } from '../ticketing/application/search-tickets.js';
-import type { AgentDirectory } from '../ticketing/application/ports/agent.directory.js';
+import type { AgentDirectory, AgentTimeZoneDirectory } from '../ticketing/application/ports/agent.directory.js';
 import type { CompanyTagDirectory } from '../ticketing/application/ports/company-tag.directory.js';
 import type { CustomFieldFormDirectory } from '../ticketing/application/ports/custom-field-form.directory.js';
 import type { TicketDataReader } from '../ticketing/application/ports/ticket-data.reader.js';
@@ -75,6 +76,7 @@ import {
 } from '@tasuke/contracts';
 import { GetTicketFacts } from './application/get-ticket-facts.js';
 import { ListEscalationFacts } from './application/list-escalation-facts.js';
+import { CountTicketFacts } from './application/count-ticket-facts.js';
 import { SearchTicketFacts } from './application/search-ticket-facts.js';
 import { McpSigningKeys } from './application/mcp-signing-keys.js';
 import { McpContentAccess } from './application/mcp-content-access.js';
@@ -96,6 +98,7 @@ import { getEscalationDialogueTool } from './infrastructure/tools/get-escalation
 import { getTicketConversationTool } from './infrastructure/tools/get-ticket-conversation.tool.js';
 import { listMyEscalationsTool } from './infrastructure/tools/list-my-escalations.tool.js';
 import { listTicketFieldsTool } from './infrastructure/tools/list-ticket-fields.tool.js';
+import { countTicketsTool } from './infrastructure/tools/count-tickets.tool.js';
 import { searchTicketsTool } from './infrastructure/tools/search-tickets.tool.js';
 import { MCP_ACCESS_TOKENS, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REPOSITORY, MCP_TOOL_SERVER, TICKET_DATA_READER, TICKET_FACTS_READER } from './mcp.tokens.js';
 
@@ -216,6 +219,33 @@ import { MCP_ACCESS_TOKENS, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REP
       inject: [ListTickets, SearchTickets, TICKET_FACTS_READER, PRODUCT_REPOSITORY, COMPANY_REPOSITORY, CONTACT_REPOSITORY, McpContentAccess, TICKET_DATA_READER],
     },
     {
+      // ADR-0128 §3: `count_tickets`, the exact counts of `CountTickets` as the agent who asks, with the same filters and ticket data checks as `search_tickets`. The
+      // identity adapter behind the agent directory also answers the agent's time zone, which the periods are cut in (§4).
+      provide: CountTicketFacts,
+      useFactory: (
+        counts: CountTickets,
+        facts: TicketFactsReader,
+        agents: AgentTimeZoneDirectory,
+        products: ProductRepository,
+        companies: CompanyRepository,
+        contacts: ContactRepository,
+        access: McpContentAccess,
+        data: TicketDataReader,
+      ) =>
+        new CountTicketFacts({
+          counts,
+          facts,
+          agents,
+          products: { idOfPrefix: async (prefix) => (await products.findByPrefix(prefix)).map((product) => product.id) },
+          companies: new RepositoryCompanyLookup(companies),
+          contacts: { idOfEmail: async (email) => (await contacts.findByEmail(email)).map((contact) => contact.id) },
+          access,
+          data,
+          logger: new NestAppLogger('Mcp'),
+        }),
+      inject: [CountTickets, TICKET_FACTS_READER, TICKET_AGENT_DIRECTORY, PRODUCT_REPOSITORY, COMPANY_REPOSITORY, CONTACT_REPOSITORY, McpContentAccess, TICKET_DATA_READER],
+    },
+    {
       // ADR-0104 §5: the valid values of the ticket data filters of `search_tickets`, for `list_ticket_fields`.
       provide: McpTicketFields,
       useFactory: (data: TicketDataReader, products: ProductRepository, access: McpContentAccess) =>
@@ -233,16 +263,17 @@ import { MCP_ACCESS_TOKENS, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REP
         clock: Clock,
         ticket: GetTicketFacts,
         search: SearchTicketFacts,
+        count: CountTicketFacts,
         escalations: ListEscalationFacts,
         conversation: McpTicketConversation,
         dialogue: McpEscalationDialogue,
         fields: McpTicketFields,
       ) =>
         new McpToolServer(
-          [getTicketTool(ticket), searchTicketsTool(search), listMyEscalationsTool(escalations), getTicketConversationTool(conversation), getEscalationDialogueTool(dialogue), listTicketFieldsTool(fields)],
+          [getTicketTool(ticket), searchTicketsTool(search), countTicketsTool(count), listMyEscalationsTool(escalations), getTicketConversationTool(conversation), getEscalationDialogueTool(dialogue), listTicketFieldsTool(fields)],
           { clock, logger: new NestAppLogger('Mcp'), version: parseMigrationsEnv(process.env).appVersion ?? '0.0.0' },
         ),
-      inject: [CLOCK, GetTicketFacts, SearchTicketFacts, ListEscalationFacts, McpTicketConversation, McpEscalationDialogue, McpTicketFields],
+      inject: [CLOCK, GetTicketFacts, SearchTicketFacts, CountTicketFacts, ListEscalationFacts, McpTicketConversation, McpEscalationDialogue, McpTicketFields],
     },
     {
       provide: MCP_SIGNING_KEY_RING_MODEL,

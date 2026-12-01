@@ -1,4 +1,4 @@
-import { getEscalationDialogueToolResultSchema, getTicketConversationToolResultSchema, getTicketToolResultSchema, listMyEscalationsToolResultSchema, searchTicketsToolResultSchema } from '@tasuke/contracts';
+import { countTicketsToolResultSchema, getEscalationDialogueToolResultSchema, getTicketConversationToolResultSchema, getTicketToolResultSchema, listMyEscalationsToolResultSchema, searchTicketsToolResultSchema } from '@tasuke/contracts';
 import { ConfigureMcpClients } from '../src/installation/application/mcp-clients.js';
 import { GET_ESCALATION_DIALOGUE_UNAVAILABLE_TEXT } from '../src/mcp/infrastructure/tools/get-escalation-dialogue.tool.js';
 import { GET_TICKET_CONVERSATION_UNAVAILABLE_TEXT } from '../src/mcp/infrastructure/tools/get-ticket-conversation.tool.js';
@@ -17,7 +17,7 @@ import { LinkContactToCompany } from '../src/contacts/application/link-contact-t
 import { captureLogs } from './support/log-capture.js';
 import { expectOk } from './support/result.js';
 import { inTenant, TEST_TENANT_ID } from './support/tenant.js';
-import { admin, adminOf, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, SECRET_NOTE, ticketingWorld } from './support/ticketing-world.js';
+import { admin, adminOf, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, SECRET_NOTE, START, ticketingWorld } from './support/ticketing-world.js';
 
 /**
  * ADR-0103 §1, ADR-0077 §1–§3 through the real wiring: the common read-only tool layer answers `get_ticket` with the panel's own use cases and stores, as the
@@ -52,6 +52,7 @@ describe('the MCP tool layer through the app', () => {
     expect(answer.result.tools.map(({ name, title, annotations }) => ({ name, title, readOnly: annotations.readOnlyHint }))).toEqual([
       { name: 'get_ticket', title: 'Get a ticket', readOnly: true },
       { name: 'search_tickets', title: 'Search tickets', readOnly: true },
+      { name: 'count_tickets', title: 'Count tickets', readOnly: true },
       { name: 'list_my_escalations', title: 'List my escalations', readOnly: true },
     ]);
   });
@@ -155,6 +156,39 @@ describe('the MCP tool layer through the app', () => {
     const line = logs.lines.find((entry) => entry.includes('tool=search_tickets'));
     expect(line).toContain('outcome=ok');
     for (const secret of [SECRET_EMAIL, SECRET_NAME, ticket.number, 'AAA', 'NORMAL', 'invoice']) expect(logs.lines.join('\n')).not.toContain(secret);
+  });
+
+  const countTickets = async (actor: ActorRef, args: Record<string, unknown>) =>
+    ((await rpc(actor, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'count_tickets', arguments: args } })) as unknown as { result: { content: { text: string }[]; structuredContent?: unknown; isError: boolean } }).result;
+
+  // ADR-0128 §3, §4 through the real wiring: exact counts with the list's scope, by priority and by week, never a ticket of a product the agent has no role in.
+  it('counts the agent\'s tickets by priority and by week, with labels, the zone and the link, and never counts a ticket of another product', async () => {
+    await aTicket();
+    const ada = await agentOf(w.ada, w.productA);
+    const bob = await agentOf(w.bob, w.productB);
+    const day = 86_400_000;
+    const range = { createdFrom: new Date(START.getTime() - 7 * day).toISOString(), createdTo: new Date(START.getTime() + 7 * day).toISOString() };
+
+    const byPriority = countTicketsToolResultSchema.parse((await countTickets(ada, { groupBy: 'priority' })).structuredContent);
+    expect(byPriority).toEqual({ total: { count: 1, capped: false }, groups: [{ label: 'NORMAL', count: 1, capped: false }], timeZone: 'UTC', url: 'https://desk.example.com/inbox' });
+
+    const byWeek = countTicketsToolResultSchema.parse((await countTickets(ada, { groupBy: 'createdWeek', ...range })).structuredContent);
+    expect(byWeek.total).toEqual({ count: 1, capped: false });
+    expect(byWeek.groups?.every((group) => group.start !== undefined && /^\d{4}-\d{2}-\d{2}$/u.test(group.label ?? ''))).toBe(true);
+    expect(byWeek.groups?.reduce((sum, group) => sum + group.count, 0)).toBe(1);
+    expect(byWeek.groups?.length).toBeGreaterThanOrEqual(2);
+    expect(new URL(byWeek.url as string).searchParams.get('createdFrom')).toBe(range.createdFrom);
+
+    const outsider = countTicketsToolResultSchema.parse((await countTickets(bob, { groupBy: 'priority' })).structuredContent);
+    expect(outsider.total.count).toBe(0);
+    expect(outsider.groups).toEqual([]);
+    expect(countTicketsToolResultSchema.parse((await countTickets(bob, { product: 'AAA', groupBy: 'priority' })).structuredContent)).toEqual(
+      countTicketsToolResultSchema.parse((await countTickets(bob, { product: 'ZZZ', groupBy: 'priority' })).structuredContent),
+    );
+
+    const refused = await countTickets(ada, { groupBy: 'createdWeek' });
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0]?.text).toMatch(/both ends/);
   });
 
   it('never answers a ticket the agent may not see, and answers a product it has no role in exactly like a prefix nobody has', async () => {

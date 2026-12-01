@@ -11,33 +11,10 @@ import {
 import type { SearchTicketsToolResult, SearchTicketsWithTicketDataToolArguments } from '@tasuke/contracts';
 import { MCP_TICKET_DATA_SCOPE } from '../../domain/mcp-oauth-clients.js';
 import { isArgumentRefusal } from '../../application/search-ticket-facts.js';
-import type { SearchTicketFacts, TicketSearchView } from '../../application/search-ticket-facts.js';
+import type { SearchTicketFacts } from '../../application/search-ticket-facts.js';
 import { MCP_TOOL_INVALID_PAGE_TEXT, MCP_TOOL_UNAVAILABLE_TEXT } from '../protocol/mcp-tool.js';
 import type { McpCallContext, McpTool, McpToolOutcome } from '../protocol/mcp-tool.js';
-import { panelLink, ticketFactsOutput } from './tool-output.js';
-
-/**
- * The link «ver todo en el panel» (ADR-0077 §2): the agent's list, or «Asignados a mí» with `assignedToMe`, with the filters the panel's address can carry
- * (`status`, `priority`, `breached`, the product and the ticket data filters). The number is not one of them (the panel's `q` is its text search box), nor is «SLA en
- * riesgo», which the address does not express: the panel then shows more rows, never other ones. Nor is the text (ADR-0104 §6): it is personal data, and an address
- * ends up in proxies and access logs (ADR-0082 §5 keeps it in the body of a request), so the link opens the list with the filters and the panel's own box searches.
- * Neither are the company nor the contact (ADR-0121 §6): the link is the same whether they name anyone or not, so it says nothing of who exists, and the
- * e-mail never reaches an address.
- */
-function seeAllOf(args: SearchTicketsWithTicketDataToolArguments, view: TicketSearchView, panelUrl: string | undefined): string | null {
-  const query: [string, string][] = [
-    ...(args.statusCategories ?? []).map((category): [string, string] => ['status', category]),
-    ...(args.priorities ?? []).map((priority): [string, string] => ['priority', priority]),
-    ...(args.breached === true ? [['breached', 'true'] as [string, string]] : []),
-    // ADR-0104 §6: the ticket data filters as the panel address takes them (`tag`, `companyTag`, `field`), by id and clause, never by name.
-    ...(view.ticketData?.tagIds ?? []).map((tagId): [string, string] => ['tag', tagId]),
-    ...(view.ticketData?.companyTagIds ?? []).map((tagId): [string, string] => ['companyTag', tagId]),
-    ...(view.ticketData?.customFields ?? []).map((clause): [string, string] => ['field', clause]),
-    // ADR-0128 §4: the date ranges, under the names the panel address takes (the API's own).
-    ...(['createdFrom', 'createdTo', 'solvedFrom', 'solvedTo'] as const).flatMap((key): [string, string][] => (args[key] === undefined ? [] : [[key, args[key]]])),
-  ];
-  return panelLink(panelUrl, args.assignedToMe === true ? '/assigned' : '/inbox', query, view.productId);
-}
+import { seeAllOf, ticketFactsOutput } from './tool-output.js';
 
 /**
  * `search_tickets` (ADR-0077 §2): the agent's tickets with closed filters, as facts (§3), read as the agent who asks. ADR-0104 §6: the tag and custom field filters

@@ -376,6 +376,50 @@ export const searchTicketsToolResultSchema = z.object({
 });
 export type SearchTicketsToolResult = z.infer<typeof searchTicketsToolResultSchema>;
 
+/** ADR-0128 §3: the most tickets one count of `count_tickets` holds (the board's `STATUS_COUNT_CAP`); past it the count says `capped`. */
+export const MCP_TICKET_COUNT_CAP = 1000;
+/** ADR-0128 §4: the groups of `count_tickets` that cut a date range into weeks or months; each needs the complete range of its own date. */
+export const MCP_COUNT_PERIOD_GROUPS = ['createdWeek', 'createdMonth', 'solvedWeek', 'solvedMonth'] as const;
+/** ADR-0128 §3: what `count_tickets` groups by: a dimension of the ticket or, with the range of its date, a period. */
+export const MCP_COUNT_GROUPS = ['statusCategory', 'status', 'priority', 'topic', 'product', 'assignee', ...MCP_COUNT_PERIOD_GROUPS] as const;
+export type McpCountGroup = (typeof MCP_COUNT_GROUPS)[number];
+
+/**
+ * ADR-0128 §3: the filters of `count_tickets` are the closed filters of `search_tickets` (the same shapes, the same checks) without what only a page has (the text, the
+ * exact number, the size and the cursor), and the group. A text is never counted: the text engine gives no exact count and its cap is read before the agent's scope.
+ */
+const countTicketsToolArgumentsShape = {
+  ...z.strictObject(searchTicketsToolArgumentsShape).omit({ text: true, number: true, limit: true, cursor: true }).shape,
+  groupBy: z.enum(MCP_COUNT_GROUPS).optional().meta({
+    description:
+      'Count per group instead of only the total: statusCategory, status, priority, topic, product, assignee, or a period: createdWeek, createdMonth (by creation date) and solvedWeek, solvedMonth (by last entry into a solved status). A period group needs both ends of that same date (createdFrom and createdTo, or solvedFrom and solvedTo), at most 53 weeks or 24 months; weeks start on Monday and are cut in the signed-in agent\'s time zone',
+  }),
+};
+export const countTicketsToolArgumentsSchema = z.strictObject(countTicketsToolArgumentsShape);
+export type CountTicketsToolArguments = z.infer<typeof countTicketsToolArgumentsSchema>;
+
+/** ADR-0128 §3, ADR-0104 §6: `count_tickets` with the ticket data filters, as `search_tickets` has them: the schema its calls are parsed with, within one product. */
+export const countTicketsWithTicketDataToolArgumentsSchema = z
+  .strictObject({ ...countTicketsToolArgumentsShape, ...ticketDataFiltersShape })
+  .refine((args) => args.product !== undefined || (args.tags === undefined && args.companyTags === undefined && args.fields === undefined), { error: 'validation.required', path: ['product'] });
+export type CountTicketsWithTicketDataToolArguments = z.infer<typeof countTicketsWithTicketDataToolArgumentsSchema>;
+
+/** ADR-0128 §3: one count, at most `MCP_TICKET_COUNT_CAP`, and whether it reached the cap (there may be more). */
+const ticketCountShape = { count: z.int().min(0).max(MCP_TICKET_COUNT_CAP), capped: z.boolean() };
+
+/**
+ * ADR-0128 §3, §4: what `count_tickets` answers: the total and, when a group was asked, a count per group with its readable label (`null` when it has none, such as an
+ * unassigned ticket), the product it belongs to when the label is of a status or a topic (their names repeat between products) and, for a period, its start as an
+ * instant. The zone the periods were cut in (UTC when the agent has none), and the link «ver todo en el panel» (`null` without the panel's address).
+ */
+export const countTicketsToolResultSchema = z.object({
+  total: z.object(ticketCountShape),
+  groups: z.array(z.object({ label: z.string().nullable(), product: z.string().nullable().optional(), start: z.iso.datetime().optional(), ...ticketCountShape })).optional(),
+  timeZone: z.string(),
+  url: z.string().nullable(),
+});
+export type CountTicketsToolResult = z.infer<typeof countTicketsToolResultSchema>;
+
 /** ADR-0077 §2–§3: what `list_my_escalations` answers: at most `MCP_TOOL_ROWS` escalations as facts and the link «ver todo en el panel». */
 export const listMyEscalationsToolResultSchema = z.object({ escalations: z.array(escalationFactsSchema).max(MCP_TOOL_ROWS), url: z.string().nullable() });
 export type ListMyEscalationsToolResult = z.infer<typeof listMyEscalationsToolResultSchema>;

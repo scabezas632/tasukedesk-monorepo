@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   configureMcpClientsRequestSchema,
+  countTicketsToolArgumentsSchema,
+  countTicketsToolResultSchema,
+  countTicketsWithTicketDataToolArgumentsSchema,
   getEscalationDialogueToolArgumentsSchema,
   getEscalationDialogueToolResultSchema,
   getTicketConversationToolArgumentsSchema,
@@ -17,6 +20,9 @@ import {
   MCP_CATALOG_TAGS,
   MCP_CLIENT_IDS,
   MCP_CONVERSATION_MESSAGES,
+  MCP_COUNT_GROUPS,
+  MCP_COUNT_PERIOD_GROUPS,
+  MCP_TICKET_COUNT_CAP,
   MCP_DIALOGUE_ESCALATIONS,
   MCP_DIALOGUE_STEP_TEXT_LENGTH,
   MCP_DIALOGUE_STEPS,
@@ -452,5 +458,90 @@ describe('the ticket data filters of search_tickets (ADR-0104 §6)', () => {
 
   it('keeps the base schema without them, for a caller who may not receive the ticket data', () => {
     expect(searchTicketsToolArgumentsSchema.safeParse({ product: 'IBU', tags: ['VIP'] }).success).toBe(false);
+  });
+});
+
+describe('the count_tickets tool arguments (ADR-0128 §3, §4)', () => {
+  it('takes the closed filters of search_tickets, the date ranges and a group, and none at all', () => {
+    const all = {
+      product: 'IBU',
+      statusCategories: ['OPEN'],
+      assignedToMe: true,
+      priorities: ['URGENT'],
+      breached: true,
+      slaAtRisk: false,
+      company: 'Acme SpA',
+      contactEmail: 'jane@example.com',
+      createdFrom: '2026-11-01T00:00:00-03:00',
+      createdTo: '2026-12-01T00:00:00-03:00',
+      solvedFrom: '2026-11-01T00:00:00Z',
+      solvedTo: '2026-12-01T00:00:00Z',
+      groupBy: 'createdWeek',
+    };
+    expect(countTicketsToolArgumentsSchema.parse(all)).toEqual(all);
+    expect(countTicketsToolArgumentsSchema.parse({})).toEqual({});
+  });
+
+  it.each(MCP_COUNT_GROUPS)('takes %s as a group', (groupBy) => {
+    expect(countTicketsToolArgumentsSchema.parse({ groupBy })).toEqual({ groupBy });
+  });
+
+  it('names the four period groups, the ones that need the range of their date', () => {
+    expect(MCP_COUNT_PERIOD_GROUPS).toEqual(['createdWeek', 'createdMonth', 'solvedWeek', 'solvedMonth']);
+  });
+
+  it.each([
+    ['a text', { text: 'invoice' }],
+    ['a number', { number: 'IBU-1042' }],
+    ['a page size', { limit: 10 }],
+    ['a cursor', { cursor: 'abc' }],
+    ['a group that is not one', { groupBy: 'company' }],
+    ['a group by day', { groupBy: 'createdDay' }],
+    ['two groups', { groupBy: ['priority', 'topic'] }],
+    ['a date alone', { createdFrom: '2026-11-01' }],
+    ['an instant without its offset', { solvedTo: '2026-11-01T00:00:00' }],
+    ['a ticket data filter in the narrow schema', { product: 'IBU', tags: ['VIP'] }],
+    ['an unknown key', { q: 'invoice' }],
+  ])('refuses %s', (_name, args) => {
+    expect(countTicketsToolArgumentsSchema.safeParse(args).success).toBe(false);
+  });
+
+  it('takes the ticket data filters in the wide schema, within one product, as search_tickets does', () => {
+    const args = { product: 'IBU', tags: ['VIP'], companyTags: ['Churn risk'], fields: [{ key: 'plan', op: 'is', value: 'pro' }], groupBy: 'priority' };
+    expect(countTicketsWithTicketDataToolArgumentsSchema.parse(args)).toEqual(args);
+    expect(countTicketsWithTicketDataToolArgumentsSchema.safeParse({ tags: ['VIP'] }).success).toBe(false);
+    expect(countTicketsWithTicketDataToolArgumentsSchema.safeParse({ product: 'IBU', limit: 5 }).success).toBe(false);
+    expect(countTicketsWithTicketDataToolArgumentsSchema.safeParse({ groupBy: 'topic' }).success).toBe(true);
+  });
+});
+
+describe('the count_tickets tool result (ADR-0128 §3, §4)', () => {
+  it('answers the total with its cap flag, the zone and the link, and no groups without a group', () => {
+    const parsed = countTicketsToolResultSchema.parse({ total: { count: 42, capped: false }, timeZone: 'UTC', url: null });
+    expect(parsed).toEqual({ total: { count: 42, capped: false }, timeZone: 'UTC', url: null });
+  });
+
+  it('answers a count per group with its label, its product when it has one and its start for a period', () => {
+    const parsed = countTicketsToolResultSchema.parse({
+      total: { count: 3, capped: false },
+      groups: [
+        { label: 'Billing', product: 'IBU iBuilder', count: 2, capped: false },
+        { label: null, count: 0, capped: false },
+        { label: '2026-11-02', start: '2026-11-02T03:00:00.000Z', count: 1, capped: false },
+      ],
+      timeZone: 'America/Santiago',
+      url: 'https://panel.example/inbox',
+    });
+    expect(parsed.groups).toHaveLength(3);
+    expect(parsed.groups?.[2]?.start).toBe('2026-11-02T03:00:00.000Z');
+  });
+
+  it('keeps the cap of a count, refuses a negative one and drops what it does not declare', () => {
+    expect(MCP_TICKET_COUNT_CAP).toBe(1000);
+    const base = { total: { count: MCP_TICKET_COUNT_CAP, capped: true }, timeZone: 'UTC', url: null };
+    expect(countTicketsToolResultSchema.safeParse(base).success).toBe(true);
+    expect(countTicketsToolResultSchema.safeParse({ ...base, total: { count: MCP_TICKET_COUNT_CAP + 1, capped: true } }).success).toBe(false);
+    expect(countTicketsToolResultSchema.safeParse({ ...base, total: { count: -1, capped: false } }).success).toBe(false);
+    expect(countTicketsToolResultSchema.parse({ ...base, email: 'jane@example.com' })).not.toHaveProperty('email');
   });
 });
