@@ -16,7 +16,7 @@ const GONE = '00000000-0000-7000-8000-0000000000e3';
 
 const agent = (role: ProductRole, teamIds: readonly string[]): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000a1', tenantAdmin: false, memberships: [{ productId: PRODUCT, role }], teamIds });
 /** What the policy reads of an escalation: its parties. */
-const escalationAt = (id: string, teamId: string) => ({ id, productId: PRODUCT, ownerTeamId: HELP_DESK, teamId, takerId: null }) as unknown as Escalation;
+const escalationAt = (id: string, teamId: string) => ({ id, productId: PRODUCT, ownerTeamId: HELP_DESK, teamId, holderId: null }) as unknown as Escalation;
 const store = { findById: (id: string) => Promise.resolve(id === AT_TECH ? Some(escalationAt(AT_TECH, TECH)) : id === AT_BILLING ? Some(escalationAt(AT_BILLING, BILLING)) : None) };
 
 /** ADR-0067 §4: the facts of an escalation follow the rule of the escalations of a ticket (`EscalationPolicy.canRead`). */

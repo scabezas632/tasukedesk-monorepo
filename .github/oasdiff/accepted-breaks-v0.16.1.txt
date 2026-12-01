@@ -1,0 +1,10 @@
+# Breaking changes of /v1 accepted against the v0.16.1 release (ADR-0016).
+# Applied by the openapi-compatibility job of ci.yml when the comparison base is the v0.16.1 tag, and to pull
+# requests whose base comes after v0.16.1 and before the next tag.
+# oasdiff ignores an ERR finding when one line holds its method, its path and its full text.
+# Every line must be reviewed in the next release commit and listed in docs/17 under "Cambios que rompen".
+# Do not add lines to this file for a later base: a later break needs its own file for its own base tag.
+# ADR-0129 §6: the queue of the escalations reads every state when `state` is left out (it read only the open ones), and `state` also names the groups `open`
+# and `closed`. A client that relied on the open ones by default must ask `state=open`. `GET /v1/me/escalations` changes its default the same way, and its `state`
+# works with every view; neither of those two changes is a finding of oasdiff, and `teamId` of the queue is optional now (a request that sent it is unchanged).
+GET /v1/escalations the `query` request parameter `state` was restricted to a list of enum values

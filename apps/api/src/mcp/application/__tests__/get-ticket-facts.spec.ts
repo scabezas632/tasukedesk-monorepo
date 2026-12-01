@@ -161,6 +161,15 @@ describe('GetTicketFacts', () => {
     expect(JSON.stringify(view)).not.toContain(CANARY);
   });
 
+  // ADR-0130 §5: a PENDING escalation may have a holder (assigned, not taken): the facts say so with the same assignee name and its PENDING state.
+  it('answers the assignee of an escalation that is PENDING and assigned, with its state', async () => {
+    escalationsResult = Ok([{ ...escalationRow, state: 'PENDING' }]);
+
+    const view = expectOk(await query.execute({ actor: agent, client: CLIENT, number: 'BIL-7' }));
+
+    expect(view.escalations).toEqual([expect.objectContaining({ escalationId: ESCALATION, state: 'PENDING', assigneeName: 'Tomás' })]);
+  });
+
   it('answers no SLA for a ticket without clocks, and no escalation when there is none', async () => {
     const withoutSla: AgentTicketView = { ...agentView };
     delete (withoutSla as { sla?: unknown }).sla;

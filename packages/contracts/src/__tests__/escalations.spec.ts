@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { escalateTicketRequestSchema, escalationSchema, escalationTicketLinkedSchema, escalationTicketUnlinkedSchema, linkEscalationTicketRequestSchema, escalationSlaSchema, escalationSummarySchema, escalationTicketSchema, listEscalationsQuerySchema, listMyEscalationsQuerySchema, redirectEscalationRequestSchema, resolveEscalationRequestSchema } from '../index.js';
+import { escalateTicketRequestSchema, escalationSchema, escalationTicketLinkedSchema, escalationTicketUnlinkedSchema, linkEscalationTicketRequestSchema, escalationSlaSchema, escalationSummarySchema, escalationTicketSchema, listEscalationsQuerySchema, listMyEscalationsQuerySchema, escalationStateCountsSchema, escalationStateCountsQuerySchema, myEscalationStateCountsQuerySchema, redirectEscalationRequestSchema, resolveEscalationRequestSchema } from '../index.js';
 
 const TEAM = '00000000-0000-7000-8000-0000000000c2';
+const PRODUCT = '00000000-0000-7000-8000-0000000000a1';
 
 describe('escalation request schemas (ADR-0055)', () => {
   it('accepts an escalation with a team, a reason and a summary, trimmed as the domain keeps them', () => {
@@ -24,33 +25,54 @@ describe('escalation request schemas (ADR-0055)', () => {
     expect(redirectEscalationRequestSchema.safeParse({ teamId: TEAM }).success).toBe(false);
   });
 
-  it('reads the queue query strictly: a team, an optional state, a page', () => {
+  it('reads the queue query strictly: a team or a product, an optional state, a page (ADR-0129 §6)', () => {
     expect(listEscalationsQuerySchema.parse({ teamId: TEAM, state: 'PENDING', limit: '10' })).toEqual({ teamId: TEAM, state: 'PENDING', limit: 10 });
+    expect(listEscalationsQuerySchema.parse({ teamId: TEAM })).toEqual({ teamId: TEAM });
+    expect(listEscalationsQuerySchema.parse({ productId: PRODUCT })).toEqual({ productId: PRODUCT }); // every team the agent reads, every state
+    expect(listEscalationsQuerySchema.parse({ teamId: TEAM, productId: PRODUCT })).toEqual({ teamId: TEAM, productId: PRODUCT }); // the team decides
+    for (const state of ['open', 'closed', 'PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION', 'RESOLVED', 'RETURNED']) expect(listEscalationsQuerySchema.safeParse({ productId: PRODUCT, state }).success).toBe(true);
     expect(listEscalationsQuerySchema.safeParse({ teamId: TEAM, state: 'OPEN' }).success).toBe(false);
-    expect(listEscalationsQuerySchema.safeParse({ state: 'PENDING' }).success).toBe(false);
-    expect(listEscalationsQuerySchema.safeParse({ teamId: TEAM, productId: TEAM }).success).toBe(false);
+    expect(listEscalationsQuerySchema.safeParse({ teamId: TEAM, state: 'all' }).success).toBe(false); // «Todos» is no state: leave it out
+    expect(listEscalationsQuerySchema.safeParse({ teamId: TEAM, scope: 'all' }).success).toBe(false);
   });
 
-  it('reads «Mis derivaciones» strictly: an optional view, a state only for «Derivé yo», and a page (ADR-0062 §3)', () => {
+  it('refuses a queue query with neither a team nor a product, naming the product (ADR-0129 §6)', () => {
+    for (const query of [{}, { state: 'PENDING' }, { limit: '5' }]) {
+      const parsed = listEscalationsQuerySchema.safeParse(query);
+      expect(parsed.success).toBe(false);
+      expect(parsed.error?.issues.map((issue) => issue.path)).toEqual([['productId']]);
+    }
+  });
+
+  it('reads «Mis derivaciones» strictly: an optional view, a state for any view, and a page (ADR-0062 §3, ADR-0129 §6)', () => {
     expect(listMyEscalationsQuerySchema.parse({})).toEqual({});
     expect(listMyEscalationsQuerySchema.parse({ scope: 'all', limit: '5' })).toEqual({ scope: 'all', limit: 5 });
     expect(listMyEscalationsQuerySchema.parse({ scope: 'assigned' })).toEqual({ scope: 'assigned' });
-    expect(listMyEscalationsQuerySchema.parse({ scope: 'opened', state: 'closed' })).toEqual({ scope: 'opened', state: 'closed' });
-    expect(listMyEscalationsQuerySchema.parse({ scope: 'opened', state: 'open' })).toEqual({ scope: 'opened', state: 'open' });
+    for (const scope of ['all', 'assigned', 'opened'] as const)
+      for (const state of ['all', 'open', 'closed', 'PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION', 'RESOLVED', 'RETURNED'] as const) expect(listMyEscalationsQuerySchema.parse({ scope, state })).toEqual({ scope, state });
+    expect(listMyEscalationsQuerySchema.parse({ state: 'closed' })).toEqual({ state: 'closed' }); // no view: «Todas» with a state is no 422 any more
     expect(listMyEscalationsQuerySchema.safeParse({ scope: 'everyone' }).success).toBe(false);
     expect(listMyEscalationsQuerySchema.safeParse({ scope: 'team' }).success).toBe(false); // renamed to `all`, no alias
-    expect(listMyEscalationsQuerySchema.safeParse({ scope: 'opened', state: 'RESOLVED' }).success).toBe(false);
+    expect(listMyEscalationsQuerySchema.safeParse({ scope: 'opened', state: 'OPEN' }).success).toBe(false);
     expect(listMyEscalationsQuerySchema.safeParse({ teamId: TEAM }).success).toBe(false);
   });
 
-  it.each([
-    ['no view (the default is «Todas»)', { state: 'closed' }],
-    ['«Todas»', { scope: 'all', state: 'open' }],
-    ['«Asignadas a mí»', { scope: 'assigned', state: 'closed' }],
-  ])('refuses a state with %s, naming the state', (_, query) => {
-    const parsed = listMyEscalationsQuerySchema.safeParse(query);
-    expect(parsed.success).toBe(false);
-    expect(parsed.error?.issues.map((issue) => issue.path)).toEqual([['state']]);
+  it('reads the counts of a queue like its list without the page, and the states to count as a comma-separated list (ADR-0129 §6)', () => {
+    expect(escalationStateCountsQuerySchema.parse({ teamId: TEAM })).toEqual({ teamId: TEAM });
+    expect(escalationStateCountsQuerySchema.parse({ productId: PRODUCT, state: 'open', states: 'PENDING,IN_PROGRESS' })).toEqual({ productId: PRODUCT, state: 'open', states: 'PENDING,IN_PROGRESS' });
+    expect(escalationStateCountsQuerySchema.safeParse({}).error?.issues.map((issue) => issue.path)).toEqual([['productId']]);
+    for (const extra of [{ limit: '5' }, { cursor: 'c' }, { states: 'PENDING,' }, { states: 'OPEN' }, { states: 'PENDING,PENDING,PENDING,PENDING,PENDING,PENDING' }, { states: '' }])
+      expect(escalationStateCountsQuerySchema.safeParse({ teamId: TEAM, ...extra }).success).toBe(false);
+    expect(myEscalationStateCountsQuerySchema.parse({ scope: 'assigned', state: 'closed', states: 'RESOLVED' })).toEqual({ scope: 'assigned', state: 'closed', states: 'RESOLVED' });
+    expect(myEscalationStateCountsQuerySchema.parse({})).toEqual({});
+    for (const extra of [{ limit: '5' }, { cursor: 'c' }, { teamId: TEAM }, { states: 'nope' }]) expect(myEscalationStateCountsQuerySchema.safeParse(extra).success).toBe(false);
+  });
+
+  it('answers a capped count per state and nothing of any escalation (ADR-0129 §6)', () => {
+    const counts = [{ state: 'PENDING', count: 1000, capped: true }, { state: 'RESOLVED', count: 0, capped: false }];
+    expect(escalationStateCountsSchema.parse({ counts, items: [{ id: TEAM }] })).toEqual({ counts });
+    expect(escalationStateCountsSchema.safeParse({ counts: [{ state: 'OPEN', count: 1, capped: false }] }).success).toBe(false);
+    expect(escalationStateCountsSchema.safeParse({ counts: [{ state: 'PENDING', count: -1, capped: false }] }).success).toBe(false);
   });
 
   it('carries when a closed escalation closed, and never the closing text (ADR-0062 §3)', () => {

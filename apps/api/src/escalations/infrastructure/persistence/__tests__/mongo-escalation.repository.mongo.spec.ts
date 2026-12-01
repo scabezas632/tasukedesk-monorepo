@@ -20,13 +20,13 @@ import type { Result } from '../../../../shared/kernel/result.js';
 import { Escalation } from '../../../domain/escalation.js';
 import { EscalationSchema } from '../escalation.schema.js';
 import type { EscalationDoc } from '../escalation.schema.js';
-import { CLOSED_QUEUE_SORT, closedFilter, HELP_DESK_QUEUE_SORT, helpDeskGroupFilter, MongoEscalationRepository, QUEUE_PROJECTION, TEAM_QUEUE_SORT, takenByFilter, teamQueueFilter } from '../mongo-escalation.repository.js';
+import { CLOSED_QUEUE_SORT, closedFilter, closedQueueFilter, HELP_DESK_QUEUE_SORT, helpDeskGroupFilter, MongoEscalationRepository, QUEUE_PROJECTION, TEAM_QUEUE_SORT, takenByFilter, teamQueueFilter } from '../mongo-escalation.repository.js';
 import { MongoEscalationTicketReader } from '../mongo-escalation-ticket.reader.js';
 import { escalationRepositoryContract } from './escalation.repository.contract.js';
 import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
 import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import { FIRST_ROUNDS, NO_LEVEL_SLA_DUE } from '../../../domain/level-sla.js';
-import { EscalationState, OPEN_ESCALATION_STATES } from '../../../domain/escalation.js';
+import { CLOSED_ESCALATION_STATES, EscalationState, OPEN_ESCALATION_STATES } from '../../../domain/escalation.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TICKET = '00000000-0000-7000-8000-0000000000b1';
@@ -122,7 +122,7 @@ describe('MongoEscalationRepository', () => {
         const bad = await withClocks();
         const good = await withClocks();
         await tamper(bad, update);
-        const page = await tolerant.page({ teamId: TECH.id, states: ['PENDING'], limit: 10, after: undefined });
+        const page = await tolerant.page({ scope: { teamIds: [TECH.id] }, states: ['PENDING'], limit: 10, after: undefined });
         expect(page.map((row) => [row.id, row.levelSla === null])).toEqual([[good, false], [bad, true]]);
         expect((await tolerant.findById(bad)).unwrap().levelSla).toBeNull();
         expect((await tolerant.findByTicket(TICKET)).map((escalation) => escalation.levelSla === null)).toEqual([true, false]);
@@ -158,7 +158,7 @@ describe('MongoEscalationRepository', () => {
         await tamper(older, { $unset: { 'legs.0.sla.rounds': '' } });
         expect((await tolerant.findById(legacy)).unwrap().levelSla).toBeNull();
         expect((await tolerant.findById(older)).unwrap().levelSla?.rounds).toEqual(FIRST_ROUNDS);
-        expect((await tolerant.page({ teamId: TECH.id, states: ['PENDING'], limit: 10, after: undefined })).map((row) => row.levelSla?.rounds ?? null)).toEqual([FIRST_ROUNDS, null]);
+        expect((await tolerant.page({ scope: { teamIds: [TECH.id] }, states: ['PENDING'], limit: 10, after: undefined })).map((row) => row.levelSla?.rounds ?? null)).toEqual([FIRST_ROUNDS, null]);
         expect(logger.warnings).toEqual([]);
       });
     });
@@ -187,18 +187,19 @@ describe('MongoEscalationRepository', () => {
       const OPENER = '00000000-0000-7000-8000-00000000b003';
 
       it.each<[string, Record<string, unknown> | undefined, Record<string, 1 | -1>, string | null, boolean]>([
-        ['the queue of a team', teamQueueFilter({ teamId: TECH.id, states: OPEN_ESCALATION_STATES, after: undefined }), TEAM_QUEUE_SORT, 'tenantId_1_teamId_1_state_1_levelSlaDueKey_1__id_-1', true],
-        ['the queue of a team, one state', teamQueueFilter({ teamId: TECH.id, states: [EscalationState.PENDING], after: undefined }), TEAM_QUEUE_SORT, 'tenantId_1_teamId_1_state_1_levelSlaDueKey_1__id_-1', true],
-        ['the second page of the queue of a team', teamQueueFilter({ teamId: TECH.id, states: OPEN_ESCALATION_STATES, after }), TEAM_QUEUE_SORT, 'tenantId_1_teamId_1_state_1_levelSlaDueKey_1__id_-1', false],
+        ['the queue of a team', teamQueueFilter({ scope: { teamIds: [TECH.id] }, states: OPEN_ESCALATION_STATES, after: undefined }), TEAM_QUEUE_SORT, 'tenantId_1_teamId_1_state_1_levelSlaDueKey_1__id_-1', true],
+        ['the queue of a team, one state', teamQueueFilter({ scope: { teamIds: [TECH.id] }, states: [EscalationState.PENDING], after: undefined }), TEAM_QUEUE_SORT, 'tenantId_1_teamId_1_state_1_levelSlaDueKey_1__id_-1', true],
+        ['the second page of the queue of a team', teamQueueFilter({ scope: { teamIds: [TECH.id] }, states: OPEN_ESCALATION_STATES, after }), TEAM_QUEUE_SORT, 'tenantId_1_teamId_1_state_1_levelSlaDueKey_1__id_-1', false],
         ['a group of «Mis derivaciones»', helpDeskGroupFilter({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: undefined }, [EscalationState.PENDING, EscalationState.IN_PROGRESS], undefined), HELP_DESK_QUEUE_SORT, 'tenantId_1_ownerTeamId_1_state_1_levelSlaDueKey_1__id_1', true],
         // The tickets assigned to one agent are few: the planner may read them by ticket and sort the handful it finds.
         ['a group of «Mis derivaciones», the assigned tickets', helpDeskGroupFilter({ ownerTeamIds: [HELP_DESK], ticketIds: [TICKET], openedBy: undefined }, [EscalationState.PENDING, EscalationState.IN_PROGRESS], undefined), HELP_DESK_QUEUE_SORT, null, false],
-        ['the second page of a group of «Mis derivaciones»', helpDeskGroupFilter({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: undefined }, [EscalationState.PENDING, EscalationState.IN_PROGRESS], { ...after, dueKey: NO_LEVEL_SLA_DUE }), HELP_DESK_QUEUE_SORT, 'tenantId_1_ownerTeamId_1_state_1_levelSlaDueKey_1__id_1', false],
+        // On this little data the planner may weigh the product's open index too (ADR-0129 §6): it reads through an index either way.
+        ['the second page of a group of «Mis derivaciones»', helpDeskGroupFilter({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: undefined }, [EscalationState.PENDING, EscalationState.IN_PROGRESS], { ...after, dueKey: NO_LEVEL_SLA_DUE }), HELP_DESK_QUEUE_SORT, null, false],
         // ADR-0062 §4: «Derivé yo» reads by whoever opened it; the help desk teams stay a residual filter.
         ['the open escalations an agent opened, one group', helpDeskGroupFilter({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: OPENER }, [EscalationState.PENDING, EscalationState.IN_PROGRESS], undefined), HELP_DESK_QUEUE_SORT, 'tenantId_1_openedBy_1_state_1_levelSlaDueKey_1__id_1', true],
         ['the second page of the open escalations an agent opened', helpDeskGroupFilter({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: OPENER }, [EscalationState.AWAITING_INFORMATION], { ...after, dueKey: NO_LEVEL_SLA_DUE }), HELP_DESK_QUEUE_SORT, 'tenantId_1_openedBy_1_state_1_levelSlaDueKey_1__id_1', false],
-        ['the closed escalations an agent opened', closedFilter({ ownerTeamIds: [HELP_DESK], openedBy: OPENER, after: undefined }), CLOSED_QUEUE_SORT, 'tenantId_1_openedBy_1_state_1_closure.at_-1__id_-1', true],
-        ['the second page of the closed escalations an agent opened', closedFilter({ ownerTeamIds: [HELP_DESK], openedBy: OPENER, after: { closedAt: after.dueKey, id: after.id } }), CLOSED_QUEUE_SORT, 'tenantId_1_openedBy_1_state_1_closure.at_-1__id_-1', false],
+        ['the closed escalations an agent opened', closedFilter({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: OPENER, states: CLOSED_ESCALATION_STATES, after: undefined }), CLOSED_QUEUE_SORT, 'tenantId_1_openedBy_1_state_1_closure.at_-1__id_-1', true],
+        ['the second page of the closed escalations an agent opened', closedFilter({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: OPENER, states: CLOSED_ESCALATION_STATES, after: { closedAt: after.dueKey, id: after.id } }), CLOSED_QUEUE_SORT, 'tenantId_1_openedBy_1_state_1_closure.at_-1__id_-1', false],
       ])('%s reads through an index', async (_, filter, sort, indexName, inOrder) => {
         await seed();
         const text = await winning(filter ?? {}, sort);
@@ -206,6 +207,34 @@ describe('MongoEscalationRepository', () => {
         expect(text).not.toContain('COLLSCAN');
         if (indexName !== null) expect(text).toContain(indexName);
         if (inOrder) expect(text).not.toContain('"stage":"SORT"'); // read in order: no blocking sort
+      });
+
+      // ADR-0129 §6: the new combinations. On this little data the planner may weigh a sort of a handful of rows against an index merge, so the plan is asked with the
+      // index hinted: it must read in the order of the sort with no blocking stage, which is what the index is for.
+      it.each<[string, Record<string, unknown> | undefined, Record<string, 1 | -1>, string]>([
+        ['the open escalations at some teams', teamQueueFilter({ scope: { teamIds: [TECH.id, BILLING.id] }, states: OPEN_ESCALATION_STATES, after: undefined }), TEAM_QUEUE_SORT, 'tenantId_1_teamId_1_state_1_levelSlaDueKey_1__id_-1'],
+        ['the open escalations of a product', teamQueueFilter({ scope: { productId: PRODUCT }, states: OPEN_ESCALATION_STATES, after: undefined }), TEAM_QUEUE_SORT, 'tenantId_1_productId_1_state_1_levelSlaDueKey_1__id_-1'],
+        ['the second page of the open escalations of a product', teamQueueFilter({ scope: { productId: PRODUCT }, states: OPEN_ESCALATION_STATES, after }), TEAM_QUEUE_SORT, 'tenantId_1_productId_1_state_1_levelSlaDueKey_1__id_-1'],
+        ['the closed escalations at some teams', closedQueueFilter({ scope: { teamIds: [TECH.id, BILLING.id] }, states: CLOSED_ESCALATION_STATES, after: undefined }), CLOSED_QUEUE_SORT, 'tenantId_1_teamId_1_state_1_closure.at_-1__id_-1'],
+        ['the second page of the closed escalations at a team', closedQueueFilter({ scope: { teamIds: [TECH.id] }, states: CLOSED_ESCALATION_STATES, after: { closedAt: after.dueKey, id: after.id } }), CLOSED_QUEUE_SORT, 'tenantId_1_teamId_1_state_1_closure.at_-1__id_-1'],
+        ['the closed escalations of a product', closedQueueFilter({ scope: { productId: PRODUCT }, states: CLOSED_ESCALATION_STATES, after: undefined }), CLOSED_QUEUE_SORT, 'tenantId_1_productId_1_state_1_closure.at_-1__id_-1'],
+        ['one closed state of a product', closedQueueFilter({ scope: { productId: PRODUCT }, states: [EscalationState.RESOLVED], after: undefined }), CLOSED_QUEUE_SORT, 'tenantId_1_productId_1_state_1_closure.at_-1__id_-1'],
+        ['the closed escalations of «Todas»', closedFilter({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: undefined, states: CLOSED_ESCALATION_STATES, after: undefined }), CLOSED_QUEUE_SORT, 'tenantId_1_ownerTeamId_1_state_1_closure.at_-1__id_-1'],
+        ['the second page of the closed escalations of «Todas»', closedFilter({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: undefined, states: CLOSED_ESCALATION_STATES, after: { closedAt: after.dueKey, id: after.id } }), CLOSED_QUEUE_SORT, 'tenantId_1_ownerTeamId_1_state_1_closure.at_-1__id_-1'],
+      ])('%s has an index that reads it in order', async (_, filter, sort, indexName) => {
+        await seed();
+        const explained = (await escalations.collection.find({ ...(filter ?? {}), tenantId: toBinary(TEST_TENANT_ID) }, { projection: QUEUE_PROJECTION, sort, limit: 26, hint: indexName }).explain('queryPlanner')) as { queryPlanner: { winningPlan: unknown } };
+        const text = JSON.stringify(explained.queryPlanner.winningPlan);
+        expect(text).toContain(indexName);
+        expect(text).not.toContain('COLLSCAN');
+        expect(text).not.toContain('"stage":"SORT"'); // read in order: no blocking sort
+      });
+
+      it('reads the closed escalations of the assigned tickets of «Asignadas a mí» through an index, whatever it sorts', async () => {
+        await seed();
+        const text = await winning(closedFilter({ ownerTeamIds: [HELP_DESK], ticketIds: [TICKET], openedBy: undefined, states: CLOSED_ESCALATION_STATES, after: undefined }) ?? {}, CLOSED_QUEUE_SORT);
+        expect(text).toContain('IXSCAN');
+        expect(text).not.toContain('COLLSCAN');
       });
     });
 

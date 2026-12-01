@@ -18,7 +18,7 @@ export const escalationsEventSchemas = {
   /** The help desk opened an escalation to a team: its first leg, which starts without a taker (`PENDING`). */
   'escalations.escalation-opened': z.strictObject({ escalationId: id, productId: id, ticketIds, ownerTeamId: id, teamId: id, level }),
   /** A member of the team of the current leg took it (`PENDING` to `IN_PROGRESS`): the end of the time to take of that leg. */
-  'escalations.escalation-taken': z.strictObject({ escalationId: id, productId: id, ticketIds, teamId: id, level, agentId: id }),
+  'escalations.escalation-taken': z.strictObject({ escalationId: id, productId: id, ticketIds, teamId: id, level, agentId: id, previousAgentId: id.nullable().optional() }),
   /**
    * ADR-0071 §4: an agent chose who holds the current leg, other than taking it themselves: `agentId` is the new taker, `previousAgentId` the one it had
    * (`null` from `PENDING` or once released). From `PENDING` it is also the end of the time to take of that leg. Who assigned it is the envelope's actor.

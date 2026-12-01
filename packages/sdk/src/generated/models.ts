@@ -4067,6 +4067,20 @@ export interface EscalationQueue {
   nextCursor: string | null;
 }
 
+export interface EscalationStateCount {
+  capped: boolean;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  count: number;
+  state: EscalationState;
+}
+
+export interface EscalationStateCounts {
+  counts: EscalationStateCount[];
+}
+
 export interface EscalationTicketLinked {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   escalationId: string;
@@ -7539,6 +7553,11 @@ export type TicketActivityEntry = {
   id: string;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   occurredAt: string;
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  previousAgentId?: string | null;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   teamId: string;
   type: 'ESCALATION_TAKEN';
@@ -10215,8 +10234,12 @@ export type EscalationsListParams = {
 /**
  * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
  */
-teamId: string;
-state?: EscalationState;
+teamId?: string;
+/**
+ * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+productId?: string;
+state?: EscalationsListState;
 /**
  * @minimum 1
  * @maximum 100
@@ -10228,6 +10251,48 @@ limit?: number;
  */
 cursor?: string;
 };
+
+export type EscalationsListState = typeof EscalationsListState[keyof typeof EscalationsListState];
+
+
+export const EscalationsListState = {
+  open: 'open',
+  closed: 'closed',
+  PENDING: 'PENDING',
+  IN_PROGRESS: 'IN_PROGRESS',
+  AWAITING_INFORMATION: 'AWAITING_INFORMATION',
+  RESOLVED: 'RESOLVED',
+  RETURNED: 'RETURNED',
+} as const;
+
+export type EscalationsStateCountsParams = {
+/**
+ * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+teamId?: string;
+/**
+ * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+productId?: string;
+state?: EscalationsStateCountsState;
+/**
+ * @pattern ^(PENDING|IN_PROGRESS|AWAITING_INFORMATION|RESOLVED|RETURNED)(,(PENDING|IN_PROGRESS|AWAITING_INFORMATION|RESOLVED|RETURNED)){0,4}$
+ */
+states?: string;
+};
+
+export type EscalationsStateCountsState = typeof EscalationsStateCountsState[keyof typeof EscalationsStateCountsState];
+
+
+export const EscalationsStateCountsState = {
+  open: 'open',
+  closed: 'closed',
+  PENDING: 'PENDING',
+  IN_PROGRESS: 'IN_PROGRESS',
+  AWAITING_INFORMATION: 'AWAITING_INFORMATION',
+  RESOLVED: 'RESOLVED',
+  RETURNED: 'RETURNED',
+} as const;
 
 export type ZendeskImportRunsParams = {
 /**
@@ -10355,8 +10420,46 @@ export type MyEscalationsListState = typeof MyEscalationsListState[keyof typeof 
 
 
 export const MyEscalationsListState = {
+  all: 'all',
   open: 'open',
   closed: 'closed',
+  PENDING: 'PENDING',
+  IN_PROGRESS: 'IN_PROGRESS',
+  AWAITING_INFORMATION: 'AWAITING_INFORMATION',
+  RESOLVED: 'RESOLVED',
+  RETURNED: 'RETURNED',
+} as const;
+
+export type MyEscalationsStateCountsParams = {
+scope?: MyEscalationsStateCountsScope;
+state?: MyEscalationsStateCountsState;
+/**
+ * @pattern ^(PENDING|IN_PROGRESS|AWAITING_INFORMATION|RESOLVED|RETURNED)(,(PENDING|IN_PROGRESS|AWAITING_INFORMATION|RESOLVED|RETURNED)){0,4}$
+ */
+states?: string;
+};
+
+export type MyEscalationsStateCountsScope = typeof MyEscalationsStateCountsScope[keyof typeof MyEscalationsStateCountsScope];
+
+
+export const MyEscalationsStateCountsScope = {
+  all: 'all',
+  assigned: 'assigned',
+  opened: 'opened',
+} as const;
+
+export type MyEscalationsStateCountsState = typeof MyEscalationsStateCountsState[keyof typeof MyEscalationsStateCountsState];
+
+
+export const MyEscalationsStateCountsState = {
+  all: 'all',
+  open: 'open',
+  closed: 'closed',
+  PENDING: 'PENDING',
+  IN_PROGRESS: 'IN_PROGRESS',
+  AWAITING_INFORMATION: 'AWAITING_INFORMATION',
+  RESOLVED: 'RESOLVED',
+  RETURNED: 'RETURNED',
 } as const;
 
 export type CustomFieldsCustomerFormParams = {

@@ -72,7 +72,7 @@ export const ticketActivityEntrySchema = z
     /** ADR-0018: the triage team gave the ticket a product, the help desk that owns it and its first status. */
     fact('TICKET_TRIAGED', { productId: id, ownerTeamId: id, statusId: id }),
     fact('ESCALATION_OPENED', escalation),
-    fact('ESCALATION_TAKEN', { ...escalation, agentId: id }),
+    fact('ESCALATION_TAKEN', { ...escalation, agentId: id, previousAgentId: id.nullable().optional() }),
     /** ADR-0071 §4: the actor chose who holds it: `agentId` the new taker, `previousAgentId` the one it had (`null`: nobody). */
     fact('ESCALATION_ASSIGNED', { ...escalation, agentId: id, previousAgentId: id.nullable() }),
     fact('ESCALATION_INFORMATION_REQUESTED', { ...escalation, requestId: id }),

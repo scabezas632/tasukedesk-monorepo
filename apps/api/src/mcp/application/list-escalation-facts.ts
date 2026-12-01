@@ -48,11 +48,11 @@ export class ListEscalationFacts {
     if (actor.type !== 'AGENT') return NOTHING;
     const view = query.view ?? 'all';
     if (view !== 'teams') {
-      const page = await this.deps.helpDesk.execute({ actor, scope: view, limit: MCP_TOOL_ROWS });
+      const page = await this.deps.helpDesk.execute({ actor, scope: view, state: 'open', limit: MCP_TOOL_ROWS });
       return { escalations: page.isOk() ? await this.factsOf(page.unwrap().items) : [], queueTeamId: null };
     }
     const teamIds = [...new Set(actor.teamIds)];
-    const pages = await Promise.allSettled(teamIds.map((teamId) => this.deps.teamQueue.execute({ actor, teamId, limit: MCP_TOOL_ROWS })));
+    const pages = await Promise.allSettled(teamIds.map((teamId) => this.deps.teamQueue.execute({ actor, teamId, state: 'open', limit: MCP_TOOL_ROWS })));
     const rows = pages.flatMap((page) => this.rowsOf(page)).sort(inQueueOrder);
     return { escalations: await this.factsOf(rows), queueTeamId: teamIds.length === 1 ? (teamIds[0] ?? null) : null };
   }

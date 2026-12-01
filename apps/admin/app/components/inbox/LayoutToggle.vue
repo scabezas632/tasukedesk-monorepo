@@ -4,9 +4,9 @@ import type { Layout } from '../../utils/inbox-layout';
 
 /**
  * ADR-0064 §1: «Tabla / Kanban», a named group of two toggle buttons; the one of the layout on screen is pressed. Asking for the layout already shown does nothing.
- * `kanbanDisabled`: the board cannot be shown now (a text search is a table, ADR-0082); the page says why.
+ * `kanbanDisabled`: the board cannot be shown now (a text search is a table, ADR-0082); the page says why. `label` names the group where it is not the inbox's (the escalation screens, ADR-0129 §1).
  */
-const props = withDefaults(defineProps<{ layout: Layout; kanbanDisabled?: boolean }>(), { kanbanDisabled: false });
+const props = withDefaults(defineProps<{ layout: Layout; kanbanDisabled?: boolean; label?: string }>(), { kanbanDisabled: false, label: undefined });
 const emit = defineEmits<{ 'update:layout': [layout: Layout] }>();
 const { t } = useI18n();
 
@@ -19,7 +19,7 @@ const choose = (layout: Layout): void => {
   <div
     class="layout-toggle"
     role="group"
-    :aria-label="t('inbox.layout.label')"
+    :aria-label="label ?? t('inbox.layout.label')"
   >
     <button
       v-for="option in LAYOUTS"

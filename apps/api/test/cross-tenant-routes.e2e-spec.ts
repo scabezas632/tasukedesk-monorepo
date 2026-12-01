@@ -312,6 +312,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/me/mcp-grants': () => [answering(probe('attacker', 'GET', '/v1/me/mcp-grants', 200), { items: [] })],
   'DELETE /v1/me/mcp-grants/{grantId}': () => [probe('attacker', 'DELETE', `/v1/me/mcp-grants/${B_MCP_GRANT_ID}`, NOT_FOUND)],
   // ADR-0056 §5: «Mis derivaciones» lists the attacker's own help desk escalations; B's teams are never theirs.
+  'GET /v1/me/escalations/state-counts': () => [probe('attacker', 'GET', '/v1/me/escalations/state-counts?scope=all', 200)],
   'GET /v1/me/escalations': () => [probe('attacker', 'GET', '/v1/me/escalations?scope=all', 200)],
   // Products and their configuration.
   'GET /v1/products': () => [probe('attacker', 'GET', '/v1/products', 200)],
@@ -637,6 +638,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   ],
   'GET /v1/tickets/{id}/escalations': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/escalations`, NOT_FOUND)],
   'GET /v1/escalations': (_, b) => [probe('attacker', 'GET', `/v1/escalations?teamId=${b.specialistsId}`, 403), probe('attacker', 'GET', `/v1/escalations?teamId=${b.helpDeskId}`, 403)],
+  // ADR-0129 §6: B's product has no queue for the attacker, whether it names a team or only the product.
+  'GET /v1/escalations/state-counts': (_, b) => [probe('attacker', 'GET', `/v1/escalations/state-counts?teamId=${b.specialistsId}`, 403)],
   'GET /v1/escalations/{id}': (_, b) => [probe('attacker', 'GET', `/v1/escalations/${b.escalationId}`, NOT_FOUND)],
   'POST /v1/escalations/{id}/take': (_, b) => [probe('attacker', 'POST', `/v1/escalations/${b.escalationId}/take`, NOT_FOUND)],
   'PUT /v1/escalations/{id}/assignee': (_, b) => [probe('attacker', 'PUT', `/v1/escalations/${b.escalationId}/assignee`, NOT_FOUND, { agentId: b.bobId })],

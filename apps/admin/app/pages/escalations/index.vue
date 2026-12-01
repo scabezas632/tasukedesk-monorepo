@@ -1,21 +1,30 @@
 <script setup lang="ts">
-import { computed, reactive, shallowRef, watch } from 'vue';
+import { computed, reactive, ref, shallowRef, watch } from 'vue';
 import type { EscalationQueue, EscalationSummary } from '@tasuke/sdk';
+import EscalationBoardView from '../../components/escalations/EscalationBoard.vue';
 import EscalationTable from '../../components/escalations/EscalationTable.vue';
+import LayoutToggle from '../../components/inbox/LayoutToggle.vue';
 import QueueFrame from '../../components/queue/QueueFrame.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiSelect from '../../components/ui/UiSelect.vue';
 import UiState from '../../components/ui/UiState.vue';
 import UiNotice from '../../components/ui/UiNotice.vue';
+import { createEscalationBoard, queueStateOf } from '../../utils/escalation-board';
+import type { EscalationBoard } from '../../utils/escalation-board';
+import { escalationLayoutOf, escalationLayoutToRoute, readEscalationLayout, storeEscalationLayout } from '../../utils/escalation-layout';
+import { createEscalationMoves } from '../../utils/escalation-moves';
+import type { EscalationMoves } from '../../utils/escalation-moves';
 import { ESCALATION_STATES, queueTeams } from '../../utils/escalations';
 import type { QueueTicket } from '../../utils/escalations';
+import type { Layout } from '../../utils/inbox-layout';
 import { problemCode } from '../../utils/problem';
 import { createTicketListStore } from '../../utils/ticket-list-store';
 
 /**
- * The escalations of the agent's teams (ADR-0055 §1): one team at a time (the API reads one queue per request), its open escalations by default or those of one state, a page at a time.
- * The team and the state are in the address, so the queue can be shared and comes back as it was. The API decides who reads which queue and orders it (the nearest due level clock first). It is a work view
- * (`QueueFrame`): the title and the filters in one row, the table on the width of the work area.
+ * The escalations of the agent's teams (ADR-0129, which modifies ADR-0055 §1): by default every state of every queue the agent can read in the product («Todos los equipos», «Todos»), or one team, its open
+ * escalations or those of one state, as a table (a page at a time) or as a kanban board by state (ADR-0129 §1, §3, §4). The team, the state and the layout are in the address, without their defaults, so the queue can be
+ * shared and comes back as it was; anything else in it falls back to them. The API decides who reads which queue and orders it (the open ones, the nearest due level clock first, then the closed ones, the most recently
+ * closed first). A card of the board moves with the same use cases as the detail (§5). It is a work view (`QueueFrame`): the title and the filters in one row, the table on the width of the work area.
  */
 const { t } = useI18n();
 const route = useRoute();
@@ -29,47 +38,82 @@ useHead({ title: () => t('escalations.queue.title') });
 
 const teams = computed(() => (agent.value === undefined ? [] : queueTeams(agent.value, productId.value, directory.value.teams)));
 const queryText = (value: unknown): string => (typeof value === 'string' ? value : '');
+/** The team asked for, or none: «Todos los equipos», every queue the agent can read, the default. */
 const teamId = computed(() => {
   const asked = queryText(route.query.teamId);
-  return teams.value.some((team) => team.id === asked) ? asked : (teams.value[0]?.id ?? '');
+  return teams.value.some((team) => team.id === asked) ? asked : '';
 });
-const state = computed(() => {
-  const asked = queryText(route.query.state);
-  return (ESCALATION_STATES as readonly string[]).includes(asked) ? asked : '';
+const state = computed(() => queueStateOf(route.query.state));
+
+/** ADR-0129 §1: the address wins, then the layout the agent switched to here, then their last choice in this browser (shared with «Mis derivaciones»), then the table. */
+const storedLayout = ref<Layout | undefined>(readEscalationLayout());
+const layout = computed<Layout>(() => escalationLayoutOf(route.query, storedLayout.value));
+
+/** What the list and the counts are asked: the team, or the product when it is every team (the API asks one of the two). */
+const scope = computed<Record<string, string>>(() => {
+  const asked: Record<string, string> = {};
+  if (teamId.value !== '') asked.teamId = teamId.value;
+  else if (productId.value !== undefined) asked.productId = productId.value;
+  return asked;
 });
 
 /** The tickets of the rows, named by the BFF, page after page. */
 const tickets = reactive<Record<string, QueueTicket | null>>({});
 type Store = ReturnType<typeof createTicketListStore<EscalationSummary>>;
+type Page = EscalationQueue & { tickets?: Record<string, QueueTicket | null> };
 const store = shallowRef<Store>();
+const board = shallowRef<EscalationBoard<EscalationSummary>>();
+const moves = shallowRef<EscalationMoves>();
+async function readPage(query: Record<string, string>): Promise<Page> {
+  const page = await api<Page>('/api/escalations', { query });
+  Object.assign(tickets, page.tickets ?? {});
+  return page;
+}
 watch(
-  () => JSON.stringify([teamId.value, state.value]),
+  () => JSON.stringify([teamId.value, state.value, layout.value, productId.value, teams.value.length === 0]),
   () => {
-    const team = teamId.value;
+    store.value = undefined;
+    board.value = undefined;
+    moves.value = undefined;
+    const asked = scope.value;
+    if (teams.value.length === 0 || Object.keys(asked).length === 0) return;
     const chosen = state.value;
-    if (team === '') {
-      store.value = undefined;
+    if (layout.value === 'kanban') {
+      const created = createEscalationBoard<EscalationSummary>({
+        filter: () => chosen,
+        fetchPage: (column, cursor) => readPage({ ...asked, state: column, ...(cursor === undefined ? {} : { cursor }) }),
+        fetchCounts: async (states) => (await api<{ counts: Array<{ state: string; count: number; capped: boolean }> }>('/api/escalations/state-counts', { query: { ...asked, states: states.join(',') } })).counts,
+      });
+      board.value = created;
+      moves.value = createEscalationMoves({ api: (url, options) => api(url, options as never), numberOf: (item) => tickets[item.ticketIds[0] ?? '']?.number ?? '', refresh: (states) => created.refreshColumns(states) });
+      void created.start();
       return;
     }
-    store.value = createTicketListStore<EscalationSummary>(async (cursor) => {
-      const page = await api<EscalationQueue & { tickets?: Record<string, QueueTicket | null> }>('/api/escalations', {
-        query: { teamId: team, ...(chosen === '' ? {} : { state: chosen }), ...(cursor === undefined ? {} : { cursor }) },
-      });
-      Object.assign(tickets, page.tickets ?? {});
-      return page;
-    });
+    store.value = createTicketListStore<EscalationSummary>((cursor) => readPage({ ...asked, ...(chosen === '' ? {} : { state: chosen }), ...(cursor === undefined ? {} : { cursor }) }));
     void store.value.load();
   },
   { immediate: true },
 );
-usePolling(() => void store.value?.refresh(), 30_000);
+usePolling(() => {
+  void store.value?.refresh();
+  void board.value?.refresh();
+}, 30_000);
 
 const teamOptions = computed(() => teams.value.map((team) => ({ value: team.id, label: team.name })));
-const stateOptions = computed(() => ESCALATION_STATES.map((value) => ({ value, label: t(`escalations.state.${value}`) })));
-const choose = (next: { teamId?: string; state?: string }): Promise<unknown> => {
-  const query = { teamId: next.teamId ?? teamId.value, state: next.state ?? state.value };
-  return router.replace({ path: route.path, query: query.state === '' ? { teamId: query.teamId } : query });
-};
+const stateOptions = computed(() => [{ value: 'open', label: t('escalations.queue.open') }, ...ESCALATION_STATES.map((value) => ({ value, label: t(`escalations.state.${value}`) }))]);
+/** The address of a set of filters: only what is not a default, and the layout next to them when it is the board. */
+const queryOf = (next: { teamId: string; state: string }, shown: Layout = layout.value): Record<string, string> => ({
+  ...(next.teamId === '' ? {} : { teamId: next.teamId }),
+  ...(next.state === '' ? {} : { state: next.state }),
+  ...escalationLayoutToRoute(shown),
+});
+const choose = (next: { teamId?: string; state?: string }): Promise<unknown> => router.replace({ path: route.path, query: queryOf({ teamId: next.teamId ?? teamId.value, state: next.state ?? state.value }) });
+/** Shows the other layout, writes it in the address next to the filters and keeps it as the agent's choice in this browser. */
+function setLayout(next: Layout): Promise<unknown> {
+  storedLayout.value = next;
+  storeEscalationLayout(next);
+  return router.replace({ path: route.path, query: queryOf({ teamId: teamId.value, state: state.value }, next) });
+}
 const code = computed(() => (store.value?.state.status === 'error' ? problemCode(store.value.state.error) : undefined));
 </script>
 
@@ -84,6 +128,7 @@ const code = computed(() => (store.value?.state.status === 'error' ? problemCode
         :label="t('escalations.queue.team')"
         :model-value="teamId"
         :options="teamOptions"
+        :placeholder="t('escalations.queue.allTeams')"
         compact
         @update:model-value="choose({ teamId: $event })"
       />
@@ -92,9 +137,14 @@ const code = computed(() => (store.value?.state.status === 'error' ? problemCode
         :label="t('escalations.queue.state')"
         :model-value="state"
         :options="stateOptions"
-        :placeholder="t('escalations.queue.open')"
+        :placeholder="t('escalations.queue.all')"
         compact
         @update:model-value="choose({ state: $event })"
+      />
+      <LayoutToggle
+        :layout="layout"
+        :label="t('escalations.layout.label')"
+        @update:layout="setLayout"
       />
     </template>
     <UiState
@@ -108,6 +158,15 @@ const code = computed(() => (store.value?.state.status === 'error' ? problemCode
       pose="at-work"
       :title="t('escalations.queue.noTeams.title')"
       :description="t('escalations.queue.noTeams.text')"
+    />
+    <EscalationBoardView
+      v-else-if="board && moves"
+      :board="board"
+      :moves="moves"
+      :tickets="tickets"
+      :lookup="lookup"
+      :now="now"
+      variant="queue"
     />
     <UiState
       v-else-if="!store || store.state.status === 'idle' || store.state.status === 'loading'"

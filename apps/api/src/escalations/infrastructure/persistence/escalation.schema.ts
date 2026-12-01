@@ -178,12 +178,19 @@ EscalationSchema.index({ tenantId: 1, ticketIds: 1, _id: 1 });
 // The queue of a team: the escalations whose current leg is at it, by state, the nearest due of a running level clock first, then newest first (keyset on
 // the due key and the id), so a page reads in order and stops at the limit.
 EscalationSchema.index({ tenantId: 1, teamId: 1, state: 1, levelSlaDueKey: 1, _id: -1 });
+// ADR-0129 §6: the closed escalations of a queue (state is the equality of its two closed values), the most recently closed first, at one team or, for a supervisor
+// reading every team of the product, at the product; and the open ones at the product, in the order of the team queue.
+EscalationSchema.index({ tenantId: 1, teamId: 1, state: 1, 'closure.at': -1, _id: -1 });
+EscalationSchema.index({ tenantId: 1, productId: 1, state: 1, levelSlaDueKey: 1, _id: -1 });
+EscalationSchema.index({ tenantId: 1, productId: 1, state: 1, 'closure.at': -1, _id: -1 });
 // ADR-0056 §5: «Mis derivaciones», the open escalations of a help desk's tickets, each group by the nearest due first, then oldest first.
 EscalationSchema.index({ tenantId: 1, ownerTeamId: 1, state: 1, levelSlaDueKey: 1, _id: 1 });
 // ADR-0062 §4: «Derivé yo», the escalations an agent opened: the open ones in the order of the help desk's groups, the closed ones the most recently closed
 // first. The help desk teams are a residual filter: an agent opens few escalations.
 EscalationSchema.index({ tenantId: 1, openedBy: 1, state: 1, levelSlaDueKey: 1, _id: 1 });
 EscalationSchema.index({ tenantId: 1, openedBy: 1, state: 1, 'closure.at': -1, _id: -1 });
+// ADR-0129 §6: the closed escalations of «Todas» and «Asignadas a mí», the most recently closed first, by the help desk team that owns the ticket.
+EscalationSchema.index({ tenantId: 1, ownerTeamId: 1, state: 1, 'closure.at': -1, _id: -1 });
 // ADR-0055 §6, B8, R3 review, ADR-0066 §3: the tickets an escalation took to a team (any leg, open or closed) for ONE customer or company, which their history
 // asks once per page: the read stays the size of that customer's escalations, whatever other customers have. The customer is on each link (multikey), and
 // Mongo cannot compound two arrays, so the teams of the legs are a residual filter.

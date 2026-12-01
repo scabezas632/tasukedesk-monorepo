@@ -521,21 +521,29 @@ export const chooseSlackChannelBody = z.object({ channelId: z.string().min(1).ma
 export const ESCALATION_STATES = ['PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION', 'RESOLVED', 'RETURNED'] as const;
 export const escalationParams = z.object({ id: uuid });
 export const escalateBody = z.object({ teamId: uuid, reason: freeText(1000), summary: freeText(5000) }).strict();
-/** `GET /api/escalations`: the queue of one team; without a state, its open escalations. */
+/** ADR-0129 §6: the states a queue may be limited to: one of the five, or the group `open` or `closed`; left out, every state. */
+const QUEUE_STATE_FILTER = [...ESCALATION_STATES, 'open', 'closed'] as const;
+const queueTeamOrProduct = (query: { readonly teamId?: string | undefined; readonly productId?: string | undefined }): boolean => query.teamId !== undefined || query.productId !== undefined;
+const queueFilters = { teamId: uuid.optional(), productId: uuid.optional(), state: z.enum(QUEUE_STATE_FILTER).optional() };
+/** `GET /api/escalations`: the queue of one team, or of every team the agent reads in a product (`productId`, required without a team); without a state, every state. */
 export const escalationQueueQuery = z
-  .object({ teamId: uuid, state: z.enum(ESCALATION_STATES).optional(), limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() })
-  .strict();
-/** ADR-0056 §5: «Mis derivaciones», the tickets assigned to the agent (the default) or every one of their help desk teams, a page at a time. */
-/** ADR-0062 §3: the view, a state only for `opened`, and a page; the API refuses anything else too. */
-export const myEscalationsQuery = z
-  .object({
-    scope: z.enum(['all', 'assigned', 'opened']).optional(),
-    state: z.enum(['open', 'closed']).optional(),
-    limit: z.coerce.number().int().min(1).max(100).optional(),
-    cursor: z.string().min(1).max(200).optional(),
-  })
+  .object({ ...queueFilters, limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() })
   .strict()
-  .refine((query) => query.state === undefined || query.scope === 'opened', { path: ['state'] });
+  .refine(queueTeamOrProduct, { path: ['productId'] });
+/** ADR-0129 §6: the states to count, as names separated by commas (at most five), like the statuses of the board's counts. */
+const ESCALATION_STATE_LIST = /^(PENDING|IN_PROGRESS|AWAITING_INFORMATION|RESOLVED|RETURNED)(,(PENDING|IN_PROGRESS|AWAITING_INFORMATION|RESOLVED|RETURNED)){0,4}$/;
+/** `GET /api/escalations/state-counts`: the filters of the queue without its page, and the states to count. */
+export const escalationStateCountsQuery = z
+  .object({ ...queueFilters, states: z.string().regex(ESCALATION_STATE_LIST).optional() })
+  .strict()
+  .refine(queueTeamOrProduct, { path: ['productId'] });
+/** ADR-0056 §5, ADR-0062 §3, ADR-0129 §6: «Mis derivaciones», the view (every ticket of the agent's help desk teams by default), a state for any view (every state by default) and a page. */
+const myQueueFilters = { scope: z.enum(['all', 'assigned', 'opened']).optional(), state: z.enum(['all', ...QUEUE_STATE_FILTER]).optional() };
+export const myEscalationsQuery = z
+  .object({ ...myQueueFilters, limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() })
+  .strict();
+/** `GET /api/me/escalations/state-counts`: the filters of «Mis derivaciones» without its page, and the states to count. */
+export const myEscalationStateCountsQuery = z.object({ ...myQueueFilters, states: z.string().regex(ESCALATION_STATE_LIST).optional() }).strict();
 export const escalationQuestionBody = z.object({ question: freeText(5000) }).strict();
 export const escalationAnswerBody = z.object({ answer: freeText(5000) }).strict();
 export const escalationResolutionBody = z.object({ resolution: freeText(5000) }).strict();

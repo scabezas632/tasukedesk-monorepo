@@ -128,21 +128,30 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
     expect(current(id)?.take).toMatchObject({ state: 'STOPPED', metAt: at(20), breachedAt: null });
   });
 
-  // ADR-0071 §3, §9: assigning from PENDING meets the time to take; reassigning and releasing never restart it, and the time to resolve keeps running.
-  it('meets the time to take when it is assigned from PENDING, and keeps it met through a reassignment and a release', async () => {
+  // ADR-0130 §3: assigning never touches the clocks; only taking meets the time to take. Reassigning and releasing never restart it either.
+  it('keeps the time to take running while it is assigned from PENDING or released, and meets it only when it is taken', async () => {
     const agents = new FakeEscalationAgentAccess();
     agents.grant(COLLEAGUE_ID, PRODUCT);
-    agents.grant('00000000-0000-7000-8000-00000000a002', PRODUCT);
     const id = await escalate();
     advance(10);
     expectOk(await new AssignEscalation(deps, agents).execute({ actor: SPECIALIST, escalationId: id, agentId: COLLEAGUE_ID }));
-    expect(current(id)?.take).toMatchObject({ state: 'STOPPED', metAt: at(10) });
-    advance(20);
+    expect(current(id)).toMatchObject({ take: { state: 'RUNNING', metAt: null, dueAt: at(30) }, resolve: { state: 'RUNNING', dueAt: at(240) } });
+    advance(10);
     expectOk(await new ReleaseEscalation(deps).execute({ actor: SPECIALIST, escalationId: id }));
-    expect(current(id)).toMatchObject({ take: { state: 'STOPPED', metAt: at(10) }, resolve: { state: 'RUNNING', dueAt: at(240) } });
+    expect(current(id)?.take).toMatchObject({ state: 'RUNNING', metAt: null, dueAt: at(30) });
     advance(5);
     expectOk(await new TakeEscalation(deps).execute({ actor: agent(COLLEAGUE_ID, [TECH]), escalationId: id }));
-    expect(current(id)?.take).toMatchObject({ metAt: at(10) });
+    expect(current(id)?.take).toMatchObject({ state: 'STOPPED', metAt: at(25), breachedAt: null });
+  });
+
+  it('meets the time to take when an assigned PENDING escalation is taken, by the assignee or by another member', async () => {
+    const agents = new FakeEscalationAgentAccess();
+    agents.grant(COLLEAGUE_ID, PRODUCT);
+    const id = await escalate();
+    expectOk(await new AssignEscalation(deps, agents).execute({ actor: SPECIALIST, escalationId: id, agentId: COLLEAGUE_ID }));
+    advance(12);
+    expectOk(await new TakeEscalation(deps).execute({ actor: SPECIALIST, escalationId: id }));
+    expect(current(id)?.take).toMatchObject({ state: 'STOPPED', metAt: at(12) });
   });
 
   it('pauses the time to resolve while it waits for information and resumes it when answered', async () => {

@@ -77,7 +77,7 @@ import {
 } from './application/escalation-actions.js';
 import type { EscalationDeps } from './application/escalation-deps.js';
 import { EscalationPolicy } from './application/escalation.policy.js';
-import { GetEscalation, ListMyHelpDeskEscalations, ListTeamEscalations, ListTicketEscalations } from './application/escalation-queries.js';
+import { CountEscalationQueuesByState, CountMyHelpDeskEscalationsByState, GetEscalation, ListEscalationQueues, ListMyHelpDeskEscalations, ListTeamEscalations, ListTicketEscalations } from './application/escalation-queries.js';
 import { ListTickets } from '../ticketing/application/list-tickets.js';
 import { MyEscalationsController } from './infrastructure/http/my-escalations.controller.js';
 import { ListTicketsHelpDeskTickets } from './infrastructure/list-tickets-help-desk-tickets.js';
@@ -230,6 +230,13 @@ const useCase = <T>(type: new (deps: EscalationDeps) => T) => ({ provide: type, 
     useCase(GetEscalation),
     useCase(ListTicketEscalations),
     useCase(ListTeamEscalations),
+    useCase(ListEscalationQueues),
+    useCase(CountEscalationQueuesByState),
+    {
+      provide: CountMyHelpDeskEscalationsByState,
+      useFactory: (deps: EscalationDeps, tickets: ListTickets) => new CountMyHelpDeskEscalationsByState(deps, new ListTicketsHelpDeskTickets(tickets)),
+      inject: [ESCALATION_DEPS, ListTickets],
+    },
     {
       provide: ListMyHelpDeskEscalations,
       useFactory: (deps: EscalationDeps, tickets: ListTickets) => new ListMyHelpDeskEscalations(deps, new ListTicketsHelpDeskTickets(tickets)),

@@ -1,7 +1,7 @@
 import { computed, reactive, shallowReactive } from 'vue';
 import type { Status, StatusCategory, TicketStatusCount } from '@tasuke/sdk';
 import { boardColumns, countedStatusIds } from './kanban';
-import type { OpenColumns } from './kanban';
+import type { BoardColumn, Counts, OpenColumns } from './kanban';
 import { createTicketListStore } from './ticket-list-store';
 
 /** The API counts at most this many statuses per request (ADR-0064 §5). */
@@ -9,6 +9,21 @@ export const COUNTS_PER_REQUEST = 50;
 
 type Page<T> = { readonly items: readonly T[]; readonly nextCursor: string | null };
 export type ColumnList<T extends { readonly id: string }> = ReturnType<typeof createTicketListStore<T>>;
+
+/** What the board needs of a column, whatever it is made of (a status of a product, a state of an escalation): the id of what it holds and whether it is collapsed. */
+export interface ColumnLike {
+  readonly status: { readonly id: string };
+  readonly collapsed: boolean;
+}
+
+export interface ColumnBoardOptions<T, C extends ColumnLike> {
+  /** The columns of the board for the counts it holds and the columns the agent opened or collapsed by hand; read every time, so the board follows what its source changes. */
+  readonly columnsOf: (counts: Counts, open: OpenColumns) => readonly C[];
+  /** The ids the board counts: the open columns, and whatever else the board always counts. */
+  readonly countedIds: (open: OpenColumns) => readonly string[];
+  readonly fetchPage: (columnId: string, cursor?: string) => Promise<Page<T>>;
+  readonly fetchCounts: (columnIds: readonly string[]) => Promise<readonly TicketStatusCount[]>;
+}
 
 export interface KanbanBoardOptions<T> {
   /** The statuses of the product (the directory); read every time, so the board follows a directory that changes. */
@@ -28,17 +43,17 @@ export interface KanbanBoardState {
 }
 
 /**
- * The kanban board of the inbox (ADR-0064 §3): one list per open column, each with its own page of 30, cursor and «Ver más» (the same store as the table, which shows a ticket once
+ * The board of a set of columns (ADR-0064 §3, which ADR-0129 §4 repeats for the escalations): one list per open column, each with its own page of 30, cursor and «Ver más» (the same store as the table, which shows a ticket once
  * by its id), and the counts of the open columns and the archived statuses in requests of at most 50. A collapsed column reads nothing until it is opened. The answer of a count request
  * that a newer one replaced is dropped. Moving a card is not here (`kanban-moves`): after a move, `refreshColumns` reads the two columns again.
  */
-export function createKanbanBoard<T extends { readonly id: string }>(options: KanbanBoardOptions<T>) {
+export function createColumnBoard<T extends { readonly id: string }, C extends ColumnLike>(options: ColumnBoardOptions<T, C>) {
   const state = reactive<KanbanBoardState>({ counts: {}, open: {}, countsFailed: false });
   const lists = shallowReactive(new Map<string, ColumnList<T>>());
   let generation = 0;
 
   const open = (): OpenColumns => state.open;
-  const columns = computed(() => boardColumns(options.statuses(), { categories: options.categories, counts: state.counts, open: open() }));
+  const columns = computed(() => options.columnsOf(state.counts, open()));
 
   /** Starts the list of every open column that has none yet, and returns their first loads. */
   function sync(): Promise<void>[] {
@@ -54,7 +69,7 @@ export function createKanbanBoard<T extends { readonly id: string }>(options: Ka
   }
 
   async function readCounts(): Promise<void> {
-    const ids = countedStatusIds(options.statuses(), { categories: options.categories, open: open() });
+    const ids = options.countedIds(open());
     const mine = ++generation;
     if (ids.length === 0) return;
     const chunks: string[][] = [];
@@ -126,6 +141,16 @@ export function createKanbanBoard<T extends { readonly id: string }>(options: Ka
     refreshColumns,
     syncColumns,
   };
+}
+
+/** The kanban board of the inbox (ADR-0064 §3): the columns are the statuses of the product, by category, and the archived ones are always counted. */
+export function createKanbanBoard<T extends { readonly id: string }>(options: KanbanBoardOptions<T>) {
+  return createColumnBoard<T, BoardColumn>({
+    columnsOf: (counts, open) => boardColumns(options.statuses(), { categories: options.categories, counts, open }),
+    countedIds: (open) => countedStatusIds(options.statuses(), { categories: options.categories, open }),
+    fetchPage: options.fetchPage,
+    fetchCounts: options.fetchCounts,
+  });
 }
 
 export type KanbanBoard<T extends { readonly id: string }> = ReturnType<typeof createKanbanBoard<T>>;

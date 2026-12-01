@@ -26,8 +26,8 @@ export interface ReleaseDeactivatedAgentEscalationsDeps extends DeactivatedAgent
 }
 
 /**
- * ADR-0065 §2: after `identity.agent-deactivated`, every escalation whose CURRENT leg the agent took and that is still being worked goes back to the queue of
- * its team, untaken (`Escalation.release`, `escalations.escalation-released`), as the system (reason `agent-deactivated`) and caused by the deactivation event.
+ * ADR-0065 §2, ADR-0130 §4: after `identity.agent-deactivated`, every open escalation whose CURRENT leg the agent holds (took it, or it is assigned to them while
+ * `PENDING`) goes back to the queue of its team, untaken (`Escalation.release`, `escalations.escalation-released`), as the system (reason `agent-deactivated`) and caused by the deactivation event.
  * Run by the scheduler task `escalations.release-deactivated-agent`. The team gets no notice (product decision of 2026-10-17); the ticket does not move.
  *
  * Each escalation is its own unit of work; one that another write changed in between is loaded again. It decides from the CURRENT state: an escalation someone
@@ -53,7 +53,7 @@ export class ReleaseDeactivatedAgentEscalations implements DeactivatedAgentWorkR
     if (found.isNone()) return Ok(false);
     const escalation = found.unwrap();
     // Decided before any side effect: a pass-by writes nothing (no clock, no notice task), as the unit of work commits it.
-    if (escalation.takerId !== command.agentId || !escalation.isReleasable) return Ok(false); // the current leg is not theirs (any more), or closed since the read
+    if (escalation.holderId !== command.agentId || !escalation.isReleasable) return Ok(false); // the current leg is not theirs (any more), or closed since the read
     if (command.productId !== undefined && escalation.productId !== command.productId) return Ok(false); // scoped to another product (a downgrade there)
     // Entitled to it again: at least AGENT in the escalation's product (ADR-0121 §4, a VIEWER never works an escalation).
     if ((await this.deps.agents.roleIn(command.agentId, escalation.productId)).map((role) => hasAtLeast(role, 'AGENT')).unwrapOr(false)) return Ok(false);

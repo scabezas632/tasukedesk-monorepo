@@ -199,10 +199,10 @@ describe('escalation use cases (docs/04, ADR-0055)', () => {
       ['a supervisor of the team', TECH_LEAD],
       ['a product supervisor outside the team', PRODUCT_SUPERVISOR],
       ['a help desk member who supervises the product', HELP_DESK_SUPERVISOR],
-    ])('lets %s assign a PENDING escalation to a member: IN_PROGRESS, with them as its taker', async (_, actor) => {
+    ])('lets %s assign a PENDING escalation to a member: it stays PENDING, held by them and untaken (ADR-0130 §1)', async (_, actor) => {
       const id = await anEscalation();
-      expect(expectOk(await assign(actor, id, idOf(COLLEAGUE)))).toEqual({ escalationId: id, state: 'IN_PROGRESS' });
-      expect(escalations.snapshots().find((s) => s.id === id)?.legs.at(-1)?.takenBy).toBe(idOf(COLLEAGUE));
+      expect(expectOk(await assign(actor, id, idOf(COLLEAGUE)))).toEqual({ escalationId: id, state: 'PENDING' });
+      expect(escalations.snapshots().find((s) => s.id === id)?.legs.at(-1)).toMatchObject({ takenBy: idOf(COLLEAGUE), takenAt: null });
       expect(escalations.outbox.at(-1)).toMatchObject({ type: 'escalations.escalation-assigned', payload: { agentId: idOf(COLLEAGUE), previousAgentId: null } });
     });
 
@@ -218,10 +218,23 @@ describe('escalation use cases (docs/04, ADR-0055)', () => {
       expect(outboxTypes()).toEqual(before);
     });
 
-    it('takes it when a member assigns it to themselves', async () => {
+    // ADR-0130 §1: not taking it any more, also when a member assigns it to themselves.
+    it('keeps it PENDING and untaken when a member assigns it to themselves, with the assignment event', async () => {
+      const id = await anEscalation();
+      expect(expectOk(await assign(SPECIALIST, id, idOf(SPECIALIST))).state).toBe('PENDING');
+      expect(escalations.snapshots().find((s) => s.id === id)?.legs.at(-1)).toMatchObject({ takenBy: idOf(SPECIALIST), takenAt: null });
+      expect(escalations.outbox.at(-1)).toMatchObject({ type: 'escalations.escalation-assigned', payload: { agentId: idOf(SPECIALIST), previousAgentId: null } });
+      expect(outboxTypes()).not.toContain('escalations.escalation-taken');
+    });
+
+    it('reassigns a PENDING assigned escalation, which stays PENDING, naming who had it; the same assignee changes nothing', async () => {
       const id = await anEscalation();
       expectOk(await assign(SPECIALIST, id, idOf(SPECIALIST)));
-      expect(escalations.outbox.at(-1)?.type).toBe('escalations.escalation-taken');
+      expect(expectOk(await assign(TECH_LEAD, id, idOf(COLLEAGUE))).state).toBe('PENDING');
+      expect(escalations.outbox.at(-1)).toMatchObject({ type: 'escalations.escalation-assigned', payload: { agentId: idOf(COLLEAGUE), previousAgentId: idOf(SPECIALIST) } });
+      const before = outboxTypes();
+      expectOk(await assign(TECH_LEAD, id, idOf(COLLEAGUE)));
+      expect(outboxTypes()).toEqual(before);
     });
 
     it.each<[string, string]>([
@@ -284,6 +297,19 @@ describe('escalation use cases (docs/04, ADR-0055)', () => {
       expect(escalations.outbox.at(-1)).toMatchObject({ type: 'escalations.escalation-released', payload: { agentId: idOf(SPECIALIST), releasedBy: idOf(actor) } });
       expect(escalations.snapshots().find((s) => s.id === id)?.legs).toHaveLength(1);
       expect(tickets.closed).toEqual([]);
+    });
+
+    // ADR-0130 §4: letting go of an assignment nobody took.
+    it.each<[string, ActorRef]>([
+      ['the assignee', COLLEAGUE],
+      ['another member', SPECIALIST],
+      ['a product supervisor outside the team', PRODUCT_SUPERVISOR],
+    ])('lets %s release a PENDING assigned escalation: still PENDING, with nobody, with the same event', async (_, actor) => {
+      const id = await anEscalation();
+      expectOk(await new AssignEscalation(deps, agents).execute({ actor: TECH_LEAD, escalationId: id, agentId: idOf(COLLEAGUE) }));
+      expect(expectOk(await release(actor, id))).toEqual({ escalationId: id, state: 'PENDING' });
+      expect(escalations.outbox.at(-1)).toMatchObject({ type: 'escalations.escalation-released', payload: { agentId: idOf(COLLEAGUE), releasedBy: idOf(actor) } });
+      expect(escalations.snapshots().find((s) => s.id === id)?.legs.at(-1)).toMatchObject({ takenBy: null, takenAt: null });
     });
 
     it('keeps one that waits for information waiting', async () => {
@@ -523,7 +549,7 @@ describe('escalation use cases (docs/04, ADR-0055)', () => {
         expect(expectOk(await list({ actor: former, scope: 'opened', state: 'closed' }))).toEqual({ items: [], nextCursor: null });
       });
 
-      it('refuses a cursor of another view or state; a state with another view is a bug', async () => {
+      it('refuses a cursor of another view or state', async () => {
         await seed();
         const cursorOf = async (query: Parameters<typeof list>[0]) => expectOk(await list({ ...query, limit: 1 })).nextCursor ?? '';
         const [all, assignedToMe, openedOpen, openedClosed] = [await cursorOf({}), await cursorOf({ scope: 'all' }), await cursorOf({ scope: 'opened' }), await cursorOf({ scope: 'opened', state: 'closed' })];
@@ -539,9 +565,9 @@ describe('escalation use cases (docs/04, ADR-0055)', () => {
           [{ scope: 'opened' }, openedClosed],
           [{ scope: 'assigned' }, openedClosed],
         ] as const) expect(expectErr(await list({ ...query, cursor }), InvalidListQueryError).field).toBe('cursor');
-        // A state only goes with «Derivé yo» (ADR-0062 §3): the wire schema answers 422, and so does the use case for a caller that skips it.
-        expect(expectErr(await list({ scope: 'all', state: 'closed' }), InvalidListQueryError).field).toBe('state');
-        expect(expectErr(await list({ state: 'open' }), InvalidListQueryError).field).toBe('state');
+        // ADR-0129 §6: a state goes with any view now (the lists of every state are in `escalation-queries.spec.ts`).
+        expectOk(await list({ scope: 'all', state: 'closed' }));
+        expectOk(await list({ state: 'open' }));
       });
     });
 

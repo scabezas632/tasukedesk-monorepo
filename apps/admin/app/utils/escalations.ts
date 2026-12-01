@@ -1,6 +1,8 @@
 import type { AgentMe, Escalation, EscalationInformationRequest, EscalationState, EscalationSummary, ProductAgent, Team } from '@tasuke/sdk';
+import { cellText } from './directory';
 import type { Lookup } from './directory';
 import { problemMessageKey } from './problem';
+import { ticketPath } from './ticket-links';
 import type { Priority } from './triage';
 
 /** ADR-0055 §5: an escalation is open while it is pending, in progress or waiting for information; resolved and returned are terminal. */
@@ -128,6 +130,25 @@ export function storeEscalationRows(agentId: string, ticketId: string, rows: Rea
   }
 }
 
+/**
+ * ADR-0130 §5, §6: a `PENDING` escalation with a holder is assigned, not taken: the panel says «Asignada a …» and keeps «Tomar» for the team. Once taken (or while it is
+ * worked) the holder is who took it.
+ */
+export function isAssignedEscalation(escalation: Pick<Escalation, 'state' | 'takerId'>): boolean {
+  return escalation.state === 'PENDING' && escalation.takerId !== null;
+}
+
+/** Where a row or a card goes: the escalation in a team's queue (ADR-0055 §1), its (first) ticket at its escalations in «Mis derivaciones» (ADR-0056 §5). */
+export const escalationLink = (item: Pick<EscalationSummary, 'id' | 'ticketIds'>, variant: 'queue' | 'mine'): string => (variant === 'queue' ? `/escalations/${item.id}` : ticketPath(item.ticketIds[0] ?? '', { escalations: true }));
+
+/** Who holds the escalation, as a row and a card of the board say it: nobody, «Asignada a …» for a pending one with a holder (ADR-0130 §6), else who took it. */
+export function holderText(escalation: Pick<Escalation, 'state' | 'takerId'>, lookup: Lookup, t: (key: string, params?: Record<string, string>) => string): string {
+  const { takerId } = escalation;
+  if (takerId === null) return t('escalations.card.notTaken');
+  const name = cellText(takerId, lookup.agentName(takerId));
+  return isAssignedEscalation(escalation) ? t('escalations.card.assignedTo', { agent: name }) : name;
+}
+
 /** ADR-0071: whether the panel offers to choose who holds the escalation («Asignar») and to let go of who holds it («Soltar»). */
 export interface EscalationStaffing {
   readonly assign: boolean;
@@ -135,14 +156,14 @@ export interface EscalationStaffing {
 }
 
 /**
- * ADR-0071 §2, §9: the team it is at and the SUPERVISORs and above of the product assign an open escalation and release one somebody holds while it is worked; the help desk does
+ * ADR-0071 §2, §9, ADR-0130 §4: the team it is at and the SUPERVISORs and above of the product assign an open escalation and release one somebody holds, assigned or worked; the help desk does
  * not for being it. This only hides what the API would refuse; the API decides.
  */
 export function escalationStaffing(me: AgentMe, escalation: Parties): EscalationStaffing {
   const role = me.memberships.some((membership) => membership.productId === escalation.productId);
   const allowed = (role && me.teamIds.includes(escalation.teamId)) || supervises(me, escalation.productId);
-  const worked = escalation.state === 'IN_PROGRESS' || escalation.state === 'AWAITING_INFORMATION';
-  return { assign: allowed && isOpenEscalation(escalation.state), release: allowed && worked && escalation.takerId !== null };
+  const open = isOpenEscalation(escalation.state);
+  return { assign: allowed && open, release: allowed && open && escalation.takerId !== null };
 }
 
 /** ADR-0071 §1: whom an escalation can be assigned to: the active members of the team it is at, by name, but who holds it already. The API decides. */
@@ -311,6 +332,8 @@ export type EscalationActionKind = EscalationAction['kind'];
 export type TextActionKind = Exclude<EscalationActionKind, 'take' | 'assign' | 'release'>;
 /** The actions with words asked for in a dialog; the others with words (a note, a question, an answer) are written in the composer of the activity. */
 export type DialogActionKind = Exclude<TextActionKind, ComposerKind>;
+/** The kinds `EscalationActionDialog` asks the words of: the ones of the detail's dialogs, and the question and the answer when a card of the board is moved (ADR-0129 §5; the detail writes those in its composer). */
+export type AskedActionKind = DialogActionKind | Extract<ComposerKind, 'request-information' | 'provide-information'>;
 export const isDialogActionKind = (kind: EscalationActionKind): kind is DialogActionKind => kind === 'resolve' || kind === 'return' || kind === 'redirect';
 
 /**

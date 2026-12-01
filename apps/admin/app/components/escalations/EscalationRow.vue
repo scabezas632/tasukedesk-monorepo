@@ -4,6 +4,7 @@ import type { EscalationSummary } from '@tasuke/sdk';
 import type { RouteLocationRaw } from 'vue-router';
 import { cellText } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
+import { holderText } from '../../utils/escalations';
 import type { QueueTicket } from '../../utils/escalations';
 import { formatDate, formatDateTime, formatShortDate } from '../../utils/format';
 import { waitSince } from '../../utils/triage';
@@ -33,7 +34,8 @@ const ageText = computed(() => {
   const wait = waitSince(props.item.openedAt, props.now);
   return t(`escalations.mine.age.${wait.unit}`, { n: wait.count });
 });
-const takerText = computed(() => (props.item.takerId === null ? t('escalations.card.notTaken') : cellText(props.item.takerId, props.lookup.agentName(props.item.takerId))));
+/** ADR-0130 §6: a PENDING one with a holder is assigned, not taken. */
+const takerText = computed(() => holderText(props.item, props.lookup, t));
 </script>
 
 <template>

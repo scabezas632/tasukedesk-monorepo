@@ -233,6 +233,20 @@ describe('ComposeSlackHome', () => {
     ]);
   });
 
+  // ADR-0130 §6: «Take escalation» stays on a PENDING one that is assigned, for the assignee and for any other member; it is «Yours» to the assignee only.
+  it('keeps a pending escalation takeable when it is assigned, and marks it as mine only for its assignee', async () => {
+    const { queues, compose } = setup();
+    queues.answer = (query) => Ok({ items: query.teamId === TECH ? [escalationItem(1, { takerId: ADA.agentId }), escalationItem(2, { takerId: 'someone' })] : [], nextCursor: null });
+
+    const home = await compose.execute({ actor: ADA });
+
+    const rows = home.teamEscalations.kind === 'ROWS' ? home.teamEscalations.rows : [];
+    expect(rows.map((row) => [row.escalationId, row.state, row.yours, row.takeable])).toEqual([
+      [escalationId(1), 'PENDING', true, true],
+      [escalationId(2), 'PENDING', false, true],
+    ]);
+  });
+
   // ADR-0074 §3, ADR-0066 §1: «Link to an escalation» is a hint for the help desk that owns the ticket; LinkTicketToEscalation decides.
   it('marks as linkable only my tickets owned by a help desk team of mine', async () => {
     const { tickets, compose } = setup();

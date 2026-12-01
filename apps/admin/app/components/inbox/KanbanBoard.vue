@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import type { TicketListItem } from '@tasuke/sdk';
 import type { LocationQueryRaw } from 'vue-router';
 import type { Lookup } from '../../utils/directory';
@@ -10,7 +10,7 @@ import { assignRefusalText, assignmentText } from '../../utils/ticket-assignment
 import type { TicketAssignments } from '../../utils/ticket-assignments';
 import type { View } from '../../utils/navigation';
 import type { TicketSelection } from '../../utils/ticket-selection';
-import { canScrollToward, edgeScrollSpeed } from '../../utils/edge-scroll';
+import { useKanbanDrag } from '../../composables/useKanbanDrag';
 import UiState from '../ui/UiState.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import KanbanCard from './KanbanCard.vue';
@@ -54,124 +54,19 @@ watch(
   () => void props.board.syncColumns(),
 );
 
-/** The format of the board's own drag payload, the id of the dragged card: a drop that does not carry it (a file, a link, a drag the board lost track of) moves nothing. */
-const CARD_FORMAT = 'application/x-tasuke-ticket';
-const dragging = ref<TicketListItem>();
-/** A card re-rendered or removed while dragged sends no `dragend`: when it leaves the lists, the drag is forgotten so no column stays highlighted. */
-watch(cards, (items) => {
-  const item = dragging.value;
-  if (item !== undefined && !items.some((candidate) => candidate.id === item.id)) dragging.value = undefined;
-});
+const columnsElement = useTemplateRef<HTMLElement>('columns');
 const archived = computed(() => new Set(props.board.columns.value.filter((column) => column.archived).map((column) => column.status.id)));
-/** While a card is dragged, the columns that take it: its destinations, never an archived status. */
-const dropTargets = computed(() => {
-  const item = dragging.value;
-  if (item === undefined) return undefined;
-  return new Set((props.moves.targets(item) ?? []).map((move) => move.statusId).filter((statusId) => !archived.value.has(statusId)));
-});
-const accepts = (statusId: string): boolean => dropTargets.value?.has(statusId) === true;
 const busy = (item: TicketListItem): boolean => props.moves.state.moving[item.id] !== undefined;
 const draggable = (item: TicketListItem): 'true' | 'false' => (!props.readOnly && props.moves.movable(item) && !busy(item) ? 'true' : 'false');
-
-function onDragStart(item: TicketListItem, event: DragEvent): void {
-  if (draggable(item) === 'false') {
-    event.preventDefault();
-    return;
-  }
-  dragging.value = item;
-  if (event.dataTransfer) {
-    event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData(CARD_FORMAT, item.id);
-    event.dataTransfer.setData('text/plain', item.number); // some browsers start no drag without data
-  }
-}
-
-/** A column that takes the card says so by cancelling the event; one that does not leaves it, and the browser shows no drop. */
-function onDragOver(statusId: string, event: DragEvent): void {
-  if (!accepts(statusId) || event.dataTransfer?.types.includes(CARD_FORMAT) !== true) return; // during a drag only the formats can be read, not the data
-  event.preventDefault();
-  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-}
-
-/** A drop on a destination moves the dragged card, only when the drop carries that card. Any drop ends the drag: one that a column does not take reaches the board (`endDrag`). */
-function onDrop(statusId: string, event: DragEvent): void {
-  const item = dragging.value;
-  if (item === undefined || !accepts(statusId) || event.dataTransfer?.getData(CARD_FORMAT) !== item.id) return;
-  event.preventDefault();
-  dragging.value = undefined;
-  void props.moves.move(item, statusId);
-}
-
-const endDrag = (): void => {
-  dragging.value = undefined;
-};
-
-/**
- * The scroll of the columns under a card dragged near their edges. `dragover` reaches the columns from every column, a destination or not, and keeps coming while the pointer rests, so
- * each one sets the speed (`edge-scroll`) and one animation frame at a time scrolls by it. It stops when the pointer leaves the edge or the columns, when the board cannot go further
- * that way, when the drag ends (a drop, `dragend`, a card that left the lists) and when the board goes away.
- */
-const columnsElement = useTemplateRef<HTMLElement>('columns');
-let edgeSpeed = 0;
-let edgeFrame: number | undefined;
-
-function stopEdgeScroll(): void {
-  edgeSpeed = 0;
-  if (edgeFrame !== undefined) cancelAnimationFrame(edgeFrame);
-  edgeFrame = undefined;
-}
-
-function edgeScrollStep(): void {
-  edgeFrame = undefined;
-  const element = columnsElement.value;
-  if (element === null || dragging.value === undefined || !canScrollToward(edgeSpeed, element)) {
-    edgeSpeed = 0;
-    return;
-  }
-  element.scrollLeft += edgeSpeed;
-  edgeFrame = requestAnimationFrame(edgeScrollStep);
-}
-
-function onColumnsDragOver(event: DragEvent): void {
-  const element = columnsElement.value;
-  if (element === null || dragging.value === undefined || event.dataTransfer?.types.includes(CARD_FORMAT) !== true) return stopEdgeScroll();
-  edgeSpeed = edgeScrollSpeed(event.clientX, element.getBoundingClientRect());
-  if (!canScrollToward(edgeSpeed, element)) stopEdgeScroll();
-  else edgeFrame ??= requestAnimationFrame(edgeScrollStep);
-}
-
-/** Leaving the columns stops the scroll; a `dragleave` that only moves between their own children does not. The next `dragover` over them starts it again. */
-function onColumnsDragLeave(event: DragEvent): void {
-  const inside = event.relatedTarget instanceof Node && columnsElement.value?.contains(event.relatedTarget) === true;
-  if (!inside) stopEdgeScroll();
-}
-
-watch(dragging, (item) => {
-  if (item === undefined) stopEdgeScroll();
+/** The drag of the cards (`useKanbanDrag`): the columns that take a card are its destinations, never an archived status. */
+const { dragging, dropTargets, accepts, onDragStart, onDragOver, onDrop, endDrag, onColumnsDragOver, onColumnsDragLeave, columnsTop } = useKanbanDrag<TicketListItem>({
+  cards,
+  columnsElement,
+  targetsOf: (item) => new Set((props.moves.targets(item) ?? []).map((move) => move.statusId).filter((statusId) => !archived.value.has(statusId))),
+  draggable: (item) => draggable(item) === 'true',
+  label: (item) => item.number,
+  drop: (item, statusId) => void props.moves.move(item, statusId),
 });
-onBeforeUnmount(stopEdgeScroll);
-
-/**
- * Where the columns start on the page, so they end at the bottom of the screen (`max-height`) and only they scroll, not the page as well. What is above them (the head, the
- * filters, an alert, the top bar on a phone) changes their start: it is read again whenever the page resizes, which it does when that content changes or the window does.
- */
-const columnsTop = ref<number>();
-let pageObserver: ResizeObserver | undefined;
-
-function measureColumnsTop(): void {
-  const element = columnsElement.value;
-  if (element !== null) columnsTop.value = Math.round(element.getBoundingClientRect().top + window.scrollY);
-}
-
-onMounted(() => {
-  measureColumnsTop();
-  if (typeof ResizeObserver === 'undefined') return;
-  pageObserver = new ResizeObserver(measureColumnsTop);
-  pageObserver.observe(document.documentElement);
-});
-onBeforeUnmount(() => pageObserver?.disconnect());
-/** The board appears once the directory has statuses: measured then too. */
-watch(columnsElement, () => measureColumnsTop(), { flush: 'post' });
 
 const has = (key: string): boolean => te(key);
 const failureOf = (item: TicketListItem): string | undefined => {

@@ -40,7 +40,7 @@ const partiesOf = (escalation: Escalation): EscalationParties => ({
   productId: escalation.productId,
   ownerTeamId: escalation.ownerTeamId,
   teamId: escalation.teamId,
-  takerId: escalation.takerId,
+  takerId: escalation.holderId,
 });
 
 function allowedBy(policy: EscalationDeps['policy'], rule: Rule, actor: ActorRef, parties: EscalationParties): boolean {
@@ -123,7 +123,7 @@ export async function closeWindowOf(deps: EscalationDeps, ticketId: string, wind
 
 const changed = (escalation: Escalation): EscalationChange => ({ escalationId: escalation.id, state: escalation.state });
 
-/** "Tomar derivación" (docs/04, ADR-0055 §1): any active member of the team of the current leg. */
+/** "Tomar derivación" (docs/04, ADR-0055 §1): any active member of the team of the current leg, also one assigned to somebody else (ADR-0130 §2: a reservation, not a lock). */
 export class TakeEscalation {
   constructor(private readonly deps: EscalationDeps) {}
 
@@ -136,7 +136,8 @@ export class TakeEscalation {
  * "Asignar derivación" (ADR-0071 §2): a member of the team of the current leg, or a SUPERVISOR or more of the product, chooses who holds it among the ACTIVE
  * members of that team (§1), on the same leg. The membership is read from Tasuke when the command runs (golden rule 9): the team's members (agents leave every
  * team when deactivated or when they lose their role) and the agent's role in the product now, which also refuses one deactivated seconds ago (§7). Assigning
- * it to who holds it changes nothing and records nothing. From `PENDING` it meets the time to take (the clocks follow every change, ADR-0058 §6).
+ * it to who holds it changes nothing and records nothing. ADR-0130 §1, §3: it never changes the state nor meets the time to take, from `PENDING` included
+ * (also to oneself): that is `TakeEscalation`.
  */
 export class AssignEscalation {
   constructor(

@@ -28,4 +28,11 @@ describe('the «Tabla / Kanban» toggle', () => {
     expect(wrapper.get('[data-layout="kanban"]').attributes('disabled')).toBeDefined();
     expect(wrapper.get('[data-layout="table"]').attributes('disabled')).toBeUndefined();
   });
+
+  // ADR-0129 §1: the escalation screens name the group their own way and keep the words of the two options.
+  it('names the group with the label a screen gives it, with the same two options', () => {
+    const wrapper = mount(LayoutToggle, { props: { layout: 'kanban', label: es.escalations.layout.label } });
+    expect(wrapper.get('[role="group"]').attributes('aria-label')).toBe(es.escalations.layout.label);
+    expect(wrapper.findAll('button').map((button) => button.text())).toEqual([es.inbox.layout.table, es.inbox.layout.kanban]);
+  });
 });

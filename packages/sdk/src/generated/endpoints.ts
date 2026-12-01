@@ -141,9 +141,11 @@ import type {
   EscalationNoteRequest,
   EscalationNoticeSettings,
   EscalationQueue,
+  EscalationStateCounts,
   EscalationTicketLinked,
   EscalationTicketUnlinked,
   EscalationsListParams,
+  EscalationsStateCountsParams,
   ExchangeTokenRequest,
   FirstSteps,
   GmailClient,
@@ -197,6 +199,7 @@ import type {
   MyAccountNoticesListParams,
   MyAttachmentsUploadBody,
   MyEscalationsListParams,
+  MyEscalationsStateCountsParams,
   MyNotificationsListParams,
   MyTicketsListParams,
   NoteRequest,
@@ -1895,7 +1898,7 @@ export const contactDirectoryRead = async (contactId: string, options?: Paramete
 
 
 
-export const getEscalationsListUrl = (params: EscalationsListParams,) => {
+export const getEscalationsListUrl = (params?: EscalationsListParams,) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
@@ -1910,9 +1913,37 @@ export const getEscalationsListUrl = (params: EscalationsListParams,) => {
   return stringifiedParams.length > 0 ? `/v1/escalations?${stringifiedParams}` : `/v1/escalations`
 }
 
-export const escalationsList = async (params: EscalationsListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<EscalationQueue> => {
+export const escalationsList = async (params?: EscalationsListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<EscalationQueue> => {
 
   return tasukeFetch<EscalationQueue>(getEscalationsListUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getEscalationsStateCountsUrl = (params?: EscalationsStateCountsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/escalations/state-counts?${stringifiedParams}` : `/v1/escalations/state-counts`
+}
+
+export const escalationsStateCounts = async (params?: EscalationsStateCountsParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<EscalationStateCounts> => {
+
+  return tasukeFetch<EscalationStateCounts>(getEscalationsStateCountsUrl(params),
   {
     ...options,
     method: 'GET'
@@ -4352,6 +4383,34 @@ export const getMyEscalationsListUrl = (params?: MyEscalationsListParams,) => {
 export const myEscalationsList = async (params?: MyEscalationsListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<EscalationQueue> => {
 
   return tasukeFetch<EscalationQueue>(getMyEscalationsListUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getMyEscalationsStateCountsUrl = (params?: MyEscalationsStateCountsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/me/escalations/state-counts?${stringifiedParams}` : `/v1/me/escalations/state-counts`
+}
+
+export const myEscalationsStateCounts = async (params?: MyEscalationsStateCountsParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<EscalationStateCounts> => {
+
+  return tasukeFetch<EscalationStateCounts>(getMyEscalationsStateCountsUrl(params),
   {
     ...options,
     method: 'GET'

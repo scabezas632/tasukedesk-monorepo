@@ -171,18 +171,50 @@ export type EscalationSummary = z.infer<typeof escalationSummarySchema>;
 export const ticketEscalationListSchema = z.object({ items: z.array(escalationSummarySchema) }).meta({ id: 'TicketEscalationList' });
 export type TicketEscalationList = z.infer<typeof ticketEscalationListSchema>;
 
-/** `GET /v1/escalations?teamId=` (the queue of a team): the open ones by default, or one state; newest first, keyset pages (STRICT: a key it does not know is a 422). */
-export const listEscalationsQuerySchema = z.strictObject({ teamId: id, state: escalationStateSchema.optional(), limit: pageLimitSchema, cursor: pageCursorSchema });
+/** The five states, then the two groups of them a filter may name: `open` (`PENDING`, `IN_PROGRESS`, `AWAITING_INFORMATION`) and `closed` (`RESOLVED`, `RETURNED`). */
+const queueStateFilter = z.enum(['open', 'closed', 'PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION', 'RESOLVED', 'RETURNED']);
+/** The same, and `all` (every state, the default of «Mis derivaciones»). */
+const myStateFilter = z.enum(['all', 'open', 'closed', 'PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION', 'RESOLVED', 'RETURNED']);
+/** ADR-0129 §6: a queue is of a team, or of the product (every team the agent reads in it): one of the two, and the product named when there is no team. */
+const needsTeamOrProduct = { path: ['productId'], error: 'validation.required' };
+const hasTeamOrProduct = (query: { readonly teamId?: string | undefined; readonly productId?: string | undefined }): boolean => query.teamId !== undefined || query.productId !== undefined;
+
+const listEscalationsFilters = { teamId: id.optional(), productId: id.optional(), state: queueStateFilter.optional() };
+/**
+ * `GET /v1/escalations` (the queue, ADR-0055 §1, ADR-0129 §6): of one team (`teamId`), or, without it, of every team the agent may read in `productId` (a 422 naming
+ * `productId` when neither is given; with both, the team decides). `state`: one of the five, `open` or `closed`; without it, every state: the open ones first, the
+ * nearest due of a level clock first, then the closed ones, the most recently closed first. Keyset pages (STRICT: a key it does not know is a 422).
+ */
+export const listEscalationsQuerySchema = z.strictObject({ ...listEscalationsFilters, limit: pageLimitSchema, cursor: pageCursorSchema }).refine(hasTeamOrProduct, needsTeamOrProduct);
 export type ListEscalationsQuery = z.infer<typeof listEscalationsQuerySchema>;
 /**
- * `GET /v1/me/escalations` («Mis derivaciones», ADR-0062 §3): the view, `all` (the default: every ticket of the agent's help desk teams), `assigned` (the
- * tickets assigned to the agent) or `opened` (the escalations the agent opened), and a page. `state` (`open` by default, or `closed`) is only for `opened`: with
- * another view it is a 422 naming `state`. STRICT: a key it does not know is a 422.
+ * `GET /v1/me/escalations` («Mis derivaciones», ADR-0062 §3, ADR-0129 §6): the view, `all` (the default: every ticket of the agent's help desk teams), `assigned` (the
+ * tickets assigned to the agent) or `opened` (the escalations the agent opened), and a page. `state`, in any view: `all` (the default), `open`, `closed` or one of the
+ * five states. STRICT: a key it does not know is a 422.
  */
-export const listMyEscalationsQuerySchema = z
-  .strictObject({ scope: z.enum(['all', 'assigned', 'opened']).optional(), state: z.enum(['open', 'closed']).optional(), limit: pageLimitSchema, cursor: pageCursorSchema })
-  .refine((query) => query.state === undefined || query.scope === 'opened', { path: ['state'], error: 'validation.not_allowed' });
+export const listMyEscalationsQuerySchema = z.strictObject({ scope: z.enum(['all', 'assigned', 'opened']).optional(), state: myStateFilter.optional(), limit: pageLimitSchema, cursor: pageCursorSchema });
 export type ListMyEscalationsQuery = z.infer<typeof listMyEscalationsQuerySchema>;
+
+/** The most states one request of the counts names: the five there are. */
+const MAX_COUNTED_STATES = 5;
+/** The states to count (ADR-0129 §6), as names separated by commas (no spaces, at most five), like `statusIds` of the board's counts. Without it, the five. */
+const countedStates = z
+  .string()
+  .regex(new RegExp(`^(PENDING|IN_PROGRESS|AWAITING_INFORMATION|RESOLVED|RETURNED)(,(PENDING|IN_PROGRESS|AWAITING_INFORMATION|RESOLVED|RETURNED)){0,${MAX_COUNTED_STATES - 1}}$`))
+  .optional();
+/** `GET /v1/escalations/state-counts` (ADR-0129 §6): the filters of the queue without its page, and the states to count. STRICT, like the list. */
+export const escalationStateCountsQuerySchema = z.strictObject({ ...listEscalationsFilters, states: countedStates }).refine(hasTeamOrProduct, needsTeamOrProduct); // no component of its own, as the list's query
+export type EscalationStateCountsQuery = z.infer<typeof escalationStateCountsQuerySchema>;
+/** `GET /v1/me/escalations/state-counts` (ADR-0129 §6): the filters of «Mis derivaciones» without its page, and the states to count. */
+export const myEscalationStateCountsQuerySchema = z.strictObject({ scope: z.enum(['all', 'assigned', 'opened']).optional(), state: myStateFilter.optional(), states: countedStates });
+export type MyEscalationStateCountsQuery = z.infer<typeof myEscalationStateCountsQuerySchema>;
+
+/** The total of one state (ADR-0129 §6): at most the cap (1000); `capped` says the count reached it, so there may be more. */
+export const escalationStateCountSchema = z.object({ state: escalationStateSchema, count: z.number().int().min(0), capped: z.boolean() }).meta({ id: 'EscalationStateCount' });
+export type EscalationStateCount = z.infer<typeof escalationStateCountSchema>;
+/** The answer of both `state-counts` endpoints: a capped count per state, and nothing of any escalation. */
+export const escalationStateCountsSchema = z.object({ counts: z.array(escalationStateCountSchema) }).meta({ id: 'EscalationStateCounts' });
+export type EscalationStateCounts = z.infer<typeof escalationStateCountsSchema>;
 export const escalationQueueSchema = z.object({ items: z.array(escalationSummarySchema), nextCursor: z.string().nullable() }).meta({ id: 'EscalationQueue' });
 export type EscalationQueue = z.infer<typeof escalationQueueSchema>;
 

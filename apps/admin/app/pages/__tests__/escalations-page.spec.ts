@@ -94,11 +94,11 @@ describe('the queue of escalations', () => {
     wrapper.unmount();
   });
 
-  it('reads the open escalations of the first team of the agent, and names their tickets', async () => {
+  it('reads every state of every queue of the product, and names their tickets', async () => {
     answers['GET /api/escalations'] = () => ({ items: [summary('e1')], nextCursor: null, tickets: { tk1: { number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar', priority: 'HIGH' } } });
     const wrapper = mount(QueuePage, { attachTo: document.body, global: { stubs } });
     await flushPromises();
-    expect(calls).toEqual([{ url: '/api/escalations', method: 'GET', query: { teamId: 'tech' } }]);
+    expect(calls).toEqual([{ url: '/api/escalations', method: 'GET', query: { productId: 'p' } }]); // ADR-0129 §2: «Todos los equipos» and «Todos» are the defaults, so no team and no state are asked
     const row = wrapper.get('[data-escalation-id="e1"]');
     expect(row.get('[data-part="number"]').text()).toBe('IBU-7');
     expect(row.get('[data-part="number"]').attributes('href')).toBe('/escalations/e1');

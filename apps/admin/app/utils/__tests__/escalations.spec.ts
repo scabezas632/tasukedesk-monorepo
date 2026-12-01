@@ -14,6 +14,7 @@ import {
   escalationTicketsUrl,
   escalationTimeline,
   helpDeskTeams,
+  isAssignedEscalation,
   isOpenEscalation,
   isOriginTicket,
   mustActOnEscalation,
@@ -150,6 +151,13 @@ describe('what the panel offers on an escalation (ADR-0055 §1, the API decides)
 
   it('lets any member of the target team take a pending one, return it or redirect it, and add notes', () => {
     expect(escalationCapabilities(member, escalation())).toEqual({ take: true, requestInformation: false, provideInformation: false, resolve: false, return: true, redirect: true, redirectLimitReached: false, note: true, link: false, unlink: false });
+  });
+
+  // ADR-0130 §6: the assignment is a reservation: any member takes it, the assignee or not.
+  it('lets any member of the target team take a PENDING escalation that is assigned, to them or to a colleague', () => {
+    expect(escalationCapabilities(member, escalation({ state: 'PENDING', takerId: 'someone-else' })).take).toBe(true);
+    expect(escalationCapabilities(member, escalation({ state: 'PENDING', takerId: 'me' })).take).toBe(true);
+    expect(escalationCapabilities(desk, escalation({ state: 'PENDING', takerId: 'someone-else' })).take).toBe(false);
   });
 
   it('lets a member ask for information on one in progress, and only its taker resolve it', () => {
@@ -427,6 +435,21 @@ describe('who the panel offers to assign and release an escalation', () => {
     expect(escalationStaffing(member, escalation({ state: 'IN_PROGRESS', takerId: 'sara' }))).toEqual({ assign: true, release: true });
     expect(escalationStaffing(member, escalation({ state: 'AWAITING_INFORMATION', takerId: 'sara' }))).toEqual({ assign: true, release: true });
     expect(escalationStaffing(member, escalation({ state: 'AWAITING_INFORMATION', takerId: null }))).toEqual({ assign: true, release: false });
+  });
+
+  // ADR-0130 §4: letting go of an assignment nobody took.
+  it('offers to release a PENDING escalation that is assigned, but not one nobody holds', () => {
+    expect(escalationStaffing(member, escalation({ state: 'PENDING', takerId: 'sara' }))).toEqual({ assign: true, release: true });
+    expect(escalationStaffing(productSupervisor, escalation({ state: 'PENDING', takerId: 'sara' }))).toEqual({ assign: true, release: true });
+    expect(escalationStaffing(member, escalation({ state: 'PENDING', takerId: null }))).toEqual({ assign: true, release: false });
+  });
+
+  // ADR-0130 §6: assigned, not taken: PENDING with a holder.
+  it('tells an escalation that is only assigned (PENDING with a holder) from one that was taken', () => {
+    expect(isAssignedEscalation(escalation({ state: 'PENDING', takerId: 'sara' }))).toBe(true);
+    expect(isAssignedEscalation(escalation({ state: 'PENDING', takerId: null }))).toBe(false);
+    expect(isAssignedEscalation(escalation({ state: 'IN_PROGRESS', takerId: 'sara' }))).toBe(false);
+    expect(isAssignedEscalation(escalation({ state: 'AWAITING_INFORMATION', takerId: 'sara' }))).toBe(false);
   });
 
   it('offers the same to a SUPERVISOR or more of the product outside the team', () => {

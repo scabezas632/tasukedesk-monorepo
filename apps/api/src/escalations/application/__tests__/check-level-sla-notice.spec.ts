@@ -76,6 +76,15 @@ describe('CheckLevelSlaNotice', () => {
     expect(await check.execute(notice(id, { clock: 'RESOLVE', kind: 'BREACHED' }))).toEqual({ kind: 'NOTIFY', productId: PRODUCT, ticketIds: [TICKET], takerId: SPECIALIST, teamId: TECH.id, level: 2, round: 0 });
   });
 
+  // ADR-0130 §3: a PENDING assigned escalation is not taken, so its take clock runs on, and the assignee (its holder) hears of its risk and breach.
+  it('tells the assignee of an escalation that is assigned and not taken, whose time to take keeps running', async () => {
+    const id = await anEscalation((escalation) => expectOk(escalation.assign(SPECIALIST, ctxOf(HELPER))));
+    advanceTo(23);
+    expect(await check.execute(notice(id))).toEqual({ kind: 'NOTIFY', productId: PRODUCT, ticketIds: [TICKET], takerId: SPECIALIST, teamId: TECH.id, level: 2, round: 0 });
+    advanceTo(30);
+    expect(await check.execute(notice(id, { kind: 'BREACHED' }))).toMatchObject({ kind: 'NOTIFY', takerId: SPECIALIST });
+  });
+
   it('runs again later when the clock moved its instant ahead (a pause, a priority change)', async () => {
     const id = await anEscalation((escalation) => expectOk(escalation.take(ctxOf(SPECIALIST))));
     advanceTo(100);

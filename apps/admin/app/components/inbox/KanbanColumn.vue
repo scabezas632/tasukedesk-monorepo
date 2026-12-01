@@ -1,9 +1,9 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="T extends { readonly id: string } = TicketListItem">
 import { computed, useId } from 'vue';
 import type { TicketListItem } from '@tasuke/sdk';
 import type { LocationQueryRaw } from 'vue-router';
 import type { Lookup } from '../../utils/directory';
-import type { BoardColumn } from '../../utils/kanban';
+import type { ColumnCount } from '../../utils/kanban';
 import type { View } from '../../utils/navigation';
 import { problemCode } from '../../utils/problem';
 import type { TicketListState } from '../../utils/ticket-list-store';
@@ -19,29 +19,44 @@ import KanbanCard from './KanbanCard.vue';
  * one for it (an archived column), and no cards.
  * For the moves (ADR-0064 §4): the region carries `data-status-id` and `data-archived` (an archived status is never a destination), attributes such as drop listeners fall through to it,
  * and the `card` slot lets the board draw each card (with its menu, which changes the status, and its drag handlers).
+ * The column of the escalations board (ADR-0129 §3) is this one too: its cards (`T`) are drawn through the `card` slot, `name` is the words of its state and `scope` the keys of its words in the catalog
+ * (`escalations.kanban`), which the inbox's own (`inbox.kanban`) are the default of. Only the fallback card, which an inbox column draws when it is given no slot, is a ticket's.
  */
-const props = defineProps<{
-  column: BoardColumn;
-  list: TicketListState<TicketListItem> | undefined;
-  lookup: Lookup;
-  now: number;
-  view: View;
-  query: LocationQueryRaw;
-  selectedId: string | undefined;
-}>();
+const props = withDefaults(
+  defineProps<{
+    column: ColumnView;
+    list: TicketListState<T> | undefined;
+    lookup?: Lookup;
+    now?: number;
+    view?: View;
+    query?: LocationQueryRaw;
+    selectedId?: string | undefined;
+    name?: string;
+    scope?: string;
+  }>(),
+  { lookup: undefined, now: 0, view: 'inbox', query: () => ({}), selectedId: undefined, name: undefined, scope: 'inbox.kanban' },
+);
+/** What a column is drawn from: its status (or state, with the words `name` gives it), whether it is archived or collapsed and its count. */
+interface ColumnView {
+  readonly status: { readonly id: string; readonly category?: string; readonly name?: string };
+  readonly archived: boolean;
+  readonly collapsed: boolean;
+  readonly count: ColumnCount | undefined;
+}
 defineEmits<{ toggle: []; 'load-more': []; retry: [] }>();
-defineSlots<{ card?: (props: { item: TicketListItem; to: { path: string; query: LocationQueryRaw } }) => unknown }>();
+defineSlots<{ card?: (props: { item: T; to: { path: string; query: LocationQueryRaw } }) => unknown }>();
 const { t } = useI18n();
 const headingId = useId();
 const bodyId = useId();
 
-const name = computed(() => props.column.status.name);
+const name = computed(() => props.name ?? props.column.status.name ?? props.column.status.id);
+const word = (key: string, params?: Record<string, unknown>): string => t(`${props.scope}.${key}`, params ?? {});
 const countText = computed(() => {
   const count = props.column.count;
   if (count === undefined) return undefined;
-  return count.capped ? t('inbox.kanban.capped', { count: count.count }) : String(count.count);
+  return count.capped ? word('capped', { count: count.count }) : String(count.count);
 });
-const linkTo = (item: TicketListItem) => ({ path: `/${props.view}/${item.id}`, query: props.query });
+const linkTo = (item: T) => ({ path: `/${props.view}/${item.id}`, query: props.query });
 </script>
 
 <template>
@@ -63,14 +78,14 @@ const linkTo = (item: TicketListItem) => ({ path: `/${props.view}/${item.id}`, q
           v-if="column.archived"
           class="column__archived"
           data-part="archived"
-        >{{ t('inbox.kanban.archived') }}</span>
+        >{{ word('archived') }}</span>
         <span
           v-if="countText !== undefined"
           class="column__count"
           data-part="count"
         >
           <span aria-hidden="true">{{ countText }}</span>
-          <span class="sr-only">{{ t('inbox.kanban.count', { count: countText }) }}</span>
+          <span class="sr-only">{{ word('count', { count: countText }) }}</span>
         </span>
       </h2>
       <UiButton
@@ -79,7 +94,7 @@ const linkTo = (item: TicketListItem) => ({ path: `/${props.view}/${item.id}`, q
         data-part="toggle"
         :aria-expanded="column.collapsed ? 'false' : 'true'"
         :aria-controls="column.collapsed ? undefined : bodyId"
-        :aria-label="t(column.collapsed ? 'inbox.kanban.expand' : 'inbox.kanban.collapse', { name })"
+        :aria-label="word(column.collapsed ? 'expand' : 'collapse', { name })"
         @click="$emit('toggle')"
       >
         <UiIcon
@@ -99,12 +114,12 @@ const linkTo = (item: TicketListItem) => ({ path: `/${props.view}/${item.id}`, q
         compact
         data-part="stale"
       >
-        {{ t('inbox.kanban.staleColumn') }}
+        {{ word('staleColumn') }}
       </UiNotice>
       <UiState
         v-if="list === undefined || list.status === 'idle' || list.status === 'loading'"
         kind="loading"
-        :title="t('inbox.kanban.loading')"
+        :title="word('loading')"
       />
       <UiState
         v-else-if="list.status === 'error'"
@@ -124,12 +139,12 @@ const linkTo = (item: TicketListItem) => ({ path: `/${props.view}/${item.id}`, q
         v-else-if="list.items.length === 0"
         class="column__empty"
       >
-        {{ t('inbox.kanban.empty') }}
+        {{ word('empty') }}
       </p>
       <ol
         v-else
         class="column__cards"
-        :aria-label="t('inbox.kanban.cards', { name })"
+        :aria-label="word('cards', { name })"
       >
         <li
           v-for="item in list.items"
@@ -141,8 +156,8 @@ const linkTo = (item: TicketListItem) => ({ path: `/${props.view}/${item.id}`, q
             :to="linkTo(item)"
           >
             <KanbanCard
-              :item="item"
-              :lookup="lookup"
+              :item="item as unknown as TicketListItem"
+              :lookup="lookup as Lookup"
               :now="now"
               :selected="item.id === selectedId"
               :to="linkTo(item)"
@@ -163,7 +178,7 @@ const linkTo = (item: TicketListItem) => ({ path: `/${props.view}/${item.id}`, q
           :busy="list.loadingMore"
           @click="$emit('load-more')"
         >
-          {{ t('inbox.kanban.loadMore') }}
+          {{ word('loadMore') }}
         </UiButton>
       </template>
     </div>
