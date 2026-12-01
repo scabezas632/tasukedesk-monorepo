@@ -1,7 +1,7 @@
 # ADR-0129: Tabla y kanban de las derivaciones, sin filtros por defecto
 
 - Estado: Aceptada (2026-12-01)
-- Implementación: Pendiente (en curso en feat/escalations-layout)
+- Implementación: Completa
 - Fecha: 2026-12-01
 - Modifica a: [ADR-0055](0055-reglas-de-las-derivaciones-del-piloto.md) (§1: la cola se lee de un equipo o de todos
   los del agente, y en todos los estados por defecto), [ADR-0056](0056-notas-y-avisos-de-la-derivacion.md) (§5) y
