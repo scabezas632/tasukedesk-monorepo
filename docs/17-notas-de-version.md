@@ -14,7 +14,7 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.16.0 — 2026-12-01
 
-Publicada desde la etiqueta `v0.16.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
+Publicada desde la etiqueta `v0.16.0` (commit `b39c1e64`). Las referencias de las imágenes y del chart están en «Artefactos», al final de
 esta sección.
 
 El widget busca entre las opciones de un campo de selección largo: un campo personalizado de tipo selección con más de
@@ -57,9 +57,9 @@ cambios en el chart; una actualización progresiva (`rolling`) basta, y volver a
 
 | Artefacto | Referencia |
 |---|---|
-| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.16.0` (`sha256:PENDING`) |
-| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.16.0` (`sha256:PENDING`) |
-| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.16.0` (`sha256:PENDING`) |
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.16.0` (`sha256:735d99aa983322905e18e6b3fe7b54a5a8b53a87feb23f95cd072ccbedc1ce27`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.16.0` (`sha256:c80479f16a5c3c7096af13805eb9cbe132605ab2d164d2c1b1d28d6da9276731`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.16.0` (`sha256:19d9218e48a46b7903618d11219b0b4ae0d78c6db64ebe75bd376ea6adb811ad`) |
 | Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.16.0` |
 
 ## 0.15.0 — 2026-12-01
