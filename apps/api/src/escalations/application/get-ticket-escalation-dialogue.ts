@@ -111,7 +111,7 @@ export class GetTicketEscalationDialogue {
     const productId = seen.isSome() ? seen.unwrap().productId : (all[0]?.productId ?? null);
     if (productId === null) return Err(new EscalatedTicketNotFoundError());
     // Only escalations of the ticket's product (an escalation links tickets of one product); anything else is left out, fail closed.
-    const readable = all.filter((escalation) => escalation.productId === productId && this.deps.policy.canRead(query.actor, escalation));
+    const readable = all.filter((escalation) => escalation.productId === productId && this.deps.policy.canRead(query.actor, { productId: escalation.productId, ownerTeamId: escalation.ownerTeamId, teamId: escalation.teamId, takerId: escalation.holderId }));
     if (!(await query.allowedFor(productId))) return Err(new EscalatedTicketNotFoundError());
 
     const { limits } = this.deps;

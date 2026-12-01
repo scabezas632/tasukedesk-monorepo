@@ -90,6 +90,16 @@ describe('the escalations of a ticket', () => {
 });
 
 describe('each escalation as a row that opens', () => {
+  // ADR-0130 §6: the row of a PENDING escalation that is assigned says it is assigned, not taken.
+  it('says «Asignada a …» in the row of a PENDING escalation that is assigned', async () => {
+    stored = [escalation({ state: 'PENDING', takerId: 'tomas' })];
+    const wrapper = panel(deskTicket());
+    await flushPromises();
+    const toggle = toggleOf(wrapper, 'e1');
+    expect(toggle.get('[data-part="taker"]').text()).toBe('Asignada a Tomás Técnico');
+    wrapper.unmount();
+  });
+
   it('starts collapsed for a viewer with nothing to do, showing the team, the state, the SLA and who took it', async () => {
     stored = [escalation({ state: 'IN_PROGRESS', takerId: 'tomas', sla: { take: { state: 'RUNNING', standing: 'ON_TIME', dueAt: '2026-10-15T12:40:00.000Z' }, resolve: { state: 'RUNNING', standing: 'ON_TIME', dueAt: '2026-10-16T12:00:00.000Z' } } })];
     const wrapper = panel(deskTicket());

@@ -3,7 +3,7 @@ import { computed, useId } from 'vue';
 import type { AgentMe, Escalation } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { cellText } from '../../utils/directory';
-import { REDIRECT_LIMIT, composerModes, escalationCapabilities, escalationStaffing, pendingQuestion } from '../../utils/escalations';
+import { REDIRECT_LIMIT, composerModes, escalationCapabilities, escalationStaffing, isAssignedEscalation, pendingQuestion } from '../../utils/escalations';
 import type { DialogActionKind, EscalationAction, EscalationStaffing } from '../../utils/escalations';
 import { formatDateTime } from '../../utils/format';
 import { LEVEL_SLA_TITLES, slaBadgeTitle, takenLateAt } from '../../utils/sla-badge';
@@ -142,7 +142,7 @@ const hasTickets = (slots: Record<string, unknown>): boolean => slots.ticket !==
             >{{ escalation.level }}</dd>
           </div>
           <div class="owner__field">
-            <dt class="label-caps">{{ t('escalations.card.takerLabel') }}</dt>
+            <dt class="label-caps">{{ t(isAssignedEscalation(escalation) ? 'escalations.card.assignedLabel' : 'escalations.card.takerLabel') }}</dt>
             <dd class="owner__value">
               <span
                 :class="escalation.takerId === null ? 'owner__untaken' : 'owner__taker'"

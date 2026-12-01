@@ -3,7 +3,7 @@ import { computed, useId } from 'vue';
 import type { AgentMe, Escalation } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { cellText } from '../../utils/directory';
-import { REDIRECT_LIMIT, escalationCapabilities, escalationTimeline } from '../../utils/escalations';
+import { REDIRECT_LIMIT, escalationCapabilities, escalationTimeline, isAssignedEscalation } from '../../utils/escalations';
 import type { DialogActionKind } from '../../utils/escalations';
 import { formatDateTime } from '../../utils/format';
 import LinkedText from '../tickets/LinkedText.vue';
@@ -48,6 +48,13 @@ const latest = computed<{ lead: string; text: string | null; internal: boolean }
   }
 });
 
+/** ADR-0130 §6: «Asignada a …» while it is only assigned, «Tomada por …» once taken. */
+const holderText = computed(() => {
+  const { takerId } = props.escalation;
+  if (takerId === null) return t('escalations.card.notTaken');
+  return isAssignedEscalation(props.escalation) ? t('escalations.card.assignedTo', { agent: agent(takerId) }) : `${t('escalations.card.takerLabel')} ${agent(takerId)}`;
+});
+
 const workflow = computed(() => capabilities.value.redirect || capabilities.value.redirectLimitReached || capabilities.value.return);
 const anyAction = computed(() => capabilities.value.take || capabilities.value.resolve || workflow.value);
 </script>
@@ -57,7 +64,7 @@ const anyAction = computed(() => capabilities.value.take || capabilities.value.r
     class="row__line"
     data-part="ownership"
   >
-    <span>{{ escalation.takerId === null ? t('escalations.card.notTaken') : `${t('escalations.card.takerLabel')} ${agent(escalation.takerId)}` }}</span>
+    <span>{{ holderText }}</span>
     <span>{{ t('escalations.card.level', { level: escalation.level }) }}</span>
     <span>{{ t('escalations.card.opened', { date: date(escalation.openedAt), agent: agent(escalation.openedBy) }) }}</span>
     <span

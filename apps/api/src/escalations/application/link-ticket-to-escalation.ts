@@ -55,7 +55,7 @@ export async function loadTicketLink(
   const found = id === undefined ? undefined : await escalations.findById(id);
   if (found === undefined || found.isNone()) return Err(new EscalationNotFoundError());
   const escalation = found.unwrap();
-  const parties = { productId: escalation.productId, ownerTeamId: escalation.ownerTeamId, teamId: escalation.teamId, takerId: escalation.takerId };
+  const parties = { productId: escalation.productId, ownerTeamId: escalation.ownerTeamId, teamId: escalation.teamId, takerId: escalation.holderId };
   if (!policy.canRead(command.actor, parties)) return Err(new EscalationNotFoundError());
   const seen = await tickets.findFor(command.actor, command.ticketId);
   if (seen.isNone()) return Err(new EscalatedTicketNotFoundError());

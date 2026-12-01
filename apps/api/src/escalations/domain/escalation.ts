@@ -31,8 +31,8 @@ export type EscalationState = (typeof EscalationState)[keyof typeof EscalationSt
 export const ESCALATION_STATES: readonly EscalationState[] = Object.freeze(Object.values(EscalationState));
 export const OPEN_ESCALATION_STATES: readonly EscalationState[] = Object.freeze([EscalationState.PENDING, EscalationState.IN_PROGRESS, EscalationState.AWAITING_INFORMATION]);
 
-/** The states being worked, from which the system lets go of a taker (ADR-0065 §2). */
-const RELEASABLE_STATES: readonly EscalationState[] = Object.freeze([EscalationState.IN_PROGRESS, EscalationState.AWAITING_INFORMATION]);
+/** The open states from which a holder is let go (ADR-0065 §2, ADR-0130 §4: a `PENDING` assigned escalation too). */
+const RELEASABLE_STATES: readonly EscalationState[] = Object.freeze([EscalationState.PENDING, EscalationState.IN_PROGRESS, EscalationState.AWAITING_INFORMATION]);
 
 /** The terminal states (ADR-0055 §5): what «Derivé yo» lists as closed (ADR-0062 §2). */
 export const CLOSED_ESCALATION_STATES: readonly EscalationState[] = Object.freeze([EscalationState.RESOLVED, EscalationState.RETURNED]);
@@ -330,14 +330,17 @@ export class Escalation extends AggregateRoot<string> {
     return this.currentLeg().level;
   }
 
-  /** Who took the current leg; `null` while nobody did (a new leg starts without a taker). */
-  get takerId(): string | null {
+  /**
+   * Who holds the current leg; `null` while nobody does (a new leg starts without a holder). ADR-0130 §5: in `PENDING` it is who the escalation is assigned to
+   * (`takenAt` stays `null`); once taken, or while it is worked, it is who took it or was assigned it.
+   */
+  get holderId(): string | null {
     return this.currentLeg().takenBy;
   }
 
-  /** ADR-0065 §2, ADR-0071 §9: whether `release` lets go of a taker now: someone holds the current leg and it is still being worked (`IN_PROGRESS`, `AWAITING_INFORMATION`). */
+  /** ADR-0065 §2, ADR-0071 §9, ADR-0130 §4: whether `release` lets go of a holder now: someone holds the current leg and it is open (`PENDING` assigned, `IN_PROGRESS`, `AWAITING_INFORMATION`). */
   get isReleasable(): boolean {
-    return this.takerId !== null && RELEASABLE_STATES.includes(this.data.state);
+    return this.holderId !== null && RELEASABLE_STATES.includes(this.data.state);
   }
 
   get redirectCount(): number {
@@ -349,23 +352,28 @@ export class Escalation extends AggregateRoot<string> {
     return this.data.tickets.find((link) => link.ticketId === ticketId)?.windowKey;
   }
 
-  /** A member of the target team takes it (`PENDING` to `IN_PROGRESS`). Who may is the use case's: any active member of the team of the current leg. */
+  /**
+   * A member of the target team takes it (`PENDING` to `IN_PROGRESS`). Who may is the use case's: any active member of the team of the current leg. ADR-0130 §2:
+   * also when it is assigned, to anyone: the assignment is a reservation. The event names the assignee it had (`previousAgentId`, `null` when nobody).
+   */
   take(ctx: DomainContext): Result<void, InvalidEscalationDataError | EscalationTransitionNotAllowedError> {
     const agentId = agentOf(ctx);
     if (agentId === undefined) return invalid('actor');
     const allowed = this.allowedFrom([EscalationState.PENDING]);
     if (allowed.isErr()) return allowed;
+    const previousAgentId = this.holderId;
     this.replaceCurrentLeg({ ...this.currentLeg(), takenBy: agentId, takenAt: ctx.now });
     this.data = { ...this.data, state: EscalationState.IN_PROGRESS };
-    this.emit(ESCALATION_TAKEN, { ticketIds: this.ticketIds, teamId: this.teamId, level: this.level, agentId }, ctx);
+    this.emit(ESCALATION_TAKEN, { ticketIds: this.ticketIds, teamId: this.teamId, level: this.level, agentId, previousAgentId }, ctx);
     return Ok(undefined);
   }
 
   /**
-   * ADR-0071 §2: who holds the current leg, chosen: a `PENDING` escalation goes `IN_PROGRESS` with the assignee as its taker (the time to take met now); one being
-   * worked (`IN_PROGRESS`, `AWAITING_INFORMATION`, held or released while it waited) changes taker and keeps its state and when the leg was first taken. Always
-   * the same leg. Assigning it to themselves from `PENDING` is taking it (the same event); any other assignment names the new taker and the one it had (`null`
-   * when nobody). `false`, with no change and no event, for the agent who holds it already. Which agents may hold it and who may choose is the use case's.
+   * ADR-0071 §2, ADR-0130 §1: who holds the current leg, chosen. A `PENDING` escalation stays `PENDING` and untaken (`takenAt` stays `null`): it is assigned, the
+   * time to take keeps running, and taking it stays a step of its own (`take`), also when the agent assigns it to themselves. One being worked (`IN_PROGRESS`,
+   * `AWAITING_INFORMATION`, held or released while it waited) changes holder and keeps its state and when the leg was first taken. Always the same leg. The event
+   * names the new holder and the one it had (`null` when nobody). `false`, with no change and no event, for the agent who holds it already. Which agents may hold
+   * it and who may choose is the use case's.
    */
   assign(assigneeId: string, ctx: DomainContext): Result<boolean, InvalidEscalationDataError | EscalationTransitionNotAllowedError> {
     const actorId = agentOf(ctx);
@@ -373,27 +381,25 @@ export class Escalation extends AggregateRoot<string> {
     if (!isCanonicalUuid(assigneeId)) return invalid('agentId');
     const allowed = this.allowedFrom(OPEN_ESCALATION_STATES);
     if (allowed.isErr()) return allowed;
-    const previousAgentId = this.takerId;
+    const previousAgentId = this.holderId;
     if (previousAgentId === assigneeId) return Ok(false);
-    if (this.data.state === EscalationState.PENDING && assigneeId === actorId) return this.take(ctx).map(() => true);
     const leg = this.currentLeg();
-    this.replaceCurrentLeg({ ...leg, takenBy: assigneeId, takenAt: leg.takenAt ?? ctx.now });
-    if (this.data.state === EscalationState.PENDING) this.data = { ...this.data, state: EscalationState.IN_PROGRESS };
+    this.replaceCurrentLeg({ ...leg, takenBy: assigneeId, takenAt: this.data.state === EscalationState.PENDING ? leg.takenAt : (leg.takenAt ?? ctx.now) });
     this.emit(ESCALATION_ASSIGNED, { ticketIds: this.ticketIds, teamId: this.teamId, level: this.level, agentId: assigneeId, previousAgentId }, ctx);
     return Ok(true);
   }
 
   /**
-   * ADR-0065 §2, ADR-0071 §9: lets go of the current leg's taker, back to the queue of the team, untaken: the system for a deactivated agent, or an agent who
-   * releases it. `IN_PROGRESS` goes back to `PENDING` on the same leg (no new leg, no redirect), and `AWAITING_INFORMATION` keeps waiting for the help desk
-   * without a taker. The clocks keep their history: the time to take was met when it was taken (the use case brings the clocks in line before this) and stays
+   * ADR-0065 §2, ADR-0071 §9, ADR-0130 §4: lets go of the current leg's holder, back to the queue of the team, untaken: the system for a deactivated agent, or
+   * an agent who releases it. `IN_PROGRESS` goes back to `PENDING` on the same leg (no new leg, no redirect), a `PENDING` assigned one stays `PENDING` without
+   * a holder, and `AWAITING_INFORMATION` keeps waiting for the help desk without a holder. The clocks keep their history: the time to take was met when it was taken (the use case brings the clocks in line before this) and stays
    * met. Refused from any other state and when nobody holds it. Whose taker it releases and who may is the use case's to check. The event names the agent who
    * had it and the agent who released it (`releasedBy`, `null` for the system), by id.
    */
   release(ctx: DomainContext): Result<void, InvalidEscalationDataError | EscalationTransitionNotAllowedError> {
     if (ctx.actor.type !== 'SYSTEM' && ctx.actor.type !== 'AGENT') return invalid('actor');
     const releasedBy = agentOf(ctx) ?? null;
-    const agentId = this.takerId;
+    const agentId = this.holderId;
     if (agentId === null || !this.isReleasable) return Err(new EscalationTransitionNotAllowedError(this.data.state)); // nobody holds it, or closed
     this.replaceCurrentLeg({ ...this.currentLeg(), takenBy: null, takenAt: null });
     if (this.data.state === EscalationState.IN_PROGRESS) this.data = { ...this.data, state: EscalationState.PENDING };
@@ -439,7 +445,7 @@ export class Escalation extends AggregateRoot<string> {
     if (open === undefined || open.answer !== null) throw new Error(`The escalation ${this.id} waits for information nobody asked for`); // our own invariant
     requests[requests.length - 1] = { ...open, answer, answeredBy: agentId, answeredAt: ctx.now };
     // ADR-0065 §2: an escalation released while it waited has nobody to work it: back to the queue of the team, to be taken again.
-    const state = this.takerId === null ? EscalationState.PENDING : EscalationState.IN_PROGRESS;
+    const state = this.holderId === null ? EscalationState.PENDING : EscalationState.IN_PROGRESS;
     this.data = { ...this.data, state, informationRequests: requests };
     this.emit(INFORMATION_PROVIDED, { ticketIds: this.ticketIds, teamId: this.teamId, level: this.level, requestId: open.id }, ctx);
     return Ok(undefined);

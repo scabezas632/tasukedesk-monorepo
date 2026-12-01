@@ -66,7 +66,7 @@ export class EscalationNotificationsHandler implements EventHandler {
     return ticketIds.map((ticketId) => ({ ticketId, many: ticketIds.length > 1, trigger: { kind: 'ESCALATION_OPENED', ticketId, activeTeamMemberIds: team.unwrap().memberIds, by: event.actor } }));
   }
 
-  /** ADR-0071 §5: the new taker, and the one it was taken from (none from `PENDING` or once released); the policy leaves out whoever did it. */
+  /** ADR-0071 §5: the new holder, and the one it had (none when nobody held it, as from a `PENDING` one nobody was assigned to, or once released); the policy leaves out whoever did it. */
   private assignmentTriggers(event: EventEnvelope): Array<{ ticketId: string; trigger: NotificationTrigger; many: boolean }> {
     const { ticketIds, agentId, previousAgentId } = parse(event, escalationsEventSchemas[ASSIGNED]);
     return ticketIds.flatMap((ticketId) => [

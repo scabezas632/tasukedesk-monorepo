@@ -103,7 +103,7 @@ describe('the table of a team queue', () => {
 
   it('shows the state, how it stands against its level target, the level, who took it and when it opened', () => {
     const sla = { take: { state: 'RUNNING', standing: 'BREACHED', dueAt: '2026-10-15T11:30:00.000Z', breachedAt: '2026-10-15T11:30:00.000Z' }, resolve: { state: 'RUNNING', standing: 'ON_TIME', dueAt: '2026-10-16T12:00:00.000Z' } } as const;
-    const wrapper = table([summary('e1', { sla }), summary('e2', { state: 'IN_PROGRESS', takerId: 'tomas' }), summary('e3', { takerId: 'gone' })]);
+    const wrapper = table([summary('e1', { sla }), summary('e2', { state: 'IN_PROGRESS', takerId: 'tomas' }), summary('e3', { state: 'IN_PROGRESS', takerId: 'gone' })]);
     const first = wrapper.get('[data-escalation-id="e1"]');
     expect(first.get('.row__state [data-part="escalation-state"]').text()).toBe(es.escalations.state.PENDING);
     expect(first.get('.row__state [data-part="sla-badge"]').attributes('data-tone')).toBe('breached');
@@ -115,6 +115,13 @@ describe('the table of a team queue', () => {
     expect(wrapper.get('[data-escalation-id="e2"] [data-part="taker"]').text()).toBe('Tomás Técnico');
     expect(wrapper.get('[data-escalation-id="e3"] [data-part="taker"]').text()).toBe('—');
     expect(wrapper.find('[data-escalation-id="e2"] [data-part="sla-badge"]').exists()).toBe(false);
+  });
+
+  // ADR-0130 §6: a PENDING one with a holder is assigned, not taken.
+  it('says «Asignada a …» in the column of who holds it for a PENDING escalation that is assigned', () => {
+    const wrapper = table([summary('e1', { takerId: 'tomas' }), summary('e2', { state: 'IN_PROGRESS', takerId: 'tomas' })]);
+    expect(wrapper.get('[data-escalation-id="e1"] [data-part="taker"]').text()).toBe('Asignada a Tomás Técnico');
+    expect(wrapper.get('[data-escalation-id="e2"] [data-part="taker"]').text()).toBe('Tomás Técnico');
   });
 
   it('shows nothing of the customer (golden rule 7)', () => {

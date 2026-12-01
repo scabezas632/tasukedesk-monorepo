@@ -68,7 +68,7 @@ export class CheckLevelSlaNotice {
       kind: 'NOTIFY',
       productId: escalation.productId,
       ticketIds: escalation.ticketIds,
-      takerId: escalation.takerId,
+      takerId: escalation.holderId,
       teamId: escalation.teamId,
       level: escalation.level,
       round: sla.rounds[notice.clock][notice.kind],

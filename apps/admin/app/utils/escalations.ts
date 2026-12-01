@@ -128,6 +128,14 @@ export function storeEscalationRows(agentId: string, ticketId: string, rows: Rea
   }
 }
 
+/**
+ * ADR-0130 §5, §6: a `PENDING` escalation with a holder is assigned, not taken: the panel says «Asignada a …» and keeps «Tomar» for the team. Once taken (or while it is
+ * worked) the holder is who took it.
+ */
+export function isAssignedEscalation(escalation: Pick<Escalation, 'state' | 'takerId'>): boolean {
+  return escalation.state === 'PENDING' && escalation.takerId !== null;
+}
+
 /** ADR-0071: whether the panel offers to choose who holds the escalation («Asignar») and to let go of who holds it («Soltar»). */
 export interface EscalationStaffing {
   readonly assign: boolean;
@@ -135,14 +143,14 @@ export interface EscalationStaffing {
 }
 
 /**
- * ADR-0071 §2, §9: the team it is at and the SUPERVISORs and above of the product assign an open escalation and release one somebody holds while it is worked; the help desk does
+ * ADR-0071 §2, §9, ADR-0130 §4: the team it is at and the SUPERVISORs and above of the product assign an open escalation and release one somebody holds, assigned or worked; the help desk does
  * not for being it. This only hides what the API would refuse; the API decides.
  */
 export function escalationStaffing(me: AgentMe, escalation: Parties): EscalationStaffing {
   const role = me.memberships.some((membership) => membership.productId === escalation.productId);
   const allowed = (role && me.teamIds.includes(escalation.teamId)) || supervises(me, escalation.productId);
-  const worked = escalation.state === 'IN_PROGRESS' || escalation.state === 'AWAITING_INFORMATION';
-  return { assign: allowed && isOpenEscalation(escalation.state), release: allowed && worked && escalation.takerId !== null };
+  const open = isOpenEscalation(escalation.state);
+  return { assign: allowed && open, release: allowed && open && escalation.takerId !== null };
 }
 
 /** ADR-0071 §1: whom an escalation can be assigned to: the active members of the team it is at, by name, but who holds it already. The API decides. */

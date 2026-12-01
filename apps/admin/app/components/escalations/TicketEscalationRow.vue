@@ -3,7 +3,7 @@ import { computed, useId } from 'vue';
 import type { AgentMe, Escalation } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { cellText } from '../../utils/directory';
-import { composerModes, escalationCapabilities, isOpenEscalation, pendingQuestion } from '../../utils/escalations';
+import { composerModes, escalationCapabilities, isAssignedEscalation, isOpenEscalation, pendingQuestion } from '../../utils/escalations';
 import type { DialogActionKind, EscalationAction } from '../../utils/escalations';
 import { formatDateTime } from '../../utils/format';
 import SlaBadge from '../sla/SlaBadge.vue';
@@ -46,7 +46,7 @@ const awaiting = computed(() => (props.escalation.state === 'AWAITING_INFORMATIO
 const asked = computed(() => (capabilities.value.provideInformation ? awaiting.value : undefined));
 /** Who holds it, for the row; a closed one nobody took has nobody to name. */
 const holder = computed(() => {
-  if (props.escalation.takerId !== null) return agent(props.escalation.takerId);
+  if (props.escalation.takerId !== null) return isAssignedEscalation(props.escalation) ? t('escalations.card.assignedTo', { agent: agent(props.escalation.takerId) }) : agent(props.escalation.takerId); // ADR-0130 §6
   return isOpenEscalation(props.escalation.state) ? t('escalations.card.notTaken') : undefined;
 });
 </script>

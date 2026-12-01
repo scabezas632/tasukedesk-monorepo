@@ -5338,6 +5338,8 @@
       "team": "Equipo",
       "levelLabel": "Nivel",
       "takerLabel": "Tomada por",
+      "assignedLabel": "Asignada a",
+      "assignedTo": "Asignada a {agent}",
       "redirectsLabel": "Redirecciones",
       "redirectsValue": "{count} de {max}",
       "activity": "Actividad",

@@ -29,6 +29,7 @@ const DEV: EscalationTarget = { id: '00000000-0000-7000-8000-0000000000c4', prod
 const ONBOARDING: EscalationTarget = { id: '00000000-0000-7000-8000-0000000000c5', productId: PRODUCT, level: 2 };
 const HELPER = '00000000-0000-7000-8000-00000000a001';
 const SPECIALIST = '00000000-0000-7000-8000-00000000a002';
+const ASSIGNEE_ID = '00000000-0000-7000-8000-00000000a003';
 
 const SECRET = 'Customer jane@example.test cannot log in';
 
@@ -265,11 +266,35 @@ describe('Escalation (docs/03, ADR-0004, ADR-0019, ADR-0055)', () => {
       clock.advance({ minutes: 5 });
       expectOk(escalation.take(specialist()));
       expect(escalation.state).toBe(EscalationState.IN_PROGRESS);
-      expect(escalation.takerId).toBe(SPECIALIST);
+      expect(escalation.holderId).toBe(SPECIALIST);
       expect(escalation.toSnapshot().legs[0]).toMatchObject({ takenBy: SPECIALIST, takenAt: clock.now() });
       expect(escalation.peekEvents().map((e) => [e.type, e.payload])).toEqual([
-        ['escalations.escalation-taken', { escalationId: escalation.id, productId: PRODUCT, ticketIds: [TICKET], teamId: TECH.id, level: 2, agentId: SPECIALIST }],
+        ['escalations.escalation-taken', { escalationId: escalation.id, productId: PRODUCT, ticketIds: [TICKET], teamId: TECH.id, level: 2, agentId: SPECIALIST, previousAgentId: null }],
       ]);
+    });
+
+    // ADR-0130 §2: assigning is a reservation, not a lock; anyone of the team takes it and the event says whom it was taken from.
+    it('takes a PENDING escalation that is assigned to someone else, naming the assignee it had (ADR-0130 §2)', () => {
+      const escalation = anEscalation();
+      expectOk(escalation.assign(ASSIGNEE_ID, helpDesk));
+      quiet(escalation);
+      clock.advance({ minutes: 9 });
+      expectOk(escalation.take(specialist()));
+      expect(escalation.state).toBe(EscalationState.IN_PROGRESS);
+      expect(escalation.holderId).toBe(SPECIALIST);
+      expect(escalation.toSnapshot().legs[0]).toMatchObject({ takenBy: SPECIALIST, takenAt: clock.now() });
+      expect(escalation.peekEvents().map((e) => [e.type, e.payload])).toEqual([
+        ['escalations.escalation-taken', { escalationId: escalation.id, productId: PRODUCT, ticketIds: [TICKET], teamId: TECH.id, level: 2, agentId: SPECIALIST, previousAgentId: ASSIGNEE_ID }],
+      ]);
+    });
+
+    it('takes a PENDING escalation that is assigned to the same agent, with them as the previous one too (ADR-0130 §2)', () => {
+      const escalation = anEscalation();
+      expectOk(escalation.assign(SPECIALIST, specialist()));
+      quiet(escalation);
+      expectOk(escalation.take(specialist()));
+      expect(escalation.state).toBe(EscalationState.IN_PROGRESS);
+      expect(escalation.peekEvents()[0]?.payload).toMatchObject({ agentId: SPECIALIST, previousAgentId: SPECIALIST });
     });
 
     it('refuses an escalation that is not PENDING', () => {
@@ -325,7 +350,7 @@ describe('Escalation (docs/03, ADR-0004, ADR-0019, ADR-0055)', () => {
       clock.advance({ minutes: 5 });
       expectOk(escalation.release(system()));
       expect(escalation.state).toBe(EscalationState.PENDING);
-      expect(escalation.takerId).toBeNull();
+      expect(escalation.holderId).toBeNull();
       expect(escalation.redirectCount).toBe(0);
       expect(escalation.toSnapshot().legs).toEqual([expect.objectContaining({ teamId: TECH.id, takenBy: null, takenAt: null })]);
       expect(escalation.peekEvents().map((e) => [e.type, e.payload, e.actor])).toEqual([
@@ -333,7 +358,7 @@ describe('Escalation (docs/03, ADR-0004, ADR-0019, ADR-0055)', () => {
       ]);
       quiet(escalation);
       expectOk(escalation.take(ctxOf(HELPER))); // the team takes it again
-      expect(escalation.takerId).toBe(HELPER);
+      expect(escalation.holderId).toBe(HELPER);
     });
 
     it('keeps an escalation that waits for information waiting, without a taker; the answer then puts it PENDING, not IN_PROGRESS', () => {
@@ -342,7 +367,7 @@ describe('Escalation (docs/03, ADR-0004, ADR-0019, ADR-0055)', () => {
       quiet(escalation);
       expectOk(escalation.release(system()));
       expect(escalation.state).toBe(EscalationState.AWAITING_INFORMATION);
-      expect(escalation.takerId).toBeNull();
+      expect(escalation.holderId).toBeNull();
       expect(types(escalation)).toEqual(['escalations.escalation-released']);
       quiet(escalation);
       expectOk(escalation.provideInformation('Firefox', helpDesk));
@@ -381,11 +406,38 @@ describe('Escalation (docs/03, ADR-0004, ADR-0019, ADR-0055)', () => {
       expect(expectErr(waitingReleased.release(system()), EscalationTransitionNotAllowedError).state).toBe('AWAITING_INFORMATION');
     });
 
-    it('is releasable while someone holds it and it is being worked (IN_PROGRESS or AWAITING_INFORMATION)', () => {
+    it('is releasable while someone holds it and it is open (PENDING assigned, IN_PROGRESS or AWAITING_INFORMATION)', () => {
       const working = taken();
       const waiting = taken();
       expectOk(waiting.requestInformation('Which browser?', specialist()));
-      expect([working.isReleasable, waiting.isReleasable]).toEqual([true, true]);
+      const reserved = anEscalation();
+      expectOk(reserved.assign(ASSIGNEE_ID, helpDesk));
+      expect([working.isReleasable, waiting.isReleasable, reserved.isReleasable]).toEqual([true, true, true]);
+    });
+
+    // ADR-0130 §4: letting go of an assignment that was never taken.
+    it('releases a PENDING assigned escalation: it stays PENDING with nobody, untaken, with the same event', () => {
+      const escalation = anEscalation();
+      expectOk(escalation.assign(ASSIGNEE_ID, helpDesk));
+      quiet(escalation);
+      expectOk(escalation.release(ctxOf(HELPER)));
+      expect(escalation.state).toBe(EscalationState.PENDING);
+      expect(escalation.holderId).toBeNull();
+      expect(escalation.isReleasable).toBe(false);
+      expect(escalation.toSnapshot().legs).toEqual([expect.objectContaining({ takenBy: null, takenAt: null })]);
+      expect(escalation.peekEvents().map((e) => [e.type, e.payload, e.actor])).toEqual([
+        ['escalations.escalation-released', { escalationId: escalation.id, productId: PRODUCT, ticketIds: [TICKET], teamId: TECH.id, level: 2, agentId: ASSIGNEE_ID, releasedBy: HELPER }, { type: 'AGENT', id: HELPER }],
+      ]);
+    });
+
+    it('releases a PENDING assigned escalation as the system too, for a deactivated agent (ADR-0065 §2)', () => {
+      const escalation = anEscalation();
+      expectOk(escalation.assign(ASSIGNEE_ID, helpDesk));
+      quiet(escalation);
+      expectOk(escalation.release(system()));
+      expect(escalation.state).toBe(EscalationState.PENDING);
+      expect(escalation.holderId).toBeNull();
+      expect(escalation.peekEvents()[0]?.payload).toMatchObject({ agentId: ASSIGNEE_ID, releasedBy: null });
     });
 
     // ADR-0071 §9: a person lets go of it too, the same release; who may is the use case's.
@@ -393,7 +445,7 @@ describe('Escalation (docs/03, ADR-0004, ADR-0019, ADR-0055)', () => {
       const escalation = taken();
       expectOk(escalation.release(ctxOf(HELPER)));
       expect(escalation.state).toBe(EscalationState.PENDING);
-      expect(escalation.takerId).toBeNull();
+      expect(escalation.holderId).toBeNull();
       expect(escalation.peekEvents().map((e) => [e.type, e.payload, e.actor])).toEqual([
         ['escalations.escalation-released', { escalationId: escalation.id, productId: PRODUCT, ticketIds: [TICKET], teamId: TECH.id, level: 2, agentId: SPECIALIST, releasedBy: HELPER }, { type: 'AGENT', id: HELPER }],
       ]);
@@ -420,23 +472,50 @@ describe('Escalation (docs/03, ADR-0004, ADR-0019, ADR-0055)', () => {
     const ASSIGNEE = '00000000-0000-7000-8000-00000000a003';
     const assigned = (escalation: Escalation) => escalation.peekEvents().map((e) => [e.type, e.payload, e.actor]);
 
-    it('puts a PENDING escalation IN_PROGRESS with the assignee as its taker, the time to take met now, and says who had it (nobody)', () => {
+    // ADR-0130 §1: assigning never changes the state, nor meets the time to take.
+    it('keeps a PENDING escalation PENDING with the assignee holding it, untaken, and says who had it (nobody)', () => {
       const escalation = anEscalation();
       clock.advance({ minutes: 7 });
       expect(expectOk(escalation.assign(ASSIGNEE, ctxOf(HELPER)))).toBe(true);
-      expect(escalation.state).toBe(EscalationState.IN_PROGRESS);
-      expect(escalation.toSnapshot().legs).toEqual([expect.objectContaining({ teamId: TECH.id, takenBy: ASSIGNEE, takenAt: clock.now() })]);
+      expect(escalation.state).toBe(EscalationState.PENDING);
+      expect(escalation.holderId).toBe(ASSIGNEE);
+      expect(escalation.toSnapshot().legs).toEqual([expect.objectContaining({ teamId: TECH.id, takenBy: ASSIGNEE, takenAt: null })]);
       expect(assigned(escalation)).toEqual([
         ['escalations.escalation-assigned', { escalationId: escalation.id, productId: PRODUCT, ticketIds: [TICKET], teamId: TECH.id, level: 2, agentId: ASSIGNEE, previousAgentId: null }, { type: 'AGENT', id: HELPER }],
       ]);
     });
 
-    it('is taking it when the agent assigns it to themselves from PENDING: the same transition and the same event', () => {
+    it('keeps it PENDING and untaken when the agent assigns it to themselves too: no longer taking it (ADR-0130 §1)', () => {
+      const escalation = anEscalation();
+      expect(expectOk(escalation.assign(SPECIALIST, specialist()))).toBe(true);
+      expect(escalation.state).toBe(EscalationState.PENDING);
+      expect(escalation.toSnapshot().legs[0]).toMatchObject({ takenBy: SPECIALIST, takenAt: null });
+      expect(assigned(escalation)).toEqual([
+        ['escalations.escalation-assigned', { escalationId: escalation.id, productId: PRODUCT, ticketIds: [TICKET], teamId: TECH.id, level: 2, agentId: SPECIALIST, previousAgentId: null }, { type: 'AGENT', id: SPECIALIST }],
+      ]);
+    });
+
+    it('changes the assignee of a PENDING assigned escalation, which stays PENDING and untaken, naming the one it had', () => {
       const escalation = anEscalation();
       expectOk(escalation.assign(SPECIALIST, specialist()));
-      expect(escalation.state).toBe(EscalationState.IN_PROGRESS);
-      expect(types(escalation)).toEqual(['escalations.escalation-taken']);
-      expect(escalation.peekEvents()[0]?.payload).toEqual({ escalationId: escalation.id, productId: PRODUCT, ticketIds: [TICKET], teamId: TECH.id, level: 2, agentId: SPECIALIST });
+      quiet(escalation);
+      clock.advance({ minutes: 3 });
+      expect(expectOk(escalation.assign(ASSIGNEE, ctxOf(HELPER)))).toBe(true);
+      expect(escalation.state).toBe(EscalationState.PENDING);
+      expect(escalation.toSnapshot().legs[0]).toMatchObject({ takenBy: ASSIGNEE, takenAt: null });
+      expect(assigned(escalation)).toEqual([
+        ['escalations.escalation-assigned', { escalationId: escalation.id, productId: PRODUCT, ticketIds: [TICKET], teamId: TECH.id, level: 2, agentId: ASSIGNEE, previousAgentId: SPECIALIST }, { type: 'AGENT', id: HELPER }],
+      ]);
+    });
+
+    it('changes nothing and records nothing when the assignee of a PENDING escalation is assigned again', () => {
+      const escalation = anEscalation();
+      expectOk(escalation.assign(ASSIGNEE, ctxOf(HELPER)));
+      quiet(escalation);
+      const before = escalation.toSnapshot();
+      expect(expectOk(escalation.assign(ASSIGNEE, specialist()))).toBe(false);
+      expect(escalation.toSnapshot()).toEqual(before);
+      expect(types(escalation)).toEqual([]);
     });
 
     it('reassigns an IN_PROGRESS escalation on the same leg, keeping when it was first taken', () => {
@@ -458,7 +537,7 @@ describe('Escalation (docs/03, ADR-0004, ADR-0019, ADR-0055)', () => {
       quiet(escalation);
       expectOk(escalation.assign(ASSIGNEE, specialist()));
       expect(escalation.state).toBe(EscalationState.AWAITING_INFORMATION);
-      expect(escalation.takerId).toBe(ASSIGNEE);
+      expect(escalation.holderId).toBe(ASSIGNEE);
       expect(escalation.peekEvents()[0]?.payload).toMatchObject({ agentId: ASSIGNEE, previousAgentId: SPECIALIST });
     });
 
@@ -559,7 +638,7 @@ describe('Escalation (docs/03, ADR-0004, ADR-0019, ADR-0055)', () => {
       expect(escalation.state).toBe(EscalationState.PENDING);
       expect(escalation.teamId).toBe(DEV.id);
       expect(escalation.level).toBe(3);
-      expect(escalation.takerId).toBeNull();
+      expect(escalation.holderId).toBeNull();
       expect(escalation.redirectCount).toBe(1);
       expect(escalation.toSnapshot().legs).toEqual([
         { teamId: TECH.id, level: 2, startedAt: new Date('2026-01-01T00:00:00.000Z'), reason: null, takenBy: SPECIALIST, takenAt: new Date('2026-01-01T00:00:00.000Z'), sla: null },

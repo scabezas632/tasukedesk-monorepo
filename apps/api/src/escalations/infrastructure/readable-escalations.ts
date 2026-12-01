@@ -20,8 +20,8 @@ export class ReadableEscalationsOfTicket implements ReadableEscalations {
     return ids.filter((_, index) => {
       const escalation = found[index];
       if (escalation === undefined || escalation.isNone()) return false;
-      const { productId, ownerTeamId, teamId, takerId } = escalation.unwrap();
-      return this.policy.canRead(actor, { productId, ownerTeamId, teamId, takerId });
+      const { productId, ownerTeamId, teamId, holderId } = escalation.unwrap();
+      return this.policy.canRead(actor, { productId, ownerTeamId, teamId, takerId: holderId });
     });
   }
 }

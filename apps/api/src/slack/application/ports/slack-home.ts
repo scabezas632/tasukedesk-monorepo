@@ -81,10 +81,10 @@ export interface HomeEscalationRow {
   readonly sla: HomeSlaBadge | null;
   /** How many tickets the escalation has linked (ADR-0066), the first included. */
   readonly linkedTickets: number;
-  /** The agent took it (section 5's «Yours»). */
+  /** The agent holds it: took it, or it is assigned to them while still PENDING (ADR-0130; section 5's «Yours»). */
   readonly yours: boolean;
   /**
-   * ADR-0074 §3: PENDING at a team the agent is a member of now, so «Take escalation» is offered (section 5). A hint, like the panel's: `TakeEscalation`
+   * ADR-0074 §3, ADR-0130 §6: PENDING at a team the agent is a member of now, assigned or not, so «Take escalation» is offered (section 5). A hint, like the panel's: `TakeEscalation`
    * decides when it is pressed.
    */
   readonly takeable: boolean;

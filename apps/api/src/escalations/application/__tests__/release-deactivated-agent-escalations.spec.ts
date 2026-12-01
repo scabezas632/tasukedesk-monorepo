@@ -78,6 +78,20 @@ describe('ReleaseDeactivatedAgentEscalations (ADR-0065)', () => {
   const stored = async (id: string) => (await escalations.findById(id)).unwrap();
   const released = () => escalations.outbox.filter((event) => event.type === 'escalations.escalation-released');
 
+  // ADR-0130 §4, ADR-0065 §2: what was only assigned to the agent (PENDING, never taken) is let go too.
+  it('releases a PENDING escalation assigned to the agent, which stays PENDING without a holder, and leaves one assigned to someone else', async () => {
+    const assigned = await anEscalation((escalation) => expectOk(escalation.assign(AGENT, agentCtx(HELPER))));
+    const assignedElsewhere = await anEscalation((escalation) => expectOk(escalation.assign(OTHER, agentCtx(HELPER))));
+    escalations.outbox.length = 0;
+
+    expect(await make().execute(command)).toEqual({ released: 1, complete: true });
+
+    expect(await stored(assigned)).toMatchObject({ state: EscalationState.PENDING, holderId: null });
+    expect((await stored(assigned)).toSnapshot().legs[0]).toMatchObject({ takenBy: null, takenAt: null });
+    expect((await stored(assignedElsewhere)).holderId).toBe(OTHER);
+    expect(released().map((event) => [event.aggregateId, event.payload])).toEqual([[assigned, expect.objectContaining({ agentId: AGENT, releasedBy: null })]]);
+  });
+
   it('releases what the agent holds, page after page: IN_PROGRESS back to PENDING, AWAITING_INFORMATION waiting without a taker; as the system, caused by the deactivation', async () => {
     const working = await anEscalation(takenBy(AGENT));
     const waiting = await anEscalation((escalation) => {
@@ -93,8 +107,8 @@ describe('ReleaseDeactivatedAgentEscalations (ADR-0065)', () => {
     expect((await stored(working)).state).toBe(EscalationState.PENDING);
     expect((await stored(another)).state).toBe(EscalationState.PENDING);
     expect((await stored(waiting)).state).toBe(EscalationState.AWAITING_INFORMATION);
-    for (const id of [working, waiting, another]) expect((await stored(id)).takerId).toBeNull();
-    expect((await stored(someoneElses)).takerId).toBe(OTHER);
+    for (const id of [working, waiting, another]) expect((await stored(id)).holderId).toBeNull();
+    expect((await stored(someoneElses)).holderId).toBe(OTHER);
     expect(released().map((event) => event.aggregateId).sort()).toEqual([working, waiting, another].sort());
     for (const event of released()) {
       expect(event.payload).toMatchObject({ agentId: AGENT, teamId: TECH.id, level: 2 });
@@ -123,14 +137,14 @@ describe('ReleaseDeactivatedAgentEscalations (ADR-0065)', () => {
       takenBy(OTHER)(escalation);
     });
     expect(await make().execute(command)).toEqual({ released: 0, complete: true });
-    expect((await stored(id)).takerId).toBe(OTHER);
+    expect((await stored(id)).holderId).toBe(OTHER);
   });
 
   it('leaves what the agent holds in a product where they hold a role again (reactivated before the work ran)', async () => {
     const id = await anEscalation(takenBy(AGENT));
     agents.add(PRODUCT, AGENT, 'AGENT');
     expect(await make().execute(command)).toEqual({ released: 0, complete: true });
-    expect((await stored(id)).takerId).toBe(AGENT);
+    expect((await stored(id)).holderId).toBe(AGENT);
   });
 
   // ADR-0121 §4: a VIEWER never works escalations, so a role below AGENT is no entitlement to keep one.
@@ -138,7 +152,7 @@ describe('ReleaseDeactivatedAgentEscalations (ADR-0065)', () => {
     const id = await anEscalation(takenBy(AGENT));
     agents.add(PRODUCT, AGENT, 'VIEWER');
     expect(await make().execute(command)).toEqual({ released: 1, complete: true });
-    expect((await stored(id)).takerId).toBeNull();
+    expect((await stored(id)).holderId).toBeNull();
   });
 
   describe('scoped to one product (ADR-0121 §4: the agent was downgraded to VIEWER there)', () => {
@@ -150,8 +164,8 @@ describe('ReleaseDeactivatedAgentEscalations (ADR-0065)', () => {
       agents.add(PRODUCT, AGENT, 'VIEWER');
       escalations.outbox.length = 0;
       expect(await make({ pageSize: 1 }).execute(scoped)).toEqual({ released: 1, complete: true });
-      expect((await stored(here)).takerId).toBeNull();
-      expect((await stored(elsewhere)).takerId).toBe(AGENT);
+      expect((await stored(here)).holderId).toBeNull();
+      expect((await stored(elsewhere)).holderId).toBe(AGENT);
       expect(released().map((event) => [event.aggregateId, event.actor, event.causationId])).toEqual([[here, { type: 'SYSTEM', id: 'product-role-changed' }, EVENT]]);
     });
 
@@ -159,7 +173,7 @@ describe('ReleaseDeactivatedAgentEscalations (ADR-0065)', () => {
       const id = await anEscalation(takenBy(AGENT));
       agents.add(PRODUCT, AGENT, 'AGENT');
       expect(await make().execute(scoped)).toEqual({ released: 0, complete: true });
-      expect((await stored(id)).takerId).toBe(AGENT);
+      expect((await stored(id)).holderId).toBe(AGENT);
     });
   });
 
@@ -191,7 +205,7 @@ describe('ReleaseDeactivatedAgentEscalations (ADR-0065)', () => {
     expect(scheduler.tasks).toEqual(tasks);
     expect(escalations.outbox).toEqual([]);
     expect((await stored(id)).state).toBe(EscalationState.RESOLVED);
-    expect((await stored(id)).takerId).toBe(AGENT);
+    expect((await stored(id)).holderId).toBe(AGENT);
   });
 
   it('is idempotent, and stops at its page budget saying it did not finish', async () => {
@@ -209,7 +223,7 @@ describe('ReleaseDeactivatedAgentEscalations (ADR-0065)', () => {
     let conflicts = 1;
     escalations.save = (escalation) => (conflicts-- > 0 ? Promise.resolve(Err(new ConcurrencyError('Escalation', escalation.id))) : save(escalation));
     expect(await make().execute(command)).toEqual({ released: 1, complete: true });
-    expect((await stored(id)).takerId).toBeNull();
+    expect((await stored(id)).holderId).toBeNull();
 
     await anEscalation(takenBy(AGENT));
     escalations.save = (escalation) => Promise.resolve(Err(new ConcurrencyError('Escalation', escalation.id)));

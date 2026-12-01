@@ -99,6 +99,15 @@ describe('an escalation as the panel shows it', () => {
   });
 
   // Who holds it is the first thing read: the agent by name once taken, the redirects counted against the limit.
+  // ADR-0130 §6: PENDING with a holder is assigned, not taken: «Asignada a …», and «Tomar» stays for any member of the team.
+  it('says «Asignada a …» for a PENDING escalation that is assigned, keeps «Tomar» for the team and names no taker', () => {
+    const wrapper = card(escalation({ state: 'PENDING', takerId: 'sara' }));
+    expect(wrapper.get('[data-part="taker"]').text()).toBe('Sara Supervisora');
+    expect(wrapper.get('.owner__field:has([data-part="taker"]) dt').text()).toBe(es.escalations.card.assignedLabel);
+    expect(actionsOf(wrapper)).toContain('take');
+    wrapper.unmount();
+  });
+
   it('names who took it and counts its redirects against the limit', () => {
     const wrapper = card(escalation({ state: 'IN_PROGRESS', takerId: 'tomas', redirectCount: 1 }));
     expect(wrapper.get('[data-part="taker"]').text()).toBe('Tomás Técnico');

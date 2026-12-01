@@ -550,7 +550,8 @@ Las reglas del piloto las fija [ADR-0055](adr/0055-reglas-de-las-derivaciones-de
 - La crea un miembro de la mesa de ayuda dueña del ticket (`ownerTeamId`) con equipo destino (nivel 2 o superior),
   motivo y resumen obligatorio. Guarda una instantánea del nivel en que está. Un ticket en triage o descartado no
   admite derivaciones (ADR-0024), y tampoco uno `SOLVED` (primero se reabre: regla de oro 6) ni `CLOSED`.
-- Cualquier miembro activo del equipo destino puede **tomarla**, **solicitar información** (a la mesa de ayuda, nunca
+- Cualquier miembro activo del equipo destino puede **tomarla** (también cuando está asignada a otro: la asignación es una
+  reserva y no bloquea, [ADR-0130](adr/0130-asignar-una-derivacion-no-la-toma.md) §2), **solicitar información** (a la mesa de ayuda, nunca
   al cliente), **redirigirla** a otro equipo del mismo producto (nivel 2 o superior) o **devolverla** a la mesa de
   ayuda (motivo obligatorio; queda `RETURNED`, terminal, y si hace falta se crea otra). **Resolverla** (nota
   obligatoria) solo puede quien la tomó o un miembro del equipo destino con rol `SUPERVISOR` o superior. Roles y
@@ -566,12 +567,15 @@ Las reglas del piloto las fija [ADR-0055](adr/0055-reglas-de-las-derivaciones-de
 - Quién la tiene se puede **asignar** y **soltar** ([ADR-0071](adr/0071-asignar-una-derivacion.md)), siempre en el mismo tramo.
   Asignan y sueltan los miembros activos del equipo destino y los `SUPERVISOR` o más del producto, aunque no sean del
   equipo; nunca la mesa de ayuda por serlo. Solo puede tenerla un miembro activo del equipo del tramo actual (422
-  `ASSIGNEE_NOT_IN_TEAM`). Asignar desde `PENDING` la pasa a `IN_PROGRESS` y cumple el reloj de tomar (asignársela a uno
-  mismo es tomarla); en `IN_PROGRESS` o `AWAITING_INFORMATION` cambia quien la tiene sin tocar los relojes (evento
-  `escalations.escalation-assigned`, con el nuevo y el anterior). Soltarla es la liberación de arriba hecha por una
-  persona: vuelve sin nadie a la cola del mismo equipo, el reloj de tomar sigue cumplido y el evento
-  `escalations.escalation-released` nombra a quien la soltó (`releasedBy`). Avisa al asignado, a quien la perdió y, al
-  soltarla, a los miembros del equipo; nunca a quien actuó.
+  `ASSIGNEE_NOT_IN_TEAM`). Asignar nunca cambia el estado ni toca los relojes (ADR-0130): desde `PENDING` la deja `PENDING`
+  con el asignado como quien la tiene y sin tomar (`takenBy` con el asignado, `takenAt` nulo; también cuando alguien se la
+  asigna a sí mismo), y el reloj de tomar sigue corriendo; en `IN_PROGRESS` o `AWAITING_INFORMATION` cambia quien la tiene
+  (evento `escalations.escalation-assigned`, con el nuevo y el anterior). Pasar a `IN_PROGRESS` es siempre **tomarla**, y solo
+  entonces se cumple el reloj de tomar; el evento `escalations.escalation-taken` lleva `previousAgentId` (el asignado que
+  tenía, o nulo). Soltarla es la liberación de arriba hecha por una persona, y también vale para una `PENDING` asignada: vuelve
+  sin nadie a la cola del mismo equipo (sigue `PENDING`) y el evento `escalations.escalation-released` nombra a quien la
+  soltó (`releasedBy`); al desactivar a un agente se sueltan también las pendientes asignadas a él. Avisa al asignado, a quien
+  la perdió y, al soltarla, a los miembros del equipo; nunca a quien actuó.
 - Redirigir mantiene la misma derivación e historial y guarda un tramo nuevo con el equipo y la instantánea de su
   nivel. Si el destino es del mismo nivel, el reloj de las metas de ese nivel se reinicia; si es de otro nivel, rigen
   las metas del nuevo nivel. El tiempo total se conserva (ADR-0019). Máximo de 2 redirecciones por derivación (el
