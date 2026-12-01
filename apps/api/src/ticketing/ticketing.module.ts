@@ -12,7 +12,7 @@ import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
 import type { Connection, Model } from 'mongoose';
 import { ContactsModule } from '../contacts/contacts.module.js';
-import { TICKET_CONTACT_COMPANY_LINKER, TICKET_CONTACT_DIRECTORY } from '../contacts/contacts.tokens.js';
+import { TICKET_CONTACT_COMPANY_LINKER, TICKET_CONTACT_DIRECTORY, TICKET_PARTICIPANT_CONTACTS } from '../contacts/contacts.tokens.js';
 import { ContactAuthGuard } from '../contacts/infrastructure/http/contact-auth.guard.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { AGENT_REPOSITORY, TICKET_AGENT_DIRECTORY, TICKET_INTERNAL_SENDER_DIRECTORY } from '../identity/identity.tokens.js';
@@ -259,6 +259,8 @@ import { TicketingCannedResponseTargets } from './infrastructure/canned-response
 import { TicketingCannedResponseFiles } from './infrastructure/canned-response-files.js';
 import { CANNED_RESPONSE_ATTACHMENT_COPIER, CANNED_RESPONSE_FILE_STORE, CANNED_RESPONSE_TARGET_DIRECTORY } from '../canned-responses/canned-responses.tokens.js';
 import { GetTicketActivity } from './application/get-ticket-activity.js';
+import { GetTicketParticipants } from './application/get-ticket-participants.js';
+import type { ParticipantContactsDirectory } from './application/ports/participant-contacts.directory.js';
 
 import { OrganizationAttachmentRetention } from '../installation/application/attachment-retention.js';
 import type { AttachmentExpiryPreview } from '../installation/application/ports/attachment-expiry-preview.js';
@@ -1054,6 +1056,13 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
       useFactory: (tickets: TicketRepository, access: TicketAccessPolicy, activity: TicketActivityStore, escalations: ReadableEscalations, escalatedTeams: EscalatedTeamsReader) =>
         new GetTicketActivity({ tickets, access, activity, escalations, escalatedTeams }),
       inject: [TICKET_REPOSITORY, TicketAccessPolicy, TICKET_ACTIVITY_STORE, ESCALATION_READ_ACCESS, ESCALATED_TEAMS_READER],
+    },
+    {
+      // ADR-0127: who a reply goes in copy to, read with the rule of GetTicket; the addresses for the owner help desk only (ADR-0057 §3).
+      provide: GetTicketParticipants,
+      useFactory: (tickets: TicketRepository, access: TicketAccessPolicy, conversations: EmailConversationRepository, contacts: ParticipantContactsDirectory, escalatedTeams: EscalatedTeamsReader) =>
+        new GetTicketParticipants({ tickets, access, conversations, contacts, escalatedTeams, logger: new NestAppLogger(GetTicketParticipants.name) }),
+      inject: [TICKET_REPOSITORY, TicketAccessPolicy, EMAIL_CONVERSATION_REPOSITORY, TICKET_PARTICIPANT_CONTACTS, ESCALATED_TEAMS_READER],
     },
     // Replies to the customer (ADR-0008, ADR-0048, golden rules 1, 2 and 4).
     // The e-mail adapter plugs its channel in when its module starts (ADR-0048 §8); until then replies to e-mail tickets wait.

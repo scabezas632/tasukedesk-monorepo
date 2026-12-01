@@ -788,6 +788,25 @@ export const customerOpenTicketsSchema = z.object({ count: z.number().int().min(
 export type CustomerOpenTickets = z.infer<typeof customerOpenTicketsSchema>;
 
 /**
+ * One participant of a ticket's e-mail conversation (ADR-0127 §1), as the help desk reads it: its address and, when it is a contact the product knows, who (`contactId` and
+ * `displayName`, together or neither). PERSONAL DATA: only ever inside `TicketParticipants.participants`.
+ */
+export const ticketParticipantSchema = z
+  .object({ address: z.string().min(1).max(320), contactId: id.optional(), displayName: z.string().optional() })
+  .meta({ id: 'TicketParticipant' });
+export type TicketParticipant = z.infer<typeof ticketParticipantSchema>;
+
+/**
+ * `GET /v1/tickets/:id/participants` (ADR-0127 §4): how many people every reply to the customer goes in copy to (the ticket's contact, the reply's `To`, is not counted)
+ * and, ONLY for the members of the ticket's owner help desk team (ADR-0057 §3), who, in the order they arrived, at most 50. For any other agent who reads the ticket
+ * `participants` is ABSENT, never empty: the addresses do not travel. A ticket that is not an e-mail one answers `count: 0` (with `participants: []` for the help desk).
+ */
+export const ticketParticipantsSchema = z
+  .object({ count: z.number().int().min(0), participants: z.array(ticketParticipantSchema).max(50).optional() })
+  .meta({ id: 'TicketParticipants' });
+export type TicketParticipants = z.infer<typeof ticketParticipantsSchema>;
+
+/**
  * `PUT /v1/tickets/:id/assignee` (docs/04 "Tomar / asignar ticket", ADR-0063 §3): the agent the ticket goes to (any active agent of its product, the one who asks
  * included), or `null` to leave it without an assignee. Only the agent: the owner team of a ticket never changes (ADR-0025), and the status is moved by a
  * transition, not by an assignment.

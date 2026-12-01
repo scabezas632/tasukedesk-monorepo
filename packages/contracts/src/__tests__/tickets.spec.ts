@@ -9,6 +9,7 @@ import {
   ticketTagsSchema,
   customerTicketListItemSchema,
   customerOpenTicketsSchema,
+  ticketParticipantsSchema,
   linkTicketCustomerCompanyRequestSchema,
   customerTicketListSchema,
   customerTicketViewSchema,
@@ -588,6 +589,30 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       ['anything next to it', { companyId: ID, contactId: OTHER }],
     ])('refuses %s', (_, body) => {
       expect(linkTicketCustomerCompanyRequestSchema.safeParse(body).success).toBe(false);
+    });
+  });
+
+  describe('the participants of a ticket (GET /v1/tickets/:id/participants, ADR-0127)', () => {
+    it('carries the count and, for the help desk, each address with the contact it belongs to', () => {
+      const body = { count: 2, participants: [{ address: 'bob@acme.example.com', contactId: ID, displayName: 'Bob' }, { address: 'carol@supplier.example.org' }] };
+      expect(ticketParticipantsSchema.parse(body)).toEqual(body);
+    });
+
+    it('keeps a count-only answer without a participants key, and strips anything undeclared', () => {
+      const parsed = ticketParticipantsSchema.parse({ count: 3, addresses: ['bob@acme.example.com'] });
+      expect(parsed).toEqual({ count: 3 });
+      expect('participants' in parsed).toBe(false);
+      expect(ticketParticipantsSchema.parse({ count: 1, participants: [{ address: 'bob@acme.example.com', phone: '+1 555' }] })).toEqual({ count: 1, participants: [{ address: 'bob@acme.example.com' }] });
+    });
+
+    it.each([
+      ['a negative count', { count: -1 }],
+      ['a count that is not whole', { count: 1.5 }],
+      ['a participant without an address', { count: 1, participants: [{ displayName: 'Bob' }] }],
+      ['a contact that is not an id', { count: 1, participants: [{ address: 'bob@acme.example.com', contactId: 'bob' }] }],
+      ['more than 50 participants', { count: 51, participants: Array.from({ length: 51 }, (_, n) => ({ address: `p${n}@acme.example.com` })) }],
+    ])('refuses %s', (_, body) => {
+      expect(ticketParticipantsSchema.safeParse(body).success).toBe(false);
     });
   });
 

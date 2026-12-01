@@ -1,6 +1,6 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
-import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, changeTicketTagsRequestSchema, ticketTagsSchema, setTicketSatisfactionSurveySuppressedRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, moveTicketToProductRequestSchema, splitTicketRequestSchema, ticketMovedToProductSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketStatusCountsQuerySchema, ticketStatusCountsSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema, listTicketActivityQuerySchema, ticketActivityPageSchema, searchTicketsRequestSchema, ticketSearchPageSchema } from '@tasuke/contracts';
-import type { Attachment, AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, ChangeTicketTagsRequest, TicketTags, SetTicketSatisfactionSurveySuppressedRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, MoveTicketToProductRequest, SplitTicketRequest, TicketMovedToProduct, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView, ListTicketActivityQuery, TicketActivityPage, SearchTicketsRequest, TicketSearchPage as WireTicketSearchPage } from '@tasuke/contracts';
+import { Body, Controller, Get, Header, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
+import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, changeTicketTagsRequestSchema, ticketTagsSchema, setTicketSatisfactionSurveySuppressedRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, ticketParticipantsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, moveTicketToProductRequestSchema, splitTicketRequestSchema, ticketMovedToProductSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketStatusCountsQuerySchema, ticketStatusCountsSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema, listTicketActivityQuerySchema, ticketActivityPageSchema, searchTicketsRequestSchema, ticketSearchPageSchema } from '@tasuke/contracts';
+import type { Attachment, AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, ChangeTicketTagsRequest, TicketTags, SetTicketSatisfactionSurveySuppressedRequest, CustomerMessageCreated, CustomerOpenTickets, TicketParticipants, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, MoveTicketToProductRequest, SplitTicketRequest, TicketMovedToProduct, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView, ListTicketActivityQuery, TicketActivityPage, SearchTicketsRequest, TicketSearchPage as WireTicketSearchPage } from '@tasuke/contracts';
 import { problemDetailsSchema, ticketHasOpenDependenciesProblemSchema, changeTicketCustomFieldsRequestSchema, ticketCustomFieldsSchema } from '@tasuke/contracts';
 import type { ChangeTicketCustomFieldsRequest, TicketCustomFields } from '@tasuke/contracts';
 import { ApiBody, ApiResponse } from '@nestjs/swagger';
@@ -27,6 +27,7 @@ import { CUSTOM_FIELDS_422 } from './custom-fields-openapi.js';
 import { customerCustomFieldValuesToWire, customFieldChangesToWire, customFieldValuesToWire } from './custom-field-values-wire.js';
 import { SetTicketSatisfactionSurveySuppressed } from '../../application/set-ticket-satisfaction-survey-suppressed.js';
 import { CountCustomerOpenTickets } from '../../application/count-customer-open-tickets.js';
+import { GetTicketParticipants } from '../../application/get-ticket-participants.js';
 import { LinkTicketCustomerToCompany } from '../../application/link-ticket-customer-to-company.js';
 import { ChangeTicketSubject } from '../../application/change-ticket-subject.js';
 import { DiscardTicket } from '../../application/discard-ticket.js';
@@ -151,6 +152,7 @@ export class TicketsController {
     private readonly setTicketSatisfactionSurveySuppressed: SetTicketSatisfactionSurveySuppressed,
     private readonly linkCustomerCompany: LinkTicketCustomerToCompany,
     private readonly countOpenTickets: CountCustomerOpenTickets,
+    private readonly getTicketParticipants: GetTicketParticipants,
     private readonly transitionTicket: TransitionTicket,
     private readonly discardTicket: DiscardTicket,
     private readonly restoreTicket: RestoreDiscardedTicket,
@@ -498,6 +500,21 @@ export class TicketsController {
   @ApiProblems(401, 403, 404, 500)
   async customerOpenTickets(@Param({ schema: ticketPath }) path: TicketPath, @CurrentActor() actor: AgentActorRef): Promise<CustomerOpenTickets> {
     return orProblem(await this.countOpenTickets.execute({ actor, ticketId: path.id }));
+  }
+
+  /**
+   * ADR-0127 §4: who every reply to the customer goes in copy to (never the contact, who is its `To`). Every agent who reads the ticket gets the count; only the members of
+   * its owner help desk team also get `participants` (addresses, in arrival order, named when a contact of the product), absent for anyone else (ADR-0057 §3). A ticket that
+   * is not an e-mail one has nobody in copy. Personal data: never cached (`no-store`). 404 to whoever does not read the ticket, as `GET /v1/tickets/:id`.
+   */
+  @Get(':id/participants')
+  @UseGuards(AgentAuthGuard)
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(ticketParticipantsSchema)
+  @ApiProblems(401, 403, 404, 500)
+  async participants(@Param({ schema: ticketPath }) path: TicketPath, @CurrentActor() actor: AgentActorRef): Promise<TicketParticipants> {
+    const view = orProblem(await this.getTicketParticipants.execute({ actor, ticketId: path.id }));
+    return view.participants === undefined ? { count: view.count } : { count: view.count, participants: view.participants.map((participant) => ({ ...participant })) };
   }
 
   /**

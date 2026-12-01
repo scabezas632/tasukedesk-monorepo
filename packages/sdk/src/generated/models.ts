@@ -8282,6 +8282,27 @@ export interface TicketOpened {
   number: string;
 }
 
+export interface TicketParticipant {
+  /**
+     * @minLength 1
+     * @maxLength 320
+     */
+  address: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  contactId?: string;
+  displayName?: string;
+}
+
+export interface TicketParticipants {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  count: number;
+  /** @maxItems 50 */
+  participants?: TicketParticipant[];
+}
+
 export type TicketSearchEngineViewAtlasStatus = typeof TicketSearchEngineViewAtlasStatus[keyof typeof TicketSearchEngineViewAtlasStatus];
 
 
