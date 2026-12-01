@@ -1,6 +1,6 @@
-# Breaking changes of /v1 accepted against the v0.16.1 release (ADR-0016).
-# Applied by the openapi-compatibility job of ci.yml when the comparison base is the v0.16.1 tag, and to pull
-# requests whose base comes after v0.16.1 and before the next tag.
+# Breaking changes of /v1 accepted against the v0.16.2 release (ADR-0016).
+# Applied by the openapi-compatibility job of ci.yml when the comparison base is the v0.16.2 tag, and to pull
+# requests whose base comes after v0.16.2 and before the next tag.
 # oasdiff ignores an ERR finding when one line holds its method, its path and its full text.
 # Every line must be reviewed in the next release commit and listed in docs/17 under "Cambios que rompen".
 # Do not add lines to this file for a later base: a later break needs its own file for its own base tag.
