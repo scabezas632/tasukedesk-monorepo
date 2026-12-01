@@ -69,10 +69,12 @@ import {
   HELP_DESK_DIRECTORY,
   TICKET_CONTACT_COMPANY_LINKER,
   TICKET_CONTACT_DIRECTORY,
+  TICKET_PARTICIPANT_CONTACTS,
 } from './contacts.tokens.js';
 import { ContactProfileDirectory } from './infrastructure/contact-profile.directory.js';
 import { ContactsCompanyLinker } from './infrastructure/contacts-company-linker.js';
 import { ContactsDirectory } from './infrastructure/contacts-directory.js';
+import { ContactsParticipantDirectory } from './infrastructure/participant-contacts.directory.js';
 import { CompanySchema } from './infrastructure/persistence/company.schema.js';
 import type { CompanyDoc } from './infrastructure/persistence/company.schema.js';
 import { ContactSchema } from './infrastructure/persistence/contact.schema.js';
@@ -222,6 +224,8 @@ class ContactsHandlerRegistration implements OnModuleInit {
     { provide: CUSTOMER_TOKEN_VERIFIER, useFactory: (clock: Clock) => new JoseCustomerTokenVerifier(clock), inject: [CLOCK] },
     // The directory of contacts (ADR-0057): agents read the contacts their products know, the address only as help desk (`ContactReadPolicy`).
     { provide: CONTACT_READER, useFactory: (model: Model<ContactDoc>, tenants: TenantContext) => new MongoContactReader(new TenantScopedCollection(model, tenants)), inject: [CONTACT_MODEL, TENANT_CONTEXT] },
+    // What the ticketing context asks of this one to name the participants of a ticket (ADR-0127): the contacts of the addresses its product knows.
+    { provide: TICKET_PARTICIPANT_CONTACTS, useFactory: (reader: ContactReader) => new ContactsParticipantDirectory(reader), inject: [CONTACT_READER] },
     { provide: HELP_DESK_DIRECTORY, useFactory: (teams: TeamRepository) => new ProductsHelpDeskDirectory(teams), inject: [TEAM_REPOSITORY] },
     { provide: ContactReadPolicy, useFactory: () => new ContactReadPolicy() },
     {
@@ -289,7 +293,7 @@ class ContactsHandlerRegistration implements OnModuleInit {
   exports: [
     ResolveContact, CreateCompany, AddCompanyDomain, RenameCompany, RemoveCompanyDomain, LinkContactToCompany, ListCompanies, GetCompany, ListContacts, GetContact, ListCompanySuggestions, DismissCompanySuggestion, RestoreCompanySuggestion, CONTACT_REPOSITORY, COMPANY_REPOSITORY, FREE_EMAIL_PROVIDERS,
     CUSTOMER_IDENTITY_LOOKUP, CUSTOMER_TOKEN_VERIFIER, // what `ContactAuthGuard` injects in the module that uses it
-    TICKET_CONTACT_DIRECTORY, TICKET_CONTACT_COMPANY_LINKER, CONTACT_PROFILE_DIRECTORY,
+    TICKET_CONTACT_DIRECTORY, TICKET_PARTICIPANT_CONTACTS, TICKET_CONTACT_COMPANY_LINKER, CONTACT_PROFILE_DIRECTORY,
   ],
 })
 export class ContactsModule {}

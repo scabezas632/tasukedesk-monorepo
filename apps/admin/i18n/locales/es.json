@@ -495,6 +495,11 @@
       "contact": "Contacto",
       "openContactOf": "Abrir la ficha de {name}",
       "openCompanyOf": "Abrir la empresa {name}",
+      "inCopy": "En copia",
+      "inCopyMore": "Ver {count} más",
+      "inCopyLess": "Ver menos",
+      "inCopyCount": "{count} persona | {count} personas",
+      "inCopyHidden": "Solo la mesa de ayuda del producto ve quiénes son.",
       "topic": "Tema",
       "alias": "Alias",
       "systemContext": {
@@ -627,7 +632,11 @@
       "hint": "Ctrl+Enter para enviar. Podrás deshacerla durante unos segundos.",
       "submit": "Enviar respuesta",
       "awaitCustomerReply": "Esperar respuesta del cliente",
-      "awaitCustomerReplyHint": "El reloj del SLA se pausa desde que la respuesta se entrega hasta que el cliente vuelva a escribir."
+      "awaitCustomerReplyHint": "El reloj del SLA se pausa desde que la respuesta se entrega hasta que el cliente vuelva a escribir.",
+      "recipients": "Destinatarios de la respuesta",
+      "to": "Para",
+      "cc": "Cc",
+      "ccMore": "y {count} más"
     },
     "markdown": {
       "image": "[imagen: {alt}]"

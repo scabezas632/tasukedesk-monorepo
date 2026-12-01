@@ -323,6 +323,7 @@ import type {
   TicketMoveTargetsListParams,
   TicketMovedToProduct,
   TicketOpened,
+  TicketParticipants,
   TicketSearchEngineView,
   TicketSearchPage,
   TicketStatusCounts,
@@ -9678,6 +9679,27 @@ return tasukeFetch<MessageCreated>(getTicketsAddNoteUrl(id),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(noteRequest)
+  }
+);}
+
+
+
+export const getTicketsParticipantsUrl = (id: string,) => {
+
+
+
+
+  return `/v1/tickets/${encodeURIComponent(String(id))}/participants`
+}
+
+export const ticketsParticipants = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketParticipants> => {
+
+  return tasukeFetch<TicketParticipants>(getTicketsParticipantsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

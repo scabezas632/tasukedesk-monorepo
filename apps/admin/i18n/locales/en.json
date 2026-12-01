@@ -495,6 +495,11 @@
       "contact": "Contact",
       "openContactOf": "Open the page of {name}",
       "openCompanyOf": "Open the company {name}",
+      "inCopy": "In copy",
+      "inCopyMore": "Show {count} more",
+      "inCopyLess": "Show less",
+      "inCopyCount": "{count} person | {count} people",
+      "inCopyHidden": "Only the product's help desk sees who they are.",
       "topic": "Topic",
       "alias": "Alias",
       "systemContext": {
@@ -627,7 +632,11 @@
       "hint": "Ctrl+Enter to send. You can undo it for a few seconds.",
       "submit": "Send reply",
       "awaitCustomerReply": "Wait for the customer’s reply",
-      "awaitCustomerReplyHint": "The SLA clock pauses from when the reply is delivered until the customer writes again."
+      "awaitCustomerReplyHint": "The SLA clock pauses from when the reply is delivered until the customer writes again.",
+      "recipients": "Recipients of the reply",
+      "to": "To",
+      "cc": "Cc",
+      "ccMore": "and {count} more"
     },
     "markdown": {
       "image": "[image: {alt}]"

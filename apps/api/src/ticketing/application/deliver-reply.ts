@@ -302,16 +302,15 @@ export class DeliverReply {
    * customer has seen and the last message of a customer to quote. Read from the PUBLIC messages only, at the query (golden rule 2): a note never gets here.
    */
   private async conversationOf(ticketId: string, replyId: string, contactAddress: string): Promise<OutboundConversation> {
-    const conversation = (await (this.deps.conversations as EmailConversationRepository).findByTicket(ticketId)).map((found) => found.toSnapshot());
+    const conversation = (await (this.deps.conversations as EmailConversationRepository).findByTicket(ticketId)).map((found) => ({ cc: found.copyRecipients(contactAddress), threads: found.toSnapshot().threads }));
     const thread = (await this.deps.messages.findByTicket(ticketId, { visibility: MessageVisibility.PUBLIC })).filter((message) => message.id !== replyId && (message.deliveryStatus === undefined || message.deliveryStatus === DeliveryStatus.SENT));
     // A message imported from another help desk stands for the notifications the customer got from there (ADR-0078 §6): the first reply answers the latest.
     const seen = thread.flatMap((message) => message.emailMessageId ?? message.knownMessageIds);
     // A customer's message has no delivery; an imported agent's comment has none either, and is never quoted as the customer's.
     const lastCustomer = [...thread].reverse().find((message) => message.deliveryStatus === undefined && message.toSnapshot().author.type === 'CONTACT');
     const quote = lastCustomer === undefined ? null : quoteOf(lastCustomer);
-    const contact = contactAddress.trim().toLowerCase();
     return {
-      cc: conversation.isSome() ? conversation.unwrap().participants.filter((address) => address !== contact) : [],
+      cc: conversation.isSome() ? conversation.unwrap().cc : [],
       threads: conversation.isSome() ? conversation.unwrap().threads.map((each) => ({ ...each })) : [],
       inReplyTo: seen[seen.length - 1] ?? null,
       references: seen.slice(-MAX_REFERENCES),

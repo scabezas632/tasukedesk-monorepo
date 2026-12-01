@@ -656,6 +656,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   ],
   // ADR-0067 §7: the history of B's ticket is B's; the attacker's forged role in B's product never reaches it.
   'GET /v1/tickets/{id}/activity': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/activity`, NOT_FOUND)],
+  // ADR-0127 §4: who is in copy on B's ticket is B's; the attacker's forged role in B's product never reaches it.
+  'GET /v1/tickets/{id}/participants': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/participants`, NOT_FOUND)],
   'GET /v1/tickets/{ticketId}/time-in-status': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/time-in-status`, NOT_FOUND)],
   'PUT /v1/tickets/{id}/assignee': (a, b) => [
     probe('attacker', 'PUT', `/v1/tickets/${b.ticketId}/assignee`, NOT_FOUND, { agentId: b.bobId }),

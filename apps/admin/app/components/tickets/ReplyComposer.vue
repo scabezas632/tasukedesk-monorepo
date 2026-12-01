@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue';
-import type { Attachment, CannedResponseAttachment, ContactAddressBounce, MessageBodyFormat, RenderedCannedResponse } from '@tasuke/sdk';
+import type { Attachment, CannedResponseAttachment, ContactAddressBounce, MessageBodyFormat, RenderedCannedResponse, TicketParticipant } from '@tasuke/sdk';
 import { useRichQuickReplyDraft } from '../../composables/useRichQuickReplyDraft';
 import type { RichTextHandle } from '../../composables/useRichQuickReplyDraft';
 import type { QuickReplyPickerHandle } from '../../composables/useQuickReplyDraft';
@@ -23,8 +23,11 @@ import AddressBounceNotice from './AddressBounceNotice.vue';
  * composer offers «Esperar respuesta del cliente» (ADR-0058 §3): the customer's SLA clock pauses from the delivery of the marked reply until the customer writes again.
  * `addressBounce`: an earlier e-mail to the contact bounced (ADR-0061 §8): the composer says so, and sending stays as it is.
  * The text is written in the visual editor (ADR-0087 §4) and sent as markdown of the subset; its pasted, dropped or inserted images and files are files of the reply.
+ * `copies` (ADR-0127 §2): who the reply goes in copy to, as the API sent them to the owner help desk. With any, the composer says between its title and the editor who the reply goes to,
+ * as a mail client does: «Para» the contact (`contactName`), «Cc» the first ones and how many more. It only informs (nobody is added or taken out here, ADR-0048 §8); the editor refers to it
+ * (`aria-describedby`) so a screen reader reads it on entering the field, and it is no live region: it does not change while the agent writes.
  */
-const props = defineProps<{ busy: boolean; ticketId: string; locked?: boolean; offerAwaitMark?: boolean; addressBounce?: ContactAddressBounce }>();
+const props = defineProps<{ busy: boolean; ticketId: string; locked?: boolean; offerAwaitMark?: boolean; addressBounce?: ContactAddressBounce; contactName?: string; copies?: readonly TicketParticipant[] }>();
 /** The markdown, the files that go with it (ADR-0049: with a file, the text may be empty) and whether the reply waits for the customer (never without the offer). */
 const emit = defineEmits<{ submit: [body: string, attachmentIds: string[], awaitCustomerReply: boolean] }>();
 const { t } = useI18n();
@@ -48,6 +51,16 @@ function onInsert(rendered: RenderedCannedResponse): void {
 const imageSource = (attachmentId: string): string => attachmentUrl(props.ticketId, attachmentId, true);
 const upload = (file: File): Promise<UploadedFile | undefined> => picker.value?.upload(file) ?? Promise.resolve(undefined);
 const known = (attachmentId: string): boolean => files.value.ids.includes(attachmentId);
+/** ADR-0127 §2: the first people in copy by name (their address when they are no contact), and how many more. */
+const COPIES_IN_LINE = 3;
+const copiesLine = computed(() => {
+  const copies = props.copies ?? [];
+  if (copies.length === 0) return undefined;
+  const named = copies.slice(0, COPIES_IN_LINE).map((copy) => copy.displayName ?? copy.address).join(', ');
+  const more = copies.length - COPIES_IN_LINE;
+  return more > 0 ? `${named} ${t('tickets.replyComposer.ccMore', { count: more })}` : named;
+});
+const recipientsId = `${id}-recipients`;
 /** The mark of this reply; each reply starts without it. */
 const awaitMark = ref(false);
 /** Nothing to send: no text and no file, a file still on its way, or a text over the limit of its markdown. */
@@ -133,10 +146,30 @@ defineExpose({
       v-if="addressBounce"
       :bounce="addressBounce"
     />
+    <dl
+      v-if="copiesLine !== undefined"
+      :id="recipientsId"
+      class="reply__recipients"
+      data-part="reply-recipients"
+      :aria-label="t('tickets.replyComposer.recipients')"
+    >
+      <div v-if="contactName !== undefined">
+        <dt>{{ t('tickets.replyComposer.to') }}</dt>
+        <dd data-part="reply-to">
+          {{ contactName }}
+        </dd>
+      </div>
+      <div>
+        <dt>{{ t('tickets.replyComposer.cc') }}</dt>
+        <dd data-part="reply-cc">
+          {{ copiesLine }}
+        </dd>
+      </div>
+    </dl>
     <RichTextEditor
       ref="field"
       :labelledby="`${id}-label`"
-      :describedby="`${id}-hint`"
+      :describedby="copiesLine === undefined ? `${id}-hint` : `${recipientsId} ${id}-hint`"
       :disabled="locked"
       :image-source="imageSource"
       :upload="upload"
@@ -253,6 +286,34 @@ defineExpose({
 .reply__mark-hint {
   flex: 1 1 100%;
   padding-inline-start: var(--space-5);
+}
+
+/* ADR-0127 §2: the recipients as an information notice (the info tone of UiNotice), one «Para»/«Cc» per line. */
+.reply__recipients {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+}
+
+.reply__recipients div {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.reply__recipients dt {
+  flex: none;
+  font-weight: 700;
+}
+
+.reply__recipients dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .reply__hint {

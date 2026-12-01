@@ -132,6 +132,15 @@ export class TicketAccessPolicy {
   }
 
   /**
+   * ADR-0127 §3, the rule of ADR-0057 §3 for a contact's address: whoever reads the ticket sees how many people a reply goes in copy to, and only the members of
+   * the ticket's OWNER help desk team, with at least `AGENT` in its product, see who they are. They are who replies, so who sends the copy (golden rule 1): the
+   * rule of replying to the customer. A SUPERVISOR or a PRODUCT_ADMIN outside the team, a specialist and a VIEWER read the count only.
+   */
+  canReadParticipants(actor: ActorRef, ticket: Ticket): boolean {
+    return this.canReplyToCustomer(actor, ticket);
+  }
+
+  /**
    * Relate the ticket with another one, unrelate it and read its related tickets (ADR-0076 §1, the rule of ADR-0066 §1): the members of the ticket's OWNER help
    * desk team, as for replying to the customer, since the related tickets are who a common reply goes to. A SUPERVISOR outside the team, a specialist of an
    * escalation team or another agent of the product sees the ticket and is refused; the use case asks it of BOTH tickets.

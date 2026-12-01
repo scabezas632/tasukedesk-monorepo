@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue';
-import type { AgentMe, Attachment, CommonReply, MessageBodyFormat, TicketDependency, TicketDependencyOrigin } from '@tasuke/sdk';
+import type { AgentMe, Attachment, CommonReply, MessageBodyFormat, TicketDependency, TicketDependencyOrigin, TicketParticipants } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { UNKNOWN, cellText } from '../../utils/directory';
 import { canLinkTicket } from '../../utils/escalations';
@@ -383,6 +383,27 @@ const canLink = computed(() => ticket.value !== undefined && canLinkTicket(props
  */
 const related = useTemplateRef<{ openRelate: () => Promise<void> }>('related');
 const relatedCount = ref(0);
+/**
+ * ADR-0127 §4: who every reply goes in copy to, read with the detail and again when a message arrives (a customer's e-mail may add people). The API gives the addresses to the owner
+ * help desk only and the count to everyone else; the panel keeps the answer here, in no shared cache. A failed read shows no row: the ticket works without it.
+ */
+const participants = ref<TicketParticipants>();
+let participantsGeneration = 0;
+async function readParticipants(ticketId: string, sameTicket: boolean): Promise<void> {
+  const mine = ++participantsGeneration;
+  if (!sameTicket) participants.value = undefined;
+  try {
+    const answer = await api<TicketParticipants>(`/api/tickets/${encodeURIComponent(ticketId)}/participants`);
+    if (mine === participantsGeneration) participants.value = answer;
+  } catch {
+    if (mine === participantsGeneration) participants.value = undefined;
+  }
+}
+watch(
+  () => [props.ticketId, ticket.value?.messageCount] as const,
+  ([ticketId], previous) => void readParticipants(ticketId, previous?.[0] === ticketId),
+  { immediate: true },
+);
 const ownerHelpDesk = computed(() => capabilities.value?.escalate === true);
 /** ADR-0095 section 10: the split into another product is the owner help desk's, never on a closed ticket (a closed original takes no note; the API refuses it). */
 const splitToOtherProduct = computed(() => ownerHelpDesk.value && ticket.value?.statusCategory !== 'CLOSED');
@@ -750,6 +771,7 @@ const onTouchEnd = (event: TouchEvent): void => {
         :saving="store.state.busy"
         :can-link-company="capabilities.linkCompany"
         :product-zone="productZone"
+        :participants="participants"
         @change-subject="changeSubject"
         @link-company="openCompanyLink"
       >
@@ -977,6 +999,8 @@ const onTouchEnd = (event: TouchEvent): void => {
           :locked="capabilities.replyLocked"
           :offer-await-mark="openEscalations > 0"
           :address-bounce="ticket.contact.addressBounce"
+          :contact-name="ticket.contact.displayName"
+          :copies="participants?.participants"
           :busy="store.state.busy"
           @submit="reply"
         />
