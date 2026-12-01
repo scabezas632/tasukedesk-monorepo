@@ -140,6 +140,9 @@ export const es = {
     title: 'Datos de tu consulta',
     required: '(obligatorio)',
     chooseOption: 'Elige una opción',
+    /** A SELECT with more than 10 options is searched by typing. */
+    searchOption: 'Escribe para buscar',
+    noMatchingOption: 'No hay opciones que coincidan.',
     yes: 'Sí',
     no: 'No',
     /** Why a value was refused, by the widget or by the API (`customFieldErrors`); never the value. */
@@ -361,6 +364,8 @@ export const en: Catalog<typeof es> = {
     title: 'About your request',
     required: '(required)',
     chooseOption: 'Choose an option',
+    searchOption: 'Type to search',
+    noMatchingOption: 'No options match.',
     yes: 'Yes',
     no: 'No',
     errors: {

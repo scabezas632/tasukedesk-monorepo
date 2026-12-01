@@ -272,6 +272,137 @@ describe('<tasuke-new-ticket> custom fields (ADR-0118 §4-§5, §10)', () => {
     });
   });
 
+  describe('a SELECT with more than 10 options', () => {
+    const s = { project: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f09' };
+    const names = ['Obra Las Condes', 'Edificio Viña del Mar', 'Torre Ñuñoa', 'Condominio Peñalolén', 'Casa Lo Barnechea', 'Bodega Quilicura', 'Oficina Providencia', 'Planta Pudahuel', 'Hospital Talca', 'Colegio Temuco', 'Puente Chacao'];
+    const projects = names.map((label, index) => ({ value: `p${String(index + 1)}`, label }));
+    const longForm = (rule: 'OPTIONAL' | 'REQUIRED' = 'OPTIONAL'): CustomerForm => ({
+      fields: [field(s.project, 'project', 'Proyecto', 'SELECT', { fill: 'SUGGESTED', source: 'HOST', options: projects, defaultRule: rule, help: 'El proyecto de tu consulta.' })],
+      topics: [],
+    });
+    const box = (element: TasukeNewTicket) => root(element).querySelector<HTMLInputElement>('#cf-project') as HTMLInputElement;
+    const shownOptions = (element: TasukeNewTicket) => [...root(element).querySelectorAll('#cf-project-listbox [role="option"]')].map(text);
+    async function search(element: TasukeNewTicket, query: string): Promise<void> {
+      box(element).value = query;
+      box(element).dispatchEvent(new Event('input', { bubbles: true }));
+      await settle(element);
+    }
+    async function press(element: TasukeNewTicket, key: string): Promise<KeyboardEvent> {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, composed: true });
+      box(element).dispatchEvent(event);
+      await settle(element);
+      return event;
+    }
+    async function leave(element: TasukeNewTicket): Promise<void> {
+      box(element).dispatchEvent(new FocusEvent('blur'));
+      await settle(element);
+    }
+
+    it('is a combobox with its listbox, labelled and tied to its help and error like any control', async () => {
+      stubApi({ 'GET /v1/me/form': respond.json(longForm()) });
+      const element = await product();
+      expect(root(element).querySelector('select#cf-project')).toBeNull();
+      expect(box(element).getAttribute('role')).toBe('combobox');
+      expect(box(element).getAttribute('part')).toBe('custom-field-input');
+      expect(box(element).getAttribute('aria-describedby')).toBe('cf-project-hint cf-project-error');
+      expect(box(element).getAttribute('aria-invalid')).toBe('false');
+      expect(box(element).getAttribute('aria-expanded')).toBe('false');
+      expect(box(element).getAttribute('aria-controls')).toBe('cf-project-listbox');
+      expect(root(element).querySelector('#cf-project-listbox')?.getAttribute('role')).toBe('listbox');
+      expect(text(root(element).querySelector('label[for="cf-project"]'))).toBe('Proyecto (opcional)');
+      expect(box(element).placeholder).toBe('Escribe para buscar');
+    });
+
+    it('filters by label without case or accents, moves with the arrows and sends the value chosen with Enter', async () => {
+      const api = stubApi({ 'GET /v1/me/form': respond.json(longForm()), 'POST /v1/tickets': opened });
+      const element = await product();
+      await search(element, 'COND');
+      expect(box(element).getAttribute('aria-expanded')).toBe('true');
+      expect(shownOptions(element)).toEqual(['Obra Las Condes', 'Condominio Peñalolén']);
+      await press(element, 'ArrowDown');
+      await press(element, 'ArrowDown');
+      expect(box(element).getAttribute('aria-activedescendant')).toBe('cf-project-option-1');
+      expect(root(element).querySelector('#cf-project-option-1')?.getAttribute('aria-selected')).toBe('true');
+      await press(element, 'ArrowUp');
+      expect(box(element).getAttribute('aria-activedescendant')).toBe('cf-project-option-0');
+      await press(element, 'ArrowDown');
+      const enter = await press(element, 'Enter');
+      expect(enter.defaultPrevented).toBe(true); // choosing never sends the form
+      expect(box(element).value).toBe('Condominio Peñalolén');
+      expect(box(element).getAttribute('aria-expanded')).toBe('false');
+      await search(element, 'viña');
+      expect(shownOptions(element)).toEqual(['Edificio Viña del Mar']);
+      await leave(element); // a text that names no option chosen gives back the one chosen
+      expect(box(element).value).toBe('Condominio Peñalolén');
+      await write(element, 'Hola');
+      await submit(element);
+      expect(posted(api)).toEqual([{ body: 'Hola', systemContext, customFields: { project: 'p4' } }]);
+    });
+
+    it('chooses an option on a click and says when nothing matches', async () => {
+      const api = stubApi({ 'GET /v1/me/form': respond.json(longForm()), 'POST /v1/tickets': opened });
+      const element = await product();
+      await search(element, 'zzz');
+      expect(shownOptions(element)).toEqual([]);
+      expect(text(root(element).querySelector('[part~="custom-field-no-results"]'))).toBe('No hay opciones que coincidan.');
+      await search(element, 'nunoa');
+      root(element).querySelector<HTMLElement>('#cf-project-option-0')?.click();
+      await settle(element);
+      expect(box(element).value).toBe('Torre Ñuñoa');
+      await write(element, 'Hola');
+      await submit(element);
+      expect(posted(api)).toEqual([{ body: 'Hola', systemContext, customFields: { project: 'p3' } }]);
+    });
+
+    it('chooses the only match with Enter, without the arrows', async () => {
+      stubApi({ 'GET /v1/me/form': respond.json(longForm()) });
+      const element = await product();
+      await search(element, 'talca');
+      await press(element, 'Enter');
+      expect(box(element).value).toBe('Hospital Talca');
+      expect(box(element).getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('closes with Escape, keeping the dialog open and the option chosen', async () => {
+      stubApi({ 'GET /v1/me/form': respond.json(longForm()) });
+      const element = await mount<TasukeNewTicket>('tasuke-new-ticket', { 'field-values': JSON.stringify({ project: 'p11' }) });
+      expect(box(element).value).toBe('Puente Chacao'); // the host's suggestion shows by its label
+      await search(element, 'obra');
+      const escape = await press(element, 'Escape');
+      expect(escape.defaultPrevented).toBe(true);
+      expect(box(element).value).toBe('Puente Chacao');
+      expect(box(element).getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('clears an optional field left blank, and keeps a required one', async () => {
+      const api = stubApi({ 'GET /v1/me/form': respond.json(longForm()), 'POST /v1/tickets': opened });
+      const element = await mount<TasukeNewTicket>('tasuke-new-ticket', { 'field-values': JSON.stringify({ project: 'p2' }) });
+      await search(element, '');
+      await leave(element);
+      expect(box(element).value).toBe('');
+      await write(element, 'Hola');
+      await submit(element);
+      expect(posted(api)).toEqual([{ body: 'Hola', systemContext }]);
+
+      stubApi({ 'GET /v1/me/form': respond.json(longForm('REQUIRED')) });
+      const required = await mount<TasukeNewTicket>('tasuke-new-ticket', { 'field-values': JSON.stringify({ project: 'p2' }) });
+      await search(required, '');
+      await leave(required);
+      expect(box(required).value).toBe('Edificio Viña del Mar');
+    });
+
+    it('asks for it when REQUIRED and nothing is chosen, with focus on it', async () => {
+      const api = stubApi({ 'GET /v1/me/form': respond.json(longForm('REQUIRED')), 'POST /v1/tickets': opened });
+      const element = await product();
+      await write(element, 'Hola');
+      await submit(element);
+      expect(posted(api)).toEqual([]);
+      expect(box(element).getAttribute('aria-invalid')).toBe('true');
+      expect(text(root(element).querySelector('#cf-project-error'))).toBe('Completa este dato para enviar la consulta.');
+      expect(root(element).activeElement).toBe(box(element));
+    });
+  });
+
   it('reads in English with lang="en"', async () => {
     stubApi({ 'GET /v1/me/topics': respond.json(topics), 'GET /v1/me/form': respond.json(form) });
     const element = await mount<TasukeNewTicket>('tasuke-new-ticket', { lang: 'en' });

@@ -295,7 +295,8 @@ cliente:
 
 - **Widget** (`<tasuke-new-ticket>`): los campos `MANUAL` y `SUGGESTED` van después del tema y antes del asunto, en el
   orden del catálogo, con sus etiquetas visibles y la marca de obligatorio. Un `SELECT` usa el mismo control que el
-  tema. Parts: `custom-fields`, `custom-field` y `custom-field-<key>`. En un widget de grupo
+  tema; con más de 10 opciones (una lista `HOST` puede traer hasta 200) es una lista con búsqueda: el cliente escribe
+  parte del nombre de la opción, sin distinguir mayúsculas ni tildes, y la elige con el teclado o con un clic. Parts: `custom-fields`, `custom-field` y `custom-field-<key>`. En un widget de grupo
   ([ADR-0116](0116-grupos-de-productos-en-el-widget.md)) los campos son los del producto del alias elegido. El elemento
   acepta `field-values`, `context` y `source-page`, y expone `setFieldValues` y `setContext`.
 - **Vista del cliente**: los campos con `visibleToCustomer` se muestran en su ticket, y el cliente **puede editarlos**
