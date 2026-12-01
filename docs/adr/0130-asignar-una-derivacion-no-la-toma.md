@@ -1,7 +1,7 @@
 # ADR-0130: Asignar una derivación no la toma
 
-- Estado: Propuesta (2026-12-01)
-- Implementación: Pendiente (propuesta)
+- Estado: Aceptada (2026-12-01)
+- Implementación: Pendiente (en curso en feat/escalations-layout)
 - Fecha: 2026-12-01
 - Modifica a: [ADR-0071](0071-asignar-una-derivacion.md) (§2: asignar desde `PENDING` ya no la pasa a
   `IN_PROGRESS`, tampoco cuando alguien se la asigna a sí mismo; §3: asignar no cumple el reloj de tomar; §9: también
