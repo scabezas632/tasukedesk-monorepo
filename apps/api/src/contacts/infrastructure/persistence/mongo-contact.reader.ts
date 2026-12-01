@@ -3,7 +3,9 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
+import { MAX_EMAIL_LOOKUP } from '../../application/ports/contact.reader.js';
 import type { ContactListCriteria, ContactReader, ContactRow, ContactTextMatch } from '../../application/ports/contact.reader.js';
+import { normalizeEmail } from '../../domain/email.js';
 import type { ContactDoc } from './contact.schema.js';
 import { literalPrefix } from './literal-prefix.js';
 
@@ -82,5 +84,13 @@ export class MongoContactReader implements ContactReader {
     if (canonical === undefined) return None; // BSON UUIDs would throw on it
     const doc = await this.contacts.driver.findOne({ _id: toBinary(canonical) }, { projection: CONTACT_LIST_PROJECTION });
     return doc === null ? None : Some(rowOf(doc));
+  }
+
+  /** One query on the address index (`tenantId, pii.email`). */
+  async findByEmails(emails: readonly string[]): Promise<readonly ContactRow[]> {
+    const normalized = [...new Set(emails.slice(0, MAX_EMAIL_LOOKUP).map(normalizeEmail).filter((email): email is string => email !== undefined))];
+    if (normalized.length === 0) return [];
+    const docs = await this.contacts.driver.find({ 'pii.email': { $in: normalized } }, { projection: CONTACT_LIST_PROJECTION, limit: normalized.length });
+    return docs.map(rowOf);
   }
 }

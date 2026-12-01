@@ -47,4 +47,12 @@ export interface ContactReader {
   page(criteria: ContactListCriteria): Promise<readonly ContactRow[]>;
   /** `None` for a contact that does not exist and for a value that is not an id. Scope is the caller's: it reads one contact by its id. */
   findById(id: string): Promise<Option<ContactRow>>;
+  /**
+   * ADR-0127 §1: the contacts whose address is one of `emails` (each normalized as contacts are; what is not an address matches nothing), in any order, at most
+   * `MAX_EMAIL_LOOKUP` addresses (the rest are not looked up). Scope is the caller's: it reads by address, for a reader who already holds the addresses.
+   */
+  findByEmails(emails: readonly string[]): Promise<readonly ContactRow[]>;
 }
+
+/** The most addresses `findByEmails` looks up in one call: the participants of one ticket (ADR-0048 §4). */
+export const MAX_EMAIL_LOOKUP = 50;

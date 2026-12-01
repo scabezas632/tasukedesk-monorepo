@@ -75,6 +75,15 @@ export class EmailConversation {
     return [...this.state.participants];
   }
 
+  /**
+   * Who a reply goes in copy to (ADR-0048 §8, ADR-0127 §1): the participants in the order they arrived, without the ticket's contact (`contactAddress`, compared
+   * normalized), who is the reply's `To`.
+   */
+  copyRecipients(contactAddress: string): string[] {
+    const contact = normalizedAddress(contactAddress);
+    return this.state.participants.filter((address) => address !== contact);
+  }
+
   /** Whether `address` (normalized) takes part. The ticket's contact is the caller's to check: it is the ticket's. */
   /** Addresses are compared normalized (trimmed, lower case), as contacts are (ADR-0032). */
   hasParticipant(address: string): boolean {

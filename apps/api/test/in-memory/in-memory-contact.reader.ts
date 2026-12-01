@@ -1,6 +1,8 @@
 import { searchTokens } from '../../src/contacts/application/contact-search.js';
 import type { ContactKnownProducts } from '../../src/contacts/application/ports/contact-known-products.js';
+import { MAX_EMAIL_LOOKUP } from '../../src/contacts/application/ports/contact.reader.js';
 import type { ContactListCriteria, ContactReader, ContactRow, ContactTextMatch } from '../../src/contacts/application/ports/contact.reader.js';
+import { normalizeEmail } from '../../src/contacts/domain/email.js';
 import type { ContactSnapshot } from '../../src/contacts/domain/contact.js';
 import { None, Some } from '../../src/shared/kernel/result.js';
 import type { Option } from '../../src/shared/kernel/result.js';
@@ -41,6 +43,11 @@ export class InMemoryContactReader implements ContactReader, ContactKnownProduct
     const canonical = canonicalUuid(id);
     const found = canonical === undefined ? undefined : this.rows().find((row) => row.id === canonical);
     return Promise.resolve(found === undefined ? None : Some(found));
+  }
+
+  findByEmails(emails: readonly string[]): Promise<readonly ContactRow[]> {
+    const normalized = new Set(emails.slice(0, MAX_EMAIL_LOOKUP).map(normalizeEmail).filter((email): email is string => email !== undefined));
+    return Promise.resolve(this.rows().filter((row) => normalized.has(row.email)));
   }
 
   private matches(row: ContactRow, match: ContactTextMatch, emailProductIds: readonly string[]): boolean {
