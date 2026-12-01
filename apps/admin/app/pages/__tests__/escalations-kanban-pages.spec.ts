@@ -290,11 +290,10 @@ describe('the columns of the board (ADR-0129 §3, §4)', () => {
     const wrapper = mountMine();
     await flushPromises();
     expect(wrapper.findAll('section[data-status-id]').map((found) => found.attributes('data-status-id'))).toEqual(['RESOLVED', 'RETURNED']);
-    expect(reads('/api/me/escalations/state-counts')).toHaveLength(0); // both are collapsed: nothing to count until one opens
-    await column(wrapper, 'RESOLVED').get('[data-part="toggle"]').trigger('click');
-    await flushPromises();
-    expect(reads('/api/me/escalations').at(-1)?.query).toEqual({ scope: 'assigned', state: 'RESOLVED' });
-    expect(reads('/api/me/escalations/state-counts').at(-1)?.query).toEqual({ scope: 'assigned', states: 'RESOLVED' });
+    // Only closed columns: the agent asked for them, so they start open and are read and counted at once.
+    expect(reads('/api/me/escalations/state-counts')).toHaveLength(1);
+    expect(reads('/api/me/escalations').map((read) => read.query)).toContainEqual({ scope: 'assigned', state: 'RESOLVED' });
+    expect(reads('/api/me/escalations/state-counts').at(-1)?.query).toEqual({ scope: 'assigned', states: 'RESOLVED,RETURNED' });
     expect(card(wrapper, 'e5').get('[data-part="product"]').text()).toBe('Portal de obras');
     wrapper.unmount();
   });

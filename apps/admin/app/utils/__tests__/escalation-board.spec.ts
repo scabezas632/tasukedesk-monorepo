@@ -35,6 +35,15 @@ describe('the columns of the escalations board', () => {
     expect(shown(setup({ states: 'closed' }).board)).toEqual(['RESOLVED', 'RETURNED']);
   });
 
+  it('start open when the filter leaves only closed columns, and can still be collapsed', async () => {
+    for (const filter of ['closed', 'RESOLVED', 'RETURNED']) expect(setup({ states: filter }).board.columns.value.every((column) => !column.collapsed)).toBe(true);
+    const { board, fetchPage } = setup({ states: 'closed' });
+    await board.start();
+    expect(fetchPage.mock.calls.map(([state]) => state).sort()).toEqual(['RESOLVED', 'RETURNED']);
+    await board.toggle('RESOLVED');
+    expect(board.columns.value.map((column) => column.collapsed)).toEqual([true, false]);
+  });
+
   it('keep a state of the queue filter only when its select offers it', () => {
     expect(queueStateOf('open')).toBe('open');
     expect(queueStateOf('RESOLVED')).toBe('RESOLVED');

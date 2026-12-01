@@ -32,13 +32,17 @@ export interface EscalationColumn {
   readonly count: ColumnCount | undefined;
 }
 
-/** The closed states grow without bound, so their columns start collapsed (ADR-0129 §3). */
-const isCollapsed = (state: EscalationState, open: OpenColumns): boolean => !(open[state] ?? !CLOSED_STATES.includes(state));
+/**
+ * The closed states grow without bound, so their columns start collapsed (ADR-0129 §3), unless the filter leaves only closed columns: then the agent asked for them, and they
+ * start open. A column the agent opened or collapsed by hand stays so.
+ */
+const isCollapsed = (state: EscalationState, open: OpenColumns, states: readonly EscalationState[]): boolean =>
+  !(open[state] ?? (!CLOSED_STATES.includes(state) || states.every((shown) => CLOSED_STATES.includes(shown))));
 
 /** The columns of the board: those of the states given; a column carries its count only while it is counted (open), never one kept from an earlier opening. */
 export function escalationColumns(states: readonly EscalationState[], options: { readonly counts: Counts; readonly open: OpenColumns }): EscalationColumn[] {
   return states.map((state) => {
-    const collapsed = isCollapsed(state, options.open);
+    const collapsed = isCollapsed(state, options.open, states);
     const counted = collapsed ? undefined : options.counts[state];
     return { status: { id: state }, state, archived: false, collapsed, count: counted === undefined ? undefined : { count: counted.count, capped: counted.capped } };
   });
@@ -61,7 +65,7 @@ export function createEscalationBoard<T extends { readonly id: string }>(options
   const states = (): readonly EscalationState[] => columnStates(options.filter());
   return createColumnBoard<T, EscalationColumn>({
     columnsOf: (counts, open) => escalationColumns(states(), { counts, open }),
-    countedIds: (open) => states().filter((state) => !isCollapsed(state, open)),
+    countedIds: (open) => states().filter((state, _, shown) => !isCollapsed(state, open, shown)),
     fetchPage: options.fetchPage,
     fetchCounts: async (ids) => (await options.fetchCounts(ids)).map((entry) => ({ statusId: entry.state, count: entry.count, capped: entry.capped })),
   });

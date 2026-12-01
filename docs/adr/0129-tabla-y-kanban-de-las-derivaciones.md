@@ -64,6 +64,8 @@ pregunta, resolver pide la resolución y devolver pide el motivo (`packages/cont
 - Una columna por estado, en el orden del ciclo de vida: `PENDING`, `IN_PROGRESS`, `AWAITING_INFORMATION`, `RESOLVED`,
   `RETURNED`. Las columnas son fijas: una sin derivaciones igual aparece, porque es un destino posible.
 - `RESOLVED` y `RETURNED` empiezan colapsadas, con el encabezado y el conteo, como `SOLVED` y `CLOSED` en la bandeja.
+  Si el filtro de estado deja solo columnas cerradas («Cerradas», «Resuelta» o «Devuelta»), empiezan abiertas: el
+  agente las pidió (decisión del 2026-12-01). Igual se pueden colapsar a mano.
 - El filtro de estado limita las columnas: «Abiertas» deja las tres abiertas, «Cerradas» las dos cerradas y un estado
   deja solo esa columna.
 - Dentro de cada columna, el orden es el de la tabla para ese estado.
