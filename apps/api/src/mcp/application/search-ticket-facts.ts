@@ -42,7 +42,7 @@ export interface TicketSearchFilters {
   readonly companyTags?: readonly string[] | undefined;
   /** ADR-0104 §6: custom field clauses by key, each with an operator of the inbox and an exact value; every one applies. Needs the product. */
   readonly fields?: readonly { readonly key: string; readonly op: CustomFieldFilterOperator; readonly value: string }[] | undefined;
-  /** ADR-0128 §1: the rows of the page, `MCP_TOOL_ROWS` when absent; the tool's schema caps it (100, 50 with a text). */
+  /** ADR-0128 §1: the rows of the page, `MCP_TOOL_ROWS` when absent; the tool's schema caps it (50, with or without a text). */
   readonly limit?: number | undefined;
   /** ADR-0128 §1: where the previous page ended, the `nextCursor` it answered; the list's or the search's own, opaque. */
   readonly cursor?: string | undefined;
