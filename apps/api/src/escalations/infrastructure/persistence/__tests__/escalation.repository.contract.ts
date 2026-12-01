@@ -7,7 +7,7 @@ import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-co
 import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import type { EscalationQueueReader, HelpDeskPagePosition } from '../../../application/ports/escalation-queue.reader.js';
-import { Escalation, EscalationState, OPEN_ESCALATION_STATES } from '../../../domain/escalation.js';
+import { CLOSED_ESCALATION_STATES, Escalation, EscalationState, OPEN_ESCALATION_STATES } from '../../../domain/escalation.js';
 import type { EscalationRepository } from '../../../domain/escalation.repository.js';
 import { NO_LEVEL_SLA_DUE } from '../../../domain/level-sla.js';
 
@@ -168,21 +168,21 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
       expectOk(taken.take(ctxOf(SPECIALIST)));
       await saved(taken);
 
-      const page = await world.queue.page({ teamId: TECH.id, states: OPEN_ESCALATION_STATES, limit: 1, after: undefined });
+      const page = await world.queue.page({ scope: { teamIds: [TECH.id] }, states: OPEN_ESCALATION_STATES, limit: 1, after: undefined });
       expect(page.map((row) => row.id)).toEqual([b.id, a.id]);
       expect(page[0]).toEqual({
         id: b.id, productId: PRODUCT, ticketIds: [OTHER_TICKET], ownerTeamId: HELP_DESK, state: 'IN_PROGRESS', teamId: TECH.id, level: 2, takerId: SPECIALIST, redirectCount: 0,
         openedAt: b.toSnapshot().openedAt, legStartedAt: b.toSnapshot().openedAt, levelSla: null, levelSlaDueKey: NO_LEVEL_SLA_DUE, closedAt: null,
       });
-      expect((await world.queue.page({ teamId: TECH.id, states: OPEN_ESCALATION_STATES, limit: 5, after: { dueKey: NO_LEVEL_SLA_DUE, id: b.id } })).map((row) => row.id)).toEqual([a.id]);
-      expect((await world.queue.page({ teamId: TECH.id, states: [EscalationState.PENDING], limit: 5, after: undefined })).map((row) => row.id)).toEqual([a.id]);
-      expect((await world.queue.page({ teamId: DEV.id, states: OPEN_ESCALATION_STATES, limit: 5, after: undefined })).map((row) => [row.id, row.level, row.redirectCount])).toEqual([[c.id, 3, 1]]);
-      expect(await inTenant(OTHER_TENANT_ID, () => world.queue.page({ teamId: TECH.id, states: OPEN_ESCALATION_STATES, limit: 5, after: undefined }))).toEqual([]);
+      expect((await world.queue.page({ scope: { teamIds: [TECH.id] }, states: OPEN_ESCALATION_STATES, limit: 5, after: { dueKey: NO_LEVEL_SLA_DUE, id: b.id } })).map((row) => row.id)).toEqual([a.id]);
+      expect((await world.queue.page({ scope: { teamIds: [TECH.id] }, states: [EscalationState.PENDING], limit: 5, after: undefined })).map((row) => row.id)).toEqual([a.id]);
+      expect((await world.queue.page({ scope: { teamIds: [DEV.id] }, states: OPEN_ESCALATION_STATES, limit: 5, after: undefined })).map((row) => [row.id, row.level, row.redirectCount])).toEqual([[c.id, 3, 1]]);
+      expect(await inTenant(OTHER_TENANT_ID, () => world.queue.page({ scope: { teamIds: [TECH.id] }, states: OPEN_ESCALATION_STATES, limit: 5, after: undefined }))).toEqual([]);
 
       // Ids in any spelling of the same UUID read the same page; text that is no UUID reads nothing (never a fault).
-      expect((await world.queue.page({ teamId: TECH.id.toUpperCase(), states: OPEN_ESCALATION_STATES, limit: 5, after: { dueKey: NO_LEVEL_SLA_DUE, id: b.id.toUpperCase() } })).map((row) => row.id)).toEqual([a.id]);
-      expect(await world.queue.page({ teamId: 'not-a-uuid', states: OPEN_ESCALATION_STATES, limit: 5, after: undefined })).toEqual([]);
-      expect(await world.queue.page({ teamId: TECH.id, states: OPEN_ESCALATION_STATES, limit: 5, after: { dueKey: NO_LEVEL_SLA_DUE, id: 'not-a-uuid' } })).toEqual([]);
+      expect((await world.queue.page({ scope: { teamIds: [TECH.id.toUpperCase()] }, states: OPEN_ESCALATION_STATES, limit: 5, after: { dueKey: NO_LEVEL_SLA_DUE, id: b.id.toUpperCase() } })).map((row) => row.id)).toEqual([a.id]);
+      expect(await world.queue.page({ scope: { teamIds: ['not-a-uuid'] }, states: OPEN_ESCALATION_STATES, limit: 5, after: undefined })).toEqual([]);
+      expect(await world.queue.page({ scope: { teamIds: [TECH.id] }, states: OPEN_ESCALATION_STATES, limit: 5, after: { dueKey: NO_LEVEL_SLA_DUE, id: 'not-a-uuid' } })).toEqual([]);
     });
 
     // ADR-0056 §5: the open escalations of a help desk's tickets, those waiting for it first, then the others, the oldest first in each group.
@@ -193,7 +193,7 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
       expectOk(closed.returnToHelpDesk('Not ours', ctxOf(SPECIALIST)));
       for (const escalation of [a, b, c, closed]) await saved(escalation);
       const ids = (rows: readonly { readonly id: string }[]) => rows.map((row) => row.id);
-      const page = (query: Partial<Parameters<typeof world.queue.helpDeskPage>[0]>) => world.queue.helpDeskPage({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: undefined, limit: 5, after: undefined, ...query });
+      const page = (query: Partial<Parameters<typeof world.queue.helpDeskPage>[0]>) => world.queue.helpDeskPage({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: undefined, states: OPEN_ESCALATION_STATES, limit: 5, after: undefined, ...query });
 
       expect(ids(await page({}))).toEqual([b.id, a.id, c.id]);
       expect(ids(await page({ limit: 1 }))).toEqual([b.id, a.id]);
@@ -231,11 +231,11 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
         for (const escalation of [closedFirst, closedSecond, closedLast, partnersClosed, otherDesk]) await saved(escalation);
         return { open: open.id, waiting: waiting.id, closedFirst: closedFirst.id, closedSecond: closedSecond.id, closedLast: closedLast.id };
       };
-      const closed = (query: Partial<Parameters<typeof world.queue.closedPage>[0]>) => world.queue.closedPage({ ownerTeamIds: [HELP_DESK], openedBy: HELPER, limit: 5, after: undefined, ...query });
+      const closed = (query: Partial<Parameters<typeof world.queue.closedPage>[0]>) => world.queue.closedPage({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: HELPER, states: CLOSED_ESCALATION_STATES, limit: 5, after: undefined, ...query });
 
       it('pages the open escalations an agent opened in the groups of the help desk, and none of another agent', async () => {
         const { open, waiting } = await seed();
-        const page = (query: Partial<Parameters<typeof world.queue.helpDeskPage>[0]>) => world.queue.helpDeskPage({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: HELPER, limit: 5, after: undefined, ...query });
+        const page = (query: Partial<Parameters<typeof world.queue.helpDeskPage>[0]>) => world.queue.helpDeskPage({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: HELPER, states: OPEN_ESCALATION_STATES, limit: 5, after: undefined, ...query });
         expect(ids(await page({}))).toEqual([waiting, open]);
         expect(ids(await page({ limit: 1 }))).toEqual([waiting, open]);
         expect(ids(await page({ after: { awaiting: true, dueKey: NO_LEVEL_SLA_DUE, id: waiting } }))).toEqual([open]);
@@ -269,6 +269,110 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
         for (const escalation of [a, b]) await saved(escalation);
         expect(ids(await closed({}))).toEqual([b.id, a.id]);
         expect(ids(await closed({ after: { closedAt: new Date('2026-01-01T00:10:00.000Z'), id: b.id } }))).toEqual([a.id]);
+      });
+    });
+
+    // ADR-0129 §6: the queue of every team of a product, the closed escalations after the open ones, and the counts of each state.
+    describe('the queues of several teams, the closed ones and the counts (ADR-0129 §6)', () => {
+      const OTHER_PRODUCT_TEAM = { id: '00000000-0000-7000-8000-0000000000c9', productId: '00000000-0000-7000-8000-0000000000ab', level: 2 };
+      const ids = (rows: readonly { readonly id: string }[]) => rows.map((row) => row.id);
+      const ALL = [...OPEN_ESCALATION_STATES, ...CLOSED_ESCALATION_STATES];
+      /** At TECH: pending `a`, taken `b`, waiting `c`; closed 10 minutes apart: returned `d`, then resolved `e`. At DEV (redirected): `f`. At another product: `x`. */
+      const seed = async () => {
+        const [a, b, c, d, e, f] = [anEscalation(), anEscalation(OTHER_TICKET), anEscalation(), anEscalation(), anEscalation(OTHER_TICKET), anEscalation(TICKET, null, SPECIALIST)];
+        expectOk(b.take(ctxOf(SPECIALIST)));
+        expectOk(c.take(ctxOf(SPECIALIST)));
+        expectOk(c.requestInformation('Which card?', ctxOf(SPECIALIST)));
+        expectOk(f.redirect(DEV, 'Code', ctxOf(SPECIALIST)));
+        const x = expectOk(Escalation.open({ productId: OTHER_PRODUCT_TEAM.productId, ownerTeamId: HELP_DESK, ticketId: OTHER_TICKET, windowKey: null, target: OTHER_PRODUCT_TEAM, reason: 'Login fails', summary: 'Jane cannot log in' }, ctxOf(HELPER)));
+        for (const escalation of [a, b, c, d, e, f, x]) await saved(escalation);
+        clock.advance({ minutes: 10 });
+        const returned = (await world.repository.findById(d.id)).unwrap();
+        expectOk(returned.returnToHelpDesk('Not ours', ctxOf(SPECIALIST)));
+        await saved(returned);
+        clock.advance({ minutes: 10 });
+        const resolved = (await world.repository.findById(e.id)).unwrap();
+        expectOk(resolved.take(ctxOf(SPECIALIST)));
+        expectOk(resolved.resolve('Deployed a fix', ctxOf(SPECIALIST)));
+        await saved(resolved);
+        return { a: a.id, b: b.id, c: c.id, d: d.id, e: e.id, f: f.id, x: x.id };
+      };
+      const closedAt = (minutes: number) => new Date(Date.parse('2026-01-01T00:00:00.000Z') + minutes * 60_000);
+
+      it('reads the open escalations at some teams, or at every team of a product, newest first, and none of another product or tenant', async () => {
+        const { a, b, c, f } = await seed();
+        const page = (scope: Parameters<typeof world.queue.page>[0]['scope'], query: Partial<Parameters<typeof world.queue.page>[0]> = {}) => world.queue.page({ scope, states: OPEN_ESCALATION_STATES, limit: 10, after: undefined, ...query });
+        expect(ids(await page({ teamIds: [TECH.id] }))).toEqual([c, b, a]);
+        expect(ids(await page({ teamIds: [TECH.id, DEV.id] }))).toEqual([f, c, b, a].sort((p, q) => (p < q ? 1 : -1)));
+        expect(ids(await page({ productId: PRODUCT }))).toEqual([f, c, b, a].sort((p, q) => (p < q ? 1 : -1)));
+        expect(ids(await page({ teamIds: [TECH.id, DEV.id] }, { limit: 2 }))).toHaveLength(3); // one more than asked: there is a next page
+        expect(ids(await page({ teamIds: [TECH.id], }, { states: [EscalationState.PENDING] }))).toEqual([a]);
+        expect(await page({ teamIds: [OTHER_PRODUCT_TEAM.id] }, { states: ALL.slice(0, 3) })).toHaveLength(1);
+        expect(await page({ productId: 'not-a-uuid' })).toEqual([]);
+        expect(await page({ teamIds: [TECH.id, 'not-a-uuid'] })).toEqual([]);
+        expect(await page({ teamIds: [] })).toEqual([]);
+        expect(await inTenant(OTHER_TENANT_ID, () => page({ productId: PRODUCT }))).toEqual([]);
+      });
+
+      it('reads the closed escalations of a queue, the most recently closed first, after a cursor, and none of the open ones', async () => {
+        const { d, e } = await seed();
+        const closed = (scope: Parameters<typeof world.queue.closedQueuePage>[0]['scope'], query: Partial<Parameters<typeof world.queue.closedQueuePage>[0]> = {}) =>
+          world.queue.closedQueuePage({ scope, states: CLOSED_ESCALATION_STATES, limit: 10, after: undefined, ...query });
+        expect((await closed({ teamIds: [TECH.id] })).map((row) => [row.id, row.state, row.closedAt])).toEqual([[e, 'RESOLVED', closedAt(20)], [d, 'RETURNED', closedAt(10)]]);
+        expect(ids(await closed({ productId: PRODUCT }))).toEqual([e, d]);
+        expect(ids(await closed({ productId: PRODUCT }, { limit: 1 }))).toEqual([e, d]);
+        expect(ids(await closed({ productId: PRODUCT }, { states: [EscalationState.RETURNED] }))).toEqual([d]);
+        expect(ids(await closed({ teamIds: [TECH.id.toUpperCase()] }, { after: { closedAt: closedAt(20), id: e.toUpperCase() } }))).toEqual([d]);
+        expect(await closed({ teamIds: [DEV.id] })).toEqual([]);
+        expect(await closed({ productId: PRODUCT }, { after: { closedAt: closedAt(20), id: 'not-a-uuid' } })).toEqual([]);
+        expect(await inTenant(OTHER_TENANT_ID, () => closed({ productId: PRODUCT }))).toEqual([]);
+      });
+
+      it('reads the closed escalations of «Todas» and «Asignadas a mí» by the help desk team and the tickets, whoever opened them', async () => {
+        const { d, e } = await seed();
+        const closed = (query: Partial<Parameters<typeof world.queue.closedPage>[0]> = {}) =>
+          world.queue.closedPage({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: undefined, states: CLOSED_ESCALATION_STATES, limit: 10, after: undefined, ...query });
+        expect(ids(await closed())).toEqual([e, d]);
+        expect(ids(await closed({ ticketIds: [TICKET] }))).toEqual([d]);
+        expect(await closed({ ticketIds: [] })).toEqual([]);
+        expect(ids(await closed({ states: [EscalationState.RESOLVED] }))).toEqual([e]);
+        expect(ids(await closed({ after: { closedAt: closedAt(20), id: e } }))).toEqual([d]);
+        expect(await closed({ ownerTeamIds: [TECH.id] })).toEqual([]);
+        expect(await inTenant(OTHER_TENANT_ID, () => closed())).toEqual([]);
+      });
+
+      it('reads only the asked open states of a help desk, and the waiting group alone when only that one is asked', async () => {
+        const { a, b, c } = await seed();
+        const page = (states: Parameters<typeof world.queue.helpDeskPage>[0]['states']) => world.queue.helpDeskPage({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: undefined, states, limit: 10, after: undefined });
+        expect(ids(await page([EscalationState.AWAITING_INFORMATION]))).toEqual([c]);
+        expect(ids(await page([EscalationState.IN_PROGRESS]))).toEqual([b]);
+        expect(ids(await page([EscalationState.PENDING]))).toContain(a);
+        expect(await page([])).toEqual([]);
+      });
+
+      it('counts each state of a queue, stopping at the cap, with the filters of its page and nothing of another product or tenant', async () => {
+        await seed();
+        const count = (scope: Parameters<typeof world.queue.countQueue>[0]['scope'], cap = 1000, states: readonly EscalationState[] = ALL) => world.queue.countQueue({ scope, states, cap });
+        expect(await count({ teamIds: [TECH.id] })).toEqual([{ state: 'PENDING', count: 1 }, { state: 'IN_PROGRESS', count: 1 }, { state: 'AWAITING_INFORMATION', count: 1 }, { state: 'RESOLVED', count: 1 }, { state: 'RETURNED', count: 1 }]);
+        expect((await count({ productId: PRODUCT })).map((row) => row.count)).toEqual([2, 1, 1, 1, 1]); // `f` is at DEV, in the same product
+        expect(await count({ productId: PRODUCT }, 1, [EscalationState.PENDING, EscalationState.RESOLVED])).toEqual([{ state: 'PENDING', count: 1 }, { state: 'RESOLVED', count: 1 }]); // two pending, counted up to the cap
+        expect(await count({ teamIds: [TECH.id] }, 1000, [EscalationState.RETURNED])).toEqual([{ state: 'RETURNED', count: 1 }]);
+        expect((await count({ productId: 'not-a-uuid' })).map((row) => row.count)).toEqual([0, 0, 0, 0, 0]);
+        expect((await inTenant(OTHER_TENANT_ID, () => count({ productId: PRODUCT }))).map((row) => row.count)).toEqual([0, 0, 0, 0, 0]);
+      });
+
+      it('counts each state of «Mis derivaciones» with the help desk teams, the tickets and the opener of its list', async () => {
+        await seed();
+        const count = (query: Partial<Parameters<typeof world.queue.countHelpDesk>[0]> = {}) => world.queue.countHelpDesk({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: undefined, states: ALL, cap: 1000, ...query });
+        const counts = async (query?: Parameters<typeof count>[0]) => (await count(query)).map((row) => row.count);
+        expect(await counts()).toEqual([3, 1, 1, 1, 1]); // `x` of another product shares the help desk id in this fixture: it is the help desk's escalation too
+        expect(await counts({ ticketIds: [TICKET] })).toEqual([2, 0, 1, 0, 1]);
+        expect(await counts({ ticketIds: [] })).toEqual([0, 0, 0, 0, 0]);
+        expect(await counts({ openedBy: SPECIALIST })).toEqual([1, 0, 0, 0, 0]);
+        expect(await counts({ openedBy: 'not-an-id' })).toEqual([0, 0, 0, 0, 0]);
+        expect(await counts({ ownerTeamIds: [TECH.id] })).toEqual([0, 0, 0, 0, 0]);
+        expect(await counts({ cap: 1 })).toEqual([1, 1, 1, 1, 1]);
+        expect(await inTenant(OTHER_TENANT_ID, () => counts())).toEqual([0, 0, 0, 0, 0]);
       });
     });
 
@@ -311,21 +415,21 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
 
       it('puts the queue of a team by the nearest running due first, the newest first on a tie, and those without one last, newest first', async () => {
         const { a, b, c, d, e, f, g } = await seed();
-        const rows = await world.queue.page({ teamId: TECH.id, states: OPEN_ESCALATION_STATES, limit: 10, after: undefined });
+        const rows = await world.queue.page({ scope: { teamIds: [TECH.id] }, states: OPEN_ESCALATION_STATES, limit: 10, after: undefined });
         expect(rows.map((row) => row.id)).toEqual([c, d, a, g, f, e, b]);
         const opened = (await world.repository.findById(c)).unwrap().toSnapshot().openedAt.getTime();
         expect(rows.map((row) => row.levelSlaDueKey)).toEqual([60, 120, 120].map((m) => new Date(opened + m * 60_000)).concat([NO_LEVEL_SLA_DUE, NO_LEVEL_SLA_DUE, NO_LEVEL_SLA_DUE, NO_LEVEL_SLA_DUE]));
         // a page at a time, one row each, keyed on (due key, id): every row once, in the same order, across the tie and into the rows without a clock
-        expect(await walk((after) => world.queue.page({ teamId: TECH.id, states: OPEN_ESCALATION_STATES, limit: 1, after }))).toEqual([c, d, a, g, f, e, b]);
-        expect((await world.queue.page({ teamId: TECH.id, states: [EscalationState.PENDING], limit: 10, after: undefined })).map((row) => row.id)).toEqual([c, d, a, f, e, b]);
+        expect(await walk((after) => world.queue.page({ scope: { teamIds: [TECH.id] }, states: OPEN_ESCALATION_STATES, limit: 1, after }))).toEqual([c, d, a, g, f, e, b]);
+        expect((await world.queue.page({ scope: { teamIds: [TECH.id] }, states: [EscalationState.PENDING], limit: 10, after: undefined })).map((row) => row.id)).toEqual([c, d, a, f, e, b]);
       });
 
       it('puts each group of a help desk by the nearest running due first, the oldest first on a tie, and those without one last, oldest first', async () => {
         const { a, b, c, d, e, f, g } = await seed();
-        const page = (limit: number, after: HelpDeskPagePosition | undefined) => world.queue.helpDeskPage({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: undefined, limit, after });
+        const page = (limit: number, after: HelpDeskPagePosition | undefined) => world.queue.helpDeskPage({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: undefined, states: OPEN_ESCALATION_STATES, limit, after });
         expect((await page(10, undefined)).map((row) => row.id)).toEqual([g, c, a, d, b, e, f]);
         expect(await walk((after) => page(1, after))).toEqual([g, c, a, d, b, e, f]);
-        expect((await world.queue.helpDeskPage({ ownerTeamIds: [HELP_DESK], ticketIds: [OTHER_TICKET], openedBy: undefined, limit: 10, after: undefined })).map((row) => row.id)).toEqual([e]);
+        expect((await world.queue.helpDeskPage({ ownerTeamIds: [HELP_DESK], ticketIds: [OTHER_TICKET], openedBy: undefined, states: OPEN_ESCALATION_STATES, limit: 10, after: undefined })).map((row) => row.id)).toEqual([e]);
       });
 
       it('rewrites the due key on the save that changes the clocks or follows the SLA switch', async () => {
@@ -337,7 +441,7 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
         const back = (await world.repository.findById(f)).unwrap();
         expect(back.followLevelSlaSwitch(true)).toBe(true);
         await saved(back);
-        const rows = await world.queue.page({ teamId: TECH.id, states: OPEN_ESCALATION_STATES, limit: 10, after: undefined });
+        const rows = await world.queue.page({ scope: { teamIds: [TECH.id] }, states: OPEN_ESCALATION_STATES, limit: 10, after: undefined });
         const keyOf = (id: string) => rows.find((row) => row.id === id)?.levelSlaDueKey;
         expect(keyOf(c)).toEqual(taken.levelSla?.resolve.dueAt); // its time to resolve now
         expect(keyOf(f)).toEqual(back.levelSla?.take.dueAt);
@@ -346,9 +450,9 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
     });
   });
 
-  // ADR-0065 §2: the escalations a deactivated agent took that are still being worked (IN_PROGRESS or AWAITING_INFORMATION): what a release walks.
+  // ADR-0065 §2: the escalations a deactivated agent took that are still open (PENDING, IN_PROGRESS or AWAITING_INFORMATION: a pending one may have a holder, ADR-0130 §4): what a release walks.
   describe('the walk over what a deactivated agent took (ADR-0065)', () => {
-    it('finds the escalations an agent took in any leg that are IN_PROGRESS or AWAITING_INFORMATION, in id order after a cursor', async () => {
+    it('finds the escalations an agent took in any leg that are still open, in id order after a cursor', async () => {
       const OTHER = '00000000-0000-7000-8000-00000000a003';
       const takenBy = (agentId: string, act: (escalation: Escalation) => void = () => undefined): Escalation => {
         const escalation = anEscalation();
@@ -362,11 +466,11 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
         expectOk(escalation.redirect(DEV, 'Needs code', ctxOf(SPECIALIST)));
         expectOk(escalation.take(ctxOf(OTHER)));
       }); // an earlier leg of theirs: still answered, the use case checks the current leg
-      const redirected = takenBy(SPECIALIST, (escalation) => expectOk(escalation.redirect(DEV, 'Needs code', ctxOf(SPECIALIST)))); // PENDING: nobody holds it
+      const redirected = takenBy(SPECIALIST, (escalation) => expectOk(escalation.redirect(DEV, 'Needs code', ctxOf(SPECIALIST)))); // PENDING at DEV, taken by them on its first leg: still walked
       const resolved = takenBy(SPECIALIST, (escalation) => expectOk(escalation.resolve('Fixed', ctxOf(SPECIALIST))));
       const someoneElses = takenBy(OTHER);
       for (const escalation of [working, waiting, takenAgainElsewhere, redirected, resolved, someoneElses, anEscalation()]) await saved(escalation);
-      const ids = [working, waiting, takenAgainElsewhere].map((escalation) => escalation.id).sort();
+      const ids = [working, waiting, takenAgainElsewhere, redirected].map((escalation) => escalation.id).sort();
 
       expect(await world.repository.findIdsTakenBy(SPECIALIST, 10)).toEqual(ids);
       expect(await world.repository.findIdsTakenBy(SPECIALIST, 2)).toEqual(ids.slice(0, 2));

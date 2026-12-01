@@ -1,17 +1,17 @@
 import { pageBounds } from '../../shared/application/page-query.js';
-import { roleIn } from '../../shared/kernel/actor-ref.js';
+import { hasAtLeast, roleIn } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { InvalidListQueryError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import { isEscalationState, OPEN_ESCALATION_STATES } from '../domain/escalation.js';
+import { CLOSED_ESCALATION_STATES, isEscalationState, OPEN_ESCALATION_STATES } from '../domain/escalation.js';
 import type { Escalation, EscalationClosure, EscalationLeg, EscalationNote, EscalationState, InformationRequest, RelatedLinkSkip } from '../domain/escalation.js';
 import { EscalatedTicketNotFoundError, EscalationNotFoundError, EscalationQueueNotAllowedError } from '../domain/escalation.errors.js';
 import type { EscalationDeps } from './escalation-deps.js';
-import { decodeClosedCursor, decodeHelpDeskCursor, decodeTeamQueueCursor, encodeClosedCursor, encodeHelpDeskCursor, encodeTeamQueueCursor } from './escalation-queue-cursor.js';
+import { decodeClosedCursor, decodeClosedTeamQueueCursor, decodeHelpDeskCursor, decodeTeamQueueCursor, encodeClosedCursor, encodeClosedTeamQueueCursor, encodeHelpDeskCursor, encodeTeamQueueCursor } from './escalation-queue-cursor.js';
 import type { HelpDeskView } from './escalation-queue-cursor.js';
-import type { EscalationQueueRow } from './ports/escalation-queue.reader.js';
+import type { EscalationQueueRow, QueueScope, StateCount } from './ports/escalation-queue.reader.js';
 import type { EscalationTicketDigest } from './ports/escalation-ticket-digests.js';
 import type { HelpDeskTickets } from './ports/help-desk-tickets.js';
 import type { LevelSlaView } from './level-sla-views.js';
@@ -99,7 +99,7 @@ const viewOf = (escalation: Escalation, helpDesk: boolean): Omit<EscalationView,
     state: snapshot.state,
     teamId: escalation.teamId,
     level: escalation.level,
-    takerId: escalation.takerId,
+    takerId: escalation.holderId,
     redirectCount: escalation.redirectCount,
     reason: snapshot.reason,
     summary: snapshot.summary,
@@ -124,7 +124,7 @@ const rowOf = (escalation: Escalation): EscalationQueueRow => {
     state: escalation.state,
     teamId: escalation.teamId,
     level: escalation.level,
-    takerId: escalation.takerId,
+    takerId: escalation.holderId,
     redirectCount: escalation.redirectCount,
     openedAt,
     legStartedAt: legs[legs.length - 1]?.startedAt ?? openedAt,
@@ -134,7 +134,7 @@ const rowOf = (escalation: Escalation): EscalationQueueRow => {
   };
 };
 
-const partiesOf = (escalation: Escalation) => ({ productId: escalation.productId, ownerTeamId: escalation.ownerTeamId, teamId: escalation.teamId, takerId: escalation.takerId });
+const partiesOf = (escalation: Escalation) => ({ productId: escalation.productId, ownerTeamId: escalation.ownerTeamId, teamId: escalation.teamId, takerId: escalation.holderId });
 
 /** One escalation, for whoever may read it (`EscalationPolicy.canRead`); anyone else, and an escalation that does not exist, get the same "not found". */
 export class GetEscalation {
@@ -168,39 +168,171 @@ export class ListTicketEscalations {
   }
 }
 
-export interface ListTeamEscalationsQuery {
+/**
+ * ADR-0129 §6: what a list or a count of escalations may be limited to: `all` (every state), `open` (`PENDING`, `IN_PROGRESS`, `AWAITING_INFORMATION`), `closed`
+ * (`RESOLVED`, `RETURNED`) or one state. The API says it always (its default is `all`); a caller that says nothing (Slack's Home, the MCP tools) gets the open ones.
+ */
+export type EscalationStateFilter = 'all' | 'open' | 'closed' | EscalationState;
+
+/** The states of a filter, apart as open and closed (each group has its own order); `undefined` for text that is none (the wire schema is an enum). */
+function statesOf(state: string): { readonly open: readonly EscalationState[]; readonly closed: readonly EscalationState[] } | undefined {
+  if (state === 'all') return { open: OPEN_ESCALATION_STATES, closed: CLOSED_ESCALATION_STATES };
+  if (state === 'open') return { open: OPEN_ESCALATION_STATES, closed: [] };
+  if (state === 'closed') return { open: [], closed: CLOSED_ESCALATION_STATES };
+  if (!isEscalationState(state)) return undefined;
+  return OPEN_ESCALATION_STATES.includes(state) ? { open: [state], closed: [] } : { open: [], closed: [state] };
+}
+
+/** The open rows first, then, when they did not fill the page, the closed ones: one list of at most `limit + 1` rows (the extra one says there is a next page). */
+async function openThenClosed(
+  limit: number,
+  open: (() => Promise<EscalationQueueRow[]>) | undefined,
+  closed: ((limit: number) => Promise<EscalationQueueRow[]>) | undefined,
+): Promise<EscalationQueueRow[]> {
+  const rows = open === undefined ? [] : await open();
+  if (rows.length > limit || closed === undefined) return rows;
+  return [...rows, ...(await closed(limit - rows.length))];
+}
+
+/** The most a count of one state reads (ADR-0064 §5, ADR-0129 §6); `capped` says a count reached it. */
+export const ESCALATION_COUNT_CAP = 1000;
+
+/** The counts of the states asked in the order of the lifecycle, limited to the states of the filter; the states are those of `asked` that exist. */
+function countedStatesOf(filter: string, asked: readonly string[] | undefined): Result<readonly EscalationState[], InvalidListQueryError> {
+  const wanted = statesOf(filter);
+  if (wanted === undefined || asked?.some((state) => !isEscalationState(state)) === true) return Err(new InvalidListQueryError('state'));
+  const inFilter = [...OPEN_ESCALATION_STATES, ...CLOSED_ESCALATION_STATES].filter((state) => wanted.open.includes(state) || wanted.closed.includes(state));
+  return Ok(asked === undefined ? inFilter : inFilter.filter((state) => asked.includes(state)));
+}
+
+const countsOf = (rows: readonly StateCount[]): { counts: Array<{ state: EscalationState; count: number; capped: boolean }> } => ({
+  counts: rows.map(({ state, count }) => ({ state, count, capped: count >= ESCALATION_COUNT_CAP })),
+});
+
+/**
+ * Whose queue a request reads (ADR-0055 §1, ADR-0129 §6), decided before anything is read: the team asked, if the actor may read its queue (its members and the
+ * SUPERVISORs of its product; anybody else, and a team that does not exist, get the same refusal); without a team, the product's (`productId`, which then is
+ * required): every team of it for a SUPERVISOR or more, and for anybody else the teams of level 2 or more of that product they are a member of. `undefined`
+ * when there is none: an empty queue, not a refusal.
+ */
+async function queueScopeOf(
+  deps: EscalationDeps,
+  query: { readonly actor: ActorRef; readonly teamId?: string | undefined; readonly productId?: string | undefined },
+): Promise<Result<QueueScope | undefined, EscalationQueueNotAllowedError | InvalidListQueryError>> {
+  const { actor } = query;
+  if (query.teamId !== undefined) {
+    const teamId = canonicalUuid(query.teamId);
+    const team = teamId === undefined ? undefined : await deps.teams.find(teamId);
+    if (team === undefined || team.isNone() || !deps.policy.canReadQueue(actor, team.unwrap())) return Err(new EscalationQueueNotAllowedError());
+    return Ok({ teamIds: [team.unwrap().id] });
+  }
+  const productId = query.productId === undefined ? undefined : canonicalUuid(query.productId);
+  if (productId === undefined) return Err(new InvalidListQueryError('productId'));
+  if (actor.type !== 'AGENT') return Err(new EscalationQueueNotAllowedError());
+  if (roleIn(actor, productId).map((role) => hasAtLeast(role, 'SUPERVISOR')).unwrapOr(false)) return Ok({ productId });
+  const teamIds: string[] = [];
+  for (const id of new Set(actor.teamIds)) {
+    const team = await deps.teams.find(id);
+    if (team.isSome() && team.unwrap().productId === productId && team.unwrap().level >= 2 && deps.policy.canReadQueue(actor, team.unwrap())) teamIds.push(team.unwrap().id);
+  }
+  return Ok(teamIds.length === 0 ? undefined : { teamIds });
+}
+
+export interface ListEscalationQueuesQuery {
   readonly actor: ActorRef;
-  readonly teamId: string;
-  /** One state; without it, the open ones (`PENDING`, `IN_PROGRESS`, `AWAITING_INFORMATION`): the work of the team. */
+  /** The team whose queue it is; without it, the queues of every team the actor may read in `productId`. */
+  readonly teamId?: string | undefined;
+  /** Required without `teamId` (422 `productId`); with it, the team decides. */
+  readonly productId?: string | undefined;
+  /** ADR-0129 §6: one state, `open`, `closed` or `all`; without it, the open ones: the work of the team (see `EscalationStateFilter`). */
   readonly state?: string | undefined;
   readonly limit?: number | undefined;
   readonly cursor?: string | undefined;
 }
 
+/** The queue of ONE team: what Slack's Home and the MCP tools ask (a product's queues are `ListEscalationQueues`'s). */
+export type ListTeamEscalationsQuery = Omit<ListEscalationQueuesQuery, 'teamId' | 'productId'> & { readonly teamId: string };
+
+type QueuePage = { readonly items: readonly EscalationSummaryRow[]; readonly nextCursor: string | null };
+type QueueError = EscalationQueueNotAllowedError | InvalidListQueryError;
+
 /**
- * The queue of a team (ADR-0055 §1): the escalations whose current leg is at it, a page at a time. The nearest due instant of a running level clock of the
- * current leg first (product decision of 2026-10-16), then newest first; those without one (no clocks, paused, met, the product's SLA off) last, newest first.
- * The cursor carries the due key and the id of the last row (`escalation-queue-cursor`). Its members and the SUPERVISORs of its product read it; anybody else,
- * and a team that does not exist, get the same refusal.
+ * The queue of a team (ADR-0055 §1), or of every team the actor may read in a product (ADR-0129 §6), a page at a time. The open escalations go first: the nearest
+ * due instant of a running level clock of the current leg first (product decision of 2026-10-16), then newest first; those without one (no clocks, paused, met,
+ * the product's SLA off) last, newest first. The closed ones follow, the most recently closed first. The cursor carries the group, the instant and the id of the
+ * last row (`escalation-queue-cursor`). Its members and the SUPERVISORs of its product read it; anybody else, and a team that does not exist, get the same refusal.
  */
+async function listQueues(deps: EscalationDeps, query: ListEscalationQueuesQuery): Promise<Result<QueuePage, QueueError>> {
+  const scope = await queueScopeOf(deps, query);
+  if (scope.isErr()) return scope;
+  const bounds = pageBounds({ limit: query.limit });
+  if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
+  const states = statesOf(query.state ?? 'open');
+  if (states === undefined) throw new Error('The state of an escalation queue is validated at the edge'); // the wire schema is an enum
+  const openAfter = query.cursor === undefined ? undefined : decodeTeamQueueCursor(query.cursor);
+  const closedAfter = query.cursor === undefined ? undefined : decodeClosedTeamQueueCursor(query.cursor);
+  // A cursor of another queue, or of a group these states do not have, is a 422 like any other: it carries no filter, so this is what is left to refuse.
+  if (query.cursor !== undefined && (openAfter?.isSome() === true ? states.open.length === 0 : closedAfter?.isSome() === true ? states.closed.length === 0 : true)) return Err(new InvalidListQueryError('cursor'));
+  const queueScope = scope.unwrap();
+  if (queueScope === undefined) return Ok({ items: [], nextCursor: null });
+  const [openFrom, closedFrom] = [openAfter?.isSome() === true ? openAfter.unwrap() : undefined, closedAfter?.isSome() === true ? closedAfter.unwrap() : undefined];
+  const { limit } = bounds;
+  const rows = await openThenClosed(
+    limit,
+    states.open.length > 0 && closedFrom === undefined ? () => deps.queue.page({ scope: queueScope, states: states.open, limit, after: openFrom }) : undefined,
+    states.closed.length > 0 ? (room) => deps.queue.closedQueuePage({ scope: queueScope, states: states.closed, limit: room, after: closedFrom }) : undefined,
+  );
+  const items = rows.slice(0, limit);
+  const last = items.at(-1);
+  const cursorOf = (row: EscalationQueueRow): string | null =>
+    OPEN_ESCALATION_STATES.includes(row.state) ? encodeTeamQueueCursor({ dueKey: row.levelSlaDueKey, id: row.id }) : row.closedAt === null ? null : encodeClosedTeamQueueCursor({ closedAt: row.closedAt, id: row.id });
+  const nextCursor = rows.length > limit && last !== undefined ? cursorOf(last) : null;
+  return Ok({ items: await withTickets(deps, query.actor, items), nextCursor });
+}
+
+/** `GET /v1/escalations` (ADR-0129 §6): one team's queue, or every queue the actor reads in a product, in any state. */
+export class ListEscalationQueues {
+  constructor(private readonly deps: EscalationDeps) {}
+
+  execute(query: ListEscalationQueuesQuery): Promise<Result<QueuePage, QueueError>> {
+    return listQueues(this.deps, query);
+  }
+}
+
+/** The queue of one team (ADR-0055 §1), for Slack's Home and the MCP tools: the open escalations unless a state is asked. */
 export class ListTeamEscalations {
   constructor(private readonly deps: EscalationDeps) {}
 
-  async execute(query: ListTeamEscalationsQuery): Promise<Result<{ readonly items: readonly EscalationSummaryRow[]; readonly nextCursor: string | null }, EscalationQueueNotAllowedError | InvalidListQueryError>> {
-    const teamId = canonicalUuid(query.teamId);
-    const team = teamId === undefined ? undefined : await this.deps.teams.find(teamId);
-    if (team === undefined || team.isNone() || !this.deps.policy.canReadQueue(query.actor, team.unwrap())) return Err(new EscalationQueueNotAllowedError());
-    const bounds = pageBounds({ limit: query.limit });
-    if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
-    const after = query.cursor === undefined ? undefined : decodeTeamQueueCursor(query.cursor);
-    if (after?.isNone() === true) return Err(new InvalidListQueryError('cursor'));
-    const states = query.state === undefined ? OPEN_ESCALATION_STATES : isEscalationState(query.state) ? [query.state] : undefined;
-    if (states === undefined) throw new Error('The state of an escalation queue is validated at the edge'); // the wire schema is an enum
-    const rows = await this.deps.queue.page({ teamId: team.unwrap().id, states, limit: bounds.limit, after: after?.unwrap() });
-    const items = rows.slice(0, bounds.limit);
-    const last = items.at(-1);
-    const nextCursor = rows.length > bounds.limit && last !== undefined ? encodeTeamQueueCursor({ dueKey: last.levelSlaDueKey, id: last.id }) : null;
-    return Ok({ items: await withTickets(this.deps, query.actor, items), nextCursor });
+  execute(query: ListTeamEscalationsQuery): Promise<Result<QueuePage, QueueError>> {
+    return listQueues(this.deps, query);
+  }
+}
+
+export interface CountEscalationQueuesQuery {
+  readonly actor: ActorRef;
+  readonly teamId?: string | undefined;
+  readonly productId?: string | undefined;
+  /** The filter of the list (`all` by default): the counts are of the states it has. */
+  readonly state?: string | undefined;
+  /** The states to count, among those of the filter; without it, all of them. */
+  readonly states?: readonly string[] | undefined;
+}
+
+/**
+ * ADR-0129 §6: how many escalations a queue has in each state, with the same scope as its list (`queueScopeOf`, in the query, never applied after reading), each
+ * count stopping at the cap (`capped`). Nothing of an escalation is answered.
+ */
+export class CountEscalationQueuesByState {
+  constructor(private readonly deps: EscalationDeps) {}
+
+  async execute(query: CountEscalationQueuesQuery): Promise<Result<ReturnType<typeof countsOf>, EscalationQueueNotAllowedError | InvalidListQueryError>> {
+    const scope = await queueScopeOf(this.deps, query);
+    if (scope.isErr()) return scope;
+    const states = countedStatesOf(query.state ?? 'all', query.states);
+    if (states.isErr()) return states;
+    const queueScope = scope.unwrap();
+    if (queueScope === undefined) return Ok(countsOf(states.unwrap().map((state) => ({ state, count: 0 }))));
+    return Ok(countsOf(await this.deps.queue.countQueue({ scope: queueScope, states: states.unwrap(), cap: ESCALATION_COUNT_CAP })));
   }
 }
 
@@ -211,22 +343,44 @@ export interface ListMyHelpDeskEscalationsQuery {
    * yo»): the escalations the agent opened, whoever the ticket is assigned to now.
    */
   readonly scope?: HelpDeskView | undefined;
-  /** ADR-0062 §2: only with `opened`: `open` (the default) or `closed` (`RESOLVED` and `RETURNED`). The wire schema refuses it with another view. */
-  readonly state?: 'open' | 'closed' | undefined;
+  /** ADR-0129 §6, in any view: one state, `open`, `closed` or `all`; without it, the open ones (see `EscalationStateFilter`). */
+  readonly state?: string | undefined;
   readonly limit?: number | undefined;
   readonly cursor?: string | undefined;
 }
 
 type MyEscalationsPage = { readonly items: readonly EscalationSummaryRow[]; readonly nextCursor: string | null };
 
+/** What a view of «Mis derivaciones» reads: the help desk teams that own the tickets, and the tickets or the opener of the view. */
+interface HelpDeskScope {
+  readonly ownerTeamIds: readonly string[];
+  readonly ticketIds: readonly string[] | undefined;
+  readonly openedBy: string | undefined;
+}
+
 /**
- * «Mis derivaciones» (ADR-0056 §5, ADR-0062): the escalations of the tickets an agent works as help desk, a page at a time, in one of three views. The help desk
- * teams are the agent's CURRENT teams of level 1 in a product where they hold a role (`EscalationPolicy.isHelpDesk`), and every view is limited to the
- * escalations those teams own (`ownerTeamId`), in the query, never applied after reading a page: whoever leaves a help desk stops seeing what they escalated
- * for it. The open escalations go those waiting for the help desk first, then the others; in each group the nearest due instant of a running level clock of
- * the current leg first (product decision of 2026-10-16), then the oldest first, those without one last (the cursor carries the view, the group, the due key
- * and the id of the last row). The closed ones an agent opened go the most recently closed first, then the newest (the cursor carries the closing instant and
- * the id). An agent in no help desk team gets an empty page; anyone but an agent is refused.
+ * The help desk teams are the agent's CURRENT teams of level 1 in a product where they hold a role (`EscalationPolicy.isHelpDesk`), and every view is limited to
+ * the escalations those teams own (`ownerTeamId`), in the query, never applied after reading a page: whoever leaves a help desk stops seeing what they escalated
+ * for it. `undefined` when the view has nothing to read (no help desk team, or no assigned ticket that can have an escalation).
+ */
+async function helpDeskScopeOf(deps: EscalationDeps, tickets: HelpDeskTickets, actor: Extract<ActorRef, { type: 'AGENT' }>, view: HelpDeskView): Promise<HelpDeskScope | undefined> {
+  const ownerTeamIds: string[] = [];
+  for (const teamId of actor.teamIds) {
+    const team = await deps.teams.find(teamId);
+    if (team.isSome() && team.unwrap().level === 1 && deps.policy.isHelpDesk(actor, { productId: team.unwrap().productId, ownerTeamId: teamId })) ownerTeamIds.push(teamId);
+  }
+  if (ownerTeamIds.length === 0) return undefined;
+  const ticketIds = view === 'assigned' ? await tickets.openAssignedTo(actor) : undefined;
+  if (ticketIds?.length === 0) return undefined;
+  return { ownerTeamIds, ticketIds, openedBy: view === 'opened' ? actor.agentId : undefined };
+}
+
+/**
+ * «Mis derivaciones» (ADR-0056 §5, ADR-0062, ADR-0129 §6): the escalations of the tickets an agent works as help desk, a page at a time, in one of three views and
+ * any state. The open escalations go first, those waiting for the help desk first, then the others; in each group the nearest due instant of a running level clock
+ * of the current leg first (product decision of 2026-10-16), then the oldest first, those without one last (the cursor carries the view, the group, the due key
+ * and the id of the last row). The closed ones follow, the most recently closed first, then the newest (the cursor carries the view, the closing instant and the
+ * id). An agent in no help desk team gets an empty page; anyone but an agent is refused.
  */
 export class ListMyHelpDeskEscalations {
   constructor(
@@ -238,38 +392,58 @@ export class ListMyHelpDeskEscalations {
     const { actor } = query;
     if (actor.type !== 'AGENT') return Err(new EscalationQueueNotAllowedError());
     const view = query.scope ?? 'all';
-    if (query.state !== undefined && view !== 'opened') return Err(new InvalidListQueryError('state')); // only «Derivé yo» has a state (ADR-0062 §3)
     const bounds = pageBounds({ limit: query.limit });
     if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
-    const closed = view === 'opened' && query.state === 'closed';
-    const openAfter = query.cursor === undefined || closed ? undefined : decodeHelpDeskCursor(view, query.cursor);
-    const closedAfter = query.cursor === undefined || !closed ? undefined : decodeClosedCursor(query.cursor);
-    if (openAfter?.isNone() === true || closedAfter?.isNone() === true) return Err(new InvalidListQueryError('cursor'));
-    const empty = { items: [], nextCursor: null };
+    const states = statesOf(query.state ?? 'open');
+    if (states === undefined) throw new Error('The state of an escalation list is validated at the edge'); // the wire schema is an enum
+    const openAfter = query.cursor === undefined ? undefined : decodeHelpDeskCursor(view, query.cursor);
+    const closedAfter = query.cursor === undefined ? undefined : decodeClosedCursor(view, query.cursor);
+    // A cursor of another view, or of a group these states do not have, is a 422 `cursor` (ADR-0062 §3).
+    if (query.cursor !== undefined && (openAfter?.isSome() === true ? states.open.length === 0 : closedAfter?.isSome() === true ? states.closed.length === 0 : true)) return Err(new InvalidListQueryError('cursor'));
+    const scope = await helpDeskScopeOf(this.deps, this.tickets, actor, view);
+    if (scope === undefined) return Ok({ items: [], nextCursor: null });
 
-    const ownerTeamIds: string[] = [];
-    for (const teamId of actor.teamIds) {
-      const team = await this.deps.teams.find(teamId);
-      if (team.isSome() && team.unwrap().level === 1 && this.deps.policy.isHelpDesk(actor, { productId: team.unwrap().productId, ownerTeamId: teamId })) ownerTeamIds.push(teamId);
-    }
-    if (ownerTeamIds.length === 0) return Ok(empty);
-
-    if (closed) {
-      const rows = await this.deps.queue.closedPage({ ownerTeamIds, openedBy: actor.agentId, limit: bounds.limit, after: closedAfter?.unwrap() });
-      return Ok(await this.pageOf(actor, rows, bounds.limit, (last) => (last.closedAt === null ? null : encodeClosedCursor({ closedAt: last.closedAt, id: last.id }))));
-    }
-    const ticketIds = view === 'assigned' ? await this.tickets.openAssignedTo(actor) : undefined;
-    if (ticketIds?.length === 0) return Ok(empty);
-    const openedBy = view === 'opened' ? actor.agentId : undefined;
-    const rows = await this.deps.queue.helpDeskPage({ ownerTeamIds, ticketIds, openedBy, limit: bounds.limit, after: openAfter?.unwrap() });
-    return Ok(await this.pageOf(actor, rows, bounds.limit, (last) => encodeHelpDeskCursor(view, { awaiting: last.state === 'AWAITING_INFORMATION', dueKey: last.levelSlaDueKey, id: last.id })));
-  }
-
-  /** The first `limit` rows with their tickets; a cursor after the last one when the store answered one more. */
-  private async pageOf(actor: ActorRef, rows: readonly EscalationQueueRow[], limit: number, cursorOf: (last: EscalationQueueRow) => string | null): Promise<MyEscalationsPage> {
+    const { limit } = bounds;
+    const [openFrom, closedFrom] = [openAfter?.isSome() === true ? openAfter.unwrap() : undefined, closedAfter?.isSome() === true ? closedAfter.unwrap() : undefined];
+    const rows = await openThenClosed(
+      limit,
+      states.open.length > 0 && closedFrom === undefined ? () => this.deps.queue.helpDeskPage({ ...scope, states: states.open, limit, after: openFrom }) : undefined,
+      states.closed.length > 0 ? (room) => this.deps.queue.closedPage({ ...scope, states: states.closed, limit: room, after: closedFrom }) : undefined,
+    );
     const items = rows.slice(0, limit);
     const last = items.at(-1);
+    const cursorOf = (row: EscalationQueueRow): string | null =>
+      OPEN_ESCALATION_STATES.includes(row.state)
+        ? encodeHelpDeskCursor(view, { awaiting: row.state === 'AWAITING_INFORMATION', dueKey: row.levelSlaDueKey, id: row.id })
+        : row.closedAt === null
+          ? null
+          : encodeClosedCursor(view, { closedAt: row.closedAt, id: row.id });
     const nextCursor = rows.length > limit && last !== undefined ? cursorOf(last) : null;
-    return { items: await withTickets(this.deps, actor, items), nextCursor };
+    return Ok({ items: await withTickets(this.deps, actor, items), nextCursor });
+  }
+}
+
+export interface CountMyHelpDeskEscalationsQuery {
+  readonly actor: ActorRef;
+  readonly scope?: HelpDeskView | undefined;
+  readonly state?: string | undefined;
+  readonly states?: readonly string[] | undefined;
+}
+
+/** ADR-0129 §6: how many escalations each state has in a view of «Mis derivaciones», with the scope of its list (`helpDeskScopeOf`), each count stopping at the cap. */
+export class CountMyHelpDeskEscalationsByState {
+  constructor(
+    private readonly deps: EscalationDeps,
+    private readonly tickets: HelpDeskTickets,
+  ) {}
+
+  async execute(query: CountMyHelpDeskEscalationsQuery): Promise<Result<ReturnType<typeof countsOf>, EscalationQueueNotAllowedError | InvalidListQueryError>> {
+    const { actor } = query;
+    if (actor.type !== 'AGENT') return Err(new EscalationQueueNotAllowedError());
+    const states = countedStatesOf(query.state ?? 'all', query.states);
+    if (states.isErr()) return states;
+    const scope = await helpDeskScopeOf(this.deps, this.tickets, actor, query.scope ?? 'all');
+    if (scope === undefined) return Ok(countsOf(states.unwrap().map((state) => ({ state, count: 0 }))));
+    return Ok(countsOf(await this.deps.queue.countHelpDesk({ ...scope, states: states.unwrap(), cap: ESCALATION_COUNT_CAP })));
   }
 }

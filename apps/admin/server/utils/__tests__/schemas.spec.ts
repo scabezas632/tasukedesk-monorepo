@@ -2,7 +2,7 @@ import { TagColor } from '@tasuke/sdk';
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
 import { dependencyParams, grantRoleBody, internalRequestReplyBody, internalRequestSettingsBody, openInternalRequestBody, publishWorkflowBody, timeInStatusReportBody } from '../schemas';
-import { addTagBody, addTopicBody, companyTagsBody, tagColorBody, ticketSearchBody, ticketTagsBody, assigneeBody, commonReplyBody, signatureFileParams, escalateBody, escalationQueueQuery, escalationRedirectBody, companyBody, companySuggestionParams, companySuggestionsQuery, myEscalationsQuery, nameBody, noteBody, organizationWidgetLogoParams, replyBody, replyParams, replySettingsBody, satisfactionSurveyBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, transitionBody, validationProblem, widgetAppearanceBody, widgetLogoParams, workflowParams } from '../schemas';
+import { addTagBody, addTopicBody, companyTagsBody, tagColorBody, ticketSearchBody, ticketTagsBody, assigneeBody, commonReplyBody, signatureFileParams, escalateBody, escalationQueueQuery, escalationRedirectBody, escalationStateCountsQuery, myEscalationStateCountsQuery, companyBody, companySuggestionParams, companySuggestionsQuery, myEscalationsQuery, nameBody, noteBody, organizationWidgetLogoParams, replyBody, replyParams, replySettingsBody, satisfactionSurveyBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, transitionBody, validationProblem, widgetAppearanceBody, widgetLogoParams, workflowParams } from '../schemas';
 
 const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 
@@ -315,14 +315,21 @@ describe('the escalations (ADR-0055)', () => {
   it('reads the queue of one team, with or without a state', () => {
     expect(escalationQueueQuery.parse({ teamId: ID })).toEqual({ teamId: ID });
     expect(escalationQueueQuery.parse({ teamId: ID, state: 'AWAITING_INFORMATION', limit: '25', cursor: 'c' })).toEqual({ teamId: ID, state: 'AWAITING_INFORMATION', limit: 25, cursor: 'c' });
-    for (const query of [{}, { teamId: ID, state: 'OPEN' }, { teamId: ID, limit: '0' }, { teamId: ID, productId: ID }]) expect(() => escalationQueueQuery.parse(query)).toThrow(ZodError);
+    expect(escalationQueueQuery.parse({ productId: ID, state: 'closed' })).toEqual({ productId: ID, state: 'closed' }); // ADR-0129 §6: every team the agent reads
+    expect(escalationQueueQuery.parse({ teamId: ID, productId: ID })).toEqual({ teamId: ID, productId: ID });
+    for (const query of [{}, { state: 'PENDING' }, { teamId: ID, state: 'OPEN' }, { teamId: ID, state: 'all' }, { teamId: ID, limit: '0' }, { teamId: ID, scope: 'all' }]) expect(() => escalationQueueQuery.parse(query)).toThrow(ZodError);
+    expect(escalationStateCountsQuery.parse({ productId: ID, state: 'open', states: 'PENDING,RESOLVED' })).toEqual({ productId: ID, state: 'open', states: 'PENDING,RESOLVED' });
+    for (const query of [{}, { teamId: ID, limit: '5' }, { teamId: ID, states: 'PENDING,' }, { teamId: ID, states: 'open' }]) expect(() => escalationStateCountsQuery.parse(query)).toThrow(ZodError);
   });
 
-  it('reads «Mis derivaciones» in its three views, with a state only for «Derivé yo» (ADR-0062 §3)', () => {
+  it('reads «Mis derivaciones» in its three views, with a state for any of them (ADR-0062 §3, ADR-0129 §6)', () => {
     expect(myEscalationsQuery.parse({})).toEqual({});
     expect(myEscalationsQuery.parse({ scope: 'opened', state: 'closed', limit: '25', cursor: 'c' })).toEqual({ scope: 'opened', state: 'closed', limit: 25, cursor: 'c' });
     expect(myEscalationsQuery.parse({ scope: 'assigned' })).toEqual({ scope: 'assigned' });
-    for (const query of [{ scope: 'team' }, { state: 'closed' }, { scope: 'all', state: 'open' }, { scope: 'opened', state: 'RESOLVED' }, { teamId: ID }]) expect(() => myEscalationsQuery.parse(query)).toThrow(ZodError);
+    for (const query of [{ scope: 'all', state: 'closed' }, { state: 'all' }, { scope: 'assigned', state: 'RESOLVED' }]) expect(() => myEscalationsQuery.parse(query)).not.toThrow();
+    for (const query of [{ scope: 'team' }, { scope: 'opened', state: 'OPEN' }, { teamId: ID }]) expect(() => myEscalationsQuery.parse(query)).toThrow(ZodError);
+    expect(myEscalationStateCountsQuery.parse({ scope: 'opened', state: 'closed', states: 'RESOLVED' })).toEqual({ scope: 'opened', state: 'closed', states: 'RESOLVED' });
+    for (const query of [{ limit: '5' }, { states: 'nope' }]) expect(() => myEscalationStateCountsQuery.parse(query)).toThrow(ZodError);
   });
 
   it('redirects to a team by id, with a reason', () => {

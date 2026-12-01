@@ -82,14 +82,14 @@ describe('ListEscalationFacts', () => {
   it.each(['all', 'assigned', 'opened'] as const)('asks «Mis derivaciones» in the view %s as the agent, at most 10 rows', async (view) => {
     await query.execute({ actor: agent, view });
 
-    expect(helpDeskAsked).toEqual([{ actor: agent, scope: view, limit: 10 }]);
+    expect(helpDeskAsked).toEqual([{ actor: agent, scope: view, state: 'open', limit: 10 }]);
     expect(queueAsked).toEqual([]);
   });
 
   it('asks «Todas» without a view, as the panel does', async () => {
     await query.execute({ actor: agent });
 
-    expect(helpDeskAsked).toEqual([{ actor: agent, scope: 'all', limit: 10 }]);
+    expect(helpDeskAsked).toEqual([{ actor: agent, scope: 'all', state: 'open', limit: 10 }]);
   });
 
   it('answers each escalation as facts, names in place of ids', async () => {
@@ -109,7 +109,7 @@ describe('ListEscalationFacts', () => {
 
     const view = await query.execute({ actor: agent, view: 'teams' });
 
-    expect(queueAsked).toEqual([HELP_DESK, SPECIALISTS, BACKEND].map((teamId) => ({ actor: agent, teamId, limit: 10 })));
+    expect(queueAsked).toEqual([HELP_DESK, SPECIALISTS, BACKEND].map((teamId) => ({ actor: agent, teamId, state: 'open', limit: 10 })));
     expect(helpDeskAsked).toEqual([]);
     expect(view.escalations.map((row) => row.escalationId)).toEqual(['e1', 'e2', 's5', 's4', 's3', 's2', 's1', 's0', 'e9', 'e5']);
     expect(view.escalations.map((row) => row.teamName).slice(0, 2)).toEqual(['Backend', 'Finance']);

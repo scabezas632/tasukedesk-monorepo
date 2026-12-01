@@ -6,8 +6,8 @@ import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import type { ClosedEscalationPage, EscalationQueuePage, EscalationQueueReader, EscalationQueueRow, HelpDeskEscalationPage, QueuePosition } from '../../application/ports/escalation-queue.reader.js';
-import { CLOSED_ESCALATION_STATES, EscalationState, isEscalationState, OPEN_ESCALATION_STATES } from '../../domain/escalation.js';
+import type { ClosedEscalationPage, ClosedEscalationQueuePage, ClosedPagePosition, EscalationQueuePage, EscalationQueueReader, EscalationQueueRow, HelpDeskCount, HelpDeskEscalationPage, QueueCount, QueuePosition, QueueScope, StateCount } from '../../application/ports/escalation-queue.reader.js';
+import { EscalationState, isEscalationState, OPEN_ESCALATION_STATES } from '../../domain/escalation.js';
 import type { Escalation } from '../../domain/escalation.js';
 import type { EscalationRepository } from '../../domain/escalation.repository.js';
 import { NO_LEVEL_SLA_DUE } from '../../domain/level-sla.js';
@@ -33,17 +33,42 @@ function afterPosition(after: QueuePosition & { readonly canonicalId: string }, 
   return { $or: [{ levelSlaDueKey: { $gt: after.dueKey } }, { levelSlaDueKey: after.dueKey, _id: direction === 1 ? { $gt: id } : { $lt: id } }] };
 }
 
-/** What the queue of a team asks the store; `undefined` when an id is not one (BSON UUIDs would throw on it). Exported for the plan tests. */
+/**
+ * Whose queue a scope reads (ADR-0129 §6): the current leg at one of the teams, or at any team of the product. `undefined` when an id is not one (BSON UUIDs
+ * would throw on it); a team that is not one is left out of the others. Any spelling of a UUID reads the same page.
+ */
+function scopeClause(scope: QueueScope): Record<string, unknown> | undefined {
+  if ('productId' in scope) {
+    const productId = canonicalUuid(scope.productId);
+    return productId === undefined ? undefined : { productId: toBinary(productId) };
+  }
+  const teamIds = scope.teamIds.map((teamId) => canonicalUuid(teamId));
+  return teamIds.length === 0 || teamIds.some((teamId) => teamId === undefined) ? undefined : { teamId: { $in: (teamIds as string[]).map(toBinary) } };
+}
+
+/** What the queue of the teams of a scope asks the store; `undefined` when an id is not one. Exported for the plan tests. */
 export function teamQueueFilter(query: Omit<EscalationQueuePage, 'limit'>): Record<string, unknown> | undefined {
-  // Any spelling of a UUID reads the same page; text that is none reads nothing.
-  const teamId = canonicalUuid(query.teamId);
+  const scope = scopeClause(query.scope);
   const afterId = query.after === undefined ? undefined : canonicalUuid(query.after.id);
-  if (teamId === undefined || (query.after !== undefined && afterId === undefined)) return undefined;
+  if (scope === undefined || (query.after !== undefined && afterId === undefined)) return undefined;
   return {
-    teamId: toBinary(teamId),
+    ...scope,
     state: { $in: [...query.states] },
     ...(query.after === undefined || afterId === undefined ? {} : afterPosition({ ...query.after, canonicalId: afterId }, -1)),
   };
+}
+
+/** The rows after `after` in the order of `CLOSED_QUEUE_SORT`, as an exact keyset: a tie on the closing instant goes on by the id. */
+const afterClosing = (after: ClosedPagePosition, afterId: string): Record<string, unknown> => ({
+  $or: [{ 'closure.at': { $lt: after.closedAt } }, { 'closure.at': after.closedAt, _id: { $lt: toBinary(afterId) } }],
+});
+
+/** ADR-0129 §6: what the CLOSED escalations at the teams of a scope ask the store, after `after`. `undefined` when an id is not one. Exported for the plan tests. */
+export function closedQueueFilter(query: Omit<ClosedEscalationQueuePage, 'limit'>): Record<string, unknown> | undefined {
+  const scope = scopeClause(query.scope);
+  const afterId = query.after === undefined ? undefined : canonicalUuid(query.after.id);
+  if (scope === undefined || (query.after !== undefined && afterId === undefined)) return undefined;
+  return { ...scope, state: { $in: [...query.states] }, ...(query.after === undefined || afterId === undefined ? {} : afterClosing(query.after, afterId)) };
 }
 
 /**
@@ -63,18 +88,15 @@ export function helpDeskGroupFilter(query: Pick<HelpDeskEscalationPage, 'ownerTe
 }
 
 /**
- * What the closed escalations an agent opened ask the store (ADR-0062 §2, §4): by the opener, the help desk teams as a residual filter, after `after` in the
- * order of `CLOSED_QUEUE_SORT` as an exact keyset. `undefined` when an id is not one (BSON UUIDs would throw on it). Exported for the plan tests.
+ * What the closed escalations of the tickets of some help desk teams ask the store (ADR-0062 §2, §4, ADR-0129 §6): the help desk teams, the tickets and the
+ * opener when given (in «Derivé yo» the teams are a residual filter of the opener's index), after `after` in the order of `CLOSED_QUEUE_SORT` as an exact
+ * keyset. `undefined` when an id is not one (BSON UUIDs would throw on it). Exported for the plan tests.
  */
 export function closedFilter(query: Omit<ClosedEscalationPage, 'limit'>): Record<string, unknown> | undefined {
-  const openedBy = canonicalUuid(query.openedBy);
   const afterId = query.after === undefined ? undefined : canonicalUuid(query.after.id);
-  if (openedBy === undefined || (query.after !== undefined && afterId === undefined)) return undefined;
-  const after =
-    query.after === undefined || afterId === undefined
-      ? {}
-      : { $or: [{ 'closure.at': { $lt: query.after.closedAt } }, { 'closure.at': query.after.closedAt, _id: { $lt: toBinary(afterId) } }] };
-  return { openedBy: toBinary(openedBy), ownerTeamId: { $in: query.ownerTeamIds.map(toBinary) }, state: { $in: [...CLOSED_ESCALATION_STATES] }, ...after };
+  if ((query.openedBy !== undefined && canonicalUuid(query.openedBy) === undefined) || (query.after !== undefined && afterId === undefined)) return undefined;
+  const base = helpDeskGroupFilter(query, query.states, undefined);
+  return { ...base, ...(query.after === undefined || afterId === undefined ? {} : afterClosing(query.after, afterId)) };
 }
 
 function queueRowOf(doc: EscalationDoc, unreadable: () => void): EscalationQueueRow {
@@ -105,7 +127,7 @@ function queueRowOf(doc: EscalationDoc, unreadable: () => void): EscalationQueue
  */
 export const takenByFilter = (agentId: string, afterId?: string): Record<string, unknown> => ({
   'legs.takenBy': toBinary(agentId),
-  state: { $in: [EscalationState.IN_PROGRESS, EscalationState.AWAITING_INFORMATION] },
+  state: { $in: [EscalationState.PENDING, EscalationState.IN_PROGRESS, EscalationState.AWAITING_INFORMATION] },
   ...(afterId === undefined ? {} : { _id: { $gt: toBinary(afterId) } }),
 });
 
@@ -210,6 +232,31 @@ export class MongoEscalationRepository implements EscalationRepository, Escalati
     return docs.map((doc) => queueRowOf(doc, this.unreadable(doc)));
   }
 
+  /** ADR-0129 §6: the closed escalations of a queue, the most recently closed first, through the index of the team (or product) and the closing instant. */
+  async closedQueuePage(query: ClosedEscalationQueuePage): Promise<EscalationQueueRow[]> {
+    const filter = closedQueueFilter(query);
+    if (filter === undefined) return [];
+    const docs = await this.escalations.driver.find(filter, { projection: QUEUE_PROJECTION, sort: CLOSED_QUEUE_SORT, limit: query.limit + 1 });
+    return docs.map((doc) => queueRowOf(doc, this.unreadable(doc)));
+  }
+
+  /** ADR-0064 §5, ADR-0129 §6: one capped count per state, with the filter of the page and no position; no row is read. */
+  async countQueue(query: QueueCount): Promise<StateCount[]> {
+    return Promise.all(
+      query.states.map(async (state) => {
+        const filter = teamQueueFilter({ scope: query.scope, states: [state], after: undefined });
+        return { state, count: filter === undefined ? 0 : await this.escalations.driver.countDocuments(filter, { limit: query.cap }) };
+      }),
+    );
+  }
+
+  async countHelpDesk(query: HelpDeskCount): Promise<StateCount[]> {
+    const unreadable = query.ownerTeamIds.length === 0 || query.ticketIds?.length === 0 || (query.openedBy !== undefined && canonicalUuid(query.openedBy) === undefined);
+    return Promise.all(
+      query.states.map(async (state) => ({ state, count: unreadable ? 0 : await this.escalations.driver.countDocuments(helpDeskGroupFilter(query, [state], undefined), { limit: query.cap }) })),
+    );
+  }
+
   /** ADR-0056 §5: the waiting group first, then the others, each by due key then oldest first; the second group is read only when the first does not fill the page. */
   async helpDeskPage(query: HelpDeskEscalationPage): Promise<EscalationQueueRow[]> {
     if (query.ownerTeamIds.length === 0 || query.ticketIds?.length === 0) return [];
@@ -218,18 +265,20 @@ export class MongoEscalationRepository implements EscalationRepository, Escalati
     if (query.openedBy !== undefined && canonicalUuid(query.openedBy) === undefined) return [];
     const want = query.limit + 1;
     const group = async (states: readonly EscalationState[], from: QueuePosition | undefined, limit: number): Promise<EscalationQueueRow[]> => {
+      if (states.length === 0) return [];
       const docs = await this.escalations.driver.find(helpDeskGroupFilter(query, states, from), { projection: QUEUE_PROJECTION, sort: HELP_DESK_QUEUE_SORT, limit });
       return docs.map((doc) => queueRowOf(doc, this.unreadable(doc)));
     };
-    const waiting = after === undefined || after.awaiting ? await group([EscalationState.AWAITING_INFORMATION], after, want) : [];
+    const waiting = after === undefined || after.awaiting ? await group(query.states.filter((state) => state === EscalationState.AWAITING_INFORMATION), after, want) : [];
     if (waiting.length >= want) return waiting;
-    const rest = await group([EscalationState.PENDING, EscalationState.IN_PROGRESS], after !== undefined && !after.awaiting ? after : undefined, want - waiting.length);
+    const others = query.states.filter((state) => state !== EscalationState.AWAITING_INFORMATION);
+    const rest = await group(others, after !== undefined && !after.awaiting ? after : undefined, want - waiting.length);
     return [...waiting, ...rest];
   }
 
-  /** ADR-0062 §2: one list, the most recently closed first, through the index of the opener. */
+  /** ADR-0062 §2, ADR-0129 §6: one list, the most recently closed first, through the index of the opener (or of the help desk team). */
   async closedPage(query: ClosedEscalationPage): Promise<EscalationQueueRow[]> {
-    const filter = query.ownerTeamIds.length === 0 ? undefined : closedFilter(query);
+    const filter = query.ownerTeamIds.length === 0 || query.ticketIds?.length === 0 ? undefined : closedFilter(query);
     if (filter === undefined) return [];
     const docs = await this.escalations.driver.find(filter, { projection: QUEUE_PROJECTION, sort: CLOSED_QUEUE_SORT, limit: query.limit + 1 });
     return docs.map((doc) => queueRowOf(doc, this.unreadable(doc)));

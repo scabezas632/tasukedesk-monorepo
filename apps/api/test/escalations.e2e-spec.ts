@@ -1,4 +1,4 @@
-import { escalationQueueSchema, escalationSchema, ticketEscalationListSchema } from '@tasuke/contracts';
+import { escalationQueueSchema, escalationSchema, escalationStateCountsSchema, ticketEscalationListSchema } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
 import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
@@ -127,8 +127,9 @@ describe('escalations through the app', () => {
     expect(w.problem(await assign(w.agent(w.sam), w.ada).expect(422))).toMatchObject({ code: 'ASSIGNEE_NOT_IN_TEAM' });
     expect(w.problem(await act(id, 'release', w.agent(w.sam)).expect(409))).toMatchObject({ code: 'INVALID_ESCALATION_TRANSITION' }); // nobody holds it
 
-    expect((await assign(w.agent(w.sam), w.grace).expect(200)).body).toEqual({ escalationId: id, state: 'IN_PROGRESS' });
-    await assign(w.agent(w.sam), w.grace).expect(200); // the same taker: nothing new
+    // ADR-0130 §1: assigning leaves it PENDING (the response used to say IN_PROGRESS), assigned and untaken.
+    expect((await assign(w.agent(w.sam), w.grace).expect(200)).body).toEqual({ escalationId: id, state: 'PENDING' });
+    await assign(w.agent(w.sam), w.grace).expect(200); // the same holder: nothing new
     expect(w.problem(await act(id, 'release', w.agent(w.ada)).expect(403))).toMatchObject({ code: 'ESCALATION_ACTION_NOT_ALLOWED' });
     expect((await act(id, 'release', w.agent(w.sam)).expect(200)).body).toEqual({ escalationId: id, state: 'PENDING' });
 
@@ -142,6 +143,22 @@ describe('escalations through the app', () => {
       { type: 'ESCALATION_RELEASED', agentId: w.grace, releasedBy: w.sam, actor: { type: 'AGENT', id: w.sam } },
       { type: 'ESCALATION_ASSIGNED', agentId: w.grace, previousAgentId: null, actor: { type: 'AGENT', id: w.sam } },
     ]);
+  });
+
+  // ADR-0130 §2, §5: an assigned escalation is still PENDING and untaken; any member of the team takes it, and the event says whom it was taken from.
+  it('takes a PENDING escalation assigned to a colleague, naming the assignee it had', async () => {
+    const ticketId = await openTicket();
+    const { escalationId: id } = (await escalate(ticketId, 201)).body as { escalationId: string };
+    await w.as(w.http.put(`/v1/escalations/${id}/assignee`), w.agent(w.sam)).send({ agentId: w.grace }).expect(200);
+    const stored = await w.connection.collection('escalations').findOne({});
+    expect(stored).toMatchObject({ state: 'PENDING', legs: [{ takenAt: null }] });
+    expect((stored?.['legs'] as Array<{ takenBy: unknown }>)[0]?.takenBy).not.toBeNull();
+
+    expect((await act(id, 'take', w.agent(w.grace)).expect(200)).body).toEqual({ escalationId: id, state: 'IN_PROGRESS' });
+
+    const events = await w.connection.collection('outbox').find({ aggregateType: 'Escalation' }, { sort: { aggregateVersion: 1 } }).toArray();
+    expect(events.map((row) => row['type'] as unknown)).toEqual(['escalations.escalation-opened', 'escalations.escalation-assigned', 'escalations.escalation-taken']);
+    expect(JSON.stringify(events[2])).toContain(w.grace);
   });
 
   it('lists the escalations of a ticket and the queue of a team, without their texts', async () => {
@@ -160,6 +177,18 @@ describe('escalations through the app', () => {
     expect(JSON.stringify(queue.body)).not.toMatch(/Canary summary|Duplicated|canary@/);
     expect(w.problem(await w.as(w.http.get(`/v1/escalations?teamId=${team}`), w.agent(w.ada)).expect(403))).toMatchObject({ code: 'ESCALATION_QUEUE_NOT_ALLOWED' });
     await w.as(w.http.get(`/v1/escalations?teamId=${team}&state=OPEN`), w.agent(w.grace)).expect(422);
+    // ADR-0129 §6: without a team the queue is the product's, in every state by default; a product is then required.
+    const product = w.productA;
+    const everyTeam = escalationQueueSchema.parse((await w.as(w.http.get(`/v1/escalations?productId=${product}`), w.agent(w.grace)).expect(200)).body);
+    expect(everyTeam.items.map((row) => row.id)).toEqual([escalationId]);
+    await w.as(w.http.get(`/v1/escalations?productId=${product}&state=closed`), w.agent(w.grace)).expect(200).expect((res) => expect(res.body).toEqual({ items: [], nextCursor: null }));
+    expect(w.problem(await w.as(w.http.get('/v1/escalations'), w.agent(w.grace)).expect(422))).toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect((await w.as(w.http.get(`/v1/escalations?productId=${product}`), w.agent(w.ada)).expect(200)).body).toEqual({ items: [], nextCursor: null }); // the help desk reads no queue
+    const queueCounts = escalationStateCountsSchema.parse((await w.as(w.http.get(`/v1/escalations/state-counts?productId=${product}`), w.agent(w.grace)).expect(200)).body);
+    expect(queueCounts.counts.map((row) => [row.state, row.count, row.capped])).toEqual([['PENDING', 1, false], ['IN_PROGRESS', 0, false], ['AWAITING_INFORMATION', 0, false], ['RESOLVED', 0, false], ['RETURNED', 0, false]]);
+    expect(escalationStateCountsSchema.parse((await w.as(w.http.get(`/v1/escalations/state-counts?teamId=${team}&states=PENDING`), w.agent(w.grace)).expect(200)).body).counts).toEqual([{ state: 'PENDING', count: 1, capped: false }]);
+    await w.as(w.http.get(`/v1/escalations/state-counts?teamId=${team}`), w.agent(w.ada)).expect(403);
+    await w.as(w.http.get('/v1/escalations/state-counts'), w.agent(w.grace)).expect(422);
     expect(w.problem(await w.as(w.http.get(`/v1/tickets/${ticketId}/escalations`), w.agent(w.bob)).expect(404))).toMatchObject({ code: 'TICKET_NOT_FOUND' });
   });
   // ADR-0055 §6: the target team reads the ticket and its conversation, read-only and without the address; SP-17: it hears of the escalation.
@@ -202,9 +231,11 @@ describe('escalations through the app', () => {
     expect(JSON.stringify([all, assigned, team, next])).not.toMatch(/Canary summary|Duplicated|Which card/); // no text of the escalation; the ticket digest is the help desk's own
 
     expect((await w.as(w.http.get('/v1/me/escalations'), w.agent(w.grace)).expect(200)).body).toEqual({ items: [], nextCursor: null });
-    for (const query of ['scope=everyone', 'scope=team', 'state=closed', 'scope=all&state=open', 'scope=assigned&state=closed', 'scope=opened&state=RESOLVED']) {
+    for (const query of ['scope=everyone', 'scope=team', 'state=OPEN', 'scope=all&state=nope', 'scope=assigned&state=Closed']) {
       expect(w.problem(await w.as(w.http.get(`/v1/me/escalations?${query}`), w.agent(w.ada)).expect(422)), query).toMatchObject({ code: 'VALIDATION_FAILED' });
     }
+    // ADR-0129 §6: a state goes with any view.
+    for (const query of ['state=closed', 'scope=all&state=open', 'scope=assigned&state=closed', 'scope=opened&state=RESOLVED', 'state=all']) await w.as(w.http.get(`/v1/me/escalations?${query}`), w.agent(w.ada)).expect(200);
     // ADR-0062 §3: a cursor of another view is a 422 `cursor`.
     expect(w.problem(await w.as(w.http.get(`/v1/me/escalations?scope=assigned&cursor=${team.nextCursor ?? ''}`), w.agent(w.ada)).expect(422))).toMatchObject({ code: 'INVALID_LIST_QUERY', field: 'cursor' });
     await w.as(w.http.get('/v1/me/escalations'), await w.customer()).expect(401);
@@ -221,9 +252,12 @@ describe('escalations through the app', () => {
     w.clock.advance({ minutes: 5 });
     await act(returned, 'return', w.agent(w.grace), { reason: 'Canary return: not ours' }).expect(200);
 
-    const opened = escalationQueueSchema.parse((await w.as(w.http.get('/v1/me/escalations?scope=opened'), w.agent(w.ada)).expect(200)).body);
+    // ADR-0129 §6: every state by default, the open ones first, then the closed ones, the most recently closed first.
+    const everything = escalationQueueSchema.parse((await w.as(w.http.get('/v1/me/escalations?scope=opened'), w.agent(w.ada)).expect(200)).body);
+    expect(everything.items.map((row) => [row.id, row.closedAt === null])).toEqual([[open, true], [returned, false], [resolved, false]]);
+    expect(escalationQueueSchema.parse((await w.as(w.http.get('/v1/me/escalations?scope=opened&state=all'), w.agent(w.ada)).expect(200)).body)).toEqual(everything);
+    const opened = escalationQueueSchema.parse((await w.as(w.http.get('/v1/me/escalations?scope=opened&state=open'), w.agent(w.ada)).expect(200)).body);
     expect(opened.items.map((row) => [row.id, row.closedAt])).toEqual([[open, null]]);
-    expect(escalationQueueSchema.parse((await w.as(w.http.get('/v1/me/escalations?scope=opened&state=open'), w.agent(w.ada)).expect(200)).body)).toEqual(opened);
     const closed = escalationQueueSchema.parse((await w.as(w.http.get('/v1/me/escalations?scope=opened&state=closed&limit=1'), w.agent(w.ada)).expect(200)).body);
     expect(closed.items.map((row) => row.id)).toEqual([returned]);
     const closedAt = (await w.as(w.http.get(`/v1/escalations/${returned}`), w.agent(w.ada)).expect(200)).body as { closure: { at: string } };
@@ -232,8 +266,13 @@ describe('escalations through the app', () => {
     expect([rest.items.map((row) => [row.id, row.state]), rest.nextCursor]).toEqual([[[resolved, 'RESOLVED']], null]);
     expect(JSON.stringify([opened, closed, rest])).not.toMatch(/Canary resolution|Canary return|Canary summary|Duplicated/); // the ticket digest is the help desk's own
     // ADR-0062 §3: a cursor of the other state, or of another view, is a 422 `cursor`.
-    expect(w.problem(await w.as(w.http.get(`/v1/me/escalations?scope=opened&cursor=${closed.nextCursor ?? ''}`), w.agent(w.ada)).expect(422))).toMatchObject({ code: 'INVALID_LIST_QUERY', field: 'cursor' });
+    expect(w.problem(await w.as(w.http.get(`/v1/me/escalations?scope=opened&state=open&cursor=${closed.nextCursor ?? ''}`), w.agent(w.ada)).expect(422))).toMatchObject({ code: 'INVALID_LIST_QUERY', field: 'cursor' });
     expect(w.problem(await w.as(w.http.get(`/v1/me/escalations?scope=all&cursor=${closed.nextCursor ?? ''}`), w.agent(w.ada)).expect(422))).toMatchObject({ code: 'INVALID_LIST_QUERY', field: 'cursor' });
+    // ADR-0129 §6: the counts of the states, with the filters of the list.
+    const counts = (await w.as(w.http.get('/v1/me/escalations/state-counts?scope=opened'), w.agent(w.ada)).expect(200)).body as unknown;
+    expect(escalationStateCountsSchema.parse(counts).counts.map((row) => [row.state, row.count, row.capped])).toEqual([['PENDING', 1, false], ['IN_PROGRESS', 0, false], ['AWAITING_INFORMATION', 0, false], ['RESOLVED', 1, false], ['RETURNED', 1, false]]);
+    expect(escalationStateCountsSchema.parse((await w.as(w.http.get('/v1/me/escalations/state-counts?scope=opened&state=closed&states=RETURNED'), w.agent(w.ada)).expect(200)).body).counts).toEqual([{ state: 'RETURNED', count: 1, capped: false }]);
+    await w.as(w.http.get('/v1/me/escalations/state-counts?limit=5'), w.agent(w.ada)).expect(422);
     // A specialist opened nothing for a help desk: an empty page.
     expect((await w.as(w.http.get('/v1/me/escalations?scope=opened&state=closed'), w.agent(w.grace)).expect(200)).body).toEqual({ items: [], nextCursor: null });
   });

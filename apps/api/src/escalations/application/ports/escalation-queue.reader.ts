@@ -29,8 +29,15 @@ export interface QueuePosition {
   readonly id: string;
 }
 
+/**
+ * Whose queue (ADR-0129 §6): the escalations whose CURRENT leg is at one of these teams, or at any team of a product (the scope of a supervisor, who reads every
+ * team of it). The use case resolves who reads what before it asks; the reader never decides it.
+ */
+export type QueueScope = { readonly teamIds: readonly string[] } | { readonly productId: string };
+
 export interface EscalationQueuePage {
-  readonly teamId: string;
+  readonly scope: QueueScope;
+  /** The OPEN states to read, in the order of the due key. */
   readonly states: readonly EscalationState[];
   readonly limit: number;
   /** Where the previous page ended; rows go by due key (the nearest first), then newest first by id (UUIDv7, the order of opening). */
@@ -43,6 +50,8 @@ export interface HelpDeskPagePosition extends QueuePosition {
 }
 
 export interface HelpDeskEscalationPage {
+  /** The OPEN states to read (ADR-0129 §6): the waiting group is `AWAITING_INFORMATION`, the other one `PENDING` and `IN_PROGRESS`. */
+  readonly states: readonly EscalationState[];
   /** The help desk teams (`ownerTeamId`) whose escalations are listed. */
   readonly ownerTeamIds: readonly string[];
   /** Only the escalations linked to one of these tickets; `undefined` for every ticket of those teams. */
@@ -60,12 +69,45 @@ export interface ClosedPagePosition {
 }
 
 export interface ClosedEscalationPage {
+  /** The CLOSED states to read (ADR-0129 §6). */
+  readonly states: readonly EscalationState[];
   /** The help desk teams (`ownerTeamId`) whose escalations are listed. */
   readonly ownerTeamIds: readonly string[];
-  /** The agent who opened them. */
-  readonly openedBy: string;
+  /** Only the escalations linked to one of these tickets; `undefined` for every ticket of those teams. */
+  readonly ticketIds: readonly string[] | undefined;
+  /** Only the escalations this agent opened; `undefined` for whoever opened them. */
+  readonly openedBy: string | undefined;
   readonly limit: number;
   readonly after: ClosedPagePosition | undefined;
+}
+
+export interface ClosedEscalationQueuePage {
+  readonly scope: QueueScope;
+  /** The CLOSED states to read. */
+  readonly states: readonly EscalationState[];
+  readonly limit: number;
+  readonly after: ClosedPagePosition | undefined;
+}
+
+/** What a count asks (ADR-0129 §6): the same filters as the page, for each of `states`, each stopping at `cap`. */
+export interface QueueCount {
+  readonly scope: QueueScope;
+  readonly states: readonly EscalationState[];
+  readonly cap: number;
+}
+
+export interface HelpDeskCount {
+  readonly ownerTeamIds: readonly string[];
+  readonly ticketIds: readonly string[] | undefined;
+  readonly openedBy: string | undefined;
+  readonly states: readonly EscalationState[];
+  readonly cap: number;
+}
+
+/** The count of one state, at most the cap (`count >= cap` says there may be more). */
+export interface StateCount {
+  readonly state: EscalationState;
+  readonly count: number;
 }
 
 /**
@@ -75,14 +117,23 @@ export interface ClosedEscalationPage {
 export interface EscalationQueueReader {
   page(query: EscalationQueuePage): Promise<EscalationQueueRow[]>;
   /**
-   * ADR-0056 §5: the OPEN escalations of the tickets of some help desk teams, those waiting for information first, then the pending and in progress ones; in
+   * ADR-0129 §6: the CLOSED escalations at those teams, the most recently closed first, then the newest first by id. `limit + 1` rows, like `page`. The queue
+   * with every state reads `page` for the open ones and this one for the closed ones (the use case joins them).
+   */
+  closedQueuePage(query: ClosedEscalationQueuePage): Promise<EscalationQueueRow[]>;
+  /** ADR-0129 §6: how many escalations the queue has in each state, each stopping at the cap, in the order of `states`. Counts only; no row is read. */
+  countQueue(query: QueueCount): Promise<StateCount[]>;
+  /** ADR-0129 §6: the same for «Mis derivaciones». */
+  countHelpDesk(query: HelpDeskCount): Promise<StateCount[]>;
+  /**
+   * ADR-0056 §5, ADR-0129 §6: the OPEN escalations (of `states`) of the tickets of some help desk teams, those waiting for information first, then the pending and in progress ones; in
    * each group the nearest due instant of a running level clock first, then the oldest first (by id: UUIDv7 is the order of opening), those without one last.
    * `limit + 1` rows, like `page`.
    */
   helpDeskPage(query: HelpDeskEscalationPage): Promise<EscalationQueueRow[]>;
   /**
-   * ADR-0062 §2: the CLOSED escalations (`RESOLVED`, `RETURNED`) an agent opened for some help desk teams, the most recently closed first, then the newest
-   * first by id. `limit + 1` rows, like `page`.
+   * ADR-0062 §2, ADR-0129 §6: the CLOSED escalations (`RESOLVED`, `RETURNED`) of the tickets of some help desk teams (those an agent opened, in «Derivé yo»), the
+   * most recently closed first, then the newest first by id. `limit + 1` rows, like `page`.
    */
   closedPage(query: ClosedEscalationPage): Promise<EscalationQueueRow[]>;
 }

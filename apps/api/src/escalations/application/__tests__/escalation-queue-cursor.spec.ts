@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { encodeIdCursor } from '../../../shared/application/page-query.js';
 import { NO_LEVEL_SLA_DUE } from '../../domain/level-sla.js';
-import { decodeClosedCursor, decodeHelpDeskCursor, decodeTeamQueueCursor, encodeClosedCursor, encodeHelpDeskCursor, encodeTeamQueueCursor } from '../escalation-queue-cursor.js';
+import { decodeClosedCursor, decodeClosedTeamQueueCursor, decodeHelpDeskCursor, decodeTeamQueueCursor, encodeClosedCursor, encodeClosedTeamQueueCursor, encodeHelpDeskCursor, encodeTeamQueueCursor } from '../escalation-queue-cursor.js';
 import type { HelpDeskView } from '../escalation-queue-cursor.js';
 
 const ID = '0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b';
@@ -28,8 +28,26 @@ describe('the cursors of the escalation queues', () => {
     expect(decodeHelpDeskCursor(view, encodeHelpDeskCursor(view, { awaiting, dueKey: DUE, id: ID })).unwrap()).toEqual({ awaiting, dueKey: DUE, id: ID });
   });
 
-  it('reads back the position of the closed escalations an agent opened (ADR-0062 §2)', () => {
-    expect(decodeClosedCursor(encodeClosedCursor({ closedAt: DUE, id: ID })).unwrap()).toEqual({ closedAt: DUE, id: ID });
+  it.each<HelpDeskView>(['all', 'assigned', 'opened'])('reads back the position of the closed escalations of the view %s (ADR-0062 §2, ADR-0129 §6)', (view) => {
+    expect(decodeClosedCursor(view, encodeClosedCursor(view, { closedAt: DUE, id: ID })).unwrap()).toEqual({ closedAt: DUE, id: ID });
+  });
+
+  it('reads back the position of the closed escalations of the queue of a team (ADR-0129 §6)', () => {
+    expect(decodeClosedTeamQueueCursor(encodeClosedTeamQueueCursor({ closedAt: DUE, id: ID })).unwrap()).toEqual({ closedAt: DUE, id: ID });
+  });
+
+  it('keeps the cursor of the closed escalations an agent opened as it was before ADR-0129 (a page in flight goes on)', () => {
+    expect(decodeClosedCursor('opened', raw(['oc', DUE.getTime(), ID])).unwrap()).toEqual({ closedAt: DUE, id: ID });
+  });
+
+  it('refuses the cursor of the closed escalations of another view or queue, and of the open ones', () => {
+    const closed = (view: HelpDeskView) => encodeClosedCursor(view, { closedAt: DUE, id: ID });
+    expect(decodeClosedCursor('all', closed('assigned')).isNone()).toBe(true);
+    expect(decodeClosedCursor('opened', closed('all')).isNone()).toBe(true);
+    expect(decodeClosedCursor('all', encodeClosedTeamQueueCursor({ closedAt: DUE, id: ID })).isNone()).toBe(true);
+    expect(decodeClosedTeamQueueCursor(closed('opened')).isNone()).toBe(true);
+    expect(decodeClosedTeamQueueCursor(encodeTeamQueueCursor({ dueKey: DUE, id: ID })).isNone()).toBe(true);
+    expect(decodeTeamQueueCursor(encodeClosedTeamQueueCursor({ closedAt: DUE, id: ID })).isNone()).toBe(true);
   });
 
   // ADR-0062 §3: a cursor of another view or state is a 422 `cursor`.
@@ -43,9 +61,9 @@ describe('the cursors of the escalation queues', () => {
   });
 
   it('refuses a cursor of the open escalations for the closed ones, and the other way round', () => {
-    expect(decodeClosedCursor(encodeHelpDeskCursor('opened', { awaiting: false, dueKey: DUE, id: ID })).isNone()).toBe(true);
-    expect(decodeHelpDeskCursor('opened', encodeClosedCursor({ closedAt: DUE, id: ID })).isNone()).toBe(true);
-    expect(decodeClosedCursor(encodeTeamQueueCursor({ dueKey: DUE, id: ID })).isNone()).toBe(true);
+    expect(decodeClosedCursor('opened', encodeHelpDeskCursor('opened', { awaiting: false, dueKey: DUE, id: ID })).isNone()).toBe(true);
+    expect(decodeHelpDeskCursor('opened', encodeClosedCursor('opened', { closedAt: DUE, id: ID })).isNone()).toBe(true);
+    expect(decodeClosedCursor('opened', encodeTeamQueueCursor({ dueKey: DUE, id: ID })).isNone()).toBe(true);
   });
 
   it('canonicalizes the id it reads', () => {
@@ -55,7 +73,7 @@ describe('the cursors of the escalation queues', () => {
   it.each([
     ['a cursor of before the due key (the id alone)', encodeIdCursor(ID)],
     ['a cursor of «Mis derivaciones»', encodeHelpDeskCursor('all', { awaiting: false, dueKey: DUE, id: ID })],
-    ['a cursor of the closed escalations an agent opened', encodeClosedCursor({ closedAt: DUE, id: ID })],
+    ['a cursor of the closed escalations an agent opened', encodeClosedCursor('opened', { closedAt: DUE, id: ID })],
     ['an instant that is not one', raw(['q', 'soon', ID])],
     ['an instant past the last one a date holds', raw(['q', 8.64e15 + 1, ID])],
     ['a negative instant', raw(['q', -1, ID])],

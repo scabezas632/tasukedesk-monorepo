@@ -30,6 +30,7 @@ const OTHER_TICKET = '2c1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a04';
 const ESCALATION = '3d1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a05';
 const SECOND = '3d1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a06';
 const TEAM = '6a5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a07';
+const PRODUCT = '6a5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a99';
 
 let jar: Jar;
 beforeEach(async () => {
@@ -137,10 +138,21 @@ describe('the queue of a team', () => {
     expect(await response.json()).toEqual({ items: [summary(ESCALATION, OTHER_TICKET)], nextCursor: null, tickets: { [OTHER_TICKET]: null } });
   });
 
-  it('refuses a queue without a team, with a state the API does not have, or with a field it does not know, without asking the API', async () => {
+  // ADR-0129 §6: without a team the queue is the product's, in every state unless one is asked.
+  it('reads the queues of every team of a product, in every state, and names the tickets of the page', async () => {
+    const titled = { id: TICKET, number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar', priority: 'HIGH' };
+    api.stub('GET', `/v1/escalations?productId=${PRODUCT}&state=closed`, { status: 200, body: { items: [queued(ESCALATION, titled)], nextCursor: null } });
+    const response = await send(jar, `/api/escalations?productId=${PRODUCT}&state=closed`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ items: [queued(ESCALATION, titled)], nextCursor: null, tickets: { [TICKET]: { number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar', priority: 'HIGH' } } });
+  });
+
+  it('refuses a queue with no team and no product, with a state the API does not have, or with a field it does not know, without asking the API', async () => {
     expect((await send(jar, '/api/escalations')).status).toBe(422);
+    expect((await send(jar, `/api/escalations?state=PENDING`)).status).toBe(422);
     expect((await send(jar, `/api/escalations?teamId=${TEAM}&state=OPEN`)).status).toBe(422);
-    expect((await send(jar, `/api/escalations?teamId=${TEAM}&productId=${TEAM}`)).status).toBe(422);
+    expect((await send(jar, `/api/escalations?teamId=${TEAM}&state=all`)).status).toBe(422);
+    expect((await send(jar, `/api/escalations?teamId=${TEAM}&scope=all`)).status).toBe(422);
     expect(api.calls).toHaveLength(0);
   });
 
@@ -274,5 +286,51 @@ describe('the tickets of an escalation (ADR-0066)', () => {
     const response = await mutate(jar, 'DELETE', `/api/escalations/${ESCALATION}/tickets/${TICKET}`);
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ data: { code: 'TICKET_NOT_UNLINKABLE', reason: 'ORIGIN' } });
+  });
+});
+
+// ADR-0129 §6: the counts of the columns, with the filters of each list and no paging.
+describe('the counts of the escalation columns', () => {
+  const counts = { counts: [{ state: 'PENDING', count: 1000, capped: true }, { state: 'RESOLVED', count: 0, capped: false }] };
+
+  it('passes the filters and the states of a queue to GET /v1/escalations/state-counts as the agent, and returns the counts as they are', async () => {
+    const query = `productId=${PRODUCT}&state=open&states=PENDING%2CIN_PROGRESS`;
+    api.stub('GET', `/v1/escalations/state-counts?${query}`, { status: 200, body: counts });
+    const response = await send(jar, `/api/escalations/state-counts?${query}`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(counts);
+    expect(callTo('GET', `/v1/escalations/state-counts?${query}`)?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it('passes the view and the state of «Mis derivaciones» to GET /v1/me/escalations/state-counts', async () => {
+    api.stub('GET', '/v1/me/escalations/state-counts?scope=assigned&state=closed&states=RESOLVED', { status: 200, body: counts });
+    const response = await send(jar, '/api/me/escalations/state-counts?scope=assigned&state=closed&states=RESOLVED');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(counts);
+    api.stub('GET', '/v1/me/escalations/state-counts', { status: 200, body: counts });
+    expect((await send(jar, '/api/me/escalations/state-counts')).status).toBe(200);
+  });
+
+  it('refuses a count with no team and no product, with paging or with states that are not states, before it reaches the API', async () => {
+    for (const path of [
+      '/api/escalations/state-counts',
+      `/api/escalations/state-counts?teamId=${TEAM}&limit=5`,
+      `/api/escalations/state-counts?teamId=${TEAM}&cursor=c2`,
+      `/api/escalations/state-counts?teamId=${TEAM}&states=open`,
+      '/api/me/escalations/state-counts?limit=5',
+      '/api/me/escalations/state-counts?states=PENDING,',
+      '/api/me/escalations/state-counts?scope=team',
+    ]) {
+      const response = await send(jar, path);
+      expect(response.status, path).toBe(422);
+      expect(await response.json()).toMatchObject({ data: { code: 'VALIDATION_FAILED' } });
+    }
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('forwards the refusal of the API for a queue the agent may not read', async () => {
+    api.stub('GET', `/v1/escalations/state-counts?teamId=${TEAM}`, { status: 403, code: 'ESCALATION_QUEUE_NOT_ALLOWED' });
+    const response = await send(jar, `/api/escalations/state-counts?teamId=${TEAM}`);
+    expect(response.status).toBe(403);
   });
 });

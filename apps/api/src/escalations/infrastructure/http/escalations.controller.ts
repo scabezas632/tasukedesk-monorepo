@@ -7,6 +7,8 @@ import {
   escalationNoteRequestSchema,
   escalationQueueSchema,
   escalationSchema,
+  escalationStateCountsQuerySchema,
+  escalationStateCountsSchema,
   escalationTicketLinkedSchema,
   escalationTicketUnlinkedSchema,
   linkEscalationTicketRequestSchema,
@@ -25,6 +27,8 @@ import type {
   EscalationNoteCreated,
   EscalationNoteRequest,
   EscalationQueue,
+  EscalationStateCounts,
+  EscalationStateCountsQuery,
   EscalationTicketLinked,
   EscalationTicketUnlinked,
   LinkEscalationTicketRequest,
@@ -52,7 +56,7 @@ import {
   ReturnEscalation,
   TakeEscalation,
 } from '../../application/escalation-actions.js';
-import { GetEscalation, ListTeamEscalations } from '../../application/escalation-queries.js';
+import { CountEscalationQueuesByState, GetEscalation, ListEscalationQueues } from '../../application/escalation-queries.js';
 import { LinkTicketToEscalation } from '../../application/link-ticket-to-escalation.js';
 import { UnlinkTicketFromEscalation } from '../../application/unlink-ticket-from-escalation.js';
 import { escalationToWire, summaryToWire } from './escalation-wire.js';
@@ -85,19 +89,33 @@ export class EscalationsController {
     private readonly linkTicket: LinkTicketToEscalation,
     private readonly unlinkTicket: UnlinkTicketFromEscalation,
     private readonly getEscalation: GetEscalation,
-    private readonly listTeamEscalations: ListTeamEscalations,
+    private readonly listEscalationQueues: ListEscalationQueues,
+    private readonly countEscalationQueues: CountEscalationQueuesByState,
   ) {}
 
   /**
-   * The queue of a team: the escalations at it now (the open ones, or one `state`), the nearest due of a running level clock first, then newest first. Its
-   * members and the product's supervisors; 403 for anyone else.
+   * ADR-0055 §1, ADR-0129 §6: the queue of a team (`teamId`), or, without it, of every team the agent may read in `productId` (422 naming `productId` without
+   * either): the escalations at them now, in every state unless `state` says one of the five, `open` or `closed`. The open ones first, the nearest due of a running
+   * level clock first, then newest first; then the closed ones, the most recently closed first. A team's members and the product's supervisors; 403 for anyone else.
    */
   @Get()
   @ApiOk(escalationQueueSchema)
   @ApiProblems(401, 403, 422, 500)
   async list(@Query({ schema: listEscalationsQuerySchema }) query: ListEscalationsQuery, @CurrentActor() actor: AgentActorRef): Promise<EscalationQueue> {
-    const page = orProblem(await this.listTeamEscalations.execute({ actor, teamId: query.teamId, state: query.state, limit: query.limit, cursor: query.cursor }));
+    const page = orProblem(await this.listEscalationQueues.execute({ actor, teamId: query.teamId, productId: query.productId, state: query.state ?? 'all', limit: query.limit, cursor: query.cursor }));
     return { items: page.items.map(summaryToWire), nextCursor: page.nextCursor };
+  }
+
+  /**
+   * ADR-0129 §6: how many escalations the queue of `GET /v1/escalations` has in each state with the same filters (the same scope, in the query), each capped at 1000
+   * (`capped`). `states` (names separated by commas) counts only those; without it, the five, in the order of the lifecycle. Nothing of an escalation is answered.
+   * Declared before `:id`, which would otherwise take `state-counts` as an id.
+   */
+  @Get('state-counts')
+  @ApiOk(escalationStateCountsSchema)
+  @ApiProblems(401, 403, 422, 500)
+  async stateCounts(@Query({ schema: escalationStateCountsQuerySchema }) query: EscalationStateCountsQuery, @CurrentActor() actor: AgentActorRef): Promise<EscalationStateCounts> {
+    return orProblem(await this.countEscalationQueues.execute({ actor, teamId: query.teamId, productId: query.productId, state: query.state, states: query.states?.split(',') }));
   }
 
   /** One escalation with its texts: the help desk that owns the ticket, the team it is at and the product's supervisors. Anyone else gets a 404. */
