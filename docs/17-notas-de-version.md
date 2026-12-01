@@ -19,7 +19,7 @@ esta sección.
 
 Las derivaciones se ven como tabla o como kanban y, por defecto, sin filtros; asignar una derivación ya no la toma; la
 bandeja y el MCP filtran por fechas, y el MCP pagina y cuenta tickets. Sin migraciones de datos y sin variables nuevas;
-la API crea al arrancar los índices nuevos. **Trae cambios que rompen** (ver más abajo).
+la API crea al arrancar los índices nuevos, pero hay que detener la API para actualizar. **Trae cambios que rompen** (ver más abajo).
 
 ### Qué trae
 
@@ -74,7 +74,11 @@ Lo nuevo es aditivo: `GET /v1/escalations/state-counts`, `GET /v1/me/escalations
 
 Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
 [Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin variables nuevas, sin migraciones y sin
-cambios en el chart; una actualización progresiva (`rolling`) basta, y volver a 0.16.2 es posible con `helm rollback`.
+cambios en el chart, pero **no alcanza una actualización progresiva (`rolling`)**: el evento `escalations.escalation-taken` lleva
+el campo nuevo `previousAgentId`, y una réplica de 0.16.2 que conviva con 0.17.0 lo rechaza y deja el evento fallido, sin
+reintento. Hay que detener la API antes de actualizar y desplegar con `Recreate`
+([Kubernetes, «Actualizar»](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)): la API queda sin servicio
+menos de un minuto. Volver a 0.16.2 es posible con `helm rollback`, también deteniendo la API antes.
 
 - **Índices nuevos:** la API los crea al arrancar (cuatro en `escalations` y dos índices parciales de `solvedAt` en
   `tickets`). En una base grande, el primer arranque puede tardar un poco más.
