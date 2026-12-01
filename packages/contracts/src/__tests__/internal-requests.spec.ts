@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_MOVED_NOTES,
   configureInternalRequestsRequestSchema,
   internalRequestMessageAddedSchema,
   internalRequestMetricsQuerySchema,
@@ -59,6 +60,23 @@ describe('opening an internal request (ADR-0110 §2)', () => {
   it('takes the target, a trimmed subject, the description and an optional topic', () => {
     expect(openInternalRequestRequestSchema.parse(body)).toEqual({ ...body, subject: 'VPN down' });
     expect(openInternalRequestRequestSchema.parse({ ...body, topicId: TOPIC }).topicId).toBe(TOPIC);
+  });
+
+  it('takes the internal notes of the origin to copy (ADR-0125 §1): at most 50 ids, none by default', () => {
+    expect(openInternalRequestRequestSchema.parse({ ...body, noteIds: [CHILD] }).noteIds).toEqual([CHILD]);
+    expect(openInternalRequestRequestSchema.parse({ ...body, noteIds: [] }).noteIds).toEqual([]);
+    const fifty = Array.from({ length: MAX_MOVED_NOTES }, (_, n) => `00000000-0000-7000-8000-${(n + 1).toString(16).padStart(12, '0')}`);
+    expect(openInternalRequestRequestSchema.parse({ ...body, noteIds: fifty }).noteIds).toHaveLength(MAX_MOVED_NOTES);
+  });
+
+  it.each([
+    ['a note that is not an id', ['note-1'], ['noteIds', 0]],
+    ['the same note twice, in another case too', [CHILD, CHILD.toUpperCase()], ['noteIds', 1]],
+    ['more than 50 notes', Array.from({ length: MAX_MOVED_NOTES + 1 }, (_, n) => `00000000-0000-7000-8000-${(n + 1).toString(16).padStart(12, '0')}`), ['noteIds']],
+  ] as const)('refuses %s', (_, noteIds, path) => {
+    const parsed = openInternalRequestRequestSchema.safeParse({ ...body, noteIds });
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]?.path).toEqual(path);
   });
 
   it.each([

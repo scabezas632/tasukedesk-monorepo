@@ -1,6 +1,6 @@
-import { problemDetailsSchema } from '@tasuke/contracts';
+import { problemDetailsSchema, validationProblemDetailsSchema } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
-import { ConcurrencyError, DomainError, InvalidListQueryError } from '../../../kernel/domain-error.js';
+import { ConcurrencyError, DomainError, InvalidListQueryError, ValidationFailedError } from '../../../kernel/domain-error.js';
 import { InvalidCompanyDataError } from '../../../../contacts/domain/company.errors.js';
 import { InvalidContactDataError } from '../../../../contacts/domain/contact.errors.js';
 import { InvalidEscalationDataError } from '../../../../escalations/domain/escalation.errors.js';
@@ -210,6 +210,21 @@ describe('buildProblem', () => {
         ],
       });
       expect(level).toBe('warn');
+    });
+
+    it('answers a field a use case refused (ValidationFailedError) as the same 422 VALIDATION_FAILED, one pointer and no field member (ADR-0095 §4)', () => {
+      const { problem, level, logCode } = buildProblem({ kind: 'domain', error: new ValidationFailedError('noteIds') }, ctx);
+      expect(problem).toEqual({
+        type: 'https://desk.example.com/problems/validation-failed',
+        title: 'Validation failed',
+        status: 422,
+        detail: 'The request is not valid',
+        instance: '/v1/tickets/t-1',
+        code: 'VALIDATION_FAILED',
+        errors: [{ pointer: '#/noteIds', detail: 'validation.invalid' }],
+      });
+      expect(validationProblemDetailsSchema.parse(problem)).toEqual(problem);
+      expect([level, logCode]).toEqual(['warn', 'VALIDATION_FAILED']);
     });
   });
 

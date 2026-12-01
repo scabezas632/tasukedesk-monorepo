@@ -57,6 +57,18 @@ export class ConcurrencyError extends DomainError {
 }
 
 /**
+ * A field of a well-formed request that only a use case can refuse, because telling it apart needs stored state (ADR-0095 §4, ADR-0125 §1: a `noteIds` entry
+ * that is not an agent's note of the origin). Answered exactly like a schema failure, `422 VALIDATION_FAILED` with one `errors[]` entry pointing at the field,
+ * so a client reads one shape whichever layer refused it. Names the field only, never a value (golden rule 7).
+ */
+export class ValidationFailedError extends DomainError {
+  readonly code = 'VALIDATION_FAILED';
+  constructor(readonly field: string) {
+    super(`Invalid input: ${field}`);
+  }
+}
+
+/**
  * A list asked for a page that cannot exist (a limit out of range, a cursor the API did not make, a filter that is not an id). Names the field, never the value. One error for
  * the lists of every context, so a client reads one stable code (`INVALID_LIST_QUERY`) whichever list it asked.
  */

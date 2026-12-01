@@ -64,6 +64,16 @@ describe('ListTicketDependencies (ADR-0110 §4, §5: what the origin ticket show
     for (const secret of [TI_NOTE, TI_DRAFT, CUSTOMER_BODY, 'Jane']) expect(written, secret).not.toContain(secret);
   });
 
+  it('leaves out the copies of the origin the request took (ADR-0125 §1): that conversation is already in the origin, so only what is written in the request shows', async () => {
+    const [question] = await w.messages.findByTicket(w.originId);
+    const copy = expectOk(Message.copyOf(question as Message, { ticketId: w.dependentId }, w.contexts.create({ actor: ada })));
+    expectOk(await w.messages.save(copy));
+    const [item] = expectOk(await list.execute({ actor: ada, ticketId: w.originId })).items;
+    expect(item?.messages.map((m) => m.body)).toEqual([DESCRIPTION, TI_REPLY]);
+    expect(item?.earlierMessagesOmitted).toBe(false);
+    expect(JSON.stringify(item)).not.toContain(CUSTOMER_BODY);
+  });
+
   it.each([
     ['the opener while the origin is unassigned', ada, null, true],
     ['a supervisor who reads the origin, while the opener is the interlocutor', sam, null, false],

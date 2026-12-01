@@ -660,7 +660,12 @@ producto de la organización (un servicio transversal, como TI) y que el ticket 
 - **Origen `TicketSource.INTERNAL`:** el ticket que abre una solicitud nace en el producto destino como cualquier ticket
   suyo (numeración, mesa de ayuda, estado `NEW`, SLA), con origen `INTERNAL`. Su solicitante es el contacto del agente que
   la abrió, resuelto por su correo verificado (ADR-0032); el panel muestra como solicitante el ticket de origen
-  («IMP-214 · Implementaciones») y su interlocutor. No copia nada del ticket de origen ni de su cliente (regla de oro 7).
+  («IMP-214 · Implementaciones») y su interlocutor. Copia el contexto del ticket de origen con el modelo de mover
+  ([ADR-0125](adr/0125-contexto-y-estado-en-las-solicitudes-internas.md) §1): la conversación pública que vio el cliente,
+  las notas internas que el agente marca (`noteIds`, hasta 50, siguen `INTERNAL`), sus adjuntos y los campos
+  personalizados compatibles, nunca las etiquetas. Las copias llevan `copiedFrom`, no tienen eventos ni efectos (reglas de
+  oro 1, 2 y 4) y van antes de la descripción. El cliente no pasa a ser contacto del ticket nuevo: una copia suya muestra
+  su nombre, nunca su correo ni su teléfono, y la pestaña de la dependencia en el ticket de origen no muestra las copias.
   Un ticket `INTERNAL` no aparece en las vistas del cliente (widget y API de clientes), no recibe mensajes por ellas
   (`AddCustomerMessage`) y no recibe encuesta de satisfacción.
 - **`TicketDependency`** (`ticket_dependencies`, una por ticket dependiente): los dos tickets y sus productos, quién la
@@ -868,7 +873,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Valor sugerido por la página | atributo `field-values` y método `setFieldValues` del widget |
 | Condición de campo personalizado (automatización) | condición `CUSTOM_FIELD` (`fieldId`, `operator`: `IS`, `IS_NOT`, `CONTAINS`, `GT`, `LT`) |
 | Disparador «Cuando se modifican los campos» | evento de regla `CUSTOM_FIELDS_CHANGED` (de `ticketing.ticket-custom-fields-changed`) |
-| Herencia de campos (al mover o dividir) | valores compatibles copiados al ticket nuevo por `key`, `type`, `fill`, `trust` y `source` (ADR-0118 §11) |
+| Herencia de campos (al mover, dividir o abrir una solicitud interna) | valores compatibles copiados al ticket nuevo por `key`, `type`, `fill`, `trust` y `source` (ADR-0118 §11) |
 | Oculto / Opcional / Obligatorio | `HIDDEN` / `OPTIONAL` / `REQUIRED` (regla de un campo) |
 | Regla por defecto (de un campo) | `CustomFieldDefinition.defaultRule` |
 | Regla por tema (propia, heredada, por defecto) | field rule de un nodo del `TopicTree` (`SetTopicFieldRule`; `ruleSource`: `TOPIC`, `INHERITED`, `DEFAULT`); «Volver a heredar» es `ClearTopicFieldRule` |

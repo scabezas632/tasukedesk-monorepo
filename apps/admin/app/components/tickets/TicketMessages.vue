@@ -180,6 +180,8 @@ const author = (message: Message, contactName: string, lookup: Lookup): string =
   // ADR-0126 §3: the note an integration left (Linear, the only one today) is said by its name, never as an agent nor by the connection's id.
   if (by.type === 'INTEGRATION') return t('tickets.activity.actor.INTEGRATION');
   if (by.type !== 'CONTACT') return cellText(by.id, lookup.agentName(by.id));
+  // ADR-0125 §1: a copy an internal request took of the origin's customer carries that customer's name (never their address); this ticket's contact is the requester.
+  if (message.authorName !== undefined) return message.authorName;
   // ADR-0110 §5: on an INTERNAL ticket an agent of the origin product writes as the requester; the directory of this product may not know them, the origin of the request may.
   const writer = message.writtenByAgentId;
   return writer === undefined ? contactName : (lookup.agentName(writer) ?? props.requesterAgentName?.(writer) ?? contactName);

@@ -234,6 +234,11 @@ export interface OpenTicketInput {
   readonly systemContext?: SystemContext | null;
   /** ADR-0118 §3: the values the use case validated against the product's form (`applyCustomFieldChanges`); left out for none. Never named in the opening event. */
   readonly customFields?: readonly TicketCustomFieldValue[];
+  /**
+   * ADR-0125 §1: how many messages the ticket starts with when copies of another ticket's context come before its first one (the copies and the first
+   * message), at least 1; left out for a ticket that starts with its first message alone.
+   */
+  readonly messageCount?: number;
 }
 
 /**
@@ -492,6 +497,8 @@ export class Ticket extends AggregateRoot<string> {
     if (!Number.isSafeInteger(input.workflowVersion) || input.workflowVersion < 1) return invalid('workflowVersion');
     if (!isCanonicalUuid(input.contactId)) return invalid('contactId');
     if (!isCanonicalUuid(input.firstMessageId)) return invalid('messageId');
+    const messageCount = input.messageCount ?? 1;
+    if (!Number.isSafeInteger(messageCount) || messageCount < 1) return invalid('messageCount');
     const topicId = input.topicId ?? null;
     if (topicId !== null && !isCanonicalUuid(topicId)) return invalid('topicId');
     const priority = input.priority ?? DEFAULT_PRIORITY;
@@ -538,7 +545,7 @@ export class Ticket extends AggregateRoot<string> {
       statusChangedAt: ctx.now,
       retentionStartsAt: null, // a ticket opens in a NEW status or in triage: never resolved nor discarded
       solvedAt: null,
-      messageCount: 1,
+      messageCount,
       origin,
       subject,
       originalSubject: subject,

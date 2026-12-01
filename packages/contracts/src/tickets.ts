@@ -620,6 +620,11 @@ export const agentTicketViewSchema = z
         author: z.discriminatedUnion('type', [z.object({ type: z.enum(['CONTACT', 'AGENT', 'AUTOMATION', 'INTEGRATION']), id }), z.object({ type: z.literal('IMPORTED'), displayName: z.string().min(1) })]),
         /** ADR-0110 §5: the agent who wrote this requester message of an internal request (its author is the requester contact); absent on every other message. */
         writtenByAgentId: id.optional(),
+        /**
+         * ADR-0125 §1: on a copy an internal request took of a customer who is not the ticket's contact, that customer's name. Never their address or phone
+         * (as ADR-0055 §6); absent on every other message.
+         */
+        authorName: z.string().optional(),
         /** ADR-0095 §4: present only on a copy a move or a split made, naming what it copies («copiado de ABC-77»). Never in the customer's view. */
         copiedFrom: copiedMessageLinkSchema.optional(),
         /** ADR-0035 §5, ADR-0095 §10: present only on a customer message that was split into another ticket («Dividido a IBU-1043»), in this or another product. */
@@ -660,8 +665,24 @@ export type TicketDiscard = z.infer<typeof ticketDiscardSchema>;
 
 /** ADR-0095 §2: how long the reason of a move may be, in characters (code points of the NFC form, as the domain counts them). */
 export const MAX_PRODUCT_MOVE_REASON = 2000;
-/** ADR-0095 §4: how many internal notes of the origin a move carries at most. */
+/** ADR-0095 §4, ADR-0125 §1: how many internal notes of the origin a move or an internal request carries at most. */
 export const MAX_MOVED_NOTES = 50;
+
+/**
+ * ADR-0095 §4, ADR-0125 §1: the internal notes of the origin a new ticket takes, at most 50 ids, each named once (UUID text is case insensitive: the same id in
+ * another case is the same note). Whether each is an agent's note of the origin is the API's to say.
+ */
+export const copiedNoteIdsSchema = z
+  .array(id)
+  .max(MAX_MOVED_NOTES)
+  .superRefine((noteIds, ctx) => {
+    const seen = new Set<string>();
+    noteIds.forEach((noteId, index) => {
+      const key = noteId.toLowerCase();
+      if (seen.has(key)) ctx.addIssue({ code: 'custom', path: [index], message: 'validation.duplicate' });
+      seen.add(key);
+    });
+  });
 
 /**
  * `POST /v1/tickets/:id/product-move` (ADR-0095 §9): the product the ticket goes to, why (an internal note of the agent in both tickets, trimmed, 1 to 2000
@@ -673,16 +694,8 @@ export const moveTicketToProductRequestSchema = z
     productId: id,
     reason: z.string().trim().normalize('NFC').min(1).max(MAX_PRODUCT_MOVE_REASON),
     topicId: id.optional(),
-    noteIds: z.array(id).max(MAX_MOVED_NOTES).optional(),
+    noteIds: copiedNoteIdsSchema.optional(),
     expectedVersion: z.number().int().min(0).optional(),
-  })
-  .superRefine((value, ctx) => {
-    const seen = new Set<string>();
-    (value.noteIds ?? []).forEach((noteId, index) => {
-      const key = noteId.toLowerCase(); // UUID text is case insensitive: the same id in another case is the same note
-      if (seen.has(key)) ctx.addIssue({ code: 'custom', path: ['noteIds', index], message: 'validation.duplicate' });
-      seen.add(key);
-    });
   })
   .meta({ id: 'MoveTicketToProductRequest' });
 export type MoveTicketToProductRequest = z.infer<typeof moveTicketToProductRequestSchema>;

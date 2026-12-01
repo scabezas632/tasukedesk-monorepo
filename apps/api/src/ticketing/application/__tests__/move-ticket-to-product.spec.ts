@@ -28,7 +28,7 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
-import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { ConcurrencyError, ValidationFailedError } from '../../../shared/kernel/domain-error.js';
 import { ProductNotFoundError } from '../../../shared/kernel/product-access.errors.js';
 import { Err, None } from '../../../shared/kernel/result.js';
 import { Attachment, AttachmentLimits, AttachmentState, ScanStatus } from '../../domain/attachment.js';
@@ -576,14 +576,14 @@ describe('MoveTicketToProduct (ADR-0095 §1-§5, §8, §9)', () => {
       ['a note of another ticket', () => '00000000-0000-7000-8000-0000000000fe'],
       ['a value that is not an id', () => 'note-1'],
     ])('refuses %s as a note to carry, without repeating it', async (_, noteId) => {
-      const error = expectErr(await run({ noteIds: [noteId()] }), InvalidTicketDataError);
-      expect(error.field).toBe('noteIds');
+      const error = expectErr(await run({ noteIds: [noteId()] }), ValidationFailedError);
+      expect([error.code, error.field]).toEqual(['VALIDATION_FAILED', 'noteIds']);
       expect(error.message).not.toContain(noteId());
       await nothingWritten();
     });
 
     it('refuses more than 50 notes, and takes the same note twice once', async () => {
-      expect(expectErr(await run({ noteIds: Array.from({ length: 51 }, () => note.id) }), InvalidTicketDataError).field).toBe('noteIds');
+      expect(expectErr(await run({ noteIds: Array.from({ length: 51 }, () => note.id) }), ValidationFailedError).field).toBe('noteIds');
       const { ticketId } = expectOk(await run({ noteIds: [note.id, note.id.toUpperCase()] }));
       expect((await messages.findByTicket(ticketId)).filter((message) => message.copiedFrom?.messageId === note.id)).toHaveLength(1);
     });

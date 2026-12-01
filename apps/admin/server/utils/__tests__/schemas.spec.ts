@@ -197,12 +197,18 @@ describe('the internal requests', () => {
     expect(openInternalRequestBody.parse({ targetProductId: ID, subject: 'VPN', description: 'x', topicId: ID }).topicId).toBe(ID);
   });
 
+  it('passes the internal notes to copy into the new ticket', () => {
+    expect(openInternalRequestBody.parse({ targetProductId: ID, subject: 'VPN', description: 'x', noteIds: [ID] }).noteIds).toEqual([ID]);
+  });
+
   it.each([
     ['a product that is not an id', { targetProductId: 'TI', subject: 'VPN', description: 'x' }],
     ['an empty subject', { targetProductId: ID, subject: '   ', description: 'x' }],
     ['a subject over 200 characters', { targetProductId: ID, subject: 'a'.repeat(201), description: 'x' }],
     ['a description over 20000 characters', { targetProductId: ID, subject: 'VPN', description: 'a'.repeat(20_001) }],
     ['a topic that is not an id', { targetProductId: ID, subject: 'VPN', description: 'x', topicId: 'Redes' }],
+    ['a note that is not an id', { targetProductId: ID, subject: 'VPN', description: 'x', noteIds: ['note'] }],
+    ['more than 50 notes', { targetProductId: ID, subject: 'VPN', description: 'x', noteIds: Array.from({ length: 51 }, () => ID) }],
     ['anything else', { targetProductId: ID, subject: 'VPN', description: 'x', copyMessages: true }],
   ])('refuses a request with %s', (_, body) => {
     expect(openInternalRequestBody.safeParse(body).success).toBe(false);

@@ -1,7 +1,7 @@
 # ADR-0125: Contexto copiado en las solicitudes internas y estado por turnos con otros equipos
 
 - Estado: Aceptada (2026-11-30)
-- Implementación: Parcial (§2 a §5 construidos; falta §1)
+- Implementación: Completa
 - Decisiones del dueño del producto: 2026-11-30. Al abrir una solicitud interna se copia el contexto del ticket de
   origen con el mismo modelo que al mover un ticket (ADR-0095 §4); las solicitudes internas mueven el estado del ticket
   de origen igual que las derivaciones (ADR-0055 §5); en los dos casos, el ticket de origen pasa a un estado con un rol

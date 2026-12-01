@@ -1,9 +1,10 @@
 // Pure Problem Details assembly (RFC 9457, ADR-0014). No Nest imports: unit-tested directly.
 import { STATUS_CODES } from 'node:http';
 import type { ProblemDetails, ValidationProblemDetails } from '@tasuke/contracts';
+import { ValidationFailedError } from '../../kernel/domain-error.js';
 import type { DomainError } from '../../kernel/domain-error.js';
 import { problemRowFor } from './domain-error-problems.js';
-import { toFieldProblems } from './validation-problems.js';
+import { toFieldProblems, toPointer } from './validation-problems.js';
 import type { SchemaIssue } from './validation-problems.js';
 
 /** What went wrong, already classified by the filter. */
@@ -75,11 +76,29 @@ function problemFieldMembers(error: DomainError): { readonly members: Pick<Probl
   return { members: { ...(field !== undefined && { field }), ...(reason !== undefined && { reason }) }, dropped: false };
 }
 
+/** `422 VALIDATION_FAILED`: the same problem whether the schema or a use case (`ValidationFailedError`) refused the input. */
+function validationProblem(errors: ValidationProblemDetails['errors'], ctx: ProblemContext, base: Base): ProblemOutcome {
+  return {
+    level: 'warn',
+    logCode: 'VALIDATION_FAILED',
+    problem: {
+      type: typeOf(ctx.baseUri, 'VALIDATION_FAILED'),
+      title: 'Validation failed',
+      status: 422,
+      detail: 'The request is not valid',
+      code: 'VALIDATION_FAILED',
+      ...base,
+      errors,
+    },
+  };
+}
+
 export function buildProblem(source: ProblemSource, ctx: ProblemContext): ProblemOutcome {
   const base: Base = { instance: ctx.instance, ...(ctx.traceId !== undefined && { traceId: ctx.traceId }) };
 
   switch (source.kind) {
     case 'domain': {
+      if (source.error instanceof ValidationFailedError) return validationProblem([{ pointer: toPointer([source.error.field]), detail: 'validation.invalid' }], ctx, base);
       const row = problemRowFor(source.error);
       if (row === undefined) {
         // Unmapped: the completeness test prevents it; never leak the message.
@@ -104,19 +123,7 @@ export function buildProblem(source: ProblemSource, ctx: ProblemContext): Proble
       };
     }
     case 'validation':
-      return {
-        level: 'warn',
-        logCode: 'VALIDATION_FAILED',
-        problem: {
-          type: typeOf(ctx.baseUri, 'VALIDATION_FAILED'),
-          title: 'Validation failed',
-          status: 422,
-          detail: 'The request is not valid',
-          code: 'VALIDATION_FAILED',
-          ...base,
-          errors: toFieldProblems(source.issues),
-        },
-      };
+      return validationProblem(toFieldProblems(source.issues), ctx, base);
     case 'http': {
       if (source.status >= 500) return { level: 'error', problem: generic(source.status, base) };
       const title = STATUS_CODES[source.status] ?? 'Error'; // RFC 9457: about:blank uses the reason phrase

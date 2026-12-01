@@ -73,7 +73,7 @@ import {
 } from '../../../escalations/domain/escalation.errors.js';
 import { WidgetBundleNotFoundError } from '../../../installation/domain/widget-bundle.errors.js';
 import { GmailClientMailboxesNotDisconnectedError, GmailClientManagedByEnvironmentError, GmailRedirectUriUnknownError, InvalidAttachmentRetentionDataError, InvalidGmailClientDataError } from '../../../installation/application/installation.errors.js';
-import { ConcurrencyError } from '../../kernel/domain-error.js';
+import { ConcurrencyError, ValidationFailedError } from '../../kernel/domain-error.js';
 import { NotificationNotFoundError, NotificationsNotAllowedError } from '../../../notifications/domain/notification.errors.js';
 import { SecretSealingNotConfiguredError } from '../../domain/secret-sealing.errors.js';
 import { McpAuthorizationFailedError } from '../../../mcp/domain/mcp-authorization.errors.js';
@@ -366,6 +366,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [InvitationProviderNotAllowedError, 422, 'Invitation provider not allowed'],
   [InvalidAgentDataError, 422, 'Invalid agent data'],
   [InvalidListQueryError, 422, 'Invalid list query'],
+  // ADR-0095 §4, ADR-0125 §1: a field only a use case can refuse; build-problem writes it as the schema failures' VALIDATION_FAILED problem.
+  [ValidationFailedError, 422, 'Validation failed'],
   [IdentityAlreadyLinkedError, 409, 'Identity already linked'],
   // ADR-0069 §7: an invitation redeemed with an account another agent holds; the invitation stays live for another account.
   [IdentityLinkedToAnotherAgentError, 409, 'Identity linked to another agent'],

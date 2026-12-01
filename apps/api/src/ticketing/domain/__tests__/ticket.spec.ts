@@ -115,6 +115,12 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
       expect(ticket.peekEvents()[0]).toMatchObject({ aggregateType: 'Ticket', aggregateId: ticket.id, productId: PRODUCT, actor: { type: 'SERVICE' }, correlationId: 'corr-1' });
     });
 
+    it('starts with the messages copied before its first one (ADR-0125 §1), and refuses a count below one', () => {
+      expect(aTicket().toSnapshot().messageCount).toBe(1);
+      expect(aTicket({ messageCount: 4 }).toSnapshot().messageCount).toBe(4);
+      for (const messageCount of [0, 1.5]) expect(expectErr(Ticket.open(input({ messageCount }), ctx()), InvalidTicketDataError).field).toBe('messageCount');
+    });
+
     // ADR-0118 §8: where the ticket was opened and the customer's technical data, for agents; never in an event (golden rule 7).
     describe('the system context it was opened with (ADR-0118 §8)', () => {
       const systemContext = { sourcePage: { url: 'https://app.example.com/obras/12', title: 'Planos de la obra' }, browser: 'Chrome 131', os: 'Windows', viewport: { width: 1280, height: 720 }, language: 'es-CL', widgetVersion: '0.11.0' };

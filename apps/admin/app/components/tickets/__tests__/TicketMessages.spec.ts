@@ -27,6 +27,13 @@ describe('the conversation', () => {
     expect(wrapper.findAll('article').map((a) => a.find('[data-part="author"]').text())).toEqual(['Bruno Baja', 'Olga Origen', 'Jane Customer']);
   });
 
+  // ADR-0125 §1: on the ticket an internal request opened, a copy written by the origin's customer is named by that customer, never by the requester.
+  it('names the customer of a copied message by the name the API gives it, not by the contact of this ticket', () => {
+    const copy = { ...ticket().messages[0]!, id: 'c1', author: { type: 'CONTACT' as const, id: 'origin-customer' }, authorName: 'Carla Cliente', copiedFrom: { number: 'IMP-214', ticketId: null, messageId: null } };
+    const wrapper = make({ messages: [copy, ticket().messages[0]!], contactName: 'Ada Requester' });
+    expect(wrapper.findAll('article').map((a) => a.find('[data-part="author"]').text())).toEqual(['Carla Cliente', 'Ada Requester']);
+  });
+
   it('draws an internal note with its own surface, the label and the words that say it does not reach the customer', () => {
     const note = make().findAll('article')[1]!;
     expect(note.classes()).toContain('note');

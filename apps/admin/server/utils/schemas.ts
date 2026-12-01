@@ -548,7 +548,7 @@ export const internalRequestSettingsBody = z.object({ receivesInternalRequests: 
 export const productMcpContentBody = z.object({ conversation: z.boolean(), internalNotes: z.boolean(), escalationDialogue: z.boolean(), ticketData: z.boolean() }).strict();
 /** ADR-0104 §7: whether a PRODUCT_ADMIN may turn the MCP content of their own products on and off. */
 export const mcpContentDelegationBody = z.object({ productAdminsMayConfigure: z.boolean() }).strict();
-export const openInternalRequestBody = z.object({ targetProductId: uuid, subject: freeText(200), description: freeText(20_000), topicId: uuid.optional() }).strict();
+export const openInternalRequestBody = z.object({ targetProductId: uuid, subject: freeText(200), description: freeText(20_000), topicId: uuid.optional(), noteIds: z.array(uuid).max(50).optional() }).strict();
 export const internalRequestReplyBody = z.object({ body: freeText(20_000) }).strict();
 export const dependencyParams = z.object({ id: uuid, dependentId: uuid });
 /**

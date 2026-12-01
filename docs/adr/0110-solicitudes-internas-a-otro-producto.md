@@ -196,7 +196,7 @@ Detalles de la implementación que precisan lo decidido arriba sin cambiarlo, y 
   `INTERNAL_REQUEST_OPENED`, `INTERNAL_REQUEST_RESOLVED` e `INTERNAL_REQUEST_REOPENED`.
 - **Lo que ve cada lado** (§4): `GET /v1/tickets/:ticketId/dependency-origin` le dice al ticket dependiente de dónde
   nació. La conversación de cada pestaña trae los últimos 100 mensajes públicos y, del otro producto, solo las respuestas
-  enviadas.
+  enviadas. No trae las copias del ticket de origen que tomó la solicitud ([ADR-0125](0125-contexto-y-estado-en-las-solicitudes-internas.md) §1).
 - **La firma** (§5): `Message.writtenByAgentId` guarda quién escribió un mensaje del solicitante desde el ticket de origen;
   `ticketing.customer-message-added` lo lleva opcional.
 - **Métricas** (§6): la proyección `ticket_dependency_facts` de `analytics`, alimentada por los tres eventos de la
@@ -234,3 +234,5 @@ Brechas conocidas:
   métrica de tiempo esperando perdería su sentido.
 - **Copiar el contexto del ticket de origen al ticket nuevo:** filtraría a otro equipo los datos y mensajes del cliente
   (regla de oro 7).
+  > Modificado por [ADR-0125](0125-contexto-y-estado-en-las-solicitudes-internas.md) §1: se copia, con el modelo de
+  > ADR-0095 §4, porque el otro equipo trabaja dentro de Tasuke Desk; el correo y el teléfono del cliente no se muestran.

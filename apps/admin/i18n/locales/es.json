@@ -5995,7 +5995,7 @@
       "noTopic": "Sin tema",
       "subject": "Asunto",
       "description": "Descripción",
-      "scope": "{product} recibe solo lo que escribes aquí y una referencia a {number}. No se copian mensajes, notas, adjuntos ni datos del cliente. Tú quedas como solicitante."
+      "scope": "{product} recibe la conversación pública de {number}, las notas que marques y sus adjuntos, además de lo que escribes aquí. No se muestran el correo ni el teléfono del cliente. Tú quedas como solicitante."
     },
     "origin": {
       "text": "Solicitud interna desde {number} · {product} · Responde: {name}"

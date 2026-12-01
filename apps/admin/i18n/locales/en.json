@@ -5995,7 +5995,7 @@
       "noTopic": "No topic",
       "subject": "Subject",
       "description": "Description",
-      "scope": "{product} receives only what you write here and a reference to {number}. No messages, notes, attachments or customer data are copied. You stay as the requester."
+      "scope": "{product} receives the public conversation of {number}, the notes you check and their attachments, along with what you write here. The customer's email and phone are not shown. You stay as the requester."
     },
     "origin": {
       "text": "Internal request from {number} · {product} · Answers: {name}"

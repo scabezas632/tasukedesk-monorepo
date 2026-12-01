@@ -1,4 +1,4 @@
-import { agentTicketViewSchema, internalRequestMessageAddedSchema, internalRequestMetricsSchema, ticketActivityPageSchema, ticketDependencyListSchema, ticketDependencyOriginSchema, ticketHasOpenDependenciesProblemSchema, ticketOpenedSchema, ticketTransitionSchema } from '@tasuke/contracts';
+import { agentTicketViewSchema, internalRequestMessageAddedSchema, internalRequestMetricsSchema, ticketActivityPageSchema, ticketDependencyListSchema, ticketDependencyOriginSchema, ticketHasOpenDependenciesProblemSchema, ticketOpenedSchema, ticketTransitionSchema, validationProblemDetailsSchema } from '@tasuke/contracts';
 import type request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
@@ -45,8 +45,13 @@ describe('opening an internal request through the app (ADR-0110 §2)', () => {
     expect([fromBinary(stored?.['productId']), stored?.['source'], stored?.['origin'] ?? null]).toEqual([w.productB, 'INTERNAL', null]);
     const requester = await w.connection.collection('contacts').findOne({ _id: stored?.['contactId'] });
     expect(requester?.['pii']?.email).toBe(ADA_EMAIL);
-    const messages = await w.connection.collection('messages').find({ ticketId: toBinary(opened.id) }).toArray();
-    expect(messages.map((m): unknown[] => [m['visibility'], (m['author'] as { type?: string } | undefined)?.type, (m['pii'] as { body?: string } | undefined)?.body])).toEqual([['PUBLIC', 'CONTACT', DESCRIPTION]]);
+    // ADR-0125 §1: the customer's message is copied first, saying where it comes from; the description follows.
+    const messages = await w.connection.collection('messages').find({ ticketId: toBinary(opened.id) }).sort({ createdAt: 1 }).toArray();
+    expect(messages.map((m): unknown[] => [m['visibility'], (m['author'] as { type?: string } | undefined)?.type, (m['pii'] as { body?: string } | undefined)?.body, m['copiedFrom'] === undefined ? null : fromBinary(m['copiedFrom'].ticketId)])).toEqual([
+      ['PUBLIC', 'CONTACT', SECRET_BODY, origin],
+      ['PUBLIC', 'CONTACT', DESCRIPTION, null],
+    ]);
+    expect(stored?.['messageCount']).toBe(2);
 
     const dependencies = await w.connection.collection('ticket_dependencies').find({}).toArray();
     expect(dependencies.map((d): unknown[] => [fromBinary(d['originTicketId']), fromBinary(d['dependentTicketId']), fromBinary(d['dependentProductId']), fromBinary(d['openedBy']), d['resolvedAt']])).toEqual([
@@ -59,8 +64,12 @@ describe('opening an internal request through the app (ADR-0110 §2)', () => {
     const dependencyId = fromBinary(dependencies[0]?.['_id'] as unknown as Parameters<typeof fromBinary>[0]);
     const trail = await w.audit.listByAggregate('TicketDependency', dependencyId);
     expect(trail.map((e) => [e.eventType, e.actor])).toEqual([['ticketing.internal-request-opened', { type: 'AGENT', id: w.ada }]]);
-    const written = JSON.stringify([res.body, stored, messages, await w.connection.collection('outbox').find({ aggregateId: { $in: [toBinary(opened.id), toBinary(dependencyId)] } }).toArray(), trail]);
-    for (const secret of [SECRET_EMAIL, SECRET_NAME, SECRET_BODY, 'AAA-']) expect(written, secret).not.toContain(secret);
+    const written = JSON.stringify([res.body, stored, await w.connection.collection('outbox').find({ aggregateId: { $in: [toBinary(opened.id), toBinary(dependencyId)] } }).toArray(), trail]);
+    for (const secret of [SECRET_EMAIL, SECRET_NAME, SECRET_BODY, 'AAA-']) expect(written, secret).not.toContain(secret); // golden rule 7: the copies record no event
+    const view = agentTicketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${opened.id}`), w.agent(w.bob)).expect(200)).body);
+    // ADR-0125 §1, as ADR-0055 §6: the other product reads the customer's name on the copy, never their address.
+    expect(view.messages[0]).toMatchObject({ author: { type: 'CONTACT' }, authorName: SECRET_NAME, body: SECRET_BODY });
+    expect(JSON.stringify(view)).not.toContain(SECRET_EMAIL);
   });
 
   it('answers every refusal with a problem and writes nothing', async () => {
@@ -70,6 +79,7 @@ describe('opening an internal request through the app (ADR-0110 §2)', () => {
       [() => request_(origin, { targetProductId: w.productEmpty }), 422, 'INTERNAL_REQUEST_TARGET_NOT_AVAILABLE'], // does not receive them
       [() => request_(origin, { topicId: '00000000-0000-7000-8000-0000000000ee' }), 422, 'TOPIC_NOT_AVAILABLE'],
       [() => request_(origin, { copyMessages: true }), 422, 'VALIDATION_FAILED'],
+      [() => request_(origin, { noteIds: ['00000000-0000-7000-8000-0000000000fd'] }), 422, 'VALIDATION_FAILED'], // no agent note of the origin (ADR-0125 §1)
       [() => request_(origin, {}, w.agent(w.bob)), 404, 'TICKET_NOT_FOUND'], // an agent of B does not read A's ticket
     ];
     for (const [call, status, code] of refusals) {
@@ -77,6 +87,10 @@ describe('opening an internal request through the app (ADR-0110 §2)', () => {
       expect(res.headers['content-type']).toContain('application/problem+json');
       expect(w.problem(res).code).toBe(code);
     }
+    // A note the origin does not have is refused as the field, never which one.
+    const notNote = (await request_(origin, { noteIds: ['00000000-0000-7000-8000-0000000000fd'] }).expect(422)).body as unknown;
+    expect(validationProblemDetailsSchema.parse(notNote).errors).toEqual([{ pointer: '#/noteIds', detail: 'validation.invalid' }]);
+    expect(JSON.stringify(notNote)).not.toContain('0000000000fd');
     expect(await w.count('tickets')).toBe(1);
     expect(await w.count('ticket_dependencies')).toBe(0);
     expect(await w.count('outbox', { type: 'ticketing.internal-request-opened' })).toBe(0);
@@ -315,7 +329,8 @@ describe('the conversation of an internal request through the app (ADR-0110 §4,
     const where = ticketDependencyOriginSchema.parse((await w.as(w.http.get(`/v1/tickets/${opened.id}/dependency-origin`), w.agent(w.bob)).expect(200)).body);
     expect(where.origin).toMatchObject({ productId: w.productA, interlocutor: { agentId: w.sam }, ticket: null });
     const view = agentTicketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${opened.id}`), w.agent(w.bob)).expect(200)).body);
-    expect(view.messages.filter((m) => m.visibility === 'PUBLIC').map((m) => m.writtenByAgentId)).toEqual([w.ada, w.ada, w.sam]);
+    // ADR-0125 §1: TI reads the copy of the customer's message first (signed by nobody), then the requester's messages.
+    expect(view.messages.filter((m) => m.visibility === 'PUBLIC').map((m) => [m.writtenByAgentId, m.copiedFrom === undefined])).toEqual([[undefined, false], [w.ada, true], [w.ada, true], [w.sam, true]]);
 
     const written = JSON.stringify([seen, after, where, event]);
     for (const secret of [SECRET_EMAIL, SECRET_NAME, SECRET_BODY, ADA_EMAIL]) expect(written, secret).not.toContain(secret);
