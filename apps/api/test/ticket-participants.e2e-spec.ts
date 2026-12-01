@@ -1,7 +1,7 @@
 import { problemDetailsSchema, ticketParticipantsSchema } from '@tasuke/contracts';
 import type request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import { fromBinary, toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { JOHN, SECRET_BODY, SECRET_EMAIL, UNKNOWN, ticketingWorld } from './support/ticketing-world.js';
 import { TEST_TENANT_ID } from './support/tenant.js';
 
@@ -30,12 +30,11 @@ describe('the participants of a ticket through the app (ADR-0127)', () => {
     const res = await participants(ticketId, w.agent(w.ada)).expect(200);
 
     expect(res.headers['cache-control']).toBe('no-store');
-    const johnId = (await w.stored(johnsTicket))?.['contactId'];
+    const johnId = fromBinary((await w.stored(johnsTicket))?.['contactId'] as never);
     expect(ticketParticipantsSchema.parse(res.body)).toEqual({
       count: 3,
-      participants: [{ address: JOHN.email, contactId: expect.any(String) as string, displayName: JOHN.name }, { address: BOSS }, { address: SUPPLIER }],
+      participants: [{ address: JOHN.email, contactId: johnId, displayName: JOHN.name }, { address: BOSS }, { address: SUPPLIER }],
     });
-    expect(toBinary((res.body as { participants: Array<{ contactId: string }> }).participants[0]?.contactId as string).equals(johnId as never)).toBe(true);
     expect(JSON.stringify(res.body)).not.toContain(SECRET_EMAIL);
   });
 
