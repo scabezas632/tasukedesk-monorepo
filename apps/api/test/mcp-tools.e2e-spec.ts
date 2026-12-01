@@ -167,7 +167,7 @@ describe('the MCP tool layer through the app', () => {
 
     expect(everything.tickets.map((row) => row.number)).not.toContain(ticket.number);
     expect(elsewhere).toEqual(nobody);
-    expect(searchTicketsToolResultSchema.parse(nobody.structuredContent)).toEqual({ tickets: [], url: 'https://desk.example.com/inbox' });
+    expect(searchTicketsToolResultSchema.parse(nobody.structuredContent)).toEqual({ tickets: [], url: 'https://desk.example.com/inbox', nextCursor: null });
   });
 
   it('finds the tickets of a customer by the exact e-mail, and answers an e-mail nobody has like one whose tickets the agent may not see (ADR-0121 §6)', async () => {
@@ -183,7 +183,7 @@ describe('the MCP tool layer through the app', () => {
     expect(found.tickets.map((row) => row.number)).toEqual([ticket.number]);
     expect(unseen).toEqual(nobody);
     expect(searchTicketsToolResultSchema.parse(partial.structuredContent).tickets).toEqual([]);
-    expect(searchTicketsToolResultSchema.parse(nobody.structuredContent)).toEqual({ tickets: [], url: 'https://desk.example.com/inbox' });
+    expect(searchTicketsToolResultSchema.parse(nobody.structuredContent)).toEqual({ tickets: [], url: 'https://desk.example.com/inbox', nextCursor: null });
     expect(JSON.stringify([found, partial, unseen, nobody])).not.toMatch(/acme\.example|nobody@/u);
     logs.expectCaptured();
     expect(logs.lines.join('\n')).not.toMatch(/acme\.example|nobody@/iu);
@@ -210,7 +210,29 @@ describe('the MCP tool layer through the app', () => {
     const unknownId = await searchTickets(ada, { company: '00000000-0000-7000-8000-0000000000c9' });
 
     for (const answer of [partial, empty, unseen, unknownId]) expect(answer).toEqual(nobody);
-    expect(searchTicketsToolResultSchema.parse(nobody.structuredContent)).toEqual({ tickets: [], url: 'https://desk.example.com/inbox' });
+    expect(searchTicketsToolResultSchema.parse(nobody.structuredContent)).toEqual({ tickets: [], url: 'https://desk.example.com/inbox', nextCursor: null });
+  });
+
+  // ADR-0128 §1-§2: a page of the size asked and the cursor of the next one, inside the agent's scope, until the last page says there is none.
+  it('walks every ticket a page at a time with limit and nextCursor, each once, and refuses a cursor the list does not know as the assistant\'s mistake', async () => {
+    const made = [await aTicket(), await aTicket(), await aTicket()];
+    const ada = await agentOf(w.ada, w.productA);
+    const seen: string[] = [];
+    let cursor: string | null | undefined;
+    let pages = 0;
+    do {
+      const page = searchTicketsToolResultSchema.parse((await searchTickets(ada, { product: 'AAA', limit: 2, ...(cursor === undefined || cursor === null ? {} : { cursor }) })).structuredContent);
+      expect(page.tickets.length).toBeLessThanOrEqual(2);
+      expect(page).not.toHaveProperty('notice'); // no text: the pages are exact
+      seen.push(...page.tickets.map((row) => row.number));
+      cursor = page.nextCursor;
+      pages += 1;
+    } while (cursor !== null && pages < 5);
+    expect([...seen].sort()).toEqual(made.map((ticket) => ticket.number).sort());
+    expect(pages).toBe(2);
+
+    const stale = await searchTickets(ada, { product: 'AAA', cursor: 'not-a-cursor' });
+    expect(stale).toEqual({ content: [{ type: 'text', text: 'The cursor or a date range does not fit this search. Search again without the cursor, and check that each range ends after it starts.' }], isError: true });
   });
 
   it('narrows the search to one exact ticket number, as the panel\'s list does', async () => {

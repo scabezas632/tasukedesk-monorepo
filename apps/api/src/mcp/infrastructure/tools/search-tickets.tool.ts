@@ -1,8 +1,18 @@
-import { MCP_TICKET_DATA_SEARCH_FILTERS, searchTicketsToolArgumentsSchema, searchTicketsToolResultSchema, searchTicketsWithTicketDataToolArgumentsSchema } from '@tasuke/contracts';
+import {
+  MCP_SEARCH_MAX_ROWS,
+  MCP_TEXT_SEARCH_MAX_ROWS,
+  MCP_TEXT_SEARCH_NOTICE,
+  MCP_TICKET_DATA_SEARCH_FILTERS,
+  MCP_TOOL_ROWS,
+  searchTicketsToolArgumentsSchema,
+  searchTicketsToolResultSchema,
+  searchTicketsWithTicketDataToolArgumentsSchema,
+} from '@tasuke/contracts';
 import type { SearchTicketsToolResult, SearchTicketsWithTicketDataToolArguments } from '@tasuke/contracts';
 import { MCP_TICKET_DATA_SCOPE } from '../../domain/mcp-oauth-clients.js';
+import { isArgumentRefusal } from '../../application/search-ticket-facts.js';
 import type { SearchTicketFacts, TicketSearchView } from '../../application/search-ticket-facts.js';
-import { MCP_TOOL_UNAVAILABLE_TEXT } from '../protocol/mcp-tool.js';
+import { MCP_TOOL_INVALID_PAGE_TEXT, MCP_TOOL_UNAVAILABLE_TEXT } from '../protocol/mcp-tool.js';
 import type { McpCallContext, McpTool, McpToolOutcome } from '../protocol/mcp-tool.js';
 import { panelLink, ticketFactsOutput } from './tool-output.js';
 
@@ -23,6 +33,8 @@ function seeAllOf(args: SearchTicketsWithTicketDataToolArguments, view: TicketSe
     ...(view.ticketData?.tagIds ?? []).map((tagId): [string, string] => ['tag', tagId]),
     ...(view.ticketData?.companyTagIds ?? []).map((tagId): [string, string] => ['companyTag', tagId]),
     ...(view.ticketData?.customFields ?? []).map((clause): [string, string] => ['field', clause]),
+    // ADR-0128 §4: the date ranges, under the names the panel address takes (the API's own).
+    ...(['createdFrom', 'createdTo', 'solvedFrom', 'solvedTo'] as const).flatMap((key): [string, string][] => (args[key] === undefined ? [] : [[key, args[key]]])),
   ];
   return panelLink(panelUrl, args.assignedToMe === true ? '/assigned' : '/inbox', query, view.productId);
 }
@@ -36,7 +48,7 @@ export function searchTicketsTool(query: Pick<SearchTicketFacts, 'execute' | 'li
     name: 'search_tickets',
     title: 'Search tickets',
     description:
-      'Lists up to 10 support tickets the signed-in agent can see in Tasuke Desk, by closed filters: product (its ticket prefix, such as IBU), status categories, assigned to me, exact ticket number, priorities, breached SLA, SLA at risk, company (its id or its exact name) and the exact contact e-mail, to find the tickets of a customer you already know; and by text: words searched in the ticket number, the working subject and the contact name and, only in the products where your organization and the product allow the conversation, in the public messages, most relevant first. Internal notes and escalations are never searched. Only when your organization and the product allow ticket data, and within one product, it also filters by exact tag names of the ticket or of its company and by custom field clauses, with the values list_ticket_fields lists. It never says whether more tickets match than the rows it returns; the link opens the full list in the panel. Each row has the product, working subject, contact name and company, status, priority, topic, assignee, SLA badge and a link to the panel, plus a link to see them all in the panel. It never returns messages, internal notes, e-mail addresses, phone numbers or attachments.',
+      `Lists the support tickets the signed-in agent can see in Tasuke Desk, a page at a time: ${MCP_TOOL_ROWS} by default and up to ${MCP_SEARCH_MAX_ROWS} with limit (up to ${MCP_TEXT_SEARCH_MAX_ROWS} with text). When nextCursor is not null there are more: call again with the same arguments and that cursor to get the next page. By closed filters: product (its ticket prefix, such as IBU), status categories, assigned to me, exact ticket number, priorities, breached SLA, SLA at risk, company (its id or its exact name), the exact contact e-mail, to find the tickets of a customer you already know, and ranges of creation and of resolution (ISO 8601 instants with their offset); and by text: words searched in the ticket number, the working subject and the contact name and, only in the products where your organization and the product allow the conversation, in the public messages, most relevant first. A search by text is approximate and its answer says so; for exact totals use filters only, or count_tickets. Internal notes and escalations are never searched. Only when your organization and the product allow ticket data, and within one product, it also filters by exact tag names of the ticket or of its company and by custom field clauses, with the values list_ticket_fields lists. Each row has the product, working subject, contact name and company, status, priority, topic, assignee, SLA badge and a link to the panel, plus a link to see them all in the panel. It never returns messages, internal notes, e-mail addresses, phone numbers or attachments.`,
     input: searchTicketsWithTicketDataToolArgumentsSchema,
     output: searchTicketsToolResultSchema,
     narrowInput: searchTicketsToolArgumentsSchema,
@@ -45,9 +57,19 @@ export function searchTicketsTool(query: Pick<SearchTicketFacts, 'execute' | 'li
     async call(args: unknown, ctx: McpCallContext): Promise<McpToolOutcome> {
       const filters = args as SearchTicketsWithTicketDataToolArguments; // parsed with `input` by the server before the call
       const searched = await query.execute({ actor: ctx.actor, client: ctx.client, scopes: ctx.scopes, filters });
-      if (searched.isErr()) return { kind: 'refused', reason: 'unavailable', text: MCP_TOOL_UNAVAILABLE_TEXT }; // the use case logged it by its name
+      if (searched.isErr()) {
+        // ADR-0128 §1-§2: a cursor or a range the query refused is the assistant's mistake; anything else the use case logged by its name.
+        return isArgumentRefusal(searched.unwrapErr())
+          ? { kind: 'refused', reason: 'invalid_arguments', text: MCP_TOOL_INVALID_PAGE_TEXT }
+          : { kind: 'refused', reason: 'unavailable', text: MCP_TOOL_UNAVAILABLE_TEXT };
+      }
       const view = searched.unwrap();
-      const result: SearchTicketsToolResult = { tickets: view.tickets.map((row) => ticketFactsOutput(row, ctx.panelUrl)), url: seeAllOf(filters, view, ctx.panelUrl) };
+      const result: SearchTicketsToolResult = {
+        tickets: view.tickets.map((row) => ticketFactsOutput(row, ctx.panelUrl)),
+        url: seeAllOf(filters, view, ctx.panelUrl),
+        nextCursor: view.nextCursor,
+        ...(filters.text === undefined ? {} : { notice: MCP_TEXT_SEARCH_NOTICE }),
+      };
       return { kind: 'ok', data: result };
     },
   };

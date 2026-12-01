@@ -57,8 +57,17 @@ export type ConfigureMcpClientsRequest = z.infer<typeof configureMcpClientsReque
  */
 export const mcpClientsConfiguredPayloadSchema = z.strictObject({ clients: mcpClientListSchema });
 
-/** ADR-0077 §2: a tool answers at most 10 rows, and a link to see them all in the panel. */
+/** ADR-0077 §2: a tool answers at most 10 rows, and a link to see them all in the panel. ADR-0128 §1: the rows of a `search_tickets` page when none are asked. */
 export const MCP_TOOL_ROWS = 10;
+/** ADR-0128 §1: the most rows of a `search_tickets` page, for Claude and Slackbot alike; with a text, the panel search's own page (`MAX_SEARCH_PAGE_SIZE`). */
+export const MCP_SEARCH_MAX_ROWS = 100;
+export const MCP_TEXT_SEARCH_MAX_ROWS = 50;
+/**
+ * ADR-0128 §2: the notice every answer of a search with a text carries. It is fixed, the same whatever was found, so it says nothing of what the agent may not see:
+ * the text engine may stop before every match, and whether it did is never told (ADR-0104 §6).
+ */
+export const MCP_TEXT_SEARCH_NOTICE =
+  'A search by text is approximate: it may not return every matching ticket, even when nextCursor is null. For exact totals, search with filters only or use count_tickets.';
 
 /** The exact number people use (`IBU-1042`, in capitals), never free text. */
 const ticketNumberSchema = z.string().regex(/^[A-Z]{2,5}-[1-9][0-9]{0,14}$/);
@@ -100,9 +109,26 @@ const searchTextSchema = z
 /** ADR-0104 §6: a text and an exact number are two different lookups; a call names one of them. */
 const textOrNumber = (args: { readonly text?: string | undefined; readonly number?: string | undefined }): boolean => args.text === undefined || args.number === undefined;
 
+/** ADR-0128 §4: an instant of a date range, as the panel list takes it: an ISO 8601 date and time with its offset. */
+const rangeInstantSchema = z.iso.datetime({ offset: true });
+
 /**
- * ADR-0077 §2: the closed filters of `search_tickets`; ADR-0104 §6: and a text (strict: an unknown key is refused). No page size and no cursor (at most
- * `MCP_TOOL_ROWS` rows and a link to the panel). The product is named by its ticket prefix (decided 2026-11-09).
+ * ADR-0128 §4: the date ranges of the list, `from` included and `to` excluded, either end alone. The list refuses an end at or before the start, which the tool
+ * answers as arguments that do not fit.
+ */
+const dateRangesShape = {
+  createdFrom: rangeInstantSchema.optional().meta({ description: 'Only tickets created at or after this instant: an ISO 8601 date and time with its offset, such as 2026-11-01T00:00:00-03:00 (a date alone is refused)' }),
+  createdTo: rangeInstantSchema.optional().meta({ description: 'Only tickets created before this instant (excluded), in the same format; after createdFrom when both are given' }),
+  solvedFrom: rangeInstantSchema.optional().meta({ description: 'Only tickets whose last entry into a solved status was at or after this instant; a ticket reopened since then is not solved' }),
+  solvedTo: rangeInstantSchema.optional().meta({ description: 'Only tickets whose last entry into a solved status was before this instant (excluded); after solvedFrom when both are given' }),
+};
+
+/** ADR-0128 §1: a page with a text holds at most `MCP_TEXT_SEARCH_MAX_ROWS` rows. */
+const textPageFits = (args: { readonly text?: string | undefined; readonly limit?: number | undefined }): boolean => args.text === undefined || args.limit === undefined || args.limit <= MCP_TEXT_SEARCH_MAX_ROWS;
+
+/**
+ * ADR-0077 §2: the closed filters of `search_tickets`; ADR-0104 §6: and a text (strict: an unknown key is refused). The product is named by its ticket prefix
+ * (decided 2026-11-09). ADR-0128 §1, §4: the size of the page (10 by default, up to 100, 50 with a text), the cursor of the next page and the date ranges.
  */
 const searchTicketsToolArgumentsShape = {
   text: searchTextSchema
@@ -127,8 +153,19 @@ const searchTicketsToolArgumentsShape = {
     .regex(/^[^\s@<>]+@[^\s@<>]+$/u)
     .optional()
     .meta({ description: "Only tickets of the customer with exactly this e-mail address (no partial match); the address is never returned" }),
+  ...dateRangesShape,
+  limit: z
+    .int()
+    .min(1)
+    .max(MCP_SEARCH_MAX_ROWS)
+    .optional()
+    .meta({ description: `How many tickets this page returns: ${MCP_TOOL_ROWS} by default, up to ${MCP_SEARCH_MAX_ROWS} (up to ${MCP_TEXT_SEARCH_MAX_ROWS} with text)` }),
+  cursor: z.string().min(1).max(200).optional().meta({ description: 'The nextCursor of the previous page, with the same other arguments, to get the next page' }),
 };
-export const searchTicketsToolArgumentsSchema = z.strictObject(searchTicketsToolArgumentsShape).refine(textOrNumber, { error: 'validation.text_with_number', path: ['text'] });
+export const searchTicketsToolArgumentsSchema = z
+  .strictObject(searchTicketsToolArgumentsShape)
+  .refine(textOrNumber, { error: 'validation.text_with_number', path: ['text'] })
+  .refine(textPageFits, { error: 'validation.text_page_size', path: ['limit'] });
 export type SearchTicketsToolArguments = z.infer<typeof searchTicketsToolArgumentsSchema>;
 
 /** ADR-0077 §2, ADR-0062 §1: the views of `list_my_escalations`: «Todas» (the default), «Asignadas a mí», «Derivé yo» and the queue of the agent's teams. */
@@ -320,14 +357,23 @@ const ticketDataFiltersShape = {
 export const searchTicketsWithTicketDataToolArgumentsSchema = z
   .strictObject({ ...searchTicketsToolArgumentsShape, ...ticketDataFiltersShape })
   .refine(textOrNumber, { error: 'validation.text_with_number', path: ['text'] })
+  .refine(textPageFits, { error: 'validation.text_page_size', path: ['limit'] })
   .refine((args) => args.product !== undefined || (args.tags === undefined && args.companyTags === undefined && args.fields === undefined), { error: 'validation.required', path: ['product'] });
 export type SearchTicketsWithTicketDataToolArguments = z.infer<typeof searchTicketsWithTicketDataToolArgumentsSchema>;
 
 /** The arguments of `search_tickets` that only a caller with the ticket data may use: a call that names any of them needs `mcp:ticket-data` (ADR-0104 §6). */
 export const MCP_TICKET_DATA_SEARCH_FILTERS = ['tags', 'companyTags', 'fields'] as const;
 
-/** ADR-0077 §2–§3: what `search_tickets` answers: at most `MCP_TOOL_ROWS` tickets as facts and the link «ver todo en el panel» (`null` without the panel's address). */
-export const searchTicketsToolResultSchema = z.object({ tickets: z.array(ticketFactsSchema).max(MCP_TOOL_ROWS), url: z.string().nullable() });
+/**
+ * ADR-0077 §2–§3: what `search_tickets` answers: the tickets of the page as facts and the link «ver todo en el panel» (`null` without the panel's address).
+ * ADR-0128 §1-§2: up to `MCP_SEARCH_MAX_ROWS` of them, where the next page begins (`null` on the last one) and, only with a text, the fixed notice.
+ */
+export const searchTicketsToolResultSchema = z.object({
+  tickets: z.array(ticketFactsSchema).max(MCP_SEARCH_MAX_ROWS),
+  url: z.string().nullable(),
+  nextCursor: z.string().nullable(),
+  notice: z.literal(MCP_TEXT_SEARCH_NOTICE).optional(),
+});
 export type SearchTicketsToolResult = z.infer<typeof searchTicketsToolResultSchema>;
 
 /** ADR-0077 §2–§3: what `list_my_escalations` answers: at most `MCP_TOOL_ROWS` escalations as facts and the link «ver todo en el panel». */

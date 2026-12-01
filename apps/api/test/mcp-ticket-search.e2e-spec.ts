@@ -1,4 +1,4 @@
-import { searchTicketsToolResultSchema } from '@tasuke/contracts';
+import { MCP_TEXT_SEARCH_NOTICE, searchTicketsToolResultSchema } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import { ConfigureMcpClients } from '../src/installation/application/mcp-clients.js';
 import type { McpToolServer } from '../src/mcp/infrastructure/protocol/mcp-server.js';
@@ -78,15 +78,17 @@ describe('search_tickets with a text through the app (ADR-0104 §6)', () => {
     expect(await numbers(IN_PUBLIC, ['mcp:tickets', 'mcp:conversation'])).toEqual([ticket.number]);
   });
 
-  it('answers rows and the panel link only, never a sign of more matches, and logs no word of the text', async () => {
+  // ADR-0128 §2: the next page of the matches inside the scope and the fixed notice; never whether the engine stopped at its cap (ADR-0104 §6).
+  it('answers rows, the panel link, the next cursor and the fixed notice only, never whether the engine stopped, and logs no word of the text', async () => {
     await seed();
     await turnOn({ conversation: true }, { conversation: true });
     logs.start();
     logs.expectLive();
     const result = await call({ text: `${IN_PUBLIC} ${IN_SUBJECT}` });
-    expect(Object.keys(result.structuredContent as object).sort()).toEqual(['tickets', 'url']);
-    expect(searchTicketsToolResultSchema.parse(result.structuredContent).url).toBe('https://desk.example.com/inbox');
-    expect(JSON.stringify(result)).not.toMatch(/truncat|degraded|cursor/iu);
+    expect(Object.keys(result.structuredContent as object).sort()).toEqual(['nextCursor', 'notice', 'tickets', 'url']);
+    const parsed = searchTicketsToolResultSchema.parse(result.structuredContent);
+    expect([parsed.url, parsed.nextCursor, parsed.notice]).toEqual(['https://desk.example.com/inbox', null, MCP_TEXT_SEARCH_NOTICE]);
+    expect(JSON.stringify(result)).not.toMatch(/truncat|degraded/iu);
     logs.expectCaptured(); // the tool call and the search are logged: by their facts only
     expect(logs.lines.join('\n')).not.toMatch(new RegExp(`${IN_PUBLIC}|${IN_SUBJECT}`, 'u'));
   });

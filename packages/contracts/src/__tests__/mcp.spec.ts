@@ -31,6 +31,9 @@ import {
   MCP_TEXT_CONTINUES_SUFFIX,
   MCP_TICKET_DATA_FIELDS,
   MCP_TICKET_DATA_TAGS,
+  MCP_SEARCH_MAX_ROWS,
+  MCP_TEXT_SEARCH_MAX_ROWS,
+  MCP_TEXT_SEARCH_NOTICE,
   MCP_TOOL_ROWS,
   mcpClientsSchema,
   searchTicketsToolArgumentsSchema,
@@ -127,8 +130,13 @@ describe('the search_tickets tool arguments (ADR-0077 §2): closed filters', () 
     ['a priority twice', { priorities: ['LOW', 'LOW'] }],
     ['a number in lower case', { number: 'ibu-1042' }],
     ['a flag as text', { breached: 'true' }],
-    ['a page size', { limit: 50 }],
-    ['a cursor', { cursor: 'abc' }],
+    ['an empty page', { limit: 0 }],
+    ['a page over 100 rows', { limit: 101 }],
+    ['a page size as text', { limit: '50' }],
+    ['a page over 50 rows with a text', { text: 'factura', limit: 51 }],
+    ['an empty cursor', { cursor: '' }],
+    ['a date without a time', { createdFrom: '2026-11-01' }],
+    ['a time without its offset', { solvedTo: '2026-11-01T00:00:00' }],
     ['an empty company', { company: '   ' }],
     ['a company name longer than any company', { company: 'a'.repeat(201) }],
     ['an e-mail without an at sign', { contactEmail: 'jane.example.com' }],
@@ -136,6 +144,15 @@ describe('the search_tickets tool arguments (ADR-0077 §2): closed filters', () 
     ['an e-mail longer than any address', { contactEmail: `${'a'.repeat(250)}@example.com` }],
   ])('refuses %s', (_, args) => {
     expect(searchTicketsToolArgumentsSchema.safeParse(args).success).toBe(false);
+  });
+
+  // ADR-0128 §1, §4: the page (10 by default, up to 100, 50 with a text), the cursor of the next one and the date ranges, ISO instants with their offset.
+  it('takes the size of a page, a cursor and the date ranges', () => {
+    const args = { limit: 100, cursor: 'abc', createdFrom: '2026-11-01T00:00:00-03:00', createdTo: '2026-12-01T03:00:00Z', solvedFrom: '2026-11-15T03:00:00.000Z', solvedTo: '2026-11-20T03:00:00Z' };
+    expect(searchTicketsToolArgumentsSchema.parse(args)).toEqual(args);
+    expect(searchTicketsToolArgumentsSchema.parse({ text: 'factura', limit: 50 })).toEqual({ text: 'factura', limit: 50 });
+    expect(searchTicketsWithTicketDataToolArgumentsSchema.safeParse({ text: 'factura', limit: 51 }).success).toBe(false);
+    expect([MCP_TOOL_ROWS, MCP_SEARCH_MAX_ROWS, MCP_TEXT_SEARCH_MAX_ROWS]).toEqual([10, 100, 50]);
   });
 
   // ADR-0104 §6: words to search, with the length of the panel's search (ADR-0082 §5), never with an exact number (its own lookup).
@@ -161,11 +178,14 @@ describe('the search_tickets tool arguments (ADR-0077 §2): closed filters', () 
     topic: null, assignee: null, sla: null, url: null,
   };
 
-  it('answers at most the rows of the ADR, as facts: anything else is stripped', () => {
-    const parsed = searchTicketsToolResultSchema.parse({ tickets: [{ ...row, email: 'jane@example.com', excerpt: 'secret' }], url: null });
-    expect(parsed).toEqual({ tickets: [row], url: null });
-    expect(MCP_TOOL_ROWS).toBe(10);
-    expect(searchTicketsToolResultSchema.safeParse({ tickets: Array.from({ length: MCP_TOOL_ROWS + 1 }, () => row), url: null }).success).toBe(false);
+  // ADR-0128 §1-§2: up to 100 rows, where the next page begins, and only the fixed notice of a text search: anything else is stripped.
+  it('answers at most the rows of a page, as facts, the next cursor and only the fixed notice: anything else is stripped', () => {
+    const parsed = searchTicketsToolResultSchema.parse({ tickets: [{ ...row, email: 'jane@example.com', excerpt: 'secret' }], url: null, nextCursor: 'next', truncated: true });
+    expect(parsed).toEqual({ tickets: [row], url: null, nextCursor: 'next' });
+    expect(searchTicketsToolResultSchema.parse({ tickets: [], url: null, nextCursor: null, notice: MCP_TEXT_SEARCH_NOTICE }).notice).toBe(MCP_TEXT_SEARCH_NOTICE);
+    expect(searchTicketsToolResultSchema.safeParse({ tickets: [], url: null, nextCursor: null, notice: 'there are 300 more' }).success).toBe(false);
+    expect(searchTicketsToolResultSchema.safeParse({ tickets: Array.from({ length: MCP_SEARCH_MAX_ROWS }, () => row), url: null, nextCursor: null }).success).toBe(true);
+    expect(searchTicketsToolResultSchema.safeParse({ tickets: Array.from({ length: MCP_SEARCH_MAX_ROWS + 1 }, () => row), url: null, nextCursor: null }).success).toBe(false);
   });
 });
 

@@ -22,10 +22,16 @@ export interface McpCallContext {
  * Why a tool answered no data: a closed reason for the log and a fixed text for the assistant, never built from what the call carried. `not_found` is a
  * denial that answers like nothing; `unavailable` is a query the tool could not run, logged by the use case under its own event.
  */
-export type McpToolRefusalReason = 'not_found' | 'unavailable';
+export type McpToolRefusalReason = 'not_found' | 'unavailable' | 'invalid_arguments';
 
 /** The text of `unavailable`: it names no argument, error, team or product, so nothing reaches the assistant but that it may try again. */
 export const MCP_TOOL_UNAVAILABLE_TEXT = 'The tool could not answer this time. Try again later.';
+
+/**
+ * ADR-0128 §1-§2: the text of `invalid_arguments` for a page: arguments the schema let through that the query refused (a cursor of another search, a range that ends
+ * at or before its start). Fixed: it repeats no value the call carried.
+ */
+export const MCP_TOOL_INVALID_PAGE_TEXT = 'The cursor or a date range does not fit this search. Search again without the cursor, and check that each range ends after it starts.';
 
 export type McpToolOutcome =
   | { readonly kind: 'ok'; readonly data: Record<string, unknown> }

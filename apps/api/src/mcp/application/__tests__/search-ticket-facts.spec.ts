@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { InMemoryTicketFactsReader } from '../../../../test/in-memory/in-memory-ticket-facts.reader.js';
-import { expectOk } from '../../../../test/support/result.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { Err, None, Ok, Some } from '../../../shared/kernel/result.js';
@@ -140,6 +140,35 @@ describe('SearchTicketFacts', () => {
     ]);
   });
 
+  // ADR-0128 §1-§2, §4: the size of the page, the cursor of the list and the date ranges go to the list as asked; the next page is the list's own cursor.
+  it('asks the list for the page size, the cursor and the date ranges, and answers where the next page begins', async () => {
+    page = Ok({ items: [itemOf(1), itemOf(2)], nextCursor: 'after-2' });
+    const ranges = { createdFrom: '2026-11-01T03:00:00Z', createdTo: '2026-12-01T03:00:00Z', solvedFrom: '2026-11-15T03:00:00Z', solvedTo: '2026-11-20T03:00:00Z' };
+
+    const view = await search({ actor: agent, client: CLIENT, filters: { limit: 2, cursor: 'after-0', ...ranges } });
+
+    expect(asked).toEqual([{ actor: agent, sort: 'triage', limit: 2, cursor: 'after-0', ...ranges }]);
+    expect(view.nextCursor).toBe('after-2');
+    expect(view.tickets.map((ticket) => ticket.number)).toEqual(['BIL-1', 'BIL-2']);
+  });
+
+  it('answers no next page on the last one, and 10 rows when no size is asked', async () => {
+    const view = await search({ actor: agent, client: CLIENT, filters: {} });
+
+    expect(asked[0]?.limit).toBe(10);
+    expect(view.nextCursor).toBeNull();
+  });
+
+  // A cursor of another search or a range that ends before it starts is the assistant's mistake, not a failure: refused as such, and not logged as one.
+  it.each(['cursor', 'createdTo', 'solvedTo'] as const)('refuses a %s the list refuses as an argument error, logging nothing', async (field) => {
+    page = Err(new InvalidTicketQueryError(field));
+
+    const refused = expectErr(await query.execute({ actor: agent, client: CLIENT, filters: { cursor: 'stale' } }), InvalidTicketQueryError);
+
+    expect(refused.field).toBe(field);
+    expect([...logger.errors, ...logger.warnings]).toEqual([]);
+  });
+
   it('asks without filters for no filters, and treats false flags as no filter', async () => {
     await search({ actor: agent, client: CLIENT, filters: { assignedToMe: false, breached: false, slaAtRisk: false } });
 
@@ -151,6 +180,7 @@ describe('SearchTicketFacts', () => {
 
     expect(view).toEqual({
       productId: null,
+      nextCursor: null,
       tickets: [1, 2].map((n) => ({
         ticketId: ticketId(n),
         productId: PRODUCT,
@@ -190,7 +220,7 @@ describe('SearchTicketFacts', () => {
     page = Ok({ items: [], nextCursor: null });
     const empty = await search({ actor: agent, client: CLIENT, filters: { product: 'BIL' } });
 
-    expect(unknown).toEqual({ productId: null, tickets: [] });
+    expect(unknown).toEqual({ productId: null, tickets: [], nextCursor: null });
     expect(empty.tickets).toEqual(unknown.tickets);
     expect(asked).toHaveLength(1);
   });
@@ -204,14 +234,14 @@ describe('SearchTicketFacts', () => {
   });
 
   it('answers nothing to anyone but an agent, before reading anything', async () => {
-    expect(await search({ actor: customer, client: CLIENT, filters: {} })).toEqual({ productId: null, tickets: [] });
+    expect(await search({ actor: customer, client: CLIENT, filters: {} })).toEqual({ productId: null, tickets: [], nextCursor: null });
     expect(asked).toEqual([]);
   });
 
   it('answers nothing when the list refuses the actor, and logs nothing', async () => {
     page = Err(new TicketListNotAllowedError());
 
-    expect(await search({ actor: agent, client: CLIENT, filters: {} })).toEqual({ productId: null, tickets: [] });
+    expect(await search({ actor: agent, client: CLIENT, filters: {} })).toEqual({ productId: null, tickets: [], nextCursor: null });
     expect(logger.errors).toEqual([]);
   });
 
@@ -238,7 +268,7 @@ describe('SearchTicketFacts', () => {
       const unknownCompany = await search({ actor: agent, client: CLIENT, filters: { product: 'BIL', company: 'Nobody Ltd', contactEmail: EMAIL } });
       const unknownEmail = await search({ actor: agent, client: CLIENT, filters: { product: 'BIL', company: 'Acme SpA', contactEmail: 'nobody@acme.example.com' } });
 
-      expect(known).toEqual({ productId: PRODUCT, tickets: [] });
+      expect(known).toEqual({ productId: PRODUCT, tickets: [], nextCursor: null });
       expect([unknownCompany, unknownEmail]).toEqual([known, known]);
       expect(asked).toEqual([]);
     });
@@ -269,6 +299,12 @@ describe('SearchTicketFacts', () => {
         { actor: agent, text: 'factura', limit: 10, productId: PRODUCT, statusCategories: ['OPEN'], assignees: ['me'], priorities: ['URGENT'], breached: true, slaAtRisk: true, restriction: publicIn([PRODUCT]) },
       ]);
       expect(asked).toEqual([]);
+    });
+
+    it('asks the search for the page size and the cursor it answered before', async () => {
+      await search({ actor: agent, client: CLIENT, filters: { text: 'factura', limit: 50, cursor: 'offset-50', createdFrom: '2026-11-01T03:00:00Z' } });
+
+      expect(searched[0]).toMatchObject({ text: 'factura', limit: 50, cursor: 'offset-50', createdFrom: '2026-11-01T03:00:00Z' });
     });
 
     it('matches public messages only in the products where the client and the product allow the conversation, of the products searched', async () => {
@@ -305,19 +341,27 @@ describe('SearchTicketFacts', () => {
       expect(searched).toEqual([{ actor: agent, text: 'factura', limit: 10, productId: PRODUCT, tagIds: [TAG_VIP], restriction: publicIn([]) }]);
     });
 
-    it('never says there are more matches: a truncated answer with more pages is its rows and nothing else', async () => {
+    // ADR-0128 §2, ADR-0104 §6: the next page of the matches inside the agent's scope, never whether the engine stopped at its cap before the scope (`truncated`).
+    it('answers the next page of the matches, never that the engine was truncated or degraded', async () => {
       found = Ok({ items: [itemOf(1)], nextCursor: 'next', degraded: true, truncated: true });
 
       const view = await search({ actor: agent, client: CLIENT, filters: { text: 'factura' } });
 
-      expect(Object.keys(view).sort()).toEqual(['productId', 'tickets']);
+      expect(Object.keys(view).sort()).toEqual(['nextCursor', 'productId', 'tickets']);
+      expect(view.nextCursor).toBe('next');
       expect(view.tickets.map((ticket) => ticket.number)).toEqual(['BIL-1']);
-      expect(JSON.stringify(view)).not.toMatch(/truncat|degraded|cursor|next/i);
+      expect(JSON.stringify(view)).not.toMatch(/truncat|degraded/i);
+    });
+
+    it('answers no next page when the search has none, whatever the engine says of its cap', async () => {
+      found = Ok({ items: [itemOf(1)], degraded: false, truncated: true });
+
+      expect((await search({ actor: agent, client: CLIENT, filters: { text: 'factura' } })).nextCursor).toBeNull();
     });
 
     it('answers nothing when the search refuses the actor; a failure is logged by its name only, never with the text', async () => {
       found = Err(new TicketListNotAllowedError());
-      expect(await search({ actor: agent, client: CLIENT, filters: { text: 'CANARY factura' } })).toEqual({ productId: null, tickets: [] });
+      expect(await search({ actor: agent, client: CLIENT, filters: { text: 'CANARY factura' } })).toEqual({ productId: null, tickets: [], nextCursor: null });
 
       found = Err(new InvalidTicketQueryError('limit'));
       const failed = await query.execute({ actor: agent, client: CLIENT, filters: { text: 'CANARY factura' } });
@@ -404,7 +448,7 @@ describe('SearchTicketFacts', () => {
     ])('answers like a search with no matches, without asking the list, for %s', async (_, filters) => {
       const view = await search({ actor: agent, client: CLIENT, scopes: SCOPES, filters: { product: 'BIL', ...filters } });
 
-      expect(view).toEqual({ tickets: [], productId: null });
+      expect(view).toEqual({ tickets: [], productId: null, nextCursor: null });
       expect(asked).toEqual([]);
     });
 
@@ -416,14 +460,14 @@ describe('SearchTicketFacts', () => {
 
       const view = await search({ actor: agent, client: CLIENT, scopes, filters: { product: 'BIL', tags: ['VIP'] } });
 
-      expect(view).toEqual({ tickets: [], productId: null });
+      expect(view).toEqual({ tickets: [], productId: null, nextCursor: null });
       expect(catalogsAsked).toEqual([]);
       expect(asked).toEqual([]);
     });
 
     it('answers like a search with no matches for a filter without the product, and for a product the agent has no role in', async () => {
-      expect(await search({ actor: agent, client: CLIENT, scopes: SCOPES, filters: { tags: ['VIP'] } })).toEqual({ tickets: [], productId: null });
-      expect(await search({ actor: agent, client: CLIENT, scopes: SCOPES, filters: { product: 'OTH', tags: ['VIP'] } })).toEqual({ tickets: [], productId: null });
+      expect(await search({ actor: agent, client: CLIENT, scopes: SCOPES, filters: { tags: ['VIP'] } })).toEqual({ tickets: [], productId: null, nextCursor: null });
+      expect(await search({ actor: agent, client: CLIENT, scopes: SCOPES, filters: { product: 'OTH', tags: ['VIP'] } })).toEqual({ tickets: [], productId: null, nextCursor: null });
       expect(kindsAsked).toEqual([]);
       expect(asked).toEqual([]);
     });
@@ -433,7 +477,7 @@ describe('SearchTicketFacts', () => {
 
       const view = await search({ actor: agent, client: CLIENT, scopes: SCOPES, filters: { product: 'BIL', fields: [{ key: 'due', op: 'gte', value: 'yesterday' }] } });
 
-      expect(view).toEqual({ tickets: [], productId: null });
+      expect(view).toEqual({ tickets: [], productId: null, nextCursor: null });
       expect(logger.errors).toEqual([]);
     });
 

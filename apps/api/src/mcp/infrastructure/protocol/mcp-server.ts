@@ -48,7 +48,7 @@ export interface McpToolServerDeps {
   readonly version: string;
 }
 
-type Outcome = 'ok' | McpToolRefusalReason | 'invalid_arguments' | 'error';
+type Outcome = 'ok' | McpToolRefusalReason | 'error';
 
 class ToolFault extends Error {
   constructor(readonly errorName: string) {
