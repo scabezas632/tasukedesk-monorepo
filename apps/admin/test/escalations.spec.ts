@@ -204,8 +204,8 @@ test.describe('the escalations', () => {
     });
   });
 
-  // ADR-0062 §5: «Mis derivaciones» opens on every ticket of the help desk; «Derivé yo» follows what the agent escalated until it closes.
-  test('«Mis derivaciones» opens on every ticket, and «Derivé yo» shows the closed escalations with when they closed', async ({ page }) => {
+  // ADR-0062 §5, ADR-0129 §2: «Mis derivaciones» opens on every ticket of the help desk in every state; «Derivé yo» follows what the agent escalated until it closes.
+  test('«Mis derivaciones» opens on every ticket in every state, and «Cerradas» shows the closed escalations with when they closed', async ({ page }) => {
     const world = await seedWorkspace();
     const tomas = await specialistOf(world);
     const asTomas = await agentClient(tomas.subject, tomas.email);
@@ -222,22 +222,23 @@ test.describe('the escalations', () => {
     await asTomas.escalationsResolve(toResolve, { resolution: 'Corregido' });
     await asTomas.escalationsReturn(toReturn, { reason: 'No es de Tecnología' });
     const rows = page.locator('[data-part="my-escalations"] tbody tr');
-    const scope = page.getByLabel(message('escalations.mine.scope'));
-    const state = page.getByLabel(message('escalations.mine.state'));
+    // `exact`: the layout toggle is the group «Vista de las derivaciones».
+    const scope = page.getByLabel(message('escalations.mine.scope'), { exact: true });
+    const state = page.getByLabel(message('escalations.mine.state'), { exact: true });
 
-    await test.step('the page opens on «Todas», with the open escalation only and no state to choose', async () => {
+    await test.step('the page opens on «Todas» and «Todos»: every escalation, the open one first', async () => {
       await signIn(page, world.agent);
       await page.goto('/my-escalations?scope=team'); // an old address falls back to the default
       await expect(scope).toHaveValue('all');
-      await expect(state).toHaveCount(0);
-      await expect(rows).toHaveCount(1);
+      await expect(state).toHaveValue('');
+      await expect(rows).toHaveCount(3);
       await expect(rows.first()).toContainText(open.number);
     });
 
-    await test.step('«Derivé yo» chooses between open and closed, and the address keeps both', async () => {
+    await test.step('«Derivé yo» keeps every state, «Cerradas» only the closed ones, and the address keeps both', async () => {
       await scope.selectOption('opened');
       await expect(page).toHaveURL(/\/my-escalations\?scope=opened$/);
-      await expect(rows).toHaveCount(1);
+      await expect(rows).toHaveCount(3);
       await state.selectOption('closed');
       await expect(page).toHaveURL(/\/my-escalations\?scope=opened&state=closed$/);
       await expect(page.getByRole('columnheader', { name: message('escalations.mine.columns.closed') })).toBeVisible();
