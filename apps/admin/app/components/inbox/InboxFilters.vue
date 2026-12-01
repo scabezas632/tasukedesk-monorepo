@@ -12,6 +12,8 @@ import UiIcon from '../ui/UiIcon.vue';
 import UiMultiSelect from '../ui/UiMultiSelect.vue';
 import SortSelect from './SortSelect.vue';
 import CustomFieldFilter from './CustomFieldFilter.vue';
+import DateRangeFilter from './DateRangeFilter.vue';
+import { formatDate } from '../../utils/format';
 
 /**
  * The filter bar, as one compact row: the exact number, a multi-select (checkboxes) for each of status, assignee, priority, topic, team, ticket tag and company tag (ADR-0091 §4, shown
@@ -46,7 +48,7 @@ const props = withDefaults(defineProps<{
   customFields?: readonly CustomField[];
 }>(), { tags: () => [], customerName: undefined, withSort: false, searchText: undefined, customFields: () => [] });
 const emit = defineEmits<{ 'update:filters': [filters: Filters]; search: [text: string | undefined] }>();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const open = ref(false);
 const typed = ref(props.filters.number ?? props.searchText ?? '');
@@ -56,7 +58,10 @@ watch([() => props.filters.number, () => props.searchText], ([number, text]) => 
 
 /** The filters that take several values, and the single ones. */
 type ListKey = 'statuses' | 'assignees' | 'priorities' | 'sources' | 'topicIds' | 'teamIds' | 'tagIds' | 'companyTagIds';
-type Key = ListKey | 'number' | 'contactId' | 'breached' | 'text' | 'customField';
+type Key = ListKey | 'number' | 'contactId' | 'breached' | 'text' | 'customField' | RangeName;
+/** ADR-0128 §4: the two date ranges and the keys of their ends in the filters. */
+type RangeName = 'created' | 'solved';
+const RANGE_ENDS = { created: ['createdFrom', 'createdTo'], solved: ['solvedFrom', 'solvedTo'] } as const;
 const showAssignee = computed(() => props.view !== 'assigned' && props.view !== 'unassigned');
 /** No clock runs on a discarded ticket, so the discarded list does not offer «Vencidos». */
 const showBreached = computed(() => props.view !== 'discarded');
@@ -120,11 +125,24 @@ const chips = computed(() => {
   each('companyTagIds', f.companyTagIds, t('inbox.filters.companyTag'), tagName);
   if (f.contactId !== undefined) list.push({ key: 'contactId', text: `${t('inbox.filters.customer')}: ${props.customerName ?? t('inbox.filters.thisCustomer')}` });
   if (f.breached === true && showBreached.value) list.push({ key: 'breached', text: t('inbox.filters.breachedChip') });
+  for (const name of ['created', 'solved'] as const) {
+    const words = rangeWords(f[RANGE_ENDS[name][0]], f[RANGE_ENDS[name][1]]);
+    if (words !== undefined) list.push({ key: name, text: `${t(`inbox.filters.${name}`)}: ${words}` });
+  }
   for (const clause of f.customFields ?? []) {
     list.push({ key: 'customField', value: clauseText(clause), text: clauseChipText(clause, props.customFields.find((field) => field.id === clause.fieldId), fieldWords.value) });
   }
   return list;
 });
+
+/** ADR-0128 §4: a range as the days it covers, the last one included: «1 nov 2026 – 30 nov 2026», «desde …», «hasta …». */
+function rangeWords(from: string | undefined, to: string | undefined): string | undefined {
+  const start = from === undefined ? undefined : formatDate(from, locale.value);
+  const end = to === undefined ? undefined : formatDate(new Date(Date.parse(to) - 1).toISOString(), locale.value);
+  if (start !== undefined && end !== undefined) return t('inbox.filters.rangeBetween', { from: start, to: end });
+  if (start !== undefined) return t('inbox.filters.rangeSince', { date: start });
+  return end === undefined ? undefined : t('inbox.filters.rangeUntil', { date: end });
+}
 
 /** ADR-0042: some chosen topic has subtopics the filter can bring in. */
 const hasSubtopics = (topicIds: readonly string[] | undefined): boolean => (topicIds ?? []).some((id) => topicOf(id)?.hasChildren === true);
@@ -146,6 +164,7 @@ function withValues(key: ListKey, values: readonly string[]): Filters {
 }
 
 function without(key: Exclude<Key, 'text'>, value?: string): Filters {
+  if (key === 'created' || key === 'solved') return withRange(key, {});
   if (key === 'customField') {
     const clauses = (props.filters.customFields ?? []).filter((clause) => clauseText(clause) !== value);
     const next: Record<string, unknown> = { ...props.filters, customFields: clauses };
@@ -162,6 +181,16 @@ function setSubtopics(on: boolean): void {
   delete next['topicScope'];
   emit('update:filters', (on ? { ...next, topicScope: 'subtree' } : next) as unknown as Filters);
 }
+
+/** ADR-0128 §4: the filters with the ends of a range replaced; an end left out is off. */
+function withRange(name: RangeName, range: { from?: string; to?: string }): Filters {
+  const [fromKey, toKey] = RANGE_ENDS[name];
+  const next: Record<string, unknown> = { ...props.filters };
+  delete next[fromKey];
+  delete next[toKey];
+  return { ...next, ...(range.from === undefined ? {} : { [fromKey]: range.from }), ...(range.to === undefined ? {} : { [toKey]: range.to }) } as unknown as Filters;
+}
+const setRange = (name: RangeName, range: { from?: string; to?: string }): void => emit('update:filters', withRange(name, range));
 
 /** «Vencidos» on or off; the sort stays what it is (the API orders the page). */
 const setBreached = (on: boolean): void => emit('update:filters', on ? { ...props.filters, breached: true } : without('breached'));
@@ -362,6 +391,20 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
           :options="columnChoices"
           :max="MAX_FILTER_VALUES"
           @update:model-value="setColumns"
+        />
+        <DateRangeFilter
+          name="created"
+          :label="t('inbox.filters.created')"
+          :from="filters.createdFrom"
+          :to="filters.createdTo"
+          @update:range="setRange('created', $event)"
+        />
+        <DateRangeFilter
+          name="solved"
+          :label="t('inbox.filters.solved')"
+          :from="filters.solvedFrom"
+          :to="filters.solvedTo"
+          @update:range="setRange('solved', $event)"
         />
         <div
           v-if="showBreached"

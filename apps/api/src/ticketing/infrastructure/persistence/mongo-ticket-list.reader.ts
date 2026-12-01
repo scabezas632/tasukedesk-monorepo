@@ -55,6 +55,10 @@ export function visibleBy(scope: TicketVisibilityScope): Clause | undefined {
  * cursor in the order of the list. A cursor whose id is not an id answers nothing, like a filter that is not one: the use case only hands over a cursor
  * it decoded, and the reader does not depend on that.
  */
+/** ADR-0128 §4: `[from, to)` as a condition on a date, `undefined` without either end. */
+const rangeOf = (from: Date | undefined, to: Date | undefined): { $gte?: Date; $lt?: Date } | undefined =>
+  from === undefined && to === undefined ? undefined : { ...(from === undefined ? {} : { $gte: from }), ...(to === undefined ? {} : { $lt: to }) };
+
 export function ticketListFilter(criteria: Omit<TicketListCriteria, 'limit'> & { readonly limit?: number }): Clause | undefined {
   const visibleClause = visibleBy(criteria.scope);
   if (visibleClause === undefined) return undefined;
@@ -132,6 +136,11 @@ export function ticketListFilter(criteria: Omit<TicketListCriteria, 'limit'> & {
   if (criteria.breachedAsOf !== undefined) clauses.push({ slaBreachAt: { $type: 'date', $lte: criteria.breachedAsOf } });
   // ADR-0074 §1, «SLA at risk» (`isSlaAtRiskAsOf`): breached by now, or a running clock whose at-risk notice was handled in its stretch, while the SLA is on.
   if (criteria.slaAtRiskAsOf !== undefined) clauses.push({ $or: [{ slaBreachAt: { $type: 'date', $lte: criteria.slaAtRiskAsOf } }, atRiskClock('firstResponse', 'FIRST_RESPONSE'), atRiskClock('resolution', 'RESOLUTION')] });
+  // ADR-0128 §4: half-open ranges. `solvedAt` is `null` while a ticket is not solved, and a range on a date never matches `null`.
+  const createdAt = rangeOf(criteria.createdFrom, criteria.createdTo);
+  if (createdAt !== undefined) clauses.push({ createdAt });
+  const solvedAt = rangeOf(criteria.solvedFrom, criteria.solvedTo);
+  if (solvedAt !== undefined) clauses.push({ solvedAt: { $type: 'date', ...solvedAt } });
   if (criteria.assignees !== undefined) {
     // Agents and nobody, mixed: `null` is one more value of the `$in`, which matches a ticket without an assignee as `assigneeId: null` does.
     const agents = binariesOf(criteria.assignees.flatMap((assignee) => (assignee === 'UNASSIGNED' ? [] : [assignee.agentId])));

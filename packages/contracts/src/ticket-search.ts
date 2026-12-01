@@ -43,6 +43,10 @@ export const searchTicketsRequestSchema = z
     discarded: z.boolean().optional(),
     breached: z.boolean().optional(),
     slaAtRisk: z.boolean().optional(),
+    createdFrom: list.createdFrom, // ADR-0128 §4
+    createdTo: list.createdTo,
+    solvedFrom: list.solvedFrom,
+    solvedTo: list.solvedTo,
     syncRole: list.syncRole,
     customField: list.customField, // ADR-0118 §10: the same clauses as the list, as an array
     customFieldColumn: list.customFieldColumn,

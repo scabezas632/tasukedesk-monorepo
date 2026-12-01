@@ -56,6 +56,13 @@ type MessagePath = z.infer<typeof messagePath>;
 const iso = (date: Date): string => date.toISOString();
 
 const isoOrNull = (date: Date | null): string | null => (date === null ? null : iso(date));
+/** ADR-0128 §4: the date ranges of the list, the search and the board counts, as sent (the use case reads the instants and refuses an end before the start). */
+const rangesOf = (from: { readonly createdFrom?: string | undefined; readonly createdTo?: string | undefined; readonly solvedFrom?: string | undefined; readonly solvedTo?: string | undefined }) => ({
+  ...(from.createdFrom === undefined ? {} : { createdFrom: from.createdFrom }),
+  ...(from.createdTo === undefined ? {} : { createdTo: from.createdTo }),
+  ...(from.solvedFrom === undefined ? {} : { solvedFrom: from.solvedFrom }),
+  ...(from.solvedTo === undefined ? {} : { solvedTo: from.solvedTo }),
+});
 const slaClockToWire = (clock: SlaClockView) => ({ ...clock, dueAt: isoOrNull(clock.dueAt), breachedAt: isoOrNull(clock.breachedAt), metAt: isoOrNull(clock.metAt) });
 /** ADR-0058 §4: the SLA of a row or of the detail, with its instants as ISO text; absent stays absent. */
 const slaToWire = (sla: TicketSlaView | undefined) => (sla === undefined ? {} : { sla: { firstResponse: slaClockToWire(sla.firstResponse), resolution: slaClockToWire(sla.resolution) } });
@@ -237,6 +244,7 @@ export class TicketsController {
         ...(query.contactId === undefined ? {} : { contactId: query.contactId }),
         ...(query.discarded === undefined ? {} : { discarded: query.discarded === 'true' }),
         ...(query.breached === undefined ? {} : { breached: query.breached === 'true' }),
+        ...rangesOf(query),
         ...(query.slaAtRisk === undefined ? {} : { slaAtRisk: query.slaAtRisk === 'true' }),
         ...(query.syncRole === undefined ? {} : { syncRole: query.syncRole }),
         ...(query.customField === undefined ? {} : { customFields: query.customField }), // ADR-0118 §10: checked against the product's catalog
@@ -279,6 +287,7 @@ export class TicketsController {
         ...(body.contactId === undefined ? {} : { contactId: body.contactId }),
         ...(body.discarded === undefined ? {} : { discarded: body.discarded }),
         ...(body.breached === undefined ? {} : { breached: body.breached }),
+        ...rangesOf(body),
         ...(body.slaAtRisk === undefined ? {} : { slaAtRisk: body.slaAtRisk }),
         ...(body.syncRole === undefined ? {} : { syncRole: body.syncRole }),
         ...(body.customField === undefined ? {} : { customFields: body.customField }), // ADR-0118 §10
@@ -326,6 +335,7 @@ export class TicketsController {
         ...(query.contactId === undefined ? {} : { contactId: query.contactId }),
         ...(query.discarded === undefined ? {} : { discarded: query.discarded === 'true' }),
         ...(query.breached === undefined ? {} : { breached: query.breached === 'true' }),
+        ...rangesOf(query),
         ...(query.slaAtRisk === undefined ? {} : { slaAtRisk: query.slaAtRisk === 'true' }),
         ...(query.syncRole === undefined ? {} : { syncRole: query.syncRole }),
         ...(query.customField === undefined ? {} : { customFields: query.customField }), // ADR-0118 §10

@@ -78,6 +78,9 @@ const customerRowOf = (snapshot: TicketSnapshot & { state: { type: 'PRODUCT' } }
  * tickets are rows at all (nothing is built and then dropped), the order is `(createdAt, id)` newest first and a value that is not an id
  * as a filter answers nothing, like the store that would throw on it.
  */
+/** ADR-0128 §4: `[from, to)`, either end alone, as the store reads it. */
+const inRange = (at: Date, from: Date | undefined, to: Date | undefined): boolean => (from === undefined || at >= from) && (to === undefined || at < to);
+
 export class InMemoryTicketListReader implements TicketListReader {
   constructor(private readonly tickets: InMemoryTicketRepository) {}
 
@@ -160,6 +163,8 @@ export class InMemoryTicketListReader implements TicketListReader {
         return breachAt !== null && breachAt <= criteria.breachedAsOf;
       })
       .filter((s) => criteria.slaAtRiskAsOf === undefined || isSlaAtRiskAsOf(s.sla ?? null, criteria.slaAtRiskAsOf))
+      .filter((s) => inRange(new Date(s.createdAt), criteria.createdFrom, criteria.createdTo))
+      .filter((s) => (criteria.solvedFrom === undefined && criteria.solvedTo === undefined) || (s.solvedAt !== null && inRange(new Date(s.solvedAt), criteria.solvedFrom, criteria.solvedTo)))
       .filter((s) => criteria.customFields === undefined || criteria.customFields.every((filter) => matchesCustomField(s.customFields, filter)))
       .filter(afterCursor)
       .sort(order)

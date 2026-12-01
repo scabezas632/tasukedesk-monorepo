@@ -422,6 +422,10 @@ TicketSchema.index({ tenantId: 1, assigneeId: 1, slaDueKey: 1, _id: 1 });
 // «Vencidos» (ADR-0058 §4): the tickets breached by now are a range on `slaBreachAt` after the scope's equality. PARTIAL: only tickets with a clock that runs or waits are in it.
 TicketSchema.index({ tenantId: 1, productId: 1, slaBreachAt: 1 }, { partialFilterExpression: { slaBreachAt: { $type: 'date' } } });
 TicketSchema.index({ tenantId: 1, ownerTeamId: 1, slaBreachAt: 1 }, { partialFilterExpression: { slaBreachAt: { $type: 'date' } } });
+// ADR-0128 §4: «solved between» is a range on `solvedAt` after the scope's equality, as the breached tickets above. PARTIAL: only the solved tickets carry a date. A range
+// of creation needs none of its own: the indexes of the list already end in `createdAt`.
+TicketSchema.index({ tenantId: 1, productId: 1, solvedAt: 1 }, { partialFilterExpression: { solvedAt: { $type: 'date' } } });
+TicketSchema.index({ tenantId: 1, ownerTeamId: 1, solvedAt: 1 }, { partialFilterExpression: { solvedAt: { $type: 'date' } } });
 // The triage queue (ADR-0018): a ticket in triage has no product, owner team or assignee, so no index above serves it. A PARTIAL index of its own holds only
 // the tickets in PENDING_TRIAGE (a handful at any time), in the `triage` order of the inbox (URGENT first, then the oldest last activity), so a page reads in order.
 TicketSchema.index({ tenantId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 }, { partialFilterExpression: { state: 'PENDING_TRIAGE' } });

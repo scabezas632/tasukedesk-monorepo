@@ -100,6 +100,14 @@ export interface TicketListCriteria {
    * whose at-risk notice was handled in its current stretch.
    */
   readonly slaAtRiskAsOf?: Date;
+  /** ADR-0128 §4: created at or after this instant (`createdAt`; an imported ticket's is the one it had at the other help desk). */
+  readonly createdFrom?: Date;
+  /** ADR-0128 §4: created before this instant (the end is excluded). */
+  readonly createdTo?: Date;
+  /** ADR-0128 §4: entered a SOLVED-category status for the last time at or after this instant (`solvedAt`, ADR-0107 §15); a ticket not solved has none. */
+  readonly solvedFrom?: Date;
+  /** ADR-0128 §4: entered a SOLVED-category status for the last time before this instant (the end is excluded). */
+  readonly solvedTo?: Date;
   /**
    * Where the previous page ended, in the order of `sort`; the first page has none. `priorityRank` is for `priority` and `triage`; `slaDueKey` (`slaDueKeyOf`)
    * is for `triage` and `due`, which have no place to start without it.

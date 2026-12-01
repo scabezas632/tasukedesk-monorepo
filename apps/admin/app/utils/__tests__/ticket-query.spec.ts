@@ -63,6 +63,19 @@ describe('the filters of the inbox in the address', () => {
     expect(filtersFromRoute({ customer: 'jane@acme.test' })).toEqual(DEFAULT_FILTERS);
   });
 
+  // ADR-0128 §4: the ranges of creation and of resolution, ISO instants in the address under the API's names, so a link of the MCP opens the same list.
+  it('reads the date ranges from the address, drops one that is not an instant, writes them back and sends them to the list, the search and the board', () => {
+    const ranges = { createdFrom: '2026-11-01T03:00:00.000Z', createdTo: '2026-12-01T03:00:00.000Z', solvedFrom: '2026-11-15T03:00:00Z' };
+    expect(filtersFromRoute(ranges)).toEqual({ ...DEFAULT_FILTERS, ...ranges });
+    expect(filtersFromRoute({ createdFrom: '2026-11-01', solvedTo: 'soon', createdTo: '2026-12-01T00:00:00-03:00' })).toEqual({ ...DEFAULT_FILTERS, createdTo: '2026-12-01T00:00:00-03:00' });
+    expect(filtersToRoute({ ...DEFAULT_FILTERS, ...ranges })).toEqual(ranges);
+    expect(hasFilters({ ...DEFAULT_FILTERS, solvedTo: '2026-12-01T03:00:00Z' })).toBe(true);
+    expect(listParams('inbox', { ...DEFAULT_FILTERS, ...ranges }, ID)).toMatchObject(ranges);
+    expect(searchBody('inbox', { ...DEFAULT_FILTERS, ...ranges }, ID, 'invoice')).toMatchObject(ranges);
+    expect(countParams('inbox', { ...DEFAULT_FILTERS, ...ranges }, ID, [ID])).toMatchObject(ranges);
+    expect(listParams('inbox', DEFAULT_FILTERS, ID)).not.toHaveProperty('createdFrom');
+  });
+
   // ADR-0058 §4: «Vencidos» is a filter like the others, kept in the address (it names no person) and sent to the API as `breached=true`.
   it('reads the breached filter from the address, writes it back, counts it and sends it to the API', () => {
     expect(filtersFromRoute({ breached: 'true' })).toEqual({ ...DEFAULT_FILTERS, breached: true });

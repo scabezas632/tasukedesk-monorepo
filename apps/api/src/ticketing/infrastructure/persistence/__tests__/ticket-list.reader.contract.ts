@@ -321,6 +321,28 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         await seed({ minutes: 1 });
         expect(await page({ after: { createdAt: new Date(T0 + 3_600_000), id: 'not-a-uuid' } })).toEqual([]);
       });
+
+      // ADR-0128 §4: half-open ranges [from, to) on the creation and on the last entry into a SOLVED status; either end alone; a ticket not solved has no `solvedAt`.
+      it('narrows by a range of creation and by a range of the last resolution, either end alone, the end excluded', async () => {
+        const at = (minutes: number): Date => new Date(T0 + minutes * 60_000);
+        const solved = (minutes: number) => ({ state: { type: 'PRODUCT', statusId: STATUS_OPEN, statusCategory: 'SOLVED', workflowVersion: 1 } as const, solvedAt: at(minutes) });
+        const [early, middle, late, solvedEarly, solvedLate] = [
+          await seed({ minutes: 10 }),
+          await seed({ minutes: 20 }),
+          await seed({ minutes: 30 }),
+          await seed({ minutes: 1, ...solved(15) }),
+          await seed({ minutes: 2, ...solved(25) }),
+        ];
+        const ofIds = async (criteria: Partial<TicketListCriteria>) => new Set(await page(criteria));
+        expect(await ofIds({ createdFrom: at(10), createdTo: at(30) })).toEqual(new Set([early, middle]));
+        expect(await ofIds({ createdFrom: at(20) })).toEqual(new Set([middle, late]));
+        expect(await ofIds({ createdTo: at(10) })).toEqual(new Set([solvedEarly, solvedLate]));
+        expect(await ofIds({ solvedFrom: at(15), solvedTo: at(25) })).toEqual(new Set([solvedEarly]));
+        expect(await ofIds({ solvedFrom: at(16) })).toEqual(new Set([solvedLate]));
+        expect(await ofIds({ solvedTo: at(30) })).toEqual(new Set([solvedEarly, solvedLate]));
+        expect(await ofIds({ createdTo: at(2), solvedFrom: at(10) })).toEqual(new Set([solvedEarly]));
+        expect(await world.reader.countByStatus({ scope: scopeOf(agent([role(PRODUCT_A, 'SUPERVISOR')], [])), productId: PRODUCT_A, createdFrom: at(10) }, [STATUS_NEW], 100)).toEqual([{ statusId: STATUS_NEW, count: 3 }]);
+      });
     });
 
     // A5: the inbox at scale. Each sort is a keyset of its own on values no write changes; walking a list a page at a time must show every ticket once, in its order.
