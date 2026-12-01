@@ -142,4 +142,17 @@ describe('a column of the kanban board', () => {
     expect(stale.find('[data-ticket-id="t1"]').exists()).toBe(true);
     expect(mountColumn().find('[data-part="stale"]').exists()).toBe(false);
   });
+
+  // ADR-0129 §3: the column of the escalations board is this one, with the words of its own state and of its own scope of the catalog.
+  it('takes the name and the words of another scope, for the columns of the escalations board', () => {
+    const wrapper = mount(KanbanColumn, {
+      props: { column: { status: { id: 'PENDING' }, archived: false, collapsed: false, count: { count: 1000, capped: true } }, name: 'Pendiente', scope: 'escalations.kanban', list: listState({ items: [] }) },
+      slots: { card: `<template #card="{ item }"><p>{{ item.id }}</p></template>` },
+    });
+    expect(wrapper.get('section').attributes('data-status-id')).toBe('PENDING');
+    expect(wrapper.get('h2').text()).toContain('Pendiente');
+    expect(wrapper.get('[data-part="count"]').text()).toContain('1000+');
+    expect(wrapper.text()).toContain(es.escalations.kanban.empty);
+    expect(wrapper.get('[data-part="toggle"]').attributes('aria-label')).toBe('Ocultar Pendiente');
+  });
 });

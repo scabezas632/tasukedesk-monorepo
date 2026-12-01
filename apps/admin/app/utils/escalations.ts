@@ -1,6 +1,8 @@
 import type { AgentMe, Escalation, EscalationInformationRequest, EscalationState, EscalationSummary, ProductAgent, Team } from '@tasuke/sdk';
+import { cellText } from './directory';
 import type { Lookup } from './directory';
 import { problemMessageKey } from './problem';
+import { ticketPath } from './ticket-links';
 import type { Priority } from './triage';
 
 /** ADR-0055 §5: an escalation is open while it is pending, in progress or waiting for information; resolved and returned are terminal. */
@@ -134,6 +136,17 @@ export function storeEscalationRows(agentId: string, ticketId: string, rows: Rea
  */
 export function isAssignedEscalation(escalation: Pick<Escalation, 'state' | 'takerId'>): boolean {
   return escalation.state === 'PENDING' && escalation.takerId !== null;
+}
+
+/** Where a row or a card goes: the escalation in a team's queue (ADR-0055 §1), its (first) ticket at its escalations in «Mis derivaciones» (ADR-0056 §5). */
+export const escalationLink = (item: Pick<EscalationSummary, 'id' | 'ticketIds'>, variant: 'queue' | 'mine'): string => (variant === 'queue' ? `/escalations/${item.id}` : ticketPath(item.ticketIds[0] ?? '', { escalations: true }));
+
+/** Who holds the escalation, as a row and a card of the board say it: nobody, «Asignada a …» for a pending one with a holder (ADR-0130 §6), else who took it. */
+export function holderText(escalation: Pick<Escalation, 'state' | 'takerId'>, lookup: Lookup, t: (key: string, params?: Record<string, string>) => string): string {
+  const { takerId } = escalation;
+  if (takerId === null) return t('escalations.card.notTaken');
+  const name = cellText(takerId, lookup.agentName(takerId));
+  return isAssignedEscalation(escalation) ? t('escalations.card.assignedTo', { agent: name }) : name;
 }
 
 /** ADR-0071: whether the panel offers to choose who holds the escalation («Asignar») and to let go of who holds it («Soltar»). */
@@ -319,6 +332,8 @@ export type EscalationActionKind = EscalationAction['kind'];
 export type TextActionKind = Exclude<EscalationActionKind, 'take' | 'assign' | 'release'>;
 /** The actions with words asked for in a dialog; the others with words (a note, a question, an answer) are written in the composer of the activity. */
 export type DialogActionKind = Exclude<TextActionKind, ComposerKind>;
+/** The kinds `EscalationActionDialog` asks the words of: the ones of the detail's dialogs, and the question and the answer when a card of the board is moved (ADR-0129 §5; the detail writes those in its composer). */
+export type AskedActionKind = DialogActionKind | Extract<ComposerKind, 'request-information' | 'provide-information'>;
 export const isDialogActionKind = (kind: EscalationActionKind): kind is DialogActionKind => kind === 'resolve' || kind === 'return' || kind === 'redirect';
 
 /**

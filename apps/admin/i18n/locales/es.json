@@ -5393,6 +5393,18 @@
       "redirectLimit": "Ya se redirigió dos veces: ahora solo se puede resolver o devolver."
     },
     "dialog": {
+      "requestInformation": {
+        "title": "Solicitar información",
+        "label": "Pregunta",
+        "hint": "La derivación queda en pausa hasta que la mesa de ayuda responda. El cliente no lo ve.",
+        "submit": "Solicitar"
+      },
+      "provideInformation": {
+        "title": "Responder a la derivación",
+        "label": "Respuesta",
+        "hint": "El equipo recibe tu respuesta y sigue trabajando la derivación. El cliente no lo ve.",
+        "submit": "Responder"
+      },
       "escalate": {
         "title": "Derivar el ticket",
         "team": "Equipo destino",
@@ -5454,6 +5466,8 @@
       "team": "Equipo",
       "state": "Estado",
       "open": "Abiertas",
+      "allTeams": "Todos los equipos",
+      "all": "Todos",
       "loading": "Cargando las derivaciones…",
       "loadMore": "Cargar más",
       "unknownTicket": "Ticket no disponible",
@@ -5531,6 +5545,7 @@
       },
       "state": "Estado",
       "states": {
+        "all": "Todos",
         "open": "Abiertas",
         "closed": "Cerradas"
       },
@@ -5551,6 +5566,10 @@
         "title": "Sin derivaciones abiertas",
         "text": "Ninguno de estos tickets tiene una derivación abierta."
       },
+      "emptyAll": {
+        "title": "Sin derivaciones",
+        "text": "Ninguno de estos tickets tiene una derivación."
+      },
       "emptyClosed": {
         "title": "Sin derivaciones cerradas",
         "text": "Ninguna de las derivaciones que abriste se ha cerrado todavía."
@@ -5558,6 +5577,34 @@
       "noHelpDesk": {
         "title": "No eres de la mesa de ayuda",
         "text": "Esta vista lista las derivaciones de los tickets de la mesa de ayuda del producto."
+      }
+    },
+    "layout": {
+      "label": "Vista de las derivaciones"
+    },
+    "kanban": {
+      "label": "Tablero por estado",
+      "cards": "Derivaciones en {name}",
+      "count": "{count} derivaciones",
+      "capped": "{count}+",
+      "archived": "Archivada",
+      "expand": "Mostrar {name}",
+      "collapse": "Ocultar {name}",
+      "empty": "Sin derivaciones",
+      "loading": "Cargando derivaciones…",
+      "loadMore": "Ver más",
+      "staleCounts": "No se pudieron actualizar los totales: pueden estar desactualizados.",
+      "staleColumn": "No se pudo actualizar esta columna. Estás viendo datos anteriores.",
+      "menu": {
+        "label": "Más acciones de {number}",
+        "open": "Abrir",
+        "changeStatus": "Cambiar estado",
+        "changeStatusOf": "Cambiar el estado de {number}",
+        "none": "Esta derivación no cambia de estado."
+      },
+      "move": {
+        "moved": "{number} pasó a {state}.",
+        "refused": "{number} no pasó a {state}: {reason}"
       }
     },
     "relatedSkips": {

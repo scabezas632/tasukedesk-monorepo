@@ -12,7 +12,7 @@ export interface LayoutStorage {
   setItem(key: string, value: string): void;
 }
 
-const isLayout = (value: unknown): value is Layout => typeof value === 'string' && (LAYOUTS as readonly string[]).includes(value);
+export const isLayout = (value: unknown): value is Layout => typeof value === 'string' && (LAYOUTS as readonly string[]).includes(value);
 
 /** The discarded tickets do not move through the workflow, so that list has no board. */
 export const offersKanban = (view: View): boolean => view !== 'discarded';
@@ -36,10 +36,10 @@ export function browserStorage(): LayoutStorage | null {
   }
 }
 
-/** The agent's last choice in this browser; nothing when there is none, it is not a layout, or the storage cannot be read. */
-export function readStoredLayout(storage: LayoutStorage | null = browserStorage()): Layout | undefined {
+/** The agent's last choice in this browser under `key` (the inbox's by default; the escalations keep their own, ADR-0129 §1); nothing when there is none, it is not a layout, or the storage cannot be read. */
+export function readStoredLayout(storage: LayoutStorage | null = browserStorage(), key: string = LAYOUT_STORAGE_KEY): Layout | undefined {
   try {
-    const value = storage?.getItem(LAYOUT_STORAGE_KEY);
+    const value = storage?.getItem(key);
     return isLayout(value) ? value : undefined;
   } catch {
     return undefined;
@@ -47,9 +47,9 @@ export function readStoredLayout(storage: LayoutStorage | null = browserStorage(
 }
 
 /** Keeps the agent's choice in this browser. A storage that refuses it is not an error: the address still holds the layout. */
-export function storeLayout(layout: Layout, storage: LayoutStorage | null = browserStorage()): void {
+export function storeLayout(layout: Layout, storage: LayoutStorage | null = browserStorage(), key: string = LAYOUT_STORAGE_KEY): void {
   try {
-    storage?.setItem(LAYOUT_STORAGE_KEY, layout);
+    storage?.setItem(key, layout);
   } catch {
     // The choice is a convenience: without a storage the next visit opens the table.
   }

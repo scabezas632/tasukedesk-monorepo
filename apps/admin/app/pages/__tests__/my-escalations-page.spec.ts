@@ -99,7 +99,7 @@ describe('«Mis derivaciones»', () => {
     await flushPromises();
     expect(calls).toEqual([{ url: '/api/me/escalations', query: {} }]);
     expect((wrapper.get('#my-escalations-scope').element as HTMLSelectElement).value).toBe('all');
-    expect(wrapper.find('#my-escalations-state').exists()).toBe(false); // the state is only for «Derivé yo»
+    expect((wrapper.get('#my-escalations-state').element as HTMLSelectElement).value).toBe(''); // «Todos»: ADR-0129 §2, the state filter is for the three views and does not filter by default
     const rows = wrapper.findAll('[data-escalation-id]');
     expect(rows.map((found) => found.attributes('data-escalation-id'))).toEqual(['e1', 'e2']);
     const first = rows[0];
@@ -171,31 +171,36 @@ describe('«Mis derivaciones»', () => {
     wrapper.unmount();
   });
 
-  it('chooses open or closed escalations in «Derivé yo» only, and the address keeps the state', async () => {
-    route.query = { scope: 'opened' };
+  // ADR-0129 §2: «Todos» is the default and is not written in the address; «Abiertas» and «Cerradas» are for the three views.
+  it('chooses all, open or closed escalations in every view, and the address keeps the state without its default', async () => {
     const wrapper = mountPage();
     await flushPromises();
-    expect((wrapper.get('#my-escalations-state').element as HTMLSelectElement).value).toBe('open');
-    expect(wrapper.get('#my-escalations-state').findAll('option').map((option) => option.text())).toEqual([es.escalations.mine.states.open, es.escalations.mine.states.closed]);
+    expect(wrapper.get('#my-escalations-state').findAll('option').map((option) => option.text())).toEqual([es.escalations.mine.states.all, es.escalations.mine.states.open, es.escalations.mine.states.closed]);
     await wrapper.get('#my-escalations-state').setValue('closed');
     await flushPromises();
-    expect(replace).toHaveBeenLastCalledWith({ path: '/my-escalations', query: { scope: 'opened', state: 'closed' } });
-    expect(calls.at(-1)).toEqual({ url: '/api/me/escalations', query: { scope: 'opened', state: 'closed' } });
+    expect(replace).toHaveBeenLastCalledWith({ path: '/my-escalations', query: { state: 'closed' } });
+    expect(calls.at(-1)).toEqual({ url: '/api/me/escalations', query: { state: 'closed' } });
     await wrapper.get('#my-escalations-state').setValue('open');
     await flushPromises();
-    expect(replace).toHaveBeenLastCalledWith({ path: '/my-escalations', query: { scope: 'opened' } });
-    // Leaving «Derivé yo» drops the state with it.
+    expect(calls.at(-1)).toEqual({ url: '/api/me/escalations', query: { state: 'open' } });
+    await wrapper.get('#my-escalations-state').setValue('');
+    await flushPromises();
+    expect(replace).toHaveBeenLastCalledWith({ path: '/my-escalations', query: {} });
+    expect(calls.at(-1)).toEqual({ url: '/api/me/escalations', query: {} });
+    // The state stays when the view changes.
+    await wrapper.get('#my-escalations-state').setValue('closed');
     await wrapper.get('#my-escalations-scope').setValue('assigned');
     await flushPromises();
-    expect(replace).toHaveBeenLastCalledWith({ path: '/my-escalations', query: { scope: 'assigned' } });
-    expect(wrapper.find('#my-escalations-state').exists()).toBe(false);
+    expect(replace).toHaveBeenLastCalledWith({ path: '/my-escalations', query: { scope: 'assigned', state: 'closed' } });
+    expect(calls.at(-1)).toEqual({ url: '/api/me/escalations', query: { scope: 'assigned', state: 'closed' } });
     wrapper.unmount();
   });
 
   it.each([
     ['an old address of every ticket of the team', { scope: 'team' }, {}, 'all'],
     ['a view that is not one', { scope: 'everyone' }, {}, 'all'],
-    ['a state outside «Derivé yo»', { scope: 'assigned', state: 'closed' }, { scope: 'assigned' }, 'assigned'],
+    ['a state in any view', { scope: 'assigned', state: 'closed' }, { scope: 'assigned', state: 'closed' }, 'assigned'],
+    ['the default state spelled out', { state: 'all' }, {}, 'all'],
     ['a state that is not one', { scope: 'opened', state: 'solved' }, { scope: 'opened' }, 'opened'],
   ])('reads %s as the default it falls back to', async (_, query, asked, view) => {
     route.query = query;
@@ -249,12 +254,18 @@ describe('«Mis derivaciones»', () => {
     wrapper.unmount();
   });
 
-  it('says when nothing is open', async () => {
+  it('says when nothing is open, and when there is nothing at all', async () => {
     answer = () => ({ items: [], nextCursor: null, tickets: {} });
+    route.query = { state: 'open' };
     const wrapper = mountPage();
     await flushPromises();
     expect(wrapper.text()).toContain(es.escalations.mine.empty.title);
     wrapper.unmount();
+    route.query = {};
+    const all = mountPage();
+    await flushPromises();
+    expect(all.text()).toContain(es.escalations.mine.emptyAll.title);
+    all.unmount();
   });
 
   it('asks for nothing and says why when the agent is in no help desk team', async () => {

@@ -1,22 +1,24 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { Team } from '@tasuke/sdk';
-import type { DialogActionKind, EscalationAction } from '../../utils/escalations';
+import type { AskedActionKind, EscalationAction } from '../../utils/escalations';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
-const KEYS: Record<DialogActionKind, string> = {
+const KEYS: Record<AskedActionKind, string> = {
+  'request-information': 'requestInformation',
+  'provide-information': 'provideInformation',
   resolve: 'resolve',
   return: 'return',
   redirect: 'redirect',
 };
 
 /**
- * One dialog for the moves on an escalation that need words: the resolution note, the reason to return or redirect it (and the team to redirect it to). The text is required. It only
+ * One dialog for the moves on an escalation that need words: the question and the answer (when a card of the board is moved, ADR-0129 §5), the resolution note, the reason to return or redirect it (and the team to redirect it to). The text is required. It only
  * asks: the parent sends the request and says here why the API refused. A note, a question and an answer are written in the composer of the activity instead.
  */
-const props = withDefaults(defineProps<{ kind: DialogActionKind | undefined; teams?: readonly Team[]; busy?: boolean; error?: string }>(), { teams: () => [], busy: false, error: undefined });
+const props = withDefaults(defineProps<{ kind: AskedActionKind | undefined; teams?: readonly Team[]; busy?: boolean; error?: string }>(), { teams: () => [], busy: false, error: undefined });
 const emit = defineEmits<{ submit: [action: EscalationAction]; close: [] }>();
 const { t } = useI18n();
 

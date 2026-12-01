@@ -5393,6 +5393,18 @@
       "redirectLimit": "It was already redirected twice: now it can only be resolved or returned."
     },
     "dialog": {
+      "requestInformation": {
+        "title": "Request information",
+        "label": "Question",
+        "hint": "The escalation is paused until the help desk answers. The customer does not see it.",
+        "submit": "Request"
+      },
+      "provideInformation": {
+        "title": "Answer the escalation",
+        "label": "Answer",
+        "hint": "The team gets your answer and carries on with the escalation. The customer does not see it.",
+        "submit": "Answer"
+      },
       "escalate": {
         "title": "Escalate the ticket",
         "team": "Target team",
@@ -5454,6 +5466,8 @@
       "team": "Team",
       "state": "State",
       "open": "Open",
+      "allTeams": "All teams",
+      "all": "All",
       "loading": "Loading the escalations…",
       "loadMore": "Load more",
       "unknownTicket": "Ticket not available",
@@ -5531,6 +5545,7 @@
       },
       "state": "State",
       "states": {
+        "all": "All",
         "open": "Open",
         "closed": "Closed"
       },
@@ -5551,6 +5566,10 @@
         "title": "No open escalations",
         "text": "None of these tickets has an open escalation."
       },
+      "emptyAll": {
+        "title": "No escalations",
+        "text": "None of these tickets has an escalation."
+      },
       "emptyClosed": {
         "title": "No closed escalations",
         "text": "None of the escalations you opened has been closed yet."
@@ -5558,6 +5577,34 @@
       "noHelpDesk": {
         "title": "You are not in the help desk",
         "text": "This view lists the escalations of the tickets of the product's help desk."
+      }
+    },
+    "layout": {
+      "label": "Escalations layout"
+    },
+    "kanban": {
+      "label": "Board by state",
+      "cards": "Escalations in {name}",
+      "count": "{count} escalations",
+      "capped": "{count}+",
+      "archived": "Archived",
+      "expand": "Show {name}",
+      "collapse": "Hide {name}",
+      "empty": "No escalations",
+      "loading": "Loading escalations…",
+      "loadMore": "Show more",
+      "staleCounts": "The totals could not be updated: they may be out of date.",
+      "staleColumn": "Couldn't refresh this column. You're seeing older data.",
+      "menu": {
+        "label": "More actions for {number}",
+        "open": "Open",
+        "changeStatus": "Change state",
+        "changeStatusOf": "Change the state of {number}",
+        "none": "This escalation does not change state."
+      },
+      "move": {
+        "moved": "{number} moved to {state}.",
+        "refused": "{number} was not moved to {state}: {reason}"
       }
     },
     "relatedSkips": {

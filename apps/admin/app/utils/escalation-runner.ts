@@ -7,7 +7,7 @@ import type { Notice } from './ticket-detail-store';
 type Api = (url: string, options?: { method?: string; body?: unknown }) => Promise<unknown>;
 
 /** Codes that mean the escalation is not what the screen shows any more: it is read again, so the agent sees where it stands. */
-const STALE_CODES: ReadonlySet<string> = new Set(['INVALID_ESCALATION_TRANSITION', 'REDIRECT_LIMIT_REACHED', 'ESCALATION_ACTION_NOT_ALLOWED']);
+export const STALE_ESCALATION_CODES: ReadonlySet<string> = new Set(['INVALID_ESCALATION_TRANSITION', 'REDIRECT_LIMIT_REACHED', 'ESCALATION_ACTION_NOT_ALLOWED']);
 
 export interface EscalationRunnerState {
   /** The dialog on screen: which escalation and which action it asks the words of. */
@@ -42,7 +42,7 @@ export function createEscalationRunner({ api, notify, onChanged }: { readonly ap
       const code = problemCode(error);
       if (ownDialog()) state.error = code;
       else notify({ kind: 'error', code });
-      if (STALE_CODES.has(code)) onChanged();
+      if (STALE_ESCALATION_CODES.has(code)) onChanged();
       return false;
     } finally {
       state.busy = false;
