@@ -51,6 +51,22 @@ export function topicLineage(topics: readonly Topic[], topicId: string): Topic[]
   return lineage;
 }
 
+const plain = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/**
+ * The topics whose name holds the text, ignoring accents and case, together with every topic above them, so a match is never shown without the topics it sits under;
+ * `null` for a blank text (nothing to filter).
+ */
+export function topicsMatching(topics: readonly Topic[], query: string): ReadonlySet<string> | null {
+  if (query.trim() === '') return null;
+  const kept = new Set<string>();
+  for (const topic of topics) if (nameMatches(topic.name, query)) for (const above of topicLineage(topics, topic.id)) kept.add(above.id);
+  return kept;
+}
+
+/** Whether a name holds the text, ignoring accents and case (a blank text matches every name). */
+export const nameMatches = (name: string, query: string): boolean => plain(name).includes(plain(query.trim()));
+
 /** The names from the root to a topic («Aplicación Mobile», «Problema de Login»), or `undefined` for a topic that is not in the list. */
 export function topicPath(topics: readonly Topic[], topicId: string): string[] | undefined {
   const names = topicLineage(topics, topicId).map((t) => t.name);

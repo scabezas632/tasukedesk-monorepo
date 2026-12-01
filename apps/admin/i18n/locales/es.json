@@ -3693,7 +3693,9 @@
       "topics": {
         "title": "Ver el formulario de",
         "none": "Sin tema",
-        "summary": "Visibles: {visible} · Obligatorios: {required}"
+        "summary": "Visibles: {visible} · Obligatorios: {required}",
+        "search": "Buscar tema",
+        "noMatch": "Ningún tema coincide con «{query}»."
       },
       "condition": {
         "title": "Condición",

@@ -264,3 +264,42 @@ describe('the rules of each topic on the «Formulario» page (ADR-0118 §4-§5, 
     wrapper.unmount();
   });
 });
+
+describe('finding a topic on the «Formulario» page', () => {
+  const many: Topic[] = [
+    { id: 'billing', name: 'Facturación', productId: 'p', parentTopicId: null, depth: 1, archived: false },
+    { id: 'billing-pay', name: 'Estados de pago', productId: 'p', parentTopicId: 'billing', depth: 2, archived: false },
+    ...Array.from({ length: 9 }, (_, i): Topic => ({ id: `t${i}`, name: `Tema ${i}`, productId: 'p', parentTopicId: null, depth: 1, archived: false })),
+  ];
+  const mountWith = (topics: Topic[]) => mount(FormPanel, { props: { productId: 'p', catalog: aCatalog([project]), topics, submit: vi.fn() }, attachTo: document.body });
+  const shown = (wrapper: ReturnType<typeof mountWith>) => wrapper.findAll('[data-part="form-topic"]').map((b) => b.attributes('data-topic'));
+
+  it('offers no search with ten topics or fewer', () => {
+    const wrapper = mountWith(many.slice(0, 10));
+    expect(wrapper.find('[data-part="topic-search"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('filters more than ten topics by name, ignoring accents and case, keeping the topics above a match', async () => {
+    const wrapper = mountWith(many);
+    const search = wrapper.get('[data-part="topic-search"]');
+    expect(search.attributes('aria-label')).toBe(copy.topics.search);
+    await search.setValue('PAGO');
+    expect(shown(wrapper)).toEqual(['billing', 'billing-pay']);
+    await search.setValue('facturacion');
+    expect(shown(wrapper)).toEqual(['billing']);
+    await search.setValue('sin');
+    expect(shown(wrapper)).toEqual(['']);
+    await search.setValue('');
+    expect(shown(wrapper)).toHaveLength(12);
+    wrapper.unmount();
+  });
+
+  it('says so when no topic matches', async () => {
+    const wrapper = mountWith(many);
+    await wrapper.get('[data-part="topic-search"]').setValue('zzz');
+    expect(shown(wrapper)).toEqual([]);
+    expect(wrapper.get('[data-part="no-topic-match"]').text()).toBe('Ningún tema coincide con «zzz».');
+    wrapper.unmount();
+  });
+});
