@@ -424,6 +424,15 @@ describe('the date range filters', () => {
     expect(ranged.findAll('[data-part="chip"]').map((chip) => chip.text())).toEqual(['Creado: 1 nov 2026 – 30 nov 2026', 'Resuelto: hasta 30 nov 2026']);
   });
 
+  it('drops the other end when a day picked crosses it, so the range never ends before it starts', async () => {
+    setDisplayTimeZone('UTC');
+    const wrapper = make({ filters: { sort: 'triage', createdFrom: '2026-11-10T00:00:00.000Z', createdTo: '2026-11-21T00:00:00.000Z' } });
+    await day(wrapper, 'created', 'to').setValue('2026-11-05');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', createdTo: '2026-11-06T00:00:00.000Z' });
+    await day(wrapper, 'created', 'from').setValue('2026-11-25');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', createdFrom: '2026-11-25T00:00:00.000Z' });
+  });
+
   it('takes a whole range off with its chip, and one end off when its day is cleared', async () => {
     setDisplayTimeZone('UTC');
     const wrapper = make({ filters: { sort: 'triage', createdFrom: '2026-11-01T00:00:00.000Z', createdTo: '2026-12-01T00:00:00.000Z' } });

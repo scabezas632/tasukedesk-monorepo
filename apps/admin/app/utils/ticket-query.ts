@@ -144,12 +144,20 @@ const instant = (value: unknown): string | undefined => (typeof value === 'strin
 export const RANGE_KEYS = ['createdFrom', 'createdTo', 'solvedFrom', 'solvedTo'] as const;
 export type RangeKey = (typeof RANGE_KEYS)[number];
 
-/** ADR-0128 §4: the date ranges that hold an instant, under the same names in the address, the filters and the API. */
+/**
+ * ADR-0128 §4: the date ranges that hold an instant, under the same names in the address, the filters and the API. An end at or before its start is dropped (the API
+ * refuses it): the start stays, as the wider of the two readings.
+ */
 function rangesOf(from: Partial<Record<RangeKey, unknown>>): Partial<Record<RangeKey, string>> {
-  return Object.fromEntries(RANGE_KEYS.flatMap((key) => {
+  const kept: Partial<Record<RangeKey, string>> = Object.fromEntries(RANGE_KEYS.flatMap((key) => {
     const value = instant(from[key]);
     return value === undefined ? [] : [[key, value]];
   }));
+  for (const [start, end] of [['createdFrom', 'createdTo'], ['solvedFrom', 'solvedTo']] as const) {
+    const [a, b] = [kept[start], kept[end]];
+    if (a !== undefined && b !== undefined && Date.parse(b) <= Date.parse(a)) delete kept[end];
+  }
+  return kept;
 }
 
 /** Reads the filters from the address. A value it does not know is dropped, not passed on, and so is «Vencidos» on the discarded list, where no clock runs. */

@@ -76,6 +76,15 @@ describe('the filters of the inbox in the address', () => {
     expect(listParams('inbox', DEFAULT_FILTERS, ID)).not.toHaveProperty('createdFrom');
   });
 
+  // The API refuses an end at or before its start (422): an address edited by hand keeps the start and drops that end, so the inbox never opens on an error.
+  it('drops the end of a range that ends at or before its start', () => {
+    expect(filtersFromRoute({ createdFrom: '2026-12-01T03:00:00Z', createdTo: '2026-11-01T03:00:00Z', solvedFrom: '2026-11-01T03:00:00Z', solvedTo: '2026-11-01T03:00:00Z' })).toEqual({
+      ...DEFAULT_FILTERS,
+      createdFrom: '2026-12-01T03:00:00Z',
+      solvedFrom: '2026-11-01T03:00:00Z',
+    });
+  });
+
   // ADR-0058 §4: «Vencidos» is a filter like the others, kept in the address (it names no person) and sent to the API as `breached=true`.
   it('reads the breached filter from the address, writes it back, counts it and sends it to the API', () => {
     expect(filtersFromRoute({ breached: 'true' })).toEqual({ ...DEFAULT_FILTERS, breached: true });

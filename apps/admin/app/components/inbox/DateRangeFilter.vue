@@ -16,7 +16,10 @@ const days = computed(() => daysOfRange(props.from, props.to, displayTimeZone())
 function pick(end: 'from' | 'to', event: Event): void {
   const day = (event.target as HTMLInputElement).value;
   const picked = end === 'from' ? rangeOfDays(day, undefined, displayTimeZone()).from : rangeOfDays(undefined, day, displayTimeZone()).to;
-  const kept = end === 'from' ? props.to : props.from;
+  const other = end === 'from' ? props.to : props.from;
+  // A day that crosses the other end would make a range that ends before it starts, which the API refuses: the other end goes.
+  const crosses = picked !== undefined && other !== undefined && (end === 'from' ? Date.parse(other) <= Date.parse(picked) : Date.parse(picked) <= Date.parse(other));
+  const kept = crosses ? undefined : other;
   const range = { [end]: picked, [end === 'from' ? 'to' : 'from']: kept };
   emit('update:range', Object.fromEntries(Object.entries(range).filter(([, value]) => value !== undefined)) as { from?: string; to?: string });
 }
