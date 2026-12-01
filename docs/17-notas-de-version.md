@@ -12,6 +12,56 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.16.0 — 2026-12-01
+
+Publicada desde la etiqueta `v0.16.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
+esta sección.
+
+El widget busca entre las opciones de un campo de selección largo: un campo personalizado de tipo selección con más de
+10 opciones se muestra como un cuadro de búsqueda en lugar de una lista desplegable. Sin migraciones, sin variables
+nuevas, sin cambios en la API ni en el chart; en Kubernetes se actualiza con el despliegue habitual.
+
+### Qué trae
+
+- **Búsqueda en los campos de selección largos del widget**
+  ([ADR-0118](adr/0118-campos-personalizados-del-ticket.md)):
+  - un campo personalizado de tipo selección con más de 10 opciones se muestra como un cuadro combinado con búsqueda
+    (`<tasuke-option-search>`): la persona escribe y la lista se filtra sin distinguir mayúsculas ni acentos. El texto de
+    ayuda del cuadro es «Escribe para buscar» y, si nada coincide, se muestra un aviso de sin resultados. Hasta 10
+    opciones, el campo sigue siendo una lista desplegable;
+  - el control sigue el patrón ARIA de cuadro combinado (teclado y lectores de pantalla);
+  - **Personalización:** el widget expone las partes `custom-field-options`, `custom-field-option` y
+    `custom-field-no-results` para darles estilo desde la página que lo incrusta. Están en el
+    [README del widget](../packages/widget/README.md).
+
+### Cambios que rompen
+
+Ninguno. Sin cambios en `/v1`.
+
+### Actualizar desde 0.15.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin variables nuevas, sin migraciones y sin
+cambios en el chart; una actualización progresiva (`rolling`) basta, y volver a 0.15.0 es posible con `helm rollback`.
+
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.16.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`).
+- **Desde 0.14.0 o antes:** vale además lo de [«Actualizar desde 0.14.0»](#actualizar-desde-0140).
+
+### Limitaciones conocidas (0.16.0)
+
+- El umbral de 10 opciones no es configurable.
+- Siguen las [limitaciones de 0.15.0](#limitaciones-conocidas-0150).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.16.0` (`sha256:PENDING`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.16.0` (`sha256:PENDING`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.16.0` (`sha256:PENDING`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.16.0` |
+
 ## 0.15.0 — 2026-12-01
 
 Publicada desde la etiqueta `v0.15.0` (commit `7c8bd0b6`). Las referencias de las imágenes y del chart están en
