@@ -3693,7 +3693,9 @@
       "topics": {
         "title": "See the form of",
         "none": "No topic",
-        "summary": "Visible: {visible} · Required: {required}"
+        "summary": "Visible: {visible} · Required: {required}",
+        "search": "Search topics",
+        "noMatch": "No topic matches «{query}»."
       },
       "condition": {
         "title": "Condition",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Topic } from '@tasuke/sdk';
-import { MAX_TOPIC_DEPTH, RECOMMENDED_TOPIC_DEPTH, childTopics, moveTargets, topicLineage, topicPath, topicRows, topicSubtree } from '../topic-tree';
+import { MAX_TOPIC_DEPTH, RECOMMENDED_TOPIC_DEPTH, childTopics, moveTargets, topicLineage, topicPath, topicRows, topicSubtree, topicsMatching } from '../topic-tree';
 
 const topic = (id: string, name: string, parentTopicId: string | null, depth: number, archived = false): Topic => ({ id, productId: 'p', name, parentTopicId, depth, archived });
 
@@ -84,5 +84,12 @@ describe('the topic tree of the panel (ADR-0042)', () => {
     expect(topicLineage(topics, 'android').map((t) => t.id)).toEqual(['mobile', 'login', 'android']);
     expect(topicLineage(topics, 'pay').map((t) => t.id)).toEqual(['mobile', 'pay']);
     expect(topicLineage(topics, 'nope')).toEqual([]);
+  });
+
+  it('finds the topics whose name holds the text, ignoring accents and case, with every topic above them', () => {
+    expect(topicsMatching(topics, '  ')).toBeNull();
+    expect([...topicsMatching(topics, 'ANDROID')!].sort()).toEqual(['android', 'login', 'mobile']);
+    expect([...topicsMatching(topics, 'aplicacion')!]).toEqual(['mobile']);
+    expect([...topicsMatching(topics, 'nada')!]).toEqual([]);
   });
 });

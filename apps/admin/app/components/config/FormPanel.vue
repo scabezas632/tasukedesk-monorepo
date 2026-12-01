@@ -557,6 +557,13 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
     grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
   }
 
+  /* Beside the fields the topics stay in view, bounded to the window, and their list scrolls on its own: choosing a topic far down no longer leaves the fields above. */
+  .form__topics {
+    position: sticky;
+    top: var(--space-4);
+    max-height: calc(100dvh - 2 * var(--space-4));
+  }
+
   .form__preview {
     grid-column: 2;
   }
@@ -567,12 +574,19 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
     grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr) minmax(18rem, 22rem);
   }
 
+  /* The preview follows the page too, so the form of the chosen topic is always in view. */
   .form__preview {
     grid-column: 3;
+    position: sticky;
+    top: var(--space-4);
+    max-height: calc(100dvh - 2 * var(--space-4));
+    overflow-y: auto;
   }
 }
 
+/* Each column is as tall as its own content: none stretches to the tallest one (a long topic list made the fields' rows and gaps grow). */
 .form__topics,
+.form__fields,
 .form__preview {
   align-self: start;
 }
