@@ -12,6 +12,51 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.16.1 — 2026-12-01
+
+Publicada desde la etiqueta `v0.16.1`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
+esta sección.
+
+Corrige la pantalla «Formulario» del panel (producto › formulario) cuando un producto tiene muchos temas. Solo cambia el
+panel: sin migraciones, sin variables nuevas, sin cambios en la API ni en el chart; en Kubernetes se actualiza con el
+despliegue habitual.
+
+### Qué trae
+
+- **Pantalla «Formulario» del panel:**
+  - cada columna conserva su propia altura: una lista larga de temas ya no estira el panel de campos;
+  - en una pantalla ancha, la lista de temas y la vista previa del widget se quedan a la vista al desplazar la página, y
+    la lista se desplaza por su cuenta;
+  - con más de diez temas aparece un cuadro «Buscar tema» que ignora acentos y mayúsculas y mantiene los temas
+    superiores de cada coincidencia. Si nada coincide, muestra «Ningún tema coincide con «…».».
+
+### Cambios que rompen
+
+Ninguno. Sin cambios en `/v1`.
+
+### Actualizar desde 0.16.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin variables nuevas, sin migraciones y sin
+cambios en el chart; una actualización progresiva (`rolling`) basta, y volver a 0.16.0 es posible con `helm rollback`.
+
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.16.1/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`).
+- **Desde 0.15.0 o antes:** vale además lo de [«Actualizar desde 0.15.0»](#actualizar-desde-0150).
+
+### Limitaciones conocidas (0.16.1)
+
+- Siguen las [limitaciones de 0.16.0](#limitaciones-conocidas-0160).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.16.1` (`sha256:PENDING`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.16.1` (`sha256:PENDING`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.16.1` (`sha256:PENDING`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.16.1` |
+
 ## 0.16.0 — 2026-12-01
 
 Publicada desde la etiqueta `v0.16.0` (commit `b39c1e64`). Las referencias de las imágenes y del chart están en «Artefactos», al final de
