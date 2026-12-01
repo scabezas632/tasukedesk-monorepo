@@ -12,6 +12,92 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.17.0 — 2026-12-01
+
+Publicada desde la etiqueta `v0.17.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
+esta sección.
+
+Las derivaciones se ven como tabla o como kanban y, por defecto, sin filtros; asignar una derivación ya no la toma; la
+bandeja y el MCP filtran por fechas, y el MCP pagina y cuenta tickets. Sin migraciones de datos y sin variables nuevas;
+la API crea al arrancar los índices nuevos. **Trae cambios que rompen** (ver más abajo).
+
+### Qué trae
+
+- **Derivaciones en tabla o kanban** ([ADR-0129](adr/0129-tabla-y-kanban-de-las-derivaciones.md)):
+  - «Derivaciones» y «Mis derivaciones» tienen el selector «Tabla / Kanban» de la bandeja. La elección se guarda en la
+    dirección (`layout=kanban`) y en el navegador, compartida por las dos pantallas;
+  - cada filtro tiene la opción «Todos», que es la opción por defecto: «Derivaciones» muestra todos los equipos que el
+    agente puede leer y todos los estados (también «Abiertas» o un estado); «Mis derivaciones» tiene el filtro de estado
+    («Todos», «Abiertas», «Cerradas») en sus tres vistas;
+  - el kanban tiene una columna por estado. «Resuelta» y «Devuelta» empiezan colapsadas, salvo cuando el filtro deja solo
+    columnas cerradas. Cada columna carga su página y muestra su total;
+  - arrastrar una tarjeta toma, suelta, pide información, responde, resuelve o devuelve la derivación con los mismos
+    permisos que el detalle. Cuando el paso pide un texto (la pregunta, la respuesta, la resolución o el motivo), se abre
+    el mismo formulario del detalle. Sin arrastrar, se usa «Cambiar estado» en el menú de la tarjeta.
+- **Asignar una derivación no la toma** ([ADR-0130](adr/0130-asignar-una-derivacion-no-la-toma.md)):
+  - asignar una derivación pendiente la deja «Pendiente», también cuando alguien se la asigna a sí mismo. El panel muestra
+    «Asignada a …». Solo «Tomar» la pasa a «En curso» y cumple el reloj de tomar, así que el tiempo de toma mide cuándo
+    alguien se hizo cargo de verdad;
+  - cualquier integrante del equipo puede tomar una derivación asignada a otra persona, y el historial dice a quién se la
+    sacó;
+  - «Soltar» le quita la asignación a una pendiente, y al desactivar un agente se sueltan también las pendientes asignadas
+    a él. Los avisos de riesgo y vencimiento de una pendiente asignada llegan a su asignado.
+- **Filtros por fecha en la lista de tickets** ([ADR-0128](adr/0128-paginacion-y-conteos-en-el-mcp.md) §4):
+  `GET /v1/tickets`, la búsqueda de texto y los conteos del tablero aceptan `createdFrom`, `createdTo`, `solvedFrom` y
+  `solvedTo`, y la bandeja del panel los ofrece.
+- **MCP** ([ADR-0128](adr/0128-paginacion-y-conteos-en-el-mcp.md)):
+  - `search_tickets` pagina con `limit` (10 por defecto, hasta 50) y `nextCursor`, y acepta los rangos de fechas;
+  - la herramienta nueva `count_tickets` cuenta tickets agrupados por categoría, estado, prioridad, tema, producto,
+    asignado o por semana o mes de creación o resolución, en la zona horaria del agente.
+- **Solicitudes a otro producto:** la pestaña de la solicitud en el ticket de origen muestra los archivos de la
+  conversación del ticket dependiente: las imágenes en su lugar y el resto como descargas
+  (`GET /v1/tickets/:id/dependencies/:dependentTicketId/attachments/:attachmentId`).
+
+### Cambios que rompen
+
+- **`GET /v1/escalations`:**
+  - `teamId` pasa a ser opcional; sin él hay que enviar `productId` (si faltan los dos, 422);
+  - sin `state`, ahora devuelve **todos los estados**, no solo las abiertas. Para seguir recibiendo solo las abiertas, hay
+    que enviar `state=open`;
+  - `state` acepta además `open` y `closed`.
+- **`GET /v1/me/escalations`:** sin `state`, ahora devuelve todos los estados (antes, las abiertas). `state` (`all`,
+  `open`, `closed` o un estado) vale para las tres vistas, y ya no responde 422 cuando la vista no es `opened`.
+- **`POST /v1/escalations/:id/assignee`:** asignar una derivación `PENDING` la deja en `PENDING` (antes pasaba a
+  `IN_PROGRESS` y cumplía el reloj de tomar). Una integración que asignaba para tomar tiene que llamar a
+  `POST /v1/escalations/:id/take`.
+
+Lo nuevo es aditivo: `GET /v1/escalations/state-counts`, `GET /v1/me/escalations/state-counts`, los filtros por fecha de
+`GET /v1/tickets` y el campo opcional `previousAgentId` en el evento `escalations.escalation-taken` y en la entrada
+`ESCALATION_TAKEN` del historial.
+
+### Actualizar desde 0.16.2
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin variables nuevas, sin migraciones y sin
+cambios en el chart; una actualización progresiva (`rolling`) basta, y volver a 0.16.2 es posible con `helm rollback`.
+
+- **Índices nuevos:** la API los crea al arrancar (cuatro en `escalations` y dos índices parciales de `solvedAt` en
+  `tickets`). En una base grande, el primer arranque puede tardar un poco más.
+- **Derivaciones existentes:** las que pasaron a «En curso» por una asignación anterior siguen así; no se modifican.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.17.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`).
+- **Desde 0.16.1 o antes:** vale además lo de [«Actualizar desde 0.16.1»](#actualizar-desde-0161).
+
+### Limitaciones conocidas (0.17.0)
+
+- El arrastre en el kanban de derivaciones no ofrece redirigir ni asignar: siguen en el detalle y en el menú de la
+  tarjeta.
+- Siguen las [limitaciones de 0.16.0](#limitaciones-conocidas-0160).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.17.0` (PENDIENTE) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.17.0` (PENDIENTE) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.17.0` (PENDIENTE) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.17.0` |
+
 ## 0.16.2 — 2026-12-01
 
 Publicada desde la etiqueta `v0.16.2` (commit `891fd864`). Las referencias de las imágenes y del chart están en «Artefactos», al final de
