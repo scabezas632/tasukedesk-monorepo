@@ -18,6 +18,8 @@
   Claude, lista de clientes por organización, la puerta de Slackbot bajo `/v1` y las rutas públicas de la pregunta
   abierta 1) y [ADR-0104](0104-contenido-de-los-tickets-en-los-clientes-mcp.md) (aceptada el 2026-11-25: la conversación pública, las notas
   internas, el diálogo de la derivación y los datos de los tickets, una excepción a §3 y a la pregunta abierta 2)
+- Modificada por: [ADR-0128](0128-paginacion-y-conteos-en-el-mcp.md) (aceptada el 2026-12-01: `search_tickets` devuelve 10 filas por defecto y hasta 100,
+  o 50 con texto, con un cursor, también en Slackbot, §2)
 - Complementa a: [ADR-0074](0074-app-home-de-slack-como-bandeja-personal.md) (§7: tabla de lo que pediría la IA; la
   reinstalación de la app existente de «Rollout»)
 - Relacionada con: [ADR-0011](0011-autenticacion.md) (autenticación),
