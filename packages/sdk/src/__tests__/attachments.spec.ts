@@ -49,6 +49,16 @@ describe('attachments (ADR-0049)', () => {
     expect(init?.method).toBe('GET');
   });
 
+  it('opens a file of an internal request as the raw response, under the dependency, every id encoded (ADR-0110 §5)', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(fileResponse()));
+    const client = createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'bearer', getToken: () => 'agent-token' }, fetch });
+    const response = await client.internalRequestAttachmentsOpen('ticket/1', 'dep 1', 'att 1', { disposition: 'inline' });
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(pdf);
+    expect(fetch.mock.calls[0]?.[0]).toBe('https://desk.example.com/v1/tickets/ticket%2F1/dependencies/dep%201/attachments/att%201?disposition=inline');
+    const blob = await client.internalRequestsAttachment('t1', 'd1', 'a1');
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(pdf);
+  });
+
   it('turns a refusal into a TasukeApiError, as any other call', async () => {
     const client = createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'bearer', getToken: () => 't' }, fetch: () => Promise.resolve(problem()) });
     await expect(client.attachmentsOpen('t1', 'a1')).rejects.toMatchObject({ status: 404, code: 'ATTACHMENT_NOT_FOUND' });

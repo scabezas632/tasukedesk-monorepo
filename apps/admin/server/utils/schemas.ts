@@ -551,6 +551,8 @@ export const mcpContentDelegationBody = z.object({ productAdminsMayConfigure: z.
 export const openInternalRequestBody = z.object({ targetProductId: uuid, subject: freeText(200), description: freeText(20_000), topicId: uuid.optional(), noteIds: z.array(uuid).max(50).optional() }).strict();
 export const internalRequestReplyBody = z.object({ body: freeText(20_000) }).strict();
 export const dependencyParams = z.object({ id: uuid, dependentId: uuid });
+/** ADR-0110 §5: a file of the conversation of a request, by the origin ticket, the dependent ticket and the attachment. */
+export const dependencyAttachmentParams = dependencyParams.extend({ attachmentId: uuid });
 /**
  * ADR-0076 §7: a common reply names its group (a ticket and its related tickets, or the tickets of an escalation), the tickets chosen (200 at most), the text and the files uploaded to
  * the origin ticket; with a file the text may be empty, without one it may not. The API decides who may send it and which tickets take it; it is always public (golden rule 2).

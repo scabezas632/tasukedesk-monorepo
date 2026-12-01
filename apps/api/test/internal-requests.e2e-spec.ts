@@ -1,4 +1,4 @@
-import { agentTicketViewSchema, internalRequestMessageAddedSchema, internalRequestMetricsSchema, ticketActivityPageSchema, ticketDependencyListSchema, ticketDependencyOriginSchema, ticketHasOpenDependenciesProblemSchema, ticketOpenedSchema, ticketTransitionSchema, validationProblemDetailsSchema } from '@tasuke/contracts';
+import { agentTicketViewSchema, attachmentSchema, internalRequestMessageAddedSchema, internalRequestMetricsSchema, ticketActivityPageSchema, ticketDependencyListSchema, ticketDependencyOriginSchema, ticketHasOpenDependenciesProblemSchema, ticketOpenedSchema, replyScheduledSchema, ticketTransitionSchema, validationProblemDetailsSchema } from '@tasuke/contracts';
 import type request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
@@ -7,6 +7,7 @@ import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
 import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
 import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import { fromBinary, toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import { FILES } from './support/files.js';
 import { expectOk } from './support/result.js';
 import { TEST_TENANT_ID } from './support/tenant.js';
 import { SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld } from './support/ticketing-world.js';
@@ -334,5 +335,69 @@ describe('the conversation of an internal request through the app (ADR-0110 §4,
 
     const written = JSON.stringify([seen, after, where, event]);
     for (const secret of [SECRET_EMAIL, SECRET_NAME, SECRET_BODY, ADA_EMAIL]) expect(written, secret).not.toContain(secret);
+  });
+});
+
+/** The files of the request conversation through the real wiring (ADR-0110 §5): listed in the origin's tab and downloaded by whoever reads the origin. */
+describe('the files of an internal request through the app (ADR-0110 §5)', () => {
+  const w = ticketingWorld({ scheduler: { enabled: false } });
+  const binary = (req: request.Test): request.Test =>
+    req.buffer(true).parse((res, done) => {
+      const parts: Buffer[] = [];
+      res.on('data', (part: Buffer) => parts.push(part));
+      res.on('end', () => done(null, Buffer.concat(parts)));
+    });
+
+  beforeEach(async () => {
+    await w.connection.collection('ticket_dependencies').deleteMany({});
+    await w.connection.collection('products').updateOne({ _id: toBinary(w.productB) }, { $set: { receivesInternalRequests: true } });
+    await w.connection.collection('agents').updateOne({ _id: toBinary(w.ada) }, { $set: { email: ADA_EMAIL } });
+  });
+
+  const uploaded = async (ticketId: string, content: Buffer, filename: string): Promise<string> =>
+    attachmentSchema.parse((await w.as(w.http.post(`/v1/tickets/${ticketId}/attachments`), w.agent(w.bob)).attach('file', content, filename).expect(201)).body).id;
+
+  it('lists the image TI sent in the origin tab and hands it to a reader of the origin with no role in TI, never a file of a TI note', async () => {
+    const origin = ((await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
+    const opened = ticketOpenedSchema.parse(
+      (await w.as(w.http.post(`/v1/tickets/${origin}/internal-requests`), w.agent(w.ada)).send({ targetProductId: w.productB, subject: 'VPN down', description: DESCRIPTION }).expect(201)).body,
+    );
+    const image = await uploaded(opened.id, FILES.png, 'vpn-error.png');
+    const noted = await uploaded(opened.id, FILES.pdf, 'canary-note.pdf');
+    await w.as(w.http.post(`/v1/tickets/${opened.id}/notes`), w.agent(w.bob)).send({ body: 'Internal', attachmentIds: [noted] }).expect(201);
+    const reply = replyScheduledSchema.parse(
+      (await w.as(w.http.post(`/v1/tickets/${opened.id}/replies`), w.agent(w.bob)).send({ body: `Look at this ![error](attachment:${image})`, attachmentIds: [image] }).expect(201)).body,
+    );
+    const download = (attachmentId: string, agentId: string, query = ''): request.Test => w.as(w.http.get(`/v1/tickets/${origin}/dependencies/${opened.id}/attachments/${attachmentId}${query}`), w.agent(agentId));
+    expect(w.problem(await download(image, w.sam).expect(404)).code).toBe('ATTACHMENT_NOT_FOUND'); // not sent yet: golden rule 4
+    w.clock.advance({ seconds: 10 });
+    await w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER).runDue();
+
+    const [item] = ticketDependencyListSchema.parse((await w.as(w.http.get(`/v1/tickets/${origin}/dependencies`), w.agent(w.sam)).expect(200)).body).items;
+    expect(item?.messages.find((m) => m.id === reply.id)?.attachments).toEqual([{ id: image, filename: 'vpn-error.png', contentType: 'image/png', size: FILES.png.length, scanStatus: 'NOT_SCANNED', expiredAt: null }]);
+    expect(JSON.stringify(item)).not.toContain(noted);
+
+    const shown = await binary(download(image, w.sam, '?disposition=inline')).expect(200);
+    expect((shown.body as Buffer).equals(FILES.png)).toBe(true);
+    expect(shown.headers).toMatchObject({
+      'content-type': 'image/png',
+      'content-length': String(FILES.png.length),
+      'content-disposition': `inline; filename="vpn-error.png"; filename*=UTF-8''vpn-error.png`,
+      'x-content-type-options': 'nosniff',
+      'content-security-policy': 'sandbox',
+      'cache-control': 'private, no-store',
+    });
+    expect((await binary(download(image, w.ada)).expect(200)).headers['content-disposition']).toMatch(/^attachment;/);
+
+    const refusals: Array<[() => request.Test, number, string]> = [
+      [() => download(noted, w.ada), 404, 'ATTACHMENT_NOT_FOUND'], // golden rule 2
+      [() => download(image, w.bob), 404, 'TICKET_NOT_FOUND'], // Bob does not read the origin
+      [() => w.as(w.http.get(`/v1/tickets/${origin}/dependencies/${origin}/attachments/${image}`), w.agent(w.ada)), 404, 'TICKET_NOT_FOUND'], // not a dependency of it
+    ];
+    for (const [call, status, code] of refusals) {
+      const res = await call().expect(status);
+      expect(res.headers['content-type']).toContain('application/problem+json');
+      expect(w.problem(res).code).toBe(code);
+    }
   });
 });

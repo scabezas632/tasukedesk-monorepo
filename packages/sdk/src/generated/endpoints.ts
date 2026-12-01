@@ -161,6 +161,7 @@ import type {
   InternalRequestMetricsReadParams,
   InternalRequestSettings,
   InternalRequestTargetList,
+  InternalRequestsAttachmentParams,
   IssueAgentInvitationRequest,
   JustInTimeEnabled,
   LinearAuthorization,
@@ -9376,6 +9377,40 @@ export const getInternalRequestsDependenciesUrl = (id: string,) => {
 export const internalRequestsDependencies = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketDependencyList> => {
 
   return tasukeFetch<TicketDependencyList>(getInternalRequestsDependenciesUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getInternalRequestsAttachmentUrl = (id: string,
+    dependentTicketId: string,
+    attachmentId: string,
+    params?: InternalRequestsAttachmentParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/tickets/${encodeURIComponent(String(id))}/dependencies/${encodeURIComponent(String(dependentTicketId))}/attachments/${encodeURIComponent(String(attachmentId))}?${stringifiedParams}` : `/v1/tickets/${encodeURIComponent(String(id))}/dependencies/${encodeURIComponent(String(dependentTicketId))}/attachments/${encodeURIComponent(String(attachmentId))}`
+}
+
+export const internalRequestsAttachment = async (id: string,
+    dependentTicketId: string,
+    attachmentId: string,
+    params?: InternalRequestsAttachmentParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<Blob> => {
+
+  return tasukeFetch<Blob>(getInternalRequestsAttachmentUrl(id,dependentTicketId,attachmentId,params),
   {
     ...options,
     method: 'GET'

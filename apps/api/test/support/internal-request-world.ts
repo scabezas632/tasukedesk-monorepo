@@ -1,6 +1,9 @@
 import { DefaultDomainContextFactory } from '../../src/shared/kernel/domain-context.js';
 import type { ActorRef, ProductRole } from '../../src/shared/kernel/actor-ref.js';
 import { StatusCategory } from '../../src/shared/kernel/status-category.js';
+import { ScanStatus } from '../../src/shared/kernel/attachment-file.js';
+import { Attachment, AttachmentLimits } from '../../src/ticketing/domain/attachment.js';
+import { AttachmentType } from '../../src/ticketing/domain/attachment-type.js';
 import { Message } from '../../src/ticketing/domain/message.js';
 import { Ticket } from '../../src/ticketing/domain/ticket.js';
 import { TicketDependency } from '../../src/ticketing/domain/ticket-dependency.js';
@@ -8,6 +11,8 @@ import { TicketNumber } from '../../src/ticketing/domain/ticket-number.js';
 import { FakeClock } from '../fakes/fake-clock.js';
 import { FakeIdGenerator } from '../fakes/fake-id-generator.js';
 import { FakeAgentDirectory, FakeReplySettingsDirectory, FakeStatusDirectory, FakeWorkflowDirectory } from '../fakes/fake-ticketing-ports.js';
+import { InMemoryAttachmentRepository } from '../in-memory/in-memory-attachment.repository.js';
+import { InMemoryAttachmentStore } from '../in-memory/in-memory-attachment.store.js';
 import { InMemoryMessageRepository } from '../in-memory/in-memory-message.repository.js';
 import { InMemoryTicketDependencyRepository } from '../in-memory/in-memory-ticket-dependency.repository.js';
 import { InMemoryTicketRepository } from '../in-memory/in-memory-ticket.repository.js';
@@ -63,6 +68,8 @@ export async function internalRequestWorld() {
   const tickets = new InMemoryTicketRepository();
   const messages = new InMemoryMessageRepository();
   const dependencies = new InMemoryTicketDependencyRepository();
+  const attachments = new InMemoryAttachmentRepository();
+  const store = new InMemoryAttachmentStore();
   const statuses = new FakeStatusDirectory();
   statuses.set(ORIGIN_PRODUCT, ORIGIN_OPEN, StatusCategory.OPEN);
   statuses.set(TI, TI_NEW, StatusCategory.NEW);
@@ -155,5 +162,41 @@ export async function internalRequestWorld() {
     tickets.outbox.length = 0;
   };
 
-  return { clock, ids, contexts, tickets, messages, dependencies, statuses, workflows, agents, products, originId: origin.id, dependentId: dependent.id, moveTo, assignOrigin };
+  /**
+   * A file joined to a message of a ticket as it is stored once its message is written (`LINKED`), with its bytes in the store: what a test of who reads the
+   * files of a conversation arranges. The message is created by `write` with the file's id and saved here.
+   */
+  const fileOn = async (
+    ticketId: string,
+    write: (attachmentIds: readonly string[]) => Message,
+    options: { readonly filename?: string; readonly content?: Buffer; readonly scanStatus?: ScanStatus; readonly derived?: boolean } = {},
+  ): Promise<{ readonly attachmentId: string; readonly message: Message }> => {
+    const content = options.content ?? Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const attachmentId = ids.next();
+    const message = write([attachmentId]);
+    const file = expectOk(
+      Attachment.received(
+        { id: attachmentId, ticketId, messageId: message.id, contactId: ADA_CONTACT, filename: options.filename ?? 'screenshot.png', type: AttachmentType.PNG, size: content.length, sha256: 'a'.repeat(64), scanStatus: options.scanStatus ?? ScanStatus.CLEAN, receivedAt: clock.now(), derived: options.derived ?? false },
+        AttachmentLimits.DEFAULTS,
+      ),
+    );
+    await attachments.add(file);
+    await store.put({ tenantId: TEST_TENANT_ID, attachmentId }, [content]);
+    expectOk(await messages.save(message));
+    messages.outbox.length = 0;
+    return { attachmentId, message };
+  };
+  /** A reply of TI on the dependent ticket, delivered unless `sent` is false. */
+  const tiReply = (body: string, attachmentIds: readonly string[], sent = true, bodyFormat: 'PLAIN' | 'MARKDOWN' = 'PLAIN'): Message => {
+    const message = expectOk(Message.scheduleReply({ ticketId: dependent.id, productId: TI, agentId: BOB, body, bodyFormat, signature: null, senderName: 'TI', sendAt: clock.now(), attachmentIds }, byBob));
+    if (sent) {
+      expectOk(message.startSending());
+      expectOk(message.markDelivered(byBob));
+    }
+    return message;
+  };
+  /** An internal note of TI on the dependent ticket. */
+  const tiNote = (body: string, attachmentIds: readonly string[]): Message => expectOk(Message.internalNote({ ticketId: dependent.id, productId: TI, agentId: BOB, body, attachmentIds }, byBob));
+
+  return { clock, ids, contexts, tickets, messages, dependencies, attachments, store, statuses, workflows, agents, products, originId: origin.id, dependentId: dependent.id, moveTo, assignOrigin, fileOn, tiReply, tiNote };
 }

@@ -8,7 +8,7 @@ const answered = dependency({
   ticketId: 'dep3',
   number: 'FAC-31',
   statusCategory: 'OPEN',
-  messages: [{ id: 'm9', author: { kind: 'PRODUCT', agentId: null, displayName: 'FAC' }, body: 'Listo', bodyFormat: 'PLAIN', createdAt: '2026-10-09T09:00:00.000Z' }],
+  messages: [{ id: 'm9', author: { kind: 'PRODUCT', agentId: null, displayName: 'FAC' }, body: 'Listo', bodyFormat: 'PLAIN', createdAt: '2026-10-09T09:00:00.000Z', attachments: [] }],
 });
 
 describe('a request that waits on this side (ADR-0110 §5)', () => {

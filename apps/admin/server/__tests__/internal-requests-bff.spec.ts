@@ -171,6 +171,30 @@ describe('the dependencies of a ticket and their conversation (ADR-0110 §4, §5
   });
 });
 
+describe('a file of the conversation of a request (ADR-0110 §5)', () => {
+  const FILE = '6a1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a07';
+  const path = `/v1/tickets/${TICKET}/dependencies/${DEPENDENT}/attachments/${FILE}`;
+
+  it('streams it through as the agent, with its headers, asking for the preview when the panel does', async () => {
+    api.stub('GET', `${path}?disposition=inline`, { status: 200, body: 'PNG-BYTES', contentType: 'image/png' });
+    const response = await send(jar, `/api/tickets/${TICKET}/dependencies/${DEPENDENT}/attachments/${FILE}?disposition=inline`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('image/png');
+    expect(await response.text()).toBe('PNG-BYTES');
+    expect(callTo('GET', `${path}?disposition=inline`)?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it('forwards a refusal as a problem with no file headers, and refuses what is not an id before calling the API', async () => {
+    api.stub('GET', path, { status: 404, code: 'TICKET_NOT_FOUND' });
+    const refused = await send(jar, `/api/tickets/${TICKET}/dependencies/${DEPENDENT}/attachments/${FILE}`);
+    expect(refused.status).toBe(404);
+    expect(refused.headers.get('content-disposition')).toBeNull();
+    api.clearCalls();
+    expect((await send(jar, `/api/tickets/${TICKET}/dependencies/not-an-id/attachments/${FILE}`)).status).toBe(422);
+    expect(api.calls).toEqual([]);
+  });
+});
+
 describe('a change of status with open dependencies (ADR-0110 §3)', () => {
   const STATUS = '6a1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a07';
 

@@ -16,8 +16,8 @@ export const dependency = (overrides: Partial<TicketDependency> = {}): TicketDep
   interlocutor: { agentId: 'a1', displayName: 'Ada Agent' },
   canReply: true,
   messages: [
-    { id: 'dm1', author: { kind: 'REQUESTER', agentId: 'a2', displayName: 'Bruno Baja' }, body: 'La VPN no conecta desde la oficina.', bodyFormat: 'PLAIN', createdAt: '2026-10-08T10:00:00.000Z' },
-    { id: 'dm2', author: { kind: 'PRODUCT', agentId: null, displayName: 'TI' }, body: '¿Desde qué red se conectan?', bodyFormat: 'PLAIN', createdAt: '2026-10-08T11:00:00.000Z' },
+    { id: 'dm1', author: { kind: 'REQUESTER', agentId: 'a2', displayName: 'Bruno Baja' }, body: 'La VPN no conecta desde la oficina.', bodyFormat: 'PLAIN', createdAt: '2026-10-08T10:00:00.000Z', attachments: [] },
+    { id: 'dm2', author: { kind: 'PRODUCT', agentId: null, displayName: 'TI' }, body: '¿Desde qué red se conectan?', bodyFormat: 'PLAIN', createdAt: '2026-10-08T11:00:00.000Z', attachments: [] },
   ],
   earlierMessagesOmitted: false,
   ...overrides,

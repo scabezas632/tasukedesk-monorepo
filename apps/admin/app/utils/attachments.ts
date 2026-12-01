@@ -28,6 +28,10 @@ export const isExpired = (attachment: Pick<Attachment, 'expiredAt'>): boolean =>
 export const attachmentUrl = (ticketId: string, attachmentId: string, inline = false): string =>
   `/api/tickets/${encodeURIComponent(ticketId)}/attachments/${encodeURIComponent(attachmentId)}${inline ? '?disposition=inline' : ''}`;
 
+/** ADR-0110 §5: the BFF route of a file of the conversation of an internal request, by the origin ticket (whose readers may read it) and the dependent ticket. */
+export const internalRequestAttachmentUrl = (originTicketId: string, dependentTicketId: string, attachmentId: string, inline = false): string =>
+  `/api/tickets/${encodeURIComponent(originTicketId)}/dependencies/${encodeURIComponent(dependentTicketId)}/attachments/${encodeURIComponent(attachmentId)}${inline ? '?disposition=inline' : ''}`;
+
 /** `1,2 MB`, `830 KB`, `12 B`, in the locale of the panel. */
 export function formatBytes(bytes: number, locale: string): string {
   const units = ['B', 'KB', 'MB', 'GB'];

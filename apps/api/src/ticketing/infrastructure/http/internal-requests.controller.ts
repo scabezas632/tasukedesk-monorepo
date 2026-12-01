@@ -1,4 +1,6 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Readable } from 'node:stream';
+import { Body, Controller, Get, Param, Post, Query, Res, StreamableFile, UseGuards } from '@nestjs/common';
+import { ApiResponse } from '@nestjs/swagger';
 import { internalRequestMessageAddedSchema, openInternalRequestRequestSchema, replyToInternalRequestRequestSchema, ticketDependencyListSchema, ticketDependencyOriginSchema, ticketOpenedSchema } from '@tasuke/contracts';
 import type { InternalRequestMessageAdded, OpenInternalRequestRequest, ReplyToInternalRequestRequest, TicketDependencyList, TicketDependencyOrigin, TicketOpened } from '@tasuke/contracts';
 import { z } from 'zod';
@@ -10,12 +12,24 @@ import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { GetTicketDependencyOrigin } from '../../application/get-ticket-dependency-origin.js';
 import { ListTicketDependencies } from '../../application/list-ticket-dependencies.js';
 import { OpenInternalRequest } from '../../application/open-internal-request.js';
+import { OpenInternalRequestAttachment } from '../../application/open-internal-request-attachment.js';
 import { ReplyToInternalRequest } from '../../application/reply-to-internal-request.js';
+import { contentDisposition } from './content-disposition.js';
 
 const ticketPath = z.object({ id: z.string().min(1).max(100) });
 type TicketPath = z.infer<typeof ticketPath>;
 const dependencyPath = z.object({ id: z.string().min(1).max(100), dependentTicketId: z.string().min(1).max(100) });
 type DependencyPath = z.infer<typeof dependencyPath>;
+const dependencyFilePath = dependencyPath.extend({ attachmentId: z.string().min(1).max(100) });
+type DependencyFilePath = z.infer<typeof dependencyFilePath>;
+/** `inline` asks to show a raster image (the preview of the panel); anything else, and any other file, is a download. STRICT: nothing else rides along. */
+const downloadQuery = z.strictObject({ disposition: z.enum(['attachment', 'inline']).optional() });
+type DownloadQuery = z.infer<typeof downloadQuery>;
+
+/** The part of the platform's response a download writes its headers to; the body is the stream. */
+interface HeaderSink {
+  setHeader(name: string, value: string): void;
+}
 
 /**
  * Internal requests to another product (ADR-0110 §2, §7). Agents only: the guard authenticates, and the use case decides who reads the origin ticket (404 to
@@ -29,6 +43,7 @@ export class InternalRequestsController {
     private readonly listTicketDependencies: ListTicketDependencies,
     private readonly replyToInternalRequest: ReplyToInternalRequest,
     private readonly getTicketDependencyOrigin: GetTicketDependencyOrigin,
+    private readonly openInternalRequestAttachment: OpenInternalRequestAttachment,
   ) {}
 
   /**
@@ -72,7 +87,11 @@ export class InternalRequestsController {
         ...item,
         openedAt: item.openedAt.toISOString(),
         resolvedAt: item.resolvedAt === null ? null : item.resolvedAt.toISOString(),
-        messages: item.messages.map((message) => ({ ...message, createdAt: message.createdAt.toISOString() })),
+        messages: item.messages.map((message) => ({
+          ...message,
+          createdAt: message.createdAt.toISOString(),
+          attachments: message.attachments.map((file) => ({ ...file, expiredAt: file.expiredAt === null ? null : file.expiredAt.toISOString() })),
+        })),
       })),
     };
   }
@@ -99,5 +118,32 @@ export class InternalRequestsController {
   @ApiProblems(401, 403, 404, 500)
   async dependencyOrigin(@Param({ schema: ticketPath }) path: TicketPath, @CurrentActor() actor: AgentActorRef): Promise<TicketDependencyOrigin> {
     return orProblem(await this.getTicketDependencyOrigin.execute({ actor, ticketId: path.id }));
+  }
+
+  /**
+   * A file of the conversation of a request (ADR-0110 §5), for every agent who reads this ticket, with or without a role in the other product: only a file of a
+   * message `GET :id/dependencies` shows (PUBLIC, of the other product's replies only those SENT, never a copy of this ticket's conversation), never a derived
+   * one. Streamed with the headers of every download (ADR-0049 §4): `Content-Disposition: attachment` (`inline` only for a raster image asked for with
+   * `disposition=inline`), `nosniff`, `CSP: sandbox` and `Cache-Control: private, no-store`. 404 to whoever does not read this ticket, for a ticket that is not
+   * a dependency of it and for any other file; 409 while the scanner holds it back; 410 once its retention ran out.
+   */
+  @Get(':id/dependencies/:dependentTicketId/attachments/:attachmentId')
+  @ApiResponse({ status: 200, description: 'The bytes of the file', content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } } })
+  @ApiProblems(401, 403, 404, 409, 410, 422, 500)
+  async attachment(
+    @Param({ schema: dependencyFilePath }) path: DependencyFilePath,
+    @Query({ schema: downloadQuery }) query: DownloadQuery,
+    @CurrentActor() actor: AgentActorRef,
+    @Res({ passthrough: true }) response: HeaderSink,
+  ): Promise<StreamableFile> {
+    const file = orProblem(await this.openInternalRequestAttachment.execute({ actor, originTicketId: path.id, dependentTicketId: path.dependentTicketId, attachmentId: path.attachmentId }));
+    const inline = query.disposition === 'inline' && file.inlinable;
+    response.setHeader('Content-Type', inline ? file.contentType : 'application/octet-stream');
+    response.setHeader('Content-Length', String(file.size));
+    response.setHeader('Content-Disposition', contentDisposition(inline ? 'inline' : 'attachment', file.filename));
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.setHeader('Content-Security-Policy', 'sandbox');
+    response.setHeader('Cache-Control', 'private, no-store');
+    return new StreamableFile(Readable.from(file.content));
   }
 }

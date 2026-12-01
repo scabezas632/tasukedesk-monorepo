@@ -1057,6 +1057,7 @@ const onTouchEnd = (event: TouchEvent): void => {
         <InternalRequestTab
           :dependency="dependency"
           :opener-name="openerName(dependency, lookup)"
+          :origin-ticket-id="ticket.id"
           :origin-number="ticket.number"
           :origin-product-name="productName"
           :now="now"

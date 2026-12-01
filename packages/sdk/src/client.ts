@@ -44,6 +44,12 @@ export interface StreamingCalls {
    */
   attachmentsOpen(ticketId: string, attachmentId: string, params?: AttachmentsOpenParams, options?: RequestInit): Promise<Response>;
   /**
+   * `GET /v1/tickets/{id}/dependencies/{dependentTicketId}/attachments/{attachmentId}` (ADR-0110 §5), a file of the conversation of an internal request for a
+   * reader of the origin ticket, answered as the raw `Response`, unread, with the same headers as a ticket's file, for a server to stream through. Refusals are a
+   * `TasukeApiError`. `internalRequestsAttachment` reads the same file as a `Blob`.
+   */
+  internalRequestAttachmentsOpen(ticketId: string, dependentTicketId: string, attachmentId: string, params?: AttachmentsOpenParams, options?: RequestInit): Promise<Response>;
+  /**
    * `GET /v1/imports/zendesk/runs/{id}/report` (ADR-0079 §5), answered as the raw `Response`, unread: a server (the panel's BFF) streams the report through without
    * holding it. Refusals are a `TasukeApiError` like any call. `zendeskImportReport` reads the same report whole.
    */
@@ -91,12 +97,14 @@ export function createClient(options: TasukeClientOptions): TasukeClient {
     }
   }
   /** A file answered unread, under `/v1/<owner>/<id>/attachments/<attachmentId>`, every id encoded. */
-  const openFile = (owner: string, ownerId: string, attachmentId: string, params: AttachmentsOpenParams, options: RequestInit) => {
+  const openFile = (owner: string, ownerId: string, attachmentId: string, params: AttachmentsOpenParams, options: RequestInit, encoded = false) => {
     const query = params.disposition === undefined ? '' : `?disposition=${encodeURIComponent(params.disposition)}`;
-    const path = `/v1/${owner}/${encodeURIComponent(ownerId)}/attachments/${encodeURIComponent(attachmentId)}${query}`;
+    const path = `/v1/${owner}/${encoded ? ownerId : encodeURIComponent(ownerId)}/attachments/${encodeURIComponent(attachmentId)}${query}`;
     return runWithClient(context, () => tasukeResponse(path, { ...options, method: 'GET' }));
   };
   client['attachmentsOpen'] = (ticketId: string, attachmentId: string, params: AttachmentsOpenParams = {}, options: RequestInit = {}) => openFile('tickets', ticketId, attachmentId, params, options);
+  client['internalRequestAttachmentsOpen'] = (ticketId: string, dependentTicketId: string, attachmentId: string, params: AttachmentsOpenParams = {}, options: RequestInit = {}) =>
+    openFile('tickets', `${encodeURIComponent(ticketId)}/dependencies/${encodeURIComponent(dependentTicketId)}`, attachmentId, params, options, true);
   client['cannedResponseAttachmentsOpen'] = (cannedResponseId: string, attachmentId: string, params: AttachmentsOpenParams = {}, options: RequestInit = {}) =>
     openFile('canned-responses', cannedResponseId, attachmentId, params, options);
   client['zendeskImportReportOpen'] = (runId: string, params: ZendeskImportReportOpenParams = {}, options: RequestInit = {}) => {
