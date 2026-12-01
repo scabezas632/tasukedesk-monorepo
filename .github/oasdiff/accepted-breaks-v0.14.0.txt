@@ -1,0 +1,9 @@
+# Breaking changes of /v1 accepted against the v0.14.0 release (ADR-0016).
+# Applied by the openapi-compatibility job of ci.yml when the comparison base is the v0.14.0 tag, and to pull
+# requests whose base comes after v0.14.0 and before the next tag.
+# oasdiff ignores an ERR finding when one line holds its method, its path and its full text.
+# Every line must be reviewed in the next release commit and listed in docs/17 under "Cambios que rompen".
+# Do not add lines to this file for a later base: a later break needs its own file for its own base tag.
+# ADR-0125: the «Información solicitada» turn status. A status's syncRole gains the INFORMATION_REQUESTED value, so the
+# product's status list may carry it. Accepted by the product owner on 2026-12-01.
+GET /v1/products/{productId}/statuses added the new `INFORMATION_REQUESTED` enum value to the `statuses/items/syncRole` response property for the response status `200`
