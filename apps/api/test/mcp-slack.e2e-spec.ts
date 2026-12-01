@@ -151,6 +151,7 @@ describe('the Slackbot MCP gate: POST /v1/mcp/slack', () => {
       expect((list.body as { result: { tools: { name: string; annotations: { readOnlyHint: boolean } }[] } }).result.tools.map((tool) => [tool.name, tool.annotations.readOnlyHint])).toEqual([
         ['get_ticket', true],
         ['search_tickets', true],
+        ['count_tickets', true],
         ['list_my_escalations', true],
       ]);
 
