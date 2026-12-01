@@ -14,7 +14,7 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.16.2 — 2026-12-01
 
-Publicada desde la etiqueta `v0.16.2` (commit `PENDIENTE`). Las referencias de las imágenes y del chart están en «Artefactos», al final de
+Publicada desde la etiqueta `v0.16.2` (commit `891fd864`). Las referencias de las imágenes y del chart están en «Artefactos», al final de
 esta sección.
 
 Corrige el widget insertado en la página de un producto: no mostraba ningún campo personalizado. Solo cambia la API: sin
@@ -49,9 +49,9 @@ cambios en el chart; una actualización progresiva (`rolling`) basta, y volver a
 
 | Artefacto | Referencia |
 |---|---|
-| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.16.2` (`PENDIENTE`) |
-| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.16.2` (`PENDIENTE`) |
-| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.16.2` (`PENDIENTE`) |
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.16.2` (`sha256:341a5465bec4910577c05cc5aa943782260fdda46294af2f59cf3e3be8ea9257`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.16.2` (`sha256:e24bd0b1270f36200a6a2115be10436144d1cb067f8ca423393e0904f38316dc`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.16.2` (`sha256:c0d60e00cdaa3ad05fbab89831a1b34fccfe300c2524b88f421c522f022cce94`) |
 | Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.16.2` |
 
 ## 0.16.1 — 2026-12-01
