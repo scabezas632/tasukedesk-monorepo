@@ -712,6 +712,11 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/dependencies/${b.relatedTicketId}/messages`, NOT_FOUND, { body: 'Hijack' }),
     probe('attacker', 'POST', `/v1/tickets/${a.ticketId}/dependencies/${b.ticketId}/messages`, NOT_FOUND, { body: 'Hijack' }),
   ],
+  // A file of a dependent ticket's conversation is read through B's origin ticket only: from A neither B's ticket nor a dependency of A's own ticket names it.
+  'GET /v1/tickets/{id}/dependencies/{dependentTicketId}/attachments/{attachmentId}': (a, b) => [
+    probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/dependencies/${b.relatedTicketId}/attachments/${b.messageId}`, NOT_FOUND),
+    probe('attacker', 'GET', `/v1/tickets/${a.ticketId}/dependencies/${b.ticketId}/attachments/${b.messageId}`, NOT_FOUND),
+  ],
   'GET /v1/tickets/{id}/dependency-origin': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/dependency-origin`, NOT_FOUND)],
   'GET /v1/tickets/{id}/related-tickets': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/related-tickets`, NOT_FOUND)],
   'POST /v1/tickets/{id}/related-tickets': (a, b) => [
