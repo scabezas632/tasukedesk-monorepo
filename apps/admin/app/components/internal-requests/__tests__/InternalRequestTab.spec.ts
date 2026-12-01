@@ -10,7 +10,7 @@ const NOW = Date.parse('2026-10-08T12:00:00.000Z');
 const NuxtLink = { props: ['to'], template: '<a :href="String(to)"><slot /></a>' };
 const tab = (value: TicketDependency, send = vi.fn(() => Promise.resolve(true))) =>
   mount(InternalRequestTab, {
-    props: { dependency: value, openerName: 'Bruno Baja', originNumber: 'IBU-1042', originProductName: 'Portal de obras', now: NOW, send },
+    props: { dependency: value, openerName: 'Bruno Baja', originTicketId: 'origin1', originNumber: 'IBU-1042', originProductName: 'Portal de obras', now: NOW, send },
     attachTo: document.body,
     global: { stubs: { NuxtLink } },
   });
@@ -44,6 +44,22 @@ describe('the tab of a request to another product (ADR-0110 §4, §5)', () => {
     expect(wrapper.text()).toContain('¿Desde qué red se conectan?');
     expect(wrapper.text()).toContain('Las notas internas de TI no se muestran aquí.');
     expect(wrapper.find('[data-part="request-omitted"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('shows the images of the conversation in place and lists its other files, through the route of the request (ADR-0110 §5)', () => {
+    const png = { id: 'f1', filename: 'error-vpn.png', contentType: 'image/png', size: 2048, scanStatus: 'CLEAN' as const, expiredAt: null };
+    const pdf = { id: 'f2', filename: 'registro.pdf', contentType: 'application/pdf', size: 4096, scanStatus: 'CLEAN' as const, expiredAt: null };
+    const reply = { id: 'dm3', author: { kind: 'PRODUCT' as const, agentId: null, displayName: 'TI' }, body: 'Mira el error ![error](attachment:f1)', bodyFormat: 'MARKDOWN' as const, createdAt: '2026-10-08T11:30:00.000Z', attachments: [png, pdf] };
+    const wrapper = tab(dependency({ messages: [...dependency().messages, reply] }));
+    const message = wrapper.findAll('[data-part="request-message"]')[2];
+    expect(message?.get('img').attributes('src')).toBe('/api/tickets/origin1/dependencies/dep1/attachments/f1?disposition=inline');
+    const files = wrapper.findAll('[data-part="attachment-download"]');
+    // The image keeps its download chip under it; the PDF, which the text does not show, is listed once.
+    expect(files.map((file) => [file.text(), file.attributes('href')])).toEqual([
+      ['error-vpn.png', '/api/tickets/origin1/dependencies/dep1/attachments/f1'],
+      ['registro.pdf', '/api/tickets/origin1/dependencies/dep1/attachments/f2'],
+    ]);
     wrapper.unmount();
   });
 

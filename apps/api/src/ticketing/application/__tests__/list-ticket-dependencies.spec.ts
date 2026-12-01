@@ -32,7 +32,7 @@ describe('ListTicketDependencies (ADR-0110 §4, §5: what the origin ticket show
   beforeEach(async () => {
     w = await internalRequestWorld();
     const productNameOf = async (productId: string): Promise<string> => (await w.products.replySettingsFor(productId)).map((p) => p.productName).unwrapOr('');
-    list = new ListTicketDependencies({ tickets: w.tickets, messages: w.messages, dependencies: w.dependencies, access: new TicketAccessPolicy(), agents: w.agents, productNameOf });
+    list = new ListTicketDependencies({ tickets: w.tickets, messages: w.messages, attachments: w.attachments, dependencies: w.dependencies, access: new TicketAccessPolicy(), agents: w.agents, productNameOf });
   });
 
   it('shows each dependency with its state, the live interlocutor and the public conversation only, to a reader of the origin with no role in the other product', async () => {
@@ -72,6 +72,22 @@ describe('ListTicketDependencies (ADR-0110 §4, §5: what the origin ticket show
     expect(item?.messages.map((m) => m.body)).toEqual([DESCRIPTION, TI_REPLY]);
     expect(item?.earlierMessagesOmitted).toBe(false);
     expect(JSON.stringify(item)).not.toContain(CUSTOMER_BODY);
+  });
+
+  it('lists the files of the public conversation as its requester reads them: none of a note, an unsent reply, a derived file or one held by the scanner', async () => {
+    const shown = await w.fileOn(w.dependentId, (ids) => w.tiReply(`See the screenshot ![screen](attachment:${ids[0] ?? ''})`, ids, true, 'MARKDOWN'), { filename: 'vpn-error.png' });
+    const noted = await w.fileOn(w.dependentId, (ids) => w.tiNote('Canary note with a file', ids), { filename: 'canary-note.png' });
+    const unsent = await w.fileOn(w.dependentId, (ids) => w.tiReply('Canary unsent reply', ids, false), { filename: 'canary-unsent.png' });
+    const derived = await w.fileOn(w.dependentId, (ids) => w.tiReply('With the original', ids), { filename: 'canary-original.html', derived: true });
+    const held = await w.fileOn(w.dependentId, (ids) => w.tiReply('Being scanned', ids), { filename: 'canary-held.png', scanStatus: 'PENDING' });
+    const [item] = expectOk(await list.execute({ actor: ada, ticketId: w.originId })).items;
+    const withFiles = item?.messages.find((m) => m.id === shown.message.id);
+    expect(withFiles?.attachments).toEqual([{ id: shown.attachmentId, filename: 'vpn-error.png', expiredAt: null, contentType: 'image/png', size: 8, scanStatus: 'CLEAN' }]);
+    expect(item?.messages.find((m) => m.id === derived.message.id)?.attachments).toEqual([]);
+    expect(item?.messages.find((m) => m.id === held.message.id)?.attachments).toEqual([]);
+    expect(item?.messages.find((m) => m.body === DESCRIPTION)?.attachments).toEqual([]);
+    const written = JSON.stringify(item);
+    for (const hidden of [noted.attachmentId, unsent.attachmentId, derived.attachmentId, held.attachmentId, 'canary-']) expect(written, hidden).not.toContain(hidden);
   });
 
   it.each([

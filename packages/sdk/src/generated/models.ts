@@ -4413,6 +4413,7 @@ export interface InternalRequestMessageAuthor {
 }
 
 export interface InternalRequestMessage {
+  attachments: Attachment[];
   author: InternalRequestMessageAuthor;
   body: string;
   bodyFormat: InternalRequestMessageBodyFormat;
@@ -11116,6 +11117,18 @@ export type AttachmentsDownloadDisposition = typeof AttachmentsDownloadDispositi
 
 
 export const AttachmentsDownloadDisposition = {
+  attachment: 'attachment',
+  inline: 'inline',
+} as const;
+
+export type InternalRequestsAttachmentParams = {
+disposition?: InternalRequestsAttachmentDisposition;
+};
+
+export type InternalRequestsAttachmentDisposition = typeof InternalRequestsAttachmentDisposition[keyof typeof InternalRequestsAttachmentDisposition];
+
+
+export const InternalRequestsAttachmentDisposition = {
   attachment: 'attachment',
   inline: 'inline',
 } as const;

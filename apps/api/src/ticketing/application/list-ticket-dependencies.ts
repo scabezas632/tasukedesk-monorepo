@@ -3,6 +3,7 @@ import type { MessageBodyFormat } from '../../shared/kernel/message-body.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
+import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { Message } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { Ticket } from '../domain/ticket.js';
@@ -11,6 +12,8 @@ import type { TicketDependencyRepository } from '../domain/ticket-dependency.rep
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { TicketStateType } from '../domain/ticket-vocabulary.js';
 import { TicketNotFoundError } from '../domain/ticketing.errors.js';
+import type { AttachmentView } from './get-ticket.js';
+import { isRequesterMessage, requesterFilesOf } from './internal-request-files.js';
 import { loadTicket } from './load-ticket.js';
 import type { AgentDirectory } from './ports/agent.directory.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
@@ -45,6 +48,8 @@ export interface InternalRequestMessageView {
   readonly body: string;
   readonly bodyFormat: MessageBodyFormat;
   readonly createdAt: Date;
+  /** Its files the requester reads (ADR-0110 §5, as the customer's view lists them): never a derived one nor one the scanner holds back. */
+  readonly attachments: readonly AttachmentView[];
 }
 
 export interface TicketDependencyView extends TicketStanding {
@@ -80,6 +85,7 @@ export interface TicketDependencyReadDeps {
 
 export interface ListTicketDependenciesDeps extends TicketDependencyReadDeps {
   readonly messages: MessageRepository;
+  readonly attachments: AttachmentRepository;
 }
 
 /** One read of a name per agent and request: a conversation names the same few people again and again. */
@@ -99,7 +105,7 @@ export function agentNames(agents: AgentDirectory): (agentId: string) => Promise
  * `ListTicketDependencies` (ADR-0110 §4, §5, §7): what the origin ticket shows of the tickets of other products it depends on, to every agent who READS it, with
  * or without a role in those products: reading the origin ticket is the authorization (the conversation is its interlocutor's, and the others follow it). Per
  * dependency: the dependent ticket's number, product, subject and status by category, the dates of the dependency, the interlocutor computed now (the origin's
- * assignee, else who opened it) and whether the caller is it, and the PUBLIC conversation of the dependent ticket as the requester reads it: never an internal
+ * assignee, else who opened it) and whether the caller is it, and the PUBLIC conversation of the dependent ticket as the requester reads it, with the files it reads: never an internal
  * note, of the other product's replies only those that were SENT (golden rules 2 and 4), and never a copy of the origin's own conversation (ADR-0125 §1), at the query. Whoever does not read the origin ticket is told it
  * does not exist. It writes nothing.
  */
@@ -127,9 +133,10 @@ export class ListTicketDependencies {
     const snapshot = dependent.toSnapshot();
     const interlocutorId = dependency.interlocutorFor(origin.assigneeId);
     // ADR-0125 §1: the copies of the origin's conversation the request took are not shown; that conversation is already in the origin («Cliente»).
-    const thread = (await this.deps.messages.findCustomerVisibleByTicket(dependent.id)).filter((message) => message.copiedFrom === undefined);
+    const thread = (await this.deps.messages.findCustomerVisibleByTicket(dependent.id)).filter((message) => isRequesterMessage(message, dependent.id));
     const latest = thread.slice(-MAX_DEPENDENCY_MESSAGES);
-    const messages = await Promise.all(latest.map((message) => this.messageOf(message, snapshot.contact.displayName, nameOf)));
+    const filesOf = await requesterFilesOf(this.deps.attachments, latest);
+    const messages = await Promise.all(latest.map(async (message) => ({ ...(await this.messageOf(message, snapshot.contact.displayName, nameOf)), attachments: filesOf(message) })));
     return {
       ticketId: dependent.id,
       number: dependent.number,
@@ -147,7 +154,7 @@ export class ListTicketDependencies {
     };
   }
 
-  private async messageOf(message: Message, requesterName: string, nameOf: (agentId: string) => Promise<string>): Promise<InternalRequestMessageView> {
+  private async messageOf(message: Message, requesterName: string, nameOf: (agentId: string) => Promise<string>): Promise<Omit<InternalRequestMessageView, 'attachments'>> {
     const { id, author, body, bodyFormat, createdAt, writtenByAgentId } = message.toSnapshot();
     if (author.type === 'CONTACT') {
       const agentId = writtenByAgentId ?? null;

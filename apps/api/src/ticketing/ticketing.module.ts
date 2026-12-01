@@ -242,6 +242,7 @@ import type { TicketDependencyRepository } from './domain/ticket-dependency.repo
 import { IdentityRequesterAgentDirectory } from './infrastructure/identity-requester-agent.directory.js';
 import { OpenInternalRequest } from './application/open-internal-request.js';
 import { GetTicketDependencyOrigin } from './application/get-ticket-dependency-origin.js';
+import { OpenInternalRequestAttachment } from './application/open-internal-request-attachment.js';
 import { ListTicketDependencies } from './application/list-ticket-dependencies.js';
 import type { ListTicketDependenciesDeps } from './application/list-ticket-dependencies.js';
 import { ReplyToInternalRequest } from './application/reply-to-internal-request.js';
@@ -447,15 +448,16 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     // ADR-0110 §4, §5: what each side reads of an internal request, and the interlocutor's message to the other product (as its requester, never to the customer).
     {
       provide: TICKET_DEPENDENCY_READ_DEPS,
-      useFactory: (tickets: TicketRepository, messages: MessageRepository, dependencies: TicketDependencyRepository, access: TicketAccessPolicy, agents: AgentDirectory, settings: ReplySettingsDirectory): ListTicketDependenciesDeps => ({
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, dependencies: TicketDependencyRepository, access: TicketAccessPolicy, agents: AgentDirectory, settings: ReplySettingsDirectory, attachments: AttachmentRepository): ListTicketDependenciesDeps => ({
         tickets,
         messages,
+        attachments,
         dependencies,
         access,
         agents,
         productNameOf: async (productId) => (await settings.replySettingsFor(productId)).map((product) => product.productName).unwrapOr(''),
       }),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_DEPENDENCY_REPOSITORY, TicketAccessPolicy, TICKET_AGENT_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY],
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_DEPENDENCY_REPOSITORY, TicketAccessPolicy, TICKET_AGENT_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, ATTACHMENT_REPOSITORY],
     },
     { provide: ListTicketDependencies, useFactory: (deps: ListTicketDependenciesDeps) => new ListTicketDependencies(deps), inject: [TICKET_DEPENDENCY_READ_DEPS] },
     { provide: GetTicketDependencyOrigin, useFactory: (deps: ListTicketDependenciesDeps) => new GetTicketDependencyOrigin(deps), inject: [TICKET_DEPENDENCY_READ_DEPS] },
@@ -548,6 +550,12 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
       useFactory: (tickets: TicketRepository, messages: MessageRepository, attachments: AttachmentRepository, store: AttachmentStore, access: TicketAccessPolicy, escalatedTeams: EscalatedTeamsReader, groups: TicketGroupMembershipDirectory) =>
         new OpenAttachment({ tickets, messages, attachments, store, access, escalatedTeams, groups }),
       inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, TicketAccessPolicy, ESCALATED_TEAMS_READER, GROUP_MEMBERSHIP_DIRECTORY],
+    },
+    {
+      provide: OpenInternalRequestAttachment,
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, dependencies: TicketDependencyRepository, attachments: AttachmentRepository, store: AttachmentStore, access: TicketAccessPolicy) =>
+        new OpenInternalRequestAttachment({ tickets, messages, dependencies, attachments, store, access }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_DEPENDENCY_REPOSITORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, TicketAccessPolicy],
     },
     AttachmentUploadInterceptor,
     // ADR-0072 §5, §7, §10: one count of the expirable files for the preview and the expiry, and the retention policy read from the installation context.

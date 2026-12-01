@@ -197,6 +197,13 @@ Detalles de la implementación que precisan lo decidido arriba sin cambiarlo, y 
 - **Lo que ve cada lado** (§4): `GET /v1/tickets/:ticketId/dependency-origin` le dice al ticket dependiente de dónde
   nació. La conversación de cada pestaña trae los últimos 100 mensajes públicos y, del otro producto, solo las respuestas
   enviadas. No trae las copias del ticket de origen que tomó la solicitud ([ADR-0125](0125-contexto-y-estado-en-las-solicitudes-internas.md) §1).
+- **Los adjuntos de la conversación** (§5, 2026-12-01): cada mensaje de la pestaña trae sus archivos con la misma regla
+  con que el cliente lee los de su ticket (ADR-0049 §4): nunca uno derivado ni uno que el antivirus retiene. Las imágenes
+  intercaladas se ven en su lugar y el resto queda como archivo para descargar. Los descarga cualquier agente que lee el
+  ticket de origen, tenga o no un rol en el otro producto, por
+  `GET /v1/tickets/:ticketId/dependencies/:dependentTicketId/attachments/:attachmentId`: solo los archivos de los mensajes
+  que la pestaña muestra (públicos, de las respuestas del otro producto solo las enviadas, nunca de una copia del
+  ticket de origen), con las mismas cabeceras de toda descarga.
 - **La firma** (§5): `Message.writtenByAgentId` guarda quién escribió un mensaje del solicitante desde el ticket de origen;
   `ticketing.customer-message-added` lo lleva opcional.
 - **Métricas** (§6): la proyección `ticket_dependency_facts` de `analytics`, alimentada por los tres eventos de la
@@ -216,7 +223,6 @@ Brechas conocidas:
 
 - La firma de un mensaje que escribió un interlocutor anterior de otro producto cae al nombre del contacto del
   solicitante, no al del agente.
-- Las imágenes intercaladas en la conversación del ticket dependiente se ven como texto en su pestaña.
 - No hay una prueba de Playwright del flujo completo; lo cubren las pruebas de la API de extremo a extremo y las de
   componentes del panel.
 - Un correo entrante que apunta por número a un ticket `INTERNAL` se rechaza (no se guarda).

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { MESSAGE_BODY_FORMATS } from './message-markdown.js';
 import { reportPeriodQuerySchema } from './satisfaction-survey-metrics.js';
-import { copiedNoteIdsSchema } from './tickets.js';
+import { attachmentSchema, copiedNoteIdsSchema } from './tickets.js';
 import { MAX_TOPIC_DEPTH } from './topics.js';
 
 const id = z.uuid();
@@ -67,9 +67,13 @@ export const internalRequestMessageAuthorSchema = z
   .object({ kind: z.enum(['REQUESTER', 'PRODUCT']), agentId: id.nullable(), displayName: z.string() })
   .meta({ id: 'InternalRequestMessageAuthor' });
 
-/** One PUBLIC message of the dependent ticket: never an internal note of it (golden rule 2), and of the other product's replies only those that were SENT. */
+/**
+ * One PUBLIC message of the dependent ticket: never an internal note of it (golden rule 2), and of the other product's replies only those that were SENT. Its
+ * `attachments` are the files its requester reads, as the customer's view lists them (never a derived one nor one the scanner holds back), downloaded through
+ * `GET /v1/tickets/:id/dependencies/:dependentTicketId/attachments/:attachmentId`; a `MARKDOWN` body shows its images in place by their ids.
+ */
 export const internalRequestMessageSchema = z
-  .object({ id, author: internalRequestMessageAuthorSchema, body: z.string(), bodyFormat: z.enum(MESSAGE_BODY_FORMATS), createdAt: instant })
+  .object({ id, author: internalRequestMessageAuthorSchema, body: z.string(), bodyFormat: z.enum(MESSAGE_BODY_FORMATS), createdAt: instant, attachments: z.array(attachmentSchema) })
   .meta({ id: 'InternalRequestMessage' });
 export type InternalRequestMessage = z.infer<typeof internalRequestMessageSchema>;
 

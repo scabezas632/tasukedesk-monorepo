@@ -64,6 +64,8 @@ export const tasukeResponse = async (path: string, options: RequestInit = {}): P
  */
 const BINARY_OPERATIONS: ReadonlyArray<{ readonly method: string; readonly path: RegExp }> = [
   { method: 'GET', path: /^\/v1\/tickets\/[^/?#]+\/attachments\/[^/?#]+(?:\?.*)?$/ },
+  // ADR-0110 §5: a file of the conversation of an internal request, for a reader of the origin ticket (`internalRequestsAttachment`).
+  { method: 'GET', path: /^\/v1\/tickets\/[^/?#]+\/dependencies\/[^/?#]+\/attachments\/[^/?#]+(?:\?.*)?$/ },
   // ADR-0080 §7: the own file of a quick reply (`cannedResponsesDownloadAttachment`).
   { method: 'GET', path: /^\/v1\/canned-responses\/[^/?#]+\/attachments\/[^/?#]+(?:\?.*)?$/ },
   // ADR-0087 §5: an image of the product's signature (`signatureAttachmentsDownload`).

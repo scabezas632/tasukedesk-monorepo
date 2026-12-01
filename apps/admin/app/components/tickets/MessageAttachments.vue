@@ -13,7 +13,16 @@ import { problemMessageKey } from '../../utils/problem';
  * only when the agent asks to play it, retyped as the video it is, and played from an object URL with controls and no autoplay; the URL is revoked when the file
  * leaves the list or the list goes away. A clip that cannot load says so and keeps its download link.
  */
-const props = defineProps<{ ticketId: string; attachments: readonly Attachment[] }>();
+const props = withDefaults(
+  defineProps<{
+    ticketId: string;
+    attachments: readonly Attachment[];
+    /** Where a file is served from, when it is not a file of `ticketId`'s own messages (ADR-0110 §5: the conversation of an internal request). */
+    urlOf?: (attachmentId: string, inline: boolean) => string;
+  }>(),
+  { urlOf: undefined },
+);
+const fileUrl = (attachmentId: string, inline = false): string => props.urlOf?.(attachmentId, inline) ?? attachmentUrl(props.ticketId, attachmentId, inline);
 const { t, te, locale } = useI18n();
 
 /** The words of a failed download, per file; a preview that cannot load is dropped instead of showing a broken image. */
@@ -29,7 +38,7 @@ let disposed = false;
 async function play(attachment: Attachment): Promise<void> {
   brokenVideos.delete(attachment.id);
   loadingVideos.add(attachment.id);
-  const fetched = await fetchAttachmentBlob(attachmentUrl(props.ticketId, attachment.id), attachment.contentType);
+  const fetched = await fetchAttachmentBlob(fileUrl(attachment.id), attachment.contentType);
   loadingVideos.delete(attachment.id);
   if (!fetched.ok) {
     brokenVideos.add(attachment.id);
@@ -59,7 +68,7 @@ onBeforeUnmount(() => {
 
 async function download(attachment: Attachment): Promise<void> {
   failures.delete(attachment.id);
-  const outcome = await downloadAttachment(attachmentUrl(props.ticketId, attachment.id), attachment.filename ?? attachment.id);
+  const outcome = await downloadAttachment(fileUrl(attachment.id), attachment.filename ?? attachment.id);
   if (!outcome.ok) failures.set(attachment.id, t(problemMessageKey(outcome.code, (key) => te(key))));
 }
 </script>
@@ -100,7 +109,7 @@ async function download(attachment: Attachment): Promise<void> {
         <img
           v-if="isPreviewable(attachment) && !brokenPreviews.has(attachment.id)"
           class="attached__thumb"
-          :src="attachmentUrl(ticketId, attachment.id, true)"
+          :src="fileUrl(attachment.id, true)"
           :alt="t('tickets.attachments.preview', { name: attachment.filename })"
           loading="lazy"
           data-part="attachment-thumbnail"
@@ -136,7 +145,7 @@ async function download(attachment: Attachment): Promise<void> {
         <a
           v-if="isDownloadable(attachment)"
           class="attached__link"
-          :href="attachmentUrl(ticketId, attachment.id)"
+          :href="fileUrl(attachment.id)"
           :download="attachment.filename"
           data-part="attachment-download"
           @click.prevent="download(attachment)"
