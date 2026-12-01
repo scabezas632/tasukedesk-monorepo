@@ -21,7 +21,7 @@ function pick(end: 'from' | 'to', event: Event): void {
   const crosses = picked !== undefined && other !== undefined && (end === 'from' ? Date.parse(other) <= Date.parse(picked) : Date.parse(picked) <= Date.parse(other));
   const kept = crosses ? undefined : other;
   const range = { [end]: picked, [end === 'from' ? 'to' : 'from']: kept };
-  emit('update:range', Object.fromEntries(Object.entries(range).filter(([, value]) => value !== undefined)) as { from?: string; to?: string });
+  emit('update:range', Object.fromEntries(Object.entries(range).filter(([, value]) => value !== undefined)));
 }
 </script>
 
