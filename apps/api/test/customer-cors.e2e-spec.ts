@@ -30,6 +30,8 @@ describe('CORS of the customer routes (ADR-0044)', () => {
       ['/v1/me/topics', 'GET'],
       // ADR-0116 §9: the aliases a group's widget offers.
       ['/v1/me/aliases', 'GET'],
+      // ADR-0118 §10: the custom fields of the customer's form, read by the widget before a new ticket.
+      ['/v1/me/form', 'GET'],
       // ADR-0107 §18: the appearance the widget reads by its product-key before anyone signs in, revalidated with If-None-Match.
       ['/v1/widget/appearance', 'GET'],
     ])('allows %s %s from an origin a product allows, with the headers the widget sends and for ten minutes', async (path, method) => {
@@ -91,6 +93,16 @@ describe('CORS of the customer routes (ADR-0044)', () => {
       expect(w.problem(res)).toMatchObject({ code: 'ORIGIN_NOT_ALLOWED' });
     });
 
+    it('serves the customer form to an origin of its product, and refuses it to an origin of another product', async () => {
+      await w.allowOrigins(w.productA, [APP]);
+      const served = await w.as(w.http.get('/v1/me/form'), await w.customer()).set('Origin', APP).expect(200);
+      expect(served.headers['access-control-allow-origin']).toBe(APP);
+      await w.allowOrigins(w.productA, [OTHER]);
+      await w.allowOrigins(w.productB, [APP]);
+      const refused = await w.as(w.http.get('/v1/me/form'), await w.customer()).set('Origin', APP).expect(403);
+      expect(w.problem(refused)).toMatchObject({ code: 'ORIGIN_NOT_ALLOWED' });
+    });
+
     it('is refused from an origin no product allows, also for a product that allows none', async () => {
       await open(403, OTHER);
     });
@@ -112,6 +124,14 @@ describe('CORS of the customer routes (ADR-0044)', () => {
       const res = await w.as(w.http.get('/v1/me/topics'), await w.groupCustomer(group)).set('Origin', PORTAL).expect(422);
       expect(res.headers['access-control-allow-origin']).toBe(PORTAL); // the page can read the answer, whatever it is
       expect(w.problem(res)).toMatchObject({ code: 'TOPICS_REQUIRE_PRODUCT_KEY' });
+    });
+
+    it('serves the form of an alias to an origin of the group it names', async () => {
+      const group = await w.group([PORTAL]);
+      expect((await preflight('/v1/me/form', 'GET', PORTAL).expect(204)).headers['access-control-allow-origin']).toBe(PORTAL);
+      const res = await w.as(w.http.get('/v1/me/form'), await w.groupCustomer(group)).set('Origin', PORTAL);
+      expect(res.status).not.toBe(403);
+      expect(res.headers['access-control-allow-origin']).toBe(PORTAL); // the page can read the answer, whatever it is
     });
 
     it('is refused with 403 ORIGIN_NOT_ALLOWED from an origin of a product, or of another group', async () => {
