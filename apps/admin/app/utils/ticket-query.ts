@@ -57,6 +57,14 @@ export interface Filters {
   readonly contactId?: string;
   /** ADR-0058 §4: «Vencidos», the tickets whose SLA is breached by now. Kept in the address as `breached=true`. */
   readonly breached?: true;
+  /**
+   * ADR-0128 §4: the ranges of creation and of the last resolution, ISO 8601 instants with their offset, `from` included and `to` excluded. Kept in the address under the
+   * API's names, so the link «ver todo en el panel» of an AI assistant opens the same list.
+   */
+  readonly createdFrom?: string;
+  readonly createdTo?: string;
+  readonly solvedFrom?: string;
+  readonly solvedTo?: string;
   /** ADR-0118 §10: clauses on the product's custom fields, every one applies. Kept in the address as `field` (repeated). */
   readonly customFields?: readonly CustomFieldClause[];
   /** ADR-0118 §10: the custom fields shown as columns of the table, by id, in the order chosen. Not a filter. Kept in the address as `column` (repeated). */
@@ -130,6 +138,28 @@ function many<T>(value: unknown, read: (value: unknown) => T | undefined): reado
 /** A list of values on: not absent, not empty. */
 const on = <T>(values: readonly T[] | undefined): values is readonly T[] => values !== undefined && values.length > 0;
 
+/** ADR-0128 §4: an ISO 8601 date and time with its offset, as the API takes it; a date alone names no instant. */
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;
+const instant = (value: unknown): string | undefined => (typeof value === 'string' && ISO_INSTANT.test(value) && !Number.isNaN(Date.parse(value)) ? value : undefined);
+export const RANGE_KEYS = ['createdFrom', 'createdTo', 'solvedFrom', 'solvedTo'] as const;
+export type RangeKey = (typeof RANGE_KEYS)[number];
+
+/**
+ * ADR-0128 §4: the date ranges that hold an instant, under the same names in the address, the filters and the API. An end at or before its start is dropped (the API
+ * refuses it): the start stays, as the wider of the two readings.
+ */
+function rangesOf(from: Partial<Record<RangeKey, unknown>>): Partial<Record<RangeKey, string>> {
+  const kept: Partial<Record<RangeKey, string>> = Object.fromEntries(RANGE_KEYS.flatMap((key) => {
+    const value = instant(from[key]);
+    return value === undefined ? [] : [[key, value]];
+  }));
+  for (const [start, end] of [['createdFrom', 'createdTo'], ['solvedFrom', 'solvedTo']] as const) {
+    const [a, b] = [kept[start], kept[end]];
+    if (a !== undefined && b !== undefined && Date.parse(b) <= Date.parse(a)) delete kept[end];
+  }
+  return kept;
+}
+
 /** Reads the filters from the address. A value it does not know is dropped, not passed on, and so is «Vencidos» on the discarded list, where no clock runs. */
 export function filtersFromRoute(query: Record<string, unknown>, view?: View): Filters {
   const typedNumber = text(query.q);
@@ -145,6 +175,7 @@ export function filtersFromRoute(query: Record<string, unknown>, view?: View): F
   const number = typedNumber === undefined ? undefined : normalizeSearch(typedNumber);
   const contactId = id(query.customer);
   const breached = query.breached === 'true' && view !== 'discarded' ? true : undefined;
+  const ranges = rangesOf(query);
   const customFields = many(query.field, clause)?.map(clauseOf);
   const columns = many(query.column, id);
   return {
@@ -161,6 +192,7 @@ export function filtersFromRoute(query: Record<string, unknown>, view?: View): F
     ...(number === undefined ? {} : { number }),
     ...(contactId === undefined ? {} : { contactId }),
     ...(breached === undefined ? {} : { breached }),
+    ...ranges,
     ...(customFields === undefined ? {} : { customFields }),
     ...(columns === undefined ? {} : { columns }),
   };
@@ -186,6 +218,7 @@ export function filtersToRoute(filters: Filters): Record<string, string | string
     ...(filters.number === undefined ? {} : { q: filters.number }),
     ...(filters.contactId === undefined ? {} : { customer: filters.contactId }),
     ...(filters.breached === true ? { breached: 'true' } : {}),
+    ...rangesOf(filters),
     ...routeValue('field', filters.customFields?.map(clauseText)),
     ...routeValue('column', filters.columns),
   };
@@ -229,6 +262,7 @@ export function listParams(view: View, filters: Filters, productId: string, curs
     ...searchParam(filters.number),
     ...(filters.contactId === undefined ? {} : { contactId: filters.contactId }),
     ...(filters.breached === true && view !== 'discarded' ? { breached: 'true' as const } : {}),
+    ...rangesOf(filters),
     ...(view === 'discarded' ? { discarded: 'true' as const } : {}),
     ...customFieldParams(filters),
     ...(cursor === undefined ? {} : { cursor }),
@@ -275,6 +309,7 @@ export function searchBody(view: View, filters: Filters, productId: string, text
     ...(on(filters.companyTagIds) ? { companyTagId: [...filters.companyTagIds] } : {}),
     ...(filters.contactId === undefined ? {} : { contactId: filters.contactId }),
     ...(filters.breached === true && view !== 'discarded' ? { breached: true } : {}),
+    ...rangesOf(filters),
     ...(view === 'discarded' ? { discarded: true } : {}),
     ...customFieldParams(filters),
     pageSize: PAGE_SIZE,

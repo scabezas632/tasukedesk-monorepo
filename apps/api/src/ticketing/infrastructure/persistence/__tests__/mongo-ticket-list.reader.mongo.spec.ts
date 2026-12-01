@@ -530,6 +530,8 @@ describe('MongoTicketListReader', () => {
         { tenantId: 1, assigneeId: 1, slaDueKey: 1, _id: 1 }, // ADR-0074 §1: my tickets nearest due first (the Home's «SLA at risk»)
         { tenantId: 1, productId: 1, slaBreachAt: 1 }, // ADR-0058 §4: «Vencidos»
         { tenantId: 1, ownerTeamId: 1, slaBreachAt: 1 },
+        { tenantId: 1, productId: 1, solvedAt: 1 }, // ADR-0128 §4: «solved between»
+        { tenantId: 1, ownerTeamId: 1, solvedAt: 1 },
         { tenantId: 1, productId: 1, topicId: 1, createdAt: -1, _id: -1 }, // A5: the filter by topic
         { tenantId: 1, contactId: 1, productId: 1, createdAt: -1, _id: -1 }, // ADR-0035 section 6: "my tickets"
         { tenantId: 1, 'contact.companyId': 1, createdAt: -1, _id: -1 }, // ADR-0032 (updated): the history of a company

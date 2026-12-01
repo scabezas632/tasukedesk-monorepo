@@ -1,4 +1,4 @@
-import { MCP_TOOL_ROWS, searchTicketsToolResultSchema } from '@tasuke/contracts';
+import { MCP_SEARCH_MAX_ROWS, MCP_TEXT_SEARCH_NOTICE, MCP_TOOL_ROWS, searchTicketsToolResultSchema } from '@tasuke/contracts';
 import { trace } from '@opentelemetry/api';
 import type { Span, Tracer } from '@opentelemetry/api';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -47,7 +47,7 @@ describe('the search_tickets tool', () => {
 
   beforeEach(() => {
     asked = [];
-    answer = Ok({ tickets: [row], productId: null });
+    answer = Ok({ tickets: [row], productId: null, nextCursor: null });
     listsTicketData = false;
     server = new McpToolServer([searchTicketsTool({ execute: (q) => (asked.push(q), Promise.resolve(answer)), listsTicketDataFor: () => Promise.resolve(listsTicketData) })], {
       clock: new FakeClock(),
@@ -99,7 +99,7 @@ describe('the search_tickets tool', () => {
   });
 
   it('names the product in the link by its id, as the panel reads it', async () => {
-    answer = Ok({ tickets: [], productId: PRODUCT });
+    answer = Ok({ tickets: [], productId: PRODUCT, nextCursor: null });
 
     expect(searchTicketsToolResultSchema.parse((await call({ product: 'BIL' })).structuredContent).url).toBe(`https://desk.example.com/inbox?product=${PRODUCT}`);
   });
@@ -156,7 +156,7 @@ describe('the search_tickets tool', () => {
 
     it('carries them into the link «ver todo en el panel» as the panel address takes them: ids and clauses, never names', async () => {
       const field = '00000000-0000-7000-8000-00000000ff01';
-      answer = Ok({ tickets: [], productId: PRODUCT, ticketData: { tagIds: ['t1', 't2'], companyTagIds: ['c1'], customFields: [`${field}:is:a:b`] } });
+      answer = Ok({ tickets: [], productId: PRODUCT, nextCursor: null, ticketData: { tagIds: ['t1', 't2'], companyTagIds: ['c1'], customFields: [`${field}:is:a:b`] } });
 
       const url = searchTicketsToolResultSchema.parse((await call({ product: 'BIL', tags: ['VIP', 'Churn'], companyTags: ['Acme'], fields: [{ key: 'plan', op: 'is', value: 'a:b' }] })).structuredContent).url;
 
@@ -174,6 +174,66 @@ describe('the search_tickets tool', () => {
     it('refuses them without the product before the query is asked', async () => {
       expect((await call({ tags: ['VIP'] })).isError).toBe(true);
       expect(asked).toEqual([]);
+    });
+  });
+
+  // ADR-0128 §1-§2: the size of the page and the cursor, the date ranges of §4, and where the next page begins.
+  describe('the pages (ADR-0128)', () => {
+    const ranges = { createdFrom: '2026-11-01T03:00:00Z', createdTo: '2026-12-01T03:00:00-03:00', solvedFrom: '2026-11-15T03:00:00.000Z', solvedTo: '2026-11-20T03:00:00Z' };
+
+    it('hands the page size, the cursor and the date ranges to the query, and answers the next cursor without a notice', async () => {
+      answer = Ok({ tickets: [row], productId: null, nextCursor: 'after-7' });
+
+      const result = await call({ limit: 50, cursor: 'after-0', ...ranges });
+
+      expect(asked[0]?.filters).toEqual({ limit: 50, cursor: 'after-0', ...ranges });
+      const parsed = searchTicketsToolResultSchema.parse(result.structuredContent);
+      expect(parsed.nextCursor).toBe('after-7');
+      expect(parsed).not.toHaveProperty('notice');
+    });
+
+    it('answers every search with a text with the same fixed notice that it is approximate, whatever it found', async () => {
+      const found = searchTicketsToolResultSchema.parse((await call({ text: 'invoice' })).structuredContent);
+      answer = Ok({ tickets: [], productId: null, nextCursor: null });
+      const none = searchTicketsToolResultSchema.parse((await call({ text: 'invoice', limit: 50 })).structuredContent);
+
+      expect([found.notice, none.notice]).toEqual([MCP_TEXT_SEARCH_NOTICE, MCP_TEXT_SEARCH_NOTICE]);
+      expect(MCP_TEXT_SEARCH_NOTICE).toMatch(/count_tickets/);
+    });
+
+    it('carries the date ranges into the link «ver todo en el panel», under the names the panel address takes', async () => {
+      const url = new URL(searchTicketsToolResultSchema.parse((await call(ranges)).structuredContent).url as string);
+
+      expect(Object.fromEntries(url.searchParams)).toEqual(ranges);
+    });
+
+    it.each([[{ limit: 0 }], [{ limit: MCP_SEARCH_MAX_ROWS + 1 }], [{ text: 'invoice', limit: 51 }], [{ createdFrom: '2026-11-01' }], [{ solvedTo: '2026-11-01T00:00:00' }], [{ cursor: '' }]])(
+      'refuses %j as arguments that do not fit, before the query is asked',
+      async (args) => {
+        const result = await call(args);
+
+        expect(result.isError).toBe(true);
+        expect(asked).toEqual([]);
+      },
+    );
+
+    it('answers a cursor or a range the list refuses as the assistant\'s mistake, in a fixed text that names no value', async () => {
+      answer = Err(new InvalidTicketQueryError('cursor'));
+
+      const result = await call({ cursor: 'stale-cursor' });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toBe('The cursor or a date range does not fit this search. Search again without the cursor, and check that each range ends after it starts.');
+      expect(JSON.stringify(result)).not.toContain('stale-cursor');
+    });
+
+    it('tells the assistant in its description how to page and that a text search is approximate', async () => {
+      const listed = (await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, ctx)) as unknown as { result: { tools: { description: string }[] } };
+      const description = listed.result.tools[0]?.description ?? '';
+
+      expect(description).toMatch(/nextCursor/);
+      expect(description).toMatch(/up to 50/);
+      expect(description).not.toMatch(/never says whether more tickets match/);
     });
   });
 
@@ -195,7 +255,7 @@ describe('the search_tickets tool', () => {
   it('caps the rows it asks with the cap of its own output schema, so a full page always fits', async () => {
     const itemOf = (n: number) => ({ id: `ticket-${n}`, number: `BIL-${n}`, productId: PRODUCT, statusCategory: 'OPEN', priority: 'HIGH' }) as TicketListItem;
     const facts = new InMemoryTicketFactsReader();
-    const items = Array.from({ length: MCP_TOOL_ROWS + 1 }, (_, n) => itemOf(n));
+    const items = Array.from({ length: MCP_SEARCH_MAX_ROWS + 1 }, (_, n) => itemOf(n));
     for (const item of items) facts.put({ ticketId: item.id, number: item.number, productName: 'Billing', subject: 'Invoice', contactName: 'Jane Doe', companyName: null, statusName: 'Abierto', topicName: null, assigneeName: null });
     const limits: (number | undefined)[] = [];
     const search = new SearchTicketFacts({
@@ -211,13 +271,16 @@ describe('the search_tickets tool', () => {
     });
     server = new McpToolServer([searchTicketsTool(search)], { clock: new FakeClock(), logger: new FakeAppLogger(), version: '1.0.0' });
 
-    const result = await call({});
+    const byDefault = await call({});
+    const full = await call({ limit: MCP_SEARCH_MAX_ROWS });
 
-    expect(result.isError).toBe(false);
-    expect([limits, searchTicketsToolResultSchema.parse(result.structuredContent).tickets.length]).toEqual([[MCP_TOOL_ROWS], MCP_TOOL_ROWS]);
+    expect([byDefault.isError, full.isError]).toEqual([false, false]);
+    expect(limits).toEqual([MCP_TOOL_ROWS, MCP_SEARCH_MAX_ROWS]);
+    expect(searchTicketsToolResultSchema.parse(byDefault.structuredContent).tickets).toHaveLength(MCP_TOOL_ROWS);
+    expect(searchTicketsToolResultSchema.parse(full.structuredContent).tickets).toHaveLength(MCP_SEARCH_MAX_ROWS);
   });
 
-  it.each([[{ q: 'invoice' }], [{ product: 'Billing' }], [{ limit: 50 }]])('refuses %j before the query is asked', async (args) => {
+  it.each([[{ q: 'invoice' }], [{ product: 'Billing' }], [{ pageSize: 50 }]])('refuses %j before the query is asked', async (args) => {
     const result = await call(args);
 
     expect(result.isError).toBe(true);

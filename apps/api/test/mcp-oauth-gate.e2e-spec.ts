@@ -86,6 +86,7 @@ describe('the OAuth gate of the MCP, POST /v1/mcp, and its Protected Resource Me
     expect((listed.body as { result: { tools: Array<{ name: string; annotations: unknown }> } }).result.tools).toEqual([
       expect.objectContaining({ name: 'get_ticket', annotations: expect.objectContaining({ readOnlyHint: true, destructiveHint: false }) }),
       expect.objectContaining({ name: 'search_tickets', title: 'Search tickets', annotations: expect.objectContaining({ readOnlyHint: true, destructiveHint: false }) }),
+      expect.objectContaining({ name: 'count_tickets', title: 'Count tickets', annotations: expect.objectContaining({ readOnlyHint: true, destructiveHint: false }) }),
       expect.objectContaining({ name: 'list_my_escalations', title: 'List my escalations', annotations: expect.objectContaining({ readOnlyHint: true, destructiveHint: false }) }),
     ]);
     const called = await http.post('/v1/mcp').set(bearer(token)).send(rpc('tools/call', { name: 'get_ticket', arguments: { number: 'IBU-404' } })).expect(200);

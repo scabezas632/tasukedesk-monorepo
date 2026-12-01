@@ -7,7 +7,7 @@ import { None, Some } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
 import { CUSTOMER_EMAIL_MARK } from '../application/customer-address-redaction.js';
 import type { AgentDirectory } from '../application/ports/agent.directory.js';
-import type { TicketFacts, TicketFactsReader } from '../application/ports/ticket-facts.reader.js';
+import type { GroupLabelKeys, GroupLabels, TicketFacts, TicketFactsReader } from '../application/ports/ticket-facts.reader.js';
 import type { TicketSnapshot } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { StoreTicketTexts } from './store-ticket-texts.js';
@@ -65,6 +65,39 @@ export class StoreTicketFacts implements TicketFactsReader {
       topicName,
       assigneeName,
     });
+  }
+
+  /**
+   * ADR-0128 §3: the names of the groups of a count, from the same sources as `factsOf` (products, status catalogs, topic trees, agents), each catalog read once per
+   * product. A name that cannot be found is left out, so its label is `null`; a status or a topic is named in the catalog of the product it was asked with only.
+   */
+  async labelsOf(keys: GroupLabelKeys): Promise<GroupLabels> {
+    const statusProducts = [...new Set((keys.statuses ?? []).map((s) => s.productId))];
+    const topicProducts = [...new Set((keys.topics ?? []).map((t) => t.productId))];
+    const [products, catalogs, trees, agents] = await Promise.all([
+      Promise.all([...new Set(keys.productIds ?? [])].map(async (id) => [id, await this.sources.products.findById(id)] as const)),
+      Promise.all(statusProducts.map(async (id) => [id, await this.sources.statuses.findByProduct(id)] as const)),
+      Promise.all(topicProducts.map(async (id) => [id, await this.sources.topics.findByProduct(id)] as const)),
+      Promise.all([...new Set(keys.agentIds ?? [])].map(async (id) => [id, await this.sources.agents.displayNameOf(id)] as const)),
+    ]);
+    const statuses = new Map<string, string>();
+    for (const { productId, statusId } of keys.statuses ?? []) {
+      const catalog = catalogs.find(([id]) => id === productId)?.[1];
+      const name = catalog?.isSome() === true ? catalog.unwrap().toSnapshot().statuses.find((status) => status.id === statusId)?.name : undefined;
+      if (name !== undefined) statuses.set(statusId, name);
+    }
+    const topics = new Map<string, string>();
+    for (const { productId, topicId } of keys.topics ?? []) {
+      const tree = trees.find(([id]) => id === productId)?.[1];
+      const name = tree?.isSome() === true ? tree.unwrap().toSnapshot().topics.find((topic) => topic.id === topicId)?.name : undefined;
+      if (name !== undefined) topics.set(topicId, name);
+    }
+    return {
+      products: new Map(products.flatMap(([id, found]) => (found.isSome() ? [[id, { prefix: found.unwrap().toSnapshot().prefix, name: found.unwrap().toSnapshot().name }] as const] : []))),
+      statuses,
+      topics,
+      agents: new Map(agents.flatMap(([id, name]) => (name.isSome() ? [[id, name.unwrap()] as const] : []))),
+    };
   }
 
   private async productNameOf(productId: string | null): Promise<string | null> {

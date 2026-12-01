@@ -1,4 +1,4 @@
-import type { ContactTicketListCriteria, CustomerTicketListRow, OpenTicketsOfContactCriteria, TicketCountCriteria, TicketListCriteria, TicketListReader, TicketListRow, TicketRowsCriteria, TicketStatusCountRow } from '../../src/ticketing/application/ports/ticket-list.reader.js';
+import type { ContactTicketListCriteria, CustomerTicketListRow, OpenTicketsOfContactCriteria, TicketCountCriteria, TicketCountDate, TicketCountDimension, TicketGroupCountRow, TicketListCriteria, TicketListReader, TicketListRow, TicketRowsCriteria, TicketStatusCountRow } from '../../src/ticketing/application/ports/ticket-list.reader.js';
 import { canSeeInScope } from '../../src/ticketing/application/ticket-visibility.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 import { customerSubjectOf, importedSourceOf } from '../../src/ticketing/domain/ticket.js';
@@ -78,10 +78,14 @@ const customerRowOf = (snapshot: TicketSnapshot & { state: { type: 'PRODUCT' } }
  * tickets are rows at all (nothing is built and then dropped), the order is `(createdAt, id)` newest first and a value that is not an id
  * as a filter answers nothing, like the store that would throw on it.
  */
+/** ADR-0128 §4: `[from, to)`, either end alone, as the store reads it. */
+const inRange = (at: Date, from: Date | undefined, to: Date | undefined): boolean => (from === undefined || at >= from) && (to === undefined || at < to);
+
 export class InMemoryTicketListReader implements TicketListReader {
   constructor(private readonly tickets: InMemoryTicketRepository) {}
 
-  page(criteria: TicketListCriteria): Promise<readonly TicketListRow[]> {
+  /** The tickets the scope and the filters let through, in the order of the sort, from the cursor on, whatever the size of the page: what `page` cuts and the counts count. */
+  private matching(criteria: Omit<TicketListCriteria, 'limit'>): TicketSnapshot[] {
     const product = criteria.productId === undefined ? undefined : canonicalUuid(criteria.productId);
     // A filter of several values lets through any of them; one value among them that is not an id makes the page nothing, like the store that would throw on it.
     const teams = criteria.ownerTeamIds?.map((id) => canonicalUuid(id));
@@ -90,15 +94,15 @@ export class InMemoryTicketListReader implements TicketListReader {
     const tags = criteria.tagIds?.map((id) => canonicalUuid(id));
     const companyTags = criteria.companyTagIds?.map((id) => canonicalUuid(id));
     const status = criteria.statusId === undefined ? undefined : canonicalUuid(criteria.statusId);
-    if (criteria.statusId !== undefined && status === undefined) return Promise.resolve([]); // not an id: nothing, like the store
+    if (criteria.statusId !== undefined && status === undefined) return []; // not an id: nothing, like the store
     const statuses = criteria.statusIds?.map((id) => canonicalUuid(id));
-    if (statuses?.some((id) => id === undefined) === true) return Promise.resolve([]); // one that is not an id: nothing, like the store
+    if (statuses?.some((id) => id === undefined) === true) return []; // one that is not an id: nothing, like the store
     const [company, contact] = [criteria.companyId === undefined ? undefined : canonicalUuid(criteria.companyId), criteria.contactId === undefined ? undefined : canonicalUuid(criteria.contactId)];
-    if ((criteria.companyId !== undefined && company === undefined) || (criteria.contactId !== undefined && contact === undefined)) return Promise.resolve([]);
+    if ((criteria.companyId !== undefined && company === undefined) || (criteria.contactId !== undefined && contact === undefined)) return [];
     const assignees = criteria.assignees?.map((assignee) => (assignee === 'UNASSIGNED' ? null : canonicalUuid(assignee.agentId)));
-    if ((criteria.productId !== undefined && product === undefined) || [teams, topics, tags, companyTags, assignees].some((values) => values?.some((id) => id === undefined) === true)) return Promise.resolve([]);
+    if ((criteria.productId !== undefined && product === undefined) || [teams, topics, tags, companyTags, assignees].some((values) => values?.some((id) => id === undefined) === true)) return [];
     const { after } = criteria;
-    if (after !== undefined && canonicalUuid(after.id) === undefined) return Promise.resolve([]); // a cursor whose id is not an id answers nothing, like the store
+    if (after !== undefined && canonicalUuid(after.id) === undefined) return []; // a cursor whose id is not an id answers nothing, like the store
     const sort = criteria.sort ?? 'newest';
     const wanted = criteria.discarded === true ? 'DISCARDED' : 'PRODUCT';
     const placeOf = (s: TicketSnapshot) => (s.state.type === 'PRODUCT' ? s.state : s.state.type === 'DISCARDED' ? s.state.previous : undefined);
@@ -160,10 +164,16 @@ export class InMemoryTicketListReader implements TicketListReader {
         return breachAt !== null && breachAt <= criteria.breachedAsOf;
       })
       .filter((s) => criteria.slaAtRiskAsOf === undefined || isSlaAtRiskAsOf(s.sla ?? null, criteria.slaAtRiskAsOf))
+      .filter((s) => inRange(new Date(s.createdAt), criteria.createdFrom, criteria.createdTo))
+      .filter((s) => (criteria.solvedFrom === undefined && criteria.solvedTo === undefined) || (s.solvedAt !== null && inRange(new Date(s.solvedAt), criteria.solvedFrom, criteria.solvedTo)))
       .filter((s) => criteria.customFields === undefined || criteria.customFields.every((filter) => matchesCustomField(s.customFields, filter)))
       .filter(afterCursor)
-      .sort(order)
-      .slice(0, criteria.limit);
+      .sort(order);
+    return rows;
+  }
+
+  page(criteria: TicketListCriteria): Promise<readonly TicketListRow[]> {
+    const rows = this.matching(criteria).slice(0, criteria.limit);
     const columns = criteria.customFieldColumns?.flatMap((id) => canonicalUuid(id) ?? []);
     return Promise.resolve(rows.map((s) => rowOf(s, this.tickets.companyTagIdsOf(s.id), columns)));
   }
@@ -184,6 +194,32 @@ export class InMemoryTicketListReader implements TicketListReader {
   async countByStatus(criteria: TicketCountCriteria, statusIds: readonly string[], cap: number): Promise<readonly TicketStatusCountRow[]> {
     const all = this.tickets.snapshots().length;
     return Promise.all(statusIds.map(async (statusId) => ({ statusId, count: Math.min((await this.page({ ...criteria, statusId, limit: all })).length, cap) })));
+  }
+
+  /** ADR-0128 §3: the tickets the page's query lets through, counted by the value of one dimension (of the place a discarded ticket had, like the list); every value with tickets is a row. */
+  countGrouped(criteria: TicketCountCriteria, dimension: TicketCountDimension): Promise<readonly TicketGroupCountRow[]> {
+    const groups = new Map<string, { key: string | null; productId: string | null; count: number }>();
+    for (const s of this.matching(criteria)) {
+      const place = s.state.type === 'PRODUCT' ? s.state : s.state.type === 'DISCARDED' ? s.state.previous : null;
+      const key = { statusCategory: place?.statusCategory, statusId: place?.statusId, priority: s.priority, topicId: s.topicId, productId: s.productId, assigneeId: s.assigneeId }[dimension] ?? null;
+      const productId = dimension === 'statusId' || dimension === 'topicId' ? s.productId : null; // their ids belong to a product
+      const id = `${key}|${productId}`;
+      const group = groups.get(id) ?? { key, productId, count: 0 };
+      groups.set(id, { ...group, count: group.count + 1 });
+    }
+    return Promise.resolve([...groups.values()]);
+  }
+
+  /** ADR-0128 §4: the tickets the page's query lets through, counted in each period `[boundaries[i], boundaries[i + 1])` of their creation or of their last resolution. */
+  countByBuckets(criteria: TicketCountCriteria, field: TicketCountDate, boundaries: readonly Date[]): Promise<readonly number[]> {
+    const counts = Array.from({ length: Math.max(boundaries.length - 1, 0) }, () => 0);
+    for (const s of this.matching(criteria)) {
+      const at = s[field];
+      if (at === null) continue; // not solved: no date
+      const index = counts.findIndex((_, i) => at >= (boundaries[i] as Date) && at < (boundaries[i + 1] as Date));
+      if (index >= 0) counts[index] = (counts[index] as number) + 1;
+    }
+    return Promise.resolve(counts);
   }
 
   /** The other open tickets of a contact in a product (ADR-0041), as the store counts them: in a workflow, neither SOLVED nor CLOSED, inside the scope; a value that is not an id counts nothing. */

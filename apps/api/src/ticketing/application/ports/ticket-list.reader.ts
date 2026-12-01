@@ -41,6 +41,22 @@ export interface TicketStatusCountRow {
  */
 export type TicketRowsCriteria = Omit<TicketListCriteria, 'sort' | 'after' | 'limit'>;
 
+/** ADR-0128 §3: what `countGrouped` groups by, as the fields of a ticket row. A discarded ticket's status and category are the ones it had, like in the list. */
+export type TicketCountDimension = 'statusCategory' | 'statusId' | 'priority' | 'topicId' | 'productId' | 'assigneeId';
+
+/**
+ * ADR-0128 §3: how many tickets one value of a dimension holds, as the query lets them through (not cut at any cap). `key` is the value (`null` for a ticket without a
+ * topic or an assignee); `productId` is the product of the tickets for a status or a topic, whose ids belong to a product, and `null` for the other dimensions.
+ */
+export interface TicketGroupCountRow {
+  readonly key: string | null;
+  readonly productId: string | null;
+  readonly count: number;
+}
+
+/** ADR-0128 §4: the date a count is cut into periods by: when the ticket was created, or when it last entered a SOLVED-category status (`solvedAt`, ADR-0107 §15). */
+export type TicketCountDate = 'createdAt' | 'solvedAt';
+
 /** One agent, or nobody. */
 export type AssigneeFilter = { readonly agentId: string } | 'UNASSIGNED';
 
@@ -100,6 +116,14 @@ export interface TicketListCriteria {
    * whose at-risk notice was handled in its current stretch.
    */
   readonly slaAtRiskAsOf?: Date;
+  /** ADR-0128 §4: created at or after this instant (`createdAt`; an imported ticket's is the one it had at the other help desk). */
+  readonly createdFrom?: Date;
+  /** ADR-0128 §4: created before this instant (the end is excluded). */
+  readonly createdTo?: Date;
+  /** ADR-0128 §4: entered a SOLVED-category status for the last time at or after this instant (`solvedAt`, ADR-0107 §15); a ticket not solved has none. */
+  readonly solvedFrom?: Date;
+  /** ADR-0128 §4: entered a SOLVED-category status for the last time before this instant (the end is excluded). */
+  readonly solvedTo?: Date;
   /**
    * Where the previous page ended, in the order of `sort`; the first page has none. `priorityRank` is for `priority` and `triage`; `slaDueKey` (`slaDueKeyOf`)
    * is for `triage` and `due`, which have no place to start without it.
@@ -231,6 +255,16 @@ export interface TicketListReader {
    * `statusIds`, each stopping at `cap`. A status that is not an id counts nothing; so does a filter that is not one.
    */
   countByStatus(criteria: TicketCountCriteria, statusIds: readonly string[], cap: number): Promise<readonly TicketStatusCountRow[]>;
+  /**
+   * ADR-0128 §3: how many tickets of each value of `dimension` the query would let through (the same scope and filters as `page`, with no position and no size),
+   * every value that has any, in no order, each count exact (the use case applies the cap). Zero-count values are not rows. A filter that is not an id counts nothing.
+   */
+  countGrouped(criteria: TicketCountCriteria, dimension: TicketCountDimension): Promise<readonly TicketGroupCountRow[]>;
+  /**
+   * ADR-0128 §4: how many tickets of the query fall in each period of `boundaries` (instants in ascending order): period `i` is `[boundaries[i], boundaries[i + 1])`,
+   * so the answer has `boundaries.length - 1` counts, zero for a period with none, in order. A ticket outside every period, or without that date, is in none.
+   */
+  countByBuckets(criteria: TicketCountCriteria, field: TicketCountDate, boundaries: readonly Date[]): Promise<readonly number[]>;
   /**
    * The same pages for the customer: their own tickets in the product of their token, in a workflow (a discarded ticket is in no list, ADR-0024, and one in
    * triage has no product), newest first, as `CustomerTicketRow`s. The contact and the product are the query's, so the tickets of another customer, or of the

@@ -321,6 +321,28 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         await seed({ minutes: 1 });
         expect(await page({ after: { createdAt: new Date(T0 + 3_600_000), id: 'not-a-uuid' } })).toEqual([]);
       });
+
+      // ADR-0128 §4: half-open ranges [from, to) on the creation and on the last entry into a SOLVED status; either end alone; a ticket not solved has no `solvedAt`.
+      it('narrows by a range of creation and by a range of the last resolution, either end alone, the end excluded', async () => {
+        const at = (minutes: number): Date => new Date(T0 + minutes * 60_000);
+        const solved = (minutes: number) => ({ state: { type: 'PRODUCT', statusId: STATUS_OPEN, statusCategory: 'SOLVED', workflowVersion: 1 } as const, solvedAt: at(minutes) });
+        const [early, middle, late, solvedEarly, solvedLate] = [
+          await seed({ minutes: 10 }),
+          await seed({ minutes: 20 }),
+          await seed({ minutes: 30 }),
+          await seed({ minutes: 1, ...solved(15) }),
+          await seed({ minutes: 2, ...solved(25) }),
+        ];
+        const ofIds = async (criteria: Partial<TicketListCriteria>) => new Set(await page(criteria));
+        expect(await ofIds({ createdFrom: at(10), createdTo: at(30) })).toEqual(new Set([early, middle]));
+        expect(await ofIds({ createdFrom: at(20) })).toEqual(new Set([middle, late]));
+        expect(await ofIds({ createdTo: at(10) })).toEqual(new Set([solvedEarly, solvedLate]));
+        expect(await ofIds({ solvedFrom: at(15), solvedTo: at(25) })).toEqual(new Set([solvedEarly]));
+        expect(await ofIds({ solvedFrom: at(16) })).toEqual(new Set([solvedLate]));
+        expect(await ofIds({ solvedTo: at(30) })).toEqual(new Set([solvedEarly, solvedLate]));
+        expect(await ofIds({ createdTo: at(2), solvedFrom: at(10) })).toEqual(new Set([solvedEarly]));
+        expect(await world.reader.countByStatus({ scope: scopeOf(agent([role(PRODUCT_A, 'SUPERVISOR')], [])), productId: PRODUCT_A, createdFrom: at(10) }, [STATUS_NEW], 100)).toEqual([{ statusId: STATUS_NEW, count: 3 }]);
+      });
     });
 
     // A5: the inbox at scale. Each sort is a keyset of its own on values no write changes; walking a list a page at a time must show every ticket once, in its order.
@@ -848,6 +870,140 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         await seed(inOpen);
         expect(await counts(everyone, { productId: PRODUCT_A }, ['abierto'])).toEqual([{ statusId: 'abierto', count: 0 }]);
         expect(await counts(everyone, { productId: 'ibu' }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 0 }]);
+      });
+    });
+
+    // ADR-0128 §3: the counts of `count_tickets` by a dimension of the ticket, with the scope and the filters of the list (never a ticket the list would not show).
+    describe('the counts by a dimension (ADR-0128 §3)', () => {
+      const TOPIC_1 = '00000000-0000-7000-8000-0000000000d1';
+      const TOPIC_2 = '00000000-0000-7000-8000-0000000000d2';
+      const inOpen = { state: { type: 'PRODUCT', statusId: STATUS_OPEN, statusCategory: 'OPEN', workflowVersion: 1 } } as const;
+      const everyone = agent([role(PRODUCT_A, 'SUPERVISOR'), role(PRODUCT_B, 'SUPERVISOR')], []);
+      const grouped = async (actor: ActorRef, dimension: Parameters<TicketListReader['countGrouped']>[1], criteria: Partial<Parameters<TicketListReader['countGrouped']>[0]> = {}) =>
+        [...(await world.reader.countGrouped({ scope: scopeOf(actor), ...criteria }, dimension))].sort((a, b) => `${a.key}|${a.productId}`.localeCompare(`${b.key}|${b.productId}`));
+
+      it('counts the tickets of each category and of each priority, only the values that have tickets', async () => {
+        await seed();
+        await seed(inOpen);
+        await seed({ ...inOpen, priority: 'URGENT' });
+        expect(await grouped(everyone, 'statusCategory')).toEqual([
+          { key: 'NEW', productId: null, count: 1 },
+          { key: 'OPEN', productId: null, count: 2 },
+        ]);
+        expect(await grouped(everyone, 'priority')).toEqual([
+          { key: 'NORMAL', productId: null, count: 2 },
+          { key: 'URGENT', productId: null, count: 1 },
+        ]);
+      });
+
+      it('counts by status and by topic with the product they belong to, and the tickets without a topic or an assignee under a null key', async () => {
+        await seed({ topicId: TOPIC_1, assigneeId: ADA });
+        await seed({ topicId: TOPIC_1, ...inOpen });
+        await seed({ topicId: TOPIC_2, productId: PRODUCT_B, assigneeId: ADA });
+        await seed({ topicId: null });
+        expect(await grouped(everyone, 'statusId')).toEqual([
+          { key: STATUS_NEW, productId: PRODUCT_A, count: 2 },
+          { key: STATUS_NEW, productId: PRODUCT_B, count: 1 },
+          { key: STATUS_OPEN, productId: PRODUCT_A, count: 1 },
+        ]);
+        expect(await grouped(everyone, 'topicId')).toEqual([
+          { key: TOPIC_1, productId: PRODUCT_A, count: 2 },
+          { key: TOPIC_2, productId: PRODUCT_B, count: 1 },
+          { key: null, productId: PRODUCT_A, count: 1 },
+        ]);
+        expect(await grouped(everyone, 'assigneeId')).toEqual([
+          { key: ADA, productId: null, count: 2 },
+          { key: null, productId: null, count: 2 },
+        ]);
+        expect(await grouped(everyone, 'productId')).toEqual([
+          { key: PRODUCT_A, productId: null, count: 3 },
+          { key: PRODUCT_B, productId: null, count: 1 },
+        ]);
+      });
+
+      it('never counts a ticket the scope does not let through: a product without a role stays out of every group', async () => {
+        await seed();
+        await seed({ productId: PRODUCT_B });
+        await seed({ productId: PRODUCT_B, priority: 'URGENT' });
+        expect(await grouped(agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]), 'productId')).toEqual([{ key: PRODUCT_A, productId: null, count: 1 }]);
+        expect(await grouped(agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]), 'priority')).toEqual([{ key: 'NORMAL', productId: null, count: 1 }]);
+        expect(await grouped(agent([], [TEAM_1]), 'priority')).toEqual([]);
+        expect(await grouped(agent([role(PRODUCT_A, 'AGENT')], []), 'productId', { productId: PRODUCT_B })).toEqual([]);
+      });
+
+      it('takes the filters of the list: category, assignee, the date ranges, and the place a discarded ticket had', async () => {
+        await seed({ minutes: 10, assigneeId: ADA, ...inOpen });
+        await seed({ minutes: 20, assigneeId: null, ...inOpen, priority: 'HIGH' });
+        await seed({ minutes: 30, state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date(T0), previous: { statusId: STATUS_OPEN, statusCategory: 'OPEN', workflowVersion: 1 } } });
+        const at = (minutes: number): Date => new Date(T0 + minutes * 60_000);
+        expect(await grouped(everyone, 'priority', { statusCategories: ['OPEN'] })).toEqual([
+          { key: 'HIGH', productId: null, count: 1 },
+          { key: 'NORMAL', productId: null, count: 1 },
+        ]);
+        expect(await grouped(everyone, 'priority', { assignees: [{ agentId: ADA }] })).toEqual([{ key: 'NORMAL', productId: null, count: 1 }]);
+        expect(await grouped(everyone, 'priority', { createdFrom: at(15), createdTo: at(25) })).toEqual([{ key: 'HIGH', productId: null, count: 1 }]);
+        expect(await grouped(everyone, 'statusCategory', { discarded: true })).toEqual([{ key: 'OPEN', productId: null, count: 1 }]); // the category the ticket had
+        expect(await grouped(everyone, 'statusId', { discarded: true })).toEqual([{ key: STATUS_OPEN, productId: PRODUCT_A, count: 1 }]);
+      });
+
+      it('counts nothing for a filter that is not an id, never a fault', async () => {
+        await seed();
+        expect(await grouped(everyone, 'priority', { productId: 'ibu' })).toEqual([]);
+      });
+
+      it('counts only the tickets of the tenant of the context', async () => {
+        await seed();
+        await inTenant(OTHER_TENANT_ID, () => seed({ priority: 'URGENT' }));
+        expect(await grouped(everyone, 'priority')).toEqual([{ key: 'NORMAL', productId: null, count: 1 }]);
+        expect(await inTenant(OTHER_TENANT_ID, () => grouped(everyone, 'priority'))).toEqual([{ key: 'URGENT', productId: null, count: 1 }]);
+      });
+    });
+
+    // ADR-0128 §4: the counts of `count_tickets` by period; each period is [start, next start).
+    describe('the counts by period (ADR-0128 §4)', () => {
+      const everyone = agent([role(PRODUCT_A, 'SUPERVISOR'), role(PRODUCT_B, 'SUPERVISOR')], []);
+      const DAY = 86_400_000;
+      const day = (n: number): Date => new Date(Date.UTC(2026, 5, 1) + n * DAY); // 2026-06-01 + n days
+      const boundaries = [day(0), day(7), day(14), day(21)];
+      const solved = (n: number) => ({ state: { type: 'PRODUCT', statusId: STATUS_OPEN, statusCategory: 'SOLVED', workflowVersion: 1 } as const, solvedAt: day(n) });
+      const bucketed = (actor: ActorRef, field: 'createdAt' | 'solvedAt', criteria: Partial<Parameters<TicketListReader['countByBuckets']>[0]> = {}, edges: readonly Date[] = boundaries) =>
+        world.reader.countByBuckets({ scope: scopeOf(actor), ...criteria }, field, edges);
+      const created = (n: number, extra: Partial<TicketSnapshot> = {}) => seed({ createdAt: day(n), lastMessageAt: day(n), ...extra });
+
+      it('counts the tickets created in each period, zero for a period with none, the start included and the end excluded', async () => {
+        await created(0);
+        await created(6);
+        await created(7); // the start of the second period
+        await created(20);
+        await created(21); // the end of the last one: in none
+        expect(await bucketed(everyone, 'createdAt')).toEqual([2, 1, 1]);
+        expect(await bucketed(everyone, 'createdAt', {}, [day(0), day(7), day(14)])).toEqual([2, 1]);
+        expect(await bucketed(everyone, 'createdAt', {}, [day(8), day(14)])).toEqual([0]);
+      });
+
+      it('counts by the last entry into a solved status, and no ticket that is not solved', async () => {
+        await created(0, solved(1));
+        await created(0, solved(9));
+        await created(0, solved(10));
+        await created(0);
+        expect(await bucketed(everyone, 'solvedAt')).toEqual([1, 2, 0]);
+      });
+
+      it('takes the filters and the scope of the list: never a ticket the agent could not list', async () => {
+        await created(1, { priority: 'URGENT' });
+        await created(2);
+        await created(3, { productId: PRODUCT_B });
+        expect(await bucketed(everyone, 'createdAt', { priorities: ['URGENT'] })).toEqual([1, 0, 0]);
+        expect(await bucketed(agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]), 'createdAt')).toEqual([2, 0, 0]);
+        expect(await bucketed(agent([], [TEAM_1]), 'createdAt')).toEqual([0, 0, 0]);
+        expect(await bucketed(everyone, 'createdAt', { createdFrom: day(2) })).toEqual([2, 0, 0]);
+      });
+
+      it('answers zeros for a filter that is not an id, and nothing for fewer than two instants', async () => {
+        await created(1);
+        expect(await bucketed(everyone, 'createdAt', { productId: 'ibu' })).toEqual([0, 0, 0]);
+        expect(await bucketed(everyone, 'createdAt', {}, [day(0)])).toEqual([]);
+        expect(await bucketed(everyone, 'createdAt', {}, [])).toEqual([]);
       });
     });
 

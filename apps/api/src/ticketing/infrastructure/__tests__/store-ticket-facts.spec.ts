@@ -160,4 +160,39 @@ describe('StoreTicketFacts', () => {
     expect((await run(() => facts.idOfNumber('BIL-8'))).isNone()).toBe(true);
     expect((await run(() => facts.factsOf('00000000-0000-7000-8000-0000000000ff'))).isNone()).toBe(true);
   });
+
+  // ADR-0128 §3: the names the groups of a count are labelled with, from the same sources as the rows.
+  describe('labelsOf (ADR-0128 §3)', () => {
+    const OTHER_AGENT = '00000000-0000-7000-8000-0000000000a2';
+
+    it('names the products by prefix and name, the statuses and topics of the product they were asked with, and the agents by display name', async () => {
+      const labels = await run(() =>
+        facts.labelsOf({ productIds: [productId], statuses: [{ productId, statusId: STATUS }], topics: [{ productId, topicId: TOPIC }], agentIds: [AGENT] }),
+      );
+      expect(labels.products.get(productId)).toEqual({ prefix: 'BIL', name: 'Billing' });
+      expect(labels.statuses.get(STATUS)).toBe(statusName);
+      expect(labels.topics.get(TOPIC)).toBe('Facturas');
+      expect(labels.agents.get(AGENT)).toBe('Ana Agente');
+    });
+
+    it('leaves out what it cannot find, never fails for it, and never names an e-mail', async () => {
+      const gone = '00000000-0000-7000-8000-0000000000f1';
+      const labels = await run(() =>
+        facts.labelsOf({
+          productIds: [gone],
+          statuses: [{ productId: gone, statusId: STATUS }, { productId, statusId: gone }],
+          topics: [{ productId: gone, topicId: TOPIC }, { productId, topicId: gone }],
+          agentIds: [OTHER_AGENT, 'ana@example.test'],
+        }),
+      );
+      expect([labels.products.size, labels.statuses.size, labels.topics.size, labels.agents.size]).toEqual([0, 0, 0, 0]);
+    });
+
+    it('answers nothing for an empty batch, and reads each product once however many ids it holds', async () => {
+      const empty = await run(() => facts.labelsOf({}));
+      expect([empty.products.size, empty.statuses.size, empty.topics.size, empty.agents.size]).toEqual([0, 0, 0, 0]);
+      const twice = await run(() => facts.labelsOf({ productIds: [productId, productId], agentIds: [AGENT, AGENT] }));
+      expect([twice.products.size, twice.agents.size]).toEqual([1, 1]);
+    });
+  });
 });

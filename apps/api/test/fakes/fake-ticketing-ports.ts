@@ -2,7 +2,7 @@ import { DEFAULT_ACKNOWLEDGEMENT_SETTINGS } from '../../src/shared/kernel/acknow
 import type { AcknowledgementSettings } from '../../src/shared/kernel/acknowledgement-template.js';
 import { DEFAULT_ESCALATION_NOTICE_SETTINGS } from '../../src/shared/kernel/escalation-notice-template.js';
 import type { EscalationNoticeSettings } from '../../src/shared/kernel/escalation-notice-template.js';
-import type { AgentDirectory } from '../../src/ticketing/application/ports/agent.directory.js';
+import type { AgentDirectory, AgentTimeZoneDirectory } from '../../src/ticketing/application/ports/agent.directory.js';
 import type { ProductReplySettings, ReplySettingsDirectory } from '../../src/ticketing/application/ports/reply-settings.directory.js';
 import { DEFAULT_REPLY_SETTINGS } from '../../src/shared/kernel/reply-settings.js';
 import { DEFAULT_SATISFACTION_SURVEY_SETTINGS } from '../../src/shared/kernel/satisfaction-survey-settings.js';
@@ -451,8 +451,19 @@ export class FakeReplySettingsDirectory implements ReplySettingsDirectory {
 }
 
 /** Display names of agents, set by the test. */
-export class FakeAgentDirectory implements AgentDirectory {
+export class FakeAgentDirectory implements AgentDirectory, AgentTimeZoneDirectory {
   private readonly names = new Map<string, string>();
+  private readonly timeZones = new Map<string, string>();
+
+  /** The time zone the agent chose (ADR-0128 §4). */
+  setTimeZone(agentId: string, timeZone: string): void {
+    this.timeZones.set(agentId, timeZone);
+  }
+
+  timeZoneOf(agentId: string): Promise<Option<string>> {
+    const found = this.timeZones.get(agentId);
+    return Promise.resolve(found === undefined ? None : Some(found));
+  }
 
   set(agentId: string, displayName: string): void {
     this.names.set(agentId, displayName);

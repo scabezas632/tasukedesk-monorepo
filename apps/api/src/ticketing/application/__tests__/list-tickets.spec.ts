@@ -457,6 +457,33 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
     });
   });
 
+  // ADR-0128 §4: ISO 8601 instants, half-open, either end alone; the end before or at the start is refused.
+  describe('the date ranges', () => {
+    const iso = (minutes: number): string => new Date(T0 + minutes * 60_000).toISOString();
+
+    it('lists the tickets created within the range, the end excluded, either end alone', async () => {
+      const [first, second, third] = [await seed({ minutes: 10 }), await seed({ minutes: 20 }), await seed({ minutes: 30 })];
+      const idsOf = async (query: Omit<ListTicketsQuery, 'actor'>) => new Set(expectOk(await run(ada, query)).items.map((i) => i.id));
+      expect(await idsOf({ createdFrom: iso(10), createdTo: iso(30) })).toEqual(new Set([first, second]));
+      expect(await idsOf({ createdFrom: '2026-06-01T12:20:00-00:00' })).toEqual(new Set([second, third])); // any offset names the instant
+      expect(await idsOf({ createdTo: iso(20) })).toEqual(new Set([first]));
+      expect(await idsOf({ solvedFrom: iso(0) })).toEqual(new Set()); // none of them is solved
+    });
+
+    it.each([
+      [{ createdFrom: '2026-06-01' }, 'createdFrom'], // a date is not an instant: which midnight would it be?
+      [{ createdTo: 'yesterday' }, 'createdTo'],
+      [{ solvedFrom: '2026-13-01T00:00:00Z' }, 'solvedFrom'],
+      [{ solvedTo: '2026-06-01T12:00:00' }, 'solvedTo'], // no offset: not an instant
+      [{ createdFrom: iso(10), createdTo: iso(10) }, 'createdTo'],
+      [{ solvedFrom: iso(20), solvedTo: iso(10) }, 'solvedTo'],
+    ] as const)('refuses %o naming %s, reading nothing', async (query, field) => {
+      const read = vi.spyOn(reader, 'page');
+      expect(expectErr(await run(ada, query), InvalidTicketQueryError).field).toBe(field);
+      expect(read).not.toHaveBeenCalled();
+    });
+  });
+
   describe('the new filters', () => {
     const TOPIC = '00000000-0000-7000-8000-0000000000f1';
     const OTHER_TOPIC = '00000000-0000-7000-8000-0000000000f2';

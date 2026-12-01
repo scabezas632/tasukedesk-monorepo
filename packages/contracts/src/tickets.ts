@@ -866,6 +866,9 @@ function withoutRepeats(values: readonly unknown[]): unknown[] {
   return [...seen.values()];
 }
 
+/** ADR-0128 §4: an instant of a date range of the list, with its offset; the use case also refuses an end at or before the start. */
+const listInstant = z.iso.datetime({ offset: true }).optional();
+
 /**
  * The filters of `GET /v1/tickets` (docs/04 "Consultas"): the personal inbox (`assignee=me`), the queue nobody has taken
  * (`assignee=unassigned`), the queue of a team, the tickets of a status category. They only take tickets away from what the agent may
@@ -938,6 +941,17 @@ export const listTicketsQuerySchema = z.strictObject({
    * instant of the request. A clock enters it when its at-risk notice runs (ADR-0058 §5, within seconds). `false` is no filter. Optional: a client that does not send it lists as before.
    */
   slaAtRisk: z.enum(['true', 'false']).optional(),
+  /**
+   * ADR-0128 §4: only the tickets created at or after this instant: an ISO 8601 date and time with its offset (`2026-12-01T03:00:00Z`); a date alone names no instant and is
+   * refused. Optional: a client that does not send it lists as before.
+   */
+  createdFrom: listInstant,
+  /** ADR-0128 §4: only the tickets created before this instant (excluded); after `createdFrom` when both are given. */
+  createdTo: listInstant,
+  /** ADR-0128 §4: only the tickets that entered a SOLVED-category status for the last time at or after this instant; a ticket reopened since then is not solved. */
+  solvedFrom: listInstant,
+  /** ADR-0128 §4: only the tickets that entered a SOLVED-category status for the last time before this instant (excluded); after `solvedFrom` when both are given. */
+  solvedTo: listInstant,
   /**
    * ADR-0074 §1: only the tickets in the status that holds this sync role in their product, found by role and never by name (`PENDING_COMMUNICATION`: «Pendientes de comunicar»;
    * `INFORMATION_REQUESTED`, ADR-0125 §4: «Información solicitada»). Optional: a client that does not send it lists as before.

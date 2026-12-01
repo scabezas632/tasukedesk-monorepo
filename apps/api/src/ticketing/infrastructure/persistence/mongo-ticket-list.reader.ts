@@ -1,7 +1,7 @@
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import type { ContactTicketListCriteria, CustomerTicketListRow, OpenTicketsOfContactCriteria, TicketCountCriteria, TicketListCriteria, TicketListReader, TicketListRow, TicketRowsCriteria, TicketStatusCountRow, TicketVisibilityScope } from '../../application/ports/ticket-list.reader.js';
+import type { ContactTicketListCriteria, CustomerTicketListRow, OpenTicketsOfContactCriteria, TicketCountCriteria, TicketCountDate, TicketCountDimension, TicketGroupCountRow, TicketListCriteria, TicketListReader, TicketListRow, TicketRowsCriteria, TicketStatusCountRow, TicketVisibilityScope } from '../../application/ports/ticket-list.reader.js';
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { customerSubjectOf, importedSourceOf } from '../../domain/ticket.js';
 import { isImportSystem, PRIORITY_RANK } from '../../domain/ticket-vocabulary.js';
@@ -55,6 +55,10 @@ export function visibleBy(scope: TicketVisibilityScope): Clause | undefined {
  * cursor in the order of the list. A cursor whose id is not an id answers nothing, like a filter that is not one: the use case only hands over a cursor
  * it decoded, and the reader does not depend on that.
  */
+/** ADR-0128 §4: `[from, to)` as a condition on a date, `undefined` without either end. */
+const rangeOf = (from: Date | undefined, to: Date | undefined): { $gte?: Date; $lt?: Date } | undefined =>
+  from === undefined && to === undefined ? undefined : { ...(from === undefined ? {} : { $gte: from }), ...(to === undefined ? {} : { $lt: to }) };
+
 export function ticketListFilter(criteria: Omit<TicketListCriteria, 'limit'> & { readonly limit?: number }): Clause | undefined {
   const visibleClause = visibleBy(criteria.scope);
   if (visibleClause === undefined) return undefined;
@@ -132,6 +136,11 @@ export function ticketListFilter(criteria: Omit<TicketListCriteria, 'limit'> & {
   if (criteria.breachedAsOf !== undefined) clauses.push({ slaBreachAt: { $type: 'date', $lte: criteria.breachedAsOf } });
   // ADR-0074 §1, «SLA at risk» (`isSlaAtRiskAsOf`): breached by now, or a running clock whose at-risk notice was handled in its stretch, while the SLA is on.
   if (criteria.slaAtRiskAsOf !== undefined) clauses.push({ $or: [{ slaBreachAt: { $type: 'date', $lte: criteria.slaAtRiskAsOf } }, atRiskClock('firstResponse', 'FIRST_RESPONSE'), atRiskClock('resolution', 'RESOLUTION')] });
+  // ADR-0128 §4: half-open ranges. `solvedAt` is `null` while a ticket is not solved, and a range on a date never matches `null`.
+  const createdAt = rangeOf(criteria.createdFrom, criteria.createdTo);
+  if (createdAt !== undefined) clauses.push({ createdAt });
+  const solvedAt = rangeOf(criteria.solvedFrom, criteria.solvedTo);
+  if (solvedAt !== undefined) clauses.push({ solvedAt: { $type: 'date', ...solvedAt } });
   if (criteria.assignees !== undefined) {
     // Agents and nobody, mixed: `null` is one more value of the `$in`, which matches a ticket without an assignee as `assigneeId: null` does.
     const agents = binariesOf(criteria.assignees.flatMap((assignee) => (assignee === 'UNASSIGNED' ? [] : [assignee.agentId])));
@@ -336,6 +345,33 @@ export function openTicketsOfContactFilter(criteria: OpenTicketsOfContactCriteri
   };
 }
 
+/** ADR-0128 §3: the fields a count by one dimension reads; a discarded ticket's status and category are in the place it had (`discard.previous`), like in the list. */
+function dimensionProjection(dimension: TicketCountDimension, discarded: boolean): Record<string, 1> {
+  const field = discarded && (dimension === 'statusId' || dimension === 'statusCategory') ? `discard.previous.${dimension}` : dimension;
+  return { productId: 1, [field]: 1 };
+}
+
+/** The value of the dimension in a document read with `dimensionProjection`, as the id or the word the row carries; `null` for a ticket without one. */
+function dimensionKeyOf(doc: TicketDoc, dimension: TicketCountDimension, discarded: boolean): string | null {
+  const place = discarded ? doc.discard?.previous : doc;
+  const value = dimension === 'statusId' || dimension === 'statusCategory' ? place?.[dimension] : doc[dimension];
+  if (value === undefined || value === null) return null;
+  return typeof value === 'string' ? value : fromBinary(value);
+}
+
+/** The index of the period `[edges[i], edges[i + 1])` that holds the instant, `-1` before the first edge or from the last one on. */
+function periodIndexOf(edges: readonly number[], at: number): number {
+  let low = 0;
+  let high = edges.length - 1; // the last edge starts no period
+  if (high < 1 || at < (edges[0] as number) || at >= (edges[high] as number)) return -1;
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (at >= (edges[middle] as number)) low = middle;
+    else high = middle;
+  }
+  return low;
+}
+
 /** Every query is the tenant's: the TenantScopedCollection adds the tenant of the context to each filter (ADR-0030), and every list index starts with it. */
 export class MongoTicketListReader implements TicketListReader {
   constructor(private readonly tickets: TenantScopedCollection<TicketDoc>) {}
@@ -371,6 +407,42 @@ export class MongoTicketListReader implements TicketListReader {
         return { statusId, count: filter === undefined ? 0 : await this.tickets.driver.countDocuments(filter, { limit: cap }) };
       }),
     );
+  }
+
+  /**
+   * ADR-0128 §3: the page's query (`ticketListFilter`: the same scope and filters, never widened), read through the chokepoint's cursor with only the fields of the
+   * dimension, counted by value. The chokepoint offers no pipeline on purpose (an aggregation stage could read without the tenant's filter), so the group is made
+   * here: exact, one small document per ticket the query lets through.
+   */
+  async countGrouped(criteria: TicketCountCriteria, dimension: TicketCountDimension): Promise<readonly TicketGroupCountRow[]> {
+    const filter = ticketListFilter(criteria);
+    if (filter === undefined) return [];
+    const discarded = criteria.discarded === true;
+    const groups = new Map<string, { key: string | null; productId: string | null; count: number }>();
+    await this.tickets.driver.each(filter, { projection: dimensionProjection(dimension, discarded) }, (doc) => {
+      const key = dimensionKeyOf(doc, dimension, discarded);
+      const productId = dimension === 'statusId' || dimension === 'topicId' ? (doc.productId === null ? null : fromBinary(doc.productId)) : null; // their ids belong to a product
+      const id = `${key}|${productId}`;
+      const group = groups.get(id);
+      if (group === undefined) groups.set(id, { key, productId, count: 1 });
+      else group.count += 1;
+    });
+    return [...groups.values()];
+  }
+
+  /** ADR-0128 §4: the page's query read with only the date, each ticket put in its period `[boundaries[i], boundaries[i + 1])`, as `countGrouped` reads: one small document per ticket. */
+  async countByBuckets(criteria: TicketCountCriteria, field: TicketCountDate, boundaries: readonly Date[]): Promise<readonly number[]> {
+    const counts = Array.from({ length: Math.max(boundaries.length - 1, 0) }, () => 0);
+    const filter = ticketListFilter(criteria);
+    if (filter === undefined || counts.length === 0) return counts;
+    const edges = boundaries.map((boundary) => boundary.getTime());
+    await this.tickets.driver.each(filter, { projection: { [field]: 1 } }, (doc) => {
+      const at = doc[field];
+      if (!(at instanceof Date)) return; // a ticket not solved has no date
+      const index = periodIndexOf(edges, at.getTime());
+      if (index >= 0) counts[index] = (counts[index] as number) + 1;
+    });
+    return counts;
   }
 
   async page(criteria: TicketListCriteria): Promise<readonly TicketListRow[]> {

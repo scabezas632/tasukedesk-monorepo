@@ -21,4 +21,20 @@ describe('TicketAgentDirectory (answers ticketing: the display name of an agent 
     expect((await directory.displayNameOf('00000000-0000-7000-8000-000000000999')).isNone()).toBe(true);
     expect((await directory.displayNameOf('ada@example.test')).isNone()).toBe(true);
   });
+
+  // ADR-0128 §4: the periods of a count are cut in the zone the agent chose.
+  it('answers the time zone the agent chose, whatever the letter case of the id, and nothing for an agent without one, an unknown agent or an e-mail', async () => {
+    const agents = new InMemoryAgentRepository();
+    const chosen = expectOk(Agent.register({ displayName: 'Ada Lovelace', email: 'ada@example.test' }, ctx));
+    expectOk(chosen.updatePreferences({ timeZone: 'America/Santiago' }, ctx));
+    const unset = expectOk(Agent.register({ displayName: 'Grace Hopper', email: 'grace@example.test' }, ctx));
+    expectOk(await agents.save(chosen));
+    expectOk(await agents.save(unset));
+    const directory = new TicketAgentDirectory(agents);
+
+    expect((await directory.timeZoneOf(chosen.id.toUpperCase())).unwrap()).toBe('America/Santiago');
+    expect((await directory.timeZoneOf(unset.id)).isNone()).toBe(true);
+    expect((await directory.timeZoneOf('00000000-0000-7000-8000-000000000999')).isNone()).toBe(true);
+    expect((await directory.timeZoneOf('ada@example.test')).isNone()).toBe(true);
+  });
 });

@@ -20,6 +20,26 @@ export interface TicketFacts {
 }
 
 /**
+ * ADR-0128 §3: the ids whose readable names a count by group needs, in one batch: the products (their prefix and name), the statuses and topics (each with the product
+ * whose catalog holds it, since a name repeats between products) and the agents.
+ */
+export interface GroupLabelKeys {
+  readonly productIds?: readonly string[];
+  readonly statuses?: readonly { readonly productId: string; readonly statusId: string }[];
+  readonly topics?: readonly { readonly productId: string; readonly topicId: string }[];
+  readonly agentIds?: readonly string[];
+}
+
+/** ADR-0128 §3: the names of a batch, by id. An id with no name here (gone, never of the organization, not an id) is simply absent: its label is `null`. Never an e-mail. */
+export interface GroupLabels {
+  readonly products: ReadonlyMap<string, { readonly prefix: string; readonly name: string }>;
+  readonly statuses: ReadonlyMap<string, string>;
+  readonly topics: ReadonlyMap<string, string>;
+  /** The display name of each agent, the one fact of an agent a client may read (golden rule 7). */
+  readonly agents: ReadonlyMap<string, string>;
+}
+
+/**
  * Application port: the shared reader of ticket facts, on the ticketing side (ADR-0103 §1, «un lector compartido del lado de ticketing y contactos»), so a
  * client of the read-only tools never reads Slack's `TicketDigests`. It decides nothing: whoever asks has already checked, through the ticket's own use
  * cases, that the actor may read the ticket.
@@ -28,4 +48,6 @@ export interface TicketFactsReader {
   /** The id of the ticket with that exact number, `None` when no ticket of the organization has it. */
   idOfNumber(number: string): Promise<Option<string>>;
   factsOf(ticketId: string): Promise<Option<TicketFacts>>;
+  /** ADR-0128 §3: the names the groups of a count are labelled with, as the rows show them, read once for every id of the batch. */
+  labelsOf(keys: GroupLabelKeys): Promise<GroupLabels>;
 }

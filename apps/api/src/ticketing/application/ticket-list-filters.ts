@@ -86,6 +86,17 @@ export interface TicketListFilterQuery {
   readonly breached?: boolean;
   /** ADR-0074 §1, «SLA en riesgo»: only the tickets at risk (a quarter of a target or less left) or breached at the instant of the request. `false` is no filter. */
   readonly slaAtRisk?: boolean;
+  /**
+   * ADR-0128 §4: created at or after this instant, an ISO 8601 date and time with its offset (`2026-12-01T03:00:00Z`, `…-03:00`); a date alone is refused,
+   * because it names no instant. With `createdTo`, before it (half-open).
+   */
+  readonly createdFrom?: string;
+  /** ADR-0128 §4: created before this instant (excluded); after `createdFrom` when both are given. */
+  readonly createdTo?: string;
+  /** ADR-0128 §4: entered a SOLVED-category status for the last time (`solvedAt`) at or after this instant; a ticket reopened since then has none. */
+  readonly solvedFrom?: string;
+  /** ADR-0128 §4: entered a SOLVED-category status for the last time before this instant (excluded); after `solvedFrom` when both are given. */
+  readonly solvedTo?: string;
   /** ADR-0074 §1: only the tickets in the status that holds this sync role in their product (`PENDING_COMMUNICATION`: «Pendientes de comunicar»). */
   readonly syncRole?: ListSyncRole;
   /**
@@ -99,6 +110,28 @@ export interface TicketListFilterQuery {
 
 /** What the store is asked, without the order, the position or the size of a page. */
 export type ResolvedTicketFilters = Omit<TicketListCriteria, 'sort' | 'after' | 'limit'>;
+
+/** ADR-0128 §4: an ISO 8601 date and time with its offset (`Z` or `±hh:mm`), seconds and fraction optional. */
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+/** The instant an ISO 8601 date and time names, if it is one: `undefined` for a date alone, a time without an offset or a value out of range. */
+export function instantOf(value: string): Date | undefined {
+  if (!ISO_INSTANT.test(value)) return undefined;
+  const at = Date.parse(value);
+  return Number.isNaN(at) ? undefined : new Date(at);
+}
+
+type RangeField = 'createdFrom' | 'createdTo' | 'solvedFrom' | 'solvedTo';
+
+/** ADR-0128 §4: a half-open range as the store takes it, either end alone; an end at or before the start is refused naming the end. */
+function rangeOf<F extends RangeField, T extends RangeField>(from: string | undefined, to: string | undefined, fromField: F, toField: T): Result<{ [K in F | T]?: Date }, InvalidTicketQueryError> {
+  const start = from === undefined ? undefined : instantOf(from);
+  if (from !== undefined && start === undefined) return Err(new InvalidTicketQueryError(fromField));
+  const end = to === undefined ? undefined : instantOf(to);
+  if (to !== undefined && end === undefined) return Err(new InvalidTicketQueryError(toField));
+  if (start !== undefined && end !== undefined && end <= start) return Err(new InvalidTicketQueryError(toField));
+  return Ok({ ...(start === undefined ? {} : { [fromField]: start }), ...(end === undefined ? {} : { [toField]: end }) } as { [K in F | T]?: Date });
+}
 
 /**
  * The read scope and the filters of the agents' list, in ONE place for every read that must show the same tickets (ADR-0064 §5: the list and the counts of the board).
@@ -239,6 +272,10 @@ export class TicketListFilters {
     if (query.companyTagIds !== undefined && companyTagIds === undefined) return Err(new InvalidTicketQueryError('companyTagId'));
     const customFieldColumns = query.customFieldColumns === undefined ? undefined : valuesOf(query.customFieldColumns, canonicalUuid);
     if (query.customFieldColumns !== undefined && customFieldColumns === undefined) return Err(new InvalidTicketQueryError('customFieldColumn'));
+    const created = rangeOf(query.createdFrom, query.createdTo, 'createdFrom', 'createdTo');
+    if (created.isErr()) return created;
+    const solved = rangeOf(query.solvedFrom, query.solvedTo, 'solvedFrom', 'solvedTo');
+    if (solved.isErr()) return solved;
 
     return Ok({
       ...(productId === undefined ? {} : { productId }),
@@ -257,6 +294,8 @@ export class TicketListFilters {
       ...(companyTagIds === undefined ? {} : { companyTagIds }),
       ...(customFieldColumns === undefined ? {} : { customFieldColumns }),
       ...(query.discarded === true ? { discarded: true } : {}),
+      ...created.unwrap(),
+      ...solved.unwrap(),
     });
   }
 

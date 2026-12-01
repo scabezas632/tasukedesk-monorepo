@@ -52,6 +52,26 @@ describe('tickets through the app: the list', () => {
     expect(page.items[0]).toMatchObject({ number: 'AAA-2', productId: w.productA, ownerTeamId: w.helpDeskA, assigneeId: null, statusCategory: 'NEW', priority: 'NORMAL', source: 'API', messageCount: 1 });
   });
 
+  // ADR-0128 §4: the same ranges in the list, the search and the counts of the board; an ISO instant with its offset, the end excluded.
+  it('narrows the list, the search and the board counts by a range of creation, and refuses a date without a time or an end before the start', async () => {
+    const before = w.clock.now().toISOString();
+    const [first] = await openMany(1);
+    const middle = w.clock.now().toISOString();
+    const [second] = await openMany(1);
+    expect(idsOf(await pageOf(w.agent(w.ada), `?createdFrom=${encodeURIComponent(middle)}`))).toEqual([second]);
+    expect(idsOf(await pageOf(w.agent(w.ada), `?createdFrom=${encodeURIComponent(before)}&createdTo=${encodeURIComponent(middle)}`))).toEqual([first]);
+    expect(idsOf(await pageOf(w.agent(w.ada), `?solvedFrom=${encodeURIComponent(before)}`))).toEqual([]); // neither is solved
+    const found = (await w.as(w.http.post('/v1/tickets/search'), w.agent(w.ada)).send({ q: 'Jane', createdTo: middle }).expect(200)).body as Page;
+    expect(idsOf(found)).toEqual([first]);
+    const statusNew = await statusOf('NEW');
+    const counted = await w.as(w.http.get(`/v1/tickets/status-counts?productId=${w.productA}&statusIds=${statusNew}&createdFrom=${encodeURIComponent(middle)}`), w.agent(w.ada)).expect(200);
+    expect(ticketStatusCountsSchema.parse(counted.body).counts).toEqual([{ statusId: statusNew, count: 1, capped: false }]);
+    await list(w.agent(w.ada), '?createdFrom=2026-06-01').expect(422); // the contract refuses a date without a time
+    const backwards = await list(w.agent(w.ada), `?createdFrom=${encodeURIComponent(middle)}&createdTo=${encodeURIComponent(before)}`).expect(422);
+    expect(problemDetailsSchema.parse(backwards.body)).toMatchObject({ code: 'INVALID_TICKET_QUERY' });
+    expect(JSON.stringify(backwards.body)).toContain('createdTo');
+  });
+
   it('says nothing of the requester but the name and the company: no address, no message, no external id', async () => {
     await open();
     const text = JSON.stringify((await list(w.agent(w.ada)).expect(200)).body);

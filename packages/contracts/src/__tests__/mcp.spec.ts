@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   configureMcpClientsRequestSchema,
+  countTicketsToolArgumentsSchema,
+  countTicketsToolResultSchema,
+  countTicketsWithTicketDataToolArgumentsSchema,
   getEscalationDialogueToolArgumentsSchema,
   getEscalationDialogueToolResultSchema,
   getTicketConversationToolArgumentsSchema,
@@ -17,6 +20,9 @@ import {
   MCP_CATALOG_TAGS,
   MCP_CLIENT_IDS,
   MCP_CONVERSATION_MESSAGES,
+  MCP_COUNT_GROUPS,
+  MCP_COUNT_PERIOD_GROUPS,
+  MCP_TICKET_COUNT_CAP,
   MCP_DIALOGUE_ESCALATIONS,
   MCP_DIALOGUE_STEP_TEXT_LENGTH,
   MCP_DIALOGUE_STEPS,
@@ -31,6 +37,8 @@ import {
   MCP_TEXT_CONTINUES_SUFFIX,
   MCP_TICKET_DATA_FIELDS,
   MCP_TICKET_DATA_TAGS,
+  MCP_SEARCH_MAX_ROWS,
+  MCP_TEXT_SEARCH_NOTICE,
   MCP_TOOL_ROWS,
   mcpClientsSchema,
   searchTicketsToolArgumentsSchema,
@@ -127,8 +135,13 @@ describe('the search_tickets tool arguments (ADR-0077 §2): closed filters', () 
     ['a priority twice', { priorities: ['LOW', 'LOW'] }],
     ['a number in lower case', { number: 'ibu-1042' }],
     ['a flag as text', { breached: 'true' }],
-    ['a page size', { limit: 50 }],
-    ['a cursor', { cursor: 'abc' }],
+    ['an empty page', { limit: 0 }],
+    ['a page over 50 rows', { limit: 51 }],
+    ['a page size as text', { limit: '50' }],
+    ['a page over 50 rows with a text', { text: 'factura', limit: 51 }],
+    ['an empty cursor', { cursor: '' }],
+    ['a date without a time', { createdFrom: '2026-11-01' }],
+    ['a time without its offset', { solvedTo: '2026-11-01T00:00:00' }],
     ['an empty company', { company: '   ' }],
     ['a company name longer than any company', { company: 'a'.repeat(201) }],
     ['an e-mail without an at sign', { contactEmail: 'jane.example.com' }],
@@ -136,6 +149,16 @@ describe('the search_tickets tool arguments (ADR-0077 §2): closed filters', () 
     ['an e-mail longer than any address', { contactEmail: `${'a'.repeat(250)}@example.com` }],
   ])('refuses %s', (_, args) => {
     expect(searchTicketsToolArgumentsSchema.safeParse(args).success).toBe(false);
+  });
+
+  // ADR-0128 §1, §4: the page (10 by default, up to 50, with or without a text), the cursor of the next one and the date ranges, ISO instants with their offset.
+  it('takes the size of a page, a cursor and the date ranges', () => {
+    const args = { limit: 50, cursor: 'abc', createdFrom: '2026-11-01T00:00:00-03:00', createdTo: '2026-12-01T03:00:00Z', solvedFrom: '2026-11-15T03:00:00.000Z', solvedTo: '2026-11-20T03:00:00Z' };
+    expect(searchTicketsToolArgumentsSchema.parse(args)).toEqual(args);
+    expect(searchTicketsToolArgumentsSchema.parse({ text: 'factura', limit: 50 })).toEqual({ text: 'factura', limit: 50 });
+    expect(searchTicketsWithTicketDataToolArgumentsSchema.safeParse({ text: 'factura', limit: 51 }).success).toBe(false);
+    expect([MCP_TOOL_ROWS, MCP_SEARCH_MAX_ROWS]).toEqual([10, 50]);
+    expect(searchTicketsToolArgumentsSchema.safeParse({ limit: 51 }).success).toBe(false);
   });
 
   // ADR-0104 §6: words to search, with the length of the panel's search (ADR-0082 §5), never with an exact number (its own lookup).
@@ -161,11 +184,14 @@ describe('the search_tickets tool arguments (ADR-0077 §2): closed filters', () 
     topic: null, assignee: null, sla: null, url: null,
   };
 
-  it('answers at most the rows of the ADR, as facts: anything else is stripped', () => {
-    const parsed = searchTicketsToolResultSchema.parse({ tickets: [{ ...row, email: 'jane@example.com', excerpt: 'secret' }], url: null });
-    expect(parsed).toEqual({ tickets: [row], url: null });
-    expect(MCP_TOOL_ROWS).toBe(10);
-    expect(searchTicketsToolResultSchema.safeParse({ tickets: Array.from({ length: MCP_TOOL_ROWS + 1 }, () => row), url: null }).success).toBe(false);
+  // ADR-0128 §1-§2: up to 50 rows, where the next page begins, and only the fixed notice of a text search: anything else is stripped.
+  it('answers at most the rows of a page, as facts, the next cursor and only the fixed notice: anything else is stripped', () => {
+    const parsed = searchTicketsToolResultSchema.parse({ tickets: [{ ...row, email: 'jane@example.com', excerpt: 'secret' }], url: null, nextCursor: 'next', truncated: true });
+    expect(parsed).toEqual({ tickets: [row], url: null, nextCursor: 'next' });
+    expect(searchTicketsToolResultSchema.parse({ tickets: [], url: null, nextCursor: null, notice: MCP_TEXT_SEARCH_NOTICE }).notice).toBe(MCP_TEXT_SEARCH_NOTICE);
+    expect(searchTicketsToolResultSchema.safeParse({ tickets: [], url: null, nextCursor: null, notice: 'there are 300 more' }).success).toBe(false);
+    expect(searchTicketsToolResultSchema.safeParse({ tickets: Array.from({ length: MCP_SEARCH_MAX_ROWS }, () => row), url: null, nextCursor: null }).success).toBe(true);
+    expect(searchTicketsToolResultSchema.safeParse({ tickets: Array.from({ length: MCP_SEARCH_MAX_ROWS + 1 }, () => row), url: null, nextCursor: null }).success).toBe(false);
   });
 });
 
@@ -432,5 +458,90 @@ describe('the ticket data filters of search_tickets (ADR-0104 §6)', () => {
 
   it('keeps the base schema without them, for a caller who may not receive the ticket data', () => {
     expect(searchTicketsToolArgumentsSchema.safeParse({ product: 'IBU', tags: ['VIP'] }).success).toBe(false);
+  });
+});
+
+describe('the count_tickets tool arguments (ADR-0128 §3, §4)', () => {
+  it('takes the closed filters of search_tickets, the date ranges and a group, and none at all', () => {
+    const all = {
+      product: 'IBU',
+      statusCategories: ['OPEN'],
+      assignedToMe: true,
+      priorities: ['URGENT'],
+      breached: true,
+      slaAtRisk: false,
+      company: 'Acme SpA',
+      contactEmail: 'jane@example.com',
+      createdFrom: '2026-11-01T00:00:00-03:00',
+      createdTo: '2026-12-01T00:00:00-03:00',
+      solvedFrom: '2026-11-01T00:00:00Z',
+      solvedTo: '2026-12-01T00:00:00Z',
+      groupBy: 'createdWeek',
+    };
+    expect(countTicketsToolArgumentsSchema.parse(all)).toEqual(all);
+    expect(countTicketsToolArgumentsSchema.parse({})).toEqual({});
+  });
+
+  it.each(MCP_COUNT_GROUPS)('takes %s as a group', (groupBy) => {
+    expect(countTicketsToolArgumentsSchema.parse({ groupBy })).toEqual({ groupBy });
+  });
+
+  it('names the four period groups, the ones that need the range of their date', () => {
+    expect(MCP_COUNT_PERIOD_GROUPS).toEqual(['createdWeek', 'createdMonth', 'solvedWeek', 'solvedMonth']);
+  });
+
+  it.each([
+    ['a text', { text: 'invoice' }],
+    ['a number', { number: 'IBU-1042' }],
+    ['a page size', { limit: 10 }],
+    ['a cursor', { cursor: 'abc' }],
+    ['a group that is not one', { groupBy: 'company' }],
+    ['a group by day', { groupBy: 'createdDay' }],
+    ['two groups', { groupBy: ['priority', 'topic'] }],
+    ['a date alone', { createdFrom: '2026-11-01' }],
+    ['an instant without its offset', { solvedTo: '2026-11-01T00:00:00' }],
+    ['a ticket data filter in the narrow schema', { product: 'IBU', tags: ['VIP'] }],
+    ['an unknown key', { q: 'invoice' }],
+  ])('refuses %s', (_name, args) => {
+    expect(countTicketsToolArgumentsSchema.safeParse(args).success).toBe(false);
+  });
+
+  it('takes the ticket data filters in the wide schema, within one product, as search_tickets does', () => {
+    const args = { product: 'IBU', tags: ['VIP'], companyTags: ['Churn risk'], fields: [{ key: 'plan', op: 'is', value: 'pro' }], groupBy: 'priority' };
+    expect(countTicketsWithTicketDataToolArgumentsSchema.parse(args)).toEqual(args);
+    expect(countTicketsWithTicketDataToolArgumentsSchema.safeParse({ tags: ['VIP'] }).success).toBe(false);
+    expect(countTicketsWithTicketDataToolArgumentsSchema.safeParse({ product: 'IBU', limit: 5 }).success).toBe(false);
+    expect(countTicketsWithTicketDataToolArgumentsSchema.safeParse({ groupBy: 'topic' }).success).toBe(true);
+  });
+});
+
+describe('the count_tickets tool result (ADR-0128 §3, §4)', () => {
+  it('answers the total with its cap flag, the zone and the link, and no groups without a group', () => {
+    const parsed = countTicketsToolResultSchema.parse({ total: { count: 42, capped: false }, timeZone: 'UTC', url: null });
+    expect(parsed).toEqual({ total: { count: 42, capped: false }, timeZone: 'UTC', url: null });
+  });
+
+  it('answers a count per group with its label, its product when it has one and its start for a period', () => {
+    const parsed = countTicketsToolResultSchema.parse({
+      total: { count: 3, capped: false },
+      groups: [
+        { label: 'Billing', product: 'IBU iBuilder', count: 2, capped: false },
+        { label: null, count: 0, capped: false },
+        { label: '2026-11-02', start: '2026-11-02T03:00:00.000Z', count: 1, capped: false },
+      ],
+      timeZone: 'America/Santiago',
+      url: 'https://panel.example/inbox',
+    });
+    expect(parsed.groups).toHaveLength(3);
+    expect(parsed.groups?.[2]?.start).toBe('2026-11-02T03:00:00.000Z');
+  });
+
+  it('keeps the cap of a count, refuses a negative one and drops what it does not declare', () => {
+    expect(MCP_TICKET_COUNT_CAP).toBe(1000);
+    const base = { total: { count: MCP_TICKET_COUNT_CAP, capped: true }, timeZone: 'UTC', url: null };
+    expect(countTicketsToolResultSchema.safeParse(base).success).toBe(true);
+    expect(countTicketsToolResultSchema.safeParse({ ...base, total: { count: MCP_TICKET_COUNT_CAP + 1, capped: true } }).success).toBe(false);
+    expect(countTicketsToolResultSchema.safeParse({ ...base, total: { count: -1, capped: false } }).success).toBe(false);
+    expect(countTicketsToolResultSchema.parse({ ...base, email: 'jane@example.com' })).not.toHaveProperty('email');
   });
 });

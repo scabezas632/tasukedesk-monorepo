@@ -51,6 +51,11 @@ export const ticketListQuery = z
     discarded: z.literal('true').optional(),
     /** ADR-0058 §4: «Vencidos». */
     breached: z.literal('true').optional(),
+    /** ADR-0128 §4: the ranges of creation and of the last resolution, ISO instants with their offset. */
+    createdFrom: z.iso.datetime({ offset: true }).optional(),
+    createdTo: z.iso.datetime({ offset: true }).optional(),
+    solvedFrom: z.iso.datetime({ offset: true }).optional(),
+    solvedTo: z.iso.datetime({ offset: true }).optional(),
     /** ADR-0118 §10: the clauses by custom field value, and the fields whose values the rows carry for the columns. */
     customField: oneOrMany(customFieldClause).optional(),
     customFieldColumn: oneOrMany(uuid).optional(),
@@ -314,6 +319,10 @@ export const ticketSearchBody = z
     discarded: z.boolean().optional(),
     breached: z.boolean().optional(),
     slaAtRisk: z.boolean().optional(),
+    createdFrom: z.iso.datetime({ offset: true }).optional(), // ADR-0128 §4
+    createdTo: z.iso.datetime({ offset: true }).optional(),
+    solvedFrom: z.iso.datetime({ offset: true }).optional(),
+    solvedTo: z.iso.datetime({ offset: true }).optional(),
     customField: manyOf(customFieldClause).optional(),
     customFieldColumn: manyOf(uuid).optional(),
     cursor: z.string().min(1).max(200).optional(),
