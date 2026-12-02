@@ -12,7 +12,7 @@ import type { SystemContext } from './system-context.js';
 import { copyCustomFieldValues, customFieldChangesBetween } from './ticket-custom-fields.js';
 import type { CustomFieldChange, TicketCustomFieldValue } from './ticket-custom-fields.js';
 import type { TicketNumber } from './ticket-number.js';
-import { clockCalendarOf, copyTicketSla, rearmedNotices, lastCalendarChangeOf, slaClockOf, slaGoalOf, SlaNoticeKind, slaNoticeInstantOf, slaNoticeKeyOf } from './ticket-sla.js';
+import { clockCalendarOf, copyTicketSla, rearmedNotices, lastCalendarChangeOf, liveSlaClockOf, slaGoalOf, SlaNoticeKind, slaNoticeInstantOf, slaNoticeKeyOf } from './ticket-sla.js';
 import type { SlaNotice, TicketSlaSnapshot, TicketSlaTerms } from './ticket-sla.js';
 import { DEFAULT_PRIORITY, DiscardReason, isDiscardRequestReason, isImportSystem, isTicketPriority, isTicketSource, TicketOriginKind, TicketSource, TicketStateType } from './ticket-vocabulary.js';
 import type { ImportSystem, ProductPlace, TicketOrigin, TicketPriority, TicketState } from './ticket-vocabulary.js';
@@ -1421,6 +1421,7 @@ export class Ticket extends AggregateRoot<string> {
         resolution: startedClock(from, targets.resolutionMinutes, calendar),
         noticesSent: [],
         suspended: false,
+        firstResponseSuspended: false,
       },
     };
     this.keepSlaClocks(terms, ctx);
@@ -1442,8 +1443,8 @@ export class Ticket extends AggregateRoot<string> {
     const goal = place.type === TicketStateType.DISCARDED ? 'PAUSE' : slaGoalOf(place.statusCategory, terms.pauseOnHold, sla.pausedForCustomerReply);
     const calendar = clockCalendarOf(terms);
 
-    let firstResponse = sla.firstResponse;
-    if (firstResponse.metAt === null) {
+    let firstResponse = sla.firstResponse; // ADR-0135: no clock stays none (`firstResponseAt` is recorded by the reply, not by the clock); a suspended one keeps counting
+    if (firstResponse !== null && firstResponse.metAt === null) {
       const answeredAt = this.state.firstResponseAt;
       firstResponse = answeredAt === null ? steerClock(firstResponse, goal, firstResponse.targetMinutes, ctx.now, calendar) : meetClock(firstResponse, answeredAt, calendar);
     }
@@ -1495,7 +1496,7 @@ export class Ticket extends AggregateRoot<string> {
       if (clock.metAt === null) return steerClock(clock, goalOfState(clock.state), targetMinutes, ctx.now, clockCalendarOf(terms));
       return retargetMet ? retargetStoppedClock(clock, targetMinutes, ctx.now) : clock;
     };
-    const firstResponse = retarget(sla.firstResponse, targets.firstResponseMinutes, false);
+    const firstResponse = sla.firstResponse === null ? null : retarget(sla.firstResponse, targets.firstResponseMinutes, false); // ADR-0135: no clock, no target
     const resolution = retarget(sla.resolution, targets.resolutionMinutes, stoppedResolutionToo);
     this.state = { ...this.state, sla: { ...sla, policyId: terms.policyId, firstResponse, resolution } };
     this.keepSlaClocks(terms, ctx);
@@ -1513,7 +1514,7 @@ export class Ticket extends AggregateRoot<string> {
     if (sla === null || changedAt === null) return false;
     const calendar = clockCalendarOf(terms);
     const rebase = (clock: SlaClockSnapshot): SlaClockSnapshot => (clock.state === 'RUNNING' && clock.since < changedAt ? rebaseClock(clock, ctx.now, calendar) : clock);
-    const firstResponse = rebase(sla.firstResponse);
+    const firstResponse = sla.firstResponse === null ? null : rebase(sla.firstResponse);
     const resolution = rebase(sla.resolution);
     if (firstResponse === sla.firstResponse && resolution === sla.resolution) return false;
     this.state = { ...this.state, sla: { ...sla, firstResponse, resolution } };
@@ -1551,10 +1552,10 @@ export class Ticket extends AggregateRoot<string> {
     const productId = this.state.productId;
     const calendar = clockCalendarOf(terms);
     const dueAt = slaNoticeInstantOf(sla, notice, calendar);
-    if (sla === null || productId === null || dueAt === null) return { outcome: 'NONE' };
+    const clock = sla === null ? null : liveSlaClockOf(sla, notice.clock); // ADR-0135: none for a missing or suspended clock
+    if (sla === null || productId === null || dueAt === null || clock === null) return { outcome: 'NONE' };
     if (dueAt > ctx.now) return { outcome: 'NOT_DUE', dueAt };
     this.state = { ...this.state, sla: { ...sla, noticesSent: [...sla.noticesSent, slaNoticeKeyOf(notice)] } };
-    const clock = slaClockOf(sla, notice.clock);
     if (notice.kind === SlaNoticeKind.AT_RISK && standingOf(clock, ctx.now, calendar) === SlaStanding.BREACHED) return { outcome: 'SUPPRESSED' };
     const type = notice.kind === SlaNoticeKind.AT_RISK ? SLA_AT_RISK : SLA_BREACHED;
     this.record(eventOf(type, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, clock: notice.clock, targetMinutes: clock.targetMinutes }, ctx));

@@ -478,7 +478,7 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         breachedAt: at.breachedAt ?? null,
         metAt: at.metAt ?? null,
       });
-      const slaOf = (firstResponse: SlaClockSnapshot, resolution: SlaClockSnapshot): TicketSlaSnapshot => ({ policyId: null, pausedForCustomerReply: false, firstResponse, resolution, noticesSent: [], suspended: false });
+      const slaOf = (firstResponse: SlaClockSnapshot, resolution: SlaClockSnapshot): TicketSlaSnapshot => ({ policyId: null, pausedForCustomerReply: false, firstResponse, resolution, noticesSent: [], suspended: false, firstResponseSuspended: false });
       const running = (minutes: number) => clockOf('RUNNING', { dueAt: new Date(T0 + minutes * 60_000) });
       const met = clockOf('STOPPED', { metAt: new Date(T0 + 60_000) });
       const paused = clockOf('PAUSED');
@@ -542,6 +542,19 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         const asked = await page({ slaAtRiskAsOf: NOW, actor: everyone });
         expect(new Set(asked)).toEqual(new Set([t['breached'], atRisk, atRiskFirst]));
         expect(await page({ slaAtRiskAsOf: new Date(T0 + 299 * 60_000), actor: everyone, sort: 'due' })).toEqual([atRiskFirst, atRisk]); // not breached yet at that instant
+      });
+
+      // ADR-0135 §4: a first-response clock that is missing, or suspended on its own, is not looked at: the filters and the due order read the resolution alone.
+      it('leaves a missing or suspended first-response clock out of the breached and at-risk filters and of the due order', async () => {
+        const noFirstOnTime = await seed({ minutes: 1, sla: { ...slaOf(met, running(900)), firstResponse: null } });
+        const noFirstBreached = await seed({ minutes: 2, sla: { ...slaOf(met, running(300)), firstResponse: null } });
+        const noFirstAtRisk = await seed({ minutes: 3, sla: { ...slaOf(met, running(800)), firstResponse: null, noticesSent: ['RESOLUTION.AT_RISK'] } });
+        const suspendedOnTime = await seed({ minutes: 4, sla: { ...slaOf(running(200), running(1000)), firstResponseSuspended: true, noticesSent: ['FIRST_RESPONSE.AT_RISK'] } }); // its first response is past due, but suspended
+        const suspendedBreached = await seed({ minutes: 5, sla: { ...slaOf(running(200), running(250)), firstResponseSuspended: true } }); // the resolution is what breaches
+        const live = await seed({ minutes: 6, sla: slaOf(running(200), running(1100)) }); // both clocks counted, as before: breached through the first response
+        expect((await page({ breachedAsOf: NOW, actor: everyone })).sort()).toEqual([noFirstBreached, suspendedBreached, live].sort());
+        expect((await page({ slaAtRiskAsOf: NOW, actor: everyone })).sort()).toEqual([noFirstBreached, noFirstAtRisk, suspendedBreached, live].sort());
+        expect(await page({ sort: 'due', actor: everyone })).toEqual([live, suspendedBreached, noFirstBreached, noFirstAtRisk, noFirstOnTime, suspendedOnTime]);
       });
 
       it('orders by the nearest due instant with `due` (the tickets without a running clock last) and walks it a page at a time, every ticket once', async () => {

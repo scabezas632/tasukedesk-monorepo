@@ -162,12 +162,16 @@ function customFieldValueCondition(filter: CustomFieldFilter): unknown {
   return { ...(filter.gte === undefined ? {} : { $gte: filter.gte }), ...(filter.lte === undefined ? {} : { $lte: filter.lte }) };
 }
 
-/** A clock of the ticket that runs, unmet, with its at-risk notice handled (`SlaNoticeKey`), on a ticket whose SLA is not suspended (a ticket of before it has no flag). */
+/**
+ * A clock of the ticket that runs, unmet, with its at-risk notice handled (`SlaNoticeKey`), on a ticket whose SLA is not suspended (a ticket of before it has no
+ * flag). ADR-0135 §4: a first response the ticket does not have (`null` never has a state) or has suspended on its own is not looked at.
+ */
 const atRiskClock = (field: 'firstResponse' | 'resolution', name: 'FIRST_RESPONSE' | 'RESOLUTION'): Clause => ({
   [`sla.${field}.state`]: 'RUNNING',
   [`sla.${field}.metAt`]: null,
   'sla.noticesSent': `${name}.AT_RISK`,
   'sla.suspended': { $ne: true },
+  ...(field === 'firstResponse' ? { 'sla.firstResponseSuspended': { $ne: true } } : {}),
 });
 
 /** One value is an equality and several an `$in`; none is an `$in` of nothing, which matches nothing. */

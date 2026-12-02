@@ -25,6 +25,7 @@ import type { ReplySettingsDirectory } from '../ports/reply-settings.directory.j
 import type { TicketCustomFieldValue } from '../../domain/ticket-custom-fields.js';
 import { TicketSlaReadout } from '../ticket-sla-readout.js';
 import { startClocksOf } from '../../../../test/support/sla-clocks.js';
+import { leaveFirstResponseClock } from '../../../../test/fakes/first-response-clock.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
@@ -810,6 +811,16 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       clock.advance({ minutes: 200 }); // 210 of 240 minutes: less than a quarter left
       const view = expectOk(await readerWith(terms).execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
       expect(view.viewer === 'AGENT' && view.sla?.firstResponse).toEqual({ state: 'RUNNING', standing: 'AT_RISK', dueAt: new Date('2026-06-01T16:00:00.000Z'), breachedAt: null, metAt: null });
+      expect(view.viewer === 'AGENT' && view.sla?.resolution).toMatchObject({ state: 'RUNNING', standing: 'ON_TIME' });
+    });
+
+    it.each(['NONE', 'SUSPENDED'] as const)('shows `firstResponse: null` and the resolution alone when the first-response clock is %s (ADR-0135 §5)', async (state) => {
+      const terms = new FakeSlaTermsDirectory();
+      terms.configure(PRODUCT, slaOn());
+      await startClocksOf(tickets, ticketId, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
+      await leaveFirstResponseClock(tickets, ticketId, state);
+      const view = expectOk(await readerWith(terms).execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      expect(view.viewer === 'AGENT' && view.sla?.firstResponse).toBeNull();
       expect(view.viewer === 'AGENT' && view.sla?.resolution).toMatchObject({ state: 'RUNNING', standing: 'ON_TIME' });
     });
 

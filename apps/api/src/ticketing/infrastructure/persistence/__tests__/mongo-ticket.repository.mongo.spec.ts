@@ -14,6 +14,7 @@ import { OutboxMapper } from '../../../../shared/infrastructure/persistence/outb
 import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import { BusinessCalendar } from '../../../../shared/kernel/business-calendar.js';
 import { Ticket } from '../../../domain/ticket.js';
 import { TicketNumber } from '../../../domain/ticket-number.js';
 import { TicketAlreadyExistsError } from '../../../domain/ticketing.errors.js';
@@ -440,6 +441,20 @@ describe('MongoTicketRepository', () => {
     expectOk(await repository.save(ticket));
     await tickets.collection.updateOne({ _id: toBinary(ticket.id) }, { $unset: { sla: '' } });
     expect((await repository.findById(ticket.id)).unwrap().slaClocks).toBeNull();
+  });
+
+  it('loads a ticket stored before ADR-0135, whose clocks have no suspension of the first response, with the first response counting', async () => {
+    await reset();
+    const ticket = aTicket('ext-before-0135');
+    ticket.startSlaClocks(
+      { policyId: null, calendar: BusinessCalendar.defaultIn('UTC').unwrap(), pauseOnHold: false, targets: { URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 }, HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 }, NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 }, LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 } } },
+      system(),
+    );
+    expectOk(await repository.save(ticket));
+    await tickets.collection.updateOne({ _id: toBinary(ticket.id) }, { $unset: { 'sla.firstResponseSuspended': '' } });
+    const loaded = (await repository.findById(ticket.id)).unwrap().slaClocks;
+    expect(loaded?.firstResponseSuspended).toBe(false);
+    expect(loaded?.firstResponse).toEqual(ticket.slaClocks?.firstResponse);
   });
 
   it('loads a ticket stored before P18, with no instant of its last change of status, as changed when it was created', async () => {

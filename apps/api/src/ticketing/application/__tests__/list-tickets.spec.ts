@@ -796,7 +796,7 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
     const NOW = new Date(T0 + 600 * 60_000);
     let terms: FakeSlaTermsDirectory;
     const clockAt = (state: SlaClockSnapshot['state'], over: Partial<SlaClockSnapshot> = {}): SlaClockSnapshot => ({ targetMinutes: 480, elapsedMinutes: 0, state, since: new Date(T0), dueAt: null, breachedAt: null, metAt: null, ...over });
-    const slaOf = (firstResponse: SlaClockSnapshot, resolution: SlaClockSnapshot): TicketSlaSnapshot => ({ policyId: null, pausedForCustomerReply: false, firstResponse, resolution, noticesSent: [], suspended: false });
+    const slaOf = (firstResponse: SlaClockSnapshot, resolution: SlaClockSnapshot): TicketSlaSnapshot => ({ policyId: null, pausedForCustomerReply: false, firstResponse, resolution, noticesSent: [], suspended: false, firstResponseSuspended: false });
     const met = clockAt('STOPPED', { metAt: new Date(T0 + 30 * 60_000), elapsedMinutes: 30 });
     const idsOf = async (query: Omit<ListTicketsQuery, 'actor'>): Promise<string[]> => expectOk(await run(supervisor, query)).items.map((i) => i.id);
     const walk = async (query: Omit<ListTicketsQuery, 'actor'>): Promise<string[]> => {
@@ -840,6 +840,25 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       const items = expectOk(await list.execute({ actor: both, limit: 50 })).items;
       expect(items.find((i) => i.id === without)).not.toHaveProperty('sla');
       expect(items.find((i) => i.id === off)).not.toHaveProperty('sla');
+    });
+
+    // ADR-0135 §4, §5: the row sends `firstResponse: null` without a live first-response clock, and the filters and the due order read the resolution alone
+    // (the `slaAtRisk` and `breached` filters of the MCP tools are these same criteria).
+    it('sends `firstResponse: null` and lets the breached and at-risk filters and the due order read the resolution alone without a live first-response clock', async () => {
+      const late = clockAt('RUNNING', { dueAt: new Date(T0 + 100 * 60_000) }); // past due at NOW
+      const onTime = clockAt('RUNNING', { targetMinutes: 2000, dueAt: new Date(T0 + 2000 * 60_000) });
+      const lateResolution = clockAt('RUNNING', { dueAt: new Date(T0 + 200 * 60_000) });
+      const noClock = await seed({ sla: { ...slaOf(late, onTime), firstResponse: null } });
+      const suspended = await seed({ sla: { ...slaOf(late, onTime), firstResponseSuspended: true, noticesSent: ['FIRST_RESPONSE.AT_RISK'] } });
+      const noClockBreached = await seed({ sla: { ...slaOf(late, lateResolution), firstResponse: null } });
+      const both = await seed({ sla: slaOf(late, onTime) }); // both clocks, as before: breached through the first response
+      const items = expectOk(await run(supervisor, { limit: 50 })).items;
+      expect(items.find((i) => i.id === noClock)?.sla).toMatchObject({ firstResponse: null, resolution: { standing: 'ON_TIME' } });
+      expect(items.find((i) => i.id === suspended)?.sla).toMatchObject({ firstResponse: null, resolution: { standing: 'ON_TIME' } });
+      expect(items.find((i) => i.id === both)?.sla?.firstResponse).toMatchObject({ standing: 'BREACHED' });
+      expect((await idsOf({ breached: true })).sort()).toEqual([noClockBreached, both].sort());
+      expect((await idsOf({ slaAtRisk: true })).sort()).toEqual([noClockBreached, both].sort());
+      expect(await idsOf({ sort: 'due' })).toEqual([both, noClockBreached, noClock, suspended]);
     });
 
     it('lists only the breached tickets with `breached`, at the instant of the request, keeping the sort', async () => {

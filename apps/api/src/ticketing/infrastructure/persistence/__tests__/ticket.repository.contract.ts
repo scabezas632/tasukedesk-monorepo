@@ -182,6 +182,21 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect((await stored(ticket)).slaClocks?.suspended).toBe(true);
     });
 
+    // ADR-0135 §5: a ticket without a first-response clock, or with it suspended on its own, is stored and read back as it is, with its derived fields.
+    it.each([
+      ['has no first-response clock', (sla: NonNullable<ReturnType<Ticket['toSnapshot']>['sla']>) => ({ ...sla, firstResponse: null })],
+      ['has its first-response clock suspended', (sla: NonNullable<ReturnType<Ticket['toSnapshot']>['sla']>) => ({ ...sla, firstResponseSuspended: true })],
+    ])('persists a ticket that %s (ADR-0135 §5)', async (_name, change) => {
+      const slaTerms: TicketSlaTerms = { policyId: null, calendar: BusinessCalendar.defaultIn('UTC').unwrap(), pauseOnHold: false, targets: { URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 }, HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 }, NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 }, LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 } } };
+      const started = aTicket();
+      started.startSlaClocks(slaTerms, ctx);
+      const snapshot = started.toSnapshot();
+      const ticket = Ticket.fromSnapshot({ ...snapshot, sla: change(snapshot.sla as NonNullable<typeof snapshot.sla>) });
+      expectOk(await world.repository.save(ticket));
+      expect((await stored(ticket)).slaClocks).toEqual(ticket.slaClocks);
+      expect((await stored(ticket)).slaClocks?.resolution).toEqual(started.slaClocks?.resolution);
+    });
+
     it('finds the ids of a product\'s tickets with a clock running since before an instant, in id order and up to a limit (ADR-0059 §3)', async () => {
       const slaTerms: TicketSlaTerms = { policyId: null, calendar: BusinessCalendar.defaultIn('UTC').unwrap(), pauseOnHold: false, targets: { URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 }, HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 }, NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 }, LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 } } };
       const running = [aTicket(), aTicket(), aTicket()];

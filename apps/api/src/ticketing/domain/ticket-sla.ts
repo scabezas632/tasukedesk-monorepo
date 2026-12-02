@@ -51,7 +51,8 @@ export interface TicketSlaSnapshot {
    */
   readonly policyId: string | null;
   readonly pausedForCustomerReply: boolean;
-  readonly firstResponse: SlaClockSnapshot;
+  /** ADR-0135 §5: `null` when the ticket has no first-response clock (its product does not measure it): it is never created, so it never comes back. */
+  readonly firstResponse: SlaClockSnapshot | null;
   readonly resolution: SlaClockSnapshot;
   /**
    * ADR-0058 §5: the notices already handled in the current due stretch of each clock (`SlaNoticeKey`). A notice is sent once per stretch: a pause and a
@@ -64,6 +65,11 @@ export interface TicketSlaSnapshot {
    * as a ticket without a running clock and is never breached for «Vencidos». `false` for a ticket stored before it.
    */
   readonly suspended: boolean;
+  /**
+   * ADR-0135 §3, §5: the first-response clock alone is suspended, the way `suspended` suspends both: it keeps counting, but the ticket shows it nowhere, gets
+   * no notice for it and no list filter or order reads it. `false` for a ticket stored without it.
+   */
+  readonly firstResponseSuspended: boolean;
 }
 
 /** The two customer clocks of a ticket (ADR-0058 §1), as notices and the API name them. */
@@ -94,7 +100,19 @@ export const SLA_NOTICES: readonly SlaNotice[] = Object.freeze(
   Object.values(SlaClockName).flatMap((clock) => Object.values(SlaNoticeKind).map((kind) => ({ clock, kind }))),
 );
 
-export const slaClockOf = (sla: TicketSlaSnapshot, clock: SlaClockName): SlaClockSnapshot => (clock === SlaClockName.FIRST_RESPONSE ? sla.firstResponse : sla.resolution);
+/** A clock as the ticket stores it: `null` for a first response the ticket does not have. */
+export const slaClockOf = (sla: TicketSlaSnapshot, clock: SlaClockName): SlaClockSnapshot | null => (clock === SlaClockName.FIRST_RESPONSE ? sla.firstResponse : sla.resolution);
+
+/**
+ * ADR-0135 §4: a clock the ticket shows, notifies and lists by: not missing, not suspended on its own (the first response) and not under the suspension of the
+ * whole SLA. `null` otherwise. A suspended clock still exists and keeps counting; it is only left out of what the agent sees.
+ */
+export function liveSlaClockOf(sla: TicketSlaSnapshot, clock: SlaClockName): SlaClockSnapshot | null {
+  if (sla.suspended || (clock === SlaClockName.FIRST_RESPONSE && sla.firstResponseSuspended)) return null;
+  return slaClockOf(sla, clock);
+}
+
+const liveSlaClocks = (sla: TicketSlaSnapshot): SlaClockSnapshot[] => Object.values(SlaClockName).flatMap((name) => liveSlaClockOf(sla, name) ?? []);
 
 /**
  * ADR-0058 §5: the instant a notice is due, while the clock it watches RUNS and the ticket did not get it yet: at risk when a quarter of the target is left
@@ -103,8 +121,8 @@ export const slaClockOf = (sla: TicketSlaSnapshot, clock: SlaClockName): SlaCloc
  */
 export function slaNoticeInstantOf(sla: TicketSlaSnapshot | null, notice: SlaNotice, calendar: ClockCalendar): Date | null {
   if (sla === null || sla.suspended || sla.noticesSent.includes(slaNoticeKeyOf(notice))) return null;
-  const clock = slaClockOf(sla, notice.clock);
-  if (clock.state !== SlaClockState.RUNNING) return null;
+  const clock = liveSlaClockOf(sla, notice.clock);
+  if (clock === null || clock.state !== SlaClockState.RUNNING) return null;
   return notice.kind === SlaNoticeKind.AT_RISK ? atRiskFrom(clock, calendar) : clock.dueAt;
 }
 
@@ -146,7 +164,7 @@ export function rearmedNotices(sla: TicketSlaSnapshot, at: Date, calendar: Clock
   return sla.noticesSent.filter((key) => {
     const [clockName, kind] = key.split('.') as [SlaClockName, SlaNoticeKind];
     const clock = slaClockOf(sla, clockName);
-    if (clock.metAt !== null) return false;
+    if (clock === null || clock.metAt !== null) return false; // a clock the ticket does not have owes no notice
     const standing = standingOf(clock, at, calendar);
     if (standing === SlaStanding.STOPPED) return true; // solved without being met: nothing runs, nothing to repeat
     if (standing === SlaStanding.ON_TIME) return false;
@@ -162,7 +180,7 @@ export function rearmedNotices(sla: TicketSlaSnapshot, at: Date, calendar: Clock
 export const NO_SLA_DUE = new Date(8.64e15);
 
 const runningDueAts = (sla: TicketSlaSnapshot): Date[] =>
-  [sla.firstResponse, sla.resolution].flatMap((clock) => (clock.state === SlaClockState.RUNNING && clock.dueAt !== null ? [clock.dueAt] : []));
+  liveSlaClocks(sla).flatMap((clock) => (clock.state === SlaClockState.RUNNING && clock.dueAt !== null ? [clock.dueAt] : []));
 
 const earliest = (instants: readonly Date[]): Date | null => instants.reduce<Date | null>((min, at) => (min === null || at < min ? at : min), null);
 
@@ -178,12 +196,12 @@ export function slaDueKeyOf(sla: TicketSlaSnapshot | null): Date {
  */
 export function slaBreachAtOf(sla: TicketSlaSnapshot | null): Date | null {
   if (sla === null || sla.suspended) return null;
-  const pausedBreaches = [sla.firstResponse, sla.resolution].flatMap((clock) => (clock.state === SlaClockState.PAUSED && clock.breachedAt !== null ? [clock.breachedAt] : []));
+  const pausedBreaches = liveSlaClocks(sla).flatMap((clock) => (clock.state === SlaClockState.PAUSED && clock.breachedAt !== null ? [clock.breachedAt] : []));
   return earliest([...runningDueAts(sla), ...pausedBreaches]);
 }
 
 export function copyTicketSla(sla: TicketSlaSnapshot | null): TicketSlaSnapshot | null {
   return sla === null
     ? null
-    : { policyId: sla.policyId, pausedForCustomerReply: sla.pausedForCustomerReply, firstResponse: copyClock(sla.firstResponse), resolution: copyClock(sla.resolution), noticesSent: [...sla.noticesSent], suspended: sla.suspended };
+    : { policyId: sla.policyId, pausedForCustomerReply: sla.pausedForCustomerReply, firstResponse: sla.firstResponse === null ? null : copyClock(sla.firstResponse), resolution: copyClock(sla.resolution), noticesSent: [...sla.noticesSent], suspended: sla.suspended, firstResponseSuspended: sla.firstResponseSuspended };
 }

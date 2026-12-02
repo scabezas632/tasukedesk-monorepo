@@ -79,7 +79,7 @@ export interface TicketFactsView {
   readonly topicName: string | null;
   readonly assigneeName: string | null;
   /** The SLA badge (ADR-0058 §4), `null` without clocks or with the product's SLA off. */
-  readonly sla: { readonly firstResponse: SlaStanding; readonly resolution: SlaStanding } | null;
+  readonly sla: { readonly firstResponse: SlaStanding | null; readonly resolution: SlaStanding } | null;
   readonly escalations: readonly EscalationFactsView[];
   /** ADR-0104 §3: at most `MCP_TOOL_ROWS` related tickets the agent may read, newest relation first. */
   readonly related: readonly RelatedTicketFactsView[];
@@ -175,7 +175,7 @@ export class GetTicketFacts {
       priority: view.priority,
       topicName: facts.topicName,
       assigneeName: facts.assigneeName,
-      sla: view.sla === undefined ? null : { firstResponse: view.sla.firstResponse.standing, resolution: view.sla.resolution.standing },
+      sla: view.sla === undefined ? null : { firstResponse: view.sla.firstResponse?.standing ?? null, resolution: view.sla.resolution.standing },
       escalations: await Promise.all(rows.map((row) => escalationFactsOf(row, this.deps))),
       ...(await this.relatedOf(actor, ticketId)),
       ...(ticketData === undefined ? {} : { ticketData }),

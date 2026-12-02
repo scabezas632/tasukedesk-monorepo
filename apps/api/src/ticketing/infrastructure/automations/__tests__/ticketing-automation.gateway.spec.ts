@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
-import { FakeOpenEscalationsReader, FakeProductAgentDirectory, FakeSlaTermsDirectory, FakeStatusDirectory, FakeTagDirectory, FakeTopicDirectory, FakeWorkflowDirectory, slaKeeper } from '../../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeOpenEscalationsReader, FakeProductAgentDirectory, FakeSlaTermsDirectory, FakeStatusDirectory, FakeTagDirectory, FakeTopicDirectory, FakeWorkflowDirectory, slaKeeper, slaOn } from '../../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryScheduler } from '../../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryMessageRepository } from '../../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketRepository } from '../../../../../test/in-memory/in-memory-ticket.repository.js';
@@ -63,6 +63,7 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
   let catalog: CustomFieldCatalogField[];
   let gateway: TicketingAutomationGateway;
   let ticketId: string;
+  let slaTerms: FakeSlaTermsDirectory;
   const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
   const ids = new FakeIdGenerator();
   const contexts = new DefaultDomainContextFactory(clock, ids);
@@ -93,6 +94,7 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
   const change = (value: AutomationTicketChange, actor: AutomationActor = rule) => gateway.change({ actor, ticketId, change: value, correlationId: CHAIN });
 
   beforeEach(async () => {
+    slaTerms = new FakeSlaTermsDirectory();
     tickets = new InMemoryTicketRepository();
     messages = new InMemoryMessageRepository();
     scheduler = new InMemoryScheduler(new FakeIdGenerator());
@@ -129,7 +131,7 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
       tags: tagDirectory,
       companyTags: { tagsOf: (productId, companyId) => Promise.resolve(companyTags.get(`${productId}|${companyId}`) ?? []) },
       tickets,
-      sla: new TicketSlaReadout(new FakeSlaTermsDirectory(), clock),
+      sla: new TicketSlaReadout(slaTerms, clock),
       assign: new AssignTicket(tickets, statuses, agents, access, uow, contexts),
       changePriority: new ChangeTicketPriority(tickets, statuses, access, uow, contexts, sla),
       changeTopic: new ChangeTicketTopic(tickets, statuses, topics, access, uow, contexts),
@@ -163,6 +165,20 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
       aliasId: null,
       customFields: [],
     });
+  });
+
+  // ADR-0135 §4: a condition on the first-response SLA does not match a ticket without that clock (`null` has no standing), and the resolution is read as before.
+  it.each([
+    ['without it', { firstResponse: null, firstResponseSuspended: false }],
+    ['with it suspended', { firstResponse: undefined, firstResponseSuspended: true }],
+    ['with both clocks', { firstResponse: undefined, firstResponseSuspended: false }],
+  ])('answers the first-response standing as null for a ticket %s, and the resolution standing as it is', async (name, mode) => {
+    slaTerms.configure(PRODUCT, slaOn());
+    const running = (minutes: number) => ({ targetMinutes: minutes, elapsedMinutes: 0, state: 'RUNNING' as const, since: clock.now(), dueAt: new Date(clock.now().getTime() + minutes * 60_000), breachedAt: null, metAt: null });
+    ticketId = await store({ sla: { policyId: null, pausedForCustomerReply: false, firstResponse: mode.firstResponse === null ? null : running(60), resolution: running(480), noticesSent: [], suspended: false, firstResponseSuspended: mode.firstResponseSuspended } });
+    const facts = (await gateway.factsOf(ticketId)).unwrap();
+    expect(facts.sla.RESOLUTION, name).toBe('ON_TIME');
+    expect(facts.sla.FIRST_RESPONSE, name).toBe(name === 'with both clocks' ? 'ON_TIME' : null);
   });
 
   // ADR-0118 §13: the conditions read the ticket's custom field values, typed, for the active fields of its product a condition may test.

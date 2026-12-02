@@ -262,6 +262,25 @@ describe('ComposeSlackHome', () => {
     ]);
   });
 
+  // ADR-0135 §4: a missing or suspended first-response clock reaches the Home as `null` and is left out of the badge, which then reads the resolution alone.
+  it('shows the badge of the resolution alone for a ticket without a live first-response clock', async () => {
+    const { tickets, compose } = setup();
+    const view = (state: string, standing: string) => ({ state, standing, dueAt: new Date(NOW.getTime() + 3_600_000), breachedAt: null, metAt: null }) as NonNullable<TicketListItem['sla']>['resolution'];
+    tickets.answer = () =>
+      Ok({
+        items: [
+          ticketItem(1, { sla: { firstResponse: view('RUNNING', 'BREACHED'), resolution: view('RUNNING', 'ON_TIME') } }),
+          ticketItem(2, { sla: { firstResponse: null, resolution: view('RUNNING', 'ON_TIME') } }),
+        ],
+        nextCursor: null,
+      });
+
+    const home = await compose.execute({ actor: ADA });
+
+    const rows = home.myTickets.kind === 'ROWS' ? home.myTickets.rows : [];
+    expect(rows.map((row) => row.sla?.tone)).toEqual(['BREACHED', 'ON_TIME']); // with both clocks as before; without the first response, the resolution's
+  });
+
   it('says there are more team escalations when the queues hold more than five together', async () => {
     const { queues, compose } = setup();
     queues.answer = (query) => Ok({ items: (query.teamId === TECH ? [1, 2, 3] : [4, 5, 6]).map((n) => escalationItem(n)), nextCursor: null });

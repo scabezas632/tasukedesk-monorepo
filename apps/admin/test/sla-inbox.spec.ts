@@ -28,7 +28,7 @@ async function oneBreachedOneOnTime(): Promise<{ world: Workspace; breached: { i
     .poll(async () => (await world.asAgent.ticketsList({ productId: world.productId, breached: 'true' })).items.map((item) => item.id), { message: 'the API reads the one-minute ticket as breached', timeout: 120_000, intervals: [5_000] })
     .toEqual([opened.id]);
   const listed = (await world.asAgent.ticketsList({ productId: world.productId, breached: 'true' })).items[0];
-  const dueAt = listed?.sla?.firstResponse.dueAt;
+  const dueAt = listed?.sla?.firstResponse?.dueAt;
   if (dueAt == null) throw new Error('the breached ticket has no due moment');
   return { world, breached: { ...opened, dueAt }, onTime };
 }

@@ -281,7 +281,7 @@ test.describe('the inbox', () => {
     const low = await world.openTicket({ body: 'Un cambio sin prisa', priority: 'LOW' });
     const dueOf = async (id: string): Promise<number> => {
       const ticket = await world.asAgent.ticketsGet(id);
-      const dueAt = ticket.viewer === 'AGENT' ? ticket.sla?.firstResponse.dueAt : undefined;
+      const dueAt = ticket.viewer === 'AGENT' ? ticket.sla?.firstResponse?.dueAt : undefined;
       if (dueAt == null) throw new Error('a ticket of a product with its SLA on has a due moment');
       return Date.parse(dueAt);
     };

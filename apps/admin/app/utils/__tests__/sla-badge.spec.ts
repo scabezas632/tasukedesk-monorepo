@@ -40,6 +40,16 @@ describe('the SLA badge of a ticket (ADR-0058 §4)', () => {
     expect(slaBadge(sla({ dueAt: 'not-a-date' }, { dueAt: at(90) }), NOW)).toMatchObject({ clock: 'resolution', tone: 'onTime' });
   });
 
+  // ADR-0135 §4: a ticket without a live first-response clock (`null`) shows the resolution clock alone, as a row and as the detail.
+  it('shows the resolution alone when the first-response clock is null, and nothing when the resolution has nothing to show', () => {
+    const withoutFirst = (resolution: Partial<TicketSlaClock>): TicketSla => ({ firstResponse: null, resolution: clock(resolution) });
+    expect(slaBadge(withoutFirst({ dueAt: at(300) }), NOW)).toEqual({ tone: 'onTime', clock: 'resolution', at: at(300), spanMs: 300 * 60_000 });
+    expect(slaBadge(withoutFirst({ standing: 'BREACHED', dueAt: at(-30), breachedAt: at(-30) }), NOW, { order: ['firstResponse', 'resolution'] })).toMatchObject({ tone: 'breached', clock: 'resolution' });
+    expect(slaBadge(withoutFirst({ state: 'PAUSED', standing: 'PAUSED', dueAt: null }), NOW)).toEqual({ tone: 'paused', clock: 'resolution' });
+    expect(slaBadge(withoutFirst(met), NOW)).toBeUndefined();
+    expect(slaBadge(withoutFirst(met), NOW, { withMet: true, order: ['firstResponse', 'resolution'] })).toEqual({ tone: 'met', clock: 'resolution', at: at(-90) });
+  });
+
   it('shows the met clock only where it is asked for (the detail), the resolution first', () => {
     expect(slaBadge(sla(met, met), NOW, { withMet: true })).toEqual({ tone: 'met', clock: 'resolution', at: at(-90) });
     expect(slaBadge(sla(met, { state: 'STOPPED', standing: 'STOPPED', dueAt: null }), NOW, { withMet: true })).toEqual({ tone: 'met', clock: 'firstResponse', at: at(-90) });

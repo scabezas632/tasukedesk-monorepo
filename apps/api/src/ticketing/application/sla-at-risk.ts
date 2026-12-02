@@ -1,5 +1,5 @@
 import { SlaClockState } from '../../shared/kernel/sla-clock.js';
-import { slaBreachAtOf, SlaClockName, slaClockOf, SlaNoticeKind, slaNoticeKeyOf } from '../domain/ticket-sla.js';
+import { liveSlaClockOf, slaBreachAtOf, SlaClockName, SlaNoticeKind, slaNoticeKeyOf } from '../domain/ticket-sla.js';
 import type { TicketSlaSnapshot } from '../domain/ticket-sla.js';
 
 /**
@@ -14,7 +14,7 @@ export function isSlaAtRiskAsOf(sla: TicketSlaSnapshot | null, at: Date): boolea
   const breachAt = slaBreachAtOf(sla);
   if (breachAt !== null && breachAt <= at) return true;
   return Object.values(SlaClockName).some((name) => {
-    const clock = slaClockOf(sla, name);
-    return clock.state === SlaClockState.RUNNING && clock.metAt === null && sla.noticesSent.includes(slaNoticeKeyOf({ clock: name, kind: SlaNoticeKind.AT_RISK }));
+    const clock = liveSlaClockOf(sla, name); // ADR-0135 §4: a missing or suspended first response is not looked at
+    return clock !== null && clock.state === SlaClockState.RUNNING && clock.metAt === null && sla.noticesSent.includes(slaNoticeKeyOf({ clock: name, kind: SlaNoticeKind.AT_RISK }));
   });
 }

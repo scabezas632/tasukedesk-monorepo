@@ -105,6 +105,13 @@ describe('the get_ticket tool', () => {
     expect(asked).toEqual([{ actor, client: 'slackbot', scopes: undefined, number: 'BIL-7' }]);
   });
 
+  it('answers `firstResponse: null` in the SLA of a ticket without a live first-response clock, and the contract takes it (ADR-0135 §5)', async () => {
+    answer = Ok({ ...view, sla: { firstResponse: null, resolution: 'AT_RISK' } });
+    const result = await call({ number: 'BIL-7' });
+    expect(result.isError).toBe(false);
+    expect(getTicketToolResultSchema.parse(result.structuredContent).sla).toEqual({ firstResponse: null, resolution: 'AT_RISK' });
+  });
+
   it('answers the links as null when the panel address is not known', async () => {
     const result = await call({ number: 'BIL-7' }, { actor, client: 'slackbot' });
 

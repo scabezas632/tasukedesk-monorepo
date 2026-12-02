@@ -171,7 +171,7 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
       companyId: snapshot.contact.companyId,
       statusId: state.statusId,
       statusCategory: state.statusCategory,
-      sla: { FIRST_RESPONSE: sla?.firstResponse.standing ?? null, RESOLUTION: sla?.resolution.standing ?? null },
+      sla: { FIRST_RESPONSE: sla?.firstResponse?.standing ?? null, RESOLUTION: sla?.resolution.standing ?? null },
       statusEnteredAt: snapshot.statusChangedAt,
       tagIds: [...snapshot.tagIds],
       companyTagIds,

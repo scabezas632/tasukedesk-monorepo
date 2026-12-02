@@ -19,7 +19,8 @@ export interface SlaClockView {
 }
 
 export interface TicketSlaView {
-  readonly firstResponse: SlaClockView;
+  /** ADR-0135 §5: `null` when the ticket has no first-response clock or has it suspended: the badge shows the resolution alone. */
+  readonly firstResponse: SlaClockView | null;
   readonly resolution: SlaClockView;
 }
 
@@ -65,7 +66,7 @@ export class TicketSlaReadout {
     return (productId, sla) => {
       const calendar = calendars.get(productId);
       if (sla === null || calendar === undefined) return undefined;
-      return { firstResponse: viewOf(sla.firstResponse, at, calendar), resolution: viewOf(sla.resolution, at, calendar) };
+      return { firstResponse: sla.firstResponse === null || sla.firstResponseSuspended ? null : viewOf(sla.firstResponse, at, calendar), resolution: viewOf(sla.resolution, at, calendar) };
     };
   }
 
