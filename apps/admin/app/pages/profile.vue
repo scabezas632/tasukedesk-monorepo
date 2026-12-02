@@ -1,24 +1,28 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue';
-import type { AgentPreferences, AgentProfile, OwnMcpGrant, OwnMcpGrants } from '@tasuke/sdk';
+import type { AgentPreferences, AgentProfile, MyPersonalAccessTokenList, OwnMcpGrant, OwnMcpGrants, PersonalAccessToken } from '@tasuke/sdk';
 import ConfigPage from '../components/config/ConfigPage.vue';
 import AvatarCropDialog from '../components/profile/AvatarCropDialog.vue';
 import ProfileAccessCard from '../components/profile/ProfileAccessCard.vue';
 import ProfileConnectedAisCard from '../components/profile/ProfileConnectedAisCard.vue';
 import ProfileIdentityCard from '../components/profile/ProfileIdentityCard.vue';
 import ProfileNotificationsCard from '../components/profile/ProfileNotificationsCard.vue';
+import ProfilePersonalAccessTokensCard from '../components/profile/ProfilePersonalAccessTokensCard.vue';
 import ProfilePreferencesCard from '../components/profile/ProfilePreferencesCard.vue';
 import { mcpClientDisplayName } from '../utils/ai-assistants';
 import { VIEWS } from '../utils/navigation';
 import { problemCode } from '../utils/problem';
+import { createPersonalAccessToken } from '../utils/personal-access-tokens';
+import type { NewPersonalAccessToken } from '../utils/personal-access-tokens';
 import { identityRows, linkableProviders, linkOutcome, providerPicture } from '../utils/profile';
 import { useAgentPreferences } from '../composables/useAgentPreferences';
 import { profileStore } from '../utils/profile-store';
 import type { ProfileStore } from '../utils/profile-store';
 
 /**
- * ADR-0102 §1: «Mi perfil», the agent's own page, opened from their name at the foot of the rail. Five cards, each saving at once: identity (image, name, e-mail), access
- * (linked accounts), «IAs conectadas» (the AI clients the agent authorized, ADR-0103 §7), preferences and notifications. Only the agent edits it, and the API decides every change (golden rule 9); roles and teams stay with the administrators.
+ * ADR-0102 §1: «Mi perfil», the agent's own page, opened from their name at the foot of the rail. Six cards, each saving at once: identity (image, name, e-mail), access
+ * (linked accounts), «IAs conectadas» (the AI clients the agent authorized, ADR-0103 §7), «Tokens de acceso personal» (the agent's credentials for the REST API, ADR-0131 §4),
+ * preferences and notifications. Only the agent edits it, and the API decides every change (golden rule 9); roles and teams stay with the administrators.
  */
 const { t, te } = useI18n();
 const api = useApi();
@@ -31,6 +35,9 @@ const read = useAsyncData('profile', () => api<AgentProfile>('/api/me/profile'))
 const providers = useFetch<ReadonlyArray<{ name: string; label: string }>>('/api/auth/providers', { key: 'profile-providers', $fetch: api, default: () => [] });
 /** ADR-0103 §7: the agent's own OAuth grants of MCP clients; read apart from the profile, so a failure here leaves the other cards working. */
 const grants = useFetch<OwnMcpGrants>('/api/me/mcp-grants', { key: 'profile-mcp-grants', $fetch: api });
+/** ADR-0131 §4: the agent's own personal access tokens and whether the organization lets them create more; read apart from the profile, so a failure here leaves the other cards working. */
+const tokens = useFetch<MyPersonalAccessTokenList>('/api/me/personal-access-tokens', { key: 'profile-personal-access-tokens', $fetch: api, query: { limit: 100 } });
+const tokensStatus = ref<string | undefined>();
 const { writes } = useAgentPreferences();
 const store = shallowRef<ProfileStore | undefined>();
 /** The page's preferences are the panel's (the rail's language and theme write the same ones, ADR-0102 §1.1), so the store waits for both reads. */
@@ -126,6 +133,27 @@ async function revokeGrant(grant: OwnMcpGrant): Promise<{ ok: true } | { ok: fal
   return { ok: true };
 }
 
+/** The token of a new personal access token goes from the answer of the BFF to the card's dialog and nowhere else: this page never keeps it. */
+const createToken = (input: NewPersonalAccessToken) => createPersonalAccessToken((url, options) => api(url, options as never), input);
+
+async function tokenCreated(name: string): Promise<void> {
+  tokensStatus.value = t('profile.personalAccessTokens.created', { name });
+  await tokens.refresh();
+}
+
+/** Revokes a token at once, then reads the list again. One that was already gone settles it too: the list is read again and the dialog closes. */
+async function revokeToken(token: PersonalAccessToken): Promise<{ ok: true } | { ok: false; code: string }> {
+  try {
+    await api(`/api/me/personal-access-tokens/${encodeURIComponent(token.id)}/revocation`, { method: 'POST' });
+  } catch (error) {
+    const refused = problemCode(error);
+    if (refused !== 'PERSONAL_ACCESS_TOKEN_NOT_FOUND') return { ok: false, code: refused };
+  }
+  tokensStatus.value = t('profile.personalAccessTokens.revoke.done', { name: token.name });
+  await tokens.refresh();
+  return { ok: true };
+}
+
 const savePreference = (key: Exclude<keyof AgentPreferences, 'notifications'>, value: AgentPreferences[typeof key], said: string): void => {
   void store.value?.savePreference('preferences', key, value, said);
 };
@@ -171,6 +199,16 @@ const code = computed(() => (read.error.value ? problemCode(read.error.value) : 
         :status="store.status.value.connectedAis"
         :revoke="revokeGrant"
         @retry="grants.refresh()"
+      />
+      <ProfilePersonalAccessTokensCard
+        :tokens="tokens.data.value?.items"
+        :enabled="tokens.data.value?.enabled === true"
+        :failed="tokens.data.value == null && tokens.error.value != null"
+        :status="tokensStatus"
+        :create-token="createToken"
+        :revoke="revokeToken"
+        @created="tokenCreated"
+        @retry="tokens.refresh()"
       />
       <ProfilePreferencesCard
         :preferences="profile.preferences"

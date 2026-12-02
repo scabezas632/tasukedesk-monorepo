@@ -244,6 +244,11 @@
     "LAST_PLATFORM_ADMIN": "Debe quedar al menos un administrador de la organización activo.",
     "API_KEY_NOT_FOUND": "La clave ya no existe.",
     "INVALID_API_KEY_DATA": "Los datos de la clave no son válidos: el nombre va de 1 a 100 caracteres y hace falta al menos un permiso.",
+    "PERSONAL_ACCESS_TOKENS_DISABLED": "Tu organización no activó los tokens de acceso personal. Un administrador de la organización puede activarlos.",
+    "PERSONAL_ACCESS_TOKEN_LIMIT_REACHED": "Ya tienes 10 tokens activos, que es el máximo. Revoca alguno para crear otro.",
+    "PERSONAL_ACCESS_TOKEN_NOT_FOUND": "El token ya no existe.",
+    "INVALID_PERSONAL_ACCESS_TOKEN_DATA": "Los datos del token no son válidos: el nombre va de 1 a 100 caracteres.",
+    "PERSONAL_ACCESS_TOKEN_NOT_ALLOWED": "Los tokens de acceso personal se gestionan solo desde el panel, no con otro token.",
     "TOPIC_PARENT_NOT_AVAILABLE": "El tema padre ya no está activo en este producto.",
     "TOPIC_DEPTH_EXCEEDED": "Los temas tienen como mucho tres niveles.",
     "TOPIC_MOVE_CYCLE": "Un tema no puede quedar dentro de sí mismo ni de uno de sus subtemas.",
@@ -1448,6 +1453,7 @@
       "organizationFields": "Campos de la organización",
       "agents": "Agentes",
       "apiKeys": "Claves de API",
+      "personalAccessTokens": "Tokens de acceso personal",
       "identityProviders": "Proveedores de identidad",
       "mailboxes": "Casillas de correo",
       "zendeskImport": "Importar desde Zendesk",
@@ -4236,6 +4242,55 @@
         "done": "Ya la guardé"
       }
     },
+    "personalAccessTokens": {
+      "title": "Tokens de acceso personal",
+      "description": "Credenciales con las que cada agente usa la API como él mismo, en todos sus productos y nunca con la administración de la organización. Aquí las activas para la organización y ves y revocas las de todos.",
+      "switch": {
+        "title": "Tokens de la organización",
+        "label": "Permitir tokens de acceso personal",
+        "hint": "Si los apagas, todos los tokens dejan de funcionar al instante y nadie puede crear otros. Si los vuelves a encender, funcionan de nuevo los que no estén revocados ni vencidos.",
+        "on": "Tokens de acceso personal activados.",
+        "off": "Tokens de acceso personal desactivados.",
+        "failed": "No se pudo cambiar la opción."
+      },
+      "filter": "Agente",
+      "filterAll": "Todos los agentes",
+      "table": "Tokens de acceso personal",
+      "columns": {
+        "token": "Token",
+        "agent": "Agente",
+        "created": "Creación",
+        "expires": "Vencimiento",
+        "lastUse": "Último uso"
+      },
+      "prefix": "Prefijo {prefix}",
+      "createdOn": "Creado el {date}",
+      "expiresOn": "Vence el {date}",
+      "neverExpires": "Sin vencimiento",
+      "usedOn": "Usado el {date}",
+      "neverUsed": "Nunca",
+      "revokedOn": "Revocado el {date}",
+      "unknownAgent": "Agente desconocido",
+      "state": {
+        "active": "Activo",
+        "expired": "Vencido",
+        "revoked": "Revocado"
+      },
+      "empty": {
+        "title": "Aún no hay tokens",
+        "text": "Los agentes crean sus tokens en «Mi perfil», cuando la opción está activada."
+      },
+      "emptyFiltered": {
+        "title": "Este agente no tiene tokens",
+        "text": "Elige otro agente o quita el filtro."
+      },
+      "revoke": "Revocar",
+      "revokeOf": "Revocar el token {name}",
+      "revokeTitle": "¿Revocar el token {name}?",
+      "revokeText": "Deja de funcionar en la siguiente llamada y no se puede reactivar. Quien lo use recibirá un error de autenticación.",
+      "revokeSubmit": "Revocar token",
+      "revoked": "Token revocado."
+    },
     "providers": {
       "title": "Proveedores de identidad",
       "description": "Por dónde inician sesión los agentes de la organización: el SSO de la organización (OIDC, Google Workspace), cuentas personales de Google o el puente de un producto.",
@@ -6291,6 +6346,65 @@
         "done": "{client}: acceso revocado.",
         "alreadyGone": "{client}: esa conexión ya no existía. La lista se actualizó.",
         "failed": "No se pudo revocar el acceso. Inténtalo de nuevo."
+      }
+    },
+    "personalAccessTokens": {
+      "title": "Tokens de acceso personal",
+      "purpose": "Credenciales para usar la API desde tus propios scripts y herramientas. Actúan con tus permisos, no con los de la organización.",
+      "help": "Un token actúa como tú, con tus permisos en todos tus productos, y nunca con la administración de la organización. Se envía en el encabezado «Authorization: Bearer».",
+      "disabled": "Tu organización no activó los tokens de acceso personal. Un administrador de la organización puede activarlos en «Tokens de acceso personal», en la administración.",
+      "create": "Crear token",
+      "empty": "Aún no tienes tokens de acceso personal.",
+      "loadFailed": "No se pudo cargar la lista de tokens.",
+      "retry": "Reintentar",
+      "prefix": "Prefijo {prefix}",
+      "createdOn": "Creado: {when}",
+      "expiresOn": "Vence: {when}",
+      "neverExpires": "Sin vencimiento",
+      "lastUsed": "Último uso: {when}",
+      "neverUsed": "Nunca",
+      "revokedOn": "Revocado: {when}",
+      "state": {
+        "active": "Activo",
+        "expired": "Vencido",
+        "revoked": "Revocado"
+      },
+      "createDialog": {
+        "title": "Nuevo token de acceso personal",
+        "submit": "Crear token",
+        "nameLabel": "Nombre del token",
+        "nameHint": "Para reconocerlo después, por ejemplo «Script de reportes».",
+        "nameEmpty": "Escribe un nombre.",
+        "nameTooLong": "El nombre admite hasta 100 caracteres.",
+        "nameInvalid": "El nombre no es válido: va de 1 a 100 caracteres.",
+        "expiryLabel": "Vencimiento",
+        "expiry": {
+          "30": "30 días",
+          "90": "90 días",
+          "365": "365 días",
+          "never": "Sin vencimiento"
+        },
+        "neverWarning": "Un token sin vencimiento vale hasta que alguien lo revoque. Si se filtra o lo olvidas en un script, seguirá funcionando."
+      },
+      "secret": {
+        "title": "Copia el token ahora",
+        "warning": "Esta es la única vez que se muestra. Si lo pierdes, revoca el token y crea otro.",
+        "notCopied": "Aún no lo copiaste",
+        "label": "Token {name}",
+        "copy": "Copiar",
+        "copied": "Copiado",
+        "copyFailed": "No se pudo copiar: selecciónalo y cópialo a mano.",
+        "done": "Ya lo guardé"
+      },
+      "created": "Token «{name}» creado.",
+      "revoke": {
+        "action": "Revocar…",
+        "actionOf": "Revocar el token {name}",
+        "title": "¿Revocar el token {name}?",
+        "text": "Deja de funcionar en la siguiente llamada y no se puede reactivar. Quien lo use recibirá un error de autenticación.",
+        "submit": "Revocar token",
+        "done": "Token «{name}» revocado.",
+        "failed": "No se pudo revocar el token. Inténtalo de nuevo."
       }
     },
     "preferences": {

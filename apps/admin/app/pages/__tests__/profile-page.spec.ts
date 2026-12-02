@@ -22,6 +22,7 @@ const profile = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 const GRANT = { id: '019a0000-0000-7000-8000-0000000000c1', client: 'claude', clientName: 'Claude', connectedAt: '2026-11-07T13:05:00.000Z', lastActiveAt: null };
+const TOKEN = { id: '3b9f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a77', name: 'ci', prefix: 'abcd1234abcd1234', createdAt: '2026-11-07T13:05:00.000Z', expiresAt: null, lastUsedAt: null, revokedAt: null as string | null };
 const refusal = (status: number, code: string) => Object.assign(new Error(code), { statusCode: status, data: { data: { code } } });
 
 let api: ReturnType<typeof vi.fn<(url: string, options?: { method?: string; body?: unknown }) => Promise<unknown>>>;
@@ -38,6 +39,7 @@ beforeEach(() => {
   answers = {
     'GET /api/me/profile': () => Promise.resolve(profile()),
     'GET /api/me/mcp-grants': () => Promise.resolve({ items: [] }),
+    'GET /api/me/personal-access-tokens': () => Promise.resolve({ enabled: true, items: [], nextCursor: null }),
     'GET /api/auth/providers': () => Promise.resolve([{ name: 'workspace', label: 'Google Workspace' }, { name: 'okta', label: 'Okta' }, { name: 'entra', label: 'Entra ID' }]),
   };
   api = vi.fn((url: string, options?: { method?: string; body?: unknown }) => {
@@ -79,11 +81,11 @@ const mountPage = async () => {
 };
 
 describe('the profile page', () => {
-  it('shows the five cards in order, under «Tu cuenta» and «Mi perfil»', async () => {
+  it('shows the six cards in order, under «Tu cuenta» and «Mi perfil»', async () => {
     const wrapper = await mountPage();
     expect(wrapper.get('[data-part="context"]').text()).toBe('Tu cuenta');
     expect(wrapper.get('h1').text()).toBe('Mi perfil');
-    expect(wrapper.findAll('section.profile-card').map((card) => card.attributes('data-part'))).toEqual(['identity', 'access', 'connected-ais', 'preferences', 'notifications']);
+    expect(wrapper.findAll('section.profile-card').map((card) => card.attributes('data-part'))).toEqual(['identity', 'access', 'connected-ais', 'personal-access-tokens', 'preferences', 'notifications']);
   });
 
   it('shows the name read-only with the provider that manages it, and the e-mail read-only', async () => {
@@ -170,6 +172,51 @@ describe('the profile page', () => {
     await flushPromises();
     expect(wrapper.find('[data-part="connected-ai"]').exists()).toBe(false);
     expect(wrapper.get('[data-part="connected-ais"] [data-part="saved"]').text()).toBe('Claude: acceso revocado.');
+  });
+
+  it('shows «Tokens de acceso personal» with the agent’s own tokens, and no creation while the organization has them off', async () => {
+    answers['GET /api/me/personal-access-tokens'] = () => Promise.resolve({ enabled: false, items: [TOKEN], nextCursor: null });
+    const wrapper = await mountPage();
+    const card = wrapper.get('[data-part="personal-access-tokens"]');
+    expect(card.get('[data-part="token-name"]').text()).toBe('ci');
+    expect(card.find('[data-part="create-token"]').exists()).toBe(false);
+    expect(card.find('[data-part="tokens-disabled"]').exists()).toBe(true);
+  });
+
+  it('creates a token through the BFF, reads the list again and says it on the card’s status line, without keeping the token', async () => {
+    const SECRET = 'tsp_abcd1234abcd1234_s3cr3t';
+    let items: unknown[] = [];
+    answers['GET /api/me/personal-access-tokens'] = () => Promise.resolve({ enabled: true, items, nextCursor: null });
+    answers['POST /api/me/personal-access-tokens'] = () => {
+      items = [TOKEN];
+      return Promise.resolve({ id: TOKEN.id, token: SECRET, prefix: TOKEN.prefix, expiresAt: null });
+    };
+    const wrapper = await mountPage();
+    await wrapper.get('[data-part="create-token"]').trigger('click');
+    await wrapper.get('[data-part="token-name-input"] input, input[maxlength="100"]').setValue('ci');
+    await wrapper.get('[data-part="personal-access-tokens"] dialog form').trigger('submit');
+    await flushPromises();
+    expect(api).toHaveBeenCalledWith('/api/me/personal-access-tokens', { method: 'POST', body: { name: 'ci', expiresInDays: 90 } });
+    expect(wrapper.get('[data-part="personal-access-tokens"] [data-part="token-name"]').text()).toBe('ci');
+    expect(wrapper.get('[data-part="personal-access-tokens"] [data-part="saved"]').text()).toBe('Token «ci» creado.');
+    expect(wrapper.html()).toContain(SECRET); // only in the dialog that shows it once
+    await wrapper.get('[data-part="done"]').trigger('click');
+    expect(wrapper.html()).not.toContain(SECRET);
+  });
+
+  it('revokes a token after a confirmation, reads the list again and says it on the card’s status line', async () => {
+    let items = [TOKEN];
+    answers['GET /api/me/personal-access-tokens'] = () => Promise.resolve({ enabled: true, items, nextCursor: null });
+    answers[`POST /api/me/personal-access-tokens/${TOKEN.id}/revocation`] = () => {
+      items = [{ ...TOKEN, revokedAt: '2026-12-02T10:00:00.000Z' }];
+      return Promise.resolve(null);
+    };
+    const wrapper = await mountPage();
+    await wrapper.get('[data-part="revoke-token"]').trigger('click');
+    await wrapper.get('[data-part="personal-access-tokens"] dialog form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.get('[data-part="personal-access-tokens"] [data-part="token-state"]').text()).toBe('Revocado');
+    expect(wrapper.get('[data-part="personal-access-tokens"] [data-part="saved"]').text()).toBe('Token «ci» revocado.');
   });
 
   it('closes the dialog on a grant that was already gone, reads the list again and says so on the card’s status line', async () => {

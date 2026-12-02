@@ -244,6 +244,11 @@
     "LAST_PLATFORM_ADMIN": "At least one active organization administrator must remain.",
     "API_KEY_NOT_FOUND": "The key no longer exists.",
     "INVALID_API_KEY_DATA": "The key data is not valid: the name has 1 to 100 characters and at least one permission is needed.",
+    "PERSONAL_ACCESS_TOKENS_DISABLED": "Your organization has not turned personal access tokens on. An organization administrator can turn them on.",
+    "PERSONAL_ACCESS_TOKEN_LIMIT_REACHED": "You already have 10 active tokens, which is the maximum. Revoke one to create another.",
+    "PERSONAL_ACCESS_TOKEN_NOT_FOUND": "The token no longer exists.",
+    "INVALID_PERSONAL_ACCESS_TOKEN_DATA": "The token data is not valid: the name takes 1 to 100 characters.",
+    "PERSONAL_ACCESS_TOKEN_NOT_ALLOWED": "Personal access tokens are managed from the panel only, not with another token.",
     "TOPIC_PARENT_NOT_AVAILABLE": "The parent topic is no longer active in this product.",
     "TOPIC_DEPTH_EXCEEDED": "Topics have at most three levels.",
     "TOPIC_MOVE_CYCLE": "A topic cannot go inside itself or one of its subtopics.",
@@ -1448,6 +1453,7 @@
       "organizationFields": "Organization fields",
       "agents": "Agents",
       "apiKeys": "API keys",
+      "personalAccessTokens": "Personal access tokens",
       "identityProviders": "Identity providers",
       "mailboxes": "Mailboxes",
       "zendeskImport": "Import from Zendesk",
@@ -4236,6 +4242,55 @@
         "done": "I have saved it"
       }
     },
+    "personalAccessTokens": {
+      "title": "Personal access tokens",
+      "description": "Credentials with which each agent uses the API as themselves, in all their products and never with the organization’s administration. Here you turn them on for the organization and see and revoke everyone’s.",
+      "switch": {
+        "title": "The organization’s tokens",
+        "label": "Allow personal access tokens",
+        "hint": "If you turn them off, every token stops working at once and nobody can create others. If you turn them on again, the ones that are not revoked or expired work again.",
+        "on": "Personal access tokens turned on.",
+        "off": "Personal access tokens turned off.",
+        "failed": "The option could not be changed."
+      },
+      "filter": "Agent",
+      "filterAll": "All agents",
+      "table": "Personal access tokens",
+      "columns": {
+        "token": "Token",
+        "agent": "Agent",
+        "created": "Created",
+        "expires": "Expiry",
+        "lastUse": "Last use"
+      },
+      "prefix": "Prefix {prefix}",
+      "createdOn": "Created on {date}",
+      "expiresOn": "Expires on {date}",
+      "neverExpires": "No expiry",
+      "usedOn": "Used on {date}",
+      "neverUsed": "Never",
+      "revokedOn": "Revoked on {date}",
+      "unknownAgent": "Unknown agent",
+      "state": {
+        "active": "Active",
+        "expired": "Expired",
+        "revoked": "Revoked"
+      },
+      "empty": {
+        "title": "There are no tokens yet",
+        "text": "Agents create their tokens in “My profile”, once the option is turned on."
+      },
+      "emptyFiltered": {
+        "title": "This agent has no tokens",
+        "text": "Choose another agent or remove the filter."
+      },
+      "revoke": "Revoke",
+      "revokeOf": "Revoke the token {name}",
+      "revokeTitle": "Revoke the token {name}?",
+      "revokeText": "It stops working on the next call and cannot be reactivated. Whoever uses it will get an authentication error.",
+      "revokeSubmit": "Revoke token",
+      "revoked": "Token revoked."
+    },
     "providers": {
       "title": "Identity providers",
       "description": "Where the agents of the organization sign in: the organization's SSO (OIDC, Google Workspace), personal Google accounts or a product's bridge.",
@@ -6291,6 +6346,65 @@
         "done": "{client}: access revoked.",
         "alreadyGone": "{client}: that connection was already gone. The list was refreshed.",
         "failed": "The access could not be revoked. Try again."
+      }
+    },
+    "personalAccessTokens": {
+      "title": "Personal access tokens",
+      "purpose": "Credentials to use the API from your own scripts and tools. They act with your permissions, not the organization’s.",
+      "help": "A token acts as you, with your permissions in all your products, and never with the organization’s administration. It is sent in the “Authorization: Bearer” header.",
+      "disabled": "Your organization has not turned personal access tokens on. An organization administrator can turn them on under “Personal access tokens” in the administration.",
+      "create": "Create token",
+      "empty": "You have no personal access tokens yet.",
+      "loadFailed": "The list of tokens could not be loaded.",
+      "retry": "Retry",
+      "prefix": "Prefix {prefix}",
+      "createdOn": "Created: {when}",
+      "expiresOn": "Expires: {when}",
+      "neverExpires": "No expiry",
+      "lastUsed": "Last used: {when}",
+      "neverUsed": "Never",
+      "revokedOn": "Revoked: {when}",
+      "state": {
+        "active": "Active",
+        "expired": "Expired",
+        "revoked": "Revoked"
+      },
+      "createDialog": {
+        "title": "New personal access token",
+        "submit": "Create token",
+        "nameLabel": "Token name",
+        "nameHint": "To recognize it later, for example “Reports script”.",
+        "nameEmpty": "Enter a name.",
+        "nameTooLong": "The name can have up to 100 characters.",
+        "nameInvalid": "The name is not valid: it takes 1 to 100 characters.",
+        "expiryLabel": "Expiry",
+        "expiry": {
+          "30": "30 days",
+          "90": "90 days",
+          "365": "365 days",
+          "never": "No expiry"
+        },
+        "neverWarning": "A token with no expiry is valid until someone revokes it. If it leaks or you forget it in a script, it will keep working."
+      },
+      "secret": {
+        "title": "Copy the token now",
+        "warning": "This is the only time it is shown. If you lose it, revoke the token and create another.",
+        "notCopied": "You have not copied it yet",
+        "label": "Token {name}",
+        "copy": "Copy",
+        "copied": "Copied",
+        "copyFailed": "It could not be copied: select it and copy it by hand.",
+        "done": "I have saved it"
+      },
+      "created": "Token “{name}” created.",
+      "revoke": {
+        "action": "Revoke…",
+        "actionOf": "Revoke the token {name}",
+        "title": "Revoke the token {name}?",
+        "text": "It stops working on the next call and cannot be reactivated. Whoever uses it will get an authentication error.",
+        "submit": "Revoke token",
+        "done": "Token “{name}” revoked.",
+        "failed": "The token could not be revoked. Try again."
       }
     },
     "preferences": {
