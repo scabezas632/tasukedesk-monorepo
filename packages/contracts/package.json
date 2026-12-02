@@ -15,9 +15,15 @@
     "./message-markdown": {
       "types": "./dist/message-markdown.d.ts",
       "import": "./dist/message-markdown.js"
+    },
+    "./mcp-client-ids": {
+      "types": "./dist/mcp-client-ids.d.ts",
+      "import": "./dist/mcp-client-ids.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",

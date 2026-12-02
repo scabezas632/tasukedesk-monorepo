@@ -1,29 +1,14 @@
 import { z } from 'zod';
 import { mcpContentFlagsShape, optionalMcpContentFlagsShape } from './mcp-content.js';
+import { MCP_CLIENT_IDS, MCP_OAUTH_CLIENT_IDS } from './mcp-client-ids.js';
+import type { McpOAuthClientId } from './mcp-client-ids.js';
 import { MAX_SEARCH_TEXT, MIN_SEARCH_TEXT } from './ticket-search.js';
 
-/**
- * ADR-0103 §6: the MCP clients an organization can enable, one entry each. Adding a client is one more entry here; the API, the panel and the audit event read
- * this list. `claude` covers Claude web, Desktop and Claude Code (decision of 2026-11-07); `chatgpt`, `cursor` and `gemini` (Antigravity and Gemini CLI) follow ADR-0132, and `mcp-remote` (the local bridge, ADR-0133) is its own client, never `claude`. None of them needs
- * anything of the installation (ADR-0037: no Slack).
- */
-export const MCP_CLIENT_IDS = ['slackbot', 'claude', 'chatgpt', 'cursor', 'gemini', 'mcp-remote'] as const;
-export type McpClientId = (typeof MCP_CLIENT_IDS)[number];
+/** ADR-0103 §6, ADR-0132: the client ids live in the zod-free `mcp-client-ids.ts`; these are their schemas. */
+export { MCP_CLIENT_IDS, MCP_OAUTH_CLIENT_IDS, MCP_PRE_REGISTERED_CLIENT_IDS } from './mcp-client-ids.js';
+export type { McpClientId, McpOAuthClientId } from './mcp-client-ids.js';
 export const mcpClientIdSchema = z.enum(MCP_CLIENT_IDS);
-
-/**
- * ADR-0132 §1: the clients that authorize through the OAuth gate (ADR-0103 §2), that is every client but Slackbot (its identity comes from Slack). Derived from
- * `MCP_CLIENT_IDS`, so a new client is one entry there. The ids of grants, events and «IAs conectadas» are these.
- */
-export const MCP_OAUTH_CLIENT_IDS = MCP_CLIENT_IDS.filter((client): client is Exclude<McpClientId, 'slackbot'> => client !== 'slackbot');
-export type McpOAuthClientId = (typeof MCP_OAUTH_CLIENT_IDS)[number];
 export const mcpOAuthClientIdSchema = z.enum(MCP_OAUTH_CLIENT_IDS as [McpOAuthClientId, ...McpOAuthClientId[]]);
-
-/**
- * ADR-0132 §3: the public client ids of the clients that cannot register by client metadata (Cursor, Gemini CLI, and the `mcp-remote` bridge of ADR-0133 §2). They are the same in every installation and
- * carry no secret (public client, PKCE); the API accepts them and the catalog hands them to the panel, so this is the one place they are written.
- */
-export const MCP_PRE_REGISTERED_CLIENT_IDS = { cursor: 'tasuke-cursor', gemini: 'tasuke-gemini-cli', 'mcp-remote': 'tasuke-mcp-remote' } as const satisfies Partial<Record<McpOAuthClientId, string>>;
 
 /**
  * One enabled client with the kinds of ticket content the organization allows it to receive (ADR-0104 §7), each one off when left out (a request or an event of

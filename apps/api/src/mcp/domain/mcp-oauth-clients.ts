@@ -1,5 +1,5 @@
-import { MCP_PRE_REGISTERED_CLIENT_IDS } from '@tasuke/contracts';
-import type { McpOAuthClientId } from '@tasuke/contracts';
+import { MCP_PRE_REGISTERED_CLIENT_IDS } from '@tasuke/contracts/mcp-client-ids';
+import type { McpOAuthClientId } from '@tasuke/contracts/mcp-client-ids';
 
 /** ADR-0132 §1: the `mcpClients` entries that authorize through OAuth (every one but Slackbot), derived from the contracts' list; the grants, the events and the gate use this type. */
 export type { McpOAuthClientId };
