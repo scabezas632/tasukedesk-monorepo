@@ -16,6 +16,8 @@
   `mcpClients` gana `chatgpt`, `cursor` y `gemini`; §4: si Gemini Enterprise entra, un cliente confidencial en
   `/v1/oauth/token`; «Fuera de alcance»: «otros clientes de IA») y
   [07](../07-requisitos-no-funcionales.md) (registro de terceros que procesan datos, con la implementación)
+- Modificada por: [ADR-0133](0133-mcp-remote-como-cliente-mcp-local.md) (aceptada el 2026-12-02: `mcp-remote` usa el
+  client id público prerregistrado del punto 3 con su propia entrada, `tasuke-mcp-remote`)
 - Relacionada con: [ADR-0037](0037-slack-opcional-y-panel-como-espacio-de-trabajo-completo.md) (los clientes OAuth
   funcionan sin Slack), [ADR-0077](0077-servidor-mcp-de-solo-lectura-para-slackbot.md) (capa de herramientas de solo
   lectura), [ADR-0104](0104-contenido-de-los-tickets-en-los-clientes-mcp.md) (§7: los cuatro permisos por cliente),
