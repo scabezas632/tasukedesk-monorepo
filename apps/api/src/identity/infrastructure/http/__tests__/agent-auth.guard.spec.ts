@@ -146,8 +146,8 @@ describe('AgentAuthGuard and personal access tokens (ADR-0131)', () => {
   const contexts = new DefaultDomainContextFactory(new FakeClock(NOW), new FakeIdGenerator());
   const system = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: OTHER_TENANT_ID, reason: 'test' } });
 
-  const make = async (options: { directory?: 'KNOWN' | 'UNKNOWN' | 'SUSPENDED'; enabled?: boolean; jwtVerifies?: boolean } = {}) => {
-    const { directory = 'KNOWN', enabled = true, jwtVerifies = true } = options;
+  const make = async (options: { directory?: 'KNOWN' | 'UNKNOWN' | 'SUSPENDED'; enabled?: boolean; jwtVerifies?: boolean; signingKey?: boolean } = {}) => {
+    const { directory = 'KNOWN', enabled = true, jwtVerifies = true, signingKey = true } = options;
     const agents = new InMemoryAgentRepository();
     const tokens = new InMemoryPersonalAccessTokenRepository();
     const agent = expectOk(Agent.register({ displayName: 'Ada', tenantAdmin: true }, system()));
@@ -170,7 +170,7 @@ describe('AgentAuthGuard and personal access tokens (ADR-0131)', () => {
     const authenticate = new AuthenticatePersonalAccessToken(tokens, secrets, { isOn: () => Promise.resolve(enabled) }, agents, assembler, new FakeClock(NOW), () => undefined);
     const verified: string[] = [];
     const guard = new AgentAuthGuard(
-      { verify: (token) => (verified.push(token), Promise.resolve(jwtVerifies ? Ok({ agentId: agent.id, tenantId: OTHER_TENANT_ID }) : Err(new AuthenticationFailedError('TOKEN_EXPIRED')))) },
+      signingKey ? { verify: (token) => (verified.push(token), Promise.resolve(jwtVerifies ? Ok({ agentId: agent.id, tenantId: OTHER_TENANT_ID }) : Err(new AuthenticationFailedError('TOKEN_EXPIRED')))) } : undefined,
       agents,
       assembler,
       new TenantResolver(testTenants, directoryReader),
@@ -264,10 +264,8 @@ describe('AgentAuthGuard and personal access tokens (ADR-0131)', () => {
   });
 
   it('serves a token in a deployment without the signing key, which only the JWT path needs', async () => {
-    const { generated } = await make();
-    const withoutKey = new AgentAuthGuard(undefined, new InMemoryAgentRepository(), new ActorRefAssembler({ teamIdsOf: () => Promise.resolve([]) }), { stampFromAgentToken: () => Promise.resolve({ kind: 'UNKNOWN' as const }), stampFromPersonalAccessToken: () => Promise.resolve(None) }, noPersonalAccessTokens, secrets);
-    const failure = await run(withoutKey, bearer(generated.plaintext));
-    expect(reasonOf(failure)).toBe('UNKNOWN_KEY'); // it reached the token path (the JWT path would have answered the not-configured problem)
+    const { guard, agent, generated } = await make({ signingKey: false });
+    expect(await run(guard, bearer(generated.plaintext))).toMatchObject({ actor: { type: 'AGENT', agentId: agent.id, tenantAdmin: false, credential: 'PERSONAL_ACCESS_TOKEN' }, tenant: OTHER_TENANT_ID });
   });
 
   describe('the JWT path is the one it was', () => {
