@@ -397,6 +397,17 @@ export class MongoTicketRepository implements TicketRepository, TicketSplitsRead
     return docs.map((doc) => fromBinary(doc._id));
   }
 
+  async findIdsWithFirstResponseSwitchPending(productId: string, measured: boolean, limit: number, afterId?: string): Promise<readonly string[]> {
+    const id = canonicalUuid(productId);
+    const after = afterId === undefined ? undefined : canonicalUuid(afterId);
+    if (id === undefined || (afterId !== undefined && after === undefined)) return [];
+    const cursor = after === undefined ? {} : { _id: { $gt: toBinary(after) } };
+    // A ticket stored before ADR-0135 has no `sla.firstResponseSuspended`: it is not suspended. One without a first-response clock is never pending.
+    const pending = measured ? { 'sla.firstResponseSuspended': true } : { 'sla.firstResponseSuspended': { $ne: true } };
+    const docs = await this.tickets.driver.find({ productId: toBinary(id), 'sla.firstResponse': { $type: 'object' }, ...pending, ...cursor }, { projection: { _id: 1 }, sort: { _id: 1 }, limit });
+    return docs.map((doc) => fromBinary(doc._id));
+  }
+
   async findPositionsAssignedTo(agentId: string, limit: number, after?: AssignedTicketPosition): Promise<readonly AssignedTicketPosition[]> {
     const id = canonicalUuid(agentId);
     const afterId = after === undefined ? undefined : canonicalUuid(after.id);

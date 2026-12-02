@@ -52,6 +52,7 @@ function slaOfPolicy(product: Product, policyId: string | null): PolicySla {
     enabled: sla.enabled,
     enabledAt: sla.enabled ? enabledAt : null,
     pauseOnHold: sla.pauseOnHold,
+    measureFirstResponse: sla.measureFirstResponse,
     calendar: calendarOf(sla),
     calendarHistory: calendarHistory.map((period) => ({ calendar: calendarOf({ ...sla, calendar: period.calendar } satisfies ProductSlaSettings), until: period.until })),
     customerTargets: policy.customerTargets,

@@ -88,6 +88,17 @@ describe('ProductsSlaReader: the effective SLA of a product, for the clocks of t
     for (const level of [0, -2, 2.5, Number.NaN]) expect(levelTargetsOf(sla, level), `level ${level}`).toBeUndefined();
   });
 
+  it('answers the first-response switch, the same for every policy, on by default (ADR-0135 §1)', async () => {
+    const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
+    expectOk(await products.save(product));
+    expect((await reader.slaOf(product.id)).unwrap().measureFirstResponse).toBe(true);
+    const stored = (await products.findById(product.id)).unwrap();
+    expectOk(stored.configureSla({ ...stored.sla, measureFirstResponse: false }, ctx));
+    expectOk(await products.save(stored));
+    expect((await reader.slaOf(product.id)).unwrap().measureFirstResponse).toBe(false);
+    expect((await reader.slaFor(product.id, null)).unwrap().measureFirstResponse).toBe(false);
+  });
+
   it('answers a product stored before ADR-0058 as off, so no clock starts', async () => {
     const legacy = { ...expectOk(Product.create({ name: 'Finance', prefix: 'FIN', timeZone: 'Europe/Madrid' }, ctx)).toSnapshot(), sla: null };
     expectOk(await products.save(Product.fromSnapshot(legacy)));

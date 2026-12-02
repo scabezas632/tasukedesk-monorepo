@@ -21,6 +21,8 @@ export interface TicketSlaTerms {
   readonly calendar: BusinessCalendar;
   /** Whether a status of category ON_HOLD pauses the customer's clocks (§3; off by default). */
   readonly pauseOnHold: boolean;
+  /** ADR-0135 §1: whether the product measures the first response; off, a ticket that enters it gets no first-response clock. */
+  readonly measureFirstResponse: boolean;
   readonly targets: Readonly<Record<TicketPriority, SlaTargets>>;
   /**
    * ADR-0059 §3: the calendars the last changes of the product's calendar replaced, oldest first, each with the instant it stopped being in force. Time that

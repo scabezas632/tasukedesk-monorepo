@@ -1402,7 +1402,8 @@ export class Ticket extends AggregateRoot<string> {
   }
 
   /**
-   * The ticket entered a product whose SLA is on (ADR-0058 §8: at its creation, or when it is classified out of triage): both clocks start, counting from the
+   * The ticket entered a product whose SLA is on (ADR-0058 §8: at its creation, or when it is classified out of triage): both clocks start (only the resolution
+   * one when the product does not measure the first response, ADR-0135 §2), counting from the
    * creation of the ticket (ADR-0018: the time in triage counts) with the targets of its priority, and are brought in line with where the ticket is now.
    * Whether the product's SLA is on is the caller's to know. A ticket that has clocks already, or is not in a product's workflow, gets none (`false`): a
    * ticket created before its product's SLA was turned on never gets one, because the clocks only start when a ticket enters a product.
@@ -1417,7 +1418,7 @@ export class Ticket extends AggregateRoot<string> {
       sla: {
         policyId: terms.policyId,
         pausedForCustomerReply: false,
-        firstResponse: startedClock(from, targets.firstResponseMinutes, calendar),
+        firstResponse: terms.measureFirstResponse ? startedClock(from, targets.firstResponseMinutes, calendar) : null, // ADR-0135 §2: a product that does not measure it gives the ticket none, ever
         resolution: startedClock(from, targets.resolutionMinutes, calendar),
         noticesSent: [],
         suspended: false,
@@ -1467,6 +1468,18 @@ export class Ticket extends AggregateRoot<string> {
     const sla = this.state.sla;
     if (sla === null || sla.suspended === !enabled) return false;
     this.state = { ...this.state, sla: { ...sla, suspended: !enabled } };
+    return true;
+  }
+
+  /**
+   * ADR-0135 §3: the product measures the first response now, or stopped. Off suspends the first-response clock of the ticket (it keeps counting, but is
+   * neither shown, notified, sorted nor breached), exactly like the suspension of the whole SLA; on lifts it. Independent of that one: the clock is live only when neither
+   * applies. `false` when nothing changes, or the ticket has no first-response clock (it never had one: it entered the product while it was not measured).
+   */
+  followFirstResponseSwitch(measured: boolean): boolean {
+    const sla = this.state.sla;
+    if (sla === null || sla.firstResponse === null || sla.firstResponseSuspended === !measured) return false;
+    this.state = { ...this.state, sla: { ...sla, firstResponseSuspended: !measured } };
     return true;
   }
 

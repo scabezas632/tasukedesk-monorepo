@@ -27,13 +27,14 @@ const holidays = z.array(z.iso.date()).max(MAX_SLA_HOLIDAYS);
 /**
  * `GET /v1/products/:productId/sla` (ADR-0058): whether the product's SLA clocks run, the ON_HOLD pause (§3), its business calendar (§2: IANA zone, the
  * opening intervals of every weekday, holidays as local dates), the customer's targets per priority (§1) and the escalation targets per level (§6: a default for
- * every level from 2 and rows for the levels that differ), all in business minutes. A product created before ADR-0058 reads as off over a UTC placeholder.
+ * every level from 2 and rows for the levels that differ), all in business minutes, and whether the first-response clock runs (`measureFirstResponse`, ADR-0135: on by default). A product created before ADR-0058 reads as off over a UTC placeholder.
  * Read by every agent with a role in the product (ADR-0038). Configuration, not personal data.
  */
 export const productSlaSchema = z
   .object({
     enabled: z.boolean(),
     pauseOnHold: z.boolean(),
+    measureFirstResponse: z.boolean(),
     calendar: z.object({
       timeZone,
       weeklySchedule: z.object({ MONDAY: day, TUESDAY: day, WEDNESDAY: day, THURSDAY: day, FRIDAY: day, SATURDAY: day, SUNDAY: day }),
@@ -55,6 +56,8 @@ export const updateProductSlaRequestSchema = z
   .strictObject({
     enabled: z.boolean(),
     pauseOnHold: z.boolean(),
+    /** ADR-0135 §1: optional, on when left out, so a caller that predates it keeps working. */
+    measureFirstResponse: z.boolean().default(true),
     calendar: z.strictObject({
       timeZone,
       weeklySchedule: z.strictObject({

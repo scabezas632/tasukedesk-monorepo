@@ -17,6 +17,7 @@ const slaOf = (policyId: string, minutes: number): PolicySla => ({
   enabled: true,
   enabledAt: new Date('2026-01-01T00:00:00.000Z'),
   pauseOnHold: true,
+  measureFirstResponse: true,
   calendar,
   calendarHistory: [],
   customerTargets: { URGENT: customer(minutes), HIGH: customer(minutes), NORMAL: customer(minutes), LOW: customer(minutes) },

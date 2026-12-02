@@ -52,6 +52,7 @@ export class RecomputeSlaDueInstants {
    */
   async execute(command: RecomputeSlaDueInstantsCommand): Promise<{ rescheduled: number; complete: boolean }> {
     let rescheduled = await this.switchAll(command);
+    rescheduled += await this.switchFirstResponseAll(command);
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
       const terms = await this.termsWithChange(command.productId);
       if (terms === undefined) return { rescheduled, complete: true };
@@ -76,6 +77,25 @@ export class RecomputeSlaDueInstants {
       const ids = await this.deps.tickets.findIdsWithSlaSwitchPending(command.productId, terms.enabled, this.deps.pageSize ?? PAGE_SIZE, after);
       if (ids.length === 0) return switched;
       for (const id of ids) if (await this.changeOne(command.tenantId, id, terms, (ticket) => ticket.followSlaSwitch(terms.enabled))) switched += 1;
+      after = ids.at(-1);
+    }
+  }
+
+  /**
+   * ADR-0135 §3: the product stopped measuring the first response, or measures it again, so the first-response clock of every ticket that has one and does not
+   * follow it yet is suspended or lifted (`Ticket.followFirstResponseSwitch`), with its notices. Independent of the whole-SLA switch. Idempotent and paged like it.
+   * A ticket created while the product did not measure it has no such clock and is never visited.
+   */
+  private async switchFirstResponseAll(command: RecomputeSlaDueInstantsCommand): Promise<number> {
+    const found = await this.deps.terms.termsOf(command.productId, null); // the switch is the product's: every policy shares it
+    if (found.isNone()) return 0;
+    const terms = found.unwrap();
+    let switched = 0;
+    let after: string | undefined;
+    for (;;) {
+      const ids = await this.deps.tickets.findIdsWithFirstResponseSwitchPending(command.productId, terms.measureFirstResponse, this.deps.pageSize ?? PAGE_SIZE, after);
+      if (ids.length === 0) return switched;
+      for (const id of ids) if (await this.changeOne(command.tenantId, id, terms, (ticket) => ticket.followFirstResponseSwitch(terms.measureFirstResponse))) switched += 1;
       after = ids.at(-1);
     }
   }

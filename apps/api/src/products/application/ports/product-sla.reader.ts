@@ -27,6 +27,8 @@ export interface ProductSla {
   /** ADR-0059 §1: the instant of the last activation, `null` while off (or unknown): only tickets created since get clocks. */
   readonly enabledAt: Date | null;
   readonly pauseOnHold: boolean;
+  /** ADR-0135 §1: whether the customer's first-response clock runs for the product's tickets (the product's, the same for every policy). */
+  readonly measureFirstResponse: boolean;
   readonly calendar: BusinessCalendar;
   /**
    * ADR-0059 §3: the calendars the last changes replaced, oldest first, each with the instant it stopped being in force (empty when none changed): time that

@@ -18,6 +18,7 @@ const SLA: PolicySla = {
   enabled: true,
   enabledAt: new Date('2026-01-01T00:00:00.000Z'),
   pauseOnHold: false,
+  measureFirstResponse: true,
   calendar,
   calendarHistory: [{ calendar, until: new Date('2026-02-01T00:00:00.000Z') }],
   customerTargets: { URGENT: { firstResponseMinutes: 1, resolutionMinutes: 2 }, HIGH: { firstResponseMinutes: 1, resolutionMinutes: 2 }, NORMAL: { firstResponseMinutes: 1, resolutionMinutes: 2 }, LOW: { firstResponseMinutes: 1, resolutionMinutes: 2 } },

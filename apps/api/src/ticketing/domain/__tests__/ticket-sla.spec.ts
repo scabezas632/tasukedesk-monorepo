@@ -29,6 +29,7 @@ const terms = (override: Partial<TicketSlaTerms> = {}): TicketSlaTerms => ({
   policyId: null,
   calendar,
   pauseOnHold: false,
+  measureFirstResponse: true,
   targets: {
     URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 },
     HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 },
@@ -452,6 +453,60 @@ describe('a product whose SLA is turned off (ADR-0058 §8)', () => {
     expect(ticket.followSlaSwitch(true)).toBe(true);
     expect(slaDueKeyOf(ticket.slaClocks)).toEqual(at('2026-10-15T10:00:00Z'));
     expect(opened().followSlaSwitch(false)).toBe(false); // no clocks: nothing to suspend
+  });
+});
+
+// ADR-0135 §2, §3: the product's first-response switch, read when the clocks start and followed by the clocks that run.
+describe('the first-response switch of the product (ADR-0135 §2, §3)', () => {
+  it('a ticket that enters a product that does not measure the first response gets only the resolution clock', () => {
+    const ticket = opened('URGENT');
+    expect(ticket.startSlaClocks(terms({ measureFirstResponse: false }), ctx())).toBe(true);
+    expect(ticket.slaClocks?.firstResponse).toBeNull();
+    expect(ticket.slaClocks?.firstResponseSuspended).toBe(false);
+    expect(ticket.slaClocks?.resolution).toMatchObject({ state: 'RUNNING', targetMinutes: 480 });
+    expect(slaDueKeyOf(ticket.slaClocks)).toEqual(at('2026-10-15T17:00:00Z')); // the resolution's: the first response would have been 10:00
+    expect(slaNoticeInstantOf(ticket.slaClocks, { clock: SlaClockName.FIRST_RESPONSE, kind: SlaNoticeKind.AT_RISK }, calendar)).toBeNull();
+  });
+
+  it('a ticket that enters a product that measures it gets both clocks, as before (ADR-0135 §6)', () => {
+    const ticket = opened('URGENT');
+    ticket.startSlaClocks(terms({ measureFirstResponse: true }), ctx());
+    expect(ticket.slaClocks?.firstResponse).toMatchObject({ state: 'RUNNING', targetMinutes: 60 });
+    expect(ticket.slaClocks?.firstResponseSuspended).toBe(false);
+  });
+
+  it('turning it off suspends the first-response clock, which keeps counting; turning it on lifts it, and a second call changes nothing', () => {
+    const ticket = opened('URGENT');
+    ticket.startSlaClocks(terms(), ctx());
+    expect(ticket.followFirstResponseSwitch(false)).toBe(true);
+    expect(ticket.slaClocks?.firstResponseSuspended).toBe(true);
+    expect(ticket.slaClocks?.firstResponse).toMatchObject({ state: 'RUNNING', targetMinutes: 60 }); // still counting
+    expect(slaDueKeyOf(ticket.slaClocks)).toEqual(at('2026-10-15T17:00:00Z')); // left out of the due key
+    expect(ticket.followFirstResponseSwitch(false)).toBe(false);
+    expect(ticket.followFirstResponseSwitch(true)).toBe(true);
+    expect(ticket.slaClocks?.firstResponseSuspended).toBe(false);
+    expect(slaDueKeyOf(ticket.slaClocks)).toEqual(at('2026-10-15T10:00:00Z'));
+    expect(ticket.followFirstResponseSwitch(true)).toBe(false);
+  });
+
+  it('changes nothing for a ticket with no first-response clock or with no clocks at all: a ticket created while it was off never gets one', () => {
+    const without = opened('URGENT');
+    without.startSlaClocks(terms({ measureFirstResponse: false }), ctx());
+    expect(without.followFirstResponseSwitch(true)).toBe(false);
+    expect(without.slaClocks?.firstResponse).toBeNull();
+    expect(opened().followFirstResponseSwitch(false)).toBe(false);
+  });
+
+  it('is independent of the suspension of the whole SLA: the clock is live only when neither applies', () => {
+    const ticket = opened('URGENT');
+    ticket.startSlaClocks(terms(), ctx());
+    ticket.followFirstResponseSwitch(false);
+    ticket.followSlaSwitch(false);
+    ticket.followSlaSwitch(true); // the whole SLA is back: the first response still is not measured
+    expect(slaDueKeyOf(ticket.slaClocks)).toEqual(at('2026-10-15T17:00:00Z'));
+    ticket.followFirstResponseSwitch(true);
+    ticket.followSlaSwitch(false); // and the whole SLA off hides both
+    expect(slaDueKeyOf(ticket.slaClocks)).toEqual(NO_SLA_DUE);
   });
 });
 

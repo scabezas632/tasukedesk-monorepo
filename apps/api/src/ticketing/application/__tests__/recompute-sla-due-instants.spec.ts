@@ -38,7 +38,7 @@ describe('RecomputeSlaDueInstants (ADR-0059 §3)', () => {
   let scheduler: InMemoryScheduler;
   let sequence = 0;
 
-  const aTicketWithClocks = async (productId = PRODUCT): Promise<string> => {
+  const aTicketWithClocks = async (productId = PRODUCT, withTerms = slaOn()): Promise<string> => {
     const ticket = expectOk(
       Ticket.open(
         {
@@ -57,7 +57,7 @@ describe('RecomputeSlaDueInstants (ADR-0059 §3)', () => {
       ),
     );
     expectOk(await tickets.save(ticket));
-    await startClocksOf(tickets, ticket.id, system()); // every minute counts (slaOn): NORMAL resolution due Friday 12:00
+    await startClocksOf(tickets, ticket.id, system(), withTerms); // every minute counts (slaOn): NORMAL resolution due Friday 12:00
     return ticket.id;
   };
   const clocksOf = async (ticketId: string) => (await tickets.findById(ticketId)).unwrap().slaClocks;
@@ -113,6 +113,41 @@ describe('RecomputeSlaDueInstants (ADR-0059 §3)', () => {
     await recompute.execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT });
     expect((await clocksOf(a))?.suspended).toBe(false);
     expect(scheduler.pending().filter((task) => task.dedupeKey?.includes(a))).toHaveLength(4);
+  });
+
+  it('suspends the first-response clock of the running tickets of a product that stops measuring it, and lifts it when it measures again, moving their notices (ADR-0135 §3)', async () => {
+    const [a, b] = [await aTicketWithClocks(), await aTicketWithClocks()];
+    const other = await aTicketWithClocks('00000000-0000-7000-8000-0000000000bb');
+    terms.configure('00000000-0000-7000-8000-0000000000bb', slaOn());
+    const noticesOf = (id: string) => scheduler.pending().filter((task) => task.dedupeKey?.includes(id));
+    terms.configure(PRODUCT, slaOn({ enabled: false, enabledAt: null }));
+    await recompute.execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT });
+    terms.configure(PRODUCT, slaOn()); // the whole SLA is back: the walk scheduled every notice of both clocks
+    await recompute.execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT });
+    expect(noticesOf(a)).toHaveLength(4);
+    terms.configure(PRODUCT, slaOn({ measureFirstResponse: false }));
+    expect(await recompute.execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT })).toMatchObject({ complete: true });
+    for (const id of [a, b]) expect(await clocksOf(id)).toMatchObject({ suspended: false, firstResponseSuspended: true, firstResponse: { state: 'RUNNING' } });
+    expect((await clocksOf(other))?.firstResponseSuspended).toBe(false);
+    expect(noticesOf(a)).toHaveLength(2); // only the resolution's at-risk and breach notices are left
+    const version = (await tickets.findById(a)).unwrap().version;
+    await recompute.execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT }); // idempotent
+    expect((await tickets.findById(a)).unwrap().version).toBe(version);
+    terms.configure(PRODUCT, slaOn());
+    await recompute.execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT });
+    expect((await clocksOf(a))?.firstResponseSuspended).toBe(false);
+    expect(noticesOf(a)).toHaveLength(4);
+  });
+
+  it('leaves alone the ticket created while the first response was not measured, and the whole-SLA suspension of the others (ADR-0135 §3)', async () => {
+    terms.configure(PRODUCT, slaOn({ measureFirstResponse: false }));
+    const without = await aTicketWithClocks(PRODUCT, slaOn({ measureFirstResponse: false }));
+    expect((await clocksOf(without))?.firstResponse).toBeNull();
+    const version = (await tickets.findById(without)).unwrap().version;
+    terms.configure(PRODUCT, slaOn());
+    await recompute.execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT });
+    expect((await clocksOf(without))?.firstResponse).toBeNull();
+    expect((await tickets.findById(without)).unwrap().version).toBe(version); // never visited by the walk
   });
 
   it('is idempotent: running it again writes nothing', async () => {

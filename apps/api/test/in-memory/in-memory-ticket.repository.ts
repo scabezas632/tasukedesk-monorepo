@@ -86,6 +86,12 @@ export class InMemoryTicketRepository implements TicketRepository, TicketSplitsR
     return Promise.resolve(ids.filter((rowId) => afterId === undefined || rowId > afterId).sort().slice(0, limit));
   }
 
+  findIdsWithFirstResponseSwitchPending(productId: string, measured: boolean, limit: number, afterId?: string): Promise<readonly string[]> {
+    const id = canonicalUuid(productId);
+    const ids = [...this.rows.values()].filter((r) => r.productId === id && r.sla !== null && r.sla.firstResponse !== null && r.sla.firstResponseSuspended === measured).map((r) => r.id);
+    return Promise.resolve(ids.filter((rowId) => afterId === undefined || rowId > afterId).sort().slice(0, limit));
+  }
+
   findIdsOfContactWithoutCompany(contactId: string, limit: number, afterId?: string): Promise<readonly string[]> {
     const id = canonicalUuid(contactId);
     const after = afterId === undefined ? undefined : canonicalUuid(afterId);

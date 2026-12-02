@@ -11380,6 +11380,9 @@
             "maxItems": 20,
             "type": "array"
           },
+          "measureFirstResponse": {
+            "type": "boolean"
+          },
           "pauseOnHold": {
             "type": "boolean"
           }
@@ -11387,6 +11390,7 @@
         "required": [
           "enabled",
           "pauseOnHold",
+          "measureFirstResponse",
           "calendar",
           "customerTargets",
           "defaultLevelTargets",
@@ -19757,6 +19761,10 @@
             },
             "maxItems": 20,
             "type": "array"
+          },
+          "measureFirstResponse": {
+            "default": true,
+            "type": "boolean"
           },
           "pauseOnHold": {
             "type": "boolean"

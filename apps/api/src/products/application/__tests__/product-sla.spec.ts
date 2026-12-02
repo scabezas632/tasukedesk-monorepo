@@ -53,6 +53,20 @@ describe('the SLA of a product (ADR-0058): UpdateProductSla and GetProductSla', 
     expect(products.outbox.map((e) => [e.type, e.payload, e.correlationId])).toEqual([['products.sla-configured', { productId }, 'corr-1']]);
   });
 
+  it('lets the PRODUCT_ADMIN turn the first-response switch off alone (ADR-0135 §1), keeping the targets, and records the change with the id only', async () => {
+    expect(seeded.measureFirstResponse).toBe(true); // on by default
+    expectOk(await update.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId, settings: { ...seeded, measureFirstResponse: false } }));
+    const read = expectOk(await get.execute({ actor: member(productId, 'AGENT'), productId }));
+    expect(read).toEqual({ ...seeded, measureFirstResponse: false });
+    expect(products.outbox.map((e) => [e.type, e.payload])).toEqual([['products.sla-configured', { productId }]]);
+  });
+
+  it('refuses the switch to anyone but the PRODUCT_ADMIN, changing nothing (ADR-0135 §1)', async () => {
+    expectErr(await update.execute({ actor: member(productId, 'SUPERVISOR'), productId, settings: { ...seeded, measureFirstResponse: false } }), ProductAdministrationNotAllowedError);
+    expect(expectOk(await get.execute({ actor: member(productId, 'AGENT'), productId })).measureFirstResponse).toBe(true);
+    expect(products.outbox).toEqual([]);
+  });
+
   it('stores the SLA of a product created before ADR-0058, which read as off, once its PRODUCT_ADMIN sets it', async () => {
     const legacy = Product.fromSnapshot({ ...expectOk(Product.create({ name: 'Finance', prefix: 'FIN', timeZone: 'UTC' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } }))).toSnapshot(), sla: null });
     expectOk(await products.save(legacy));

@@ -145,6 +145,8 @@ export const slaBody = z
   .object({
     enabled: z.boolean(),
     pauseOnHold: z.boolean(),
+    /** ADR-0135 §1: optional, the API reads an omitted switch as on. */
+    measureFirstResponse: z.boolean().optional(),
     calendar: z
       .object({
         timeZone: z.string().min(1).max(64),

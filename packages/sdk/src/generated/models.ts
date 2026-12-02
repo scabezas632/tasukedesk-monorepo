@@ -6025,6 +6025,7 @@ export interface ProductSla {
   enabled: boolean;
   /** @maxItems 20 */
   levelTargets: ProductSlaLevelTargetsItem[];
+  measureFirstResponse: boolean;
   pauseOnHold: boolean;
 }
 
@@ -9588,6 +9589,7 @@ export interface UpdateProductSlaRequest {
   enabled: boolean;
   /** @maxItems 20 */
   levelTargets: UpdateProductSlaRequestLevelTargetsItem[];
+  measureFirstResponse?: boolean;
   pauseOnHold: boolean;
 }
 

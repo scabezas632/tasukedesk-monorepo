@@ -70,6 +70,11 @@ export interface TicketRepository {
    */
   findIdsWithSlaSwitchPending(productId: string, enabled: boolean, limit: number, afterId?: string): Promise<readonly string[]>;
   /**
+   * ADR-0135 §3: the ids of the product's tickets that HAVE a first-response clock and do not follow its first-response switch yet (suspended while it is
+   * measured, or not suspended while it is not), in id order, at most `limit`, after `afterId`. A ticket without that clock is never pending.
+   */
+  findIdsWithFirstResponseSwitchPending(productId: string, measured: boolean, limit: number, afterId?: string): Promise<readonly string[]>;
+  /**
    * ADR-0065 §1: up to `limit` positions of the tickets assigned to the agent that are neither CLOSED nor discarded (the ones a deactivation unassigns), newest
    * first by creation and then by id, after `after` when given (a cursor: a ticket the walk passes by is never read again). A value that is not an id answers
    * nothing. Ids and instants only; each ticket is loaded and saved in its own unit of work.
