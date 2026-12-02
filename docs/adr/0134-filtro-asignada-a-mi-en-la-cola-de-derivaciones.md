@@ -1,7 +1,7 @@
 # ADR-0134: Filtro «Asignada a mí» en la cola de derivaciones y orden de las personas en los selectores
 
 - Estado: Aceptada (2026-12-02)
-- Implementación: Pendiente (en desarrollo en la rama `feat/escalation-assignee-filter`)
+- Implementación: Completa
 - Fecha: 2026-12-02
 - Decidida por: el dueño del producto, el 2026-12-02, al preguntar cómo ve solo sus derivaciones un agente de un equipo
   de nivel 2 o superior
