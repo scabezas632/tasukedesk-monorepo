@@ -36,6 +36,7 @@ import {
   SelfOnlyOperationError,
   UnsupportedAvatarTypeError,
 } from '../../domain/agent-profile.errors.js';
+import { PersonalAccessTokenNotAllowedError } from '../../domain/personal-access-token.errors.js';
 import { IdentityAlreadyLinkedError, InsufficientRoleError, InvalidAgentDataError } from '../../domain/identity.errors.js';
 import { AgentProfilePolicy } from '../agent-profile.policy.js';
 import { AgentAvatarBytes, ORPHAN_AVATAR_GRACE_MS, SWEEP_ORPHAN_AVATARS_TASK } from '../agent-avatar-bytes.js';
@@ -553,6 +554,19 @@ describe('agent profile use cases (ADR-0102)', () => {
     };
     const current = { provider: 'acme-sso', subject: 's' };
 
+    // ADR-0131 §5: a leaked token must not lock its agent out by unlinking the identities it signs in with.
+    it('refuses a request that came through a personal access token, and unlinks nothing; the session path of the same agent still unlinks', async () => {
+      await aProvider();
+      await aBridge();
+      const ada = await anAgent([current, { provider: 'acme-bridge', subject: 'b' }]);
+      const byToken: ActorRef = { ...actorOf(ada), credential: 'PERSONAL_ACCESS_TOKEN' } as ActorRef;
+      expectErr(await unlink().execute({ actor: byToken, agentId: ada.id, provider: 'acme-bridge', currentSession: current }), PersonalAccessTokenNotAllowedError);
+      expect((await stored(ada)).identities).toHaveLength(2);
+      expect(agents.outbox).toEqual([]);
+      expectOk(await unlink().execute({ actor: actorOf(ada), agentId: ada.id, provider: 'acme-bridge', currentSession: current }));
+      expect((await stored(ada)).identities).toEqual([current]);
+    });
+
     it('unlinks the identity and revokes the sessions opened with it, keeping the current one', async () => {
       await aProvider();
       await aBridge();
@@ -608,6 +622,17 @@ describe('agent profile use cases (ADR-0102)', () => {
   });
 
   describe('LinkOwnIdentity', () => {
+    // ADR-0131 §5: a leaked token must not attach its holder's own account to the agent.
+    it('refuses a request that came through a personal access token, and links nothing; the session path of the same agent still links', async () => {
+      await aProvider();
+      const ada = await anAgent();
+      const byToken: ActorRef = { ...actorOf(ada), credential: 'PERSONAL_ACCESS_TOKEN' } as ActorRef;
+      expectErr(await link().execute({ actor: byToken, agentId: ada.id, identity: { provider: 'acme-sso', subject: 's' } }), PersonalAccessTokenNotAllowedError);
+      expect((await stored(ada)).identities).toEqual([]);
+      expectOk(await link().execute({ actor: actorOf(ada), agentId: ada.id, identity: { provider: 'acme-sso', subject: 's' } }));
+      expect((await stored(ada)).identities).toHaveLength(1);
+    });
+
     it('links a verified identity of an active provider to the agent of the session', async () => {
       await aProvider();
       await aBridge();

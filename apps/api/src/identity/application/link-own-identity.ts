@@ -10,6 +10,7 @@ import type { SelfOnlyOperationError } from '../domain/agent-profile.errors.js';
 import type { AgentRepository } from '../domain/agent.repository.js';
 import { InvalidAgentDataError } from '../domain/identity.errors.js';
 import type { AgentNotFoundError, IdentityAlreadyLinkedError } from '../domain/identity.errors.js';
+import type { PersonalAccessTokenNotAllowedError } from '../domain/personal-access-token.errors.js';
 import type { AgentProfilePolicy } from './agent-profile.policy.js';
 import { loadAgent } from './load-agent.js';
 
@@ -21,7 +22,7 @@ export interface LinkOwnIdentityCommand {
   readonly correlationId?: string;
 }
 
-export type LinkOwnIdentityError = SelfOnlyOperationError | AgentNotFoundError | InvalidAgentDataError | IdentityAlreadyLinkedError | ConcurrencyError;
+export type LinkOwnIdentityError = SelfOnlyOperationError | PersonalAccessTokenNotAllowedError | AgentNotFoundError | InvalidAgentDataError | IdentityAlreadyLinkedError | ConcurrencyError;
 
 /**
  * ADR-0102 §4.4: the last step of linking another account, once its provider verified it: the identity joins the agent of the session. ADR-0026 allows it (it widens
@@ -37,7 +38,7 @@ export class LinkOwnIdentity {
   ) {}
 
   async execute(command: LinkOwnIdentityCommand): Promise<Result<void, LinkOwnIdentityError>> {
-    const allowed = this.policy.ownProfile(command.actor, command.agentId);
+    const allowed = this.policy.ownIdentities(command.actor, command.agentId);
     if (allowed.isErr()) return allowed;
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
     return this.unitOfWork.run(async (): Promise<Result<void, LinkOwnIdentityError>> => {

@@ -6,31 +6,31 @@ import type { CryptoKey } from 'jose';
 import type { Connection } from 'mongoose';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ConfigurePersonalAccessTokensSetting } from '../../src/installation/application/personal-access-tokens-setting.js';
-import { CreateApiKey } from '../../src/identity/application/create-api-key.js';
-import { CreatePersonalAccessToken } from '../../src/identity/application/create-personal-access-token.js';
-import { DeactivateAgent } from '../../src/identity/application/deactivate-agent.js';
-import { GrantProductRole } from '../../src/identity/application/grant-product-role.js';
-import { LinkAgentIdentity } from '../../src/identity/application/link-agent-identity.js';
-import { RegisterAgent } from '../../src/identity/application/register-agent.js';
-import { RevokeMyPersonalAccessToken } from '../../src/identity/application/revoke-personal-access-token.js';
-import { RevokeProductRole } from '../../src/identity/application/revoke-product-role.js';
-import { SetTenantAdmin } from '../../src/identity/application/set-tenant-admin.js';
-import { IdentityModule } from '../../src/identity/identity.module.js';
-import { AgentAuthGuard, CurrentActor } from '../../src/identity/infrastructure/http/agent-auth.guard.js';
-import { ApiKeyGuard, CurrentService } from '../../src/identity/infrastructure/http/api-key.guard.js';
-import { JoseExternalTokenVerifier } from '../../src/identity/infrastructure/jose-external-token.verifier.js';
-import { CreateProduct } from '../../src/products/application/create-product.js';
-import type { ActorRef } from '../../src/shared/kernel/actor-ref.js';
-import { MONGO_CONNECTION } from '../../src/shared/infrastructure/persistence/persistence.tokens.js';
-import { FakeClock, TTL_SAFE_EPOCH } from '../fakes/fake-clock.js';
-import { FakeIdGenerator } from '../fakes/fake-id-generator.js';
-import { clearDirectory } from '../support/directory.js';
-import { lazyUsedTokenStore } from '../support/lazy-used-token-store.js';
-import { createTestApp } from '../support/app.js';
-import type { TestApp } from '../support/app.js';
-import { expectOk } from '../support/result.js';
-import { TEST_TENANT_ID } from '../support/tenant.js';
+import { ConfigurePersonalAccessTokensSetting } from '../src/installation/application/personal-access-tokens-setting.js';
+import { CreateApiKey } from '../src/identity/application/create-api-key.js';
+import { CreatePersonalAccessToken } from '../src/identity/application/create-personal-access-token.js';
+import { DeactivateAgent } from '../src/identity/application/deactivate-agent.js';
+import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
+import { LinkAgentIdentity } from '../src/identity/application/link-agent-identity.js';
+import { RegisterAgent } from '../src/identity/application/register-agent.js';
+import { RevokeMyPersonalAccessToken } from '../src/identity/application/revoke-personal-access-token.js';
+import { RevokeProductRole } from '../src/identity/application/revoke-product-role.js';
+import { SetTenantAdmin } from '../src/identity/application/set-tenant-admin.js';
+import { IdentityModule } from '../src/identity/identity.module.js';
+import { AgentAuthGuard, CurrentActor } from '../src/identity/infrastructure/http/agent-auth.guard.js';
+import { ApiKeyGuard, CurrentService } from '../src/identity/infrastructure/http/api-key.guard.js';
+import { JoseExternalTokenVerifier } from '../src/identity/infrastructure/jose-external-token.verifier.js';
+import { CreateProduct } from '../src/products/application/create-product.js';
+import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
+import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
+import { FakeClock, TTL_SAFE_EPOCH } from './fakes/fake-clock.js';
+import { FakeIdGenerator } from './fakes/fake-id-generator.js';
+import { clearDirectory } from './support/directory.js';
+import { lazyUsedTokenStore } from './support/lazy-used-token-store.js';
+import { createTestApp } from './support/app.js';
+import type { TestApp } from './support/app.js';
+import { expectOk } from './support/result.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 
 const ISSUER = 'https://accounts.example.test';
 const SUBJECT = 'external-subject-of-ada';
@@ -223,6 +223,26 @@ describe('personal access tokens through the app (ADR-0131)', () => {
       const res = await http.get('/v1/probe/pat/service').set('X-API-Key', token);
       expect(res.status).toBe(401);
       expect(res.headers['www-authenticate']).toBe('ApiKey');
+    });
+  });
+
+  describe('the identities of its agent (ADR-0102 §4.4, §4.5, ADR-0131 §5)', () => {
+    const notAllowed = (res: request.Response): void => {
+      expect(res.status).toBe(403);
+      expect(problemDetailsSchema.parse(res.body)).toMatchObject({ code: 'PERSONAL_ACCESS_TOKEN_NOT_ALLOWED' });
+    };
+
+    it('cannot start or finish linking another identity, nor unlink one', async () => {
+      notAllowed(await http.post('/v1/me/identities/link').set(bearer(token)).send({ provider: 'google', redirectUri: `${ORIGIN}/callback` }));
+      notAllowed(await http.post('/v1/me/identities/link/callback').set(bearer(token)).send({ state: 'a'.repeat(20), code: 'code' }));
+      notAllowed(await http.delete('/v1/me/identities/google').set(bearer(token)));
+    });
+
+    it('leaves the rest of the profile open to it, and the session token path of the same routes as it was', async () => {
+      await http.get('/v1/me/profile').set(bearer(token)).expect(200);
+      const session = await sessionToken();
+      const unlinked = await http.delete('/v1/me/identities/google').set(bearer(session));
+      expect(unlinked.status).not.toBe(403); // the only identity (and the current session's): a 409, not the token's refusal
     });
   });
 

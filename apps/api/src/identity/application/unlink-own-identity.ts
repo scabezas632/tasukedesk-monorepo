@@ -12,6 +12,7 @@ import { SessionRevocationReason } from '../domain/agent-session.js';
 import type { AgentSessionRepository } from '../domain/agent-session.repository.js';
 import type { AgentRepository } from '../domain/agent.repository.js';
 import type { AgentNotFoundError, IdentityAlreadyLinkedError, IdentityNotLinkedError } from '../domain/identity.errors.js';
+import type { PersonalAccessTokenNotAllowedError } from '../domain/personal-access-token.errors.js';
 import type { AgentProfilePolicy } from './agent-profile.policy.js';
 import { loadAgent } from './load-agent.js';
 import type { AgentSignIns } from './ports/agent-sign-ins.js';
@@ -30,7 +31,7 @@ export interface UnlinkOwnIdentityCommand {
 }
 
 export type UnlinkOwnIdentityError =
-  | SelfOnlyOperationError | AgentNotFoundError | IdentityNotLinkedError | CurrentSessionIdentityCannotBeUnlinkedError | LastIdentityCannotBeUnlinkedError | CurrentSessionUnknownError
+  | SelfOnlyOperationError | PersonalAccessTokenNotAllowedError | AgentNotFoundError | IdentityNotLinkedError | CurrentSessionIdentityCannotBeUnlinkedError | LastIdentityCannotBeUnlinkedError | CurrentSessionUnknownError
   | ConcurrencyError | IdentityAlreadyLinkedError;
 
 /**
@@ -52,7 +53,7 @@ export class UnlinkOwnIdentity {
   ) {}
 
   async execute(command: UnlinkOwnIdentityCommand): Promise<Result<void, UnlinkOwnIdentityError>> {
-    const allowed = this.policy.ownProfile(command.actor, command.agentId);
+    const allowed = this.policy.ownIdentities(command.actor, command.agentId);
     if (allowed.isErr()) return allowed;
     const current = command.currentSession;
     if (current === null) return Err(new CurrentSessionUnknownError());

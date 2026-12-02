@@ -1,9 +1,10 @@
-import { isTenantAdmin } from '../../shared/kernel/actor-ref.js';
+import { isPersonalAccessTokenActor, isTenantAdmin } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { SelfOnlyOperationError } from '../domain/agent-profile.errors.js';
 import { InsufficientRoleError } from '../domain/identity.errors.js';
+import { PersonalAccessTokenNotAllowedError } from '../domain/personal-access-token.errors.js';
 
 /** The administrator who passed the check, narrowed for the caller (its id goes into the event). */
 export type AgentActor = Extract<ActorRef, { type: 'AGENT' }>;
@@ -19,6 +20,15 @@ export class AgentProfilePolicy {
   /** Only the agent itself: nobody else may, not even a tenant admin, and never a customer, a service or the system. */
   ownProfile(actor: ActorRef, targetAgentId: string): Result<void, SelfOnlyOperationError> {
     return actor.type === 'AGENT' && targetAgentId.trim() !== '' && sameAgent(actor.agentId, targetAgentId) ? Ok(undefined) : Err(new SelfOnlyOperationError());
+  }
+
+  /**
+   * The agent's own sign-in identities (ADR-0102 §4.4, §4.5): the agent itself, and never through a personal access token (ADR-0131 §5). A leaked token must not attach its
+   * holder's account to the agent, nor lock the agent out by unlinking the ones it signs in with. The rest of the profile stays open to a token.
+   */
+  ownIdentities(actor: ActorRef, targetAgentId: string): Result<void, SelfOnlyOperationError | PersonalAccessTokenNotAllowedError> {
+    if (isPersonalAccessTokenActor(actor)) return Err(new PersonalAccessTokenNotAllowedError());
+    return this.ownProfile(actor, targetAgentId);
   }
 
   /** The two administrator exceptions of ADR-0102. Not self-administration (they widen no access), so an admin may also apply them to itself. */

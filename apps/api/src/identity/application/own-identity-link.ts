@@ -9,6 +9,8 @@ import type { Result } from '../../shared/kernel/result.js';
 import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
 import { IdentityLinkRefusedError } from '../domain/agent-profile.errors.js';
 import type { SelfOnlyOperationError } from '../domain/agent-profile.errors.js';
+import { PersonalAccessTokenNotAllowedError } from '../domain/personal-access-token.errors.js';
+import { isPersonalAccessTokenActor } from '../../shared/kernel/actor-ref.js';
 import { AuthenticationFailedError, RateLimitedError, SetupCodeRefusedError, SignInMustRestartError } from '../domain/identity.errors.js';
 import type { TokenExchangeDisabledError } from '../domain/identity.errors.js';
 import type { AgentProfilePolicy } from './agent-profile.policy.js';
@@ -31,7 +33,7 @@ export interface StartOwnIdentityLinkCommand {
   readonly redirectOrigin?: string;
 }
 
-export type StartOwnIdentityLinkError = SelfOnlyOperationError | IdentityLinkRefusedError | TokenExchangeDisabledError | SecretSealingNotConfiguredError | ConcurrencyError;
+export type StartOwnIdentityLinkError = SelfOnlyOperationError | PersonalAccessTokenNotAllowedError | IdentityLinkRefusedError | TokenExchangeDisabledError | SecretSealingNotConfiguredError | ConcurrencyError;
 
 /**
  * ADR-0102 §4.4: the agent starts linking an identity of another provider of its organization: the code flow of ADR-0046 §3, with the account chooser, bound to the
@@ -47,7 +49,7 @@ export class StartOwnIdentityLink {
   async execute(command: StartOwnIdentityLinkCommand): Promise<Result<StartedOidcSignIn, StartOwnIdentityLinkError>> {
     const { actor } = command;
     const agentId = actor.type === 'AGENT' ? actor.agentId : '';
-    const allowed = this.policy.ownProfile(actor, agentId);
+    const allowed = this.policy.ownIdentities(actor, agentId);
     if (allowed.isErr()) return allowed;
     const started = await this.start.execute({
       tenantId: actor.tenantId,
@@ -74,7 +76,7 @@ export interface CompleteOwnIdentityLinkCommand {
   readonly code: string;
 }
 
-export type CompleteOwnIdentityLinkError = IdentityLinkRefusedError | SignInMustRestartError | RateLimitedError | LinkOwnIdentityError;
+export type CompleteOwnIdentityLinkError = PersonalAccessTokenNotAllowedError | IdentityLinkRefusedError | SignInMustRestartError | RateLimitedError | LinkOwnIdentityError;
 
 export interface CompleteOwnIdentityLinkDeps extends CodeFlowVerification {
   readonly attempts: SignInAttemptStore;
@@ -100,6 +102,7 @@ export class CompleteOwnIdentityLink {
 
   async execute(command: CompleteOwnIdentityLinkCommand): Promise<Result<void, CompleteOwnIdentityLinkError>> {
     const { actor } = command;
+    if (isPersonalAccessTokenActor(actor)) return Err(new PersonalAccessTokenNotAllowedError()); // ADR-0131 §5: before the attempt is consumed
     const { attempts, providers, secrets, clock } = this.deps;
     const consumed = await attempts.consume(secrets.digestOf(command.state), clock.now());
     if (consumed.isNone()) return this.refuse('UNKNOWN_SIGN_IN_ATTEMPT');

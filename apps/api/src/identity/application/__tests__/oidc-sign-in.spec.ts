@@ -41,6 +41,7 @@ import { SyncAgentDisplayName } from '../sync-agent-display-name.js';
 import { AgentProfilePolicy } from '../agent-profile.policy.js';
 import { LinkOwnIdentity } from '../link-own-identity.js';
 import { CompleteOwnIdentityLink, StartOwnIdentityLink } from '../own-identity-link.js';
+import { PersonalAccessTokenNotAllowedError } from '../../domain/personal-access-token.errors.js';
 import { IdentityLinkRefusedError, SelfOnlyOperationError } from '../../domain/agent-profile.errors.js';
 import { IdentityAlreadyLinkedError } from '../../domain/identity.errors.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
@@ -742,6 +743,20 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
       return url;
     };
     const otherProvider = () => aProvider({ slug: 'other-sso', issuer: 'https://login.other.example.com' });
+
+    // ADR-0131 §5: a request that came through a personal access token neither starts a link nor finishes one.
+    it('refuses to start a link, and to finish one, for a request that came through a personal access token; the attempt is not spent', async () => {
+      await aProvider();
+      await otherProvider();
+      const ada = await anAgent();
+      const byToken: ActorRef = { ...actorOf(ada), credential: 'PERSONAL_ACCESS_TOKEN' } as ActorRef;
+      expectErr(await linkStart.execute({ actor: byToken, provider: 'other-sso', redirectUri: CALLBACK }), PersonalAccessTokenNotAllowedError);
+      expect(attempts.attempts.size).toBe(0);
+      const url = await linkStarted(ada); // the session path of the same agent starts it
+      idTokens.claims = { subject: OTHER };
+      expectErr(await linkComplete.execute({ actor: byToken, state: stateOf(url), code: 'the-code' }), PersonalAccessTokenNotAllowedError);
+      expectOk(await linkComplete.execute({ actor: actorOf(ada), state: stateOf(url), code: 'the-code' })); // still there for the session
+    });
 
     it('starts the code flow with the account chooser, bound to the agent of the session, and links the verified identity on the return', async () => {
       await aProvider();
