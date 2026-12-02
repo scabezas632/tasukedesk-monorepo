@@ -18,7 +18,9 @@
   piloto y «Fuera de alcance»: Claude entra) y [ADR-0014](0014-result-y-problem-details.md) (excepción acotada: las
   rutas OAuth responden los errores de RFC 6749 y RFC 6750, y la puerta MCP errores de JSON-RPC, punto 4)
 - Modificada por: [ADR-0128](0128-paginacion-y-conteos-en-el-mcp.md) (aceptada el 2026-12-01: las respuestas de `search_tickets` ya no se acotan a 10 filas;
-  suma un cursor y la herramienta `count_tickets`)
+  suma un cursor y la herramienta `count_tickets`) y [ADR-0132](0132-chatgpt-cursor-y-gemini-como-clientes-mcp.md)
+  (aceptada el 2026-12-02: ChatGPT, Cursor y Gemini como clientes; §5 admite un client id público prerregistrado y el
+  loopback en más entradas)
 - Relacionada con: [ADR-0011](0011-autenticacion.md) (sin usuarios ni contraseñas propios),
   [ADR-0016](0016-api-first-y-consumidores.md) (audiencias exclusivas),
   [ADR-0017](0017-roles-y-permisos.md) (roles leídos de Tasuke),
