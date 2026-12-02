@@ -75,7 +75,8 @@ describe('manualConfigOf', () => {
 
 /** ADR-0133 §1: the name the panel shows for an OAuth client: mcp-remote's own in the panel's language, the API's for every other (the entry of the closed list). */
 describe('mcpClientDisplayName', () => {
-  const { t, te } = i18n.global;
+  const t = (key: string): string => i18n.global.t(key);
+  const te = (key: string): boolean => i18n.global.te(key);
 
   it('names mcp-remote from i18n, hyphenated key included, in each language', () => {
     expect(mcpClientDisplayName(t, te, 'mcp-remote', 'mcp-remote')).toBe('mcp-remote (aplicación local)');
