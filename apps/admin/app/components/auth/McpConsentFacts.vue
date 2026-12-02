@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import type { McpConsent, McpConsentScopesItem } from '@tasuke/sdk';
 import UiIcon from '../ui/UiIcon.vue';
+import { mcpClientDisplayName } from '../../utils/ai-assistants';
 import { isLoopbackHost, mcpScopeKeyOf } from '../../utils/mcp-consent';
 
 /**
@@ -14,6 +15,8 @@ const { t, te } = useI18n();
 
 /** Claude Code returns to this computer (a loopback redirect): its host alone would read like a website. */
 const returnsTo = computed(() => (isLoopbackHost(props.consent.redirectHost) ? t('auth.mcp.consent.thisComputer', { host: props.consent.redirectHost }) : props.consent.redirectHost));
+/** ADR-0133 §1: a client with a name of its own in the panel's language (mcp-remote) is named so; every other one keeps the API's name. */
+const clientName = computed(() => mcpClientDisplayName(t, te, props.consent.client, props.consent.clientName));
 const signedIn = computed(() => props.consent.status === 'AWAITING_CONSENT');
 /**
  * ADR-0104 §2, §8: a scope beyond the facts lets the AI read text people wrote on the tickets. The consent then says that a third party processes it, and «No podrá»
@@ -126,7 +129,7 @@ const scopeText = (scope: string): string => {
       class="consent-notice"
       data-part="consent-content-notice"
     >
-      {{ t('auth.mcp.consent.contentNotice', { client: consent.clientName }) }}
+      {{ t('auth.mcp.consent.contentNotice', { client: clientName }) }}
     </p>
   </template>
 </template>

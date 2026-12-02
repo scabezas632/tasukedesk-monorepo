@@ -11,7 +11,7 @@ import ErrorPage from '../oauth/error.vue';
  */
 const T = 'tXn0aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789_-AB';
 const copy = es.auth.mcp;
-type Consent = { status: 'AWAITING_SIGN_IN' | 'AWAITING_CONSENT'; clientName: string; redirectHost: string; organizationName: string | null; agentName: string | null; scopes: string[]; expiresAt: string };
+type Consent = { status: 'AWAITING_SIGN_IN' | 'AWAITING_CONSENT'; client?: string; clientName: string; redirectHost: string; organizationName: string | null; agentName: string | null; scopes: string[]; expiresAt: string };
 const awaitingSignIn: Consent = { status: 'AWAITING_SIGN_IN', clientName: 'Claude', redirectHost: 'claude.ai', organizationName: 'Acme', agentName: null, scopes: ['mcp:tickets'], expiresAt: '2026-11-08T12:10:00.000Z' };
 const awaitingConsent: Consent = { ...awaitingSignIn, status: 'AWAITING_CONSENT', agentName: 'Ana Pérez' };
 const CLAUDE = 'https://claude.ai/api/mcp/auth_callback?code=c0de&state=st';
@@ -102,6 +102,18 @@ describe('the consent before signing in', () => {
     const wrapper = await open();
     expect(wrapper.get('[data-part="consent-can"]').findAll('li').map((item) => item.text())).toEqual(['ver tus tickets y derivaciones como hechos', 'un permiso que este panel aún no describe (mcp:attachments)']);
     wrapper.unmount();
+  });
+
+  it('names mcp-remote in the panel\'s language (ADR-0133 §1) and every other client by the API name', async () => {
+    consent = { ...awaitingSignIn, client: 'mcp-remote', clientName: 'mcp-remote', redirectHost: '127.0.0.1:3335' };
+    const wrapper = await open();
+    expect(wrapper.get('h1').text()).toBe('mcp-remote (aplicación local) quiere consultar Tasuke Desk como tú');
+    wrapper.unmount();
+
+    consent = { ...awaitingSignIn, client: 'claude', clientName: 'Claude Code', redirectHost: 'localhost:53682' };
+    const other = await open();
+    expect(other.get('h1').text()).toBe('Claude Code quiere consultar Tasuke Desk como tú');
+    other.unmount();
   });
 
   it('says this computer for a client that returns to a loopback address (Claude Code)', async () => {

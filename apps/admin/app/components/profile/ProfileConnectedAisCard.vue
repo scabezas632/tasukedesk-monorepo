@@ -7,6 +7,7 @@ import InstallationCopyField from '../installation/InstallationCopyField.vue';
 import AiAssistantMark from '../platform/AiAssistantMark.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiNotice from '../ui/UiNotice.vue';
+import { mcpClientDisplayName } from '../../utils/ai-assistants';
 import { formatDateTime } from '../../utils/format';
 
 type Outcome = { readonly ok: true } | { readonly ok: false; readonly code: string };
@@ -25,7 +26,9 @@ const props = defineProps<{
   revoke: (grant: OwnMcpGrant) => Promise<Outcome>;
 }>();
 const emit = defineEmits<{ retry: [] }>();
-const { t, locale } = useI18n();
+const { t, te, locale } = useI18n();
+/** ADR-0133 §1: the name of a grant's client: mcp-remote in the panel's language, any other the API's. */
+const nameOf = (grant: Pick<OwnMcpGrant, 'client' | 'clientName'>): string => mcpClientDisplayName(t, te, grant.client, grant.clientName);
 
 const confirming = ref<OwnMcpGrant | undefined>();
 const revoking = ref(false);
@@ -92,13 +95,13 @@ async function confirmRevoke(): Promise<void> {
       >
         <AiAssistantMark
           :client="grant.client"
-          :name="grant.clientName"
+          :name="nameOf(grant)"
         />
         <span class="connected-ai__words">
           <strong
             class="connected-ai__name"
             data-part="connected-ai-name"
-          >{{ grant.clientName }}</strong>
+          >{{ nameOf(grant) }}</strong>
           <span
             class="connected-ai__note"
             data-part="connected-at"
@@ -144,13 +147,13 @@ async function confirmRevoke(): Promise<void> {
     </div>
     <ConfigDialog
       :open="confirming !== undefined"
-      :title="t('profile.connectedAis.revoke.title', { client: confirming?.clientName ?? '' })"
+      :title="t('profile.connectedAis.revoke.title', { client: confirming === undefined ? '' : nameOf(confirming) })"
       :submit-label="t('profile.connectedAis.revoke.submit')"
       :busy="revoking"
       @submit="confirmRevoke"
       @close="confirming = undefined"
     >
-      <p>{{ t('profile.connectedAis.revoke.text', { client: confirming?.clientName ?? '' }) }}</p>
+      <p>{{ t('profile.connectedAis.revoke.text', { client: confirming === undefined ? '' : nameOf(confirming) }) }}</p>
       <UiNotice
         v-if="refused"
         tone="error"

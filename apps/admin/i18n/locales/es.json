@@ -5041,6 +5041,12 @@
         "provider": "Google",
         "description": "Antigravity (app, CLI e IDE) y Gemini CLI; cada agente lo conecta por su cuenta.",
         "detail": "Antigravity (app, CLI e IDE) y Gemini CLI. Cada agente lo conecta por su cuenta y lo autoriza con su identidad de la organización. No necesita Slack."
+      },
+      "mcp-remote": {
+        "name": "mcp-remote (aplicación local)",
+        "provider": "la aplicación de IA que elija cada agente",
+        "description": "Un puente local para Claude Desktop cuando la organización de Claude no permite conectores personalizados.",
+        "detail": "Un programa que cada agente corre en su computador, para Claude Desktop cuando la organización de Claude no permite conectores personalizados. Tasuke Desk no sabe qué IA recibe el contenido: es la aplicación que cada agente usa en su computador. Cada agente lo conecta por su cuenta y lo autoriza con su identidad de la organización. No necesita Slack."
       }
     },
     "allow": "Permitir que {client} consulte Tasuke Desk",
@@ -5050,7 +5056,11 @@
       "productsWithContent": "Estos productos ya tienen contenido de los tickets encendido: {products}. {client} lo recibirá solo de los tipos que le permitas en esta página.",
       "productsWithContentUnknown": "No se pudo saber qué productos ya tienen contenido de los tickets encendido.",
       "accept": "Aceptar y habilitar",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "localApp": {
+        "title": "{client}: Tasuke Desk no sabe qué IA recibe el contenido",
+        "text": "El puente lo corre cada agente en su computador, y quien recibe lo que consulta es la aplicación de IA que ese agente elija: Claude Desktop, Cursor u otra que lea servidores locales. Tasuke Desk no puede saber cuál es ni de qué proveedor, y la organización no la declara. Esa aplicación, un tercero, recibe los hechos de los tickets y las derivaciones que cada agente puede ver, y solo el contenido que permitas en esta página; nunca el correo ni el teléfono de los clientes. Quedará registrado que lo aceptaste."
+      }
     },
     "slackMissing": {
       "title": "Conecta Slack primero.",
@@ -5091,12 +5101,14 @@
       "config": "Configuración para {file}",
       "note": {
         "cursor": "Cursor primero intenta con los metadatos de su propio cliente; el ID de cliente es el respaldo. Es público y no es un secreto.",
-        "gemini": "Para Gemini CLI. Antigravity solo necesita la dirección del servidor MCP. El ID de cliente es público y no es un secreto."
+        "gemini": "Para Gemini CLI. Antigravity solo necesita la dirección del servidor MCP. El ID de cliente es público y no es un secreto.",
+        "mcp-remote": "Es la configuración para Claude Desktop. El ID de cliente es público y no es un secreto."
       }
     },
     "mcpUrl": {
       "label": "Dirección del servidor MCP",
-      "hint": "Compártela con los agentes: cada uno la agrega en su {client}."
+      "hint": "Compártela con los agentes: cada uno la agrega en su {client}.",
+      "hintLocalApp": "Compártela con los agentes: cada uno la escribe en el archivo de su aplicación local, como se muestra abajo."
     },
     "content": {
       "title": "Contenido de los tickets",
@@ -5159,6 +5171,18 @@
       "toast": {
         "saved": "El contenido para los asistentes de IA de {product} quedó guardado."
       }
+    },
+    "localApp": {
+      "requirements": {
+        "title": "Antes de copiar la configuración",
+        "node": "Hace falta Node.js 18 o posterior en el computador del agente.",
+        "allowed": "La organización de Claude (o la aplicación) tiene que permitir los servidores MCP locales.",
+        "where": "Claude Desktop guarda la configuración en el archivo claude_desktop_config.json, que se abre desde Configuración → Desarrollador.",
+        "restart": "Reinicia Claude Desktop después de editar el archivo.",
+        "tokens": "Los tokens quedan en la carpeta ~/.mcp-auth de ese computador. Bórrala si dejas de usar esa máquina; también puedes revocar la conexión en «IAs conectadas» de tu perfil."
+      },
+      "version": "Versión recomendada de mcp-remote: {version}. Cambiarla en el panel no actualiza tu archivo: si la versión cambia, edítala en el tuyo.",
+      "native": "Las aplicaciones que se conectan solas a un servidor remoto tienen su propio cliente, con sus propios permisos; no uses el puente con ellas. Mira la página de:"
     }
   },
   "firstSteps": {

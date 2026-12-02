@@ -8,6 +8,7 @@ import ProfileConnectedAisCard from '../ProfileConnectedAisCard.vue';
 type Outcome = { readonly ok: true } | { readonly ok: false; readonly code: string };
 const claude: OwnMcpGrant = { id: '019a0000-0000-7000-8000-0000000000c1', client: 'claude', clientName: 'Claude', connectedAt: '2026-11-07T13:05:00.000Z', lastActiveAt: '2026-11-08T09:30:00.000Z' };
 const code: OwnMcpGrant = { id: '019a0000-0000-7000-8000-0000000000c2', client: 'claude', clientName: 'Claude Code', connectedAt: '2026-11-08T10:00:00.000Z', lastActiveAt: null };
+const remote: OwnMcpGrant = { id: '019a0000-0000-7000-8000-0000000000c3', client: 'mcp-remote', clientName: 'mcp-remote', connectedAt: '2026-11-09T10:00:00.000Z', lastActiveAt: null };
 const MCP_URL = 'https://acme.desk.example.com/v1/mcp';
 
 const card = (props: { grants?: OwnMcpGrant[] | undefined; failed?: boolean; mcpUrl?: string; revoke?: (grant: OwnMcpGrant) => Promise<Outcome> } = {}) =>
@@ -35,6 +36,14 @@ describe('the «IAs conectadas» card', () => {
     expect(rows[0]?.get('[data-part="connected-at"] time').attributes('datetime')).toBe(claude.connectedAt);
     expect(rows[0]?.get('[data-part="last-active"]').text()).toBe('Última actividad: 8 nov 2026, 06:30');
     expect(rows[1]?.get('[data-part="last-active"]').text()).toBe('Sin actividad todavía');
+  });
+
+  it('names an mcp-remote grant in the panel\'s language (ADR-0133 §1), keeps the API name of the others, and says it in the revocation dialog', async () => {
+    const wrapper = card({ grants: [claude, code, remote] });
+    expect(wrapper.findAll('[data-part="connected-ai-name"]').map((name) => name.text())).toEqual(['Claude', 'Claude Code', 'mcp-remote (aplicación local)']);
+    await wrapper.findAll('[data-part="revoke-connected-ai"]')[2]?.trigger('click');
+    await flushPromises();
+    expect(wrapper.get('dialog').text()).toContain('¿Revocar el acceso de mcp-remote (aplicación local)?');
   });
 
   it('says no AI is connected and offers the organization’s MCP address to copy', () => {

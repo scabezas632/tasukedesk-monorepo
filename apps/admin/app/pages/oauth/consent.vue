@@ -5,6 +5,7 @@ import AuthFrame from '../../components/auth/AuthFrame.vue';
 import McpConsentFacts from '../../components/auth/McpConsentFacts.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiNotice from '../../components/ui/UiNotice.vue';
+import { mcpClientDisplayName } from '../../utils/ai-assistants';
 import { isConsentRedirect, isRetryableMcpFailure, isSignInLocation, mcpErrorLocation, mcpErrorReferenceOf, mcpFailureReferenceOf, mcpTransactionOf } from '../../utils/mcp-consent';
 import { providerWeight } from '../../utils/provider-weight';
 
@@ -20,7 +21,7 @@ import { providerWeight } from '../../utils/provider-weight';
  */
 definePageMeta({ layout: false });
 
-const { t } = useI18n();
+const { t, te } = useI18n();
 const api = useApi();
 const route = useRoute();
 useHead({ meta: [{ name: 'referrer', content: 'no-referrer' }] });
@@ -51,7 +52,7 @@ const retryReference = computed(() => (step.value.kind === 'idle' ? mcpErrorRefe
 const MAX_RETRYABLE_FAILURES = 3;
 let retryableFailures = 0;
 const awaitingSignIn = computed(() => consent.value?.status === 'AWAITING_SIGN_IN');
-const title = computed(() => (consent.value === undefined ? t('auth.mcp.consent.kicker') : t('auth.mcp.consent.title', { client: consent.value.clientName })));
+const title = computed(() => (consent.value === undefined ? t('auth.mcp.consent.kicker') : t('auth.mcp.consent.title', { client: mcpClientDisplayName(t, te, consent.value.client, consent.value.clientName) })));
 
 async function fail(error?: unknown): Promise<void> {
   step.value = { kind: 'failed' };

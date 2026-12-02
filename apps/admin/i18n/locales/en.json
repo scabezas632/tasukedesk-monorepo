@@ -5041,6 +5041,12 @@
         "provider": "Google",
         "description": "Antigravity (app, CLI and IDE) and Gemini CLI; each agent connects it on their own.",
         "detail": "Antigravity (app, CLI and IDE) and Gemini CLI. Each agent connects it on their own and authorizes it with their organization identity. It does not need Slack."
+      },
+      "mcp-remote": {
+        "name": "mcp-remote (local app)",
+        "provider": "the AI app each agent chooses",
+        "description": "A local bridge for Claude Desktop when the Claude organization does not allow custom connectors.",
+        "detail": "A program each agent runs on their computer, for Claude Desktop when the Claude organization does not allow custom connectors. Tasuke Desk does not know which AI receives the content: it is the app each agent uses on their computer. Each agent connects it on their own and authorizes it with their organization identity. It does not need Slack."
       }
     },
     "allow": "Allow {client} to query Tasuke Desk",
@@ -5050,7 +5056,11 @@
       "productsWithContent": "These products already have ticket content turned on: {products}. {client} will receive it only for the kinds you allow it on this page.",
       "productsWithContentUnknown": "Could not find out which products already have ticket content turned on.",
       "accept": "Accept and enable",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "localApp": {
+        "title": "{client}: Tasuke Desk does not know which AI receives the content",
+        "text": "Each agent runs the bridge on their computer, and what it reads goes to the AI app that agent chooses: Claude Desktop, Cursor or another app that reads local servers. Tasuke Desk cannot know which one it is or which provider it belongs to, and the organization does not declare it. That app, a third party, receives the facts of the tickets and escalations each agent can see, and only the content you allow on this page; never customers' e-mail or phone. Your acceptance will be recorded."
+      }
     },
     "slackMissing": {
       "title": "Connect Slack first.",
@@ -5091,12 +5101,14 @@
       "config": "Configuration for {file}",
       "note": {
         "cursor": "Cursor first tries its own client metadata; the client ID is the fallback. It is public and not a secret.",
-        "gemini": "For Gemini CLI. Antigravity only needs the MCP server address. The client ID is public and not a secret."
+        "gemini": "For Gemini CLI. Antigravity only needs the MCP server address. The client ID is public and not a secret.",
+        "mcp-remote": "This is the configuration for Claude Desktop. The client ID is public and not a secret."
       }
     },
     "mcpUrl": {
       "label": "MCP server address",
-      "hint": "Share it with the agents: each one adds it to their {client}."
+      "hint": "Share it with the agents: each one adds it to their {client}.",
+      "hintLocalApp": "Share it with the agents: each one writes it in the file of their local app, as shown below."
     },
     "content": {
       "title": "Ticket content",
@@ -5159,6 +5171,18 @@
       "toast": {
         "saved": "The content for AI assistants of {product} was saved."
       }
+    },
+    "localApp": {
+      "requirements": {
+        "title": "Before copying the configuration",
+        "node": "Node.js 18 or later is needed on the agent's computer.",
+        "allowed": "The Claude organization (or the app) must allow local MCP servers.",
+        "where": "Claude Desktop keeps its configuration in the claude_desktop_config.json file, opened from Settings → Developer.",
+        "restart": "Restart Claude Desktop after editing the file.",
+        "tokens": "The tokens stay in the ~/.mcp-auth folder of that computer. Delete it if you stop using that machine; you can also revoke the connection in «Connected AIs» in your profile."
+      },
+      "version": "Recommended mcp-remote version: {version}. Changing it in the panel does not update your file: if the version changes, edit it in yours.",
+      "native": "Apps that connect by themselves to a remote server have their own client, with their own permissions; do not use the bridge with them. See the page of:"
     }
   },
   "firstSteps": {

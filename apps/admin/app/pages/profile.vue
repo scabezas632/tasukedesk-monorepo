@@ -8,6 +8,7 @@ import ProfileConnectedAisCard from '../components/profile/ProfileConnectedAisCa
 import ProfileIdentityCard from '../components/profile/ProfileIdentityCard.vue';
 import ProfileNotificationsCard from '../components/profile/ProfileNotificationsCard.vue';
 import ProfilePreferencesCard from '../components/profile/ProfilePreferencesCard.vue';
+import { mcpClientDisplayName } from '../utils/ai-assistants';
 import { VIEWS } from '../utils/navigation';
 import { problemCode } from '../utils/problem';
 import { identityRows, linkableProviders, linkOutcome, providerPicture } from '../utils/profile';
@@ -19,7 +20,7 @@ import type { ProfileStore } from '../utils/profile-store';
  * ADR-0102 §1: «Mi perfil», the agent's own page, opened from their name at the foot of the rail. Five cards, each saving at once: identity (image, name, e-mail), access
  * (linked accounts), «IAs conectadas» (the AI clients the agent authorized, ADR-0103 §7), preferences and notifications. Only the agent edits it, and the API decides every change (golden rule 9); roles and teams stay with the administrators.
  */
-const { t } = useI18n();
+const { t, te } = useI18n();
 const api = useApi();
 const route = useRoute();
 const router = useRouter();
@@ -112,13 +113,13 @@ async function startLink(provider: string): Promise<{ ok: true } | { ok: false; 
  * the list is read again and the status line says the connection no longer existed. Any other refusal stays in the dialog, to try again.
  */
 async function revokeGrant(grant: OwnMcpGrant): Promise<{ ok: true } | { ok: false; code: string }> {
-  let said = t('profile.connectedAis.revoke.done', { client: grant.clientName });
+  let said = t('profile.connectedAis.revoke.done', { client: mcpClientDisplayName(t, te, grant.client, grant.clientName) });
   try {
     await api(`/api/me/mcp-grants/${encodeURIComponent(grant.id)}`, { method: 'DELETE' });
   } catch (error) {
     const refused = problemCode(error);
     if (refused !== 'MCP_GRANT_NOT_FOUND') return { ok: false, code: refused };
-    said = t('profile.connectedAis.revoke.alreadyGone', { client: grant.clientName });
+    said = t('profile.connectedAis.revoke.alreadyGone', { client: mcpClientDisplayName(t, te, grant.client, grant.clientName) });
   }
   await grants.refresh();
   store.value?.say('connectedAis', said);

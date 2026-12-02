@@ -94,7 +94,7 @@ async function copy(): Promise<void> {
   margin: 0;
   padding: var(--space-2);
   overflow-x: auto;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: var(--text-sm);
   background: var(--color-surface-sunken);
   border: 1px solid var(--color-line);
