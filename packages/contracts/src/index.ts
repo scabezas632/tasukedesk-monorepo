@@ -9,6 +9,8 @@ export type {
   ValidationProblemDetails,
 } from './problem-details.js';
 export { healthStatusSchema, readinessStatusSchema } from './health.js';
+export { configurePersonalAccessTokensSettingRequestSchema, personalAccessTokensSettingSchema } from './installation.js';
+export type { ConfigurePersonalAccessTokensSettingRequest, PersonalAccessTokensSetting } from './installation.js';
 export { attachmentRetentionPreviewQuerySchema, attachmentRetentionPreviewSchema, attachmentRetentionSchema, attachmentRetentionStartsFromSchema, configureAttachmentRetentionRequestSchema, configureGmailClientRequestSchema, configureIntegrationContentRequestSchema, enableJustInTimeRequestSchema, firstStepsSchema, gmailClientConfiguredSchema, gmailClientSchema, installationFindingSchema, installationSetupSchema, installationStatusSchema, integrationContentSchema, justInTimeEnabledSchema } from './installation.js';
 export type { AttachmentRetention, AttachmentRetentionPreview, AttachmentRetentionPreviewQuery, AttachmentRetentionStartsFrom, ConfigureAttachmentRetentionRequest, ConfigureGmailClientRequest, ConfigureIntegrationContentRequest, EnableJustInTimeRequest, FirstSteps, GmailClient, GmailClientConfigured, InstallationFinding, InstallationSetup, InstallationStatus, IntegrationContent, JustInTimeEnabled } from './installation.js';
 export { installationEventSchemas } from './installation-events.js';
@@ -233,6 +235,8 @@ export type {
   StartOidcSignInRequest,
 } from './auth.js';
 export { AGENT_THEMES, agentAvatarSchema, agentPreferencesSchema, agentProfileIdentitySchema, agentProfileSchema, INBOX_DENSITIES, INBOX_LAYOUTS, PANEL_LOCALES, completeIdentityLinkRequestSchema, removeAgentAvatarRequestSchema, startIdentityLinkRequestSchema, updateAgentPreferencesRequestSchema } from './identity.js';
+export { adminPersonalAccessTokenListSchema, adminPersonalAccessTokenSchema, createPersonalAccessTokenRequestSchema, listMyPersonalAccessTokensQuerySchema, listPersonalAccessTokensQuerySchema, myPersonalAccessTokenListSchema, personalAccessTokenCreatedSchema, personalAccessTokenSchema } from './identity.js';
+export type { AdminPersonalAccessToken, AdminPersonalAccessTokenList, CreatePersonalAccessTokenRequest, ListMyPersonalAccessTokensQuery, ListPersonalAccessTokensQuery, MyPersonalAccessTokenList, PersonalAccessToken, PersonalAccessTokenCreated } from './identity.js';
 export { agentCreatedSchema, agentInvitationIssuedSchema, agentListSchema, agentSchema, apiKeyCreatedSchema, apiKeyListSchema, apiKeySchema, createApiKeyRequestSchema, grantProductRoleRequestSchema, issueAgentInvitationRequestSchema, linkIdentityRequestSchema, listAgentsQuerySchema, listApiKeysQuerySchema, listProductAgentsQuerySchema, groupContactMeSchema, meSchema, meTenantSchema, productAgentListSchema, productAgentSchema, registerAgentRequestSchema } from './identity.js';
 export type { AgentAvatar, AgentPreferences, AgentProfile, CompleteIdentityLinkRequest, RemoveAgentAvatarRequest, StartIdentityLinkRequest, UpdateAgentPreferencesRequest } from './identity.js';
 export type { Agent, AgentCreated, AgentInvitationIssued, AgentList, AgentMe, ApiKey, ApiKeyCreated, ApiKeyList, ContactMe, CreateApiKeyRequest, GrantProductRoleRequest, GroupContactMe, IssueAgentInvitationRequest, LinkIdentityRequest, ListAgentsQuery, ListApiKeysQuery, ListProductAgentsQuery, Me, MeTenant, ProductAgent, ProductAgentList, RegisterAgentRequest } from './identity.js';

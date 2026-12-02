@@ -123,6 +123,17 @@ export type IntegrationContent = z.infer<typeof integrationContentSchema>;
 export const configureIntegrationContentRequestSchema = z.strictObject({ contentInIntegrations: z.boolean() }).meta({ id: 'ConfigureIntegrationContentRequest' });
 export type ConfigureIntegrationContentRequest = z.infer<typeof configureIntegrationContentRequestSchema>;
 
+/**
+ * ADR-0131 §4: whether the organization lets its agents create personal access tokens, and when it last changed (`null`: never set, so off). Off by default; turning it off
+ * stops every token at once.
+ */
+export const personalAccessTokensSettingSchema = z.object({ enabled: z.boolean(), updatedAt: z.iso.datetime().nullable() }).meta({ id: 'PersonalAccessTokensSetting' });
+export type PersonalAccessTokensSetting = z.infer<typeof personalAccessTokensSettingSchema>;
+
+/** ADR-0131 §4: turns the personal access tokens on or off (TENANT_ADMIN only, decided by the API). Strict. */
+export const configurePersonalAccessTokensSettingRequestSchema = z.strictObject({ enabled: z.boolean() }).meta({ id: 'ConfigurePersonalAccessTokensSettingRequest' });
+export type ConfigurePersonalAccessTokensSettingRequest = z.infer<typeof configurePersonalAccessTokensSettingRequestSchema>;
+
 /** ADR-0072 §6: from when the retention of a file counts: the last time its ticket was resolved (solved, closed or discarded), or its upload. */
 export const attachmentRetentionStartsFromSchema = z.enum(['TICKET_RESOLVED', 'UPLOADED']).meta({ id: 'AttachmentRetentionStartsFrom' });
 export type AttachmentRetentionStartsFrom = z.infer<typeof attachmentRetentionStartsFromSchema>;

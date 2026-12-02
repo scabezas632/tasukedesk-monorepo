@@ -190,6 +190,60 @@ export type CreateApiKeyRequest = z.infer<typeof createApiKeyRequestSchema>;
 export const apiKeyCreatedSchema = z.object({ id, key: z.string() }).meta({ id: 'ApiKeyCreated' });
 export type ApiKeyCreated = z.infer<typeof apiKeyCreatedSchema>;
 
+/**
+ * `POST /v1/me/personal-access-tokens` (ADR-0131 §3, §8): what the token is for (free text, trimmed as the domain keeps it) and how long it lives: 30, 90 or 365 days, or `null`
+ * for no expiry; absent is 90 days, decided by the use case. STRICT on purpose: what the token looks like (its prefix and its secret) is the system's, and a token is revoked,
+ * never edited.
+ */
+export const createPersonalAccessTokenRequestSchema = z
+  .strictObject({
+    name: z.string().trim().min(1).max(100),
+    expiresInDays: z.union([z.literal(30), z.literal(90), z.literal(365), z.null()]).optional(),
+  })
+  .meta({ id: 'CreatePersonalAccessTokenRequest' });
+export type CreatePersonalAccessTokenRequest = z.infer<typeof createPersonalAccessTokenRequestSchema>;
+
+/**
+ * What creating a token answers: its id, the plaintext token (`tsp_<prefix>_<secret>`), which exists ONLY in this response (only its hash is stored, it is never listed, audited
+ * or logged), its non-secret prefix and when it expires (`null`: never). A lost token is revoked and replaced (golden rule 10).
+ */
+export const personalAccessTokenCreatedSchema = z.object({ id, token: z.string(), prefix: z.string(), expiresAt: instant.nullable() }).meta({ id: 'PersonalAccessTokenCreated' });
+export type PersonalAccessTokenCreated = z.infer<typeof personalAccessTokenCreatedSchema>;
+
+/**
+ * What an agent reads of one of its own personal access tokens (ADR-0131 §4): the name it gave, the non-secret `prefix`, when it was created, when it expires (`null`: never),
+ * when it was last used (a minute's resolution) and when it was revoked (`null` while it is not). A response schema is an allowlist: the secret and its hash are not declared.
+ */
+export const personalAccessTokenSchema = z
+  .object({ id, name: z.string(), prefix: z.string(), createdAt: instant, expiresAt: instant.nullable(), lastUsedAt: instant.nullable(), revokedAt: instant.nullable() })
+  .meta({ id: 'PersonalAccessToken' });
+export type PersonalAccessToken = z.infer<typeof personalAccessTokenSchema>;
+
+/** The page of `GET /v1/me/personal-access-tokens`. STRICT: an agent only ever lists its own tokens. */
+export const listMyPersonalAccessTokensQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema });
+export type ListMyPersonalAccessTokensQuery = z.infer<typeof listMyPersonalAccessTokensQuerySchema>;
+
+/**
+ * One page of `GET /v1/me/personal-access-tokens`: the own tokens, newest first (revoked and expired ones included), where the next page begins and whether the organization
+ * lets its agents create tokens now (`enabled`: the list works with the switch off so people can clean up, but creating answers 409).
+ */
+export const myPersonalAccessTokenListSchema = z
+  .object({ enabled: z.boolean(), items: z.array(personalAccessTokenSchema), nextCursor: z.string().nullable() })
+  .meta({ id: 'MyPersonalAccessTokenList' });
+export type MyPersonalAccessTokenList = z.infer<typeof myPersonalAccessTokenListSchema>;
+
+/** What the organization's administrator reads of the token of any agent (ADR-0131 §4): the same as its owner, plus whose it is. Never a secret. */
+export const adminPersonalAccessTokenSchema = personalAccessTokenSchema.extend({ agentId: id }).meta({ id: 'AdminPersonalAccessToken' });
+export type AdminPersonalAccessToken = z.infer<typeof adminPersonalAccessTokenSchema>;
+
+/** The filter and the page of `GET /v1/personal-access-tokens`: every token of the organization, or those of one agent, newest first. STRICT. */
+export const listPersonalAccessTokensQuerySchema = z.strictObject({ agentId: id.optional(), limit: pageLimitSchema, cursor: pageCursorSchema });
+export type ListPersonalAccessTokensQuery = z.infer<typeof listPersonalAccessTokensQuerySchema>;
+
+/** One page of `GET /v1/personal-access-tokens`. */
+export const adminPersonalAccessTokenListSchema = z.object({ items: z.array(adminPersonalAccessTokenSchema), nextCursor: z.string().nullable() }).meta({ id: 'AdminPersonalAccessTokenList' });
+export type AdminPersonalAccessTokenList = z.infer<typeof adminPersonalAccessTokenListSchema>;
+
 /** The organization of the agent at `GET /v1/me` (Q7 of ADR-0030): told to agents only, never to customers. */
 export const meTenantSchema = z
   .object({
