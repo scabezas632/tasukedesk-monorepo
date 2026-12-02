@@ -8992,6 +8992,9 @@
           "enabled": {
             "type": "boolean"
           },
+          "preRegisteredClientId": {
+            "type": "string"
+          },
           "unavailableReason": {
             "enum": [
               "SLACK_NOT_CONNECTED",

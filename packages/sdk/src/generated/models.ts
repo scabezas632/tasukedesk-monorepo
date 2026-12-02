@@ -4811,6 +4811,7 @@ export interface McpClientStanding {
   available: boolean;
   client: McpClientStandingClient;
   enabled: boolean;
+  preRegisteredClientId?: string;
   /** @nullable */
   unavailableReason: McpClientStandingUnavailableReason;
 }
