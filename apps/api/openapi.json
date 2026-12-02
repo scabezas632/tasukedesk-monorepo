@@ -4291,7 +4291,10 @@
                 "client": {
                   "enum": [
                     "slackbot",
-                    "claude"
+                    "claude",
+                    "chatgpt",
+                    "cursor",
+                    "gemini"
                   ],
                   "type": "string"
                 },
@@ -4313,7 +4316,7 @@
               ],
               "type": "object"
             },
-            "maxItems": 2,
+            "maxItems": 5,
             "type": "array"
           }
         },
@@ -8979,7 +8982,10 @@
           "client": {
             "enum": [
               "slackbot",
-              "claude"
+              "claude",
+              "chatgpt",
+              "cursor",
+              "gemini"
             ],
             "type": "string"
           },
@@ -9019,7 +9025,10 @@
                 "client": {
                   "enum": [
                     "slackbot",
-                    "claude"
+                    "claude",
+                    "chatgpt",
+                    "cursor",
+                    "gemini"
                   ],
                   "type": "string"
                 },
@@ -9967,7 +9976,10 @@
         "properties": {
           "client": {
             "enum": [
-              "claude"
+              "claude",
+              "chatgpt",
+              "cursor",
+              "gemini"
             ],
             "type": "string"
           },

@@ -2376,6 +2376,9 @@ export type ConfigureMcpClientsRequestClientsItemClient = typeof ConfigureMcpCli
 export const ConfigureMcpClientsRequestClientsItemClient = {
   slackbot: 'slackbot',
   claude: 'claude',
+  chatgpt: 'chatgpt',
+  cursor: 'cursor',
+  gemini: 'gemini',
 } as const;
 
 export type ConfigureMcpClientsRequestClientsItem = {
@@ -2387,7 +2390,7 @@ export type ConfigureMcpClientsRequestClientsItem = {
 };
 
 export interface ConfigureMcpClientsRequest {
-  /** @maxItems 2 */
+  /** @maxItems 5 */
   clients: ConfigureMcpClientsRequestClientsItem[];
 }
 
@@ -4788,6 +4791,9 @@ export type McpClientStandingClient = typeof McpClientStandingClient[keyof typeo
 export const McpClientStandingClient = {
   slackbot: 'slackbot',
   claude: 'claude',
+  chatgpt: 'chatgpt',
+  cursor: 'cursor',
+  gemini: 'gemini',
 } as const;
 
 /**
@@ -4815,6 +4821,9 @@ export type McpClientsClientsItemClient = typeof McpClientsClientsItemClient[key
 export const McpClientsClientsItemClient = {
   slackbot: 'slackbot',
   claude: 'claude',
+  chatgpt: 'chatgpt',
+  cursor: 'cursor',
+  gemini: 'gemini',
 } as const;
 
 export type McpClientsClientsItem = {
@@ -5407,6 +5416,9 @@ export type OwnMcpGrantClient = typeof OwnMcpGrantClient[keyof typeof OwnMcpGran
 
 export const OwnMcpGrantClient = {
   claude: 'claude',
+  chatgpt: 'chatgpt',
+  cursor: 'cursor',
+  gemini: 'gemini',
 } as const;
 
 export interface OwnMcpGrant {
