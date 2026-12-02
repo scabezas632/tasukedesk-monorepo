@@ -15,6 +15,7 @@ import { MongoTransactionRunner } from '../../../../shared/infrastructure/persis
 import { OutboxMapper } from '../../../../shared/infrastructure/persistence/outbox.mapper.js';
 import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
+import { BusinessCalendar } from '../../../../shared/kernel/business-calendar.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import type { ContactTicketListCriteria, TicketListCriteria, TicketVisibilityScope } from '../../../application/ports/ticket-list.reader.js';
 import { Ticket } from '../../../domain/ticket.js';
@@ -544,6 +545,35 @@ describe('MongoTicketListReader', () => {
 
   // ADR-0035 section 6: the customer's pages read through an index that starts with the two equalities and ends in the order of the page, so the planner reads the
   // customer's tickets in order and stops at the limit: never a scan and never a sort of what it found.
+  // ADR-0135 §6: a ticket stored before it has no `sla.firstResponseSuspended` and counts its first response, so the at-risk filter still lists it.
+  it('lists under the at-risk filter a ticket stored before ADR-0135, without the suspension of its first response, whose first-response notice was sent', async () => {
+    await reset();
+    const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+    const ticket = expectOk(
+      Ticket.open(
+        {
+          number: expectOk(TicketNumber.of('IBU', 1)),
+          productId: PRODUCT_A,
+          ownerTeamId: TEAM_1,
+          statusId: STATUS_NEW,
+          workflowVersion: 1,
+          source: 'API',
+          contactId: CONTACT,
+          contact: { displayName: 'Jane Doe', email: SECRET_EMAIL, companyId: null },
+          firstMessageId: ctx.nextId(),
+          firstMessageBody: 'Help',
+        },
+        ctx,
+      ),
+    );
+    ticket.startSlaClocks({ policyId: null, calendar: BusinessCalendar.defaultIn('UTC').unwrap(), pauseOnHold: false, measureFirstResponse: true, targets: { URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 }, HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 }, NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 }, LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 } } }, ctx);
+    expectOk(await repository.save(ticket));
+    await tickets.collection.updateOne({ _id: toBinary(ticket.id) }, { $unset: { 'sla.firstResponseSuspended': '' }, $set: { 'sla.noticesSent': ['FIRST_RESPONSE.AT_RISK'] } });
+    const scope: TicketVisibilityScope = { wholeProductIds: [PRODUCT_A], memberProductIds: [PRODUCT_A], teamIds: [] };
+    const rows = await reader.page({ scope, limit: 10, slaAtRiskAsOf: new Date(ticket.toSnapshot().createdAt.getTime() + 60 * 60_000) });
+    expect(rows.map((row) => row.id)).toEqual([ticket.id]);
+  });
+
   describe('my tickets: the query of the customer is answered by an index, in order, and reads what a customer may see', () => {
     const CONTACT_ID = '00000000-0000-7000-8000-0000000000c9';
     /** The criteria of a page without its size, for either kind of customer (a product's or a group's, ADR-0116 §9). */

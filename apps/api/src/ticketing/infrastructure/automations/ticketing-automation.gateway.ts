@@ -171,7 +171,8 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
       companyId: snapshot.contact.companyId,
       statusId: state.statusId,
       statusCategory: state.statusCategory,
-      sla: { FIRST_RESPONSE: sla?.firstResponse?.standing ?? null, RESOLUTION: sla?.resolution.standing ?? null },
+      // ADR-0135 §3: with an SLA view but no live first-response clock the key is absent (the ticket does not measure it); with no SLA at all it is `null` (ADR-0085)
+      sla: { ...(sla !== undefined && sla.firstResponse === null ? {} : { FIRST_RESPONSE: sla?.firstResponse?.standing ?? null }), RESOLUTION: sla?.resolution.standing ?? null },
       statusEnteredAt: snapshot.statusChangedAt,
       tagIds: [...snapshot.tagIds],
       companyTagIds,

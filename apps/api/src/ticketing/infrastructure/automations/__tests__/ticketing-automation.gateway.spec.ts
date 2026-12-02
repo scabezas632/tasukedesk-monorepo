@@ -167,18 +167,36 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
     });
   });
 
-  // ADR-0135 §4: a condition on the first-response SLA does not match a ticket without that clock (`null` has no standing), and the resolution is read as before.
+  // ADR-0135 §3, §4: a ticket that does not measure the first response carries no first-response key in its facts (a condition on it never holds, not even
+  // `IS_NOT`); a ticket with no SLA at all keeps `null` (no standing, ADR-0085); the resolution is read as before.
   it.each([
     ['without it', { firstResponse: null, firstResponseSuspended: false }],
     ['with it suspended', { firstResponse: undefined, firstResponseSuspended: true }],
     ['with both clocks', { firstResponse: undefined, firstResponseSuspended: false }],
-  ])('answers the first-response standing as null for a ticket %s, and the resolution standing as it is', async (name, mode) => {
+  ])('leaves the first-response standing out of the facts of a ticket %s, and answers the resolution standing as it is', async (name, mode) => {
     slaTerms.configure(PRODUCT, slaOn());
     const running = (minutes: number) => ({ targetMinutes: minutes, elapsedMinutes: 0, state: 'RUNNING' as const, since: clock.now(), dueAt: new Date(clock.now().getTime() + minutes * 60_000), breachedAt: null, metAt: null });
     ticketId = await store({ sla: { policyId: null, pausedForCustomerReply: false, firstResponse: mode.firstResponse === null ? null : running(60), resolution: running(480), noticesSent: [], suspended: false, firstResponseSuspended: mode.firstResponseSuspended } });
     const facts = (await gateway.factsOf(ticketId)).unwrap();
     expect(facts.sla.RESOLUTION, name).toBe('ON_TIME');
-    expect(facts.sla.FIRST_RESPONSE, name).toBe(name === 'with both clocks' ? 'ON_TIME' : null);
+    if (name === 'with both clocks') expect(facts.sla.FIRST_RESPONSE, name).toBe('ON_TIME');
+    else expect(facts.sla, name).not.toHaveProperty('FIRST_RESPONSE');
+  });
+
+  it('leaves the first-response standing out of the facts while the product now says it does not measure it, before the walk suspends the ticket clock', async () => {
+    slaTerms.configure(PRODUCT, slaOn({ measureFirstResponse: false }));
+    const running = (minutes: number) => ({ targetMinutes: minutes, elapsedMinutes: 0, state: 'RUNNING' as const, since: clock.now(), dueAt: new Date(clock.now().getTime() + minutes * 60_000), breachedAt: null, metAt: null });
+    ticketId = await store({ sla: { policyId: null, pausedForCustomerReply: false, firstResponse: running(60), resolution: running(480), noticesSent: [], suspended: false, firstResponseSuspended: false } });
+    const facts = (await gateway.factsOf(ticketId)).unwrap();
+    expect(facts.sla).not.toHaveProperty('FIRST_RESPONSE');
+    expect(facts.sla.RESOLUTION).toBe('ON_TIME');
+  });
+
+  it('keeps `null` for both clocks of a ticket with no SLA at all: the product has it off (ADR-0085)', async () => {
+    slaTerms.configure(PRODUCT, slaOn({ enabled: false, enabledAt: null }));
+    const running = (minutes: number) => ({ targetMinutes: minutes, elapsedMinutes: 0, state: 'RUNNING' as const, since: clock.now(), dueAt: new Date(clock.now().getTime() + minutes * 60_000), breachedAt: null, metAt: null });
+    ticketId = await store({ sla: { policyId: null, pausedForCustomerReply: false, firstResponse: running(60), resolution: running(480), noticesSent: [], suspended: false, firstResponseSuspended: false } });
+    expect((await gateway.factsOf(ticketId)).unwrap().sla).toEqual({ FIRST_RESPONSE: null, RESOLUTION: null });
   });
 
   // ADR-0118 §13: the conditions read the ticket's custom field values, typed, for the active fields of its product a condition may test.

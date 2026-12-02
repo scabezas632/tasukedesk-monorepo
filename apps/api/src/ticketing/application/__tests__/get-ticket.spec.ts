@@ -824,6 +824,15 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       expect(view.viewer === 'AGENT' && view.sla?.resolution).toMatchObject({ state: 'RUNNING', standing: 'ON_TIME' });
     });
 
+    it('shows `firstResponse: null` and the resolution alone while the product now says it does not measure it, before the walk suspends the ticket clock (ADR-0135 §5)', async () => {
+      const terms = new FakeSlaTermsDirectory();
+      terms.configure(PRODUCT, slaOn({ measureFirstResponse: false }));
+      await startClocksOf(tickets, ticketId, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
+      const view = expectOk(await readerWith(terms).execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      expect(view.viewer === 'AGENT' && view.sla?.firstResponse).toBeNull();
+      expect(view.viewer === 'AGENT' && view.sla?.resolution).toMatchObject({ state: 'RUNNING', standing: 'ON_TIME' });
+    });
+
     it('shows none to the customer, for a ticket without clocks, or while the product has its SLA off', async () => {
       const terms = new FakeSlaTermsDirectory();
       terms.configure(PRODUCT, slaOn());

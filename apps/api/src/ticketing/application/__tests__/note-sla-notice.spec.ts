@@ -102,6 +102,16 @@ describe('NoteSlaNotice (ADR-0058 §5)', () => {
     expect(await note.execute({ tenantId: TEST_TENANT_ID, ticketId, notice: { clock: 'RESOLUTION', kind: 'BREACHED' } })).toEqual({ outcome: 'SENT' });
   });
 
+  it('sends nothing for a first-response notice while the product now says it does not measure it, before the walk suspends the ticket clock, and keeps the resolution notices (ADR-0135 §4)', async () => {
+    terms.configure(PRODUCT, slaOn({ measureFirstResponse: false }));
+    clock.advance({ minutes: 600 });
+    expect(await note.execute({ tenantId: TEST_TENANT_ID, ticketId, notice: FIRST_AT_RISK })).toEqual({ outcome: 'NONE' });
+    expect(await note.execute({ tenantId: TEST_TENANT_ID, ticketId, notice: { clock: 'FIRST_RESPONSE', kind: 'BREACHED' } })).toEqual({ outcome: 'NONE' });
+    expect(tickets.outbox).toEqual([]);
+    clock.advance({ minutes: 1100 });
+    expect(await note.execute({ tenantId: TEST_TENANT_ID, ticketId, notice: { clock: 'RESOLUTION', kind: 'BREACHED' } })).toEqual({ outcome: 'SENT' });
+  });
+
   it('sends nothing while the product has its SLA off: there is no badge either (ADR-0058 §8)', async () => {
     terms.configure(PRODUCT, slaOn({ enabled: false, enabledAt: null }));
     clock.advance({ minutes: 600 });
