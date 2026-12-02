@@ -69,6 +69,10 @@ export const identityEventSchemas = {
   /** The key's lookup prefix is not secret. The secret, its hash and the label (free text) are never in an event. */
   'identity.api-key-created': z.strictObject({ apiKeyId: z.uuid(), productId: z.uuid(), scopes: z.array(apiKeyScope).min(1), prefix: z.string().regex(/^[0-9a-f]{16}$/) }),
   'identity.api-key-revoked': z.strictObject({ apiKeyId: z.uuid(), productId: z.uuid() }),
+  /** ADR-0131 §7: ids and the expiry only (`null`: none); the actor (the agent) rides on the envelope. Never the token, its hash or its name. */
+  'identity.personal-access-token-created': z.strictObject({ personalAccessTokenId: z.uuid(), agentId, expiresAt: z.iso.datetime().nullable() }),
+  /** ADR-0131 §7: the token and its owner; the actor (the agent, an administrator, or the one who deactivated the agent) rides on the envelope. */
+  'identity.personal-access-token-revoked': z.strictObject({ personalAccessTokenId: z.uuid(), agentId }),
   /**
    * The agent identity providers of an organization (ADR-0046 §11): created by its TENANT_ADMIN or, in single mode, from the installation's configuration (`managedBy`).
    * The id, the slug and facts only: never a URL, a secret or anything of a person.

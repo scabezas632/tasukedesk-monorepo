@@ -38,6 +38,7 @@ describe('ApiKeyGuard and the tenant of a key (ADR-0030 §3)', () => {
       tenantOfProduct: () => Promise.resolve(None),
       tenantOfGroup: () => Promise.resolve(None),
       tenantOfApiKey: (hash) => (directoryAsked.push(hash), Promise.resolve(known === false ? None : Some(OTHER_TENANT_ID))),
+      tenantOfPersonalAccessToken: () => Promise.resolve(None),
       statusOfTenant: () => Promise.resolve(Some(known === 'SUSPENDED' ? ('SUSPENDED' as const) : ('ACTIVE' as const))),
       tenantOfSessionToken: () => Promise.resolve(None),
     tenantOfSlug: () => Promise.resolve(None),

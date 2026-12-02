@@ -1,7 +1,6 @@
 import type { Model } from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { identityEventSchemas } from '@tasuke/contracts';
-import { z } from 'zod';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { testDirectory } from '../../../../../test/support/directory.js';
@@ -30,15 +29,6 @@ import { personalAccessTokenRepositoryContract } from './personal-access-token.r
 const SECRET_HASH = 'c'.repeat(64);
 const AGENT = '00000000-0000-7000-8000-00000000a901';
 
-/**
- * The payload contracts of the two events live in `@tasuke/contracts`; until they are added there (a later task of ADR-0131) the registry gets the same shape
- * from here, so this spec proves the events validate and carry no secret.
- */
-const personalAccessTokenEventSchemas: Record<string, z.ZodType> = {
-  'identity.personal-access-token-created': z.strictObject({ personalAccessTokenId: z.uuid(), agentId: z.uuid(), expiresAt: z.iso.datetime().nullable() }),
-  'identity.personal-access-token-revoked': z.strictObject({ personalAccessTokenId: z.uuid(), agentId: z.uuid() }),
-};
-
 describe('MongoPersonalAccessTokenRepository', () => {
   let db: TestDatabase;
   let tokens: Model<PersonalAccessTokenDoc>;
@@ -57,7 +47,7 @@ describe('MongoPersonalAccessTokenRepository', () => {
     outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
     await Promise.all([tokens.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
-    for (const [type, schema] of Object.entries({ ...personalAccessTokenEventSchemas, ...identityEventSchemas })) schemas.register(type, schema as z.ZodType); // the real contracts win once they exist
+    for (const [type, schema] of Object.entries(identityEventSchemas)) schemas.register(type, schema); // the real contracts
     repository = new MongoPersonalAccessTokenRepository(scoped(tokens), new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas)), built.directory);
   });
   afterAll(async () => {

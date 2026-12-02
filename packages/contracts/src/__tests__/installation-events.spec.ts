@@ -5,7 +5,7 @@ import {
 
 describe('installationEventSchemas (outbox payload contracts, ADR-0021, ADR-0070 §5)', () => {
   it('declares exactly the events the installation context records', () => {
-    expect(Object.keys(installationEventSchemas)).toEqual(['installation.integration-content-configured', 'installation.attachment-retention-configured', 'installation.mcp-clients-configured', 'installation.mcp-content-delegation-configured', 'installation.widget-appearance-configured']);
+    expect(Object.keys(installationEventSchemas)).toEqual(['installation.integration-content-configured', 'installation.attachment-retention-configured', 'installation.mcp-clients-configured', 'installation.mcp-content-delegation-configured', 'installation.personal-access-tokens-configured', 'installation.widget-appearance-configured']);
   });
 
   it('accepts the new value of the setting', () => {
@@ -118,5 +118,16 @@ describe('the widget appearance event (ADR-0107 §22)', () => {
   it('carries no option: only that the organization changed it', () => {
     expect(schema.safeParse({}).success).toBe(true);
     expect(schema.safeParse({ colors: { light: { accent: '#0f766e' } } }).success).toBe(false);
+  });
+});
+
+describe('the personal access tokens switch event (ADR-0131 §4)', () => {
+  const schema = installationEventSchemas['installation.personal-access-tokens-configured'];
+
+  it('carries the value as it is now, and nothing else', () => {
+    expect(schema.safeParse({ enabled: true }).success).toBe(true);
+    expect(schema.safeParse({ enabled: false }).success).toBe(true);
+    expect(schema.safeParse({}).success).toBe(false);
+    expect(schema.safeParse({ enabled: true, token: 'x' }).success).toBe(false);
   });
 });

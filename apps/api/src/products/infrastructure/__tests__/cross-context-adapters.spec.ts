@@ -242,6 +242,7 @@ describe('what the products context offers the rest of the system', () => {
         tenantOfProduct: () => Promise.resolve(Some(OTHER_TENANT_ID)),
         tenantOfGroup: () => Promise.resolve(Some(OTHER_TENANT_ID)),
         tenantOfApiKey: () => Promise.resolve(None),
+        tenantOfPersonalAccessToken: () => Promise.resolve(None),
         statusOfTenant: () => Promise.resolve(Some(status)),
         tenantOfSessionToken: () => Promise.resolve(None),
         tenantOfSlug: () => Promise.resolve(None),

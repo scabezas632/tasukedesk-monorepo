@@ -239,3 +239,18 @@ describe('the product role events carry VIEWER', () => {
     expect(identityEventSchemas['identity.product-role-granted'].safeParse({ agentId: AGENT, productId: PRODUCT, role: 'OWNER' }).success).toBe(false);
   });
 });
+
+describe('the personal access token events (ADR-0131 §7)', () => {
+  const id = '00000000-0000-7000-8000-000000000001';
+  const created = identityEventSchemas['identity.personal-access-token-created'];
+  const revoked = identityEventSchemas['identity.personal-access-token-revoked'];
+
+  it('carry ids and the expiry, and never a secret, a hash or a name', () => {
+    expect(created.safeParse({ personalAccessTokenId: id, agentId: id, expiresAt: '2026-09-01T00:00:00.000Z' }).success).toBe(true);
+    expect(created.safeParse({ personalAccessTokenId: id, agentId: id, expiresAt: null }).success).toBe(true);
+    expect(created.safeParse({ personalAccessTokenId: id, agentId: id }).success).toBe(false);
+    expect(created.safeParse({ personalAccessTokenId: id, agentId: id, expiresAt: null, name: 'script' }).success).toBe(false);
+    expect(revoked.safeParse({ personalAccessTokenId: id, agentId: id }).success).toBe(true);
+    expect(revoked.safeParse({ personalAccessTokenId: id, agentId: id, secretHash: 'x' }).success).toBe(false);
+  });
+});

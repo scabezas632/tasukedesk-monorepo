@@ -92,6 +92,7 @@ import {
 import { InvalidTenantDataError, TenantNotFoundError, TenantSlugTakenError } from '../../../tenancy/domain/tenant.errors.js';
 import type { DomainError } from '../../kernel/domain-error.js';
 import { ApiKeyNotFoundError, InsufficientScopeError, InvalidApiKeyDataError } from '../../../identity/domain/api-key.errors.js';
+import { InvalidPersonalAccessTokenDataError, PersonalAccessTokenLimitReachedError, PersonalAccessTokenNotAllowedError, PersonalAccessTokenNotFoundError, PersonalAccessTokensDisabledError } from '../../../identity/domain/personal-access-token.errors.js';
 import {
   ClientKeyInUseError,
   ClientKeyLimitReachedError,
@@ -409,6 +410,12 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [AuthenticationNotConfiguredError, 500, 'Authentication not configured'],
   [ApiKeyNotFoundError, 404, 'API key not found'],
   [InvalidApiKeyDataError, 422, 'Invalid API key data'],
+  // ADR-0131: personal access tokens. Switched off or at the limit are states the request conflicts with; a token cannot manage tokens.
+  [PersonalAccessTokenNotFoundError, 404, 'Personal access token not found'],
+  [InvalidPersonalAccessTokenDataError, 422, 'Invalid personal access token data'],
+  [PersonalAccessTokensDisabledError, 409, 'Personal access tokens disabled'],
+  [PersonalAccessTokenLimitReachedError, 409, 'Personal access token limit reached'],
+  [PersonalAccessTokenNotAllowedError, 403, 'Personal access token not allowed'],
   // The agent identity providers of an organization (ADR-0046).
   [InvalidIdentityProviderDataError, 422, 'Invalid identity provider data'],
   [IdentityProviderNotFoundError, 404, 'Identity provider not found'],

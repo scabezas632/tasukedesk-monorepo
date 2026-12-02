@@ -61,6 +61,7 @@ describe('AgentAuthGuard and the tenant of the request (ADR-0030 §3, Q5)', () =
       tenantOfProduct: () => Promise.resolve(None),
       tenantOfGroup: () => Promise.resolve(None),
       tenantOfApiKey: () => Promise.resolve(None),
+      tenantOfPersonalAccessToken: () => Promise.resolve(None),
       statusOfTenant: (tenantId) => (
         asked.push(tenantId), Promise.resolve(known.includes(tenantId) ? Some('ACTIVE' as const) : suspended.includes(tenantId) ? Some('SUSPENDED' as const) : None)
       ),
