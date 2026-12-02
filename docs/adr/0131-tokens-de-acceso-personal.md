@@ -1,7 +1,7 @@
 # ADR-0131: Tokens de acceso personal para la API
 
 - Estado: Aceptada (2026-12-02)
-- Implementación: Pendiente (en curso)
+- Implementación: Completa
 - Fecha: 2026-12-02
 - Modifica a: [ADR-0011](0011-autenticacion.md) (los agentes tienen una segunda credencial además del token de
   agente), [ADR-0017](0017-roles-y-permisos.md) (el administrador de la organización activa los tokens y ve y revoca
