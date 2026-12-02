@@ -110,6 +110,8 @@ import { AgentAuthGuard } from './infrastructure/http/agent-auth.guard.js';
 import { AgentsController } from './infrastructure/http/agents.controller.js';
 import { ProductAgentsController } from './infrastructure/http/product-agents.controller.js';
 import { ApiKeysController } from './infrastructure/http/api-keys.controller.js';
+import { PersonalAccessTokensController } from './infrastructure/http/personal-access-tokens.controller.js';
+import { PersonalAccessTokensOwnController } from './infrastructure/http/personal-access-tokens-own.controller.js';
 import { CallerGuard } from './infrastructure/http/caller.guard.js';
 import { MeController } from './infrastructure/http/me.controller.js';
 import { AgentAvatarsController } from './infrastructure/http/agent-avatars.controller.js';
@@ -157,7 +159,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, LinkAgentIdentity, Se
  */
 @Module({
   imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, TenancyModule, AgentStoreModule, ProductsModule, IntegrationSettingsModule, ProductErasureModule, ContactsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig), ConfigModule.forFeature(exchangeRateLimitConfig), ConfigModule.forFeature(agentSessionConfig), ConfigModule.forFeature(apiPublicUrlConfig), ConfigModule.forFeature(signInOptionsRateLimitConfig), ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(attachmentsConfig)],
-  controllers: [AuthController, AgentsController, AgentAvatarsController, ProductAgentsController, ApiKeysController, MeController, ProfileController, IdentityProvidersController, InstallationController],
+  controllers: [AuthController, AgentsController, AgentAvatarsController, ProductAgentsController, ApiKeysController, PersonalAccessTokensController, PersonalAccessTokensOwnController, MeController, ProfileController, IdentityProvidersController, InstallationController],
   providers: [
     { provide: AGENT_BY_IDENTITY_QUERY, useExisting: AGENT_REPOSITORY },
     { provide: TICKET_AGENT_DIRECTORY, useFactory: (agents: AgentRepository) => new TicketAgentDirectory(agents), inject: [AGENT_REPOSITORY] },

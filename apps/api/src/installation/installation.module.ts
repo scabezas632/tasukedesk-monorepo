@@ -38,6 +38,7 @@ import { SingleModeGuard } from './infrastructure/http/single-mode.guard.js';
 import { IntegrationSettingsModule } from './integration-settings.module.js';
 import { McpClientsController } from './infrastructure/http/mcp-clients.controller.js';
 import { McpContentDelegationController } from './infrastructure/http/mcp-content-delegation.controller.js';
+import { PersonalAccessTokensSettingController } from './infrastructure/http/personal-access-tokens-setting.controller.js';
 import { RetentionSettingsModule } from './retention-settings.module.js';
 import { WidgetAppearanceSettingsModule } from './widget-appearance-settings.module.js';
 import { ConfigureOrganizationWidgetAppearance, GetOrganizationWidgetAppearance } from './application/organization-widget-appearance.js';
@@ -78,7 +79,7 @@ const STATUS_READS_PER_MINUTE = 20;
  */
 @Module({
   imports: [SharedModule, MongoModule, EventingModule, IdentityModule, ProductsModule, EmailModule, IntegrationSettingsModule, RetentionSettingsModule, WidgetAppearanceSettingsModule, TicketingModule, ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(gmailConfig)],
-  controllers: [InstallationSettingsController, McpClientsController, McpContentDelegationController, OrganizationWidgetAppearanceController],
+  controllers: [InstallationSettingsController, McpClientsController, McpContentDelegationController, PersonalAccessTokensSettingController, OrganizationWidgetAppearanceController],
   providers: [
     SingleModeGuard,
     { provide: INSTALLATION_DIAGNOSIS, useFactory: (client: InstallationGmailClient): InstallationDiagnosis => new DoctorInstallationDiagnosis(process.env, () => client.current()), inject: [INSTALLATION_GMAIL_CLIENT] },
