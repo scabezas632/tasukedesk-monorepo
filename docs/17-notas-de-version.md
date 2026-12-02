@@ -12,12 +12,32 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
-## Sin publicar
+## 0.18.0 — 2026-12-02
 
-Lo que ya está en `main` y saldrá en la próxima versión. Al publicarla, esta sección toma su número y su fecha.
+Publicada desde la etiqueta `v0.18.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
+esta sección.
+
+Los agentes usan la API REST desde sus scripts con tokens de acceso personal, y «Asistentes de IA» suma ChatGPT, Cursor,
+Gemini y mcp-remote. Sin variables nuevas ni cambios en el chart; dos migraciones crean las colecciones de los tokens y
+la actualización progresiva (`rolling`) sirve. **Trae cambios que rompen** (ver más abajo).
 
 ### Qué trae
 
+- **Tokens de acceso personal** ([ADR-0131](adr/0131-tokens-de-acceso-personal.md)). Un agente usa la API REST desde un
+  script o una herramienta propia, en todos sus productos y con sus permisos:
+  - el administrador de la organización los activa en «Organización → Acceso → Tokens de acceso personal». Están
+    apagados por defecto y, apagados, ningún token autentica;
+  - cada agente crea, lista y revoca los suyos en «Mi perfil», hasta 10 activos, con vencimiento de 30, 90 o 365 días o
+    sin vencimiento (90 por defecto). El token (`tsp_…`) se muestra una sola vez y se guarda solo como hash;
+  - se envía en `Authorization: Bearer`. Actúa como el agente, con los productos y roles que tenga en cada llamada, pero
+    nunca con la administración de la organización. No sirve en el servidor MCP ni en la sesión del panel, y con él no
+    se crean otros tokens, no se autorizan IAs ni se vinculan cuentas;
+  - el administrador ve y revoca los tokens de todos los agentes, sin ver nunca un secreto. Desactivar a un agente
+    revoca sus tokens;
+  - rutas nuevas: `POST` y `GET /v1/me/personal-access-tokens`, `POST /v1/me/personal-access-tokens/:id/revocation`,
+    `GET /v1/personal-access-tokens`, `POST /v1/personal-access-tokens/:id/revocation` y
+    `GET` y `PUT /v1/personal-access-tokens-setting` ([Casos de uso](04-casos-de-uso.md),
+    [Autenticación](09-autenticacion.md)).
 - **ChatGPT, Cursor y Gemini como clientes MCP** ([ADR-0132](adr/0132-chatgpt-cursor-y-gemini-como-clientes-mcp.md)).
   «Asistentes de IA» suma tres clientes, cada uno apagado por defecto, con sus permisos de contenido y el aviso de su
   proveedor (OpenAI, Cursor y Google). Deshabilitar uno revoca las autorizaciones de sus agentes. Cada agente se conecta
@@ -40,8 +60,45 @@ Lo que ya está en `main` y saldrá en la próxima versión. Al publicarla, esta
     su propio cliente;
   - los tokens quedan en `~/.mcp-auth` de la máquina del agente; el agente los revoca en «IAs conectadas».
 
-Sin migraciones de datos y sin variables nuevas. Una réplica de la versión anterior no reconoce los clientes nuevos:
-habilitarlos después de que termine la actualización.
+### Cambios que rompen
+
+- **Clientes MCP:** `GET` y `PUT /v1/mcp-clients` (en `catalog[].client` y `clients[].client`) y
+  `GET /v1/me/mcp-grants` (en `items[].client`) pueden devolver los valores nuevos `chatgpt`, `cursor`, `gemini` y
+  `mcp-remote`. Una integración que valide `client` contra la lista cerrada de 0.17.0 tiene que aceptarlos.
+
+Lo nuevo es aditivo: las rutas de los tokens de acceso personal, sus códigos de error y los eventos
+`identity.personal-access-token-created`, `identity.personal-access-token-revoked` e
+`installation.personal-access-tokens-configured`.
+
+### Actualizar desde 0.17.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin variables nuevas ni cambios en el
+chart. Respaldar antes.
+
+- **Dos migraciones,** hacia adelante e idempotentes, que solo crean colecciones vacías y no tocan datos existentes:
+  - `2026-12-02-001-personal-access-tokens`, en cada base de organización: la colección `personal_access_tokens` con
+    sus índices;
+  - `2026-12-02-002-directory-personal-access-tokens`, en el directorio: la colección `personal_access_tokens`, con la
+    que la API resuelve la organización de un token.
+
+  Con `MIGRATIONS_AUTO_RUN=true` (lo predeterminado) la API las aplica al arrancar; con `false`, correr `migrate`
+  primero.
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API). Una réplica de 0.17.0 no conoce los tokens de
+  acceso personal ni los clientes MCP nuevos: activar los tokens y habilitar esos clientes recién cuando termine la
+  actualización.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.18.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). El widget no cambia en esta versión.
+- **Desde 0.16.2 o antes:** vale además lo de [«Actualizar desde 0.16.2»](#actualizar-desde-0162).
+- **Volver a 0.17.0:** por las migraciones, 0.17.0 se niega a arrancar (`MigrationDowngradeError`); lo indicado es
+  restaurar el respaldo. Con `MIGRATIONS_ALLOW_DOWNGRADE=true` arranca igual: no lee las colecciones nuevas, así que los
+  tokens de acceso personal dejan de autenticar.
+
+### Limitaciones conocidas (0.18.0)
+
+- Un token de acceso personal tiene todos los permisos del agente salvo la administración de la organización: no hay
+  tokens de solo lectura ni limitados a un producto.
+- Siguen las [limitaciones de 0.17.0](#limitaciones-conocidas-0170).
 
 ## 0.17.0 — 2026-12-01
 
