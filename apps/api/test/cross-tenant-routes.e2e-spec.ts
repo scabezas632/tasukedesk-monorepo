@@ -60,6 +60,9 @@ const B_NOTICE_ID = '019a0000-0000-7000-8000-00000000b0b1';
 const B_ACCOUNT_NOTICE_ID = '019a0000-0000-7000-8000-00000000b0b3';
 /** An MCP grant of B (ADR-0103 §7) stored with the attacker's agent id: «IAs conectadas» of A must neither list nor revoke it. */
 const B_MCP_GRANT_ID = '019a0000-0000-7000-8000-00000000b0b5';
+/** A personal access token of B (ADR-0131) stored with the attacker's agent id: A's lists must not show it and A's administrators cannot revoke it. */
+const B_PERSONAL_ACCESS_TOKEN_ID = '019a0000-0000-7000-8000-00000000b0b6';
+const B_PERSONAL_ACCESS_TOKEN_NAME = 'canary-b-personal-token';
 /** A resource of A pointed at something of B in the body: from A's side that id names nothing, so the request is not valid (the problem names the field). */
 const UNKNOWN_REFERENCE = 422;
 /** A list of tickets with nothing in it. */
@@ -623,6 +626,15 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'PUT /v1/products/{productId}/mcp-content': (_, b) => [
     probe('attacker', 'PUT', `/v1/products/${b.productId}/mcp-content`, NOT_FOUND, { conversation: true, internalNotes: true, escalationDialogue: true, ticketData: true }),
   ],
+  // ADR-0131: the personal access tokens of B are not there for A, even one stored with the attacker's agent id; A's switch is its own (the probe turns it off, so the
+  // answers never depend on the order of the routes: creating is refused with 409 while it is off).
+  'GET /v1/me/personal-access-tokens': () => [answering(probe('attacker', 'GET', '/v1/me/personal-access-tokens', 200), { enabled: false, items: [], nextCursor: null })],
+  'POST /v1/me/personal-access-tokens': () => [probe('attacker', 'POST', '/v1/me/personal-access-tokens', 409, { name: 'Hijack' })],
+  'POST /v1/me/personal-access-tokens/{id}/revocation': () => [probe('attacker', 'POST', `/v1/me/personal-access-tokens/${B_PERSONAL_ACCESS_TOKEN_ID}/revocation`, NOT_FOUND)],
+  'GET /v1/personal-access-tokens': () => [probe('attacker', 'GET', '/v1/personal-access-tokens', 200)],
+  'POST /v1/personal-access-tokens/{id}/revocation': () => [probe('attacker', 'POST', `/v1/personal-access-tokens/${B_PERSONAL_ACCESS_TOKEN_ID}/revocation`, NOT_FOUND)],
+  'GET /v1/personal-access-tokens-setting': () => [probe('attacker', 'GET', '/v1/personal-access-tokens-setting', 200)],
+  'PUT /v1/personal-access-tokens-setting': () => [probe('attacker', 'PUT', '/v1/personal-access-tokens-setting', 200, { enabled: false })],
   'GET /v1/mcp-content-delegation': () => [probe('attacker', 'GET', '/v1/mcp-content-delegation', 200)],
   'PUT /v1/mcp-content-delegation': () => [probe('attacker', 'PUT', '/v1/mcp-content-delegation', 200, { productAdminsMayConfigure: true })],
   'POST /v1/tickets': (a, b) => [
@@ -1010,6 +1022,19 @@ describe.each<[string, WorldLocation]>([
       revokedAt: null,
       revokedReason: null,
     } as never);
+    await world.dataOf('b').collection('personal_access_tokens').insertOne({
+      _id: toBinary(B_PERSONAL_ACCESS_TOKEN_ID),
+      version: 1,
+      tenantId: toBinary(b.tenantId),
+      agentId: toBinary(a.bossId),
+      name: B_PERSONAL_ACCESS_TOKEN_NAME,
+      prefix: 'b'.repeat(16),
+      secretHash: 'b'.repeat(64),
+      createdAt: new Date(),
+      expiresAt: null,
+      lastUsedAt: null,
+      revokedAt: null,
+    } as never);
     // The tombstone of a deleted rule of B (ADR-0085 §5), forged under A's product id: A's labels must never name it.
     await world.dataOf('b').collection('automation_rule_tombstones').insertOne({
       _id: toBinary(B_TOMBSTONE_ID),
@@ -1132,6 +1157,18 @@ describe.each<[string, WorldLocation]>([
     expect((await a.http.get('/v1/me/mcp-grants').set(attacker).expect(200)).body).toEqual({ items: [] });
     await a.http.delete(`/v1/me/mcp-grants/${B_MCP_GRANT_ID}`).set(attacker).expect(404);
     const stored = await world.dataOf('b').collection('mcp_grants').findOne({ _id: toBinary(B_MCP_GRANT_ID) });
+    expect(stored?.['revokedAt']).toBeNull();
+  });
+
+  it('never lists or revokes a personal access token of B, even one stored with the attacker as its agent', async () => {
+    const { a } = world;
+    expect(JSON.stringify((await a.http.get('/v1/me/personal-access-tokens').set(attacker).expect(200)).body)).not.toContain(B_PERSONAL_ACCESS_TOKEN_NAME);
+    const all = (await a.http.get('/v1/personal-access-tokens').set(attacker).expect(200)).body as { items: Array<{ id: string }> };
+    expect(all.items.map((item) => item.id)).not.toContain(B_PERSONAL_ACCESS_TOKEN_ID);
+    expect(JSON.stringify(all)).not.toContain(B_PERSONAL_ACCESS_TOKEN_NAME);
+    await a.http.post(`/v1/me/personal-access-tokens/${B_PERSONAL_ACCESS_TOKEN_ID}/revocation`).set(attacker).expect(404);
+    await a.http.post(`/v1/personal-access-tokens/${B_PERSONAL_ACCESS_TOKEN_ID}/revocation`).set(attacker).expect(404);
+    const stored = await world.dataOf('b').collection('personal_access_tokens').findOne({ _id: toBinary(B_PERSONAL_ACCESS_TOKEN_ID) });
     expect(stored?.['revokedAt']).toBeNull();
   });
 

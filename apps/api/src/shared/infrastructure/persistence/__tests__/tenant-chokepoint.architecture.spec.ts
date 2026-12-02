@@ -251,6 +251,16 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: [],
     reason: 'Gives every status catalog the INFORMATION_REQUESTED status (ADR-0125 section 5), each catalog by its own id at its own version, and schedules the post-rollout step once per organization of the location, keyed by its tenant.',
   },
+  {
+    file: 'shared/infrastructure/migrations/scripts/2026-12-02-001-personal-access-tokens.ts',
+    classes: [],
+    reason: 'Creates the personal_access_tokens collection and its tenant-led indexes (ADR-0131 section 2) in every organization location; it changes no stored document.',
+  },
+  {
+    file: 'shared/infrastructure/migrations/scripts/2026-12-02-002-directory-personal-access-tokens.ts',
+    classes: [],
+    reason: 'Creates the personal access token collection of the global directory (ADR-0131 section 2) before the first token is written in a transaction; it changes no stored document.',
+  },
   // The install diagnosis (`doctor` role, docs/14) runs outside any tenant, on whole databases, and writes nothing but its own probes, which it deletes.
   {
     file: 'doctor/mongo-doctor-database.ts',

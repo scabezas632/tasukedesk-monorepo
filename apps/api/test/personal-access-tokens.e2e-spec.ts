@@ -157,8 +157,10 @@ describe('personal access tokens through the app: /v1/me/personal-access-tokens 
       expect(await w.count('personal_access_tokens')).toBe(1);
     });
 
-    it('is refused with 403 to a service API key', async () => {
-      expect((await w.as(w.http.post('/v1/me/personal-access-tokens'), w.service(w.serviceKeyA)).send({ name: 'ci' })).status).toBeGreaterThanOrEqual(401);
+    it('answers 401 AUTHENTICATION_FAILED to a service API key: it travels in X-API-Key, which the agent guard does not read', async () => {
+      const refused = await w.as(w.http.post('/v1/me/personal-access-tokens'), w.service(w.serviceKeyA)).send({ name: 'ci' });
+      expect(refused.status).toBe(401);
+      expect(w.problem(refused)).toMatchObject({ status: 401, code: 'AUTHENTICATION_FAILED' });
       expect(await w.count('personal_access_tokens')).toBe(0);
     });
   });
