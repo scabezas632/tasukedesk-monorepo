@@ -9,6 +9,7 @@ import {
   getTicketConversationToolArgumentsSchema,
   getTicketConversationToolResultSchema,
   getTicketToolArgumentsSchema,
+  mcpConsentSchema,
   getTicketToolResultSchema,
   listMyEscalationsToolArgumentsSchema,
   listMyEscalationsToolResultSchema,
@@ -54,25 +55,32 @@ import {
 
 describe('the MCP clients setting (ADR-0103 §6)', () => {
   it('knows Slackbot, Claude and the clients of ADR-0132, in this order', () => {
-    expect(MCP_CLIENT_IDS).toEqual(['slackbot', 'claude', 'chatgpt', 'cursor', 'gemini']);
+    expect(MCP_CLIENT_IDS).toEqual(['slackbot', 'claude', 'chatgpt', 'cursor', 'gemini', 'mcp-remote']);
   });
 
   it('has OAuth clients: every client but Slackbot, which has no grant (ADR-0132 §1)', () => {
-    expect(MCP_OAUTH_CLIENT_IDS).toEqual(['claude', 'chatgpt', 'cursor', 'gemini']);
+    expect(MCP_OAUTH_CLIENT_IDS).toEqual(['claude', 'chatgpt', 'cursor', 'gemini', 'mcp-remote']);
     expect(mcpOAuthClientIdSchema.safeParse('chatgpt').success).toBe(true);
     expect(mcpOAuthClientIdSchema.safeParse('slackbot').success).toBe(false);
     expect(mcpOAuthClientIdSchema.safeParse('bard').success).toBe(false);
   });
 
   it('ADR-0132 §3: the pre-registered client ids are the public ones, of OAuth clients, and the catalog entry may carry one', () => {
-    expect(MCP_PRE_REGISTERED_CLIENT_IDS).toEqual({ cursor: 'tasuke-cursor', gemini: 'tasuke-gemini-cli' });
+    expect(MCP_PRE_REGISTERED_CLIENT_IDS).toEqual({ cursor: 'tasuke-cursor', gemini: 'tasuke-gemini-cli', 'mcp-remote': 'tasuke-mcp-remote' });
     for (const client of Object.keys(MCP_PRE_REGISTERED_CLIENT_IDS)) expect(mcpOAuthClientIdSchema.safeParse(client).success).toBe(true);
     const standing = { client: 'cursor', enabled: true, available: true, unavailableReason: null };
     expect(mcpClientStandingSchema.parse({ ...standing, preRegisteredClientId: 'tasuke-cursor' })).toEqual({ ...standing, preRegisteredClientId: 'tasuke-cursor' });
     expect(mcpClientStandingSchema.parse(standing)).toEqual(standing);
   });
 
-  it.each(['claude', 'chatgpt', 'cursor', 'gemini'])('names %s in a grant of «IAs conectadas» and in the grant events, never slackbot', (client) => {
+  it('ADR-0133 §1: the consent names the OAuth client\'s mcpClient (optional, additive), and refuses a client that is not one', () => {
+    const consent = { status: 'AWAITING_CONSENT', clientName: 'mcp-remote', redirectHost: '127.0.0.1:3335', organizationName: 'Acme', agentName: null, scopes: ['mcp:tickets'], expiresAt: '2026-12-02T10:00:00.000Z' };
+    expect(mcpConsentSchema.parse({ ...consent, client: 'mcp-remote' }).client).toBe('mcp-remote');
+    expect(mcpConsentSchema.parse(consent).client).toBeUndefined();
+    expect(mcpConsentSchema.safeParse({ ...consent, client: 'slackbot' }).success).toBe(false);
+  });
+
+  it.each(['claude', 'chatgpt', 'cursor', 'gemini', 'mcp-remote'])('names %s in a grant of «IAs conectadas» and in the grant events, never slackbot', (client) => {
     const row = { id: '00000000-0000-7000-8000-0000000000a1', client, clientName: 'X', connectedAt: '2026-12-02T10:00:00.000Z', lastActiveAt: null };
     expect(ownMcpGrantSchema.safeParse(row).success).toBe(true);
     expect(ownMcpGrantSchema.safeParse({ ...row, client: 'slackbot' }).success).toBe(false);

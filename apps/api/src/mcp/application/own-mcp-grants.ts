@@ -15,7 +15,7 @@ import type { McpOAuthClientId } from '../domain/mcp-oauth-clients.js';
 export interface OwnMcpGrant {
   readonly grantId: string;
   readonly client: McpOAuthClientId;
-  /** The `client_name` of the closed list's entry (Claude, Claude Code, ChatGPT, Antigravity, Cursor, Gemini CLI); plan B's pre-registered id is the Claude web entry. */
+  /** The `client_name` of the closed list's entry (Claude, Claude Code, ChatGPT, Antigravity, Cursor, Gemini CLI, mcp-remote); plan B's pre-registered id is the Claude web entry. */
   readonly clientName: string;
   readonly connectedAt: Date;
   /** The client's last refresh (it renews its 15-minute access token only while it is used); `null` before the first one. */
@@ -26,7 +26,7 @@ export interface OwnMcpGrant {
  * The name of a grant's client entry. Plan B's pre-registered id (ADR-0103 §5) is no entry of the list: it is the Claude web entry, so a Claude grant under an
  * unlisted id is «Claude». A grant of another client under an unlisted id (an entry removed from the list later) is named for its `mcpClient`, never «Claude».
  */
-const CLIENT_NAMES: Readonly<Record<McpOAuthClientId, string>> = { claude: 'Claude', chatgpt: 'ChatGPT', cursor: 'Cursor', gemini: 'Gemini' };
+const CLIENT_NAMES: Readonly<Record<McpOAuthClientId, string>> = { claude: 'Claude', chatgpt: 'ChatGPT', cursor: 'Cursor', gemini: 'Gemini', 'mcp-remote': 'mcp-remote' };
 const nameOf = (clientId: string, mcpClient: McpOAuthClientId): string => MCP_OAUTH_CLIENTS.find((entry) => entry.clientId === clientId)?.clientName ?? CLIENT_NAMES[mcpClient];
 
 /**

@@ -1,6 +1,6 @@
 import { MCP_OAUTH_SCOPES } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
-import { CHATGPT_CLIENT_ID, CLAUDE_CODE_CLIENT_ID, CLAUDE_WEB_CLIENT_ID, CURSOR_CIMD_CLIENT_ID, CURSOR_CLIENT_ID, GEMINI_CLI_CLIENT_ID, ANTIGRAVITY_CLIENT_ID, MCP_OAUTH_CLIENTS, MCP_SCOPES, mcpOAuthClientOf, redirectAllowed, scopesWithin } from '../mcp-oauth-clients.js';
+import { CHATGPT_CLIENT_ID, CLAUDE_CODE_CLIENT_ID, CLAUDE_WEB_CLIENT_ID, CURSOR_CIMD_CLIENT_ID, CURSOR_CLIENT_ID, GEMINI_CLI_CLIENT_ID, ANTIGRAVITY_CLIENT_ID, MCP_REMOTE_CLIENT_ID, MCP_OAUTH_CLIENTS, MCP_SCOPES, mcpOAuthClientOf, redirectAllowed, scopesWithin } from '../mcp-oauth-clients.js';
 
 describe('the closed list of MCP OAuth clients (ADR-0103 §5)', () => {
   it('knows Claude web/Desktop and Claude Code, both under the claude entry of mcpClients', () => {
@@ -15,12 +15,13 @@ describe('the closed list of MCP OAuth clients (ADR-0103 §5)', () => {
     [CURSOR_CIMD_CLIENT_ID, 'https://cursor.com/oauth/mcp-client.json', 'cursor', 'Cursor'],
     [CURSOR_CLIENT_ID, 'tasuke-cursor', 'cursor', 'Cursor'],
     [GEMINI_CLI_CLIENT_ID, 'tasuke-gemini-cli', 'gemini', 'Gemini CLI'],
+    [MCP_REMOTE_CLIENT_ID, 'tasuke-mcp-remote', 'mcp-remote', 'mcp-remote'],
   ])('ADR-0132 §2: %s is the entry of %s (%s) under mcpClients, shown as %s', (constant, id, mcpClient, name) => {
     expect(constant).toBe(id);
     expect([mcpOAuthClientOf(id)?.mcpClient, mcpOAuthClientOf(id)?.clientName]).toEqual([mcpClient, name]);
   });
 
-  it('lists exactly seven entries: the two of Claude and the five of ADR-0132 §2, never more', () => {
+  it('lists exactly eight entries: the two of Claude, the five of ADR-0132 §2 and mcp-remote (ADR-0133 §2), never more', () => {
     expect(MCP_OAUTH_CLIENTS.map((entry) => entry.clientId)).toEqual([
       CLAUDE_WEB_CLIENT_ID,
       CLAUDE_CODE_CLIENT_ID,
@@ -29,6 +30,7 @@ describe('the closed list of MCP OAuth clients (ADR-0103 §5)', () => {
       CURSOR_CIMD_CLIENT_ID,
       CURSOR_CLIENT_ID,
       GEMINI_CLI_CLIENT_ID,
+      MCP_REMOTE_CLIENT_ID,
     ]);
   });
 
@@ -136,6 +138,14 @@ describe('the closed list of MCP OAuth clients (ADR-0103 §5)', () => {
       expect(redirectAllowed(gemini, uri)).toBe(false);
   });
 
+  it('mcp-remote (ADR-0133 §2): pre-registered, its own mcpClient, loopback on any port only on /oauth/callback, no HTTPS redirect', () => {
+    const remote = entryOf(MCP_REMOTE_CLIENT_ID);
+    expect([remote.mcpClient, remote.clientName, remote.redirectUris, remote.loopbackPaths]).toEqual(['mcp-remote', 'mcp-remote', [], ['/oauth/callback']]);
+    for (const uri of ['http://localhost/oauth/callback', 'http://localhost:3335/oauth/callback', 'http://127.0.0.1:49150/oauth/callback']) expect(redirectAllowed(remote, uri)).toBe(true);
+    for (const uri of ['http://localhost:3335/callback', 'http://localhost:3335/oauth/callback/', 'http://localhost:3335/oauth/callback?x=1', 'https://localhost:3335/oauth/callback', 'http://user@localhost:3335/oauth/callback', 'https://claude.ai/api/mcp/auth_callback'])
+      expect(redirectAllowed(remote, uri)).toBe(false);
+  });
+
   // Regression pins from an independent verification of `redirectAllowed` and `mcpOAuthClientOf` (ADR-0132 §2, §3, §5): they passed when written.
   it.each([
     [CHATGPT_CLIENT_ID, 'https://CHATGPT.com/connector_platform_oauth_redirect'],
@@ -214,18 +224,18 @@ describe('the closed list of MCP OAuth clients (ADR-0103 §5)', () => {
     for (const port of [0, 1, 65535, 54321]) expect(redirectAllowed(entryOf(GEMINI_CLI_CLIENT_ID), `http://127.0.0.1:${port}/oauth/callback`)).toBe(true);
   });
 
-  it.each(['Tasuke-Cursor', 'tasuke-cursor ', 'tasuke-gemini', 'gemini', 'claude', 'https://www.cursor.com/mcp-client.json', 'https://chatgpt.com/oauth/abc/client.json'])('near-miss client id %j is unknown, even with plan B configured', (clientId) => {
+  it.each(['Tasuke-Cursor', 'tasuke-cursor ', 'tasuke-gemini', 'Tasuke-Mcp-Remote', 'tasuke-mcp-remote ', 'tasuke-mcp', 'mcp-remote', 'gemini', 'claude', 'https://www.cursor.com/mcp-client.json', 'https://chatgpt.com/oauth/abc/client.json'])('near-miss client id %j is unknown, even with plan B configured', (clientId) => {
     expect(mcpOAuthClientOf(clientId, 'tasuke-claude')).toBeUndefined();
   });
 
   it('only the loopback entries of Claude Code, Cursor and Gemini CLI have loopback paths; every other entry is exact HTTPS', () => {
-    expect(MCP_OAUTH_CLIENTS.filter((entry) => entry.loopbackPaths.length > 0).map((entry) => entry.clientId)).toEqual([CLAUDE_CODE_CLIENT_ID, CURSOR_CIMD_CLIENT_ID, CURSOR_CLIENT_ID, GEMINI_CLI_CLIENT_ID]);
+    expect(MCP_OAUTH_CLIENTS.filter((entry) => entry.loopbackPaths.length > 0).map((entry) => entry.clientId)).toEqual([CLAUDE_CODE_CLIENT_ID, CURSOR_CIMD_CLIENT_ID, CURSOR_CLIENT_ID, GEMINI_CLI_CLIENT_ID, MCP_REMOTE_CLIENT_ID]);
     expect(MCP_OAUTH_CLIENTS.filter((entry) => entry.loopbackPaths.length === 0).every((entry) => entry.redirectUris.length > 0 && entry.redirectUris.every((uri) => uri.startsWith('https://')))).toBe(true);
   });
 
   it('a pre-registered id carries no HTTPS redirect, and the OAuth clients are the mcpClients but Slackbot', () => {
-    expect(new Set(MCP_OAUTH_CLIENTS.map((entry) => entry.mcpClient))).toEqual(new Set(['claude', 'chatgpt', 'gemini', 'cursor']));
-    for (const id of [CURSOR_CLIENT_ID, GEMINI_CLI_CLIENT_ID]) expect(entryOf(id).redirectUris).toEqual([]);
+    expect(new Set(MCP_OAUTH_CLIENTS.map((entry) => entry.mcpClient))).toEqual(new Set(['claude', 'chatgpt', 'gemini', 'cursor', 'mcp-remote']));
+    for (const id of [CURSOR_CLIENT_ID, GEMINI_CLI_CLIENT_ID, MCP_REMOTE_CLIENT_ID]) expect(entryOf(id).redirectUris).toEqual([]);
   });
 
   it.each([

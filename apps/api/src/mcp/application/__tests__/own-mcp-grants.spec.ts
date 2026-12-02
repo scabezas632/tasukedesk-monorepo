@@ -10,7 +10,7 @@ import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err } from '../../../shared/kernel/result.js';
 import { McpGrant } from '../../domain/mcp-grant.js';
 import { InvalidMcpGrantDataError, McpGrantNotFoundError } from '../../domain/mcp-grant.errors.js';
-import { ANTIGRAVITY_CLIENT_ID, CHATGPT_CLIENT_ID, CLAUDE_CODE_CLIENT_ID, CLAUDE_WEB_CLIENT_ID, CURSOR_CIMD_CLIENT_ID, CURSOR_CLIENT_ID, GEMINI_CLI_CLIENT_ID } from '../../domain/mcp-oauth-clients.js';
+import { ANTIGRAVITY_CLIENT_ID, CHATGPT_CLIENT_ID, CLAUDE_CODE_CLIENT_ID, CLAUDE_WEB_CLIENT_ID, CURSOR_CIMD_CLIENT_ID, CURSOR_CLIENT_ID, GEMINI_CLI_CLIENT_ID, MCP_REMOTE_CLIENT_ID } from '../../domain/mcp-oauth-clients.js';
 import type { McpOAuthClientId } from '../../domain/mcp-oauth-clients.js';
 import { ListOwnMcpGrants, RevokeOwnMcpGrant } from '../own-mcp-grants.js';
 
@@ -59,6 +59,7 @@ describe('ListOwnMcpGrants and RevokeOwnMcpGrant', () => {
     [CURSOR_CIMD_CLIENT_ID, 'cursor', 'Cursor'],
     [CURSOR_CLIENT_ID, 'cursor', 'Cursor'],
     [GEMINI_CLI_CLIENT_ID, 'gemini', 'Gemini CLI'],
+    [MCP_REMOTE_CLIENT_ID, 'mcp-remote', 'mcp-remote'],
   ] as const)('ADR-0132: names a grant of %s as %s with its client, never Claude', async (clientId, client, clientName) => {
     const grant = await issue(ADA, clientId, 1, client);
     const list = expectOk(await new ListOwnMcpGrants(grants, clock).execute({ actor: actorOf(ADA) }));

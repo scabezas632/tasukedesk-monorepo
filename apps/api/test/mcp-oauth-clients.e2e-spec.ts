@@ -3,7 +3,7 @@ import { ownMcpGrantsSchema } from '@tasuke/contracts';
 import type { Connection } from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ANTIGRAVITY_CLIENT_ID, CHATGPT_CLIENT_ID, CURSOR_CLIENT_ID, GEMINI_CLI_CLIENT_ID } from '../src/mcp/domain/mcp-oauth-clients.js';
+import { ANTIGRAVITY_CLIENT_ID, CHATGPT_CLIENT_ID, CLAUDE_WEB_CLIENT_ID, CURSOR_CLIENT_ID, GEMINI_CLI_CLIENT_ID, MCP_REMOTE_CLIENT_ID } from '../src/mcp/domain/mcp-oauth-clients.js';
 import type { InProcessEventDispatcher } from '../src/shared/infrastructure/messaging/in-process-event-dispatcher.js';
 import { EVENT_DISPATCHER } from '../src/shared/infrastructure/messaging/messaging.tokens.js';
 import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
@@ -22,6 +22,8 @@ const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs
 const CHATGPT: McpOAuthTestClient = { clientId: CHATGPT_CLIENT_ID, redirectUri: 'https://chatgpt.com/connector_platform_oauth_redirect' };
 /** ADR-0132 §2, §3: Gemini CLI by its pre-registered public client id, with a loopback redirect on any port. */
 const GEMINI_CLI: McpOAuthTestClient = { clientId: GEMINI_CLI_CLIENT_ID, redirectUri: 'http://127.0.0.1:51789/oauth/callback' };
+/** ADR-0133 §2: the mcp-remote bridge by its pre-registered public client id; it derives its loopback port from the server URL, and its path is `/oauth/callback`. */
+const MCP_REMOTE: McpOAuthTestClient = { clientId: MCP_REMOTE_CLIENT_ID, redirectUri: 'http://127.0.0.1:3335/oauth/callback' };
 const CURSOR: McpOAuthTestClient = { clientId: CURSOR_CLIENT_ID, redirectUri: 'http://localhost:8787/callback' };
 const ANTIGRAVITY: McpOAuthTestClient = { clientId: ANTIGRAVITY_CLIENT_ID, redirectUri: 'https://antigravity.google/oauth-callback' };
 
@@ -29,7 +31,7 @@ const bearer = (token: string): Record<string, string> => ({ Authorization: `Bea
 const ping = { jsonrpc: '2.0', id: 1, method: 'ping' };
 
 /** ADR-0132 end to end: the new OAuth clients authorize, hold grants, show their name in «IAs conectadas» and are cut when the organization disables them. */
-describe('the OAuth clients of ADR-0132: ChatGPT, Antigravity, Cursor and Gemini CLI', () => {
+describe('the OAuth clients of ADR-0132 and ADR-0133: ChatGPT, Antigravity, Cursor, Gemini CLI and mcp-remote', () => {
   let testApp: TestApp;
   let http: ReturnType<typeof request>;
   let flow: McpOAuthFlow;
@@ -54,7 +56,7 @@ describe('the OAuth clients of ADR-0132: ChatGPT, Antigravity, Cursor and Gemini
   });
   beforeEach(async () => {
     clock.advance({ seconds: 3_600 });
-    world = await flow.reset(['claude', 'chatgpt', 'cursor', 'gemini']);
+    world = await flow.reset(['claude', 'chatgpt', 'cursor', 'gemini', 'mcp-remote']);
   });
 
   const connection = (): Connection => testApp.get<Connection>(MONGO_CONNECTION);
@@ -87,15 +89,46 @@ describe('the OAuth clients of ADR-0132: ChatGPT, Antigravity, Cursor and Gemini
     expect(await connection().collection('mcp_grants').find({}).toArray()).toMatchObject([{ mcpClient: 'gemini', clientId: GEMINI_CLI_CLIENT_ID }]);
   });
 
+  it('mcp-remote (pre-registered id): authorize, consent and token through a loopback redirect, its grant is its own (not Claude\'s), and the next call to /v1/mcp is served', async () => {
+    const claude = await flow.tokens('mcp:tickets');
+    const tokens = await flow.tokens('mcp:tickets', MCP_REMOTE);
+
+    await http.post('/v1/mcp').set(bearer(tokens.access_token)).send(ping).expect(200);
+    await http.post('/v1/mcp').set(bearer(claude.access_token)).send(ping).expect(200);
+    expect((await flow.refresh(tokens.refresh_token, MCP_REMOTE)).status).toBe(200);
+    expect(await connection().collection('mcp_grants').find({}).sort({ mcpClient: 1 }).toArray()).toMatchObject([
+      { mcpClient: 'claude', clientId: CLAUDE_WEB_CLIENT_ID, revokedAt: null },
+      { mcpClient: 'mcp-remote', clientId: MCP_REMOTE_CLIENT_ID },
+    ]);
+  });
+
+  it('refuses mcp-remote on the callback path of Claude Code and on an HTTPS redirect', async () => {
+    for (const redirect_uri of ['http://127.0.0.1:3335/callback', 'https://127.0.0.1:3335/oauth/callback']) {
+      const started = await http.get('/v1/oauth/authorize').query({
+        response_type: 'code',
+        client_id: MCP_REMOTE.clientId,
+        redirect_uri,
+        code_challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
+        code_challenge_method: 'S256',
+        resource: `${ORIGIN}/v1/mcp`,
+        scope: 'mcp:tickets',
+        state: 's',
+      });
+      expect(started.headers['location'] ?? '').toContain('/oauth/error');
+    }
+  });
+
   it('«IAs conectadas» names each client for what it is, never as Claude', async () => {
     await flow.tokens('mcp:tickets', CHATGPT);
     await flow.tokens('mcp:tickets', GEMINI_CLI);
     await flow.tokens('mcp:tickets', CURSOR);
+    await flow.tokens('mcp:tickets', MCP_REMOTE);
 
     expect((await list()).map(({ client, clientName }) => [client, clientName]).sort()).toEqual([
       ['chatgpt', 'ChatGPT'],
       ['cursor', 'Cursor'],
       ['gemini', 'Gemini CLI'],
+      ['mcp-remote', 'mcp-remote'],
     ]);
   });
 
@@ -139,12 +172,13 @@ describe('the OAuth clients of ADR-0132: ChatGPT, Antigravity, Cursor and Gemini
     ['ChatGPT (CIMD)', 'chatgpt', CHATGPT],
     ['Cursor (pre-registered id, loopback /callback)', 'cursor', CURSOR],
     ['Gemini CLI (pre-registered id, loopback /oauth/callback)', 'gemini', GEMINI_CLI],
+    ['mcp-remote (pre-registered id, loopback /oauth/callback)', 'mcp-remote', MCP_REMOTE],
   ] as const)('disabling %s revokes its grant and cuts the next call to /v1/mcp; the grant of Claude, still enabled, stays', async (_, mcpClient, client) => {
     const disabled = await flow.tokens('mcp:tickets', client);
     const claude = await flow.tokens('mcp:tickets');
     await http.post('/v1/mcp').set(bearer(disabled.access_token)).send(ping).expect(200);
 
-    const others = ['claude', 'chatgpt', 'cursor', 'gemini'].filter((entry) => entry !== mcpClient).map((entry) => ({ client: entry }));
+    const others = ['claude', 'chatgpt', 'cursor', 'gemini', 'mcp-remote'].filter((entry) => entry !== mcpClient).map((entry) => ({ client: entry }));
     await http.put('/v1/mcp-clients').set(world.admin).send({ clients: others }).expect(200);
     await settle();
 

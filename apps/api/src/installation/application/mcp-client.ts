@@ -4,9 +4,9 @@ import type { McpContentFlags } from '../../shared/kernel/mcp-content.js';
 
 /**
  * ADR-0103 §6: the MCP clients an organization can enable. Mirrors `MCP_CLIENT_IDS` of `@tasuke/contracts` (a test fails when they diverge): adding a client is
- * one more entry in both. `claude` covers Claude web, Desktop and Claude Code (ADR-0103 §5, the closed list of its OAuth clients lives in the MCP context); `chatgpt`, `cursor` and `gemini` (Antigravity and Gemini CLI) follow ADR-0132 §1.
+ * one more entry in both. `claude` covers Claude web, Desktop and Claude Code (ADR-0103 §5, the closed list of its OAuth clients lives in the MCP context); `chatgpt`, `cursor` and `gemini` (Antigravity and Gemini CLI) follow ADR-0132 §1, and `mcp-remote` (the local bridge) is its own client (ADR-0133 §1).
  */
-export const MCP_CLIENT_IDS = ['slackbot', 'claude', 'chatgpt', 'cursor', 'gemini'] as const;
+export const MCP_CLIENT_IDS = ['slackbot', 'claude', 'chatgpt', 'cursor', 'gemini', 'mcp-remote'] as const;
 export type McpClientId = (typeof MCP_CLIENT_IDS)[number];
 
 /**
@@ -38,7 +38,7 @@ export type McpClientUnavailableReason = 'SLACK_NOT_CONNECTED' | 'SLACK_SIGNING_
  * What each client needs from the installation: Slackbot works through its Slack app (ADR-0077 §8, scoped to Slackbot by ADR-0103 §6) with its signing
  * secret saved (ADR-0077 §5: «Sin él, el MCP no se puede encender»); `null`, nothing: Claude, ChatGPT, Cursor and Gemini are always available (ADR-0037, ADR-0103 §6, ADR-0132 §1).
  */
-export const MCP_CLIENT_NEEDS: Readonly<Record<McpClientId, 'SLACK' | null>> = { slackbot: 'SLACK', claude: null, chatgpt: null, cursor: null, gemini: null };
+export const MCP_CLIENT_NEEDS: Readonly<Record<McpClientId, 'SLACK' | null>> = { slackbot: 'SLACK', claude: null, chatgpt: null, cursor: null, gemini: null, 'mcp-remote': null };
 
 /** Where a known client stands: enabled or not, and whether it can be enabled now (with the reason when it cannot). */
 export interface McpClientStanding {
@@ -46,7 +46,7 @@ export interface McpClientStanding {
   readonly enabled: boolean;
   readonly available: boolean;
   readonly unavailableReason: McpClientUnavailableReason | null;
-  /** ADR-0132 §3: the public client id the agent configures by hand (Cursor, Gemini CLI); left out for every other client. */
+  /** ADR-0132 §3: the public client id the agent configures by hand (Cursor, Gemini CLI, mcp-remote); left out for every other client. */
   readonly preRegisteredClientId?: string;
 }
 
@@ -68,7 +68,7 @@ export function mcpClientCatalog(enabled: readonly McpClientEntry[], slack: Slac
   return MCP_CLIENT_IDS.map((client) => {
     const unavailableReason = mcpClientUnavailableReason(client, slack);
     const standing = { client, enabled: enabled.some((entry) => entry.client === client), available: unavailableReason === null, unavailableReason };
-    const preRegisteredClientId = client === 'cursor' || client === 'gemini' ? MCP_PRE_REGISTERED_CLIENT_IDS[client] : undefined;
+    const preRegisteredClientId = client === 'cursor' || client === 'gemini' || client === 'mcp-remote' ? MCP_PRE_REGISTERED_CLIENT_IDS[client] : undefined;
     return preRegisteredClientId === undefined ? standing : { ...standing, preRegisteredClientId };
   });
 }

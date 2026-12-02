@@ -38,9 +38,10 @@ const OTHER_OAUTH_OFF = [
   { client: 'chatgpt', enabled: false, available: true, unavailableReason: null },
   { client: 'cursor', enabled: false, available: true, unavailableReason: null, preRegisteredClientId: 'tasuke-cursor' },
   { client: 'gemini', enabled: false, available: true, unavailableReason: null, preRegisteredClientId: 'tasuke-gemini-cli' },
+  { client: 'mcp-remote', enabled: false, available: true, unavailableReason: null, preRegisteredClientId: 'tasuke-mcp-remote' },
 ] as const;
 /** ADR-0132 §3: only the clients configured by hand carry a public client id in the catalog; ChatGPT (CIMD) and the others carry none. */
-const PRE_REGISTERED = { chatgpt: undefined, cursor: 'tasuke-cursor', gemini: 'tasuke-gemini-cli' } as const;
+const PRE_REGISTERED = { chatgpt: undefined, cursor: 'tasuke-cursor', gemini: 'tasuke-gemini-cli', 'mcp-remote': 'tasuke-mcp-remote' } as const;
 const standingOf = (client: keyof typeof PRE_REGISTERED, enabled: boolean) => ({ client, enabled, available: true, unavailableReason: null, ...(PRE_REGISTERED[client] === undefined ? {} : { preRegisteredClientId: PRE_REGISTERED[client] }) });
 /** ADR-0104 §7: the four content permissions of an enabled client, off unless given. */
 const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false } as const;
@@ -122,7 +123,7 @@ describe('the MCP clients of the organization: /v1/mcp-clients', () => {
     expect(await connection().collection('outbox').countDocuments({ type: 'installation.mcp-clients-configured' })).toBe(1);
   });
 
-  it.each(['chatgpt', 'cursor', 'gemini'] as const)('ADR-0132 §1: %s is off by default, and the administrator enables it without Slack, with its four content permissions off, audited in the outbox; a product administrator cannot', async (client) => {
+  it.each(['chatgpt', 'cursor', 'gemini', 'mcp-remote'] as const)('ADR-0132 §1, ADR-0133 §1: %s is off by default, and the administrator enables it without Slack, with its four content permissions off, audited in the outbox; a product administrator cannot', async (client) => {
     const before = mcpClientsSchema.parse((await http.get('/v1/mcp-clients').set(admin).expect(200)).body);
     expect(before.catalog.find((standing) => standing.client === client)).toEqual(standingOf(client, false));
 

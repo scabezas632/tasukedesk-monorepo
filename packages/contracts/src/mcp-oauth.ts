@@ -45,6 +45,8 @@ export type McpTransactionPath = z.infer<typeof mcpTransactionPathSchema>;
 export const mcpConsentSchema = z
   .object({
     status: z.enum(['AWAITING_SIGN_IN', 'AWAITING_CONSENT']),
+    /** The `mcpClients` entry of the OAuth client, so the panel can show its localized name (ADR-0133 §1); optional for an older API that does not send it. */
+    client: mcpOAuthClientIdSchema.optional(),
     clientName: z.string(),
     redirectHost: z.string(),
     organizationName: z.string().nullable(),

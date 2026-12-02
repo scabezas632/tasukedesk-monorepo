@@ -11,7 +11,7 @@ import type { Option, Result } from '../../../shared/kernel/result.js';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import { McpAuthorizationFailedError } from '../../domain/mcp-authorization.errors.js';
-import { ANTIGRAVITY_CLIENT_ID, CHATGPT_CLIENT_ID, CLAUDE_CODE_CLIENT_ID, CLAUDE_WEB_CLIENT_ID, CURSOR_CIMD_CLIENT_ID, CURSOR_CLIENT_ID, GEMINI_CLI_CLIENT_ID } from '../../domain/mcp-oauth-clients.js';
+import { ANTIGRAVITY_CLIENT_ID, CHATGPT_CLIENT_ID, CLAUDE_CODE_CLIENT_ID, CLAUDE_WEB_CLIENT_ID, CURSOR_CIMD_CLIENT_ID, CURSOR_CLIENT_ID, GEMINI_CLI_CLIENT_ID, MCP_REMOTE_CLIENT_ID } from '../../domain/mcp-oauth-clients.js';
 import { MCP_AUTHORIZATION_CODE_TTL_SECONDS, MCP_AUTHORIZATION_TRANSACTION_TTL_SECONDS, McpAuthorization } from '../mcp-authorization.js';
 import type { McpAuthorizationRequest } from '../mcp-authorization.js';
 import type { AgentSignIn, McpAuthorizationTransaction, McpOrganization } from '../ports/mcp-authorization.js';
@@ -106,7 +106,7 @@ describe('McpAuthorization: /v1/oauth/authorize (ADR-0103 §2 step 1, §4, §5)'
     expect([transaction, browserBinding]).toEqual(['secret-1', 'secret-2']);
     expect(transactions.size()).toBe(1);
     const view = expectOk(await authorization.consent(transaction, browserBinding));
-    expect(view).toEqual({ status: 'AWAITING_SIGN_IN', clientName: 'Claude', redirectHost: 'claude.ai', organizationName: 'Acme', agentName: null, scopes: ['mcp:tickets'], expiresAt: new Date('2026-11-07T12:10:00.000Z') });
+    expect(view).toEqual({ status: 'AWAITING_SIGN_IN', client: 'claude', clientName: 'Claude', redirectHost: 'claude.ai', organizationName: 'Acme', agentName: null, scopes: ['mcp:tickets'], expiresAt: new Date('2026-11-07T12:10:00.000Z') });
   });
 
   it('accepts Claude Code with a loopback redirect on any port', async () => {
@@ -120,11 +120,13 @@ describe('McpAuthorization: /v1/oauth/authorize (ADR-0103 §2 step 1, §4, §5)'
     ['Cursor (CIMD)', CURSOR_CIMD_CLIENT_ID, 'http://localhost:8787/callback', 'cursor', 'localhost:8787'],
     ['Cursor (pre-registered)', CURSOR_CLIENT_ID, 'http://127.0.0.1:51234/callback', 'cursor', '127.0.0.1:51234'],
     ['Gemini CLI', GEMINI_CLI_CLIENT_ID, 'http://localhost:7777/oauth/callback', 'gemini', 'localhost:7777'],
+    ['mcp-remote', MCP_REMOTE_CLIENT_ID, 'http://127.0.0.1:3335/oauth/callback', 'mcp-remote', '127.0.0.1:3335'],
   ])('ADR-0132: accepts %s, asks the switch of its own mcpClient and shows its name and redirect host', async (name, clientId, redirectUri, mcpClient, host) => {
     const { authorization, state } = world();
     const { transaction, browserBinding } = expectOk(await authorization.start(ORG, { ...good, clientId, redirectUri }));
     expect(state.asked).toEqual([mcpClient]);
     const view = expectOk(await authorization.consent(transaction, browserBinding));
+    expect(view.client).toBe(mcpClient);
     expect([view.status === 'AWAITING_SIGN_IN' && view.clientName, view.redirectHost]).toEqual([name.startsWith('Cursor') ? 'Cursor' : name, host]);
   });
 

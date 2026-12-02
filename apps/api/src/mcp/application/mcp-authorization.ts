@@ -6,7 +6,7 @@ import { RateLimitedError } from '../../identity/domain/identity.errors.js';
 import { McpAuthorizationFailedError } from '../domain/mcp-authorization.errors.js';
 import type { McpAuthorizationFailureReason } from '../domain/mcp-authorization.errors.js';
 import { mcpOAuthClientOf, redirectAllowed, redirectHostOf, scopesWithin } from '../domain/mcp-oauth-clients.js';
-import type { McpScope } from '../domain/mcp-oauth-clients.js';
+import type { McpOAuthClientId, McpScope } from '../domain/mcp-oauth-clients.js';
 import { isS256Challenge } from './pkce.js';
 import { mcpResourceOf } from './ports/mcp-authorization.js';
 import type {
@@ -62,6 +62,7 @@ export interface McpAuthorizationDeps {
 /** What the consent screen shows (ADR-0103 §7). `agent` is `null` until the sign-in bound an identity. */
 export interface McpConsentView {
   readonly status: 'AWAITING_SIGN_IN' | 'AWAITING_CONSENT';
+  readonly client: McpOAuthClientId;
   readonly clientName: string;
   readonly redirectHost: string;
   readonly organizationName: string | null;
@@ -131,6 +132,7 @@ export class McpAuthorization {
     const identity = transaction.identity;
     return Ok({
       status: identity === undefined ? 'AWAITING_SIGN_IN' : 'AWAITING_CONSENT',
+      client: client.mcpClient,
       clientName: client.clientName,
       redirectHost: redirectHostOf(transaction.redirectUri),
       organizationName: (await this.deps.directory.organizationName(transaction.tenantId)) ?? null,

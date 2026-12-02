@@ -43,6 +43,13 @@ export const CURSOR_CLIENT_ID = MCP_PRE_REGISTERED_CLIENT_IDS.cursor;
 export const GEMINI_CLI_CLIENT_ID = MCP_PRE_REGISTERED_CLIENT_IDS.gemini;
 
 /**
+ * The `mcp-remote` bridge's pre-registered public client id (ADR-0133 §2): the same in every installation, no secret, loopback redirects only, on any port. The
+ * agent copies it from the panel into `claude_desktop_config.json` (`--static-oauth-client-info`). It names a generic bridge, not an application: any local app
+ * can present it (ADR-0133 §2), which is why it is its own `mcpClient`, never `claude`.
+ */
+export const MCP_REMOTE_CLIENT_ID = MCP_PRE_REGISTERED_CLIENT_IDS['mcp-remote'];
+
+/**
  * One entry of the closed list (ADR-0103 §5, ADR-0132 §3): the client id, the name the consent shows, the exact redirect URIs and, only where the client runs on
  * the person's machine, the loopback paths it may return to on any port. An entry is CIMD (the client id is the URL of its metadata document; nothing is ever
  * fetched) or pre-registered (a public client id fixed in the code, with loopback paths only). `mcpClient` is the entry of `mcpClients` that enables it
@@ -78,6 +85,9 @@ export const MCP_OAUTH_CLIENTS: readonly McpOAuthClient[] = [
   { mcpClient: 'cursor', clientId: CURSOR_CIMD_CLIENT_ID, clientName: 'Cursor', redirectUris: [], loopbackPaths: ['/callback'] },
   { mcpClient: 'cursor', clientId: CURSOR_CLIENT_ID, clientName: 'Cursor', redirectUris: [], loopbackPaths: ['/callback'] },
   { mcpClient: 'gemini', clientId: GEMINI_CLI_CLIENT_ID, clientName: 'Gemini CLI', redirectUris: [], loopbackPaths: ['/oauth/callback'] },
+  // ADR-0133 §2: mcp-remote derives its port from the server URL (and moves it when busy), so any loopback port; its callback path is `/oauth/callback`. The name is a
+  // neutral product string: API strings are not localized, the panel shows «mcp-remote (aplicación local)» from its own i18n.
+  { mcpClient: 'mcp-remote', clientId: MCP_REMOTE_CLIENT_ID, clientName: 'mcp-remote', redirectUris: [], loopbackPaths: ['/oauth/callback'] },
 ];
 
 /**

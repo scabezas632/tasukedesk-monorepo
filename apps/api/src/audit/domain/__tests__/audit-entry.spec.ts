@@ -207,6 +207,10 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
       expect(factsOf(payload, 'installation.mcp-clients-configured')).toEqual({ clients: [{ client: 'claude', ...FLAGS }, { client: 'slackbot', conversation: false }] });
     });
 
+    it('keeps the hyphenated client id of mcp-remote (ADR-0133)', () => {
+      expect(factsOf({ clients: [{ client: 'mcp-remote', ...FLAGS }] }, 'installation.mcp-clients-configured')).toEqual({ clients: [{ client: 'mcp-remote', ...FLAGS }] });
+    });
+
     it('keeps an empty list of clients: every client was disabled', () => {
       expect(factsOf({ clients: [] }, 'installation.mcp-clients-configured')).toEqual({ clients: [] });
     });

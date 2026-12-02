@@ -18,7 +18,7 @@ import { ConfigureMcpClients, GetMcpClients, MCP_CLIENTS_CONFIGURED, McpClientSw
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
 /** An enabled client as the setting keeps and answers it: since ADR-0104 §7 with its four content permissions, off unless given. */
-const entry = (client: 'slackbot' | 'claude' | 'chatgpt' | 'cursor' | 'gemini', content: Partial<typeof NO_MCP_CONTENT> = {}) => ({ client, ...NO_MCP_CONTENT, ...content });
+const entry = (client: 'slackbot' | 'claude' | 'chatgpt' | 'cursor' | 'gemini' | 'mcp-remote', content: Partial<typeof NO_MCP_CONTENT> = {}) => ({ client, ...NO_MCP_CONTENT, ...content });
 /** ADR-0103 §6: Claude needs nothing of the installation (ADR-0037: no Slack), so it is always available. */
 const CLAUDE_OFF = { client: 'claude', enabled: false, available: true, unavailableReason: null } as const;
 /** ADR-0132 §1: ChatGPT, Cursor and Gemini need nothing of the installation either (ADR-0037), and are off by default. */
@@ -26,9 +26,10 @@ const OTHER_OAUTH_OFF = [
   { client: 'chatgpt', enabled: false, available: true, unavailableReason: null },
   { client: 'cursor', enabled: false, available: true, unavailableReason: null, preRegisteredClientId: 'tasuke-cursor' },
   { client: 'gemini', enabled: false, available: true, unavailableReason: null, preRegisteredClientId: 'tasuke-gemini-cli' },
+  { client: 'mcp-remote', enabled: false, available: true, unavailableReason: null, preRegisteredClientId: 'tasuke-mcp-remote' },
 ] as const;
 /** ADR-0132 §3: only the clients configured by hand carry a public client id in the catalog; ChatGPT (CIMD) and the others carry none. */
-const PRE_REGISTERED = { chatgpt: undefined, cursor: 'tasuke-cursor', gemini: 'tasuke-gemini-cli' } as const;
+const PRE_REGISTERED = { chatgpt: undefined, cursor: 'tasuke-cursor', gemini: 'tasuke-gemini-cli', 'mcp-remote': 'tasuke-mcp-remote' } as const;
 const standingOf = (client: keyof typeof PRE_REGISTERED, enabled: boolean) => ({ client, enabled, available: true, unavailableReason: null, ...(PRE_REGISTERED[client] === undefined ? {} : { preRegisteredClientId: PRE_REGISTERED[client] }) });
 const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] };
 const productAdmin: ActorRef = { ...admin, agentId: '00000000-0000-7000-8000-00000000ad02', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] };
@@ -59,10 +60,10 @@ describe('the MCP clients setting', () => {
   });
 
   it('lists the clients of ADR-0132 after Claude, in this order', () => {
-    expect(MCP_CLIENT_IDS).toEqual(['slackbot', 'claude', 'chatgpt', 'cursor', 'gemini']);
+    expect(MCP_CLIENT_IDS).toEqual(['slackbot', 'claude', 'chatgpt', 'cursor', 'gemini', 'mcp-remote']);
   });
 
-  it.each(['chatgpt', 'cursor', 'gemini'] as const)('lets a TENANT_ADMIN enable %s without Slack (ADR-0037), off until then, each with its four content flags off', async (client) => {
+  it.each(['chatgpt', 'cursor', 'gemini', 'mcp-remote'] as const)('lets a TENANT_ADMIN enable %s without Slack (ADR-0037), off until then, each with its four content flags off', async (client) => {
     slack.connected = false;
     expect(expectOk(await get.execute({ actor: admin })).catalog.find((standing) => standing.client === client)).toEqual(standingOf(client, false));
     const view = expectOk(await configure.execute({ actor: admin, clients: [{ client }] }));
