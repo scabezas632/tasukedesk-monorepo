@@ -24,6 +24,17 @@ export class ActorRefAssembler {
     return active ? this.assemble({ agentId: id, tenantAdmin, memberships }, tenantId) : Promise.resolve(None);
   }
 
+  /**
+   * ADR-0131 §1: the agent behind a personal access token. The same actor the panel gets, loaded now (products, roles and teams are never in the token), except that it
+   * is never the administrator of the organization, whatever the agent is, and it carries the credential marker so the policies of ADR-0131 §5 can refuse it.
+   */
+  async forPersonalAccessToken(agent: Agent, tenantId: TenantId): Promise<Option<AgentActorRef>> {
+    const { id, active, memberships } = agent.toSnapshot();
+    if (!active) return None;
+    const actor = await this.assemble({ agentId: id, tenantAdmin: false, memberships }, tenantId);
+    return actor.map((assembled): AgentActorRef => ({ ...assembled, credential: 'PERSONAL_ACCESS_TOKEN' }));
+  }
+
   /** For the guards: the identity query already returns only ACTIVE agents. */
   forActiveAccess(access: ActiveAgentAccess, tenantId: TenantId): Promise<Option<AgentActorRef>> {
     return this.assemble(access, tenantId);

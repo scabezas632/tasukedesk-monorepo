@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { expectOk } from '../../../../test/support/result.js';
+import { isPersonalAccessTokenActor } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { Agent } from '../../domain/agent.js';
 import { ActorRefAssembler } from '../actor-ref.assembler.js';
@@ -61,5 +62,40 @@ describe('ActorRefAssembler', () => {
     const assembler = new ActorRefAssembler(new FixedTeams(['team-1']));
     const access = { agentId: 'agent-1', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' as const }] };
     expect((await assembler.forActiveAccess(access, TEST_TENANT_ID)).unwrap()).toEqual({ type: 'AGENT', tenantId: TEST_TENANT_ID, ...access, teamIds: ['team-1'] });
+  });
+
+  describe('forPersonalAccessToken (ADR-0131 §1: the same agent, never the administrator of the organization)', () => {
+    it('builds the AGENT actor of the agent with the credential marker, whose roles and teams are read now, and tenantAdmin false even for an administrator', async () => {
+      const agent = anAgent(true);
+      const teams = new FixedTeams(['team-1']);
+      const actor = (await new ActorRefAssembler(teams).forPersonalAccessToken(agent, OTHER_TENANT_ID)).unwrap();
+      expect(actor).toEqual({
+        type: 'AGENT',
+        tenantId: OTHER_TENANT_ID,
+        agentId: agent.id,
+        tenantAdmin: false,
+        memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }],
+        teamIds: ['team-1'],
+        credential: 'PERSONAL_ACCESS_TOKEN',
+      });
+      expect(teams.asked).toEqual([agent.id]);
+      expect(isPersonalAccessTokenActor(actor)).toBe(true);
+    });
+
+    it('answers None for an inactive agent and does not ask for its teams', async () => {
+      const agent = anAgent();
+      expectOk(agent.deactivate(ctx));
+      const teams = new FixedTeams(['team-1']);
+      expect((await new ActorRefAssembler(teams).forPersonalAccessToken(agent, TEST_TENANT_ID)).isNone()).toBe(true);
+      expect(teams.asked).toEqual([]);
+    });
+
+    it('leaves the actors of the session and the exchange without the marker', async () => {
+      const assembler = new ActorRefAssembler(new FixedTeams([]));
+      const actor = (await assembler.forAgent(anAgent(true), TEST_TENANT_ID)).unwrap();
+      expect('credential' in actor).toBe(false);
+      expect(isPersonalAccessTokenActor(actor)).toBe(false);
+      expect(isPersonalAccessTokenActor({ type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' })).toBe(false);
+    });
   });
 });

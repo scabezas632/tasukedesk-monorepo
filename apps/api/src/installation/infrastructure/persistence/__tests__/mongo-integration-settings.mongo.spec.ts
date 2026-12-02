@@ -161,4 +161,34 @@ describe('MongoIntegrationSettings', () => {
       expect(await inTenant(OTHER_TENANT_ID, () => store.mcpContentDelegation())).toBeUndefined();
     });
   });
+
+  describe('the personal access tokens switch (ADR-0131 §4), a subdocument of its own', () => {
+    it('is not set in an organization that never set it, nor in a document written before it existed', async () => {
+      expect(await inTenant(TEST_TENANT_ID, () => store.personalAccessTokens())).toBeUndefined();
+
+      await inTenant(TEST_TENANT_ID, () => store.configureMcpClients([CLAUDE], FIRST, ADMIN));
+      expect(await inTenant(TEST_TENANT_ID, () => store.personalAccessTokens())).toBeUndefined();
+    });
+
+    it('keeps the last value with its own instant and author, as { value, updatedAt, updatedBy }, and leaves every other setting as it was', async () => {
+      await inTenant(TEST_TENANT_ID, async () => {
+        await store.configureContentInIntegrations(true, FIRST, ADMIN);
+        await store.configureMcpContentDelegation(true, FIRST, ADMIN);
+        await store.configurePersonalAccessTokens(true, FIRST, ADMIN);
+        await store.configurePersonalAccessTokens(false, LATER, OTHER);
+
+        expect(await store.personalAccessTokens()).toEqual({ enabled: false, updatedAt: LATER, updatedBy: OTHER });
+        expect(await store.mcpContentDelegation()).toEqual({ value: true, updatedAt: FIRST, updatedBy: ADMIN });
+        expect(await store.contentInIntegrations()).toEqual({ enabled: true, updatedAt: FIRST, updatedBy: ADMIN });
+      });
+      expect((await model.collection.findOne({}))?.['personalAccessTokens']).toEqual({ value: false, updatedAt: LATER, updatedBy: toBinary(OTHER) });
+      expect(await model.countDocuments()).toBe(1);
+    });
+
+    it('keeps each organization apart', async () => {
+      await inTenant(TEST_TENANT_ID, () => store.configurePersonalAccessTokens(true, FIRST, ADMIN));
+
+      expect(await inTenant(OTHER_TENANT_ID, () => store.personalAccessTokens())).toBeUndefined();
+    });
+  });
 });

@@ -4,7 +4,7 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { MCP_CLIENT_IDS } from '../../application/mcp-client.js';
 import type { McpClientEntry, McpClientId } from '../../application/mcp-client.js';
-import type { IntegrationContentSetting, IntegrationSettings, McpClientsSetting, McpContentDelegationSetting } from '../../application/ports/integration-settings.js';
+import type { IntegrationContentSetting, IntegrationSettings, McpClientsSetting, McpContentDelegationSetting, PersonalAccessTokensSetting } from '../../application/ports/integration-settings.js';
 import { mcpContentOf } from '../../../shared/kernel/mcp-content.js';
 
 export const INTEGRATION_SETTINGS_COLLECTION = 'integration_settings';
@@ -29,6 +29,8 @@ export interface IntegrationSettingDoc {
   mcpClients?: SettingSubdoc<McpClientEntryDoc[]>;
   /** ADR-0104 §7: whether a PRODUCT_ADMIN may turn the MCP content of their products on and off; absent: off. */
   mcpContentByProductAdmins?: SettingSubdoc<boolean>;
+  /** ADR-0131 §4: whether the organization lets its agents create personal access tokens; absent: off. */
+  personalAccessTokens?: SettingSubdoc<boolean>;
 }
 
 /**
@@ -67,6 +69,12 @@ export const IntegrationSettingSchema = new Schema<IntegrationSettingDoc>(
       ),
     },
     mcpContentByProductAdmins: {
+      type: new Schema<SettingSubdoc<boolean>>(
+        { value: { type: Boolean, required: true }, updatedAt: { type: Date, required: true }, updatedBy: { type: Schema.Types.UUID, required: true } },
+        { _id: false },
+      ),
+    },
+    personalAccessTokens: {
       type: new Schema<SettingSubdoc<boolean>>(
         { value: { type: Boolean, required: true }, updatedAt: { type: Date, required: true }, updatedBy: { type: Schema.Types.UUID, required: true } },
         { _id: false },
@@ -127,5 +135,14 @@ export class MongoIntegrationSettings implements IntegrationSettings {
 
   async configureMcpContentDelegation(value: boolean, at: Date, agentId: string): Promise<void> {
     await this.settings.updateOne({}, { $set: { mcpContentByProductAdmins: { value, updatedAt: at, updatedBy: toBinary(agentId) } } }, { upsert: true });
+  }
+
+  async personalAccessTokens(): Promise<PersonalAccessTokensSetting | undefined> {
+    const setting = (await this.settings.findOne({}))?.personalAccessTokens;
+    return setting === undefined ? undefined : { enabled: setting.value, updatedAt: setting.updatedAt, updatedBy: fromBinary(setting.updatedBy) };
+  }
+
+  async configurePersonalAccessTokens(enabled: boolean, at: Date, agentId: string): Promise<void> {
+    await this.settings.updateOne({}, { $set: { personalAccessTokens: { value: enabled, updatedAt: at, updatedBy: toBinary(agentId) } } }, { upsert: true });
   }
 }

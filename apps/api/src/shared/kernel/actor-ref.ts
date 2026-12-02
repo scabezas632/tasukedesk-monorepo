@@ -83,6 +83,11 @@ export type ActorRef =
       readonly tenantAdmin: boolean;
       readonly memberships: ReadonlyArray<ProductMembership>;
       readonly teamIds: readonly string[];
+      /**
+       * ADR-0131 §1: present only when the agent came through a personal access token (then `tenantAdmin` is always false). Absent for the panel session and the token
+       * exchange. The policies that a token must not pass (creating, listing or revoking tokens, ADR-0131 §5) refuse an actor that carries it.
+       */
+      readonly credential?: 'PERSONAL_ACCESS_TOKEN';
     }
   | ProductContactRef
   | GroupContactRef
@@ -133,6 +138,11 @@ export function isGroupContact(actor: ProductContactRef | GroupContactRef): acto
 /** ADR-0030: whether the actor is the administrator of its organization. Only an agent can be; the mark adds no product role (ADR-0017). */
 export function isTenantAdmin(actor: ActorRef): boolean {
   return actor.type === 'AGENT' && actor.tenantAdmin;
+}
+
+/** ADR-0131 §1: whether the actor is an agent that came through a personal access token. */
+export function isPersonalAccessTokenActor(actor: ActorRef): boolean {
+  return actor.type === 'AGENT' && actor.credential === 'PERSONAL_ACCESS_TOKEN';
 }
 
 /**

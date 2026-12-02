@@ -21,6 +21,13 @@ export interface McpContentDelegationSetting {
   readonly updatedBy: string;
 }
 
+/** ADR-0131 §4: whether the organization lets its agents create personal access tokens (and lets the tokens authenticate), as kept: the value, when and by whom it was last set. */
+export interface PersonalAccessTokensSetting {
+  readonly enabled: boolean;
+  readonly updatedAt: Date;
+  readonly updatedBy: string;
+}
+
 /**
  * Application port: the organization's integration settings (`integration_settings`, one document per organization, ADR-0070 §8). Ids, flags and instants only.
  * `undefined`: the organization never set it, which reads as off.
@@ -36,4 +43,8 @@ export interface IntegrationSettings {
   mcpContentDelegation(): Promise<McpContentDelegationSetting | undefined>;
   /** Replaces the flag and its own instant and author; never touches another setting of the document. */
   configureMcpContentDelegation(value: boolean, at: Date, agentId: string): Promise<void>;
+  /** ADR-0131 §4: `undefined` while the organization never set it, which reads as off. */
+  personalAccessTokens(): Promise<PersonalAccessTokensSetting | undefined>;
+  /** Replaces the flag and its own instant and author; never touches another setting of the document. */
+  configurePersonalAccessTokens(enabled: boolean, at: Date, agentId: string): Promise<void>;
 }

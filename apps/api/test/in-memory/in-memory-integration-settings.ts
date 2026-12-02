@@ -1,4 +1,4 @@
-import type { IntegrationContentSetting, IntegrationSettings, McpClientsSetting, McpContentDelegationSetting } from '../../src/installation/application/ports/integration-settings.js';
+import type { IntegrationContentSetting, IntegrationSettings, McpClientsSetting, McpContentDelegationSetting, PersonalAccessTokensSetting } from '../../src/installation/application/ports/integration-settings.js';
 import type { McpClientEntry } from '../../src/installation/application/mcp-client.js';
 
 /** `IntegrationSettings` of one organization in memory: each setting is its own value with its own instant and author, as the Mongo subdocuments are. */
@@ -6,6 +6,7 @@ export class InMemoryIntegrationSettings implements IntegrationSettings {
   setting: IntegrationContentSetting | undefined;
   clients: McpClientsSetting | undefined;
   delegation: McpContentDelegationSetting | undefined;
+  personalAccessTokensSetting: PersonalAccessTokensSetting | undefined;
 
   contentInIntegrations(): Promise<IntegrationContentSetting | undefined> {
     return Promise.resolve(this.setting);
@@ -31,6 +32,15 @@ export class InMemoryIntegrationSettings implements IntegrationSettings {
 
   configureMcpContentDelegation(value: boolean, at: Date, agentId: string): Promise<void> {
     this.delegation = { value, updatedAt: at, updatedBy: agentId };
+    return Promise.resolve();
+  }
+
+  personalAccessTokens(): Promise<PersonalAccessTokensSetting | undefined> {
+    return Promise.resolve(this.personalAccessTokensSetting);
+  }
+
+  configurePersonalAccessTokens(enabled: boolean, at: Date, agentId: string): Promise<void> {
+    this.personalAccessTokensSetting = { enabled, updatedAt: at, updatedBy: agentId };
     return Promise.resolve();
   }
 }
