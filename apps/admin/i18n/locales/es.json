@@ -6390,7 +6390,7 @@
         "title": "Copia el token ahora",
         "warning": "Esta es la única vez que se muestra. Si lo pierdes, revoca el token y crea otro.",
         "notCopied": "Aún no lo copiaste",
-        "label": "Token {name}",
+        "label": "Token {label}",
         "copy": "Copiar",
         "copied": "Copiado",
         "copyFailed": "No se pudo copiar: selecciónalo y cópialo a mano.",

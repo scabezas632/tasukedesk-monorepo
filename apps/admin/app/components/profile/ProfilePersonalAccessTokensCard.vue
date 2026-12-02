@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import type { PersonalAccessToken } from '@tasuke/sdk';
 import ProfileCard from './ProfileCard.vue';
 import ConfigDialog from '../config/ConfigDialog.vue';
-import PersonalAccessTokensSecretDialog from '../platform/PersonalAccessTokensSecretDialog.vue';
+import SecretDialog from '../platform/SecretDialog.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiNotice from '../ui/UiNotice.vue';
@@ -264,10 +264,11 @@ async function confirmRevoke(): Promise<void> {
       </UiNotice>
     </ConfigDialog>
 
-    <PersonalAccessTokensSecretDialog
+    <SecretDialog
       v-if="secret"
       open
-      :name="secret.name"
+      words="profile.personalAccessTokens.secret"
+      :label="secret.name"
       :secret="secret.token"
       @done="secretSeen"
     />

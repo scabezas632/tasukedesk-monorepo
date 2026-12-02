@@ -7,9 +7,9 @@ import UiNotice from '../ui/UiNotice.vue';
 /**
  * Shows the secret of a new API key, the only time it exists in readable form. It is a field to select and a Copy button; the dialog is left with its button, and Escape or the X only leave
  * it once the secret was copied, so a stray key press cannot lose it. The warning is there from the start, in one place; a try to leave without copying adds why the dialog stayed, and announces it.
- * The parent owns the secret and drops it on `done`; nothing here keeps it.
+ * `words` is the i18n namespace of its words (title, warning, notCopied, label, copy, copied, copyFailed, done): the API key's by default, a personal access token's when passed. The parent owns the secret and drops it on `done`; nothing here keeps it.
  */
-const props = defineProps<{ open: boolean; label: string; secret: string | undefined }>();
+const props = withDefaults(defineProps<{ open: boolean; label: string; secret: string | undefined; words?: string }>(), { words: 'platform.keys.secret' });
 const emit = defineEmits<{ done: [] }>();
 const { t } = useI18n();
 
@@ -52,17 +52,17 @@ async function tryClose(): Promise<void> {
 <template>
   <UiDialog
     :open="open"
-    :title="t('platform.keys.secret.title')"
+    :title="t(`${props.words}.title`)"
     @close="tryClose"
   >
     <UiNotice
       v-if="notCopied"
       tone="warning"
-      :title="t('platform.keys.secret.notCopied')"
+      :title="t(`${props.words}.notCopied`)"
       role="alert"
       data-part="not-copied"
     >
-      {{ t('platform.keys.secret.warning') }}
+      {{ t(`${props.words}.warning`) }}
     </UiNotice>
     <UiNotice
       v-else
@@ -70,7 +70,7 @@ async function tryClose(): Promise<void> {
       silent
       data-part="warning"
     >
-      {{ t('platform.keys.secret.warning') }}
+      {{ t(`${props.words}.warning`) }}
     </UiNotice>
     <div class="secret">
       <input
@@ -79,7 +79,7 @@ async function tryClose(): Promise<void> {
         readonly
         autocomplete="off"
         spellcheck="false"
-        :aria-label="t('platform.keys.secret.label', { label })"
+        :aria-label="t(`${props.words}.label`, { label })"
         :value="secret ?? ''"
         @focus="($event.target as HTMLInputElement).select()"
       >
@@ -88,7 +88,7 @@ async function tryClose(): Promise<void> {
         data-part="copy"
         @click="copy"
       >
-        {{ t('platform.keys.secret.copy') }}
+        {{ t(`${props.words}.copy`) }}
       </UiButton>
     </div>
     <p
@@ -96,14 +96,14 @@ async function tryClose(): Promise<void> {
       role="status"
       data-part="copied"
     >
-      {{ t('platform.keys.secret.copied') }}
+      {{ t(`${props.words}.copied`) }}
     </p>
     <p
       v-if="copyFailed"
       role="alert"
       data-part="copy-failed"
     >
-      {{ t('platform.keys.secret.copyFailed') }}
+      {{ t(`${props.words}.copyFailed`) }}
     </p>
     <template #footer>
       <UiButton
@@ -111,7 +111,7 @@ async function tryClose(): Promise<void> {
         data-part="done"
         @click="emit('done')"
       >
-        {{ t('platform.keys.secret.done') }}
+        {{ t(`${props.words}.done`) }}
       </UiButton>
     </template>
   </UiDialog>

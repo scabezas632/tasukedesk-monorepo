@@ -25,6 +25,16 @@ describe('the secret of a new API key', () => {
     wrapper.unmount();
   });
 
+  it('uses the API key words by default and the words of the namespace it is given, with the same label placeholder', () => {
+    const key = make();
+    expect(key.get('dialog').text()).toContain('Copia la clave ahora');
+    key.unmount();
+    const token = make({ words: 'profile.personalAccessTokens.secret', label: 'ci', secret: 'tsp_abcd_s3cret' });
+    expect(token.get('dialog').text()).toContain('Copia el token ahora');
+    expect(token.get('input[readonly]').attributes('aria-label')).toBe('Token ci');
+    token.unmount();
+  });
+
   const times = (wrapper: ReturnType<typeof make>, words: string): number => wrapper.get('dialog').text().split(words).length - 1;
 
   it('says the sentence once, as a warning from the start, with no alert until the agent tries to leave', () => {
