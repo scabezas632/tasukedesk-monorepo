@@ -60,8 +60,8 @@ describe('the logged-in agent in the rule (ADR-0134 §3)', () => {
     const create = vi.fn(() => Promise.resolve({ ok: true }));
     const wrapper = mount(AutomationRuleEditor, { props: { draft: { ...emptyRuleDraft(), name: 'Nueva' }, productId: 'p', lookup, actions: actions(create), meId: 'me1' }, attachTo: document.body });
     attached.push(wrapper);
-    expect(wrapper.findComponent(AutomationRuleConditionsEditor).props('meId')).toBe('me1');
-    expect(wrapper.findAllComponents(AutomationRuleActionEditor).map((editor) => editor.props('meId'))).toEqual(['me1']);
+    expect(wrapper.getComponent(AutomationRuleConditionsEditor).props('meId')).toBe('me1');
+    expect(wrapper.findAllComponents({ name: 'AutomationRuleActionEditor' }).map((editor) => editor.props('meId') as unknown)).toEqual(['me1']);
   });
 });
 

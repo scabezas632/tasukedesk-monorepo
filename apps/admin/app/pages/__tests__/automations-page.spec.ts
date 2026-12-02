@@ -73,7 +73,7 @@ describe('the automations of a product (ADR-0085 §10)', () => {
   it('hands the logged-in agent to the rules, who goes first in their agent choices (ADR-0134 §3)', async () => {
     const wrapper = mount(AutomationsPage, { attachTo: document.body });
     await flushPromises();
-    expect(wrapper.findComponent(AutomationsPanel).props('meId')).toBe('a1');
+    expect(wrapper.getComponent(AutomationsPanel).props('meId')).toBe('a1');
   });
 
   it('says the screen belongs to the Tickets section of the rail', async () => {

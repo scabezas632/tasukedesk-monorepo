@@ -133,7 +133,7 @@ describe('a row of the list', () => {
   it('hands the logged-in agent to the rule editor (ADR-0134 §3)', async () => {
     const { wrapper } = make(undefined, { meId: 'me1' });
     await pressInMenu(wrapper, 'automation-edit');
-    expect(wrapper.findComponent(AutomationRuleEditor).props('meId')).toBe('me1');
+    expect(wrapper.getComponent(AutomationRuleEditor).props('meId')).toBe('me1');
     wrapper.unmount();
   });
 
