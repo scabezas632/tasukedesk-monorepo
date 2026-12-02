@@ -49,3 +49,21 @@ describe('the SLA of a product, read by a member who does not administer it', ()
     wrapper.unmount();
   });
 });
+
+describe('the first-response switch, read by a member who does not administer it (ADR-0135 §1)', () => {
+  it('says it is on, without the not-measured text', () => {
+    const wrapper = mount(SlaSummary, { props: { settings: SLA } });
+    expect(wrapper.get('[data-part="sla-summary-measure-first-response"]').text()).toContain(sla.measureFirstResponse);
+    expect(wrapper.get('[data-part="sla-summary-measure-first-response"]').text()).toContain(sla.summary.on);
+    expect(wrapper.text()).not.toContain(sla.targets.notMeasured);
+    wrapper.unmount();
+  });
+
+  it('says it is off and that the product does not measure the first response', () => {
+    const wrapper = mount(SlaSummary, { props: { settings: { ...SLA, measureFirstResponse: false } } });
+    expect(wrapper.get('[data-part="sla-summary-measure-first-response"]').text()).toContain(sla.summary.off);
+    expect(sla.targets.notMeasured).toBe('Este producto no mide la primera respuesta.');
+    expect(wrapper.get('[data-part="sla-summary-not-measured"]').text()).toBe(sla.targets.notMeasured);
+    wrapper.unmount();
+  });
+});

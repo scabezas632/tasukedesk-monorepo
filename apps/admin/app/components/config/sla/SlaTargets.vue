@@ -6,9 +6,9 @@ import SlaDuration from './SlaDuration.vue';
 
 /**
  * The targets of every priority, one group per priority with its two targets: the customer's (first response, resolution, ADR-0058 §1) or an escalation level's (take,
- * resolve, §6). `path` is where the form's errors of these targets live (`customerTargets`, `levelTargets.0`); `scope` names the level when there is more than one grid.
+ * resolve, §6). `firstResponseDisabled` (ADR-0135 §1): the product does not measure the first response, so those fields keep their values, disabled. `path` is where the form's errors of these targets live (`customerTargets`, `levelTargets.0`); `scope` names the level when there is more than one grid.
  */
-const props = defineProps<{ kind: 'customer' | 'level'; targets: Readonly<Record<SlaPriority, Readonly<Record<string, DurationInput>>>>; errors: SlaErrors; path: string; scope?: string | undefined }>();
+const props = defineProps<{ kind: 'customer' | 'level'; targets: Readonly<Record<SlaPriority, Readonly<Record<string, DurationInput>>>>; errors: SlaErrors; path: string; scope?: string | undefined; firstResponseDisabled?: boolean }>();
 const emit = defineEmits<{ change: [priority: SlaPriority, target: string, value: DurationInput] }>();
 const { t } = useI18n();
 
@@ -41,6 +41,7 @@ const errorOf = (priority: SlaPriority, target: string): string | undefined => {
         :title="t(`config.sla.targets.${target}`)"
         :model-value="targets[priority][target] ?? { hours: '', minutes: '' }"
         :error="errorOf(priority, target)"
+        :disabled="firstResponseDisabled === true && target === 'firstResponse'"
         @update:model-value="emit('change', priority, target, $event)"
       />
     </fieldset>

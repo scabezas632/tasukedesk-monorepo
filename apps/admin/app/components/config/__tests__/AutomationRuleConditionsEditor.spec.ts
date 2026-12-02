@@ -278,3 +278,29 @@ describe('the custom field conditions', () => {
     expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({ all: [{ field: 'CUSTOM_FIELD', fieldId: SEATS.id, operator: 'GT', value: 12.5 }], any: [] });
   });
 });
+
+// ADR-0135 §4: a condition on the first-response clock warns, without blocking, in a product that does not measure it.
+describe('the first-response SLA condition of a product that does not measure it (ADR-0135 §4)', () => {
+  const warning = '[data-part="first-response-not-measured"]';
+  const conditions = (clock: 'FIRST_RESPONSE' | 'RESOLUTION'): AutomationConditions => ({ all: [{ field: 'SLA', operator: 'IS', clock, value: 'BREACHED' }], any: [] });
+
+  it('warns on a FIRST_RESPONSE condition when the product does not measure it', () => {
+    expect(es.config.automations.editor.firstResponseNotMeasured).toBe('Este producto no mide la primera respuesta: esta condición no se cumplirá en sus tickets.');
+    const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, measureFirstResponse: false, modelValue: conditions('FIRST_RESPONSE') } });
+    expect(wrapper.get(warning).text()).toBe(es.config.automations.editor.firstResponseNotMeasured);
+  });
+
+  it('does not warn on a RESOLUTION condition, on other fields, or when the product measures it', () => {
+    const off = mount(AutomationRuleConditionsEditor, { props: { lookup, measureFirstResponse: false, modelValue: { all: [...conditions('RESOLUTION').all, { field: 'PRIORITY', operator: 'IS', value: 'NORMAL' }], any: [] } } });
+    expect(off.find(warning).exists()).toBe(false);
+    const on = mount(AutomationRuleConditionsEditor, { props: { lookup, modelValue: conditions('FIRST_RESPONSE') } });
+    expect(on.find(warning).exists()).toBe(false);
+  });
+
+  it('warns after the clock is switched to the first response, and never blocks the choice', async () => {
+    const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, measureFirstResponse: false, modelValue: conditions('RESOLUTION') } });
+    await wrapper.get('[data-part="condition-all-0"]').findAll('select')[2]!.setValue('FIRST_RESPONSE');
+    expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({ all: [{ field: 'SLA', operator: 'IS', clock: 'FIRST_RESPONSE', value: 'BREACHED' }], any: [] });
+  });
+});
+

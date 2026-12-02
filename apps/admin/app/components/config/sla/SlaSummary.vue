@@ -3,7 +3,7 @@ import type { ProductSla } from '@tasuke/sdk';
 import { WEEKDAYS } from '../../../utils/sla';
 
 /**
- * The «General» tab of the SLA of a product as a member who does not administer it reads it (ADR-0038): whether it is measured, the pause while on hold and the calendar,
+ * The «General» tab of the SLA of a product as a member who does not administer it reads it (ADR-0038): whether it is measured, the pause while on hold, whether the first response is measured (ADR-0135 §1) and the calendar,
  * with no field to change and nothing to save. The targets belong to the policies (ADR-0060 §2), read in their own tab. The product administrator edits it in SlaPanel.
  */
 defineProps<{ settings: ProductSla }>();
@@ -34,9 +34,23 @@ const onOff = (value: boolean): string => t(value ? 'config.sla.summary.on' : 'c
         <dt>{{ t('config.sla.pauseOnHold') }}</dt>
         <dd>{{ onOff(settings.pauseOnHold) }}</dd>
       </div>
+      <div data-part="sla-summary-measure-first-response">
+        <dt>{{ t('config.sla.measureFirstResponse') }}</dt>
+        <dd>{{ onOff(settings.measureFirstResponse) }}</dd>
+      </div>
     </dl>
     <p class="summary__note">
       {{ t('config.sla.pauseOnHoldHint') }}
+    </p>
+    <p class="summary__note">
+      {{ t('config.sla.measureFirstResponseHint') }}
+    </p>
+    <p
+      v-if="!settings.measureFirstResponse"
+      class="summary__note"
+      data-part="sla-summary-not-measured"
+    >
+      {{ t('config.sla.targets.notMeasured') }}
     </p>
 
     <section class="summary__section">

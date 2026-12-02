@@ -15,7 +15,7 @@ import SlaHolidays from './sla/SlaHolidays.vue';
 import SlaSchedule from './sla/SlaSchedule.vue';
 
 /**
- * The «General» tab of the SLA of a product (ADR-0058, ADR-0060 §2): whether it is measured, the pause while on hold (off by default, §3) and the business calendar (zone,
+ * The «General» tab of the SLA of a product (ADR-0058, ADR-0060 §2): whether it is measured, the pause while on hold (off by default, §3), whether the first response is measured (on by default, ADR-0135 §1) and the business calendar (zone,
  * weekly hours, holidays), which all the policies of the product share. The targets belong to the policies and are edited in their tab; the whole-SLA PUT still carries
  * the default policy's targets, so it sends them as they were last read, unchanged. It says how a change applies (ADR-0059) before it is saved: the notice sits right above
  * the save button. The state tag says what is saved, not the unsaved tick of the switch. The form checks only the shape; the API judges the rest and its refusal is said on
@@ -33,7 +33,7 @@ const busy = ref(false);
  * What the form edits of the SLA read, and whose it is: the SLA of another product always starts the form over, even with the same switch, pause and calendar; a new reading
  * of the same product's default targets alone (a policy edited in its tab) keeps what the administrator typed here.
  */
-const generalOf = (settings: ProductSla): string => JSON.stringify({ enabled: settings.enabled, pauseOnHold: settings.pauseOnHold, calendar: settings.calendar });
+const generalOf = (settings: ProductSla): string => JSON.stringify({ enabled: settings.enabled, pauseOnHold: settings.pauseOnHold, measureFirstResponse: settings.measureFirstResponse, calendar: settings.calendar });
 watch(
   () => `${props.productId}\n${generalOf(props.settings)}`,
   () => {
@@ -146,6 +146,19 @@ async function send(request: UpdateProductSlaRequest): Promise<void> {
             data-part="sla-pause-hint"
           >
             {{ t('config.sla.pauseOnHoldHint') }}
+          </p>
+        </div>
+        <div>
+          <UiCheckbox
+            v-model="form.measureFirstResponse"
+            :label="t('config.sla.measureFirstResponse')"
+            data-part="sla-measure-first-response"
+          />
+          <p
+            class="sla__note"
+            data-part="sla-measure-first-response-hint"
+          >
+            {{ t('config.sla.measureFirstResponseHint') }}
           </p>
         </div>
         </div>

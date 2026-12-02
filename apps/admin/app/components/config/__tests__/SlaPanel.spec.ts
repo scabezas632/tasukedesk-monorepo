@@ -285,3 +285,34 @@ describe('the SLA configuration of a product (ADR-0058)', () => {
     wrapper.unmount();
   });
 });
+
+// ADR-0135 §1: a product switch, on by default, next to the SLA switch and built like the pause one.
+describe('the «Medir la primera respuesta» switch (ADR-0135 §1)', () => {
+  it('shows the switch with its label and its help text next to the other two', () => {
+    const { wrapper } = make();
+    expect(sla.measureFirstResponse).toBe('Medir la primera respuesta');
+    expect(sla.measureFirstResponseHint).toBe('Apágalo si la mesa de ayuda de este producto no le responde al cliente por un canal público. La primera respuesta solo se cumple con una respuesta pública entregada.');
+    expect(wrapper.get('[data-part="sla-measure-first-response"]').text()).toContain(sla.measureFirstResponse);
+    expect((wrapper.get('[data-part="sla-measure-first-response"] input').element as HTMLInputElement).checked).toBe(true);
+    expect(wrapper.get('[data-part="sla-measure-first-response-hint"]').text()).toBe(sla.measureFirstResponseHint);
+    wrapper.unmount();
+  });
+
+  it('shows it off when the API read it off, and sends it with the rest on save', async () => {
+    const { wrapper, save } = make({ ...SLA, measureFirstResponse: false });
+    expect((wrapper.get('[data-part="sla-measure-first-response"] input').element as HTMLInputElement).checked).toBe(false);
+    await submit(wrapper);
+    expect(lastRequest(save).measureFirstResponse).toBe(false);
+    await wrapper.get('[data-part="sla-measure-first-response"] input').setValue(true);
+    await submit(wrapper);
+    expect(lastRequest(save).measureFirstResponse).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('starts the form over when another reading of the same product changes only this switch', async () => {
+    const { wrapper } = make();
+    await wrapper.setProps({ settings: { ...SLA, measureFirstResponse: false } });
+    expect((wrapper.get('[data-part="sla-measure-first-response"] input').element as HTMLInputElement).checked).toBe(false);
+    wrapper.unmount();
+  });
+});

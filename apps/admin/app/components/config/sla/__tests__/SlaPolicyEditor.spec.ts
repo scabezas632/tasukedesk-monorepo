@@ -148,3 +148,46 @@ describe('the form of an SLA policy (ADR-0060)', () => {
     wrapper.unmount();
   });
 });
+
+describe('the policy form of a product that does not measure the first response (ADR-0135 §1)', () => {
+  const makeOff = (save = vi.fn<Save>(() => Promise.resolve({ ok: true }))) => {
+    const wrapper = mount(SlaPolicyEditor, { props: { policy: PREMIUM, defaults: TARGETS, measureFirstResponse: false, save }, attachTo: document.body });
+    return { wrapper, save };
+  };
+
+  it('keeps the first-response targets, disabled, with the text once, and the resolution ones editable', () => {
+    const { wrapper } = makeOff();
+    const first = target(sla.targets.firstResponse, 'URGENT');
+    expect((byLabel(wrapper, hoursOf(first)).element as HTMLInputElement).value).toBe('1');
+    expect((byLabel(wrapper, hoursOf(first)).element as HTMLInputElement).disabled).toBe(true);
+    expect((byLabel(wrapper, minutesOf(first)).element as HTMLInputElement).disabled).toBe(true);
+    expect((byLabel(wrapper, hoursOf(target(sla.targets.resolution, 'URGENT'))).element as HTMLInputElement).disabled).toBe(false);
+    expect(wrapper.findAll('[data-part="sla-not-measured"]')).toHaveLength(1);
+    expect(wrapper.get('[data-part="sla-not-measured"]').text()).toBe(sla.targets.notMeasured);
+    wrapper.unmount();
+  });
+
+  it('still sends the kept first-response targets on save', async () => {
+    const { wrapper, save } = makeOff();
+    await submit(wrapper);
+    expect(lastRequest(save).customerTargets.URGENT.firstResponseMinutes).toBe(60);
+    wrapper.unmount();
+  });
+
+  it('still validates them: a kept target the API would refuse is said, and nothing is sent', async () => {
+    const invalid: SlaPolicy = { ...PREMIUM, customerTargets: { ...PREMIUM.customerTargets, URGENT: { firstResponseMinutes: 0, resolutionMinutes: 480 } } };
+    const save = vi.fn<Save>(() => Promise.resolve({ ok: true }));
+    const wrapper = mount(SlaPolicyEditor, { props: { policy: invalid, defaults: TARGETS, measureFirstResponse: false, save }, attachTo: document.body });
+    await submit(wrapper);
+    expect(save).not.toHaveBeenCalled();
+    expect(wrapper.get('[data-part="sla-policy-form"]').text()).toContain(sla.fixErrors);
+    wrapper.unmount();
+  });
+
+  it('leaves every input enabled and shows no text while the product measures it', () => {
+    const { wrapper } = make();
+    expect((byLabel(wrapper, hoursOf(target(sla.targets.firstResponse, 'URGENT'))).element as HTMLInputElement).disabled).toBe(false);
+    expect(wrapper.find('[data-part="sla-not-measured"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
