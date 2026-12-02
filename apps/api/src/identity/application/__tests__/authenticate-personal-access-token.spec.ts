@@ -12,7 +12,7 @@ import { Agent } from '../../domain/agent.js';
 import { AuthenticationFailedError } from '../../domain/identity.errors.js';
 import type { AuthenticationFailureReason } from '../../domain/identity.errors.js';
 import { PersonalAccessToken } from '../../domain/personal-access-token.js';
-import { CryptoPersonalAccessTokenSecrets } from '../../infrastructure/crypto-personal-access-token-secrets.js';
+import { FakePersonalAccessTokenSecrets } from '../../../../test/fakes/fake-personal-access-token-secrets.js';
 import { ActorRefAssembler } from '../actor-ref.assembler.js';
 import { LAST_USED_INTERVAL_MS } from '../authenticate-api-key.js';
 import { AuthenticatePersonalAccessToken } from '../authenticate-personal-access-token.js';
@@ -38,7 +38,7 @@ describe('AuthenticatePersonalAccessToken', () => {
   let agent: Agent;
   let token: string;
   let tokenId: string;
-  const secrets = new CryptoPersonalAccessTokenSecrets();
+  const secrets = new FakePersonalAccessTokenSecrets();
 
   const build = (repository: InMemoryPersonalAccessTokenRepository = tokens) =>
     new AuthenticatePersonalAccessToken(repository, secrets, { isOn: () => Promise.resolve(enabled) }, agents, new ActorRefAssembler({ teamIdsOf: () => Promise.resolve([]) }), clock, (error) => failures.push(error));
@@ -79,7 +79,6 @@ describe('AuthenticatePersonalAccessToken', () => {
   });
 
   it('carries the memberships of the agent as they are now, not as they were when the token was made', async () => {
-    const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
     const loaded = (await agents.findById(agent.id)).unwrap();
     loaded.grantProductRole(PRODUCT, 'AGENT', system());
     expectOk(await agents.save(loaded));

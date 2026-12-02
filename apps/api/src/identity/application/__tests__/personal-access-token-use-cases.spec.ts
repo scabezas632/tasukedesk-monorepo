@@ -13,7 +13,7 @@ import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import { InvalidPersonalAccessTokenDataError, PersonalAccessTokenLimitReachedError, PersonalAccessTokenNotAllowedError, PersonalAccessTokenNotFoundError, PersonalAccessTokensDisabledError } from '../../domain/personal-access-token.errors.js';
 import { InsufficientRoleError } from '../../domain/identity.errors.js';
 import { PersonalAccessToken } from '../../domain/personal-access-token.js';
-import { CryptoPersonalAccessTokenSecrets } from '../../infrastructure/crypto-personal-access-token-secrets.js';
+import { FakePersonalAccessTokenSecrets } from '../../../../test/fakes/fake-personal-access-token-secrets.js';
 import { CreatePersonalAccessToken } from '../create-personal-access-token.js';
 import { ListMyPersonalAccessTokens, ListPersonalAccessTokens } from '../list-personal-access-tokens.js';
 import { PersonalAccessTokenPolicy } from '../personal-access-token.policy.js';
@@ -47,7 +47,7 @@ describe('personal access token use cases', () => {
   let revokeMine: RevokeMyPersonalAccessToken;
   let listAll: ListPersonalAccessTokens;
   let revokeAny: RevokePersonalAccessToken;
-  const secrets = new CryptoPersonalAccessTokenSecrets();
+  const secrets = new FakePersonalAccessTokenSecrets();
 
   beforeEach(() => {
     clock = new FakeClock(NOW);
