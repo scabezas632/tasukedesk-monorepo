@@ -8,6 +8,8 @@
   y el calendario aplica al tiempo que falta)
 - Modificada por: [ADR-0060](0060-politicas-de-sla-por-empresa.md) (§1 y §6: las metas del cliente y por nivel pasan a
   ser de una política de SLA del producto, elegida por la empresa del ticket)
+- Modificada por: [ADR-0135](0135-meta-de-primera-respuesta-opcional-por-producto.md) (§1, §4, §5 y §8: un producto
+  puede no medir la primera respuesta; sus tickets tienen solo el reloj de resolución)
 - Implementa y modifica a: [ADR-0019](0019-sla-por-nivel.md) (el calendario y los relojes dejan de ser de la Fase 4; la
   pausa en `ON_HOLD` queda desactivada por defecto)
 - Relacionada con: [ADR-0008](0008-envio-diferido.md) (la primera respuesta se mide al envío real),
@@ -41,6 +43,9 @@ las reglas de detalle del punto 8 al aceptar este ADR (2026-10-15).
 > Modificado por [ADR-0060](0060-politicas-de-sla-por-empresa.md): las metas del cliente son de una
 > política de SLA del producto; cada empresa puede tener una asignada por producto y las demás usan la política por
 > defecto.
+
+> Modificado por [ADR-0135](0135-meta-de-primera-respuesta-opcional-por-producto.md): un producto puede apagar
+> «Medir la primera respuesta»; entonces sus tickets tienen solo el reloj de resolución.
 
 ### 2. Reloj: horario laboral y feriados por producto
 - Cada producto tiene un **calendario**: una zona horaria IANA (por ejemplo, `America/Santiago`), un horario semanal

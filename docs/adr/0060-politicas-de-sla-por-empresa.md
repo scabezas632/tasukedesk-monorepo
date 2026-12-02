@@ -10,6 +10,8 @@
 - Modificada por: [ADR-0092](0092-vinculo-de-contactos-por-dominio-y-sugerencia-de-empresas.md) (§4 y §5: al agregar un
   dominio a una empresa, los tickets no cerrados ni descartados sin empresa de los contactos que se vinculan toman la
   empresa y recalculan sus relojes; es una tercera vía que recalcula)
+- Modificada por: [ADR-0135](0135-meta-de-primera-respuesta-opcional-por-producto.md) (§2: el producto guarda también
+  si mide la primera respuesta, para todas sus políticas)
 - Relacionada con: [ADR-0017](0017-roles-y-permisos.md) (el `PRODUCT_ADMIN` configura el SLA),
   [ADR-0019](0019-sla-por-nivel.md) (metas del cliente y metas por nivel),
   [ADR-0030](0030-workspace-multi-tenant.md) (empresas por organización),
@@ -51,6 +53,8 @@ defecto y las reglas de detalle del punto 8 al aceptar este ADR (2026-10-16).
 - Siguen siendo **del producto**, compartidos por todas sus políticas: el **calendario** (zona, horario semanal y
   feriados, ADR-0058 §2), la **pausa en `ON_HOLD`** (ADR-0058 §3) y el **encendido** del SLA con su `enabledAt`
   (ADR-0059 §1). Encender o apagar el SLA vale para todas las políticas del producto a la vez.
+> Modificado por [ADR-0135](0135-meta-de-primera-respuesta-opcional-por-producto.md): también es del producto si mide
+> la primera respuesta; apagado, las metas de primera respuesta de sus políticas se conservan pero no valen.
 
 ### 3. Una política por empresa y producto
 - A cada **empresa** se le puede asignar **una política por producto**: las empresas son de la organización y las
