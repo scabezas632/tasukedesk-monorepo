@@ -49,7 +49,7 @@ export function permissionsAfter(view: Pick<McpClients, 'clients'>, client: stri
  * ADR-0103 §9: the clients each agent connects by writing the organization's MCP address in it (`<organization address>/v1/mcp`); Slackbot is called by Slack at its
  * own address and has none to share.
  */
-const CONNECTS_BY_ADDRESS: ReadonlySet<string> = new Set(['claude']);
+const CONNECTS_BY_ADDRESS: ReadonlySet<string> = new Set(['claude', 'chatgpt', 'cursor', 'gemini']);
 export const connectsByAddress = (client: string): boolean => CONNECTS_BY_ADDRESS.has(client);
 
 /**
@@ -58,3 +58,24 @@ export const connectsByAddress = (client: string): boolean => CONNECTS_BY_ADDRES
  */
 export const aiAssistantDisableKey = (client: string): 'aiAssistants.disable.revokesGrants' | 'aiAssistants.disable.text' =>
   connectsByAddress(client) ? 'aiAssistants.disable.revokesGrants' : 'aiAssistants.disable.text';
+
+/**
+ * ADR-0132 §3: the public client ids of the clients that cannot register by client metadata. They are the same in every installation and carry no secret (public
+ * client, PKCE). The panel may import only the SDK, so it cannot read the API's list (`apps/api/src/mcp/domain/mcp-oauth-clients.ts`): a spec pins these values.
+ */
+export const MANUAL_CLIENT_IDS = { cursor: 'tasuke-cursor', gemini: 'tasuke-gemini-cli' } as const;
+
+/** The file a client reads, the id it needs and the configuration to copy (the address is the organization's MCP address). */
+export interface ManualConfig {
+  file: string;
+  clientId: string;
+  snippet: string;
+}
+
+/** ADR-0132 §3: what Cursor and Gemini CLI are given by hand, next to the MCP address; any other client has none (ChatGPT and Antigravity register by metadata). */
+export function manualConfigOf(client: string, mcpUrl: string): ManualConfig | undefined {
+  const entry = (file: string, clientId: string, server: Record<string, unknown>): ManualConfig => ({ file, clientId, snippet: JSON.stringify({ mcpServers: { 'tasuke-desk': server } }, null, 2) });
+  if (client === 'cursor') return entry('~/.cursor/mcp.json', MANUAL_CLIENT_IDS.cursor, { url: mcpUrl, auth: { CLIENT_ID: MANUAL_CLIENT_IDS.cursor } });
+  if (client === 'gemini') return entry('~/.gemini/settings.json', MANUAL_CLIENT_IDS.gemini, { httpUrl: mcpUrl, oauth: { enabled: true, clientId: MANUAL_CLIENT_IDS.gemini } });
+  return undefined;
+}

@@ -6,9 +6,10 @@ import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiDialog from '../ui/UiDialog.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import AiAssistantMark from './AiAssistantMark.vue';
+import AiAssistantManualConfig from './AiAssistantManualConfig.vue';
 import AiAssistantState from './AiAssistantState.vue';
 import InstallationCopyField from '../installation/InstallationCopyField.vue';
-import { aiAssistantDisableKey, aiAssistantDisplayState, aiAssistantText, connectsByAddress } from '../../utils/ai-assistants';
+import { aiAssistantDisableKey, aiAssistantDisplayState, aiAssistantText, connectsByAddress, manualConfigOf } from '../../utils/ai-assistants';
 import { formatDate } from '../../utils/format';
 import type { AiAssistantText } from '../../utils/ai-assistants';
 
@@ -17,7 +18,7 @@ import type { AiAssistantText } from '../../utils/ai-assistants';
  * party, and only «Aceptar y habilitar» enables it (the change is recorded with who accepted it). Unchecking asks first in a dialog, «Deshabilitar y revocar»:
  * the client stops at its next call. Slackbot needs the organization's Slack app: without it the box is disabled and says why, with the way to connect it;
  * enabled while Slack is gone it stays enabled, says so, and can always be disabled. The page owns the calls; this panel says what was chosen.
- * A client each agent connects by the organization's MCP address (Claude, ADR-0103 §9) shows that address to copy once it is enabled (`mcpUrl`, from the BFF's known
+ * A client each agent connects by the organization's MCP address (Claude, ADR-0103 §9; ChatGPT, Cursor and Gemini, ADR-0132 §1) shows that address to copy once it is enabled (`mcpUrl`, from the BFF's known
  * origin of the panel, never the browser's address), and its disable dialog says that the agents' authorizations are revoked too (§6).
  * ADR-0104 §8: the enable notice also names the products that already have a kind of ticket content turned on (`productsWithContent`), which the client will
  * receive once the organization gives it the permission of that kind. When some of them could not be read (`productsWithContentUnknown`) it says so, and the
@@ -36,6 +37,9 @@ const state = computed(() => aiAssistantDisplayState(props.standing));
 /** The dialog's sentence: a client that holds the agents' grants says they are revoked, any other that there is none to revoke. */
 const disableText = computed(() => t(aiAssistantDisableKey(props.standing.client), names.value));
 const address = computed(() => (connectsByAddress(props.standing.client) && props.standing.enabled && props.mcpUrl ? props.mcpUrl : undefined));
+
+/** ADR-0132 §3: Cursor and Gemini CLI also get their public client id and the configuration to paste, beside the address. */
+const manual = computed(() => (address.value ? manualConfigOf(props.standing.client, address.value) : undefined));
 
 /** The third-party notice is open: the box reads checked, nothing is enabled until it is accepted. */
 const accepting = ref(false);
@@ -214,6 +218,12 @@ function choose(value: boolean): void {
         {{ t('aiAssistants.mcpUrl.hint', names) }}
       </p>
     </div>
+
+    <AiAssistantManualConfig
+      v-if="manual"
+      :client="standing.client"
+      :config="manual"
+    />
 
     <UiNotice
       v-if="updatedAt"

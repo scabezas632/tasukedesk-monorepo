@@ -12,7 +12,10 @@ describe('the mark of an AI assistant', () => {
   it.each<[string, string, IconName]>([
     ['slackbot', 'Slackbot', 'message'],
     ['claude', 'Claude', 'sparkle'],
-    ['chatgpt', 'ChatGPT', 'plug'],
+    ['chatgpt', 'ChatGPT', 'quote'],
+    ['cursor', 'Cursor', 'code'],
+    ['gemini', 'Gemini', 'link'],
+    ['another-client', 'Another', 'plug'],
     ['', 'Sin nombre', 'plug'],
   ])('draws %s with the %s icon', (client, name, icon) => {
     const mark = make(client, name).get('[data-part="assistant-mark"]');

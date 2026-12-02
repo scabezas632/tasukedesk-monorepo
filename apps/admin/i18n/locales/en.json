@@ -5023,6 +5023,24 @@
         "provider": "Anthropic",
         "description": "Claude web, Desktop and Claude Code; each agent connects it on their own.",
         "detail": "Claude web, Desktop and Claude Code. Each agent connects it on their own and authorizes it with their organization identity. It does not need Slack."
+      },
+      "chatgpt": {
+        "name": "ChatGPT",
+        "provider": "OpenAI",
+        "description": "ChatGPT as an MCP connector; each agent connects it on their own.",
+        "detail": "ChatGPT as an MCP connector. Each agent connects it on their own and authorizes it with their organization identity. It does not need Slack."
+      },
+      "cursor": {
+        "name": "Cursor",
+        "provider": "Cursor",
+        "description": "The Cursor editor; each agent connects it on their own.",
+        "detail": "The Cursor editor. Each agent connects it on their own and authorizes it with their organization identity. It does not need Slack."
+      },
+      "gemini": {
+        "name": "Gemini",
+        "provider": "Google",
+        "description": "Antigravity (app, CLI and IDE) and Gemini CLI; each agent connects it on their own.",
+        "detail": "Antigravity (app, CLI and IDE) and Gemini CLI. Each agent connects it on their own and authorizes it with their organization identity. It does not need Slack."
       }
     },
     "allow": "Allow {client} to query Tasuke Desk",
@@ -5067,6 +5085,14 @@
     "toast": {
       "enabled": "{client} is now enabled.",
       "disabled": "{client} is now disabled."
+    },
+    "manual": {
+      "clientId": "Client ID",
+      "config": "Configuration for {file}",
+      "note": {
+        "cursor": "Cursor first tries its own client metadata; the client ID is the fallback. It is public and not a secret.",
+        "gemini": "For Gemini CLI. Antigravity only needs the MCP server address. The client ID is public and not a secret."
+      }
     },
     "mcpUrl": {
       "label": "MCP server address",
@@ -6229,7 +6255,7 @@
       "lastActive": "Last activity: {when}",
       "noActivity": "No activity yet",
       "empty": "No AI is connected to your account.",
-      "emptyHint": "If your organization enabled Claude under AI assistants, add this address as a connector in Claude and sign in with your account.",
+      "emptyHint": "If your organization enabled an AI under AI assistants (Claude, ChatGPT, Cursor or Gemini), add this address as an MCP server in it and sign in with your account.",
       "mcpUrl": "MCP server address",
       "loadFailed": "The list of connected AIs could not be loaded.",
       "retry": "Retry",

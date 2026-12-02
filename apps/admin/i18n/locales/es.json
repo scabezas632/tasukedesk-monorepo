@@ -5023,6 +5023,24 @@
         "provider": "Anthropic",
         "description": "Claude web, Desktop y Claude Code; cada agente lo conecta por su cuenta.",
         "detail": "Claude web, Desktop y Claude Code. Cada agente lo conecta por su cuenta y lo autoriza con su identidad de la organización. No necesita Slack."
+      },
+      "chatgpt": {
+        "name": "ChatGPT",
+        "provider": "OpenAI",
+        "description": "ChatGPT como conector MCP; cada agente lo conecta por su cuenta.",
+        "detail": "ChatGPT como conector MCP. Cada agente lo conecta por su cuenta y lo autoriza con su identidad de la organización. No necesita Slack."
+      },
+      "cursor": {
+        "name": "Cursor",
+        "provider": "Cursor",
+        "description": "El editor Cursor; cada agente lo conecta por su cuenta.",
+        "detail": "El editor Cursor. Cada agente lo conecta por su cuenta y lo autoriza con su identidad de la organización. No necesita Slack."
+      },
+      "gemini": {
+        "name": "Gemini",
+        "provider": "Google",
+        "description": "Antigravity (app, CLI e IDE) y Gemini CLI; cada agente lo conecta por su cuenta.",
+        "detail": "Antigravity (app, CLI e IDE) y Gemini CLI. Cada agente lo conecta por su cuenta y lo autoriza con su identidad de la organización. No necesita Slack."
       }
     },
     "allow": "Permitir que {client} consulte Tasuke Desk",
@@ -5067,6 +5085,14 @@
     "toast": {
       "enabled": "{client} quedó habilitado.",
       "disabled": "{client} quedó deshabilitado."
+    },
+    "manual": {
+      "clientId": "ID de cliente",
+      "config": "Configuración para {file}",
+      "note": {
+        "cursor": "Cursor primero intenta con los metadatos de su propio cliente; el ID de cliente es el respaldo. Es público y no es un secreto.",
+        "gemini": "Para Gemini CLI. Antigravity solo necesita la dirección del servidor MCP. El ID de cliente es público y no es un secreto."
+      }
     },
     "mcpUrl": {
       "label": "Dirección del servidor MCP",
@@ -6229,7 +6255,7 @@
       "lastActive": "Última actividad: {when}",
       "noActivity": "Sin actividad todavía",
       "empty": "Ninguna IA está conectada con tu cuenta.",
-      "emptyHint": "Si tu organización habilitó Claude en «Asistentes de IA», agrega esta dirección como conector en Claude y entra con tu cuenta.",
+      "emptyHint": "Si tu organización habilitó una IA en «Asistentes de IA» (Claude, ChatGPT, Cursor o Gemini), agrega esta dirección como servidor MCP en ella y entra con tu cuenta.",
       "mcpUrl": "Dirección del servidor MCP",
       "loadFailed": "No se pudo cargar la lista de IAs conectadas.",
       "retry": "Reintentar",

@@ -42,6 +42,7 @@ describe('the «IAs conectadas» card', () => {
     const empty = wrapper.get('[data-part="connected-ais-empty"]');
     expect(empty.text()).toContain('Ninguna IA está conectada con tu cuenta.');
     expect(empty.get('input').element.value).toBe(MCP_URL);
+    expect(empty.text()).toContain('Si tu organización habilitó una IA en «Asistentes de IA» (Claude, ChatGPT, Cursor o Gemini), agrega esta dirección como servidor MCP en ella y entra con tu cuenta.');
     expect(wrapper.find('[data-part="connected-ai"]').exists()).toBe(false);
   });
 

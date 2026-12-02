@@ -12,7 +12,7 @@ import type { IconName } from '../ui/icons';
  */
 const OFFICIAL_LOGOS: Readonly<Record<string, string | undefined>> = {};
 
-const CLIENT_ICONS: Readonly<Record<string, IconName | undefined>> = { slackbot: 'message', claude: 'sparkle' };
+const CLIENT_ICONS: Readonly<Record<string, IconName | undefined>> = { slackbot: 'message', claude: 'sparkle', chatgpt: 'quote', cursor: 'code', gemini: 'link' };
 const FALLBACK_ICON: IconName = 'plug';
 
 /** `name` is the client's name the caller writes next to the mark; the mark itself draws no text. */
