@@ -1,5 +1,5 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
-import { ownMcpGrantsSchema } from '@tasuke/contracts';
+import { MCP_AUTHORIZATION_BROWSER_HEADER, mcpAuthorizationBrowserCookieOf, mcpConsentSchema, ownMcpGrantsSchema } from '@tasuke/contracts';
 import type { Connection } from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -100,6 +100,33 @@ describe('the OAuth clients of ADR-0132 and ADR-0133: ChatGPT, Antigravity, Curs
       { mcpClient: 'claude', clientId: CLAUDE_WEB_CLIENT_ID, revokedAt: null },
       { mcpClient: 'mcp-remote', clientId: MCP_REMOTE_CLIENT_ID },
     ]);
+  });
+
+  it.each([
+    ['mcp-remote', MCP_REMOTE],
+    ['chatgpt', CHATGPT],
+    ['gemini', GEMINI_CLI],
+  ] as const)('the consent response over HTTP says which client asks (%s), so the panel can name it in the visitor\'s language', async (mcpClient, client) => {
+    const started = await http
+      .get('/v1/oauth/authorize')
+      .query({
+        response_type: 'code',
+        client_id: client.clientId,
+        redirect_uri: client.redirectUri,
+        code_challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
+        code_challenge_method: 'S256',
+        resource: `${ORIGIN}/v1/mcp`,
+        scope: 'mcp:tickets',
+        state: 's',
+      })
+      .expect(302);
+    const transaction = new URL(started.headers['location'] ?? '', ORIGIN).searchParams.get('transaction') ?? '';
+    const cookie = ([] as string[]).concat(started.headers['set-cookie'] ?? []).find((entry) => entry.startsWith(`${mcpAuthorizationBrowserCookieOf(transaction)}=`)) ?? '';
+    const browser = { [MCP_AUTHORIZATION_BROWSER_HEADER]: cookie.split(';')[0]?.split('=')[1] ?? '' };
+
+    const consent = mcpConsentSchema.parse((await http.get(`/v1/oauth/transactions/${transaction}`).set(browser).expect(200)).body);
+
+    expect(consent.client).toBe(mcpClient);
   });
 
   it('refuses mcp-remote on the callback path of Claude Code and on an HTTPS redirect', async () => {

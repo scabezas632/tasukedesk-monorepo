@@ -10,7 +10,7 @@ import AiAssistantManualConfig from './AiAssistantManualConfig.vue';
 import AiAssistantMcpRemoteGuide from './AiAssistantMcpRemoteGuide.vue';
 import AiAssistantState from './AiAssistantState.vue';
 import InstallationCopyField from '../installation/InstallationCopyField.vue';
-import { aiAssistantDisableKey, aiAssistantDisplayState, aiAssistantText, connectsByAddress, manualConfigOf, thirdPartyKey } from '../../utils/ai-assistants';
+import { aiAssistantDisableKey, aiAssistantDisplayState, aiAssistantText, connectsByAddress, isLocalAppClient, manualConfigOf, thirdPartyKey } from '../../utils/ai-assistants';
 import { formatDate } from '../../utils/format';
 import type { AiAssistantText } from '../../utils/ai-assistants';
 
@@ -216,7 +216,7 @@ function choose(value: boolean): void {
         :value="address"
       />
       <p class="assistant__line">
-        {{ t(standing.client === 'mcp-remote' ? 'aiAssistants.mcpUrl.hintLocalApp' : 'aiAssistants.mcpUrl.hint', names) }}
+        {{ t(isLocalAppClient(standing.client) ? 'aiAssistants.mcpUrl.hintLocalApp' : 'aiAssistants.mcpUrl.hint', names) }}
       </p>
     </div>
 
@@ -225,7 +225,7 @@ function choose(value: boolean): void {
       :config="manual"
     />
 
-    <AiAssistantMcpRemoteGuide v-if="standing.client === 'mcp-remote'" />
+    <AiAssistantMcpRemoteGuide v-if="isLocalAppClient(standing.client)" />
 
     <UiNotice
       v-if="updatedAt"

@@ -63,12 +63,15 @@ export function mcpClientUnavailableReason(client: McpClientId, slack: SlackStan
   return slack.signingSecretSaved ? null : 'SLACK_SIGNING_SECRET_MISSING';
 }
 
+/** The public client id of each client configured by hand (ADR-0132 §3), read from the one map in the contracts: a client added there is served here too. */
+const PRE_REGISTERED_CLIENT_IDS: Readonly<Partial<Record<McpClientId, string>>> = MCP_PRE_REGISTERED_CLIENT_IDS;
+
 /** Every known client, in the order of `MCP_CLIENT_IDS`, with where it stands given the enabled ones and what the Slack app offers. */
 export function mcpClientCatalog(enabled: readonly McpClientEntry[], slack: SlackStanding): readonly McpClientStanding[] {
   return MCP_CLIENT_IDS.map((client) => {
     const unavailableReason = mcpClientUnavailableReason(client, slack);
     const standing = { client, enabled: enabled.some((entry) => entry.client === client), available: unavailableReason === null, unavailableReason };
-    const preRegisteredClientId = client === 'cursor' || client === 'gemini' || client === 'mcp-remote' ? MCP_PRE_REGISTERED_CLIENT_IDS[client] : undefined;
+    const preRegisteredClientId = PRE_REGISTERED_CLIENT_IDS[client];
     return preRegisteredClientId === undefined ? standing : { ...standing, preRegisteredClientId };
   });
 }

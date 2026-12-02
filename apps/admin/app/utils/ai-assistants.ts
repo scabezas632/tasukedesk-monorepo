@@ -89,8 +89,14 @@ const LOCALIZED_NAME: ReadonlySet<string> = new Set(['mcp-remote']);
 export const mcpClientDisplayName = (t: (key: string) => string, te: (key: string) => boolean, client: string | undefined, apiName: string): string =>
   client !== undefined && LOCALIZED_NAME.has(client) && te(`aiAssistants.clients.${client}.name`) ? t(`aiAssistants.clients.${client}.name`) : apiName;
 
+/** ADR-0133 §1: the bridges an agent runs on their own machine, behind which Tasuke Desk cannot know the app or the AI. */
+const LOCAL_APP_CLIENTS: ReadonlySet<string> = new Set(['mcp-remote']);
+
+/** Whether the client is a local bridge (ADR-0133): its notice, its address hint and its guide differ from those of a client that is itself the AI. */
+export const isLocalAppClient = (client: string): boolean => LOCAL_APP_CLIENTS.has(client);
+
 /** ADR-0133 §1: the clients whose third party the panel cannot name (the app each agent runs) have their own notice instead of «{client} es una IA de {provider}». */
-export const thirdPartyKey = (client: string, part: 'title' | 'text'): string => (client === 'mcp-remote' ? `aiAssistants.thirdParty.localApp.${part}` : `aiAssistants.thirdParty.${part}`);
+export const thirdPartyKey = (client: string, part: 'title' | 'text'): string => (isLocalAppClient(client) ? `aiAssistants.thirdParty.localApp.${part}` : `aiAssistants.thirdParty.${part}`);
 
 /**
  * ADR-0132 §3: what Cursor and Gemini CLI are given by hand (and, ADR-0133 §3, Claude Desktop through mcp-remote), next to the MCP address. The public client id comes from the API's catalog (`preRegisteredClientId`,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import es from '../../../i18n/locales/es.json';
-import { aiAssistantDisableKey, connectsByAddress, manualConfigOf, MCP_REMOTE_VERSION, mcpClientDisplayName, thirdPartyKey } from '../ai-assistants';
+import { aiAssistantDisableKey, connectsByAddress, isLocalAppClient, manualConfigOf, MCP_REMOTE_VERSION, mcpClientDisplayName, thirdPartyKey } from '../ai-assistants';
 import { i18n } from '../../test-support/setup';
 
 /** ADR-0103 §6: the disable dialog of «Asistentes de IA» says what disabling ends, by what the client keeps, never by a key written for one client. */
@@ -100,5 +100,10 @@ describe('mcpClientDisplayName', () => {
     expect(thirdPartyKey('mcp-remote', 'title')).toBe('aiAssistants.thirdParty.localApp.title');
     expect(thirdPartyKey('cursor', 'text')).toBe('aiAssistants.thirdParty.text');
     for (const key of [thirdPartyKey('mcp-remote', 'title'), thirdPartyKey('mcp-remote', 'text')]) expect(te(key)).toBe(true);
+  });
+
+  it('knows mcp-remote as the only local bridge (ADR-0133), never a client that is itself the AI', () => {
+    expect(isLocalAppClient('mcp-remote')).toBe(true);
+    for (const client of ['slackbot', 'claude', 'chatgpt', 'cursor', 'gemini']) expect(isLocalAppClient(client)).toBe(false);
   });
 });

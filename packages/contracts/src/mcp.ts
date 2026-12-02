@@ -47,7 +47,8 @@ export type McpClientUnavailableReason = (typeof MCP_CLIENT_UNAVAILABLE_REASONS)
 /**
  * Where one known client stands: enabled or not, and whether it can be enabled now (`unavailableReason` says why not, `null` when it can). An enabled client
  * may be unavailable (Slack was disconnected after Slackbot was enabled): it stays enabled, and can always be disabled. `preRegisteredClientId` (ADR-0132 §3) is
- * present only for the clients that are configured by hand with a public client id (Cursor, Gemini CLI): the panel shows it to copy.
+ * present only for the clients of `MCP_PRE_REGISTERED_CLIENT_IDS`, which are configured by hand with a public client id (Cursor, Gemini CLI and, ADR-0133 §2,
+ * mcp-remote): the panel shows it to copy.
  */
 export const mcpClientStandingSchema = z
   .object({ client: mcpClientIdSchema, enabled: z.boolean(), available: z.boolean(), unavailableReason: z.enum(MCP_CLIENT_UNAVAILABLE_REASONS).nullable(), preRegisteredClientId: z.string().optional() })
