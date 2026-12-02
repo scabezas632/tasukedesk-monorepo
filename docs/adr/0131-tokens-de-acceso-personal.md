@@ -67,7 +67,8 @@ llamada tenga exactamente los productos y roles que el agente tiene en ese momen
 - Una llamada que trae el encabezado `Origin` se rechaza aunque el token sea válido, como con las claves de API: un
   navegador lo envía, y un PAT en un navegador es un token filtrado.
 - El directorio global conoce la organización de un PAT por el hash de su secreto (ADR-0030 §3), como con las claves
-  de API: la organización nunca sale del texto del token.
+  de API: la organización nunca sale del texto del token. Un PAT de una organización suspendida responde el 401
+  genérico, como una clave de API.
 - **Razón:** reusa el diseño ya probado de las claves de API (opaco, hasheado, visible una vez) para una credencial
   que puede no vencer.
 
@@ -96,6 +97,10 @@ llamada tenga exactamente los productos y roles que el agente tiene en ese momen
 
 - No crea, lista ni revoca PAT, ni autoriza o revoca IAs conectadas (ADR-0103 §7): un token filtrado no puede
   fabricar otro token, quizá sin vencimiento, ni darle acceso a otra IA. Eso se hace solo desde el panel.
+- No vincula ni desvincula cuentas de acceso en «Mi perfil» (ADR-0102 §4.4 y §4.5), tampoco empieza el flujo de
+  vincular: quien tenga un token filtrado no puede sumar su propia cuenta al agente, con lo que conservaría el acceso
+  después de que se revoque el token, ni dejar al agente sin sus cuentas. El resto del perfil (imagen, preferencias)
+  sí se usa con un PAT.
 - No sirve en el servidor MCP (`/v1/mcp`): el MCP sigue exigiendo su OAuth y su lista de clientes, y lo que cada
   cliente recibe se sigue decidiendo por cliente (ADR-0103 §5, §6; ADR-0104; reglas de oro 2 y 7).
 - No sirve en las rutas de la sesión del panel (`/auth/*`, ADR-0040).
