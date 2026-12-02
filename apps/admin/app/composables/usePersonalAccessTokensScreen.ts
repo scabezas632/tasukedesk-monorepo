@@ -81,6 +81,8 @@ export function usePersonalAccessTokensScreen() {
     filter,
     enabled: computed(() => setting.data.value?.enabled),
     agents: computed(() => agents.data.value ?? []),
+    /** ADR-0134 §3: the logged-in agent, who goes first in the agent filter. */
+    meId: computed(() => agent.value?.id),
     screen,
     switching,
     setEnabled,

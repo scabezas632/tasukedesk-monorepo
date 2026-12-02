@@ -494,6 +494,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
         :teams="lookup.teams()"
         :tags="lookup.tags()"
         :agents="directory.agents.filter((agent) => agent.active)"
+        :me-id="agent?.id"
         :customer-name="customerName"
         :with-sort="phone"
         :search-text="searchText"

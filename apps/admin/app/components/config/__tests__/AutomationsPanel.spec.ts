@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
 import type { AutomationRuleActions } from '../../../composables/useAutomationRules';
 import { createLookup, EMPTY_DIRECTORY } from '../../../utils/directory';
+import AutomationRuleEditor from '../AutomationRuleEditor.vue';
 import AutomationsPanel from '../AutomationsPanel.vue';
 
 const lookup = createLookup(EMPTY_DIRECTORY);
@@ -33,7 +34,7 @@ afterEach(() => {
 
 function make(
   remove: AutomationRuleActions['remove'] = vi.fn(() => Promise.resolve({ ok: true })),
-  options: { rules?: AutomationRule[]; reorder?: AutomationRuleActions['reorder'] } = {},
+  options: { rules?: AutomationRule[]; reorder?: AutomationRuleActions['reorder']; meId?: string } = {},
 ) {
   const actions: AutomationRuleActions = {
     enable: vi.fn(),
@@ -44,7 +45,7 @@ function make(
     reorder: options.reorder ?? vi.fn(),
   };
   const rules = options.rules ?? [rule];
-  const wrapper = mount(AutomationsPanel, { props: { productId: rule.productId, lookup, rules, actions }, attachTo: document.body });
+  const wrapper = mount(AutomationsPanel, { props: { productId: rule.productId, lookup, rules, actions, meId: options.meId }, attachTo: document.body });
   return { wrapper, remove, actions };
 }
 
@@ -126,6 +127,13 @@ describe('a row of the list', () => {
     await pressInMenu(wrapper, 'automation-edit');
     expect(wrapper.find('[data-part="automation-rule-editor"]').exists()).toBe(true);
     expect(wrapper.find('[data-part="automation-rule"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('hands the logged-in agent to the rule editor (ADR-0134 §3)', async () => {
+    const { wrapper } = make(undefined, { meId: 'me1' });
+    await pressInMenu(wrapper, 'automation-edit');
+    expect(wrapper.findComponent(AutomationRuleEditor).props('meId')).toBe('me1');
     wrapper.unmount();
   });
 

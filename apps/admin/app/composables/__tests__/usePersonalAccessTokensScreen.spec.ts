@@ -62,6 +62,7 @@ describe('the personal access tokens screen of the organization', () => {
     await flushPromises();
     expect(screen.enabled.value).toBe(false);
     expect(screen.agents.value).toEqual([{ id: 'a1', displayName: 'Ada', active: true }]);
+    expect(screen.meId.value).toBe('me'); // ADR-0134 §3: the logged-in agent, first in the agent filter
     expect(screen.list.state.items).toEqual([TOKEN]);
     expect(screen.screen.value).toEqual({ state: 'ready' });
   });

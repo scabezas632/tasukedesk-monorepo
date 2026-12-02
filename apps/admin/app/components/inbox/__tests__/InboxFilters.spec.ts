@@ -148,6 +148,17 @@ describe('the filter bar', () => {
     expect(lastUpdate(wrapper)).toEqual({ sort: 'newest' });
   });
 
+  // ADR-0134 §3: «Yo» and «Sin asignar» keep their place; the agents follow by name, without the logged-in one, whom «Yo» stands for.
+  it('lists the other agents by name after «Yo» and «Sin asignar», and not the logged-in agent again', async () => {
+    const agents = [{ id: 'z', displayName: 'Zoe' }, { id: A1, displayName: 'Marta Me' }, { id: 'b', displayName: 'Abel' }];
+    expect(await openFilter(make({ agents, meId: A1 }), 'assignee')).toEqual(['Yo', 'Sin asignar', 'Abel', 'Zoe']);
+  });
+
+  it('still names the logged-in agent in the chip of an address that holds their id', () => {
+    const agents = [{ id: A1, displayName: 'Marta Me' }];
+    expect(make({ agents, meId: A1, filters: { sort: 'newest', assignees: [A1] } }).findAll('[data-part="chip"]').map((chip) => chip.text())).toEqual(['Asignado a: Marta Me']);
+  });
+
   it('filters by assignee: me, unassigned and agents, mixed at will', async () => {
     const wrapper = make();
     expect(await openFilter(wrapper, 'assignee')).toEqual(['Yo', 'Sin asignar', 'Ada Agent']);

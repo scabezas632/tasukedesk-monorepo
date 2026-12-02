@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { AutomationCondition, AutomationConditions, CustomField, ProductAlias } from '@tasuke/sdk';
+import { agentsMeFirst } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
 import {
   CONDITION_FIELDS,
@@ -27,9 +28,9 @@ import UiSelect from '../ui/UiSelect.vue';
 /**
  * `aliases`: the aliases of the product groups that point at the product (ADR-0116 §14), the only ones an alias condition offers. `aliasesFailed`: their read
  * failed, so an alias the rule names stays as stored, marked as not loaded rather than as gone, and the row says the aliases could not be loaded. `customFields`:
- * the product's custom field catalog (ADR-0118 §13), whose fields a condition may test.
+ * the product's custom field catalog (ADR-0118 §13), whose fields a condition may test. `meId`: the logged-in agent, who goes first in the assignee choices (ADR-0134 §3).
  */
-const props = withDefaults(defineProps<{ modelValue: AutomationConditions; lookup: Lookup; aliases?: readonly ProductAlias[]; aliasesFailed?: boolean; customFields?: readonly CustomField[] }>(), {
+const props = withDefaults(defineProps<{ modelValue: AutomationConditions; lookup: Lookup; aliases?: readonly ProductAlias[]; aliasesFailed?: boolean; customFields?: readonly CustomField[]; meId?: string }>(), {
   aliases: () => [],
   aliasesFailed: false,
   customFields: () => [],
@@ -118,7 +119,7 @@ const topicOptions = computed(() =>
 const teamOptions = computed(() => props.lookup.teams().map((team) => ({ value: team.id, label: team.name })));
 const agentOptions = computed(() => [
   { value: '', label: t('config.automations.conditions.unassigned'), mark: agentMark(undefined) },
-  ...props.lookup.assignableAgents().map((agent) => ({ value: agent.id, label: agent.displayName, mark: personMark(agent) })), // ADR-0121 §4: a VIEWER is never the assignee
+  ...agentsMeFirst(props.lookup.assignableAgents(), props.meId).map((agent) => ({ value: agent.id, label: agent.displayName, mark: personMark(agent) })), // ADR-0121 §4: a VIEWER is never the assignee; ADR-0134 §3: the logged-in agent first
 ]);
 const companyOptions = computed(() => [
   { value: '', label: t('config.automations.conditions.noCompany') },

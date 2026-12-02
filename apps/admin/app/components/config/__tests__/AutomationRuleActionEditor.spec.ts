@@ -40,6 +40,30 @@ describe('the assignee of a rule', () => {
     expect(markOf('').attributes('data-hue')).toBeUndefined();
   });
 });
+// ADR-0134 §3: «Sin asignar» keeps its place, then the logged-in agent, then the others by name.
+describe('the order of the assignee of a rule', () => {
+  const shuffled = createLookup({
+    ...EMPTY_DIRECTORY,
+    agents: [
+      { id: AGENT_B, displayName: 'Zoe', active: true },
+      { id: AGENT_A, displayName: 'Ada Agent', active: true },
+      { id: 'carla', displayName: 'Carla', active: true },
+    ],
+  });
+  const values = (meId?: string): string[] => {
+    const wrapper = mount(AutomationRuleActionEditor, { props: { index: 0, productId: 'p', lookup: shuffled, meId, modelValue: { type: 'SET_ASSIGNEE', agentId: AGENT_A } } });
+    return wrapper.findAll('select option').map((option) => option.attributes('value') ?? '').filter((value) => ['', AGENT_A, AGENT_B, 'carla'].includes(value));
+  };
+
+  it('puts «Sin asignar» first, then the logged-in agent, then the rest by name', () => {
+    expect(values(AGENT_B)).toEqual(['', AGENT_B, AGENT_A, 'carla']);
+  });
+
+  it('keeps the alphabetical order when no agent is known', () => {
+    expect(values(undefined)).toEqual(['', AGENT_A, 'carla', AGENT_B]);
+  });
+});
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });

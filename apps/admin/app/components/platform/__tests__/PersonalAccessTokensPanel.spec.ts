@@ -67,6 +67,13 @@ describe('the personal access tokens of the organization', () => {
     expect(wrapper.text()).not.toContain('tsp_');
   });
 
+  // ADR-0134 §3: the logged-in agent first, then the others by name.
+  it('puts the logged-in agent first in the agent filter, then the others by name', () => {
+    const more: AgentChoice[] = [{ id: 'z', displayName: 'Zoe', active: true }, ...agents];
+    expect(make({ agents: more, meId: 'z' }).wrapper.findAll('[data-part="filter"] option').map((o) => o.text())).toEqual(['Todos los agentes', 'Zoe', 'Ada Admin', 'Barbara']);
+    expect(make({ agents: more }).wrapper.findAll('[data-part="filter"] option').map((o) => o.text())).toEqual(['Todos los agentes', 'Ada Admin', 'Barbara', 'Zoe']);
+  });
+
   it('filters by agent, naming every agent, and says when the agent has no tokens', async () => {
     const { wrapper } = make();
     expect(wrapper.findAll('[data-part="filter"] option').map((o) => o.text())).toEqual(['Todos los agentes', 'Ada Admin', 'Barbara']);

@@ -4,6 +4,7 @@ import type { CustomField } from '@tasuke/sdk';
 import { MAX_FILTER_VALUES, MAX_SEARCH_TEXT, PRIORITIES, SOURCES, STATUS_CATEGORIES, clauseText, hasFilters, searchOf } from '../../utils/ticket-query';
 import type { CustomFieldClause, Filters } from '../../utils/ticket-query';
 import { clauseChipText, columnFields, filterableFields } from '../../utils/inbox-custom-fields';
+import { agentsMeFirst } from '../../utils/directory';
 import type { View } from '../../utils/navigation';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
@@ -38,6 +39,8 @@ const props = withDefaults(defineProps<{
   /** ADR-0091 §4: every tag of the product's catalog; an archived one is still a choice (tickets and companies keep it), marked. */
   tags?: ReadonlyArray<{ id: string; name: string; archived: boolean }>;
   agents: ReadonlyArray<{ id: string; displayName: string }>;
+  /** The logged-in agent, whom the «Yo» option stands for: the assignee choices do not list them again by name (ADR-0134 §3). */
+  meId?: string;
   /** The name the rows show for the customer of the history (never their address); `undefined` until a row is known. */
   customerName?: string | undefined;
   /** Whether the bar carries the sort too: only where the page has no room for it in its head (a phone, where it folds into the Filters sheet). */
@@ -69,6 +72,13 @@ const count = computed(() => chips.value.length);
 
 const assigneeName = (value: string): string =>
   value === 'me' ? t('inbox.filters.me') : value === 'unassigned' ? t('inbox.row.unassigned') : (props.agents.find((agent) => agent.id === value)?.displayName ?? '—');
+
+/** ADR-0134 §3: «Yo» and «Sin asignar» first, then the other agents by name; the chip label above still resolves every agent. */
+const assigneeOptions = computed(() => [
+  { value: 'me', label: t('inbox.filters.me') },
+  { value: 'unassigned', label: t('inbox.row.unassigned') },
+  ...agentsMeFirst(props.agents.filter((agent) => agent.id !== props.meId)).map((agent) => ({ value: agent.id, label: agent.displayName })),
+]);
 
 /** The tags as choices: the active ones by name, then the archived ones, marked. */
 const tagOptions = computed(() =>
@@ -305,7 +315,7 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
           :label="t('inbox.filters.assignee')"
           :placeholder="t('inbox.filters.assigneeAll')"
           :model-value="filters.assignees ?? []"
-          :options="[{ value: 'me', label: t('inbox.filters.me') }, { value: 'unassigned', label: t('inbox.row.unassigned') }, ...agents.map((agent) => ({ value: agent.id, label: agent.displayName }))]"
+          :options="assigneeOptions"
           :max="MAX_FILTER_VALUES"
           @update:model-value="change('assignees', $event)"
         />

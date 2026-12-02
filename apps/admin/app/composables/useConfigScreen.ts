@@ -33,6 +33,8 @@ export function useConfigScreen(options: { readonly alsoRefresh?: () => Promise<
   return {
     productId,
     productName,
+    /** ADR-0134 §3: the logged-in agent, who goes first in the screen's agent choices. */
+    meId: computed(() => agent.value?.id),
     administers,
     directory,
     state: computed(() => screen.value.state),

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { automationNoticePlaceholdersFor } from '@tasuke/sdk';
 import type { AutomationAction, CustomField } from '@tasuke/sdk';
+import { agentsMeFirst } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
 import { noteFieldPlaceholders, noticeFieldPlaceholders } from '../../utils/automation-rule-custom-fields';
 import { ACTION_TYPES, defaultAutomationAction } from '../../utils/automation-rule-actions';
@@ -16,9 +17,9 @@ import UiSelect from '../ui/UiSelect.vue';
 /**
  * `removable`: the rule has more than one action, so this one may be taken away (a rule keeps at least one). `triggerEvent`: the event the rule runs on,
  * `undefined` for a time rule; it decides which placeholders a customer notice may hold. `customFields`: the product's catalog, whose fields a notice or a note may
- * name (ADR-0118 §13).
+ * name (ADR-0118 §13). `meId`: the logged-in agent, who goes first in the assignee choice (ADR-0134 §3).
  */
-const props = defineProps<{ modelValue: AutomationAction; lookup: Lookup; productId: string; index: number; removable?: boolean; triggerEvent?: string; customFields?: readonly CustomField[] }>();
+const props = defineProps<{ modelValue: AutomationAction; lookup: Lookup; productId: string; index: number; removable?: boolean; triggerEvent?: string; customFields?: readonly CustomField[]; meId?: string }>();
 const emit = defineEmits<{ 'update:modelValue': [AutomationAction]; remove: [] }>();
 const { t } = useI18n();
 const api = useApi();
@@ -46,7 +47,7 @@ const priorityOptions = ['LOW', 'NORMAL', 'HIGH', 'URGENT'].map((value) => ({ va
 const categoryOptions = STATUS_CATEGORIES.map((value) => ({ value, label: t(`config.automations.statusCategory.${value}`), mark: statusMark(value) }));
 const agentOptions = computed(() => [
   { value: '', label: t('config.automations.conditions.unassigned'), mark: agentMark(undefined) },
-  ...props.lookup.assignableAgents().map((agent) => ({ value: agent.id, label: agent.displayName, mark: personMark(agent) })),
+  ...agentsMeFirst(props.lookup.assignableAgents(), props.meId).map((agent) => ({ value: agent.id, label: agent.displayName, mark: personMark(agent) })), // ADR-0134 §3: the logged-in agent first
 ]);
 const topicOptions = computed(() =>
   props.lookup.activeTopics().map((topic) => ({

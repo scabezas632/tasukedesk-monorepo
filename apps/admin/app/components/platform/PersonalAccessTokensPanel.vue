@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import type { AdminPersonalAccessToken } from '@tasuke/sdk';
+import { agentsMeFirst } from '../../utils/directory';
 import { formatDate } from '../../utils/format';
 import { tokenState } from '../../utils/personal-access-tokens';
 import type { AgentChoice } from '../../utils/personal-access-tokens';
@@ -24,6 +25,8 @@ const props = defineProps<{
   switchBusy: boolean;
   tokens: readonly AdminPersonalAccessToken[];
   agents: readonly AgentChoice[];
+  /** The logged-in agent, who goes first in the agent filter (ADR-0134 §3). */
+  meId?: string;
   filter: string;
   hasMore: boolean;
   loadingMore: boolean;
@@ -39,7 +42,7 @@ const now = Date.now();
 const date = (iso: string): string => formatDate(iso, locale.value);
 const names = computed(() => new Map(props.agents.map((agent) => [agent.id, agent.displayName])));
 const rows = computed(() => props.tokens.map((token) => ({ token, state: tokenState(token, now), agent: names.value.get(token.agentId) ?? t('platform.personalAccessTokens.unknownAgent') })));
-const filterOptions = computed(() => [...props.agents].sort((a, b) => a.displayName.localeCompare(b.displayName)).map((agent) => ({ value: agent.id, label: agent.displayName })));
+const filterOptions = computed(() => agentsMeFirst(props.agents, props.meId).map((agent) => ({ value: agent.id, label: agent.displayName })));
 
 const revoking = ref<AdminPersonalAccessToken>();
 const busy = ref(false);

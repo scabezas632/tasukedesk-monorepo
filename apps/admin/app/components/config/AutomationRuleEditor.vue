@@ -32,6 +32,8 @@ const props = defineProps<{
   /** The rule being changed and the version it was read at; absent for a new rule. */
   editing?: { ruleId: string; version: number };
   actions: AutomationRuleActions;
+  /** ADR-0134 §3: the logged-in agent, who goes first in the agent choices of the conditions and the actions. */
+  meId?: string;
 }>();
 const emit = defineEmits<{ done: []; cancel: [] }>();
 const { t, te } = useI18n();
@@ -255,6 +257,7 @@ async function submit(): Promise<void> {
       :aliases="aliases"
       :aliases-failed="aliasesStatus === 'error'"
       :custom-fields="customFields"
+      :me-id="meId"
     />
 
     <div class="rule-editor__actions-block">
@@ -269,6 +272,7 @@ async function submit(): Promise<void> {
         :removable="form.actions.length > 1"
         :trigger-event="form.trigger.kind === 'EVENT' ? form.trigger.event : undefined"
         :custom-fields="customFields"
+        :me-id="meId"
         @update:model-value="(value) => setAction(index, value)"
         @remove="removeAction(index)"
       />

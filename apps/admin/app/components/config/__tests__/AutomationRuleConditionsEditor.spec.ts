@@ -34,6 +34,17 @@ describe('AutomationRuleConditionsEditor', () => {
     expect(row.get('option[value=""] [data-part="agent-mark"]').attributes('data-hue')).toBeUndefined();
   });
 
+  // ADR-0134 §3: the logged-in agent first, then the rest by name; «Sin asignar» keeps its place.
+  it('puts the logged-in agent first in an assignee condition, then the others by name', () => {
+    const shuffled = createLookup({ ...EMPTY_DIRECTORY, agents: [{ id: 'z', displayName: 'Zoe', active: true }, { id: 'a', displayName: 'Abel', active: true }, { id: 'm', displayName: 'Marta', active: true }] });
+    const optionsOf = (meId?: string): string[] => {
+      const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup: shuffled, meId, modelValue: { all: [{ field: 'ASSIGNEE', operator: 'IS', value: 'a' }], any: [] } } });
+      return wrapper.get('[data-part="condition-all-0"]').findAll('option').map((option) => option.attributes('value') ?? '').filter((value) => ['', 'z', 'a', 'm'].includes(value));
+    };
+    expect(optionsOf('z')).toEqual(['', 'z', 'a', 'm']);
+    expect(optionsOf(undefined)).toEqual(['', 'a', 'm', 'z']);
+  });
+
   it('defaults owner team and status when the field changes', async () => {
     const model: AutomationConditions = { all: [{ field: 'PRIORITY', operator: 'IS', value: 'NORMAL' }], any: [] };
     const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, modelValue: model } });

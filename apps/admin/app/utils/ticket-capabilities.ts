@@ -1,6 +1,6 @@
 import type { AgentMe, ProductAgent } from '@tasuke/sdk';
 import type { Lookup } from './directory';
-import { UNKNOWN } from './directory';
+import { agentsMeFirst, UNKNOWN } from './directory';
 import { administersProduct } from './navigation';
 
 /** The facts of a ticket the panel needs to decide what to offer. */
@@ -96,7 +96,7 @@ export function capabilitiesOf(me: AgentMe, ticket: TicketFacts) {
  */
 export function assignTargets(me: AgentMe, ticket: TicketFacts, lookup: Lookup): ProductAgent[] {
   if (!capabilitiesOf(me, ticket).triage) return [];
-  const agents = lookup.assignableAgents();
+  const agents = agentsMeFirst(lookup.assignableAgents(), me.id); // ADR-0134 §3
   if (ticket.assigneeId === null || agents.some((agent) => agent.id === ticket.assigneeId)) return agents;
   return [...agents, { id: ticket.assigneeId, displayName: lookup.agentName(ticket.assigneeId) ?? UNKNOWN, active: false }];
 }

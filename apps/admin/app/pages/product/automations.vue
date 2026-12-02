@@ -7,7 +7,7 @@ import { createLookup, EMPTY_DIRECTORY } from '../../utils/directory';
 
 // ADR-0085 §7, §10: the product's automation rules, for its PRODUCT_ADMIN.
 const { t } = useI18n();
-const { productId, productName, directory, state: baseState, code: baseCode, retry } = useConfigScreen();
+const { productId, productName, meId, directory, state: baseState, code: baseCode, retry } = useConfigScreen();
 const lookup = computed(() => createLookup(directory.value ?? EMPTY_DIRECTORY));
 const entitled = computed(() => baseState.value === 'ready');
 const rules = useAutomationRules(productId, entitled);
@@ -48,6 +48,7 @@ useHead({ title: () => t('config.automations.title') });
       :lookup="lookup"
       :rules="rules.items.value"
       :actions="rules.actions"
+      :me-id="meId"
     />
   </ConfigPage>
 </template>

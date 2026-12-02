@@ -8,6 +8,7 @@ import type { RuleDraft } from '../../../utils/automation-rule-draft';
 import { emptyRuleDraft } from '../../../utils/automation-rule-draft';
 import { createLookup, EMPTY_DIRECTORY } from '../../../utils/directory';
 import AutomationRuleActionEditor from '../AutomationRuleActionEditor.vue';
+import AutomationRuleConditionsEditor from '../AutomationRuleConditionsEditor.vue';
 import AutomationRuleEditor from '../AutomationRuleEditor.vue';
 
 const STATUS_ID = '00000000-0000-7000-8000-0000000000dd';
@@ -53,6 +54,16 @@ const timeScopeValues = (wrapper: VueWrapper) => {
   const select = timeScopeSelect(wrapper).element as HTMLSelectElement;
   return [...select.options].map((option) => option.value);
 };
+
+describe('the logged-in agent in the rule (ADR-0134 §3)', () => {
+  it('hands the logged-in agent to the conditions and to every action, who goes first in their agent choices', () => {
+    const create = vi.fn(() => Promise.resolve({ ok: true }));
+    const wrapper = mount(AutomationRuleEditor, { props: { draft: { ...emptyRuleDraft(), name: 'Nueva' }, productId: 'p', lookup, actions: actions(create), meId: 'me1' }, attachTo: document.body });
+    attached.push(wrapper);
+    expect(wrapper.findComponent(AutomationRuleConditionsEditor).props('meId')).toBe('me1');
+    expect(wrapper.findAllComponents(AutomationRuleActionEditor).map((editor) => editor.props('meId'))).toEqual(['me1']);
+  });
+});
 
 describe('the trigger of an automation rule', () => {
   // ADR-0118 §13 (Q6): «Campos modificados» runs a rule when the ticket's custom field values change.

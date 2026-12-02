@@ -22,6 +22,8 @@ const props = defineProps<{
   lookup: Lookup;
   rules: readonly AutomationRule[];
   actions: AutomationRuleActions;
+  /** ADR-0134 §3: the logged-in agent, who goes first in the agent choices of a rule. */
+  meId?: string;
 }>();
 const { t, te } = useI18n();
 
@@ -189,6 +191,7 @@ async function confirmDelete(): Promise<void> {
       :product-id="productId"
       :lookup="lookup"
       :actions="actions"
+      :me-id="meId"
       @done="closeEditor"
       @cancel="closeEditor"
     />
@@ -199,6 +202,7 @@ async function confirmDelete(): Promise<void> {
       :lookup="lookup"
       :editing="{ ruleId: edited()!.id, version: edited()!.version }"
       :actions="actions"
+      :me-id="meId"
       @done="closeEditor"
       @cancel="closeEditor"
     />

@@ -119,7 +119,7 @@ const redirectTargets = computed(() => (escalation.value === undefined ? [] : es
 /** The dialog on screen, by what it asks: words (a text action), an assignee, or the confirmation of a release. */
 const dialogKind = computed(() => runner.state.dialog?.kind);
 const textKind = computed(() => (dialogKind.value !== undefined && isDialogActionKind(dialogKind.value) ? dialogKind.value : undefined));
-const assignees = computed(() => (escalation.value === undefined ? [] : escalationAssignees(lookup.value, escalation.value)));
+const assignees = computed(() => (escalation.value === undefined ? [] : escalationAssignees(lookup.value, escalation.value, agent.value?.id)));
 function assign(agentId: string): void {
   if (escalation.value !== undefined) void runner.run(escalation.value.id, { kind: 'assign', agentId });
 }

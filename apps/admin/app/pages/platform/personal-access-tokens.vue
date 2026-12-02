@@ -10,7 +10,7 @@ import { usePersonalAccessTokensScreen } from '../../composables/usePersonalAcce
 const { t } = useI18n();
 useHead({ title: () => t('platform.personalAccessTokens.title') });
 
-const { list, filter, enabled, agents, screen, switching, setEnabled, revoke, retry, stale, loadMoreError } = usePersonalAccessTokensScreen();
+const { list, filter, enabled, agents, meId, screen, switching, setEnabled, revoke, retry, stale, loadMoreError } = usePersonalAccessTokensScreen();
 </script>
 
 <template>
@@ -30,6 +30,7 @@ const { list, filter, enabled, agents, screen, switching, setEnabled, revoke, re
       :switch-busy="switching"
       :tokens="list.state.items"
       :agents="agents"
+      :me-id="meId"
       :revoke="revoke"
       :has-more="list.state.nextCursor !== null"
       :loading-more="list.state.loadingMore"

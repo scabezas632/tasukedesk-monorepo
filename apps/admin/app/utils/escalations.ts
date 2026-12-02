@@ -1,5 +1,5 @@
 import type { AgentMe, Escalation, EscalationInformationRequest, EscalationState, EscalationSummary, ProductAgent, Team } from '@tasuke/sdk';
-import { cellText } from './directory';
+import { agentsMeFirst, cellText } from './directory';
 import type { Lookup } from './directory';
 import { problemMessageKey } from './problem';
 import { ticketPath } from './ticket-links';
@@ -166,15 +166,17 @@ export function escalationStaffing(me: AgentMe, escalation: Parties): Escalation
   return { assign: allowed && open, release: allowed && open && escalation.takerId !== null };
 }
 
-/** ADR-0071 §1: whom an escalation can be assigned to: the active members of the team it is at, by name, but who holds it already. The API decides. */
-export function escalationAssignees(lookup: Lookup, escalation: Pick<Escalation, 'teamId' | 'takerId'>): ProductAgent[] {
+/** ADR-0071 §1: whom an escalation can be assigned to: the active members of the team it is at, by name (the logged-in agent first, ADR-0134 §3), but who holds it already. The API decides. */
+export function escalationAssignees(lookup: Lookup, escalation: Pick<Escalation, 'teamId' | 'takerId'>, meId?: string): ProductAgent[] {
   const team = lookup.teams().find((candidate) => candidate.id === escalation.teamId);
   if (team === undefined) return [];
-  return team.memberIds
-    .filter((id) => id !== escalation.takerId)
-    .map((id) => lookup.agent(id))
-    .filter((agent): agent is ProductAgent => agent !== undefined && agent.active)
-    .sort((a, b) => a.displayName.localeCompare(b.displayName));
+  return agentsMeFirst(
+    team.memberIds
+      .filter((id) => id !== escalation.takerId)
+      .map((id) => lookup.agent(id))
+      .filter((agent): agent is ProductAgent => agent !== undefined && agent.active),
+    meId,
+  );
 }
 
 /**

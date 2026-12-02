@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellText, createLookup, UNKNOWN } from '../directory';
+import { agentsMeFirst, cellText, createLookup, UNKNOWN } from '../directory';
 import type { Directory } from '../directory';
 
 const directory: Directory = {
@@ -119,5 +119,23 @@ describe('the text of a cell that holds an id', () => {
 
   it('defaults the missing state to a dash too', () => {
     expect(cellText(null, undefined)).toBe(UNKNOWN);
+  });
+});
+
+describe('the people of a picker, the logged-in agent first (ADR-0134 §3)', () => {
+  const people = [
+    { id: 'z', displayName: 'Zoe' },
+    { id: 'me', displayName: 'Marta' },
+    { id: 'a', displayName: 'Abel' },
+  ];
+
+  it('puts the logged-in agent first and the rest by display name', () => {
+    expect(agentsMeFirst(people, 'me').map((agent) => agent.id)).toEqual(['me', 'a', 'z']);
+  });
+
+  it('is plain alphabetical without a logged-in agent, or when they are not in the list, and leaves the input alone', () => {
+    expect(agentsMeFirst(people, undefined).map((agent) => agent.id)).toEqual(['a', 'me', 'z']);
+    expect(agentsMeFirst(people, 'other').map((agent) => agent.id)).toEqual(['a', 'me', 'z']);
+    expect(people.map((agent) => agent.id)).toEqual(['z', 'me', 'a']);
   });
 });

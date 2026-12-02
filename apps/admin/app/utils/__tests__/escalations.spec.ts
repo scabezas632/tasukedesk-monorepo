@@ -480,6 +480,25 @@ describe('who the panel offers to assign and release an escalation', () => {
     expect(escalationAssignees(lookup, escalation({ takerId: 'sara', state: 'IN_PROGRESS' })).map((agent) => agent.id)).toEqual(['tomas']);
     expect(escalationAssignees(lookup, escalation({ teamId: 'billing' }))).toEqual([]);
   });
+
+  // ADR-0134 §3: the logged-in agent first when they are among the candidates.
+  it('puts the logged-in agent first when they are among the members, then the others by name', () => {
+    const lookup = createLookup({
+      defaultNewStatusId: '',
+      statuses: [],
+      topics: [],
+      teams: [{ id: 'tech', name: 'Tecnología', level: 2, helpDesk: false, memberIds: ['tomas', 'sara', 'zoe'], productId: 'p' }],
+      agents: [
+        { id: 'tomas', displayName: 'Tomás', active: true },
+        { id: 'sara', displayName: 'Sara', active: true },
+        { id: 'zoe', displayName: 'Zoe', active: true },
+      ],
+      companies: [],
+    });
+    expect(escalationAssignees(lookup, escalation(), 'zoe').map((agent) => agent.id)).toEqual(['zoe', 'sara', 'tomas']);
+    expect(escalationAssignees(lookup, escalation(), 'nobody').map((agent) => agent.id)).toEqual(['sara', 'tomas', 'zoe']);
+    expect(escalationAssignees(lookup, escalation({ takerId: 'zoe', state: 'IN_PROGRESS' }), 'zoe').map((agent) => agent.id)).toEqual(['sara', 'tomas']);
+  });
 });
 
 describe('the rows of the escalations of a ticket', () => {

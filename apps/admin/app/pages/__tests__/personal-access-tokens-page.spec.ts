@@ -38,6 +38,7 @@ async function mountPage() {
       filter: ref(''),
       enabled: computed(() => enabled.value),
       agents: ref([{ id: 'a1', displayName: 'Ada Admin', active: true }]),
+      meId: ref('a1'),
       screen: computed(() => state),
       switching: ref(false),
       setEnabled,
@@ -59,6 +60,11 @@ describe('the personal access tokens page of the organization', () => {
     expect(wrapper.get('h1').text()).toBe('Tokens de acceso personal');
     expect(wrapper.get('[data-part="tokens-switch"] [role="switch"]').attributes('aria-checked')).toBe('false');
     expect(wrapper.get('[data-part="agent"]').text()).toBe('Ada Admin');
+  });
+
+  it('hands the logged-in agent to the panel, who goes first in its agent filter (ADR-0134 §3)', async () => {
+    const wrapper = await mountPage();
+    expect(wrapper.findComponent({ name: 'PersonalAccessTokensPanel' }).props('meId')).toBe('a1');
   });
 
   it('turns the switch on through the screen', async () => {

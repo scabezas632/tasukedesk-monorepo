@@ -188,6 +188,25 @@ describe('who a ticket can be given to (ADR-0063 §3)', () => {
     ]);
   });
 
+  // ADR-0134 §3: the logged-in agent first, then the rest by name; the inactive current assignee still closes the list.
+  it('puts the logged-in agent first, then the others by name, and still ends with an inactive current assignee', () => {
+    const shuffled = createLookup({
+      defaultNewStatusId: 's',
+      statuses: [],
+      topics: [],
+      teams: [],
+      agents: [
+        { id: 'carla', displayName: 'Carla', active: true },
+        { id: 'me', displayName: 'Zoe', active: true },
+        { id: 'bruno', displayName: 'Bruno', active: true },
+        { id: 'gone', displayName: 'Abel', active: false },
+      ],
+      companies: [],
+    });
+    expect(ids(assignTargets(me(), ticket(), shuffled))).toEqual(['me', 'bruno', 'carla']);
+    expect(ids(assignTargets(me(), ticket({ assigneeId: 'gone' }), shuffled))).toEqual(['me', 'bruno', 'carla', 'gone']);
+  });
+
   // ADR-0121 §4: a viewer is listed in the directory (the history names them) but never assignable; an agent the API does not mark is, as before the mark existed.
   it('leaves out who the directory marks as not assignable, a viewer of the product', () => {
     const withViewer = createLookup({

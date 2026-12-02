@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
 import es from '../../../i18n/locales/es.json';
 import { EMPTY_DIRECTORY } from '../../utils/directory';
+import AutomationsPanel from '../../components/config/AutomationsPanel.vue';
 import AutomationsPage from '../product/automations.vue';
 
 const PRODUCT = 'p1';
@@ -43,6 +44,7 @@ beforeEach(() => {
     useConfigScreen: () => ({
       productId: screenProduct,
       productName: ref('Product A'),
+      meId: ref('a1'),
       directory: ref(EMPTY_DIRECTORY),
       state: screenState,
       code: ref(undefined),
@@ -66,6 +68,12 @@ describe('the automations of a product (ADR-0085 §10)', () => {
     await flushPromises();
     expect(api).toHaveBeenCalledWith(`/api/products/${PRODUCT}/automation-rules/r1/disable`, { method: 'POST' });
     expect(api.mock.calls.filter(([url]) => (url as string).endsWith('/automation-rules')).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('hands the logged-in agent to the rules, who goes first in their agent choices (ADR-0134 §3)', async () => {
+    const wrapper = mount(AutomationsPage, { attachTo: document.body });
+    await flushPromises();
+    expect(wrapper.findComponent(AutomationsPanel).props('meId')).toBe('a1');
   });
 
   it('says the screen belongs to the Tickets section of the rail', async () => {

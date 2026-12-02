@@ -19,6 +19,14 @@ export const EMPTY_DIRECTORY: Directory = { defaultNewStatusId: '', statuses: []
 
 type MaybeId = string | null | undefined;
 
+/**
+ * ADR-0134 §3: the people of a picker or a filter, the logged-in agent first and the others by display name (the collation every list of agents uses). A new array: the input stays as it is.
+ * Without `meId`, or when that agent is not in the list, it is the plain alphabetical order.
+ */
+export function agentsMeFirst<T extends { readonly id: string; readonly displayName: string }>(agents: readonly T[], meId?: string): T[] {
+  return [...agents].sort((a, b) => Number(b.id === meId) - Number(a.id === meId) || a.displayName.localeCompare(b.displayName));
+}
+
 /** What a cell shows for an id nobody can name. */
 export const UNKNOWN = '—';
 
