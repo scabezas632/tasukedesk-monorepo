@@ -75,6 +75,10 @@ import { ContactAuthGuard } from '../contacts/infrastructure/http/contact-auth.g
 import { AgentStoreModule } from './agent-store.module.js';
 import { AGENT_ACTORS, TICKET_INTERNAL_SENDER_DIRECTORY, TICKET_AGENT_DIRECTORY, AGENT_BY_IDENTITY_QUERY, AGENT_MODEL, AGENT_READER, AGENT_REPOSITORY, AGENT_SESSION_MODEL, AGENT_SESSION_REPOSITORY, AGENT_TOKENS, SESSION_REFRESH_RATE_LIMITER, SESSION_TOKENS, CONTACT_PROFILE_READER, EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, SIGN_IN_OPTIONS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, PRODUCT_EXISTENCE_QUERY, AGENT_ADMISSION, AGENT_IDENTITY_PROVIDER_REPOSITORY, TEAM_MEMBERSHIP_READER, USED_TOKEN_MODEL, USED_TOKEN_STORE } from './identity.tokens.js';
 import { API_KEY_EXPORTS, API_KEY_PROVIDERS } from './api-key.providers.js';
+import { PERSONAL_ACCESS_TOKEN_EXPORTS, PERSONAL_ACCESS_TOKEN_PROVIDERS } from './personal-access-token.providers.js';
+import { PERSONAL_ACCESS_TOKEN_REPOSITORY } from './personal-access-token.tokens.js';
+import type { PersonalAccessTokenRepository } from './domain/personal-access-token.repository.js';
+import { IntegrationSettingsModule } from '../installation/integration-settings.module.js';
 import { ProductErasureModule } from '../products/product-erasure.module.js';
 import { IDENTITY_PROVIDER_PROVIDERS } from './identity-provider.providers.js';
 import { ListIdentityProviders } from './application/list-identity-providers.js';
@@ -152,7 +156,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, LinkAgentIdentity, Se
  * `AgentStoreModule` (re-exported here) so that products can ask about agents without a module cycle.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, TenancyModule, AgentStoreModule, ProductsModule, ProductErasureModule, ContactsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig), ConfigModule.forFeature(exchangeRateLimitConfig), ConfigModule.forFeature(agentSessionConfig), ConfigModule.forFeature(apiPublicUrlConfig), ConfigModule.forFeature(signInOptionsRateLimitConfig), ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(attachmentsConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, TenancyModule, AgentStoreModule, ProductsModule, IntegrationSettingsModule, ProductErasureModule, ContactsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig), ConfigModule.forFeature(exchangeRateLimitConfig), ConfigModule.forFeature(agentSessionConfig), ConfigModule.forFeature(apiPublicUrlConfig), ConfigModule.forFeature(signInOptionsRateLimitConfig), ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(attachmentsConfig)],
   controllers: [AuthController, AgentsController, AgentAvatarsController, ProductAgentsController, ApiKeysController, MeController, ProfileController, IdentityProvidersController, InstallationController],
   providers: [
     { provide: AGENT_BY_IDENTITY_QUERY, useExisting: AGENT_REPOSITORY },
@@ -220,8 +224,9 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, LinkAgentIdentity, Se
         providers: AgentIdentityProviderRepository,
         invitations: AgentInvitationStore,
         events: EventRecorder,
-      ) => new DeactivateAgent(agents, policy, uow, contexts, sessions, providers, invitations, events),
-      inject: [AGENT_REPOSITORY, AgentAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AGENT_SESSION_REPOSITORY, AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_INVITATION_STORE, EVENT_RECORDER],
+        personalAccessTokens: PersonalAccessTokenRepository,
+      ) => new DeactivateAgent(agents, policy, uow, contexts, sessions, providers, invitations, events, personalAccessTokens),
+      inject: [AGENT_REPOSITORY, AgentAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AGENT_SESSION_REPOSITORY, AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_INVITATION_STORE, EVENT_RECORDER, PERSONAL_ACCESS_TOKEN_REPOSITORY],
     },
     // The read side of the agents: the list and the detail for the tenant admins and the product admins (ADR-0036) and the reduced list of a product's agents for its members
     // (ADR-0038). The reader only reads; the policy of each use case decides who may.
@@ -382,6 +387,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, LinkAgentIdentity, Se
     ExchangeAddressGuard,
     SignInOptionsAddressGuard,
     ...API_KEY_PROVIDERS,
+    ...PERSONAL_ACCESS_TOKEN_PROVIDERS, // ADR-0131
     ...IDENTITY_PROVIDER_PROVIDERS,
     ...OIDC_SIGN_IN_PROVIDERS,
     ...INSTALLATION_SETUP_PROVIDERS,
@@ -409,6 +415,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, LinkAgentIdentity, Se
     AgentStoreModule, // re-exports AGENT_REPOSITORY (the guards inject it) and the agents model
     AgentAdministrationPolicy,
     ...AGENT_PROFILE_EXPORTS,
+    ...PERSONAL_ACCESS_TOKEN_EXPORTS, // ADR-0131: the use cases of the tokens and what the guard of a later slice injects
     ...API_KEY_EXPORTS, // what `ApiKeyGuard` injects in the module that uses it, and the use cases
   ],
 })

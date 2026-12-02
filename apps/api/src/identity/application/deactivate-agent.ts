@@ -8,6 +8,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { SessionRevocationReason } from '../domain/agent-session.js';
 import type { AgentSessionRepository } from '../domain/agent-session.repository.js';
 import type { AgentRepository } from '../domain/agent.repository.js';
+import type { PersonalAccessTokenRepository } from '../domain/personal-access-token.repository.js';
 import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
 import type { AgentNotFoundError, IdentityAlreadyLinkedError, InsufficientRoleError, LastSigningInTenantAdminError, LastTenantAdminError, SelfAdministrationNotAllowedError } from '../domain/identity.errors.js';
 import type { AgentAdministrationPolicy } from './agent-administration.policy.js';
@@ -29,7 +30,8 @@ export type DeactivateAgentError =
  * Offboarding (ADR-0017): cuts Slack and token access at once. It also revokes every open panel session of the agent in the same unit of work, each with its own event
  * (ADR-0040): the access token it holds lives out its 15 minutes, but nothing refreshes it. What the agent held is let go afterwards, by its event
  * `identity.agent-deactivated` (ADR-0065): products takes it out of its teams, ticketing unassigns its tickets and escalations releases
- * the escalations it took. Its live invitation, if any, is burned in the same unit of work (ADR-0069 §5); a reactivation does not revive it.
+ * the escalations it took. Every personal access token it holds is revoked in the same unit of work, each with its own event naming the administrator (ADR-0131 §6): reactivating
+ * the agent does not revive them, it creates new ones. Its live invitation, if any, is burned in the same unit of work (ADR-0069 §5); a reactivation does not revive it.
  */
 export class DeactivateAgent {
   constructor(
@@ -42,6 +44,7 @@ export class DeactivateAgent {
     private readonly providers: Pick<AgentIdentityProviderRepository, 'findEnabled'>,
     private readonly invitations: Pick<AgentInvitationStore, 'removeOf'>,
     private readonly events: EventRecorder,
+    private readonly personalAccessTokens: Pick<PersonalAccessTokenRepository, 'findUnrevokedOfAgent' | 'save'>,
   ) {}
 
   async execute(command: DeactivateAgentCommand): Promise<Result<void, DeactivateAgentError>> {
@@ -67,6 +70,11 @@ export class DeactivateAgent {
         // then runs the whole deactivation again against what the refresh wrote, so offboarding is not refused by a race (pinned by deactivate-agent-sessions.mongo.spec.ts). A version
         // mismatch cannot happen inside a snapshot transaction; if a store ever reports one, the transaction rolls back (the agent stays active) and the caller gets the retryable 409.
         if (revoked.isErr()) return revoked;
+      }
+      for (const token of await this.personalAccessTokens.findUnrevokedOfAgent(agent.id)) {
+        token.revoke(ctx);
+        const revoked = await this.personalAccessTokens.save(token);
+        if (revoked.isErr()) return revoked; // as for the sessions above: the transaction rolls back and the caller gets the retryable 409
       }
       await burnInvitationOf(this.invitations, this.events, agent.id, 'AGENT_DEACTIVATED', ctx);
       return Ok(undefined);

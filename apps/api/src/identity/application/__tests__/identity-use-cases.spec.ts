@@ -8,6 +8,7 @@ import { InMemoryAgentSessionRepository } from '../../../../test/in-memory/in-me
 import { InMemoryAgentRepository } from '../../../../test/in-memory/in-memory-agent.repository.js';
 import { InMemoryAgentInvitationStore } from '../../../../test/in-memory/in-memory-agent-invitation.store.js';
 import { InMemoryEventRecorder } from '../../../../test/in-memory/in-memory-event-recorder.js';
+import { InMemoryPersonalAccessTokenRepository } from '../../../../test/in-memory/in-memory-personal-access-token.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
@@ -58,7 +59,7 @@ describe('identity use cases', () => {
       grant: new GrantProductRole(repo, products, args[1], args[2], args[3]),
       revoke: new RevokeProductRole(...args),
       setAdmin: new SetTenantAdmin(...args, providers),
-      deactivate: new DeactivateAgent(...args, sessions, providers, invitations, recorded),
+      deactivate: new DeactivateAgent(...args, sessions, providers, invitations, recorded, new InMemoryPersonalAccessTokenRepository()),
       reactivate: new ReactivateAgent(...args, { discard: () => Promise.resolve() }), // the image bytes: agent-profile-use-cases.spec.ts
     };
   }
