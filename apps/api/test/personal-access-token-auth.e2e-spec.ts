@@ -23,6 +23,7 @@ import { JoseExternalTokenVerifier } from '../src/identity/infrastructure/jose-e
 import { CreateProduct } from '../src/products/application/create-product.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
+import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { FakeClock, TTL_SAFE_EPOCH } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
 import { clearDirectory } from './support/directory.js';
@@ -139,6 +140,26 @@ describe('personal access tokens through the app (ADR-0131)', () => {
     expectOk(await testApp.get(RevokeProductRole).execute({ actor: system, agentId, productId: productB }));
     const res = await whoAmI(token).expect(200);
     expect((res.body as { memberships: unknown[] }).memberships).toEqual([{ productId: productA, role: 'AGENT' }]);
+  });
+
+  // The write is fire-and-forget: the test proves that it happens (and when not), not that it is fast.
+  it('records the last use once, and not again within a minute', async () => {
+    const read = async (): Promise<Date | null> => {
+      const doc = await testApp.get<Connection>(MONGO_CONNECTION).collection('personal_access_tokens').findOne({ _id: toBinary(tokenId) }, { projection: { lastUsedAt: 1 } });
+      return (doc?.['lastUsedAt'] as Date | null | undefined) ?? null;
+    };
+    const arrives = { timeout: 20_000, interval: 25 } as const;
+    expect(await read()).toBeNull();
+    await whoAmI(token).expect(200);
+    await vi.waitFor(async () => expect(await read()).not.toBeNull(), arrives);
+    const first = (await read()) as Date;
+    clock.advance({ seconds: 30 });
+    await whoAmI(token).expect(200);
+    await new Promise((resolve) => setTimeout(resolve, 200)); // a write that should not happen has had its chance
+    expect(await read()).toEqual(first);
+    clock.advance({ seconds: 31 });
+    await whoAmI(token).expect(200);
+    await vi.waitFor(async () => expect(((await read()) as Date).getTime()).toBeGreaterThan(first.getTime()), arrives);
   });
 
   it('refuses a request with an Origin header, even with a valid token', async () => {
