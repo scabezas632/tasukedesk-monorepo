@@ -17,6 +17,7 @@ import type {
   AddTagRequest,
   AddTeamMemberRequest,
   AddTopicRequest,
+  AdminPersonalAccessTokenList,
   AdoptCustomFieldRequest,
   AdoptOrganizationCustomFieldInProductsRequest,
   Agent,
@@ -101,6 +102,7 @@ import type {
   ConfigureLinearProductLinkRequest,
   ConfigureMcpClientsRequest,
   ConfigureMcpContentDelegationRequest,
+  ConfigurePersonalAccessTokensSettingRequest,
   ConfigureProductMcpContentRequest,
   ConfigureReplySettingsRequest,
   ConfigureSatisfactionSurveyRequest,
@@ -114,6 +116,7 @@ import type {
   CreateCannedResponseRequest,
   CreateCompanyRequest,
   CreateIdentityProviderRequest,
+  CreatePersonalAccessTokenRequest,
   CreateProductGroupRequest,
   CreateProductRequest,
   CreateSlaPolicyRequest,
@@ -201,6 +204,7 @@ import type {
   MyEscalationsListParams,
   MyEscalationsStateCountsParams,
   MyNotificationsListParams,
+  MyPersonalAccessTokenList,
   MyTicketsListParams,
   NoteRequest,
   OfferedCannedResponseList,
@@ -212,6 +216,10 @@ import type {
   OrganizationWidgetAppearance,
   OrganizationWidgetAppearanceUploadLogoBody,
   OwnMcpGrants,
+  PersonalAccessTokenCreated,
+  PersonalAccessTokensListParams,
+  PersonalAccessTokensOwnListParams,
+  PersonalAccessTokensSetting,
   Product,
   ProductAgentList,
   ProductAgentsListParams,
@@ -4673,6 +4681,90 @@ export const myNotificationsMarkRead = async (id: string, options?: Parameters<t
 
 
 
+export const getPersonalAccessTokensOwnListUrl = (params?: PersonalAccessTokensOwnListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/me/personal-access-tokens?${stringifiedParams}` : `/v1/me/personal-access-tokens`
+}
+
+export const personalAccessTokensOwnList = async (params?: PersonalAccessTokensOwnListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<MyPersonalAccessTokenList> => {
+
+  return tasukeFetch<MyPersonalAccessTokenList>(getPersonalAccessTokensOwnListUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getPersonalAccessTokensOwnCreateUrl = () => {
+
+
+
+
+  return `/v1/me/personal-access-tokens`
+}
+
+export const personalAccessTokensOwnCreate = async (createPersonalAccessTokenRequest: CreatePersonalAccessTokenRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<PersonalAccessTokenCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<PersonalAccessTokenCreated>(getPersonalAccessTokensOwnCreateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(createPersonalAccessTokenRequest)
+  }
+);}
+
+
+
+export const getPersonalAccessTokensOwnRevokeUrl = (id: string,) => {
+
+
+
+
+  return `/v1/me/personal-access-tokens/${encodeURIComponent(String(id))}/revocation`
+}
+
+export const personalAccessTokensOwnRevoke = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getPersonalAccessTokensOwnRevokeUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
 export const getProfileUpdatePreferencesUrl = () => {
 
 
@@ -5293,6 +5385,111 @@ export const organizationCustomFieldsUnification = async (fieldId: string,
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getPersonalAccessTokensListUrl = (params?: PersonalAccessTokensListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/personal-access-tokens?${stringifiedParams}` : `/v1/personal-access-tokens`
+}
+
+export const personalAccessTokensList = async (params?: PersonalAccessTokensListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<AdminPersonalAccessTokenList> => {
+
+  return tasukeFetch<AdminPersonalAccessTokenList>(getPersonalAccessTokensListUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getPersonalAccessTokensSettingReadUrl = () => {
+
+
+
+
+  return `/v1/personal-access-tokens-setting`
+}
+
+export const personalAccessTokensSettingRead = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<PersonalAccessTokensSetting> => {
+
+  return tasukeFetch<PersonalAccessTokensSetting>(getPersonalAccessTokensSettingReadUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getPersonalAccessTokensSettingConfigureUrl = () => {
+
+
+
+
+  return `/v1/personal-access-tokens-setting`
+}
+
+export const personalAccessTokensSettingConfigure = async (configurePersonalAccessTokensSettingRequest: ConfigurePersonalAccessTokensSettingRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<PersonalAccessTokensSetting> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<PersonalAccessTokensSetting>(getPersonalAccessTokensSettingConfigureUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(configurePersonalAccessTokensSettingRequest)
+  }
+);}
+
+
+
+export const getPersonalAccessTokensRevokeUrl = (id: string,) => {
+
+
+
+
+  return `/v1/personal-access-tokens/${encodeURIComponent(String(id))}/revocation`
+}
+
+export const personalAccessTokensRevoke = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getPersonalAccessTokensRevokeUrl(id),
+  {
+    ...options,
+    method: 'POST'
 
 
   }
