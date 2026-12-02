@@ -8,6 +8,7 @@ import type { AgentActorRef } from '../../../identity/application/actor-ref.asse
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err } from '../../../shared/kernel/result.js';
+import { PersonalAccessTokenNotAllowedError } from '../../../identity/domain/personal-access-token.errors.js';
 import { McpGrant } from '../../domain/mcp-grant.js';
 import { InvalidMcpGrantDataError, McpGrantNotFoundError } from '../../domain/mcp-grant.errors.js';
 import { ANTIGRAVITY_CLIENT_ID, CHATGPT_CLIENT_ID, CLAUDE_CODE_CLIENT_ID, CLAUDE_WEB_CLIENT_ID, CURSOR_CIMD_CLIENT_ID, CURSOR_CLIENT_ID, GEMINI_CLI_CLIENT_ID, MCP_REMOTE_CLIENT_ID } from '../../domain/mcp-oauth-clients.js';
@@ -84,6 +85,24 @@ describe('ListOwnMcpGrants and RevokeOwnMcpGrant', () => {
     expect(list.map(({ clientName, lastActiveAt }) => [clientName, lastActiveAt])).toEqual([['Claude Code', null]]);
     clock.advance({ minutes: 31 * 24 * 60 });
     expect(expectOk(await new ListOwnMcpGrants(grants, clock).execute({ actor: actorOf(ADA) }))).toEqual([]);
+  });
+
+  // ADR-0131 §5, ADR-0103 §7: a leaked personal access token cannot give another AI access, nor take one away; that is done from the panel.
+  describe('for a request that came through a personal access token', () => {
+    const byToken: AgentActorRef = { ...actorOf(ADA), credential: 'PERSONAL_ACCESS_TOKEN' };
+
+    it('refuses to list the connected AIs of the agent', async () => {
+      await issue(ADA, CLAUDE_WEB_CLIENT_ID, 1);
+      expectErr(await new ListOwnMcpGrants(grants, clock).execute({ actor: byToken }), PersonalAccessTokenNotAllowedError);
+    });
+
+    it('refuses to revoke a grant of its own agent, and the grant stays live', async () => {
+      const grant = await issue(ADA, CLAUDE_WEB_CLIENT_ID, 1);
+      grants.outbox.length = 0;
+      expectErr(await new RevokeOwnMcpGrant(grants, contexts).execute({ actor: byToken, grantId: grant.id }), PersonalAccessTokenNotAllowedError);
+      expect((await grants.findById(grant.id)).unwrap().isLive(clock.now())).toBe(true);
+      expect(grants.outbox).toEqual([]);
+    });
   });
 
   it('revokes the agent\'s own grant at once, with its event, so its refresh tokens die with it', async () => {

@@ -5,6 +5,8 @@ import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { PersonalAccessTokenNotAllowedError } from '../../identity/domain/personal-access-token.errors.js';
+import { isPersonalAccessTokenActor } from '../../shared/kernel/actor-ref.js';
 import { McpGrantRevocationReason } from '../domain/mcp-grant.js';
 import { McpGrantNotFoundError } from '../domain/mcp-grant.errors.js';
 import type { McpGrantRepository } from '../domain/mcp-grant.repository.js';
@@ -31,7 +33,8 @@ const nameOf = (clientId: string, mcpClient: McpOAuthClientId): string => MCP_OA
 
 /**
  * ADR-0103 §7, «IAs conectadas»: the OAuth grants of the agent who asks, live ones only (not revoked, not expired), newest first. Slackbot is never listed: it has
- * no grant per agent (its identity comes from Slack, ADR-0077 §5). Only one's own: the actor is the filter, never a parameter.
+ * no grant per agent (its identity comes from Slack, ADR-0077 §5). Only one's own: the actor is the filter, never a parameter. A request that came through a personal
+ * access token is refused (ADR-0131 §5).
  */
 export class ListOwnMcpGrants {
   constructor(
@@ -39,7 +42,8 @@ export class ListOwnMcpGrants {
     private readonly clock: Clock,
   ) {}
 
-  async execute(command: { readonly actor: AgentActorRef }): Promise<Result<OwnMcpGrant[], never>> {
+  async execute(command: { readonly actor: AgentActorRef }): Promise<Result<OwnMcpGrant[], PersonalAccessTokenNotAllowedError>> {
+    if (isPersonalAccessTokenActor(command.actor)) return Err(new PersonalAccessTokenNotAllowedError()); // ADR-0131 §5: the panel does this, not a token
     const now = this.clock.now();
     const live = (await this.grants.listUnrevokedOf(command.actor.agentId)).filter((grant) => grant.isLive(now));
     return Ok(
@@ -65,7 +69,8 @@ export class RevokeOwnMcpGrant {
     private readonly contexts: DomainContextFactory,
   ) {}
 
-  async execute(command: { readonly actor: AgentActorRef; readonly grantId: string }): Promise<Result<void, McpGrantNotFoundError | ConcurrencyError>> {
+  async execute(command: { readonly actor: AgentActorRef; readonly grantId: string }): Promise<Result<void, McpGrantNotFoundError | ConcurrencyError | PersonalAccessTokenNotAllowedError>> {
+    if (isPersonalAccessTokenActor(command.actor)) return Err(new PersonalAccessTokenNotAllowedError()); // ADR-0131 §5: a leaked token cannot cut an AI's access either
     const grantId = canonicalUuid(command.grantId);
     if (grantId === undefined) return Err(new McpGrantNotFoundError());
     for (let attempt = 1; ; attempt += 1) {
