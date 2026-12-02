@@ -10,9 +10,10 @@ const CLIENTS_CONFIGURED = 'installation.mcp-clients-configured';
 const PROVIDER_DISABLED = 'identity.identity-provider-disabled';
 const PROVIDER_DELETED = 'identity.identity-provider-deleted';
 
-
 /**
- * ADR-0103 §6, ADR-0132 §1: disabling a client in `mcpClients` revokes its grants (every OAuth client of the list: all but Slackbot, which has none, its identity comes from Slack, ADR-0103 §7) (the guard already refuses the next call; this ends them for good, with their events).
+ * ADR-0103 §6, ADR-0132 §1: disabling a client in `mcpClients` revokes its grants.
+ * That covers every OAuth client of the list: all but Slackbot, which has no grant (its identity comes from Slack, ADR-0103 §7).
+ * The guard already refuses the next call; this ends the grants for good, with their events.
  * Revoking only unrevoked grants makes a redelivery a no-op (the inbox already dedupes by event id). A conflict throws, so the dispatcher retries.
  */
 export class McpClientsConfiguredGrantRevocation implements EventHandler {

@@ -135,18 +135,28 @@ describe('the OAuth clients of ADR-0132: ChatGPT, Antigravity, Cursor and Gemini
     expect(started.headers['location'] ?? '').toContain('/oauth/error');
   });
 
-  it('disabling ChatGPT revokes its grant and cuts the next call to /v1/mcp; the grants of the clients still enabled stay', async () => {
-    const chatgpt = await flow.tokens('mcp:tickets', CHATGPT);
-    const gemini = await flow.tokens('mcp:tickets', GEMINI_CLI);
-    await http.post('/v1/mcp').set(bearer(chatgpt.access_token)).send(ping).expect(200);
+  it.each([
+    ['ChatGPT (CIMD)', 'chatgpt', CHATGPT],
+    ['Cursor (pre-registered id, loopback /callback)', 'cursor', CURSOR],
+    ['Gemini CLI (pre-registered id, loopback /oauth/callback)', 'gemini', GEMINI_CLI],
+  ] as const)('disabling %s revokes its grant and cuts the next call to /v1/mcp; the grant of Claude, still enabled, stays', async (_, mcpClient, client) => {
+    const disabled = await flow.tokens('mcp:tickets', client);
+    const claude = await flow.tokens('mcp:tickets');
+    await http.post('/v1/mcp').set(bearer(disabled.access_token)).send(ping).expect(200);
 
-    await http.put('/v1/mcp-clients').set(world.admin).send({ clients: [{ client: 'claude' }, { client: 'cursor' }, { client: 'gemini' }] }).expect(200);
+    const others = ['claude', 'chatgpt', 'cursor', 'gemini'].filter((entry) => entry !== mcpClient).map((entry) => ({ client: entry }));
+    await http.put('/v1/mcp-clients').set(world.admin).send({ clients: others }).expect(200);
     await settle();
 
-    expect((await http.post('/v1/mcp').set(bearer(chatgpt.access_token)).send(ping)).status).toBe(401);
-    expect((await flow.refresh(chatgpt.refresh_token, CHATGPT)).body).toEqual({ error: 'invalid_grant' });
-    expect(await connection().collection('mcp_grants').find({}).toArray()).toMatchObject([{ mcpClient: 'chatgpt', revokedReason: 'CLIENT_DISABLED' }, { mcpClient: 'gemini', revokedAt: null }]);
-    await http.post('/v1/mcp').set(bearer(gemini.access_token)).send(ping).expect(200);
-    expect((await list()).map(({ client }) => client)).toEqual(['gemini']);
+    expect((await http.post('/v1/mcp').set(bearer(disabled.access_token)).send(ping)).status).toBe(401);
+    expect((await flow.refresh(disabled.refresh_token, client)).body).toEqual({ error: 'invalid_grant' });
+    expect(await connection().collection('mcp_grants').find({}).sort({ mcpClient: 1 }).toArray()).toMatchObject(
+      [
+        { mcpClient: 'claude', revokedAt: null },
+        { mcpClient, revokedReason: 'CLIENT_DISABLED' },
+      ].sort((a, b) => a.mcpClient.localeCompare(b.mcpClient)),
+    );
+    await http.post('/v1/mcp').set(bearer(claude.access_token)).send(ping).expect(200);
+    expect((await list()).map(({ client }) => client)).toEqual(['claude']);
   });
 });

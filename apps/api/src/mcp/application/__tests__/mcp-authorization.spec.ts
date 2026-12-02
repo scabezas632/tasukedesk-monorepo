@@ -54,7 +54,7 @@ class SignInWinsTheCancel extends InMemoryMcpAuthorizationTransactionStore {
 }
 
 const world = (
-  overrides: { enabled?: boolean; tenantOfSignIn?: TenantId; signInRefusal?: 'RATE_LIMITED' | 'REFUSED'; agentActive?: boolean; preRegistered?: string; transactions?: InMemoryMcpAuthorizationTransactionStore } = {},
+  overrides: { enabled?: boolean; enabledClients?: readonly string[]; tenantOfSignIn?: TenantId; signInRefusal?: 'RATE_LIMITED' | 'REFUSED'; agentActive?: boolean; preRegistered?: string; transactions?: InMemoryMcpAuthorizationTransactionStore } = {},
 ) => {
   const clock = new FakeClock(new Date('2026-11-07T12:00:00.000Z'));
   const transactions = overrides.transactions ?? new InMemoryMcpAuthorizationTransactionStore();
@@ -86,7 +86,7 @@ const world = (
     transactions,
     codes,
     secrets: new SequentialSecrets(),
-    clients: { isEnabled: (client) => (state.asked.push(client), Promise.resolve(state.enabled)) },
+    clients: { isEnabled: (client) => (state.asked.push(client), Promise.resolve(overrides.enabledClients === undefined ? state.enabled : overrides.enabledClients.includes(client))) },
     tenants: { enter: (tenantId) => (entered.push(tenantId), Promise.resolve(true)) },
     signIn,
     agents: { actorOf: () => Promise.resolve(state.agentActive ? Some(actor) : None) },
@@ -143,9 +143,12 @@ describe('McpAuthorization: /v1/oauth/authorize (ADR-0103 §2 step 1, §4, §5)'
     expect(transactions.size()).toBe(0);
   });
 
-  it('ADR-0132 §1: refuses a client the organization did not enable even when another one is on', async () => {
-    const { authorization } = world({ enabled: false });
+  it('ADR-0132 §1: refuses a client the organization did not enable even when another one is on, asking the switch of its own mcpClient', async () => {
+    const { authorization, state } = world({ enabledClients: ['claude'] });
+    expectOk(await authorization.start(ORG, good));
+    state.asked.length = 0;
     expect(failureOf(await authorization.start(ORG, { ...good, clientId: GEMINI_CLI_CLIENT_ID, redirectUri: 'http://localhost:7777/oauth/callback' }))).toBe('CLIENT_DISABLED');
+    expect(state.asked).toEqual(['gemini']);
   });
 
   it('accepts the configured pre-registered client id of plan B, with the Claude web redirects', async () => {

@@ -136,6 +136,88 @@ describe('the closed list of MCP OAuth clients (ADR-0103 §5)', () => {
       expect(redirectAllowed(gemini, uri)).toBe(false);
   });
 
+  // Regression pins from an independent verification of `redirectAllowed` and `mcpOAuthClientOf` (ADR-0132 §2, §3, §5): they passed when written.
+  it.each([
+    [CHATGPT_CLIENT_ID, 'https://CHATGPT.com/connector_platform_oauth_redirect'],
+    [CHATGPT_CLIENT_ID, 'https://chatgpt.com/Connector_platform_oauth_redirect'],
+    [CHATGPT_CLIENT_ID, 'https://chatgpt.com@evil.com/connector_platform_oauth_redirect'],
+    [CHATGPT_CLIENT_ID, 'https://chatgpt.com/oauth/abc/client.json'],
+    [CHATGPT_CLIENT_ID, 'https://www.cursor.com/agents/mcp/oauth/callback'],
+    [CHATGPT_CLIENT_ID, 'https://antigravity.google.com/oauth/callback'],
+    [CHATGPT_CLIENT_ID, 'http://localhost:1/callback'],
+    [ANTIGRAVITY_CLIENT_ID, 'https://antigravity.google/oauth-callback#f'],
+    [ANTIGRAVITY_CLIENT_ID, 'https://antigravity.google/oauth/callback'],
+    [ANTIGRAVITY_CLIENT_ID, 'https://www.cursor.com/agents/mcp/oauth/callback'],
+    [ANTIGRAVITY_CLIENT_ID, 'http://localhost:3000/callback'],
+  ])('HTTPS entries: %s refuses %s (exact match, nothing else)', (clientId, uri) => {
+    expect(redirectAllowed(entryOf(clientId), uri)).toBe(false);
+  });
+
+  const LOOPBACK_REFUSALS = [
+    'http://localhost/callback/',
+    'http://localhost/Callback',
+    'http://localhost/callback?x=1',
+    'http://localhost/callback#x',
+    'http://localhost@evil/callback',
+    'http://localhost:80@evil.com/callback',
+    'http://user:p@localhost/callback',
+    'http://localhost.evil.com/callback',
+    'http://localhost./callback',
+    'https://localhost/callback',
+    'http://[::1]/callback',
+    'http://[::1]:3000/callback',
+    'http://0.0.0.0/callback',
+    'http://127.0.0.2/callback',
+    'http://127.1/callback',
+    'http://2130706433/callback',
+    'http://LOCALHOST/callback',
+    'http://localhost/oauth/callback',
+    'http://localhost/other',
+    'http://localhost//callback',
+    'http://localhost/callback/..',
+    'http://localhost/%63allback',
+    'http://localhost:99999/callback',
+    'http://localhost:abc/callback',
+    'https://www.cursor.com/agents/mcp/oauth/callback',
+    'https://claude.ai/api/mcp/auth_callback',
+  ];
+
+  it.each([CLAUDE_CODE_CLIENT_ID, CURSOR_CIMD_CLIENT_ID, CURSOR_CLIENT_ID])('loopback entry %s on /callback refuses every malformed or foreign form', (clientId) => {
+    expect(LOOPBACK_REFUSALS.filter((uri) => redirectAllowed(entryOf(clientId), uri))).toEqual([]);
+  });
+
+  it.each([
+    'http://localhost/callback',
+    'http://localhost/oauth/callback/',
+    'http://localhost@evil/oauth/callback',
+    'http://user:p@localhost/oauth/callback',
+    'http://localhost.evil.com/oauth/callback',
+    'http://[::1]/oauth/callback',
+    'http://0.0.0.0/oauth/callback',
+    'http://127.0.0.2/oauth/callback',
+    'http://127.1/oauth/callback',
+    'https://localhost/oauth/callback',
+    'http://localhost/oauth/callback?a=b',
+    'http://localhost/oauth/callback#x',
+    'http://localhost/Oauth/callback',
+    'http://localhost/oauth/%63allback',
+    'http://localhost:99999/oauth/callback',
+  ])('Gemini CLI refuses %s', (uri) => {
+    expect(redirectAllowed(entryOf(GEMINI_CLI_CLIENT_ID), uri)).toBe(false);
+  });
+
+  it.each([CLAUDE_CODE_CLIENT_ID, CURSOR_CIMD_CLIENT_ID, CURSOR_CLIENT_ID])('loopback entry %s accepts the edge ports', (clientId) => {
+    for (const port of [0, 1, 65535, 54321]) expect(redirectAllowed(entryOf(clientId), `http://localhost:${port}/callback`)).toBe(true);
+  });
+
+  it('Gemini CLI accepts the edge ports', () => {
+    for (const port of [0, 1, 65535, 54321]) expect(redirectAllowed(entryOf(GEMINI_CLI_CLIENT_ID), `http://127.0.0.1:${port}/oauth/callback`)).toBe(true);
+  });
+
+  it.each(['Tasuke-Cursor', 'tasuke-cursor ', 'tasuke-gemini', 'gemini', 'claude', 'https://www.cursor.com/mcp-client.json', 'https://chatgpt.com/oauth/abc/client.json'])('near-miss client id %j is unknown, even with plan B configured', (clientId) => {
+    expect(mcpOAuthClientOf(clientId, 'tasuke-claude')).toBeUndefined();
+  });
+
   it('only the loopback entries of Claude Code, Cursor and Gemini CLI have loopback paths; every other entry is exact HTTPS', () => {
     expect(MCP_OAUTH_CLIENTS.filter((entry) => entry.loopbackPaths.length > 0).map((entry) => entry.clientId)).toEqual([CLAUDE_CODE_CLIENT_ID, CURSOR_CIMD_CLIENT_ID, CURSOR_CLIENT_ID, GEMINI_CLI_CLIENT_ID]);
     expect(MCP_OAUTH_CLIENTS.filter((entry) => entry.loopbackPaths.length === 0).every((entry) => entry.redirectUris.length > 0 && entry.redirectUris.every((uri) => uri.startsWith('https://')))).toBe(true);
