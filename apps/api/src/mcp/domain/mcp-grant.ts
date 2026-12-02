@@ -8,7 +8,7 @@ import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { InvalidMcpGrantDataError, McpGrantTokenRejectedError } from './mcp-grant.errors.js';
 import type { McpGrantTokenVerdict } from './mcp-grant.errors.js';
 import { isMcpClientId, MCP_SCOPES } from './mcp-oauth-clients.js';
-import type { McpScope } from './mcp-oauth-clients.js';
+import type { McpOAuthClientId, McpScope } from './mcp-oauth-clients.js';
 
 export const MCP_GRANT_ISSUED = 'mcp.grant-issued';
 export const MCP_GRANT_REVOKED = 'mcp.grant-revoked';
@@ -47,7 +47,7 @@ export interface McpGrantSnapshot {
   version: number;
   agentId: string;
   /** The entry of `mcpClients` that enables it (ADR-0103 §6). */
-  mcpClient: 'claude';
+  mcpClient: McpOAuthClientId;
   /** The client id of the closed list it was issued to (a CIMD URL or the plan B id): a refresh must name the same. */
   clientId: string;
   /** The identity it was authorized with (ADR-0103 §3, Grant): the provider's slug and the subject there. The subject is opaque, possibly personal, never in an event. */
@@ -68,7 +68,7 @@ export interface McpGrantSnapshot {
 
 export interface IssueMcpGrantInput {
   readonly agentId: string;
-  readonly mcpClient: 'claude';
+  readonly mcpClient: McpOAuthClientId;
   readonly clientId: string;
   readonly provider: string;
   readonly subject: string;
@@ -173,7 +173,7 @@ export class McpGrant extends AggregateRoot<string> {
   }
 
   /** The event of a revocation, the same whether one grant was revoked or a repository revoked many at once (a client or a provider disabled). */
-  static revocationEvent(grant: { readonly grantId: string; readonly agentId: string; readonly mcpClient: 'claude' }, reason: McpGrantRevocationReason, ctx: DomainContext): DomainEvent {
+  static revocationEvent(grant: { readonly grantId: string; readonly agentId: string; readonly mcpClient: McpOAuthClientId }, reason: McpGrantRevocationReason, ctx: DomainContext): DomainEvent {
     return eventOf(MCP_GRANT_REVOKED, { type: 'McpGrant', id: grant.grantId, productId: null }, { grantId: grant.grantId, agentId: grant.agentId, client: grant.mcpClient, reason }, ctx);
   }
 

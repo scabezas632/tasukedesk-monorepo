@@ -12,7 +12,7 @@ import type {
   McpAuthorizedIdentity,
   McpCodeRedemption,
 } from '../../application/ports/mcp-authorization.js';
-import type { McpScope } from '../../domain/mcp-oauth-clients.js';
+import type { McpOAuthClientId, McpScope } from '../../domain/mcp-oauth-clients.js';
 import type { McpAuthorizationCodeDoc, McpAuthorizationTransactionDoc } from './mcp-authorization.schema.js';
 
 const identityOf = (doc: { agentId: Parameters<typeof fromBinary>[0]; provider: string; subject: string }): McpAuthorizedIdentity => ({ agentId: fromBinary(doc.agentId), provider: doc.provider, subject: doc.subject });
@@ -23,7 +23,7 @@ function transactionOf(doc: McpAuthorizationTransactionDoc): McpAuthorizationTra
     idHash: doc._id,
     tenantId: TenantId(fromBinary(doc.tenantId)),
     clientId: doc.clientId,
-    mcpClient: doc.mcpClient as 'claude',
+    mcpClient: doc.mcpClient as McpOAuthClientId,
     redirectUri: doc.redirectUri,
     codeChallenge: doc.codeChallenge,
     state: doc.state,
@@ -90,7 +90,7 @@ function codeOf(doc: McpAuthorizationCodeDoc): McpAuthorizationCode {
   return {
     codeHash: doc._id,
     clientId: doc.clientId,
-    mcpClient: doc.mcpClient as 'claude',
+    mcpClient: doc.mcpClient as McpOAuthClientId,
     redirectUri: doc.redirectUri,
     codeChallenge: doc.codeChallenge,
     resource: doc.resource,

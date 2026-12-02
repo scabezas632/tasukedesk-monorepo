@@ -3,9 +3,9 @@ import type { McpContentFlags } from '../../shared/kernel/mcp-content.js';
 
 /**
  * ADR-0103 §6: the MCP clients an organization can enable. Mirrors `MCP_CLIENT_IDS` of `@tasuke/contracts` (a test fails when they diverge): adding a client is
- * one more entry in both. `claude` covers Claude web, Desktop and Claude Code (ADR-0103 §5, the closed list of its OAuth clients lives in the MCP context).
+ * one more entry in both. `claude` covers Claude web, Desktop and Claude Code (ADR-0103 §5, the closed list of its OAuth clients lives in the MCP context); `chatgpt`, `cursor` and `gemini` (Antigravity and Gemini CLI) follow ADR-0132 §1.
  */
-export const MCP_CLIENT_IDS = ['slackbot', 'claude'] as const;
+export const MCP_CLIENT_IDS = ['slackbot', 'claude', 'chatgpt', 'cursor', 'gemini'] as const;
 export type McpClientId = (typeof MCP_CLIENT_IDS)[number];
 
 /**
@@ -35,9 +35,9 @@ export type McpClientUnavailableReason = 'SLACK_NOT_CONNECTED' | 'SLACK_SIGNING_
 
 /**
  * What each client needs from the installation: Slackbot works through its Slack app (ADR-0077 §8, scoped to Slackbot by ADR-0103 §6) with its signing
- * secret saved (ADR-0077 §5: «Sin él, el MCP no se puede encender»); `null`, nothing: Claude is always available (ADR-0037, ADR-0103 §6).
+ * secret saved (ADR-0077 §5: «Sin él, el MCP no se puede encender»); `null`, nothing: Claude, ChatGPT, Cursor and Gemini are always available (ADR-0037, ADR-0103 §6, ADR-0132 §1).
  */
-export const MCP_CLIENT_NEEDS: Readonly<Record<McpClientId, 'SLACK' | null>> = { slackbot: 'SLACK', claude: null };
+export const MCP_CLIENT_NEEDS: Readonly<Record<McpClientId, 'SLACK' | null>> = { slackbot: 'SLACK', claude: null, chatgpt: null, cursor: null, gemini: null };
 
 /** Where a known client stands: enabled or not, and whether it can be enabled now (with the reason when it cannot). */
 export interface McpClientStanding {

@@ -7,7 +7,7 @@ import type { Option, Result } from '../../shared/kernel/result.js';
 import { McpGrant, McpGrantRevocationReason } from '../domain/mcp-grant.js';
 import type { McpGrantRepository } from '../domain/mcp-grant.repository.js';
 import { mcpOAuthClientOf, scopesWithin } from '../domain/mcp-oauth-clients.js';
-import type { McpOAuthClient, McpScope } from '../domain/mcp-oauth-clients.js';
+import type { McpOAuthClient, McpOAuthClientId, McpScope } from '../domain/mcp-oauth-clients.js';
 import { McpTokenRefusedError, McpTokenServerError } from '../domain/mcp-token.errors.js';
 import type { OAuthTokenErrorCode } from '../domain/mcp-token.errors.js';
 import { pkceVerifierMatches } from './pkce.js';
@@ -232,7 +232,7 @@ export class McpTokenEndpoint {
   }
 
   /** The same reload as the MCP guard (ADR-0103 §3): the client enabled, the provider enabled, the agent active with the identity. */
-  private async standingFailure(mcpClient: 'claude', agentId: string, provider: string, subject: string): Promise<StandingFailure | undefined> {
+  private async standingFailure(mcpClient: McpOAuthClientId, agentId: string, provider: string, subject: string): Promise<StandingFailure | undefined> {
     if (!(await this.deps.clients.isEnabled(mcpClient))) return McpGrantRevocationReason.CLIENT_DISABLED;
     if (!(await this.deps.standing.providerUsable(provider))) return McpGrantRevocationReason.PROVIDER_DISABLED;
     if (!(await this.deps.standing.agentHolds(agentId, provider, subject))) return McpGrantRevocationReason.AGENT_UNAVAILABLE;

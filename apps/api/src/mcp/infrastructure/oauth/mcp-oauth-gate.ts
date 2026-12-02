@@ -11,6 +11,7 @@ import { mcpResourceOf } from '../../application/ports/mcp-authorization.js';
 import type { McpOrganization } from '../../application/ports/mcp-authorization.js';
 import type { McpGrant } from '../../domain/mcp-grant.js';
 import { MCP_TICKETS_SCOPE } from '../../domain/mcp-oauth-clients.js';
+import type { McpOAuthClientId } from '../../domain/mcp-oauth-clients.js';
 import type { McpCallContext } from '../protocol/mcp-tool.js';
 
 /** The JSON-RPC error codes of the gate: a standard one, and server-defined ones (-32000 to -32099) for what only a gate refuses. */
@@ -29,7 +30,7 @@ export interface McpOAuthGateDeps {
   readonly verifier: McpAccessTokenVerifier;
   readonly grants: { findById(grantId: string): Promise<Option<McpGrant>> };
   /** Whether the organization in context enabled the client in `mcpClients` (ADR-0103 §6), read now. */
-  readonly clients: { isEnabled(client: 'claude'): Promise<boolean> };
+  readonly clients: { isEnabled(client: McpOAuthClientId): Promise<boolean> };
   /** Whether the provider the grant was authorized with is enabled and usable (ADR-0046 §12), read now. */
   readonly providerUsable: (slug: string) => Promise<boolean>;
   /** The ACTIVE agent, with roles and teams from Tasuke (golden rule 9); `undefined` for a deactivated or unknown one. */

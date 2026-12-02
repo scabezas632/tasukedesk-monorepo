@@ -1,4 +1,4 @@
-import { identityEventSchemas, installationEventSchemas } from '@tasuke/contracts';
+import { identityEventSchemas, installationEventSchemas, MCP_OAUTH_CLIENT_IDS } from '@tasuke/contracts';
 import type { EventEnvelope } from '../../../shared/application/event-envelope.js';
 import type { EventHandler } from '../../../shared/application/event-handler.js';
 import { PermanentHandlerError } from '../../../shared/application/permanent-handler-error.js';
@@ -10,11 +10,9 @@ const CLIENTS_CONFIGURED = 'installation.mcp-clients-configured';
 const PROVIDER_DISABLED = 'identity.identity-provider-disabled';
 const PROVIDER_DELETED = 'identity.identity-provider-deleted';
 
-/** The OAuth clients of `mcpClients` that hold grants (Slackbot has none: its identity comes from Slack, ADR-0103 §7). */
-const OAUTH_CLIENTS = ['claude'] as const;
 
 /**
- * ADR-0103 §6: disabling a client in `mcpClients` revokes its grants (the guard already refuses the next call; this ends them for good, with their events).
+ * ADR-0103 §6, ADR-0132 §1: disabling a client in `mcpClients` revokes its grants (every OAuth client of the list: all but Slackbot, which has none, its identity comes from Slack, ADR-0103 §7) (the guard already refuses the next call; this ends them for good, with their events).
  * Revoking only unrevoked grants makes a redelivery a no-op (the inbox already dedupes by event id). A conflict throws, so the dispatcher retries.
  */
 export class McpClientsConfiguredGrantRevocation implements EventHandler {
@@ -32,7 +30,7 @@ export class McpClientsConfiguredGrantRevocation implements EventHandler {
     if (!payload.success) throw new PermanentHandlerError(`The payload of ${CLIENTS_CONFIGURED} breaks its contract`, 'INVALID_PAYLOAD'); // never echoes it
     const enabled = new Set<string>(payload.data.clients.map((entry) => entry.client));
     const ctx = this.contexts.create({ actor: { type: 'SYSTEM', tenantId: event.tenantId, reason: 'mcp-client-disabled' }, correlationId: event.correlationId, causationId: event.id });
-    for (const mcpClient of OAUTH_CLIENTS.filter((client) => !enabled.has(client))) {
+    for (const mcpClient of MCP_OAUTH_CLIENT_IDS.filter((client) => !enabled.has(client))) {
       const revoked = await this.grants.revokeUnrevoked({ mcpClient }, McpGrantRevocationReason.CLIENT_DISABLED, ctx);
       if (revoked.isErr()) throw revoked.unwrapErr();
     }

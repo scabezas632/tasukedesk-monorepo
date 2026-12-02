@@ -9,20 +9,25 @@ import { McpGrantRevocationReason } from '../domain/mcp-grant.js';
 import { McpGrantNotFoundError } from '../domain/mcp-grant.errors.js';
 import type { McpGrantRepository } from '../domain/mcp-grant.repository.js';
 import { MCP_OAUTH_CLIENTS } from '../domain/mcp-oauth-clients.js';
+import type { McpOAuthClientId } from '../domain/mcp-oauth-clients.js';
 
 /** One row of «IAs conectadas» (ADR-0103 §7): never the provider's subject, a token or a hash. */
 export interface OwnMcpGrant {
   readonly grantId: string;
-  readonly client: 'claude';
-  /** The `client_name` of the closed list's entry (Claude, Claude Code); plan B's pre-registered id is the Claude web entry. */
+  readonly client: McpOAuthClientId;
+  /** The `client_name` of the closed list's entry (Claude, Claude Code, ChatGPT, Antigravity, Cursor, Gemini CLI); plan B's pre-registered id is the Claude web entry. */
   readonly clientName: string;
   readonly connectedAt: Date;
   /** The client's last refresh (it renews its 15-minute access token only while it is used); `null` before the first one. */
   readonly lastActiveAt: Date | null;
 }
 
-const CLAUDE_NAME = MCP_OAUTH_CLIENTS[0]?.clientName ?? 'Claude';
-const nameOf = (clientId: string): string => MCP_OAUTH_CLIENTS.find((entry) => entry.clientId === clientId)?.clientName ?? CLAUDE_NAME;
+/**
+ * The name of a grant's client entry. Plan B's pre-registered id (ADR-0103 §5) is no entry of the list: it is the Claude web entry, so a Claude grant under an
+ * unlisted id is «Claude». A grant of another client under an unlisted id (an entry removed from the list later) is named for its `mcpClient`, never «Claude».
+ */
+const CLIENT_NAMES: Readonly<Record<McpOAuthClientId, string>> = { claude: 'Claude', chatgpt: 'ChatGPT', cursor: 'Cursor', gemini: 'Gemini' };
+const nameOf = (clientId: string, mcpClient: McpOAuthClientId): string => MCP_OAUTH_CLIENTS.find((entry) => entry.clientId === clientId)?.clientName ?? CLIENT_NAMES[mcpClient];
 
 /**
  * ADR-0103 §7, «IAs conectadas»: the OAuth grants of the agent who asks, live ones only (not revoked, not expired), newest first. Slackbot is never listed: it has
@@ -40,7 +45,7 @@ export class ListOwnMcpGrants {
     return Ok(
       live.map((grant) => {
         const { id, mcpClient, clientId, createdAt, rotatedAt } = grant.toSnapshot();
-        return { grantId: id, client: mcpClient, clientName: nameOf(clientId), connectedAt: createdAt, lastActiveAt: rotatedAt };
+        return { grantId: id, client: mcpClient, clientName: nameOf(clientId, mcpClient), connectedAt: createdAt, lastActiveAt: rotatedAt };
       }),
     );
   }

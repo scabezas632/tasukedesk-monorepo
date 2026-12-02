@@ -1,0 +1,152 @@
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { ownMcpGrantsSchema } from '@tasuke/contracts';
+import type { Connection } from 'mongoose';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ANTIGRAVITY_CLIENT_ID, CHATGPT_CLIENT_ID, CURSOR_CLIENT_ID, GEMINI_CLI_CLIENT_ID } from '../src/mcp/domain/mcp-oauth-clients.js';
+import type { InProcessEventDispatcher } from '../src/shared/infrastructure/messaging/in-process-event-dispatcher.js';
+import { EVENT_DISPATCHER } from '../src/shared/infrastructure/messaging/messaging.tokens.js';
+import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
+import { FakeClock, TTL_SAFE_EPOCH } from './fakes/fake-clock.js';
+import { createTestApp } from './support/app.js';
+import type { TestApp } from './support/app.js';
+import { McpOAuthFlow } from './support/mcp-oauth-flow.js';
+import type { McpOAuthTestClient, McpOAuthWorld } from './support/mcp-oauth-flow.js';
+import { OidcTestProvider } from './support/oidc-test-provider.js';
+
+const ORIGIN = 'https://acme.desk.example.com';
+const ISSUER = 'https://login.acme.example.com';
+const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
+
+/** ADR-0132 §2: ChatGPT by CIMD, with its one redirect. */
+const CHATGPT: McpOAuthTestClient = { clientId: CHATGPT_CLIENT_ID, redirectUri: 'https://chatgpt.com/connector_platform_oauth_redirect' };
+/** ADR-0132 §2, §3: Gemini CLI by its pre-registered public client id, with a loopback redirect on any port. */
+const GEMINI_CLI: McpOAuthTestClient = { clientId: GEMINI_CLI_CLIENT_ID, redirectUri: 'http://127.0.0.1:51789/oauth/callback' };
+const CURSOR: McpOAuthTestClient = { clientId: CURSOR_CLIENT_ID, redirectUri: 'http://localhost:8787/callback' };
+const ANTIGRAVITY: McpOAuthTestClient = { clientId: ANTIGRAVITY_CLIENT_ID, redirectUri: 'https://antigravity.google/oauth-callback' };
+
+const bearer = (token: string): Record<string, string> => ({ Authorization: `Bearer ${token}` });
+const ping = { jsonrpc: '2.0', id: 1, method: 'ping' };
+
+/** ADR-0132 end to end: the new OAuth clients authorize, hold grants, show their name in «IAs conectadas» and are cut when the organization disables them. */
+describe('the OAuth clients of ADR-0132: ChatGPT, Antigravity, Cursor and Gemini CLI', () => {
+  let testApp: TestApp;
+  let http: ReturnType<typeof request>;
+  let flow: McpOAuthFlow;
+  let world: McpOAuthWorld;
+  let clock: FakeClock;
+
+  beforeAll(async () => {
+    clock = new FakeClock(TTL_SAFE_EPOCH);
+    const idp = await OidcTestProvider.start(ISSUER, clock);
+    testApp = await createTestApp({
+      clock,
+      agentAuth: { providers: [], tokenKey: { privateKeyPem: tasukePem, keyId: 'tasuke-agent-test' } },
+      secretSealing: { keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', key: randomBytes(32) }] } },
+      oidcFetch: idp.fetch,
+      mcpAuthorization: { publicUrl: ORIGIN },
+    });
+    http = request(testApp.app.getHttpServer());
+    flow = new McpOAuthFlow(testApp, http, idp, ORIGIN, ISSUER);
+  });
+  afterAll(async () => {
+    await testApp.close();
+  });
+  beforeEach(async () => {
+    clock.advance({ seconds: 3_600 });
+    world = await flow.reset(['claude', 'chatgpt', 'cursor', 'gemini']);
+  });
+
+  const connection = (): Connection => testApp.get<Connection>(MONGO_CONNECTION);
+  /** The app's own dispatcher loop may hold a row this drain cannot claim: wait until every row was handled. */
+  const settle = (): Promise<void> => {
+    const dispatcher = testApp.get<InProcessEventDispatcher>(EVENT_DISPATCHER);
+    return vi.waitFor(
+      async () => {
+        await dispatcher.drain();
+        expect(await connection().collection('outbox').countDocuments({ status: { $ne: 'published' } })).toBe(0);
+      },
+      { timeout: 10_000, interval: 50 },
+    );
+  };
+  const list = async () => ownMcpGrantsSchema.parse((await http.get('/v1/me/mcp-grants').set(world.adaPanel).expect(200)).body).items;
+
+  it('ChatGPT (CIMD): authorize, consent and token end to end, and the next call to /v1/mcp is served', async () => {
+    const tokens = await flow.tokens('mcp:tickets', CHATGPT);
+
+    expect(tokens.scope).toBe('mcp:tickets');
+    await http.post('/v1/mcp').set(bearer(tokens.access_token)).send(ping).expect(200);
+    expect((await flow.refresh(tokens.refresh_token, CHATGPT)).status).toBe(200);
+    expect(await connection().collection('mcp_grants').find({}).toArray()).toMatchObject([{ mcpClient: 'chatgpt', clientId: CHATGPT_CLIENT_ID }]);
+  });
+
+  it('Gemini CLI (pre-registered id): authorize, consent and token end to end through a loopback redirect, and the next call to /v1/mcp is served', async () => {
+    const tokens = await flow.tokens('mcp:tickets', GEMINI_CLI);
+
+    await http.post('/v1/mcp').set(bearer(tokens.access_token)).send(ping).expect(200);
+    expect(await connection().collection('mcp_grants').find({}).toArray()).toMatchObject([{ mcpClient: 'gemini', clientId: GEMINI_CLI_CLIENT_ID }]);
+  });
+
+  it('«IAs conectadas» names each client for what it is, never as Claude', async () => {
+    await flow.tokens('mcp:tickets', CHATGPT);
+    await flow.tokens('mcp:tickets', GEMINI_CLI);
+    await flow.tokens('mcp:tickets', CURSOR);
+
+    expect((await list()).map(({ client, clientName }) => [client, clientName]).sort()).toEqual([
+      ['chatgpt', 'ChatGPT'],
+      ['cursor', 'Cursor'],
+      ['gemini', 'Gemini CLI'],
+    ]);
+  });
+
+  it('names an Antigravity grant «Antigravity»: both Google entries are `gemini`, so a new authorization of one replaces the grant of the other', async () => {
+    await flow.tokens('mcp:tickets', GEMINI_CLI);
+    await flow.tokens('mcp:tickets', ANTIGRAVITY);
+
+    expect((await list()).map(({ client, clientName }) => [client, clientName])).toEqual([['gemini', 'Antigravity']]);
+  });
+
+  it('refuses a client the organization did not enable, though its id is on the list', async () => {
+    world = await flow.reset(['claude']);
+    const started = await http.get('/v1/oauth/authorize').query({
+      response_type: 'code',
+      client_id: CHATGPT.clientId,
+      redirect_uri: CHATGPT.redirectUri,
+      code_challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
+      code_challenge_method: 'S256',
+      resource: `${ORIGIN}/v1/mcp`,
+      scope: 'mcp:tickets',
+      state: 's',
+    });
+    expect(started.headers['location'] ?? '').toContain('/oauth/error');
+    expect(await connection().collection('mcp_grants').countDocuments({})).toBe(0);
+  });
+
+  it('refuses an authorization without resource, as it does for Claude (ADR-0132 §4)', async () => {
+    const started = await http.get('/v1/oauth/authorize').query({
+      response_type: 'code',
+      client_id: GEMINI_CLI.clientId,
+      redirect_uri: GEMINI_CLI.redirectUri,
+      code_challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
+      code_challenge_method: 'S256',
+      scope: 'mcp:tickets',
+      state: 's',
+    });
+    expect(started.headers['location'] ?? '').toContain('/oauth/error');
+  });
+
+  it('disabling ChatGPT revokes its grant and cuts the next call to /v1/mcp; the grants of the clients still enabled stay', async () => {
+    const chatgpt = await flow.tokens('mcp:tickets', CHATGPT);
+    const gemini = await flow.tokens('mcp:tickets', GEMINI_CLI);
+    await http.post('/v1/mcp').set(bearer(chatgpt.access_token)).send(ping).expect(200);
+
+    await http.put('/v1/mcp-clients').set(world.admin).send({ clients: [{ client: 'claude' }, { client: 'cursor' }, { client: 'gemini' }] }).expect(200);
+    await settle();
+
+    expect((await http.post('/v1/mcp').set(bearer(chatgpt.access_token)).send(ping)).status).toBe(401);
+    expect((await flow.refresh(chatgpt.refresh_token, CHATGPT)).body).toEqual({ error: 'invalid_grant' });
+    expect(await connection().collection('mcp_grants').find({}).toArray()).toMatchObject([{ mcpClient: 'chatgpt', revokedReason: 'CLIENT_DISABLED' }, { mcpClient: 'gemini', revokedAt: null }]);
+    await http.post('/v1/mcp').set(bearer(gemini.access_token)).send(ping).expect(200);
+    expect((await list()).map(({ client }) => client)).toEqual(['gemini']);
+  });
+});

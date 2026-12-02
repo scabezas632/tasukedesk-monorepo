@@ -2,6 +2,7 @@ import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import type { McpGrant, McpGrantRevocationReason } from './mcp-grant.js';
+import type { McpOAuthClientId } from './mcp-oauth-clients.js';
 
 /** The MCP grants of the organization of the context (ADR-0103 §3, §7). */
 export interface McpGrantRepository {
@@ -9,7 +10,7 @@ export interface McpGrantRepository {
   /** The grant whose current OR retired refresh token has this hash (256-bit secrets do not repeat: at most one). */
   findByTokenHash(hash: string): Promise<Option<McpGrant>>;
   /** The agent's grant for a client that was not revoked (expired included): at most one, the unique index says so. */
-  findUnrevoked(agentId: string, mcpClient: 'claude'): Promise<Option<McpGrant>>;
+  findUnrevoked(agentId: string, mcpClient: McpOAuthClientId): Promise<Option<McpGrant>>;
   /** The agent's grants that were not revoked (expired included), newest first: one per client at most, so the list is short («IAs conectadas», ADR-0103 §7). */
   listUnrevokedOf(agentId: string): Promise<McpGrant[]>;
   /**
@@ -27,5 +28,5 @@ export interface McpGrantRepository {
    * Revokes at once every unrevoked grant that matches (a client of `mcpClients`, or the provider they were authorized with) and records the revocation event of
    * each, in one unit of work. Answers how many. `Err(ConcurrencyError)` when the write revoked another number than was read: nothing is recorded, run it again.
    */
-  revokeUnrevoked(match: { readonly mcpClient: 'claude' } | { readonly provider: string }, reason: McpGrantRevocationReason, ctx: DomainContext): Promise<Result<number, ConcurrencyError>>;
+  revokeUnrevoked(match: { readonly mcpClient: McpOAuthClientId } | { readonly provider: string }, reason: McpGrantRevocationReason, ctx: DomainContext): Promise<Result<number, ConcurrencyError>>;
 }

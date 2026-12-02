@@ -33,6 +33,12 @@ const APP = 'xapp-mcp-app';
 const slackbot = (enabled: boolean, available: boolean, reason = 'SLACK_NOT_CONNECTED') => ({ client: 'slackbot', enabled, available, unavailableReason: available ? null : reason });
 /** ADR-0103 §6: Claude needs nothing of the installation, so it is always available. */
 const CLAUDE_OFF = { client: 'claude', enabled: false, available: true, unavailableReason: null } as const;
+/** ADR-0132 §1: ChatGPT, Cursor and Gemini need nothing of the installation either (ADR-0037): always available, off until the administrator enables them. */
+const OTHER_OAUTH_OFF = [
+  { client: 'chatgpt', enabled: false, available: true, unavailableReason: null },
+  { client: 'cursor', enabled: false, available: true, unavailableReason: null },
+  { client: 'gemini', enabled: false, available: true, unavailableReason: null },
+] as const;
 /** ADR-0104 §7: the four content permissions of an enabled client, off unless given. */
 const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false } as const;
 const SIGNING_SECRET = '0123456789abcdef0123456789abcdef';
@@ -87,7 +93,7 @@ describe('the MCP clients of the organization: /v1/mcp-clients', () => {
   it('enables no client while the organization never set it, and is never cached', async () => {
     const res = await http.get('/v1/mcp-clients').set(admin).expect(200);
 
-    expect(mcpClientsSchema.parse(res.body)).toEqual({ clients: [], updatedAt: null, catalog: [slackbot(false, false), CLAUDE_OFF] });
+    expect(mcpClientsSchema.parse(res.body)).toEqual({ clients: [], updatedAt: null, catalog: [slackbot(false, false), CLAUDE_OFF, ...OTHER_OAUTH_OFF] });
     expect(res.headers['cache-control']).toBe('no-store');
   });
 
@@ -111,6 +117,21 @@ describe('the MCP clients of the organization: /v1/mcp-clients', () => {
 
     await http.put('/v1/mcp-clients').set(admin).send({ clients: [{ client: 'slackbot' }] }).expect(200);
     expect(await connection().collection('outbox').countDocuments({ type: 'installation.mcp-clients-configured' })).toBe(1);
+  });
+
+  it.each(['chatgpt', 'cursor', 'gemini'] as const)('ADR-0132 §1: %s is off by default, and the administrator enables it without Slack, with its four content permissions off, audited in the outbox; a product administrator cannot', async (client) => {
+    const before = mcpClientsSchema.parse((await http.get('/v1/mcp-clients').set(admin).expect(200)).body);
+    expect(before.catalog.find((standing) => standing.client === client)).toEqual({ client, enabled: false, available: true, unavailableReason: null });
+
+    await http.put('/v1/mcp-clients').set(productAdmin).send({ clients: [{ client }] }).expect(403);
+    const res = await http.put('/v1/mcp-clients').set(admin).send({ clients: [{ client }] }).expect(200);
+
+    const view = mcpClientsSchema.parse(res.body);
+    expect(view.clients).toEqual([{ client, ...OFF }]);
+    expect(view.catalog.find((standing) => standing.client === client)).toEqual({ client, enabled: true, available: true, unavailableReason: null });
+    expect(view.catalog.find((standing) => standing.client === 'slackbot')).toEqual(slackbot(false, false));
+    const events = await connection().collection('outbox').find({ type: 'installation.mcp-clients-configured' }).toArray();
+    expect(events.map((event) => event['payload'] as unknown)).toEqual([{ clients: [{ client, ...OFF }] }]);
   });
 
   it('keeps the content permissions of each client (ADR-0104 §7), audits them with the list, and reads an entry stored before them as every kind off', async () => {
@@ -155,7 +176,7 @@ describe('the MCP clients of the organization: /v1/mcp-clients', () => {
 
   it('refuses to enable Slackbot while the Slack app has no signing secret (409), says why in the catalog, and enables it once the secret is saved', async () => {
     await connectSlack({ signingSecret: false });
-    expect(mcpClientsSchema.parse((await http.get('/v1/mcp-clients').set(admin).expect(200)).body).catalog).toEqual([slackbot(false, false, 'SLACK_SIGNING_SECRET_MISSING'), CLAUDE_OFF]);
+    expect(mcpClientsSchema.parse((await http.get('/v1/mcp-clients').set(admin).expect(200)).body).catalog).toEqual([slackbot(false, false, 'SLACK_SIGNING_SECRET_MISSING'), CLAUDE_OFF, ...OTHER_OAUTH_OFF]);
 
     const res = await http.put('/v1/mcp-clients').set(admin).send({ clients: [{ client: 'slackbot' }] }).expect(409);
 
@@ -165,20 +186,20 @@ describe('the MCP clients of the organization: /v1/mcp-clients', () => {
     expect(await connection().collection('outbox').countDocuments({ type: 'installation.mcp-clients-configured' })).toBe(0);
 
     await http.put('/v1/installation/slack/signing-secret').set(admin).send({ signingSecret: SIGNING_SECRET }).expect(204);
-    expect(mcpClientsSchema.parse((await http.put('/v1/mcp-clients').set(admin).send({ clients: [{ client: 'slackbot' }] }).expect(200)).body).catalog).toEqual([slackbot(true, true), CLAUDE_OFF]);
+    expect(mcpClientsSchema.parse((await http.put('/v1/mcp-clients').set(admin).send({ clients: [{ client: 'slackbot' }] }).expect(200)).body).catalog).toEqual([slackbot(true, true), CLAUDE_OFF, ...OTHER_OAUTH_OFF]);
   });
 
   it('says where Slackbot stands as Slack is connected and disconnected, and always lets it be disabled', async () => {
     await connectSlack();
-    expect(mcpClientsSchema.parse((await http.get('/v1/mcp-clients').set(admin).expect(200)).body).catalog).toEqual([slackbot(false, true), CLAUDE_OFF]);
-    expect(mcpClientsSchema.parse((await http.put('/v1/mcp-clients').set(admin).send({ clients: [{ client: 'slackbot' }] }).expect(200)).body).catalog).toEqual([slackbot(true, true), CLAUDE_OFF]);
+    expect(mcpClientsSchema.parse((await http.get('/v1/mcp-clients').set(admin).expect(200)).body).catalog).toEqual([slackbot(false, true), CLAUDE_OFF, ...OTHER_OAUTH_OFF]);
+    expect(mcpClientsSchema.parse((await http.put('/v1/mcp-clients').set(admin).send({ clients: [{ client: 'slackbot' }] }).expect(200)).body).catalog).toEqual([slackbot(true, true), CLAUDE_OFF, ...OTHER_OAUTH_OFF]);
 
     await http.delete('/v1/installation/slack').set(admin).expect(204);
 
-    expect(mcpClientsSchema.parse((await http.get('/v1/mcp-clients').set(productAdmin).expect(200)).body)).toMatchObject({ clients: [{ client: 'slackbot' }], catalog: [slackbot(true, false), CLAUDE_OFF] });
+    expect(mcpClientsSchema.parse((await http.get('/v1/mcp-clients').set(productAdmin).expect(200)).body)).toMatchObject({ clients: [{ client: 'slackbot' }], catalog: [slackbot(true, false), CLAUDE_OFF, ...OTHER_OAUTH_OFF] });
     await http.put('/v1/mcp-clients').set(admin).send({ clients: [{ client: 'slackbot' }] }).expect(200);
     const disabled = await http.put('/v1/mcp-clients').set(admin).send({ clients: [] }).expect(200);
-    expect(mcpClientsSchema.parse(disabled.body)).toMatchObject({ clients: [], catalog: [slackbot(false, false), CLAUDE_OFF] });
+    expect(mcpClientsSchema.parse(disabled.body)).toMatchObject({ clients: [], catalog: [slackbot(false, false), CLAUDE_OFF, ...OTHER_OAUTH_OFF] });
     expect(await connection().collection('outbox').countDocuments({ type: 'installation.mcp-clients-configured' })).toBe(2);
   });
 
@@ -197,7 +218,7 @@ describe('the MCP clients of the organization: /v1/mcp-clients', () => {
   });
 
   it.each([
-    ['an unknown client', { clients: [{ client: 'chatgpt' }] }],
+    ['an unknown client', { clients: [{ client: 'bard' }] }],
     ['a client as a bare name', { clients: ['slackbot'] }],
     ['the same client twice', { clients: [{ client: 'slackbot' }, { client: 'slackbot' }] }],
     ['anything else', { clients: [], enabled: true }],
@@ -238,7 +259,7 @@ describe('the MCP clients in the hosted version', () => {
     await app.get<Connection>(MONGO_CONNECTION).collection('agents').updateOne({ displayName: 'Hosted admin' }, { $set: { tenantAdmin: true } });
     const admin = { Authorization: `Bearer ${(await app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, tenantId)).accessToken}` };
 
-    expect(mcpClientsSchema.parse((await http.get('/v1/mcp-clients').set(admin).expect(200)).body).catalog).toEqual([slackbot(false, false), CLAUDE_OFF]);
+    expect(mcpClientsSchema.parse((await http.get('/v1/mcp-clients').set(admin).expect(200)).body).catalog).toEqual([slackbot(false, false), CLAUDE_OFF, ...OTHER_OAUTH_OFF]);
     expect(problemDetailsSchema.parse((await http.put('/v1/mcp-clients').set(admin).send({ clients: [{ client: 'slackbot' }] }).expect(409)).body).code).toBe('SLACK_NOT_CONNECTED');
   });
 });

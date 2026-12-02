@@ -1,3 +1,8 @@
+import type { McpOAuthClientId } from '@tasuke/contracts';
+
+/** ADR-0132 §1: the `mcpClients` entries that authorize through OAuth (every one but Slackbot), derived from the contracts' list; the grants, the events and the gate use this type. */
+export type { McpOAuthClientId };
+
 /** ADR-0103 §3: the facts of the read-only tools, which every grant holds. */
 export const MCP_TICKETS_SCOPE = 'mcp:tickets';
 /** ADR-0104 §2: the public conversation of the tickets (`get_ticket_conversation`). */
@@ -21,13 +26,28 @@ export const CLAUDE_WEB_CLIENT_ID = 'https://claude.ai/oauth/mcp-oauth-client-me
 /** Claude Code's client metadata document (ADR-0103 §5, verified in its documentation). */
 export const CLAUDE_CODE_CLIENT_ID = 'https://claude.ai/oauth/claude-code-client-metadata';
 
+/** ChatGPT's client metadata document (ADR-0132 §2, CIMD). */
+export const CHATGPT_CLIENT_ID = 'https://chatgpt.com/oauth/client.json';
+/** Antigravity's client metadata document (ADR-0132 §2, CIMD); Antigravity is a Google client, so its entry is `gemini`. */
+export const ANTIGRAVITY_CLIENT_ID = 'https://antigravity.google/oauth/client-metadata.json';
+/** Cursor's client metadata document (ADR-0132 §2, CIMD): the main way in for Cursor. */
+export const CURSOR_CIMD_CLIENT_ID = 'https://cursor.com/oauth/mcp-client.json';
 /**
- * One entry of the closed list (ADR-0103 §5): the client id (the URL of its metadata document, CIMD), the name the consent shows, the exact redirect URIs and,
- * only where the client runs on the person's machine, the loopback paths it may return to on any port. `mcpClient` is the entry of `mcpClients` that enables it
- * (ADR-0103 §6): both Claude entries are `claude` (decision of 2026-11-07).
+ * Cursor's pre-registered public client id (ADR-0132 §3): the same in every installation, no secret, loopback redirects only. The agent copies it from the
+ * panel into Cursor's `mcp.json` (`auth.CLIENT_ID`). Pinned to the ADR by a spec: it is a public contract with the agents' configuration files.
+ */
+export const CURSOR_CLIENT_ID = 'tasuke-cursor';
+/** Gemini CLI's pre-registered public client id (ADR-0132 §3), copied from the panel into its settings (`oauth.clientId`); same rules as `CURSOR_CLIENT_ID`. */
+export const GEMINI_CLI_CLIENT_ID = 'tasuke-gemini-cli';
+
+/**
+ * One entry of the closed list (ADR-0103 §5, ADR-0132 §3): the client id, the name the consent shows, the exact redirect URIs and, only where the client runs on
+ * the person's machine, the loopback paths it may return to on any port. An entry is CIMD (the client id is the URL of its metadata document; nothing is ever
+ * fetched) or pre-registered (a public client id fixed in the code, with loopback paths only). `mcpClient` is the entry of `mcpClients` that enables it
+ * (ADR-0103 §6): both Claude entries are `claude` (decision of 2026-11-07); Antigravity and Gemini CLI are both `gemini` (ADR-0132 §1).
  */
 export interface McpOAuthClient {
-  readonly mcpClient: 'claude';
+  readonly mcpClient: McpOAuthClientId;
   readonly clientId: string;
   readonly clientName: string;
   readonly redirectUris: readonly string[];
@@ -46,15 +66,22 @@ const CLAUDE_WEB: McpOAuthClient = {
 const CLIENT_ID = /^[\x21-\x7e]{1,255}$/;
 export const isMcpClientId = (value: string): boolean => CLIENT_ID.test(value);
 
-/** Adding an AI client is adding one entry here (ADR-0103 §5), after reviewing its redirects and its metadata document. */
+/** Adding an AI client is adding one entry here (ADR-0103 §5, ADR-0132 §2), after reviewing its redirects and its metadata document (or, for a pre-registered id, its loopback path). */
 export const MCP_OAUTH_CLIENTS: readonly McpOAuthClient[] = [
   CLAUDE_WEB,
   { mcpClient: 'claude', clientId: CLAUDE_CODE_CLIENT_ID, clientName: 'Claude Code', redirectUris: [], loopbackPaths: ['/callback'] },
+  // ADR-0132 §2. ChatGPT's per-connection redirects and the remote agents' HTTPS callbacks (Cursor Cloud Agents, Antigravity Remote Agents) are NOT listed (§5).
+  { mcpClient: 'chatgpt', clientId: CHATGPT_CLIENT_ID, clientName: 'ChatGPT', redirectUris: ['https://chatgpt.com/connector_platform_oauth_redirect'], loopbackPaths: [] },
+  { mcpClient: 'gemini', clientId: ANTIGRAVITY_CLIENT_ID, clientName: 'Antigravity', redirectUris: ['https://antigravity.google/oauth-callback'], loopbackPaths: [] },
+  { mcpClient: 'cursor', clientId: CURSOR_CIMD_CLIENT_ID, clientName: 'Cursor', redirectUris: [], loopbackPaths: ['/callback'] },
+  { mcpClient: 'cursor', clientId: CURSOR_CLIENT_ID, clientName: 'Cursor', redirectUris: [], loopbackPaths: ['/callback'] },
+  { mcpClient: 'gemini', clientId: GEMINI_CLI_CLIENT_ID, clientName: 'Gemini CLI', redirectUris: [], loopbackPaths: ['/oauth/callback'] },
 ];
 
 /**
  * The entry of a client id, compared exactly (no normalization: the list is the whole truth, nothing is fetched, so there is no SSRF). Plan B (ADR-0103 §5): a
- * pre-registered public client id configured by the installation is another way into the Claude web entry, with its redirects; never an open registration.
+ * pre-registered public client id configured by the installation is another way into the Claude web entry (only Claude's, ADR-0132 §3), with its redirects; never an open
+ * registration. The pre-registered ids of ADR-0132 §3 are constants of the list above, the same in every installation.
  */
 export function mcpOAuthClientOf(clientId: string, preRegisteredClaudeClientId?: string): McpOAuthClient | undefined {
   const listed = MCP_OAUTH_CLIENTS.find((entry) => entry.clientId === clientId);

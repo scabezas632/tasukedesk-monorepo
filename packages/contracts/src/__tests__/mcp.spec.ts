@@ -19,6 +19,10 @@ import {
   MCP_CATALOG_OPTIONS,
   MCP_CATALOG_TAGS,
   MCP_CLIENT_IDS,
+  MCP_OAUTH_CLIENT_IDS,
+  mcpEventSchemas,
+  mcpOAuthClientIdSchema,
+  ownMcpGrantSchema,
   MCP_CONVERSATION_MESSAGES,
   MCP_COUNT_GROUPS,
   MCP_COUNT_PERIOD_GROUPS,
@@ -47,8 +51,24 @@ import {
 } from '../index.js';
 
 describe('the MCP clients setting (ADR-0103 §6)', () => {
-  it('knows the Slackbot client only, for now', () => {
-    expect(MCP_CLIENT_IDS).toEqual(['slackbot', 'claude']);
+  it('knows Slackbot, Claude and the clients of ADR-0132, in this order', () => {
+    expect(MCP_CLIENT_IDS).toEqual(['slackbot', 'claude', 'chatgpt', 'cursor', 'gemini']);
+  });
+
+  it('has OAuth clients: every client but Slackbot, which has no grant (ADR-0132 §1)', () => {
+    expect(MCP_OAUTH_CLIENT_IDS).toEqual(['claude', 'chatgpt', 'cursor', 'gemini']);
+    expect(mcpOAuthClientIdSchema.safeParse('chatgpt').success).toBe(true);
+    expect(mcpOAuthClientIdSchema.safeParse('slackbot').success).toBe(false);
+    expect(mcpOAuthClientIdSchema.safeParse('bard').success).toBe(false);
+  });
+
+  it.each(['claude', 'chatgpt', 'cursor', 'gemini'])('names %s in a grant of «IAs conectadas» and in the grant events, never slackbot', (client) => {
+    const row = { id: '00000000-0000-7000-8000-0000000000a1', client, clientName: 'X', connectedAt: '2026-12-02T10:00:00.000Z', lastActiveAt: null };
+    expect(ownMcpGrantSchema.safeParse(row).success).toBe(true);
+    expect(ownMcpGrantSchema.safeParse({ ...row, client: 'slackbot' }).success).toBe(false);
+    const issued = { grantId: row.id, agentId: row.id, client, provider: 'acme', scopes: ['mcp:tickets'] };
+    expect(mcpEventSchemas['mcp.grant-issued'].safeParse(issued).success).toBe(true);
+    expect(mcpEventSchemas['mcp.grant-issued'].safeParse({ ...issued, client: 'slackbot' }).success).toBe(false);
   });
 
   const standing = (enabled: boolean, available: boolean) => ({ client: 'slackbot', enabled, available, unavailableReason: available ? null : 'SLACK_NOT_CONNECTED' });
@@ -85,7 +105,7 @@ describe('the MCP clients setting (ADR-0103 §6)', () => {
   });
 
   it.each([
-    ['an unknown client', { clients: [{ client: 'chatgpt' }] }],
+    ['an unknown client', { clients: [{ client: 'bard' }] }],
     ['the same client twice', { clients: [{ client: 'slackbot' }, { client: 'slackbot' }] }],
     ['a client as a bare name', { clients: ['slackbot'] }],
     ['a content permission that is not a flag', { clients: [{ client: 'slackbot', conversation: 'yes' }] }],

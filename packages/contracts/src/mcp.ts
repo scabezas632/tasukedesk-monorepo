@@ -4,11 +4,20 @@ import { MAX_SEARCH_TEXT, MIN_SEARCH_TEXT } from './ticket-search.js';
 
 /**
  * ADR-0103 §6: the MCP clients an organization can enable, one entry each. Adding a client is one more entry here; the API, the panel and the audit event read
- * this list. `claude` covers Claude web, Desktop and Claude Code (decision of 2026-11-07); it needs nothing of the installation (ADR-0037: no Slack).
+ * this list. `claude` covers Claude web, Desktop and Claude Code (decision of 2026-11-07); `chatgpt`, `cursor` and `gemini` (Antigravity and Gemini CLI) follow ADR-0132. None of them needs
+ * anything of the installation (ADR-0037: no Slack).
  */
-export const MCP_CLIENT_IDS = ['slackbot', 'claude'] as const;
+export const MCP_CLIENT_IDS = ['slackbot', 'claude', 'chatgpt', 'cursor', 'gemini'] as const;
 export type McpClientId = (typeof MCP_CLIENT_IDS)[number];
 export const mcpClientIdSchema = z.enum(MCP_CLIENT_IDS);
+
+/**
+ * ADR-0132 §1: the clients that authorize through the OAuth gate (ADR-0103 §2), that is every client but Slackbot (its identity comes from Slack). Derived from
+ * `MCP_CLIENT_IDS`, so a new client is one entry there. The ids of grants, events and «IAs conectadas» are these.
+ */
+export const MCP_OAUTH_CLIENT_IDS = MCP_CLIENT_IDS.filter((client): client is Exclude<McpClientId, 'slackbot'> => client !== 'slackbot');
+export type McpOAuthClientId = (typeof MCP_OAUTH_CLIENT_IDS)[number];
+export const mcpOAuthClientIdSchema = z.enum(MCP_OAUTH_CLIENT_IDS as [McpOAuthClientId, ...McpOAuthClientId[]]);
 
 /**
  * One enabled client with the kinds of ticket content the organization allows it to receive (ADR-0104 §7), each one off when left out (a request or an event of

@@ -1,9 +1,10 @@
 import { z } from 'zod';
+import { mcpOAuthClientIdSchema } from './mcp.js';
 import { MCP_OAUTH_SCOPES } from './mcp-oauth.js';
 
 const uuid = z.uuid();
 const provider = z.string().regex(/^[a-z][a-z0-9-]{1,31}$/);
-const client = z.enum(['claude']);
+const client = mcpOAuthClientIdSchema;
 
 /**
  * Payload contract of the MCP context's events (outbox, ADR-0021, ADR-0103 §7: granting and revoking emit events). Ids, the client, the provider's slug, the

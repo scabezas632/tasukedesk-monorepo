@@ -11,7 +11,7 @@ import type { Option, Result } from '../../../shared/kernel/result.js';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import { McpAuthorizationFailedError } from '../../domain/mcp-authorization.errors.js';
-import { CLAUDE_CODE_CLIENT_ID, CLAUDE_WEB_CLIENT_ID } from '../../domain/mcp-oauth-clients.js';
+import { ANTIGRAVITY_CLIENT_ID, CHATGPT_CLIENT_ID, CLAUDE_CODE_CLIENT_ID, CLAUDE_WEB_CLIENT_ID, CURSOR_CIMD_CLIENT_ID, CURSOR_CLIENT_ID, GEMINI_CLI_CLIENT_ID } from '../../domain/mcp-oauth-clients.js';
 import { MCP_AUTHORIZATION_CODE_TTL_SECONDS, MCP_AUTHORIZATION_TRANSACTION_TTL_SECONDS, McpAuthorization } from '../mcp-authorization.js';
 import type { McpAuthorizationRequest } from '../mcp-authorization.js';
 import type { AgentSignIn, McpAuthorizationTransaction, McpOrganization } from '../ports/mcp-authorization.js';
@@ -62,7 +62,7 @@ const world = (
   const entered: TenantId[] = [];
   const started: Parameters<AgentSignIn['start']>[0][] = [];
   const bridged: Parameters<AgentSignIn['identifyBridge']>[0][] = [];
-  const state = { enabled: overrides.enabled ?? true, agentActive: overrides.agentActive ?? true };
+  const state = { enabled: overrides.enabled ?? true, agentActive: overrides.agentActive ?? true, asked: [] as string[] };
   const signIn: AgentSignIn = {
     start: (input) => {
       started.push(input);
@@ -86,7 +86,7 @@ const world = (
     transactions,
     codes,
     secrets: new SequentialSecrets(),
-    clients: { isEnabled: () => Promise.resolve(state.enabled) },
+    clients: { isEnabled: (client) => (state.asked.push(client), Promise.resolve(state.enabled)) },
     tenants: { enter: (tenantId) => (entered.push(tenantId), Promise.resolve(true)) },
     signIn,
     agents: { actorOf: () => Promise.resolve(state.agentActive ? Some(actor) : None) },
@@ -112,6 +112,40 @@ describe('McpAuthorization: /v1/oauth/authorize (ADR-0103 §2 step 1, §4, §5)'
   it('accepts Claude Code with a loopback redirect on any port', async () => {
     const { authorization } = world();
     expectOk(await authorization.start(ORG, { ...good, clientId: CLAUDE_CODE_CLIENT_ID, redirectUri: 'http://127.0.0.1:53111/callback' }));
+  });
+
+  it.each<[string, string, string, string, string]>([
+    ['ChatGPT', CHATGPT_CLIENT_ID, 'https://chatgpt.com/connector_platform_oauth_redirect', 'chatgpt', 'chatgpt.com'],
+    ['Antigravity', ANTIGRAVITY_CLIENT_ID, 'https://antigravity.google/oauth-callback', 'gemini', 'antigravity.google'],
+    ['Cursor (CIMD)', CURSOR_CIMD_CLIENT_ID, 'http://localhost:8787/callback', 'cursor', 'localhost:8787'],
+    ['Cursor (pre-registered)', CURSOR_CLIENT_ID, 'http://127.0.0.1:51234/callback', 'cursor', '127.0.0.1:51234'],
+    ['Gemini CLI', GEMINI_CLI_CLIENT_ID, 'http://localhost:7777/oauth/callback', 'gemini', 'localhost:7777'],
+  ])('ADR-0132: accepts %s, asks the switch of its own mcpClient and shows its name and redirect host', async (name, clientId, redirectUri, mcpClient, host) => {
+    const { authorization, state } = world();
+    const { transaction, browserBinding } = expectOk(await authorization.start(ORG, { ...good, clientId, redirectUri }));
+    expect(state.asked).toEqual([mcpClient]);
+    const view = expectOk(await authorization.consent(transaction, browserBinding));
+    expect([view.status === 'AWAITING_SIGN_IN' && view.clientName, view.redirectHost]).toEqual([name.startsWith('Cursor') ? 'Cursor' : name, host]);
+  });
+
+  it.each([
+    ['ChatGPT without resource', { ...good, clientId: CHATGPT_CLIENT_ID, redirectUri: 'https://chatgpt.com/connector_platform_oauth_redirect', resource: undefined }, 'RESOURCE_MISMATCH'],
+    ['Gemini CLI without resource', { ...good, clientId: GEMINI_CLI_CLIENT_ID, redirectUri: 'http://localhost:7777/oauth/callback', resource: undefined }, 'RESOURCE_MISMATCH'],
+    ['a ChatGPT per-connection redirect', { ...good, clientId: CHATGPT_CLIENT_ID, redirectUri: 'https://chatgpt.com/connector/oauth/abc123' }, 'REDIRECT_URI_NOT_ALLOWED'],
+    ['Cursor with the Cloud Agents redirect', { ...good, clientId: CURSOR_CLIENT_ID, redirectUri: 'https://www.cursor.com/agents/mcp/oauth/callback' }, 'REDIRECT_URI_NOT_ALLOWED'],
+    ['Antigravity with the remote agents redirect', { ...good, clientId: ANTIGRAVITY_CLIENT_ID, redirectUri: 'https://antigravity.google.com/oauth/callback' }, 'REDIRECT_URI_NOT_ALLOWED'],
+    ['Gemini CLI on the other loopback path', { ...good, clientId: GEMINI_CLI_CLIENT_ID, redirectUri: 'http://localhost:7777/callback' }, 'REDIRECT_URI_NOT_ALLOWED'],
+    ['Cursor on the Gemini loopback path', { ...good, clientId: CURSOR_CLIENT_ID, redirectUri: 'http://localhost:7777/oauth/callback' }, 'REDIRECT_URI_NOT_ALLOWED'],
+    ['the pre-registered id of plan B on a ChatGPT redirect', { ...good, clientId: 'tasuke-claude', redirectUri: 'https://chatgpt.com/connector_platform_oauth_redirect' }, 'REDIRECT_URI_NOT_ALLOWED'],
+  ] as [string, McpAuthorizationRequest, string][])('ADR-0132 §4, §5: refuses %s', async (_, request, reason) => {
+    const { authorization, transactions } = world({ preRegistered: 'tasuke-claude' });
+    expect(failureOf(await authorization.start(ORG, request))).toBe(reason);
+    expect(transactions.size()).toBe(0);
+  });
+
+  it('ADR-0132 §1: refuses a client the organization did not enable even when another one is on', async () => {
+    const { authorization } = world({ enabled: false });
+    expect(failureOf(await authorization.start(ORG, { ...good, clientId: GEMINI_CLI_CLIENT_ID, redirectUri: 'http://localhost:7777/oauth/callback' }))).toBe('CLIENT_DISABLED');
   });
 
   it('accepts the configured pre-registered client id of plan B, with the Claude web redirects', async () => {

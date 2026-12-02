@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { mcpOAuthClientIdSchema } from './mcp.js';
 
 /**
  * ADR-0103 §4: the panel paths the authorization endpoint sends the browser to, relative to the organization's address (the panel and `/v1` share it, §8), so
@@ -138,7 +139,7 @@ export type McpSigningKeyRotation = z.infer<typeof mcpSigningKeyRotationSchema>;
  * client last renewed its access (`null` before the first renewal). Never the provider's subject, a token or a hash. Slackbot is never one (no grant per agent).
  */
 export const ownMcpGrantSchema = z
-  .object({ id: z.uuid(), client: z.enum(['claude']), clientName: z.string(), connectedAt: z.iso.datetime(), lastActiveAt: z.iso.datetime().nullable() })
+  .object({ id: z.uuid(), client: mcpOAuthClientIdSchema, clientName: z.string(), connectedAt: z.iso.datetime(), lastActiveAt: z.iso.datetime().nullable() })
   .meta({ id: 'OwnMcpGrant' });
 export type OwnMcpGrant = z.infer<typeof ownMcpGrantSchema>;
 

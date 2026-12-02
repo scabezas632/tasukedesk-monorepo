@@ -91,7 +91,7 @@ describe('the MCP clients event (ADR-0103 §6)', () => {
   });
 
   it.each([
-    ['an unknown client', { clients: [{ client: 'chatgpt' }] }],
+    ['an unknown client', { clients: [{ client: 'bard' }] }],
     ['the same client twice', { clients: [{ client: 'slackbot' }, { client: 'slackbot' }] }],
     ['no clients', {}],
     ['anything else beside a client', { clients: [{ client: 'slackbot', name: 'Jane' }] }],

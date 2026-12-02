@@ -1,6 +1,6 @@
 import type { Option } from '../../../shared/kernel/result.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
-import type { McpScope } from '../../domain/mcp-oauth-clients.js';
+import type { McpOAuthClientId, McpScope } from '../../domain/mcp-oauth-clients.js';
 
 /**
  * The organization of a request to the authorization server (ADR-0103 §9), resolved from its host and built from the configuration, never by copying the
@@ -36,7 +36,7 @@ export interface McpAuthorizationTransaction {
   readonly idHash: string;
   readonly tenantId: TenantId;
   readonly clientId: string;
-  readonly mcpClient: 'claude';
+  readonly mcpClient: McpOAuthClientId;
   readonly redirectUri: string;
   readonly codeChallenge: string;
   readonly state: string;
@@ -72,7 +72,7 @@ export interface McpAuthorizationTransactionStore {
 export interface McpAuthorizationCode {
   readonly codeHash: string;
   readonly clientId: string;
-  readonly mcpClient: 'claude';
+  readonly mcpClient: McpOAuthClientId;
   readonly redirectUri: string;
   readonly codeChallenge: string;
   readonly resource: string;
@@ -120,7 +120,7 @@ export interface McpTenantEntry {
 
 /** Whether the organization in context enables a client of `mcpClients` now (ADR-0103 §6). */
 export interface McpClientEnablement {
-  isEnabled(client: 'claude'): Promise<boolean>;
+  isEnabled(client: McpOAuthClientId): Promise<boolean>;
 }
 
 /** Why a sign-in through the agent's identity provider could not be started or bound: only a rate limit is told apart (429); everything else is the generic failure. */

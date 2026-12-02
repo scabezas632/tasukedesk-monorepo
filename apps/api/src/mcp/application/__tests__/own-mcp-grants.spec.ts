@@ -10,7 +10,8 @@ import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err } from '../../../shared/kernel/result.js';
 import { McpGrant } from '../../domain/mcp-grant.js';
 import { InvalidMcpGrantDataError, McpGrantNotFoundError } from '../../domain/mcp-grant.errors.js';
-import { CLAUDE_CODE_CLIENT_ID, CLAUDE_WEB_CLIENT_ID } from '../../domain/mcp-oauth-clients.js';
+import { ANTIGRAVITY_CLIENT_ID, CHATGPT_CLIENT_ID, CLAUDE_CODE_CLIENT_ID, CLAUDE_WEB_CLIENT_ID, CURSOR_CIMD_CLIENT_ID, CURSOR_CLIENT_ID, GEMINI_CLI_CLIENT_ID } from '../../domain/mcp-oauth-clients.js';
+import type { McpOAuthClientId } from '../../domain/mcp-oauth-clients.js';
 import { ListOwnMcpGrants, RevokeOwnMcpGrant } from '../own-mcp-grants.js';
 
 const ADA = '00000000-0000-7000-8000-0000000000a1';
@@ -24,8 +25,8 @@ describe('ListOwnMcpGrants and RevokeOwnMcpGrant', () => {
   let contexts: DefaultDomainContextFactory;
   let grants: InMemoryMcpGrantRepository;
   const ctx = () => contextOfCurrentTenant(contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
-  const issue = async (agentId: string, clientId: string, n: number): Promise<McpGrant> => {
-    const grant = expectOk(McpGrant.issue({ agentId, mcpClient: 'claude', clientId, provider: 'acme-entra', subject: `subject-${n}`, scopes: ['mcp:tickets'], tokenHash: hash(n) }, ctx()));
+  const issue = async (agentId: string, clientId: string, n: number, mcpClient: McpOAuthClientId = 'claude'): Promise<McpGrant> => {
+    const grant = expectOk(McpGrant.issue({ agentId, mcpClient, clientId, provider: 'acme-entra', subject: `subject-${n}`, scopes: ['mcp:tickets'], tokenHash: hash(n) }, ctx()));
     expectOk(await grants.save(grant));
     return grant;
   };
@@ -50,6 +51,30 @@ describe('ListOwnMcpGrants and RevokeOwnMcpGrant', () => {
     await issue(BOB, CLAUDE_CODE_CLIENT_ID, 2);
     const list = expectOk(await new ListOwnMcpGrants(grants, clock).execute({ actor: actorOf(ADA) }));
     expect(list).toEqual([{ grantId: web.id, client: 'claude', clientName: 'Claude', connectedAt, lastActiveAt: clock.now() }]);
+  });
+
+  it.each([
+    [CHATGPT_CLIENT_ID, 'chatgpt', 'ChatGPT'],
+    [ANTIGRAVITY_CLIENT_ID, 'gemini', 'Antigravity'],
+    [CURSOR_CIMD_CLIENT_ID, 'cursor', 'Cursor'],
+    [CURSOR_CLIENT_ID, 'cursor', 'Cursor'],
+    [GEMINI_CLI_CLIENT_ID, 'gemini', 'Gemini CLI'],
+  ] as const)('ADR-0132: names a grant of %s as %s with its client, never Claude', async (clientId, client, clientName) => {
+    const grant = await issue(ADA, clientId, 1, client);
+    const list = expectOk(await new ListOwnMcpGrants(grants, clock).execute({ actor: actorOf(ADA) }));
+    expect(list).toEqual([{ grantId: grant.id, client, clientName, connectedAt: clock.now(), lastActiveAt: null }]);
+  });
+
+  it('plan B: a Claude grant under the installation\'s pre-registered id is named Claude', async () => {
+    await issue(ADA, 'tasuke-claude', 1);
+    expect(expectOk(await new ListOwnMcpGrants(grants, clock).execute({ actor: actorOf(ADA) })).map(({ client, clientName }) => [client, clientName])).toEqual([['claude', 'Claude']]);
+  });
+
+  it('names a grant of another client under an id the list no longer has for its client, never Claude', async () => {
+    await issue(ADA, 'https://old.example.com/client.json', 1, 'chatgpt');
+    await issue(BOB, 'https://old.example.com/client.json', 2, 'gemini');
+    expect(expectOk(await new ListOwnMcpGrants(grants, clock).execute({ actor: actorOf(ADA) })).map(({ client, clientName }) => [client, clientName])).toEqual([['chatgpt', 'ChatGPT']]);
+    expect(expectOk(await new ListOwnMcpGrants(grants, clock).execute({ actor: actorOf(BOB) })).map(({ client, clientName }) => [client, clientName])).toEqual([['gemini', 'Gemini']]);
   });
 
   it('names a Claude Code grant as Claude Code, never renewed yet, and leaves out an expired one', async () => {

@@ -62,6 +62,26 @@ describe('the MCP grant revocation consumers (ADR-0103 §6, ADR-0046 §12)', () 
     expect(grants.outbox).toHaveLength(2);
   });
 
+  it.each([
+    ['chatgpt', 'https://chatgpt.com/oauth/client.json'],
+    ['cursor', 'tasuke-cursor'],
+    ['gemini', 'tasuke-gemini-cli'],
+  ] as const)('ADR-0132 §1: revokes the grants of %s when the organization disables it, and only its own, keeping the claude ones while claude stays enabled', async (mcpClient, clientId) => {
+    const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+    const other = expectOk(McpGrant.issue({ agentId: ADA, mcpClient, clientId, provider: 'acme-entra', subject: 's-9', scopes: ['mcp:tickets'], tokenHash: hash(9) }, ctx));
+    expectOk(await grants.save(other));
+    grants.outbox.length = 0;
+    const handler = new McpClientsConfiguredGrantRevocation(grants, contexts);
+
+    await handler.handle(envelope('installation.mcp-clients-configured', { clients: [{ client: 'claude' }] }));
+
+    expect(grants.snapshots().map((grant) => [grant.mcpClient, grant.revokedReason])).toEqual([['claude', null], ['claude', null], [mcpClient, 'CLIENT_DISABLED']]);
+    expect(grants.outbox.map((event) => [event.type, event.payload])).toEqual([[MCP_GRANT_REVOKED, expect.objectContaining({ client: mcpClient, reason: 'CLIENT_DISABLED' })]]);
+
+    await handler.handle(envelope('installation.mcp-clients-configured', { clients: [{ client: mcpClient }, { client: 'claude' }] }));
+    expect(grants.outbox).toHaveLength(1);
+  });
+
   it('keeps the grants while claude stays enabled', async () => {
     await new McpClientsConfiguredGrantRevocation(grants, contexts).handle(envelope('installation.mcp-clients-configured', { clients: [{ client: 'claude' }] }));
     expect(grants.snapshots().every((grant) => grant.revokedAt === null)).toBe(true);

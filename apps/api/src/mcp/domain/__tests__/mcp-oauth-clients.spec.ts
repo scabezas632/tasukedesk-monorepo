@@ -1,6 +1,6 @@
 import { MCP_OAUTH_SCOPES } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
-import { CLAUDE_CODE_CLIENT_ID, CLAUDE_WEB_CLIENT_ID, MCP_SCOPES, mcpOAuthClientOf, redirectAllowed, scopesWithin } from '../mcp-oauth-clients.js';
+import { CHATGPT_CLIENT_ID, CLAUDE_CODE_CLIENT_ID, CLAUDE_WEB_CLIENT_ID, CURSOR_CIMD_CLIENT_ID, CURSOR_CLIENT_ID, GEMINI_CLI_CLIENT_ID, ANTIGRAVITY_CLIENT_ID, MCP_OAUTH_CLIENTS, MCP_SCOPES, mcpOAuthClientOf, redirectAllowed, scopesWithin } from '../mcp-oauth-clients.js';
 
 describe('the closed list of MCP OAuth clients (ADR-0103 §5)', () => {
   it('knows Claude web/Desktop and Claude Code, both under the claude entry of mcpClients', () => {
@@ -9,11 +9,44 @@ describe('the closed list of MCP OAuth clients (ADR-0103 §5)', () => {
     expect(mcpOAuthClientOf(CLAUDE_CODE_CLIENT_ID)?.clientName).toBe('Claude Code');
   });
 
+  it.each([
+    [CHATGPT_CLIENT_ID, 'https://chatgpt.com/oauth/client.json', 'chatgpt', 'ChatGPT'],
+    [ANTIGRAVITY_CLIENT_ID, 'https://antigravity.google/oauth/client-metadata.json', 'gemini', 'Antigravity'],
+    [CURSOR_CIMD_CLIENT_ID, 'https://cursor.com/oauth/mcp-client.json', 'cursor', 'Cursor'],
+    [CURSOR_CLIENT_ID, 'tasuke-cursor', 'cursor', 'Cursor'],
+    [GEMINI_CLI_CLIENT_ID, 'tasuke-gemini-cli', 'gemini', 'Gemini CLI'],
+  ])('ADR-0132 §2: %s is the entry of %s (%s) under mcpClients, shown as %s', (constant, id, mcpClient, name) => {
+    expect(constant).toBe(id);
+    expect([mcpOAuthClientOf(id)?.mcpClient, mcpOAuthClientOf(id)?.clientName]).toEqual([mcpClient, name]);
+  });
+
+  it('lists exactly seven entries: the two of Claude and the five of ADR-0132 §2, never more', () => {
+    expect(MCP_OAUTH_CLIENTS.map((entry) => entry.clientId)).toEqual([
+      CLAUDE_WEB_CLIENT_ID,
+      CLAUDE_CODE_CLIENT_ID,
+      CHATGPT_CLIENT_ID,
+      ANTIGRAVITY_CLIENT_ID,
+      CURSOR_CIMD_CLIENT_ID,
+      CURSOR_CLIENT_ID,
+      GEMINI_CLI_CLIENT_ID,
+    ]);
+  });
+
+  it('plan B stays Claude-only: its id never enters another client entry', () => {
+    expect(mcpOAuthClientOf('tasuke-claude', 'tasuke-claude')?.mcpClient).toBe('claude');
+    expect(mcpOAuthClientOf(GEMINI_CLI_CLIENT_ID, 'tasuke-claude')?.mcpClient).toBe('gemini');
+    expect(mcpOAuthClientOf('tasuke-cursor-x', 'tasuke-claude')).toBeUndefined();
+  });
+
   it('knows no other client id, whatever its spelling', () => {
     expect(mcpOAuthClientOf('https://evil.example.com/client-metadata')).toBeUndefined();
     expect(mcpOAuthClientOf(`${CLAUDE_CODE_CLIENT_ID}/`)).toBeUndefined();
     expect(mcpOAuthClientOf(CLAUDE_CODE_CLIENT_ID.toUpperCase())).toBeUndefined();
     expect(mcpOAuthClientOf('')).toBeUndefined();
+    expect(mcpOAuthClientOf(`${CHATGPT_CLIENT_ID}/`)).toBeUndefined();
+    expect(mcpOAuthClientOf(CURSOR_CLIENT_ID.toUpperCase())).toBeUndefined();
+    expect(mcpOAuthClientOf(`${GEMINI_CLI_CLIENT_ID} `)).toBeUndefined();
+    expect(mcpOAuthClientOf('tasuke-antigravity')).toBeUndefined();
   });
 
   it('plan B: a configured pre-registered client id enters the same Claude web entry, never another list', () => {
@@ -55,6 +88,62 @@ describe('the closed list of MCP OAuth clients (ADR-0103 §5)', () => {
     ['not a url', false],
   ])('Claude Code: %s is allowed: %s (loopback, any port, only this entry)', (uri, allowed) => {
     expect(code !== undefined && redirectAllowed(code, uri)).toBe(allowed);
+  });
+
+  const entryOf = (clientId: string) => mcpOAuthClientOf(clientId) as NonNullable<ReturnType<typeof mcpOAuthClientOf>>;
+
+  it.each([
+    ['https://chatgpt.com/connector_platform_oauth_redirect', true],
+    ['https://chatgpt.com/connector_platform_oauth_redirect/', false],
+    ['https://chatgpt.com/connector_platform_oauth_redirect?x=1', false],
+    // The per-connection forms are not accepted (ADR-0132 §2).
+    ['https://chatgpt.com/connector/oauth/abc123', false],
+    ['https://chatgpt.com/connector/oauth/{callback_id}', false],
+    ['https://chatgpt.com/connector_platform_oauth_redirect/abc', false],
+    ['https://www.chatgpt.com/connector_platform_oauth_redirect', false],
+    ['http://localhost:5555/callback', false],
+    ['http://localhost:5555/oauth/callback', false],
+  ])('ChatGPT: %s is allowed: %s (exact match, no loopback)', (uri, allowed) => {
+    expect(redirectAllowed(entryOf(CHATGPT_CLIENT_ID), uri)).toBe(allowed);
+  });
+
+  it.each([
+    ['https://antigravity.google/oauth-callback', true],
+    ['https://antigravity.google/oauth-callback/', false],
+    // The remote agents' redirect is out (ADR-0132 §5).
+    ['https://antigravity.google.com/oauth/callback', false],
+    ['http://localhost:5555/callback', false],
+    ['http://127.0.0.1:5555/oauth/callback', false],
+  ])('Antigravity: %s is allowed: %s (exact match, no loopback)', (uri, allowed) => {
+    expect(redirectAllowed(entryOf(ANTIGRAVITY_CLIENT_ID), uri)).toBe(allowed);
+  });
+
+  it.each([CURSOR_CIMD_CLIENT_ID, CURSOR_CLIENT_ID])('Cursor entry %s: loopback on any port, only on /callback, and never the Cloud Agents redirect', (clientId) => {
+    const cursor = entryOf(clientId);
+    expect(cursor.redirectUris).toEqual([]);
+    expect(cursor.loopbackPaths).toEqual(['/callback']);
+    for (const uri of ['http://localhost/callback', 'http://localhost:8787/callback', 'http://127.0.0.1:51234/callback']) expect(redirectAllowed(cursor, uri)).toBe(true);
+    for (const uri of ['http://localhost:8787/oauth/callback', 'http://localhost:8787/callback/', 'http://localhost:8787/callback?x=1', 'https://localhost:8787/callback', 'http://evil.example.com/callback', 'https://www.cursor.com/agents/mcp/oauth/callback', 'https://cursor.com/callback'])
+      expect(redirectAllowed(cursor, uri)).toBe(false);
+  });
+
+  it('Gemini CLI: loopback on any port, only on /oauth/callback, no HTTPS redirect', () => {
+    const gemini = entryOf(GEMINI_CLI_CLIENT_ID);
+    expect(gemini.redirectUris).toEqual([]);
+    expect(gemini.loopbackPaths).toEqual(['/oauth/callback']);
+    for (const uri of ['http://localhost/oauth/callback', 'http://localhost:7777/oauth/callback', 'http://127.0.0.1:51234/oauth/callback']) expect(redirectAllowed(gemini, uri)).toBe(true);
+    for (const uri of ['http://localhost:7777/callback', 'http://localhost:7777/oauth/callback/', 'http://localhost:7777/oauth/callback?x=1', 'https://localhost:7777/oauth/callback', 'http://user@localhost:7777/oauth/callback', 'https://antigravity.google/oauth-callback'])
+      expect(redirectAllowed(gemini, uri)).toBe(false);
+  });
+
+  it('only the loopback entries of Claude Code, Cursor and Gemini CLI have loopback paths; every other entry is exact HTTPS', () => {
+    expect(MCP_OAUTH_CLIENTS.filter((entry) => entry.loopbackPaths.length > 0).map((entry) => entry.clientId)).toEqual([CLAUDE_CODE_CLIENT_ID, CURSOR_CIMD_CLIENT_ID, CURSOR_CLIENT_ID, GEMINI_CLI_CLIENT_ID]);
+    expect(MCP_OAUTH_CLIENTS.filter((entry) => entry.loopbackPaths.length === 0).every((entry) => entry.redirectUris.length > 0 && entry.redirectUris.every((uri) => uri.startsWith('https://')))).toBe(true);
+  });
+
+  it('a pre-registered id carries no HTTPS redirect, and the OAuth clients are the mcpClients but Slackbot', () => {
+    expect(new Set(MCP_OAUTH_CLIENTS.map((entry) => entry.mcpClient))).toEqual(new Set(['claude', 'chatgpt', 'gemini', 'cursor']));
+    for (const id of [CURSOR_CLIENT_ID, GEMINI_CLI_CLIENT_ID]) expect(entryOf(id).redirectUris).toEqual([]);
   });
 
   it.each([

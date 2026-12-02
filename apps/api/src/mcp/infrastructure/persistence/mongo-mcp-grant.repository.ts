@@ -9,7 +9,7 @@ import type { Option, Result } from '../../../shared/kernel/result.js';
 import { McpGrant } from '../../domain/mcp-grant.js';
 import type { McpGrantRevocationReason } from '../../domain/mcp-grant.js';
 import type { McpGrantRepository } from '../../domain/mcp-grant.repository.js';
-import type { McpScope } from '../../domain/mcp-oauth-clients.js';
+import type { McpOAuthClientId, McpScope } from '../../domain/mcp-oauth-clients.js';
 import type { McpGrantDoc } from './mcp-grant.schema.js';
 
 const toAggregate = (doc: McpGrantDoc): McpGrant =>
@@ -17,7 +17,7 @@ const toAggregate = (doc: McpGrantDoc): McpGrant =>
     id: fromBinary(doc._id),
     version: doc.version,
     agentId: fromBinary(doc.agentId),
-    mcpClient: doc.mcpClient as 'claude',
+    mcpClient: doc.mcpClient as McpOAuthClientId,
     clientId: doc.clientId,
     provider: doc.provider,
     subject: doc.subject,
@@ -49,7 +49,7 @@ export class MongoMcpGrantRepository implements McpGrantRepository {
     return doc === null ? None : Some(toAggregate(doc));
   }
 
-  async findUnrevoked(agentId: string, mcpClient: 'claude'): Promise<Option<McpGrant>> {
+  async findUnrevoked(agentId: string, mcpClient: McpOAuthClientId): Promise<Option<McpGrant>> {
     const doc = await this.grants.findOne({ agentId: toBinary(agentId), mcpClient, revokedAt: null });
     return doc === null ? None : Some(toAggregate(doc));
   }
@@ -111,14 +111,14 @@ export class MongoMcpGrantRepository implements McpGrantRepository {
     return this.writer.saveAggregate(this.grants, grant, { aggregateType: 'McpGrant', document });
   }
 
-  async revokeUnrevoked(match: { readonly mcpClient: 'claude' } | { readonly provider: string }, reason: McpGrantRevocationReason, ctx: DomainContext): Promise<Result<number, ConcurrencyError>> {
+  async revokeUnrevoked(match: { readonly mcpClient: McpOAuthClientId } | { readonly provider: string }, reason: McpGrantRevocationReason, ctx: DomainContext): Promise<Result<number, ConcurrencyError>> {
     const unrevoked = { ...match, revokedAt: null };
     return this.writer.atomically(async (): Promise<Result<number, ConcurrencyError>> => {
       const docs = await this.grants.find(unrevoked, { projection: { _id: 1, agentId: 1, mcpClient: 1 } });
       if (docs.length === 0) return Ok(0);
       const { matchedCount } = await this.grants.updateMany({ ...unrevoked, _id: { $in: docs.map((doc) => doc._id) } }, { $set: { revokedAt: ctx.now, revokedReason: reason }, $inc: { version: 1 } });
       if (matchedCount !== docs.length) return Err(new ConcurrencyError('McpGrant', 'bulk revocation'));
-      await this.writer.record(docs.map((doc) => McpGrant.revocationEvent({ grantId: fromBinary(doc._id), agentId: fromBinary(doc.agentId), mcpClient: doc.mcpClient as 'claude' }, reason, ctx)));
+      await this.writer.record(docs.map((doc) => McpGrant.revocationEvent({ grantId: fromBinary(doc._id), agentId: fromBinary(doc.agentId), mcpClient: doc.mcpClient as McpOAuthClientId }, reason, ctx)));
       return Ok(docs.length);
     });
   }
