@@ -13,6 +13,8 @@ export const DIRECTORY_COLLECTIONS = {
   productGroups: 'product_groups',
   customerIssuers: 'customer_issuers',
   apiKeys: 'api_keys',
+  /** ADR-0131 §2: the personal access tokens of the agents, by the hash of their secret. */
+  personalAccessTokens: 'personal_access_tokens',
   agentIdentities: 'agent_identities',
   /** Owned by the tenancy context (the `Tenant` aggregate, whose schema names its collection with this constant); the directory only asks whether one exists. */
   tenants: 'tenants',
@@ -58,6 +60,13 @@ export interface DirectoryApiKeyDoc {
   _id: string;
   tenantId: Binary;
   apiKeyId: Binary;
+}
+
+/** A personal access token, by the SHA-256 hex of its secret (never the secret). */
+export interface DirectoryPersonalAccessTokenDoc {
+  _id: string;
+  tenantId: Binary;
+  personalAccessTokenId: Binary;
 }
 
 /** An identity of an agent at a provider. Unique per tenant (Q1): the key embeds the tenant, so one account may be a separate agent in several tenants. */
@@ -116,6 +125,15 @@ const DirectoryApiKeySchema = new Schema<DirectoryApiKeyDoc>(
   { collection: DIRECTORY_COLLECTIONS.apiKeys, versionKey: false, timestamps: false },
 );
 
+const DirectoryPersonalAccessTokenSchema = new Schema<DirectoryPersonalAccessTokenDoc>(
+  {
+    _id: { type: String, required: true },
+    tenantId: { type: Schema.Types.UUID, required: true },
+    personalAccessTokenId: { type: Schema.Types.UUID, required: true },
+  },
+  { collection: DIRECTORY_COLLECTIONS.personalAccessTokens, versionKey: false, timestamps: false },
+);
+
 const AgentIdentitySchema = new Schema<AgentIdentityDoc>(
   {
     _id: { type: String, required: true },
@@ -135,6 +153,7 @@ export interface DirectoryModels {
   readonly productGroups: Model<DirectoryProductGroupDoc>;
   readonly customerIssuers: Model<CustomerIssuerDoc>;
   readonly apiKeys: Model<DirectoryApiKeyDoc>;
+  readonly personalAccessTokens: Model<DirectoryPersonalAccessTokenDoc>;
   readonly agentIdentities: Model<AgentIdentityDoc>;
 }
 
@@ -146,6 +165,7 @@ export function directoryModelsOf(directory: Connection): DirectoryModels {
     productGroups: model('DirectoryProductGroup', DirectoryProductGroupSchema),
     customerIssuers: model('DirectoryCustomerIssuer', CustomerIssuerSchema),
     apiKeys: model('DirectoryApiKey', DirectoryApiKeySchema),
+    personalAccessTokens: model('DirectoryPersonalAccessToken', DirectoryPersonalAccessTokenSchema),
     agentIdentities: model('DirectoryAgentIdentity', AgentIdentitySchema),
   };
 }

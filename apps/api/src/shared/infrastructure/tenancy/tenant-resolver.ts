@@ -39,6 +39,11 @@ export class TenantResolver {
     return this.stampedIfActive(await this.directory.tenantOfApiKey(secretHash));
   }
 
+  /** ADR-0131 §2: a request with a personal access token: stamps the tenant of the token whose secret hashes to `secretHash`, if ACTIVE, and answers it. */
+  async stampFromPersonalAccessToken(secretHash: string): Promise<Option<TenantId>> {
+    return this.stampedIfActive(await this.directory.tenantOfPersonalAccessToken(secretHash));
+  }
+
   /**
    * An agent request: the tenant its Tasuke access token names (`tid`, signed by Tasuke when the token was issued in that tenant), by its standing; stamped if the
    * directory holds it ACTIVE. The agent is then loaded in it, so an agent of another tenant is never found (Q5).

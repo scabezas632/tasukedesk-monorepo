@@ -48,7 +48,7 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
   beforeAll(async () => {
     db = await openTestDatabase();
     models = directoryModelsOf(db.directory);
-    await Promise.all([models.products.init(), models.productGroups.init(), models.customerIssuers.init(), models.apiKeys.init(), models.agentIdentities.init()]);
+    await Promise.all([models.products.init(), models.productGroups.init(), models.customerIssuers.init(), models.apiKeys.init(), models.personalAccessTokens.init(), models.agentIdentities.init()]);
     unitOfWork = new MongoTransactionRunner(db.connection);
     directory = new MongoGlobalDirectory(models, db.directory, tenants);
   });
@@ -56,7 +56,7 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
     await db.close();
   });
   beforeEach(async () => {
-    await Promise.all([models.products.deleteMany({}), models.productGroups.deleteMany({}), models.customerIssuers.deleteMany({}), models.apiKeys.deleteMany({}), models.agentIdentities.deleteMany({})]);
+    await Promise.all([models.products.deleteMany({}), models.productGroups.deleteMany({}), models.customerIssuers.deleteMany({}), models.apiKeys.deleteMany({}), models.personalAccessTokens.deleteMany({}), models.agentIdentities.deleteMany({})]);
     // Both tenants exist and are ACTIVE unless a test says otherwise (the preflight answers only for products of an ACTIVE organization).
     const tenantsCollection = db.directory.collection(DIRECTORY_COLLECTIONS.tenants);
     await tenantsCollection.deleteMany({});
@@ -228,6 +228,31 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
     it('never hands a recorded hash to another tenant', async () => {
       await inA(() => directory.recordApiKey({ apiKeyId: KEY_A, secretHash: HASH }));
       await expect(inB(() => directory.recordApiKey({ apiKeyId: KEY_A, secretHash: HASH }))).rejects.toThrow(TenantIsolationError);
+    });
+  });
+
+  describe('personal access tokens (ADR-0131 §2)', () => {
+    const TOKEN_A = '00000000-0000-7000-8000-0000000ca001';
+    const PAT_HASH = '9a'.repeat(32);
+
+    it('answers the tenant of a token by the hash of its secret, joining the unit of work', async () => {
+      await inA(() => rolledBack(() => directory.recordPersonalAccessToken({ personalAccessTokenId: TOKEN_A, secretHash: PAT_HASH })));
+      expect((await directory.tenantOfPersonalAccessToken(PAT_HASH)).isNone()).toBe(true);
+      await inA(() => unitOfWork.run(async () => (await directory.recordPersonalAccessToken({ personalAccessTokenId: TOKEN_A, secretHash: PAT_HASH }), Ok(undefined))));
+      expect((await directory.tenantOfPersonalAccessToken(PAT_HASH)).unwrap()).toBe(TEST_TENANT_ID);
+      expect((await directory.tenantOfPersonalAccessToken('cd'.repeat(32))).isNone()).toBe(true);
+    });
+
+    it('never hands a recorded hash to another tenant', async () => {
+      await inA(() => directory.recordPersonalAccessToken({ personalAccessTokenId: TOKEN_A, secretHash: PAT_HASH }));
+      await expect(inB(() => directory.recordPersonalAccessToken({ personalAccessTokenId: TOKEN_A, secretHash: PAT_HASH }))).rejects.toThrow(TenantIsolationError);
+    });
+
+    it('keeps its own collection: a hash recorded for an API key does not answer for a token, nor the other way round', async () => {
+      await inA(() => directory.recordApiKey({ apiKeyId: KEY_A, secretHash: HASH }));
+      await inA(() => directory.recordPersonalAccessToken({ personalAccessTokenId: TOKEN_A, secretHash: PAT_HASH }));
+      expect((await directory.tenantOfPersonalAccessToken(HASH)).isNone()).toBe(true);
+      expect((await directory.tenantOfApiKey(PAT_HASH)).isNone()).toBe(true);
     });
   });
 

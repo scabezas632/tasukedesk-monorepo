@@ -17,6 +17,7 @@ import type {
   DirectoryAgentIdentities,
   DirectoryApiKeyEntry,
   DirectoryOrganization,
+  DirectoryPersonalAccessTokenEntry,
   DirectoryProductEntry,
   DirectoryProductGroupEntry,
   DirectoryTenantStatus,
@@ -85,6 +86,10 @@ export class MongoGlobalDirectory implements GlobalDirectory {
 
   async tenantOfApiKey(secretHash: string): Promise<Option<TenantId>> {
     return tenantOf(await this.models.apiKeys.findById(secretHash, { tenantId: 1 }).lean<{ tenantId: Binary }>().exec());
+  }
+
+  async tenantOfPersonalAccessToken(secretHash: string): Promise<Option<TenantId>> {
+    return tenantOf(await this.models.personalAccessTokens.findById(secretHash, { tenantId: 1 }).lean<{ tenantId: Binary }>().exec());
   }
 
   async statusOfTenant(tenantId: TenantId): Promise<Option<DirectoryTenantStatus>> {
@@ -214,6 +219,16 @@ export class MongoGlobalDirectory implements GlobalDirectory {
       fromBinary(tenantId),
     );
     if (recorded === 'OTHER_OWNER') throw new TenantIsolationError('An API key of another tenant cannot be recorded in this one');
+  }
+
+  async recordPersonalAccessToken(entry: DirectoryPersonalAccessTokenEntry): Promise<void> {
+    const tenantId = toBinary(this.tenants.current());
+    const recorded = await this.upsertKey(
+      () => this.models.personalAccessTokens.updateOne({ _id: entry.secretHash, tenantId }, { $set: { personalAccessTokenId: toBinary(entry.personalAccessTokenId) } }, { upsert: true }).exec(),
+      async () => uuidOf((await this.models.personalAccessTokens.findById(entry.secretHash, { tenantId: 1 }).session(null).lean<{ tenantId: Binary }>().exec())?.tenantId),
+      fromBinary(tenantId),
+    );
+    if (recorded === 'OTHER_OWNER') throw new TenantIsolationError('A personal access token of another tenant cannot be recorded in this one');
   }
 
   async forgetProduct(productId: string): Promise<void> {

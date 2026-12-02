@@ -32,6 +32,12 @@ export interface DirectoryApiKeyEntry {
   readonly secretHash: string;
 }
 
+export interface DirectoryPersonalAccessTokenEntry {
+  readonly personalAccessTokenId: string;
+  /** SHA-256 hex of the secret: the directory never sees the token itself. */
+  readonly secretHash: string;
+}
+
 /**
  * `IDENTITY_TAKEN`: another agent of the tenant holds an identity at `provider` (never the subject). Every owner is checked before any write, so nothing was
  * written; only an identity taken by a concurrent writer between that check and its own write is refused after earlier writes ran, which the caller's unit of
@@ -57,6 +63,8 @@ export interface TenantDirectoryReader {
   /** ADR-0116 §2: the tenant of the group a `group-key` names. */
   tenantOfGroup(groupId: string): Promise<Option<TenantId>>;
   tenantOfApiKey(secretHash: string): Promise<Option<TenantId>>;
+  /** ADR-0131 §2: the tenant of a personal access token by the hash of its secret, in a collection of its own (a hash of an API key never answers for a token). */
+  tenantOfPersonalAccessToken(secretHash: string): Promise<Option<TenantId>>;
   /**
    * The status of the tenant with this id (an agent token or a sign-in attempt names one, F17), or `None` when there is none. Any status but `ACTIVE`, stored or
    * not yet known to this code, is `SUSPENDED`: it fails closed.
@@ -101,6 +109,8 @@ export interface DirectoryWriter {
   /** ADR-0116 §1: a group and its customer issuer, unique among the issuers of every product and group. */
   recordGroup(entry: DirectoryProductGroupEntry): Promise<IssuerRecording>;
   recordApiKey(entry: DirectoryApiKeyEntry): Promise<void>;
+  /** ADR-0131 §2: a personal access token by the hash of its secret. A revoked token keeps its entry, as a revoked API key does: the token itself says it is revoked. */
+  recordPersonalAccessToken(entry: DirectoryPersonalAccessTokenEntry): Promise<void>;
   recordAgentIdentities(entry: DirectoryAgentIdentities): Promise<AgentIdentitiesRecording>;
   /** ADR-0115 §3: a deleted product leaves the directory, with its customer issuer (free again). Only an entry of this tenant; forgetting what is not there is fine. */
   forgetProduct(productId: string): Promise<void>;

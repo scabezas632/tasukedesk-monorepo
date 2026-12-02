@@ -10,12 +10,12 @@ import { testTenants } from './tenant.js';
 /** The global directory of a contract test's database (ADR-0030 §3), in the tenant of the test context, with its collections and indexes created. */
 export async function testDirectory(db: TestDatabase): Promise<{ directory: MongoGlobalDirectory; models: DirectoryModels; reset: () => Promise<void> }> {
   const models = directoryModelsOf(db.directory);
-  await Promise.all([models.products.init(), models.productGroups.init(), models.customerIssuers.init(), models.apiKeys.init(), models.agentIdentities.init()]);
+  await Promise.all([models.products.init(), models.productGroups.init(), models.customerIssuers.init(), models.apiKeys.init(), models.personalAccessTokens.init(), models.agentIdentities.init()]);
   return {
     directory: new MongoGlobalDirectory(models, db.directory, testTenants),
     models,
     reset: async () => {
-      await Promise.all([models.products.deleteMany({}), models.productGroups.deleteMany({}), models.customerIssuers.deleteMany({}), models.apiKeys.deleteMany({}), models.agentIdentities.deleteMany({})]);
+      await Promise.all([models.products.deleteMany({}), models.productGroups.deleteMany({}), models.customerIssuers.deleteMany({}), models.apiKeys.deleteMany({}), models.personalAccessTokens.deleteMany({}), models.agentIdentities.deleteMany({})]);
     },
   };
 }
@@ -27,6 +27,6 @@ export async function testDirectory(db: TestDatabase): Promise<{ directory: Mong
 export async function clearDirectory(app: TestApp): Promise<void> {
   const directory = app.get<Connection>(DIRECTORY_CONNECTION);
   await Promise.all(
-    [DIRECTORY_COLLECTIONS.products, DIRECTORY_COLLECTIONS.productGroups, DIRECTORY_COLLECTIONS.customerIssuers, DIRECTORY_COLLECTIONS.apiKeys, DIRECTORY_COLLECTIONS.agentIdentities].map((name) => directory.collection(name).deleteMany({})),
+    [DIRECTORY_COLLECTIONS.products, DIRECTORY_COLLECTIONS.productGroups, DIRECTORY_COLLECTIONS.customerIssuers, DIRECTORY_COLLECTIONS.apiKeys, DIRECTORY_COLLECTIONS.personalAccessTokens, DIRECTORY_COLLECTIONS.agentIdentities].map((name) => directory.collection(name).deleteMany({})),
   );
 }
