@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import es from '../../../i18n/locales/es.json';
-import { aiAssistantDisableKey, connectsByAddress, MANUAL_CLIENT_IDS, manualConfigOf } from '../ai-assistants';
+import { aiAssistantDisableKey, connectsByAddress, manualConfigOf } from '../ai-assistants';
 
 /** ADR-0103 §6: the disable dialog of «Asistentes de IA» says what disabling ends, by what the client keeps, never by a key written for one client. */
 describe('aiAssistantDisableKey', () => {
@@ -23,26 +23,34 @@ describe('aiAssistantDisableKey', () => {
   });
 });
 
-/** ADR-0132 §3: the pre-registered public client ids are a frozen contract the panel cannot import from the API (it may import only the SDK), so a spec pins them. */
-describe('the pre-registered client ids', () => {
-  it('are exactly the ones of ADR-0132 §3', () => {
-    expect(MANUAL_CLIENT_IDS).toEqual({ cursor: 'tasuke-cursor', gemini: 'tasuke-gemini-cli' });
-  });
+/** ADR-0132 §3: the public client id comes from the API's catalog (`preRegisteredClientId`); the panel keeps no copy of it. */
+describe('manualConfigOf', () => {
+  const URL = 'https://x.example/v1/mcp';
 
-  it('give the Cursor configuration with the address and the id', () => {
-    const config = manualConfigOf('cursor', 'https://x.example/v1/mcp');
+  it('gives the Cursor configuration with the address and the id of the catalog', () => {
+    const config = manualConfigOf({ client: 'cursor', preRegisteredClientId: 'tasuke-cursor' }, URL);
     expect(config?.clientId).toBe('tasuke-cursor');
     expect(config?.file).toBe('~/.cursor/mcp.json');
-    expect(JSON.parse(config?.snippet ?? '')).toEqual({ mcpServers: { 'tasuke-desk': { url: 'https://x.example/v1/mcp', auth: { CLIENT_ID: 'tasuke-cursor' } } } });
+    expect(config?.noteKey).toBe('aiAssistants.manual.note.cursor');
+    expect(JSON.parse(config?.snippet ?? '')).toEqual({ mcpServers: { 'tasuke-desk': { url: URL, auth: { CLIENT_ID: 'tasuke-cursor' } } } });
   });
 
-  it('give the Gemini CLI configuration with the address and the id', () => {
-    const config = manualConfigOf('gemini', 'https://x.example/v1/mcp');
+  it('gives the Gemini CLI configuration with the address and the id of the catalog', () => {
+    const config = manualConfigOf({ client: 'gemini', preRegisteredClientId: 'tasuke-gemini-cli' }, URL);
     expect(config?.file).toBe('~/.gemini/settings.json');
-    expect(JSON.parse(config?.snippet ?? '')).toEqual({ mcpServers: { 'tasuke-desk': { httpUrl: 'https://x.example/v1/mcp', oauth: { enabled: true, clientId: 'tasuke-gemini-cli' } } } });
+    expect(config?.noteKey).toBe('aiAssistants.manual.note.gemini');
+    expect(JSON.parse(config?.snippet ?? '')).toEqual({ mcpServers: { 'tasuke-desk': { httpUrl: URL, oauth: { enabled: true, clientId: 'tasuke-gemini-cli' } } } });
   });
 
-  it.each(['chatgpt', 'claude', 'slackbot', 'unknown'])('give nothing for %s, which registers by client metadata or needs no id', (client) => {
-    expect(manualConfigOf(client, 'https://x.example/v1/mcp')).toBeUndefined();
+  it('uses whatever id the catalog carries', () => {
+    expect(manualConfigOf({ client: 'cursor', preRegisteredClientId: 'another-id' }, URL)?.clientId).toBe('another-id');
+  });
+
+  it.each(['cursor', 'gemini'])('gives nothing for %s when the catalog carries no id', (client) => {
+    expect(manualConfigOf({ client }, URL)).toBeUndefined();
+  });
+
+  it.each(['chatgpt', 'claude', 'slackbot', 'unknown'])('gives nothing for %s, which registers by client metadata or needs no id', (client) => {
+    expect(manualConfigOf({ client }, URL)).toBeUndefined();
   });
 });

@@ -59,23 +59,28 @@ export const connectsByAddress = (client: string): boolean => CONNECTS_BY_ADDRES
 export const aiAssistantDisableKey = (client: string): 'aiAssistants.disable.revokesGrants' | 'aiAssistants.disable.text' =>
   connectsByAddress(client) ? 'aiAssistants.disable.revokesGrants' : 'aiAssistants.disable.text';
 
-/**
- * ADR-0132 §3: the public client ids of the clients that cannot register by client metadata. They are the same in every installation and carry no secret (public
- * client, PKCE). The panel may import only the SDK, so it cannot read the API's list (`apps/api/src/mcp/domain/mcp-oauth-clients.ts`): a spec pins these values.
- */
-export const MANUAL_CLIENT_IDS = { cursor: 'tasuke-cursor', gemini: 'tasuke-gemini-cli' } as const;
-
-/** The file a client reads, the id it needs and the configuration to copy (the address is the organization's MCP address). */
+/** The file a client reads, the id it needs, the configuration to copy (the address is the organization's MCP address) and the key of the note under it. */
 export interface ManualConfig {
   file: string;
   clientId: string;
   snippet: string;
+  noteKey: string;
 }
 
-/** ADR-0132 §3: what Cursor and Gemini CLI are given by hand, next to the MCP address; any other client has none (ChatGPT and Antigravity register by metadata). */
-export function manualConfigOf(client: string, mcpUrl: string): ManualConfig | undefined {
-  const entry = (file: string, clientId: string, server: Record<string, unknown>): ManualConfig => ({ file, clientId, snippet: JSON.stringify({ mcpServers: { 'tasuke-desk': server } }, null, 2) });
-  if (client === 'cursor') return entry('~/.cursor/mcp.json', MANUAL_CLIENT_IDS.cursor, { url: mcpUrl, auth: { CLIENT_ID: MANUAL_CLIENT_IDS.cursor } });
-  if (client === 'gemini') return entry('~/.gemini/settings.json', MANUAL_CLIENT_IDS.gemini, { httpUrl: mcpUrl, oauth: { enabled: true, clientId: MANUAL_CLIENT_IDS.gemini } });
+/**
+ * ADR-0132 §3: what Cursor and Gemini CLI are given by hand, next to the MCP address. The public client id comes from the API's catalog (`preRegisteredClientId`,
+ * defined once in the contracts), so the panel holds no copy of it; a client without one has no manual configuration (ChatGPT and Antigravity register by metadata).
+ */
+export function manualConfigOf(standing: { client: string; preRegisteredClientId?: string | undefined }, mcpUrl: string): ManualConfig | undefined {
+  const { client, preRegisteredClientId: clientId } = standing;
+  if (clientId === undefined || clientId === '') return undefined;
+  const entry = (file: string, server: Record<string, unknown>): ManualConfig => ({
+    file,
+    clientId,
+    snippet: JSON.stringify({ mcpServers: { 'tasuke-desk': server } }, null, 2),
+    noteKey: `aiAssistants.manual.note.${client}`,
+  });
+  if (client === 'cursor') return entry('~/.cursor/mcp.json', { url: mcpUrl, auth: { CLIENT_ID: clientId } });
+  if (client === 'gemini') return entry('~/.gemini/settings.json', { httpUrl: mcpUrl, oauth: { enabled: true, clientId } });
   return undefined;
 }

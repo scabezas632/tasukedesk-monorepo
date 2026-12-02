@@ -8,7 +8,7 @@ import type { ManualConfig } from '../../utils/ai-assistants';
  * ADR-0132 §3: the clients that cannot register by client metadata (Cursor, Gemini CLI) are given the public client id and the configuration to paste, next to the
  * MCP address. `config.snippet` is code (JSON), not copy; the id is public and carries no secret. A browser that refuses the clipboard leaves the text to copy by hand.
  */
-const props = defineProps<{ client: string; config: ManualConfig }>();
+const props = defineProps<{ config: ManualConfig }>();
 const { t } = useI18n();
 const copied = ref(false);
 const failed = ref(false);
@@ -30,7 +30,10 @@ async function copy(): Promise<void> {
     class="manual"
     data-part="assistant-manual-config"
   >
-    <p class="manual__label">
+    <p
+      class="manual__label"
+      aria-hidden="true"
+    >
       {{ t('aiAssistants.manual.clientId') }}
     </p>
     <div data-part="assistant-client-id">
@@ -70,7 +73,7 @@ async function copy(): Promise<void> {
       class="manual__note"
       data-part="assistant-config-note"
     >
-      {{ t(`aiAssistants.manual.note.${client}`) }}
+      {{ t(config.noteKey) }}
     </p>
   </div>
 </template>

@@ -9,7 +9,9 @@ import type { IconName } from '../../ui/icons';
 /** ADR-0132 §1, §3: ChatGPT, Cursor and Gemini in «Asistentes de IA»: tile, MCP address, third-party notice, revoking disable, and the client id the manual clients need. */
 const CLIENTS = ['slackbot', 'claude', 'chatgpt', 'cursor', 'gemini'] as const;
 type Client = (typeof CLIENTS)[number];
-const standing = (client: Client, enabled = true) => ({ client, enabled, available: true, unavailableReason: null });
+/** The catalog of the API carries the public client id of Cursor and Gemini CLI (ADR-0132 §3); the panel reads it from there. */
+const PRE_REGISTERED: Partial<Record<Client, string>> = { cursor: 'tasuke-cursor', gemini: 'tasuke-gemini-cli' };
+const standing = (client: Client, enabled = true) => ({ client, enabled, available: true, unavailableReason: null, ...(PRE_REGISTERED[client] === undefined ? {} : { preRegisteredClientId: PRE_REGISTERED[client] }) });
 const MCP_URL = 'https://acme.desk.example/v1/mcp';
 const make = (client: Client, enabled = true, props: Record<string, unknown> = {}) =>
   mount(AiAssistantPanel, { props: { standing: standing(client, enabled), busy: false, selfHosted: false, updatedAt: null, mcpUrl: MCP_URL, ...props }, attachTo: document.body });
@@ -98,6 +100,16 @@ describe('the client id and the configuration to copy', () => {
       mcpServers: { 'tasuke-desk': { httpUrl: MCP_URL, oauth: { enabled: true, clientId: 'tasuke-gemini-cli' } } },
     });
     expect(manual.get('[data-part="assistant-config-note"]').text()).toContain('Antigravity solo necesita la dirección');
+    wrapper.unmount();
+  });
+
+  it('shows the client id the catalog carries, not a constant of the panel', () => {
+    const wrapper = mount(AiAssistantPanel, {
+      props: { standing: { ...standing('cursor'), preRegisteredClientId: 'tasuke-other-id' }, busy: false, selfHosted: false, updatedAt: null, mcpUrl: MCP_URL },
+      attachTo: document.body,
+    });
+    expect(wrapper.get<HTMLInputElement>('[data-part="assistant-client-id"] input').element.value).toBe('tasuke-other-id');
+    expect(wrapper.get('[data-part="assistant-config-snippet"]').text()).toContain('tasuke-other-id');
     wrapper.unmount();
   });
 

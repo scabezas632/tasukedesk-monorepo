@@ -12,6 +12,7 @@ import type { IconName } from '../ui/icons';
  */
 const OFFICIAL_LOGOS: Readonly<Record<string, string | undefined>> = {};
 
+// Generic icons of the panel's own set, never brand logos (ADR-0132 §1); the set has no closer one for Gemini than `link`.
 const CLIENT_ICONS: Readonly<Record<string, IconName | undefined>> = { slackbot: 'message', claude: 'sparkle', chatgpt: 'quote', cursor: 'code', gemini: 'link' };
 const FALLBACK_ICON: IconName = 'plug';
 

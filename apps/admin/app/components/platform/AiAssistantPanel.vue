@@ -39,7 +39,7 @@ const disableText = computed(() => t(aiAssistantDisableKey(props.standing.client
 const address = computed(() => (connectsByAddress(props.standing.client) && props.standing.enabled && props.mcpUrl ? props.mcpUrl : undefined));
 
 /** ADR-0132 §3: Cursor and Gemini CLI also get their public client id and the configuration to paste, beside the address. */
-const manual = computed(() => (address.value ? manualConfigOf(props.standing.client, address.value) : undefined));
+const manual = computed(() => (address.value ? manualConfigOf(props.standing, address.value) : undefined));
 
 /** The third-party notice is open: the box reads checked, nothing is enabled until it is accepted. */
 const accepting = ref(false);
@@ -221,7 +221,6 @@ function choose(value: boolean): void {
 
     <AiAssistantManualConfig
       v-if="manual"
-      :client="standing.client"
       :config="manual"
     />
 
