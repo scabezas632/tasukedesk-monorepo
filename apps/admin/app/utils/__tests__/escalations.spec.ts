@@ -8,6 +8,7 @@ import {
   canUnlinkTicket,
   escalationCapabilities,
   escalationAssignees,
+  escalationRailEntries,
   escalationRequestOf,
   escalationStaffing,
   escalationTargets,
@@ -120,6 +121,26 @@ describe('the queues an agent can read', () => {
 });
 
 // ADR-0056 §5: «Mis derivaciones» is for the agents of the product's help desk.
+describe('the escalation entries of the rail (ADR-0134 §2)', () => {
+  const entries = (path: string, query: Record<string, unknown>, hasQueue: boolean, hasHelpDesk: boolean) => escalationRailEntries({ path, query, hasQueue, hasHelpDesk });
+
+  it('gives a specialist «Mis derivaciones» as their queue filtered to what they hold, current there and not on the plain queue', () => {
+    expect(entries('/escalations', { assignee: 'me' }, true, false)).toEqual({ escalations: true, escalationsActive: false, myEscalations: true, myEscalationsTo: '/escalations?assignee=me', myEscalationsActive: true });
+    expect(entries('/escalations', { assignee: 'me', layout: 'kanban' }, true, false)).toMatchObject({ escalationsActive: false, myEscalationsActive: true });
+    expect(entries('/escalations', {}, true, false)).toMatchObject({ escalationsActive: true, myEscalationsActive: false });
+    expect(entries('/escalations/e1', {}, true, false)).toMatchObject({ escalationsActive: true, myEscalationsActive: false });
+  });
+
+  it('keeps the help desk\'s «Mis derivaciones» page, also for an agent who has a queue too', () => {
+    expect(entries('/my-escalations', {}, false, true)).toEqual({ escalations: false, escalationsActive: false, myEscalations: true, myEscalationsTo: '/my-escalations', myEscalationsActive: true });
+    expect(entries('/escalations', { assignee: 'me' }, true, true)).toEqual({ escalations: true, escalationsActive: true, myEscalations: true, myEscalationsTo: '/my-escalations', myEscalationsActive: false });
+  });
+
+  it('shows neither entry to an agent with no queue and no help desk', () => {
+    expect(entries('/inbox', {}, false, false)).toMatchObject({ escalations: false, myEscalations: false });
+  });
+});
+
 describe('the help desk teams of an agent', () => {
   const teams = [team('desk', 1), team('tech', 2)];
 

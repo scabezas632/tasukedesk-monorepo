@@ -6,7 +6,7 @@ import ShellAlerts from '../components/shell/ShellAlerts.vue';
 import FirstStepsCard from '../components/installation/FirstStepsCard.vue';
 import { followAgentPreferences } from '../composables/useAgentPreferences';
 import { trackAgent } from '../utils/agent-data';
-import { helpDeskTeams, queueTeams } from '../utils/escalations';
+import { escalationRailEntries, helpDeskTeams, queueTeams } from '../utils/escalations';
 import { redirectToLogin } from '../utils/login-redirect';
 import { leavePanel } from '../utils/logout';
 import AppRail from '../components/shell/AppRail.vue';
@@ -31,6 +31,8 @@ const { directory } = useDirectory();
 const hasEscalationQueue = computed(() => agent.value !== undefined && queueTeams(agent.value, productId.value, directory.value.teams).length > 0);
 /** ADR-0056 §5: «Mis derivaciones» is in the rail of whoever works the product's help desk. */
 const hasHelpDesk = computed(() => agent.value !== undefined && helpDeskTeams(agent.value, productId.value, directory.value.teams).length > 0);
+/** ADR-0134 §2: «Derivaciones» and «Mis derivaciones», which for an agent outside the help desk is their queue filtered to what they hold. */
+const railEscalations = computed(() => escalationRailEntries({ path: route.path, query: route.query, hasQueue: hasEscalationQueue.value, hasHelpDesk: hasHelpDesk.value }));
 // SP-13d: the first steps of a claimed self-hosted installation, for its administrator, everywhere but on their own page.
 const { steps: firstSteps } = useFirstSteps();
 refreshFirstStepsOnNavigation(toRef(() => route.path), firstSteps);
@@ -128,10 +130,11 @@ provide(SECTION_ROW_SHOWN, computed(() => section.value !== undefined));
         :current-path="route.path"
         :triage="triage.data.value ?? null"
         :triage-active="route.path.startsWith('/triage')"
-        :escalations="hasEscalationQueue"
-        :escalations-active="route.path.startsWith('/escalations')"
-        :my-escalations="hasHelpDesk"
-        :my-escalations-active="route.path === '/my-escalations'"
+        :escalations="railEscalations.escalations"
+        :escalations-active="railEscalations.escalationsActive"
+        :my-escalations="railEscalations.myEscalations"
+        :my-escalations-to="railEscalations.myEscalationsTo"
+        :my-escalations-active="railEscalations.myEscalationsActive"
         :version="version"
         @select-product="selectProduct"
         @logout="logout"

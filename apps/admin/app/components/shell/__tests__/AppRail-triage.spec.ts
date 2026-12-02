@@ -45,6 +45,12 @@ describe('the escalation queue in the rail', () => {
     expect(link.text()).toBe('Mis derivaciones');
     expect(mountRail({}).find('[data-part="my-escalations-link"]').exists()).toBe(false);
   });
+
+  it('links «Mis derivaciones» where the layout says, the queue filtered to what a specialist holds (ADR-0134 §2)', () => {
+    const link = mountRail({ myEscalations: true, myEscalationsTo: '/escalations?assignee=me' }).get('[data-part="my-escalations-link"]');
+    expect(link.attributes('href')).toBe('/escalations?assignee=me');
+    expect(link.text()).toBe('Mis derivaciones');
+  });
 });
 
 /** Two links with one icon read as one place: each queue of the rail draws its own. */

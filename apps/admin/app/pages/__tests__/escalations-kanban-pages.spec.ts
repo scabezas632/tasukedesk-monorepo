@@ -176,6 +176,37 @@ describe('the filters of the queue (ADR-0129 §2)', () => {
     wrapper.unmount();
   });
 
+  it('write «Asignada a: Mí» in the address and ask only what the agent holds, «Cualquiera» takes it out again (ADR-0134 §1)', async () => {
+    const wrapper = mountQueue();
+    await flushPromises();
+    expect((wrapper.get('#queue-assignee').element as HTMLSelectElement).value).toBe('');
+    expect(wrapper.get('#queue-assignee').findAll('option').map((option) => option.text())).toEqual([es.escalations.queue.anyAssignee, es.escalations.queue.assigneeMe]);
+    await wrapper.get('#queue-assignee').setValue('me');
+    await flushPromises();
+    expect(replace).toHaveBeenLastCalledWith({ path: '/escalations', query: { assignee: 'me' } });
+    expect(calls.at(-1)?.query).toEqual({ productId: 'p', assignee: 'me' });
+    await wrapper.get('#queue-team').setValue('billing');
+    await flushPromises();
+    expect(replace).toHaveBeenLastCalledWith({ path: '/escalations', query: { teamId: 'billing', assignee: 'me' } });
+    expect(calls.at(-1)?.query).toEqual({ teamId: 'billing', assignee: 'me' });
+    await wrapper.get('#queue-assignee').setValue('');
+    await flushPromises();
+    expect(replace).toHaveBeenLastCalledWith({ path: '/escalations', query: { teamId: 'billing' } });
+    expect(calls.at(-1)?.query).toEqual({ teamId: 'billing' });
+    wrapper.unmount();
+  });
+
+  it('ask the columns and the counts of the board only what the agent holds with «Asignada a: Mí» (ADR-0134 §1)', async () => {
+    route.query = { layout: 'kanban', assignee: 'me' };
+    const wrapper = mountQueue();
+    await flushPromises();
+    const asked = calls.filter((call) => call.url.startsWith('/api/escalations'));
+    expect(asked.some((call) => call.url === '/api/escalations/state-counts')).toBe(true);
+    expect(asked.length).toBeGreaterThan(1);
+    expect(asked.every((call) => call.query?.assignee === 'me')).toBe(true);
+    wrapper.unmount();
+  });
+
   it('fall back to the defaults for a team or a state the address names wrongly', async () => {
     route.query = { teamId: 'nobody', state: 'closed' };
     const wrapper = mountQueue();

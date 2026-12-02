@@ -23,7 +23,7 @@ import { initialsOf } from '../../utils/select-marks';
  * `version` is the installed version, baked into the panel image at build time and read by the layout from `/api/version`, which only a signed-in agent can call; it closes the foot, quiet, and the sign-in page never has it.
  */
 const props = withDefaults(
-  defineProps<{ products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; agentAvatar?: string | undefined; agentId?: string | undefined; navigation: SectionNavigation; currentPath?: string; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean; myEscalations?: boolean; myEscalationsActive?: boolean; version?: string | undefined }>(),
+  defineProps<{ products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; agentAvatar?: string | undefined; agentId?: string | undefined; navigation: SectionNavigation; currentPath?: string; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean; myEscalations?: boolean; myEscalationsTo?: string; myEscalationsActive?: boolean; version?: string | undefined }>(),
   {
     currentPath: '',
     triage: null,
@@ -31,6 +31,7 @@ const props = withDefaults(
     escalations: false,
     escalationsActive: false,
     myEscalations: false,
+    myEscalationsTo: '/my-escalations',
     myEscalationsActive: false,
   },
 );
@@ -126,7 +127,7 @@ const ICONS: Record<View, IconName> = { inbox: 'inbox', assigned: 'user', unassi
         <li v-if="myEscalations">
           <NuxtLink
             class="rail__link"
-            to="/my-escalations"
+            :to="myEscalationsTo"
             data-part="my-escalations-link"
             :aria-current="myEscalationsActive ? 'page' : undefined"
           >

@@ -43,6 +43,34 @@ export function helpDeskTeams(me: AgentMe, productId: string | undefined, teams:
   return byName(teams.filter((team) => team.productId === productId && team.level === 1 && me.teamIds.includes(team.id)));
 }
 
+/** ADR-0134 §2: the queue filtered to the escalations the agent holds, which is «Mis derivaciones» for an agent outside the help desk. */
+export const OWN_QUEUE_PATH = '/escalations?assignee=me';
+
+export interface EscalationRailEntries {
+  readonly escalations: boolean;
+  readonly escalationsActive: boolean;
+  readonly myEscalations: boolean;
+  readonly myEscalationsTo: string;
+  readonly myEscalationsActive: boolean;
+}
+
+/**
+ * The escalation entries of the rail. «Derivaciones» for whoever has a queue. «Mis derivaciones» is the help desk's page (ADR-0056 §5); for an agent with a queue and no
+ * help desk team it is their queue with «Asignada a: Mí» (ADR-0134 §2), and then it is the current entry there while «Derivaciones» is the current one everywhere else
+ * in the queue and its escalations.
+ */
+export function escalationRailEntries(where: { readonly path: string; readonly query: Readonly<Record<string, unknown>>; readonly hasQueue: boolean; readonly hasHelpDesk: boolean }): EscalationRailEntries {
+  const ownQueue = !where.hasHelpDesk && where.hasQueue;
+  const onOwnQueue = ownQueue && where.path === '/escalations' && where.query.assignee === 'me';
+  return {
+    escalations: where.hasQueue,
+    escalationsActive: where.path.startsWith('/escalations') && !onOwnQueue,
+    myEscalations: where.hasHelpDesk || where.hasQueue,
+    myEscalationsTo: ownQueue ? OWN_QUEUE_PATH : '/my-escalations',
+    myEscalationsActive: where.path === '/my-escalations' || onOwnQueue,
+  };
+}
+
 export interface EscalationCapabilities {
   readonly take: boolean;
   readonly requestInformation: boolean;

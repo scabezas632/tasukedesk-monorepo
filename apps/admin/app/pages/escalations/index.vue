@@ -22,7 +22,8 @@ import { createTicketListStore } from '../../utils/ticket-list-store';
 
 /**
  * The escalations of the agent's teams (ADR-0129, which modifies ADR-0055 §1): by default every state of every queue the agent can read in the product («Todos los equipos», «Todos»), or one team, its open
- * escalations or those of one state, as a table (a page at a time) or as a kanban board by state (ADR-0129 §1, §3, §4). The team, the state and the layout are in the address, without their defaults, so the queue can be
+ * escalations or those of one state, as a table (a page at a time) or as a kanban board by state (ADR-0129 §1, §3, §4), and only those the agent holds with «Asignada a: Mí» (ADR-0134 §1). The team, the state,
+ * whom it is assigned to and the layout are in the address, without their defaults, so the queue can be
  * shared and comes back as it was; anything else in it falls back to them. The API decides who reads which queue and orders it (the open ones, the nearest due level clock first, then the closed ones, the most recently
  * closed first). A card of the board moves with the same use cases as the detail (§5). It is a work view (`QueueFrame`): the title and the filters in one row, the table on the width of the work area.
  */
@@ -44,6 +45,8 @@ const teamId = computed(() => {
   return teams.value.some((team) => team.id === asked) ? asked : '';
 });
 const state = computed(() => queueStateOf(route.query.state));
+/** ADR-0134 §1: «Asignada a»: `me` («Mí»), only the escalations the agent holds; `''` («Cualquiera»), the default. */
+const assignee = computed<'' | 'me'>(() => (route.query.assignee === 'me' ? 'me' : ''));
 
 /** ADR-0129 §1: the address wins, then the layout the agent switched to here, then their last choice in this browser (shared with «Mis derivaciones»), then the table. */
 const storedLayout = ref<Layout | undefined>(readEscalationLayout());
@@ -70,13 +73,13 @@ async function readPage(query: Record<string, string>): Promise<Page> {
   return page;
 }
 watch(
-  () => JSON.stringify([teamId.value, state.value, layout.value, productId.value, teams.value.length === 0]),
+  () => JSON.stringify([teamId.value, state.value, assignee.value, layout.value, productId.value, teams.value.length === 0]),
   () => {
     store.value = undefined;
     board.value = undefined;
     moves.value = undefined;
-    const asked = scope.value;
-    if (teams.value.length === 0 || Object.keys(asked).length === 0) return;
+    if (teams.value.length === 0 || Object.keys(scope.value).length === 0) return;
+    const asked = assignee.value === '' ? scope.value : { ...scope.value, assignee: assignee.value };
     const chosen = state.value;
     if (layout.value === 'kanban') {
       const created = createEscalationBoard<EscalationSummary>({
@@ -101,18 +104,21 @@ usePolling(() => {
 
 const teamOptions = computed(() => teams.value.map((team) => ({ value: team.id, label: team.name })));
 const stateOptions = computed(() => [{ value: 'open', label: t('escalations.queue.open') }, ...ESCALATION_STATES.map((value) => ({ value, label: t(`escalations.state.${value}`) }))]);
+const assigneeOptions = computed(() => [{ value: 'me', label: t('escalations.queue.assigneeMe') }]);
 /** The address of a set of filters: only what is not a default, and the layout next to them when it is the board. */
-const queryOf = (next: { teamId: string; state: string }, shown: Layout = layout.value): Record<string, string> => ({
+const queryOf = (next: { teamId: string; state: string; assignee: string }, shown: Layout = layout.value): Record<string, string> => ({
   ...(next.teamId === '' ? {} : { teamId: next.teamId }),
   ...(next.state === '' ? {} : { state: next.state }),
+  ...(next.assignee === '' ? {} : { assignee: next.assignee }),
   ...escalationLayoutToRoute(shown),
 });
-const choose = (next: { teamId?: string; state?: string }): Promise<unknown> => router.replace({ path: route.path, query: queryOf({ teamId: next.teamId ?? teamId.value, state: next.state ?? state.value }) });
+const choose = (next: { teamId?: string; state?: string; assignee?: string }): Promise<unknown> =>
+  router.replace({ path: route.path, query: queryOf({ teamId: next.teamId ?? teamId.value, state: next.state ?? state.value, assignee: next.assignee ?? assignee.value }) });
 /** Shows the other layout, writes it in the address next to the filters and keeps it as the agent's choice in this browser. */
 function setLayout(next: Layout): Promise<unknown> {
   storedLayout.value = next;
   storeEscalationLayout(next);
-  return router.replace({ path: route.path, query: queryOf({ teamId: teamId.value, state: state.value }, next) });
+  return router.replace({ path: route.path, query: queryOf({ teamId: teamId.value, state: state.value, assignee: assignee.value }, next) });
 }
 const code = computed(() => (store.value?.state.status === 'error' ? problemCode(store.value.state.error) : undefined));
 </script>
@@ -140,6 +146,15 @@ const code = computed(() => (store.value?.state.status === 'error' ? problemCode
         :placeholder="t('escalations.queue.all')"
         compact
         @update:model-value="choose({ state: $event })"
+      />
+      <UiSelect
+        id="queue-assignee"
+        :label="t('escalations.queue.assignee')"
+        :model-value="assignee"
+        :options="assigneeOptions"
+        :placeholder="t('escalations.queue.anyAssignee')"
+        compact
+        @update:model-value="choose({ assignee: $event })"
       />
       <LayoutToggle
         :layout="layout"
