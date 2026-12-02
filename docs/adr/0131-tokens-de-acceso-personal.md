@@ -113,9 +113,9 @@ llamada tenga exactamente los productos y roles que el agente tiene en ese momen
 
 ### 7. Auditoría, último uso y registros
 
-- Crear y revocar emiten eventos (`identity.personal-access-token-created`, `identity.personal-access-token-revoked`
-  *(propuestos)*) con ids y hechos: el token, el agente dueño, quién actuó (el agente o el administrador) y el
-  vencimiento. Nunca el secreto ni su hash (ADR-0021).
+- Crear y revocar emiten eventos (`identity.personal-access-token-created`, `identity.personal-access-token-revoked`)
+  con ids y hechos: el token, el agente dueño y quién actuó (el agente, el administrador o quien desactivó al agente);
+  el de creación lleva además el vencimiento. Nunca el secreto ni su hash (ADR-0021).
 - Lo que el agente hace con un PAT se audita como cualquier acción del agente: el actor es el agente.
 - El último uso se guarda como mucho una vez por minuto por token, igual que en las claves de API.
 - Los logs nombran el token por su id, nunca por su texto, y un rechazo lleva un motivo constante.
