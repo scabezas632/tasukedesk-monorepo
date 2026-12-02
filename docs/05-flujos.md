@@ -202,6 +202,8 @@ resuelve o se devuelve (salvo que lo haya hecho él); el aviso abre el panel de 
 En Slack, la mesa de ayuda agrega notas y responde a la derivación con los botones de los pasos de la derivación en el
 hilo del ticket del canal del producto, sin entrar a los canales de los equipos. En el panel, «Mis derivaciones» lista
 las derivaciones abiertas de sus tickets (asignados a ella o de todo su equipo), primero las que esperan información.
+Para un especialista, que no es de la mesa de ayuda, «Mis derivaciones» abre la cola de sus equipos con el filtro
+«Asignada a: Mí»: las derivaciones que tiene, asignadas o tomadas (ADR-0134).
 
 **Varias derivaciones y solicitudes internas abiertas (ADR-0055 §5, ADR-0125 §2):** la ventana del ticket cuenta sus
 derivaciones abiertas (`PENDING`, `IN_PROGRESS` o `AWAITING_INFORMATION`) y sus dependencias abiertas (el ticket de la

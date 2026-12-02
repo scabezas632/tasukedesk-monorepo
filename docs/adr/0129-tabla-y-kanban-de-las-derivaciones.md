@@ -2,6 +2,8 @@
 
 - Estado: Aceptada (2026-12-01)
 - Implementación: Completa
+- Modificada por: [ADR-0134](0134-filtro-asignada-a-mi-en-la-cola-de-derivaciones.md) (§2 y §6: el filtro «Asignada a»
+  de la cola, `assignee=me`)
 - Fecha: 2026-12-01
 - Modifica a: [ADR-0055](0055-reglas-de-las-derivaciones-del-piloto.md) (§1: la cola se lee de un equipo o de todos
   los del agente, y en todos los estados por defecto), [ADR-0056](0056-notas-y-avisos-de-la-derivacion.md) (§5) y

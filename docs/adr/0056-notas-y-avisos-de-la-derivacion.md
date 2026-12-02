@@ -3,7 +3,8 @@
 - Estado: Aceptada (2026-10-14)
 - Implementación: Completa
 - Modificada por: [ADR-0062](0062-vistas-de-mis-derivaciones.md) (§5: tres vistas, «Todas» por defecto, y «Derivé yo»
-  con las cerradas)
+  con las cerradas), [ADR-0134](0134-filtro-asignada-a-mi-en-la-cola-de-derivaciones.md) (§5: quien no es de la mesa de
+  ayuda ve «Mis derivaciones» en el menú, que abre su cola filtrada)
 - Fecha: 2026-10-14
 - Modifica a: [ADR-0055](0055-reglas-de-las-derivaciones-del-piloto.md) (§1 y §6: quién agrega notas a una derivación;
   §7: responder a la derivación y agregarle notas desde Slack)
