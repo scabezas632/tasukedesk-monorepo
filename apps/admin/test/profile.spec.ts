@@ -241,7 +241,7 @@ test.describe('the SLA in the agent’s time zone (ADR-0102 §5.4)', () => {
       customerTargets: { ...sla.customerTargets, NORMAL: { ...sla.customerTargets.NORMAL, firstResponseMinutes: 600 } },
     });
     const opened = await world.openTicket({ body: 'Quisiera cambiar el logo de mi cuenta', subject: 'Cambiar el logo' });
-    await expect.poll(async () => (await world.asAgent.ticketsList({ productId: world.productId })).items.find((item) => item.id === opened.id)?.sla?.firstResponse.dueAt ?? null, { message: 'the clock runs', timeout: 30_000 }).not.toBeNull();
+    await expect.poll(async () => (await world.asAgent.ticketsList({ productId: world.productId })).items.find((item) => item.id === opened.id)?.sla?.firstResponse?.dueAt ?? null, { message: 'the clock runs', timeout: 30_000 }).not.toBeNull();
     await world.asAgent.profileUpdatePreferences({ timeZone: 'Asia/Tokyo' });
     await signIn(page, world.agent);
     await page.goto(`/inbox/${opened.id}`);
@@ -268,7 +268,7 @@ test.describe('the SLA in the agent’s time zone (ADR-0102 §5.4)', () => {
       });
       const opened = await world.openTicket({ body: 'Quisiera cambiar el logo de mi cuenta', subject: 'Cambiar el logo' });
       let dueAt = '';
-      await expect.poll(async () => (dueAt = (await world.asAgent.ticketsList({ productId: world.productId })).items.find((item) => item.id === opened.id)?.sla?.firstResponse.dueAt ?? ''), { message: 'the clock runs', timeout: 30_000 }).not.toBe('');
+      await expect.poll(async () => (dueAt = (await world.asAgent.ticketsList({ productId: world.productId })).items.find((item) => item.id === opened.id)?.sla?.firstResponse?.dueAt ?? ''), { message: 'the clock runs', timeout: 30_000 }).not.toBe('');
       // The API's clock is real, so the agent's zone is picked from the due moment: 14 hours ahead or 11 behind of UTC changes its day, 3 behind or 1 ahead keeps it.
       const hour = new Date(dueAt).getUTCHours();
       const otherDay = hour >= 11 ? 'Pacific/Kiritimati' : 'Pacific/Pago_Pago';

@@ -64,14 +64,16 @@ const rangesOf = (from: { readonly createdFrom?: string | undefined; readonly cr
   ...(from.solvedTo === undefined ? {} : { solvedTo: from.solvedTo }),
 });
 const slaClockToWire = (clock: SlaClockView) => ({ ...clock, dueAt: isoOrNull(clock.dueAt), breachedAt: isoOrNull(clock.breachedAt), metAt: isoOrNull(clock.metAt) });
+/** ADR-0135 §5: a ticket without a live first-response clock sends `null` for it. */
+const firstResponseToWire = (clock: SlaClockView | null) => (clock === null ? null : slaClockToWire(clock));
 /** ADR-0058 §4: the SLA of a row or of the detail, with its instants as ISO text; absent stays absent. */
-const slaToWire = (sla: TicketSlaView | undefined) => (sla === undefined ? {} : { sla: { firstResponse: slaClockToWire(sla.firstResponse), resolution: slaClockToWire(sla.resolution) } });
+const slaToWire = (sla: TicketSlaView | undefined) => (sla === undefined ? {} : { sla: { firstResponse: firstResponseToWire(sla.firstResponse), resolution: slaClockToWire(sla.resolution) } });
 /** ADR-0060 §8.6, §8.8: the SLA of the agent's detail also names the policy its clocks kept (absent for clocks that kept none). */
 const slaDetailToWire = (sla: TicketSlaDetailView | undefined) => {
   if (sla === undefined) return {};
   const { policyId, policyName, policyDeleted } = sla;
   const policy = policyId === undefined || policyName === undefined || policyDeleted === undefined ? {} : { policyId, policyName, policyDeleted };
-  return { sla: { firstResponse: slaClockToWire(sla.firstResponse), resolution: slaClockToWire(sla.resolution), ...policy } };
+  return { sla: { firstResponse: firstResponseToWire(sla.firstResponse), resolution: slaClockToWire(sla.resolution), ...policy } };
 };
 
 /** The requester of the agent's view, with the date of its bounced-address flag as ISO text (ADR-0061 §8). */

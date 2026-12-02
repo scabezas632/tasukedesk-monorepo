@@ -33,6 +33,8 @@ export interface LevelRowInput {
 export interface SlaForm {
   enabled: boolean;
   pauseOnHold: boolean;
+  /** ADR-0135 §1: whether the product measures the first response; kept as the API read it (on for a form built from nothing). */
+  measureFirstResponse: boolean;
   calendar: { timeZone: string; weeklySchedule: Record<Weekday, IntervalInput[]>; holidays: string[] };
   customerTargets: CustomerTargetsInput;
   defaultLevelTargets: LevelTargetsInput;
@@ -81,6 +83,7 @@ export function slaForm(sla: ProductSla): SlaForm {
   return {
     enabled: sla.enabled,
     pauseOnHold: sla.pauseOnHold,
+    measureFirstResponse: sla.measureFirstResponse,
     calendar: {
       timeZone: sla.calendar.timeZone,
       weeklySchedule: { MONDAY: day('MONDAY'), TUESDAY: day('TUESDAY'), WEDNESDAY: day('WEDNESDAY'), THURSDAY: day('THURSDAY'), FRIDAY: day('FRIDAY'), SATURDAY: day('SATURDAY'), SUNDAY: day('SUNDAY') },
@@ -184,6 +187,7 @@ export function slaRequest(form: SlaForm): { readonly ok: true; readonly request
   const request: UpdateProductSlaRequest = {
     enabled: form.enabled,
     pauseOnHold: form.pauseOnHold,
+    measureFirstResponse: form.measureFirstResponse,
     calendar: {
       timeZone,
       weeklySchedule: { MONDAY: day('MONDAY'), TUESDAY: day('TUESDAY'), WEDNESDAY: day('WEDNESDAY'), THURSDAY: day('THURSDAY'), FRIDAY: day('FRIDAY'), SATURDAY: day('SATURDAY'), SUNDAY: day('SUNDAY') },

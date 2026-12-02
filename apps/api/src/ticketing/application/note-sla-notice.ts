@@ -48,6 +48,7 @@ export class NoteSlaNotice {
         if (ticket.productId === null) return Ok(NONE);
         const terms = await this.deps.terms.termsOf(ticket.productId, ticket.companyId);
         if (terms.isNone() || !terms.unwrap().enabled) return Ok(NONE);
+        if (command.notice.clock === 'FIRST_RESPONSE' && !terms.unwrap().measureFirstResponse) return Ok(NONE); // ADR-0135 §4: before the walk suspends the clock, a product that stopped measuring it sends none
         const outcome = ticket.noteSlaNotice(command.notice, terms.unwrap(), ctx);
         if (outcome.outcome !== 'SENT' && outcome.outcome !== 'SUPPRESSED') return Ok(outcome);
         const saved = await this.deps.tickets.save(ticket);

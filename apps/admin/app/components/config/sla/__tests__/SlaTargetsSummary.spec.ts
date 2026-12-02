@@ -10,6 +10,7 @@ const day = [{ start: '09:00', end: '18:00' }];
 const SLA: ProductSla = {
   enabled: true,
   pauseOnHold: false,
+  measureFirstResponse: true,
   calendar: {
     timeZone: 'America/Santiago',
     weeklySchedule: { MONDAY: [{ start: '09:00', end: '13:00' }, { start: '14:00', end: '18:00' }], TUESDAY: day, WEDNESDAY: day, THURSDAY: day, FRIDAY: day, SATURDAY: [], SUNDAY: [] },
@@ -36,6 +37,25 @@ describe('the targets of an SLA policy, in words', () => {
     expect(customer.get('[data-priority="NORMAL"]').text()).toContain(fill(sla.summary.minutes, { minutes: 45 }));
     expect(wrapper.get('[data-part="sla-summary-level-3"]').text()).toContain(fill(sla.levels.levelOf, { level: 3 }));
     expect(wrapper.get('[data-part="sla-summary-level-3"] [data-priority="URGENT"]').text()).toContain(fill(sla.summary.minutes, { minutes: 15 }));
+    wrapper.unmount();
+  });
+});
+
+describe('the targets of a policy of a product that does not measure the first response (ADR-0135 §1)', () => {
+  it('shows no first-response target as in force and says why, once', () => {
+    const wrapper = mount(SlaTargetsSummary, { props: { targets: SLA, measureFirstResponse: false } });
+    const customer = wrapper.get('[data-part="sla-summary-customer"]');
+    expect(customer.text()).not.toContain(sla.targets.firstResponse);
+    expect(customer.get('[data-priority="URGENT"]').text()).toContain(fill(sla.summary.hours, { hours: 8 }));
+    expect(wrapper.findAll('[data-part="sla-summary-not-measured"]')).toHaveLength(1);
+    expect(wrapper.get('[data-part="sla-summary-not-measured"]').text()).toBe(sla.targets.notMeasured);
+    wrapper.unmount();
+  });
+
+  it('shows the first-response targets and no text while the product measures it', () => {
+    const wrapper = mount(SlaTargetsSummary, { props: { targets: SLA } });
+    expect(wrapper.get('[data-part="sla-summary-customer"]').text()).toContain(sla.targets.firstResponse);
+    expect(wrapper.find('[data-part="sla-summary-not-measured"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });

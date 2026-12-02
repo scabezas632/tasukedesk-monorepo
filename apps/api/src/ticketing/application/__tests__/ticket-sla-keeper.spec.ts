@@ -52,6 +52,36 @@ describe('TicketSlaKeeper (ADR-0058 §8)', () => {
     expect(ticket.slaClocks?.resolution).toMatchObject({ state: 'RUNNING', targetMinutes: 1620 });
   });
 
+  it('starts only the resolution clock when the product does not measure the first response (ADR-0135 §2), and both again as before when it does', async () => {
+    terms.configure(PRODUCT, slaOn({ measureFirstResponse: false }));
+    const off = aTicket();
+    await keeper.start(off, ctx());
+    expect(off.slaClocks?.firstResponse).toBeNull();
+    expect(off.slaClocks?.resolution).toMatchObject({ state: 'RUNNING', targetMinutes: 1620 });
+    terms.configure(PRODUCT, slaOn());
+    const on = aTicket();
+    await keeper.start(on, ctx());
+    expect(on.slaClocks?.firstResponse).toMatchObject({ state: 'RUNNING', targetMinutes: 480 });
+  });
+
+  it('a ticket that is touched follows the first-response switch at once, and a ticket without the clock stays without it (ADR-0135 §3)', async () => {
+    terms.configure(PRODUCT, slaOn());
+    const ticket = aTicket();
+    await keeper.start(ticket, ctx());
+    terms.configure(PRODUCT, slaOn({ measureFirstResponse: false }));
+    await keeper.keep(ticket, ctx());
+    expect(ticket.slaClocks?.firstResponseSuspended).toBe(true);
+    terms.configure(PRODUCT, slaOn());
+    await keeper.recalculate(ticket, ctx());
+    expect(ticket.slaClocks?.firstResponseSuspended).toBe(false);
+    terms.configure(PRODUCT, slaOn({ measureFirstResponse: false }));
+    const created = aTicket();
+    await keeper.start(created, ctx());
+    terms.configure(PRODUCT, slaOn());
+    await keeper.keep(created, ctx());
+    expect(created.slaClocks?.firstResponse).toBeNull();
+  });
+
   it('starts none when the product has its SLA off, or is not known', async () => {
     terms.configure(PRODUCT, slaOn({ enabled: false }));
     const off = aTicket();
@@ -154,6 +184,24 @@ describe('TicketSlaKeeper and the SLA notice tasks (ADR-0058 §5)', () => {
       [keyOf(ticket, 'RESOLUTION', 'BREACHED')]: '2026-10-16T12:00:00.000Z',
     });
     expect(scheduler.pending()[0]).toMatchObject({ type: SLA_NOTICE_TASK, payload: { ticketId: ticket.id, clock: 'FIRST_RESPONSE', kind: 'AT_RISK' } });
+  });
+
+  // ADR-0135 §4: no `SLA_AT_RISK` or `SLA_BREACHED` for a first response the ticket does not have or has suspended; the resolution keeps its two.
+  it.each([
+    ['has none', true, (sla: NonNullable<Ticket['slaClocks']>) => ({ ...sla, firstResponse: null })],
+    ['has it suspended', false, (sla: NonNullable<Ticket['slaClocks']>) => ({ ...sla, firstResponseSuspended: true })], // its product does not measure it (ADR-0135 §3)
+  ])('schedules only the notices of the resolution for a ticket that %s (ADR-0135 §4)', async (_name, measured, change) => {
+    const started = aTicket();
+    await keeper.start(started, ctx());
+    terms.configure(PRODUCT, slaOn({ measureFirstResponse: measured }));
+    const snapshot = started.toSnapshot();
+    const ticket = Ticket.fromSnapshot({ ...snapshot, sla: change(snapshot.sla as NonNullable<typeof snapshot.sla>) });
+    expectOk(ticket.changePriority('URGENT', StatusCategory.NEW, ctx()));
+    await keeper.recalculate(ticket, ctx()); // the clocks changed: every notice is cancelled and the ones still owed are scheduled again
+    expect(pendingOf(ticket)).toEqual({
+      [keyOf(ticket, 'RESOLUTION', 'AT_RISK')]: '2026-10-15T15:00:00.000Z',
+      [keyOf(ticket, 'RESOLUTION', 'BREACHED')]: '2026-10-15T17:00:00.000Z',
+    });
   });
 
   it('schedules nothing for a ticket that gets no clocks', async () => {

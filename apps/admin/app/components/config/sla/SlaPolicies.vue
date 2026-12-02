@@ -22,7 +22,7 @@ export interface SlaPolicyActions {
  * to 20) from the targets of the default one, edits any, marks another as the default and deletes any but the default, after being told that its companies get the default
  * one. A member who does not administer the product reads them. What the API refuses is said where it happened.
  */
-const props = defineProps<{ policies: readonly SlaPolicy[]; defaultPolicyId: string; readOnly: boolean; actions: SlaPolicyActions }>();
+const props = withDefaults(defineProps<{ policies: readonly SlaPolicy[]; defaultPolicyId: string; readOnly: boolean; actions: SlaPolicyActions; measureFirstResponse?: boolean }>(), { measureFirstResponse: true });
 const { t, te } = useI18n();
 const id = useId();
 
@@ -88,6 +88,7 @@ async function confirmDelete(): Promise<void> {
       v-if="editing !== undefined && !readOnly && defaultPolicy"
       :policy="editing.kind === 'edit' ? editing.policy : undefined"
       :defaults="defaultPolicy"
+      :measure-first-response="measureFirstResponse"
       :save="save"
       @done="editing = undefined"
       @cancel="editing = undefined"
@@ -190,7 +191,10 @@ async function confirmDelete(): Promise<void> {
           </div>
           <details class="policies__targets">
             <summary>{{ t('config.sla.policies.showTargets') }}</summary>
-            <SlaTargetsSummary :targets="policy" />
+            <SlaTargetsSummary
+              :targets="policy"
+              :measure-first-response="measureFirstResponse"
+            />
           </details>
         </li>
       </ul>

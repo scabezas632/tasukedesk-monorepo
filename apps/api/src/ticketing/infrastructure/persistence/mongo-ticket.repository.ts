@@ -73,8 +73,8 @@ export function slaOf(doc: TicketDoc): TicketSlaSnapshot | null {
   // A ticket stored before the notices of ADR-0058 §5 has handled none.
   const noticesSent = (sla.noticesSent ?? []).filter((key): key is SlaNoticeKey => SLA_NOTICE_KEYS.has(key));
   // A ticket stored before the switch of ADR-0058 §8 is not suspended.
-  // A ticket stored before ADR-0060 knows no policy.
-  return { policyId: optionalId(sla.policyId ?? null), pausedForCustomerReply: sla.pausedForCustomerReply, firstResponse: clockOf(doc, sla.firstResponse), resolution: clockOf(doc, sla.resolution), noticesSent, suspended: sla.suspended === true };
+  // A ticket stored before ADR-0060 knows no policy. ADR-0135 §5: one stored before it has a first-response clock and does not suspend it.
+  return { policyId: optionalId(sla.policyId ?? null), pausedForCustomerReply: sla.pausedForCustomerReply, firstResponse: sla.firstResponse === null || sla.firstResponse === undefined ? null : clockOf(doc, sla.firstResponse), resolution: clockOf(doc, sla.resolution), noticesSent, suspended: sla.suspended === true, firstResponseSuspended: sla.firstResponseSuspended === true };
 }
 
 /** A ticket stored before ADR-0116 §8 has none of the three: it did not enter through a group. One with only some is storage we did not write. */
@@ -240,7 +240,7 @@ function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> 
     sla:
       s.sla === null
         ? null
-        : { policyId: optionalBinary(s.sla.policyId), pausedForCustomerReply: s.sla.pausedForCustomerReply, firstResponse: clockDocOf(s.sla.firstResponse), resolution: clockDocOf(s.sla.resolution), noticesSent: [...s.sla.noticesSent], suspended: s.sla.suspended },
+        : { policyId: optionalBinary(s.sla.policyId), pausedForCustomerReply: s.sla.pausedForCustomerReply, firstResponse: s.sla.firstResponse === null ? null : clockDocOf(s.sla.firstResponse), resolution: clockDocOf(s.sla.resolution), noticesSent: [...s.sla.noticesSent], suspended: s.sla.suspended, firstResponseSuspended: s.sla.firstResponseSuspended },
     resolutionCycle: s.resolutionCycle,
     satisfactionSurveySuppressed: s.satisfactionSurveySuppressed,
     tagIds: s.tagIds.map(toBinary), // the whole set, never absent: removing every tag is an update that must stick
@@ -394,6 +394,17 @@ export class MongoTicketRepository implements TicketRepository, TicketSplitsRead
     // A ticket stored before the switch has no `sla.suspended`: it is not suspended. The product leads the filter, as for the calendar walk (a switch is rare).
     const pending = enabled ? { 'sla.suspended': true } : { 'sla.suspended': { $ne: true } };
     const docs = await this.tickets.driver.find({ productId: toBinary(id), sla: { $type: 'object' }, ...pending, ...cursor }, { projection: { _id: 1 }, sort: { _id: 1 }, limit });
+    return docs.map((doc) => fromBinary(doc._id));
+  }
+
+  async findIdsWithFirstResponseSwitchPending(productId: string, measured: boolean, limit: number, afterId?: string): Promise<readonly string[]> {
+    const id = canonicalUuid(productId);
+    const after = afterId === undefined ? undefined : canonicalUuid(afterId);
+    if (id === undefined || (afterId !== undefined && after === undefined)) return [];
+    const cursor = after === undefined ? {} : { _id: { $gt: toBinary(after) } };
+    // A ticket stored before ADR-0135 has no `sla.firstResponseSuspended`: it is not suspended. One without a first-response clock is never pending.
+    const pending = measured ? { 'sla.firstResponseSuspended': true } : { 'sla.firstResponseSuspended': { $ne: true } };
+    const docs = await this.tickets.driver.find({ productId: toBinary(id), 'sla.firstResponse': { $type: 'object' }, ...pending, ...cursor }, { projection: { _id: 1 }, sort: { _id: 1 }, limit });
     return docs.map((doc) => fromBinary(doc._id));
   }
 

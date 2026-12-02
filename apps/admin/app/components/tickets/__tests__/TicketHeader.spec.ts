@@ -284,6 +284,14 @@ describe('the SLA of the open ticket', () => {
     expect(wrapper.get('.head__line [data-part="sla-badge"] [data-part="sla-text"]').text()).toBe('En riesgo · vence en 50 min');
   });
 
+  // ADR-0135 §4: a ticket without a live first-response clock (`null`) shows the resolution clock alone, with the product's hour of its due moment.
+  it('shows only the resolution clock when the first-response clock is null', () => {
+    const wrapper = header({ sla: { firstResponse: null, resolution: { state: 'RUNNING', standing: 'ON_TIME', dueAt: due(900), breachedAt: null, metAt: null } } });
+    const badge = wrapper.get('.head__line [data-part="sla-badge"]');
+    expect(badge.attributes('data-tone')).toBe('onTime');
+    expect(badge.get('.sr-only').text()).toBe('Resolución:');
+  });
+
   it('says a target was met, which a row of the inbox leaves out, and nothing without clocks', () => {
     const met = { state: 'MET', standing: 'MET', dueAt: due(60), breachedAt: null, metAt: due(-30) } as const;
     expect(header({ sla: { firstResponse: met, resolution: met } }).get('[data-part="sla-text"]').text()).toBe('Cumplido');

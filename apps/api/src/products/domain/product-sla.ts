@@ -41,6 +41,11 @@ export interface ProductSlaSettings {
   readonly enabled: boolean;
   /** ADR-0058 §3: whether a status of category ON_HOLD pauses the customer's clock. Off by default. */
   readonly pauseOnHold: boolean;
+  /**
+   * ADR-0135 §1: whether the customer's first-response clock runs. On by default, and for a product stored without it. Product-level, like the calendar and
+   * the pause (not part of a policy's targets): the first-response targets of every policy stay stored and validated whatever it says.
+   */
+  readonly measureFirstResponse: boolean;
   readonly calendar: SlaCalendarSettings;
   readonly customerTargets: CustomerSlaTargets;
   /** The targets of every level from 2 that has no row of its own (ADR-0058 §8: the same for every level). */
@@ -135,6 +140,7 @@ export function defaultSlaSettings(timeZone: string, enabled: boolean): Result<P
   return Ok({
     enabled,
     pauseOnHold: false,
+    measureFirstResponse: true,
     calendar: storedCalendar(calendar.unwrap()),
     customerTargets: copyCustomerTargets(DEFAULT_CUSTOMER_SLA_TARGETS),
     defaultLevelTargets: copyLevelTargets(DEFAULT_LEVEL_SLA_TARGETS),
@@ -159,7 +165,7 @@ export function parseSlaSettings(input: ProductSlaSettings): Result<ProductSlaSe
   if (calendar.isErr()) return Err(new InvalidSlaSettingsError('calendar', calendar.unwrapErr()));
   const targets = parseSlaTargets(input);
   if (targets.isErr()) return targets;
-  return Ok({ enabled: input.enabled, pauseOnHold: input.pauseOnHold, calendar: storedCalendar(calendar.unwrap()), ...targets.unwrap() });
+  return Ok({ enabled: input.enabled, pauseOnHold: input.pauseOnHold, measureFirstResponse: input.measureFirstResponse !== false, calendar: storedCalendar(calendar.unwrap()), ...targets.unwrap() });
 }
 
 /** The targets of an SLA (ADR-0058 §1, §6), the part a policy of ADR-0060 owns. */
@@ -207,6 +213,7 @@ export function copySlaSettings(settings: ProductSlaSettings): ProductSlaSetting
   return {
     enabled: settings.enabled,
     pauseOnHold: settings.pauseOnHold,
+    measureFirstResponse: settings.measureFirstResponse !== false, // ADR-0135 §1: a document stored without it measures it (no migration)
     calendar: {
       timeZone: settings.calendar.timeZone,
       weeklySchedule: Object.fromEntries(Object.entries(settings.calendar.weeklySchedule).map(([day, intervals]) => [day, (intervals ?? []).map((i) => ({ start: i.start, end: i.end }))])),

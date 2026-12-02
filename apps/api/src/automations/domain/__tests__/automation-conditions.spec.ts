@@ -125,6 +125,25 @@ describe('matchesConditions', () => {
   });
 });
 
+// ADR-0135 §3: a condition on the first-response SLA never holds in a ticket that does not measure it (the key is absent from its facts), not even `IS_NOT`.
+describe('an SLA condition on a clock the ticket does not measure (ADR-0135 §3)', () => {
+  const unmeasured = (): AutomationTicketFacts => facts({ sla: { RESOLUTION: 'ON_TIME' } });
+  it.each<[string, AutomationCondition, boolean]>([
+    ['first response is breached', { field: 'SLA', operator: 'IS', clock: 'FIRST_RESPONSE', value: 'BREACHED' }, false],
+    ['first response is not breached', { field: 'SLA', operator: 'IS_NOT', clock: 'FIRST_RESPONSE', value: 'BREACHED' }, false],
+    ['resolution is on time, as before', { field: 'SLA', operator: 'IS', clock: 'RESOLUTION', value: 'ON_TIME' }, true],
+    ['resolution is not on time, as before', { field: 'SLA', operator: 'IS_NOT', clock: 'RESOLUTION', value: 'ON_TIME' }, false],
+    ['resolution is not breached, as before', { field: 'SLA', operator: 'IS_NOT', clock: 'RESOLUTION', value: 'BREACHED' }, true],
+  ])('%s', (_name, condition, expected) => {
+    expect(matchesConditions({ all: [condition], any: [] }, unmeasured())).toBe(expected);
+  });
+
+  it('keeps ADR-0085: a ticket with no SLA at all has no standing, so IS_NOT still holds', () => {
+    const noSla = facts({ sla: { FIRST_RESPONSE: null, RESOLUTION: null } });
+    expect(matchesConditions({ all: [{ field: 'SLA', operator: 'IS_NOT', clock: 'FIRST_RESPONSE', value: 'BREACHED' }], any: [] }, noSla)).toBe(true);
+  });
+});
+
 describe('rules by time (ADR-0085 §1)', () => {
   const solvedFor4Days: AutomationTimeTrigger = { type: 'TIME', after: { amount: 96, unit: 'HOURS' }, status: { category: 'SOLVED', statusId: null } };
   const solved = facts({ statusCategory: 'SOLVED' });

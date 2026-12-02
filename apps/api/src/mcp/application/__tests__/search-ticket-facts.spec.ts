@@ -201,6 +201,15 @@ describe('SearchTicketFacts', () => {
     expect(JSON.stringify(view)).not.toContain('acme.example.com');
   });
 
+  // ADR-0135 §5: a row without a live first-response clock has `firstResponse: null` in its SLA.
+  it('answers `firstResponse: null` for a row without a live first-response clock', async () => {
+    page = Ok({ items: [{ ...itemOf(1), sla: { firstResponse: null, resolution: clock('AT_RISK') } }], nextCursor: null });
+
+    const view = await search({ actor: agent, client: CLIENT, filters: {} });
+
+    expect(view.tickets.map((ticket) => ticket.sla)).toEqual([{ firstResponse: null, resolution: 'AT_RISK' }]);
+  });
+
   it('names the product it filtered by, for the link', async () => {
     expect((await search({ actor: agent, client: CLIENT, filters: { product: 'BIL' } })).productId).toBe(PRODUCT);
   });

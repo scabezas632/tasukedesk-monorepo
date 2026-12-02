@@ -229,7 +229,7 @@ export class ComposeSlackHome {
 
   /** A ticket row; `owners`: the agent's help desk teams, whose tickets may be linked to an escalation (a hint, ADR-0066 §1). */
   private async ticketRow(item: TicketListItem, at: Date, owners: ReadonlySet<string>): Promise<HomeTicketRow> {
-    const sla = item.sla === undefined ? null : homeSlaBadgeOf([item.sla.firstResponse, item.sla.resolution], at);
+    const sla = item.sla === undefined ? null : homeSlaBadgeOf([item.sla.firstResponse, item.sla.resolution].flatMap((clock) => clock ?? []), at); // ADR-0135 §4: a missing or suspended first response is left out
     const linkable = item.ownerTeamId !== null && owners.has(item.ownerTeamId);
     return { ticket: await this.factsOf(item.id, item.number, item.subject !== null), productId: item.productId, sla, linkable };
   }

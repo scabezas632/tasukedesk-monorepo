@@ -13,9 +13,10 @@ import SlaTargets from './SlaTargets.vue';
 /**
  * The form of an SLA policy (ADR-0060 §2): its name and its targets, the customer's per priority and the escalation levels', in hours and minutes of business time. A new
  * policy starts from the targets of the default one. The form checks only the shape; the API judges the rest (a name another policy has, the limit of policies, targets the
- * SLA cannot keep) and its refusal is said on the field or section it names.
+ * SLA cannot keep) and its refusal is said on the field or section it names. A product that does not measure the first response (ADR-0135 §1) shows those targets disabled,
+ * said once: they are kept, still checked and still sent.
  */
-const props = defineProps<{ policy?: SlaPolicy | undefined; defaults: Targets; save: (request: CreateSlaPolicyRequest) => Promise<PolicyOutcome> }>();
+const props = withDefaults(defineProps<{ policy?: SlaPolicy | undefined; defaults: Targets; measureFirstResponse?: boolean; save: (request: CreateSlaPolicyRequest) => Promise<PolicyOutcome> }>(), { measureFirstResponse: true });
 const emit = defineEmits<{ done: []; cancel: [] }>();
 const { t, te } = useI18n();
 const id = useId();
@@ -125,8 +126,16 @@ async function submit(): Promise<void> {
       >
         {{ sectionError('customerTargets') }}
       </p>
+      <p
+        v-if="!measureFirstResponse"
+        class="sla__note"
+        data-part="sla-not-measured"
+      >
+        {{ t('config.sla.targets.notMeasured') }}
+      </p>
       <SlaTargets
         kind="customer"
+        :first-response-disabled="!measureFirstResponse"
         :targets="form.customerTargets"
         :errors="localErrors"
         path="customerTargets"

@@ -16,6 +16,7 @@ export class ProductSlaTermsDirectory implements SlaTermsDirectory {
       enabledAt: sla.enabledAt,
       calendarHistory: sla.calendarHistory,
       pauseOnHold: sla.pauseOnHold,
+      measureFirstResponse: sla.measureFirstResponse,
       calendar: sla.calendar,
       targets: sla.customerTargets,
     }));

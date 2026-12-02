@@ -17,8 +17,9 @@ export interface AutomationCustomFieldFact {
 
 /**
  * What a rule's conditions look at in a ticket of its product (ADR-0085 §2), as ticketing answers it when the rule runs: ids and closed sets only. The status
- * by its id and its category, never its name (golden rule 5). `sla` is how each customer clock stands now (ADR-0058 §4), `null` for a clock the ticket does
- * not have (no SLA, or the product's SLA is off).
+ * by its id and its category, never its name (golden rule 5). `sla` is how each customer clock stands now (ADR-0058 §4), `null` for a clock of a ticket that
+ * has no SLA at all (the product's SLA is off, or the ticket never got clocks). A clock the ticket does not measure (ADR-0135 §3: the first response of a
+ * product that does not measure it, or suspended on the ticket) is ABSENT from `sla`, so a condition on it never holds, not even `IS_NOT`.
  */
 export interface AutomationTicketFacts {
   readonly ticketId: string;
@@ -32,7 +33,7 @@ export interface AutomationTicketFacts {
   readonly companyId: string | null;
   readonly statusId: string;
   readonly statusCategory: StatusCategory;
-  readonly sla: Readonly<Record<AutomationSlaClock, SlaStanding | null>>;
+  readonly sla: Readonly<Partial<Record<AutomationSlaClock, SlaStanding | null>>>;
   /** When the ticket entered its current status (ADR-0085 §1, clarification of 2026-10-24): a reopening or any other change of status starts it again. */
   readonly statusEnteredAt: Date;
   /** ADR-0091 §2: the tags of the ticket, by id. */
@@ -102,9 +103,10 @@ function valueOf(condition: Exclude<AutomationCondition, { readonly field: 'TICK
   }
 }
 
-/** One condition: `IS` the value (`null` is "none"), or `IS_NOT`. A clock the ticket does not have IS no standing at all. A tag condition `IS` "has the tag". */
+/** One condition: `IS` the value (`null` is "none"), or `IS_NOT`. A clock of a ticket with no SLA IS no standing at all; one the ticket does not measure never holds (ADR-0135 §3). A tag condition `IS` "has the tag". */
 export function holds(condition: AutomationCondition, facts: AutomationTicketFacts): boolean {
   if (condition.field === 'CUSTOM_FIELD') return customFieldHolds(condition, facts);
+  if (condition.field === 'SLA' && !(condition.clock in facts.sla)) return false; // ADR-0135 §3: a clock the ticket does not measure never holds, not even IS_NOT
   const same = condition.field === 'TICKET_TAG' || condition.field === 'COMPANY_TAG' ? tagsOf(condition.field, facts).includes(condition.value) : valueOf(condition, facts) === condition.value;
   return condition.operator === 'IS' ? same : !same;
 }

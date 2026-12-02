@@ -2,8 +2,8 @@
 import { SLA_PRIORITIES } from '../../../utils/sla';
 import type { SlaPriority, SlaTargets } from '../../../utils/sla';
 
-/** The targets of an SLA policy in words (ADR-0060 §2): the customer's per priority and the escalation levels', with nothing to change. */
-const props = defineProps<{ targets: SlaTargets }>();
+/** The targets of an SLA policy in words (ADR-0060 §2): the customer's per priority and the escalation levels', with nothing to change. A product that does not measure the first response (ADR-0135 §1) shows none of its targets as in force, and says so once. */
+const props = withDefaults(defineProps<{ targets: SlaTargets; measureFirstResponse?: boolean }>(), { measureFirstResponse: true });
 const { t } = useI18n();
 
 /** A target in business minutes, in words: «1 h 30 min», «2 h», «45 min». */
@@ -14,7 +14,7 @@ function duration(total: number): string {
   return minutes === 0 ? t('config.sla.summary.hours', { hours }) : t('config.sla.summary.hoursMinutes', { hours, minutes });
 }
 const customerRows = (priority: SlaPriority) => [
-  { key: 'firstResponse', value: props.targets.customerTargets[priority].firstResponseMinutes },
+  ...(props.measureFirstResponse ? [{ key: 'firstResponse', value: props.targets.customerTargets[priority].firstResponseMinutes }] : []),
   { key: 'resolution', value: props.targets.customerTargets[priority].resolutionMinutes },
 ];
 const levelGroups = () => [
@@ -32,6 +32,13 @@ const levelGroups = () => [
       <h4 class="summary__heading">
         {{ t('config.sla.targets.title') }}
       </h4>
+      <p
+        v-if="!measureFirstResponse"
+        class="summary__note"
+        data-part="sla-summary-not-measured"
+      >
+        {{ t('config.sla.targets.notMeasured') }}
+      </p>
       <div class="summary__grid">
         <div
           v-for="priority in SLA_PRIORITIES"
@@ -111,6 +118,12 @@ const levelGroups = () => [
 .summary__heading {
   margin: 0;
   font-size: var(--text-base);
+}
+
+.summary__note {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
 }
 
 .summary__subheading {

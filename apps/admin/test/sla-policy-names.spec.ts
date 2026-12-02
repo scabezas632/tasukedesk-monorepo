@@ -39,7 +39,7 @@ async function premiumTicket(): Promise<Premium> {
   await world.asAgent.ticketsAssign(opened.id, { agentId: world.agent.id });
   const { escalationId } = await world.asAgent.ticketEscalationsEscalate(opened.id, { teamId: tomas.teamId, reason: 'Falla el acceso', summary: 'Nadie de la empresa puede entrar' });
   const listed = (await world.asAgent.ticketsList({ productId: world.productId })).items.find((item) => item.id === opened.id);
-  const dueAt = listed?.sla?.firstResponse.dueAt;
+  const dueAt = listed?.sla?.firstResponse?.dueAt;
   if (dueAt == null) throw new Error('the ticket of «Premium» has no due moment');
   return { world, tomas, policyId, ticket: { ...opened, escalationId, dueAt } };
 }

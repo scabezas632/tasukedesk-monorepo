@@ -9,6 +9,7 @@ const level = (take: number, resolve: number) => ({ takeMinutes: take, resolveMi
 const SLA: ProductSla = {
   enabled: false,
   pauseOnHold: false,
+  measureFirstResponse: true,
   calendar: {
     timeZone: 'America/Santiago',
     weeklySchedule: {
@@ -108,6 +109,13 @@ describe('the SLA form of a product', () => {
     form.levelTargets[0]!.level = '1';
     const result = slaRequest(form);
     expect(result).toEqual({ ok: false, errors: { 'weeklySchedule.TUESDAY': 'config.sla.timeInvalid', 'levelTargets.0.level': 'config.sla.levelInvalid' } });
+  });
+
+  it('keeps the first-response switch as the API read it when it saves (ADR-0135 §1)', () => {
+    for (const measureFirstResponse of [true, false]) {
+      const result = slaRequest(slaForm({ ...SLA, measureFirstResponse }));
+      expect(result.ok && result.request.measureFirstResponse).toBe(measureFirstResponse);
+    }
   });
 
   it('asks for a time zone', () => {

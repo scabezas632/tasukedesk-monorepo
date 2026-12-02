@@ -11380,6 +11380,9 @@
             "maxItems": 20,
             "type": "array"
           },
+          "measureFirstResponse": {
+            "type": "boolean"
+          },
           "pauseOnHold": {
             "type": "boolean"
           }
@@ -11387,6 +11390,7 @@
         "required": [
           "enabled",
           "pauseOnHold",
+          "measureFirstResponse",
           "calendar",
           "customerTargets",
           "defaultLevelTargets",
@@ -17722,7 +17726,12 @@
         "additionalProperties": false,
         "properties": {
           "firstResponse": {
-            "$ref": "#/components/schemas/TicketSlaClock"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TicketSlaClock"
+              }
+            ],
+            "nullable": true
           },
           "resolution": {
             "$ref": "#/components/schemas/TicketSlaClock"
@@ -17789,7 +17798,12 @@
         "additionalProperties": false,
         "properties": {
           "firstResponse": {
-            "$ref": "#/components/schemas/TicketSlaClock"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TicketSlaClock"
+              }
+            ],
+            "nullable": true
           },
           "policyDeleted": {
             "type": "boolean"
@@ -19747,6 +19761,10 @@
             },
             "maxItems": 20,
             "type": "array"
+          },
+          "measureFirstResponse": {
+            "default": true,
+            "type": "boolean"
           },
           "pauseOnHold": {
             "type": "boolean"

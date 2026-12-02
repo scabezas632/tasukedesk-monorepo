@@ -29,11 +29,14 @@ import UiSelect from '../ui/UiSelect.vue';
  * `aliases`: the aliases of the product groups that point at the product (ADR-0116 §14), the only ones an alias condition offers. `aliasesFailed`: their read
  * failed, so an alias the rule names stays as stored, marked as not loaded rather than as gone, and the row says the aliases could not be loaded. `customFields`:
  * the product's custom field catalog (ADR-0118 §13), whose fields a condition may test. `meId`: the logged-in agent, who goes first in the assignee choices (ADR-0134 §3).
+ * `measureFirstResponse`: whether the product's SLA measures the first response
+ * (ADR-0135 §4); when it does not, a condition on that clock is warned about (never blocked), as it never matches a ticket without the clock.
  */
-const props = withDefaults(defineProps<{ modelValue: AutomationConditions; lookup: Lookup; aliases?: readonly ProductAlias[]; aliasesFailed?: boolean; customFields?: readonly CustomField[]; meId?: string }>(), {
+const props = withDefaults(defineProps<{ modelValue: AutomationConditions; lookup: Lookup; aliases?: readonly ProductAlias[]; aliasesFailed?: boolean; customFields?: readonly CustomField[]; meId?: string; measureFirstResponse?: boolean }>(), {
   aliases: () => [],
   aliasesFailed: false,
   customFields: () => [],
+  measureFirstResponse: true,
 });
 const emit = defineEmits<{ 'update:modelValue': [AutomationConditions] }>();
 const { t } = useI18n();
@@ -334,6 +337,14 @@ const customValueKind = (condition: CustomFieldCondition): 'options' | 'text' | 
             :options="slaClockOptions"
             @update:model-value="(clock) => replace(group, index, { ...condition, clock: clock as 'FIRST_RESPONSE' | 'RESOLUTION' })"
           />
+          <p
+            v-if="!measureFirstResponse && condition.clock === 'FIRST_RESPONSE'"
+            class="conditions__warn"
+            role="status"
+            data-part="first-response-not-measured"
+          >
+            {{ t('config.automations.editor.firstResponseNotMeasured') }}
+          </p>
           <UiSelect
             :model-value="condition.value"
             :label="t('config.automations.conditions.valueLabel')"

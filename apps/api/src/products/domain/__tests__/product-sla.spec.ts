@@ -31,6 +31,7 @@ describe('the SLA settings of a product (ADR-0058 §1, §2, §3, §6, §8)', () 
       expect(product().sla).toEqual({
         enabled: true,
         pauseOnHold: false,
+        measureFirstResponse: true,
         calendar: { timeZone: 'America/Santiago', weeklySchedule: DEFAULT_WEEK, holidays: [] },
         customerTargets: {
           URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 },
@@ -100,6 +101,7 @@ describe('the SLA settings of a product (ADR-0058 §1, §2, §3, §6, §8)', () 
       const next = settings({
         enabled: false,
         pauseOnHold: true,
+        measureFirstResponse: false,
         customerTargets: { ...DEFAULT_CUSTOMER_SLA_TARGETS, URGENT: { firstResponseMinutes: 30, resolutionMinutes: 240 } },
         levelTargets: [{ level: 3, targets: level3 }, { level: 2, targets: level2 }],
       });
@@ -113,6 +115,30 @@ describe('the SLA settings of a product (ADR-0058 §1, §2, §3, §6, §8)', () 
       const p = product();
       expectOk(p.configureSla(settings({ calendar: { ...p.sla.calendar, timeZone } }), ctx));
       expect(p.sla.calendar.timeZone).toBe(timeZone);
+    });
+
+    it('records a change of the first-response switch alone (ADR-0135 §1), keeping every first-response target as it was', () => {
+      const p = product();
+      const targets = p.sla.customerTargets;
+      expectOk(p.configureSla(settings({ measureFirstResponse: false }), ctx));
+      expect(p.sla.measureFirstResponse).toBe(false);
+      expect(p.sla.customerTargets).toEqual(targets);
+      expect(p.peekEvents().map((e) => [e.type, e.payload])).toEqual([['products.sla-configured', { productId: p.id }]]);
+    });
+
+    it('validates the first-response targets whatever the switch says (ADR-0135 §1)', () => {
+      const p = product();
+      const bad = { ...p.sla.customerTargets, HIGH: { firstResponseMinutes: 0, resolutionMinutes: 1080 } };
+      expectErr(p.configureSla(settings({ measureFirstResponse: false, customerTargets: bad }), ctx), InvalidSlaSettingsError);
+    });
+
+    it('reads a product stored without the switch as measuring the first response (ADR-0135 §1: no migration)', () => {
+      const snapshot = product().toSnapshot();
+      // A document of before ADR-0135 has no such field.
+      const storedSla = Object.fromEntries(Object.entries({ ...snapshot.sla }).filter(([key]) => key !== 'measureFirstResponse')) as unknown as ProductSlaSettings;
+      const stored = Product.fromSnapshot({ ...snapshot, sla: storedSla });
+      expect(stored.sla.measureFirstResponse).toBe(true);
+      expect(stored.toSnapshot().sla?.measureFirstResponse).toBe(true);
     });
 
     it('records nothing when the same settings are saved again', () => {

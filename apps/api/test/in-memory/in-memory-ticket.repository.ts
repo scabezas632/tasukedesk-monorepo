@@ -75,7 +75,7 @@ export class InMemoryTicketRepository implements TicketRepository, TicketSplitsR
 
   findIdsWithSlaRunningSince(productId: string, before: Date, limit: number, afterId?: string): Promise<readonly string[]> {
     const id = canonicalUuid(productId);
-    const runningBefore = (clock: { readonly state: string; readonly since: Date }): boolean => clock.state === 'RUNNING' && clock.since < before;
+    const runningBefore = (clock: { readonly state: string; readonly since: Date } | null): boolean => clock !== null && clock.state === 'RUNNING' && clock.since < before;
     const ids = [...this.rows.values()].filter((r) => r.productId === id && r.sla !== null && (runningBefore(r.sla.firstResponse) || runningBefore(r.sla.resolution))).map((r) => r.id);
     return Promise.resolve(ids.filter((rowId) => afterId === undefined || rowId > afterId).sort().slice(0, limit));
   }
@@ -83,6 +83,12 @@ export class InMemoryTicketRepository implements TicketRepository, TicketSplitsR
   findIdsWithSlaSwitchPending(productId: string, enabled: boolean, limit: number, afterId?: string): Promise<readonly string[]> {
     const id = canonicalUuid(productId);
     const ids = [...this.rows.values()].filter((r) => r.productId === id && r.sla !== null && r.sla.suspended === enabled).map((r) => r.id);
+    return Promise.resolve(ids.filter((rowId) => afterId === undefined || rowId > afterId).sort().slice(0, limit));
+  }
+
+  findIdsWithFirstResponseSwitchPending(productId: string, measured: boolean, limit: number, afterId?: string): Promise<readonly string[]> {
+    const id = canonicalUuid(productId);
+    const ids = [...this.rows.values()].filter((r) => r.productId === id && r.sla !== null && r.sla.firstResponse !== null && r.sla.firstResponseSuspended === measured).map((r) => r.id);
     return Promise.resolve(ids.filter((rowId) => afterId === undefined || rowId > afterId).sort().slice(0, limit));
   }
 

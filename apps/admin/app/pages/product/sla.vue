@@ -200,6 +200,7 @@ useHead({ title: () => t('config.sla.title') });
           :default-policy-id="policies.defaultPolicyId"
           :read-only="readOnly"
           :actions="policyActions"
+          :measure-first-response="sla.measureFirstResponse"
         />
         <UiState
           v-else-if="companies.status === 'error'"

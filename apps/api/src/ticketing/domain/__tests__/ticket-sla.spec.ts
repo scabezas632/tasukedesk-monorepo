@@ -29,6 +29,7 @@ const terms = (override: Partial<TicketSlaTerms> = {}): TicketSlaTerms => ({
   policyId: null,
   calendar,
   pauseOnHold: false,
+  measureFirstResponse: true,
   targets: {
     URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 },
     HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 },
@@ -90,6 +91,7 @@ describe('startSlaClocks (ADR-0058 §8: when the ticket enters a product with it
       resolution: { targetMinutes: 480, elapsedMinutes: 0, state: 'RUNNING', since: at('2026-10-15T09:00:00Z'), dueAt: at('2026-10-15T17:00:00Z'), breachedAt: null, metAt: null },
       noticesSent: [],
       suspended: false,
+      firstResponseSuspended: false,
     });
     expect(ticket.toSnapshot().sla).toEqual(ticket.slaClocks);
   });
@@ -140,7 +142,7 @@ describe('keepSlaClocks: pauses and stops by status CATEGORY (golden rule 5, ADR
     const target = { NEW, OPEN, WAITING_CUSTOMER: WAITING, ON_HOLD: HOLD, SOLVED, CLOSED }[category];
     if (category !== StatusCategory.NEW) move(ticket, target, category, '2026-10-15T10:00:00Z');
     keep(ticket, '2026-10-15T10:00:00Z', { pauseOnHold });
-    expect([ticket.slaClocks?.firstResponse.state, ticket.slaClocks?.resolution.state]).toEqual([state, state]);
+    expect([ticket.slaClocks?.firstResponse?.state, ticket.slaClocks?.resolution.state]).toEqual([state, state]);
     if (state !== 'RUNNING') expect(ticket.slaClocks?.resolution).toMatchObject({ elapsedMinutes: 60, dueAt: null });
   });
 
@@ -179,8 +181,8 @@ describe('keepSlaClocks: pauses and stops by status CATEGORY (golden rule 5, ADR
     expect(ticket.slaClocks?.resolution).toMatchObject({ state: 'PAUSED', elapsedMinutes: 41 });
     move(ticket, OPEN, StatusCategory.OPEN, '2026-10-15T12:00:00Z');
     keep(ticket, '2026-10-15T12:00:00Z', { targets: { ...terms().targets, NORMAL: { firstResponseMinutes: 5, resolutionMinutes: 1620 } } });
-    expect(ticket.slaClocks?.firstResponse.metAt).toEqual(at('2026-10-15T09:40:00Z'));
-    expect(ticket.slaClocks?.firstResponse.state).toBe(SlaClockState.STOPPED);
+    expect(ticket.slaClocks?.firstResponse?.metAt).toEqual(at('2026-10-15T09:40:00Z'));
+    expect(ticket.slaClocks?.firstResponse?.state).toBe(SlaClockState.STOPPED);
   });
 
   it('a priority change recalculates both targets with the targets in force now, from the start of the clocks; the elapsed time does not change (ADR-0059 §2)', () => {
@@ -451,5 +453,136 @@ describe('a product whose SLA is turned off (ADR-0058 §8)', () => {
     expect(ticket.followSlaSwitch(true)).toBe(true);
     expect(slaDueKeyOf(ticket.slaClocks)).toEqual(at('2026-10-15T10:00:00Z'));
     expect(opened().followSlaSwitch(false)).toBe(false); // no clocks: nothing to suspend
+  });
+});
+
+// ADR-0135 §2, §3: the product's first-response switch, read when the clocks start and followed by the clocks that run.
+describe('the first-response switch of the product (ADR-0135 §2, §3)', () => {
+  it('a ticket that enters a product that does not measure the first response gets only the resolution clock', () => {
+    const ticket = opened('URGENT');
+    expect(ticket.startSlaClocks(terms({ measureFirstResponse: false }), ctx())).toBe(true);
+    expect(ticket.slaClocks?.firstResponse).toBeNull();
+    expect(ticket.slaClocks?.firstResponseSuspended).toBe(false);
+    expect(ticket.slaClocks?.resolution).toMatchObject({ state: 'RUNNING', targetMinutes: 480 });
+    expect(slaDueKeyOf(ticket.slaClocks)).toEqual(at('2026-10-15T17:00:00Z')); // the resolution's: the first response would have been 10:00
+    expect(slaNoticeInstantOf(ticket.slaClocks, { clock: SlaClockName.FIRST_RESPONSE, kind: SlaNoticeKind.AT_RISK }, calendar)).toBeNull();
+  });
+
+  it('a ticket that enters a product that measures it gets both clocks, as before (ADR-0135 §6)', () => {
+    const ticket = opened('URGENT');
+    ticket.startSlaClocks(terms({ measureFirstResponse: true }), ctx());
+    expect(ticket.slaClocks?.firstResponse).toMatchObject({ state: 'RUNNING', targetMinutes: 60 });
+    expect(ticket.slaClocks?.firstResponseSuspended).toBe(false);
+  });
+
+  it('turning it off suspends the first-response clock, which keeps counting; turning it on lifts it, and a second call changes nothing', () => {
+    const ticket = opened('URGENT');
+    ticket.startSlaClocks(terms(), ctx());
+    expect(ticket.followFirstResponseSwitch(false)).toBe(true);
+    expect(ticket.slaClocks?.firstResponseSuspended).toBe(true);
+    expect(ticket.slaClocks?.firstResponse).toMatchObject({ state: 'RUNNING', targetMinutes: 60 }); // still counting
+    expect(slaDueKeyOf(ticket.slaClocks)).toEqual(at('2026-10-15T17:00:00Z')); // left out of the due key
+    expect(ticket.followFirstResponseSwitch(false)).toBe(false);
+    expect(ticket.followFirstResponseSwitch(true)).toBe(true);
+    expect(ticket.slaClocks?.firstResponseSuspended).toBe(false);
+    expect(slaDueKeyOf(ticket.slaClocks)).toEqual(at('2026-10-15T10:00:00Z'));
+    expect(ticket.followFirstResponseSwitch(true)).toBe(false);
+  });
+
+  it('changes nothing for a ticket with no first-response clock or with no clocks at all: a ticket created while it was off never gets one', () => {
+    const without = opened('URGENT');
+    without.startSlaClocks(terms({ measureFirstResponse: false }), ctx());
+    expect(without.followFirstResponseSwitch(true)).toBe(false);
+    expect(without.slaClocks?.firstResponse).toBeNull();
+    expect(opened().followFirstResponseSwitch(false)).toBe(false);
+  });
+
+  it('is independent of the suspension of the whole SLA: the clock is live only when neither applies', () => {
+    const ticket = opened('URGENT');
+    ticket.startSlaClocks(terms(), ctx());
+    ticket.followFirstResponseSwitch(false);
+    ticket.followSlaSwitch(false);
+    ticket.followSlaSwitch(true); // the whole SLA is back: the first response still is not measured
+    expect(slaDueKeyOf(ticket.slaClocks)).toEqual(at('2026-10-15T17:00:00Z'));
+    ticket.followFirstResponseSwitch(true);
+    ticket.followSlaSwitch(false); // and the whole SLA off hides both
+    expect(slaDueKeyOf(ticket.slaClocks)).toEqual(NO_SLA_DUE);
+  });
+});
+
+// ADR-0135 §4, §5: a ticket whose first-response clock is missing (`null`) or suspended on its own. Nothing builds one yet but a stored snapshot.
+describe('a ticket without a live first-response clock (ADR-0135)', () => {
+  const FIRST_AT_RISK = { clock: SlaClockName.FIRST_RESPONSE, kind: SlaNoticeKind.AT_RISK } as const;
+  const FIRST_BREACHED = { clock: SlaClockName.FIRST_RESPONSE, kind: SlaNoticeKind.BREACHED } as const;
+  const RESOLUTION_AT_RISK = { clock: SlaClockName.RESOLUTION, kind: SlaNoticeKind.AT_RISK } as const;
+  /** A ticket with both clocks (URGENT: 60 and 480 minutes) whose stored snapshot is then changed, as a ticket stored with the field would come back. */
+  function started(change: (sla: NonNullable<Ticket['slaClocks']>) => NonNullable<Ticket['slaClocks']>): Ticket {
+    const ticket = opened('URGENT');
+    ticket.startSlaClocks(terms(), ctx());
+    const snapshot = ticket.toSnapshot();
+    return Ticket.fromSnapshot({ ...snapshot, sla: change(snapshot.sla as NonNullable<typeof snapshot.sla>) });
+  }
+  const withoutClock = () => started((sla) => ({ ...sla, firstResponse: null }));
+  const suspendedClock = () => started((sla) => ({ ...sla, firstResponseSuspended: true }));
+
+  it('a missing clock leaves the due key, the breach instant and the notices to the resolution clock', () => {
+    const ticket = withoutClock();
+    expect(slaDueKeyOf(ticket.slaClocks)).toEqual(at('2026-10-15T17:00:00Z'));
+    expect(slaBreachAtOf(ticket.slaClocks)).toEqual(at('2026-10-15T17:00:00Z'));
+    expect(slaNoticeInstantOf(ticket.slaClocks, FIRST_AT_RISK, calendar)).toBeNull();
+    expect(slaNoticeInstantOf(ticket.slaClocks, FIRST_BREACHED, calendar)).toBeNull();
+    expect(slaNoticeInstantOf(ticket.slaClocks, RESOLUTION_AT_RISK, calendar)).toEqual(at('2026-10-15T15:00:00Z'));
+  });
+
+  it('a suspended clock is left out the same way, while the whole SLA stays on', () => {
+    const ticket = suspendedClock();
+    expect(slaDueKeyOf(ticket.slaClocks)).toEqual(at('2026-10-15T17:00:00Z'));
+    expect(slaBreachAtOf(ticket.slaClocks)).toEqual(at('2026-10-15T17:00:00Z'));
+    expect(slaNoticeInstantOf(ticket.slaClocks, FIRST_BREACHED, calendar)).toBeNull();
+    expect(slaNoticeInstantOf(ticket.slaClocks, RESOLUTION_AT_RISK, calendar)).toEqual(at('2026-10-15T15:00:00Z'));
+  });
+
+  it('a missing clock and a met resolution leave no due instant and no breach instant', () => {
+    const ticket = withoutClock();
+    move(ticket, SOLVED, StatusCategory.SOLVED, '2026-10-15T09:30:00Z');
+    keep(ticket, '2026-10-15T09:30:00Z');
+    expect(slaDueKeyOf(ticket.slaClocks)).toEqual(NO_SLA_DUE);
+    expect(slaBreachAtOf(ticket.slaClocks)).toBeNull();
+  });
+
+  it('keepSlaClocks, retargeting, rebasing and the first reply leave a missing clock missing, and still record firstResponseAt', () => {
+    const ticket = withoutClock();
+    keep(ticket, '2026-10-15T09:20:00Z');
+    ticket.recalculateSlaTargets(terms(), later('2026-10-15T09:25:00Z'));
+    ticket.retargetSlaForCompany(terms(), later('2026-10-15T09:26:00Z'));
+    expect(ticket.rescheduleSlaClocks(terms({ calendarHistory: [{ calendar, until: at('2026-10-15T09:40:00Z') }] }), later('2026-10-15T09:50:00Z'))).toBe(true); // the resolution moves
+    expect(ticket.slaClocks?.firstResponse).toBeNull();
+    expect(ticket.slaClocks?.resolution).toMatchObject({ state: 'RUNNING', elapsedMinutes: 50 });
+    expect(ticket.slaClocks?.noticesSent).toEqual([]);
+  });
+
+  it('a suspended clock keeps counting, like the whole-SLA suspension: a pause still pauses it and a resume restores its due instant', () => {
+    const ticket = suspendedClock();
+    keep(ticket, '2026-10-15T09:20:00Z');
+    expect(ticket.slaClocks?.firstResponse).toMatchObject({ state: 'RUNNING', dueAt: at('2026-10-15T10:00:00Z') });
+    move(ticket, WAITING, StatusCategory.WAITING_CUSTOMER, '2026-10-15T09:30:00Z');
+    keep(ticket, '2026-10-15T09:30:00Z');
+    expect(ticket.slaClocks?.firstResponse).toMatchObject({ state: 'PAUSED', elapsedMinutes: 30 });
+    expect(ticket.slaClocks?.firstResponseSuspended).toBe(true);
+  });
+
+  it('a notice already scheduled for the suspended clock is not sent when it runs, and one of the resolution clock still is', () => {
+    const ticket = suspendedClock();
+    expect(ticket.noteSlaNotice(FIRST_BREACHED, terms(), later('2026-10-15T10:30:00Z'))).toEqual({ outcome: 'NONE' });
+    expect(ticket.pullEvents().filter((event) => event.type === SLA_BREACHED)).toEqual([]);
+    expect(withoutClock().noteSlaNotice(FIRST_BREACHED, terms(), later('2026-10-15T10:30:00Z'))).toEqual({ outcome: 'NONE' });
+    expect(suspendedClock().noteSlaNotice(RESOLUTION_AT_RISK, terms(), later('2026-10-15T16:00:00Z'))).toEqual({ outcome: 'SENT' });
+  });
+
+  it('copies the snapshot with the suspension and a null clock', () => {
+    const ticket = withoutClock();
+    const copy = ticket.slaClocks;
+    expect(copy).toMatchObject({ firstResponse: null, firstResponseSuspended: false });
+    expect(ticket.toSnapshot().sla).toEqual(copy);
   });
 });

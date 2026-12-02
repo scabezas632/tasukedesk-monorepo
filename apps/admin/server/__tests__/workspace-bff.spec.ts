@@ -1115,6 +1115,7 @@ describe('the SLA of a product (ADR-0058, ADR-0059)', () => {
   const sla = {
     enabled: true,
     pauseOnHold: false,
+    measureFirstResponse: false,
     calendar: { timeZone: 'America/Santiago', weeklySchedule: { MONDAY: day, TUESDAY: day, WEDNESDAY: day, THURSDAY: day, FRIDAY: [{ start: '09:00', end: '24:00' }], SATURDAY: [], SUNDAY: [] }, holidays: ['2026-12-25'] },
     customerTargets: { URGENT: targets(60, 480), HIGH: targets(240, 1080), NORMAL: targets(480, 1620), LOW: targets(1080, 2700) },
     defaultLevelTargets: { URGENT: level(30, 240), HIGH: level(120, 540), NORMAL: level(240, 1080), LOW: level(540, 2160) },
@@ -1138,8 +1139,17 @@ describe('the SLA of a product (ADR-0058, ADR-0059)', () => {
     expect(call?.body).toEqual(sla);
   });
 
+  it('replaces it without the first-response switch too, which the API reads as on (ADR-0135 §1)', async () => {
+    api.stub('PUT', `/v1/products/${PRODUCT}/sla`, { status: 204 });
+    const withoutSwitch = Object.fromEntries(Object.entries(sla).filter(([key]) => key !== 'measureFirstResponse'));
+    const response = await mutate(jar, 'PUT', `/api/products/${PRODUCT}/sla`, withoutSwitch);
+    expect(response.status).toBe(204);
+    expect(callTo('PUT', `/v1/products/${PRODUCT}/sla`)?.body).toEqual(withoutSwitch);
+  });
+
   it.each([
     ['a field it does not know', { ...sla, extra: true }],
+    ['a first-response switch that is not a boolean', { ...sla, measureFirstResponse: 'no' }],
     ['a target that is not whole minutes', { ...sla, customerTargets: { ...sla.customerTargets, URGENT: targets(1.5, 480) } }],
     ['a target of zero minutes', { ...sla, defaultLevelTargets: { ...sla.defaultLevelTargets, LOW: level(0, 60) } }],
     ['a target longer than a year', { ...sla, customerTargets: { ...sla.customerTargets, LOW: targets(60, 525_601) } }],

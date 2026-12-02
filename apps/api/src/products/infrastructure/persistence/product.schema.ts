@@ -134,6 +134,7 @@ const SlaSchema = new Schema<SlaDoc>(
   {
     enabled: { type: Boolean, required: true },
     pauseOnHold: { type: Boolean, required: true },
+    measureFirstResponse: { type: Boolean, default: true }, // ADR-0135 §1: absent in documents stored before it, which read as on
     calendar: { type: Schema.Types.Mixed, required: true },
     customerTargets: { type: Schema.Types.Mixed, required: true },
     defaultLevelTargets: { type: Schema.Types.Mixed, required: true },

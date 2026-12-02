@@ -19,7 +19,8 @@ export interface SlaClockView {
 }
 
 export interface TicketSlaView {
-  readonly firstResponse: SlaClockView;
+  /** ADR-0135 §5: `null` when the ticket has no first-response clock or has it suspended: the badge shows the resolution alone. */
+  readonly firstResponse: SlaClockView | null;
   readonly resolution: SlaClockView;
 }
 
@@ -58,14 +59,16 @@ export class TicketSlaReadout {
   async viewerFor(productIds: Iterable<string>): Promise<TicketSlaViewer> {
     const at = this.clock.now();
     const calendars = new Map<string, ClockCalendar>();
+    const unmeasured = new Set<string>(); // ADR-0135 §5: products whose live terms do not measure the first response, whatever the ticket's own flag still says
     for (const productId of new Set(productIds)) {
       const found = await this.terms.termsOf(productId, null); // the calendar and the switch: every policy shares them (ADR-0060 §2)
       if (found.isSome() && found.unwrap().enabled) calendars.set(productId, clockCalendarOf(found.unwrap()));
+      if (found.isSome() && !found.unwrap().measureFirstResponse) unmeasured.add(productId);
     }
     return (productId, sla) => {
       const calendar = calendars.get(productId);
       if (sla === null || calendar === undefined) return undefined;
-      return { firstResponse: viewOf(sla.firstResponse, at, calendar), resolution: viewOf(sla.resolution, at, calendar) };
+      return { firstResponse: sla.firstResponse === null || sla.firstResponseSuspended || unmeasured.has(productId) ? null : viewOf(sla.firstResponse, at, calendar), resolution: viewOf(sla.resolution, at, calendar) };
     };
   }
 

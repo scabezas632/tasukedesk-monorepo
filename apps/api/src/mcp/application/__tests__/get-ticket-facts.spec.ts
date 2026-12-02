@@ -161,6 +161,15 @@ describe('GetTicketFacts', () => {
     expect(JSON.stringify(view)).not.toContain(CANARY);
   });
 
+  // ADR-0135 §5: a ticket without a live first-response clock has `firstResponse: null` in its SLA; the resolution is as before.
+  it('answers `firstResponse: null` for a ticket without a live first-response clock', async () => {
+    ticketResult = Ok({ ...agentView, sla: { firstResponse: null, resolution: clock('AT_RISK') } });
+
+    const view = expectOk(await query.execute({ actor: agent, client: CLIENT, number: 'BIL-7' }));
+
+    expect(view.sla).toEqual({ firstResponse: null, resolution: 'AT_RISK' });
+  });
+
   // ADR-0130 §5: a PENDING escalation may have a holder (assigned, not taken): the facts say so with the same assignee name and its PENDING state.
   it('answers the assignee of an escalation that is PENDING and assigned, with its state', async () => {
     escalationsResult = Ok([{ ...escalationRow, state: 'PENDING' }]);

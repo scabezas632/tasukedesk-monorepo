@@ -14,6 +14,7 @@ import { OutboxMapper } from '../../../../shared/infrastructure/persistence/outb
 import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import { BusinessCalendar } from '../../../../shared/kernel/business-calendar.js';
 import { Ticket } from '../../../domain/ticket.js';
 import { TicketNumber } from '../../../domain/ticket-number.js';
 import { TicketAlreadyExistsError } from '../../../domain/ticketing.errors.js';
@@ -440,6 +441,40 @@ describe('MongoTicketRepository', () => {
     expectOk(await repository.save(ticket));
     await tickets.collection.updateOne({ _id: toBinary(ticket.id) }, { $unset: { sla: '' } });
     expect((await repository.findById(ticket.id)).unwrap().slaClocks).toBeNull();
+  });
+
+  it('loads a ticket stored before ADR-0135, whose clocks have no suspension of the first response, with the first response counting', async () => {
+    await reset();
+    const ticket = aTicket('ext-before-0135');
+    ticket.startSlaClocks(
+      { policyId: null, calendar: BusinessCalendar.defaultIn('UTC').unwrap(), pauseOnHold: false, measureFirstResponse: true, targets: { URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 }, HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 }, NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 }, LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 } } },
+      system(),
+    );
+    expectOk(await repository.save(ticket));
+    await tickets.collection.updateOne({ _id: toBinary(ticket.id) }, { $unset: { 'sla.firstResponseSuspended': '' } });
+    const loaded = (await repository.findById(ticket.id)).unwrap().slaClocks;
+    expect(loaded?.firstResponseSuspended).toBe(false);
+    expect(loaded?.firstResponse).toEqual(ticket.slaClocks?.firstResponse);
+  });
+
+  // ADR-0135 §6: a ticket stored before it has no `sla.firstResponseSuspended`: it is NOT pending when the product measures the first response, is pending
+  // when it stops measuring it (never one with no first-response clock), and following the switch back on leaves its document as it was.
+  it('treats a ticket stored before ADR-0135 as counting its first response: pending only when the product stops measuring it, and nothing to change when it measures it', async () => {
+    await reset();
+    const terms = (measureFirstResponse: boolean) => ({ policyId: null, calendar: BusinessCalendar.defaultIn('UTC').unwrap(), pauseOnHold: false, measureFirstResponse, targets: { URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 }, HIGH: { firstResponseMinutes: 240, resolutionMinutes: 1080 }, NORMAL: { firstResponseMinutes: 480, resolutionMinutes: 1620 }, LOW: { firstResponseMinutes: 1080, resolutionMinutes: 2700 } } });
+    const counting = aTicket('ext-0135-counting');
+    counting.startSlaClocks(terms(true), system());
+    const noClock = aTicket('ext-0135-no-clock');
+    noClock.startSlaClocks(terms(false), system());
+    expectOk(await repository.save(counting));
+    expectOk(await repository.save(noClock));
+    for (const ticket of [counting, noClock]) await tickets.collection.updateOne({ _id: toBinary(ticket.id) }, { $unset: { 'sla.firstResponseSuspended': '' } });
+    expect(await repository.findIdsWithFirstResponseSwitchPending(PRODUCT, true, 10)).toEqual([]);
+    expect(await repository.findIdsWithFirstResponseSwitchPending(PRODUCT, false, 10)).toEqual([counting.id]);
+    const before = await tickets.collection.findOne({ _id: toBinary(counting.id) });
+    const loaded = (await repository.findById(counting.id)).unwrap();
+    expect(loaded.followFirstResponseSwitch(true)).toBe(false); // nothing to change, so the walk saves nothing and the document stays as it was
+    expect(await tickets.collection.findOne({ _id: toBinary(counting.id) })).toEqual(before);
   });
 
   it('loads a ticket stored before P18, with no instant of its last change of status, as changed when it was created', async () => {

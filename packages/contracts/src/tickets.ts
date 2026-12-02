@@ -483,8 +483,12 @@ export const ticketSlaClockSchema = z
   .meta({ id: 'TicketSlaClock' });
 export type TicketSlaClock = z.infer<typeof ticketSlaClockSchema>;
 
-/** ADR-0058 §4: the two customer clocks of a ticket, the first response and the resolution. A ticket without clocks, or of a product whose SLA is off now, has none. */
-export const ticketSlaSchema = z.object({ firstResponse: ticketSlaClockSchema, resolution: ticketSlaClockSchema }).meta({ id: 'TicketSla' });
+/**
+ * ADR-0058 §4: the two customer clocks of a ticket, the first response and the resolution. A ticket without clocks, or of a product whose SLA is off now, has
+ * none. ADR-0135 §5: `firstResponse` is `null` for a ticket that has no first-response clock (its product does not measure it) or has it suspended: the badge
+ * shows the resolution alone.
+ */
+export const ticketSlaSchema = z.object({ firstResponse: ticketSlaClockSchema.nullable(), resolution: ticketSlaClockSchema }).meta({ id: 'TicketSla' });
 export type TicketSla = z.infer<typeof ticketSlaSchema>;
 
 /**

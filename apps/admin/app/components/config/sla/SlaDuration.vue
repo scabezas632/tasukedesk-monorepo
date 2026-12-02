@@ -6,7 +6,7 @@ import type { DurationInput } from '../../../utils/sla';
  * One SLA target in business time: whole hours and minutes. `name` is the full name of the target («Primera respuesta, Urgente»), which each field carries so it can be
  * told apart from the other targets of the grid; `title` is what is seen above the fields. An error is a sentence tied to both fields.
  */
-const props = defineProps<{ name: string; title: string; modelValue: DurationInput; error?: string | undefined }>();
+const props = defineProps<{ name: string; title: string; modelValue: DurationInput; error?: string | undefined; disabled?: boolean }>();
 const emit = defineEmits<{ 'update:modelValue': [value: DurationInput] }>();
 const { t } = useI18n();
 const id = useId();
@@ -34,6 +34,7 @@ const change = (part: 'hours' | 'minutes', event: Event): void => emit('update:m
           min="0"
           step="1"
           :value="modelValue.hours"
+          :disabled="disabled || undefined"
           :aria-label="t('config.sla.targets.hoursOf', { target: name })"
           :aria-invalid="error ? 'true' : undefined"
           :aria-describedby="error ? errorId : undefined"
@@ -50,6 +51,7 @@ const change = (part: 'hours' | 'minutes', event: Event): void => emit('update:m
           max="59"
           step="1"
           :value="modelValue.minutes"
+          :disabled="disabled || undefined"
           :aria-label="t('config.sla.targets.minutesOf', { target: name })"
           :aria-invalid="error ? 'true' : undefined"
           :aria-describedby="error ? errorId : undefined"

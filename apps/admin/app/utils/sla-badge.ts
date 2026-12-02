@@ -44,22 +44,23 @@ function badgeOf<C extends string>(clock: C, value: SlaClockLike, now: number): 
 const dueFirst = (a: SlaBadge<string>, b: SlaBadge<string>): boolean => (a.at === undefined || b.at === undefined ? false : Date.parse(a.at) < Date.parse(b.at));
 
 /**
- * The badge of an SLA, or `undefined` when there is nothing to show. `withMet` (the detail) shows a met target when no clock runs; a row never does. `order` lists the clocks
+ * The badge of an SLA, or `undefined` when there is nothing to show. A clock that is `null` (a ticket without a live first-response clock, ADR-0135 §4) is left out. `withMet` (the detail) shows a met target when no clock runs; a row never does. `order` lists the clocks
  * from the first target to the last (the order of the object by default): among equals the earlier one leads, and of two met targets the last one is shown.
  */
-export function slaBadge<C extends string>(clocks: Readonly<Record<C, SlaClockLike>> | undefined, now: number, options: { withMet?: boolean; order?: readonly C[] } = {}): SlaBadge<C> | undefined {
+export function slaBadge<C extends string>(clocks: Readonly<Record<C, SlaClockLike | null>> | undefined, now: number, options: { withMet?: boolean; order?: readonly C[] } = {}): SlaBadge<C> | undefined {
   if (clocks === undefined) return undefined;
   const order = options.order ?? (Object.keys(clocks) as C[]);
   let best: SlaBadge<C> | undefined;
   for (const name of order) {
-    const badge = badgeOf(name, clocks[name], now);
+    const value = clocks[name];
+    const badge = value === null ? undefined : badgeOf(name, value, now);
     if (badge === undefined) continue;
     if (best === undefined || RANK[badge.tone] > RANK[best.tone] || (RANK[badge.tone] === RANK[best.tone] && dueFirst(badge, best))) best = badge;
   }
   if (best !== undefined || options.withMet !== true) return best;
-  const metClock = [...order].reverse().find((name) => clocks[name].standing === 'MET');
+  const metClock = [...order].reverse().find((name) => clocks[name]?.standing === 'MET');
   if (metClock === undefined) return undefined;
-  const metAt = clocks[metClock].metAt;
+  const metAt = clocks[metClock]?.metAt;
   return metAt == null ? { tone: 'met', clock: metClock } : { tone: 'met', clock: metClock, at: metAt };
 }
 

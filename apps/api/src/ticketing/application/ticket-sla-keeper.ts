@@ -16,6 +16,7 @@ import type { SlaNoticeTasks } from './sla-notice-tasks.js';
  * - `keep`: anything the clocks follow may have changed (the status category, a discard or restore, a delivered reply, the pause of a marked reply): they
  *   are brought in line at `ctx.now`, each with the target it started with (ADR-0059 §2). The SLA of a product turned off later does not stop the clocks its tickets have:
  *   they are suspended (`followSlaSwitch`: no badge, notice, due key or breach, §8) until it is on again; the recompute walk does the same for the tickets nobody touches.
+ *   The same goes for the first-response clock of a product that stops measuring it (`followFirstResponseSwitch`, ADR-0135 §3).
  *
  * Each of them then brings the at-risk and breach tasks of the ticket in line with its clocks (ADR-0058 §5, `SlaNoticeTasks`), in the same unit of work.
  */
@@ -42,7 +43,7 @@ export class TicketSlaKeeper {
     const terms = await this.termsFor(ticket);
     if (terms === undefined) return;
     const before = ticket.slaClocks;
-    ticket.followSlaSwitch(terms.enabled);
+    this.follow(ticket, terms);
     ticket.recalculateSlaTargets(terms, ctx);
     await this.notices.follow(ticket.id, before, ticket.slaClocks, clockCalendarOf(terms));
   }
@@ -55,7 +56,7 @@ export class TicketSlaKeeper {
     const terms = await this.termsFor(ticket);
     if (terms === undefined) return;
     const before = ticket.slaClocks;
-    ticket.followSlaSwitch(terms.enabled);
+    this.follow(ticket, terms);
     ticket.retargetSlaForCompany(terms, ctx);
     await this.notices.follow(ticket.id, before, ticket.slaClocks, clockCalendarOf(terms));
   }
@@ -64,9 +65,15 @@ export class TicketSlaKeeper {
     const terms = await this.termsFor(ticket);
     if (terms === undefined) return;
     const before = ticket.slaClocks;
-    ticket.followSlaSwitch(terms.enabled);
+    this.follow(ticket, terms);
     ticket.keepSlaClocks(terms, ctx);
     await this.notices.follow(ticket.id, before, ticket.slaClocks, clockCalendarOf(terms));
+  }
+
+  /** The clocks follow both switches of the product: the whole SLA (ADR-0058 §8) and the first response (ADR-0135 §3). */
+  private follow(ticket: Ticket, terms: ProductSlaTerms): void {
+    ticket.followSlaSwitch(terms.enabled);
+    ticket.followFirstResponseSwitch(terms.measureFirstResponse);
   }
 
   /**

@@ -36,6 +36,7 @@ import {
   replyRequestSchema,
 } from '../index.js';
 import { MAX_MARKDOWN_MESSAGE_BODY } from '../message-markdown.js';
+import { ticketSlaSchema } from '../tickets.js';
 import { triageTicketViewSchema } from '../triage.js';
 
 const ID = '00000000-0000-7000-8000-0000000000a1';
@@ -1171,5 +1172,19 @@ describe('attachments (ADR-0049)', () => {
     expect(customerTicketViewSchema.shape.messages.element.parse({ ...message, attachments: [{ ...file, url: 'https://x' }] }).attachments).toEqual([file]);
     expect(customerTicketViewSchema.shape.messages.element.safeParse(message).success).toBe(true); // optional for the clients built before files
     expect(agentTicketViewSchema.shape.messages.element.safeParse({ ...message, author: { type: 'AGENT', id: FILE }, visibility: 'INTERNAL', reply: null }).success).toBe(false);
+  });
+});
+
+describe('ticketSlaSchema (ADR-0135 §5)', () => {
+  const clock = { state: 'RUNNING', standing: 'ON_TIME', dueAt: '2026-12-02T10:00:00.000Z', breachedAt: null, metAt: null };
+
+  it('takes a ticket with both clocks as before', () => {
+    expect(ticketSlaSchema.safeParse({ firstResponse: clock, resolution: clock }).success).toBe(true);
+  });
+
+  it('takes `firstResponse: null` for a ticket without a live first-response clock, and still needs the resolution', () => {
+    expect(ticketSlaSchema.safeParse({ firstResponse: null, resolution: clock }).success).toBe(true);
+    expect(ticketSlaSchema.safeParse({ firstResponse: clock, resolution: null }).success).toBe(false);
+    expect(ticketSlaSchema.safeParse({ resolution: clock }).success).toBe(false);
   });
 });

@@ -420,3 +420,39 @@ describe('the alias condition of an automation rule when the aliases fail to loa
     expect(update).toHaveBeenCalledWith('rule-1', expect.objectContaining({ conditions: { all: [{ field: 'ALIAS', operator: 'IS', value: alias }], any: [] } }), 1);
   });
 });
+
+// ADR-0135 §4: the rule editor reads the product's SLA to warn about a first-response condition; saving is never blocked by it.
+describe('the first-response SLA condition when the product SLA does not measure it', () => {
+  const draft = (clock: 'FIRST_RESPONSE' | 'RESOLUTION'): RuleDraft => ({
+    ...emptyRuleDraft(),
+    name: 'Nueva',
+    conditions: { all: [{ field: 'SLA', operator: 'IS', clock, value: 'BREACHED' }], any: [] },
+  });
+  const stubSla = (measureFirstResponse: boolean | 'down') =>
+    vi.stubGlobal('useApi', () => vi.fn((path: string) => (path.endsWith('/sla') ? (measureFirstResponse === 'down' ? Promise.reject(new Error('down')) : Promise.resolve({ measureFirstResponse })) : Promise.resolve({ items: [] }))));
+
+  it('warns once the product SLA is read, and still saves the rule', async () => {
+    stubSla(false);
+    const { wrapper, create } = mountEditor(draft('FIRST_RESPONSE'));
+    await flushPromises();
+    expect(wrapper.get('[data-part="first-response-not-measured"]').text()).toBe(es.config.automations.editor.firstResponseNotMeasured);
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('says nothing when the product measures it, when the read fails, or for the resolution clock', async () => {
+    stubSla(true);
+    const measured = mountEditor(draft('FIRST_RESPONSE'));
+    await flushPromises();
+    expect(measured.wrapper.find('[data-part="first-response-not-measured"]').exists()).toBe(false);
+    stubSla('down');
+    const failed = mountEditor(draft('FIRST_RESPONSE'));
+    await flushPromises();
+    expect(failed.wrapper.find('[data-part="first-response-not-measured"]').exists()).toBe(false);
+    stubSla(false);
+    const resolution = mountEditor(draft('RESOLUTION'));
+    await flushPromises();
+    expect(resolution.wrapper.find('[data-part="first-response-not-measured"]').exists()).toBe(false);
+  });
+});

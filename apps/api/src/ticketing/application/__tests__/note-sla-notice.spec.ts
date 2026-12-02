@@ -6,6 +6,7 @@ import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-t
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectOk } from '../../../../test/support/result.js';
 import { startClocksOf } from '../../../../test/support/sla-clocks.js';
+import { leaveFirstResponseClock } from '../../../../test/fakes/first-response-clock.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
@@ -88,6 +89,27 @@ describe('NoteSlaNotice (ADR-0058 §5)', () => {
     expect(await note.execute({ tenantId: TEST_TENANT_ID, ticketId, notice: FIRST_AT_RISK })).toEqual({ outcome: 'NONE' });
     expect(await note.execute({ tenantId: TEST_TENANT_ID, ticketId: '00000000-0000-7000-8000-00000000dead', notice: FIRST_AT_RISK })).toEqual({ outcome: 'NONE' });
     expect(tickets.outbox).toEqual([]);
+  });
+
+  it.each(['NONE', 'SUSPENDED'] as const)('sends nothing for a first-response notice already scheduled when the clock is %s, and keeps the resolution notices (ADR-0135 §4)', async (state) => {
+    await leaveFirstResponseClock(tickets, ticketId, state);
+    tickets.outbox.length = 0;
+    clock.advance({ minutes: 600 }); // past the target of the first response and in the last quarter of the resolution (NORMAL: 1620 min)
+    expect(await note.execute({ tenantId: TEST_TENANT_ID, ticketId, notice: FIRST_AT_RISK })).toEqual({ outcome: 'NONE' });
+    expect(await note.execute({ tenantId: TEST_TENANT_ID, ticketId, notice: { clock: 'FIRST_RESPONSE', kind: 'BREACHED' } })).toEqual({ outcome: 'NONE' });
+    expect(tickets.outbox).toEqual([]);
+    clock.advance({ minutes: 1100 });
+    expect(await note.execute({ tenantId: TEST_TENANT_ID, ticketId, notice: { clock: 'RESOLUTION', kind: 'BREACHED' } })).toEqual({ outcome: 'SENT' });
+  });
+
+  it('sends nothing for a first-response notice while the product now says it does not measure it, before the walk suspends the ticket clock, and keeps the resolution notices (ADR-0135 §4)', async () => {
+    terms.configure(PRODUCT, slaOn({ measureFirstResponse: false }));
+    clock.advance({ minutes: 600 });
+    expect(await note.execute({ tenantId: TEST_TENANT_ID, ticketId, notice: FIRST_AT_RISK })).toEqual({ outcome: 'NONE' });
+    expect(await note.execute({ tenantId: TEST_TENANT_ID, ticketId, notice: { clock: 'FIRST_RESPONSE', kind: 'BREACHED' } })).toEqual({ outcome: 'NONE' });
+    expect(tickets.outbox).toEqual([]);
+    clock.advance({ minutes: 1100 });
+    expect(await note.execute({ tenantId: TEST_TENANT_ID, ticketId, notice: { clock: 'RESOLUTION', kind: 'BREACHED' } })).toEqual({ outcome: 'SENT' });
   });
 
   it('sends nothing while the product has its SLA off: there is no badge either (ADR-0058 §8)', async () => {

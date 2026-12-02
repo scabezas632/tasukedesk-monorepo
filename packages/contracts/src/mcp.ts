@@ -197,7 +197,7 @@ const ticketFactsSchema = z.object({
   priority: z.enum(PRIORITIES),
   topic: z.string().nullable(),
   assignee: z.string().nullable(),
-  sla: z.object({ firstResponse: standing, resolution: standing }).nullable(),
+  sla: z.object({ firstResponse: standing.nullable(), resolution: standing }).nullable(), // ADR-0135 §5: `firstResponse` is `null` without a live first-response clock
   url: z.string().nullable(),
 });
 

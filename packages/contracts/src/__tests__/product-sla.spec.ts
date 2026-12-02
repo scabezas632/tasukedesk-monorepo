@@ -17,6 +17,7 @@ const levelTargets = {
 const request = {
   enabled: true,
   pauseOnHold: false,
+  measureFirstResponse: true,
   calendar: { timeZone: 'America/Santiago', weeklySchedule: { MONDAY: NINE_TO_SIX, FRIDAY: NINE_TO_SIX }, holidays: ['2026-12-25'] },
   customerTargets,
   defaultLevelTargets: levelTargets,
@@ -27,6 +28,14 @@ const withTarget = (minutes: unknown) => ({ ...request, customerTargets: { ...cu
 describe('updateProductSlaRequestSchema (PUT /v1/products/:productId/sla, ADR-0058)', () => {
   it('takes the whole SLA, a weekday left out being closed', () => {
     expect(updateProductSlaRequestSchema.parse(request)).toEqual(request);
+  });
+
+  it('takes the first-response switch as optional and reads a request without it as on (ADR-0135 §1)', () => {
+    const without: Partial<typeof request> = { ...request };
+    delete without.measureFirstResponse;
+    expect(updateProductSlaRequestSchema.parse(without).measureFirstResponse).toBe(true);
+    expect(updateProductSlaRequestSchema.parse({ ...request, measureFirstResponse: false }).measureFirstResponse).toBe(false);
+    expect(updateProductSlaRequestSchema.safeParse({ ...request, measureFirstResponse: 'no' }).success).toBe(false);
   });
 
   it.each([
@@ -54,6 +63,15 @@ describe('productSlaSchema (GET /v1/products/:productId/sla)', () => {
     const sla = { ...request, calendar: { ...request.calendar, weeklySchedule: week } };
     expect(productSlaSchema.parse({ ...sla, internal: 'x' })).toEqual(sla);
     expect(productSlaSchema.safeParse(request).success).toBe(false); // a weekday is missing
+  });
+
+  it('always answers the first-response switch (ADR-0135 §1)', () => {
+    const week = { MONDAY: NINE_TO_SIX, TUESDAY: [], WEDNESDAY: [], THURSDAY: [], FRIDAY: NINE_TO_SIX, SATURDAY: [], SUNDAY: [] };
+    const sla = { ...request, measureFirstResponse: false, calendar: { ...request.calendar, weeklySchedule: week } };
+    expect(productSlaSchema.parse(sla).measureFirstResponse).toBe(false);
+    const without: Partial<typeof sla> = { ...sla };
+    delete without.measureFirstResponse;
+    expect(productSlaSchema.safeParse(without).success).toBe(false);
   });
 });
 

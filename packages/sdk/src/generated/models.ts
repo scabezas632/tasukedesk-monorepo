@@ -1143,7 +1143,7 @@ export interface TicketSlaClock {
 }
 
 export interface TicketSlaDetail {
-  firstResponse: TicketSlaClock;
+  firstResponse: TicketSlaClock | null;
   policyDeleted?: boolean;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   policyId?: string;
@@ -6025,6 +6025,7 @@ export interface ProductSla {
   enabled: boolean;
   /** @maxItems 20 */
   levelTargets: ProductSlaLevelTargetsItem[];
+  measureFirstResponse: boolean;
   pauseOnHold: boolean;
 }
 
@@ -8277,7 +8278,7 @@ export const TicketListItemPriority = {
 } as const;
 
 export interface TicketSla {
-  firstResponse: TicketSlaClock;
+  firstResponse: TicketSlaClock | null;
   resolution: TicketSlaClock;
 }
 
@@ -9588,6 +9589,7 @@ export interface UpdateProductSlaRequest {
   enabled: boolean;
   /** @maxItems 20 */
   levelTargets: UpdateProductSlaRequestLevelTargetsItem[];
+  measureFirstResponse?: boolean;
   pauseOnHold: boolean;
 }
 

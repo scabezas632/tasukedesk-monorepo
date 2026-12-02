@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import type { AutomationAction } from '@tasuke/sdk';
 import type { AutomationRuleActions } from '../../composables/useAutomationRules';
 import { useProductAliases } from '../../composables/useProductAliases';
+import { useProductSla } from '../../composables/useProductSla';
 import { useTicketFieldCatalog } from '../../composables/useTicketFieldCatalog';
 import {
   AUTOMATION_EVENTS,
@@ -42,6 +43,8 @@ const { aliases, status: aliasesStatus } = useProductAliases(computed(() => prop
 // ADR-0118 §13: the product's custom fields, for the conditions and the placeholders of the templates; none while (or if) the catalog cannot be read.
 const fieldCatalog = useTicketFieldCatalog(computed(() => props.productId));
 const customFields = computed(() => fieldCatalog.value?.fields ?? []);
+// ADR-0135 §4: whether the product's SLA measures the first response, for the warning on a condition about its clock; measured while (or if) it cannot be read.
+const measureFirstResponse = useProductSla(computed(() => props.productId));
 
 const cloneDraft = (draft: RuleDraft): RuleDraft => JSON.parse(JSON.stringify(draft)) as RuleDraft;
 const form = ref<RuleDraft>(cloneDraft(props.draft));
@@ -258,6 +261,7 @@ async function submit(): Promise<void> {
       :aliases-failed="aliasesStatus === 'error'"
       :custom-fields="customFields"
       :me-id="meId"
+      :measure-first-response="measureFirstResponse"
     />
 
     <div class="rule-editor__actions-block">

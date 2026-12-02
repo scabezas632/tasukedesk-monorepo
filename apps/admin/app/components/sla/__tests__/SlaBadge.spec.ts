@@ -35,6 +35,14 @@ describe('the SLA badge', () => {
     expect(root.get('.sr-only').text()).toBe('Primera respuesta:');
   });
 
+  // ADR-0135 §4: a ticket without a live first-response clock shows the resolution clock alone.
+  it('reads the resolution alone when the first-response clock is null', () => {
+    const wrapper = badge({ firstResponse: null, resolution: clock({ dueAt: at(135) }) });
+    expect(wrapper.get('[data-part="sla-text"]').text()).toBe('Vence en 2 h 15 min');
+    expect(wrapper.get('.sr-only').text()).toBe('Resolución:');
+    expect(badge({ firstResponse: null, resolution: clock(met) }).find('[data-part="sla-badge"]').exists()).toBe(false);
+  });
+
   it('words a clock at risk, a breached one and a paused one, never by color alone', () => {
     expect(badge(sla({ standing: 'AT_RISK', dueAt: at(40) })).get('[data-part="sla-text"]').text()).toBe('En riesgo · vence en 40 min');
     const breached = badge(sla({ standing: 'BREACHED', dueAt: at(-75), breachedAt: at(-75) }));

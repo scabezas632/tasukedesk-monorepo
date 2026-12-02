@@ -289,7 +289,7 @@ export class SearchTicketFacts {
       priority: item.priority,
       topicName: facts.topicName,
       assigneeName: facts.assigneeName,
-      sla: item.sla === undefined ? null : { firstResponse: item.sla.firstResponse.standing, resolution: item.sla.resolution.standing },
+      sla: item.sla === undefined ? null : { firstResponse: item.sla.firstResponse?.standing ?? null, resolution: item.sla.resolution.standing },
     };
   }
 }

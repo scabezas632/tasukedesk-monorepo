@@ -149,6 +149,20 @@ describe('MongoProductRepository', () => {
     expect((await repository.findById(product.id)).unwrap().satisfactionSurvey).toMatchObject({ excludedCompanyIds: [], excludedTopicIds: [] });
   });
 
+  it('reads a product document stored before ADR-0135, without the first-response switch, as measuring it, and stores it once changed, without a migration', async () => {
+    await reset();
+    const product = aProduct('IBU');
+    expectOk(await repository.save(product));
+    await products.collection.updateOne({}, { $unset: { 'sla.measureFirstResponse': '' } });
+    expect(Object.keys((await products.collection.findOne({}))?.['sla'] ?? {})).not.toContain('measureFirstResponse');
+    const reloaded = (await repository.findById(product.id)).unwrap();
+    expect(reloaded.sla.measureFirstResponse).toBe(true);
+    expectOk(reloaded.configureSla({ ...reloaded.sla, measureFirstResponse: false }, system()));
+    expectOk(await repository.save(reloaded));
+    expect((await products.collection.findOne({}))?.['sla']?.['measureFirstResponse']).toBe(false);
+    expect((await repository.findById(product.id)).unwrap().sla.measureFirstResponse).toBe(false);
+  });
+
   it('reads a product document stored before ADR-0107, without a widget appearance, as inheriting everything, without a migration', async () => {
     await reset();
     const product = aProduct('IBU');
