@@ -4294,7 +4294,8 @@
                     "claude",
                     "chatgpt",
                     "cursor",
-                    "gemini"
+                    "gemini",
+                    "mcp-remote"
                   ],
                   "type": "string"
                 },
@@ -4316,7 +4317,7 @@
               ],
               "type": "object"
             },
-            "maxItems": 5,
+            "maxItems": 6,
             "type": "array"
           }
         },
@@ -8985,7 +8986,8 @@
               "claude",
               "chatgpt",
               "cursor",
-              "gemini"
+              "gemini",
+              "mcp-remote"
             ],
             "type": "string"
           },
@@ -9031,7 +9033,8 @@
                     "claude",
                     "chatgpt",
                     "cursor",
-                    "gemini"
+                    "gemini",
+                    "mcp-remote"
                   ],
                   "type": "string"
                 },
@@ -9078,6 +9081,16 @@
         "properties": {
           "agentName": {
             "nullable": true,
+            "type": "string"
+          },
+          "client": {
+            "enum": [
+              "claude",
+              "chatgpt",
+              "cursor",
+              "gemini",
+              "mcp-remote"
+            ],
             "type": "string"
           },
           "clientName": {
@@ -9982,7 +9995,8 @@
               "claude",
               "chatgpt",
               "cursor",
-              "gemini"
+              "gemini",
+              "mcp-remote"
             ],
             "type": "string"
           },
