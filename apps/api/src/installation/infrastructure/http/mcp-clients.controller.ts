@@ -54,5 +54,11 @@ const mcpClientsOf = (view: McpClientsView): McpClients => ({
     ticketData: entry.ticketData,
   })),
   updatedAt: view.updatedAt === null ? null : view.updatedAt.toISOString(),
-  catalog: view.catalog.map((standing) => ({ client: standing.client, enabled: standing.enabled, available: standing.available, unavailableReason: standing.unavailableReason })),
+  catalog: view.catalog.map((standing) => ({
+    client: standing.client,
+    enabled: standing.enabled,
+    available: standing.available,
+    unavailableReason: standing.unavailableReason,
+    ...(standing.preRegisteredClientId === undefined ? {} : { preRegisteredClientId: standing.preRegisteredClientId }),
+  })),
 });

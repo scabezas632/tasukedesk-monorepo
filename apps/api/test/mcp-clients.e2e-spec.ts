@@ -36,9 +36,12 @@ const CLAUDE_OFF = { client: 'claude', enabled: false, available: true, unavaila
 /** ADR-0132 §1: ChatGPT, Cursor and Gemini need nothing of the installation either (ADR-0037): always available, off until the administrator enables them. */
 const OTHER_OAUTH_OFF = [
   { client: 'chatgpt', enabled: false, available: true, unavailableReason: null },
-  { client: 'cursor', enabled: false, available: true, unavailableReason: null },
-  { client: 'gemini', enabled: false, available: true, unavailableReason: null },
+  { client: 'cursor', enabled: false, available: true, unavailableReason: null, preRegisteredClientId: 'tasuke-cursor' },
+  { client: 'gemini', enabled: false, available: true, unavailableReason: null, preRegisteredClientId: 'tasuke-gemini-cli' },
 ] as const;
+/** ADR-0132 §3: only the clients configured by hand carry a public client id in the catalog; ChatGPT (CIMD) and the others carry none. */
+const PRE_REGISTERED = { chatgpt: undefined, cursor: 'tasuke-cursor', gemini: 'tasuke-gemini-cli' } as const;
+const standingOf = (client: keyof typeof PRE_REGISTERED, enabled: boolean) => ({ client, enabled, available: true, unavailableReason: null, ...(PRE_REGISTERED[client] === undefined ? {} : { preRegisteredClientId: PRE_REGISTERED[client] }) });
 /** ADR-0104 §7: the four content permissions of an enabled client, off unless given. */
 const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false } as const;
 const SIGNING_SECRET = '0123456789abcdef0123456789abcdef';
@@ -121,14 +124,14 @@ describe('the MCP clients of the organization: /v1/mcp-clients', () => {
 
   it.each(['chatgpt', 'cursor', 'gemini'] as const)('ADR-0132 §1: %s is off by default, and the administrator enables it without Slack, with its four content permissions off, audited in the outbox; a product administrator cannot', async (client) => {
     const before = mcpClientsSchema.parse((await http.get('/v1/mcp-clients').set(admin).expect(200)).body);
-    expect(before.catalog.find((standing) => standing.client === client)).toEqual({ client, enabled: false, available: true, unavailableReason: null });
+    expect(before.catalog.find((standing) => standing.client === client)).toEqual(standingOf(client, false));
 
     await http.put('/v1/mcp-clients').set(productAdmin).send({ clients: [{ client }] }).expect(403);
     const res = await http.put('/v1/mcp-clients').set(admin).send({ clients: [{ client }] }).expect(200);
 
     const view = mcpClientsSchema.parse(res.body);
     expect(view.clients).toEqual([{ client, ...OFF }]);
-    expect(view.catalog.find((standing) => standing.client === client)).toEqual({ client, enabled: true, available: true, unavailableReason: null });
+    expect(view.catalog.find((standing) => standing.client === client)).toEqual(standingOf(client, true));
     expect(view.catalog.find((standing) => standing.client === 'slackbot')).toEqual(slackbot(false, false));
     const events = await connection().collection('outbox').find({ type: 'installation.mcp-clients-configured' }).toArray();
     expect(events.map((event) => event['payload'] as unknown)).toEqual([{ clients: [{ client, ...OFF }] }]);

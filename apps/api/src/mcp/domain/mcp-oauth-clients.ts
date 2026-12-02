@@ -1,3 +1,4 @@
+import { MCP_PRE_REGISTERED_CLIENT_IDS } from '@tasuke/contracts';
 import type { McpOAuthClientId } from '@tasuke/contracts';
 
 /** ADR-0132 §1: the `mcpClients` entries that authorize through OAuth (every one but Slackbot), derived from the contracts' list; the grants, the events and the gate use this type. */
@@ -34,11 +35,12 @@ export const ANTIGRAVITY_CLIENT_ID = 'https://antigravity.google/oauth/client-me
 export const CURSOR_CIMD_CLIENT_ID = 'https://cursor.com/oauth/mcp-client.json';
 /**
  * Cursor's pre-registered public client id (ADR-0132 §3): the same in every installation, no secret, loopback redirects only. The agent copies it from the
- * panel into Cursor's `mcp.json` (`auth.CLIENT_ID`). Pinned to the ADR by a spec: it is a public contract with the agents' configuration files.
+ * panel into Cursor's `mcp.json` (`auth.CLIENT_ID`). Defined once in `@tasuke/contracts` (the catalog hands it to the panel) and pinned to the ADR by a spec:
+ * it is a public contract with the agents' configuration files.
  */
-export const CURSOR_CLIENT_ID = 'tasuke-cursor';
+export const CURSOR_CLIENT_ID = MCP_PRE_REGISTERED_CLIENT_IDS.cursor;
 /** Gemini CLI's pre-registered public client id (ADR-0132 §3), copied from the panel into its settings (`oauth.clientId`); same rules as `CURSOR_CLIENT_ID`. */
-export const GEMINI_CLI_CLIENT_ID = 'tasuke-gemini-cli';
+export const GEMINI_CLI_CLIENT_ID = MCP_PRE_REGISTERED_CLIENT_IDS.gemini;
 
 /**
  * One entry of the closed list (ADR-0103 §5, ADR-0132 §3): the client id, the name the consent shows, the exact redirect URIs and, only where the client runs on

@@ -24,9 +24,12 @@ const CLAUDE_OFF = { client: 'claude', enabled: false, available: true, unavaila
 /** ADR-0132 §1: ChatGPT, Cursor and Gemini need nothing of the installation either (ADR-0037), and are off by default. */
 const OTHER_OAUTH_OFF = [
   { client: 'chatgpt', enabled: false, available: true, unavailableReason: null },
-  { client: 'cursor', enabled: false, available: true, unavailableReason: null },
-  { client: 'gemini', enabled: false, available: true, unavailableReason: null },
+  { client: 'cursor', enabled: false, available: true, unavailableReason: null, preRegisteredClientId: 'tasuke-cursor' },
+  { client: 'gemini', enabled: false, available: true, unavailableReason: null, preRegisteredClientId: 'tasuke-gemini-cli' },
 ] as const;
+/** ADR-0132 §3: only the clients configured by hand carry a public client id in the catalog; ChatGPT (CIMD) and the others carry none. */
+const PRE_REGISTERED = { chatgpt: undefined, cursor: 'tasuke-cursor', gemini: 'tasuke-gemini-cli' } as const;
+const standingOf = (client: keyof typeof PRE_REGISTERED, enabled: boolean) => ({ client, enabled, available: true, unavailableReason: null, ...(PRE_REGISTERED[client] === undefined ? {} : { preRegisteredClientId: PRE_REGISTERED[client] }) });
 const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] };
 const productAdmin: ActorRef = { ...admin, agentId: '00000000-0000-7000-8000-00000000ad02', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] };
 const agent: ActorRef = { ...admin, agentId: '00000000-0000-7000-8000-00000000ad03', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }] };
@@ -61,10 +64,10 @@ describe('the MCP clients setting', () => {
 
   it.each(['chatgpt', 'cursor', 'gemini'] as const)('lets a TENANT_ADMIN enable %s without Slack (ADR-0037), off until then, each with its four content flags off', async (client) => {
     slack.connected = false;
-    expect(expectOk(await get.execute({ actor: admin })).catalog.find((standing) => standing.client === client)).toEqual({ client, enabled: false, available: true, unavailableReason: null });
+    expect(expectOk(await get.execute({ actor: admin })).catalog.find((standing) => standing.client === client)).toEqual(standingOf(client, false));
     const view = expectOk(await configure.execute({ actor: admin, clients: [{ client }] }));
     expect(view.clients).toEqual([entry(client)]);
-    expect(view.catalog.find((standing) => standing.client === client)).toEqual({ client, enabled: true, available: true, unavailableReason: null });
+    expect(view.catalog.find((standing) => standing.client === client)).toEqual(standingOf(client, true));
     expectErr(await configure.execute({ actor: productAdmin, clients: [{ client }] }), InsufficientRoleError);
     expect(events.events.map((event) => event.payload)).toEqual([{ clients: [entry(client)] }]);
   });

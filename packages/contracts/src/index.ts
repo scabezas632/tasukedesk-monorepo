@@ -67,6 +67,7 @@ export {
   MCP_TICKET_DATA_TAGS,
   MCP_TOOL_ROWS,
   MCP_OAUTH_CLIENT_IDS,
+  MCP_PRE_REGISTERED_CLIENT_IDS,
   mcpClientIdSchema,
   mcpOAuthClientIdSchema,
   mcpClientsConfiguredPayloadSchema,

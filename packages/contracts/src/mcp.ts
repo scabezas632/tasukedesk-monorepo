@@ -20,6 +20,12 @@ export type McpOAuthClientId = (typeof MCP_OAUTH_CLIENT_IDS)[number];
 export const mcpOAuthClientIdSchema = z.enum(MCP_OAUTH_CLIENT_IDS as [McpOAuthClientId, ...McpOAuthClientId[]]);
 
 /**
+ * ADR-0132 §3: the public client ids of the clients that cannot register by client metadata (Cursor, Gemini CLI). They are the same in every installation and
+ * carry no secret (public client, PKCE); the API accepts them and the catalog hands them to the panel, so this is the one place they are written.
+ */
+export const MCP_PRE_REGISTERED_CLIENT_IDS = { cursor: 'tasuke-cursor', gemini: 'tasuke-gemini-cli' } as const satisfies Partial<Record<McpOAuthClientId, string>>;
+
+/**
  * One enabled client with the kinds of ticket content the organization allows it to receive (ADR-0104 §7), each one off when left out (a request or an event of
  * before ADR-0104). Strict: any other key is refused.
  */
@@ -40,10 +46,11 @@ export type McpClientUnavailableReason = (typeof MCP_CLIENT_UNAVAILABLE_REASONS)
 
 /**
  * Where one known client stands: enabled or not, and whether it can be enabled now (`unavailableReason` says why not, `null` when it can). An enabled client
- * may be unavailable (Slack was disconnected after Slackbot was enabled): it stays enabled, and can always be disabled.
+ * may be unavailable (Slack was disconnected after Slackbot was enabled): it stays enabled, and can always be disabled. `preRegisteredClientId` (ADR-0132 §3) is
+ * present only for the clients that are configured by hand with a public client id (Cursor, Gemini CLI): the panel shows it to copy.
  */
 export const mcpClientStandingSchema = z
-  .object({ client: mcpClientIdSchema, enabled: z.boolean(), available: z.boolean(), unavailableReason: z.enum(MCP_CLIENT_UNAVAILABLE_REASONS).nullable() })
+  .object({ client: mcpClientIdSchema, enabled: z.boolean(), available: z.boolean(), unavailableReason: z.enum(MCP_CLIENT_UNAVAILABLE_REASONS).nullable(), preRegisteredClientId: z.string().optional() })
   .meta({ id: 'McpClientStanding' });
 export type McpClientStanding = z.infer<typeof mcpClientStandingSchema>;
 

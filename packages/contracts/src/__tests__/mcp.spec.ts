@@ -43,7 +43,9 @@ import {
   MCP_TICKET_DATA_TAGS,
   MCP_SEARCH_MAX_ROWS,
   MCP_TEXT_SEARCH_NOTICE,
+  MCP_PRE_REGISTERED_CLIENT_IDS,
   MCP_TOOL_ROWS,
+  mcpClientStandingSchema,
   mcpClientsSchema,
   searchTicketsToolArgumentsSchema,
   searchTicketsToolResultSchema,
@@ -60,6 +62,14 @@ describe('the MCP clients setting (ADR-0103 §6)', () => {
     expect(mcpOAuthClientIdSchema.safeParse('chatgpt').success).toBe(true);
     expect(mcpOAuthClientIdSchema.safeParse('slackbot').success).toBe(false);
     expect(mcpOAuthClientIdSchema.safeParse('bard').success).toBe(false);
+  });
+
+  it('ADR-0132 §3: the pre-registered client ids are the public ones, of OAuth clients, and the catalog entry may carry one', () => {
+    expect(MCP_PRE_REGISTERED_CLIENT_IDS).toEqual({ cursor: 'tasuke-cursor', gemini: 'tasuke-gemini-cli' });
+    for (const client of Object.keys(MCP_PRE_REGISTERED_CLIENT_IDS)) expect(mcpOAuthClientIdSchema.safeParse(client).success).toBe(true);
+    const standing = { client: 'cursor', enabled: true, available: true, unavailableReason: null };
+    expect(mcpClientStandingSchema.parse({ ...standing, preRegisteredClientId: 'tasuke-cursor' })).toEqual({ ...standing, preRegisteredClientId: 'tasuke-cursor' });
+    expect(mcpClientStandingSchema.parse(standing)).toEqual(standing);
   });
 
   it.each(['claude', 'chatgpt', 'cursor', 'gemini'])('names %s in a grant of «IAs conectadas» and in the grant events, never slackbot', (client) => {

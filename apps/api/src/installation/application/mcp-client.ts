@@ -1,3 +1,4 @@
+import { MCP_PRE_REGISTERED_CLIENT_IDS } from '@tasuke/contracts';
 import { mcpContentOf, sameMcpContent } from '../../shared/kernel/mcp-content.js';
 import type { McpContentFlags } from '../../shared/kernel/mcp-content.js';
 
@@ -45,6 +46,8 @@ export interface McpClientStanding {
   readonly enabled: boolean;
   readonly available: boolean;
   readonly unavailableReason: McpClientUnavailableReason | null;
+  /** ADR-0132 §3: the public client id the agent configures by hand (Cursor, Gemini CLI); left out for every other client. */
+  readonly preRegisteredClientId?: string;
 }
 
 /** What the installation's Slack app offers now: connected or not, and whether its signing secret is saved. */
@@ -64,6 +67,8 @@ export function mcpClientUnavailableReason(client: McpClientId, slack: SlackStan
 export function mcpClientCatalog(enabled: readonly McpClientEntry[], slack: SlackStanding): readonly McpClientStanding[] {
   return MCP_CLIENT_IDS.map((client) => {
     const unavailableReason = mcpClientUnavailableReason(client, slack);
-    return { client, enabled: enabled.some((entry) => entry.client === client), available: unavailableReason === null, unavailableReason };
+    const standing = { client, enabled: enabled.some((entry) => entry.client === client), available: unavailableReason === null, unavailableReason };
+    const preRegisteredClientId = client === 'cursor' || client === 'gemini' ? MCP_PRE_REGISTERED_CLIENT_IDS[client] : undefined;
+    return preRegisteredClientId === undefined ? standing : { ...standing, preRegisteredClientId };
   });
 }
