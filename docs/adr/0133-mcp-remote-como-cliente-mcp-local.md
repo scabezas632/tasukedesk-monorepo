@@ -1,8 +1,14 @@
 # ADR-0133: mcp-remote como cliente MCP local
 
 - Estado: Aceptada (2026-12-02)
-- Implementación: Pendiente (aceptada, sin construir; va después del client id prerregistrado de ADR-0132 y empieza
-  por el spike del Rollout)
+- Implementación: Parcial (construidos `mcp-remote` en `mcpClients`, apagado por defecto, con sus permisos de contenido
+  y la revocación de sus grants al deshabilitarlo; la entrada `tasuke-mcp-remote` de la lista cerrada, solo por loopback
+  en `/oauth/callback`, servida en el catálogo de clientes; el nombre «mcp-remote (aplicación local)» en el
+  consentimiento y en las «IAs conectadas», que el consentimiento resuelve por el cliente que ahora informa; la página
+  en «Asistentes de IA» con su aviso, la configuración para copiar de Claude Desktop, los requisitos y los enlaces a
+  Cursor y Gemini; y la fila de [07](../07-requisitos-no-funcionales.md); falta el spike del Rollout, que fija la
+  versión de `mcp-remote` (hoy `0.17.2`, la publicada el 2026-11-28, provisoria) y confirma `resource` y el alcance
+  `mcp:tickets`)
 - Decidida por: el dueño del producto, que la aceptó el 2026-12-02. Ese día intentó conectar Claude Desktop con la
   cuenta de una organización de Claude que no permite conectores personalizados; el Owner de esa organización indicó el
   archivo de servidores locales (Configuración → Desarrollador). Pidió dejar escrita esta propuesta y decidió:

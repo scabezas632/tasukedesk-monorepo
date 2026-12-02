@@ -98,6 +98,10 @@ los clientes MCP; las demás integraciones se suman a medida que se documenten.
 | Tercero | Cómo llega | Qué puede recibir | Quién lo habilita |
 |---|---|---|---|
 | Anthropic (Claude) | Cliente MCP con OAuth por agente ([ADR-0103](adr/0103-servidor-mcp-para-varios-clientes.md)) | Hechos del ticket y, por tipo, la conversación pública, las notas internas, el diálogo de las derivaciones y los datos del ticket (etiquetas y campos compartidos con integraciones), con el correo exacto del cliente reemplazado ([ADR-0104](adr/0104-contenido-de-los-tickets-en-los-clientes-mcp.md)). Nunca el contenido de los adjuntos | `TENANT_ADMIN`, por tipo, en «Asistentes de IA», y el interruptor de cada producto |
+| OpenAI (ChatGPT) | Cliente MCP con OAuth por agente ([ADR-0132](adr/0132-chatgpt-cursor-y-gemini-como-clientes-mcp.md)) | Lo mismo que Claude. Su retención y su uso para entrenamiento no están verificados | Igual que Claude |
+| Google (Antigravity y Gemini CLI) | Cliente MCP con OAuth por agente ([ADR-0132](adr/0132-chatgpt-cursor-y-gemini-como-clientes-mcp.md)) | Lo mismo que Claude. Su retención y su uso para entrenamiento no están verificados | Igual que Claude |
+| Cursor | Cliente MCP con OAuth por agente ([ADR-0132](adr/0132-chatgpt-cursor-y-gemini-como-clientes-mcp.md)) | Lo mismo que Claude. Su retención y su uso para entrenamiento no están verificados | Igual que Claude |
+| La aplicación de IA que elige cada agente (por `mcp-remote`) | Cliente MCP con OAuth por agente, por el puente `mcp-remote` en la máquina del agente ([ADR-0133](adr/0133-mcp-remote-como-cliente-mcp-local.md)) | Lo mismo que Claude. Tasuke Desk no sabe qué aplicación corre el puente ni a qué proveedor llega el contenido | Igual que Claude |
 | Slack (Slackbot) | Cliente MCP con la identidad de Slack del agente ([ADR-0077](adr/0077-servidor-mcp-de-solo-lectura-para-slackbot.md)) | Lo mismo que Claude. La respuesta puede quedar en un canal `external` (Slack Connect) compartido con otra empresa, porque Tasuke Desk no conoce el canal | Igual que Claude |
 
 Cada tipo de contenido sale solo con sus dos llaves encendidas (el permiso del cliente y el interruptor del producto),

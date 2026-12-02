@@ -1,7 +1,14 @@
 # ADR-0132: ChatGPT, Cursor y Gemini como clientes MCP
 
 - Estado: Aceptada (2026-12-02)
-- Implementación: Pendiente (aceptada, sin construir; empieza por el spike del Rollout)
+- Implementación: Parcial (construidos `chatgpt`, `cursor` y `gemini` en `mcpClients`, apagados por defecto, con sus
+  permisos de contenido y la revocación de sus grants al deshabilitarlos; las cinco entradas de la lista cerrada del
+  punto 2, con los client ids prerregistrados `tasuke-cursor` y `tasuke-gemini-cli` definidos una vez en los contratos
+  y servidos en el catálogo de clientes; sus páginas en «Asistentes de IA», con la dirección del MCP y, para Cursor y
+  Gemini CLI, el client id y la configuración para copiar; y las filas de OpenAI, Google y Cursor en el registro de
+  terceros de [07](../07-requisitos-no-funcionales.md); faltan el spike de staging de cada cliente, que también
+  confirma si Cursor o Gemini CLI vuelven por `[::1]` (la regla de loopback no lo acepta), y Gemini Enterprise
+  (punto 7))
 - Decidida por: el dueño del producto, que la aceptó el 2026-12-02. Ese día preguntó si Tasuke Desk se puede conectar
   con Gemini, Cursor o ChatGPT, pidió la conexión con los tres y resolvió las cinco preguntas abiertas:
   - un solo cliente `gemini` para los clientes de Google (pregunta abierta 1);

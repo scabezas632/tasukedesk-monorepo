@@ -12,6 +12,37 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## Sin publicar
+
+Lo que ya está en `main` y saldrá en la próxima versión. Al publicarla, esta sección toma su número y su fecha.
+
+### Qué trae
+
+- **ChatGPT, Cursor y Gemini como clientes MCP** ([ADR-0132](adr/0132-chatgpt-cursor-y-gemini-como-clientes-mcp.md)).
+  «Asistentes de IA» suma tres clientes, cada uno apagado por defecto, con sus permisos de contenido y el aviso de su
+  proveedor (OpenAI, Cursor y Google). Deshabilitar uno revoca las autorizaciones de sus agentes. Cada agente se conecta
+  con la misma dirección del servidor MCP que usa Claude:
+  - **ChatGPT** y **Antigravity** entran por los metadatos de cliente que publican sus dueños, sin configuración extra;
+  - **Cursor** entra por sus metadatos de cliente o, si no los usa, con el client id `tasuke-cursor` en `auth.CLIENT_ID`
+    de su `mcp.json`;
+  - **Gemini CLI** entra con el client id `tasuke-gemini-cli` en `oauth.clientId` de su configuración;
+  - los dos client ids son públicos, sin secreto, y solo vuelven a la máquina del agente (`localhost`). La página de
+    cada cliente los muestra para copiar;
+  - quedan fuera la app de Gemini de consumo y los agentes remotos de Cursor y de Antigravity. Gemini Enterprise espera
+    una prueba en staging.
+- **mcp-remote para Claude Desktop** ([ADR-0133](adr/0133-mcp-remote-como-cliente-mcp-local.md)). Para cuando la
+  organización de Claude no permite conectores personalizados, «Asistentes de IA» suma «mcp-remote (aplicación
+  local)», apagado por defecto y con sus propios permisos:
+  - la página muestra la configuración para copiar en `claude_desktop_config.json`, con `mcp-remote@0.17.2` fijado
+    (provisorio hasta la prueba en staging) y el client id `tasuke-mcp-remote`, y los requisitos: Node.js 18 o
+    posterior, servidores locales permitidos y reiniciar Claude Desktop;
+  - su aviso dice que Tasuke Desk no sabe qué IA recibe el contenido, y la página remite a Cursor y Gemini, que tienen
+    su propio cliente;
+  - los tokens quedan en `~/.mcp-auth` de la máquina del agente; el agente los revoca en «IAs conectadas».
+
+Sin migraciones de datos y sin variables nuevas. Una réplica de la versión anterior no reconoce los clientes nuevos:
+habilitarlos después de que termine la actualización.
+
 ## 0.17.0 — 2026-12-01
 
 Publicada desde la etiqueta `v0.17.0` (commit `f7240111`). Las referencias de las imágenes y del chart están en «Artefactos», al final de
