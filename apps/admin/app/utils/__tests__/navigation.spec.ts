@@ -72,12 +72,21 @@ describe('the entries a role is entitled to', () => {
   });
 
   it('give the platform entries to the platform admin, whatever the product', () => {
-    expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).toEqual(['products', 'productGroups', 'widgetAppearance', 'organizationFields', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'zendeskImport', 'search', 'aiAssistants', 'linearConnection']);
+    expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).toEqual(['products', 'productGroups', 'widgetAppearance', 'organizationFields', 'agents', 'apiKeys', 'personalAccessTokens', 'identityProviders', 'mailboxes', 'zendeskImport', 'search', 'aiAssistants', 'linearConnection']);
+  });
+
+  it('keep «Tokens de acceso personal» for the platform admin: a product admin, an agent and an agent with no role do not see it', () => {
+    const productAdmin = me({ memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] });
+    for (const agent of [productAdmin, me({ memberships: [{ productId: P1, role: 'AGENT' }] }), me({ memberships: [] })]) {
+      expect(entitledEntries(agent, P1).platform.map((item) => item.id)).not.toContain('personalAccessTokens');
+      expect(JSON.stringify(navigationSections(agent, P1, undefined, { installation: true }).platform)).not.toContain('personalAccessTokens');
+    }
+    expect(entitledEntries(me({ platformAdmin: true }), P1).platform.find((item) => item.id === 'personalAccessTokens')).toMatchObject({ labelKey: 'shell.platform.personalAccessTokens', to: '/platform/personal-access-tokens' });
   });
 
   it('point each entry at the page that has it: the address is kebab-case, the id is not', () => {
     const entries = entitledEntries(me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1);
-    expect(entries.platform.map((item) => item.to)).toEqual(['/platform/products', '/platform/product-groups', '/platform/widget-appearance', '/platform/organization-fields', '/platform/agents', '/platform/api-keys', '/platform/identity-providers', '/platform/mailboxes', '/platform/import/zendesk', '/platform/search', '/platform/ai-assistants', '/platform/linear']);
+    expect(entries.platform.map((item) => item.to)).toEqual(['/platform/products', '/platform/product-groups', '/platform/widget-appearance', '/platform/organization-fields', '/platform/agents', '/platform/api-keys', '/platform/personal-access-tokens', '/platform/identity-providers', '/platform/mailboxes', '/platform/import/zendesk', '/platform/search', '/platform/ai-assistants', '/platform/linear']);
     expect(entries.product.map((item) => item.to)).toEqual(['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/form', '/product/tags', '/product/sla', '/product/satisfaction-survey', '/product/satisfaction-report', '/product/time-in-status', '/product/identity', '/product/replies', '/product/automations', '/product/quick-replies', '/product/mailbox', '/product/slack', '/product/linear', '/product/widget']);
   });
 
@@ -293,7 +302,7 @@ describe('the sections of the navigation', () => {
     expect(outline(platform)).toEqual([
       ['products', ['products', 'productGroups', 'widgetAppearance', 'organizationFields']],
       ['agents', ['agents']],
-      ['access', ['identityProviders', 'apiKeys']],
+      ['access', ['identityProviders', 'apiKeys', 'personalAccessTokens']],
       ['integrations', ['installation-general', 'mailboxes', 'aiAssistants', 'linearConnection', 'installation-slack', 'installation-gmail']],
       ['migration', ['zendeskImport']],
       ['retention', ['retention']],

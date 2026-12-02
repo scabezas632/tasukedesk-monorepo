@@ -4277,7 +4277,7 @@
         "revoked": "Revoked"
       },
       "empty": {
-        "title": "There are no tokens yet",
+        "title": "No tokens yet",
         "text": "Agents create their tokens in “My profile”, once the option is turned on."
       },
       "emptyFiltered": {

@@ -39,3 +39,29 @@ export function tokenState(token: { readonly expiresAt: string | null; readonly 
   if (token.revokedAt !== null) return 'revoked';
   return token.expiresAt !== null && Date.parse(token.expiresAt) <= now ? 'expired' : 'active';
 }
+
+export interface AgentChoice {
+  readonly id: string;
+  readonly displayName: string;
+  readonly active: boolean;
+}
+
+const AGENT_PAGE = 100;
+const MAX_AGENT_PAGES = 20;
+
+/**
+ * Every agent of the organization, to name the owners of the tokens and to filter by one: the pages of `GET /api/agents` one after the other, up to a bound so a cursor that never ends cannot
+ * loop. An owner that is not in what was read is shown as unknown, never by an id.
+ */
+export async function readAgentChoices(api: <T>(url: string) => Promise<T>): Promise<AgentChoice[]> {
+  const choices: AgentChoice[] = [];
+  let cursor: string | null = null;
+  for (let page = 0; page < MAX_AGENT_PAGES; page += 1) {
+    const url = `/api/agents?limit=${String(AGENT_PAGE)}${cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`}`;
+    const read: { items: ReadonlyArray<{ id: string; displayName: string; active: boolean }>; nextCursor: string | null } = await api(url);
+    for (const agent of read.items) choices.push({ id: agent.id, displayName: agent.displayName, active: agent.active });
+    if (read.nextCursor === null) break;
+    cursor = read.nextCursor;
+  }
+  return choices;
+}

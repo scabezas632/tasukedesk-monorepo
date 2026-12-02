@@ -18,7 +18,7 @@ export interface NavItem {
 }
 
 /** The entries of the Product and Platform areas that have a screen. Each is added here when its screen lands (B5 to B8): the rail never names a screen that is not there. */
-export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'form', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'timeInStatus', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'widget', 'companies', 'contacts', 'products', 'productGroups', 'widgetAppearance', 'organizationFields', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'installation', 'retention', 'zendeskImport', 'search', 'aiAssistants', 'linear', 'linearConnection']);
+export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'form', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'timeInStatus', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'widget', 'companies', 'contacts', 'products', 'productGroups', 'widgetAppearance', 'organizationFields', 'agents', 'apiKeys', 'personalAccessTokens', 'identityProviders', 'mailboxes', 'installation', 'retention', 'zendeskImport', 'search', 'aiAssistants', 'linear', 'linearConnection']);
 
 /** What the rail knows of the installation besides the agent: a self-hosted one (single mode) has an «Instalación» page (ADR-0052 §5) and a «Retención de datos» page (ADR-0072 §5). */
 export interface NavigationOptions {
@@ -106,7 +106,7 @@ export function entitledEntries(me: AgentMe, productId: string | undefined, opti
       // and «Asistentes de IA» (ADR-0103 §6: Claude needs no Slack and works in the hosted version), «Apariencia del widget» (ADR-0107 §22), which every product
       // inherits, «Grupos» (ADR-0116 §1: the product groups of the organization), «Campos de la organización» (ADR-0120 §12: the fields its products adopt) and «Linear»
       // (ADR-0124 §1: the organization's workspace connection; each product's link is its PRODUCT_ADMIN's, on the product's own «Linear» page).
-      ...(me.platformAdmin ? items('platform', ['products', 'productGroups', 'widgetAppearance', 'organizationFields', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'zendeskImport', 'search', 'aiAssistants', 'linearConnection', ...(options.installation === true ? ['installation'] : [])]) : []),
+      ...(me.platformAdmin ? items('platform', ['products', 'productGroups', 'widgetAppearance', 'organizationFields', 'agents', 'apiKeys', 'personalAccessTokens', 'identityProviders', 'mailboxes', 'zendeskImport', 'search', 'aiAssistants', 'linearConnection', ...(options.installation === true ? ['installation'] : [])]) : []),
       // ADR-0072 §5: the organization's attachment retention, saved by its administrator and read by the admin of any product (who never changes it).
       ...(options.installation === true && (me.platformAdmin || administersAnyProduct(me)) ? items('platform', ['retention']) : []),
     ],
@@ -136,7 +136,7 @@ export const SECTIONS = {
   platform: [
     { id: 'products', labelKey: 'shell.platform.products', entries: ['products', 'productGroups', 'widgetAppearance', 'organizationFields'] },
     { id: 'agents', labelKey: 'shell.platform.agents', entries: ['agents'] },
-    { id: 'access', labelKey: 'shell.platform.sections.access', entries: ['identityProviders', 'apiKeys'] },
+    { id: 'access', labelKey: 'shell.platform.sections.access', entries: ['identityProviders', 'apiKeys', 'personalAccessTokens'] },
     // «Instalación» (self-hosted only) splits around the mailboxes: its diagnosis first, then the mailboxes, «Asistentes de IA» and «Linear» (both modes), then its Slack and Gmail pages.
     { id: 'integrations', labelKey: 'shell.platform.sections.integrations', entries: ['installation', 'mailboxes', 'aiAssistants', 'linearConnection'] },
     { id: 'migration', labelKey: 'shell.platform.sections.migration', entries: ['zendeskImport'] },

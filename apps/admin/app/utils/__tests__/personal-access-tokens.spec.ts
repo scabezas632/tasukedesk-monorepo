@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_EXPIRY, EXPIRY_CHOICES, createPersonalAccessToken, expiresInDays, tokenState } from '../personal-access-tokens';
+import { DEFAULT_EXPIRY, EXPIRY_CHOICES, createPersonalAccessToken, expiresInDays, readAgentChoices, tokenState } from '../personal-access-tokens';
 
 const input = { name: 'ci', expiresInDays: 90 as const };
 const refusal = (status: number, data: Record<string, unknown>) => Object.assign(new Error('refused'), { statusCode: status, data: { data } });
@@ -39,5 +39,25 @@ describe('the state of a token', () => {
     expect(tokenState({ expiresAt: '2026-12-01T00:00:00.000Z', revokedAt: null }, now)).toBe('expired');
     expect(tokenState({ expiresAt: '2027-01-01T00:00:00.000Z', revokedAt: null }, now)).toBe('active');
     expect(tokenState({ expiresAt: null, revokedAt: null }, now)).toBe('active');
+  });
+});
+
+describe('reading the agents to name the tokens', () => {
+  const page = (ids: string[], nextCursor: string | null) => ({ items: ids.map((id) => ({ id, displayName: `Agent ${id}`, active: true, platformAdmin: false })), nextCursor });
+
+  it('follows the cursor to the last page and keeps only what it needs of each agent', async () => {
+    const api = vi.fn().mockResolvedValueOnce(page(['a1', 'a2'], 'c 2')).mockResolvedValueOnce(page(['a3'], null));
+    expect(await readAgentChoices(api)).toEqual([
+      { id: 'a1', displayName: 'Agent a1', active: true },
+      { id: 'a2', displayName: 'Agent a2', active: true },
+      { id: 'a3', displayName: 'Agent a3', active: true },
+    ]);
+    expect((api.mock.calls as string[][]).map(([url]) => url)).toEqual(['/api/agents?limit=100', '/api/agents?limit=100&cursor=c%202']);
+  });
+
+  it('stops after a bounded number of pages, so an endless cursor cannot loop', async () => {
+    const api = vi.fn().mockResolvedValue(page(['a1'], 'again'));
+    await readAgentChoices(api);
+    expect(api.mock.calls.length).toBe(20);
   });
 });
