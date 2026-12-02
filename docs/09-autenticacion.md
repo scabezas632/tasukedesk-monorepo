@@ -769,7 +769,7 @@ al agente en cada llamada, con sus productos, roles y equipos de ese momento, y 
   suspendida responde el 401 genérico, como con una clave de API.
 - **Vencimiento.** Opcional: 30, 90 o 365 días, o sin vencimiento; 90 por defecto. Un token vencido o revocado responde
   el mismo 401 genérico que uno que no existe.
-- **Interruptor.** El administrador de la organización los activa en «Organización → Acceso → Tokens de acceso personal»; están
+- **Interruptor.** El administrador de la organización (`TENANT_ADMIN`, nunca con un PAT) los activa en «Organización → Acceso → Tokens de acceso personal»; están
   apagados por defecto. Apagado, ningún PAT autentica ni se crea, y al encenderlo vuelven los que no se revocaron ni
   vencieron.
 - **Quién los gestiona.** Cada agente crea, lista y revoca los suyos en «Mi perfil», hasta 10 activos. El
