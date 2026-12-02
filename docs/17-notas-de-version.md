@@ -14,7 +14,7 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.18.0 — 2026-12-02
 
-Publicada desde la etiqueta `v0.18.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
+Publicada desde la etiqueta `v0.18.0` (commit `52e925ba`). Las referencias de las imágenes y del chart están en «Artefactos», al final de
 esta sección.
 
 Los agentes usan la API REST desde sus scripts con tokens de acceso personal, y «Asistentes de IA» suma ChatGPT, Cursor,
@@ -99,6 +99,15 @@ chart. Respaldar antes.
 - Un token de acceso personal tiene todos los permisos del agente salvo la administración de la organización: no hay
   tokens de solo lectura ni limitados a un producto.
 - Siguen las [limitaciones de 0.17.0](#limitaciones-conocidas-0170).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.18.0` (`sha256:d31f39d9d0342f5198f45350b2d33bdc5bdd11631e786d354fa8f0a0375ac8ed`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.18.0` (`sha256:068c7a063ecb0aed9d89ea2142e34feed81fe73a81a3c9d85fa351455ebc06de`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.18.0` (`sha256:8c3b76cf08df1c05c196e1b9358b1210d30da51d4581c8efdfbd6216e1311342`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.18.0` |
 
 ## 0.17.0 — 2026-12-01
 
