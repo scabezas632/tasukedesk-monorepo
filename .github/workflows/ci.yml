@@ -239,7 +239,7 @@ jobs:
 
       - name: Lint the API
         env:
-          NODE_OPTIONS: --max-old-space-size=4096
+          NODE_OPTIONS: --max-old-space-size=6144
         run: pnpm turbo run lint --filter=api
 
   # The unit and repository tests of apps/api, apart from `verify` and in parallel with it (about 3-4 minutes, against
