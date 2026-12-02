@@ -124,6 +124,7 @@ not in the product's teams lose access.
 | Agent | Admin panel | Pluggable identity provider → Nuxt BFF session → bearer | `AgentAuthGuard` |
 | Agent | Slack | Slack signature + Slack user → agent by verified email | Slack adapter |
 | Customer | Widget / product front | Product-signed JWT | `ContactAuthGuard` |
+| Agent | Own scripts and tools (REST only) | Personal access token `tsp_...` in `Authorization: Bearer` (ADR-0131) | `AgentAuthGuard` |
 | Service | Product backend | Hashed, scoped API key | `ApiKeyGuard` |
 | Webhooks | Slack, Linear, email | Provider signature | per-adapter verifier |
 
@@ -246,6 +247,21 @@ Decision record: ADR-0023.
   issuer configured for agents is not accepted for customers and vice versa.
 - Never log or trace the `email` or `name` claims (golden rule 7).
 - Customers see their own tickets; company-wide visibility only with `companyScope`.
+
+## Agents: personal access tokens (ADR-0131)
+
+- An agent's own credential for the REST API: `tsp_<16 hex>_<secret>`, only the SHA-256 hash of the secret stored,
+  plaintext only in the 201 of `POST /v1/me/personal-access-tokens`. `AgentAuthGuard` takes a Bearer value starting
+  with `tsp_` down the PAT path (`AuthenticatePersonalAccessToken`); anything else keeps the JWT path. The PAT path
+  refuses an `Origin` header and stamps the tenant from the directory by the secret hash (a suspended tenant is the
+  generic 401, as for API keys).
+- The actor is the owning agent, loaded per request (`ActorRefAssembler.forPersonalAccessToken`), with
+  `tenantAdmin: false` always and `credential: 'PERSONAL_ACCESS_TOKEN'`. Use `isPersonalAccessTokenActor` in a policy
+  when a use case must refuse it (403 `PERSONAL_ACCESS_TOKEN_NOT_ALLOWED`): PAT management, connected-AI grants and
+  identity link/unlink do. A new use case that mints or links a credential must refuse it too.
+- Organization switch (`PersonalAccessTokensSwitch`, off by default) gates authentication and creation, not listing or
+  revoking. Optional expiry (30/90/365/none, default 90), at most 10 active per agent, deactivation revokes them.
+- Never accepted at `/v1/mcp` (MCP OAuth only) nor on `/auth/*`.
 
 ## Services: API keys
 

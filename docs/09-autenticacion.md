@@ -10,6 +10,7 @@ equipos y productos de un agente siempre vienen de Tasuke Desk, nunca de un toke
 |---|---|---|
 | Agente | Panel | Proveedor de identidad enchufable → sesión en Nuxt (BFF) |
 | Agente | Slack | Firma de Slack + usuario de Slack mapeado a agente por correo |
+| Agente | Scripts y herramientas propias | Token de acceso personal (ADR-0131), solo la API REST |
 | Cliente | Widget / front del producto | JWT firmado por el producto |
 | Servicio | Backend de otro producto | API key por producto (solo servidor) |
 | Webhooks | Slack, Linear, correo | Firma del proveedor |
@@ -749,3 +750,30 @@ Se administran por la API (`/v1/api-keys`, ver [04](04-casos-de-uso.md)), solo c
 únicamente su hash, y el listado muestra el prefijo, nunca el secreto ni el hash; no está en un evento, en la auditoría ni en un
 log. Una clave perdida se revoca y se reemplaza (rotar es crear la nueva, cambiar al llamador y revocar la vieja); revocada, deja
 de autenticar de inmediato con el mismo 401 genérico.
+
+## Tokens de acceso personal (ADR-0131)
+
+Un token de acceso personal (PAT) es la credencial de un **agente** para usar la API REST desde scripts o herramientas
+propias, en todos los productos en los que trabaja. Quien lo presenta actúa como ese agente: el guard de agentes carga
+al agente en cada llamada, con sus productos, roles y equipos de ese momento, y los casos de uso deciden como siempre.
+
+- **Sin administración de la organización.** El `ActorRef` de un PAT lleva `tenantAdmin: false` aunque el agente sea
+  administrador, y la marca `credential: 'PERSONAL_ACCESS_TOKEN'`. Con un PAT no se crean ni revocan PAT, no se
+  autorizan ni revocan IAs conectadas y no se vinculan ni desvinculan cuentas de acceso; tampoco sirve en el servidor
+  MCP (`/v1/mcp`) ni en las rutas de sesión (`/auth/*`).
+- **Formato y guardado.** `tsp_<prefijo>_<secreto>`, con un prefijo distinto del de las claves de API (`tsk_`). Se
+  guarda solo el hash del secreto, y el texto completo aparece una única vez, en la respuesta 201 de la creación
+  (`no-store`). Se envía en `Authorization: Bearer tsp_...`; una llamada con el encabezado `Origin` se rechaza aunque el
+  token sea válido.
+- **Organización.** El directorio global conoce la organización del token por el hash del secreto. Una organización
+  suspendida responde el 401 genérico, como con una clave de API.
+- **Vencimiento.** Opcional: 30, 90 o 365 días, o sin vencimiento; 90 por defecto. Un token vencido o revocado responde
+  el mismo 401 genérico que uno que no existe.
+- **Interruptor.** El administrador de la organización los activa en «Configuración → Tokens de acceso personal»; están
+  apagados por defecto. Apagado, ningún PAT autentica ni se crea, y al encenderlo vuelven los que no se revocaron ni
+  vencieron.
+- **Quién los gestiona.** Cada agente crea, lista y revoca los suyos en «Mi perfil», hasta 10 activos. El
+  administrador ve y revoca los de todos, sin ver nunca un secreto. Desactivar a un agente revoca sus tokens.
+- **Auditoría.** Crear y revocar emiten `identity.personal-access-token-created` y
+  `identity.personal-access-token-revoked`, con ids y hechos, nunca el secreto ni su hash. El último uso se guarda como
+  mucho una vez por minuto por token.
