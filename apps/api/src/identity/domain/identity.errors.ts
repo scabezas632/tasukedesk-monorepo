@@ -127,6 +127,8 @@ export type AuthenticationFailureReason =
   | 'TENANT_SUSPENDED'
   | 'KEY_REVOKED'
   | 'BROWSER_ORIGIN'
+  // ADR-0131 §4: the organization's switch for personal access tokens is off (for the log only: the caller gets the generic 401).
+  | 'PERSONAL_ACCESS_TOKENS_DISABLED'
   // The session refresh (ADR-0040): for the log only, the caller always gets the same 401.
   | 'SESSION_INVALID'
   | 'SESSION_REUSED'
