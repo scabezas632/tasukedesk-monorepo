@@ -10370,6 +10370,7 @@ teamId?: string;
  */
 productId?: string;
 state?: EscalationsListState;
+assignee?: EscalationsListAssignee;
 /**
  * @minimum 1
  * @maximum 100
@@ -10395,6 +10396,13 @@ export const EscalationsListState = {
   RETURNED: 'RETURNED',
 } as const;
 
+export type EscalationsListAssignee = typeof EscalationsListAssignee[keyof typeof EscalationsListAssignee];
+
+
+export const EscalationsListAssignee = {
+  me: 'me',
+} as const;
+
 export type EscalationsStateCountsParams = {
 /**
  * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
@@ -10405,6 +10413,7 @@ teamId?: string;
  */
 productId?: string;
 state?: EscalationsStateCountsState;
+assignee?: EscalationsStateCountsAssignee;
 /**
  * @pattern ^(PENDING|IN_PROGRESS|AWAITING_INFORMATION|RESOLVED|RETURNED)(,(PENDING|IN_PROGRESS|AWAITING_INFORMATION|RESOLVED|RETURNED)){0,4}$
  */
@@ -10422,6 +10431,13 @@ export const EscalationsStateCountsState = {
   AWAITING_INFORMATION: 'AWAITING_INFORMATION',
   RESOLVED: 'RESOLVED',
   RETURNED: 'RETURNED',
+} as const;
+
+export type EscalationsStateCountsAssignee = typeof EscalationsStateCountsAssignee[keyof typeof EscalationsStateCountsAssignee];
+
+
+export const EscalationsStateCountsAssignee = {
+  me: 'me',
 } as const;
 
 export type ZendeskImportRunsParams = {

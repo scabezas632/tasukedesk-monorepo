@@ -49,6 +49,9 @@ const inScope = (row: EscalationQueueRow, scope: QueueScope): boolean => {
   return !teamIds.includes(undefined) && teamIds.includes(row.teamId); // one that is no id reads nothing, as in the store
 };
 
+/** ADR-0134 §1: whether the agent holds the current leg (assigned or taken); any row without a holder asked. One that is no id holds nothing, as in the store. */
+const holds = (row: EscalationQueueRow, holderId: string | undefined): boolean => holderId === undefined || (canonicalUuid(holderId) !== undefined && row.takerId === canonicalUuid(holderId));
+
 /** The newest closed first: when it closed, then the id. */
 const closedAtOf = (row: EscalationQueueRow): number => row.closedAt?.getTime() ?? 0;
 const byClosing = (a: EscalationQueueRow, b: EscalationQueueRow): number => closedAtOf(b) - closedAtOf(a) || b.id.localeCompare(a.id);
@@ -128,7 +131,7 @@ export class InMemoryEscalationRepository implements EscalationRepository, Escal
     const rows = this.rows
       .values()
       .map(queueRowOf)
-      .filter((row) => inScope(row, query.scope) && query.states.includes(row.state) && (after === undefined || isAfter(row, after, -1)))
+      .filter((row) => inScope(row, query.scope) && holds(row, query.holderId) && query.states.includes(row.state) && (after === undefined || isAfter(row, after, -1)))
       .sort(byDueKey(-1));
     return Promise.resolve(rows.slice(0, query.limit + 1));
   }
@@ -140,13 +143,13 @@ export class InMemoryEscalationRepository implements EscalationRepository, Escal
     const rows = this.rows
       .values()
       .map(queueRowOf)
-      .filter((row) => inScope(row, query.scope) && query.states.includes(row.state) && (after === undefined || isAfterClosing(row, after)))
+      .filter((row) => inScope(row, query.scope) && holds(row, query.holderId) && query.states.includes(row.state) && (after === undefined || isAfterClosing(row, after)))
       .sort(byClosing);
     return Promise.resolve(rows.slice(0, query.limit + 1));
   }
 
   countQueue(query: QueueCount): Promise<StateCount[]> {
-    const rows = this.rows.values().map(queueRowOf).filter((row) => inScope(row, query.scope));
+    const rows = this.rows.values().map(queueRowOf).filter((row) => inScope(row, query.scope) && holds(row, query.holderId));
     return Promise.resolve(query.states.map((state) => ({ state, count: Math.min(rows.filter((row) => row.state === state).length, query.cap) })));
   }
 

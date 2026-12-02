@@ -212,6 +212,36 @@ describe('the lists and counts of escalations in every state (ADR-0129 §6)', ()
       expect(expectOk(await team({ teamId: TECH.id, state: 'closed' })).items.map((row) => row.id)).toEqual([s.techResolved, s.techReturned]);
       expectErr(await team({ teamId: BILLING.id }), EscalationQueueNotAllowedError);
     });
+
+    it('lists with assignee me only what the agent holds now, assigned and not taken or taken, in every state, with the same scope and order (ADR-0134 §1)', async () => {
+      const s = await seed();
+      await change((await escalations.findById(s.techPending)).unwrap(), (e) => expectOk(e.assign(idOf(SPECIALIST), ctxOf(TECH_LEAD))));
+      expect(await ids({ teamId: TECH.id, state: 'all', assignee: 'me' })).toEqual([s.techTaken, s.techPending, s.techResolved]);
+      expect(await ids({ productId: PRODUCT, state: 'all', assignee: 'me' })).toEqual([s.techTaken, s.techPending, s.techResolved]);
+      expect(await ids({ teamId: TECH.id, assignee: 'me' })).toEqual([s.techTaken, s.techPending]);
+      expect(await ids({ actor: BILLER, productId: PRODUCT, state: 'all', assignee: 'me' })).toEqual([s.billingWaiting]);
+      expect(await ids({ teamId: TECH.id, state: 'all' })).toEqual([s.techTaken, s.techPending, s.techResolved, s.techReturned]);
+    });
+
+    it('leaves out with assignee me an escalation the agent held on an earlier leg only', async () => {
+      await seed();
+      const redirected = await open(TECH);
+      await change(redirected, (e) => {
+        expectOk(e.take(ctxOf(MULTI)));
+        expectOk(e.redirect(BILLING, 'Billing issue', ctxOf(MULTI)));
+      });
+      expect(await ids({ actor: MULTI, productId: PRODUCT, state: 'all' })).toContain(redirected.id);
+      expect(await ids({ actor: MULTI, productId: PRODUCT, state: 'all', assignee: 'me' })).toEqual([]);
+    });
+
+    it('pages with assignee me inside the filter, never after reading a page', async () => {
+      const s = await seed();
+      const first = expectOk(await list({ teamId: TECH.id, state: 'all', assignee: 'me', limit: 1 }));
+      expect(first.items.map((row) => row.id)).toEqual([s.techTaken]);
+      const second = expectOk(await list({ teamId: TECH.id, state: 'all', assignee: 'me', limit: 1, cursor: first.nextCursor ?? '' }));
+      expect(second.items.map((row) => row.id)).toEqual([s.techResolved]);
+      expect(second.nextCursor).toBeNull();
+    });
   });
 
   describe('ListMyHelpDeskEscalations in every state', () => {
@@ -312,6 +342,12 @@ describe('the lists and counts of escalations in every state (ADR-0129 §6)', ()
       expectErr(await queueCounts({ actor: CUSTOMER, productId: PRODUCT }), EscalationQueueNotAllowedError);
       expect(expectErr(await queueCounts({}), InvalidListQueryError).field).toBe('productId');
       expect(expectErr(await queueCounts({ productId: PRODUCT, states: ['OPEN'] }), InvalidListQueryError).field).toBe('state');
+    });
+
+    it('counts with assignee me only what the agent holds now, with the scope of the list (ADR-0134 §1)', async () => {
+      await seed();
+      expect(numbers(expectOk(await queueCounts({ actor: SPECIALIST, teamId: TECH.id, assignee: 'me' })))).toEqual([['PENDING', 0], ['IN_PROGRESS', 1], ['AWAITING_INFORMATION', 0], ['RESOLVED', 1], ['RETURNED', 0]]);
+      expect(numbers(expectOk(await queueCounts({ actor: BILLER, productId: PRODUCT, assignee: 'me' })))).toEqual([['PENDING', 0], ['IN_PROGRESS', 0], ['AWAITING_INFORMATION', 1], ['RESOLVED', 0], ['RETURNED', 0]]);
     });
 
     it('asks the store to stop at the cap, and says capped when a count reached it', async () => {

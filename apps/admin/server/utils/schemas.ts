@@ -524,7 +524,8 @@ export const escalateBody = z.object({ teamId: uuid, reason: freeText(1000), sum
 /** ADR-0129 §6: the states a queue may be limited to: one of the five, or the group `open` or `closed`; left out, every state. */
 const QUEUE_STATE_FILTER = [...ESCALATION_STATES, 'open', 'closed'] as const;
 const queueTeamOrProduct = (query: { readonly teamId?: string | undefined; readonly productId?: string | undefined }): boolean => query.teamId !== undefined || query.productId !== undefined;
-const queueFilters = { teamId: uuid.optional(), productId: uuid.optional(), state: z.enum(QUEUE_STATE_FILTER).optional() };
+/** ADR-0134 §1: «Asignada a: Mí», the only value of `assignee`. */
+const queueFilters = { teamId: uuid.optional(), productId: uuid.optional(), state: z.enum(QUEUE_STATE_FILTER).optional(), assignee: z.enum(['me']).optional() };
 /** `GET /api/escalations`: the queue of one team, or of every team the agent reads in a product (`productId`, required without a team); without a state, every state. */
 export const escalationQueueQuery = z
   .object({ ...queueFilters, limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() })

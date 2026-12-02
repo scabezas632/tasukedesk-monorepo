@@ -97,12 +97,13 @@ export class EscalationsController {
    * ADR-0055 §1, ADR-0129 §6: the queue of a team (`teamId`), or, without it, of every team the agent may read in `productId` (422 naming `productId` without
    * either): the escalations at them now, in every state unless `state` says one of the five, `open` or `closed`. The open ones first, the nearest due of a running
    * level clock first, then newest first; then the closed ones, the most recently closed first. A team's members and the product's supervisors; 403 for anyone else.
+   * `assignee=me` (ADR-0134 §1): only the escalations the agent holds on the current leg, assigned or taken, with the same scope and order.
    */
   @Get()
   @ApiOk(escalationQueueSchema)
   @ApiProblems(401, 403, 422, 500)
   async list(@Query({ schema: listEscalationsQuerySchema }) query: ListEscalationsQuery, @CurrentActor() actor: AgentActorRef): Promise<EscalationQueue> {
-    const page = orProblem(await this.listEscalationQueues.execute({ actor, teamId: query.teamId, productId: query.productId, state: query.state ?? 'all', limit: query.limit, cursor: query.cursor }));
+    const page = orProblem(await this.listEscalationQueues.execute({ actor, teamId: query.teamId, productId: query.productId, state: query.state ?? 'all', assignee: query.assignee, limit: query.limit, cursor: query.cursor }));
     return { items: page.items.map(summaryToWire), nextCursor: page.nextCursor };
   }
 
@@ -115,7 +116,7 @@ export class EscalationsController {
   @ApiOk(escalationStateCountsSchema)
   @ApiProblems(401, 403, 422, 500)
   async stateCounts(@Query({ schema: escalationStateCountsQuerySchema }) query: EscalationStateCountsQuery, @CurrentActor() actor: AgentActorRef): Promise<EscalationStateCounts> {
-    return orProblem(await this.countEscalationQueues.execute({ actor, teamId: query.teamId, productId: query.productId, state: query.state, states: query.states?.split(',') }));
+    return orProblem(await this.countEscalationQueues.execute({ actor, teamId: query.teamId, productId: query.productId, state: query.state, states: query.states?.split(','), assignee: query.assignee }));
   }
 
   /** One escalation with its texts: the help desk that owns the ticket, the team it is at and the product's supervisors. Anyone else gets a 404. */

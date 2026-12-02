@@ -46,13 +46,27 @@ function scopeClause(scope: QueueScope): Record<string, unknown> | undefined {
   return teamIds.length === 0 || teamIds.some((teamId) => teamId === undefined) ? undefined : { teamId: { $in: (teamIds as string[]).map(toBinary) } };
 }
 
+/**
+ * ADR-0134 §1: the escalations whose CURRENT leg the agent holds (assigned and not taken, or taken). The holder is the `takenBy` of the last leg; `legs.takenBy`
+ * (any leg, multikey) narrows the documents and `$expr` keeps the last leg only, a residual filter over the scope's own index: the queue an agent reads is
+ * bounded by their teams. `{}` without a holder asked, `undefined` when the id is not one.
+ */
+function holderClause(holderId: string | undefined): Record<string, unknown> | undefined {
+  if (holderId === undefined) return {};
+  const id = canonicalUuid(holderId);
+  if (id === undefined) return undefined;
+  return { 'legs.takenBy': toBinary(id), $expr: { $eq: [{ $arrayElemAt: ['$legs.takenBy', -1] }, toBinary(id)] } };
+}
+
 /** What the queue of the teams of a scope asks the store; `undefined` when an id is not one. Exported for the plan tests. */
 export function teamQueueFilter(query: Omit<EscalationQueuePage, 'limit'>): Record<string, unknown> | undefined {
   const scope = scopeClause(query.scope);
+  const holder = holderClause(query.holderId);
   const afterId = query.after === undefined ? undefined : canonicalUuid(query.after.id);
-  if (scope === undefined || (query.after !== undefined && afterId === undefined)) return undefined;
+  if (scope === undefined || holder === undefined || (query.after !== undefined && afterId === undefined)) return undefined;
   return {
     ...scope,
+    ...holder,
     state: { $in: [...query.states] },
     ...(query.after === undefined || afterId === undefined ? {} : afterPosition({ ...query.after, canonicalId: afterId }, -1)),
   };
@@ -66,9 +80,10 @@ const afterClosing = (after: ClosedPagePosition, afterId: string): Record<string
 /** ADR-0129 §6: what the CLOSED escalations at the teams of a scope ask the store, after `after`. `undefined` when an id is not one. Exported for the plan tests. */
 export function closedQueueFilter(query: Omit<ClosedEscalationQueuePage, 'limit'>): Record<string, unknown> | undefined {
   const scope = scopeClause(query.scope);
+  const holder = holderClause(query.holderId);
   const afterId = query.after === undefined ? undefined : canonicalUuid(query.after.id);
-  if (scope === undefined || (query.after !== undefined && afterId === undefined)) return undefined;
-  return { ...scope, state: { $in: [...query.states] }, ...(query.after === undefined || afterId === undefined ? {} : afterClosing(query.after, afterId)) };
+  if (scope === undefined || holder === undefined || (query.after !== undefined && afterId === undefined)) return undefined;
+  return { ...scope, ...holder, state: { $in: [...query.states] }, ...(query.after === undefined || afterId === undefined ? {} : afterClosing(query.after, afterId)) };
 }
 
 /**
@@ -244,7 +259,7 @@ export class MongoEscalationRepository implements EscalationRepository, Escalati
   async countQueue(query: QueueCount): Promise<StateCount[]> {
     return Promise.all(
       query.states.map(async (state) => {
-        const filter = teamQueueFilter({ scope: query.scope, states: [state], after: undefined });
+        const filter = teamQueueFilter({ scope: query.scope, holderId: query.holderId, states: [state], after: undefined });
         return { state, count: filter === undefined ? 0 : await this.escalations.driver.countDocuments(filter, { limit: query.cap }) };
       }),
     );

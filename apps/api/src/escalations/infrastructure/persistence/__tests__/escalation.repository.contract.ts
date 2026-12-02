@@ -361,6 +361,28 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
         expect((await inTenant(OTHER_TENANT_ID, () => count({ productId: PRODUCT }))).map((row) => row.count)).toEqual([0, 0, 0, 0, 0]);
       });
 
+      it('reads and counts only what an agent holds on the current leg, assigned or taken, never what they held on an earlier leg (ADR-0134 §1)', async () => {
+        const { a, b, c, e } = await seed();
+        const assigned = (await world.repository.findById(a)).unwrap();
+        expectOk(assigned.assign(SPECIALIST, ctxOf(SPECIALIST)));
+        await saved(assigned);
+        const earlier = anEscalation(OTHER_TICKET);
+        expectOk(earlier.take(ctxOf(SPECIALIST)));
+        expectOk(earlier.redirect(DEV, 'Code', ctxOf(SPECIALIST)));
+        await saved(earlier);
+        const page = (holderId: string, scope: Parameters<typeof world.queue.page>[0]['scope'] = { productId: PRODUCT }) => world.queue.page({ scope, holderId, states: OPEN_ESCALATION_STATES, limit: 10, after: undefined });
+        expect(ids(await page(SPECIALIST))).toEqual([c, b, a]);
+        expect(ids(await page(SPECIALIST.toUpperCase(), { teamIds: [TECH.id] }))).toEqual([c, b, a]);
+        expect(ids(await page(SPECIALIST, { teamIds: [DEV.id] }))).toEqual([]);
+        expect(await page(HELPER)).toEqual([]);
+        expect(await page('not-a-uuid')).toEqual([]);
+        expect(ids(await world.queue.closedQueuePage({ scope: { teamIds: [TECH.id] }, holderId: SPECIALIST, states: CLOSED_ESCALATION_STATES, limit: 10, after: undefined }))).toEqual([e]);
+        const counts = async (holderId: string) => (await world.queue.countQueue({ scope: { productId: PRODUCT }, holderId, states: ALL, cap: 1000 })).map((row) => row.count);
+        expect(await counts(SPECIALIST)).toEqual([1, 1, 1, 1, 0]);
+        expect(await counts('not-a-uuid')).toEqual([0, 0, 0, 0, 0]);
+        expect(await inTenant(OTHER_TENANT_ID, () => page(SPECIALIST))).toEqual([]);
+      });
+
       it('counts each state of «Mis derivaciones» with the help desk teams, the tickets and the opener of its list', async () => {
         await seed();
         const count = (query: Partial<Parameters<typeof world.queue.countHelpDesk>[0]> = {}) => world.queue.countHelpDesk({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: undefined, states: ALL, cap: 1000, ...query });

@@ -37,6 +37,8 @@ export type QueueScope = { readonly teamIds: readonly string[] } | { readonly pr
 
 export interface EscalationQueuePage {
   readonly scope: QueueScope;
+  /** ADR-0134 §1: only the escalations whose CURRENT leg this agent holds (assigned and not taken yet, or taken); `undefined` for whoever holds them. */
+  readonly holderId?: string | undefined;
   /** The OPEN states to read, in the order of the due key. */
   readonly states: readonly EscalationState[];
   readonly limit: number;
@@ -83,6 +85,8 @@ export interface ClosedEscalationPage {
 
 export interface ClosedEscalationQueuePage {
   readonly scope: QueueScope;
+  /** ADR-0134 §1: only the escalations whose CURRENT leg this agent holds (assigned and not taken yet, or taken); `undefined` for whoever holds them. */
+  readonly holderId?: string | undefined;
   /** The CLOSED states to read. */
   readonly states: readonly EscalationState[];
   readonly limit: number;
@@ -92,6 +96,8 @@ export interface ClosedEscalationQueuePage {
 /** What a count asks (ADR-0129 §6): the same filters as the page, for each of `states`, each stopping at `cap`. */
 export interface QueueCount {
   readonly scope: QueueScope;
+  /** ADR-0134 §1: only the escalations whose CURRENT leg this agent holds (assigned and not taken yet, or taken); `undefined` for whoever holds them. */
+  readonly holderId?: string | undefined;
   readonly states: readonly EscalationState[];
   readonly cap: number;
 }

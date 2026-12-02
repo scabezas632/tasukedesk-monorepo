@@ -191,6 +191,20 @@ describe('escalations through the app', () => {
     await w.as(w.http.get('/v1/escalations/state-counts'), w.agent(w.grace)).expect(422);
     expect(w.problem(await w.as(w.http.get(`/v1/tickets/${ticketId}/escalations`), w.agent(w.bob)).expect(404))).toMatchObject({ code: 'TICKET_NOT_FOUND' });
   });
+  // ADR-0134 §1: the queue of what an agent holds on the current leg, assigned or taken; `me` is the only value.
+  it('lists and counts with assignee=me only the escalations the agent holds', async () => {
+    const ticketId = await openTicket();
+    const { escalationId: id } = (await escalate(ticketId, 201)).body as { escalationId: string };
+    const team = await specialists();
+    const mine = (agentId: string, path = 'escalations') => w.as(w.http.get(`/v1/${path}?teamId=${team}&assignee=me`), w.agent(agentId));
+    expect((await mine(w.grace).expect(200)).body).toEqual({ items: [], nextCursor: null });
+    await w.as(w.http.put(`/v1/escalations/${id}/assignee`), w.agent(w.sam)).send({ agentId: w.grace }).expect(200);
+    expect(escalationQueueSchema.parse((await mine(w.grace).expect(200)).body).items.map((row) => row.id)).toEqual([id]);
+    expect((await mine(w.sam).expect(200)).body).toEqual({ items: [], nextCursor: null });
+    expect(escalationStateCountsSchema.parse((await mine(w.grace, 'escalations/state-counts').expect(200)).body).counts.map((row) => row.count)).toEqual([1, 0, 0, 0, 0]);
+    expect(w.problem(await w.as(w.http.get(`/v1/escalations?teamId=${team}&assignee=someone`), w.agent(w.grace)).expect(422))).toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+
   // ADR-0055 §6: the target team reads the ticket and its conversation, read-only and without the address; SP-17: it hears of the escalation.
   it('lets the target team read the ticket read-only, and tells its members of the escalation', async () => {
     const ticketId = await openTicket();

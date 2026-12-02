@@ -179,11 +179,14 @@ const myStateFilter = z.enum(['all', 'open', 'closed', 'PENDING', 'IN_PROGRESS',
 const needsTeamOrProduct = { path: ['productId'], error: 'validation.required' };
 const hasTeamOrProduct = (query: { readonly teamId?: string | undefined; readonly productId?: string | undefined }): boolean => query.teamId !== undefined || query.productId !== undefined;
 
-const listEscalationsFilters = { teamId: id.optional(), productId: id.optional(), state: queueStateFilter.optional() };
+/** ADR-0134 §1: `me`, only the escalations the agent holds on their current leg (assigned and not taken, or taken); the only value. */
+const queueAssigneeFilter = z.enum(['me']);
+const listEscalationsFilters = { teamId: id.optional(), productId: id.optional(), state: queueStateFilter.optional(), assignee: queueAssigneeFilter.optional() };
 /**
  * `GET /v1/escalations` (the queue, ADR-0055 §1, ADR-0129 §6): of one team (`teamId`), or, without it, of every team the agent may read in `productId` (a 422 naming
  * `productId` when neither is given; with both, the team decides). `state`: one of the five, `open` or `closed`; without it, every state: the open ones first, the
- * nearest due of a level clock first, then the closed ones, the most recently closed first. Keyset pages (STRICT: a key it does not know is a 422).
+ * nearest due of a level clock first, then the closed ones, the most recently closed first. `assignee=me` (ADR-0134 §1): only what the agent holds on the current
+ * leg, with the same scope and order. Keyset pages (STRICT: a key it does not know is a 422).
  */
 export const listEscalationsQuerySchema = z.strictObject({ ...listEscalationsFilters, limit: pageLimitSchema, cursor: pageCursorSchema }).refine(hasTeamOrProduct, needsTeamOrProduct);
 export type ListEscalationsQuery = z.infer<typeof listEscalationsQuerySchema>;

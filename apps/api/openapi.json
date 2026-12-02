@@ -26313,6 +26313,17 @@
           },
           {
             "in": "query",
+            "name": "assignee",
+            "required": false,
+            "schema": {
+              "enum": [
+                "me"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
@@ -26426,6 +26437,17 @@
                 "AWAITING_INFORMATION",
                 "RESOLVED",
                 "RETURNED"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "assignee",
+            "required": false,
+            "schema": {
+              "enum": [
+                "me"
               ],
               "type": "string"
             }

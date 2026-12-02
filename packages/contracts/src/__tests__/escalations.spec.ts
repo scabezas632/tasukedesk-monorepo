@@ -30,6 +30,11 @@ describe('escalation request schemas (ADR-0055)', () => {
     expect(listEscalationsQuerySchema.parse({ teamId: TEAM })).toEqual({ teamId: TEAM });
     expect(listEscalationsQuerySchema.parse({ productId: PRODUCT })).toEqual({ productId: PRODUCT }); // every team the agent reads, every state
     expect(listEscalationsQuerySchema.parse({ teamId: TEAM, productId: PRODUCT })).toEqual({ teamId: TEAM, productId: PRODUCT }); // the team decides
+    // ADR-0134 §1: only what the agent holds; `me` is the only value.
+    expect(listEscalationsQuerySchema.parse({ teamId: TEAM, assignee: 'me' })).toEqual({ teamId: TEAM, assignee: 'me' });
+    expect(listEscalationsQuerySchema.safeParse({ teamId: TEAM, assignee: 'someone' }).success).toBe(false);
+    expect(escalationStateCountsQuerySchema.parse({ productId: PRODUCT, assignee: 'me' })).toEqual({ productId: PRODUCT, assignee: 'me' });
+    expect(escalationStateCountsQuerySchema.safeParse({ productId: PRODUCT, assignee: PRODUCT }).success).toBe(false);
     for (const state of ['open', 'closed', 'PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION', 'RESOLVED', 'RETURNED']) expect(listEscalationsQuerySchema.safeParse({ productId: PRODUCT, state }).success).toBe(true);
     expect(listEscalationsQuerySchema.safeParse({ teamId: TEAM, state: 'OPEN' }).success).toBe(false);
     expect(listEscalationsQuerySchema.safeParse({ teamId: TEAM, state: 'all' }).success).toBe(false); // «Todos» is no state: leave it out

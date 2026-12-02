@@ -317,6 +317,11 @@ describe('the escalations (ADR-0055)', () => {
     expect(escalationQueueQuery.parse({ teamId: ID, state: 'AWAITING_INFORMATION', limit: '25', cursor: 'c' })).toEqual({ teamId: ID, state: 'AWAITING_INFORMATION', limit: 25, cursor: 'c' });
     expect(escalationQueueQuery.parse({ productId: ID, state: 'closed' })).toEqual({ productId: ID, state: 'closed' }); // ADR-0129 §6: every team the agent reads
     expect(escalationQueueQuery.parse({ teamId: ID, productId: ID })).toEqual({ teamId: ID, productId: ID });
+    // ADR-0134 §1: «Asignada a: Mí», the only value.
+    expect(escalationQueueQuery.parse({ teamId: ID, assignee: 'me' })).toEqual({ teamId: ID, assignee: 'me' });
+    expect(escalationQueueQuery.safeParse({ teamId: ID, assignee: ID }).success).toBe(false);
+    expect(escalationStateCountsQuery.parse({ productId: ID, assignee: 'me' })).toEqual({ productId: ID, assignee: 'me' });
+    expect(escalationStateCountsQuery.safeParse({ productId: ID, assignee: 'all' }).success).toBe(false);
     for (const query of [{}, { state: 'PENDING' }, { teamId: ID, state: 'OPEN' }, { teamId: ID, state: 'all' }, { teamId: ID, limit: '0' }, { teamId: ID, scope: 'all' }]) expect(() => escalationQueueQuery.parse(query)).toThrow(ZodError);
     expect(escalationStateCountsQuery.parse({ productId: ID, state: 'open', states: 'PENDING,RESOLVED' })).toEqual({ productId: ID, state: 'open', states: 'PENDING,RESOLVED' });
     for (const query of [{}, { teamId: ID, limit: '5' }, { teamId: ID, states: 'PENDING,' }, { teamId: ID, states: 'open' }]) expect(() => escalationStateCountsQuery.parse(query)).toThrow(ZodError);

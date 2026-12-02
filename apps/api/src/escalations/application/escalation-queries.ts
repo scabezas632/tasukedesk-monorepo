@@ -246,8 +246,22 @@ export interface ListEscalationQueuesQuery {
   readonly productId?: string | undefined;
   /** ADR-0129 §6: one state, `open`, `closed` or `all`; without it, the open ones: the work of the team (see `EscalationStateFilter`). */
   readonly state?: string | undefined;
+  /** ADR-0134 §1: `me`, only the escalations the actor holds on their current leg (assigned or taken); without it, whoever holds them. */
+  readonly assignee?: EscalationAssigneeFilter | undefined;
   readonly limit?: number | undefined;
   readonly cursor?: string | undefined;
+}
+
+/** ADR-0134 §1: the only value of the queue's `assignee` filter. */
+export type EscalationAssigneeFilter = 'me';
+
+/**
+ * Who the `assignee` filter asks for: the agent asking, for `me`. Only an agent holds an escalation, so anybody else asking for `me` is refused like a queue
+ * they may not read; `undefined` without the filter.
+ */
+function holderOf(actor: ActorRef, assignee: EscalationAssigneeFilter | undefined): Result<string | undefined, EscalationQueueNotAllowedError> {
+  if (assignee === undefined) return Ok(undefined);
+  return actor.type === 'AGENT' ? Ok(actor.agentId) : Err(new EscalationQueueNotAllowedError());
 }
 
 /** The queue of ONE team: what Slack's Home and the MCP tools ask (a product's queues are `ListEscalationQueues`'s). */
@@ -265,6 +279,9 @@ type QueueError = EscalationQueueNotAllowedError | InvalidListQueryError;
 async function listQueues(deps: EscalationDeps, query: ListEscalationQueuesQuery): Promise<Result<QueuePage, QueueError>> {
   const scope = await queueScopeOf(deps, query);
   if (scope.isErr()) return scope;
+  const holder = holderOf(query.actor, query.assignee);
+  if (holder.isErr()) return holder;
+  const holderId = holder.unwrap();
   const bounds = pageBounds({ limit: query.limit });
   if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
   const states = statesOf(query.state ?? 'open');
@@ -279,8 +296,8 @@ async function listQueues(deps: EscalationDeps, query: ListEscalationQueuesQuery
   const { limit } = bounds;
   const rows = await openThenClosed(
     limit,
-    states.open.length > 0 && closedFrom === undefined ? () => deps.queue.page({ scope: queueScope, states: states.open, limit, after: openFrom }) : undefined,
-    states.closed.length > 0 ? (room) => deps.queue.closedQueuePage({ scope: queueScope, states: states.closed, limit: room, after: closedFrom }) : undefined,
+    states.open.length > 0 && closedFrom === undefined ? () => deps.queue.page({ scope: queueScope, holderId, states: states.open, limit, after: openFrom }) : undefined,
+    states.closed.length > 0 ? (room) => deps.queue.closedQueuePage({ scope: queueScope, holderId, states: states.closed, limit: room, after: closedFrom }) : undefined,
   );
   const items = rows.slice(0, limit);
   const last = items.at(-1);
@@ -316,6 +333,8 @@ export interface CountEscalationQueuesQuery {
   readonly state?: string | undefined;
   /** The states to count, among those of the filter; without it, all of them. */
   readonly states?: readonly string[] | undefined;
+  /** ADR-0134 §1: the `assignee` filter of the list. */
+  readonly assignee?: EscalationAssigneeFilter | undefined;
 }
 
 /**
@@ -328,11 +347,13 @@ export class CountEscalationQueuesByState {
   async execute(query: CountEscalationQueuesQuery): Promise<Result<ReturnType<typeof countsOf>, EscalationQueueNotAllowedError | InvalidListQueryError>> {
     const scope = await queueScopeOf(this.deps, query);
     if (scope.isErr()) return scope;
+    const holder = holderOf(query.actor, query.assignee);
+    if (holder.isErr()) return holder;
     const states = countedStatesOf(query.state ?? 'all', query.states);
     if (states.isErr()) return states;
     const queueScope = scope.unwrap();
     if (queueScope === undefined) return Ok(countsOf(states.unwrap().map((state) => ({ state, count: 0 }))));
-    return Ok(countsOf(await this.deps.queue.countQueue({ scope: queueScope, states: states.unwrap(), cap: ESCALATION_COUNT_CAP })));
+    return Ok(countsOf(await this.deps.queue.countQueue({ scope: queueScope, holderId: holder.unwrap(), states: states.unwrap(), cap: ESCALATION_COUNT_CAP })));
   }
 }
 
