@@ -1,7 +1,7 @@
 # ADR-0135: Meta de primera respuesta opcional por producto
 
 - Estado: Aceptada (2026-12-02)
-- Implementación: Pendiente (aceptada el 2026-12-02; en curso en la rama `feat/optional-first-response-sla`)
+- Implementación: Completa
 - Decidida por: el dueño del producto, que la aceptó el 2026-12-02 tras resolver sus cinco preguntas abiertas. La pidió
   ese día al revisar un ticket de prioridad baja «en riesgo» en un producto cuya mesa de ayuda trabaja con notas
   internas y no le responde al cliente por un canal público.
