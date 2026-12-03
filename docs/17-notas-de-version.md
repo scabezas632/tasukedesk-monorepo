@@ -12,6 +12,67 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.20.0 — 2026-12-03
+
+Publicada desde la etiqueta `v0.20.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
+esta sección.
+
+Un producto puede dejar de medir el tiempo para tomar en equipos derivados concretos. Sin variables nuevas, sin cambios
+en el chart ni migraciones; la actualización progresiva (`rolling`) sirve. **Trae cambios que rompen** (ver más abajo).
+
+### Qué trae
+
+- **Tiempo para tomar opcional por equipo derivado** ([ADR-0136](adr/0136-tiempo-para-tomar-opcional-por-equipo-derivado.md)).
+  Para los equipos que reparten las derivaciones con «Asignar» y no usan «Tomar», donde el reloj «Tomar» corría hasta
+  vencer y avisaba sin servir:
+  - en «Configuración → SLA → General», debajo de «Medir la primera respuesta», la sección «Tiempo para tomar por
+    equipo» lista los equipos derivados del producto, cada uno con el interruptor «Medir el tiempo para tomar». Viene
+    encendido. Lo cambia el administrador del producto; los demás roles lo ven en el resumen de solo lectura;
+  - apagado en un equipo, las derivaciones que llegan a ese equipo (al abrirse o al redirigirse) solo tienen el reloj
+    «Resolver». Las derivaciones pendientes de ese equipo suspenden su reloj «Tomar»: sigue contando, pero no se
+    muestra, no avisa, no ordena la cola ni cuenta como vencido. Al encenderlo de nuevo vuelve con el tiempo acumulado
+    (puede quedar en riesgo o vencido al instante). Un tramo que nació sin «Tomar» nunca lo tiene;
+  - «Resolver» se sigue midiendo en todos los equipos, y las metas de «Tomar» de cada política se conservan, porque
+    valen para los demás equipos del mismo nivel;
+  - sin «Tomar», la insignia (cola, kanban, detalle, fila de derivación del ticket y Slack Home) muestra solo
+    «Resolver», la cola se ordena por su vencimiento y no hay avisos de «Tomar» (tampoco los ya agendados). Tomar una
+    derivación sigue funcionando igual.
+
+### Cambios que rompen
+
+- **SLA de la derivación:** `sla.take` puede ser `null` en `GET /v1/escalations`, `GET /v1/escalations/:id`,
+  `GET /v1/me/escalations` y `GET /v1/tickets/:id/escalations`, y en `get_ticket` y `list_my_escalations` del servidor
+  MCP, cuando el tramo actual no tiene ese reloj o lo tiene suspendido. El tipo `EscalationSla` del SDK cambia igual.
+  Una integración que lea `take` sin comprobar `null` tiene que hacerlo; mientras ningún equipo apague el interruptor,
+  sigue llegando como antes.
+
+Lo nuevo es aditivo: `unmeasuredTakeTeamIds` en `GET` y `PUT /v1/products/:productId/sla`. En el `PUT` es opcional y,
+si falta, vale vacía, así que un `PUT` sin ella vuelve a medir «Tomar» en todos los equipos. Solo admite equipos
+derivados del producto: la mesa de ayuda o un equipo de otro producto son un 422 `INVALID_SLA_SETTINGS`.
+
+### Actualizar desde 0.19.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin variables nuevas, sin cambios en el
+chart y sin migraciones.
+
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API). Una réplica de 0.19.0 no conoce el interruptor
+  y su panel guardaría el SLA sin la lista: apagar «Medir el tiempo para tomar» recién cuando termine la actualización.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.20.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). El widget no cambia en esta versión.
+- **Desde 0.18.0 o antes:** vale además lo de [«Actualizar desde 0.18.0»](#actualizar-desde-0180).
+- **Volver a 0.19.0:** sin migraciones, 0.19.0 arranca, pero no sabe leer una derivación cuyo tramo no tiene reloj
+  «Tomar». Solo es seguro si ningún equipo apagó el interruptor; si alguno lo hizo, lo indicado es restaurar el
+  respaldo.
+
+### Limitaciones conocidas (0.20.0)
+
+- Solo se puede dejar de medir «Tomar» por equipo; «Resolver» se mide siempre que el SLA del producto esté encendido, y
+  los equipos de un mismo nivel comparten las metas de su política.
+- Al apagar o encender un equipo, la insignia y los avisos lo respetan de inmediato; el orden de la cola de sus
+  derivaciones pendientes cambia cuando las recorre la tarea en segundo plano o cuando se toca cada derivación.
+- Siguen las [limitaciones de 0.19.0](#limitaciones-conocidas-0190).
+
 ## 0.19.0 — 2026-12-02
 
 Publicada desde la etiqueta `v0.19.0` (commit `028984fc`). Las referencias de las imágenes y del chart están en «Artefactos», al final de
