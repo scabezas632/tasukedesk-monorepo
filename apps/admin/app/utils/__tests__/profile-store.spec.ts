@@ -3,7 +3,7 @@ import type { AgentPreferences, AgentProfile } from '@tasuke/sdk';
 import { preferenceWrites } from '../preference-writes';
 import { profileStore } from '../profile-store';
 
-const preferences: AgentPreferences = { theme: 'system', locale: null, timeZone: null, inboxDensity: 'comfortable', inboxLayout: 'table', initialView: null, notifications: {} };
+const preferences: AgentPreferences = { theme: 'system', locale: null, timeZone: null, inboxDensity: 'comfortable', inboxLayout: 'table', initialView: null, slaTimeFormat: 'relative', notifications: {} };
 const profile = (): AgentProfile => ({ id: 'a1', displayName: 'Ana', displayNameProvider: null, email: null, avatar: null, identities: [], preferences });
 const refusal = (status: number, code: string, extra: Record<string, unknown> = {}) => Object.assign(new Error(code), { statusCode: status, data: { data: { code, ...extra } } });
 

@@ -799,6 +799,12 @@
         "paused": "Paused",
         "met": "Met"
       },
+      "badgeAt": {
+        "onTime": "Due {at}",
+        "atRisk": "At risk · due {at}",
+        "breached": "Breached {at}"
+      },
+      "withMoment": "{text} · {at}",
       "span": {
         "days": "{n} d",
         "hours": "{n} h",
@@ -810,6 +816,11 @@
         "breached": "{clock} · breached {at}",
         "paused": "{clock} · paused",
         "met": "{clock} · met {at}"
+      },
+      "titleSpan": {
+        "onTime": "{clock} · due in {time}",
+        "atRisk": "{clock} · at risk, due in {time}",
+        "breached": "{clock} · breached {time} ago"
       },
       "policy": {
         "named": "Policy: {name}",
@@ -6440,6 +6451,14 @@
       "timeZone": "Time zone",
       "timeZoneBrowser": "Browser's ({zone})",
       "slaHint": "SLA deadlines follow the product's calendar.",
+      "slaTimeFormat": "SLA time",
+      "slaTimeFormats": {
+        "relative": "Time left (3 d 4 h)",
+        "dateTime": "Date and time (15-10-2026 14:30)",
+        "auto": "Automatic (time left under 24 h)",
+        "both": "Both (3 d 4 h · 15-10-2026 14:30)"
+      },
+      "slaTimeHint": "How the SLA due time shows in the inbox, the escalations and the ticket. Hover it to see the other format.",
       "initialView": "Initial view",
       "initialDefault": "Inbox (default)",
       "density": {

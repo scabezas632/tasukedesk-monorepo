@@ -5,6 +5,7 @@ import { setDisplayTimeZone } from '../utils/format';
 import { browserLocaleOf, isMigrated, localPreferences, markMigrated, migrationOf, readStoredDensity, readStoredLocale, storeInboxCopy } from '../utils/agent-preferences';
 import { readStoredLayout, storeLayout } from '../utils/inbox-layout';
 import { applyChange, mergeChanges, preferenceWrites } from '../utils/preference-writes';
+import { setSlaTimeFormat } from '../utils/sla-time-format';
 import type { PreferenceChange, PreferenceWrites } from '../utils/preference-writes';
 import { readStoredThemePreference, storeThemePreference } from '../utils/theme-preference';
 import { useThemePreference } from './useThemePreference';
@@ -192,6 +193,7 @@ export function followAgentPreferences(): void {
       if (theme.preference.value !== next.theme) theme.choose(next.theme);
       if (next.locale !== null && locale.value !== next.locale) void setLocale(next.locale);
       setDisplayTimeZone(next.timeZone); // ADR-0102 §5.4: the dates the panel shows; none chosen, the browser's
+      setSlaTimeFormat(next.slaTimeFormat); // ADR-0139: how every SLA badge writes its time
       storeInboxCopy(next);
     },
     { immediate: true },

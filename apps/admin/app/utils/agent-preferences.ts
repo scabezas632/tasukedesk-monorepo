@@ -1,6 +1,7 @@
 import type { AgentPreferences } from '@tasuke/sdk';
 import { browserStorage, DEFAULT_LAYOUT, readStoredLayout, storeLayout } from './inbox-layout';
 import type { Layout, LayoutStorage } from './inbox-layout';
+import { DEFAULT_SLA_TIME_FORMAT } from './sla-time-format';
 import { DEFAULT_THEME_PREFERENCE, readStoredThemePreference } from './theme-preference';
 import type { ThemePreference } from './theme-preference';
 import type { PreferenceChange } from './preference-writes';
@@ -69,6 +70,7 @@ export function localPreferences(locale: 'es' | 'en' | null, storage: LayoutStor
     inboxDensity: readStoredDensity(storage) ?? DEFAULT_DENSITY,
     inboxLayout: readStoredLayout(storage) ?? DEFAULT_LAYOUT,
     initialView: null,
+    slaTimeFormat: DEFAULT_SLA_TIME_FORMAT,
     notifications: {},
   };
 }

@@ -260,6 +260,8 @@ export const AGENT_THEMES = ['system', 'light', 'dark'] as const;
 export const PANEL_LOCALES = ['es', 'en'] as const;
 export const INBOX_DENSITIES = ['comfortable', 'compact'] as const;
 export const INBOX_LAYOUTS = ['table', 'kanban'] as const;
+/** ADR-0139 §1: how the SLA badge writes the due moment. */
+export const SLA_TIME_FORMATS = ['relative', 'dateTime', 'auto', 'both'] as const;
 
 /**
  * ADR-0102 §5, §6: the agent's own preferences, kept on the agent so they follow the person. `null` for the language, the time zone and the initial view: not chosen
@@ -274,6 +276,8 @@ export const agentPreferencesSchema = z
     inboxDensity: z.enum(INBOX_DENSITIES),
     inboxLayout: z.enum(INBOX_LAYOUTS),
     initialView: z.string().nullable(),
+    /** ADR-0139: how the SLA badge writes the due moment (`relative`: «Vence en 3 d 4 h»; `dateTime`: «Vence el 15-10-2026 14:30»; `auto`: the first under 24 h, else the second; `both`). Display only. */
+    slaTimeFormat: z.enum(SLA_TIME_FORMATS),
     notifications: z.record(z.string(), z.record(z.string(), z.boolean())),
   })
   .meta({ id: 'AgentPreferences' });
@@ -293,6 +297,7 @@ export const updateAgentPreferencesRequestSchema = z
     inboxDensity: z.enum(INBOX_DENSITIES).optional(),
     inboxLayout: z.enum(INBOX_LAYOUTS).optional(),
     initialView: z.string().min(1).max(128).nullable().optional(),
+    slaTimeFormat: z.enum(SLA_TIME_FORMATS).optional(),
     /** A partial merge too: per kind, per channel, `true` (the default) or `false`. */
     notifications: z.record(z.string().min(1).max(64), z.record(z.string().min(1).max(16), z.boolean())).optional(),
   })

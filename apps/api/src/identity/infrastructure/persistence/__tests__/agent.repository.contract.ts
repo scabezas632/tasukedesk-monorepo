@@ -52,7 +52,7 @@ export function agentRepositoryContract(make: () => Promise<AgentRepositoryWorld
       expectOk(await world.repository.save(agent));
       const loaded = await stored(agent);
       expectOk(loaded.changeAvatar({ kind: 'UPLOAD' }, ctx));
-      expectOk(loaded.updatePreferences({ theme: 'dark', locale: 'en', timeZone: 'America/Santiago', inboxLayout: 'kanban', initialView: 'unassigned', notifications: { CUSTOMER_MESSAGE: { PANEL: false } } }, ctx));
+      expectOk(loaded.updatePreferences({ theme: 'dark', locale: 'en', timeZone: 'America/Santiago', inboxLayout: 'kanban', initialView: 'unassigned', slaTimeFormat: 'auto', notifications: { CUSTOMER_MESSAGE: { PANEL: false } } }, ctx));
       expectOk(loaded.rename('Ada Lovelace', { renamedBy: '00000000-0000-7000-8000-0000000000ad' }, ctx));
       expectOk(await world.repository.save(loaded));
       const reloaded = (await stored(agent)).toSnapshot();

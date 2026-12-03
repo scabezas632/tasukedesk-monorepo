@@ -1,3 +1,4 @@
+import type { SlaTimeFormat } from './sla-time-format';
 
 /**
  * The SLA badge of a ticket (ADR-0058 §4): the most urgent of its two customer clocks, as the inbox row and the header of the ticket show it. A breached clock comes before one
@@ -27,6 +28,8 @@ export type Translate = (key: string, params?: Record<string, unknown>) => strin
 
 const RANK: Record<SlaTone, number> = { breached: 4, atRisk: 3, onTime: 2, paused: 1, met: 0 };
 const MINUTE = 60_000;
+/** ADR-0139 §1.2: with `auto`, a span under this is written as the time left, one from it on as the due moment. */
+const AUTO_LIMIT_MS = 24 * 60 * MINUTE;
 
 function badgeOf<C extends string>(clock: C, value: SlaClockLike, now: number): SlaBadge<C> | undefined {
   if (value.state === 'PAUSED') return { tone: 'paused', clock };
@@ -77,19 +80,50 @@ export function spanText(ms: number, round: 'up' | 'down', t: Translate): string
   return parts.slice(0, 2).join(' ');
 }
 
-/** The words of the badge: «Vence en 2 h 15 min», «En riesgo · vence en 40 min», «Vencido hace 1 h», «En pausa», «Cumplido». */
-export function slaBadgeText(badge: SlaBadge<string>, t: Translate): string {
+/** How the badge writes its time (ADR-0139 §1): the span, the due moment, or both. A badge without a span (paused, met, a late take) always reads as before. */
+type Writing = 'span' | 'moment' | 'both';
+function writingOf(badge: SlaBadge<string>, format: SlaTimeFormat): Writing {
+  if (badge.at === undefined || badge.spanMs === undefined) return 'span';
+  if (format === 'dateTime') return 'moment';
+  if (format === 'both') return 'both';
+  if (format === 'auto') return badge.spanMs < AUTO_LIMIT_MS ? 'span' : 'moment';
+  return 'span';
+}
+
+const spanOf = (badge: SlaBadge<string>, t: Translate): string => spanText(badge.spanMs ?? 0, badge.tone === 'breached' ? 'down' : 'up', t);
+
+/** The agent's format of the SLA time and how to write a due moment (`DD-MM-YYYY HH:mm`); without it the badge writes the time left. */
+export interface SlaTimeDisplay {
+  readonly format: SlaTimeFormat;
+  readonly formatMoment: (iso: string) => string;
+}
+
+/**
+ * The words of the badge: «Vence en 2 h 15 min», «En riesgo · vence en 40 min», «Vencido hace 1 h», «En pausa», «Cumplido»; in the format the agent chose (ADR-0139):
+ * «Vence el 15-10-2026 14:30», «Venció el 13-10-2026 09:00», or «Vence en 3 d 4 h · 15-10-2026 14:30».
+ */
+export function slaBadgeText(badge: SlaBadge<string>, t: Translate, display?: SlaTimeDisplay): string {
   if (badge.tone === 'paused' || badge.tone === 'met') return t(`tickets.sla.badge.${badge.tone}`);
-  return t(`tickets.sla.badge.${badge.tone}`, { time: spanText(badge.spanMs ?? 0, badge.tone === 'breached' ? 'down' : 'up', t) });
+  const writing = display === undefined ? 'span' : writingOf(badge, display.format);
+  if (writing !== 'span' && display !== undefined && badge.at !== undefined) {
+    const at = display.formatMoment(badge.at);
+    if (writing === 'moment') return t(`tickets.sla.badgeAt.${badge.tone}`, { at });
+    return t('tickets.sla.withMoment', { text: t(`tickets.sla.badge.${badge.tone}`, { time: spanOf(badge, t) }), at });
+  }
+  return t(`tickets.sla.badge.${badge.tone}`, { time: spanOf(badge, t) });
 }
 
 /** The titles of the clocks of a ticket, and of the level clocks of an escalation: those agree with «plazo» («Resolver · cumplido el …»), not with «resolución». */
 export const TICKET_SLA_TITLES = 'tickets.sla.title';
 export const LEVEL_SLA_TITLES = 'escalations.sla.title';
 
-/** The title of the badge: the clock and the absolute moment in the viewer's zone («Primera respuesta · vence el 15 oct 2026, 14:30»). */
-export function slaBadgeTitle(badge: SlaBadge<string>, t: Translate, formatMoment: (iso: string) => string, titles: string = TICKET_SLA_TITLES): string {
+/**
+ * The title of the badge: the clock and the absolute moment in the viewer's zone («Primera respuesta · vence el 15 oct 2026, 14:30»). When the badge already writes the
+ * moment instead of the time left (ADR-0139 §2: `dateTime`, and `auto` from 24 h on), the title writes the time left («Primera respuesta · vence en 3 d 4 h»).
+ */
+export function slaBadgeTitle(badge: SlaBadge<string>, t: Translate, formatMoment: (iso: string) => string, titles: string = TICKET_SLA_TITLES, format: SlaTimeFormat = 'relative'): string {
   const clock = t(`tickets.sla.clock.${badge.clock}`);
+  if (writingOf(badge, format) === 'moment') return t(`tickets.sla.titleSpan.${badge.tone}`, { clock, time: spanOf(badge, t) });
   if (badge.at === undefined) return badge.tone === 'paused' ? t(`${titles}.paused`, { clock }) : clock;
   return t(`${titles}.${badge.tone}`, { clock, at: formatMoment(badge.at) });
 }

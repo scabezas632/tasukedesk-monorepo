@@ -3,8 +3,11 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mount } from '@vue/test-utils';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { nextTick } from 'vue';
 import type { EscalationSla, EscalationSlaClock, TicketSla, TicketSlaClock } from '@tasuke/sdk';
+import { setDisplayTimeZone } from '../../../utils/format';
+import { setSlaTimeFormat } from '../../../utils/sla-time-format';
 import SlaBadge from '../SlaBadge.vue';
 
 // The absolute due moment of the title is written in the viewer's zone: the spec pins one.
@@ -126,5 +129,52 @@ describe('the SLA badge', () => {
       // The title of a level clock agrees with «plazo», not with the ticket's «primera respuesta» or «resolución».
       expect(detail.get('[data-part="sla-badge"]').attributes('title')).toBe('Resolver · cumplido el 15 oct 2026, 10:30');
     });
+  });
+});
+
+// ADR-0139: the badge writes its time in the format the agent chose, in the agent's zone, and its title gives the other one.
+describe('the SLA badge in the agent’s format (ADR-0139)', () => {
+  beforeEach(() => setDisplayTimeZone('America/Santiago'));
+  afterEach(() => {
+    setDisplayTimeZone(null);
+    setSlaTimeFormat(undefined);
+  });
+
+  const resolutionDue = (overrides: Partial<TicketSlaClock>): TicketSla => ({ firstResponse: null, resolution: clock(overrides) });
+  const inThreeDays = resolutionDue({ dueAt: at(3 * 1440 + 4 * 60) }); // 18-10-2026 16:00 UTC, 13:00 in Santiago
+  const breachedAnHourAgo = resolutionDue({ standing: 'BREACHED', dueAt: at(-60), breachedAt: at(-60) }); // 15-10-2026 08:00 in Santiago
+  const textOf = (wrapper: ReturnType<typeof badge>): string => wrapper.get('[data-part="sla-text"]').text();
+  const titleOf = (wrapper: ReturnType<typeof badge>): string | undefined => wrapper.get('[data-part="sla-badge"]').attributes('title');
+
+  it('writes the time left by default, with the moment in the title', () => {
+    const wrapper = badge(inThreeDays);
+    expect(textOf(wrapper)).toBe('Vence en 3 d 4 h');
+    expect(titleOf(wrapper)).toBe('Resolución · vence el 18 oct 2026, 13:00');
+  });
+
+  it('writes the due moment as DD-MM-YYYY HH:mm in the agent’s zone with «dateTime», with the time left in the title', () => {
+    setSlaTimeFormat('dateTime');
+    const wrapper = badge(inThreeDays);
+    expect(textOf(wrapper)).toBe('Vence el 18-10-2026 13:00');
+    expect(titleOf(wrapper)).toBe('Resolución · vence en 3 d 4 h');
+    expect(textOf(badge(breachedAnHourAgo))).toBe('Venció el 15-10-2026 08:00');
+  });
+
+  it('writes the time left under 24 h and the moment beyond with «auto»', () => {
+    setSlaTimeFormat('auto');
+    expect(textOf(badge(inThreeDays))).toBe('Vence el 18-10-2026 13:00');
+    expect(textOf(badge(breachedAnHourAgo))).toBe('Vencido hace 1 h');
+  });
+
+  it('writes both with «both»', () => {
+    setSlaTimeFormat('both');
+    expect(textOf(badge(inThreeDays))).toBe('Vence en 3 d 4 h · 18-10-2026 13:00');
+  });
+
+  it('follows a change of the format at once, without being mounted again', async () => {
+    const wrapper = badge(inThreeDays);
+    setSlaTimeFormat('dateTime');
+    await nextTick();
+    expect(textOf(wrapper)).toBe('Vence el 18-10-2026 13:00');
   });
 });

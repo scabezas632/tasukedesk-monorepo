@@ -6,7 +6,7 @@ import { browserLocaleOf, isMigrated, localPreferences, LOCALE_COOKIE_KEY, markM
 import { LAYOUT_STORAGE_KEY } from '../inbox-layout';
 import { THEME_STORAGE_KEY } from '../theme-preference';
 
-const defaults: AgentPreferences = { theme: 'system', locale: null, timeZone: null, inboxDensity: 'comfortable', inboxLayout: 'table', initialView: null, notifications: {} };
+const defaults: AgentPreferences = { theme: 'system', locale: null, timeZone: null, inboxDensity: 'comfortable', inboxLayout: 'table', initialView: null, slaTimeFormat: 'relative', notifications: {} };
 const none = { theme: undefined, layout: undefined, locale: undefined, browserLocale: undefined } as const;
 
 function memory(entries: Record<string, string> = {}) {

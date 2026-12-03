@@ -956,6 +956,15 @@
             },
             "type": "object"
           },
+          "slaTimeFormat": {
+            "enum": [
+              "relative",
+              "dateTime",
+              "auto",
+              "both"
+            ],
+            "type": "string"
+          },
           "theme": {
             "enum": [
               "system",
@@ -976,6 +985,7 @@
           "inboxDensity",
           "inboxLayout",
           "initialView",
+          "slaTimeFormat",
           "notifications"
         ],
         "type": "object"
@@ -19122,6 +19132,15 @@
               "type": "object"
             },
             "type": "object"
+          },
+          "slaTimeFormat": {
+            "enum": [
+              "relative",
+              "dateTime",
+              "auto",
+              "both"
+            ],
+            "type": "string"
           },
           "theme": {
             "enum": [

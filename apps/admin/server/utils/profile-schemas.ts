@@ -30,6 +30,7 @@ const THEMES = choicesOf<'theme'>()(['system', 'light', 'dark']);
 const LOCALES = choicesOf<'locale'>()(['es', 'en']);
 const DENSITIES = choicesOf<'inboxDensity'>()(['comfortable', 'compact']);
 const LAYOUTS = choicesOf<'inboxLayout'>()(['table', 'kanban']);
+const SLA_TIME_FORMATS = choicesOf<'slaTimeFormat'>()(['relative', 'dateTime', 'auto', 'both']);
 
 /** A partial change of the preferences (ADR-0102 §5): any of the known keys, no other, typed as the SDK's request. The notifications are a sparse matrix of kind × channel. */
 export const updatePreferencesBody = z
@@ -40,6 +41,7 @@ export const updatePreferencesBody = z
     inboxDensity: z.enum(DENSITIES).optional(),
     inboxLayout: z.enum(LAYOUTS).optional(),
     initialView: z.string().min(1).max(128).nullable().optional(),
+    slaTimeFormat: z.enum(SLA_TIME_FORMATS).optional(),
     notifications: z.record(z.string().max(64), z.record(z.string().max(16), z.boolean())).optional(),
   })
   .strict() satisfies z.ZodType<UpdateAgentPreferencesRequest>;
