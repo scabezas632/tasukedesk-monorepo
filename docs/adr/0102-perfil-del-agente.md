@@ -5,6 +5,7 @@
 - Fecha: 2026-11-06
 - Aceptada: 2026-11-06 (dueño del producto, con las preguntas abiertas 1, 2, 3 y 5 resueltas)
 - Relacionada con: [ADR-0011](0011-autenticacion.md) (no la modifica: sigue sin haber contraseñas propias), [ADR-0046](0046-proveedores-de-identidad-por-organizacion.md) (§3 y §13: flujo OIDC y nombre tomado del proveedor), [ADR-0049](0049-adjuntos.md) y [ADR-0072](0072-almacenamiento-s3-y-retencion-de-adjuntos.md) (almacenamiento de archivos), [ADR-0058](0058-relojes-de-sla-y-calendario-laboral.md) (zona horaria del calendario), [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (auditoría)
+- Modificada por: [ADR-0139](0139-formato-del-tiempo-del-sla-como-preferencia-del-agente.md) (§5.2: suma la preferencia «Tiempo del SLA»)
 - Modifica: [ADR-0097](0097-tema-oscuro-del-panel-y-del-widget.md) (§5: la preferencia de tema del panel pasa a guardarse en el agente; el navegador conserva una copia para pintar sin parpadeo)
 
 > Los nombres de archivo de los ADR enlazados se comprueban al implementar; los números son los vigentes.
@@ -92,6 +93,7 @@ El nombre visible del agente sale del sistema. Llega al cliente en el nombre del
    | Densidad de la bandeja | `comfortable`, `compact` | `comfortable` | |
    | Disposición de la bandeja | la de `tasuke.inbox.layout` | la actual | Pasa de `localStorage` al agente. |
    | Vista inicial | una vista de la bandeja que el agente puede ver | la bandeja por defecto | Si la vista deja de existir o de ser visible, se usa la por defecto sin error. |
+   | Tiempo del SLA | `relative`, `dateTime`, `auto`, `both` | `relative` | Agregada por [ADR-0139](0139-formato-del-tiempo-del-sla-como-preferencia-del-agente.md): cómo escribe el badge del SLA el vencimiento. |
 
 3. **Lo que no es del agente.** Esto lo deciden la organización, un administrador o el producto, y no aparece en el perfil más que como información: el calendario laboral y su zona (por producto, ADR-0058), el idioma de los mensajes al cliente (por producto), el remitente y la firma de las respuestas (por producto, ADR-0048), el idioma de Slack de la instalación (`SLACK_LOCALE`), quién recibe cada notificación (reglas y automatizaciones), los proveedores habilitados, y los roles y equipos.
 4. **Zona horaria y SLA.** La zona del agente solo cambia **cómo se muestran** las fechas y horas en el panel. Los relojes de SLA, los vencimientos y los feriados se siguen calculando con el calendario del producto (ADR-0058). Cuando la zona del agente es distinta de la del calendario, el detalle del SLA muestra también la hora en la zona del producto («vence 18:00, 15:00 en Santiago») para que nadie interprete mal el horario laboral.
