@@ -208,6 +208,8 @@ export interface AgentTicketView extends Partial<ImportedSource> {
     } | null;
     /** ADR-0108 §4, §5: where the links of a PLAIN body stand (its text, and the address after it the panel hides); empty for most messages (always set here; optional so a view built elsewhere needs none). PERSONAL DATA, like the body. */
     readonly links?: ReadonlyArray<{ readonly start: number; readonly length: number; readonly hiddenStart: number; readonly hiddenLength: number; readonly href: string }>;
+    /** ADR-0137 §5: where the data tables of a PLAIN body stand, written in columns; empty for most messages (always set here; optional so a view built elsewhere needs none). PERSONAL DATA, like the body. */
+    readonly tables?: ReadonlyArray<{ readonly start: number; readonly length: number }>;
   }>;
 }
 
@@ -459,7 +461,7 @@ export class GetTicket {
       ...(reviewAutomationRules ? { reviewAutomationRules: true as const } : {}),
       ...(sla === undefined ? {} : { sla }),
       messages: thread.map((message: Message) => {
-        const { id, visibility, author, body, bodyFormat, createdAt, reply, email, writtenByAgentId, copiedFrom, links: marks } = message.toSnapshot();
+        const { id, visibility, author, body, bodyFormat, createdAt, reply, email, writtenByAgentId, copiedFrom, links: marks, tables: tableMarks } = message.toSnapshot();
         const source = copiedFrom === undefined ? undefined : links.link(copiedFrom.ticketId);
         const splitId = links.splitOf(id);
         const splitTo = splitId === undefined ? undefined : links.link(splitId);
@@ -493,6 +495,7 @@ export class GetTicket {
                   inlineImages: email.inlineImages.map((marker) => ({ ...marker })),
                 },
           links: (marks ?? []).map((link) => ({ ...link })),
+          tables: (tableMarks ?? []).map((table) => ({ ...table })),
         };
       }),
     };

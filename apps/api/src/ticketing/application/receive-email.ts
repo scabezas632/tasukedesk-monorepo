@@ -84,6 +84,8 @@ export interface ReceiveEmailCommand {
   readonly inlineImages: readonly InboundImageMarker[];
   /** ADR-0108 §4: the link marks of the body, measured on it as it is here; none by default. */
   readonly links?: readonly LinkMark[];
+  /** ADR-0137 §5: where the data tables of the body stand, in columns of spaces; none by default. */
+  readonly tables?: ReadonlyArray<{ readonly start: number; readonly length: number }>;
   readonly truncated: boolean;
   readonly files: readonly InboundFile[];
   readonly correlationId?: string;
@@ -181,6 +183,7 @@ export class ReceiveEmail {
       signatureStart: original ? command.signatureStart : null,
       inlineImages: original ? inlineImagesOf(command.inlineImages, kept) : [],
       links: original ? (command.links ?? []) : [],
+      tables: original ? (command.tables ?? []) : [],
     };
     let outcome: Result<ReceiveEmailOutcome, ReceiveEmailError>;
     try {

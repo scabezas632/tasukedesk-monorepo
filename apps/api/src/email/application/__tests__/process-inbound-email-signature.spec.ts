@@ -51,6 +51,7 @@ const parsedOf = (overrides: Partial<ParsedEmail> = {}): ParsedEmail => ({
   signatureSource: 'html',
   inlineImages: [{ start: TEXT.indexOf(LOGO), length: LOGO.length, contentId: 'ii_logo01' }],
   links: [],
+  tables: [],
   cleaning: { links: 2, phones: 1, images: 1 },
   ...overrides,
 });
@@ -160,5 +161,29 @@ describe('ProcessInboundEmail: the signature and the inline images of an e-mail 
     parsed = parsedOf({ text, quoteStart: null, signatureStart: null, inlineImages: [{ start: room - 4, length: 10, contentId: 'c' }] });
     await process.execute(context, 'g1');
     expect(received[0]?.inlineImages).toEqual([]);
+  });
+
+  it('hands ticketing the table marks before the cut of a long body, and drops the ones the cut leaves out or splits (ADR-0137 §5)', async () => {
+    const table = 'a   b\n1   2';
+    const room = MAX_BODY - '\n\n[…]'.length;
+    const text = `${table}\n\n${'x'.repeat(room - 20)}\n\n${table}${'y'.repeat(100)}\n\n${table}`;
+    const first = { start: 0, length: table.length };
+    const split = { start: text.indexOf(table, 10), length: table.length };
+    const last = { start: text.lastIndexOf(table), length: table.length };
+    parsed = parsedOf({ text, quoteStart: null, signatureStart: null, inlineImages: [], tables: [first, split, last] });
+    await process.execute(context, 'g1');
+    const [command] = received;
+    expect(command?.truncated).toBe(true);
+    expect(command?.tables).toEqual([first]);
+  });
+
+  it('hands ticketing every table mark of a body that fits, and none for a body with no table', async () => {
+    const text = 'Datos:\n\na   b\n1   2';
+    const mark = { start: 8, length: 11 };
+    parsed = parsedOf({ text, quoteStart: null, signatureStart: null, inlineImages: [], tables: [mark] });
+    await process.execute(context, 'g1');
+    parsed = parsedOf({ text: 'Hola', quoteStart: null, signatureStart: null, inlineImages: [] });
+    await process.execute(context, 'g2');
+    expect(received.map((command) => command.tables)).toEqual([[mark], []]);
   });
 });

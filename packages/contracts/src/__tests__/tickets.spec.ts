@@ -324,6 +324,12 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
   it('lets an agent read the origin of a reply to a ticket of an inactive product, in triage and after it, and never tells the customer', () => {
     expect(agentTicketViewSchema.shape.origin.unwrap().shape.kind.options).toEqual(['FOLLOW_UP', 'SPLIT', 'MOVE', 'INACTIVE_PRODUCT_REPLY']);
     expect(triageTicketViewSchema.shape.origin.unwrap().shape.kind.options).toContain('INACTIVE_PRODUCT_REPLY'); // the panel names it on the triage ticket
+    // ADR-0137 §6: a message of the triage view carries its table marks too, optional like those of a ticket message.
+    const triageMessage = triageTicketViewSchema.shape.messages.element;
+    const written = { id: '00000000-0000-7000-8000-0000000000c9', visibility: 'PUBLIC', author: { type: 'CONTACT', id: '00000000-0000-7000-8000-0000000000c9' }, body: 'a   b\nc   d', bodyFormat: 'PLAIN', createdAt: '2026-12-03T12:00:00.000Z' };
+    expect(triageMessage.parse({ ...written, tables: [{ start: 0, length: 11 }] }).tables).toEqual([{ start: 0, length: 11 }]);
+    expect(triageMessage.safeParse(written).success).toBe(true);
+    expect(triageMessage.safeParse({ ...written, tables: [{ start: -1, length: 11 }] }).success).toBe(false);
     expect(customerTicketListItemSchema.shape.origin.unwrap().shape.kind.options).not.toContain('INACTIVE_PRODUCT_REPLY');
   });
 

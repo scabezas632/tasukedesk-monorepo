@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import type { TriageProductList, TriageTicketView } from '@tasuke/sdk';
+import { type BodyRun, bodyRuns } from '../../utils/email-message';
 import { formatDateTime } from '../../utils/format';
 import { ticketLinkMarks } from '../../utils/ticket-links';
+import EmailTable from '../tickets/EmailTable.vue';
 import LinkedText from '../tickets/LinkedText.vue';
 import TicketLinkMarks from '../tickets/TicketLinkMarks.vue';
 import UiButton from '../ui/UiButton.vue';
@@ -14,7 +16,8 @@ type Reason = (typeof REASONS)[number];
 /**
  * A ticket in triage (ADR-0018) as the triage team works it: what it is about, the conversation, and the two ways out of the queue: «Asignar» to a product (its help desk takes it over,
  * the `TRI-` number stays) or «Descartar» for a reason (ADR-0024). There is no reply to the customer here: the ticket has no help desk yet (golden rule 1). Presentational: the page sends
- * what the agent chose and shows the outcome. A bare web address of a message is a link through `/redirect` (ADR-0108 §2, `LinkedText`).
+ * what the agent chose and shows the outcome. A bare web address of a message is a link through `/redirect` (ADR-0108 §2, `LinkedText`); a data table of an e-mail is drawn
+ * apart, in columns, as in the ticket (ADR-0137 §6, `EmailTable`).
  */
 const props = defineProps<{ ticket: TriageTicketView; products: TriageProductList['items']; classifying: boolean; discarding: boolean; error?: string }>();
 const emit = defineEmits<{ classify: [productId: string]; discard: [reason: Reason] }>();
@@ -28,6 +31,14 @@ const busy = computed(() => props.classifying || props.discarding);
 const isReason = (value: string): value is Reason => (REASONS as readonly string[]).includes(value);
 const authorOf = (message: TriageTicketView['messages'][number]): string =>
   message.visibility === 'INTERNAL' ? t('triageQueue.messages.note') : t(message.author.type === 'CONTACT' ? 'triageQueue.messages.customer' : 'triageQueue.messages.agent');
+
+type TriageMessage = TriageTicketView['messages'][number];
+/** ADR-0137 §6: each message as the runs triage draws, split once at its table marks; a message with none is drawn as it always was, as one paragraph. */
+const runsById = computed(() => new Map(props.ticket.messages.map((message) => [message.id, bodyRuns(message.body, 0, [], [], [], message.tables ?? [])])));
+const runsOf = (message: TriageMessage): BodyRun[] => runsById.value.get(message.id) ?? [];
+const hasTable = (message: TriageMessage): boolean => runsOf(message).some((run) => run.kind === 'table');
+/** The words between two tables: triage passes no image or link marks, so every segment is text, drawn as `LinkedText` draws any body. */
+const textOf = (run: Extract<BodyRun, { kind: 'inline' }>): string => run.segments.map((segment) => (segment.kind === 'text' ? segment.text : '')).join('');
 
 function classify(): void {
   if (productId.value !== '') emit('classify', productId.value);
@@ -136,9 +147,30 @@ function discard(): void {
           <p class="ticket__muted">
             {{ authorOf(message) }} · {{ formatDateTime(message.createdAt, locale) }}
           </p>
-          <p class="ticket__body">
+          <p
+            v-if="!hasTable(message)"
+            class="ticket__body"
+          >
             <LinkedText :text="message.body" />
           </p>
+          <div
+            v-else
+            class="ticket__body"
+          >
+            <template
+              v-for="(run, index) in runsOf(message)"
+              :key="index"
+            >
+              <span
+                v-if="run.kind === 'inline'"
+                class="ticket__run"
+              ><LinkedText :text="textOf(run)" /></span>
+              <EmailTable
+                v-else
+                :text="run.text"
+              />
+            </template>
+          </div>
         </li>
       </ol>
     </section>
@@ -237,5 +269,9 @@ function discard(): void {
   margin: var(--space-2) 0 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.ticket__run {
+  display: block;
 }
 </style>

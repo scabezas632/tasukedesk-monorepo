@@ -47,7 +47,7 @@ export interface MessageDoc extends VersionedDoc {
    * is not stored twice, and the indexes on `pii.body` stay as they were: no index is rebuilt and search never stops. A `MARKDOWN` message stored before its
    * search form had its markdown in `body` and no `markdown`; it reads as that markdown (`2026-10-30-003-message-search-text` moves it).
    */
-  pii: { body: string; markdown?: string; signature?: string | null; senderName?: string; rejectedAttachments?: Array<{ filename: string; size: number; reason: string }>; authorName?: string; links?: LinkMarkDoc[] };
+  pii: { body: string; markdown?: string; signature?: string | null; senderName?: string; rejectedAttachments?: Array<{ filename: string; size: number; reason: string }>; authorName?: string; links?: LinkMarkDoc[]; tables?: TableMarkDoc[] };
   /** ADR-0078 §2: the comment an imported message was in its source help desk (`zendesk:<id>`), unique in its ticket. Absent for every other message. */
   externalId?: string;
   /** ADR-0078 §7: the `Message-ID`s the source help desk sent the imported comment with, which thread a customer's answer. Absent for every other message, and when none. */
@@ -58,6 +58,15 @@ export interface MessageDoc extends VersionedDoc {
   writtenByAgentId?: Binary;
   /** ADR-0095 §4: the ticket and the message a copied message comes from, by id (not personal data). Absent on every other message and before it. */
   copiedFrom?: { ticketId: Binary; messageId: Binary };
+}
+
+/**
+ * ADR-0137 §5: a data table of a PLAIN body, as offsets of the body. Under `pii`, with the body, which they index. Absent on a message without tables and on one
+ * stored before them (no migration).
+ */
+export interface TableMarkDoc {
+  start: number;
+  length: number;
 }
 
 /**
@@ -126,6 +135,7 @@ const PiiSchema = new Schema<MessageDoc['pii']>(
       required: false,
       default: undefined,
     },
+    tables: { type: [new Schema<TableMarkDoc>({ start: { type: Number, required: true }, length: { type: Number, required: true } }, { _id: false })], required: false, default: undefined },
   },
   { _id: false },
 );

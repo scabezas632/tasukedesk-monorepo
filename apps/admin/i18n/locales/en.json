@@ -774,6 +774,7 @@
       "unverified": "Unverified sender",
       "unverifiedHint": "The e-mail did not pass SPF or DKIM aligned with its sender: it may not be from who it says.",
       "showQuoted": "Show quoted text",
+      "table": "E-mail table",
       "signature": "Signature",
       "truncated": "The e-mail was longer: the whole text is in the attachment «mensaje-completo.txt».",
       "rejected": "{name} ({size}) was not kept: {reason}.",

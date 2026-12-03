@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inlineSegments, splitEmailBody, splitQuote } from '../email-message';
+import { bodyRuns, inlineSegments, splitEmailBody, splitQuote } from '../email-message';
 
 describe('the quote of an e-mail (ADR-0048 §6)', () => {
   it('folds what follows the start of the quote, and keeps all of it', () => {
@@ -131,5 +131,77 @@ describe('the marked links of a PLAIN message (ADR-0108 §4-§6)', () => {
 
   it('is the text as before without marks', () => {
     expect(inlineSegments(body, 0, [], [])).toEqual([{ kind: 'text', text: body }]);
+  });
+});
+
+// ADR-0137 §5, §6: the table marks of a PLAIN e-mail, drawn apart from the words around them.
+describe('the data tables of a PLAIN message (ADR-0137 §5-§6)', () => {
+  const TABLE = 'Código   Nombre\n1001     Ana Pérez';
+  const body = `Hola, estos son los datos:\n\n${TABLE}\n\nGracias`;
+  const mark = { start: body.indexOf(TABLE), length: TABLE.length };
+  const kinds = (runs: ReturnType<typeof bodyRuns>): string[] => runs.map((run) => run.kind);
+
+  it('draws a table as a run of its own, with its text untouched and the blank lines around it left to the block', () => {
+    expect(bodyRuns(body, 0, [], [], [], [mark])).toEqual([
+      { kind: 'inline', segments: [{ kind: 'text', text: 'Hola, estos son los datos:' }] },
+      { kind: 'table', text: TABLE, start: mark.start },
+      { kind: 'inline', segments: [{ kind: 'text', text: 'Gracias' }] },
+    ]);
+  });
+
+  it('leaves every line break between a table and the words next to it to its block, one or several', () => {
+    const text = `Datos\n${TABLE}\n\n\nFin`;
+    expect(bodyRuns(text, 0, [], [], [], [{ start: 6, length: TABLE.length }])).toEqual([
+      { kind: 'inline', segments: [{ kind: 'text', text: 'Datos' }] },
+      { kind: 'table', text: TABLE, start: 6 },
+      { kind: 'inline', segments: [{ kind: 'text', text: 'Fin' }] },
+    ]);
+  });
+
+  it('is the segments it always was without marks, and with a mark it cannot draw', () => {
+    const plain = [{ kind: 'inline', segments: inlineSegments(body, 0, [], []) }];
+    expect(bodyRuns(body, 0, [], [])).toEqual(plain);
+    expect(bodyRuns(body, 0, [], [], [], [])).toEqual(plain);
+    for (const bad of [{ start: -1, length: 5 }, { start: 3, length: 0 }, { start: 1.5, length: 4 }, { start: body.length - 3, length: 20 }]) {
+      expect(bodyRuns(body, 0, [], [], [], [bad])).toEqual(plain);
+    }
+  });
+
+  it('finds the table in a part of the body by where the adapter measured it, and leaves one the part does not hold whole', () => {
+    expect(kinds(bodyRuns(body.slice(mark.start), mark.start, [], [], [], [mark]))).toEqual(['table', 'inline']);
+    expect(kinds(bodyRuns(body.slice(0, mark.start + 4), 0, [], [], [], [mark]))).toEqual(['inline']);
+    expect(kinds(bodyRuns(`> ${TABLE}`, 0, [], [], [], [mark]))).toEqual(['inline']);
+  });
+
+  it('draws several tables in order, whatever the order of the marks, and the words between them', () => {
+    const other = 'a   b\nc   d';
+    const text = `${TABLE}\n\nY luego:\n\n${other}`;
+    expect(bodyRuns(text, 0, [], [], [], [{ start: text.indexOf(other), length: other.length }, { start: 0, length: TABLE.length }])).toEqual([
+      { kind: 'table', text: TABLE, start: 0 },
+      { kind: 'inline', segments: [{ kind: 'text', text: 'Y luego:' }] },
+      { kind: 'table', text: other, start: text.indexOf(other) },
+    ]);
+  });
+
+  it('draws the links and the images between the tables where their marks say, with the offset of their part', () => {
+    const href = 'https://acme.example/r';
+    const text = `Mira el enlace <${href}>\n\n${TABLE}`;
+    const link = { start: 8, length: 6, hiddenStart: 14, hiddenLength: ` <${href}>`.length, href };
+    const runs = bodyRuns(`  ${text}`.slice(2), 0, [], [], [link], [{ start: text.indexOf(TABLE), length: TABLE.length }]);
+    expect(runs[0]).toEqual({ kind: 'inline', segments: [{ kind: 'text', text: 'Mira el ' }, { kind: 'link', text: 'enlace', href, start: 8 }] });
+    const after = bodyRuns(`${TABLE}\n\nVer enlace <${href}>`, 100, [], [], [{ start: 100 + TABLE.length + 6, length: 6, hiddenStart: 100 + TABLE.length + 12, hiddenLength: ` <${href}>`.length, href }], [{ start: 100, length: TABLE.length }]);
+    expect(after[1]).toEqual({ kind: 'inline', segments: [{ kind: 'text', text: 'Ver ' }, { kind: 'link', text: 'enlace', href, start: 100 + TABLE.length + 6 }] });
+  });
+
+  it('never draws a link over a table: its text stays as written', () => {
+    const href = 'https://acme.example/d1';
+    const written = `Doc        Estado\nContrato <${href}>   ok`;
+    const text = `Antes\n\n${written}`;
+    const at = text.indexOf('Contrato');
+    const link = { start: at, length: 8, hiddenStart: at + 8, hiddenLength: ` <${href}>`.length, href };
+    expect(bodyRuns(text, 0, [], [], [link], [{ start: text.indexOf('Doc'), length: written.length }])).toEqual([
+      { kind: 'inline', segments: [{ kind: 'text', text: 'Antes' }] },
+      { kind: 'table', text: written, start: text.indexOf('Doc') },
+    ]);
   });
 });

@@ -774,6 +774,7 @@
       "unverified": "Remitente no verificado",
       "unverifiedHint": "El correo no pasó SPF ni DKIM alineados con su remitente: puede no ser de quien dice.",
       "showQuoted": "Mostrar texto citado",
+      "table": "Tabla del correo",
       "signature": "Firma",
       "truncated": "El correo era más largo: el texto completo está en el adjunto «mensaje-completo.txt».",
       "rejected": "No se guardó {name} ({size}): {reason}.",

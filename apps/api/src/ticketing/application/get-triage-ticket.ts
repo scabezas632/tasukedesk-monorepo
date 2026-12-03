@@ -39,6 +39,8 @@ export interface TriageTicketView {
     readonly body: string;
     /** ADR-0087 §1: `MARKDOWN` for a note written in the subset, `PLAIN` for the rest. */
     readonly bodyFormat: MessageBodyFormat;
+    /** ADR-0137 §6: where the data tables of an e-mail stand, written in columns, so that triage draws them as the ticket does; empty for most messages. */
+    readonly tables: ReadonlyArray<{ readonly start: number; readonly length: number }>;
     readonly createdAt: Date;
   }>;
 }
@@ -80,11 +82,11 @@ export class GetTriageTicket {
       discard: s.state.type === 'DISCARDED' ? { reason: triageDiscardReasonOf(s.id, s.state.reason), discardedAt: s.state.discardedAt } : null,
       ...(origin === undefined ? {} : { origin }),
       messages: thread.map((message) => {
-        const { id, visibility, author, body, bodyFormat, createdAt } = message.toSnapshot();
+        const { id, visibility, author, body, bodyFormat, createdAt, tables } = message.toSnapshot();
         // Imported messages belong to imported tickets, which always have a product (ADR-0078 §2): one here is a bug, never a view.
         // A ticket in triage has no product: neither an import (ADR-0078), a rule (ADR-0085) nor an integration (ADR-0126 §2) writes on one.
         if (author.type === 'IMPORTED' || author.type === 'AUTOMATION' || author.type === 'INTEGRATION') throw new Error(`The ticket ${s.id} in triage has a message of an import, a rule or an integration`);
-        return { id, visibility, author, body, bodyFormat, createdAt };
+        return { id, visibility, author, body, bodyFormat, tables: (tables ?? []).map((table) => ({ ...table })), createdAt };
       }),
     });
   }

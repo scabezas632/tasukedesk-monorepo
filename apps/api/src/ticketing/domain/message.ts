@@ -95,6 +95,18 @@ export interface MessageSnapshot {
    * ADR-0073 offsets: the body keeps every address, and nothing but the panel reads them (ADR-0108 §3, §7).
    */
   links?: readonly LinkMark[];
+  /**
+   * ADR-0137 §5: where the data tables of a PLAIN body stand, written in columns of spaces, so the panel draws them in a fixed-width font without cutting their
+   * lines. Measured on intake (an e-mail) only: absent on every other message, on one stored before them and when there are none. Hints for the panel, like
+   * `links`: the body is the same text, and nothing but the panel reads them.
+   */
+  tables?: readonly TableMark[];
+}
+
+/** A data table of a PLAIN body (ADR-0137 §5): `start`/`length` is its text, in UTF-16 code units of the stored body, like `LinkMark`. */
+export interface TableMark {
+  readonly start: number;
+  readonly length: number;
 }
 
 /**
@@ -177,9 +189,9 @@ export interface InlineImage {
 /**
  * The details as a message is given them: without the ADR-0073 fields, none (a reply, a message built before them). `links`: the link marks of the body the
  * intake measured (ADR-0108 §4), which ride with the e-mail on its way in and are kept with the message, not with its e-mail details: an imported comment has
- * them and no e-mail.
+ * them and no e-mail. `tables` (ADR-0137 §5) go the same way.
  */
-export type EmailDetailsInput = Omit<EmailDetails, 'signatureStart' | 'inlineImages'> & Partial<Pick<EmailDetails, 'signatureStart' | 'inlineImages'>> & { readonly links?: readonly LinkMark[] };
+export type EmailDetailsInput = Omit<EmailDetails, 'signatureStart' | 'inlineImages'> & Partial<Pick<EmailDetails, 'signatureStart' | 'inlineImages'>> & { readonly links?: readonly LinkMark[]; readonly tables?: readonly TableMark[] };
 
 /** RFC 5322 allows 998 characters a line: a longer id is no Message-ID. */
 const MAX_EMAIL_MESSAGE_ID = 998;
@@ -262,10 +274,11 @@ const hidesItsAddress = (hidden: string, href: string): boolean => {
  * right after the text, so a span elsewhere is a mismatch, not a link) and holds the address only. A mark over an inline image marker (`images`) or over the
  * mark before it is dropped, as one to anything but `http`/`https`: hints for the panel, never a reason to refuse the message. A MARKDOWN body keeps none.
  */
-function linksOf(marks: readonly LinkMark[] | undefined, body: string, format: MessageBodyFormat, images: readonly InlineImage[]): LinkMark[] {
+function linksOf(marks: readonly LinkMark[] | undefined, body: string, format: MessageBodyFormat, images: readonly InlineImage[], tables: readonly TableMark[] = []): LinkMark[] {
   if (!Array.isArray(marks) || format !== 'PLAIN') return [];
   const listed: readonly LinkMark[] = marks;
   const overlapsImage = (start: number, end: number): boolean => images.some((image) => start < image.start + image.length && image.start < end);
+  const inTable = (start: number, end: number): boolean => tables.some((table) => start < table.start + table.length && table.start < end); // ADR-0137 §6: the columns need the address where the text wrote it
   const fitting = listed
     .map((mark) => ({ start: mark.start, length: mark.length, hiddenStart: mark.hiddenStart, hiddenLength: mark.hiddenLength, href: mark.href }))
     .filter(
@@ -279,7 +292,8 @@ function linksOf(marks: readonly LinkMark[] | undefined, body: string, format: M
         typeof mark.href === 'string' &&
         isWebAddress(mark.href) &&
         hidesItsAddress(body.slice(mark.hiddenStart, mark.hiddenStart + mark.hiddenLength), mark.href) &&
-        !overlapsImage(mark.start, mark.hiddenStart + mark.hiddenLength),
+        !overlapsImage(mark.start, mark.hiddenStart + mark.hiddenLength) &&
+        !inTable(mark.start, mark.hiddenStart + mark.hiddenLength),
     )
     .sort((a, b) => a.start - b.start);
   const kept: LinkMark[] = [];
@@ -289,6 +303,30 @@ function linksOf(marks: readonly LinkMark[] | undefined, body: string, format: M
   }
   return kept;
 }
+
+/**
+ * ADR-0137 §5: the table marks of a PLAIN body that fit it, in body order: whole offsets inside the body, with some length, not over the mark before it and not
+ * across the start of the quoted history or of the signature (a mark inside either is kept: the panel folds them as a whole). Hints for the panel, never a
+ * reason to refuse the message, and the text is never cut. A MARKDOWN body keeps none.
+ */
+function tablesOf(marks: readonly TableMark[] | undefined, body: string, format: MessageBodyFormat, cuts: readonly (number | null)[]): TableMark[] {
+  if (!Array.isArray(marks) || format !== 'PLAIN') return [];
+  const listed: readonly TableMark[] = marks;
+  const crossesCut = (start: number, end: number): boolean => cuts.some((cut) => cut !== null && start < cut && cut < end);
+  const fitting = listed
+    .map((mark) => ({ start: mark.start, length: mark.length }))
+    .filter((mark) => [mark.start, mark.length].every(Number.isSafeInteger) && mark.start >= 0 && mark.length > 0 && mark.start + mark.length <= body.length && !crossesCut(mark.start, mark.start + mark.length))
+    .sort((a, b) => a.start - b.start);
+  const kept: TableMark[] = [];
+  for (const mark of fitting) {
+    const previous = kept.at(-1);
+    if (previous === undefined || mark.start >= previous.start + previous.length) kept.push(mark);
+  }
+  return kept;
+}
+
+/** The table marks as a field to spread: none when empty (ADR-0137 §5: absent, like every field a message rarely has). */
+const tablesField = (tables: readonly TableMark[]): { tables?: readonly TableMark[] } => (tables.length === 0 ? {} : { tables });
 
 /** The link marks as a field to spread: none when empty (ADR-0108: absent, like every field a message rarely has). */
 const linksField = (links: readonly LinkMark[]): { links?: readonly LinkMark[] } => (links.length === 0 ? {} : { links });
@@ -855,13 +893,15 @@ export class Message extends AggregateRoot<string> {
   }
 
   private forgetMarkers(attachmentIds: ReadonlySet<string>, names: ReadonlySet<string>): 'CHANGED' | 'UNCHANGED' {
-    const { body, email, links } = this.state;
+    const { body, email, links, tables } = this.state;
     const markers = email?.inlineImages ?? [];
-    const out = withoutImageMarkers({ body, quoteStart: email?.quoteStart ?? null, signatureStart: email?.signatureStart ?? null, markers, links: links ?? [] }, (marker) => attachmentIds.has(marker.attachmentId), names);
+    const out = withoutImageMarkers({ body, quoteStart: email?.quoteStart ?? null, signatureStart: email?.signatureStart ?? null, markers, links: links ?? [], tables: tables ?? [] }, (marker) => attachmentIds.has(marker.attachmentId), names);
     if (out.body === body && out.markers.length === markers.length) return 'UNCHANGED';
     this.state.body = out.body;
     if (out.links === undefined || out.links.length === 0) delete this.state.links;
     else this.state.links = [...out.links];
+    if (out.tables === undefined || out.tables.length === 0) delete this.state.tables;
+    else this.state.tables = [...out.tables];
     if (email !== undefined) this.state.email = { ...email, quoteStart: out.quoteStart, signatureStart: out.signatureStart, inlineImages: [...out.markers] };
     this.searchForm = undefined;
     return 'CHANGED';
@@ -1110,9 +1150,10 @@ export class Message extends AggregateRoot<string> {
     if (!(attachmentIds.length > 0 ? isAcceptableBodyWithFiles(input.body, limit) : isAcceptableMessageBody(input.body, limit))) return invalid('body');
     const email = input.email === undefined ? null : cleanEmailDetails(input.email, input.body, attachmentIds);
     if (email === undefined) return invalid('email');
-    const links = linksOf(input.links ?? input.email?.links, input.body, bodyFormat, email?.inlineImages ?? []);
+    const tables = tablesOf(input.email?.tables, input.body, bodyFormat, [email?.quoteStart ?? null, email?.signatureStart ?? null]);
+    const links = linksOf(input.links ?? input.email?.links, input.body, bodyFormat, email?.inlineImages ?? [], tables);
     return Ok(
-      new Message({ id, version: 0, ticketId: input.ticketId, visibility, author: input.author, body: input.body, bodyFormat, createdAt: new Date(input.createdAt ?? ctx.now), reply: null, attachmentIds, ...(email === null ? {} : { email }), ...linksField(links) }),
+      new Message({ id, version: 0, ticketId: input.ticketId, visibility, author: input.author, body: input.body, bodyFormat, createdAt: new Date(input.createdAt ?? ctx.now), reply: null, attachmentIds, ...(email === null ? {} : { email }), ...linksField(links), ...tablesField(tables) }),
     );
   }
 }
@@ -1144,6 +1185,7 @@ function copy(snapshot: StoredMessageSnapshot): MessageSnapshot {
     ...(snapshot.knownMessageIds === undefined ? {} : { knownMessageIds: [...snapshot.knownMessageIds] }),
     ...(snapshot.copiedFrom === undefined ? {} : { copiedFrom: { ...snapshot.copiedFrom } }),
     ...(snapshot.links === undefined || snapshot.links.length === 0 ? {} : { links: snapshot.links.map((link) => ({ ...link })) }), // none before ADR-0108
+    ...(snapshot.tables === undefined || snapshot.tables.length === 0 ? {} : { tables: snapshot.tables.map((table) => ({ ...table })) }), // none before ADR-0137
     createdAt: new Date(snapshot.createdAt),
     reply:
       reply === null

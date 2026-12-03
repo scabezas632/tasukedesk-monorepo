@@ -1,16 +1,17 @@
-import { convert, type FormatCallback } from 'html-to-text';
-import { HTML_TEXT_OPTIONS } from '../../../shared/infrastructure/text/html-to-text.js';
+import { convert, type FormatCallback, type HtmlToTextOptions } from 'html-to-text';
+import { HTML_TEXT_OPTIONS, withoutTableBrackets } from '../../../shared/infrastructure/text/html-to-text.js';
 
 /** The blocks mail programs mark as the signature (ADR-0073 §2): Gmail's `div.gmail_signature` and Outlook's `#Signature` (`SignatureN` too). */
 const SIGNATURE_BLOCKS = ['div.gmail_signature', '#Signature', 'div[id^="Signature"]'];
 
 /**
  * The beginning of the first HTML-marked signature as text: its first non-blank line, without the `[url]` html-to-text appends to a link and at most
- * 60 characters, enough to find it in the body. `null` when the HTML marks no signature.
+ * 60 characters, enough to find it in the body. `null` when the HTML marks no signature. `options` are those of the conversion the body came from
+ * (ADR-0137 §3 writes the cells of a table one per block), so the head reads as the body does.
  */
-export function signatureHeadOf(html: string): string | null {
-  const text = convert(html, { ...HTML_TEXT_OPTIONS, baseElements: { selectors: SIGNATURE_BLOCKS, orderBy: 'occurrence', returnDomByDefault: false } });
-  const line = text.split('\n').find((candidate) => candidate.trim() !== '') ?? '';
+export function signatureHeadOf(html: string, options: HtmlToTextOptions = HTML_TEXT_OPTIONS): string | null {
+  const text = convert(html, { ...options, baseElements: { selectors: SIGNATURE_BLOCKS, orderBy: 'occurrence', returnDomByDefault: false } });
+  const line = withoutTableBrackets(text).split('\n').find((candidate) => candidate.trim() !== '') ?? '';
   const head = line.replace(/\s*\[.*$/, '').trim().slice(0, 60);
   return head === '' ? null : head;
 }

@@ -38,10 +38,16 @@ const IMAGE_FORMAT = 'imagePlaceholder';
  * is listed and the text has none.
  */
 export function htmlToTextWithImages(html: string): HtmlTextWithImages {
+  return textWithImages(html, [], {});
+}
+
+/** `htmlToTextWithImages` with more selectors and formatters of the caller's (the e-mail body adds its tables, ADR-0137 §3): the same checks of the placeholders. */
+function textWithImages(html: string, selectors: ReadonlyArray<{ selector: string; format: string; options?: Record<string, unknown> }>, formatters: Record<string, FormatCallback>): HtmlTextWithImages {
   const images: HtmlImage[] = [];
   const text = convert(html.replace(PLACEHOLDER_IN_HTML, ''), {
     wordwrap: false,
     formatters: {
+      ...formatters,
       [IMAGE_FORMAT]: (elem, _walk, builder) => {
         const attribs = (elem.attribs ?? {}) as Readonly<Record<string, unknown>>; // htmlparser2's attributes: names to decoded values
         const attribute = (name: string): string => (typeof attribs[name] === 'string' ? attribs[name] : '');
@@ -49,7 +55,7 @@ export function htmlToTextWithImages(html: string): HtmlTextWithImages {
         builder.addInline(IMAGE_PLACEHOLDER, { noWordTransform: true });
       },
     },
-    selectors: [...SKIPPED.filter((selector) => selector !== 'img').map((selector) => ({ selector, format: 'skip' })), { selector: 'img', format: IMAGE_FORMAT }],
+    selectors: [...SKIPPED.filter((selector) => selector !== 'img').map((selector) => ({ selector, format: 'skip' })), { selector: 'img', format: IMAGE_FORMAT }, ...selectors],
   });
   return text.split(IMAGE_PLACEHOLDER).length - 1 === images.length ? { text, images } : { text: text.replaceAll(IMAGE_PLACEHOLDER, ''), images: [] };
 }
@@ -140,4 +146,152 @@ export function linkMarksOf(text: string, anchors: readonly HtmlAnchor[]): TextL
     marks.push({ start, length: match.index - start, hiddenStart: match.index, hiddenLength: match[0].length, href });
   }
   return marks;
+}
+
+/** Where a data table stands in a text (ADR-0137 §5): UTF-16 code units, like the link marks. */
+export interface TextTableMark {
+  readonly start: number;
+  readonly length: number;
+}
+
+/** The text of an e-mail's HTML (ADR-0137 §3) and where its data tables stand in it. */
+export interface EmailHtmlText {
+  readonly text: string;
+  readonly tables: TextTableMark[];
+}
+
+/** Private-use characters that bracket a data table while the HTML is being converted; none is left in the text. The HTML itself is never allowed to bring them. */
+const TABLE_START = '\uE001';
+const TABLE_END = '\uE002';
+const TABLE_CHARS_IN_HTML = /[\uE001\uE002]|&#(?:0*5734[56]|x0*e00[12]);?/gi;
+const TABLE_BRACKETS = new RegExp(`[${TABLE_START}${TABLE_END}]`, 'g');
+
+/** A text converted with `EMAIL_TEXT_OPTIONS` without the characters that bracket its data tables (ADR-0137 §3), for a reader that needs only the words. */
+export function withoutTableBrackets(text: string): string {
+  return text.replace(TABLE_BRACKETS, '');
+}
+
+/** What a cell of a data table may hold (ADR-0137 §2): text, links, line breaks, paragraphs and inline formatting. Anything else (an image, a table, a form) makes it a layout table. */
+const TEXT_CELL_ELEMENTS = new Set([
+  'a', 'abbr', 'b', 'bdi', 'bdo', 'big', 'br', 'center', 'cite', 'code', 'del', 'div', 'dfn', 'em', 'font', 'i', 'ins', 'kbd', 'li', 'mark', 'ol', 'p', 's', 'samp', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'time', 'tt', 'u', 'ul', 'var', 'wbr',
+]);
+const TABLE_SECTIONS = new Set(['thead', 'tbody', 'tfoot']);
+const childrenOf = (node: HtmlNode): HtmlNode[] => (Array.isArray(node.children) ? (node.children as HtmlNode[]) : []);
+const nameOf = (node: HtmlNode): string => (node.type === 'tag' && typeof node.name === 'string' ? node.name.toLowerCase() : '');
+const isBlankText = (node: HtmlNode): boolean => node.type !== 'tag' && (node.type === 'comment' || (node.type === 'text' && typeof node.data === 'string' && node.data.trim() === ''));
+
+/** Whether every element under a cell is text-like: no image, no nested table, nothing that is not a text. */
+function holdsOnlyText(node: HtmlNode): boolean {
+  return childrenOf(node).every((child) => {
+    const name = nameOf(child);
+    if (child.type === 'text' || child.type === 'comment') return true;
+    if (name === '') return child.type !== 'tag' && child.type !== 'script' && child.type !== 'style'; // a directive or CDATA: no content of ours
+    return (TEXT_CELL_ELEMENTS.has(name) || name.includes(':')) && holdsOnlyText(child); // `o:p` of Outlook
+  });
+}
+
+/**
+ * ADR-0137 §2: a data table has at least 2 rows and 2 columns, only cells (`td`, `th`) in its rows, and cells that hold only text. A caption or anything else
+ * `dataTable` would not write makes it a layout table, so no text is lost, and so does a table inside it or an image in a cell.
+ */
+function isDataTable(table: HtmlNode): boolean {
+  const rows: HtmlNode[] = [];
+  const collect = (parent: HtmlNode): boolean =>
+    childrenOf(parent).every((child) => {
+      const name = nameOf(child);
+      if (isBlankText(child) || name === 'colgroup' || name === 'col') return true;
+      if (name === 'tr') {
+        rows.push(child);
+        return true;
+      }
+      return TABLE_SECTIONS.has(name) && collect(child);
+    });
+  if (!collect(table) || rows.length < 2) return false;
+  let widest = 0;
+  for (const row of rows) {
+    const cells = childrenOf(row).filter((child) => !isBlankText(child));
+    if (!cells.every((cell) => ['td', 'th'].includes(nameOf(cell)) && holdsOnlyText(cell))) return false;
+    widest = Math.max(widest, cells.length);
+  }
+  return widest >= 2;
+}
+
+const TABLE_FORMAT = 'emailTable';
+type TableBuilder = Parameters<FormatCallback>[2];
+
+/**
+ * ADR-0137 §3: a data table is written by the `dataTable` formatter of html-to-text (aligned columns, the header as the customer wrote it), between
+ * `TABLE_START` and `TABLE_END` so its place can be told; any other table is a block, and its rows and cells are blocks too (see `TABLE_SELECTORS`).
+ * The brackets rely on html-to-text 10 (the `catalog:` range of `html-to-text`): `closeTable` is a method of the builder's prototype and `dataTable`
+ * calls it once, synchronously, for its own table, so an own `closeTable` set for that call shadows it and is deleted after. The data-table tests of
+ * `html-to-text.spec.ts` fail if either stops holding.
+ */
+const emailTable: FormatCallback = (elem, walk, builder, formatOptions) => {
+  const dataTable = isDataTable(elem) ? (builder.options.formatters as Record<string, FormatCallback | undefined>)['dataTable'] : undefined;
+  if (dataTable === undefined) {
+    // any other table, and a data table should html-to-text ever lack its formatter: a block, never dropped
+    builder.openBlock({ leadingLineBreaks: formatOptions.leadingLineBreaks });
+    walk(elem.children, builder);
+    builder.closeBlock({ trailingLineBreaks: formatOptions.trailingLineBreaks });
+    return;
+  }
+  const closeTable = builder.closeTable.bind(builder);
+  const marked: { closeTable?: TableBuilder['closeTable'] } = builder;
+  marked.closeTable = (closing: NonNullable<Parameters<TableBuilder['closeTable']>[0]>) => closeTable({ ...closing, tableToString: (rows) => `${TABLE_START}${closing.tableToString(rows)}${TABLE_END}` });
+  try {
+    dataTable(elem, walk, builder, formatOptions);
+  } finally {
+    delete marked.closeTable;
+  }
+};
+
+const TABLE_SELECTORS = [
+  { selector: 'table', format: TABLE_FORMAT, options: { colSpacing: 3, leadingLineBreaks: 2, maxColumnWidth: 60, rowSpacing: 0, trailingLineBreaks: 2, uppercaseHeaderCells: false } },
+  { selector: 'tr', format: 'block', options: { leadingLineBreaks: 1, trailingLineBreaks: 1 } },
+  { selector: 'td', format: 'block', options: { leadingLineBreaks: 1, trailingLineBreaks: 1 } },
+  { selector: 'th', format: 'block', options: { leadingLineBreaks: 1, trailingLineBreaks: 1 } },
+];
+
+/** The options of the e-mail body without its images (ADR-0137 §3): those of `htmlToText` plus the tables. Also what finds the signature in the HTML (ADR-0073 §2). */
+export const EMAIL_TEXT_OPTIONS: HtmlToTextOptions = {
+  ...HTML_TEXT_OPTIONS,
+  formatters: { [TABLE_FORMAT]: emailTable },
+  selectors: [...(HTML_TEXT_OPTIONS.selectors ?? []), ...TABLE_SELECTORS],
+};
+
+/** The text `htmlToEmailText` makes, without the characters that bracket the tables and the ones that stand for the images, and the marks of the tables in it. */
+function withTableMarks(raw: string, placeImage: ((index: number) => string) | undefined): EmailHtmlText {
+  const tables: TextTableMark[] = [];
+  let text = '';
+  let image = 0;
+  let opened = -1;
+  let last = 0;
+  for (const match of raw.matchAll(/[\uE000-\uE002]/g)) {
+    const char = match[0];
+    if (char === IMAGE_PLACEHOLDER && placeImage === undefined) continue; // images were skipped: this one came with the HTML, as `htmlToText` leaves it
+    text += raw.slice(last, match.index);
+    last = match.index + 1;
+    if (char === TABLE_START) opened = text.length;
+    else if (char === TABLE_END) {
+      if (opened >= 0 && text.length > opened) tables.push({ start: opened, length: text.length - opened });
+      opened = -1;
+    } else if (placeImage !== undefined) {
+      text += placeImage(image);
+      image += 1;
+    }
+  }
+  return { text: text + raw.slice(last), tables };
+}
+
+/**
+ * ADR-0137 §3, §5: the HTML of an e-mail as the text of its body: `htmlToText`, except that a data table (§2) comes out in aligned columns with its header
+ * untouched, any other table one cell per block (never glued), and the place of each data table is returned (UTF-16 offsets of `text`). With `placeImage`
+ * each `<img>` becomes what it returns (an empty string drops it), as `htmlToTextWithImages` places them (ADR-0105 §4); without it images are skipped, as in
+ * `htmlToText`. Nothing is fetched.
+ */
+export function htmlToEmailText(html: string, placeImage?: (image: HtmlImage) => string): EmailHtmlText {
+  const clean = html.replace(TABLE_CHARS_IN_HTML, '');
+  if (placeImage === undefined) return withTableMarks(convert(clean, EMAIL_TEXT_OPTIONS), undefined);
+  const { text, images } = textWithImages(clean, TABLE_SELECTORS, { [TABLE_FORMAT]: emailTable });
+  return withTableMarks(text, (index) => placeImage(images[index] as HtmlImage));
 }
