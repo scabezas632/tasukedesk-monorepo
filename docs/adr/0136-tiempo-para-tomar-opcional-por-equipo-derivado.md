@@ -1,9 +1,9 @@
 # ADR-0136: Tiempo para tomar opcional por equipo derivado
 
-- Estado: Propuesta
-- Implementación: Pendiente (propuesta el 2026-12-02; falta que se acepte)
+- Estado: Aceptada (2026-12-02)
+- Implementación: Pendiente (aceptada el 2026-12-02; en curso en la rama `feat/team-take-sla-switch`)
 - Decidida por: el dueño del producto, que el 2026-12-02 pidió poder apagar «el SLA de primera respuesta en equipos
-  específicos de un producto» y resolvió una a una las tres decisiones de fondo (ver «Decisiones ya tomadas»).
+  específicos de un producto» y resolvió una a una las tres decisiones de fondo (ver «Decisiones ya tomadas»). Lo aceptó ese mismo día.
 - Fecha: 2026-12-02
 - Modifica a: [ADR-0058](0058-relojes-de-sla-y-calendario-laboral.md) (§6: el reloj «Tomar» de un tramo deja de ser
   obligatorio) y [ADR-0060](0060-politicas-de-sla-por-empresa.md) (§2: el producto guarda también en qué equipos

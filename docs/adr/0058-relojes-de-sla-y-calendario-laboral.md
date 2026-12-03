@@ -10,6 +10,8 @@
   ser de una política de SLA del producto, elegida por la empresa del ticket)
 - Modificada por: [ADR-0135](0135-meta-de-primera-respuesta-opcional-por-producto.md) (§1, §4, §5 y §8: un producto
   puede no medir la primera respuesta; sus tickets tienen solo el reloj de resolución)
+- Modificada por: [ADR-0136](0136-tiempo-para-tomar-opcional-por-equipo-derivado.md) (§6: un equipo derivado puede no
+  medir el tiempo para tomar; sus tramos tienen solo el de resolver)
 - Implementa y modifica a: [ADR-0019](0019-sla-por-nivel.md) (el calendario y los relojes dejan de ser de la Fase 4; la
   pausa en `ON_HOLD` queda desactivada por defecto)
 - Relacionada con: [ADR-0008](0008-envio-diferido.md) (la primera respuesta se mide al envío real),
@@ -110,6 +112,10 @@ las reglas de detalle del punto 8 al aceptar este ADR (2026-10-15).
 > Modificado por [ADR-0060](0060-politicas-de-sla-por-empresa.md): las metas por nivel son de una
 > política de SLA del producto (producto × política × nivel × prioridad), elegida con la empresa del ticket al empezar el
 > tramo.
+
+
+> Modificado por [ADR-0136](0136-tiempo-para-tomar-opcional-por-equipo-derivado.md): el `PRODUCT_ADMIN` puede apagar
+> «Medir el tiempo para tomar» en equipos derivados; sus tramos tienen solo el reloj de resolver.
 
 ### 7. Reglas de oro
 - **4:** la primera respuesta se cumple con `ReplyDelivered`, nunca al agendar la respuesta (ADR-0008). El acuse de

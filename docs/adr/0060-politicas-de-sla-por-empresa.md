@@ -12,6 +12,8 @@
   empresa y recalculan sus relojes; es una tercera vía que recalcula)
 - Modificada por: [ADR-0135](0135-meta-de-primera-respuesta-opcional-por-producto.md) (§2: el producto guarda también
   si mide la primera respuesta, para todas sus políticas)
+- Modificada por: [ADR-0136](0136-tiempo-para-tomar-opcional-por-equipo-derivado.md) (§2: el producto guarda también en
+  qué equipos derivados no se mide el tiempo para tomar)
 - Relacionada con: [ADR-0017](0017-roles-y-permisos.md) (el `PRODUCT_ADMIN` configura el SLA),
   [ADR-0019](0019-sla-por-nivel.md) (metas del cliente y metas por nivel),
   [ADR-0030](0030-workspace-multi-tenant.md) (empresas por organización),
@@ -55,6 +57,9 @@ defecto y las reglas de detalle del punto 8 al aceptar este ADR (2026-10-16).
   (ADR-0059 §1). Encender o apagar el SLA vale para todas las políticas del producto a la vez.
 > Modificado por [ADR-0135](0135-meta-de-primera-respuesta-opcional-por-producto.md): también es del producto si mide
 > la primera respuesta; apagado, las metas de primera respuesta de sus políticas se conservan pero no valen.
+
+> Modificado por [ADR-0136](0136-tiempo-para-tomar-opcional-por-equipo-derivado.md): también es del producto en qué
+> equipos derivados no se mide el tiempo para tomar; sus metas de tomar se conservan y valen para los demás equipos.
 
 ### 3. Una política por empresa y producto
 - A cada **empresa** se le puede asignar **una política por producto**: las empresas son de la organización y las
