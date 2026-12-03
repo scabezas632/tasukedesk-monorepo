@@ -14,7 +14,7 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.19.0 — 2026-12-02
 
-Publicada desde la etiqueta `v0.19.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
+Publicada desde la etiqueta `v0.19.0` (commit `028984fc`). Las referencias de las imágenes y del chart están en «Artefactos», al final de
 esta sección.
 
 Un producto puede dejar de medir la primera respuesta de su SLA, y la cola de derivaciones se filtra por quién tiene
@@ -76,6 +76,15 @@ chart y sin migraciones.
 - Solo se puede dejar de medir la primera respuesta; la resolución y los relojes de las derivaciones se miden siempre
   que el SLA del producto esté encendido.
 - Siguen las [limitaciones de 0.18.0](#limitaciones-conocidas-0180).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.19.0` (`sha256:a9844425bf01eb2907436807955f37e65eec6f1661b3b33b5c77c5e772e59f3e`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.19.0` (`sha256:2c68583064440380ea6dfd954466ce3bfbad9b154bd58eec6d59b27b4786bcaa`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.19.0` (`sha256:247cd69cd95a1b8f782de88f5ba3d49941fe8d28844754a3cfde46684c169658`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.19.0` |
 
 ## 0.18.0 — 2026-12-02
 
