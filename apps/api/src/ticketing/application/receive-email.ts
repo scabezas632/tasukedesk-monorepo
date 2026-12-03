@@ -183,6 +183,7 @@ export class ReceiveEmail {
       signatureStart: original ? command.signatureStart : null,
       inlineImages: original ? inlineImagesOf(command.inlineImages, kept) : [],
       links: original ? (command.links ?? []) : [],
+      tables: original ? (command.tables ?? []) : [],
     };
     let outcome: Result<ReceiveEmailOutcome, ReceiveEmailError>;
     try {

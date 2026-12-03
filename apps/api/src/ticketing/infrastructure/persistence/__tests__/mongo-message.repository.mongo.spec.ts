@@ -118,6 +118,25 @@ describe('MongoMessageRepository', () => {
     expect(((await messages.collection.findOne({ _id: new mongo.UUID(plain.id) } as never)) as unknown as { pii: object }).pii).not.toHaveProperty('links');
   });
 
+  // ADR-0137 §5: the table marks are offsets into the body, so they live with it under `pii`; absent when none, and on a message stored before them (no migration).
+  it('keeps the table marks of a message under `pii`, and reads a message stored without them as one with none', async () => {
+    await reset();
+    const body = 'Hola\n\na   b\n1   2\n\nGracias';
+    const table = { start: 6, length: 11 };
+    const email = { messageId: 'tabled@mail.example.org', senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [], tables: [table] };
+    const message = expectOk(Message.customerMessage({ ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, body, email }, system()));
+    expectOk(await repository.saveReceived(message));
+    const raw = (await messages.collection.findOne({ _id: new mongo.UUID(message.id) } as never)) as unknown as { pii: { tables?: unknown }; email: Record<string, unknown> };
+    expect(raw.pii.tables).toEqual([table]);
+    expect(raw.email).not.toHaveProperty('tables');
+    expect((await repository.findById(message.id)).unwrap().toSnapshot().tables).toEqual([table]);
+    await messages.collection.updateOne({ _id: new mongo.UUID(message.id) } as never, { $unset: { 'pii.tables': '' } });
+    expect((await repository.findById(message.id)).unwrap().toSnapshot()).not.toHaveProperty('tables');
+    const plain = expectOk(Message.customerMessage({ ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, body }, system()));
+    expectOk(await repository.save(plain));
+    expect(((await messages.collection.findOne({ _id: new mongo.UUID(plain.id) } as never)) as unknown as { pii: object }).pii).not.toHaveProperty('tables');
+  });
+
   // Retention (Ley 21.719, Phase 4, ADR-0021): the body is what a person typed, so it lives in one place that an anonymizer clears.
   it('keeps the body under `pii`, and nothing personal in the rest of the document or in the events', async () => {
     await reset();

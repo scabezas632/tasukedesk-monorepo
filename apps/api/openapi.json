@@ -1354,6 +1354,12 @@
                     }
                   ]
                 },
+                "tables": {
+                  "items": {
+                    "$ref": "#/components/schemas/MessageTable"
+                  },
+                  "type": "array"
+                },
                 "visibility": {
                   "enum": [
                     "PUBLIC",
@@ -9543,6 +9549,26 @@
           "hiddenStart",
           "hiddenLength",
           "href"
+        ],
+        "type": "object"
+      },
+      "MessageTable": {
+        "additionalProperties": false,
+        "properties": {
+          "length": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "start": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "length"
         ],
         "type": "object"
       },

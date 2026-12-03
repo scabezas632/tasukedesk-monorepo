@@ -981,6 +981,19 @@ export interface TicketLink {
   ticketId: string | null;
 }
 
+export interface MessageTable {
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  length: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  start: number;
+}
+
 export type AgentTicketViewMessagesItem = {
   attachments: Attachment[];
   author: AgentTicketViewMessagesItemAuthor;
@@ -996,6 +1009,7 @@ export type AgentTicketViewMessagesItem = {
   links?: MessageLink[];
   reply: ReplyDelivery | null;
   splitTo?: TicketLink;
+  tables?: MessageTable[];
   visibility: AgentTicketViewMessagesItemVisibility;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   writtenByAgentId?: string;

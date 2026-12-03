@@ -324,6 +324,18 @@ export const messageLinkSchema = z
   })
   .meta({ id: 'MessageLink' });
 export type MessageLink = z.infer<typeof messageLinkSchema>;
+
+/**
+ * ADR-0137 §5: a data table of a PLAIN body (an e-mail's), as offsets of `body` (UTF-16 code units, like `links`): `start`/`length` is the text written in
+ * columns of spaces, which the panel draws in a fixed-width font without cutting its lines. Agents only, like the body.
+ */
+export const messageTableSchema = z
+  .object({
+    start: z.number().int().min(0),
+    length: z.number().int().min(1),
+  })
+  .meta({ id: 'MessageTable' });
+export type MessageTable = z.infer<typeof messageTableSchema>;
 export type Attachment = z.infer<typeof attachmentSchema>;
 
 /** The delivery state of a reply (ADR-0008, ADR-0048 §9, ADR-0061): `SCHEDULED → SENDING → SENT | FAILED`, `SENT → FAILED` (bounce), `SCHEDULED → CANCELLED`, `FAILED → SCHEDULED`. */
@@ -650,6 +662,11 @@ export const agentTicketViewSchema = z
          * before them, whose addresses stay visible (§6). Optional in the contract so that clients built before keep reading the view; the API always sends it.
          */
         links: z.array(messageLinkSchema).optional(),
+        /**
+         * ADR-0137 §5: where the data tables of a PLAIN body stand (an e-mail's), in body order; empty for every other message and one received before them, which
+         * the panel draws as it always did. Optional in the contract so that clients built before keep reading the view; the API always sends it.
+         */
+        tables: z.array(messageTableSchema).optional(),
       }),
     ),
   })

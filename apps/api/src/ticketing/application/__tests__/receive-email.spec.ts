@@ -235,6 +235,26 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
       });
     });
 
+    describe('the table marks (ADR-0137 §5)', () => {
+      const body = 'Hola\n\na   b\n1   2\n\nGracias';
+      const table = { start: 6, length: 11 };
+
+      it('keeps them with the message', async () => {
+        const { messageId } = await opened({ body, tables: [table] });
+        expect((await messages.findById(messageId)).unwrap().toSnapshot().tables).toEqual([table]);
+      });
+
+      it('has none when the e-mail brought none', async () => {
+        const { messageId } = await opened({ body });
+        expect((await messages.findById(messageId)).unwrap().toSnapshot()).not.toHaveProperty('tables');
+      });
+
+      it('drops them when the body is replaced because the e-mail brought nothing it could keep', async () => {
+        const { messageId } = await opened({ body: '', tables: [table], files: [{ filename: 'virus.exe', content: EXE, derived: false, contentId: null, inline: false }] });
+        expect((await messages.findById(messageId)).unwrap().toSnapshot()).not.toHaveProperty('tables');
+      });
+    });
+
     // ADR-0072 §7: a received file is LINKED at once, so the daily expiry of the organization must exist from then on (it only reports until a save).
     it('schedules the expiry of the organization with the files it keeps, once, and not for an e-mail without files', async () => {
       await opened();

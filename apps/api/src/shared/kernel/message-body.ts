@@ -168,13 +168,20 @@ export interface LinkSpan {
   readonly hiddenLength: number;
 }
 
-/** A PLAIN body with the offsets measured on it: the quote, the signature, the markers the intake registered and, when given, its link marks. */
-export interface PlainBodyLayout<M extends ImageMarker, L extends LinkSpan = LinkSpan> {
+/** Where a data table stands in a PLAIN body (ADR-0137 §5): its text, written in columns. */
+export interface TableSpan {
+  readonly start: number;
+  readonly length: number;
+}
+
+/** A PLAIN body with the offsets measured on it: the quote, the signature, the markers the intake registered and, when given, its link and table marks. */
+export interface PlainBodyLayout<M extends ImageMarker, L extends LinkSpan = LinkSpan, T extends TableSpan = TableSpan> {
   readonly body: string;
   readonly quoteStart: number | null;
   readonly signatureStart: number | null;
   readonly markers: readonly M[];
   readonly links?: readonly L[];
+  readonly tables?: readonly T[];
 }
 
 const LINE_PREFIX = /^[\s>]*$/;
@@ -238,10 +245,10 @@ function markerCutOf(text: string, start: number, end: number): { start: number;
 /**
  * ADR-0072 §8 (decision D1), ADR-0073 §1: a PLAIN body without the markers `gone` selects, whose files expired, and every other marker that reads with their
  * labels or with one of `names`, unless it is registered to a file that stays: a repeat the intake could not register, a quote of an earlier message. The X of a
- * marker can be the file's name. The offsets follow the text: a signature left with nothing is none, and a link mark (ADR-0108 §4) a cut reaches goes. A registered start that opens a marker has it cut even with a
+ * marker can be the file's name. The offsets follow the text: a signature left with nothing is none, and a link mark (ADR-0108 §4) or a table mark (ADR-0137 §5) a cut reaches goes. A registered start that opens a marker has it cut even with a
  * wrong stored length; one that opens none is dropped and its text stays. Any other marker stays, because its text may say something (ADR-0073 §1).
  */
-export function withoutImageMarkers<M extends ImageMarker, L extends LinkSpan = LinkSpan>(layout: PlainBodyLayout<M, L>, gone: (marker: M) => boolean, names: ReadonlySet<string> = new Set()): PlainBodyLayout<M, L> {
+export function withoutImageMarkers<M extends ImageMarker, L extends LinkSpan = LinkSpan, T extends TableSpan = TableSpan>(layout: PlainBodyLayout<M, L, T>, gone: (marker: M) => boolean, names: ReadonlySet<string> = new Set()): PlainBodyLayout<M, L, T> {
   const leaving = layout.markers.filter(gone);
   const staying = layout.markers.filter((marker) => !gone(marker));
   const labels = new Set(names);
@@ -262,6 +269,7 @@ export function withoutImageMarkers<M extends ImageMarker, L extends LinkSpan = 
   let { body, quoteStart, signatureStart } = layout;
   let markers = [...staying];
   let links = layout.links === undefined ? undefined : [...layout.links];
+  let tables = layout.tables === undefined ? undefined : [...layout.tables];
   // From the last: a cut moves nothing before it, so the offsets of the next one still hold.
   for (const { start, end } of cuts.reverse()) {
     const cut = markerCutOf(body, start, end);
@@ -272,10 +280,12 @@ export function withoutImageMarkers<M extends ImageMarker, L extends LinkSpan = 
     markers = markers.map((marker) => ({ ...marker, start: moved(marker.start) }));
     // ADR-0108 §4: a link whose text or hidden address the cut reaches goes, so the panel never hides or links what is not the link any more.
     links = links?.filter((link) => !(link.start < cut.end && cut.start < link.hiddenStart + link.hiddenLength)).map((link) => ({ ...link, start: moved(link.start), hiddenStart: moved(link.hiddenStart) }));
+    // ADR-0137 §5: a table the cut reaches goes, because its columns would no longer line up; the ones before and after it keep their place.
+    tables = tables?.filter((table) => !(table.start < cut.end && cut.start < table.start + table.length)).map((table) => ({ ...table, start: moved(table.start) }));
   }
   const ownEnd = quoteStart ?? body.length;
   if (signatureStart !== null && (signatureStart >= ownEnd || body.slice(signatureStart, ownEnd).trim() === '')) signatureStart = null;
-  return { body, quoteStart, signatureStart, markers, ...(links === undefined ? {} : { links }) };
+  return { body, quoteStart, signatureStart, markers, ...(links === undefined ? {} : { links }), ...(tables === undefined ? {} : { tables }) };
 }
 
 /**
