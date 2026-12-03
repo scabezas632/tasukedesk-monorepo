@@ -1,4 +1,4 @@
-import type { Attachment, MessageEmailInlineImagesItem, MessageLink } from '@tasuke/sdk';
+import type { Attachment, MessageEmailInlineImagesItem, MessageLink, MessageTable } from '@tasuke/sdk';
 import { isExpired, isPreviewable } from './attachments';
 import { webAddressOf } from './outbound-links';
 
@@ -105,4 +105,50 @@ export function inlineSegments(
   }
   pushText(text.slice(cursor));
   return segments;
+}
+
+/** A part of an e-mail body in the order it is drawn (ADR-0137 §6): the words and images between the tables as one run, and each data table as a block of its own. */
+export type BodyRun = { readonly kind: 'inline'; readonly segments: readonly BodySegment[] } | { readonly kind: 'table'; readonly text: string; readonly start: number };
+
+/** Whether a mark is one the panel can draw: whole numbers with some length, starting inside the part. */
+const isDrawableTable = (table: MessageTable, offset: number, length: number): boolean =>
+  Number.isSafeInteger(table.start) && Number.isSafeInteger(table.length) && table.length > 0 && table.start >= offset && table.start + table.length <= offset + length;
+
+/**
+ * ADR-0137 §5-§6: a part of the body as the runs the panel draws. Each table mark that lies whole in the part, and not over the one before it, is a `table` run with
+ * its text as written, in a block of its own; what lies between them is drawn as `inlineSegments` draws it (images and links by their marks, in their place), and the
+ * line breaks between a table and the words next to it are left to its block. A link or an image that starts inside a table is not drawn, so its columns keep the text as
+ * written. A part with no table is one run, as it always was. `offset` is where the part starts in the body, where the adapter measured the marks.
+ */
+export function bodyRuns(
+  text: string,
+  offset: number,
+  images: readonly MessageEmailInlineImagesItem[],
+  files: readonly InlineFile[],
+  links: readonly MessageLink[] = [],
+  tables: readonly MessageTable[] = [],
+): BodyRun[] {
+  const drawable = tables.filter((candidate) => isDrawableTable(candidate, offset, text.length)).sort((a, b) => a.start - b.start);
+  if (drawable.length === 0) {
+    const segments = inlineSegments(text, offset, images, files, links); // no table: the part is drawn exactly as it always was
+    return segments.length === 0 ? [] : [{ kind: 'inline', segments }];
+  }
+  const runs: BodyRun[] = [];
+  const inline = (from: number, to: number): void => {
+    const piece = text.slice(from, to);
+    const start = from + (piece.length - piece.replace(/^\n+/, '').length);
+    const trimmed = text.slice(start, to).replace(/\n+$/, '');
+    const segments = trimmed === '' ? [] : inlineSegments(trimmed, offset + start, images, files, links);
+    if (segments.length > 0) runs.push({ kind: 'inline', segments });
+  };
+  let cursor = 0;
+  for (const table of drawable) {
+    const from = table.start - offset;
+    if (from < cursor) continue;
+    inline(cursor, from);
+    runs.push({ kind: 'table', text: text.slice(from, from + table.length), start: table.start });
+    cursor = from + table.length;
+  }
+  inline(cursor, text.length);
+  return runs;
 }

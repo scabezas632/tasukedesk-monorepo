@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import type { TicketActivityEntry } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
@@ -121,6 +124,55 @@ describe('the conversation', () => {
     expect(partOf('customer-signature').get('a').attributes('href')).toBe('/redirect?url=https%3A%2F%2Facme.example%2F');
     expect(partOf('quoted').get('.message__body').text()).toBe('El lunes Ana escribió:\n> ver la guía');
     expect(partOf('quoted').get('a').attributes('href')).toBe('/redirect?url=https%3A%2F%2Facme.example%2Fg');
+  });
+
+  // ADR-0137 §6: a data table of an e-mail is drawn apart, in a fixed-width font, without cutting its lines.
+  describe('the tables of an e-mail (ADR-0137 §6)', () => {
+    const TABLE = 'Código   Nombre\n1001     Ana Pérez';
+    const body = `Hola, estos son los datos:\n\n${TABLE}\n\nGracias\n\nJane Doe\n\nEl lunes Ana escribió:\n> hola`;
+    const email = { senderAuthenticated: true, quoteStart: body.indexOf('El lunes'), signatureStart: body.indexOf('Jane Doe'), inlineImages: [], truncated: false, rejectedAttachments: [] };
+    const tables = [{ start: body.indexOf(TABLE), length: TABLE.length }];
+    const article = () => make({ messages: [{ ...ticket().messages[0]!, body, email, tables }] }).find('article');
+
+    it('draws the table as a block of its own with its own name, its text as written, and the words around it as before', () => {
+      const block = article().get('[data-part="email-table"]');
+      expect(block.attributes('role')).toBe('group');
+      expect(block.attributes('aria-label')).toBe('Tabla del correo');
+      expect(block.attributes('tabindex')).toBe('0');
+      expect(block.get('pre').text()).toBe(TABLE);
+      const text = article().get('[data-part="body"]');
+      expect(text.findAll('.message__run').map((run) => run.text())).toEqual(['Hola, estos son los datos:', 'Gracias']);
+      expect(article().findAll('[data-part="email-table"]')).toHaveLength(1);
+    });
+
+    it('keeps the signature and the quote folded where they were, after the table', () => {
+      const parts = article().findAll('[data-part="body"], [data-part="customer-signature"], [data-part="quoted"]').map((part) => part.attributes('data-part'));
+      expect(parts).toEqual(['body', 'customer-signature', 'quoted']);
+      expect(article().get('[data-part="customer-signature"] .message__body').text()).toBe('Jane Doe');
+      expect(article().get('[data-part="quoted"] .message__body').text()).toBe('El lunes Ana escribió:\n> hola');
+    });
+
+    it('draws a message without marks exactly as it did, with no table block', () => {
+      const plain = make({ messages: [{ ...ticket().messages[0]!, body: TABLE }] }).find('article');
+      expect(plain.find('[data-part="email-table"]').exists()).toBe(false);
+      expect(plain.get('p[data-part="body"]').text()).toBe(TABLE);
+    });
+
+    it('opens a bare address inside the table through the redirect page, like the rest of the body', () => {
+      const written = 'Doc        Estado\nhttps://acme.example/d1   ok';
+      const message = { ...ticket().messages[0]!, body: written, tables: [{ start: 0, length: written.length }] };
+      const link = make({ messages: [message] }).get('[data-part="email-table"] a');
+      expect(link.attributes('href')).toBe('/redirect?url=https%3A%2F%2Facme.example%2Fd1');
+    });
+
+    it('is styled with a fixed-width font, lines that are not cut and a scroll of its own', () => {
+      const style = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../TicketMessages.vue'), 'utf8').split('<style scoped>')[1] ?? '';
+      const rule = (selector: string): string => new RegExp(`${selector.replace(/[.[\]]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(style)?.[1] ?? '';
+      expect(rule('.message__table')).toMatch(/overflow-x:\s*auto/);
+      expect(rule('.message__table')).toMatch(/max-inline-size:\s*100%/);
+      expect(rule('.message__table pre')).toMatch(/font-family:\s*var\(--font-mono\)/);
+      expect(rule('.message__table pre')).toMatch(/white-space:\s*pre;/);
+    });
   });
 
   it('shows the marked links of an imported PLAIN message, public or internal, by their words', () => {

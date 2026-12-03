@@ -10,7 +10,7 @@ import { formatDateTime, zoneOption } from '../../utils/format';
 import { attachmentUrl, formatBytes, isDownloadable, isExpired, isPreviewable } from '../../utils/attachments';
 import { signatureFileUrl } from '../../utils/reply-settings';
 import { inlineAttachmentIds } from '../../utils/rich-text';
-import { inlineSegments, splitEmailBody } from '../../utils/email-message';
+import { type BodyRun, bodyRuns, splitEmailBody } from '../../utils/email-message';
 import type { BodySegment } from '../../utils/email-message';
 import { mergeTimeline } from '../../utils/ticket-activity';
 import UiButton from '../ui/UiButton.vue';
@@ -130,18 +130,23 @@ const timeline = computed(() => mergeTimeline(props.messages, props.facts));
  * The body of a public message in its parts (ADR-0048 §6, ADR-0073 §1-§2): the text with its inline images, the signature folded behind «Firma» and the quote
  * folded as before. A message without e-mail offsets is all text.
  */
-interface MessageBody { readonly text: readonly BodySegment[]; readonly signature: readonly BodySegment[]; readonly quote: readonly BodySegment[] }
+interface MessageBody { readonly text: readonly BodyRun[]; readonly signature: readonly BodyRun[]; readonly quote: readonly BodyRun[] }
 const bodyOf = (message: Message): MessageBody => {
   const parts = splitEmailBody(message.body, { signatureStart: message.email?.signatureStart, quoteStart: message.email?.quoteStart });
   const images = message.email?.inlineImages ?? [];
   // ADR-0108 §4-§5: the link marks of an e-mail or an imported message, in every part; the quote keeps its image markers as text, as before.
   const links = message.links ?? [];
+  // ADR-0137 §5-§6: the data tables of an e-mail, in every part; each is drawn apart in a fixed-width font.
+  const tables = message.tables ?? [];
   return {
-    text: inlineSegments(parts.text, 0, images, message.attachments, links),
-    signature: parts.signature === '' ? [] : inlineSegments(parts.signature, parts.signatureStart, images, message.attachments, links),
-    quote: parts.quote === '' ? [] : inlineSegments(parts.quote, message.body.length - parts.quote.length, [], message.attachments, links),
+    text: bodyRuns(parts.text, 0, images, message.attachments, links, tables),
+    signature: parts.signature === '' ? [] : bodyRuns(parts.signature, parts.signatureStart, images, message.attachments, links, tables),
+    quote: parts.quote === '' ? [] : bodyRuns(parts.quote, message.body.length - parts.quote.length, [], message.attachments, links, tables),
   };
 };
+const hasTable = (runs: readonly BodyRun[]): boolean => runs.some((run) => run.kind === 'table');
+/** A part with no table is drawn as one paragraph of segments, as it always was. */
+const segmentsOf = (runs: readonly BodyRun[]): readonly BodySegment[] => runs.flatMap((run) => (run.kind === 'inline' ? run.segments : []));
 const bodies = computed(() => new Map(props.messages.map((message) => [message.id, bodyOf(message)])));
 const bodyText = (message: Message): MessageBody => bodies.value.get(message.id) ?? bodyOf(message);
 /**
@@ -277,24 +282,79 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
           />
         </div>
         <p
-          v-else
+          v-else-if="!hasTable(bodyText(item.message).text)"
           class="message__body"
           data-part="body"
         ><EmailText
           :ticket-id="ticketId"
-          :segments="bodyText(item.message).text"
+          :segments="segmentsOf(bodyText(item.message).text)"
         /></p>
+        <div
+          v-else
+          class="message__body message__body--tabled"
+          data-part="body"
+        >
+          <template
+            v-for="(run, index) in bodyText(item.message).text"
+            :key="index"
+          >
+            <span
+              v-if="run.kind === 'inline'"
+              class="message__run"
+            ><EmailText
+              :ticket-id="ticketId"
+              :segments="run.segments"
+            /></span>
+            <div
+              v-else
+              class="message__table"
+              data-part="email-table"
+              role="group"
+              tabindex="0"
+              :aria-label="t('tickets.email.table')"
+            ><pre><LinkedText :text="run.text" /></pre></div>
+          </template>
+        </div>
         <details
           v-if="bodyText(item.message).signature.length > 0"
           class="message__quote"
           data-part="customer-signature"
         >
           <summary>{{ t('tickets.email.signature') }}</summary>
-          <p class="message__body"><EmailText
+          <p
+            v-if="!hasTable(bodyText(item.message).signature)"
+            class="message__body"
+          ><EmailText
             :ticket-id="ticketId"
-            :segments="bodyText(item.message).signature"
+            :segments="segmentsOf(bodyText(item.message).signature)"
             compact
           /></p>
+          <div
+            v-else
+            class="message__body message__body--tabled"
+          >
+            <template
+              v-for="(run, index) in bodyText(item.message).signature"
+              :key="index"
+            >
+              <span
+                v-if="run.kind === 'inline'"
+                class="message__run"
+              ><EmailText
+                :ticket-id="ticketId"
+                :segments="run.segments"
+                compact
+              /></span>
+              <div
+                v-else
+                class="message__table"
+                data-part="email-table"
+                role="group"
+                tabindex="0"
+                :aria-label="t('tickets.email.table')"
+              ><pre><LinkedText :text="run.text" /></pre></div>
+            </template>
+          </div>
         </details>
         <details
           v-if="bodyText(item.message).quote.length > 0"
@@ -302,10 +362,38 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
           data-part="quoted"
         >
           <summary>{{ t('tickets.email.showQuoted') }}</summary>
-          <p class="message__body"><EmailText
+          <p
+            v-if="!hasTable(bodyText(item.message).quote)"
+            class="message__body"
+          ><EmailText
             :ticket-id="ticketId"
-            :segments="bodyText(item.message).quote"
+            :segments="segmentsOf(bodyText(item.message).quote)"
           /></p>
+          <div
+            v-else
+            class="message__body message__body--tabled"
+          >
+            <template
+              v-for="(run, index) in bodyText(item.message).quote"
+              :key="index"
+            >
+              <span
+                v-if="run.kind === 'inline'"
+                class="message__run"
+              ><EmailText
+                :ticket-id="ticketId"
+                :segments="run.segments"
+              /></span>
+              <div
+                v-else
+                class="message__table"
+                data-part="email-table"
+                role="group"
+                tabindex="0"
+                :aria-label="t('tickets.email.table')"
+              ><pre><LinkedText :text="run.text" /></pre></div>
+            </template>
+          </div>
         </details>
         <p
           v-if="item.message.email?.truncated"
@@ -524,6 +612,29 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-inline-size: 70ch;
+}
+
+/* ADR-0137 §6: a data table keeps its columns: fixed-width letters, lines that are not cut, and a scroll of its own when it is wider than the message. */
+.message__body--tabled {
+  max-inline-size: none;
+}
+
+.message__run {
+  display: block;
+  max-inline-size: 70ch;
+}
+
+.message__table {
+  max-inline-size: 100%;
+  margin-block: var(--space-2);
+  overflow-x: auto;
+}
+
+.message__table pre {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  white-space: pre;
 }
 
 .message__foot {
