@@ -1580,6 +1580,39 @@ describe('the internal requests of the ticket', () => {
     wrapper.unmount();
   });
 
+  // Decision of 2026-12-03: the requester of an INTERNAL ticket is a person of the origin product, so the reply names them instead of «el cliente».
+  it('names the origin product and its interlocutor on the reply of an INTERNAL ticket, not a customer', async () => {
+    origin = { number: 'IBU-77', productId: 'p0', productName: 'Implementaciones', interlocutor: { agentId: 'x9', displayName: 'Olga Origen' }, ticket: null };
+    changedOnServer = { tk1: { source: 'INTERNAL' } };
+    cache.invalidate('tk1');
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    expect(wrapper.get('[data-part="open-reply"]').text()).toBe('Responder a Implementaciones');
+    await wrapper.get('[data-part="open-reply"]').trigger('click');
+    expect(wrapper.get('[data-part="reply-label"]').text()).toBe('Responder a Implementaciones · lo verá Olga Origen en IBU-77');
+    wrapper.unmount();
+  });
+
+  it('speaks of the requester on the reply of an INTERNAL ticket while its origin is unknown', async () => {
+    changedOnServer = { tk1: { source: 'INTERNAL' } };
+    cache.invalidate('tk1');
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    expect(wrapper.get('[data-part="open-reply"]').text()).toBe('Responder al solicitante');
+    await wrapper.get('[data-part="open-reply"]').trigger('click');
+    expect(wrapper.get('[data-part="reply-label"]').text()).toBe('Responder al solicitante · lo verá quien pidió la solicitud');
+    wrapper.unmount();
+  });
+
+  it('keeps «Responder al cliente» on the reply of a ticket that did not come from another one', async () => {
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    expect(wrapper.get('[data-part="open-reply"]').text()).toBe('Responder al cliente');
+    await wrapper.get('[data-part="open-reply"]').trigger('click');
+    expect(wrapper.get('[data-part="reply-label"]').text()).toBe('Responder al cliente · lo verá el cliente');
+    wrapper.unmount();
+  });
+
   it('asks nothing about an origin for a ticket that did not come from another one', async () => {
     const wrapper = mountDetail('tk1');
     await flushPromises();

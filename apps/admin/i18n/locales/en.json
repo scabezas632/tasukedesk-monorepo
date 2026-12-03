@@ -576,6 +576,8 @@
       "submit": "Add note",
       "openNote": "Internal note",
       "openReply": "Reply to customer",
+      "openReplyTo": "Reply to {product}",
+      "openReplyRequester": "Reply to the requester",
       "close": "Cancel"
     },
     "toast": {
@@ -633,6 +635,8 @@
     "addressBounced": "An earlier email to this contact bounced ({reason}, {date}). You can still send the reply.",
     "replyComposer": {
       "heading": "Reply to the customer · the customer will read it",
+      "headingTo": "Reply to {product} · {name} will read it in {number}",
+      "headingRequester": "Reply to the requester · whoever asked for the request will read it",
       "locked": "Replies are off: this ticket's mailbox is read-only.",
       "hint": "Ctrl+Enter to send. You can undo it for a few seconds.",
       "submit": "Send reply",

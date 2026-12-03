@@ -576,6 +576,8 @@
       "submit": "Añadir nota",
       "openNote": "Nota interna",
       "openReply": "Responder al cliente",
+      "openReplyTo": "Responder a {product}",
+      "openReplyRequester": "Responder al solicitante",
       "close": "Cancelar"
     },
     "toast": {
@@ -633,6 +635,8 @@
     "addressBounced": "Un correo anterior a este contacto rebotó ({reason}, {date}). Puedes enviar la respuesta igualmente.",
     "replyComposer": {
       "heading": "Responder al cliente · lo verá el cliente",
+      "headingTo": "Responder a {product} · lo verá {name} en {number}",
+      "headingRequester": "Responder al solicitante · lo verá quien pidió la solicitud",
       "locked": "Respuestas desactivadas: la casilla de este ticket está en solo lectura.",
       "hint": "Ctrl+Enter para enviar. Podrás deshacerla durante unos segundos.",
       "submit": "Enviar respuesta",

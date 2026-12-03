@@ -26,8 +26,18 @@ import AddressBounceNotice from './AddressBounceNotice.vue';
  * `copies` (ADR-0127 §2): who the reply goes in copy to, as the API sent them to the owner help desk. With any, the composer says between its title and the editor who the reply goes to,
  * as a mail client does: «Para» the contact (`contactName`), «Cc» the first ones and how many more. It only informs (nobody is added or taken out here, ADR-0048 §8); the editor refers to it
  * (`aria-describedby`) so a screen reader reads it on entering the field, and it is no live region: it does not change while the agent writes.
+ * `heading`: who reads the reply, when it is not a customer (decision of 2026-12-03: the requester of an internal request, ADR-0110 §5); without it, «Responder al cliente».
  */
-const props = defineProps<{ busy: boolean; ticketId: string; locked?: boolean; offerAwaitMark?: boolean; addressBounce?: ContactAddressBounce; contactName?: string; copies?: readonly TicketParticipant[] }>();
+const props = defineProps<{
+  busy: boolean;
+  ticketId: string;
+  locked?: boolean;
+  offerAwaitMark?: boolean;
+  addressBounce?: ContactAddressBounce;
+  contactName?: string;
+  copies?: readonly TicketParticipant[];
+  heading?: string;
+}>();
 /** The markdown, the files that go with it (ADR-0049: with a file, the text may be empty) and whether the reply waits for the customer (never without the offer). */
 const emit = defineEmits<{ submit: [body: string, attachmentIds: string[], awaitCustomerReply: boolean] }>();
 const { t } = useI18n();
@@ -130,7 +140,7 @@ defineExpose({
         class="reply__label"
         data-part="reply-label"
         @click="field?.focus()"
-      >{{ t('tickets.replyComposer.heading') }}</span>
+      >{{ heading ?? t('tickets.replyComposer.heading') }}</span>
       <UiButton
         variant="quiet"
         data-part="open-quick-replies"
