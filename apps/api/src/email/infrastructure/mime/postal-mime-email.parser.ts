@@ -1,6 +1,6 @@
 import PostalMime from 'postal-mime';
 import type { InboundEmailParser, ParsedAddress, ParsedAttachment, ParsedEmail } from '../../application/ports/inbound-email-parser.js';
-import { EMAIL_TEXT_OPTIONS, type HtmlImage, htmlToEmailText } from '../../../shared/infrastructure/text/html-to-text.js';
+import { EMAIL_TEXT_OPTIONS, type HtmlImage, htmlToEmailText, htmlToText } from '../../../shared/infrastructure/text/html-to-text.js';
 import { anchorsOf, cidImagesOf, signatureHeadOf } from './html-marks.js';
 import { type CidImage, findSignature, linkMarksOf, processImageMarkers, quoteStartOf, removeRepeatedLinks } from './inbound-body.js';
 
@@ -10,7 +10,8 @@ const normalizedText = (text: string): string => text.replace(/\r\n?/g, '\n').re
 /** What the body is made of before the cleaning: its text, whether it comes from the HTML and the text of each data table in it, in order (ADR-0137). */
 interface BodySource {
   readonly text: string;
-  readonly fromHtml: boolean;
+  /** The HTML converted with its data tables in columns (`EMAIL_TEXT_OPTIONS`, ADR-0137 §3), which the signature mark must be read with too. */
+  readonly inColumns: boolean;
   readonly tables: readonly string[];
 }
 
@@ -107,15 +108,14 @@ export class PostalMimeEmailParser implements InboundEmailParser {
 
   /**
    * Where the body comes from (ADR-0048 §6, ADR-0137 §1): the HTML when it has a data table (ADR-0137 §2), even if there is a `text/plain` part, whose
-   * table the customer's mail program writes one cell per line; else the `text/plain` part; else the HTML. Only the first and the last read the tables of
-   * the HTML (ADR-0137 §3): the `text/plain` part is exactly what it was.
+   * table the customer's mail program writes one cell per line; else the `text/plain` part; else the HTML. Only the first reads the tables of the HTML
+   * (ADR-0137 §3); in any other case the body is exactly what it was, the `text/plain` part or the HTML converted as before (layout tables included).
    */
   private source(plain: string | null, html: string | null, files: readonly ParsedAttachment[]): BodySource {
-    if (html === null) return { text: plain ?? '', fromHtml: false, tables: [] };
-    const skipping = htmlToEmailText(html);
-    if (skipping.tables.length === 0) return plain === null ? { text: skipping.text, fromHtml: true, tables: [] } : { text: plain, fromHtml: false, tables: [] };
+    if (html === null) return { text: plain ?? '', inColumns: false, tables: [] };
+    if (htmlToEmailText(html).tables.length === 0) return { text: plain ?? htmlToText(html), inColumns: false, tables: [] };
     const placed = htmlToEmailText(html, (image) => imageMarkerOf(image, files));
-    return { text: placed.text, fromHtml: true, tables: placed.tables.map((mark) => placed.text.slice(mark.start, mark.start + mark.length)) };
+    return { text: placed.text, inColumns: true, tables: placed.tables.map((mark) => placed.text.slice(mark.start, mark.start + mark.length)) };
   }
 
   /**
@@ -126,7 +126,7 @@ export class PostalMimeEmailParser implements InboundEmailParser {
   private body(source: BodySource, html: string | null, files: readonly ParsedAttachment[]): Pick<ParsedEmail, 'text' | 'quoteStart' | 'attachments' | 'signatureStart' | 'signatureSource' | 'inlineImages' | 'links' | 'tables' | 'cleaning'> {
     const normalized = normalizedText(source.text);
     const references = html === null ? [] : cidImagesOf(html);
-    const head = html === null ? null : (signatureHeadOf(html, source.fromHtml ? EMAIL_TEXT_OPTIONS : undefined)?.normalize('NFC') ?? null);
+    const head = html === null ? null : (signatureHeadOf(html, source.inColumns ? EMAIL_TEXT_OPTIONS : undefined)?.normalize('NFC') ?? null);
     const referenced = new Set(references.map((image) => image.contentId));
     const attachments = files.map((file) => ({ ...file, inline: file.contentId !== null && referenced.has(file.contentId.toLowerCase()) }));
     const images: CidImage[] = references.flatMap(({ contentId, alt }) => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { htmlToText } from '../../../../shared/infrastructure/text/html-to-text.js';
 import { PostalMimeEmailParser } from '../postal-mime-email.parser.js';
 import { alternativeMail, gmailHtmlOnlyMail, outlookMail } from './fixtures/synthetic-mail.js';
 
@@ -33,10 +34,10 @@ describe('PostalMimeEmailParser: tables in columns (ADR-0137 §1, §3, §5)', ()
     expect(parsed.tables).toEqual([]);
   });
 
-  it('writes the cells of the layout tables of an HTML-only body one per block, never glued (the only change for mail with no data table)', async () => {
+  it('converts an HTML-only body with no data table exactly as before, layout tables included (ADR-0137 §1-2: in any other case nothing changes)', async () => {
     const html = '<table><tr><td><img src="https://cdn.example/logo.png"></td><td>Jane Doe<br>Operaciones</td></tr></table><table><tr><td>a</td><td>b</td></tr></table>';
     const parsed = await parser.parse(crlf(['From: a@example.org', 'Content-Type: text/html; charset=utf-8', '', html]));
-    expect(parsed.text).toBe('Jane Doe\nOperaciones\n\na\nb');
+    expect(parsed.text).toBe(htmlToText(html));
     expect(parsed.tables).toEqual([]);
   });
 
@@ -138,6 +139,16 @@ describe('PostalMimeEmailParser: the ADR-0073 cleaning on a body from the HTML (
     expect(parsed.signatureSource).toBe('html');
     expect(parsed.text.slice(parsed.signatureStart ?? 0)).toMatch(/^Jane Doe\n/);
     expect(parsed.text.slice(parsed.quoteStart ?? 0)).toMatch(/^El lun, 12 oct 2026/);
+    expect(marked(parsed)).toEqual([ALIGNED]);
+  });
+
+  it('finds the English gmail_quote («On … wrote:») of a body from the HTML too', async () => {
+    const html =
+      `<div dir="ltr"><div>Hi, here is the data:</div>${TABLE}<div><br></div><div>Thanks</div></div><br>` +
+      '<div class="gmail_quote"><div dir="ltr" class="gmail_attr">On Mon, Oct 12, 2026 at 10:00 AM Support &lt;support@help.example&gt; wrote:<br></div>' +
+      '<blockquote class="gmail_quote">Hi Jane,<br>please try again.</blockquote></div>';
+    const parsed = await parser.parse(alternativeMail(BROKEN_TEXT, html));
+    expect(parsed.text.slice(parsed.quoteStart ?? 0)).toMatch(/^On Mon, Oct 12, 2026/);
     expect(marked(parsed)).toEqual([ALIGNED]);
   });
 
