@@ -16,6 +16,7 @@ import { mergeTimeline } from '../../utils/ticket-activity';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import ActivityFact from './ActivityFact.vue';
+import EmailTable from './EmailTable.vue';
 import EmailText from './EmailText.vue';
 import InternalNote from './InternalNote.vue';
 import LinkedText from './LinkedText.vue';
@@ -305,14 +306,10 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
               :ticket-id="ticketId"
               :segments="run.segments"
             /></span>
-            <div
+            <EmailTable
               v-else
-              class="message__table"
-              data-part="email-table"
-              role="group"
-              tabindex="0"
-              :aria-label="t('tickets.email.table')"
-            ><pre><LinkedText :text="run.text" /></pre></div>
+              :text="run.text"
+            />
           </template>
         </div>
         <details
@@ -345,14 +342,10 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
                 :segments="run.segments"
                 compact
               /></span>
-              <div
+              <EmailTable
                 v-else
-                class="message__table"
-                data-part="email-table"
-                role="group"
-                tabindex="0"
-                :aria-label="t('tickets.email.table')"
-              ><pre><LinkedText :text="run.text" /></pre></div>
+                :text="run.text"
+              />
             </template>
           </div>
         </details>
@@ -384,14 +377,10 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
                 :ticket-id="ticketId"
                 :segments="run.segments"
               /></span>
-              <div
+              <EmailTable
                 v-else
-                class="message__table"
-                data-part="email-table"
-                role="group"
-                tabindex="0"
-                :aria-label="t('tickets.email.table')"
-              ><pre><LinkedText :text="run.text" /></pre></div>
+                :text="run.text"
+              />
             </template>
           </div>
         </details>
@@ -614,7 +603,7 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
   max-inline-size: 70ch;
 }
 
-/* ADR-0137 §6: a data table keeps its columns: fixed-width letters, lines that are not cut, and a scroll of its own when it is wider than the message. */
+/* ADR-0137 §6: a body with a data table leaves the width to each table (`EmailTable`), which scrolls on its own; its words keep the measure of the rest. */
 .message__body--tabled {
   max-inline-size: none;
 }
@@ -622,19 +611,6 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
 .message__run {
   display: block;
   max-inline-size: 70ch;
-}
-
-.message__table {
-  max-inline-size: 100%;
-  margin-block: var(--space-2);
-  overflow-x: auto;
-}
-
-.message__table pre {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  white-space: pre;
 }
 
 .message__foot {

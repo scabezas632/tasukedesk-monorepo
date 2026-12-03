@@ -150,6 +150,22 @@ describe('the triage queue (ADR-0018, ADR-0051)', () => {
       expect(JSON.stringify(read)).not.toContain('jane.canary');
     });
 
+    // ADR-0137 §6: the triage team reads a table of the e-mail in columns too, so the view carries where each one stands.
+    it('returns where the data tables of each message stand, and none for a message without them', async () => {
+      const ticketId = await store();
+      const table = 'Código   Nombre\n1001     Ana Pérez';
+      const body = `Hola, estos son los datos:\n\n${table}\n\nGracias`;
+      const mark = { start: body.indexOf(table), length: table.length };
+      const email = { messageId: 'CAF00@mail.example.org', senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [], tables: [mark] };
+      const tabled = expectOk(Message.customerMessage({ ticketId, productId: PRODUCT, contactId: '00000000-0000-7000-8000-0000000000c9', body, email }, contexts.create({ actor: member })));
+      const plain = expectOk(Message.customerMessage({ ticketId, productId: PRODUCT, contactId: '00000000-0000-7000-8000-0000000000c9', body: 'Hello' }, contexts.create({ actor: member })));
+      expectOk(await messages.save(tabled));
+      expectOk(await messages.save(plain));
+      const read = expectOk(await view.execute({ actor: member, ticketId }));
+      expect(read.messages.find((message) => message.id === tabled.id)?.tables).toEqual([mark]);
+      expect(read.messages.find((message) => message.id === plain.id)?.tables).toEqual([]);
+    });
+
     // ADR-0115 §4: the panel names the ticket of the inactive product the e-mail answered; its id only for whoever reads that ticket (ADR-0017).
     it('names the ticket of an inactive product it answers by its number, and by its id only to who reads that ticket', async () => {
       const original = await store({ number: 'IBU-9', productId: PRODUCT, ownerTeamId: TEAM, state: { type: 'PRODUCT', statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 } });

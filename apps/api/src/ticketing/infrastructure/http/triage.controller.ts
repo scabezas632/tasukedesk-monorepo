@@ -66,7 +66,7 @@ export class TriageController {
       createdAt: view.createdAt.toISOString(),
       lastMessageAt: view.lastMessageAt.toISOString(),
       discard: view.discard === null ? null : { reason: view.discard.reason, discardedAt: view.discard.discardedAt.toISOString() },
-      messages: view.messages.map((m) => ({ ...m, author: { ...m.author }, createdAt: m.createdAt.toISOString() })),
+      messages: view.messages.map((m) => ({ ...m, author: { ...m.author }, tables: m.tables.map((table) => ({ ...table })), createdAt: m.createdAt.toISOString() })),
     };
   }
 

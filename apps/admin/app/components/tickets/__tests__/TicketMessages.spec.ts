@@ -166,12 +166,12 @@ describe('the conversation', () => {
     });
 
     it('is styled with a fixed-width font, lines that are not cut and a scroll of its own', () => {
-      const style = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../TicketMessages.vue'), 'utf8').split('<style scoped>')[1] ?? '';
+      const style = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../EmailTable.vue'), 'utf8').split('<style scoped>')[1] ?? '';
       const rule = (selector: string): string => new RegExp(`${selector.replace(/[.[\]]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(style)?.[1] ?? '';
-      expect(rule('.message__table')).toMatch(/overflow-x:\s*auto/);
-      expect(rule('.message__table')).toMatch(/max-inline-size:\s*100%/);
-      expect(rule('.message__table pre')).toMatch(/font-family:\s*var\(--font-mono\)/);
-      expect(rule('.message__table pre')).toMatch(/white-space:\s*pre;/);
+      expect(rule('.email-table')).toMatch(/overflow-x:\s*auto/);
+      expect(rule('.email-table')).toMatch(/max-inline-size:\s*100%/);
+      expect(rule('.email-table pre')).toMatch(/font-family:\s*var\(--font-mono\)/);
+      expect(rule('.email-table pre')).toMatch(/white-space:\s*pre;/);
     });
   });
 

@@ -89,6 +89,26 @@ describe('a ticket in triage', () => {
     expect(part.find('img').exists()).toBe(false);
   });
 
+  // ADR-0137 §6: the triage team reads a table of the e-mail in columns too.
+  it('draws a data table of a message in a block of its own, in columns, and the rest of the body as before', () => {
+    const table = 'Código   Nombre\n1001     Ana Pérez';
+    const body = `Hola, estos son los datos:\n\n${table}\n\nGracias`;
+    const wrapper = mountPanel({ ticket: { ...ticket, messages: [{ ...ticket.messages[0]!, body, tables: [{ start: body.indexOf(table), length: table.length }] }] } });
+    const block = wrapper.get('[data-part="email-table"]');
+    expect(block.get('pre').text()).toBe(table);
+    expect(block.attributes('role')).toBe('group');
+    expect(block.attributes('tabindex')).toBe('0');
+    expect(block.attributes('aria-label')).toBe('Tabla del correo');
+    expect(wrapper.text()).toContain('Hola, estos son los datos:');
+    expect(wrapper.text()).toContain('Gracias');
+  });
+
+  it('draws a message without table marks as it always did, with no table block', () => {
+    const wrapper = mountPanel();
+    expect(wrapper.find('[data-part="email-table"]').exists()).toBe(false);
+    expect(wrapper.findAll('.ticket__body').map((body) => body.text())).toEqual(['Hola, no puedo entrar', 'Parece de iBuilder']);
+  });
+
   it('says why an action failed', () => {
     expect(mountPanel({ error: 'Este ticket ya no está en triage' }).get('[role="alert"]').text()).toBe('Este ticket ya no está en triage');
   });

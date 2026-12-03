@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { pageCursorSchema, pageLimitSchema } from './pagination.js';
-import { messageBodyFormatSchema, ticketOriginLinkSchema } from './tickets.js';
+import { messageBodyFormatSchema, messageTableSchema, ticketOriginLinkSchema } from './tickets.js';
 
 const id = z.uuid();
 
@@ -56,7 +56,18 @@ export const triageTicketViewSchema = z
     discard: z.object({ reason: z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT']), discardedAt: instant }).nullable(),
     /** ADR-0115 §4: the ticket of an inactive product the e-mail answered («Respuesta a IBU-1042»), its id only for whoever reads it; absent otherwise. */
     origin: ticketOriginLinkSchema.optional(),
-    messages: z.array(z.object({ id, visibility: z.enum(['PUBLIC', 'INTERNAL']), author: z.object({ type: z.enum(['CONTACT', 'AGENT']), id }), body: z.string(), bodyFormat: messageBodyFormatSchema, createdAt: instant })),
+    messages: z.array(
+      z.object({
+        id,
+        visibility: z.enum(['PUBLIC', 'INTERNAL']),
+        author: z.object({ type: z.enum(['CONTACT', 'AGENT']), id }),
+        body: z.string(),
+        bodyFormat: messageBodyFormatSchema,
+        /** ADR-0137 §6: where the data tables of an e-mail stand, so that triage draws them in columns too; optional like those of a ticket message. */
+        tables: z.array(messageTableSchema).optional(),
+        createdAt: instant,
+      }),
+    ),
   })
   .meta({ id: 'TriageTicketView' });
 export type TriageTicketView = z.infer<typeof triageTicketViewSchema>;
