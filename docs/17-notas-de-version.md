@@ -12,6 +12,71 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.19.0 — 2026-12-02
+
+Publicada desde la etiqueta `v0.19.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
+esta sección.
+
+Un producto puede dejar de medir la primera respuesta de su SLA, y la cola de derivaciones se filtra por quién tiene
+cada derivación. Sin variables nuevas, sin cambios en el chart ni migraciones; la actualización progresiva (`rolling`)
+sirve. **Trae cambios que rompen** (ver más abajo).
+
+### Qué trae
+
+- **Medir la primera respuesta, por producto** ([ADR-0135](adr/0135-meta-de-primera-respuesta-opcional-por-producto.md)).
+  Para los productos cuya mesa de ayuda no le responde al cliente por un canal público, donde la primera respuesta
+  nunca se podría cumplir:
+  - en «Configuración → SLA», el administrador del producto apaga «Medir la primera respuesta». Viene encendido, y un
+    producto que nunca lo tocó lo sigue midiendo;
+  - apagado, los tickets nuevos solo tienen el reloj de resolución. Los tickets en curso suspenden su reloj de primera
+    respuesta: sigue contando, pero no se muestra, no avisa, no ordena la bandeja ni cuenta como vencido. Al encenderlo
+    de nuevo vuelve con el tiempo acumulado (puede quedar en riesgo o vencido al instante). Los tickets creados mientras
+    estuvo apagado nunca lo tienen;
+  - las metas de primera respuesta de cada política se conservan y se siguen validando; el editor las muestra
+    deshabilitadas con «Este producto no mide la primera respuesta.»;
+  - sin ese reloj, la insignia, los filtros «En riesgo» y «Vencidos», el orden por vencimiento y los filtros del
+    servidor MCP miran solo la resolución, y no hay avisos de primera respuesta (tampoco los ya agendados);
+  - una condición de una regla de automatización sobre el SLA de primera respuesta no se cumple en un ticket sin ese
+    reloj, ni con «es» ni con «no es». El editor de reglas lo advierte, sin impedir guardar.
+- **Filtro «Asignada a» en la cola de derivaciones** ([ADR-0134](adr/0134-filtro-asignada-a-mi-en-la-cola-de-derivaciones.md)).
+  La cola suma el selector «Asignada a» junto a «Equipo» y «Estado»; «Mí» lista solo las derivaciones cuyo tramo
+  actual tiene al agente como responsable, en la tabla, el kanban y sus conteos, y queda en la dirección para
+  compartir la vista. Quien tiene cola de derivaciones pero no es de una mesa de ayuda ve «Mis derivaciones» en el menú.
+  En la API, `GET /v1/escalations` y `GET /v1/escalations/state-counts` aceptan `assignee=me`.
+- **Las personas en los selectores** ([ADR-0134](adr/0134-filtro-asignada-a-mi-en-la-cola-de-derivaciones.md)). En
+  los controles «Asignar» y en los filtros de personas del panel, el agente con sesión va primero y después el resto,
+  por orden alfabético.
+
+### Cambios que rompen
+
+- **SLA del ticket:** `sla.firstResponse` puede ser `null` en `GET /v1/tickets/:id`, en las filas de las listas de
+  tickets y en `get_ticket` y `search_tickets` del servidor MCP, cuando el ticket no tiene ese reloj o lo tiene
+  suspendido. El tipo `TicketSla` del SDK cambia igual. Una integración que lea `firstResponse` sin comprobar `null`
+  tiene que hacerlo; mientras ningún producto apague el interruptor, sigue llegando como antes.
+
+Lo nuevo es aditivo: `measureFirstResponse` en `GET` y `PUT /v1/products/:productId/sla` (en el `PUT` es opcional y,
+si falta, vale encendido) y el parámetro `assignee` de la cola de derivaciones.
+
+### Actualizar desde 0.18.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin variables nuevas, sin cambios en el
+chart y sin migraciones.
+
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API). Una réplica de 0.18.0 no conoce el interruptor:
+  apagar «Medir la primera respuesta» recién cuando termine la actualización.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.19.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). El widget no cambia en esta versión.
+- **Desde 0.17.0 o antes:** vale además lo de [«Actualizar desde 0.17.0»](#actualizar-desde-0170).
+- **Volver a 0.18.0:** sin migraciones, 0.18.0 arranca, pero no sabe leer un ticket sin reloj de primera respuesta.
+  Solo es seguro si ningún producto apagó el interruptor; si alguno lo hizo, lo indicado es restaurar el respaldo.
+
+### Limitaciones conocidas (0.19.0)
+
+- Solo se puede dejar de medir la primera respuesta; la resolución y los relojes de las derivaciones se miden siempre
+  que el SLA del producto esté encendido.
+- Siguen las [limitaciones de 0.18.0](#limitaciones-conocidas-0180).
+
 ## 0.18.0 — 2026-12-02
 
 Publicada desde la etiqueta `v0.18.0` (commit `52e925ba`). Las referencias de las imágenes y del chart están en «Artefactos», al final de
