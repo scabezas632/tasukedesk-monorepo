@@ -84,6 +84,14 @@ describe('an escalation as the panel shows it', () => {
     onTime.unmount();
   });
 
+  // ADR-0136 §4: without a live take clock (`take: null`) the detail shows the time to resolve alone, and says no late take.
+  it('shows the badge of the time to resolve alone, and no late take, when the take is null', () => {
+    const without = card(escalation({ state: 'IN_PROGRESS', sla: { take: null, resolve: { state: 'RUNNING', standing: 'ON_TIME', dueAt: '2026-10-15T14:15:00.000Z' } } }));
+    expect(without.get('[data-part="sla-badge"] [data-part="sla-text"]').text()).toBe('Vence en 2 h 15 min');
+    expect(without.find('[data-part="taken-late"]').exists()).toBe(false);
+    without.unmount();
+  });
+
   // ADR-0060 §8.8: next to the badge, the policy whose targets the level clocks kept, or that it was deleted since; nothing with the SLA off.
   it('names the SLA policy of its level clocks, says when it was deleted, and nothing with the SLA off', () => {
     const clocks = { take: { state: 'RUNNING', standing: 'ON_TIME', dueAt: '2026-10-15T14:15:00.000Z' }, resolve: { state: 'RUNNING', standing: 'ON_TIME', dueAt: '2026-10-15T18:15:00.000Z' } } as const;

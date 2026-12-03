@@ -16,6 +16,7 @@ import {
 import type { EscalationField } from './escalation.errors.js';
 import { copyLegSla, keptLegSla, nearestRunningDueOf, NO_LEVEL_SLA_DUE, rebasedLegSla, retargetedLegSla, startedLegSla } from './level-sla.js';
 import type { LegPlace, LegSlaSnapshot, LegSlaTerms } from './level-sla.js';
+import { SlaClockState } from '../../shared/kernel/sla-clock.js';
 import type { ClockCalendar } from '../../shared/kernel/sla-clock.js';
 
 /** The states of an escalation (docs/03). Open while `PENDING`, `IN_PROGRESS` or `AWAITING_INFORMATION`; `RESOLVED` and `RETURNED` are terminal (ADR-0055 §5). */
@@ -570,6 +571,20 @@ export class Escalation extends AggregateRoot<string> {
   }
 
   /**
+   * ADR-0136 §3: the team of the current leg measures the time to take (`measured`) or not now. Off suspends the take clock of the current leg (it keeps
+   * counting and is not shown, notified or queued by); on resumes it with the time it counted. Only an open escalation whose current leg has a take clock that
+   * is not met or stopped, and whose leg nobody took, changes: a taken (even before the clocks were kept) or ended leg, a leg without a take clock and a closed escalation do not (`false`, and so when nothing changes).
+   * The caller keeps the clocks afterwards (`keepLevelSla`), as for every change.
+   */
+  followTakeSwitch(measured: boolean): boolean {
+    const leg = this.currentLeg();
+    const take = leg.sla?.take ?? null;
+    if (!this.isOpen || leg.sla === null || take === null || leg.takenAt !== null || take.metAt !== null || take.state === SlaClockState.STOPPED || leg.sla.takeSuspended === !measured) return false;
+    this.replaceCurrentLeg({ ...leg, sla: { ...leg.sla, takeSuspended: !measured } });
+    return true;
+  }
+
+  /**
    * ADR-0058 §8 (product decision of 2026-10-15): the product's SLA is on or off now. Off suspends the level clocks for the queues (they keep counting and
    * come back with their due instant when it is on again). `false` when nothing changes, without clocks, or once closed.
    */
@@ -594,7 +609,8 @@ export class Escalation extends AggregateRoot<string> {
   }
 
   /**
-   * The escalation reached the level of its current leg (its opening, or a redirect) while the product's SLA is on: both level clocks of the leg start,
+   * The escalation reached the level of its current leg (its opening, or a redirect) while the product's SLA is on: both level clocks of the leg start
+   * (the time to resolve alone with `terms.measureTake === false`, ADR-0136 §2),
    * counting from the start of the leg with `terms` (the targets in force now for its level and the ticket's priority, ADR-0059 §2), and are brought in line
    * with where it is. Whether the clocks are due (the SLA on, and on when the escalation was opened: ADR-0059 §1) is the caller's to know. A leg that has clocks
    * already, stored clocks that could not be read (B5), or a closed escalation, gets none (`false`).

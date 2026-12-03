@@ -5,7 +5,7 @@ import { eventOf } from '../../shared/kernel/event-factory.js';
 import { atRiskFrom, SlaClockState } from '../../shared/kernel/sla-clock.js';
 import type { ClockCalendar } from '../../shared/kernel/sla-clock.js';
 import type { Escalation } from '../domain/escalation.js';
-import { clockOf, LEVEL_CLOCKS } from '../domain/level-sla.js';
+import { liveClockOf, LEVEL_CLOCKS } from '../domain/level-sla.js';
 import type { LegSlaSnapshot, LevelClock } from '../domain/level-sla.js';
 
 /** ADR-0058 §5, §6: the scheduler task that tells who must hear that a level target of an escalation is at risk or breached. */
@@ -51,11 +51,12 @@ export const levelSlaNoticeKeyOf = (notice: LevelSlaNoticePayload): string => `$
 /**
  * When the notice of `kind` of a clock is due: the at-risk one when less than a quarter of the target is left (`atRiskFrom`), and only while it is not breached;
  * the breach one at the due instant (the breach instant once breached: it runs at once, and the store keeps one notice per recipient). `null` for a clock
- * that does not run (paused, stopped, met): it has nothing to tell until it runs again.
+ * that does not run (paused, stopped, met): it has nothing to tell until it runs again. `null` too for a take the leg does not have or has suspended
+ * (ADR-0136 §4): such a clock tells nobody; the time to resolve is always told.
  */
 export function noticeInstantOf(sla: LegSlaSnapshot, clock: LevelClock, kind: LevelSlaNoticeKind, calendar: ClockCalendar): Date | null {
-  const target = clockOf(sla, clock);
-  if (target.state !== SlaClockState.RUNNING) return null;
+  const target = liveClockOf(sla, clock);
+  if (target === null || target.state !== SlaClockState.RUNNING) return null;
   if (kind === LevelSlaNoticeKind.BREACHED) return target.dueAt;
   return target.breachedAt === null ? atRiskFrom(target, calendar) : null;
 }

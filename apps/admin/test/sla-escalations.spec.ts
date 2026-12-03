@@ -45,9 +45,9 @@ async function oneBreachedOneOnTime(): Promise<Escalated> {
   const late = await escalate({ body: 'No puedo exportar las obras', subject: 'Exportar obras' });
   const onTime = await escalate({ body: 'Quisiera un informe nuevo cuando se pueda', subject: 'Informe nuevo', priority: 'LOW' });
   await expect
-    .poll(async () => (await world.asAgent.escalationsGet(late.escalationId)).sla?.take.standing, { message: 'the API reads the one-minute clock to take it as breached', timeout: 120_000, intervals: [5_000] })
+    .poll(async () => (await world.asAgent.escalationsGet(late.escalationId)).sla?.take?.standing, { message: 'the API reads the one-minute clock to take it as breached', timeout: 120_000, intervals: [5_000] })
     .toBe('BREACHED');
-  const dueAt = (await world.asAgent.escalationsGet(late.escalationId)).sla?.take.dueAt;
+  const dueAt = (await world.asAgent.escalationsGet(late.escalationId)).sla?.take?.dueAt;
   if (dueAt === undefined) throw new Error('the breached escalation has no due moment');
   return { world, tomas, breached: { ...late, dueAt }, onTime };
 }

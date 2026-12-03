@@ -10,8 +10,8 @@ import { SlaClockState } from '../../../shared/kernel/sla-clock.js';
 import type { SlaClockSnapshot } from '../../../shared/kernel/sla-clock.js';
 import { Escalation, levelSlaDueKeyOf } from '../escalation.js';
 import type { EscalationTarget } from '../escalation.js';
-import { calendarWithHistory, keptLegSla, lastCalendarChangeOf, NO_LEVEL_SLA_DUE, startedLegSla } from '../level-sla.js';
-import type { LegPlace, LegSlaTerms } from '../level-sla.js';
+import { calendarWithHistory, keptLegSla, lastCalendarChangeOf, liveTakeOf, nearestRunningDueOf, NO_LEVEL_SLA_DUE, startedLegSla } from '../level-sla.js';
+import type { LegPlace, LegSlaSnapshot, LegSlaTerms } from '../level-sla.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TICKET = '00000000-0000-7000-8000-0000000000b1';
@@ -71,6 +71,7 @@ describe('the level SLA of an escalation (ADR-0058 §6, ADR-0059)', () => {
       priority: 'URGENT',
       take: { targetMinutes: 30, elapsedMinutes: 0, state: SlaClockState.RUNNING, since: at(0), dueAt: at(30), breachedAt: null, metAt: null },
       resolve: { targetMinutes: 240, elapsedMinutes: 0, state: SlaClockState.RUNNING, since: at(0), dueAt: at(240), breachedAt: null, metAt: null },
+      takeSuspended: false,
       rounds: { TAKE: { AT_RISK: 0, BREACHED: 0 }, RESOLVE: { AT_RISK: 0, BREACHED: 0 } },
     });
   });
@@ -79,13 +80,13 @@ describe('the level SLA of an escalation (ADR-0058 §6, ADR-0059)', () => {
     const escalation = opened();
     advance(10);
     escalation.startLevelSla(terms(), helpDesk());
-    expect(escalation.levelSla?.take.dueAt).toEqual(at(30));
+    expect(escalation.levelSla?.take?.dueAt).toEqual(at(30));
   });
 
   it('never starts the clocks twice, nor on a closed escalation', () => {
     const escalation = withClocks();
     expect(escalation.startLevelSla(terms(60), helpDesk())).toBe(false);
-    expect(escalation.levelSla?.take.targetMinutes).toBe(30);
+    expect(escalation.levelSla?.take?.targetMinutes).toBe(30);
     const returned = opened();
     expectOk(returned.returnToHelpDesk('Not ours', specialist()));
     expect(returned.startLevelSla(terms(), helpDesk())).toBe(false);
@@ -382,7 +383,7 @@ describe('the level SLA of an escalation (ADR-0058 §6, ADR-0059)', () => {
     it('changes nothing for the same priority (the targets stay fixed), without clocks or once closed', () => {
       const escalation = withClocks();
       expect(escalation.recalculateLevelSla(terms(1, 1), helpDesk())).toBe(false);
-      expect(escalation.levelSla?.take.targetMinutes).toBe(30);
+      expect(escalation.levelSla?.take?.targetMinutes).toBe(30);
       expect(opened().recalculateLevelSla({ ...terms(), priority: 'LOW' }, helpDesk())).toBe(false);
       expectOk(escalation.returnToHelpDesk('Not ours', specialist()));
       escalation.keepLevelSla(EVERY_MINUTE, specialist());
@@ -476,7 +477,7 @@ describe('the level SLA of an escalation (ADR-0058 §6, ADR-0059)', () => {
       expect(copy.levelSlaDueKey).toEqual(NO_LEVEL_SLA_DUE);
       expect(copy.followLevelSlaSwitch(true)).toBe(true);
       expect(copy.levelSlaDueKey).toEqual(at(30));
-      expect(copy.levelSla?.take.state).toBe(SlaClockState.RUNNING); // the clocks kept counting
+      expect(copy.levelSla?.take?.state).toBe(SlaClockState.RUNNING); // the clocks kept counting
     });
 
     it('does not follow the switch without clocks or once closed', () => {
@@ -485,6 +486,115 @@ describe('the level SLA of an escalation (ADR-0058 §6, ADR-0059)', () => {
       expectOk(closed.returnToHelpDesk('Not ours', specialist()));
       expect(closed.followLevelSlaSwitch(false)).toBe(false);
       expect(withClocks().followLevelSlaSwitch(true)).toBe(false);
+    });
+  });
+
+  // ADR-0136: a leg may have no take clock (its team does not measure it: `take: null`) or have it suspended: it keeps counting but nothing reads it.
+  describe('a leg without a live take clock (ADR-0136)', () => {
+    const withoutTake = (): Escalation => withClocks({ ...terms(), measureTake: false });
+
+    it('starts with the time to resolve only when the terms do not measure the take, and stores no take', () => {
+      const escalation = withoutTake();
+      expect(escalation.levelSla).toMatchObject({ take: null, takeSuspended: false, resolve: { targetMinutes: 240, state: SlaClockState.RUNNING, dueAt: at(240) } });
+      expect(escalation.levelSlaDueKey).toEqual(at(240));
+    });
+
+    it('keeps no take through a keep, a take of the leg and a late keep, still recording the instant it was taken', () => {
+      const escalation = withoutTake();
+      advance(10);
+      expectOk(escalation.take(specialist()));
+      advance(500);
+      escalation.keepLevelSla(EVERY_MINUTE, specialist());
+      expect(escalation.levelSla?.take).toBeNull();
+      expect(escalation.toSnapshot().legs[0]?.takenAt).toEqual(at(10));
+      expect(escalation.levelSla?.resolve).toMatchObject({ state: SlaClockState.RUNNING, dueAt: at(240) });
+    });
+
+    it('keeps no take when the priority changes, and retargets the time to resolve only', () => {
+      const escalation = withoutTake();
+      advance(10);
+      expect(escalation.recalculateLevelSla({ ...terms(120, 540, 'HIGH'), measureTake: false }, specialist())).toBe(true);
+      expect(escalation.levelSla).toMatchObject({ priority: 'HIGH', take: null, rounds: { TAKE: { AT_RISK: 0, BREACHED: 0 } }, resolve: { targetMinutes: 540, elapsedMinutes: 10 } });
+    });
+
+    it('keeps no take when the calendar changes, and rebases the time to resolve', () => {
+      const escalation = withoutTake();
+      advance(60);
+      const changedAt = clock.now();
+      const calendar = calendarWithHistory(OFFICE_HOURS, [{ calendar: EVERY_MINUTE, until: changedAt }]);
+      expect(escalation.rescheduleLevelSla(calendar, changedAt, helpDesk())).toBe(true);
+      expect(escalation.levelSla?.take).toBeNull();
+      expect(escalation.levelSla?.resolve).toMatchObject({ elapsedMinutes: 60, since: changedAt });
+    });
+
+    it('keeps no take on the leg a redirect leaves, and the next leg starts as its terms say', () => {
+      const escalation = withoutTake();
+      advance(25);
+      expectOk(escalation.redirect(BILLING, 'Billing issue', specialist()));
+      escalation.keepLevelSla(EVERY_MINUTE, specialist());
+      const [first] = escalation.toSnapshot().legs;
+      expect(first?.sla).toMatchObject({ take: null, resolve: { state: SlaClockState.STOPPED } });
+      expect(escalation.startLevelSla(terms(45, 300), specialist())).toBe(true);
+      expect(escalation.levelSla?.take).toMatchObject({ targetMinutes: 45, dueAt: at(70) });
+    });
+
+    it('suspends the take of the current leg: it keeps counting, but the due key reads the time to resolve and the take is not live', () => {
+      const escalation = withClocks();
+      expect(escalation.levelSlaDueKey).toEqual(at(30));
+      advance(10);
+      expect(escalation.followTakeSwitch(false)).toBe(true);
+      expect(escalation.followTakeSwitch(false)).toBe(false);
+      expect(escalation.levelSla).toMatchObject({ takeSuspended: true, take: { state: SlaClockState.RUNNING, dueAt: at(30) } });
+      expect(escalation.levelSlaDueKey).toEqual(at(240));
+      expect(liveTakeOf(escalation.levelSla as LegSlaSnapshot)).toBeNull();
+      const copy = Escalation.fromSnapshot(escalation.toSnapshot());
+      expect(copy.levelSlaDueKey).toEqual(at(240));
+      expect(copy.toSnapshot()).toEqual(escalation.toSnapshot());
+    });
+
+    it('resumes a suspended take with the time it counted: its due instant is in force again, even past its target', () => {
+      const escalation = withClocks();
+      expect(escalation.followTakeSwitch(false)).toBe(true);
+      advance(45); // the suspended take would have breached meanwhile
+      escalation.keepLevelSla(EVERY_MINUTE, specialist());
+      expect(escalation.levelSlaDueKey).toEqual(at(240));
+      expect(escalation.followTakeSwitch(true)).toBe(true);
+      expect(escalation.followTakeSwitch(true)).toBe(false);
+      expect(escalation.levelSla).toMatchObject({ takeSuspended: false, take: { elapsedMinutes: 0, dueAt: at(30) } });
+      expect(escalation.levelSlaDueKey).toEqual(at(30));
+    });
+
+    it('never suspends a take that was met, a leg without take or without clocks, or a closed escalation', () => {
+      const taken = withClocks();
+      expectOk(taken.take(specialist()));
+      taken.keepLevelSla(EVERY_MINUTE, specialist());
+      expect(taken.followTakeSwitch(false)).toBe(false);
+      const justTaken = withClocks(); // taken, its clocks not kept yet: the take is still stored as running
+      expectOk(justTaken.take(specialist()));
+      expect(justTaken.followTakeSwitch(false)).toBe(false);
+      expect(withoutTake().followTakeSwitch(false)).toBe(false);
+      expect(withoutTake().followTakeSwitch(true)).toBe(false);
+      expect(opened().followTakeSwitch(false)).toBe(false);
+      const closed = withClocks();
+      expectOk(closed.returnToHelpDesk('Not ours', specialist()));
+      expect(closed.followTakeSwitch(false)).toBe(false);
+    });
+
+    it('does not mix the suspension of the take with the one of the whole product SLA', () => {
+      const escalation = withClocks();
+      expect(escalation.followTakeSwitch(false)).toBe(true);
+      expect(escalation.followLevelSlaSwitch(false)).toBe(true);
+      expect(escalation.levelSlaDueKey).toEqual(NO_LEVEL_SLA_DUE);
+      expect(escalation.followLevelSlaSwitch(true)).toBe(true);
+      expect(escalation.levelSla?.takeSuspended).toBe(true);
+      expect(escalation.levelSlaDueKey).toEqual(at(240));
+    });
+
+    it('ignores a missing or suspended take in the nearest due instant, and a meaningless take never hides the time to resolve', () => {
+      const started = startedLegSla(at(0), terms());
+      expect(nearestRunningDueOf(started)).toEqual(at(30));
+      expect(nearestRunningDueOf({ ...started, take: null })).toEqual(at(240));
+      expect(nearestRunningDueOf({ ...started, takeSuspended: true })).toEqual(at(240));
     });
   });
 

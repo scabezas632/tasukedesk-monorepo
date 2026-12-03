@@ -31,9 +31,9 @@ export function legSlaOf(id: string, sla: LegSlaDoc | null | undefined, unreadab
 }
 
 function strictLegSlaOf(id: string, sla: LegSlaDoc): LegSlaSnapshot {
-  if (typeof sla !== 'object' || sla.take === null || typeof sla.take !== 'object' || sla.resolve === null || typeof sla.resolve !== 'object') throw new Error(`The escalation ${id} has level clocks that are not the model's`);
+  if (typeof sla !== 'object' || (sla.take !== null && (sla.take === undefined || typeof sla.take !== 'object')) || sla.resolve === null || typeof sla.resolve !== 'object') throw new Error(`The escalation ${id} has level clocks that are not the model's`);
   if (!PRIORITIES.includes(sla.priority)) throw new Error(`The escalation ${id} has level clocks of a priority that is not one of the model's`);
-  return { policyId: sla.policyId === null || sla.policyId === undefined ? null : fromBinary(sla.policyId), priority: sla.priority as LevelSlaPriority, take: clockOf(id, sla.take), resolve: clockOf(id, sla.resolve), rounds: roundsOf(id, sla.rounds) };
+  return { policyId: sla.policyId === null || sla.policyId === undefined ? null : fromBinary(sla.policyId), priority: sla.priority as LevelSlaPriority, take: sla.take === null ? null : clockOf(id, sla.take), takeSuspended: sla.takeSuspended === true, resolve: clockOf(id, sla.resolve), rounds: roundsOf(id, sla.rounds) };
 }
 
 const isRound = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
@@ -46,7 +46,7 @@ function roundsOf(id: string, rounds: LegSlaDoc['rounds']): LevelSlaRounds {
 }
 
 const legSlaDocOf = (sla: LegSlaSnapshot | null): LegSlaDoc | null =>
-  sla === null ? null : { policyId: sla.policyId === null ? null : toBinary(sla.policyId), priority: sla.priority, take: { ...sla.take }, resolve: { ...sla.resolve }, rounds: { TAKE: { ...sla.rounds.TAKE }, RESOLVE: { ...sla.rounds.RESOLVE } } };
+  sla === null ? null : { policyId: sla.policyId === null ? null : toBinary(sla.policyId), priority: sla.priority, take: sla.take === null ? null : { ...sla.take }, ...(sla.takeSuspended ? { takeSuspended: true } : {}), resolve: { ...sla.resolve }, rounds: { TAKE: { ...sla.rounds.TAKE }, RESOLVE: { ...sla.rounds.RESOLVE } } };
 
 const optionalId = (binary: EscalationDoc['openedBy'] | null | undefined): string | null => (binary === null || binary === undefined ? null : fromBinary(binary));
 

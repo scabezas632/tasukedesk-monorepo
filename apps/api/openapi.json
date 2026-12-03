@@ -7154,7 +7154,12 @@
             "$ref": "#/components/schemas/EscalationSlaClock"
           },
           "take": {
-            "$ref": "#/components/schemas/EscalationSlaClock"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EscalationSlaClock"
+              }
+            ],
+            "nullable": true
           }
         },
         "required": [

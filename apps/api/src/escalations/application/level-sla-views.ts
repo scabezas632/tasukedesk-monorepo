@@ -1,6 +1,7 @@
 import type { Clock } from '../../shared/kernel/clock.js';
 import { SlaClockState, SlaStanding, standingOf } from '../../shared/kernel/sla-clock.js';
 import type { ClockCalendar, SlaClockSnapshot } from '../../shared/kernel/sla-clock.js';
+import { liveTakeOf } from '../domain/level-sla.js';
 import type { LegSlaSnapshot } from '../domain/level-sla.js';
 import { clockCalendarOf } from './escalation-sla-keeper.js';
 import type { LevelSlaTermsDirectory } from './ports/level-sla-terms.directory.js';
@@ -21,7 +22,8 @@ export interface LevelSlaClockView {
  * `policyDeleted` once the product deleted it. The three are absent for clocks started before the policies.
  */
 export interface LevelSlaView {
-  readonly take: LevelSlaClockView;
+  /** ADR-0136 §4, §5: `null` when the leg has no take clock or has it suspended: the badge shows the time to resolve alone. */
+  readonly take: LevelSlaClockView | null;
   readonly resolve: LevelSlaClockView;
   readonly policyId?: string;
   readonly policyName?: string | null;
@@ -61,7 +63,8 @@ export class LevelSlaViews {
         views.push(null);
         continue;
       }
-      const clocks = { take: clockView(row.levelSla.take, now, calendar), resolve: clockView(row.levelSla.resolve, now, calendar) };
+      const take = liveTakeOf(row.levelSla);
+      const clocks = { take: take === null ? null : clockView(take, now, calendar), resolve: clockView(row.levelSla.resolve, now, calendar) };
       const { policyId } = row.levelSla;
       if (policyId === null) {
         views.push(clocks); // started before the policies (ADR-0060)

@@ -149,6 +149,35 @@ describe('MongoEscalationRepository', () => {
         expect(logger.warnings.every((line) => line.event === 'escalation_level_sla_unreadable')).toBe(true);
       });
 
+      // ADR-0136 §5: documents stored before the take switch stay valid as they are; the new fields appear only when they mean something.
+      it('reads a leg stored without `takeSuspended` as one that does not suspend its take, and writes no such field until the take is suspended (ADR-0136)', async () => {
+        const id = await withClocks();
+        const rawSla = async (): Promise<Record<string, unknown>> => (await escalations.collection.findOne({ _id: toBinary(id) }))?.['legs'][0].sla as Record<string, unknown>;
+        expect(Object.keys(await rawSla())).not.toContain('takeSuspended'); // an old document and a new one with the take on look the same
+        const escalation = (await repository.findById(id)).unwrap();
+        expect(escalation.levelSla).toMatchObject({ takeSuspended: false, take: { state: 'RUNNING' } });
+        expectOk(escalation.take(ctxOf(SPECIALIST)));
+        expectOk(await repository.save(escalation));
+        expect(Object.keys(await rawSla())).not.toContain('takeSuspended'); // saved again by another change: the clocks are not rewritten with the new field
+        const again = (await repository.findById(id)).unwrap();
+        expect(again.followTakeSwitch(false)).toBe(false); // taken: nothing to suspend
+        const other = await withClocks();
+        const suspended = (await repository.findById(other)).unwrap();
+        expect(suspended.followTakeSwitch(false)).toBe(true);
+        expectOk(await repository.save(suspended));
+        const raw = (await escalations.collection.findOne({ _id: toBinary(other) }))?.['legs'][0].sla;
+        expect(raw.takeSuspended).toBe(true);
+        expect(raw.take).toMatchObject({ state: 'RUNNING' });
+      });
+
+      it('stores a leg without a take clock as `take: null`, and reads it back with the time to resolve alone (ADR-0136)', async () => {
+        const escalation = anEscalation();
+        escalation.startLevelSla({ policyId: null, priority: 'HIGH', targets: { takeMinutes: 120, resolveMinutes: 540 }, calendar, measureTake: false }, ctxOf(HELPER));
+        expectOk(await repository.save(escalation));
+        expect((await escalations.collection.findOne({ _id: toBinary(escalation.id) }))?.['legs'][0].sla.take).toBeNull();
+        expect((await repository.findById(escalation.id)).unwrap().levelSla).toMatchObject({ take: null, takeSuspended: false, resolve: { state: 'RUNNING' } });
+      });
+
       it('reads a leg stored before the level clocks as one without clocks, and clocks stored before the due stretches in their first one, silently', async () => {
         const logger = new FakeAppLogger();
         const tolerant = new MongoEscalationRepository(scoped(escalations), new AggregateWriter(runner, outbox, new OutboxMapper(new EventSchemaRegistry())), logger);

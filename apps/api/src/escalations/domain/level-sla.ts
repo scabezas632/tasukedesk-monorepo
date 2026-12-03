@@ -42,6 +42,11 @@ export interface LegSlaTerms {
   readonly priority: LevelSlaPriority;
   readonly targets: LevelSlaTargets;
   readonly calendar: ClockCalendar;
+  /**
+   * ADR-0136 §2: whether the team the leg starts at measures the time to take. `false`: the leg starts with the time to resolve only (`take: null`).
+   * Absent reads `true`: only the start of a leg reads it, a retarget or a rebase never adds or removes a clock.
+   */
+  readonly measureTake?: boolean;
 }
 
 /**
@@ -56,7 +61,13 @@ export interface LegSlaSnapshot {
   readonly policyId: string | null;
   /** The priority of the ticket the targets were taken for. */
   readonly priority: LevelSlaPriority;
-  readonly take: SlaClockSnapshot;
+  /** ADR-0136 §5: `null` when the leg has no take clock (its team does not measure it): it is never created later, so it never comes back. */
+  readonly take: SlaClockSnapshot | null;
+  /**
+   * ADR-0136 §3, §5: the take clock alone is suspended, the way the escalation's `levelSlaSuspended` suspends both: it keeps counting, but no badge, notice or
+   * queue order reads it. `false` for a leg stored without it.
+   */
+  readonly takeSuspended: boolean;
   readonly resolve: SlaClockSnapshot;
   /** The current due stretch of each notice of each clock. */
   readonly rounds: LevelSlaRounds;
@@ -78,12 +89,13 @@ export function lastCalendarChangeOf(history: readonly CalendarPeriod[]): Date |
   return history.at(-1)?.until ?? null;
 }
 
-/** Both clocks of a leg that reached its level at `from`, with nothing elapsed yet. */
+/** The clocks of a leg that reached its level at `from`, with nothing elapsed yet: both, or the time to resolve alone when `terms.measureTake` is `false` (ADR-0136 §2). */
 export function startedLegSla(from: Date, terms: LegSlaTerms): LegSlaSnapshot {
   return {
     policyId: terms.policyId,
     priority: terms.priority,
-    take: startedClock(from, terms.targets.takeMinutes, terms.calendar),
+    take: terms.measureTake === false ? null : startedClock(from, terms.targets.takeMinutes, terms.calendar),
+    takeSuspended: false,
     resolve: startedClock(from, terms.targets.resolveMinutes, terms.calendar),
     rounds: FIRST_ROUNDS,
   };
@@ -114,8 +126,8 @@ export interface LegPlace {
  */
 export function keptLegSla(sla: LegSlaSnapshot, place: LegPlace, now: Date, calendar: ClockCalendar): LegSlaSnapshot {
   const { take: takeClock, resolve: resolveClock } = sla;
-  let take = takeClock;
-  if (take.metAt === null) {
+  let take = takeClock; // ADR-0136: a leg without a take clock keeps none; a suspended one keeps counting
+  if (take !== null && take.metAt === null) {
     if (place.takenAt !== null) take = meetClock(take, place.takenAt, calendar);
     else if (place.end !== null) take = stopAt(take, place.end.at, calendar);
     else take = steerClock(take, 'RUN', take.targetMinutes, now, calendar);
@@ -151,15 +163,16 @@ function waitsWithin(place: LegPlace): readonly { readonly from: Date; readonly 
 export function retargetedLegSla(sla: LegSlaSnapshot, terms: LegSlaTerms, now: Date): LegSlaSnapshot {
   const retarget = (clock: SlaClockSnapshot, targetMinutes: number): SlaClockSnapshot =>
     clock.metAt !== null ? clock : steerClock(clock, goalOfState(clock.state), targetMinutes, now, terms.calendar);
-  const take = retarget(sla.take, terms.targets.takeMinutes);
+  const take = sla.take === null ? null : retarget(sla.take, terms.targets.takeMinutes); // ADR-0136: no clock, no target
   const resolve = retarget(sla.resolve, terms.targets.resolveMinutes);
-  const roundsOf = (kind: LevelClock, before: SlaClockSnapshot, after: SlaClockSnapshot) => {
+  const roundsOf = (kind: LevelClock, before: SlaClockSnapshot | null, after: SlaClockSnapshot | null) => {
+    if (before === null || after === null) return sla.rounds[kind];
     const used = elapsedAt(before, now, terms.calendar);
     const rounds = sla.rounds[kind];
     const next = (alert: LevelSlaAlert): number => (inZone(alert, used, before.targetMinutes) && !inZone(alert, used, after.targetMinutes) ? rounds[alert] + 1 : rounds[alert]);
     return { AT_RISK: next(LevelSlaAlert.AT_RISK), BREACHED: next(LevelSlaAlert.BREACHED) };
   };
-  return { policyId: terms.policyId, priority: terms.priority, take, resolve, rounds: { TAKE: roundsOf(LevelClock.TAKE, sla.take, take), RESOLVE: roundsOf(LevelClock.RESOLVE, sla.resolve, resolve) } };
+  return { policyId: terms.policyId, priority: terms.priority, take, takeSuspended: sla.takeSuspended, resolve, rounds: { TAKE: roundsOf(LevelClock.TAKE, sla.take, take), RESOLVE: roundsOf(LevelClock.RESOLVE, sla.resolve, resolve) } };
 }
 
 /** Whether a clock that counted `used` minutes of `targetMinutes` is in the zone of a notice: at risk with a quarter or less left (breached included), breached. */
@@ -174,7 +187,7 @@ function inZone(alert: LevelSlaAlert, used: number, targetMinutes: number): bool
  */
 export function rebasedLegSla(sla: LegSlaSnapshot, calendar: ClockCalendar, changedAt: Date, now: Date): LegSlaSnapshot {
   const rebase = (clock: SlaClockSnapshot): SlaClockSnapshot => (clock.state === SlaClockState.RUNNING && clock.since < changedAt ? rebaseClock(clock, now, calendar) : clock);
-  const take = rebase(sla.take);
+  const take = sla.take === null ? null : rebase(sla.take);
   const resolve = rebase(sla.resolve);
   return take === sla.take && resolve === sla.resolve ? sla : { ...sla, take, resolve };
 }
@@ -185,16 +198,28 @@ export function rebasedLegSla(sla: LegSlaSnapshot, calendar: ClockCalendar, chan
  */
 export const NO_LEVEL_SLA_DUE = new Date(8.64e15);
 
-/** The nearest due instant of a running clock of the leg (in the past once it breached), or `null` when none runs (paused, met, stopped). */
+/**
+ * ADR-0136 §4: the take clock a leg shows, notifies and orders by: not missing and not suspended. `null` otherwise. A suspended clock still exists and keeps
+ * counting; it is only left out of what the agent sees. The time to resolve has no such switch: it is always live.
+ */
+export const liveTakeOf = (sla: LegSlaSnapshot): SlaClockSnapshot | null => (sla.takeSuspended ? null : sla.take);
+
+/** The clocks of the leg a badge, a notice or a queue reads (`liveTakeOf` and the time to resolve), in `LEVEL_CLOCKS` order. */
+export const liveLevelClocksOf = (sla: LegSlaSnapshot): SlaClockSnapshot[] => LEVEL_CLOCKS.flatMap((kind) => liveClockOf(sla, kind) ?? []);
+
+/** The nearest due instant of a live running clock of the leg (in the past once it breached), or `null` when none runs (paused, met, stopped, missing, suspended). */
 export function nearestRunningDueOf(sla: LegSlaSnapshot): Date | null {
-  return [sla.take, sla.resolve].reduce<Date | null>((nearest, clock) => {
+  return liveLevelClocksOf(sla).reduce<Date | null>((nearest, clock) => {
     if (clock.state !== SlaClockState.RUNNING || clock.dueAt === null) return nearest;
     return nearest === null || clock.dueAt < nearest ? clock.dueAt : nearest;
   }, null);
 }
 
-/** The clock of `kind` of the leg. */
-export const clockOf = (sla: LegSlaSnapshot, kind: LevelClock): SlaClockSnapshot => (kind === LevelClock.TAKE ? sla.take : sla.resolve);
+/** The clock of `kind` of the leg as it is stored: `null` for a take the leg does not have. */
+export const clockOf = (sla: LegSlaSnapshot, kind: LevelClock): SlaClockSnapshot | null => (kind === LevelClock.TAKE ? sla.take : sla.resolve);
+
+/** The clock of `kind` of the leg that is live (ADR-0136 §4): `liveTakeOf` for the take, the time to resolve otherwise. */
+export const liveClockOf = (sla: LegSlaSnapshot, kind: LevelClock): SlaClockSnapshot | null => (kind === LevelClock.TAKE ? liveTakeOf(sla) : sla.resolve);
 
 function stopAt(clock: SlaClockSnapshot, at: Date, calendar: ClockCalendar): SlaClockSnapshot {
   return steerClock(clock, 'STOP', clock.targetMinutes, at < clock.since ? clock.since : at, calendar);
@@ -215,5 +240,5 @@ export function copyLegSla(sla: LegSlaSnapshot | null): LegSlaSnapshot | null {
   if (sla === null) return null;
   const date = (value: Date | null): Date | null => (value === null ? null : new Date(value));
   const clock = (c: SlaClockSnapshot): SlaClockSnapshot => ({ ...c, since: new Date(c.since), dueAt: date(c.dueAt), breachedAt: date(c.breachedAt), metAt: date(c.metAt) });
-  return { policyId: sla.policyId, priority: sla.priority, take: clock(sla.take), resolve: clock(sla.resolve), rounds: { TAKE: { ...sla.rounds.TAKE }, RESOLVE: { ...sla.rounds.RESOLVE } } };
+  return { policyId: sla.policyId, priority: sla.priority, take: sla.take === null ? null : clock(sla.take), takeSuspended: sla.takeSuspended, resolve: clock(sla.resolve), rounds: { TAKE: { ...sla.rounds.TAKE }, RESOLVE: { ...sla.rounds.RESOLVE } } };
 }

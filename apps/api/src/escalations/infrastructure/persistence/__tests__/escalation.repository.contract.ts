@@ -88,8 +88,49 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
       const reloaded = (await saved(stretched)).toSnapshot();
       expect(reloaded.legs.map((leg) => leg.sla)).toEqual(stretched.toSnapshot().legs.map((leg) => leg.sla));
       expect(reloaded.legs[1]?.sla?.rounds).toEqual({ TAKE: { AT_RISK: 2, BREACHED: 1 }, RESOLVE: { AT_RISK: 1, BREACHED: 0 } });
-      expect(reloaded.legs[0]?.sla?.take.metAt).not.toBeNull();
+      expect(reloaded.legs[0]?.sla?.take?.metAt).not.toBeNull();
       expect(reloaded.legs[1]?.sla?.resolve).toMatchObject({ state: 'RUNNING', targetMinutes: 480 });
+    });
+
+    // ADR-0136 §5: a leg may have no take clock (`take: null`) or have it suspended.
+    it('persists and reloads a leg without a take clock, and one with its take suspended (ADR-0136)', async () => {
+      const calendar = EVERY_MINUTE;
+      const without = anEscalation();
+      without.startLevelSla({ policyId: null, priority: 'HIGH', targets: { takeMinutes: 120, resolveMinutes: 540 }, calendar, measureTake: false }, ctxOf(HELPER));
+      const suspended = anEscalation(OTHER_TICKET);
+      suspended.startLevelSla({ policyId: null, priority: 'HIGH', targets: { takeMinutes: 120, resolveMinutes: 540 }, calendar }, ctxOf(HELPER));
+      expect(suspended.followTakeSwitch(false)).toBe(true);
+      const [reloadedWithout, reloadedSuspended] = [(await saved(without)).toSnapshot(), (await saved(suspended)).toSnapshot()];
+      expect(reloadedWithout.legs[0]?.sla).toEqual(without.toSnapshot().legs[0]?.sla);
+      expect(reloadedWithout.legs[0]?.sla).toMatchObject({ take: null, takeSuspended: false });
+      expect(reloadedSuspended.legs[0]?.sla).toEqual(suspended.toSnapshot().legs[0]?.sla);
+      expect(reloadedSuspended.legs[0]?.sla).toMatchObject({ takeSuspended: true, take: { state: 'RUNNING' } });
+    });
+
+    it('finds by its time to resolve a leg whose take is missing or suspended, and by its take while that one runs, suspended or not (ADR-0136 §3)', async () => {
+      const calendar = EVERY_MINUTE;
+      const legTerms = { policyId: null, priority: 'NORMAL' as const, targets: { takeMinutes: 240, resolveMinutes: 1080 }, calendar };
+      const started = async (ticketId: string, measureTake: boolean, pauseResolve: boolean, suspendTake = false): Promise<string> => {
+        const escalation = anEscalation(ticketId);
+        escalation.startLevelSla({ ...legTerms, measureTake }, ctxOf(HELPER));
+        if (suspendTake) expect(escalation.followTakeSwitch(false)).toBe(true);
+        const snapshot = escalation.toSnapshot();
+        const leg = snapshot.legs[0];
+        if (leg?.sla === null || leg === undefined) throw new Error('the leg has clocks');
+        // A stored shape no command makes alone: the time to resolve paused while the take is unmet, so that only the take could still run.
+        const sla = pauseResolve ? { ...leg.sla, resolve: { ...leg.sla.resolve, state: 'PAUSED' as const, dueAt: null } } : leg.sla;
+        const stored = Escalation.fromSnapshot({ ...snapshot, legs: [{ ...leg, sla }] });
+        expectOk(await world.repository.save(stored));
+        return stored.id;
+      };
+      const [live, suspended, without] = [await started(TICKET, true, false), await started(OTHER_TICKET, true, false, true), await started('00000000-0000-7000-8000-0000000000b3', false, false)];
+      const [takeLive, takeSuspended, takeMissing] = [await started('00000000-0000-7000-8000-0000000000b4', true, true), await started('00000000-0000-7000-8000-0000000000b5', true, true, true), await started('00000000-0000-7000-8000-0000000000b6', false, true)];
+      const since = (await world.repository.findById(live)).unwrap().levelSla?.resolve.since as Date;
+      const later = new Date(since.getTime() + 60_000);
+      // the time to resolve runs on the first three, the take alone on `takeLive` and `takeSuspended`: a suspended take keeps counting, so a calendar change rebases it too; a missing one never runs
+      const found = await world.repository.findIdsWithLevelSlaRunningSince(PRODUCT, later, 10);
+      expect(found).toEqual([live, suspended, without, takeLive, takeSuspended].sort());
+      expect(found).not.toContain(takeMissing);
     });
 
     it('finds the ids of the escalations of a product whose level clocks run since before an instant, in id order after a cursor (ADR-0059 §3)', async () => {
@@ -111,7 +152,7 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
       }); // its time to take is met and its time to resolve paused: none runs
       await withClocks((escalation) => expectOk(escalation.returnToHelpDesk('Not ours', ctxOf(SPECIALIST))));
       expectOk(await world.repository.save(anEscalation())); // no clocks
-      const since = (await world.repository.findById(pending)).unwrap().levelSla?.take.since as Date;
+      const since = (await world.repository.findById(pending)).unwrap().levelSla?.take?.since as Date;
       const later = new Date(since.getTime() + 60_000);
       const ids = [pending, taken].sort();
 
@@ -466,7 +507,7 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
         const rows = await world.queue.page({ scope: { teamIds: [TECH.id] }, states: OPEN_ESCALATION_STATES, limit: 10, after: undefined });
         const keyOf = (id: string) => rows.find((row) => row.id === id)?.levelSlaDueKey;
         expect(keyOf(c)).toEqual(taken.levelSla?.resolve.dueAt); // its time to resolve now
-        expect(keyOf(f)).toEqual(back.levelSla?.take.dueAt);
+        expect(keyOf(f)).toEqual(back.levelSla?.take?.dueAt);
         expect(rows[0]?.id).toBe(f); // 30 minutes: the nearest now
       });
     });

@@ -92,6 +92,15 @@ describe('ListEscalationFacts', () => {
     expect(helpDeskAsked).toEqual([{ actor: agent, scope: 'all', state: 'open', limit: 10 }]);
   });
 
+  // ADR-0136 §5: an escalation without a live take clock (its team does not measure it, or it is suspended) has `take: null` in the facts.
+  it('answers `take: null` for an escalation without a live take clock, and the time to resolve as ever', async () => {
+    helpDeskPage = Ok({ items: [{ ...rowOf('e1', SPECIALISTS), sla: { take: null, resolve: clock('BREACHED') } }], nextCursor: null });
+
+    const view = await query.execute({ actor: agent, view: 'all' });
+
+    expect(view.escalations.map((row) => row.sla)).toEqual([{ take: null, resolve: 'BREACHED' }]);
+  });
+
   it('answers each escalation as facts, names in place of ids', async () => {
     const view = await query.execute({ actor: agent, view: 'all' });
 

@@ -207,7 +207,7 @@ const escalationFactsSchema = z.object({
   team: z.string().nullable(),
   level: z.number().int(),
   assignee: z.string().nullable(),
-  sla: z.object({ take: standing, resolve: standing }).nullable(),
+  sla: z.object({ take: standing.nullable(), resolve: standing }).nullable(), // ADR-0136 §5: `take` is `null` without a live take clock
   linkedTickets: z.number().int().min(1),
   url: z.string().nullable(),
 });

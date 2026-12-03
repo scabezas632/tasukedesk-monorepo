@@ -124,7 +124,7 @@ describe('the level SLA recomputes (ADR-0059 §2, §3)', () => {
         expect((await slaOf(id))?.take).toMatchObject({ elapsedMinutes: 120, since: at('2026-10-15T11:00:00Z'), dueAt: at('2026-10-15T13:00:00Z') });
         expect(scheduler.pending().find((task) => task.payload['escalationId'] === id && task.payload['clock'] === 'TAKE' && task.payload['kind'] === 'BREACHED')?.runAt).toEqual(at('2026-10-15T13:00:00Z'));
       }
-      expect((await slaOf(elsewhere))?.take.since).toEqual(at('2026-10-15T09:00:00Z'));
+      expect((await slaOf(elsewhere))?.take?.since).toEqual(at('2026-10-15T09:00:00Z'));
       expect(await recompute()).toEqual({ rescheduled: 0, complete: true }); // idempotent
     });
 
@@ -148,7 +148,7 @@ describe('the level SLA recomputes (ADR-0059 §2, §3)', () => {
         const { store, loads } = contended(2);
         expect(await run(store)).toEqual({ rescheduled: 1, complete: true });
         expect(loads()).toBe(3);
-        expect((await slaOf(id))?.take.since).toEqual(at('2026-10-15T10:00:00Z'));
+        expect((await slaOf(id))?.take?.since).toEqual(at('2026-10-15T10:00:00Z'));
       });
 
       it('throws the conflict after the third attempt, so the scheduler runs the task again (what is done stays done)', async () => {

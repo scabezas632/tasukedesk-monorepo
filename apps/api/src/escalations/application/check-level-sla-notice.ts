@@ -1,7 +1,7 @@
 import type { Clock } from '../../shared/kernel/clock.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { EscalationRepository } from '../domain/escalation.repository.js';
-import { clockOf } from '../domain/level-sla.js';
+import { liveClockOf } from '../domain/level-sla.js';
 import { SlaStanding, standingOf } from '../../shared/kernel/sla-clock.js';
 import { clockCalendarOf } from './escalation-sla-keeper.js';
 import { noticeInstantOf } from './level-sla-notices.js';
@@ -13,8 +13,8 @@ import type { LevelSlaTermsDirectory } from './ports/level-sla-terms.directory.j
  * - `NOTIFY`: the instant came; who took the current leg is told or, while nobody did, the SUPERVISORs (and above) of its team (ADR-0058 §6), which the
  *   notifications context reads with the same lookup as for the customer clocks;
  * - `LATER`: the clock moved its instant ahead since the task was scheduled (a running task cannot be cancelled): run again then;
- * - `STALE`: there is nothing to tell any more (the escalation closed, the leg ended, the clock was met, paused or is already breached for an at-risk notice, or the
- *   product's SLA is off now: no badge and no notice, ADR-0058 §8).
+ * - `STALE`: there is nothing to tell any more (the escalation closed, the leg ended, the clock was met, paused or is already breached for an at-risk notice, the
+ *   product's SLA is off now: no badge and no notice, ADR-0058 §8, or the take clock is missing or suspended: ADR-0136 §4, a notice already scheduled is not sent).
  */
 export type LevelSlaNoticeDecision =
   | {
@@ -60,10 +60,11 @@ export class CheckLevelSlaNotice {
     const calendar = clockCalendarOf(terms.unwrap());
     const now = this.deps.clock.now();
     const instant = noticeInstantOf(sla, notice.clock, notice.kind, calendar);
-    if (instant === null) return STALE;
+    const live = liveClockOf(sla, notice.clock);
+    if (instant === null || live === null) return STALE;
     if (instant > now) return { kind: 'LATER', runAt: instant };
     // An at-risk notice that runs once its target is already breached has nothing left to warn of: the breach notice tells it.
-    if (notice.kind === 'AT_RISK' && standingOf(clockOf(sla, notice.clock), now, calendar) === SlaStanding.BREACHED) return STALE;
+    if (notice.kind === 'AT_RISK' && standingOf(live, now, calendar) === SlaStanding.BREACHED) return STALE;
     return {
       kind: 'NOTIFY',
       productId: escalation.productId,

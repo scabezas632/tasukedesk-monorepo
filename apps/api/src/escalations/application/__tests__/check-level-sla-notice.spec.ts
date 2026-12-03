@@ -11,7 +11,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { Escalation } from '../../domain/escalation.js';
 import { CheckLevelSlaNotice } from '../check-level-sla-notice.js';
-import { EscalationSlaKeeper } from '../escalation-sla-keeper.js';
+import { clockCalendarOf, EscalationSlaKeeper } from '../escalation-sla-keeper.js';
 import { LevelSlaNotices } from '../level-sla-notices.js';
 import type { LevelSlaNoticePayload } from '../level-sla-notices.js';
 
@@ -119,6 +119,45 @@ describe('CheckLevelSlaNotice', () => {
     advanceTo(1000);
     terms.configure(PRODUCT, levelSlaOn({ enabled: false, enabledAt: null }));
     expect(await check.execute(notice(id, { kind: 'BREACHED' }))).toEqual({ kind: 'STALE' });
+  });
+
+  // ADR-0136 §4: a take notice already scheduled is not sent once the take is missing or suspended; the time to resolve keeps telling.
+  describe('a take that is missing or suspended (ADR-0136)', () => {
+    const suspendTake = (escalation: Escalation): void => {
+      expect(escalation.followTakeSwitch(false)).toBe(true);
+    };
+
+    it.each<[string, Partial<LevelSlaNoticePayload>]>([
+      ['at risk', { kind: 'AT_RISK' }],
+      ['breached', { kind: 'BREACHED' }],
+    ])('is stale for the %s notice of a suspended take, even past its instant', async (_, overrides) => {
+      const id = await anEscalation(suspendTake);
+      advanceTo(40);
+      expect(await check.execute(notice(id, overrides))).toEqual({ kind: 'STALE' });
+    });
+
+    it('tells the time to resolve of that leg as ever', async () => {
+      const id = await anEscalation(suspendTake);
+      advanceTo(240);
+      expect(await check.execute(notice(id, { clock: 'RESOLVE', kind: 'BREACHED' }))).toMatchObject({ kind: 'NOTIFY', teamId: TECH.id });
+    });
+
+    it('is stale for the take of a leg that has no take clock', async () => {
+      const escalation = expectOk(Escalation.open({ productId: PRODUCT, ownerTeamId: HELP_DESK, ticketId: TICKET, windowKey: null, target: TECH, reason: 'Login fails', summary: 'Since Monday' }, ctxOf(HELPER)));
+      escalation.startLevelSla({ policyId: null, priority: 'URGENT', targets: { takeMinutes: 30, resolveMinutes: 240 }, calendar: clockCalendarOf((await terms.termsOf(PRODUCT, null)).unwrap()), measureTake: false }, ctxOf(HELPER));
+      expectOk(await escalations.save(escalation));
+      advanceTo(40);
+      expect(await check.execute(notice(escalation.id, { kind: 'BREACHED' }))).toEqual({ kind: 'STALE' });
+    });
+
+    it('tells the take again once it is resumed', async () => {
+      const id = await anEscalation(suspendTake);
+      advanceTo(40);
+      const stored = (await escalations.findById(id)).unwrap();
+      expect(stored.followTakeSwitch(true)).toBe(true);
+      expectOk(await escalations.save(stored));
+      expect(await check.execute(notice(id, { kind: 'BREACHED' }))).toMatchObject({ kind: 'NOTIFY' });
+    });
   });
 
   it('tells nobody that a clock already breached is at risk', async () => {

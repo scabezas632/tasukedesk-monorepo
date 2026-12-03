@@ -281,6 +281,25 @@ describe('ComposeSlackHome', () => {
     expect(rows.map((row) => row.sla?.tone)).toEqual(['BREACHED', 'ON_TIME']); // with both clocks as before; without the first response, the resolution's
   });
 
+  // ADR-0136 §4: a missing or suspended take reaches the Home as `take: null` and is left out of the badge, which then reads the time to resolve alone.
+  it('shows the badge of the time to resolve alone for an escalation without a live take clock', async () => {
+    const { queues, compose } = setup();
+    const view = (state: string, standing: string) => ({ state, standing, dueAt: new Date(NOW.getTime() + 3_600_000), breachedAt: null, metAt: null }) as NonNullable<NonNullable<EscalationSummaryRow['sla']>['take']>;
+    queues.answer = (query) =>
+      Ok({
+        items:
+          query.teamId === TECH
+            ? [escalationItem(1, { sla: { take: view('RUNNING', 'BREACHED'), resolve: view('RUNNING', 'ON_TIME') } }), escalationItem(2, { sla: { take: null, resolve: view('RUNNING', 'ON_TIME') } })]
+            : [],
+        nextCursor: null,
+      });
+
+    const home = await compose.execute({ actor: ADA });
+
+    const rows = home.teamEscalations.kind === 'ROWS' ? home.teamEscalations.rows : [];
+    expect(rows.map((row) => row.sla?.tone)).toEqual(['BREACHED', 'ON_TIME']); // with both clocks as before; without the take, the time to resolve's
+  });
+
   it('says there are more team escalations when the queues hold more than five together', async () => {
     const { queues, compose } = setup();
     queues.answer = (query) => Ok({ items: (query.teamId === TECH ? [1, 2, 3] : [4, 5, 6]).map((n) => escalationItem(n)), nextCursor: null });

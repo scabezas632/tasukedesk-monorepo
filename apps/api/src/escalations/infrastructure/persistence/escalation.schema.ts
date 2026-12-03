@@ -64,7 +64,10 @@ export interface LegSlaDoc {
   /** ADR-0060: the policy of the targets; absent on clocks stored before it (no policy known). */
   policyId?: Binary | null;
   priority: string;
-  take: LevelClockDoc;
+  /** ADR-0136 §5: `null` for a leg without a take clock; every document stored before it has one. */
+  take: LevelClockDoc | null;
+  /** ADR-0136 §5: the take clock alone is suspended; absent (not written while `false`) on legs stored before it, which read `false`. */
+  takeSuspended?: boolean;
   resolve: LevelClockDoc;
   /** The due stretch of each notice of each clock (`LevelSlaRounds`); absent on clocks stored before it, which are in their first stretch. */
   rounds?: { TAKE: { AT_RISK: number; BREACHED: number }; RESOLVE: { AT_RISK: number; BREACHED: number } } | null;
@@ -91,7 +94,8 @@ const LegSlaSchema = new Schema<LegSlaDoc>(
   {
     policyId: optionalUuid,
     priority: { type: String, required: true },
-    take: { type: LevelClockSchema, required: true },
+    take: { type: LevelClockSchema, required: false, default: null },
+    takeSuspended: { type: Boolean, required: false },
     resolve: { type: LevelClockSchema, required: true },
     rounds: { type: Schema.Types.Mixed, required: false, default: null },
   },

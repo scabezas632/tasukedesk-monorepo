@@ -3929,7 +3929,7 @@ export interface EscalationSla {
   /** @nullable */
   policyName?: string | null;
   resolve: EscalationSlaClock;
-  take: EscalationSlaClock;
+  take: EscalationSlaClock | null;
 }
 
 export type EscalationState = typeof EscalationState[keyof typeof EscalationState];

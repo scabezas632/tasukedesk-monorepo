@@ -23,7 +23,7 @@ const slaToWire = (sla: LevelSlaView | null): EscalationSla | null => {
   if (sla === null) return null;
   const { policyId, policyName, policyDeleted } = sla;
   const policy = policyId === undefined || policyName === undefined || policyDeleted === undefined ? {} : { policyId, policyName, policyDeleted };
-  return { take: clockToWire(sla.take), resolve: clockToWire(sla.resolve), ...policy };
+  return { take: sla.take === null ? null : clockToWire(sla.take), resolve: clockToWire(sla.resolve), ...policy };
 };
 
 export const summaryToWire = (row: EscalationSummaryRow): EscalationSummary => ({

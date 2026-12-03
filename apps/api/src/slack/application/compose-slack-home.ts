@@ -246,7 +246,7 @@ export class ComposeSlackHome {
           state: item.state,
           teamName: team?.name ?? null,
           level: item.level,
-          sla: item.sla === null ? null : homeSlaBadgeOf([item.sla.take, item.sla.resolve], at),
+          sla: item.sla === null ? null : homeSlaBadgeOf([item.sla.take, item.sla.resolve].flatMap((clock) => clock ?? []), at),
           linkedTickets: item.ticketIds.length,
           yours: item.takerId === actor.agentId,
           takeable: item.state === 'PENDING' && actor.teamIds.includes(item.teamId),

@@ -50,6 +50,16 @@ describe('the list_my_escalations tool', () => {
     });
   });
 
+  // ADR-0136 §5: the closed output schema accepts `take: null` for an escalation without a live take clock.
+  it('answers `sla.take: null` for an escalation without a live take clock', async () => {
+    answer = { escalations: [{ ...row, sla: { take: null, resolve: 'ON_TIME' } }], queueTeamId: null };
+
+    const result = await call({ view: 'assigned' });
+
+    expect(result.isError).toBe(false);
+    expect(listMyEscalationsToolResultSchema.parse(result.structuredContent).escalations.map((escalation) => escalation.sla)).toEqual([{ take: null, resolve: 'ON_TIME' }]);
+  });
+
   it.each([
     [{}, null, 'https://desk.example.com/my-escalations'],
     [{ view: 'all' }, null, 'https://desk.example.com/my-escalations'],

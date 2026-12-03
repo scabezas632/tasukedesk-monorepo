@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TicketSla, TicketSlaClock } from '@tasuke/sdk';
-import { slaBadge, slaBadgeText, spanText } from '../sla-badge';
+import { slaBadge, slaBadgeText, spanText, takenLateAt } from '../sla-badge';
 
 const NOW = Date.parse('2026-10-15T12:00:00.000Z');
 const at = (minutes: number): string => new Date(NOW + minutes * 60_000).toISOString();
@@ -81,6 +81,14 @@ describe('the SLA badge of a ticket (ADR-0058 §4)', () => {
     const done = { take: { state: 'STOPPED', standing: 'MET', metAt: at(-10) }, resolve: { state: 'STOPPED', standing: 'MET', metAt: at(-5) } } as const;
     expect(slaBadge(done, NOW)).toBeUndefined();
     expect(slaBadge(done, NOW, { withMet: true, order: ['take', 'resolve'] })).toEqual({ tone: 'met', clock: 'resolve', at: at(-5) });
+  });
+  // ADR-0136 §4: an escalation whose take is missing or suspended has `take: null`: the badge reads the time to resolve, and nothing says it was taken late.
+  it('shows the time to resolve alone when the take of an escalation is null, and says no late take', () => {
+    const level = { take: null, resolve: { state: 'RUNNING', standing: 'ON_TIME', dueAt: at(25) } } as const;
+    expect(slaBadge(level, NOW, { order: ['take', 'resolve'] })).toEqual({ tone: 'onTime', clock: 'resolve', at: at(25), spanMs: 25 * 60_000 });
+    expect(slaBadge({ take: null, resolve: { state: 'STOPPED', standing: 'MET', metAt: at(-5) } }, NOW, { withMet: true, order: ['take', 'resolve'] })).toEqual({ tone: 'met', clock: 'resolve', at: at(-5) });
+    expect(takenLateAt(level)).toBeUndefined();
+    expect(takenLateAt({ take: { state: 'STOPPED', standing: 'BREACHED', breachedAt: at(-30) } })).toBe(at(-30)); // a take met late still says so, as before
   });
 });
 

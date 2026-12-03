@@ -208,6 +208,7 @@ export class MongoEscalationRepository implements EscalationRepository, Escalati
     const filter = {
       productId: toBinary(id),
       state: { $in: [...OPEN_ESCALATION_STATES] },
+      // ADR-0136 §3: a suspended take keeps counting, so it is rebased like a live one; a missing take (`null`) never matches its state.
       legs: { $elemMatch: { $or: [runningBefore('take'), runningBefore('resolve')] } },
       ...(after === undefined ? {} : { _id: { $gt: toBinary(after) } }),
     };

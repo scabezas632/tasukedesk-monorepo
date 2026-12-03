@@ -117,6 +117,10 @@ describe('escalation request schemas (ADR-0055)', () => {
     expect(escalationSlaSchema.safeParse({ ...sla, take: { ...sla.take, state: 'WAITING' } }).success).toBe(false);
     expect(escalationSlaSchema.parse({ ...sla, take: { ...sla.take, targetMinutes: 30, elapsedMinutes: 20 } })).toEqual(sla); // an allowlist
     expect(escalationSchema.shape.sla).toBeDefined();
+    // ADR-0136 §5: `take: null` for a leg without a live take clock (its team does not measure it, or it is suspended): the badge shows the time to resolve alone
+    expect(escalationSummarySchema.parse({ ...row, sla: { ...sla, take: null } }).sla).toEqual({ ...sla, take: null });
+    expect(escalationSlaSchema.safeParse({ resolve: sla.resolve }).success).toBe(false); // null, never absent
+    expect(escalationSlaSchema.safeParse({ ...sla, resolve: null }).success).toBe(false); // the time to resolve is always there
     // ADR-0060 §8.6, §8.8: the policy the clocks kept, by id and name, or no name and `policyDeleted` once deleted; absent for clocks from before the policies
     const named = { ...sla, policyId: TEAM, policyName: 'Premium', policyDeleted: false };
     const deleted = { ...sla, policyId: TEAM, policyName: null, policyDeleted: true };

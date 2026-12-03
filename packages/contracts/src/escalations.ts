@@ -122,11 +122,12 @@ export type EscalationSlaClock = z.infer<typeof escalationSlaClockSchema>;
 /**
  * The level SLA of the current leg (ADR-0058 §6): the time to take it (`PENDING → IN_PROGRESS`) and the time to resolve it (`→ RESOLVED`), with the SLA policy its
  * clocks kept (ADR-0060 §8.6, §8.8): its id and name, or a `null` name and `policyDeleted: true` once the product deleted it («Política eliminada»: the clocks keep its
- * targets). The three are absent for clocks started before the policies. Agents only: no customer view has an escalation.
+ * targets). The three are absent for clocks started before the policies. Agents only: no customer view has an escalation. ADR-0136 §5: `take` is `null` for a leg
+ * that has no take clock (its team does not measure it) or has it suspended: the badge shows the time to resolve alone.
  */
 export const escalationSlaSchema = z
   .object({
-    take: escalationSlaClockSchema,
+    take: escalationSlaClockSchema.nullable(),
     resolve: escalationSlaClockSchema,
     policyId: id.optional(),
     policyName: z.string().nullable().optional(),

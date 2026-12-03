@@ -88,7 +88,7 @@ export class InMemoryEscalationRepository implements EscalationRepository, Escal
     const after = afterId === undefined ? undefined : canonicalUuid(afterId);
     if (id === undefined || (afterId !== undefined && after === undefined)) return Promise.resolve([]);
     const runs = (row: EscalationSnapshot): boolean =>
-      row.legs.some((leg) => leg.sla !== null && [leg.sla.take, leg.sla.resolve].some((clock) => clock.state === 'RUNNING' && clock.since < before));
+      row.legs.some((leg) => leg.sla !== null && [leg.sla.take, leg.sla.resolve].some((clock) => clock !== null && clock.state === 'RUNNING' && clock.since < before));
     const ids = this.rows
       .values()
       .filter((row) => row.productId === id && (after === undefined || row.id > after) && runs(row))

@@ -95,7 +95,7 @@ export function slaBadgeTitle(badge: SlaBadge<string>, t: Translate, formatMomen
 }
 
 /** When the clock to take an escalation breached, if it stopped after that (someone took it late): the detail says so once nothing urges it any more. */
-export function takenLateAt(sla: { readonly take: SlaClockLike } | null | undefined): string | undefined {
-  const take = sla?.take;
-  return take !== undefined && take.state === 'STOPPED' && take.breachedAt != null ? take.breachedAt : undefined;
+export function takenLateAt(sla: { readonly take: SlaClockLike | null } | null | undefined): string | undefined {
+  const take = sla?.take; // `null`: the leg has no live take clock (ADR-0136 §4), so there is no late take to say
+  return take != null && take.state === 'STOPPED' && take.breachedAt != null ? take.breachedAt : undefined;
 }

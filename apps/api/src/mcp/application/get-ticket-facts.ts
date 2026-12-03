@@ -30,8 +30,8 @@ export interface EscalationFactsView {
   readonly teamName: string | null;
   readonly level: number;
   readonly assigneeName: string | null;
-  /** The level SLA badge of its current leg (ADR-0058 §6), `null` without clocks or with the product's SLA off. */
-  readonly sla: { readonly take: SlaStanding; readonly resolve: SlaStanding } | null;
+  /** The level SLA badge of its current leg (ADR-0058 §6), `null` without clocks or with the product's SLA off; `take: null` without a live take clock (ADR-0136 §5). */
+  readonly sla: { readonly take: SlaStanding | null; readonly resolve: SlaStanding } | null;
   readonly linkedTickets: number;
 }
 
@@ -250,7 +250,7 @@ export async function escalationFactsOf(row: EscalationSummaryRow, names: Escala
     teamName,
     level: row.level,
     assigneeName,
-    sla: row.sla === null ? null : { take: row.sla.take.standing, resolve: row.sla.resolve.standing },
+    sla: row.sla === null ? null : { take: row.sla.take?.standing ?? null, resolve: row.sla.resolve.standing },
     linkedTickets: row.ticketIds.length,
   };
 }

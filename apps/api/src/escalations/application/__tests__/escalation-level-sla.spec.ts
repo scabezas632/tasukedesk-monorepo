@@ -25,12 +25,13 @@ import type { EscalationDeps } from '../escalation-deps.js';
 import { EscalateTicket } from '../escalate-ticket.js';
 import { AssignEscalation, ProvideEscalationInformation, RedirectEscalation, ReleaseEscalation, RequestEscalationInformation, ResolveEscalation, ReturnEscalation, TakeEscalation } from '../escalation-actions.js';
 import { SlaReadUnavailableError } from '../ports/sla-read-unavailable.error.js';
-import { EscalationSlaKeeper } from '../escalation-sla-keeper.js';
+import { clockCalendarOf, EscalationSlaKeeper } from '../escalation-sla-keeper.js';
 import { LevelSlaViews } from '../level-sla-views.js';
 import { GetEscalation, ListMyHelpDeskEscalations, ListTeamEscalations, ListTicketEscalations } from '../escalation-queries.js';
 import { decodeTeamQueueCursor } from '../escalation-queue-cursor.js';
 import { NO_LEVEL_SLA_DUE } from '../../domain/level-sla.js';
-import { LEVEL_SLA_NOTICE_TASK, LevelSlaNotices } from '../level-sla-notices.js';
+import { Escalation, levelSlaDueKeyOf } from '../../domain/escalation.js';
+import { LEVEL_SLA_NOTICE_TASK, LevelSlaNotices, markOf } from '../level-sla-notices.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { AddEscalationNote } from '../escalation-actions.js';
 
@@ -195,7 +196,7 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
     advance(10);
     expectOk(await new RedirectEscalation(deps).execute({ actor: SPECIALIST, escalationId: id, teamId: DEV, reason: 'Needs a fix' }));
     expect(current(id)).toMatchObject({ take: { targetMinutes: 120, dueAt: at(130) }, resolve: { targetMinutes: 960, dueAt: at(970) } });
-    expect(legs(id)[0]?.take.metAt).toEqual(at(0));
+    expect(legs(id)[0]?.take?.metAt).toEqual(at(0));
   });
 
   it('keeps the escalation going when the product SLA cannot be read: its clocks stay as they are', async () => {
@@ -204,7 +205,7 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
     deps = { ...deps, levelSla: new EscalationSlaKeeper({ terms, tickets: digests, logger, notices: new LevelSlaNotices(scheduler) }) };
     advance(5);
     expectOk(await new TakeEscalation(deps).execute({ actor: SPECIALIST, escalationId: id }));
-    expect(current(id)?.take.state).toBe('RUNNING');
+    expect(current(id)?.take?.state).toBe('RUNNING');
     expect(logger.warnings.map((line) => line.event)).toContain('escalation_sla_terms_missing');
   });
 
@@ -344,6 +345,72 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
     });
   });
 
+  // ADR-0136 §4: a take clock that is missing or suspended is shown, notified and queued by nowhere; the time to resolve always is.
+  describe('a leg without a live take clock (ADR-0136)', () => {
+    const pending = () => scheduler.pending().map((task) => [task.payload['clock'], task.payload['kind']]);
+    const calendar = async () => clockCalendarOf((await terms.termsOf(PRODUCT, null)).unwrap());
+    const ctx = () => deps.contexts.create({ actor: SPECIALIST });
+    const dueKeyOf = (id: string): Date | undefined => escalations.snapshots().flatMap((snapshot) => (snapshot.id === id ? [levelSlaDueKeyOf(snapshot)] : []))[0];
+    /** Suspends or resumes the take of the current leg of a stored escalation, the way the keeper will: change, keep, notices, save. */
+    const followTake = async (id: string, measured: boolean): Promise<void> => {
+      const escalation = (await escalations.findById(id)).unwrap();
+      const before = markOf(escalation);
+      expect(escalation.followTakeSwitch(measured)).toBe(true);
+      escalation.keepLevelSla(await calendar(), ctx());
+      await new LevelSlaNotices(scheduler).follow(escalation, before, await calendar());
+      expectOk(await escalations.save(escalation));
+    };
+
+    it('schedules no take notice when the leg has no take clock, and the notices of the time to resolve as ever', async () => {
+      const escalation = expectOk(Escalation.open({ productId: PRODUCT, ownerTeamId: HELP_DESK, ticketId: TICKET, windowKey: null, target: { id: TECH, productId: PRODUCT, level: 2 }, reason: 'Login fails', summary: 'Since Monday' }, ctx()));
+      escalation.startLevelSla({ policyId: null, priority: 'URGENT', targets: { takeMinutes: 30, resolveMinutes: 240 }, calendar: await calendar(), measureTake: false }, ctx());
+      await new LevelSlaNotices(scheduler).follow(escalation, [null], await calendar());
+      expect(pending()).toEqual([
+        ['RESOLVE', 'AT_RISK'],
+        ['RESOLVE', 'BREACHED'],
+      ]);
+    });
+
+    it('cancels the take notices already scheduled when the take is suspended, and schedules them again, with the elapsed time, when it is resumed', async () => {
+      const id = await escalate();
+      expect(pending()).toHaveLength(4);
+      advance(10);
+      await followTake(id, false);
+      expect(pending()).toEqual([
+        ['RESOLVE', 'AT_RISK'],
+        ['RESOLVE', 'BREACHED'],
+      ]);
+      advance(5);
+      await followTake(id, true);
+      expect(scheduler.pending().map((task) => [task.payload['clock'], task.payload['kind'], task.runAt])).toEqual([
+        ['TAKE', 'AT_RISK', at(23)],
+        ['TAKE', 'BREACHED', at(30)],
+        ['RESOLVE', 'AT_RISK', at(180)],
+        ['RESOLVE', 'BREACHED', at(240)],
+      ]);
+    });
+
+    it('shows the time to resolve alone, with `take: null`, in the view and in every list, and never a breach of a suspended take', async () => {
+      const id = await escalate();
+      await followTake(id, false);
+      advance(45); // past the 30 minutes of the take: it would be breached if it were shown
+      const view = expectOk(await new GetEscalation(deps).execute({ actor: SPECIALIST, escalationId: id }));
+      expect(view.sla).toMatchObject({ take: null, resolve: { state: 'RUNNING', standing: 'ON_TIME' } });
+      const queue = expectOk(await new ListTeamEscalations(deps).execute({ actor: SPECIALIST, teamId: TECH }));
+      expect(queue.items.map((row) => row.sla?.take)).toEqual([null]);
+      const ofTicket = expectOk(await new ListTicketEscalations(deps).execute({ actor: HELPER, ticketId: TICKET }));
+      expect(ofTicket.map((row) => [row.sla?.take, row.sla?.resolve.standing])).toEqual([[null, 'ON_TIME']]);
+    });
+
+    it('orders the queue by the due of the time to resolve while the take is suspended, and by the take again once it is resumed', async () => {
+      const id = await escalate();
+      await followTake(id, false);
+      expect(dueKeyOf(id)).toEqual(at(240));
+      await followTake(id, true);
+      expect(dueKeyOf(id)).toEqual(at(30));
+    });
+  });
+
   // Product decision of 2026-10-16: both queues keep their grouping and, within it, put the nearest due instant of a running clock of the current leg first.
   describe('the queues ordered by SLA urgency', () => {
     /** URGENT, every minute counts: 30 minutes to take, 240 to resolve. */
@@ -419,7 +486,7 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
         resolve: { state: 'RUNNING', standing: 'ON_TIME', dueAt: at(240), breachedAt: null, metAt: null },
       });
       const queue = expectOk(await new ListTeamEscalations(deps).execute({ actor: SPECIALIST, teamId: TECH }));
-      expect(queue.items.map((row) => row.sla?.take.standing)).toEqual(['AT_RISK']);
+      expect(queue.items.map((row) => row.sla?.take?.standing)).toEqual(['AT_RISK']);
       const ofTicket = expectOk(await new ListTicketEscalations(deps).execute({ actor: HELPER, ticketId: TICKET }));
       expect(ofTicket.map((row) => row.sla?.resolve.standing)).toEqual(['ON_TIME']);
     });
