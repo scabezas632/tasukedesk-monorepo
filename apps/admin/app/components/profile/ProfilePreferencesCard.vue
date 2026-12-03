@@ -7,6 +7,7 @@ import ProfileCard from './ProfileCard.vue';
 import ProfileFieldError from './ProfileFieldError.vue';
 import UiOptionCards from '../ui/UiOptionCards.vue';
 import UiSelect from '../ui/UiSelect.vue';
+import { SLA_TIME_FORMATS } from '../../utils/sla-time-format';
 
 type Key = Exclude<keyof AgentPreferences, 'notifications'>;
 
@@ -19,6 +20,7 @@ const props = defineProps<{ preferences: AgentPreferences; errors: Readonly<Reco
 const emit = defineEmits<{ save: [key: Key, value: AgentPreferences[Key], said: string]; retry: [field: string] }>();
 const { t } = useI18n();
 const slaHint = `sla-hint-${useId()}`;
+const slaTimeHint = `sla-time-hint-${useId()}`;
 
 /** `''` stands for «not chosen» (`null`) in a select. */
 const NONE = '';
@@ -28,6 +30,7 @@ const zoneOptions = computed(() => {
   const zones = props.preferences.timeZone !== null && !props.timeZones.includes(props.preferences.timeZone) ? [props.preferences.timeZone, ...props.timeZones] : props.timeZones;
   return [{ value: NONE, label: t('profile.preferences.timeZoneBrowser', { zone: props.browserZone }) }, ...zones.map((zone) => ({ value: zone, label: zone.replaceAll('_', ' ') }))];
 });
+const slaTimeOptions = computed(() => SLA_TIME_FORMATS.map((value) => ({ value, label: t(`profile.preferences.slaTimeFormats.${value}`) })));
 const viewOptions = computed(() => [{ value: NONE, label: t('profile.preferences.initialDefault') }, ...props.views]);
 const densityOptions = computed(() => (['comfortable', 'compact'] as const).map((value) => ({ value, label: t(`profile.preferences.density.${value}`), hint: t(`profile.preferences.density.${value}Hint`) })));
 const layoutOptions = computed(() => (['table', 'kanban'] as const).map((value) => ({ value, label: t(`profile.preferences.layout.${value}`), hint: t(`profile.preferences.layout.${value}Hint`) })));
@@ -144,6 +147,26 @@ const nullable = (value: string): string | null => (value === NONE ? null : valu
           <ProfileFieldError
             :code="errors.initialView"
             @retry="emit('retry', 'initialView')"
+          />
+        </div>
+        <div data-part="sla-time-format">
+          <UiSelect
+            controlled
+            :label="t('profile.preferences.slaTimeFormat')"
+            :model-value="preferences.slaTimeFormat"
+            :options="slaTimeOptions"
+            :described-by="slaTimeHint"
+            @update:model-value="(value) => choose('slaTimeFormat', value as AgentPreferences['slaTimeFormat'], t('profile.preferences.slaTimeFormat'), labelOf(slaTimeOptions, value))"
+          />
+          <p
+            :id="slaTimeHint"
+            class="preferences__hint"
+          >
+            {{ t('profile.preferences.slaTimeHint') }}
+          </p>
+          <ProfileFieldError
+            :code="errors.slaTimeFormat"
+            @retry="emit('retry', 'slaTimeFormat')"
           />
         </div>
       </div>

@@ -799,6 +799,12 @@
         "paused": "En pausa",
         "met": "Cumplido"
       },
+      "badgeAt": {
+        "onTime": "Vence el {at}",
+        "atRisk": "En riesgo · vence el {at}",
+        "breached": "Venció el {at}"
+      },
+      "withMoment": "{text} · {at}",
       "span": {
         "days": "{n} d",
         "hours": "{n} h",
@@ -810,6 +816,11 @@
         "breached": "{clock} · venció el {at}",
         "paused": "{clock} · en pausa",
         "met": "{clock} · cumplida el {at}"
+      },
+      "titleSpan": {
+        "onTime": "{clock} · vence en {time}",
+        "atRisk": "{clock} · en riesgo, vence en {time}",
+        "breached": "{clock} · venció hace {time}"
       },
       "policy": {
         "named": "Política: {name}",
@@ -6440,6 +6451,14 @@
       "timeZone": "Zona horaria",
       "timeZoneBrowser": "Según el navegador ({zone})",
       "slaHint": "Los plazos de SLA siguen el calendario del producto.",
+      "slaTimeFormat": "Tiempo del SLA",
+      "slaTimeFormats": {
+        "relative": "Tiempo restante (3 d 4 h)",
+        "dateTime": "Fecha y hora (15-10-2026 14:30)",
+        "auto": "Automático (tiempo restante bajo 24 h)",
+        "both": "Ambos (3 d 4 h · 15-10-2026 14:30)"
+      },
+      "slaTimeHint": "Cómo se muestra el vencimiento del SLA en la bandeja, las derivaciones y el ticket. Al pasar el cursor se ve el otro formato.",
       "initialView": "Vista inicial",
       "initialDefault": "Bandeja (por defecto)",
       "density": {

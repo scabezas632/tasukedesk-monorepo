@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { displayTimeZone, formatDate, formatDateTime, formatShortDate, plannerDate, setDisplayTimeZone } from '../format';
+import { displayTimeZone, formatDate, formatDateTime, formatNumericDateTime, formatShortDate, plannerDate, setDisplayTimeZone } from '../format';
 
 describe('dates for the user', () => {
   it('write a date and a date with the minute, in the language and time zone given', () => {
@@ -40,6 +40,14 @@ describe('dates in the agent’s time zone', () => {
     expect(displayTimeZone()).toBe('Asia/Tokyo');
     setDisplayTimeZone(null);
     expect(displayTimeZone()).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  });
+
+  it('write the SLA moment as DD-MM-YYYY HH:mm in the agent’s zone, whatever the language (ADR-0139 §1.1)', () => {
+    expect(formatNumericDateTime('2026-10-05T09:05:00.000Z', 'UTC')).toBe('05-10-2026 09:05');
+    expect(formatNumericDateTime('2026-10-31T23:30:00.000Z', 'UTC')).toBe('31-10-2026 23:30');
+    setDisplayTimeZone('Asia/Tokyo');
+    expect(formatNumericDateTime('2026-10-31T20:05:00.000Z')).toBe('01-11-2026 05:05');
+    expect(formatNumericDateTime('')).toBe('—');
   });
 
   it('keep a zone that is given, and ignore one this browser does not know', () => {

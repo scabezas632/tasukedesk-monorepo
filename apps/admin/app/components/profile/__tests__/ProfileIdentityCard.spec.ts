@@ -13,7 +13,7 @@ const profile = (over: Partial<AgentProfile> = {}): AgentProfile => ({
   email: 'ana@example.com',
   avatar: null,
   identities: [{ provider: 'workspace', providerDisplayName: 'Google Workspace', kind: 'GOOGLE_WORKSPACE', accountManagementUrl: 'https://myaccount.google.com', current: true }],
-  preferences: { theme: 'system', locale: null, timeZone: null, inboxDensity: 'comfortable', inboxLayout: 'table', initialView: null, notifications: {} },
+  preferences: { theme: 'system', locale: null, timeZone: null, inboxDensity: 'comfortable', inboxLayout: 'table', initialView: null, slaTimeFormat: 'relative', notifications: {} },
   ...over,
 });
 const markOf = (of: AgentProfile) => mount(ProfileIdentityCard, { props: { profile: of } }).get('[data-part="profile-avatar"]');

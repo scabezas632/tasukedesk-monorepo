@@ -6,10 +6,11 @@ import type { AgentMe, AgentPreferences } from '@tasuke/sdk';
 import { followAgentPreferences, forgetAgentPreferences, useAgentPreferences } from '../useAgentPreferences';
 import { LOCALE_COOKIE_KEY, readStoredLocale } from '../../utils/agent-preferences';
 import { displayTimeZone, setDisplayTimeZone } from '../../utils/format';
+import { setSlaTimeFormat, slaTimeFormat } from '../../utils/sla-time-format';
 import { LAYOUT_STORAGE_KEY } from '../../utils/inbox-layout';
 import { THEME_STORAGE_KEY } from '../../utils/theme-preference';
 
-const defaults: AgentPreferences = { theme: 'system', locale: null, timeZone: null, inboxDensity: 'comfortable', inboxLayout: 'table', initialView: null, notifications: {} };
+const defaults: AgentPreferences = { theme: 'system', locale: null, timeZone: null, inboxDensity: 'comfortable', inboxLayout: 'table', initialView: null, slaTimeFormat: 'relative', notifications: {} };
 let next = 0;
 const agentWith = (preferences: AgentPreferences) => ({ kind: 'AGENT', id: `agent-${++next}`, displayName: 'Ana', platformAdmin: false, memberships: [], teamIds: [], preferences }) as unknown as AgentMe;
 
@@ -41,6 +42,7 @@ beforeEach(() => {
 afterEach(() => {
   scope.stop();
   setDisplayTimeZone(null); // a module-level zone: never left for the next test, even when an assertion failed
+  setSlaTimeFormat(undefined);
   window.localStorage.clear();
   clearStoredLocale();
   vi.unstubAllGlobals();
@@ -138,6 +140,15 @@ describe('the panel follows the agent’s preferences from the API (ADR-0102 §5
     me.value = { ...agentWith({ ...defaults, timeZone: 'Asia/Tokyo' }), id: 'agent-zone' };
     await flushPromises();
     expect(displayTimeZone()).toBe('Asia/Tokyo');
+  });
+
+  it('writes the SLA time in the agent’s format once the API says it, and in the time left before (ADR-0139)', async () => {
+    window.localStorage.setItem('tasuke.preferences.migrated.agent-sla', '1');
+    follow();
+    expect(slaTimeFormat()).toBe('relative');
+    me.value = { ...agentWith({ ...defaults, slaTimeFormat: 'dateTime' }), id: 'agent-sla' };
+    await flushPromises();
+    expect(slaTimeFormat()).toBe('dateTime');
   });
 });
 

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { TicketSla, TicketSlaClock } from '@tasuke/sdk';
-import { slaBadge, slaBadgeText, spanText, takenLateAt } from '../sla-badge';
+import { slaBadge, slaBadgeText, slaBadgeTitle, spanText, takenLateAt } from '../sla-badge';
+import type { SlaBadge } from '../sla-badge';
+import type { SlaTimeFormat } from '../sla-time-format';
 
 const NOW = Date.parse('2026-10-15T12:00:00.000Z');
 const at = (minutes: number): string => new Date(NOW + minutes * 60_000).toISOString();
@@ -92,3 +94,53 @@ describe('the SLA badge of a ticket (ADR-0058 §4)', () => {
   });
 });
 
+
+// ADR-0139: the agent chooses how the badge writes the due moment; the moment is a stand-in here, its real shape (DD-MM-YYYY HH:mm) is the format's.
+describe('the SLA time in the format the agent chose (ADR-0139)', () => {
+  const moment = (iso: string): string => `<${iso}>`;
+  const text = (badge: SlaBadge<string>, format: SlaTimeFormat): string => slaBadgeText(badge, words, { format, formatMoment: moment });
+  const title = (badge: SlaBadge<string>, format: SlaTimeFormat): string => slaBadgeTitle(badge, words, moment, undefined, format);
+  const soon = { tone: 'onTime', clock: 'firstResponse', at: at(45), spanMs: 45 * 60_000 } as const;
+  const later = { tone: 'atRisk', clock: 'resolution', at: at(1500), spanMs: 1500 * 60_000 } as const;
+  const lateLong = { tone: 'breached', clock: 'resolution', at: at(-1440), spanMs: 1440 * 60_000 } as const;
+  const lateShort = { tone: 'breached', clock: 'resolution', at: at(-45), spanMs: 45 * 60_000 } as const;
+  const span45 = 'tickets.sla.span.minutes{\\"n\\":45}';
+
+  it('keeps the time left by default and with «relative», as before', () => {
+    expect(slaBadgeText(soon, words)).toBe(`tickets.sla.badge.onTime{"time":"${span45}"}`);
+    expect(text(soon, 'relative')).toBe(`tickets.sla.badge.onTime{"time":"${span45}"}`);
+    expect(title(soon, 'relative')).toBe(`tickets.sla.title.onTime{"clock":"tickets.sla.clock.firstResponse","at":"<${at(45)}>"}`);
+  });
+
+  it('writes the due moment with «dateTime», for every tone that has one, and puts the time left in the title', () => {
+    expect(text(soon, 'dateTime')).toBe(`tickets.sla.badgeAt.onTime{"at":"<${at(45)}>"}`);
+    expect(text(later, 'dateTime')).toBe(`tickets.sla.badgeAt.atRisk{"at":"<${at(1500)}>"}`);
+    expect(text(lateShort, 'dateTime')).toBe(`tickets.sla.badgeAt.breached{"at":"<${at(-45)}>"}`);
+    expect(title(soon, 'dateTime')).toBe(`tickets.sla.titleSpan.onTime{"clock":"tickets.sla.clock.firstResponse","time":"${span45}"}`);
+    expect(title(lateShort, 'dateTime')).toBe(`tickets.sla.titleSpan.breached{"clock":"tickets.sla.clock.resolution","time":"${span45}"}`);
+  });
+
+  it('writes the time left under 24 h and the due moment from 24 h on with «auto», before and after the due moment', () => {
+    expect(text(soon, 'auto')).toBe(`tickets.sla.badge.onTime{"time":"${span45}"}`);
+    expect(text(lateShort, 'auto')).toBe(`tickets.sla.badge.breached{"time":"${span45}"}`);
+    expect(text(later, 'auto')).toBe(`tickets.sla.badgeAt.atRisk{"at":"<${at(1500)}>"}`);
+    expect(text(lateLong, 'auto')).toBe(`tickets.sla.badgeAt.breached{"at":"<${at(-1440)}>"}`);
+    expect(text({ ...soon, at: at(1439), spanMs: 1439 * 60_000 }, 'auto')).toMatch(/^tickets\.sla\.badge\.onTime/);
+    expect(title(soon, 'auto')).toMatch(/^tickets\.sla\.title\.onTime/);
+    expect(title(later, 'auto')).toMatch(/^tickets\.sla\.titleSpan\.atRisk/);
+  });
+
+  it('writes the time left and the due moment together with «both», and keeps the title of the moment', () => {
+    expect(text(soon, 'both')).toBe(words('tickets.sla.withMoment', { text: words('tickets.sla.badge.onTime', { time: words('tickets.sla.span.minutes', { n: 45 }) }), at: `<${at(45)}>` }));
+    expect(title(soon, 'both')).toMatch(/^tickets\.sla\.title\.onTime/);
+  });
+
+  it('leaves a paused or met badge, and a late take without a span, as they were in every format', () => {
+    for (const format of ['relative', 'dateTime', 'auto', 'both'] as const) {
+      expect(text({ tone: 'paused', clock: 'resolution' }, format)).toBe('tickets.sla.badge.paused');
+      expect(text({ tone: 'met', clock: 'resolution', at: at(-90) }, format)).toBe('tickets.sla.badge.met');
+      expect(title({ tone: 'met', clock: 'resolution', at: at(-90) }, format)).toMatch(/^tickets\.sla\.title\.met/);
+      expect(title({ tone: 'breached', clock: 'take', at: at(-90) }, format)).toMatch(/^tickets\.sla\.title\.breached/);
+    }
+  });
+});

@@ -3,7 +3,7 @@ import type { AgentPreferences } from '@tasuke/sdk';
 import { applyChange, mergeChanges, preferenceWrites } from '../preference-writes';
 import type { PreferenceChange } from '../preference-writes';
 
-const base: AgentPreferences = { theme: 'system', locale: null, timeZone: null, inboxDensity: 'comfortable', inboxLayout: 'table', initialView: null, notifications: {} };
+const base: AgentPreferences = { theme: 'system', locale: null, timeZone: null, inboxDensity: 'comfortable', inboxLayout: 'table', initialView: null, slaTimeFormat: 'relative', notifications: {} };
 
 /** A stand-in API whose answers the test releases one by one, in any order: each answers the preferences whole, as the API does. */
 function slowApi() {

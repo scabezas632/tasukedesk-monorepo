@@ -12,7 +12,7 @@ const profile = (over: Partial<AgentProfile> = {}): AgentProfile => ({
     { provider: 'workspace', providerDisplayName: 'Google Workspace', kind: 'GOOGLE_WORKSPACE', accountManagementUrl: 'https://myaccount.google.com', current: true },
     { provider: 'okta', providerDisplayName: null, kind: 'OIDC', accountManagementUrl: null, current: false },
   ],
-  preferences: { theme: 'system', locale: null, timeZone: null, inboxDensity: 'comfortable', inboxLayout: 'table', initialView: null, notifications: {} },
+  preferences: { theme: 'system', locale: null, timeZone: null, inboxDensity: 'comfortable', inboxLayout: 'table', initialView: null, slaTimeFormat: 'relative', notifications: {} },
   ...over,
 });
 

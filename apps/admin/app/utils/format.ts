@@ -49,6 +49,17 @@ export function formatDateTime(iso: string, locale: string, timeZone?: string): 
   return `${formatDate(iso, locale, timeZone)}, ${time}`;
 }
 
+/**
+ * ADR-0139 §1.1: the due moment of an SLA badge as `DD-MM-YYYY HH:mm` (24 h), the same in every language, in the agent's time zone (else the browser's) unless one is given.
+ */
+export function formatNumericDateTime(iso: string, timeZone?: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return UNKNOWN_DATE;
+  const parts = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...zoneOption(timeZone) }).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes): string => parts.find((entry) => entry.type === type)?.value ?? '';
+  return `${part('day')}-${part('month')}-${part('year')} ${part('hour')}:${part('minute')}`;
+}
+
 /** The date line of the planner, in the user's language and without the year ("jueves, 8 de octubre"): the day the agent is working in. `now` is the clock of the panel. */
 export function plannerDate(now: number, locale: string, timeZone?: string): string {
   return new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', ...zoneOption(timeZone) }).format(new Date(now));

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { EscalationSla, TicketSla } from '@tasuke/sdk';
-import { formatDateTime } from '../../utils/format';
+import { formatDateTime, formatNumericDateTime } from '../../utils/format';
+import { slaTimeFormat } from '../../utils/sla-time-format';
 import UiIcon from '../ui/UiIcon.vue';
 import { LEVEL_SLA_TITLES, TICKET_SLA_TITLES, slaBadge, slaBadgeText, slaBadgeTitle } from '../../utils/sla-badge';
 import type { Translate } from '../../utils/sla-badge';
@@ -10,7 +11,8 @@ import type { Translate } from '../../utils/sla-badge';
  * The SLA badge of a ticket (ADR-0058 §4) or of an escalation (§6), presentational: the most urgent clock in words («Vence en 2 h 15 min», «En riesgo · vence en …», «Vencido hace …»,
  * «En pausa», and «Cumplido» where `withMet` asks for it), the clock named for assistive technology, and the clock with its absolute moment in the viewer's zone as the title.
  * A ticket has its customer clocks (first response, resolution); an escalation its level clocks (to take it, to resolve it). `null` (no clocks, or the SLA off) shows nothing.
- * It keeps no timer of its own: the time moves with the `now` of the page, on the quiet cadence that already refreshes the list.
+ * It keeps no timer of its own: the time moves with the `now` of the page, on the quiet cadence that already refreshes the list. The time is written in the agent's format
+ * (ADR-0139: the time left, the due moment as `DD-MM-YYYY HH:mm`, the first under 24 h, or both), and the title gives the other one.
  */
 const props = withDefaults(defineProps<{ sla?: TicketSla | EscalationSla | null | undefined; now: number; withMet?: boolean }>(), { sla: undefined, withMet: false });
 const { t, locale } = useI18n();
@@ -25,9 +27,10 @@ const badge = computed(() => {
   return slaBadge(sla, props.now, { withMet: props.withMet, order: CUSTOMER_CLOCKS });
 });
 const urgent = computed(() => badge.value?.tone === 'atRisk' || badge.value?.tone === 'breached');
-const text = computed(() => (badge.value === undefined ? '' : slaBadgeText(badge.value, translate)));
+const display = computed(() => ({ format: slaTimeFormat(), formatMoment: (iso: string) => formatNumericDateTime(iso) }));
+const text = computed(() => (badge.value === undefined ? '' : slaBadgeText(badge.value, translate, display.value)));
 const titles = computed(() => (props.sla != null && 'take' in props.sla ? LEVEL_SLA_TITLES : TICKET_SLA_TITLES));
-const title = computed(() => (badge.value === undefined ? undefined : slaBadgeTitle(badge.value, translate, (iso) => formatDateTime(iso, locale.value), titles.value)));
+const title = computed(() => (badge.value === undefined ? undefined : slaBadgeTitle(badge.value, translate, (iso) => formatDateTime(iso, locale.value), titles.value, display.value.format)));
 </script>
 
 <template>

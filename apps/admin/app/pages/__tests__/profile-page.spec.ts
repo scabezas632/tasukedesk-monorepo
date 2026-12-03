@@ -7,7 +7,7 @@ import ProfilePage from '../profile.vue';
 
 /** «Mi perfil» outside Nuxt (ADR-0102 §1): what it asks of the BFF, what it says, and how every change saves at once. */
 const AGENT = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
-const preferences = { theme: 'system', locale: null, timeZone: null, inboxDensity: 'comfortable', inboxLayout: 'table', initialView: null, notifications: {} };
+const preferences = { theme: 'system', locale: null, timeZone: null, inboxDensity: 'comfortable', inboxLayout: 'table', initialView: null, slaTimeFormat: 'relative', notifications: {} };
 const profile = (over: Record<string, unknown> = {}) => ({
   id: AGENT,
   displayName: 'Ana Rivas',
@@ -259,6 +259,23 @@ describe('the profile page', () => {
     await flushPromises();
     expect(api).toHaveBeenCalledWith('/api/me/preferences', { method: 'PATCH', body: { inboxDensity: 'compact' } });
     expect(wrapper.get('[data-part="preferences"] [data-part="saved"]').text()).toBe('Densidad de la bandeja: Compacta. Guardado.');
+  });
+
+  it('saves how the SLA time is written at once, offering the four formats with an example (ADR-0139)', async () => {
+    answers['PATCH /api/me/preferences'] = (options) => Promise.resolve({ ...preferences, ...(options?.body as object) });
+    const wrapper = await mountPage();
+    const select = wrapper.get('[data-part="sla-time-format"] select');
+    expect(select.findAll('option').map((option) => [option.attributes('value'), option.text()])).toEqual([
+      ['relative', 'Tiempo restante (3 d 4 h)'],
+      ['dateTime', 'Fecha y hora (15-10-2026 14:30)'],
+      ['auto', 'Automático (tiempo restante bajo 24 h)'],
+      ['both', 'Ambos (3 d 4 h · 15-10-2026 14:30)'],
+    ]);
+    expect((select.element as HTMLSelectElement).value).toBe('relative');
+    await select.setValue('dateTime');
+    await flushPromises();
+    expect(api).toHaveBeenCalledWith('/api/me/preferences', { method: 'PATCH', body: { slaTimeFormat: 'dateTime' } });
+    expect(wrapper.get('[data-part="preferences"] [data-part="saved"]').text()).toBe('Tiempo del SLA: Fecha y hora (15-10-2026 14:30). Guardado.');
   });
 
   it('puts a refused preference back and offers to retry under its field', async () => {
