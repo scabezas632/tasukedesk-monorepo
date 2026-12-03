@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
-import type { ProductSla, UpdateProductSlaRequest } from '@tasuke/sdk';
+import type { ProductSla, Team, UpdateProductSlaRequest } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import type { SlaSaveOutcome } from '../../../utils/sla';
 import SlaPanel from '../SlaPanel.vue';
@@ -30,8 +30,11 @@ const SLA: ProductSla = {
 const text = (template: string, values: Record<string, string | number>): string => template.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key]));
 const sla = es.config.sla;
 
-function make(settings: ProductSla = SLA, save = vi.fn<(request: UpdateProductSlaRequest) => Promise<SlaSaveOutcome>>(() => Promise.resolve({ ok: true }))) {
-  const wrapper = mount(SlaPanel, { props: { productId: 'p1', productName: 'Acme', settings, save }, attachTo: document.body });
+const team = (id: string, name: string, level: number): Team => ({ id, name, level, helpDesk: level === 1, memberIds: [], productId: 'p1' });
+const TEAMS: Team[] = [team('t-help', 'Mesa de ayuda', 1), team('t-tech', 'Tecnología', 2), team('t-onb', 'Incorporación', 2), team('t-ops', 'Operaciones', 3)];
+
+function make(settings: ProductSla = SLA, save = vi.fn<(request: UpdateProductSlaRequest) => Promise<SlaSaveOutcome>>(() => Promise.resolve({ ok: true })), teams: Team[] = TEAMS) {
+  const wrapper = mount(SlaPanel, { props: { productId: 'p1', productName: 'Acme', settings, save, teams }, attachTo: document.body });
   return { wrapper, save };
 }
 type W = ReturnType<typeof make>['wrapper'];
@@ -314,6 +317,85 @@ describe('the «Medir la primera respuesta» switch (ADR-0135 §1)', () => {
     const { wrapper } = make();
     await wrapper.setProps({ settings: { ...SLA, measureFirstResponse: false } });
     expect((wrapper.get('[data-part="sla-measure-first-response"] input').element as HTMLInputElement).checked).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+// ADR-0136 §1: one switch per escalated team under «Medir la primera respuesta»; on unless the team id is in the list the API read.
+describe('the «Medir el tiempo para tomar» switch of each escalated team (ADR-0136 §1)', () => {
+  const takeSwitch = (wrapper: W, teamId: string) => wrapper.get(`[data-part="sla-take-team-${teamId}"] input`);
+  const checked = (wrapper: W, teamId: string) => (takeSwitch(wrapper, teamId).element as HTMLInputElement).checked;
+
+  it('shows the section right after the first-response switch, with the exact title, label and hint', () => {
+    const { wrapper } = make();
+    expect(sla.takeTeams.title).toBe('Tiempo para tomar por equipo');
+    expect(sla.takeTeams.measure).toBe('Medir el tiempo para tomar');
+    expect(sla.takeTeams.hint).toBe('Apágalo en los equipos que reparten las derivaciones con “Asignar” y no usan “Tomar”. “Resolver” se sigue midiendo.');
+    const section = wrapper.get('[data-part="sla-take-teams"]');
+    expect(section.get('h3').text()).toBe(sla.takeTeams.title);
+    expect(section.get('[data-part="sla-take-teams-hint"]').text()).toBe(sla.takeTeams.hint);
+    const previous = wrapper.get('[data-part="sla-measure-first-response"]').element.parentElement?.nextElementSibling;
+    expect(previous).toBe(section.element);
+    wrapper.unmount();
+  });
+
+  it('lists only the escalated teams, by level and then by name, and never the help desk', () => {
+    const { wrapper } = make();
+    const rows = wrapper.findAll('[data-part^="sla-take-team-"]');
+    expect(rows.map((row) => row.attributes('data-part'))).toEqual(['sla-take-team-t-onb', 'sla-take-team-t-tech', 'sla-take-team-t-ops']);
+    expect(rows.map((row) => row.text())).toEqual([expect.stringContaining('Incorporación'), expect.stringContaining('Tecnología'), expect.stringContaining('Operaciones')]);
+    expect(wrapper.find('[data-part="sla-take-team-t-help"]').exists()).toBe(false);
+    for (const row of rows) expect(row.text()).toContain(sla.takeTeams.measure);
+    wrapper.unmount();
+  });
+
+  it('is on for a team unless its id is in the list the API read', () => {
+    const { wrapper } = make({ ...SLA, unmeasuredTakeTeamIds: ['t-tech'] });
+    expect(checked(wrapper, 't-tech')).toBe(false);
+    expect(checked(wrapper, 't-onb')).toBe(true);
+    expect(checked(wrapper, 't-ops')).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('turning a switch off adds the team to the list the next save sends, and turning it on removes it', async () => {
+    const { wrapper, save } = make({ ...SLA, unmeasuredTakeTeamIds: ['t-ops'] });
+    await takeSwitch(wrapper, 't-tech').setValue(false);
+    await submit(wrapper);
+    expect(lastRequest(save).unmeasuredTakeTeamIds).toEqual(['t-ops', 't-tech']);
+    await takeSwitch(wrapper, 't-ops').setValue(true);
+    await submit(wrapper);
+    expect(lastRequest(save).unmeasuredTakeTeamIds).toEqual(['t-tech']);
+    wrapper.unmount();
+  });
+
+  it('sends the list as it was read when no switch is touched, with the rest of the form unchanged', async () => {
+    const { wrapper, save } = make({ ...SLA, unmeasuredTakeTeamIds: ['t-ops'] });
+    await submit(wrapper);
+    expect(lastRequest(save)).toMatchObject({ enabled: false, pauseOnHold: false, measureFirstResponse: true, unmeasuredTakeTeamIds: ['t-ops'] });
+    expect(lastRequest(save).calendar.timeZone).toBe('America/Santiago');
+    wrapper.unmount();
+  });
+
+  it('hides the section when the product has no escalated team', () => {
+    const { wrapper } = make(SLA, undefined, [team('t-help', 'Mesa de ayuda', 1)]);
+    expect(wrapper.find('[data-part="sla-take-teams"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="sla-measure-first-response"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('starts the form over when another reading of the same product changes only the list', async () => {
+    const { wrapper } = make();
+    await wrapper.setProps({ settings: { ...SLA, unmeasuredTakeTeamIds: ['t-tech'] } });
+    expect(checked(wrapper, 't-tech')).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('says a refusal naming the list on the section, in neutral Spanish', async () => {
+    expect(sla.problem.INVALID_TEAM).toBe('Algún equipo no es un equipo derivado de este producto.');
+    const save = vi.fn<(request: UpdateProductSlaRequest) => Promise<SlaSaveOutcome>>(() => Promise.resolve({ ok: false, code: 'INVALID_SLA_SETTINGS', section: 'unmeasuredTakeTeamIds', problem: 'INVALID_TEAM' }));
+    const { wrapper } = make(SLA, save);
+    await submit(wrapper);
+    expect(wrapper.get('[data-part="sla-take-teams"] [data-part="sla-error-unmeasuredTakeTeamIds"]').text()).toBe(sla.problem.INVALID_TEAM);
     wrapper.unmount();
   });
 });

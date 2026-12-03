@@ -1,13 +1,19 @@
 <script setup lang="ts">
-import type { ProductSla } from '@tasuke/sdk';
+import { computed } from 'vue';
+import type { ProductSla, Team } from '@tasuke/sdk';
+import { teamRows } from '../../../utils/product-config';
 import { WEEKDAYS } from '../../../utils/sla';
 
 /**
- * The «General» tab of the SLA of a product as a member who does not administer it reads it (ADR-0038): whether it is measured, the pause while on hold, whether the first response is measured (ADR-0135 §1) and the calendar,
+ * The «General» tab of the SLA of a product as a member who does not administer it reads it (ADR-0038): whether it is measured, the pause while on hold, whether the first response is measured (ADR-0135 §1), which escalated teams measure the time to take (ADR-0136 §1) and the calendar,
  * with no field to change and nothing to save. The targets belong to the policies (ADR-0060 §2), read in their own tab. The product administrator edits it in SlaPanel.
  */
-defineProps<{ settings: ProductSla }>();
+const props = withDefaults(defineProps<{ settings: ProductSla; teams?: readonly Team[] }>(), { teams: () => [] });
 const { t } = useI18n();
+
+/** The escalated teams (level 2 or higher) in the order of every list of teams, and which of them do not measure the time to take. */
+const escalatedTeams = computed(() => teamRows(props.teams.filter((team) => !team.helpDesk && team.level >= 2)));
+const unmeasuredNames = computed(() => escalatedTeams.value.filter((team) => props.settings.unmeasuredTakeTeamIds.includes(team.id)).map((team) => team.name));
 
 const onOff = (value: boolean): string => t(value ? 'config.sla.summary.on' : 'config.sla.summary.off');
 </script>
@@ -52,6 +58,36 @@ const onOff = (value: boolean): string => t(value ? 'config.sla.summary.on' : 'c
     >
       {{ t('config.sla.targets.notMeasured') }}
     </p>
+
+    <section
+      v-if="escalatedTeams.length > 0"
+      class="summary__section"
+      data-part="sla-summary-take-teams"
+    >
+      <h2 class="summary__heading">
+        {{ t('config.sla.takeTeams.title') }}
+      </h2>
+      <dl class="summary__facts">
+        <div
+          v-for="team in escalatedTeams"
+          :key="team.id"
+          :data-part="`sla-summary-take-team-${team.id}`"
+        >
+          <dt>{{ `${t('config.sla.takeTeams.measure')} · ${team.name}` }}</dt>
+          <dd>{{ onOff(!settings.unmeasuredTakeTeamIds.includes(team.id)) }}</dd>
+        </div>
+      </dl>
+      <p class="summary__note">
+        {{ t('config.sla.takeTeams.hint') }}
+      </p>
+      <p
+        v-if="unmeasuredNames.length > 0"
+        class="summary__note"
+        data-part="sla-summary-take-teams-not-measured"
+      >
+        {{ t('config.sla.takeTeams.notMeasured', { teams: unmeasuredNames.join(', ') }) }}
+      </p>
+    </section>
 
     <section class="summary__section">
       <h2 class="summary__heading">

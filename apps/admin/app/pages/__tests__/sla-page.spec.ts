@@ -17,6 +17,8 @@ const day = [{ start: '09:00', end: '18:00' }];
 const SLA = {
   enabled: true,
   pauseOnHold: false,
+  measureFirstResponse: true,
+  unmeasuredTakeTeamIds: [],
   calendar: { timeZone: 'UTC', weeklySchedule: { MONDAY: day, TUESDAY: day, WEDNESDAY: day, THURSDAY: day, FRIDAY: day, SATURDAY: [], SUNDAY: [] }, holidays: [] },
   customerTargets: {
     URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 },
@@ -61,7 +63,7 @@ beforeEach(() => {
     useApi: () => api,
     useHead: () => undefined,
     // The configuration screens are the product administrator's: anyone else gets `forbidden` from the shared composable.
-    useConfigScreen: () => ({ productId: ref(PRODUCT), productName: ref('Product A'), state: ref(role === 'PRODUCT_ADMIN' ? 'ready' : 'forbidden'), code: ref(undefined), retry: vi.fn(() => Promise.resolve()) }),
+    useConfigScreen: () => ({ productId: ref(PRODUCT), productName: ref('Product A'), directory: ref({ teams: [{ id: 't-tech', name: 'Tecnología', level: 2, helpDesk: false, memberIds: [], productId: PRODUCT }] }), state: ref(role === 'PRODUCT_ADMIN' ? 'ready' : 'forbidden'), code: ref(undefined), retry: vi.fn(() => Promise.resolve()) }),
     useWorkspace: () => ({ agent: ref({ kind: 'AGENT', id: 'a', memberships: role === 'NONE' ? [] : [{ productId: PRODUCT, role }] }), productId: ref(PRODUCT) }),
     useAsyncData: (key: unknown, handler: () => Promise<unknown>, options: { watch?: unknown[] } = {}) => {
       void key;

@@ -203,11 +203,11 @@ export function slaRequest(form: SlaForm): { readonly ok: true; readonly request
 }
 
 /** The sections of the form a refusal of the API can name. */
-export const SLA_SECTIONS = ['timeZone', 'weeklySchedule', 'holidays', 'customerTargets', 'defaultLevelTargets', 'levelTargets'] as const;
+export const SLA_SECTIONS = ['timeZone', 'weeklySchedule', 'holidays', 'customerTargets', 'defaultLevelTargets', 'levelTargets', 'unmeasuredTakeTeamIds'] as const;
 export type SlaSection = (typeof SLA_SECTIONS)[number];
 
 const CALENDAR_PROBLEMS = { UNKNOWN_TIME_ZONE: 'timeZone', INVALID_TIME: 'weeklySchedule', EMPTY_INTERVAL: 'weeklySchedule', OVERLAPPING_INTERVALS: 'weeklySchedule', NO_OPENING_HOURS: 'weeklySchedule', INVALID_HOLIDAY: 'holidays' } as const satisfies Record<string, SlaSection>;
-const TARGET_PROBLEMS = { customerTargets: ['INVALID_TARGET'], defaultLevelTargets: ['INVALID_TARGET'], levelTargets: ['INVALID_TARGET', 'INVALID_LEVEL', 'DUPLICATE_LEVEL', 'TOO_MANY_LEVELS'] } as const;
+const TARGET_PROBLEMS = { customerTargets: ['INVALID_TARGET'], defaultLevelTargets: ['INVALID_TARGET'], levelTargets: ['INVALID_TARGET', 'INVALID_LEVEL', 'DUPLICATE_LEVEL', 'TOO_MANY_LEVELS'], unmeasuredTakeTeamIds: ['INVALID_TEAM'] } as const;
 /** The kinds of problem an INVALID_SLA_SETTINGS refusal names; each has its own words in `config.sla.problem`. */
 export type SlaProblem = keyof typeof CALENDAR_PROBLEMS | (typeof TARGET_PROBLEMS)[keyof typeof TARGET_PROBLEMS][number];
 
@@ -229,7 +229,7 @@ const problemOf = (error: unknown): Record<string, unknown> | undefined => {
  * Only a field and a problem that belong together name a section; members that name anything else name none. An answer without the members (an API older than
  * them) is read from its `detail`, a fixed sentence (`Invalid SLA settings: calendar (INVALID_HOLIDAY)`): only that exact sentence counts.
  */
-const INVALID_SETTINGS = /^Invalid SLA settings: (calendar|customerTargets|defaultLevelTargets|levelTargets) \(([A-Z_]+)\)$/;
+const INVALID_SETTINGS = /^Invalid SLA settings: (calendar|customerTargets|defaultLevelTargets|levelTargets|unmeasuredTakeTeamIds) \(([A-Z_]+)\)$/;
 function namedSection(field: unknown, problem: unknown): Pick<SlaRefusal, 'section' | 'problem'> {
   if (typeof field !== 'string' || typeof problem !== 'string') return {};
   if (field === 'calendar') return Object.hasOwn(CALENDAR_PROBLEMS, problem) ? { section: CALENDAR_PROBLEMS[problem as keyof typeof CALENDAR_PROBLEMS], problem: problem as SlaProblem } : {};
@@ -249,6 +249,7 @@ const POINTERS: ReadonlyArray<readonly [RegExp, SlaSection]> = [
   [/^#?\/customerTargets(\/|$)/, 'customerTargets'],
   [/^#?\/defaultLevelTargets(\/|$)/, 'defaultLevelTargets'],
   [/^#?\/levelTargets(\/|$)/, 'levelTargets'],
+  [/^#?\/unmeasuredTakeTeamIds(\/|$)/, 'unmeasuredTakeTeamIds'],
 ];
 /** A malformed value (VALIDATION_FAILED) is said on the section of the first pointer the form has. */
 function malformedSection(errors: unknown): Pick<SlaRefusal, 'section'> {

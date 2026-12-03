@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue';
-import type { ProductSla, UpdateProductSlaRequest } from '@tasuke/sdk';
+import type { ProductSla, Team, UpdateProductSlaRequest } from '@tasuke/sdk';
 import { problemMessageKey } from '../../utils/problem';
+import { teamRows } from '../../utils/product-config';
 import { timeZoneChoices } from '../../utils/products';
 import { sectionMessageKey, slaForm, slaRefusal, slaRequest, targetsForm } from '../../utils/sla';
 import type { IntervalInput, SlaErrors, SlaForm, SlaRefusal, SlaSaveOutcome, SlaSection, Weekday } from '../../utils/sla';
@@ -15,13 +16,16 @@ import SlaHolidays from './sla/SlaHolidays.vue';
 import SlaSchedule from './sla/SlaSchedule.vue';
 
 /**
- * The «General» tab of the SLA of a product (ADR-0058, ADR-0060 §2): whether it is measured, the pause while on hold (off by default, §3), whether the first response is measured (on by default, ADR-0135 §1) and the business calendar (zone,
+ * The «General» tab of the SLA of a product (ADR-0058, ADR-0060 §2): whether it is measured, the pause while on hold (off by default, §3), whether the first response is measured (on by default, ADR-0135 §1), which escalated teams measure the time to take (on by default, ADR-0136 §1) and the business calendar (zone,
  * weekly hours, holidays), which all the policies of the product share. The targets belong to the policies and are edited in their tab; the whole-SLA PUT still carries
  * the default policy's targets, so it sends them as they were last read, unchanged. It says how a change applies (ADR-0059) before it is saved: the notice sits right above
  * the save button. The state tag says what is saved, not the unsaved tick of the switch. The form checks only the shape; the API judges the rest and its refusal is said on
  * the section it names.
  */
-const props = defineProps<{ productId: string; productName: string; settings: ProductSla; save: (request: UpdateProductSlaRequest) => Promise<SlaSaveOutcome> }>();
+const props = withDefaults(
+  defineProps<{ productId: string; productName: string; settings: ProductSla; save: (request: UpdateProductSlaRequest) => Promise<SlaSaveOutcome>; teams?: readonly Team[] }>(),
+  { teams: () => [] },
+);
 const { t, te } = useI18n();
 const id = useId();
 
@@ -33,7 +37,7 @@ const busy = ref(false);
  * What the form edits of the SLA read, and whose it is: the SLA of another product always starts the form over, even with the same switch, pause and calendar; a new reading
  * of the same product's default targets alone (a policy edited in its tab) keeps what the administrator typed here.
  */
-const generalOf = (settings: ProductSla): string => JSON.stringify({ enabled: settings.enabled, pauseOnHold: settings.pauseOnHold, measureFirstResponse: settings.measureFirstResponse, calendar: settings.calendar });
+const generalOf = (settings: ProductSla): string => JSON.stringify({ enabled: settings.enabled, pauseOnHold: settings.pauseOnHold, measureFirstResponse: settings.measureFirstResponse, unmeasuredTakeTeamIds: settings.unmeasuredTakeTeamIds, calendar: settings.calendar });
 watch(
   () => `${props.productId}\n${generalOf(props.settings)}`,
   () => {
@@ -43,6 +47,15 @@ watch(
     pendingOff.value = undefined;
   },
 );
+
+/** The teams that can measure the time to take: the escalated ones (level 2 or higher), as every list of teams orders them; the help desk has no such clock (ADR-0136 §1). */
+const escalatedTeams = computed(() => teamRows(props.teams.filter((team) => !team.helpDesk && team.level >= 2)));
+const measuresTake = (teamId: string): boolean => !form.value.unmeasuredTakeTeamIds.includes(teamId);
+/** Turning a switch off adds the team to the list; turning it on removes it. */
+function setMeasuresTake(teamId: string, measured: boolean): void {
+  const others = form.value.unmeasuredTakeTeamIds.filter((id) => id !== teamId);
+  form.value.unmeasuredTakeTeamIds = measured ? others : [...others, teamId];
+}
 
 const turningOn = computed(() => form.value.enabled && !props.settings.enabled);
 const zones = computed(() => timeZoneChoices(form.value.calendar.timeZone).map((zone) => ({ value: zone, label: zone.replaceAll('_', ' ') })));
@@ -159,6 +172,43 @@ async function send(request: UpdateProductSlaRequest): Promise<void> {
             data-part="sla-measure-first-response-hint"
           >
             {{ t('config.sla.measureFirstResponseHint') }}
+          </p>
+        </div>
+        <div
+          v-if="escalatedTeams.length > 0"
+          class="sla__take"
+          data-part="sla-take-teams"
+        >
+          <h3 class="sla__subhead">
+            {{ t('config.sla.takeTeams.title') }}
+          </h3>
+          <p
+            class="sla__note"
+            data-part="sla-take-teams-hint"
+          >
+            {{ t('config.sla.takeTeams.hint') }}
+          </p>
+          <div
+            v-for="team in escalatedTeams"
+            :key="team.id"
+            class="sla__team"
+            role="group"
+            :aria-label="team.name"
+            :data-part="`sla-take-team-${team.id}`"
+          >
+            <span class="sla__team-name">{{ team.name }}</span>
+            <UiCheckbox
+              :model-value="measuresTake(team.id)"
+              :label="t('config.sla.takeTeams.measure')"
+              @update:model-value="(measured: boolean) => setMeasuresTake(team.id, measured)"
+            />
+          </div>
+          <p
+            v-if="sectionError('unmeasuredTakeTeamIds')"
+            class="sla__error"
+            data-part="sla-error-unmeasuredTakeTeamIds"
+          >
+            {{ sectionError('unmeasuredTakeTeamIds') }}
           </p>
         </div>
         </div>
@@ -350,6 +400,28 @@ async function send(request: UpdateProductSlaRequest): Promise<void> {
 .sla__switches {
   display: grid;
   gap: var(--space-2);
+}
+
+.sla__take {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.sla__team {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.sla__team-name {
+  min-width: 10rem;
+  font-weight: 600;
+}
+
+.sla__subhead {
+  margin: 0;
+  font-size: var(--text-md);
 }
 
 .sla__note {

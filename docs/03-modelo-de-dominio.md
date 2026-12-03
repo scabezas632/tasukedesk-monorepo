@@ -342,7 +342,7 @@ que pertenece. Varios equipos pueden compartir nivel, salvo el nivel 1.
 ## SLA y metas por nivel (ADR-0019)
 
 Entra en el piloto con [ADR-0058](adr/0058-relojes-de-sla-y-calendario-laboral.md): el SLA del cliente, las metas por
-nivel y el calendario laboral, con la pausa en `ON_HOLD` desactivada por defecto. Desde [ADR-0135](adr/0135-meta-de-primera-respuesta-opcional-por-producto.md) el producto también decide si mide la primera respuesta (`measureFirstResponse`, encendido por defecto): apagado, sus tickets solo tienen el reloj de resolución. `Team.level` y la instantánea de nivel
+nivel y el calendario laboral, con la pausa en `ON_HOLD` desactivada por defecto. Desde [ADR-0135](adr/0135-meta-de-primera-respuesta-opcional-por-producto.md) el producto también decide si mide la primera respuesta (`measureFirstResponse`, encendido por defecto): apagado, sus tickets solo tienen el reloj de resolución. También desde [ADR-0136](adr/0136-tiempo-para-tomar-opcional-por-equipo-derivado.md) cada equipo derivado puede dejar de medir el tiempo para tomar (`unmeasuredTakeTeamIds`, vacía por defecto): un tramo de derivación puede no tener reloj «Tomar» (`take` nulo) o tenerlo suspendido (`takeSuspended`), y entonces solo cuenta «Resolver»; el interruptor sigue al equipo, no a su nivel. `Team.level` y la instantánea de nivel
 de la derivación existen desde antes.
 
 | Nivel | Meta | Corre desde | Pausa |

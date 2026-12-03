@@ -2965,6 +2965,12 @@
       "pauseOnHoldHint": "Stops the customer's clock while the ticket is in a status of the «On hold» category, for example while it is escalated to another team. It is off by default, so the delay of an escalation still counts for the customer.",
       "measureFirstResponse": "Measure the first response",
       "measureFirstResponseHint": "Turn it off if this product's help desk does not answer the customer through a public channel. The first response is only met by a delivered public reply.",
+      "takeTeams": {
+        "title": "Time to take by team",
+        "measure": "Measure the time to take",
+        "hint": "Turn it off in the teams that hand out escalations with “Assign” and do not use “Take”. “Resolve” is still measured.",
+        "notMeasured": "These teams do not measure the time to take: {teams}."
+      },
       "notice": {
         "title": "How changes apply",
         "notRetroactive": "The SLA does not apply to tickets created before it was turned on: only tickets created while it is on get a clock.",
@@ -3044,6 +3050,7 @@
         "INVALID_LEVEL": "Levels with targets of their own start at 2.",
         "DUPLICATE_LEVEL": "A level has targets of its own more than once.",
         "TOO_MANY_LEVELS": "There are too many levels with targets of their own.",
+        "INVALID_TEAM": "A team is not an escalated team of this product.",
         "INVALID_VALUE": "Some data in this section is not valid."
       },
       "save": "Save the SLA",

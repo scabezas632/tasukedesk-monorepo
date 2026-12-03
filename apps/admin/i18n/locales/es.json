@@ -2965,6 +2965,12 @@
       "pauseOnHoldHint": "Detiene el reloj del cliente mientras el ticket está en un estado de categoría «En pausa», por ejemplo mientras está derivado a otro equipo. Viene desactivado: así la demora de una derivación sigue contando para el cliente.",
       "measureFirstResponse": "Medir la primera respuesta",
       "measureFirstResponseHint": "Apágalo si la mesa de ayuda de este producto no le responde al cliente por un canal público. La primera respuesta solo se cumple con una respuesta pública entregada.",
+      "takeTeams": {
+        "title": "Tiempo para tomar por equipo",
+        "measure": "Medir el tiempo para tomar",
+        "hint": "Apágalo en los equipos que reparten las derivaciones con “Asignar” y no usan “Tomar”. “Resolver” se sigue midiendo.",
+        "notMeasured": "No miden el tiempo para tomar: {teams}."
+      },
       "notice": {
         "title": "Cómo se aplican los cambios",
         "notRetroactive": "El SLA no se aplica a los tickets creados antes de activarlo: solo reciben reloj los tickets creados con el SLA activado.",
@@ -3044,6 +3050,7 @@
         "INVALID_LEVEL": "Los niveles con metas propias van desde el 2.",
         "DUPLICATE_LEVEL": "Un nivel tiene metas propias más de una vez.",
         "TOO_MANY_LEVELS": "Hay demasiados niveles con metas propias.",
+        "INVALID_TEAM": "Algún equipo no es un equipo derivado de este producto.",
         "INVALID_VALUE": "Algún dato de esta sección no es válido."
       },
       "save": "Guardar el SLA",

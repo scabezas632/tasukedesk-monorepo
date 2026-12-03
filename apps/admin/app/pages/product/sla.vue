@@ -21,7 +21,7 @@ import { pushToast } from '../../utils/toasts';
 const { t } = useI18n();
 const api = useApi();
 // The product administrator edits the SLA (ADR-0017); any other member of the product reads it (ADR-0038). Who has no role in it is told the screen is not theirs.
-const { productId, productName, state: configState, code: baseCode, retry } = useConfigScreen();
+const { productId, productName, directory, state: configState, code: baseCode, retry } = useConfigScreen();
 const { agent } = useWorkspace();
 const readOnly = computed(() => agent.value !== undefined && !administersProduct(agent.value, productId.value) && memberOfProduct(agent.value, productId.value));
 const baseState = computed(() => (configState.value === 'forbidden' && readOnly.value ? 'ready' : configState.value));
@@ -161,12 +161,14 @@ useHead({ title: () => t('config.sla.title') });
         <SlaSummary
           v-if="readOnly"
           :settings="sla"
+          :teams="directory.teams"
         />
         <SlaPanel
           v-else
           :product-id="productId"
           :product-name="productName"
           :settings="sla"
+          :teams="directory.teams"
           :save="save"
         />
       </section>

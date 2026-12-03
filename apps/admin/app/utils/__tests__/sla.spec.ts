@@ -228,6 +228,7 @@ describe('a refusal of the SLA settings', () => {
     ['levelTargets', 'DUPLICATE_LEVEL', 'levelTargets'],
     ['levelTargets', 'INVALID_LEVEL', 'levelTargets'],
     ['levelTargets', 'TOO_MANY_LEVELS', 'levelTargets'],
+    ['unmeasuredTakeTeamIds', 'INVALID_TEAM', 'unmeasuredTakeTeamIds'],
   ] as const;
   it.each(SCOPED)('field %s with reason %s is said on %s', (field, reason, section) => {
     expect(slaRefusal(refusal('INVALID_SLA_SETTINGS', { field, reason }))).toEqual({ code: 'INVALID_SLA_SETTINGS', section, problem: reason });
@@ -259,6 +260,7 @@ describe('a refusal of the SLA settings', () => {
     ['levelTargets (DUPLICATE_LEVEL)', 'levelTargets', 'DUPLICATE_LEVEL'],
     ['levelTargets (INVALID_LEVEL)', 'levelTargets', 'INVALID_LEVEL'],
     ['levelTargets (TOO_MANY_LEVELS)', 'levelTargets', 'TOO_MANY_LEVELS'],
+    ['unmeasuredTakeTeamIds (INVALID_TEAM)', 'unmeasuredTakeTeamIds', 'INVALID_TEAM'],
   ])('falls back to «Invalid SLA settings: %s» without the members, said on %s', (named, section, problem) => {
     expect(slaRefusal(refusal('INVALID_SLA_SETTINGS', { detail: `Invalid SLA settings: ${named}` }))).toEqual({ code: 'INVALID_SLA_SETTINGS', section, problem });
   });
