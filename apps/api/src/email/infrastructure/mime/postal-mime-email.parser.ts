@@ -1,8 +1,55 @@
 import PostalMime from 'postal-mime';
 import type { InboundEmailParser, ParsedAddress, ParsedAttachment, ParsedEmail } from '../../application/ports/inbound-email-parser.js';
-import { htmlToText } from '../../../shared/infrastructure/text/html-to-text.js';
+import { EMAIL_TEXT_OPTIONS, type HtmlImage, htmlToEmailText } from '../../../shared/infrastructure/text/html-to-text.js';
 import { anchorsOf, cidImagesOf, signatureHeadOf } from './html-marks.js';
 import { type CidImage, findSignature, linkMarksOf, processImageMarkers, quoteStartOf, removeRepeatedLinks } from './inbound-body.js';
+
+/** The body as it is kept (ADR-0034 §4): line ends, no NUL, NFC. */
+const normalizedText = (text: string): string => text.replace(/\r\n?/g, '\n').replaceAll('\u0000', '').normalize('NFC');
+
+/** What the body is made of before the cleaning: its text, whether it comes from the HTML and the text of each data table in it, in order (ADR-0137). */
+interface BodySource {
+  readonly text: string;
+  readonly fromHtml: boolean;
+  readonly tables: readonly string[];
+}
+
+/**
+ * ADR-0137 §3: what an `<img>` of the HTML stands for in a body made from it. A `cid:` image of a stored part, as the `[image: X]` marker the Gmail text
+ * writes (X the `alt`, else the file name, the two the cleaning matches it by); any other image, a remote one included, is dropped.
+ */
+function imageMarkerOf(image: HtmlImage, files: readonly ParsedAttachment[]): string {
+  if (!/^cid:/i.test(image.src.trim())) return '';
+  let contentId = image.src.trim().slice(4);
+  try {
+    contentId = decodeURIComponent(contentId);
+  } catch {
+    // a malformed escape: keep the reference as written
+  }
+  const file = files.find((candidate) => candidate.contentId?.toLowerCase() === contentId.toLowerCase());
+  if (file === undefined) return '';
+  const writable = (label: string): boolean => label !== '' && !/[\]\n\r]/.test(label);
+  const label = writable(image.alt) ? image.alt : writable(file.filename) ? file.filename : '';
+  return label === '' ? '' : `[image: ${label}]`;
+}
+
+/**
+ * ADR-0137 §5: where each data table stands in the final `text`: its own text, searched in order from where the one before ends, so the cleaning that
+ * rewrote a table (a repeated link in one of its cells) leaves it unmarked rather than misplaced. A mark that crosses one of `boundaries` (the quote, the
+ * signature) is dropped; the text is never cut.
+ */
+function tablesIn(text: string, tables: readonly string[], boundaries: ReadonlyArray<number | null>): Array<{ start: number; length: number }> {
+  const marks: Array<{ start: number; length: number }> = [];
+  let from = 0;
+  for (const table of tables) {
+    const start = table === '' ? -1 : text.indexOf(table, from);
+    if (start < 0) continue;
+    from = start + table.length;
+    if (boundaries.some((boundary) => boundary !== null && start < boundary && boundary < start + table.length)) continue;
+    marks.push({ start, length: table.length });
+  }
+  return marks;
+}
 
 const bareIds = (value: string | undefined): string[] => (value === undefined ? [] : [...value.matchAll(/<([^<>\s]+)>/g)].map((match) => match[1] ?? '').filter((id) => id !== ''));
 type RawAddress = { address?: string | undefined; name?: string | undefined; group?: ReadonlyArray<{ address?: string | undefined; name?: string | undefined }> | undefined };
@@ -30,7 +77,8 @@ export class PostalMimeEmailParser implements InboundEmailParser {
         inline: false, // set by `body`, which reads the HTML
       };
     });
-    const body = this.body(plain ?? (html === null ? '' : htmlToText(html)), html, attachments);
+    const source = this.source(plain, html, attachments);
+    const body = this.body(source, html, attachments);
     const from = addressesOf(mail.from === undefined ? [] : [mail.from])[0] ?? null;
     return {
       messageId: bareIds(mail.messageId)[0] ?? null,
@@ -52,8 +100,22 @@ export class PostalMimeEmailParser implements InboundEmailParser {
       signatureSource: body.signatureSource,
       inlineImages: body.inlineImages,
       links: body.links,
+      tables: body.tables,
       cleaning: body.cleaning,
     };
+  }
+
+  /**
+   * Where the body comes from (ADR-0048 §6, ADR-0137 §1): the HTML when it has a data table (ADR-0137 §2), even if there is a `text/plain` part, whose
+   * table the customer's mail program writes one cell per line; else the `text/plain` part; else the HTML. Only the first and the last read the tables of
+   * the HTML (ADR-0137 §3): the `text/plain` part is exactly what it was.
+   */
+  private source(plain: string | null, html: string | null, files: readonly ParsedAttachment[]): BodySource {
+    if (html === null) return { text: plain ?? '', fromHtml: false, tables: [] };
+    const skipping = htmlToEmailText(html);
+    if (skipping.tables.length === 0) return plain === null ? { text: skipping.text, fromHtml: true, tables: [] } : { text: plain, fromHtml: false, tables: [] };
+    const placed = htmlToEmailText(html, (image) => imageMarkerOf(image, files));
+    return { text: placed.text, fromHtml: true, tables: placed.tables.map((mark) => placed.text.slice(mark.start, mark.start + mark.length)) };
   }
 
   /**
@@ -61,10 +123,10 @@ export class PostalMimeEmailParser implements InboundEmailParser {
    * rule 3 needs), the image markers, and last `quoteStart`, `signatureStart` and the link marks (ADR-0108 §4), measured on exactly the text returned. The
    * marks cross that text with the links of the HTML, which an HTML-only body comes from too.
    */
-  private body(source: string, html: string | null, files: readonly ParsedAttachment[]): Pick<ParsedEmail, 'text' | 'quoteStart' | 'attachments' | 'signatureStart' | 'signatureSource' | 'inlineImages' | 'links' | 'cleaning'> {
-    const normalized = source.replace(/\r\n?/g, '\n').replaceAll('\u0000', '').normalize('NFC');
+  private body(source: BodySource, html: string | null, files: readonly ParsedAttachment[]): Pick<ParsedEmail, 'text' | 'quoteStart' | 'attachments' | 'signatureStart' | 'signatureSource' | 'inlineImages' | 'links' | 'tables' | 'cleaning'> {
+    const normalized = normalizedText(source.text);
     const references = html === null ? [] : cidImagesOf(html);
-    const head = html === null ? null : (signatureHeadOf(html)?.normalize('NFC') ?? null);
+    const head = html === null ? null : (signatureHeadOf(html, source.fromHtml ? EMAIL_TEXT_OPTIONS : undefined)?.normalize('NFC') ?? null);
     const referenced = new Set(references.map((image) => image.contentId));
     const attachments = files.map((file) => ({ ...file, inline: file.contentId !== null && referenced.has(file.contentId.toLowerCase()) }));
     const images: CidImage[] = references.flatMap(({ contentId, alt }) => {
@@ -87,6 +149,7 @@ export class PostalMimeEmailParser implements InboundEmailParser {
       signatureSource: folds ? signature.source : null,
       inlineImages: markers.inlineImages.filter((marker) => marker.start + marker.length <= text.length),
       links: html === null ? [] : linkMarksOf(text, anchorsOf(html)),
+      tables: tablesIn(text, source.tables.map(normalizedText), [quoteStart, folds ? signatureStart : null]),
       cleaning: { links: linked.links, phones: linked.phones, images: markers.removed },
     };
   }

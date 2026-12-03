@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { htmlAnchorsOf, htmlToText, htmlToTextWithImages, IMAGE_PLACEHOLDER, linkMarksOf } from '../html-to-text.js';
+import { htmlAnchorsOf, htmlToEmailText, htmlToText, htmlToTextWithImages, IMAGE_PLACEHOLDER, linkMarksOf } from '../html-to-text.js';
 
 describe('htmlToText (ADR-0048 §6)', () => {
   it('drops scripts, styles, images and hidden elements, and keeps a link as its text and URL', () => {
@@ -114,5 +114,72 @@ describe('linkMarksOf (ADR-0108 §5)', () => {
 
   it('marks nothing without links', () => {
     expect(linkMarksOf('Hola [https://a.example]', [])).toEqual([]);
+  });
+});
+
+const DATA_TABLE = '<table><tr><th>Código</th><th>Nombre</th></tr><tr><td>1001</td><td>Ana Pérez</td></tr></table>';
+
+// ADR-0137 §3: the e-mail body path has its own conversion; the shared ones keep their output byte for byte.
+describe('htmlToText keeps gluing table cells (ADR-0137 §3: the Zendesk import and the signature are out of scope)', () => {
+  it('still writes the cells of a table one after the other', () => {
+    expect(htmlToText(DATA_TABLE)).toBe('CódigoNombre1001Ana Pérez');
+  });
+
+  it('still lists an image of a table cell for the caller to place, as the import does', () => {
+    expect(htmlToTextWithImages('<table><tr><td>a</td><td><img src="cid:x"></td></tr></table>')).toEqual({ text: `a${IMAGE_PLACEHOLDER}`, images: [{ src: 'cid:x', alt: '' }] });
+  });
+});
+
+describe('htmlToEmailText (ADR-0137 §2, §3, §5)', () => {
+  it('writes a data table in aligned columns, keeps the case of its header and marks where it stands', () => {
+    const { text, tables } = htmlToEmailText(`<p>Antes</p>${DATA_TABLE}<p>Después</p>`);
+    expect(text).toBe('Antes\n\nCódigo   Nombre\n1001     Ana Pérez\n\nDespués');
+    expect(tables).toEqual([{ start: 'Antes\n\n'.length, length: 'Código   Nombre\n1001     Ana Pérez'.length }]);
+    expect(text.slice(tables[0]?.start, (tables[0]?.start ?? 0) + (tables[0]?.length ?? 0))).toBe('Código   Nombre\n1001     Ana Pérez');
+  });
+
+  it('marks several tables in order, and the marks fit the text after the characters that stand for them are gone', () => {
+    const { text, tables } = htmlToEmailText(`${DATA_TABLE}<p>x</p><table><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>`);
+    expect(tables.map((mark) => text.slice(mark.start, mark.start + mark.length))).toEqual(['Código   Nombre\n1001     Ana Pérez', 'a   b\nc   d']);
+    expect(text).not.toMatch(/[\uE000-\uE002]/u);
+  });
+
+  it.each([
+    ['one row', '<table><tr><td>a</td><td>b</td></tr></table>', 'a\nb'],
+    ['one column', '<table><tr><td>a</td></tr><tr><td>b</td></tr></table>', 'a\nb'],
+    ['a nested table', '<table><tr><td>a</td><td><table><tr><td>x</td></tr></table></td></tr><tr><td>c</td><td>d</td></tr></table>', 'a\nx\n\nc\nd'],
+    ['an image in a cell', '<table><tr><td>a</td><td><img src="cid:logo"></td></tr><tr><td>c</td><td>d</td></tr></table>', 'a\n\nc\nd'],
+    ['a caption', '<table><caption>Título</caption><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>', 'Título\na\nb\nc\nd'],
+  ])('is no data table with %s: one cell per block, never glued', (_name, html, expected) => {
+    expect(htmlToEmailText(html)).toEqual({ text: expected, tables: [] });
+  });
+
+  it('writes the cells of a layout table (a signature with a logo) one per block, in order', () => {
+    const { text, tables } = htmlToEmailText('<table><tr><td><img src="cid:logo"></td><td>Jane Doe<br>Operaciones</td></tr></table>');
+    expect(tables).toEqual([]);
+    expect(text).toBe('Jane Doe\nOperaciones');
+  });
+
+  it('accepts links, line breaks, paragraphs and inline formatting in the cells', () => {
+    const { tables } = htmlToEmailText('<table><tr><td><b>a</b></td><td><a href="https://x.example">x</a><br>y</td></tr><tr><td><p>c</p></td><td><span><i>d</i></span></td></tr></table>');
+    expect(tables).toHaveLength(1);
+  });
+
+  it('drops no text: skipped elements stay skipped and the rest is as htmlToText writes it', () => {
+    const html = '<style>p{color:red}</style><p>Hola <a href="https://x.example/a">aquí</a></p><div style="display:none">oculto</div><img src="https://t.example/p.gif">';
+    expect(htmlToEmailText(html)).toEqual({ text: htmlToText(html), tables: [] });
+  });
+
+  it('places the images the caller names where they stood, and shifts the marks that follow', () => {
+    const html = `<p>Hola <img src="cid:a" alt="Logo"> <img src="https://t.example/p.gif"></p>${DATA_TABLE}`;
+    const { text, tables } = htmlToEmailText(html, (image) => (image.src.startsWith('cid:') ? `[image: ${image.alt}]` : ''));
+    expect(text.startsWith('Hola [image: Logo]')).toBe(true);
+    expect(tables.map((mark) => text.slice(mark.start, mark.start + mark.length))).toEqual(['Código   Nombre\n1001     Ana Pérez']);
+  });
+
+  it('ignores the characters that would stand for a table or an image when the HTML brings them itself', () => {
+    const { text, tables } = htmlToEmailText(`<p>a\uE001b\uE002c&#57345;d&#xE002;e</p>${DATA_TABLE}`, () => 'IMG');
+    expect(text.startsWith('abcde')).toBe(true);
+    expect(tables).toHaveLength(1);
   });
 });

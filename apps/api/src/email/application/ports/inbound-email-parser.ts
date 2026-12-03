@@ -23,7 +23,10 @@ export interface ParsedEmail {
   readonly deliveryReport: boolean;
   /** The `Authentication-Results` headers, in header order: the first is the most recent, the one the receiving server added. */
   readonly authenticationResults: readonly string[];
-  /** The body as text: the `text/plain` part, else the HTML turned into sanitized text (no scripts, styles, images, hidden elements; links as text and URL). */
+  /**
+   * The body as text: the `text/plain` part, else the HTML turned into sanitized text (no scripts, styles, images, hidden elements; links as text and URL).
+   * ADR-0137 §1: the text of the HTML when it has a data table, whatever the `text/plain` part says.
+   */
   readonly text: string;
   /** The original HTML, when there was one: kept for the agents as a derived file (ADR-0048 §6). */
   readonly html: string | null;
@@ -39,6 +42,8 @@ export interface ParsedEmail {
   readonly inlineImages: readonly InlineImageMarker[];
   /** ADR-0108 §4: the links of `text` whose text/plain `text <url>` agrees with an `<a href>` of the HTML, in text order. */
   readonly links: readonly LinkMarker[];
+  /** ADR-0137 §5: where the data tables of `text` stand (aligned columns, as the HTML's table is written), in text order; none for a body that did not come from an HTML with a data table. */
+  readonly tables: readonly TableMarker[];
   /** How many repeated links and phones and remote-image markers the cleaning removed (ADR-0073 §5: counters only, never the text). */
   readonly cleaning: { readonly links: number; readonly phones: number; readonly images: number };
 }
@@ -70,6 +75,12 @@ export interface LinkMarker {
   readonly hiddenStart: number;
   readonly hiddenLength: number;
   readonly href: string;
+}
+
+/** A data table of `text` (ADR-0137 §5): its offset and length, UTF-16 code units like the other marks. The text is never cut. */
+export interface TableMarker {
+  readonly start: number;
+  readonly length: number;
 }
 
 /** Reads an e-mail from its bytes. A message that cannot be read at all throws: it is a fault of that message, which the caller logs by id and skips. */
