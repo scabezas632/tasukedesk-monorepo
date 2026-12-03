@@ -334,6 +334,19 @@ watch(
   { immediate: true },
 );
 /**
+ * Decision of 2026-12-03: the requester of an INTERNAL ticket is a person of the origin product (ADR-0110 §2, §5), never a customer, so its reply opener and composer name
+ * the origin product and its interlocutor; while the origin is unknown, «el solicitante». Every other ticket keeps «Responder al cliente».
+ */
+const replyLabels = computed((): { open: string; heading: string | undefined } => {
+  if (ticket.value?.source !== 'INTERNAL') return { open: t('tickets.composer.openReply'), heading: undefined };
+  const origin = dependencyOrigin.value;
+  if (origin === null) return { open: t('tickets.composer.openReplyRequester'), heading: t('tickets.replyComposer.headingRequester') };
+  return {
+    open: t('tickets.composer.openReplyTo', { product: origin.productName }),
+    heading: t('tickets.replyComposer.headingTo', { product: origin.productName, name: origin.interlocutor.displayName, number: origin.number }),
+  };
+});
+/**
  * ADR-0110 §3: a change of status that resolves the ticket while the card shows open requests asks first; so does one the API refused for open requests the card did not know of.
  * Once «Resolver de todas formas» is ticked the change is repeated with the confirmation. The warning belongs to the ticket it was opened on.
  */
@@ -1001,6 +1014,7 @@ const onTouchEnd = (event: TouchEvent): void => {
           :address-bounce="ticket.contact.addressBounce"
           :contact-name="ticket.contact.displayName"
           :copies="participants?.participants"
+          :heading="replyLabels.heading"
           :busy="store.state.busy"
           @submit="reply"
         />
@@ -1031,7 +1045,7 @@ const onTouchEnd = (event: TouchEvent): void => {
           aria-expanded="false"
           @click="openComposer('reply')"
         >
-          {{ t('tickets.composer.openReply') }}
+          {{ replyLabels.open }}
         </UiButton>
         <UiButton
           v-if="capabilities.note"
