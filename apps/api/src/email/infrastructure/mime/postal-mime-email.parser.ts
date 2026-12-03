@@ -113,9 +113,22 @@ export class PostalMimeEmailParser implements InboundEmailParser {
    */
   private source(plain: string | null, html: string | null, files: readonly ParsedAttachment[]): BodySource {
     if (html === null) return { text: plain ?? '', inColumns: false, tables: [] };
-    if (htmlToEmailText(html).tables.length === 0) return { text: plain ?? htmlToText(html), inColumns: false, tables: [] };
-    const placed = htmlToEmailText(html, (image) => imageMarkerOf(image, files));
-    return { text: placed.text, inColumns: true, tables: placed.tables.map((mark) => placed.text.slice(mark.start, mark.start + mark.length)) };
+    return this.inColumns(html, files) ?? { text: plain ?? htmlToText(html), inColumns: false, tables: [] };
+  }
+
+  /**
+   * ADR-0137 §1, §3: the HTML with its data tables in columns, or `undefined` when it has none, when they cannot be placed in the text with the images, or when
+   * the conversion fails on this HTML. Then the body is the one the mail always had: a mail is never lost, nor its body switched to the HTML, because of a table.
+   */
+  private inColumns(html: string, files: readonly ParsedAttachment[]): BodySource | undefined {
+    try {
+      if (htmlToEmailText(html).tables.length === 0) return undefined;
+      const placed = htmlToEmailText(html, (image) => imageMarkerOf(image, files));
+      if (placed.tables.length === 0) return undefined;
+      return { text: placed.text, inColumns: true, tables: placed.tables.map((mark) => placed.text.slice(mark.start, mark.start + mark.length)) };
+    } catch {
+      return undefined; // html-to-text failed on this HTML: the body it had before ADR-0137
+    }
   }
 
   /**
