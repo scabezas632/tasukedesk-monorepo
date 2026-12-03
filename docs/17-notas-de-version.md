@@ -12,6 +12,91 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.21.0 — 2026-12-03
+
+Publicada desde la etiqueta `v0.21.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
+esta sección.
+
+Las tablas de los correos entrantes se leen en columnas, el hilo de Slack de un ticket empieza con su descripción y
+cada agente elige cómo ver el tiempo del SLA. Sin variables nuevas, sin cambios en el chart ni migraciones; la
+actualización progresiva (`rolling`) sirve. No trae cambios que rompen.
+
+### Qué trae
+
+- **Tablas del correo entrante en columnas** ([ADR-0137](adr/0137-tablas-del-correo-entrante-en-columnas.md)). Una
+  tabla de datos de un correo (al menos 2 filas y 2 columnas con solo texto, como lo que se pega desde Excel u Outlook)
+  llegaba con una celda por línea:
+  - cuando la parte HTML del correo trae una tabla de datos, el cuerpo se arma desde ella y la tabla queda en columnas
+    alineadas con espacios. Las tablas de maquetación (firmas con logo, boletines, plantillas) se convierten como antes;
+  - el panel dibuja cada tabla con letra de ancho fijo y, si es más ancha que la columna, con scroll horizontal dentro
+    del mensaje («Tabla del correo» para un lector de pantalla). También en el panel de triage;
+  - Slack, los comentarios de Linear, los clientes MCP, las notificaciones y la búsqueda reciben el mismo texto, con las
+    columnas separadas por espacios;
+  - aplica a los correos que lleguen después de actualizar: los mensajes ya guardados no cambian.
+- **Descripción del ticket en el hilo de Slack** ([ADR-0138](adr/0138-descripcion-del-ticket-en-el-hilo-de-slack.md)).
+  El hilo de un ticket en el canal del producto y en el de triage empieza ahora, justo después del mensaje padre, con
+  el primer mensaje del cliente. Sigue las mismas reglas que los mensajes que el cliente escribe después: texto citado,
+  sin la firma, con el correo y el teléfono reemplazados y los adjuntos por nombre (o su cantidad, si la organización no
+  muestra el contenido de los mensajes). Nunca va al hilo del equipo especialista ni a un canal `external`. Se publica
+  una vez por hilo y solo en los hilos que se abran después de actualizar.
+- **Formato del tiempo del SLA como preferencia del agente**
+  ([ADR-0139](adr/0139-formato-del-tiempo-del-sla-como-preferencia-del-agente.md)). En el perfil, la preferencia
+  «Tiempo del SLA» elige qué muestran los badges del SLA del panel: «Tiempo restante» (el de siempre y el valor por
+  defecto), «Fecha y hora» (`DD-MM-YYYY HH:mm`, en la zona del agente), «Automático» (el tiempo restante cuando faltan,
+  o pasaron, menos de 24 h; la fecha y hora si no) o «Ambos». Cuando el badge muestra la fecha, su título muestra el
+  tiempo restante. No cambian el App Home de Slack ni el detalle del SLA de un ticket.
+- **La respuesta de una solicitud interna nombra a quien la pidió**
+  ([ADR-0110](adr/0110-solicitudes-internas-a-otro-producto.md)). En un ticket abierto como solicitud interna, el botón
+  y el compositor de la respuesta decían «Responder al cliente», aunque quien la lee es una persona del producto de
+  origen. Ahora nombran el producto de origen, su interlocutor y el número del ticket de origen («Responder a
+  Implementaciones · lo verá Olga Origen en IBU-77»), o dicen «Responder al solicitante» mientras el origen no se
+  conoce. Los demás tickets siguen con «Responder al cliente».
+
+### API y SDK
+
+Todo es aditivo en `/v1`: la comparación con 0.20.0 no encuentra cambios que rompen.
+
+- `slaTimeFormat` (`relative`, `dateTime`, `auto` o `both`) en `preferences` de `GET /v1/me` y `GET /v1/me/profile`, y
+  en `PATCH /v1/me/preferences`. Un valor desconocido es un 422 `INVALID_AGENT_PREFERENCES`. Un agente guardado antes
+  lee `relative`.
+- `tables` (`[{ start, length }]`, desplazamientos UTF-16 como los de `links`) en los mensajes de `GET /v1/tickets/:id`
+  y `GET /v1/triage/tickets/:id`. Es opcional: un mensaje sin tablas no lo trae.
+
+### Actualizar desde 0.20.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin variables nuevas, sin cambios en el
+chart y sin migraciones.
+
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API). Una réplica de 0.20.0 no conoce `slaTimeFormat`:
+  elegir «Tiempo del SLA» recién cuando termine la actualización. Mientras conviven, un hilo de Slack que abra una
+  réplica de 0.20.0 empieza sin la descripción y un correo que procese llega como antes.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.21.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). El widget no cambia en esta versión.
+- **Desde 0.19.0 o antes:** vale además lo de [«Actualizar desde 0.19.0»](#actualizar-desde-0190).
+- **Volver a 0.20.0:** sin migraciones, 0.20.0 arranca y lee todo. No conoce `tables`, así que las tablas se ven como
+  texto con las columnas separadas por espacios, ni `slaTimeFormat`, así que los badges vuelven al tiempo restante. Cuando
+  0.20.0 guarde un agente (por ejemplo, al cambiar otra preferencia), su elección de «Tiempo del SLA» se pierde.
+
+### Limitaciones conocidas (0.21.0)
+
+- Las tablas en columnas solo llegan con los correos nuevos; para los anteriores, el HTML original sigue en
+  `correo-original.html.txt` mientras la retención no lo borre.
+- La fecha y hora del SLA se escribe siempre `DD-MM-YYYY HH:mm`, también en inglés, y el corte de «Automático» es fijo
+  (24 h).
+- En un ticket de solicitud interna, las etiquetas de la conversación («Respuesta al cliente»), la casilla «Esperar
+  respuesta del cliente» y el botón «Responder al cliente» del hilo de Slack siguen diciendo «cliente».
+- Siguen las [limitaciones de 0.20.0](#limitaciones-conocidas-0200).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.21.0` |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.21.0` |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.21.0` |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.21.0` |
+
 ## 0.20.0 — 2026-12-03
 
 Publicada desde la etiqueta `v0.20.0` (commit `e7005484`). Las referencias de las imágenes y del chart están en «Artefactos», al final de
