@@ -538,6 +538,16 @@ export const AgentPreferencesLocale = {
   en: 'en',
 } as const;
 
+export type AgentPreferencesSlaTimeFormat = typeof AgentPreferencesSlaTimeFormat[keyof typeof AgentPreferencesSlaTimeFormat];
+
+
+export const AgentPreferencesSlaTimeFormat = {
+  relative: 'relative',
+  dateTime: 'dateTime',
+  auto: 'auto',
+  both: 'both',
+} as const;
+
 export type AgentPreferencesTheme = typeof AgentPreferencesTheme[keyof typeof AgentPreferencesTheme];
 
 
@@ -557,6 +567,7 @@ export interface AgentPreferences {
   /** @nullable */
   locale: AgentPreferencesLocale;
   notifications: AgentPreferencesNotifications;
+  slaTimeFormat: AgentPreferencesSlaTimeFormat;
   theme: AgentPreferencesTheme;
   /** @nullable */
   timeZone: string | null;
@@ -9190,6 +9201,16 @@ export const UpdateAgentPreferencesRequestLocale = {
 
 export type UpdateAgentPreferencesRequestNotifications = {[key: string]: {[key: string]: boolean}};
 
+export type UpdateAgentPreferencesRequestSlaTimeFormat = typeof UpdateAgentPreferencesRequestSlaTimeFormat[keyof typeof UpdateAgentPreferencesRequestSlaTimeFormat];
+
+
+export const UpdateAgentPreferencesRequestSlaTimeFormat = {
+  relative: 'relative',
+  dateTime: 'dateTime',
+  auto: 'auto',
+  both: 'both',
+} as const;
+
 export type UpdateAgentPreferencesRequestTheme = typeof UpdateAgentPreferencesRequestTheme[keyof typeof UpdateAgentPreferencesRequestTheme];
 
 
@@ -9211,6 +9232,7 @@ export interface UpdateAgentPreferencesRequest {
   /** @nullable */
   locale?: UpdateAgentPreferencesRequestLocale;
   notifications?: UpdateAgentPreferencesRequestNotifications;
+  slaTimeFormat?: UpdateAgentPreferencesRequestSlaTimeFormat;
   theme?: UpdateAgentPreferencesRequestTheme;
   /**
      * @minLength 1

@@ -33,7 +33,7 @@ describe('Agent profile (ADR-0102)', () => {
     it('starts without an avatar and with the explicit default preferences', () => {
       expect(registered().toSnapshot()).toMatchObject({ avatar: null, preferences: DEFAULT_AGENT_PREFERENCES });
       expect(DEFAULT_AGENT_PREFERENCES).toEqual({
-        theme: 'system', locale: null, timeZone: null, inboxDensity: 'comfortable', inboxLayout: 'table', initialView: null, notifications: {},
+        theme: 'system', locale: null, timeZone: null, inboxDensity: 'comfortable', inboxLayout: 'table', initialView: null, slaTimeFormat: 'relative', notifications: {},
       });
     });
 
@@ -44,8 +44,9 @@ describe('Agent profile (ADR-0102)', () => {
 
     it('restores stored preferences leniently: a value it no longer knows reads as its default, never as an error', () => {
       expect(restorePreferences(undefined)).toEqual(DEFAULT_AGENT_PREFERENCES);
-      expect(restorePreferences({ theme: 'dark', locale: 'fr', timeZone: 'Mars/Olympus', inboxLayout: 'kanban', notifications: { CUSTOMER_MESSAGE: { PANEL: false }, GONE_KIND: { PANEL: false } } })).toEqual({
-        ...DEFAULT_AGENT_PREFERENCES, theme: 'dark', inboxLayout: 'kanban', notifications: { CUSTOMER_MESSAGE: { PANEL: false } },
+      expect(restorePreferences({ slaTimeFormat: 'sundial' })).toEqual(DEFAULT_AGENT_PREFERENCES);
+      expect(restorePreferences({ theme: 'dark', locale: 'fr', timeZone: 'Mars/Olympus', inboxLayout: 'kanban', slaTimeFormat: 'both', notifications: { CUSTOMER_MESSAGE: { PANEL: false }, GONE_KIND: { PANEL: false } } })).toEqual({
+        ...DEFAULT_AGENT_PREFERENCES, theme: 'dark', inboxLayout: 'kanban', slaTimeFormat: 'both', notifications: { CUSTOMER_MESSAGE: { PANEL: false } },
       });
     });
   });
@@ -289,8 +290,12 @@ describe('Agent profile (ADR-0102)', () => {
 
     it('accepts every documented value and clears the optional ones with null', () => {
       const agent = registered();
-      expectOk(agent.updatePreferences({ theme: 'light', locale: 'en', timeZone: 'Europe/Madrid', inboxDensity: 'compact', inboxLayout: 'kanban', initialView: 'unassigned' }, ctx));
-      expect(agent.toSnapshot().preferences).toMatchObject({ theme: 'light', locale: 'en', timeZone: 'Europe/Madrid', inboxDensity: 'compact', inboxLayout: 'kanban', initialView: 'unassigned' });
+      expectOk(agent.updatePreferences({ theme: 'light', locale: 'en', timeZone: 'Europe/Madrid', inboxDensity: 'compact', inboxLayout: 'kanban', initialView: 'unassigned', slaTimeFormat: 'dateTime' }, ctx));
+      expect(agent.toSnapshot().preferences).toMatchObject({ theme: 'light', locale: 'en', timeZone: 'Europe/Madrid', inboxDensity: 'compact', inboxLayout: 'kanban', initialView: 'unassigned', slaTimeFormat: 'dateTime' });
+      for (const format of ['auto', 'both', 'relative'] as const) {
+        expectOk(agent.updatePreferences({ slaTimeFormat: format }, ctx));
+        expect(agent.toSnapshot().preferences.slaTimeFormat).toBe(format);
+      }
       expectOk(agent.updatePreferences({ locale: null, timeZone: null, initialView: null }, ctx));
       expect(agent.toSnapshot().preferences).toMatchObject({ locale: null, timeZone: null, initialView: null });
     });
@@ -346,6 +351,7 @@ describe('Agent profile (ADR-0102)', () => {
       ['a time zone that is not a text', { timeZone: 42 }, 'timeZone', 'UNKNOWN_VALUE'],
       ['an unknown density', { inboxDensity: 'cozy' }, 'inboxDensity', 'UNKNOWN_VALUE'],
       ['an unknown layout', { inboxLayout: 'calendar' }, 'inboxLayout', 'UNKNOWN_VALUE'],
+      ['an unknown SLA time format', { slaTimeFormat: 'sundial' }, 'slaTimeFormat', 'UNKNOWN_VALUE'],
       ['a malformed view id', { initialView: 'a view with spaces' }, 'initialView', 'UNKNOWN_VALUE'],
       ['an unknown preference', { fontSize: 'large' }, 'preferences', 'UNKNOWN_PREFERENCE'],
       ['notifications that are not a map', { notifications: 'off' }, 'notifications', 'UNKNOWN_VALUE'],
@@ -357,7 +363,7 @@ describe('Agent profile (ADR-0102)', () => {
       const agent = registered();
       const error = expectErr(agent.updatePreferences({ theme: 'dark', ...patch }, ctx), InvalidAgentPreferencesError);
       expect(error.problemField).toEqual({ field, reason });
-      expect(error.message).not.toMatch(/sepia|fr|Mars|cozy|calendar|spaces|fontSize|NEWSLETTER|PIGEON/);
+      expect(error.message).not.toMatch(/sepia|fr|Mars|cozy|calendar|sundial|spaces|fontSize|NEWSLETTER|PIGEON/);
       expect(agent.toSnapshot().preferences).toEqual(DEFAULT_AGENT_PREFERENCES);
       expect(events(agent)).toEqual([]);
     });

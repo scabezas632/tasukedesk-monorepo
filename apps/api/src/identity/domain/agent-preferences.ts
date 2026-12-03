@@ -20,6 +20,10 @@ export type InboxDensity = (typeof InboxDensity)[keyof typeof InboxDensity];
 export const InboxLayout = { TABLE: 'table', KANBAN: 'kanban' } as const;
 export type InboxLayout = (typeof InboxLayout)[keyof typeof InboxLayout];
 
+/** ADR-0139 §1: how the SLA badge writes the due moment: the time left (today's), the date and time, the time left under 24 h and the date beyond, or both. */
+export const SlaTimeFormat = { RELATIVE: 'relative', DATE_TIME: 'dateTime', AUTO: 'auto', BOTH: 'both' } as const;
+export type SlaTimeFormat = (typeof SlaTimeFormat)[keyof typeof SlaTimeFormat];
+
 /** §6.2: the channels a notice may reach the agent through. */
 export const NotificationChannel = { PANEL: 'PANEL', EMAIL: 'EMAIL', SLACK: 'SLACK' } as const;
 export type NotificationChannel = (typeof NotificationChannel)[keyof typeof NotificationChannel];
@@ -74,10 +78,12 @@ export interface AgentPreferences {
   readonly inboxLayout: InboxLayout;
   /** The id of an inbox view. `null`: the default inbox. A view that no longer exists or is not visible falls back to the default without an error (§5.2). */
   readonly initialView: string | null;
+  /** ADR-0139: display only, the API computes every due moment the same way. */
+  readonly slaTimeFormat: SlaTimeFormat;
   readonly notifications: NotificationPreferences;
 }
 
-export const PREFERENCE_KEYS = ['theme', 'locale', 'timeZone', 'inboxDensity', 'inboxLayout', 'initialView', 'notifications'] as const;
+export const PREFERENCE_KEYS = ['theme', 'locale', 'timeZone', 'inboxDensity', 'inboxLayout', 'initialView', 'slaTimeFormat', 'notifications'] as const;
 export type PreferenceKey = (typeof PREFERENCE_KEYS)[number];
 
 export const DEFAULT_AGENT_PREFERENCES: AgentPreferences = Object.freeze({
@@ -87,6 +93,7 @@ export const DEFAULT_AGENT_PREFERENCES: AgentPreferences = Object.freeze({
   inboxDensity: InboxDensity.COMFORTABLE,
   inboxLayout: InboxLayout.TABLE,
   initialView: null,
+  slaTimeFormat: SlaTimeFormat.RELATIVE,
   notifications: Object.freeze({}),
 });
 
@@ -142,6 +149,8 @@ function mergeValue(current: AgentPreferences, key: PreferenceKey, value: unknow
       return isOneOf(InboxLayout, value) ? Ok({ ...current, inboxLayout: value }) : invalid(key);
     case 'initialView':
       return value === null || (typeof value === 'string' && VIEW_ID.test(value)) ? Ok({ ...current, initialView: value }) : invalid(key);
+    case 'slaTimeFormat':
+      return isOneOf(SlaTimeFormat, value) ? Ok({ ...current, slaTimeFormat: value }) : invalid(key);
     case 'notifications': {
       const notifications = mergeNotifications(current.notifications, value);
       return notifications.isErr() ? notifications : Ok({ ...current, notifications: notifications.unwrap() });

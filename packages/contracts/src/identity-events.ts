@@ -32,7 +32,7 @@ const avatarVersion = z.int().min(1);
 /** ADR-0102 §2.10: why an administrator removed another agent's image. A closed set: the audit never holds text typed by a person. */
 const avatarRemovalReason = z.enum(['INAPPROPRIATE', 'IMPERSONATION', 'OTHER']);
 /** ADR-0102 §5: the preference keys an update changed (never their values). */
-const preferenceKey = z.enum(['theme', 'locale', 'timeZone', 'inboxDensity', 'inboxLayout', 'initialView', 'notifications']);
+const preferenceKey = z.enum(['theme', 'locale', 'timeZone', 'inboxDensity', 'inboxLayout', 'initialView', 'slaTimeFormat', 'notifications']);
 
 /**
  * Payload contract of the identity events (outbox, ADR-0021). Strict on purpose: a key that is not listed

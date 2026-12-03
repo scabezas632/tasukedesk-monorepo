@@ -11,7 +11,7 @@ export type InvalidAgentPreferencesReason =
   | 'UNSILENCEABLE_NOTIFICATION';
 
 /** The preference keys as the API names them, plus `preferences` for a key that is not one of them (its name is the caller's text, so it is never repeated). */
-export type InvalidAgentPreferencesField = 'preferences' | 'theme' | 'locale' | 'timeZone' | 'inboxDensity' | 'inboxLayout' | 'initialView' | 'notifications';
+export type InvalidAgentPreferencesField = 'preferences' | 'theme' | 'locale' | 'timeZone' | 'inboxDensity' | 'inboxLayout' | 'initialView' | 'slaTimeFormat' | 'notifications';
 
 /** ADR-0102 §5.5: each preference is validated on its own and an unknown value is refused, never dropped in silence. */
 export class InvalidAgentPreferencesError extends DomainError {
