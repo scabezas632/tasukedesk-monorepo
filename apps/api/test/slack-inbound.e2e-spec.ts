@@ -152,6 +152,8 @@ describe('working a ticket from Slack (SP-19)', () => {
   });
 
   it('keeps what an agent writes in the thread as an internal note, once, and does not mirror it back into the thread', async () => {
+    const inThread = (): typeof slack.posts => slack.posts.filter((post) => post.threadTs === parentTs);
+    const before = inThread(); // the ticket's description (ADR-0138) is already there
     const written = message(ADA, 'Revisé el cobro <https://billing.example/1|aquí>', { eventId: 'Ev-once' });
     await envelope('events_api', written);
     await envelope('events_api', written); // Slack's retry: a new envelope, the same event
@@ -159,7 +161,7 @@ describe('working a ticket from Slack (SP-19)', () => {
 
     const stored = await notes();
     expect(stored.map((note) => (note['pii'] as { body: string }).body)).toEqual(['Revisé el cobro aquí (https://billing.example/1)']);
-    expect(slack.posts.filter((post) => post.threadTs === parentTs)).toEqual([]);
+    expect(inThread()).toEqual(before);
     expect(acks).toHaveLength(2);
   });
 
