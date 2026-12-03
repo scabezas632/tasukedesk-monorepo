@@ -14,7 +14,7 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.20.0 — 2026-12-03
 
-Publicada desde la etiqueta `v0.20.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
+Publicada desde la etiqueta `v0.20.0` (commit `e7005484`). Las referencias de las imágenes y del chart están en «Artefactos», al final de
 esta sección.
 
 Un producto puede dejar de medir el tiempo para tomar en equipos derivados concretos. Sin variables nuevas, sin cambios
@@ -72,6 +72,15 @@ chart y sin migraciones.
 - Al apagar o encender un equipo, la insignia y los avisos lo respetan de inmediato; el orden de la cola de sus
   derivaciones pendientes cambia cuando las recorre la tarea en segundo plano o cuando se toca cada derivación.
 - Siguen las [limitaciones de 0.19.0](#limitaciones-conocidas-0190).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.20.0` (`sha256:d2203aa5aeeb88de565bf9301fede41f30607ab09f8bb32de97e0a805c55d523`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.20.0` (`sha256:e5c2e69d965f890744878dbc43483320393384c242bbeaab27ec29f9cc98d37e`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.20.0` (`sha256:0a62139175ffe4dbd99b075b7eb9137b0cb91f4880dc52e545c85c9d047fd460`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.20.0` |
 
 ## 0.19.0 — 2026-12-02
 
