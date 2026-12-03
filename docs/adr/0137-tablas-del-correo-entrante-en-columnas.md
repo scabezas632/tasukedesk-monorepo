@@ -1,7 +1,7 @@
 # ADR-0137: Tablas del correo entrante en columnas
 
 - Estado: Aceptada (2026-12-03)
-- Implementación: Pendiente (aceptada el 2026-12-03, en implementación)
+- Implementación: Completa
 - Decidida por: el dueño del producto, que el 2026-12-03 pidió dejarla escrita después de ver en el ticket MA-6592 una
   tabla del cliente con una celda por línea, resolvió una por una las cuatro preguntas (ver «Decisiones ya tomadas») y
   la aceptó ese mismo día.
@@ -60,6 +60,8 @@ El dueño del producto las resolvió el 2026-12-03, una por una:
 4. (2026-12-03) En Slack la tabla va **igual que el resto del mensaje, citada tal cual** (§7), sin bloque de código: no
    se toca el armado de los mensajes de Slack, y la tabla alineada se ve en el panel. Con
    [ADR-0138](0138-descripcion-del-ticket-en-el-hilo-de-slack.md) esto alcanza también a la descripción.
+5. (2026-12-03) El panel de triage **también dibuja la tabla en columnas** (§6). Su vista no lleva las otras marcas
+   del cuerpo (enlaces con su texto, firma y cita plegadas), pero sí las de las tablas.
 
 ## Decisión
 
@@ -101,7 +103,8 @@ no cae dentro del texto, o que cruza el comienzo de la firma o de la cita, se de
 
 Dentro de una marca, el panel usa letra de ancho fijo y `white-space: pre`, sin cortar líneas, con scroll horizontal
 dentro del mensaje si la tabla es más ancha que la columna. Lo que está fuera de la marca se ve como hoy. El bloque
-tiene un nombre accesible con su propia clave i18n (por ejemplo, «Tabla del correo»).
+tiene un nombre accesible con su propia clave i18n (por ejemplo, «Tabla del correo»). Lo mismo en el panel de triage,
+que recibe las marcas de las tablas de cada mensaje («Decisiones ya tomadas», 5).
 
 ### 7. Los demás destinos reciben el mismo texto
 
