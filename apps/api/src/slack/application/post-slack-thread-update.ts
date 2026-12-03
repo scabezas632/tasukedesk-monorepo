@@ -192,8 +192,14 @@ export class PostSlackThreadUpdate {
     if (await this.deps.echoes.cameFrom(update.noteId, binding.channelId)) return DONE;
     const note = await this.deps.tickets.escalationNoteOf(update.escalationId, update.noteId);
     if (note === undefined || !note.ticketIds.includes(ticket.id)) return DONE;
-    const opened = await this.openThread(ticket, binding, claimant);
+    const productThread = update.teamId === null;
+    const opened = await this.openThread(ticket, binding, claimant, { description: productThread });
     if (!opened.ok) return opened.outcome;
+    // ADR-0138: a product thread that a note opens starts with the ticket's description too, before the note; a team thread never gets it.
+    if (productThread) {
+      const described = await this.postDescription(ticket, binding.channelId, opened.value, claimant);
+      if (described !== undefined) return described;
+    }
     return this.post(ticket.id, binding.channelId, opened.value.ts, this.deps.composer.reply({ kind: 'ESCALATION_NOTE', authorName: note.authorName, body: note.body }), claimant);
   }
 

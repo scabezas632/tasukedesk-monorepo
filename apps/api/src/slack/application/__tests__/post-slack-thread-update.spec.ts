@@ -1184,6 +1184,14 @@ describe('posting a ticket update to its Slack thread', () => {
       expect(composer.replies).toEqual([mirrorOf(descriptionOf()), { kind: 'ASSIGNED', assigneeName: 'Ada Lovelace' }]);
     });
 
+    it('starts the product thread a note of the escalation opens late: parent, description, then the note', async () => {
+      expect(await run({ kind: 'ESCALATION_NOTE', ticketId: TICKET, escalationId: ESCALATION, noteId: NOTE, teamId: null })).toEqual({ kind: 'DONE' });
+
+      expect(where()).toEqual([['C0PRODUCT', null], ['C0PRODUCT', PARENT_TS], ['C0PRODUCT', PARENT_TS]]);
+      expect(sent(poster).map((posted) => posted.text)).toEqual(['parent:AAA-7', 'reply:CUSTOMER_MESSAGE', 'reply:ESCALATION_NOTE']);
+      expect(composer.replies).toEqual([mirrorOf(descriptionOf()), { kind: 'ESCALATION_NOTE', authorName: 'Grace Hopper', body: 'CANARY-NOTE: checked the logs' }]);
+    });
+
     it('goes before the mirror of a customer message that opens the thread late', async () => {
       digests.messages.set(MESSAGE, { ticketId: TICKET, visibility: 'PUBLIC', author: 'CUSTOMER', authorName: 'Jane Customer', body: 'CANARY-LATER', attachments: 0 });
 
