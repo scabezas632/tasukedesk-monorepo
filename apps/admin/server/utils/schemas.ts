@@ -147,6 +147,8 @@ export const slaBody = z
     pauseOnHold: z.boolean(),
     /** ADR-0135 §1: optional, the API reads an omitted switch as on. */
     measureFirstResponse: z.boolean().optional(),
+    /** ADR-0136 §5: optional, the API reads an omitted list as empty; it checks that each is an escalated team of the product. */
+    unmeasuredTakeTeamIds: z.array(z.uuid()).max(200).optional(),
     calendar: z
       .object({
         timeZone: z.string().min(1).max(64),

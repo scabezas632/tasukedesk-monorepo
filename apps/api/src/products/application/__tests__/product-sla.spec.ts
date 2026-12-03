@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryTeamReader } from '../../../../test/in-memory/in-memory-team.reader.js';
+import { InMemoryTeamRepository } from '../../../../test/in-memory/in-memory-team.repository.js';
 import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -9,6 +11,7 @@ import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js'
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { InvalidSlaSettingsError, ProductAdministrationNotAllowedError, ProductNotFoundError } from '../../domain/product.errors.js';
 import { Product } from '../../domain/product.js';
+import { Team } from '../../domain/team.js';
 import type { ProductSlaSettings } from '../../domain/product-sla.js';
 import { GetProductSla, UpdateProductSla } from '../product-sla.js';
 import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
@@ -29,6 +32,7 @@ const member = (productId: string, role: ProductRole | null, tenantAdmin = false
 
 describe('the SLA of a product (ADR-0058): UpdateProductSla and GetProductSla', () => {
   let products: InMemoryProductRepository;
+  let teams: InMemoryTeamRepository;
   let update: UpdateProductSla;
   let get: GetProductSla;
   let productId: string;
@@ -37,8 +41,9 @@ describe('the SLA of a product (ADR-0058): UpdateProductSla and GetProductSla', 
 
   beforeEach(async () => {
     products = new InMemoryProductRepository();
-    update = new UpdateProductSla(products, new ProductConfigurationPolicy(), new InMemoryUnitOfWork(), contexts);
-    get = new GetProductSla(products, new ProductReadPolicy());
+    teams = new InMemoryTeamRepository();
+    update = new UpdateProductSla(products, new InMemoryTeamReader(teams), new ProductConfigurationPolicy(), new InMemoryUnitOfWork(), contexts);
+    get = new GetProductSla(products, new InMemoryTeamReader(teams), new ProductReadPolicy());
     const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } })));
     expectOk(await products.save(product));
     productId = product.id;
@@ -59,6 +64,71 @@ describe('the SLA of a product (ADR-0058): UpdateProductSla and GetProductSla', 
     const read = expectOk(await get.execute({ actor: member(productId, 'AGENT'), productId }));
     expect(read).toEqual({ ...seeded, measureFirstResponse: false });
     expect(products.outbox.map((e) => [e.type, e.payload])).toEqual([['products.sla-configured', { productId }]]);
+  });
+
+  describe('the teams without a take clock (ADR-0136 §1, §5)', () => {
+    const admin = (): ActorRef => member(productId, 'PRODUCT_ADMIN');
+    const seedTeam = async (level: number, ofProduct = productId): Promise<string> => {
+      const team = expectOk(Team.create({ productId: ofProduct, name: `Level ${level}`, level }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } })));
+      expectOk(await teams.save(team));
+      return team.id;
+    };
+
+    it('is empty by default and reads a PUT without it as empty (ADR-0136 §5)', async () => {
+      expect(expectOk(await get.execute({ actor: member(productId, 'AGENT'), productId })).unmeasuredTakeTeamIds).toEqual([]);
+      const level2 = await seedTeam(2);
+      expectOk(await update.execute({ actor: admin(), productId, settings: { ...seeded, unmeasuredTakeTeamIds: [level2] } }));
+      const without = Object.fromEntries(Object.entries(seeded).filter(([key]) => key !== 'unmeasuredTakeTeamIds')) as unknown as ProductSlaSettings;
+      expectOk(await update.execute({ actor: admin(), productId, settings: without }));
+      expect(expectOk(await get.execute({ actor: admin(), productId })).unmeasuredTakeTeamIds).toEqual([]);
+    });
+
+    it('turns the take off for an escalated team and back on, recording the change with the id only', async () => {
+      const level2 = await seedTeam(2);
+      const level3 = await seedTeam(3);
+      expectOk(await update.execute({ actor: admin(), productId, settings: { ...seeded, unmeasuredTakeTeamIds: [level3.toUpperCase(), level2] } }));
+      expect(expectOk(await get.execute({ actor: member(productId, 'AGENT'), productId })).unmeasuredTakeTeamIds).toEqual([level2, level3].sort());
+      expect(products.outbox.map((e) => [e.type, e.payload])).toEqual([['products.sla-configured', { productId }]]); // the list alone emits the event that schedules the walk
+      products.outbox.length = 0;
+      expectOk(await update.execute({ actor: admin(), productId, settings: { ...seeded, unmeasuredTakeTeamIds: [level2] } }));
+      expect(expectOk(await get.execute({ actor: admin(), productId })).unmeasuredTakeTeamIds).toEqual([level2]);
+      expect(products.outbox.map((e) => e.type)).toEqual(['products.sla-configured']);
+      products.outbox.length = 0;
+      expectOk(await update.execute({ actor: admin(), productId, settings: { ...seeded, unmeasuredTakeTeamIds: [level2] } }));
+      expect(products.outbox).toEqual([]); // the same list is no change
+    });
+
+    it('refuses the help desk and a team of another product, as INVALID_SLA_SETTINGS, writing nothing', async () => {
+      const level2 = await seedTeam(2);
+      for (const id of [await seedTeam(1), await seedTeam(2, OTHER_PRODUCT)]) {
+        const refused = expectErr(await update.execute({ actor: admin(), productId, settings: { ...seeded, unmeasuredTakeTeamIds: [level2, id] } }), InvalidSlaSettingsError);
+        expect([refused.field, refused.reason]).toEqual(['unmeasuredTakeTeamIds', 'INVALID_TEAM']);
+      }
+      expect(products.outbox).toEqual([]);
+      expect(expectOk(await get.execute({ actor: admin(), productId })).unmeasuredTakeTeamIds).toEqual([]);
+    });
+
+    it('drops an id that is no team on save, and does not show a team that stopped being escalated (ADR-0136 §5)', async () => {
+      const level2 = await seedTeam(2);
+      expectOk(await update.execute({ actor: admin(), productId, settings: { ...seeded, unmeasuredTakeTeamIds: [level2, GHOST] } }));
+      expect((await products.findById(productId)).unwrap().sla.unmeasuredTakeTeamIds).toEqual([level2]);
+      // The team becomes the help desk: the stored id has no effect, is not read, and goes out with the next save.
+      const team = (await teams.findById(level2)).unwrap();
+      expectOk(team.changeLevel(1, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } })));
+      expectOk(await teams.save(team));
+      expect(expectOk(await get.execute({ actor: admin(), productId })).unmeasuredTakeTeamIds).toEqual([]);
+      expect((await products.findById(productId)).unwrap().sla.unmeasuredTakeTeamIds).toEqual([level2]);
+      products.outbox.length = 0;
+      expectOk(await update.execute({ actor: admin(), productId, settings: { ...seeded, unmeasuredTakeTeamIds: [] } }));
+      expect((await products.findById(productId)).unwrap().sla.unmeasuredTakeTeamIds).toEqual([]);
+      expect(products.outbox.map((e) => e.type)).toEqual(['products.sla-configured']);
+    });
+
+    it('is changed only by the PRODUCT_ADMIN (ADR-0136 §1)', async () => {
+      const level2 = await seedTeam(2);
+      expectErr(await update.execute({ actor: member(productId, 'SUPERVISOR'), productId, settings: { ...seeded, unmeasuredTakeTeamIds: [level2] } }), ProductAdministrationNotAllowedError);
+      expect(products.outbox).toEqual([]);
+    });
   });
 
   it('refuses the switch to anyone but the PRODUCT_ADMIN, changing nothing (ADR-0135 §1)', async () => {

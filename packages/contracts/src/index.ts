@@ -269,7 +269,7 @@ export type {
   SatisfactionSurveyMetrics,
   SatisfactionSurveyMetricsQuery,
 } from './satisfaction-survey-metrics.js';
-export { productSlaSchema, updateProductSlaRequestSchema, MAX_SLA_TARGET_MINUTES, MAX_SLA_LEVEL_ROWS, MAX_SLA_INTERVALS_PER_DAY, MAX_SLA_HOLIDAYS } from './product-sla.js';
+export { productSlaSchema, updateProductSlaRequestSchema, MAX_SLA_TARGET_MINUTES, MAX_SLA_LEVEL_ROWS, MAX_SLA_INTERVALS_PER_DAY, MAX_SLA_HOLIDAYS, MAX_SLA_UNMEASURED_TAKE_TEAMS } from './product-sla.js';
 export type { ProductSla, UpdateProductSlaRequest } from './product-sla.js';
 export {
   MAX_SLA_POLICY_NAME,

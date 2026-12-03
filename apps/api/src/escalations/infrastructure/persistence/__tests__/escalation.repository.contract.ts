@@ -107,6 +107,18 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
       expect(reloadedSuspended.legs[0]?.sla).toMatchObject({ takeSuspended: true, take: { state: 'RUNNING' } });
     });
 
+    it('persists the resume of a suspended take: it reads back running and not suspended after another save (ADR-0136 §3)', async () => {
+      const escalation = anEscalation();
+      escalation.startLevelSla({ policyId: null, priority: 'HIGH', targets: { takeMinutes: 120, resolveMinutes: 540 }, calendar: EVERY_MINUTE }, ctxOf(HELPER));
+      expect(escalation.followTakeSwitch(false)).toBe(true);
+      const suspended = await saved(escalation);
+      expect(suspended.toSnapshot().legs[0]?.sla).toMatchObject({ takeSuspended: true, take: { state: 'RUNNING' } });
+      expect(suspended.followTakeSwitch(true)).toBe(true);
+      const resumed = await saved(suspended);
+      expect(resumed.toSnapshot().legs[0]?.sla).toMatchObject({ takeSuspended: false, take: { state: 'RUNNING' } });
+      expect(resumed.followTakeSwitch(true)).toBe(false); // nothing left to resume
+    });
+
     it('finds by its time to resolve a leg whose take is missing or suspended, and by its take while that one runs, suspended or not (ADR-0136 §3)', async () => {
       const calendar = EVERY_MINUTE;
       const legTerms = { policyId: null, priority: 'NORMAL' as const, targets: { takeMinutes: 240, resolveMinutes: 1080 }, calendar };
@@ -568,6 +580,69 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
       expect(await world.repository.findIdsWithLevelSlaSwitchPending('not-an-id', false, 10)).toEqual([]);
       expect(await world.repository.findIdsWithLevelSlaSwitchPending(PRODUCT, false, 10, 'not-an-id')).toEqual([]);
       expect(await inTenant(OTHER_TENANT_ID, () => world.repository.findIdsWithLevelSlaSwitchPending(PRODUCT, false, 10))).toEqual([]);
+    });
+
+    // ADR-0136 §3: only the CURRENT leg counts, and only a take nobody met, that is not stopped, whose suspension does not follow the switch of its team.
+    it('finds the open escalations whose current leg does not follow the take switch of its team yet, paged, only for the product (ADR-0136 §3)', async () => {
+      const terms = { policyId: null, priority: 'NORMAL' as const, targets: { takeMinutes: 240, resolveMinutes: 1080 }, calendar: EVERY_MINUTE };
+      let counter = 0;
+      const nextTicket = (): string => `00000000-0000-7000-8000-${String((counter += 1)).padStart(12, '0')}`;
+      const withClocks = (act: (escalation: Escalation) => void = () => undefined, measureTake = true): Escalation => {
+        const escalation = anEscalation(nextTicket());
+        escalation.startLevelSla({ ...terms, measureTake }, ctxOf(HELPER));
+        act(escalation);
+        return escalation;
+      };
+      const suspend = (escalation: Escalation): void => {
+        expect(escalation.followTakeSwitch(false)).toBe(true);
+        escalation.keepLevelSla(EVERY_MINUTE, ctxOf(SPECIALIST));
+      };
+      const pendingTech = withClocks();
+      const suspendedTech = withClocks(suspend);
+      const taken = withClocks((escalation) => {
+        expectOk(escalation.take(ctxOf(SPECIALIST)));
+        escalation.keepLevelSla(EVERY_MINUTE, ctxOf(SPECIALIST));
+      });
+      const closed = withClocks((escalation) => expectOk(escalation.returnToHelpDesk('Not ours', ctxOf(SPECIALIST))));
+      const withoutTake = withClocks(() => undefined, false);
+      const noClocks = anEscalation(nextTicket());
+      const atDev = withClocks((escalation) => {
+        expectOk(escalation.redirect(DEV, 'Needs code', ctxOf(SPECIALIST)));
+        escalation.keepLevelSla(EVERY_MINUTE, ctxOf(SPECIALIST));
+        escalation.startLevelSla(terms, ctxOf(SPECIALIST));
+      });
+      // The old leg keeps a suspended take, the current one at DEV runs it: only the current leg counts.
+      const redirected = withClocks((escalation) => {
+        suspend(escalation);
+        expectOk(escalation.redirect(DEV, 'Needs code', ctxOf(SPECIALIST)));
+        escalation.keepLevelSla(EVERY_MINUTE, ctxOf(SPECIALIST));
+        escalation.startLevelSla(terms, ctxOf(SPECIALIST));
+      });
+      const all = [pendingTech, suspendedTech, taken, closed, withoutTake, noClocks, atDev, redirected];
+      const ids = new Set(all.map((escalation) => escalation.id));
+      expect(ids.size).toBe(all.length);
+      for (const escalation of all) await saved(escalation);
+      const pending = (off: readonly string[], limit = 10, after?: string, product = PRODUCT) => world.repository.findIdsWithTakeSwitchPending(product, off, limit, after);
+
+      expect(await pending([TECH.id])).toEqual([pendingTech.id]); // to suspend: the take of the team's pending leg; not the taken, closed, missing or other-team ones
+      expect(await pending([])).toEqual([suspendedTech.id]); // to resume: the suspended one, not the stale suspension of the old leg of `redirected`
+      expect(await pending([TECH.id.toUpperCase()])).toEqual([pendingTech.id]);
+      expect(await pending([DEV.id])).toEqual([suspendedTech.id, atDev.id, redirected.id].sort()); // DEV legs to suspend, and the suspended leg of TECH, which measures it again
+      expect(await pending([DEV.id, TECH.id])).toEqual([pendingTech.id, atDev.id, redirected.id].sort());
+      const three = [pendingTech.id, atDev.id, redirected.id].sort();
+      expect(await pending([DEV.id, TECH.id], 1)).toEqual([three[0]]);
+      expect(await pending([DEV.id, TECH.id], 10, three[0])).toEqual([three[1], three[2]]);
+      expect(await pending([TECH.id], 10, undefined, '00000000-0000-7000-8000-0000000000ab')).toEqual([]);
+      expect(await pending([TECH.id], 10, undefined, 'not-an-id')).toEqual([]);
+      expect(await pending([TECH.id], 10, 'not-an-id')).toEqual([]);
+      expect(await inTenant(OTHER_TENANT_ID, () => pending([TECH.id]))).toEqual([]);
+
+      // Idempotent: once the escalation follows the switch, the store no longer answers it.
+      const followed = (await world.repository.findById(pendingTech.id)).unwrap();
+      expect(followed.followTakeSwitch(false)).toBe(true);
+      expectOk(await world.repository.save(followed));
+      expect(await pending([TECH.id])).toEqual([]);
+      expect(await pending([])).toEqual([pendingTech.id, suspendedTech.id].sort());
     });
   });
 }

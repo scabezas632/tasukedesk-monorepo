@@ -19,6 +19,7 @@ const SLA: PolicySla = {
   enabledAt: new Date('2026-01-01T00:00:00.000Z'),
   pauseOnHold: false,
   measureFirstResponse: true,
+  unmeasuredTakeTeamIds: [],
   calendar,
   calendarHistory: [{ calendar, until: new Date('2026-02-01T00:00:00.000Z') }],
   customerTargets: { URGENT: { firstResponseMinutes: 1, resolutionMinutes: 2 }, HIGH: { firstResponseMinutes: 1, resolutionMinutes: 2 }, NORMAL: { firstResponseMinutes: 1, resolutionMinutes: 2 }, LOW: { firstResponseMinutes: 1, resolutionMinutes: 2 } },
@@ -41,6 +42,15 @@ describe('ProductLevelSlaTermsDirectory (ADR-0058 §6, ADR-0060)', () => {
     expect(terms.targetsFor(2, 'HIGH')).toEqual({ takeMinutes: 11, resolveMinutes: 101 });
     expect(terms.targetsFor(3, 'LOW')).toEqual({ takeMinutes: 53, resolveMinutes: 103 });
     expect(terms.targetsFor(1, 'URGENT')).toBeUndefined();
+  });
+
+  it('measures the take at every team unless the product turned it off for it (ADR-0136 §1), whatever the spelling of the id', async () => {
+    const off = '00000000-0000-7000-8000-0000000000b2';
+    const on = '00000000-0000-7000-8000-0000000000b3';
+    const none = (await new ProductLevelSlaTermsDirectory(reader(SLA)).termsOf(PRODUCT, null)).unwrap();
+    expect([none.measuresTakeAt(off), none.measuresTakeAt(on)]).toEqual([true, true]); // on by default
+    const terms = (await new ProductLevelSlaTermsDirectory(reader({ ...SLA, unmeasuredTakeTeamIds: [off] })).termsOf(PRODUCT, null)).unwrap();
+    expect([terms.measuresTakeAt(off), terms.measuresTakeAt(off.toUpperCase()), terms.measuresTakeAt(on)]).toEqual([false, false, true]);
   });
 
   it('names the live policies of the product (ADR-0060 §8.6)', async () => {

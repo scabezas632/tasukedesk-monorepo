@@ -34,6 +34,8 @@ export const clockCalendarOf = (terms: LevelSlaTerms): ClockCalendar => calendar
  *   §1, as a ticket created before the activation gets no clock: `openedAt >= enabledAt`), with the policy of the ticket's company then (ADR-0060 §4). A
  *   redirect starts new clocks with the targets in force at the redirect (ADR-0059 §2), for the level of the new team, the priority and the policy of the
  *   company of the ticket that governs now (ADR-0066 §3).
+ * - ADR-0136: a leg starts without the time to take when its team does not measure it, and the take of the current leg follows the switch of its team on
+ *   every touch (`followTakeSwitch`), its notices with it.
  * - ADR-0058 §8: the clocks follow the product's SLA switch (`followLevelSlaSwitch`): while it is off they keep counting but give the queues no due key.
  * A product whose SLA cannot be read leaves the clocks as they are (the change of the escalation goes on); the next change brings them in line.
  */
@@ -50,7 +52,10 @@ export class EscalationSlaKeeper {
     const before = markOf(escalation);
     if (escalation.hasLevelSla) escalation.keepLevelSla(clockCalendarOf(terms), ctx);
     const targets = priority === undefined ? undefined : terms.targetsFor(escalation.level, priority);
-    if (priority !== undefined && targets !== undefined) escalation.startLevelSla({ policyId: terms.policyId, priority, targets, calendar: clockCalendarOf(terms) }, ctx);
+    // ADR-0136 §2: a leg starts at a team that does not measure the take with the time to resolve alone, and never gets the take later.
+    if (priority !== undefined && targets !== undefined) escalation.startLevelSla({ policyId: terms.policyId, priority, targets, calendar: clockCalendarOf(terms), measureTake: terms.measuresTakeAt(escalation.teamId) }, ctx);
+    // ADR-0136 §3: the take of a leg nobody took follows the switch of its team, whatever touched it; the clocks are kept again with the change.
+    if (escalation.followTakeSwitch(terms.measuresTakeAt(escalation.teamId))) escalation.keepLevelSla(clockCalendarOf(terms), ctx);
     escalation.followLevelSlaSwitch(terms.enabled);
     await this.deps.notices.follow(escalation, before, clockCalendarOf(terms));
   }
@@ -107,6 +112,18 @@ export class EscalationSlaKeeper {
       this.unavailable(escalation);
     }
     await this.follow(escalation, ctx);
+  }
+
+  /**
+   * ADR-0136 §3: the background walk found the take of the current leg not following the switch of its team (`terms`, the product's): it is suspended or resumed,
+   * the clocks kept again and the notices moved with it. `false` when nothing changed (idempotent: a leg that follows already is not answered by the store again).
+   */
+  async followTake(escalation: Escalation, terms: LevelSlaTerms, ctx: DomainContext): Promise<boolean> {
+    const before = markOf(escalation);
+    if (!escalation.followTakeSwitch(terms.measuresTakeAt(escalation.teamId))) return false;
+    escalation.keepLevelSla(clockCalendarOf(terms), ctx);
+    await this.deps.notices.follow(escalation, before, clockCalendarOf(terms));
+    return true;
   }
 
   /** ADR-0059 §3: the product's calendar changed: the running clocks of the current leg count the time still to run with `terms`. `false` when none did. */

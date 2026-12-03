@@ -163,6 +163,21 @@ describe('MongoProductRepository', () => {
     expect((await repository.findById(product.id)).unwrap().sla.measureFirstResponse).toBe(false);
   });
 
+  it('reads a product document stored before ADR-0136, without the teams without a take clock, as having none, and stores them once changed, without a migration', async () => {
+    await reset();
+    const product = aProduct('IBU');
+    expectOk(await repository.save(product));
+    await products.collection.updateOne({}, { $unset: { 'sla.unmeasuredTakeTeamIds': '' } });
+    expect(Object.keys((await products.collection.findOne({}))?.['sla'] ?? {})).not.toContain('unmeasuredTakeTeamIds');
+    const reloaded = (await repository.findById(product.id)).unwrap();
+    expect(reloaded.sla.unmeasuredTakeTeamIds).toEqual([]);
+    const team = '00000000-0000-7000-8000-0000000000b2';
+    expectOk(reloaded.configureSla({ ...reloaded.sla, unmeasuredTakeTeamIds: [team] }, system()));
+    expectOk(await repository.save(reloaded));
+    expect((await products.collection.findOne({}))?.['sla']?.['unmeasuredTakeTeamIds']).toEqual([team]);
+    expect((await repository.findById(product.id)).unwrap().sla.unmeasuredTakeTeamIds).toEqual([team]);
+  });
+
   it('reads a product document stored before ADR-0107, without a widget appearance, as inheriting everything, without a migration', async () => {
     await reset();
     const product = aProduct('IBU');

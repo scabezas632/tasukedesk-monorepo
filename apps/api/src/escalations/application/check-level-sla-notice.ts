@@ -57,6 +57,8 @@ export class CheckLevelSlaNotice {
     // The product of an escalation exists: a directory that cannot read it is a fault, and the task is retried.
     if (terms.isNone()) throw new Error(`The SLA of the product of the escalation ${escalation.id} cannot be read`);
     if (!terms.unwrap().enabled) return STALE;
+    // ADR-0136 §3: the live switch of the team rules before the background task has suspended the clock: a take notice of a team that does not measure it is not sent.
+    if (notice.clock === 'TAKE' && !terms.unwrap().measuresTakeAt(escalation.teamId)) return STALE;
     const calendar = clockCalendarOf(terms.unwrap());
     const now = this.deps.clock.now();
     const instant = noticeInstantOf(sla, notice.clock, notice.kind, calendar);

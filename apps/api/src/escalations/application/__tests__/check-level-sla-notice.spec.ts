@@ -70,6 +70,20 @@ describe('CheckLevelSlaNotice', () => {
     expect(await check.execute(notice(id, { kind: 'BREACHED' }))).toEqual({ kind: 'NOTIFY', productId: PRODUCT, ticketIds: [TICKET], takerId: null, teamId: TECH.id, level: 2, round: 0 });
   });
 
+  // ADR-0136 §3, §4: a take notice already scheduled is not sent once the team does not measure it, even before the background task suspended the clock.
+  it('tells nobody of a take notice while the live switch of the team is off, and still tells of the time to resolve', async () => {
+    const id = await anEscalation();
+    advanceTo(30);
+    terms.configure(PRODUCT, levelSlaOn({ unmeasuredTakeTeamIds: [TECH.id] }));
+    expect(await check.execute(notice(id))).toEqual({ kind: 'STALE' });
+    expect(await check.execute(notice(id, { kind: 'BREACHED' }))).toEqual({ kind: 'STALE' });
+    advanceTo(240);
+    expect(await check.execute(notice(id, { clock: 'RESOLVE', kind: 'BREACHED' }))).toMatchObject({ kind: 'NOTIFY', teamId: TECH.id });
+    terms.configure(PRODUCT, levelSlaOn({ unmeasuredTakeTeamIds: [BILLING.id] })); // another team off: this one measures it
+    advanceTo(30);
+    expect(await check.execute(notice(id, { kind: 'BREACHED' }))).toMatchObject({ kind: 'NOTIFY' });
+  });
+
   it('tells who took it once somebody did', async () => {
     const id = await anEscalation((escalation) => expectOk(escalation.take(ctxOf(SPECIALIST))));
     advanceTo(240);
@@ -123,21 +137,30 @@ describe('CheckLevelSlaNotice', () => {
 
   // ADR-0136 §4: a take notice already scheduled is not sent once the take is missing or suspended; the time to resolve keeps telling.
   describe('a take that is missing or suspended (ADR-0136)', () => {
-    const suspendTake = (escalation: Escalation): void => {
-      expect(escalation.followTakeSwitch(false)).toBe(true);
+    /**
+     * An escalation whose take was suspended while its team did not measure it, and whose team measures it again NOW, before the background task resumed it: the
+     * stored flag alone makes the notice stale (the keeper follows the switch of the team on every touch, so the team is off while it is kept).
+     */
+    const suspendedTake = async (): Promise<string> => {
+      const id = await anEscalation((escalation) => {
+        terms.configure(PRODUCT, levelSlaOn({ unmeasuredTakeTeamIds: [TECH.id] })); // the keeper reads it at the second follow
+        expect(escalation.followTakeSwitch(false)).toBe(true);
+      });
+      terms.configure(PRODUCT, levelSlaOn());
+      return id;
     };
 
     it.each<[string, Partial<LevelSlaNoticePayload>]>([
       ['at risk', { kind: 'AT_RISK' }],
       ['breached', { kind: 'BREACHED' }],
     ])('is stale for the %s notice of a suspended take, even past its instant', async (_, overrides) => {
-      const id = await anEscalation(suspendTake);
+      const id = await suspendedTake();
       advanceTo(40);
       expect(await check.execute(notice(id, overrides))).toEqual({ kind: 'STALE' });
     });
 
     it('tells the time to resolve of that leg as ever', async () => {
-      const id = await anEscalation(suspendTake);
+      const id = await suspendedTake();
       advanceTo(240);
       expect(await check.execute(notice(id, { clock: 'RESOLVE', kind: 'BREACHED' }))).toMatchObject({ kind: 'NOTIFY', teamId: TECH.id });
     });
@@ -151,7 +174,7 @@ describe('CheckLevelSlaNotice', () => {
     });
 
     it('tells the take again once it is resumed', async () => {
-      const id = await anEscalation(suspendTake);
+      const id = await suspendedTake();
       advanceTo(40);
       const stored = (await escalations.findById(id)).unwrap();
       expect(stored.followTakeSwitch(true)).toBe(true);

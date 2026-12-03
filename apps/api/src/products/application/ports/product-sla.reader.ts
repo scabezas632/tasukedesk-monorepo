@@ -29,6 +29,8 @@ export interface ProductSla {
   readonly pauseOnHold: boolean;
   /** ADR-0135 §1: whether the customer's first-response clock runs for the product's tickets (the product's, the same for every policy). */
   readonly measureFirstResponse: boolean;
+  /** ADR-0136 §1: the teams of the product that do not measure the time to take (the product's, the same for every policy); a team that is gone or not escalated has no effect. */
+  readonly unmeasuredTakeTeamIds: readonly string[];
   readonly calendar: BusinessCalendar;
   /**
    * ADR-0059 §3: the calendars the last changes replaced, oldest first, each with the instant it stopped being in force (empty when none changed): time that

@@ -23,6 +23,13 @@ export interface EscalationRepository {
    */
   findIdsWithLevelSlaSwitchPending(productId: string, enabled: boolean, limit: number, afterId?: string): Promise<readonly string[]>;
   /**
+   * ADR-0136 §3: the ids of the OPEN escalations of the product whose CURRENT leg does not follow the take switch of its team yet, in id order, at most `limit`,
+   * after the id `afterId` when given. `unmeasuredTeamIds` are the teams that do not measure the time to take now. Pending is exactly what
+   * `Escalation.followTakeSwitch` would change: a current leg with a take clock nobody met or stopped that nobody took, whose team is in the set and whose take
+   * is not suspended, or whose team is not in it and whose take is. An earlier leg never counts. A value that is not an id answers nothing.
+   */
+  findIdsWithTakeSwitchPending(productId: string, unmeasuredTeamIds: readonly string[], limit: number, afterId?: string): Promise<readonly string[]>;
+  /**
    * ADR-0065 §2, ADR-0130 §4: the ids of the escalations the agent held on ANY leg that are open: `PENDING` (assigned to them, untaken), `IN_PROGRESS` or
    * `AWAITING_INFORMATION` (what a deactivation releases; whether the agent holds the CURRENT leg is the use case's to check), in id order, at most `limit`, after the id `afterId` when given. A value that is not an id
    * answers nothing.

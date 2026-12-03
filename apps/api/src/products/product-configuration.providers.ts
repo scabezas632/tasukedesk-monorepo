@@ -18,6 +18,7 @@ import { ArchiveTopic } from './application/archive-topic.js';
 import { DeleteTopic } from './application/delete-topic.js';
 import type { DeleteTopicReferences } from './application/delete-topic.js';
 import { GetTopicUsages } from './application/get-topic-usages.js';
+import type { TeamReader } from './application/ports/team.reader.js';
 import type { TopicAutomationRuleReferences } from './application/ports/topic-automation-rule-references.js';
 import type { TopicCannedResponseReferences } from './application/ports/topic-canned-response-references.js';
 import type { TopicTicketUsageReader } from './application/ports/topic-ticket-usage.reader.js';
@@ -89,6 +90,7 @@ import {
   STATUS_CATALOG_REPOSITORY,
   TAG_CATALOG_MODEL,
   TAG_CATALOG_REPOSITORY,
+  TEAM_READER,
   TEAM_REPOSITORY,
   TOPIC_AUTOMATION_RULE_REFERENCES,
   TOPIC_CANNED_RESPONSE_REFERENCES,
@@ -253,10 +255,10 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: UpdateProductSla,
-    useFactory: (products: ProductRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new UpdateProductSla(products, policy, uow, contexts),
-    inject: [PRODUCT_REPOSITORY, ...COMMON],
+    useFactory: (products: ProductRepository, teams: TeamReader, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new UpdateProductSla(products, teams, policy, uow, contexts),
+    inject: [PRODUCT_REPOSITORY, TEAM_READER, ...COMMON],
   },
-  { provide: GetProductSla, useFactory: (products: ProductRepository) => new GetProductSla(products, new ProductReadPolicy()), inject: [PRODUCT_REPOSITORY] },
+  { provide: GetProductSla, useFactory: (products: ProductRepository, teams: TeamReader) => new GetProductSla(products, teams, new ProductReadPolicy()), inject: [PRODUCT_REPOSITORY, TEAM_READER] },
   ...[RenameTopic, ArchiveTopic, MoveTopic, RestoreTopic].map((useCase) => ({
     provide: useCase,
     useFactory: (trees: TopicTreeRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new useCase(trees, policy, uow, contexts),

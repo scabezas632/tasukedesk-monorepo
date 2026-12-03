@@ -2,13 +2,16 @@ import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
-import { Ok } from '../../shared/kernel/result.js';
+import { Err, None, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import type { CustomerIssuerTakenError, InvalidSlaSettingsError, ProductAdministrationNotAllowedError, ProductNotFoundError, ProductPrefixTakenError } from '../domain/product.errors.js';
+import { InvalidSlaSettingsError } from '../domain/product.errors.js';
+import type { CustomerIssuerTakenError, ProductAdministrationNotAllowedError, ProductNotFoundError, ProductPrefixTakenError } from '../domain/product.errors.js';
 import type { ProductRepository } from '../domain/product.repository.js';
+import { uniqueSortedIds } from '../domain/product-sla.js';
 import type { ProductSlaSettings } from '../domain/product-sla.js';
 import { loadProduct } from './acknowledgement-settings.js';
+import type { TeamReader } from './ports/team.reader.js';
 import type { ProductConfigurationPolicy } from './product-configuration.policy.js';
 import type { ProductReadPolicy } from './product-read.policy.js';
 
@@ -19,6 +22,23 @@ export interface UpdateProductSlaCommand {
   /** The whole SLA: it replaces what the product had. */
   readonly settings: ProductSlaSettings;
   readonly correlationId?: string;
+}
+
+/**
+ * ADR-0136 §5: the ids of `ids` that are escalated teams of the product (level 2 or more), once each and sorted. An id that is no team at
+ * all (or is no id) is simply left out; `refused` says that one cannot be in the list: the product's help desk, or a team of another product.
+ */
+async function escalatedTeamsOf(teams: TeamReader, productId: string, ids: readonly string[]): Promise<{ readonly kept: readonly string[]; readonly refused: boolean }> {
+  const kept: string[] = [];
+  let refused = false;
+  for (const id of uniqueSortedIds(ids)) { // a caller that predates the list leaves it out
+    const read = canonicalUuid(id) === undefined ? None : await teams.findById(id);
+    if (read.isNone()) continue; // no team: no effect, and it goes out with this save
+    const found = read.unwrap();
+    if (found.productId !== productId || found.helpDesk) refused = true;
+    else kept.push(found.id);
+  }
+  return { kept, refused };
 }
 
 export type UpdateProductSlaError =
@@ -33,6 +53,7 @@ export type UpdateProductSlaError =
 export class UpdateProductSla {
   constructor(
     private readonly products: ProductRepository,
+    private readonly teams: TeamReader,
     private readonly policy: ProductConfigurationPolicy,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
@@ -47,7 +68,10 @@ export class UpdateProductSla {
       const loaded = await loadProduct(this.products, productId);
       if (loaded.isErr()) return loaded;
       const product = loaded.unwrap();
-      const configured = product.configureSla(command.settings, ctx);
+      // ADR-0136 §5: only escalated teams of this product; a team that does not exist any more is dropped, the help desk or another product's team is refused.
+      const { kept, refused } = await escalatedTeamsOf(this.teams, productId, command.settings.unmeasuredTakeTeamIds);
+      if (refused) return Err(new InvalidSlaSettingsError('unmeasuredTakeTeamIds', 'INVALID_TEAM'));
+      const configured = product.configureSla({ ...command.settings, unmeasuredTakeTeamIds: kept }, ctx);
       if (configured.isErr()) return configured;
       if (product.peekEvents().length === 0) return Ok(undefined);
       return this.products.save(product);
@@ -56,12 +80,13 @@ export class UpdateProductSla {
 }
 
 /**
- * The SLA of a product, read by every agent with a role in it (ADR-0038: configuration reads) and the tenant admin. A product created before ADR-0058 reads as
+ * The SLA of a product (the team switches of ADR-0136 only for the escalated teams it still has), read by every agent with a role in it (ADR-0038: configuration reads) and the tenant admin. A product created before ADR-0058 reads as
  * off, with the defaults over a placeholder zone.
  */
 export class GetProductSla {
   constructor(
     private readonly products: ProductRepository,
+    private readonly teams: TeamReader,
     private readonly policy: ProductReadPolicy,
   ) {}
 
@@ -70,6 +95,10 @@ export class GetProductSla {
     const allowed = this.policy.check(query.actor, productId);
     if (allowed.isErr()) return allowed;
     const loaded = await loadProduct(this.products, productId);
-    return loaded.isErr() ? loaded : Ok(loaded.unwrap().sla);
+    if (loaded.isErr()) return loaded;
+    // ADR-0136 §5: an id that stopped being an escalated team of the product has no effect, so it is not shown either.
+    const sla = loaded.unwrap().sla;
+    const { kept } = await escalatedTeamsOf(this.teams, productId, sla.unmeasuredTakeTeamIds);
+    return Ok({ ...sla, unmeasuredTakeTeamIds: uniqueSortedIds(kept) });
   }
 }

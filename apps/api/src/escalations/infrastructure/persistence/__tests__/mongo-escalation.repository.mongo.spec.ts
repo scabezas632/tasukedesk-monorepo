@@ -168,6 +168,13 @@ describe('MongoEscalationRepository', () => {
         const raw = (await escalations.collection.findOne({ _id: toBinary(other) }))?.['legs'][0].sla;
         expect(raw.takeSuspended).toBe(true);
         expect(raw.take).toMatchObject({ state: 'RUNNING' });
+        const resumed = (await repository.findById(other)).unwrap();
+        expect(resumed.followTakeSwitch(true)).toBe(true);
+        expectOk(await repository.save(resumed));
+        const after = (await escalations.collection.findOne({ _id: toBinary(other) }))?.['legs'][0].sla;
+        expect(Object.keys(after)).not.toContain('takeSuspended'); // a resume clears the stored flag, whatever the save path
+        expect(after.take).toMatchObject({ state: 'RUNNING' });
+        expect((await repository.findById(other)).unwrap().levelSla).toMatchObject({ takeSuspended: false, take: { state: 'RUNNING' } });
       });
 
       it('stores a leg without a take clock as `take: null`, and reads it back with the time to resolve alone (ADR-0136)', async () => {

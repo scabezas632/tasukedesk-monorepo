@@ -26,6 +26,7 @@ const TICKET = '00000000-0000-7000-8000-0000000000b1';
 const OTHER_TICKET = '00000000-0000-7000-8000-0000000000b2';
 const HELP_DESK = '00000000-0000-7000-8000-0000000000c1';
 const TECH = { id: '00000000-0000-7000-8000-0000000000c2', productId: PRODUCT, level: 2 };
+const BILLING = { id: '00000000-0000-7000-8000-0000000000c3', productId: PRODUCT, level: 2 };
 const HELPER = '00000000-0000-7000-8000-00000000a001';
 const SPECIALIST = '00000000-0000-7000-8000-00000000a002';
 
@@ -175,6 +176,75 @@ describe('the level SLA recomputes (ADR-0059 §2, §3)', () => {
       terms.configure(PRODUCT, levelSlaOn());
       expect(await recompute()).toEqual({ rescheduled: 3, complete: true });
       for (const id of ids) expect(await keyOf(id)).toEqual(at('2026-10-15T13:00:00Z')); // 240 minutes to take, from 09:00: the clocks kept counting
+    });
+
+    // ADR-0136 §3: products.sla-configured runs this walk on every change of the SLA, so a team switch reaches the escalations nobody touches.
+    describe('the take switch of a team (ADR-0136 §3)', () => {
+      const takeTasks = () => scheduler.pending().filter((task) => task.payload['clock'] === 'TAKE').length;
+      const offFor = (...teamIds: string[]) => terms.configure(PRODUCT, levelSlaOn({ unmeasuredTakeTeamIds: teamIds }));
+      const leg = async (id: string) => (await escalations.findById(id)).unwrap().levelSla;
+      const redirectToBilling = (escalation: Escalation): void => {
+        expectOk(escalation.redirect(BILLING, 'Billing', agentCtx(SPECIALIST)));
+        escalation.keepLevelSla(levelSlaOn().calendar, agentCtx(SPECIALIST));
+      };
+
+      it('suspends the take of the pending legs of an off team, page after page, with its notices, leaving taken, ended and other teams legs, idempotent', async () => {
+        const pendings = [await anEscalation(), await anEscalation(), await anEscalation()];
+        const taken = await anEscalation(OTHER_TICKET, PRODUCT, (escalation) => expectOk(escalation.take(agentCtx(SPECIALIST))));
+        const ended = await anEscalation(TICKET, PRODUCT, (escalation) => expectOk(escalation.returnToHelpDesk('Not ours', agentCtx(SPECIALIST))));
+        const elsewhere = await anEscalation(TICKET, PRODUCT, redirectToBilling);
+        terms.configure(OTHER_PRODUCT, levelSlaOn({ unmeasuredTakeTeamIds: [TECH.id] }));
+        const other = await anEscalation(TICKET, OTHER_PRODUCT);
+        offFor(TECH.id);
+        const before = takeTasks();
+        expect(before).toBeGreaterThan(0);
+        expect(await new RecomputeLevelSlaDueInstants({ escalations, terms, keeper, unitOfWork: new InMemoryUnitOfWork(), contexts, logger, pageSize: 2 }).execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT })).toEqual({ rescheduled: 3, complete: true });
+        for (const id of pendings) expect(await leg(id)).toMatchObject({ takeSuspended: true, take: { state: 'RUNNING' } });
+        expect(await leg(taken)).toMatchObject({ takeSuspended: false, take: { state: 'STOPPED' } });
+        expect(await leg(ended)).toMatchObject({ takeSuspended: false });
+        expect(await leg(elsewhere)).toMatchObject({ takeSuspended: false, take: { state: 'RUNNING' } }); // its current leg is at BILLING
+        expect(await leg(other)).toMatchObject({ takeSuspended: false }); // another product: its own switch rules, not this walk
+        expect(scheduler.pending().filter((task) => pendings.includes(task.payload['escalationId'] as string) && task.payload['clock'] === 'TAKE')).toEqual([]); // their take notices are cancelled
+        expect(takeTasks()).toBeLessThan(before);
+        expect(await recompute()).toEqual({ rescheduled: 0, complete: true }); // idempotent
+      });
+
+      it('resumes the take of the legs of a team that measures it again, with the time it counted, and re-arms its notices', async () => {
+        const id = await anEscalation();
+        offFor(TECH.id);
+        await recompute();
+        expect(await leg(id)).toMatchObject({ takeSuspended: true });
+        clock.advance({ minutes: 200 });
+        offFor();
+        expect(await recompute()).toEqual({ rescheduled: 1, complete: true });
+        expect(await leg(id)).toMatchObject({ takeSuspended: false, take: { state: 'RUNNING', dueAt: at('2026-10-15T13:00:00Z') } }); // the due instant keeps the 200 minutes it counted while suspended
+        expect(scheduler.pending().filter((task) => task.payload['escalationId'] === id && task.payload['clock'] === 'TAKE').map((task) => task.payload['kind'])).toEqual(['AT_RISK', 'BREACHED']);
+        expect(await recompute()).toEqual({ rescheduled: 0, complete: true });
+      });
+
+      it('counts only the current leg: the stale suspension of an earlier leg of a redirected escalation is no business of the walk', async () => {
+        const redirected = await anEscalation(TICKET, PRODUCT, (escalation) => {
+          offFor(TECH.id);
+          expect(escalation.followTakeSwitch(false)).toBe(true);
+          redirectToBilling(escalation);
+        });
+        offFor(TECH.id);
+        expect(await recompute()).toEqual({ rescheduled: 0, complete: true }); // the current leg at BILLING runs its take; the old suspension is no business of the walk
+        offFor();
+        expect(await recompute()).toEqual({ rescheduled: 0, complete: true });
+        expect(await leg(redirected)).toMatchObject({ takeSuspended: false, take: { state: 'RUNNING' } });
+      });
+
+      it('leaves a product with its SLA off alone: the whole-SLA switch rules and the team switch is applied once it is on', async () => {
+        const id = await anEscalation();
+        terms.configure(PRODUCT, levelSlaOn({ enabled: false, enabledAt: null, unmeasuredTakeTeamIds: [TECH.id] }));
+        await recompute();
+        expect(await leg(id)).toMatchObject({ takeSuspended: false });
+        expect((await escalations.findById(id)).unwrap().toSnapshot().levelSlaSuspended).toBe(true);
+        terms.configure(PRODUCT, levelSlaOn({ unmeasuredTakeTeamIds: [TECH.id] }));
+        await recompute();
+        expect(await leg(id)).toMatchObject({ takeSuspended: true });
+      });
     });
 
     it('does nothing when the calendar never changed', async () => {

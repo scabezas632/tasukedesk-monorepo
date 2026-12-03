@@ -2,6 +2,7 @@ import mongoose, { mongo } from 'mongoose';
 import { levelTargetsOf } from '../../../products/application/ports/product-sla.reader.js';
 import type { PolicySla, ProductPolicySlaReader } from '../../../products/application/ports/product-sla.reader.js';
 import type { Option } from '../../../shared/kernel/result.js';
+import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { LevelSlaTerms, LevelSlaTermsDirectory } from '../../application/ports/level-sla-terms.directory.js';
 import { SlaReadUnavailableError } from '../../application/ports/sla-read-unavailable.error.js';
 
@@ -32,14 +33,19 @@ export class ProductLevelSlaTermsDirectory implements LevelSlaTermsDirectory {
       if (isStoreFailure(error)) throw new SlaReadUnavailableError({ cause: error });
       throw error;
     }
-    return read.map((sla) => ({
-      policyId: sla.policyId,
-      enabled: sla.enabled,
-      enabledAt: sla.enabledAt,
-      calendar: sla.calendar,
-      calendarHistory: sla.calendarHistory,
-      targetsFor: (level, priority) => levelTargetsOf(sla, level)?.[priority],
-    }));
+    return read.map((sla) => {
+      const unmeasured = new Set(sla.unmeasuredTakeTeamIds);
+      return {
+        policyId: sla.policyId,
+        enabled: sla.enabled,
+        enabledAt: sla.enabledAt,
+        calendar: sla.calendar,
+        calendarHistory: sla.calendarHistory,
+        targetsFor: (level, priority) => levelTargetsOf(sla, level)?.[priority],
+        unmeasuredTakeTeamIds: sla.unmeasuredTakeTeamIds,
+        measuresTakeAt: (teamId) => !unmeasured.has(canonicalUuid(teamId) ?? teamId),
+      };
+    });
   }
 
   policyNamesOf(productId: string): Promise<ReadonlyMap<string, string>> {

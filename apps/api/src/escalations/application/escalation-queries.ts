@@ -75,7 +75,7 @@ export function readsThroughEscalations(actor: ActorRef, escalations: readonly E
  * Each row with the digests of its tickets, read in one batch for the whole list. A digest is personal data (subject, excerpt): only the tickets the actor may
  * read are named; another one is left out of `tickets`, like a ticket ticketing does not answer (its id stays in `ticketIds`).
  */
-async function withTickets<T extends { readonly ticketIds: readonly string[]; readonly productId: string; readonly levelSla: LegSlaSnapshot | null }>(
+async function withTickets<T extends { readonly ticketIds: readonly string[]; readonly productId: string; readonly teamId: string; readonly levelSla: LegSlaSnapshot | null }>(
   deps: EscalationDeps,
   actor: ActorRef,
   rows: readonly T[],

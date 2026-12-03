@@ -134,6 +134,8 @@ const MAX_ROUNDS = 3;
  * ADR-0058 §8: first, every open escalation of the product whose level clocks do not follow its SLA switch yet follows it (`followLevelSlaSwitch`: while the
  * SLA is off the clocks give the queues no due key), so turning the SLA off or on rewrites the order of the queues for the escalations nobody touches.
  *
+ * Then (ADR-0136 §3) the take of the current leg of every open escalation follows the take switch of its team.
+ *
  * ADR-0059 §3 for the level clocks (ADR-0058 §6): after a change of a product's calendar, every level clock of its open escalations that has been running since
  * before the change counts the time still to run with the new calendar from now; the time it counted is kept. Run by the scheduler task
  * `escalations.recompute-level-sla-due` (one per product at a time), which `products.sla-configured` schedules, the same way ticketing recomputes its clocks.
@@ -147,6 +149,7 @@ export class RecomputeLevelSlaDueInstants {
 
   async execute(command: RecomputeLevelSlaDueInstantsCommand): Promise<{ rescheduled: number; complete: boolean }> {
     let rescheduled = await this.switchAll(command);
+    rescheduled += await this.switchTakeAll(command);
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
       const terms = await this.termsWithChange(command.productId);
       if (terms === undefined) return { rescheduled, complete: true };
@@ -170,6 +173,28 @@ export class RecomputeLevelSlaDueInstants {
       for (const id of ids) {
         const changed = await changeEscalation(this.deps, command.tenantId, 'sla-switch', id, (escalation) => Promise.resolve(escalation.followLevelSlaSwitch(enabled)));
         if (changed) switched += 1;
+      }
+      after = ids.at(-1);
+    }
+  }
+
+  /**
+   * ADR-0136 §3: a team stopped measuring the time to take, or measures it again, so the take of the current leg of every open escalation of the product that
+   * does not follow the switch of its team yet is suspended or resumed (`EscalationSlaKeeper.followTake`), with its notices. Independent of the whole-SLA
+   * switch, which it never touches: with the product's SLA off nothing is applied (it is when the SLA is turned on, which runs this walk again). Idempotent and
+   * paged like it; a leg that started without a take clock, a taken one and an ended one are never visited.
+   */
+  private async switchTakeAll(command: RecomputeLevelSlaDueInstantsCommand): Promise<number> {
+    const found = await this.deps.terms.termsOf(command.productId, null); // the switch of a team is the product's: every policy shares it
+    if (found.isNone() || !found.unwrap().enabled) return 0;
+    const terms = found.unwrap();
+    let switched = 0;
+    let after: string | undefined;
+    for (;;) {
+      const ids = await this.deps.escalations.findIdsWithTakeSwitchPending(command.productId, terms.unmeasuredTakeTeamIds, this.deps.pageSize ?? PAGE_SIZE, after);
+      if (ids.length === 0) return switched;
+      for (const id of ids) {
+        if (await changeEscalation(this.deps, command.tenantId, 'take-switch', id, (escalation, ctx) => this.deps.keeper.followTake(escalation, terms, ctx))) switched += 1;
       }
       after = ids.at(-1);
     }

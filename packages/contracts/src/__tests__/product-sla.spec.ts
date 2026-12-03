@@ -18,6 +18,7 @@ const request = {
   enabled: true,
   pauseOnHold: false,
   measureFirstResponse: true,
+  unmeasuredTakeTeamIds: ['00000000-0000-7000-8000-0000000000a2'],
   calendar: { timeZone: 'America/Santiago', weeklySchedule: { MONDAY: NINE_TO_SIX, FRIDAY: NINE_TO_SIX }, holidays: ['2026-12-25'] },
   customerTargets,
   defaultLevelTargets: levelTargets,
@@ -36,6 +37,15 @@ describe('updateProductSlaRequestSchema (PUT /v1/products/:productId/sla, ADR-00
     expect(updateProductSlaRequestSchema.parse(without).measureFirstResponse).toBe(true);
     expect(updateProductSlaRequestSchema.parse({ ...request, measureFirstResponse: false }).measureFirstResponse).toBe(false);
     expect(updateProductSlaRequestSchema.safeParse({ ...request, measureFirstResponse: 'no' }).success).toBe(false);
+  });
+
+  it('takes the teams without a take clock as optional, empty when left out, and only team ids (ADR-0136 §5)', () => {
+    const without: Partial<typeof request> = { ...request };
+    delete without.unmeasuredTakeTeamIds;
+    expect(updateProductSlaRequestSchema.parse(without).unmeasuredTakeTeamIds).toEqual([]);
+    expect(updateProductSlaRequestSchema.parse(request).unmeasuredTakeTeamIds).toEqual(request.unmeasuredTakeTeamIds);
+    expect(updateProductSlaRequestSchema.safeParse({ ...request, unmeasuredTakeTeamIds: ['not-an-id'] }).success).toBe(false);
+    expect(updateProductSlaRequestSchema.safeParse({ ...request, unmeasuredTakeTeamIds: 'all' }).success).toBe(false);
   });
 
   it.each([
@@ -71,6 +81,18 @@ describe('productSlaSchema (GET /v1/products/:productId/sla)', () => {
     expect(productSlaSchema.parse(sla).measureFirstResponse).toBe(false);
     const without: Partial<typeof sla> = { ...sla };
     delete without.measureFirstResponse;
+    expect(productSlaSchema.safeParse(without).success).toBe(false);
+  });
+});
+
+describe('productSlaSchema: the teams without a take clock (ADR-0136 §5)', () => {
+  it('always answers them, an empty list when none', () => {
+    const week = { MONDAY: NINE_TO_SIX, TUESDAY: [], WEDNESDAY: [], THURSDAY: [], FRIDAY: NINE_TO_SIX, SATURDAY: [], SUNDAY: [] };
+    const sla = { ...request, calendar: { ...request.calendar, weeklySchedule: week } };
+    expect(productSlaSchema.parse(sla).unmeasuredTakeTeamIds).toEqual(request.unmeasuredTakeTeamIds);
+    expect(productSlaSchema.parse({ ...sla, unmeasuredTakeTeamIds: [] }).unmeasuredTakeTeamIds).toEqual([]);
+    const without: Partial<typeof sla> = { ...sla };
+    delete without.unmeasuredTakeTeamIds;
     expect(productSlaSchema.safeParse(without).success).toBe(false);
   });
 });

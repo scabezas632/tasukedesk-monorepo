@@ -44,9 +44,10 @@ function clockView(clock: SlaClockSnapshot, now: Date, calendar: ClockCalendar):
 export class LevelSlaViews {
   constructor(private readonly deps: { readonly terms: LevelSlaTermsDirectory; readonly clock: Clock }) {}
 
-  async viewsOf(rows: readonly { readonly productId: string; readonly levelSla: LegSlaSnapshot | null }[]): Promise<Array<LevelSlaView | null>> {
+  async viewsOf(rows: readonly { readonly productId: string; readonly teamId: string; readonly levelSla: LegSlaSnapshot | null }[]): Promise<Array<LevelSlaView | null>> {
     const now = this.deps.clock.now();
     const calendars = new Map<string, ClockCalendar | null>();
+    const measures = new Map<string, (teamId: string) => boolean>();
     const names = new Map<string, ReadonlyMap<string, string>>();
     const views: Array<LevelSlaView | null> = [];
     for (const row of rows) {
@@ -57,13 +58,16 @@ export class LevelSlaViews {
       if (!calendars.has(row.productId)) {
         const terms = await this.deps.terms.termsOf(row.productId, null);
         calendars.set(row.productId, terms.isSome() && terms.unwrap().enabled ? clockCalendarOf(terms.unwrap()) : null);
+        if (terms.isSome()) measures.set(row.productId, (teamId) => terms.unwrap().measuresTakeAt(teamId));
       }
       const calendar = calendars.get(row.productId) ?? null;
       if (calendar === null) {
         views.push(null);
         continue;
       }
-      const take = liveTakeOf(row.levelSla);
+      // ADR-0136 §3: the live switch of the team rules before the background task has suspended the take: a take nobody met shows only while its team measures it.
+      const unmeasured = measures.get(row.productId)?.(row.teamId) === false && row.levelSla.take?.metAt === null && row.levelSla.take.state !== SlaClockState.STOPPED;
+      const take = unmeasured ? null : liveTakeOf(row.levelSla);
       const clocks = { take: take === null ? null : clockView(take, now, calendar), resolve: clockView(row.levelSla.resolve, now, calendar) };
       const { policyId } = row.levelSla;
       if (policyId === null) {

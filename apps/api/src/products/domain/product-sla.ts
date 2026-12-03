@@ -46,6 +46,12 @@ export interface ProductSlaSettings {
    * the pause (not part of a policy's targets): the first-response targets of every policy stay stored and validated whatever it says.
    */
   readonly measureFirstResponse: boolean;
+  /**
+   * ADR-0136 §1: the escalated teams of the product (level 2 or more) that do not measure the time to take, by team id, unique and sorted. Empty by default, and
+   * for a product stored without it. Product-level like the calendar: the take targets of every policy stay stored and validated. The use case checks that each
+   * is a team of the product that is not its help desk; one that stops being an escalated team has no effect and goes out with the next save (§5).
+   */
+  readonly unmeasuredTakeTeamIds: readonly string[];
   readonly calendar: SlaCalendarSettings;
   readonly customerTargets: CustomerSlaTargets;
   /** The targets of every level from 2 that has no row of its own (ADR-0058 §8: the same for every level). */
@@ -141,6 +147,7 @@ export function defaultSlaSettings(timeZone: string, enabled: boolean): Result<P
     enabled,
     pauseOnHold: false,
     measureFirstResponse: true,
+    unmeasuredTakeTeamIds: [],
     calendar: storedCalendar(calendar.unwrap()),
     customerTargets: copyCustomerTargets(DEFAULT_CUSTOMER_SLA_TARGETS),
     defaultLevelTargets: copyLevelTargets(DEFAULT_LEVEL_SLA_TARGETS),
@@ -165,7 +172,7 @@ export function parseSlaSettings(input: ProductSlaSettings): Result<ProductSlaSe
   if (calendar.isErr()) return Err(new InvalidSlaSettingsError('calendar', calendar.unwrapErr()));
   const targets = parseSlaTargets(input);
   if (targets.isErr()) return targets;
-  return Ok({ enabled: input.enabled, pauseOnHold: input.pauseOnHold, measureFirstResponse: input.measureFirstResponse !== false, calendar: storedCalendar(calendar.unwrap()), ...targets.unwrap() });
+  return Ok({ enabled: input.enabled, pauseOnHold: input.pauseOnHold, measureFirstResponse: input.measureFirstResponse !== false, unmeasuredTakeTeamIds: uniqueSortedIds(input.unmeasuredTakeTeamIds), calendar: storedCalendar(calendar.unwrap()), ...targets.unwrap() });
 }
 
 /** The targets of an SLA (ADR-0058 §1, §6), the part a policy of ADR-0060 owns. */
@@ -208,12 +215,18 @@ export function calendarOf(settings: ProductSlaSettings): BusinessCalendar {
   return calendar.unwrap();
 }
 
+/** ADR-0136 §5: the team ids once each and in one order, so equal lists are the same text; a document stored without the list reads as empty. */
+export function uniqueSortedIds(ids: readonly string[] | undefined): readonly string[] {
+  return [...new Set(ids ?? [])].sort();
+}
+
 /** A deep copy: the settings are plain data, so a copy shares nothing with the aggregate's state. */
 export function copySlaSettings(settings: ProductSlaSettings): ProductSlaSettings {
   return {
     enabled: settings.enabled,
     pauseOnHold: settings.pauseOnHold,
     measureFirstResponse: settings.measureFirstResponse !== false, // ADR-0135 §1: a document stored without it measures it (no migration)
+    unmeasuredTakeTeamIds: uniqueSortedIds(settings.unmeasuredTakeTeamIds), // ADR-0136 §5: a document stored without it has none (no migration)
     calendar: {
       timeZone: settings.calendar.timeZone,
       weeklySchedule: Object.fromEntries(Object.entries(settings.calendar.weeklySchedule).map(([day, intervals]) => [day, (intervals ?? []).map((i) => ({ start: i.start, end: i.end }))])),

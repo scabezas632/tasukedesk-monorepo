@@ -23,6 +23,9 @@ const levelTargets = priorities(z.strictObject({ takeMinutes: minutes, resolveMi
 const levelRows = z.array(z.strictObject({ level: z.number().int().min(2), targets: levelTargets })).max(MAX_SLA_LEVEL_ROWS);
 const timeZone = z.string().min(1).max(64);
 const holidays = z.array(z.iso.date()).max(MAX_SLA_HOLIDAYS);
+/** ADR-0136 §5: the escalated teams that do not measure the time to take; more than any product has. The domain checks each is an escalated team of the product. */
+export const MAX_SLA_UNMEASURED_TAKE_TEAMS = 200;
+const teamIds = z.array(z.uuid()).max(MAX_SLA_UNMEASURED_TAKE_TEAMS);
 
 /**
  * `GET /v1/products/:productId/sla` (ADR-0058): whether the product's SLA clocks run, the ON_HOLD pause (§3), its business calendar (§2: IANA zone, the
@@ -35,6 +38,8 @@ export const productSlaSchema = z
     enabled: z.boolean(),
     pauseOnHold: z.boolean(),
     measureFirstResponse: z.boolean(),
+    /** ADR-0136 §1: the escalated teams of the product that do not measure the time to take; always present, empty by default. */
+    unmeasuredTakeTeamIds: teamIds,
     calendar: z.object({
       timeZone,
       weeklySchedule: z.object({ MONDAY: day, TUESDAY: day, WEDNESDAY: day, THURSDAY: day, FRIDAY: day, SATURDAY: day, SUNDAY: day }),
@@ -58,6 +63,11 @@ export const updateProductSlaRequestSchema = z
     pauseOnHold: z.boolean(),
     /** ADR-0135 §1: optional, on when left out, so a caller that predates it keeps working. */
     measureFirstResponse: z.boolean().default(true),
+    /**
+     * ADR-0136 §5: optional, empty when left out. Only escalated teams of the product: its help desk or another product's team is 422 `INVALID_SLA_SETTINGS`; an id
+     * that is no team any more is dropped.
+     */
+    unmeasuredTakeTeamIds: teamIds.default([]),
     calendar: z.strictObject({
       timeZone,
       weeklySchedule: z.strictObject({

@@ -14,6 +14,8 @@ import type { ProductSlaSettings } from '../product-sla.js';
 const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({
   actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] },
 });
+const TEAM_A = '00000000-0000-7000-8000-0000000000a1';
+const TEAM_B = '00000000-0000-7000-8000-0000000000b1';
 const NINE_TO_SIX = [{ start: '09:00', end: '18:00' }];
 const CLOSED: readonly { start: string; end: string }[] = [];
 const DEFAULT_WEEK = { MONDAY: NINE_TO_SIX, TUESDAY: NINE_TO_SIX, WEDNESDAY: NINE_TO_SIX, THURSDAY: NINE_TO_SIX, FRIDAY: NINE_TO_SIX, SATURDAY: CLOSED, SUNDAY: CLOSED };
@@ -32,6 +34,7 @@ describe('the SLA settings of a product (ADR-0058 §1, §2, §3, §6, §8)', () 
         enabled: true,
         pauseOnHold: false,
         measureFirstResponse: true,
+        unmeasuredTakeTeamIds: [],
         calendar: { timeZone: 'America/Santiago', weeklySchedule: DEFAULT_WEEK, holidays: [] },
         customerTargets: {
           URGENT: { firstResponseMinutes: 60, resolutionMinutes: 480 },
@@ -139,6 +142,30 @@ describe('the SLA settings of a product (ADR-0058 §1, §2, §3, §6, §8)', () 
       const stored = Product.fromSnapshot({ ...snapshot, sla: storedSla });
       expect(stored.sla.measureFirstResponse).toBe(true);
       expect(stored.toSnapshot().sla?.measureFirstResponse).toBe(true);
+    });
+
+    it('records a change of the teams without a take clock alone (ADR-0136 §1), keeping them unique and sorted', () => {
+      const p = product();
+      expect(p.sla.unmeasuredTakeTeamIds).toEqual([]); // on for every team by default
+      const targets = p.sla.defaultLevelTargets;
+      expectOk(p.configureSla(settings({ unmeasuredTakeTeamIds: [TEAM_B, TEAM_A, TEAM_B] }), ctx));
+      expect(p.sla.unmeasuredTakeTeamIds).toEqual([TEAM_A, TEAM_B]);
+      expect(p.sla.defaultLevelTargets).toEqual(targets); // the take targets stay stored and validated
+      expect(p.peekEvents().map((e) => [e.type, e.payload])).toEqual([['products.sla-configured', { productId: p.id }]]);
+      p.acknowledgeEvents(p.peekEvents());
+      expectOk(p.configureSla(settings({ unmeasuredTakeTeamIds: [TEAM_A, TEAM_B] }), ctx)); // the same list in another order is no change
+      expect(p.peekEvents()).toEqual([]);
+      expectOk(p.configureSla(settings({ unmeasuredTakeTeamIds: [] }), ctx));
+      expect(p.sla.unmeasuredTakeTeamIds).toEqual([]);
+      expect(p.peekEvents().map((e) => e.type)).toEqual(['products.sla-configured']);
+    });
+
+    it('reads a product stored without the list as having none (ADR-0136 §5: no migration)', () => {
+      const snapshot = product().toSnapshot();
+      const storedSla = Object.fromEntries(Object.entries({ ...snapshot.sla }).filter(([key]) => key !== 'unmeasuredTakeTeamIds')) as unknown as ProductSlaSettings;
+      const stored = Product.fromSnapshot({ ...snapshot, sla: storedSla });
+      expect(stored.sla.unmeasuredTakeTeamIds).toEqual([]);
+      expect(stored.toSnapshot().sla?.unmeasuredTakeTeamIds).toEqual([]);
     });
 
     it('records nothing when the same settings are saved again', () => {

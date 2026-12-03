@@ -16,6 +16,13 @@ export interface LevelSlaTerms {
   readonly calendarHistory: readonly CalendarPeriod[];
   /** The level targets in force now for `level` and `priority`; `undefined` for level 1, the help desk, which has the customer's targets. */
   targetsFor(level: number, priority: LevelSlaPriority): LevelSlaTargets | undefined;
+  /**
+   * ADR-0136 §1: whether the team measures the time to take NOW (the product's switch of that team: on by default, the same for every level, priority and policy).
+   * `false` for a team the product turned it off for: its legs start with the time to resolve only and a leg of it that nobody took has the take clock suspended.
+   */
+  measuresTakeAt(teamId: string): boolean;
+  /** ADR-0136 §3: the teams of `measuresTakeAt` that answer `false`, canonical ids: what the background walk looks for. */
+  readonly unmeasuredTakeTeamIds: readonly string[];
 }
 
 /**

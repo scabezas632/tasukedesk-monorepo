@@ -108,6 +108,7 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
         enabled: false,
         pauseOnHold: true,
         measureFirstResponse: false,
+        unmeasuredTakeTeamIds: ['00000000-0000-7000-8000-0000000000b2', '00000000-0000-7000-8000-0000000000a2'],
         calendar: {
           timeZone: 'Asia/Tokyo',
           weeklySchedule: { MONDAY: [{ start: '08:00', end: '12:00' }, { start: '13:00', end: '17:30' }], WEDNESDAY: [{ start: '00:00', end: '24:00' }], SUNDAY: [{ start: '10:00', end: '11:00' }] },
@@ -121,7 +122,7 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
       expectOk(await world.repository.save(product));
       const reloaded = (await stored(product)).toSnapshot().sla;
       expect(reloaded).toEqual(product.sla);
-      expect(reloaded).toMatchObject({ enabled: false, pauseOnHold: true, measureFirstResponse: false, calendar: { timeZone: 'Asia/Tokyo', holidays: ['2026-01-01', '2026-05-05'] } });
+      expect(reloaded).toMatchObject({ enabled: false, pauseOnHold: true, measureFirstResponse: false, unmeasuredTakeTeamIds: ['00000000-0000-7000-8000-0000000000a2', '00000000-0000-7000-8000-0000000000b2'], calendar: { timeZone: 'Asia/Tokyo', holidays: ['2026-01-01', '2026-05-05'] } });
       expect(reloaded?.calendar.weeklySchedule.WEDNESDAY).toEqual([{ start: '00:00', end: '24:00' }]);
       expect(reloaded?.levelTargets.map((row) => row.level)).toEqual([2, 5]);
     });

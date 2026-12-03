@@ -167,10 +167,11 @@ export const DEFAULT_LEVEL_TARGETS: Readonly<Record<LevelSlaPriority, LevelSlaTa
 
 /**
  * Level terms of a product with its SLA on since long before any escalation of a test: every minute of every day counts in UTC (plain arithmetic), and every
- * level of 2 or more has `targets` (the defaults of ADR-0058 §8 unless told otherwise; `byLevel` overrides a level).
+ * level of 2 or more has `targets` (the defaults of ADR-0058 §8 unless told otherwise; `byLevel` overrides a level), and every team measures the take except
+ * `unmeasuredTakeTeamIds` (ADR-0136).
  */
-export function levelSlaOn(override: Partial<Omit<LevelSlaTerms, 'targetsFor'>> & { targets?: Readonly<Record<LevelSlaPriority, LevelSlaTargets>>; byLevel?: Readonly<Record<number, Readonly<Record<LevelSlaPriority, LevelSlaTargets>>>> } = {}): LevelSlaTerms {
-  const { targets = DEFAULT_LEVEL_TARGETS, byLevel = {}, ...rest } = override;
+export function levelSlaOn(override: Partial<Omit<LevelSlaTerms, 'targetsFor' | 'measuresTakeAt' | 'unmeasuredTakeTeamIds'>> & { unmeasuredTakeTeamIds?: readonly string[]; targets?: Readonly<Record<LevelSlaPriority, LevelSlaTargets>>; byLevel?: Readonly<Record<number, Readonly<Record<LevelSlaPriority, LevelSlaTargets>>>> } = {}): LevelSlaTerms {
+  const { targets = DEFAULT_LEVEL_TARGETS, byLevel = {}, unmeasuredTakeTeamIds = [], ...rest } = override;
   return {
     policyId: DEFAULT_LEVEL_SLA_POLICY,
     enabled: true,
@@ -178,6 +179,8 @@ export function levelSlaOn(override: Partial<Omit<LevelSlaTerms, 'targetsFor'>> 
     calendar: BusinessCalendar.create({ timeZone: 'UTC', weeklySchedule: { MONDAY: ALL_DAY, TUESDAY: ALL_DAY, WEDNESDAY: ALL_DAY, THURSDAY: ALL_DAY, FRIDAY: ALL_DAY, SATURDAY: ALL_DAY, SUNDAY: ALL_DAY } }).unwrap(),
     calendarHistory: [],
     targetsFor: (level, priority) => (level < 2 ? undefined : (byLevel[level] ?? targets)[priority]),
+    unmeasuredTakeTeamIds,
+    measuresTakeAt: (teamId) => !unmeasuredTakeTeamIds.includes(teamId),
     ...rest,
   };
 }

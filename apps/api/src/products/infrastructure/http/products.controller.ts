@@ -67,6 +67,7 @@ const slaToWire = (sla: ProductSlaSettings): ProductSla => ({
   ...sla,
   calendar: { ...sla.calendar, holidays: [...sla.calendar.holidays], weeklySchedule: Object.fromEntries(WEEKDAYS.map((day) => [day, [...(sla.calendar.weeklySchedule[day] ?? [])]])) as ProductSla['calendar']['weeklySchedule'] },
   levelTargets: [...sla.levelTargets],
+  unmeasuredTakeTeamIds: [...sla.unmeasuredTakeTeamIds],
 });
 
 /** A weekday the request leaves out is closed: it is simply not there. */

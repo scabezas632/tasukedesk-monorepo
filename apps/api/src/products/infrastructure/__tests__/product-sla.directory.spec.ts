@@ -99,6 +99,18 @@ describe('ProductsSlaReader: the effective SLA of a product, for the clocks of t
     expect((await reader.slaFor(product.id, null)).unwrap().measureFirstResponse).toBe(false);
   });
 
+  it('answers the teams without a take clock, the same for every policy, none by default (ADR-0136 §1)', async () => {
+    const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
+    expectOk(await products.save(product));
+    expect((await reader.slaOf(product.id)).unwrap().unmeasuredTakeTeamIds).toEqual([]);
+    const team = '00000000-0000-7000-8000-0000000000b2';
+    const stored = (await products.findById(product.id)).unwrap();
+    expectOk(stored.configureSla({ ...stored.sla, unmeasuredTakeTeamIds: [team] }, ctx));
+    expectOk(await products.save(stored));
+    expect((await reader.slaOf(product.id)).unwrap().unmeasuredTakeTeamIds).toEqual([team]);
+    expect((await reader.slaFor(product.id, null)).unwrap().unmeasuredTakeTeamIds).toEqual([team]);
+  });
+
   it('answers a product stored before ADR-0058 as off, so no clock starts', async () => {
     const legacy = { ...expectOk(Product.create({ name: 'Finance', prefix: 'FIN', timeZone: 'Europe/Madrid' }, ctx)).toSnapshot(), sla: null };
     expectOk(await products.save(Product.fromSnapshot(legacy)));

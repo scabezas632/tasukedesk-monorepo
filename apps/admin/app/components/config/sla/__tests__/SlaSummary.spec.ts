@@ -11,6 +11,7 @@ const SLA: ProductSla = {
   enabled: true,
   pauseOnHold: false,
   measureFirstResponse: true,
+  unmeasuredTakeTeamIds: [],
   calendar: {
     timeZone: 'America/Santiago',
     weeklySchedule: { MONDAY: [{ start: '09:00', end: '13:00' }, { start: '14:00', end: '18:00' }], TUESDAY: day, WEDNESDAY: day, THURSDAY: day, FRIDAY: day, SATURDAY: [], SUNDAY: [] },

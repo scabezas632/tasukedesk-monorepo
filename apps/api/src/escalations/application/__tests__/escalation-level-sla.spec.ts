@@ -411,6 +411,97 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
     });
   });
 
+  describe('a team that does not measure the time to take (ADR-0136 §2, §3)', () => {
+    const takePending = () => scheduler.pending().filter((task) => task.payload['clock'] === 'TAKE').length;
+    // Two ways to touch a pending escalation that leave its take clock to the keeper: assigning it and releasing it.
+    const agents = new FakeEscalationAgentAccess();
+    agents.grant(COLLEAGUE_ID, PRODUCT);
+    const touch = async (id: string): Promise<void> => {
+      expectOk(await new AssignEscalation(deps, agents).execute({ actor: SPECIALIST, escalationId: id, agentId: COLLEAGUE_ID }));
+    };
+    const touchAgain = async (id: string): Promise<void> => {
+      expectOk(await new ReleaseEscalation(deps).execute({ actor: SPECIALIST, escalationId: id }));
+    };
+    const offFor = (...teamIds: string[]): void => terms.configure(PRODUCT, levelSlaOn({ unmeasuredTakeTeamIds: teamIds }));
+
+    it('starts a leg at an off team with the time to resolve alone, when the escalation is opened, and schedules no take notice', async () => {
+      offFor(TECH);
+      const id = await escalate();
+      expect(current(id)).toMatchObject({ take: null, takeSuspended: false, resolve: { state: 'RUNNING', targetMinutes: 240 } });
+      expect(takePending()).toBe(0);
+      expect(scheduler.pending()).toHaveLength(2);
+    });
+
+    it('starts a leg at a team that measures it with both clocks, as ever, while another team is off', async () => {
+      offFor(BILLING);
+      expect(current(await escalate())).toMatchObject({ take: { state: 'RUNNING', targetMinutes: 30 }, takeSuspended: false, resolve: { state: 'RUNNING' } });
+    });
+
+    it('reads the switch of the team the leg starts at on a redirect, in both directions', async () => {
+      offFor(BILLING);
+      const id = await escalate();
+      expectOk(await new RedirectEscalation(deps).execute({ actor: SPECIALIST, escalationId: id, teamId: BILLING, reason: 'Billing' }));
+      expect(legs(id)[0]).toMatchObject({ take: { state: 'STOPPED' } });
+      expect(current(id)).toMatchObject({ take: null, resolve: { state: 'RUNNING' } });
+      expectOk(await new RedirectEscalation(deps).execute({ actor: BILLER, escalationId: id, teamId: TECH, reason: 'Back' }));
+      expect(current(id)).toMatchObject({ take: { state: 'RUNNING' }, takeSuspended: false });
+    });
+
+    it('never gives a take clock later to a leg that started without it, when the team measures it again', async () => {
+      offFor(TECH);
+      const id = await escalate();
+      offFor();
+      await touch(id);
+      expect(current(id)?.take).toBeNull();
+      expect(takePending()).toBe(0);
+    });
+
+    it('suspends the take of a pending leg on a touch when its team is off now, and resumes it with the elapsed time when it is on again', async () => {
+      const id = await escalate();
+      expect(takePending()).toBe(2);
+      advance(10);
+      offFor(TECH);
+      await touch(id);
+      expect(current(id)).toMatchObject({ takeSuspended: true, take: { state: 'RUNNING' } });
+      expect(takePending()).toBe(0);
+      advance(5);
+      offFor();
+      await touchAgain(id);
+      expect(current(id)).toMatchObject({ takeSuspended: false, take: { state: 'RUNNING' } });
+      expect(scheduler.pending().filter((task) => task.payload['clock'] === 'TAKE').map((task) => [task.payload['kind'], task.runAt])).toEqual([
+        ['AT_RISK', at(23)],
+        ['BREACHED', at(30)],
+      ]);
+    });
+
+    it('leaves a taken leg alone whatever the switch says', async () => {
+      const id = await escalate();
+      expectOk(await new TakeEscalation(deps).execute({ actor: SPECIALIST, escalationId: id }));
+      offFor(TECH);
+      await touchAgain(id);
+      expect(current(id)).toMatchObject({ takeSuspended: false, take: { state: 'STOPPED', metAt: at(0) } });
+    });
+
+    it('does not let the team switch interfere with the whole-SLA switch', async () => {
+      const id = await escalate();
+      terms.configure(PRODUCT, levelSlaOn({ enabled: false, enabledAt: null, unmeasuredTakeTeamIds: [TECH] }));
+      await touch(id);
+      expect(escalations.snapshots().find((snapshot) => snapshot.id === id)?.levelSlaSuspended).toBe(true);
+    });
+
+    it('shows no take in the view while the live switch of the team is off, before any walk or touch has suspended it', async () => {
+      const id = await escalate();
+      advance(45); // past the take's target: it would read as breached
+      offFor(TECH);
+      const view = expectOk(await new GetEscalation(deps).execute({ actor: SPECIALIST, escalationId: id }));
+      expect(view.sla).toMatchObject({ take: null, resolve: { state: 'RUNNING' } });
+      const queue = expectOk(await new ListTeamEscalations(deps).execute({ actor: SPECIALIST, teamId: TECH }));
+      expect(queue.items.map((row) => row.sla?.take)).toEqual([null]);
+      offFor();
+      expect(expectOk(await new GetEscalation(deps).execute({ actor: SPECIALIST, escalationId: id })).sla?.take).toMatchObject({ standing: 'BREACHED' });
+    });
+  });
+
   // Product decision of 2026-10-16: both queues keep their grouping and, within it, put the nearest due instant of a running clock of the current leg first.
   describe('the queues ordered by SLA urgency', () => {
     /** URGENT, every minute counts: 30 minutes to take, 240 to resolve. */

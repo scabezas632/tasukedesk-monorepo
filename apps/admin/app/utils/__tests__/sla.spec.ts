@@ -10,6 +10,7 @@ const SLA: ProductSla = {
   enabled: false,
   pauseOnHold: false,
   measureFirstResponse: true,
+  unmeasuredTakeTeamIds: [],
   calendar: {
     timeZone: 'America/Santiago',
     weeklySchedule: {
@@ -116,6 +117,15 @@ describe('the SLA form of a product', () => {
       const result = slaRequest(slaForm({ ...SLA, measureFirstResponse }));
       expect(result.ok && result.request.measureFirstResponse).toBe(measureFirstResponse);
     }
+  });
+
+  it('keeps the teams that do not measure the time to take as the API read them when it saves (ADR-0136 §5)', () => {
+    const teams = ['0190a1b2-0000-7000-8000-000000000002', '0190a1b2-0000-7000-8000-000000000001'];
+    const form = slaForm({ ...SLA, unmeasuredTakeTeamIds: teams });
+    const result = slaRequest(form);
+    expect(result.ok && result.request.unmeasuredTakeTeamIds).toEqual(teams);
+    form.unmeasuredTakeTeamIds.pop(); // the form owns its copy: editing it never changes what the API read
+    expect(teams).toHaveLength(2);
   });
 
   it('asks for a time zone', () => {

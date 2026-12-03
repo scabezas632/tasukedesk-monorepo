@@ -240,6 +240,44 @@ export class MongoEscalationRepository implements EscalationRepository, Escalati
     return docs.map((doc) => fromBinary(doc._id));
   }
 
+  async findIdsWithTakeSwitchPending(productId: string, unmeasuredTeamIds: readonly string[], limit: number, afterId?: string): Promise<readonly string[]> {
+    const id = canonicalUuid(productId);
+    const after = afterId === undefined ? undefined : canonicalUuid(afterId);
+    if (id === undefined || (afterId !== undefined && after === undefined)) return [];
+    const off = unmeasuredTeamIds.flatMap((teamId) => canonicalUuid(teamId) ?? []).map((teamId) => toBinary(teamId));
+    // ADR-0136 §3: only the LAST leg counts (an earlier one may keep a stale suspension). A leg stored before the switch has no `takeSuspended`: not suspended.
+    const unfollowed = {
+      $expr: {
+        $let: {
+          vars: { leg: { $last: '$legs' }, off: { $literal: off } },
+          in: {
+            $and: [
+              { $eq: [{ $type: '$$leg.sla.take' }, 'object'] },
+              { $eq: [{ $ifNull: ['$$leg.sla.take.metAt', null] }, null] },
+              { $ne: ['$$leg.sla.take.state', 'STOPPED'] },
+              { $eq: [{ $ifNull: ['$$leg.takenAt', null] }, null] },
+              {
+                $or: [
+                  { $and: [{ $in: ['$$leg.teamId', '$$off'] }, { $ne: [{ $ifNull: ['$$leg.sla.takeSuspended', false] }, true] }] },
+                  { $and: [{ $not: [{ $in: ['$$leg.teamId', '$$off'] }] }, { $eq: [{ $ifNull: ['$$leg.sla.takeSuspended', false] }, true] }] },
+                ],
+              },
+            ],
+          },
+        },
+      },
+    };
+    const filter = {
+      productId: toBinary(id),
+      state: { $in: [...OPEN_ESCALATION_STATES] },
+      'legs.sla.take': { $type: 'object' },
+      ...unfollowed,
+      ...(after === undefined ? {} : { _id: { $gt: toBinary(after) } }),
+    };
+    const docs = await this.escalations.driver.find(filter, { projection: { _id: 1 }, sort: { _id: 1 }, limit });
+    return docs.map((doc) => fromBinary(doc._id));
+  }
+
   /** Through the driver collection: Mongoose cannot compare a BSON UUID with `$lt`. */
   async page(query: EscalationQueuePage): Promise<EscalationQueueRow[]> {
     const filter = teamQueueFilter(query);

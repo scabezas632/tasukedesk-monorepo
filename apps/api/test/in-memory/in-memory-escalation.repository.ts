@@ -1,3 +1,4 @@
+import { SlaClockState } from '../../src/shared/kernel/sla-clock.js';
 import { Escalation, isOpenEscalationState, levelSlaDueKeyOf } from '../../src/escalations/domain/escalation.js';
 import type { EscalationSnapshot } from '../../src/escalations/domain/escalation.js';
 import type { EscalationRepository } from '../../src/escalations/domain/escalation.repository.js';
@@ -116,6 +117,26 @@ export class InMemoryEscalationRepository implements EscalationRepository, Escal
     const after = afterId === undefined ? undefined : canonicalUuid(afterId);
     if (id === undefined || (afterId !== undefined && after === undefined)) return Promise.resolve([]);
     const pending = (row: EscalationSnapshot): boolean => isOpenEscalationState(row.state) && row.legs.some((leg) => leg.sla !== null) && row.levelSlaSuspended === enabled;
+    const ids = this.rows
+      .values()
+      .filter((row) => row.productId === id && (after === undefined || row.id > after) && pending(row))
+      .map((row) => row.id)
+      .sort();
+    return Promise.resolve(ids.slice(0, limit));
+  }
+
+  findIdsWithTakeSwitchPending(productId: string, unmeasuredTeamIds: readonly string[], limit: number, afterId?: string): Promise<readonly string[]> {
+    const id = canonicalUuid(productId);
+    const after = afterId === undefined ? undefined : canonicalUuid(afterId);
+    if (id === undefined || (afterId !== undefined && after === undefined)) return Promise.resolve([]);
+    const off = new Set(unmeasuredTeamIds.flatMap((teamId) => canonicalUuid(teamId) ?? []));
+    // The current leg only: the same condition as `Escalation.followTakeSwitch`.
+    const pending = (row: EscalationSnapshot): boolean => {
+      const leg = row.legs.at(-1);
+      const take = leg?.sla?.take ?? null;
+      if (!isOpenEscalationState(row.state) || leg === undefined || leg.sla === null || take === null || leg.takenAt !== null || take.metAt !== null || take.state === SlaClockState.STOPPED) return false;
+      return off.has(leg.teamId) !== leg.sla.takeSuspended;
+    };
     const ids = this.rows
       .values()
       .filter((row) => row.productId === id && (after === undefined || row.id > after) && pending(row))

@@ -161,8 +161,8 @@ export class InvalidReplySettingsError extends DomainError {
 export class InvalidSlaSettingsError extends DomainError {
   readonly code = 'INVALID_SLA_SETTINGS';
   constructor(
-    readonly field: 'calendar' | 'customerTargets' | 'defaultLevelTargets' | 'levelTargets',
-    readonly reason: BusinessCalendarProblem | 'INVALID_TARGET' | 'INVALID_LEVEL' | 'DUPLICATE_LEVEL' | 'TOO_MANY_LEVELS',
+    readonly field: 'calendar' | 'customerTargets' | 'defaultLevelTargets' | 'levelTargets' | 'unmeasuredTakeTeamIds',
+    readonly reason: BusinessCalendarProblem | 'INVALID_TARGET' | 'INVALID_LEVEL' | 'DUPLICATE_LEVEL' | 'TOO_MANY_LEVELS' | 'INVALID_TEAM',
   ) {
     super(`Invalid SLA settings: ${field} (${reason})`, { problemField: { field, reason } });
   }
