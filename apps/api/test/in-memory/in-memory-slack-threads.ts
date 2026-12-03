@@ -7,6 +7,8 @@ interface Row {
   claimedAt: number;
   uncertainAt: Date | null;
   openedAt: number;
+  /** ADR-0138 §4: `DUE` while the thread owes its description, `TAKEN` while a run is posting it. */
+  description: 'DUE' | 'TAKEN' | null;
 }
 
 /** The in-memory twin of `MongoSlackThreads`, for use case tests: one organization, one thread per ticket and channel. */
@@ -40,17 +42,30 @@ export class InMemorySlackThreads implements SlackThreads {
     if (row?.ts) return Promise.resolve({ kind: 'READY', ts: row.ts });
     if (row === undefined || row.claimant === claimant || row.claimedAt + CLAIM_STALE_MS <= now.getTime()) {
       const uncertainAt = row?.uncertainAt ?? null;
-      this.rows.set(key, { ts: null, claimant, claimedAt: now.getTime(), uncertainAt, openedAt: 0 });
+      this.rows.set(key, { ts: null, claimant, claimedAt: now.getTime(), uncertainAt, openedAt: 0, description: null });
       return Promise.resolve(uncertainAt === null ? { kind: 'CLAIMED' } : { kind: 'CLAIMED', uncertainSince: uncertainAt });
     }
     return Promise.resolve({ kind: 'BUSY' });
   }
 
-  complete(ticketId: string, channelId: string, claimant: string, ts: string, now: Date): Promise<boolean> {
+  complete(ticketId: string, channelId: string, claimant: string, ts: string, now: Date, options: { readonly descriptionDue?: boolean } = {}): Promise<boolean> {
     const row = this.rows.get(`${ticketId}|${channelId}`);
     if (row === undefined || row.claimant !== claimant || row.ts !== null) return Promise.resolve(false);
-    Object.assign(row, { ts, claimant: null, uncertainAt: null, openedAt: now.getTime() });
+    Object.assign(row, { ts, claimant: null, uncertainAt: null, openedAt: now.getTime(), description: options.descriptionDue === true ? 'DUE' : null });
     return Promise.resolve(true);
+  }
+
+  takeDescription(ticketId: string, channelId: string): Promise<boolean> {
+    const row = this.rows.get(`${ticketId}|${channelId}`);
+    if (row === undefined || row.description !== 'DUE') return Promise.resolve(false);
+    row.description = 'TAKEN';
+    return Promise.resolve(true);
+  }
+
+  restoreDescription(ticketId: string, channelId: string): Promise<void> {
+    const row = this.rows.get(`${ticketId}|${channelId}`);
+    if (row?.description === 'TAKEN') row.description = 'DUE';
+    return Promise.resolve();
   }
 
   uncertain(ticketId: string, channelId: string, _claimant: string, now: Date): Promise<void> {

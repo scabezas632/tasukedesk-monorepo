@@ -69,8 +69,11 @@ describe('the Slack thread of a ticket', () => {
     expect(parent).toMatchObject({ channel: 'C0SUPPORT', threadTs: undefined });
     expect(parent?.text).toContain('*AAA-');
     expect(parent?.text).toContain(`<https://desk.example.com/inbox/${ticketId}|Abrir en Tasuke Desk>`);
-    expect(replies.map((reply) => reply.threadTs)).toEqual([parent?.ts, parent?.ts]);
-    expect(replies.map((reply) => reply.text.split('\n')[0])).toEqual([':bust_in_silhouette: Asignado a Ada Lovelace', ':memo: Nota interna de Ada Lovelace:']);
+    expect(replies.map((reply) => reply.threadTs)).toEqual([parent?.ts, parent?.ts, parent?.ts]);
+    // ADR-0138: the thread starts with the description, the mirror of the message that opened the ticket; the updates follow it.
+    expect(replies[0]?.text.split('\n')[0]).toMatch(/^:speech_balloon: .+ escribió:$/);
+    expect(replies[0]?.text).toContain('Canary body: my card ends in 4242');
+    expect(replies.slice(1).map((reply) => reply.text.split('\n')[0])).toEqual([':bust_in_silhouette: Asignado a Ada Lovelace', ':memo: Nota interna de Ada Lovelace:']);
     expect(JSON.stringify(slack.posts)).not.toContain(SECRET_EMAIL);
     expect(slack.calls.filter((call) => call.method === 'chat.postMessage').every((call) => call.token === BOT)).toBe(true);
   });
@@ -144,7 +147,7 @@ describe('the Slack thread of a ticket', () => {
     await w.connection.collection('outbox').updateMany({}, { $set: { status: 'pending', attempts: 0 } });
     await deliver();
 
-    expect(slack.posts).toHaveLength(1);
+    expect(slack.posts).toHaveLength(2); // the parent and the description, each once
   });
 
   it('never sends the text of a message or an internal note to a Slack Connect channel (golden rule 2)', async () => {
@@ -168,7 +171,7 @@ describe('the Slack thread of a ticket', () => {
     expect(slack.posts).toHaveLength(0);
     w.clock.advance({ seconds: 30 });
     await deliver();
-    expect(slack.posts).toHaveLength(1);
+    expect(slack.posts).toHaveLength(2); // the parent and the description, in this order
   });
 
   it('posts nothing without a channel, nor once Slack is disconnected (ADR-0037)', async () => {
@@ -284,7 +287,7 @@ describe('the Slack thread of a ticket', () => {
         await deliver();
 
         expect(parentEdits()).toHaveLength(1);
-        expect(slack.posts).toHaveLength(1);
+        expect(slack.posts).toHaveLength(2); // the parent and the description: an edit posts nothing
       });
     });
 

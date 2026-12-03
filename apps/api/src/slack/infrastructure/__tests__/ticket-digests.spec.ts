@@ -163,6 +163,20 @@ describe('StoreTicketDigests: the safety net for the customer e-mail (ADR-0070 ย
     });
   });
 
+  // ADR-0138: the description a new thread starts with is the ticket's first public message, never an earlier internal note nor a later message.
+  it('names the first public message of the ticket as its opening message, and none for a ticket without messages', async () => {
+    const at = (minute: number): Date => new Date(`2026-10-20T10:0${minute}:00Z`);
+    const save = (id: string, visibility: 'PUBLIC' | 'INTERNAL', minute: number): Promise<unknown> =>
+      run(() => messages.save(Message.fromSnapshot({ id, version: 0, ticketId, visibility, author: { type: 'CONTACT', id: CONTACT }, body: id, createdAt: at(minute), reply: null, attachmentIds: [] })));
+    expect(await run(() => digests.openingMessageIdOf(ticketId))).toBeUndefined();
+    await save('00000000-0000-7000-8000-0000000000e3', 'PUBLIC', 5);
+    await save('00000000-0000-7000-8000-0000000000e2', 'INTERNAL', 1);
+    await save(MESSAGE, 'PUBLIC', 2);
+
+    expect(await run(() => digests.openingMessageIdOf(ticketId))).toBe(MESSAGE);
+    expect(await run(() => digests.openingMessageIdOf('00000000-0000-7000-8000-0000000000c8'))).toBeUndefined();
+  });
+
   // ADR-0126 ยง3: the note an integration (Linear) left is support's, without a person's name: never the customer's, whatever id its connection has.
   it.each([
     ['its own connection id', '00000000-0000-7000-8000-00000000c0c1'],

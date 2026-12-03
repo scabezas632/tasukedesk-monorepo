@@ -21,6 +21,8 @@ export interface SlackThreadDoc {
   claimedAt: Date | null;
   uncertainAt?: Date | null;
   openedAt: Date | null;
+  /** ADR-0138 §4: `DUE` while the thread owes its description, `TAKEN` while a run is posting it; absent on threads opened before it existed. */
+  description?: 'DUE' | 'TAKEN' | null;
 }
 
 export const SlackThreadSchema = new Schema<SlackThreadDoc>(
@@ -33,6 +35,7 @@ export const SlackThreadSchema = new Schema<SlackThreadDoc>(
     claimedAt: { type: Date, default: null },
     uncertainAt: { type: Date, default: null },
     openedAt: { type: Date, default: null },
+    description: { type: String, enum: ['DUE', 'TAKEN'], default: null },
   },
   { collection: SLACK_THREADS_COLLECTION, versionKey: false, timestamps: false },
 );
@@ -78,12 +81,22 @@ export class MongoSlackThreads implements SlackThreads {
     return taken.uncertainAt ? { kind: 'CLAIMED', uncertainSince: taken.uncertainAt } : { kind: 'CLAIMED' };
   }
 
-  async complete(ticketId: string, channelId: string, claimant: string, ts: string, now: Date): Promise<boolean> {
+  async complete(ticketId: string, channelId: string, claimant: string, ts: string, now: Date, options: { readonly descriptionDue?: boolean } = {}): Promise<boolean> {
     const done = await this.threads.updateOne(
       { ticketId: toBinary(ticketId), channelId, claimant, ts: null },
-      { $set: { ts, claimant: null, claimedAt: null, uncertainAt: null, openedAt: now } },
+      { $set: { ts, claimant: null, claimedAt: null, uncertainAt: null, openedAt: now, description: options.descriptionDue === true ? 'DUE' : null } },
     );
     return done.matchedCount === 1;
+  }
+
+  /** One conditional update: of any number of runs, exactly one finds the thread `DUE` and flips it. */
+  async takeDescription(ticketId: string, channelId: string): Promise<boolean> {
+    const taken = await this.threads.findOneAndUpdate({ ticketId: toBinary(ticketId), channelId, description: 'DUE' }, { $set: { description: 'TAKEN' } });
+    return taken !== null;
+  }
+
+  async restoreDescription(ticketId: string, channelId: string): Promise<void> {
+    await this.threads.updateOne({ ticketId: toBinary(ticketId), channelId, description: 'TAKEN' }, { $set: { description: 'DUE' } });
   }
 
   async uncertain(ticketId: string, channelId: string, _claimant: string, now: Date): Promise<void> {

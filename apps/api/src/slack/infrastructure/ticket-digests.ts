@@ -122,6 +122,12 @@ export class StoreTicketDigests implements TicketDigests, TicketSharedFields {
     };
   }
 
+  /** ADR-0138: the first public message of the ticket, in the order the messages were written (the request that opened it). */
+  async openingMessageIdOf(ticketId: string): Promise<string | undefined> {
+    const [first] = await this.sources.messages.findByTicket(ticketId, { visibility: 'PUBLIC' });
+    return first?.toSnapshot().id;
+  }
+
   async escalationNoteOf(escalationId: string, noteId: string): Promise<EscalationNoteDigest | undefined> {
     const found = await this.sources.escalations.findById(escalationId);
     if (found.isNone()) return undefined;
