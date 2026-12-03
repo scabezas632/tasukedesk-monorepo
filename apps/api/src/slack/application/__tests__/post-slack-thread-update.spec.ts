@@ -15,6 +15,7 @@ const PRODUCT = '00000000-0000-7000-8000-0000000000a1';
 const MESSAGE = '00000000-0000-7000-8000-0000000000d1';
 const ESCALATION = '00000000-0000-7000-8000-0000000000e1';
 const NOTE = '00000000-0000-7000-8000-0000000000d2';
+const OPENING = '00000000-0000-7000-8000-0000000000d0';
 const REQUEST = '00000000-0000-7000-8000-0000000000d3';
 const binding = (key: SlackChannelBinding['key'], channelId: string, external = false): SlackChannelBinding => ({ key, channelId, channelName: channelId.toLowerCase(), external, updatedAt: NOW });
 
@@ -35,6 +36,13 @@ class FakeDigests implements TicketDigests {
   ticket: TicketDigest | undefined = aTicket();
   messages = new Map<string, MessageDigest>([[MESSAGE, { ticketId: TICKET, visibility: 'PUBLIC', author: 'CUSTOMER', authorName: 'Jane Customer', body: 'CANARY-BODY: it fails again', attachments: 1 }]]);
   ticketOf = (): Promise<TicketDigest | undefined> => Promise.resolve(this.ticket);
+  /** ADR-0138: the message that opened the ticket; none unless a test says so (the other tests are about the thread, not its first reply). */
+  openingMessageId: string | undefined = undefined;
+  readonly openingReads: string[] = [];
+  openingMessageIdOf = (ticketId: string): Promise<string | undefined> => {
+    this.openingReads.push(ticketId);
+    return Promise.resolve(this.openingMessageId);
+  };
   messageOf = (id: string): Promise<MessageDigest | undefined> => Promise.resolve(this.messages.get(id));
   escalationNotes = new Map<string, EscalationNoteDigest>([[`${ESCALATION}:${NOTE}`, { ticketIds: [TICKET], authorName: 'Grace Hopper', body: 'CANARY-NOTE: checked the logs' }]]);
   escalationNoteOf = (escalationId: string, noteId: string): Promise<EscalationNoteDigest | undefined> => Promise.resolve(this.escalationNotes.get(`${escalationId}:${noteId}`));
@@ -147,10 +155,12 @@ class FakeAudiences implements ChannelAudiences {
 
 class FakePace implements ChannelPace {
   waitUntil: Date | undefined;
+  /** Answers the next reservations before `waitUntil` does (`undefined`: post now). */
+  queue: Array<Date | undefined> = [];
   readonly holders: string[] = [];
   reserve(_channelId: string, _now: Date, holder: string): Date | undefined {
     this.holders.push(holder);
-    return this.waitUntil;
+    return this.queue.length > 0 ? this.queue.shift() : this.waitUntil;
   }
 }
 
@@ -1070,6 +1080,252 @@ describe('posting a ticket update to its Slack thread', () => {
       expect(poster.updates).toEqual([]);
       expect(logger.warnings.at(-1)).toEqual({ event: 'slack_post_refused', fields: { ticketId: TICKET, channelId: 'C0PRODUCT', code: 'message_not_found' } });
       expect(JSON.stringify(logger.lines())).not.toContain('Las Condes'); // values are never logged
+    });
+  });
+  // ADR-0138: every thread of the product or of triage starts with the ticket's description, once, as the mirror of the message that opened the ticket.
+  describe('the description of the ticket', () => {
+    const descriptionOf = (body = 'CANARY-DESCRIPTION: I cannot sign in', attachments = 0): MessageDigest => ({ ticketId: TICKET, visibility: 'PUBLIC', author: 'CUSTOMER', authorName: 'Jane Customer', body, attachments });
+    const mirrorOf = (message: MessageDigest): ThreadReplyView => ({ kind: 'CUSTOMER_MESSAGE', authorName: message.authorName, body: message.body, attachments: message.attachments });
+    const where = (): Array<[string, string | null]> => poster.posts.map((posted) => [posted.channelId, posted.threadTs ?? null]);
+    const PARENT_TS = '1760000000.000001';
+
+    beforeEach(() => {
+      digests.openingMessageId = OPENING;
+      digests.messages.set(OPENING, descriptionOf());
+    });
+
+    it('is the first reply of the thread an opened ticket gets, exactly as the mirror of a customer message', async () => {
+      expect(await run({ kind: 'OPENED', ticketId: TICKET })).toEqual({ kind: 'DONE' });
+
+      expect(sent(poster)).toEqual([
+        { ticketId: TICKET, channelId: 'C0PRODUCT', threadTs: undefined, text: 'parent:AAA-7' },
+        { ticketId: TICKET, channelId: 'C0PRODUCT', threadTs: PARENT_TS, text: 'reply:CUSTOMER_MESSAGE' },
+      ]);
+      expect(composer.replies).toEqual([mirrorOf(descriptionOf())]);
+      expect(digests.openingReads).toEqual([TICKET]);
+    });
+
+    it('reads the message through the same path as a later one: its files by name only while the organization shows the content, else their number', async () => {
+      digests.messages.set(OPENING, descriptionOf('with a file', 1));
+      await run({ kind: 'OPENED', ticketId: TICKET });
+      expect(composer.replies[0]).toEqual({ ...mirrorOf(descriptionOf('with a file', 1)) });
+      expect(digests.nameReads).toEqual([]);
+
+      const other = '00000000-0000-7000-8000-0000000000c2';
+      digests.ticket = aTicket({ id: other });
+      digests.messages.set(OPENING, { ...descriptionOf('with a file', 1), ticketId: other });
+      content.on = true;
+      await run({ kind: 'OPENED', ticketId: other });
+      expect(composer.replies[1]).toEqual({ kind: 'CUSTOMER_MESSAGE', authorName: 'Jane Customer', body: 'with a file', attachments: 1, files: { ticketId: other, inTriage: false, names: ['CANARY-FILE.pdf'] } });
+      expect(digests.nameReads).toEqual([OPENING]);
+    });
+
+    it('is the same view a later customer message makes (the rules cannot separate)', async () => {
+      await run({ kind: 'OPENED', ticketId: TICKET });
+      await run({ kind: 'CUSTOMER_MESSAGE', ticketId: TICKET, messageId: OPENING });
+
+      expect(composer.replies).toHaveLength(2);
+      expect(composer.replies[0]).toEqual(composer.replies[1]);
+    });
+
+    it('is posted in the triage channel while the ticket has no product', async () => {
+      digests.ticket = aTicket({ productId: null, productName: null, number: 'TRI-3', statusCategory: null });
+
+      await run({ kind: 'OPENED', ticketId: TICKET });
+
+      expect(where()).toEqual([['C0TRIAGE', null], ['C0TRIAGE', PARENT_TS]]);
+      expect(composer.replies).toEqual([mirrorOf(descriptionOf())]);
+    });
+
+    it('is not posted in an external channel, nor is the fact that it exists, and never later', async () => {
+      await bindings.put(binding(`PRODUCT:${PRODUCT}`, 'C0PRODUCT', true));
+
+      await run({ kind: 'OPENED', ticketId: TICKET });
+      await run({ kind: 'STATUS_CHANGED', ticketId: TICKET, to: 'OPEN' });
+
+      expect(sent(poster).map((posted) => posted.text)).toEqual(['parent:AAA-7', 'reply:STATUS_CHANGED']);
+      expect(composer.replies).toEqual([{ kind: 'STATUS_CHANGED', to: 'OPEN' }]);
+      expect(digests.openingReads).toEqual([]);
+    });
+
+    it('is not posted when Slack says now that the channel is shared, even if it was internal when the thread opened', async () => {
+      pace.queue = [undefined, new Date(NOW.getTime() + 1_000)];
+      expect((await run({ kind: 'OPENED', ticketId: TICKET })).kind).toBe('WAIT'); // the parent is posted, the description waits
+      audiences.now.set('C0PRODUCT', 'EXTERNAL');
+
+      await run({ kind: 'STATUS_CHANGED', ticketId: TICKET, to: 'OPEN' });
+      audiences.now.delete('C0PRODUCT');
+      await run({ kind: 'STATUS_CHANGED', ticketId: TICKET, to: 'OPEN' });
+
+      expect(sent(poster).map((posted) => posted.text)).toEqual(['parent:AAA-7', 'reply:STATUS_CHANGED', 'reply:STATUS_CHANGED']);
+    });
+
+    it('starts the product thread of a ticket classified from triage, after the parent and before the triage announcement', async () => {
+      digests.ticket = aTicket({ productId: null, productName: null, number: 'TRI-3', statusCategory: null });
+      await run({ kind: 'OPENED', ticketId: TICKET });
+      poster.posts.length = 0;
+      digests.ticket = aTicket();
+
+      await run({ kind: 'TRIAGED', ticketId: TICKET });
+
+      expect(poster.posts.map((posted) => [posted.channelId, posted.threadTs === undefined ? null : 'reply', posted.text])).toEqual([
+        ['C0PRODUCT', null, 'parent:AAA-7'],
+        ['C0PRODUCT', 'reply', 'reply:CUSTOMER_MESSAGE'],
+        ['C0TRIAGE', 'reply', 'reply:TRIAGED_AWAY'],
+      ]);
+      expect(poster.posts[1]?.threadTs).toBe(poster.posts[0]?.ts);
+    });
+
+    it('starts a thread opened late (Slack was connected after the ticket): parent, description, then the reply of the update', async () => {
+      await run({ kind: 'ASSIGNED', ticketId: TICKET });
+
+      expect(where()).toEqual([['C0PRODUCT', null], ['C0PRODUCT', PARENT_TS], ['C0PRODUCT', PARENT_TS]]);
+      expect(sent(poster).map((posted) => posted.text)).toEqual(['parent:AAA-7', 'reply:CUSTOMER_MESSAGE', 'reply:ASSIGNED']);
+      expect(composer.replies).toEqual([mirrorOf(descriptionOf()), { kind: 'ASSIGNED', assigneeName: 'Ada Lovelace' }]);
+    });
+
+    it('starts the product thread a note of the escalation opens late: parent, description, then the note', async () => {
+      expect(await run({ kind: 'ESCALATION_NOTE', ticketId: TICKET, escalationId: ESCALATION, noteId: NOTE, teamId: null })).toEqual({ kind: 'DONE' });
+
+      expect(where()).toEqual([['C0PRODUCT', null], ['C0PRODUCT', PARENT_TS], ['C0PRODUCT', PARENT_TS]]);
+      expect(sent(poster).map((posted) => posted.text)).toEqual(['parent:AAA-7', 'reply:CUSTOMER_MESSAGE', 'reply:ESCALATION_NOTE']);
+      expect(composer.replies).toEqual([mirrorOf(descriptionOf()), { kind: 'ESCALATION_NOTE', authorName: 'Grace Hopper', body: 'CANARY-NOTE: checked the logs' }]);
+    });
+
+    it('goes before the mirror of a customer message that opens the thread late', async () => {
+      digests.messages.set(MESSAGE, { ticketId: TICKET, visibility: 'PUBLIC', author: 'CUSTOMER', authorName: 'Jane Customer', body: 'CANARY-LATER', attachments: 0 });
+
+      await run({ kind: 'CUSTOMER_MESSAGE', ticketId: TICKET, messageId: MESSAGE });
+
+      expect(composer.replies.map((view) => (view.kind === 'CUSTOMER_MESSAGE' ? view.body : view.kind))).toEqual(['CANARY-DESCRIPTION: I cannot sign in', 'CANARY-LATER']);
+    });
+
+    it('is never posted to a thread that already exists (opened before it was built), whatever updates it gets', async () => {
+      await threads.claim(TICKET, 'C0PRODUCT', 'old', NOW);
+      await threads.complete(TICKET, 'C0PRODUCT', 'old', '1700000000.000001', NOW);
+
+      await run({ kind: 'OPENED', ticketId: TICKET });
+      await run({ kind: 'ASSIGNED', ticketId: TICKET });
+
+      expect(poster.posts.map((posted) => [posted.threadTs, posted.text])).toEqual([['1700000000.000001', 'reply:ASSIGNED']]);
+      expect(digests.openingReads).toEqual([]);
+    });
+
+    it('is not posted in the thread of a specialist team (ADR-0070 §7)', async () => {
+      const TEAM = '00000000-0000-7000-8000-0000000000b1';
+      await bindings.put(binding(`TEAM:${TEAM}`, 'G0TEAM'));
+
+      await run({ kind: 'TEAM_THREAD', ticketId: TICKET, teamId: TEAM });
+      content.on = true;
+      await run({ kind: 'ESCALATION', ticketId: TICKET, escalationId: ESCALATION, event: 'OPENED', teamId: TEAM });
+
+      expect(poster.posts.map((posted) => posted.channelId)).toEqual(['G0TEAM', 'G0TEAM']);
+      expect(composer.replies.map((view) => view.kind)).toEqual(['ESCALATION']);
+      expect(digests.openingReads).toEqual([]);
+    });
+
+    it('survives the channel pace after the parent: the next run posts it, once', async () => {
+      const until = new Date(NOW.getTime() + 1_000);
+      pace.queue = [undefined, until];
+
+      expect(await run({ kind: 'OPENED', ticketId: TICKET })).toEqual({ kind: 'WAIT', until });
+      expect(poster.posts).toHaveLength(1);
+      expect(await run({ kind: 'OPENED', ticketId: TICKET })).toEqual({ kind: 'DONE' });
+      expect(await run({ kind: 'OPENED', ticketId: TICKET })).toEqual({ kind: 'DONE' });
+
+      expect(sent(poster).map((posted) => posted.text)).toEqual(['parent:AAA-7', 'reply:CUSTOMER_MESSAGE']);
+    });
+
+    it('survives a 429 and a Slack outage on its own post: given back, then posted once', async () => {
+      poster.next = [{ kind: 'POSTED', ts: 'unused' }, { kind: 'RATE_LIMITED', retryAfterSeconds: 30 }];
+      expect(await run({ kind: 'OPENED', ticketId: TICKET })).toEqual({ kind: 'WAIT', until: new Date(NOW.getTime() + 30_000) });
+      poster.next = [{ kind: 'UNAVAILABLE' }];
+      expect(await run({ kind: 'OPENED', ticketId: TICKET })).toEqual({ kind: 'RETRY' });
+      expect(await run({ kind: 'OPENED', ticketId: TICKET })).toEqual({ kind: 'DONE' });
+      expect(await run({ kind: 'OPENED', ticketId: TICKET })).toEqual({ kind: 'DONE' });
+
+      expect(sent(poster).map((posted) => posted.text)).toEqual(['parent:AAA-7', 'reply:CUSTOMER_MESSAGE']);
+    });
+
+    it('survives a retry of the parent: nothing is posted before the parent, and one description after it', async () => {
+      poster.next = [{ kind: 'UNAVAILABLE' }];
+
+      expect(await run({ kind: 'OPENED', ticketId: TICKET })).toEqual({ kind: 'RETRY' });
+      expect(poster.posts).toEqual([]);
+      expect(await run({ kind: 'OPENED', ticketId: TICKET })).toEqual({ kind: 'DONE' });
+
+      expect(sent(poster).map((posted) => posted.text)).toEqual(['parent:AAA-7', 'reply:CUSTOMER_MESSAGE']);
+    });
+
+    it('is dropped with a warning (ids only) when Slack may have posted it without answering, and never repeated', async () => {
+      poster.next = [{ kind: 'POSTED', ts: 'unused' }, 'LANDED'];
+
+      expect(await run({ kind: 'OPENED', ticketId: TICKET })).toEqual({ kind: 'DONE' });
+      expect(await run({ kind: 'OPENED', ticketId: TICKET })).toEqual({ kind: 'DONE' });
+      await run({ kind: 'ASSIGNED', ticketId: TICKET });
+
+      expect(sent(poster).map((posted) => posted.text)).toEqual(['parent:AAA-7', 'reply:CUSTOMER_MESSAGE', 'reply:ASSIGNED']);
+      expect(logger.warnings).toEqual([{ event: 'slack_post_uncertain', fields: { ticketId: TICKET, channelId: 'C0PRODUCT' } }]);
+      expect(JSON.stringify(logger.lines())).not.toContain('CANARY');
+    });
+
+    it('is given up when Slack refuses it, with the refusal logged by code, and never repeated', async () => {
+      poster.next = [{ kind: 'POSTED', ts: 'unused' }, { kind: 'REFUSED', code: 'is_archived' }];
+
+      expect(await run({ kind: 'OPENED', ticketId: TICKET })).toEqual({ kind: 'DONE' });
+      await run({ kind: 'OPENED', ticketId: TICKET });
+
+      expect(poster.posts).toHaveLength(1);
+      expect(logger.warnings).toEqual([{ event: 'slack_post_refused', fields: { ticketId: TICKET, channelId: 'C0PRODUCT', code: 'is_archived' } }]);
+    });
+
+    it('goes before the reply of another update that runs while the description still waits for its slot', async () => {
+      pace.queue = [undefined, new Date(NOW.getTime() + 1_000)];
+      await run({ kind: 'OPENED', ticketId: TICKET });
+
+      await run({ kind: 'STATUS_CHANGED', ticketId: TICKET, to: 'WAITING_CUSTOMER' }, 'task-2');
+
+      expect(sent(poster).map((posted) => posted.text)).toEqual(['parent:AAA-7', 'reply:CUSTOMER_MESSAGE', 'reply:STATUS_CHANGED']);
+    });
+
+    it('is posted by one of two runs that reach the thread together', async () => {
+      pace.queue = [undefined, new Date(NOW.getTime() + 1_000)];
+      await run({ kind: 'OPENED', ticketId: TICKET });
+      let other: Promise<unknown> | undefined;
+      poster.during = () => {
+        poster.during = undefined;
+        other = run({ kind: 'ASSIGNED', ticketId: TICKET }, 'task-2');
+        return Promise.resolve();
+      };
+
+      await run({ kind: 'OPENED', ticketId: TICKET }, 'task-3');
+      await other;
+
+      expect(sent(poster).filter((posted) => posted.text === 'reply:CUSTOMER_MESSAGE')).toHaveLength(1);
+    });
+
+    it.each([
+      ['the ticket has no opening message to read', () => (digests.openingMessageId = undefined)],
+      ['the message is gone', () => digests.messages.delete(OPENING)],
+      ['the message is not public', () => digests.messages.set(OPENING, { ...descriptionOf(), visibility: 'INTERNAL' })],
+      ['the message is of another ticket', () => digests.messages.set(OPENING, { ...descriptionOf(), ticketId: '00000000-0000-7000-8000-0000000000c2' })],
+    ])('is skipped, without retrying, when %s', async (_, arrange) => {
+      arrange();
+
+      expect(await run({ kind: 'OPENED', ticketId: TICKET })).toEqual({ kind: 'DONE' });
+      await run({ kind: 'OPENED', ticketId: TICKET });
+
+      expect(sent(poster).map((posted) => posted.text)).toEqual(['parent:AAA-7']);
+    });
+
+    it('does not change what the thread posts otherwise: the parent, a later customer message and its external twin', async () => {
+      digests.messages.set(MESSAGE, { ticketId: TICKET, visibility: 'PUBLIC', author: 'CUSTOMER', authorName: 'Jane Customer', body: 'CANARY-LATER', attachments: 0 });
+      await run({ kind: 'OPENED', ticketId: TICKET });
+      await run({ kind: 'CUSTOMER_MESSAGE', ticketId: TICKET, messageId: MESSAGE });
+
+      expect(composer.parents).toHaveLength(1);
+      expect(composer.replies[1]).toEqual({ kind: 'CUSTOMER_MESSAGE', authorName: 'Jane Customer', body: 'CANARY-LATER', attachments: 0 });
+      expect(poster.posts[2]).toMatchObject({ threadTs: PARENT_TS, text: 'reply:CUSTOMER_MESSAGE' });
     });
   });
 });

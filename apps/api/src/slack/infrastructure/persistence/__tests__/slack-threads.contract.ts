@@ -115,4 +115,32 @@ export function slackThreadsContract(make: () => Promise<SlackThreads>, run: <T>
       ]);
       expect(await threads.threadsOf('00000000-0000-7000-8000-0000000000c9')).toEqual([]);
     }));
+
+  // ADR-0138 §4: the description a thread is still owed is kept with the thread, taken once, and given back when its post did not happen.
+  it('keeps the description a new thread is owed until a run takes it, once, and lets a run give it back', () =>
+    run(async () => {
+      await threads.claim(TICKET, 'C1', 'a', T0);
+      expect(await threads.takeDescription(TICKET, 'C1')).toBe(false); // an open claim owes nothing yet
+      await threads.complete(TICKET, 'C1', 'a', '1.0001', at(1), { descriptionDue: true });
+
+      expect(await threads.takeDescription(TICKET, 'C1')).toBe(true);
+      expect(await threads.takeDescription(TICKET, 'C1')).toBe(false);
+      await threads.restoreDescription(TICKET, 'C1');
+      expect(await threads.takeDescription(TICKET, 'C1')).toBe(true);
+      expect(await threads.takeDescription(TICKET, 'C1')).toBe(false);
+    }));
+
+  it('owes no description to a thread completed without one, to one that does not exist, nor to another channel\'s', () =>
+    run(async () => {
+      await threads.claim(TICKET, 'C1', 'a', T0);
+      await threads.complete(TICKET, 'C1', 'a', '1.0001', at(1));
+      await threads.claim(TICKET, 'C2', 'a', T0);
+      await threads.complete(TICKET, 'C2', 'a', '1.0002', at(1), { descriptionDue: true });
+
+      expect(await threads.takeDescription(TICKET, 'C1')).toBe(false);
+      expect(await threads.takeDescription(TICKET, 'C3')).toBe(false);
+      await threads.restoreDescription(TICKET, 'C1'); // giving back what was never taken owes nothing either
+      expect(await threads.takeDescription(TICKET, 'C1')).toBe(false);
+      expect(await threads.takeDescription(TICKET, 'C2')).toBe(true);
+    }));
 }

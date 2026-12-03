@@ -33,6 +33,11 @@ notificaciones, trabajo en el hilo, las acciones de la derivación y el App Home
   `slackThreadTs` de [03](03-modelo-de-dominio.md)). El mensaje padre lleva número, asunto de trabajo, nombre del
   contacto, empresa, estado y enlace al panel; nunca correo ni teléfono. El mensaje de un correo del cliente se refleja
   sin su firma detectada ([ADR-0073](adr/0073-firma-y-limpieza-del-correo-entrante.md) §2).
+  Todo hilo nuevo del canal del producto o de triage empieza con la descripción del ticket, como su primera respuesta
+  justo después del padre y con las mismas reglas que un mensaje del cliente: hasta 3.000 caracteres, sin la firma y
+  con los adjuntos por nombre o por cantidad ([ADR-0138](adr/0138-descripcion-del-ticket-en-el-hilo-de-slack.md)). Se
+  publica una sola vez, nunca en un canal `external` ni en el hilo de un equipo especialista, y los hilos que ya existían
+  no la reciben.
 - **Campos personalizados en el mensaje padre** ([ADR-0118](adr/0118-campos-personalizados-del-ticket.md) §12). Los
   campos con `sharedWithIntegrations` se listan como `• nombre: valor` bajo los datos del mensaje padre del hilo del
   ticket y del hilo de la derivación en el canal del equipo; nunca en resúmenes ni en un canal `external` (Slack Connect).

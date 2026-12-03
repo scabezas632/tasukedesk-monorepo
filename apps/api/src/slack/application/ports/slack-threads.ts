@@ -60,6 +60,8 @@ export interface EscalationStepDigest {
  */
 export interface TicketDigests {
   ticketOf(ticketId: string): Promise<TicketDigest | undefined>;
+  /** ADR-0138: the id of the message that opened the ticket (its first public message), whose description a new thread starts with; `undefined` for none. */
+  openingMessageIdOf(ticketId: string): Promise<string | undefined>;
   messageOf(messageId: string): Promise<MessageDigest | undefined>;
   escalationNoteOf(escalationId: string, noteId: string): Promise<EscalationNoteDigest | undefined>;
   /**
@@ -283,8 +285,18 @@ export interface SlackThreads {
   /** The ticket whose thread in `channelId` has the parent `ts` (what an agent writes in it, SP-19); `undefined` for any other conversation. */
   ticketAt(channelId: string, ts: string): Promise<string | undefined>;
   claim(ticketId: string, channelId: string, claimant: string, now: Date): Promise<ThreadClaim>;
-  /** Records the thread's ts; `false` when `claimant` no longer held the claim (another run took it over): nothing was recorded. */
-  complete(ticketId: string, channelId: string, claimant: string, ts: string, now: Date): Promise<boolean>;
+  /**
+   * Records the thread's ts; `false` when `claimant` no longer held the claim (another run took it over): nothing was recorded. `descriptionDue` (ADR-0138
+   * §4) records in the same write that the thread still owes its first reply, the ticket's description.
+   */
+  complete(ticketId: string, channelId: string, claimant: string, ts: string, now: Date, options?: { readonly descriptionDue?: boolean }): Promise<boolean>;
+  /**
+   * ADR-0138 §4: takes the description the thread owes, atomically: `true` for the one run that took it (it posts it), `false` for every other run, and for a
+   * thread that owes none (opened before the description existed, in an external channel, or for a team). Taken once, never posted by two runs.
+   */
+  takeDescription(ticketId: string, channelId: string): Promise<boolean>;
+  /** ADR-0138 §4: gives back a description that was taken but not posted (the channel's pace, a 429, Slack down), so the next run posts it. Never gives back one never owed. */
+  restoreDescription(ticketId: string, channelId: string): Promise<void>;
   /**
    * Keeps the claim, noting that a parent post may have reached Slack without an answer at `now`: whoever holds the claim now (it may have been taken over
    * while the post was in flight) looks for it first. An earlier mark is kept.

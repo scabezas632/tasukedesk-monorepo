@@ -25,6 +25,7 @@ y `PostSlackThreadUpdate`, `apps/api/src/slack/application/post-slack-thread-upd
 |---|---|---|
 | Padre del hilo | número, asunto de trabajo, nombre del contacto, empresa, estado, enlace | número, estado, enlace |
 | Asignado, cambio de estado, reabierto, descartado, clasificado | el hecho (y el nombre del asignado) | solo estado y reapertura |
+| Descripción del ticket (el primer mensaje, [ADR-0138](0138-descripcion-del-ticket-en-el-hilo-de-slack.md)) | primera respuesta de cada hilo nuevo del producto o de triage, como un mensaje del cliente: autor y **texto** (hasta 3.000 caracteres) y los adjuntos | nada, ni el hecho |
 | Mensaje del cliente (`CUSTOMER_MESSAGE`) | autor y **texto** (hasta 3.000 caracteres, `MAX_MIRRORED_CHARACTERS`) y el **número** de adjuntos | el hecho, sin texto |
 | Nota interna del ticket (`INTERNAL_NOTE`) | autor y **texto**, número de adjuntos | nada |
 | Respuesta entregada (`REPLY_SENT`) | autor y **texto**, número de adjuntos | el hecho, sin texto |
@@ -162,6 +163,10 @@ Lo que no cambia, se encienda o no:
   decisión, con más datos personales, sin pedido del piloto.
 - **Complementado por [ADR-0073](0073-firma-y-limpieza-del-correo-entrante.md) §2:** el reflejo de un correo del
   cliente omite la firma detectada (desde `signatureStart`); un mensaje sin firma detectada se refleja como hoy.
+- **Complementado por [ADR-0138](0138-descripcion-del-ticket-en-el-hilo-de-slack.md):** el primer mensaje del cliente
+  (la descripción del ticket) también se refleja, como la primera respuesta de cada hilo nuevo del canal del producto o
+  de triage, con las mismas reglas que los mensajes posteriores. Sigue sin publicarse en el hilo del equipo
+  especialista ni en un canal `external`.
 
 ### 8. Dónde se guarda
 - **Decisión:** una colección nueva por organización, `integration_settings` *(propuesto)*, con un documento por
