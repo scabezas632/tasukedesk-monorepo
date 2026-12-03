@@ -33,10 +33,12 @@ const authorOf = (message: TriageTicketView['messages'][number]): string =>
   message.visibility === 'INTERNAL' ? t('triageQueue.messages.note') : t(message.author.type === 'CONTACT' ? 'triageQueue.messages.customer' : 'triageQueue.messages.agent');
 
 type TriageMessage = TriageTicketView['messages'][number];
-/** ADR-0137 §6: a message as the runs triage draws, each data table apart; a message with none is drawn as it always was, as one paragraph. */
-const runsOf = (message: TriageMessage): BodyRun[] => bodyRuns(message.body, 0, [], [], [], message.tables ?? []);
+/** ADR-0137 §6: each message as the runs triage draws, split once at its table marks; a message with none is drawn as it always was, as one paragraph. */
+const runsById = computed(() => new Map(props.ticket.messages.map((message) => [message.id, bodyRuns(message.body, 0, [], [], [], message.tables ?? [])])));
+const runsOf = (message: TriageMessage): BodyRun[] => runsById.value.get(message.id) ?? [];
 const hasTable = (message: TriageMessage): boolean => runsOf(message).some((run) => run.kind === 'table');
-const textOf = (run: Extract<BodyRun, { kind: 'inline' }>): string => run.segments.map((segment) => (segment.kind === 'image' ? segment.marker : segment.text)).join('');
+/** The words between two tables: triage passes no image or link marks, so every segment is text, drawn as `LinkedText` draws any body. */
+const textOf = (run: Extract<BodyRun, { kind: 'inline' }>): string => run.segments.map((segment) => (segment.kind === 'text' ? segment.text : '')).join('');
 
 function classify(): void {
   if (productId.value !== '') emit('classify', productId.value);

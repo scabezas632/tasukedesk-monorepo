@@ -164,6 +164,12 @@ export interface EmailHtmlText {
 const TABLE_START = '\uE001';
 const TABLE_END = '\uE002';
 const TABLE_CHARS_IN_HTML = /[\uE001\uE002]|&#(?:0*5734[56]|x0*e00[12]);?/gi;
+const TABLE_BRACKETS = new RegExp(`[${TABLE_START}${TABLE_END}]`, 'g');
+
+/** A text converted with `EMAIL_TEXT_OPTIONS` without the characters that bracket its data tables (ADR-0137 §3), for a reader that needs only the words. */
+export function withoutTableBrackets(text: string): string {
+  return text.replace(TABLE_BRACKETS, '');
+}
 
 /** What a cell of a data table may hold (ADR-0137 §2): text, links, line breaks, paragraphs and inline formatting. Anything else (an image, a table, a form) makes it a layout table. */
 const TEXT_CELL_ELEMENTS = new Set([
@@ -216,17 +222,19 @@ type TableBuilder = Parameters<FormatCallback>[2];
 /**
  * ADR-0137 §3: a data table is written by the `dataTable` formatter of html-to-text (aligned columns, the header as the customer wrote it), between
  * `TABLE_START` and `TABLE_END` so its place can be told; any other table is a block, and its rows and cells are blocks too (see `TABLE_SELECTORS`).
+ * The brackets rely on html-to-text 10 (the `catalog:` range of `html-to-text`): `closeTable` is a method of the builder's prototype and `dataTable`
+ * calls it once, synchronously, for its own table, so an own `closeTable` set for that call shadows it and is deleted after. The data-table tests of
+ * `html-to-text.spec.ts` fail if either stops holding.
  */
 const emailTable: FormatCallback = (elem, walk, builder, formatOptions) => {
-  if (!isDataTable(elem)) {
+  const dataTable = isDataTable(elem) ? (builder.options.formatters as Record<string, FormatCallback | undefined>)['dataTable'] : undefined;
+  if (dataTable === undefined) {
+    // any other table, and a data table should html-to-text ever lack its formatter: a block, never dropped
     builder.openBlock({ leadingLineBreaks: formatOptions.leadingLineBreaks });
     walk(elem.children, builder);
     builder.closeBlock({ trailingLineBreaks: formatOptions.trailingLineBreaks });
     return;
   }
-  const dataTable = (builder.options.formatters as Record<string, FormatCallback | undefined>)['dataTable'];
-  if (dataTable === undefined) return;
-  // The formatter closes its table through the builder: for this one call the builder brackets what it writes.
   const closeTable = builder.closeTable.bind(builder);
   const marked: { closeTable?: TableBuilder['closeTable'] } = builder;
   marked.closeTable = (closing: NonNullable<Parameters<TableBuilder['closeTable']>[0]>) => closeTable({ ...closing, tableToString: (rows) => `${TABLE_START}${closing.tableToString(rows)}${TABLE_END}` });

@@ -1,5 +1,5 @@
 import { convert, type FormatCallback, type HtmlToTextOptions } from 'html-to-text';
-import { HTML_TEXT_OPTIONS } from '../../../shared/infrastructure/text/html-to-text.js';
+import { HTML_TEXT_OPTIONS, withoutTableBrackets } from '../../../shared/infrastructure/text/html-to-text.js';
 
 /** The blocks mail programs mark as the signature (ADR-0073 §2): Gmail's `div.gmail_signature` and Outlook's `#Signature` (`SignatureN` too). */
 const SIGNATURE_BLOCKS = ['div.gmail_signature', '#Signature', 'div[id^="Signature"]'];
@@ -11,7 +11,7 @@ const SIGNATURE_BLOCKS = ['div.gmail_signature', '#Signature', 'div[id^="Signatu
  */
 export function signatureHeadOf(html: string, options: HtmlToTextOptions = HTML_TEXT_OPTIONS): string | null {
   const text = convert(html, { ...options, baseElements: { selectors: SIGNATURE_BLOCKS, orderBy: 'occurrence', returnDomByDefault: false } });
-  const line = text.replace(/[\uE001\uE002]/g, '').split('\n').find((candidate) => candidate.trim() !== '') ?? '';
+  const line = withoutTableBrackets(text).split('\n').find((candidate) => candidate.trim() !== '') ?? '';
   const head = line.replace(/\s*\[.*$/, '').trim().slice(0, 60);
   return head === '' ? null : head;
 }
