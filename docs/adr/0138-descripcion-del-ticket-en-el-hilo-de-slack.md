@@ -1,7 +1,7 @@
 # ADR-0138: Descripción del ticket en el hilo de Slack
 
 - Estado: Aceptada (2026-12-03)
-- Implementación: Pendiente (aceptada el 2026-12-03, en implementación)
+- Implementación: Completa
 - Decidida por: el dueño del producto. El 2026-12-03 notó que «no se ve la descripcion del ticket en slack» y
   eligió que aparezca como la primera respuesta del hilo, con las mismas reglas que los mensajes posteriores del
   cliente, y que también la lleven los hilos que se abren más tarde (ver «Decisiones ya tomadas»). La aceptó ese mismo
