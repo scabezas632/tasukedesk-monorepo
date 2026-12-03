@@ -21,6 +21,7 @@ const levelTargets = {
 const SEEDED = {
   enabled: true,
   pauseOnHold: false,
+  measureFirstResponse: true,
   calendar: { timeZone: 'America/Santiago', weeklySchedule: { MONDAY: NINE_TO_SIX, TUESDAY: NINE_TO_SIX, WEDNESDAY: NINE_TO_SIX, THURSDAY: NINE_TO_SIX, FRIDAY: NINE_TO_SIX, SATURDAY: CLOSED, SUNDAY: CLOSED }, holidays: [] },
   customerTargets,
   defaultLevelTargets: levelTargets,
@@ -49,6 +50,7 @@ describe('products through the app: /v1/products/:productId/sla', () => {
 
     expect((await read(w.agent(w.ada), w.productA).expect(200)).body).toEqual({
       ...UPDATE,
+      measureFirstResponse: true, // ADR-0135 §1: a PUT without the switch reads as on
       calendar: {
         timeZone: 'Europe/Madrid',
         weeklySchedule: { MONDAY: [{ start: '08:00', end: '12:00' }, { start: '14:00', end: '18:00' }], TUESDAY: [], WEDNESDAY: [], THURSDAY: [], FRIDAY: [], SATURDAY: [], SUNDAY: [] },
@@ -59,6 +61,12 @@ describe('products through the app: /v1/products/:productId/sla', () => {
     const entries = (await w.audit.listByAggregate('Product', w.productA)).filter((e) => e.eventType === 'products.sla-configured');
     expect(entries.map((e) => e.facts)).toEqual([{ productId: w.productA }]);
     expect(JSON.stringify(await w.connection.collection('outbox').find().toArray())).not.toContain('Europe/Madrid');
+  });
+
+  it('stops measuring the first response when the PRODUCT_ADMIN turns the switch off, and reads it back (ADR-0135 §1)', async () => {
+    await update(await world.productAdminOf(w.productA), w.productA, { ...UPDATE, measureFirstResponse: false }).expect(204);
+
+    expect(productSlaSchema.parse((await read(w.agent(w.ada), w.productA).expect(200)).body)).toMatchObject({ measureFirstResponse: false, customerTargets: UPDATE.customerTargets });
   });
 
   it('is the PRODUCT_ADMIN\'s to change: an AGENT and a SUPERVISOR get a 403 and nothing changes', async () => {
@@ -73,6 +81,7 @@ describe('products through the app: /v1/products/:productId/sla', () => {
     ['one level twice', { ...UPDATE, levelTargets: [...UPDATE.levelTargets, ...UPDATE.levelTargets] }, 'INVALID_SLA_SETTINGS', 'Invalid SLA settings: levelTargets (DUPLICATE_LEVEL)', { field: 'levelTargets', reason: 'DUPLICATE_LEVEL' }],
     ['a target of zero minutes', { ...UPDATE, customerTargets: { ...customerTargets, LOW: { firstResponseMinutes: 0, resolutionMinutes: 10 } } }, 'VALIDATION_FAILED', null, null],
     ['a field the setting does not have', { ...UPDATE, owner: 'Ada' }, 'VALIDATION_FAILED', null, null],
+    ['a first-response switch that is not a boolean', { ...UPDATE, measureFirstResponse: 'no' }, 'VALIDATION_FAILED', null, null],
   ])('refuses %s with a 422, never repeating the value', async (_, body, code, detail, members) => {
     const res = await update(await world.productAdminOf(w.productA), w.productA, body).expect(422);
     expect(w.problem(res).code).toBe(code);
