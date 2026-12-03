@@ -20,7 +20,9 @@
   sin cita), [ADR-0087](0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) (§8: la firma pasa a markdown del
   subconjunto, con imágenes propias; una respuesta `MARKDOWN` sale como `multipart/alternative`, y una `PLAIN` guardada
   antes sigue solo en `text/plain`), [ADR-0108](0108-enlaces-del-panel-con-pagina-de-redireccion.md) (§6: el enlace se
-  sigue guardando como texto visible con su URL, pero el panel lo muestra con su texto y sale por `/redirect`)
+  sigue guardando como texto visible con su URL, pero el panel lo muestra con su texto y sale por `/redirect`),
+  [ADR-0137](0137-tablas-del-correo-entrante-en-columnas.md) (§6: si el HTML trae una tabla de datos, el cuerpo sale
+  del HTML aunque haya parte `text/plain`, con las columnas alineadas)
 - Resuelve: conflicto C9 de [11](../11-oportunidades-y-paridad.md) para el buzón de correo de este adaptador, y
   conflicto C10
 - Fecha: 2026-10-11
@@ -153,6 +155,9 @@ configurada en el directorio, para que Tasuke nunca se responda a sí mismo.
 - **Texto:** si hay parte `text/plain`, es el cuerpo. Si solo hay HTML, se convierte a texto sanitizado (sin scripts,
   estilos, imágenes remotas ni enlaces ocultos; los enlaces quedan como texto visible con su URL). El cuerpo se
   normaliza a NFC y sin NUL, como cualquier mensaje (ADR-0034 §4).
+  > Modificado por [ADR-0137](0137-tablas-del-correo-entrante-en-columnas.md) (solo correo nuevo): si el HTML trae una
+  > tabla de datos, el cuerpo sale del HTML aunque haya parte `text/plain`, con las columnas alineadas, y el adaptador
+  > marca dónde está cada tabla (`tables`) para que el panel la muestre en columnas. Sin tabla de datos, nada cambia.
 - **HTML original:** se conserva como adjunto derivado (ADR-0049), visible solo para los agentes y sujeto a los límites
   de tamaño de ADR-0049; si los supera, no se guarda y el mensaje lo indica.
 - **Cita del mensaje anterior:** el cuerpo guarda el texto completo. El adaptador marca dónde empieza la cita

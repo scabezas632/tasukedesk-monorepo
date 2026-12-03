@@ -6,7 +6,7 @@
   tabla del cliente con una celda por línea, resolvió una por una las cuatro preguntas (ver «Decisiones ya tomadas») y
   la aceptó ese mismo día.
 - Fecha: 2026-12-03
-- Modifica a: [ADR-0048](0048-canal-de-correo.md) (§6, «Texto»: el cuerpo saldría del HTML cuando el correo trae una
+- Modifica a: [ADR-0048](0048-canal-de-correo.md) (§6, «Texto»: el cuerpo sale del HTML cuando el correo trae una
   tabla de datos) y [ADR-0073](0073-firma-y-limpieza-del-correo-entrante.md) (§1-2: la misma limpieza, sobre ese
   texto)
 - Relacionada con: [ADR-0087](0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) («Importaciones»: la
