@@ -5,6 +5,8 @@
 - Fecha: 2026-11-30
 - Modifica a: [ADR-0048](0048-canal-de-correo.md) (§8: los participantes se muestran en el panel; el agente
   sigue sin agregar ni quitar destinatarios)
+- Modificada por: [ADR-0141](0141-agregar-y-quitar-personas-en-copia.md) (§2 y §5: el agente agrega y quita
+  direcciones en copia)
 - Relacionada con: [ADR-0057](0057-lectura-de-contactos-en-el-panel.md) (quién ve el correo de una persona),
   [ADR-0121](0121-rol-lector.md) (el lector nunca ve correos), [ADR-0032](0032-contactos-resolucion-y-administracion.md)
   y [ADR-0034](0034-nucleo-de-tickets.md) (datos bajo `pii` y anonimizador), [ADR-0068](0068-vista-ampliada-del-ticket.md)
@@ -51,6 +53,9 @@ donde el agente decide qué escribe; es el aviso que más importa. El editor lo 
 que un lector de pantalla lo lea al entrar al campo; no es una región viva, porque no cambia mientras se escribe. Solo
 informa: no permite quitar ni agregar direcciones (ver §5).
 
+> Modificado por [ADR-0141](0141-agregar-y-quitar-personas-en-copia.md): para la mesa de ayuda, la línea «Cc» y la
+> fila «En copia» permiten agregar y quitar direcciones.
+
 Las notas internas no muestran esta línea, porque no salen por correo.
 
 ### 3. Quién ve las direcciones
@@ -80,6 +85,8 @@ El panel pide esta lectura junto con el detalle y no la guarda en caché compart
 - Agregar o quitar participantes desde el panel. ADR-0048 §8 se mantiene: el agente no cambia destinatarios. Si se
   pide más adelante, irá en otro ADR (quitar a alguien de la copia tiene consecuencias sobre quién puede escribir en el
   ticket por correo).
+
+  > Modificado por [ADR-0141](0141-agregar-y-quitar-personas-en-copia.md), que decide agregar y quitar participantes.
 - Enviar los participantes a Slack, Linear o un cliente MCP. Las reglas de oro 2 y 7 no cambian.
 - El anonimizador: los participantes ya están bajo `pii` y él los vaciará cuando exista (ADR-0032).
 
