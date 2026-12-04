@@ -124,6 +124,12 @@
     }
   },
   "errors": {
+    "PARTICIPANT_IS_CONTACT": "Esa dirección es la del contacto del ticket y ya recibe las respuestas.",
+    "PARTICIPANT_IS_SUPPORT_MAILBOX": "Esa dirección es una casilla de soporte de la organización y no puede ir en copia.",
+    "INVALID_PARTICIPANT_ADDRESS": "Revisa la dirección: no es un correo válido.",
+    "PARTICIPANT_LIMIT_REACHED": "La copia ya tiene el máximo de 50 direcciones.",
+    "PARTICIPANT_CHANGE_NOT_ALLOWED": "Solo la mesa de ayuda del producto puede cambiar la copia.",
+    "TICKET_HAS_NO_EMAIL_CONVERSATION": "Este ticket no llegó por correo, así que no tiene copia.",
     "LINEAR_PRODUCT_NOT_LINKED": "El producto del ticket no está vinculado a Linear, o el ticket pasó a otro producto.",
     "LINEAR_ISSUE_NOT_ALLOWED": "Solo quien trabaja el ticket puede crear su issue en Linear.",
     "LINEAR_LOOKUP_TOO_LARGE": "El workspace de Linear tiene más equipos, proyectos o estados de los que Tasuke Desk puede listar aquí.",
@@ -505,6 +511,11 @@
       "inCopyLess": "Ver menos",
       "inCopyCount": "{count} persona | {count} personas",
       "inCopyHidden": "Solo la mesa de ayuda del producto ve quiénes son.",
+      "addToCopy": "Agregar a la copia",
+      "copyAdd": "Agregar",
+      "removeFromCopy": "Quitar de la copia",
+      "removeFromCopyOf": "Quitar de la copia: {address}",
+      "removeFromCopyConfirm": "¿Quitar a {address} de la copia? Ya no recibirá las respuestas y, si escribe, su correo abrirá un ticket nuevo.",
       "topic": "Tema",
       "alias": "Alias",
       "systemContext": {
@@ -595,6 +606,7 @@
       "topicChanged": "Tema cambiado.",
       "replyScheduled": "Respuesta programada: puedes deshacerla durante unos segundos",
       "replyCancelled": "Respuesta deshecha: el texto volvió al editor",
+      "copyChanged": "Se actualizó la copia",
       "replyResent": "Respuesta reenviada",
       "tagsChanged": "Etiquetas actualizadas.",
       "movedToProduct": "Ticket movido: se abrió {number} en el otro producto.",
@@ -645,7 +657,9 @@
       "recipients": "Destinatarios de la respuesta",
       "to": "Para",
       "cc": "Cc",
-      "ccMore": "y {count} más"
+      "ccMore": "y {count} más",
+      "includeConversation": "Incluir la conversación",
+      "includeConversationHint": "Todos los destinatarios verán los mensajes anteriores del ticket."
     },
     "markdown": {
       "image": "[imagen: {alt}]"
@@ -1043,6 +1057,22 @@
       "ATTACHMENTS_EXPIRED": {
         "summary": "Expiraron {count} adjuntos según la política de retención",
         "detail": "Se borraron el contenido y el nombre de {count} archivos. El historial no guarda sus nombres."
+      },
+      "PARTICIPANTS_CHANGED": {
+        "summary": "{actor} cambió la copia",
+        "detail": "La lista vigente está en la fila «En copia»; el historial no guarda las direcciones."
+      },
+      "PARTICIPANTS_ADDED": {
+        "summary": "{actor} agregó {count} personas a la copia"
+      },
+      "PARTICIPANTS_ADDED_ONE": {
+        "summary": "{actor} agregó 1 persona a la copia"
+      },
+      "PARTICIPANTS_REMOVED": {
+        "summary": "{actor} quitó {count} personas de la copia"
+      },
+      "PARTICIPANTS_REMOVED_ONE": {
+        "summary": "{actor} quitó 1 persona de la copia"
       },
       "ATTACHMENTS_EXPIRED_ONE": {
         "summary": "Expiró {count} adjunto según la política de retención",
