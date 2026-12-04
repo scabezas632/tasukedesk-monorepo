@@ -5,6 +5,8 @@
 - Decidida por: el dueño del producto (decisión de producto del 2026-10-20, la prioridad del App Home antes que el widget,
   las cinco preguntas abiertas y la aceptación del ADR; ver «Preguntas abiertas»)
 - Fecha: 2026-10-20
+- Modificada por: [ADR-0140](0140-suscripcion-a-contactos-y-empresas.md) (§7: la pestaña «Mensajes» se enciende, de solo lectura, para los avisos por mensaje
+  directo)
 - Origen: decisión del dueño del producto del 2026-10-20: el App Home de Slack entra en el piloto autohospedado **antes que
   el widget para clientes**, porque los agentes de la organización del piloto trabajan en Slack y sus clientes llegan por
   correo ([08](../08-roadmap.md)).

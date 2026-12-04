@@ -5,7 +5,8 @@
 - Fecha: 2026-10-13
 - Modificada por: [ADR-0055](0055-reglas-de-las-derivaciones-del-piloto.md) (§6: solicitar información, devolver y redirigir una derivación también entran en el piloto),
   [ADR-0074](0074-app-home-de-slack-como-bandeja-personal.md) (§2: el manifiesto suma el App Home; §6: el App Home entra en el piloto),
-  [ADR-0077](0077-servidor-mcp-de-solo-lectura-para-slackbot.md) (§1: una conexión entrante, solo para `/mcp/slack`; §2: el manifiesto suma `mcp_servers` y `mcp:connect`; §3: el signing secret se guarda sellado)
+  [ADR-0077](0077-servidor-mcp-de-solo-lectura-para-slackbot.md) (§1: una conexión entrante, solo para `/mcp/slack`; §2: el manifiesto suma `mcp_servers` y `mcp:connect`; §3: el signing secret se guarda sellado),
+  [ADR-0140](0140-suscripcion-a-contactos-y-empresas.md) (§2: los mensajes directos salen con `chat:write`; `im:write` sigue fuera)
 - Resolvería, si se acepta: el punto de Socket Mode del conflicto C9 de [11](../11-oportunidades-y-paridad.md)
 - Relacionada con: [ADR-0005](0005-slack-interfaz-principal.md) (Slack como adaptador, hilo interno por defecto),
   [ADR-0037](0037-slack-opcional-y-panel-como-espacio-de-trabajo-completo.md) (Slack es opcional),

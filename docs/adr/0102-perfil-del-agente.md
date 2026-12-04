@@ -5,7 +5,8 @@
 - Fecha: 2026-11-06
 - Aceptada: 2026-11-06 (dueño del producto, con las preguntas abiertas 1, 2, 3 y 5 resueltas)
 - Relacionada con: [ADR-0011](0011-autenticacion.md) (no la modifica: sigue sin haber contraseñas propias), [ADR-0046](0046-proveedores-de-identidad-por-organizacion.md) (§3 y §13: flujo OIDC y nombre tomado del proveedor), [ADR-0049](0049-adjuntos.md) y [ADR-0072](0072-almacenamiento-s3-y-retencion-de-adjuntos.md) (almacenamiento de archivos), [ADR-0058](0058-relojes-de-sla-y-calendario-laboral.md) (zona horaria del calendario), [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (auditoría)
-- Modificada por: [ADR-0139](0139-formato-del-tiempo-del-sla-como-preferencia-del-agente.md) (§5.2: suma la preferencia «Tiempo del SLA»)
+- Modificada por: [ADR-0139](0139-formato-del-tiempo-del-sla-como-preferencia-del-agente.md) (§5.2: suma la preferencia «Tiempo del SLA»),
+  [ADR-0140](0140-suscripcion-a-contactos-y-empresas.md) (§6.1: el agente puede seguir contactos y empresas; §6.2: existe el canal `SLACK`, apagado por defecto; §6.4: lo que no se silencia vale para la campana)
 - Modifica: [ADR-0097](0097-tema-oscuro-del-panel-y-del-widget.md) (§5: la preferencia de tema del panel pasa a guardarse en el agente; el navegador conserva una copia para pintar sin parpadeo)
 
 > Los nombres de archivo de los ADR enlazados se comprueban al implementar; los números son los vigentes.
