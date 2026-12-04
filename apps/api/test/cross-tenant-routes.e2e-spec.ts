@@ -253,6 +253,9 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // ADR-0070 §8: the message content in integrations is a setting of A only, one document per organization.
   'GET /v1/installation/integration-content': () => [probe('attacker', 'GET', '/v1/installation/integration-content', 200)],
   'PUT /v1/installation/integration-content': () => [probe('attacker', 'PUT', '/v1/installation/integration-content', 200, { contentInIntegrations: false })],
+  // ADR-0140 §5: the organization's «Mensajes directos», unique per tenant.
+  'GET /v1/installation/slack-direct-messages': () => [probe('attacker', 'GET', '/v1/installation/slack-direct-messages', 200)],
+  'PUT /v1/installation/slack-direct-messages': () => [probe('attacker', 'PUT', '/v1/installation/slack-direct-messages', 200, { enabled: false })],
   'GET /v1/installation/attachment-retention': () => [probe('attacker', 'GET', '/v1/installation/attachment-retention', 200)],
   'GET /v1/installation/attachment-retention/preview': () => [answering(probe('attacker', 'GET', '/v1/installation/attachment-retention/preview?days=30&startsFrom=UPLOADED', 200), ONE_SIGNATURE_FILE)],
   'PUT /v1/installation/attachment-retention': () => [probe('attacker', 'PUT', '/v1/installation/attachment-retention', 200, { days: 90, startsFrom: 'TICKET_RESOLVED', confirmedCount: 0 })],
@@ -310,6 +313,14 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/me/notifications/{id}/read': () => [probe('attacker', 'POST', `/v1/me/notifications/${B_NOTICE_ID}/read`, NOT_FOUND)],
   'POST /v1/me/notifications/read-all': () => [probe('attacker', 'POST', '/v1/me/notifications/read-all', 204)],
   'GET /v1/me/account-notices': () => [probe('attacker', 'GET', '/v1/me/account-notices', 200)],
+  // Following contacts and companies (ADR-0140 §1): B's contact and company are not readable in A, and dropping what A never followed changes nothing.
+  'GET /v1/me/subscriptions': () => [probe('attacker', 'GET', '/v1/me/subscriptions', 200)],
+  'PUT /v1/me/subscriptions/contacts/{id}': (_, b) => [probe('attacker', 'PUT', `/v1/me/subscriptions/contacts/${b.contactId}`, NOT_FOUND)],
+  'PUT /v1/me/subscriptions/companies/{id}': (_, b) => [probe('attacker', 'PUT', `/v1/me/subscriptions/companies/${b.companyId}`, NOT_FOUND)],
+  'DELETE /v1/me/subscriptions/contacts/{id}': (_, b) => [probe('attacker', 'DELETE', `/v1/me/subscriptions/contacts/${b.contactId}`, 204)],
+  'DELETE /v1/me/subscriptions/companies/{id}': (_, b) => [probe('attacker', 'DELETE', `/v1/me/subscriptions/companies/${b.companyId}`, 204)],
+  // ADR-0140 §5: whether the signed-in agent can receive direct messages, from A's own installation only.
+  'GET /v1/me/slack-direct-messages': () => [probe('attacker', 'GET', '/v1/me/slack-direct-messages', 200)],
   'GET /v1/me/account-notices/unread-count': () => [answering(probe('attacker', 'GET', '/v1/me/account-notices/unread-count', 200), { unreadCount: 0 })],
   'POST /v1/me/account-notices/{id}/read': () => [probe('attacker', 'POST', `/v1/me/account-notices/${B_ACCOUNT_NOTICE_ID}/read`, NOT_FOUND)],
   'GET /v1/me/mcp-grants': () => [answering(probe('attacker', 'GET', '/v1/me/mcp-grants', 200), { items: [] })],
@@ -673,6 +684,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/tickets/{id}/activity': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/activity`, NOT_FOUND)],
   // ADR-0127 §4: who is in copy on B's ticket is B's; the attacker's forged role in B's product never reaches it.
   'GET /v1/tickets/{id}/participants': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/participants`, NOT_FOUND)],
+  // ADR-0141 §8: B's ticket names nothing in A, so its copy cannot be changed from A.
+  'PATCH /v1/tickets/{id}/participants': (_, b) => [probe('attacker', 'PATCH', `/v1/tickets/${b.ticketId}/participants`, NOT_FOUND, { add: ['hijack@example.com'] })],
   'GET /v1/tickets/{ticketId}/time-in-status': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/time-in-status`, NOT_FOUND)],
   'PUT /v1/tickets/{id}/assignee': (a, b) => [
     probe('attacker', 'PUT', `/v1/tickets/${b.ticketId}/assignee`, NOT_FOUND, { agentId: b.bobId }),
