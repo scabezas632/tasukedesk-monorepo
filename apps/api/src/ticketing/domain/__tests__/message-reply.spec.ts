@@ -92,6 +92,18 @@ describe('a reply to the customer (ADR-0008, ADR-0048: a PUBLIC agent message wi
       expect(inApp.toSnapshot().reply).not.toHaveProperty('deliveredCc');
     });
 
+    it('keeps the copy of its last delivery only: a resend delivered without one records none', () => {
+      const message = expectOk(Message.scheduleReply(input(), asAgent()));
+      expectOk(message.startSending());
+      expectOk(message.markDelivered(asSystem(), { cc: ['boss@acme.example.com'] }));
+      expect(message.bounce({ code: 'UNKNOWN_RECIPIENT', sendNumber: 1, contactId: '00000000-0000-7000-8000-0000000000c9' }, asSystem()).applied).toBe(true);
+      expectOk(message.resend(asAgent()));
+      expectOk(message.startSending());
+      expectOk(message.markDelivered(asSystem()));
+      expect(message.deliveredCopy).toBeUndefined();
+      expect(message.toSnapshot().reply).not.toHaveProperty('deliveredCc');
+    });
+
     it('is no change and no conversation for a reply that does not ask for any, and its snapshot is as it was', () => {
       const message = expectOk(Message.scheduleReply(input(), asAgent()));
       expect(message.copyChange).toEqual({ add: [], remove: [] });

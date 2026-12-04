@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeCustomerReplyChannel } from '../../../../test/fakes/fake-customer-reply-channel.js';
@@ -130,6 +130,13 @@ describe('DeliverReply with copy changes and the conversation (ADR-0141 §3, §5
       await run(messageId);
       expect(copyHanded()).toEqual(['bo@example.org', 'cy@example.org', 'new@example.org']);
       expect(logger.warnings).toContainEqual({ event: 'reply_copy_support_mailboxes_left_out', fields: { messageId, count: 1 } });
+    });
+
+    it('hands nothing to the channel when the support mailboxes cannot be read: the task tries again', async () => {
+      vi.spyOn(supportAddresses, 'isMailboxAddress').mockRejectedValue(new Error('support mailboxes unavailable'));
+      const messageId = await reply({ copyChange: { add: ['new@example.org'], remove: [] } });
+      await expect(run(messageId)).rejects.toThrow('support mailboxes unavailable');
+      expect(channel.handed).toEqual([]);
     });
 
     it('records on the reply the copy it left with, for its delivery effects', async () => {

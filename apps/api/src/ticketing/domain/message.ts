@@ -1066,7 +1066,9 @@ export class Message extends AggregateRoot<string> {
     const emailMessageId = delivered.emailMessageId;
     const sent = emailMessageId === undefined ? undefined : cleanEmailDetails({ messageId: emailMessageId, senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [] }, this.state.body, this.state.attachmentIds);
     if (sent !== undefined) this.state.email = sent;
-    this.moveTo({ ...reply.unwrap(), status: DeliveryStatus.SENT, sentAt: ctx.now, channelWaitSince: null, channelWarnedAt: null, ...(delivered.cc === undefined ? {} : { deliveredCc: [...delivered.cc] }) });
+    const details: ReplyDetails = { ...reply.unwrap() };
+    delete details.deliveredCc; // the copy of an earlier delivery (one that bounced, then was resent) never stands for this one
+    this.moveTo({ ...details, status: DeliveryStatus.SENT, sentAt: ctx.now, channelWaitSince: null, channelWarnedAt: null, ...(delivered.cc === undefined ? {} : { deliveredCc: [...delivered.cc] }) });
     this.recordReply(REPLY_DELIVERED, undefined, { authorId: this.replyAuthorId() }, ctx);
     return Ok(undefined);
   }
