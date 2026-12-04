@@ -186,6 +186,24 @@ describe('a reply to the customer', () => {
     expect(await response.json()).toEqual({ id: MESSAGE, body: 'Hola **Jane**', bodyFormat: 'MARKDOWN' });
   });
 
+  // ADR-0141 §3, §5, §8: the copy changes and the conversation travel with the reply; the API decides (409 TICKET_HAS_NO_EMAIL_CONVERSATION, 422 PARTICIPANT_*).
+  it('passes the copy changes and «Incluir la conversación» to the API, and forwards its refusal with the code', async () => {
+    api.stub('POST', apiReplies, { status: 201, body: scheduled });
+    await mutate(jar, 'POST', replies, { body: 'Hola', cc: { add: ['ana@acme.example.com'], remove: ['bob@acme.example.com'] }, includeConversation: true });
+    expect(callTo('POST', apiReplies)?.body).toEqual({ body: 'Hola', cc: { add: ['ana@acme.example.com'], remove: ['bob@acme.example.com'] }, includeConversation: true });
+    api.stub('POST', apiReplies, { status: 422, code: 'PARTICIPANT_IS_CONTACT' });
+    const refused = await mutate(jar, 'POST', replies, { body: 'Hola', cc: { add: ['jane@acme.example.com'] } });
+    expect(refused.status).toBe(422);
+    expect(await refused.json()).toMatchObject({ data: { code: 'PARTICIPANT_IS_CONTACT' } });
+  });
+
+  it('refuses a copy that is not lists of text, or a conversation mark that is not a boolean, before it reaches the API', async () => {
+    expect((await mutate(jar, 'POST', replies, { body: 'Hola', cc: { add: 'ana@acme.example.com' } })).status).toBe(422);
+    expect((await mutate(jar, 'POST', replies, { body: 'Hola', cc: { other: [] } })).status).toBe(422);
+    expect((await mutate(jar, 'POST', replies, { body: 'Hola', includeConversation: 'yes' })).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
   it('refuses a mark that is not a boolean before it reaches the API', async () => {
     const response = await mutate(jar, 'POST', replies, { body: 'Hola', awaitCustomerReply: 'yes' });
     expect(response.status).toBe(422);
@@ -848,6 +866,29 @@ describe('the participants of a ticket (ADR-0127)', () => {
     expect(await (await send(jar, `/api/tickets/${TICKET}/participants`)).json()).toEqual({ count: 3 });
   });
 
+  // ADR-0141 §4, §8: the help desk adds and removes people in copy; the API answers the same view, and decides who may and which addresses.
+  it('changes the copy through the API and answers the view it gives back, never cached', async () => {
+    const view = { count: 2, participants: [{ address: 'bob@acme.example.com' }, { address: 'ana@acme.example.com' }] };
+    api.stub('PATCH', `/v1/tickets/${TICKET}/participants`, { status: 200, body: view });
+    const response = await mutate(jar, 'PATCH', `/api/tickets/${TICKET}/participants`, { add: ['ana@acme.example.com'], remove: ['old@acme.example.com'] });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(view);
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    expect(callTo('PATCH', `/v1/tickets/${TICKET}/participants`)?.body).toEqual({ add: ['ana@acme.example.com'], remove: ['old@acme.example.com'] });
+  });
+
+  it('forwards the refusals of the API with their code, and refuses a malformed body or ticket before asking it', async () => {
+    api.stub('PATCH', `/v1/tickets/${TICKET}/participants`, { status: 403, code: 'PARTICIPANT_CHANGE_NOT_ALLOWED' });
+    const refused = await mutate(jar, 'PATCH', `/api/tickets/${TICKET}/participants`, { add: ['ana@acme.example.com'] });
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ data: { code: 'PARTICIPANT_CHANGE_NOT_ALLOWED' } });
+    api.calls.length = 0;
+    expect((await mutate(jar, 'PATCH', `/api/tickets/${TICKET}/participants`, { add: 'ana@acme.example.com' })).status).toBe(422);
+    expect((await mutate(jar, 'PATCH', `/api/tickets/${TICKET}/participants`, { address: 'x' })).status).toBe(422);
+    expect((await mutate(jar, 'PATCH', '/api/tickets/jane/participants', { add: [] })).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
   it('refuses a ticket that is not an id without asking the API, and forwards the refusal of the API with its code', async () => {
     expect((await send(jar, '/api/tickets/jane/participants')).status).toBe(422);
     expect(api.calls).toHaveLength(0);
@@ -1247,6 +1288,7 @@ describe('without a session', () => {
     ['PUT', `/api/tickets/${TICKET}/customer-company`],
     ['GET', `/api/tickets/${TICKET}/customer-open-tickets`],
     ['GET', `/api/tickets/${TICKET}/participants`],
+    ['PATCH', `/api/tickets/${TICKET}/participants`],
     ['POST', `/api/products/${PRODUCT}/topics`],
     ['PUT', `/api/topics/${TOPIC}/parent`],
     ['POST', `/api/topics/${TOPIC}/restore`],
