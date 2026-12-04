@@ -52,6 +52,7 @@ const TOLD: Record<FactType, true> = {
   ATTACHMENTS_EXPIRED: true,
   TICKET_RELATED: true,
   TICKET_UNRELATED: true,
+  PARTICIPANTS_CHANGED: true,
   TICKET_IMPORTED: true,
   INTERNAL_REQUEST_OPENED: true,
   INTERNAL_REQUEST_RESOLVED: true,
@@ -96,6 +97,8 @@ export interface DescribedFact {
   /** What the line unfolds to. */
   readonly detail: ActivityMessage;
   readonly links: readonly ActivityLink[];
+  /** More lines of the same fact after the summary, when it says more than one thing (ADR-0141 §7: a change that adds and removes people tells each count). */
+  readonly lines?: readonly ActivityMessage[];
 }
 
 const PREFIX = 'tickets.activity';
@@ -249,6 +252,14 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
       // ADR-0072 §9: how many files the retention deleted, never their names; one file reads in the singular.
       const count = { count: String(entry.count) };
       return said(entry.count === 1 ? 'ATTACHMENTS_EXPIRED_ONE' : entry.type, count, count);
+    }
+    case 'PARTICIPANTS_CHANGED': {
+      // ADR-0141 §7: only how many people were added and removed, never their addresses; one line per count that is not zero, in the singular for one.
+      const line = (kind: 'ADDED' | 'REMOVED', count: number): ActivityMessage => ({ key: `${PREFIX}.PARTICIPANTS_${kind}${count === 1 ? '_ONE' : ''}.summary`, params: { actor, count: String(count) } });
+      const told = [...(entry.addedCount > 0 ? [line('ADDED', entry.addedCount)] : []), ...(entry.removedCount > 0 ? [line('REMOVED', entry.removedCount)] : [])];
+      const [first, ...more] = told;
+      if (first === undefined) return said(entry.type);
+      return { ...said(entry.type), summary: first, lines: more };
     }
     case 'TICKET_RELATED':
     case 'TICKET_UNRELATED':

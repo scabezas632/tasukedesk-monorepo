@@ -47,6 +47,12 @@ const described = computed(() =>
         class="fact__what"
         data-part="what"
       >{{ t(described.summary.key, described.summary.params) }}</span>
+      <span
+        v-for="line in described.lines ?? []"
+        :key="line.key"
+        class="fact__what"
+        data-part="what-more"
+      >{{ t(line.key, line.params) }}</span>
       <time
         class="fact__when"
         :datetime="entry.occurredAt"

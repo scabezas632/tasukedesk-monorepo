@@ -19,6 +19,13 @@ describe('one fact of the history (ADR-0067 §2, §9)', () => {
     expect(line.get('time').text()).not.toBe('');
   });
 
+  // ADR-0141 §7: a change of the copy that adds and removes tells each count on its own line, never an address.
+  it('tells a change of the copy one line per count that is not zero', () => {
+    const entry = { id: 'e2', type: 'PARTICIPANTS_CHANGED', occurredAt: '2026-10-18T16:40:00.000Z', actor: { type: 'AGENT', id: 'a1' }, addedCount: 2, removedCount: 1 } as TicketActivityEntry;
+    expect(make(entry).findAll('[data-part="what"], [data-part="what-more"]').map((line) => line.text())).toEqual(['Ada Agent agregó 2 personas a la copia', 'Ada Agent quitó 1 persona de la copia']);
+    expect(make({ ...entry, removedCount: 0 } as TicketActivityEntry).findAll('[data-part="what-more"]')).toHaveLength(0);
+  });
+
   it('folds its detail under a button that says whether it is open and which part it controls', async () => {
     const wrapper = make();
     const line = wrapper.get('button');
