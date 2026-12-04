@@ -49,6 +49,13 @@ describe('Agent profile (ADR-0102)', () => {
         ...DEFAULT_AGENT_PREFERENCES, theme: 'dark', inboxLayout: 'kanban', slaTimeFormat: 'both', notifications: { CUSTOMER_MESSAGE: { PANEL: false } },
       });
     });
+
+    it('restores the kinds turned on in Slack and reads a stored Slack "off", or an e-mail choice, as the default', () => {
+      expect(restorePreferences({ notifications: { CUSTOMER_MESSAGE: { SLACK: true, EMAIL: false }, SLA_BREACHED: { SLACK: true, PANEL: false }, ESCALATION_OPENED: { SLACK: false } } }).notifications).toEqual({
+        CUSTOMER_MESSAGE: { SLACK: true },
+        SLA_BREACHED: { SLACK: true },
+      });
+    });
   });
 
   describe('avatar', () => {
@@ -325,6 +332,28 @@ describe('Agent profile (ADR-0102)', () => {
       }
       expectOk(agent.updatePreferences({ notifications: { SLA_BREACHED: { PANEL: true } } }, ctx));
       expect(agent.toSnapshot().preferences.notifications).toEqual({ ESCALATION_ASSIGNED: { PANEL: false } });
+    });
+
+    // ADR-0140 §3: Slack is off by default for every kind, so only a kind turned on in Slack is kept; turning it off again leaves nothing stored.
+    it('keeps Slack off by default and stores only the kinds turned on in Slack, beside the panel choices', () => {
+      const agent = registered();
+      expectOk(agent.updatePreferences({ notifications: { CUSTOMER_MESSAGE: { PANEL: false, SLACK: true }, ESCALATION_OPENED: { SLACK: false } } }, ctx));
+      expect(agent.toSnapshot().preferences.notifications).toEqual({ CUSTOMER_MESSAGE: { PANEL: false, SLACK: true } });
+      expectOk(agent.updatePreferences({ notifications: { CUSTOMER_MESSAGE: { SLACK: false } } }, ctx));
+      expect(agent.toSnapshot().preferences.notifications).toEqual({ CUSTOMER_MESSAGE: { PANEL: false } });
+      expect(events(agent).map(([, payload]) => payload)).toEqual([
+        { agentId: agent.id, keys: ['notifications'] },
+        { agentId: agent.id, keys: ['notifications'] },
+      ]);
+    });
+
+    // ADR-0140 §3: ADR-0102 §6.4 holds for the bell only; in Slack an SLA breach and a direct assignment turn on and off like any other kind.
+    it('lets an SLA breach and a direct assignment be turned off in Slack while they stay unsilenceable in the panel', () => {
+      const agent = registered();
+      expectOk(agent.updatePreferences({ notifications: { SLA_BREACHED: { SLACK: true }, TICKET_ASSIGNED: { SLACK: true } } }, ctx));
+      expectOk(agent.updatePreferences({ notifications: { TICKET_ASSIGNED: { SLACK: false } } }, ctx));
+      expect(agent.toSnapshot().preferences.notifications).toEqual({ SLA_BREACHED: { SLACK: true } });
+      expect(expectErr(agent.updatePreferences({ notifications: { SLA_BREACHED: { PANEL: false } } }, ctx), InvalidAgentPreferencesError).problemField).toEqual({ field: 'notifications', reason: 'UNSILENCEABLE_NOTIFICATION' });
     });
 
     // §6.3: the bell is never off. There is no switch for every notice at once, under any name or shape: only one kind and one channel at a time.

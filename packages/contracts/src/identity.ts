@@ -286,7 +286,8 @@ export type AgentPreferences = z.infer<typeof agentPreferencesSchema>;
 /**
  * `PATCH /v1/me/preferences` (ADR-0102 §5.5): a partial merge, only the keys given change. STRICT. Every value is checked again by the API: an unknown one is refused
  * with 422 `INVALID_AGENT_PREFERENCES` naming the field (and, for notifications, a reason: `UNKNOWN_NOTIFICATION_KIND`, `UNAVAILABLE_NOTIFICATION_CHANNEL`,
- * `UNSILENCEABLE_NOTIFICATION`), never dropped in silence. Only the `PANEL` channel can be chosen today.
+ * `UNSILENCEABLE_NOTIFICATION`), never dropped in silence. The `PANEL` and `SLACK` channels can be chosen (ADR-0140 §3: `SLACK` starts off for every kind, and
+ * `SLA_BREACHED` and `TICKET_ASSIGNED` are unsilenceable only on `PANEL`); `EMAIL` is refused until it has a notifier.
  */
 export const updateAgentPreferencesRequestSchema = z
   .strictObject({

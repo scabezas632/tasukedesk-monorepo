@@ -27,8 +27,10 @@ export type SlaTimeFormat = (typeof SlaTimeFormat)[keyof typeof SlaTimeFormat];
 /** §6.2: the channels a notice may reach the agent through. */
 export const NotificationChannel = { PANEL: 'PANEL', EMAIL: 'EMAIL', SLACK: 'SLACK' } as const;
 export type NotificationChannel = (typeof NotificationChannel)[keyof typeof NotificationChannel];
-/** §6.2: only the panel has a notifier today; a choice for e-mail or Slack is refused, never stored, until theirs exists. */
-export const AVAILABLE_NOTIFICATION_CHANNELS: readonly NotificationChannel[] = Object.freeze([NotificationChannel.PANEL]);
+/** §6.2: the channels with a notifier (ADR-0140 §3: Slack, by direct message); a choice for e-mail is refused, never stored, until its notifier exists. */
+export const AVAILABLE_NOTIFICATION_CHANNELS: readonly NotificationChannel[] = Object.freeze([NotificationChannel.PANEL, NotificationChannel.SLACK]);
+/** What a channel does for a kind nobody chose: the panel also alerts (§6.3), Slack sends nothing until the agent turns the kind on (ADR-0140 §3). */
+const CHANNEL_DEFAULT: Readonly<Partial<Record<NotificationChannel, boolean>>> = Object.freeze({ [NotificationChannel.PANEL]: true, [NotificationChannel.SLACK]: false });
 
 /**
  * The kinds of notice an agent receives (`NotificationKind` of the notifications context), MIRRORED here as strings: the identity domain imports nothing of another
@@ -59,12 +61,13 @@ export const PROFILE_NOTIFICATION_KINDS = Object.freeze([
 ] as const);
 export type ProfileNotificationKind = (typeof PROFILE_NOTIFICATION_KINDS)[number];
 
-/** §6.4: never silenced, on any channel that exists. Escalations may be: they stay in the bell anyway. */
+/** §6.4: never silenced in the panel. Escalations may be: they stay in the bell anyway. ADR-0140 §3: in Slack these turn on and off like any other kind. */
 export const UNSILENCEABLE_NOTIFICATION_KINDS: readonly ProfileNotificationKind[] = Object.freeze(['SLA_BREACHED', 'TICKET_ASSIGNED']);
 
 /**
- * Per kind and channel, whether the agent wants it. On `PANEL` the notice always stays in the bell (§6.3): `false` only means it does not ALSO sound or pop up. Sparse:
- * only the choices that differ from the default (`true`) are kept, so a kind added later starts enabled.
+ * Per kind and channel, whether the agent wants it. On `PANEL` the notice always stays in the bell (§6.3): `false` only means it does not ALSO sound or pop up. On
+ * `SLACK`, `true` means a direct message for that kind (ADR-0140 §3). Sparse: only the choices that differ from the channel's default (`PANEL` on, `SLACK` off) are
+ * kept, so a kind added later starts as the channel's default.
  */
 export type NotificationPreferences = Readonly<Partial<Record<ProfileNotificationKind, Readonly<Partial<Record<NotificationChannel, boolean>>>>>>;
 
@@ -107,6 +110,8 @@ const MAX_TIME_ZONE = 64;
 const isOneOf = <T extends string>(values: Readonly<Record<string, T>>, value: unknown): value is T => typeof value === 'string' && (Object.values(values) as string[]).includes(value);
 const isKind = (value: string): value is ProfileNotificationKind => (PROFILE_NOTIFICATION_KINDS as readonly string[]).includes(value);
 const isAvailableChannel = (value: string): value is NotificationChannel => (AVAILABLE_NOTIFICATION_CHANNELS as readonly string[]).includes(value);
+/** §6.4 holds for the panel only (ADR-0140 §3). */
+const isUnsilenceable = (kind: ProfileNotificationKind, channel: NotificationChannel): boolean => channel === NotificationChannel.PANEL && UNSILENCEABLE_NOTIFICATION_KINDS.includes(kind);
 const isTimeZone = (value: unknown): value is string => typeof value === 'string' && value.length <= MAX_TIME_ZONE && isKnownTimeZone(value);
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -125,9 +130,9 @@ function mergeNotifications(current: NotificationPreferences, patch: unknown): R
     for (const [channel, enabled] of Object.entries(channels)) {
       if (!isAvailableChannel(channel)) return invalid('notifications', 'UNAVAILABLE_NOTIFICATION_CHANNEL');
       if (typeof enabled !== 'boolean') return invalid('notifications');
-      if (!enabled && UNSILENCEABLE_NOTIFICATION_KINDS.includes(kind)) return invalid('notifications', 'UNSILENCEABLE_NOTIFICATION');
-      if (enabled) delete choices[channel];
-      else choices[channel] = false;
+      if (!enabled && isUnsilenceable(kind, channel)) return invalid('notifications', 'UNSILENCEABLE_NOTIFICATION');
+      if (enabled === CHANNEL_DEFAULT[channel]) delete choices[channel];
+      else choices[channel] = enabled;
     }
     if (Object.keys(choices).length === 0) delete next[kind];
     else next[kind] = choices;
@@ -199,7 +204,9 @@ export function restorePreferences(stored: unknown): AgentPreferences {
   if (isRecord(stored['notifications'])) {
     for (const [kind, channels] of Object.entries(stored['notifications'])) {
       if (!isKind(kind) || !isRecord(channels)) continue;
-      const kept = Object.fromEntries(Object.entries(channels).filter(([channel, enabled]) => isAvailableChannel(channel) && enabled === false && !UNSILENCEABLE_NOTIFICATION_KINDS.includes(kind)));
+      const kept = Object.fromEntries(
+        Object.entries(channels).filter(([channel, enabled]) => isAvailableChannel(channel) && typeof enabled === 'boolean' && enabled !== CHANNEL_DEFAULT[channel] && !(enabled === false && isUnsilenceable(kind, channel))),
+      );
       if (Object.keys(kept).length > 0) notifications[kind] = kept;
     }
   }
