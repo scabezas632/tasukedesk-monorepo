@@ -106,6 +106,7 @@ import type {
   ConfigureProductMcpContentRequest,
   ConfigureReplySettingsRequest,
   ConfigureSatisfactionSurveyRequest,
+  ConfigureSlackDirectMessagesRequest,
   ConnectSlackAppRequest,
   ConnectZendeskRequest,
   Contact,
@@ -205,6 +206,7 @@ import type {
   MyEscalationsStateCountsParams,
   MyNotificationsListParams,
   MyPersonalAccessTokenList,
+  MySubscriptionList,
   MyTicketsListParams,
   NoteRequest,
   OfferedCannedResponseList,
@@ -305,6 +307,8 @@ import type {
   SlackApp,
   SlackAppConnected,
   SlackChannelList,
+  SlackDirectMessagesAvailability,
+  SlackDirectMessagesSetting,
   SplitTicketRequest,
   StartIdentityLinkRequest,
   StartMcpSignInRequest,
@@ -3430,6 +3434,62 @@ return tasukeFetch<SlackAppConnected>(getSlackAppConnectUrl(),
 
 
 
+export const getInstallationSettingsSlackDirectMessagesUrl = () => {
+
+
+
+
+  return `/v1/installation/slack-direct-messages`
+}
+
+export const installationSettingsSlackDirectMessages = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<SlackDirectMessagesSetting> => {
+
+  return tasukeFetch<SlackDirectMessagesSetting>(getInstallationSettingsSlackDirectMessagesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getInstallationSettingsConfigureSlackDirectMessagesUrl = () => {
+
+
+
+
+  return `/v1/installation/slack-direct-messages`
+}
+
+export const installationSettingsConfigureSlackDirectMessages = async (configureSlackDirectMessagesRequest: ConfigureSlackDirectMessagesRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<SlackDirectMessagesSetting> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<SlackDirectMessagesSetting>(getInstallationSettingsConfigureSlackDirectMessagesUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(configureSlackDirectMessagesRequest)
+  }
+);}
+
+
+
 export const getSlackAppSigningSecretUrl = () => {
 
 
@@ -4814,6 +4874,132 @@ export const profileGet = async ( options?: Parameters<typeof tasukeFetch>[1]): 
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getSlackDirectMessagesReadUrl = () => {
+
+
+
+
+  return `/v1/me/slack-direct-messages`
+}
+
+export const slackDirectMessagesRead = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<SlackDirectMessagesAvailability> => {
+
+  return tasukeFetch<SlackDirectMessagesAvailability>(getSlackDirectMessagesReadUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getMySubscriptionsListUrl = () => {
+
+
+
+
+  return `/v1/me/subscriptions`
+}
+
+export const mySubscriptionsList = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<MySubscriptionList> => {
+
+  return tasukeFetch<MySubscriptionList>(getMySubscriptionsListUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getMySubscriptionsUnfollowCompanyUrl = (id: string,) => {
+
+
+
+
+  return `/v1/me/subscriptions/companies/${encodeURIComponent(String(id))}`
+}
+
+export const mySubscriptionsUnfollowCompany = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getMySubscriptionsUnfollowCompanyUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getMySubscriptionsFollowCompanyUrl = (id: string,) => {
+
+
+
+
+  return `/v1/me/subscriptions/companies/${encodeURIComponent(String(id))}`
+}
+
+export const mySubscriptionsFollowCompany = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getMySubscriptionsFollowCompanyUrl(id),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+);}
+
+
+
+export const getMySubscriptionsUnfollowContactUrl = (id: string,) => {
+
+
+
+
+  return `/v1/me/subscriptions/contacts/${encodeURIComponent(String(id))}`
+}
+
+export const mySubscriptionsUnfollowContact = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getMySubscriptionsUnfollowContactUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getMySubscriptionsFollowContactUrl = (id: string,) => {
+
+
+
+
+  return `/v1/me/subscriptions/contacts/${encodeURIComponent(String(id))}`
+}
+
+export const mySubscriptionsFollowContact = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getMySubscriptionsFollowContactUrl(id),
+  {
+    ...options,
+    method: 'PUT'
 
 
   }

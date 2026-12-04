@@ -2562,6 +2562,10 @@ export interface ConfigureSatisfactionSurveyRequest {
   template: string | null;
 }
 
+export interface ConfigureSlackDirectMessagesRequest {
+  enabled: boolean;
+}
+
 export interface ConnectSlackAppRequest {
   /**
      * @minLength 1
@@ -5078,6 +5082,30 @@ export interface MyPersonalAccessTokenList {
   nextCursor: string | null;
 }
 
+export type SubscriptionTarget = typeof SubscriptionTarget[keyof typeof SubscriptionTarget];
+
+
+export const SubscriptionTarget = {
+  CONTACT: 'CONTACT',
+  COMPANY: 'COMPANY',
+} as const;
+
+export interface MySubscription {
+  /** @nullable */
+  companyName: string | null;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  createdAt: string;
+  /** @nullable */
+  name: string | null;
+  target: SubscriptionTarget;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  targetId: string;
+}
+
+export interface MySubscriptionList {
+  items: MySubscription[];
+}
+
 export interface NoteRequest {
   /**
      * @maxItems 100
@@ -7240,6 +7268,28 @@ export interface SlackChannel {
 export interface SlackChannelList {
   channels: SlackChannel[];
   connected: boolean;
+}
+
+export type SlackDirectMessagesAvailabilityStatus = typeof SlackDirectMessagesAvailabilityStatus[keyof typeof SlackDirectMessagesAvailabilityStatus];
+
+
+export const SlackDirectMessagesAvailabilityStatus = {
+  AVAILABLE: 'AVAILABLE',
+  ORGANIZATION_OFF: 'ORGANIZATION_OFF',
+  NO_SLACK_USER: 'NO_SLACK_USER',
+} as const;
+
+export interface SlackDirectMessagesAvailability {
+  status: SlackDirectMessagesAvailabilityStatus;
+}
+
+export interface SlackDirectMessagesSetting {
+  enabled: boolean;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  updatedAt: string | null;
 }
 
 export interface SplitTicketRequest {
