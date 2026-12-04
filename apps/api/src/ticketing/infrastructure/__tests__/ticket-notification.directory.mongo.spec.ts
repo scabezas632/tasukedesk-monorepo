@@ -117,11 +117,11 @@ describe('TicketNotificationDirectory', () => {
   it('finds when each customer SLA clock of the ticket is due, null for a clock without a due instant or a ticket without SLA', async () => {
     const ticket = await open(PRODUCT, HELP_DESK);
     const due = new Date('2026-12-04T15:30:00.000Z');
-    await tickets.collection.updateOne({ _id: toBinary(ticket.id) } as never, { $set: { sla: { pausedForCustomerReply: false, firstResponse: null, resolution: { dueAt: due } } } });
+    await tickets.collection.updateOne({ _id: toBinary(ticket.id) }, { $set: { sla: { pausedForCustomerReply: false, firstResponse: null, resolution: { dueAt: due } } } });
     expect(expectFound(await directory.find(ticket.id)).slaDueAt).toEqual({ FIRST_RESPONSE: null, RESOLUTION: due });
-    await tickets.collection.updateOne({ _id: toBinary(ticket.id) } as never, { $set: { sla: { pausedForCustomerReply: false, firstResponse: { dueAt: due }, resolution: { dueAt: null } } } });
+    await tickets.collection.updateOne({ _id: toBinary(ticket.id) }, { $set: { sla: { pausedForCustomerReply: false, firstResponse: { dueAt: due }, resolution: { dueAt: null } } } });
     expect(expectFound(await directory.find(ticket.id)).slaDueAt).toEqual({ FIRST_RESPONSE: due, RESOLUTION: null });
-    await tickets.collection.updateOne({ _id: toBinary(ticket.id) } as never, { $set: { sla: null } });
+    await tickets.collection.updateOne({ _id: toBinary(ticket.id) }, { $set: { sla: null } });
     expect(expectFound(await directory.find(ticket.id)).slaDueAt).toEqual({ FIRST_RESPONSE: null, RESOLUTION: null });
   });
 

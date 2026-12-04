@@ -76,10 +76,10 @@ describe('FollowCustomer and UnfollowCustomer (ADR-0140 §1, §6)', () => {
       expect(await subscriptions.countOf(AGENT_ID)).toBe(1);
     });
 
-    it.each([
+    it.each<[string, ActorRef]>([
       ['an organization administrator with no role in any product', adminWithoutRole],
       ['a customer', { type: 'CUSTOMER', tenantId: TEST_TENANT_ID, contactId: CONTACT, productId: PRODUCT } as unknown as ActorRef],
-      ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } as ActorRef],
+      ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' }],
     ])('refuses %s, and stores and records nothing', async (_, actor) => {
       expectErr(await follow.execute({ actor, target: 'CONTACT', targetId: CONTACT }), SubscriptionNotAllowedError);
       expect([await subscriptions.countOf(AGENT_ID), events.events]).toEqual([0, []]);

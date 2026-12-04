@@ -6,11 +6,10 @@ import { None, Some } from '../../../shared/kernel/result.js';
 import type { AgentNoticeProfile } from '../ports/agent-notice-profiles.js';
 import type { DirectMessageNotice } from '../ports/notice-for-direct-message.js';
 import type { SlackDirectMessageRequest } from '../ports/slack-direct-message-poster.js';
-import type { SlackPostOutcome, TicketDigest } from '../ports/slack-threads.js';
+import type { ChannelPace, SlackPostOutcome, TicketDigest } from '../ports/slack-threads.js';
 import type { SlackUserLookup } from '../ports/slack-users.js';
 import { SendNoticeDirectMessage } from '../send-notice-direct-message.js';
 import type { DirectMessageCommand } from '../send-notice-direct-message.js';
-import { InMemoryChannelPace } from '../../infrastructure/threads/in-memory-channel-pace.js';
 
 const NOW = new Date('2026-12-04T12:00:00.000Z');
 const AGENT = '00000000-0000-7000-8000-0000000000a1';
@@ -18,6 +17,29 @@ const NOTICE = '00000000-0000-7000-8000-0000000000b1';
 const TICKET = '00000000-0000-7000-8000-0000000000c1';
 const command: DirectMessageCommand = { tenantId: TEST_TENANT_ID, noticeId: NOTICE, recipientId: AGENT, kind: 'TICKET_ASSIGNED' };
 const digest: TicketDigest = { id: TICKET, number: 'IBU-1042', productId: 'p', productName: 'Billing', subject: 'Invoice', contactName: 'Ada', companyName: null, assigneeName: null, statusCategory: 'OPEN' };
+
+/** One message a second per channel, as `InMemoryChannelPace` does (ADR-0054 §8): a post before its channel's slot is handed the next free one, and posts in it. */
+class OneASecondPace implements ChannelPace {
+  private readonly next = new Map<string, number>();
+  private readonly held = new Map<string, number>();
+  reserve(channelId: string, now: Date, holder: string): Date | undefined {
+    const at = now.getTime();
+    const mine = this.held.get(holder);
+    if (mine !== undefined) {
+      if (at < mine) return new Date(mine);
+      this.held.delete(holder);
+      return undefined;
+    }
+    const free = this.next.get(channelId) ?? at;
+    if (at >= free) {
+      this.next.set(channelId, at + 1_000);
+      return undefined;
+    }
+    this.held.set(holder, free);
+    this.next.set(channelId, free + 1_000);
+    return new Date(free);
+  }
+}
 
 /** ADR-0140 §3: when a direct message is sent, decided when it leaves. */
 describe('SendNoticeDirectMessage', () => {
@@ -54,7 +76,7 @@ describe('SendNoticeDirectMessage', () => {
       users: { userOf: () => Promise.resolve(lookup) },
       tickets: { ticketOf: () => Promise.resolve(ticket) },
       poster: { post: (request) => (posted.push(request), Promise.resolve(outcome)) },
-      pace: new InMemoryChannelPace(),
+      pace: new OneASecondPace(),
       defaultLocale: 'es',
       panelUrl: 'https://desk.example.com',
       clock,

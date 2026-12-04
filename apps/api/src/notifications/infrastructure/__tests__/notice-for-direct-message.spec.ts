@@ -12,7 +12,7 @@ const NOW = new Date('2026-12-04T12:00:00.000Z');
 const id = (n: number): string => `00000000-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
 const [ADA, GRACE, NOTICE, TICKET, PRODUCT, TEAM] = [id(0xa1), id(0xa2), id(0xb1), id(0xc1), id(0xd1), id(0xe1)];
 type AgentActor = Extract<ActorRef, { type: 'AGENT' }>;
-const actorOf = (agentId: string, role: 'AGENT' | 'VIEWER'): AgentActor => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [{ productId: PRODUCT, role }], teamIds: [TEAM] }) as AgentActor;
+const actorOf = (agentId: string, role: 'AGENT' | 'VIEWER'): AgentActor => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [{ productId: PRODUCT, role }], teamIds: [TEAM] });
 
 /** ADR-0140 §3, §4: the notice as the Slack context may read it, and what the agent still sees. */
 describe('NotificationsNoticeForDirectMessage', () => {
