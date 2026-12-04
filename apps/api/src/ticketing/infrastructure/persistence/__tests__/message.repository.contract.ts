@@ -267,6 +267,20 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
         expect(plainLoaded.toSnapshot()).toEqual({ ...plain.toSnapshot(), version: 1 });
       });
 
+      it('persists the copy a delivered e-mail reply left with (ADR-0141 §3), an empty one included', async () => {
+        for (const cc of [['boss@acme.example.com', 'vendor@supplier.example.com'], []]) {
+          const scheduled = reply('sent with a copy');
+          expectOk(await world.repository.save(scheduled));
+          const sent = (await world.repository.findById(scheduled.id)).unwrap();
+          expectOk(sent.startSending());
+          expectOk(sent.markDelivered(ctx(), { cc }));
+          expectOk(await world.repository.save(sent));
+          const loaded = (await world.repository.findById(sent.id)).unwrap();
+          expect(loaded.deliveredCopy).toEqual(cc);
+          expect(loaded.toSnapshot()).toEqual({ ...sent.toSnapshot(), version: 2 });
+        }
+      });
+
       it('persists the common reply that holds a reply, and until when (ADR-0076 §5)', async () => {
         const heldBy = { commonReplyId: '00000000-0000-7000-8000-0000000000fd', until: new Date(clock.now().getTime() + 3_600_000) };
         const held = expectOk(Message.scheduleReply({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: 'The outage is over', signature: null, senderName: 'Ada · Acme', sendAt: heldBy.until, heldBy }, ctx()));

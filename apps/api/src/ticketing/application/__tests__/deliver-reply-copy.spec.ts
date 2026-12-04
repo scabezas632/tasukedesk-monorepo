@@ -6,6 +6,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
 import { InMemoryEmailConversationRepository } from '../../../../test/in-memory/in-memory-email-conversation.repository.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
+import { InMemorySupportAddressDirectory } from '../../../../test/in-memory/in-memory-system-notice.log.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
@@ -16,15 +17,27 @@ import { Message } from '../../domain/message.js';
 import type { EmailDetails } from '../../domain/message.js';
 import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
-import { DeliverReply } from '../deliver-reply.js';
+import { DeliverReply, MAX_HISTORY_CHARACTERS } from '../deliver-reply.js';
+import type { ParticipantContact, ParticipantContactsDirectory } from '../ports/participant-contacts.directory.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const STATUS = '00000000-0000-7000-8000-0000000000c1';
 const JANE = '00000000-0000-7000-8000-0000000000c9';
 const BO = '00000000-0000-7000-8000-0000000000ca';
+const CY = '00000000-0000-7000-8000-0000000000cb';
 const ADA = '00000000-0000-7000-8000-0000000000e1';
 const MAILBOX = '00000000-0000-7000-8000-0000000000e9';
+
+/** The contacts the product knows among the participants (ADR-0127 §1), set by the test. */
+class FakeParticipantContacts implements ParticipantContactsDirectory {
+  readonly asked: Array<{ addresses: readonly string[]; productId: string }> = [];
+  constructor(private readonly known: readonly ParticipantContact[]) {}
+  contactsByAddresses(addresses: readonly string[], productId: string): Promise<readonly ParticipantContact[]> {
+    this.asked.push({ addresses: [...addresses], productId });
+    return Promise.resolve(this.known.filter((contact) => addresses.includes(contact.address)));
+  }
+}
 
 /** ADR-0141 §3, §5: the copy a reply leaves with, and the conversation it carries when the agent asks for it. */
 describe('DeliverReply with copy changes and the conversation (ADR-0141 §3, §5)', () => {
@@ -33,6 +46,9 @@ describe('DeliverReply with copy changes and the conversation (ADR-0141 §3, §5
   let conversations: InMemoryEmailConversationRepository;
   let attachments: InMemoryAttachmentRepository;
   let channel: FakeCustomerReplyChannel;
+  let supportAddresses: InMemorySupportAddressDirectory;
+  let participantContacts: FakeParticipantContacts;
+  let logger: FakeAppLogger;
   let deliver: DeliverReply;
   let ticketId: string;
   const clock = new FakeClock(new Date('2026-10-12T12:00:00.000Z'));
@@ -68,7 +84,10 @@ describe('DeliverReply with copy changes and the conversation (ADR-0141 §3, §5
     conversations = new InMemoryEmailConversationRepository();
     attachments = new InMemoryAttachmentRepository();
     channel = new FakeCustomerReplyChannel();
-    deliver = new DeliverReply({ tickets, messages, channel, contexts, logger: new FakeAppLogger(), conversations, attachments });
+    supportAddresses = new InMemorySupportAddressDirectory();
+    participantContacts = new FakeParticipantContacts([{ address: 'bo@example.org', contactId: BO, displayName: 'Bo Smith' }]);
+    logger = new FakeAppLogger();
+    deliver = new DeliverReply({ tickets, messages, channel, contexts, logger, conversations, attachments, supportAddresses, participantContacts });
     const firstMessageId = ids.next();
     const ticket = expectOk(
       Ticket.open(
@@ -103,6 +122,20 @@ describe('DeliverReply with copy changes and the conversation (ADR-0141 §3, §5
       await run(await reply({ copyChange: { add: many, remove: [] } }));
       expect(copyHanded()).toHaveLength(MAX_PARTICIPANTS - 1); // jane@example.org, the contact, is one of the participants
       expect(copyHanded()?.slice(0, 2)).toEqual(['bo@example.org', 'cy@example.org']);
+    });
+
+    it('leaves out an addition that became a support mailbox while the reply waited, and warns with ids only', async () => {
+      supportAddresses.add('help@acme.example.com');
+      const messageId = await reply({ copyChange: { add: ['help+billing@acme.example.com', 'new@example.org'], remove: [] } });
+      await run(messageId);
+      expect(copyHanded()).toEqual(['bo@example.org', 'cy@example.org', 'new@example.org']);
+      expect(logger.warnings).toContainEqual({ event: 'reply_copy_support_mailboxes_left_out', fields: { messageId, count: 1 } });
+    });
+
+    it('records on the reply the copy it left with, for its delivery effects', async () => {
+      const messageId = await reply({ copyChange: { add: ['new@example.org'], remove: ['bo@example.org'] } });
+      await run(messageId);
+      expect((await messages.findById(messageId)).unwrap().deliveredCopy).toEqual(['cy@example.org', 'new@example.org']);
     });
 
     it('does not change the copy of the ticket by itself: that is the effect of the delivery (golden rule 4)', async () => {
@@ -170,10 +203,26 @@ describe('DeliverReply with copy changes and the conversation (ADR-0141 §3, §5
       expect(JSON.stringify(entry)).not.toContain('sha256');
     });
 
-    it('names a participant who is not the contact with an empty author, for the channel to label', async () => {
+    it('names a participant who is not the contact as the panel names them, and leaves the author empty, for the channel to label, when the product does not know them', async () => {
       await customerSays('Me too', BO);
+      await customerSays('And me', CY);
       await run(await reply({ includeConversation: true }));
-      expect(channel.handed[0]?.conversation?.history?.[0]?.author).toBe('');
+      expect(channel.handed[0]?.conversation?.history?.slice(0, 3).map((entry) => entry.author)).toEqual(['', 'Bo Smith', 'Jane Doe']);
+      expect(participantContacts.asked).toEqual([{ addresses: ['bo@example.org', 'cy@example.org'], productId: PRODUCT }]);
+    });
+
+    it('asks no directory when only the contact wrote', async () => {
+      await customerSays('Still nothing');
+      await run(await reply({ includeConversation: true }));
+      expect(participantContacts.asked).toEqual([]);
+    });
+
+    it('keeps the history within its budget of characters: the newest messages that fit, and nothing older than the first one that does not', async () => {
+      for (const letter of ['a', 'b', 'c', 'd']) await customerSays(letter.repeat(20_000));
+      await run(await reply({ includeConversation: true }));
+      const history = channel.handed[0]?.conversation?.history ?? [];
+      expect(history.map((entry) => entry.body.charAt(0))).toEqual(['d', 'c', 'b']);
+      expect(history.reduce((total, entry) => total + entry.body.length, 0)).toBeLessThanOrEqual(MAX_HISTORY_CHARACTERS);
     });
   });
 });

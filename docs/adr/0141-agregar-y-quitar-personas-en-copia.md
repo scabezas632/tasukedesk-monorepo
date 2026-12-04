@@ -66,6 +66,10 @@ con un botón para quitarla y un campo «Agregar» que acepta una dirección, o 
 - El correo sale con la copia del ticket en el momento de la entrega más los cambios de la respuesta: lo que la
   respuesta agrega va en copia aunque alguien lo haya quitado desde el encabezado mientras esperaba, y lo que quita no
   recibe esa respuesta. Gana el último cambio que se aplica.
+- Al entregar se vuelve a comprobar que lo que la respuesta agrega no sea un buzón de soporte de la organización
+  (ADR-0048 §3): una dirección que pasó a serlo mientras la respuesta esperaba queda fuera de la copia.
+- La respuesta entregada guarda, bajo `pii`, la copia con la que salió el correo. Al aplicar sus cambios solo entran a
+  la copia del ticket las direcciones agregadas que recibieron el correo.
 - La respuesta común a tickets relacionados (ADR-0076) no edita la copia: cada ticket conserva la suya.
 
 ### 4. En la fila «En copia»
@@ -87,15 +91,18 @@ respuesta del ticket, el compositor muestra la casilla «Incluir la conversació
 caso si comparte el historial.
 
 - Marcada, el correo lleva debajo de la respuesta la conversación pública del ticket: los mensajes del cliente y las
-  respuestas entregadas, del más reciente al más antiguo, a lo sumo los últimos 20, cada uno con el nombre de quien lo
-  escribió y su fecha. Nunca una nota interna ni el diálogo de una derivación (regla de oro 2). De los adjuntos van
+  respuestas entregadas, del más reciente al más antiguo, a lo sumo los últimos 20 y mientras su texto quepa en 64 000
+  caracteres (el primero que no cabe cierra la lista; el más reciente siempre cabe), cada uno con el nombre de quien lo
+  escribió y su fecha. Un participante que no es el contacto aparece con el nombre que le da el panel (ADR-0127 §1), solo
+  si es un contacto que el producto conoce; si no, como «Cliente». Nunca una nota interna ni el diálogo de una derivación (regla de oro 2). De los adjuntos van
   solo sus nombres; los archivos no se reenvían. En esa respuesta reemplaza a la cita del último mensaje del cliente
   (ADR-0073).
 - Un correo es uno solo: todos sus destinatarios, también el contacto, reciben la conversación. La casilla lo aclara con
   el texto de ayuda «Todos los destinatarios verán los mensajes anteriores del ticket.».
 - Para saber quién todavía no recibió nada, la conversación de correo guarda aparte las direcciones agregadas por un
-  agente que esperan su primera respuesta. Una respuesta entregada saca de esa lista a sus destinatarios; quitar la
-  dirección de la copia también. En una conversación guardada antes de este ADR el dato falta y se lee como lista
+  agente que esperan su primera respuesta. Una respuesta entregada saca de esa lista a los destinatarios con los que
+  salió, y a nadie más: una dirección agregada después de que salió sigue esperando. Quitar la dirección de la copia
+  también la saca. En una conversación guardada antes de este ADR el dato falta y se lee como lista
   vacía, sin migración.
 
 ### 6. Qué direcciones se aceptan

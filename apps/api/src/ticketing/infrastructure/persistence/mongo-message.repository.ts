@@ -94,11 +94,19 @@ const toAggregate = (doc: MessageDoc): Message =>
     doc.bodyFormat === 'MARKDOWN' && typeof doc.pii.markdown === 'string' ? { searchText: doc.pii.body } : {}, // none before its search form: derived when saved
   );
 
-/** ADR-0141 §3, §5: the copy changes (under `pii`) and the conversation mark of a stored reply, as fields of its snapshot; none on a reply stored before them. */
-const replyCopyOf = (doc: MessageDoc): { copyChange?: { add: string[]; remove: string[] }; includeConversation?: boolean } => {
+/**
+ * ADR-0141 §3, §5: the copy changes (under `pii`), the conversation mark and the copy a delivered reply left with (under `pii`) of a stored reply, as fields of its
+ * snapshot; none on a reply stored before them.
+ */
+const replyCopyOf = (doc: MessageDoc): { copyChange?: { add: string[]; remove: string[] }; includeConversation?: boolean; deliveredCc?: string[] } => {
   const add = doc.pii.copyAdd ?? [];
   const remove = doc.pii.copyRemove ?? [];
-  return { ...(add.length > 0 || remove.length > 0 ? { copyChange: { add: [...add], remove: [...remove] } } : {}), ...(doc.reply?.includeConversation === true ? { includeConversation: true } : {}) };
+  const deliveredCc = doc.pii.deliveredCc ?? undefined;
+  return {
+    ...(add.length > 0 || remove.length > 0 ? { copyChange: { add: [...add], remove: [...remove] } } : {}),
+    ...(doc.reply?.includeConversation === true ? { includeConversation: true } : {}),
+    ...(deliveredCc === undefined ? {} : { deliveredCc: [...deliveredCc] }),
+  };
 };
 
 /** ADR-0108: the stored link marks as the field of a snapshot, none when the list is empty. */
@@ -162,6 +170,7 @@ export class MongoMessageRepository implements MessageRepository {
         ...bodyFieldsOf(message),
         ...(s.reply === null ? {} : { signature: s.reply.signature, senderName: s.reply.senderName }),
         ...(s.reply?.copyChange === undefined ? {} : { copyAdd: [...s.reply.copyChange.add], copyRemove: [...s.reply.copyChange.remove] }),
+        ...(s.reply?.deliveredCc === undefined ? {} : { deliveredCc: [...s.reply.deliveredCc] }),
         ...(s.email === undefined || s.email.rejectedAttachments.length === 0 ? {} : { rejectedAttachments: s.email.rejectedAttachments.map((file) => ({ ...file })) }),
         ...(s.author.type === 'IMPORTED' ? { authorName: s.author.displayName } : {}),
         ...(s.links === undefined || s.links.length === 0 ? {} : { links: s.links.map((link) => ({ start: link.start, length: link.length, hiddenStart: link.hiddenStart, hiddenLength: link.hiddenLength, href: link.href })) }),

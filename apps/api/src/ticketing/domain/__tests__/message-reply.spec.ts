@@ -77,6 +77,21 @@ describe('a reply to the customer (ADR-0008, ADR-0048: a PUBLIC agent message wi
       expect(message.includesConversation).toBe(true);
     });
 
+    it('records the copy an e-mail reply left with when it is delivered, kept in its snapshot and never in its events', () => {
+      const message = expectOk(Message.scheduleReply(input({ copyChange: { add: ['vendor@supplier.example.com'], remove: [] } }), asAgent()));
+      expect(message.deliveredCopy).toBeUndefined();
+      expectOk(message.startSending());
+      expectOk(message.markDelivered(asSystem(), { cc: ['boss@acme.example.com', 'vendor@supplier.example.com'] }));
+      expect(message.deliveredCopy).toEqual(['boss@acme.example.com', 'vendor@supplier.example.com']);
+      expect(Message.fromSnapshot(message.toSnapshot()).deliveredCopy).toEqual(['boss@acme.example.com', 'vendor@supplier.example.com']);
+      expect(JSON.stringify(message.peekEvents().map((event) => event.payload))).not.toContain('supplier');
+      const inApp = expectOk(Message.scheduleReply(input(), asAgent()));
+      expectOk(inApp.startSending());
+      expectOk(inApp.markDelivered(asSystem()));
+      expect(inApp.deliveredCopy).toBeUndefined();
+      expect(inApp.toSnapshot().reply).not.toHaveProperty('deliveredCc');
+    });
+
     it('is no change and no conversation for a reply that does not ask for any, and its snapshot is as it was', () => {
       const message = expectOk(Message.scheduleReply(input(), asAgent()));
       expect(message.copyChange).toEqual({ add: [], remove: [] });

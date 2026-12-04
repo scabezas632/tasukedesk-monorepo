@@ -58,10 +58,10 @@ describe('ApplyReplyDeliveredEffects: the copy changes of the reply (ADR-0141)',
     expectOk(await conversations.save(conversation));
   };
   /** A reply that reached the customer, with the copy changes it carried. */
-  const delivered = async (copyChange?: { add: string[]; remove: string[] }): Promise<string> => {
+  const delivered = async (copyChange?: { add: string[]; remove: string[] }, cc?: string[]): Promise<string> => {
     const reply = expectOk(Message.scheduleReply({ ticketId, productId: PRODUCT, agentId: ADA, body: 'Done', signature: null, senderName: 'Ada · Acme', sendAt: clock.now(), ...(copyChange === undefined ? {} : { copyChange }) }, system()));
     expectOk(reply.startSending());
-    expectOk(reply.markDelivered(system()));
+    expectOk(reply.markDelivered(system(), cc === undefined ? {} : { cc }));
     expectOk(await messages.save(reply));
     return reply.id;
   };
@@ -124,7 +124,39 @@ describe('ApplyReplyDeliveredEffects: the copy changes of the reply (ADR-0141)',
       expect(changes()).toEqual([]);
     });
 
-    it('applies the changes once however many times the delivery arrives, and again for a resend of the same reply (ADR-0061)', async () => {
+    it('adds only the additions the e-mail went to: one its delivery left out stays out', async () => {
+      expectOk(await run(await delivered({ add: ['new@example.org', 'help@acme.example.com'], remove: [] }, ['bo@example.org', 'new@example.org'])));
+      expect((await conversationNow()).participants).toContain('new@example.org');
+      expect((await conversationNow()).participants).not.toContain('help@acme.example.com');
+      expect(changes()[0]?.payload).toMatchObject({ addedCount: 1, removedCount: 0 });
+    });
+
+    it('clears from the awaiting list only the addresses the e-mail went to: one added after it left still awaits', async () => {
+      const conversation = await conversationNow();
+      expectOk(conversation.changeByAgent({ add: ['late@example.org'], remove: [] }));
+      expectOk(await conversations.save(conversation));
+      expectOk(await run(await delivered(undefined, ['bo@example.org'])));
+      expect((await conversationNow()).awaitingFirstReply).toEqual(['late@example.org']);
+    });
+
+    it('applies the changes of a reply that failed and was resent when the resend is delivered (ADR-0061)', async () => {
+      const reply = expectOk(Message.scheduleReply({ ticketId, productId: PRODUCT, agentId: ADA, body: 'Done', signature: null, senderName: 'Ada', sendAt: clock.now(), copyChange: { add: ['new@example.org'], remove: [] } }, system()));
+      expectOk(reply.startSending());
+      expectOk(reply.markFailed('RECIPIENT_REJECTED', system()));
+      expectOk(await messages.save(reply));
+      expectOk(await run(reply.id));
+      expect((await conversationNow()).participants).not.toContain('new@example.org');
+      const resent = (await messages.findById(reply.id)).unwrap();
+      expectOk(resent.resend(contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [TEAM] } })));
+      expectOk(resent.startSending());
+      expectOk(resent.markDelivered(system(), { cc: ['bo@example.org', 'new@example.org'] }));
+      expectOk(await messages.save(resent));
+      expectOk(await run(reply.id));
+      expect((await conversationNow()).participants).toContain('new@example.org');
+      expect(changes()).toHaveLength(1);
+    });
+
+    it('applies the changes once however many times the delivery arrives', async () => {
       const messageId = await delivered({ add: ['new@example.org'], remove: [] });
       expectOk(await run(messageId));
       expectOk(await run(messageId));

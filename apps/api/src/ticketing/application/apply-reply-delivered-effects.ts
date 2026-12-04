@@ -7,6 +7,7 @@ import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
+import { normalizedAddress } from '../domain/email-conversation.js';
 import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
 import type { Message } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
@@ -16,7 +17,7 @@ import { MessageVisibility, TicketStateType } from '../domain/ticket-vocabulary.
 import type { TicketAlreadyExistsError, TicketNotFoundError } from '../domain/ticketing.errors.js';
 import { TICKET_PARTICIPANTS_CHANGED } from './change-ticket-participants.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
-import { copyOfReply } from './reply-copy.js';
+import { copyOfReply, copyRoomOf } from './reply-copy.js';
 import type { OpenEscalationsReader } from './ports/open-escalations.reader.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { WorkflowDirectory } from './ports/workflow.directory.js';
@@ -94,9 +95,10 @@ export class ApplyReplyDeliveredEffects {
 
   /**
    * ADR-0141 §3, §5, §7: the delivery applies the reply's copy changes to the conversation of its e-mail ticket (a ticket without one has no copy: nothing). Removals
-   * first, then the additions one by one while they fit in the 50: an address that came in the headers while the reply waited can fill the copy, and then the ones
-   * that do not fit are left out and an operator is warned with ids only. The addresses the e-mail went to (`To` and the copy it left with) stop awaiting their first
-   * reply. A conflict on the conversation fails the unit of work: the event is delivered again and the reply's own mark rolls back with it.
+   * first, then the additions the e-mail went to (the copy the reply recorded when it was delivered: an addition its delivery left out, a support mailbox or one past
+   * the cap, stays out) one by one while they fit in the 50: an address that came in the headers since can fill the copy, and then the ones that do not fit are left
+   * out and an operator is warned with ids only. The addresses the e-mail went to (`To` and that copy) stop awaiting their first reply, and no other: one added after
+   * it left still awaits. A reply delivered before its copy was recorded is taken to have left with the copy it would leave with now. A conflict on the conversation fails the unit of work: the event is delivered again and the reply's own mark rolls back with it.
    */
   private async applyCopyChange(ticket: Ticket, reply: Message, ctx: DomainContext): Promise<void> {
     const { conversations, events } = this.deps;
@@ -106,11 +108,13 @@ export class ApplyReplyDeliveredEffects {
     const conversation = found.unwrap();
     const contact = ticket.toSnapshot().contact.email;
     const change = reply.copyChange;
-    const wentTo = [contact, ...copyOfReply(conversation.copyRecipients(contact), change, contact)];
+    const sentCopy = reply.deliveredCopy;
+    const wentTo = [contact, ...(sentCopy ?? copyOfReply(conversation.copyRecipients(contact), change, contact, copyRoomOf(conversation, contact)))];
+    const additions = sentCopy === undefined ? change.add : change.add.filter((address) => sentCopy.includes(normalizedAddress(address)));
     const removed = conversation.changeByAgent({ add: [], remove: change.remove }).unwrap().removed; // removing never passes the limit
     const added: string[] = [];
     let dropped = 0;
-    for (const address of change.add) {
+    for (const address of additions) {
       if (address.trim().toLowerCase() === contact.trim().toLowerCase()) continue;
       const result = conversation.changeByAgent({ add: [address], remove: [] });
       if (result.isOk()) added.push(...result.unwrap().added);

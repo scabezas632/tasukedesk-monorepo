@@ -1184,10 +1184,12 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         signatureFiles: SignatureAttachmentRepository,
         scanner: MalwareScanner,
         config: AttachmentsConfig,
+        supportAddresses: SupportAddressDirectory,
+        participantContacts: ParticipantContactsDirectory,
       ) => {
         // ADR-0087 §7: the images of a markdown signature, read with the products context's own use case (ProductsHttpModule builds the rest of them; it imports this module).
         const signatureImages = new ProductSignatureImages(new ReadSignatureAttachmentContent({ files: signatureFiles, fileStore: new TicketingCannedResponseFiles(store, scanner, config.limits, INLINE_ATTACHMENT_TYPES) }));
-        return new DeliverReply({ tickets, messages, channel, contexts, logger: new NestAppLogger(DeliverReply.name), attachments, store, conversations, channelCheck, metrics: metrics ?? NOOP_METRICS, holds, signatureImages });
+        return new DeliverReply({ tickets, messages, channel, contexts, logger: new NestAppLogger(DeliverReply.name), attachments, store, conversations, channelCheck, metrics: metrics ?? NOOP_METRICS, holds, signatureImages, supportAddresses, participantContacts });
       },
       inject: [
         TICKET_REPOSITORY, MESSAGE_REPOSITORY, CUSTOMER_REPLY_CHANNEL, DOMAIN_CONTEXT_FACTORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, EMAIL_CONVERSATION_REPOSITORY, CustomerChannelCheck,
@@ -1196,6 +1198,8 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         SIGNATURE_ATTACHMENT_REPOSITORY,
         MALWARE_SCANNER,
         attachmentsConfig.KEY,
+        SUPPORT_ADDRESS_DIRECTORY,
+        TICKET_PARTICIPANT_CONTACTS,
       ],
     },
     {

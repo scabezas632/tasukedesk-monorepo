@@ -32,6 +32,11 @@ const withoutSubaddress = (address: string): string => {
 
 const distinct = (addresses: readonly string[]): string[] => [...new Set(addresses)];
 
+/** Whether `address` is one of the organization's support mailboxes, with or without a subaddress (ADR-0048 §3): it is never put in a ticket's copy. */
+export function isSupportMailbox(supportAddresses: SupportAddressDirectory, address: string): Promise<boolean> {
+  return supportAddresses.isMailboxAddress(withoutSubaddress(normalizedAddress(address)));
+}
+
 /**
  * ADR-0141 §6: the addresses an agent adds to and removes from the copy of a ticket. Each one is a valid address, normalized; the ticket's contact (`contactEmail`) is
  * its «Para», so it is neither added nor removed; a support mailbox of the organization is not added (the reply would come back in as a new message). Removing a
@@ -46,7 +51,7 @@ export async function checkParticipantChange(supportAddresses: SupportAddressDir
       const address = normalizedAddress(typed);
       if (address.length > MAX_ADDRESS_LENGTH || !SHAPE.test(address)) return Err(new InvalidParticipantAddressError());
       if (address === contact) return Err(new ParticipantIsContactError());
-      if (list === 'add' && (await supportAddresses.isMailboxAddress(withoutSubaddress(address)))) return Err(new ParticipantIsSupportMailboxError());
+      if (list === 'add' && (await isSupportMailbox(supportAddresses, address))) return Err(new ParticipantIsSupportMailboxError());
       checked[list].push(address);
     }
   }

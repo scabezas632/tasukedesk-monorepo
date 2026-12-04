@@ -1,4 +1,5 @@
 import { MAX_PARTICIPANTS, netCopyChange } from '../domain/email-conversation.js';
+import type { EmailConversation } from '../domain/email-conversation.js';
 
 const normalized = (address: string): string => address.trim().toLowerCase();
 
@@ -21,4 +22,9 @@ export function copyOfReply(current: readonly string[], change: { readonly add: 
     }
   }
   return copy.slice(0, room);
+}
+
+/** ADR-0141 §3: how many addresses the copy of a reply on `conversation` may have: what the ticket's copy can keep, the contact counting when it is a participant. */
+export function copyRoomOf(conversation: Pick<EmailConversation, 'hasParticipant'>, contactAddress: string): number {
+  return MAX_PARTICIPANTS - (conversation.hasParticipant(contactAddress) ? 1 : 0);
 }
