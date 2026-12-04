@@ -1,7 +1,7 @@
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import type { Option } from '../../../shared/kernel/result.js';
 
-/** What a notice needs of a ticket: its number and product, and who has it now. Never its subject, its contact or a message. */
+/** What a notice needs of a ticket: its number and product, who has it now, and the ids of its contact and company. Never its subject, a name, an address or a message. */
 export interface NotifiedTicket {
   readonly id: string;
   readonly number: string;
@@ -10,6 +10,12 @@ export interface NotifiedTicket {
   /** The help desk that owns it (ADR-0025); `null` in triage. Whose supervisors hear of its SLA when nobody has it (ADR-0058 §5). */
   readonly ownerTeamId: string | null;
   readonly assigneeId: string | null;
+  /**
+   * ADR-0140 §2: the contact of the ticket and the company the ticket has NOW (the one of its snapshot, `null` without one): the ids whose followers a new ticket
+   * tells. Never a name or an address. Optional only so a directory built before it (a test double) still answers; the ticketing adapter always sets both.
+   */
+  readonly contactId?: string | null;
+  readonly companyId?: string | null;
 }
 
 /**

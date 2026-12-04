@@ -45,6 +45,8 @@ export const NotificationKind = {
   AGENT_AVATAR_REMOVED: 'AGENT_AVATAR_REMOVED',
   /** ADR-0118 §10: the customer edited the custom fields of the ticket the agent is assigned to. Never the values (golden rule 7). */
   CUSTOMER_FIELDS_CHANGED: 'CUSTOMER_FIELDS_CHANGED',
+  /** ADR-0140 §2: a ticket of a contact or company the agent follows was opened, or linked to the company. `subscription` says which and why. */
+  SUBSCRIPTION_TICKET: 'SUBSCRIPTION_TICKET',
 } as const;
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
 
@@ -101,6 +103,20 @@ export interface NewAgentNotification {
   readonly rename?: RenameNoticeFacts | null;
   /** ADR-0102 §2.10: why an administrator removed the image of an `AGENT_AVATAR_REMOVED` notice. Absent for every other kind. */
   readonly avatarRemoval?: AvatarRemovalNoticeFacts | null;
+  /** ADR-0140 §2: what a `SUBSCRIPTION_TICKET` notice follows and why. Ids and a closed set: the name is read when the bell lists it. Absent for every other kind. */
+  readonly subscription?: SubscriptionNoticeFacts | null;
+}
+
+/** ADR-0140 §2: why a follower was told of a ticket: it was opened (`OPENED`), or an existing one was linked to the company they follow (`LINKED`). */
+export const SubscriptionNoticeReason = { OPENED: 'OPENED', LINKED: 'LINKED' } as const;
+export type SubscriptionNoticeReason = (typeof SubscriptionNoticeReason)[keyof typeof SubscriptionNoticeReason];
+export const SUBSCRIPTION_NOTICE_REASONS: readonly SubscriptionNoticeReason[] = Object.freeze(Object.values(SubscriptionNoticeReason));
+
+export interface SubscriptionNoticeFacts {
+  /** What the agent follows (mirrors `SubscriptionTarget`; this file keeps its own closed set, as the other facts do). */
+  readonly target: 'CONTACT' | 'COMPANY';
+  readonly targetId: string;
+  readonly reason: SubscriptionNoticeReason;
 }
 
 export interface RenameNoticeFacts {

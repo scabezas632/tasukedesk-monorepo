@@ -20,7 +20,7 @@ export class FakeNotifiedTickets implements NotifiedTicketDirectory {
   find(ticketId: string): Promise<Option<NotifiedTicket>> {
     const ticket = this.tickets.get(ticketId);
     if (ticket === undefined) return Promise.resolve(None);
-    return Promise.resolve(Some({ id: ticket.id, number: ticket.number, productId: ticket.productId, ownerTeamId: ticket.ownerTeamId, assigneeId: ticket.assigneeId }));
+    return Promise.resolve(Some({ ...ticket }));
   }
 
   visibleTo(actor: Extract<ActorRef, { type: 'AGENT' }>, ticketIds: readonly string[]): Promise<ReadonlySet<string>> {

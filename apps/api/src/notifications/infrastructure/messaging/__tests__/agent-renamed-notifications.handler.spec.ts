@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { InMemoryAgentNotifications } from '../../../../../test/in-memory/in-memory-agent-notifications.js';
+import { InMemoryEventRecorder } from '../../../../../test/in-memory/in-memory-event-recorder.js';
+import { InMemoryUnitOfWork } from '../../../../../test/in-memory/in-memory-unit-of-work.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { expectErr } from '../../../../../test/support/result.js';
 import type { EventEnvelope } from '../../../../shared/application/event-envelope.js';
@@ -72,5 +75,19 @@ describe('AgentRenamedNotificationsHandler', () => {
     const notify = new NotifyRenamedAgent({ notifications: store, clock: new FakeClock(), ids: new FakeIdGenerator() });
     expectErr(await notify.execute({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [], teamIds: [] }, sourceEventId: EVENT, agentId: ADA, provider: null }), NotificationsNotAllowedError);
     expect(store.all()).toEqual([]);
+  });
+
+  // ADR-0140 §3: the notice about the agent is announced like every notice, ids and the kind only.
+  it('announces the notice it stores with notifications.agent-notified, and a redelivery announces nothing', async () => {
+    const events = new InMemoryEventRecorder();
+    const clock = new FakeClock();
+    const announcing = { events, unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()) };
+    const announced = new AgentRenamedNotificationsHandler(new NotifyRenamedAgent({ notifications: store, clock, ids: new FakeIdGenerator(), announcing }));
+    await announced.handle(envelope({ agentId: ADA, provider: 'acme-entra' }));
+    await announced.handle(envelope({ agentId: ADA, provider: 'acme-entra' }));
+    const [notice] = store.all();
+    expect(store.all()).toHaveLength(1);
+    expect(events.events).toHaveLength(1);
+    expect(events.events[0]).toMatchObject({ type: 'notifications.agent-notified', aggregateType: 'AgentNotification', aggregateId: notice?.id, productId: null, payload: { noticeId: notice?.id, recipientId: ADA, kind: 'AGENT_RENAMED' } });
   });
 });

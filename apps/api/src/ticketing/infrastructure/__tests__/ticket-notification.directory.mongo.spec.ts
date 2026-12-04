@@ -30,6 +30,7 @@ const SPECIALISTS = '00000000-0000-7000-8000-0000000000b2';
 const STATUS = '00000000-0000-7000-8000-0000000000c1';
 const CONTACT = '00000000-0000-7000-8000-0000000000cc';
 const ADA = '00000000-0000-7000-8000-0000000000d1';
+const COMPANY = '00000000-0000-7000-8000-0000000000e9';
 
 const agent = (memberships: Array<{ productId: string; role: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN' }>, teamIds: string[], tenantAdmin = false): Extract<ActorRef, { type: 'AGENT' }> => ({
   type: 'AGENT',
@@ -39,6 +40,11 @@ const agent = (memberships: Array<{ productId: string; role: 'AGENT' | 'SUPERVIS
   memberships,
   teamIds,
 });
+
+const expectFound = <T>(option: { isSome(): boolean; unwrap(): T }): T => {
+  expect(option.isSome()).toBe(true);
+  return option.unwrap();
+};
 
 /** What the notifications context asks of the tickets (SP-17): a ticket's number and assignee, and which tickets an agent still sees. */
 describe('TicketNotificationDirectory', () => {
@@ -66,7 +72,7 @@ describe('TicketNotificationDirectory', () => {
     await db.close();
   });
 
-  const open = async (productId: string, ownerTeamId: string): Promise<Ticket> => {
+  const open = async (productId: string, ownerTeamId: string, companyId: string | null = null): Promise<Ticket> => {
     sequence += 1;
     const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
     const ticket = expectOk(
@@ -79,7 +85,7 @@ describe('TicketNotificationDirectory', () => {
           workflowVersion: 1,
           source: 'API',
           contactId: CONTACT,
-          contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
+          contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId },
           firstMessageId: ctx.nextId(),
           firstMessageBody: 'My invoice is wrong',
         },
@@ -93,9 +99,17 @@ describe('TicketNotificationDirectory', () => {
   it('finds a ticket by any spelling of its id with its number, product, owner team and assignee, and nothing else', async () => {
     const ticket = await open(PRODUCT, HELP_DESK);
     const found = await directory.find(ticket.id.toUpperCase());
-    expect(found.isSome() && found.unwrap()).toEqual({ id: ticket.id, number: `IBU-${String(sequence)}`, productId: PRODUCT, ownerTeamId: HELP_DESK, assigneeId: null });
+    expect(found.isSome() && found.unwrap()).toEqual({ id: ticket.id, number: `IBU-${String(sequence)}`, productId: PRODUCT, ownerTeamId: HELP_DESK, assigneeId: null, contactId: CONTACT, companyId: null });
     expect((await directory.find('00000000-0000-7000-8000-0000000000ff')).isNone()).toBe(true);
     expect((await directory.find('not-an-id')).isNone()).toBe(true);
+  });
+
+  // ADR-0140 §2: the contact and the company of the ticket AT THAT MOMENT (the snapshot's company), the ids the followers are looked up by.
+  it('finds the contact and the company of the ticket: the company is the one of the ticket\'s snapshot, null without one', async () => {
+    const withCompany = await open(PRODUCT, HELP_DESK, COMPANY);
+    const without = await open(PRODUCT, HELP_DESK);
+    expect(expectFound(await directory.find(withCompany.id))).toMatchObject({ contactId: CONTACT, companyId: COMPANY });
+    expect(expectFound(await directory.find(without.id))).toMatchObject({ contactId: CONTACT, companyId: null });
   });
 
   // The rule is TicketAccessPolicy.viewerOf, decided by ticketing: the directory must agree with it for every actor and ticket.

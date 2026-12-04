@@ -8,6 +8,7 @@ import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
+import { myNotificationView } from './my-notifications.wire.js';
 import { CountMyUnreadNotifications, ListMyNotifications, MarkAllNotificationsRead, MarkNotificationRead } from '../../application/my-notifications.js';
 
 /** The id of a notice in a path. Any text up to a bound: what is not a notice's id is "not found" (404), the same as an id that does not exist. */
@@ -42,8 +43,7 @@ export class MyNotificationsController {
       }),
     );
     return {
-      // `automation` only on an AUTOMATION_NOTICE (ADR-0085 §3): every other notice keeps the shape it had.
-      items: page.items.map(({ automation, ...row }) => ({ ...row, ...(automation === null ? {} : { automation }), createdAt: row.createdAt.toISOString(), readAt: row.readAt === null ? null : row.readAt.toISOString() })),
+      items: page.items.map(myNotificationView),
       nextCursor: page.nextCursor,
       unreadCount: page.unreadCount,
     };

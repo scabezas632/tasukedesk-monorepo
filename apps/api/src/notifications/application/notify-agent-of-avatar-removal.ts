@@ -7,6 +7,8 @@ import { AgentNotification, NotificationKind } from '../domain/agent-notificatio
 import type { AvatarRemovalNoticeReason } from '../domain/agent-notification.js';
 import type { AgentNotificationRepository } from '../domain/agent-notification.repository.js';
 import { NotificationsNotAllowedError } from '../domain/notification.errors.js';
+import type { NoticeAnnouncing } from './record-notice.js';
+import { storeNotice } from './record-notice.js';
 
 export interface NotifyAgentOfAvatarRemovalCommand {
   /** The system, in the tenant of the event. */
@@ -25,6 +27,10 @@ export interface NotifyAgentOfAvatarRemovalDeps {
   readonly notifications: AgentNotificationRepository;
   readonly clock: Clock;
   readonly ids: IdGenerator;
+  /**
+   * ADR-0140 §3: what announces every new notice (`notifications.agent-notified`). The module always wires it; only a test that does not read the events leaves it out.
+   */
+  readonly announcing?: NoticeAnnouncing;
 }
 
 /**
@@ -54,7 +60,7 @@ export class NotifyAgentOfAvatarRemoval {
       },
       this.deps.clock.now(),
     );
-    await this.deps.notifications.add(notice);
+    await storeNotice(this.deps.notifications, this.deps.announcing, notice, { actor: command.actor, sourceEventId: command.sourceEventId });
     return Ok({ notified: true });
   }
 }

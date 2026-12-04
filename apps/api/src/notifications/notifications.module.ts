@@ -29,6 +29,8 @@ import { EscalationStoreModule } from '../escalations/escalation-store.module.js
 import { ESCALATION_TICKET_READER } from '../escalations/escalations.tokens.js';
 import { TICKET_MODEL } from '../ticketing/ticketing.tokens.js';
 import { IdentityModule } from '../identity/identity.module.js';
+import { AGENT_ACTORS } from '../identity/identity.tokens.js';
+import type { AgentActors } from '../shared/application/agent-actors.js';
 import { AgentStoreModule } from '../identity/agent-store.module.js';
 import type { EscalationTeamDirectory } from '../escalations/application/ports/escalation-team.directory.js';
 import type { AgentProductAccessQuery } from '../products/application/ports/agent-product-access.query.js';
@@ -41,6 +43,9 @@ import { CountMyUnreadAccountNotices, ListMyAccountNotices, MarkAccountNoticeRea
 import { CountMyUnreadNotifications, ListMyNotifications, MarkAllNotificationsRead, MarkNotificationRead } from './application/my-notifications.js';
 import { NotificationPolicy } from './application/notification.policy.js';
 import { NotifyAgents } from './application/notify-agents.js';
+import type { NoticeAnnouncing } from './application/record-notice.js';
+import { NotifySubscribers } from './application/notify-subscribers.js';
+import { SubscriptionNoticesHandler } from './infrastructure/messaging/subscription-notices.handler.js';
 import type { NotifiedTicketDirectory } from './application/ports/notified-ticket.directory.js';
 import { MyAccountNoticesController } from './infrastructure/http/my-account-notices.controller.js';
 import { MyNotificationsController } from './infrastructure/http/my-notifications.controller.js';
@@ -63,7 +68,7 @@ import { MySubscriptionsController } from './infrastructure/http/my-subscription
 import { CustomerSubscriptionSchema } from './infrastructure/persistence/customer-subscription.schema.js';
 import type { CustomerSubscriptionDoc } from './infrastructure/persistence/customer-subscription.schema.js';
 import { MongoCustomerSubscriptionRepository } from './infrastructure/persistence/mongo-customer-subscription.repository.js';
-import { AGENT_NOTIFICATION_MODEL, AGENT_NOTIFICATIONS, CUSTOMER_SUBSCRIPTION_MODEL, CUSTOMER_SUBSCRIPTIONS, NOTIFIED_TICKET_DIRECTORY } from './notifications.tokens.js';
+import { AGENT_NOTIFICATION_MODEL, AGENT_NOTIFICATIONS, CUSTOMER_SUBSCRIPTION_MODEL, CUSTOMER_SUBSCRIPTIONS, NOTICE_ANNOUNCING, NOTIFIED_TICKET_DIRECTORY } from './notifications.tokens.js';
 
 /** Registers the payload contract of the events of this context before the dispatcher starts (ADR-0021). */
 @Injectable()
@@ -83,6 +88,7 @@ class NotificationHandlerRegistration implements OnModuleInit {
     @Inject(NotifyAgents) private readonly notify: NotifyAgents,
     @Inject(NotifyRenamedAgent) private readonly notifyRenamed: NotifyRenamedAgent,
     @Inject(NotifyAgentOfAvatarRemoval) private readonly notifyAvatarRemoved: NotifyAgentOfAvatarRemoval,
+    @Inject(NotifySubscribers) private readonly notifySubscribers: NotifySubscribers,
   ) {}
 
   onModuleInit(): void {
@@ -91,6 +97,8 @@ class NotificationHandlerRegistration implements OnModuleInit {
     this.registry.register(new AgentRenamedNotificationsHandler(this.notifyRenamed));
     // ADR-0102 §2.10: an administrator removed another agent's image: to that agent alone, with the reason.
     this.registry.register(new AgentAvatarRemovedNotificationsHandler(this.notifyAvatarRemoved));
+    // ADR-0140 §2: a ticket opens, or takes a company: the agents who follow its contact or company.
+    this.registry.register(new SubscriptionNoticesHandler(this.notifySubscribers));
   }
 }
 
@@ -142,21 +150,34 @@ class NotificationHandlerRegistration implements OnModuleInit {
       useFactory: (model: Model<TicketDoc>, tenants: TenantContext, escalations: EscalatedTeamsReader) => new TicketNotificationDirectory(new TenantScopedCollection(model, tenants), escalations),
       inject: [TICKET_MODEL, TENANT_CONTEXT, ESCALATION_TICKET_READER],
     },
+    // ADR-0140 §3: every new notice is announced (`notifications.agent-notified`) in the unit of work that stores it; the four creators share this one value.
+    {
+      provide: NOTICE_ANNOUNCING,
+      useFactory: (events: EventRecorder, unitOfWork: UnitOfWork, contexts: DomainContextFactory): NoticeAnnouncing => ({ events, unitOfWork, contexts }),
+      inject: [EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
     {
       provide: NotifyAgents,
-      useFactory: (notifications: MongoAgentNotifications, tickets: NotifiedTicketDirectory, clock: Clock, ids: IdGenerator, teams: EscalationTeamDirectory, access: AgentProductAccessQuery) =>
-        new NotifyAgents({ notifications, tickets, policy: new NotificationPolicy(), clock, ids, supervisors: new TeamHelpDeskSupervisors(teams, access) }),
-      inject: [AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY, CLOCK, ID_GENERATOR, ESCALATION_TEAM_DIRECTORY, AGENT_PRODUCT_ACCESS],
+      useFactory: (notifications: MongoAgentNotifications, tickets: NotifiedTicketDirectory, clock: Clock, ids: IdGenerator, teams: EscalationTeamDirectory, access: AgentProductAccessQuery, announcing: NoticeAnnouncing) =>
+        new NotifyAgents({ notifications, tickets, policy: new NotificationPolicy(), clock, ids, supervisors: new TeamHelpDeskSupervisors(teams, access), announcing }),
+      inject: [AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY, CLOCK, ID_GENERATOR, ESCALATION_TEAM_DIRECTORY, AGENT_PRODUCT_ACCESS, NOTICE_ANNOUNCING],
     },
     {
       provide: NotifyRenamedAgent,
-      useFactory: (notifications: MongoAgentNotifications, clock: Clock, ids: IdGenerator) => new NotifyRenamedAgent({ notifications, clock, ids }),
-      inject: [AGENT_NOTIFICATIONS, CLOCK, ID_GENERATOR],
+      useFactory: (notifications: MongoAgentNotifications, clock: Clock, ids: IdGenerator, announcing: NoticeAnnouncing) => new NotifyRenamedAgent({ notifications, clock, ids, announcing }),
+      inject: [AGENT_NOTIFICATIONS, CLOCK, ID_GENERATOR, NOTICE_ANNOUNCING],
     },
     {
       provide: NotifyAgentOfAvatarRemoval,
-      useFactory: (notifications: MongoAgentNotifications, clock: Clock, ids: IdGenerator) => new NotifyAgentOfAvatarRemoval({ notifications, clock, ids }),
-      inject: [AGENT_NOTIFICATIONS, CLOCK, ID_GENERATOR],
+      useFactory: (notifications: MongoAgentNotifications, clock: Clock, ids: IdGenerator, announcing: NoticeAnnouncing) => new NotifyAgentOfAvatarRemoval({ notifications, clock, ids, announcing }),
+      inject: [AGENT_NOTIFICATIONS, CLOCK, ID_GENERATOR, NOTICE_ANNOUNCING],
+    },
+    // ADR-0140 §2: the notices of the agents who follow a contact or a company, for the events of new tickets and of a ticket that takes a company.
+    {
+      provide: NotifySubscribers,
+      useFactory: (notifications: MongoAgentNotifications, tickets: NotifiedTicketDirectory, subscriptions: CustomerSubscriptionRepository, agents: AgentActors, clock: Clock, ids: IdGenerator, announcing: NoticeAnnouncing) =>
+        new NotifySubscribers({ notifications, tickets, subscriptions, agents, clock, ids, announcing }),
+      inject: [AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY, CUSTOMER_SUBSCRIPTIONS, AGENT_ACTORS, CLOCK, ID_GENERATOR, NOTICE_ANNOUNCING],
     },
     // ADR-0085 §3: the notice of a rule to agents, for the automations engine.
     {
@@ -166,8 +187,8 @@ class NotificationHandlerRegistration implements OnModuleInit {
     },
     {
       provide: ListMyNotifications,
-      useFactory: (notifications: MongoAgentNotifications, tickets: NotifiedTicketDirectory) => new ListMyNotifications({ notifications, tickets }),
-      inject: [AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY],
+      useFactory: (notifications: MongoAgentNotifications, tickets: NotifiedTicketDirectory, customers: SubscribableCustomers) => new ListMyNotifications({ notifications, tickets, customers }),
+      inject: [AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY, SUBSCRIBABLE_CUSTOMERS],
     },
     {
       provide: CountMyUnreadNotifications,

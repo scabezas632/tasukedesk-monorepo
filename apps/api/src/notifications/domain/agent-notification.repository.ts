@@ -6,8 +6,8 @@ import type { AgentNotification } from './agent-notification.js';
  * idempotent and two writers cannot lose each other's change.
  */
 export interface AgentNotificationRepository {
-  /** Stores it unless its recipient already has the notice of the same event: a redelivered event changes nothing. */
-  add(notice: AgentNotification): Promise<void>;
+  /** Stores it unless its recipient already has the notice of the same event: a redelivered event changes nothing. Says whether it was stored (a new notice). */
+  add(notice: AgentNotification): Promise<boolean>;
   /** The notice `id` of `recipientId`; `None` for another agent's, an unknown one and a value that is not an id. */
   findOf(recipientId: string, id: string): Promise<Option<AgentNotification>>;
   /** Marks it read at `at` when it is still unread; a read one keeps its instant. */

@@ -186,4 +186,23 @@ export function agentNotificationsContract(make: () => Promise<{ readonly store:
     await inTenant(OTHER_TENANT_ID, () => store.markAllRead(ADA, AT));
     expect(await store.unreadTicketIds(ADA, 10)).toEqual([ticket(1)]);
   });
+
+  it('says whether a notice was stored: a second one of the same recipient and event is not (ADR-0140 §3)', async () => {
+    expect(await store.add(noticeOf(1))).toBe(true);
+    expect(await store.add(noticeOf(2, ADA, 2, 1))).toBe(false); // same recipient and event as the first
+    expect(await store.add(noticeOf(3, SAM, 3, 1))).toBe(true); // another recipient of the same event
+    expect(await store.add(noticeOf(1))).toBe(false);
+  });
+
+  it('keeps what a SUBSCRIPTION_TICKET notice follows and why, and lists it with the row (ADR-0140 §2)', async () => {
+    const company = '00000000-0000-7000-8000-00000000c101';
+    const followed = AgentNotification.create({ id: id(5), recipientId: ADA, kind: 'SUBSCRIPTION_TICKET', ticketId: ticket(5), ticketNumber: 'IBU-5', productId: PRODUCT, slaClock: null, bounceCode: null, satisfactionRating: null, subscription: { target: 'COMPANY', targetId: company, reason: 'LINKED' }, sourceEventId: event(5) }, AT);
+    await store.add(followed);
+    await store.add(noticeOf(6));
+    const found = await store.findOf(ADA, id(5));
+    expect(found.isSome() && found.unwrap()).toEqual(followed);
+    const rows = await store.page({ recipientId: ADA, limit: 10 });
+    expect(rows.find((row) => row.id === id(5))?.subscription).toEqual({ target: 'COMPANY', targetId: company, reason: 'LINKED' });
+    expect(rows.find((row) => row.id === id(6))).not.toHaveProperty('subscription');
+  });
 }

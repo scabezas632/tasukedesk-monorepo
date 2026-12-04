@@ -2,6 +2,7 @@ import { avatarRemovalReasonSchema } from './identity.js';
 import { satisfactionScaleSchema } from './satisfaction-survey-settings.js';
 import { z } from 'zod';
 import { pageCursorSchema, pageLimitSchema } from './pagination.js';
+import { subscriptionTargetSchema } from './subscriptions.js';
 import { bounceCodeSchema } from './ticketing-events.js';
 
 const id = z.uuid();
@@ -22,9 +23,10 @@ const instant = z.iso.datetime();
  * `AGENT_RENAMED` (ADR-0102 §3.6): the agent's display name changed. `AGENT_AVATAR_REMOVED` (ADR-0102 §2.10): an administrator removed the agent's image. Neither
  * has a ticket, so they are never in this list (its ticket fields are required): they are account notices, listed by `GET /v1/me/account-notices`.
  * `CUSTOMER_FIELDS_CHANGED` (ADR-0118 §10): the customer edited the custom fields of a ticket the agent has; the notice never carries the values.
+ * `SUBSCRIPTION_TICKET` (ADR-0140 §2): a ticket of a contact or company the agent follows was opened, or linked to the company (`subscription`).
  */
 export const notificationKindSchema = z
-  .enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED', 'ESCALATION_ASSIGNED', 'ESCALATION_UNASSIGNED', 'ESCALATION_RELEASED', 'SLA_AT_RISK', 'SLA_BREACHED', 'ESCALATION_SLA_AT_RISK', 'ESCALATION_SLA_BREACHED', 'REPLY_BOUNCED', 'AUTOMATION_NOTICE', 'SATISFACTION_LOW_RATING', 'INTERNAL_REQUEST_RESOLVED', 'INTERNAL_REQUEST_REPLIED', 'AGENT_RENAMED', 'AGENT_AVATAR_REMOVED', 'CUSTOMER_FIELDS_CHANGED'])
+  .enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED', 'ESCALATION_ASSIGNED', 'ESCALATION_UNASSIGNED', 'ESCALATION_RELEASED', 'SLA_AT_RISK', 'SLA_BREACHED', 'ESCALATION_SLA_AT_RISK', 'ESCALATION_SLA_BREACHED', 'REPLY_BOUNCED', 'AUTOMATION_NOTICE', 'SATISFACTION_LOW_RATING', 'INTERNAL_REQUEST_RESOLVED', 'INTERNAL_REQUEST_REPLIED', 'AGENT_RENAMED', 'AGENT_AVATAR_REMOVED', 'CUSTOMER_FIELDS_CHANGED', 'SUBSCRIPTION_TICKET'])
   .meta({ id: 'NotificationKind' });
 
 /** The clock an SLA notice is about: a customer clock (ADR-0058 §5: the first response or the resolution) or a level clock (§6: the time to take or to resolve). */
@@ -32,6 +34,13 @@ export const notificationKindSchema = z
 export const notificationBounceCodeSchema = bounceCodeSchema.meta({ id: 'NotificationBounceCode' });
 
 export const notificationSlaClockSchema = z.enum(['FIRST_RESPONSE', 'RESOLUTION', 'TAKE', 'RESOLVE']).meta({ id: 'NotificationSlaClock' });
+
+/** ADR-0140 §2: why a subscriber of a contact or company was told about a ticket: it was opened, or it was linked to the company. */
+export const subscriptionNoticeReasonSchema = z.enum(['OPENED', 'LINKED']).meta({ id: 'SubscriptionNoticeReason' });
+
+export const subscriptionNoticeSchema = z
+  .object({ target: subscriptionTargetSchema, targetId: id, reason: subscriptionNoticeReasonSchema, name: z.string().nullable() })
+  .meta({ id: 'SubscriptionNotice' });
 
 /**
  * One personal notice of the agent who asks. Minimal on purpose (golden rule 7): the ticket by id and number, its product and the kind; never a message, a customer's
@@ -57,6 +66,11 @@ export const agentNotificationSchema = z
     satisfactionRating: z.number().int().nullable().optional(),
     /** ADR-0086 §5: the scale of that rating, so a client says a thumbs-down as «bad», not «0»; absent for every other kind and on older notices. */
     satisfactionScale: satisfactionScaleSchema.nullable().optional(),
+    /**
+     * ADR-0140 §2: what a `SUBSCRIPTION_TICKET` notice follows: the contact or company (`target`, `targetId`), why it was told (`reason`: a new ticket, or a ticket linked
+     * to the company) and its CURRENT `name` for the reader, `null` when they can no longer read it. `null` (or absent) for every other kind.
+     */
+    subscription: subscriptionNoticeSchema.nullable().optional(),
     createdAt: instant,
     /** `null` while unread. */
     readAt: instant.nullable(),

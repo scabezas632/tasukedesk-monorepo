@@ -545,7 +545,7 @@ export type {
   LinearWorkflowState,
   LinearWorkflowStateList,
 } from './linear.js';
-export { accountNoticeListSchema, accountNoticeSchema, agentNotificationListSchema, agentNotificationSchema, listMyNotificationsQuerySchema, notificationKindSchema, unreadNotificationCountSchema } from './notifications.js';
+export { accountNoticeListSchema, accountNoticeSchema, agentNotificationListSchema, agentNotificationSchema, listMyNotificationsQuerySchema, notificationKindSchema, subscriptionNoticeReasonSchema, subscriptionNoticeSchema, unreadNotificationCountSchema } from './notifications.js';
 export type { AccountNotice, AccountNoticeList, AgentNotification, AgentNotificationList, ListMyNotificationsQuery, UnreadNotificationCount } from './notifications.js';
 export { chooseSlackChannelRequestSchema, chosenSlackChannelSchema, connectSlackAppRequestSchema, setSlackSigningSecretRequestSchema, slackAppConnectedSchema, slackAppSchema, slackChannelListSchema, slackChannelSchema, slackDirectMessagesAvailabilitySchema, slackWorkspaceSchema } from './slack.js';
 export type { ChooseSlackChannelRequest, ChosenSlackChannel, ConnectSlackAppRequest, SetSlackSigningSecretRequest, SlackApp, SlackAppConnected, SlackChannel, SlackChannelList, SlackDirectMessagesAvailability, SlackWorkspace } from './slack.js';
@@ -871,4 +871,4 @@ export type {
 } from './organization-custom-fields.js';
 export { mySubscriptionListSchema, mySubscriptionSchema, subscriptionPathSchema, subscriptionTargetSchema } from './subscriptions.js';
 export type { MySubscription, MySubscriptionList, SubscriptionPath, SubscriptionTarget } from './subscriptions.js';
-export { NOTIFICATIONS_SUBSCRIPTION_ADDED, NOTIFICATIONS_SUBSCRIPTION_REMOVED, notificationsEventSchemas, type NotificationsEventType } from './notifications-events.js';
+export { NOTIFICATIONS_AGENT_NOTIFIED, NOTIFICATIONS_SUBSCRIPTION_ADDED, NOTIFICATIONS_SUBSCRIPTION_REMOVED, notificationsEventSchemas, type NotificationsEventType } from './notifications-events.js';

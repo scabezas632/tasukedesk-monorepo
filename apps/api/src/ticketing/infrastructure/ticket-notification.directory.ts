@@ -10,8 +10,8 @@ import { TicketAccessPolicy } from '../application/ticket-access.policy.js';
 import { visibleBy } from './persistence/mongo-ticket-list.reader.js';
 import type { TicketDoc } from './persistence/ticket.schema.js';
 
-/** What a notice needs of a ticket: never its subject, its contact snapshot or a message. */
-const PROJECTION = { number: 1, productId: 1, ownerTeamId: 1, assigneeId: 1 } as const;
+/** What a notice needs of a ticket: never its subject, the personal data of its contact snapshot or a message (only the ids of the contact and the company). */
+const PROJECTION = { number: 1, productId: 1, ownerTeamId: 1, assigneeId: 1, contactId: 1, 'contact.companyId': 1 } as const;
 
 /**
  * Implements the notifications context's `NotifiedTicketDirectory` (SP-17) over the tickets of the tenant of the context, like `TicketTeamOwnershipReader` does for
@@ -32,7 +32,15 @@ export class TicketNotificationDirectory implements NotifiedTicketDirectory {
     if (id === undefined) return None; // not an id: no ticket, and BSON UUIDs would throw on it
     const doc = await this.tickets.findOne({ _id: toBinary(id) }, { projection: PROJECTION });
     if (doc === null) return None;
-    return Some({ id, number: doc.number, productId: doc.productId === null ? null : fromBinary(doc.productId), ownerTeamId: doc.ownerTeamId === null ? null : fromBinary(doc.ownerTeamId), assigneeId: doc.assigneeId === null ? null : fromBinary(doc.assigneeId) });
+    return Some({
+      id,
+      number: doc.number,
+      productId: doc.productId === null ? null : fromBinary(doc.productId),
+      ownerTeamId: doc.ownerTeamId === null ? null : fromBinary(doc.ownerTeamId),
+      assigneeId: doc.assigneeId === null ? null : fromBinary(doc.assigneeId),
+      contactId: fromBinary(doc.contactId),
+      companyId: doc.contact.companyId == null ? null : fromBinary(doc.contact.companyId),
+    });
   }
 
   async visibleTo(actor: Extract<ActorRef, { type: 'AGENT' }>, ticketIds: readonly string[]): Promise<ReadonlySet<string>> {

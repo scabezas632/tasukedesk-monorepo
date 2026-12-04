@@ -3,6 +3,9 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeNotifiedTickets } from '../../../../test/fakes/fake-notified-tickets.js';
 import { InMemoryAgentNotifications } from '../../../../test/in-memory/in-memory-agent-notifications.js';
+import { InMemoryEventRecorder } from '../../../../test/in-memory/in-memory-event-recorder.js';
+import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { NotificationsNotAllowedError } from '../../domain/notification.errors.js';
@@ -198,6 +201,52 @@ describe('NotifyAgents', () => {
       expectErr(await notify.execute({ actor: automation('00000000-0000-7000-8000-0000000000e2'), sourceEventId: EVENT, trigger }), NotificationsNotAllowedError);
       expectErr(await notify.execute({ actor: automation(), sourceEventId: EVENT, trigger: { kind: 'CUSTOMER_MESSAGE', ticketId: TICKET } }), NotificationsNotAllowedError);
       expect(store.all()).toEqual([]);
+    });
+  });
+
+  // ADR-0140 §3: every NEW notice is announced, in the same unit of work as its store, with ids and the kind only.
+  describe('notifications.agent-notified (ADR-0140 §3)', () => {
+    let events: InMemoryEventRecorder;
+    let announcing: NotifyAgentsAnnouncing;
+    type NotifyAgentsAnnouncing = NonNullable<ConstructorParameters<typeof NotifyAgents>[0]['announcing']>;
+
+    beforeEach(() => {
+      events = new InMemoryEventRecorder();
+      const ids = new FakeIdGenerator();
+      announcing = { events, unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(clock, ids) };
+      notify = new NotifyAgents({ notifications: store, tickets, policy: new NotificationPolicy(), clock, ids, supervisors, announcing });
+    });
+
+    it('stores the notice as before and records one event per new notice with the id of the notice, its recipient and its kind', async () => {
+      const assigned = { kind: 'TICKET_ASSIGNED', ticketId: TICKET, assigneeId: ADA, by: { type: 'AGENT', id: SAM } } as const;
+      expectOk(await notify.execute({ actor: system, sourceEventId: EVENT, trigger: assigned }));
+      expect(store.all()).toEqual([
+        expect.objectContaining({ recipientId: ADA, kind: 'TICKET_ASSIGNED', ticketId: TICKET, ticketNumber: 'IBU-7', productId: PRODUCT, sourceEventId: EVENT, readAt: null, createdAt: clock.now() }),
+      ]);
+      const [notice] = store.all();
+      expect(events.events).toHaveLength(1);
+      expect(events.events[0]).toMatchObject({
+        type: 'notifications.agent-notified',
+        aggregateType: 'AgentNotification',
+        aggregateId: notice?.id,
+        productId: PRODUCT,
+        payload: { noticeId: notice?.id, recipientId: ADA, kind: 'TICKET_ASSIGNED' },
+        actor: { type: 'SYSTEM' },
+      });
+      expect(Object.keys(events.events[0]?.payload ?? {}).sort()).toEqual(['kind', 'noticeId', 'recipientId']);
+    });
+
+    it('records one event for each recipient of an event, and none for a redelivery of it', async () => {
+      const message = { kind: 'CUSTOMER_MESSAGE', ticketId: TICKET } as const;
+      expectOk(await notify.execute({ actor: system, sourceEventId: EVENT, trigger: message }));
+      expectOk(await notify.execute({ actor: system, sourceEventId: EVENT, trigger: message }));
+      expect(store.all()).toHaveLength(1);
+      expect(events.events.map((event) => event.type)).toEqual(['notifications.agent-notified']);
+    });
+
+    it('records nothing when nobody is told', async () => {
+      expectOk(await notify.execute({ actor: system, sourceEventId: EVENT, trigger: { kind: 'TICKET_ASSIGNED', ticketId: TICKET, assigneeId: ADA, by: { type: 'AGENT', id: ADA } } }));
+      expect(events.events).toEqual([]);
     });
   });
 });

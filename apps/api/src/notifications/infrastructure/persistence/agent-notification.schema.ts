@@ -25,6 +25,8 @@ export interface AgentNotificationDoc {
   rename?: { provider: string | null } | null;
   /** ADR-0102 §2.10: why an administrator removed the image of an `AGENT_AVATAR_REMOVED` notice (a closed set). Absent or null otherwise. */
   avatarRemoval?: { reason: string } | null;
+  /** ADR-0140 §2: what a `SUBSCRIPTION_TICKET` notice follows (a contact or company id, never a name) and why. Absent or null otherwise. */
+  subscription?: { target: string; targetId: Binary; reason: string } | null;
   sourceEventId: Binary;
   createdAt: Date;
   readAt: Date | null;
@@ -48,6 +50,7 @@ export const AgentNotificationSchema = new Schema<AgentNotificationDoc>(
     satisfactionScale: { type: String, required: false, default: null },
     rename: { type: Schema.Types.Mixed, required: false, default: null },
     avatarRemoval: { type: Schema.Types.Mixed, required: false, default: null },
+    subscription: { type: Schema.Types.Mixed, required: false, default: null },
     sourceEventId: { type: Schema.Types.UUID, required: true },
     createdAt: { type: Date, required: true },
     readAt: { type: Date, default: null },

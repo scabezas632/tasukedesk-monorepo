@@ -29,6 +29,13 @@ describe('AgentNotification', () => {
     expect(Object.keys(notice).sort()).toEqual(['bounceCode', 'createdAt', 'expiresAt', 'id', 'kind', 'productId', 'readAt', 'recipientId', 'satisfactionRating', 'slaClock', 'sourceEventId', 'ticketId', 'ticketNumber']);
   });
 
+  it('keeps what a SUBSCRIPTION_TICKET notice follows and why as ids and a closed reason, never a name (ADR-0140 §2)', () => {
+    const subscription = { target: 'CONTACT', targetId: '00000000-0000-7000-8000-00000000c001', reason: 'OPENED' } as const;
+    const notice = AgentNotification.create({ ...input, kind: NotificationKind.SUBSCRIPTION_TICKET, subscription }, AT);
+    expect(notice).toMatchObject({ kind: 'SUBSCRIPTION_TICKET', subscription });
+    expect(Object.keys(notice.subscription ?? {}).sort()).toEqual(['reason', 'target', 'targetId']);
+  });
+
   it('is read once: reading it again keeps the first instant', () => {
     const later = new Date(AT.getTime() + 60_000);
     const read = AgentNotification.markRead(AgentNotification.create(input, AT), later);

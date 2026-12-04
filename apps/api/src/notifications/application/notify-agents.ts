@@ -7,6 +7,8 @@ import type { Result } from '../../shared/kernel/result.js';
 import { AgentNotification } from '../domain/agent-notification.js';
 import type { AgentNotificationRepository } from '../domain/agent-notification.repository.js';
 import { NotificationsNotAllowedError } from '../domain/notification.errors.js';
+import type { NoticeAnnouncing } from './record-notice.js';
+import { storeNotice } from './record-notice.js';
 import type { AutomationNoticeFacts, NotificationBounceCode, NotificationSlaClock } from '../domain/agent-notification.js';
 import type { EscalationSlaKind, EscalationStepKind, InternalRequestNoticeKind, NotificationFact, NotificationPolicy, SlaNoticeKind } from './notification.policy.js';
 import type { HelpDeskSupervisorDirectory } from './ports/help-desk-supervisor.directory.js';
@@ -67,6 +69,10 @@ export interface NotifyAgentsDeps {
   readonly ids: IdGenerator;
   /** Who supervises the help desk of a ticket nobody has (ADR-0058 §5). Without it, an SLA notice of such a ticket reaches nobody. */
   readonly supervisors?: HelpDeskSupervisorDirectory;
+  /**
+   * ADR-0140 §3: what announces every new notice (`notifications.agent-notified`). The module always wires it; only a test that does not read the events leaves it out.
+   */
+  readonly announcing?: NoticeAnnouncing;
 }
 
 function factOf(trigger: NotificationTrigger, ticket: NotifiedTicket, supervisorIds: readonly string[]): NotificationFact {
@@ -150,7 +156,7 @@ export class NotifyAgents {
         },
         now,
       );
-      await this.deps.notifications.add(notice);
+      await storeNotice(this.deps.notifications, this.deps.announcing, notice, { actor: command.actor, sourceEventId: command.sourceEventId });
     }
     return Ok({ recipients: recipients.length });
   }

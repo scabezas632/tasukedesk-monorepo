@@ -20,6 +20,7 @@ const rowOf = (notice: TicketNotice): AgentNotificationRow => ({
   bounceCode: notice.bounceCode,
   satisfactionRating: notice.satisfactionRating,
   ...(notice.satisfactionScale == null ? {} : { satisfactionScale: notice.satisfactionScale }),
+  ...(notice.subscription == null ? {} : { subscription: notice.subscription }),
   createdAt: notice.createdAt,
   readAt: notice.readAt,
 });
@@ -28,10 +29,10 @@ const rowOf = (notice: TicketNotice): AgentNotificationRow => ({
 export class InMemoryAgentNotifications implements AgentNotificationRepository, AgentNotificationReader {
   private readonly rows = new TenantRows<AgentNotification>();
 
-  add(notice: AgentNotification): Promise<void> {
+  add(notice: AgentNotification): Promise<boolean> {
     const duplicate = this.rows.values().some((row) => row.recipientId === notice.recipientId && row.sourceEventId === notice.sourceEventId);
     if (!duplicate) this.rows.set(notice.id, notice);
-    return Promise.resolve();
+    return Promise.resolve(!duplicate);
   }
 
   findOf(recipientId: string, id: string): Promise<Option<AgentNotification>> {

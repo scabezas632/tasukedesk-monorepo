@@ -5,6 +5,8 @@ import { InMemoryAgentNotifications } from '../../../../test/in-memory/in-memory
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import type { SubscriptionTargetRef } from '../../domain/customer-subscription.js';
+import type { SubscribableCustomers, SubscribableName } from '../ports/subscribable-customers.js';
 import { InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
 import { AgentNotification } from '../../domain/agent-notification.js';
 import { NotificationNotFoundError, NotificationsNotAllowedError } from '../../domain/notification.errors.js';
@@ -22,10 +24,24 @@ const eventId = (n: number): string => `00000000-0000-7000-8000-0000000003${n.to
 const ada: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [HELP_DESK] };
 const sam: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: SAM, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [HELP_DESK] };
 
+/** The names the reader may read now, as the test sets them: a contact or company absent from it is one they cannot read (or that no longer exists). */
+class FakeSubscribableCustomers implements SubscribableCustomers {
+  readonly readable = new Map<string, string>();
+  readonly asked: Array<readonly SubscriptionTargetRef[]> = [];
+  canRead(): Promise<boolean> {
+    return Promise.resolve(true);
+  }
+  namesOf(_actor: ActorRef, targets: readonly SubscriptionTargetRef[]): Promise<readonly SubscribableName[]> {
+    this.asked.push(targets);
+    return Promise.resolve(targets.flatMap((t) => (this.readable.has(`${t.target}/${t.targetId}`) ? [{ ...t, name: this.readable.get(`${t.target}/${t.targetId}`) as string, companyName: null }] : [])));
+  }
+}
+
 describe('the personal notices of an agent', () => {
   let clock: FakeClock;
   let store: InMemoryAgentNotifications;
   let tickets: FakeNotifiedTickets;
+  let customers: FakeSubscribableCustomers;
   let list: ListMyNotifications;
   let count: CountMyUnreadNotifications;
   let markRead: MarkNotificationRead;
@@ -41,7 +57,8 @@ describe('the personal notices of an agent', () => {
     clock = new FakeClock(new Date('2026-10-13T10:00:00.000Z'));
     store = new InMemoryAgentNotifications();
     tickets = new FakeNotifiedTickets();
-    list = new ListMyNotifications({ notifications: store, tickets });
+    customers = new FakeSubscribableCustomers();
+    list = new ListMyNotifications({ notifications: store, tickets, customers });
     count = new CountMyUnreadNotifications({ notifications: store, tickets });
     markRead = new MarkNotificationRead({ notices: store, tickets, clock });
     markAll = new MarkAllNotificationsRead({ notices: store, clock });
@@ -175,6 +192,45 @@ describe('the personal notices of an agent', () => {
       expectOk(await markAll.execute({ actor: ada }));
       expect(expectOk(await count.execute({ actor: ada }))).toEqual({ unreadCount: 0 });
       expect(expectOk(await count.execute({ actor: sam }))).toEqual({ unreadCount: 1 });
+    });
+  });
+
+  // ADR-0140 §2: the bell words «Nuevo ticket de ACME» / «Ticket vinculado a ACME» with the CURRENT name, read when the list is read.
+  describe('a SUBSCRIPTION_TICKET notice in the list (ADR-0140 §2)', () => {
+    const COMPANY = '00000000-0000-7000-8000-00000000c101';
+    const CONTACT = '00000000-0000-7000-8000-00000000c001';
+    const subscriptionNotice = async (n: number, subscription: { target: 'CONTACT' | 'COMPANY'; targetId: string; reason: 'OPENED' | 'LINKED' }): Promise<void> => {
+      tickets.add({ id: ticketId(n), number: `IBU-${n}`, productId: PRODUCT, ownerTeamId: HELP_DESK, assigneeId: null });
+      await store.add(AgentNotification.create({ id: noticeId(n), recipientId: ADA, kind: 'SUBSCRIPTION_TICKET', ticketId: ticketId(n), ticketNumber: `IBU-${n}`, productId: PRODUCT, slaClock: null, bounceCode: null, subscription, sourceEventId: eventId(n) }, clock.now()));
+    };
+
+    it('lists what it follows and why with the current name of the contact or company for the reader, and keeps the shape of the other notices', async () => {
+      customers.readable.set(`COMPANY/${COMPANY}`, 'ACME Ltda.');
+      customers.readable.set(`CONTACT/${CONTACT}`, 'Jane Doe');
+      await notice(1);
+      await subscriptionNotice(2, { target: 'COMPANY', targetId: COMPANY, reason: 'LINKED' });
+      await subscriptionNotice(3, { target: 'CONTACT', targetId: CONTACT, reason: 'OPENED' });
+      const page = expectOk(await list.execute({ actor: ada }));
+      expect(page.items.map((item) => item.subscription)).toEqual([
+        { target: 'CONTACT', targetId: CONTACT, reason: 'OPENED', name: 'Jane Doe' },
+        { target: 'COMPANY', targetId: COMPANY, reason: 'LINKED', name: 'ACME Ltda.' },
+        undefined,
+      ]);
+      expect(page.items[2]).toEqual({ id: noticeId(1), kind: 'TICKET_ASSIGNED', ticketId: ticketId(1), ticketNumber: 'IBU-1', productId: PRODUCT, slaClock: null, bounceCode: null, automation: null, satisfactionRating: null, createdAt: clock.now(), readAt: null });
+    });
+
+    it('gives a null name when the reader can no longer read the contact or company, and asks the names once for the whole page', async () => {
+      await subscriptionNotice(1, { target: 'COMPANY', targetId: COMPANY, reason: 'OPENED' });
+      await subscriptionNotice(2, { target: 'COMPANY', targetId: COMPANY, reason: 'LINKED' });
+      const page = expectOk(await list.execute({ actor: ada }));
+      expect(page.items.map((item) => item.subscription?.name)).toEqual([null, null]);
+      expect(customers.asked).toEqual([[{ target: 'COMPANY', targetId: COMPANY }]]);
+    });
+
+    it('asks nothing of the contacts when the page has no such notice', async () => {
+      await notice(1);
+      expectOk(await list.execute({ actor: ada }));
+      expect(customers.asked).toEqual([]);
     });
   });
 });
