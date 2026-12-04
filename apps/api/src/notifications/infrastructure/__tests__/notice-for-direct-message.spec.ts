@@ -53,6 +53,22 @@ describe('NotificationsNoticeForDirectMessage', () => {
     expect(await adapter.noticeOf(ADA, id(0x203))).toMatchObject({ slaClock: 'TAKE', slaDueAt: null });
   });
 
+  it('says whether the ticket still has the followed contact or company', async () => {
+    const [CONTACT, COMPANY, OTHER] = [id(0x301), id(0x302), id(0x303)];
+    tickets.add({ id: TICKET, number: 'IBU-1', productId: PRODUCT, ownerTeamId: TEAM, assigneeId: null, contactId: CONTACT, companyId: OTHER });
+    const followed = (n: number, target: 'CONTACT' | 'COMPANY', targetId: string) =>
+      AgentNotification.create(
+        { id: id(n), recipientId: ADA, kind: NotificationKind.SUBSCRIPTION_TICKET, ticketId: TICKET, ticketNumber: 'IBU-1', productId: PRODUCT, slaClock: null, bounceCode: null, sourceEventId: id(n + 1), subscription: { target, targetId, reason: 'LINKED' } },
+        NOW,
+      );
+    await notifications.add(followed(0x311, 'CONTACT', CONTACT));
+    await notifications.add(followed(0x313, 'COMPANY', COMPANY));
+    await notifications.add(followed(0x315, 'COMPANY', OTHER));
+    expect((await adapter.noticeOf(ADA, id(0x311)))?.subscription).toEqual({ target: 'CONTACT', targetId: CONTACT, reason: 'LINKED', current: true });
+    expect((await adapter.noticeOf(ADA, id(0x313)))?.subscription).toMatchObject({ target: 'COMPANY', current: false });
+    expect((await adapter.noticeOf(ADA, id(0x315)))?.subscription).toMatchObject({ target: 'COMPANY', current: true });
+  });
+
   it('knows nothing of the notice of another agent', async () => {
     expect(await adapter.noticeOf(GRACE, NOTICE)).toBeUndefined();
   });

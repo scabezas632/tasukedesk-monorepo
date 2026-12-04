@@ -204,6 +204,14 @@ describe('StoreTicketDigests: the safety net for the customer e-mail (ADR-0070 ย
     expect((await run(() => digests.messageOf(MESSAGE)))?.authorName).toBe('[correo del cliente]');
   });
 
+  // ADR-0140 ยง4: a direct message never carries message text, so it must know when the subject is the opening message's excerpt.
+  it('says when the subject it gives is the excerpt of the opening message, for a ticket without a subject', async () => {
+    const untitled = aTriageTicket({ subject: null, excerpt: 'My invoice is wrong', contactId: CONTACT });
+    await run(() => tickets.save(Ticket.fromSnapshot(untitled)));
+    expect(await run(() => digests.ticketOf(untitled.id))).toMatchObject({ subject: 'My invoice is wrong', excerptAsSubject: true });
+    expect((await run(() => digests.ticketOf(ticketId)))?.excerptAsSubject).toBe(false);
+  });
+
   it('replaces it in the subject the parent shows', async () => {
     expect((await run(() => digests.ticketOf(ticketId)))?.subject).toBe('Escribe a [correo del cliente]');
   });

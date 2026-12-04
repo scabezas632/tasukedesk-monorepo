@@ -31,8 +31,19 @@ export class NotificationsNoticeForDirectMessage implements NoticesForDirectMess
       slaClock: notice.slaClock,
       slaDueAt: await this.dueAtOf(notice.ticketId, notice.slaClock),
       automation: notice.automation == null ? null : { ruleName: notice.automation.ruleName, text: notice.automation.text },
-      subscription: notice.subscription == null ? null : { target: notice.subscription.target, targetId: notice.subscription.targetId, reason: notice.subscription.reason },
+      subscription:
+        notice.subscription == null || notice.ticketId === null
+          ? null
+          : { target: notice.subscription.target, targetId: notice.subscription.targetId, reason: notice.subscription.reason, current: await this.stillHas(notice.ticketId, notice.subscription) },
     };
+  }
+
+  /** Whether the ticket has, now, the contact or the company a subscription notice follows. */
+  private async stillHas(ticketId: string, followed: { readonly target: 'CONTACT' | 'COMPANY'; readonly targetId: string }): Promise<boolean> {
+    const ticket = await this.tickets.find(ticketId);
+    if (ticket.isNone()) return false;
+    const { contactId, companyId } = ticket.unwrap();
+    return (followed.target === 'CONTACT' ? contactId : companyId) === followed.targetId;
   }
 
   /** When the customer clock a notice names is due, from the ticket now; `null` for any other clock or a ticket that is gone. */

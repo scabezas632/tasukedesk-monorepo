@@ -71,6 +71,12 @@ describe('SendNoticeDirectMessage', () => {
     expect(logger.lines()).toEqual([]);
   });
 
+  it('sends nothing when the stored notice is of a kind the agent did not turn SLACK on for, whatever the event said', async () => {
+    notice = { id: NOTICE, kind: 'CUSTOMER_MESSAGE', ticketId: TICKET, ticketNumber: 'IBU-1042', productId: 'p', slaClock: null, slaDueAt: null, automation: null, subscription: null };
+    expect(await send.execute(command, 'run1')).toEqual({ kind: 'DONE' });
+    expect(posted).toEqual([]);
+  });
+
   it('uses the language of the installation while the agent never chose one', async () => {
     profile = { email: 'ada@corp.test', locale: null, notifications: { TICKET_ASSIGNED: { SLACK: true } } };
 

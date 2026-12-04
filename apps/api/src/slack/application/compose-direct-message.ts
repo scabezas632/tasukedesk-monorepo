@@ -9,7 +9,7 @@ const MAX_NAME_CHARACTERS = 60;
 const MAX_RULE_TEXT_CHARACTERS = 300;
 
 /** The ticket's facts a direct message may carry (ADR-0140 §4): never more than these, whatever the digest holds. */
-export type DirectMessageTicket = Pick<TicketDigest, 'number' | 'productName' | 'subject' | 'contactName' | 'companyName'>;
+export type DirectMessageTicket = Pick<TicketDigest, 'number' | 'productName' | 'subject' | 'excerptAsSubject' | 'contactName' | 'companyName'>;
 
 export interface DirectMessageInput {
   readonly notice: DirectMessageNotice;
@@ -48,7 +48,7 @@ export function composeDirectMessage(input: DirectMessageInput): ComposedDirectM
   const headline = headlineOf(notice, ticket, number, locale);
   const blocks: SlackBlock[] = [section(`*${escapeMrkdwn(headline)}*`)];
   if (notice.ticketId !== null) {
-    const line = [`*${escapeMrkdwn(number)}*`, ticket?.productName == null ? undefined : escapedCut(ticket.productName, MAX_NAME_CHARACTERS), escapedCut(ticket?.subject ?? copy.noSubject, MAX_SUBJECT_CHARACTERS)];
+    const line = [`*${escapeMrkdwn(number)}*`, ticket?.productName == null ? undefined : escapedCut(ticket.productName, MAX_NAME_CHARACTERS), escapedCut((ticket?.excerptAsSubject === true ? null : ticket?.subject) ?? copy.noSubject, MAX_SUBJECT_CHARACTERS)];
     const who = ticket?.contactName == null ? undefined : `${escapedCut(ticket.contactName, MAX_NAME_CHARACTERS)}${ticket.companyName == null ? '' : ` (${escapedCut(ticket.companyName, MAX_NAME_CHARACTERS)})`}`;
     blocks.push(section([line.filter((part) => part !== undefined).join(' · '), who].filter((part) => part !== undefined).join('\n')));
     if (notice.slaClock !== null) {
@@ -69,7 +69,7 @@ const inProduct = (path: string, productId: string | null): string => (productId
 
 function headlineOf(notice: DirectMessageNotice, ticket: DirectMessageTicket | undefined, number: string, locale: DirectMessageLocale): string {
   const copy = directMessageCopyOf(locale);
-  if (notice.kind === 'SUBSCRIPTION_TICKET' && notice.subscription !== null) {
+  if (notice.kind === 'SUBSCRIPTION_TICKET' && notice.subscription?.current === true) {
     const name = notice.subscription.target === 'CONTACT' ? ticket?.contactName : ticket?.companyName;
     if (name !== null && name !== undefined) return copy.subscription[notice.subscription.reason](cutPlain(name));
   }

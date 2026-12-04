@@ -18,8 +18,11 @@ export interface DirectMessageNotice {
   readonly slaDueAt: Date | null;
   /** The rule of an `AUTOMATION_NOTICE`: configuration of the product, never a customer's or an agent's words. */
   readonly automation: { readonly ruleName: string; readonly text: string } | null;
-  /** What a `SUBSCRIPTION_TICKET` notice follows and why. */
-  readonly subscription: { readonly target: 'CONTACT' | 'COMPANY'; readonly targetId: string; readonly reason: 'OPENED' | 'LINKED' } | null;
+  /**
+   * What a `SUBSCRIPTION_TICKET` notice follows and why. `current`: the ticket still has that contact or company now, so the message may name it from the ticket;
+   * otherwise it says the ticket number (a ticket that moved to another company never names that one as the followed).
+   */
+  readonly subscription: { readonly target: 'CONTACT' | 'COMPANY'; readonly targetId: string; readonly reason: 'OPENED' | 'LINKED'; readonly current: boolean } | null;
 }
 
 /**

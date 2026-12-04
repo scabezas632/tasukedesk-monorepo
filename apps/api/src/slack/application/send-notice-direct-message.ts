@@ -76,6 +76,8 @@ export class SendNoticeDirectMessage {
     if (notifications[kind]?.['SLACK'] !== true) return skip('CHANNEL_OFF');
     const notice = await deps.notices.noticeOf(recipientId, noticeId);
     if (notice === undefined) return skip('NOTICE_GONE');
+    // The kind the stored notice has is what the agent chose for, whatever the event said.
+    if (notice.kind !== kind && notifications[notice.kind]?.['SLACK'] !== true) return skip('CHANNEL_OFF');
     const lookup = await deps.users.userOf(tenantId, email);
     if (lookup.status === 'UNAVAILABLE') return RETRY;
     if (lookup.status === 'NOT_FOUND') return skip('NO_SLACK_USER');

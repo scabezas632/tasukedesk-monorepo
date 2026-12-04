@@ -34,11 +34,24 @@ describe('composeDirectMessage', () => {
   });
 
   it('names the followed contact or company of a subscription notice, as the bell does', () => {
-    const opened = composeDirectMessage(input({ notice: notice({ kind: 'SUBSCRIPTION_TICKET', subscription: { target: 'COMPANY', targetId: 'x', reason: 'OPENED' } }) }));
-    const linked = composeDirectMessage(input({ notice: notice({ kind: 'SUBSCRIPTION_TICKET', subscription: { target: 'CONTACT', targetId: 'x', reason: 'LINKED' } }), locale: 'en' }));
+    const opened = composeDirectMessage(input({ notice: notice({ kind: 'SUBSCRIPTION_TICKET', subscription: { target: 'COMPANY', targetId: 'x', reason: 'OPENED', current: true } }) }));
+    const linked = composeDirectMessage(input({ notice: notice({ kind: 'SUBSCRIPTION_TICKET', subscription: { target: 'CONTACT', targetId: 'x', reason: 'LINKED', current: true } }), locale: 'en' }));
 
     expect(opened.text).toBe('Nuevo ticket de ACME Ltda.');
     expect(linked.text).toBe('Ticket linked to Ada Lovelace');
+  });
+
+  it('does not name a followed company the ticket no longer has: it says the ticket number', () => {
+    const moved = composeDirectMessage(input({ notice: notice({ kind: 'SUBSCRIPTION_TICKET', subscription: { target: 'COMPANY', targetId: 'x', reason: 'LINKED', current: false } }) }));
+    expect(moved.text).toBe('Ticket IBU-1042 de lo que sigues');
+    expect(JSON.stringify(moved.blocks)).not.toContain('Ticket vinculado a');
+  });
+
+  it('never writes the excerpt of the opening message in place of a missing subject (no message text, ADR-0140 §4)', () => {
+    const { text, blocks } = composeDirectMessage(input({ ticket: { ...ticket, subject: 'Hi, my card number is 4111', excerptAsSubject: true } }));
+    expect(JSON.stringify(blocks)).not.toContain('4111');
+    expect(text).not.toContain('4111');
+    expect(JSON.stringify(blocks)).toContain('(sin asunto)');
   });
 
   it('writes the ticket facts, escaped, and a link button to the panel in the ticket product', () => {
