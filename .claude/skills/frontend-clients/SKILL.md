@@ -108,6 +108,13 @@ clients are thin.
   that are `display: contents` otherwise, so the side panel and the phone keep one column. `utils/ticket-full-view.ts`:
   `full=1` in the address wins, then the agent's choice (`tasuke.ticket.full-view.<agentId>`), then the side panel;
   `queryOf`, previous/next and close keep `full`. A new part of the detail must pick its column.
+- «Cambios recientes» (`/changelog`, opened by the version at the foot of the rail): the releases live in
+  `app/changelog/releases.ts` (`{ version, date, changes: [{ title: { es, en }, text: { es, en } }] }`, newest first), baked into
+  the image. Every release adds its entry in plain words (no API, migrations or configuration), with the day of its heading in
+  docs/17; `app/changelog/__tests__/releases.spec.ts` fails while a version of docs/17 is missing. `useChangelogNotice` keeps the newest
+  release each agent has seen (`tasuke.changelog.seen.<agentId>`): «Nuevo» at the rail's version while the newest one is unseen, and the
+  layout's `ChangelogAnnouncement` dialog for the newest release marked `announce: true` (once per agent; an agent who has seen none gets it
+  only when it is the newest release; never over `/changelog`). Reserve `announce` for big changes.
 - Code (components, composables, comments) in English; UI copy through i18n keys,
   Spanish first.
 - Target **Nuxt ~4.5.1** (`app/` source dir, `server/` for the BFF, `shared/`). Feature

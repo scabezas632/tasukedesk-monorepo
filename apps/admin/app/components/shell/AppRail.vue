@@ -21,9 +21,10 @@ import { initialsOf } from '../../utils/select-marks';
  * The foot stays in view: with the height for it the navigation scrolls on its own above the foot; with little height or heavy zoom everything scrolls together (DESIGN.md, Navigation).
  * `agentId` gives the agent's mark in the foot the tone of their id (ADR-0102 §2.6); without it the mark keeps the neutral tone.
  * `version` is the installed version, baked into the panel image at build time and read by the layout from `/api/version`, which only a signed-in agent can call; it closes the foot, quiet, and the sign-in page never has it.
+ * It opens «Cambios recientes» (`/changelog`), what each version brought in plain words; `versionNews` adds «Nuevo» while there is a release the agent has not seen there.
  */
 const props = withDefaults(
-  defineProps<{ products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; agentAvatar?: string | undefined; agentId?: string | undefined; navigation: SectionNavigation; currentPath?: string; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean; myEscalations?: boolean; myEscalationsTo?: string; myEscalationsActive?: boolean; version?: string | undefined }>(),
+  defineProps<{ products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; agentAvatar?: string | undefined; agentId?: string | undefined; navigation: SectionNavigation; currentPath?: string; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean; myEscalations?: boolean; myEscalationsTo?: string; myEscalationsActive?: boolean; version?: string | undefined; versionNews?: boolean }>(),
   {
     currentPath: '',
     triage: null,
@@ -33,6 +34,7 @@ const props = withDefaults(
     myEscalations: false,
     myEscalationsTo: '/my-escalations',
     myEscalationsActive: false,
+    versionNews: false,
   },
 );
 defineEmits<{ 'select-product': [productId: string]; logout: [] }>();
@@ -197,13 +199,21 @@ const ICONS: Record<View, IconName> = { inbox: 'inbox', assigned: 'user', unassi
         <UiIcon name="logout" />
         <span>{{ t('auth.logout.action') }}</span>
       </UiButton>
-      <p
+      <NuxtLink
         v-if="version"
         class="rail__version"
+        to="/changelog"
         data-part="version"
+        :aria-label="t(versionNews ? 'shell.versionLinkNew' : 'shell.versionLink', { version })"
+        :aria-current="page === '/changelog' ? 'page' : undefined"
       >
         {{ t('shell.version', { version }) }}
-      </p>
+        <span
+          v-if="versionNews"
+          class="rail__new"
+          data-part="version-new"
+        >{{ t('shell.versionNew') }}</span>
+      </NuxtLink>
     </div>
   </div>
 </template>
@@ -344,11 +354,33 @@ const ICONS: Record<View, IconName> = { inbox: 'inbox', assigned: 'user', unassi
   overflow-wrap: anywhere;
 }
 
+/* Quiet like a caption, but a link: it opens «Cambios recientes». A 24 px target keeps the foot short. */
 .rail__version {
-  margin: 0;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
   padding-inline: var(--space-3);
   font-size: var(--text-xs);
   color: var(--color-rail-muted);
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+}
+
+.rail__version:hover,
+.rail__version[aria-current='page'] {
+  color: var(--color-rail-ink);
+  text-decoration: underline;
+}
+
+/* «Nuevo»: a word, not only a color, in the coral of the current page's edge. */
+.rail__new {
+  margin-inline-start: var(--space-2);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--color-rail-edge-current);
+  color: var(--color-rail);
+  font-weight: 700;
 }
 
 .rail__badge {

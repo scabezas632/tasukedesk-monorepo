@@ -1625,7 +1625,10 @@
       "mine": "My escalations"
     },
     "preferenceNotSaved": "We couldn't save your preference. Try again.",
-    "version": "Version {version}"
+    "version": "Version {version}",
+    "versionLink": "Version {version}: see the recent changes",
+    "versionLinkNew": "Version {version}, New: see the recent changes",
+    "versionNew": "New"
   },
   "inbox": {
     "row": {
@@ -6322,6 +6325,18 @@
         "title": "No time measured in this period",
         "text": "No ticket of the product went through a status on these dates. Try another period."
       }
+    }
+  },
+  "changelog": {
+    "title": "Recent changes",
+    "description": "What each version of Tasuke Desk brought, in plain words and newest first.",
+    "releases": "Versions",
+    "version": "Version {version}",
+    "installed": "Installed version",
+    "announcement": {
+      "title": "What's new in version {version}",
+      "all": "See all changes",
+      "close": "Got it"
     }
   },
   "profile": {
