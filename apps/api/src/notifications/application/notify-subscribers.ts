@@ -16,7 +16,8 @@ import { storeNotice } from './record-notice.js';
 
 /**
  * What of ticketing's events deserves a notice to the followers of a contact or a company (ADR-0140 §2), as the handler reads it: ids only.
- * `TICKET_OPENED` is any ticket that is born (new, follow-up, split, moved to another product); `TICKET_COMPANY_LINKED` an existing ticket that took `companyId`.
+ * `TICKET_OPENED` is any ticket that is born (new, follow-up, split, moved to another product) or classified out of triage into a product; `TICKET_COMPANY_LINKED` an
+ * existing ticket that took `companyId`.
  */
 export type SubscriptionTrigger =
   | { readonly kind: 'TICKET_OPENED'; readonly ticketId: string }
@@ -46,7 +47,7 @@ export interface NotifySubscribersDeps {
 /**
  * ADR-0140 §2: tells the agents who follow a contact or a company that a ticket of theirs opened, or that a ticket was linked to the company, with one
  * `SUBSCRIPTION_TICKET` notice per agent and ticket (a person who follows the contact AND the company is told once, as a contact follower). A ticket in triage tells
- * nobody, like every notice. Only the system sends it, and the agent who caused it is left out. Visibility is checked HERE, when the notice is created, with the
+ * nobody yet: it does once it is classified into a product, as a ticket that opens there. Only the system sends it, and the agent who caused it is left out. Visibility is checked HERE, when the notice is created, with the
  * same rule as the bell (`NotifiedTicketDirectory.visibleTo`), because a Slack direct message cannot be hidden afterwards; a deactivated or unknown agent has no actor and
  * is told nothing. Idempotent per recipient and event, like every notice.
  */

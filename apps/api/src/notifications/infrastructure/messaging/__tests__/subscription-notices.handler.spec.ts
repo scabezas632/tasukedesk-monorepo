@@ -59,6 +59,8 @@ const opened = {
   originMessageId: null,
 };
 const companyChanged = { ticketId: TICKET, productId: PRODUCT, from: null, to: COMPANY };
+const triaged = { ticketId: TICKET, productId: PRODUCT, ownerTeamId: HELP_DESK, statusId: STATUS, workflowVersion: 1 };
+const CLASSIFIER = '00000000-0000-7000-8000-0000000000a9';
 
 const agent = (agentId: string): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [HELP_DESK] });
 class FakeAgentActors implements AgentActors {
@@ -85,15 +87,16 @@ describe('SubscriptionNoticesHandler (ADR-0140 §2)', () => {
     handler = new SubscriptionNoticesHandler(new NotifySubscribers({ notifications: store, tickets, subscriptions, agents: new FakeAgentActors(), clock, ids: new FakeIdGenerator() }));
   });
 
-  it('has a stable inbox name and listens to ticket-opened and ticket-company-changed only (an imported ticket is another event)', () => {
+  it('has a stable inbox name and listens to ticket-opened, ticket-triaged and ticket-company-changed only (an imported ticket is another event)', () => {
     expect(handler.consumer).toBe('notifications-subscriptions');
-    expect(handler.eventTypes).toEqual(['ticketing.ticket-opened', 'ticketing.ticket-company-changed']);
+    expect(handler.eventTypes).toEqual(['ticketing.ticket-opened', 'ticketing.ticket-triaged', 'ticketing.ticket-company-changed']);
     expect(handler.eventTypes).not.toContain('ticketing.ticket-imported');
   });
 
   it('the payloads of these tests are valid under the contracts', () => {
     expect(ticketingEventSchemas['ticketing.ticket-opened'].safeParse(opened).success).toBe(true);
     expect(ticketingEventSchemas['ticketing.ticket-company-changed'].safeParse(companyChanged).success).toBe(true);
+    expect(ticketingEventSchemas['ticketing.ticket-triaged'].safeParse(triaged).success).toBe(true);
   });
 
   it('turns ticket-opened into an OPENED notice for each follower of the ticket\'s contact and company', async () => {
@@ -104,6 +107,21 @@ describe('SubscriptionNoticesHandler (ADR-0140 §2)', () => {
         [SAM, 'SUBSCRIPTION_TICKET', TICKET, { target: 'CONTACT', targetId: CONTACT, reason: 'OPENED' }, EVENT],
       ].sort(),
     );
+  });
+
+  it('turns ticket-triaged into an OPENED notice for each follower of the contact and the company, as a ticket that opens in its product', async () => {
+    await handler.handle(envelope('ticketing.ticket-triaged', triaged, { type: 'AGENT', id: CLASSIFIER }));
+    expect(store.all().map((n) => [n.recipientId, n.kind, n.ticketId, n.subscription, n.sourceEventId]).sort()).toEqual(
+      [
+        [ADA, 'SUBSCRIPTION_TICKET', TICKET, { target: 'COMPANY', targetId: COMPANY, reason: 'OPENED' }, EVENT],
+        [SAM, 'SUBSCRIPTION_TICKET', TICKET, { target: 'CONTACT', targetId: CONTACT, reason: 'OPENED' }, EVENT],
+      ].sort(),
+    );
+  });
+
+  it('does not tell the agent who classified the ticket out of triage', async () => {
+    await handler.handle(envelope('ticketing.ticket-triaged', triaged, { type: 'AGENT', id: SAM }));
+    expect(store.all().map((n) => n.recipientId)).toEqual([ADA]);
   });
 
   it('turns ticket-company-changed into a LINKED notice for the followers of the company it took, and not for those of the one it left', async () => {
@@ -129,5 +147,6 @@ describe('SubscriptionNoticesHandler (ADR-0140 §2)', () => {
     expect(error).toBeInstanceOf(PermanentHandlerError);
     expect(String(error)).not.toContain('jane@');
     await expect(handler.handle(envelope('ticketing.ticket-company-changed', { ticketId: TICKET }))).rejects.toBeInstanceOf(PermanentHandlerError);
+    await expect(handler.handle(envelope('ticketing.ticket-triaged', { ticketId: TICKET }))).rejects.toBeInstanceOf(PermanentHandlerError);
   });
 });

@@ -5,6 +5,7 @@ import { PermanentHandlerError } from '../../../shared/application/permanent-han
 import type { NotifySubscribers, SubscriptionTrigger } from '../../application/notify-subscribers.js';
 
 const TICKET_OPENED = 'ticketing.ticket-opened';
+const TICKET_TRIAGED = 'ticketing.ticket-triaged';
 const TICKET_COMPANY_CHANGED = 'ticketing.ticket-company-changed';
 const REASON = 'subscription-notices';
 
@@ -15,6 +16,11 @@ function triggerOf(event: EventEnvelope): SubscriptionTrigger | null | undefined
     // Any ticket that is born (new, follow-up, split, moved) tells the followers of its contact and company at that moment. An imported one (`ticket-imported`) is another event.
     return payload.success ? { kind: 'TICKET_OPENED', ticketId: payload.data.ticketId } : undefined;
   }
+  if (event.type === TICKET_TRIAGED) {
+    const payload = ticketingEventSchemas[TICKET_TRIAGED].safeParse(event.payload);
+    // A ticket born in triage told nobody: it opens in its product when it is classified into one (ADR-0140 §2), with the contact and company it has then.
+    return payload.success ? { kind: 'TICKET_OPENED', ticketId: payload.data.ticketId } : undefined;
+  }
   const payload = ticketingEventSchemas[TICKET_COMPANY_CHANGED].safeParse(event.payload);
   if (!payload.success) return undefined;
   // A ticket that takes a company tells that company's followers. Losing the company (`to: null`) tells nobody, and neither do those who follow the one it left.
@@ -22,15 +28,15 @@ function triggerOf(event: EventEnvelope): SubscriptionTrigger | null | undefined
 }
 
 /**
- * ADR-0140 §2: the `SUBSCRIPTION_TICKET` notices of the agents who follow a contact or a company, from ticketing's events: a ticket opens (`ticketing.ticket-opened`) or an
- * existing one is linked to a company (`ticketing.ticket-company-changed`). It only translates the event into a command of the system (golden rule 3), with who caused it;
+ * ADR-0140 §2: the `SUBSCRIPTION_TICKET` notices of the agents who follow a contact or a company, from ticketing's events: a ticket opens (`ticketing.ticket-opened`, or
+ * `ticketing.ticket-triaged` for one classified out of triage) or an existing one is linked to a company (`ticketing.ticket-company-changed`). It only translates the event into a command of the system (golden rule 3), with who caused it;
  * `NotifySubscribers` decides who hears of it. Its own consumer, so its inbox is apart from the other notices'. A payload that breaks its contract fails for good;
  * anything the store throws is retried.
  */
 export class SubscriptionNoticesHandler implements EventHandler {
   /** Part of the inbox key. Never rename it. */
   readonly consumer = 'notifications-subscriptions';
-  readonly eventTypes = [TICKET_OPENED, TICKET_COMPANY_CHANGED] as const;
+  readonly eventTypes = [TICKET_OPENED, TICKET_TRIAGED, TICKET_COMPANY_CHANGED] as const;
 
   constructor(private readonly notify: NotifySubscribers) {}
 
