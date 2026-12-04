@@ -1,7 +1,7 @@
 # ADR-0141: Agregar y quitar personas en copia de un ticket de correo
 
 - Estado: Aceptada (2026-12-03)
-- Implementación: Pendiente (se implementa en la rama `feat/agent-cc-participants`)
+- Implementación: Completa
 - Decidida por: el dueño del producto, que el 2026-12-03 pidió «una opción para que, en los tickets de correos, el
   agente pueda copiar a un correo nuevo». Ese mismo día eligió que la dirección agregada quede en el ticket y que se
   pueda quitar cualquiera (§1), editar la copia en el compositor y en la fila «En copia» (§3, §4) y que el agente decida
