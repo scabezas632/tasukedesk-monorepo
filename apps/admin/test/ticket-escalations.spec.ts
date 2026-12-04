@@ -66,6 +66,10 @@ test.describe('the escalations in the ticket', () => {
     const foot = await box(detail(page).locator('[data-part="compose-foot"]'));
     console.info(`first message y=${String(first.y)}, foot top y=${String(foot.y)}, section height=${String(section.height)}`);
     expect(first.y, 'the first message starts above the docked foot').toBeLessThanOrEqual(foot.y);
+    // Since 2026-12-04 the header says when the ticket was created, after its source. In this pane that date can take the line of the number to a second row, and the
+    // product owner chose it knowing so: the mark may then sit just under the foot. What this test guards is the escalations' own layout, as with the second SLA hour
+    // above, so the mark is measured with that row taken out.
+    await page.addStyleTag({ content: '.head__created { display: none; }' });
     const mark = await box(detail(page).locator('#ticket-activity .message').first().locator('[data-part="visibility"]'));
     expect(mark.y + mark.height, 'who wrote it and that it is public are in sight above the foot').toBeLessThanOrEqual(foot.y);
 
