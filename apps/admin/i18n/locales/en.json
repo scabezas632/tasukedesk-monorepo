@@ -1533,12 +1533,17 @@
         "AGENT_RENAMED": "Your display name changed",
         "AGENT_AVATAR_REMOVED": "An administrator removed your profile image",
         "other": "News on {number}",
-        "CUSTOMER_FIELDS_CHANGED": "The customer changed the fields of {number}"
+        "CUSTOMER_FIELDS_CHANGED": "The customer changed the fields of {number}",
+        "SUBSCRIPTION_TICKET": "Ticket {number} from what you follow"
       },
       "bouncedWith": "A reply on {number} was not delivered: {reason}",
       "lowRatingWith": "Low satisfaction rating ({rating}) on {number}",
       "renamedThrough": "Your display name is now {name}, taken from {provider}",
       "renamedByAdmin": "An administrator changed your display name to {name}",
+      "subscription": {
+        "OPENED": "New ticket from {name}",
+        "LINKED": "Ticket linked to {name}"
+      },
       "avatarRemoved": {
         "INAPPROPRIATE": "An administrator removed your profile image as inappropriate content",
         "IMPERSONATION": "An administrator removed your profile image for impersonation",

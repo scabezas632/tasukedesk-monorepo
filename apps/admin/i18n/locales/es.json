@@ -1533,12 +1533,17 @@
         "AGENT_RENAMED": "Tu nombre visible cambió",
         "AGENT_AVATAR_REMOVED": "Un administrador quitó tu imagen de perfil",
         "other": "Novedad en {number}",
-        "CUSTOMER_FIELDS_CHANGED": "El cliente cambió los campos de {number}"
+        "CUSTOMER_FIELDS_CHANGED": "El cliente cambió los campos de {number}",
+        "SUBSCRIPTION_TICKET": "Ticket {number} de lo que sigues"
       },
       "bouncedWith": "Una respuesta de {number} no se entregó: {reason}",
       "lowRatingWith": "Calificación baja de satisfacción ({rating}) en {number}",
       "renamedThrough": "Tu nombre visible ahora es {name}, tomado de {provider}",
       "renamedByAdmin": "Un administrador cambió tu nombre visible a {name}",
+      "subscription": {
+        "OPENED": "Nuevo ticket de {name}",
+        "LINKED": "Ticket vinculado a {name}"
+      },
       "avatarRemoved": {
         "INAPPROPRIATE": "Un administrador quitó tu imagen de perfil por contenido inapropiado",
         "IMPERSONATION": "Un administrador quitó tu imagen de perfil por suplantación de identidad",
