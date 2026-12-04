@@ -1,8 +1,9 @@
 # ADR-0140: Suscripción a contactos y empresas, y avisos por mensaje directo de Slack
 
 - Estado: Aceptada (2026-12-03)
-- Implementación: Pendiente (se implementa en la rama `feat/contact-company-subscriptions`; todavía no existen las
-  suscripciones ni el notificador de Slack, y el manifiesto tiene la pestaña «Mensajes» apagada)
+- Implementación: Parcial (el mensaje directo de un aviso de SLA de una derivación, `ESCALATION_SLA_AT_RISK` o
+  `ESCALATION_SLA_BREACHED`, dice el reloj pero no cuándo vence: el aviso no guarda la derivación; los avisos de SLA del
+  cliente sí dicen su vencimiento)
 - Decidida por: el dueño del producto, que el 2026-12-03 preguntó si un usuario «(agente, lector, administrador, etc)
   se "suscriba" a un contacto o empresa para que le lleguen notificaciones cuando se crea/asocia un ticket por parte de
   el» y si ese aviso puede llegar «a su canal propio de slack». Ese mismo día eligió el mensaje directo, Slack para
