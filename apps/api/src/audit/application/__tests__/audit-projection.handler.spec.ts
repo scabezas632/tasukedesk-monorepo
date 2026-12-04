@@ -90,6 +90,17 @@ describe('AuditProjectionHandler', () => {
     expect(entries.entries[1]?.facts).toMatchObject({ cannedResponseId: '00000000-0000-7000-8000-0000000000c9', teamId: '00000000-0000-7000-8000-0000000000b1' });
   });
 
+  // ADR-0140 §3: a personal notice is not an action; its event exists for the Slack direct message, and the trail skips it. Subscriptions themselves stay audited.
+  it('skips notifications.agent-notified (a personal notice) and keeps the other events of the notifications context', async () => {
+    const entries = new InMemoryAuditEntries();
+    const handler = new AuditProjectionHandler(entries);
+    const notices = { ...envelope, id: '00000000-0000-7000-8000-000000000201', type: 'notifications.agent-notified', aggregateType: 'AgentNotification', payload: { noticeId: envelope.aggregateId, recipientId: envelope.aggregateId, kind: 'SUBSCRIPTION_TICKET' } };
+    await handler.handle(notices);
+    expect(entries.entries).toEqual([]);
+    await handler.handle({ ...notices, id: '00000000-0000-7000-8000-000000000202', type: 'notifications.subscription-added', aggregateType: 'AgentSubscriptions', payload: { agentId: envelope.aggregateId, target: 'COMPANY', targetId: envelope.aggregateId } });
+    expect(entries.entries.map((entry) => entry.eventType)).toEqual(['notifications.subscription-added']);
+  });
+
   it('keeps an event of another context that happens to carry a PERSONAL scope', async () => {
     const entries = new InMemoryAuditEntries();
     await new AuditProjectionHandler(entries).handle({ ...envelope, payload: { scope: 'PERSONAL' } });

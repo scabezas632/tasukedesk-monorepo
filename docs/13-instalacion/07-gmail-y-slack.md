@@ -144,6 +144,20 @@ actualizar los hilos que publicó la app anterior.
    aviso de que no corresponde a un agente. Si la pestaña no aparece, revisar que el manifiesto guardado tenga
    `features.app_home.home_tab_enabled: true` y el evento `app_home_opened`.
 
+### Activar los mensajes directos
+
+Los agentes pueden pedir que algunos avisos les lleguen también por mensaje directo de Tasuke Desk (columna «Slack» de
+«Notificaciones» en su perfil, [ADR-0140](../adr/0140-suscripcion-a-contactos-y-empresas.md)). Viene apagado:
+
+1. Actualizar el manifiesto de la app como en la sección anterior. El manifiesto trae la pestaña **Mensajes** encendida
+   y de solo lectura (`features.app_home.messages_tab_enabled: true` y `messages_tab_read_only_enabled: true`). No suma
+   alcances: `chat:write` alcanza para escribirle al agente y `im:write` sigue fuera.
+2. En **Organización › Instalación › Slack**, en el panel **Mensajes directos**, marcar **Enviar avisos por mensaje
+   directo**. El cambio queda en el historial de auditoría.
+3. **Comprobarlo:** un agente activa la columna «Slack» de un tipo de aviso en su perfil. Si la columna aparece
+   desactivada, el motivo se lee debajo: la organización todavía no los activó, o no hay un usuario de Slack con el
+   correo del agente en este espacio de trabajo. El aviso siempre queda también en la campana.
+
 Variables opcionales de la API: `SLACK_LOCALE` (`es` o `en`, el idioma de lo que se publica y de las respuestas) y
 `SLACK_SOCKET_MODE_ENABLED=false` para un proceso que no deba mantener la conexión. Los enlaces de los hilos usan
 `PUBLIC_URL`. Con varias réplicas, una sola mantiene la conexión (un lease en MongoDB).

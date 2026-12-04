@@ -45,6 +45,8 @@ export const NotificationKind = {
   AGENT_AVATAR_REMOVED: 'AGENT_AVATAR_REMOVED',
   /** ADR-0118 §10: the customer edited the custom fields of the ticket the agent is assigned to. Never the values (golden rule 7). */
   CUSTOMER_FIELDS_CHANGED: 'CUSTOMER_FIELDS_CHANGED',
+  /** ADR-0140 §2: a ticket of a contact or company the agent follows was opened, or linked to the company. `subscription` says which and why. */
+  SUBSCRIPTION_TICKET: 'SUBSCRIPTION_TICKET',
 } as const;
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
 
@@ -84,6 +86,11 @@ export interface NewAgentNotification {
   readonly productId: string | null;
   /** The clock of an SLA notice (`SLA_AT_RISK`, `SLA_BREACHED`); `null` for every other kind. */
   readonly slaClock: NotificationSlaClock | null;
+  /**
+   * ADR-0140 §4: when the level clock of an `ESCALATION_SLA_AT_RISK` / `ESCALATION_SLA_BREACHED` notice is (or was) due, as it was when the notice was made: the notice
+   * does not know its escalation, so the direct message reads it here. `null` (or absent, on notices stored before it) for every other kind. Never exposed over HTTP.
+   */
+  readonly slaDueAt?: Date | null;
   /** Why the reply of a `REPLY_BOUNCED` notice bounced; `null` for every other kind. */
   readonly bounceCode: NotificationBounceCode | null;
   /** The event that caused it: one notice per recipient and event (the dedupe key, next to the inbox of the handler). */
@@ -101,6 +108,20 @@ export interface NewAgentNotification {
   readonly rename?: RenameNoticeFacts | null;
   /** ADR-0102 §2.10: why an administrator removed the image of an `AGENT_AVATAR_REMOVED` notice. Absent for every other kind. */
   readonly avatarRemoval?: AvatarRemovalNoticeFacts | null;
+  /** ADR-0140 §2: what a `SUBSCRIPTION_TICKET` notice follows and why. Ids and a closed set: the name is read when the bell lists it. Absent for every other kind. */
+  readonly subscription?: SubscriptionNoticeFacts | null;
+}
+
+/** ADR-0140 §2: why a follower was told of a ticket: it was opened (`OPENED`), or an existing one was linked to the company they follow (`LINKED`). */
+export const SubscriptionNoticeReason = { OPENED: 'OPENED', LINKED: 'LINKED' } as const;
+export type SubscriptionNoticeReason = (typeof SubscriptionNoticeReason)[keyof typeof SubscriptionNoticeReason];
+export const SUBSCRIPTION_NOTICE_REASONS: readonly SubscriptionNoticeReason[] = Object.freeze(Object.values(SubscriptionNoticeReason));
+
+export interface SubscriptionNoticeFacts {
+  /** What the agent follows (mirrors `SubscriptionTarget`; this file keeps its own closed set, as the other facts do). */
+  readonly target: 'CONTACT' | 'COMPANY';
+  readonly targetId: string;
+  readonly reason: SubscriptionNoticeReason;
 }
 
 export interface RenameNoticeFacts {
@@ -140,7 +161,7 @@ export interface AgentNotification extends Omit<NewAgentNotification, 'satisfact
 
 export const AgentNotification = {
   create(input: NewAgentNotification, now: Date): AgentNotification {
-    return { ...input, satisfactionRating: input.satisfactionRating ?? null, createdAt: now, readAt: null, expiresAt: new Date(now.getTime() + RETENTION_MS) };
+    return { ...input, satisfactionRating: input.satisfactionRating ?? null, slaDueAt: input.slaDueAt ?? null, createdAt: now, readAt: null, expiresAt: new Date(now.getTime() + RETENTION_MS) };
   },
 
   /** Read once: the first instant stays. */

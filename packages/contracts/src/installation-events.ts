@@ -21,6 +21,8 @@ export const installationEventSchemas = {
   'installation.mcp-content-delegation-configured': mcpContentDelegationConfiguredPayloadSchema,
   /** ADR-0131 §4: a TENANT_ADMIN turned the personal access tokens on or off; the actor rides on the envelope. */
   'installation.personal-access-tokens-configured': z.strictObject({ enabled: z.boolean() }),
+  /** ADR-0140 §5: a TENANT_ADMIN turned the direct messages of Slack on or off; the actor rides on the envelope. */
+  'installation.slack-direct-messages-changed': z.strictObject({ enabled: z.boolean() }),
   /** ADR-0107 §22: a TENANT_ADMIN changed the organization's widget appearance; no option rides on it (configuration the store keeps), the actor on the envelope. */
   'installation.widget-appearance-configured': z.strictObject({}),
 } as const;

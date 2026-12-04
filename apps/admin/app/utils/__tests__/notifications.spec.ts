@@ -176,3 +176,48 @@ describe('the notice of custom fields changed by the customer', () => {
     expect(ticketPathOf({ ticketId: 't1', kind: 'CUSTOMER_FIELDS_CHANGED' })).toBe('/inbox/t1');
   });
 });
+
+// ADR-0140 §2: a ticket of a followed contact or company opened, or was linked to a followed company; the bell names what the agent follows.
+describe('the notice of what the agent follows', () => {
+  const t = (key: string, params?: Record<string, unknown>) => i18n.global.t(key, params ?? {});
+  const followed = (reason: 'OPENED' | 'LINKED', name: string | null) =>
+    notice({ kind: 'SUBSCRIPTION_TICKET', subscription: { target: 'COMPANY', targetId: '0193b9a2-7c00-7000-8000-000000000001', reason, name } });
+
+  it('says a new ticket of what is followed, by its name, in Spanish and English, and opens the ticket', () => {
+    const [item] = bellItems([followed('OPENED', 'ACME')], []);
+    if (item === undefined) throw new Error('no item');
+    expect(bellText(item, t)).toBe('Nuevo ticket de ACME');
+    setLocale('en');
+    try {
+      expect(bellText(item, t)).toBe('New ticket from ACME');
+    } finally {
+      setLocale('es');
+    }
+    expect(ticketPathOf({ ticketId: 't1', kind: 'SUBSCRIPTION_TICKET' })).toBe('/inbox/t1');
+  });
+
+  it('says a ticket linked to what is followed', () => {
+    const [item] = bellItems([followed('LINKED', 'ACME')], []);
+    if (item === undefined) throw new Error('no item');
+    expect(bellText(item, t)).toBe('Ticket vinculado a ACME');
+    setLocale('en');
+    try {
+      expect(bellText(item, t)).toBe('Ticket linked to ACME');
+    } finally {
+      setLocale('es');
+    }
+  });
+
+  it('says the ticket number when the agent can no longer read what they follow', () => {
+    const [item] = bellItems([followed('OPENED', null)], []);
+    if (item === undefined) throw new Error('no item');
+    expect(bellText(item, t)).toBe('Ticket IBU-4 de lo que sigues');
+  });
+
+  it('keeps the words of every other kind', () => {
+    const [item] = bellItems([notice({ kind: 'TICKET_ASSIGNED', subscription: null })], []);
+    if (item === undefined) throw new Error('no item');
+    expect(item.subscription).toBeUndefined();
+    expect(bellText(item, t)).toBe('Te asignaron IBU-4');
+  });
+});

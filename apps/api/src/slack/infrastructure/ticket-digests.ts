@@ -114,6 +114,7 @@ export class StoreTicketDigests implements TicketDigests, TicketSharedFields {
       productId: ticket.productId,
       productName: product?.isSome() === true ? product.unwrap().toSnapshot().name : null,
       subject: redactedOrNull(ticket.subject ?? (ticket.excerpt === '' ? null : ticket.excerpt), redact),
+      excerptAsSubject: ticket.subject === null && ticket.excerpt !== '',
       // Golden rule 7: a sender may set the name to the address itself (`From: "ana@cliente.cl" <ana@cliente.cl>`), and a company is named by a person.
       contactName: redact(ticket.contact.displayName),
       companyName: redactedOrNull(company?.isSome() === true ? company.unwrap().toSnapshot().name : null, redact),

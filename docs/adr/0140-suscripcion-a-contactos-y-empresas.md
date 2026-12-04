@@ -1,13 +1,15 @@
 # ADR-0140: Suscripción a contactos y empresas, y avisos por mensaje directo de Slack
 
 - Estado: Aceptada (2026-12-03)
-- Implementación: Pendiente (se implementa en la rama `feat/contact-company-subscriptions`; todavía no existen las
-  suscripciones ni el notificador de Slack, y el manifiesto tiene la pestaña «Mensajes» apagada)
+- Implementación: Completa
 - Decidida por: el dueño del producto, que el 2026-12-03 preguntó si un usuario «(agente, lector, administrador, etc)
   se "suscriba" a un contacto o empresa para que le lleguen notificaciones cuando se crea/asocia un ticket por parte de
   el» y si ese aviso puede llegar «a su canal propio de slack». Ese mismo día eligió el mensaje directo, Slack para
   todos los tipos de aviso, apagado por defecto (§3), el contenido del Inicio de Slack (§4) y avisar por cualquier
-  ticket de la empresa (§2). Lo aceptó ese mismo día, con el tope de 200 suscripciones (§1).
+  ticket de la empresa (§2). Lo aceptó ese mismo día, con el tope de 200 suscripciones (§1). El 2026-12-04, al revisar
+  la implementación, pidió borrar la suscripción de un contacto o una empresa que se borra (§1), avisar también cuando
+  un ticket de triage recibe producto («Sobre el triage, si, que se avise», §2) y que el aviso de SLA de una derivación
+  diga cuándo vence (§4).
 - Fecha: 2026-12-03
 - Modifica a: [ADR-0102](0102-perfil-del-agente.md) (§6.1: el agente puede suscribirse a contactos y empresas; §6.2:
   el canal `SLACK` existe; §6.4: lo que no se silencia vale para la campana),
@@ -77,6 +79,11 @@ cuando un cliente o una empresa abre un ticket, sin revisar la bandeja, y quiere
   de Slack (§5). Pedido por el dueño del producto el 2026-12-03: sin ella, seguir algo nunca llega a Slack hasta que el
   agente lo busca en su perfil.
 - **Cuántas:** hasta 200 por agente, aceptado con este ADR.
+- **Si el contacto o la empresa se borra:** sus suscripciones se borran y dejan de contar para el tope. Hoy una empresa
+  no se borra, y un contacto se borra solo al eliminar un producto que era el único que lo conocía y sin tickets
+  (ADR-0115 §3). Por eso, tras `products.product-deleted`, el contexto de notificaciones borra las suscripciones a lo
+  que ya no existe, cada una por el mismo camino que «Dejar de seguir» (`notifications.subscription-removed`, en nombre
+  del sistema). Una forma nueva de borrar contactos o empresas tendrá que hacer lo mismo.
 - **Modelo:** el contexto de notificaciones guarda `CustomerSubscription` (`agentId`, `target`: `CONTACT` o `COMPANY`,
   `targetId`, `createdAt`), única por agente y destino. Un agente desactivado conserva sus suscripciones y no recibe
   avisos, como hoy con todo aviso.
@@ -95,6 +102,9 @@ que no ve (§2).
 
 - «Se abre un ticket» es cualquier ticket nuevo, también uno que nace de otro (seguimiento, división o movimiento a otro
   producto, ADR-0035 y ADR-0095).
+- **Triage:** un ticket en triage no tiene producto y no avisa a nadie mientras está ahí. Cuando se clasifica en un
+  producto (`ticketing.ticket-triaged`, ADR-0018) avisa como un ticket que se abre (`OPENED`), con el contacto y la
+  empresa que tiene en ese momento. Quien lo clasificó no recibe el aviso.
 - **Un aviso por ticket**, sin resumen. Agregar un dominio que vincula cientos de tickets manda cientos de avisos: el
   dueño del producto lo aceptó («la idea es avisar por cualquier ticket creado de la empresa suscripta, independiente
   de si se asoció manualmente o por dominio»).
@@ -135,7 +145,8 @@ Lo mismo que el Inicio de Slack (ADR-0074 §6), en el idioma del panel del agent
 - el enlace «Abrir en el panel» al ticket.
 
 Según el tipo de aviso, suma lo que la campana ya muestra: el reloj y el vencimiento en un aviso de SLA (con el formato
-de fecha de Slack, en la zona de quien lo lee), el nombre y el texto de la regla en un aviso de automatización
+de fecha de Slack, en la zona de quien lo lee; el de una derivación guarda en el aviso el vencimiento de su reloj al
+crearse, porque el aviso es por ticket y no nombra la derivación), el nombre y el texto de la regla en un aviso de automatización
 (configuración del producto, ADR-0085 §3). Un aviso sobre el agente (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`) no tiene
 ticket.
 
@@ -173,6 +184,7 @@ El mensaje no se edita después: es un aviso, no un reflejo del ticket.
 | `FollowCustomer` | el propio agente | `PUT /v1/me/subscriptions/{contacts\|companies}/:id` | `notifications.subscription-added` |
 | `UnfollowCustomer` | el propio agente | `DELETE /v1/me/subscriptions/{contacts\|companies}/:id` | `notifications.subscription-removed` |
 | `ListMySubscriptions` | el propio agente | `GET /v1/me/subscriptions` | — |
+| `PruneGoneSubscriptions` | el sistema, tras `products.product-deleted` | — | `notifications.subscription-removed` |
 | `ChangeSlackDirectMessages` | administrador de la organización | «Instalación › Slack» | `installation.slack-direct-messages-changed` |
 
 - Las políticas viven en los casos de uso (regla de oro 9). Seguir algo que no se puede leer es 404; pasar el tope es

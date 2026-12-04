@@ -197,7 +197,19 @@ efímeros en el hilo (solo esa persona los ve), en el idioma de `SLACK_LOCALE`.
 - **App Home**: bandeja personal (SLA en riesgo o vencido, mis tickets, pendientes de comunicar, mis derivaciones y las
   derivaciones de mi equipo), con «Tomar derivación», «Vincular a una derivación» y «Desvincular». En el piloto, antes
   que el widget ([ADR-0074](adr/0074-app-home-de-slack-como-bandeja-personal.md), Aceptada).
-- Recordatorios por mensaje directo. Fuera del piloto (ADR-0054).
+- **Avisos por mensaje directo** ([ADR-0140](adr/0140-suscripcion-a-contactos-y-empresas.md), Aceptada): cada agente elige
+  en su perfil, por tipo de aviso, cuáles le llegan además por mensaje directo de Tasuke Desk (columna «Slack», apagada
+  por defecto). Solo salen si el administrador de la organización activó «Mensajes directos» en «Instalación › Slack»,
+  si el agente tiene un usuario de Slack con su correo en el mismo espacio de trabajo (nunca Slack Connect) y si todavía
+  ve el ticket. El mensaje se parece a una fila del Inicio de Slack, en el idioma del panel del agente: el tipo de aviso,
+  el número, el asunto (sin el correo del cliente), el contacto, la empresa, el producto y «Abrir en el panel». Nunca el
+  texto de los mensajes, las notas internas, los pasos de una derivación, los campos personalizados ni el correo o el
+  teléfono del cliente. Usa la misma cola de Slack (un mensaje por segundo por canal) y nunca se edita después. La app
+  necesita su manifiesto actualizado: la pestaña «Mensajes» queda encendida y de solo lectura; no suma permisos
+  (`chat:write` alcanza; `im:write` sigue fuera). Un rechazo de Slack queda en el registro y el aviso sigue en la campana.
+- **Seguir contactos y empresas** (ADR-0140): desde la ficha de un contacto o de una empresa, «Seguir» avisa en la
+  campana, y por mensaje directo si el agente lo pidió, cuando se abre un ticket de ese contacto o de esa empresa o se le
+  vincula uno a la empresa. Recordatorios por mensaje directo y `/tasuke` siguen fuera del piloto (ADR-0054).
 - **Fase 2, triage:** los tickets de triage se anuncian en un canal de triage configurable
   (ajuste de plataforma). Al clasificarse, rigen las reglas de notificación del producto y el
   hilo se mueve o enlaza al canal del producto (ADR-0018).

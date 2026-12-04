@@ -11,7 +11,7 @@ import { AGENT_MODEL } from '../identity/identity.tokens.js';
 import type { AgentDoc } from '../identity/infrastructure/persistence/agent.schema.js';
 import { SlackUserDirectory } from './application/slack-user-directory.js';
 import { PostSlackThreadUpdate } from './application/post-slack-thread-update.js';
-import type { TicketDigests, TicketSharedFields } from './application/ports/slack-threads.js';
+import type { ChannelPace, TicketDigests, TicketSharedFields } from './application/ports/slack-threads.js';
 import { SlackThreadEventsHandler } from './infrastructure/messaging/slack-thread-events.handler.js';
 import { SlackThreadUpdateTaskHandler } from './infrastructure/messaging/slack-thread-update.task-handler.js';
 import { MongoSlackThreads, SlackThreadSchema } from './infrastructure/persistence/mongo-slack-threads.js';
@@ -29,7 +29,13 @@ import { IntegrationSettingsModule } from '../installation/integration-settings.
 import { COMPANY_REPOSITORY, CONTACT_REPOSITORY } from '../contacts/contacts.tokens.js';
 import type { ContactRepository } from '../contacts/domain/contact.repository.js';
 import type { CompanyRepository } from '../contacts/domain/company.repository.js';
-import { TICKET_AGENT_DIRECTORY } from '../identity/identity.tokens.js';
+import { AGENT_ACTORS, AGENT_NOTICE_PROFILES, TICKET_AGENT_DIRECTORY } from '../identity/identity.tokens.js';
+import type { AgentNoticeProfiles } from './application/ports/agent-notice-profiles.js';
+import { GetMySlackDirectMessages } from './application/slack-direct-message-availability.js';
+import { SlackDirectMessageUsers } from './application/slack-direct-message-users.js';
+import { SlackDirectMessagesSwitch } from '../installation/application/slack-direct-messages-setting.js';
+import { SlackDirectMessagesController } from './infrastructure/http/slack-direct-messages.controller.js';
+import { WebApiSlackUsersByEmail } from './infrastructure/web-api/slack-users-by-email.js';
 import { PRODUCT_REPOSITORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY } from '../products/products.tokens.js';
 import type { CustomFieldFormDirectory } from '../ticketing/application/ports/custom-field-form.directory.js';
 import type { ProductRepository } from '../products/domain/product.repository.js';
@@ -114,6 +120,19 @@ import type { HomePublishPace, SlackHomeViewers } from './application/ports/slac
 import { InMemoryHomePublishPace } from './infrastructure/home/in-memory-home-publish-pace.js';
 import { SlackHomeRefreshTaskHandler } from './infrastructure/messaging/slack-home-refresh.task-handler.js';
 import { SlackHomeRefresher } from './infrastructure/messaging/slack-home-refresher.handler.js';
+import { SlackDirectMessageNotices } from './infrastructure/messaging/slack-direct-message-notices.handler.js';
+import { SlackDirectMessageTaskHandler } from './infrastructure/messaging/slack-direct-message.task-handler.js';
+import { WebApiSlackDirectMessagePoster } from './infrastructure/web-api/slack-direct-message-poster.js';
+import { SendNoticeDirectMessage } from './application/send-notice-direct-message.js';
+import type { SlackDirectMessagePoster } from './application/ports/slack-direct-message-poster.js';
+import type { NoticesForDirectMessage } from './application/ports/notice-for-direct-message.js';
+import { NotificationsNoticeForDirectMessage } from '../notifications/infrastructure/notice-for-direct-message.js';
+import { NotificationsModule } from '../notifications/notifications.module.js';
+import { AGENT_NOTIFICATIONS } from '../notifications/notifications.tokens.js';
+import { NOTIFIED_TICKET_DIRECTORY } from '../notifications/notifications.tokens.js';
+import type { AgentActors } from '../shared/application/agent-actors.js';
+import type { AgentNotificationRepository } from '../notifications/domain/agent-notification.repository.js';
+import type { NotifiedTicketDirectory } from '../notifications/application/ports/notified-ticket.directory.js';
 import { RepositoryHomeAudience } from './infrastructure/home/repository-home-audience.js';
 import { MongoSlackHomeViewers, SlackHomeViewSchema } from './infrastructure/persistence/mongo-slack-home-viewers.js';
 import type { SlackHomeViewDoc } from './infrastructure/persistence/mongo-slack-home-viewers.js';
@@ -134,7 +153,7 @@ import { SlackConnectionLifecycle } from './infrastructure/socket/slack-connecti
 import { SlackConnectionSupervisor } from './infrastructure/socket/slack-connection.supervisor.js';
 import { SocketModeOpener } from './infrastructure/socket/socket-mode.opener.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
-import { SLACK_HOME, SLACK_HOME_PACE, SLACK_HOME_REFRESHER, SLACK_HOME_REFRESH_TASKS, SLACK_HOME_VIEWERS, SLACK_NOTE_ECHOES, SLACK_USE_CASES, SLACK_THREAD_EVENTS, SLACK_THREAD_ORDER, SLACK_THREAD_UPDATE_TASKS, SLACK_TICKET_DIGESTS } from './slack.tokens.js';
+import { SLACK_DIRECT_MESSAGE_NOTICES, SLACK_DIRECT_MESSAGE_PACE, SLACK_DIRECT_MESSAGE_TASKS, SLACK_HOME, SLACK_HOME_PACE, SLACK_HOME_REFRESHER, SLACK_HOME_REFRESH_TASKS, SLACK_HOME_VIEWERS, SLACK_NOTE_ECHOES, SLACK_USE_CASES, SLACK_THREAD_EVENTS, SLACK_THREAD_ORDER, SLACK_THREAD_UPDATE_TASKS, SLACK_TICKET_DIGESTS } from './slack.tokens.js';
 import { MongoSlackNoteEchoes, SlackNoteEchoSchema } from './infrastructure/persistence/mongo-slack-note-echoes.js';
 import type { SlackNoteEchoDoc } from './infrastructure/persistence/mongo-slack-note-echoes.js';
 import type { SlackNoteEchoes, SlackThreadOrder } from './application/ports/slack-threads.js';
@@ -155,13 +174,17 @@ class SlackHandlerRegistration implements OnModuleInit {
     @Inject(SLACK_THREAD_UPDATE_TASKS) private readonly threadTasks: SlackThreadUpdateTaskHandler,
     @Inject(SLACK_HOME_REFRESH_TASKS) private readonly homeTasks: SlackHomeRefreshTaskHandler,
     @Inject(SLACK_HOME_REFRESHER) private readonly homeEvents: SlackHomeRefresher,
+    @Inject(SLACK_DIRECT_MESSAGE_NOTICES) private readonly directMessageEvents: SlackDirectMessageNotices,
+    @Inject(SLACK_DIRECT_MESSAGE_TASKS) private readonly directMessageTasks: SlackDirectMessageTaskHandler,
   ) {}
 
   onModuleInit(): void {
     this.events.register(this.threadEvents);
     this.events.register(this.homeEvents);
+    this.events.register(this.directMessageEvents);
     this.tasks.register(this.threadTasks);
     this.tasks.register(this.homeTasks);
+    this.tasks.register(this.directMessageTasks);
   }
 }
 
@@ -170,12 +193,24 @@ class SlackHandlerRegistration implements OnModuleInit {
  * installation without them runs without Slack: nothing here is required by any use case of another context.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SchedulingModule, SharedModule, SecretSealingModule, IdentityModule, AgentStoreModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, EscalationsModule, EscalationStoreModule, IntegrationSettingsModule, SlackAppModule, ConfigModule.forFeature(slackConfig), ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
-  controllers: [SlackAppController, SlackChannelsController, SlackTriageChannelController],
+  imports: [MongoModule, EventingModule, SchedulingModule, SharedModule, SecretSealingModule, IdentityModule, AgentStoreModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, EscalationsModule, EscalationStoreModule, IntegrationSettingsModule, NotificationsModule, SlackAppModule, ConfigModule.forFeature(slackConfig), ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
+  controllers: [SlackAppController, SlackChannelsController, SlackTriageChannelController, SlackDirectMessagesController],
   providers: [
     AgentAuthGuard,
     SingleModeGuard,
     { provide: SLACK_WEB_CLIENTS, useFactory: (config: ConfigType<typeof slackConfig>) => new SlackWebClients({ apiUrl: config.apiUrl, timeoutMs: config.timeoutMs }), inject: [slackConfig.KEY] },
+    // ADR-0140 §3: the Slack user of an agent's e-mail (their own workspace only), cached per organization, and whether the signed-in agent can receive direct messages.
+    {
+      provide: SlackDirectMessageUsers,
+      useFactory: (clients: SlackWebClients, app: InstallationSlackApp, clock: Clock) => new SlackDirectMessageUsers(new WebApiSlackUsersByEmail(clients, app), clock),
+      inject: [SLACK_WEB_CLIENTS, INSTALLATION_SLACK_APP, CLOCK],
+    },
+    {
+      provide: GetMySlackDirectMessages,
+      useFactory: (app: InstallationSlackApp, organizationSwitch: SlackDirectMessagesSwitch, profiles: AgentNoticeProfiles, users: SlackDirectMessageUsers) =>
+        new GetMySlackDirectMessages(connectedOf(app), organizationSwitch, profiles, users),
+      inject: [INSTALLATION_SLACK_APP, SlackDirectMessagesSwitch, AGENT_NOTICE_PROFILES, SlackDirectMessageUsers],
+    },
     { provide: SLACK_TOKEN_VERIFIER, useFactory: (clients: SlackWebClients): SlackTokenVerifier => new WebApiSlackTokenVerifier(clients), inject: [SLACK_WEB_CLIENTS] },
     {
       provide: GetSlackApp,
@@ -438,8 +473,51 @@ class SlackHandlerRegistration implements OnModuleInit {
       useFactory: (post: PostSlackThreadUpdate, order: SlackThreadOrder, clock: Clock) => new SlackThreadUpdateTaskHandler(post, order, clock),
       inject: [PostSlackThreadUpdate, SLACK_THREAD_ORDER, CLOCK],
     },
+    // ADR-0140 §3: every stored notice schedules one task that may tell it to its agent as a direct message; the task decides when it runs, at the pace of the Slack user.
+    {
+      provide: SLACK_DIRECT_MESSAGE_NOTICES,
+      useFactory: (scheduler: Scheduler, app: InstallationSlackApp, clock: Clock) => new SlackDirectMessageNotices({ scheduler, connected: connectedOf(app), clock }),
+      inject: [SCHEDULER, INSTALLATION_SLACK_APP, CLOCK],
+    },
+    { provide: SLACK_DIRECT_MESSAGE_PACE, useFactory: (): ChannelPace => new InMemoryChannelPace() },
+    {
+      provide: SendNoticeDirectMessage,
+      useFactory: (
+        app: InstallationSlackApp,
+        organizationSwitch: SlackDirectMessagesSwitch,
+        profiles: AgentNoticeProfiles,
+        notifications: AgentNotificationRepository,
+        agents: AgentActors,
+        directory: NotifiedTicketDirectory,
+        users: SlackDirectMessageUsers,
+        digests: TicketDigests,
+        clients: SlackWebClients,
+        pace: ChannelPace,
+        config: ConfigType<typeof slackConfig>,
+        clock: Clock,
+      ) => {
+        const notices: NoticesForDirectMessage = new NotificationsNoticeForDirectMessage(notifications, agents, directory);
+        const poster: SlackDirectMessagePoster = new WebApiSlackDirectMessagePoster(clients, app);
+        return new SendNoticeDirectMessage({
+          connected: connectedOf(app),
+          organizationSwitch,
+          profiles,
+          notices,
+          users,
+          tickets: digests,
+          poster,
+          pace,
+          defaultLocale: config.locale,
+          panelUrl: config.panelUrl,
+          clock,
+          logger: new NestAppLogger('SlackDirectMessages'),
+        });
+      },
+      inject: [INSTALLATION_SLACK_APP, SlackDirectMessagesSwitch, AGENT_NOTICE_PROFILES, AGENT_NOTIFICATIONS, AGENT_ACTORS, NOTIFIED_TICKET_DIRECTORY, SlackDirectMessageUsers, SLACK_TICKET_DIGESTS, SLACK_WEB_CLIENTS, SLACK_DIRECT_MESSAGE_PACE, slackConfig.KEY, CLOCK],
+    },
+    { provide: SLACK_DIRECT_MESSAGE_TASKS, useFactory: (send: SendNoticeDirectMessage) => new SlackDirectMessageTaskHandler(send), inject: [SendNoticeDirectMessage] },
     SlackHandlerRegistration,
   ],
-  exports: [SlackAppModule, SlackUserDirectory, PostSlackThreadUpdate, SLACK_ENVELOPE_SINK],
+  exports: [SlackAppModule, SlackUserDirectory, SlackDirectMessageUsers, PostSlackThreadUpdate, SLACK_ENVELOPE_SINK],
 })
 export class SlackModule {}

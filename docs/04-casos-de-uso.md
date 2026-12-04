@@ -545,6 +545,29 @@ rutas del cliente (ADR-0044). Con `group-key`, 422 `TOPICS_REQUIRE_PRODUCT_KEY`:
   (ticket, producto y reloj) y lo recuerda para no repetirlo; si la tarea corrió antes de tiempo vuelve a correr en el instante debido;
   si el reloj ya no corre, el aviso ya salió o el producto tiene el SLA apagado, no hace nada.
 
+### Seguir contactos y empresas ([ADR-0140](adr/0140-suscripcion-a-contactos-y-empresas.md))
+
+- **Seguir** (`FollowCustomer`, `PUT /v1/me/subscriptions/{contacts|companies}/:id`, 204, idempotente): un agente con rol en algún
+  producto (también `VIEWER`) sigue, para sí mismo, un contacto o una empresa que puede leer; lo que no puede leer es 404
+  `SUBSCRIPTION_TARGET_NOT_FOUND`, sin rol es 403 `SUBSCRIPTION_NOT_ALLOWED` y pasado el tope de 200 por agente es 422
+  `SUBSCRIPTION_LIMIT_REACHED`. Evento `notifications.subscription-added`, solo con ids.
+- **Dejar de seguir** (`UnfollowCustomer`, `DELETE` en la misma ruta, 204, idempotente): evento `notifications.subscription-removed`.
+- **Ver lo que sigo** (`ListMySubscriptions`, `GET /v1/me/subscriptions`): con el nombre actual de cada contacto o empresa, o `null`
+  si el agente ya no puede leerlo (igual puede dejar de seguirlo).
+- **Avisar a quienes siguen** (`NotifySubscribers`, el sistema): `SUBSCRIPTION_TICKET` cuando un ticket se abre con un contacto o una
+  empresa seguidos (también seguimiento, división o traslado de producto, y un ticket de triage cuando se clasifica en un
+  producto) o se vincula a una empresa seguida. Uno por agente y
+  ticket, nunca a quien lo causó, y solo si el agente ve el ticket al crear el aviso. Cada aviso guardado registra
+  `notifications.agent-notified` (ids y tipo), que el historial de auditoría no guarda.
+- **Mensaje directo de un aviso** (el sistema, tarea de Slack): si el agente activó `SLACK` para ese tipo, la organización activó
+  «Mensajes directos» (`PUT /v1/installation/slack-direct-messages`, solo el administrador de la organización, auditado), el
+  agente tiene usuario de Slack con su correo y todavía ve el ticket. `GET /v1/me/slack-direct-messages` le dice al agente si
+  puede recibirlos (`AVAILABLE`, `ORGANIZATION_OFF` o `NO_SLACK_USER`). El aviso de SLA de una derivación dice cuándo vence su
+  reloj, guardado en el aviso al crearse.
+- **Borrar las suscripciones a lo que ya no existe** (`PruneGoneSubscriptions`, el sistema, tras `products.product-deleted`): al
+  eliminar un producto se borran los contactos que solo él conocía y sin tickets (ADR-0115 §3); las suscripciones a un contacto o
+  una empresa que ya no existe se borran con `notifications.subscription-removed` y dejan de contar para el tope.
+
 ## Estadísticas
 
 Tiempo de primera respuesta y de resolución, cumplimiento del SLA del cliente y de las

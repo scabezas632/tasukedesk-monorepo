@@ -27,6 +27,8 @@ export type LevelSlaNoticeDecision =
       readonly level: number;
       /** The due stretch of the notice (`LevelSlaRounds`): told once per stretch. */
       readonly round: number;
+      /** When the clock is (or was) due: the live clock's due instant, also for an at-risk notice, which is told before it. The notice keeps it for the direct message (ADR-0140 §4). */
+      readonly dueAt: Date;
     }
   | { readonly kind: 'LATER'; readonly runAt: Date }
   | { readonly kind: 'STALE' };
@@ -63,7 +65,7 @@ export class CheckLevelSlaNotice {
     const now = this.deps.clock.now();
     const instant = noticeInstantOf(sla, notice.clock, notice.kind, calendar);
     const live = liveClockOf(sla, notice.clock);
-    if (instant === null || live === null) return STALE;
+    if (instant === null || live === null || live.dueAt === null) return STALE; // a running clock always has its due instant
     if (instant > now) return { kind: 'LATER', runAt: instant };
     // An at-risk notice that runs once its target is already breached has nothing left to warn of: the breach notice tells it.
     if (notice.kind === 'AT_RISK' && standingOf(live, now, calendar) === SlaStanding.BREACHED) return STALE;
@@ -75,6 +77,7 @@ export class CheckLevelSlaNotice {
       teamId: escalation.teamId,
       level: escalation.level,
       round: sla.rounds[notice.clock][notice.kind],
+      dueAt: live.dueAt,
     };
   }
 }

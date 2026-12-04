@@ -5,8 +5,8 @@ import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { AccountNoticeRow, AgentNotificationPageCriteria, AgentNotificationReader, AgentNotificationRow } from '../../application/ports/agent-notification.reader.js';
-import { AVATAR_REMOVAL_NOTICE_REASONS, NOTIFICATION_BOUNCE_CODES, NOTIFICATION_SLA_CLOCKS } from '../../domain/agent-notification.js';
-import type { AgentNotification, AvatarRemovalNoticeReason, NotificationBounceCode, NotificationKind, NotificationSlaClock } from '../../domain/agent-notification.js';
+import { AVATAR_REMOVAL_NOTICE_REASONS, NOTIFICATION_BOUNCE_CODES, NOTIFICATION_SLA_CLOCKS, SUBSCRIPTION_NOTICE_REASONS } from '../../domain/agent-notification.js';
+import type { AgentNotification, AvatarRemovalNoticeReason, NotificationBounceCode, NotificationKind, NotificationSlaClock, SubscriptionNoticeFacts, SubscriptionNoticeReason } from '../../domain/agent-notification.js';
 import type { AgentNotificationRepository } from '../../domain/agent-notification.repository.js';
 import type { AgentNotificationDoc } from './agent-notification.schema.js';
 
@@ -28,6 +28,13 @@ const avatarRemovalOf = (doc: AgentNotificationDoc): { readonly avatarRemoval?: 
     ? { avatarRemoval: { reason: doc.avatarRemoval.reason as AvatarRemovalNoticeReason } }
     : {};
 
+/** What a `SUBSCRIPTION_TICKET` notice follows, when it is a closed value of each field; a stray one reads as nothing, never as text to show. */
+const subscriptionOf = (doc: AgentNotificationDoc): { readonly subscription?: SubscriptionNoticeFacts } => {
+  const stored = doc.subscription;
+  if (stored == null || (stored.target !== 'CONTACT' && stored.target !== 'COMPANY') || !SUBSCRIPTION_NOTICE_REASONS.includes(stored.reason as SubscriptionNoticeReason)) return {};
+  return { subscription: { target: stored.target, targetId: fromBinary(stored.targetId), reason: stored.reason as SubscriptionNoticeReason } };
+};
+
 const toDomain = (doc: AgentNotificationDoc): AgentNotification => ({
   id: fromBinary(doc._id),
   recipientId: fromBinary(doc.recipientId),
@@ -36,12 +43,14 @@ const toDomain = (doc: AgentNotificationDoc): AgentNotification => ({
   ticketNumber: doc.ticketNumber ?? null,
   productId: doc.productId == null ? null : fromBinary(doc.productId),
   slaClock: NOTIFICATION_SLA_CLOCKS.includes(doc.slaClock as NotificationSlaClock) ? (doc.slaClock as NotificationSlaClock) : null,
+  slaDueAt: doc.slaDueAt ?? null,
   bounceCode: NOTIFICATION_BOUNCE_CODES.includes(doc.bounceCode as NotificationBounceCode) ? (doc.bounceCode as NotificationBounceCode) : null,
   ...(doc.automation === undefined || doc.automation === null ? {} : { automation: { ruleId: fromBinary(doc.automation.ruleId), ruleName: doc.automation.ruleName, text: doc.automation.text } }),
   satisfactionRating: doc.satisfactionRating ?? null,
   ...scaleOf(doc),
   ...(doc.rename == null ? {} : { rename: { provider: doc.rename.provider ?? null } }),
   ...avatarRemovalOf(doc),
+  ...subscriptionOf(doc),
   sourceEventId: fromBinary(doc.sourceEventId),
   createdAt: doc.createdAt,
   readAt: doc.readAt ?? null,
@@ -61,9 +70,9 @@ const accountRowOf = (doc: AgentNotificationDoc): AccountNoticeRow => {
 };
 
 const rowOf = (doc: AgentNotificationDoc): AgentNotificationRow => {
-  const { id, kind, ticketId, ticketNumber, productId, slaClock, bounceCode, automation, satisfactionRating, satisfactionScale, createdAt, readAt } = toDomain(doc);
+  const { id, kind, ticketId, ticketNumber, productId, slaClock, bounceCode, automation, satisfactionRating, satisfactionScale, subscription, createdAt, readAt } = toDomain(doc);
   if (ticketId === null || ticketNumber === null || productId === null) throw new Error('A notice without a ticket reached the rows of the bell');
-  return { id, kind, ticketId, ticketNumber, productId, slaClock, bounceCode, automation: automation ?? null, satisfactionRating, ...(satisfactionScale == null ? {} : { satisfactionScale }), createdAt, readAt };
+  return { id, kind, ticketId, ticketNumber, productId, slaClock, bounceCode, automation: automation ?? null, satisfactionRating, ...(satisfactionScale == null ? {} : { satisfactionScale }), ...(subscription === undefined || subscription === null ? {} : { subscription }), createdAt, readAt };
 };
 
 /** Every value of a filter is an id the use case canonicalized; one that is not (a bug or a stray value) matches nothing instead of throwing in BSON. */
@@ -80,9 +89,9 @@ const binaryOf = (value: string) => {
 export class MongoAgentNotifications implements AgentNotificationRepository, AgentNotificationReader {
   constructor(private readonly notices: TenantScopedCollection<AgentNotificationDoc>) {}
 
-  async add(notice: AgentNotification): Promise<void> {
+  async add(notice: AgentNotification): Promise<boolean> {
     // Upsert on (recipient, event): the unique index makes a concurrent duplicate fail, and the handler's retry then matches and inserts nothing.
-    await this.notices.updateOne(
+    const result = await this.notices.updateOne(
       { recipientId: toBinary(notice.recipientId), sourceEventId: toBinary(notice.sourceEventId) },
       {
         $setOnInsert: {
@@ -92,12 +101,14 @@ export class MongoAgentNotifications implements AgentNotificationRepository, Age
           ticketNumber: notice.ticketNumber,
           productId: notice.productId === null ? null : toBinary(notice.productId),
           slaClock: notice.slaClock,
+          slaDueAt: notice.slaDueAt ?? null,
           bounceCode: notice.bounceCode,
           automation: notice.automation === undefined || notice.automation === null ? null : { ruleId: toBinary(notice.automation.ruleId), ruleName: notice.automation.ruleName, text: notice.automation.text },
           satisfactionRating: notice.satisfactionRating,
           satisfactionScale: notice.satisfactionScale ?? null,
           rename: notice.rename === undefined || notice.rename === null ? null : { provider: notice.rename.provider },
           avatarRemoval: notice.avatarRemoval === undefined || notice.avatarRemoval === null ? null : { reason: notice.avatarRemoval.reason },
+          subscription: notice.subscription === undefined || notice.subscription === null ? null : { target: notice.subscription.target, targetId: toBinary(notice.subscription.targetId), reason: notice.subscription.reason },
           createdAt: notice.createdAt,
           readAt: notice.readAt,
           expiresAt: notice.expiresAt,
@@ -105,6 +116,8 @@ export class MongoAgentNotifications implements AgentNotificationRepository, Age
       },
       { upsert: true },
     );
+    // No match means the upsert inserted: a notice of that recipient and event that already existed is matched and left as it was.
+    return result.matchedCount === 0;
   }
 
   async findOf(recipientId: string, id: string): Promise<Option<AgentNotification>> {

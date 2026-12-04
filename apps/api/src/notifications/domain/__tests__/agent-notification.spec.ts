@@ -26,7 +26,21 @@ describe('AgentNotification', () => {
 
   it('keeps only ids, the number of the ticket and the kind: nothing a person wrote', () => {
     const notice = AgentNotification.create(input, AT);
-    expect(Object.keys(notice).sort()).toEqual(['bounceCode', 'createdAt', 'expiresAt', 'id', 'kind', 'productId', 'readAt', 'recipientId', 'satisfactionRating', 'slaClock', 'sourceEventId', 'ticketId', 'ticketNumber']);
+    expect(Object.keys(notice).sort()).toEqual(['bounceCode', 'createdAt', 'expiresAt', 'id', 'kind', 'productId', 'readAt', 'recipientId', 'satisfactionRating', 'slaClock', 'slaDueAt', 'sourceEventId', 'ticketId', 'ticketNumber']);
+  });
+
+  it('keeps the instant an escalation SLA notice clock is due, and none (null) for every other notice (ADR-0140 §4)', () => {
+    const due = new Date('2036-06-01T15:00:00.000Z');
+    const escalation = AgentNotification.create({ ...input, kind: NotificationKind.ESCALATION_SLA_AT_RISK, slaClock: 'TAKE', slaDueAt: due }, AT);
+    expect(escalation.slaDueAt).toEqual(due);
+    expect(AgentNotification.create(input, AT).slaDueAt).toBeNull();
+  });
+
+  it('keeps what a SUBSCRIPTION_TICKET notice follows and why as ids and a closed reason, never a name (ADR-0140 §2)', () => {
+    const subscription = { target: 'CONTACT', targetId: '00000000-0000-7000-8000-00000000c001', reason: 'OPENED' } as const;
+    const notice = AgentNotification.create({ ...input, kind: NotificationKind.SUBSCRIPTION_TICKET, subscription }, AT);
+    expect(notice).toMatchObject({ kind: 'SUBSCRIPTION_TICKET', subscription });
+    expect(Object.keys(notice.subscription ?? {}).sort()).toEqual(['reason', 'target', 'targetId']);
   });
 
   it('is read once: reading it again keeps the first instant', () => {

@@ -53,6 +53,8 @@ let listOutcome: Array<() => unknown>;
 let policiesOutcome: Array<() => unknown>;
 let contactsOutcome: Array<() => unknown>;
 let submitted: unknown[];
+let followed: boolean;
+let slackStatus: string;
 let refreshDirectory: ReturnType<typeof vi.fn>;
 let router: { replace: ReturnType<typeof vi.fn>; push: ReturnType<typeof vi.fn> };
 const POLICIES = {
@@ -72,10 +74,18 @@ beforeEach(() => {
   policiesOutcome = [];
   contactsOutcome = [];
   submitted = [];
+  followed = false;
+  slackStatus = 'AVAILABLE';
   refreshDirectory = vi.fn(() => Promise.resolve());
-  const api = vi.fn((url: string, options?: { query?: Record<string, unknown> }) => {
+  const api = vi.fn((url: string, options?: { query?: Record<string, unknown>; method?: string }) => {
     calls.push({ url, ...(options?.query === undefined ? {} : { query: options.query }) });
     if (url.endsWith('/directory')) return Promise.resolve().then(() => (url === '/api/products/p/directory' ? directory : { ...directory, statuses: [{ id: 's-dos', name: 'En curso', category: 'OPEN', archived: false, syncRole: null }], agents: [{ id: 'a9', displayName: 'Bea Dos', active: true }] }));
+    if (url === '/api/me/subscriptions') return Promise.resolve({ items: followed ? [{ target: 'COMPANY', targetId: COMPANY, name: 'Acme', companyName: null, createdAt: '2026-12-03T10:00:00.000Z' }] : [] });
+    if (url === `/api/me/subscriptions/companies/${COMPANY}`) {
+      followed = options?.method === 'PUT';
+      return Promise.resolve(undefined);
+    }
+    if (url === '/api/me/slack-direct-messages') return Promise.resolve({ status: slackStatus });
     if (url === '/api/contacts') {
       const next = contactsOutcome.shift();
       return Promise.resolve().then(() => (next === undefined ? { items: [], nextCursor: null } : next()));
@@ -395,6 +405,51 @@ const clickTab = async (wrapper: ReturnType<typeof mountPage>, name: string): Pr
   await wrapper.findAll('[role="tab"]').find((tab) => tab.text() === name)!.trigger('click');
   await flushPromises();
 };
+
+// ADR-0140 §1, S8: «Seguir» in the header of the page, for an agent with a role in a product.
+describe('the follow button of the page of a company', () => {
+  const header = (wrapper: ReturnType<typeof mountPage>) => wrapper.get('[data-part="follow-button"]');
+
+  it('offers «Seguir» in the header of the page, as its action', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(header(wrapper).text()).toBe('Seguir');
+    expect(header(wrapper).classes()).toContain('btn--action');
+    expect(calls.map((call) => call.url)).toContain('/api/me/subscriptions');
+    wrapper.unmount();
+  });
+
+  it('follows the company, and says so with what the agent will get', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    await header(wrapper).trigger('click');
+    await flushPromises();
+    expect(calls.map((call) => call.url)).toContain(`/api/me/subscriptions/companies/${COMPANY}`);
+    expect(header(wrapper).text()).toBe('Dejar de seguir');
+    expect(document.body.textContent).toContain('Ahora sigues a Acme');
+    expect(document.body.textContent).toContain('Te avisaremos en la campana cuando se abra un ticket de esta empresa o se le vincule uno.');
+    expect(document.body.querySelector('[data-part="follow-slack"]')).not.toBeNull();
+    wrapper.unmount();
+  });
+
+  it('shows «Dejar de seguir» when the company is already followed', async () => {
+    followed = true;
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(header(wrapper).text()).toBe('Dejar de seguir');
+    expect(header(wrapper).classes()).toContain('btn--secondary');
+    wrapper.unmount();
+  });
+
+  it('shows no button to an organization admin without a role in a product, who sees the registry only', async () => {
+    agent.value = { platformAdmin: true, memberships: [] };
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.find('[data-part="follow-button"]').exists()).toBe(false);
+    expect(calls.map((call) => call.url)).not.toContain('/api/me/subscriptions');
+    wrapper.unmount();
+  });
+});
 
 describe('the tabs of the page of a company', () => {
   it('keeps the name and the domains above the tabs, and opens on «Tickets»', async () => {

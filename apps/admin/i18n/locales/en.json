@@ -130,6 +130,9 @@
     "PARTICIPANT_LIMIT_REACHED": "The copy already has the maximum of 50 addresses.",
     "PARTICIPANT_CHANGE_NOT_ALLOWED": "Only the product's help desk can change the copy.",
     "TICKET_HAS_NO_EMAIL_CONVERSATION": "This ticket did not arrive by e-mail, so it has no copy.",
+    "SUBSCRIPTION_LIMIT_REACHED": "You already follow the maximum of 200 contacts and companies. Unfollow one to follow another.",
+    "SUBSCRIPTION_NOT_ALLOWED": "You need a role in some product to follow contacts and companies.",
+    "SUBSCRIPTION_TARGET_NOT_FOUND": "You can no longer see this record.",
     "LINEAR_PRODUCT_NOT_LINKED": "The ticket's product is not linked to Linear, or the ticket moved to another product.",
     "LINEAR_ISSUE_NOT_ALLOWED": "Only someone who works the ticket can create its Linear issue.",
     "LINEAR_LOOKUP_TOO_LARGE": "The Linear workspace has more teams, projects or states than Tasuke Desk can list here.",
@@ -1561,12 +1564,17 @@
         "AGENT_RENAMED": "Your display name changed",
         "AGENT_AVATAR_REMOVED": "An administrator removed your profile image",
         "other": "News on {number}",
-        "CUSTOMER_FIELDS_CHANGED": "The customer changed the fields of {number}"
+        "CUSTOMER_FIELDS_CHANGED": "The customer changed the fields of {number}",
+        "SUBSCRIPTION_TICKET": "Ticket {number} from what you follow"
       },
       "bouncedWith": "A reply on {number} was not delivered: {reason}",
       "lowRatingWith": "Low satisfaction rating ({rating}) on {number}",
       "renamedThrough": "Your display name is now {name}, taken from {provider}",
       "renamedByAdmin": "An administrator changed your display name to {name}",
+      "subscription": {
+        "OPENED": "New ticket from {name}",
+        "LINKED": "Ticket linked to {name}"
+      },
       "avatarRemoved": {
         "INAPPROPRIATE": "An administrator removed your profile image as inappropriate content",
         "IMPERSONATION": "An administrator removed your profile image for impersonation",
@@ -5462,7 +5470,28 @@
         "off": "Slack threads will no longer show message content."
       },
       "unavailable": "We could not read the message content setting for Slack."
+    },
+    "directMessages": {
+      "title": "Direct messages",
+      "description": "Tasuke Desk notifies by Slack direct message whoever asks for it in their profile. Before turning it on, update the app manifest: the Messages tab is turned on and read-only.",
+      "label": "Send notices by direct message",
+      "updatedAt": "Last change: {date}",
+      "toast": {
+        "on": "Tasuke Desk will send Slack direct messages to whoever asks for them.",
+        "off": "Tasuke Desk stopped sending Slack direct messages."
+      },
+      "unavailable": "We could not read the direct messages setting."
     }
+  },
+  "subscriptions": {
+    "follow": "Follow",
+    "unfollow": "Unfollow",
+    "followedTitle": "You now follow {name}",
+    "company": "We will notify you in the bell when a ticket opens for this company or one is linked to it.",
+    "contact": "We will notify you in the bell when this person opens a ticket.",
+    "slackLabel": "Also notify me by Slack",
+    "slackHelp": "You will get a direct message from Tasuke Desk. It applies to everything you follow and you can change it in your profile.",
+    "done": "Done"
   },
   "escalations": {
     "sla": {
@@ -6521,7 +6550,7 @@
     },
     "notifications": {
       "title": "Notifications",
-      "purpose": "Everything always stays in the bell. Choose what also sounds or pops up.",
+      "purpose": "Everything always stays in the bell. Choose what also sounds or pops up, and what reaches you as a Slack direct message.",
       "kindHead": "Kind",
       "channelHead": "Sound and pop-up",
       "channelName": "{kind}: sound and pop-up",
@@ -6530,8 +6559,19 @@
       "alwaysHelp": "A direct assignment and a breached SLA need action now, so they always sound and pop up. Like everything, they also stay in the bell.",
       "on": "with sound and pop-up",
       "off": "without sound or pop-up",
-      "later": "Email and Slack as notice channels will come later.",
+      "later": "Email as a notice channel will come later.",
+      "slackHead": "Slack",
+      "slackName": "{kind}: Slack",
+      "slackField": "{kind} by Slack",
+      "slackOn": "on",
+      "slackOff": "off",
+      "slackReason": {
+        "ORGANIZATION_OFF": "Your organization has not turned on Slack direct messages yet",
+        "NO_SLACK_USER": "We could not find your Slack user by your email"
+      },
+      "slackLoadFailed": "We could not tell whether you can receive Slack direct messages.",
       "kinds": {
+        "SUBSCRIPTION_TICKET": "Tickets from what I follow",
         "TICKET_ASSIGNED": "A ticket was assigned to you",
         "SLA_BREACHED": "An SLA was breached",
         "CUSTOMER_MESSAGE": "The customer wrote",
@@ -6554,6 +6594,23 @@
         "AGENT_AVATAR_REMOVED": "An administrator removed your image",
         "CUSTOMER_FIELDS_CHANGED": "The customer changed the fields of a ticket"
       }
+    },
+    "subscriptions": {
+      "title": "My subscriptions",
+      "purpose": "We notify you when a ticket opens from something you follow, or one is linked to it, in the products where you have a role.",
+      "list": "What you follow",
+      "company": "Company · since {date}",
+      "contact": "Contact · since {date}",
+      "contactOf": "Contact of {company} · since {date}",
+      "unreadable": "You can no longer see this record",
+      "unfollow": "Unfollow",
+      "unfollowName": "Unfollow {name}",
+      "unfollowUnreadable": "Unfollow this record",
+      "empty": "You do not follow any contact or company yet. Follow them from their page.",
+      "removed": "You stopped following “{name}”.",
+      "removedUnreadable": "You stopped following a record you can no longer see.",
+      "removeFailed": "We could not unfollow. Try again.",
+      "loadFailed": "We could not load what you follow."
     }
   },
   "organizationFields": {

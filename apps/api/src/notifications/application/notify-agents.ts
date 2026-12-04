@@ -7,6 +7,8 @@ import type { Result } from '../../shared/kernel/result.js';
 import { AgentNotification } from '../domain/agent-notification.js';
 import type { AgentNotificationRepository } from '../domain/agent-notification.repository.js';
 import { NotificationsNotAllowedError } from '../domain/notification.errors.js';
+import type { NoticeAnnouncing } from './record-notice.js';
+import { storeNotice } from './record-notice.js';
 import type { AutomationNoticeFacts, NotificationBounceCode, NotificationSlaClock } from '../domain/agent-notification.js';
 import type { EscalationSlaKind, EscalationStepKind, InternalRequestNoticeKind, NotificationFact, NotificationPolicy, SlaNoticeKind } from './notification.policy.js';
 import type { HelpDeskSupervisorDirectory } from './ports/help-desk-supervisor.directory.js';
@@ -34,9 +36,10 @@ export type NotificationTrigger =
   | { readonly kind: SlaNoticeKind; readonly ticketId: string; readonly clock: NotificationSlaClock }
   /**
    * A level target of an escalation of the ticket is at risk or breached (ADR-0058 §6): `clock` is `TAKE` or `RESOLVE`, `takerId` who took the current leg and
-   * `teamId` its team, whose SUPERVISORs and above are read here while nobody took it.
+   * `teamId` its team, whose SUPERVISORs and above are read here while nobody took it. `dueAt` is when that clock is (or was) due: the notice keeps it, because
+   * it does not know its escalation, so the Slack direct message can say it (ADR-0140 §4).
    */
-  | { readonly kind: EscalationSlaKind; readonly ticketId: string; readonly clock: NotificationSlaClock; readonly takerId: string | null; readonly teamId: string }
+  | { readonly kind: EscalationSlaKind; readonly ticketId: string; readonly clock: NotificationSlaClock; readonly takerId: string | null; readonly teamId: string; readonly dueAt: Date }
   /** A reply of the ticket that was sent bounced (ADR-0061 §7): `authorId` wrote it, `bounceCode` says why. */
   | { readonly kind: 'REPLY_BOUNCED'; readonly ticketId: string; readonly authorId: string; readonly bounceCode: NotificationBounceCode }
   /** ADR-0085 §3: a rule of the ticket's product tells these agents (resolved by its adapter), with what its admin wrote. Only that rule's actor sends it. */
@@ -67,6 +70,10 @@ export interface NotifyAgentsDeps {
   readonly ids: IdGenerator;
   /** Who supervises the help desk of a ticket nobody has (ADR-0058 §5). Without it, an SLA notice of such a ticket reaches nobody. */
   readonly supervisors?: HelpDeskSupervisorDirectory;
+  /**
+   * ADR-0140 §3: what announces every new notice (`notifications.agent-notified`). The module always wires it; only a test that does not read the events leaves it out.
+   */
+  readonly announcing?: NoticeAnnouncing;
 }
 
 function factOf(trigger: NotificationTrigger, ticket: NotifiedTicket, supervisorIds: readonly string[]): NotificationFact {
@@ -127,6 +134,7 @@ export class NotifyAgents {
     if (actor.type === 'AUTOMATION' && actor.productId !== productId) return Err(new NotificationsNotAllowedError());
     const recipients = this.deps.policy.recipientsOf(factOf(command.trigger, ticket, await this.supervisorsFor(command.trigger, ticket, productId)));
     const slaClock = 'clock' in command.trigger ? command.trigger.clock : null;
+    const slaDueAt = 'dueAt' in command.trigger ? command.trigger.dueAt : null;
     const bounceCode = command.trigger.kind === 'REPLY_BOUNCED' ? command.trigger.bounceCode : null;
     const automation = command.trigger.kind === 'AUTOMATION_NOTICE' ? { ...command.trigger.automation } : null;
     const satisfactionRating = command.trigger.kind === 'SATISFACTION_LOW_RATING' ? command.trigger.rating : null;
@@ -142,6 +150,7 @@ export class NotifyAgents {
           ticketNumber: ticket.number,
           productId,
           slaClock,
+          slaDueAt,
           bounceCode,
           automation,
           satisfactionRating,
@@ -150,7 +159,7 @@ export class NotifyAgents {
         },
         now,
       );
-      await this.deps.notifications.add(notice);
+      await storeNotice(this.deps.notifications, this.deps.announcing, notice, { actor: command.actor, sourceEventId: command.sourceEventId });
     }
     return Ok({ recipients: recipients.length });
   }

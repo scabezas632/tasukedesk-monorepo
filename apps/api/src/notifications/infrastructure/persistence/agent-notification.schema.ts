@@ -15,6 +15,8 @@ export interface AgentNotificationDoc {
   productId: Binary | null;
   /** The customer clock of an SLA notice (ADR-0058 §5); absent or null for the other kinds, and on notices stored before them. */
   slaClock?: string | null;
+  /** ADR-0140 §4: when the level clock of an escalation SLA notice is (or was) due; absent or null for the other kinds, and on notices stored before it. */
+  slaDueAt?: Date | null;
   /** The bounce code of a `REPLY_BOUNCED` notice (ADR-0061 §7); absent or null for the other kinds, and on notices stored before it. */
   bounceCode?: string | null;
   /** The rule of an `AUTOMATION_NOTICE` (ADR-0085 §3) and the text its admin wrote: configuration, never a customer's words. Absent or null otherwise. */
@@ -25,6 +27,8 @@ export interface AgentNotificationDoc {
   rename?: { provider: string | null } | null;
   /** ADR-0102 §2.10: why an administrator removed the image of an `AGENT_AVATAR_REMOVED` notice (a closed set). Absent or null otherwise. */
   avatarRemoval?: { reason: string } | null;
+  /** ADR-0140 §2: what a `SUBSCRIPTION_TICKET` notice follows (a contact or company id, never a name) and why. Absent or null otherwise. */
+  subscription?: { target: string; targetId: Binary; reason: string } | null;
   sourceEventId: Binary;
   createdAt: Date;
   readAt: Date | null;
@@ -42,12 +46,14 @@ export const AgentNotificationSchema = new Schema<AgentNotificationDoc>(
     ticketNumber: { type: String, required: false, default: null },
     productId: { type: Schema.Types.UUID, required: false, default: null },
     slaClock: { type: String, required: false, default: null },
+    slaDueAt: { type: Date, required: false, default: null },
     bounceCode: { type: String, required: false, default: null },
     automation: { type: Schema.Types.Mixed, required: false, default: null },
     satisfactionRating: { type: Number, required: false, default: null },
     satisfactionScale: { type: String, required: false, default: null },
     rename: { type: Schema.Types.Mixed, required: false, default: null },
     avatarRemoval: { type: Schema.Types.Mixed, required: false, default: null },
+    subscription: { type: Schema.Types.Mixed, required: false, default: null },
     sourceEventId: { type: Schema.Types.UUID, required: true },
     createdAt: { type: Date, required: true },
     readAt: { type: Date, default: null },

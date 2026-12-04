@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { ChosenSlackChannel, IntegrationContent, SlackApp, SlackAppConnected, SlackChannelList } from '@tasuke/sdk';
+import type { ChosenSlackChannel, IntegrationContent, SlackApp, SlackAppConnected, SlackChannelList, SlackDirectMessagesSetting } from '@tasuke/sdk';
 import ConfigPage from '../../../components/config/ConfigPage.vue';
 import IntegrationContentPanel from '../../../components/installation/IntegrationContentPanel.vue';
+import SlackDirectMessagesPanel from '../../../components/installation/SlackDirectMessagesPanel.vue';
 import SlackAppPanel from '../../../components/installation/SlackAppPanel.vue';
 import SlackChannelPicker from '../../../components/config/SlackChannelPicker.vue';
 import UiButton from '../../../components/ui/UiButton.vue';
@@ -26,6 +27,8 @@ const slackChannels = useAsyncData('installation-slack-channels', () => (slackCo
 const triageChannel = useAsyncData('installation-slack-triage', () => (slackConnected.value ? api<ChosenSlackChannel>('/api/installation/slack/triage-channel') : Promise.resolve(null)), { watch: [slackConnected] });
 // ADR-0070: the message content in integrations, a setting of the organization read whether or not Slack is connected yet.
 const content = useAsyncData('installation-integration-content', () => (entitled.value ? api<IntegrationContent>('/api/installation/integration-content') : Promise.resolve(null)), { watch: [entitled] });
+// ADR-0140 §5: whether Slack direct messages are on for the organization, read like the message content setting.
+const directMessages = useAsyncData('installation-slack-direct-messages', () => (entitled.value ? api<SlackDirectMessagesSetting>('/api/installation/slack/direct-messages') : Promise.resolve(null)), { watch: [entitled] });
 const triageFailure = computed(() => slackChannels.error.value ?? triageChannel.error.value);
 // A failed read of the app is said in its own section, with a retry: the screen is ready once the read has an answer, either way.
 const screen = computed(() =>
@@ -39,7 +42,7 @@ const screen = computed(() =>
 );
 const retryTriage = (): Promise<unknown> => Promise.all([slackChannels.refresh(), triageChannel.refresh()]);
 const retry = (): Promise<unknown> =>
-  Promise.all([me.refresh(), entitled.value ? slack.refresh() : undefined, entitled.value ? content.refresh() : undefined, slackConnected.value ? retryTriage() : undefined]);
+  Promise.all([me.refresh(), entitled.value ? slack.refresh() : undefined, entitled.value ? content.refresh() : undefined, entitled.value ? directMessages.refresh() : undefined, slackConnected.value ? retryTriage() : undefined]);
 
 const slackBusy = ref(false);
 /** `errors`: where an action keeps copy of its own for a refusal (`<errors>.<code>`), read before the shared `errors.<code>`. */
@@ -87,6 +90,19 @@ async function changeContent(enabled: boolean): Promise<void> {
   }
   await content.refresh();
 }
+const directMessagesBusy = ref(false);
+async function changeDirectMessages(enabled: boolean): Promise<void> {
+  directMessagesBusy.value = true;
+  try {
+    await api<SlackDirectMessagesSetting>('/api/installation/slack/direct-messages', { method: 'PUT', body: { enabled } });
+    pushToast({ kind: 'success', message: t(enabled ? 'slack.directMessages.toast.on' : 'slack.directMessages.toast.off') });
+  } catch (error) {
+    pushToast({ kind: 'error', message: t(problemMessageKey(problemCode(error), (key) => te(key))) });
+  } finally {
+    directMessagesBusy.value = false;
+  }
+  await directMessages.refresh();
+}
 const chooseTriageChannel = (channelId: string | null): Promise<void> =>
   slackAction(async () => {
     await api<ChosenSlackChannel>('/api/installation/slack/triage-channel', { method: 'PUT', body: { channelId } });
@@ -133,6 +149,30 @@ const chooseTriageChannel = (channelId: string | null): Promise<void> =>
         <UiButton
           variant="secondary"
           @click="content.refresh()"
+        >
+          {{ t('common.retry') }}
+        </UiButton>
+      </div>
+      <SlackDirectMessagesPanel
+        v-if="directMessages.data.value"
+        :key="`${directMessages.data.value.enabled}:${directMessages.data.value.updatedAt}`"
+        :setting="directMessages.data.value"
+        :busy="directMessagesBusy"
+        @change="changeDirectMessages"
+      />
+      <div
+        v-else-if="directMessages.error.value"
+        class="installation__error"
+        data-part="slack-direct-messages-error"
+      >
+        <UiState
+          kind="error"
+          :title="t('slack.directMessages.unavailable')"
+          :code="failure(directMessages.error.value)"
+        />
+        <UiButton
+          variant="secondary"
+          @click="directMessages.refresh()"
         >
           {{ t('common.retry') }}
         </UiButton>

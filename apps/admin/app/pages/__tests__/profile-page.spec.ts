@@ -23,6 +23,7 @@ const profile = (over: Record<string, unknown> = {}) => ({
 });
 const GRANT = { id: '019a0000-0000-7000-8000-0000000000c1', client: 'claude', clientName: 'Claude', connectedAt: '2026-11-07T13:05:00.000Z', lastActiveAt: null };
 const TOKEN = { id: '3b9f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a77', name: 'ci', prefix: 'abcd1234abcd1234', createdAt: '2026-11-07T13:05:00.000Z', expiresAt: null, lastUsedAt: null, revokedAt: null as string | null };
+const SUBSCRIPTION = { target: 'COMPANY', targetId: '8c7f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a09', name: 'Acme Ltda.', companyName: null, createdAt: '2026-12-03T10:00:00.000Z' };
 const refusal = (status: number, code: string) => Object.assign(new Error(code), { statusCode: status, data: { data: { code } } });
 
 let api: ReturnType<typeof vi.fn<(url: string, options?: { method?: string; body?: unknown }) => Promise<unknown>>>;
@@ -40,6 +41,8 @@ beforeEach(() => {
     'GET /api/me/profile': () => Promise.resolve(profile()),
     'GET /api/me/mcp-grants': () => Promise.resolve({ items: [] }),
     'GET /api/me/personal-access-tokens': () => Promise.resolve({ enabled: true, items: [], nextCursor: null }),
+    'GET /api/me/subscriptions': () => Promise.resolve({ items: [] }),
+    'GET /api/me/slack-direct-messages': () => Promise.resolve({ status: 'AVAILABLE' }),
     'GET /api/auth/providers': () => Promise.resolve([{ name: 'workspace', label: 'Google Workspace' }, { name: 'okta', label: 'Okta' }, { name: 'entra', label: 'Entra ID' }]),
   };
   api = vi.fn((url: string, options?: { method?: string; body?: unknown }) => {
@@ -81,11 +84,11 @@ const mountPage = async () => {
 };
 
 describe('the profile page', () => {
-  it('shows the six cards in order, under «Tu cuenta» and «Mi perfil»', async () => {
+  it('shows the seven cards in order, «Mis suscripciones» right before «Notificaciones», under «Tu cuenta» and «Mi perfil»', async () => {
     const wrapper = await mountPage();
     expect(wrapper.get('[data-part="context"]').text()).toBe('Tu cuenta');
     expect(wrapper.get('h1').text()).toBe('Mi perfil');
-    expect(wrapper.findAll('section.profile-card').map((card) => card.attributes('data-part'))).toEqual(['identity', 'access', 'connected-ais', 'personal-access-tokens', 'preferences', 'notifications']);
+    expect(wrapper.findAll('section.profile-card').map((card) => card.attributes('data-part'))).toEqual(['identity', 'access', 'connected-ais', 'personal-access-tokens', 'preferences', 'subscriptions', 'notifications']);
   });
 
   it('shows the name read-only with the provider that manages it, and the e-mail read-only', async () => {
@@ -298,18 +301,99 @@ describe('the profile page', () => {
     const wrapper = await mountPage();
     const assigned = wrapper.get('[data-kind="TICKET_ASSIGNED"]');
     expect(assigned.get('[data-part="always"]').text()).toContain('Siempre suena');
-    expect(assigned.find('input').exists()).toBe(false);
+    expect(assigned.find('input[data-part="alerts"]').exists()).toBe(false); // the bell's column; Slack's box is there too (ADR-0140 §3)
     expect(wrapper.findAll('input[type="checkbox"][disabled]')).toHaveLength(0);
-    expect(wrapper.get('[data-kind="CUSTOMER_MESSAGE"] input').attributes('aria-label')).toBe('El cliente escribió: sonido y aviso');
-    expect(wrapper.get('[data-part="notifications"]').text()).toContain('Todo queda siempre en la campana. Elige qué además suena o aparece como aviso.');
+    expect(wrapper.get('[data-kind="CUSTOMER_MESSAGE"] input[data-part="alerts"]').attributes('aria-label')).toBe('El cliente escribió: sonido y aviso');
+    expect(wrapper.get('[data-part="notifications"]').text()).toContain('Todo queda siempre en la campana. Elige qué además suena o aparece como aviso, y qué te llega por mensaje directo de Slack.');
   });
 
   it('saves a notice choice at once', async () => {
     answers['PATCH /api/me/preferences'] = (options) => Promise.resolve({ ...preferences, ...(options?.body as object) });
     const wrapper = await mountPage();
-    await wrapper.get('[data-kind="CUSTOMER_MESSAGE"] input').setValue(false);
+    await wrapper.get('[data-kind="CUSTOMER_MESSAGE"] input[data-part="alerts"]').setValue(false);
     await flushPromises();
     expect(api).toHaveBeenCalledWith('/api/me/preferences', { method: 'PATCH', body: { notifications: { CUSTOMER_MESSAGE: { PANEL: false } } } });
     expect(wrapper.get('[data-part="notifications"] [data-part="saved"]').text()).toBe('El cliente escribió: sin sonido ni aviso. Guardado.');
+  });
+
+  // ADR-0140 §3, §5: the Slack column, off by default, and why it can be disabled.
+  it('shows Slack off for every kind, and saves a kind turned on at once, as SLACK', async () => {
+    answers['PATCH /api/me/preferences'] = (options) => Promise.resolve({ ...preferences, ...(options?.body as object) });
+    const wrapper = await mountPage();
+    expect(wrapper.findAll('[data-part="notifications"] input[data-part="slack"]').some((box) => (box.element as HTMLInputElement).checked)).toBe(false);
+    expect(wrapper.get('[data-kind="SUBSCRIPTION_TICKET"]').text()).toContain('Tickets de lo que sigo');
+    await wrapper.get('[data-kind="SLA_BREACHED"] input[data-part="slack"]').setValue(true);
+    await flushPromises();
+    expect(api).toHaveBeenCalledWith('/api/me/preferences', { method: 'PATCH', body: { notifications: { SLA_BREACHED: { SLACK: true } } } });
+    expect(wrapper.get('[data-part="notifications"] [data-part="saved"]').text()).toBe('Un SLA venció por Slack: activado. Guardado.');
+    expect((wrapper.get('[data-kind="SLA_BREACHED"] input[data-part="slack"]').element as HTMLInputElement).checked).toBe(true);
+  });
+
+  it.each([
+    ['ORGANIZATION_OFF', 'Tu organización todavía no activó los mensajes directos de Slack'],
+    ['NO_SLACK_USER', 'No encontramos tu usuario de Slack con tu correo'],
+  ])('disables the Slack column when %s, and keeps the sound and pop-up column working', async (status, reason) => {
+    answers['GET /api/me/slack-direct-messages'] = () => Promise.resolve({ status });
+    const wrapper = await mountPage();
+    expect(wrapper.get('[data-part="slack-reason"]').text()).toBe(reason);
+    expect(wrapper.findAll('input[data-part="slack"]').every((box) => box.attributes('disabled') !== undefined)).toBe(true);
+    expect(wrapper.get('[data-kind="CUSTOMER_MESSAGE"] input[data-part="alerts"]').attributes('disabled')).toBeUndefined();
+  });
+
+  it('disables the Slack column when Slack cannot be reached, and reads it again on retry', async () => {
+    answers['GET /api/me/slack-direct-messages'] = () => Promise.reject(refusal(503, 'SLACK_UNAVAILABLE'));
+    const wrapper = await mountPage();
+    expect(wrapper.find('[data-part="slack-failed"]').exists()).toBe(true);
+    expect(wrapper.findAll('input[data-part="slack"]').every((box) => box.attributes('disabled') !== undefined)).toBe(true);
+    answers['GET /api/me/slack-direct-messages'] = () => Promise.resolve({ status: 'AVAILABLE' });
+    await wrapper.get('[data-part="slack-failed"] button').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="slack-failed"]').exists()).toBe(false);
+    expect(wrapper.get('input[data-part="slack"]').attributes('disabled')).toBeUndefined();
+  });
+
+  // ADR-0140 §1: «Mis suscripciones».
+  it('lists what the agent follows, and says there is nothing yet', async () => {
+    const empty = await mountPage();
+    expect(empty.get('[data-part="subscriptions-empty"]').text()).toBe('Todavía no sigues ningún contacto ni empresa. Síguelos desde su ficha.');
+    answers['GET /api/me/subscriptions'] = () => Promise.resolve({ items: [SUBSCRIPTION] });
+    const wrapper = await mountPage();
+    expect(wrapper.get('[data-part="subscriptions"] [data-part="subscription"]').text()).toContain('Acme Ltda.');
+  });
+
+  it('unfollows one at once, reads the list again and says so', async () => {
+    let list = [SUBSCRIPTION];
+    answers['GET /api/me/subscriptions'] = () => Promise.resolve({ items: list });
+    answers[`DELETE /api/me/subscriptions/companies/${SUBSCRIPTION.targetId}`] = () => {
+      list = [];
+      return Promise.resolve(undefined);
+    };
+    const wrapper = await mountPage();
+    await wrapper.get('[data-part="subscription"] button').trigger('click');
+    await flushPromises();
+    expect(api).toHaveBeenCalledWith(`/api/me/subscriptions/companies/${SUBSCRIPTION.targetId}`, { method: 'DELETE' });
+    expect(wrapper.find('[data-part="subscription"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="subscriptions"] [data-part="saved"]').text()).toBe('Dejaste de seguir a «Acme Ltda.».');
+  });
+
+  it('keeps the row and says so when the removal is refused', async () => {
+    answers['GET /api/me/subscriptions'] = () => Promise.resolve({ items: [SUBSCRIPTION] });
+    answers[`DELETE /api/me/subscriptions/companies/${SUBSCRIPTION.targetId}`] = () => Promise.reject(refusal(503, 'API_UNREACHABLE'));
+    const wrapper = await mountPage();
+    await wrapper.get('[data-part="subscription"] button').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="subscription-refused"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="subscription"]').exists()).toBe(true);
+  });
+
+  it('says the list could not be loaded, apart from the other cards, with a retry', async () => {
+    answers['GET /api/me/subscriptions'] = () => Promise.reject(refusal(503, 'API_UNREACHABLE'));
+    const wrapper = await mountPage();
+    expect(wrapper.find('[data-part="subscriptions-failed"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="preferences"]').exists()).toBe(true);
+    answers['GET /api/me/subscriptions'] = () => Promise.resolve({ items: [SUBSCRIPTION] });
+    await wrapper.get('[data-part="subscriptions-failed"] button').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="subscription"]').exists()).toBe(true);
   });
 });

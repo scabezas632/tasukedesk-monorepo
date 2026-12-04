@@ -48,6 +48,17 @@ export function agentNotificationsContract(make: () => Promise<{ readonly store:
     ]);
   });
 
+  it('keeps the instant an escalation SLA notice is due, and reads a notice stored without it as null (ADR-0140 §4)', async () => {
+    const due = new Date('2036-06-01T15:30:00.000Z');
+    const level = AgentNotification.create({ id: id(10), recipientId: ADA, kind: 'ESCALATION_SLA_AT_RISK', ticketId: ticket(10), ticketNumber: 'IBU-10', productId: PRODUCT, slaClock: 'TAKE', slaDueAt: due, bounceCode: null, sourceEventId: event(10) }, AT);
+    await store.add(level);
+    await store.add(noticeOf(11));
+    const found = await store.findOf(ADA, id(10));
+    expect(found.isSome() && found.unwrap().slaDueAt).toEqual(due);
+    const plain = await store.findOf(ADA, id(11));
+    expect(plain.isSome() && plain.unwrap().slaDueAt).toBeNull();
+  });
+
   it('keeps the rule and its text of an automation notice and lists them with the row (ADR-0085 §3)', async () => {
     const RULE = '00000000-0000-7000-8000-0000000000d9';
     const ruled = AgentNotification.create(
@@ -185,5 +196,24 @@ export function agentNotificationsContract(make: () => Promise<{ readonly store:
     expect((await inTenant(OTHER_TENANT_ID, () => store.findOf(ADA, id(1)))).isNone()).toBe(true);
     await inTenant(OTHER_TENANT_ID, () => store.markAllRead(ADA, AT));
     expect(await store.unreadTicketIds(ADA, 10)).toEqual([ticket(1)]);
+  });
+
+  it('says whether a notice was stored: a second one of the same recipient and event is not (ADR-0140 §3)', async () => {
+    expect(await store.add(noticeOf(1))).toBe(true);
+    expect(await store.add(noticeOf(2, ADA, 2, 1))).toBe(false); // same recipient and event as the first
+    expect(await store.add(noticeOf(3, SAM, 3, 1))).toBe(true); // another recipient of the same event
+    expect(await store.add(noticeOf(1))).toBe(false);
+  });
+
+  it('keeps what a SUBSCRIPTION_TICKET notice follows and why, and lists it with the row (ADR-0140 §2)', async () => {
+    const company = '00000000-0000-7000-8000-00000000c101';
+    const followed = AgentNotification.create({ id: id(5), recipientId: ADA, kind: 'SUBSCRIPTION_TICKET', ticketId: ticket(5), ticketNumber: 'IBU-5', productId: PRODUCT, slaClock: null, bounceCode: null, satisfactionRating: null, subscription: { target: 'COMPANY', targetId: company, reason: 'LINKED' }, sourceEventId: event(5) }, AT);
+    await store.add(followed);
+    await store.add(noticeOf(6));
+    const found = await store.findOf(ADA, id(5));
+    expect(found.isSome() && found.unwrap()).toEqual(followed);
+    const rows = await store.page({ recipientId: ADA, limit: 10 });
+    expect(rows.find((row) => row.id === id(5))?.subscription).toEqual({ target: 'COMPANY', targetId: company, reason: 'LINKED' });
+    expect(rows.find((row) => row.id === id(6))).not.toHaveProperty('subscription');
   });
 }

@@ -20,6 +20,7 @@ import { ConfigureMcpClients, GetMcpClients, McpClientSwitch } from './applicati
 import { ConfigureMcpContentDelegation, GetMcpContentDelegation, McpContentDelegationSwitch } from './application/mcp-content-delegation.js';
 import { ConfigurePersonalAccessTokensSetting, GetPersonalAccessTokensSetting, PersonalAccessTokensSwitch } from './application/personal-access-tokens-setting.js';
 import type { IntegrationSettings } from './application/ports/integration-settings.js';
+import { ChangeSlackDirectMessages, GetSlackDirectMessages, SlackDirectMessagesSwitch } from './application/slack-direct-messages-setting.js';
 import { IntegrationSettingSchema, MongoIntegrationSettings } from './infrastructure/persistence/mongo-integration-settings.js';
 import type { IntegrationSettingDoc } from './infrastructure/persistence/mongo-integration-settings.js';
 import type { SlackConnection } from './application/ports/slack-connection.js';
@@ -80,11 +81,20 @@ class InstallationEventRegistration implements OnModuleInit {
       inject: [INTEGRATION_SETTINGS, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     { provide: PersonalAccessTokensSwitch, useFactory: (settings: IntegrationSettings) => new PersonalAccessTokensSwitch(settings), inject: [INTEGRATION_SETTINGS] },
+    // ADR-0140 §5: whether the organization turned on the direct messages of Slack (read by the Slack context through its switch).
+    { provide: GetSlackDirectMessages, useFactory: (settings: IntegrationSettings) => new GetSlackDirectMessages(settings), inject: [INTEGRATION_SETTINGS] },
+    {
+      provide: ChangeSlackDirectMessages,
+      useFactory: (settings: IntegrationSettings, events: EventRecorder, uow: UnitOfWork, contexts: DomainContextFactory) => new ChangeSlackDirectMessages(settings, events, uow, contexts),
+      inject: [INTEGRATION_SETTINGS, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    { provide: SlackDirectMessagesSwitch, useFactory: (settings: IntegrationSettings) => new SlackDirectMessagesSwitch(settings), inject: [INTEGRATION_SETTINGS] },
   ],
   exports: [
     GetIntegrationContent, ConfigureIntegrationContent, IntegrationContentSwitch, GetMcpClients, ConfigureMcpClients, McpClientSwitch,
     GetMcpContentDelegation, ConfigureMcpContentDelegation, McpContentDelegationSwitch,
     GetPersonalAccessTokensSetting, ConfigurePersonalAccessTokensSetting, PersonalAccessTokensSwitch,
+    GetSlackDirectMessages, ChangeSlackDirectMessages, SlackDirectMessagesSwitch,
   ],
 })
 export class IntegrationSettingsModule {}

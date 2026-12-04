@@ -54,14 +54,17 @@ describe('LevelSlaNoticeTaskHandler over the outbox (T15b, ADR-0075)', () => {
       find: (ticketId: string) => (ticketId === TICKET_2 && failures-- > 0 ? Promise.reject(new Error('tickets store unavailable')) : tickets.find(ticketId)),
       visibleTo: tickets.visibleTo.bind(tickets),
     };
-    const notify = new NotifyAgents({ notifications: new InMemoryAgentNotifications(), tickets: flaky, policy: new NotificationPolicy(), clock: new FakeClock(), ids: new FakeIdGenerator(), supervisors: { supervisorsOf: () => Promise.resolve([LEAD]) } });
-    const check = { execute: () => Promise.resolve({ kind: 'NOTIFY', productId: PRODUCT, level: 2, ticketIds: [TICKET, TICKET_2], takerId: null, teamId: TEAM, round: 0 }) } as unknown as CheckLevelSlaNotice;
+    const stored = new InMemoryAgentNotifications();
+    const notify = new NotifyAgents({ notifications: stored, tickets: flaky, policy: new NotificationPolicy(), clock: new FakeClock(), ids: new FakeIdGenerator(), supervisors: { supervisorsOf: () => Promise.resolve([LEAD]) } });
+    const check = { execute: () => Promise.resolve({ kind: 'NOTIFY', productId: PRODUCT, level: 2, ticketIds: [TICKET, TICKET_2], takerId: null, teamId: TEAM, round: 0, dueAt: new Date('2026-10-20T12:30:00.000Z') }) } as unknown as CheckLevelSlaNotice;
     const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2026-10-20T12:00:00.000Z')), new FakeIdGenerator());
     const handler = new LevelSlaNoticeTaskHandler(check, notify, writer, contexts);
     const run = (attempt: number) => ({ id: 't-1', type: LEVEL_SLA_NOTICE_TASK, tenantId: TEST_TENANT_ID, payload: { escalationId: ESCALATION, leg: 1, clock: 'TAKE', kind: 'AT_RISK' }, attempt, runAt: new Date() });
 
     await expect(handler.handle(run(1))).rejects.toThrow('tickets store unavailable');
     expect(await handler.handle(run(2))).toEqual({ kind: 'COMPLETED' });
+
+    expect(stored.all().map((notice) => [notice.ticketNumber, notice.slaDueAt])).toEqual([['IBU-1', new Date('2026-10-20T12:30:00.000Z')], ['IBU-2', new Date('2026-10-20T12:30:00.000Z')]]); // the retry tells each ticket once, with the due instant
 
     const rows = await outbox.find().lean();
     expect(rows.map((row) => [row.type, row.dedupeKey])).toEqual([['escalations.level-sla-at-risk', `${LEVEL_SLA_NOTICE_TASK}:${ESCALATION}:1:TAKE:AT_RISK`]]);

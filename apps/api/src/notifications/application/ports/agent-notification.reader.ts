@@ -1,5 +1,5 @@
 import type { SatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
-import type { AutomationNoticeFacts, AvatarRemovalNoticeFacts, NotificationBounceCode, NotificationKind, NotificationSlaClock, RenameNoticeFacts } from '../../domain/agent-notification.js';
+import type { AutomationNoticeFacts, AvatarRemovalNoticeFacts, NotificationBounceCode, NotificationKind, NotificationSlaClock, RenameNoticeFacts, SubscriptionNoticeFacts } from '../../domain/agent-notification.js';
 
 /** A notice as the bell lists it. */
 export interface AgentNotificationRow {
@@ -18,6 +18,8 @@ export interface AgentNotificationRow {
   readonly satisfactionRating: number | null;
   /** The scale of that rating; absent for every other kind and on notices stored before it. */
   readonly satisfactionScale?: SatisfactionScale;
+  /** ADR-0140 §2: what a `SUBSCRIPTION_TICKET` notice follows and why; absent for every other kind. The name is resolved when the bell lists it. */
+  readonly subscription?: SubscriptionNoticeFacts;
   readonly createdAt: Date;
   readonly readAt: Date | null;
 }

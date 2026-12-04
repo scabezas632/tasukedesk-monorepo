@@ -22,6 +22,7 @@
 | Regla de automatización | automations | Evento o tiempo → condición → acción |
 | Tarea programada | scheduling | Trabajo con fecha de ejecución (`runAt`) |
 | Aviso personal | notifications | Aviso de un agente en el panel (SP-17): tipo, ticket (id y número), producto, leído o no. Sin texto ni datos del cliente |
+| Suscripción | notifications | `CustomerSubscription`: un agente sigue un contacto o una empresa para enterarse de sus tickets nuevos o vinculados, hasta 200 por agente ([ADR-0140](adr/0140-suscripcion-a-contactos-y-empresas.md)) |
 
 ## Aviso personal (SP-17)
 
@@ -41,6 +42,7 @@ Un **aviso personal** (`AgentNotification`, colección `agent_notifications`) le
 | `INTERNAL_REQUEST_REPLIED` | el interlocutor de la solicitud: el asignado actual del ticket de origen o, si no tiene, quien la abrió | `ticketing.reply-delivered` de una respuesta del otro producto en el ticket dependiente ([ADR-0110](adr/0110-solicitudes-internas-a-otro-producto.md) §5). Apunta al ticket de origen |
 | `INTERNAL_REQUEST_RESOLVED` | los mismos que `INTERNAL_REQUEST_REPLIED` | `ticketing.ticket-dependency-resolved` (ADR-0110 §3). Apunta al ticket de origen |
 | `CUSTOMER_FIELDS_CHANGED` | el agente asignado al ticket, si hay uno | `TicketCustomFieldsChanged` con el contacto como actor ([ADR-0118](adr/0118-campos-personalizados-del-ticket.md) §10): el cliente editó campos de su ticket. Sin los valores ni los nombres de los campos |
+| `SUBSCRIPTION_TICKET` | cada agente que sigue el contacto del ticket o su empresa, si ve el ticket, salvo quien lo causó; uno por agente aunque siga a los dos | `ticketing.ticket-opened` (contacto y empresa del ticket) y `ticketing.ticket-company-changed` hacia una empresa seguida ([ADR-0140](adr/0140-suscripcion-a-contactos-y-empresas.md) §2). La visibilidad se comprueba al crear el aviso. Un ticket en triaje o importado no avisa |
 
 La regla «quién se entera de qué» es una sola, `NotificationPolicy` (aplicación), para el panel y para un futuro notificador de Slack.
 Un aviso guarda ids, el número del ticket, el producto, el tipo, el reloj de un aviso de SLA (`slaClock`: `FIRST_RESPONSE` o
@@ -56,7 +58,8 @@ reloj de ese momento: una tarea vieja no hace nada. **Cada aviso sale una vez po
 decisión de producto del 2026-10-15): una pausa y reanudación no lo repiten; un tramo nuevo sí: un reloj cumplido que vuelve a correr (una
 reapertura) o uno que salió de la condición (un cambio de prioridad que lo dejó a tiempo, o que ya no está vencido) y vuelve a entrar. Un aviso de riesgo de un reloj
 que ya venció no sale (lo cubre el de vencido). Un producto con el SLA apagado no avisa. Destinatarios con roles y membresías de Tasuke
-Desk (regla de oro 9); solo campana, sin Slack ni correo en el piloto.
+Desk (regla de oro 9). Cada aviso queda en la campana y, si el agente lo pidió y su organización lo activó, llega también por mensaje
+directo de Slack ([ADR-0140](adr/0140-suscripcion-a-contactos-y-empresas.md) §3); el correo como canal todavía no existe.
 
 ## Ticket
 
@@ -843,6 +846,8 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Membresía (de producto) | `Membership` (`{ productId, role }`) |
 | Administrador de la organización (antes «de plataforma», [ADR-0030](adr/0030-workspace-multi-tenant.md)) | `TENANT_ADMIN` (`Agent.tenantAdmin`, `ActorRef.tenantAdmin`; en `/v1` el campo sigue llamándose `platformAdmin`) |
 | Derivación | `Escalation` |
+| Suscripción (seguir un contacto o una empresa) | `CustomerSubscription` (`FollowCustomer`, `UnfollowCustomer`, aviso `SUBSCRIPTION_TICKET`) |
+| Mensaje directo de Slack (de un aviso) | Slack direct message (`SLACK` en las preferencias de aviso, [ADR-0140](adr/0140-suscripcion-a-contactos-y-empresas.md) §3) |
 | Solicitud interna / dependencia | `TicketDependency` (`OpenInternalRequest`, origen `TicketSource.INTERNAL`) |
 | Interlocutor (de una solicitud interna) | asignado actual del ticket de origen, o quien la abrió (calculado, ADR-0110 §5) |
 | Derivar | `EscalateTicket` |

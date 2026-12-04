@@ -28,10 +28,12 @@ describe('the account notices of an agent', () => {
   let count: CountMyUnreadAccountNotices;
   let markRead: MarkAccountNoticeRead;
 
-  const renamed = (n: number, recipient = ADA): Promise<void> =>
-    store.add(AgentNotification.create({ id: noticeId(n), recipientId: recipient, kind: 'AGENT_RENAMED', ticketId: null, ticketNumber: null, productId: null, slaClock: null, bounceCode: null, rename: { provider: 'acme-entra' }, sourceEventId: eventId(n) }, clock.now()));
-  const onATicket = (n: number): Promise<void> =>
-    store.add(AgentNotification.create({ id: noticeId(n), recipientId: ADA, kind: 'TICKET_ASSIGNED', ticketId: TICKET, ticketNumber: 'IBU-1', productId: PRODUCT, slaClock: null, bounceCode: null, sourceEventId: eventId(n) }, clock.now()));
+  const renamed = async (n: number, recipient = ADA): Promise<void> => {
+    await store.add(AgentNotification.create({ id: noticeId(n), recipientId: recipient, kind: 'AGENT_RENAMED', ticketId: null, ticketNumber: null, productId: null, slaClock: null, bounceCode: null, rename: { provider: 'acme-entra' }, sourceEventId: eventId(n) }, clock.now()));
+  };
+  const onATicket = async (n: number): Promise<void> => {
+    await store.add(AgentNotification.create({ id: noticeId(n), recipientId: ADA, kind: 'TICKET_ASSIGNED', ticketId: TICKET, ticketNumber: 'IBU-1', productId: PRODUCT, slaClock: null, bounceCode: null, sourceEventId: eventId(n) }, clock.now()));
+  };
 
   beforeEach(() => {
     clock = new FakeClock(new Date('2026-11-07T10:00:00.000Z'));

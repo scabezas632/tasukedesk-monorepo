@@ -74,7 +74,7 @@ import {
 import { WidgetBundleNotFoundError } from '../../../installation/domain/widget-bundle.errors.js';
 import { GmailClientMailboxesNotDisconnectedError, GmailClientManagedByEnvironmentError, GmailRedirectUriUnknownError, InvalidAttachmentRetentionDataError, InvalidGmailClientDataError } from '../../../installation/application/installation.errors.js';
 import { ConcurrencyError, ValidationFailedError } from '../../kernel/domain-error.js';
-import { NotificationNotFoundError, NotificationsNotAllowedError } from '../../../notifications/domain/notification.errors.js';
+import { NotificationNotFoundError, NotificationsNotAllowedError, SubscriptionLimitReachedError, SubscriptionNotAllowedError, SubscriptionTargetNotFoundError } from '../../../notifications/domain/notification.errors.js';
 import { SecretSealingNotConfiguredError } from '../../domain/secret-sealing.errors.js';
 import { McpAuthorizationFailedError } from '../../../mcp/domain/mcp-authorization.errors.js';
 import { InvalidMcpGrantDataError, McpGrantNotFoundError, McpGrantTokenRejectedError } from '../../../mcp/domain/mcp-grant.errors.js';
@@ -639,6 +639,10 @@ export const DOMAIN_ERROR_PROBLEMS = [
   // The personal notices of agents (SP-17).
   [NotificationsNotAllowedError, 403, 'Notifications not allowed'],
   [NotificationNotFoundError, 404, 'Notification not found'],
+  // Following contacts and companies (ADR-0140 §1): what the agent cannot read does not exist for them.
+  [SubscriptionNotAllowedError, 403, 'Subscription not allowed'],
+  [SubscriptionTargetNotFoundError, 404, 'Subscription target not found'],
+  [SubscriptionLimitReachedError, 422, 'Subscription limit reached'],
   // The e-mail channel (ADR-0048).
   [InvalidMailboxDataError, 422, 'Invalid mailbox data'],
   // The installation's Gmail OAuth client from the panel (ADR-0052 §5).

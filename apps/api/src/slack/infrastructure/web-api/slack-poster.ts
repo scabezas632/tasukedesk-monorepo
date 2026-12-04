@@ -106,8 +106,11 @@ export class WebApiSlackPoster implements SlackPoster {
   }
 }
 
-/** A call Slack refused or never answered, as the application reads it: a 429's wait, a refusal no retry fixes, a fault, or a request that may have landed. */
-const outcomeOfFailure = (error: unknown): SlackPostOutcome => {
+/**
+ * A call Slack refused or never answered, as the application reads it: a 429's wait, a refusal no retry fixes (`refusals`: the thread posts' by default), a fault, or a
+ * request that may have landed. The direct messages (ADR-0140) read Slack's answers the same way, with their own refusals.
+ */
+export const outcomeOfFailure = (error: unknown, refusals: ReadonlySet<string> = REFUSALS): SlackPostOutcome => {
   const failure = slackCallFailureOf(error);
   switch (failure.kind) {
     case 'RATE_LIMITED':
@@ -115,7 +118,7 @@ const outcomeOfFailure = (error: unknown): SlackPostOutcome => {
     case 'AUTH':
       return { kind: 'REFUSED', code: 'invalid_auth' };
     case 'PLATFORM':
-      return REFUSALS.has(failure.error) ? { kind: 'REFUSED', code: failure.error } : { kind: 'UNAVAILABLE' };
+      return refusals.has(failure.error) ? { kind: 'REFUSED', code: failure.error } : { kind: 'UNAVAILABLE' };
     case 'UNAVAILABLE':
       return neverSent(error) ? { kind: 'UNAVAILABLE' } : { kind: 'UNCERTAIN' };
   }

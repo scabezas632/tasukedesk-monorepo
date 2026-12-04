@@ -130,6 +130,9 @@
     "PARTICIPANT_LIMIT_REACHED": "La copia ya tiene el máximo de 50 direcciones.",
     "PARTICIPANT_CHANGE_NOT_ALLOWED": "Solo la mesa de ayuda del producto puede cambiar la copia.",
     "TICKET_HAS_NO_EMAIL_CONVERSATION": "Este ticket no llegó por correo, así que no tiene copia.",
+    "SUBSCRIPTION_LIMIT_REACHED": "Ya sigues el máximo de 200 contactos y empresas. Deja de seguir alguno para seguir otro.",
+    "SUBSCRIPTION_NOT_ALLOWED": "Para seguir contactos y empresas necesitas un rol en algún producto.",
+    "SUBSCRIPTION_TARGET_NOT_FOUND": "Ya no puedes ver esta ficha.",
     "LINEAR_PRODUCT_NOT_LINKED": "El producto del ticket no está vinculado a Linear, o el ticket pasó a otro producto.",
     "LINEAR_ISSUE_NOT_ALLOWED": "Solo quien trabaja el ticket puede crear su issue en Linear.",
     "LINEAR_LOOKUP_TOO_LARGE": "El workspace de Linear tiene más equipos, proyectos o estados de los que Tasuke Desk puede listar aquí.",
@@ -1561,12 +1564,17 @@
         "AGENT_RENAMED": "Tu nombre visible cambió",
         "AGENT_AVATAR_REMOVED": "Un administrador quitó tu imagen de perfil",
         "other": "Novedad en {number}",
-        "CUSTOMER_FIELDS_CHANGED": "El cliente cambió los campos de {number}"
+        "CUSTOMER_FIELDS_CHANGED": "El cliente cambió los campos de {number}",
+        "SUBSCRIPTION_TICKET": "Ticket {number} de lo que sigues"
       },
       "bouncedWith": "Una respuesta de {number} no se entregó: {reason}",
       "lowRatingWith": "Calificación baja de satisfacción ({rating}) en {number}",
       "renamedThrough": "Tu nombre visible ahora es {name}, tomado de {provider}",
       "renamedByAdmin": "Un administrador cambió tu nombre visible a {name}",
+      "subscription": {
+        "OPENED": "Nuevo ticket de {name}",
+        "LINKED": "Ticket vinculado a {name}"
+      },
       "avatarRemoved": {
         "INAPPROPRIATE": "Un administrador quitó tu imagen de perfil por contenido inapropiado",
         "IMPERSONATION": "Un administrador quitó tu imagen de perfil por suplantación de identidad",
@@ -5462,7 +5470,28 @@
         "off": "Los hilos de Slack dejarán de mostrar el contenido de los mensajes."
       },
       "unavailable": "No pudimos leer la configuración del contenido en Slack."
+    },
+    "directMessages": {
+      "title": "Mensajes directos",
+      "description": "Tasuke Desk avisa por mensaje directo de Slack a quien lo pida en su perfil. Antes de activarlo, actualiza el manifiesto de la app: la pestaña «Mensajes» queda encendida y de solo lectura.",
+      "label": "Enviar avisos por mensaje directo",
+      "updatedAt": "Último cambio: {date}",
+      "toast": {
+        "on": "Tasuke Desk enviará avisos por mensaje directo de Slack a quien lo pida.",
+        "off": "Tasuke Desk dejó de enviar avisos por mensaje directo de Slack."
+      },
+      "unavailable": "No pudimos leer la configuración de los mensajes directos."
     }
+  },
+  "subscriptions": {
+    "follow": "Seguir",
+    "unfollow": "Dejar de seguir",
+    "followedTitle": "Ahora sigues a {name}",
+    "company": "Te avisaremos en la campana cuando se abra un ticket de esta empresa o se le vincule uno.",
+    "contact": "Te avisaremos en la campana cuando esta persona abra un ticket.",
+    "slackLabel": "Avisarme también por Slack",
+    "slackHelp": "Te llegará un mensaje directo de Tasuke Desk. Se aplica a todo lo que sigues y lo puedes cambiar en tu perfil.",
+    "done": "Listo"
   },
   "escalations": {
     "sla": {
@@ -6521,7 +6550,7 @@
     },
     "notifications": {
       "title": "Notificaciones",
-      "purpose": "Todo queda siempre en la campana. Elige qué además suena o aparece como aviso.",
+      "purpose": "Todo queda siempre en la campana. Elige qué además suena o aparece como aviso, y qué te llega por mensaje directo de Slack.",
       "kindHead": "Tipo",
       "channelHead": "Sonido y aviso",
       "channelName": "{kind}: sonido y aviso",
@@ -6530,8 +6559,19 @@
       "alwaysHelp": "Una asignación directa y un SLA vencido piden actuar ya, así que siempre suenan y aparecen como aviso. Como todo, quedan también en la campana.",
       "on": "con sonido y aviso",
       "off": "sin sonido ni aviso",
-      "later": "El correo y Slack como canales de aviso llegarán más adelante.",
+      "later": "El correo como canal de aviso llegará más adelante.",
+      "slackHead": "Slack",
+      "slackName": "{kind}: Slack",
+      "slackField": "{kind} por Slack",
+      "slackOn": "activado",
+      "slackOff": "desactivado",
+      "slackReason": {
+        "ORGANIZATION_OFF": "Tu organización todavía no activó los mensajes directos de Slack",
+        "NO_SLACK_USER": "No encontramos tu usuario de Slack con tu correo"
+      },
+      "slackLoadFailed": "No pudimos saber si puedes recibir mensajes directos de Slack.",
       "kinds": {
+        "SUBSCRIPTION_TICKET": "Tickets de lo que sigo",
         "TICKET_ASSIGNED": "Te asignaron un ticket",
         "SLA_BREACHED": "Un SLA venció",
         "CUSTOMER_MESSAGE": "El cliente escribió",
@@ -6554,6 +6594,23 @@
         "AGENT_AVATAR_REMOVED": "Un administrador quitó tu imagen",
         "CUSTOMER_FIELDS_CHANGED": "El cliente cambió los campos de un ticket"
       }
+    },
+    "subscriptions": {
+      "title": "Mis suscripciones",
+      "purpose": "Te avisamos cuando se abre un ticket de lo que sigues o se le vincula uno, en los productos en los que tienes un rol.",
+      "list": "Lo que sigues",
+      "company": "Empresa · desde el {date}",
+      "contact": "Contacto · desde el {date}",
+      "contactOf": "Contacto de {company} · desde el {date}",
+      "unreadable": "Ya no puedes ver esta ficha",
+      "unfollow": "Dejar de seguir",
+      "unfollowName": "Dejar de seguir a {name}",
+      "unfollowUnreadable": "Dejar de seguir esta ficha",
+      "empty": "Todavía no sigues ningún contacto ni empresa. Síguelos desde su ficha.",
+      "removed": "Dejaste de seguir a «{name}».",
+      "removedUnreadable": "Dejaste de seguir una ficha que ya no puedes ver.",
+      "removeFailed": "No pudimos dejar de seguir. Inténtalo de nuevo.",
+      "loadFailed": "No pudimos cargar lo que sigues."
     }
   },
   "organizationFields": {

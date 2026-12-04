@@ -1,10 +1,12 @@
 import { Body, Controller, Get, Header, HttpCode, Inject, Post, Put, Query, UseGuards } from '@nestjs/common';
 import {
-  attachmentRetentionPreviewQuerySchema, attachmentRetentionPreviewSchema, attachmentRetentionSchema, configureAttachmentRetentionRequestSchema, configureGmailClientRequestSchema, configureIntegrationContentRequestSchema, enableJustInTimeRequestSchema, firstStepsSchema, gmailClientConfiguredSchema, gmailClientSchema, installationStatusSchema, integrationContentSchema, justInTimeEnabledSchema,
+  attachmentRetentionPreviewQuerySchema, attachmentRetentionPreviewSchema, attachmentRetentionSchema, configureAttachmentRetentionRequestSchema, configureGmailClientRequestSchema, configureIntegrationContentRequestSchema, configureSlackDirectMessagesRequestSchema, enableJustInTimeRequestSchema, firstStepsSchema, gmailClientConfiguredSchema, gmailClientSchema, installationStatusSchema, integrationContentSchema, justInTimeEnabledSchema, slackDirectMessagesSettingSchema,
 } from '@tasuke/contracts';
-import type { AttachmentRetention, AttachmentRetentionPreview, AttachmentRetentionPreviewQuery, ConfigureAttachmentRetentionRequest, ConfigureGmailClientRequest, ConfigureIntegrationContentRequest, EnableJustInTimeRequest, FirstSteps, GmailClient, GmailClientConfigured, InstallationStatus, IntegrationContent, JustInTimeEnabled } from '@tasuke/contracts';
+import type { AttachmentRetention, AttachmentRetentionPreview, AttachmentRetentionPreviewQuery, ConfigureAttachmentRetentionRequest, ConfigureGmailClientRequest, ConfigureIntegrationContentRequest, ConfigureSlackDirectMessagesRequest, EnableJustInTimeRequest, FirstSteps, GmailClient, GmailClientConfigured, InstallationStatus, IntegrationContent, JustInTimeEnabled, SlackDirectMessagesSetting } from '@tasuke/contracts';
 import { ConfigureIntegrationContent, GetIntegrationContent } from '../../application/integration-content.js';
 import type { IntegrationContentView } from '../../application/integration-content.js';
+import { ChangeSlackDirectMessages, GetSlackDirectMessages } from '../../application/slack-direct-messages-setting.js';
+import type { SlackDirectMessagesView } from '../../application/slack-direct-messages-setting.js';
 import { ConfigureAttachmentRetention, GetAttachmentRetention, PreviewAttachmentRetention } from '../../application/attachment-retention.js';
 import type { AttachmentRetentionView } from '../../application/attachment-retention.js';
 import { ConfigureGmailClient, GetGmailClient } from '../../application/gmail-client.js';
@@ -41,6 +43,8 @@ export class InstallationSettingsController {
     private readonly configureGmailClient: ConfigureGmailClient,
     private readonly getContentSetting: GetIntegrationContent,
     private readonly configureContentSetting: ConfigureIntegrationContent,
+    private readonly getDirectMessages: GetSlackDirectMessages,
+    private readonly changeDirectMessages: ChangeSlackDirectMessages,
     private readonly getRetention: GetAttachmentRetention,
     private readonly previewRetention: PreviewAttachmentRetention,
     private readonly configureRetention: ConfigureAttachmentRetention,
@@ -140,6 +144,27 @@ export class InstallationSettingsController {
     return integrationContentOf(orProblem(await this.configureContentSetting.execute({ actor, enabled: body.contentInIntegrations })));
   }
 
+  /** ADR-0140 §5: whether the organization turned on the direct messages of Slack («Mensajes directos»). The organization administrator and any PRODUCT_ADMIN read it. */
+  @Get('slack-direct-messages')
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(slackDirectMessagesSettingSchema, { description: 'The direct messages of Slack of the organization: off while it was never set' })
+  @ApiProblems(401, 403, 404, 500)
+  async slackDirectMessages(@CurrentActor() actor: AgentActorRef): Promise<SlackDirectMessagesSetting> {
+    return slackDirectMessagesOf(orProblem(await this.getDirectMessages.execute({ actor })));
+  }
+
+  /**
+   * ADR-0140 §5: turns the direct messages of Slack on or off for the whole organization (TENANT_ADMIN only, audited), after the manifest of the Slack app was updated.
+   * Nothing already sent is edited: each notice follows the value when it is created. Idempotent.
+   */
+  @Put('slack-direct-messages')
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(slackDirectMessagesSettingSchema, { description: 'The setting as it is now' })
+  @ApiProblems(401, 403, 404, 422, 500)
+  async configureSlackDirectMessages(@Body({ schema: configureSlackDirectMessagesRequestSchema }) body: ConfigureSlackDirectMessagesRequest, @CurrentActor() actor: AgentActorRef): Promise<SlackDirectMessagesSetting> {
+    return slackDirectMessagesOf(orProblem(await this.changeDirectMessages.execute({ actor, enabled: body.enabled })));
+  }
+
   /** ADR-0072 §5, §6: «Conservar los adjuntos» of the organization; the defaults (90 days from the resolved ticket), not configured, while never saved. The organization administrator and any PRODUCT_ADMIN read it. */
   @Get('attachment-retention')
   @Header('Cache-Control', 'no-store')
@@ -172,6 +197,8 @@ export class InstallationSettingsController {
 }
 
 const integrationContentOf = (view: IntegrationContentView): IntegrationContent => ({ contentInIntegrations: view.enabled, updatedAt: view.updatedAt === null ? null : view.updatedAt.toISOString() });
+
+const slackDirectMessagesOf = (view: SlackDirectMessagesView): SlackDirectMessagesSetting => ({ enabled: view.enabled, updatedAt: view.updatedAt === null ? null : view.updatedAt.toISOString() });
 
 const attachmentRetentionOf = (view: AttachmentRetentionView): AttachmentRetention => ({
   days: view.days,

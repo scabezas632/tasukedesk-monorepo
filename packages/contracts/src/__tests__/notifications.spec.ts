@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agentNotificationListSchema, agentNotificationSchema, listMyNotificationsQuerySchema, unreadNotificationCountSchema } from '../index.js';
+import { NOTIFICATIONS_AGENT_NOTIFIED, agentNotificationListSchema, notificationsEventSchemas, agentNotificationSchema, listMyNotificationsQuerySchema, unreadNotificationCountSchema } from '../index.js';
 
 const ID = '00000000-0000-7000-8000-0000000000a1';
 const aNotice = {
@@ -64,5 +64,28 @@ describe('the list, the count and the query', () => {
   it('takes only a limit and a cursor', () => {
     expect(listMyNotificationsQuerySchema.parse({ limit: '10', cursor: 'abc' })).toEqual({ limit: 10, cursor: 'abc' });
     expect(listMyNotificationsQuerySchema.safeParse({ unread: 'true' }).success).toBe(false);
+  });
+});
+
+/** ADR-0140 §2: the notice of a ticket of a contact or company the agent follows, and the event of every stored notice (§3). */
+describe('SUBSCRIPTION_TICKET notices and notifications.agent-notified (ADR-0140)', () => {
+  const COMPANY = '00000000-0000-7000-8000-00000000c101';
+
+  it('carries the subscription with the current name, null when the reader can no longer read it, and nothing for the other kinds', () => {
+    const notice = { ...aNotice, kind: 'SUBSCRIPTION_TICKET', subscription: { target: 'COMPANY', targetId: COMPANY, reason: 'LINKED', name: 'ACME Ltda.' } };
+    expect(agentNotificationSchema.parse(notice).subscription).toEqual({ target: 'COMPANY', targetId: COMPANY, reason: 'LINKED', name: 'ACME Ltda.' });
+    expect(agentNotificationSchema.parse({ ...notice, subscription: { ...notice.subscription, name: null } }).subscription?.name).toBeNull();
+    expect(agentNotificationSchema.parse(aNotice)).not.toHaveProperty('subscription');
+    expect(agentNotificationSchema.safeParse({ ...notice, subscription: { ...notice.subscription, reason: 'MOVED' } }).success).toBe(false);
+    expect(agentNotificationSchema.safeParse({ ...notice, subscription: { ...notice.subscription, target: 'TEAM' } }).success).toBe(false);
+  });
+
+  it('declares the event with ids and the kind only, and refuses anything else', () => {
+    const schema = notificationsEventSchemas[NOTIFICATIONS_AGENT_NOTIFIED];
+    const payload = { noticeId: ID, recipientId: COMPANY, kind: 'SUBSCRIPTION_TICKET' };
+    expect(NOTIFICATIONS_AGENT_NOTIFIED).toBe('notifications.agent-notified');
+    expect(schema.parse(payload)).toEqual(payload);
+    expect(schema.safeParse({ ...payload, ticketNumber: 'IBU-1' }).success).toBe(false);
+    expect(schema.safeParse({ ...payload, kind: 'NOT_A_KIND' }).success).toBe(false);
   });
 });

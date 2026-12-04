@@ -60,7 +60,7 @@ export class LevelSlaNoticeTaskHandler implements ScheduledTaskHandler {
       const result = await this.notify.execute({
         actor,
         sourceEventId: perTicketKeyOf(source, ticketId),
-        trigger: { kind: KIND_OF[notice.kind], ticketId, clock: notice.clock, takerId: decision.takerId, teamId: decision.teamId },
+        trigger: { kind: KIND_OF[notice.kind], ticketId, clock: notice.clock, takerId: decision.takerId, teamId: decision.teamId, dueAt: decision.dueAt },
       });
       if (result.isErr()) throw result.unwrapErr(); // the system is always allowed: an Err here is a bug, retried and then failed
     }

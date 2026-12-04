@@ -4,6 +4,7 @@ import type { Contact, TicketList, TicketListItem } from '@tasuke/sdk';
 import type { RouteLocationRaw } from 'vue-router';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import InboxTable from '../../components/inbox/InboxTable.vue';
+import FollowButton from '../../components/subscriptions/FollowButton.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiState from '../../components/ui/UiState.vue';
 import { historyQuery } from '../../utils/contacts';
@@ -20,7 +21,7 @@ definePageMeta({ validate: (route) => typeof route.params.contactId === 'string'
 /**
  * One contact of the directory (ADR-0057): their name, their company and, only when the API gave it to this agent, their e-mail; then the history of the tickets the agent may read, in every
  * product they work in (§4: a specialist sees the ones escalated to their teams). Without the e-mail the page has no place for it at all. The name stays out of the title of the document,
- * which the browser keeps in its history.
+ * which the browser keeps in its history. ADR-0140 §1: «Seguir» / «Dejar de seguir» sits in the header.
  */
 const { t } = useI18n();
 const route = useRoute();
@@ -84,6 +85,13 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), contact.refresh
       :code="screen.state === 'error' ? screen.code : undefined"
       @retry="retry"
     >
+      <FollowButton
+        v-if="entitled && shown"
+        :key="shown.id"
+        target="CONTACT"
+        :target-id="shown.id"
+        :name="shown.displayName"
+      />
       <dl
         class="contact__details"
         data-part="details"

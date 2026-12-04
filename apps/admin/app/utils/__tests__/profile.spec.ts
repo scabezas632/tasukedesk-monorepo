@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentProfile } from '@tasuke/sdk';
+import { alsoOnSlack } from '../notifications';
 import { identityRows, linkableProviders, linkOutcome, nameSource, notificationRows, PROFILE_NOTIFICATION_KINDS, providerPicture, unlinkRefusalKey } from '../profile';
 
 const profile = (over: Partial<AgentProfile> = {}): AgentProfile => ({
@@ -100,5 +101,21 @@ describe('the notifications card', () => {
   // ADR-0118 §10: the assignee may silence the pop-up of a customer's change of custom fields like any other notice.
   it('offers the notice of custom fields changed by the customer, on by default', () => {
     expect(notificationRows(undefined).find((row) => row.kind === 'CUSTOMER_FIELDS_CHANGED')).toEqual({ kind: 'CUSTOMER_FIELDS_CHANGED', locked: false, alerts: true });
+  });
+});
+
+describe('the Slack channel of the notification kinds (ADR-0140 §3)', () => {
+  it('lists «Tickets de lo que sigo» first', () => {
+    expect(PROFILE_NOTIFICATION_KINDS[0]).toBe('SUBSCRIPTION_TICKET');
+    expect(notificationRows(undefined)[0]).toEqual({ kind: 'SUBSCRIPTION_TICKET', locked: false, alerts: true });
+  });
+
+  it('has Slack on only where the agent turned it on', () => {
+    const notifications = { CUSTOMER_MESSAGE: { SLACK: true }, SLA_AT_RISK: { SLACK: false }, SLA_BREACHED: { SLACK: true } };
+    expect(alsoOnSlack('CUSTOMER_MESSAGE', notifications)).toBe(true);
+    expect(alsoOnSlack('SLA_BREACHED', notifications)).toBe(true);
+    expect(alsoOnSlack('SLA_AT_RISK', notifications)).toBe(false);
+    expect(alsoOnSlack('TICKET_ASSIGNED', notifications)).toBe(false);
+    expect(alsoOnSlack('TICKET_ASSIGNED', undefined)).toBe(false);
   });
 });

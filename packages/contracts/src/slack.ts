@@ -53,3 +53,13 @@ export type ChosenSlackChannel = z.infer<typeof chosenSlackChannelSchema>;
 /** The channel to use, by the id the picker gave, or `null` to stop posting there. Strict, like every setting. */
 export const chooseSlackChannelRequestSchema = z.strictObject({ channelId: z.string().min(1).max(40).nullable() }).meta({ id: 'ChooseSlackChannelRequest' });
 export type ChooseSlackChannelRequest = z.infer<typeof chooseSlackChannelRequestSchema>;
+
+/**
+ * ADR-0140 §3, §5: whether the signed-in agent can receive the direct messages of their notices. `ORGANIZATION_OFF`: the organization has no connected Slack app or did not
+ * turn on «Mensajes directos»; `NO_SLACK_USER`: no user of the installation's workspace has the agent's e-mail; `AVAILABLE`: both hold. It says nothing of the agent's own
+ * preferences (their notification matrix holds those).
+ */
+export const slackDirectMessagesAvailabilitySchema = z
+  .object({ status: z.enum(['AVAILABLE', 'ORGANIZATION_OFF', 'NO_SLACK_USER']) })
+  .meta({ id: 'SlackDirectMessagesAvailability' });
+export type SlackDirectMessagesAvailability = z.infer<typeof slackDirectMessagesAvailabilitySchema>;

@@ -138,3 +138,21 @@ describe('the linked identities', () => {
     expect(api).toHaveBeenCalledWith('/api/me/identities/link', { method: 'POST', body: { provider: 'okta' } });
   });
 });
+
+describe('the Slack channel of a notice kind', () => {
+  it('saves it through the same path, on SLACK, and keeps PANEL as it was', async () => {
+    const api = vi.fn((_url: string, options?: { body?: unknown }) => Promise.resolve({ ...preferences, notifications: (options?.body as { notifications: AgentPreferences['notifications'] }).notifications }));
+    const { store } = make(api);
+    await store.saveNotification('SUBSCRIPTION_TICKET', true, 'Tickets de lo que sigo por Slack: activado', 'SLACK');
+    expect(api).toHaveBeenCalledWith('/api/me/preferences', { method: 'PATCH', body: { notifications: { SUBSCRIPTION_TICKET: { SLACK: true } } } });
+    expect(store.profile.value.preferences.notifications).toEqual({ SUBSCRIPTION_TICKET: { SLACK: true } });
+    expect(store.status.value.notifications).toBe('Tickets de lo que sigo por Slack: activado');
+  });
+
+  it('puts it back when it is refused', async () => {
+    const { store } = make(vi.fn(() => Promise.reject(refusal(503, 'API_UNREACHABLE'))));
+    await store.saveNotification('SUBSCRIPTION_TICKET', true, 'x', 'SLACK');
+    expect(store.profile.value.preferences.notifications).toEqual({});
+    expect(store.errors.value['notifications.SUBSCRIPTION_TICKET']).toBe('API_UNREACHABLE');
+  });
+});

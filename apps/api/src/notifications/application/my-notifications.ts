@@ -8,8 +8,10 @@ import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { AgentNotificationRepository } from '../domain/agent-notification.repository.js';
 import { NotificationNotFoundError, NotificationsNotAllowedError } from '../domain/notification.errors.js';
+import type { SubscriptionNoticeFacts } from '../domain/agent-notification.js';
 import type { AgentNotificationReader, AgentNotificationRow } from './ports/agent-notification.reader.js';
 import type { NotifiedTicketDirectory } from './ports/notified-ticket.directory.js';
+import type { SubscribableCustomers } from './ports/subscribable-customers.js';
 
 type AgentActor = Extract<ActorRef, { type: 'AGENT' }>;
 
@@ -44,12 +46,20 @@ export interface MyNotificationsReadDeps {
   readonly tickets: NotifiedTicketDirectory;
 }
 
+export interface ListMyNotificationsDeps extends MyNotificationsReadDeps {
+  /** ADR-0140 §2: the current name of the contact or company a `SUBSCRIPTION_TICKET` notice follows, for the reader. */
+  readonly customers: SubscribableCustomers;
+}
+
+/** A notice as the list returns it: ADR-0140 §2 adds the CURRENT name of what a subscription notice follows, `null` when the reader can no longer read it. */
+export type MyNotificationRow = Omit<AgentNotificationRow, 'subscription'> & { readonly subscription?: SubscriptionNoticeFacts & { readonly name: string | null } };
+
 export interface ListMyNotificationsQuery extends PageQuery {
   readonly actor: ActorRef;
 }
 
 export interface MyNotificationsPage {
-  readonly items: readonly AgentNotificationRow[];
+  readonly items: readonly MyNotificationRow[];
   readonly nextCursor: string | null;
   /** Every unread notice the agent may see, not only this page's. */
   readonly unreadCount: number;
@@ -57,7 +67,7 @@ export interface MyNotificationsPage {
 
 /** `GET /v1/me/notifications`: the agent's notices, newest first, a page at a time, with the unread count. */
 export class ListMyNotifications {
-  constructor(private readonly deps: MyNotificationsReadDeps) {}
+  constructor(private readonly deps: ListMyNotificationsDeps) {}
 
   async execute(query: ListMyNotificationsQuery): Promise<Result<MyNotificationsPage, NotificationsNotAllowedError | InvalidListQueryError>> {
     const agent = agentOf(query.actor);
@@ -88,7 +98,15 @@ export class ListMyNotifications {
     const last = items[items.length - 1];
     // One more visible notice than the page: the next page starts after the last one shown. A run of hidden ones cut short: after the last one read.
     const nextCursor = shown.length > limit && last !== undefined ? encodeIdCursor(last.id) : !exhausted && after !== undefined ? encodeIdCursor(after) : null;
-    return Ok({ items, nextCursor, unreadCount: await unreadCountOf(actor, this.deps.notifications, this.deps.tickets) });
+    return Ok({ items: await this.named(actor, items), nextCursor, unreadCount: await unreadCountOf(actor, this.deps.notifications, this.deps.tickets) });
+  }
+
+  /** The names of the contacts and companies the page's subscription notices follow, as the reader reads them NOW, in one lookup for the whole page. */
+  private async named(actor: AgentActor, items: readonly AgentNotificationRow[]): Promise<readonly MyNotificationRow[]> {
+    const targets = [...new Map(items.flatMap((item) => (item.subscription === undefined ? [] : [[`${item.subscription.target}/${item.subscription.targetId}`, { target: item.subscription.target, targetId: item.subscription.targetId }] as const]))).values()];
+    if (targets.length === 0) return items as readonly MyNotificationRow[];
+    const names = new Map((await this.deps.customers.namesOf(actor, targets)).map((found) => [`${found.target}/${found.targetId}`, found.name]));
+    return items.map(({ subscription, ...row }) => (subscription === undefined ? row : { ...row, subscription: { ...subscription, name: names.get(`${subscription.target}/${subscription.targetId}`) ?? null } }));
   }
 }
 

@@ -31,6 +31,8 @@ export interface BellItem {
   readonly rename?: { readonly name: string; readonly provider?: string };
   /** ADR-0102 §2.10: why an administrator removed the agent's image, for an `AGENT_AVATAR_REMOVED` notice; absent for every other kind. Never who removed it. */
   readonly avatarRemoval?: { readonly reason: string };
+  /** ADR-0140 §2: why a `SUBSCRIPTION_TICKET` notice came (a ticket OPENED or LINKED) and the name of what the agent follows, `null` when they can no longer read it; absent for every other kind. */
+  readonly subscription?: { readonly reason: string; readonly name: string | null };
 }
 
 /** How often the bell asks for the unread count while the tab is visible (SP-17). Polling the API, which reads MongoDB, works whatever replica answers. */
@@ -55,6 +57,7 @@ export function bellItems(notices: readonly AgentNotification[], products: Reado
     ...(notice.automation == null ? {} : { automation: { ruleName: notice.automation.ruleName, text: notice.automation.text } }),
     ...(notice.satisfactionRating == null ? {} : { satisfactionRating: notice.satisfactionRating }),
     ...(notice.satisfactionScale == null ? {} : { satisfactionScale: notice.satisfactionScale }),
+    ...(notice.subscription == null ? {} : { subscription: { reason: notice.subscription.reason, name: notice.subscription.name } }),
   }));
 }
 
@@ -125,6 +128,12 @@ export function alsoAlertsOnPanel(kind: string, notifications: Readonly<Record<s
   return notifications?.[kind]?.PANEL !== false;
 }
 
+/**
+ * ADR-0140 §3: whether a notice of this kind ALSO reaches the agent as a Slack direct message. Off by default for every kind and agent, the unsilenceable ones included (ADR-0102 §6.4 is
+ * the bell's): only an explicit `true` turns it on.
+ */
+export const alsoOnSlack = (kind: string, notifications: Readonly<Record<string, Readonly<Record<string, boolean>>>> | undefined): boolean => notifications?.[kind]?.SLACK === true;
+
 /** The unread notices that were not there on the last look; none on the first look (`known` is `null`), which is the page load and not news. */
 export const newUnread = (known: ReadonlySet<string> | null, items: readonly BellItem[]): BellItem[] => (known === null ? [] : items.filter((item) => !item.read && !known.has(item.id)));
 
@@ -150,7 +159,10 @@ const KNOWN = new Set([
   'AGENT_RENAMED',
   'AGENT_AVATAR_REMOVED',
   'CUSTOMER_FIELDS_CHANGED',
+  'SUBSCRIPTION_TICKET',
 ]);
+/** The reasons of a `SUBSCRIPTION_TICKET` notice (ADR-0140 §2), each with words of its own when the bell knows the name of what is followed. */
+const SUBSCRIPTION_REASONS: ReadonlySet<string> = new Set(['OPENED', 'LINKED']);
 /** The reasons an `AGENT_AVATAR_REMOVED` notice may name (ADR-0102 §2.10), each with words of its own; any other (the API may add one) is said without a reason. */
 const AVATAR_REMOVAL_REASONS: ReadonlySet<string> = new Set(['INAPPROPRIATE', 'IMPERSONATION', 'OTHER']);
 /** The targets each SLA kind may name: the customer clocks of a ticket (ADR-0058 §5) and the level clocks of an escalation (§6). */
@@ -173,6 +185,10 @@ export function bellText(item: BellItem, t: Translate): string {
   }
   // ADR-0102 §2.10: an administrator removed the agent's image; the notice says why, never who.
   if (item.kind === 'AGENT_AVATAR_REMOVED' && item.avatarRemoval !== undefined && AVATAR_REMOVAL_REASONS.has(item.avatarRemoval.reason)) return t(`shell.notifications.avatarRemoved.${item.avatarRemoval.reason}`);
+  // ADR-0140 §2: a ticket of what the agent follows says the contact's or company's name, while the agent can still read it.
+  if (item.kind === 'SUBSCRIPTION_TICKET' && item.subscription?.name != null && SUBSCRIPTION_REASONS.has(item.subscription.reason)) {
+    return t(`shell.notifications.subscription.${item.subscription.reason}`, { name: item.subscription.name });
+  }
   if (item.slaClock !== undefined && SLA_CLOCKS[item.kind]?.has(item.slaClock) === true) return t(`shell.notifications.slaKind.${item.kind}.${item.slaClock}`, params);
   // ADR-0061 §7: a bounce notice says why, by its code, when the bell knows the code.
   const reason = item.kind === 'REPLY_BOUNCED' ? bounceReasonKey(item.bounceCode) : undefined;
