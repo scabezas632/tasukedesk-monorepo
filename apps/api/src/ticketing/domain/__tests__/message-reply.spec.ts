@@ -63,6 +63,38 @@ describe('a reply to the customer (ADR-0008, ADR-0048: a PUBLIC agent message wi
     expect(message.deliveryStatus).toBe(DeliveryStatus.SCHEDULED);
   });
 
+  // ADR-0141 §3, §5: the changes of the copy and the mark «Incluir la conversación» travel with the reply, apart from its text, and only act on its delivery.
+  describe('the copy changes and «Incluir la conversación» of a reply (ADR-0141 §3, §5)', () => {
+    it('keeps what the agent adds and removes, and the mark, through a failure and a resend, and nothing in its events', () => {
+      const message = expectOk(Message.scheduleReply(input({ copyChange: { add: ['vendor@supplier.example.com'], remove: ['boss@acme.example.com'] }, includeConversation: true }), asAgent()));
+      expect(message.copyChange).toEqual({ add: ['vendor@supplier.example.com'], remove: ['boss@acme.example.com'] });
+      expect(message.includesConversation).toBe(true);
+      expect(JSON.stringify(message.peekEvents().map((event) => event.payload))).not.toContain('supplier');
+      expectOk(message.startSending());
+      expectOk(message.markFailed('RETRIES_EXHAUSTED', asSystem()));
+      expectOk(message.resend(asAgent()));
+      expect(message.copyChange).toEqual({ add: ['vendor@supplier.example.com'], remove: ['boss@acme.example.com'] });
+      expect(message.includesConversation).toBe(true);
+    });
+
+    it('is no change and no conversation for a reply that does not ask for any, and its snapshot is as it was', () => {
+      const message = expectOk(Message.scheduleReply(input(), asAgent()));
+      expect(message.copyChange).toEqual({ add: [], remove: [] });
+      expect(message.includesConversation).toBe(false);
+      expect(message.toSnapshot().reply).not.toHaveProperty('copyChange');
+      expect(message.toSnapshot().reply).not.toHaveProperty('includeConversation');
+      expect(expectOk(Message.scheduleReply(input({ copyChange: { add: [], remove: [] }, includeConversation: false }), asAgent())).toSnapshot().reply).not.toHaveProperty('copyChange');
+    });
+
+    it('round-trips through its snapshot without sharing the lists', () => {
+      const message = expectOk(Message.scheduleReply(input({ copyChange: { add: ['a@x.example.com'], remove: [] }, includeConversation: true }), asAgent()));
+      const copy = Message.fromSnapshot(message.toSnapshot());
+      expect(copy.copyChange).toEqual({ add: ['a@x.example.com'], remove: [] });
+      expect(copy.includesConversation).toBe(true);
+      expect(copy.toSnapshot()).toEqual(message.toSnapshot());
+    });
+  });
+
   // ADR-0058 §3: «Esperar respuesta del cliente» travels with the scheduled reply and only acts when it is delivered; a resend keeps it.
   it('carries the mark «Esperar respuesta del cliente» when the agent set it, through a failure and a resend, and nothing in its events', () => {
     const message = expectOk(Message.scheduleReply(input({ awaitCustomerReply: true }), asAgent()));
