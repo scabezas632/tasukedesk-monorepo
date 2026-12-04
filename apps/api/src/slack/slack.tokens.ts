@@ -37,3 +37,9 @@ export const SLACK_HOME_PACE = Symbol('SlackHomePace');
 export const SLACK_HOME_REFRESH_TASKS = Symbol('SlackHomeRefreshTasks');
 /** ADR-0074 §5: `SlackHomeRefresher`, the consumer of the facts that change someone's Home. */
 export const SLACK_HOME_REFRESHER = Symbol('SlackHomeRefresher');
+/** ADR-0140 §3: `SlackDirectMessageNotices`, the consumer of `notifications.agent-notified`. */
+export const SLACK_DIRECT_MESSAGE_NOTICES = Symbol('SlackDirectMessageNotices');
+/** ADR-0140 §3: the handler of `slack.post-direct-message`. */
+export const SLACK_DIRECT_MESSAGE_TASKS = Symbol('SlackDirectMessageTasks');
+/** ADR-0140 §3: `ChannelPace` of the direct messages, keyed by the Slack user's id, one per process. */
+export const SLACK_DIRECT_MESSAGE_PACE = Symbol('SlackDirectMessagePace');

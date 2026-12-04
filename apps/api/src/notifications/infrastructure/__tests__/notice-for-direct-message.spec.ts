@@ -1,0 +1,66 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeNotifiedTickets } from '../../../../test/fakes/fake-notified-tickets.js';
+import { InMemoryAgentNotifications } from '../../../../test/in-memory/in-memory-agent-notifications.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { AgentActors } from '../../../shared/application/agent-actors.js';
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { None, Some } from '../../../shared/kernel/result.js';
+import { AgentNotification, NotificationKind } from '../../domain/agent-notification.js';
+import { NotificationsNoticeForDirectMessage } from '../notice-for-direct-message.js';
+
+const NOW = new Date('2026-12-04T12:00:00.000Z');
+const id = (n: number): string => `00000000-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
+const [ADA, GRACE, NOTICE, TICKET, PRODUCT, TEAM] = [id(0xa1), id(0xa2), id(0xb1), id(0xc1), id(0xd1), id(0xe1)];
+type AgentActor = Extract<ActorRef, { type: 'AGENT' }>;
+const actorOf = (agentId: string, role: 'AGENT' | 'VIEWER'): AgentActor => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [{ productId: PRODUCT, role }], teamIds: [TEAM] }) as AgentActor;
+
+/** ADR-0140 §3, §4: the notice as the Slack context may read it, and what the agent still sees. */
+describe('NotificationsNoticeForDirectMessage', () => {
+  let notifications: InMemoryAgentNotifications;
+  let tickets: FakeNotifiedTickets;
+  let actors: Map<string, AgentActor>;
+  let adapter: NotificationsNoticeForDirectMessage;
+
+  beforeEach(async () => {
+    notifications = new InMemoryAgentNotifications();
+    tickets = new FakeNotifiedTickets();
+    tickets.add({ id: TICKET, number: 'IBU-1', productId: PRODUCT, ownerTeamId: TEAM, assigneeId: null });
+    actors = new Map([[ADA, actorOf(ADA, 'AGENT')]]);
+    const agents: AgentActors = { actorOf: (_tenant, agentId) => Promise.resolve(actors.has(agentId) ? Some(actors.get(agentId) as AgentActor) : None) };
+    adapter = new NotificationsNoticeForDirectMessage(notifications, agents, tickets);
+    await notifications.add(
+      AgentNotification.create(
+        { id: NOTICE, recipientId: ADA, kind: NotificationKind.AUTOMATION_NOTICE, ticketId: TICKET, ticketNumber: 'IBU-1', productId: PRODUCT, slaClock: null, bounceCode: 'REJECTED', sourceEventId: id(0xf1), automation: { ruleId: id(0x99), ruleName: 'VIP', text: 'Call them' }, satisfactionRating: 1 },
+        NOW,
+      ),
+    );
+  });
+
+  it('reads the notice of its recipient reduced to the facts a message may carry', async () => {
+    expect(await adapter.noticeOf(ADA, NOTICE)).toEqual({
+      id: NOTICE, kind: 'AUTOMATION_NOTICE', ticketId: TICKET, ticketNumber: 'IBU-1', productId: PRODUCT, slaClock: null, slaDueAt: null, automation: { ruleName: 'VIP', text: 'Call them' }, subscription: null,
+    });
+  });
+
+  it('says when the customer clock of an SLA notice is due, from the ticket now; none for an escalation clock', async () => {
+    const due = new Date('2026-12-04T15:30:00.000Z');
+    tickets.add({ id: TICKET, number: 'IBU-1', productId: PRODUCT, ownerTeamId: TEAM, assigneeId: null, slaDueAt: { FIRST_RESPONSE: null, RESOLUTION: due } });
+    const sla = (n: number, kind: NotificationKind, slaClock: 'RESOLUTION' | 'TAKE') =>
+      AgentNotification.create({ id: id(n), recipientId: ADA, kind, ticketId: TICKET, ticketNumber: 'IBU-1', productId: PRODUCT, slaClock, bounceCode: null, sourceEventId: id(n + 1) }, NOW);
+    await notifications.add(sla(0x201, NotificationKind.SLA_AT_RISK, 'RESOLUTION'));
+    await notifications.add(sla(0x203, NotificationKind.ESCALATION_SLA_AT_RISK, 'TAKE'));
+    expect(await adapter.noticeOf(ADA, id(0x201))).toMatchObject({ slaClock: 'RESOLUTION', slaDueAt: due });
+    expect(await adapter.noticeOf(ADA, id(0x203))).toMatchObject({ slaClock: 'TAKE', slaDueAt: null });
+  });
+
+  it('knows nothing of the notice of another agent', async () => {
+    expect(await adapter.noticeOf(GRACE, NOTICE)).toBeUndefined();
+  });
+
+  it('says whether the agent sees the ticket now: yes for a member of the owner team, no for an unknown agent or a ticket outside their reach', async () => {
+    expect(await adapter.agentSeesTicket(TEST_TENANT_ID, ADA, TICKET)).toBe(true);
+    expect(await adapter.agentSeesTicket(TEST_TENANT_ID, GRACE, TICKET)).toBe(false);
+    actors.set(ADA, { ...actorOf(ADA, 'AGENT'), teamIds: [] });
+    expect(await adapter.agentSeesTicket(TEST_TENANT_ID, ADA, TICKET)).toBe(false);
+  });
+});

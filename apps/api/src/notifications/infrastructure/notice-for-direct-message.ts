@@ -1,0 +1,50 @@
+import type { DirectMessageNotice, NoticesForDirectMessage } from '../../slack/application/ports/notice-for-direct-message.js';
+import type { NotificationSlaClock } from '../domain/agent-notification.js';
+import type { AgentActors } from '../../shared/application/agent-actors.js';
+import type { TenantId } from '../../shared/kernel/tenant-id.js';
+import type { NotifiedTicketDirectory } from '../application/ports/notified-ticket.directory.js';
+import type { AgentNotificationRepository } from '../domain/agent-notification.repository.js';
+
+/**
+ * What the Slack context asks of the notifications context to tell a notice as a direct message (ADR-0140 §3): the notice, reduced to the facts the message may carry
+ * (no ticket facts beyond its id and number, never a message, a note or a field value), and whether the agent still sees its ticket, by the same rule as the bell
+ * (`NotifiedTicketDirectory.visibleTo`) over the agent as they are NOW (golden rule 9). A notice keeps no due time: for a customer SLA clock it is the ticket's now
+ * (`NotifiedTicketDirectory.find`); an escalation's level clock is not named by its notice, so it has none.
+ */
+export class NotificationsNoticeForDirectMessage implements NoticesForDirectMessage {
+  constructor(
+    private readonly notifications: Pick<AgentNotificationRepository, 'findOf'>,
+    private readonly agents: AgentActors,
+    private readonly tickets: Pick<NotifiedTicketDirectory, 'find' | 'visibleTo'>,
+  ) {}
+
+  async noticeOf(recipientId: string, noticeId: string): Promise<DirectMessageNotice | undefined> {
+    const found = await this.notifications.findOf(recipientId, noticeId);
+    if (found.isNone()) return undefined;
+    const notice = found.unwrap();
+    return {
+      id: notice.id,
+      kind: notice.kind,
+      ticketId: notice.ticketId,
+      ticketNumber: notice.ticketNumber,
+      productId: notice.productId,
+      slaClock: notice.slaClock,
+      slaDueAt: await this.dueAtOf(notice.ticketId, notice.slaClock),
+      automation: notice.automation == null ? null : { ruleName: notice.automation.ruleName, text: notice.automation.text },
+      subscription: notice.subscription == null ? null : { target: notice.subscription.target, targetId: notice.subscription.targetId, reason: notice.subscription.reason },
+    };
+  }
+
+  /** When the customer clock a notice names is due, from the ticket now; `null` for any other clock or a ticket that is gone. */
+  private async dueAtOf(ticketId: string | null, clock: NotificationSlaClock | null): Promise<Date | null> {
+    if (ticketId === null || (clock !== 'FIRST_RESPONSE' && clock !== 'RESOLUTION')) return null;
+    const ticket = await this.tickets.find(ticketId);
+    return ticket.isNone() ? null : (ticket.unwrap().slaDueAt?.[clock] ?? null);
+  }
+
+  async agentSeesTicket(tenantId: TenantId, agentId: string, ticketId: string): Promise<boolean> {
+    const actor = await this.agents.actorOf(tenantId, agentId);
+    if (actor.isNone()) return false;
+    return (await this.tickets.visibleTo(actor.unwrap(), [ticketId])).has(ticketId);
+  }
+}

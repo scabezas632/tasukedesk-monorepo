@@ -16,6 +16,11 @@ export interface NotifiedTicket {
    */
   readonly contactId?: string | null;
   readonly companyId?: string | null;
+  /**
+   * ADR-0140 §4: when each customer SLA clock of the ticket is (or was) due (ADR-0058 §5), `null` for a clock without a due instant (paused, met, stopped, or none):
+   * what the Slack direct message of an SLA notice says. Optional for the same reason as `contactId`; the ticketing adapter always sets it.
+   */
+  readonly slaDueAt?: { readonly FIRST_RESPONSE: Date | null; readonly RESOLUTION: Date | null };
 }
 
 /**

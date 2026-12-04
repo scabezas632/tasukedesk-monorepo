@@ -10,8 +10,11 @@ import { TicketAccessPolicy } from '../application/ticket-access.policy.js';
 import { visibleBy } from './persistence/mongo-ticket-list.reader.js';
 import type { TicketDoc } from './persistence/ticket.schema.js';
 
-/** What a notice needs of a ticket: never its subject, the personal data of its contact snapshot or a message (only the ids of the contact and the company). */
-const PROJECTION = { number: 1, productId: 1, ownerTeamId: 1, assigneeId: 1, contactId: 1, 'contact.companyId': 1 } as const;
+/**
+ * What a notice needs of a ticket: never its subject, the personal data of its contact snapshot or a message (only the ids of the contact and the company, and the
+ * due instants of the customer SLA clocks).
+ */
+const PROJECTION = { number: 1, productId: 1, ownerTeamId: 1, assigneeId: 1, contactId: 1, 'contact.companyId': 1, 'sla.firstResponse.dueAt': 1, 'sla.resolution.dueAt': 1 } as const;
 
 /**
  * Implements the notifications context's `NotifiedTicketDirectory` (SP-17) over the tickets of the tenant of the context, like `TicketTeamOwnershipReader` does for
@@ -40,6 +43,7 @@ export class TicketNotificationDirectory implements NotifiedTicketDirectory {
       assigneeId: doc.assigneeId === null ? null : fromBinary(doc.assigneeId),
       contactId: fromBinary(doc.contactId),
       companyId: doc.contact.companyId == null ? null : fromBinary(doc.contact.companyId),
+      slaDueAt: { FIRST_RESPONSE: doc.sla?.firstResponse?.dueAt ?? null, RESOLUTION: doc.sla?.resolution?.dueAt ?? null },
     });
   }
 

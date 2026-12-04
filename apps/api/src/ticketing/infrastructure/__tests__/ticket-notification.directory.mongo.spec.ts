@@ -7,6 +7,7 @@ import { openTestDatabase } from '../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../test/support/mongo.js';
 import { expectOk } from '../../../../test/support/result.js';
 import { inTenant, OTHER_TENANT_ID, scoped, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import { EventSchemaRegistry } from '../../../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoTransactionRunner } from '../../../shared/infrastructure/persistence/mongo-transaction-runner.js';
@@ -99,7 +100,7 @@ describe('TicketNotificationDirectory', () => {
   it('finds a ticket by any spelling of its id with its number, product, owner team and assignee, and nothing else', async () => {
     const ticket = await open(PRODUCT, HELP_DESK);
     const found = await directory.find(ticket.id.toUpperCase());
-    expect(found.isSome() && found.unwrap()).toEqual({ id: ticket.id, number: `IBU-${String(sequence)}`, productId: PRODUCT, ownerTeamId: HELP_DESK, assigneeId: null, contactId: CONTACT, companyId: null });
+    expect(found.isSome() && found.unwrap()).toEqual({ id: ticket.id, number: `IBU-${String(sequence)}`, productId: PRODUCT, ownerTeamId: HELP_DESK, assigneeId: null, contactId: CONTACT, companyId: null, slaDueAt: { FIRST_RESPONSE: null, RESOLUTION: null } });
     expect((await directory.find('00000000-0000-7000-8000-0000000000ff')).isNone()).toBe(true);
     expect((await directory.find('not-an-id')).isNone()).toBe(true);
   });
@@ -110,6 +111,18 @@ describe('TicketNotificationDirectory', () => {
     const without = await open(PRODUCT, HELP_DESK);
     expect(expectFound(await directory.find(withCompany.id))).toMatchObject({ contactId: CONTACT, companyId: COMPANY });
     expect(expectFound(await directory.find(without.id))).toMatchObject({ contactId: CONTACT, companyId: null });
+  });
+
+  // ADR-0140 §4: a Slack direct message of an SLA notice says when the customer's clock is (or was) due.
+  it('finds when each customer SLA clock of the ticket is due, null for a clock without a due instant or a ticket without SLA', async () => {
+    const ticket = await open(PRODUCT, HELP_DESK);
+    const due = new Date('2026-12-04T15:30:00.000Z');
+    await tickets.collection.updateOne({ _id: toBinary(ticket.id) } as never, { $set: { sla: { pausedForCustomerReply: false, firstResponse: null, resolution: { dueAt: due } } } });
+    expect(expectFound(await directory.find(ticket.id)).slaDueAt).toEqual({ FIRST_RESPONSE: null, RESOLUTION: due });
+    await tickets.collection.updateOne({ _id: toBinary(ticket.id) } as never, { $set: { sla: { pausedForCustomerReply: false, firstResponse: { dueAt: due }, resolution: { dueAt: null } } } });
+    expect(expectFound(await directory.find(ticket.id)).slaDueAt).toEqual({ FIRST_RESPONSE: due, RESOLUTION: null });
+    await tickets.collection.updateOne({ _id: toBinary(ticket.id) } as never, { $set: { sla: null } });
+    expect(expectFound(await directory.find(ticket.id)).slaDueAt).toEqual({ FIRST_RESPONSE: null, RESOLUTION: null });
   });
 
   // The rule is TicketAccessPolicy.viewerOf, decided by ticketing: the directory must agree with it for every actor and ticket.
