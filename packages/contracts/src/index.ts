@@ -867,3 +867,6 @@ export type {
   CustomFieldUnifications,
   RequestCustomFieldUnificationRequest,
 } from './organization-custom-fields.js';
+export { mySubscriptionListSchema, mySubscriptionSchema, subscriptionPathSchema, subscriptionTargetSchema } from './subscriptions.js';
+export type { MySubscription, MySubscriptionList, SubscriptionPath, SubscriptionTarget } from './subscriptions.js';
+export { NOTIFICATIONS_SUBSCRIPTION_ADDED, NOTIFICATIONS_SUBSCRIPTION_REMOVED, notificationsEventSchemas, type NotificationsEventType } from './notifications-events.js';

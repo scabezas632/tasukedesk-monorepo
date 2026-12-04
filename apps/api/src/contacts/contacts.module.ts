@@ -67,6 +67,7 @@ import {
   CUSTOMER_TOKEN_VERIFIER,
   FREE_EMAIL_PROVIDERS,
   HELP_DESK_DIRECTORY,
+  SUBSCRIBABLE_CUSTOMERS,
   TICKET_CONTACT_COMPANY_LINKER,
   TICKET_CONTACT_DIRECTORY,
   TICKET_PARTICIPANT_CONTACTS,
@@ -75,6 +76,7 @@ import { ContactProfileDirectory } from './infrastructure/contact-profile.direct
 import { ContactsCompanyLinker } from './infrastructure/contacts-company-linker.js';
 import { ContactsDirectory } from './infrastructure/contacts-directory.js';
 import { ContactsParticipantDirectory } from './infrastructure/participant-contacts.directory.js';
+import { ContactsSubscribableCustomers } from './infrastructure/subscribable-customers.js';
 import { CompanySchema } from './infrastructure/persistence/company.schema.js';
 import type { CompanyDoc } from './infrastructure/persistence/company.schema.js';
 import { ContactSchema } from './infrastructure/persistence/contact.schema.js';
@@ -228,6 +230,13 @@ class ContactsHandlerRegistration implements OnModuleInit {
     { provide: TICKET_PARTICIPANT_CONTACTS, useFactory: (reader: ContactReader) => new ContactsParticipantDirectory(reader), inject: [CONTACT_READER] },
     { provide: HELP_DESK_DIRECTORY, useFactory: (teams: TeamRepository) => new ProductsHelpDeskDirectory(teams), inject: [TEAM_REPOSITORY] },
     { provide: ContactReadPolicy, useFactory: () => new ContactReadPolicy() },
+    // What the notifications context asks of this one (ADR-0140 §1): the contacts and companies an agent reads, which are the ones they may follow, and their names.
+    {
+      provide: SUBSCRIBABLE_CUSTOMERS,
+      useFactory: (contacts: ContactReader, companies: CompanyReader, helpDesks: HelpDeskDirectory, contactPolicy: ContactReadPolicy, companyPolicy: CompanyAdministrationPolicy) =>
+        new ContactsSubscribableCustomers({ contacts, companies, helpDesks, contactPolicy, companyPolicy }),
+      inject: [CONTACT_READER, COMPANY_READER, HELP_DESK_DIRECTORY, ContactReadPolicy, CompanyAdministrationPolicy],
+    },
     {
       provide: ListContacts,
       useFactory: (reader: ContactReader, companies: CompanyReader, helpDesks: HelpDeskDirectory, policy: ContactReadPolicy) => new ListContacts(reader, companies, helpDesks, policy),
@@ -294,6 +303,7 @@ class ContactsHandlerRegistration implements OnModuleInit {
     ResolveContact, CreateCompany, AddCompanyDomain, RenameCompany, RemoveCompanyDomain, LinkContactToCompany, ListCompanies, GetCompany, ListContacts, GetContact, ListCompanySuggestions, DismissCompanySuggestion, RestoreCompanySuggestion, CONTACT_REPOSITORY, COMPANY_REPOSITORY, FREE_EMAIL_PROVIDERS,
     CUSTOMER_IDENTITY_LOOKUP, CUSTOMER_TOKEN_VERIFIER, // what `ContactAuthGuard` injects in the module that uses it
     TICKET_CONTACT_DIRECTORY, TICKET_PARTICIPANT_CONTACTS, TICKET_CONTACT_COMPANY_LINKER, CONTACT_PROFILE_DIRECTORY,
+    SUBSCRIBABLE_CUSTOMERS, // what notifications injects to let an agent follow a contact or a company (ADR-0140)
   ],
 })
 export class ContactsModule {}

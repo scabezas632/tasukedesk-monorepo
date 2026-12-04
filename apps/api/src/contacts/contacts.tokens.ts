@@ -27,3 +27,5 @@ export const HELP_DESK_DIRECTORY = Symbol('HelpDeskDirectory');
 export const COMPANY_SUGGESTION_MODEL = Symbol('CompanySuggestionModel');
 /** `CompanySuggestionStore`: the read model of the suggestions of companies by domain (ADR-0092 §3). */
 export const COMPANY_SUGGESTION_STORE = Symbol('CompanySuggestionStore');
+/** What contacts offers notifications (ADR-0140 §1): an implementation of notifications' `SubscribableCustomers`, which contacts and companies an agent may follow and their names. */
+export const SUBSCRIBABLE_CUSTOMERS = Symbol('SubscribableCustomers');

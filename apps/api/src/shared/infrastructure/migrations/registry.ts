@@ -27,9 +27,10 @@ import { messageProductId } from './scripts/2026-11-26-001-message-product-id.js
 import { informationRequestedStatus } from './scripts/2026-11-30-001-information-requested-status.js';
 import { personalAccessTokens } from './scripts/2026-12-02-001-personal-access-tokens.js';
 import { directoryPersonalAccessTokens } from './scripts/2026-12-02-002-directory-personal-access-tokens.js';
+import { customerSubscriptions } from './scripts/2026-12-03-001-customer-subscriptions.js';
 
 /**
  * Every migration of this build. Add a module under `scripts/` named after its id and list it here; the runner orders them by id. A released migration is
  * never edited or removed: its id is recorded in the databases it ran in, and a build without it refuses them (docs/14).
  */
-export const MIGRATIONS: readonly Migration[] = [directoryBaseline, organizationBaseline, systemNoticesWindowKey, ticketRetentionStartsAt, ticketStatusChangedAt, automationAutoCloseExample, automationTimeRulesSchedule, automationNoticeRules, satisfactionSurveyTenantId, csatSurveyFactsBackfill, satisfactionHistoricalReasons, contactEmailDomain, companySuggestions, signatureMarkdown, quickRepliesMarkdown, messageSearchText, expiredAttachmentReferences, ticketSolvedAt, automationProductChangeNoticeRules, ticketStatusFactsBackfill, ticketCustomFieldValuesIndex, ticketPersonalContextUnderPii, organizationCustomFieldCatalogs, customFieldUnifications, messageProductId, informationRequestedStatus, personalAccessTokens, directoryPersonalAccessTokens];
+export const MIGRATIONS: readonly Migration[] = [directoryBaseline, organizationBaseline, systemNoticesWindowKey, ticketRetentionStartsAt, ticketStatusChangedAt, automationAutoCloseExample, automationTimeRulesSchedule, automationNoticeRules, satisfactionSurveyTenantId, csatSurveyFactsBackfill, satisfactionHistoricalReasons, contactEmailDomain, companySuggestions, signatureMarkdown, quickRepliesMarkdown, messageSearchText, expiredAttachmentReferences, ticketSolvedAt, automationProductChangeNoticeRules, ticketStatusFactsBackfill, ticketCustomFieldValuesIndex, ticketPersonalContextUnderPii, organizationCustomFieldCatalogs, customFieldUnifications, messageProductId, informationRequestedStatus, personalAccessTokens, directoryPersonalAccessTokens, customerSubscriptions];
