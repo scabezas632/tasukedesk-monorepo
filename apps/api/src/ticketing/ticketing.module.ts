@@ -1209,8 +1209,10 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         contexts: DomainContextFactory,
         sla: TicketSlaKeeper,
         escalations: OpenEscalationsReader,
-      ) => new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork, contexts, sla, escalations }),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper, OPEN_ESCALATIONS_READER],
+        conversations: EmailConversationRepository,
+        events: EventRecorder,
+      ) => new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork, contexts, sla, escalations, conversations, events, logger: new NestAppLogger(ApplyReplyDeliveredEffects.name) }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper, OPEN_ESCALATIONS_READER, EMAIL_CONVERSATION_REPOSITORY, EVENT_RECORDER],
     },
     // ADR-0061 §4: the e-mail context reads a delivery report and correlates it with a reply; this use case moves the reply.
     {

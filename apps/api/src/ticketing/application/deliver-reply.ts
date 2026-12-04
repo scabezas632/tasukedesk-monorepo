@@ -8,6 +8,7 @@ import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { DeliveryStatus, ReplyFailureReason } from '../domain/message.js';
 import type { Message } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
+import type { Ticket } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { MessageVisibility, TicketSource } from '../domain/ticket-vocabulary.js';
 import { ReplyDeliveryStateError } from '../domain/ticketing.errors.js';
@@ -15,13 +16,14 @@ import { moveReply } from './load-reply.js';
 import { AttachmentState, ScanStatus } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { AttachmentStore } from './ports/attachment.store.js';
-import type { CustomerReplyChannel, OutboundAttachment, OutboundConversation, OutboundInlineImage, OutboundReply, ReplyDeliveryOutcome } from './ports/customer-reply.channel.js';
+import type { CustomerReplyChannel, OutboundAttachment, OutboundConversation, OutboundHistoryMessage, OutboundInlineImage, OutboundReply, ReplyDeliveryOutcome } from './ports/customer-reply.channel.js';
 import type { SignatureImages } from './ports/signature-images.port.js';
 import { inlineReferencesOf } from '../../shared/kernel/message-body.js';
 import { None } from '../../shared/kernel/result.js';
 import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
 import type { CommonReplyHolds } from './common-reply-holds.js';
 import type { CustomerChannelCheck } from './customer-channel-check.js';
+import { copyOfReply } from './reply-copy.js';
 import { REPLIES_FAILED, REPLIES_SENT, REPLY_DELIVERY_DELAY, REPLY_TRANSIENT_FAILURES, REPLY_WAITS_FOR_CHANNEL } from './reply-delivery.metrics.js';
 
 /** ADR-0048 §9: the channel is tried four times in all (the first attempt and three retries), 1, 5 and 15 minutes apart. */
@@ -80,11 +82,19 @@ export interface DeliverReplyDeps {
  * Whether the reply quotes it at all is the product's `quoteMode`, which the channel applies.
  */
 function quoteOf(message: Message): OutboundConversation['quote'] {
-  const { body, email, createdAt } = message.toSnapshot();
-  const cuts = [email?.signatureStart, email?.quoteStart].filter((cut): cut is number => typeof cut === 'number');
-  const text = (cuts.length === 0 ? body : body.slice(0, Math.min(...cuts))).trim();
-  return text === '' ? null : { body: text, at: createdAt };
+  const text = writtenTextOf(message);
+  return text === '' ? null : { body: text, at: message.toSnapshot().createdAt };
 }
+
+/** The text a message wrote, cut where its signature or its quoted history starts, trimmed. */
+function writtenTextOf(message: Message): string {
+  const { body, email } = message.toSnapshot();
+  const cuts = [email?.signatureStart, email?.quoteStart].filter((cut): cut is number => typeof cut === 'number');
+  return (cuts.length === 0 ? body : body.slice(0, Math.min(...cuts))).trim();
+}
+
+/** ADR-0141 §5: the conversation a reply carries is its ticket's last this many public messages. */
+export const MAX_HISTORY_MESSAGES = 20;
 
 /** At most this many `Message-ID`s go in `References`: the newest ones. */
 const MAX_REFERENCES = 20;
@@ -177,7 +187,7 @@ export class DeliverReply {
       attachments: files,
       sendNumber: details?.sendNumber ?? 1,
       previousAttemptUncertain,
-      ...(this.deps.conversations === undefined ? {} : { conversation: await this.conversationOf(ticket.id, reply.id, ticket.contact.email) }),
+      ...(this.deps.conversations === undefined ? {} : { conversation: await this.conversationOf(ticket, reply) }),
     };
     const outcome = await this.handOver(outbound);
     switch (outcome.kind) {
@@ -298,24 +308,42 @@ export class DeliverReply {
   }
 
   /**
-   * The conversation of an e-mail ticket as the reply carries it (ADR-0048 §8): the participants in copy, the provider's threads, the `Message-ID`s the
-   * customer has seen and the last message of a customer to quote. Read from the PUBLIC messages only, at the query (golden rule 2): a note never gets here.
+   * The conversation of an e-mail ticket as the reply carries it (ADR-0048 §8): the participants in copy with the reply's own changes (ADR-0141 §3), the provider's
+   * threads, the `Message-ID`s the customer has seen and the last message of a customer to quote, or, when the reply asks for it, the public history instead of the
+   * quote (§5). Read from the PUBLIC messages only, at the query (golden rule 2): a note never gets here.
    */
-  private async conversationOf(ticketId: string, replyId: string, contactAddress: string): Promise<OutboundConversation> {
-    const conversation = (await (this.deps.conversations as EmailConversationRepository).findByTicket(ticketId)).map((found) => ({ cc: found.copyRecipients(contactAddress), threads: found.toSnapshot().threads }));
-    const thread = (await this.deps.messages.findByTicket(ticketId, { visibility: MessageVisibility.PUBLIC })).filter((message) => message.id !== replyId && (message.deliveryStatus === undefined || message.deliveryStatus === DeliveryStatus.SENT));
+  private async conversationOf(ticket: ReturnType<Ticket['toSnapshot']>, reply: Message): Promise<OutboundConversation> {
+    const contactAddress = ticket.contact.email;
+    const conversation = (await (this.deps.conversations as EmailConversationRepository).findByTicket(ticket.id)).map((found) => ({ cc: found.copyRecipients(contactAddress), threads: found.toSnapshot().threads }));
+    const thread = (await this.deps.messages.findByTicket(ticket.id, { visibility: MessageVisibility.PUBLIC })).filter((message) => message.id !== reply.id && (message.deliveryStatus === undefined || message.deliveryStatus === DeliveryStatus.SENT));
     // A message imported from another help desk stands for the notifications the customer got from there (ADR-0078 §6): the first reply answers the latest.
     const seen = thread.flatMap((message) => message.emailMessageId ?? message.knownMessageIds);
     // A customer's message has no delivery; an imported agent's comment has none either, and is never quoted as the customer's.
     const lastCustomer = [...thread].reverse().find((message) => message.deliveryStatus === undefined && message.toSnapshot().author.type === 'CONTACT');
-    const quote = lastCustomer === undefined ? null : quoteOf(lastCustomer);
+    const history = reply.includesConversation ? await this.historyOf(thread, ticket) : undefined;
     return {
-      cc: conversation.isSome() ? conversation.unwrap().cc : [],
+      cc: copyOfReply(conversation.isSome() ? conversation.unwrap().cc : [], reply.copyChange, contactAddress),
       threads: conversation.isSome() ? conversation.unwrap().threads.map((each) => ({ ...each })) : [],
       inReplyTo: seen[seen.length - 1] ?? null,
       references: seen.slice(-MAX_REFERENCES),
-      quote,
+      quote: history !== undefined || lastCustomer === undefined ? null : quoteOf(lastCustomer),
+      ...(history === undefined ? {} : { history }),
     };
+  }
+
+  /**
+   * ADR-0141 §5: the last `MAX_HISTORY_MESSAGES` messages of the customer's side and replies that reached the customer, newest first, each with who wrote it and the
+   * names of its files. An imported comment, a rule or an integration is never part of it. A message that said nothing but quoted history or a signature is skipped.
+   */
+  private async historyOf(thread: readonly Message[], ticket: ReturnType<Ticket['toSnapshot']>): Promise<readonly OutboundHistoryMessage[]> {
+    const shown = thread.filter((message) => message.deliveryStatus === DeliveryStatus.SENT || (message.deliveryStatus === undefined && message.toSnapshot().author.type === 'CONTACT')).slice(-MAX_HISTORY_MESSAGES).reverse();
+    const files = this.deps.attachments === undefined || shown.every((message) => message.attachmentIds.length === 0) ? [] : await this.deps.attachments.findByMessages(shown.map((message) => message.id));
+    return shown.map((message) => {
+      const snapshot = message.toSnapshot();
+      const isReply = snapshot.reply !== null;
+      const author = isReply ? (snapshot.reply?.senderName ?? '') : snapshot.author.id === ticket.contactId ? ticket.contact.displayName : '';
+      return { author, at: snapshot.createdAt, body: isReply ? snapshot.body : writtenTextOf(message), bodyFormat: message.bodyFormat, attachmentNames: files.filter((file) => file.toSnapshot().messageId === message.id).flatMap((file) => file.toSnapshot().filename ?? []) };
+    });
   }
 
   private async fail(reply: Message, reason: ReplyFailureReason, ctx: DomainContext): Promise<TaskOutcome> {
