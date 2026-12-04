@@ -393,10 +393,12 @@ export type ReplyCopyChange = z.infer<typeof replyCopyChangeSchema>;
 /**
  * The body of `POST /v1/tickets/:id/replies`. `awaitCustomerReply` is «Esperar respuesta del cliente» (ADR-0058 §3): only while the ticket has open escalations
  * (409 `REPLY_MARK_NOT_APPLICABLE` otherwise), it pauses the customer's SLA clocks when the reply is delivered, until the customer writes or the escalation
- * window closes. Absent is `false`.
+ * window closes. Absent is `false`. `cc` (ADR-0141 §3) is what the reply adds to and removes from the copy of an e-mail ticket, applied when the reply is delivered, and
+ * `includeConversation` (§5) puts the ticket's public conversation under the reply; both are refused (409 `TICKET_HAS_NO_EMAIL_CONVERSATION`) on a ticket that is not
+ * an e-mail one, and a reply without them is as before.
  */
 export const replyRequestSchema = z
-  .strictObject({ ...textOrFiles, awaitCustomerReply: z.boolean().optional() })
+  .strictObject({ ...textOrFiles, awaitCustomerReply: z.boolean().optional(), cc: replyCopyChangeSchema.optional(), includeConversation: z.boolean().optional() })
   .refine(hasTextOrFiles, { path: ['body'], error: 'validation.required' })
   .meta({ id: 'ReplyRequest' });
 export type ReplyRequest = z.infer<typeof replyRequestSchema>;

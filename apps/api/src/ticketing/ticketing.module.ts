@@ -1128,7 +1128,9 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         config: AttachmentsConfig,
         channelCheck: CustomerChannelCheck,
         escalations: OpenEscalationsReader,
-      ) => new ReplyToCustomer({ tickets, messages, statuses, access, settings, teams, agents, scheduler, unitOfWork, contexts, attachments, limits: config.limits, channelCheck, escalations }),
+        conversations: EmailConversationRepository,
+        supportAddresses: SupportAddressDirectory,
+      ) => new ReplyToCustomer({ tickets, messages, statuses, access, settings, teams, agents, scheduler, unitOfWork, contexts, attachments, limits: config.limits, channelCheck, escalations, conversations, supportAddresses }),
       inject: [
         TICKET_REPOSITORY,
         MESSAGE_REPOSITORY,
@@ -1144,6 +1146,8 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         attachmentsConfig.KEY,
         CustomerChannelCheck,
         OPEN_ESCALATIONS_READER,
+        EMAIL_CONVERSATION_REPOSITORY,
+        SUPPORT_ADDRESS_DIRECTORY,
       ],
     },
     {

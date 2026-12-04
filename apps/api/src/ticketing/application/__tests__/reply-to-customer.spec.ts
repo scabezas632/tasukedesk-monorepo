@@ -258,7 +258,7 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
       const messageId = await scheduledBy();
       const cancelled = expectOk(await cancel.execute({ actor: ada, ticketId, messageId }));
 
-      expect(cancelled).toEqual({ messageId, body: SECRET_BODY, bodyFormat: 'PLAIN', attachments: [] });
+      expect(cancelled).toEqual({ messageId, body: SECRET_BODY, bodyFormat: 'PLAIN', attachments: [], copyChange: { add: [], remove: [] }, includeConversation: false });
       expect((await stored(messageId)).deliveryStatus).toBe('CANCELLED');
       expect(scheduler.pending()).toEqual([]);
       expect(messages.outbox.map((event) => event.type)).toEqual(['ticketing.reply-scheduled', 'ticketing.reply-cancelled']);

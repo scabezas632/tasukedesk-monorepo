@@ -39,7 +39,7 @@ describe('MongoEmailConversationRepository', () => {
   it('reads a document stored before the awaiting list as an empty list', async () => {
     await model.deleteMany({});
     const ticketId = '00000000-0000-7000-8000-0000000000a8';
-    await model.collection.insertOne({ _id: toBinary(ticketId) as never, version: 2, tenantId: toBinary(TEST_TENANT_ID) as never, senderAuthenticated: true, threads: [], pii: { participants: ['ana@example.org'] } });
+    await model.collection.insertOne({ _id: toBinary(ticketId) as never, version: 2, tenantId: toBinary(TEST_TENANT_ID), senderAuthenticated: true, threads: [], pii: { participants: ['ana@example.org'] } });
     const conversation = (await repository.findByTicket(ticketId)).unwrap();
     expect(conversation.participants).toEqual(['ana@example.org']);
     expect(conversation.awaitingFirstReply).toEqual([]);

@@ -665,13 +665,24 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
   });
 
   describe('the copy changes of a reply (POST /v1/tickets/:id/replies, ADR-0141 §8)', () => {
-    it('refuses the copy changes and the conversation mark until a reply carries them', () => {
-      expect(replyRequestSchema.safeParse({ body: 'Hola', cc: { add: ['vendor@supplier.example.com'] } }).success).toBe(false);
-      expect(replyRequestSchema.safeParse({ body: 'Hola', includeConversation: true }).success).toBe(false);
+    it('takes `cc` with what to add and remove, and the conversation mark, next to the text', () => {
+      const body = { body: 'Hola', cc: { add: ['vendor@supplier.example.com'], remove: ['boss@acme.example.com'] }, includeConversation: true };
+      expect(replyRequestSchema.parse(body)).toEqual(body);
+      expect(replyRequestSchema.parse({ body: 'Hola', cc: { add: ['vendor@supplier.example.com'] } })).toEqual({ body: 'Hola', cc: { add: ['vendor@supplier.example.com'] } });
     });
 
     it('is a reply as before without them', () => {
       expect(replyRequestSchema.parse({ body: 'Hola' })).toEqual({ body: 'Hola' });
+    });
+
+    it.each([
+      ['an address that is not one', { body: 'Hola', cc: { add: ['nobody'] } }],
+      ['a `cc` that is a list', { body: 'Hola', cc: ['a@x.example.com'] }],
+      ['a `cc` with a field it does not know', { body: 'Hola', cc: { add: [], bcc: ['a@x.example.com'] } }],
+      ['a mark that is not a boolean', { body: 'Hola', includeConversation: 'yes' }],
+      ['more than 50 addresses to add', { body: 'Hola', cc: { add: Array.from({ length: 51 }, (_, n) => `p${n}@acme.example.com`) } }],
+    ])('refuses %s', (_, body) => {
+      expect(replyRequestSchema.safeParse(body).success).toBe(false);
     });
 
     it('gives the undo back the changes and the mark, so that the composer can restore them', () => {

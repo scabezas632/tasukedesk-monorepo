@@ -1,4 +1,4 @@
-import { problemDetailsSchema, ticketActivityPageSchema, ticketParticipantsSchema } from '@tasuke/contracts';
+import { problemDetailsSchema, replyCancelledSchema, replyScheduledSchema, ticketActivityPageSchema, ticketParticipantsSchema } from '@tasuke/contracts';
 import type request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { fromBinary, toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
@@ -138,6 +138,46 @@ describe('the participants of a ticket through the app (ADR-0127)', () => {
 
       expect(w.problem(await change(ticketId, w.agent(w.ada), { add: [NEWCOMER] }).expect(422)).code).toBe('PARTICIPANT_LIMIT_REACHED');
       expect(ticketParticipantsSchema.parse((await participants(ticketId, w.agent(w.ada)).expect(200)).body).count).toBe(50);
+    });
+  });
+
+  // ADR-0141 §3, §8: the copy changes and the mark travel with a reply, are kept with it and come back with the undo; the copy of the ticket is not touched.
+  describe('the copy changes of a reply (ADR-0141 §3, §8)', () => {
+    const NEWCOMER = 'vendor.canary@supplier.example.org';
+    const replyWith = (ticketId: string, body: Record<string, unknown>): request.Test => w.as(w.http.post(`/v1/tickets/${ticketId}/replies`), w.agent(w.ada)).send({ body: 'Hola', ...body });
+
+    it('keeps them with the reply, gives them back with the undo, and never touches the copy of the ticket', async () => {
+      const ticketId = await openFor();
+      await converse(ticketId, [BOSS]);
+
+      const { id } = replyScheduledSchema.parse((await replyWith(ticketId, { cc: { add: [NEWCOMER], remove: [BOSS] }, includeConversation: true }).expect(201)).body);
+      const undone = replyCancelledSchema.parse((await w.as(w.http.post(`/v1/tickets/${ticketId}/replies/${id}/cancel`), w.agent(w.ada)).expect(200)).body);
+
+      expect(undone).toMatchObject({ id, body: 'Hola', cc: { add: [NEWCOMER], remove: [BOSS] }, includeConversation: true });
+      expect((await participants(ticketId, w.agent(w.ada)).expect(200)).body).toEqual({ count: 1, participants: [{ address: BOSS }] });
+      await w.dispatcher.drain();
+      expect(JSON.stringify(await w.connection.collection('outbox').find({}).toArray())).not.toContain(NEWCOMER);
+    });
+
+    it('answers the undo of a reply that asked nothing without them, as before', async () => {
+      const ticketId = await openFor();
+      await converse(ticketId, [BOSS]);
+      const { id } = replyScheduledSchema.parse((await replyWith(ticketId, {}).expect(201)).body);
+      const undone = (await w.as(w.http.post(`/v1/tickets/${ticketId}/replies/${id}/cancel`), w.agent(w.ada)).expect(200)).body as Record<string, unknown>;
+      expect(undone).not.toHaveProperty('cc');
+      expect(undone).not.toHaveProperty('includeConversation');
+    });
+
+    it('is 409 TICKET_HAS_NO_EMAIL_CONVERSATION on a ticket that is not an e-mail one, and 422 for the contact', async () => {
+      const web = await openFor();
+      expect(w.problem(await replyWith(web, { cc: { add: [NEWCOMER] } }).expect(409)).code).toBe('TICKET_HAS_NO_EMAIL_CONVERSATION');
+      expect(w.problem(await replyWith(web, { includeConversation: true }).expect(409)).code).toBe('TICKET_HAS_NO_EMAIL_CONVERSATION');
+      await replyWith(web, {}).expect(201); // a reply that asks for neither is as before
+
+      const email = await openFor();
+      await converse(email, [BOSS]);
+      expect(w.problem(await replyWith(email, { cc: { add: [SECRET_EMAIL] } }).expect(422)).code).toBe('PARTICIPANT_IS_CONTACT');
+      await replyWith(email, { cc: { add: ['nope'] } }).expect(422);
     });
   });
 });
