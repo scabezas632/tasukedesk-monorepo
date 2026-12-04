@@ -1,0 +1,12 @@
+# Breaking changes of /v1 accepted against the v0.21.0 release (ADR-0016).
+# Applied by the openapi-compatibility job of ci.yml only when the comparison base is the v0.21.0 tag.
+# oasdiff ignores an ERR finding when one line holds its method, its path and its full text.
+# Every line must be reviewed in the next release commit and listed in docs/17 under "Cambios que rompen".
+# Do not add lines to this file for a later base: a later break needs its own file for its own base tag.
+# ADR-0140: the bell and the account notices can hold the new notice kind `SUBSCRIPTION_TICKET` (a ticket of a followed
+# contact or company). Accepted by the product owner on 2026-12-04.
+GET /v1/me/account-notices added the new `SUBSCRIPTION_TICKET` enum value to the `items/items/kind` response property for the response status `200`
+GET /v1/me/notifications added the new `SUBSCRIPTION_TICKET` enum value to the `items/items/kind` response property for the response status `200`
+# ADR-0141: a ticket's history can hold the new entry `PARTICIPANTS_CHANGED` (an agent changed who is in copy).
+# Accepted by the product owner on 2026-12-04.
+GET /v1/tickets/{id}/activity added `subschema #36` to the `items/items/` response property `oneOf` list for the response status `200`

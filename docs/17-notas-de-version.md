@@ -12,6 +12,115 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.22.0 — 2026-12-04
+
+Publicada desde la etiqueta `v0.22.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
+esta sección.
+
+Los agentes pueden seguir contactos y empresas y recibir sus avisos por mensaje directo de Slack, la mesa de ayuda
+agrega y quita personas en copia de un ticket de correo y el encabezado del ticket muestra cuándo se creó. Una migración
+que solo crea una colección vacía, sin variables nuevas ni cambios en el chart; la actualización progresiva (`rolling`)
+sirve. Trae tres cambios que rompen en `/v1`, todos por valores nuevos en respuestas (ver «Cambios que rompen»).
+
+### Qué trae
+
+- **Seguir contactos y empresas** ([ADR-0140](adr/0140-suscripcion-a-contactos-y-empresas.md)). En la ficha de un
+  contacto o de una empresa, el botón «Seguir» avisa en la campana cuando:
+  - ese contacto abre un ticket, o se abre uno con esa empresa. Cuenta también un seguimiento, una división, un ticket
+    movido a otro producto y un ticket de triage cuando se clasifica en un producto;
+  - un ticket existente pasa a esa empresa, lo vincule una persona o el sistema por el dominio del correo.
+
+  Llega un aviso por ticket («Nuevo ticket de ACME» o «Ticket vinculado a ACME»), uno solo si se siguen el contacto y
+  su empresa, nunca a quien causó el cambio y solo de tickets que la persona ve. Cualquier agente con un rol en algún
+  producto, también un lector, sigue lo que puede leer, hasta 200 contactos y empresas. «Mis suscripciones», en el
+  perfil, los lista y permite dejar de seguirlos. Cuando un producto borrado se lleva contactos, sus suscripciones se
+  borran.
+- **Avisos por mensaje directo de Slack** (ADR-0140). La tabla «Notificaciones» del perfil suma la columna «Slack» para
+  cada tipo de aviso, apagada por defecto. Encendida, el aviso llega también por mensaje directo de Tasuke Desk con lo
+  mismo que muestra el App Home: el tipo de aviso, el número y el asunto del ticket, el contacto, la empresa, el producto
+  y el enlace «Abrir en el panel». Los avisos de SLA suman el reloj y su vencimiento, también los de una derivación.
+  Nunca lleva el texto de los mensajes, notas internas, valores de campos personalizados ni el correo o el teléfono del
+  cliente. Al tocar «Seguir», la casilla «Avisarme también por Slack» enciende la columna de «Tickets de lo que sigo».
+  La organización los activa en «Instalación › Slack» (ver «Actualizar desde 0.21.0»).
+- **Personas en copia en un ticket de correo**
+  ([ADR-0141](adr/0141-agregar-y-quitar-personas-en-copia.md)). La mesa de ayuda dueña del producto agrega direcciones
+  a la copia y quita cualquiera, la haya puesto el cliente o un agente:
+  - en el compositor, la línea «Cc» es editable. Los cambios viajan con la respuesta y se aplican cuando se entrega:
+    deshacer la respuesta dentro de su ventana los deshace;
+  - en la fila «En copia» del encabezado, el cambio es inmediato y no envía nada. Quitar pide confirmación;
+  - cuando la respuesta copia a alguien agregado que todavía no recibió nada del ticket, la casilla «Incluir la
+    conversación» (desmarcada) agrega debajo la conversación pública del ticket: a lo sumo los últimos 20 mensajes, sin
+    notas internas y con los adjuntos solo por nombre. La reciben todos los destinatarios;
+  - quien sale de la copia deja de recibir las respuestas y, si escribe, abre un ticket nuevo. La copia admite hasta 50
+    direcciones y nunca la del contacto ni un buzón de soporte de la organización;
+  - la actividad del ticket dice cuántas personas entraron y salieron de la copia, nunca quiénes.
+- **Fecha de creación del ticket.** El encabezado del detalle muestra «Creado el {fecha}» después del origen.
+
+### Cambios que rompen
+
+- **Avisos de lo que se sigue:** `GET /v1/me/notifications` y `GET /v1/me/account-notices` pueden devolver el tipo
+  nuevo `SUBSCRIPTION_TICKET` en `items[].kind`, con `subscription` (`target`, `targetId`, `reason` y `name`). Una
+  integración que valide `kind` contra la lista cerrada de 0.21.0 tiene que aceptarlo.
+- **Actividad del ticket:** `GET /v1/tickets/:id/activity` puede devolver la entrada nueva `PARTICIPANTS_CHANGED`
+  (`addedCount`, `removedCount`). Una integración que valide las entradas contra las de 0.21.0 tiene que aceptarla.
+
+Lo nuevo es aditivo:
+
+- `GET /v1/me/subscriptions`, y `PUT` y `DELETE` en `/v1/me/subscriptions/contacts/:id` y
+  `/v1/me/subscriptions/companies/:id`. Errores: 403 `SUBSCRIPTION_NOT_ALLOWED`, 404 `SUBSCRIPTION_TARGET_NOT_FOUND` y
+  422 `SUBSCRIPTION_LIMIT_REACHED`.
+- `GET /v1/me/slack-direct-messages` (`AVAILABLE`, `ORGANIZATION_OFF` o `NO_SLACK_USER`) y, para el administrador de la
+  organización, `GET` y `PUT /v1/installation/slack-direct-messages`. El canal `SLACK` en `PATCH /v1/me/preferences`.
+- `PATCH /v1/tickets/:id/participants` (`add`, `remove`), y `cc` e `includeConversation` en la respuesta al cliente.
+  Errores: 403 `PARTICIPANT_CHANGE_NOT_ALLOWED`, 409 `TICKET_HAS_NO_EMAIL_CONVERSATION` y 422
+  `INVALID_PARTICIPANT_ADDRESS`, `PARTICIPANT_IS_CONTACT`, `PARTICIPANT_IS_SUPPORT_MAILBOX` y
+  `PARTICIPANT_LIMIT_REACHED`. `awaitingFirstReply` en los participantes del ticket.
+- Los eventos `notifications.subscription-added`, `notifications.subscription-removed`, `notifications.agent-notified`,
+  `installation.slack-direct-messages-changed` y `ticketing.ticket-participants-changed`.
+
+### Actualizar desde 0.21.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin variables nuevas ni cambios en el
+chart. Respaldar antes.
+
+- **Una migración,** hacia adelante e idempotente, que solo crea una colección vacía y no toca datos existentes:
+  `2026-12-03-001-customer-subscriptions`, en cada base de organización, la colección `customer_subscriptions` con sus
+  índices. Con `MIGRATIONS_AUTO_RUN=true` (lo predeterminado) la API la aplica al arrancar; con `false`, correr
+  `migrate` primero.
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API). Una réplica de 0.21.0 no conoce las
+  suscripciones, la copia editable ni los mensajes directos: seguir contactos, editar la copia y activar los mensajes
+  directos recién cuando termine la actualización.
+- **Mensajes directos de Slack,** después de actualizar y solo si se quieren:
+  1. actualizar el manifiesto de la app de Slack, que trae la pestaña **Mensajes** encendida y de solo lectura, sin
+     alcances nuevos ([Gmail y Slack, «Activar los mensajes directos»](13-instalacion/07-gmail-y-slack.md));
+  2. marcar **Enviar avisos por mensaje directo** en **Organización › Instalación › Slack**.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.22.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). El widget no cambia en esta versión.
+- **Desde 0.20.0 o antes:** vale además lo de [«Actualizar desde 0.20.0»](#actualizar-desde-0200).
+- **Volver a 0.21.0:** por la migración, 0.21.0 se niega a arrancar (`MigrationDowngradeError`); lo indicado es
+  restaurar el respaldo. Con `MIGRATIONS_ALLOW_DOWNGRADE=true` arranca igual: no lee las suscripciones ni envía
+  mensajes directos, y los avisos «Tickets de lo que sigo» y las entradas de la copia ya guardados pueden verse sin su
+  texto.
+
+### Limitaciones conocidas (0.22.0)
+
+- Las suscripciones de un contacto o una empresa que ya no existen se borran solo después de borrar un producto, que
+  hoy es la única forma en que desaparecen contactos (las empresas no se borran).
+- Los mensajes directos llegan solo a usuarios del espacio de trabajo de la instalación (no por Slack Connect) y no se
+  editan después: un ticket que cambia no actualiza el mensaje ya enviado.
+- «Incluir la conversación» no reenvía los archivos adjuntos, solo sus nombres.
+- Siguen las [limitaciones de 0.21.0](#limitaciones-conocidas-0210).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.22.0` |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.22.0` |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.22.0` |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.22.0` |
+
 ## 0.21.0 — 2026-12-03
 
 Publicada desde la etiqueta `v0.21.0` (commit `0678b4f1`). Las referencias de las imágenes y del chart están en «Artefactos», al final de
