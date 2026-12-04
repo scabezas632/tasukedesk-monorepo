@@ -23,6 +23,8 @@ export interface TicketParticipantView {
   readonly address: string;
   readonly contactId?: string;
   readonly displayName?: string;
+  /** ADR-0141 §5: `true` for a participant an agent added that no delivered reply has gone to yet; ABSENT otherwise, never `false`. */
+  readonly awaitingFirstReply?: true;
 }
 
 /**
@@ -48,7 +50,7 @@ export interface GetTicketParticipantsDeps {
 /**
  * ADR-0127: the participants of a ticket's e-mail conversation, the people every reply goes in copy to (ADR-0048 §8), without the ticket's contact (the reply's
  * `To`). Agents only: whoever reads the ticket (the rule of `GetTicket`) reads the count; the members of its owner help desk team also read the addresses, in the
- * order they arrived, each named when it is a contact the product knows. Anybody else, and a ticket that does not exist, get "not found". A ticket that is not an
+ * order they arrived, each named when it is a contact the product knows and marked when an agent added it and no reply has gone to it yet (ADR-0141 §5). Anybody else, and a ticket that does not exist, get "not found". A ticket that is not an
  * e-mail one has nobody in copy. It writes nothing and never logs an address.
  */
 export class GetTicketParticipants {
@@ -62,13 +64,15 @@ export class GetTicketParticipants {
     if (reader.isNone() || reader.unwrap() === 'CONTACT') return Err(new TicketNotFoundError());
     const conversation = await this.deps.conversations.findByTicket(ticket.id);
     const addresses = conversation.isSome() ? conversation.unwrap().copyRecipients(ticket.toSnapshot().contact.email) : [];
+    const awaiting = new Set(conversation.isSome() ? conversation.unwrap().awaitingFirstReply : []);
     if (!this.deps.access.canReadParticipants(query.actor, ticket)) return Ok({ count: addresses.length });
     const contacts = await this.contactsOf(addresses, ticket);
     return Ok({
       count: addresses.length,
       participants: addresses.map((address) => {
         const contact = contacts.get(address);
-        return contact === undefined ? { address } : { address, contactId: contact.contactId, displayName: contact.displayName };
+        const named = contact === undefined ? { address } : { address, contactId: contact.contactId, displayName: contact.displayName };
+        return awaiting.has(address) ? { ...named, awaitingFirstReply: true as const } : named;
       }),
     });
   }

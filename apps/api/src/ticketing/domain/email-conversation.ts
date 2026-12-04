@@ -3,7 +3,8 @@ import type { Result } from '../../shared/kernel/result.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { ParticipantLimitReachedError } from './ticketing.errors.js';
 
-const normalizedAddress = (address: string): string => address.trim().toLowerCase();
+/** Addresses are compared normalized (trimmed, lower case), as contacts are (ADR-0032). */
+export const normalizedAddress = (address: string): string => address.trim().toLowerCase();
 
 /** At most this many addresses take part in the conversation of one ticket: an e-mail with more recipients keeps the first ones; an agent that would pass it is refused (ADR-0141 §6). */
 export const MAX_PARTICIPANTS = 50;

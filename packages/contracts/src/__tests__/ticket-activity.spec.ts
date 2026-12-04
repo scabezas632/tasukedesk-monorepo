@@ -61,6 +61,8 @@ const valid: Record<string, Record<string, unknown>> = {
   SLA_BREACHED: { clock: 'RESOLUTION', targetMinutes: null },
   REPLY_BOUNCED: { messageId: MESSAGE, reason: 'MAILBOX_FULL' },
   ATTACHMENTS_EXPIRED: { count: 3 },
+  // ADR-0141 §7: how many addresses an agent added to and removed from the copy, never which.
+  PARTICIPANTS_CHANGED: { addedCount: 2, removedCount: 1 },
   TICKET_RELATED: { relatedTicketId: TICKET },
   TICKET_UNRELATED: { relatedTicketId: TICKET },
   TICKET_IMPORTED: { importedFrom: 'ZENDESK', externalNumber: '12345' },

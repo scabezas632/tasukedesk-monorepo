@@ -103,6 +103,8 @@ export const ticketActivityEntrySchema = z
     fact('REPLY_BOUNCED', { messageId: id, reason: bounceCodeSchema }),
     /** ADR-0072 §9: the retention of `count` files of the ticket ran out and they were deleted by the system; never their names. */
     fact('ATTACHMENTS_EXPIRED', { count: z.number().int().min(1) }),
+    /** ADR-0141 §7: an agent added `addedCount` people to the copy of the ticket and removed `removedCount`; how many, never who (the history is read by people who do not see the addresses). */
+    fact('PARTICIPANTS_CHANGED', { addedCount: z.number().int().min(0).max(50), removedCount: z.number().int().min(0).max(50) }),
     /** ADR-0076 §1: the ticket was related with (or unrelated from) `relatedTicketId`; the fact is on both tickets, each naming the other. */
     fact('TICKET_RELATED', { relatedTicketId: id }),
     fact('TICKET_UNRELATED', { relatedTicketId: id }),
