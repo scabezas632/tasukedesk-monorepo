@@ -11,6 +11,8 @@ export type {
 export { healthStatusSchema, readinessStatusSchema } from './health.js';
 export { configurePersonalAccessTokensSettingRequestSchema, personalAccessTokensSettingSchema } from './installation.js';
 export type { ConfigurePersonalAccessTokensSettingRequest, PersonalAccessTokensSetting } from './installation.js';
+export { configureSlackDirectMessagesRequestSchema, slackDirectMessagesSettingSchema } from './installation.js';
+export type { ConfigureSlackDirectMessagesRequest, SlackDirectMessagesSetting } from './installation.js';
 export { attachmentRetentionPreviewQuerySchema, attachmentRetentionPreviewSchema, attachmentRetentionSchema, attachmentRetentionStartsFromSchema, configureAttachmentRetentionRequestSchema, configureGmailClientRequestSchema, configureIntegrationContentRequestSchema, enableJustInTimeRequestSchema, firstStepsSchema, gmailClientConfiguredSchema, gmailClientSchema, installationFindingSchema, installationSetupSchema, installationStatusSchema, integrationContentSchema, justInTimeEnabledSchema } from './installation.js';
 export type { AttachmentRetention, AttachmentRetentionPreview, AttachmentRetentionPreviewQuery, AttachmentRetentionStartsFrom, ConfigureAttachmentRetentionRequest, ConfigureGmailClientRequest, ConfigureIntegrationContentRequest, EnableJustInTimeRequest, FirstSteps, GmailClient, GmailClientConfigured, InstallationFinding, InstallationSetup, InstallationStatus, IntegrationContent, JustInTimeEnabled } from './installation.js';
 export { installationEventSchemas } from './installation-events.js';
@@ -545,8 +547,8 @@ export type {
 } from './linear.js';
 export { accountNoticeListSchema, accountNoticeSchema, agentNotificationListSchema, agentNotificationSchema, listMyNotificationsQuerySchema, notificationKindSchema, unreadNotificationCountSchema } from './notifications.js';
 export type { AccountNotice, AccountNoticeList, AgentNotification, AgentNotificationList, ListMyNotificationsQuery, UnreadNotificationCount } from './notifications.js';
-export { chooseSlackChannelRequestSchema, chosenSlackChannelSchema, connectSlackAppRequestSchema, setSlackSigningSecretRequestSchema, slackAppConnectedSchema, slackAppSchema, slackChannelListSchema, slackChannelSchema, slackWorkspaceSchema } from './slack.js';
-export type { ChooseSlackChannelRequest, ChosenSlackChannel, ConnectSlackAppRequest, SetSlackSigningSecretRequest, SlackApp, SlackAppConnected, SlackChannel, SlackChannelList, SlackWorkspace } from './slack.js';
+export { chooseSlackChannelRequestSchema, chosenSlackChannelSchema, connectSlackAppRequestSchema, setSlackSigningSecretRequestSchema, slackAppConnectedSchema, slackAppSchema, slackChannelListSchema, slackChannelSchema, slackDirectMessagesAvailabilitySchema, slackWorkspaceSchema } from './slack.js';
+export type { ChooseSlackChannelRequest, ChosenSlackChannel, ConnectSlackAppRequest, SetSlackSigningSecretRequest, SlackApp, SlackAppConnected, SlackChannel, SlackChannelList, SlackDirectMessagesAvailability, SlackWorkspace } from './slack.js';
 export {
   escalateTicketRequestSchema,
   escalationChangeSchema,

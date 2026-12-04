@@ -1,4 +1,6 @@
-import type { IntegrationContentSetting, IntegrationSettings, McpClientsSetting, McpContentDelegationSetting, PersonalAccessTokensSetting } from '../../src/installation/application/ports/integration-settings.js';
+import type {
+  IntegrationContentSetting, IntegrationSettings, McpClientsSetting, McpContentDelegationSetting, PersonalAccessTokensSetting, SlackDirectMessagesSetting,
+} from '../../src/installation/application/ports/integration-settings.js';
 import type { McpClientEntry } from '../../src/installation/application/mcp-client.js';
 
 /** `IntegrationSettings` of one organization in memory: each setting is its own value with its own instant and author, as the Mongo subdocuments are. */
@@ -7,6 +9,7 @@ export class InMemoryIntegrationSettings implements IntegrationSettings {
   clients: McpClientsSetting | undefined;
   delegation: McpContentDelegationSetting | undefined;
   personalAccessTokensSetting: PersonalAccessTokensSetting | undefined;
+  slackDirectMessagesSetting: SlackDirectMessagesSetting | undefined;
 
   contentInIntegrations(): Promise<IntegrationContentSetting | undefined> {
     return Promise.resolve(this.setting);
@@ -41,6 +44,15 @@ export class InMemoryIntegrationSettings implements IntegrationSettings {
 
   configurePersonalAccessTokens(enabled: boolean, at: Date, agentId: string): Promise<void> {
     this.personalAccessTokensSetting = { enabled, updatedAt: at, updatedBy: agentId };
+    return Promise.resolve();
+  }
+
+  slackDirectMessages(): Promise<SlackDirectMessagesSetting | undefined> {
+    return Promise.resolve(this.slackDirectMessagesSetting);
+  }
+
+  configureSlackDirectMessages(enabled: boolean, at: Date, agentId: string): Promise<void> {
+    this.slackDirectMessagesSetting = { enabled, updatedAt: at, updatedBy: agentId };
     return Promise.resolve();
   }
 }

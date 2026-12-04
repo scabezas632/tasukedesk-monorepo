@@ -27,9 +27,15 @@ describe('the Slack app manifest', () => {
     expect(listUnder(SLACK_APP_MANIFEST, 'bot_events')).toEqual(['message.channels', 'message.groups', 'app_home_opened']);
   });
 
-  /** ADR-0074 §7: the Home tab is the agent's personal inbox; the Messages tab stays off until an assistant has its own ADR. */
-  it('turns on the Home tab and leaves the Messages tab off', () => {
-    expect(SLACK_APP_MANIFEST).toMatch(/^ {2}app_home:\n {4}home_tab_enabled: true\n {4}messages_tab_enabled: false$/m);
+  /** ADR-0074 §7, ADR-0140 §5: the Home tab is the agent's personal inbox; the Messages tab is on and read-only, for the direct messages of the notices (no `message.im`, nobody writes to the app). */
+  it('turns on the Home tab and the read-only Messages tab', () => {
+    expect(SLACK_APP_MANIFEST).toMatch(/^ {2}app_home:\n {4}home_tab_enabled: true\n {4}messages_tab_enabled: true\n {4}messages_tab_read_only_enabled: true$/m);
+  });
+
+  it('adds no scope and no event for the Messages tab (im:write stays out: the message goes out with chat.postMessage to the user id)', () => {
+    expect(listUnder(SLACK_APP_MANIFEST, 'bot')).not.toContain('im:write');
+    expect(SLACK_APP_MANIFEST).not.toContain('message.im');
+    expect(listUnder(SLACK_APP_MANIFEST, 'bot_events')).toEqual(['message.channels', 'message.groups', 'app_home_opened']);
   });
 
   it('turns on Socket Mode and interactivity, without org-wide deploy or token rotation', () => {

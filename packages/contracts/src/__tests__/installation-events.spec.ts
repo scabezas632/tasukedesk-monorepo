@@ -5,7 +5,13 @@ import {
 
 describe('installationEventSchemas (outbox payload contracts, ADR-0021, ADR-0070 §5)', () => {
   it('declares exactly the events the installation context records', () => {
-    expect(Object.keys(installationEventSchemas)).toEqual(['installation.integration-content-configured', 'installation.attachment-retention-configured', 'installation.mcp-clients-configured', 'installation.mcp-content-delegation-configured', 'installation.personal-access-tokens-configured', 'installation.widget-appearance-configured']);
+    expect(Object.keys(installationEventSchemas)).toEqual(['installation.integration-content-configured', 'installation.attachment-retention-configured', 'installation.mcp-clients-configured', 'installation.mcp-content-delegation-configured', 'installation.personal-access-tokens-configured', 'installation.slack-direct-messages-changed', 'installation.widget-appearance-configured']);
+  });
+
+  it('records whether the organization turned Slack direct messages on, and nothing else (ADR-0140 §5)', () => {
+    const changed = installationEventSchemas['installation.slack-direct-messages-changed'];
+    expect([changed.safeParse({ enabled: true }).success, changed.safeParse({ enabled: false }).success]).toEqual([true, true]);
+    expect([changed.safeParse({}).success, changed.safeParse({ enabled: true, agentEmail: 'jane@example.test' }).success]).toEqual([false, false]);
   });
 
   it('accepts the new value of the setting', () => {

@@ -29,7 +29,13 @@ import { IntegrationSettingsModule } from '../installation/integration-settings.
 import { COMPANY_REPOSITORY, CONTACT_REPOSITORY } from '../contacts/contacts.tokens.js';
 import type { ContactRepository } from '../contacts/domain/contact.repository.js';
 import type { CompanyRepository } from '../contacts/domain/company.repository.js';
-import { TICKET_AGENT_DIRECTORY } from '../identity/identity.tokens.js';
+import { AGENT_NOTICE_PROFILES, TICKET_AGENT_DIRECTORY } from '../identity/identity.tokens.js';
+import type { AgentNoticeProfiles } from './application/ports/agent-notice-profiles.js';
+import { GetMySlackDirectMessages } from './application/slack-direct-message-availability.js';
+import { SlackDirectMessageUsers } from './application/slack-direct-message-users.js';
+import { SlackDirectMessagesSwitch } from '../installation/application/slack-direct-messages-setting.js';
+import { SlackDirectMessagesController } from './infrastructure/http/slack-direct-messages.controller.js';
+import { WebApiSlackUsersByEmail } from './infrastructure/web-api/slack-users-by-email.js';
 import { PRODUCT_REPOSITORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY } from '../products/products.tokens.js';
 import type { CustomFieldFormDirectory } from '../ticketing/application/ports/custom-field-form.directory.js';
 import type { ProductRepository } from '../products/domain/product.repository.js';
@@ -171,11 +177,23 @@ class SlackHandlerRegistration implements OnModuleInit {
  */
 @Module({
   imports: [MongoModule, EventingModule, SchedulingModule, SharedModule, SecretSealingModule, IdentityModule, AgentStoreModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, EscalationsModule, EscalationStoreModule, IntegrationSettingsModule, SlackAppModule, ConfigModule.forFeature(slackConfig), ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
-  controllers: [SlackAppController, SlackChannelsController, SlackTriageChannelController],
+  controllers: [SlackAppController, SlackChannelsController, SlackTriageChannelController, SlackDirectMessagesController],
   providers: [
     AgentAuthGuard,
     SingleModeGuard,
     { provide: SLACK_WEB_CLIENTS, useFactory: (config: ConfigType<typeof slackConfig>) => new SlackWebClients({ apiUrl: config.apiUrl, timeoutMs: config.timeoutMs }), inject: [slackConfig.KEY] },
+    // ADR-0140 §3: the Slack user of an agent's e-mail (their own workspace only), cached per organization, and whether the signed-in agent can receive direct messages.
+    {
+      provide: SlackDirectMessageUsers,
+      useFactory: (clients: SlackWebClients, app: InstallationSlackApp, clock: Clock) => new SlackDirectMessageUsers(new WebApiSlackUsersByEmail(clients, app), clock),
+      inject: [SLACK_WEB_CLIENTS, INSTALLATION_SLACK_APP, CLOCK],
+    },
+    {
+      provide: GetMySlackDirectMessages,
+      useFactory: (app: InstallationSlackApp, organizationSwitch: SlackDirectMessagesSwitch, profiles: AgentNoticeProfiles, users: SlackDirectMessageUsers) =>
+        new GetMySlackDirectMessages(connectedOf(app), organizationSwitch, profiles, users),
+      inject: [INSTALLATION_SLACK_APP, SlackDirectMessagesSwitch, AGENT_NOTICE_PROFILES, SlackDirectMessageUsers],
+    },
     { provide: SLACK_TOKEN_VERIFIER, useFactory: (clients: SlackWebClients): SlackTokenVerifier => new WebApiSlackTokenVerifier(clients), inject: [SLACK_WEB_CLIENTS] },
     {
       provide: GetSlackApp,
@@ -440,6 +458,6 @@ class SlackHandlerRegistration implements OnModuleInit {
     },
     SlackHandlerRegistration,
   ],
-  exports: [SlackAppModule, SlackUserDirectory, PostSlackThreadUpdate, SLACK_ENVELOPE_SINK],
+  exports: [SlackAppModule, SlackUserDirectory, SlackDirectMessageUsers, PostSlackThreadUpdate, SLACK_ENVELOPE_SINK],
 })
 export class SlackModule {}

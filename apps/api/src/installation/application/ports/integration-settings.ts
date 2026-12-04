@@ -28,11 +28,26 @@ export interface PersonalAccessTokensSetting {
   readonly updatedBy: string;
 }
 
+/** ADR-0140 §5: whether the organization turned on the direct messages of Slack («Mensajes directos»), as kept: the value, when and by whom it was last set. */
+export interface SlackDirectMessagesSetting {
+  readonly enabled: boolean;
+  readonly updatedAt: Date;
+  readonly updatedBy: string;
+}
+
+/** ADR-0140 §5: the part of the settings the «Mensajes directos» switch reads and writes. */
+export interface SlackDirectMessagesSettings {
+  /** `undefined` while the organization never set it, which reads as off. */
+  slackDirectMessages(): Promise<SlackDirectMessagesSetting | undefined>;
+  /** Replaces the flag and its own instant and author; never touches another setting of the document. */
+  configureSlackDirectMessages(enabled: boolean, at: Date, agentId: string): Promise<void>;
+}
+
 /**
  * Application port: the organization's integration settings (`integration_settings`, one document per organization, ADR-0070 §8). Ids, flags and instants only.
  * `undefined`: the organization never set it, which reads as off.
  */
-export interface IntegrationSettings {
+export interface IntegrationSettings extends SlackDirectMessagesSettings {
   contentInIntegrations(): Promise<IntegrationContentSetting | undefined>;
   configureContentInIntegrations(enabled: boolean, at: Date, agentId: string): Promise<void>;
   /** ADR-0103 §6: `undefined` while the organization never set it, which enables no client. */

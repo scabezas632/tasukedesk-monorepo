@@ -2,6 +2,8 @@ export const AGENT_MODEL = Symbol('AgentModel');
 export const AGENT_REPOSITORY = Symbol('AgentRepository');
 /** `AgentDirectory` of ticketing: the display name of an agent, for the signature of a reply (ADR-0048 §8). */
 export const TICKET_AGENT_DIRECTORY = Symbol('TicketAgentDirectory');
+/** The Slack port `AgentNoticeProfiles` (ADR-0140 §3): the e-mail, language and notification preferences of an active agent, for a direct message. */
+export const AGENT_NOTICE_PROFILES = Symbol('AgentNoticeProfiles');
 /** `MongoAgentReader`: the read side of the agents (list and detail for the tenant admins). */
 export const AGENT_READER = Symbol('AgentReader');
 export const AGENT_BY_IDENTITY_QUERY = Symbol('AgentByIdentityQuery');
