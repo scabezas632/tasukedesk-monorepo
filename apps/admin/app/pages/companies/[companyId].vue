@@ -6,6 +6,7 @@ import CompanySettings from '../../components/companies/CompanySettings.vue';
 import CompanyTagsPanel from '../../components/companies/CompanyTagsPanel.vue';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import ContactsTable from '../../components/contacts/ContactsTable.vue';
+import FollowButton from '../../components/subscriptions/FollowButton.vue';
 import InboxTable from '../../components/inbox/InboxTable.vue';
 import UiChip from '../../components/ui/UiChip.vue';
 import UiButton from '../../components/ui/UiButton.vue';
@@ -32,6 +33,7 @@ definePageMeta({ validate: (route) => typeof route.params.companyId === 'string'
  * read: no product filter is sent, the API scopes the list to the agent (product owner decision, 2026-10-15), and each row says its product, as on the page of a contact. «Contactos» lists the
  * contacts of the company, linked to their pages. «Políticas» says, read-only, the SLA policy the company has in each product of the viewer (ADR-0060 §6). A tab the viewer cannot use is not shown (`companyTabs`), and the selected one lives in the address
  * (`?tab=`), so a tab can be linked to. «Configuración» renames the company and edits its domains, for the platform admin (creating one stays on the list); the policies are changed on Producto › SLA, by the administrator of each product.
+ * ADR-0140 §1: «Seguir» / «Dejar de seguir» sits in the header, for an agent with a role in a product (`seesTickets`): the organization admin without one reads the registry and follows nothing.
  * The header counts nothing: the API has no total of the contacts of a company, and the open tickets would be one count per product and per status of each catalog.
  */
 const { t } = useI18n();
@@ -177,6 +179,13 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), company.refresh
       :code="screen.state === 'error' ? screen.code : undefined"
       @retry="retry"
     >
+      <FollowButton
+        v-if="seesTickets && shown"
+        :key="shown.id"
+        target="COMPANY"
+        :target-id="shown.id"
+        :name="shown.name"
+      />
       <section
         class="company__domains"
         :aria-label="t('config.companies.columns.domains')"

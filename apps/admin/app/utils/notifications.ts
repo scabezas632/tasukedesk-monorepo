@@ -125,6 +125,12 @@ export function alsoAlertsOnPanel(kind: string, notifications: Readonly<Record<s
   return notifications?.[kind]?.PANEL !== false;
 }
 
+/**
+ * ADR-0140 §3: whether a notice of this kind ALSO reaches the agent as a Slack direct message. Off by default for every kind and agent, the unsilenceable ones included (ADR-0102 §6.4 is
+ * the bell's): only an explicit `true` turns it on.
+ */
+export const alsoOnSlack = (kind: string, notifications: Readonly<Record<string, Readonly<Record<string, boolean>>>> | undefined): boolean => notifications?.[kind]?.SLACK === true;
+
 /** The unread notices that were not there on the last look; none on the first look (`known` is `null`), which is the page load and not news. */
 export const newUnread = (known: ReadonlySet<string> | null, items: readonly BellItem[]): BellItem[] => (known === null ? [] : items.filter((item) => !item.read && !known.has(item.id)));
 

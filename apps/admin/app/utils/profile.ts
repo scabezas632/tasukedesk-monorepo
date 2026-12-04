@@ -8,6 +8,7 @@ import { alsoAlertsOnPanel } from './notifications';
 
 /** ADR-0102 §6: the kinds of notice, in the order the page lists them (the help desk's daily ones first). A kind the API adds later starts on and shows once listed here. */
 export const PROFILE_NOTIFICATION_KINDS = [
+  'SUBSCRIPTION_TICKET',
   'TICKET_ASSIGNED',
   'SLA_BREACHED',
   'CUSTOMER_MESSAGE',

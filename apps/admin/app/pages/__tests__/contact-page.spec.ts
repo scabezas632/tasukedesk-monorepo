@@ -44,6 +44,7 @@ let agent: Ref<Agent>;
 let calls: Array<{ url: string; query?: Record<string, unknown> }>;
 let contactOutcome: Array<() => unknown>;
 let listOutcome: Array<() => unknown>;
+let followed: boolean;
 
 beforeEach(() => {
   route = reactive({ params: { contactId: CONTACT }, path: `/contacts/${CONTACT}`, query: {} });
@@ -51,9 +52,16 @@ beforeEach(() => {
   calls = [];
   contactOutcome = [];
   listOutcome = [];
-  const api = vi.fn((url: string, options?: { query?: Record<string, unknown> }) => {
+  followed = false;
+  const api = vi.fn((url: string, options?: { query?: Record<string, unknown>; method?: string }) => {
     calls.push({ url, ...(options?.query === undefined ? {} : { query: options.query }) });
     if (url.endsWith('/directory')) return Promise.resolve(DIRECTORY);
+    if (url === '/api/me/subscriptions') return Promise.resolve({ items: followed ? [{ target: 'CONTACT', targetId: CONTACT, name: 'Jane Customer', companyName: 'Acme', createdAt: '2026-12-03T10:00:00.000Z' }] : [] });
+    if (url === `/api/me/subscriptions/contacts/${CONTACT}`) {
+      followed = options?.method === 'PUT';
+      return Promise.resolve(undefined);
+    }
+    if (url === '/api/me/slack-direct-messages') return Promise.resolve({ status: 'ORGANIZATION_OFF' });
     const queue = url === '/api/tickets' ? listOutcome : contactOutcome;
     const next = queue.shift();
     return Promise.resolve().then(() => (next === undefined ? (url === '/api/tickets' ? { items: [], nextCursor: null } : jane) : next()));
@@ -241,6 +249,50 @@ describe('the page of a contact', () => {
     const wrapper = mountPage({ withQuery: true });
     await flushPromises();
     expect(wrapper.get('tbody a').attributes('href')).toBe(`/inbox/tk1?customer=${CONTACT}`);
+    wrapper.unmount();
+  });
+});
+
+// ADR-0140 §1, S8: «Seguir» in the header of the page, for an agent with a role in a product.
+describe('the follow button of the page of a contact', () => {
+  it('offers «Seguir» in the header of the page, as its action', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.get('[data-part="follow-button"]').text()).toBe('Seguir');
+    expect(wrapper.get('[data-part="follow-button"]').classes()).toContain('btn--action');
+    wrapper.unmount();
+  });
+
+  it('follows the contact and says it in the words of a person, with no Slack box when the organization has no direct messages', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    await wrapper.get('[data-part="follow-button"]').trigger('click');
+    await flushPromises();
+    expect(calls.map((call) => call.url)).toContain(`/api/me/subscriptions/contacts/${CONTACT}`);
+    expect(wrapper.get('[data-part="follow-button"]').text()).toBe('Dejar de seguir');
+    expect(document.body.textContent).toContain('Ahora sigues a Jane Customer');
+    expect(document.body.textContent).toContain('Te avisaremos en la campana cuando esta persona abra un ticket.');
+    expect(document.body.querySelector('[data-part="follow-slack"]')).toBeNull();
+    wrapper.unmount();
+  });
+
+  it('shows «Dejar de seguir» and unfollows when the contact is already followed', async () => {
+    followed = true;
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.get('[data-part="follow-button"]').text()).toBe('Dejar de seguir');
+    await wrapper.get('[data-part="follow-button"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-part="follow-button"]').text()).toBe('Seguir');
+    wrapper.unmount();
+  });
+
+  it('shows no button, and reads no subscription, to an agent with no role in any product', async () => {
+    agent.value = { platformAdmin: false, memberships: [] };
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.find('[data-part="follow-button"]').exists()).toBe(false);
+    expect(calls.map((call) => call.url)).not.toContain('/api/me/subscriptions');
     wrapper.unmount();
   });
 });

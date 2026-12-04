@@ -53,8 +53,9 @@ export function profileStore(deps: { readonly api: Api; readonly initial: AgentP
     /** One preference, saved at once; `said` is the status line («Tema: Oscuro»). */
     savePreference: <K extends PreferenceKey>(card: ProfileCard, key: K, value: AgentPreferences[K], said: string): Promise<void> =>
       patch(key, card, { [key]: value }, said),
-    /** ADR-0102 §6.3: whether one kind ALSO sounds and pops up on PANEL. */
-    saveNotification: (kind: string, alerts: boolean, said: string): Promise<void> => patch(`notifications.${kind}`, 'notifications', { notifications: { [kind]: { PANEL: alerts } } }, said),
+    /** ADR-0102 §6.3: whether one kind ALSO sounds and pops up on PANEL; ADR-0140 §3: or, with `channel` `SLACK`, whether it also reaches the agent as a Slack direct message. */
+    saveNotification: (kind: string, on: boolean, said: string, channel: 'PANEL' | 'SLACK' = 'PANEL'): Promise<void> =>
+      patch(`notifications.${kind}`, 'notifications', { notifications: { [kind]: { [channel]: on } } }, said),
     /** Sends a refused change again. */
     retry: (field: string): Promise<void> => retries.get(field)?.() ?? Promise.resolve(),
     /** Says what was saved on a card's status line (an avatar or an identity change). */

@@ -6,6 +6,7 @@ import type { Component, Ref } from 'vue';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import IntegrationContentPanel from '../../components/installation/IntegrationContentPanel.vue';
 import SlackAppPanel from '../../components/installation/SlackAppPanel.vue';
+import SlackDirectMessagesPanel from '../../components/installation/SlackDirectMessagesPanel.vue';
 import { toasts } from '../../utils/toasts';
 import GmailPage from '../platform/installation/gmail.vue';
 import InstallationPage from '../platform/installation/index.vue';
@@ -30,6 +31,8 @@ let triageFails: boolean;
 let slackFails: boolean;
 const SLACK = { workspace: { teamId: 'T1', teamName: 'Acme', botUserId: 'U1' }, connectedAt: '2026-10-13T12:00:00.000Z', sealingAvailable: true, signingSecretSaved: false, manifest: 'display_information:' };
 let signingSecretFails: string | undefined;
+let directMessagesFails: boolean;
+let directMessagesOn: boolean;
 
 beforeEach(() => {
   gmailFails = false;
@@ -37,6 +40,8 @@ beforeEach(() => {
   triageFails = false;
   slackFails = false;
   signingSecretFails = undefined;
+  directMessagesFails = false;
+  directMessagesOn = false;
   toasts.value = [];
   api = vi.fn((url: string, options?: { method?: string }) => {
     if (url === '/api/installation/slack' && options?.method === 'DELETE') return Promise.resolve(undefined);
@@ -49,6 +54,13 @@ beforeEach(() => {
     if (url === '/api/installation/slack/triage-channel') return triageFails ? Promise.reject(Object.assign(new Error('bad gateway'), { data: { code: 'SLACK_UNAVAILABLE' } })) : Promise.resolve({ channel: null });
     if (url === '/api/installation/integration-content' && options?.method === 'PUT') return Promise.resolve({ contentInIntegrations: true, updatedAt: '2026-10-20T10:00:00.000Z' });
     if (url === '/api/installation/integration-content') return Promise.resolve({ contentInIntegrations: false, updatedAt: null });
+    if (url === '/api/installation/slack/direct-messages' && options?.method === 'PUT') {
+      directMessagesOn = true;
+      return Promise.resolve({ enabled: true, updatedAt: '2026-12-03T10:00:00.000Z' });
+    }
+    if (url === '/api/installation/slack/direct-messages') {
+      return directMessagesFails ? Promise.reject(Object.assign(new Error('bad gateway'), { data: { code: 'API_UNREACHABLE' } })) : Promise.resolve(directMessagesOn ? { enabled: true, updatedAt: '2026-12-03T10:00:00.000Z' } : { enabled: false, updatedAt: null });
+    }
     if (url === '/api/installation/status') return Promise.resolve(STATUS);
     if (url === '/api/installation/gmail-client') {
       return gmailFails ? Promise.reject(Object.assign(new Error('bad gateway'), { data: { code: 'API_UNREACHABLE' } })) : Promise.resolve({ source: 'NONE', clientId: null, redirectUri: null, editable: true, connectedMailboxes: 0 });
@@ -250,6 +262,37 @@ describe('the Slack page of the installation', () => {
 
     expect(api).toHaveBeenCalledWith('/api/installation/integration-content', { method: 'PUT', body: { contentInIntegrations: true } });
     expect(toasts.value.at(-1)?.message).toBe('Los hilos de Slack mostrarán el contenido de los mensajes.');
+    wrapper.unmount();
+  });
+
+  // ADR-0140 §5: «Mensajes directos», the organization's switch for Slack direct messages, next to the message content setting.
+  it('shows the direct messages setting next to the message content one, off, and saves a change, saying so', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    const section = wrapper.get('[data-part="slack"]');
+    expect(section.find('[data-part="integration-content"]').exists()).toBe(true);
+    expect(section.get('[data-part="slack-direct-messages"] h3').text()).toBe('Mensajes directos');
+    expect((section.get('[data-part="slack-direct-messages"] input').element as HTMLInputElement).checked).toBe(false);
+
+    (wrapper.findComponent(SlackDirectMessagesPanel).vm as unknown as { $emit: (event: string, value: boolean) => void }).$emit('change', true);
+    await flushPromises();
+
+    expect(api).toHaveBeenCalledWith('/api/installation/slack/direct-messages', { method: 'PUT', body: { enabled: true } });
+    expect(toasts.value.at(-1)?.message).toBe('Tasuke Desk enviará avisos por mensaje directo de Slack a quien lo pida.');
+    expect((wrapper.get('[data-part="slack-direct-messages"] input').element as HTMLInputElement).checked).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('says the direct messages setting could not be read, apart from the rest, with a retry', async () => {
+    directMessagesFails = true;
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.get('[data-part="slack-direct-messages-error"]').text()).toContain('No pudimos leer la configuración de los mensajes directos.');
+    expect(wrapper.find('[data-part="integration-content"]').exists()).toBe(true);
+    directMessagesFails = false;
+    await wrapper.get('[data-part="slack-direct-messages-error"] button').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="slack-direct-messages"]').exists()).toBe(true);
     wrapper.unmount();
   });
 });

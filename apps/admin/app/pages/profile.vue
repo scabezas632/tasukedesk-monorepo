@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue';
-import type { AgentPreferences, AgentProfile, MyPersonalAccessTokenList, OwnMcpGrant, OwnMcpGrants, PersonalAccessToken } from '@tasuke/sdk';
+import type { AgentPreferences, AgentProfile, MyPersonalAccessTokenList, MySubscription, OwnMcpGrant, OwnMcpGrants, PersonalAccessToken } from '@tasuke/sdk';
 import ConfigPage from '../components/config/ConfigPage.vue';
 import AvatarCropDialog from '../components/profile/AvatarCropDialog.vue';
 import ProfileAccessCard from '../components/profile/ProfileAccessCard.vue';
@@ -9,6 +9,7 @@ import ProfileIdentityCard from '../components/profile/ProfileIdentityCard.vue';
 import ProfileNotificationsCard from '../components/profile/ProfileNotificationsCard.vue';
 import ProfilePersonalAccessTokensCard from '../components/profile/ProfilePersonalAccessTokensCard.vue';
 import ProfilePreferencesCard from '../components/profile/ProfilePreferencesCard.vue';
+import ProfileSubscriptionsCard from '../components/profile/ProfileSubscriptionsCard.vue';
 import { mcpClientDisplayName } from '../utils/ai-assistants';
 import { VIEWS } from '../utils/navigation';
 import { problemCode } from '../utils/problem';
@@ -16,13 +17,15 @@ import { createPersonalAccessToken } from '../utils/personal-access-tokens';
 import type { NewPersonalAccessToken } from '../utils/personal-access-tokens';
 import { identityRows, linkableProviders, linkOutcome, providerPicture } from '../utils/profile';
 import { useAgentPreferences } from '../composables/useAgentPreferences';
+import { useSlackDirectMessages } from '../composables/useSlackDirectMessages';
+import { useSubscriptions } from '../composables/useSubscriptions';
 import { profileStore } from '../utils/profile-store';
 import type { ProfileStore } from '../utils/profile-store';
 
 /**
- * ADR-0102 §1: «Mi perfil», the agent's own page, opened from their name at the foot of the rail. Six cards, each saving at once: identity (image, name, e-mail), access
+ * ADR-0102 §1: «Mi perfil», the agent's own page, opened from their name at the foot of the rail. Seven cards, each saving at once: identity (image, name, e-mail), access
  * (linked accounts), «IAs conectadas» (the AI clients the agent authorized, ADR-0103 §7), «Tokens de acceso personal» (the agent's credentials for the REST API, ADR-0131 §4),
- * preferences and notifications. Only the agent edits it, and the API decides every change (golden rule 9); roles and teams stay with the administrators.
+ * preferences, «Mis suscripciones» (the contacts and companies the agent follows, ADR-0140 §1) and notifications (with a Slack column, ADR-0140 §3). Only the agent edits it, and the API decides every change (golden rule 9); roles and teams stay with the administrators.
  */
 const { t, te } = useI18n();
 const api = useApi();
@@ -38,6 +41,12 @@ const grants = useFetch<OwnMcpGrants>('/api/me/mcp-grants', { key: 'profile-mcp-
 /** ADR-0131 §4: the agent's own personal access tokens and whether the organization lets them create more; read apart from the profile, so a failure here leaves the other cards working. */
 const tokens = useFetch<MyPersonalAccessTokenList>('/api/me/personal-access-tokens', { key: 'profile-personal-access-tokens', $fetch: api, query: { limit: 100 } });
 const tokensStatus = ref<string | undefined>();
+/** ADR-0140 §1: what the agent follows, and §3, §5: whether Slack direct messages can reach them; each read apart, so a failure here leaves the other cards working. */
+const subscriptions = useSubscriptions();
+const subscriptionsStatus = ref<string | undefined>();
+const slackDirectMessages = useSlackDirectMessages();
+void subscriptions.load();
+void slackDirectMessages.load();
 const { writes } = useAgentPreferences();
 const store = shallowRef<ProfileStore | undefined>();
 /** The page's preferences are the panel's (the rail's language and theme write the same ones, ADR-0102 §1.1), so the store waits for both reads. */
@@ -154,6 +163,18 @@ async function revokeToken(token: PersonalAccessToken): Promise<{ ok: true } | {
   return { ok: true };
 }
 
+/** Unfollows at once; one that was never followed settles it too (the API changes nothing). Any refusal stays on the card, to try again. */
+async function unfollow(item: MySubscription): Promise<{ ok: true } | { ok: false; code: string }> {
+  try {
+    await subscriptions.unfollow(item.target, item.targetId);
+  } catch (error) {
+    return { ok: false, code: problemCode(error) };
+  }
+  subscriptionsStatus.value = item.name === null ? t('profile.subscriptions.removedUnreadable') : t('profile.subscriptions.removed', { name: item.name });
+  await subscriptions.load();
+  return { ok: true };
+}
+
 const savePreference = (key: Exclude<keyof AgentPreferences, 'notifications'>, value: AgentPreferences[typeof key], said: string): void => {
   void store.value?.savePreference('preferences', key, value, said);
 };
@@ -220,12 +241,23 @@ const code = computed(() => (read.error.value ? problemCode(read.error.value) : 
         @save="savePreference"
         @retry="retry"
       />
+      <ProfileSubscriptionsCard
+        :items="subscriptions.status.value === 'ready' ? subscriptions.items.value : undefined"
+        :failed="subscriptions.status.value === 'error'"
+        :status="subscriptionsStatus"
+        :remove="unfollow"
+        @retry="subscriptions.load()"
+      />
       <ProfileNotificationsCard
         :notifications="profile.preferences.notifications"
         :errors="store.errors.value"
         :status="store.status.value.notifications"
+        :slack-status="slackDirectMessages.status.value"
+        :slack-failed="slackDirectMessages.failed.value"
         @save="(kind, alerts, said) => void store?.saveNotification(kind, alerts, said)"
+        @save-slack="(kind, on, said) => void store?.saveNotification(kind, on, said, 'SLACK')"
         @retry="retry"
+        @retry-slack="slackDirectMessages.load()"
       />
       <AvatarCropDialog
         :open="cropping"
