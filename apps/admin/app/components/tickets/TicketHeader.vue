@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, useTemplateRef } from 'vue';
+import { formatDateTime } from '../../utils/format';
 import { slaBadge } from '../../utils/sla-badge';
 import { productZoneTime } from '../../utils/sla-zone';
 import type { AgentTicketView, TicketParticipants } from '@tasuke/sdk';
@@ -20,7 +21,7 @@ import { SOURCE_ICONS } from '../../utils/ticket-source';
 
 /**
  * The top of an open ticket: the number in rounded heavy with the priority tape, the big hanko of the current status at the top right, the subject (or the start of the first message when there is none)
- * and who it is about. The SLA badge (ADR-0058 §4) sits on the line of the number, a target met included. The facts of the ticket (topic, team, priority, assignee, status) are given to it
+ * and who it is about. The line of the number also says where the ticket came from and when it was created, in the agent's zone. The SLA badge (ADR-0058 §4) sits on that line, a target met included. The facts of the ticket (topic, team, priority, assignee, status) are given to it
  * in its default slot (`TicketFields`), under the customer, so each is shown once and changed in place.
  * The subject can be rewritten by the owner team (`canEdit`); it is internal, the customer never sees it.
  * `participants` (ADR-0127 §1, §3): who every reply goes in copy to, as the API answered it; the «En copia» row shows them under «Contacto» (the addresses only when the API sent them, which
@@ -70,6 +71,8 @@ const imported = computed(() => {
   const { importedFrom, externalNumber } = props.ticket;
   return importedFrom === undefined || externalNumber === undefined ? undefined : t('tickets.imported.label', { system: t(`tickets.imported.system.${importedFrom}`), number: externalNumber });
 });
+/** When the ticket was created, in the agent's zone, after where it came from: «Creado el 8 oct 2026, 10:00». */
+const created = computed(() => t('tickets.detail.created', { date: formatDateTime(props.ticket.createdAt, locale.value) }));
 
 async function edit(): Promise<void> {
   draft.value = props.ticket.subject ?? '';
@@ -131,6 +134,11 @@ defineExpose({ settle });
           :name="SOURCE_ICONS[ticket.source]"
           :size="14"
         />{{ t(`tickets.source.${ticket.source}`) }}</span>
+        <time
+          class="head__created"
+          data-part="created"
+          :datetime="ticket.createdAt"
+        >{{ created }}</time>
         <PriorityTape
           class="head__tape"
           :priority="ticket.priority"
@@ -420,6 +428,13 @@ defineExpose({ settle });
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+/* As quiet as the source before it, and one unit: when the line wraps, the date moves whole to the next row. */
+.head__created {
   color: var(--color-ink-muted);
   font-size: var(--text-sm);
   white-space: nowrap;

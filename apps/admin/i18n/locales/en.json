@@ -497,6 +497,7 @@
       "saveSubject": "Save subject",
       "subjectHint": "Only the team sees it. Left empty, the start of the first message is shown.",
       "customerSubject": "Customer's subject",
+      "created": "Created on {date}",
       "contact": "Contact",
       "openContactOf": "Open the page of {name}",
       "openCompanyOf": "Open the company {name}",

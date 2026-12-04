@@ -119,6 +119,25 @@ describe('the header of a ticket', () => {
     expect(imported.get('[data-part="imported"]').text()).toBe('Zendesk #12345');
   });
 
+  // When the ticket was created, in the agent's zone, right after where it came from: the identity of the ticket in one line.
+  describe('the moment the ticket was created', () => {
+    afterEach(() => setDisplayTimeZone(null));
+
+    it('says the date and minute after the source, in the agent’s time zone', () => {
+      setDisplayTimeZone('Europe/Madrid');
+      const wrapper = header({ createdAt: '2026-10-08T08:00:00.000Z' });
+      const created = wrapper.get('.head__line [data-part="created"]');
+      expect(created.text()).toBe('Creado el 8 oct 2026, 10:00');
+      expect(wrapper.get('[data-part="source"]').element.nextElementSibling).toBe(created.element);
+    });
+
+    it('carries the exact instant for the browser and assistive technology', () => {
+      const created = header({ createdAt: '2026-10-08T08:00:00.000Z' }).get('[data-part="created"]');
+      expect(created.element.tagName).toBe('TIME');
+      expect(created.attributes('datetime')).toBe('2026-10-08T08:00:00.000Z');
+    });
+  });
+
   // ADR-0078 §5: an imported ticket shows the number it had in Zendesk beside its own; any other ticket shows nothing of it.
   it('shows the Zendesk number of an imported ticket beside its own number', () => {
     expect(header({ source: 'EMAIL', importedFrom: 'ZENDESK', externalNumber: '12345' }).get('[data-part="imported"]').text()).toBe('Zendesk #12345');
