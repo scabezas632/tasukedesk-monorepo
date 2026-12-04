@@ -871,6 +871,14 @@
             ],
             "nullable": true
           },
+          "subscription": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubscriptionNotice"
+              }
+            ],
+            "nullable": true
+          },
           "ticketId": {
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -9791,7 +9799,8 @@
           "INTERNAL_REQUEST_REPLIED",
           "AGENT_RENAMED",
           "AGENT_AVATAR_REMOVED",
-          "CUSTOMER_FIELDS_CHANGED"
+          "CUSTOMER_FIELDS_CHANGED",
+          "SUBSCRIPTION_TICKET"
         ],
         "type": "string"
       },
@@ -14188,6 +14197,40 @@
           "shape"
         ],
         "type": "object"
+      },
+      "SubscriptionNotice": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/SubscriptionNoticeReason"
+          },
+          "target": {
+            "$ref": "#/components/schemas/SubscriptionTarget"
+          },
+          "targetId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "targetId",
+          "reason",
+          "name"
+        ],
+        "type": "object"
+      },
+      "SubscriptionNoticeReason": {
+        "enum": [
+          "OPENED",
+          "LINKED"
+        ],
+        "type": "string"
       },
       "SubscriptionTarget": {
         "enum": [

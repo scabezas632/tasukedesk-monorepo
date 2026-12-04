@@ -70,6 +70,7 @@ export const NotificationKind = {
   AGENT_RENAMED: 'AGENT_RENAMED',
   AGENT_AVATAR_REMOVED: 'AGENT_AVATAR_REMOVED',
   CUSTOMER_FIELDS_CHANGED: 'CUSTOMER_FIELDS_CHANGED',
+  SUBSCRIPTION_TICKET: 'SUBSCRIPTION_TICKET',
 } as const;
 
 export interface AccountNotice {
@@ -635,6 +636,31 @@ export const NotificationSlaClock = {
   RESOLVE: 'RESOLVE',
 } as const;
 
+export type SubscriptionNoticeReason = typeof SubscriptionNoticeReason[keyof typeof SubscriptionNoticeReason];
+
+
+export const SubscriptionNoticeReason = {
+  OPENED: 'OPENED',
+  LINKED: 'LINKED',
+} as const;
+
+export type SubscriptionTarget = typeof SubscriptionTarget[keyof typeof SubscriptionTarget];
+
+
+export const SubscriptionTarget = {
+  CONTACT: 'CONTACT',
+  COMPANY: 'COMPANY',
+} as const;
+
+export interface SubscriptionNotice {
+  /** @nullable */
+  name: string | null;
+  reason: SubscriptionNoticeReason;
+  target: SubscriptionTarget;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  targetId: string;
+}
+
 export interface AgentNotification {
   /** @nullable */
   automation?: AgentNotificationAutomation;
@@ -659,6 +685,7 @@ export interface AgentNotification {
   satisfactionRating?: number | null;
   satisfactionScale?: SatisfactionScale | null;
   slaClock?: NotificationSlaClock | null;
+  subscription?: SubscriptionNotice | null;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   ticketId: string;
   /** @minLength 1 */
@@ -5081,14 +5108,6 @@ export interface MyPersonalAccessTokenList {
   /** @nullable */
   nextCursor: string | null;
 }
-
-export type SubscriptionTarget = typeof SubscriptionTarget[keyof typeof SubscriptionTarget];
-
-
-export const SubscriptionTarget = {
-  CONTACT: 'CONTACT',
-  COMPANY: 'COMPANY',
-} as const;
 
 export interface MySubscription {
   /** @nullable */
