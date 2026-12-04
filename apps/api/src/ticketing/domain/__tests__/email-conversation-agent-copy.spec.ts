@@ -40,15 +40,17 @@ describe('EmailConversation.changeByAgent (ADR-0141 §1, §6)', () => {
     expect(c.awaitingFirstReply).toEqual([]);
   });
 
+  it('is a no-op for an address the same change adds and removes: it keeps its place and nothing is counted', () => {
+    const c = conversation(['boss@acme.example.com', 'it@acme.example.com']);
+    const outcome = c.changeByAgent({ add: ['Boss@acme.example.com', 'vendor@supplier.example.com'], remove: ['boss@acme.example.com', 'VENDOR@supplier.example.com'] });
+    expect(outcome.unwrap()).toEqual({ added: [], removed: [] });
+    expect(c.participants).toEqual(['boss@acme.example.com', 'it@acme.example.com']);
+    expect(c.awaitingFirstReply).toEqual([]);
+  });
+
   it('is a no-op to remove an address that is not there', () => {
     const c = conversation();
     expect(c.changeByAgent({ add: [], remove: ['nobody@acme.example.com'] }).unwrap()).toEqual({ added: [], removed: [] });
-    expect(c.participants).toEqual(['boss@acme.example.com']);
-  });
-
-  it('applies the removals first, so an address in both lists stays', () => {
-    const c = conversation();
-    expect(c.changeByAgent({ add: ['boss@acme.example.com'], remove: ['boss@acme.example.com'] }).unwrap()).toEqual({ added: ['boss@acme.example.com'], removed: ['boss@acme.example.com'] });
     expect(c.participants).toEqual(['boss@acme.example.com']);
   });
 

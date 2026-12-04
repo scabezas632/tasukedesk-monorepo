@@ -1,4 +1,4 @@
-import { MAX_PARTICIPANTS } from '../domain/email-conversation.js';
+import { MAX_PARTICIPANTS, netCopyChange } from '../domain/email-conversation.js';
 
 const normalized = (address: string): string => address.trim().toLowerCase();
 
@@ -9,11 +9,12 @@ const normalized = (address: string): string => address.trim().toLowerCase();
  */
 export function copyOfReply(current: readonly string[], change: { readonly add: readonly string[]; readonly remove: readonly string[] }, contactAddress: string): string[] {
   const contact = normalized(contactAddress);
-  const removed = new Set(change.remove.map(normalized));
+  const net = netCopyChange(change); // an address the reply both adds and removes stays as it was
+  const removed = new Set(net.remove);
   const copy = current.map(normalized).filter((address) => address !== contact && !removed.has(address));
   const seen = new Set(copy);
-  for (const address of change.add.map(normalized)) {
-    if (address !== '' && address !== contact && !seen.has(address)) {
+  for (const address of net.add) {
+    if (address !== contact && !seen.has(address)) {
       seen.add(address);
       copy.push(address);
     }

@@ -6,6 +6,17 @@ import { ParticipantLimitReachedError } from './ticketing.errors.js';
 /** Addresses are compared normalized (trimmed, lower case), as contacts are (ADR-0032). */
 export const normalizedAddress = (address: string): string => address.trim().toLowerCase();
 
+/**
+ * ADR-0141 §3, §6: a change of the copy as it applies, its addresses normalized and without the ones it both adds and removes: those cancel out, and the copy stays as it
+ * was for them (no phantom change in the activity, nothing new awaiting its first reply). Shared by the change an agent makes and the copy a reply leaves with.
+ */
+export function netCopyChange(change: { readonly add: readonly string[]; readonly remove: readonly string[] }): { readonly add: string[]; readonly remove: string[] } {
+  const add = change.add.map(normalizedAddress).filter((address) => address !== '');
+  const remove = change.remove.map(normalizedAddress).filter((address) => address !== '');
+  const both = new Set(add.filter((address) => remove.includes(address)));
+  return { add: add.filter((address) => !both.has(address)), remove: remove.filter((address) => !both.has(address)) };
+}
+
 /** At most this many addresses take part in the conversation of one ticket: an e-mail with more recipients keeps the first ones; an agent that would pass it is refused (ADR-0141 §6). */
 export const MAX_PARTICIPANTS = 50;
 
@@ -125,17 +136,18 @@ export class EmailConversation {
 
   /**
    * ADR-0141 §1, §6: an agent adds addresses to the copy and removes any of them, the customer's or an agent's. Addresses are normalized; the removals apply first,
-   * adding one that is there and removing one that is not change nothing. What an agent adds awaits its first reply (§5); what it removes stops awaiting. A change that
+   * adding one that is there, removing one that is not and both for the same address change nothing (`netCopyChange`). What an agent adds awaits its first reply (§5); what it removes stops awaiting. A change that
    * would leave more than `MAX_PARTICIPANTS` is refused whole (`ParticipantLimitReachedError`) and changes nothing: unlike a customer's e-mail (`join`), it never cuts
    * in silence. The ticket's contact and the support mailboxes are the caller's to refuse: they are not this aggregate's to know. `added` and `removed` are the addresses
    * that really changed, which the activity counts.
    */
   changeByAgent(change: { readonly add: readonly string[]; readonly remove: readonly string[] }): Result<{ readonly added: string[]; readonly removed: string[] }, ParticipantLimitReachedError> {
-    const toRemove = new Set(change.remove.map(normalizedAddress).filter((address) => address !== ''));
+    const net = netCopyChange(change);
+    const toRemove = new Set(net.remove);
     const removed = this.state.participants.filter((address) => toRemove.has(address));
     const kept = this.state.participants.filter((address) => !toRemove.has(address));
     const known = new Set(kept);
-    const added = change.add.map(normalizedAddress).filter((address) => address !== '' && !known.has(address) && known.add(address) !== undefined);
+    const added = net.add.filter((address) => !known.has(address) && known.add(address) !== undefined);
     if (kept.length + added.length > MAX_PARTICIPANTS) return Err(new ParticipantLimitReachedError(MAX_PARTICIPANTS));
     const awaiting = [...this.state.awaitingFirstReply.filter((address) => !toRemove.has(address)), ...added];
     this.state = { ...this.state, participants: [...kept, ...added], awaitingFirstReply: awaiting };
