@@ -11,4 +11,9 @@ export interface CustomerSubscriptionRepository {
   listOf(agentId: string): Promise<readonly CustomerSubscription[]>;
   /** Everyone who follows at least one of the targets, once for each target they follow; none for an empty set. Indexed by target. */
   subscribersOf(targets: readonly SubscriptionTargetRef[]): Promise<readonly Subscriber[]>;
+  /**
+   * The followed targets in a stable order (contacts and companies by kind, then by id), each one once however many agents follow it, strictly after `after` (the start when `null`).
+   * A page holds at most `limit` targets and may hold fewer; an empty page is the end. Indexed by target.
+   */
+  targetsAfter(after: SubscriptionTargetRef | null, limit: number): Promise<readonly SubscriptionTargetRef[]>;
 }

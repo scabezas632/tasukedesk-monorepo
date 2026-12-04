@@ -102,4 +102,20 @@ describe('ContactsSubscribableCustomers', () => {
       expect(await adapter.namesOf(noRole, [{ target: 'COMPANY', targetId: ACME }, { target: 'CONTACT', targetId: JANE_IN_A }])).toEqual([]);
     });
   });
+
+  describe('existingOf (the system asks, whoever reads)', () => {
+    it('answers the contacts and companies that exist, in the order asked, whatever the reader and without any name', async () => {
+      const asked = [
+        { target: 'COMPANY' as const, targetId: ACME },
+        { target: 'CONTACT' as const, targetId: '00000000-0000-7000-8000-00000000c0ff' },
+        { target: 'CONTACT' as const, targetId: JOHN_IN_B }, // known only in a product nobody here reads: it exists all the same
+        { target: 'CONTACT' as const, targetId: ACME }, // a company id as a contact
+        { target: 'COMPANY' as const, targetId: JANE_IN_A }, // a contact id as a company
+        { target: 'COMPANY' as const, targetId: 'nope' },
+      ];
+      const existing = await adapter.existingOf(asked);
+      expect(existing).toEqual([{ target: 'COMPANY', targetId: ACME }, { target: 'CONTACT', targetId: JOHN_IN_B }]);
+      expect(await adapter.existingOf([])).toEqual([]);
+    });
+  });
 });

@@ -89,6 +89,31 @@ export function customerSubscriptionRepositoryContract(make: () => Promise<Custo
       expect(await world.repository.subscribersOf([{ target: 'COMPANY', targetId: CONTACT_1 }])).toEqual([]);
     });
 
+    it('walks the followed targets in pages, each target once, in a stable order, past the first page', async () => {
+      await world.repository.add(aSubscription({ agentId: AGENT_A, targetId: CONTACT_2 }));
+      await world.repository.add(aSubscription({ agentId: AGENT_B, targetId: CONTACT_2 })); // the same target, followed twice
+      await world.repository.add(aSubscription({ agentId: AGENT_A, targetId: CONTACT_1 }));
+      await world.repository.add(aSubscription({ agentId: AGENT_A, target: 'COMPANY', targetId: COMPANY_1 }));
+      const walked: string[] = [];
+      let after: { target: SubscriptionTarget; targetId: string } | null = null;
+      for (let guard = 0; guard < 10; guard += 1) {
+        const page = await world.repository.targetsAfter(after, 2);
+        if (page.length === 0) break;
+        walked.push(...page.map((t) => `${t.target}/${t.targetId}`));
+        after = page[page.length - 1] ?? null;
+      }
+      expect(walked).toEqual([`COMPANY/${COMPANY_1}`, `CONTACT/${CONTACT_1}`, `CONTACT/${CONTACT_2}`]);
+      expect(await world.repository.targetsAfter(null, 0)).toEqual([]);
+    });
+
+    it('walks only the targets of the current tenant', async () => {
+      await world.repository.add(aSubscription());
+      await inTenant(OTHER_TENANT_ID, async () => {
+        expect(await world.repository.targetsAfter(null, 10)).toEqual([]);
+      });
+      expect(await world.repository.targetsAfter(null, 10)).toEqual([{ target: 'CONTACT', targetId: CONTACT_1 }]);
+    });
+
     it('keeps the subscriptions of each tenant apart', async () => {
       await world.repository.add(aSubscription());
       await inTenant(OTHER_TENANT_ID, async () => {

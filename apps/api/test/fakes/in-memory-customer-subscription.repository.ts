@@ -33,6 +33,14 @@ export class InMemoryCustomerSubscriptionRepository implements CustomerSubscript
     return Promise.resolve(own.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1)));
   }
 
+  targetsAfter(after: SubscriptionTargetRef | null, limit: number): Promise<readonly SubscriptionTargetRef[]> {
+    const order = (t: SubscriptionTargetRef): string => `${t.target}/${t.targetId}`;
+    const distinct = new Map(this.rows.values().map((row) => [order(row), { target: row.target, targetId: row.targetId }] as const));
+    const after_ = after === null ? undefined : order(after);
+    const sorted = [...distinct.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).filter(([key]) => after_ === undefined || key > after_);
+    return Promise.resolve(sorted.slice(0, Math.max(limit, 0)).map(([, ref]) => ref));
+  }
+
   subscribersOf(targets: readonly SubscriptionTargetRef[]): Promise<readonly Subscriber[]> {
     const wanted = new Set(targets.map((t) => `${t.target}/${t.targetId}`));
     return Promise.resolve(this.rows.values().filter((row) => wanted.has(`${row.target}/${row.targetId}`)).map(({ agentId, target, targetId }) => ({ agentId, target, targetId })));

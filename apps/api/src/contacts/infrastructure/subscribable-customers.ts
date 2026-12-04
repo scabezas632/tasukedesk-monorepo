@@ -1,4 +1,4 @@
-import type { SubscribableCustomers, SubscribableName } from '../../notifications/application/ports/subscribable-customers.js';
+import type { ExistingCustomers, SubscribableCustomers, SubscribableName } from '../../notifications/application/ports/subscribable-customers.js';
 import type { SubscriptionTargetRef } from '../../notifications/domain/customer-subscription.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { None } from '../../shared/kernel/result.js';
@@ -15,7 +15,7 @@ import type { HelpDeskDirectory } from '../application/ports/help-desk.directory
  * directory, never its own: a contact is read where `ContactReadPolicy` lets the agent see it (ADR-0057 §2), a company where `CompanyAdministrationPolicy.checkRead` does
  * (ADR-0038, ADR-0121 §2). Only names leave: never an address (golden rule 7).
  */
-export class ContactsSubscribableCustomers implements SubscribableCustomers {
+export class ContactsSubscribableCustomers implements SubscribableCustomers, ExistingCustomers {
   constructor(
     private readonly deps: {
       readonly contacts: ContactReader;
@@ -28,6 +28,19 @@ export class ContactsSubscribableCustomers implements SubscribableCustomers {
 
   async canRead(actor: ActorRef, target: SubscriptionTargetRef): Promise<boolean> {
     return (await this.namesOf(actor, [target])).length > 0;
+  }
+
+  /** ADR-0115 §3: whether each target still exists, for the system that drops what follows a gone one. No read policy: it tells existence, never a name. */
+  async existingOf(targets: readonly SubscriptionTargetRef[]): Promise<readonly SubscriptionTargetRef[]> {
+    const { contacts, companies } = this.deps;
+    const found = await Promise.all(
+      targets.map(async (t) => {
+        const id = canonicalUuid(t.targetId);
+        if (id === undefined) return false;
+        return t.target === 'CONTACT' ? (await contacts.findById(id)).isSome() : (await companies.findById(id)).isSome();
+      }),
+    );
+    return targets.filter((_, i) => found[i]);
   }
 
   async namesOf(actor: ActorRef, targets: readonly SubscriptionTargetRef[]): Promise<readonly SubscribableName[]> {

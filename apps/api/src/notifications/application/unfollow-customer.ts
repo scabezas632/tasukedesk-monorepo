@@ -2,12 +2,12 @@ import { NOTIFICATIONS_SUBSCRIPTION_REMOVED } from '@tasuke/contracts';
 import type { EventRecorder } from '../../shared/application/event-recorder.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
-import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import type { SubscriptionTarget } from '../domain/customer-subscription.js';
+import type { SubscriptionTarget, SubscriptionTargetRef } from '../domain/customer-subscription.js';
 import type { CustomerSubscriptionRepository } from '../domain/customer-subscription.repository.js';
 import { SubscriptionNotAllowedError } from '../domain/notification.errors.js';
 import { agentOf } from './follow-customer.js';
@@ -17,6 +17,24 @@ export interface UnfollowCustomerCommand {
   readonly target: SubscriptionTarget;
   readonly targetId: string;
   readonly correlationId?: string;
+}
+
+/**
+ * ADR-0140 §1: drops one subscription of an agent and records `notifications.subscription-removed` (ids only), in the caller's unit of work; `false` when there was none,
+ * and then nothing is recorded. The one way a subscription goes: «Dejar de seguir» (`UnfollowCustomer`) and the pruning of a gone contact or company
+ * (`PruneGoneSubscriptions`) both take it.
+ */
+export async function removeSubscription(
+  deps: { readonly subscriptions: CustomerSubscriptionRepository; readonly events: EventRecorder },
+  agentId: string,
+  followed: SubscriptionTargetRef,
+  ctx: DomainContext,
+): Promise<boolean> {
+  if (!(await deps.subscriptions.remove(agentId, followed))) return false;
+  await deps.events.record([
+    eventOf(NOTIFICATIONS_SUBSCRIPTION_REMOVED, { type: 'AgentSubscriptions', id: agentId, productId: null }, { agentId, target: followed.target, targetId: followed.targetId }, ctx),
+  ]);
+  return true;
 }
 
 /**
@@ -42,11 +60,7 @@ export class UnfollowCustomer {
     if (targetId === undefined) return Ok(undefined); // no subscription can name it
     const ctx = this.deps.contexts.create({ actor, correlationId: command.correlationId });
     return this.deps.unitOfWork.run(async (): Promise<Result<void, SubscriptionNotAllowedError>> => {
-      const removed = await this.deps.subscriptions.remove(agent.agentId, { target, targetId });
-      if (!removed) return Ok(undefined);
-      await this.deps.events.record([
-        eventOf(NOTIFICATIONS_SUBSCRIPTION_REMOVED, { type: 'AgentSubscriptions', id: agent.agentId, productId: null }, { agentId: agent.agentId, target, targetId }, ctx),
-      ]);
+      await removeSubscription(this.deps, agent.agentId, { target, targetId }, ctx);
       return Ok(undefined);
     });
   }

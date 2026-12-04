@@ -45,6 +45,9 @@ import { NotificationPolicy } from './application/notification.policy.js';
 import { NotifyAgents } from './application/notify-agents.js';
 import type { NoticeAnnouncing } from './application/record-notice.js';
 import { NotifySubscribers } from './application/notify-subscribers.js';
+import { SubscriptionPruningHandler } from './infrastructure/messaging/subscription-pruning.handler.js';
+import { PruneGoneSubscriptions } from './application/prune-gone-subscriptions.js';
+import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { SubscriptionNoticesHandler } from './infrastructure/messaging/subscription-notices.handler.js';
 import type { NotifiedTicketDirectory } from './application/ports/notified-ticket.directory.js';
 import { MyAccountNoticesController } from './infrastructure/http/my-account-notices.controller.js';
@@ -61,7 +64,7 @@ import { ContactsModule } from '../contacts/contacts.module.js';
 import { SUBSCRIBABLE_CUSTOMERS } from '../contacts/contacts.tokens.js';
 import { FollowCustomer } from './application/follow-customer.js';
 import { ListMySubscriptions } from './application/list-my-subscriptions.js';
-import type { SubscribableCustomers } from './application/ports/subscribable-customers.js';
+import type { ExistingCustomers, SubscribableCustomers } from './application/ports/subscribable-customers.js';
 import { UnfollowCustomer } from './application/unfollow-customer.js';
 import type { CustomerSubscriptionRepository } from './domain/customer-subscription.repository.js';
 import { MySubscriptionsController } from './infrastructure/http/my-subscriptions.controller.js';
@@ -89,6 +92,7 @@ class NotificationHandlerRegistration implements OnModuleInit {
     @Inject(NotifyRenamedAgent) private readonly notifyRenamed: NotifyRenamedAgent,
     @Inject(NotifyAgentOfAvatarRemoval) private readonly notifyAvatarRemoved: NotifyAgentOfAvatarRemoval,
     @Inject(NotifySubscribers) private readonly notifySubscribers: NotifySubscribers,
+    @Inject(PruneGoneSubscriptions) private readonly pruneSubscriptions: PruneGoneSubscriptions,
   ) {}
 
   onModuleInit(): void {
@@ -99,6 +103,8 @@ class NotificationHandlerRegistration implements OnModuleInit {
     this.registry.register(new AgentAvatarRemovedNotificationsHandler(this.notifyAvatarRemoved));
     // ADR-0140 §2: a ticket opens, or takes a company: the agents who follow its contact or company.
     this.registry.register(new SubscriptionNoticesHandler(this.notifySubscribers));
+    // ADR-0140 §1, ADR-0115 §3: a product was deleted with the contacts only it knew: the subscriptions to a contact or company that is gone.
+    this.registry.register(new SubscriptionPruningHandler(this.pruneSubscriptions));
   }
 }
 
@@ -130,6 +136,12 @@ class NotificationHandlerRegistration implements OnModuleInit {
       provide: UnfollowCustomer,
       useFactory: (subscriptions: CustomerSubscriptionRepository, events: EventRecorder, unitOfWork: UnitOfWork, contexts: DomainContextFactory) => new UnfollowCustomer({ subscriptions, events, unitOfWork, contexts }),
       inject: [CUSTOMER_SUBSCRIPTIONS, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: PruneGoneSubscriptions,
+      useFactory: (subscriptions: CustomerSubscriptionRepository, customers: ExistingCustomers, events: EventRecorder, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
+        new PruneGoneSubscriptions({ subscriptions, customers, events, unitOfWork, contexts, logger: new NestAppLogger(PruneGoneSubscriptions.name) }),
+      inject: [CUSTOMER_SUBSCRIPTIONS, SUBSCRIBABLE_CUSTOMERS, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {
       provide: ListMySubscriptions,

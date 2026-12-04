@@ -51,6 +51,23 @@ export class MongoCustomerSubscriptionRepository implements CustomerSubscription
     return (await this.subscriptions.find({ agentId: agent }, { sort: { createdAt: -1, _id: -1 } })).map(toDomain);
   }
 
+  async targetsAfter(after: SubscriptionTargetRef | null, limit: number): Promise<readonly SubscriptionTargetRef[]> {
+    if (limit <= 0) return [];
+    const cursor = after === null ? undefined : binaryOf(after.targetId);
+    if (after !== null && cursor === undefined) return [];
+    // Mongoose refuses `$gt` on a UUID path, so the id compares through `$expr` (the index still serves it, on the target prefix). Rows, not distinct targets (the tenant chokepoint offers no aggregation): ordered by the target index, so the followers of one target are neighbours and collapse below.
+    const filter = after === null || cursor === undefined ? {} : { $or: [{ target: { $gt: after.target } }, { target: after.target, $expr: { $gt: ['$targetId', cursor] } }] };
+    const docs = await this.subscriptions.find(filter, { sort: { target: 1, targetId: 1 }, limit, projection: { target: 1, targetId: 1 } });
+    const seen = new Set<string>();
+    return docs.flatMap((doc) => {
+      const ref = { target: doc.target as SubscriptionTargetRef['target'], targetId: fromBinary(doc.targetId) };
+      const key = `${ref.target}/${ref.targetId}`;
+      if (seen.has(key)) return [];
+      seen.add(key);
+      return [ref];
+    });
+  }
+
   async subscribersOf(targets: readonly SubscriptionTargetRef[]): Promise<readonly Subscriber[]> {
     const alternatives = targets.flatMap(({ target, targetId }) => {
       const followed = binaryOf(targetId);

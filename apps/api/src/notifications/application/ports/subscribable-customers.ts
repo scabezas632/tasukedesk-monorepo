@@ -18,3 +18,12 @@ export interface SubscribableCustomers {
   /** The names of the targets the actor reads; the ones they cannot read (or that no longer exist) are left out. */
   namesOf(actor: ActorRef, targets: readonly SubscriptionTargetRef[]): Promise<readonly SubscribableName[]>;
 }
+
+/**
+ * ADR-0140 §1: which contacts and companies still exist, for the system to drop what follows a gone one (ADR-0115 §3). Apart from `SubscribableCustomers` because it answers for
+ * nobody's read rights: it only tells existence, never a name or an address (golden rule 7).
+ */
+export interface ExistingCustomers {
+  /** The targets that exist, in the order asked; a value that is not an id does not exist. */
+  existingOf(targets: readonly SubscriptionTargetRef[]): Promise<readonly SubscriptionTargetRef[]>;
+}
