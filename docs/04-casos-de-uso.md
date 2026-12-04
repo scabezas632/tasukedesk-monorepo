@@ -554,13 +554,18 @@ rutas del cliente (ADR-0044). Con `group-key`, 422 `TOPICS_REQUIRE_PRODUCT_KEY`:
 - **Ver lo que sigo** (`ListMySubscriptions`, `GET /v1/me/subscriptions`): con el nombre actual de cada contacto o empresa, o `null`
   si el agente ya no puede leerlo (igual puede dejar de seguirlo).
 - **Avisar a quienes siguen** (`NotifySubscribers`, el sistema): `SUBSCRIPTION_TICKET` cuando un ticket se abre con un contacto o una
-  empresa seguidos (también seguimiento, división o traslado de producto) o se vincula a una empresa seguida. Uno por agente y
+  empresa seguidos (también seguimiento, división o traslado de producto, y un ticket de triage cuando se clasifica en un
+  producto) o se vincula a una empresa seguida. Uno por agente y
   ticket, nunca a quien lo causó, y solo si el agente ve el ticket al crear el aviso. Cada aviso guardado registra
   `notifications.agent-notified` (ids y tipo), que el historial de auditoría no guarda.
 - **Mensaje directo de un aviso** (el sistema, tarea de Slack): si el agente activó `SLACK` para ese tipo, la organización activó
   «Mensajes directos» (`PUT /v1/installation/slack-direct-messages`, solo el administrador de la organización, auditado), el
   agente tiene usuario de Slack con su correo y todavía ve el ticket. `GET /v1/me/slack-direct-messages` le dice al agente si
-  puede recibirlos (`AVAILABLE`, `ORGANIZATION_OFF` o `NO_SLACK_USER`).
+  puede recibirlos (`AVAILABLE`, `ORGANIZATION_OFF` o `NO_SLACK_USER`). El aviso de SLA de una derivación dice cuándo vence su
+  reloj, guardado en el aviso al crearse.
+- **Borrar las suscripciones a lo que ya no existe** (`PruneGoneSubscriptions`, el sistema, tras `products.product-deleted`): al
+  eliminar un producto se borran los contactos que solo él conocía y sin tickets (ADR-0115 §3); las suscripciones a un contacto o
+  una empresa que ya no existe se borran con `notifications.subscription-removed` y dejan de contar para el tope.
 
 ## Estadísticas
 
