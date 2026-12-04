@@ -27,7 +27,8 @@ const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const run = (payload: Record<string, unknown>) => ({ id: 't-1', type: LEVEL_SLA_NOTICE_TASK, tenantId: TEST_TENANT_ID, payload, attempt: 1, runAt: new Date() });
 const payload = { escalationId: ESCALATION, leg: 1, clock: 'TAKE', kind: 'AT_RISK' };
 
-const NOTIFY = { kind: 'NOTIFY', productId: PRODUCT, level: 2 } as const;
+const DUE = new Date('2026-10-20T12:30:00.000Z');
+const NOTIFY = { kind: 'NOTIFY', productId: PRODUCT, level: 2, dueAt: DUE } as const;
 const contextsOf = () => new DefaultDomainContextFactory(new FakeClock(new Date('2026-10-20T12:00:00.000Z')), new FakeIdGenerator());
 
 /** Records what the outbox would get; `failures` refusals first, as a store that is down. */
@@ -54,8 +55,8 @@ describe('LevelSlaNoticeTaskHandler (ADR-0058 §5, §6)', () => {
     expect(checked).toEqual([payload]);
     const source = `${LEVEL_SLA_NOTICE_TASK}:${ESCALATION}:1:TAKE:AT_RISK`;
     expect(notified).toEqual([
-      { actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'escalation-sla-notices' }, sourceEventId: perTicketKeyOf(source, TICKET), trigger: { kind: 'ESCALATION_SLA_AT_RISK', ticketId: TICKET, clock: 'TAKE', takerId: null, teamId: TEAM } },
-      { actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'escalation-sla-notices' }, sourceEventId: perTicketKeyOf(source, TICKET_2), trigger: { kind: 'ESCALATION_SLA_AT_RISK', ticketId: TICKET_2, clock: 'TAKE', takerId: null, teamId: TEAM } },
+      { actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'escalation-sla-notices' }, sourceEventId: perTicketKeyOf(source, TICKET), trigger: { kind: 'ESCALATION_SLA_AT_RISK', ticketId: TICKET, clock: 'TAKE', takerId: null, teamId: TEAM, dueAt: DUE } },
+      { actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'escalation-sla-notices' }, sourceEventId: perTicketKeyOf(source, TICKET_2), trigger: { kind: 'ESCALATION_SLA_AT_RISK', ticketId: TICKET_2, clock: 'TAKE', takerId: null, teamId: TEAM, dueAt: DUE } },
     ]);
   });
 
@@ -68,7 +69,7 @@ describe('LevelSlaNoticeTaskHandler (ADR-0058 §5, §6)', () => {
   it('names the breach notice as its own kind', async () => {
     const { handler, notified } = handlerOf({ ...NOTIFY, ticketIds: [TICKET], takerId: LEAD, teamId: TEAM, round: 0 });
     await handler.handle(run({ ...payload, clock: 'RESOLVE', kind: 'BREACHED' }));
-    expect(notified.map((command) => command.trigger)).toEqual([{ kind: 'ESCALATION_SLA_BREACHED', ticketId: TICKET, clock: 'RESOLVE', takerId: LEAD, teamId: TEAM }]);
+    expect(notified.map((command) => command.trigger)).toEqual([{ kind: 'ESCALATION_SLA_BREACHED', ticketId: TICKET, clock: 'RESOLVE', takerId: LEAD, teamId: TEAM, dueAt: DUE }]);
   });
 
   // ADR-0074 §5: whose Home the notice changes is read from the outbox, so the notice is also recorded as a fact, by ids and closed words only.

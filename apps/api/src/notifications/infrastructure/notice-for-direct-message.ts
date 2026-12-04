@@ -8,8 +8,8 @@ import type { AgentNotificationRepository } from '../domain/agent-notification.r
 /**
  * What the Slack context asks of the notifications context to tell a notice as a direct message (ADR-0140 §3): the notice, reduced to the facts the message may carry
  * (no ticket facts beyond its id and number, never a message, a note or a field value), and whether the agent still sees its ticket, by the same rule as the bell
- * (`NotifiedTicketDirectory.visibleTo`) over the agent as they are NOW (golden rule 9). A notice keeps no due time: for a customer SLA clock it is the ticket's now
- * (`NotifiedTicketDirectory.find`); an escalation's level clock is not named by its notice, so it has none.
+ * (`NotifiedTicketDirectory.visibleTo`) over the agent as they are NOW (golden rule 9). The due time of a customer SLA clock is the ticket's now
+ * (`NotifiedTicketDirectory.find`); an escalation's level clock is stored on its notice (ADR-0140 §4), which does not know its escalation.
  */
 export class NotificationsNoticeForDirectMessage implements NoticesForDirectMessage {
   constructor(
@@ -29,7 +29,7 @@ export class NotificationsNoticeForDirectMessage implements NoticesForDirectMess
       ticketNumber: notice.ticketNumber,
       productId: notice.productId,
       slaClock: notice.slaClock,
-      slaDueAt: await this.dueAtOf(notice.ticketId, notice.slaClock),
+      slaDueAt: await this.dueAtOf(notice.ticketId, notice.slaClock, notice.slaDueAt ?? null),
       automation: notice.automation == null ? null : { ruleName: notice.automation.ruleName, text: notice.automation.text },
       subscription:
         notice.subscription == null || notice.ticketId === null
@@ -46,8 +46,12 @@ export class NotificationsNoticeForDirectMessage implements NoticesForDirectMess
     return (followed.target === 'CONTACT' ? contactId : companyId) === followed.targetId;
   }
 
-  /** When the customer clock a notice names is due, from the ticket now; `null` for any other clock or a ticket that is gone. */
-  private async dueAtOf(ticketId: string | null, clock: NotificationSlaClock | null): Promise<Date | null> {
+  /**
+   * When the clock a notice names is due: an escalation's level clock (`TAKE`, `RESOLVE`) from the instant its notice stored, because the notice does not know its
+   * escalation (`null` on a notice made before it kept it); a customer clock from the ticket now; `null` for any other clock or a ticket that is gone.
+   */
+  private async dueAtOf(ticketId: string | null, clock: NotificationSlaClock | null, stored: Date | null): Promise<Date | null> {
+    if (clock === 'TAKE' || clock === 'RESOLVE') return stored;
     if (ticketId === null || (clock !== 'FIRST_RESPONSE' && clock !== 'RESOLUTION')) return null;
     const ticket = await this.tickets.find(ticketId);
     return ticket.isNone() ? null : (ticket.unwrap().slaDueAt?.[clock] ?? null);

@@ -48,6 +48,17 @@ export function agentNotificationsContract(make: () => Promise<{ readonly store:
     ]);
   });
 
+  it('keeps the instant an escalation SLA notice is due, and reads a notice stored without it as null (ADR-0140 §4)', async () => {
+    const due = new Date('2036-06-01T15:30:00.000Z');
+    const level = AgentNotification.create({ id: id(10), recipientId: ADA, kind: 'ESCALATION_SLA_AT_RISK', ticketId: ticket(10), ticketNumber: 'IBU-10', productId: PRODUCT, slaClock: 'TAKE', slaDueAt: due, bounceCode: null, sourceEventId: event(10) }, AT);
+    await store.add(level);
+    await store.add(noticeOf(11));
+    const found = await store.findOf(ADA, id(10));
+    expect(found.isSome() && found.unwrap().slaDueAt).toEqual(due);
+    const plain = await store.findOf(ADA, id(11));
+    expect(plain.isSome() && plain.unwrap().slaDueAt).toBeNull();
+  });
+
   it('keeps the rule and its text of an automation notice and lists them with the row (ADR-0085 §3)', async () => {
     const RULE = '00000000-0000-7000-8000-0000000000d9';
     const ruled = AgentNotification.create(

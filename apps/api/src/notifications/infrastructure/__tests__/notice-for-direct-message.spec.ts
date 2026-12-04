@@ -42,7 +42,7 @@ describe('NotificationsNoticeForDirectMessage', () => {
     });
   });
 
-  it('says when the customer clock of an SLA notice is due, from the ticket now; none for an escalation clock', async () => {
+  it('says when the customer clock of an SLA notice is due, from the ticket now', async () => {
     const due = new Date('2026-12-04T15:30:00.000Z');
     tickets.add({ id: TICKET, number: 'IBU-1', productId: PRODUCT, ownerTeamId: TEAM, assigneeId: null, slaDueAt: { FIRST_RESPONSE: null, RESOLUTION: due } });
     const sla = (n: number, kind: NotificationKind, slaClock: 'RESOLUTION' | 'TAKE') =>
@@ -50,7 +50,18 @@ describe('NotificationsNoticeForDirectMessage', () => {
     await notifications.add(sla(0x201, NotificationKind.SLA_AT_RISK, 'RESOLUTION'));
     await notifications.add(sla(0x203, NotificationKind.ESCALATION_SLA_AT_RISK, 'TAKE'));
     expect(await adapter.noticeOf(ADA, id(0x201))).toMatchObject({ slaClock: 'RESOLUTION', slaDueAt: due });
-    expect(await adapter.noticeOf(ADA, id(0x203))).toMatchObject({ slaClock: 'TAKE', slaDueAt: null });
+    expect(await adapter.noticeOf(ADA, id(0x203))).toMatchObject({ slaClock: 'TAKE', slaDueAt: null }); // an old notice without its due instant, and the ticket's due time is not its clock
+  });
+
+  it('says when an escalation clock is due from the instant its notice stored, never from the ticket (ADR-0140 §4)', async () => {
+    const [stored, ticketDue] = [new Date('2026-12-04T13:00:00.000Z'), new Date('2026-12-05T09:00:00.000Z')];
+    tickets.add({ id: TICKET, number: 'IBU-1', productId: PRODUCT, ownerTeamId: TEAM, assigneeId: null, slaDueAt: { FIRST_RESPONSE: ticketDue, RESOLUTION: ticketDue } });
+    const level = (n: number, kind: NotificationKind, slaClock: 'TAKE' | 'RESOLVE') =>
+      AgentNotification.create({ id: id(n), recipientId: ADA, kind, ticketId: TICKET, ticketNumber: 'IBU-1', productId: PRODUCT, slaClock, slaDueAt: stored, bounceCode: null, sourceEventId: id(n + 1) }, NOW);
+    await notifications.add(level(0x211, NotificationKind.ESCALATION_SLA_AT_RISK, 'TAKE'));
+    await notifications.add(level(0x213, NotificationKind.ESCALATION_SLA_BREACHED, 'RESOLVE'));
+    expect(await adapter.noticeOf(ADA, id(0x211))).toMatchObject({ slaClock: 'TAKE', slaDueAt: stored });
+    expect(await adapter.noticeOf(ADA, id(0x213))).toMatchObject({ slaClock: 'RESOLVE', slaDueAt: stored });
   });
 
   it('says whether the ticket still has the followed contact or company', async () => {

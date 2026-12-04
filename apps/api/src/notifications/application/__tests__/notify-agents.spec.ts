@@ -141,15 +141,22 @@ describe('NotifyAgents', () => {
     it('tells who took an escalation that its level target is at risk, with the clock, without asking for supervisors (ADR-0058 §6)', async () => {
       const SPECIALISTS = '00000000-0000-7000-8000-0000000000b9';
       supervisors.set(SPECIALISTS, [GRACE]);
-      expectOk(await notify.execute({ actor: system, sourceEventId: EVENT, trigger: { kind: 'ESCALATION_SLA_AT_RISK', ticketId: TICKET, clock: 'TAKE', takerId: SAM, teamId: SPECIALISTS } }));
+      expectOk(await notify.execute({ actor: system, sourceEventId: EVENT, trigger: { kind: 'ESCALATION_SLA_AT_RISK', ticketId: TICKET, clock: 'TAKE', takerId: SAM, teamId: SPECIALISTS, dueAt: new Date('2026-12-04T15:30:00.000Z') } }));
       expect(store.all().map((n) => [n.recipientId, n.kind, n.slaClock, n.ticketNumber])).toEqual([[SAM, 'ESCALATION_SLA_AT_RISK', 'TAKE', 'IBU-7']]);
       expect(supervisors.asked).toEqual([]);
+    });
+
+    it('stores the instant the level clock is due on the notice of an escalation SLA trigger (ADR-0140 §4)', async () => {
+      const due = new Date('2026-12-04T15:30:00.000Z');
+      const SPECIALISTS = '00000000-0000-7000-8000-0000000000b9';
+      expectOk(await notify.execute({ actor: system, sourceEventId: EVENT, trigger: { kind: 'ESCALATION_SLA_BREACHED', ticketId: TICKET, clock: 'RESOLVE', takerId: SAM, teamId: SPECIALISTS, dueAt: due } }));
+      expect(store.all().map((n) => [n.recipientId, n.slaDueAt])).toEqual([[SAM, due]]);
     });
 
     it('tells the supervisors of the team of an escalation nobody took, with the same lookup as the customer clocks (ADR-0058 §6)', async () => {
       const SPECIALISTS = '00000000-0000-7000-8000-0000000000b9';
       supervisors.set(SPECIALISTS, [SAM, GRACE]);
-      expect(expectOk(await notify.execute({ actor: system, sourceEventId: EVENT, trigger: { kind: 'ESCALATION_SLA_BREACHED', ticketId: TICKET, clock: 'RESOLVE', takerId: null, teamId: SPECIALISTS } }))).toEqual({ recipients: 2 });
+      expect(expectOk(await notify.execute({ actor: system, sourceEventId: EVENT, trigger: { kind: 'ESCALATION_SLA_BREACHED', ticketId: TICKET, clock: 'RESOLVE', takerId: null, teamId: SPECIALISTS, dueAt: new Date('2026-12-04T15:30:00.000Z') } }))).toEqual({ recipients: 2 });
       expect(supervisors.asked).toEqual([[SPECIALISTS, PRODUCT]]); // the team of the leg, never the help desk of the ticket (whose assignee is ADA)
       expect(store.all().map((n) => [n.recipientId, n.slaClock]).sort()).toEqual([[GRACE, 'RESOLVE'], [SAM, 'RESOLVE']].sort());
     });
@@ -157,6 +164,7 @@ describe('NotifyAgents', () => {
     it('other kinds carry no clock', async () => {
       expectOk(await notify.execute({ actor: system, sourceEventId: EVENT, trigger: { kind: 'CUSTOMER_MESSAGE', ticketId: TICKET } }));
       expect(store.all()[0]?.slaClock).toBeNull();
+      expect(store.all()[0]?.slaDueAt).toBeNull();
       expect(store.all()[0]?.bounceCode).toBeNull();
     });
   });

@@ -36,9 +36,10 @@ export type NotificationTrigger =
   | { readonly kind: SlaNoticeKind; readonly ticketId: string; readonly clock: NotificationSlaClock }
   /**
    * A level target of an escalation of the ticket is at risk or breached (ADR-0058 §6): `clock` is `TAKE` or `RESOLVE`, `takerId` who took the current leg and
-   * `teamId` its team, whose SUPERVISORs and above are read here while nobody took it.
+   * `teamId` its team, whose SUPERVISORs and above are read here while nobody took it. `dueAt` is when that clock is (or was) due: the notice keeps it, because
+   * it does not know its escalation, so the Slack direct message can say it (ADR-0140 §4).
    */
-  | { readonly kind: EscalationSlaKind; readonly ticketId: string; readonly clock: NotificationSlaClock; readonly takerId: string | null; readonly teamId: string }
+  | { readonly kind: EscalationSlaKind; readonly ticketId: string; readonly clock: NotificationSlaClock; readonly takerId: string | null; readonly teamId: string; readonly dueAt: Date }
   /** A reply of the ticket that was sent bounced (ADR-0061 §7): `authorId` wrote it, `bounceCode` says why. */
   | { readonly kind: 'REPLY_BOUNCED'; readonly ticketId: string; readonly authorId: string; readonly bounceCode: NotificationBounceCode }
   /** ADR-0085 §3: a rule of the ticket's product tells these agents (resolved by its adapter), with what its admin wrote. Only that rule's actor sends it. */
@@ -133,6 +134,7 @@ export class NotifyAgents {
     if (actor.type === 'AUTOMATION' && actor.productId !== productId) return Err(new NotificationsNotAllowedError());
     const recipients = this.deps.policy.recipientsOf(factOf(command.trigger, ticket, await this.supervisorsFor(command.trigger, ticket, productId)));
     const slaClock = 'clock' in command.trigger ? command.trigger.clock : null;
+    const slaDueAt = 'dueAt' in command.trigger ? command.trigger.dueAt : null;
     const bounceCode = command.trigger.kind === 'REPLY_BOUNCED' ? command.trigger.bounceCode : null;
     const automation = command.trigger.kind === 'AUTOMATION_NOTICE' ? { ...command.trigger.automation } : null;
     const satisfactionRating = command.trigger.kind === 'SATISFACTION_LOW_RATING' ? command.trigger.rating : null;
@@ -148,6 +150,7 @@ export class NotifyAgents {
           ticketNumber: ticket.number,
           productId,
           slaClock,
+          slaDueAt,
           bounceCode,
           automation,
           satisfactionRating,

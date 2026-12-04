@@ -86,6 +86,11 @@ export interface NewAgentNotification {
   readonly productId: string | null;
   /** The clock of an SLA notice (`SLA_AT_RISK`, `SLA_BREACHED`); `null` for every other kind. */
   readonly slaClock: NotificationSlaClock | null;
+  /**
+   * ADR-0140 §4: when the level clock of an `ESCALATION_SLA_AT_RISK` / `ESCALATION_SLA_BREACHED` notice is (or was) due, as it was when the notice was made: the notice
+   * does not know its escalation, so the direct message reads it here. `null` (or absent, on notices stored before it) for every other kind. Never exposed over HTTP.
+   */
+  readonly slaDueAt?: Date | null;
   /** Why the reply of a `REPLY_BOUNCED` notice bounced; `null` for every other kind. */
   readonly bounceCode: NotificationBounceCode | null;
   /** The event that caused it: one notice per recipient and event (the dedupe key, next to the inbox of the handler). */
@@ -156,7 +161,7 @@ export interface AgentNotification extends Omit<NewAgentNotification, 'satisfact
 
 export const AgentNotification = {
   create(input: NewAgentNotification, now: Date): AgentNotification {
-    return { ...input, satisfactionRating: input.satisfactionRating ?? null, createdAt: now, readAt: null, expiresAt: new Date(now.getTime() + RETENTION_MS) };
+    return { ...input, satisfactionRating: input.satisfactionRating ?? null, slaDueAt: input.slaDueAt ?? null, createdAt: now, readAt: null, expiresAt: new Date(now.getTime() + RETENTION_MS) };
   },
 
   /** Read once: the first instant stays. */
