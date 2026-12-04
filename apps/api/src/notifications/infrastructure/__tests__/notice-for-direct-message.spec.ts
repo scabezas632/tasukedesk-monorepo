@@ -69,6 +69,16 @@ describe('NotificationsNoticeForDirectMessage', () => {
     expect((await adapter.noticeOf(ADA, id(0x315)))?.subscription).toMatchObject({ target: 'COMPANY', current: true });
   });
 
+  it('says the ticket no longer has the followed company once the ticket is gone', async () => {
+    await notifications.add(
+      AgentNotification.create(
+        { id: id(0x321), recipientId: ADA, kind: NotificationKind.SUBSCRIPTION_TICKET, ticketId: TICKET, ticketNumber: 'IBU-1', productId: PRODUCT, slaClock: null, bounceCode: null, sourceEventId: id(0x322), subscription: { target: 'COMPANY', targetId: id(0x302), reason: 'OPENED' } },
+        NOW,
+      ),
+    );
+    expect((await adapter.noticeOf(ADA, id(0x321)))?.subscription).toMatchObject({ target: 'COMPANY', current: false });
+  });
+
   it('knows nothing of the notice of another agent', async () => {
     expect(await adapter.noticeOf(GRACE, NOTICE)).toBeUndefined();
   });

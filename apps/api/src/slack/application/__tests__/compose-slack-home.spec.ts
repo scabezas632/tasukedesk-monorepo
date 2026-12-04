@@ -69,6 +69,7 @@ const escalationItem = (n: number, overrides: Partial<EscalationSummaryRow> = {}
   });
 
 const digest = (id: string): TicketDigest => ({
+  excerptAsSubject: false,
   id,
   number: `IBU-${1000 + Number(id.slice(-4))}`,
   productId: PRODUCT,

@@ -12,11 +12,8 @@ export interface TicketDigest {
   readonly productName: string | null;
   /** The working subject, else the excerpt of the first message (what the panel shows); `null` when there is neither. */
   readonly subject: string | null;
-  /**
-   * Whether `subject` is that excerpt of the first message, words of the customer: a Slack direct message never carries message text (ADR-0140 §4). Optional so a
-   * digest built before it (a test double) still reads; the store sets it.
-   */
-  readonly excerptAsSubject?: boolean;
+  /** Whether `subject` is that excerpt of the first message, words of the customer: a Slack direct message never carries message text (ADR-0140 §4). */
+  readonly excerptAsSubject: boolean;
   readonly contactName: string;
   readonly companyName: string | null;
   readonly assigneeName: string | null;

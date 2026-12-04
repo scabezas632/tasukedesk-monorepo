@@ -8,7 +8,7 @@ const PRODUCT_ID = '00000000-0000-7000-8000-0000000000d1';
 const notice = (over: Partial<DirectMessageNotice> = {}): DirectMessageNotice => ({
   id: 'n1', kind: 'TICKET_ASSIGNED', ticketId: TICKET_ID, ticketNumber: 'IBU-1042', productId: PRODUCT_ID, slaClock: null, slaDueAt: null, automation: null, subscription: null, ...over,
 });
-const ticket: DirectMessageTicket = { number: 'IBU-1042', productName: 'Billing', subject: 'Invoice <b>missing</b> & late', contactName: 'Ada Lovelace', companyName: 'ACME Ltda.' };
+const ticket: DirectMessageTicket = { number: 'IBU-1042', productName: 'Billing', subject: 'Invoice <b>missing</b> & late', excerptAsSubject: false, contactName: 'Ada Lovelace', companyName: 'ACME Ltda.' };
 const input = (over: Partial<DirectMessageInput> = {}): DirectMessageInput => ({ notice: notice(), ticket, locale: 'es', panelUrl: 'https://desk.example.com', ...over });
 const texts = (blocks: readonly Record<string, unknown>[]): string => JSON.stringify(blocks);
 

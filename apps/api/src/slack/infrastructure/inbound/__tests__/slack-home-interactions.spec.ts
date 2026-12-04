@@ -103,6 +103,7 @@ const summary = (id: string, overrides: Record<string, unknown> = {}) => ({
 
 const digest = (id: string, number: string): TicketDigest => ({
   id,
+  excerptAsSubject: false,
   number,
   productId: PRODUCT,
   productName: 'iBuilder',

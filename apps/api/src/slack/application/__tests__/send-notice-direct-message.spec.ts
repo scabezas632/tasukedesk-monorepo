@@ -16,7 +16,7 @@ const AGENT = '00000000-0000-7000-8000-0000000000a1';
 const NOTICE = '00000000-0000-7000-8000-0000000000b1';
 const TICKET = '00000000-0000-7000-8000-0000000000c1';
 const command: DirectMessageCommand = { tenantId: TEST_TENANT_ID, noticeId: NOTICE, recipientId: AGENT, kind: 'TICKET_ASSIGNED' };
-const digest: TicketDigest = { id: TICKET, number: 'IBU-1042', productId: 'p', productName: 'Billing', subject: 'Invoice', contactName: 'Ada', companyName: null, assigneeName: null, statusCategory: 'OPEN' };
+const digest: TicketDigest = { id: TICKET, number: 'IBU-1042', productId: 'p', productName: 'Billing', subject: 'Invoice', excerptAsSubject: false, contactName: 'Ada', companyName: null, assigneeName: null, statusCategory: 'OPEN' };
 
 /** One message a second per channel, as `InMemoryChannelPace` does (ADR-0054 §8): a post before its channel's slot is handed the next free one, and posts in it. */
 class OneASecondPace implements ChannelPace {

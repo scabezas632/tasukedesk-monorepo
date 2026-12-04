@@ -21,6 +21,7 @@ const binding = (key: SlackChannelBinding['key'], channelId: string, external = 
 
 const aTicket = (overrides: Partial<TicketDigest> = {}): TicketDigest => ({
   id: TICKET,
+  excerptAsSubject: false,
   number: 'AAA-7',
   productId: PRODUCT,
   productName: 'Product A',
