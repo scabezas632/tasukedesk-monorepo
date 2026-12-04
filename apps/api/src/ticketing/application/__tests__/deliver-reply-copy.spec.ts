@@ -98,10 +98,10 @@ describe('DeliverReply with copy changes and the conversation (ADR-0141 §3, §5
       expect(copyHanded()).toEqual(['bo@example.org', 'cy@example.org', 'new@example.org']);
     });
 
-    it('leaves with at most 50 addresses', async () => {
+    it('leaves with what fits in the ticket copy of 50, where the contact counts when they are a participant', async () => {
       const many = Array.from({ length: MAX_PARTICIPANTS }, (_, index) => `extra${String(index)}@example.org`);
       await run(await reply({ copyChange: { add: many, remove: [] } }));
-      expect(copyHanded()).toHaveLength(MAX_PARTICIPANTS);
+      expect(copyHanded()).toHaveLength(MAX_PARTICIPANTS - 1); // jane@example.org, the contact, is one of the participants
       expect(copyHanded()?.slice(0, 2)).toEqual(['bo@example.org', 'cy@example.org']);
     });
 
@@ -137,6 +137,14 @@ describe('DeliverReply with copy changes and the conversation (ADR-0141 §3, §5
     it('leaves out a reply that has not reached the customer, and the reply being delivered', async () => {
       await reply({ body: 'Still scheduled' });
       await run(await reply({ includeConversation: true, body: 'This one' }));
+      expect(channel.handed[0]?.conversation?.history?.map((entry) => entry.body)).toEqual(['It never arrived']);
+    });
+
+    it('skips a customer message that said nothing but quoted history: it takes no slot', async () => {
+      clock.advance({ minutes: 1 });
+      const quotedOnly = { ...email(`m${String(ids.next())}@example.org`), quoteStart: 0 };
+      expectOk(await messages.saveReceived(expectOk(Message.customerMessage({ ticketId, productId: PRODUCT, contactId: JANE, body: '> On Monday you wrote: hello', attachmentIds: [], email: quotedOnly }, system()))));
+      await run(await reply({ includeConversation: true }));
       expect(channel.handed[0]?.conversation?.history?.map((entry) => entry.body)).toEqual(['It never arrived']);
     });
 

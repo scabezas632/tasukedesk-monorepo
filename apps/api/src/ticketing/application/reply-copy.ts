@@ -5,9 +5,10 @@ const normalized = (address: string): string => address.trim().toLowerCase();
 /**
  * ADR-0141 §3: the copy an e-mail reply leaves with. The copy of the ticket at delivery time (`current`, already without the contact), minus what the reply removes,
  * plus what it adds: the ones already in copy keep their order and the added ones come after them. Addresses are compared normalized; the ticket's contact is never
- * copied (it is the `To`); at most `MAX_PARTICIPANTS`. Pure: the ticket's own copy changes when the delivery is applied, never here.
+ * copied (it is the `To`); at most `room` addresses: what the ticket's copy can keep once the delivery is applied (`MAX_PARTICIPANTS`, one less when the
+ * contact is one of its participants), so that everyone the e-mail went to stays in copy. Pure: the ticket's own copy changes when the delivery is applied, never here.
  */
-export function copyOfReply(current: readonly string[], change: { readonly add: readonly string[]; readonly remove: readonly string[] }, contactAddress: string): string[] {
+export function copyOfReply(current: readonly string[], change: { readonly add: readonly string[]; readonly remove: readonly string[] }, contactAddress: string, room: number = MAX_PARTICIPANTS): string[] {
   const contact = normalized(contactAddress);
   const net = netCopyChange(change); // an address the reply both adds and removes stays as it was
   const removed = new Set(net.remove);
@@ -19,5 +20,5 @@ export function copyOfReply(current: readonly string[], change: { readonly add: 
       copy.push(address);
     }
   }
-  return copy.slice(0, MAX_PARTICIPANTS);
+  return copy.slice(0, room);
 }

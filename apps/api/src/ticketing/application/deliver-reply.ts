@@ -20,6 +20,7 @@ import type { CustomerReplyChannel, OutboundAttachment, OutboundConversation, Ou
 import type { SignatureImages } from './ports/signature-images.port.js';
 import { inlineReferencesOf } from '../../shared/kernel/message-body.js';
 import { None } from '../../shared/kernel/result.js';
+import { MAX_PARTICIPANTS } from '../domain/email-conversation.js';
 import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
 import type { CommonReplyHolds } from './common-reply-holds.js';
 import type { CustomerChannelCheck } from './customer-channel-check.js';
@@ -314,7 +315,12 @@ export class DeliverReply {
    */
   private async conversationOf(ticket: ReturnType<Ticket['toSnapshot']>, reply: Message): Promise<OutboundConversation> {
     const contactAddress = ticket.contact.email;
-    const conversation = (await (this.deps.conversations as EmailConversationRepository).findByTicket(ticket.id)).map((found) => ({ cc: found.copyRecipients(contactAddress), threads: found.toSnapshot().threads }));
+    const conversation = (await (this.deps.conversations as EmailConversationRepository).findByTicket(ticket.id)).map((found) => ({
+      cc: found.copyRecipients(contactAddress),
+      threads: found.toSnapshot().threads,
+      // The ticket's copy counts the contact when they are a participant: the e-mail never copies more than the copy can keep (ADR-0141 §3).
+      room: MAX_PARTICIPANTS - (found.hasParticipant(contactAddress) ? 1 : 0),
+    }));
     const thread = (await this.deps.messages.findByTicket(ticket.id, { visibility: MessageVisibility.PUBLIC })).filter((message) => message.id !== reply.id && (message.deliveryStatus === undefined || message.deliveryStatus === DeliveryStatus.SENT));
     // A message imported from another help desk stands for the notifications the customer got from there (ADR-0078 §6): the first reply answers the latest.
     const seen = thread.flatMap((message) => message.emailMessageId ?? message.knownMessageIds);
@@ -322,7 +328,7 @@ export class DeliverReply {
     const lastCustomer = [...thread].reverse().find((message) => message.deliveryStatus === undefined && message.toSnapshot().author.type === 'CONTACT');
     const history = reply.includesConversation ? await this.historyOf(thread, ticket) : undefined;
     return {
-      cc: copyOfReply(conversation.isSome() ? conversation.unwrap().cc : [], reply.copyChange, contactAddress),
+      cc: conversation.isSome() ? copyOfReply(conversation.unwrap().cc, reply.copyChange, contactAddress, conversation.unwrap().room) : copyOfReply([], reply.copyChange, contactAddress),
       threads: conversation.isSome() ? conversation.unwrap().threads.map((each) => ({ ...each })) : [],
       inReplyTo: seen[seen.length - 1] ?? null,
       references: seen.slice(-MAX_REFERENCES),
@@ -336,7 +342,11 @@ export class DeliverReply {
    * names of its files. An imported comment, a rule or an integration is never part of it. A message that said nothing but quoted history or a signature is skipped.
    */
   private async historyOf(thread: readonly Message[], ticket: ReturnType<Ticket['toSnapshot']>): Promise<readonly OutboundHistoryMessage[]> {
-    const shown = thread.filter((message) => message.deliveryStatus === DeliveryStatus.SENT || (message.deliveryStatus === undefined && message.toSnapshot().author.type === 'CONTACT')).slice(-MAX_HISTORY_MESSAGES).reverse();
+    const said = (message: Message): boolean => writtenTextOf(message) !== '' || message.attachmentIds.length > 0; // only quoted history or a signature: nothing to show
+    const shown = thread
+      .filter((message) => message.deliveryStatus === DeliveryStatus.SENT || (message.deliveryStatus === undefined && message.toSnapshot().author.type === 'CONTACT' && said(message)))
+      .slice(-MAX_HISTORY_MESSAGES)
+      .reverse();
     const files = this.deps.attachments === undefined || shown.every((message) => message.attachmentIds.length === 0) ? [] : await this.deps.attachments.findByMessages(shown.map((message) => message.id));
     return shown.map((message) => {
       const snapshot = message.toSnapshot();
