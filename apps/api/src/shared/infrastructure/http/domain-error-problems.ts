@@ -351,7 +351,17 @@ import {
   MailboxNotFoundError,
   MailboxProviderUnavailableError,
 } from '../../../email/domain/email.errors.js';
-import { EmailAlreadyReceivedError, MailboxReadOnlyError, ReplyMarkNotApplicableError } from '../../../ticketing/domain/ticketing.errors.js';
+import {
+  EmailAlreadyReceivedError,
+  InvalidParticipantAddressError,
+  MailboxReadOnlyError,
+  ParticipantChangeNotAllowedError,
+  ParticipantIsContactError,
+  ParticipantIsSupportMailboxError,
+  ParticipantLimitReachedError,
+  ReplyMarkNotApplicableError,
+  TicketHasNoEmailConversationError,
+} from '../../../ticketing/domain/ticketing.errors.js';
 
 type DomainErrorClass = abstract new (...args: never[]) => DomainError;
 
@@ -650,6 +660,13 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [EmailAlreadyReceivedError, 409, 'Email already received'],
   [MailboxReadOnlyError, 409, 'Mailbox is read only'],
   [ReplyMarkNotApplicableError, 409, 'Reply mark not applicable'],
+  // ADR-0141 §1, §2, §6: who is in copy on an e-mail ticket.
+  [ParticipantChangeNotAllowedError, 403, 'Participant change not allowed'],
+  [TicketHasNoEmailConversationError, 409, 'Ticket has no email conversation'],
+  [InvalidParticipantAddressError, 422, 'Invalid participant address'],
+  [ParticipantIsContactError, 422, 'Participant is the contact'],
+  [ParticipantIsSupportMailboxError, 422, 'Participant is a support mailbox'],
+  [ParticipantLimitReachedError, 422, 'Participant limit reached'],
   // Slack, an optional integration (ADR-0037, ADR-0054).
   [InvalidSlackTokensError, 422, 'Invalid Slack tokens'],
   [SlackTokensRejectedError, 422, 'Slack tokens rejected'],

@@ -262,6 +262,8 @@ import { TicketingCannedResponseFiles } from './infrastructure/canned-response-f
 import { CANNED_RESPONSE_ATTACHMENT_COPIER, CANNED_RESPONSE_FILE_STORE, CANNED_RESPONSE_TARGET_DIRECTORY } from '../canned-responses/canned-responses.tokens.js';
 import { GetTicketActivity } from './application/get-ticket-activity.js';
 import { GetTicketParticipants } from './application/get-ticket-participants.js';
+import { ChangeTicketParticipants } from './application/change-ticket-participants.js';
+import type { SupportAddressDirectory } from './application/ports/system-notice.log.js';
 import type { ParticipantContactsDirectory } from './application/ports/participant-contacts.directory.js';
 
 import { OrganizationAttachmentRetention } from '../installation/application/attachment-retention.js';
@@ -1082,6 +1084,22 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
       useFactory: (tickets: TicketRepository, access: TicketAccessPolicy, conversations: EmailConversationRepository, contacts: ParticipantContactsDirectory, escalatedTeams: EscalatedTeamsReader) =>
         new GetTicketParticipants({ tickets, access, conversations, contacts, escalatedTeams, logger: new NestAppLogger(GetTicketParticipants.name) }),
       inject: [TICKET_REPOSITORY, TicketAccessPolicy, EMAIL_CONVERSATION_REPOSITORY, TICKET_PARTICIPANT_CONTACTS, ESCALATED_TEAMS_READER],
+    },
+    {
+      // ADR-0141: the help desk adds and removes who is in copy on an e-mail ticket; answers the read above.
+      provide: ChangeTicketParticipants,
+      useFactory: (
+        tickets: TicketRepository,
+        access: TicketAccessPolicy,
+        conversations: EmailConversationRepository,
+        supportAddresses: SupportAddressDirectory,
+        participants: GetTicketParticipants,
+        events: EventRecorder,
+        unitOfWork: UnitOfWork,
+        contexts: DomainContextFactory,
+        escalatedTeams: EscalatedTeamsReader,
+      ) => new ChangeTicketParticipants({ tickets, access, conversations, supportAddresses, participants, events, unitOfWork, contexts, escalatedTeams }),
+      inject: [TICKET_REPOSITORY, TicketAccessPolicy, EMAIL_CONVERSATION_REPOSITORY, SUPPORT_ADDRESS_DIRECTORY, GetTicketParticipants, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ESCALATED_TEAMS_READER],
     },
     // Replies to the customer (ADR-0008, ADR-0048, golden rules 1, 2 and 4).
     // The e-mail adapter plugs its channel in when its module starts (ADR-0048 §8); until then replies to e-mail tickets wait.
