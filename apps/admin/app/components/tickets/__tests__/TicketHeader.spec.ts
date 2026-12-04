@@ -444,3 +444,72 @@ describe('the people in copy', () => {
     expect(header({}, { participants: { count: 1 } }).get('[data-part="in-copy-count"]').text()).toBe('1 persona');
   });
 });
+
+// ADR-0141 §4: the owner help desk takes people out of the copy and adds others from the «En copia» row of an e-mail ticket; the change is immediate, and removing asks first.
+describe('changing the people in copy from the row (ADR-0141 §4)', () => {
+  const bob = { address: 'bob@acme.example.com', contactId: 'ct2', displayName: 'Bob Stone' };
+  const carol = { address: 'carol@supplier.example.org' };
+  const mail = { source: 'EMAIL' };
+  const row = (participants: unknown, overrides: Record<string, unknown> = mail) => header(overrides, { participants });
+
+  it('shows the row of an e-mail ticket without people to the help desk, with only the action to add', () => {
+    const wrapper = row({ count: 0, participants: [] });
+    const part = wrapper.get('[data-part="in-copy"]');
+    expect(part.find('[data-part="in-copy-list"]').exists()).toBe(false);
+    expect(part.get('[data-part="in-copy-add"]').text()).toBe('Agregar a la copia');
+    expect(part.find('[data-part="in-copy-remove"]').exists()).toBe(false);
+  });
+
+  it('keeps today’s rules for everyone else: no row without people, and no controls for a reader who sees only the count or for a ticket that is not e-mail', () => {
+    expect(row({ count: 0 }).find('[data-part="in-copy"]').exists()).toBe(false);
+    expect(row({ count: 2 }).find('[data-part="in-copy-add"]').exists()).toBe(false);
+    expect(row({ count: 2 }).find('[data-part="in-copy-remove"]').exists()).toBe(false);
+    expect(row({ count: 0, participants: [] }, { source: 'WEB' }).find('[data-part="in-copy"]').exists()).toBe(false);
+    const web = row({ count: 1, participants: [bob] }, { source: 'WEB' });
+    expect(web.find('[data-part="in-copy-remove"]').exists()).toBe(false);
+    expect(web.find('[data-part="in-copy-add"]').exists()).toBe(false);
+  });
+
+  it('puts a button to take each person out, named by what it does and the address', () => {
+    const buttons = row({ count: 2, participants: [bob, carol] }).findAll('[data-part="in-copy-remove"]');
+    expect(buttons.map((button) => button.attributes('aria-label'))).toEqual(['Quitar de la copia: bob@acme.example.com', 'Quitar de la copia: carol@supplier.example.org']);
+  });
+
+  it('asks before taking someone out, with the words of the decision, and asks the parent only when confirmed', async () => {
+    const wrapper = row({ count: 2, participants: [bob, carol] });
+    await wrapper.findAll('[data-part="in-copy-remove"]')[1]?.trigger('click');
+    expect(wrapper.get('[data-part="in-copy-remove-confirm"]').text()).toBe('¿Quitar a carol@supplier.example.org de la copia? Ya no recibirá las respuestas y, si escribe, su correo abrirá un ticket nuevo.');
+    expect(wrapper.emitted('remove-copy')).toBeUndefined();
+    await wrapper.get('[data-part="cancel"]').trigger('click');
+    expect(wrapper.emitted('remove-copy')).toBeUndefined();
+    await wrapper.findAll('[data-part="in-copy-remove"]')[1]?.trigger('click');
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('remove-copy')).toEqual([['carol@supplier.example.org']]);
+  });
+
+  it('opens a field from «Agregar a la copia» and asks the parent to add what was typed, one or several, immediately', async () => {
+    const wrapper = row({ count: 1, participants: [bob] });
+    const toggle = wrapper.get('[data-part="in-copy-add"]');
+    expect(toggle.attributes('aria-expanded')).toBe('false');
+    expect(wrapper.find('[data-part="copy-field"]').exists()).toBe(false);
+    await toggle.trigger('click');
+    expect(toggle.attributes('aria-expanded')).toBe('true');
+    await wrapper.get('[data-part="copy-field"] input').setValue('ana@acme.example.com, dave@acme.example.com');
+    await wrapper.get('[data-part="copy-add"]').trigger('click');
+    expect(wrapper.emitted('add-copy')).toEqual([[['ana@acme.example.com', 'dave@acme.example.com']]]);
+  });
+
+  it('closes and empties the field when the parent says the API accepted the change, and keeps it when it refused', async () => {
+    const wrapper = row({ count: 0, participants: [] });
+    await wrapper.get('[data-part="in-copy-add"]').trigger('click');
+    await wrapper.get('[data-part="copy-field"] input').setValue('ana@acme.example.com');
+    await wrapper.get('[data-part="copy-add"]').trigger('click');
+    (wrapper.vm as unknown as { settleCopy: (code?: string) => void }).settleCopy('PARTICIPANT_IS_CONTACT');
+    await nextTick();
+    expect(wrapper.get('[data-part="copy-field"] [data-part="error"]').text()).toBe(es.errors.PARTICIPANT_IS_CONTACT);
+    expect((wrapper.get('[data-part="copy-field"] input').element as HTMLInputElement).value).toBe('ana@acme.example.com');
+    (wrapper.vm as unknown as { settleCopy: (code?: string) => void }).settleCopy();
+    await nextTick();
+    expect(wrapper.find('[data-part="copy-field"]').exists()).toBe(false);
+  });
+});

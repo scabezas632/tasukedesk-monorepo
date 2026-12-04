@@ -9,7 +9,7 @@ const IMAGE = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e6f';
 const FILE = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e70';
 
 type RestoredFile = { id: string; filename: string | null; contentType: string; size: number; scanStatus: 'NOT_SCANNED' | 'CLEAN'; expiredAt: null };
-type Restore = (text: string, format: 'PLAIN' | 'MARKDOWN', attachments?: readonly RestoredFile[]) => Promise<void> | void;
+type Restore = (text: string, format: 'PLAIN' | 'MARKDOWN', attachments?: readonly RestoredFile[], cc?: { add?: string[]; remove?: string[] }, includeConversation?: boolean) => Promise<void> | void;
 const pasteImage = (wrapper: ReturnType<typeof mount>): void => {
   const editor = editorOf(wrapper);
   const event = { clipboardData: { files: [new File(['png'], 'captura.png', { type: 'image/png' })], getData: () => '' }, preventDefault: vi.fn() } as unknown as ClipboardEvent;
@@ -419,5 +419,156 @@ describe('the recipients of the reply', () => {
     await flushPromises();
     expect(wrapper.find('[data-part="reply-recipients"]').exists()).toBe(false);
     expect(fieldOf(wrapper).attributes('aria-describedby')).not.toMatch(/recipients/);
+  });
+});
+
+// ADR-0141 §3, §5: the «Cc» line of the help desk on an e-mail ticket is editable; the edits stay in the composer and travel with the reply.
+describe('the copy of the reply, edited in the composer (ADR-0141 §3, §5)', () => {
+  const bob = { address: 'bob@acme.example.com', contactId: 'ct2', displayName: 'Bob Stone' };
+  const carol = { address: 'carol@supplier.example.org' };
+  const mount_ = (props: Record<string, unknown> = {}) => mount(ReplyComposer, { props: { busy: false, ticketId: 't1', contactName: 'Jane Customer', copies: [bob, carol], editableCopy: true, ...props } });
+  const addTo = async (wrapper: ReturnType<typeof mount>, text: string): Promise<void> => {
+    await wrapper.get('[data-part="reply-cc-field"] input').setValue(text);
+    await wrapper.get('[data-part="reply-cc-field"] [data-part="copy-add"]').trigger('click');
+  };
+  const send = async (wrapper: ReturnType<typeof mount>): Promise<void> => {
+    await write(wrapper, 'Hola');
+    await wrapper.get('form').trigger('submit');
+  };
+
+  it('keeps the line as it was when the copy is not editable: no buttons, no field', async () => {
+    const wrapper = mount_({ editableCopy: false });
+    await flushPromises();
+    expect(wrapper.get('[data-part="reply-cc"]').text()).toBe('Bob Stone, carol@supplier.example.org');
+    expect(wrapper.find('[data-part="reply-cc-field"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="reply-cc-remove"]').exists()).toBe(false);
+  });
+
+  it('shows each address with a button to take it out, named by the address, and a field «Agregar», also when nobody is in copy', async () => {
+    const wrapper = mount_();
+    await flushPromises();
+    const people = wrapper.findAll('[data-part="reply-cc-person"]');
+    expect(people.map((person) => person.text())).toEqual([expect.stringContaining('Bob Stone'), expect.stringContaining('carol@supplier.example.org')]);
+    expect(wrapper.findAll('[data-part="reply-cc-remove"]').map((button) => button.attributes('aria-label'))).toEqual(['Quitar de la copia: bob@acme.example.com', 'Quitar de la copia: carol@supplier.example.org']);
+    expect(wrapper.get('[data-part="reply-cc-field"] label').text()).toBe('Agregar');
+    const empty = mount_({ copies: [] });
+    await flushPromises();
+    expect(empty.find('[data-part="reply-recipients"]').exists()).toBe(true);
+    expect(empty.findAll('[data-part="reply-cc-person"]')).toHaveLength(0);
+    expect(empty.find('[data-part="reply-cc-field"]').exists()).toBe(true);
+  });
+
+  it('keeps the recipients under the editor description, with the field inside it', async () => {
+    const wrapper = mount_();
+    await flushPromises();
+    const recipients = wrapper.get('[data-part="reply-recipients"]');
+    expect(fieldOf(wrapper).attributes('aria-describedby')?.split(' ')).toContain(recipients.attributes('id'));
+    expect(recipients.find('[data-part="reply-cc-field"]').exists()).toBe(true);
+  });
+
+  it('sends only what changed: the addresses added here and the ones taken out', async () => {
+    const wrapper = mount_();
+    await flushPromises();
+    await addTo(wrapper, 'Ana@Acme.example.com, dave@acme.example.com');
+    await wrapper.findAll('[data-part="reply-cc-remove"]')[1]?.trigger('click');
+    expect(wrapper.findAll('[data-part="reply-cc-person"]').map((person) => person.text().replace(/\s+/g, ' '))).toEqual([
+      expect.stringContaining('Bob Stone'),
+      expect.stringContaining('ana@acme.example.com'),
+      expect.stringContaining('dave@acme.example.com'),
+    ]);
+    await send(wrapper);
+    expect(wrapper.emitted('submit')).toEqual([['Hola', [], false, { cc: { add: ['ana@acme.example.com', 'dave@acme.example.com'], remove: ['carol@supplier.example.org'] } }]]);
+  });
+
+  it('sends nothing about the copy when it was not touched, or when an edit was undone by the next one', async () => {
+    const wrapper = mount_();
+    await flushPromises();
+    await addTo(wrapper, 'ana@acme.example.com');
+    await wrapper.findAll('[data-part="reply-cc-remove"]')[2]?.trigger('click');
+    await send(wrapper);
+    expect(wrapper.emitted('submit')).toEqual([['Hola', [], false]]);
+  });
+
+  it('empties the field after adding, and does not send the reply when Enter adds', async () => {
+    const wrapper = mount_();
+    await flushPromises();
+    await addTo(wrapper, 'ana@acme.example.com');
+    expect((wrapper.get('[data-part="reply-cc-field"] input').element as HTMLInputElement).value).toBe('');
+    await wrapper.get('[data-part="reply-cc-field"] input').setValue('dave@acme.example.com');
+    await wrapper.get('[data-part="reply-cc-field"] input').trigger('keydown', { key: 'Enter' });
+    expect(wrapper.emitted('submit')).toBeUndefined();
+    expect(wrapper.findAll('[data-part="reply-cc-person"]')).toHaveLength(4);
+  });
+
+  it('clears the edits once the reply was scheduled, and puts them back with an undone reply', async () => {
+    const wrapper = mount_();
+    await flushPromises();
+    await addTo(wrapper, 'ana@acme.example.com');
+    await wrapper.findAll('[data-part="reply-cc-remove"]')[0]?.trigger('click');
+    (wrapper.vm as unknown as { clear: () => void }).clear();
+    await flushPromises();
+    expect(wrapper.findAll('[data-part="reply-cc-person"]').map((person) => person.text())).toEqual([expect.stringContaining('Bob Stone'), expect.stringContaining('carol@supplier.example.org')]);
+    await (wrapper.vm as unknown as { restore: Restore }).restore('Texto', 'MARKDOWN', [], { add: ['ana@acme.example.com'], remove: ['bob@acme.example.com'] }, true);
+    await flushPromises();
+    expect(wrapper.findAll('[data-part="reply-cc-person"]').map((person) => person.text())).toEqual([expect.stringContaining('carol@supplier.example.org'), expect.stringContaining('ana@acme.example.com')]);
+    expect((wrapper.get('[data-part="include-conversation"] input').element as HTMLInputElement).checked).toBe(true);
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('submit')).toEqual([['Texto', [], false, { cc: { add: ['ana@acme.example.com'], remove: ['bob@acme.example.com'] }, includeConversation: true }]]);
+  });
+
+  describe('«Incluir la conversación»', () => {
+    const box = (wrapper: ReturnType<typeof mount>) => wrapper.find('[data-part="include-conversation"] input');
+
+    it('is not offered while nobody new is in copy', async () => {
+      const wrapper = mount_();
+      await flushPromises();
+      expect(box(wrapper).exists()).toBe(false);
+    });
+
+    it('is offered, unchecked and explained, once an address is added here', async () => {
+      const wrapper = mount_();
+      await flushPromises();
+      await addTo(wrapper, 'ana@acme.example.com');
+      const input = box(wrapper);
+      expect(input.exists()).toBe(true);
+      expect((input.element as HTMLInputElement).checked).toBe(false);
+      expect(wrapper.get('[data-part="include-conversation"] label').text()).toBe('Incluir la conversación');
+      const hint = wrapper.get('[data-part="include-conversation-hint"]');
+      expect(hint.text()).toBe('Todos los destinatarios verán los mensajes anteriores del ticket.');
+      expect(input.attributes('aria-describedby')).toBe(hint.attributes('id'));
+    });
+
+    it('is offered for an address still waiting for its first reply, and goes when that address is taken out', async () => {
+      const wrapper = mount_({ copies: [bob, { address: 'new@acme.example.com', awaitingFirstReply: true }] });
+      await flushPromises();
+      expect(box(wrapper).exists()).toBe(true);
+      await wrapper.findAll('[data-part="reply-cc-remove"]')[1]?.trigger('click');
+      expect(box(wrapper).exists()).toBe(false);
+    });
+
+    it('is sent only when checked, and is reset when no new address remains', async () => {
+      const wrapper = mount_();
+      await flushPromises();
+      await addTo(wrapper, 'ana@acme.example.com');
+      await box(wrapper).setValue(true);
+      await send(wrapper);
+      expect(wrapper.emitted('submit')).toEqual([['Hola', [], false, { cc: { add: ['ana@acme.example.com'] }, includeConversation: true }]]);
+      (wrapper.vm as unknown as { clear: () => void }).clear();
+      await flushPromises();
+      expect(box(wrapper).exists()).toBe(false);
+      await addTo(wrapper, 'dave@acme.example.com');
+      expect((box(wrapper).element as HTMLInputElement).checked).toBe(false);
+      await box(wrapper).setValue(true);
+      await wrapper.findAll('[data-part="reply-cc-remove"]')[2]?.trigger('click'); // dave goes: no new address remains
+      expect(box(wrapper).exists()).toBe(false);
+      await send(wrapper);
+      expect(wrapper.emitted('submit')?.[1]).toEqual(['Hola', [], false]);
+    });
+
+    it('is not offered when the copy is not editable, even with an address that waits for its first reply', async () => {
+      const wrapper = mount_({ editableCopy: false, copies: [{ address: 'new@acme.example.com', awaitingFirstReply: true }] });
+      await flushPromises();
+      expect(box(wrapper).exists()).toBe(false);
+    });
   });
 });

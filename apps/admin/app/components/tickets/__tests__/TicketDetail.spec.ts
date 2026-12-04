@@ -48,6 +48,10 @@ let dependencies: unknown[] = [];
 let origin: unknown = null;
 /** ADR-0127: who the tickets' replies go in copy to, as the API answers it (none by default). */
 let participantsOnServer: unknown = { count: 0, participants: [] };
+/** ADR-0141: what the fake API answers to a change of the copy (a view, or a refusal), and the copy changes it gives back with an undone reply. */
+let participantsChange: unknown;
+let undoneCopy: Record<string, unknown> | undefined;
+let replyRefusal: Error | undefined;
 /** When set, a change of status without the confirmation is refused for these open dependencies (ADR-0110 §3). */
 let openOnServer: unknown[] | undefined;
 
@@ -76,6 +80,9 @@ function installApi(): void {
   origin = null;
   openOnServer = undefined;
   participantsOnServer = { count: 0, participants: [] };
+  participantsChange = undefined;
+  undoneCopy = undefined;
+  replyRefusal = undefined;
   const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }), tk3: ticket({ id: 'tk3', number: 'IBU-3', escalationAccess: true }), tk5: ticket({ id: 'tk5', number: 'IBU-5', productAccess: true, assigneeId: 'a2' }), tk6: ticket({ id: 'tk6', number: 'IBU-6', assigneeAccess: true, assigneeId: 'a1' }), tk4: ticket({ id: 'tk4', number: 'IBU-4', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'c1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'UNKNOWN_RECIPIENT' } } }), tk7: ticket({ id: 'tk7', number: 'IBU-7', messages: [...ticket().messages, scheduledReply] }), tk8: ticket({ id: 'tk8', number: 'IBU-8', reviewAutomationRules: true }), tk9: ticket({ id: 'tk9', number: 'IBU-9', productAccess: true, statusCategory: 'CLOSED', tagIds: ['tg-churn'] }), tk0: ticket({ id: 'tk0', number: 'IBU-10', mailboxReadOnly: true }), tkLive: ticket({ id: 'tkLive', number: 'IBU-11' }) };
   const api = vi.fn((url: string, options?: { method?: string; body?: unknown; query?: unknown }) => {
     calls.push({ url, method: options?.method ?? 'GET', ...(options?.body === undefined ? {} : { body: options.body }), ...(options?.query === undefined ? {} : { query: options.query }) });
@@ -96,6 +103,7 @@ function installApi(): void {
     if (url === '/api/products/p/custom-fields') return Promise.resolve(fieldCatalog);
     if (/^\/api\/tickets\/\w+\/custom-fields$/.test(url) && failing.customFields !== undefined) return Promise.reject(failing.customFields);
     if (/^\/api\/tickets\/\w+\/custom-fields$/.test(url)) return Promise.resolve({ customFields: [] });
+    if (url.endsWith('/participants') && options?.method === 'PATCH') return participantsChange instanceof Error ? Promise.reject(participantsChange) : Promise.resolve(participantsChange);
     if (url.endsWith('/participants')) return participantsOnServer instanceof Error ? Promise.reject(participantsOnServer) : Promise.resolve(participantsOnServer);
     if (url.endsWith('/dependencies')) return Promise.resolve({ items: dependencies });
     if (url.endsWith('/dependency-origin')) return Promise.resolve({ origin });
@@ -108,8 +116,9 @@ function installApi(): void {
     if (url === '/api/ticket-move-targets') return Promise.resolve({ items: [{ id: 'p2', name: 'Agenda', topics: [{ id: 'tp2', name: 'Citas', parentTopicId: null, depth: 1 }] }, { id: 'p', name: 'Portal de obras', topics: [] }] });
     if (url.endsWith('/notes') && failing.note !== undefined) return Promise.reject(failing.note);
     if (url.endsWith('/cancel') && undoneFiles !== undefined) return Promise.resolve({ id: 'm9', body: `Mirá ![la captura](attachment:${IMAGE}) y [log.txt](attachment:${FILE})`, bodyFormat: 'MARKDOWN', attachments: undoneFiles });
-    if (url.endsWith('/cancel')) return Promise.resolve({ id: 'm9', body: 'El texto de la respuesta **deshecha**', bodyFormat: 'MARKDOWN' });
+    if (url.endsWith('/cancel')) return Promise.resolve({ id: 'm9', body: 'El texto de la respuesta **deshecha**', bodyFormat: 'MARKDOWN', ...undoneCopy });
     if (url === '/api/me/escalations') return Promise.resolve({ items: [], nextCursor: null });
+    if (url.endsWith('/replies') && replyRefusal !== undefined) return Promise.reject(replyRefusal);
     if (url.endsWith('/replies')) return Promise.resolve({ messageId: 'm10', sendAt: '2099-01-01T00:00:00.000Z' });
     if (url.endsWith('/activity')) return Promise.resolve({ items: [{ id: 'e1', type: 'PRIORITY_CHANGED', occurredAt: '2026-10-08T09:30:00.000Z', actor: { type: 'AGENT', id: 'a2' }, from: 'NORMAL', to: 'HIGH' }], nextCursor: null });
     return Promise.resolve(undefined);
@@ -230,6 +239,132 @@ describe('the people in copy of the ticket', () => {
     await flushPromises();
     expect(wrapper.find('[data-part="in-copy"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="reply-recipients"]').exists()).toBe(false);
+  });
+});
+
+// ADR-0141: the owner help desk changes the copy of an e-mail ticket from the row and from the reply composer.
+describe('changing the people in copy (ADR-0141)', () => {
+  const bob = { address: 'bob@acme.example.com', contactId: 'ct2', displayName: 'Bob Stone' };
+  const carol = { address: 'carol@supplier.example.org' };
+  const refusal = (code: string) => Object.assign(new Error('refused'), { statusCode: 422, data: { data: { code } } });
+  const emailTicket = (id = 'tk1') => {
+    changedOnServer = { [id]: { source: 'EMAIL' } };
+    participantsOnServer = { count: 2, participants: [bob, carol] };
+  };
+  const patches = () => calls.filter((call) => call.method === 'PATCH');
+  const replyOf = (wrapper: ReturnType<typeof mountDetail>) => wrapper.get('[data-part="reply-composer"]');
+
+  it('adds people from the row at once and shows the list the API answers', async () => {
+    emailTicket();
+    participantsChange = { count: 3, participants: [bob, carol, { address: 'ana@acme.example.com', awaitingFirstReply: true }] };
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await wrapper.get('[data-part="in-copy-add"]').trigger('click');
+    await wrapper.get('[data-part="in-copy"] [data-part="copy-field"] input').setValue('Ana@Acme.example.com');
+    await wrapper.get('[data-part="in-copy"] [data-part="copy-add"]').trigger('click');
+    await flushPromises();
+    expect(patches()).toEqual([{ url: '/api/tickets/tk1/participants', method: 'PATCH', body: { add: ['ana@acme.example.com'] } }]);
+    expect(wrapper.findAll('[data-part="in-copy-person"]').map((person) => person.text())).toEqual([expect.stringContaining('Bob Stone'), expect.stringContaining('carol@'), expect.stringContaining('ana@acme.example.com')]);
+    expect(wrapper.find('[data-part="in-copy"] [data-part="copy-field"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('says in words, by its code, why the API refused an address, and keeps what was typed', async () => {
+    emailTicket();
+    participantsChange = refusal('PARTICIPANT_IS_SUPPORT_MAILBOX');
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await wrapper.get('[data-part="in-copy-add"]').trigger('click');
+    await wrapper.get('[data-part="in-copy"] [data-part="copy-field"] input').setValue('soporte@acme.example.com');
+    await wrapper.get('[data-part="in-copy"] [data-part="copy-add"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-part="in-copy"] [data-part="copy-field"] [data-part="error"]').text()).toBe(es.errors.PARTICIPANT_IS_SUPPORT_MAILBOX);
+    expect((wrapper.get('[data-part="in-copy"] [data-part="copy-field"] input').element as HTMLInputElement).value).toBe('soporte@acme.example.com');
+    wrapper.unmount();
+  });
+
+  it('takes someone out after the confirmation, and shows the list the API answers', async () => {
+    emailTicket();
+    participantsChange = { count: 1, participants: [bob] };
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await wrapper.findAll('[data-part="in-copy-remove"]')[1]?.trigger('click');
+    expect(patches()).toEqual([]);
+    wrapper.get('[data-part="in-copy-remove-confirm"]').element.closest('dialog')?.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flushPromises();
+    expect(patches()).toEqual([{ url: '/api/tickets/tk1/participants', method: 'PATCH', body: { remove: ['carol@supplier.example.org'] } }]);
+    expect(wrapper.findAll('[data-part="in-copy-person"]')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('lets the composer edit the copy, sends only the changes with the reply, and clears them once it was scheduled', async () => {
+    emailTicket();
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await wrapper.get('[data-part="open-reply"]').trigger('click');
+    await flushPromises();
+    await replyOf(wrapper).get('[data-part="reply-cc-field"] input').setValue('ana@acme.example.com');
+    await replyOf(wrapper).get('[data-part="reply-cc-field"] [data-part="copy-add"]').trigger('click');
+    await replyOf(wrapper).findAll('[data-part="reply-cc-remove"]')[1]?.trigger('click');
+    await replyOf(wrapper).get('[data-part="include-conversation"] input').setValue(true);
+    await write(replyOf(wrapper), 'Hola');
+    await replyOf(wrapper).trigger('submit');
+    await flushPromises();
+    expect(calls.filter((call) => call.method === 'POST' && call.url.endsWith('/replies'))).toEqual([
+      { url: '/api/tickets/tk1/replies', method: 'POST', body: { body: 'Hola', cc: { add: ['ana@acme.example.com'], remove: ['carol@supplier.example.org'] }, includeConversation: true } },
+    ]);
+    expect(patches()).toEqual([]); // nothing changes in the ticket until the reply is delivered
+    expect(replyOf(wrapper).findAll('[data-part="reply-cc-person"]')).toHaveLength(2);
+    expect(replyOf(wrapper).find('[data-part="include-conversation"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('keeps the copy of the composer read-only for a reader who sees only the count, and for a ticket that did not arrive by e-mail', async () => {
+    changedOnServer = { tk1: { source: 'EMAIL' } };
+    participantsOnServer = { count: 2 };
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    expect(wrapper.find('[data-part="reply-cc-field"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="in-copy-add"]').exists()).toBe(false);
+    wrapper.unmount();
+    participantsOnServer = { count: 1, participants: [bob] };
+    changedOnServer = {};
+    const web = mountDetail('tk2');
+    await flushPromises();
+    expect(web.find('[data-part="reply-cc-field"]').exists()).toBe(false);
+    expect(web.find('[data-part="in-copy-add"]').exists()).toBe(false);
+    web.unmount();
+  });
+
+  it('brings the copy changes and the conversation mark back to the composer with an undone reply', async () => {
+    changedOnServer = { tk7: { source: 'EMAIL' } };
+    participantsOnServer = { count: 2, participants: [bob, carol] };
+    undoneCopy = { cc: { add: ['ana@acme.example.com'], remove: ['carol@supplier.example.org'] }, includeConversation: true };
+    const wrapper = mountDetail('tk7');
+    await flushPromises();
+    await wrapper.get('[data-part="undo"]').trigger('click');
+    await flushPromises();
+    expect(replyOf(wrapper).findAll('[data-part="reply-cc-person"]').map((person) => person.text())).toEqual([expect.stringContaining('Bob Stone'), expect.stringContaining('ana@acme.example.com')]);
+    expect((replyOf(wrapper).get('[data-part="include-conversation"] input').element as HTMLInputElement).checked).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('says why the API refused a reply that carries an address it does not accept', async () => {
+    emailTicket();
+    replyRefusal = refusal('PARTICIPANT_IS_CONTACT');
+    toasts.value = [];
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await wrapper.get('[data-part="open-reply"]').trigger('click');
+    await flushPromises();
+    await replyOf(wrapper).get('[data-part="reply-cc-field"] input').setValue('jane@acme.example.com');
+    await replyOf(wrapper).get('[data-part="reply-cc-field"] [data-part="copy-add"]').trigger('click');
+    await write(replyOf(wrapper), 'Hola');
+    await replyOf(wrapper).trigger('submit');
+    await flushPromises();
+    expect(toasts.value.at(-1)).toMatchObject({ kind: 'error', message: es.errors.PARTICIPANT_IS_CONTACT });
+    expect(replyOf(wrapper).findAll('[data-part="reply-cc-person"]')).toHaveLength(3); // the edits stay for the agent to fix
+    wrapper.unmount();
   });
 });
 
