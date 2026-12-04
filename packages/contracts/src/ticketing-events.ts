@@ -269,6 +269,14 @@ export const ticketingEventSchemas = {
     startsFrom: z.enum(['TICKET_RESOLVED', 'UPLOADED']),
   }),
   /**
+   * ADR-0141 §7: an agent changed who is in copy on an e-mail ticket (the agent is the envelope's actor): `addedCount` addresses entered the copy and `removedCount` left it
+   * (a change that changes nothing records nothing, so one of the two is at least 1; at most the 50 a copy holds). HOW MANY only: the addresses never travel, because
+   * the history is read by people who do not see them (ADR-0127 §3) and events go through the outbox (golden rule 7).
+   */
+  'ticketing.ticket-participants-changed': z
+    .strictObject({ ticketId: id, productId: id, addedCount: z.number().int().min(0).max(50), removedCount: z.number().int().min(0).max(50) })
+    .refine((change) => change.addedCount + change.removedCount > 0, { error: 'A change that changes nothing is not an event' }),
+  /**
    * ADR-0076 §1, §7: two tickets of one product were related (or unrelated) without an escalation. `ticketId` is the ticket the action was taken from and
    * `relatedTicketId` the other one; the relation is symmetric. Ids only (golden rule 7): never a number, a subject or a customer. An unrelate by the system
    * (the owner help desk of a ticket changed) carries the SYSTEM actor in the envelope.

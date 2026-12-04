@@ -375,16 +375,30 @@ export const replyDeliverySchema = z
 export type ReplyDelivery = z.infer<typeof replyDeliverySchema>;
 
 /**
+ * One e-mail address an agent adds to or removes from the copy of a ticket (ADR-0141 §6): a valid address, trimmed. The API keeps it normalized (lower case). PERSONAL DATA:
+ * it travels in a body, never in a path or a query, so that it stays out of the access logs.
+ */
+const participantAddress = z.string().trim().pipe(z.email().max(254));
+/** What an agent adds to the copy of a ticket and what it removes, at most the 50 a copy holds each; either list may be left out. STRICT. */
+const participantChange = { add: z.array(participantAddress).max(50).optional(), remove: z.array(participantAddress).max(50).optional() };
+
+/** The copy changes a reply carries (ADR-0141 §3, §8): applied to the ticket when the reply is delivered, not before. PERSONAL DATA. */
+export const replyCopyChangeSchema = z.strictObject(participantChange).meta({ id: 'ReplyCopyChange' });
+export type ReplyCopyChange = z.infer<typeof replyCopyChangeSchema>;
+
+/**
  * The body of `POST /v1/tickets/:id/replies`: the text of a reply to the customer and the files it sends (ADR-0049, at most 18 MB together by default). The
  * signature is the product's, added by the API (ADR-0048 §8).
  */
 /**
  * The body of `POST /v1/tickets/:id/replies`. `awaitCustomerReply` is «Esperar respuesta del cliente» (ADR-0058 §3): only while the ticket has open escalations
  * (409 `REPLY_MARK_NOT_APPLICABLE` otherwise), it pauses the customer's SLA clocks when the reply is delivered, until the customer writes or the escalation
- * window closes. Absent is `false`.
+ * window closes. Absent is `false`. `cc` (ADR-0141 §3) is what the reply adds to and removes from the copy of an e-mail ticket, applied when the reply is delivered, and
+ * `includeConversation` (§5) puts the ticket's public conversation under the reply; both are refused (409 `TICKET_HAS_NO_EMAIL_CONVERSATION`) on a ticket that is not
+ * an e-mail one, and a reply without them is as before.
  */
 export const replyRequestSchema = z
-  .strictObject({ ...textOrFiles, awaitCustomerReply: z.boolean().optional() })
+  .strictObject({ ...textOrFiles, awaitCustomerReply: z.boolean().optional(), cc: replyCopyChangeSchema.optional(), includeConversation: z.boolean().optional() })
   .refine(hasTextOrFiles, { path: ['body'], error: 'validation.required' })
   .meta({ id: 'ReplyRequest' });
 export type ReplyRequest = z.infer<typeof replyRequestSchema>;
@@ -404,6 +418,12 @@ export const replyCancelledSchema = z
      * `body` point at them (ADR-0087). Optional in the contract so that clients built before keep compiling; the API always sends it.
      */
     attachments: z.array(attachmentSchema).optional(),
+    /**
+     * ADR-0141 §3: the copy changes and the conversation mark the cancelled reply carried, so that the composer restores them with the text; absent when it had none
+     * (and from an API built before). The copy of the ticket is as it was: they were never applied.
+     */
+    cc: replyCopyChangeSchema.optional(),
+    includeConversation: z.boolean().optional(),
   })
   .meta({ id: 'ReplyCancelled' });
 export type ReplyCancelled = z.infer<typeof replyCancelledSchema>;
@@ -823,10 +843,11 @@ export type CustomerOpenTickets = z.infer<typeof customerOpenTicketsSchema>;
 
 /**
  * One participant of a ticket's e-mail conversation (ADR-0127 §1), as the help desk reads it: its address and, when it is a contact the product knows, who (`contactId` and
- * `displayName`, together or neither). PERSONAL DATA: only ever inside `TicketParticipants.participants`.
+ * `displayName`, together or neither). PERSONAL DATA: only ever inside `TicketParticipants.participants`. `awaitingFirstReply` (ADR-0141 §5) is `true` for a participant an
+ * agent added that no delivered reply has gone to yet, and ABSENT otherwise: the composer offers «Incluir la conversación» for it.
  */
 export const ticketParticipantSchema = z
-  .object({ address: z.string().min(1).max(320), contactId: id.optional(), displayName: z.string().optional() })
+  .object({ address: z.string().min(1).max(320), contactId: id.optional(), displayName: z.string().optional(), awaitingFirstReply: z.literal(true).optional() })
   .meta({ id: 'TicketParticipant' });
 export type TicketParticipant = z.infer<typeof ticketParticipantSchema>;
 
@@ -839,6 +860,13 @@ export const ticketParticipantsSchema = z
   .object({ count: z.number().int().min(0), participants: z.array(ticketParticipantSchema).max(50).optional() })
   .meta({ id: 'TicketParticipants' });
 export type TicketParticipants = z.infer<typeof ticketParticipantsSchema>;
+
+/**
+ * `PATCH /v1/tickets/:id/participants` (ADR-0141 §8): the addresses to add to the copy of an e-mail ticket and the ones to remove, never the whole copy. Adding one that is there
+ * and removing one that is not change nothing. STRICT: the contact of the ticket is its «To» and is never named here.
+ */
+export const changeTicketParticipantsRequestSchema = z.strictObject(participantChange).meta({ id: 'ChangeTicketParticipantsRequest' });
+export type ChangeTicketParticipantsRequest = z.infer<typeof changeTicketParticipantsRequestSchema>;
 
 /**
  * `PUT /v1/tickets/:id/assignee` (docs/04 "Tomar / asignar ticket", ADR-0063 §3): the agent the ticket goes to (any active agent of its product, the one who asks

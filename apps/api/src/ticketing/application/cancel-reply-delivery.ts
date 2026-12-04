@@ -7,6 +7,7 @@ import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
+import type { ReplyCopyChange } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { ReplyCancelNotAllowedError } from '../domain/ticketing.errors.js';
@@ -34,12 +35,15 @@ export interface CancelReplyDeliveryDeps {
   readonly attachments?: AttachmentRepository;
 }
 
-/** What the undo hands back: the text, in the format it was written in, and the files given back pending (ADR-0087). */
+/** What the undo hands back: the text, in the format it was written in, the files given back pending (ADR-0087) and what it asked of the ticket's copy (ADR-0141 §3). */
 export interface CancelledReply {
   readonly messageId: string;
   readonly body: string;
   readonly bodyFormat: MessageBodyFormat;
   readonly attachments: readonly AttachmentView[];
+  /** ADR-0141 §3, §5: the copy changes and the conversation mark the reply carried (empty and `false` when it had none), so that the composer restores them; never applied to the ticket. PERSONAL DATA. */
+  readonly copyChange: ReplyCopyChange;
+  readonly includeConversation: boolean;
 }
 
 export type CancelReplyDeliveryError = TicketNotFoundError | MessageNotFoundError | ReplyCancelNotAllowedError | ReplyInCommonReplyError | ReplyDeliveryStateError | ConcurrencyError;
@@ -72,7 +76,7 @@ export class CancelReplyDelivery {
       await scheduler.cancelByKey(deliveryKeyOf(reply.id));
       const { body, bodyFormat } = cancelled.unwrap().toSnapshot();
       const attachments = await this.giveBack(reply.id, carried);
-      return Ok({ messageId: reply.id, body, bodyFormat, attachments }); // ADR-0087 §4: the author edits it again in the format it was written in
+      return Ok({ messageId: reply.id, body, bodyFormat, attachments, copyChange: cancelled.unwrap().copyChange, includeConversation: cancelled.unwrap().includesConversation }); // ADR-0087 §4: the author edits it again in the format it was written in
     });
   }
 

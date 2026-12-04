@@ -357,7 +357,7 @@ describe('MoveTicketToProduct (ADR-0095 §1-§5, §8, §9)', () => {
 
     it('copies the participants of the e-mail conversation, with no thread of the origin\'s mailbox', async () => {
       const { ticketId } = expectOk(await run());
-      expect((await conversations.findByTicket(ticketId)).unwrap().toSnapshot()).toEqual({ id: ticketId, version: 1, participants: ['boss@acme.example.com'], senderAuthenticated: true, threads: [] });
+      expect((await conversations.findByTicket(ticketId)).unwrap().toSnapshot()).toEqual({ id: ticketId, version: 1, participants: ['boss@acme.example.com'], awaitingFirstReply: [], senderAuthenticated: true, threads: [] });
     });
 
     it('records ticket-discarded (MOVED) of the origin, ticket-opened (MOVE) and ticket-moved-to-product of the new ticket, and nothing for the copies or notes, ids only', async () => {

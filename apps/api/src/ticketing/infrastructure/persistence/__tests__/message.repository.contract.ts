@@ -249,6 +249,38 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
         expect((await world.repository.findById(marked.id)).unwrap().toSnapshot()).toEqual({ ...marked.toSnapshot(), version: 1 });
       });
 
+      // ADR-0141 §3, §5: the copy changes of a reply (addresses: under `pii`) and its «Incluir la conversación» mark; a reply stored before them has none.
+      it('persists the copy changes and the conversation mark of a reply (ADR-0141 §3, §5), and a reply without them reads as none', async () => {
+        const changed = expectOk(
+          Message.scheduleReply({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: 'Adding the vendor', signature: null, senderName: 'Ada · Acme', sendAt: clock.now(), copyChange: { add: ['vendor@supplier.example.com'], remove: ['boss@acme.example.com'] }, includeConversation: true }, ctx()),
+        );
+        expectOk(await world.repository.save(changed));
+        const loaded = (await world.repository.findById(changed.id)).unwrap();
+        expect(loaded.copyChange).toEqual({ add: ['vendor@supplier.example.com'], remove: ['boss@acme.example.com'] });
+        expect(loaded.includesConversation).toBe(true);
+        expect(loaded.toSnapshot()).toEqual({ ...changed.toSnapshot(), version: 1 });
+        const plain = reply('no copy change');
+        expectOk(await world.repository.save(plain));
+        const plainLoaded = (await world.repository.findById(plain.id)).unwrap();
+        expect(plainLoaded.copyChange).toEqual({ add: [], remove: [] });
+        expect(plainLoaded.includesConversation).toBe(false);
+        expect(plainLoaded.toSnapshot()).toEqual({ ...plain.toSnapshot(), version: 1 });
+      });
+
+      it('persists the copy a delivered e-mail reply left with (ADR-0141 §3), an empty one included', async () => {
+        for (const cc of [['boss@acme.example.com', 'vendor@supplier.example.com'], []]) {
+          const scheduled = reply('sent with a copy');
+          expectOk(await world.repository.save(scheduled));
+          const sent = (await world.repository.findById(scheduled.id)).unwrap();
+          expectOk(sent.startSending());
+          expectOk(sent.markDelivered(ctx(), { cc }));
+          expectOk(await world.repository.save(sent));
+          const loaded = (await world.repository.findById(sent.id)).unwrap();
+          expect(loaded.deliveredCopy).toEqual(cc);
+          expect(loaded.toSnapshot()).toEqual({ ...sent.toSnapshot(), version: 2 });
+        }
+      });
+
       it('persists the common reply that holds a reply, and until when (ADR-0076 §5)', async () => {
         const heldBy = { commonReplyId: '00000000-0000-7000-8000-0000000000fd', until: new Date(clock.now().getTime() + 3_600_000) };
         const held = expectOk(Message.scheduleReply({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: 'The outage is over', signature: null, senderName: 'Ada · Acme', sendAt: heldBy.until, heldBy }, ctx()));

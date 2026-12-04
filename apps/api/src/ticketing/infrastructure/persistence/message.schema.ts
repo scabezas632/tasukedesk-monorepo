@@ -47,7 +47,9 @@ export interface MessageDoc extends VersionedDoc {
    * is not stored twice, and the indexes on `pii.body` stay as they were: no index is rebuilt and search never stops. A `MARKDOWN` message stored before its
    * search form had its markdown in `body` and no `markdown`; it reads as that markdown (`2026-10-30-003-message-search-text` moves it).
    */
-  pii: { body: string; markdown?: string; signature?: string | null; senderName?: string; rejectedAttachments?: Array<{ filename: string; size: number; reason: string }>; authorName?: string; links?: LinkMarkDoc[]; tables?: TableMarkDoc[] };
+  pii: { body: string; markdown?: string; signature?: string | null; senderName?: string; rejectedAttachments?: Array<{ filename: string; size: number; reason: string }>; authorName?: string; links?: LinkMarkDoc[]; tables?: TableMarkDoc[]; copyAdd?: string[]; copyRemove?: string[]; deliveredCc?: string[] };
+  // ADR-0141 §3: `pii.copyAdd` and `pii.copyRemove` are the addresses a reply adds to and removes from its ticket's copy: addresses of people, so under `pii`. Absent on every other message and before it.
+  // `pii.deliveredCc`: the copy the e-mail of a delivered reply left with (possibly empty); absent on a reply not delivered by e-mail and on one delivered before it was recorded.
   /** ADR-0078 §2: the comment an imported message was in its source help desk (`zendesk:<id>`), unique in its ticket. Absent for every other message. */
   externalId?: string;
   /** ADR-0078 §7: the `Message-ID`s the source help desk sent the imported comment with, which thread a customer's answer. Absent for every other message, and when none. */
@@ -102,6 +104,8 @@ export interface ReplyDoc {
   bounceCode?: string | null;
   /** ADR-0076 §5: the common reply that holds the reply, and until when at most; absent for every other reply. */
   heldBy?: { commonReplyId: Binary; until: Date } | null;
+  /** ADR-0141 §5: «Incluir la conversación»; absent on a reply stored before it and on one that does not ask for it, which is `false`. */
+  includeConversation?: boolean;
 }
 
 /** Every author but an imported one (ADR-0078 §4) is somebody here, by id. */
@@ -135,6 +139,9 @@ const PiiSchema = new Schema<MessageDoc['pii']>(
       required: false,
       default: undefined,
     },
+    copyAdd: { type: [String], required: false, default: undefined },
+    copyRemove: { type: [String], required: false, default: undefined },
+    deliveredCc: { type: [String], required: false, default: undefined },
     tables: { type: [new Schema<TableMarkDoc>({ start: { type: Number, required: true }, length: { type: Number, required: true } }, { _id: false })], required: false, default: undefined },
   },
   { _id: false },
@@ -170,6 +177,7 @@ const ReplySchema = new Schema<ReplyDoc>(
     sendNumber: { type: Number, required: false, default: 1 },
     deliveryDelayedAt: { type: Date, required: false, default: null },
     bounceCode: { type: String, required: false, default: null },
+    includeConversation: { type: Boolean, required: false, default: undefined },
     heldBy: { type: new Schema({ commonReplyId: { type: Schema.Types.UUID, required: true }, until: { type: Date, required: true } }, { _id: false }), required: false },
   },
   { _id: false },

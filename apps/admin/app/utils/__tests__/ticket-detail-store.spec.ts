@@ -537,6 +537,28 @@ describe('replying to the customer (ADR-0008)', () => {
     expect(notify).toHaveBeenCalledWith({ kind: 'error', code: 'REPLY_MARK_NOT_APPLICABLE' });
   });
 
+  // ADR-0141 §3, §5: the copy changes and the conversation travel with the reply, only when the agent set them.
+  it('sends the changes of the copy and «Incluir la conversación» with the reply only when there are some', async () => {
+    const { store, api } = setup();
+    api.mockImplementation(((url: string, options?: { method?: string }) =>
+      Promise.resolve(options?.method === 'POST' ? { id: 'r1', sendAt: '2026-10-08T10:00:10.000Z' } : url.startsWith('/api/products/') ? workflow : view())) as never);
+    await store.open('t1');
+    await store.reply('Hola', [], false, { cc: { add: ['ana@acme.example.com'] }, includeConversation: true });
+    expect(api).toHaveBeenCalledWith('/api/tickets/t1/replies', { method: 'POST', body: { body: 'Hola', cc: { add: ['ana@acme.example.com'] }, includeConversation: true } });
+    await store.reply('Hola', [], false, {});
+    expect(api).toHaveBeenCalledWith('/api/tickets/t1/replies', { method: 'POST', body: { body: 'Hola' } });
+    api.mockRejectedValueOnce(problem('PARTICIPANT_IS_CONTACT'));
+    expect(await store.reply('Hola', [], false, { cc: { add: ['jane@acme.example.com'] } })).toBeUndefined();
+  });
+
+  it('hands back the copy changes and the conversation mark of an undone reply with its text', async () => {
+    const { store, api } = setup();
+    api.mockImplementation(((url: string, options?: { method?: string }) =>
+      Promise.resolve(options?.method === 'POST' ? { id: 'r1', body: 'Hola', bodyFormat: 'MARKDOWN', cc: { add: ['ana@acme.example.com'], remove: ['bob@acme.example.com'] }, includeConversation: true } : url.startsWith('/api/products/') ? workflow : view())) as never);
+    await store.open('t1');
+    expect(await store.cancelReply('r1')).toEqual({ body: 'Hola', bodyFormat: 'MARKDOWN', attachments: [], cc: { add: ['ana@acme.example.com'], remove: ['bob@acme.example.com'] }, includeConversation: true });
+  });
+
   it('answers undefined when the API refuses, and says why', async () => {
     const { store, api, notify } = setup();
     await store.open('t1');
@@ -690,5 +712,27 @@ describe('a change of status with open dependencies', () => {
     await store.transition('s-done', 'Resuelto');
     await store.open('t2');
     expect(store.state.dependencyRefusal).toBeUndefined();
+  });
+});
+
+// ADR-0141 §4: the copy changes at once from the «En copia» row; the answer is the view the API gives back.
+describe('changing the people in copy (ADR-0141 §4)', () => {
+  it('sends the change through the BFF, answers the view and announces it', async () => {
+    const { store, api, notify } = setup();
+    const answer = { count: 1, participants: [{ address: 'ana@acme.example.com' }] };
+    api.mockImplementation(((url: string, options?: { method?: string }) =>
+      Promise.resolve(options?.method === 'PATCH' ? answer : url.startsWith('/api/products/') ? workflow : view())) as never);
+    await store.open('t1');
+    expect(await store.changeParticipants({ add: ['ana@acme.example.com'] })).toEqual(answer);
+    expect(api).toHaveBeenCalledWith('/api/tickets/t1/participants', { method: 'PATCH', body: { add: ['ana@acme.example.com'] } });
+    expect(notify).toHaveBeenCalledWith({ kind: 'success', key: 'tickets.toast.copyChanged' });
+  });
+
+  it('answers undefined and says why when the API refuses', async () => {
+    const { store, api, notify } = setup();
+    await store.open('t1');
+    api.mockRejectedValueOnce(problem('PARTICIPANT_LIMIT_REACHED'));
+    expect(await store.changeParticipants({ add: ['ana@acme.example.com'] })).toBeUndefined();
+    expect(notify).toHaveBeenCalledWith({ kind: 'error', code: 'PARTICIPANT_LIMIT_REACHED' });
   });
 });

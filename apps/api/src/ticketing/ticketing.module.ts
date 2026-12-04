@@ -262,6 +262,8 @@ import { TicketingCannedResponseFiles } from './infrastructure/canned-response-f
 import { CANNED_RESPONSE_ATTACHMENT_COPIER, CANNED_RESPONSE_FILE_STORE, CANNED_RESPONSE_TARGET_DIRECTORY } from '../canned-responses/canned-responses.tokens.js';
 import { GetTicketActivity } from './application/get-ticket-activity.js';
 import { GetTicketParticipants } from './application/get-ticket-participants.js';
+import { ChangeTicketParticipants } from './application/change-ticket-participants.js';
+import type { SupportAddressDirectory } from './application/ports/system-notice.log.js';
 import type { ParticipantContactsDirectory } from './application/ports/participant-contacts.directory.js';
 
 import { OrganizationAttachmentRetention } from '../installation/application/attachment-retention.js';
@@ -1083,6 +1085,22 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         new GetTicketParticipants({ tickets, access, conversations, contacts, escalatedTeams, logger: new NestAppLogger(GetTicketParticipants.name) }),
       inject: [TICKET_REPOSITORY, TicketAccessPolicy, EMAIL_CONVERSATION_REPOSITORY, TICKET_PARTICIPANT_CONTACTS, ESCALATED_TEAMS_READER],
     },
+    {
+      // ADR-0141: the help desk adds and removes who is in copy on an e-mail ticket; answers the read above.
+      provide: ChangeTicketParticipants,
+      useFactory: (
+        tickets: TicketRepository,
+        access: TicketAccessPolicy,
+        conversations: EmailConversationRepository,
+        supportAddresses: SupportAddressDirectory,
+        participants: GetTicketParticipants,
+        events: EventRecorder,
+        unitOfWork: UnitOfWork,
+        contexts: DomainContextFactory,
+        escalatedTeams: EscalatedTeamsReader,
+      ) => new ChangeTicketParticipants({ tickets, access, conversations, supportAddresses, participants, events, unitOfWork, contexts, escalatedTeams }),
+      inject: [TICKET_REPOSITORY, TicketAccessPolicy, EMAIL_CONVERSATION_REPOSITORY, SUPPORT_ADDRESS_DIRECTORY, GetTicketParticipants, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ESCALATED_TEAMS_READER],
+    },
     // Replies to the customer (ADR-0008, ADR-0048, golden rules 1, 2 and 4).
     // The e-mail adapter plugs its channel in when its module starts (ADR-0048 §8); until then replies to e-mail tickets wait.
     { provide: MAILBOX_MODE_GATE, useFactory: () => new SwitchableMailboxModeGate() },
@@ -1110,7 +1128,9 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         config: AttachmentsConfig,
         channelCheck: CustomerChannelCheck,
         escalations: OpenEscalationsReader,
-      ) => new ReplyToCustomer({ tickets, messages, statuses, access, settings, teams, agents, scheduler, unitOfWork, contexts, attachments, limits: config.limits, channelCheck, escalations }),
+        conversations: EmailConversationRepository,
+        supportAddresses: SupportAddressDirectory,
+      ) => new ReplyToCustomer({ tickets, messages, statuses, access, settings, teams, agents, scheduler, unitOfWork, contexts, attachments, limits: config.limits, channelCheck, escalations, conversations, supportAddresses }),
       inject: [
         TICKET_REPOSITORY,
         MESSAGE_REPOSITORY,
@@ -1126,6 +1146,8 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         attachmentsConfig.KEY,
         CustomerChannelCheck,
         OPEN_ESCALATIONS_READER,
+        EMAIL_CONVERSATION_REPOSITORY,
+        SUPPORT_ADDRESS_DIRECTORY,
       ],
     },
     {
@@ -1162,10 +1184,12 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         signatureFiles: SignatureAttachmentRepository,
         scanner: MalwareScanner,
         config: AttachmentsConfig,
+        supportAddresses: SupportAddressDirectory,
+        participantContacts: ParticipantContactsDirectory,
       ) => {
         // ADR-0087 §7: the images of a markdown signature, read with the products context's own use case (ProductsHttpModule builds the rest of them; it imports this module).
         const signatureImages = new ProductSignatureImages(new ReadSignatureAttachmentContent({ files: signatureFiles, fileStore: new TicketingCannedResponseFiles(store, scanner, config.limits, INLINE_ATTACHMENT_TYPES) }));
-        return new DeliverReply({ tickets, messages, channel, contexts, logger: new NestAppLogger(DeliverReply.name), attachments, store, conversations, channelCheck, metrics: metrics ?? NOOP_METRICS, holds, signatureImages });
+        return new DeliverReply({ tickets, messages, channel, contexts, logger: new NestAppLogger(DeliverReply.name), attachments, store, conversations, channelCheck, metrics: metrics ?? NOOP_METRICS, holds, signatureImages, supportAddresses, participantContacts });
       },
       inject: [
         TICKET_REPOSITORY, MESSAGE_REPOSITORY, CUSTOMER_REPLY_CHANNEL, DOMAIN_CONTEXT_FACTORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, EMAIL_CONVERSATION_REPOSITORY, CustomerChannelCheck,
@@ -1174,6 +1198,8 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         SIGNATURE_ATTACHMENT_REPOSITORY,
         MALWARE_SCANNER,
         attachmentsConfig.KEY,
+        SUPPORT_ADDRESS_DIRECTORY,
+        TICKET_PARTICIPANT_CONTACTS,
       ],
     },
     {
@@ -1187,8 +1213,10 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         contexts: DomainContextFactory,
         sla: TicketSlaKeeper,
         escalations: OpenEscalationsReader,
-      ) => new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork, contexts, sla, escalations }),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper, OPEN_ESCALATIONS_READER],
+        conversations: EmailConversationRepository,
+        events: EventRecorder,
+      ) => new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork, contexts, sla, escalations, conversations, events, logger: new NestAppLogger(ApplyReplyDeliveredEffects.name) }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper, OPEN_ESCALATIONS_READER, EMAIL_CONVERSATION_REPOSITORY, EVENT_RECORDER],
     },
     // ADR-0061 §4: the e-mail context reads a delivery report and correlates it with a reply; this use case moves the reply.
     {

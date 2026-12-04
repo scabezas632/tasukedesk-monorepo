@@ -35,7 +35,9 @@ export class RepliesController {
   /**
    * A member of the ticket's owner help desk team replies to the customer, with the files they uploaded for it (ADR-0049: at most 10 and 18 MB together by
    * default, 422 `TOO_MANY_ATTACHMENTS` / 413 `ATTACHMENT_TOO_LARGE`): 201 with the reply and when it leaves (the end of the undo window). Marked «Esperar
-   * respuesta del cliente» (`awaitCustomerReply`, ADR-0058 §3) on a ticket without open escalations: 409 `REPLY_MARK_NOT_APPLICABLE`.
+   * respuesta del cliente» (`awaitCustomerReply`, ADR-0058 §3) on a ticket without open escalations: 409 `REPLY_MARK_NOT_APPLICABLE`. ADR-0141 §3, §5: `cc` (what the reply adds
+   * to and removes from the ticket's copy, applied when it is delivered) and `includeConversation` are kept with the reply; on a ticket that is not an e-mail one 409
+   * `TICKET_HAS_NO_EMAIL_CONVERSATION`; 422 `PARTICIPANT_IS_CONTACT`, `PARTICIPANT_IS_SUPPORT_MAILBOX`, `INVALID_PARTICIPANT_ADDRESS` or `PARTICIPANT_LIMIT_REACHED`.
    */
   @Post(':id/replies')
   @ApiOk(replyScheduledSchema, { status: 201 })
@@ -49,19 +51,32 @@ export class RepliesController {
         bodyFormat: 'MARKDOWN', // ADR-0087 §3: what an agent writes through the API is the subset
         ...(body.attachmentIds === undefined ? {} : { attachmentIds: body.attachmentIds }),
         ...(body.awaitCustomerReply === undefined ? {} : { awaitCustomerReply: body.awaitCustomerReply }),
+        ...(body.cc === undefined ? {} : { cc: body.cc }), // ADR-0141 §3
+        ...(body.includeConversation === undefined ? {} : { includeConversation: body.includeConversation }), // ADR-0141 §5
       }),
     );
     return { id: messageId, sendAt: sendAt.toISOString() };
   }
 
-  /** The undo: the author cancels a reply while it is SCHEDULED, and gets its text back to edit, with its files pending again (ADR-0087). */
+  /**
+   * The undo: the author cancels a reply while it is SCHEDULED, and gets its text back to edit, with its files pending again (ADR-0087), and the copy changes (`cc`) and the
+   * conversation mark (`includeConversation`) it carried, when it carried any (ADR-0141 §3); the ticket's copy was never changed by it.
+   */
   @Post(':id/replies/:messageId/cancel')
   @HttpCode(200)
   @ApiOk(replyCancelledSchema)
   @ApiProblems(401, 403, 404, 409, 500)
   async cancel(@Param({ schema: replyPath }) path: ReplyPath, @CurrentActor() actor: AgentActorRef): Promise<ReplyCancelled> {
-    const { messageId, body, bodyFormat, attachments } = orProblem(await this.cancelReplyDelivery.execute({ actor, ticketId: path.id, messageId: path.messageId }));
-    return { id: messageId, body, bodyFormat, attachments: attachments.map((file) => ({ ...file, expiredAt: file.expiredAt === null ? null : file.expiredAt.toISOString() })) };
+    const { messageId, body, bodyFormat, attachments, copyChange, includeConversation } = orProblem(await this.cancelReplyDelivery.execute({ actor, ticketId: path.id, messageId: path.messageId }));
+    return {
+      id: messageId,
+      body,
+      bodyFormat,
+      attachments: attachments.map((file) => ({ ...file, expiredAt: file.expiredAt === null ? null : file.expiredAt.toISOString() })),
+      // ADR-0141 §3, §5: what the reply asked of the copy comes back with the text, so the composer restores it; absent for a reply that asked nothing.
+      ...(copyChange.add.length === 0 && copyChange.remove.length === 0 ? {} : { cc: { add: [...copyChange.add], remove: [...copyChange.remove] } }),
+      ...(includeConversation ? { includeConversation: true } : {}),
+    };
   }
 
   /** «Reenviar» (ADR-0048 §9): a member of the owner team sends a FAILED reply again, at once. */

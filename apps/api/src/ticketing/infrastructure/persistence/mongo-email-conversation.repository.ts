@@ -25,13 +25,14 @@ export class MongoEmailConversationRepository implements EmailConversationReposi
         senderAuthenticated: doc.senderAuthenticated,
         threads: doc.threads.map((thread) => ({ mailboxId: fromBinary(thread.mailboxId), threadId: thread.threadId })),
         participants: [...doc.pii.participants],
+        awaitingFirstReply: [...(doc.pii.awaitingFirstReply ?? [])],
       }),
     );
   }
 
   async save(conversation: EmailConversation): Promise<Result<void, ConcurrencyError>> {
     const s = conversation.toSnapshot();
-    const fields = { senderAuthenticated: s.senderAuthenticated, threads: s.threads.map((thread) => ({ mailboxId: toBinary(thread.mailboxId), threadId: thread.threadId })), pii: { participants: [...s.participants] } };
+    const fields = { senderAuthenticated: s.senderAuthenticated, threads: s.threads.map((thread) => ({ mailboxId: toBinary(thread.mailboxId), threadId: thread.threadId })), pii: { participants: [...s.participants], awaitingFirstReply: [...s.awaitingFirstReply] } };
     const stale = Err(new ConcurrencyError('EmailConversation', s.id));
     if (s.version === 0) {
       try {

@@ -75,6 +75,8 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     ['ticketing.ticket-topic-changed', { ticketId: TICKET, productId: PRODUCT, from: null, to: TOPIC }, { type: 'TOPIC_CHANGED', fromTopicId: null, toTopicId: TOPIC }],
     // ADR-0091 §7: who, which tags entered and which left, by id.
     ['ticketing.ticket-tags-changed', { ticketId: TICKET, productId: PRODUCT, added: [TOPIC], removed: [STATUS] }, { type: 'TAGS_CHANGED', addedTagIds: [TOPIC], removedTagIds: [STATUS] }],
+    // ADR-0141 §7: who, and how many addresses entered and left the copy, never which.
+    ['ticketing.ticket-participants-changed', { ticketId: TICKET, productId: PRODUCT, addedCount: 2, removedCount: 1 }, { type: 'PARTICIPANTS_CHANGED', addedCount: 2, removedCount: 1 }],
     // ADR-0118 §3: who, and each field by id and key with the value before and after.
     [
       'ticketing.ticket-custom-fields-changed',
@@ -227,7 +229,7 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     for (const excluded of ['ticketing.customer-message-added', 'ticketing.internal-note-added', 'ticketing.reply-scheduled', 'ticketing.reply-delivered', 'ticketing.reply-failed', 'escalations.note-added']) {
       expect(types).not.toContain(excluded);
     }
-    expect(types).toHaveLength(40); // ADR-0095 §8: a move to another product; ADR-0110: the internal requests of the ticket; ADR-0118 §3: custom field values
+    expect(types).toHaveLength(41); // ADR-0095 §8: a move to another product; ADR-0110: the internal requests of the ticket; ADR-0118 §3: custom field values; ADR-0141 §7: who is in copy
   });
 
   it('fails an event that breaks its contract for good, without echoing it', async () => {

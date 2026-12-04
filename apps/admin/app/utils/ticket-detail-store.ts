@@ -1,5 +1,5 @@
 import { reactive } from 'vue';
-import type { AgentTicketView, MessageCreated, MoveTicketToProductRequest, ReplyCancelled, ReplyScheduled, SplitTicketRequest, TicketMovedToProduct, TicketOpened, WorkflowVersion } from '@tasuke/sdk';
+import type { AgentTicketView, ChangeTicketParticipantsRequest, MessageCreated, MoveTicketToProductRequest, ReplyCancelled, ReplyCopyChange, ReplyScheduled, SplitTicketRequest, TicketMovedToProduct, TicketOpened, TicketParticipants, WorkflowVersion } from '@tasuke/sdk';
 import { problemCode, problemMessageKey, problemOpenDependencies, problemReason } from './problem';
 import { bodyReasonKey } from './rich-text';
 import type { createTicketCache } from './ticket-cache';
@@ -54,6 +54,18 @@ export interface TicketDetailState {
  */
 /** The body of a note or a reply: its text, and its files when it has some (ADR-0049). */
 const withFiles = (body: string, attachmentIds: readonly string[]): { body: string; attachmentIds?: string[] } => (attachmentIds.length === 0 ? { body } : { body, attachmentIds: [...attachmentIds] });
+
+/** What a reply carries besides its text and files (ADR-0141): the changes of its copy and whether it includes the conversation. */
+export interface ReplyExtras {
+  readonly cc?: ReplyCopyChange;
+  readonly includeConversation?: boolean;
+}
+
+/** An undone reply, handed back to the composer to write again. */
+export interface UndoneReply extends Required<Pick<ReplyCancelled, 'body' | 'bodyFormat' | 'attachments'>> {
+  readonly cc?: ReplyCopyChange;
+  readonly includeConversation?: true;
+}
 
 export function createTicketDetailStore({ api, cache, notify, onChanged, workflows = createWorkflowVersions((productId, number) => api<WorkflowVersion>(workflowVersionUrl(productId, number))) }: TicketDetailDeps) {
   const state = reactive<TicketDetailState>({ id: undefined, ticket: undefined, workflow: undefined, status: 'idle', error: undefined, workflowError: undefined, blocked: {}, busy: false, failure: undefined, stale: false, dependencyRefusal: undefined });
@@ -200,10 +212,16 @@ export function createTicketDetailStore({ api, cache, notify, onChanged, workflo
   /**
    * A reply to the customer (ADR-0008): scheduled until the end of the undo window. Answers when it leaves, or `undefined` when the API refused (and said why).
    * `awaitCustomerReply` (ADR-0058 §3) is sent only when set: the API refuses it without an open escalation (`REPLY_MARK_NOT_APPLICABLE`).
+   * `extras` (ADR-0141 §3, §5): the changes of the copy and «Incluir la conversación», sent only when the agent made them; the API refuses them on a ticket that did not arrive by e-mail.
    */
-  async function reply(body: string, attachmentIds: readonly string[] = [], awaitCustomerReply = false): Promise<ReplyScheduled | undefined> {
+  async function reply(body: string, attachmentIds: readonly string[] = [], awaitCustomerReply = false, extras: ReplyExtras = {}): Promise<ReplyScheduled | undefined> {
     let scheduled: ReplyScheduled | undefined;
-    const request = { ...withFiles(body, attachmentIds), ...(awaitCustomerReply ? { awaitCustomerReply: true } : {}) };
+    const request = {
+      ...withFiles(body, attachmentIds),
+      ...(awaitCustomerReply ? { awaitCustomerReply: true } : {}),
+      ...(extras.cc === undefined ? {} : { cc: extras.cc }),
+      ...(extras.includeConversation === true ? { includeConversation: true } : {}),
+    };
     const done = await change(
       async (id) => (scheduled = (await send(id, 'replies', 'POST', request)) as ReplyScheduled),
       () => ok('tickets.toast.replyScheduled'),
@@ -214,17 +232,36 @@ export function createTicketDetailStore({ api, cache, notify, onChanged, workflo
   /**
    * The undo by its author while the reply is scheduled: answers its text and the format it was written in (ADR-0087 §4: a MARKDOWN reply goes back to the editor
    * as content, a PLAIN one as literal text) and its files, pending again (none from an API that does not say them), to write again, or `undefined` when it had already left.
+   * The changes of the copy and the conversation mark come back too when it had them (ADR-0141 §3), so the composer restores them.
    */
-  async function cancelReply(messageId: string): Promise<Required<Omit<ReplyCancelled, 'id'>> | undefined> {
-    let text: Required<Omit<ReplyCancelled, 'id'>> | undefined;
+  async function cancelReply(messageId: string): Promise<UndoneReply | undefined> {
+    let text: UndoneReply | undefined;
     const done = await change(
       async (id) => {
         const cancelled = (await send(id, `replies/${messageId}/cancel`, 'POST')) as ReplyCancelled;
-        text = { body: cancelled.body, bodyFormat: cancelled.bodyFormat, attachments: cancelled.attachments ?? [] };
+        text = {
+          body: cancelled.body,
+          bodyFormat: cancelled.bodyFormat,
+          attachments: cancelled.attachments ?? [],
+          ...(cancelled.cc === undefined ? {} : { cc: cancelled.cc }),
+          ...(cancelled.includeConversation === true ? { includeConversation: true } : {}),
+        };
       },
       () => ok('tickets.toast.replyCancelled'),
     );
     return done ? text : undefined;
+  }
+
+  /**
+   * ADR-0141 §4: adds and removes people in copy at once, from the «En copia» row. Answers the view the API gives back, or `undefined` when it refused (announced by its code).
+   */
+  async function changeParticipants(request: ChangeTicketParticipantsRequest): Promise<TicketParticipants | undefined> {
+    let view: TicketParticipants | undefined;
+    const done = await change(
+      async (id) => (view = (await send(id, 'participants', 'PATCH', request)) as TicketParticipants),
+      () => ok('tickets.toast.copyChanged'),
+    );
+    return done ? view : undefined;
   }
 
   /**
@@ -275,6 +312,7 @@ export function createTicketDetailStore({ api, cache, notify, onChanged, workflo
     moveToProduct,
     splitToProduct,
     cancelReply,
+    changeParticipants,
     /** ADR-0048 §9: a failed reply sent again, at once. */
     resendReply: (messageId: string) => change((id) => send(id, `replies/${messageId}/resend`, 'POST'), () => ok('tickets.toast.replyResent')),
     /** Reads the open ticket again without a word: the panel follows a reply on its way until it leaves, and reads a quiet ticket every few seconds. One read at a time. */

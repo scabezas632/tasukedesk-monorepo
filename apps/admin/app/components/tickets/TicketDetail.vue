@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue';
-import type { AgentMe, Attachment, CommonReply, MessageBodyFormat, TicketDependency, TicketDependencyOrigin, TicketParticipants } from '@tasuke/sdk';
+import type { AgentMe, Attachment, ChangeTicketParticipantsRequest, CommonReply, MessageBodyFormat, ReplyCopyChange, TicketDependency, TicketDependencyOrigin, TicketParticipants } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { UNKNOWN, cellText } from '../../utils/directory';
 import { canLinkTicket } from '../../utils/escalations';
@@ -418,6 +418,21 @@ watch(
   { immediate: true },
 );
 const ownerHelpDesk = computed(() => capabilities.value?.escalate === true);
+/**
+ * ADR-0141 §3, §4: the copy is edited by the owner help desk (the API sent it the addresses) on an e-mail ticket; the API stays the authority. A change from the «En copia» row is made at once and the row
+ * shows the view the API answers (the composer's edits travel with the reply instead).
+ */
+const editableCopy = computed(() => participants.value?.participants !== undefined && ticket.value?.source === 'EMAIL');
+async function changeCopy(request: ChangeTicketParticipantsRequest): Promise<void> {
+  const forTicket = props.ticketId;
+  const view = await store.changeParticipants(request);
+  if (forTicket !== props.ticketId) return;
+  if (view !== undefined) {
+    participantsGeneration++; // a read that was on its way would bring the list from before the change
+    participants.value = view;
+  }
+  if (request.add !== undefined) header.value?.settleCopy(view === undefined ? (store.state.failure ?? 'UNKNOWN') : undefined);
+}
 /** ADR-0095 section 10: the split into another product is the owner help desk's, never on a closed ticket (a closed original takes no note; the API refuses it). */
 const splitToOtherProduct = computed(() => ownerHelpDesk.value && ticket.value?.statusCategory !== 'CLOSED');
 const canRelate = computed(() => ticket.value !== undefined && canRelateTickets(ownerHelpDesk.value, ticket.value));
@@ -545,7 +560,7 @@ const targets = computed(() => (ticket.value === undefined ? [] : targetsOf(prop
 const statusName = computed(() => (ticket.value === undefined ? UNKNOWN : cellText(ticket.value.statusId, props.lookup.statusName(ticket.value.statusId))));
 
 const composer = useTemplateRef<{ clear: () => void; focus: () => void }>('composer');
-const header = useTemplateRef<{ settle: (code?: string) => void }>('header');
+const header = useTemplateRef<{ settle: (code?: string) => void; settleCopy: (code?: string) => void }>('header');
 /** The editor of the subject closes with the result, or keeps its draft and says why. A result for a ticket that is no longer the open one is not for the editor in front of the agent. */
 async function changeSubject(subject: string | null): Promise<void> {
   const forTicket = props.ticketId;
@@ -566,11 +581,11 @@ async function addNote(body: string, attachmentIds: string[]): Promise<void> {
  * Replies (ADR-0008): a reply is scheduled until the end of the product's undo window; its author undoes it from the thread and gets the text back in the composer. While one is
  * on its way the countdown moves every second and the ticket is read again every two, so the agent sees it leave (or fail, with a resend for the owner team).
  */
-const replyComposer = useTemplateRef<{ clear: () => void; restore: (text: string, format: MessageBodyFormat, attachments: readonly Attachment[]) => Promise<void>; focus: () => void }>('replyComposer');
+const replyComposer = useTemplateRef<{ clear: () => void; restore: (text: string, format: MessageBodyFormat, attachments: readonly Attachment[], cc?: ReplyCopyChange, includeConversation?: boolean) => Promise<void>; focus: () => void }>('replyComposer');
 const replyBusy = ref<string>();
 /** ADR-0058 §3: the mark «Esperar respuesta del cliente» is offered while the ticket has open escalations, and travels with the reply. */
-async function reply(body: string, attachmentIds: string[], awaitCustomerReply = false): Promise<void> {
-  if ((await store.reply(body, attachmentIds, awaitCustomerReply)) === undefined) return;
+async function reply(body: string, attachmentIds: string[], awaitCustomerReply = false, extras: { cc?: ReplyCopyChange; includeConversation?: boolean } = {}): Promise<void> {
+  if ((await store.reply(body, attachmentIds, awaitCustomerReply, extras)) === undefined) return;
   replyComposer.value?.clear();
   closeComposer('reply');
 }
@@ -582,7 +597,7 @@ async function undoReply(messageId: string): Promise<void> {
   if (undone === undefined || forTicket !== props.ticketId) return;
   composerAsked.value = 'reply';
   await nextTick();
-  await replyComposer.value?.restore(undone.body, undone.bodyFormat, undone.attachments);
+  await replyComposer.value?.restore(undone.body, undone.bodyFormat, undone.attachments, undone.cc, undone.includeConversation === true);
 }
 
 /** Opens a composer, the field focused. */
@@ -787,6 +802,8 @@ const onTouchEnd = (event: TouchEvent): void => {
         :participants="participants"
         @change-subject="changeSubject"
         @link-company="openCompanyLink"
+        @add-copy="(addresses) => changeCopy({ add: addresses })"
+        @remove-copy="(address) => changeCopy({ remove: [address] })"
       >
         <TicketFields
           :key="`fields-${ticketId}`"
@@ -1014,6 +1031,7 @@ const onTouchEnd = (event: TouchEvent): void => {
           :address-bounce="ticket.contact.addressBounce"
           :contact-name="ticket.contact.displayName"
           :copies="participants?.participants"
+          :editable-copy="editableCopy"
           :heading="replyLabels.heading"
           :busy="store.state.busy"
           @submit="reply"

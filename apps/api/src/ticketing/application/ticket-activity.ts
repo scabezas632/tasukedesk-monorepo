@@ -42,6 +42,8 @@ export type TicketActivityFact =
   | { readonly type: 'TOPIC_CHANGED'; readonly fromTopicId: string | null; readonly toTopicId: string }
   /** ADR-0091 §7: the tags that entered and the ones that left the ticket, by id. */
   | { readonly type: 'TAGS_CHANGED'; readonly addedTagIds: string[]; readonly removedTagIds: string[] }
+  /** ADR-0141 §7: an agent added `addedCount` people to the copy of the ticket and removed `removedCount`; how many, never who. */
+  | { readonly type: 'PARTICIPANTS_CHANGED'; readonly addedCount: number; readonly removedCount: number }
   /** ADR-0118 §3: custom field values entered, changed or left the ticket: each field by id and key with the value before and after. Agents only (golden rule 7). */
   | { readonly type: 'CUSTOM_FIELDS_CHANGED'; readonly changes: CustomFieldChange[] }
   | { readonly type: 'TICKET_DISCARDED'; readonly reason: DiscardReason; readonly previousStatusId: string | null }

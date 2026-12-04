@@ -1,4 +1,4 @@
-import { attachmentReferencesOf, toEmailHtml, toPlainText } from '@tasuke/contracts/message-markdown';
+import { attachmentReferencesOf, escapeHtml, toEmailHtml, toPlainText } from '@tasuke/contracts/message-markdown';
 import type { AppLogger } from '../../../shared/application/app-logger.js';
 import { documentOf } from '../../../shared/kernel/message-body.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
@@ -7,7 +7,7 @@ import { CustomerLanguage, imageLabelOf, QuoteMode } from '../../../shared/kerne
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
-import type { CustomerReplyChannel, OutboundReply, ReplyDeliveryOutcome } from '../../../ticketing/application/ports/customer-reply.channel.js';
+import type { CustomerReplyChannel, OutboundHistoryMessage, OutboundReply, ReplyDeliveryOutcome } from '../../../ticketing/application/ports/customer-reply.channel.js';
 import type { ReplySettingsDirectory } from '../../../ticketing/application/ports/reply-settings.directory.js';
 import type { Mailbox, MailboxAccess, SentMail } from '../../application/ports/mailbox.js';
 import type { ReplySend, SentReplyLookup } from '../../application/ports/reply-delivery-reports.js';
@@ -15,7 +15,7 @@ import { domainOfAddress } from '../../domain/email-address.js';
 import type { SupportMailbox } from '../../domain/support-mailbox.js';
 import type { SupportMailboxRepository } from '../../domain/support-mailbox.repository.js';
 import { composeEmail, replyHtmlOf, replySubjectOf, replyTextOf } from './compose-email.js';
-import type { ComposedEmail, InlinePart } from './compose-email.js';
+import type { ComposedEmail, HistoryBlock, InlinePart } from './compose-email.js';
 
 /** What a send left in the mailbox, kept by delivery the moment the provider answered (ADR-0048 §9: a retry never sends twice). */
 export type SentRecord = SentMail;
@@ -89,7 +89,7 @@ interface ReadFile {
 function markdownContentOf(
   reply: OutboundReply,
   files: readonly ReadFile[],
-  context: { readonly language: CustomerLanguage; readonly quote: { readonly body: string; readonly at: Date } | null; readonly messageId: string },
+  context: { readonly language: CustomerLanguage; readonly quote: { readonly body: string; readonly at: Date } | null; readonly messageId: string; readonly history: readonly HistoryBlock[] },
 ): Pick<ComposedEmail, 'text' | 'attachments' | 'html'> {
   const label = imageLabelOf(context.language);
   const body = documentOf(reply.body);
@@ -104,7 +104,7 @@ function markdownContentOf(
   };
   const bodySource = sourcesOf(bodyImages, 0);
   const signatureSource = sourcesOf(reply.signatureImages, bodyImages.length);
-  const pieces = { ticketNumber: reply.ticketNumber, language: context.language, quote: context.quote };
+  const pieces = { ticketNumber: reply.ticketNumber, language: context.language, quote: context.quote, history: context.history };
   return {
     text: replyTextOf({ ...pieces, body: toPlainText(body, { image: label }), signature: signature === null ? null : toPlainText(signature, { image: label }) }),
     html: {
@@ -113,6 +113,24 @@ function markdownContentOf(
     },
     attachments: files.filter((file) => !shown.has(file.attachmentId)).map(({ filename, contentType, content }) => ({ filename, contentType, content })),
   };
+}
+
+/**
+ * The conversation under a reply (ADR-0141 §5), each message rendered for the text part and for the HTML part from its own format: a markdown reply by the subset's
+ * renderer, anything else as plain text, escaped. An image of a message reads as its label: its bytes never travel, only the names of the files.
+ */
+function historyBlocksOf(history: readonly OutboundHistoryMessage[], language: CustomerLanguage): HistoryBlock[] {
+  const label = imageLabelOf(language);
+  return history.map((message) => {
+    const rendered =
+      message.bodyFormat === 'MARKDOWN'
+        ? (() => {
+            const document = documentOf(message.body);
+            return { text: toPlainText(document, { image: label }), html: toEmailHtml(document, { imageSource: () => undefined, imageLabel: label }) };
+          })()
+        : { text: message.body, html: message.body.split('\n').map(escapeHtml).join('<br>') };
+    return { author: message.author, at: message.at, files: message.attachmentNames, ...rendered };
+  });
 }
 
 /**
@@ -184,12 +202,14 @@ export class EmailReplyChannel implements CustomerReplyChannel {
       for await (const chunk of await file.open()) chunks.push(chunk);
       files.push({ attachmentId: file.attachmentId, filename: file.filename, contentType: file.contentType, content: Buffer.concat(chunks) });
     }
-    const quote = quotes ? (conversation?.quote ?? null) : null;
+    // ADR-0141 §5: a reply that carries the conversation shows it in place of the quote.
+    const history = historyBlocksOf(conversation?.history ?? [], language);
+    const quote = quotes && history.length === 0 ? (conversation?.quote ?? null) : null;
     // ADR-0087 §7: a PLAIN reply (stored before, or written in Slack before decision D2) leaves as before, text only; a MARKDOWN one as text and HTML.
     const content =
       reply.bodyFormat === 'MARKDOWN'
-        ? markdownContentOf(reply, files, { language, quote, messageId })
-        : { text: replyTextOf({ body: reply.body, signature: reply.signature, ticketNumber: reply.ticketNumber, language, quote }), attachments: files.map(({ filename, contentType, content: bytes }) => ({ filename, contentType, content: bytes })) };
+        ? markdownContentOf(reply, files, { language, quote, messageId, history })
+        : { text: replyTextOf({ body: reply.body, signature: reply.signature, ticketNumber: reply.ticketNumber, language, quote, history }), attachments: files.map(({ filename, contentType, content: bytes }) => ({ filename, contentType, content: bytes })) };
     return composeEmail({
       from: { name: reply.senderName, address: mailbox.address },
       to: { name: reply.to.displayName, address: reply.to.email },

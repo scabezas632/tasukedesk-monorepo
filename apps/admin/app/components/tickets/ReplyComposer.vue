@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue';
-import type { Attachment, CannedResponseAttachment, ContactAddressBounce, MessageBodyFormat, RenderedCannedResponse, TicketParticipant } from '@tasuke/sdk';
+import type { Attachment, CannedResponseAttachment, ContactAddressBounce, MessageBodyFormat, RenderedCannedResponse, ReplyCopyChange, TicketParticipant } from '@tasuke/sdk';
 import { useRichQuickReplyDraft } from '../../composables/useRichQuickReplyDraft';
 import type { RichTextHandle } from '../../composables/useRichQuickReplyDraft';
 import type { QuickReplyPickerHandle } from '../../composables/useQuickReplyDraft';
@@ -9,6 +9,10 @@ import QuickReplySkipped from '../quick-replies/QuickReplySkipped.vue';
 import RichTextEditor from '../editor/RichTextEditor.vue';
 import type { RichTextState, UploadedFile } from '../../utils/rich-text';
 import UiButton from '../ui/UiButton.vue';
+import UiIcon from '../ui/UiIcon.vue';
+import { addToCopyDraft, copyDraftRequest, effectiveCopies, removeFromCopyDraft } from '../../utils/copy-addresses';
+import type { CopyDraft } from '../../utils/copy-addresses';
+import CopyAddressField from './CopyAddressField.vue';
 import { MAX_OUTBOUND_MESSAGE_BYTES, attachmentUrl } from '../../utils/attachments';
 import { contentOfBody, withKnownAttachments } from '../../utils/rich-text';
 import AttachmentPicker from './AttachmentPicker.vue';
@@ -26,6 +30,9 @@ import AddressBounceNotice from './AddressBounceNotice.vue';
  * `copies` (ADR-0127 §2): who the reply goes in copy to, as the API sent them to the owner help desk. With any, the composer says between its title and the editor who the reply goes to,
  * as a mail client does: «Para» the contact (`contactName`), «Cc» the first ones and how many more. It only informs (nobody is added or taken out here, ADR-0048 §8); the editor refers to it
  * (`aria-describedby`) so a screen reader reads it on entering the field, and it is no live region: it does not change while the agent writes.
+ * `editableCopy` (ADR-0141 §3, §5): the «Cc» line is edited here, for the owner help desk on an e-mail ticket: each address has a button to take it out and a field «Agregar» adds one or several. The edits
+ * stay in the composer and go with the reply as the changes of its copy (only what changed); `clear()` drops them, and an undone reply brings them back. «Incluir la conversación» is offered while the
+ * resulting copy has an address added here or one that still waits for its first reply (`awaitingFirstReply`), unchecked, and goes with the reply only when checked.
  * `heading`: who reads the reply, when it is not a customer (decision of 2026-12-03: the requester of an internal request, ADR-0110 §5); without it, «Responder al cliente».
  */
 const props = defineProps<{
@@ -36,10 +43,14 @@ const props = defineProps<{
   addressBounce?: ContactAddressBounce;
   contactName?: string;
   copies?: readonly TicketParticipant[];
+  editableCopy?: boolean;
   heading?: string;
 }>();
-/** The markdown, the files that go with it (ADR-0049: with a file, the text may be empty) and whether the reply waits for the customer (never without the offer). */
-const emit = defineEmits<{ submit: [body: string, attachmentIds: string[], awaitCustomerReply: boolean] }>();
+/**
+ * The markdown, the files that go with it (ADR-0049: with a file, the text may be empty), whether the reply waits for the customer (never without the offer) and, only when the agent made them, the
+ * changes of the copy and the conversation mark (ADR-0141).
+ */
+const emit = defineEmits<{ submit: [body: string, attachmentIds: string[], awaitCustomerReply: boolean, extras?: { cc?: ReplyCopyChange; includeConversation?: boolean }] }>();
 const { t } = useI18n();
 
 const id = useId();
@@ -71,6 +82,25 @@ const copiesLine = computed(() => {
   return more > 0 ? `${named} ${t('tickets.replyComposer.ccMore', { count: more })}` : named;
 });
 const recipientsId = `${id}-recipients`;
+/** ADR-0141 §3: the edits of the «Cc» line, local until the reply is sent; the line shows the copy as the reply will leave it. */
+const copyDraft = ref<CopyDraft>({ add: [], remove: [] });
+const includeConversation = ref(false);
+const editable = computed(() => props.editableCopy === true);
+const base = computed(() => props.copies ?? []);
+const resulting = computed(() => (editable.value ? effectiveCopies(base.value, copyDraft.value) : [...base.value]));
+/** ADR-0141 §5: someone who has not received a reply of the ticket is in the copy: an address added here, or one an agent added earlier that still waits for its first reply. */
+const offersConversation = computed(() => editable.value && resulting.value.some((copy) => copyDraft.value.add.includes(copy.address) || copy.awaitingFirstReply === true));
+watch(offersConversation, (offered) => {
+  if (!offered) includeConversation.value = false;
+});
+const conversationHintId = `${id}-conversation-hint`;
+const showRecipients = computed(() => copiesLine.value !== undefined || editable.value);
+const copyField = useTemplateRef<{ reset: () => void }>('copyField');
+function addCopies(addresses: string[]): void {
+  copyDraft.value = addToCopyDraft(copyDraft.value, base.value, addresses);
+  copyField.value?.reset();
+}
+const removeCopy = (address: string): void => void (copyDraft.value = removeFromCopyDraft(copyDraft.value, base.value, address.toLowerCase()));
 /** The mark of this reply; each reply starts without it. */
 const awaitMark = ref(false);
 /** Nothing to send: no text and no file, a file still on its way, or a text over the limit of its markdown. */
@@ -87,7 +117,12 @@ watch([() => text.value.markdown, files, awaitMark], () => (sent.value = false))
 function send(): void {
   if (blank.value || props.busy || sent.value || props.locked === true) return;
   sent.value = true;
-  emit('submit', withKnownAttachments(text.value.markdown, new Set(files.value.ids)), [...files.value.ids], props.offerAwaitMark === true && awaitMark.value);
+  const markdown = withKnownAttachments(text.value.markdown, new Set(files.value.ids));
+  const mark = props.offerAwaitMark === true && awaitMark.value;
+  const cc = editable.value ? copyDraftRequest(copyDraft.value) : undefined;
+  const conversation = offersConversation.value && includeConversation.value;
+  if (cc === undefined && !conversation) emit('submit', markdown, [...files.value.ids], mark);
+  else emit('submit', markdown, [...files.value.ids], mark, { ...(cc === undefined ? {} : { cc }), ...(conversation ? { includeConversation: true } : {}) });
 }
 
 function onKey(event: KeyboardEvent): boolean {
@@ -105,15 +140,21 @@ defineExpose({
     field.value?.clear();
     sent.value = false;
     awaitMark.value = false;
+    copyDraft.value = { add: [], remove: [] };
+    includeConversation.value = false;
+    copyField.value?.reset();
     picker.value?.clear();
     reset();
   },
   /**
    * An undone reply comes back here, to be edited and sent again: a MARKDOWN one with its formatting, a PLAIN one as its literal text (ADR-0087 §4), and its files, pending
    * again, among the draft's. Its text is set once they are (the list says its ids a tick later), so its images and file references stay what they were; one the
-   * list refused (over the count or the total of a message) comes back as its words.
+   * list refused (over the count or the total of a message) comes back as its words. Its changes of the copy and its conversation mark (ADR-0141 §3) come back with it.
    */
-  restore: async (body: string, format: MessageBodyFormat = 'PLAIN', attachments: readonly Attachment[] = []): Promise<void> => {
+  restore: async (body: string, format: MessageBodyFormat = 'PLAIN', attachments: readonly Attachment[] = [], cc?: ReplyCopyChange, conversation = false): Promise<void> => {
+    copyDraft.value = { add: [...(cc?.add ?? [])], remove: [...(cc?.remove ?? [])] };
+    await nextTick(); // the mark is reset when no new address is offered: set it once the copy is back
+    includeConversation.value = conversation;
     picker.value?.seed(attachments.map((file) => ({ id: file.id, fileName: file.filename ?? '', size: file.size, scanStatus: file.scanStatus })));
     await nextTick();
     field.value?.setContent(contentOfBody(body, format, new Set(files.value.ids)));
@@ -157,7 +198,7 @@ defineExpose({
       :bounce="addressBounce"
     />
     <dl
-      v-if="copiesLine !== undefined"
+      v-if="showRecipients"
       :id="recipientsId"
       class="reply__recipients"
       data-part="reply-recipients"
@@ -171,7 +212,46 @@ defineExpose({
       </div>
       <div>
         <dt>{{ t('tickets.replyComposer.cc') }}</dt>
-        <dd data-part="reply-cc">
+        <dd
+          v-if="editable"
+          class="reply__cc"
+          data-part="reply-cc"
+        >
+          <ul
+            class="reply__cc-list"
+            data-part="reply-cc-list"
+          >
+            <li
+              v-for="copy in resulting"
+              :key="copy.address"
+              data-part="reply-cc-person"
+            >
+              {{ copy.displayName ?? copy.address }}
+              <UiButton
+                variant="icon"
+                data-part="reply-cc-remove"
+                :disabled="locked"
+                :aria-label="t('tickets.detail.removeFromCopyOf', { address: copy.address })"
+                @click="removeCopy(copy.address)"
+              >
+                <UiIcon
+                  name="x"
+                  :size="14"
+                />
+              </UiButton>
+            </li>
+          </ul>
+          <CopyAddressField
+            ref="copyField"
+            data-part="reply-cc-field"
+            :label="t('tickets.detail.copyAdd')"
+            @add="addCopies"
+          />
+        </dd>
+        <dd
+          v-else
+          data-part="reply-cc"
+        >
           {{ copiesLine }}
         </dd>
       </div>
@@ -179,7 +259,7 @@ defineExpose({
     <RichTextEditor
       ref="field"
       :labelledby="`${id}-label`"
-      :describedby="copiesLine === undefined ? `${id}-hint` : `${recipientsId} ${id}-hint`"
+      :describedby="showRecipients ? `${recipientsId} ${id}-hint` : `${id}-hint`"
       :disabled="locked"
       :image-source="imageSource"
       :upload="upload"
@@ -235,6 +315,27 @@ defineExpose({
       :items="skipped"
       @dismiss="skipped = []"
     />
+    <div
+      v-if="offersConversation"
+      class="reply__mark"
+      data-part="include-conversation"
+    >
+      <input
+        :id="`${id}-conversation`"
+        v-model="includeConversation"
+        type="checkbox"
+        :disabled="locked"
+        :aria-describedby="conversationHintId"
+      >
+      <label :for="`${id}-conversation`">{{ t('tickets.replyComposer.includeConversation') }}</label>
+      <p
+        :id="conversationHintId"
+        class="reply__hint reply__mark-hint"
+        data-part="include-conversation-hint"
+      >
+        {{ t('tickets.replyComposer.includeConversationHint') }}
+      </p>
+    </div>
     <div
       v-if="offerAwaitMark"
       class="reply__mark"
@@ -324,6 +425,26 @@ defineExpose({
   margin: 0;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.reply__cc {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.reply__cc-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reply__cc-list li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
 }
 
 .reply__hint {

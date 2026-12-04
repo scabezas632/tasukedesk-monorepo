@@ -87,11 +87,19 @@ export const noteBody = z
   .strict()
   .refine((value) => value.body.trim() !== '' || (value.attachmentIds?.length ?? 0) > 0, { path: ['body'] });
 /**
+ * ADR-0141 §3, §4: the addresses a change of the copy adds and removes, as the agent typed them (at most 50 each, ADR-0048 §4). The API judges the addresses (valid, not the contact,
+ * not a support mailbox) and who may change the copy; this only keeps the shape.
+ */
+const copyAddresses = z.array(z.string().min(1).max(320)).max(50);
+export const copyChange = z.object({ add: copyAddresses.optional(), remove: copyAddresses.optional() }).strict();
+/** `PATCH /api/tickets/:id/participants`: the same change, made at once from the «En copia» row. */
+export const participantsBody = copyChange;
+/**
  * A reply to the customer (ADR-0008): the shape of a note, and the mark «Esperar respuesta del cliente» (ADR-0058 §3), which only the API judges (it applies while the
  * ticket has open escalations).
  */
 export const replyBody = z
-  .object({ body: z.string().max(MAX_MARKDOWN_MESSAGE_BODY), attachmentIds: z.array(uuid).max(100).optional(), awaitCustomerReply: z.boolean().optional() })
+  .object({ body: z.string().max(MAX_MARKDOWN_MESSAGE_BODY), attachmentIds: z.array(uuid).max(100).optional(), awaitCustomerReply: z.boolean().optional(), cc: copyChange.optional(), includeConversation: z.boolean().optional() })
   .strict()
   .refine((value) => value.body.trim() !== '' || (value.attachmentIds?.length ?? 0) > 0, { path: ['body'] });
 /** ADR-0048 §8: the reply settings of a product, as the API takes them (the API judges the smart fields of the signature). */

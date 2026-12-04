@@ -196,6 +196,9 @@ a partir de él, en el producto que decidió el punto 3, con fuente `EMAIL`. No 
   > se corta antes de la firma detectada del cliente.
 - **Destinatarios:** `To`, el contacto del ticket; `Cc`, los participantes del ticket (punto 4). En el piloto el agente
   no agrega destinatarios.
+
+  > Modificado por [ADR-0141](0141-agregar-y-quitar-personas-en-copia.md): la mesa de ayuda agrega y quita
+  > direcciones en copia, desde el compositor y desde la fila «En copia»; el contacto sigue siendo el único `To`.
 - **Remitente (`From`):** la dirección es siempre la casilla del producto. El nombre visible lo elige el
   `PRODUCT_ADMIN` por producto, y el panel muestra el compromiso de cada opción como texto de ayuda:
   - `AGENT_AND_PRODUCT` (por defecto): «Ana Pérez · Producto X». Más cercano: el cliente sabe quién lo atiende. A

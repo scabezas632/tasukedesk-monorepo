@@ -137,6 +137,30 @@ describe('GetTicketParticipants (ADR-0127: who a reply goes in copy to, addresse
     expect(contacts.asked).toEqual([{ addresses: ['bob@acme.example.com', 'carol@supplier.example.org', 'boss@acme.example.com'], productId: PRODUCT }]);
   });
 
+  // ADR-0141 §5: the help desk is told which participants an agent added and no reply has gone to yet, to offer «Incluir la conversación»; nobody else is told.
+  it('marks, for the help desk only, the participants an agent added that await their first reply, and no other', async () => {
+    await converse(['bob@acme.example.com']);
+    const conversation = (await conversations.findByTicket(ticketId)).unwrap();
+    conversation.changeByAgent({ add: ['carol@supplier.example.org'], remove: [] });
+    expectOk(await conversations.save(conversation));
+
+    expect(expectOk(await query().execute({ actor: helpDeskAgent, ticketId }))).toEqual({
+      count: 2,
+      participants: [{ address: 'bob@acme.example.com', contactId: BOB_CONTACT, displayName: 'Bob Stone' }, { address: 'carol@supplier.example.org', awaitingFirstReply: true }],
+    });
+    expect(expectOk(await query().execute({ actor: agent(GRACE, 'SUPERVISOR', []), ticketId }))).toEqual({ count: 2 });
+  });
+
+  it('marks nobody once a delivered reply went to the participant', async () => {
+    await converse([]);
+    const conversation = (await conversations.findByTicket(ticketId)).unwrap();
+    conversation.changeByAgent({ add: ['carol@supplier.example.org'], remove: [] });
+    conversation.markReplyDelivered(['carol@supplier.example.org']);
+    expectOk(await conversations.save(conversation));
+
+    expect(expectOk(await query().execute({ actor: helpDeskAgent, ticketId }))).toEqual({ count: 1, participants: [{ address: 'carol@supplier.example.org' }] });
+  });
+
   it('leaves the ticket contact out, as the reply does (ADR-0048 §8: the contact is «Para», never in copy)', async () => {
     await converse(['jane@acme.example.com', 'bob@acme.example.com']);
 

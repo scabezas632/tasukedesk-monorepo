@@ -8,6 +8,7 @@ import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { DeliveryStatus, ReplyFailureReason } from '../domain/message.js';
 import type { Message } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
+import type { Ticket } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { MessageVisibility, TicketSource } from '../domain/ticket-vocabulary.js';
 import { ReplyDeliveryStateError } from '../domain/ticketing.errors.js';
@@ -15,13 +16,17 @@ import { moveReply } from './load-reply.js';
 import { AttachmentState, ScanStatus } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { AttachmentStore } from './ports/attachment.store.js';
-import type { CustomerReplyChannel, OutboundAttachment, OutboundConversation, OutboundInlineImage, OutboundReply, ReplyDeliveryOutcome } from './ports/customer-reply.channel.js';
+import type { CustomerReplyChannel, OutboundAttachment, OutboundConversation, OutboundHistoryMessage, OutboundInlineImage, OutboundReply, ReplyDeliveryOutcome } from './ports/customer-reply.channel.js';
 import type { SignatureImages } from './ports/signature-images.port.js';
 import { inlineReferencesOf } from '../../shared/kernel/message-body.js';
 import { None } from '../../shared/kernel/result.js';
 import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
 import type { CommonReplyHolds } from './common-reply-holds.js';
 import type { CustomerChannelCheck } from './customer-channel-check.js';
+import { isSupportMailbox } from './participant-addresses.js';
+import type { ParticipantContactsDirectory } from './ports/participant-contacts.directory.js';
+import type { SupportAddressDirectory } from './ports/system-notice.log.js';
+import { copyOfReply, copyRoomOf } from './reply-copy.js';
 import { REPLIES_FAILED, REPLIES_SENT, REPLY_DELIVERY_DELAY, REPLY_TRANSIENT_FAILURES, REPLY_WAITS_FOR_CHANNEL } from './reply-delivery.metrics.js';
 
 /** ADR-0048 §9: the channel is tried four times in all (the first attempt and three retries), 1, 5 and 15 minutes apart. */
@@ -72,6 +77,10 @@ export interface DeliverReplyDeps {
   readonly holds?: Pick<CommonReplyHolds, 'claim' | 'endDelivery'>;
   /** The images of the products' signatures (ADR-0087 §7); without it, a markdown signature that shows one is a wiring fault. */
   readonly signatureImages?: SignatureImages;
+  /** ADR-0141 §3: the organization's support mailboxes, checked again at delivery: an addition that became one while the reply waited is left out of the copy. */
+  readonly supportAddresses?: SupportAddressDirectory;
+  /** ADR-0141 §5, ADR-0127 §1: the names of the participants the product knows, for the authors of the history. Without it, they are left for the channel to label. */
+  readonly participantContacts?: ParticipantContactsDirectory;
 }
 
 /**
@@ -80,11 +89,25 @@ export interface DeliverReplyDeps {
  * Whether the reply quotes it at all is the product's `quoteMode`, which the channel applies.
  */
 function quoteOf(message: Message): OutboundConversation['quote'] {
-  const { body, email, createdAt } = message.toSnapshot();
-  const cuts = [email?.signatureStart, email?.quoteStart].filter((cut): cut is number => typeof cut === 'number');
-  const text = (cuts.length === 0 ? body : body.slice(0, Math.min(...cuts))).trim();
-  return text === '' ? null : { body: text, at: createdAt };
+  const text = writtenTextOf(message);
+  return text === '' ? null : { body: text, at: message.toSnapshot().createdAt };
 }
+
+/** The text a message wrote, cut where its signature or its quoted history starts, trimmed. */
+function writtenTextOf(message: Message): string {
+  const { body, email } = message.toSnapshot();
+  const cuts = [email?.signatureStart, email?.quoteStart].filter((cut): cut is number => typeof cut === 'number');
+  return (cuts.length === 0 ? body : body.slice(0, Math.min(...cuts))).trim();
+}
+
+/** ADR-0141 §5: the conversation a reply carries is its ticket's last this many public messages. */
+export const MAX_HISTORY_MESSAGES = 20;
+
+/**
+ * ADR-0141 §5: at most this many characters of text in the history, the newest messages first. The e-mail carries the history twice (text and HTML) and encoded, next
+ * to files of up to 18 MB, and has to stay within 25 MB; a message has at most 25 000 characters, so the newest one always fits.
+ */
+export const MAX_HISTORY_CHARACTERS = 64_000;
 
 /** At most this many `Message-ID`s go in `References`: the newest ones. */
 const MAX_REFERENCES = 20;
@@ -177,12 +200,12 @@ export class DeliverReply {
       attachments: files,
       sendNumber: details?.sendNumber ?? 1,
       previousAttemptUncertain,
-      ...(this.deps.conversations === undefined ? {} : { conversation: await this.conversationOf(ticket.id, reply.id, ticket.contact.email) }),
+      ...(this.deps.conversations === undefined ? {} : { conversation: await this.conversationOf(ticket, reply) }),
     };
     const outcome = await this.handOver(outbound);
     switch (outcome.kind) {
       case 'SENT':
-        return this.delivered(reply, ctx, 'EMAIL', outcome.emailMessageId);
+        return this.delivered(reply, ctx, 'EMAIL', outcome.emailMessageId, outbound.conversation?.cc);
       case 'PERMANENT_FAILURE':
         logger.warn('reply_delivery_rejected', { messageId: reply.id, reason: outcome.reason });
         return this.fail(reply, outcome.reason, ctx);
@@ -281,10 +304,11 @@ export class DeliverReply {
     }
   }
 
-  private async delivered(reply: Message, ctx: DomainContext, channel: 'EMAIL' | 'IN_APP', emailMessageId?: string): Promise<TaskOutcome> {
+  /** `cc`: the copy the e-mail left with, recorded on the reply for its delivery effects (ADR-0141 §3); none for a reply that did not leave by e-mail. */
+  private async delivered(reply: Message, ctx: DomainContext, channel: 'EMAIL' | 'IN_APP', emailMessageId?: string, cc?: readonly string[]): Promise<TaskOutcome> {
     let kept: string | undefined;
     await this.move(reply, ctx.now, (message) => {
-      const marked = message.markDelivered(ctx, emailMessageId === undefined ? {} : { emailMessageId });
+      const marked = message.markDelivered(ctx, { ...(emailMessageId === undefined ? {} : { emailMessageId }), ...(cc === undefined ? {} : { cc }) });
       kept = message.emailMessageId;
       return marked;
     });
@@ -298,24 +322,95 @@ export class DeliverReply {
   }
 
   /**
-   * The conversation of an e-mail ticket as the reply carries it (ADR-0048 §8): the participants in copy, the provider's threads, the `Message-ID`s the
-   * customer has seen and the last message of a customer to quote. Read from the PUBLIC messages only, at the query (golden rule 2): a note never gets here.
+   * The conversation of an e-mail ticket as the reply carries it (ADR-0048 §8): the participants in copy with the reply's own changes (ADR-0141 §3), the provider's
+   * threads, the `Message-ID`s the customer has seen and the last message of a customer to quote, or, when the reply asks for it, the public history instead of the
+   * quote (§5). Read from the PUBLIC messages only, at the query (golden rule 2): a note never gets here.
    */
-  private async conversationOf(ticketId: string, replyId: string, contactAddress: string): Promise<OutboundConversation> {
-    const conversation = (await (this.deps.conversations as EmailConversationRepository).findByTicket(ticketId)).map((found) => ({ cc: found.copyRecipients(contactAddress), threads: found.toSnapshot().threads }));
-    const thread = (await this.deps.messages.findByTicket(ticketId, { visibility: MessageVisibility.PUBLIC })).filter((message) => message.id !== replyId && (message.deliveryStatus === undefined || message.deliveryStatus === DeliveryStatus.SENT));
+  private async conversationOf(ticket: ReturnType<Ticket['toSnapshot']>, reply: Message): Promise<OutboundConversation> {
+    const contactAddress = ticket.contact.email;
+    const conversation = (await (this.deps.conversations as EmailConversationRepository).findByTicket(ticket.id)).map((found) => ({
+      cc: found.copyRecipients(contactAddress),
+      threads: found.toSnapshot().threads,
+      // The ticket's copy counts the contact when they are a participant: the e-mail never copies more than the copy can keep (ADR-0141 §3).
+      room: copyRoomOf(found, contactAddress),
+    }));
+    const thread = (await this.deps.messages.findByTicket(ticket.id, { visibility: MessageVisibility.PUBLIC })).filter((message) => message.id !== reply.id && (message.deliveryStatus === undefined || message.deliveryStatus === DeliveryStatus.SENT));
     // A message imported from another help desk stands for the notifications the customer got from there (ADR-0078 §6): the first reply answers the latest.
     const seen = thread.flatMap((message) => message.emailMessageId ?? message.knownMessageIds);
     // A customer's message has no delivery; an imported agent's comment has none either, and is never quoted as the customer's.
     const lastCustomer = [...thread].reverse().find((message) => message.deliveryStatus === undefined && message.toSnapshot().author.type === 'CONTACT');
-    const quote = lastCustomer === undefined ? null : quoteOf(lastCustomer);
+    const history = reply.includesConversation ? await this.historyOf(reply, thread, ticket, conversation.isSome() ? conversation.unwrap().cc : []) : undefined;
+    const change = { add: await this.additionsOf(reply), remove: reply.copyChange.remove };
     return {
-      cc: conversation.isSome() ? conversation.unwrap().cc : [],
+      cc: conversation.isSome() ? copyOfReply(conversation.unwrap().cc, change, contactAddress, conversation.unwrap().room) : copyOfReply([], change, contactAddress),
       threads: conversation.isSome() ? conversation.unwrap().threads.map((each) => ({ ...each })) : [],
       inReplyTo: seen[seen.length - 1] ?? null,
       references: seen.slice(-MAX_REFERENCES),
-      quote,
+      quote: history !== undefined || lastCustomer === undefined ? null : quoteOf(lastCustomer),
+      ...(history === undefined ? {} : { history }),
     };
+  }
+
+  /**
+   * ADR-0141 §5: the messages of the customer's side and the replies that reached the customer, newest first: at most `MAX_HISTORY_MESSAGES`, while their text fits
+   * in `MAX_HISTORY_CHARACTERS` (the first one that does not ends it), each with who wrote it and the names of its files. An imported comment, a rule or an
+   * integration is never part of it. A message that said nothing but quoted history or a signature is skipped. A participant who is not the contact is named as the
+   * panel names them (ADR-0127 §1: only a contact the product knows, among `participants`); otherwise the author is left empty, for the channel to label.
+   */
+  private async historyOf(reply: Message, thread: readonly Message[], ticket: ReturnType<Ticket['toSnapshot']>, participants: readonly string[]): Promise<readonly OutboundHistoryMessage[]> {
+    const said = (message: Message): boolean => writtenTextOf(message) !== '' || message.attachmentIds.length > 0; // only quoted history or a signature: nothing to show
+    const textOf = (message: Message): string => {
+      const { reply: sent, body } = message.toSnapshot();
+      return sent === null ? writtenTextOf(message) : body; // a reply as it was sent; a customer's message without its quoted history and signature
+    };
+    const shown: Message[] = [];
+    let used = 0;
+    for (const message of [...thread].reverse()) {
+      if (shown.length === MAX_HISTORY_MESSAGES) break;
+      const fromCustomer = message.deliveryStatus === undefined && message.toSnapshot().author.type === 'CONTACT' && said(message);
+      if (message.deliveryStatus !== DeliveryStatus.SENT && !fromCustomer) continue;
+      used += textOf(message).length;
+      if (used > MAX_HISTORY_CHARACTERS) break;
+      shown.push(message);
+    }
+    const files = this.deps.attachments === undefined || shown.every((message) => message.attachmentIds.length === 0) ? [] : await this.deps.attachments.findByMessages(shown.map((message) => message.id));
+    const names = await this.participantNamesOf(reply, shown, ticket, participants);
+    return shown.map((message) => {
+      const snapshot = message.toSnapshot();
+      const isReply = snapshot.reply !== null;
+      const author = isReply ? (snapshot.reply?.senderName ?? '') : snapshot.author.id === ticket.contactId ? ticket.contact.displayName : ((snapshot.author.id === undefined ? undefined : names.get(snapshot.author.id)) ?? '');
+      return { author, at: snapshot.createdAt, body: textOf(message), bodyFormat: message.bodyFormat, attachmentNames: files.filter((file) => file.toSnapshot().messageId === message.id).flatMap((file) => file.toSnapshot().filename ?? []) };
+    });
+  }
+
+  /**
+   * The names of the participants who wrote in `shown`, by contact id, as the panel names them (ADR-0127 §1): asked once, and only when someone other than the contact
+   * wrote. A directory that fails leaves them unnamed: the reply still leaves.
+   */
+  private async participantNamesOf(reply: Message, shown: readonly Message[], ticket: ReturnType<Ticket['toSnapshot']>, participants: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    const directory = this.deps.participantContacts;
+    const othersWrote = shown.some((message) => message.deliveryStatus === undefined && message.toSnapshot().author.id !== ticket.contactId);
+    if (directory === undefined || !othersWrote || participants.length === 0 || ticket.productId === null) return new Map();
+    try {
+      return new Map((await directory.contactsByAddresses(participants, ticket.productId)).map((contact) => [contact.contactId, contact.displayName]));
+    } catch {
+      this.deps.logger.warn('reply_history_names_unavailable', { messageId: reply.id });
+      return new Map();
+    }
+  }
+
+  /**
+   * ADR-0141 §3: the addresses the reply adds that are not, by now, a support mailbox of the organization: one that became one while the reply waited is left out
+   * (it would bring the reply back in as a new message), said with ids and a count only.
+   */
+  private async additionsOf(reply: Message): Promise<readonly string[]> {
+    const { add } = reply.copyChange;
+    const directory = this.deps.supportAddresses;
+    if (directory === undefined || add.length === 0) return add;
+    const kept: string[] = [];
+    for (const address of add) if (!(await isSupportMailbox(directory, address))) kept.push(address);
+    if (kept.length < add.length) this.deps.logger.warn('reply_copy_support_mailboxes_left_out', { messageId: reply.id, count: add.length - kept.length });
+    return kept;
   }
 
   private async fail(reply: Message, reason: ReplyFailureReason, ctx: DomainContext): Promise<TaskOutcome> {

@@ -59,6 +59,7 @@ const valid = {
   'ticketing.escalation-window-opened': { ticketId: TICKET, productId: PRODUCT, escalationId: MESSAGE },
   'ticketing.automation-notice-sent': { ticketId: TICKET, productId: PRODUCT, ruleId: MESSAGE },
   // ADR-0072 §9: the files of a ticket whose retention ran out, by id, with how many and their bytes: never a name nor a SHA-256.
+  'ticketing.ticket-participants-changed': { ticketId: TICKET, productId: PRODUCT, addedCount: 2, removedCount: 0 },
   'ticketing.attachments-expired': { ticketId: TICKET, attachmentIds: [MESSAGE, AGENT], count: 2, bytes: 2048, startsFrom: 'TICKET_RESOLVED' },
   // ADR-0076 §7: two tickets of one product were related or unrelated: the two by id and the product, never a number or a subject.
   'ticketing.tickets-related': { ticketId: TICKET, relatedTicketId: OTHER_TICKET, productId: PRODUCT },
@@ -397,6 +398,31 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
       ['a starting topic that is a name', { from: 'Aplicación Mobile' }],
       ['no final topic at all', { to: undefined }],
       ['the name of the topic riding along', { name: 'Problema de Login' }],
+    ])('refuses %s', (_, change) => {
+      expect(schema.safeParse({ ...event, ...change }).success).toBe(false);
+    });
+  });
+
+  // ADR-0141 §7: an agent changed who is in copy on an e-mail ticket. How many people only: the addresses never travel (golden rule 7, ADR-0127 §3).
+  describe('ticket-participants-changed (the ticket, its product and how many addresses entered and left the copy)', () => {
+    const schema = ticketingEventSchemas['ticketing.ticket-participants-changed'];
+    const event = valid['ticketing.ticket-participants-changed'];
+
+    it('takes addresses that entered, addresses that left, or both', () => {
+      expect(schema.safeParse(event).success).toBe(true);
+      expect(schema.safeParse({ ...event, addedCount: 0, removedCount: 1 }).success).toBe(true);
+      expect(schema.safeParse({ ...event, addedCount: 3, removedCount: 2 }).success).toBe(true);
+    });
+
+    it.each([
+      ['a change that changes nothing', { addedCount: 0, removedCount: 0 }],
+      ['a negative count', { removedCount: -1 }],
+      ['a count that is not whole', { addedCount: 1.5 }],
+      ['no count of removed addresses', { removedCount: undefined }],
+      ['more addresses than a copy holds', { addedCount: 51 }],
+      ['no product', { productId: null }],
+      ['the addresses riding along', { addresses: ['vendor@supplier.example.com'] }],
+      ['the added addresses riding along', { added: ['vendor@supplier.example.com'] }],
     ])('refuses %s', (_, change) => {
       expect(schema.safeParse({ ...event, ...change }).success).toBe(false);
     });

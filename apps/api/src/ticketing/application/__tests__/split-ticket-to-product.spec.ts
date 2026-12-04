@@ -255,7 +255,7 @@ describe('SplitTicket to another product (ADR-0095 §10)', () => {
       await putOrigin({ source: 'EMAIL' });
       expectOk(await conversations.save(EmailConversation.start({ ticketId: originId, participants: ['boss@acme.example.com'], senderAuthenticated: true, thread: { mailboxId: '00000000-0000-7000-8000-0000000000f9', threadId: 'thread-1' } })));
       const { ticketId } = expectOk(await run());
-      expect((await conversations.findByTicket(ticketId)).unwrap().toSnapshot()).toEqual({ id: ticketId, version: 1, participants: ['boss@acme.example.com'], senderAuthenticated: true, threads: [] });
+      expect((await conversations.findByTicket(ticketId)).unwrap().toSnapshot()).toEqual({ id: ticketId, version: 1, participants: ['boss@acme.example.com'], awaitingFirstReply: [], senderAuthenticated: true, threads: [] });
     });
 
     it('is today\'s split with the original\'s own product: no reason needed, no note, no file, in that product', async () => {

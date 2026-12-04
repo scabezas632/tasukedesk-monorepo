@@ -17,6 +17,8 @@ import StatusSeal from './StatusSeal.vue';
 import SlaBadge from '../sla/SlaBadge.vue';
 import SlaPolicy from '../sla/SlaPolicy.vue';
 import UiNotice from '../ui/UiNotice.vue';
+import ConfigDialog from '../config/ConfigDialog.vue';
+import CopyAddressField from './CopyAddressField.vue';
 import { SOURCE_ICONS } from '../../utils/ticket-source';
 
 /**
@@ -26,12 +28,15 @@ import { SOURCE_ICONS } from '../../utils/ticket-source';
  * The subject can be rewritten by the owner team (`canEdit`); it is internal, the customer never sees it.
  * `participants` (ADR-0127 §1, §3): who every reply goes in copy to, as the API answered it; the «En copia» row shows them under «Contacto» (the addresses only when the API sent them, which
  * it does for the owner help desk; anyone else reads how many). No row while they are unknown or there are none.
+ * ADR-0141 §4: for the owner help desk on an e-mail ticket the row also changes the copy: a button to take each person out (after a confirmation: they stop being able to write in the ticket) and
+ * «Agregar a la copia». It only asks (`remove-copy`, `add-copy`): the parent makes the change at once and tells how it ended with `settleCopy` (no code: accepted; a code: the API's refusal, said by the field).
+ * The row shows for such a ticket even without people, with only that action.
  */
 const props = withDefaults(
   defineProps<{ ticket: AgentTicketView; lookup: Lookup; now: number; canEdit: boolean; saving: boolean; canLinkCompany?: boolean; productZone?: string | undefined; participants?: TicketParticipants | undefined }>(),
   { canLinkCompany: false, productZone: undefined, participants: undefined },
 );
-const emit = defineEmits<{ 'change-subject': [subject: string | null]; 'link-company': [] }>();
+const emit = defineEmits<{ 'change-subject': [subject: string | null]; 'link-company': []; 'add-copy': [addresses: string[]]; 'remove-copy': [address: string] }>();
 const { t, te, locale } = useI18n();
 /**
  * ADR-0102 §5.4: the clocks keep the product's calendar, so where the agent's zone reads the due moment of the badge differently, the header also says it in the
@@ -110,8 +115,35 @@ const copiesOpen = ref(false);
 const copies = computed(() => props.participants?.participants);
 const shownCopies = computed(() => (copies.value === undefined ? [] : copiesOpen.value ? copies.value : copies.value.slice(0, COPIES_IN_SIGHT)));
 const foldedCopies = computed(() => Math.max(0, (copies.value?.length ?? 0) - COPIES_IN_SIGHT));
+/** ADR-0141 §4: only the owner help desk (the API sent the addresses) changes the copy, and only of an e-mail ticket. */
+const canChangeCopy = computed(() => copies.value !== undefined && props.ticket.source === 'EMAIL');
+const showCopyRow = computed(() => props.participants !== undefined && (props.participants.count > 0 || canChangeCopy.value));
+const copyCount = computed(() => props.participants?.count ?? 0);
+const addingCopy = ref(false);
+const copyField = useTemplateRef<{ reset: () => void }>('copyField');
+const copyFailure = ref<string>();
+const removingCopy = ref<string>();
+function addCopies(addresses: string[]): void {
+  copyFailure.value = undefined;
+  emit('add-copy', addresses);
+}
+function removeCopy(): void {
+  const address = removingCopy.value;
+  removingCopy.value = undefined;
+  if (address !== undefined) emit('remove-copy', address);
+}
+/** Tells the row how the add ended: no code is success and closes the field; a code is the reason the API refused, said by the field while what was typed stays. */
+function settleCopy(code?: string): void {
+  if (code === undefined) {
+    copyField.value?.reset();
+    copyFailure.value = undefined;
+    addingCopy.value = false;
+  } else {
+    copyFailure.value = problemMessageKey(code, (key) => te(key));
+  }
+}
 
-defineExpose({ settle });
+defineExpose({ settle, settleCopy });
 </script>
 
 <template>
@@ -280,12 +312,13 @@ defineExpose({ settle });
           </dd>
         </div>
         <div
-          v-if="participants !== undefined && participants.count > 0"
+          v-if="showCopyRow"
           data-part="in-copy"
         >
           <dt>{{ t('tickets.detail.inCopy') }}</dt>
           <dd v-if="copies !== undefined">
             <ul
+              v-if="shownCopies.length > 0"
               :id="copiesId"
               class="head__copies"
               data-part="in-copy-list"
@@ -304,6 +337,18 @@ defineExpose({ settle });
                   >{{ copy.displayName }}</NuxtLink>{{ ' ' }}<span class="head__address">{{ copy.address }}</span>
                 </template>
                 <template v-else>{{ copy.address }}</template>
+                <UiButton
+                  v-if="canChangeCopy"
+                  variant="icon"
+                  data-part="in-copy-remove"
+                  :aria-label="t('tickets.detail.removeFromCopyOf', { address: copy.address })"
+                  @click="removingCopy = copy.address"
+                >
+                  <UiIcon
+                    name="x"
+                    :size="14"
+                  />
+                </UiButton>
               </li>
             </ul>
             <UiButton
@@ -316,9 +361,26 @@ defineExpose({ settle });
             >
               {{ copiesOpen ? t('tickets.detail.inCopyLess') : t('tickets.detail.inCopyMore', { count: foldedCopies }) }}
             </UiButton>
+            <template v-if="canChangeCopy">
+              <UiButton
+                variant="link"
+                data-part="in-copy-add"
+                :aria-expanded="addingCopy ? 'true' : 'false'"
+                @click="addingCopy = !addingCopy"
+              >
+                {{ t('tickets.detail.addToCopy') }}
+              </UiButton>
+              <CopyAddressField
+                v-if="addingCopy"
+                ref="copyField"
+                :label="t('tickets.detail.addToCopy')"
+                :error="copyFailure"
+                @add="addCopies"
+              />
+            </template>
           </dd>
           <dd v-else>
-            <span data-part="in-copy-count">{{ t('tickets.detail.inCopyCount', { count: participants.count }, participants.count) }}</span>
+            <span data-part="in-copy-count">{{ t('tickets.detail.inCopyCount', { count: copyCount }, copyCount) }}</span>
             <span
               class="head__copies-note"
               data-part="in-copy-hidden"
@@ -326,6 +388,17 @@ defineExpose({ settle });
           </dd>
         </div>
       </dl>
+      <ConfigDialog
+        :open="removingCopy !== undefined"
+        :title="t('tickets.detail.removeFromCopy')"
+        :submit-label="t('tickets.detail.removeFromCopy')"
+        @submit="removeCopy"
+        @close="removingCopy = undefined"
+      >
+        <p data-part="in-copy-remove-confirm">
+          {{ t('tickets.detail.removeFromCopyConfirm', { address: removingCopy ?? '' }) }}
+        </p>
+      </ConfigDialog>
       <p class="head__wide">
         <NuxtLink
           class="head__history"
@@ -531,6 +604,10 @@ defineExpose({ settle });
 }
 
 .head__copies li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-1);
   overflow-wrap: anywhere;
 }
 

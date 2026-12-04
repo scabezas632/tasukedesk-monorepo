@@ -124,6 +124,12 @@
     }
   },
   "errors": {
+    "PARTICIPANT_IS_CONTACT": "That address is the ticket contact's and already receives the replies.",
+    "PARTICIPANT_IS_SUPPORT_MAILBOX": "That address is one of the organization's support mailboxes and cannot be in copy.",
+    "INVALID_PARTICIPANT_ADDRESS": "Check the address: it is not a valid e-mail.",
+    "PARTICIPANT_LIMIT_REACHED": "The copy already has the maximum of 50 addresses.",
+    "PARTICIPANT_CHANGE_NOT_ALLOWED": "Only the product's help desk can change the copy.",
+    "TICKET_HAS_NO_EMAIL_CONVERSATION": "This ticket did not arrive by e-mail, so it has no copy.",
     "LINEAR_PRODUCT_NOT_LINKED": "The ticket's product is not linked to Linear, or the ticket moved to another product.",
     "LINEAR_ISSUE_NOT_ALLOWED": "Only someone who works the ticket can create its Linear issue.",
     "LINEAR_LOOKUP_TOO_LARGE": "The Linear workspace has more teams, projects or states than Tasuke Desk can list here.",
@@ -506,6 +512,11 @@
       "inCopyLess": "Show less",
       "inCopyCount": "{count} person | {count} people",
       "inCopyHidden": "Only the product's help desk sees who they are.",
+      "addToCopy": "Add to the copy",
+      "copyAdd": "Add",
+      "removeFromCopy": "Remove from the copy",
+      "removeFromCopyOf": "Remove from the copy: {address}",
+      "removeFromCopyConfirm": "Remove {address} from the copy? They will no longer receive the replies and, if they write, their e-mail will open a new ticket.",
       "topic": "Topic",
       "alias": "Alias",
       "systemContext": {
@@ -596,6 +607,7 @@
       "topicChanged": "Topic changed.",
       "replyScheduled": "Reply scheduled: you can undo it for a few seconds",
       "replyCancelled": "Reply undone: the text is back in the editor",
+      "copyChanged": "The copy was updated",
       "replyResent": "Reply resent",
       "tagsChanged": "Tags updated.",
       "movedToProduct": "Ticket moved: {number} opened in the other product.",
@@ -646,7 +658,9 @@
       "recipients": "Recipients of the reply",
       "to": "To",
       "cc": "Cc",
-      "ccMore": "and {count} more"
+      "ccMore": "and {count} more",
+      "includeConversation": "Include the conversation",
+      "includeConversationHint": "Everyone on the e-mail will see the earlier messages of the ticket."
     },
     "markdown": {
       "image": "[image: {alt}]"
@@ -1044,6 +1058,22 @@
       "ATTACHMENTS_EXPIRED": {
         "summary": "{count} attachments expired under the retention policy",
         "detail": "The content and the names of {count} files were deleted. The history does not keep their names."
+      },
+      "PARTICIPANTS_CHANGED": {
+        "summary": "{actor} changed the copy",
+        "detail": "The current list is in the «In copy» row; the history does not keep the addresses."
+      },
+      "PARTICIPANTS_ADDED": {
+        "summary": "{actor} added {count} people to the copy"
+      },
+      "PARTICIPANTS_ADDED_ONE": {
+        "summary": "{actor} added 1 person to the copy"
+      },
+      "PARTICIPANTS_REMOVED": {
+        "summary": "{actor} removed {count} people from the copy"
+      },
+      "PARTICIPANTS_REMOVED_ONE": {
+        "summary": "{actor} removed 1 person from the copy"
       },
       "ATTACHMENTS_EXPIRED_ONE": {
         "summary": "{count} attachment expired under the retention policy",

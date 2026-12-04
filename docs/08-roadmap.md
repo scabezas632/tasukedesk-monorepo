@@ -275,7 +275,8 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
 - Sincronización de tickets con Linear: la deciden [ADR-0124](adr/0124-sincronizacion-de-tickets-con-linear.md)
   (aceptado el 2026-11-26) y [ADR-0126](adr/0126-actor-de-integracion.md) (el actor de la integración), los dos construidos
   por completo.
-- Seguidores y CC.
+- Seguidores. Agregar y quitar personas en copia de un ticket de correo lo decide
+  [ADR-0141](adr/0141-agregar-y-quitar-personas-en-copia.md) (construido).
 - Vínculos entre tickets: duplicado, padre/hijo, incidente/problema. El vínculo «relacionado» lo decide
   [ADR-0076](adr/0076-respuesta-comun-a-tickets-relacionados.md) (Fase 3, en el piloto, construido); los demás siguen aquí.
 - Fusión de tickets duplicados.

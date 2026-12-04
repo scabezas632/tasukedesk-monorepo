@@ -167,3 +167,42 @@ describe('the label of an image the plain text cannot show (ADR-0087 §7)', () =
     expect(imageLabelOf('en')('logo')).toBe('[image: logo]');
   });
 });
+
+// ADR-0141 §5: the conversation under the reply, in the customer's language, from the pieces the channel already rendered.
+describe('the conversation under a reply (ADR-0141 §5)', () => {
+  const at = new Date('2026-10-12T10:00:00.000Z');
+  const history = [
+    { author: 'Ana Pérez · Producto X', at, text: 'Ya salió.', html: '<p>Ya <strong>salió</strong>.</p>', files: ['guía.pdf', 'foto.png'] },
+    { author: '', at, text: 'Sigue sin llegar', html: 'Sigue sin llegar', files: [] },
+  ];
+  const base = { body: 'Hola', signature: null, ticketNumber: 'IBU-1042', quote: null };
+
+  it('writes a heading and one block per message in the text: who and when, its body, and the names of its files', () => {
+    const text = replyTextOf({ ...base, language: 'es', history });
+    expect(text).toBe(
+      ['Hola', '', 'Ticket IBU-1042 · Para seguir la conversación, responde a este correo.', '', 'Conversación anterior', '', 'Ana Pérez · Producto X · 12 oct 2026, 10:00 UTC', 'Ya salió.', 'Archivos: guía.pdf, foto.png', '', 'Cliente · 12 oct 2026, 10:00 UTC', 'Sigue sin llegar'].join('\n'),
+    );
+  });
+
+  it('writes it in English for an English product', () => {
+    const text = replyTextOf({ ...base, language: 'en', history: [history[0]!, history[1]!] });
+    expect(text).toContain('Previous conversation');
+    expect(text).toContain('Files: guía.pdf, foto.png');
+    expect(text).toContain('Customer · ');
+  });
+
+  it('writes the same blocks in the HTML, with the rendered body as it is and everything else escaped', () => {
+    const html = replyHtmlOf({ ...base, language: 'es', history: [{ author: '<b>Eve</b> & co', at, text: 'x', html: '<p>Hola</p>', files: ['<a>.pdf'] }] });
+    expect(html).toContain('Conversación anterior');
+    expect(html).toContain('&lt;b&gt;Eve&lt;/b&gt; &amp; co');
+    expect(html).toContain('<p>Hola</p>');
+    expect(html).toContain('Archivos: &lt;a&gt;.pdf');
+    expect(html).not.toContain('<b>Eve</b>');
+  });
+
+  it('writes nothing under the reply for an empty history, and the e-mail is exactly as before without one', () => {
+    const plain = replyTextOf({ ...base, language: 'es', quote: null });
+    expect(replyTextOf({ ...base, language: 'es', history: [] })).toBe(plain);
+    expect(replyHtmlOf({ ...base, body: '<p>Hola</p>', language: 'es', history: [] })).toBe(replyHtmlOf({ ...base, body: '<p>Hola</p>', language: 'es' }));
+  });
+});

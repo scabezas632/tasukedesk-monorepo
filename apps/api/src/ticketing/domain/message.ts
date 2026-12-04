@@ -441,6 +441,25 @@ export interface ReplyDetails {
   bounceCode: BounceCode | null;
   /** ADR-0076 §5: the common reply that holds this reply until it releases it (never sent alone); absent for every other reply, and after a resend. */
   heldBy?: ReplyHold;
+  /**
+   * ADR-0141 §3: what the agent adds to and removes from the ticket's copy with this reply, normalized. PERSONAL DATA (stored under `pii`). Applied when the reply is
+   * delivered (golden rule 4), never when it is scheduled, and kept through a failure and a resend. Absent when the reply changes nothing (and on a reply stored before).
+   */
+  copyChange?: ReplyCopyChange;
+  /** ADR-0141 §5: «Incluir la conversación»: the e-mail carries the ticket's public conversation under the reply. Absent when not (and on a reply stored before). */
+  includeConversation?: boolean;
+  /**
+   * ADR-0141 §3: the copy (`Cc`) the e-mail of this reply left with, normalized: who got it besides the contact. PERSONAL DATA (stored under `pii`). Recorded when
+   * the reply is delivered by e-mail, so that its delivery effects add to the ticket's copy, and take out of the awaiting list, exactly the addresses it went to.
+   * Absent on a reply not delivered by e-mail, and on one delivered before it was recorded.
+   */
+  deliveredCc?: readonly string[];
+}
+
+/** The addresses a reply adds to the copy of its ticket and the ones it removes (ADR-0141 §3). PERSONAL DATA. */
+export interface ReplyCopyChange {
+  readonly add: readonly string[];
+  readonly remove: readonly string[];
 }
 
 /** A reply of a common reply, written held (ADR-0076 §5, decision of 2026-10-21): which record releases it, and until when at most it waits for that. */
@@ -465,6 +484,10 @@ export interface ScheduleReplyInput {
   readonly awaitCustomerReply?: boolean;
   /** ADR-0076 §5: written held by a common reply, due at `until` unless released before. */
   readonly heldBy?: ReplyHold;
+  /** ADR-0141 §3: the copy changes the reply carries, already normalized and checked by the use case (the contact, the support mailboxes and the cap are its to refuse). */
+  readonly copyChange?: ReplyCopyChange;
+  /** ADR-0141 §5: «Incluir la conversación». */
+  readonly includeConversation?: boolean;
 }
 
 /**
@@ -659,7 +682,7 @@ export class Message extends AggregateRoot<string> {
     );
     if (message.isErr()) return message;
     const created = message.unwrap();
-    created.state.reply = { productId: input.productId, status: DeliveryStatus.SCHEDULED, sendAt: new Date(input.sendAt), sentAt: null, failureReason: null, effectsAppliedAt: null, channelWaitSince: null, channelWarnedAt: null, signature: input.signature, senderName: input.senderName, awaitCustomerReply: input.awaitCustomerReply === true, sendNumber: 1, deliveryDelayedAt: null, bounceCode: null, ...holdOf(input.heldBy) };
+    created.state.reply = { productId: input.productId, status: DeliveryStatus.SCHEDULED, sendAt: new Date(input.sendAt), sentAt: null, failureReason: null, effectsAppliedAt: null, channelWaitSince: null, channelWarnedAt: null, signature: input.signature, senderName: input.senderName, awaitCustomerReply: input.awaitCustomerReply === true, sendNumber: 1, deliveryDelayedAt: null, bounceCode: null, ...holdOf(input.heldBy), ...copyOf(input.copyChange, input.includeConversation) };
     created.recordReply(REPLY_SCHEDULED, input.productId, { visibility: MessageVisibility.PUBLIC }, ctx);
     return Ok(created);
   }
@@ -943,6 +966,26 @@ export class Message extends AggregateRoot<string> {
     return hold === undefined ? undefined : { commonReplyId: hold.commonReplyId, until: new Date(hold.until) };
   }
 
+  /** ADR-0141 §3: what this reply adds to and removes from its ticket's copy once delivered; nothing for any other reply and for one stored before. PERSONAL DATA. */
+  get copyChange(): ReplyCopyChange {
+    const change = this.state.reply?.copyChange;
+    return { add: [...(change?.add ?? [])], remove: [...(change?.remove ?? [])] };
+  }
+
+  /**
+   * ADR-0141 §3: the copy the e-mail of this reply left with (who got it besides the contact); `undefined` for a reply not delivered by e-mail and for one delivered
+   * before it was recorded. PERSONAL DATA.
+   */
+  get deliveredCopy(): readonly string[] | undefined {
+    const cc = this.state.reply?.deliveredCc;
+    return cc === undefined ? undefined : [...cc];
+  }
+
+  /** ADR-0141 §5: whether this reply carries the ticket's public conversation under it; `false` for any other message. */
+  get includesConversation(): boolean {
+    return this.state.reply?.includeConversation === true;
+  }
+
   /** Whether this reply was marked «Esperar respuesta del cliente» (ADR-0058 §3); `false` for any other message. */
   get awaitsCustomerReply(): boolean {
     return this.state.reply?.awaitCustomerReply === true;
@@ -1017,13 +1060,15 @@ export class Message extends AggregateRoot<string> {
    * The channel took the reply: `SENT`, and `ReplyDelivered`, the one event every side effect of a reply follows (golden rule 4). An e-mail channel says the
    * `Message-ID` the reply left with (ADR-0048 §8: ours, or the one the provider put instead), which the customer's answer refers to.
    */
-  markDelivered(ctx: DomainContext, delivered: { readonly emailMessageId?: string } = {}): Result<void, ReplyDeliveryStateError> {
+  markDelivered(ctx: DomainContext, delivered: { readonly emailMessageId?: string; readonly cc?: readonly string[] } = {}): Result<void, ReplyDeliveryStateError> {
     const reply = this.replyIn(DeliveryStatus.SENDING);
     if (reply.isErr()) return reply;
     const emailMessageId = delivered.emailMessageId;
     const sent = emailMessageId === undefined ? undefined : cleanEmailDetails({ messageId: emailMessageId, senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [] }, this.state.body, this.state.attachmentIds);
     if (sent !== undefined) this.state.email = sent;
-    this.moveTo({ ...reply.unwrap(), status: DeliveryStatus.SENT, sentAt: ctx.now, channelWaitSince: null, channelWarnedAt: null });
+    const details: ReplyDetails = { ...reply.unwrap() };
+    delete details.deliveredCc; // the copy of an earlier delivery (one that bounced, then was resent) never stands for this one
+    this.moveTo({ ...details, status: DeliveryStatus.SENT, sentAt: ctx.now, channelWaitSince: null, channelWarnedAt: null, ...(delivered.cc === undefined ? {} : { deliveredCc: [...delivered.cc] }) });
     this.recordReply(REPLY_DELIVERED, undefined, { authorId: this.replyAuthorId() }, ctx);
     return Ok(undefined);
   }
@@ -1202,8 +1247,16 @@ function copy(snapshot: StoredMessageSnapshot): MessageSnapshot {
             deliveryDelayedAt: reply.deliveryDelayedAt === null || reply.deliveryDelayedAt === undefined ? null : new Date(reply.deliveryDelayedAt),
             bounceCode: reply.bounceCode ?? null, // neither before ADR-0061
             ...holdOf(reply.heldBy),
+            ...copyOf(reply.copyChange, reply.includeConversation), // none before ADR-0141
+            ...(reply.deliveredCc === undefined ? {} : { deliveredCc: [...reply.deliveredCc] }), // none before it was recorded
           },
   };
+}
+
+/** The copy changes and the conversation mark of a reply, copied, as fields to spread: none for a reply that asks for neither. */
+function copyOf(change: ReplyCopyChange | undefined, includeConversation: boolean | undefined): { copyChange?: ReplyCopyChange; includeConversation?: boolean } {
+  const hasChange = change !== undefined && (change.add.length > 0 || change.remove.length > 0);
+  return { ...(hasChange ? { copyChange: { add: [...change.add], remove: [...change.remove] } } : {}), ...(includeConversation === true ? { includeConversation: true } : {}) };
 }
 
 /** The hold of a reply, copied, as a field to spread: none for a reply no common reply holds. */

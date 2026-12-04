@@ -223,6 +223,26 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     }
   });
 
+  // ADR-0141 §7: the change of the copy by its counts, never the addresses; one line per count that is not zero, in the singular for one.
+  it('tells a change of the copy by how many people were added and removed, in the singular for one', () => {
+    const lines = (fact: Record<string, unknown>): string[] => {
+      const described = describeFact(entry({ type: 'PARTICIPANTS_CHANGED', ...fact }), context);
+      return [text(described.summary), ...(described.lines ?? []).map(text)];
+    };
+    expect(lines({ addedCount: 2, removedCount: 0 })).toEqual(['Samuel agregó 2 personas a la copia']);
+    expect(lines({ addedCount: 1, removedCount: 0 })).toEqual(['Samuel agregó 1 persona a la copia']);
+    expect(lines({ addedCount: 0, removedCount: 3 })).toEqual(['Samuel quitó 3 personas de la copia']);
+    expect(lines({ addedCount: 0, removedCount: 1 })).toEqual(['Samuel quitó 1 persona de la copia']);
+    expect(lines({ addedCount: 2, removedCount: 1 })).toEqual(['Samuel agregó 2 personas a la copia', 'Samuel quitó 1 persona de la copia']);
+    setLocale('en');
+    try {
+      expect(lines({ addedCount: 2, removedCount: 1 })).toEqual(['Samuel added 2 people to the copy', 'Samuel removed 1 person from the copy']);
+      expect(lines({ addedCount: 1, removedCount: 0 })).toEqual(['Samuel added 1 person to the copy']);
+    } finally {
+      setLocale('es');
+    }
+  });
+
   // ADR-0072 §9: how many files the retention deleted, by the system; never their names.
   it('tells the files the retention policy deleted by their count, in the singular for one', () => {
     const system = { type: 'SYSTEM' as const, id: null };
