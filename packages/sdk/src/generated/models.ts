@@ -1951,6 +1951,13 @@ export interface ChangeTicketCustomFieldsRequest {
   values: CustomFieldValuesRequest;
 }
 
+export interface ChangeTicketParticipantsRequest {
+  /** @maxItems 50 */
+  add?: string[];
+  /** @maxItems 50 */
+  remove?: string[];
+}
+
 export type ChangeTicketPriorityRequestPriority = typeof ChangeTicketPriorityRequestPriority[keyof typeof ChangeTicketPriorityRequestPriority];
 
 
@@ -6570,12 +6577,29 @@ export interface ReorderProductGroupAliasesRequest {
   aliasIds: string[];
 }
 
+export interface ReplyCopyChange {
+  /**
+     * @maxItems 50
+     * @items.maxLength 254
+     * @items.pattern ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+     */
+  add?: string[];
+  /**
+     * @maxItems 50
+     * @items.maxLength 254
+     * @items.pattern ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+     */
+  remove?: string[];
+}
+
 export interface ReplyCancelled {
   attachments?: Attachment[];
   body: string;
   bodyFormat: MessageBodyFormat;
+  cc?: ReplyCopyChange;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
+  includeConversation?: boolean;
 }
 
 export interface ReplyRequest {
@@ -6587,6 +6611,8 @@ export interface ReplyRequest {
   awaitCustomerReply?: boolean;
   /** @maxLength 25000 */
   body: string;
+  cc?: ReplyCopyChange;
+  includeConversation?: boolean;
 }
 
 export interface ReplyScheduled {
@@ -7923,6 +7949,23 @@ export type TicketActivityEntry = {
   type: 'ATTACHMENTS_EXPIRED';
 } | {
   actor: TicketActivityActor;
+  /**
+     * @minimum 0
+     * @maximum 50
+     */
+  addedCount: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  occurredAt: string;
+  /**
+     * @minimum 0
+     * @maximum 50
+     */
+  removedCount: number;
+  type: 'PARTICIPANTS_CHANGED';
+} | {
+  actor: TicketActivityActor;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
@@ -8483,6 +8526,7 @@ export interface TicketParticipant {
      * @maxLength 320
      */
   address: string;
+  awaitingFirstReply?: true;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   contactId?: string;
   displayName?: string;
