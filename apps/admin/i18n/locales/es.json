@@ -1625,7 +1625,10 @@
       "mine": "Mis derivaciones"
     },
     "preferenceNotSaved": "No pudimos guardar tu preferencia. Inténtalo de nuevo.",
-    "version": "Versión {version}"
+    "version": "Versión {version}",
+    "versionLink": "Versión {version}: ver los cambios recientes",
+    "versionLinkNew": "Versión {version}, Nuevo: ver los cambios recientes",
+    "versionNew": "Nuevo"
   },
   "inbox": {
     "row": {
@@ -6322,6 +6325,18 @@
         "title": "Sin tiempo medido en este periodo",
         "text": "Ningún ticket del producto pasó por un estado en estas fechas. Prueba con otro periodo."
       }
+    }
+  },
+  "changelog": {
+    "title": "Cambios recientes",
+    "description": "Lo nuevo de cada versión de Tasuke Desk, en palabras simples y de la más reciente a la más antigua.",
+    "releases": "Versiones",
+    "version": "Versión {version}",
+    "installed": "Versión instalada",
+    "announcement": {
+      "title": "Novedades de la versión {version}",
+      "all": "Ver todos los cambios",
+      "close": "Entendido"
     }
   },
   "profile": {

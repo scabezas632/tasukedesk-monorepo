@@ -152,9 +152,25 @@ describe('the rail', () => {
     expect(foot.find('select').exists()).toBe(false);
   });
 
-  it('shows the installed version, quiet at the foot', () => {
+  it('shows the installed version, quiet at the foot, as the link to «Cambios recientes»', () => {
     const version = mountRail({ ...base, version: '0.9.0' }).get('.rail__foot [data-part="version"]');
+    expect(version.element.tagName).toBe('A');
     expect(version.text()).toBe('Versión 0.9.0');
+    expect(version.attributes('href')).toBe('/changelog');
+    expect(version.attributes('aria-label')).toBe('Versión 0.9.0: ver los cambios recientes');
+    expect(version.attributes('aria-current')).toBeUndefined();
+  });
+
+  it('says «Nuevo» at the version while there is a release the agent has not seen, also to assistive technology', () => {
+    const version = mountRail({ ...base, version: '0.9.0', versionNews: true }).get('[data-part="version"]');
+    expect(version.get('[data-part="version-new"]').text()).toBe('Nuevo');
+    expect(version.attributes('aria-label')).toBe('Versión 0.9.0, Nuevo: ver los cambios recientes');
+    expect(mountRail({ ...base, version: '0.9.0' }).find('[data-part="version-new"]').exists()).toBe(false);
+  });
+
+  it('marks the version as the page you are on while «Cambios recientes» is open', () => {
+    const version = mountRail({ ...base, version: '0.9.0', currentPath: '/changelog' }).get('[data-part="version"]');
+    expect(version.attributes('aria-current')).toBe('page');
   });
 
   it('shows no version when it is given none', () => {

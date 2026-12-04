@@ -57,6 +57,17 @@ publica en GitHub Container Registry (GHCR):
 - **El chart `X.Y.Z` instala las imágenes `X.Y.Z`:** su `version` y su `appVersion` son la versión publicada, y la
   etiqueta por defecto de las imágenes es la `appVersion`. La imagen de la API registra esa versión
   (`TASUKE_VERSION`) con cada migración que aplica, y la del panel la muestra al pie del riel solo a los agentes con sesión (la lee de `/api/version`; no viaja en ninguna página pública).
+  Ese número abre «Cambios recientes» (`/changelog`).
+- **«Cambios recientes» en el panel:** cada versión suma su entrada en `apps/admin/app/changelog/releases.ts`, en el
+  mismo cambio que sus [notas de versión](17-notas-de-version.md) y con el mismo día: lo que cambia para quien usa el
+  panel, en palabras simples, en español y en inglés. Lo técnico (API, migraciones, configuración, chart) queda solo en
+  las notas. Una prueba del panel falla mientras una versión de las notas no tenga su entrada. Mientras un agente no
+  abra la página después de una versión nueva, la versión del riel muestra «Nuevo». Una versión que vale la pena
+  contar a todos lleva `announce: true`: el panel abre sus cambios en un diálogo una vez por agente al cargar
+  («Novedades de la versión …»). Quien nunca abrió la página o el diálogo en ese navegador solo lo ve si esa versión es
+  la última, para que nadie reciba el anuncio de una versión vieja. Lo visto se guarda en el navegador, por agente: en
+  otro navegador vuelve a aparecer. Conviene reservar el anuncio para cambios grandes: casi todas las versiones solo
+  encienden «Nuevo».
 - **SBOM y procedencia:** cada imagen lleva, dentro de su índice, la lista de componentes (SBOM, SPDX) y la procedencia
   de la construcción (SLSA, con el commit y los parámetros), generadas por BuildKit.
 - **Etiquetas OCI** (`org.opencontainers.image.*`): origen (el repositorio), commit, versión, fecha y título. La

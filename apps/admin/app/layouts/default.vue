@@ -14,8 +14,10 @@ import SectionNav from '../components/shell/SectionNav.vue';
 import { currentSection, SECTION_ROW_SHOWN } from '../utils/navigation';
 import NotificationBellContainer from '../components/shell/NotificationBellContainer.vue';
 import { listAvatarOf } from '../utils/agent-avatar';
+import ChangelogAnnouncement from '../components/changelog/ChangelogAnnouncement.vue';
+import { useChangelogNotice } from '../composables/useChangelogNotice';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 // ADR-0102 §5.1: the API's preferences drive the panel; the agent sets them, language and theme included, at /profile (§1.1).
 followAgentPreferences();
 const route = useRoute();
@@ -84,6 +86,19 @@ const currentProductName = computed(() => productList.value.find((product) => pr
 /** What the row names at its end: the product, or the organization for a section of the organization, which is about no product. */
 const sectionScope = computed(() => (navigation.value.platform?.some((entry) => entry.id === section.value?.id) === true ? t('shell.platform.title') : currentProductName.value));
 provide(SECTION_ROW_SHOWN, computed(() => section.value !== undefined));
+/**
+ * «Cambios recientes»: «Nuevo» at the version in the rail while the newest release is one the agent has not seen, and the announcement of a release marked `announce`, opened once
+ * for each agent when the panel loads (never over «Cambios recientes» itself). Closing it keeps that release as seen; «Ver todos los cambios» goes on to the page.
+ */
+const changelogNotice = useChangelogNotice({ agentId: () => agent.value?.id, path: () => route.path });
+const announcement = changelogNotice.announcement;
+function closeAnnouncement(): void {
+  if (announcement.value !== null) changelogNotice.markSeen(announcement.value.version);
+}
+function openChangelog(): void {
+  closeAnnouncement();
+  void navigateTo('/changelog');
+}
 </script>
 
 <template>
@@ -136,6 +151,7 @@ provide(SECTION_ROW_SHOWN, computed(() => section.value !== undefined));
         :my-escalations-to="railEscalations.myEscalationsTo"
         :my-escalations-active="railEscalations.myEscalationsActive"
         :version="version"
+        :version-news="changelogNotice.unseen.value"
         @select-product="selectProduct"
         @logout="logout"
       >
@@ -173,6 +189,12 @@ provide(SECTION_ROW_SHOWN, computed(() => section.value !== undefined));
       />
       <slot />
     </main>
+    <ChangelogAnnouncement
+      :release="announcement"
+      :locale="locale"
+      @close="closeAnnouncement"
+      @open-changelog="openChangelog"
+    />
   </div>
 </template>
 
