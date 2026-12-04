@@ -497,6 +497,7 @@
       "saveSubject": "Guardar asunto",
       "subjectHint": "Solo lo ve el equipo. Si lo dejas vacío se muestra el inicio del primer mensaje.",
       "customerSubject": "Asunto del cliente",
+      "created": "Creado el {date}",
       "contact": "Contacto",
       "openContactOf": "Abrir la ficha de {name}",
       "openCompanyOf": "Abrir la empresa {name}",
