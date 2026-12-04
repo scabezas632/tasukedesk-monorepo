@@ -143,10 +143,24 @@ const inlinePart = (file: InlinePart): string =>
   ].join(CRLF);
 
 /** The system texts the customer reads under a reply (ADR-0048 §8), in the language of the product. */
-const TEXTS: Readonly<Record<CustomerLanguage, { readonly footer: (number: string) => string; readonly quoted: (when: string) => string; readonly noSubject: string }>> = {
-  es: { footer: (number) => `Ticket ${number} · Para seguir la conversación, responde a este correo.`, quoted: (when) => `Mensaje del ${when}:`, noSubject: 'Tu solicitud' },
-  en: { footer: (number) => `Ticket ${number} · To continue the conversation, reply to this email.`, quoted: (when) => `Message of ${when}:`, noSubject: 'Your request' },
+const TEXTS: Readonly<
+  Record<CustomerLanguage, { readonly footer: (number: string) => string; readonly quoted: (when: string) => string; readonly noSubject: string; readonly previous: string; readonly files: string; readonly customer: string }>
+> = {
+  es: { footer: (number) => `Ticket ${number} · Para seguir la conversación, responde a este correo.`, quoted: (when) => `Mensaje del ${when}:`, noSubject: 'Tu solicitud', previous: 'Conversación anterior', files: 'Archivos', customer: 'Cliente' },
+  en: { footer: (number) => `Ticket ${number} · To continue the conversation, reply to this email.`, quoted: (when) => `Message of ${when}:`, noSubject: 'Your request', previous: 'Previous conversation', files: 'Files', customer: 'Customer' },
 };
+
+/**
+ * One message of the conversation under a reply (ADR-0141 §5), already rendered by the channel from its format: `text` for the text part, `html` for the HTML part
+ * (written by the subset's renderer, or escaped). An empty `author` is a participant the ticket cannot name: it reads as the customer. PERSONAL DATA.
+ */
+export interface HistoryBlock {
+  readonly author: string;
+  readonly at: Date;
+  readonly text: string;
+  readonly html: string;
+  readonly files: readonly string[];
+}
 
 const whenOf = (at: Date, language: CustomerLanguage): string =>
   `${new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' }).format(at).replace(/\./g, '')} UTC`;
@@ -155,12 +169,27 @@ const whenOf = (at: Date, language: CustomerLanguage): string =>
  * The text of a reply (ADR-0048 §8): what the agent wrote, the product's signature (after the usual `-- ` line), a line with the ticket number in the
  * customer's language, and, when there is one to quote (ADR-0073 §3), the last message of the customer under a header line; no quote, no header.
  */
-export function replyTextOf(input: { readonly body: string; readonly signature: string | null; readonly ticketNumber: string; readonly language: CustomerLanguage; readonly quote: { readonly body: string; readonly at: Date } | null }): string {
+export function replyTextOf(input: {
+  readonly body: string;
+  readonly signature: string | null;
+  readonly ticketNumber: string;
+  readonly language: CustomerLanguage;
+  readonly quote: { readonly body: string; readonly at: Date } | null;
+  /** ADR-0141 §5: the conversation under the reply, newest first; none, or an empty one, writes nothing. */
+  readonly history?: readonly HistoryBlock[];
+}): string {
   const texts = TEXTS[input.language];
   const blocks = [input.body.trimEnd()];
   if (input.signature !== null && input.signature.trim() !== '') blocks.push(`-- \n${input.signature.trimEnd()}`);
   blocks.push(texts.footer(input.ticketNumber));
   if (input.quote !== null && input.quote.body.trim() !== '') blocks.push(`${texts.quoted(whenOf(input.quote.at, input.language))}\n${input.quote.body.split('\n').map((quoted) => `> ${quoted}`).join('\n')}`);
+  if (input.history !== undefined && input.history.length > 0) {
+    blocks.push(texts.previous);
+    for (const message of input.history) {
+      const files = message.files.length === 0 ? '' : `\n${texts.files}: ${message.files.join(', ')}`;
+      blocks.push(`${message.author === '' ? texts.customer : message.author} · ${whenOf(message.at, input.language)}\n${message.text.trim()}${files}`);
+    }
+  }
   return blocks.join('\n\n');
 }
 
@@ -170,6 +199,9 @@ const HTML_STYLE = {
   footer: 'margin:1em 0 0 0;font-size:12px;color:#777777',
   quoted: 'margin:1em 0 0.5em 0;color:#555555',
   quote: 'margin:0;padding-left:0.75em;border-left:3px solid #cccccc;color:#555555',
+  previous: 'margin:1.5em 0 0.5em 0;padding-top:0.75em;border-top:1px solid #cccccc;font-weight:bold;color:#555555',
+  message: 'margin:0 0 0.25em 0;color:#555555',
+  history: 'margin:0 0 1em 0;padding-left:0.75em;border-left:3px solid #cccccc;color:#555555',
 } as const;
 
 /**
@@ -177,7 +209,15 @@ const HTML_STYLE = {
  * (`toEmailHtml`), the signature after a `-- ` line, the line with the ticket number, and the quote of the customer under its header line, the customer's text
  * escaped (it is never markup). Inline styles only, no scripts, no remote resources.
  */
-export function replyHtmlOf(input: { readonly body: string; readonly signature: string | null; readonly ticketNumber: string; readonly language: CustomerLanguage; readonly quote: { readonly body: string; readonly at: Date } | null }): string {
+export function replyHtmlOf(input: {
+  readonly body: string;
+  readonly signature: string | null;
+  readonly ticketNumber: string;
+  readonly language: CustomerLanguage;
+  readonly quote: { readonly body: string; readonly at: Date } | null;
+  /** ADR-0141 §5: the conversation under the reply, newest first; none, or an empty one, writes nothing. */
+  readonly history?: readonly HistoryBlock[];
+}): string {
   const texts = TEXTS[input.language];
   const blocks = [input.body];
   if (input.signature !== null && input.signature.trim() !== '') blocks.push(`<p style="${HTML_STYLE.separator}">--&nbsp;</p>${input.signature}`);
@@ -185,6 +225,13 @@ export function replyHtmlOf(input: { readonly body: string; readonly signature: 
   if (input.quote !== null && input.quote.body.trim() !== '') {
     const quoted = input.quote.body.split('\n').map(escapeHtml).join('<br>');
     blocks.push(`<p style="${HTML_STYLE.quoted}">${escapeHtml(texts.quoted(whenOf(input.quote.at, input.language)))}</p><blockquote style="${HTML_STYLE.quote}">${quoted}</blockquote>`);
+  }
+  if (input.history !== undefined && input.history.length > 0) {
+    blocks.push(`<p style="${HTML_STYLE.previous}">${escapeHtml(texts.previous)}</p>`);
+    for (const message of input.history) {
+      const files = message.files.length === 0 ? '' : `<p style="${HTML_STYLE.message}">${escapeHtml(`${texts.files}: ${message.files.join(', ')}`)}</p>`;
+      blocks.push(`<p style="${HTML_STYLE.message}">${escapeHtml(`${message.author === '' ? texts.customer : message.author} · ${whenOf(message.at, input.language)}`)}</p><div style="${HTML_STYLE.history}">${message.html}${files}</div>`);
+    }
   }
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body style="${HTML_STYLE.body}">${blocks.join('')}</body></html>`;
 }

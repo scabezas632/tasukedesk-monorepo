@@ -28,10 +28,28 @@ export interface OutboundAttachment {
 }
 
 /**
+ * One message of the conversation an e-mail reply carries under it when the agent asked for it (ADR-0141 §5): a PUBLIC message of the customer's side or a reply
+ * that reached the customer, never a note (golden rule 2). PERSONAL DATA: the name, the text and the file names; they reach the channel and nothing else.
+ */
+export interface OutboundHistoryMessage {
+  /** Who wrote it: the contact's name, or the sender name the customer saw on a reply; empty when unknown (a participant who is not the contact): the channel labels it. */
+  readonly author: string;
+  readonly at: Date;
+  readonly body: string;
+  /** How to read the body (`MARKDOWN` for a reply an agent wrote, `PLAIN` for what the customer wrote). */
+  readonly bodyFormat: MessageBodyFormat;
+  /** The names of its files, never the files themselves. */
+  readonly attachmentNames: readonly string[];
+}
+
+/**
  * What an e-mail reply carries of its conversation (ADR-0048 §8), built from the PUBLIC messages of the ticket only (golden rule 2): never a note.
  */
 export interface OutboundConversation {
-  /** The other participants of the ticket (ADR-0048 §4), its contact excepted: the `Cc`. PERSONAL DATA. */
+  /**
+   * Who the e-mail goes to in copy (ADR-0048 §4, ADR-0141 §3): the other participants of the ticket, its contact excepted, without the ones the reply removes
+   * and with the ones it adds (at most 50). PERSONAL DATA.
+   */
   readonly cc: readonly string[];
   /** The provider's conversation of the ticket in each mailbox it came through, the latest first: a reply from that mailbox goes there. */
   readonly threads: ReadonlyArray<{ readonly mailboxId: string; readonly threadId: string }>;
@@ -44,11 +62,17 @@ export interface OutboundConversation {
    * only when the product's `quoteMode` is `LAST_CUSTOMER_MESSAGE`: the channel, which reads the product's settings, leaves it out otherwise. PERSONAL DATA.
    */
   readonly quote: { readonly body: string; readonly at: Date } | null;
+  /**
+   * ADR-0141 §5: present only when the reply asks to include the conversation: the last 20 public messages other than the reply, newest first. The e-mail writes
+   * them under the reply in place of the quote (then `quote` is `null`).
+   */
+  readonly history?: readonly OutboundHistoryMessage[];
 }
 
 /**
  * One reply handed to the customer channel. Only the PUBLIC message being delivered is ever here (golden rule 2): its body, its signature and its sender
- * name, never another message of the thread nor a note. The address is the ticket's contact, the one personal datum an e-mail cannot leave without.
+ * name, never another message of the thread nor a note. The address is the ticket's contact, the one personal datum an e-mail cannot leave without, plus, on an e-mail ticket, the addresses in copy and, when the agent asked
+ * for it, the public history of the conversation (`conversation`, ADR-0141): all of it reaches the channel and nothing else.
  */
 export interface OutboundReply {
   /**

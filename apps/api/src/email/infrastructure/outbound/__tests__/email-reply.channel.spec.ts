@@ -115,6 +115,50 @@ describe('EmailReplyChannel (ADR-0048 §8-9: a reply leaves by the mailbox of it
     expect(parsed).toMatchObject({ inReplyTo: '<second@example.org>', references: '<first@example.org> <second@example.org>' });
   });
 
+  // ADR-0141 §5: the history the agent asked to include goes under the reply, in the text and the HTML, in place of the quote.
+  describe('with the conversation included (ADR-0141 §5)', () => {
+    const history = [
+      { author: 'Ana Pérez · Producto X', at: new Date('2026-10-12T11:00:00.000Z'), body: 'Ya salió, **gracias**.', bodyFormat: 'MARKDOWN' as const, attachmentNames: ['guía.pdf'] },
+      { author: '', at: new Date('2026-10-12T10:00:00.000Z'), body: 'Sigue <sin> llegar', bodyFormat: 'PLAIN' as const, attachmentNames: [] },
+    ];
+    const withHistory = (overrides: Partial<OutboundReply> = {}) => reply({ bodyFormat: 'MARKDOWN', conversation: { ...reply().conversation!, quote: null, history }, ...overrides });
+
+    it('writes the messages under the reply in the text and the HTML, with the names of their files and nothing attached', async () => {
+      await channel.deliver(withHistory());
+      const parsed = await PostalMime.parse(sent[0]?.raw ?? '');
+      expect(parsed.text).toContain('Conversación anterior');
+      expect(parsed.text).toContain('Ana Pérez · Producto X · 12 oct 2026, 11:00 UTC');
+      expect(parsed.text).toContain('Ya salió, gracias.');
+      expect(parsed.text).toContain('Archivos: guía.pdf');
+      expect(parsed.text).toContain('Cliente · 12 oct 2026, 10:00 UTC');
+      expect(parsed.html).toContain('Conversación anterior');
+      expect(parsed.html).toContain('<strong>gracias</strong>');
+      expect(parsed.attachments).toEqual([]);
+    });
+
+    it('escapes the text of a plain message in the HTML', async () => {
+      await channel.deliver(withHistory());
+      const html = (await PostalMime.parse(sent[0]?.raw ?? '')).html ?? '';
+      expect(html).toContain('Sigue &lt;sin&gt; llegar');
+      expect(html).not.toContain('<sin>');
+    });
+
+    it('writes it in the language of the product', async () => {
+      settings.set(PRODUCT, 'Producto X', { customerLanguage: 'en' });
+      await channel.deliver(withHistory());
+      const text = (await PostalMime.parse(sent[0]?.raw ?? '')).text ?? '';
+      expect(text).toContain('Previous conversation');
+      expect(text).toContain('Files: guía.pdf');
+    });
+
+    it('writes no history for a reply that does not carry one: the quote stays as it was', async () => {
+      await channel.deliver(reply());
+      const parsed = await PostalMime.parse(sent[0]?.raw ?? '');
+      expect(parsed.text).toContain('> Sigue sin llegar');
+      expect(parsed.text).not.toContain('Conversación anterior');
+    });
+  });
+
   it('starts a new thread when the ticket\'s mail came through another mailbox, and replies to the mailbox itself when the subaddress is off', async () => {
     const mailbox = (await mailboxes.findById(mailboxId)).unwrap();
     mailbox.update({ plusAddressing: false }, contexts().create({ actor: actors.tenantAdmin }));
