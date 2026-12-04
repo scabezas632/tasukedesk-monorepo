@@ -1,0 +1,771 @@
+import type { ChangelogRelease } from '../utils/changelog';
+
+/**
+ * «Cambios recientes»: what each version brought, in plain words for the people who use the panel, newest first. It travels inside the panel's image, so the page always shows
+ * the changes of the version it belongs to. Every release adds its entry on top, in Spanish and in English, with the day of its release notes (docs/16, docs/17); a test
+ * fails while a version of the release notes is missing here. The technical side of a release (API, migrations, configuration) stays in the release notes.
+ */
+
+export const RELEASES: readonly ChangelogRelease[] = [
+  {
+    version: '0.22.0',
+    date: '2026-12-04',
+    changes: [
+      {
+        title: { es: 'Seguir contactos y empresas', en: 'Follow contacts and companies' },
+        text: {
+          es: 'En la ficha de un contacto o de una empresa, el botón «Seguir» te avisa en la campana cuando abren un ticket nuevo o cuando un ticket pasa a esa empresa. Los encuentras en «Mis suscripciones», en tu perfil.',
+          en: 'On a contact or company page, the “Follow” button lets the bell tell you when they open a new ticket or a ticket moves to that company. You can find them under “My subscriptions” in your profile.',
+        },
+      },
+      {
+        title: { es: 'Avisos por mensaje directo de Slack', en: 'Notices by Slack direct message' },
+        text: {
+          es: 'En tu perfil puedes elegir qué avisos te llegan también por mensaje directo de Slack, cuando la organización lo tiene activado.',
+          en: 'In your profile you can choose which notices also reach you as a Slack direct message, when your organization has turned it on.',
+        },
+      },
+      {
+        title: { es: 'Personas en copia en tickets de correo', en: 'People in copy on e-mail tickets' },
+        text: {
+          es: 'La mesa de ayuda puede agregar y quitar personas en copia de un ticket de correo, al responder o desde el encabezado del ticket.',
+          en: 'The help desk can add and remove people in copy on an e-mail ticket, when replying or from the ticket header.',
+        },
+      },
+      {
+        title: { es: 'Fecha de creación del ticket', en: 'Ticket creation date' },
+        text: { es: 'El encabezado del ticket muestra cuándo se creó.', en: 'The ticket header shows when it was created.' },
+      },
+    ],
+  },
+  {
+    version: '0.21.0',
+    date: '2026-12-03',
+    changes: [
+      {
+        title: { es: 'Tablas de los correos en columnas', en: 'E-mail tables in columns' },
+        text: {
+          es: 'Cuando un correo trae una tabla de datos, por ejemplo pegada desde Excel, ahora se ve ordenada en columnas y, si es muy ancha, puedes desplazarla hacia los lados. Aplica a los correos que lleguen desde ahora.',
+          en: 'When an e-mail contains a data table, for example pasted from Excel, it now shows in neat columns and you can scroll sideways if it is wide. It applies to e-mails that arrive from now on.',
+        },
+      },
+      {
+        title: { es: 'Descripción del ticket en el hilo de Slack', en: 'Ticket description in the Slack thread' },
+        text: {
+          es: 'El hilo de un ticket en Slack empieza ahora con el primer mensaje del cliente, para entender el caso sin abrir el panel.',
+          en: 'A ticket thread in Slack now starts with the first message from the customer, so you can understand the case without opening the panel.',
+        },
+      },
+      {
+        title: { es: 'Formato del tiempo del SLA', en: 'SLA time format' },
+        text: {
+          es: 'En tu perfil, la preferencia «Tiempo del SLA» elige si los indicadores de SLA muestran el tiempo restante, la fecha y hora, un formato automático o ambos.',
+          en: 'In your profile, the “SLA time” preference chooses whether SLA badges show the time left, the date and time, an automatic format, or both.',
+        },
+      },
+      {
+        title: { es: 'Responder a quien pidió una solicitud interna', en: 'Reply to the person who made an internal request' },
+        text: {
+          es: 'En un ticket abierto como solicitud interna, el botón de responder dice «Responder a» y el nombre del producto, en lugar de «Responder al cliente», y nombra a la persona que lo verá.',
+          en: 'On a ticket opened as an internal request, the reply button reads “Reply to” and the product name, instead of “Reply to customer”, and names the person who will read it.',
+        },
+      },
+    ],
+  },
+  {
+    version: '0.20.0',
+    date: '2026-12-03',
+    changes: [
+      {
+        title: { es: 'Tiempo para tomar opcional por equipo', en: 'Optional time to take, per team' },
+        text: {
+          es: 'En «Configuración → SLA → General», los administradores del producto pueden apagar «Medir el tiempo para tomar» en los equipos que reparten las derivaciones con «Asignar». Esas derivaciones solo muestran el reloj de resolver.',
+          en: 'In “Settings → SLA → General”, product administrators can turn off “Measure the time to take” for teams that hand out escalations with “Assign”. Those escalations only show the resolve clock.',
+        },
+      },
+    ],
+  },
+  {
+    version: '0.19.0',
+    date: '2026-12-02',
+    changes: [
+      {
+        title: { es: 'Medir la primera respuesta, por producto', en: 'Measure the first response, per product' },
+        text: {
+          es: 'En «Configuración → SLA», los administradores del producto pueden apagar «Medir la primera respuesta» para productos que no responden al cliente por un canal público. Los tickets solo muestran el reloj de resolución.',
+          en: 'In “Settings → SLA”, product administrators can turn off “Measure the first response” for products that do not reply to customers through a public channel. Tickets then only show the resolution clock.',
+        },
+      },
+      {
+        title: { es: 'Filtro «Asignada a» en las derivaciones', en: '“Assigned to” filter on escalations' },
+        text: {
+          es: 'La cola de derivaciones tiene el filtro «Asignada a», con la opción para ver solo las tuyas. Quien tiene cola de derivaciones pero no es de una mesa de ayuda ve «Mis derivaciones» en el menú.',
+          en: 'The escalation queue has an “Assigned to” filter, with an option to see only yours. People who have an escalation queue but are not on a help desk see “My escalations” in the menu.',
+        },
+      },
+      {
+        title: { es: 'Tu nombre primero en los selectores', en: 'Your name first in the pickers' },
+        text: {
+          es: 'En los controles para asignar y en los filtros de personas, tu nombre aparece primero y después el resto, por orden alfabético.',
+          en: 'In the assign controls and the people filters, your name comes first and then the others in alphabetical order.',
+        },
+      },
+    ],
+  },
+  {
+    version: '0.18.0',
+    date: '2026-12-02',
+    changes: [
+      {
+        title: { es: 'Tokens de acceso personal', en: 'Personal access tokens' },
+        text: {
+          es: 'Si el administrador de la organización lo activa, puedes crear tus propios tokens en «Mi perfil» para conectar scripts o herramientas con tus mismos permisos. Eliges cuánto duran y puedes revocarlos cuando quieras.',
+          en: 'If the organization administrator turns it on, you can create your own tokens in “My profile” to connect scripts or tools with your same permissions. You choose how long they last and can revoke them any time.',
+        },
+      },
+      {
+        title: { es: 'Más asistentes de IA', en: 'More AI assistants' },
+        text: {
+          es: 'En «Asistentes de IA», los administradores de la organización pueden habilitar ChatGPT, Cursor y Gemini, y también una opción para Claude Desktop cuando la organización no permite conectores propios. Todos empiezan apagados.',
+          en: 'In “AI assistants”, organization administrators can enable ChatGPT, Cursor and Gemini, plus an option for Claude Desktop when the organization does not allow custom connectors. All of them start turned off.',
+        },
+      },
+    ],
+  },
+  {
+    version: '0.17.0',
+    date: '2026-12-01',
+    changes: [
+      {
+        title: { es: 'Derivaciones en tabla o kanban', en: 'Escalations as a table or kanban' },
+        text: {
+          es: '«Derivaciones» y «Mis derivaciones» tienen el selector «Tabla / Kanban», como la bandeja. En el kanban puedes arrastrar una derivación entre columnas para tomarla, responderla o resolverla.',
+          en: '“Escalations” and “My escalations” have the “Table / Kanban” switch, like the inbox. In the kanban you can drag an escalation between columns to take it, answer it or resolve it.',
+        },
+      },
+      {
+        title: { es: 'Asignar una derivación ya no la toma', en: 'Assigning an escalation no longer takes it' },
+        text: {
+          es: 'Una derivación asignada queda «Pendiente» y pasa a «En curso» solo cuando alguien la toma, así el tiempo para tomar mide cuándo alguien se hizo cargo de verdad. Cualquier integrante del equipo puede tomarla, y «Soltar» quita la asignación.',
+          en: 'An assigned escalation stays “Pending” and moves to “In progress” only when someone takes it, so the time to take reflects when someone really took charge. Any team member can take it, and “Release” removes the assignment.',
+        },
+      },
+      {
+        title: { es: 'Filtros por fecha en los tickets', en: 'Date filters on tickets' },
+        text: {
+          es: 'La bandeja permite filtrar los tickets por fecha de creación y por fecha de resolución.',
+          en: 'The inbox lets you filter tickets by creation date and by resolution date.',
+        },
+      },
+      {
+        title: { es: 'Archivos de las solicitudes a otros productos', en: 'Files from requests to other products' },
+        text: {
+          es: 'En el ticket de origen, la pestaña de una solicitud muestra los archivos de la conversación del otro producto: las imágenes a la vista y el resto para descargar.',
+          en: 'On the original ticket, a request tab shows the files from the other product conversation: images in place and the rest as downloads.',
+        },
+      },
+    ],
+  },
+  {
+    version: '0.16.2',
+    date: '2026-12-01',
+    changes: [
+      {
+        title: { es: 'Correcciones y mejoras', en: 'Fixes and improvements' },
+        text: {
+          es: 'Los campos personalizados ya aparecen en el widget cuando está incrustado en la página de un producto. Antes, un campo obligatorio podía impedir crear el ticket.',
+          en: 'Custom fields now show in the widget when it is embedded in a product page. Before, a required field could prevent creating the ticket.',
+        },
+      },
+    ],
+  },
+  {
+    version: '0.16.1',
+    date: '2026-12-01',
+    changes: [
+      {
+        title: { es: 'Pantalla «Formulario» más cómoda', en: 'A more comfortable form screen' },
+        text: {
+          es: 'Cada columna conserva su altura, la lista de temas y la vista previa se quedan a la vista al desplazar, y con más de diez temas aparece un cuadro «Buscar tema».',
+          en: 'Each column keeps its own height, the topic list and the preview stay in view as you scroll, and with more than ten topics a “Search topics” box appears.',
+        },
+      },
+    ],
+  },
+  {
+    version: '0.16.0',
+    date: '2026-12-01',
+    changes: [
+      {
+        title: { es: 'Búsqueda en listas largas del widget', en: 'Search in long widget lists' },
+        text: {
+          es: 'Un campo de selección con más de 10 opciones muestra un cuadro donde el cliente escribe y la lista se filtra, sin importar mayúsculas ni acentos.',
+          en: 'A selection field with more than 10 options shows a box where the customer types and the list narrows down, regardless of capital letters or accents.',
+        },
+      },
+    ],
+  },
+  {
+    version: '0.15.0',
+    date: '2026-12-01',
+    changes: [
+      {
+        title: { es: 'Contexto copiado en las solicitudes internas', en: 'Context copied into internal requests' },
+        text: {
+          es: 'Al abrir una solicitud a otro producto se copia la conversación pública del ticket, sus adjuntos y las notas internas que marques. El diálogo te explica qué se copia, para que el otro equipo no tenga que preguntar de nuevo.',
+          en: 'When you open a request to another product, the ticket public conversation, its attachments and the internal notes you mark are copied. The dialog explains what is copied, so the other team does not have to ask again.',
+        },
+      },
+      {
+        title: { es: 'Estado del ticket según las solicitudes', en: 'Ticket status follows its requests' },
+        text: {
+          es: 'El ticket de origen pasa solo a «En revisión interna» mientras hay solicitudes abiertas, a «Información solicitada» cuando otro equipo espera una respuesta de la mesa de ayuda, y a «Pendiente de comunicar» o «En progreso» al cerrarse la última.',
+          en: 'The original ticket moves by itself to “Under internal review” while requests are open, to “Information requested” when another team waits for a reply from the help desk, and to “Pending to communicate” or “In progress” when the last one closes.',
+        },
+      },
+      {
+        title: { es: 'Quién está en copia de un ticket de correo', en: 'Who is in copy on an e-mail ticket' },
+        text: {
+          es: 'El encabezado de un ticket de correo muestra la fila «En copia» con las personas que recibían el hilo, y el compositor muestra «Para» y «Cc» antes de escribir. Solo la mesa de ayuda del producto ve quiénes son.',
+          en: 'The header of an e-mail ticket shows an “In copy” row with the people who received the thread, and the composer shows “To” and “Cc” before you write. Only the help desk of the product sees who they are.',
+        },
+      },
+    ],
+  },
+  {
+    version: '0.14.0',
+    date: '2026-11-30',
+    changes: [
+      {
+        title: { es: 'Campos de la organización', en: 'Organization fields' },
+        text: {
+          es: 'Los administradores de la organización definen campos una sola vez en «Campos de la organización», y cada producto elige cuáles usar desde «Formulario». También se pueden filtrar en la bandeja sin elegir producto.',
+          en: 'Organization administrators define fields once under “Organization fields”, and each product picks which ones to use from “Form”. You can also filter by them in the inbox without choosing a product.',
+        },
+      },
+      {
+        title: { es: 'Rol «Lector»', en: '“Viewer” role' },
+        text: {
+          es: 'El administrador de la organización puede dar a una persona el rol «Lector» en un producto: ve los tickets y su conversación, pero no responde ni cambia nada. Es útil para quien solo necesita consultar.',
+          en: 'The organization administrator can give a person the “Viewer” role on a product: they see tickets and their conversation but cannot reply or change anything. It suits people who only need to look things up.',
+        },
+      },
+      {
+        title: { es: 'Contenido de los tickets en los asistentes de IA', en: 'Ticket content in AI assistants' },
+        text: {
+          es: 'Los administradores deciden qué contenido pueden leer los asistentes de IA (conversación, notas internas, derivaciones, etiquetas y campos), por asistente y por producto. Todo empieza apagado.',
+          en: 'Administrators decide what content AI assistants can read (conversation, internal notes, escalations, tags and fields), per assistant and per product. Everything starts turned off.',
+        },
+      },
+      {
+        title: { es: 'Sincronización con Linear', en: 'Linear sync' },
+        text: {
+          es: 'El administrador de la organización conecta Linear y cada producto elige su equipo. Los tickets nuevos crean un issue, los comentarios y los estados se sincronizan, y en un ticket anterior puedes usar «Crear issue en Linear».',
+          en: 'The organization administrator connects Linear and each product picks its team. New tickets create an issue, comments and statuses stay in sync, and on an older ticket you can use “Create issue in Linear”.',
+        },
+      },
+      {
+        title: { es: 'Capturas y grabaciones de pantalla en el widget', en: 'Screenshots and screen recordings in the widget' },
+        text: {
+          es: 'Tus clientes pueden capturar la pantalla o grabarla hasta 60 segundos, con su voz si quieren, y adjuntarla a la consulta. Los videos se reproducen en la conversación.',
+          en: 'Your customers can capture the screen or record it for up to 60 seconds, with their voice if they want, and attach it to the inquiry. Videos play in the conversation.',
+        },
+      },
+    ],
+  },
+  {
+    version: '0.13.0',
+    date: '2026-11-21',
+    changes: [
+      {
+        title: { es: 'Campos personalizados en los tickets', en: 'Custom fields on tickets' },
+        text: {
+          es: 'Cada producto puede tener hasta 20 campos propios (texto, número, fecha, casilla, lista o selección múltiple), que administra desde «Formulario». Cada tema decide si un campo se oculta, es opcional u obligatorio.',
+          en: 'Each product can have up to 20 fields of its own (text, number, date, checkbox, list or multiple selection), managed from “Form”. Each topic decides whether a field is hidden, optional or required.',
+        },
+      },
+      {
+        title: { es: 'Campos en el widget y en el ticket', en: 'Fields in the widget and on the ticket' },
+        text: {
+          es: 'El cliente completa los campos al crear su consulta y puede editarlos mientras siga abierta. En el ticket, la sección «Campos» muestra los valores, marca los obligatorios que faltan y el historial registra cada cambio.',
+          en: 'Customers fill in the fields when creating their inquiry and can edit them while it is open. On the ticket, the “Fields” section shows the values, flags missing required ones, and the history records each change.',
+        },
+      },
+      {
+        title: { es: 'Contexto de la página en el ticket', en: 'Page context on the ticket' },
+        text: {
+          es: 'Los tickets creados desde el widget muestran, solo a los agentes, desde qué página se crearon, el navegador, el tamaño de la ventana y el idioma.',
+          en: 'Tickets created from the widget show, to agents only, which page they were created from, the browser, the window size and the language.',
+        },
+      },
+      {
+        title: { es: 'Filtros y automatizaciones con campos', en: 'Filters and automations with fields' },
+        text: {
+          es: 'La bandeja filtra y muestra columnas por los campos del producto. Las automatizaciones pueden usarlos como condición, reaccionar cuando se modifican y llevarlos en sus mensajes.',
+          en: 'The inbox filters and shows columns by the product fields. Automations can use them as conditions, react when they change, and include them in their messages.',
+        },
+      },
+      {
+        title: { es: 'Avisos de contraste del widget', en: 'Widget contrast warnings' },
+        text: {
+          es: 'Al personalizar los colores del widget ya no se rechaza el guardado por contraste: el panel muestra un aviso con el color sugerido y puedes decidir si lo usas.',
+          en: 'When you customize the widget colors, saving is no longer blocked by contrast: the panel shows a warning with a suggested color and you decide whether to use it.',
+        },
+      },
+    ],
+  },
+  {
+    version: '0.12.0',
+    date: '2026-11-20',
+    changes: [
+      {
+        title: { es: 'El cliente cambia el tamaño del widget', en: 'Customers can resize the widget' },
+        text: {
+          es: 'El panel del widget tiene una manija en la esquina para cambiar su ancho y alto, con mouse, dedo o teclado. El navegador recuerda el tamaño elegido.',
+          en: 'The widget panel has a handle in the corner to change its width and height, with mouse, touch or keyboard. The browser remembers the chosen size.',
+        },
+      },
+      {
+        title: { es: 'Conversaciones que se actualizan solas', en: 'Conversations that refresh by themselves' },
+        text: {
+          es: 'El ticket abierto en el panel se actualiza cada 10 segundos, así un mensaje nuevo del cliente aparece sin recargar y sin perder tu borrador. Lo mismo ocurre en el widget con las respuestas de la mesa de ayuda.',
+          en: 'An open ticket in the panel refreshes every 10 seconds, so a new customer message appears without reloading and without losing your draft. The same happens in the widget with help desk replies.',
+        },
+      },
+      {
+        title: { es: 'Enlaces con texto en los mensajes', en: 'Links with text in messages' },
+        text: {
+          es: 'En los correos, los enlaces se muestran con su texto en lugar de la dirección larga al lado, cuando el texto y la dirección coinciden.',
+          en: 'In e-mails, links show their text instead of the long address beside it, when the text and the address match.',
+        },
+      },
+      {
+        title: { es: 'El widget carga más rápido', en: 'The widget loads faster' },
+        text: {
+          es: 'El inicio del widget aparece enseguida, con un esqueleto de carga, y si falla una actualización las consultas siguen a la vista con la opción de reintentar. Además, el widget ya puede subir adjuntos desde la página de un producto.',
+          en: 'The widget home appears right away, with a loading skeleton, and if an update fails the inquiries stay on screen with a retry option. The widget can also upload attachments from a product page now.',
+        },
+      },
+    ],
+  },
+  {
+    version: '0.11.0',
+    date: '2026-11-18',
+    changes: [
+      {
+        title: { es: 'Tiempo en cada estado', en: 'Time in each status' },
+        text: {
+          es: 'El ticket muestra su recorrido de estados y cuánto estuvo en cada uno, en horas hábiles. La nueva sección «Informes» tiene la página «Tiempo en estado», con el promedio por categoría en el periodo que elijas.',
+          en: 'A ticket shows its path through statuses and how long it spent in each one, in business hours. The new “Reports” section has the “Time in status” page, with the average per category over the period you choose.',
+        },
+      },
+      {
+        title: { es: 'Desactivar y eliminar productos', en: 'Deactivate and delete products' },
+        text: {
+          es: 'En «Organización › Productos», el administrador de la organización puede desactivar un producto, reactivarlo o eliminarlo para siempre si no tiene tickets. Un producto inactivo no recibe tickets nuevos.',
+          en: 'In “Organization › Products”, the organization administrator can deactivate a product, reactivate it, or delete it for good if it has no tickets. An inactive product receives no new tickets.',
+        },
+      },
+      {
+        title: { es: 'Eliminar temas', en: 'Delete topics' },
+        text: {
+          es: 'Los administradores del producto pueden eliminar un tema que no tiene tickets ni subtemas. El diálogo avisa qué se verá afectado antes de confirmar.',
+          en: 'Product administrators can delete a topic that has no tickets or subtopics. The dialog tells you what will be affected before you confirm.',
+        },
+      },
+      {
+        title: { es: 'Un solo widget para varios productos', en: 'One widget for several products' },
+        text: {
+          es: 'En «Organización › Grupos», el administrador de la organización reúne varios productos en un solo widget. El cliente elige un alias y su ticket llega al producto correcto, sin ver los productos.',
+          en: 'In “Organization › Groups”, the organization administrator brings several products together in a single widget. Customers pick an alias and their ticket reaches the right product, without seeing the products.',
+        },
+      },
+    ],
+  },
+  {
+    version: '0.10.0',
+    date: '2026-11-15',
+    changes: [
+      {
+        title: { es: 'Mover un ticket a otro producto', en: 'Move a ticket to another product' },
+        text: {
+          es: 'En «Más acciones», «Mover a otro producto» pasa el ticket a otra mesa de ayuda con su conversación, y quedan enlazados. También puedes dividir un mensaje hacia otro producto.',
+          en: 'Under “More actions”, “Move to another product” passes the ticket to another help desk along with its conversation, and the two stay linked. You can also split a message into another product.',
+        },
+      },
+      {
+        title: { es: 'Avisos al mover o dividir', en: 'Notices when moving or splitting' },
+        text: {
+          es: 'Cada producto trae dos reglas listas, «Aviso al mover» y «Aviso al dividir», que avisan al cliente por correo desde el producto nuevo y se pueden editar en Automatizaciones.',
+          en: 'Each product comes with two ready-made rules, “Notice when moving” and “Notice when splitting”, which e-mail the customer from the new product and can be edited under Automations.',
+        },
+      },
+    ],
+  },
+  {
+    version: '0.9.1',
+    date: '2026-11-14',
+    changes: [
+      {
+        title: { es: 'Correcciones y mejoras', en: 'Fixes and improvements' },
+        text: {
+          es: 'Mejoras internas de estabilidad y seguridad.',
+          en: 'Internal stability and security improvements.',
+        },
+      },
+    ],
+  },
+  {
+    version: '0.9.0',
+    date: '2026-11-13',
+    changes: [
+      {
+        title: { es: 'Solicitudes a otros productos', en: 'Requests to other products' },
+        text: {
+          es: 'Desde un ticket, «Abrir solicitud a otro producto» pide ayuda a un servicio como Tecnología, que trabaja en su propio producto. La conversación se organiza en pestañas, y tú recibes avisos cuando responden o resuelven.',
+          en: 'From a ticket, “Open a request to another product” asks a service such as Technology for help, working in its own product. The conversation is organized in tabs, and you get notices when they reply or resolve it.',
+        },
+      },
+      {
+        title: { es: 'Un widget nuevo para tus clientes', en: 'A new widget for your customers' },
+        text: {
+          es: 'Cada consulta es una tarjeta con su número y su estado, el inicio muestra primero lo que espera respuesta, y hay una variante de chat. Los colores, el logotipo y las esquinas se personalizan por producto o por organización.',
+          en: 'Each inquiry is a card with its number and status, the home shows first what is waiting for a reply, and there is a chat variant. Colors, logo and corners can be customized per product or per organization.',
+        },
+      },
+      {
+        title: { es: 'Adjuntos desde el widget', en: 'Attachments from the widget' },
+        text: {
+          es: 'Los clientes pueden adjuntar archivos al crear una consulta y al responder, con los mismos límites que los adjuntos del correo.',
+          en: 'Customers can attach files when creating an inquiry and when replying, with the same limits as e-mail attachments.',
+        },
+      },
+      {
+        title: { es: 'Enlaces y canal del ticket', en: 'Links and ticket channel' },
+        text: {
+          es: 'Las direcciones web en los mensajes ahora son enlaces, que se abren en una pestaña nueva tras un aviso de salida. El encabezado del ticket muestra su canal (widget, correo o API) y la bandeja tiene el filtro «Canal».',
+          en: 'Web addresses in messages are now links, which open in a new tab after an exit notice. The ticket header shows its channel (widget, e-mail or API) and the inbox has a “Channel” filter.',
+        },
+      },
+      {
+        title: { es: 'Versión del panel a la vista', en: 'Panel version in view' },
+        text: {
+          es: 'El pie de la barra lateral muestra la versión del panel. El idioma y el tema se eligen en «Mi perfil › Preferencias».',
+          en: 'The footer of the sidebar shows the panel version. Language and theme are chosen in “My profile › Preferences”.',
+        },
+      },
+    ],
+  },
+  {
+    version: '0.8.2',
+    date: '2026-11-10',
+    changes: [
+      {
+        title: { es: 'Correcciones y mejoras', en: 'Fixes and improvements' },
+        text: {
+          es: 'Los tickets importados desde Zendesk ahora traen también sus archivos adjuntos.',
+          en: 'Tickets imported from Zendesk now also bring their attachments.',
+        },
+      },
+    ],
+  },
+  {
+    version: '0.8.1',
+    date: '2026-11-09',
+    changes: [
+      {
+        title: { es: 'Correcciones y mejoras', en: 'Fixes and improvements' },
+        text: {
+          es: 'Mejoras internas de estabilidad y seguridad.',
+          en: 'Internal stability and security improvements.',
+        },
+      },
+    ],
+  },
+  {
+    version: '0.8.0',
+    date: '2026-11-09',
+    changes: [
+      {
+        title: { es: 'Mi perfil', en: 'My profile' },
+        text: {
+          es: 'Desde tu nombre, al pie de la barra lateral, abres «Mi perfil»: sube tu imagen, vincula otras cuentas y elige tu tema, idioma, zona horaria y qué avisos te suenan. Todas las fechas del panel siguen tu zona horaria.',
+          en: 'From your name at the bottom of the sidebar you open “My profile”: upload your picture, link other accounts, and choose your theme, language, time zone and which notices make a sound. All dates in the panel follow your time zone.',
+        },
+      },
+      {
+        title: { es: 'Asistentes de IA', en: 'AI assistants' },
+        text: {
+          es: 'Los administradores de la organización habilitan Slackbot y Claude en «Asistentes de IA» para consultar la mesa de ayuda, solo lectura y con tus permisos. Tus conexiones se ven y se revocan en «IAs conectadas», en tu perfil.',
+          en: 'Organization administrators enable Slackbot and Claude under “AI assistants” to look up the help desk, read-only and with your permissions. Your connections are listed and revoked under “Connected AIs” in your profile.',
+        },
+      },
+      {
+        title: { es: 'Inicio de sesión más claro', en: 'A clearer sign-in' },
+        text: {
+          es: 'Las pantallas de ingreso, invitación y configuración inicial dicen cómo están, explican a quién pedir ayuda si algo falla, y hay una página de error propia. Al cerrar sesión, la pantalla dice «Cerraste sesión».',
+          en: 'The sign-in, invitation and first-setup screens say how they are doing and explain who to ask for help if something fails, and there is a dedicated error page. After signing out, the screen says you signed out.',
+        },
+      },
+      {
+        title: { es: 'Redactor más ordenado y tema oscuro renovado', en: 'A tidier editor and a refreshed dark theme' },
+        text: {
+          es: 'Las herramientas del redactor van en una sola barra, los archivos del borrador son fichas dentro del redactor, y el tema oscuro usa fondos y textos cálidos, más cómodos de leer.',
+          en: 'Editor tools sit in a single bar, draft files are cards inside the editor, and the dark theme uses warm backgrounds and text that are easier on the eyes.',
+        },
+      },
+    ],
+  },
+  {
+    version: '0.7.0',
+    date: '2026-11-05',
+    changes: [
+      {
+        title: { es: 'Tema claro, oscuro o del sistema', en: 'Light, dark or system theme' },
+        text: {
+          es: 'Cada agente elige «Sistema», «Claro» u «Oscuro» para el panel. El widget también acepta un tema claro, oscuro o automático.',
+          en: 'Each agent chooses System, Light or Dark for the panel. The widget also supports a light, dark or automatic theme.',
+        },
+      },
+      {
+        title: { es: 'Bandeja y barra lateral más estables', en: 'A steadier inbox and sidebar' },
+        text: {
+          es: 'La bandeja conserva su forma mientras carga, la casilla de cada fila tiene su propio lugar, y el pie de la barra lateral con la salida queda siempre a la vista. La pestaña del navegador nombra la cola que estás viendo.',
+          en: 'The inbox keeps its shape while loading, each row checkbox has its own place, and the sidebar footer with the sign-out always stays in view. The browser tab names the queue you are looking at.',
+        },
+      },
+      {
+        title: { es: 'Ticket más fácil de leer', en: 'A ticket that is easier to read' },
+        text: {
+          es: 'Responder y dejar una nota quedan al pie del ticket, las derivaciones son filas que se abren con su recuento, y el selector «Conversación / Historial / Todo» está sobre la actividad. La insignia de SLA lleva colores propios y un reloj.',
+          en: 'Reply and note actions sit at the bottom of the ticket, escalations are rows that expand with a count, and the “Conversation / History / All” switch sits above the activity. The SLA badge has its own colors and a clock.',
+        },
+      },
+      {
+        title: { es: 'Pizarra del flujo y configuración más claras', en: 'Clearer workflow canvas and settings' },
+        text: {
+          es: 'La pizarra del flujo muestra cuántos cambios faltan publicar, los estados con su nombre entero y controles de tamaño fijo. La página de SLA y las automatizaciones indican con una etiqueta si están encendidas.',
+          en: 'The workflow canvas shows how many changes are left to publish, states with their full name, and fixed-size controls. The SLA page and automations show with a label whether they are on.',
+        },
+      },
+      {
+        title: { es: 'Importación desde Zendesk más clara', en: 'A clearer Zendesk import' },
+        text: {
+          es: 'Cada paso de la importación dice cómo está («Hecho», «Disponible», «En curso», «Falló»), y las marcas de Zendesk se asignan en una tabla antes de guardar el mapeo.',
+          en: 'Each import step says how it is going (“Done”, “Available”, “In progress”, “Failed”), and Zendesk brands are mapped in a table before saving the mapping.',
+        },
+      },
+    ],
+  },
+  {
+    version: '0.6.0',
+    date: '2026-11-02',
+    changes: [
+      {
+        title: { es: 'Importar solo los tickets recientes', en: 'Import only recent tickets' },
+        text: {
+          es: 'Al importar desde Zendesk puedes elegir una fecha y traer solo los tickets creados desde entonces. El avance explica por qué algunos tickets quedan fuera.',
+          en: 'When importing from Zendesk you can pick a date and bring only the tickets created since then. The progress view explains why some tickets are left out.',
+        },
+      },
+      {
+        title: { es: 'Pantalla de Automatizaciones', en: 'Automations screen' },
+        text: {
+          es: 'Cada producto tiene una pantalla para ordenar, encender y apagar sus reglas, con reglas por tiempo que se revisan cada hora. El acuse de recibo y el aviso al derivar pasan a ser reglas que puedes editar.',
+          en: 'Each product has a screen to sort, turn on and turn off its rules, including time-based rules checked every hour. The acknowledgement and the notice on escalation become rules you can edit.',
+        },
+      },
+      {
+        title: { es: 'Pizarra para editar el flujo', en: 'A canvas to edit the workflow' },
+        text: {
+          es: 'En «Flujo» del producto puedes editar los estados como una pizarra, moviendo cada recuadro y ajustando las flechas, además de la lista de siempre.',
+          en: 'In the product “Workflow” you can edit the statuses on a canvas, moving each box and adjusting the arrows, as well as the usual list.',
+        },
+      },
+      {
+        title: { es: 'Respuestas con formato', en: 'Formatted replies' },
+        text: {
+          es: 'Al responder o dejar una nota hay un editor con títulos, negrita, listas y enlaces. El correo sale con formato, el widget lo muestra, y la firma del producto admite hasta 3 imágenes. Al deshacer, los archivos vuelven al borrador.',
+          en: 'Replies and notes have an editor with headings, bold, lists and links. The e-mail goes out formatted, the widget shows it, and the product signature supports up to 3 images. When you undo, the files return to the draft.',
+        },
+      },
+      {
+        title: { es: 'Etiquetas en tickets y empresas', en: 'Tags on tickets and companies' },
+        text: {
+          es: 'Los administradores del producto crean un catálogo de etiquetas, y cualquier agente puede etiquetar tickets y empresas. La bandeja las muestra y filtra, y son solo internas: el cliente nunca las ve.',
+          en: 'Product administrators create a tag catalog, and any agent can tag tickets and companies. The inbox shows and filters by them, and they are internal only: customers never see them.',
+        },
+      },
+    ],
+  },
+  {
+    version: '0.5.0',
+    date: '2026-10-25',
+    changes: [
+      {
+        title: { es: 'Cambiarse desde Zendesk', en: 'Moving over from Zendesk' },
+        text: {
+          es: 'El administrador de la organización puede importar sus tickets de Zendesk desde el panel, con vista previa y avance. El ticket muestra «Zendesk #12345» y la búsqueda lo encuentra por ese número.',
+          en: 'The organization administrator can import Zendesk tickets from the panel, with a preview and progress. The ticket shows its Zendesk number and search finds it by that number.',
+        },
+      },
+      {
+        title: { es: 'Buscar tickets por lo que dicen', en: 'Search tickets by what they say' },
+        text: {
+          es: 'El buscador de la bandeja busca en el asunto, en un extracto del mensaje y en el número del ticket.',
+          en: 'The inbox search looks in the subject, in an excerpt of the message and in the ticket number.',
+        },
+      },
+      {
+        title: { es: 'Acciones en la bandeja', en: 'Inbox actions' },
+        text: {
+          es: 'Puedes marcar varios tickets y aplicarles una acción a la vez. Cada ticket tiene un menú con «Abrir», «Abrir en otra pestaña» y «Copiar URL», y el estado y la persona asignada se cambian desde la misma fila.',
+          en: 'You can select several tickets and apply one action to all of them. Each ticket has a menu with “Open”, “Open in new tab” and “Copy URL”, and status and assignee can be changed from the row itself.',
+        },
+      },
+      {
+        title: { es: 'Respuestas rápidas', en: 'Quick replies' },
+        text: {
+          es: 'Cada producto guarda textos para no escribir lo mismo una y otra vez, con adjuntos incluidos. Se insertan al redactar una respuesta o una nota, nunca se envían solos.',
+          en: 'Each product keeps saved texts so you do not type the same thing over and over, attachments included. They are inserted when you write a reply or a note, and are never sent on their own.',
+        },
+      },
+      {
+        title: { es: 'Reglas de automatización', en: 'Automation rules' },
+        text: {
+          es: 'Los administradores del producto crean reglas que cambian la persona asignada, la prioridad, el tema o el estado cuando pasa algo en un ticket. El historial dice qué regla actuó.',
+          en: 'Product administrators create rules that change the assignee, priority, topic or status when something happens on a ticket. The history says which rule acted.',
+        },
+      },
+      {
+        title: { es: 'Derivaciones más ordenadas', en: 'More orderly escalations' },
+        text: {
+          es: 'La tarjeta de la derivación se ordena por quién la tiene, y las solicitudes de información, notas y redirecciones van juntas en un solo hilo, como una conversación.',
+          en: 'The escalation card is organized by who holds it, and information requests, notes and redirections appear together in a single thread, like a conversation.',
+        },
+      },
+    ],
+  },
+  {
+    version: '0.4.0',
+    date: '2026-10-21',
+    changes: [
+      {
+        title: { es: 'Tickets relacionados', en: 'Related tickets' },
+        text: {
+          es: 'En «Más acciones» › «Relacionar con otro ticket» enlazas tickets del mismo producto, y puedes enviar una misma respuesta a todos los relacionados con un solo «Deshacer». Al derivar, los relacionados se vinculan a la derivación.',
+          en: 'Under “More actions” › “Relate to another ticket” you link tickets of the same product, and you can send one reply to all related tickets with a single “Undo”. When escalating, related tickets are linked to the escalation.',
+        },
+      },
+      {
+        title: { es: 'Correos más limpios', en: 'Cleaner e-mails' },
+        text: {
+          es: 'Del correo que llega se quitan enlaces y teléfonos repetidos, y la firma del cliente se pliega tras «Firma». Por defecto, tus respuestas por correo ya no citan el mensaje anterior.',
+          en: 'Repeated links and phone numbers are removed from incoming e-mail, and the customer signature is folded behind “Signature”. By default, your e-mail replies no longer quote the previous message.',
+        },
+      },
+      {
+        title: { es: 'Retención de adjuntos', en: 'Attachment retention' },
+        text: {
+          es: 'El administrador de la organización elige cuántos días se conservan los adjuntos. Pasado ese plazo, un adjunto pierde su contenido y deja de poder descargarse.',
+          en: 'The organization administrator chooses how many days attachments are kept. After that, an attachment loses its content and can no longer be downloaded.',
+        },
+      },
+      {
+        title: { es: 'Vuelves a la página que pediste', en: 'You return to the page you asked for' },
+        text: {
+          es: 'Si abres un enlace al panel sin sesión, después de ingresar llegas a esa misma página.',
+          en: 'If you open a link to the panel while signed out, after signing in you land on that same page.',
+        },
+      },
+    ],
+  },
+  {
+    version: '0.3.0',
+    date: '2026-10-19',
+    changes: [
+      {
+        title: { es: 'Invitar a vincular la cuenta de un agente', en: 'Invite an agent to link their account' },
+        text: {
+          es: 'En la lista de agentes, el administrador de la organización elige «Invitar a vincular su cuenta» y copia un enlace de un solo uso, válido 72 horas. La persona lo abre, entra con su cuenta y queda vinculada.',
+          en: 'In the agent list, the organization administrator chooses “Invite to link their account” and copies a single-use link, valid for 72 hours. The person opens it, signs in with their account and gets linked.',
+        },
+      },
+      {
+        title: { es: 'Agentes que abren tickets por correo', en: 'Agents who open tickets by e-mail' },
+        text: {
+          es: 'Si un agente abre un ticket escribiendo a la casilla de soporte, sus respuestas en ese hilo entran como mensajes suyos y no como notas internas.',
+          en: 'If an agent opens a ticket by writing to the support mailbox, their replies in that thread come in as their own messages, not as internal notes.',
+        },
+      },
+    ],
+  },
+  {
+    version: '0.2.0',
+    date: '2026-10-19',
+    changes: [
+      {
+        title: { es: 'Derivaciones con notas y colas', en: 'Escalations with notes and queues' },
+        text: {
+          es: 'La mesa de ayuda y el equipo destino pueden escribir notas en la derivación. Cada equipo tiene su cola, la mesa de ayuda tiene «Mis derivaciones», y un ticket puede vincularse a una derivación abierta del mismo producto.',
+          en: 'The help desk and the target team can write notes on the escalation. Each team has its own queue, the help desk has “My escalations”, and a ticket can be linked to an open escalation of the same product.',
+        },
+      },
+      {
+        title: { es: 'SLA con calendario laboral', en: 'SLA with a business calendar' },
+        text: {
+          es: 'Cada producto define su horario semanal y feriados, y mide la primera respuesta y la resolución con metas por política de SLA, por empresa y por nivel de derivación. Los relojes se pausan mientras se espera al cliente.',
+          en: 'Each product sets its weekly hours and holidays, and measures first response and resolution with goals per SLA policy, per company and per escalation level. Clocks pause while waiting for the customer.',
+        },
+      },
+      {
+        title: { es: 'Trabajo desde Slack', en: 'Working from Slack' },
+        text: {
+          es: 'Lo que escribes en el hilo de un ticket en Slack queda como nota interna, y puedes trabajar las derivaciones desde el hilo del equipo.',
+          en: 'What you write in a ticket thread in Slack becomes an internal note, and you can work on escalations from the team thread.',
+        },
+      },
+      {
+        title: { es: 'Campana de avisos y ticket ampliado', en: 'Notification bell and expanded ticket' },
+        text: {
+          es: 'La campana reúne tus avisos personales (ticket asignado, mensaje del cliente, derivaciones y SLA). «Ampliar» abre el ticket a pantalla ancha en dos columnas.',
+          en: 'The bell gathers your personal notices (assigned ticket, customer message, escalations and SLA). “Expand” opens the ticket in a wide two-column view.',
+        },
+      },
+      {
+        title: { es: 'Renombrar y reactivar', en: 'Rename and reactivate' },
+        text: {
+          es: 'Se pueden renombrar productos y equipos, y reactivar a un agente desactivado, que vuelve con sus accesos.',
+          en: 'Products and teams can be renamed, and a deactivated agent can be reactivated and comes back with their access.',
+        },
+      },
+    ],
+  },
+  {
+    version: '0.1.0',
+    date: '2026-10-13',
+    changes: [
+      {
+        title: { es: 'Tickets desde tu correo de soporte', en: 'Tickets from your support mailbox' },
+        text: {
+          es: 'Primera versión del panel: conecta la casilla de soporte de Gmail o Google Workspace y cada correo se convierte en un ticket, con su hilo ordenado. Puedes probarlo en modo solo lectura sin enviar nada a los clientes.',
+          en: 'First version of the panel: connect your Gmail or Google Workspace support mailbox and each e-mail becomes a ticket, with its thread in order. You can try it in read-only mode without sending anything to customers.',
+        },
+      },
+      {
+        title: { es: 'Responder con tiempo para deshacer', en: 'Reply with time to undo' },
+        text: {
+          es: 'Las respuestas al cliente tienen una ventana para deshacer, reintentos si algo falla, un nombre de remitente y una firma configurables, y un acuse de recibo opcional.',
+          en: 'Customer replies have a window to undo, retries if something fails, a configurable sender name and signature, and an optional acknowledgement.',
+        },
+      },
+      {
+        title: { es: 'Adjuntos y triage', en: 'Attachments and triage' },
+        text: {
+          es: 'Los adjuntos entran y salen con validación y descarga solo con permisos. La bandeja de triage permite a los agentes agregar notas, descartar lo que no es soporte o asignar un producto.',
+          en: 'Attachments come in and go out with validation and permission-only download. The triage inbox lets agents add notes, discard what is not support, or assign a product.',
+        },
+      },
+    ],
+  },
+];
