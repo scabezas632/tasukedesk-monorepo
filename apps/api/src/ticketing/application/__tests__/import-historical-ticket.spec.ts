@@ -224,7 +224,7 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
       const outcome = expectOk(await run({ mailboxAddress: ' Support@ACME.example.com ' }));
       if (outcome.outcome !== 'imported') throw new Error('not imported');
       expect(mailboxes.asked).toEqual([{ productId: PRODUCT, address: 'Support@ACME.example.com' }]);
-      expect((await conversations.findByTicket(outcome.ticketId)).unwrap().toSnapshot()).toEqual({ id: outcome.ticketId, version: 1, participants: [], senderAuthenticated: true, threads: [] });
+      expect((await conversations.findByTicket(outcome.ticketId)).unwrap().toSnapshot()).toEqual({ id: outcome.ticketId, version: 1, participants: [], awaitingFirstReply: [], senderAuthenticated: true, threads: [] });
     });
 
     it('imports the comments in order with their dates, visibility, authors, source ids and notification Message-IDs', async () => {

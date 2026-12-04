@@ -10,7 +10,8 @@ export interface EmailConversationDoc {
   tenantId: Binary;
   senderAuthenticated: boolean;
   threads: Array<{ mailboxId: Binary; threadId: string }>;
-  pii: { participants: string[] };
+  /** `awaitingFirstReply` (ADR-0141 §5) is absent in a document stored before it: it reads as empty, with no migration. */
+  pii: { participants: string[]; awaitingFirstReply?: string[] };
 }
 
 export const EmailConversationSchema = new Schema<EmailConversationDoc>(
@@ -20,7 +21,7 @@ export const EmailConversationSchema = new Schema<EmailConversationDoc>(
     tenantId: { type: Schema.Types.UUID, required: true },
     senderAuthenticated: { type: Boolean, required: true },
     threads: { type: [new Schema({ mailboxId: { type: Schema.Types.UUID, required: true }, threadId: { type: String, required: true } }, { _id: false })], default: [] },
-    pii: { type: new Schema({ participants: { type: [String], default: [] } }, { _id: false }), required: true },
+    pii: { type: new Schema({ participants: { type: [String], default: [] }, awaitingFirstReply: { type: [String], default: [] } }, { _id: false }), required: true },
   },
   { collection: EMAIL_CONVERSATIONS_COLLECTION, versionKey: false, timestamps: false },
 );

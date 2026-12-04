@@ -27,7 +27,7 @@ export function emailConversationRepositoryContract(make: () => Promise<EmailCon
     const conversation = EmailConversation.start({ ticketId: TICKET, participants: ['ana@example.org', 'ana@example.org', 'bo@example.org'], senderAuthenticated: false, thread: { mailboxId: MAILBOX, threadId: 't1' } });
     expectOk(await world.repository.save(conversation));
     const loaded = await reload();
-    expect(loaded.toSnapshot()).toEqual({ id: TICKET, version: 1, participants: ['ana@example.org', 'bo@example.org'], senderAuthenticated: false, threads: [{ mailboxId: MAILBOX, threadId: 't1' }] });
+    expect(loaded.toSnapshot()).toEqual({ id: TICKET, version: 1, participants: ['ana@example.org', 'bo@example.org'], awaitingFirstReply: [], senderAuthenticated: false, threads: [{ mailboxId: MAILBOX, threadId: 't1' }] });
     expect(loaded.join(['cy@example.org'], { mailboxId: OTHER_MAILBOX, threadId: 't2' })).toBe(true);
     expectOk(await world.repository.save(loaded));
     const again = await reload();
@@ -35,6 +35,20 @@ export function emailConversationRepositoryContract(make: () => Promise<EmailCon
     expect(again.threadIn(MAILBOX)).toBe('t1');
     expect(again.threadIn(OTHER_MAILBOX)).toBe('t2');
     expect(again.toSnapshot().threads[0]?.mailboxId).toBe(OTHER_MAILBOX);
+  });
+
+  // ADR-0141 §5: the addresses an agent added that await their first reply are stored with the conversation and survive a reload.
+  it('keeps the participants an agent added that await their first reply, and lets a delivered reply clear them', async () => {
+    expectOk(await world.repository.save(EmailConversation.start({ ticketId: TICKET, participants: ['ana@example.org'], senderAuthenticated: true, thread: { mailboxId: MAILBOX, threadId: 't1' } })));
+    const conversation = await reload();
+    expect(conversation.changeByAgent({ add: ['Vendor@Supplier.example.org', 'legal@supplier.example.org'], remove: [] }).isOk()).toBe(true);
+    expectOk(await world.repository.save(conversation));
+    const stored = await reload();
+    expect(stored.participants).toEqual(['ana@example.org', 'vendor@supplier.example.org', 'legal@supplier.example.org']);
+    expect(stored.awaitingFirstReply).toEqual(['vendor@supplier.example.org', 'legal@supplier.example.org']);
+    expect(stored.markReplyDelivered(['vendor@supplier.example.org'])).toBe(true);
+    expectOk(await world.repository.save(stored));
+    expect((await reload()).awaitingFirstReply).toEqual(['legal@supplier.example.org']);
   });
 
   it('refuses a stale write and a second start of the same conversation', async () => {

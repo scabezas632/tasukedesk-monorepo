@@ -397,6 +397,57 @@ export class TicketTagLimitReachedError extends DomainError {
   }
 }
 
+/**
+ * ADR-0141 §6: the copy of a ticket's e-mail conversation holds at most `limit` addresses (ADR-0048 §4). An agent that would pass it is told, never cut short: only a
+ * customer's e-mail keeps its first addresses silently.
+ */
+export class ParticipantLimitReachedError extends DomainError {
+  readonly code = 'PARTICIPANT_LIMIT_REACHED';
+  constructor(readonly limit: number) {
+    super(`The copy of a ticket holds at most ${limit} addresses`);
+  }
+}
+
+/** ADR-0141 §2: who changes the copy of a ticket is who replies to its customer (golden rule 1): the members of its owner help desk team. Whoever does not see the ticket is told it does not exist. */
+export class ParticipantChangeNotAllowedError extends DomainError {
+  readonly code = 'PARTICIPANT_CHANGE_NOT_ALLOWED';
+  constructor() {
+    super('This actor cannot change who is in copy on this ticket');
+  }
+}
+
+/** ADR-0141 §1: only a ticket that has an e-mail conversation (also an imported one) has a copy; a widget or API ticket has none. */
+export class TicketHasNoEmailConversationError extends DomainError {
+  readonly code = 'TICKET_HAS_NO_EMAIL_CONVERSATION';
+  constructor() {
+    super('This ticket is not an e-mail ticket: it has no copy to change');
+  }
+}
+
+/** ADR-0141 §6: a value that is not an e-mail address. Never echoes it: it is personal data (golden rule 7). */
+export class InvalidParticipantAddressError extends DomainError {
+  readonly code = 'INVALID_PARTICIPANT_ADDRESS';
+  constructor() {
+    super('A participant must be a valid e-mail address');
+  }
+}
+
+/** ADR-0141 §6: the ticket's contact is the «To» of every reply, never somebody in copy. Never echoes the address. */
+export class ParticipantIsContactError extends DomainError {
+  readonly code = 'PARTICIPANT_IS_CONTACT';
+  constructor() {
+    super('The contact of the ticket is already the recipient of every reply: it cannot be added to the copy');
+  }
+}
+
+/** ADR-0141 §6: a support mailbox of the organization in copy would send the reply back in as a new message. Never echoes the address. */
+export class ParticipantIsSupportMailboxError extends DomainError {
+  readonly code = 'PARTICIPANT_IS_SUPPORT_MAILBOX';
+  constructor() {
+    super('A support mailbox of the organization cannot be added to the copy: the reply would come back as a new message');
+  }
+}
+
 export class ProductNotAcceptingTicketsError extends DomainError {
   readonly code = 'PRODUCT_NOT_ACCEPTING_TICKETS';
   constructor() {

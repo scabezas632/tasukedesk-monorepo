@@ -13,7 +13,7 @@ describe('EmailConversation.copyFor (the conversation of a moved ticket, ADR-009
 
   it('keeps the participants and whether the sender was authenticated, under the new ticket, with no thread of any mailbox', () => {
     const copy = source().copyFor(TO_TICKET);
-    expect(copy.toSnapshot()).toEqual({ id: TO_TICKET, version: 0, participants: ['boss@acme.example.com', 'it@acme.example.com'], senderAuthenticated: false, threads: [] });
+    expect(copy.toSnapshot()).toEqual({ id: TO_TICKET, version: 0, participants: ['boss@acme.example.com', 'it@acme.example.com'], awaitingFirstReply: [], senderAuthenticated: false, threads: [] });
   });
 
   it('leaves the source unchanged', () => {
