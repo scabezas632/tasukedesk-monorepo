@@ -11,7 +11,7 @@ const entry = (target: 'COMPANY' | 'CONTACT', targetId: string, name: string | n
 let api: ReturnType<typeof vi.fn>;
 let list: Array<ReturnType<typeof entry>>;
 let listFails: boolean;
-let putFails: unknown;
+let putFails: Error | undefined;
 
 beforeEach(() => {
   list = [];

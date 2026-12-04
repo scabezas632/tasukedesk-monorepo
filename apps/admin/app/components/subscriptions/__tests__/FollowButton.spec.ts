@@ -14,8 +14,8 @@ const preferences = { theme: 'system', locale: null, timeZone: null, inboxDensit
 let api: ReturnType<typeof vi.fn>;
 let followed: Array<{ target: 'COMPANY' | 'CONTACT'; targetId: string }>;
 let slack: () => Promise<unknown>;
-let followFails: unknown;
-let patchFails: unknown;
+let followFails: Error | undefined;
+let patchFails: Error | undefined;
 let stored: Record<string, Record<string, boolean>>;
 
 beforeEach(() => {
@@ -63,7 +63,7 @@ const make = async (props: { target?: 'COMPANY' | 'CONTACT'; targetId?: string; 
   return wrapper;
 };
 const button = (wrapper: Awaited<ReturnType<typeof make>>) => wrapper.get('[data-part="follow-button"]');
-const popover = () => document.body.querySelector('[data-part="follow-popover"]') as HTMLElement | null;
+const popover = () => document.body.querySelector<HTMLElement>('[data-part="follow-popover"]');
 const patches = () => api.mock.calls.filter(([url, options]) => url === '/api/me/preferences' && (options as { method?: string } | undefined)?.method === 'PATCH');
 
 /** ADR-0140 §1: «Seguir» / «Dejar de seguir» on the page of a contact or a company, and the Slack checkbox that follows a «Seguir». */
@@ -83,7 +83,7 @@ describe('the follow button', () => {
   });
 
   it('shows no button while the list is not known, nor when it could not be read', async () => {
-    api.mockImplementationOnce(() => Promise.reject(refusal(503, 'API_UNREACHABLE')));
+    api.mockRejectedValueOnce(refusal(503, 'API_UNREACHABLE'));
     const wrapper = await make();
     expect(wrapper.find('[data-part="follow-button"]').exists()).toBe(false);
   });

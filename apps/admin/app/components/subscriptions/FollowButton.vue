@@ -182,14 +182,14 @@ watch(() => props.targetId, () => (open.value = false));
   max-inline-size: calc(100vw - var(--space-6));
   padding: var(--space-4);
   border: 1px solid var(--color-line);
-  border-radius: var(--radius-3, 0.5rem);
-  background: var(--color-surface-raised, var(--color-surface));
-  box-shadow: var(--shadow-3, 0 8px 24px rgb(0 0 0 / 0.16));
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-pop);
 }
 
 .follow__title {
   margin: 0;
-  font-size: var(--text-md, 1rem);
+  font-size: var(--text-md);
 }
 
 .follow__text,
