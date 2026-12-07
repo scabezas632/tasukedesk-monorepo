@@ -426,6 +426,15 @@ describe('the routes of the BFF', () => {
     expect((await navigate('/login')).status).toBe(200);
   });
 
+  // ZAP scan of 2026-12-07: the load balancer adds no header, so the panel sends HSTS on every page itself, next to its other baseline headers.
+  it('sends the baseline security headers on every page, HSTS included', async () => {
+    const page = await navigate('/login');
+    expect(page.headers['strict-transport-security']).toBe('max-age=31536000');
+    expect(page.headers['x-content-type-options']).toBe('nosniff');
+    expect(page.headers['referrer-policy']).toBe('same-origin');
+    expect(page.headers['x-frame-options']).toBe('DENY');
+  });
+
   it('names the page an anonymous navigation asked for, with its query, so the sign-in lands back there (T18; the browser keeps the fragment itself)', async () => {
     const page = await navigate('/inbox/t-1?product=p-1');
     expect(page.status).toBe(302);

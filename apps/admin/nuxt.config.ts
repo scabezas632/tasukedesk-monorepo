@@ -101,7 +101,8 @@ export default defineNuxtConfig({
   },
 
   routeRules: {
-    '/**': { headers: { 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', 'x-frame-options': 'DENY' } },
+    // HSTS (RFC 6797, one year): the load balancer adds no header. A browser ignores it on a plain http answer (§8.1), so `pnpm dev` on localhost is unaffected.
+    '/**': { headers: { 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', 'x-frame-options': 'DENY', 'strict-transport-security': 'max-age=31536000' } },
     '/api/**': { headers: { 'cache-control': 'no-store' } },
     // ADR-0103 §2, §8: the consent of an MCP authorization and its one error page are never framed (clickjacking of «Permitir»), never cached and send no referrer
     // (their address carries the transaction's reference), and so are the BFF routes behind them.
