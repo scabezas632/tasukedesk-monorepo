@@ -12,6 +12,58 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.23.0 — 2026-12-07
+
+Publicada desde la etiqueta `v0.23.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
+esta sección.
+
+El panel suma «Cambios recientes», lo que trajo cada versión explicado para quien lo usa, y la API y el panel envían
+las cabeceras de seguridad básicas en cada respuesta. Sin migraciones, sin variables nuevas, sin cambios en el chart ni
+en `/v1`; la actualización progresiva (`rolling`) sirve.
+
+### Qué trae
+
+- **«Cambios recientes» en el panel.** El número de la versión, al pie del riel, abre `/changelog`: cada versión
+  publicada, de la más nueva a la más vieja, con sus cambios en palabras simples, en español y en inglés, y la versión
+  instalada marcada. Mientras un agente no abra la página después de una versión nueva, el número muestra «Nuevo». Una
+  versión marcada como destacada abre sus cambios en un diálogo una vez por agente al cargar el panel; esta no lo es. Lo
+  visto se guarda por agente en el navegador. Lo técnico (API, migraciones, configuración) sigue solo en estas notas
+  ([Versiones y publicación](16-versiones-y-publicacion.md)).
+- **Cabeceras de seguridad** (hallazgos bajos de un análisis con ZAP sobre `desk.ibuilder.com`). En Kubernetes el
+  balanceador lleva `/v1` directo a la API y no agrega cabeceras, así que ahora las envían la API y el panel:
+  - la API, en cada respuesta, también en un 404: `X-Content-Type-Options: nosniff` y
+    `Strict-Transport-Security: max-age=31536000`, y ya no `X-Powered-By: Express`. Las rutas que sirven archivos
+    siguen escribiendo las suyas: el archivo del widget conserva `Access-Control-Allow-Origin: *`
+    ([ADR-0113](adr/0113-distribuir-el-widget-desde-la-api.md));
+  - el panel suma `Strict-Transport-Security: max-age=31536000` a las que ya enviaba en cada página.
+
+  HSTS no lleva `includeSubDomains`, así que no obliga a `https` a otros nombres del dominio. Un navegador lo ignora
+  en una respuesta por `http`, así que una prueba local por `http://localhost` no cambia.
+
+### Actualizar desde 0.22.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin migraciones, sin variables nuevas ni
+cambios en el chart; no hace falta respaldo por esta versión, aunque sigue siendo lo indicado.
+
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API).
+- **Un proxy propio delante:** si ya agregaba `Strict-Transport-Security` (como el `Caddyfile` del kit de Compose),
+  puede quedar repetida con el mismo valor; el navegador usa la primera y no cambia nada. Quitarla del proxy es
+  opcional.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.23.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). El widget no cambia en esta versión.
+- **Desde 0.21.0 o antes:** vale además lo de [«Actualizar desde 0.21.0»](#actualizar-desde-0210).
+- **Volver a 0.22.0:** sin migraciones, basta con instalar 0.22.0.
+
+### Limitaciones conocidas (0.23.0)
+
+- Lo visto en «Cambios recientes» se guarda en el navegador: en otro navegador la versión vuelve a mostrar «Nuevo».
+- Siguen las [limitaciones de 0.22.0](#limitaciones-conocidas-0220).
+
+### Artefactos
+
+Se completan cuando el flujo `Release` de `v0.23.0` publique las imágenes y el chart.
+
 ## 0.22.0 — 2026-12-04
 
 Publicada desde la etiqueta `v0.22.0` (commit `bb3a4857`). Las referencias de las imágenes y del chart están en «Artefactos», al final de

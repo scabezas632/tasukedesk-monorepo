@@ -8,6 +8,26 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.23.0',
+    date: '2026-12-07',
+    changes: [
+      {
+        title: { es: 'Cambios recientes', en: 'Recent changes' },
+        text: {
+          es: 'Al tocar el número de la versión, al pie de la barra lateral, ves qué trajo cada versión del panel, explicado en palabras simples. Cuando hay una versión nueva que aún no viste, el número muestra «Nuevo».',
+          en: 'Tap the version number at the foot of the sidebar to see what each version of the panel brought, in plain words. When there is a new version you have not seen yet, the number shows “New”.',
+        },
+      },
+      {
+        title: { es: 'Conexión más segura', en: 'Safer connection' },
+        text: {
+          es: 'El panel le pide al navegador que siempre se conecte de forma segura. No cambia nada en tu forma de trabajar.',
+          en: 'The panel asks your browser to always connect securely. Nothing changes in how you work.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.22.0',
     date: '2026-12-04',
     changes: [
