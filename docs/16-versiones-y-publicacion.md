@@ -107,8 +107,10 @@ trabajos (imágenes, scripts de Compose, chart de Helm, compatibilidad de la API
 los flujos de `.github/workflows/` o en la configuración común (`turbo.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, el
 `package.json` raíz, `tsconfig.base.json`, la configuración de eslint, `.nvmrc`) corre todo. En una versión y en una
 ejecución a mano corre siempre todo. Un trabajo que no corre aparece como omitido («skipped») y no bloquea nada. El lint
-y las pruebas unitarias de la API, las tareas más largas, corren en trabajos propios (`api-lint`, `api-tests`), en
-paralelo con `verify`.
+y las pruebas unitarias de la API y del panel, las tareas más largas, corren en trabajos propios (`api-lint`,
+`api-tests`, `admin-lint`, `admin-tests`), en paralelo con `verify`. Las pruebas unitarias del panel (2 partes) y las
+pruebas de punta a punta de la API (3 partes) y del panel (4 partes) se reparten en partes (*shards*), cada una en su
+propio trabajo.
 
 En una versión o una ejecución a mano, la comprobación de compatibilidad de la API compara el documento OpenAPI con el
 de la versión anterior (la etiqueta `v*` más reciente), porque la compatibilidad se promete entre versiones publicadas;

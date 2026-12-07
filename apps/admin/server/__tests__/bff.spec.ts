@@ -435,6 +435,18 @@ describe('the routes of the BFF', () => {
     expect(page.headers['x-frame-options']).toBe('DENY');
   });
 
+  // Nuxt's renderer answers every page it renders, error pages included, with `x-powered-by: Nuxt`; like the API, the panel never names its framework.
+  it.each([
+    ['a page', '/login', false, 200],
+    ['a redirect to the sign-in', '/inbox', false, 302],
+    ['a missing asset', '/_nuxt/nowhere.js', true, 404],
+  ])('never names the framework on %s', async (_, path, signedIn, status) => {
+    const cookie = signedIn ? (await login()).header() : '';
+    const page = await navigate(path, cookie);
+    expect(page.status).toBe(status);
+    expect(page.headers['x-powered-by']).toBeUndefined();
+  });
+
   it('names the page an anonymous navigation asked for, with its query, so the sign-in lands back there (T18; the browser keeps the fragment itself)', async () => {
     const page = await navigate('/inbox/t-1?product=p-1');
     expect(page.status).toBe(302);
