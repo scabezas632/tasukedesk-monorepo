@@ -4,6 +4,7 @@ import { parseTrustedProxiesEnv } from './config/trusted-proxies.config.js';
 import { NOOP_METRICS } from './shared/application/metrics.js';
 import type { Metrics } from './shared/application/metrics.js';
 import { httpMetricsMiddleware } from './shared/infrastructure/http/http-metrics.middleware.js';
+import { securityHeadersMiddleware } from './shared/infrastructure/http/security-headers.middleware.js';
 import { METRICS } from './shared/infrastructure/metrics/metrics.tokens.js';
 
 export interface ConfigureAppOptions {
@@ -25,6 +26,10 @@ export function configureApp(app: NestExpressApplication, options: ConfigureAppO
   const { trustedProxies = [] } = options;
   // `request.ip` is the end user only behind the hops listed here.
   if (trustedProxies.length > 0) app.set('trust proxy', [...trustedProxies]);
+  // An answer never names the framework (`X-Powered-By: Express`).
+  app.disable('x-powered-by');
+  // Before the routes, so every answer carries them, the ones no route matches included.
+  app.use(securityHeadersMiddleware());
   // Before the routes, so every request is timed, the ones no route matches included (SP-14; a no-op while the metrics are off).
   app.use(httpMetricsMiddleware(metricsOf(app)));
 }
