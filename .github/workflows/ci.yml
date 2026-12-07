@@ -10,8 +10,11 @@ on:
 #
 # A pull request runs only what its changes can affect (the `changes` job decides, see there); a release (workflow_call)
 # and a run by hand always run every job, since they are the gate before publishing and have no base to compare with.
-# The lint and the unit tests of the API, the longest tasks, run in their own jobs (`api-lint`, `api-tests`), in
-# parallel with `verify`. A job skipped for "nothing changed" reports "skipped", which never blocks a merge.
+# The lint and the unit tests of the API and of the panel, the longest tasks, run in their own jobs (`api-lint`,
+# `api-tests`, `admin-lint`, `admin-tests`), in parallel with `verify`; the panel's unit tests and the API's and the
+# panel's end-to-end suites are split into shards, one job each. With every job selected, 20 jobs run at once after
+# `changes` (GitHub's concurrency limit on the Free plan): a new job or shard past that waits for a free runner. A job
+# skipped for "nothing changed" reports "skipped", which never blocks a merge.
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -36,6 +39,7 @@ jobs:
     outputs:
       packages: ${{ steps.changes.outputs.packages }}
       api: ${{ steps.changes.outputs.api }}
+      admin: ${{ steps.changes.outputs.admin }}
       e2e-suites: ${{ steps.changes.outputs.e2e-suites }}
       docker-images: ${{ steps.changes.outputs.docker-images }}
       compose-scripts: ${{ steps.changes.outputs.compose-scripts }}
@@ -68,15 +72,21 @@ jobs:
           out="${GITHUB_OUTPUT:-/dev/stdout}"
 
           # End-to-end suites, one matrix job each: every package that defines `test:e2e` must be listed. Timeouts: setup
-          # takes about 1 min (install, browser), plus the builds on a turbo cache miss; the last runs took: API job 24 min
-          # of its former limit of 25; the suites took: widget 1 min, dev-seed 0.5 min. Every suite but the API's starts
-          # the API and the development identity provider from their builds, so a change to either runs it too.
+          # takes about 1 min (install, browser), plus the builds on a turbo cache miss; the suites took: widget 1 min,
+          # dev-seed 0.5 min. Every suite but the API's starts the API and the development identity provider from their
+          # builds, so a change to either runs it too.
+          # The API suite is split into 3 shards (`args`, handed to vitest after `--`; vitest splits by file, in the order
+          # of a hash of each path). It had grown to 185 files, 22 min in one job (run 47863079847, about 3540 s of file
+          # time); the shards of that run's files sum 1250, 1093 and 1200 s, about 9 min each, so 20 min leaves room for a
+          # cache miss and still stops a shard that doubles.
           # The panel suite is split into 4 shards (`args`, handed to Playwright after `--`), one job each with its own
           # stack and one worker, so two workers never share a stack's dispatcher. It had grown to 384 tests, 22 min on one
           # worker (24 of a 25 min limit); a shard holds 96 tests, about 6 min, so 15 min leaves room for a cache miss and
           # still stops a shard that doubles. When a shard nears its limit, add a shard rather than minutes.
           suites='[
-            {"suite": "api", "package": "api", "browser": false, "timeout": 30},
+            {"suite": "api 1/3", "package": "api", "browser": false, "timeout": 20, "args": "--shard=1/3"},
+            {"suite": "api 2/3", "package": "api", "browser": false, "timeout": 20, "args": "--shard=2/3"},
+            {"suite": "api 3/3", "package": "api", "browser": false, "timeout": 20, "args": "--shard=3/3"},
             {"suite": "panel 1/4", "package": "admin", "browser": true, "timeout": 15, "args": "--shard=1/4 --workers=1"},
             {"suite": "panel 2/4", "package": "admin", "browser": true, "timeout": 15, "args": "--shard=2/4 --workers=1"},
             {"suite": "panel 3/4", "package": "admin", "browser": true, "timeout": 15, "args": "--shard=3/4 --workers=1"},
@@ -123,11 +133,12 @@ jobs:
           fi
           e2e="$(jq -c --argjson p "$packages" '
             def affected($name): any($p[]; . == $name);
-            [.[] | select(affected(.package) or (.suite != "api" and (affected("api") or affected("dev-idp"))))]' <<<"$suites")"
+            [.[] | select(affected(.package) or (.package != "api" and (affected("api") or affected("dev-idp"))))]' <<<"$suites")"
 
           {
             echo "packages=$packages"
             echo "api=$(jq 'any(.[]; . == "api")' <<<"$packages")"
+            echo "admin=$(jq 'any(.[]; . == "admin")' <<<"$packages")"
             echo "e2e-suites=$e2e"
             echo "docker-images=$(changed '^(apps/|packages/|tools/|deploy/compose/|\.dockerignore$)')"
             echo "compose-scripts=$(changed '^deploy/compose/')"
@@ -136,13 +147,15 @@ jobs:
           } | tee -a "$out"
 
   # Typecheck, unit tests, build and lint of the packages `changes` selected (every package on a release or a run by hand),
-  # except the API's lint and unit tests, which run in their own jobs.
+  # except the lint and unit tests of the API and of the panel, which run in their own jobs.
   verify:
     needs: changes
     if: needs.changes.outputs.packages != '[]'
     runs-on: ubuntu-latest
-    # Typecheck, test, build and the panel lint took 18.7 minutes in run 39250904456 (before the API tests moved out);
-    # run 43483547321 reached the 30-minute limit with the panel unit tests alone taking 26 minutes: room to grow.
+    # With the panel's lint and unit tests still here, this job took 20 minutes in run 47863079847 (18.7 of them those
+    # two, racing each other); the typecheck and build took 1 minute of it with a warm turbo cache. A cold cache builds
+    # every package (the panel, the API, the documentation site), with no measured duration: the limit stays at its
+    # earlier 45 minutes.
     timeout-minutes: 45
     env:
       PACKAGES: ${{ needs.changes.outputs.packages }}
@@ -190,16 +203,16 @@ jobs:
           mapfile -t filters < <(jq -r '.[] | "--filter=" + .' <<<"$PACKAGES")
           pnpm turbo run typecheck build "${filters[@]}"
 
-      # The API's unit tests and lint run in `api-tests` and `api-lint`, in parallel: they are the longest tasks.
-      # Type-aware eslint over apps/admin also outgrows the runner's default V8 heap (about 2 GB): the release run
-      # 39245902878 died there with "JavaScript heap out of memory". A ceiling, not a reservation.
-      - name: Unit tests and lint (every selected package but the API)
+      # The unit tests and lint of the API and of the panel run in `api-tests`, `api-lint`, `admin-tests` and
+      # `admin-lint`, in parallel: they are the longest tasks. The heap ceiling of type-aware eslint stays (see `admin-lint`):
+      # a ceiling, not a reservation.
+      - name: Unit tests and lint (every selected package but the API and the panel)
         env:
           NODE_OPTIONS: --max-old-space-size=4096
         run: |
-          mapfile -t filters < <(jq -r '.[] | select(. != "api") | "--filter=" + .' <<<"$PACKAGES")
+          mapfile -t filters < <(jq -r '.[] | select(. != "api" and . != "admin") | "--filter=" + .' <<<"$PACKAGES")
           if [ "${#filters[@]}" -eq 0 ]; then
-            echo "Only the API is selected: its tests and lint run in their own jobs."
+            echo "Only the API or the panel is selected: their tests and lint run in their own jobs."
             exit 0
           fi
           pnpm turbo run test lint "${filters[@]}"
@@ -280,6 +293,85 @@ jobs:
 
       - name: Unit tests of the API
         run: pnpm turbo run test --filter=api
+
+  # The lint of apps/admin, apart from `verify` and in parallel with it: inside `verify` it took about 14.5 minutes in run
+  # 47863079847, racing the panel's unit tests, and was the longest task of that job. Type-aware eslint over the panel
+  # outgrows the runner's default V8 heap (about 2 GB): the release run 39245902878 died there with "JavaScript heap out
+  # of memory", so it keeps a 4 GB ceiling (a ceiling, not a reservation). The builds it depends on (`^build`: the SDK and
+  # the contracts) come from the turbo cache `verify` saved on an earlier run, since this run's `verify` is still running;
+  # on a miss they are rebuilt here, in seconds. This job only restores the cache.
+  admin-lint:
+    needs: changes
+    if: needs.changes.outputs.admin == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - run: corepack enable
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Lint the panel
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: pnpm turbo run lint --filter=admin
+
+  # The unit tests of apps/admin (the BFF's logic, the SPA's logic and components, the Nuxt integration tests of the BFF
+  # routes), apart from `verify` and in parallel with it, split into 2 shards (vitest `--shard`, by file), one job each.
+  # Inside `verify` its 478 files took 11 minutes in run 47863079847, racing the panel lint, and 26 minutes in run
+  # 43483547321; a shard holds half the files. When a shard nears its limit, add a shard rather than minutes. Each
+  # integration file builds the Nuxt app itself on every run, cache or not (server/__tests__/support/panel-env.ts), under
+  # the same 4 GB heap ceiling it had in `verify`. The builds `test` depends on (`^build`: the SDK and the contracts) come
+  # from the turbo cache `verify` saved on an earlier run, or are rebuilt here in seconds; this job only restores it.
+  admin-tests:
+    needs: changes
+    if: needs.changes.outputs.admin == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/2', '2/2']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - run: corepack enable
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+
+      - run: pnpm install --frozen-lockfile
+
+      # turbo hands the shard to `vitest run` only, never to the builds it depends on.
+      - name: Unit tests of the panel
+        env:
+          SHARD: ${{ matrix.shard }}
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: pnpm turbo run test --filter=admin -- --shard="$SHARD"
 
   # ADR-0082 §1: the real `$search` contract of the Atlas Search adapter (atlas-ticket-search.atlas.spec.ts). Neither
   # mongodb-memory-server nor MongoDB Community has Atlas Search, so `api-tests` skips that suite; here it runs against
@@ -418,8 +510,8 @@ jobs:
           PACKAGE: ${{ matrix.package }}
         run: pnpm --filter "$PACKAGE" exec playwright install --with-deps chromium
 
-      # A sharded suite (the panel) hands its shard and worker count to Playwright after `--`: turbo passes them to
-      # `test:e2e` only, never to the builds it depends on.
+      # A sharded suite hands its shard to its runner after `--` (the API's to vitest, the panel's, with its worker count,
+      # to Playwright): turbo passes them to `test:e2e` only, never to the builds it depends on.
       - name: End-to-end tests
         env:
           PACKAGE: ${{ matrix.package }}
