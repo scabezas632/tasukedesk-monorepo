@@ -143,12 +143,13 @@ test.describe('the rail with room to pin its foot', () => {
 
     await page.keyboard.press('Tab');
     await expect(foot(page).locator('[data-part="profile-link"]')).toBeFocused(); // the agent's name opens the profile first (ADR-0102 §1.1)
-    // The language and the theme are at /profile (ADR-0102 §1.1, amended 2026-11-13) and the version is text, not a stop: the logout is next.
+    // The language and the theme are at /profile (ADR-0102 §1.1, amended 2026-11-13): the logout is next, and the version, the link to «Cambios recientes», closes the foot.
     await page.keyboard.press('Tab');
     await expect(foot(page).locator('[data-part="logout"]')).toBeFocused();
     await expect(foot(page).locator('[data-part="logout"]')).toBeInViewport({ ratio: 1 });
-    // The version closes the foot, read from the session-only `/api/version` (whatever the build was given; `dev` without TASUKE_VERSION).
-    await expect(foot(page).locator('[data-part="version"]')).toHaveText(new RegExp(`^${message('shell.version', { version: '' })}\\S+$`));
+    // The version is read from the session-only `/api/version` (whatever the build was given; `dev` without TASUKE_VERSION). A fresh browser has seen no release,
+    // so the newest one is new to it and the version carries «Nuevo».
+    await expect(foot(page).locator('[data-part="version"]')).toHaveText(new RegExp(`^${message('shell.version', { version: '' })}\\S+ ${message('shell.versionNew')}$`));
   });
 
   test('opens the product selector over the navigation, unclipped, with the foot still in view', async ({ page }) => {
