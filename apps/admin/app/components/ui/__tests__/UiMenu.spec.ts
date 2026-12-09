@@ -189,6 +189,17 @@ describe('the menu', () => {
     expect(document.activeElement).toBe(wrapper.get('[data-item="one"]').element);
   });
 
+  it('puts the focus on what `focusTarget` names when it opens (the day of a calendar), and on the first thing when the panel has none', async () => {
+    const wrapper = menu({ focusOnOpen: true, focusTarget: '[data-item="two"]' });
+    await trigger(wrapper).trigger('click');
+    await nextTick();
+    expect(document.activeElement).toBe(wrapper.get('[data-item="two"]').element);
+    const missing = menu({ focusOnOpen: true, focusTarget: '[data-item="none"]' });
+    await trigger(missing).trigger('click');
+    await nextTick();
+    expect(document.activeElement).toBe(missing.get('[data-item="one"]').element);
+  });
+
   it('leaves the focus on the button when it opens, unless it is asked to move it', async () => {
     const wrapper = menu();
     await trigger(wrapper).trigger('click');

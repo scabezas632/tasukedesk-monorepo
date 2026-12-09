@@ -16,6 +16,7 @@ export const SECTIONS: ReadonlyArray<{ readonly id: string; readonly group: Grou
   { id: 'ui-color-field', group: 'ui' },
   { id: 'ui-select', group: 'ui' },
   { id: 'ui-multi-select', group: 'ui' },
+  { id: 'ui-date-range', group: 'ui' },
   { id: 'ui-checkbox', group: 'ui' },
   { id: 'ui-switch', group: 'ui' },
   { id: 'ui-option-cards', group: 'ui' },

@@ -5,6 +5,7 @@ import type { Mock } from 'vitest';
 import { ref, watch } from 'vue';
 import type { Ref } from 'vue';
 import es from '../../../i18n/locales/es.json';
+import { pickDays, rangeText } from '../../test-support/date-range';
 import TimeInStatusPage from '../product/time-in-status.vue';
 
 /**
@@ -101,8 +102,7 @@ describe('the «Tiempo en estado» page of a product', () => {
     const wrapper = page();
     await flushPromises();
     expect(metricsUrls()).toEqual([`${METRICS_PATH}${query(new Date(2026, 8, 29), new Date(2026, 9, 29))}`]);
-    expect((wrapper.get('[data-part="time-in-status-start"] input').element as HTMLInputElement).value).toBe('2026-09-29');
-    expect((wrapper.get('[data-part="time-in-status-end"] input').element as HTMLInputElement).value).toBe('2026-10-28');
+    expect(rangeText(wrapper, 'time-in-status-range')).toBe('29 sept 2026 – 28 oct 2026');
     expect(wrapper.get('[data-part="time-in-status-category"]').text()).toContain('2h');
     await wrapper.get('[data-part="time-in-status-category-toggle"]').trigger('click');
     expect(wrapper.get('[data-part="time-in-status-status-name"]').text()).toBe('En análisis');
@@ -121,46 +121,41 @@ describe('the «Tiempo en estado» page of a product', () => {
   it('reads the period again when a date changes', async () => {
     const wrapper = page();
     await flushPromises();
-    await wrapper.get('[data-part="time-in-status-start"] input').setValue('2026-10-01');
-    await wrapper.get('[data-part="time-in-status-end"] input').setValue('2026-10-01');
-    await flushPromises();
+    await pickDays(wrapper, 'time-in-status-range', '2026-10-01', '2026-10-01');
     expect(metricsUrls().at(-1)).toBe(`${METRICS_PATH}${query(new Date(2026, 9, 1), new Date(2026, 9, 2))}`);
     wrapper.unmount();
   });
 
-  it('says the period is wrong and asks nothing while the end is before the start', async () => {
+  it('reads from the start through today when the end is left open, and lets no day after today be picked', async () => {
     const wrapper = page();
     await flushPromises();
-    api.mockClear();
-    await wrapper.get('[data-part="time-in-status-end"] input').setValue('2026-09-01');
-    await flushPromises();
-    expect(wrapper.text()).toContain(es.analytics.timeInStatus.range.invalid);
-    expect(api).not.toHaveBeenCalled();
-    expect(wrapper.find('[data-part="time-in-status-category"]').exists()).toBe(false);
+    await pickDays(wrapper, 'time-in-status-range', '2026-10-01');
+    expect(metricsUrls().at(-1)).toBe(`${METRICS_PATH}${query(new Date(2026, 9, 1), new Date(2026, 9, 29))}`);
+    expect(rangeText(wrapper, 'time-in-status-range')).toBe('1 oct 2026 – hoy');
+    expect(wrapper.get('[data-day="2026-10-29"]').attributes('aria-disabled')).toBe('true');
     wrapper.unmount();
   });
 
-  it('says on the end date that the period is longer than 366 days, instead of a generic error', async () => {
+  it('says on the period that it is longer than 366 days, instead of a generic error', async () => {
     reject(problem({ code: 'VALIDATION_FAILED', errors: [{ pointer: '#/to', detail: 'validation.period_too_long', code: 'custom' }] }));
     const wrapper = page();
     await flushPromises();
-    expect(wrapper.get('[data-part="time-in-status-end"] [data-part="error"]').text()).toBe(es.analytics.timeInStatus.range.tooLong);
+    expect(wrapper.get('[data-part="time-in-status-range"] [data-part="error"]').text()).toBe(es.analytics.timeInStatus.range.tooLong);
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
-  it('tells the agent to choose a shorter period when the API says it holds too many tickets, on the start date and with no retry', async () => {
+  it('tells the agent to choose a shorter period when the API says it holds too many tickets, on the period and with no retry', async () => {
     reject(problem({ code: 'TIME_IN_STATUS_PERIOD_TOO_LARGE', errors: [{ pointer: '#/from' }] }));
     const wrapper = page();
     await flushPromises();
-    expect(wrapper.get('[data-part="time-in-status-start"] [data-part="error"]').text()).toBe(es.analytics.timeInStatus.range.tooLarge);
+    expect(wrapper.get('[data-part="time-in-status-range"] [data-part="error"]').text()).toBe(es.analytics.timeInStatus.range.tooLarge);
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="time-in-status-category"]').exists()).toBe(false);
 
     api.mockImplementation((url: string) => Promise.resolve(answer(url)));
-    await wrapper.get('[data-part="time-in-status-start"] input').setValue('2026-10-20');
-    await flushPromises();
-    expect(wrapper.find('[data-part="time-in-status-start"] [data-part="error"]').exists()).toBe(false);
+    await pickDays(wrapper, 'time-in-status-range', '2026-10-20');
+    expect(wrapper.find('[data-part="time-in-status-range"] [data-part="error"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="time-in-status-category"]').exists()).toBe(true);
     wrapper.unmount();
   });
@@ -183,8 +178,7 @@ describe('the «Tiempo en estado» page of a product', () => {
     await flushPromises();
     let resolve: (value: unknown) => void = () => undefined;
     api.mockImplementationOnce(() => new Promise((done) => (resolve = done)));
-    await wrapper.get('[data-part="time-in-status-start"] input').setValue('2026-10-01');
-    await flushPromises();
+    await pickDays(wrapper, 'time-in-status-range', '2026-10-01');
     expect(wrapper.find('[data-part="time-in-status-category"]').exists()).toBe(false);
     expect(wrapper.find('[role="status"]').exists()).toBe(true);
     resolve(METRICS);
@@ -201,7 +195,7 @@ describe('the «Tiempo en estado» page of a product', () => {
     expect(wrapper.text()).toContain(es.analytics.timeInStatus.forbidden.title);
     expect(wrapper.text()).not.toContain(es.analytics.timeInStatus.notMember.title);
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
-    expect(wrapper.find('[data-part="time-in-status-start"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="time-in-status-range"]').exists()).toBe(false);
     wrapper.unmount();
   });
 

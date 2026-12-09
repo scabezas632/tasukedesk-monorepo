@@ -119,6 +119,19 @@ describe('the Ui sections of the catalog', () => {
     expect((select.element as HTMLSelectElement).value).toBe(before);
   });
 
+  it('shows the date range empty, chosen, with an open end (onward and through today), in a bar of filters and with an error', () => {
+    const ranges = section(mount(DesignUi), 'ui-date-range');
+    expect(ranges.findAll('[data-part="date-range-trigger"]').map((trigger) => trigger.text())).toEqual([
+      'cualquier fecha',
+      '1 dic 2026 – 9 dic 2026',
+      'desde 1 dic 2026',
+      '15 nov 2026 – hoy',
+      'Creado: desde 1 dic 2026',
+      '1 ene 2025 – hoy',
+    ]);
+    expect(ranges.findAll('[data-part="error"]').map((error) => error.text())).toEqual(['El periodo puede abarcar hasta 366 días.']);
+  });
+
   it('shows the multi-select with nothing, one and several chosen, and with the maximum chosen', () => {
     const triggers = section(mount(DesignUi), 'ui-multi-select').findAll('[data-part="multi-select-trigger"]');
     expect(triggers.map((trigger) => trigger.text())).toEqual(['Tema', 'Tema: Facturación', 'Tema (2)', 'Tema (2)']);

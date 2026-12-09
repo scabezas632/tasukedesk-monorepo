@@ -6,8 +6,9 @@ import TimeInStatusReport from '../../components/analytics/TimeInStatusReport.vu
 import TimeInStatusReportSettingsControl from '../../components/analytics/TimeInStatusReportSettings.vue';
 import ReportEntryFilters from '../../components/reports/ReportEntryFilters.vue';
 import UiButton from '../../components/ui/UiButton.vue';
-import UiInput from '../../components/ui/UiInput.vue';
+import UiDateRange from '../../components/ui/UiDateRange.vue';
 import UiState from '../../components/ui/UiState.vue';
+import type { DayRange } from '../../utils/calendar';
 import { createLookup } from '../../utils/directory';
 import { problemCode } from '../../utils/problem';
 import { useProductAliases } from '../../composables/useProductAliases';
@@ -19,8 +20,8 @@ import { isPeriodTooLarge } from '../../utils/time-in-status-report';
  * «Producto › Tiempo en estado» (ADR-0114): the time the tickets of a product spent in each status in a period of days, by category with the detail by status, for the roles of the product that
  * reach the minimum role its PRODUCT_ADMIN chose (PRODUCT_ADMIN by default; a setting apart from the CSAT report's). Every member of the product opens the screen and the API decides: its refusal
  * shows the screen as reserved, never as a failure. The days are the agent's, sent as the instants of local midnight: the first day's and the one after the last day (the API's `to` is exclusive).
- * While a period is read the previous one's figures are hidden, never shown under the new dates. A period longer than 366 days is said on the end date; one that holds more tickets than the API
- * reads is said on the start date, asking for a shorter one. The API answers ids only: the statuses are named from the product's catalog. Only the PRODUCT_ADMIN sees (and reads) the setting.
+ * The days are picked on a calendar whose end is optional: with no end, the period runs through today, and no day after today is offered. While a period is read the previous one's
+ * figures are hidden, never shown under the new dates. A period longer than 366 days, or one that holds more tickets than the API reads, is said on the period, asking for a shorter one. The API answers ids only: the statuses are named from the product's catalog. Only the PRODUCT_ADMIN sees (and reads) the setting.
  */
 const { t } = useI18n();
 const api = useApi();
@@ -28,9 +29,19 @@ const refreshSetting = (): Promise<unknown> => refreshSettings();
 const { productId, productName, administers, directory, state: screenState, code, retry, submit } = useConfigScreen({ entitled: 'member', alsoRefresh: refreshSetting });
 
 const initial = defaultReportRange(new Date());
+/** The day a period left with no end runs through (the calendar's open end, «hasta hoy»), and the last day the calendar offers. */
+const today = initial.end;
 const start = ref(initial.start);
-const end = ref(initial.end);
-const period = computed(() => reportPeriod(start.value, end.value));
+/** `undefined` while the agent leaves the end open: the period then runs through today. */
+const end = ref<string | undefined>(initial.end);
+const range = computed<DayRange>({
+  get: () => ({ start: start.value, ...(end.value === undefined ? {} : { end: end.value }) }),
+  set: (picked) => {
+    start.value = picked.start ?? start.value;
+    end.value = picked.end;
+  },
+});
+const period = computed(() => reportPeriod(start.value, end.value ?? today));
 const ready = computed(() => screenState.value === 'ready' && productId.value !== undefined);
 // ADR-0116 §15: the report keeps only the tickets of a group, or of an alias, among the aliases that point at the product ('' is every ticket).
 const { aliases } = useProductAliases(computed(() => (ready.value ? productId.value : undefined))); // read only once the screen is the member's
@@ -125,26 +136,17 @@ useHead({ title: () => t('analytics.timeInStatus.title') });
           :submit="submit"
         />
       </section>
-      <fieldset class="tis-page__range">
-        <legend>{{ t('analytics.timeInStatus.range.label') }}</legend>
-        <div class="tis-page__dates">
-          <UiInput
-            v-model="start"
-            type="date"
-            :label="t('analytics.timeInStatus.range.start')"
-            :error="tooLarge ? t('analytics.timeInStatus.range.tooLarge') : undefined"
-            data-part="time-in-status-start"
-          />
-          <UiInput
-            v-model="end"
-            type="date"
-            :label="t('analytics.timeInStatus.range.end')"
-            :error="period === undefined ? t('analytics.timeInStatus.range.invalid') : tooLong ? t('analytics.timeInStatus.range.tooLong') : undefined"
-            :hint="t('analytics.timeInStatus.range.hint')"
-            data-part="time-in-status-end"
-          />
-        </div>
-      </fieldset>
+      <UiDateRange
+        v-model="range"
+        :label="t('analytics.timeInStatus.range.label')"
+        open-end="today"
+        :clearable="false"
+        :max="today"
+        :today="today"
+        :hint="t('analytics.timeInStatus.range.hint')"
+        :error="period === undefined ? t('analytics.timeInStatus.range.invalid') : tooLong ? t('analytics.timeInStatus.range.tooLong') : tooLarge ? t('analytics.timeInStatus.range.tooLarge') : undefined"
+        part="time-in-status-range"
+      />
       <ReportEntryFilters
         v-model:group-id="groupId"
         v-model:alias-id="aliasId"
@@ -185,20 +187,5 @@ useHead({ title: () => t('analytics.timeInStatus.title') });
 .tis-page {
   display: grid;
   gap: var(--space-5);
-}
-.tis-page__range {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.tis-page__range legend {
-  margin-bottom: var(--space-2);
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-.tis-page__dates {
-  display: grid;
-  gap: var(--space-4);
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 16rem));
 }
 </style>

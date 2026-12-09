@@ -9,7 +9,7 @@ import type {
 import type { Lookup } from './directory';
 import { problemCode, problemFieldErrors } from './problem';
 
-/** A period of the CSAT report as the agent picks it: two calendar days (`YYYY-MM-DD`, the value of a date input), both included. */
+/** A period of the reports as the agent picks it: two calendar days (`YYYY-MM-DD`), both included. */
 export interface ReportRange {
   readonly start: string;
   readonly end: string;

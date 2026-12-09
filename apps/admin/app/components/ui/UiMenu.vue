@@ -24,6 +24,8 @@ const props = withDefaults(
     haspopup?: 'true' | 'false' | 'menu' | 'listbox' | 'dialog';
     /** Move the focus to the first thing in the panel when it opens (a search box, say); otherwise it stays on the button. */
     focusOnOpen?: boolean;
+    /** A selector of what in the panel takes the focus when it enters, instead of the first thing in it (the day of a calendar); the first thing when nothing matches. */
+    focusTarget?: string;
     floating?: boolean;
     triggerClass?: string;
     panelClass?: string;
@@ -34,6 +36,8 @@ const props = withDefaults(
     panelRole?: 'menu';
     /** The `data-part` of the button: the parts of a screen are named for what they are ("trigger" of the product switcher). */
     part?: string;
+    /** The ids of what describes the button (the hint and the error of a field whose control it is). */
+    describedBy?: string;
   }>(),
   {
     label: undefined,
@@ -41,6 +45,7 @@ const props = withDefaults(
     variant: 'quiet',
     haspopup: 'true',
     focusOnOpen: false,
+    focusTarget: undefined,
     floating: false,
     layer: false,
     align: 'end',
@@ -48,6 +53,7 @@ const props = withDefaults(
     triggerClass: undefined,
     panelClass: undefined,
     part: 'menu-trigger',
+    describedBy: undefined,
   },
 );
 const emit = defineEmits<{ 'update:open': [open: boolean] }>();
@@ -112,7 +118,8 @@ function set(open: boolean): void {
 
 async function enter(): Promise<void> {
   await nextTick();
-  items()[0]?.focus();
+  const target = props.focusTarget === undefined ? null : (panel.value?.querySelector<HTMLElement>(props.focusTarget) ?? null);
+  (target ?? items()[0])?.focus();
 }
 
 /** Closes the menu. The focus goes back to what opened it (the button, or what `openAt` was given) unless the user already put it somewhere else (a press outside). */
@@ -213,6 +220,7 @@ defineExpose({ openAt, close, fit });
       :aria-expanded="isOpen ? 'true' : 'false'"
       :aria-controls="`${id}-panel`"
       :aria-haspopup="haspopup === 'false' ? undefined : haspopup"
+      :aria-describedby="describedBy"
       @click="toggle"
       @keydown="onTriggerKey"
     >
