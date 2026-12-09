@@ -4,6 +4,7 @@ import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiChip from '../ui/UiChip.vue';
 import UiColorField from '../ui/UiColorField.vue';
+import UiDateRange from '../ui/UiDateRange.vue';
 import UiDialog from '../ui/UiDialog.vue';
 import UiFieldHelp from '../ui/UiFieldHelp.vue';
 import UiIcon from '../ui/UiIcon.vue';
@@ -51,6 +52,8 @@ const dialogOpen = ref(false);
 const sort = ref<'ascending' | 'descending' | 'none'>('descending');
 
 const menus = ref({ inline: true, floating: true });
+/** Fixed days, so the pictures of the catalog do not move with the date; today is 9 December 2026 in them. */
+const ranges = ref({ empty: {}, complete: { start: '2026-12-01', end: '2026-12-09' }, onward: { start: '2026-12-01' }, toToday: { start: '2026-11-15' }, bar: { start: '2026-12-01' }, wrong: { start: '2025-01-01' } });
 
 /** Computed, so the words follow the language the catalog is switched to. */
 const options = computed(() => [
@@ -84,7 +87,7 @@ const tabs = computed(() => [
 
 /** Typed over every icon name: an icon added to UiIcon without a place here fails the type check. */
 const ICONS: Record<IconName, true> = {
-  inbox: true, user: true, unassigned: true, trash: true, search: true, 'chevron-down': true, 'chevron-up': true, 'arrow-left': true, x: true, menu: true, refresh: true, check: true, box: true,
+  inbox: true, user: true, unassigned: true, trash: true, search: true, 'chevron-down': true, 'chevron-up': true, 'chevron-left': true, 'chevron-right': true, calendar: true, 'arrow-left': true, x: true, menu: true, refresh: true, check: true, box: true,
   sliders: true, shield: true, note: true, split: true, edit: true, clock: true, logout: true, info: true, swap: true, bell: true, funnel: true, 'swap-user': true,
   'triangle-alert': true, 'octagon-x': true, plus: true, minus: true, bold: true, italic: true, underline: true, strike: true, 'bullet-list': true,
   'ordered-list': true, heading: true, quote: true, code: true, 'code-block': true, link: true, smile: true, image: true, paperclip: true, 'image-text': true, more: true, message: true, mail: true, sparkle: true, plug: true,
@@ -301,6 +304,49 @@ const cycle = (): void => {
         :label="t('design.select.label')"
         :options="options"
         :max="2"
+      /></DesignSpecimen>
+    </DesignRow>
+  </DesignSection>
+
+  <DesignSection id="ui-date-range">
+    <DesignRow>
+      <DesignSpecimen :caption="t('design.caption.empty')"><UiDateRange
+        v-model="ranges.empty"
+        :label="t('design.dateRange.label')"
+        today="2026-12-09"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.chosen')"><UiDateRange
+        v-model="ranges.complete"
+        :label="t('design.dateRange.label')"
+        today="2026-12-09"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.rangeOnward')"><UiDateRange
+        v-model="ranges.onward"
+        :label="t('design.dateRange.label')"
+        today="2026-12-09"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.rangeToToday')"><UiDateRange
+        v-model="ranges.toToday"
+        :label="t('design.dateRange.label')"
+        open-end="today"
+        :clearable="false"
+        max="2026-12-09"
+        today="2026-12-09"
+        :hint="t('design.dateRange.hint')"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.rangeInBar')"><UiDateRange
+        v-model="ranges.bar"
+        :label="t('design.dateRange.filter')"
+        hide-label
+        today="2026-12-09"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.withError')"><UiDateRange
+        v-model="ranges.wrong"
+        :label="t('design.dateRange.label')"
+        open-end="today"
+        :clearable="false"
+        today="2026-12-09"
+        :error="t('design.dateRange.error')"
       /></DesignSpecimen>
     </DesignRow>
   </DesignSection>

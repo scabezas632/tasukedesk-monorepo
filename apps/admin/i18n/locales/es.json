@@ -1449,6 +1449,27 @@
       "picker": "Elegir {label} en el selector de color",
       "invalid": "Escribe un color en formato #rrggbb, por ejemplo #1e3a8a.",
       "suggest": "Usar {value}"
+    },
+    "dateRange": {
+      "any": "cualquier fecha",
+      "since": "desde {start}",
+      "until": "hasta {end}",
+      "between": "{start} – {end}",
+      "toToday": "{start} – hoy",
+      "dialog": "Calendario: {label}",
+      "previousMonth": "Mes anterior",
+      "nextMonth": "Mes siguiente",
+      "dayStart": "{day} (primer día)",
+      "dayEnd": "{day} (último día)",
+      "daySingle": "{day} (único día)",
+      "status": {
+        "empty": "Elige el primer día.",
+        "onward": "Sin fin. Elige el último día si lo necesitas.",
+        "today": "Hasta hoy. Elige el último día si quieres otro.",
+        "complete": "Ambos días incluidos."
+      },
+      "clear": "Limpiar",
+      "done": "Listo"
     }
   },
   "shell": {
@@ -4611,6 +4632,10 @@
         "title": "UiMenu",
         "text": "El botón de \"más acciones\" y lo que abre: cerrado, abierto en el flujo, abierto flotante y con opciones. Escape lo cierra y devuelve el foco; las flechas mueven entre las opciones."
       },
+      "ui-date-range": {
+        "title": "UiDateRange",
+        "text": "Un rango de días con el fin opcional: el botón dice el rango y abre un calendario. El primer día elegido es el inicio; un día igual o posterior, el fin. Las flechas, Inicio, Fin y Re Pág/Av Pág mueven el foco por los días."
+      },
       "domain-band": {
         "title": "Cinta de prioridad",
         "text": "La prioridad como una tira de cinta washi plana y algo translúcida, con los extremos cortados en zigzag: el código y el tiempo desde el último mensaje. La forma de cinta es solo de la prioridad."
@@ -4706,7 +4731,10 @@
       "passes": "Cumple el contraste",
       "withSuggestion": "Bajo el contraste recomendado, con una sugerencia",
       "switchOn": "Encendido",
-      "switchOff": "Apagado"
+      "switchOff": "Apagado",
+      "rangeOnward": "Sin fin: desde un día",
+      "rangeToToday": "Sin fin en un informe: hasta hoy",
+      "rangeInBar": "En una barra de filtros: la etiqueta en el botón"
     },
     "button": {
       "label": "Guardar cambios",
@@ -4832,6 +4860,12 @@
       "rename": "Cambiar el nombre",
       "deactivate": "Desactivar",
       "close": "Cerrar el menú"
+    },
+    "dateRange": {
+      "label": "Periodo",
+      "filter": "Creado",
+      "hint": "Ambos días incluidos, en tu zona horaria.",
+      "error": "El periodo puede abarcar hasta 366 días."
     },
     "tasu": {
       "hello": "Saludo: inicio de sesión",

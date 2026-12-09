@@ -1449,6 +1449,27 @@
       "picker": "Pick {label} with the color picker",
       "invalid": "Enter a color as #rrggbb, for example #1e3a8a.",
       "suggest": "Use {value}"
+    },
+    "dateRange": {
+      "any": "any date",
+      "since": "from {start}",
+      "until": "until {end}",
+      "between": "{start} – {end}",
+      "toToday": "{start} – today",
+      "dialog": "Calendar: {label}",
+      "previousMonth": "Previous month",
+      "nextMonth": "Next month",
+      "dayStart": "{day} (first day)",
+      "dayEnd": "{day} (last day)",
+      "daySingle": "{day} (only day)",
+      "status": {
+        "empty": "Pick the first day.",
+        "onward": "No end. Pick the last day if you need one.",
+        "today": "Through today. Pick the last day if you want another one.",
+        "complete": "Both days included."
+      },
+      "clear": "Clear",
+      "done": "Done"
     }
   },
   "shell": {
@@ -4611,6 +4632,10 @@
         "title": "UiMenu",
         "text": "The \"more actions\" button and what it opens: closed, open in the flow, open floating and with items. Escape closes it and gives the focus back; the arrows move between the items."
       },
+      "ui-date-range": {
+        "title": "UiDateRange",
+        "text": "A range of days whose end is optional: the button says the range and opens a calendar. The first day picked is the start; a day on or after it, the end. The arrows, Home, End and Page Up/Page Down move the focus through the days."
+      },
       "domain-band": {
         "title": "Priority tape",
         "text": "Priority as a flat, slightly translucent strip of washi tape with zig-zag cut ends: the code and the time since the last message. The tape form is reserved for priority."
@@ -4706,7 +4731,10 @@
       "passes": "Meets contrast",
       "withSuggestion": "Below the recommended contrast, with a suggestion",
       "switchOn": "On",
-      "switchOff": "Off"
+      "switchOff": "Off",
+      "rangeOnward": "No end: from a day on",
+      "rangeToToday": "No end in a report: through today",
+      "rangeInBar": "In a bar of filters: the label on the button"
     },
     "button": {
       "label": "Save changes",
@@ -4832,6 +4860,12 @@
       "rename": "Rename",
       "deactivate": "Deactivate",
       "close": "Close the menu"
+    },
+    "dateRange": {
+      "label": "Period",
+      "filter": "Created",
+      "hint": "Both days included, in your time zone.",
+      "error": "The period can span up to 366 days."
     },
     "tasu": {
       "hello": "Hello: login",
