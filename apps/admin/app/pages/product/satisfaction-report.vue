@@ -8,8 +8,9 @@ import SatisfactionReportPanel from '../../components/config/SatisfactionReportP
 import ReportEntryFilters from '../../components/reports/ReportEntryFilters.vue';
 import UiSelect from '../../components/ui/UiSelect.vue';
 import UiButton from '../../components/ui/UiButton.vue';
-import UiInput from '../../components/ui/UiInput.vue';
+import UiDateRange from '../../components/ui/UiDateRange.vue';
 import UiState from '../../components/ui/UiState.vue';
+import type { DayRange } from '../../utils/calendar';
 import { problemCode } from '../../utils/problem';
 import { useProductAliases } from '../../composables/useProductAliases';
 import { entryFilterParams } from '../../utils/report-entry-filters';
@@ -32,9 +33,19 @@ const { productId, productName, administers, directory, state: screenState, code
 const { agent } = useWorkspace();
 
 const initial = defaultReportRange(new Date());
+/** The day a period left with no end runs through (the calendar's open end, «hasta hoy»), and the last day the calendar offers. */
+const today = initial.end;
 const start = ref(initial.start);
-const end = ref(initial.end);
-const period = computed(() => reportPeriod(start.value, end.value));
+/** `undefined` while the agent leaves the end open: the period then runs through today. */
+const end = ref<string | undefined>(initial.end);
+const range = computed<DayRange>({
+  get: () => ({ start: start.value, ...(end.value === undefined ? {} : { end: end.value }) }),
+  set: (picked) => {
+    start.value = picked.start ?? start.value;
+    end.value = picked.end;
+  },
+});
+const period = computed(() => reportPeriod(start.value, end.value ?? today));
 const ready = computed(() => screenState.value === 'ready' && productId.value !== undefined);
 // ADR-0116 §15: the report keeps only the tickets of a group, or of an alias, among the aliases that point at the product ('' is every ticket).
 const { aliases } = useProductAliases(computed(() => (ready.value ? productId.value : undefined))); // read only once the screen is the member's
@@ -77,7 +88,7 @@ const dimension = computed<BreakdownDimension>({
   },
 });
 const dimensionOptions = computed(() => dimensions.value.map((value) => ({ value, label: t(`config.satisfactionReport.breakdown.dimensions.${value}`) })));
-// A period longer than the API reads is said on the end date, like a backwards one, not as a failed read with a retry that would fail again.
+// A period longer than the API reads is said on the period, not as a failed read with a retry that would fail again. The calendar leaves the end optional: with none, the period runs through today.
 const tooLong = computed(() => metricsError.value !== null && metricsError.value !== undefined && isPeriodTooLong(metricsError.value));
 const failure = computed(() => metricsError.value ?? settingsError.value ?? undefined);
 // The breakdown is read only while its card can show: a period with surveys sent and no failed read of the report.
@@ -145,25 +156,17 @@ useHead({ title: () => t('config.satisfactionReport.title') });
       v-if="ready"
       class="csat-report"
     >
-      <fieldset class="csat-report__range">
-        <legend>{{ t('config.satisfactionReport.range.label') }}</legend>
-        <div class="csat-report__dates">
-          <UiInput
-            v-model="start"
-            type="date"
-            :label="t('config.satisfactionReport.range.start')"
-            data-part="csat-report-start"
-          />
-          <UiInput
-            v-model="end"
-            type="date"
-            :label="t('config.satisfactionReport.range.end')"
-            :error="period === undefined ? t('config.satisfactionReport.range.invalid') : tooLong ? t('config.satisfactionReport.range.tooLong') : undefined"
-            :hint="t('config.satisfactionReport.range.hint')"
-            data-part="csat-report-end"
-          />
-        </div>
-      </fieldset>
+      <UiDateRange
+        v-model="range"
+        :label="t('config.satisfactionReport.range.label')"
+        open-end="today"
+        :clearable="false"
+        :max="today"
+        :today="today"
+        :hint="t('config.satisfactionReport.range.hint')"
+        :error="period === undefined ? t('config.satisfactionReport.range.invalid') : tooLong ? t('config.satisfactionReport.range.tooLong') : undefined"
+        part="csat-report-range"
+      />
       <ReportEntryFilters
         v-model:group-id="groupId"
         v-model:alias-id="aliasId"
@@ -274,16 +277,6 @@ useHead({ title: () => t('config.satisfactionReport.title') });
   display: grid;
   gap: var(--space-5);
 }
-.csat-report__range {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.csat-report__range legend {
-  margin-bottom: var(--space-2);
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
 .csat-report__breakdown {
   display: grid;
   gap: var(--space-3);
@@ -298,10 +291,5 @@ useHead({ title: () => t('config.satisfactionReport.title') });
 .csat-report__breakdown-head h2 {
   margin: 0;
   font-size: var(--text-md);
-}
-.csat-report__dates {
-  display: grid;
-  gap: var(--space-4);
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 16rem));
 }
 </style>

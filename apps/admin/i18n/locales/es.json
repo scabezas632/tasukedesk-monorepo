@@ -1698,8 +1698,6 @@
       "breachedChip": "SLA vencido",
       "created": "Creado",
       "solved": "Resuelto",
-      "rangeFrom": "Desde",
-      "rangeTo": "Hasta",
       "rangeBetween": "{from} – {to}",
       "rangeSince": "desde {date}",
       "rangeUntil": "hasta {date}",

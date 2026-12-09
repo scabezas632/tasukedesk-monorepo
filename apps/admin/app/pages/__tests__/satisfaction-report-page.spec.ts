@@ -5,6 +5,7 @@ import type { Mock } from 'vitest';
 import { ref, watch } from 'vue';
 import type { Ref } from 'vue';
 import es from '../../../i18n/locales/es.json';
+import { pickDays, rangeText } from '../../test-support/date-range';
 import SatisfactionReportPage from '../product/satisfaction-report.vue';
 
 /**
@@ -120,8 +121,7 @@ describe('the «Informe de satisfacción» page of a product', () => {
     const wrapper = page();
     await flushPromises();
     expect(urls()).toEqual([`/api/products/${PRODUCT}/satisfaction-survey/metrics${query(new Date(2026, 8, 29), new Date(2026, 9, 29))}`]);
-    expect((wrapper.get('[data-part="csat-report-start"] input').element as HTMLInputElement).value).toBe('2026-09-29');
-    expect((wrapper.get('[data-part="csat-report-end"] input').element as HTMLInputElement).value).toBe('2026-10-28');
+    expect(rangeText(wrapper, 'csat-report-range')).toBe('29 sept 2026 – 28 oct 2026');
     expect(wrapper.find('[data-part="csat-report-csat"]').exists()).toBe(true);
     wrapper.unmount();
   });
@@ -129,22 +129,21 @@ describe('the «Informe de satisfacción» page of a product', () => {
   it('reads the period again when a date changes', async () => {
     const wrapper = page();
     await flushPromises();
-    await wrapper.get('[data-part="csat-report-start"] input').setValue('2026-10-01');
-    await wrapper.get('[data-part="csat-report-end"] input').setValue('2026-10-01');
-    await flushPromises();
+    await pickDays(wrapper, 'csat-report-range', '2026-10-01', '2026-10-01');
     expect(urls().at(-1)).toBe(`/api/products/${PRODUCT}/satisfaction-survey/metrics${query(new Date(2026, 9, 1), new Date(2026, 9, 2))}`);
+    expect(rangeText(wrapper, 'csat-report-range')).toBe('1 oct 2026');
     wrapper.unmount();
   });
 
-  it('says the period is wrong and asks nothing while the end is before the start', async () => {
+  it('reads from the start through today when the end is left open, and lets no day after today be picked', async () => {
     const wrapper = page();
     await flushPromises();
-    api.mockClear();
-    await wrapper.get('[data-part="csat-report-end"] input').setValue('2026-09-01');
-    await flushPromises();
-    expect(wrapper.text()).toContain(es.config.satisfactionReport.range.invalid);
-    expect(api).not.toHaveBeenCalled();
-    expect(wrapper.find('[data-part="csat-report-csat"]').exists()).toBe(false);
+    await pickDays(wrapper, 'csat-report-range', '2026-10-01');
+    expect(urls().at(-1)).toBe(`/api/products/${PRODUCT}/satisfaction-survey/metrics${query(new Date(2026, 9, 1), new Date(2026, 9, 29))}`);
+    expect(rangeText(wrapper, 'csat-report-range')).toBe('1 oct 2026 – hoy');
+    expect(wrapper.get('[data-day="2026-10-28"]').attributes('aria-current')).toBe('date');
+    expect(wrapper.get('[data-day="2026-10-29"]').attributes('aria-disabled')).toBe('true');
+    expect(wrapper.find('[data-part="calendar-clear"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -153,18 +152,16 @@ describe('the «Informe de satisfacción» page of a product', () => {
     api.mockImplementation((url: string) => (url === SETTINGS_URL ? Promise.resolve(SETTINGS) : Promise.reject(Object.assign(new Error('422'), { data: { data: tooLong } }))));
     const wrapper = page();
     await flushPromises();
-    await wrapper.get('[data-part="csat-report-start"] input').setValue('2025-01-01');
-    await flushPromises();
-    expect(wrapper.get('[data-part="csat-report-end"] [data-part="error"]').text()).toBe(es.config.satisfactionReport.range.tooLong);
+    await pickDays(wrapper, 'csat-report-range', '2025-01-01');
+    expect(wrapper.get('[data-part="csat-report-range"] [data-part="error"]').text()).toBe(es.config.satisfactionReport.range.tooLong);
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
     expect(wrapper.text()).not.toContain(es.errors.VALIDATION_FAILED);
     expect(wrapper.find('[data-part="csat-report-csat"]').exists()).toBe(false);
     expect(breakdownUrls()).toEqual([]);
 
     api.mockImplementation((url: string) => Promise.resolve(answer(url)));
-    await wrapper.get('[data-part="csat-report-start"] input').setValue('2026-10-01');
-    await flushPromises();
-    expect(wrapper.find('[data-part="csat-report-end"] [data-part="error"]').exists()).toBe(false);
+    await pickDays(wrapper, 'csat-report-range', '2026-10-01', '2026-10-01');
+    expect(wrapper.find('[data-part="csat-report-range"] [data-part="error"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="csat-report-csat"]').exists()).toBe(true);
     wrapper.unmount();
   });
@@ -175,7 +172,7 @@ describe('the «Informe de satisfacción» page of a product', () => {
     const wrapper = page();
     await flushPromises();
     expect(wrapper.find('[role="alert"]').exists()).toBe(true);
-    expect(wrapper.find('[data-part="csat-report-end"] [data-part="error"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="csat-report-range"] [data-part="error"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -199,8 +196,7 @@ describe('the «Informe de satisfacción» page of a product', () => {
     await flushPromises();
     let resolve: (value: unknown) => void = () => undefined;
     metricsOnce(() => new Promise((done) => (resolve = done)));
-    await wrapper.get('[data-part="csat-report-start"] input').setValue('2026-10-01');
-    await flushPromises();
+    await pickDays(wrapper, 'csat-report-range', '2026-10-01');
     expect(wrapper.find('[data-part="csat-report-csat"]').exists()).toBe(false);
     expect(wrapper.find('[role="status"]').exists()).toBe(true);
     resolve(METRICS);
@@ -228,7 +224,7 @@ describe('the «Informe de satisfacción» page of a product', () => {
     expect(wrapper.text()).toContain(es.config.satisfactionReport.forbidden.title);
     expect(wrapper.text()).not.toContain(es.config.satisfactionReport.notMember.title);
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
-    expect(wrapper.find('[data-part="csat-report-start"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="csat-report-range"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -253,7 +249,7 @@ describe('the «Informe de satisfacción» page of a product', () => {
     const wrapper = page();
     await flushPromises();
     expect(api).not.toHaveBeenCalled();
-    expect(wrapper.find('[data-part="csat-report-start"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="csat-report-range"]').exists()).toBe(false);
     expect(wrapper.text()).toContain(es.config.satisfactionReport.notMember.title);
     expect(wrapper.text()).not.toContain(es.config.satisfactionReport.forbidden.title);
     wrapper.unmount();

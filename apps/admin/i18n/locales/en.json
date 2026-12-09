@@ -1698,8 +1698,6 @@
       "breachedChip": "SLA breached",
       "created": "Created",
       "solved": "Solved",
-      "rangeFrom": "From",
-      "rangeTo": "To",
       "rangeBetween": "{from} – {to}",
       "rangeSince": "from {date}",
       "rangeUntil": "until {date}",

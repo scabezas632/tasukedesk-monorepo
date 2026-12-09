@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { mount } from '@vue/test-utils';
-import { afterEach, describe, expect, it } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { setDisplayTimeZone } from '../../../utils/format';
 import { DEFAULT_FILTERS } from '../../../utils/ticket-query';
@@ -416,39 +416,62 @@ describe('the breached filter', () => {
   });
 });
 
-// ADR-0128 §4: «Creado» and «Resuelto», two ranges of days both included, cut in the zone the panel shows dates in; the address holds the instants.
+// ADR-0128 §4: «Creado» and «Resuelto», two ranges of days both included and picked on a calendar whose end is optional, cut in the zone the panel shows dates in; the address
+// holds the instants. Today is 20 November 2026 for the calendar.
 describe('the date range filters', () => {
-  afterEach(() => setDisplayTimeZone(null));
-  const day = (wrapper: ReturnType<typeof make>, range: string, end: 'from' | 'to') => wrapper.get(`[data-part="range-${range}"] input[data-end="${end}"]`);
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-20T15:00:00Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    setDisplayTimeZone(null);
+  });
+  const trigger = (wrapper: ReturnType<typeof make>, range: string) => wrapper.get(`[data-part="range-${range}"] [data-part="date-range-trigger"]`);
+  const openRange = async (wrapper: ReturnType<typeof make>, range: string): Promise<void> => {
+    await trigger(wrapper, range).trigger('click');
+    await flushPromises();
+  };
+  const day = (wrapper: ReturnType<typeof make>, value: string) => wrapper.get(`[data-day="${value}"]`);
 
-  it('turns the days picked into instants of the agent\'s zone, the last day included, and shows each range as a chip', async () => {
+  it('turns the days picked into instants of the agent\'s zone, the last day included, and shows each range on its button and as a chip', async () => {
     setDisplayTimeZone('America/Santiago');
     const wrapper = make();
-    expect(wrapper.get('[data-part="range-created"] legend').text()).toBe('Creado');
-    expect(wrapper.get('[data-part="range-solved"] legend').text()).toBe('Resuelto');
-    await day(wrapper, 'created', 'from').setValue('2026-11-01');
+    expect(trigger(wrapper, 'created').text()).toBe('Creado');
+    expect(trigger(wrapper, 'solved').text()).toBe('Resuelto');
+    await openRange(wrapper, 'created');
+    await day(wrapper, '2026-11-01').trigger('click');
     expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', createdFrom: '2026-11-01T03:00:00.000Z' });
+
     const ranged = make({ filters: { sort: 'triage', createdFrom: '2026-11-01T03:00:00.000Z', createdTo: '2026-12-01T03:00:00.000Z', solvedTo: '2026-12-01T03:00:00.000Z' } });
-    expect((day(ranged, 'created', 'to').element as HTMLInputElement).value).toBe('2026-11-30');
-    await day(ranged, 'solved', 'from').setValue('2026-11-15');
+    expect(trigger(ranged, 'created').text()).toBe('Creado: 1 nov 2026 – 30 nov 2026');
+    expect(trigger(ranged, 'solved').text()).toBe('Resuelto: hasta 30 nov 2026');
+    await openRange(ranged, 'solved');
+    await day(ranged, '2026-11-15').trigger('click');
     expect(lastUpdate(ranged)).toEqual({ sort: 'triage', createdFrom: '2026-11-01T03:00:00.000Z', createdTo: '2026-12-01T03:00:00.000Z', solvedFrom: '2026-11-15T03:00:00.000Z', solvedTo: '2026-12-01T03:00:00.000Z' });
     expect(ranged.findAll('[data-part="chip"]').map((chip) => chip.text())).toEqual(['Creado: 1 nov 2026 – 30 nov 2026', 'Resuelto: hasta 30 nov 2026']);
   });
 
-  it('drops the other end when a day picked crosses it, so the range never ends before it starts', async () => {
+  it('keeps a start alone as a range with no end, takes a later day as its end, and starts again from a day picked in a whole range', async () => {
     setDisplayTimeZone('UTC');
-    const wrapper = make({ filters: { sort: 'triage', createdFrom: '2026-11-10T00:00:00.000Z', createdTo: '2026-11-21T00:00:00.000Z' } });
-    await day(wrapper, 'created', 'to').setValue('2026-11-05');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', createdTo: '2026-11-06T00:00:00.000Z' });
-    await day(wrapper, 'created', 'from').setValue('2026-11-25');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', createdFrom: '2026-11-25T00:00:00.000Z' });
+    const open = make({ filters: { sort: 'triage', createdFrom: '2026-11-10T00:00:00.000Z' } });
+    expect(trigger(open, 'created').text()).toBe('Creado: desde 10 nov 2026');
+    await openRange(open, 'created');
+    await day(open, '2026-11-25').trigger('click');
+    expect(lastUpdate(open)).toEqual({ sort: 'triage', createdFrom: '2026-11-10T00:00:00.000Z', createdTo: '2026-11-26T00:00:00.000Z' });
+
+    const whole = make({ filters: { sort: 'triage', createdFrom: '2026-11-10T00:00:00.000Z', createdTo: '2026-11-21T00:00:00.000Z' } });
+    await openRange(whole, 'created');
+    await day(whole, '2026-11-05').trigger('click');
+    expect(lastUpdate(whole)).toEqual({ sort: 'triage', createdFrom: '2026-11-05T00:00:00.000Z' });
   });
 
-  it('takes a whole range off with its chip, and one end off when its day is cleared', async () => {
+  it('takes a whole range off with its chip, or with «Limpiar» in the calendar', async () => {
     setDisplayTimeZone('UTC');
     const wrapper = make({ filters: { sort: 'triage', createdFrom: '2026-11-01T00:00:00.000Z', createdTo: '2026-12-01T00:00:00.000Z' } });
-    await day(wrapper, 'created', 'to').setValue('');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', createdFrom: '2026-11-01T00:00:00.000Z' });
+    await openRange(wrapper, 'created');
+    await wrapper.get('[data-part="calendar-clear"]').trigger('click');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage' });
     await wrapper.get('[data-part="chip-remove"]').trigger('click');
     expect(lastUpdate(wrapper)).toEqual({ sort: 'triage' });
   });
