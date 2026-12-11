@@ -947,6 +947,10 @@
         "summary": "{actor} unassigned the ticket",
         "detail": "{from} → Unassigned"
       },
+      "WORKFLOW_VERSION_CHANGED": {
+        "summary": "The ticket's workflow moved from version {from} to {to}",
+        "detail": "Workflow version: {from} → {to}."
+      },
       "PRIORITY_CHANGED": {
         "summary": "{actor} changed the priority to {to}",
         "detail": "{from} → {to}"

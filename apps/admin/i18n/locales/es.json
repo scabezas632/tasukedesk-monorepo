@@ -947,6 +947,10 @@
         "summary": "{actor} quitó la asignación del ticket",
         "detail": "{from} → Sin asignar"
       },
+      "WORKFLOW_VERSION_CHANGED": {
+        "summary": "El flujo del ticket pasó de la versión {from} a la {to}",
+        "detail": "Versión del flujo: {from} → {to}."
+      },
       "PRIORITY_CHANGED": {
         "summary": "{actor} cambió la prioridad a {to}",
         "detail": "{from} → {to}"

@@ -60,6 +60,7 @@ const TOLD: Record<FactType, true> = {
   SATISFACTION_SURVEY_SENT: true,
   SATISFACTION_SURVEY_SKIPPED: true,
   SATISFACTION_RATED: true,
+  WORKFLOW_VERSION_CHANGED: true,
 };
 export const ACTIVITY_TYPES = Object.keys(TOLD) as FactType[];
 const isTold = (type: string): type is FactType => Object.hasOwn(TOLD, type);
@@ -166,6 +167,9 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
       if (open === 0) return said(entry.type, detail, { to });
       return said(open === 1 ? 'STATUS_CHANGED_OPEN_DEPENDENCIES_ONE' : 'STATUS_CHANGED_OPEN_DEPENDENCIES', { ...detail, count: String(open) }, { to });
     }
+    case 'WORKFLOW_VERSION_CHANGED':
+      // ADR-0142 §6: only the two version numbers; a pass is the system's, so the line names no actor.
+      return said(entry.type, { from: String(entry.fromVersion), to: String(entry.toVersion) }, { from: String(entry.fromVersion), to: String(entry.toVersion) });
     case 'TICKET_ASSIGNED': {
       const to = agent(entry.toAgentId);
       return said(entry.type, { from: agent(entry.fromAgentId), to }, { to });
