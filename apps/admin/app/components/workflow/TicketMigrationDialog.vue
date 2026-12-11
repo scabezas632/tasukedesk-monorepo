@@ -52,7 +52,7 @@ const changing = computed(() => categoryChangeCount(props.preview, mapping.value
 
 function confirm(): void {
   if (props.busy || !complete.value) return;
-  emit('confirm', startRequestOf(props.preview, mapping.value as StatusMapping));
+  emit('confirm', startRequestOf(props.preview, mapping.value));
 }
 </script>
 
