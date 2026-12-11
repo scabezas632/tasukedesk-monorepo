@@ -2,8 +2,8 @@ import { z } from 'zod';
 
 const id = z.uuid();
 
-/** ADR-0118 §2: the types of a custom field. Kept equal to the API's `CUSTOM_FIELD_TYPES` by a test there. A `MULTI_SELECT` holds several options (Q8). */
-export const customFieldTypeSchema = z.enum(['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT', 'MULTI_SELECT']);
+/** ADR-0118 §2: the types of a custom field. Kept equal to the API's `CUSTOM_FIELD_TYPES` by a test there. A `MULTI_SELECT` holds several options (Q8); a `FILE` holds attachments (ADR-0143). */
+export const customFieldTypeSchema = z.enum(['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT', 'MULTI_SELECT', 'FILE']);
 export type CustomFieldType = z.infer<typeof customFieldTypeSchema>;
 /** ADR-0118 §2: who knows the value: the customer (`MANUAL`), the customer confirming the product's value (`SUGGESTED`) or the product alone (`CONTEXT`). */
 export const customFieldFillSchema = z.enum(['MANUAL', 'SUGGESTED', 'CONTEXT']);
@@ -17,6 +17,17 @@ export type CustomFieldTrust = z.infer<typeof customFieldTrustSchema>;
 /** ADR-0118 §4: ordered `HIDDEN` < `OPTIONAL` < `REQUIRED`. */
 export const customFieldRuleSchema = z.enum(['HIDDEN', 'OPTIONAL', 'REQUIRED']);
 export type CustomFieldRule = z.infer<typeof customFieldRuleSchema>;
+
+/**
+ * ADR-0143 §2: the categories a `FILE` field accepts, grouping the attachment types of ADR-0049 §3 (`OTHER` is the rest of the installation's list). Kept equal to the
+ * API's `FILE_CATEGORIES` by a test there.
+ */
+export const fileCategorySchema = z.enum(['IMAGE', 'PDF', 'DOCUMENT', 'SPREADSHEET', 'PRESENTATION', 'VIDEO', 'OTHER']).meta({ id: 'FileCategory' });
+export type FileCategory = z.infer<typeof fileCategorySchema>;
+/** ADR-0143 §2: a `FILE` field admits 1..10 files (1 when not given); no category in `accepts` means any type the installation allows. */
+export const MAX_CUSTOM_FIELD_FILES = 10;
+export const maxFilesSchema = z.number().int().min(1).max(MAX_CUSTOM_FIELD_FILES);
+export const acceptsSchema = z.array(fileCategorySchema).max(fileCategorySchema.options.length);
 
 /** ADR-0118 §2 limits. `apps/api/test/custom-fields-contract-limits.spec.ts` ties them to the domain's. */
 export const MAX_ACTIVE_CUSTOM_FIELDS = 20;
@@ -62,6 +73,10 @@ export const customFieldSchema = z
     sharedWithIntegrations: z.boolean(),
     archived: z.boolean(),
     condition: z.object({ fieldId: id, values: z.array(z.string()), raiseTo: z.enum(['OPTIONAL', 'REQUIRED']) }).nullable(),
+    /** ADR-0143 §2: only for a `FILE` field: how many files it admits (1..10). Absent for every other type. */
+    maxFiles: maxFilesSchema.optional(),
+    /** ADR-0143 §2: only for a `FILE` field: the categories it accepts; empty accepts any type the installation allows. Absent for every other type. */
+    accepts: acceptsSchema.optional(),
     /** ADR-0120 §5 «Unificar»: the organization field this field of the product is being unified into; the field is read only meanwhile. Absent otherwise. */
     unifyingInto: id.optional(),
     /** ADR-0120 §5: the organization field this archived field of the product was unified into; its `label` is that field's. Absent otherwise. */
@@ -92,6 +107,10 @@ const editable = {
   visibleToCustomer: z.boolean().optional(),
   sharedWithIntegrations: z.boolean().optional(),
   condition: customFieldConditionSchema.nullable().optional(),
+  /** ADR-0143 §2: only for `FILE` (refused on any other type): 1..10, 1 when absent. */
+  maxFiles: maxFilesSchema.optional(),
+  /** ADR-0143 §2: only for `FILE` (refused on any other type): the categories it accepts; empty or absent, any type the installation allows. */
+  accepts: acceptsSchema.optional(),
 };
 
 /**
@@ -122,6 +141,9 @@ export const changeCustomFieldRequestSchema = z
     visibleToCustomer: z.boolean(),
     sharedWithIntegrations: z.boolean(),
     condition: customFieldConditionSchema.nullable(),
+    /** ADR-0143 §2: for a `FILE` field, the whole state like the rest (absent means 1 and none); refused on any other type. */
+    maxFiles: maxFilesSchema.optional(),
+    accepts: acceptsSchema.optional(),
   })
   .meta({ id: 'ChangeCustomFieldRequest' });
 export type ChangeCustomFieldRequest = z.infer<typeof changeCustomFieldRequestSchema>;
@@ -151,6 +173,9 @@ export const customerFormFieldSchema = z
     defaultRule: customFieldRuleSchema,
     visibleToCustomer: z.boolean(),
     condition: z.object({ fieldId: id, values: z.array(z.string()), raiseTo: z.enum(['OPTIONAL', 'REQUIRED']) }).nullable(),
+    /** ADR-0143 §2: only for a `FILE` field: how many files it admits and the categories it accepts (empty: any type the installation allows). */
+    maxFiles: maxFilesSchema.optional(),
+    accepts: acceptsSchema.optional(),
   })
   .meta({ id: 'CustomerFormField' });
 export type CustomerFormField = z.infer<typeof customerFormFieldSchema>;

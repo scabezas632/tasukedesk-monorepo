@@ -4,8 +4,15 @@ import {
   addOrganizationCustomFieldRequestSchema,
   adoptOrganizationCustomFieldInProductsRequestSchema,
   promoteCustomFieldToOrganizationRequestSchema,
+  changeCustomFieldRequestSchema,
   changeOrganizationCustomFieldRequestSchema,
+  customerEditableCustomFieldSchema,
+  customerFormFieldSchema,
   customFieldSchema,
+  fileCategorySchema,
+  organizationCustomFieldSchema,
+  MCP_CUSTOM_FIELD_TYPES,
+  productsCustomFieldEventSchemas,
   customFieldSourceSchema,
   customFieldTrustSchema,
   customFieldTypeSchema,
@@ -139,5 +146,62 @@ describe('organization custom fields (ADR-0120 §1, §2, §11)', () => {
     expect(promoteCustomFieldToOrganizationRequestSchema.safeParse({ productId: FIELD }).success).toBe(false);
     expect(promoteCustomFieldToOrganizationRequestSchema.safeParse({ productId: FIELD, fieldId: FIELD, label: 'Plan' }).success).toBe(false);
     expect(promoteCustomFieldToOrganizationRequestSchema.safeParse({ productId: '', fieldId: FIELD }).success).toBe(false);
+  });
+});
+
+// ADR-0143 §1-§2, §12: the FILE type and its configuration.
+describe('FILE custom field (ADR-0143)', () => {
+  const base = {
+    id: FIELD,
+    key: 'damage_photo',
+    label: 'Foto del daño',
+    help: null,
+    type: 'FILE',
+    fill: 'MANUAL',
+    source: 'STATIC',
+    trust: null,
+    options: [],
+    defaultRule: 'OPTIONAL',
+    visibleToCustomer: true,
+    sharedWithIntegrations: false,
+    archived: false,
+    condition: null,
+  };
+
+  it('names the file categories and the FILE type', () => {
+    expect(fileCategorySchema.options).toEqual(['IMAGE', 'PDF', 'DOCUMENT', 'SPREADSHEET', 'PRESENTATION', 'VIDEO', 'OTHER']);
+    expect(customFieldTypeSchema.options).toContain('FILE');
+    expect(MCP_CUSTOM_FIELD_TYPES).toContain('FILE');
+    expect(productsCustomFieldEventSchemas['products.custom-field-added'].safeParse({ productId: FIELD, fieldId: FIELD, fieldType: 'FILE', fill: 'MANUAL', source: 'STATIC', trust: null }).success).toBe(true);
+  });
+
+  it('reads a FILE field with maxFiles and accepts, and one without them keeps parsing', () => {
+    const withConfig = { ...base, maxFiles: 3, accepts: ['IMAGE', 'PDF'] };
+    expect(customFieldSchema.parse(withConfig)).toEqual({ ...withConfig, scope: 'PRODUCT' });
+    expect(customFieldSchema.parse(base)).toEqual({ ...base, scope: 'PRODUCT' });
+    expect(customFieldSchema.safeParse({ ...withConfig, accepts: ['SOUND'] }).success).toBe(false);
+  });
+
+  it('takes maxFiles from 1 to 10 and known categories when a field is added or changed', () => {
+    const add = { key: 'plans', label: 'Planos', type: 'FILE' };
+    expect(addCustomFieldRequestSchema.parse({ ...add, maxFiles: 10, accepts: ['PDF'] })).toEqual({ ...add, maxFiles: 10, accepts: ['PDF'] });
+    expect(addCustomFieldRequestSchema.safeParse(add).success).toBe(true);
+    for (const maxFiles of [0, 11, 1.5]) expect(addCustomFieldRequestSchema.safeParse({ ...add, maxFiles }).success).toBe(false);
+    expect(addCustomFieldRequestSchema.safeParse({ ...add, accepts: ['EXE'] }).success).toBe(false);
+    const change = { label: 'Planos', help: null, options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false, condition: null };
+    expect(changeCustomFieldRequestSchema.parse({ ...change, maxFiles: 2, accepts: [] })).toEqual({ ...change, maxFiles: 2, accepts: [] });
+    expect(changeCustomFieldRequestSchema.safeParse(change).success).toBe(true);
+    expect(changeCustomFieldRequestSchema.safeParse({ ...change, maxFiles: 11 }).success).toBe(false);
+  });
+
+  it('carries the configuration in the organization catalog, the customer form and the editable fields', () => {
+    const org = { id: FIELD, key: 'plans', label: 'Planos', help: null, type: 'FILE', fill: 'MANUAL', source: 'STATIC', trust: null, options: [], archived: false, maxFiles: 4, accepts: ['IMAGE'] };
+    expect(organizationCustomFieldSchema.parse(org)).toEqual(org);
+    expect(addOrganizationCustomFieldRequestSchema.parse({ key: 'plans', label: 'Planos', type: 'FILE', maxFiles: 4, accepts: ['IMAGE'] })).toEqual({ key: 'plans', label: 'Planos', type: 'FILE', maxFiles: 4, accepts: ['IMAGE'] });
+    expect(changeOrganizationCustomFieldRequestSchema.parse({ label: 'Planos', help: null, options: [], maxFiles: 2, accepts: ['PDF'] })).toEqual({ label: 'Planos', help: null, options: [], maxFiles: 2, accepts: ['PDF'] });
+    const form = { id: FIELD, key: 'plans', label: 'Planos', help: null, type: 'FILE', fill: 'MANUAL', source: 'STATIC', options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, condition: null, maxFiles: 4, accepts: ['IMAGE'] };
+    expect(customerFormFieldSchema.parse(form)).toEqual(form);
+    const editable = { fieldId: FIELD, key: 'plans', label: 'Planos', help: null, type: 'FILE', options: [], required: false, maxFiles: 4, accepts: ['IMAGE'] };
+    expect(customerEditableCustomFieldSchema.parse(editable)).toEqual(editable);
   });
 });

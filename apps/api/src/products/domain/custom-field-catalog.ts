@@ -3,6 +3,8 @@ import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { FILE_CATEGORIES, MAX_CUSTOM_FIELD_FILES } from '../../shared/kernel/file-category.js';
+import type { FileCategory } from '../../shared/kernel/file-category.js';
 import { characterCount } from '../../shared/kernel/text.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import {
@@ -21,8 +23,11 @@ import {
 import type { CustomFieldConditionProblem, CustomFieldUnificationProblem } from './custom-field.errors.js';
 import { OrganizationCustomFieldArchivedError } from './organization-custom-field.errors.js';
 
-/** ADR-0118 §2: the types of a custom field. Fixed for the life of a field. A `MULTI_SELECT` holds several options of the field (phase 3, Q8). */
-export const CustomFieldType = { TEXT: 'TEXT', NUMBER: 'NUMBER', DATE: 'DATE', CHECKBOX: 'CHECKBOX', SELECT: 'SELECT', MULTI_SELECT: 'MULTI_SELECT' } as const;
+/**
+ * ADR-0118 §2: the types of a custom field. Fixed for the life of a field. A `MULTI_SELECT` holds several options of the field (phase 3, Q8); a `FILE` holds
+ * attachments of the ticket (ADR-0143): `MANUAL` only, it never controls a condition and has a file count and categories (`maxFiles`, `accepts`).
+ */
+export const CustomFieldType = { TEXT: 'TEXT', NUMBER: 'NUMBER', DATE: 'DATE', CHECKBOX: 'CHECKBOX', SELECT: 'SELECT', MULTI_SELECT: 'MULTI_SELECT', FILE: 'FILE' } as const;
 export type CustomFieldType = (typeof CustomFieldType)[keyof typeof CustomFieldType];
 export const CUSTOM_FIELD_TYPES: readonly CustomFieldType[] = Object.values(CustomFieldType);
 /** The types a field may be added with: every type (phase 3 opened `MULTI_SELECT`). */
@@ -128,6 +133,10 @@ export interface CustomFieldDefinitionSnapshot {
   trust: CustomFieldTrust | null;
   /** A STATIC SELECT's options, in order; empty for every other type and for a HOST SELECT (its options come from the token). */
   options: CustomFieldOption[];
+  /** ADR-0143 §2: how many files a `FILE` field admits (1..10). Only on a `FILE` field. Shared with the organization like the label. */
+  maxFiles?: number;
+  /** ADR-0143 §2: the categories a `FILE` field accepts, in the order of `FILE_CATEGORIES`; empty accepts any type the installation allows. Only on a `FILE` field. */
+  accepts?: FileCategory[];
   /** The rule when no topic fixes another one (§4). Does not apply to a `CONTEXT` field, which keeps the default `OPTIONAL`. */
   defaultRule: CustomFieldRule;
   /** Whether the customer sees and edits the value on their ticket after sending it (§10). Never for a `CONTEXT` field. */
@@ -149,7 +158,7 @@ export type ProductCustomFieldEntry = Omit<CustomFieldDefinitionSnapshot, 'scope
  * ADR-0120 §2-§3: a field adopted from the organization as it is stored: the same id, a copy of what never changes (key, type, fill, source, trust) and the part the
  * product decides. Its label, help and static options are NOT here: reads compose them from the organization's catalog.
  */
-export type OrganizationCustomFieldEntry = Omit<CustomFieldDefinitionSnapshot, 'scope' | 'label' | 'help' | 'options' | 'unifyingInto' | 'mergedInto'> & { scope: typeof CustomFieldScope.ORGANIZATION };
+export type OrganizationCustomFieldEntry = Omit<CustomFieldDefinitionSnapshot, 'scope' | 'label' | 'help' | 'options' | 'maxFiles' | 'accepts' | 'unifyingInto' | 'mergedInto'> & { scope: typeof CustomFieldScope.ORGANIZATION };
 export type CustomFieldEntrySnapshot = ProductCustomFieldEntry | OrganizationCustomFieldEntry;
 
 export interface CustomFieldCatalogSnapshot {
@@ -165,6 +174,9 @@ export interface SharedCustomFieldPart {
   label: string;
   help: string | null;
   options: CustomFieldOption[];
+  /** ADR-0143 §2: only for a `FILE` field. */
+  maxFiles?: number;
+  accepts?: FileCategory[];
 }
 
 /** What a product catalog reads of an organization field: its id, its shared part and whether the organization archived it. */
@@ -218,6 +230,10 @@ export interface EditableCustomFieldInput {
   readonly label: string;
   readonly help?: string | null | undefined;
   readonly options?: readonly { readonly value: string; readonly label: string }[] | undefined;
+  /** ADR-0143 §2: only for a `FILE` field (refused on any other): 1..10, 1 when omitted. */
+  readonly maxFiles?: number | undefined;
+  /** ADR-0143 §2: only for a `FILE` field (refused on any other): categories without repeats; empty or omitted, any type the installation allows. */
+  readonly accepts?: readonly string[] | undefined;
   readonly defaultRule?: string | undefined;
   readonly visibleToCustomer?: boolean | undefined;
   readonly sharedWithIntegrations?: boolean | undefined;
@@ -240,7 +256,7 @@ export interface AddCustomFieldInput extends EditableCustomFieldInput, CustomFie
 }
 
 /** The shared part of a definition as it arrives: what the organization edits for an adopted field (ADR-0120 §3). */
-export type SharedCustomFieldInput = Pick<EditableCustomFieldInput, 'label' | 'help' | 'options'>;
+export type SharedCustomFieldInput = Pick<EditableCustomFieldInput, 'label' | 'help' | 'options' | 'maxFiles' | 'accepts'>;
 
 /** ADR-0120 §2: what a product chooses when it adopts an organization field; `OPTIONAL` when omitted (the organization's bulk adoption sends `HIDDEN`). */
 export interface AdoptCustomFieldInput {
@@ -269,7 +285,7 @@ type Kind = CustomFieldKind;
 
 /**
  * The fixed part of a new field: a `CONTEXT` field is a TEXT, a NUMBER or a static SELECT and has a trust (§8, decided 2026-11-20); any other has none,
- * and only a SELECT or a MULTI_SELECT takes `HOST` options (§2, §7, Q8). A `MULTI_SELECT` is never `CONTEXT`.
+ * and only a SELECT or a MULTI_SELECT takes `HOST` options (§2, §7, Q8). A `MULTI_SELECT` is never `CONTEXT`; a `FILE` is only `MANUAL` and `STATIC` (ADR-0143 §1).
  */
 export function parseCustomFieldKind(input: CustomFieldKindInput): Result<Kind, InvalidCustomFieldDataError> {
   const type = ACCEPTED_CUSTOM_FIELD_TYPES.find((t) => t === input.type);
@@ -278,6 +294,7 @@ export function parseCustomFieldKind(input: CustomFieldKindInput): Result<Kind, 
   if (fill === undefined) return Err(new InvalidCustomFieldDataError('fill'));
   const source = CUSTOM_FIELD_SOURCES.find((x) => x === (input.source ?? CustomFieldSource.STATIC));
   if (source === undefined) return Err(new InvalidCustomFieldDataError('source'));
+  if (type === CustomFieldType.FILE && fill === CustomFieldFill.SUGGESTED) return Err(new InvalidCustomFieldDataError('fill')); // a file is never preloaded by the page (ADR-0143 §1)
   if (fill !== CustomFieldFill.CONTEXT) {
     if (source === CustomFieldSource.HOST && !OPTION_TYPES.includes(type)) return Err(new InvalidCustomFieldDataError('source'));
     if (input.trust !== undefined && input.trust !== null) return Err(new InvalidCustomFieldDataError('trust')); // only a CONTEXT field has one
@@ -320,8 +337,43 @@ export function parseCustomFieldSharedPart(input: SharedCustomFieldInput, kind: 
   if (help.isErr()) return help;
   const options = parseStaticOptions(input.options, kind);
   if (options.isErr()) return options;
-  return Ok({ label: label.unwrap(), help: help.unwrap(), options: options.unwrap() });
+  const files = parseFileConfig(input, kind);
+  if (files.isErr()) return files;
+  return Ok({ label: label.unwrap(), help: help.unwrap(), options: options.unwrap(), ...files.unwrap() });
 }
+
+/**
+ * ADR-0143 §2: the configuration of a `FILE` field: 1..10 files (1 when omitted) and the categories it accepts (none: any type the installation allows), without
+ * repeats and kept in the order of `FILE_CATEGORIES` so the same set is always the same value. Any other type takes neither: refused rather than ignored.
+ */
+function parseFileConfig(input: Pick<SharedCustomFieldInput, 'maxFiles' | 'accepts'>, kind: Pick<Kind, 'type'>): Result<Pick<SharedCustomFieldPart, 'maxFiles' | 'accepts'>, InvalidCustomFieldDataError> {
+  if (kind.type !== CustomFieldType.FILE) {
+    if (input.maxFiles !== undefined) return Err(new InvalidCustomFieldDataError('maxFiles'));
+    if (input.accepts !== undefined) return Err(new InvalidCustomFieldDataError('accepts'));
+    return Ok({});
+  }
+  const maxFiles = input.maxFiles ?? 1;
+  if (!Number.isInteger(maxFiles) || maxFiles < 1 || maxFiles > MAX_CUSTOM_FIELD_FILES) return Err(new InvalidCustomFieldDataError('maxFiles'));
+  const requested = input.accepts ?? [];
+  const accepts = FILE_CATEGORIES.filter((category) => requested.includes(category));
+  if (accepts.length !== requested.length || new Set(requested).size !== requested.length) return Err(new InvalidCustomFieldDataError('accepts'));
+  return Ok({ maxFiles, accepts });
+}
+
+/** The file configuration of a shared part as members to spread: none when the field has none (a document stored before ADR-0143 has no such member). */
+const fileConfigOf = (part: Pick<SharedCustomFieldPart, 'maxFiles' | 'accepts'>): Pick<SharedCustomFieldPart, 'maxFiles' | 'accepts'> => ({
+  ...(part.maxFiles === undefined ? {} : { maxFiles: part.maxFiles }),
+  ...(part.accepts === undefined ? {} : { accepts: [...part.accepts] }),
+});
+/** Whether a stored `FILE` configuration holds, when it is there (§2). */
+const fileConfigHolds = (part: Pick<SharedCustomFieldPart, 'maxFiles' | 'accepts'>): boolean =>
+  (part.maxFiles === undefined || (Number.isInteger(part.maxFiles) && part.maxFiles >= 1 && part.maxFiles <= MAX_CUSTOM_FIELD_FILES)) &&
+  (part.accepts === undefined || (part.accepts.every((c) => FILE_CATEGORIES.includes(c)) && new Set(part.accepts).size === part.accepts.length));
+/** ADR-0143 §1: whether the kind of a stored field is one a `FILE` may have, and any other type has no file configuration. */
+export const fileKindHolds = (field: Pick<CustomFieldDefinitionSnapshot, 'type' | 'fill' | 'source' | 'maxFiles' | 'accepts'>): boolean =>
+  field.type === CustomFieldType.FILE
+    ? field.fill === CustomFieldFill.MANUAL && field.source === CustomFieldSource.STATIC && fileConfigHolds(field)
+    : field.maxFiles === undefined && field.accepts === undefined;
 
 /** The visibility, the integrations flag and the condition of a field: a `CONTEXT` field is never visible and takes no condition (§5, §8), refused rather than ignored. */
 function parseProductFlags(input: Omit<EditableCustomFieldInput, 'label'>, kind: Kind): Result<Omit<ProductPart, 'defaultRule'>, InvalidCustomFieldDataError> {
@@ -353,9 +405,11 @@ function parseEditable(input: EditableCustomFieldInput, kind: Kind): Result<Edit
   if (defaultRule.isErr()) return defaultRule;
   const options = parseStaticOptions(input.options, kind);
   if (options.isErr()) return options;
+  const files = parseFileConfig(input, kind);
+  if (files.isErr()) return files;
   const flags = parseProductFlags(input, kind);
   if (flags.isErr()) return flags;
-  return Ok({ label: label.unwrap(), help: help.unwrap(), defaultRule: defaultRule.unwrap(), options: options.unwrap(), ...flags.unwrap() });
+  return Ok({ label: label.unwrap(), help: help.unwrap(), defaultRule: defaultRule.unwrap(), options: options.unwrap(), ...files.unwrap(), ...flags.unwrap() });
 }
 
 /** The shape of a condition; whether its controller and values hold is checked against the whole catalog afterwards. */
@@ -453,7 +507,7 @@ function composed(entry: CustomFieldEntrySnapshot, shared: ReadonlyMap<string, S
     const unknown = { ...entry, condition, label: entry.key, help: null, options: [] };
     return forChecks ? { ...unknown, sharedUnknown: true } : { ...unknown, archived: true };
   }
-  return { ...entry, condition, label: definition.label, help: definition.help, options: definition.options.map((o) => ({ ...o })), archived: entry.archived || definition.archived };
+  return { ...entry, condition, label: definition.label, help: definition.help, options: definition.options.map((o) => ({ ...o })), ...fileConfigOf(definition), archived: entry.archived || definition.archived };
 }
 
 const composedAll = (entries: readonly CustomFieldEntrySnapshot[], organization: SharedCustomFieldDefinitions): CheckedField[] => {
@@ -483,12 +537,15 @@ function assertSnapshotInvariants(snapshot: CustomFieldCatalogSnapshot): void {
     broken('a CONTEXT field with a type, source, visibility or condition it cannot have');
   }
   if (!fields.every((f) => isAdopted(f) || parseCustomFieldOptions(f.options, f) !== undefined)) broken('invalid options');
+  if (!fields.every((f) => (isAdopted(f) ? f.type !== CustomFieldType.FILE || (f.fill === CustomFieldFill.MANUAL && f.source === CustomFieldSource.STATIC) : fileKindHolds(f)))) broken('a FILE field that is not MANUAL and STATIC, or a file configuration that does not hold');
   if (firstBrokenCondition(composedAll(fields, [])) !== undefined) broken('a condition that does not hold');
 }
 
 const copyCondition = (condition: CustomFieldCondition | null): CustomFieldCondition | null => (condition === null ? null : { ...condition, values: [...condition.values] });
-const copy = <T extends CustomFieldEntrySnapshot | CustomFieldDefinitionSnapshot>(f: T): T =>
-  'options' in f ? { ...f, options: f.options.map((o) => ({ ...o })), condition: copyCondition(f.condition) } : { ...f, condition: copyCondition(f.condition) };
+const copy = <T extends CustomFieldEntrySnapshot | CustomFieldDefinitionSnapshot>(f: T): T => {
+  const accepts = 'accepts' in f && f.accepts !== undefined ? { accepts: [...f.accepts] } : {};
+  return 'options' in f ? { ...f, options: f.options.map((o) => ({ ...o })), ...accepts, condition: copyCondition(f.condition) } : { ...f, condition: copyCondition(f.condition) };
+};
 
 const sameCondition = (a: CustomFieldCondition | null, b: CustomFieldCondition | null): boolean =>
   a === null || b === null
@@ -497,7 +554,13 @@ const sameCondition = (a: CustomFieldCondition | null, b: CustomFieldCondition |
 
 /** Whether two shared parts are the same, option by option in order. */
 export const sameCustomFieldSharedPart = (a: SharedCustomFieldPart, b: SharedCustomFieldPart): boolean =>
-  a.label === b.label && a.help === b.help && a.options.length === b.options.length && a.options.every((o, i) => o.value === b.options[i]?.value && o.label === b.options[i]?.label);
+  a.label === b.label &&
+  a.help === b.help &&
+  a.options.length === b.options.length &&
+  a.options.every((o, i) => o.value === b.options[i]?.value && o.label === b.options[i]?.label) &&
+  a.maxFiles === b.maxFiles &&
+  (a.accepts?.length ?? -1) === (b.accepts?.length ?? -1) &&
+  (a.accepts ?? []).every((c, i) => c === b.accepts?.[i]);
 
 /** Whether a field already has this product part, member by member (key order of a stored document does not matter). */
 const sameProductPart = (next: ProductPart, field: ProductPart): boolean =>
@@ -786,10 +849,10 @@ export class CustomFieldCatalog extends AggregateRoot<string> {
     if (isAdopted(field)) return Err(new CustomFieldSharedWithOrganizationError());
     if (field.archived) return Err(new CustomFieldArchivedError());
     if (unifying(field)) return Err(new CustomFieldUnifyingError());
-    const { label, help, options, ...rest } = copy(field);
+    const { label, help, options, maxFiles, accepts, ...rest } = copy(field);
     const entry: OrganizationCustomFieldEntry = { ...rest, scope: CustomFieldScope.ORGANIZATION };
     this.state = { ...this.state, fields: this.state.fields.map((f) => (f.id === field.id ? entry : f)) };
-    return Ok({ id: field.id, key: field.key, label, help, type: field.type, fill: field.fill, source: field.source, trust: field.trust, options, archived: false });
+    return Ok({ id: field.id, key: field.key, label, help, type: field.type, fill: field.fill, source: field.source, trust: field.trust, options, ...fileConfigOf({ ...(maxFiles === undefined ? {} : { maxFiles }), ...(accepts === undefined ? {} : { accepts }) }), archived: false });
   }
 
   /** The active fields in the order given (each exactly once), archived ones after them in the order they had. Idempotent. */

@@ -674,6 +674,38 @@ describe('ProductsCustomFieldFormDirectory.catalogOf (a move or a split to anoth
     expect(changed.fields).toEqual([expect.objectContaining({ fieldId: plan, rule: 'REQUIRED', definition: expect.objectContaining({ label: 'Plan contratado', help: 'Lo contratado', options }) })]);
   });
 
+  // ADR-0143 §2, §3: ticketing reads the file configuration of a FILE field from the form, the catalog and the organization's catalog.
+  it('answers the maxFiles and accepts of a FILE field in the form, in the catalog and, for an organization field, in the organization catalog, and checks a value against maxFiles', async () => {
+    const catalogs = new InMemoryCustomFieldCatalogRepository();
+    const organizations = new InMemoryOrganizationCustomFieldCatalogRepository();
+    const organization = expectOk(OrganizationCustomFieldCatalog.open(TEST_TENANT_ID));
+    const plans = expectOk(organization.addField({ key: 'plans', label: 'Planos', type: 'FILE', maxFiles: 3, accepts: ['PDF'] }, ctx()));
+    const definition = organization.field(plans);
+    if (definition === undefined) throw new Error('missing definition');
+    expectOk(await organizations.save(organization));
+    const catalog = expectOk(CustomFieldCatalog.open(PRODUCT));
+    const photo = expectOk(catalog.addField({ key: 'photo', label: 'Foto', type: 'FILE', maxFiles: 2, accepts: ['IMAGE'] }, ctx()));
+    const note = expectOk(catalog.addField({ key: 'note', label: 'Nota', type: 'TEXT' }, ctx()));
+    expectOk(catalog.adoptOrganizationField(definition, {}, ctx(), organization.fields()));
+    expectOk(await catalogs.save(catalog));
+    const directory = new ProductsCustomFieldFormDirectory(catalogs, new InMemoryTopicTreeRepository(), organizations);
+    const ids = ['00000000-0000-7000-8000-00000000aa01', '00000000-0000-7000-8000-00000000aa02', '00000000-0000-7000-8000-00000000aa03'];
+
+    const form = await directory.formOf({ productId: PRODUCT, topicId: null, values: { photo: ids.slice(0, 2), plans: ids, note: 'x' }, hostOptions: 'LABELLED' });
+    const entry = (id: string) => form.fields.find((f) => f.fieldId === id);
+    expect(entry(photo)).toMatchObject({ type: 'FILE', definition: { type: 'FILE', maxFiles: 2, accepts: ['IMAGE'], options: [] }, checked: { ok: true, value: ids.slice(0, 2) } });
+    expect(entry(plans)).toMatchObject({ definition: { maxFiles: 3, accepts: ['PDF'] }, checked: { ok: true, value: ids } });
+    expect(entry(note)?.definition).not.toHaveProperty('maxFiles');
+    const tooMany = await directory.formOf({ productId: PRODUCT, topicId: null, values: { photo: ids }, hostOptions: 'LABELLED' });
+    expect(tooMany.fields.find((f) => f.fieldId === photo)?.checked).toEqual({ ok: false, problem: 'TOO_LONG' });
+
+    const fields = await directory.catalogOf(PRODUCT);
+    expect(fields.find((f) => f.fieldId === photo)).toMatchObject({ type: 'FILE', maxFiles: 2, accepts: ['IMAGE'] });
+    expect(fields.find((f) => f.fieldId === plans)).toMatchObject({ maxFiles: 3, accepts: ['PDF'] });
+    expect(fields.find((f) => f.fieldId === note)).not.toHaveProperty('maxFiles');
+    expect(await directory.organizationCatalogOf()).toEqual([{ fieldId: plans, key: 'plans', type: 'FILE', fill: 'MANUAL', archived: false, label: 'Planos', maxFiles: 3, accepts: ['PDF'] }]);
+  });
+
   // ADR-0120 §8: the inbox checks a filter by an organization field without a product against the organization's catalog.
   it('answers the organization catalog, archived fields included, with the organization label and options and no product part', async () => {
     const organizations = new InMemoryOrganizationCustomFieldCatalogRepository();

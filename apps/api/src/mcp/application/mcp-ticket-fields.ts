@@ -18,7 +18,8 @@ export const TICKET_FIELDS_SCOPES: readonly string[] = [MCP_TICKET_DATA_SCOPE];
 export interface TicketFieldView {
   readonly key: string;
   readonly label: string;
-  readonly type: CustomFieldDefinitionType;
+  /** Never a `FILE` field: it is not a filter (ADR-0143 §11). */
+  readonly type: Exclude<CustomFieldDefinitionType, 'FILE'>;
   readonly operators: readonly CustomFieldFilterOperator[];
   readonly options: readonly { readonly value: string; readonly label: string }[];
   readonly moreOptions: number;
@@ -44,7 +45,7 @@ function viewOf(productId: string, catalog: TicketDataCatalog): TicketFieldsView
   const tags = catalog.tags.filter((tag) => !tag.archived);
   let optionsLeft = MCP_CATALOG_OPTIONS;
   const fields = catalog.fields
-    .filter((field) => !field.archived)
+    .flatMap((field) => (field.archived || field.type === 'FILE' ? [] : [{ ...field, type: field.type }]))
     .slice(0, MCP_CATALOG_FIELDS)
     .map((field): TicketFieldView => {
       const all = field.options ?? [];

@@ -1,6 +1,7 @@
 import { Schema } from 'mongoose';
 import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import { FILE_CATEGORIES } from '../../../shared/kernel/file-category.js';
 import { CUSTOM_FIELD_FILLS, CUSTOM_FIELD_RULES, CUSTOM_FIELD_SCOPES, CUSTOM_FIELD_SOURCES, CUSTOM_FIELD_TRUSTS, CUSTOM_FIELD_TYPES, CustomFieldScope } from '../../domain/custom-field-catalog.js';
 
 export const CUSTOM_FIELD_CATALOGS_COLLECTION = 'custom_field_catalogs';
@@ -31,6 +32,9 @@ export interface CustomFieldDoc {
   /** ADR-0118 phase 3, only for a CONTEXT field; absent on a field stored before it, which reads as none. */
   trust?: string | null;
   options?: CustomFieldOptionDoc[];
+  /** ADR-0143 §2, a FILE field of the product only (an adopted one reads them from the organization): absent on every other field (no migration). */
+  maxFiles?: number;
+  accepts?: string[];
   defaultRule: string;
   visibleToCustomer: boolean;
   sharedWithIntegrations: boolean;
@@ -81,6 +85,8 @@ const FieldSchema = new Schema<CustomFieldDoc>(
     source: { type: String, required: false, enum: [...CUSTOM_FIELD_SOURCES] },
     trust: { type: String, required: false, default: null, enum: [...CUSTOM_FIELD_TRUSTS, null] },
     options: { type: [OptionSchema], required: ownsDefinition, default: undefined },
+    maxFiles: { type: Number, required: false, min: 1, max: 10 },
+    accepts: { type: [{ type: String, enum: [...FILE_CATEGORIES] }], required: false, default: undefined },
     defaultRule: { type: String, required: true, enum: [...CUSTOM_FIELD_RULES] },
     visibleToCustomer: { type: Boolean, required: true },
     sharedWithIntegrations: { type: Boolean, required: true },

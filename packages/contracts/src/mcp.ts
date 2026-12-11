@@ -234,7 +234,9 @@ export const MCP_FIELD_LABEL_LENGTH = 60;
 export const MCP_FIELD_VALUE_LENGTH = 500;
 
 /** ADR-0118 §1: the types of a custom field, in the code's vocabulary. */
-export const MCP_CUSTOM_FIELD_TYPES = ['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT', 'MULTI_SELECT'] as const;
+export const MCP_CUSTOM_FIELD_TYPES = ['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT', 'MULTI_SELECT', 'FILE'] as const;
+/** ADR-0143 §11: the types `list_ticket_fields` lists and `search_tickets` may filter by: a `FILE` field is never one. */
+export const MCP_FILTERABLE_FIELD_TYPES = ['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT', 'MULTI_SELECT'] as const;
 
 const tagNameSchema = z.string().refine(atMostCodePoints(MCP_TAG_NAME_LENGTH));
 const fieldLabelSchema = z.string().refine(atMostCodePoints(MCP_FIELD_LABEL_LENGTH));
@@ -302,7 +304,7 @@ export type ListTicketFieldsToolArguments = z.infer<typeof listTicketFieldsToolA
 const catalogFieldSchema = z.object({
   key: z.string(),
   label: fieldLabelSchema,
-  type: z.enum(MCP_CUSTOM_FIELD_TYPES),
+  type: z.enum(MCP_FILTERABLE_FIELD_TYPES),
   operators: z.array(z.enum(MCP_FIELD_OPERATORS)).max(MCP_FIELD_OPERATORS.length),
   options: z.array(z.object({ value: z.string(), label: z.string().refine(atMostCodePoints(MCP_OPTION_LABEL_LENGTH)) })).max(MCP_FIELD_OPTIONS),
   moreOptions: z.number().int().min(0),

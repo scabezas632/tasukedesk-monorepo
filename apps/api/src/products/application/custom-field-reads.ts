@@ -1,5 +1,6 @@
 import { isGroupContact } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import type { FileCategory } from '../../shared/kernel/file-category.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid, isCanonicalUuid } from '../../shared/kernel/uuid.js';
@@ -98,6 +99,9 @@ export interface CustomerFormFieldView {
   readonly source: CustomFieldSource;
   /** A STATIC SELECT's options, or a HOST one's from the token of the request. */
   readonly options: readonly HostOption[];
+  /** ADR-0143 §2: only a `FILE` field: how many files it admits and the categories it accepts (none: any type the installation allows). */
+  readonly maxFiles?: number;
+  readonly accepts?: FileCategory[];
   readonly defaultRule: CustomFieldRule;
   readonly visibleToCustomer: boolean;
   readonly condition: CustomFieldCondition | null;
@@ -173,7 +177,8 @@ function customerFormFieldOf(field: CustomFieldDefinitionSnapshot, hostOptions: 
   const options = field.source === CustomFieldSource.HOST ? (Object.hasOwn(hostOptions, field.key) ? (hostOptions[field.key] ?? []) : []) : field.options;
   if (field.source === CustomFieldSource.HOST && options.length === 0) return [];
   const { id, key, label, help, type, fill, source, defaultRule, visibleToCustomer, condition } = field;
-  return [{ id, key, label, help, type, fill, source, options: options.map((o) => ({ value: o.value, label: o.label })), defaultRule, visibleToCustomer, condition }];
+  const files = { ...(field.maxFiles === undefined ? {} : { maxFiles: field.maxFiles }), ...(field.accepts === undefined ? {} : { accepts: [...field.accepts] }) };
+  return [{ id, key, label, help, type, fill, source, options: options.map((o) => ({ value: o.value, label: o.label })), ...files, defaultRule, visibleToCustomer, condition }];
 }
 
 /** Every topic of the tree, or only `rootId` and the topics under it. */

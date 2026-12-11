@@ -12,7 +12,7 @@ interface Vectors {
   fields: FormField[];
   topics: FormTopic[];
   formCases: { name: string; topicId: string | null; values: Record<string, unknown>; hostOptions?: HostOptions; expected: { key: string; rule: string; ruleSource: string; ruleTopicId: string | null; raisedByCondition: boolean }[] }[];
-  valueCases: { name: string; field: Pick<FormField, 'type'> & { options?: FormField['options']; source?: FormField['source']; key?: string }; hostOptions?: HostOptions; value: unknown; expected: { ok: true; value: unknown; label?: string } | { ok: false; reason: string } }[];
+  valueCases: { name: string; field: Pick<FormField, 'type'> & { options?: FormField['options']; source?: FormField['source']; key?: string; maxFiles?: number }; hostOptions?: HostOptions; value: unknown; expected: { ok: true; value: unknown; label?: string } | { ok: false; reason: string } }[];
 }
 const vectors = JSON.parse(readFileSync(new URL('../../../contracts/src/fixtures/custom-field-form-vectors.json', import.meta.url), 'utf8')) as Vectors;
 
@@ -49,7 +49,7 @@ describe('resolveCustomFieldForm in the SDK (ADR-0118 §4-§5)', () => {
 
 describe('checkCustomFieldValue in the SDK (ADR-0118 §2-§3)', () => {
   it.each(vectors.valueCases.map((c) => [c.name, c] as const))('%s', (_, c) => {
-    const result = checkCustomFieldValue({ type: c.field.type, options: c.field.options ?? [], ...(c.field.source === undefined ? {} : { source: c.field.source }), key: c.field.key ?? 'field' }, c.value, c.hostOptions);
+    const result = checkCustomFieldValue({ type: c.field.type, options: c.field.options ?? [], ...(c.field.source === undefined ? {} : { source: c.field.source }), key: c.field.key ?? 'field', ...(c.field.maxFiles === undefined ? {} : { maxFiles: c.field.maxFiles }) }, c.value, c.hostOptions);
     if (c.expected.ok) expect(result).toEqual(c.expected.label === undefined ? { ok: true, value: c.expected.value } : { ok: true, value: c.expected.value, label: c.expected.label });
     else expect(result).toEqual({ ok: false, reason: c.expected.reason });
   });

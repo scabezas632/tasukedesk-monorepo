@@ -270,6 +270,24 @@ describe('custom field use cases (ADR-0118 §2, §4, §9-§10)', () => {
       expect(JSON.stringify(view)).not.toContain(gone);
     });
 
+    // ADR-0143 §2: the file configuration is part of the field an admin reads and of the form a customer fills.
+    it('adds and changes a FILE field with its maxFiles and accepts, and shows them to the admin and to the customer, never to another type', async () => {
+      const photo = expectOk(await add.execute({ actor: admin, productId, field: { key: 'photo', label: 'Foto', type: 'FILE', maxFiles: 3, accepts: ['PDF', 'IMAGE'] } })).fieldId;
+      const note = await addText('note');
+      expect(expectOk(await read.execute({ actor: admin, productId })).fields.map((f) => [f.key, f.maxFiles, f.accepts])).toEqual([
+        ['photo', 3, ['IMAGE', 'PDF']],
+        ['note', undefined, undefined],
+      ]);
+      const view = expectOk(await form.execute({ actor: contactOf(productId) }));
+      expect(view.fields.find((f) => f.id === photo)).toMatchObject({ type: 'FILE', maxFiles: 3, accepts: ['IMAGE', 'PDF'], options: [] });
+      expect(view.fields.find((f) => f.id === note)).not.toHaveProperty('maxFiles');
+      expectOk(await change.execute({ actor: admin, productId, fieldId: photo, field: { label: 'Foto', maxFiles: 5, accepts: [] } }));
+      expect((await catalogs.findByProduct(productId)).unwrap().field(photo)).toMatchObject({ maxFiles: 5, accepts: [] });
+      expect(catalogs.outbox.map((e) => e.type)).toEqual(['products.custom-field-added', 'products.custom-field-added', 'products.custom-field-changed']);
+      const refused = expectErr(await add.execute({ actor: admin, productId, field: { key: 'bad', label: 'Mala', type: 'FILE', maxFiles: 11 } }), InvalidCustomFieldDataError);
+      expect(refused.field).toBe('maxFiles');
+    });
+
     it('answers a SUGGESTED field like a MANUAL one, a HOST field with the options of the token only, and never a CONTEXT field (§7, §8)', async () => {
       const { incident } = await plantTopics();
       const site = await addText('site', { fill: 'SUGGESTED' });

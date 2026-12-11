@@ -44,6 +44,17 @@ export function organizationCustomFieldCatalogRepositoryContract(make: () => Pro
       expect((await stored()).toSnapshot()).toEqual({ ...catalog.toSnapshot(), version: 1 });
     });
 
+    // ADR-0143 §2: the file configuration is shared with every product that adopts the field.
+    it('persists and reloads a FILE field with its maxFiles and accepts', async () => {
+      const catalog = aFullCatalog();
+      const plans = expectOk(catalog.addField({ key: 'plans', label: 'Planos', type: 'FILE', maxFiles: 5, accepts: ['VIDEO', 'IMAGE'] }, ctx));
+      expectOk(await world.repository.save(catalog));
+      const again = await stored();
+      expect(again.toSnapshot()).toEqual({ ...catalog.toSnapshot(), version: 1 });
+      expect(again.field(plans)).toMatchObject({ type: 'FILE', maxFiles: 5, accepts: ['IMAGE', 'VIDEO'] });
+      expect(again.fields().find((f) => f.key === 'plan')).not.toHaveProperty('maxFiles');
+    });
+
     // ADR-0120 §2: what every read of a product catalog composes its adopted fields with: the definitions of the tenant of the work in progress.
     it('reads the shared definitions of the current tenant, archived ones included, and none for an organization without a catalog', async () => {
       expect(await world.repository.currentDefinitions()).toEqual([]);

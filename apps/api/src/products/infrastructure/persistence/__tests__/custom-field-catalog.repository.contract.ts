@@ -55,6 +55,24 @@ export function customFieldCatalogRepositoryContract(make: () => Promise<CustomF
       expect((await stored()).toSnapshot()).toEqual({ ...catalog.toSnapshot(), version: 1 });
     });
 
+    // ADR-0143 §2: a FILE field keeps its maxFiles and accepts; a field of another type stores neither, and an adopted FILE field reads them from the organization.
+    it('persists and reloads a FILE field with its maxFiles and accepts, and a field of another type without either', async () => {
+      const catalog = opened();
+      const photo = expectOk(catalog.addField({ key: 'photo', label: 'Foto', type: 'FILE', maxFiles: 4, accepts: ['PDF', 'IMAGE'] }, ctx));
+      expectOk(catalog.addField({ key: 'note', label: 'Nota', type: 'TEXT' }, ctx));
+      const organization = expectOk(OrganizationCustomFieldCatalog.open(TEST_TENANT_ID));
+      const plans = expectOk(organization.addField({ key: 'plans', label: 'Planos', type: 'FILE', maxFiles: 2 }, ctx));
+      expectOk(catalog.adoptOrganizationField(definitionOf(organization, plans), {}, ctx, organization.fields()));
+      expectOk(await world.repository.save(catalog));
+      const again = await stored();
+      expect(again.toSnapshot()).toEqual({ ...catalog.toSnapshot(), version: 1 });
+      expect(again.field(photo)).toMatchObject({ type: 'FILE', maxFiles: 4, accepts: ['IMAGE', 'PDF'] });
+      const snapshot = again.toSnapshot().fields;
+      expect(snapshot.find((f) => f.key === 'note')).not.toHaveProperty('maxFiles');
+      expect(snapshot.find((f) => f.id === plans)).not.toHaveProperty('maxFiles');
+      expect(again.field(plans, organization.fields())).toMatchObject({ maxFiles: 2, accepts: [] });
+    });
+
     // ADR-0120 §2: an adopted field is stored with its scope, its fixed parts and the product part only; label, help and options stay in the organization.
     it('persists and reloads fields adopted from the organization, with their scope and a condition on one', async () => {
       const organization = expectOk(OrganizationCustomFieldCatalog.open(TEST_TENANT_ID));

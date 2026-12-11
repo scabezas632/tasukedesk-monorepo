@@ -9,7 +9,7 @@ import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { Ticket } from '../ticket.js';
 import type { OpenTicketInput, TicketSnapshot } from '../ticket.js';
-import { applyCustomFieldChanges, CustomFieldEditor, customFieldChangesBetween, customFieldTextsOf, customFieldValuesAfter, customerVisibleCustomFields, inheritedCustomFieldValues } from '../ticket-custom-fields.js';
+import { applyCustomFieldChanges, CustomFieldEditor, customFieldChangesBetween, customerCustomFieldTextsOf, customFieldTextsOf, noteCustomFieldTextsOf, customFieldValuesAfter, customerVisibleCustomFields, inheritedCustomFieldValues } from '../ticket-custom-fields.js';
 import type { CustomFieldCatalogField, CustomFieldForm, CustomFieldFormEntry, TicketCustomFieldValue } from '../ticket-custom-fields.js';
 import { TicketNumber } from '../ticket-number.js';
 import { CustomFieldInvalidError, CustomFieldNotAvailableError, TicketNotModifiableError } from '../ticketing.errors.js';
@@ -442,5 +442,28 @@ describe('customFieldTextsOf (ADR-0118 §13: what a rule\'s template shows of a 
     expect(customFieldTextsOf(values, (value) => value.key !== 'version', 'es')).toEqual({ project: 'Obra Las Condes', host: 'h-9', urgent: 'No', seats: '12.5', modules: 'Planos, Costos' });
     expect(customFieldTextsOf(values, (value) => value.key === 'urgent', 'en')).toEqual({ urgent: 'No' });
     expect(customFieldTextsOf([{ ...values[2], value: true } as never], () => true, 'en')).toEqual({ urgent: 'Yes' });
+  });
+});
+
+describe('a FILE value never reaches a template (ADR-0143 §11: the attachment ids are not text to show)', () => {
+  const values = [
+    { fieldId: 'f1', key: 'project', type: 'TEXT' as const, fill: 'MANUAL' as const, value: 'Obra' },
+    { fieldId: 'f2', key: 'photo', type: 'FILE' as const, fill: 'MANUAL' as const, value: ['00000000-0000-7000-8000-00000000aa01', '00000000-0000-7000-8000-00000000aa02'] },
+  ];
+  const catalog = [
+    { fieldId: 'f1', key: 'project', type: 'TEXT' as const, fill: 'MANUAL' as const, archived: false, visibleToCustomer: true },
+    { fieldId: 'f2', key: 'photo', type: 'FILE' as const, fill: 'MANUAL' as const, archived: false, visibleToCustomer: true },
+  ];
+
+  it('skips the field in the texts of a template, a note and a notice to the customer', () => {
+    expect(customFieldTextsOf(values, () => true, 'es')).toEqual({ project: 'Obra' });
+    expect(noteCustomFieldTextsOf(catalog, values, 'es')).toEqual({ project: 'Obra' });
+    expect(customerCustomFieldTextsOf(catalog, values, 'es')).toEqual({ project: 'Obra' });
+  });
+
+  it('skips a value whose type was not stamped when the catalog says the field is a FILE', () => {
+    const unstamped = values.map(({ type, ...rest }) => rest);
+    expect(noteCustomFieldTextsOf(catalog, unstamped, 'es')).toEqual({ project: 'Obra' });
+    expect(customerCustomFieldTextsOf(catalog, unstamped, 'es')).toEqual({ project: 'Obra' });
   });
 });

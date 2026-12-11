@@ -1,6 +1,7 @@
 import { Schema } from 'mongoose';
 import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import { FILE_CATEGORIES } from '../../../shared/kernel/file-category.js';
 import { CUSTOM_FIELD_FILLS, CUSTOM_FIELD_SOURCES, CUSTOM_FIELD_TRUSTS, CUSTOM_FIELD_TYPES } from '../../domain/custom-field-catalog.js';
 import type { CustomFieldOptionDoc } from './custom-field-catalog.schema.js';
 
@@ -16,6 +17,9 @@ export interface OrganizationCustomFieldDoc {
   source: string;
   trust: string | null;
   options: CustomFieldOptionDoc[];
+  /** ADR-0143 §2, a FILE field only: absent on every other field (no migration). */
+  maxFiles?: number;
+  accepts?: string[];
   archived: boolean;
 }
 
@@ -42,6 +46,8 @@ const FieldSchema = new Schema<OrganizationCustomFieldDoc>(
     source: { type: String, required: true, enum: [...CUSTOM_FIELD_SOURCES] },
     trust: { type: String, required: false, default: null, enum: [...CUSTOM_FIELD_TRUSTS, null] },
     options: { type: [OptionSchema], required: true },
+    maxFiles: { type: Number, required: false, min: 1, max: 10 },
+    accepts: { type: [{ type: String, enum: [...FILE_CATEGORIES] }], required: false, default: undefined },
     archived: { type: Boolean, required: true },
   },
   { _id: false },

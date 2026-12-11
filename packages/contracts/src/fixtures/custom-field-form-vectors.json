@@ -2939,6 +2939,137 @@
         "ok": false,
         "reason": "TYPE"
       }
+    },
+    {
+      "name": "FILE: a list of attachment ids, at most maxFiles",
+      "field": {
+        "type": "FILE",
+        "maxFiles": 2
+      },
+      "value": [
+        "0189f3a2-0000-7000-8000-00000000a001",
+        "0189f3a2-0000-7000-8000-00000000a002"
+      ],
+      "expected": {
+        "ok": true,
+        "value": [
+          "0189f3a2-0000-7000-8000-00000000a001",
+          "0189f3a2-0000-7000-8000-00000000a002"
+        ]
+      }
+    },
+    {
+      "name": "FILE: one id when maxFiles is not given",
+      "field": {
+        "type": "FILE"
+      },
+      "value": [
+        "0189f3a2-0000-7000-8000-00000000a001"
+      ],
+      "expected": {
+        "ok": true,
+        "value": [
+          "0189f3a2-0000-7000-8000-00000000a001"
+        ]
+      }
+    },
+    {
+      "name": "FILE: more ids than maxFiles",
+      "field": {
+        "type": "FILE",
+        "maxFiles": 2
+      },
+      "value": [
+        "0189f3a2-0000-7000-8000-00000000a001",
+        "0189f3a2-0000-7000-8000-00000000a002",
+        "0189f3a2-0000-7000-8000-00000000a003"
+      ],
+      "expected": {
+        "ok": false,
+        "reason": "TOO_LONG"
+      }
+    },
+    {
+      "name": "FILE: two ids when maxFiles is not given",
+      "field": {
+        "type": "FILE"
+      },
+      "value": [
+        "0189f3a2-0000-7000-8000-00000000a001",
+        "0189f3a2-0000-7000-8000-00000000a002"
+      ],
+      "expected": {
+        "ok": false,
+        "reason": "TOO_LONG"
+      }
+    },
+    {
+      "name": "FILE: an empty list",
+      "field": {
+        "type": "FILE",
+        "maxFiles": 2
+      },
+      "value": [],
+      "expected": {
+        "ok": false,
+        "reason": "EMPTY"
+      }
+    },
+    {
+      "name": "FILE: a single id that is not a list",
+      "field": {
+        "type": "FILE",
+        "maxFiles": 2
+      },
+      "value": "0189f3a2-0000-7000-8000-00000000a001",
+      "expected": {
+        "ok": false,
+        "reason": "TYPE"
+      }
+    },
+    {
+      "name": "FILE: a repeated id",
+      "field": {
+        "type": "FILE",
+        "maxFiles": 2
+      },
+      "value": [
+        "0189f3a2-0000-7000-8000-00000000a001",
+        "0189f3a2-0000-7000-8000-00000000a001"
+      ],
+      "expected": {
+        "ok": false,
+        "reason": "TYPE"
+      }
+    },
+    {
+      "name": "FILE: an item that is not text",
+      "field": {
+        "type": "FILE",
+        "maxFiles": 2
+      },
+      "value": [
+        "0189f3a2-0000-7000-8000-00000000a001",
+        1
+      ],
+      "expected": {
+        "ok": false,
+        "reason": "TYPE"
+      }
+    },
+    {
+      "name": "FILE: an empty id",
+      "field": {
+        "type": "FILE",
+        "maxFiles": 2
+      },
+      "value": [
+        ""
+      ],
+      "expected": {
+        "ok": false,
+        "reason": "EMPTY"
+      }
     }
   ]
 }

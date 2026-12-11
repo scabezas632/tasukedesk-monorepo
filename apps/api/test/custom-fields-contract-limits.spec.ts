@@ -5,7 +5,9 @@ import {
   customFieldSourceSchema,
   customFieldTrustSchema,
   customFieldTypeSchema,
+  fileCategorySchema,
   MAX_ACTIVE_CUSTOM_FIELDS as WIRE_MAX_ACTIVE,
+  MAX_CUSTOM_FIELD_FILES as WIRE_MAX_FILES,
   MAX_ACTIVE_ORGANIZATION_CUSTOM_FIELDS as WIRE_MAX_ACTIVE_ORGANIZATION,
   MAX_BULK_ADOPTION_PRODUCTS as WIRE_MAX_BULK_ADOPTION,
   MAX_CUSTOM_FIELD_OPTIONS as WIRE_MAX_OPTIONS,
@@ -16,6 +18,7 @@ import { CUSTOM_FIELD_FILLS, CUSTOM_FIELD_RULES, CUSTOM_FIELD_SOURCES, CUSTOM_FI
 import { MAX_BULK_ADOPTION_PRODUCTS } from '../src/products/application/custom-field-adoption.js';
 import { CUSTOM_FIELD_SCOPES } from '../src/products/domain/custom-field-catalog.js';
 import { MAX_ACTIVE_ORGANIZATION_CUSTOM_FIELDS } from '../src/products/domain/organization-custom-field-catalog.js';
+import { FILE_CATEGORIES, MAX_CUSTOM_FIELD_FILES } from '../src/shared/kernel/file-category.js';
 import { DefaultDomainContextFactory } from '../src/shared/kernel/domain-context.js';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
@@ -40,9 +43,23 @@ describe('the limits of the custom field contracts are the limits of the domain 
     expect(customFieldSourceSchema.options).toEqual([...CUSTOM_FIELD_SOURCES]);
     expect(customFieldTrustSchema.options).toEqual([...CUSTOM_FIELD_TRUSTS]);
     expect([WIRE_MAX_ACTIVE, WIRE_MAX_OPTIONS]).toEqual([MAX_ACTIVE_CUSTOM_FIELDS, MAX_CUSTOM_FIELD_OPTIONS]);
+    // ADR-0143 §2: the file categories and the most files a FILE field admits.
+    expect(fileCategorySchema.options).toEqual([...FILE_CATEGORIES]);
+    expect(WIRE_MAX_FILES).toBe(MAX_CUSTOM_FIELD_FILES);
     // ADR-0120 §2, §4: the scope of a product field, the cap of the organization and the products of one bulk adoption.
     expect(customFieldScopeSchema.options).toEqual([...CUSTOM_FIELD_SCOPES]);
     expect([WIRE_MAX_ACTIVE_ORGANIZATION, WIRE_MAX_BULK_ADOPTION]).toEqual([MAX_ACTIVE_ORGANIZATION_CUSTOM_FIELDS, MAX_BULK_ADOPTION_PRODUCTS]);
+  });
+
+  it.each([
+    ['1 file', { maxFiles: 1 }, true],
+    ['10 files', { maxFiles: 10 }, true],
+    ['0 files', { maxFiles: 0 }, false],
+    ['11 files', { maxFiles: 11 }, false],
+    ['a known category', { accepts: ['IMAGE', 'OTHER'] }, true],
+    ['an unknown category', { accepts: ['EXE'] }, false],
+  ])('a FILE field with %s: both accept or both refuse', (_, delta, expected) => {
+    expect(accepted({ key: 'photo', label: 'Foto', type: 'FILE', ...delta })).toEqual({ domain: expected, contract: expected });
   });
 
   it.each([

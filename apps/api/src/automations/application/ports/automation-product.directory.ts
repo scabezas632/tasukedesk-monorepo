@@ -11,7 +11,7 @@ import type { ProductCustomerNotices } from '../../domain/automation-notice-rule
 export interface AutomationCustomField {
   readonly fieldId: string;
   readonly key: string;
-  readonly type: 'TEXT' | 'NUMBER' | 'DATE' | 'CHECKBOX' | 'SELECT' | 'MULTI_SELECT';
+  readonly type: 'TEXT' | 'NUMBER' | 'DATE' | 'CHECKBOX' | 'SELECT' | 'MULTI_SELECT' | 'FILE';
   readonly fill: 'MANUAL' | 'SUGGESTED' | 'CONTEXT';
   /** Exactly for a CONTEXT field: unsigned from the page (`PAGE`, never decides nor is shown by a rule) or signed in the token (`TOKEN`). */
   readonly trust: 'PAGE' | 'TOKEN' | null;

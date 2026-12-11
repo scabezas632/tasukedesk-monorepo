@@ -155,6 +155,13 @@
       "AddCustomFieldRequest": {
         "additionalProperties": false,
         "properties": {
+          "accepts": {
+            "items": {
+              "$ref": "#/components/schemas/FileCategory"
+            },
+            "maxItems": 7,
+            "type": "array"
+          },
           "condition": {
             "allOf": [
               {
@@ -193,6 +200,11 @@
             "minLength": 1,
             "type": "string"
           },
+          "maxFiles": {
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
+          },
           "options": {
             "items": {
               "$ref": "#/components/schemas/CustomFieldOption"
@@ -224,7 +236,8 @@
               "DATE",
               "CHECKBOX",
               "SELECT",
-              "MULTI_SELECT"
+              "MULTI_SELECT",
+              "FILE"
             ],
             "type": "string"
           },
@@ -242,6 +255,13 @@
       "AddOrganizationCustomFieldRequest": {
         "additionalProperties": false,
         "properties": {
+          "accepts": {
+            "items": {
+              "$ref": "#/components/schemas/FileCategory"
+            },
+            "maxItems": 7,
+            "type": "array"
+          },
           "fill": {
             "enum": [
               "MANUAL",
@@ -263,6 +283,11 @@
             "maxLength": 60,
             "minLength": 1,
             "type": "string"
+          },
+          "maxFiles": {
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
           },
           "options": {
             "items": {
@@ -292,7 +317,8 @@
               "DATE",
               "CHECKBOX",
               "SELECT",
-              "MULTI_SELECT"
+              "MULTI_SELECT",
+              "FILE"
             ],
             "type": "string"
           }
@@ -3333,6 +3359,13 @@
       "ChangeCustomFieldRequest": {
         "additionalProperties": false,
         "properties": {
+          "accepts": {
+            "items": {
+              "$ref": "#/components/schemas/FileCategory"
+            },
+            "maxItems": 7,
+            "type": "array"
+          },
           "condition": {
             "allOf": [
               {
@@ -3358,6 +3391,11 @@
             "maxLength": 60,
             "minLength": 1,
             "type": "string"
+          },
+          "maxFiles": {
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
           },
           "options": {
             "items": {
@@ -3387,6 +3425,13 @@
       "ChangeOrganizationCustomFieldRequest": {
         "additionalProperties": false,
         "properties": {
+          "accepts": {
+            "items": {
+              "$ref": "#/components/schemas/FileCategory"
+            },
+            "maxItems": 7,
+            "type": "array"
+          },
           "help": {
             "maxLength": 200,
             "nullable": true,
@@ -3396,6 +3441,11 @@
             "maxLength": 60,
             "minLength": 1,
             "type": "string"
+          },
+          "maxFiles": {
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
           },
           "options": {
             "items": {
@@ -5487,6 +5537,13 @@
       "CustomField": {
         "additionalProperties": false,
         "properties": {
+          "accepts": {
+            "items": {
+              "$ref": "#/components/schemas/FileCategory"
+            },
+            "maxItems": 7,
+            "type": "array"
+          },
           "archived": {
             "type": "boolean"
           },
@@ -5551,6 +5608,11 @@
           "label": {
             "type": "string"
           },
+          "maxFiles": {
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
+          },
           "mergedInto": {
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -5608,7 +5670,8 @@
               "DATE",
               "CHECKBOX",
               "SELECT",
-              "MULTI_SELECT"
+              "MULTI_SELECT",
+              "FILE"
             ],
             "type": "string"
           },
@@ -6076,6 +6139,13 @@
       "CustomerEditableCustomField": {
         "additionalProperties": false,
         "properties": {
+          "accepts": {
+            "items": {
+              "$ref": "#/components/schemas/FileCategory"
+            },
+            "maxItems": 7,
+            "type": "array"
+          },
           "fieldId": {
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -6090,6 +6160,11 @@
           },
           "label": {
             "type": "string"
+          },
+          "maxFiles": {
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
           },
           "options": {
             "items": {
@@ -6120,7 +6195,8 @@
               "DATE",
               "CHECKBOX",
               "SELECT",
-              "MULTI_SELECT"
+              "MULTI_SELECT",
+              "FILE"
             ],
             "type": "string"
           }
@@ -6161,6 +6237,13 @@
       "CustomerFormField": {
         "additionalProperties": false,
         "properties": {
+          "accepts": {
+            "items": {
+              "$ref": "#/components/schemas/FileCategory"
+            },
+            "maxItems": 7,
+            "type": "array"
+          },
           "condition": {
             "additionalProperties": false,
             "nullable": true,
@@ -6221,6 +6304,11 @@
           "label": {
             "type": "string"
           },
+          "maxFiles": {
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
+          },
           "options": {
             "items": {
               "additionalProperties": false,
@@ -6254,7 +6342,8 @@
               "DATE",
               "CHECKBOX",
               "SELECT",
-              "MULTI_SELECT"
+              "MULTI_SELECT",
+              "FILE"
             ],
             "type": "string"
           },
@@ -7529,6 +7618,18 @@
           "subjectToken"
         ],
         "type": "object"
+      },
+      "FileCategory": {
+        "enum": [
+          "IMAGE",
+          "PDF",
+          "DOCUMENT",
+          "SPREADSHEET",
+          "PRESENTATION",
+          "VIDEO",
+          "OTHER"
+        ],
+        "type": "string"
       },
       "FirstSteps": {
         "additionalProperties": false,
@@ -10109,6 +10210,13 @@
       "OrganizationCustomField": {
         "additionalProperties": false,
         "properties": {
+          "accepts": {
+            "items": {
+              "$ref": "#/components/schemas/FileCategory"
+            },
+            "maxItems": 7,
+            "type": "array"
+          },
           "adoptedBy": {
             "items": {
               "$ref": "#/components/schemas/OrganizationCustomFieldAdopter"
@@ -10140,6 +10248,11 @@
           },
           "label": {
             "type": "string"
+          },
+          "maxFiles": {
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
           },
           "options": {
             "items": {
@@ -10182,7 +10295,8 @@
               "DATE",
               "CHECKBOX",
               "SELECT",
-              "MULTI_SELECT"
+              "MULTI_SELECT",
+              "FILE"
             ],
             "type": "string"
           }
@@ -17253,7 +17367,8 @@
               "DATE",
               "CHECKBOX",
               "SELECT",
-              "MULTI_SELECT"
+              "MULTI_SELECT",
+              "FILE"
             ],
             "type": "string"
           },

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { customFieldFillSchema, customFieldOptionSchema, customFieldRuleSchema, customFieldSourceSchema, customFieldTrustSchema, customFieldTypeSchema, MAX_CUSTOM_FIELD_OPTIONS } from './custom-fields.js';
+import { acceptsSchema, customFieldFillSchema, customFieldOptionSchema, customFieldRuleSchema, customFieldSourceSchema, customFieldTrustSchema, customFieldTypeSchema, MAX_CUSTOM_FIELD_OPTIONS, maxFilesSchema } from './custom-fields.js';
 
 const id = z.uuid();
 const label = z.string().trim().normalize('NFC').min(1).max(60);
@@ -25,6 +25,9 @@ export const organizationCustomFieldSchema = z
     source: customFieldSourceSchema,
     trust: customFieldTrustSchema.nullable(),
     options: z.array(z.object({ value: z.string(), label: z.string() })),
+    /** ADR-0143 §2: only for a `FILE` field (shared with every product that adopts it). */
+    maxFiles: maxFilesSchema.optional(),
+    accepts: acceptsSchema.optional(),
     archived: z.boolean(),
     /**
      * ADR-0120 §12: the products where the field is adopted and active, by name (empty for an archived field). Only in the tenant admin's read: a PRODUCT_ADMIN reads
@@ -61,12 +64,15 @@ export const addOrganizationCustomFieldRequestSchema = z
     label: shared.label,
     help: help.optional(),
     options: shared.options.optional(),
+    /** ADR-0143 §2: only for `FILE` (refused on any other type): 1..10, 1 when absent; and the categories it accepts. */
+    maxFiles: maxFilesSchema.optional(),
+    accepts: acceptsSchema.optional(),
   })
   .meta({ id: 'AddOrganizationCustomFieldRequest' });
 export type AddOrganizationCustomFieldRequest = z.infer<typeof addOrganizationCustomFieldRequestSchema>;
 
 /** `PUT /v1/organization/custom-fields/:fieldId` (ADR-0120 §2-§3): the label, help and options every adopting product reads. Every member is required. STRICT. */
-export const changeOrganizationCustomFieldRequestSchema = z.strictObject({ label: shared.label, help, options: shared.options }).meta({ id: 'ChangeOrganizationCustomFieldRequest' });
+export const changeOrganizationCustomFieldRequestSchema = z.strictObject({ label: shared.label, help, options: shared.options, maxFiles: maxFilesSchema.optional(), accepts: acceptsSchema.optional() }).meta({ id: 'ChangeOrganizationCustomFieldRequest' });
 export type ChangeOrganizationCustomFieldRequest = z.infer<typeof changeOrganizationCustomFieldRequestSchema>;
 
 /** `POST /v1/products/:productId/custom-fields/:fieldId/adopt` (ADR-0120 §2): the default rule of the field in the product, `OPTIONAL` when absent. STRICT. */

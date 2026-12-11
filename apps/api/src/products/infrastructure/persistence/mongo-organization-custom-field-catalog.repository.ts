@@ -7,6 +7,7 @@ import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import type { CustomFieldFill, CustomFieldSource, CustomFieldTrust, CustomFieldType, AdoptableCustomFieldDefinition } from '../../domain/custom-field-catalog.js';
 import { OrganizationCustomFieldCatalog } from '../../domain/organization-custom-field-catalog.js';
+import type { FileCategory } from '../../../shared/kernel/file-category.js';
 import type { OrganizationCustomFieldDefinitionSnapshot } from '../../domain/organization-custom-field-catalog.js';
 import type { OrganizationCustomFieldCatalogRepository } from '../../domain/organization-custom-field-catalog.repository.js';
 import type { OrganizationCustomFieldCatalogDoc, OrganizationCustomFieldDoc } from './organization-custom-field-catalog.schema.js';
@@ -22,6 +23,9 @@ const fieldOf = (doc: OrganizationCustomFieldDoc): OrganizationCustomFieldDefini
   source: doc.source as CustomFieldSource,
   trust: (doc.trust ?? null) as CustomFieldTrust | null,
   options: doc.options.map((o) => ({ value: o.value, label: o.label })),
+  // ADR-0143 §2: only a FILE field has them; every field stored before is read without.
+  ...(doc.maxFiles === undefined || doc.maxFiles === null ? {} : { maxFiles: doc.maxFiles }),
+  ...(doc.accepts === undefined || doc.accepts === null ? {} : { accepts: doc.accepts.map((c) => c as FileCategory) }),
   archived: doc.archived,
 });
 
@@ -60,6 +64,8 @@ export class MongoOrganizationCustomFieldCatalogRepository implements Organizati
         source: f.source,
         trust: f.trust,
         options: f.options.map((o) => ({ value: o.value, label: o.label })),
+        ...(f.maxFiles === undefined ? {} : { maxFiles: f.maxFiles }),
+        ...(f.accepts === undefined ? {} : { accepts: [...f.accepts] }),
         archived: f.archived,
       })),
     };

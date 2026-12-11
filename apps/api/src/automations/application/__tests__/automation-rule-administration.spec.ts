@@ -85,6 +85,7 @@ const PLAN = '00000000-0000-7000-8000-00000000f107';
 const APP_VERSION = '00000000-0000-7000-8000-00000000f108';
 const OLD_PROJECT = '00000000-0000-7000-8000-00000000f109';
 const FOREIGN_FIELD = '00000000-0000-7000-8000-00000000f10a';
+const PHOTO = '00000000-0000-7000-8000-00000000f10b';
 const field = (fieldId: string, key: string, type: AutomationCustomField['type'], extra: Partial<AutomationCustomField> = {}): AutomationCustomField => ({
   fieldId,
   key,
@@ -106,6 +107,7 @@ const CATALOG: readonly AutomationCustomField[] = [
   field(PLAN, 'plan', 'SELECT', { fill: 'CONTEXT', trust: 'TOKEN', visibleToCustomer: false, optionValues: ['pro', 'free'] }),
   field(APP_VERSION, 'appVersion', 'SELECT', { fill: 'CONTEXT', trust: 'PAGE', visibleToCustomer: false, optionValues: ['4.2'] }),
   field(OLD_PROJECT, 'oldProject', 'SELECT', { archived: true, optionValues: ['obra-9'] }),
+  field(PHOTO, 'photo', 'FILE'),
 ];
 
 /** The configuration of the products as the test sets it. */
@@ -414,6 +416,8 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
       ['a field of another product', on(FOREIGN_FIELD, 'IS', 'x'), AutomationRuleCustomFieldUnavailableError],
       ['a context field the page reports (unsigned: it never decides, ADR-0118 §8)', on(APP_VERSION, 'IS', '4.2'), AutomationRuleCustomFieldUnavailableError],
       ['a text field (no operator compares it)', on(NOTES, 'IS', 'x'), AutomationRuleCustomFieldUnavailableError],
+      ['a file field (ADR-0143 §11: its value is not a closed value)', on(PHOTO, 'IS', 'x'), AutomationRuleCustomFieldUnavailableError],
+      ['a file field contained', on(PHOTO, 'CONTAINS', 'x'), AutomationRuleCustomFieldUnavailableError],
       ['a select greater than', on(PROJECT, 'GT', 1), InvalidAutomationRuleError],
       ['a select that contains', on(PROJECT, 'CONTAINS', 'obra-1'), InvalidAutomationRuleError],
       ['a static select is a value that is not one of its options', on(PROJECT, 'IS', 'obra-3'), InvalidAutomationRuleError],
@@ -455,6 +459,8 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
       ['a customer notice with a key of no field', notice('{{ticket.fields.ghost}}')],
       ['a note with a context field the page reports', note('Versión {{ticket.fields.appVersion}}')],
       ['a note with a key of no field', note('{{ticket.fields.ghost}}')],
+      ['a customer notice with a file field (ADR-0143 §11: never a placeholder)', notice('Foto {{ticket.fields.photo}}')],
+      ['a note with a file field', note('Foto {{ticket.fields.photo}}')],
       ['a note with the key of another product\'s field', note('{{ticket.fields.foreign}}')],
     ])('refuses %s as an unknown field of the actions, writing nothing', async (_, overrides) => {
       const error = expectErr(await create.execute({ actor: admin, productId: PRODUCT, enabled: true, rule: definition(overrides) }), InvalidAutomationRuleError);

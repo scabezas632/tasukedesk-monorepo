@@ -1,3 +1,4 @@
+import type { FileCategory } from '../../shared/kernel/file-category.js';
 import type { ProductReplySettings, ReplySettingsDirectory } from '../../ticketing/application/ports/reply-settings.directory.js';
 import type { ProductTeamDirectory } from '../../ticketing/application/ports/product-team.directory.js';
 import type { ProductIntake, ProductIntakeDirectory } from '../../ticketing/application/ports/product-intake.directory.js';
@@ -148,6 +149,11 @@ export class ProductsWidgetOriginDirectory implements WidgetOriginDirectory {
   }
 }
 
+/** ADR-0143 §2: the file count and categories of a FILE field as ticketing reads them, as members to spread: none for any other field. */
+function fileConfigOf(field: Pick<CustomFieldDefinitionSnapshot, 'maxFiles' | 'accepts'>): { maxFiles?: number; accepts?: FileCategory[] } {
+  return { ...(field.maxFiles === undefined ? {} : { maxFiles: field.maxFiles }), ...(field.accepts === undefined ? {} : { accepts: [...field.accepts] }) };
+}
+
 /** The options a field is shown with: a STATIC SELECT's own, a HOST one's from the customer's token (none for a caller that gives `{ value, label }`). */
 function shownOptionsOf(field: CustomFieldDefinitionSnapshot, hostOptions: CustomFieldFormQuery['hostOptions']): readonly { readonly value: string; readonly label: string }[] {
   if (field.source !== CustomFieldSource.HOST) return field.options;
@@ -181,7 +187,7 @@ export function customFieldFormOf(fields: readonly CustomFieldDefinitionSnapshot
   return {
     fields: fields.map((field): CustomFieldFormEntry => {
       const given = Object.hasOwn(query.values, field.key) ? query.values[field.key] : undefined;
-      const definition = { label: field.label, help: field.help, type: field.type, options: shownOptionsOf(field, hostOptions).map((o) => ({ value: o.value, label: o.label })) };
+      const definition = { label: field.label, help: field.help, type: field.type, options: shownOptionsOf(field, hostOptions).map((o) => ({ value: o.value, label: o.label })), ...fileConfigOf(field) };
       const entry = {
         fieldId: field.id,
         key: field.key,
@@ -220,6 +226,7 @@ export function customFieldCatalogOf(fields: readonly CustomFieldDefinitionSnaps
     visibleToCustomer: field.visibleToCustomer,
     label: field.label,
     sharedWithIntegrations: field.sharedWithIntegrations,
+    ...fileConfigOf(field),
   }));
 }
 
@@ -263,6 +270,7 @@ export class ProductsCustomFieldFormDirectory implements CustomFieldFormDirector
       ...(field.source !== CustomFieldSource.HOST && (field.type === 'SELECT' || field.type === 'MULTI_SELECT') ? { options: field.options.map((o) => ({ value: o.value, label: o.label })) } : {}),
       archived: field.archived,
       label: field.label,
+      ...fileConfigOf(field),
     }));
   }
 }

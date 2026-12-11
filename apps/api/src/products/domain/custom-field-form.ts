@@ -219,12 +219,12 @@ function isCalendarDate(value: string): boolean {
 /**
  * Whether a value fits the type of its field: TEXT one trimmed line of 1..500 characters, NUMBER a finite number, DATE a calendar `YYYY-MM-DD`, CHECKBOX a
  * boolean, SELECT the value of one of its options (answered with the option's label as the snapshot), MULTI_SELECT a non-empty list of distinct option values
- * (answered with a label per option, at most as many as it offers; `null` is what clears it). A HOST field's options are the token's (§7: the label comes from the
+ * (answered with a label per option, at most as many as it offers; `null` is what clears it), FILE a non-empty list of distinct attachment ids, at most `maxFiles`. A HOST field's options are the token's (§7: the label comes from the
  * token, never from the browser), and with `'LABELLED'` a HOST SELECT takes `{ value, label }` and a HOST MULTI_SELECT a list of them (at most 200, what a token may
  * offer) instead. Whether the field may take a value at all (archived, hidden for the topic) is the use case's question.
  */
 export function checkCustomFieldValue(
-  field: Pick<FormField, 'type' | 'options'> & { readonly source?: string | undefined; readonly key?: string | undefined },
+  field: Pick<FormField, 'type' | 'options'> & { readonly source?: string | undefined; readonly key?: string | undefined; readonly maxFiles?: number | undefined },
   value: unknown,
   hostOptions?: HostOptions,
 ): Result<CheckedCustomFieldValue, CustomFieldValueProblem> {
@@ -253,5 +253,24 @@ export function checkCustomFieldValue(
       return optionAmong(options)(value);
     case CustomFieldType.MULTI_SELECT:
       return checkList(value, optionAmong(options), options.length);
+    case CustomFieldType.FILE:
+      return checkFiles(value, field.maxFiles ?? 1);
   }
+}
+
+/**
+ * ADR-0143 §3: a FILE's value, a non-empty list of distinct attachment ids, at most `max` (the field's `maxFiles`). Like a MULTI_SELECT, a repeated id is `TYPE` and
+ * more than `max` is `TOO_LONG`. Whose the files are, their categories and the quota are the ticketing use cases' to check, in the unit of work.
+ */
+function checkFiles(value: unknown, max: number): Result<CheckedCustomFieldValue, CustomFieldValueProblem> {
+  if (!Array.isArray(value)) return Err('TYPE');
+  if (value.length === 0) return Err('EMPTY');
+  const ids: string[] = [];
+  for (const raw of value) {
+    if (typeof raw !== 'string') return Err('TYPE');
+    if (raw === '') return Err('EMPTY');
+    ids.push(raw);
+  }
+  if (new Set(ids).size !== ids.length) return Err('TYPE');
+  return ids.length > max ? Err('TOO_LONG') : Ok({ value: ids });
 }

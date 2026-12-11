@@ -14,6 +14,7 @@ import {
   CustomFieldFill,
   CustomFieldSource,
   customFieldKeyOf,
+  fileKindHolds,
   parseCustomFieldKind,
   parseCustomFieldOptions,
   parseCustomFieldSharedPart,
@@ -66,9 +67,14 @@ function assertSnapshotInvariants(snapshot: OrganizationCustomFieldCatalogSnapsh
   if (!fields.every((f) => (f.fill === CustomFieldFill.CONTEXT ? f.trust !== null && CUSTOM_FIELD_TRUSTS.includes(f.trust) : f.trust === null))) broken('a trust that does not match the fill');
   if (!fields.every((f) => f.fill !== CustomFieldFill.CONTEXT || (CONTEXT_CUSTOM_FIELD_TYPES.includes(f.type) && f.source === CustomFieldSource.STATIC))) broken('a CONTEXT field with a type or source it cannot have');
   if (!fields.every((f) => parseCustomFieldOptions(f.options, f) !== undefined)) broken('invalid options'); // a HOST source on a type without options included
+  if (!fields.every(fileKindHolds)) broken('a FILE field that is not MANUAL and STATIC, or a file configuration that does not hold');
 }
 
-const copy = (f: OrganizationCustomFieldDefinitionSnapshot): OrganizationCustomFieldDefinitionSnapshot => ({ ...f, options: f.options.map((o) => ({ ...o })) });
+const copy = (f: OrganizationCustomFieldDefinitionSnapshot): OrganizationCustomFieldDefinitionSnapshot => ({
+  ...f,
+  options: f.options.map((o) => ({ ...o })),
+  ...(f.accepts === undefined ? {} : { accepts: [...f.accepts] }),
+});
 
 /**
  * The custom fields of ONE organization (ADR-0120 §1): a single aggregate, like a product's catalog, because its rules span fields (a key unique among active and

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { problemDetailsSchema } from './problem-details.js';
 import { MAX_MARKDOWN_MESSAGE_BODY, MESSAGE_BODY_FORMATS } from './message-markdown.js';
-import { customFieldFillSchema, customFieldTrustSchema, customFieldTypeSchema, MAX_ACTIVE_CUSTOM_FIELDS } from './custom-fields.js';
+import { acceptsSchema, customFieldFillSchema, customFieldTrustSchema, customFieldTypeSchema, MAX_ACTIVE_CUSTOM_FIELDS, maxFilesSchema } from './custom-fields.js';
 import { bounceCodeSchema, importedExternalNumberSchema, importSystemSchema, ticketCustomFieldDataSchema } from './ticketing-events.js';
 
 const id = z.uuid();
@@ -165,6 +165,9 @@ export const customerEditableCustomFieldSchema = z
     type: customFieldTypeSchema,
     options: z.array(z.object({ value: z.string(), label: z.string() })),
     required: z.boolean(),
+    /** ADR-0143 §2: only for a `FILE` field: how many files it admits and the categories it accepts (empty: any type the installation allows). */
+    maxFiles: maxFilesSchema.optional(),
+    accepts: acceptsSchema.optional(),
   })
   .meta({ id: 'CustomerEditableCustomField' });
 export type CustomerEditableCustomField = z.infer<typeof customerEditableCustomFieldSchema>;

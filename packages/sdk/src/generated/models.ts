@@ -161,6 +161,20 @@ export const AddCustomFieldRequestType = {
   CHECKBOX: 'CHECKBOX',
   SELECT: 'SELECT',
   MULTI_SELECT: 'MULTI_SELECT',
+  FILE: 'FILE',
+} as const;
+
+export type FileCategory = typeof FileCategory[keyof typeof FileCategory];
+
+
+export const FileCategory = {
+  IMAGE: 'IMAGE',
+  PDF: 'PDF',
+  DOCUMENT: 'DOCUMENT',
+  SPREADSHEET: 'SPREADSHEET',
+  PRESENTATION: 'PRESENTATION',
+  VIDEO: 'VIDEO',
+  OTHER: 'OTHER',
 } as const;
 
 export type CustomFieldConditionRaiseTo = typeof CustomFieldConditionRaiseTo[keyof typeof CustomFieldConditionRaiseTo];
@@ -195,6 +209,8 @@ export interface CustomFieldOption {
 }
 
 export interface AddCustomFieldRequest {
+  /** @maxItems 7 */
+  accepts?: FileCategory[];
   condition?: CustomFieldCondition | null;
   defaultRule?: AddCustomFieldRequestDefaultRule;
   fill?: AddCustomFieldRequestFill;
@@ -210,6 +226,11 @@ export interface AddCustomFieldRequest {
      * @maxLength 60
      */
   label: string;
+  /**
+     * @minimum 1
+     * @maximum 10
+     */
+  maxFiles?: number;
   /** @maxItems 100 */
   options?: CustomFieldOption[];
   sharedWithIntegrations?: boolean;
@@ -254,9 +275,12 @@ export const AddOrganizationCustomFieldRequestType = {
   CHECKBOX: 'CHECKBOX',
   SELECT: 'SELECT',
   MULTI_SELECT: 'MULTI_SELECT',
+  FILE: 'FILE',
 } as const;
 
 export interface AddOrganizationCustomFieldRequest {
+  /** @maxItems 7 */
+  accepts?: FileCategory[];
   fill?: AddOrganizationCustomFieldRequestFill;
   /**
      * @maxLength 200
@@ -270,6 +294,11 @@ export interface AddOrganizationCustomFieldRequest {
      * @maxLength 60
      */
   label: string;
+  /**
+     * @minimum 1
+     * @maximum 10
+     */
+  maxFiles?: number;
   /** @maxItems 100 */
   options?: CustomFieldOption[];
   source?: AddOrganizationCustomFieldRequestSource;
@@ -1119,6 +1148,7 @@ export const TicketCustomFieldValueType = {
   CHECKBOX: 'CHECKBOX',
   SELECT: 'SELECT',
   MULTI_SELECT: 'MULTI_SELECT',
+  FILE: 'FILE',
 } as const;
 
 export interface TicketCustomFieldValue {
@@ -1924,6 +1954,8 @@ export const ChangeCustomFieldRequestDefaultRule = {
 } as const;
 
 export interface ChangeCustomFieldRequest {
+  /** @maxItems 7 */
+  accepts?: FileCategory[];
   condition: CustomFieldCondition | null;
   defaultRule: ChangeCustomFieldRequestDefaultRule;
   /**
@@ -1936,6 +1968,11 @@ export interface ChangeCustomFieldRequest {
      * @maxLength 60
      */
   label: string;
+  /**
+     * @minimum 1
+     * @maximum 10
+     */
+  maxFiles?: number;
   /** @maxItems 100 */
   options: CustomFieldOption[];
   sharedWithIntegrations: boolean;
@@ -1943,6 +1980,8 @@ export interface ChangeCustomFieldRequest {
 }
 
 export interface ChangeOrganizationCustomFieldRequest {
+  /** @maxItems 7 */
+  accepts?: FileCategory[];
   /**
      * @maxLength 200
      * @nullable
@@ -1953,6 +1992,11 @@ export interface ChangeOrganizationCustomFieldRequest {
      * @maxLength 60
      */
   label: string;
+  /**
+     * @minimum 1
+     * @maximum 10
+     */
+  maxFiles?: number;
   /** @maxItems 100 */
   options: CustomFieldOption[];
 }
@@ -3309,9 +3353,12 @@ export const CustomFieldType = {
   CHECKBOX: 'CHECKBOX',
   SELECT: 'SELECT',
   MULTI_SELECT: 'MULTI_SELECT',
+  FILE: 'FILE',
 } as const;
 
 export interface CustomField {
+  /** @maxItems 7 */
+  accepts?: FileCategory[];
   archived: boolean;
   /** @nullable */
   condition: CustomFieldConditionProperty;
@@ -3323,6 +3370,11 @@ export interface CustomField {
   id: string;
   key: string;
   label: string;
+  /**
+     * @minimum 1
+     * @maximum 10
+     */
+  maxFiles?: number;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   mergedInto?: string;
   options: CustomFieldOptionsItem[];
@@ -3571,15 +3623,23 @@ export const CustomerEditableCustomFieldType = {
   CHECKBOX: 'CHECKBOX',
   SELECT: 'SELECT',
   MULTI_SELECT: 'MULTI_SELECT',
+  FILE: 'FILE',
 } as const;
 
 export interface CustomerEditableCustomField {
+  /** @maxItems 7 */
+  accepts?: FileCategory[];
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   fieldId: string;
   /** @nullable */
   help: string | null;
   key: string;
   label: string;
+  /**
+     * @minimum 1
+     * @maximum 10
+     */
+  maxFiles?: number;
   options: CustomerEditableCustomFieldOptionsItem[];
   required: boolean;
   type: CustomerEditableCustomFieldType;
@@ -3628,6 +3688,7 @@ export const CustomerFormFieldType = {
   CHECKBOX: 'CHECKBOX',
   SELECT: 'SELECT',
   MULTI_SELECT: 'MULTI_SELECT',
+  FILE: 'FILE',
 } as const;
 
 /**
@@ -3646,6 +3707,8 @@ export type CustomerFormFieldOptionsItem = {
 };
 
 export interface CustomerFormField {
+  /** @maxItems 7 */
+  accepts?: FileCategory[];
   /** @nullable */
   condition: CustomerFormFieldCondition;
   defaultRule: CustomerFormFieldDefaultRule;
@@ -3656,6 +3719,11 @@ export interface CustomerFormField {
   id: string;
   key: string;
   label: string;
+  /**
+     * @minimum 1
+     * @maximum 10
+     */
+  maxFiles?: number;
   options: CustomerFormFieldOptionsItem[];
   source: CustomerFormFieldSource;
   type: CustomerFormFieldType;
@@ -5360,6 +5428,7 @@ export const OrganizationCustomFieldType = {
   CHECKBOX: 'CHECKBOX',
   SELECT: 'SELECT',
   MULTI_SELECT: 'MULTI_SELECT',
+  FILE: 'FILE',
 } as const;
 
 export interface OrganizationCustomFieldAdopter {
@@ -5369,6 +5438,8 @@ export interface OrganizationCustomFieldAdopter {
 }
 
 export interface OrganizationCustomField {
+  /** @maxItems 7 */
+  accepts?: FileCategory[];
   adoptedBy?: OrganizationCustomFieldAdopter[];
   archived: boolean;
   fill: OrganizationCustomFieldFill;
@@ -5378,6 +5449,11 @@ export interface OrganizationCustomField {
   id: string;
   key: string;
   label: string;
+  /**
+     * @minimum 1
+     * @maximum 10
+     */
+  maxFiles?: number;
   options: OrganizationCustomFieldOptionsItem[];
   source: OrganizationCustomFieldSource;
   /** @nullable */

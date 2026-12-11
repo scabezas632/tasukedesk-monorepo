@@ -1,3 +1,4 @@
+import type { FileCategory } from '../../shared/kernel/file-category.js';
 import type { CustomerLanguage } from '../../shared/kernel/reply-settings.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
@@ -20,7 +21,7 @@ export type TicketCustomFieldData = TicketCustomFieldScalar | readonly string[];
 export type TicketCustomFieldLabel = string | readonly string[];
 
 /** The types of a field as ticketing reads them (ADR-0118 §2): the products context's, written again so the domain imports nothing of it. */
-export type CustomFieldDefinitionType = 'TEXT' | 'NUMBER' | 'DATE' | 'CHECKBOX' | 'SELECT' | 'MULTI_SELECT';
+export type CustomFieldDefinitionType = 'TEXT' | 'NUMBER' | 'DATE' | 'CHECKBOX' | 'SELECT' | 'MULTI_SELECT' | 'FILE';
 /** Who knew a value (§2). */
 export type CustomFieldValueFill = 'MANUAL' | 'SUGGESTED' | 'CONTEXT';
 /** Where a SELECT's options come from (§7): the catalog, or the host product (the customer's token). */
@@ -59,6 +60,9 @@ export interface CustomFieldDefinition {
   readonly help: string | null;
   readonly type: CustomFieldDefinitionType;
   readonly options: readonly { readonly value: string; readonly label: string }[];
+  /** ADR-0143 §2: only a `FILE` field: how many files it admits (1..10) and the categories it accepts (none: any type the installation allows). */
+  readonly maxFiles?: number;
+  readonly accepts?: FileCategory[];
 }
 
 /** One field of the product's catalog as the form of a ticket sees it, in catalog order. */
@@ -268,6 +272,9 @@ export interface CustomFieldCatalogField {
   readonly label?: string;
   /** ADR-0118 §12: whether the value may reach an integration; absent: no, so nothing is shared by default. */
   readonly sharedWithIntegrations?: boolean;
+  /** ADR-0143 §2: only a `FILE` field: how many files it admits and the categories it accepts, what a move or a split copies files by (§9). */
+  readonly maxFiles?: number;
+  readonly accepts?: FileCategory[];
 }
 
 const CHECKBOX_TEXT: Readonly<Record<CustomerLanguage, Readonly<Record<'true' | 'false', string>>>> = { es: { true: 'Sí', false: 'No' }, en: { true: 'Yes', false: 'No' } };
@@ -287,7 +294,7 @@ function customFieldTextOf(v: TicketCustomFieldValue, language: CustomerLanguage
  * nothing). Which values each template may show is the caller's: a customer notice only those the customer sees (golden rule 1), a note never a PAGE one.
  */
 export function customFieldTextsOf(values: readonly TicketCustomFieldValue[], include: (value: TicketCustomFieldValue) => boolean, language: CustomerLanguage): Record<string, string> {
-  return Object.fromEntries(values.filter(include).map((v) => [v.key, customFieldTextOf(v, language)]));
+  return Object.fromEntries(values.filter((v) => v.type !== 'FILE' && include(v)).map((v) => [v.key, customFieldTextOf(v, language)])); // ADR-0143 §11: a FILE has no text, only attachment ids
 }
 
 /**
@@ -295,7 +302,7 @@ export function customFieldTextsOf(values: readonly TicketCustomFieldValue[], in
  * decides and shows nothing, §8), by the catalog and by the value alike.
  */
 export function noteCustomFieldTextsOf(catalog: readonly CustomFieldCatalogField[], values: readonly TicketCustomFieldValue[], language: CustomerLanguage): Record<string, string> {
-  const page = new Set(catalog.filter((field) => field.fill === 'CONTEXT' && field.trust !== 'TOKEN').map((field) => field.fieldId));
+  const page = new Set(catalog.filter((field) => field.type === 'FILE' || (field.fill === 'CONTEXT' && field.trust !== 'TOKEN')).map((field) => field.fieldId));
   return customFieldTextsOf(values, (v) => !page.has(v.fieldId) && v.trust !== 'PAGE', language);
 }
 
@@ -304,7 +311,7 @@ export function noteCustomFieldTextsOf(catalog: readonly CustomFieldCatalogField
  * fields the customer sees NOW, never a CONTEXT one.
  */
 export function customerCustomFieldTextsOf(catalog: readonly CustomFieldCatalogField[], values: readonly TicketCustomFieldValue[], language: CustomerLanguage): Record<string, string> {
-  const seen = new Set(catalog.filter((field) => field.visibleToCustomer === true && field.fill !== 'CONTEXT').map((field) => field.fieldId));
+  const seen = new Set(catalog.filter((field) => field.type !== 'FILE' && field.visibleToCustomer === true && field.fill !== 'CONTEXT').map((field) => field.fieldId));
   return customFieldTextsOf(values, (v) => seen.has(v.fieldId) && v.fill !== 'CONTEXT', language);
 }
 
@@ -372,8 +379,9 @@ export interface CustomerEditableCustomField extends CustomFieldDefinition {
 export function customerEditableCustomFields(form: CustomFieldForm): CustomerEditableCustomField[] {
   return form.fields.flatMap((entry) => {
     if (!isAvailable(entry, CustomFieldEditor.CUSTOMER) || entry.definition === undefined) return [];
-    const { label, help, type, options } = entry.definition;
-    return [{ fieldId: entry.fieldId, key: entry.key, label, help, type, options: options.map((o) => ({ value: o.value, label: o.label })), required: entry.rule === 'REQUIRED' }];
+    const { label, help, type, options, maxFiles, accepts } = entry.definition;
+    const files = { ...(maxFiles === undefined ? {} : { maxFiles }), ...(accepts === undefined ? {} : { accepts: [...accepts] }) };
+    return [{ fieldId: entry.fieldId, key: entry.key, label, help, type, options: options.map((o) => ({ value: o.value, label: o.label })), ...files, required: entry.rule === 'REQUIRED' }];
   });
 }
 
