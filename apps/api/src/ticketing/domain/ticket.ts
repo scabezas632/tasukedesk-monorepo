@@ -325,6 +325,8 @@ export const TICKET_DISCARDED = 'ticketing.ticket-discarded';
 /** ADR-0095 §8: a ticket was moved to another product. Recorded by the NEW ticket, so the destination's rules react to it (§6). Ids only. */
 export const TICKET_MOVED_TO_PRODUCT = 'ticketing.ticket-moved-to-product';
 export const TICKET_RESTORED = 'ticketing.ticket-restored';
+/** ADR-0142 §6: a ticket took the current version of its product's workflow, in a pass. Ids and numbers only. */
+export const TICKET_WORKFLOW_VERSION_CHANGED = 'ticketing.ticket-workflow-version-changed';
 export const TICKET_REOPENED = 'ticketing.ticket-reopened';
 export const TICKET_SUBJECT_CHANGED = 'ticketing.ticket-subject-changed';
 export const TICKET_PRIORITY_CHANGED = 'ticketing.ticket-priority-changed';
@@ -1146,6 +1148,38 @@ export class Ticket extends AggregateRoot<string> {
       ),
     );
     return Ok(undefined);
+  }
+
+  /**
+   * ADR-0142 §1, §4: the ticket takes the version `toVersion` of its product's workflow (the use case chose it: the current one, which the workflow context
+   * knows), and moves to `move` when its status has no way out in that version. The assignee, the owner team, the priority and the escalations stay. Only to a
+   * HIGHER version: a ticket that already has `toVersion` or more answers `{ versionChanged: false }` and records nothing, so a pass can run again. A CLOSED ticket is
+   * immutable, and a discarded one or one in triage is in no workflow (`TicketNotModifiableError`).
+   *
+   * The move is a transition of the SYSTEM (no edge, condition or validator of the workflow, like the reopening of ADR-0035), recorded as any other change of
+   * status, and it carries the NEW version. Never into CLOSED, and into SOLVED only from SOLVED (a pass does not resolve tickets): both are the same refusal,
+   * `statusCategory`. Whether a SOLVED destination may take the ticket (`NO_OPEN_ESCALATIONS`, golden rule 6) is the use case's, as for any move.
+   */
+  adoptWorkflowVersion(adoption: { readonly toVersion: number; readonly migrationId: string; readonly move?: StatusMove }, ctx: DomainContext): Result<{ readonly versionChanged: boolean; readonly statusChanged: boolean }, InvalidTicketDataError | TicketNotModifiableError> {
+    const placed = this.placeInWorkflow();
+    if (placed.isErr()) return placed;
+    const current = placed.unwrap();
+    const { toVersion, migrationId, move } = adoption;
+    if (!Number.isSafeInteger(toVersion) || toVersion < 1) return invalid('workflowVersion');
+    if (!isCanonicalUuid(migrationId)) return invalid('migrationId');
+    if (move !== undefined) {
+      if (!isCanonicalUuid(move.statusId)) return invalid('statusId');
+      if (!isStatusCategory(move.statusCategory) || move.statusCategory === StatusCategory.CLOSED) return invalid('statusCategory');
+      if (move.statusCategory === StatusCategory.SOLVED && current.statusCategory !== StatusCategory.SOLVED) return invalid('statusCategory');
+    }
+    if (toVersion <= current.workflowVersion) return Ok({ versionChanged: false, statusChanged: false });
+    const productId = this.state.productId as string; // a product ticket always has one
+    // The version first, so that the status change below says the version the ticket has now.
+    this.state = { ...this.state, state: { type: TicketStateType.PRODUCT, statusId: current.statusId, statusCategory: current.statusCategory, workflowVersion: toVersion } };
+    this.record(eventOf(TICKET_WORKFLOW_VERSION_CHANGED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, from: current.workflowVersion, to: toVersion, migrationId }, ctx));
+    if (move === undefined || move.statusId === current.statusId) return Ok({ versionChanged: true, statusChanged: false });
+    this.transitionTo(move, ctx).unwrap(); // a product ticket outside CLOSED, a valid id and category: the move cannot be refused
+    return Ok({ versionChanged: true, statusChanged: true });
   }
 
   /** ADR-0086 §4: agents may mark a ticket so it never receives a satisfaction survey while the flag is on. */

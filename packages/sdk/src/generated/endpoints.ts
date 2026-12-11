@@ -314,7 +314,9 @@ import type {
   StartIdentityLinkRequest,
   StartMcpSignInRequest,
   StartOidcSignInRequest,
+  StartTicketMigrationRequest,
   StartZendeskImportRunRequest,
+  StartedTicketMigration,
   StartedZendeskImportRun,
   StatusCatalog,
   StatusCreated,
@@ -336,6 +338,8 @@ import type {
   TicketEscalationList,
   TicketList,
   TicketMessageRequest,
+  TicketMigration,
+  TicketMigrationPreview,
   TicketMoveTargetList,
   TicketMoveTargetsListParams,
   TicketMovedToProduct,
@@ -8320,6 +8324,86 @@ return tasukeFetch<TeamCreated>(getTeamsCreateUrl(productId),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(createTeamRequest)
+  }
+);}
+
+
+
+export const getTicketMigrationsStartUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/ticket-migrations`
+}
+
+export const ticketMigrationsStart = async (productId: string,
+    startTicketMigrationRequest: StartTicketMigrationRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<StartedTicketMigration> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<StartedTicketMigration>(getTicketMigrationsStartUrl(productId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(startTicketMigrationRequest)
+  }
+);}
+
+
+
+export const getTicketMigrationsPreviewUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/ticket-migrations/preview`
+}
+
+export const ticketMigrationsPreview = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketMigrationPreview> => {
+
+  return tasukeFetch<TicketMigrationPreview>(getTicketMigrationsPreviewUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getTicketMigrationsReadUrl = (productId: string,
+    migrationId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/ticket-migrations/${encodeURIComponent(String(migrationId))}`
+}
+
+export const ticketMigrationsRead = async (productId: string,
+    migrationId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketMigration> => {
+
+  return tasukeFetch<TicketMigration>(getTicketMigrationsReadUrl(productId,migrationId),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

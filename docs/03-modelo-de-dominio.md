@@ -204,8 +204,31 @@ producto que no admite tickets lo rechaza (409). ADR-0035 no fija esos códigos 
 de la implementación.
 
 **Estados archivados.** Se hizo lo que ADR-0027 define: las transiciones hacia un estado archivado no están disponibles y un
-ticket en un estado archivado conserva su categoría y sale por las aristas de su versión. Queda abierto cómo se migran los tickets
-de un estado archivado (ADR-0027 lo deja por definir; tampoco existe el consumidor de `products.status-archived`).
+ticket en un estado archivado conserva su categoría y sale por las aristas de su versión. Los tickets de un estado archivado (o sin
+salida en la versión vigente) se pasan a la versión vigente con la pasada de [ADR-0142](adr/0142-pasar-los-tickets-existentes-a-la-version-vigente-del-flujo.md)
+(sección siguiente); no existe el consumidor de `products.status-archived`.
+
+**Pasar los tickets a la versión vigente (ADR-0142).** `Ticket.adoptWorkflowVersion` cambia el número de versión que el ticket guarda
+(solo hacia una mayor: si ya tiene la de destino o una mayor no hace nada) y, cuando su estado no tiene salida en la versión vigente
+(ni arista que salga de él ni rol de sincronización) o está archivado, lo mueve al destino que eligió el administrador, sin pasar por
+las aristas, condiciones ni validadores del flujo, como la reapertura de ADR-0035. Un destino nunca es `CLOSED` y es `SOLVED` solo si el
+origen también lo es (el método lo rechaza con `INVALID_TICKET_DATA`, campo `statusCategory`); que un destino `SOLVED` cumpla
+`NO_OPEN_ESCALATIONS` (regla de oro 6) lo comprueba el caso de uso por ticket. Un ticket `CLOSED` es inmutable y uno descartado o en
+triage no está en ningún flujo (`TicketNotModifiableError`). Registra `ticketing.ticket-workflow-version-changed` (`ticketId`,
+`productId`, `from`, `to`, `migrationId`) y, si cambió de estado, `ticketing.ticket-status-changed` con la versión nueva.
+
+El agregado **`TicketMigration`** (colección `ticket_migrations`, un documento por pasada) guarda la versión de destino, los destinos
+elegidos, quién la pidió, su estado (`RUNNING`, `COMPLETED`, `SUPERSEDED`), los totales, la posición del recorrido
+(`workflowVersion`, `ticketId`) y hasta 100 tickets que no se pudieron pasar con su motivo (`OPEN_ESCALATIONS`, `STATUS_MAPPING_MISSING`,
+`DESTINATION_UNAVAILABLE`, `CONCURRENT_MODIFICATION`). Hay a lo sumo una `RUNNING` por producto (índice único parcial). Emite
+`ticketing.ticket-migration-requested` (ids de origen y destino, para la auditoría) y `ticketing.ticket-migration-finished`.
+
+Casos de uso (`ticketing`, `PRODUCT_ADMIN` del producto, regla de oro 9): `PreviewTicketMigration` (cuenta los tickets y lista los estados que
+necesitan destino), `StartTicketMigration` (versión vigente, una sola pasada en curso, destinos válidos; guarda la pasada y programa la tarea
+`ticketing.migrate-tickets` en la misma transacción), `GetTicketMigration` y `RunTicketMigration` (la tarea: páginas de 100, hasta 20 por
+ejecución, una unidad de trabajo por ticket con hasta tres intentos, actor `SYSTEM` con motivo `workflow-migration` y la correlación
+`workflow-migration:<id>`; guarda el avance por página, así que una ejecución interrumpida sigue donde quedó). Las reglas de automatización
+por evento ignoran los cambios que lleven esa correlación; `RearmTimeRules` los sigue recibiendo.
 
 ### Campos personalizados (ADR-0118)
 
@@ -909,6 +932,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Tarea programada | `ScheduledTask` |
 | Cola de triage | `PENDING_TRIAGE` (estado de sistema, ticket sin producto) |
 | Clasificar ticket de triage | `TriageTicket` (evento `TicketTriaged`) |
+| Pasar los tickets a la versión vigente del flujo | `PreviewTicketMigration` / `StartTicketMigration` / `GetTicketMigration` (el agregado `TicketMigration`, colección `ticket_migrations`; la tarea `RunTicketMigration`; eventos `TicketWorkflowVersionChanged`, `TicketMigrationRequested`, `TicketMigrationFinished`) |
 | Descartar ticket / restaurar | `DiscardTicket` (`SPAM`, `AUTOMATED`, `NOT_SUPPORT`; evento `TicketDiscarded`) / `RestoreDiscardedTicket` (`TicketRestored`) |
 | Cambiar estado | `TransitionTicket` (evento `TicketStatusChanged`) |
 | Reabrir ticket (un mensaje del cliente en un `SOLVED`) | `AddCustomerMessage` con el rol de sincronización `REOPEN` (evento `TicketReopened`, actor `SYSTEM`) |

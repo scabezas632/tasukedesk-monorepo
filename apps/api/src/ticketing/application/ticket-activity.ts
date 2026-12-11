@@ -48,6 +48,8 @@ export type TicketActivityFact =
   | { readonly type: 'CUSTOM_FIELDS_CHANGED'; readonly changes: CustomFieldChange[] }
   | { readonly type: 'TICKET_DISCARDED'; readonly reason: DiscardReason; readonly previousStatusId: string | null }
   | { readonly type: 'TICKET_RESTORED'; readonly statusId: string }
+  /** ADR-0142 §6: the ticket took the current version of its product's workflow, in a pass of an administrator (actor SYSTEM); version numbers only. */
+  | { readonly type: 'WORKFLOW_VERSION_CHANGED'; readonly fromVersion: number; readonly toVersion: number }
   | { readonly type: 'TICKET_TRIAGED'; readonly productId: string; readonly ownerTeamId: string; readonly statusId: string }
   | ({ readonly type: 'ESCALATION_OPENED' | 'ESCALATION_RESOLVED' | 'ESCALATION_RETURNED' | 'TICKET_LINKED' | 'TICKET_UNLINKED' } & Escalation)
   | ({ readonly type: 'ESCALATION_TAKEN'; readonly agentId: string } & Escalation)

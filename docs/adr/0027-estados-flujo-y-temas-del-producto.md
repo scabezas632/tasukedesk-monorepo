@@ -61,7 +61,10 @@ llevan ids, categorías y números de versión; nunca nombres de estados, temas 
 - El catálogo es un documento pequeño que se lee y escribe completo; es aceptable porque un producto
   tiene decenas de estados, no miles.
 - Los tickets solo guardan ids de estado y número de versión: renombrar o archivar no los reescribe.
-- Queda por definir cómo se migran los tickets de un estado archivado y cómo se reasigna un rol de sincronización.
+- [ADR-0142](0142-pasar-los-tickets-existentes-a-la-version-vigente-del-flujo.md) responde cómo se migran los tickets de un estado
+  archivado: el administrador del producto puede pasar los tickets existentes a la versión vigente, eligiendo un destino para cada
+  estado sin salida. Un ticket deja de conservar siempre la versión con la que nació, pero solo cuando se pide esa pasada.
+- Queda por definir cómo se reasigna un rol de sincronización.
 - Un producto creado antes de la semilla (sin catálogo de estados ni flujo) no está soportado y no hay
   relleno retroactivo: aún no existen datos de producción, y todo producto nace por `CreateProduct` con su
   catálogo y su versión 1 en la misma transacción. Si apareciera uno, los casos de uso de estados y de

@@ -298,6 +298,67 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect(await inTenant(OTHER_TENANT_ID, () => world.repository.findIdsOfContactWithoutCompany(CONTACT, 10))).toEqual([]);
     });
 
+    // ADR-0142 §2, §5: the tickets a pass takes to the current version: the product's, in its work (not CLOSED, not discarded, not in triage), with a LOWER version.
+    describe('the tickets below a workflow version (ADR-0142)', () => {
+      const MIGRATION = '00000000-0000-7000-8000-0000000000a9';
+      const otherStatus = '00000000-0000-7000-8000-0000000000c3';
+      const at = (workflowVersion: number, override: Partial<OpenTicketInput> = {}): Ticket => aTicket({ workflowVersion, ...override });
+      const moved = (ticket: Ticket, category: StatusCategory, statusId = NEXT_STATUS): Ticket => {
+        expectOk(ticket.transitionTo({ statusId, statusCategory: category }, ctx));
+        return ticket;
+      };
+      const saveAll = async (tickets: readonly Ticket[]): Promise<void> => {
+        for (const ticket of tickets) expectOk(await world.repository.save(ticket));
+      };
+
+      it('reads the positions of the product\'s tickets in work with a lower version, by version and then id, after a cursor, and skips the rest', async () => {
+        const [v1a, v1b, v2, solved] = [at(1), at(1), at(2), moved(at(1), StatusCategory.SOLVED)];
+        const [current, newer, closed, discarded, elsewhere] = [at(3), at(4), moved(at(1), StatusCategory.CLOSED), at(1), at(1, { productId: OTHER_PRODUCT })];
+        expectOk(discarded.discard('SPAM', ctx));
+        const triage = expectOk(Ticket.openInTriage({ number: expectOk(TicketNumber.of('TRI', 1)), source: 'EMAIL', contactId: CONTACT, contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null }, firstMessageId: ctx.nextId(), firstMessageBody: 'Hola' }, ctx));
+        await saveAll([v1a, v1b, v2, solved, current, newer, closed, discarded, elsewhere, triage]);
+
+        const ofVersion1 = [v1a, v1b, solved].map((ticket) => ticket.id).sort();
+        const expected = [...ofVersion1.map((id) => ({ id, workflowVersion: 1 })), { id: v2.id, workflowVersion: 2 }];
+        expect(await world.repository.findPositionsBelowWorkflowVersion(PRODUCT, 3, 10)).toEqual(expected);
+        expect(await world.repository.findPositionsBelowWorkflowVersion(PRODUCT.toUpperCase(), 3, 10)).toEqual(expected);
+        expect(await world.repository.findPositionsBelowWorkflowVersion(PRODUCT, 3, 2)).toEqual(expected.slice(0, 2));
+        for (let index = 0; index < expected.length; index += 1) {
+          expect(await world.repository.findPositionsBelowWorkflowVersion(PRODUCT, 3, 10, expected[index])).toEqual(expected.slice(index + 1)); // after each position, the tie included
+        }
+        expect(await world.repository.findPositionsBelowWorkflowVersion(PRODUCT, 2, 10)).toEqual(expected.slice(0, 3)); // below 2: version 1 only
+        expect(await world.repository.findPositionsBelowWorkflowVersion(PRODUCT, 1, 10)).toEqual([]);
+        expect(await world.repository.findPositionsBelowWorkflowVersion('not-an-id', 3, 10)).toEqual([]);
+        expect(await world.repository.findPositionsBelowWorkflowVersion(PRODUCT, 3, 10, { id: 'not-an-id', workflowVersion: 1 })).toEqual([]);
+        expect(await inTenant(OTHER_TENANT_ID, () => world.repository.findPositionsBelowWorkflowVersion(PRODUCT, 3, 10))).toEqual([]);
+      });
+
+      it('leaves the set a ticket that took the version, so a walk that reads again never meets it', async () => {
+        const [first, second] = [at(1), at(1)];
+        await saveAll([first, second]);
+        const loaded = await stored(first);
+        expectOk(loaded.adoptWorkflowVersion({ toVersion: 2, migrationId: MIGRATION }, ctx));
+        expectOk(await world.repository.save(loaded));
+        expect((await world.repository.findPositionsBelowWorkflowVersion(PRODUCT, 2, 10)).map((position) => position.id)).toEqual([second.id]);
+        expect((await stored(first)).toSnapshot().state).toMatchObject({ workflowVersion: 2 });
+      });
+
+      it('counts them by the status they are in, the SOLVED ones included, and none of the ones out of the set', async () => {
+        const [a1, a2, a3, b1, solved] = [at(1), at(1), at(2), moved(at(1), StatusCategory.OPEN, otherStatus), moved(at(1), StatusCategory.SOLVED, NEXT_STATUS)];
+        const [closed, newer, elsewhere] = [moved(at(1), StatusCategory.CLOSED, otherStatus), at(3), at(1, { productId: OTHER_PRODUCT })];
+        await saveAll([a1, a2, a3, b1, solved, closed, newer, elsewhere]);
+        const counts = await world.repository.countBelowWorkflowVersionByStatus(PRODUCT, 3);
+        expect([...counts].sort((x, y) => x.statusId.localeCompare(y.statusId))).toEqual([
+          { statusId: STATUS, count: 3 },
+          { statusId: NEXT_STATUS, count: 1 },
+          { statusId: otherStatus, count: 1 },
+        ]);
+        expect(await world.repository.countBelowWorkflowVersionByStatus(PRODUCT, 1)).toEqual([]);
+        expect(await world.repository.countBelowWorkflowVersionByStatus('not-an-id', 3)).toEqual([]);
+        expect(await inTenant(OTHER_TENANT_ID, () => world.repository.countBelowWorkflowVersionByStatus(PRODUCT, 3))).toEqual([]);
+      });
+    });
+
     it('persists the group, the alias and the label a ticket entered through, and none for a ticket that entered otherwise (ADR-0116 §8)', async () => {
       const entered = aTicket({ groupId: '00000000-0000-7000-8000-0000000000a5', aliasId: '00000000-0000-7000-8000-0000000000a6', aliasLabel: 'Facturación' });
       const other = aTicket();

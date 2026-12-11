@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { WorkflowVersionSummary } from '@tasuke/sdk';
 import { formatDate } from '../../utils/format';
 import UiButton from '../ui/UiButton.vue';
@@ -6,16 +7,29 @@ import UiState from '../ui/UiState.vue';
 
 /**
  * The versions the product's workflow has had, newest first. Nothing disappears: a version that was replaced stays here, readable, marked as replaced and by which one. The current one is the
- * version new tickets are born with; older tickets keep theirs.
+ * version new tickets are born with. Tickets stay on their version until an administrator passes them to the current one (ADR-0142): `pendingTickets` is how many remain on older versions,
+ * and while some do (and no pass runs) the current version offers `migrate`. The `migration` slot carries the progress or the result of a pass.
  */
-const props = defineProps<{ versions: readonly WorkflowVersionSummary[]; currentNumber: number | undefined; hasMore: boolean; loadingMore: boolean; loadMoreError?: string }>();
-const emit = defineEmits<{ read: [number: number]; compare: [number: number]; 'load-more': [] }>();
+const props = withDefaults(
+  defineProps<{ versions: readonly WorkflowVersionSummary[]; currentNumber: number | undefined; hasMore: boolean; loadingMore: boolean; loadMoreError?: string; pendingTickets?: number; migrationRunning?: boolean }>(),
+  { loadMoreError: undefined, pendingTickets: 0, migrationRunning: false },
+);
+const emit = defineEmits<{ read: [number: number]; compare: [number: number]; 'load-more': []; migrate: [] }>();
 const { t, locale } = useI18n();
 const isCurrent = (number: number): boolean => number === props.currentNumber;
+const canMigrate = computed(() => props.pendingTickets > 0 && !props.migrationRunning);
 </script>
 
 <template>
   <div class="versions">
+    <slot name="migration" />
+    <p
+      v-if="canMigrate"
+      class="cfg-muted"
+      data-part="pending-tickets"
+    >
+      {{ t('config.workflow.versions.pendingTickets', { count: pendingTickets }, pendingTickets) }}
+    </p>
     <UiState
       v-if="versions.length === 0"
       kind="empty"
@@ -90,6 +104,14 @@ const isCurrent = (number: number): boolean => number === props.currentNumber;
                 @click="emit('read', version.number)"
               >
                 {{ t('config.workflow.versions.read') }}
+              </UiButton>
+              <UiButton
+                v-if="isCurrent(version.number) && canMigrate"
+                variant="secondary"
+                data-part="migrate"
+                @click="emit('migrate')"
+              >
+                {{ t('config.workflow.versions.migrate') }}
               </UiButton>
               <UiButton
                 v-if="!isCurrent(version.number) && currentNumber !== undefined"

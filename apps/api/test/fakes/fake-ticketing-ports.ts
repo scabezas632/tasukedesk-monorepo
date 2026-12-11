@@ -37,6 +37,7 @@ import type { CustomFieldDefinitionSnapshot } from '../../src/products/domain/cu
 import type { FormTopic } from '../../src/products/domain/custom-field-form.js';
 import { customFieldCatalogOf, customFieldFormOf } from '../../src/products/infrastructure/ticketing-directories.js';
 import type { TagDirectory } from '../../src/ticketing/application/ports/tag.directory.js';
+import type { WorkflowMigrationDirectory, WorkflowMigrationSource } from '../../src/ticketing/application/ports/workflow-migration.directory.js';
 import type { TransitionConditions, TransitionRule, TransitionValidatorName, WorkflowDirectory } from '../../src/ticketing/application/ports/workflow.directory.js';
 import type { TicketContactSnapshot } from '../../src/ticketing/domain/ticket.js';
 import type { ActorRef } from '../../src/shared/kernel/actor-ref.js';
@@ -697,3 +698,17 @@ export function slaOn(override: Partial<ProductSlaTerms> = {}): ProductSlaTerms 
  */
 export const slaKeeper = (terms: SlaTermsDirectory = new FakeSlaTermsDirectory(), scheduler: Scheduler = new InMemoryScheduler(new FakeIdGenerator())): TicketSlaKeeper =>
   new TicketSlaKeeper(terms, new FakeAppLogger(), new SlaNoticeTasks(scheduler));
+
+/** What the products context says of a product's workflow and statuses for a pass of tickets to the current version (ADR-0142), set by the test. */
+export class FakeWorkflowMigrationDirectory implements WorkflowMigrationDirectory {
+  private readonly sources = new Map<string, WorkflowMigrationSource>();
+
+  set(productId: string, source: WorkflowMigrationSource): void {
+    this.sources.set(productId, source);
+  }
+
+  sourceOf(productId: string): Promise<Option<WorkflowMigrationSource>> {
+    const source = this.sources.get(productId);
+    return Promise.resolve(source === undefined ? None : Some(source));
+  }
+}

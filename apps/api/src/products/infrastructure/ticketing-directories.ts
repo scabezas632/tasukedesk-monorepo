@@ -23,6 +23,7 @@ import type { TriageDirectory, TriageProduct } from '../../ticketing/application
 import type { CompanyTagAssignments } from '../application/ports/company-tag-assignments.js';
 import type { ProductReader } from '../application/ports/product.reader.js';
 import type { TransitionRule, TransitionValidatorName, WorkflowDirectory } from '../../ticketing/application/ports/workflow.directory.js';
+import type { WorkflowMigrationDirectory, WorkflowMigrationSource } from '../../ticketing/application/ports/workflow-migration.directory.js';
 import { None, Some } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
 import { StatusCategory } from '../../shared/kernel/status-category.js';
@@ -429,6 +430,33 @@ export class ProductsWorkflowDirectory implements WorkflowDirectory {
     const version = await this.workflows.findVersion(product, workflowVersion);
     if (version.isNone()) throw new Error(`The product ${product} has no workflow version ${workflowVersion}, which a ticket of it runs on`);
     return version.unwrap().referencesStatus(status);
+  }
+}
+
+/**
+ * ADR-0142 §1, §4, §7: the current version of a product's workflow and what each of its statuses is for a pass of tickets: its category, whether it is archived and
+ * whether it has a way out in that version (an edge that leaves it, or a sync role the system moves it by without edges). Read from the aggregates, never copied.
+ */
+export class ProductsWorkflowMigrationDirectory implements WorkflowMigrationDirectory {
+  constructor(
+    private readonly workflows: WorkflowRepository,
+    private readonly catalogs: StatusCatalogRepository,
+  ) {}
+
+  async sourceOf(productId: string): Promise<Option<WorkflowMigrationSource>> {
+    const product = canonicalUuid(productId);
+    if (product === undefined) return None;
+    const [workflow, catalog] = [await this.workflows.findCurrent(product), await this.catalogs.findByProduct(product)];
+    if (workflow.isNone() || catalog.isNone()) return None;
+    return Some({
+      currentVersion: workflow.unwrap().number,
+      statuses: catalog.unwrap().toSnapshot().statuses.map((status) => ({
+        statusId: status.id,
+        category: status.category,
+        archived: status.archived,
+        hasExit: status.syncRole !== null || workflow.unwrap().hasTransitionFrom(status.id),
+      })),
+    });
   }
 }
 

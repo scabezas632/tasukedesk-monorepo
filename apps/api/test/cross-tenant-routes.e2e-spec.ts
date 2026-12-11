@@ -594,6 +594,10 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/products/{productId}/workflow-versions': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/workflow-versions`, 200)],
   'POST /v1/products/{productId}/workflow-versions': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/workflow-versions`, NOT_FOUND, { basedOnVersion: 1, transitions: [{ fromStatusId: b.statusId, toStatusId: b.statusId }] })],
   'GET /v1/products/{productId}/workflow-versions/{number}': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/workflow-versions/1`, NOT_FOUND)],
+  // ADR-0142: the passes of tickets to the current version of a workflow. A product of B is no product of A's, so nothing of it is seen, started or counted.
+  'GET /v1/products/{productId}/ticket-migrations/preview': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/ticket-migrations/preview`, NOT_FOUND)],
+  'POST /v1/products/{productId}/ticket-migrations': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/ticket-migrations`, NOT_FOUND, { toVersion: 1, statusMapping: [] })],
+  'GET /v1/products/{productId}/ticket-migrations/{migrationId}': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/ticket-migrations/${b.statusId}`, NOT_FOUND)],
   // Teams.
   'GET /v1/teams/{teamId}': (_, b) => [probe('attacker', 'GET', `/v1/teams/${b.helpDeskId}`, NOT_FOUND)],
   'PUT /v1/teams/{teamId}/level': (_, b) => [probe('attacker', 'PUT', `/v1/teams/${b.specialistsId}/level`, NOT_FOUND, { level: 3 })],

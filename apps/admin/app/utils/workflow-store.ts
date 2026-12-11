@@ -1,6 +1,7 @@
 import { computed, reactive } from 'vue';
 import type { WorkflowVersion, WorkflowVersionList, WorkflowVersionSummary } from '@tasuke/sdk';
 import { problemCode } from './problem';
+import { createTicketMigrationStore } from './ticket-migration-store';
 import { changesBetween, edgesOf, rebase, removeEdge, publishRequestOf, upsertEdge } from './workflow-editor';
 import type { Edge, RebaseConflict } from './workflow-editor';
 
@@ -87,6 +88,14 @@ export function createWorkflowStore({ api, productId }: WorkflowDeps) {
     state.currentNumber = newest.number;
     return version;
   }
+
+  /** Reads the list of versions again and learns which one is current, leaving the draft as it is (the pass of tickets needs the current version, not the administrator's edits). */
+  async function refreshVersions(): Promise<void> {
+    await readFirstPage();
+  }
+
+  /** ADR-0142: the pass of the tickets to the current version, which reads the steps of the current version through this store. */
+  const migration = createTicketMigrationStore({ api, productId, readVersion, refreshVersions });
 
   async function load(): Promise<void> {
     state.status = 'loading';
@@ -200,6 +209,8 @@ export function createWorkflowStore({ api, productId }: WorkflowDeps) {
     changes,
     load,
     loadMore,
+    refreshVersions,
+    migration,
     readVersion,
     publish,
     rebaseOntoTheirs,

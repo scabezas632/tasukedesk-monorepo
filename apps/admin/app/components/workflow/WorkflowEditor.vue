@@ -114,7 +114,9 @@ function save(edge: Edge): void {
 
 async function publish(): Promise<void> {
   const outcome = await props.store.publish();
-  if (outcome.ok) pushToast({ kind: 'success', message: t('config.toast.workflowPublished', { number: outcome.number }) });
+  if (!outcome.ok) return;
+  pushToast({ kind: 'success', message: t('config.toast.workflowPublished', { number: outcome.number }) });
+  await props.store.migration.offer(); // ADR-0142 §3: tickets on older versions are offered the pass in the same step; publishing alone changes none
 }
 </script>
 

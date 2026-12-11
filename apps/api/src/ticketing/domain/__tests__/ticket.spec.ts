@@ -1072,6 +1072,89 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
     });
   });
 
+  describe('adoptWorkflowVersion (ADR-0142: a ticket takes the current version of its workflow, and a status only when it needs one)', () => {
+    const NEXT = '00000000-0000-7000-8000-0000000000c2';
+    const PASS = '00000000-0000-7000-8000-0000000000a9';
+    const SYSTEM = (): DomainContext => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'workflow-migration' }, correlationId: `workflow-migration:${PASS}` });
+    const at = (category: string, version = 1, assigneeId: string | null = null) => loaded({ assigneeId, state: { type: 'PRODUCT', statusId: STATUS, statusCategory: category as StatusCategory, workflowVersion: version } });
+
+    it('takes the version and keeps its status, assignee and counters, recording only the change of version with ids and numbers', () => {
+      const ticket = at('OPEN', 1, AGENT);
+      const before = ticket.toSnapshot();
+      expect(expectOk(ticket.adoptWorkflowVersion({ toVersion: 3, migrationId: PASS }, SYSTEM()))).toEqual({ versionChanged: true, statusChanged: false });
+      expect(ticket.toSnapshot()).toEqual({ ...before, state: { ...before.state, workflowVersion: 3 } });
+      expect(eventsOf(ticket)).toEqual([['ticketing.ticket-workflow-version-changed', { ticketId: ticket.id, productId: PRODUCT, from: 1, to: 3, migrationId: PASS }]]);
+      expect(ticket.peekEvents()[0]).toMatchObject({ actor: { type: 'SYSTEM' }, correlationId: `workflow-migration:${PASS}` });
+      expect(ticketingEventSchemas['ticketing.ticket-workflow-version-changed'].safeParse(ticket.peekEvents()[0]?.payload).success).toBe(true);
+    });
+
+    it('moves to the destination as a status change that carries the NEW version, after the change of version', () => {
+      const ticket = at('SOLVED', 1);
+      expect(expectOk(ticket.adoptWorkflowVersion({ toVersion: 2, migrationId: PASS, move: { statusId: NEXT, statusCategory: StatusCategory.OPEN } }, SYSTEM()))).toEqual({ versionChanged: true, statusChanged: true });
+      expect(ticket.toSnapshot().state).toEqual({ type: 'PRODUCT', statusId: NEXT, statusCategory: 'OPEN', workflowVersion: 2 });
+      expect(eventsOf(ticket)).toEqual([
+        ['ticketing.ticket-workflow-version-changed', { ticketId: ticket.id, productId: PRODUCT, from: 1, to: 2, migrationId: PASS }],
+        ['ticketing.ticket-status-changed', { ticketId: ticket.id, productId: PRODUCT, fromStatusId: STATUS, toStatusId: NEXT, from: 'SOLVED', to: 'OPEN', workflowVersion: 2 }],
+      ]);
+      expect(ticketingEventSchemas['ticketing.ticket-status-changed'].safeParse(ticket.peekEvents()[1]?.payload).success).toBe(true);
+    });
+
+    it('lets a SOLVED ticket go to another SOLVED status, and no other category into SOLVED', () => {
+      const solved = at('SOLVED');
+      expectOk(solved.adoptWorkflowVersion({ toVersion: 2, migrationId: PASS, move: { statusId: NEXT, statusCategory: StatusCategory.SOLVED } }, SYSTEM()));
+      expect(solved.toSnapshot().state).toMatchObject({ statusId: NEXT, statusCategory: 'SOLVED', workflowVersion: 2 });
+      const open = at('OPEN');
+      expect(expectErr(open.adoptWorkflowVersion({ toVersion: 2, migrationId: PASS, move: { statusId: NEXT, statusCategory: StatusCategory.SOLVED } }, SYSTEM()), InvalidTicketDataError).field).toBe('statusCategory');
+      expect(open.peekEvents()).toEqual([]);
+      expect(open.toSnapshot().state).toMatchObject({ statusId: STATUS, workflowVersion: 1 });
+    });
+
+    it('never moves into CLOSED, whatever the origin', () => {
+      const ticket = at('SOLVED');
+      expect(expectErr(ticket.adoptWorkflowVersion({ toVersion: 2, migrationId: PASS, move: { statusId: NEXT, statusCategory: StatusCategory.CLOSED } }, SYSTEM()), InvalidTicketDataError).field).toBe('statusCategory');
+      expect(ticket.peekEvents()).toEqual([]);
+    });
+
+    it.each([
+      ['the same version', 2],
+      ['a higher version', 3],
+    ])('does nothing and records nothing when the ticket already has %s', (_, version) => {
+      const ticket = at('OPEN', version);
+      const before = ticket.toSnapshot();
+      expect(expectOk(ticket.adoptWorkflowVersion({ toVersion: 2, migrationId: PASS, move: { statusId: NEXT, statusCategory: StatusCategory.OPEN } }, SYSTEM()))).toEqual({ versionChanged: false, statusChanged: false });
+      expect(ticket.toSnapshot()).toEqual(before);
+      expect(ticket.peekEvents()).toEqual([]);
+    });
+
+    it.each([
+      ['CLOSED', loaded({ state: { type: 'PRODUCT', statusId: STATUS, statusCategory: 'CLOSED', workflowVersion: 1 } })],
+      ['DISCARDED', loaded({ state: DISCARDED_STATE })],
+      ['PENDING_TRIAGE', loaded({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null })],
+    ])('refuses a %s ticket, which is in no workflow or immutable', (reason, ticket) => {
+      expect(expectErr(ticket.adoptWorkflowVersion({ toVersion: 2, migrationId: PASS }, SYSTEM()), TicketNotModifiableError).reason).toBe(reason);
+      expect(ticket.peekEvents()).toEqual([]);
+    });
+
+    it.each([
+      ['a version of zero', { toVersion: 0, migrationId: PASS }, 'workflowVersion'],
+      ['a fractional version', { toVersion: 1.5, migrationId: PASS }, 'workflowVersion'],
+      ['a pass that is no id', { toVersion: 2, migrationId: 'pass-1' }, 'migrationId'],
+      ['a destination that is no id', { toVersion: 2, migrationId: PASS, move: { statusId: 'Nuevo', statusCategory: StatusCategory.OPEN } }, 'statusId'],
+      ['a category that is none', { toVersion: 2, migrationId: PASS, move: { statusId: NEXT, statusCategory: 'DONE' as StatusCategory } }, 'statusCategory'],
+    ])('refuses %s without changing the ticket', (_, adoption, field) => {
+      const ticket = at('OPEN');
+      expect(expectErr(ticket.adoptWorkflowVersion(adoption, SYSTEM()), InvalidTicketDataError).field).toBe(field);
+      expect(ticket.peekEvents()).toEqual([]);
+      expect(ticket.toSnapshot().state).toMatchObject({ workflowVersion: 1 });
+    });
+
+    it('leaves the status where it is when the destination is the status it has, and still takes the version', () => {
+      const ticket = at('OPEN');
+      expect(expectOk(ticket.adoptWorkflowVersion({ toVersion: 2, migrationId: PASS, move: { statusId: STATUS, statusCategory: StatusCategory.OPEN } }, SYSTEM()))).toEqual({ versionChanged: true, statusChanged: false });
+      expect(eventsOf(ticket).map(([type]) => type)).toEqual(['ticketing.ticket-workflow-version-changed']);
+    });
+  });
+
   describe('placeInWorkflow (where the ticket is, for the use case that moves it)', () => {
     it('answers the status, its category and the version the ticket runs on', () => {
       expect(expectOk(loaded().placeInWorkflow())).toEqual({ statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 });

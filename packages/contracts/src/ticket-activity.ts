@@ -69,6 +69,8 @@ export const ticketActivityEntrySchema = z
     /** ADR-0024: why, by a closed set, and the status it was in (none for a ticket discarded from triage). */
     fact('TICKET_DISCARDED', { reason: z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT', 'MOVED']), previousStatusId: id.nullable() }),
     fact('TICKET_RESTORED', { statusId: id }),
+    /** ADR-0142 §6: the ticket took the current version of its product's workflow (actor SYSTEM): the two version numbers, `toVersion` always the higher. A status change of the pass is its own STATUS_CHANGED line. */
+    fact('WORKFLOW_VERSION_CHANGED', { fromVersion: z.number().int().min(1), toVersion: z.number().int().min(1) }),
     /** ADR-0018: the triage team gave the ticket a product, the help desk that owns it and its first status. */
     fact('TICKET_TRIAGED', { productId: id, ownerTeamId: id, statusId: id }),
     fact('ESCALATION_OPENED', escalation),

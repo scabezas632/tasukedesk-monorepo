@@ -41,6 +41,7 @@ const valid: Record<string, Record<string, unknown>> = {
   CUSTOM_FIELDS_CHANGED: { changes: [{ fieldId: TOPIC, key: 'platform', from: null, to: { value: 'app', label: 'App móvil' } }] },
   TICKET_DISCARDED: { reason: 'SPAM', previousStatusId: STATUS },
   TICKET_RESTORED: { statusId: STATUS },
+  WORKFLOW_VERSION_CHANGED: { fromVersion: 1, toVersion: 3 },
   TICKET_TRIAGED: { productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS },
   ESCALATION_OPENED: { escalationId: ESCALATION, teamId: TEAM },
   ESCALATION_TAKEN: { escalationId: ESCALATION, teamId: TEAM, agentId: OTHER_AGENT },

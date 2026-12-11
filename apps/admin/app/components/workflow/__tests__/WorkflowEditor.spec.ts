@@ -160,6 +160,35 @@ describe('publishing', () => {
     wrapper.unmount();
   });
 
+  // ADR-0142 §3: after publishing, the pass of the tickets is offered in the same step when tickets remain on older versions.
+  it('offers the pass of the tickets after publishing when tickets stay on older versions', async () => {
+    const { wrapper, calls, store, migrations } = await edited();
+    migrations.preview = () => ({ toVersion: 2, ticketCount: 5, statusesToMap: [{ statusId: 'old', category: 'OPEN', archived: true, ticketCount: 2 }], runningMigrationId: null, latestMigrationId: null });
+    await publishButton(wrapper).trigger('click');
+    await flushPromises();
+    expect(calls.some((c) => c.url.endsWith('/ticket-migrations/preview'))).toBe(true);
+    expect(store.migration.state.open).toBe(true);
+    expect(store.migration.state.version?.number).toBe(2);
+    wrapper.unmount();
+  });
+
+  it('offers nothing when no ticket stays on an older version', async () => {
+    const { wrapper, store } = await edited();
+    await publishButton(wrapper).trigger('click');
+    await flushPromises();
+    expect(store.migration.state.open).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('does not look for tickets to pass when the API refuses to publish', async () => {
+    const { wrapper, behavior, calls } = await edited();
+    behavior.publishing = () => Promise.reject(refusal(422, 'REOPEN_STATUS_NOT_REFERENCED'));
+    await publishButton(wrapper).trigger('click');
+    await flushPromises();
+    expect(calls.some((c) => c.url.includes('ticket-migrations'))).toBe(false);
+    wrapper.unmount();
+  });
+
   it('keeps the draft and says why in words when the API refuses a rule', async () => {
     const { wrapper, behavior } = await edited();
     behavior.publishing = () => Promise.reject(refusal(422, 'REOPEN_STATUS_NOT_REFERENCED'));

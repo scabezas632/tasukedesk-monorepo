@@ -1,7 +1,7 @@
 import type { TicketSplit, TicketSplitsReader } from '../../src/ticketing/application/ports/ticket-splits.reader.js';
 import { Ticket } from '../../src/ticketing/domain/ticket.js';
 import type { TicketSnapshot } from '../../src/ticketing/domain/ticket.js';
-import type { AssignedTicketPosition, EnteredStatusQuery, ExternalTicketKey, RetentionStartedTicket, StatusEnteredTicket, TicketRepository } from '../../src/ticketing/domain/ticket.repository.js';
+import type { AssignedTicketPosition, EnteredStatusQuery, ExternalTicketKey, RetentionStartedTicket, StatusEnteredTicket, TicketRepository, TicketsInStatus, WorkflowVersionPosition } from '../../src/ticketing/domain/ticket.repository.js';
 import { TicketStateType } from '../../src/ticketing/domain/ticket-vocabulary.js';
 import { StatusCategory } from '../../src/shared/kernel/status-category.js';
 import { TicketAlreadyExistsError } from '../../src/ticketing/domain/ticketing.errors.js';
@@ -78,6 +78,30 @@ export class InMemoryTicketRepository implements TicketRepository, TicketSplitsR
     const runningBefore = (clock: { readonly state: string; readonly since: Date } | null): boolean => clock !== null && clock.state === 'RUNNING' && clock.since < before;
     const ids = [...this.rows.values()].filter((r) => r.productId === id && r.sla !== null && (runningBefore(r.sla.firstResponse) || runningBefore(r.sla.resolution))).map((r) => r.id);
     return Promise.resolve(ids.filter((rowId) => afterId === undefined || rowId > afterId).sort().slice(0, limit));
+  }
+
+  findPositionsBelowWorkflowVersion(productId: string, version: number, limit: number, after?: WorkflowVersionPosition): Promise<readonly WorkflowVersionPosition[]> {
+    const afterId = after === undefined ? undefined : canonicalUuid(after.id);
+    if (after !== undefined && afterId === undefined) return Promise.resolve([]);
+    const positions = this.belowWorkflowVersion(productId, version).sort((a, b) => a.workflowVersion - b.workflowVersion || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    const next = after === undefined || afterId === undefined ? positions : positions.filter((p) => p.workflowVersion > after.workflowVersion || (p.workflowVersion === after.workflowVersion && p.id > afterId));
+    return Promise.resolve(next.slice(0, limit));
+  }
+
+  countBelowWorkflowVersionByStatus(productId: string, version: number): Promise<readonly TicketsInStatus[]> {
+    const counts = new Map<string, number>();
+    for (const row of this.rows.values()) {
+      if (row.productId !== canonicalUuid(productId) || row.state.type !== TicketStateType.PRODUCT || row.state.statusCategory === StatusCategory.CLOSED || row.state.workflowVersion >= version) continue;
+      counts.set(row.state.statusId, (counts.get(row.state.statusId) ?? 0) + 1);
+    }
+    return Promise.resolve([...counts].map(([statusId, count]) => ({ statusId, count })));
+  }
+
+  private belowWorkflowVersion(productId: string, version: number): WorkflowVersionPosition[] {
+    const product = canonicalUuid(productId);
+    return this.rows.values().flatMap((row) =>
+      row.productId === product && row.state.type === TicketStateType.PRODUCT && row.state.statusCategory !== StatusCategory.CLOSED && row.state.workflowVersion < version ? [{ id: row.id, workflowVersion: row.state.workflowVersion }] : [],
+    );
   }
 
   findIdsWithSlaSwitchPending(productId: string, enabled: boolean, limit: number, afterId?: string): Promise<readonly string[]> {

@@ -59,6 +59,9 @@ export const TICKET_RELATION_MODEL = Symbol('TicketRelationModel');
 /** `TicketRelationRepository`: `ticket_relations`, tickets related without an escalation (ADR-0076 §1). */
 export const TICKET_RELATION_REPOSITORY = Symbol('TicketRelationRepository');
 export const TICKET_DEPENDENCY_MODEL = Symbol('TicketDependencyModel');
+export const TICKET_MIGRATION_MODEL = Symbol('TicketMigrationModel');
+/** `TicketMigrationRepository`: `ticket_migrations`, the passes of tickets to the current version of a workflow (ADR-0142). */
+export const TICKET_MIGRATION_REPOSITORY = Symbol('TicketMigrationRepository');
 /** `TicketDependencyRepository`: `ticket_dependencies`, an origin ticket waiting on a ticket of another product (ADR-0110 §3). */
 export const TICKET_DEPENDENCY_REPOSITORY = Symbol('TicketDependencyRepository');
 /** `RequesterAgentDirectory` (ADR-0110 §2): an agent as the requester of an internal request. */

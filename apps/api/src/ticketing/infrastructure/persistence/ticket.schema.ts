@@ -437,6 +437,12 @@ TicketSchema.index({ tenantId: 1, retentionStartsAt: 1, _id: 1 }, { partialFilte
 // ADR-0085 §1, §4: the hourly check of a rule by time walks, per product, the tickets that entered their current status before a cutoff, oldest first and then by
 // id (a cursor): a range after the product's equality, in the order of the walk. The state and the category are read from the documents it reaches.
 TicketSchema.index({ tenantId: 1, productId: 1, statusChangedAt: 1, _id: 1 });
+// ADR-0142 §5, §8: the pass of tickets to the current workflow reads a product's tickets with a LOWER version, lowest version first and then by id, a page at a time
+// (a range on the version, then the id after the cursor), and the preview counts them. Built on every location by the forward migration
+// `2026-12-11-001-ticket-workflow-version-index` too (staging holds tickets): the same key and name, so either build is a no-op for the other.
+export const TICKET_WORKFLOW_VERSION_INDEX_KEY = { tenantId: 1, productId: 1, workflowVersion: 1, _id: 1 } as const;
+export const TICKET_WORKFLOW_VERSION_INDEX_NAME = 'ticket_workflow_version';
+TicketSchema.index(TICKET_WORKFLOW_VERSION_INDEX_KEY, { name: TICKET_WORKFLOW_VERSION_INDEX_NAME });
 // "My tickets" (ADR-0035 section 6): the customer's own tickets in the product of their token, in the same order. Both equalities come first, so the planner reads
 // the customer's tickets in order and stops at the limit, never a scan of the product's tickets and never a sort.
 TicketSchema.index({ tenantId: 1, contactId: 1, productId: 1, createdAt: -1, _id: -1 });

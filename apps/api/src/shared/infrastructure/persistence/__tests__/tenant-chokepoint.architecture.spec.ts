@@ -266,6 +266,16 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: [],
     reason: 'Creates the customer_subscriptions collection and its tenant-led indexes (ADR-0140 section 1) in every organization location; it changes no stored document.',
   },
+  {
+    file: 'shared/infrastructure/migrations/scripts/2026-12-11-001-ticket-workflow-version-index.ts',
+    classes: [],
+    reason: 'Builds the index of tickets by product and workflow version (ADR-0142 section 5), led by tenantId, in every organization location: an index, never a document.',
+  },
+  {
+    file: 'shared/infrastructure/migrations/scripts/2026-12-11-002-ticket-migrations.ts',
+    classes: [],
+    reason: 'Creates the ticket_migrations collection and its tenant-led indexes (ADR-0142 section 5) in every organization location; it changes no stored document.',
+  },
   // The install diagnosis (`doctor` role, docs/14) runs outside any tenant, on whole databases, and writes nothing but its own probes, which it deletes.
   {
     file: 'doctor/mongo-doctor-database.ts',

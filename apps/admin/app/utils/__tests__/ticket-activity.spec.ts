@@ -44,6 +44,8 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     ['an assignment', { type: 'TICKET_ASSIGNED', fromAgentId: null, toAgentId: 'a2' }, 'Samuel asignó el ticket a Bruno', 'Sin asignar → Bruno'],
     ['an unassignment', { type: 'TICKET_UNASSIGNED', fromAgentId: 'a2' }, 'Samuel quitó la asignación del ticket', 'Bruno → Sin asignar'],
     ['a priority change', { type: 'PRIORITY_CHANGED', from: 'NORMAL', to: 'URGENT' }, 'Samuel cambió la prioridad a Urgente', 'Normal → Urgente'],
+    // ADR-0142 §6: the pass to the current workflow version tells the versions, never who asked for it.
+    ['a pass to another workflow version', { type: 'WORKFLOW_VERSION_CHANGED', fromVersion: 2, toVersion: 5 }, 'El flujo del ticket pasó de la versión 2 a la 5', 'Versión del flujo: 2 → 5.'],
     ['a company change', { type: 'COMPANY_CHANGED', fromCompanyId: null, toCompanyId: 'c1' }, 'Samuel cambió la empresa', 'Sin empresa → Acme'],
     ['a topic change', { type: 'TOPIC_CHANGED', fromTopicId: null, toTopicId: 't1' }, 'Samuel cambió el tema a Acceso', 'Sin tema → Acceso'],
     // ADR-0091 §7: the history keeps ids; the line names each tag by its current name, an archived one marked, one the catalog does not know as a dash.

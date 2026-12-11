@@ -2,6 +2,7 @@ import type { EventEnvelope } from '../../../shared/application/event-envelope.j
 import type { EventHandler } from '../../../shared/application/event-handler.js';
 import { PermanentHandlerError } from '../../../shared/application/permanent-handler-error.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
+import { isCausedByWorkflowMigration } from '../../../shared/kernel/workflow-migration.js';
 import { isCausedByAutomation } from '../../application/automation-rule-executor.js';
 import type { RunEventRules } from '../../application/run-event-rules.js';
 import { AutomationEvent } from '../../domain/automation-rule.js';
@@ -45,7 +46,9 @@ function openedTriggerOf(payload: Readonly<Record<string, unknown>>, productId: 
 /**
  * Runs the rules by event of a ticket's product on each of those events (ADR-0085 §4), inside the inbox of its consumer: a redelivered event runs nothing
  * again, and the whole pass (the changes, the notes, the runs, the tally) commits with the inbox row. A conflicting write throws and the event is handled
- * again on the ticket as it is then. Never on an event an automation caused (`isCausedByAutomation`): what a rule does triggers no rule.
+ * again on the ticket as it is then. Never on an event an automation caused (`isCausedByAutomation`): what a rule does triggers no rule. Nor on one a pass of
+ * tickets to the current workflow caused (ADR-0142 §6, `isCausedByWorkflowMigration`): hundreds of moved tickets must not send hundreds of notices. The rules by
+ * time keep following those changes (`AutomationTimeRulesRearmHandler`, which filters nothing).
  */
 export class AutomationEventRulesHandler implements EventHandler {
   /** Part of the inbox key. Never rename it. */
@@ -56,7 +59,7 @@ export class AutomationEventRulesHandler implements EventHandler {
 
   async handle(event: EventEnvelope): Promise<void> {
     const mapped = TRIGGERS[event.type];
-    if (mapped === undefined || isCausedByAutomation(event)) return;
+    if (mapped === undefined || isCausedByAutomation(event) || isCausedByWorkflowMigration(event)) return;
     if (event.productId === null) return; // a ticket in triage has no product, so no rules
     const trigger = event.type === 'ticketing.ticket-opened' ? openedTriggerOf(event.payload, event.productId) : mapped;
     if (trigger === undefined) return;

@@ -245,8 +245,8 @@ conserva la del análisis que originó esta sección.
     veredicto de spam del proveedor de correo entrante, que un buzón IMAP no entrega, y 07
     exige firma en el correo entrante.
   - Migraciones automáticas al iniciar: [ADR-0027](adr/0027-estados-flujo-y-temas-del-producto.md)
-    dice que no hay relleno retroactivo ni datos de producción, y la migración de tickets de
-    un estado archivado sigue sin definir.
+    dice que no hay relleno retroactivo ni datos de producción; la migración de tickets de un estado
+    archivado la define [ADR-0142](adr/0142-pasar-los-tickets-existentes-a-la-version-vigente-del-flujo.md).
   - Interfaz en español e inglés: [ADR-0020](adr/0020-valores-iniciales-de-un-producto.md) y
     ADR-0027 siembran nombres de estado en español.
 - **Recomendación (pendiente de decisión):** Socket Mode e IMAP como adaptadores alternativos,
