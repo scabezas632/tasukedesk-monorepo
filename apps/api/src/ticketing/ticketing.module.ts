@@ -181,6 +181,7 @@ import { MyTicketsController } from './infrastructure/http/my-tickets.controller
 import { RepliesController } from './infrastructure/http/replies.controller.js';
 import { TicketsController } from './infrastructure/http/tickets.controller.js';
 import { TicketSearchEngineController } from './infrastructure/http/ticket-search-engine.controller.js';
+import { TicketMigrationsController } from './infrastructure/http/ticket-migrations.controller.js';
 import { RelatedTicketsController } from './infrastructure/http/related-tickets.controller.js';
 import { TicketBulkActionsController } from './infrastructure/http/ticket-bulk-actions.controller.js';
 import { CommonRepliesController } from './infrastructure/http/common-replies.controller.js';
@@ -401,7 +402,7 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
  */
 @Module({
   imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ProductErasureModule, ContactsModule, IdentityModule, TicketStoreModule, EscalationStoreModule, RetentionSettingsModule, AutomationRuleStoreModule, NotificationsModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(customerUploadsConfig)],
-  controllers: [TicketsController, MyTicketsController, MyAliasesController, MyAttachmentsController, RepliesController, AttachmentsController, TriageController, RelatedTicketsController, InternalRequestsController, CommonRepliesController, TicketBulkActionsController, TicketSearchEngineController],
+  controllers: [TicketsController, MyTicketsController, MyAliasesController, MyAttachmentsController, RepliesController, AttachmentsController, TriageController, RelatedTicketsController, InternalRequestsController, CommonRepliesController, TicketBulkActionsController, TicketSearchEngineController, TicketMigrationsController],
   providers: [
     // ADR-0115 §3: a deleted product takes its common replies with it (none without tickets).
     productEraserRegistration('ticketing.common-replies', (tenants: TenantContext, replies: Model<object>) => commonReplyProductEraser(new TenantScopedCollection(replies, tenants)), [TENANT_CONTEXT, COMMON_REPLY_MODEL]),

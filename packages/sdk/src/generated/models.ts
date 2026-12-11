@@ -7396,11 +7396,33 @@ export interface StartOidcSignInRequest {
   tenant?: string;
 }
 
+export type StartTicketMigrationRequestStatusMappingItem = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  fromStatusId: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  toStatusId: string;
+};
+
+export interface StartTicketMigrationRequest {
+  /** @maxItems 200 */
+  statusMapping: StartTicketMigrationRequestStatusMappingItem[];
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  toVersion: number;
+}
+
 export interface StartZendeskImportRunRequest {
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$ */
   createdSince?: string;
   dryRun: boolean;
   includeClosed?: boolean;
+}
+
+export interface StartedTicketMigration {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
 }
 
 export interface StartedZendeskImportRun {
@@ -7775,6 +7797,23 @@ export type TicketActivityEntry = {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   statusId: string;
   type: 'TICKET_RESTORED';
+} | {
+  actor: TicketActivityActor;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  fromVersion: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  occurredAt: string;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  toVersion: number;
+  type: 'WORKFLOW_VERSION_CHANGED';
 } | {
   actor: TicketActivityActor;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
@@ -8546,6 +8585,123 @@ export interface TicketMessageRequest {
   attachmentIds?: string[];
   /** @maxLength 20000 */
   body: string;
+}
+
+export type TicketMigrationRefusalCode = typeof TicketMigrationRefusalCode[keyof typeof TicketMigrationRefusalCode];
+
+
+export const TicketMigrationRefusalCode = {
+  OPEN_ESCALATIONS: 'OPEN_ESCALATIONS',
+  STATUS_MAPPING_MISSING: 'STATUS_MAPPING_MISSING',
+  DESTINATION_UNAVAILABLE: 'DESTINATION_UNAVAILABLE',
+  CONCURRENT_MODIFICATION: 'CONCURRENT_MODIFICATION',
+} as const;
+
+export type TicketMigrationRefusedItem = {
+  code: TicketMigrationRefusalCode;
+  /** @minLength 1 */
+  number: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  ticketId: string;
+};
+
+export type TicketMigrationState = typeof TicketMigrationState[keyof typeof TicketMigrationState];
+
+
+export const TicketMigrationState = {
+  RUNNING: 'RUNNING',
+  COMPLETED: 'COMPLETED',
+  SUPERSEDED: 'SUPERSEDED',
+} as const;
+
+export interface TicketMigration {
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  finishedAt: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  passedCount: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  /** @maxItems 100 */
+  refused: TicketMigrationRefusedItem[];
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  refusedCount: number;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  requestedAt: string;
+  state: TicketMigrationState;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  statusChangedCount: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  ticketCount: number;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  toVersion: number;
+}
+
+export type TicketMigrationPreviewStatusesToMapItemCategory = typeof TicketMigrationPreviewStatusesToMapItemCategory[keyof typeof TicketMigrationPreviewStatusesToMapItemCategory];
+
+
+export const TicketMigrationPreviewStatusesToMapItemCategory = {
+  NEW: 'NEW',
+  OPEN: 'OPEN',
+  WAITING_CUSTOMER: 'WAITING_CUSTOMER',
+  ON_HOLD: 'ON_HOLD',
+  SOLVED: 'SOLVED',
+  CLOSED: 'CLOSED',
+} as const;
+
+export type TicketMigrationPreviewStatusesToMapItem = {
+  archived: boolean;
+  category: TicketMigrationPreviewStatusesToMapItemCategory;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  statusId: string;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  ticketCount: number;
+};
+
+export interface TicketMigrationPreview {
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  latestMigrationId: string | null;
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  runningMigrationId: string | null;
+  statusesToMap: TicketMigrationPreviewStatusesToMapItem[];
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  ticketCount: number;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  toVersion: number;
 }
 
 export interface TicketMoveTargetTopic {

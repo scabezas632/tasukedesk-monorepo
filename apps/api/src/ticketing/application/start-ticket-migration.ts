@@ -26,7 +26,7 @@ export interface StartTicketMigrationCommand {
   /** The version the administrator saw as current (like `basedOnVersion` when publishing): a pass never goes to a version that is not the current one any more. */
   readonly toVersion: number;
   readonly statusMapping: readonly TicketMigrationMapping[];
-  readonly correlationId: string;
+  readonly correlationId?: string;
 }
 
 export type StartTicketMigrationError =
@@ -82,7 +82,7 @@ export class StartTicketMigration {
     });
     if (missing.length > 0) return Err(new StatusMappingRequiredError(missing.map((row) => row.statusId)));
 
-    const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
+    const ctx = this.contexts.create({ actor: command.actor, ...(command.correlationId === undefined ? {} : { correlationId: command.correlationId }) });
     const requested = TicketMigration.request({ productId: command.productId, toVersion: source.currentVersion, statusMapping: mapping, ticketTotal: counts.reduce((total, row) => total + row.count, 0) }, ctx);
     if (requested.isErr()) return Err(requested.unwrapErr());
     const migration = requested.unwrap();

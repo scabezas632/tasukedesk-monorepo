@@ -298,6 +298,16 @@ export type {
   SlaPolicyList,
   UpdateSlaPolicyRequest,
 } from './product-sla.js';
+export {
+  MAX_TICKET_MIGRATION_MAPPING,
+  startedTicketMigrationSchema,
+  startTicketMigrationRequestSchema,
+  ticketMigrationPreviewSchema,
+  ticketMigrationRefusalCodeSchema,
+  ticketMigrationSchema,
+  ticketMigrationStateSchema,
+} from './ticket-migrations.js';
+export type { StartedTicketMigration, StartTicketMigrationRequest, TicketMigration, TicketMigrationPreview, TicketMigrationRefusalCode, TicketMigrationState } from './ticket-migrations.js';
 export { listWorkflowVersionsQuerySchema, publishWorkflowVersionRequestSchema, workflowVersionListSchema, workflowVersionPublishedSchema, workflowVersionSchema, workflowVersionSummarySchema } from './workflows.js';
 export type { ListWorkflowVersionsQuery, PublishWorkflowVersionRequest, WorkflowVersion, WorkflowVersionList, WorkflowVersionPublished, WorkflowVersionSummary } from './workflows.js';
 export { CANVAS_ANCHOR_VALUES, CANVAS_EDGE_SHAPE_VALUES, moveWorkflowCanvasNodeRequestSchema, styleWorkflowCanvasEdgeRequestSchema, workflowCanvasSchema } from './workflow-canvas.js';
