@@ -161,6 +161,16 @@ describe('publishing', () => {
     expect(store.state.publishing).toBe(false);
   });
 
+  // ADR-0142 §3: publishing alone never changes a ticket nor asks for a pass; the screen offers it after the store says the version is published.
+  it('does not touch the tickets: publishing makes no call to the passes of tickets', async () => {
+    const { api, calls } = fakeApi([v1]);
+    const store = createWorkflowStore({ api, productId: PRODUCT });
+    await store.load();
+    store.setEdge(edgeOf({ fromStatusId: 'prog', toStatusId: 'wait', teamIds: [] }));
+    await store.publish();
+    expect(calls.filter((c) => c.url.includes('ticket-migrations'))).toEqual([]);
+  });
+
   it('does not send twice while the first is on its way', async () => {
     const { api, calls, onPublish } = fakeApi([v1]);
     const store = createWorkflowStore({ api, productId: PRODUCT });
@@ -292,5 +302,25 @@ describe('when someone else published first', () => {
     expect(store.state.rebased).toBeDefined();
     store.setEdge(edgeOf({ fromStatusId: 'new', toStatusId: 'wait' }));
     expect(store.state.rebased).toBeUndefined();
+  });
+});
+
+describe('reading the versions again without touching the draft (ADR-0142 §9)', () => {
+  it('learns of a version someone else published, keeps the draft the administrator was editing, and hands the new current one to the pass of tickets', async () => {
+    const published = [v1];
+    const { api, calls } = fakeApi(published);
+    const store = createWorkflowStore({ api, productId: PRODUCT });
+    await store.load();
+    store.setEdge(edgeOf({ fromStatusId: 'prog', toStatusId: 'wait', teamIds: [] }));
+    const draft = [...store.state.draft];
+    published.unshift(version(2, v1.transitions));
+    await store.refreshVersions();
+    expect(store.state.currentNumber).toBe(2);
+    expect(store.state.versions.map((v) => v.number)).toEqual([2, 1]);
+    expect(store.state.draft).toEqual(draft);
+    expect(store.state.basedOn).toBe(1);
+    expect(store.state.status).toBe('ready');
+    await store.migration.refresh();
+    expect(calls.map((c) => c.url)).toContain(`/api/products/${PRODUCT}/ticket-migrations/preview`);
   });
 });

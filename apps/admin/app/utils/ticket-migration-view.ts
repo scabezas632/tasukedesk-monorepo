@@ -47,7 +47,7 @@ export type StatusMapping = Readonly<Record<string, string | undefined>>;
  * The statuses a ticket of `originCategory` can be sent to (ADR-0142 section 4): active ones with a way out in the target version (a step that leaves them, or a sync role), never a CLOSED
  * one, and a SOLVED one only from a SOLVED origin. The API stays the authority; this only offers what it would accept.
  */
-export function destinationOptions(originCategory: StatusCategory, statuses: readonly Status[], version: Pick<WorkflowVersion, 'transitions'>): Status[] {
+export function destinationOptions(originCategory: StatusCategory, statuses: readonly Status[], version: { readonly transitions: ReadonlyArray<Pick<WorkflowVersion['transitions'][number], 'fromStatusId'>> }): Status[] {
   const withStep = new Set(version.transitions.map((transition) => transition.fromStatusId));
   return statuses.filter(
     (status) =>
