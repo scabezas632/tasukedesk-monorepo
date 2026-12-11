@@ -163,6 +163,8 @@ export const es = {
       tooMany: 'Este campo admite hasta {count} archivos.',
       tooManyOne: 'Este campo admite hasta 1 archivo.',
       full: 'Este campo ya tiene el máximo de archivos.',
+      upload: 'Subir archivos',
+      uploadOne: 'Subir archivo',
     },
   },
   /** ADR-0118 §10: the custom fields on the customer's request, under «Datos de tu consulta». */
@@ -396,6 +398,8 @@ export const en: Catalog<typeof es> = {
       tooMany: 'This field takes up to {count} files.',
       tooManyOne: 'This field takes up to 1 file.',
       full: 'This field already has the maximum number of files.',
+      upload: 'Upload files',
+      uploadOne: 'Upload file',
     },
   },
   ticketFields: {

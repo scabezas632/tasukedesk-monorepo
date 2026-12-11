@@ -68,7 +68,8 @@ describe('<tasuke-new-ticket> FILE custom field (ADR-0143 §6, §12)', () => {
     expect(box?.getAttribute('part')).toBe('custom-field custom-field-invoice');
     expect(text(box?.querySelector('legend'))).toBe('Factura (obligatorio)');
     expect(text(box?.querySelector('[part~="attachments-hint"]'))).toBe('Hasta 2 archivos');
-    expect(text(box?.querySelector('[part~="attach"]'))).toBe('Adjuntar archivos');
+    expect(text(box?.querySelector('[part~="attach"]'))).toBe('Subir archivos'); // a labelled button, not the composer's icon with a tooltip
+    expect(box?.querySelector('[part~="attach"] .tip')).toBeNull();
     expect(box?.querySelector('[part~="attach"]')?.getAttribute('aria-describedby')).toBe(box?.querySelector('[part~="attachments-hint"]')?.id);
     expect(box?.querySelector('input[type="file"]')?.getAttribute('accept')).toBe('.png,.jpg,.jpeg,.jpe,.jfif,.gif,.webp,.heic,.heif,.pdf');
     expect(box?.querySelector('[part~="capture"], [part~="record"], [part~="record-voice"]')).toBeNull();
@@ -96,6 +97,7 @@ describe('<tasuke-new-ticket> FILE custom field (ADR-0143 §6, §12)', () => {
     stubXhr();
     const api = stubApi({ 'GET /v1/me/form': respond.json(formOf([fileField({ maxFiles: 1, accepts: ['PDF'] })])), 'POST /v1/me/attachments': upload(fileA, 'factura.pdf') });
     const element = await product();
+    expect(text(field(element)?.querySelector('[part~="attach"]'))).toBe('Subir archivo');
     await choose(element, 'cf-invoice-files', new File(['x'], 'foto.png', { type: 'image/png' }));
     expect(text(field(element)?.querySelector('[part~="attachment-error"]'))).toBe('No podemos recibir este tipo de archivo.');
     expect(posts(api)).toEqual([]);

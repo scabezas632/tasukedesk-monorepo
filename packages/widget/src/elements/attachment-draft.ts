@@ -389,6 +389,9 @@ export interface PickerOptions {
  * `attachment`, `attachment-name`, `attachment-size`, `attachment-progress`, `attachment-status`, `attachment-error`, `attachment-remove`. `locked` (while the
  * message is on its way) keeps new files out: they would miss the message that is leaving.
  *
+ * A FILE custom field's picker (ADR-0143 §12, `field` given) is a labelled button instead, «Subir archivo» or «Subir archivos» by the field's maximum, with the
+ * paperclip beside the words: inside a form an icon alone reads as a picture, and its tooltip never shows on touch.
+ *
  * Every icon button is named by its own text, which is also its tooltip: drawn on hover and keyboard focus, aligned to the start of the first button and the end
  * of the last so the panel never clips it, still under reduced motion.
  *
@@ -431,16 +434,26 @@ export function renderAttachmentPicker(host: AttachmentPickerHost, draft: Attach
   return html`<div class="attachments" part="attachments">
     <input id=${inputId} type="file" multiple hidden accept=${field === undefined ? ACCEPT : acceptOfCategories(field.accepts)} ?disabled=${locked} @change=${chosen} />
     <div class="attachment-toolbar" part="attachment-toolbar">
-      <button
-        type="button"
-        id=${`${prefix}-attach`}
-        class="tool attach"
-        part="attach"
-        data-tip="start"
-        aria-describedby=${hintId}
-        aria-disabled=${locked || full ? 'true' : 'false'}
-        @click=${open}
-      >${paperclip('tool-icon')}${tip(host.t('attachments.attach'))}</button>
+      ${field === undefined
+        ? html`<button
+            type="button"
+            id=${`${prefix}-attach`}
+            class="tool attach"
+            part="attach"
+            data-tip="start"
+            aria-describedby=${hintId}
+            aria-disabled=${locked ? 'true' : 'false'}
+            @click=${open}
+          >${paperclip('tool-icon')}${tip(host.t('attachments.attach'))}</button>`
+        : html`<button
+            type="button"
+            id=${`${prefix}-attach`}
+            class="secondary attach-field"
+            part="attach"
+            aria-describedby=${hintId}
+            aria-disabled=${locked || full ? 'true' : 'false'}
+            @click=${open}
+          >${paperclip('attach-field-icon')}<span>${host.t(draft.maxFiles === 1 ? 'customFields.file.uploadOne' : 'customFields.file.upload')}</span></button>`}
       ${captureShown
         ? html`<button
             type="button"
@@ -842,6 +855,23 @@ export const attachmentStyles = css`
   }
   .attachment-remove:hover {
     background: var(--_hover);
+  }
+  /* The last file of a required field (ADR-0143 §7) stays: its «Quitar» looks unavailable, and the hint it points to says why. */
+  .attachment-remove[aria-disabled='true'] {
+    color: var(--_muted);
+    cursor: not-allowed;
+  }
+  .attachment-remove[aria-disabled='true']:hover {
+    background: none;
+  }
+  .attach-field-icon {
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+  .attach-field[aria-disabled='true'] {
+    color: var(--_muted);
+    cursor: not-allowed;
   }
   .attachment-status {
     grid-row: 1;

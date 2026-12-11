@@ -91,6 +91,7 @@ describe('<tasuke-ticket-thread> FILE custom field (ADR-0143 §7, §12)', () => 
     await click(element, part(element, 'ticket-fields-edit'));
     expect(root(element).querySelector('#tf-invoice-files')?.getAttribute('accept')).toBe('.pdf');
     expect(text(root(element).querySelector('[part~="attachments-hint"]'))).toBe('Hasta 3 archivos'); // the field maximum, not what still fits
+    expect(text(root(element).querySelector('[part~="attach"]'))).toBe('Subir archivos');
     await choose(element, pdf('anexo.pdf'));
     await click(element, part(element, 'ticket-fields-save'));
     expect(puts(api)).toEqual([{ method: 'PUT', path: `/v1/me/tickets/${ids.a}/custom-fields`, body: { values: { invoice: [one, two] } } }]);

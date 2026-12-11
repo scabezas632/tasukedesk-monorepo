@@ -367,6 +367,7 @@ export const ticketFieldsStyles = [
     .ticket-fields {
       display: grid;
       gap: var(--_space-3);
+      padding: var(--_space-4);
     }
     .ticket-fields form {
       display: grid;
