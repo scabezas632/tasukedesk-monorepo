@@ -124,6 +124,9 @@
     }
   },
   "errors": {
+    "TICKET_MIGRATION_IN_PROGRESS": "Ya hay una pasada de tickets en curso en este producto. Espera a que termine.",
+    "STATUS_MAPPING_REQUIRED": "Elige un destino para cada estado que lo necesita.",
+    "INVALID_STATUS_MAPPING": "Uno de los destinos elegidos no es válido. Elige otro estado.",
     "PARTICIPANT_IS_CONTACT": "Esa dirección es la del contacto del ticket y ya recibe las respuestas.",
     "PARTICIPANT_IS_SUPPORT_MAILBOX": "Esa dirección es una casilla de soporte de la organización y no puede ir en copia.",
     "INVALID_PARTICIPANT_ADDRESS": "Revisa la dirección: no es un correo válido.",
@@ -2269,7 +2272,7 @@
     },
     "workflow": {
       "title": "Flujo",
-      "description": "El flujo dice por qué estados puede pasar un ticket y quién puede dar cada paso. Cada cambio publica una versión nueva: las anteriores no se tocan y cada ticket sigue con la versión con la que nació.",
+      "description": "El flujo dice por qué estados puede pasar un ticket y quién puede dar cada paso. Cada cambio publica una versión nueva: las anteriores no se tocan. Los tickets que ya existen pasan a la nueva solo si lo eliges al publicar o desde la lista de versiones.",
       "tabs": {
         "label": "Flujo del producto",
         "versions": "Versiones",
@@ -2292,7 +2295,9 @@
         "read": "Leer",
         "compareWithCurrent": "Comparar con la vigente",
         "loadMore": "Ver versiones anteriores",
-        "empty": "Este producto todavía no tiene versiones del flujo."
+        "empty": "Este producto todavía no tiene versiones del flujo.",
+        "migrate": "Pasar tickets a esta versión",
+        "pendingTickets": "{count} ticket sigue en una versión anterior del flujo. | {count} tickets siguen en versiones anteriores del flujo."
       },
       "editor": {
         "basedOn": "Editas a partir de la versión {number}",
@@ -2465,6 +2470,31 @@
         "previewConflicts": "{count} pasos que ambos cambiasteis de forma distinta se quedarán como los publicó la otra persona.",
         "rebase": "Aplicar mis cambios sobre la versión {theirs}",
         "startOver": "Descartar mi borrador y editar la versión {theirs}"
+      },
+      "migration": {
+        "title": "Pasar los tickets a la versión {version}",
+        "pending": "{count} ticket sigue en una versión anterior del flujo. | {count} tickets siguen en versiones anteriores del flujo.",
+        "mapHint": "Estos estados no tienen salida en la versión {version}. Elige a qué estado pasa cada uno.",
+        "statusLabel": "{status}: {count} ticket | {status}: {count} tickets",
+        "choose": "Elige un estado",
+        "categoryChange": "{count} ticket cambia de categoría: eso puede cambiar su SLA y lo que ve el cliente. | {count} tickets cambian de categoría: eso puede cambiar su SLA y lo que ve el cliente.",
+        "noDestinations": "No hay ningún estado al que puedan pasar estos tickets.",
+        "confirm": "Pasar los tickets",
+        "dismiss": "Ahora no",
+        "running": "Pasando tickets: {done} de {total}",
+        "completed": "{count} ticket pasó a la versión {version}. | {count} tickets pasaron a la versión {version}.",
+        "statusChanged": "{count} cambió de estado. | {count} cambiaron de estado.",
+        "refused": "{count} no se pudo pasar: | {count} no se pudieron pasar:",
+        "refusedMore": "y {count} más",
+        "ticketLink": "Abrir el ticket {number}",
+        "superseded": "Se publicó otra versión mientras se pasaban los tickets; los que faltan pueden pasar a la nueva.",
+        "reasons": {
+          "OPEN_ESCALATIONS": "Tiene derivaciones abiertas y el destino es un estado resuelto.",
+          "STATUS_MAPPING_MISSING": "Llegó a un estado que necesita destino después de pedir el paso.",
+          "DESTINATION_UNAVAILABLE": "El estado de destino ya no admite tickets.",
+          "CONCURRENT_MODIFICATION": "Otros cambios se lo impidieron tres veces.",
+          "unknown": "No se pudo pasar."
+        }
       },
       "rebased": {
         "title": "Tus cambios están sobre la versión {number}",

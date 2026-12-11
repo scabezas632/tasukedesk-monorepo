@@ -57,4 +57,31 @@ describe('the versions of the workflow', () => {
     expect(wrapper.text()).toContain(es.config.workflow.versions.empty);
     wrapper.unmount();
   });
+
+  it('offers no way to pass tickets unless it is told some remain, so the list behaves as before', () => {
+    const wrapper = mountList();
+    expect(wrapper.find('[data-part="migrate"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="pending-tickets"]').exists()).toBe(false);
+    expect(wrapper.findAll('tbody tr').map((r) => r.get('[data-part="number"]').text())).toEqual(['Versión 3', 'Versión 2', 'Versión 1']);
+    expect(row(wrapper, 3).findAll('button').map((b) => b.attributes('data-part'))).toEqual(['read']);
+    wrapper.unmount();
+  });
+
+  it('offers «Pasar tickets a esta versión» on the current version only, while tickets remain on older ones', async () => {
+    const wrapper = mountList({ pendingTickets: 7 });
+    expect(wrapper.get('[data-part="pending-tickets"]').text()).toBe('7 tickets siguen en versiones anteriores del flujo.');
+    expect(wrapper.findAll('[data-part="migrate"]')).toHaveLength(1);
+    const action = row(wrapper, 3).get('[data-part="migrate"]');
+    expect(action.text()).toBe('Pasar tickets a esta versión');
+    await action.trigger('click');
+    expect(wrapper.emitted('migrate')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('takes the action away while a pass runs, and shows what the container puts in its slot', () => {
+    const wrapper = mount(WorkflowVersions, { props: { versions, currentNumber: 3, hasMore: false, loadingMore: false, pendingTickets: 7, migrationRunning: true }, slots: { migration: '<p data-part="slot">Pasando tickets</p>' }, attachTo: document.body });
+    expect(wrapper.find('[data-part="migrate"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="slot"]').text()).toBe('Pasando tickets');
+    wrapper.unmount();
+  });
 });

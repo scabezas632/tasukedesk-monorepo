@@ -124,6 +124,9 @@
     }
   },
   "errors": {
+    "TICKET_MIGRATION_IN_PROGRESS": "A ticket move is already running for this product. Wait for it to finish.",
+    "STATUS_MAPPING_REQUIRED": "Choose a destination for every status that needs one.",
+    "INVALID_STATUS_MAPPING": "One of the chosen destinations is not valid. Choose another status.",
     "PARTICIPANT_IS_CONTACT": "That address is the ticket contact's and already receives the replies.",
     "PARTICIPANT_IS_SUPPORT_MAILBOX": "That address is one of the organization's support mailboxes and cannot be in copy.",
     "INVALID_PARTICIPANT_ADDRESS": "Check the address: it is not a valid e-mail.",
@@ -2269,7 +2272,7 @@
     },
     "workflow": {
       "title": "Workflow",
-      "description": "The workflow says which statuses a ticket can move through and who can take each step. Every change publishes a new version: earlier ones are never touched and each ticket keeps the version it was created with.",
+      "description": "The workflow says which statuses a ticket can move through and who can take each step. Every change publishes a new version: earlier ones are never touched. Existing tickets move to the new one only when you choose so on publishing or from the versions list.",
       "tabs": {
         "label": "Product workflow",
         "versions": "Versions",
@@ -2292,7 +2295,9 @@
         "read": "Read",
         "compareWithCurrent": "Compare with the current one",
         "loadMore": "Show earlier versions",
-        "empty": "This product has no workflow versions yet."
+        "empty": "This product has no workflow versions yet.",
+        "migrate": "Move tickets to this version",
+        "pendingTickets": "{count} ticket is still on an earlier version of the workflow. | {count} tickets are still on earlier versions of the workflow."
       },
       "editor": {
         "basedOn": "You are editing from version {number}",
@@ -2465,6 +2470,31 @@
         "previewConflicts": "{count} steps that you both changed differently will stay as the other person published them.",
         "rebase": "Apply my changes on top of version {theirs}",
         "startOver": "Discard my draft and edit version {theirs}"
+      },
+      "migration": {
+        "title": "Move the tickets to version {version}",
+        "pending": "{count} ticket is still on an earlier version of the workflow. | {count} tickets are still on earlier versions of the workflow.",
+        "mapHint": "These statuses have no way out in version {version}. Choose which status each one moves to.",
+        "statusLabel": "{status}: {count} ticket | {status}: {count} tickets",
+        "choose": "Choose a status",
+        "categoryChange": "{count} ticket changes category: this can change its SLA and what the customer sees. | {count} tickets change category: this can change their SLA and what the customer sees.",
+        "noDestinations": "There is no status these tickets can move to.",
+        "confirm": "Move the tickets",
+        "dismiss": "Not now",
+        "running": "Moving tickets: {done} of {total}",
+        "completed": "{count} ticket moved to version {version}. | {count} tickets moved to version {version}.",
+        "statusChanged": "{count} changed status. | {count} changed status.",
+        "refused": "{count} could not be moved: | {count} could not be moved:",
+        "refusedMore": "and {count} more",
+        "ticketLink": "Open ticket {number}",
+        "superseded": "Another version was published while the tickets were being moved; the ones left can move to the new one.",
+        "reasons": {
+          "OPEN_ESCALATIONS": "It has open escalations and the destination is a solved status.",
+          "STATUS_MAPPING_MISSING": "It reached a status that needs a destination after the move was requested.",
+          "DESTINATION_UNAVAILABLE": "The destination status no longer takes tickets.",
+          "CONCURRENT_MODIFICATION": "Other changes kept getting in the way, three times.",
+          "unknown": "It could not be moved."
+        }
       },
       "rebased": {
         "title": "Your changes are on top of version {number}",
