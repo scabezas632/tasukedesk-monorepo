@@ -1,7 +1,7 @@
 # ADR-0142: Pasar los tickets existentes a la versión vigente del flujo
 
 - Estado: Aceptada (2026-12-11)
-- Implementación: Pendiente (aceptada el 2026-12-11, en implementación)
+- Implementación: Parcial (falta el panel: §3 y §9)
 - Decidida por: el dueño del producto preguntó el 2026-12-09 por «una mejora para hacer
   retroactivo el cambio de flujos en los tickets existentes» y pidió dejarla escrita como propuesta. Entre el 2026-12-09
   y el 2026-12-11 eligió que pasar los tickets se ofrezca al publicar y después desde la lista de versiones (§3), que

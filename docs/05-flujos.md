@@ -431,6 +431,30 @@ impiden publicar y los cambios pendientes se muestran en la lista, y publicar ex
 
 Un paso hacia un estado `SOLVED` exige siempre «sin derivaciones abiertas», en la lista y en la pizarra (regla de oro 6).
 
+### Pasar los tickets existentes a la versión vigente ([ADR-0142](adr/0142-pasar-los-tickets-existentes-a-la-version-vigente-del-flujo.md))
+
+Publicar una versión no cambia ningún ticket: cada uno sigue con la versión con la que nació hasta que el administrador del producto pide
+pasarlos (`POST /v1/products/:productId/ticket-migrations`). La pasada corre en segundo plano, de a 100 tickets, cada uno en su propia
+transacción y como el sistema (motivo `workflow-migration`):
+
+1. Entran los tickets del producto con una versión menor que la vigente, `SOLVED` incluidos; quedan fuera los `CLOSED`, los descartados y los
+   de triage.
+2. Un ticket cuyo estado todavía tiene salida en la versión vigente (una arista que sale de él, o un rol de sincronización) conserva su
+   estado y solo toma la versión.
+3. Uno cuyo estado no tiene salida, o está archivado, se mueve al destino que el administrador eligió para ese estado (un estado activo con
+   salida en la versión vigente; nunca `CLOSED`; `SOLVED` solo si el origen también lo es). Sin un destino para cada estado que lo necesita, la
+   pasada no empieza (422 `STATUS_MAPPING_REQUIRED`). El cambio de estado es un cambio como cualquier otro: los relojes de SLA siguen la categoría
+   nueva (ADR-0058) y lo que ve el cliente puede cambiar (ADR-0043), pero el cliente no recibe ningún aviso y las reglas de automatización por
+   evento no reaccionan (ADR-0085).
+4. Un ticket que no se puede pasar (una derivación abierta bajo un destino `SOLVED`, un destino que dejó de servir, tres intentos perdidos
+   contra otras escrituras) sigue con su versión y queda en la lista de la pasada con su motivo; volver a pedir la pasada lo intenta otra vez.
+5. Hay una sola pasada en curso por producto. Si se publica otra versión mientras corre, termina la página en curso y queda `SUPERSEDED`: los
+   tickets ya pasados quedan en la versión a la que llegaron.
+
+Un ticket que cambia de estado en la pasada vuelve a contar su tiempo en el estado desde ese momento (ADR-0114), y las reglas por tiempo
+(ADR-0085) también: vuelve a esperar el umbral entero. Los textos y el diálogo del panel («Pasar los tickets», «Ahora no») son de la parte del
+panel de este ADR y aún no existen.
+
 ## Automatizaciones
 
 Las reglas configurables por producto están en [ADR-0085](adr/0085-automatizaciones-de-tickets.md). El administrador
