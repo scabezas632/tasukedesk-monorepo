@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { Status, Team } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { problemCode } from '../../utils/problem';
@@ -9,11 +9,17 @@ import type { WorkflowCanvasLayoutStore } from '../../composables/useWorkflowCan
 import UiButton from '../ui/UiButton.vue';
 import UiState from '../ui/UiState.vue';
 import UiTabs from '../ui/UiTabs.vue';
+import TicketMigrationDialog from './TicketMigrationDialog.vue';
+import TicketMigrationProgress from './TicketMigrationProgress.vue';
 import WorkflowCompare from './WorkflowCompare.vue';
 import WorkflowEditor from './WorkflowEditor.vue';
 import WorkflowVersions from './WorkflowVersions.vue';
 
-/** The workflow of the product in three views: the versions it has had, the editor of the next one, and the comparison of any two. When the API says someone else published first, the editor opens on the conflict. */
+/**
+ * The workflow of the product in three views: the versions it has had, the editor of the next one, and the comparison of any two. When the API says someone else published first, the editor opens on the
+ * conflict. It also carries the pass of the tickets to the current version (ADR-0142): the dialog that asks for the destinations, opened after publishing or from the versions list, and the progress
+ * of the pass, read again while it runs.
+ */
 const props = defineProps<{
   store: WorkflowStore;
   statuses: readonly Status[];
@@ -53,6 +59,17 @@ function compare(number: number): void {
   right.value = String(props.store.state.currentNumber ?? number);
   tab.value = 'compare';
 }
+const migration = computed(() => props.store.migration);
+// What is left to pass is read once the workflow is, and again for another product's store; the pass of the old one stops being read.
+watch(
+  [() => props.store, () => props.store.state.status] as const,
+  ([store, status], [previous]) => {
+    if (previous !== undefined && previous !== store) previous.migration.stop();
+    if (status === 'ready') void store.migration.refresh();
+  },
+  { immediate: true },
+);
+onBeforeUnmount(() => props.store.migration.stop());
 // Another store means another product: nothing of the old one's tab or comparison carries over.
 watch(
   () => props.store,
@@ -113,10 +130,20 @@ watch(
         :has-more="store.state.nextCursor !== null"
         :loading-more="store.state.loadingMore"
         :load-more-error="store.state.loadMoreError ? problemCode(store.state.loadMoreError) : undefined"
+        :pending-tickets="migration.state.preview?.ticketCount ?? 0"
+        :migration-running="migration.state.preview?.runningMigrationId != null"
         @read="read"
         @compare="compare"
         @load-more="store.loadMore()"
-      />
+        @migrate="migration.open()"
+      >
+        <template
+          v-if="migration.state.pass"
+          #migration
+        >
+          <TicketMigrationProgress :pass="migration.state.pass" />
+        </template>
+      </WorkflowVersions>
     </section>
     <section
       v-else-if="tab === 'edit'"
@@ -147,6 +174,17 @@ watch(
         :lookup="lookup"
       />
     </section>
+    <TicketMigrationDialog
+      v-if="migration.state.preview && migration.state.version"
+      :open="migration.state.open"
+      :preview="migration.state.preview"
+      :statuses="statuses"
+      :version="migration.state.version"
+      :busy="migration.state.starting"
+      :error="migration.state.error"
+      @confirm="migration.start($event)"
+      @dismiss="migration.dismiss()"
+    />
   </div>
 </template>
 

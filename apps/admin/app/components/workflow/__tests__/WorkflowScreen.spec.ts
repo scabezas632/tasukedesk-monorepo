@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
 import { defineComponent, h, shallowRef } from 'vue';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
 import { createWorkflowStore } from '../../../utils/workflow-store';
 import { edgeOf } from '../../../utils/workflow-editor';
@@ -142,5 +142,128 @@ describe('the workflow screen', () => {
     await wrapper.get('[role="alert"] button').trigger('click');
     expect(failing).toHaveBeenCalledTimes(2);
     wrapper.unmount();
+  });
+});
+
+// ADR-0142 §3, §9: the pass of the tickets to the current version, offered after publishing and from the versions list, with its progress.
+describe('passing the tickets to the current version', () => {
+  const pending = (extra: Record<string, unknown> = {}) => ({
+    toVersion: 2,
+    ticketCount: 7,
+    statusesToMap: [{ statusId: 'old', category: 'OPEN', archived: true, ticketCount: 3 }],
+    runningMigrationId: null,
+    latestMigrationId: null,
+    ...extra,
+  });
+  const running = (extra: Record<string, unknown> = {}) => ({ id: 'm1', productId: 'p', toVersion: 2, state: 'RUNNING', ticketCount: 7, passedCount: 2, statusChangedCount: 0, refusedCount: 0, refused: [], requestedAt: '2026-12-11T10:00:00.000Z', finishedAt: null, ...extra });
+  /** The native dialog keeps its content once closed: it is open when the element says so. */
+  const opened = (wrapper: Awaited<ReturnType<typeof open>>['wrapper']): boolean => wrapper.find('dialog').exists() && (wrapper.get('dialog').element as HTMLDialogElement).open;
+
+  beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
+  afterEach(() => vi.useRealTimers());
+
+  async function withTickets(extra: Record<string, unknown> = {}) {
+    const made = makeStore([structuredClone(v2), structuredClone(v1)]);
+    made.migrations.preview = () => pending(extra);
+    await made.store.load();
+    const wrapper = mount(WorkflowScreen, { props: { store: made.store, statuses, teams, lookup, layout: makeLayout().layout, ...catalogueProps().props }, attachTo: document.body });
+    await flushPromises();
+    return { ...made, wrapper };
+  }
+
+  it('reads what is left once the workflow is loaded, says how many tickets remain and offers the pass on the current version', async () => {
+    const { wrapper, calls } = await withTickets();
+    expect(calls.filter((c) => c.url.endsWith('/ticket-migrations/preview'))).toHaveLength(1);
+    expect(wrapper.get('[data-part="pending-tickets"]').text()).toBe('7 tickets siguen en versiones anteriores del flujo.');
+    expect(wrapper.find('[data-part="migrate"]').exists()).toBe(true);
+    expect(opened(wrapper)).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('offers nothing when no ticket stays on an older version', async () => {
+    const { wrapper } = await open();
+    expect(wrapper.find('[data-part="migrate"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="pending-tickets"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('opens the dialog from the versions list, asks nothing of the API when it is dismissed, and keeps offering the pass', async () => {
+    const { wrapper, calls } = await withTickets();
+    await wrapper.get('[data-part="migrate"]').trigger('click');
+    await flushPromises();
+    expect(opened(wrapper)).toBe(true);
+    const asked = calls.length;
+    await wrapper.get('[data-part="dismiss"]').trigger('click');
+    await flushPromises();
+    expect(opened(wrapper)).toBe(false);
+    expect(calls).toHaveLength(asked);
+    expect(wrapper.find('[data-part="migrate"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('starts the pass with the destinations chosen, closes the dialog and shows the progress, then stops asking when the pass ends', async () => {
+    const { wrapper, calls, migrations } = await withTickets();
+    await wrapper.get('[data-part="migrate"]').trigger('click');
+    await flushPromises();
+    await wrapper.get('[data-status="old"] select').setValue('prog');
+    migrations.preview = () => pending({ runningMigrationId: 'm1', latestMigrationId: 'm1' });
+    migrations.pass = () => running();
+    await wrapper.get('[data-part="confirm"]').trigger('click');
+    await flushPromises();
+    expect(calls.find((c) => c.method === 'POST' && c.url.endsWith('/ticket-migrations'))?.body).toEqual({ toVersion: 2, statusMapping: [{ fromStatusId: 'old', toStatusId: 'prog' }] });
+    expect(opened(wrapper)).toBe(false);
+    expect(wrapper.get('[data-part="migration"]').text()).toContain('Pasando tickets: 2 de 7');
+    expect(wrapper.find('[data-part="migrate"]').exists()).toBe(false); // no second pass while one runs
+    migrations.pass = () => running({ state: 'COMPLETED', passedCount: 7, finishedAt: '2026-12-11T10:01:00.000Z' });
+    migrations.preview = () => pending({ ticketCount: 0, statusesToMap: [], latestMigrationId: 'm1' });
+    await vi.advanceTimersByTimeAsync(3000);
+    await flushPromises();
+    expect(wrapper.get('[data-part="migration"]').text()).toContain('7 tickets pasaron a la versión 2.');
+    const asked = calls.length;
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(calls).toHaveLength(asked);
+    wrapper.unmount();
+  });
+
+  it('says in words why the API refused to start, and keeps the dialog', async () => {
+    const { wrapper, migrations } = await withTickets();
+    await wrapper.get('[data-part="migrate"]').trigger('click');
+    await flushPromises();
+    await wrapper.get('[data-status="old"] select').setValue('prog');
+    migrations.start = () => {
+      throw refusal(422, 'INVALID_STATUS_MAPPING');
+    };
+    await wrapper.get('[data-part="confirm"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-part="error"]').text()).toContain(es.errors.INVALID_STATUS_MAPPING);
+    wrapper.unmount();
+  });
+
+  it('reads the versions and what is left again when the version is no longer the current one', async () => {
+    const { wrapper, migrations, published, calls } = await withTickets();
+    await wrapper.get('[data-part="migrate"]').trigger('click');
+    await flushPromises();
+    await wrapper.get('[data-status="old"] select').setValue('prog');
+    published.unshift(version(3, v2.transitions));
+    migrations.preview = () => pending({ toVersion: 3 });
+    migrations.start = () => {
+      throw refusal(409, 'CONCURRENT_MODIFICATION');
+    };
+    await wrapper.get('[data-part="confirm"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-part="error"]').text()).toContain(es.errors.CONCURRENT_MODIFICATION);
+    expect(calls.filter((c) => c.url.endsWith('/workflow-versions?limit=50')).length).toBeGreaterThanOrEqual(2);
+    expect(wrapper.text()).toContain('Pasar los tickets a la versión 3');
+    wrapper.unmount();
+  });
+
+  it('stops reading a running pass when the screen goes away', async () => {
+    const { wrapper, calls, migrations } = await withTickets({ runningMigrationId: 'm1', latestMigrationId: 'm1' });
+    migrations.pass = () => running();
+    await vi.advanceTimersByTimeAsync(3000);
+    wrapper.unmount();
+    const asked = calls.length;
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(calls).toHaveLength(asked);
   });
 });

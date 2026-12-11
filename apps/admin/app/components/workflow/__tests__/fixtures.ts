@@ -53,9 +53,19 @@ export function makeStore(published: WorkflowVersion[] = [v1]) {
       return { number: next.number };
     },
   };
+  /** ADR-0142: what is left to pass to the current version (nothing, by default) and how the passes answer. */
+  const migrations = {
+    preview: (): unknown => ({ toVersion: published[0]?.number ?? 1, ticketCount: 0, statusesToMap: [], runningMigrationId: null, latestMigrationId: null }),
+    pass: (id: string): unknown => ({ id, productId: 'p', toVersion: published[0]?.number ?? 1, state: 'RUNNING', ticketCount: 5, passedCount: 0, statusChangedCount: 0, refusedCount: 0, refused: [], requestedAt: '2026-12-11T10:00:00.000Z', finishedAt: null }),
+    start: (): unknown => ({ id: 'm1' }),
+  };
   const api = vi.fn((url: string, options?: { method?: string; body?: unknown }) => {
     const method = options?.method ?? 'GET';
     calls.push({ url, method, ...(options?.body === undefined ? {} : { body: options.body }) });
+    if (url.endsWith('/ticket-migrations/preview')) return Promise.resolve().then(() => migrations.preview());
+    if (url.endsWith('/ticket-migrations')) return Promise.resolve().then(() => migrations.start());
+    const pass = /ticket-migrations\/([^/]+)$/.exec(url);
+    if (pass?.[1] !== undefined) return Promise.resolve().then(() => migrations.pass(pass[1] as string));
     if (method === 'POST') return Promise.resolve().then(() => behavior.publishing(options?.body as never));
     const one = /workflow-versions\/(\d+)$/.exec(url);
     if (one?.[1] !== undefined) {
@@ -65,7 +75,7 @@ export function makeStore(published: WorkflowVersion[] = [v1]) {
     return Promise.resolve({ items: published.map((v) => ({ id: v.id, productId: 'p', number: v.number, publishedAt: v.publishedAt, transitionCount: v.transitions.length })), nextCursor: null });
   });
   const store = createWorkflowStore({ api: api as never, productId: 'p' });
-  return { store, calls, published, behavior };
+  return { store, calls, published, behavior, migrations };
 }
 
 type StoredEdge = { fromStatusId: string; toStatusId: string; shape: 'curved' | 'straight'; fromAnchor: string | null; toAnchor: string | null };
