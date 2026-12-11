@@ -51,7 +51,10 @@ describe('ticket migrations through the app: /v1/products/:productId/ticket-migr
     expect(['RUNNING', 'COMPLETED']).toContain(pass.state); // the scheduler of the app may already have run it: there is nothing to pass
     const again = await start(admin, w.productA, { toVersion: 3, statusMapping: [] });
     expect([202, 409]).toContain(again.status);
-    if (again.status === 409) expect(w.problem(again)).toMatchObject({ code: 'TICKET_MIGRATION_IN_PROGRESS', migrationId: id });
+    if (again.status === 409) {
+      expect(w.problem(again)).toMatchObject({ code: 'TICKET_MIGRATION_IN_PROGRESS' });
+      expect(again.body).toMatchObject({ migrationId: id }); // an extension member: the problem schema strips it
+    }
   });
 
   it('refuses a version that is no longer the current one with 409 CONCURRENT_MODIFICATION, like publishing', async () => {
@@ -62,7 +65,8 @@ describe('ticket migrations through the app: /v1/products/:productId/ticket-migr
   it('refuses a destination that is not a status of the product with 422 INVALID_STATUS_MAPPING, naming the status and the reason', async () => {
     const reopen = await reopenStatus(w.productA);
     const res = await start(await world.productAdminOf(w.productA), w.productA, { toVersion: 3, statusMapping: [{ fromStatusId: reopen, toStatusId: UNKNOWN }] }).expect(422);
-    expect(w.problem(res)).toMatchObject({ status: 422, code: 'INVALID_STATUS_MAPPING', statusId: UNKNOWN, reason: 'STATUS_UNKNOWN' });
+    expect(w.problem(res)).toMatchObject({ status: 422, code: 'INVALID_STATUS_MAPPING', reason: 'STATUS_UNKNOWN' });
+    expect(res.body).toMatchObject({ statusId: UNKNOWN }); // an extension member: the problem schema strips it
   });
 
   it.each([

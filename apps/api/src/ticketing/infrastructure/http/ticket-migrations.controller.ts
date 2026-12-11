@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
 import { startedTicketMigrationSchema, startTicketMigrationRequestSchema, ticketMigrationPreviewSchema, ticketMigrationSchema } from '@tasuke/contracts';
 import type { StartedTicketMigration, StartTicketMigrationRequest, TicketMigration, TicketMigrationPreview } from '@tasuke/contracts';
 import { z } from 'zod';
@@ -57,6 +57,7 @@ export class TicketMigrationsController {
    * another category.
    */
   @Post(':productId/ticket-migrations')
+  @HttpCode(202)
   @Header('Cache-Control', 'no-store')
   @ApiOk(startedTicketMigrationSchema, { status: 202, description: 'The pass was accepted and runs in the background' })
   @ApiProblems(401, 403, 404, 409, 422, 500)
