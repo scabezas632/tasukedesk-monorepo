@@ -4,7 +4,7 @@ import type { EscalationRepository } from '../../escalations/domain/escalation.r
 import type { ProductRepository } from '../../products/domain/product.repository.js';
 import type { AgentDirectory } from '../../ticketing/application/ports/agent.directory.js';
 import type { CustomFieldFormDirectory } from '../../ticketing/application/ports/custom-field-form.directory.js';
-import { integrationCustomFieldsOf } from '../../ticketing/application/integration-custom-fields.js';
+import { integrationCustomFieldsOf, plainFileNameOf } from '../../ticketing/application/integration-custom-fields.js';
 import type { AttachmentRepository } from '../../ticketing/domain/attachment.repository.js';
 import type { MessageRepository } from '../../ticketing/domain/message.repository.js';
 import type { TicketRepository } from '../../ticketing/domain/ticket.repository.js';
@@ -97,12 +97,13 @@ export class StoreTicketDigests implements TicketDigests, TicketSharedFields {
     const shared = integrationCustomFieldsOf(await this.sources.customFields.catalogOf(ticket.productId), ticket.customFields, this.locale);
     if (shared.length === 0) return [];
     const { redact } = await this.texts.redactionOfTickets([ticket], this.mark);
-    const names = await this.fileNamesOf(ticket.id, ticket.customFields, shared);
+    // A failed lookup of the attachment rows leaves the count alone (no names), never the whole read: the same fail-closed path as the MCP reader.
+    const names = await this.fileNamesOf(ticket.id, ticket.customFields, shared).catch(() => new Map<string, readonly string[]>());
     return shared.map((field) => ({
       label: redact(field.label),
       text: redact(field.text),
       writtenByPerson: field.type === 'TEXT',
-      ...(names.get(field.fieldId) === undefined ? {} : { fileNames: (names.get(field.fieldId) as readonly string[]).map(redact) }),
+      ...(names.get(field.fieldId) === undefined ? {} : { fileNames: (names.get(field.fieldId) as readonly string[]).map((name) => redact(name)) }),
     }));
   }
 
@@ -121,7 +122,7 @@ export class StoreTicketDigests implements TicketDigests, TicketSharedFields {
       const names = (value.value as readonly string[]).flatMap((id) => {
         const row = rows.get(id);
         const filename = row?.toSnapshot().filename;
-        return row === undefined || row.toSnapshot().ticketId !== ticketId || row.customFieldId !== value.fieldId || filename === null || filename === undefined ? [] : [filename];
+        return row === undefined || row.toSnapshot().ticketId !== ticketId || row.customFieldId !== value.fieldId || filename === null || filename === undefined ? [] : [plainFileNameOf(filename)];
       });
       if (names.length > 0) named.set(value.fieldId, names);
     }

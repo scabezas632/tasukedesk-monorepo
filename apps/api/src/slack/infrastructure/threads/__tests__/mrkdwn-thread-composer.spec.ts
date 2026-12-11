@@ -126,6 +126,22 @@ describe('the mrkdwn of the threads', () => {
         expect(lines).toContain('    _and 3 more_');
       });
 
+      it('flattens a name with line breaks, separators and bidi controls to one line', () => {
+        const text = es.parent({ ...internalParent, fields: [{ label: 'Planos', text: '1 adjunto', fileNames: ['a\r\nb\u2028c\u2029d\u202Ee.pdf'] }] });
+
+        expect(text).toContain(`    ◦ <${LINK}|a b c d e.pdf>`);
+        expect(text).not.toMatch(/[\u2028\u2029\u202E]/);
+      });
+
+      it('counts the \u00aband N more\u00bb line in the fields budget, so several FILE fields stay within it', () => {
+        const fileNames = Array.from({ length: 12 }, (_, index) => `${'n'.repeat(90)}${index}`);
+        const fields = Array.from({ length: 6 }, (_, index) => ({ label: `Plans ${index}`, text: '12 attachments', fileNames }));
+        const lines = new MrkdwnThreadComposer('en', undefined).parent({ ...internalParent, fields }).split('\n').filter((line) => line.startsWith('•') || line.startsWith('    '));
+
+        expect(lines.reduce((sum, line) => sum + line.length + 1, 0)).toBeLessThanOrEqual(800);
+        expect(lines.some((line) => line.includes('more'))).toBe(true);
+      });
+
       it('writes a field without names as before', () => {
         expect(es.parent({ ...internalParent, fields: [{ label: 'Planos', text: '2 adjuntos' }] })).toContain('• Planos: 2 adjuntos\n<');
       });

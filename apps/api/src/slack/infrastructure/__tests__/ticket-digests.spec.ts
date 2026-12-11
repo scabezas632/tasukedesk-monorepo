@@ -415,6 +415,25 @@ describe('StoreTicketDigests: the safety net for the customer e-mail (ADR-0070 Â
 
         expect(await run(() => digests.sharedFieldsOf(id))).toEqual([{ label: 'Label site', text: 'Obra', writtenByPerson: false }]);
       });
+
+      it('flattens a name with line breaks, separators and bidi controls to one line', async () => {
+        const id = await withFiles([FILE_1], (t) => [aFile(FILE_1, t, 'a\r\nb\u2028c\u202Ed.pdf', FIELD_FILE)]);
+
+        const [, files] = await run(() => digests.sharedFieldsOf(id));
+
+        expect(files).toMatchObject({ fileNames: ['a b c d.pdf'] });
+      });
+
+      it('degrades to the count alone, with no names, when the lookup of the attachment rows fails', async () => {
+        const id = await withFiles([FILE_1], (t) => [aFile(FILE_1, t, 'plano.png', FIELD_FILE)]);
+        const failing = Object.assign(Object.create(attachments) as typeof attachments, { findByIds: () => Promise.reject(new Error('store down')) });
+        const degraded = new StoreTicketDigests({ tickets, messages, products: new InMemoryProductRepository(), companies: new InMemoryCompanyRepository(), agents, escalations, contacts, attachments: failing, customFields }, 'es');
+
+        expect(await run(() => degraded.sharedFieldsOf(id))).toEqual([
+          { label: 'Label site', text: 'Obra', writtenByPerson: false },
+          { label: 'Label drawings', text: '1 adjunto', writtenByPerson: false },
+        ]);
+      });
     });
 
     it('never puts a value in the digest every other Slack surface reads (App Home, the inbound actions)', async () => {

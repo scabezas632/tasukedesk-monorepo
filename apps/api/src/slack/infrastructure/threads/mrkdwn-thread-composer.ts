@@ -2,6 +2,7 @@ import type { StatusCategory } from '../../../shared/kernel/status-category.js';
 import type { EscalationStepContent, MirroredFiles, SlackBlock, ThreadActions, ThreadComposer, ThreadParentField, ThreadParentView, ThreadReplyView } from '../../application/ports/slack-threads.js';
 import { actionValueOf, SlackAction } from '../inbound/slack-actions.js';
 import type { SlackLocale } from '../slack.config.js';
+import { plainFileNameOf } from '../../../ticketing/application/integration-custom-fields.js';
 
 /** Slack's limit for the text of one message is 40,000 characters; a mirrored message is cut well before, with a mark. */
 export const MAX_MIRRORED_CHARACTERS = 3_000;
@@ -288,15 +289,28 @@ export class MrkdwnThreadComposer implements ThreadComposer {
       lines.push(line);
       used += line.length + 1;
       const names = field.fileNames ?? [];
-      let listed = 0;
+      const nameLines: string[] = [];
       for (const name of names.slice(0, MAX_LISTED_FILES)) {
-        const nameLine = `    ◦ ${this.fileName(name, link)}`;
+        const nameLine = `    ◦ ${this.fileName(plainFileNameOf(name), link)}`;
         if (used + nameLine.length + 1 > MAX_FIELDS_CHARACTERS) break;
-        lines.push(nameLine);
+        nameLines.push(nameLine);
         used += nameLine.length + 1;
-        listed += 1;
       }
-      if (listed < names.length) lines.push(`    ${this.copy.moreFiles(names.length - listed)}`);
+      // The «and N more» line is counted like every other: names are given up until it fits.
+      const more = (): string => `    ${this.copy.moreFiles(names.length - nameLines.length)}`;
+      while (nameLines.length < names.length && nameLines.length > 0 && used + more().length + 1 > MAX_FIELDS_CHARACTERS) used -= (nameLines.pop() as string).length + 1;
+      if (nameLines.length === 0 && names.length > 0 && used + more().length + 1 > MAX_FIELDS_CHARACTERS) {
+        // Not even its line and «and N more» fit: leave the field out with the rest.
+        lines.pop();
+        lines.push(this.copy.moreFields(fields.length - index));
+        break;
+      }
+      lines.push(...nameLines);
+      if (nameLines.length < names.length) {
+        const moreLine = more();
+        lines.push(moreLine);
+        used += moreLine.length + 1;
+      }
     }
     return lines;
   }
