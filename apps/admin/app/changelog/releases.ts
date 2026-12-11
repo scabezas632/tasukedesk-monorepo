@@ -8,6 +8,33 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.24.0',
+    date: '2026-12-11',
+    changes: [
+      {
+        title: { es: 'Pasar los tickets a la versión vigente del flujo', en: 'Move tickets to the current workflow version' },
+        text: {
+          es: 'Al publicar una versión del flujo, el administrador del producto puede pasar a ella los tickets que siguen en versiones anteriores, eligiendo a qué estado va cada ticket cuyo estado ya no tiene salida. La historia de cada ticket lo registra.',
+          en: 'When publishing a workflow version, the product administrator can move to it the tickets still on earlier versions, choosing where each ticket goes when its status has no way out any more. Each ticket’s history records it.',
+        },
+      },
+      {
+        title: { es: 'Fechas en un calendario', en: 'Dates on a calendar' },
+        text: {
+          es: 'Las fechas de la bandeja y de los informes «Informe de satisfacción» y «Tiempo en estado» se eligen en un calendario. Si dejas el período sin fin, en la bandeja vale desde ese día en adelante y en los informes hasta hoy.',
+          en: 'Dates in the inbox and in the “Satisfaction report” and “Time in status” reports are picked on a calendar. If you leave the period without an end, it runs from that day on in the inbox and through today in the reports.',
+        },
+      },
+      {
+        title: { es: 'Enlaces que el cliente puede abrir', en: 'Links the customer can open' },
+        text: {
+          es: 'Si copias un mensaje del panel y lo pegas en una respuesta, sus enlaces le llegan al cliente directos, sin pasar por la página de redirección del panel, que el cliente no puede abrir.',
+          en: 'If you copy a message from the panel and paste it into a reply, its links reach the customer directly, without the panel’s redirect page, which the customer cannot open.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.23.0',
     date: '2026-12-07',
     changes: [

@@ -12,6 +12,92 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.24.0 — 2026-12-11
+
+Publicada desde la etiqueta `v0.24.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
+esta sección.
+
+El administrador de un producto puede pasar los tickets existentes a la versión vigente de su flujo, las fechas de la
+bandeja y de los informes se eligen en un calendario, y los correos al cliente ya no llevan la página de redirección del
+panel. Dos migraciones que no tocan datos existentes, sin variables nuevas ni cambios en el chart; la actualización
+progresiva (`rolling`) sirve. La historia del ticket en `/v1` suma una entrada nueva (ver «Cambios que rompen»).
+
+### Qué trae
+
+- **Pasar los tickets a la versión vigente del flujo**
+  ([ADR-0142](adr/0142-pasar-los-tickets-existentes-a-la-version-vigente-del-flujo.md)). Hasta ahora cada ticket
+  seguía siempre con la versión del flujo con la que nació. Al publicar una versión, si hay tickets en versiones
+  anteriores, el editor del flujo ofrece pasarlos en el mismo paso («Pasar los tickets» o «Ahora no»); después, la
+  versión vigente ofrece la misma acción en la lista de versiones mientras queden tickets por pasar. Publicar sin
+  elegirla no cambia ningún ticket.
+  - Entran los tickets del producto que no están en un estado `CLOSED` ni descartados, también los resueltos.
+  - Un ticket conserva su estado cuando la versión vigente le da salida. Para cada estado sin salida, el administrador
+    elige un destino: de cualquier categoría menos `CLOSED`, y `SOLVED` solo para tickets que ya están en `SOLVED`. Si el
+    destino es de otra categoría, el diálogo dice cuántos tickets cambian de categoría, porque eso puede cambiar su SLA y
+    lo que ve el cliente.
+  - La pasada corre en segundo plano, una a la vez por producto. La lista de versiones muestra el avance y, al terminar,
+    los tickets que no se pudieron pasar, cada uno con su número y un enlace.
+  - Cada ticket pasado suma a su historia «El flujo del ticket pasó de la versión N a la M». El paso queda en la
+    auditoría, no dispara reglas de automatización y no le avisa al cliente.
+  - Solo el administrador del producto, como para publicar una versión.
+- **Fechas en un calendario.** Los filtros «Creado» y «Resuelto» de la bandeja, el «Informe de satisfacción» y «Tiempo
+  en estado» eligen sus fechas en un calendario de un mes en lugar del campo de fecha del navegador. Un período sin fin
+  vale desde ese día en adelante en la bandeja y hasta hoy en los informes, que no ofrecen días posteriores a hoy.
+- **Enlaces directos en los correos al cliente**
+  ([ADR-0108 §8](adr/0108-enlaces-del-panel-con-pagina-de-redireccion.md)). Un mensaje copiado del panel y pegado en el
+  editor traía los enlaces de la página de redirección del panel (`<panel>/redirect?url=…`), que solo abre la sesión de
+  un agente: el cliente llegaba a la página de inicio de sesión. El editor ahora guarda la dirección a la que lleva cada
+  uno, y los correos al cliente (respuestas, firmas, la conversación bajo la respuesta y los avisos del sistema) quitan
+  esa página también de lo ya guardado.
+- **El panel no nombra su framework.** Las páginas del panel, también las de error, ya no envían
+  `X-Powered-By: Nuxt` (la API dejó `X-Powered-By: Express` en 0.23.0).
+
+### Cambios que rompen
+
+- **Historia del ticket:** `GET /v1/tickets/:id/activity` puede devolver la entrada nueva `WORKFLOW_VERSION_CHANGED`
+  (`fromVersion`, `toVersion`). Una integración que valide las entradas contra las de 0.23.0 tiene que aceptarla.
+
+Lo nuevo es aditivo:
+
+- `GET /v1/products/:productId/ticket-migrations/preview` (los tickets que pasaría una pasada y los estados que
+  necesitan destino), `POST /v1/products/:productId/ticket-migrations` (202 con el `id` de la pasada) y
+  `GET /v1/products/:productId/ticket-migrations/:migrationId` (estado, totales y tickets que no pasaron). Errores: 409
+  `CONCURRENT_MODIFICATION` (la versión ya no es la vigente) y `TICKET_MIGRATION_IN_PROGRESS`, y 422
+  `STATUS_MAPPING_REQUIRED` e `INVALID_STATUS_MAPPING`.
+- Los eventos `ticketing.ticket-migration-requested`, `ticketing.ticket-workflow-version-changed` y
+  `ticketing.ticket-migration-finished`.
+
+### Actualizar desde 0.23.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin variables nuevas ni cambios en el
+chart. Respaldar antes.
+
+- **Dos migraciones,** hacia adelante e idempotentes, que no tocan datos existentes, en cada base de organización:
+  `2026-12-11-001-ticket-workflow-version-index` crea el índice `ticket_workflow_version` en `tickets`, y
+  `2026-12-11-002-ticket-migrations` crea la colección vacía `ticket_migrations` con sus índices. Con
+  `MIGRATIONS_AUTO_RUN=true` (lo predeterminado) la API las aplica al arrancar; con `false`, correr `migrate` primero.
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API). Una réplica de 0.23.0 no sabe correr una pasada:
+  pasar tickets recién cuando termine la actualización.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.24.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). El widget no cambia en esta versión.
+- **Desde 0.22.0 o antes:** vale además lo de [«Actualizar desde 0.22.0»](#actualizar-desde-0220).
+- **Volver a 0.23.0:** por las migraciones, 0.23.0 se niega a arrancar (`MigrationDowngradeError`); lo indicado es
+  restaurar el respaldo. Con `MIGRATIONS_ALLOW_DOWNGRADE=true` arranca igual: no ofrece pasar tickets, una pasada en
+  curso no termina, los tickets ya pasados siguen en la versión nueva y su historia guarda una entrada que 0.23.0 no
+  conoce.
+
+### Limitaciones conocidas (0.24.0)
+
+- Se pasan todos los tickets de las versiones anteriores juntos: no se puede pasar un solo ticket ni elegir cuáles.
+- Pasar tickets no vuelve atrás: para deshacerlo, se publica una versión igual a la anterior y se pasan los tickets a
+  ella.
+- Siguen las [limitaciones de 0.23.0](#limitaciones-conocidas-0230).
+
+### Artefactos
+
+Se completan cuando el flujo `Release` de `v0.24.0` publique las imágenes y el chart.
+
 ## 0.23.0 — 2026-12-07
 
 Publicada desde la etiqueta `v0.23.0` (commit `e472c49e`). Las referencias de las imágenes y del chart están en

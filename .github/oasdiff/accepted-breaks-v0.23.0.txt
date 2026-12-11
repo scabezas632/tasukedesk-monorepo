@@ -1,0 +1,8 @@
+# Breaking changes of /v1 accepted against the v0.23.0 release (ADR-0016).
+# Applied by the openapi-compatibility job of ci.yml only when the comparison base is the v0.23.0 tag.
+# oasdiff ignores an ERR finding when one line holds its method, its path and its full text.
+# Every line must be reviewed in the next release commit and listed in docs/17 under "Cambios que rompen".
+# Do not add lines to this file for a later base: a later break needs its own file for its own base tag.
+# ADR-0142: a ticket's history can hold the new entry `WORKFLOW_VERSION_CHANGED` (a pass moved the ticket to the
+# current version of its product's workflow). Accepted by the product owner on 2026-12-11.
+GET /v1/tickets/{id}/activity added `subschema #16` to the `items/items/` response property `oneOf` list for the response status `200`
