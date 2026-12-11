@@ -78,7 +78,7 @@ export class RunTicketMigration {
         } else if (outcome.kind === 'REFUSED') progress.refused.push({ ticketId: position.id, reason: outcome.reason });
       }
       const last = positions.at(-1);
-      migration.recordProgress({ ...progress, cursor: last === undefined ? null : { workflowVersion: last.workflowVersion, ticketId: last.id } }, system());
+      migration.recordProgress({ ...progress, cursor: last === undefined ? null : { workflowVersion: last.workflowVersion, ticketId: last.id } });
       if (positions.length < pageSize) return this.end(migration, 'COMPLETED', system());
       await this.save(migration);
     }

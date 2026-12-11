@@ -174,7 +174,7 @@ describe('PreviewTicketMigration, StartTicketMigration and GetTicketMigration (A
       const { migrationId } = expectOk(await request());
       const refusedTicket = await stored(NEW_STATUS, StatusCategory.NEW, 1);
       const pass = (await migrations.findById(migrationId)).unwrap();
-      pass.recordProgress({ passed: 4, statusChanged: 1, refused: [{ ticketId: refusedTicket, reason: 'OPEN_ESCALATIONS' }], cursor: null }, system());
+      pass.recordProgress({ passed: 4, statusChanged: 1, refused: [{ ticketId: refusedTicket, reason: 'OPEN_ESCALATIONS' }], cursor: null });
       expectOk(await migrations.save(pass));
 
       const view = expectOk(await get.execute({ actor: adminOf(), productId: PRODUCT, migrationId }));

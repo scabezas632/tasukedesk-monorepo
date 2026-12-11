@@ -51,7 +51,7 @@ export function ticketMigrationRepositoryContract(make: () => Promise<TicketMigr
     const migration = requested();
     expectOk(await world.repository.save(migration));
     const loaded = await reload(migration.id);
-    loaded.recordProgress({ passed: 30, statusChanged: 4, refused: [{ ticketId: TICKET, reason: 'OPEN_ESCALATIONS' }], cursor: { workflowVersion: 2, ticketId: TICKET } }, systemCtx());
+    loaded.recordProgress({ passed: 30, statusChanged: 4, refused: [{ ticketId: TICKET, reason: 'OPEN_ESCALATIONS' }], cursor: { workflowVersion: 2, ticketId: TICKET } });
     expectOk(await world.repository.save(loaded));
     const progressed = await reload(migration.id);
     expect(progressed.toSnapshot()).toEqual({ ...loaded.toSnapshot(), version: 2 });
@@ -119,7 +119,7 @@ export function ticketMigrationRepositoryContract(make: () => Promise<TicketMigr
     const migration = requested();
     expectOk(await world.repository.save(migration));
     const [first, second] = [await reload(migration.id), await reload(migration.id)];
-    first.recordProgress({ passed: 1, statusChanged: 0, refused: [], cursor: null }, systemCtx());
+    first.recordProgress({ passed: 1, statusChanged: 0, refused: [], cursor: null });
     expectOk(await world.repository.save(first));
     second.complete(systemCtx());
     expectErr(await world.repository.save(second), ConcurrencyError);

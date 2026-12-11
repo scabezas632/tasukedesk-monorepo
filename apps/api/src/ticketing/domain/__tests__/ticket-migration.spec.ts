@@ -81,8 +81,8 @@ describe('TicketMigration (ADR-0142 §5: the record of a pass of tickets to the 
   describe('recordProgress', () => {
     it('adds what a page did, keeps the position to resume from and lists the tickets that could not pass with their reason', () => {
       const migration = aMigration();
-      expect(migration.recordProgress({ passed: 90, statusChanged: 12, refused: [{ ticketId: TICKET(1), reason: 'OPEN_ESCALATIONS' }], cursor: { workflowVersion: 1, ticketId: TICKET(100) } }, systemCtx())).toBe(true);
-      expect(migration.recordProgress({ passed: 9, statusChanged: 0, refused: [{ ticketId: TICKET(2), reason: 'CONCURRENT_MODIFICATION' }], cursor: { workflowVersion: 2, ticketId: TICKET(7) } }, systemCtx())).toBe(true);
+      expect(migration.recordProgress({ passed: 90, statusChanged: 12, refused: [{ ticketId: TICKET(1), reason: 'OPEN_ESCALATIONS' }], cursor: { workflowVersion: 1, ticketId: TICKET(100) } })).toBe(true);
+      expect(migration.recordProgress({ passed: 9, statusChanged: 0, refused: [{ ticketId: TICKET(2), reason: 'CONCURRENT_MODIFICATION' }], cursor: { workflowVersion: 2, ticketId: TICKET(7) } })).toBe(true);
       expect(migration.toSnapshot()).toMatchObject({
         passed: 99,
         statusChanged: 12,
@@ -97,7 +97,7 @@ describe('TicketMigration (ADR-0142 §5: the record of a pass of tickets to the 
     it(`lists at most ${MAX_REFUSED_TICKETS} refused tickets and counts all of them`, () => {
       const migration = aMigration();
       const refused = Array.from({ length: MAX_REFUSED_TICKETS + 20 }, (_, n) => ({ ticketId: TICKET(n + 1), reason: 'OPEN_ESCALATIONS' as const }));
-      migration.recordProgress({ passed: 0, statusChanged: 0, refused, cursor: null }, systemCtx());
+      migration.recordProgress({ passed: 0, statusChanged: 0, refused, cursor: null });
       expect(migration.toSnapshot().refused).toHaveLength(MAX_REFUSED_TICKETS);
       expect(migration.toSnapshot().refused[0]?.ticketId).toBe(TICKET(1));
       expect(migration.toSnapshot().refusedTotal).toBe(MAX_REFUSED_TICKETS + 20);
@@ -105,8 +105,8 @@ describe('TicketMigration (ADR-0142 §5: the record of a pass of tickets to the 
 
     it('lists a ticket once, even when two runs refuse it', () => {
       const migration = aMigration();
-      migration.recordProgress({ passed: 0, statusChanged: 0, refused: [{ ticketId: TICKET(1), reason: 'OPEN_ESCALATIONS' }], cursor: null }, systemCtx());
-      migration.recordProgress({ passed: 0, statusChanged: 0, refused: [{ ticketId: TICKET(1), reason: 'OPEN_ESCALATIONS' }], cursor: null }, systemCtx());
+      migration.recordProgress({ passed: 0, statusChanged: 0, refused: [{ ticketId: TICKET(1), reason: 'OPEN_ESCALATIONS' }], cursor: null });
+      migration.recordProgress({ passed: 0, statusChanged: 0, refused: [{ ticketId: TICKET(1), reason: 'OPEN_ESCALATIONS' }], cursor: null });
       expect(migration.toSnapshot()).toMatchObject({ refused: [{ ticketId: TICKET(1), reason: 'OPEN_ESCALATIONS' }], refusedTotal: 1 });
     });
 
@@ -114,7 +114,7 @@ describe('TicketMigration (ADR-0142 §5: the record of a pass of tickets to the 
       const migration = aMigration();
       migration.complete(systemCtx());
       const before = migration.toSnapshot();
-      expect(migration.recordProgress({ passed: 5, statusChanged: 1, refused: [], cursor: null }, systemCtx())).toBe(false);
+      expect(migration.recordProgress({ passed: 5, statusChanged: 1, refused: [], cursor: null })).toBe(false);
       expect(migration.toSnapshot()).toEqual(before);
     });
   });
@@ -122,7 +122,7 @@ describe('TicketMigration (ADR-0142 §5: the record of a pass of tickets to the 
   describe('complete and supersede', () => {
     it('ends COMPLETED with one event of the version, its state and how many tickets it passed', () => {
       const migration = aMigration();
-      migration.recordProgress({ passed: 7, statusChanged: 2, refused: [], cursor: null }, systemCtx());
+      migration.recordProgress({ passed: 7, statusChanged: 2, refused: [], cursor: null });
       clock.advance({ seconds: 30 });
       expect(migration.complete(systemCtx())).toBe(true);
       expect(migration.toSnapshot()).toMatchObject({ state: 'COMPLETED', finishedAt: clock.now() });
@@ -133,7 +133,7 @@ describe('TicketMigration (ADR-0142 §5: the record of a pass of tickets to the 
 
     it('ends SUPERSEDED when a newer version was published, keeping what it did', () => {
       const migration = aMigration();
-      migration.recordProgress({ passed: 4, statusChanged: 0, refused: [], cursor: null }, systemCtx());
+      migration.recordProgress({ passed: 4, statusChanged: 0, refused: [], cursor: null });
       expect(migration.supersede(systemCtx())).toBe(true);
       expect(migration.toSnapshot()).toMatchObject({ state: 'SUPERSEDED', passed: 4 });
       expect(eventsOf(migration)[1]).toEqual(['ticketing.ticket-migration-finished', { migrationId: migration.id, productId: PRODUCT, to: 3, status: 'SUPERSEDED', count: 4 }]);
@@ -151,7 +151,7 @@ describe('TicketMigration (ADR-0142 §5: the record of a pass of tickets to the 
 
   it('reloads exactly what was stored, with its version and no events recorded', () => {
     const migration = aMigration();
-    migration.recordProgress({ passed: 3, statusChanged: 1, refused: [{ ticketId: TICKET(1), reason: 'STATUS_MAPPING_MISSING' }], cursor: { workflowVersion: 1, ticketId: TICKET(9) } }, systemCtx());
+    migration.recordProgress({ passed: 3, statusChanged: 1, refused: [{ ticketId: TICKET(1), reason: 'STATUS_MAPPING_MISSING' }], cursor: { workflowVersion: 1, ticketId: TICKET(9) } });
     const snapshot = { ...migration.toSnapshot(), version: 4 };
     const reloaded = TicketMigration.fromSnapshot(snapshot);
     expect(reloaded.toSnapshot()).toEqual(snapshot);

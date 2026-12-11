@@ -180,7 +180,7 @@ export class TicketMigration extends AggregateRoot<string> {
    * One page of the walk is done: its counts are added, its refusals are listed (each ticket once, up to `MAX_REFUSED_TICKETS`, all counted) and the position
    * to resume from is kept. State, not a fact: it records no event. `false` (and nothing changes) when the pass already ended, such as a task that runs again after it.
    */
-  recordProgress(progress: TicketMigrationProgress, _ctx: DomainContext): boolean {
+  recordProgress(progress: TicketMigrationProgress): boolean {
     if (!this.isActive) return false;
     const listed = new Set(this.state.refused.map((ticket) => ticket.ticketId));
     const refused = [...this.state.refused];
