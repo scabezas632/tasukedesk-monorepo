@@ -22,6 +22,18 @@ export interface AssignedTicketPosition {
   readonly createdAt: Date;
 }
 
+/** Where a ticket sits in the walk of a pass to the current workflow (`findPositionsBelowWorkflowVersion`): lowest version first, then by id. */
+export interface WorkflowVersionPosition {
+  readonly id: string;
+  readonly workflowVersion: number;
+}
+
+/** How many tickets of a product are in a status (`countBelowWorkflowVersionByStatus`). */
+export interface TicketsInStatus {
+  readonly statusId: string;
+  readonly count: number;
+}
+
 /** Where a ticket sits in the walk over the tickets whose retention started (`findRetentionStartedBefore`): oldest start first, then by id. */
 export interface RetentionStartedTicket {
   readonly id: string;
@@ -80,6 +92,15 @@ export interface TicketRepository {
    * nothing. Ids and instants only; each ticket is loaded and saved in its own unit of work.
    */
   findPositionsAssignedTo(agentId: string, limit: number, after?: AssignedTicketPosition): Promise<readonly AssignedTicketPosition[]>;
+  /**
+   * ADR-0142 §2, §5: up to `limit` positions of the product's tickets in its work (not in triage, not discarded, not CLOSED; SOLVED included) whose version is
+   * LOWER than `version`, lowest version first and then by id, after `after` when given (a cursor: a ticket the walk passes by is never read again, and one
+   * that took the version leaves the set). A product or a cursor that is not an id answers nothing. Ids and numbers only; each ticket is loaded and saved in its
+   * own unit of work.
+   */
+  findPositionsBelowWorkflowVersion(productId: string, version: number, limit: number, after?: WorkflowVersionPosition): Promise<readonly WorkflowVersionPosition[]>;
+  /** ADR-0142 §4: how many tickets of the same set are in each status (the ones a pass reads), the statuses without any left out. A product that is not an id answers nothing. */
+  countBelowWorkflowVersionByStatus(productId: string, version: number): Promise<readonly TicketsInStatus[]>;
   /**
    * ADR-0092 §2: up to `limit` ids of the contact's tickets whose snapshot has no company and that are neither CLOSED nor discarded, in every product and in
    * triage, in id order, after `afterId` when given (a cursor: a ticket that takes a company leaves the set, and the next page does not move). A contact or a

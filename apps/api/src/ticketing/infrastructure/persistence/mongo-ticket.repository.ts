@@ -15,7 +15,7 @@ import { SLA_NOTICES, slaBreachAtOf, slaDueKeyOf, slaNoticeKeyOf } from '../../d
 import type { SlaNoticeKey, TicketSlaSnapshot } from '../../domain/ticket-sla.js';
 import type { SystemContext } from '../../domain/system-context.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
-import type { AssignedTicketPosition, EnteredStatusQuery, ExternalTicketKey, RetentionStartedTicket, StatusEnteredTicket, TicketRepository } from '../../domain/ticket.repository.js';
+import type { AssignedTicketPosition, EnteredStatusQuery, ExternalTicketKey, RetentionStartedTicket, StatusEnteredTicket, TicketRepository, TicketsInStatus, WorkflowVersionPosition } from '../../domain/ticket.repository.js';
 import { TicketAlreadyExistsError } from '../../domain/ticketing.errors.js';
 import type { TicketOrigin, TicketPriority, TicketSource, TicketState } from '../../domain/ticket-vocabulary.js';
 import { DiscardReason, isDiscardReason, isImportSystem, PRIORITY_RANK, TicketOriginKind, TicketStateType } from '../../domain/ticket-vocabulary.js';
@@ -296,6 +296,20 @@ const enteredStatusFilter = (query: EnteredStatusQuery & { readonly productId: s
   ...(after === undefined ? {} : { $or: [{ statusChangedAt: { $gt: after.statusChangedAt } }, { statusChangedAt: after.statusChangedAt, _id: { $gt: toBinary(after.id) } }] }),
 });
 
+/**
+ * ADR-0142 §2, §5: the product's tickets in its work whose version is lower than `version`, after a position. The product and the version are the leading keys of
+ * the index `ticket_workflow_version` (`tenantId, productId, workflowVersion, _id`, the tenant added by the chokepoint), and the position is a range in its order,
+ * so the planner reads the product's tickets in order and stops at the limit (checked with explain). Canonical ids only.
+ */
+export const belowWorkflowVersionFilter = (productId: string, version: number, after?: WorkflowVersionPosition): Record<string, unknown> => ({
+  productId: toBinary(productId),
+  state: TicketStateType.PRODUCT,
+  statusCategory: { $ne: StatusCategory.CLOSED },
+  workflowVersion: { $lt: version },
+  ...(after === undefined ? {} : { $or: [{ workflowVersion: { $gt: after.workflowVersion } }, { workflowVersion: after.workflowVersion, _id: { $gt: toBinary(after.id) } }] }),
+});
+export const BELOW_WORKFLOW_VERSION_SORT = { workflowVersion: 1, _id: 1 } as const;
+
 export class MongoTicketRepository implements TicketRepository, TicketSplitsReader {
   constructor(
     private readonly tickets: TenantScopedCollection<TicketDoc>,
@@ -384,6 +398,29 @@ export class MongoTicketRepository implements TicketRepository, TicketSplitsRead
     // The driver's collection, like the list reader: Mongoose cannot compare a BSON UUID with `$gt`, and the cursor needs it on `_id`.
     const docs = await this.tickets.driver.find({ productId: toBinary(id), ...cursor, $or: [runningBefore('firstResponse'), runningBefore('resolution')] }, { projection: { _id: 1 }, sort: { _id: 1 }, limit });
     return docs.map((doc) => fromBinary(doc._id));
+  }
+
+  async findPositionsBelowWorkflowVersion(productId: string, version: number, limit: number, after?: WorkflowVersionPosition): Promise<readonly WorkflowVersionPosition[]> {
+    const id = canonicalUuid(productId);
+    const afterId = after === undefined ? undefined : canonicalUuid(after.id);
+    if (id === undefined || (after !== undefined && afterId === undefined)) return [];
+    // The driver's collection, like the list reader: Mongoose cannot compare a BSON UUID with `$gt`, and the cursor needs it on `_id`.
+    const filter = belowWorkflowVersionFilter(id, version, after === undefined || afterId === undefined ? undefined : { id: afterId, workflowVersion: after.workflowVersion });
+    const docs = await this.tickets.driver.find(filter, { projection: { _id: 1, workflowVersion: 1 }, sort: BELOW_WORKFLOW_VERSION_SORT, limit });
+    return docs.map((doc) => ({ id: fromBinary(doc._id), workflowVersion: doc.workflowVersion as number }));
+  }
+
+  async countBelowWorkflowVersionByStatus(productId: string, version: number): Promise<readonly TicketsInStatus[]> {
+    const id = canonicalUuid(productId);
+    if (id === undefined) return [];
+    const counts = new Map<string, number>();
+    // One pass over the set with only the status of each (the chokepoint offers no pipeline): a preview is rare, and a product has thousands of tickets, not millions.
+    await this.tickets.driver.each(belowWorkflowVersionFilter(id, version), { projection: { statusId: 1 } }, (doc) => {
+      if (doc.statusId === null || doc.statusId === undefined) return;
+      const statusId = fromBinary(doc.statusId);
+      counts.set(statusId, (counts.get(statusId) ?? 0) + 1);
+    });
+    return [...counts].map(([statusId, count]) => ({ statusId, count }));
   }
 
   async findIdsWithSlaSwitchPending(productId: string, enabled: boolean, limit: number, afterId?: string): Promise<readonly string[]> {
