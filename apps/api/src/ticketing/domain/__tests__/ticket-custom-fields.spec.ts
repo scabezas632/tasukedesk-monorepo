@@ -497,7 +497,7 @@ describe('a FILE value never reaches a template (ADR-0143 §11: the attachment i
   });
 
   it('skips a value whose type was not stamped when the catalog says the field is a FILE', () => {
-    const unstamped = values.map(({ type, ...rest }) => rest);
+    const unstamped = values.map((value) => ({ fieldId: value.fieldId, key: value.key, fill: value.fill, value: value.value }));
     expect(noteCustomFieldTextsOf(catalog, unstamped, 'es')).toEqual({ project: 'Obra' });
     expect(customerCustomFieldTextsOf(catalog, unstamped, 'es')).toEqual({ project: 'Obra' });
   });

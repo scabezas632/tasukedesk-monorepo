@@ -325,7 +325,7 @@ describe('OpenAttachment: a file goes to whoever may read its message (ADR-0049 
         ...(options.derived === true ? { derived: true } : {}),
       });
       await attachments.add(file);
-      await store.put({ tenantId: TEST_TENANT_ID, attachmentId: file.id }, (async function* () { yield FILES.pdf; })());
+      await store.put({ tenantId: TEST_TENANT_ID, attachmentId: file.id }, [FILES.pdf]);
       return file.id;
     };
     /** The ticket keeps the ids in its FILE fields, as the opening leaves them. */

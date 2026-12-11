@@ -387,8 +387,9 @@ export class Attachment {
   takeOutOfField(customFieldId: string): Result<void, AttachmentNotAvailableError> {
     const s = this.state;
     if (s.customFieldId === undefined || s.customFieldId !== customFieldId) return Err(new AttachmentNotAvailableError());
-    const { customFieldId: _left, ...rest } = s;
-    this.state = rest as AttachmentSnapshot;
+    const rest = { ...s };
+    delete rest.customFieldId;
+    this.state = rest;
     return Ok(undefined);
   }
 

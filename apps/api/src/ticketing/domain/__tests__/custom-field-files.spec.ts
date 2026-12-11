@@ -89,9 +89,9 @@ describe('the files of a FILE custom field (ADR-0143 §3)', () => {
       ['a file of another ticket', () => file(), customerMessage, OTHER_TICKET],
       ['a file already in a field', () => file({ customFieldId: B }), customerMessage, TICKET],
       ['a derived file (the original HTML of an e-mail)', () => file({ derived: true }), customerMessage, TICKET],
-      ['an expired file', () => file({ state: AttachmentState.EXPIRED, filename: null, sha256: null, expiredAt: new Date() } as never), customerMessage, TICKET],
-      ['a file the expiry claimed', () => file({ state: AttachmentState.EXPIRING } as never), customerMessage, TICKET],
-      ['a file still being copied', () => file({ state: AttachmentState.COPYING } as never), customerMessage, TICKET],
+      ['an expired file', () => file({ state: AttachmentState.EXPIRED, filename: null, sha256: null, expiredAt: new Date() }), customerMessage, TICKET],
+      ['a file the expiry claimed', () => file({ state: AttachmentState.EXPIRING }), customerMessage, TICKET],
+      ['a file still being copied', () => file({ state: AttachmentState.COPYING }), customerMessage, TICKET],
     ])('is false for %s', (_, attachment, message, ticketId) => {
       expect(isFileOfCustomerConversation(attachment(), message(), ticketId)).toBe(false);
     });

@@ -296,7 +296,7 @@ describe('SplitTicket to another product (ADR-0095 §10)', () => {
     customFields.define(TO_PRODUCT, [aCustomField({ id: TO_PLANS, key: 'plans', type: 'FILE', maxFiles: 5, accepts: ['PDF'] })]);
     for (const [id, type] of [[ONLY, 'pdf'], [DOC, 'docx']] as const) {
       const row = expectOk(Attachment.received({ id, ticketId: originId, messageId: second.id, contactId: JANE, filename: `${type}.${type}`, type, size: 10, sha256: 'b'.repeat(64), scanStatus: ScanStatus.CLEAN, receivedAt: clock.now(), derived: false }, AttachmentLimits.DEFAULTS));
-      await attachments.add(Attachment.fromSnapshot({ ...row.toSnapshot(), messageId: null, customFieldId: PLANS } as never));
+      await attachments.add(Attachment.fromSnapshot({ ...row.toSnapshot(), messageId: null, customFieldId: PLANS }));
     }
     await putOrigin({ customFields: [{ fieldId: PLANS, key: 'plans', type: 'FILE', fill: 'MANUAL', value: [ONLY, DOC] }] });
     const { ticketId } = expectOk(await run());
@@ -315,7 +315,7 @@ describe('SplitTicket to another product (ADR-0095 §10)', () => {
     customFields.define(TO_PRODUCT, [aCustomField({ id: TO_PLANS, key: 'plans', type: 'FILE', maxFiles: 5 })]);
     for (const [id, customFieldId] of [[IN_FIELD, PLANS], [OF_NOTE, undefined]] as const) {
       const row = expectOk(Attachment.received({ id, ticketId: originId, messageId: second.id, contactId: JANE, filename: `${id.slice(-3)}.pdf`, type: 'pdf', size: 10, sha256: 'b'.repeat(64), scanStatus: ScanStatus.CLEAN, receivedAt: clock.now(), derived: false }, AttachmentLimits.DEFAULTS));
-      await attachments.add(Attachment.fromSnapshot({ ...row.toSnapshot(), messageId: null, ...(customFieldId === undefined ? {} : { customFieldId }) } as never));
+      await attachments.add(Attachment.fromSnapshot({ ...row.toSnapshot(), messageId: null, ...(customFieldId === undefined ? {} : { customFieldId }) }));
     }
     await putOrigin({ customFields: [{ fieldId: PLANS, key: 'plans', type: 'FILE', fill: 'MANUAL', value: [OF_NOTE, IN_FIELD] }] });
     const { ticketId } = expectOk(await run());

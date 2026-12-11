@@ -216,7 +216,7 @@ describe('FILE custom field (ADR-0143)', () => {
 
     it('reads a FILE value as the list of ids with its files, and a value without files (clients and values of before) keeps parsing', () => {
       expect(ticketCustomFieldValueSchema.parse(value)).toEqual(value);
-      const { files: _files, ...bare } = value;
+      const bare = { fieldId: value.fieldId, key: value.key, type: value.type, fill: value.fill, value: value.value };
       expect(ticketCustomFieldValueSchema.parse(bare)).toEqual(bare);
     });
 

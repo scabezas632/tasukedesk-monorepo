@@ -151,7 +151,7 @@ describe('opening a ticket with FILE custom fields (ADR-0143)', () => {
     const three = await Promise.all([uploaded(), uploaded(), uploaded()]);
     expect(errorsOf(expectErr(await open.execute({ actor: customer(), body: 'x', customFields: { invoice: three, project: 'p' } }), CustomFieldInvalidError))).toEqual([{ key: 'invoice', reason: 'TOO_LONG' }]);
     expect(tickets.snapshots()).toEqual([]);
-    expect(rowOf(three[0] as string)?.state).toBe(AttachmentState.PENDING);
+    expect(rowOf(three[0])?.state).toBe(AttachmentState.PENDING);
   });
 
   it('refuses a file whose category the field does not accept, naming the field key and linking nothing', async () => {

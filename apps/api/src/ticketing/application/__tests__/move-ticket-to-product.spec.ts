@@ -504,7 +504,7 @@ describe('MoveTicketToProduct (ADR-0095 §1-§5, §8, §9)', () => {
     it('copies an expired file as already expired, with nothing to copy, and does not copy a file of another ticket named by the value', async () => {
       expect(await attachments.claimForExpiry(ONLY)).toBe(true);
       expect(await attachments.markExpired(ONLY, OPENED_AT)).toBe(true);
-      const foreign = Attachment.fromSnapshot({ ...stored(PRIVATE, { messageId: null }).toSnapshot(), ticketId: '00000000-0000-7000-8000-0000000000ff' } as never);
+      const foreign = Attachment.fromSnapshot({ ...stored(PRIVATE, { messageId: null }).toSnapshot(), ticketId: '00000000-0000-7000-8000-0000000000ff' });
       await attachments.add(foreign);
       await hold(ONLY, PRIVATE);
       const { ticketId } = expectOk(await run());
@@ -522,7 +522,7 @@ describe('MoveTicketToProduct (ADR-0095 §1-§5, §8, §9)', () => {
       Attachment.fromSnapshot({
         ...expectOk(Attachment.received({ id, ticketId: originId, messageId: question.id, contactId: JANE, filename: `${id.slice(-3)}.pdf`, type: 'pdf', size: 100, sha256: 'a'.repeat(64), scanStatus: ScanStatus.CLEAN, receivedAt: OPENED_AT, derived: false }, AttachmentLimits.DEFAULTS)).toSnapshot(),
         ...(customFieldId === undefined ? {} : { customFieldId }),
-      } as never);
+      });
 
     it('copies no file whose row is in another field or in no field (an internal note file), and keeps the ones in the field', async () => {
       customFields.define(FROM_PRODUCT, [aCustomField({ id: PLANS, key: 'plans', type: 'FILE', maxFiles: 10 })]);

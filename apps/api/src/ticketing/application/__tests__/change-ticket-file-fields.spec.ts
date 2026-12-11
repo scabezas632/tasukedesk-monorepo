@@ -59,7 +59,6 @@ describe('changing the files of a FILE custom field (ADR-0143 §7, §8)', () => 
   let byCustomer: ChangeMyTicketCustomFields;
   let byAgent: ChangeTicketCustomFields;
   let ticketId: string;
-  let firstMessageId: string;
   let sequence = 100;
 
   const store = async (statusId = STATUS): Promise<string> => {
@@ -75,7 +74,7 @@ describe('changing the files of a FILE custom field (ADR-0143 §7, §8)', () => 
           topicId: null,
           contactId: JANE,
           contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
-          firstMessageId: (firstMessageId = ids.next()),
+          firstMessageId: ids.next(),
           firstMessageBody: 'My login fails',
           customFields: [{ fieldId: PROJECT, key: 'project', fill: 'MANUAL', value: 'Las Condes' }],
         },
@@ -138,7 +137,7 @@ describe('changing the files of a FILE custom field (ADR-0143 §7, §8)', () => 
   const agentReply = (): Message => Message.fromSnapshot({ ...customerMessage().toSnapshot(), author: { type: 'AGENT', id: ADA } });
   const rowOf = (id: string) => attachments.snapshots().find((row) => row.id === id);
   const valueOf = async (key: string) => (await tickets.findById(ticketId)).unwrap().customFields.find((value) => value.key === key)?.value;
-  const nothingWritten = async (before: readonly string[]): Promise<void> => {
+  const nothingWritten = (before: readonly string[]): void => {
     expect(tickets.outbox).toEqual([]);
     expect(attachments.snapshots().map((row) => [row.id, row.state, row.customFieldId ?? null])).toEqual(before.length === 0 ? [] : before.map((id) => [id, rowOf(id)?.state, rowOf(id)?.customFieldId ?? null]));
   };
@@ -203,7 +202,7 @@ describe('changing the files of a FILE custom field (ADR-0143 §7, §8)', () => 
     it('refuses the upload of another contact as not available, writing nothing', async () => {
       const [mine, johns] = [await pending(), await pending({ contactId: JOHN })];
       expectErr(await byCustomer.execute({ actor: customer(), ticketId, values: { invoice: [mine, johns] } }), AttachmentNotAvailableError);
-      await nothingWritten([mine, johns]);
+      nothingWritten([mine, johns]);
       expect(rowOf(mine)).toMatchObject({ state: AttachmentState.PENDING, messageId: null, ticketId: null });
       expect(await valueOf('invoice')).toBeUndefined();
     });
@@ -211,7 +210,7 @@ describe('changing the files of a FILE custom field (ADR-0143 §7, §8)', () => 
     it('refuses a file that is already linked to a message (not a pending upload) as not available', async () => {
       const linked = await inMessage(customerMessage());
       expectErr(await byCustomer.execute({ actor: customer(), ticketId, values: { invoice: [linked] } }), AttachmentNotAvailableError);
-      await nothingWritten([linked]);
+      nothingWritten([linked]);
     });
 
     it('answers not found for a file that does not exist or an id that is not one', async () => {
@@ -223,7 +222,7 @@ describe('changing the files of a FILE custom field (ADR-0143 §7, §8)', () => 
     it('refuses a category the field does not accept with CUSTOM_FIELD_INVALID naming the key, writing nothing', async () => {
       const [pdf, doc] = [await pending(), await pending({ type: 'docx' })];
       expect(expectErr(await byCustomer.execute({ actor: customer(), ticketId, values: { invoice: [pdf, doc] } }), CustomFieldInvalidError).customFieldErrors).toEqual([{ key: 'invoice', reason: 'TYPE' }]);
-      await nothingWritten([pdf, doc]);
+      nothingWritten([pdf, doc]);
       expect(rowOf(pdf)?.state).toBe(AttachmentState.PENDING);
     });
 
@@ -232,7 +231,7 @@ describe('changing the files of a FILE custom field (ADR-0143 §7, §8)', () => 
       expect(expectErr(await byCustomer.execute({ actor: customer(), ticketId, values: { invoice: [a, b, c] } }), CustomFieldInvalidError).customFieldErrors).toEqual([{ key: 'invoice', reason: 'TOO_LONG' }]);
       expect(expectErr(await byCustomer.execute({ actor: customer(), ticketId, values: { invoice: [a, a.toUpperCase()] } }), CustomFieldInvalidError).customFieldErrors).toEqual([{ key: 'invoice', reason: 'TYPE' }]);
       expect(expectErr(await byCustomer.execute({ actor: customer(), ticketId, values: { invoice: [a], plans: [a] } }), CustomFieldInvalidError).customFieldErrors).toEqual([{ key: 'plans', reason: 'TYPE' }]);
-      await nothingWritten([a, b, c]);
+      nothingWritten([a, b, c]);
     });
 
     it('keeps the files of all the fields within their own quota: too many files and too many bytes', async () => {
@@ -242,7 +241,7 @@ describe('changing the files of a FILE custom field (ADR-0143 §7, §8)', () => 
       expectErr(await byCustomer.execute({ actor: customer(), ticketId, values: { invoice: [a, b], plans: [c] } }), TooManyAttachmentsError);
       const [big, other] = [await pending({ size: 2000 }), await pending({ size: 1500 })];
       expect(expectErr(await byCustomer.execute({ actor: customer(), ticketId, values: { invoice: [big], plans: [other] } }), AttachmentTooLargeError).scope).toBe('FIELDS');
-      await nothingWritten([a, b, c, big, other]);
+      nothingWritten([a, b, c, big, other]);
     });
 
     it('is not a way past a closed ticket or a field the customer does not see', async () => {
@@ -250,7 +249,7 @@ describe('changing the files of a FILE custom field (ADR-0143 §7, §8)', () => 
       expect(expectErr(await byCustomer.execute({ actor: customer(), ticketId, values: { secret: [file] } }), CustomFieldNotAvailableError).customFieldErrors).toEqual([{ key: 'secret', reason: 'NOT_AVAILABLE' }]);
       const solved = await store(SOLVED);
       expectErr(await byCustomer.execute({ actor: customer(), ticketId: solved, values: { invoice: [file] } }), CustomFieldsNotEditableError);
-      await nothingWritten([file]);
+      nothingWritten([file]);
     });
   });
 
@@ -279,7 +278,7 @@ describe('changing the files of a FILE custom field (ADR-0143 §7, §8)', () => 
     ])('never assigns %s: not available, writing nothing', async (_, make) => {
       const file = await make();
       expectErr(await byAgent.execute({ actor: agent, ticketId, values: { invoice: [file] } }), AttachmentNotAvailableError);
-      await nothingWritten([file]);
+      nothingWritten([file]);
       expect(await valueOf('invoice')).toBeUndefined();
     });
 
@@ -288,14 +287,14 @@ describe('changing the files of a FILE custom field (ADR-0143 §7, §8)', () => 
       const file = Attachment.fromSnapshot({ ...base, state: AttachmentState.LINKED, ticketId, messageId: ids.next() }); // a message id no conversation message has
       await attachments.add(file);
       expectErr(await byAgent.execute({ actor: agent, ticketId, values: { invoice: [file.id] } }), AttachmentNotAvailableError);
-      await nothingWritten([file.id]);
+      nothingWritten([file.id]);
       expect(await valueOf('invoice')).toBeUndefined();
     });
 
     it('refuses the same conversation file in two fields in one change with CUSTOM_FIELD_INVALID, writing nothing', async () => {
       const file = await inMessage(customerMessage());
       expect(expectErr(await byAgent.execute({ actor: agent, ticketId, values: { invoice: [file], plans: [file] } }), CustomFieldInvalidError).customFieldErrors).toEqual([{ key: 'plans', reason: 'TYPE' }]);
-      await nothingWritten([file]);
+      nothingWritten([file]);
       expect(await valueOf('invoice')).toBeUndefined();
       expect(await valueOf('plans')).toBeUndefined();
       expect(rowOf(file)).not.toHaveProperty('customFieldId');
@@ -340,7 +339,7 @@ describe('changing the files of a FILE custom field (ADR-0143 §7, §8)', () => 
       limits = { ...AttachmentLimits.DEFAULTS, maxFieldBytes: 1500 };
       wire();
       expect(expectErr(await byAgent.execute({ actor: agent, ticketId, values: { invoice: [x, y] } }), AttachmentTooLargeError).scope).toBe('FIELDS');
-      await nothingWritten([pdf, doc, x, y, z]);
+      nothingWritten([pdf, doc, x, y, z]);
       expect(MIB).toBeGreaterThan(0);
     });
   });
