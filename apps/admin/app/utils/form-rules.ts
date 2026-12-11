@@ -85,7 +85,7 @@ export function previewOf(
   });
   const filled = (field: CustomField): boolean => {
     const value = values[field.key];
-    if (field.type === 'FILE') return true; // the preview uploads nothing: a file field is as good as filled
+    if (field.type === 'FILE') return false; // the preview holds no files: a required file field is always missing here (ADR-0143 §12)
     return value !== undefined && value !== '' && checkCustomFieldValue(field, value, hostOptions).ok;
   };
   return { visible, missing: visible.filter(({ field, rule }) => rule.rule === 'REQUIRED' && !filled(field)).map(({ field }) => field) };

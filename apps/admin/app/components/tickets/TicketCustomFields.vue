@@ -224,7 +224,7 @@ const missingNames = computed(() => view.value.missing.map((row) => `«${row.lab
               >{{ fileOf(row, fileId).name }}</span>
               <span class="fields__hint">{{ fileOf(row, fileId).size }}</span>
               <UiButton
-                variant="quiet"
+                variant="link"
                 data-part="file-remove"
                 :aria-label="t('tickets.customFields.file.removeNamed', { name: fileOf(row, fileId).name })"
                 @click="removeFile(row, fileId)"
@@ -235,7 +235,8 @@ const missingNames = computed(() => view.value.missing.map((row) => `«${row.lab
           </ul>
           <UiButton
             v-if="idsOf(row).length < maxFilesOf(row)"
-            variant="quiet"
+            class="fields__pick"
+            variant="link"
             data-part="file-pick"
             @click="picking = row"
           >
@@ -558,7 +559,13 @@ const missingNames = computed(() => view.value.missing.map((row) => `«${row.lab
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  justify-content: flex-start;
+  gap: var(--space-1) var(--space-2);
+}
+
+/* A grid item stretches and centres its label: the pick action sits at the start, under the list (or the hint). */
+.fields__pick {
+  justify-self: start;
 }
 
 .fields__file-name {

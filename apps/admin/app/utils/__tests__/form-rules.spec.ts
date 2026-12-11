@@ -55,9 +55,10 @@ describe('the conditions between fields (ADR-0118 §5)', () => {
     expect(rulesFor(aCatalog([platform, files]), topics, null, { platform: 'app' }).get('u')?.rule).toBe('REQUIRED');
   });
 
-  it('counts a required FILE field as filled in the preview, which sends nothing', () => {
+  it('counts a required FILE field as missing in the preview, which holds no files', () => {
     const files = aField({ id: 'u', key: 'shots', type: 'FILE', maxFiles: 2, defaultRule: 'REQUIRED' });
-    expect(previewOf(aCatalog([files]), topics, null, {}).missing).toEqual([]);
+    expect(previewOf(aCatalog([files]), topics, null, {}).missing).toEqual([files]);
+    expect(previewOf(aCatalog([{ ...files, defaultRule: 'OPTIONAL' }]), topics, null, {}).missing).toEqual([]);
   });
 
   it('offers a suggested list too, never one of site options or a context field (F3)', () => {

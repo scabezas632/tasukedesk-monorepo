@@ -47,6 +47,19 @@ describe('the preview of a field of files', () => {
     expect(field.get('[data-part="preview-file"]').text()).toContain(es.config.formFields.file.preview.pick);
     expect(field.find('input[type="file"]').exists()).toBe(false);
     expect(field.find('input[type="text"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('counts a required field of files as missing, since the preview holds no files, and lists it by its label', () => {
+    const wrapper = preview(shots(3, 'REQUIRED'));
+    expect(wrapper.find('[data-part="preview-ready"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="preview-blocked"]').text()).toContain('«Capturas»');
+    wrapper.unmount();
+  });
+
+  it('does not count an optional field of files as missing', () => {
+    const wrapper = preview(shots(3));
+    expect(wrapper.find('[data-part="preview-blocked"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="preview-ready"]').exists()).toBe(true);
     wrapper.unmount();
   });

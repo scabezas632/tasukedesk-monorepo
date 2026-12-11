@@ -204,6 +204,20 @@ describe('a FILE field in «Campos»', () => {
     wrapper.unmount();
   });
 
+  it('lays the edit block out like the other editors: each row holds name, size and «Quitar» together, and the pick action follows the list inside the field block', async () => {
+    const { wrapper } = makeFile();
+    await wrapper.get('[data-part="edit-custom-fields"]').trigger('click');
+    await wrapper.get('[data-key="plans"] [data-part="file-remove"]').trigger('click'); // one place free, so the pick action shows
+    const block = wrapper.get('[data-key="plans"] [data-part="file-field"]');
+    const rows = block.findAll('li');
+    expect(rows).toHaveLength(1);
+    for (const row of rows) expect(row.find('[data-part="file-name"]').exists() && row.find('[data-part="file-remove"]').exists()).toBe(true);
+    const children = [...block.element.children].map((child) => child.tagName);
+    expect(children.slice(-2)).toEqual(['UL', 'BUTTON']);
+    expect(block.get('[data-part="file-pick"]').classes()).toContain('fields__pick');
+    wrapper.unmount();
+  });
+
   it('takes a file out by its own button, named after the file, and sends the full list without it', async () => {
     const { wrapper, save } = makeFile();
     await wrapper.get('[data-part="edit-custom-fields"]').trigger('click');
