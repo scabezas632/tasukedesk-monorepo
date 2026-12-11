@@ -10,8 +10,8 @@ import type { Ticket } from '../domain/ticket.js';
 import { applyCustomFieldChanges, CustomFieldEditor, customerVisibleCustomFields, customFieldValuesAfter } from '../domain/ticket-custom-fields.js';
 import type { CustomFieldChanges, CustomFieldForm, TicketCustomFieldValue } from '../domain/ticket-custom-fields.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
-import { CustomFieldsChangeNotAllowedError, CustomFieldsNotEditableError, TicketNotFoundError } from '../domain/ticketing.errors.js';
-import type { CustomFieldInvalidError, CustomFieldNotAvailableError, TicketAlreadyExistsError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
+import { CustomFieldNotAvailableError, CustomFieldsChangeNotAllowedError, CustomFieldsNotEditableError, TicketNotFoundError } from '../domain/ticketing.errors.js';
+import type { CustomFieldInvalidError, TicketAlreadyExistsError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
 import { withGroupMembers } from './group-reach.js';
 import type { GroupMembers } from './group-reach.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
@@ -64,6 +64,10 @@ async function change(
   const productId = ticket.productId as string; // `mayChangeCustomFields` refused a ticket without a product before this
   const current = ticket.customFields;
   const form = await deps.forms.formOf({ productId, topicId: ticket.toSnapshot().topicId, values: customFieldValuesAfter(current, values), hostOptions: editor.hostOptions });
+  // ADR-0143: the files of a FILE field are given and taken away by a later delivery (§7, §8), which links them to the field and counts the quota in this unit of
+  // work; until then no change names one, so a ticket never keeps a file value whose file is not in the field.
+  const files = form.fields.filter((field) => field.type === 'FILE' && Object.hasOwn(values, field.key));
+  if (files.length > 0) return Err(new CustomFieldNotAvailableError(files.map((field) => ({ key: field.key, reason: 'NOT_AVAILABLE' as const }))));
   const next = applyCustomFieldChanges({ form, current, changes: values, editor: editor.editor });
   if (next.isErr()) return next;
   const changed = ticket.changeCustomFields(next.unwrap(), category, ctx);

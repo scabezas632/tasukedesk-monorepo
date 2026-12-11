@@ -328,6 +328,7 @@ export function inheritedCustomFieldValues(input: { readonly values: readonly Ti
   return input.values.flatMap((v): TicketCustomFieldValue[] => {
     const type = v.type ?? input.from.find((f) => f.fieldId === v.fieldId)?.type;
     const target = input.to.find((f) => f.key === v.key && !f.archived);
+    if (type === 'FILE') return []; // ADR-0143 §9: the ids are the original ticket's files; the copies a move or a split makes are given to the new ticket's fields by its own step
     if (type === undefined || target === undefined || target.type !== type || target.fill !== v.fill) return [];
     if (v.fill === 'CONTEXT' && (v.trust === undefined || target.trust !== v.trust)) return [];
     const kept = { ...copyValue(v), fieldId: target.fieldId, key: target.key, type: target.type };

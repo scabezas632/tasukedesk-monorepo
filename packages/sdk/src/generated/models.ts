@@ -867,6 +867,8 @@ export const AttachmentScanStatus = {
 export interface Attachment {
   contentType: string;
   copying?: true;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  customFieldId?: string;
   derived?: boolean;
   /**
      * @nullable
@@ -1121,6 +1123,20 @@ export const AgentTicketViewViewer = {
   AGENT: 'AGENT',
 } as const;
 
+export interface CustomFieldFile {
+  contentType: string;
+  expired: boolean;
+  /** @nullable */
+  filename: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  size: number;
+}
+
 export type TicketCustomFieldValueFill = typeof TicketCustomFieldValueFill[keyof typeof TicketCustomFieldValueFill];
 
 
@@ -1154,6 +1170,7 @@ export const TicketCustomFieldValueType = {
 export interface TicketCustomFieldValue {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   fieldId: string;
+  files?: CustomFieldFile[];
   fill: TicketCustomFieldValueFill;
   key: string;
   label?: string | string[];
@@ -1294,6 +1311,7 @@ export interface AgentTicketView {
   excerpt: string;
   /** @pattern ^[A-Za-z0-9._-]{1,192}$ */
   externalNumber?: string;
+  fieldAttachments?: Attachment[];
   /**
      * @nullable
      * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$

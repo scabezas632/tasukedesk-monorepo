@@ -39,8 +39,28 @@ export class InMemoryAttachmentRepository implements AttachmentRepository {
     const s = attachment.toSnapshot();
     const row = this.rows.get(s.id);
     if (row === undefined || row.state !== AttachmentState.PENDING) return Promise.resolve(false);
-    this.rows.set(s.id, { ...row, ticketId: s.ticketId, state: AttachmentState.LINKED, messageId: s.messageId, expiredAt: null });
+    this.rows.set(s.id, { ...row, ticketId: s.ticketId, state: AttachmentState.LINKED, messageId: s.messageId, expiredAt: null, ...(s.customFieldId === undefined ? {} : { customFieldId: s.customFieldId }) });
     return Promise.resolve(true);
+  }
+
+  putInField(attachmentId: string, customFieldId: string): Promise<boolean> {
+    return Promise.resolve(this.transition(attachmentId, (attachment) => attachment.putInField(customFieldId).isOk()));
+  }
+
+  takeOutOfField(attachmentId: string, customFieldId: string): Promise<boolean> {
+    const field = canonicalUuid(customFieldId);
+    return Promise.resolve(field !== undefined && this.transition(attachmentId, (attachment) => attachment.takeOutOfField(field).isOk()));
+  }
+
+  findInFields(ticketId: string): Promise<readonly Attachment[]> {
+    const id = canonicalUuid(ticketId);
+    return Promise.resolve(this.rows.values().filter((row) => id !== undefined && row.ticketId === id && row.customFieldId !== undefined).sort(byUpload).map((row) => Attachment.fromSnapshot(row)));
+  }
+
+  findWithoutMessage(ticketId: string): Promise<readonly Attachment[]> {
+    const id = canonicalUuid(ticketId);
+    const stored: readonly string[] = [AttachmentState.LINKED, AttachmentState.EXPIRING, AttachmentState.EXPIRED];
+    return Promise.resolve(this.rows.values().filter((row) => id !== undefined && row.ticketId === id && row.messageId === null && stored.includes(row.state)).sort(byUpload).map((row) => Attachment.fromSnapshot(row)));
   }
 
   unlink(attachmentId: string, messageId: string): Promise<boolean> {

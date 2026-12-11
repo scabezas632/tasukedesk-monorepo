@@ -6,7 +6,10 @@ import {
   promoteCustomFieldToOrganizationRequestSchema,
   changeCustomFieldRequestSchema,
   changeOrganizationCustomFieldRequestSchema,
+  agentTicketViewSchema,
+  attachmentSchema,
   customerEditableCustomFieldSchema,
+  customerTicketViewSchema,
   customerFormFieldSchema,
   customFieldSchema,
   fileCategorySchema,
@@ -203,5 +206,44 @@ describe('FILE custom field (ADR-0143)', () => {
     expect(customerFormFieldSchema.parse(form)).toEqual(form);
     const editable = { fieldId: FIELD, key: 'plans', label: 'Planos', help: null, type: 'FILE', options: [], required: false, maxFiles: 4, accepts: ['IMAGE'] };
     expect(customerEditableCustomFieldSchema.parse(editable)).toEqual(editable);
+  });
+
+  // ADR-0143 §3, §4, §12: the views carry each FILE value with its files, and a file of a message says which field it is in.
+  describe('in the views of a ticket', () => {
+    const FILE_ID = '00000000-0000-7000-8000-0000000000a1';
+    const file = { id: FILE_ID, filename: 'boleta.pdf', size: 2048, contentType: 'application/pdf', expired: false };
+    const value = { fieldId: FIELD, key: 'plans', type: 'FILE', fill: 'MANUAL', value: [FILE_ID], files: [file] };
+
+    it('reads a FILE value as the list of ids with its files, and a value without files (clients and values of before) keeps parsing', () => {
+      expect(ticketCustomFieldValueSchema.parse(value)).toEqual(value);
+      const { files: _files, ...bare } = value;
+      expect(ticketCustomFieldValueSchema.parse(bare)).toEqual(bare);
+    });
+
+    it('reads an expired file with no name, and refuses a name that is not text, a size that is not a count, or a missing expiry flag', () => {
+      expect(ticketCustomFieldValueSchema.safeParse({ ...value, files: [{ ...file, filename: null, expired: true }] }).success).toBe(true);
+      for (const bad of [{ ...file, filename: 7 }, { ...file, size: -1 }, { ...file, expired: undefined }, { ...file, id: 'boleta' }]) {
+        expect(ticketCustomFieldValueSchema.safeParse({ ...value, files: [bad] }).success).toBe(false);
+      }
+    });
+
+    it('strips where the bytes are from a file of a value', () => {
+      expect(ticketCustomFieldValueSchema.parse({ ...value, files: [{ ...file, url: 'https://s3.example/x', sha256: 'abc' }] }).files).toEqual([file]);
+    });
+
+    it('labels a file of a message with its field, and keeps parsing one without', () => {
+      const message = { id: FILE_ID, filename: 'boleta.pdf', contentType: 'application/pdf', size: 1, scanStatus: 'CLEAN', expiredAt: null };
+      expect(attachmentSchema.parse({ ...message, customFieldId: FIELD })).toEqual({ ...message, customFieldId: FIELD });
+      expect(attachmentSchema.parse(message)).toEqual(message);
+      expect(attachmentSchema.safeParse({ ...message, customFieldId: 'plans' }).success).toBe(false);
+    });
+
+    it('lists the files of the ticket that are in no message in the agent\'s view only, optional so that clients of before keep reading it', () => {
+      const element = agentTicketViewSchema.shape.fieldAttachments;
+      const attachment = { id: FILE_ID, filename: null, contentType: 'application/pdf', size: 1, scanStatus: 'CLEAN', expiredAt: '2026-12-11T12:00:00.000Z', customFieldId: FIELD };
+      expect(element.parse([attachment])).toEqual([attachment]);
+      expect(element.parse(undefined)).toBeUndefined();
+      expect('fieldAttachments' in customerTicketViewSchema.shape).toBe(false);
+    });
   });
 });

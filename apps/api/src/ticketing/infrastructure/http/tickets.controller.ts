@@ -112,7 +112,7 @@ function toWire(view: TicketView): WireTicketView {
     const { solvedAt, ...rest } = view;
     return { ...rest, ...(solvedAt === undefined ? {} : { solvedAt: iso(solvedAt) }), createdAt: iso(view.createdAt), customFields: customerCustomFieldValuesToWire(view.customFields), editableCustomFields: (view.editableCustomFields ?? []).map((f) => ({ ...f, options: f.options.map((o) => ({ ...o })) })), messages: view.messages.map((m) => ({ ...m, createdAt: iso(m.createdAt), attachments: m.attachments.map(attachmentToWire) })) };
   }
-  const { sla, ...rest } = view;
+  const { sla, fieldAttachments, ...rest } = view;
   return {
     ...rest,
     ...slaDetailToWire(sla),
@@ -124,6 +124,7 @@ function toWire(view: TicketView): WireTicketView {
     aliasLabel: view.aliasLabel ?? null,
     systemContext: view.systemContext ?? null, // ADR-0118 §8: agents only; the customer branch above never carries it
     customFields: customFieldValuesToWire(view.customFields), // ADR-0118 §3: every value; the customer branch carries only the ones visible to them
+    ...(fieldAttachments === undefined ? {} : { fieldAttachments: fieldAttachments.map(attachmentToWire) }), // ADR-0143 §4: the files in no message, for the activity; absent when there are none
     discard: view.discard === null ? null : { reason: view.discard.reason, discardedAt: iso(view.discard.discardedAt) },
     messages: view.messages.map((m) => ({
       ...m,

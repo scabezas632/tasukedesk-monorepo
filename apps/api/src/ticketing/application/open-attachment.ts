@@ -7,9 +7,13 @@ import { INLINE_ATTACHMENT_TYPES } from '../domain/attachment-type.js';
 import { DeliveryStatus } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
+import { customerVisibleCustomFields, customFieldValuesAfter } from '../domain/ticket-custom-fields.js';
 import { MessageVisibility } from '../domain/ticket-vocabulary.js';
 import { AttachmentExpiredError, AttachmentNotAvailableError, AttachmentNotFoundError, TicketNotFoundError } from '../domain/ticketing.errors.js';
+import type { Attachment } from '../domain/attachment.js';
+import type { Ticket } from '../domain/ticket.js';
 import { loadTicket } from './load-ticket.js';
+import type { CustomFieldFormDirectory } from './ports/custom-field-form.directory.js';
 import type { AttachmentStore } from './ports/attachment.store.js';
 import type { EscalatedTeamsReader } from './ports/escalated-teams.reader.js';
 import { withGroupMembers } from './group-reach.js';
@@ -43,6 +47,8 @@ export interface OpenAttachmentDeps {
   readonly escalatedTeams?: EscalatedTeamsReader;
   /** ADR-0116 §9: the members of a group, read now, for the tickets its customer reads; without it, only the ones that entered through the group. */
   readonly groups?: GroupMembers;
+  /** ADR-0143 §7: the custom field form of the ticket's product, to know which `FILE` fields the customer sees now; without it, a customer reads no file through a field. */
+  readonly forms?: CustomFieldFormDirectory;
 }
 
 export type OpenAttachmentError = TicketNotFoundError | AttachmentNotFoundError | AttachmentNotAvailableError | AttachmentExpiredError;
@@ -50,7 +56,11 @@ export type OpenAttachmentError = TicketNotFoundError | AttachmentNotFoundError 
 /**
  * Hands a file of a ticket to whoever may read the message it belongs to (ADR-0049 §4: the same policy as reading the message, ADR-0034 §6-7):
  * - an agent who sees the ticket: every file of its messages, internal notes included, and their own uploads still pending (a preview before sending);
- * - the customer who owns the ticket: only the files of its PUBLIC messages, and of the agents' replies only those that were SENT (golden rules 2 and 4).
+ * - the customer who owns the ticket: only the files of its PUBLIC messages, and of the agents' replies only those that were SENT (golden rules 2 and 4), and,
+ *   ADR-0143 §7, the files that are in a `FILE` field of the ticket they see now (visible to the customer, not hidden for the topic), whatever message they are in or
+ *   none;
+ * - a file that is in no message (one given to a field after opening, or taken out of its field) is the agents' to download; once it leaves its field the
+ *   customer no longer has it.
  *
  * Whoever does not see the ticket is told it does not exist; a file that is not one of its messages, or that this reader may not see, is "not found" (never
  * "forbidden": nobody learns it exists). A file the scanner holds back is 409 (ADR-0049 §5). A file whose retention ran out, or is running out, is 410 for
@@ -83,14 +93,21 @@ export class OpenAttachment {
       if (!ownUpload) return Err(new AttachmentNotFoundError());
     } else {
       const linked = file.state === AttachmentState.LINKED || file.state === AttachmentState.EXPIRING || file.state === AttachmentState.EXPIRED;
-      if (!linked || file.messageId === null) return Err(new AttachmentNotFoundError()); // being deleted
-      const message = await messages.findById(file.messageId);
-      if (message.isNone() || message.unwrap().ticketId !== ticket.id) return Err(new AttachmentNotFoundError());
-      if (viewer.unwrap() === 'CONTACT') {
-        if (attachment.isDerived) return Err(new AttachmentNotFoundError()); // ADR-0049 §4: never a derived file
-        const read = message.unwrap();
-        const delivered = read.deliveryStatus === undefined || read.deliveryStatus === DeliveryStatus.SENT;
-        if (read.visibility !== MessageVisibility.PUBLIC || !delivered) return Err(new AttachmentNotFoundError());
+      if (!linked) return Err(new AttachmentNotFoundError()); // being deleted
+      const customer = viewer.unwrap() === 'CONTACT';
+      if (customer && attachment.isDerived) return Err(new AttachmentNotFoundError()); // ADR-0049 §4: never a derived file
+      if (file.messageId === null) {
+        // ADR-0143 §7: in no message, a file is the agents' (one who sees the ticket reads it); the customer's only while it is in a field they see.
+        if (customer && !(await this.isInCustomerField(ticket, attachment))) return Err(new AttachmentNotFoundError());
+      } else {
+        const message = await messages.findById(file.messageId);
+        if (message.isNone() || message.unwrap().ticketId !== ticket.id) return Err(new AttachmentNotFoundError());
+        if (customer) {
+          const read = message.unwrap();
+          const delivered = read.deliveryStatus === undefined || read.deliveryStatus === DeliveryStatus.SENT;
+          const ofMessage = read.visibility === MessageVisibility.PUBLIC && delivered;
+          if (!ofMessage && !(await this.isInCustomerField(ticket, attachment))) return Err(new AttachmentNotFoundError());
+        }
       }
     }
     // Only now that the reader may read its message: an expired file is the same answer for every such reader, and nothing for anybody else.
@@ -100,5 +117,20 @@ export class OpenAttachment {
     const content = await store.open({ tenantId: query.actor.tenantId, attachmentId: file.id });
     if (content.isNone()) throw new Error('The store has no content for an attachment it should hold'); // a lost object, not an outcome: 500
     return Ok({ filename: file.filename, contentType: attachment.contentType, size: file.size, inlinable: INLINE_ATTACHMENT_TYPES.includes(file.type), content: content.unwrap() });
+  }
+
+  /**
+   * ADR-0143 §7: whether the file is, now, in a `FILE` field of the ticket that its customer sees: the ticket's value of that field names it, and the field is
+   * active, visible to the customer and not hidden for the ticket's topic (the same rule as the values they read, `customerVisibleCustomFields`). Without the form,
+   * no field is known to be visible.
+   */
+  private async isInCustomerField(ticket: Ticket, attachment: Attachment): Promise<boolean> {
+    const fieldId = attachment.customFieldId;
+    const { forms } = this.deps;
+    if (fieldId === undefined || forms === undefined || ticket.productId === null) return false;
+    const value = ticket.customFields.find((v) => v.fieldId === fieldId && v.type === 'FILE' && Array.isArray(v.value) && v.value.includes(attachment.id));
+    if (value === undefined) return false;
+    const form = await forms.formOf({ productId: ticket.productId, topicId: ticket.toSnapshot().topicId, values: customFieldValuesAfter(ticket.customFields, {}), hostOptions: {} });
+    return customerVisibleCustomFields([value], form).length === 1;
   }
 }

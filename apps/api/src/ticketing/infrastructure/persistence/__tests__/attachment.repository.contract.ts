@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { expectOk } from '../../../../../test/support/result.js';
 import { inTenant, OTHER_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { Attachment, AttachmentLimits, AttachmentRetentionStart, AttachmentState, ScanStatus } from '../../../domain/attachment.js';
+import type { StoredAttachmentSnapshot } from '../../../domain/attachment.js';
 import type { AttachmentRepository } from '../../../domain/attachment.repository.js';
 
 export interface AttachmentRepositoryWorld {
@@ -274,6 +275,142 @@ export function attachmentRepositoryContract(make: () => Promise<AttachmentRepos
 
     it('answers no oldest pending upload when there is none', async () => {
       expect((await world.repository.oldestPendingUploadedAt()).isNone()).toBe(true);
+    });
+  });
+
+  describe('AttachmentRepository files in a custom field (ADR-0143 §3)', () => {
+    const FIELD = '00000000-0000-7000-8000-0000000000fa';
+    const OTHER_FIELD = '00000000-0000-7000-8000-0000000000fb';
+    const JANE = '00000000-0000-7000-8000-0000000000c1';
+    const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
+    const byContact = (uploadedAt = T0): Attachment =>
+      expectOk(
+        Attachment.uploadByContact(
+          { id: `00000000-0000-7000-8000-${String((next += 1)).padStart(12, '0')}`, contactId: JANE, productId: PRODUCT, filename: 'boleta de Jane.png', type: 'png', size: 99, sha256: 'd'.repeat(64), scanStatus: ScanStatus.NOT_SCANNED, uploadedAt },
+          AttachmentLimits.DEFAULTS,
+        ),
+      );
+    const target = { ticketId: TICKET, contactId: JANE, productId: PRODUCT };
+    /** A linked file of the ticket with no message: the one the customer gives a field after opening (ADR-0143 §4). */
+    const fieldOnly = async (uploadedAt = T0, customFieldId?: string): Promise<Attachment> => {
+      const base = upload(uploadedAt).toSnapshot() as StoredAttachmentSnapshot; // a new upload is never expired
+      const file = Attachment.fromSnapshot({ ...base, state: AttachmentState.LINKED, messageId: null, ...(customFieldId === undefined ? {} : { customFieldId }) });
+      await world.repository.add(file);
+      return file;
+    };
+    const linkedOne = async (uploadedAt = T0): Promise<Attachment> => {
+      const file = upload(uploadedAt);
+      await world.repository.add(file);
+      expect(await linked(file)).toBe(true);
+      return file;
+    };
+
+    it('links a contact upload to its message and its field at once, and reloads the field as it was', async () => {
+      const file = byContact();
+      await world.repository.add(file);
+      expect(file.toSnapshot()).not.toHaveProperty('customFieldId');
+      expectOk(file.linkToCustomerMessage(MESSAGE, target, FIELD));
+      expect(await world.repository.link(file)).toBe(true);
+      const reloaded = (await world.repository.findById(file.id)).unwrap();
+      expect(reloaded.toSnapshot()).toEqual(file.toSnapshot());
+      expect(reloaded.toSnapshot()).toMatchObject({ state: AttachmentState.LINKED, ticketId: TICKET, messageId: MESSAGE, customFieldId: FIELD });
+      expect((await world.repository.findByMessages([MESSAGE])).map((found) => found.customFieldId)).toEqual([FIELD]);
+    });
+
+    it('keeps the shape of before for a file in no field: the row has no customFieldId', async () => {
+      const file = await linkedOne();
+      expect('customFieldId' in (await world.repository.findById(file.id)).unwrap().toSnapshot()).toBe(false);
+    });
+
+    it('puts a linked file in a field once, and in one field at most (a conditional update)', async () => {
+      const file = await linkedOne();
+      expect(await world.repository.putInField(file.id, FIELD)).toBe(true);
+      expect(await world.repository.putInField(file.id, OTHER_FIELD)).toBe(false);
+      expect(await world.repository.putInField(file.id, FIELD)).toBe(false);
+      expect((await world.repository.findById(file.id)).unwrap().customFieldId).toBe(FIELD);
+    });
+
+    it('puts in a field neither a pending upload, nor a file the expiry claimed or expired, nor what is not an id', async () => {
+      const pending = await added();
+      expect(await world.repository.putInField(pending.id, FIELD)).toBe(false);
+      const claimed = await linkedOne();
+      expect(await world.repository.claimForExpiry(claimed.id)).toBe(true);
+      expect(await world.repository.putInField(claimed.id, FIELD)).toBe(false);
+      expect(await world.repository.markExpired(claimed.id, at(60))).toBe(true);
+      expect(await world.repository.putInField(claimed.id, FIELD)).toBe(false);
+      expect(await world.repository.putInField('not-an-id', FIELD)).toBe(false);
+      expect(await world.repository.putInField(pending.id, 'not-an-id')).toBe(false);
+      expect((await world.repository.findById(claimed.id)).unwrap().toSnapshot()).not.toHaveProperty('customFieldId');
+    });
+
+    it('takes a file out of the field it is in, only that one, leaving it linked to its ticket and message', async () => {
+      const file = await linkedOne();
+      expect(await world.repository.putInField(file.id, FIELD)).toBe(true);
+      expect(await world.repository.takeOutOfField(file.id, OTHER_FIELD)).toBe(false);
+      expect((await world.repository.findById(file.id)).unwrap().customFieldId).toBe(FIELD);
+      expect(await world.repository.takeOutOfField(file.id, FIELD)).toBe(true);
+      expect(await world.repository.takeOutOfField(file.id, FIELD)).toBe(false);
+      const reloaded = (await world.repository.findById(file.id)).unwrap().toSnapshot();
+      expect(reloaded).toMatchObject({ state: AttachmentState.LINKED, ticketId: TICKET, messageId: MESSAGE });
+      expect(reloaded).not.toHaveProperty('customFieldId');
+      expect(await world.repository.takeOutOfField('not-an-id', FIELD)).toBe(false);
+    });
+
+    it('takes an expired file out of its field too, keeping its facts', async () => {
+      const file = await linkedOne();
+      expect(await world.repository.putInField(file.id, FIELD)).toBe(true);
+      expect(await world.repository.claimForExpiry(file.id)).toBe(true);
+      expect(await world.repository.markExpired(file.id, at(60))).toBe(true);
+      expect(await world.repository.takeOutOfField(file.id, FIELD)).toBe(true);
+      expect((await world.repository.findById(file.id)).unwrap().toSnapshot()).toMatchObject({ state: AttachmentState.EXPIRED, filename: null, size: 1234 });
+    });
+
+    it('lists the linked files of a ticket that are in no message, oldest upload first, expired ones too, and no other', async () => {
+      const later = await fieldOnly(at(5), FIELD);
+      const first = await fieldOnly(at(1));
+      const gone = await fieldOnly(at(3), OTHER_FIELD);
+      expect(await world.repository.claimForExpiry(gone.id)).toBe(true);
+      expect(await world.repository.markExpired(gone.id, at(60))).toBe(true);
+      await linkedOne(at(0)); // in a message
+      await added(at(0)); // pending
+      const other = upload(at(0), 'x.pdf', OTHER_TICKET).toSnapshot() as StoredAttachmentSnapshot;
+      await world.repository.add(Attachment.fromSnapshot({ ...other, state: AttachmentState.LINKED, messageId: null }));
+      expect((await world.repository.findWithoutMessage(TICKET)).map((file) => file.id)).toEqual([first.id, gone.id, later.id]);
+      expect((await world.repository.findWithoutMessage(TICKET.toUpperCase())).length).toBe(3);
+      expect(await world.repository.findWithoutMessage('not-an-id')).toEqual([]);
+      expect(await inTenant(OTHER_TENANT_ID, () => world.repository.findWithoutMessage(TICKET))).toEqual([]);
+    });
+
+    it('lists the files that are in the fields of a ticket, in the order they were uploaded, and no other', async () => {
+      const inField = await fieldOnly(at(2), FIELD);
+      const inMessageToo = await linkedOne(at(1));
+      expect(await world.repository.putInField(inMessageToo.id, OTHER_FIELD)).toBe(true);
+      await fieldOnly(at(0)); // linked, but in no field
+      await linkedOne(at(0)); // in a message, in no field
+      expect((await world.repository.findInFields(TICKET)).map((file) => file.id)).toEqual([inMessageToo.id, inField.id]);
+      expect(await world.repository.findInFields('not-an-id')).toEqual([]);
+      expect(await inTenant(OTHER_TENANT_ID, () => world.repository.findInFields(TICKET))).toEqual([]);
+    });
+
+    it('lets the retention expire a linked file that is in no message like any file of its ticket (ADR-0072 §7)', async () => {
+      const file = await fieldOnly(at(1), FIELD);
+      const old = await fieldOnly(at(-10));
+      expect((await world.repository.findExpirable({ mode: AttachmentRetentionStart.TICKET_RESOLVED, ticketIds: [TICKET] }, 10)).map((found) => found.id)).toEqual([old.id, file.id]);
+      expect((await world.repository.findExpirable({ mode: AttachmentRetentionStart.UPLOADED, uploadedBefore: at(0) }, 10)).map((found) => found.id)).toEqual([old.id]);
+      expect(await world.repository.countExpirable({ mode: AttachmentRetentionStart.TICKET_RESOLVED, ticketIds: [TICKET] })).toEqual({ count: 2, bytes: 2468 });
+      expect(await world.repository.claimForExpiry(file.id)).toBe(true);
+      expect(await world.repository.markExpired(file.id, at(60))).toBe(true);
+      expect((await world.repository.findById(file.id)).unwrap().toSnapshot()).toMatchObject({ state: AttachmentState.EXPIRED, filename: null, customFieldId: FIELD });
+    });
+
+    it('never changes the field of a row of another tenant', async () => {
+      const file = await linkedOne();
+      expect(await world.repository.putInField(file.id, FIELD)).toBe(true);
+      await inTenant(OTHER_TENANT_ID, async () => {
+        expect(await world.repository.takeOutOfField(file.id, FIELD)).toBe(false);
+        expect(await world.repository.putInField(file.id, OTHER_FIELD)).toBe(false);
+      });
+      expect((await world.repository.findById(file.id)).unwrap().customFieldId).toBe(FIELD);
     });
   });
 

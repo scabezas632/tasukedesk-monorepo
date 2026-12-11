@@ -3,7 +3,7 @@ import { InvalidEnvironmentError } from '../../../../config/env.js';
 import { parseAttachmentsEnv } from '../attachments.config.js';
 
 const MIB = 1024 * 1024;
-const defaults = { limits: { maxFileBytes: 10 * MIB, maxInboundMessageBytes: 25 * MIB, maxOutboundMessageBytes: 18 * MIB, maxFilesPerMessage: 10 }, extraTypes: [] };
+const defaults = { limits: { maxFileBytes: 10 * MIB, maxInboundMessageBytes: 25 * MIB, maxOutboundMessageBytes: 18 * MIB, maxFilesPerMessage: 10, maxFieldFiles: 10, maxFieldBytes: 25 * MIB }, extraTypes: [] };
 const s3 = { ATTACHMENT_STORE: 's3', ATTACHMENT_S3_BUCKET: 'acme-tasuke-attachments', ATTACHMENT_S3_REGION: 'sa-east-1' };
 
 describe('the attachment store configuration (P10: ATTACHMENT_STORE=gridfs|s3)', () => {
@@ -34,9 +34,11 @@ describe('the attachment store configuration (P10: ATTACHMENT_STORE=gridfs|s3)',
       ATTACHMENT_MAX_INBOUND_MESSAGE_BYTES: '20971520',
       ATTACHMENT_MAX_OUTBOUND_MESSAGE_BYTES: '10485760',
       ATTACHMENT_MAX_FILES_PER_MESSAGE: '5',
+      ATTACHMENT_MAX_FIELD_FILES: '4',
+      ATTACHMENT_MAX_FIELD_BYTES: '15728640',
       ATTACHMENT_EXTRA_TYPES: ' ZIP ',
     });
-    expect(config.limits).toEqual({ maxFileBytes: 5 * MIB, maxInboundMessageBytes: 20 * MIB, maxOutboundMessageBytes: 10 * MIB, maxFilesPerMessage: 5 });
+    expect(config.limits).toEqual({ maxFileBytes: 5 * MIB, maxInboundMessageBytes: 20 * MIB, maxOutboundMessageBytes: 10 * MIB, maxFilesPerMessage: 5, maxFieldFiles: 4, maxFieldBytes: 15 * MIB });
     expect(config.extraTypes).toEqual(['zip']);
   });
 
@@ -68,6 +70,10 @@ describe('the attachment store configuration (P10: ATTACHMENT_STORE=gridfs|s3)',
 
   it.each<[string, NodeJS.ProcessEnv, string[]]>([
     ['a limit that is not a whole number of bytes', { ATTACHMENT_MAX_FILE_BYTES: '10MB' }, ['ATTACHMENT_MAX_FILE_BYTES']],
+    ['a field quota that is not a whole number of files (ADR-0143 §5)', { ATTACHMENT_MAX_FIELD_FILES: '2.5' }, ['ATTACHMENT_MAX_FIELD_FILES']],
+    ['a field quota of no files', { ATTACHMENT_MAX_FIELD_FILES: '0' }, ['ATTACHMENT_MAX_FIELD_FILES']],
+    ['a field quota of more files than a field form may give', { ATTACHMENT_MAX_FIELD_FILES: '101' }, ['ATTACHMENT_MAX_FIELD_FILES']],
+    ['a field quota that is not a whole number of bytes', { ATTACHMENT_MAX_FIELD_BYTES: '25MB' }, ['ATTACHMENT_MAX_FIELD_BYTES']],
     ['a file larger than what a reply may send', { ATTACHMENT_MAX_FILE_BYTES: String(20 * MIB) }, ['ATTACHMENT_MAX_FILE_BYTES']],
     ['an extra type that is always denied', { ATTACHMENT_EXTRA_TYPES: 'zip,exe' }, ['ATTACHMENT_EXTRA_TYPES']],
     ['an unknown store', { ATTACHMENT_STORE: 'disk' }, ['ATTACHMENT_STORE']],

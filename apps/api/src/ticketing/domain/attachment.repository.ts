@@ -37,6 +37,23 @@ export interface AttachmentRepository {
    */
   link(attachment: Attachment): Promise<boolean>;
   /**
+   * ADR-0143 §3: puts a `LINKED` file that is in no field in the `FILE` field `customFieldId`, in the unit of work that saves the ticket's value: a conditional
+   * update, so a file is in one field at most and never one the expiry claimed. False when it was not (or the ids are not ids).
+   */
+  putInField(attachmentId: string, customFieldId: string): Promise<boolean>;
+  /**
+   * ADR-0143 §7: takes a file out of the field `customFieldId` it is in, conditional on that field: it stays a linked file of its ticket (and message). An
+   * expired file leaves its field too. False when it was not in that field.
+   */
+  takeOutOfField(attachmentId: string, customFieldId: string): Promise<boolean>;
+  /** ADR-0143 §5: the files in the `FILE` fields of the ticket now, oldest upload first: what the quota of the fields counts. */
+  findInFields(ticketId: string): Promise<readonly Attachment[]>;
+  /**
+   * ADR-0143 §4: the linked files of the ticket that are in no message (the ones given to a field after opening, in a field or taken out of it, expired ones
+   * too), oldest upload first: what the agents' view lists and the activity names. A pending upload is never one.
+   */
+  findWithoutMessage(ticketId: string): Promise<readonly Attachment[]>;
+  /**
    * The undo (ADR-0087): `LINKED → PENDING` for a file of the cancelled reply `messageId`, in the unit of work that cancels it; `messageId` goes back to
    * `null`. A conditional update on `LINKED` and on that message: false when it was not (the expiry claimed it, or it is another message's).
    */

@@ -135,6 +135,21 @@ export const customFieldValuesRequestSchema = z
 export type CustomFieldValuesRequest = z.infer<typeof customFieldValuesRequestSchema>;
 
 /**
+ * ADR-0143 §3, §12: a file of a `FILE` custom field's value as its readers see it: what its attachment row says, never where its bytes are. The name is personal
+ * data, for whoever reads the field only, and `null` once the file expired (ADR-0072 §8), which is exactly when `expired` is true.
+ */
+export const customFieldFileSchema = z
+  .object({
+    id,
+    filename: z.string().nullable(),
+    size: z.number().int().min(0),
+    contentType: z.string(),
+    expired: z.boolean(),
+  })
+  .meta({ id: 'CustomFieldFile' });
+export type CustomFieldFile = z.infer<typeof customFieldFileSchema>;
+
+/**
  * ADR-0118 §3: one value a ticket keeps: its field by id and key, the `type` and `fill` the field had when the value was written (absent `type`: a value written
  * before phase 3, whose field's type the catalog still knows), the `trust` of a CONTEXT value, the typed value (a MULTI_SELECT's is the list of chosen option
  * values) and, for a SELECT or MULTI_SELECT, the label snapshot of its option(s) when it was saved.
@@ -148,6 +163,11 @@ export const ticketCustomFieldValueSchema = z
     trust: customFieldTrustSchema.optional(),
     value: ticketCustomFieldDataSchema,
     label: z.union([z.string(), z.array(z.string())]).optional(),
+    /**
+     * ADR-0143 §3, §12: only a `FILE` value: its files, in the order of `value` (the list of their attachment ids), with the name, size and type of each. The
+     * customer's view lists only the files they may download. Optional so that a value written by hand, a list row and the clients of before keep parsing.
+     */
+    files: z.array(customFieldFileSchema).optional(),
   })
   .meta({ id: 'TicketCustomFieldValue' });
 export type TicketCustomFieldValue = z.infer<typeof ticketCustomFieldValueSchema>;
@@ -289,6 +309,11 @@ export const attachmentSchema = z
     copying: z.literal(true).optional(),
     /** When the retention of the organization deleted the file (ADR-0072 §8); `null` while it is kept. */
     expiredAt: instant.nullable(),
+    /**
+     * ADR-0143 §3, §4: the `FILE` custom field the file is in now, so the panel can label a file of the first message with it («Factura»); absent for a file in no
+     * field. A file taken out of its field leaves it, and stays a file of its message.
+     */
+    customFieldId: id.optional(),
   })
   .refine((file) => (file.filename === null) === (file.expiredAt !== null), { message: 'filename is null exactly when the file expired', path: ['filename'] })
   .meta({ id: 'Attachment' });
@@ -644,6 +669,11 @@ export const agentTicketViewSchema = z
      * Agents only. Optional in the contract so that clients built before keep reading the view; the API always sends it.
      */
     customFields: z.array(ticketCustomFieldValueSchema).optional(),
+    /**
+     * ADR-0143 §4: the linked files of the ticket that are in no message (the ones given to a `FILE` field after opening, in it or taken out, expired ones too), so
+     * the panel names them in the activity and the agent downloads them. Agents only; absent when there are none, and optional for the clients of before.
+     */
+    fieldAttachments: z.array(attachmentSchema).optional(),
     /** ADR-0058 §4: the SLA badge of the detail, with the policy of its clocks (ADR-0060 §8.6); absent without clocks or while the product's SLA is off. */
     sla: ticketSlaDetailSchema.optional(),
     messages: z.array(

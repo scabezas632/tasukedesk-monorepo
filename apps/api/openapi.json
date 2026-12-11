@@ -1252,6 +1252,12 @@
             "pattern": "^[A-Za-z0-9._-]{1,192}$",
             "type": "string"
           },
+          "fieldAttachments": {
+            "items": {
+              "$ref": "#/components/schemas/Attachment"
+            },
+            "type": "array"
+          },
           "groupId": {
             "format": "uuid",
             "nullable": true,
@@ -1755,6 +1761,11 @@
               true
             ],
             "type": "boolean"
+          },
+          "customFieldId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
           },
           "derived": {
             "type": "boolean"
@@ -5806,6 +5817,39 @@
         "required": [
           "key",
           "reason"
+        ],
+        "type": "object"
+      },
+      "CustomFieldFile": {
+        "additionalProperties": false,
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "expired": {
+            "type": "boolean"
+          },
+          "filename": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "size": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "filename",
+          "size",
+          "contentType",
+          "expired"
         ],
         "type": "object"
       },
@@ -17328,6 +17372,12 @@
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/CustomFieldFile"
+            },
+            "type": "array"
           },
           "fill": {
             "enum": [

@@ -366,6 +366,12 @@ describe('inheritedCustomFieldValues: what the new ticket of a move or a split t
     expect(inheritedCustomFieldValues({ values: [value(PROJECT, 'project', SECRET_TEXT)], from: [], to })).toEqual([]);
   });
 
+  it('leaves the files of a FILE value on the original: their ids are the original ticket\'s, never the new one\'s (ADR-0143 §9 copies them in a later delivery)', () => {
+    const files = value(PLAN, 'plans', ['00000000-0000-7000-8000-0000000000a1'], { type: 'FILE' });
+    expect(inheritedCustomFieldValues({ values: [files], from: [field(PLAN, 'plans', 'FILE')], to: [field(TO_PLAN, 'plans', 'FILE', { maxFiles: 3 })] })).toEqual([]);
+    expect(inheritedCustomFieldValues({ values: [{ fieldId: PLAN, key: 'plans', fill: 'MANUAL', value: ['00000000-0000-7000-8000-0000000000a1'] }], from: [field(PLAN, 'plans', 'FILE')], to: [field(TO_PLAN, 'plans', 'FILE')] })).toEqual([]); // typed by the origin's catalog
+  });
+
   it('keeps a CONTEXT value only for a destination field of the same trust', () => {
     const values = [value(SITE, 'site', 'https://app.example.com/obras/12', { fill: 'CONTEXT', trust: 'PAGE' }), value(PLAN, 'plan', 3, { type: 'NUMBER', fill: 'CONTEXT', trust: 'TOKEN' })];
     const to = [field(TO_SITE, 'site', 'TEXT', { fill: 'CONTEXT', trust: 'TOKEN' }), field(TO_PLAN, 'plan', 'NUMBER', { fill: 'CONTEXT', trust: 'TOKEN' })];

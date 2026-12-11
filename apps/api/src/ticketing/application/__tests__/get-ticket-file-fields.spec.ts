@@ -1,0 +1,243 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { aCustomField, FakeCustomFieldFormDirectory, FakeStatusDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
+import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
+import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
+import { expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { StatusCategory } from '../../../shared/kernel/status-category.js';
+import { Attachment, AttachmentLimits, AttachmentState, ScanStatus } from '../../domain/attachment.js';
+import type { StoredAttachmentSnapshot } from '../../domain/attachment.js';
+import type { AttachmentType } from '../../domain/attachment-type.js';
+import { Message } from '../../domain/message.js';
+import { Ticket } from '../../domain/ticket.js';
+import { TicketNumber } from '../../domain/ticket-number.js';
+import { GetTicket } from '../get-ticket.js';
+import { TicketAccessPolicy } from '../ticket-access.policy.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const TEAM = '00000000-0000-7000-8000-0000000000b1';
+const STATUS = '00000000-0000-7000-8000-0000000000c1';
+const JANE = '00000000-0000-7000-8000-0000000000c9';
+const ADA = '00000000-0000-7000-8000-0000000000e1';
+const INVOICE = '00000000-0000-7000-8000-0000000000f1';
+const SECRET = '00000000-0000-7000-8000-0000000000f2';
+const PROJECT = '00000000-0000-7000-8000-0000000000f3';
+const SECRET_NAME = 'Boleta de Jane Canary.pdf';
+
+const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [TEAM] };
+const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false };
+
+/** ADR-0143 §3, §4, §12: a FILE value is read with its files, and the files of the first message say which field they are in. */
+describe('GetTicket with FILE custom fields (ADR-0143 §4)', () => {
+  const clock = new FakeClock(new Date('2026-12-11T12:00:00.000Z'));
+  const ids = new FakeIdGenerator();
+  const contexts = new DefaultDomainContextFactory(clock, ids);
+  let tickets: InMemoryTicketRepository;
+  let messages: InMemoryMessageRepository;
+  let attachments: InMemoryAttachmentRepository;
+  let get: GetTicket;
+  let ticketId: string;
+  let messageId: string;
+
+  const upload = (overrides: { type?: AttachmentType; scanStatus?: ScanStatus; size?: number } = {}): Attachment =>
+    expectOk(
+      Attachment.uploadByContact(
+        { id: ids.next(), contactId: JANE, productId: PRODUCT, filename: SECRET_NAME, type: overrides.type ?? 'pdf', size: overrides.size ?? 2048, sha256: 'a'.repeat(64), scanStatus: overrides.scanStatus ?? ScanStatus.CLEAN, uploadedAt: clock.now() },
+        AttachmentLimits.DEFAULTS,
+      ),
+    );
+  /** A file of the first message, in a field as an opening leaves it (or in none): stored as the unit of work of the opening leaves it. */
+  const inMessage = async (customFieldId?: string, overrides: Parameters<typeof upload>[0] = {}): Promise<Attachment> => {
+    const base = upload(overrides).toSnapshot() as StoredAttachmentSnapshot;
+    const file = Attachment.fromSnapshot({ ...base, state: AttachmentState.LINKED, ticketId, messageId, ...(customFieldId === undefined ? {} : { customFieldId }) });
+    await attachments.add(file);
+    return file;
+  };
+  /** A linked file of the ticket in no message: what a customer gives a field after opening (a later delivery). */
+  const inNoMessage = async (customFieldId?: string, overrides: Parameters<typeof upload>[0] = {}, ofTicket = ticketId): Promise<Attachment> => {
+    const base = upload(overrides).toSnapshot() as StoredAttachmentSnapshot;
+    const file = Attachment.fromSnapshot({ ...base, state: AttachmentState.LINKED, ticketId: ofTicket, messageId: null, ...(customFieldId === undefined ? {} : { customFieldId }) });
+    await attachments.add(file);
+    return file;
+  };
+  const withValues = async (...values: { fieldId: string; key: string; files: readonly string[] }[]): Promise<void> => {
+    const stored = (await tickets.findById(ticketId)).unwrap();
+    const customFields = values.map((v) => ({ fieldId: v.fieldId, key: v.key, type: 'FILE' as const, fill: 'MANUAL' as const, value: v.files }));
+    expectOk(await tickets.save(Ticket.fromSnapshot({ ...stored.toSnapshot(), customFields })));
+  };
+
+  beforeEach(async () => {
+    tickets = new InMemoryTicketRepository();
+    messages = new InMemoryMessageRepository();
+    attachments = new InMemoryAttachmentRepository();
+    const statuses = new FakeStatusDirectory();
+    statuses.set(PRODUCT, STATUS, StatusCategory.OPEN);
+    const forms = new FakeCustomFieldFormDirectory();
+    forms.define(PRODUCT, [
+      aCustomField({ id: INVOICE, key: 'invoice', type: 'FILE', maxFiles: 3 }),
+      aCustomField({ id: SECRET, key: 'internalPlans', type: 'FILE', maxFiles: 3, visibleToCustomer: false }),
+      aCustomField({ id: PROJECT, key: 'project' }),
+    ]);
+    get = new GetTicket(tickets, messages, statuses, new TicketAccessPolicy(), attachments, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, forms);
+    messageId = ids.next();
+    const opened = expectOk(
+      Ticket.open(
+        {
+          number: expectOk(TicketNumber.of('IBU', 1)),
+          productId: PRODUCT,
+          ownerTeamId: TEAM,
+          statusId: STATUS,
+          workflowVersion: 1,
+          source: 'WEB',
+          contactId: JANE,
+          contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
+          firstMessageId: messageId,
+          firstMessageBody: 'See the invoice',
+        },
+        contexts.create({ actor: customer }),
+      ),
+    );
+    expectOk(await tickets.save(opened));
+    ticketId = opened.id;
+  });
+
+  /** The files a message lists are the ones it carries by id. */
+  const carry = async (...files: Attachment[]): Promise<void> => {
+    const first = expectOk(Message.openingMessage({ id: messageId, ticketId, contactId: JANE, body: 'See the invoice', attachmentIds: files.map((file) => file.id) }, contexts.create({ actor: customer })));
+    expectOk(await messages.save(first));
+  };
+
+  describe('the agent', () => {
+    it('reads each FILE value with its files: id, name, size, type and whether they expired, in the order of the value', async () => {
+      const [pdf, png] = [await inMessage(INVOICE), await inMessage(INVOICE, { type: 'png', size: 99 })];
+      await withValues({ fieldId: INVOICE, key: 'invoice', files: [png.id, pdf.id] });
+      const view = expectOk(await get.execute({ actor: agent, ticketId }));
+      expect(view).toMatchObject({
+        viewer: 'AGENT',
+        customFields: [
+          {
+            fieldId: INVOICE,
+            key: 'invoice',
+            type: 'FILE',
+            value: [png.id, pdf.id],
+            files: [
+              { id: png.id, filename: SECRET_NAME, size: 99, contentType: 'image/png', expired: false },
+              { id: pdf.id, filename: SECRET_NAME, size: 2048, contentType: 'application/pdf', expired: false },
+            ],
+          },
+        ],
+      });
+    });
+
+    it('reads an expired file as expired, with no name, keeping its type and size (ADR-0072 §8)', async () => {
+      const file = await inMessage(INVOICE);
+      expect(await attachments.claimForExpiry(file.id)).toBe(true);
+      expect(await attachments.markExpired(file.id, clock.now())).toBe(true);
+      await withValues({ fieldId: INVOICE, key: 'invoice', files: [file.id] });
+      const view = expectOk(await get.execute({ actor: agent, ticketId }));
+      expect(view).toMatchObject({ customFields: [{ files: [{ id: file.id, filename: null, size: 2048, contentType: 'application/pdf', expired: true }] }] });
+    });
+
+    it('reads the files a scanner holds back and the ones still being copied too: it says what the scanner said on the message, not here', async () => {
+      const infected = await inMessage(INVOICE, { scanStatus: ScanStatus.INFECTED });
+      await withValues({ fieldId: INVOICE, key: 'invoice', files: [infected.id] });
+      expect(expectOk(await get.execute({ actor: agent, ticketId }))).toMatchObject({ customFields: [{ files: [{ id: infected.id, expired: false }] }] });
+    });
+
+    it('never reads a file of another ticket named by a value, nor one that does not exist', async () => {
+      const foreign = await inNoMessage(INVOICE, {}, '00000000-0000-7000-8000-0000000000a9');
+      await withValues({ fieldId: INVOICE, key: 'invoice', files: [foreign.id, '00000000-0000-7000-8000-00000000beef'] });
+      expect(expectOk(await get.execute({ actor: agent, ticketId }))).toMatchObject({ customFields: [{ value: [foreign.id, '00000000-0000-7000-8000-00000000beef'], files: [] }] });
+    });
+
+    it('labels the files of the first message with their field, and a file taken out of its field with none', async () => {
+      const [inField, taken, plain] = [await inMessage(INVOICE), await inMessage(INVOICE), await inMessage()];
+      expect(await attachments.takeOutOfField(taken.id, INVOICE)).toBe(true);
+      await carry(inField, taken, plain);
+      const view = expectOk(await get.execute({ actor: agent, ticketId }));
+      const [first] = view.viewer === 'AGENT' ? view.messages : [];
+      expect(first?.attachments.map((file) => [file.id, 'customFieldId' in file ? file.customFieldId : undefined])).toEqual([
+        [inField.id, INVOICE],
+        [taken.id, undefined],
+        [plain.id, undefined],
+      ]);
+    });
+
+    it('lists the files of the ticket that are in no message (given to a field later, in it or taken out), expired ones included, and no other', async () => {
+      const [inField, taken, gone] = [await inNoMessage(INVOICE), await inNoMessage(), await inNoMessage(INVOICE)];
+      expect(await attachments.claimForExpiry(gone.id)).toBe(true);
+      expect(await attachments.markExpired(gone.id, clock.now())).toBe(true);
+      await inMessage(INVOICE); // in the first message: listed there
+      await inNoMessage(INVOICE, {}, '00000000-0000-7000-8000-0000000000a9'); // another ticket's
+      const view = expectOk(await get.execute({ actor: agent, ticketId }));
+      expect(view.viewer === 'AGENT' ? view.fieldAttachments : undefined).toEqual([
+        { id: inField.id, filename: SECRET_NAME, expiredAt: null, contentType: 'application/pdf', size: 2048, scanStatus: 'CLEAN', customFieldId: INVOICE },
+        { id: taken.id, filename: SECRET_NAME, expiredAt: null, contentType: 'application/pdf', size: 2048, scanStatus: 'CLEAN' },
+        { id: gone.id, filename: null, expiredAt: clock.now(), contentType: 'application/pdf', size: 2048, scanStatus: 'CLEAN', customFieldId: INVOICE },
+      ]);
+    });
+
+    it('carries no list of such files for a ticket that has none, and no files for a ticket without FILE values (the view of before)', async () => {
+      const view = expectOk(await get.execute({ actor: agent, ticketId }));
+      expect(Object.keys(view)).not.toContain('fieldAttachments');
+      expect(view).toMatchObject({ customFields: [] });
+    });
+  });
+
+  describe('the customer', () => {
+    it('reads the files of the FILE fields they see, as the agents do, with the name they gave', async () => {
+      const file = await inMessage(INVOICE);
+      await withValues({ fieldId: INVOICE, key: 'invoice', files: [file.id] });
+      const view = expectOk(await get.execute({ actor: customer, ticketId }));
+      expect(view).toMatchObject({ viewer: 'CONTACT', customFields: [{ key: 'invoice', value: [file.id], files: [{ id: file.id, filename: SECRET_NAME, size: 2048, contentType: 'application/pdf', expired: false }] }] });
+    });
+
+    it('never reads a field that is not visible to them, nor its files', async () => {
+      const [visible, hidden] = [await inMessage(INVOICE), await inMessage(SECRET)];
+      await withValues({ fieldId: INVOICE, key: 'invoice', files: [visible.id] }, { fieldId: SECRET, key: 'internalPlans', files: [hidden.id] });
+      const view = expectOk(await get.execute({ actor: customer, ticketId }));
+      expect(JSON.stringify(view)).not.toContain(hidden.id);
+      expect(view).toMatchObject({ customFields: [{ key: 'invoice' }] });
+    });
+
+    it('reads only the files they may download: never a derived one, nor one the scanner holds back, nor one of another ticket', async () => {
+      const [fine, infected, scanning] = [await inMessage(INVOICE), await inMessage(INVOICE, { scanStatus: ScanStatus.INFECTED }), await inMessage(INVOICE, { scanStatus: ScanStatus.PENDING })];
+      const derived = Attachment.fromSnapshot({ ...(await inMessage(INVOICE)).toSnapshot(), id: ids.next(), derived: true });
+      await attachments.add(derived);
+      const foreign = await inNoMessage(INVOICE, {}, '00000000-0000-7000-8000-0000000000a9');
+      await withValues({ fieldId: INVOICE, key: 'invoice', files: [fine.id, infected.id, scanning.id, derived.id, foreign.id] });
+      const view = expectOk(await get.execute({ actor: customer, ticketId }));
+      expect(view.viewer === 'CONTACT' ? view.customFields?.[0] : undefined).toMatchObject({ files: [{ id: fine.id }] });
+      expect(view.viewer === 'CONTACT' ? view.customFields?.[0]?.files : undefined).toHaveLength(1);
+    });
+
+    it('reads an expired file as expired, with no name', async () => {
+      const file = await inMessage(INVOICE);
+      expect(await attachments.claimForExpiry(file.id)).toBe(true);
+      expect(await attachments.markExpired(file.id, clock.now())).toBe(true);
+      await withValues({ fieldId: INVOICE, key: 'invoice', files: [file.id] });
+      expect(expectOk(await get.execute({ actor: customer, ticketId }))).toMatchObject({ customFields: [{ files: [{ id: file.id, filename: null, expired: true }] }] });
+    });
+
+    it('is not shown the files that are in no message as such, nor a file taken out of a field: the value no longer names it', async () => {
+      const [kept, removed] = [await inNoMessage(INVOICE), await inNoMessage()];
+      await withValues({ fieldId: INVOICE, key: 'invoice', files: [kept.id] });
+      const view = expectOk(await get.execute({ actor: customer, ticketId }));
+      expect(Object.keys(view)).not.toContain('fieldAttachments');
+      expect(JSON.stringify(view)).not.toContain(removed.id);
+      expect(view).toMatchObject({ customFields: [{ files: [{ id: kept.id }] }] });
+    });
+
+    it('labels the files of the first message with their field too (the first message is PUBLIC)', async () => {
+      const file = await inMessage(INVOICE);
+      await carry(file);
+      const view = expectOk(await get.execute({ actor: customer, ticketId }));
+      expect(view.viewer === 'CONTACT' ? view.messages[0]?.attachments : undefined).toEqual([expect.objectContaining({ id: file.id, customFieldId: INVOICE })]);
+    });
+  });
+});

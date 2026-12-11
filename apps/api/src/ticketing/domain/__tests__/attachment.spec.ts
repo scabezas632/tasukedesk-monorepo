@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
-import { Attachment, AttachmentLimits, AttachmentState, attachmentNameOf, checkMessageAttachments, ScanStatus } from '../attachment.js';
+import { Attachment, AttachmentLimits, AttachmentState, attachmentNameOf, checkFieldAttachments, checkMessageAttachments, ScanStatus } from '../attachment.js';
 import { AttachmentNotAvailableError, AttachmentTooLargeError, InvalidAttachmentError, TooManyAttachmentsError } from '../ticketing.errors.js';
 
 const TICKET = '00000000-0000-7000-8000-0000000000a1';
@@ -36,8 +36,8 @@ describe('an attachment (ADR-0049)', () => {
     expect(snapshot).toMatchObject({ ticketId: TICKET, uploadedBy: ADA, state: AttachmentState.PENDING, messageId: null, filename: 'factura.pdf', size: 2048 });
   });
 
-  it('defaults to the limits of ADR-0049 §2: 10 MB a file, 25 MB in, 18 MB out, 10 files', () => {
-    expect(limits).toEqual({ maxFileBytes: 10 * MIB, maxInboundMessageBytes: 25 * MIB, maxOutboundMessageBytes: 18 * MIB, maxFilesPerMessage: 10 });
+  it('defaults to the limits of ADR-0049 §2: 10 MB a file, 25 MB in, 18 MB out, 10 files, and the quota of the file fields of ADR-0143 §5: 10 files, 25 MB', () => {
+    expect(limits).toEqual({ maxFileBytes: 10 * MIB, maxInboundMessageBytes: 25 * MIB, maxOutboundMessageBytes: 18 * MIB, maxFilesPerMessage: 10, maxFieldFiles: 10, maxFieldBytes: 25 * MIB });
   });
 
   it.each<[string, Partial<Parameters<typeof Attachment.upload>[0]>, string]>([
@@ -243,6 +243,7 @@ describe('a contact upload (ADR-0111 §1-§2)', () => {
       limits,
     );
   const jane = { ticketId: TICKET, contactId: JANE, productId: PRODUCT };
+  const FIELD = '00000000-0000-7000-8000-0000000000fa';
 
   it('is pending, owned by the contact and the product of the token, with no ticket until it is linked', () => {
     expect(expectOk(byContact()).toSnapshot()).toMatchObject({ ticketId: null, uploadedBy: JANE, uploaderType: 'CONTACT', productId: PRODUCT, state: AttachmentState.PENDING, messageId: null });
@@ -259,6 +260,20 @@ describe('a contact upload (ADR-0111 §1-§2)', () => {
     expectOk(attachment.linkToCustomerMessage(MESSAGE, jane));
     expect(attachment.toSnapshot()).toMatchObject({ ticketId: TICKET, state: AttachmentState.LINKED, messageId: MESSAGE });
     expectErr(attachment.linkToCustomerMessage(MESSAGE, jane), AttachmentNotAvailableError);
+  });
+
+  it('joins the message and a file field at once (ADR-0143 §3), and is in that field only', () => {
+    const attachment = expectOk(byContact());
+    expect(attachment.customFieldId).toBeUndefined();
+    expectOk(attachment.linkToCustomerMessage(MESSAGE, jane, FIELD));
+    expect(attachment.toSnapshot()).toMatchObject({ ticketId: TICKET, state: AttachmentState.LINKED, messageId: MESSAGE, customFieldId: FIELD });
+    expect(attachment.customFieldId).toBe(FIELD);
+  });
+
+  it('does not keep the field when it is not available to the contact (nothing half linked)', () => {
+    const attachment = expectOk(byContact());
+    expectErr(attachment.linkToCustomerMessage(MESSAGE, { ...jane, contactId: JOHN }, FIELD), AttachmentNotAvailableError);
+    expect(attachment.toSnapshot()).not.toHaveProperty('customFieldId');
   });
 
   it.each<[string, Partial<Parameters<typeof Attachment.uploadByContact>[0]>, { ticketId: string; contactId: string; productId: string }]>([
@@ -364,6 +379,12 @@ describe('the copy of a file of a moved ticket (ADR-0095 §4)', () => {
     expect(snapshot).not.toHaveProperty('productId');
   });
 
+  it('is in no field: a file of a field is copied by the move onto the message only (ADR-0143 §9 decides the destination field)', () => {
+    const source = linked();
+    expectOk(source.putInField('00000000-0000-7000-8000-0000000000fa'));
+    expect(copyOf(source).toSnapshot()).not.toHaveProperty('customFieldId');
+  });
+
   it('is already EXPIRED, with no name nor SHA-256, when its source expired', () => {
     const source = expired();
     const copy = copyOf(source);
@@ -404,5 +425,81 @@ describe('the copy of a file of a moved ticket (ADR-0095 §4)', () => {
     const copy = copyOf(linked());
     expectErr(copy.claimForExpiry(), AttachmentNotAvailableError);
     expectErr(copy.unlinkFrom(COPIED_MESSAGE), AttachmentNotAvailableError);
+  });
+});
+
+describe('a file in a custom field (ADR-0143 §3)', () => {
+  const FIELD = '00000000-0000-7000-8000-0000000000fa';
+  const OTHER_FIELD = '00000000-0000-7000-8000-0000000000fb';
+  const linkedOne = (overrides: Partial<Parameters<typeof Attachment.upload>[0]> = {}): Attachment => {
+    const file = expectOk(upload(overrides));
+    expectOk(file.linkTo(MESSAGE, { ticketId: TICKET, agentId: ADA }));
+    return file;
+  };
+
+  it('is put in a field once, and in one field at most', () => {
+    const file = linkedOne();
+    expectOk(file.putInField(FIELD));
+    expect(file.toSnapshot()).toMatchObject({ state: AttachmentState.LINKED, customFieldId: FIELD });
+    expectErr(file.putInField(OTHER_FIELD), AttachmentNotAvailableError);
+    expectErr(file.putInField(FIELD), AttachmentNotAvailableError);
+    expect(file.customFieldId).toBe(FIELD);
+  });
+
+  it('is taken out of its field only, staying a linked file of its ticket and its message', () => {
+    const file = linkedOne();
+    expectOk(file.putInField(FIELD));
+    expectErr(file.takeOutOfField(OTHER_FIELD), AttachmentNotAvailableError);
+    expectOk(file.takeOutOfField(FIELD));
+    expect(file.customFieldId).toBeUndefined();
+    expect(file.toSnapshot()).toMatchObject({ state: AttachmentState.LINKED, ticketId: TICKET, messageId: MESSAGE });
+    expect(file.toSnapshot()).not.toHaveProperty('customFieldId');
+    expectErr(file.takeOutOfField(FIELD), AttachmentNotAvailableError);
+  });
+
+  it('is put only in a field while it is linked: never a pending upload, an expired file or one the expiry claimed', () => {
+    expectErr(expectOk(upload()).putInField(FIELD), AttachmentNotAvailableError);
+    const claimed = linkedOne();
+    expectOk(claimed.claimForExpiry());
+    expectErr(claimed.putInField(FIELD), AttachmentNotAvailableError);
+    expectOk(claimed.expire(new Date('2026-11-01T00:00:00.000Z')));
+    expectErr(claimed.putInField(FIELD), AttachmentNotAvailableError);
+  });
+
+  it('can be taken out of its field once expired, keeping its facts', () => {
+    const file = linkedOne();
+    expectOk(file.putInField(FIELD));
+    expectOk(file.claimForExpiry());
+    expectOk(file.expire(new Date('2026-11-01T00:00:00.000Z')));
+    expectOk(file.takeOutOfField(FIELD));
+    expect(file.toSnapshot()).toMatchObject({ state: AttachmentState.EXPIRED, filename: null });
+    expect(file.toSnapshot()).not.toHaveProperty('customFieldId');
+  });
+
+  it('refuses an id that is not an id for the field', () => {
+    expect(() => expectErr(linkedOne().putInField('nope'), InvalidAttachmentError)).not.toThrow();
+  });
+
+  describe('the quota of the file fields of a ticket (ADR-0143 §5), apart from the limits of a message', () => {
+    const files = (count: number, size = 1024): Attachment[] => Array.from({ length: count }, () => linkedOne({ size }));
+
+    it('holds up to the files and the bytes of the installation, all fields together', () => {
+      expectOk(checkFieldAttachments(files(10), limits));
+      expectOk(checkFieldAttachments(files(3, Math.floor((25 * MIB) / 3)), limits));
+      expectOk(checkFieldAttachments([], limits));
+    });
+
+    it('refuses more files than the quota with the too-many error, and more bytes with the too-large one', () => {
+      expectErr(checkFieldAttachments(files(11), limits), TooManyAttachmentsError);
+      expect(expectErr(checkFieldAttachments(files(3, 9 * MIB), limits), AttachmentTooLargeError).scope).toBe('MESSAGE');
+    });
+
+    it('is not the message limit: it follows its own configuration', () => {
+      const small = { ...limits, maxFieldFiles: 2, maxFieldBytes: 3000 };
+      expectOk(checkFieldAttachments(files(2, 1500), small));
+      expectErr(checkFieldAttachments(files(3, 10), small), TooManyAttachmentsError);
+      expectErr(checkFieldAttachments(files(2, 1501), small), AttachmentTooLargeError);
+      expectOk(checkMessageAttachments(files(3, 1501), 'INBOUND', small)); // the message keeps its own
+    });
   });
 });

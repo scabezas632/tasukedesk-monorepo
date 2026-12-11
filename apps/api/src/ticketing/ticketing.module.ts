@@ -594,9 +594,9 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     },
     {
       provide: OpenAttachment,
-      useFactory: (tickets: TicketRepository, messages: MessageRepository, attachments: AttachmentRepository, store: AttachmentStore, access: TicketAccessPolicy, escalatedTeams: EscalatedTeamsReader, groups: TicketGroupMembershipDirectory) =>
-        new OpenAttachment({ tickets, messages, attachments, store, access, escalatedTeams, groups }),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, TicketAccessPolicy, ESCALATED_TEAMS_READER, GROUP_MEMBERSHIP_DIRECTORY],
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, attachments: AttachmentRepository, store: AttachmentStore, access: TicketAccessPolicy, escalatedTeams: EscalatedTeamsReader, groups: TicketGroupMembershipDirectory, forms: CustomFieldFormDirectory) =>
+        new OpenAttachment({ tickets, messages, attachments, store, access, escalatedTeams, groups, forms }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, TicketAccessPolicy, ESCALATED_TEAMS_READER, GROUP_MEMBERSHIP_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY],
     },
     {
       provide: OpenInternalRequestAttachment,

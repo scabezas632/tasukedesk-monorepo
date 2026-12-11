@@ -32,7 +32,7 @@ export interface AttachmentsConfig {
    * content goes to the current store only; what it does not have yet is read from this one. Unset, no transition. Never the current store itself.
    */
   readonly previous?: AttachmentStoreConfig;
-  /** `ATTACHMENT_MAX_FILE_BYTES`, `ATTACHMENT_MAX_INBOUND_MESSAGE_BYTES`, `ATTACHMENT_MAX_OUTBOUND_MESSAGE_BYTES`, `ATTACHMENT_MAX_FILES_PER_MESSAGE`. */
+  /** `ATTACHMENT_MAX_FILE_BYTES`, `ATTACHMENT_MAX_INBOUND_MESSAGE_BYTES`, `ATTACHMENT_MAX_OUTBOUND_MESSAGE_BYTES`, `ATTACHMENT_MAX_FILES_PER_MESSAGE`, and the quota of the file fields of a ticket (ADR-0143 §5): `ATTACHMENT_MAX_FIELD_FILES`, `ATTACHMENT_MAX_FIELD_BYTES`. */
   readonly limits: AttachmentLimitsConfig;
   /** `ATTACHMENT_EXTRA_TYPES`: types the installation adds to the allowlist, under its own responsibility (only `zip` exists). */
   readonly extraTypes: readonly ExtraAttachmentType[];
@@ -58,6 +58,8 @@ function limitsOf(env: NodeJS.ProcessEnv): AttachmentLimitsConfig {
     maxInboundMessageBytes: wholeNumber(env, 'ATTACHMENT_MAX_INBOUND_MESSAGE_BYTES', defaults.maxInboundMessageBytes),
     maxOutboundMessageBytes: wholeNumber(env, 'ATTACHMENT_MAX_OUTBOUND_MESSAGE_BYTES', defaults.maxOutboundMessageBytes),
     maxFilesPerMessage: wholeNumber(env, 'ATTACHMENT_MAX_FILES_PER_MESSAGE', defaults.maxFilesPerMessage, 100),
+    maxFieldFiles: wholeNumber(env, 'ATTACHMENT_MAX_FIELD_FILES', defaults.maxFieldFiles, 100),
+    maxFieldBytes: wholeNumber(env, 'ATTACHMENT_MAX_FIELD_BYTES', defaults.maxFieldBytes),
   };
   // A file that no message could carry would be uploaded for nothing.
   if (limits.maxFileBytes > Math.min(limits.maxInboundMessageBytes, limits.maxOutboundMessageBytes)) throw new InvalidEnvironmentError(['ATTACHMENT_MAX_FILE_BYTES']);

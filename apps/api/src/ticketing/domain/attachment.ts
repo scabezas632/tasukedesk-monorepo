@@ -2,7 +2,9 @@ import { isServableScan } from '../../shared/kernel/attachment-file.js';
 import type { ScanStatus } from '../../shared/kernel/attachment-file.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import type { FileCategory } from '../../shared/kernel/file-category.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
+import { attachmentCategoryOf } from './attachment-category.js';
 import { INLINE_ATTACHMENT_TYPES, MEDIA_TYPE_OF } from './attachment-type.js';
 import type { AttachmentType } from './attachment-type.js';
 import { cleanExternalId } from './ticket.js';
@@ -37,10 +39,14 @@ export interface AttachmentLimitsConfig {
   /** The files of a reply that goes out, together: an e-mail of at most 25 MB once encoded in base64. */
   readonly maxOutboundMessageBytes: number;
   readonly maxFilesPerMessage: number;
+  /** ADR-0143 §5: the files in the file fields of one ticket, all fields together; apart from the limits of a message. */
+  readonly maxFieldFiles: number;
+  /** ADR-0143 §5: the bytes of those files together. */
+  readonly maxFieldBytes: number;
 }
 
 export const AttachmentLimits = {
-  DEFAULTS: Object.freeze({ maxFileBytes: 10 * MIB, maxInboundMessageBytes: 25 * MIB, maxOutboundMessageBytes: 18 * MIB, maxFilesPerMessage: 10 }) as AttachmentLimitsConfig,
+  DEFAULTS: Object.freeze({ maxFileBytes: 10 * MIB, maxInboundMessageBytes: 25 * MIB, maxOutboundMessageBytes: 18 * MIB, maxFilesPerMessage: 10, maxFieldFiles: 10, maxFieldBytes: 25 * MIB }) as AttachmentLimitsConfig,
 } as const;
 
 /** How long an upload waits for its message before the cleanup deletes it (ADR-0049 §1). */
@@ -96,6 +102,11 @@ interface AttachmentFacts {
   readonly scanStatus: ScanStatus;
   /** The message it belongs to once `LINKED`; `null` while pending. Its visibility is the message's (golden rule 2). */
   readonly messageId: string | null;
+  /**
+   * ADR-0143 §3: the `FILE` custom field the file is in NOW (a file is in one field at most): given when the customer opens the ticket with it, and taken
+   * away when it leaves the field; it stays a linked file of the ticket. Absent for every other file (no migration, ADR-0143 §13); a copy never has it.
+   */
+  readonly customFieldId?: string;
   /**
    * Made by Tasuke from an e-mail (ADR-0048 §6, ADR-0049 §3): the original HTML or the whole text of a long body. For the agents only, served as text, never
    * to the customer. Absent (false) for every other file.
@@ -244,7 +255,13 @@ export class Attachment {
     delete placed.productId;
     delete placed.groupId;
     delete placed.externalId;
+    delete placed.customFieldId; // ADR-0143 §9: the move decides which field of the destination, if any, the copy is in
     return Ok(new Attachment(copied(placed.state === AttachmentState.EXPIRED ? placed : { ...placed, state: AttachmentState.COPYING })));
+  }
+
+  /** ADR-0143 §3: the `FILE` custom field the file is in now, if any. */
+  get customFieldId(): string | undefined {
+    return this.state.customFieldId;
   }
 
   /** ADR-0109 §1: the id this file had at the source an import brought it from (`zendesk:<id>`); `undefined` for any other file and the ones imported before. */
@@ -266,6 +283,11 @@ export class Attachment {
 
   get contentType(): string {
     return MEDIA_TYPE_OF[this.state.type];
+  }
+
+  /** ADR-0143 §2: its category, from the type detected by its content: what a `FILE` field's `accepts` is checked against. */
+  get category(): FileCategory {
+    return attachmentCategoryOf(this.state.type);
   }
 
   /** A raster image a browser draws (ADR-0049 §4): the only kind a markdown body may show inline (ADR-0087 §2). */
@@ -314,15 +336,39 @@ export class Attachment {
   /**
    * ADR-0111 §2: joins the message `messageId` that the contact `contactId` writes, in the product `productId`, on the ticket `ticketId` that receives it (which
    * the file keeps from now on). Only a pending upload of that contact in that product, whose bytes may be sent; anything else is "not available", one answer
-   * for all, so that nobody learns whose the file is.
+   * for all, so that nobody learns whose the file is. With `customFieldId` (ADR-0143 §6), the file is also in that `FILE` field of the ticket.
    */
-  linkToCustomerMessage(messageId: string, by: CustomerMessageTarget): Result<void, AttachmentNotAvailableError> {
+  linkToCustomerMessage(messageId: string, by: CustomerMessageTarget, customFieldId?: string): Result<void, AttachmentNotAvailableError> {
     const s = this.state;
     const sameWidget = 'groupId' in by ? s.groupId !== undefined && s.groupId === by.groupId : s.productId !== undefined && s.productId === by.productId;
     if (s.state !== AttachmentState.PENDING || this.uploaderType !== AttachmentUploaderType.CONTACT || s.uploadedBy !== by.contactId || !sameWidget || !this.isAvailable) {
       return Err(new AttachmentNotAvailableError());
     }
-    this.state = { ...s, ticketId: by.ticketId, state: AttachmentState.LINKED, messageId };
+    this.state = { ...s, ticketId: by.ticketId, state: AttachmentState.LINKED, messageId, ...(customFieldId === undefined ? {} : { customFieldId }) };
+    return Ok(undefined);
+  }
+
+  /**
+   * ADR-0143 §3: the file is now in the `FILE` field `customFieldId` of its ticket. Only a linked file that is in no field: one in a field already, a pending
+   * upload, a file the expiry has (or has taken) and a copy still copying are "not available", one answer for all.
+   */
+  putInField(customFieldId: string): Result<void, AttachmentNotAvailableError | InvalidAttachmentError> {
+    if (!isCanonicalUuid(customFieldId)) return Err(new InvalidAttachmentError('ID'));
+    const s = this.state;
+    if (s.state !== AttachmentState.LINKED || s.customFieldId !== undefined) return Err(new AttachmentNotAvailableError());
+    this.state = { ...s, customFieldId };
+    return Ok(undefined);
+  }
+
+  /**
+   * ADR-0143 §7: the file leaves the field `customFieldId`: only the field it is in. It stays a linked file of its ticket (and of its message, if it has
+   * one); an expired file leaves its field too, since the retention keeps its facts.
+   */
+  takeOutOfField(customFieldId: string): Result<void, AttachmentNotAvailableError> {
+    const s = this.state;
+    if (s.customFieldId === undefined || s.customFieldId !== customFieldId) return Err(new AttachmentNotAvailableError());
+    const { customFieldId: _left, ...rest } = s;
+    this.state = rest as AttachmentSnapshot;
     return Ok(undefined);
   }
 
@@ -398,4 +444,13 @@ export function checkMessageAttachments(attachments: readonly Attachment[], dire
   const total = attachments.reduce((sum, attachment) => sum + attachment.size, alsoBytes);
   const max = direction === 'OUTBOUND' ? limits.maxOutboundMessageBytes : limits.maxInboundMessageBytes;
   return total > max ? Err(new AttachmentTooLargeError('MESSAGE')) : Ok(undefined);
+}
+
+/**
+ * ADR-0143 §5: what the `FILE` fields of one ticket may hold together, all of them: at most `maxFieldFiles` files and `maxFieldBytes` bytes. Apart from the limits
+ * of a message, which keeps its own. `attachments` are the files that ARE in the fields once the change is made (those already there and those it adds).
+ */
+export function checkFieldAttachments(attachments: readonly Attachment[], limits: AttachmentLimitsConfig): Result<void, TooManyAttachmentsError | AttachmentTooLargeError> {
+  if (attachments.length > limits.maxFieldFiles) return Err(new TooManyAttachmentsError());
+  return attachments.reduce((sum, attachment) => sum + attachment.size, 0) > limits.maxFieldBytes ? Err(new AttachmentTooLargeError('MESSAGE')) : Ok(undefined);
 }
