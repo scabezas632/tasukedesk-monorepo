@@ -14,8 +14,8 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.24.0 — 2026-12-11
 
-Publicada desde la etiqueta `v0.24.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
-esta sección.
+Publicada desde la etiqueta `v0.24.0` (commit `eaaee225`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
 
 El administrador de un producto puede pasar los tickets existentes a la versión vigente de su flujo, las fechas de la
 bandeja y de los informes se eligen en un calendario, y los correos al cliente ya no llevan la página de redirección del
@@ -96,7 +96,12 @@ chart. Respaldar antes.
 
 ### Artefactos
 
-Se completan cuando el flujo `Release` de `v0.24.0` publique las imágenes y el chart.
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.24.0` (`sha256:f39fd6799e1a31937f6a99b1fc2d062acda1414353d75795fd9a82ce87d6fa6f`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.24.0` (`sha256:0541f3fff163765dbb120d7ee4d86f5451c5e417a1b784e28c020456d2e4f62e`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.24.0` (`sha256:7abf74b16360c810e55758224e5762d3c9682d0e9ffeffd08b3690fcce62af74`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.24.0` |
 
 ## 0.23.0 — 2026-12-07
 
