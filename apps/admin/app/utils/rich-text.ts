@@ -1,4 +1,4 @@
-import { MARKDOWN_REJECTIONS, attachmentReferencesOf, escapeMarkdownText, isAllowedHref, parseMessageMarkdown, toMessageMarkdown, toPlainText } from '@tasuke/sdk';
+import { MARKDOWN_REJECTIONS, attachmentReferencesOf, escapeMarkdownText, isAllowedHref, parseMessageMarkdown, toMessageMarkdown, toPlainText, withoutPanelRedirects } from '@tasuke/sdk';
 import type { MarkdownBlock, MarkdownDocument, MarkdownInline, MarkdownList, MarkdownListItem, MarkdownMark } from '@tasuke/sdk';
 import type { JSONContent } from '@tiptap/core';
 
@@ -303,9 +303,14 @@ const steady = (block: MarkdownBlock): MarkdownBlock => {
   return { type: 'paragraph', children: [{ type: 'text', value: toPlainText({ blocks: [block] }) }] };
 };
 
-/** The editor's document (`editor.getJSON()`) as a document of the subset and its markdown, the one form that is counted, kept and sent. */
-export function editorMarkdown(content: JSONContent): EditorMarkdown {
-  const blocks = blocksOf(content.content ?? [], false).map(steady);
+/**
+ * The editor's document (`editor.getJSON()`) as a document of the subset and its markdown, the one form that is counted, kept and sent. With `panelOrigin` (the origin
+ * the panel is served from), a link copied from a message shown in the panel leads where its redirect page leads, not to the page (ADR-0108 §8): the customer has no
+ * session to open it.
+ */
+export function editorMarkdown(content: JSONContent, panelOrigin?: string): EditorMarkdown {
+  const written = blocksOf(content.content ?? [], false);
+  const blocks = (panelOrigin === undefined ? written : withoutPanelRedirects({ blocks: written }, panelOrigin).blocks).map(steady);
   const markdown = toMessageMarkdown({ blocks });
   const parsed = parseMessageMarkdown(markdown);
   if (parsed.ok) return { markdown, document: parsed.document };
