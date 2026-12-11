@@ -90,7 +90,7 @@ describe('<tasuke-ticket-thread> FILE custom field (ADR-0143 §7, §12)', () => 
     const element = await thread();
     await click(element, part(element, 'ticket-fields-edit'));
     expect(root(element).querySelector('#tf-invoice-files')?.getAttribute('accept')).toBe('.pdf');
-    expect(text(root(element).querySelector('[part~="attachments-hint"]'))).toBe('Hasta 2 archivos'); // what still fits
+    expect(text(root(element).querySelector('[part~="attachments-hint"]'))).toBe('Hasta 3 archivos'); // the field maximum, not what still fits
     await choose(element, pdf('anexo.pdf'));
     await click(element, part(element, 'ticket-fields-save'));
     expect(puts(api)).toEqual([{ method: 'PUT', path: `/v1/me/tickets/${ids.a}/custom-fields`, body: { values: { invoice: [one, two] } } }]);
@@ -135,7 +135,7 @@ describe('<tasuke-ticket-thread> FILE custom field (ADR-0143 §7, §12)', () => 
     const element = await thread();
     await click(element, part(element, 'ticket-fields-edit'));
     await choose(element, pdf('c.pdf'), pdf('d.pdf'));
-    expect(text(root(element).querySelector('[part~="attachment-error"]'))).toBe('Este campo admite hasta 1 archivo.');
+    expect(text(root(element).querySelector('[part~="attachment-error"]'))).toBe('Este campo admite hasta 3 archivos.');
     await vi.waitFor(() => expect(xhr.pending).toHaveLength(1));
     await click(element, part(element, 'ticket-fields-save'));
     expect(puts(api)).toEqual([]);
@@ -171,5 +171,75 @@ describe('<tasuke-ticket-thread> FILE custom field (ADR-0143 §7, §12)', () => 
     const solved = await thread();
     expect(part(solved, 'ticket-fields-edit')).toBeNull();
     expect(rows(solved, 'ticket-field-file')).toHaveLength(1);
+  });
+
+  it('a full field disables the attach button and says it has the maximum, instead of «Hasta 0 archivos»', async () => {
+    stubApi({ [route]: respond.json(view(withFiles([file(one, 'a.pdf'), file(two, 'b.pdf'), file(three, 'c.pdf')]), editable({ maxFiles: 3 }))) });
+    const element = await thread();
+    await click(element, part(element, 'ticket-fields-edit'));
+    const attach = root(element).querySelector<HTMLButtonElement>('#tf-invoice-attach');
+    expect(attach?.getAttribute('aria-disabled')).toBe('true');
+    const input = root(element).querySelector<HTMLInputElement>('#tf-invoice-files') as HTMLInputElement;
+    const opened = vi.spyOn(input, 'click');
+    await click(element, attach);
+    expect(opened).not.toHaveBeenCalled();
+    expect(text(root(element).querySelector('[part~="attachments-hint"]'))).toBe('Este campo ya tiene el máximo de archivos.');
+    await click(element, rows(element, 'ticket-field-file-remove')[0] ?? null); // room again
+    expect(root(element).querySelector('#tf-invoice-attach')?.getAttribute('aria-disabled')).toBe('false');
+    expect(text(root(element).querySelector('[part~="attachments-hint"]'))).toBe('Hasta 3 archivos');
+  });
+
+  it('builds the kept files from the files the API lists, not from a stray id in the value', async () => {
+    stubXhr();
+    const api = stubApi({
+      [route]: respond.json(view([{ fieldId: invoiceField, key: 'invoice', type: 'FILE', fill: 'MANUAL', value: [one, two], files: [file(one, 'factura.pdf')] }])),
+      'POST /v1/me/attachments': uploaded(three, 'c.pdf'),
+      [put]: respond.json({ customFields: [] }),
+    });
+    const element = await thread();
+    await click(element, part(element, 'ticket-fields-edit'));
+    await choose(element, pdf('c.pdf'));
+    await click(element, part(element, 'ticket-fields-save'));
+    expect(puts(api)[0]?.body).toEqual({ values: { invoice: [one, three] } });
+  });
+
+  it('shows why a file could not be downloaded next to it', async () => {
+    stubApi({ [route]: respond.json(view(withFiles([file(one, 'factura.pdf')]))) });
+    const element = await thread();
+    await click(element, rows(element, 'file-download')[0] ?? null);
+    const failed = rows(element, 'file-error');
+    expect(failed).toHaveLength(1);
+    expect(failed[0]?.closest('[part~="ticket-field-file"]')?.querySelector('[part~="file-download"]')?.textContent).toContain('factura.pdf');
+    expect(text(failed[0])).not.toBe('');
+  });
+});
+
+// The request is read again every 10 s while the page is visible: that must not end an upload the customer has under way.
+describe('<tasuke-ticket-thread> FILE field editor while the request is refreshed', () => {
+  it('keeps the editor, its drafts and an in-flight upload when a refresh of the same request arrives', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    try {
+      const xhr = stubXhr({ hold: true });
+      const api = stubApi({
+        [route]: respond.json(view(withFiles([file(one, 'factura.pdf')]))),
+        'POST /v1/me/attachments': uploaded(two, 'anexo.pdf'),
+        [put]: respond.json({ customFields: [] }),
+      });
+      const element = await thread();
+      await click(element, part(element, 'ticket-fields-edit'));
+      await choose(element, pdf('anexo.pdf'));
+      await vi.waitFor(() => expect(xhr.pending).toHaveLength(1));
+      await vi.advanceTimersByTimeAsync(10_000); // the poll reads the request again
+      await settle(element);
+      expect(api.calls.filter((call) => call.method === 'GET' && call.path === `/v1/tickets/${ids.a}`).length).toBeGreaterThan(1);
+      expect(xhr.pending).toHaveLength(1); // not aborted
+      expect(part(element, 'ticket-fields-save')).not.toBeNull(); // still editing
+      await xhr.pending[0]?.release();
+      await vi.waitFor(() => expect(text(root(element).querySelector('[part~="attachment-status"]'))).toBe('Listo'));
+      await click(element, part(element, 'ticket-fields-save'));
+      expect(puts(api)[0]?.body).toEqual({ values: { invoice: [one, two] } });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

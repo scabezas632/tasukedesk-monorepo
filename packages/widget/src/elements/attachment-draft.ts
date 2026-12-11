@@ -71,6 +71,8 @@ export class AttachmentDraft implements ReactiveController {
   private limit: number = RULES.maxFilesPerMessage;
   private extensions: readonly string[] = RULES.extensions;
   private forField = false;
+  /** Files the field already keeps outside this draft (the customer's request view): they count against the limit but are not in the list. */
+  private reserved = 0;
   private entries: DraftFile[] = [];
   private readonly uploads = new Map<number, AbortController>();
   private next = 0;
@@ -94,17 +96,24 @@ export class AttachmentDraft implements ReactiveController {
 
   /**
    * ADR-0143 §12: makes this draft the picker of one `FILE` custom field: at most `maxFiles` files of the categories it accepts (empty: any the installation allows),
-   * checked before uploading. Called on every render, so a form that changes its field is followed.
+   * checked before uploading, counting the `kept` files the field already holds besides this draft's. Called on every render, so a form that changes its field is
+   * followed.
    */
-  configure(field: { readonly maxFiles: number; readonly accepts: readonly string[] | undefined }): void {
+  configure(field: { readonly maxFiles: number; readonly accepts: readonly string[] | undefined; readonly kept?: number }): void {
     this.forField = true;
     this.limit = field.maxFiles;
+    this.reserved = field.kept ?? 0;
     this.extensions = extensionsOfCategories(field.accepts);
   }
 
-  /** The most files this draft holds. */
+  /** The most files the field holds (the draft's own and those it keeps). */
   get maxFiles(): number {
     return this.limit;
+  }
+
+  /** The files the field keeps already take every place it has: nothing more can be added until one is removed. */
+  get full(): boolean {
+    return this.forField && this.reserved >= this.limit;
   }
 
   hostConnected(): void {}
@@ -316,7 +325,7 @@ export class AttachmentDraft implements ReactiveController {
     if (extension !== undefined && !this.extensions.includes(extension)) return 'attachments.typeNotAllowed';
     if (file.size > RULES.maxFileBytes) return 'attachments.tooLarge';
     const kept = this.entries.filter((entry) => entry.state !== 'error');
-    if (kept.length >= this.limit) return this.forField ? (this.limit === 1 ? 'customFields.file.tooManyOne' : 'customFields.file.tooMany') : 'attachments.tooMany';
+    if (kept.length + this.reserved >= this.limit) return this.forField ? (this.limit === 1 ? 'customFields.file.tooManyOne' : 'customFields.file.tooMany') : 'attachments.tooMany';
     if (kept.reduce((total, entry) => total + entry.size, file.size) > RULES.maxMessageBytes) return 'attachments.totalTooLarge';
     return undefined;
   }
@@ -398,10 +407,11 @@ export interface PickerOptions {
 export function renderAttachmentPicker(host: AttachmentPickerHost, draft: AttachmentDraft, prefix: string, options: PickerOptions = {}): TemplateResult {
   const locked = options.locked === true;
   const field = options.field;
+  const full = field !== undefined && draft.full;
   const inputId = `${prefix}-files`;
   const hintId = `${prefix}-files-hint`;
   const open = (event: Event): void => {
-    if (locked) return;
+    if (locked || full) return;
     const root = (event.currentTarget as HTMLElement).getRootNode() as ParentNode;
     root.querySelector<HTMLInputElement>(`#${inputId}`)?.click();
   };
@@ -428,7 +438,7 @@ export function renderAttachmentPicker(host: AttachmentPickerHost, draft: Attach
         part="attach"
         data-tip="start"
         aria-describedby=${hintId}
-        aria-disabled=${locked ? 'true' : 'false'}
+        aria-disabled=${locked || full ? 'true' : 'false'}
         @click=${open}
       >${paperclip('tool-icon')}${tip(host.t('attachments.attach'))}</button>
       ${captureShown
@@ -444,7 +454,7 @@ export function renderAttachmentPicker(host: AttachmentPickerHost, draft: Attach
         : nothing}
       ${recorder ? renderRecorder(host, draft, locked) : nothing}
     </div>
-    <p class="hint" id=${hintId} part="attachments-hint">${field === undefined ? host.t('attachments.hint', limitsOf(host.language)) : host.t(draft.maxFiles === 1 ? 'customFields.file.limitOne' : 'customFields.file.limit', { count: String(draft.maxFiles) })}</p>
+    <p class="hint" id=${hintId} part="attachments-hint">${field === undefined ? host.t('attachments.hint', limitsOf(host.language)) : host.t(full ? 'customFields.file.full' : draft.maxFiles === 1 ? 'customFields.file.limitOne' : 'customFields.file.limit', { count: String(draft.maxFiles) })}</p>
     ${draft.captureError === undefined ? nothing : html`<p class="field-error capture-error" part="capture-error" role="status">${host.t(draft.captureError)}</p>`}
     ${draft.recordError === undefined ? nothing : html`<p class="field-error record-error" part="record-error" role="status">${host.t(draft.recordError)}</p>`}
     ${draft.recordNotice === undefined ? nothing : html`<p class="hint record-notice" part="record-notice" role="status">${host.t(draft.recordNotice)}</p>`}

@@ -85,14 +85,14 @@ export class TicketFields implements ReactiveController {
     for (const draft of this.drafts.values()) draft.clear();
   }
 
-  /** The uploads added to a FILE field, with room for what the field still admits besides the files it keeps. */
+  /** The uploads added to a FILE field: the field's maximum counts the files it keeps (ADR-0143 §12), and the hint states that maximum. */
   private draftOf(field: CustomerEditableCustomField): AttachmentDraft {
     let draft = this.drafts.get(field.key);
     if (draft === undefined) {
       draft = new AttachmentDraft(this.host);
       this.drafts.set(field.key, draft);
     }
-    draft.configure({ maxFiles: Math.max(0, maxFilesOf(field) - (this.kept[field.key]?.length ?? 0)), accepts: field.accepts });
+    draft.configure({ maxFiles: maxFilesOf(field), accepts: field.accepts, kept: this.kept[field.key]?.length ?? 0 });
     return draft;
   }
 
@@ -104,7 +104,7 @@ export class TicketFields implements ReactiveController {
     const values = this.valuesOf(ticket);
     const fileKeys = new Set((ticket.editableCustomFields ?? []).filter(isFileField).map((field) => field.key));
     this.inputs = Object.fromEntries(values.filter((value) => !fileKeys.has(value.key)).map((value) => [value.key, inputOf(value.value)]));
-    this.kept = Object.fromEntries(values.filter((value) => fileKeys.has(value.key) && Array.isArray(value.value)).map((value) => [value.key, [...(value.value as readonly string[])]]));
+    this.kept = Object.fromEntries(values.filter((value) => fileKeys.has(value.key)).map((value) => [value.key, (value.files ?? []).map((file) => file.id)]));
     this.clearDrafts();
     this.errors = {};
     this.formError = undefined;
@@ -280,12 +280,17 @@ export class TicketFields implements ReactiveController {
     </ul>`;
   }
 
+  /** A required field keeps its last file: it is the only one the field holds, kept or newly uploaded. */
+  private keepsLast(field: CustomerEditableCustomField): boolean {
+    return field.required && (this.kept[field.key]?.length ?? 0) === 1 && this.draftOf(field).attachmentIds.length === 0;
+  }
+
   /** «Quitar» on a file kept: it leaves the field's list, not the ticket; a required field keeps its last file. */
   private removeKept(field: CustomerEditableCustomField, id: string): void {
     const kept = this.kept[field.key] ?? [];
-    if (field.required && kept.length === 1 && this.draftOf(field).attachmentIds.length === 0) return;
+    if (this.keepsLast(field)) return;
     this.kept = { ...this.kept, [field.key]: kept.filter((item) => item !== id) };
-    this.setInput(field.key, '');
+    this.host.requestUpdate();
   }
 
   /** The editor of a FILE field: the files it keeps with «Quitar», then the picker for more. */
@@ -293,7 +298,7 @@ export class TicketFields implements ReactiveController {
     const kept = this.kept[field.key] ?? [];
     const shown = (value?.files ?? []).filter((file) => kept.includes(file.id));
     const draft = this.draftOf(field);
-    const last = field.required && kept.length === 1 && draft.attachmentIds.length === 0;
+    const last = this.keepsLast(field);
     return html`${shown.length === 0 ? nothing : this.renderFiles(ticket, shown, { field, last })}
       ${last ? html`<p class="hint" id="tf-${field.key}-keep">${this.host.t('ticketFields.keepLast')}</p>` : nothing}
       ${renderAttachmentPicker(this.host, draft, `tf-${field.key}`, { field: { accepts: field.accepts } })}`;

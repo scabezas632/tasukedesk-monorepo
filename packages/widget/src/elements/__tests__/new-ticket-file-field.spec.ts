@@ -151,4 +151,34 @@ describe('<tasuke-new-ticket> FILE custom field (ADR-0143 §6, §12)', () => {
     await submit(element);
     expect(posts(api)).toEqual([{ method: 'POST', path: '/v1/tickets', body: { body: 'Adjunto la factura', systemContext } }]);
   });
+
+  it('does not wait for, nor send, a busy or failed upload of a FILE field a topic hides', async () => {
+    const xhr = stubXhr({ hold: true });
+    const api = stubApi({
+      'GET /v1/me/topics': respond.json({ items: [{ id: topicA, name: 'Con factura', parentTopicId: null, depth: 1 }, { id: topicB, name: 'Sin factura', parentTopicId: null, depth: 1 }] }),
+      'GET /v1/me/form': respond.json(formOf([fileField({ defaultRule: 'OPTIONAL' })], [{ topicId: topicA, parentTopicId: null, fieldRules: [] }, { topicId: topicB, parentTopicId: null, fieldRules: [{ fieldId: invoiceId, rule: 'HIDDEN' }] }])),
+      'POST /v1/me/attachments': upload(fileA, 'factura.pdf'),
+      'POST /v1/tickets': opened,
+    });
+    const element = await product();
+    await write(element);
+    await choose(element, 'cf-invoice-files', pdf(), new File(['x'], 'run.exe', { type: 'application/octet-stream' })); // one uploading, one refused
+    await vi.waitFor(() => expect(xhr.pending).toHaveLength(1));
+    const select = root(element).querySelector<HTMLSelectElement>('[part~="topic-1"]') as HTMLSelectElement;
+    select.value = topicB;
+    select.dispatchEvent(new Event('change'));
+    await settle(element);
+    expect(root(element).querySelector('[part~="submit"]')?.getAttribute('aria-disabled')).toBe('false');
+    await submit(element);
+    expect(posts(api).filter((call) => call.path === '/v1/tickets')).toEqual([{ method: 'POST', path: '/v1/tickets', body: { body: 'Adjunto la factura', topicId: topicB, systemContext } }]);
+  });
+
+  it('keeps saying the field maximum and keeps the picker open at the maximum of files (the new ticket form does not count kept files)', async () => {
+    stubXhr();
+    stubApi({ 'GET /v1/me/form': respond.json(formOf([fileField({ maxFiles: 3 })])), 'POST /v1/me/attachments': [upload(fileA, 'a.pdf'), upload(fileB, 'b.pdf')] });
+    const element = await product();
+    await choose(element, 'cf-invoice-files', pdf('a.pdf'), pdf('b.pdf'));
+    expect(text(field(element)?.querySelector('[part~="attachments-hint"]'))).toBe('Hasta 3 archivos');
+    expect(field(element)?.querySelector('[part~="attach"]')?.getAttribute('aria-disabled')).toBe('false');
+  });
 });
