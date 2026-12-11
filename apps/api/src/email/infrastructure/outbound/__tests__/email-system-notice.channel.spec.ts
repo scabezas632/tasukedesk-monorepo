@@ -17,6 +17,8 @@ import { InMemorySentReplyLedger } from '../email-reply.channel.js';
 import { EmailSystemNoticeChannel } from '../email-system-notice.channel.js';
 
 const NOTICE = '0199aaaa-0000-7000-8000-0000000000f1';
+/** The origin the organization's panel is served from. */
+const PANEL = 'https://desk.acme.example.com';
 
 describe('EmailSystemNoticeChannel (ADR-0050 §5, ADR-0035 §4: an automatic notice leaves by the mailbox of the product)', () => {
   let clock: FakeClock;
@@ -52,7 +54,7 @@ describe('EmailSystemNoticeChannel (ADR-0050 §5, ADR-0035 §4: an automatic not
       },
       findSent: () => Promise.resolve(Ok(foundSent === undefined ? None : Some(foundSent))),
     });
-    channel = new EmailSystemNoticeChannel({ mailboxes, mailbox: transport, ledger, contexts: contexts(), clock, logger: new FakeAppLogger(), tenantId: () => TEST_TENANT_ID });
+    channel = new EmailSystemNoticeChannel({ mailboxes, mailbox: transport, ledger, contexts: contexts(), clock, logger: new FakeAppLogger(), tenantId: () => TEST_TENANT_ID, panelOrigin: () => Promise.resolve(PANEL) });
   });
 
   const acknowledgement = (overrides: Partial<OutboundSystemNotice> = {}): OutboundSystemNotice => ({
@@ -96,7 +98,7 @@ describe('EmailSystemNoticeChannel (ADR-0050 §5, ADR-0035 §4: an automatic not
   it('answers to the mailbox\'s own address when the mailbox has its subaddress off (P12)', async () => {
     mailboxes = new InMemorySupportMailboxRepository();
     await register(false);
-    channel = new EmailSystemNoticeChannel({ mailboxes, mailbox: stubMailbox({ send: (_, message) => { sent.push({ raw: new TextDecoder().decode((message as { raw: Uint8Array }).raw), threadId: null }); return sendAnswer(); } }), ledger, contexts: contexts(), clock, logger: new FakeAppLogger(), tenantId: () => TEST_TENANT_ID });
+    channel = new EmailSystemNoticeChannel({ mailboxes, mailbox: stubMailbox({ send: (_, message) => { sent.push({ raw: new TextDecoder().decode((message as { raw: Uint8Array }).raw), threadId: null }); return sendAnswer(); } }), ledger, contexts: contexts(), clock, logger: new FakeAppLogger(), tenantId: () => TEST_TENANT_ID, panelOrigin: () => Promise.resolve(PANEL) });
     await channel.deliver(acknowledgement());
     expect((await PostalMime.parse(sent[0]?.raw ?? '')).replyTo).toEqual([expect.objectContaining({ address: 'soporte@acme.example.com' })]);
   });
@@ -123,12 +125,31 @@ describe('EmailSystemNoticeChannel (ADR-0050 §5, ADR-0035 §4: an automatic not
 
   it('waits when the product has no connected mailbox, and says what the provider answered otherwise', async () => {
     mailboxes = new InMemorySupportMailboxRepository();
-    channel = new EmailSystemNoticeChannel({ mailboxes, mailbox: stubMailbox({}), ledger, contexts: contexts(), clock, logger: new FakeAppLogger(), tenantId: () => TEST_TENANT_ID });
+    channel = new EmailSystemNoticeChannel({ mailboxes, mailbox: stubMailbox({}), ledger, contexts: contexts(), clock, logger: new FakeAppLogger(), tenantId: () => TEST_TENANT_ID, panelOrigin: () => Promise.resolve(PANEL) });
     expect((await channel.deliver(acknowledgement())).kind).toBe('UNAVAILABLE');
 
     await register(true);
-    const rejecting = (failure: Parameters<typeof Err>[0]) => new EmailSystemNoticeChannel({ mailboxes, mailbox: stubMailbox({ send: () => Promise.resolve(Err(failure) as never) }), ledger, contexts: contexts(), clock, logger: new FakeAppLogger(), tenantId: () => TEST_TENANT_ID });
+    const rejecting = (failure: Parameters<typeof Err>[0]) => new EmailSystemNoticeChannel({ mailboxes, mailbox: stubMailbox({ send: () => Promise.resolve(Err(failure) as never) }), ledger, contexts: contexts(), clock, logger: new FakeAppLogger(), tenantId: () => TEST_TENANT_ID, panelOrigin: () => Promise.resolve(PANEL) });
     expect(await rejecting({ kind: 'REJECTED', reason: 'RECIPIENT_REJECTED' }).deliver(acknowledgement())).toEqual({ kind: 'PERMANENT_FAILURE', reason: 'RECIPIENT_REJECTED' });
     expect(await rejecting({ kind: 'UNAVAILABLE' }).deliver(acknowledgement())).toEqual({ kind: 'TRANSIENT_FAILURE' });
+  });
+
+  // ADR-0108 §8: an administrator who pastes into a notice's template the address of a link copied from the panel brings its redirect page along.
+  describe('an address of the panel\'s redirect page', () => {
+    const TARGET = 'https://calendar.example.com/appointments/AcZ-1';
+    const viaPanel = `${PANEL}/redirect?url=${encodeURIComponent(TARGET)}`;
+
+    it('leads the customer to the address it leads to', async () => {
+      await channel.deliver(acknowledgement({ text: `Agenda tu reunión: ${viaPanel}` }));
+      const parsed = await PostalMime.parse(sent[0]?.raw ?? '');
+      expect(parsed.text).toBe(`Agenda tu reunión: ${TARGET}`);
+    });
+
+    it('leaves the notice as written when the organization has no known panel', async () => {
+      channel = new EmailSystemNoticeChannel({ mailboxes, mailbox: stubMailbox({ send: (_, message) => { sent.push({ raw: new TextDecoder().decode((message as { raw: Uint8Array }).raw), threadId: null }); return sendAnswer(); } }), ledger, contexts: contexts(), clock, logger: new FakeAppLogger(), tenantId: () => TEST_TENANT_ID, panelOrigin: () => Promise.resolve(undefined) });
+      await channel.deliver(acknowledgement({ text: `Agenda tu reunión: ${viaPanel}` }));
+      const parsed = await PostalMime.parse(sent[0]?.raw ?? '');
+      expect(parsed.text).toBe(`Agenda tu reunión: ${viaPanel}`);
+    });
   });
 });

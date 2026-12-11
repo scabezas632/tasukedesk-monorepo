@@ -6,11 +6,13 @@ import {
   isAllowedHref,
   mapAttachmentReferences,
   parseMessageMarkdown,
+  textWithoutPanelRedirects,
   type MarkdownDocument,
   type MarkdownRejection,
   toEmailHtml,
   toMessageMarkdown,
   toPlainText,
+  withoutPanelRedirects,
   writeRejectionOf,
 } from '../message-markdown.js';
 
@@ -508,6 +510,67 @@ describe('a stored link and the rule of where a link may go (ADR-0087 §2)', () 
   it.each(['https://', 'https://?a', 'https://#a', 'https://:80', 'mailto:'])('refuses a link to %j, as it did before the predicate was shared', (href) => {
     expect(rejectionOf(`[x](${href})`)).toBe('LINK_SCHEME_NOT_ALLOWED');
     expect(isAllowedHref(href)).toBe(false);
+  });
+});
+
+describe('a link of the panel\'s redirect page in what reaches the customer (ADR-0108 §8)', () => {
+  const PANEL = 'https://desk.example.com';
+  const TARGET = 'https://calendar.example.com/appointments/AcZ-1?x=1&y=2';
+  const viaPanel = (address: string, origin = PANEL): string => `${origin}/redirect?url=${encodeURIComponent(address)}`;
+  const unwrapped = (source: string, panel = PANEL): string => toMessageMarkdown(withoutPanelRedirects(parsed(source), panel));
+  /** The markdown the writer makes of a source (it escapes the `&` of a text, for one). */
+  const written = (source: string): string => toMessageMarkdown(parsed(source));
+
+  it('points a link copied from the panel at the address the redirect page leads to', () => {
+    expect(unwrapped(`Agenda [Eduardo Vallejos](${viaPanel(TARGET)})`)).toBe(`Agenda [Eduardo Vallejos](${TARGET})`);
+  });
+
+  it('also rewrites the address when it is the words of the link, as the editor links a pasted address', () => {
+    const href = viaPanel(TARGET);
+    expect(unwrapped(`[${href}](${href})`)).toBe(written(`[${TARGET}](${TARGET})`));
+  });
+
+  it('rewrites the address written as words, inside formatting, in lists and in quotes', () => {
+    const href = viaPanel(TARGET);
+    expect(unwrapped(`Ver **${href}**\n\n- ${href}\n\n> ${href}`)).toBe(written(`Ver **${TARGET}**\n\n- ${TARGET}\n\n> ${TARGET}`));
+  });
+
+  it('keeps the words of a link whose address is not one a message may link (http), without the link', () => {
+    expect(unwrapped(`Ver [la página](${viaPanel('http://plain.example.com/a')}) hoy`)).toBe('Ver la página hoy');
+  });
+
+  it('reads the panel origin in any case and with a trailing slash', () => {
+    expect(unwrapped(`[a](https://DESK.example.com/redirect?url=${encodeURIComponent(TARGET)})`, 'https://desk.example.com/')).toBe(`[a](${TARGET})`);
+  });
+
+  it('unwraps a redirect of a redirect down to the address it finally leads to', () => {
+    expect(unwrapped(`[a](${viaPanel(viaPanel(TARGET))})`)).toBe(`[a](${TARGET})`);
+  });
+
+  it.each([
+    ['the redirect page of another site', `https://other.example.com/redirect?url=${encodeURIComponent(TARGET)}`],
+    ['another page of the panel', 'https://desk.example.com/inbox/123?product=9'],
+    ['a redirect with another parameter', `${viaPanel(TARGET)}&utm=1`],
+    ['a redirect with two addresses', `${viaPanel(TARGET)}&url=${encodeURIComponent(TARGET)}`],
+    ['a redirect with a fragment', `${viaPanel(TARGET)}#top`],
+    ['a redirect whose address is not a web address', viaPanel('mailto:ana@example.com')],
+  ])('leaves %s as it is', (_, href) => {
+    expect(unwrapped(`[a](${href})`)).toBe(`[a](${href})`);
+  });
+
+  it('leaves code as it is: it is literal', () => {
+    const href = viaPanel(TARGET);
+    expect(unwrapped(`\`${href}\``)).toBe(`\`${href}\``);
+  });
+
+  it('rewrites the addresses of a plain text and leaves the rest of it as it is', () => {
+    expect(textWithoutPanelRedirects(`Agenda: ${viaPanel(TARGET)}.\nOtra: https://example.com/redirect?url=x`, PANEL)).toBe(`Agenda: ${TARGET}.\nOtra: https://example.com/redirect?url=x`);
+  });
+
+  it('changes nothing for a panel origin that is not an address', () => {
+    const source = `[a](${viaPanel(TARGET)})`;
+    expect(unwrapped(source, 'no es una dirección')).toBe(source);
+    expect(textWithoutPanelRedirects(viaPanel(TARGET), '')).toBe(viaPanel(TARGET));
   });
 });
 

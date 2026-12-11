@@ -18,8 +18,10 @@ export {
   isAllowedHref,
   mapAttachmentReferences,
   parseMessageMarkdown,
+  textWithoutPanelRedirects,
   toMessageMarkdown,
   toPlainText,
+  withoutPanelRedirects,
 } from './message-markdown.js';
 export type {
   MarkdownBlock,

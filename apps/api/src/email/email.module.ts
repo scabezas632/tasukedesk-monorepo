@@ -34,6 +34,7 @@ import { GoogleOAuthClient } from './infrastructure/gmail/google-oauth.client.js
 import { gmailConfig } from './infrastructure/gmail.config.js';
 import { INSTALLATION_GMAIL_CLIENT, InstallationGmailClient } from './infrastructure/gmail/installation-gmail-client.js';
 import { installationGmailClientModelOf, MongoInstallationGmailClientStore } from './infrastructure/persistence/installation-gmail-client.store.js';
+import { PanelOrigins } from '../shared/infrastructure/tenancy/panel-origins.js';
 import { tenancyConfig, TenancyMode } from '../shared/infrastructure/tenancy/tenancy.config.js';
 import { mailboxAddressModelOf, MongoMailboxAddressDirectory } from './infrastructure/persistence/mongo-mailbox-address.directory.js';
 import { InfrastructureIntakeFaults } from './infrastructure/intake-faults.js';
@@ -95,6 +96,9 @@ import { PostalMimeDeliveryReportParser } from './infrastructure/mime/postal-mim
 import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { SupportMailboxSchema } from './infrastructure/persistence/support-mailbox.schema.js';
 import type { SupportMailboxDoc } from './infrastructure/persistence/support-mailbox.schema.js';
+import type { TenantRepository } from '../tenancy/domain/tenant.repository.js';
+import { TenancyModule } from '../tenancy/tenancy.module.js';
+import { TENANT_REPOSITORY } from '../tenancy/tenancy.tokens.js';
 
 /**
  * Registers the poller of the mailboxes in the scheduler before the runner starts (ADR-0006), and plugs the e-mail channel into ticketing's customer channel
@@ -144,7 +148,7 @@ class EmailEventRegistration implements OnModuleInit {
  * port. The installation's OAuth client and Google's endpoints come from `GMAIL_*` (`gmail.config.ts`).
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SecretSealingModule, SchedulingModule, IdentityModule, ProductsModule, ProductErasureModule, TicketingModule, ConfigModule.forFeature(gmailConfig), ConfigModule.forFeature(tenancyConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SecretSealingModule, SchedulingModule, IdentityModule, ProductsModule, ProductErasureModule, TicketingModule, TenancyModule, ConfigModule.forFeature(gmailConfig), ConfigModule.forFeature(tenancyConfig)],
   controllers: [MailboxesController],
   providers: [
     // ADR-0115 §3: a deleted product takes its support mailboxes with it.
@@ -271,21 +275,33 @@ class EmailEventRegistration implements OnModuleInit {
     // The way out (ADR-0048 §8-9): the customer channel of e-mail tickets.
     {
       provide: EmailReplyChannel,
-      useFactory: (mailboxes: SupportMailboxRepository, mailbox: Mailbox, settings: ReplySettingsDirectory, models: TenantModels, tenants: TenantContext, contexts: DomainContextFactory, clock: Clock) =>
-        new EmailReplyChannel({
-          mailboxes, mailbox, settings, contexts, clock, logger: new NestAppLogger(EmailReplyChannel.name), tenantId: () => tenants.current(),
+      useFactory: (
+        mailboxes: SupportMailboxRepository, mailbox: Mailbox, settings: ReplySettingsDirectory, models: TenantModels, tenants: TenantContext, contexts: DomainContextFactory, clock: Clock,
+        gmail: ConfigType<typeof gmailConfig>, tenancy: ConfigType<typeof tenancyConfig>, tenantRepository: TenantRepository,
+      ) => {
+        // ADR-0108 §8: the panel of the organization of the delivery, whose redirect page a reply's links lose on their way to the customer.
+        const panels = new PanelOrigins({ tenancy, panelUrl: gmail.panelUrl, tenants: tenantRepository });
+        return new EmailReplyChannel({
+          mailboxes, mailbox, settings, contexts, clock, logger: new NestAppLogger(EmailReplyChannel.name), tenantId: () => tenants.current(), panelOrigin: () => panels.originOf(tenants.current()),
           ledger: new MongoSentReplyLedger(new TenantScopedCollection(models.model<SentReplyDoc>('SentReply', SentReplySchema), tenants)),
-        }),
-      inject: [SUPPORT_MAILBOX_REPOSITORY, MAILBOX, TICKET_REPLY_SETTINGS_DIRECTORY, TENANT_MODELS, TENANT_CONTEXT, DOMAIN_CONTEXT_FACTORY, CLOCK],
+        });
+      },
+      inject: [SUPPORT_MAILBOX_REPOSITORY, MAILBOX, TICKET_REPLY_SETTINGS_DIRECTORY, TENANT_MODELS, TENANT_CONTEXT, DOMAIN_CONTEXT_FACTORY, CLOCK, gmailConfig.KEY, tenancyConfig.KEY, TENANT_REPOSITORY],
     },
     {
       provide: EmailSystemNoticeChannel,
-      useFactory: (mailboxes: SupportMailboxRepository, mailbox: Mailbox, models: TenantModels, tenants: TenantContext, contexts: DomainContextFactory, clock: Clock) =>
-        new EmailSystemNoticeChannel({
-          mailboxes, mailbox, contexts, clock, logger: new NestAppLogger(EmailSystemNoticeChannel.name), tenantId: () => tenants.current(),
+      useFactory: (
+        mailboxes: SupportMailboxRepository, mailbox: Mailbox, models: TenantModels, tenants: TenantContext, contexts: DomainContextFactory, clock: Clock,
+        gmail: ConfigType<typeof gmailConfig>, tenancy: ConfigType<typeof tenancyConfig>, tenantRepository: TenantRepository,
+      ) => {
+        // ADR-0108 §8: the panel of the organization of the run, whose redirect page a notice's addresses lose on their way to the customer.
+        const panels = new PanelOrigins({ tenancy, panelUrl: gmail.panelUrl, tenants: tenantRepository });
+        return new EmailSystemNoticeChannel({
+          mailboxes, mailbox, contexts, clock, logger: new NestAppLogger(EmailSystemNoticeChannel.name), tenantId: () => tenants.current(), panelOrigin: () => panels.originOf(tenants.current()),
           ledger: new MongoSentReplyLedger(new TenantScopedCollection(models.model<SentReplyDoc>('SentReply', SentReplySchema), tenants)),
-        }),
-      inject: [SUPPORT_MAILBOX_REPOSITORY, MAILBOX, TENANT_MODELS, TENANT_CONTEXT, DOMAIN_CONTEXT_FACTORY, CLOCK],
+        });
+      },
+      inject: [SUPPORT_MAILBOX_REPOSITORY, MAILBOX, TENANT_MODELS, TENANT_CONTEXT, DOMAIN_CONTEXT_FACTORY, CLOCK, gmailConfig.KEY, tenancyConfig.KEY, TENANT_REPOSITORY],
     },
     EmailTaskRegistration,
     {

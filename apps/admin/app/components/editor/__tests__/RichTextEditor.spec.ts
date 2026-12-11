@@ -2,7 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import type { Editor } from '@tiptap/core';
 import { Slice } from '@tiptap/pm/model';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import RichTextEditor from '../RichTextEditor.vue';
 import { contentOfMarkdown } from '../../../utils/rich-text';
 import type { RichTextState, UploadedFile } from '../../../utils/rich-text';
@@ -411,6 +411,22 @@ describe('the visual editor (ADR-0087 §4)', () => {
     (wrapper.vm as unknown as { removeAttachment: (id: string) => void }).removeAttachment(IMAGE);
     await flushPromises();
     expect(lastState(wrapper).markdown).toBe('a');
+    wrapper.unmount();
+  });
+
+  // ADR-0108 §8: what an agent copies from a message shown in the panel carries the panel's redirect page, which the customer cannot open.
+  it('says a link copied from the panel with the address its redirect page leads to', async () => {
+    // The panel is served over https; happy-dom starts on http://localhost, whose links the editor refuses.
+    const page = (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM;
+    const before = window.location.href;
+    page.setURL('https://desk.example.com/inbox');
+    onTestFinished(() => page.setURL(before));
+    const wrapper = make();
+    const target = 'https://calendar.example.com/appointments/AcZ-1';
+    const redirect = `https://desk.example.com/redirect?url=${encodeURIComponent(target)}`;
+    editorOf(wrapper).commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Agenda', marks: [{ type: 'link', attrs: { href: redirect } }] }] }] }, { emitUpdate: true });
+    await flushPromises();
+    expect(lastState(wrapper).markdown).toBe(`[Agenda](${target})`);
     wrapper.unmount();
   });
 

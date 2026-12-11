@@ -31,6 +31,11 @@ export interface GmailConfig {
   readonly redirectUri?: string | undefined;
   /** `GMAIL_POLL_INTERVAL_SECONDS`: how often each connected mailbox is read (ADR-0048 §2, 15 by default). */
   readonly pollIntervalSeconds: number;
+  /**
+   * ADR-0108 §8: the panel whose redirect page a reply's links lose before they reach the customer, in single mode `PUBLIC_URL` (ADR-0052). `undefined` in hosted mode,
+   * where each organization's panel is its own subdomain of `PANEL_BASE_URL` (F82), and when the installation has no public address.
+   */
+  readonly panelUrl?: string | undefined;
   /** Google's endpoints. `GMAIL_API_URL` and `GMAIL_OAUTH_{AUTHORIZATION,TOKEN,REVOKE}_URL` replace them for tests only (a fake of Google). */
   readonly endpoints: GmailEndpoints;
 }
@@ -82,9 +87,11 @@ export function parseGmailEnv(env: NodeJS.ProcessEnv): GmailConfig {
   const pollIntervalSeconds = rawInterval === '' ? 15 : /^\d+$/.test(rawInterval) ? Number(rawInterval) : Number.NaN;
   if (!Number.isSafeInteger(pollIntervalSeconds) || pollIntervalSeconds < 5 || pollIntervalSeconds > 3600) throw new InvalidEnvironmentError(['GMAIL_POLL_INTERVAL_SECONDS']);
   const oauth = oauthOf(env);
-  const derived = oauth?.redirectUri ?? (parsePublicUrlEnv(env) === undefined ? undefined : publicUrlDerived(env, 'GMAIL_OAUTH_REDIRECT_URI', mailboxCallbackOf));
+  const publicUrl = parsePublicUrlEnv(env);
+  const derived = oauth?.redirectUri ?? (publicUrl === undefined ? undefined : publicUrlDerived(env, 'GMAIL_OAUTH_REDIRECT_URI', mailboxCallbackOf));
   return {
     oauth,
+    panelUrl: read(env, 'TENANCY_MODE').toLowerCase() === 'hosted' ? undefined : publicUrl,
     redirectUri: derived === undefined ? undefined : urlOf({ GMAIL_OAUTH_REDIRECT_URI: derived }, 'GMAIL_OAUTH_REDIRECT_URI'),
     pollIntervalSeconds,
     endpoints: {

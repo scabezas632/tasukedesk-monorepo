@@ -524,15 +524,8 @@ export interface MarkdownMapper {
   readonly codeBlock?: (value: string) => string;
 }
 
-/** The same document with its inline leaves, its links and the text of its code blocks rewritten, in reading order. */
-export const mapMarkdownDocument = (document: MarkdownDocument, mapper: MarkdownMapper): MarkdownDocument => {
-  const inline = mapper.inline ?? ((node: MarkdownInline): MarkdownInline => node);
-  const inlines = (nodes: readonly MarkdownInline[]): MarkdownInline[] =>
-    nodes.map((node): MarkdownInline => {
-      if (node.type === 'link') return inline({ ...node, children: inlines(node.children) });
-      if ('children' in node) return { type: node.type, children: inlines(node.children) };
-      return inline(node);
-    });
+/** The same document with each run of inlines (of a paragraph, a heading or a list item) rewritten by `inlines`, and the text of its code blocks by `codeBlock`. */
+const rewriteMarkdownDocument = (document: MarkdownDocument, inlines: (nodes: readonly MarkdownInline[]) => MarkdownInline[], codeBlock?: (value: string) => string): MarkdownDocument => {
   const list = (value: MarkdownList): MarkdownList => ({
     ...value,
     items: value.items.map((item) => ({ children: inlines(item.children), list: item.list === null ? null : list(item.list) })),
@@ -548,10 +541,95 @@ export const mapMarkdownDocument = (document: MarkdownDocument, mapper: Markdown
         case 'quote':
           return { type: 'quote', children: blocks(block.children) };
         case 'codeBlock':
-          return mapper.codeBlock === undefined ? block : { ...block, value: mapper.codeBlock(block.value) };
+          return codeBlock === undefined ? block : { ...block, value: codeBlock(block.value) };
       }
     });
   return { blocks: blocks(document.blocks) };
+};
+
+/** The same document with its inline leaves, its links and the text of its code blocks rewritten, in reading order. */
+export const mapMarkdownDocument = (document: MarkdownDocument, mapper: MarkdownMapper): MarkdownDocument => {
+  const inline = mapper.inline ?? ((node: MarkdownInline): MarkdownInline => node);
+  const inlines = (nodes: readonly MarkdownInline[]): MarkdownInline[] =>
+    nodes.map((node): MarkdownInline => {
+      if (node.type === 'link') return inline({ ...node, children: inlines(node.children) });
+      if ('children' in node) return { type: node.type, children: inlines(node.children) };
+      return inline(node);
+    });
+  return rewriteMarkdownDocument(document, inlines, mapper.codeBlock);
+};
+
+/** The panel's page every link of a ticket to another site goes through (ADR-0108 §1), `/redirect?url=<address>`. */
+const PANEL_REDIRECT_PATH = '/redirect';
+/** A web address in a text, up to a space, a control, a quote or an angle bracket: the candidates for a redirect of the panel. */
+const WEB_ADDRESS_IN_TEXT = /https?:\/\/[^\s<>"\p{Cc}]+/giu;
+const SPACE_OR_CONTROL = /[\s\p{Cc}]/u;
+
+/** The origin of an http or https address with a host, as a browser writes it (lower case, no trailing slash); `undefined` for anything else. */
+const webOriginOf = (address: string): string | undefined => {
+  try {
+    const url = new URL(address);
+    return (url.protocol === 'http:' || url.protocol === 'https:') && url.host !== '' ? url.origin : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * ADR-0108 §8: the address that `address` leads to when it is the panel's redirect page (`<panel origin>/redirect?url=<address>`, nothing more), unwrapped down to the
+ * last one; `undefined` when it is not one. Only a web address (http or https, no space) counts as what it leads to, as the redirect page itself reads it.
+ */
+const panelRedirectTargetOf = (address: string, panelOrigin: string): string | undefined => {
+  let target: string | undefined;
+  let current = address;
+  for (;;) {
+    let url: URL;
+    try {
+      url = new URL(current);
+    } catch {
+      return target;
+    }
+    const keys = [...url.searchParams.keys()];
+    const next = url.searchParams.get('url') ?? '';
+    const isRedirect = url.origin === panelOrigin && url.pathname === PANEL_REDIRECT_PATH && url.hash === '' && keys.length === 1 && keys[0] === 'url';
+    if (!isRedirect || webOriginOf(next) === undefined || SPACE_OR_CONTROL.test(next)) return target;
+    target = next;
+    current = next;
+  }
+};
+
+const textWithoutRedirectsOf = (text: string, panelOrigin: string): string =>
+  text.replace(WEB_ADDRESS_IN_TEXT, (address) => panelRedirectTargetOf(address, panelOrigin) ?? address);
+
+/**
+ * ADR-0108 §8: the text with every address of the panel's redirect page (`panelOrigin`) replaced by the address it leads to; the rest stays as it is. For what reaches
+ * the customer as plain text: the redirect page needs an agent's session, so the customer cannot open it.
+ */
+export const textWithoutPanelRedirects = (text: string, panelOrigin: string): string => {
+  const origin = webOriginOf(panelOrigin);
+  return origin === undefined ? text : textWithoutRedirectsOf(text, origin);
+};
+
+/**
+ * ADR-0108 §8: the document without the panel's redirect page (`panelOrigin`), which an agent brings along when they copy a message shown in the panel: a link to it
+ * points at the address it leads to, and the address written as words becomes that address too. A link whose address may not be linked (ADR-0087 §2: `http`) keeps
+ * its words without the link. Code stays as it is: it is literal.
+ */
+export const withoutPanelRedirects = (document: MarkdownDocument, panelOrigin: string): MarkdownDocument => {
+  const origin = webOriginOf(panelOrigin);
+  if (origin === undefined) return document;
+  const inlines = (nodes: readonly MarkdownInline[]): MarkdownInline[] =>
+    nodes.flatMap((node): MarkdownInline[] => {
+      if (node.type === 'text') return [{ type: 'text', value: textWithoutRedirectsOf(node.value, origin) }];
+      if (node.type === 'link') {
+        const children = inlines(node.children);
+        const href = panelRedirectTargetOf(node.href, origin) ?? node.href;
+        return isAllowedHref(href) ? [{ type: 'link', href, children }] : children;
+      }
+      if ('children' in node) return [{ type: node.type, children: inlines(node.children) }];
+      return [node];
+    });
+  return rewriteMarkdownDocument(document, inlines);
 };
 
 /** Reads what `mapMarkdownDocument` would rewrite, in the same order, and changes nothing. */

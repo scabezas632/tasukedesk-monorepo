@@ -75,6 +75,21 @@ describe('the editor document written in the subset (ADR-0087 §2, §4)', () => 
     expect(markdown).toBe('sitio y [correo](mailto:help@example.com)');
   });
 
+  it('writes a link copied from a message of the panel with the address its redirect page leads to (ADR-0108 §8)', () => {
+    const target = 'https://calendar.example.com/appointments/AcZ-1';
+    const redirect = `https://desk.example.com/redirect?url=${encodeURIComponent(target)}`;
+    const { markdown, document } = editorMarkdown(doc(paragraph(text('Agenda', [{ type: 'link', attrs: { href: redirect } }]), text(` o ${redirect}`))), 'https://desk.example.com');
+    expect(markdown).toBe(`[Agenda](${target}) o ${target}`);
+    const reread = parseMessageMarkdown(markdown);
+    expect(reread.ok && reread.document).toEqual(document);
+  });
+
+  it('keeps the redirect page of another site as the agent wrote it', () => {
+    const other = `https://other.example.com/redirect?url=${encodeURIComponent('https://a.example.com/')}`;
+    const { markdown } = editorMarkdown(doc(paragraph(text('Agenda', [{ type: 'link', attrs: { href: other } }]))), 'https://desk.example.com');
+    expect(markdown).toBe(`[Agenda](${other})`);
+  });
+
   it('escapes what the agent typed, so markdown typed as text stays text', () => {
     const { markdown } = editorMarkdown(doc(paragraph(text('# no es título y **no es negrita**'))));
     expect(readBack(markdown)).toBe('# no es título y **no es negrita**');

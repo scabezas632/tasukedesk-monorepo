@@ -171,7 +171,7 @@ const editorProps = () => ({
 function refresh(): void {
   const current = editor.value;
   if (current === undefined) return;
-  const { markdown, document } = editorMarkdown(current.getJSON());
+  const { markdown, document } = editorMarkdown(current.getJSON(), window.location.origin);
   state.value = { markdown, length: markdown.length, over: markdown.length > props.max, blank: document.blocks.length === 0 };
   emit('change', state.value);
 }
