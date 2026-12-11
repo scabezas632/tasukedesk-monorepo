@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue';
 import type { CustomFieldCatalog, OrganizationCustomFieldCatalog } from '@tasuke/sdk';
-import { FIELD_RULES, fieldSentenceKeys } from '../../utils/custom-fields';
+import { FIELD_RULES, fieldSentenceOf } from '../../utils/custom-fields';
 import type { FieldRule } from '../../utils/custom-fields';
 import { adoptableFields } from '../../utils/organization-fields';
 import UiSelect from '../ui/UiSelect.vue';
@@ -88,7 +88,7 @@ function submit(): void {
             data-part="choice-name"
           >{{ choice.field.label }}</span>
           <code class="adopt__key">{{ choice.field.key }}</code>
-          <span class="adopt__sentence">{{ fieldSentenceKeys(choice.field).map((key) => t(key)).join(' ') }}</span>
+          <span class="adopt__sentence">{{ fieldSentenceOf(choice.field, t).join(' ') }}</span>
           <span
             v-if="choice.keyTaken"
             class="adopt__taken"

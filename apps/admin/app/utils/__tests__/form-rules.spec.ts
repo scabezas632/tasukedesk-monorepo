@@ -49,6 +49,17 @@ describe('the conditions between fields (ADR-0118 §5)', () => {
     expect(controllerCandidates(catalog, undefined).map((field) => field.id)).toEqual(['f2', 'f4']);
   });
 
+  it('never offers a FILE field as a controller, but it may have a condition (ADR-0143 §1)', () => {
+    const files = aField({ id: 'u', key: 'shots', type: 'FILE', maxFiles: 2, defaultRule: 'HIDDEN', condition: { fieldId: 'f2', values: ['app'], raiseTo: 'REQUIRED' } });
+    expect(controllerCandidates(aCatalog([platform, files]), undefined).map((field) => field.id)).toEqual(['f2']);
+    expect(rulesFor(aCatalog([platform, files]), topics, null, { platform: 'app' }).get('u')?.rule).toBe('REQUIRED');
+  });
+
+  it('counts a required FILE field as filled in the preview, which sends nothing', () => {
+    const files = aField({ id: 'u', key: 'shots', type: 'FILE', maxFiles: 2, defaultRule: 'REQUIRED' });
+    expect(previewOf(aCatalog([files]), topics, null, {}).missing).toEqual([]);
+  });
+
   it('offers a suggested list too, never one of site options or a context field (F3)', () => {
     const suggested = aField({ id: 's', key: 'module', type: 'SELECT', fill: 'SUGGESTED', options: [{ value: 'a', label: 'A' }] });
     const host = aField({ id: 'h', key: 'projectId', type: 'SELECT', source: 'HOST' });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CustomField, TicketListItem } from '@tasuke/sdk';
+import { DEFAULT_FILTERS } from '../../../utils/ticket-query';
 import { clauseChipText, columnFields, columnText, filterableFields, keptForCatalog, withFieldClauses } from '../../../utils/inbox-custom-fields';
 
 const field = (id: string, key: string, type: CustomField['type'], override: Partial<CustomField> = {}): CustomField =>
@@ -15,6 +16,12 @@ describe('the custom fields of the inbox (ADR-0118 §10, Q9)', () => {
   it('offers the active SELECT, CHECKBOX, MULTI_SELECT, NUMBER and DATE fields as filters, and every active field as a column', () => {
     expect(filterableFields([PLATFORM, URGENT, SEATS, NOTES, OLD]).map((f) => f.key)).toEqual(['platform', 'urgent', 'seats']);
     expect(columnFields([PLATFORM, URGENT, SEATS, NOTES, OLD]).map((f) => f.key)).toEqual(['platform', 'urgent', 'seats', 'notes']);
+  });
+
+  it('never offers a FILE field as a filter (ADR-0143 §11), nor keeps a clause on one', () => {
+    const files = field('f6', 'shots', 'FILE');
+    expect(filterableFields([PLATFORM, files]).map((f) => f.key)).toEqual(['platform']);
+    expect(keptForCatalog({ ...DEFAULT_FILTERS, customFields: [{ fieldId: 'f6', op: 'is', value: 'x' }, { fieldId: 'f1', op: 'is', value: 'web' }] }, [PLATFORM, files]).customFields?.map((c) => c.fieldId)).toEqual(['f1']);
   });
 
   it('replaces the clauses of one field, keeping the others in order', () => {

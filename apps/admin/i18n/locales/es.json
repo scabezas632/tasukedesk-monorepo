@@ -3790,6 +3790,10 @@
         "MULTI_SELECT": {
           "name": "Selección múltiple",
           "sentence": "El cliente marca una o varias de las opciones fijas que se definen aquí."
+        },
+        "FILE": {
+          "name": "Archivo",
+          "sentence": "El cliente adjunta uno o varios archivos; aquí se define cuántos y de qué tipos."
         }
       },
       "rules": {
@@ -3806,6 +3810,53 @@
           "sentence": "Aparece; el cliente no puede enviar sin completarlo."
         }
       },
+      "file": {
+        "count": "Cuántos archivos",
+        "countHint": "Entre 1 y 10 archivos en este campo.",
+        "accepts": "Qué tipos acepta",
+        "acceptsHint": "Si no marcas ninguno, acepta cualquier tipo permitido.",
+        "or": "o",
+        "categories": {
+          "IMAGE": "Imágenes",
+          "PDF": "PDF",
+          "DOCUMENT": "Documentos",
+          "SPREADSHEET": "Hojas de cálculo",
+          "PRESENTATION": "Presentaciones",
+          "VIDEO": "Videos",
+          "OTHER": "Otros"
+        },
+        "singular": {
+          "IMAGE": "imagen",
+          "PDF": "PDF",
+          "DOCUMENT": "documento",
+          "SPREADSHEET": "hoja de cálculo",
+          "PRESENTATION": "presentación",
+          "VIDEO": "video",
+          "OTHER": "otro tipo de archivo"
+        },
+        "plural": {
+          "IMAGE": "imágenes",
+          "PDF": "PDF",
+          "DOCUMENT": "documentos",
+          "SPREADSHEET": "hojas de cálculo",
+          "PRESENTATION": "presentaciones",
+          "VIDEO": "videos",
+          "OTHER": "archivos de otro tipo"
+        },
+        "sentence": {
+          "one": "El cliente adjunta un archivo: {types}.",
+          "oneAny": "El cliente adjunta un archivo de cualquier tipo permitido.",
+          "many": "El cliente adjunta hasta {count} {types}.",
+          "manyAny": "El cliente adjunta hasta {count} archivos de cualquier tipo permitido."
+        },
+        "quotaWarning": "Los campos de archivo de este tema suman más de {quota} archivos: el cliente no podrá completarlos todos al máximo.",
+        "preview": {
+          "pick": "Elegir archivos",
+          "upToOne": "Hasta 1 archivo",
+          "upToMany": "Hasta {count} archivos",
+          "sample": "Vista de muestra: no se sube ningún archivo."
+        }
+      },
       "problems": {
         "EMPTY": "Completa este dato.",
         "TOO_LONG": "Es demasiado largo.",
@@ -3815,7 +3866,8 @@
         "OPTION_VALUE_FORMAT": "Usa letras sin tilde, números, guion o guion bajo (hasta 60).",
         "OPTION_VALUE_DUPLICATE": "Otra opción ya tiene este valor.",
         "INVALID": "Revisa este dato.",
-        "CONDITION_VALUES_EMPTY": "Elige al menos un valor."
+        "CONDITION_VALUES_EMPTY": "Elige al menos un valor.",
+        "INVALID_COUNT": "Indica un número de archivos entre 1 y 10."
       },
       "ruleOf": "Regla de «{field}» en «{topic}»",
       "ruleSource": {

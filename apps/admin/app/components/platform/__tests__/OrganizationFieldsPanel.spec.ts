@@ -82,6 +82,33 @@ describe('the «Campos de la organización» page (ADR-0120 §1, §2, §7, §12)
     wrapper.unmount();
   });
 
+  // ADR-0143 §2: a field of files of the organization says its count and kinds, and is created and changed with them (the PUT resets what it omits).
+  it('adds and changes a field of files with its count and categories, and says what the customer attaches', async () => {
+    const shots = anOrgField({ id: 'o9', key: 'shots', label: 'Capturas', type: 'FILE', maxFiles: 3, accepts: ['IMAGE', 'PDF'] });
+    const { wrapper, submit } = make({ fields: [shots] });
+    expect(row(wrapper, 'shots').get('[data-part="field-sentence"]').text()).toBe('El cliente adjunta hasta 3 imágenes o PDF.');
+    await act(wrapper, 'shots', 'edit');
+    const edit = dialogOf(wrapper, 'Capturas');
+    expect((edit.get('[data-part="field-max-files"] input').element as HTMLInputElement).value).toBe('3');
+    await edit.get('[data-part="field-max-files"] input').setValue('5');
+    await edit.get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).toHaveBeenCalledWith({ kind: 'organizationField.change', fieldId: 'o9', field: { label: 'Capturas', help: null, options: [], maxFiles: 5, accepts: ['IMAGE', 'PDF'] } });
+    wrapper.unmount();
+    const created = make();
+    await created.wrapper.get('[data-part="new-field"]').trigger('click');
+    const dialog = dialogOf(created.wrapper, es.config.formFields.addTitle);
+    await dialog.get('[data-part="field-label"] input').setValue('Planos');
+    await dialog.get('[data-part="field-type"] select').setValue('FILE');
+    await dialog.get('[data-part="field-max-files"] input').setValue('2');
+    await dialog.findAll('[data-part="field-accepts"] input[type="checkbox"]')[1]!.setValue(true);
+    expect(dialog.find('[data-part="field-default-rule"]').exists()).toBe(false);
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(created.submit).toHaveBeenCalledWith({ kind: 'organizationField.add', field: { key: 'planos', type: 'FILE', fill: 'MANUAL', source: 'STATIC', label: 'Planos', help: null, options: [], maxFiles: 2, accepts: ['PDF'] } });
+    created.wrapper.unmount();
+  });
+
   it('says in the archive dialog which products the field leaves', async () => {
     const { wrapper } = make({ fields: [anOrgField({ adoptedBy: [{ productId: 'p1', name: 'Obras' }] }), anOrgField({ id: 'o2', key: 'companyId', label: 'Empresa', adoptedBy: [] })] });
     await act(wrapper, 'plan', 'archive');

@@ -1,5 +1,5 @@
 import type { AddOrganizationCustomFieldRequest, ChangeCustomFieldRequest, ChangeOrganizationCustomFieldRequest, CustomField, CustomFieldCatalog, OrganizationCustomField, OrganizationCustomFieldCatalog } from '@tasuke/sdk';
-import { changeRequestOf, draftOptions } from './custom-fields';
+import { changeRequestOf, draftOptions, fileConfigOf } from './custom-fields';
 import type { FieldDraft } from './custom-fields';
 import type { ProductChoice } from './platform-admin';
 
@@ -20,7 +20,7 @@ export function organizationFieldLimit(catalog: OrganizationCustomFieldCatalog):
 /** §3: the shared part a draft sends: the name, the help and the fixed options, trimmed. */
 export function organizationChangeRequestOf(draft: FieldDraft): ChangeOrganizationCustomFieldRequest {
   const help = draft.help.trim();
-  return { label: draft.label.trim(), help: help === '' ? null : help, options: draftOptions(draft) };
+  return { label: draft.label.trim(), help: help === '' ? null : help, options: draftOptions(draft), ...fileConfigOf(draft) };
 }
 
 /** §1: a new field of the organization: its kind (`trust` only for a CONTEXT field), then its shared part; never a rule, a condition or who sees it. */
@@ -65,8 +65,9 @@ export function adoptableFields(organization: OrganizationCustomFieldCatalog, ca
 }
 
 /** §3: the change of a field the product uses from the organization: the product's part from the draft, the shared part exactly as the organization has it. */
-export const sharedChangeRequestOf = (field: Pick<CustomField, 'label' | 'help' | 'options'>, draft: FieldDraft): ChangeCustomFieldRequest => ({
+export const sharedChangeRequestOf = (field: Pick<CustomField, 'label' | 'help' | 'options' | 'type' | 'maxFiles' | 'accepts'>, draft: FieldDraft): ChangeCustomFieldRequest => ({
   ...changeRequestOf(draft),
+  ...(field.type === 'FILE' ? { maxFiles: field.maxFiles ?? 1, accepts: field.accepts ?? [] } : {}),
   label: field.label,
   help: field.help,
   options: field.options.map((option) => ({ value: option.value, label: option.label })),

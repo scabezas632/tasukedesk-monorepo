@@ -33,12 +33,12 @@ export interface QuickReplyCustomFieldHelp {
 }
 
 /**
- * ADR-0118 §13: the custom fields of the product a quick reply may name, in catalog order: every active one but a CONTEXT one the page reports, which a note never shows.
+ * ADR-0118 §13: the custom fields of the product a quick reply may name, in catalog order: every active one but a CONTEXT one the page reports and a FILE one (ADR-0143 §11), which a note never shows.
  * A reply to the customer fills only the ones the customer sees (golden rule 1); the others are left empty there.
  */
 export const quickReplyCustomFieldHelp = (fields: readonly CustomField[]): QuickReplyCustomFieldHelp[] =>
   fields
-    .filter((field) => !field.archived && (field.fill !== 'CONTEXT' || field.trust === 'TOKEN'))
+    .filter((field) => !field.archived && field.type !== 'FILE' && (field.fill !== 'CONTEXT' || field.trust === 'TOKEN'))
     .map((field) => ({ token: `{{${automationCustomFieldPlaceholderOf(field.key)}}}`, label: field.label, customer: field.fill !== 'CONTEXT' && field.visibleToCustomer }));
 
 /** ADR-0087 A3: characters of the stored markdown, the API's limit. */

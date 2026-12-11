@@ -34,6 +34,30 @@ describe('the preview of the widget form', () => {
   });
 });
 
+// ADR-0143 §12: a field of files is a mock of a file selector: its label, the required mark and how many files, and nothing is uploaded.
+describe('the preview of a field of files', () => {
+  const shots = (maxFiles: number, defaultRule: 'OPTIONAL' | 'REQUIRED' = 'OPTIONAL') => aField({ id: 'u1', key: 'shots', label: 'Capturas', type: 'FILE', maxFiles, defaultRule });
+  const preview = (field: ReturnType<typeof shots>) => mount(FormPreview, { props: { catalog: aCatalog([field]), topics: [], topicId: null, topicName: 'Sin tema' }, attachTo: document.body });
+
+  it('shows a file selector with its label, the required mark and the count, without an input that uploads', () => {
+    const wrapper = preview(shots(3, 'REQUIRED'));
+    const field = wrapper.get('[data-key="shots"]');
+    expect(field.get('[data-part="preview-file"]').text()).toContain('Capturas (obligatorio)');
+    expect(field.get('[data-part="preview-file"]').text()).toContain('Hasta 3 archivos');
+    expect(field.get('[data-part="preview-file"]').text()).toContain(es.config.formFields.file.preview.pick);
+    expect(field.find('input[type="file"]').exists()).toBe(false);
+    expect(field.find('input[type="text"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="preview-ready"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('says one file in the singular', () => {
+    const wrapper = preview(shots(1));
+    expect(wrapper.get('[data-part="preview-file"] .preview__hint').text()).toContain('Hasta 1 archivo ·');
+    wrapper.unmount();
+  });
+});
+
 // ADR-0118 §7, §9: a list of site options shows test options, one chosen as a page would, and says they come from the site.
 describe('the preview of a list of site options', () => {
   it('offers sample options with the first one chosen, marked as coming from the site', async () => {

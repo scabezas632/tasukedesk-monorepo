@@ -44,6 +44,47 @@ describe('the fields of the «Formulario» page (ADR-0118 §2, §9)', () => {
     wrapper.unmount();
   });
 
+  // ADR-0143 §2, §12: a field of files says its count and kinds, adds one without a fill, and warns when a topic's files go over what a ticket may hold.
+  describe('fields of files', () => {
+    const shots = aField({ id: 'u1', key: 'shots', label: 'Capturas', type: 'FILE', maxFiles: 3, accepts: ['IMAGE', 'PDF'] });
+    const plans = aField({ id: 'u2', key: 'plans', label: 'Planos', type: 'FILE', maxFiles: 8 });
+    const topic = (id: string): Topic => ({ id, name: id, productId: 'p', parentTopicId: null, depth: 1, archived: false });
+
+    it('says what the customer attaches, with no internal value', () => {
+      const { wrapper } = make([shots, plans]);
+      expect(row(wrapper, 'shots').get('[data-part="field-sentence"]').text()).toBe('El cliente adjunta hasta 3 imágenes o PDF.');
+      expect(row(wrapper, 'plans').get('[data-part="field-sentence"]').text()).toBe('El cliente adjunta hasta 8 archivos de cualquier tipo permitido.');
+      expect(wrapper.get('[data-part="rules-help"]').text()).toContain(copy.types.FILE.sentence);
+      expect(wrapper.text()).not.toMatch(/\bFILE\b|maxFiles|SPREADSHEET/);
+      wrapper.unmount();
+    });
+
+    it('warns when the visible files of the topic add up to more than the quota of a ticket, and not otherwise', async () => {
+      const wrapper = mount(FormPanel, { props: { productId: 'p', catalog: aCatalog([shots, plans], [{ topicId: 't2', fieldId: 'u2', rule: 'HIDDEN' }]), topics: [topic('t1'), topic('t2')], submit: vi.fn(() => Promise.resolve(ok)) }, attachTo: document.body });
+      expect(wrapper.get('[data-part="file-quota-warning"]').text()).toBe(copy.file.quotaWarning.replace('{quota}', '10'));
+      await wrapper.get('[data-topic="t2"]').trigger('click');
+      expect(wrapper.find('[data-part="file-quota-warning"]').exists()).toBe(false);
+      wrapper.unmount();
+      const small = make([shots]);
+      expect(small.wrapper.find('[data-part="file-quota-warning"]').exists()).toBe(false);
+      small.wrapper.unmount();
+    });
+
+    it('adds a field of files with its count and categories', async () => {
+      const { wrapper, submit } = make([project]);
+      await wrapper.get('[data-part="new-field"]').trigger('click');
+      const dialog = dialogOf(wrapper, copy.addTitle);
+      await dialog.get('[data-part="field-label"] input').setValue('Capturas');
+      await dialog.get('[data-part="field-type"] select').setValue('FILE');
+      await dialog.get('[data-part="field-max-files"] input').setValue('4');
+      await dialog.findAll('[data-part="field-accepts"] input[type="checkbox"]')[0]!.setValue(true);
+      await dialog.get('form').trigger('submit');
+      await flushPromises();
+      expect(submit).toHaveBeenCalledWith({ kind: 'customField.add', productId: 'p', field: expect.objectContaining({ key: 'capturas', type: 'FILE', fill: 'MANUAL', source: 'STATIC', maxFiles: 4, accepts: ['IMAGE'] }) });
+      wrapper.unmount();
+    });
+  });
+
   it('lists the active fields in form order with their key and what the customer does, and the archived ones apart', () => {
     const { wrapper } = make();
     expect(wrapper.findAll('tbody [data-part="field-name"]').map((n) => n.text())).toEqual(['Obra', 'Plataforma']);

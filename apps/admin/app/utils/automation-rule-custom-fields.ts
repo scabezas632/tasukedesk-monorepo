@@ -50,7 +50,8 @@ export function emptyCustomFieldCondition(field: CustomField): CustomFieldCondit
 export const customFieldConditionInvalid = (condition: CustomFieldCondition): boolean =>
   condition.value === '' || (typeof condition.value === 'number' && !Number.isFinite(condition.value));
 
-const placeholdersOf = (fields: readonly CustomField[]): string[] => fields.map((field) => `{{${automationCustomFieldPlaceholderOf(field.key)}}}`);
+/** ADR-0143 §11: a FILE field holds attachment ids, so it is never a placeholder (its value would leak into a note or a notice). */
+const placeholdersOf = (fields: readonly CustomField[]): string[] => fields.filter((field) => field.type !== 'FILE').map((field) => `{{${automationCustomFieldPlaceholderOf(field.key)}}}`);
 
 /** The custom field placeholders a note of a rule may hold: every active field but a CONTEXT one the page reports. */
 export const noteFieldPlaceholders = (fields: readonly CustomField[]): string[] => placeholdersOf(fields.filter((field) => !field.archived && decides(field)));

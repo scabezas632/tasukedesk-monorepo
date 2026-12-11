@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue';
 import type { CustomField } from '@tasuke/sdk';
-import { FIELD_RULES, FIELD_TRUSTS, FIELD_TYPES, MAX_FIELD_OPTIONS, fieldDraftOf, draftProblems, emptyDraft, fillChoices, hasStaticOptions, keyFromLabel, optionValueFromLabel, sourceChoices, withKind } from '../../utils/custom-fields';
+import { FIELD_RULES, FIELD_TRUSTS, FIELD_TYPES, FILE_CATEGORIES, MAX_FIELD_FILES, MAX_FIELD_OPTIONS, fieldDraftOf, fileSentence, draftProblems, emptyDraft, fillChoices, hasStaticOptions, keyFromLabel, optionValueFromLabel, sourceChoices, withKind } from '../../utils/custom-fields';
 import type { DraftProblems, FieldDefinition, FieldDraft } from '../../utils/custom-fields';
+import type { FileCategory } from '@tasuke/sdk';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
@@ -46,6 +47,7 @@ const fillHintId = useId();
 const sourceHintId = useId();
 const trustHintId = useId();
 const ruleHintId = useId();
+const acceptsHintId = useId();
 
 const isNew = computed(() => props.field === undefined);
 const draft = ref<FieldDraft>(emptyDraft());
@@ -53,6 +55,8 @@ const problems = ref<DraftProblems>({});
 /** Until the administrator types a key (or an option value), it follows the name; afterwards it is theirs. */
 const keyTouched = ref(false);
 const valueTouched = ref<boolean[]>([]);
+/** The count of a FILE field as typed: a number is read from it on every change, so a half-typed one is a problem on submit, never a silent value. */
+const maxFilesText = ref('1');
 
 watch(
   () => props.open,
@@ -60,6 +64,7 @@ watch(
     if (!open) return;
     draft.value = props.field === undefined ? emptyDraft() : fieldDraftOf(props.field);
     problems.value = {};
+    maxFilesText.value = String(draft.value.maxFiles);
     keyTouched.value = props.field !== undefined;
     valueTouched.value = draft.value.options.map(() => true);
   },
@@ -124,6 +129,16 @@ const kindText = computed(() => {
   if (draft.value.trust !== null) parts.push(t(`config.formFields.trusts.${draft.value.trust}.name`));
   return parts.join(' · ');
 });
+const isFile = computed(() => draft.value.type === 'FILE');
+const setMaxFiles = (text: string): void => {
+  maxFilesText.value = text;
+  draft.value.maxFiles = text.trim() === '' ? Number.NaN : Number(text);
+};
+const fileCategoryOptions = computed(() => FILE_CATEGORIES.map((category) => ({ value: category, label: t(`config.formFields.file.categories.${category}`) })));
+/** One category ticked or unticked, kept in the order of the list. */
+const toggleCategory = (category: FileCategory, on: boolean): void => {
+  draft.value.accepts = FILE_CATEGORIES.filter((candidate) => (candidate === category ? on : draft.value.accepts.includes(candidate)));
+};
 const setRule = (rule: string): void => {
   draft.value.defaultRule = FIELD_RULES.find((known) => known === rule) ?? 'OPTIONAL';
 };
@@ -172,6 +187,12 @@ function submit(): void {
       </p>
       <p v-if="draft.help !== ''">
         {{ draft.help }}
+      </p>
+      <p
+        v-if="isFile"
+        data-part="shared-file"
+      >
+        {{ fileSentence(draft, t) }}
       </p>
       <p v-if="draft.options.length > 0">
         {{ t('config.formFields.organization.options', { options: draft.options.map((option) => option.label).join(', ') }) }}
@@ -233,7 +254,7 @@ function submit(): void {
       </p>
     </div>
     <div
-      v-if="isNew"
+      v-if="isNew && fillOptions.length > 1"
       class="dialog__choice"
     >
       <UiSelect
@@ -298,6 +319,42 @@ function submit(): void {
       :error="problemOf('help')"
       @update:model-value="(help) => (draft.help = help)"
     />
+    <UiInput
+      v-if="isFile && !shared"
+      :model-value="maxFilesText"
+      :label="t('config.formFields.file.count')"
+      :hint="t('config.formFields.file.countHint')"
+      type="number"
+      :control-attrs="{ min: '1', max: String(MAX_FIELD_FILES), step: '1' }"
+      required
+      data-part="field-max-files"
+      :error="problemOf('maxFiles')"
+      @update:model-value="setMaxFiles"
+    />
+    <fieldset
+      v-if="isFile && !shared"
+      class="options"
+      data-part="field-accepts"
+      :aria-describedby="acceptsHintId"
+    >
+      <legend class="options__legend">
+        {{ t('config.formFields.file.accepts') }}
+      </legend>
+      <UiCheckbox
+        v-for="category in fileCategoryOptions"
+        :key="category.value"
+        :model-value="draft.accepts.includes(category.value)"
+        :label="category.label"
+        @update:model-value="(on) => toggleCategory(category.value, on)"
+      />
+      <p
+        :id="acceptsHintId"
+        class="dialog__sentence"
+        data-part="accepts-hint"
+      >
+        {{ t('config.formFields.file.acceptsHint') }}
+      </p>
+    </fieldset>
     <fieldset
       v-if="hasStaticOptions(draft) && !shared"
       class="options"

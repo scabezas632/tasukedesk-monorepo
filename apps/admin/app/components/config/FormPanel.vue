@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import type { CustomField, CustomFieldCatalog, CustomFieldRule, OrganizationCustomFieldCatalog, Topic } from '@tasuke/sdk';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
-import { addRequestOf, archivedFields, changeRequestOf, contextFields, fieldLimit, fieldSentenceKeys, formFields, moveField } from '../../utils/custom-fields';
+import { addRequestOf, archivedFields, changeRequestOf, contextFields, fieldFileQuota, fieldLimit, fieldSentenceOf, formFields, moveField } from '../../utils/custom-fields';
 import type { FieldDraft, FieldRule } from '../../utils/custom-fields';
 import { adoptableFields, isAdopted, promotionBlocker, sharedChangeRequestOf } from '../../utils/organization-fields';
 import { controllerCandidates, dependentsOf, rulesFor, subtopicWarnings } from '../../utils/form-rules';
@@ -61,6 +61,8 @@ const warnings = computed(() => subtopicWarnings(props.catalog, props.topics));
 const active = computed(() => formFields(props.catalog));
 const archived = computed(() => archivedFields(props.catalog));
 const limit = computed(() => fieldLimit(props.catalog));
+/** ADR-0143 §2: the files the visible FILE fields of the topic in view add up to, against the quota of a ticket. */
+const fileQuota = computed(() => fieldFileQuota(active.value.filter((field) => rules.value.get(field.id)?.rule !== 'HIDDEN')));
 const labelOf = (fieldId: string): string => props.catalog.fields.find((field) => field.id === fieldId)?.label ?? '—';
 
 /** A field's condition in a sentence: «Sube a Obligatorio si «Plataforma» es App móvil». */
@@ -240,6 +242,13 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
     >
       {{ t('config.formFields.subtopicWarning', { field: warning.field.label, topic: warning.topic.name }) }}
     </UiNotice>
+    <UiNotice
+      v-if="fileQuota.exceeded"
+      tone="warning"
+      data-part="file-quota-warning"
+    >
+      {{ t('config.formFields.file.quotaWarning', { quota: fileQuota.quota }) }}
+    </UiNotice>
     <FormRulesHelp />
 
     <UiState
@@ -291,11 +300,11 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
             <OrganizationFieldBadge v-if="isAdopted(field)" />
             <code class="field__key">{{ field.key }}</code>
             <span
-              v-for="sentence in fieldSentenceKeys(field)"
+              v-for="sentence in fieldSentenceOf(field, t)"
               :key="sentence"
               class="field__sentence"
               data-part="field-sentence"
-            >{{ t(sentence) }}</span>
+            >{{ sentence }}</span>
             <span
               v-if="conditionText(field)"
               class="field__sentence"

@@ -30,6 +30,12 @@ describe('the custom fields of the organization (ADR-0120 §1, §3)', () => {
     expect(organizationChangeRequestOf({ ...emptyDraft(), label: 'Plan', help: '', visibleToCustomer: false })).toEqual({ label: 'Plan', help: null, options: [] });
   });
 
+  it('sends the count and the categories of a FILE field of the organization, and never for another type (ADR-0143 §2)', () => {
+    const draft = { ...emptyDraft(), label: 'Capturas', key: 'shots', type: 'FILE' as const, maxFiles: 3, accepts: ['IMAGE' as const] };
+    expect(organizationAddRequestOf(draft)).toEqual({ key: 'shots', type: 'FILE', fill: 'MANUAL', source: 'STATIC', label: 'Capturas', help: null, options: [], maxFiles: 3, accepts: ['IMAGE'] });
+    expect(organizationChangeRequestOf(draft)).toEqual({ label: 'Capturas', help: null, options: [], maxFiles: 3, accepts: ['IMAGE'] });
+  });
+
   it('counts the active fields against the limit of the organization', () => {
     expect(organizationFieldLimit(catalogOf([anOrgField(), anOrgField({ id: 'o2', archived: true })], 2))).toEqual({ active: 1, max: 2, reached: false });
     expect(organizationFieldLimit(catalogOf([anOrgField(), anOrgField({ id: 'o2' })], 2)).reached).toBe(true);
@@ -60,6 +66,13 @@ describe('the custom fields of the organization (ADR-0120 §1, §3)', () => {
     const field = aField({ id: 'o1', key: 'plan', label: 'Plan', help: null, type: 'SELECT', options: [{ value: 'pro', label: 'Pro' }], scope: 'ORGANIZATION' });
     const draft = { ...fieldDraftOf(field), label: 'Changed', help: 'Changed', defaultRule: 'REQUIRED' as const };
     expect(sharedChangeRequestOf(field, draft)).toEqual({ label: 'Plan', help: null, options: [{ value: 'pro', label: 'Pro' }], defaultRule: 'REQUIRED', visibleToCustomer: true, sharedWithIntegrations: false, condition: null });
+  });
+
+  it('sends the count and categories of an adopted FILE field as the organization has them, never the draft\'s (a PUT without them would reset them)', () => {
+    const field = aField({ id: 'o1', key: 'shots', label: 'Capturas', type: 'FILE', maxFiles: 5, accepts: ['PDF'], scope: 'ORGANIZATION' });
+    const draft = { ...fieldDraftOf(field), maxFiles: 1, accepts: [] };
+    expect(sharedChangeRequestOf(field, draft)).toMatchObject({ label: 'Capturas', maxFiles: 5, accepts: ['PDF'], options: [] });
+    expect(sharedChangeRequestOf(aField({ id: 'o2', scope: 'ORGANIZATION' }), fieldDraftOf(aField()))).not.toHaveProperty('maxFiles');
   });
 });
 
