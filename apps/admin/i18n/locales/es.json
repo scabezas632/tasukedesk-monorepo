@@ -788,6 +788,7 @@
       },
       "derived": "Generado del correo · solo agentes",
       "expired": "Adjunto expirado",
+      "inField": "Campo: {field}",
       "expiredOn": "Se borró el {date} según la política de retención",
       "copying": "Copiando…",
       "play": "Reproducir video",
@@ -1149,7 +1150,9 @@
         "change": "{field}: {from} → {to}",
         "empty": "vacío",
         "yes": "Sí",
-        "no": "No"
+        "no": "No",
+        "fileAdded": "{actor} agregó {files} a {field}",
+        "fileRemoved": "{actor} quitó {files} de {field}"
       }
     },
     "imported": {
@@ -1430,7 +1433,32 @@
       "hostLineValue": "Valor de la opción {number}",
       "hostRemove": "Quitar la opción {number}",
       "hostRemoveShort": "Quitar",
-      "hostAdd": "Agregar opción"
+      "hostAdd": "Agregar opción",
+      "filesOne": "1 archivo",
+      "filesMany": "{count} archivos",
+      "file": {
+        "list": "Archivos de {field}",
+        "limit": "Hasta {files}.",
+        "unnamed": "Archivo sin nombre",
+        "remove": "Quitar",
+        "removeNamed": "Quitar {name}",
+        "pick": "Elegir de la conversación",
+        "pickTitle": "Elegir archivos para {field}",
+        "pickHint": "Archivos que el cliente envió en mensajes públicos de este ticket. Puedes elegir hasta {files}.",
+        "pickNone": "El cliente no envió archivos que se puedan elegir para este campo.",
+        "pickConfirm": "Elegir",
+        "reasons": {
+          "TYPE": "Algún archivo no es válido para este campo o está repetido.",
+          "EMPTY": "Elige al menos un archivo, o quita los que hay.",
+          "TOO_LONG": "Son más archivos de los que admite el campo."
+        },
+        "refusals": {
+          "ATTACHMENT_NOT_FOUND": "Algún archivo ya no existe.",
+          "ATTACHMENT_NOT_AVAILABLE": "Algún archivo no se puede poner en este campo: no es un archivo que el cliente envió en un mensaje público, ya está en otro campo, venció o está bloqueado.",
+          "TOO_MANY_ATTACHMENTS": "Los campos de este ticket ya tienen el máximo de archivos.",
+          "ATTACHMENT_TOO_LARGE": "Los archivos de los campos de este ticket pasarían del tamaño máximo."
+        }
+      }
     }
   },
   "common": {

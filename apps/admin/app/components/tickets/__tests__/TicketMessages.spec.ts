@@ -417,6 +417,17 @@ describe('the delivery of a reply (ADR-0008, ADR-0048 §9)', () => {
     expect(wrapper.text()).toContain('Sin analizar');
   });
 
+  // ADR-0143 §4: a file of the first message that is in a FILE field shows that field's label beside it.
+  it('tags a file that is in a FILE field with the field label, and leaves the others as they are', () => {
+    const files = [
+      { id: 'f1', filename: 'factura.pdf', contentType: 'application/pdf', size: 2048, scanStatus: 'CLEAN' as const, expiredAt: null, customFieldId: 'fld1' },
+      { id: 'f2', filename: 'nota.pdf', contentType: 'application/pdf', size: 10, scanStatus: 'CLEAN' as const, expiredAt: null },
+    ];
+    const [first, ...rest] = ticket().messages;
+    const wrapper = make({ messages: [{ ...first, attachments: files }, ...rest], customFieldLabel: (id: string) => (id === 'fld1' ? 'Factura' : undefined) });
+    expect(wrapper.findAll('[data-part="attachment-field"]').map((tag) => tag.text())).toEqual(['Factura']);
+  });
+
   // ADR-0072 §8: an expired file keeps its place in the conversation as «Adjunto expirado», with its type and size and nothing to open.
   it('shows an expired file as «Adjunto expirado», with its type, its size and when it was deleted, and no name, link or preview', () => {
     const expired = { id: 'f9', filename: null, contentType: 'image/png', size: 2048, scanStatus: 'CLEAN' as const, expiredAt: '2027-01-11T12:00:00.000Z' };

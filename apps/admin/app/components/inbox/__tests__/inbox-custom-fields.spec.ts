@@ -47,6 +47,19 @@ describe('the custom fields of the inbox (ADR-0118 §10, Q9)', () => {
     expect(columnText({} as TicketListItem, NOTES, words)).toBe('');
   });
 
+  // ADR-0143 §11: a FILE field may be a column (never a filter); its cell is how many files it holds, never their ids.
+  it('writes the cell of a FILE column as a count of files, empty when the ticket has none', () => {
+    const PLANS = field('f6', 'plans', 'FILE', { maxFiles: 3 });
+    const count = { yes: 'Sí', no: 'No', files: (n: number) => (n === 1 ? '1 archivo' : `${n} archivos`) };
+    const item = (value: string[]) => ({ customFields: [{ fieldId: 'f6', key: 'plans', fill: 'MANUAL', value }] }) as unknown as TicketListItem;
+    expect(columnText(item(['a1']), PLANS, count)).toBe('1 archivo');
+    expect(columnText(item(['a1', 'a2']), PLANS, count)).toBe('2 archivos');
+    expect(columnText(item([]), PLANS, count)).toBe('');
+    expect(columnText({} as TicketListItem, PLANS, count)).toBe('');
+    expect(filterableFields([PLANS])).toEqual([]);
+    expect(columnFields([PLANS])).toEqual([PLANS]);
+  });
+
   it('keeps only the clauses and columns of fields the catalog has, so another product never inherits them', () => {
     const filters = { sort: 'triage' as const, customFields: [{ fieldId: 'f1', op: 'is' as const, value: 'web' }, { fieldId: 'zz', op: 'is' as const, value: 'x' }, { fieldId: 'f4', op: 'is' as const, value: 'x' }], columns: ['f3', 'zz'] };
     expect(keptForCatalog(filters, [PLATFORM, SEATS, NOTES])).toEqual({ sort: 'triage', customFields: [{ fieldId: 'f1', op: 'is', value: 'web' }], columns: ['f3'] });

@@ -140,3 +140,30 @@ describe('MULTI_SELECT values on a ticket', () => {
     expect(changedValues([sitesRow!], { sites: [{ value: 'prj_1', label: 'A' }, { value: 'prj_1', label: 'B' }] }).problems).toEqual({ sites: 'TYPE' });
   });
 });
+
+describe('a FILE field on a ticket (ADR-0143 §4, §8)', () => {
+  const plans = aField({ id: 'f6', key: 'plans', label: 'Planos', type: 'FILE', maxFiles: 2, defaultRule: 'REQUIRED' });
+  const withFiles = aCatalog([plans]);
+  const filled: TicketCustomFieldValue = { fieldId: 'f6', key: 'plans', fill: 'MANUAL', value: ['x1', 'x2'], files: [] };
+
+  it('says its value as a count of files, never the ids', () => {
+    const [row] = ticketFieldsView([filled], withFiles, topics, null).applicable;
+    expect(valueText(row!, { yes: 'Sí', no: 'No', files: (count) => `${count} archivos` })).toBe('2 archivos');
+    expect(valueText(row!, { yes: 'Sí', no: 'No' })).toBe('');
+  });
+
+  it('flags a required FILE field without files as missing, an emptied list included', () => {
+    expect(ticketFieldsView([], withFiles, topics, null).missing.map((row) => row.key)).toEqual(['plans']);
+    expect(ticketFieldsView([{ ...filled, value: [] }], withFiles, topics, null).missing.map((row) => row.key)).toEqual(['plans']);
+    expect(ticketFieldsView([filled], withFiles, topics, null).missing).toEqual([]);
+  });
+
+  it('edits the full list of ids: sends the list without the one taken out, and null for an emptied field', () => {
+    const [row] = ticketFieldsView([filled], withFiles, topics, null).applicable;
+    expect(inputOf(row!)).toEqual(['x1', 'x2']);
+    expect(changedValues([row!], { plans: ['x2'] }).values).toEqual({ plans: ['x2'] });
+    expect(changedValues([row!], { plans: [] }).values).toEqual({ plans: null });
+    expect(changedValues([row!], { plans: ['x1', 'x2'] }).values).toEqual({});
+    expect(changedValues([row!], { plans: ['x1', 'x2', 'x3'] }).problems).toEqual({ plans: 'TOO_LONG' });
+  });
+});

@@ -22,6 +22,8 @@ export const withFieldClauses = (clauses: readonly CustomFieldClause[], fieldId:
 export interface FieldWords {
   readonly yes: string;
   readonly no: string;
+  /** ADR-0143 §11: a FILE column shows how many files, never their ids («1 archivo», «N archivos»). */
+  readonly files?: (count: number) => string;
   /** The words of a lower and an upper bound («desde 10», «hasta 2026-12-31»). */
   readonly from: (value: string) => string;
   readonly to: (value: string) => string;
@@ -40,7 +42,7 @@ export const clauseChipText = (clause: CustomFieldClause, field: CustomField | u
   field === undefined ? clauseValueText(clause, field, words) : `${field.label}: ${clauseValueText(clause, field, words)}`;
 
 /** The text of a column cell: the row's value of the field as the ticket's «Campos» reads it; empty when the ticket has none. */
-export function columnText(item: TicketListItem, field: CustomField, words: Pick<FieldWords, 'yes' | 'no'>): string {
+export function columnText(item: TicketListItem, field: CustomField, words: Pick<FieldWords, 'yes' | 'no' | 'files'>): string {
   const value = item.customFields?.find((candidate) => candidate.fieldId === field.id);
   return value === undefined ? '' : valueText({ fieldId: field.id, key: field.key, label: field.label, field, value, required: false, archived: field.archived }, words);
 }

@@ -27,6 +27,8 @@ const props = defineProps<{
   automationRuleName?: (ruleId: string) => string | undefined;
   /** ADR-0118 §3: the labels of the custom fields, from the catalog the ticket detail reads. */
   customFieldLabel?: (fieldId: string) => string | undefined;
+  /** ADR-0143 §4: how the files of a FILE field are named in its facts, from the agent view. */
+  fileNamesOf?: (fieldId: string) => ((attachmentId: string) => string | undefined) | undefined;
 }>();
 defineSlots<{ default(props: { facts: readonly TicketActivityEntry[]; ticketNumber: (id: string) => string | undefined }): unknown }>();
 const { t, te } = useI18n();
@@ -156,6 +158,7 @@ const loadMore = (): void => {
             :automation-rule-name="props.automationRuleName"
             :ticket-number="ticketNumber"
             :custom-field-label="props.customFieldLabel"
+            :file-names-of="props.fileNamesOf"
           />
         </li>
       </ol>

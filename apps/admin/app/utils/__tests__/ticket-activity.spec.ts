@@ -94,6 +94,31 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     expect(text(describeFact(fact, { ...context, customFieldLabel: () => 'Módulos' }).detail)).toBe('Módulos: Planos → Costos, Planos');
   });
 
+  // ADR-0143 §4: the files of a FILE field are told by their names, from the agent view; never an id.
+  describe('a change of a FILE field (ADR-0143 §4)', () => {
+    const names: Record<string, string> = { a1: 'factura.pdf', a2: 'plano.pdf', a3: 'foto.png' };
+    const files: ActivityContext = { ...context, customFieldLabel: (id) => ({ f1: 'Factura', f2: 'Planos afectados' })[id], fileNamesOf: (fieldId) => (fieldId === 'f1' || fieldId === 'f2' ? (id) => names[id] : undefined) };
+    const change = (fieldId: string, key: string, from: string[] | null, to: string[] | null) => entry({ type: 'CUSTOM_FIELDS_CHANGED', changes: [{ fieldId, key, from: from === null ? null : { value: from }, to: to === null ? null : { value: to } }] }, { type: 'CONTACT', id: 'ct2' });
+
+    it('says the files added and removed with their names, by the actor', () => {
+      expect(text(describeFact(change('f1', 'invoice', null, ['a1']), files).detail)).toBe('El cliente agregó factura.pdf a Factura');
+      expect(text(describeFact(change('f2', 'plans', ['a2', 'a3'], ['a3']), files).detail)).toBe('El cliente quitó plano.pdf de Planos afectados');
+      expect(text(describeFact(change('f2', 'plans', ['a2'], ['a3']), files).detail)).toBe('El cliente agregó foto.png a Planos afectados; El cliente quitó plano.pdf de Planos afectados');
+    });
+
+    it('falls back to how many files when a name is unknown or expired, and never shows an id', () => {
+      const unknown = describeFact(change('f2', 'plans', ['zz1'], ['zz1', 'zz2', 'a1']), files);
+      expect(text(unknown.detail)).toBe('El cliente agregó 2 archivos a Planos afectados');
+      expect(text(describeFact(change('f1', 'invoice', ['a1'], null), { ...files, fileNamesOf: () => () => undefined }).detail)).toBe('El cliente quitó 1 archivo de Factura');
+      expect(text(describeFact(change('f1', 'invoice', null, ['zz9']), files).detail)).not.toContain('zz9');
+    });
+
+    it('keeps telling the other fields by their values, and a list that only changed order as a count', () => {
+      const mixed = entry({ type: 'CUSTOM_FIELDS_CHANGED', changes: [{ fieldId: 'f3', key: 'platform', from: { value: 'web', label: 'Web' }, to: { value: 'app', label: 'App móvil' } }, { fieldId: 'f2', key: 'plans', from: { value: ['a2', 'a3'] }, to: { value: ['a3', 'a2'] } }] });
+      expect(text(describeFact(mixed, { ...files, customFieldLabel: (id) => ({ f2: 'Planos afectados', f3: 'Plataforma' })[id] }).detail)).toBe('Plataforma: Web → App móvil; Planos afectados: 2 archivos → 2 archivos');
+    });
+  });
+
   it('tells a satisfaction rating by the label of its scale: a thumbs-down is «Mal», never «0» (ADR-0086 §5)', () => {
     const rated = (scale: string, rating: number) =>
       text(describeFact(entry({ type: 'SATISFACTION_RATED', surveyId: 's1', resolutionCycle: 1, rating, scale, reasonTexts: [], comment: null }), context).detail);

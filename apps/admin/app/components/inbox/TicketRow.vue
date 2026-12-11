@@ -22,6 +22,7 @@ import ListItemTags from '../tags/ListItemTags.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import { SOURCE_ICONS } from '../../utils/ticket-source';
 import type { CustomField } from '@tasuke/sdk';
+import { fileCountText } from '../../utils/file-custom-field';
 import { columnText } from '../../utils/inbox-custom-fields';
 
 /**
@@ -83,7 +84,7 @@ const deadlineTitle = computed(() => {
 });
 const categoryText = computed(() => t(`tickets.category.${props.item.statusCategory}`));
 const fieldCells = computed(() => {
-  const words = { yes: t('tickets.customFields.yes'), no: t('tickets.customFields.no') };
+  const words = { yes: t('tickets.customFields.yes'), no: t('tickets.customFields.no'), files: (count: number) => fileCountText(count, t) };
   return props.fieldColumns.map((field) => ({ id: field.id, text: columnText(props.item, field, words) }));
 });
 /** Where the ticket came from, compact: an icon closing the client line, after the contact (which gives way first), named for assistive technology and in its tooltip. */

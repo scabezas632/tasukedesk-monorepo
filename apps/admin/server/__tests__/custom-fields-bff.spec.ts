@@ -215,6 +215,23 @@ describe('the custom field values of a ticket (ADR-0118 §10)', () => {
     expect(api.calls).toHaveLength(0);
   });
 
+  // ADR-0143 §8: a FILE field takes the full list of attachment ids; the refusals about files reach the panel with their codes.
+  it('forwards a FILE value as the full list of attachment ids, null clearing it, and the refusals about files', async () => {
+    const ids = ['5a1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a10', '6b2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a11'];
+    api.stub('PUT', path, { status: 200, body: { customFields: [] } });
+    expect((await mutate(jar, 'PUT', `/api/tickets/${TICKET}/custom-fields`, { values: { plans: ids, invoice: null } })).status).toBe(200);
+    expect(callTo('PUT', path)?.body).toEqual({ values: { plans: ids, invoice: null } });
+    for (const [status, code] of [[404, 'ATTACHMENT_NOT_FOUND'], [409, 'ATTACHMENT_NOT_AVAILABLE'], [422, 'TOO_MANY_ATTACHMENTS'], [413, 'ATTACHMENT_TOO_LARGE']] as const) {
+      api.stub('PUT', path, { status, code });
+      const refused = await mutate(jar, 'PUT', `/api/tickets/${TICKET}/custom-fields`, { values: { plans: ids } });
+      expect(refused.status).toBe(status);
+      expect(await refused.json()).toMatchObject({ data: { code } });
+    }
+    api.clearCalls();
+    expect((await mutate(jar, 'PUT', `/api/tickets/${TICKET}/custom-fields`, { values: { plans: [1] } })).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
   it('forwards the keys a refusal names, and refuses a malformed body before the API', async () => {
     api.stub('PUT', path, { status: 422, code: 'CUSTOM_FIELD_INVALID', members: { customFieldErrors: [{ key: 'platform', reason: 'NOT_AN_OPTION' }] } });
     const refused = await mutate(jar, 'PUT', `/api/tickets/${TICKET}/custom-fields`, { values: { platform: 'tv' } });

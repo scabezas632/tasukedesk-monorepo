@@ -3,6 +3,7 @@ import type { Lookup } from './directory';
 import { bounceReasonKey } from './delivery';
 import { browserStorage } from './inbox-layout';
 import { satisfactionRatingLabel } from './satisfaction-rating';
+import { fileCountText } from './file-custom-field';
 import { ticketPath } from './ticket-links';
 import type { LayoutStorage } from './inbox-layout';
 
@@ -78,6 +79,8 @@ export interface ActivityContext {
   readonly ticketNumber?: (id: string) => string | undefined;
   /** ADR-0118 §3: the label of a custom field of the ticket's product, from its catalog; `undefined` for one the panel does not know: it is then said by its key. */
   readonly customFieldLabel?: (fieldId: string) => string | undefined;
+  /** ADR-0143 §4: for a `FILE` field, how to name one of its files from the agent view (messages and `fieldAttachments`); `undefined` for any other field. A file it cannot name (expired, unknown) is told by count. */
+  readonly fileNamesOf?: (fieldId: string) => ((attachmentId: string) => string | undefined) | undefined;
   readonly t: (key: string, params?: Record<string, string>) => string;
 }
 
@@ -200,7 +203,25 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
         if (typeof value.value === 'boolean') return t(`${PREFIX}.customField.${value.value ? 'yes' : 'no'}`);
         return typeof value.value === 'object' ? value.value.join(', ') : String(value.value);
       };
-      const changes = entry.changes.map((change) => t(`${PREFIX}.customField.change`, { field: name(change), from: side(change.from), to: side(change.to) })).join('; ');
+      // ADR-0143 §4: a FILE field tells the files added and removed by name (by count when a name is unknown), never the ids.
+      const filesOf = (value: Parameters<typeof side>[0]): readonly string[] => (value !== null && Array.isArray(value.value) ? (value.value as readonly string[]) : []);
+      const filesText = (ids: readonly string[], nameOf: (id: string) => string | undefined): string => {
+        const names = ids.map(nameOf);
+        return names.every((known): known is string => known !== undefined) ? names.join(', ') : fileCountText(ids.length, t);
+      };
+      const told = (change: (typeof entry.changes)[number]): string => {
+        const nameOf = context.fileNamesOf?.(change.fieldId);
+        if (nameOf === undefined) return t(`${PREFIX}.customField.change`, { field: name(change), from: side(change.from), to: side(change.to) });
+        const [before, after] = [filesOf(change.from), filesOf(change.to)];
+        const [added, removed] = [after.filter((id) => !before.includes(id)), before.filter((id) => !after.includes(id))];
+        if (added.length === 0 && removed.length === 0) return t(`${PREFIX}.customField.change`, { field: name(change), from: fileCountText(before.length, t), to: fileCountText(after.length, t) });
+        const lines = [
+          ...(added.length === 0 ? [] : [t(`${PREFIX}.customField.fileAdded`, { actor, files: filesText(added, nameOf), field: name(change) })]),
+          ...(removed.length === 0 ? [] : [t(`${PREFIX}.customField.fileRemoved`, { actor, files: filesText(removed, nameOf), field: name(change) })]),
+        ];
+        return lines.join('; ');
+      };
+      const changes = entry.changes.map(told).join('; ');
       return said(entry.type, { changes }, { fields: entry.changes.map(name).join(', ') });
     }
     case 'COMPANY_CHANGED': {

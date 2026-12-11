@@ -44,6 +44,7 @@ import RelatedTicketsSection from './RelatedTicketsSection.vue';
 import TicketLinearIssue from './TicketLinearIssue.vue';
 import TicketTimeInStatus from './TicketTimeInStatus.vue';
 import TicketSystemContext from './TicketSystemContext.vue';
+import { conversationFiles, isFileField, knownAttachments } from '../../utils/file-custom-field';
 import TicketCustomFields from './TicketCustomFields.vue';
 import type { CustomFieldsSaveOutcome } from './TicketCustomFields.vue';
 import { contextValueRows } from '../../utils/ticket-custom-fields';
@@ -530,6 +531,11 @@ const capabilities = computed(() => (ticket.value === undefined ? undefined : ca
  */
 const fieldCatalog = useTicketFieldCatalog(computed(() => ticket.value?.productId));
 const customFieldLabel = (fieldId: string): string | undefined => fieldCatalog.value?.fields.find((field) => field.id === fieldId)?.label;
+/** ADR-0143 §4, §8: every file the agent view lists (messages and the ticket's files in no message), the names the activity gives a FILE field's files, and the customer's files an agent may put in a field. */
+const knownFiles = computed(() => (ticket.value === undefined ? new Map<string, Attachment>() : knownAttachments(ticket.value)));
+const fileNamesOf = (fieldId: string): ((attachmentId: string) => string | undefined) | undefined =>
+  isFileField(fieldCatalog.value?.fields.find((field) => field.id === fieldId)) ? (attachmentId) => knownFiles.value.get(attachmentId)?.filename ?? undefined : undefined;
+const fieldCandidates = computed(() => conversationFiles(ticket.value?.messages ?? []));
 async function saveCustomFields(values: Record<string, FieldValue>): Promise<CustomFieldsSaveOutcome> {
   try {
     await api(`/api/tickets/${encodeURIComponent(props.ticketId)}/custom-fields`, { method: 'PUT', body: { values } });
@@ -929,6 +935,9 @@ const onTouchEnd = (event: TouchEvent): void => {
         :topic-id="ticket.topicId"
         :can-edit="capabilities.triage"
         :save="saveCustomFields"
+        :ticket-id="ticket.id"
+        :attachments="[...knownFiles.values()]"
+        :candidates="fieldCandidates"
       />
       <!-- ADR-0118 §8, §10: what the widget knew when the ticket opened and the product's context values, read-only; nothing for a ticket without them. -->
       <TicketSystemContext
@@ -981,6 +990,7 @@ const onTouchEnd = (event: TouchEvent): void => {
           :revision="activityRevision"
           :automation-rule-name="automationRuleName"
           :custom-field-label="customFieldLabel"
+          :file-names-of="fileNamesOf"
         >
           <template #default="{ facts, ticketNumber }">
             <TicketMessages
@@ -1000,6 +1010,7 @@ const onTouchEnd = (event: TouchEvent): void => {
               :contact-id="ticket.contact.contactId"
               :automation-rule-name="automationRuleName"
               :custom-field-label="customFieldLabel"
+              :file-names-of="fileNamesOf"
               :requester-agent-name="requesterAgentName"
               @split="askSplit"
               @undo="undoReply"
