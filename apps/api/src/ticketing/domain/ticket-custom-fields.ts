@@ -357,6 +357,8 @@ export interface InheritedFileField {
   readonly maxFiles: number;
   readonly accepts: FileCategory[];
   readonly attachmentIds: readonly string[];
+  /** The field of the original ticket the files are listed in: a file counts only when its row is in this field. */
+  readonly originFieldId: string;
 }
 
 /**
@@ -369,7 +371,7 @@ export function inheritedFileFields(input: { readonly values: readonly TicketCus
     const type = v.type ?? input.from.find((f) => f.fieldId === v.fieldId)?.type;
     const target = input.to.find((f) => f.key === v.key && !f.archived);
     if (type !== 'FILE' || target === undefined || target.type !== 'FILE' || target.fill !== v.fill || !Array.isArray(v.value)) return [];
-    return [{ fieldId: target.fieldId, key: target.key, fill: target.fill, maxFiles: target.maxFiles ?? 1, accepts: [...(target.accepts ?? [])], attachmentIds: [...(v.value as readonly string[])] }];
+    return [{ fieldId: target.fieldId, key: target.key, fill: target.fill, maxFiles: target.maxFiles ?? 1, accepts: [...(target.accepts ?? [])], attachmentIds: [...(v.value as readonly string[])], originFieldId: v.fieldId }];
   });
 }
 

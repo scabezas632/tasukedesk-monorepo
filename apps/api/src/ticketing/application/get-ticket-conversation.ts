@@ -6,6 +6,7 @@ import type { MessageVisibility } from '../domain/ticket-vocabulary.js';
 import { TicketNotFoundError } from '../domain/ticketing.errors.js';
 import { CUSTOMER_EMAIL_MARK } from './customer-address-redaction.js';
 import type { Message } from '../domain/message.js';
+import { plainFileNameOf } from './integration-custom-fields.js';
 import type { AgentTicketView, AttachmentView, GetTicketQuery, TicketRead } from './get-ticket.js';
 import type { TicketTextRedaction, TicketTexts } from './ports/ticket-texts.reader.js';
 import { truncatedTo } from './ticket-text.js';
@@ -68,9 +69,6 @@ type ViewMessage = AgentTicketView['messages'][number];
 /** Golden rules 2 and 4: a public message is part of the conversation once the customer could read it, so of the agents' replies only the delivered ones. */
 const delivered = (message: ViewMessage): boolean => message.visibility !== 'PUBLIC' || message.reply === null || message.reply.status === DeliveryStatus.SENT;
 
-/** Control and format characters (a NUL, a newline, a bidirectional override) become a space: a file name reads as one plain line, never as structure. */
-const plainName = (name: string): string => name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/gu, ' ').trim();
-
 /**
  * ADR-0104 §5, the ticketing side of `get_ticket_conversation`: one timeline of the ticket's public messages and internal notes, read as the agent who asks.
  * The panel's own `GetTicket` decides whether the actor may see the ticket (the same policy as the panel, §3; a specialist reads the notes of a ticket of an
@@ -122,7 +120,7 @@ export class GetTicketConversation {
     const max = this.deps.limits.attachmentNameLength;
     return files.flatMap((file) => {
       if (file.filename === null) return [];
-      const name = redaction.redact(plainName(file.filename));
+      const name = redaction.redact(plainFileNameOf(file.filename));
       if (name === '') return [];
       const cut = truncatedTo(name, max);
       return [cut.truncated ? `${truncatedTo(name, max - 1).text}…` : cut.text];

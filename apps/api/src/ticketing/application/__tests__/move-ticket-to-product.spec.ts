@@ -515,6 +515,59 @@ describe('MoveTicketToProduct (ADR-0095 §1-§5, §8, §9)', () => {
     });
   });
 
+  describe('the files a FILE value names must be in that field (ADR-0143 §9)', () => {
+    const [PLANS, TO_PLANS, IN_FIELD, OF_NOTE, OF_OTHER_FIELD] = [1, 2, 3, 4, 5].map((n) => `00000000-0000-7000-8000-00000000e1${String(n).padStart(2, '0')}`) as [string, string, string, string, string];
+    const OTHER_FIELD = '00000000-0000-7000-8000-00000000e1ff';
+    const row = (id: string, customFieldId: string | undefined) =>
+      Attachment.fromSnapshot({
+        ...expectOk(Attachment.received({ id, ticketId: originId, messageId: question.id, contactId: JANE, filename: `${id.slice(-3)}.pdf`, type: 'pdf', size: 100, sha256: 'a'.repeat(64), scanStatus: ScanStatus.CLEAN, receivedAt: OPENED_AT, derived: false }, AttachmentLimits.DEFAULTS)).toSnapshot(),
+        ...(customFieldId === undefined ? {} : { customFieldId }),
+      } as never);
+
+    it('copies no file whose row is in another field or in no field (an internal note file), and keeps the ones in the field', async () => {
+      customFields.define(FROM_PRODUCT, [aCustomField({ id: PLANS, key: 'plans', type: 'FILE', maxFiles: 10 })]);
+      customFields.define(TO_PRODUCT, [aCustomField({ id: TO_PLANS, key: 'plans', type: 'FILE', maxFiles: 10 })]);
+      await attachments.add(row(IN_FIELD, PLANS));
+      await attachments.add(row(OF_NOTE, undefined));
+      await attachments.add(row(OF_OTHER_FIELD, OTHER_FIELD));
+      await putOrigin({ customFields: [{ fieldId: PLANS, key: 'plans', type: 'FILE', fill: 'MANUAL', value: [OF_NOTE, IN_FIELD, OF_OTHER_FIELD] }] });
+      const { ticketId } = expectOk(await run());
+      const copyIds = (await ticket(ticketId)).customFields.find((v) => v.key === 'plans')?.value as string[];
+      expect(copyIds).toHaveLength(1);
+      expect((await attachments.findById(copyIds[0] as string)).unwrap().toSnapshot()).toMatchObject({ ticketId, filename: `${IN_FIELD.slice(-3)}.pdf`, customFieldId: TO_PLANS, messageId: null });
+      expect(scheduler.tasks.flatMap((task) => (task.payload as { copies: { sourceAttachmentId: string }[] }).copies.map((c) => c.sourceAttachmentId)).filter((id) => id !== FILE)).toEqual([IN_FIELD]);
+      expect((await attachments.findByIds([OF_NOTE, OF_OTHER_FIELD])).map((f) => [f.id, f.customFieldId])).toEqual(expect.arrayContaining([[OF_NOTE, undefined], [OF_OTHER_FIELD, OTHER_FIELD]])); // the originals are untouched
+    });
+
+    it('inherits no value when none of its files is in the field', async () => {
+      customFields.define(FROM_PRODUCT, [aCustomField({ id: PLANS, key: 'plans', type: 'FILE', maxFiles: 10 })]);
+      customFields.define(TO_PRODUCT, [aCustomField({ id: TO_PLANS, key: 'plans', type: 'FILE', maxFiles: 10 })]);
+      await attachments.add(row(OF_NOTE, undefined));
+      await putOrigin({ customFields: [{ fieldId: PLANS, key: 'plans', type: 'FILE', fill: 'MANUAL', value: [OF_NOTE] }] });
+      expect((await ticket(expectOk(await run()).ticketId)).customFields).toEqual([]);
+    });
+
+    it('never copies more files than the original holds into a destination field with a larger maxFiles: the shared field quota is not exceeded and the source is untouched', async () => {
+      const [A, B] = ['00000000-0000-7000-8000-00000000e2a1', '00000000-0000-7000-8000-00000000e2b1'];
+      const [TO_A, TO_B] = ['00000000-0000-7000-8000-00000000e2a2', '00000000-0000-7000-8000-00000000e2b2'];
+      const ids = (prefix: string) => [1, 2, 3, 4, 5].map((n) => `00000000-0000-7000-8000-00000000${prefix}0${n}`);
+      customFields.define(FROM_PRODUCT, [aCustomField({ id: A, key: 'a', type: 'FILE', maxFiles: 5 }), aCustomField({ id: B, key: 'b', type: 'FILE', maxFiles: 5 })]);
+      customFields.define(TO_PRODUCT, [aCustomField({ id: TO_A, key: 'a', type: 'FILE', maxFiles: 50 }), aCustomField({ id: TO_B, key: 'b', type: 'FILE', maxFiles: 50 })]);
+      for (const id of ids('e3')) await attachments.add(row(id, A));
+      for (const id of ids('e4')) await attachments.add(row(id, B));
+      await putOrigin({ customFields: [{ fieldId: A, key: 'a', type: 'FILE', fill: 'MANUAL', value: ids('e3') }, { fieldId: B, key: 'b', type: 'FILE', fill: 'MANUAL', value: ids('e4') }] });
+      const { ticketId } = expectOk(await run());
+      const values = (await ticket(ticketId)).customFields;
+      expect(values.map((v) => (v.value as string[]).length)).toEqual([5, 5]);
+      const copies = await attachments.findInFields(ticketId);
+      expect(copies).toHaveLength(10); // exactly maxFieldFiles: the quota of the new ticket holds
+      expect(copies.length).toBeLessThanOrEqual(AttachmentLimits.DEFAULTS.maxFieldFiles);
+      expect(copies.reduce((sum, c) => sum + c.toSnapshot().size, 0)).toBeLessThanOrEqual(AttachmentLimits.DEFAULTS.maxFieldBytes);
+      expect((await ticket(originId)).customFields.map((v) => (v.value as string[]).length)).toEqual([5, 5]);
+      expect((await attachments.findByIds([...ids('e3'), ...ids('e4')])).every((f) => f.toSnapshot().state === AttachmentState.LINKED && f.customFieldId !== undefined && [A, B].includes(f.customFieldId))).toBe(true);
+    });
+  });
+
   describe('who may move it (ADR-0095 §2, golden rule 9)', () => {
     it.each([
       ['a SUPERVISOR outside the help desk', agent(GRACE, 'SUPERVISOR', [SPECIALISTS]), TicketMoveNotAllowedError],

@@ -7,6 +7,7 @@ import type { Option, Result } from '../../shared/kernel/result.js';
 import { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { Attachment, ScanStatus } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
+import { isFileOfField } from '../domain/custom-field-files.js';
 import type { BounceCode, DeliveryStatus, Message, RejectedAttachmentReason, ReplyFailureReason } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { SystemContext } from '../domain/system-context.js';
@@ -404,7 +405,7 @@ export class GetTicket {
     const filesOf = (fieldId: string, listed: readonly string[]): FieldFileView[] =>
       listed.flatMap((id) => {
         const row = byId.get(id);
-        if (row === undefined || row.toSnapshot().ticketId !== ticketId || row.customFieldId !== fieldId) return []; // the same rule as the download: the file is in THIS field
+        if (row === undefined || !isFileOfField(row, ticketId, fieldId)) return []; // the same rule as the download: the file is in THIS field
         if (reader === 'CONTACT' && (!row.isAvailable || row.isDerived)) return [];
         const { filename, size } = row.toSnapshot();
         return [{ id, filename, size, contentType: row.contentType, expired: row.isExpired, ...(reader === 'AGENT' && row.isCopying ? { copying: true as const } : {}) }];

@@ -283,6 +283,24 @@ describe('changing the files of a FILE custom field (ADR-0143 §7, §8)', () => 
       expect(await valueOf('invoice')).toBeUndefined();
     });
 
+    it('never assigns a file of a message that is not in the ticket conversation (an escalation dialogue message reachable by id), writing nothing', async () => {
+      const base = expectOk(Attachment.uploadByContact({ id: ids.next(), contactId: JANE, productId: PRODUCT, filename: 'dialogo.png', type: 'png', size: 10, sha256: 'd'.repeat(64), scanStatus: ScanStatus.CLEAN, uploadedAt: clock.now() }, AttachmentLimits.DEFAULTS)).toSnapshot() as StoredAttachmentSnapshot;
+      const file = Attachment.fromSnapshot({ ...base, state: AttachmentState.LINKED, ticketId, messageId: ids.next() }); // a message id no conversation message has
+      await attachments.add(file);
+      expectErr(await byAgent.execute({ actor: agent, ticketId, values: { invoice: [file.id] } }), AttachmentNotAvailableError);
+      await nothingWritten([file.id]);
+      expect(await valueOf('invoice')).toBeUndefined();
+    });
+
+    it('refuses the same conversation file in two fields in one change with CUSTOM_FIELD_INVALID, writing nothing', async () => {
+      const file = await inMessage(customerMessage());
+      expect(expectErr(await byAgent.execute({ actor: agent, ticketId, values: { invoice: [file], plans: [file] } }), CustomFieldInvalidError).customFieldErrors).toEqual([{ key: 'plans', reason: 'TYPE' }]);
+      await nothingWritten([file]);
+      expect(await valueOf('invoice')).toBeUndefined();
+      expect(await valueOf('plans')).toBeUndefined();
+      expect(rowOf(file)).not.toHaveProperty('customFieldId');
+    });
+
     it('never assigns a file of another ticket', async () => {
       const other = await store();
       const file = await inMessage(customerMessage());

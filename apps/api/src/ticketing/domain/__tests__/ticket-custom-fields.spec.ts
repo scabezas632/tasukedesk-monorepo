@@ -378,13 +378,13 @@ describe('inheritedCustomFieldValues: what the new ticket of a move or a split t
     it('names the destination field (id, key, maxFiles, accepts) with the ids of the original, in order, for a field with the same key, type and fill', () => {
       const files = value(PLAN, 'plans', [A, B], { type: 'FILE' });
       expect(inheritedFileFields({ values: [files], from: [field(PLAN, 'plans', 'FILE')], to: [field(TO_PLAN, 'plans', 'FILE', { maxFiles: 3, accepts: ['PDF'] })] })).toEqual([
-        { fieldId: TO_PLAN, key: 'plans', fill: 'MANUAL', maxFiles: 3, accepts: ['PDF'], attachmentIds: [A, B] },
+        { fieldId: TO_PLAN, key: 'plans', fill: 'MANUAL', maxFiles: 3, accepts: ['PDF'], attachmentIds: [A, B], originFieldId: PLAN },
       ]);
     });
 
     it('defaults to one file and any type, reads the type of an unstamped value from the origin catalog, and keeps the original\'s order of fields', () => {
       const unstamped = { fieldId: PLAN, key: 'plans', fill: 'MANUAL' as const, value: [A] };
-      expect(inheritedFileFields({ values: [unstamped], from: [field(PLAN, 'plans', 'FILE')], to: [field(TO_PLAN, 'plans', 'FILE')] })).toEqual([{ fieldId: TO_PLAN, key: 'plans', fill: 'MANUAL', maxFiles: 1, accepts: [], attachmentIds: [A] }]);
+      expect(inheritedFileFields({ values: [unstamped], from: [field(PLAN, 'plans', 'FILE')], to: [field(TO_PLAN, 'plans', 'FILE')] })).toEqual([{ fieldId: TO_PLAN, key: 'plans', fill: 'MANUAL', maxFiles: 1, accepts: [], attachmentIds: [A], originFieldId: PLAN }]);
     });
 
     it.each<[string, CustomFieldCatalogField[]]>([

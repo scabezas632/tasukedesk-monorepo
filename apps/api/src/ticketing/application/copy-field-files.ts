@@ -2,6 +2,7 @@ import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { Attachment, AttachmentState } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { Ticket } from '../domain/ticket.js';
+import { isFileOfField } from '../domain/custom-field-files.js';
 import { inheritedFileFields } from '../domain/ticket-custom-fields.js';
 import type { TicketCustomFieldValue } from '../domain/ticket-custom-fields.js';
 import type { CustomFieldFormDirectory } from './ports/custom-field-form.directory.js';
@@ -25,7 +26,7 @@ export const NO_FIELD_FILES: FieldFilePlan = { values: [], copies: [] };
 /**
  * ADR-0143 §9: which files of the FILE values of `origin` the new ticket in `productId` inherits, and the value each destination field keeps: for each FILE value
  * whose key, type and fill exist in the destination (`inheritedFileFields`), the files of the original ticket that fit the field, in the value's order: at most its
- * `maxFiles`, of a category it accepts (a field with none accepts any). A file that does not fit, that is not the original's, or that has no copy to make (a pending
+ * `maxFiles`, of a category it accepts (a field with none accepts any). A file that does not fit, that is not the original's or not in the origin field (its row says so, never the value), or that has no copy to make (a pending
  * upload) stays only in the original. The ids of the copies are chosen here, so the value can go into the new ticket as it opens; `copyFieldFiles` writes the rows
  * once the ticket has its id. A value left with no file is not inherited. Reads the catalogs and the rows only when the origin holds a FILE value.
  */
@@ -45,7 +46,7 @@ export async function planFieldFiles(directory: CustomFieldFormDirectory, attach
       .flatMap((id) => rows.get(id) ?? [])
       .filter((row) => {
         const s = row.toSnapshot();
-        return s.ticketId === origin.id && s.state !== AttachmentState.PENDING && s.state !== AttachmentState.DELETING && (field.accepts.length === 0 || field.accepts.includes(row.category));
+        return isFileOfField(row, origin.id, field.originFieldId) && s.state !== AttachmentState.PENDING && s.state !== AttachmentState.DELETING && (field.accepts.length === 0 || field.accepts.includes(row.category));
       })
       .slice(0, field.maxFiles);
     if (fits.length === 0) continue;

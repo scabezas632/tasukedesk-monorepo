@@ -71,3 +71,11 @@ export function isFileOfCustomerConversation(file: Attachment, message: Message 
     file.customFieldId === undefined
   );
 }
+
+/**
+ * ADR-0143 §3, §9: whether the row `file` is a file of the `FILE` field `fieldId` of the ticket `ticketId`: the ids a value lists are the ticket's own, but a view, a
+ * download and a move never trust them, they read the row (it is of this ticket and in THIS field, so a file of an internal note, in no field, is never one).
+ */
+export function isFileOfField(file: Attachment, ticketId: string, fieldId: string): boolean {
+  return file.toSnapshot().ticketId === ticketId && file.customFieldId === fieldId;
+}
