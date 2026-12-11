@@ -178,6 +178,11 @@ export class Workflow extends AggregateRoot<string> {
     return this.state.transitions.some((t) => t.fromStatusId === statusId || t.toStatusId === statusId);
   }
 
+  /** Whether any transition of this version starts at the status (ADR-0142 §1: a way out by an edge; a sync role is another, the catalog's). */
+  hasTransitionFrom(statusId: string): boolean {
+    return this.state.transitions.some((t) => t.fromStatusId === statusId);
+  }
+
   /**
    * The edge of this version from a status to another, or `undefined` when it has none (a ticket may only make the transitions of
    * the version it runs on, ADR-0027). A copy: a published version is immutable.

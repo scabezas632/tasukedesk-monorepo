@@ -44,6 +44,11 @@ export class InMemoryTicketMigrationRepository implements TicketMigrationReposit
     return Promise.resolve(Ok(undefined));
   }
 
+  /** Stores a pass as it is, with no events (for tests that arrange a state the use cases do not produce). */
+  seed(snapshot: TicketMigrationSnapshot): void {
+    this.rows.set(snapshot.id, { ...snapshot });
+  }
+
   /** The stored pass, as it is (for tests). */
   snapshotOf(id: string): TicketMigrationSnapshot | undefined {
     const row = this.rows.get(id);

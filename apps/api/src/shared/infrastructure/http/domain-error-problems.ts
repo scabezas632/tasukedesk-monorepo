@@ -16,6 +16,7 @@ import {
   LinearUnavailableError,
   LinearUnexpectedResponseError,
 } from '../../../linear/domain/linear.errors.js';
+import { InvalidStatusMappingError, InvalidTicketMigrationError, StatusMappingRequiredError, TicketMigrationInProgressError, TicketMigrationNotFoundError } from '../../../ticketing/domain/ticket-migration.errors.js';
 import {
   InvalidZendeskConnectionError,
   InvalidZendeskImportRunError,
@@ -744,6 +745,12 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [ZendeskImportSetupIncompleteError, 409, 'Zendesk import setup incomplete'],
   [ZendeskImportFinishedError, 409, 'Zendesk import finished'],
   [ZendeskImportRunNotFoundError, 404, 'Zendesk import run not found'],
+  // ADR-0142 §8: the pass of the tickets of a product to the current version of its workflow.
+  [TicketMigrationNotFoundError, 404, 'Ticket migration not found'],
+  [TicketMigrationInProgressError, 409, 'Ticket migration already in progress'],
+  [StatusMappingRequiredError, 422, 'Status mapping required'],
+  [InvalidStatusMappingError, 422, 'Invalid status mapping'],
+  [InvalidTicketMigrationError, 422, 'Invalid ticket migration'],
   // ADR-0124 §1: the organization's Linear connection. No OAuth app is a state of the installation (like the mailbox client); a refused connection is a 422 with
   // its reason only in the log; Linear unreachable or rate-limited is a 503, an answer it does not expect a 502, like Zendesk's.
   [LinearNotConfiguredError, 409, 'Linear not configured'],

@@ -20,7 +20,7 @@ import { StatusCatalog } from '../../domain/status-catalog.js';
 import { Team } from '../../domain/team.js';
 import { TopicTree } from '../../domain/topic-tree.js';
 import { TransitionValidator, Workflow } from '../../domain/workflow.js';
-import { ProductsActivityDirectory, ProductsCustomFieldFormDirectory, ProductsImportTeamDirectory, ProductsInternalRequestTargetDirectory, ProductsIntakeDirectory, ProductsReplySettingsDirectory, ProductsStatusDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from '../ticketing-directories.js';
+import { ProductsActivityDirectory, ProductsCustomFieldFormDirectory, ProductsImportTeamDirectory, ProductsInternalRequestTargetDirectory, ProductsIntakeDirectory, ProductsReplySettingsDirectory, ProductsStatusDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory, ProductsWorkflowMigrationDirectory } from '../ticketing-directories.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const ADA = '00000000-0000-7000-8000-00000000a001';
@@ -336,6 +336,48 @@ describe('what the products context offers ticketing', () => {
       expect(await directory.statusIdsOf(GHOST)).toEqual([]);
       catalogs.findByProduct = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
       expect(await directory.statusIdsOf('not-a-uuid')).toEqual([]);
+    });
+  });
+
+  describe('ProductsWorkflowMigrationDirectory (ADR-0142: the current version and what each status is for a pass of tickets)', () => {
+    const directory = () => new ProductsWorkflowMigrationDirectory(workflows, catalogs);
+
+    it('answers the current version and, per status, its category, whether it is archived and whether it has a way out: an edge that leaves it, or a sync role', async () => {
+      const { productId, ids, catalog } = await seedProduct();
+      // Version 2 has two edges only, from NEW and from IN_PROGRESS to WAITING_CUSTOMER. The statuses without a sync role that nothing leaves from have no way out; the holders of a sync role always do.
+      expectOk(await workflows.save(expectOk(Workflow.publish({ productId, basedOn: 1, transitions: [{ fromStatusId: ids.NEW, toStatusId: ids.WAITING_CUSTOMER }, { fromStatusId: ids.IN_PROGRESS, toStatusId: ids.WAITING_CUSTOMER }] }, catalog, ctx()))));
+
+      const source = (await directory().sourceOf(productId)).unwrap();
+
+      expect(source.currentVersion).toBe(2);
+      const of = (statusId: string) => source.statuses.find((status) => status.statusId === statusId);
+      expect(of(ids.NEW)).toEqual({ statusId: ids.NEW, category: 'NEW', archived: false, hasExit: true });
+      expect(of(ids.IN_PROGRESS)).toMatchObject({ hasExit: true });
+      const statuses = (await catalogs.findByProduct(productId)).unwrap().toSnapshot().statuses;
+      const [synced, plain] = [statuses.filter((status) => status.syncRole !== null), statuses.filter((status) => status.syncRole === null && status.id !== ids.NEW && status.id !== ids.IN_PROGRESS)];
+      expect(synced.length).toBeGreaterThan(0);
+      expect(plain.length).toBeGreaterThan(0);
+      for (const status of synced) expect(of(status.id)?.hasExit).toBe(true);
+      for (const status of plain) expect(of(status.id)).toMatchObject({ category: status.category, archived: false, hasExit: false });
+      expect(source.statuses).toHaveLength((await catalogs.findByProduct(productId)).unwrap().toSnapshot().statuses.length);
+    });
+
+    it('says archived for an archived status, which stays in the answer', async () => {
+      const { productId } = await seedProduct();
+      const stored = (await catalogs.findByProduct(productId)).unwrap();
+      const extra = expectOk(stored.addStatus({ name: 'Viejo', category: 'OPEN' }, ctx()));
+      expectOk(stored.archiveStatus(extra, ctx()));
+      expectOk(await catalogs.save(stored));
+      expect((await directory().sourceOf(productId)).unwrap().statuses.find((status) => status.statusId === extra)).toMatchObject({ archived: true });
+    });
+
+    it('answers None for an unknown product, one without its catalog or workflow, and a value that is not an id', async () => {
+      const noWorkflow = await seedProduct({ workflow: false });
+      const noCatalog = await seedProduct({ catalog: false, prefix: 'ABC' });
+      expect((await directory().sourceOf(GHOST)).isNone()).toBe(true);
+      expect((await directory().sourceOf(noWorkflow.productId)).isNone()).toBe(true);
+      expect((await directory().sourceOf(noCatalog.productId)).isNone()).toBe(true);
+      expect((await directory().sourceOf('not-a-uuid')).isNone()).toBe(true);
     });
   });
 

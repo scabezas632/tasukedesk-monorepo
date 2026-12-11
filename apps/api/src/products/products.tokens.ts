@@ -88,6 +88,8 @@ export const COMPANY_SLA_ASSIGNMENTS = Symbol('CompanySlaAssignments');
 export const SLA_COMPANY_DIRECTORY = Symbol('SlaCompanyDirectory');
 /** What products offers ticketing: an implementation of ticketing's `WorkflowDirectory` (the edges of the version a ticket runs on). */
 export const TICKET_WORKFLOW_DIRECTORY = Symbol('TicketWorkflowDirectory');
+/** `WorkflowMigrationDirectory` (ADR-0142): the current version of a product's workflow and what each of its statuses is for a pass of tickets, asked by ticketing. */
+export const TICKET_WORKFLOW_MIGRATION_DIRECTORY = Symbol('TicketWorkflowMigrationDirectory');
 /** What products offers ticketing: an implementation of ticketing's `TriageDirectory` (the products a triage ticket can go to). */
 export const TICKET_TRIAGE_DIRECTORY = Symbol('TicketTriageDirectory');
 export const SIGNATURE_ATTACHMENT_MODEL = Symbol('SignatureAttachmentModel');
