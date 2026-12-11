@@ -1,7 +1,7 @@
 # ADR-0143: Campo de archivo en el formulario del ticket
 
 - Estado: Aceptada (2026-12-11)
-- Implementación: Pendiente (aceptada el 2026-12-11; en construcción)
+- Implementación: Completa
 - Decidida por: el dueño del producto, que la aceptó el 2026-12-11. Pidió el 2026-12-11 «añadir dentro del formulario un campo de adjunto,
   por ejemplo, si para un ticket se necesita si o si algún archivo, imagen, pdf, etc. Pueda ser solicitado al cliente
   sin que este tenga que recordar subirlo como archivo adjunto dentro del cuerpo del mensaje». Ese mismo día eligió que

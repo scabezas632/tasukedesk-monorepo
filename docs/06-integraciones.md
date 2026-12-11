@@ -42,7 +42,7 @@ notificaciones, trabajo en el hilo, las acciones de la derivación y el App Home
   campos con `sharedWithIntegrations` se listan como `• nombre: valor` bajo los datos del mensaje padre del hilo del
   ticket y del hilo de la derivación en el canal del equipo; nunca en resúmenes ni en un canal `external` (Slack Connect).
   Un `TEXT` es texto escrito por personas: además necesita «Mostrar el contenido de los mensajes en las integraciones»
-  encendido (ADR-0070). Un `SELECT` o `MULTI_SELECT` muestra sus nombres de opción y un `CHECKBOX`, sí o no. Un `CONTEXT` con `trust: PAGE` y el
+  encendido (ADR-0070). Un `SELECT` o `MULTI_SELECT` muestra sus nombres de opción y un `CHECKBOX`, sí o no. Un `FILE` ([ADR-0143](adr/0143-campo-de-archivo-en-el-formulario.md) §10) muestra cuántos archivos tiene («Factura: 1 archivo»); sus nombres, enlazados al ticket en el panel y nunca al archivo, solo con ese mismo contenido de ADR-0070. Un archivo nunca se sube a Slack. Un `CONTEXT` con `trust: PAGE` y el
   contexto del sistema nunca salen. El correo del contacto se reemplaza en todo valor. Cuando cambian los valores del
   ticket (`TicketCustomFieldsChanged`), Tasuke Desk edita (`chat.update`) los mensajes padre ya publicados en el canal
   del producto y en el del equipo, con las mismas reglas y con los datos del ticket de ese momento; no publica nada

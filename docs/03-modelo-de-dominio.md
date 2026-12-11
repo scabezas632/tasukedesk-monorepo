@@ -237,7 +237,7 @@ a 3 construidas; la analítica por campo queda para un ADR futuro de informes pe
 
 - **Catálogo** (`CustomFieldCatalog`, contexto `products`, un documento por producto con control de versión). Cada campo
   (`CustomFieldDefinition`) tiene `key` (estable, única entre activos y archivados), `label`, `help` opcional, `type`
-  (`TEXT`, `NUMBER`, `DATE`, `CHECKBOX`, `SELECT` o `MULTI_SELECT`), `fill`, `source`, `trust`, `defaultRule`,
+  (`TEXT`, `NUMBER`, `DATE`, `CHECKBOX`, `SELECT`, `MULTI_SELECT` o `FILE`), `fill`, `source`, `trust`, `defaultRule`,
   `visibleToCustomer`, `sharedWithIntegrations` y una condición opcional. La `key`, el `type`, el `fill`, el `source` y el
   `trust` no cambian. Un campo no se borra: se archiva. Hasta 20 campos activos por producto. Lo administra el
   `PRODUCT_ADMIN`; lo lee cualquier agente con un rol en el producto.
@@ -261,6 +261,26 @@ a 3 construidas; la analítica por campo queda para un ADR futuro de informes pe
   (regla de oro 9). Un claim inválido o sobre su tope rechaza el token (401).
 - **`MULTI_SELECT`**: varias opciones, estáticas u `HOST`, en `MANUAL` o `SUGGESTED`. El valor es una lista de `value`
   distintos y su `label` una lista de instantáneas.
+- **`FILE`** ([ADR-0143](adr/0143-campo-de-archivo-en-el-formulario.md), «Archivo» en el panel): el archivo que el
+  formulario pide al cliente, por ejemplo la factura o la foto de un daño. Solo `fill: MANUAL`, nunca controla una
+  condición y puede ser un campo de la organización. El administrador fija «Cuántos archivos» (`maxFiles`, de 1 a 10; 1
+  por defecto) y «Qué tipos acepta» (`accepts`: Imágenes, PDF, Documentos, Hojas de cálculo, Presentaciones, Videos y
+  Otros; sin marcar acepta cualquier tipo que la instalación permita). La categoría sale del tipo detectado por el
+  contenido y nunca amplía la lista de la instalación. El valor es la lista de ids de los adjuntos, sin `label`; la
+  fila del adjunto suma un `customFieldId` opcional (un archivo está en un campo como mucho). Los archivos de todos los
+  campos de un ticket tienen un cupo propio (10 archivos y 25 MB por defecto), aparte del de un mensaje.
+  - **Abrir**: el widget pide el archivo con «Hasta N archivos», y un campo obligatorio mantiene «Enviar» sin habilitar
+    hasta que el archivo esté subido. Cada archivo es una subida pendiente de ese contacto, que `OpenTicket` vincula al
+    primer mensaje y al campo. Un servicio con API key no sube archivos: no se le exige el campo (el ticket queda con
+    «Faltan campos obligatorios») y un valor de archivo suyo responde 403 `ATTACHMENT_UPLOAD_NOT_ALLOWED`.
+  - **Después de abrir**: el cliente agrega y quita archivos con las reglas de la edición (el campo obligatorio no se
+    vacía). El agente elige, con «Elegir de la conversación», un archivo de un mensaje `PUBLIC` que escribió el cliente
+    (nunca de una nota interna ni de una respuesta de agente) y puede quitar archivos; quitar saca el archivo del campo,
+    no del ticket. Cada cambio es `TicketCustomFieldsChanged` con ids, nunca nombres.
+  - **Dónde se ven**: en la sección «Campos», en el primer mensaje con el nombre del campo (los dados al abrir) y en la
+    actividad (los agregados después; no es un mensaje, no reabre el ticket ni cuenta como respuesta).
+  - **Fuera de un `FILE`**: condiciones y reglas de automatización, placeholders, analítica, filtros de la bandeja y la
+    búsqueda de texto.
 - **Regla por tema**: `HIDDEN` (oculto), `OPTIONAL` (opcional) o `REQUIRED` (obligatorio). Cada tema del `TopicTree` puede
   fijarla para un campo; vale la del tema más cercano que la fija subiendo hacia la raíz y, si ninguno, la `defaultRule`
   (también para un ticket sin tema). Archivar un campo descarta sus reglas.
@@ -285,12 +305,16 @@ a 3 construidas; la analítica por campo queda para un ADR futuro de informes pe
   `CHECKBOX`, `CONTAINS` para `MULTI_SELECT`, `IS`/`GT`/`LT` para `NUMBER`; nunca `TEXT`, `DATE` ni un `CONTEXT` `PAGE`), el
   disparador `CUSTOM_FIELDS_CHANGED` corre con `TicketCustomFieldsChanged` y las plantillas usan `{{ticket.fields.<key>}}`.
   Ninguna acción cambia un campo.
-- **Herencia al mover y al dividir** (ADR-0095): el ticket nuevo conserva cada valor cuya `key` es un campo activo del
+- **Herencia al mover y al dividir** (ADR-0095, ADR-0143 §9): un `FILE` hereda **copias** de sus archivos (tarea
+  `ticketing.copy-moved-attachments`), solo los que caben en el campo destino (`maxFiles` y categorías), en orden. El
+  ticket nuevo conserva cada valor cuya `key` es un campo activo del
   destino con el mismo `type` y `fill` (y `trust`, en `CONTEXT`); un valor de opción además necesita el mismo `source` y, en
   `STATIC`, que cada valor sea una opción del destino, con su `label`. Lo demás queda solo en el ticket original. Sin evento
   nuevo.
 - **Bandeja**: filtro por valor dentro de un producto y columnas por campo (ADR-0118 §10).
-- **Integraciones**: solo los campos con `sharedWithIntegrations`, en el mensaje padre del hilo de Slack en canales
+- **Integraciones**: un `FILE` compartido muestra solo cuántos archivos tiene, y sus nombres únicamente con el contenido
+  de ADR-0070; nunca se sube un archivo. Los clientes MCP reciben la cantidad con el permiso de los datos del ticket, y
+  nombre, tipo y tamaño solo con el de los mensajes públicos (ADR-0104). Solo los campos con `sharedWithIntegrations`, en el mensaje padre del hilo de Slack en canales
   internos; un `TEXT` además necesita el contenido de mensajes de ADR-0070 (ver [06](06-integraciones.md)).
 - **Panel**: la página «Formulario» de la configuración del producto administra campos, reglas y condiciones, con la
   vista previa del widget; la pantalla «Temas» muestra las reglas solo lectura. El detalle del ticket tiene la sección
