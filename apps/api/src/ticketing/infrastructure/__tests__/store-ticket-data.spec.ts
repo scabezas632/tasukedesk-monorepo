@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
 import { InMemoryContactRepository } from '../../../../test/in-memory/in-memory-contact.repository.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { expectOk } from '../../../../test/support/result.js';
@@ -7,6 +8,8 @@ import { inTenant, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { Contact } from '../../../contacts/domain/contact.js';
 import { TagCatalog } from '../../../products/domain/tag-catalog.js';
 import { None, Some } from '../../../shared/kernel/result.js';
+import { Attachment, AttachmentState, ScanStatus } from '../../domain/attachment.js';
+import { AttachmentType } from '../../domain/attachment-type.js';
 import type { CustomFieldCatalogField, TicketCustomFieldValue } from '../../domain/ticket-custom-fields.js';
 import { Ticket } from '../../domain/ticket.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
@@ -50,12 +53,14 @@ const values: TicketCustomFieldValue[] = [
 describe('StoreTicketData', () => {
   let tickets: InMemoryTicketRepository;
   let contacts: InMemoryContactRepository;
+  let attachments: InMemoryAttachmentRepository;
   let companyTags: Map<string, readonly string[]>;
   let data: StoreTicketData;
 
   beforeEach(async () => {
     tickets = new InMemoryTicketRepository();
     contacts = new InMemoryContactRepository();
+    attachments = new InMemoryAttachmentRepository();
     companyTags = new Map([[`${PRODUCT}:${COMPANY}`, [TAG_C, TAG_A]]]);
     const tags = TagCatalog.fromSnapshot({
       id: PRODUCT,
@@ -72,6 +77,7 @@ describe('StoreTicketData', () => {
       tagCatalogs: { findByProduct: (productId) => Promise.resolve(productId === PRODUCT ? Some(tags) : None) },
       companyTags: { tagsOf: (productId, companyId) => Promise.resolve(companyTags.get(`${productId}:${companyId}`) ?? []) },
       customFields: { catalogOf: (productId) => Promise.resolve(productId === PRODUCT ? catalog : []) },
+      attachments,
     });
     await run(async () => {
       expectOk(await contacts.save(Contact.fromSnapshot({ id: CONTACT, version: 0, email: EMAIL, displayName: 'Jane Doe', companyId: COMPANY, identities: [], bouncedAddress: null, bounceClearedAt: null })));
@@ -110,6 +116,83 @@ describe('StoreTicketData', () => {
       ],
     });
     expect(JSON.stringify(read)).not.toMatch(/CANARY|jane\.canary/iu);
+  });
+
+  // ADR-0143 §10: a FILE field's count always; the files' names (e-mail replaced), type and size only when asked, read from the rows of that field.
+  describe('a shared FILE field (ADR-0143 §10)', () => {
+    const FIELD_FILE = '00000000-0000-7000-8000-00000000ff07';
+    const OTHER_FIELD = '00000000-0000-7000-8000-00000000ff08';
+    const [F1, F2, F3, F4] = ['00000000-0000-7000-8000-00000000f001', '00000000-0000-7000-8000-00000000f002', '00000000-0000-7000-8000-00000000f003', '00000000-0000-7000-8000-00000000f004'] as const;
+    const aFile = (id: string, ticketId: string, filename: string | null, customFieldId: string | undefined, type: AttachmentType = AttachmentType.PNG): Attachment => {
+      const facts = { id, ticketId, uploadedBy: CONTACT, uploadedAt: new Date('2026-10-20T09:00:00Z'), type, size: 2048, scanStatus: ScanStatus.CLEAN, messageId: null, ...(customFieldId === undefined ? {} : { customFieldId }) };
+      return Attachment.fromSnapshot(
+        filename === null
+          ? { ...facts, state: AttachmentState.EXPIRED, filename: null, sha256: null, expiredAt: new Date('2026-10-21T09:00:00Z') }
+          : { ...facts, state: AttachmentState.LINKED, filename, sha256: 'x'.repeat(64), expiredAt: null },
+      );
+    };
+    const stored = async (): Promise<TicketSnapshot> => {
+      catalog.push({ fieldId: FIELD_FILE, key: 'drawings', label: 'Drawings', type: 'FILE', fill: 'MANUAL', archived: false, sharedWithIntegrations: true, maxFiles: 5 });
+      const snapshot = aTriageTicket({
+        number: 'BIL-8',
+        productId: PRODUCT,
+        state: { type: 'PRODUCT', statusId: '00000000-0000-7000-8000-0000000000e9', statusCategory: 'OPEN', workflowVersion: 1 },
+        contactId: CONTACT,
+        contact: { companyId: COMPANY, displayName: 'Jane Doe', email: EMAIL },
+        customFields: [
+          { fieldId: FIELD_NOTE, key: 'site', type: 'TEXT', fill: 'MANUAL', value: 'Las Condes' },
+          { fieldId: FIELD_FILE, key: 'drawings', type: 'FILE', fill: 'MANUAL', value: [F2, F1, F3, F4] },
+        ],
+      });
+      await run(async () => {
+        await tickets.save(Ticket.fromSnapshot(snapshot));
+        await attachments.add(aFile(F1, snapshot.id, `${EMAIL}.pdf`, FIELD_FILE, AttachmentType.PDF));
+        await attachments.add(aFile(F2, snapshot.id, 'plano\n.png', FIELD_FILE));
+        await attachments.add(aFile(F3, snapshot.id, null, FIELD_FILE));
+        await attachments.add(aFile(F4, snapshot.id, 'otro-campo.png', OTHER_FIELD));
+      });
+      return snapshot;
+    };
+    afterEach(() => {
+      catalog.pop();
+    });
+
+    it('says how many files it holds and reads no attachment row when the names are not asked for', async () => {
+      const ticket = await stored();
+
+      const read = await run(() => data.dataOf(ticket.id));
+
+      const field = read.isSome() ? read.unwrap().fields.find((candidate) => candidate.type === 'FILE') : undefined;
+      expect(field).toEqual({ key: 'drawings', label: 'Drawings', type: 'FILE', text: '4 attachments' });
+      expect(JSON.stringify(read)).not.toMatch(/f00|plano|otro|CANARY|jane\.canary/iu);
+    });
+
+    it('also gives name (plain, e-mail replaced), type and size of the files in the field, in the order of the value, never an id', async () => {
+      const ticket = await stored();
+
+      const read = await run(() => data.dataOf(ticket.id, { fileNames: true }));
+
+      const field = read.isSome() ? read.unwrap().fields.find((candidate) => candidate.type === 'FILE') : undefined;
+      expect(field).toEqual({
+        key: 'drawings',
+        label: 'Drawings',
+        type: 'FILE',
+        text: '4 attachments',
+        files: [
+          { name: 'plano .png', contentType: 'image/png', size: 2048 },
+          { name: "[customer's e-mail].pdf", contentType: 'application/pdf', size: 2048 },
+        ],
+      });
+      expect(JSON.stringify(read)).not.toMatch(/f00|otro-campo|jane\.canary/iu);
+    });
+
+    it('leaves the other field types as they were when the names are asked for', async () => {
+      const ticket = await stored();
+
+      const read = await run(() => data.dataOf(ticket.id, { fileNames: true }));
+
+      expect(read.isSome() && read.unwrap().fields.filter((field) => field.type !== 'FILE')).toEqual([{ key: 'site', label: 'Site', type: 'TEXT', text: 'Las Condes' }]);
+    });
   });
 
   it('reads no company tags for a ticket whose customer has no company, and leaves out a tag the catalog no longer has', async () => {

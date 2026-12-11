@@ -155,6 +155,29 @@ describe('the get_ticket tool', () => {
     expect(asked).toEqual([{ actor, client: 'claude', scopes: ['mcp:tickets', 'mcp:ticket-data'], number: 'BIL-7' }]);
   });
 
+  it('answers a FILE field\'s files with name, type and size only, and the other fields as before (ADR-0143 §10)', async () => {
+    const files = [{ name: 'plano.png', contentType: 'image/png', size: 2048 }];
+    const plan = { key: 'plan', label: 'Plan', type: 'SELECT' as const, value: 'Pro', truncated: false };
+    const drawings = { key: 'drawings', label: 'Drawings', type: 'FILE' as const, value: '1 attachment', truncated: false };
+    const ticketData = { tags: [], moreTags: 0, companyTags: [], moreCompanyTags: 0, moreFields: 0 };
+    answer = Ok({ ...view, ticketData: { ...ticketData, fields: [plan, { ...drawings, files: [{ ...files[0], id: 'CANARY-ID', url: 'https://CANARY' }], moreFiles: 2 }] } as never });
+
+    const result = await call({ number: 'BIL-7' }, { ...ctx, client: 'claude', scopes: ['mcp:tickets', 'mcp:ticket-data', 'mcp:conversation'] });
+
+    expect(result.structuredContent).toEqual({ ...expected, ticketData: { ...ticketData, fields: [plan, { ...drawings, files, moreFiles: 2 }] } });
+    expect(JSON.stringify(result)).not.toContain('CANARY');
+  });
+
+  it('answers a FILE field\'s count alone when the use case gave no files', async () => {
+    const drawings = { key: 'drawings', label: 'Drawings', type: 'FILE' as const, value: '2 attachments', truncated: false };
+    answer = Ok({ ...view, ticketData: { tags: [], moreTags: 0, companyTags: [], moreCompanyTags: 0, fields: [drawings], moreFields: 0 } });
+
+    const result = await call({ number: 'BIL-7' }, { ...ctx, client: 'claude', scopes: ['mcp:tickets', 'mcp:ticket-data'] });
+
+    expect(result.structuredContent).toMatchObject({ ticketData: { fields: [drawings] } });
+    expect(JSON.stringify(result.structuredContent)).not.toContain('files');
+  });
+
   it('needs no scope besides mcp:tickets: without the ticket data the answer simply has none', async () => {
     expect(server.scopesRequiredBy(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_ticket', arguments: { number: 'BIL-7' } } }))).toEqual([]);
     expect((await call({ number: 'BIL-7' })).structuredContent).not.toHaveProperty('ticketData');

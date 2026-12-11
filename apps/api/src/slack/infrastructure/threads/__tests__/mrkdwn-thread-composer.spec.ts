@@ -93,6 +93,44 @@ describe('the mrkdwn of the threads', () => {
       expect(es.parent({ ...internalParent, fields: [] })).toBe(es.parent(internalParent));
     });
 
+    // ADR-0143 §10: a FILE field's file names, escaped and cut like a mirrored message's, each linking to the ticket in the panel and never to the file.
+    describe('the names of a FILE field\'s files', () => {
+      const LINK = `https://desk.example.com/inbox/${TICKET}`;
+      const files = { label: 'Planos', text: '2 adjuntos', fileNames: ['captura.png', 'a<b>&c.pdf'] };
+
+      it('lists each name under its field, escaped, linking to the ticket, and keeps the count line', () => {
+        expect(es.parent({ ...internalParent, fields: [{ label: 'Obra', text: 'Las Condes' }, files] }).split('\n')).toEqual([
+          '*AAA-7* · Cannot sign in',
+          'Cliente: Jane Customer (Acme)',
+          'Estado: Abierto',
+          '• Obra: Las Condes',
+          '• Planos: 2 adjuntos',
+          `    ◦ <${LINK}|captura.png>`,
+          `    ◦ <${LINK}|a&lt;b&gt;&amp;c.pdf>`,
+          `<${LINK}|Abrir en Tasuke Desk>`,
+        ]);
+      });
+
+      it('links a ticket in triage to the triage page, and writes plain names when the panel address is unknown', () => {
+        expect(es.parent({ ...internalParent, inTriage: true, fields: [files] })).toContain(`◦ <https://desk.example.com/triage/${TICKET}|captura.png>`);
+        expect(new MrkdwnThreadComposer('es', undefined).parent({ ...internalParent, fields: [files] })).toContain('    ◦ captura.png\n    ◦ a&lt;b&gt;&amp;c.pdf');
+      });
+
+      it('cuts a name at 100 characters, lists 10 at most within the fields budget, then how many more, in English too', () => {
+        const fileNames = ['x'.repeat(150), ...Array.from({ length: 12 }, (_, index) => `f${index}.txt`)];
+        const text = new MrkdwnThreadComposer('en', undefined).parent({ ...internalParent, fields: [{ label: 'Plans', text: '13 attachments', fileNames }] });
+        const lines = text.split('\n');
+
+        expect(lines).toContain(`    ◦ ${'x'.repeat(99)}…`);
+        expect(lines.filter((line) => line.startsWith('    ◦ '))).toHaveLength(10);
+        expect(lines).toContain('    _and 3 more_');
+      });
+
+      it('writes a field without names as before', () => {
+        expect(es.parent({ ...internalParent, fields: [{ label: 'Planos', text: '2 adjuntos' }] })).toContain('• Planos: 2 adjuntos\n<');
+      });
+    });
+
     it('keeps the longest parent within a section block, saying how many values were left out, in both languages', () => {
       const fields = Array.from({ length: 20 }, (_, i) => ({ label: `L${i}`.padEnd(300, '&'), text: 'v'.repeat(500) }));
       const long = { ...internalParent, subject: 'a&'.repeat(3_000), contactName: '<b>'.repeat(1_000), companyName: '&'.repeat(2_000), fields, actions: { kind: 'TICKET' } } as const;

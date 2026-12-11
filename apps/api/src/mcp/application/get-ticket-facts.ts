@@ -1,4 +1,4 @@
-import { MCP_FIELD_LABEL_LENGTH, MCP_FIELD_VALUE_LENGTH, MCP_TAG_NAME_LENGTH, MCP_TEXT_CONTINUES_SUFFIX, MCP_TICKET_DATA_FIELDS, MCP_TICKET_DATA_TAGS, MCP_TOOL_ROWS } from '@tasuke/contracts';
+import { MCP_ATTACHMENT_NAME_LENGTH, MCP_ATTACHMENT_NAMES, MCP_FIELD_LABEL_LENGTH, MCP_FIELD_VALUE_LENGTH, MCP_TAG_NAME_LENGTH, MCP_TEXT_CONTINUES_SUFFIX, MCP_TICKET_DATA_FIELDS, MCP_TICKET_DATA_TAGS, MCP_TOOL_ROWS } from '@tasuke/contracts';
 import type { EscalationSummaryRow } from '../../escalations/application/escalation-queries.js';
 import type { EscalatedTicketNotFoundError } from '../../escalations/domain/escalation.errors.js';
 import type { EscalationState } from '../../escalations/domain/escalation.js';
@@ -12,12 +12,12 @@ import type { Option, Result } from '../../shared/kernel/result.js';
 import type { AgentTicketView, GetTicketQuery, TicketView } from '../../ticketing/application/get-ticket.js';
 import type { ListRelatedTicketsError, RelatedTicketRow } from '../../ticketing/application/list-related-tickets.js';
 import type { AgentDirectory } from '../../ticketing/application/ports/agent.directory.js';
-import type { TicketData, TicketDataReader } from '../../ticketing/application/ports/ticket-data.reader.js';
+import type { TicketData, TicketDataFile, TicketDataReader } from '../../ticketing/application/ports/ticket-data.reader.js';
 import type { TicketFactsReader } from '../../ticketing/application/ports/ticket-facts.reader.js';
 import type { TicketPriority } from '../../ticketing/domain/ticket-vocabulary.js';
 import { TicketNotFoundError } from '../../ticketing/domain/ticketing.errors.js';
 import type { CustomFieldDefinitionType } from '../../ticketing/domain/ticket-custom-fields.js';
-import { MCP_TICKET_DATA_SCOPE } from '../domain/mcp-oauth-clients.js';
+import { MCP_CONVERSATION_SCOPE, MCP_TICKET_DATA_SCOPE } from '../domain/mcp-oauth-clients.js';
 import type { McpContentAccess } from './mcp-content-access.js';
 import type { McpCaller } from './mcp-caller.js';
 
@@ -52,6 +52,12 @@ export interface TicketDataFieldView {
   readonly type: CustomFieldDefinitionType;
   readonly value: string;
   readonly truncated: boolean;
+  /**
+   * ADR-0143 §10: a `FILE` field's files (at most `MCP_ATTACHMENT_NAMES`, name cut at `MCP_ATTACHMENT_NAME_LENGTH`), only when the public messages key and scope
+   * passed too, and `moreFiles` how many are left out; absent otherwise (the `value` is then the count alone). PERSONAL DATA in a name.
+   */
+  readonly files?: readonly TicketDataFile[];
+  readonly moreFiles?: number;
 }
 
 /** ADR-0104 §2, §5: the ticket data within the caps of `get_ticket`, and how many of each are left out. */
@@ -117,8 +123,14 @@ const nameOr = (found: Option<string>): string | null => (found.isSome() ? found
 
 const tagNames = (names: readonly string[]): readonly string[] => names.slice(0, MCP_TICKET_DATA_TAGS).map((name) => cutToCodePoints(name, MCP_TAG_NAME_LENGTH).text);
 
-/** ADR-0104 §5: the ticket data within the caps of `get_ticket`, in the order the reader gave. */
-function ticketDataViewOf(data: TicketData): TicketDataView {
+/** ADR-0104 §4: a file name is cut with an ellipsis within the cap, as the names of a message's files are. */
+const fileNameWithin = (name: string): string => {
+  const cut = cutToCodePoints(name, MCP_ATTACHMENT_NAME_LENGTH);
+  return cut.truncated ? `${cutToCodePoints(name, MCP_ATTACHMENT_NAME_LENGTH - 1).text}…` : cut.text;
+};
+
+/** ADR-0104 §5: the ticket data within the caps of `get_ticket`, in the order the reader gave. `withFiles`: the public messages key and scope passed (ADR-0143 §10). */
+function ticketDataViewOf(data: TicketData, withFiles: boolean): TicketDataView {
   return {
     tags: tagNames(data.tags),
     moreTags: Math.max(0, data.tags.length - MCP_TICKET_DATA_TAGS),
@@ -132,6 +144,12 @@ function ticketDataViewOf(data: TicketData): TicketDataView {
         type: field.type,
         value: value.truncated ? `${value.text}${MCP_TEXT_CONTINUES_SUFFIX}` : value.text,
         truncated: value.truncated,
+        ...(withFiles && field.files !== undefined
+          ? {
+              files: field.files.slice(0, MCP_ATTACHMENT_NAMES).map((file) => ({ name: fileNameWithin(file.name), contentType: file.contentType, size: file.size })),
+              moreFiles: Math.max(0, field.files.length - MCP_ATTACHMENT_NAMES),
+            }
+          : {}),
       };
     }),
     moreFields: Math.max(0, data.fields.length - MCP_TICKET_DATA_FIELDS),
@@ -189,9 +207,12 @@ export class GetTicketFacts {
   private async ticketDataOf(caller: McpCaller, ticketId: string, productId: string): Promise<TicketDataView | undefined> {
     if (caller.scopes !== undefined && !caller.scopes.includes(MCP_TICKET_DATA_SCOPE)) return undefined;
     try {
-      if (!(await this.deps.access.kindsFor(caller.client, productId)).includes('ticketData')) return undefined;
-      const found = await this.deps.data.dataOf(ticketId);
-      return found.isSome() ? ticketDataViewOf(found.unwrap()) : undefined;
+      const kinds = await this.deps.access.kindsFor(caller.client, productId);
+      if (!kinds.includes('ticketData')) return undefined;
+      // ADR-0143 §10: a FILE field's names, type and size need the public messages key and scope as well; without them only its count travels.
+      const withFiles = kinds.includes('conversation') && (caller.scopes === undefined || caller.scopes.includes(MCP_CONVERSATION_SCOPE));
+      const found = await this.deps.data.dataOf(ticketId, { fileNames: withFiles });
+      return found.isSome() ? ticketDataViewOf(found.unwrap(), withFiles) : undefined;
     } catch (error) {
       // The data is an addition to the facts: a read that fails leaves it out (fail closed) and the facts still answer. Never a message: it may carry the data.
       this.deps.logger.warn('mcp_ticket_data_unavailable', { errorName: error instanceof Error ? error.name : 'Unknown' });

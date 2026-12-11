@@ -233,6 +233,10 @@ export const MCP_TICKET_DATA_FIELDS = 20;
 export const MCP_FIELD_LABEL_LENGTH = 60;
 export const MCP_FIELD_VALUE_LENGTH = 500;
 
+/** ADR-0104 §4: at most 5 file names per message (and, ADR-0143 §10, per `FILE` field), each at most 100 characters, and how many more there are. */
+export const MCP_ATTACHMENT_NAMES = 5;
+export const MCP_ATTACHMENT_NAME_LENGTH = 100;
+
 /** ADR-0118 §1: the types of a custom field, in the code's vocabulary. */
 export const MCP_CUSTOM_FIELD_TYPES = ['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT', 'MULTI_SELECT', 'FILE'] as const;
 /** ADR-0143 §11: the types `list_ticket_fields` lists and `search_tickets` may filter by: a `FILE` field is never one. */
@@ -259,6 +263,15 @@ const ticketDataSchema = z.object({
         type: z.enum(MCP_CUSTOM_FIELD_TYPES),
         value: z.string().refine(atMostCodePoints(MCP_FIELD_VALUE_LENGTH + MCP_TEXT_CONTINUES_SUFFIX.length)),
         truncated: z.boolean(),
+        /**
+         * ADR-0143 §10: a `FILE` field's files, only with the public messages key and scope on top of the ticket data's: the name (plain, the contact's e-mail
+         * replaced, cut), the type and the size, never the content, an id or an address to download. Absent otherwise (`value` is then the count alone). PERSONAL DATA in a name.
+         */
+        files: z
+          .array(z.object({ name: z.string().refine(atMostCodePoints(MCP_ATTACHMENT_NAME_LENGTH)), contentType: z.string().max(255), size: z.number().int().min(0) }))
+          .max(MCP_ATTACHMENT_NAMES)
+          .optional(),
+        moreFiles: z.number().int().min(0).optional(),
       }),
     )
     .max(MCP_TICKET_DATA_FIELDS),
@@ -429,9 +442,6 @@ export type ListMyEscalationsToolResult = z.infer<typeof listMyEscalationsToolRe
 export const MCP_CONVERSATION_MESSAGES = 20;
 /** ADR-0104 §5: the most characters of a message's text (after the protections of §4), then the continuation mark. */
 export const MCP_MESSAGE_TEXT_LENGTH = 2000;
-/** ADR-0104 §4: at most 5 file names per message, each at most 100 characters, and how many more there are. */
-export const MCP_ATTACHMENT_NAMES = 5;
-export const MCP_ATTACHMENT_NAME_LENGTH = 100;
 
 /** ADR-0104 §5: the arguments of `get_ticket_conversation`, a closed schema: the exact number of the ticket, nothing else (no kind, page or size). */
 export const getTicketConversationToolArgumentsSchema = z.strictObject({

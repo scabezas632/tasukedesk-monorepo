@@ -192,7 +192,7 @@ export class MrkdwnThreadComposer implements ThreadComposer {
       lines.push(`${this.copy.customer}: ${escapedCut(view.contactName, MAX_NAME_CHARACTERS)}${company}`);
     }
     lines.push(`${this.copy.status}: ${view.inTriage || view.statusCategory === null ? this.copy.triage : this.category(view.statusCategory)}`);
-    if (view.audience === 'INTERNAL' && view.fields !== undefined) lines.push(...this.fieldLines(view.fields));
+    if (view.audience === 'INTERNAL' && view.fields !== undefined) lines.push(...this.fieldLines(view.fields, view.ticketId, view.inTriage));
     const link = this.linkTo(view.ticketId, view.inTriage);
     if (link !== undefined) lines.push(link);
     return lines.join('\n');
@@ -270,9 +270,13 @@ export class MrkdwnThreadComposer implements ThreadComposer {
     return this.quoted(heading, view.body, view.files === undefined ? (view.attachments ?? 0) : 0) + (view.files === undefined ? '' : `\n${this.files(view.files)}`);
   }
 
-  /** ADR-0118 §12: one line per value, `• label: text`, escaped, cut and on one line; past the list's budget, how many more there are. */
-  private fieldLines(fields: readonly ThreadParentField[]): string[] {
+  /**
+   * ADR-0118 §12: one line per value, `• label: text`, escaped, cut and on one line; past the list's budget, how many more there are. ADR-0143 §10: a FILE field's
+   * file names follow its line, one each, as a mirrored message's are (escaped, cut, linking to the ticket in the panel), while they fit the same budget.
+   */
+  private fieldLines(fields: readonly ThreadParentField[], ticketId: string, inTriage: boolean): string[] {
     const oneLine = (text: string): string => text.replaceAll(/[\r\n]+/g, ' ');
+    const link = this.panelLinkOf(ticketId, inTriage);
     const lines: string[] = [];
     let used = 0;
     for (const [index, field] of fields.entries()) {
@@ -283,18 +287,36 @@ export class MrkdwnThreadComposer implements ThreadComposer {
       }
       lines.push(line);
       used += line.length + 1;
+      const names = field.fileNames ?? [];
+      let listed = 0;
+      for (const name of names.slice(0, MAX_LISTED_FILES)) {
+        const nameLine = `    ◦ ${this.fileName(name, link)}`;
+        if (used + nameLine.length + 1 > MAX_FIELDS_CHARACTERS) break;
+        lines.push(nameLine);
+        used += nameLine.length + 1;
+        listed += 1;
+      }
+      if (listed < names.length) lines.push(`    ${this.copy.moreFiles(names.length - listed)}`);
     }
     return lines;
   }
 
+  /** The panel page of a ticket (never a file), or `undefined` when the panel address is not known. */
+  private panelLinkOf(ticketId: string, inTriage: boolean): string | undefined {
+    return this.panelUrl === undefined ? undefined : `${this.panelUrl}/${inTriage ? 'triage' : 'inbox'}/${encodeURIComponent(ticketId)}`;
+  }
+
+  /** ADR-0070 §2: a file's name, escaped and cut, linking to the ticket in the panel when it is known (never to the file). */
+  private fileName(name: string, link: string | undefined): string {
+    const shown = escapedCut(name, MAX_FILE_NAME_CHARACTERS);
+    return link === undefined ? shown : `<${link}|${shown}>`;
+  }
+
   /** ADR-0070 §2: the names of the files, escaped and cut, each linking to the ticket in the panel (never to the file); past ten, how many more. */
   private files(files: MirroredFiles): string {
-    const link = this.panelUrl === undefined ? undefined : `${this.panelUrl}/${files.inTriage ? 'triage' : 'inbox'}/${encodeURIComponent(files.ticketId)}`;
+    const link = this.panelLinkOf(files.ticketId, files.inTriage);
     const lines: string[] = [this.copy.files];
-    for (const name of files.names.slice(0, MAX_LISTED_FILES)) {
-      const shown = escapedCut(name, MAX_FILE_NAME_CHARACTERS);
-      lines.push(`• ${link === undefined ? shown : `<${link}|${shown}>`}`);
-    }
+    for (const name of files.names.slice(0, MAX_LISTED_FILES)) lines.push(`• ${this.fileName(name, link)}`);
     if (files.names.length > MAX_LISTED_FILES) lines.push(this.copy.moreFiles(files.names.length - MAX_LISTED_FILES));
     return lines.join('\n');
   }

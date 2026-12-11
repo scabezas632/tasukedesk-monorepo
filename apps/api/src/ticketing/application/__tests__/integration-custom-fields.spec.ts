@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CustomFieldCatalogField, TicketCustomFieldValue } from '../../domain/ticket-custom-fields.js';
-import { integrationCustomFieldsOf } from '../integration-custom-fields.js';
+import { integrationCustomFieldsOf, plainFileNameOf } from '../integration-custom-fields.js';
 
 const SECRET_TEXT = 'Canary text the customer typed';
 
@@ -79,6 +79,13 @@ describe('integrationCustomFieldsOf (ADR-0118 §12: what an integration may show
       expect(integrationCustomFieldsOf([files], [fileValue([])], 'es')).toEqual([]);
       const plain = integrationCustomFieldsOf(catalog, values, 'es');
       expect(integrationCustomFieldsOf([...catalog, files], [...values, fileValue(ids)], 'es').filter((f) => f.type !== 'FILE')).toEqual(plain);
+    });
+  });
+
+  describe('plainFileNameOf (ADR-0143 §10, ADR-0104 §4)', () => {
+    it('turns control, format and line characters into one space and trims, leaving a plain name as it is', () => {
+      expect(plainFileNameOf('plano\n\u202Egnp.exe\u0000final.png ')).toBe('plano gnp.exe final.png');
+      expect(plainFileNameOf('factura 2026.pdf')).toBe('factura 2026.pdf');
     });
   });
 });

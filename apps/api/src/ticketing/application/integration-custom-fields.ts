@@ -28,6 +28,12 @@ export const isIntegrationField = (field: CustomFieldCatalogField): boolean => f
 export const fileCountTextOf = (count: number, language: CustomerLanguage): string =>
   language === 'es' ? `${count} ${count === 1 ? 'adjunto' : 'adjuntos'}` : `${count} ${count === 1 ? 'attachment' : 'attachments'}`;
 
+/**
+ * ADR-0104 §4: a file name as text an assistant reads: control and format characters (a NUL, a newline, a bidirectional override) become a space, so a name reads
+ * as one plain line and never as structure. The one rule `get_ticket_conversation` applies to the names of a message's files.
+ */
+export const plainFileNameOf = (name: string): string => name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/gu, ' ').trim();
+
 export function integrationCustomFieldsOf(catalog: readonly CustomFieldCatalogField[], values: readonly TicketCustomFieldValue[], language: CustomerLanguage): IntegrationCustomField[] {
   const shared = catalog.filter(isIntegrationField);
   const ids = new Set(shared.map((field) => field.fieldId));

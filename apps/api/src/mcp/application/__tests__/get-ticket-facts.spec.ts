@@ -100,6 +100,7 @@ describe('GetTicketFacts', () => {
   let kindsAsked: { client: McpClientId; productId: string | null }[];
   let data: Map<string, TicketData>;
   let dataAsked: string[];
+  let dataOptions: unknown[];
   let dataFails: 'access' | 'data' | undefined;
   let logger: FakeAppLogger;
   let query: GetTicketFacts;
@@ -116,6 +117,7 @@ describe('GetTicketFacts', () => {
     kindsAsked = [];
     data = new Map();
     dataAsked = [];
+    dataOptions = [];
     dataFails = undefined;
     logger = new FakeAppLogger();
     const teams = names({ [SPECIALISTS]: 'Finance' });
@@ -129,8 +131,8 @@ describe('GetTicketFacts', () => {
       agents,
       access: { kindsFor: (client, productId) => (kindsAsked.push({ client, productId }), dataFails === 'access' ? Promise.reject(new Error(`${CANARY} switch`)) : Promise.resolve(kinds)) },
       data: {
-        dataOf: (ticketId) =>
-          (dataAsked.push(ticketId), dataFails === 'data' ? Promise.reject(new Error(`${CANARY} Las Condes`)) : Promise.resolve(data.has(ticketId) ? Some(data.get(ticketId) as TicketData) : None)),
+        dataOf: (ticketId, options) =>
+          (dataAsked.push(ticketId), dataOptions.push(options), dataFails === 'data' ? Promise.reject(new Error(`${CANARY} Las Condes`)) : Promise.resolve(data.has(ticketId) ? Some(data.get(ticketId) as TicketData) : None)),
       },
       logger,
     });
@@ -377,6 +379,62 @@ describe('GetTicketFacts', () => {
       expect(view).not.toHaveProperty('ticketData');
       expect(view.number).toBe('BIL-7');
       expect(dataAsked).toEqual([]);
+    });
+
+    // ADR-0143 §10 / ADR-0104: a FILE field says how many files it holds with the ticket data key; its names, type and size only with the public messages key too.
+    describe('a FILE field (ADR-0143 §10)', () => {
+      const file = (index: number, name = `plano-${index}.png`): { name: string; contentType: string; size: number } => ({ name, contentType: 'image/png', size: 1000 + index });
+      const withFiles = (files: readonly { name: string; contentType: string; size: number }[]): TicketData =>
+        someData({ fields: [{ key: 'plan', label: 'Plan', type: 'SELECT', text: 'Pro' }, { key: 'drawings', label: 'Drawings', type: 'FILE', text: files.length === 1 ? '1 attachment' : `${files.length} attachments`, files }] });
+      const BOTH = ['mcp:tickets', 'mcp:ticket-data', 'mcp:conversation'];
+
+      it('answers the count alone, never a name, with only the ticket data key and when the token lacks mcp:conversation', async () => {
+        data.set(TICKET, withFiles([file(1, 'CANARY-plano.png')]));
+
+        kinds = ['ticketData'];
+        const only = expectOk(await query.execute({ actor: agent, client: CLIENT, scopes: BOTH, number: 'BIL-7' }));
+        kinds = ['ticketData', 'conversation'];
+        const noScope = expectOk(await query.execute({ actor: agent, client: CLIENT, scopes: ['mcp:tickets', 'mcp:ticket-data'], number: 'BIL-7' }));
+
+        for (const view of [only, noScope]) {
+          expect(view.ticketData?.fields[1]).toEqual({ key: 'drawings', label: 'Drawings', type: 'FILE', value: '1 attachment', truncated: false });
+          expect(JSON.stringify(view)).not.toContain('CANARY');
+        }
+        expect(dataOptions).toEqual([{ fileNames: false }, { fileNames: false }]);
+      });
+
+      it('answers the names, type and size too when the public messages key and scope also pass', async () => {
+        kinds = ['ticketData', 'conversation'];
+        data.set(TICKET, withFiles([file(1), file(2)]));
+
+        const view = expectOk(await query.execute({ actor: agent, client: CLIENT, scopes: BOTH, number: 'BIL-7' }));
+
+        expect(dataOptions).toEqual([{ fileNames: true }]);
+        expect(view.ticketData?.fields).toEqual([
+          { key: 'plan', label: 'Plan', type: 'SELECT', value: 'Pro', truncated: false },
+          { key: 'drawings', label: 'Drawings', type: 'FILE', value: '2 attachments', truncated: false, files: [file(1), file(2)], moreFiles: 0 },
+        ]);
+      });
+
+      it('answers through Slackbot, which has no scopes, with the two keys alone', async () => {
+        kinds = ['ticketData', 'conversation'];
+        data.set(TICKET, withFiles([file(1)]));
+
+        const view = expectOk(await query.execute({ actor: agent, client: 'slackbot', number: 'BIL-7' }));
+
+        expect(view.ticketData?.fields[1]).toMatchObject({ files: [file(1)], moreFiles: 0 });
+      });
+
+      it('bounds the names like a message\'s attachments: 5 at most, each cut at 100 characters with an ellipsis, and how many more there are', async () => {
+        kinds = ['ticketData', 'conversation'];
+        data.set(TICKET, withFiles([file(1, '😀'.repeat(150)), ...[2, 3, 4, 5, 6, 7].map((index) => file(index))]));
+
+        const field = expectOk(await query.execute({ actor: agent, client: CLIENT, scopes: BOTH, number: 'BIL-7' })).ticketData?.fields[1];
+
+        expect(field?.files).toHaveLength(5);
+        expect(field?.files?.[0]?.name).toBe(`${'😀'.repeat(99)}…`);
+        expect(field?.moreFiles).toBe(2);
+      });
     });
 
     it('checks the keys only after the agent may read the ticket (the fixed order)', async () => {

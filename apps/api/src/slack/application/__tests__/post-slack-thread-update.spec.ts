@@ -935,6 +935,40 @@ describe('posting a ticket update to its Slack thread', () => {
       });
     });
 
+    // ADR-0143 §10: a FILE field's count always travels; its names only while the organization shows message content, and never to an external channel.
+    describe('a FILE field (ADR-0143 §10)', () => {
+      const DRAWINGS = { label: 'Planos', text: '2 adjuntos', writtenByPerson: false, fileNames: ['CANARY-plano.png', 'CANARY-corte.pdf'] };
+
+      it('shows only the count while the organization does not show message content, and the names linked to the ticket once it does', async () => {
+        fields.fields = [PROJECT, DRAWINGS];
+        await run({ kind: 'OPENED', ticketId: TICKET });
+        expect(composer.parents[0]).toMatchObject({ audience: 'INTERNAL', fields: [{ label: 'Obra', text: 'Las Condes' }, { label: 'Planos', text: '2 adjuntos' }] });
+        expect(JSON.stringify(composer.parents[0])).not.toContain('CANARY');
+        expect(content.reads).toBe(1); // asked once for the names
+
+        content.on = true;
+        await run({ kind: 'FIELDS_CHANGED', ticketId: TICKET });
+        expect(composer.parents[1]).toMatchObject({ fields: [{ label: 'Obra', text: 'Las Condes' }, { label: 'Planos', text: '2 adjuntos', fileNames: ['CANARY-plano.png', 'CANARY-corte.pdf'] }] });
+      });
+
+      it('does not ask for the content setting for a FILE field without a name', async () => {
+        fields.fields = [PROJECT, { label: DRAWINGS.label, text: DRAWINGS.text, writtenByPerson: false }];
+        await run({ kind: 'OPENED', ticketId: TICKET });
+        expect(content.reads).toBe(0);
+        expect(composer.parents[0]).toMatchObject({ fields: [{ label: 'Obra' }, { label: 'Planos', text: '2 adjuntos' }] });
+      });
+
+      it('gives an external channel neither the count nor the names (golden rule 2)', async () => {
+        content.on = true;
+        fields.fields = [DRAWINGS];
+        await bindings.put(binding(`PRODUCT:${PRODUCT}`, 'C0SHARED', true));
+        await run({ kind: 'OPENED', ticketId: TICKET });
+        expect(composer.parents[0]).toMatchObject({ audience: 'EXTERNAL' });
+        expect(composer.parents[0]).not.toHaveProperty('fields');
+        expect(JSON.stringify(poster.posts)).not.toContain('CANARY');
+      });
+    });
+
     it('reads the content setting only for a TEXT value, when the parent is composed', async () => {
       fields.fields = [PROJECT];
       await run({ kind: 'OPENED', ticketId: TICKET });
