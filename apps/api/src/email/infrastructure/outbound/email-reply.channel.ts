@@ -1,4 +1,5 @@
-import { attachmentReferencesOf, escapeHtml, toEmailHtml, toPlainText } from '@tasuke/contracts/message-markdown';
+import { attachmentReferencesOf, escapeHtml, textWithoutPanelRedirects, toEmailHtml, toPlainText, withoutPanelRedirects } from '@tasuke/contracts/message-markdown';
+import type { MarkdownDocument } from '@tasuke/contracts/message-markdown';
 import type { AppLogger } from '../../../shared/application/app-logger.js';
 import { documentOf } from '../../../shared/kernel/message-body.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
@@ -67,7 +68,23 @@ export interface EmailReplyChannelDeps {
   readonly logger: AppLogger;
   /** The organization of the delivery in progress (the scheduler runs it inside it). */
   readonly tenantId: () => TenantId;
+  /** The origin the panel of the organization of the delivery in progress is served from; `undefined` when the installation does not know it (ADR-0108 §8). */
+  readonly panelOrigin: () => Promise<string | undefined>;
 }
+
+/**
+ * ADR-0108 §8: what the customer reads never goes through the panel's redirect page, which an agent brings along when they copy a message shown in the panel and
+ * which only an agent's session opens. Without a known panel, what the agent wrote leaves as it is.
+ */
+interface CustomerReading {
+  readonly document: (markdown: string) => MarkdownDocument;
+  readonly text: (text: string) => string;
+}
+
+const customerReadingOf = (panelOrigin: string | undefined): CustomerReading =>
+  panelOrigin === undefined
+    ? { document: documentOf, text: (text) => text }
+    : { document: (markdown) => withoutPanelRedirects(documentOf(markdown), panelOrigin), text: (text) => textWithoutPanelRedirects(text, panelOrigin) };
 
 /** How long a reply waits when its product has no connected mailbox: the channel is asked again then (no attempt spent). */
 const NO_MAILBOX_WAIT_MS = 60_000;
@@ -89,11 +106,11 @@ interface ReadFile {
 function markdownContentOf(
   reply: OutboundReply,
   files: readonly ReadFile[],
-  context: { readonly language: CustomerLanguage; readonly quote: { readonly body: string; readonly at: Date } | null; readonly messageId: string; readonly history: readonly HistoryBlock[] },
+  context: { readonly language: CustomerLanguage; readonly quote: { readonly body: string; readonly at: Date } | null; readonly messageId: string; readonly history: readonly HistoryBlock[]; readonly reading: CustomerReading },
 ): Pick<ComposedEmail, 'text' | 'attachments' | 'html'> {
   const label = imageLabelOf(context.language);
-  const body = documentOf(reply.body);
-  const signature = reply.signature === null || reply.signature.trim() === '' ? null : documentOf(reply.signature);
+  const body = context.reading.document(reply.body);
+  const signature = reply.signature === null || reply.signature.trim() === '' ? null : context.reading.document(reply.signature);
   const shown = new Set(attachmentReferencesOf(body).images);
   const bodyImages = files.filter((file) => shown.has(file.attachmentId));
   // One Content-ID per part, never an id of ours that two parts could share (a body file and a signature file are different stores).
@@ -119,16 +136,19 @@ function markdownContentOf(
  * The conversation under a reply (ADR-0141 §5), each message rendered for the text part and for the HTML part from its own format: a markdown reply by the subset's
  * renderer, anything else as plain text, escaped. An image of a message reads as its label: its bytes never travel, only the names of the files.
  */
-function historyBlocksOf(history: readonly OutboundHistoryMessage[], language: CustomerLanguage): HistoryBlock[] {
+function historyBlocksOf(history: readonly OutboundHistoryMessage[], language: CustomerLanguage, reading: CustomerReading): HistoryBlock[] {
   const label = imageLabelOf(language);
   return history.map((message) => {
     const rendered =
       message.bodyFormat === 'MARKDOWN'
         ? (() => {
-            const document = documentOf(message.body);
+            const document = reading.document(message.body);
             return { text: toPlainText(document, { image: label }), html: toEmailHtml(document, { imageSource: () => undefined, imageLabel: label }) };
           })()
-        : { text: message.body, html: message.body.split('\n').map(escapeHtml).join('<br>') };
+        : (() => {
+            const text = reading.text(message.body);
+            return { text, html: text.split('\n').map(escapeHtml).join('<br>') };
+          })();
     return { author: message.author, at: message.at, files: message.attachmentNames, ...rendered };
   });
 }
@@ -202,14 +222,15 @@ export class EmailReplyChannel implements CustomerReplyChannel {
       for await (const chunk of await file.open()) chunks.push(chunk);
       files.push({ attachmentId: file.attachmentId, filename: file.filename, contentType: file.contentType, content: Buffer.concat(chunks) });
     }
+    const reading = customerReadingOf(await this.deps.panelOrigin());
     // ADR-0141 §5: a reply that carries the conversation shows it in place of the quote.
-    const history = historyBlocksOf(conversation?.history ?? [], language);
+    const history = historyBlocksOf(conversation?.history ?? [], language, reading);
     const quote = quotes && history.length === 0 ? (conversation?.quote ?? null) : null;
     // ADR-0087 §7: a PLAIN reply (stored before, or written in Slack before decision D2) leaves as before, text only; a MARKDOWN one as text and HTML.
     const content =
       reply.bodyFormat === 'MARKDOWN'
-        ? markdownContentOf(reply, files, { language, quote, messageId, history })
-        : { text: replyTextOf({ body: reply.body, signature: reply.signature, ticketNumber: reply.ticketNumber, language, quote, history }), attachments: files.map(({ filename, contentType, content: bytes }) => ({ filename, contentType, content: bytes })) };
+        ? markdownContentOf(reply, files, { language, quote, messageId, history, reading })
+        : { text: replyTextOf({ body: reading.text(reply.body), signature: reply.signature === null ? null : reading.text(reply.signature), ticketNumber: reply.ticketNumber, language, quote, history }), attachments: files.map(({ filename, contentType, content: bytes }) => ({ filename, contentType, content: bytes })) };
     return composeEmail({
       from: { name: reply.senderName, address: mailbox.address },
       to: { name: reply.to.displayName, address: reply.to.email },

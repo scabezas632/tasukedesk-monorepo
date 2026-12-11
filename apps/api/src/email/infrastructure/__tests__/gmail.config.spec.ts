@@ -33,6 +33,12 @@ describe('the Gmail settings of the installation (ADR-0048 §2)', () => {
     expect(parseGmailEnv(configured).redirectUri).toBe(configured.GMAIL_OAUTH_REDIRECT_URI);
   });
 
+  it('gives the panel the replies are read against (ADR-0108 §8): PUBLIC_URL in single mode, none in hosted mode, where each organization has its own', () => {
+    expect(parseGmailEnv({ PUBLIC_URL: 'https://desk.example.com' }).panelUrl).toBe('https://desk.example.com');
+    expect(parseGmailEnv({}).panelUrl).toBeUndefined();
+    expect(parseGmailEnv({ PUBLIC_URL: 'https://desk.example.com', TENANCY_MODE: 'hosted' }).panelUrl).toBeUndefined();
+  });
+
   it('allows a loopback http redirect URI (a panel on this machine) and test endpoints', () => {
     const config = parseGmailEnv({ ...configured, GMAIL_OAUTH_REDIRECT_URI: 'http://localhost:3001/settings/mailboxes/callback', GMAIL_API_URL: 'http://127.0.0.1:3625', GMAIL_OAUTH_TOKEN_URL: 'http://127.0.0.1:3625/token' });
     expect(config.endpoints).toMatchObject({ gmailApiUrl: 'http://127.0.0.1:3625', tokenUrl: 'http://127.0.0.1:3625/token' });

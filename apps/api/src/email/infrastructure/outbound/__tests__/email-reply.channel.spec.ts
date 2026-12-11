@@ -18,6 +18,8 @@ import { SupportMailbox } from '../../../domain/support-mailbox.js';
 import { EmailReplyChannel, InMemorySentReplyLedger } from '../email-reply.channel.js';
 
 const DELIVERY = '0199aaaa-0000-7000-8000-0000000000d1';
+/** The origin the organization's panel is served from. */
+const PANEL = 'https://desk.acme.example.com';
 
 describe('EmailReplyChannel (ADR-0048 §8-9: a reply leaves by the mailbox of its product)', () => {
   let clock: FakeClock;
@@ -53,7 +55,7 @@ describe('EmailReplyChannel (ADR-0048 §8-9: a reply leaves by the mailbox of it
     });
     settings = new FakeReplySettingsDirectory();
     settings.set(PRODUCT, 'Producto X', { quoteMode: 'LAST_CUSTOMER_MESSAGE' });
-    channel = new EmailReplyChannel({ mailboxes, mailbox: transport, settings, ledger, contexts: contexts(), clock, logger: new FakeAppLogger(), tenantId: () => TEST_TENANT_ID });
+    channel = new EmailReplyChannel({ mailboxes, mailbox: transport, settings, ledger, contexts: contexts(), clock, logger: new FakeAppLogger(), tenantId: () => TEST_TENANT_ID, panelOrigin: () => Promise.resolve(PANEL) });
   });
 
   const reply = (overrides: Partial<OutboundReply> = {}): OutboundReply => ({
@@ -104,7 +106,7 @@ describe('EmailReplyChannel (ADR-0048 §8-9: a reply leaves by the mailbox of it
   ])('leaves the quote and its header out for %s, and keeps the body, the signature, the number and the threading', async (_, configure) => {
     settings = new FakeReplySettingsDirectory();
     configure(settings);
-    channel = new EmailReplyChannel({ mailboxes, mailbox: transport, settings, ledger, contexts: contexts(), clock, logger: new FakeAppLogger(), tenantId: () => TEST_TENANT_ID });
+    channel = new EmailReplyChannel({ mailboxes, mailbox: transport, settings, ledger, contexts: contexts(), clock, logger: new FakeAppLogger(), tenantId: () => TEST_TENANT_ID, panelOrigin: () => Promise.resolve(PANEL) });
     await channel.deliver(reply());
     const parsed = await PostalMime.parse(sent[0]?.raw ?? '');
     expect(parsed.text).toContain('Ya salió.');
@@ -387,5 +389,46 @@ describe('EmailReplyChannel (ADR-0048 §8-9: a reply leaves by the mailbox of it
     sendAnswer = () => Promise.resolve(Err({ kind: 'REVOKED' }));
     expect((await channel.deliver(reply())).kind).toBe('UNAVAILABLE');
     expect((await mailboxes.findById(mailboxId)).unwrap().toSnapshot()).toMatchObject({ status: 'DISCONNECTED', disconnectReason: 'REVOKED' });
+  });
+
+  // ADR-0108 §8: an agent who copies a message shown in the panel brings its redirect page along, which only an agent's session opens.
+  describe('a link of the panel\'s redirect page', () => {
+    const TARGET = 'https://calendar.example.com/appointments/AcZ-1';
+    const viaPanel = `${PANEL}/redirect?url=${encodeURIComponent(TARGET)}`;
+
+    it('leads the customer to the address it leads to, in the HTML and the text of a markdown reply and of its signature', async () => {
+      await channel.deliver(reply({ bodyFormat: 'MARKDOWN', body: `Agenda [Eduardo](${viaPanel}) o ${viaPanel}`, signature: `[Calendario](${viaPanel})` }));
+      const raw = sent[0]?.raw ?? '';
+      const parsed = await PostalMime.parse(raw);
+      expect(parsed.html).toContain(`<a href="${TARGET}">Eduardo</a> o ${TARGET}`);
+      expect(parsed.html).toContain(`<a href="${TARGET}">Calendario</a>`);
+      expect(parsed.text).toContain(`Agenda Eduardo <${TARGET}> o ${TARGET}`);
+      expect(parsed.text).toContain(`Calendario <${TARGET}>`);
+      expect(`${parsed.html ?? ''}${parsed.text ?? ''}`).not.toContain('/redirect');
+    });
+
+    it('leads the customer to the address it leads to in a plain reply and in the conversation under a reply', async () => {
+      const history = [{ author: 'Ana', at: new Date('2026-10-12T11:00:00.000Z'), body: `[Agenda](${viaPanel})`, bodyFormat: 'MARKDOWN' as const, attachmentNames: [] }, { author: 'Ana', at: new Date('2026-10-12T10:00:00.000Z'), body: `Agenda: ${viaPanel}`, bodyFormat: 'PLAIN' as const, attachmentNames: [] }];
+      await channel.deliver(reply({ body: `Agenda: ${viaPanel}`, signature: `Calendario: ${viaPanel}`, conversation: { ...reply().conversation!, quote: null, history } }));
+      const parsed = await PostalMime.parse(sent[0]?.raw ?? '');
+      expect(parsed.text).toContain(`Agenda: ${TARGET}`);
+      expect(parsed.text).toContain(`Calendario: ${TARGET}`);
+      expect(parsed.text).toContain(`Agenda <${TARGET}>`);
+      expect(parsed.text).not.toContain('/redirect');
+    });
+
+    it('leaves a redirect page of another site as the agent wrote it', async () => {
+      const other = `https://other.example.com/redirect?url=${encodeURIComponent(TARGET)}`;
+      await channel.deliver(reply({ bodyFormat: 'MARKDOWN', body: `[Agenda](${other})` }));
+      const parsed = await PostalMime.parse(sent[0]?.raw ?? '');
+      expect(parsed.html).toContain(`<a href="${other.replaceAll('&', '&amp;')}">Agenda</a>`);
+    });
+
+    it('sends the reply as written when the organization has no known panel', async () => {
+      channel = new EmailReplyChannel({ mailboxes, mailbox: transport, settings, ledger, contexts: contexts(), clock, logger: new FakeAppLogger(), tenantId: () => TEST_TENANT_ID, panelOrigin: () => Promise.resolve(undefined) });
+      expect((await channel.deliver(reply({ bodyFormat: 'MARKDOWN', body: `[Agenda](${viaPanel})` }))).kind).toBe('SENT');
+      const parsed = await PostalMime.parse(sent[0]?.raw ?? '');
+      expect(parsed.html).toContain(`<a href="${viaPanel}">Agenda</a>`);
+    });
   });
 });

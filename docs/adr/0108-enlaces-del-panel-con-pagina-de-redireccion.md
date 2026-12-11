@@ -81,6 +81,27 @@ la URL visible y clickeable a través de `/redirect`. Nunca queda peor que hoy.
   notificaciones siguen usando el texto guardado, con la URL.
 - La dirección de un enlace es dato personal, como el cuerpo, y nunca va a un log ni a una métrica.
 
+### 8. Lo que llega al cliente no pasa por la página de redirección (enmienda del 2026-12-09)
+- La página de redirección es solo para el agente: pide sesión (punto 1). Cuando un agente copia un mensaje que ve en el
+  panel y lo pega en el editor, el enlace copiado apunta a `/redirect?url=…`. El cliente que recibe ese correo cae en el
+  ingreso de Tasuke Desk y no puede abrir el enlace, y además desconfía de un enlace que no lleva a donde dice.
+- Por eso, lo que el cliente lee lleva la URL de destino, nunca la página de redirección:
+  - **El editor** guarda un enlace a `<origen del panel>/redirect?url=<url>` con la `<url>` a la que lleva. Hace lo mismo
+    con la dirección escrita como texto. Vale para todo lo que se escribe en el editor: respuestas, notas, respuestas
+    rápidas y firmas.
+  - **El correo de salida** hace lo mismo al armar una respuesta: el cuerpo, la firma y la conversación anterior. Usa el
+    origen del panel de la organización: `PUBLIC_URL` en modo single, o el subdominio de la organización en modo hosted
+    (F82). Así cubre también lo que se guardó antes de este cambio, como las respuestas programadas. Si no se conoce el
+    origen del panel, el correo sale tal como se escribió.
+  - **Los avisos al cliente** (el acuse de recibo, los avisos de las reglas de ADR-0085, la encuesta de ADR-0086 y los
+    demás avisos de sistema) hacen lo mismo con su texto, con el mismo origen del panel. Sus plantillas se escriben en un
+    campo de texto plano, así que la redirección solo llega ahí si el administrador pega la dirección de un enlace copiado
+    del panel.
+- Solo se reescribe la forma exacta que arma el panel: su origen, la ruta `/redirect` y un único parámetro `url` con una
+  URL `http` o `https`. La página de redirección de otro sitio y las demás páginas del panel no cambian.
+- Si la URL de destino no se puede enlazar en un mensaje (`http`, ADR-0087 §2), el enlace se reemplaza por su texto.
+- El código, en línea o en bloque, no cambia: es literal.
+
 ## Consecuencias
 - El agente lee los correos como el cliente y puede abrir cualquier enlace con un clic, viendo antes a dónde lleva.
 - Cada salida cuesta un clic más: el de «Ir a la página».

@@ -1,3 +1,4 @@
+import { textWithoutPanelRedirects } from '@tasuke/contracts/message-markdown';
 import type { AppLogger } from '../../../shared/application/app-logger.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
 import type { DomainContextFactory } from '../../../shared/kernel/domain-context.js';
@@ -20,6 +21,8 @@ export interface EmailSystemNoticeChannelDeps {
   readonly logger: AppLogger;
   /** The organization of the run in progress (the scheduler runs it inside it). */
   readonly tenantId: () => TenantId;
+  /** The origin the panel of the organization of the run in progress is served from; `undefined` when the installation does not know it (ADR-0108 §8). */
+  readonly panelOrigin: () => Promise<string | undefined>;
 }
 
 /** How long a notice waits when its product has no connected mailbox: the channel is asked again then (no attempt spent). */
@@ -65,7 +68,7 @@ export class EmailSystemNoticeChannel implements SystemNoticeChannel {
     }
 
     const threadId = notice.thread.threads.find((thread) => thread.mailboxId === mailbox.id)?.threadId ?? null;
-    const sent = await this.deps.mailbox.send(access, { raw: this.compose(notice, mailbox, messageId), threadId });
+    const sent = await this.deps.mailbox.send(access, { raw: this.compose(notice, mailbox, messageId, await this.deps.panelOrigin()), threadId });
     if (sent.isErr()) {
       const failure = sent.unwrapErr();
       if (failure.kind === 'REJECTED') return { kind: 'PERMANENT_FAILURE', reason: failure.reason };
@@ -75,7 +78,7 @@ export class EmailSystemNoticeChannel implements SystemNoticeChannel {
     return { kind: 'SENT', emailMessageId: sent.unwrap().messageIdHeader ?? messageId };
   }
 
-  private compose(notice: OutboundSystemNotice, mailbox: SupportMailbox, messageId: string): Uint8Array {
+  private compose(notice: OutboundSystemNotice, mailbox: SupportMailbox, messageId: string, panelOrigin: string | undefined): Uint8Array {
     const [local = '', domain = ''] = mailbox.address.split('@');
     const subaddressed = notice.ticketNumber !== null && mailbox.plusAddressing;
     return composeEmail({
@@ -89,7 +92,8 @@ export class EmailSystemNoticeChannel implements SystemNoticeChannel {
       inReplyTo: notice.thread.inReplyTo,
       references: notice.thread.references,
       date: this.deps.clock.now(),
-      text: notice.text,
+      // ADR-0108 §8: an address copied from the panel leads the customer where its redirect page leads, which only an agent's session opens.
+      text: panelOrigin === undefined ? notice.text : textWithoutPanelRedirects(notice.text, panelOrigin),
       attachments: [],
       autoReplied: true,
     });
