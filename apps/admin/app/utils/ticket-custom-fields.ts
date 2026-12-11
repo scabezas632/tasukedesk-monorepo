@@ -77,9 +77,10 @@ export function valueText(row: FieldRow, words: { readonly yes: string; readonly
   // ADR-0143 §3: the ids of a FILE value are never words: how many files it holds, or nothing without the words for it.
   if (isFileRow(row)) return Array.isArray(value.value) && value.value.length > 0 ? (words.files?.(value.value.length) ?? '') : '';
   if (typeof value.value === 'boolean') return value.value ? words.yes : words.no;
+  // A saved label comes first: a FILE value never carries one, while an archived SELECT may have UUIDs for option values.
+  if (value.label !== undefined) return typeof value.label === 'string' ? value.label : value.label.join(', ');
   // The same for a list of attachment ids the catalog cannot name as a FILE field.
   if (row.field === undefined && isAttachmentIds(value.value)) return words.files?.(value.value.length) ?? '';
-  if (value.label !== undefined) return typeof value.label === 'string' ? value.label : value.label.join(', ');
   if (Array.isArray(value.value)) return value.value.join(', ');
   return row.field?.options.find((option) => option.value === value.value)?.label ?? String(value.value);
 }

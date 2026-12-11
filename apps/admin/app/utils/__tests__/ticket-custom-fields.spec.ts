@@ -54,6 +54,11 @@ describe('lists of attachment ids and empty lists (ADR-0143 §3)', () => {
   const uuid = '7c1f3a52-9d4e-4b6a-8e21-5f0a9b3c7d10';
   const row = (value: TicketCustomFieldValue['value'], field?: ReturnType<typeof aField>) => ({ fieldId: 'fx', key: 'plans', label: 'plans', ...(field === undefined ? {} : { field }), value: { fieldId: 'fx', key: 'plans', fill: 'MANUAL' as const, value }, required: false, archived: false });
 
+  it('uses the label saved with a value of a field the catalog cannot name, even when its option values are UUIDs (an archived SELECT is not a FILE)', () => {
+    const labelled = { ...row([uuid]), value: { fieldId: 'fx', key: 'plans', fill: 'MANUAL' as const, value: [uuid], label: ['Plan Oro'] } };
+    expect(valueText(labelled, words)).toBe('Plan Oro');
+  });
+
   it('says how many files a value holds, never the ids, when the catalog does not know the field', () => {
     expect(valueText(row([uuid]), words)).toBe('1 archivos');
     expect(valueText(row([uuid, '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed']), { yes: 'Sí', no: 'No' })).toBe('');

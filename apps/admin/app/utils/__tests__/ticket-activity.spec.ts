@@ -130,6 +130,10 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
       expect(text(describeFact(unknown({ value: [uuid] }, { value: [uuid, '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed'] }), context).detail)).toBe('plans: 1 archivo → 2 archivos');
     });
 
+    it('uses the label saved with a value, even when its option values are UUIDs (an archived SELECT is not a FILE)', () => {
+      expect(text(describeFact(unknown({ value: [uuid], label: ['Plan Oro'] }, { value: [uuid, '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed'], label: ['Plan Oro', 'Plan Plata'] }), context).detail)).toBe('plans: Plan Oro → Plan Oro, Plan Plata');
+    });
+
     it('keeps the other lists and values as they were', () => {
       expect(text(describeFact(unknown({ value: ['planos'] }, { value: ['costos', 'planos'] }), context).detail)).toBe('plans: planos → costos, planos');
       expect(text(describeFact(unknown({ value: [] }, { value: 'x' }), context).detail)).toBe('plans:  → x');

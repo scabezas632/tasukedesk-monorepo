@@ -199,9 +199,10 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
       const name = (change: (typeof entry.changes)[number]): string => context.customFieldLabel?.(change.fieldId) ?? change.key;
       const side = (value: { readonly value: string | number | boolean | readonly string[]; readonly label?: string | readonly string[] } | null, unknownField = false): string => {
         if (value === null) return t(`${PREFIX}.customField.empty`);
+        // A saved label comes first: a FILE value never carries one, while an archived SELECT may have UUIDs for option values.
+        if (value.label !== undefined) return typeof value.label === 'string' ? value.label : value.label.join(', ');
         // ADR-0143 §4: a list of attachment ids of a field nobody can name is a count, never the ids.
         if (unknownField && isAttachmentIds(value.value)) return fileCountText(value.value.length, t);
-        if (value.label !== undefined) return typeof value.label === 'string' ? value.label : value.label.join(', ');
         if (typeof value.value === 'boolean') return t(`${PREFIX}.customField.${value.value ? 'yes' : 'no'}`);
         return typeof value.value === 'object' ? value.value.join(', ') : String(value.value);
       };
