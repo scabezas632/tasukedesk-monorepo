@@ -161,7 +161,7 @@ const missingNames = computed(() => preview.value.missing.map((field) => `«${fi
           :aria-labelledby="`${headingId}-${field.key}`"
           disabled
         >
-          {{ t('config.formFields.file.preview.pick') }}
+          {{ (field.maxFiles ?? 1) === 1 ? t('config.formFields.file.preview.pickOne') : t('config.formFields.file.preview.pick') }}
         </UiButton>
         <span
           :id="`${headingId}-${field.key}-count`"

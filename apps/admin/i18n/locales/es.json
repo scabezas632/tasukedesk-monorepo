@@ -3879,7 +3879,8 @@
         },
         "quotaWarning": "Los campos de archivo de este tema suman más de {quota} archivos: el cliente no podrá completarlos todos al máximo.",
         "preview": {
-          "pick": "Elegir archivos",
+          "pick": "Subir archivos",
+          "pickOne": "Subir archivo",
           "upToOne": "Hasta 1 archivo",
           "upToMany": "Hasta {count} archivos",
           "sample": "Vista de muestra: no se sube ningún archivo."

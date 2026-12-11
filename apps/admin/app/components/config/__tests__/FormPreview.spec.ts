@@ -39,12 +39,21 @@ describe('the preview of a field of files', () => {
   const shots = (maxFiles: number, defaultRule: 'OPTIONAL' | 'REQUIRED' = 'OPTIONAL') => aField({ id: 'u1', key: 'shots', label: 'Capturas', type: 'FILE', maxFiles, defaultRule });
   const preview = (field: ReturnType<typeof shots>) => mount(FormPreview, { props: { catalog: aCatalog([field]), topics: [], topicId: null, topicName: 'Sin tema' }, attachTo: document.body });
 
+  it('names the selector in the singular, as the widget does, when the field takes one file', () => {
+    const wrapper = preview(shots(1, 'OPTIONAL'));
+    const text = wrapper.get('[data-key="shots"] [data-part="preview-file"]').text();
+    expect(text).toContain('Subir archivo');
+    expect(text).not.toContain('Subir archivos');
+    expect(text).toContain('Hasta 1 archivo');
+    wrapper.unmount();
+  });
+
   it('shows a file selector with its label, the required mark and the count, without an input that uploads', () => {
     const wrapper = preview(shots(3, 'REQUIRED'));
     const field = wrapper.get('[data-key="shots"]');
     expect(field.get('[data-part="preview-file"]').text()).toContain('Capturas (obligatorio)');
     expect(field.get('[data-part="preview-file"]').text()).toContain('Hasta 3 archivos');
-    expect(field.get('[data-part="preview-file"]').text()).toContain(es.config.formFields.file.preview.pick);
+    expect(field.get('[data-part="preview-file"]').text()).toContain('Subir archivos'); // the widget's label for a field of several files
     expect(field.find('input[type="file"]').exists()).toBe(false);
     expect(field.find('input[type="text"]').exists()).toBe(false);
     wrapper.unmount();

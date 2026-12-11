@@ -3879,7 +3879,8 @@
         },
         "quotaWarning": "The file fields of this topic add up to more than {quota} files: the customer will not be able to fill them all to the maximum.",
         "preview": {
-          "pick": "Choose files",
+          "pick": "Upload files",
+          "pickOne": "Upload file",
           "upToOne": "Up to 1 file",
           "upToMany": "Up to {count} files",
           "sample": "Sample view: no file is uploaded."
