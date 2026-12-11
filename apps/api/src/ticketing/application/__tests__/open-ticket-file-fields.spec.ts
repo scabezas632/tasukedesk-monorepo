@@ -185,6 +185,11 @@ describe('opening a ticket with FILE custom fields (ADR-0143)', () => {
     ['an upload of another contact', () => uploaded({ contactId: JOHN }), AttachmentNotAvailableError],
     ['an upload for another product', () => uploaded({ productId: OTHER_PRODUCT }), AttachmentNotAvailableError],
     ['an upload the scanner holds back', () => uploaded({ scanStatus: ScanStatus.INFECTED }), AttachmentNotAvailableError],
+    ['a pending upload of an AGENT (not a contact), whatever its category', async () => {
+      const file = expectOk(Attachment.upload({ id: ids.next(), ticketId: ids.next(), agentId: ids.next(), filename: 'agent.pdf', type: 'pdf', size: 10, sha256: 'a'.repeat(64), scanStatus: ScanStatus.CLEAN, uploadedAt: clock.now() }, limits));
+      await attachments.add(file);
+      return file.id;
+    }, AttachmentNotAvailableError],
     ['an id that names no file', () => Promise.resolve('00000000-0000-7000-8000-00000000beef'), AttachmentNotFoundError],
   ])('refuses %s as the message does, linking nothing', async (_, file, error) => {
     const mine = await uploaded();

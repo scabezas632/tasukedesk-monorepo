@@ -2,6 +2,9 @@ import type { FileCategory } from '../../shared/kernel/file-category.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { AttachmentState } from './attachment.js';
+import type { Attachment } from './attachment.js';
+import type { Message } from './message.js';
 import { AttachmentNotFoundError, CustomFieldInvalidError } from './ticketing.errors.js';
 import type { CustomFieldError } from './ticketing.errors.js';
 
@@ -46,4 +49,25 @@ export function duplicatedFieldFiles(fields: readonly { readonly key: string; re
  */
 export function checkFieldFileCategories(fields: readonly { readonly key: string; readonly accepts: readonly FileCategory[]; readonly categories: readonly FileCategory[] }[]): CustomFieldError[] {
   return fields.filter((field) => field.accepts.length > 0 && field.categories.some((category) => !field.accepts.includes(category))).map((field) => ({ key: field.key, reason: 'TYPE' as const }));
+}
+
+/**
+ * ADR-0143 §8: whether an agent may give `file` to a `FILE` field of the ticket `ticketId`: a stored, linked file (never an expired one, one the expiry claimed or
+ * a copy still being copied), of a PUBLIC message the customer wrote on that same ticket (`message`: widget or e-mail), not made by Tasuke (derived) and in no
+ * field. Never a file of an internal note or an agent's reply (golden rule 2), nor one given to the ticket with no message, which is the customer's own field file
+ * or an agent's upload: the field keeps only what the customer gave.
+ */
+export function isFileOfCustomerConversation(file: Attachment, message: Message | undefined, ticketId: string): boolean {
+  const s = file.toSnapshot();
+  return (
+    s.state === AttachmentState.LINKED &&
+    s.ticketId === ticketId &&
+    s.messageId !== null &&
+    message !== undefined &&
+    message.id === s.messageId &&
+    message.ticketId === ticketId &&
+    message.isWrittenByCustomerInPublic &&
+    !file.isDerived &&
+    file.customFieldId === undefined
+  );
 }

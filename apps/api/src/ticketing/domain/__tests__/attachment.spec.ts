@@ -270,6 +270,31 @@ describe('a contact upload (ADR-0111 §1-§2)', () => {
     expect(attachment.customFieldId).toBe(FIELD);
   });
 
+  it('joins a field of its ticket with no message (ADR-0143 §7): pending to linked, tied to the ticket and the field, whose message stays null', () => {
+    const attachment = expectOk(byContact());
+    expectOk(attachment.linkToCustomerField(FIELD, jane));
+    expect(attachment.toSnapshot()).toMatchObject({ ticketId: TICKET, state: AttachmentState.LINKED, messageId: null, customFieldId: FIELD });
+    expectErr(attachment.linkToCustomerField(FIELD, jane), AttachmentNotAvailableError);
+  });
+
+  it.each<[string, Partial<Parameters<typeof Attachment.uploadByContact>[0]>, { ticketId: string; contactId: string; productId: string }]>([
+    ['another contact', {}, { ...jane, contactId: JOHN }],
+    ['another product', {}, { ...jane, productId: OTHER_PRODUCT }],
+    ['a scanner that holds it back', { scanStatus: ScanStatus.PENDING }, jane],
+  ])('is not given to a field by %s, and stays pending', (_, overrides, by) => {
+    const attachment = expectOk(byContact(overrides));
+    expectErr(attachment.linkToCustomerField(FIELD, by), AttachmentNotAvailableError);
+    expect(attachment.toSnapshot()).toMatchObject({ state: AttachmentState.PENDING, messageId: null, ticketId: null });
+    expect(attachment.toSnapshot()).not.toHaveProperty('customFieldId');
+  });
+
+  it('is never given to a field when it is linked already, nor is an agent upload', () => {
+    const linked = expectOk(byContact());
+    expectOk(linked.linkToCustomerMessage(MESSAGE, jane));
+    expectErr(linked.linkToCustomerField(FIELD, jane), AttachmentNotAvailableError);
+    expectErr(expectOk(upload({ agentId: JANE })).linkToCustomerField(FIELD, jane), AttachmentNotAvailableError);
+  });
+
   it('does not keep the field when it is not available to the contact (nothing half linked)', () => {
     const attachment = expectOk(byContact());
     expectErr(attachment.linkToCustomerMessage(MESSAGE, { ...jane, contactId: JOHN }, FIELD), AttachmentNotAvailableError);
@@ -349,6 +374,15 @@ describe('the copy of a file of a moved ticket (ADR-0095 §4)', () => {
   };
   const COPIED_AT = new Date('2026-11-14T12:00:00.000Z');
   const copyOf = (source: Attachment): Attachment => expectOk(Attachment.copyOf(source, { id: COPY, ticketId: NEW_TICKET, messageId: COPIED_MESSAGE, copiedAt: COPIED_AT }));
+
+  it('is a copy for a field with no message (ADR-0143 §9): COPYING, on the new ticket, in the destination field, with the facts of its source', () => {
+    const FIELD = '00000000-0000-7000-8000-0000000000fa';
+    const source = linked({ scanStatus: ScanStatus.CLEAN });
+    const copy = expectOk(Attachment.copyOf(source, { id: COPY, ticketId: NEW_TICKET, messageId: null, customFieldId: FIELD, copiedAt: COPIED_AT }));
+    expect(copy.toSnapshot()).toEqual({ ...source.toSnapshot(), id: COPY, ticketId: NEW_TICKET, messageId: null, customFieldId: FIELD, state: AttachmentState.COPYING, uploadedAt: COPIED_AT });
+    expect(copy.customFieldId).toBe(FIELD);
+    expectErr(Attachment.copyOf(source, { id: COPY, ticketId: NEW_TICKET, messageId: null, customFieldId: 'nope', copiedAt: COPIED_AT }), InvalidAttachmentError);
+  });
 
   it('is COPYING, on the new ticket and its copied message, with the facts of its source and the copy instant as its upload (ADR-0076 §4)', () => {
     const source = linked({ scanStatus: ScanStatus.CLEAN });
@@ -491,7 +525,7 @@ describe('a file in a custom field (ADR-0143 §3)', () => {
 
     it('refuses more files than the quota with the too-many error, and more bytes with the too-large one', () => {
       expectErr(checkFieldAttachments(files(11), limits), TooManyAttachmentsError);
-      expect(expectErr(checkFieldAttachments(files(3, 9 * MIB), limits), AttachmentTooLargeError).scope).toBe('MESSAGE');
+      expect(expectErr(checkFieldAttachments(files(3, 9 * MIB), limits), AttachmentTooLargeError).scope).toBe('FIELDS'); // its own scope: the files of the fields, not of a message
     });
 
     it('is not the message limit: it follows its own configuration', () => {

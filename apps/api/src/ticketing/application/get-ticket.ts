@@ -61,6 +61,8 @@ export interface FieldFileView {
   readonly size: number;
   readonly contentType: string;
   readonly expired: boolean;
+  /** ADR-0143 §9: only for the agents, while the copy a move or a split made of it waits for its bytes. */
+  readonly copying?: true;
 }
 
 /** A value a view carries: a `FILE` value also has its `files`, read from the attachments (the value itself is the list of their ids). */
@@ -343,6 +345,9 @@ export class GetTicket {
     // ADR-0053 §7: an escalated ticket reads «En curso» for its customer, by the role of its status.
     const statusCategory = customerStatusCategoryOf(place.statusCategory, place.statusId, await this.statuses.escalationStatusIdsOf(snapshot.productId));
     const files = await this.filesOf(thread, 'CONTACT');
+    const fields = await this.customerFieldsOf(ticket.id, snapshot.productId, snapshot.topicId, snapshot.customFields, hostOptions);
+    // ADR-0143 §4: a file names its field only when the customer sees that field (visible to them and not hidden for the topic): the id of any other never leaves.
+    const seenFields = new Set(fields.customFields.map((value) => value.fieldId));
     const image = thread.some((message) => message.bodyFormat === 'MARKDOWN') ? imageLabelOf(await this.customerLanguageOf(ticket.id, snapshot.productId)) : undefined;
     const view: CustomerTicketView = {
       viewer: 'CONTACT',
@@ -352,7 +357,7 @@ export class GetTicket {
       subject: customerSubjectOf(snapshot),
       statusCategory,
       ...(statusCategory === StatusCategory.SOLVED && snapshot.solvedAt !== null ? { solvedAt: snapshot.solvedAt } : {}),
-      ...(await this.customerFieldsOf(ticket.id, snapshot.productId, snapshot.topicId, snapshot.customFields, hostOptions)),
+      ...fields,
       messages: thread.map((message) => {
         const { id, author, createdAt, body, bodyFormat } = message.toSnapshot();
         // ADR-0087 §8: `body` is the plain text (a markdown reply's derived one) for a client that does not draw markdown; a markdown reply also carries its
@@ -364,7 +369,7 @@ export class GetTicket {
           bodyFormat,
           ...(bodyFormat === 'MARKDOWN' ? { markdown: body } : {}),
           createdAt,
-          attachments: files(message),
+          attachments: files(message).map(({ customFieldId, ...file }) => (customFieldId !== undefined && seenFields.has(customFieldId) ? { ...file, customFieldId } : file)),
         };
       }),
     };
@@ -389,22 +394,22 @@ export class GetTicket {
 
   /**
    * ADR-0143 §3, §4, §12: a `FILE` value with its files, read from the attachments in one query for all the fields, in the order of the value. A file that is not
-   * of this ticket (or not found) is left out: the ids are the ticket's, but a view never trusts them. The customer reads only the files they may download
+   * of this ticket, not in this field (or not found) is left out: the ids are the ticket's, but a view never trusts them. The customer reads only the files they may download
    * (never a derived one, nor one the scanner holds back); an expired one is read as expired, with no name. Without the attachments the value carries no `files`.
    */
   private async withFiles(ticketId: string, values: readonly TicketCustomFieldValue[], reader: 'CONTACT' | 'AGENT'): Promise<TicketCustomFieldView[]> {
     const ids = values.flatMap((value) => (value.type === 'FILE' && Array.isArray(value.value) ? (value.value as readonly string[]) : []));
     if (this.attachments === undefined || ids.length === 0) return [...values];
     const byId = new Map((await this.attachments.findByIds(ids)).map((row) => [row.id, row]));
-    const filesOf = (listed: readonly string[]): FieldFileView[] =>
+    const filesOf = (fieldId: string, listed: readonly string[]): FieldFileView[] =>
       listed.flatMap((id) => {
         const row = byId.get(id);
-        if (row === undefined || row.toSnapshot().ticketId !== ticketId) return [];
+        if (row === undefined || row.toSnapshot().ticketId !== ticketId || row.customFieldId !== fieldId) return []; // the same rule as the download: the file is in THIS field
         if (reader === 'CONTACT' && (!row.isAvailable || row.isDerived)) return [];
         const { filename, size } = row.toSnapshot();
-        return [{ id, filename, size, contentType: row.contentType, expired: row.isExpired }];
+        return [{ id, filename, size, contentType: row.contentType, expired: row.isExpired, ...(reader === 'AGENT' && row.isCopying ? { copying: true as const } : {}) }];
       });
-    return values.map((value) => (value.type === 'FILE' && Array.isArray(value.value) ? { ...value, files: filesOf(value.value as readonly string[]) } : value));
+    return values.map((value) => (value.type === 'FILE' && Array.isArray(value.value) ? { ...value, files: filesOf(value.fieldId, value.value as readonly string[]) } : value));
   }
 
   /** ADR-0143 §4: the linked files of the ticket that are in no message, for the agents' view; none without the attachments. */

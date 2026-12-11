@@ -149,6 +149,16 @@ describe('GetTicket with FILE custom fields (ADR-0143 §4)', () => {
       expect(expectOk(await get.execute({ actor: agent, ticketId }))).toMatchObject({ customFields: [{ files: [{ id: infected.id, expired: false }] }] });
     });
 
+    it('marks a file whose copy waits for its bytes as copying for the agent (ADR-0143 §9), and the customer is not given it until it is copied', async () => {
+      const base = upload().toSnapshot() as StoredAttachmentSnapshot;
+      const copy = Attachment.fromSnapshot({ ...base, state: AttachmentState.COPYING, ticketId, messageId: null, customFieldId: INVOICE });
+      await attachments.add(copy);
+      await withValues({ fieldId: INVOICE, key: 'invoice', files: [copy.id] });
+      expect(expectOk(await get.execute({ actor: agent, ticketId }))).toMatchObject({ customFields: [{ files: [{ id: copy.id, copying: true }] }] });
+      const seen = expectOk(await get.execute({ actor: customer, ticketId }));
+      expect(seen.viewer === 'CONTACT' ? seen.customFields?.[0]?.files : undefined).toEqual([]);
+    });
+
     it('never reads a file of another ticket named by a value, nor one that does not exist', async () => {
       const foreign = await inNoMessage(INVOICE, {}, '00000000-0000-7000-8000-0000000000a9');
       await withValues({ fieldId: INVOICE, key: 'invoice', files: [foreign.id, '00000000-0000-7000-8000-00000000beef'] });
@@ -236,8 +246,35 @@ describe('GetTicket with FILE custom fields (ADR-0143 §4)', () => {
     it('labels the files of the first message with their field too (the first message is PUBLIC)', async () => {
       const file = await inMessage(INVOICE);
       await carry(file);
+      await withValues({ fieldId: INVOICE, key: 'invoice', files: [file.id] });
       const view = expectOk(await get.execute({ actor: customer, ticketId }));
       expect(view.viewer === 'CONTACT' ? view.messages[0]?.attachments : undefined).toEqual([expect.objectContaining({ id: file.id, customFieldId: INVOICE })]);
+    });
+
+    it('never names a field the customer does not see on a file of a message (the id of a field that is hidden or not visible to them), but the agent does', async () => {
+      const [visible, hidden] = [await inMessage(INVOICE), await inMessage(SECRET)];
+      await carry(visible, hidden);
+      await withValues({ fieldId: INVOICE, key: 'invoice', files: [visible.id] }, { fieldId: SECRET, key: 'internalPlans', files: [hidden.id] });
+      const seen = expectOk(await get.execute({ actor: customer, ticketId }));
+      const attachments = seen.viewer === 'CONTACT' ? seen.messages[0]?.attachments : undefined;
+      expect(attachments?.find((a) => a.id === visible.id)).toMatchObject({ customFieldId: INVOICE });
+      expect(attachments?.find((a) => a.id === hidden.id)).toBeDefined();
+      expect(attachments?.find((a) => a.id === hidden.id)).not.toHaveProperty('customFieldId');
+      expect(JSON.stringify(seen)).not.toContain(SECRET);
+      const agentView = expectOk(await get.execute({ actor: agent, ticketId }));
+      expect(agentView.viewer === 'AGENT' ? agentView.messages[0]?.attachments.find((a) => a.id === hidden.id) : undefined).toMatchObject({ customFieldId: SECRET });
+    });
+
+    it.each<[string, () => Promise<string>]>([
+      ['in no field', async () => (await inMessage()).id],
+      ['in another field', async () => (await inMessage(SECRET)).id],
+    ])('lists no file the value names whose row is %s (the same rule as the download), for the customer and the agent', async (_, make) => {
+      const [mine, stray] = [await inMessage(INVOICE), await make()];
+      await withValues({ fieldId: INVOICE, key: 'invoice', files: [mine.id, stray] });
+      for (const actor of [customer, agent]) {
+        const view = expectOk(await get.execute({ actor, ticketId }));
+        expect(view.customFields?.[0]?.files?.map((file) => file.id)).toEqual([mine.id]);
+      }
     });
   });
 });

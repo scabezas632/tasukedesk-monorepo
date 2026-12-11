@@ -1125,6 +1125,7 @@ export const AgentTicketViewViewer = {
 
 export interface CustomFieldFile {
   contentType: string;
+  copying?: true;
   expired: boolean;
   /** @nullable */
   filename: string | null;

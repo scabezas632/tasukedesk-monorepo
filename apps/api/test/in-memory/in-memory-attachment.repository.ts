@@ -44,7 +44,8 @@ export class InMemoryAttachmentRepository implements AttachmentRepository {
   }
 
   putInField(attachmentId: string, customFieldId: string): Promise<boolean> {
-    return Promise.resolve(this.transition(attachmentId, (attachment) => attachment.putInField(customFieldId).isOk()));
+    const field = canonicalUuid(customFieldId); // as the Mongo repository does: any spelling of the field is the same field
+    return Promise.resolve(field !== undefined && this.transition(attachmentId, (attachment) => attachment.putInField(field).isOk()));
   }
 
   takeOutOfField(attachmentId: string, customFieldId: string): Promise<boolean> {

@@ -99,11 +99,12 @@ export class MongoAttachmentRepository implements AttachmentRepository {
 
   async link(attachment: Attachment): Promise<boolean> {
     const s = attachment.toSnapshot();
-    if (s.messageId === null || s.ticketId === null) throw new Error('Only a linked attachment is saved as linked');
+    // ADR-0143 §7: a file a customer gives a FILE field after sending has no message, only its field.
+    if (s.ticketId === null || (s.messageId === null && s.customFieldId === undefined)) throw new Error('Only a linked attachment is saved as linked');
     // The ticket is set too: a contact's upload gets it only now (ADR-0111 §1); an agent's keeps the one it had.
     const { matchedCount } = await this.attachments.updateOne(
       { _id: toBinary(s.id), state: AttachmentState.PENDING },
-      { $set: { state: AttachmentState.LINKED, messageId: toBinary(s.messageId), ticketId: toBinary(s.ticketId), ...(s.customFieldId === undefined ? {} : { customFieldId: toBinary(s.customFieldId) }) } },
+      { $set: { state: AttachmentState.LINKED, messageId: s.messageId === null ? null : toBinary(s.messageId), ticketId: toBinary(s.ticketId), ...(s.customFieldId === undefined ? {} : { customFieldId: toBinary(s.customFieldId) }) } },
     );
     return matchedCount === 1;
   }

@@ -9,9 +9,14 @@ import type { StatusCategory as Category } from '../../shared/kernel/status-cate
 import type { Ticket } from '../domain/ticket.js';
 import { applyCustomFieldChanges, CustomFieldEditor, customerVisibleCustomFields, customFieldValuesAfter } from '../domain/ticket-custom-fields.js';
 import type { CustomFieldChanges, CustomFieldForm, TicketCustomFieldValue } from '../domain/ticket-custom-fields.js';
+import type { MessageRepository } from '../domain/message.repository.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
-import { CustomFieldNotAvailableError, CustomFieldsChangeNotAllowedError, CustomFieldsNotEditableError, TicketNotFoundError } from '../domain/ticketing.errors.js';
+import type { CustomFieldNotAvailableError } from '../domain/ticketing.errors.js';
+import { CustomFieldsChangeNotAllowedError, CustomFieldsNotEditableError, TicketNotFoundError } from '../domain/ticketing.errors.js';
 import type { CustomFieldInvalidError, TicketAlreadyExistsError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
+import { planFileFields } from './change-file-fields.js';
+import type { FileFieldEditor, FileFieldsError } from './change-file-fields.js';
+import type { MessageAttachments } from './link-attachments.js';
 import { withGroupMembers } from './group-reach.js';
 import type { GroupMembers } from './group-reach.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
@@ -38,7 +43,7 @@ export interface ChangeTicketCustomFieldsResult {
   readonly changed: boolean;
 }
 
-type ValuesError = CustomFieldNotAvailableError | CustomFieldInvalidError | TicketNotModifiableError | TicketAlreadyExistsError | ConcurrencyError;
+type ValuesError = CustomFieldNotAvailableError | CustomFieldInvalidError | FileFieldsError | TicketNotModifiableError | TicketAlreadyExistsError | ConcurrencyError;
 
 export type ChangeTicketCustomFieldsError = TicketNotFoundError | CustomFieldsChangeNotAllowedError | ValuesError;
 export type ChangeMyTicketCustomFieldsError = TicketNotFoundError | CustomFieldsNotEditableError | ValuesError;
@@ -46,6 +51,8 @@ export type ChangeMyTicketCustomFieldsError = TicketNotFoundError | CustomFields
 interface Deps {
   readonly tickets: TicketRepository;
   readonly forms: CustomFieldFormDirectory;
+  /** ADR-0143: the rows of the files and the limits; absent in a wiring without attachments, where naming a FILE field is a bug. */
+  readonly files?: MessageAttachments | undefined;
 }
 
 /**
@@ -59,22 +66,24 @@ async function change(
   category: Category | undefined,
   values: CustomFieldChanges,
   editor: { readonly editor: CustomFieldEditor; readonly hostOptions: HostFieldOptions },
+  files: FileFieldEditor,
   ctx: DomainContext,
 ): Promise<Result<{ form: CustomFieldForm; changed: boolean }, ValuesError>> {
   const productId = ticket.productId as string; // `mayChangeCustomFields` refused a ticket without a product before this
   const current = ticket.customFields;
   const form = await deps.forms.formOf({ productId, topicId: ticket.toSnapshot().topicId, values: customFieldValuesAfter(current, values), hostOptions: editor.hostOptions });
-  // ADR-0143: the files of a FILE field are given and taken away by a later delivery (§7, §8), which links them to the field and counts the quota in this unit of
-  // work; until then no change names one, so a ticket never keeps a file value whose file is not in the field.
-  const files = form.fields.filter((field) => field.type === 'FILE' && Object.hasOwn(values, field.key));
-  if (files.length > 0) return Err(new CustomFieldNotAvailableError(files.map((field) => ({ key: field.key, reason: 'NOT_AVAILABLE' as const }))));
   const next = applyCustomFieldChanges({ form, current, changes: values, editor: editor.editor });
   if (next.isErr()) return next;
-  const changed = ticket.changeCustomFields(next.unwrap(), category, ctx);
+  // ADR-0143 §7, §8: the files of a FILE field are linked to it, or taken out, in this unit of work with the value, after everything is checked.
+  const plan = await planFileFields(deps.files, files, { ticket, form, current, next: next.unwrap(), changes: values });
+  if (plan.isErr()) return plan;
+  const changed = ticket.changeCustomFields(plan.unwrap().values, category, ctx);
   if (changed.isErr()) return changed;
   if (changed.unwrap().length === 0) return Ok({ form, changed: false });
   const saved = await deps.tickets.save(ticket);
-  return saved.isErr() ? saved : Ok({ form, changed: true });
+  if (saved.isErr()) return saved;
+  const written = await plan.unwrap().write();
+  return written.isErr() ? written : Ok({ form, changed: true });
 }
 
 /**
@@ -91,6 +100,9 @@ export class ChangeTicketCustomFields {
     private readonly access: TicketAccessPolicy,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
+    /** ADR-0143 §8: the files of the conversation an agent may give a FILE field, and the messages that say whose they are. */
+    private readonly files?: MessageAttachments,
+    private readonly messages?: MessageRepository,
   ) {}
 
   async execute(command: ChangeTicketCustomFieldsCommand): Promise<Result<ChangeTicketCustomFieldsResult, ChangeTicketCustomFieldsError>> {
@@ -105,7 +117,7 @@ export class ChangeTicketCustomFields {
       const allowed = ticket.mayChangeCustomFields(category);
       if (allowed.isErr()) return allowed;
       // §7: an agent has no list of the customer's options; a HOST value is corrected as `{ value, label }`.
-      const done = await change({ tickets: this.tickets, forms: this.forms }, ticket, category, command.values, { editor: CustomFieldEditor.AGENT, hostOptions: 'LABELLED' }, ctx);
+      const done = await change({ tickets: this.tickets, forms: this.forms, files: this.files }, ticket, category, command.values, { editor: CustomFieldEditor.AGENT, hostOptions: 'LABELLED' }, { kind: 'AGENT', messages: this.messages }, ctx);
       if (done.isErr()) return done;
       return Ok({ customFields: ticket.customFields, changed: done.unwrap().changed });
     });
@@ -128,6 +140,8 @@ export class ChangeMyTicketCustomFields {
     private readonly contexts: DomainContextFactory,
     /** ADR-0116 §9: the members of a group, for the tickets its customer owns; without it, only the ones that entered through the group. */
     private readonly groups?: GroupMembers,
+    /** ADR-0143 §7: the rows of the customer's pending uploads and the limits. */
+    private readonly files?: MessageAttachments,
   ) {}
 
   async execute(command: ChangeTicketCustomFieldsCommand): Promise<Result<ChangeTicketCustomFieldsResult, ChangeMyTicketCustomFieldsError>> {
@@ -141,7 +155,7 @@ export class ChangeMyTicketCustomFields {
       const category = await categoryOfTicket(this.statuses, ticket);
       // §10: a customer reads a discarded ticket in the category it had, and is never told of the discard (ADR-0024): the same refusal for the three.
       if (category === undefined || category === StatusCategory.SOLVED || category === StatusCategory.CLOSED || ticket.ticketState.type !== 'PRODUCT') return Err(new CustomFieldsNotEditableError());
-      const done = await change({ tickets: this.tickets, forms: this.forms }, ticket, category, command.values, { editor: CustomFieldEditor.CUSTOMER, hostOptions: command.hostOptions ?? {} }, ctx);
+      const done = await change({ tickets: this.tickets, forms: this.forms, files: this.files }, ticket, category, command.values, { editor: CustomFieldEditor.CUSTOMER, hostOptions: command.hostOptions ?? {} }, { kind: 'CUSTOMER', actor }, ctx);
       if (done.isErr()) return done;
       return Ok({ customFields: customerVisibleCustomFields(ticket.customFields, done.unwrap().form), changed: done.unwrap().changed });
     });

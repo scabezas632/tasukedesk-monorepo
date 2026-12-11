@@ -220,6 +220,12 @@ describe('FILE custom field (ADR-0143)', () => {
       expect(ticketCustomFieldValueSchema.parse(bare)).toEqual(bare);
     });
 
+    it('reads the «copiando» flag of a file whose copy waits for its bytes (ADR-0143 §9), only as true', () => {
+      const copying = { ...value, files: [{ ...file, copying: true }] };
+      expect(ticketCustomFieldValueSchema.parse(copying)).toEqual(copying);
+      expect(ticketCustomFieldValueSchema.safeParse({ ...value, files: [{ ...file, copying: false }] }).success).toBe(false);
+    });
+
     it('reads an expired file with no name, and refuses a name that is not text, a size that is not a count, or a missing expiry flag', () => {
       expect(ticketCustomFieldValueSchema.safeParse({ ...value, files: [{ ...file, filename: null, expired: true }] }).success).toBe(true);
       for (const bad of [{ ...file, filename: 7 }, { ...file, size: -1 }, { ...file, expired: undefined }, { ...file, id: 'boleta' }]) {

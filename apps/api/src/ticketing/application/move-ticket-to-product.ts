@@ -32,6 +32,7 @@ import {
   TopicNotAvailableError,
 } from '../domain/ticketing.errors.js';
 import type { AttachmentNotAvailableError, InvalidAttachmentError, InvalidMessageDataError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
+import { copyFieldFiles, planFieldFiles } from './copy-field-files.js';
 import { loadTicket } from './load-ticket.js';
 import type { OpenEscalationsReader } from './ports/open-escalations.reader.js';
 import type { CustomFieldFormDirectory } from './ports/custom-field-form.directory.js';
@@ -102,7 +103,8 @@ export const COPY_MOVED_ATTACHMENTS_TASK = 'ticketing.copy-moved-attachments';
 export interface MovedAttachmentCopy {
   readonly sourceAttachmentId: string;
   readonly attachmentId: string;
-  readonly messageId: string;
+  /** The copied message that names it; `null` for a file of a FILE field, which is in no message (ADR-0143 §9). */
+  readonly messageId: string | null;
 }
 
 export interface CopyMovedAttachmentsPayload {
@@ -275,6 +277,7 @@ export class MoveTicketToProduct {
     if (number.isErr()) return number;
     const copyIds = copied.map(() => ctx.nextId());
     const [fromNoteId, toNoteId] = [ctx.nextId(), ctx.nextId()];
+    const fieldFiles = await planFieldFiles(this.deps.customFields, this.deps.attachments, origin, move.productId, ctx); // ADR-0143 §9
     const opened = Ticket.openMovedFrom(
       origin,
       {
@@ -288,7 +291,7 @@ export class MoveTicketToProduct {
         messageCount: copied.length + 1, // and the note of the reason
         fromNoteId,
         toNoteId,
-        customFields: await inheritedValuesOf(this.deps.customFields, origin, move.productId),
+        customFields: [...(await inheritedValuesOf(this.deps.customFields, origin, move.productId)), ...fieldFiles.values],
       },
       ctx,
     );
@@ -298,7 +301,10 @@ export class MoveTicketToProduct {
 
     const copiedMessages = await copyMessagesInto(this.deps.attachments, copied, { ticketId: moved.id, ids: copyIds }, ctx);
     if (copiedMessages.isErr()) return copiedMessages;
-    const { messages: copies, files: fileCopies, toCopy: files } = copiedMessages.unwrap();
+    const { messages: copies, files: messageFileCopies, toCopy: messageFiles } = copiedMessages.unwrap();
+    const inFields = copyFieldFiles(fieldFiles, moved.id, ctx);
+    const fileCopies = [...messageFileCopies, ...inFields.files];
+    const files = [...messageFiles, ...inFields.toCopy];
     const toNote = Message.moveReasonNote({ id: toNoteId, ticketId: moved.id, agentId, body: move.reason }, ctx);
     if (toNote.isErr()) return toNote;
     const fromNote = Message.moveReasonNote({ id: fromNoteId, ticketId: origin.id, agentId, body: move.reason }, ctx);

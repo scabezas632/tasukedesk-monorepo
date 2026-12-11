@@ -9,7 +9,7 @@ import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { Ticket } from '../ticket.js';
 import type { OpenTicketInput, TicketSnapshot } from '../ticket.js';
-import { applyCustomFieldChanges, CustomFieldEditor, customFieldChangesBetween, customerCustomFieldTextsOf, customFieldTextsOf, noteCustomFieldTextsOf, customFieldValuesAfter, customerVisibleCustomFields, inheritedCustomFieldValues } from '../ticket-custom-fields.js';
+import { applyCustomFieldChanges, CustomFieldEditor, customFieldChangesBetween, customerCustomFieldTextsOf, customFieldTextsOf, noteCustomFieldTextsOf, customFieldValuesAfter, customerVisibleCustomFields, inheritedCustomFieldValues, inheritedFileFields } from '../ticket-custom-fields.js';
 import type { CustomFieldCatalogField, CustomFieldForm, CustomFieldFormEntry, TicketCustomFieldValue } from '../ticket-custom-fields.js';
 import { TicketNumber } from '../ticket-number.js';
 import { CustomFieldInvalidError, CustomFieldNotAvailableError, TicketNotModifiableError } from '../ticketing.errors.js';
@@ -370,6 +370,35 @@ describe('inheritedCustomFieldValues: what the new ticket of a move or a split t
     const files = value(PLAN, 'plans', ['00000000-0000-7000-8000-0000000000a1'], { type: 'FILE' });
     expect(inheritedCustomFieldValues({ values: [files], from: [field(PLAN, 'plans', 'FILE')], to: [field(TO_PLAN, 'plans', 'FILE', { maxFiles: 3 })] })).toEqual([]);
     expect(inheritedCustomFieldValues({ values: [{ fieldId: PLAN, key: 'plans', fill: 'MANUAL', value: ['00000000-0000-7000-8000-0000000000a1'] }], from: [field(PLAN, 'plans', 'FILE')], to: [field(TO_PLAN, 'plans', 'FILE')] })).toEqual([]); // typed by the origin's catalog
+  });
+
+  // ADR-0143 §9: the files of a FILE value are given to the destination's field as COPIES by a later step; this says which fields they go to and by which limits.
+  describe('inheritedFileFields: the FILE values whose field exists in the destination', () => {
+    const [A, B, C] = ['00000000-0000-7000-8000-0000000000a1', '00000000-0000-7000-8000-0000000000a2', '00000000-0000-7000-8000-0000000000a3'];
+    it('names the destination field (id, key, maxFiles, accepts) with the ids of the original, in order, for a field with the same key, type and fill', () => {
+      const files = value(PLAN, 'plans', [A, B], { type: 'FILE' });
+      expect(inheritedFileFields({ values: [files], from: [field(PLAN, 'plans', 'FILE')], to: [field(TO_PLAN, 'plans', 'FILE', { maxFiles: 3, accepts: ['PDF'] })] })).toEqual([
+        { fieldId: TO_PLAN, key: 'plans', fill: 'MANUAL', maxFiles: 3, accepts: ['PDF'], attachmentIds: [A, B] },
+      ]);
+    });
+
+    it('defaults to one file and any type, reads the type of an unstamped value from the origin catalog, and keeps the original\'s order of fields', () => {
+      const unstamped = { fieldId: PLAN, key: 'plans', fill: 'MANUAL' as const, value: [A] };
+      expect(inheritedFileFields({ values: [unstamped], from: [field(PLAN, 'plans', 'FILE')], to: [field(TO_PLAN, 'plans', 'FILE')] })).toEqual([{ fieldId: TO_PLAN, key: 'plans', fill: 'MANUAL', maxFiles: 1, accepts: [], attachmentIds: [A] }]);
+    });
+
+    it.each<[string, CustomFieldCatalogField[]]>([
+      ['no field with that key', [field(TO_SITE, 'other', 'FILE')]],
+      ['an archived field', [field(TO_PLAN, 'plans', 'FILE', { archived: true })]],
+      ['a field of another type', [field(TO_PLAN, 'plans', 'TEXT')]],
+      ['a field of another fill', [field(TO_PLAN, 'plans', 'FILE', { fill: 'SUGGESTED' })]],
+    ])('leaves the files behind for %s in the destination', (_, to) => {
+      expect(inheritedFileFields({ values: [value(PLAN, 'plans', [A, B, C], { type: 'FILE' })], from: [], to })).toEqual([]);
+    });
+
+    it('is only for FILE values, and inheritedCustomFieldValues still never carries the ids', () => {
+      expect(inheritedFileFields({ values: [value(PROJECT, 'project', 'Obra')], from: [], to: [field(TO_PROJECT, 'project', 'TEXT')] })).toEqual([]);
+    });
   });
 
   it('keeps a CONTEXT value only for a destination field of the same trust', () => {

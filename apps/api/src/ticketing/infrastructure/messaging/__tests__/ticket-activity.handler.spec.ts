@@ -83,6 +83,12 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
       { ticketId: TICKET, productId: PRODUCT, changes: [{ fieldId: TOPIC, key: 'platform', from: { value: 'web', label: 'Web' }, to: { value: 'app', label: 'App móvil' } }] },
       { type: 'CUSTOM_FIELDS_CHANGED', changes: [{ fieldId: TOPIC, key: 'platform', from: { value: 'web', label: 'Web' }, to: { value: 'app', label: 'App móvil' } }] },
     ],
+    // ADR-0143 §11: a FILE field changes by the ids of its files (the id list as the value), never a name or an address; the line stores them as they are.
+    [
+      'ticketing.ticket-custom-fields-changed',
+      { ticketId: TICKET, productId: PRODUCT, changes: [{ fieldId: TOPIC, key: 'drawings', from: { value: [MESSAGE] }, to: { value: [MESSAGE, CONTACT] } }] },
+      { type: 'CUSTOM_FIELDS_CHANGED', changes: [{ fieldId: TOPIC, key: 'drawings', from: { value: [MESSAGE] }, to: { value: [MESSAGE, CONTACT] } }] },
+    ],
     ['ticketing.ticket-discarded', { ticketId: TICKET, productId: null, reason: 'NOT_SUPPORT', previousStatusId: null }, { type: 'TICKET_DISCARDED', reason: 'NOT_SUPPORT', previousStatusId: null }],
     ['ticketing.ticket-restored', { ticketId: TICKET, productId: PRODUCT, statusId: STATUS, workflowVersion: 2 }, { type: 'TICKET_RESTORED', statusId: STATUS }],
     // ADR-0142 §6: a pass moved the ticket to the current workflow version; the numbers only.

@@ -107,41 +107,6 @@ describe('ChangeTicketCustomFields and ChangeMyTicketCustomFields (ADR-0118 §3,
     ticketId = await store();
   });
 
-  // ADR-0143 §7, §8: the customer adds and removes files, and an agent assigns them, in a later delivery (they need the link of a file to the field and the quota,
-  // in the unit of work). Until then no change names a FILE field, so no value is written whose file is not in the field.
-  describe('a FILE field (the files of a field change in a later delivery)', () => {
-    const PLANS = '00000000-0000-7000-8000-00000000f105';
-    const FILE_ID = '00000000-0000-7000-8000-00000000a105';
-
-    beforeEach(() => {
-      forms.define(PRODUCT, [aCustomField({ id: PROJECT, key: 'project' }), aCustomField({ id: PLANS, key: 'plans', type: 'FILE', maxFiles: 2 })], []);
-    });
-
-    it.each<[string, () => ActorRef, Record<string, unknown>]>([
-      ['an agent giving files', () => agent('AGENT'), { plans: [FILE_ID] }],
-      ['an agent clearing the field', () => agent('AGENT'), { plans: null }],
-      ['an agent changing it with another field', () => agent('AGENT'), { plans: [FILE_ID], project: 'Maipú' }],
-    ])('refuses %s as not available, writing nothing', async (_, actor, values) => {
-      const refused = expectErr(await byAgent.execute({ actor: actor(), ticketId, values }), CustomFieldNotAvailableError);
-      expect(refused.customFieldErrors).toEqual([{ key: 'plans', reason: 'NOT_AVAILABLE' }]);
-      expect((await stored()).customFields).toEqual([{ fieldId: PROJECT, key: 'project', fill: 'MANUAL', value: 'Las Condes' }]);
-      expect(tickets.outbox).toEqual([]);
-    });
-
-    it.each<[string, Record<string, unknown>]>([
-      ['giving files', { plans: [FILE_ID] }],
-      ['clearing the field', { plans: null }],
-    ])('refuses the customer %s as not available, writing nothing', async (_, values) => {
-      expect(expectErr(await byCustomer.execute({ actor: customer(), ticketId, values }), CustomFieldNotAvailableError).customFieldErrors).toEqual([{ key: 'plans', reason: 'NOT_AVAILABLE' }]);
-      expect(tickets.outbox).toEqual([]);
-    });
-
-    it('still changes the other fields of the same ticket', async () => {
-      const done = expectOk(await byAgent.execute({ actor: agent('AGENT'), ticketId, values: { project: 'Maipú' } }));
-      expect(done.changed).toBe(true);
-    });
-  });
-
   describe('an agent', () => {
     it.each([
       ['an AGENT outside the owner team', agent('AGENT')],

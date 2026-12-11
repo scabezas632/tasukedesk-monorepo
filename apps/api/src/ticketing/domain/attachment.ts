@@ -246,8 +246,12 @@ export class Attachment {
    * retention counts from the copy, as for any file a ticket gets (precedent ADR-0076 §4), by its own ticket (ADR-0072 §6). A source that expired gives a copy already expired; one that is still being copied (a ticket moved twice) a copy that
    * waits for it. Never a pending upload, which belongs to no message. The uploader type, the product and the import id are its source's, not the copy's.
    */
-  static copyOf(source: Attachment, into: { readonly id: string; readonly ticketId: string; readonly messageId: string; readonly copiedAt: Date }): Result<Attachment, InvalidAttachmentError | AttachmentNotAvailableError> {
-    if (!isCanonicalUuid(into.id) || !isCanonicalUuid(into.ticketId) || !isCanonicalUuid(into.messageId)) return Err(new InvalidAttachmentError('ID'));
+  static copyOf(
+    source: Attachment,
+    into: { readonly id: string; readonly ticketId: string; readonly messageId: string | null; readonly customFieldId?: string; readonly copiedAt: Date },
+  ): Result<Attachment, InvalidAttachmentError | AttachmentNotAvailableError> {
+    // ADR-0143 §9: a file of a FILE field is copied with no message (`messageId: null`) and into the destination's field `customFieldId`.
+    if (!isCanonicalUuid(into.id) || !isCanonicalUuid(into.ticketId) || (into.messageId !== null && !isCanonicalUuid(into.messageId)) || (into.customFieldId !== undefined && !isCanonicalUuid(into.customFieldId))) return Err(new InvalidAttachmentError('ID'));
     const s = source.state;
     if (s.state === AttachmentState.PENDING || s.state === AttachmentState.DELETING) return Err(new AttachmentNotAvailableError());
     const placed = { ...s, id: into.id, ticketId: into.ticketId, messageId: into.messageId, uploadedAt: new Date(into.copiedAt) };
@@ -256,6 +260,7 @@ export class Attachment {
     delete placed.groupId;
     delete placed.externalId;
     delete placed.customFieldId; // ADR-0143 §9: the move decides which field of the destination, if any, the copy is in
+    if (into.customFieldId !== undefined) placed.customFieldId = into.customFieldId;
     return Ok(new Attachment(copied(placed.state === AttachmentState.EXPIRED ? placed : { ...placed, state: AttachmentState.COPYING })));
   }
 
@@ -345,6 +350,21 @@ export class Attachment {
       return Err(new AttachmentNotAvailableError());
     }
     this.state = { ...s, ticketId: by.ticketId, state: AttachmentState.LINKED, messageId, ...(customFieldId === undefined ? {} : { customFieldId }) };
+    return Ok(undefined);
+  }
+
+  /**
+   * ADR-0143 §7: a customer gives a pending upload of theirs to a `FILE` field of their ticket `by.ticketId` after it was sent: tied to the ticket and the
+   * field, with no message (so no reply, no reopening). The same ownership as `linkToCustomerMessage`: that contact, that product or group, a scanner that let
+   * it through; anything else is "not available", one answer for all.
+   */
+  linkToCustomerField(customFieldId: string, by: CustomerMessageTarget): Result<void, AttachmentNotAvailableError> {
+    const s = this.state;
+    const sameWidget = 'groupId' in by ? s.groupId !== undefined && s.groupId === by.groupId : s.productId !== undefined && s.productId === by.productId;
+    if (s.state !== AttachmentState.PENDING || this.uploaderType !== AttachmentUploaderType.CONTACT || s.uploadedBy !== by.contactId || !sameWidget || !this.isAvailable || !isCanonicalUuid(customFieldId)) {
+      return Err(new AttachmentNotAvailableError());
+    }
+    this.state = { ...s, ticketId: by.ticketId, state: AttachmentState.LINKED, messageId: null, customFieldId };
     return Ok(undefined);
   }
 
@@ -452,5 +472,5 @@ export function checkMessageAttachments(attachments: readonly Attachment[], dire
  */
 export function checkFieldAttachments(attachments: readonly Attachment[], limits: AttachmentLimitsConfig): Result<void, TooManyAttachmentsError | AttachmentTooLargeError> {
   if (attachments.length > limits.maxFieldFiles) return Err(new TooManyAttachmentsError());
-  return attachments.reduce((sum, attachment) => sum + attachment.size, 0) > limits.maxFieldBytes ? Err(new AttachmentTooLargeError('MESSAGE')) : Ok(undefined);
+  return attachments.reduce((sum, attachment) => sum + attachment.size, 0) > limits.maxFieldBytes ? Err(new AttachmentTooLargeError('FIELDS')) : Ok(undefined);
 }

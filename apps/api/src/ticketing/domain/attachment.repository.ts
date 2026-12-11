@@ -33,7 +33,7 @@ export interface AttachmentRepository {
   findByMessages(messageIds: readonly string[]): Promise<readonly Attachment[]>;
   /**
    * Links a pending upload to its message, in the unit of work that writes the message: a conditional update on `PENDING`, so a file joins one message
-   * only, and never one the cleanup already claimed. False when it was no longer pending (the caller answers `ATTACHMENT_NOT_AVAILABLE` and rolls back).
+   * only, and never one the cleanup already claimed. A contact's upload given to a `FILE` field after sending (ADR-0143 §7) has a field and no message. False when it was no longer pending (the caller answers `ATTACHMENT_NOT_AVAILABLE` and rolls back).
    */
   link(attachment: Attachment): Promise<boolean>;
   /**

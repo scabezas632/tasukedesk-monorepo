@@ -34,6 +34,7 @@ import {
   TopicNotAvailableError,
 } from '../domain/ticketing.errors.js';
 import { loadTicket } from './load-ticket.js';
+import { copyFieldFiles, planFieldFiles } from './copy-field-files.js';
 import { copyMessagesInto, copyMovedAttachmentsTaskOf, inheritedValuesOf, isInTicketGroup } from './move-ticket-to-product.js';
 import type { CustomFieldFormDirectory } from './ports/custom-field-form.directory.js';
 import type { ContactDirectory } from './ports/contact.directory.js';
@@ -278,6 +279,7 @@ export class SplitTicket {
     if (number.isErr()) return number;
 
     const [firstMessageId, toNoteId, fromNoteId] = [ctx.nextId(), ctx.nextId(), ctx.nextId()];
+    const fieldFiles = await planFieldFiles(deps.customFields, deps.attachments, original, to.productId, ctx); // ADR-0143 §9
     const opened = Ticket.open(
       {
         number: number.unwrap(),
@@ -295,7 +297,7 @@ export class SplitTicket {
         originProductId: original.productId as string, // a product ticket has one
         ...original.entry, // ADR-0116 §13: the way in of the original, kept although the product changes
         // ADR-0118 §11, Q10: the compatible values, as a move carries them; never the system context, which stays with the original's case (phase 1).
-        customFields: await inheritedValuesOf(deps.customFields, original, to.productId),
+        customFields: [...(await inheritedValuesOf(deps.customFields, original, to.productId)), ...fieldFiles.values],
       },
       ctx,
     );
@@ -306,7 +308,10 @@ export class SplitTicket {
     await this.sla.start(ticket, ctx); // its own clocks, from its own creation, with the destination's SLA (ADR-0058 §8)
     const copied = await copyMessagesInto(deps.attachments, [message], { ticketId: ticket.id, ids: [firstMessageId] }, ctx);
     if (copied.isErr()) return copied;
-    const { messages: copies, files, toCopy } = copied.unwrap();
+    const { messages: copies, files: messageFiles, toCopy: messageToCopy } = copied.unwrap();
+    const inFields = copyFieldFiles(fieldFiles, ticket.id, ctx);
+    const files = [...messageFiles, ...inFields.files];
+    const toCopy = [...messageToCopy, ...inFields.toCopy];
     const toNote = Message.moveReasonNote({ id: toNoteId, ticketId: ticket.id, agentId, body: to.reason }, ctx);
     if (toNote.isErr()) return toNote;
     const fromNote = Message.moveReasonNote({ id: fromNoteId, ticketId: original.id, agentId, body: to.reason }, ctx);

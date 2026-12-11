@@ -420,6 +420,21 @@ describe('OpenAttachment: a file goes to whoever may read its message (ADR-0049 
       expectOk(await openWith(ada, file));
     });
 
+    it('never hands the customer a file whose row is in field A when the ticket lists it in the value of field B (the row and the value must agree)', async () => {
+      const file = await stored({ field: INTERNAL });
+      await fieldHolds({ fieldId: VISIBLE, key: 'invoice', files: [file] });
+      expectErr(await openWith(jane, file), AttachmentNotFoundError);
+      expectOk(await openWith(ada, file));
+    });
+
+    it('never hands the customer a file of an INTERNAL note through a field value that names it while its row is in no field (an agent can never put it in one)', async () => {
+      const note = await aMessage('INTERNAL');
+      const file = await stored({ messageId: note });
+      await fieldHolds({ fieldId: VISIBLE, key: 'invoice', files: [file] });
+      expectErr(await openWith(jane, file), AttachmentNotFoundError);
+      expectOk(await openWith(ada, file));
+    });
+
     it('does not hand a file that is in no message to anybody who does not see the ticket, and answers 410 for an expired one to whoever may read it', async () => {
       const file = await stored({ field: VISIBLE });
       await fieldHolds({ fieldId: VISIBLE, key: 'invoice', files: [file] });

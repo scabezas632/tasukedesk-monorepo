@@ -62,4 +62,23 @@ describe('integrationCustomFieldsOf (ADR-0118 §12: what an integration may show
   it('gives nothing without a catalog', () => {
     expect(integrationCustomFieldsOf([], values, 'es')).toEqual([]);
   });
+
+  describe('a FILE field (ADR-0143 §11)', () => {
+    const files = field('f11', 'drawings', 'FILE', { maxFiles: 3 });
+    const ids = ['00000000-0000-7000-8000-0000000000a1', '00000000-0000-7000-8000-0000000000a2'];
+    const fileValue = (list: string[]): TicketCustomFieldValue => ({ fieldId: 'f11', key: 'drawings', type: 'FILE', fill: 'MANUAL', value: list });
+
+    it('shows only how many files it holds, in the wording of a message\'s attachments, and never an id', () => {
+      expect(integrationCustomFieldsOf([files], [fileValue(ids)], 'es')).toEqual([{ fieldId: 'f11', key: 'drawings', label: 'Label drawings', text: '2 adjuntos', type: 'FILE' }]);
+      expect(integrationCustomFieldsOf([files], [fileValue([ids[0] as string])], 'en')[0]?.text).toBe('1 attachment');
+      expect(JSON.stringify(integrationCustomFieldsOf([files], [fileValue(ids)], 'es'))).not.toContain('00000000');
+    });
+
+    it('shows nothing for a field that is not shared with integrations or holds no files, and leaves the other values as they were', () => {
+      expect(integrationCustomFieldsOf([field('f11', 'drawings', 'FILE', { sharedWithIntegrations: false })], [fileValue(ids)], 'es')).toEqual([]);
+      expect(integrationCustomFieldsOf([files], [fileValue([])], 'es')).toEqual([]);
+      const plain = integrationCustomFieldsOf(catalog, values, 'es');
+      expect(integrationCustomFieldsOf([...catalog, files], [...values, fileValue(ids)], 'es').filter((f) => f.type !== 'FILE')).toEqual(plain);
+    });
+  });
 });

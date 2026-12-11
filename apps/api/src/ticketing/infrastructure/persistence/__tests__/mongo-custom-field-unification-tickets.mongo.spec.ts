@@ -30,6 +30,10 @@ import { Err, Ok } from '../../../../shared/kernel/result.js';
 import { Ticket } from '../../../domain/ticket.js';
 import type { TicketCustomFieldValue } from '../../../domain/ticket-custom-fields.js';
 import { TicketNumber } from '../../../domain/ticket-number.js';
+import { Attachment, AttachmentLimits, AttachmentState, ScanStatus } from '../../../domain/attachment.js';
+import { AttachmentSchema } from '../attachment.schema.js';
+import type { AttachmentDoc } from '../attachment.schema.js';
+import { MongoAttachmentRepository } from '../mongo-attachment.repository.js';
 import { CustomFieldMergeSchema } from '../custom-field-merge.schema.js';
 import type { CustomFieldMergeDoc } from '../custom-field-merge.schema.js';
 import { MongoCustomFieldUnificationTickets } from '../mongo-custom-field-unification-tickets.js';
@@ -58,6 +62,8 @@ describe('MongoCustomFieldUnificationTickets (ADR-0120 §5 «Unificar»)', () =>
   let tickets: Model<TicketDoc>;
   let outbox: Model<OutboxDoc>;
   let merges: Model<CustomFieldMergeDoc>;
+  let attachmentDocs: Model<AttachmentDoc>;
+  let files: MongoAttachmentRepository;
   let repository: MongoTicketRepository;
   let unmerged: MongoTicketRepository;
   let runner: MongoTransactionRunner;
@@ -71,20 +77,22 @@ describe('MongoCustomFieldUnificationTickets (ADR-0120 §5 «Unificar»)', () =>
     tickets = db.connection.model<TicketDoc>('Ticket', TicketSchema);
     outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
     merges = db.connection.model<CustomFieldMergeDoc>('CustomFieldMerge', CustomFieldMergeSchema);
-    await Promise.all([tickets.init(), outbox.init(), merges.init()]);
+    attachmentDocs = db.connection.model<AttachmentDoc>('Attachment', AttachmentSchema);
+    await Promise.all([tickets.init(), outbox.init(), merges.init(), attachmentDocs.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(ticketingEventSchemas)) schemas.register(type, schema);
     runner = new MongoTransactionRunner(db.connection);
     const writer = new AggregateWriter(runner, outbox, new OutboxMapper(schemas));
     repository = new MongoTicketRepository(scoped(tickets), writer, scoped(merges));
     unmerged = new MongoTicketRepository(scoped(tickets), writer); // a save that read the merges before the switch committed
-    store = new MongoCustomFieldUnificationTickets(scoped(tickets), scoped(merges));
+    store = new MongoCustomFieldUnificationTickets(scoped(tickets), scoped(merges), scoped(attachmentDocs));
+    files = new MongoAttachmentRepository(scoped(attachmentDocs));
   });
   afterAll(async () => {
     await db.close();
   });
   beforeEach(async () => {
-    await Promise.all([tickets.deleteMany({}), outbox.deleteMany({}), merges.deleteMany({})]);
+    await Promise.all([tickets.deleteMany({}), outbox.deleteMany({}), merges.deleteMany({}), attachmentDocs.deleteMany({})]);
   });
 
   const aTicketWith = async (values: readonly TicketCustomFieldValue[], productId: string = PRODUCT): Promise<string> => {
@@ -347,5 +355,50 @@ describe('MongoCustomFieldUnificationTickets (ADR-0120 §5 «Unificar»)', () =>
     expect(await inTenant(OTHER_TENANT_ID, () => store.rewriteBatch(RENAME, 10))).toBe(0);
     expect((await valuesOf(id))[0]?.fieldId).toBe(LOCAL_PLAN);
     expect(await store.countHolding(LOCAL_PLAN)).toBe(1);
+  });
+
+  // ADR-0143 §3: a FILE value's files carry the id of their field, which the rewrite changes with the value.
+  describe('the files of a FILE field', () => {
+    const LOCAL_FILES = '00000000-0000-7000-8000-00000000a010';
+    const ORG_FILES = '00000000-0000-7000-8000-00000000f010';
+    const fileValue = (ids: string[], fieldId = LOCAL_FILES): TicketCustomFieldValue => ({ fieldId, key: 'plans', type: 'FILE', fill: 'MANUAL', value: ids });
+    let next = 0;
+    const aFile = async (ticketId: string, customFieldId: string | undefined): Promise<string> => {
+      const id = `00000000-0000-7000-8000-${String((next += 1)).padStart(12, '1')}`;
+      const upload = expectOk(Attachment.upload({ id, ticketId, agentId: CONTACT, filename: 'plano.pdf', type: 'pdf', size: 10, sha256: 'a'.repeat(64), scanStatus: ScanStatus.CLEAN, uploadedAt: new Date('2026-12-01T00:00:00.000Z') }, AttachmentLimits.DEFAULTS));
+      await files.add(Attachment.fromSnapshot({ ...upload.toSnapshot(), state: AttachmentState.LINKED, messageId: null, ...(customFieldId === undefined ? {} : { customFieldId }) } as never));
+      return id;
+    };
+    const fieldOf = async (id: string) => (await files.findById(id)).unwrap().customFieldId;
+
+    it('gives the files of the ticket\'s value the organization field\'s id with the value, and touches no other file', async () => {
+      const ticket = await aTicketWith([fileValue([])]);
+      const [inField, elsewhere, loose] = [await aFile(ticket, LOCAL_FILES), await aFile(ticket, OTHER), await aFile(ticket, undefined)];
+      const untouched = await aTicketWith([other]);
+      const strayFile = await aFile(untouched, LOCAL_FILES); // a ticket the pass does not take
+      expect(await store.rewriteBatch({ from: LOCAL_FILES, to: ORG_FILES, key: 'plans' }, 1)).toBe(1);
+      expect(await valuesOf(ticket)).toEqual([fileValue([], ORG_FILES)]);
+      expect(await fieldOf(inField)).toBe(ORG_FILES);
+      expect(await fieldOf(elsewhere)).toBe(OTHER);
+      expect(await fieldOf(loose)).toBeUndefined();
+      expect(await fieldOf(strayFile)).toBe(LOCAL_FILES);
+      expect((await files.findById(inField)).unwrap().toSnapshot()).toMatchObject({ state: AttachmentState.LINKED, ticketId: ticket });
+    });
+
+    it('takes the files of a dropped value out of the field when the ticket already holds the organization field, keeping that value\'s files', async () => {
+      const ticket = await aTicketWith([fileValue([]), fileValue([], ORG_FILES)]);
+      const [dropped, kept] = [await aFile(ticket, LOCAL_FILES), await aFile(ticket, ORG_FILES)];
+      expect(await store.rewriteBatch({ from: LOCAL_FILES, to: ORG_FILES, key: 'plans' }, 10)).toBe(1);
+      expect(await fieldOf(dropped)).toBeUndefined();
+      expect((await files.findById(dropped)).unwrap().toSnapshot()).toMatchObject({ state: AttachmentState.LINKED, ticketId: ticket });
+      expect(await fieldOf(kept)).toBe(ORG_FILES);
+    });
+
+    it('gives the files back to the product\'s field in the revert of a failed unification', async () => {
+      const ticket = await aTicketWith([fileValue([], ORG_FILES)]);
+      const file = await aFile(ticket, ORG_FILES);
+      expect(await store.rewriteProductBatch(PRODUCT, { from: ORG_FILES, to: LOCAL_FILES, key: 'plans' }, 10)).toBe(1);
+      expect(await fieldOf(file)).toBe(LOCAL_FILES);
+    });
   });
 });

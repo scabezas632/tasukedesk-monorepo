@@ -42,7 +42,7 @@ export class MyTicketsController {
   @Put(':id/custom-fields')
   @UseGuards(ContactAuthGuard)
   @ApiOk(ticketCustomFieldsSchema)
-  @ApiProblems(401, 403, 404, 409, 500, 503) // 403: ORIGIN_NOT_ALLOWED, a page of another product's origin (ADR-0044)
+  @ApiProblems(401, 403, 404, 409, 413, 500, 503) // 403: ORIGIN_NOT_ALLOWED, a page of another product's origin (ADR-0044); 404 also a file that is not theirs; 413: the bytes the fields may hold (ADR-0143)
   @ApiResponse(CUSTOM_FIELDS_422)
   async changeCustomFields(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: changeTicketCustomFieldsRequestSchema }) body: ChangeTicketCustomFieldsRequest, @CurrentContact() actor: ContactActor, @CurrentCustomerTokenData() token: CustomerTokenData): Promise<TicketCustomFields> {
     // ADR-0118 §7: a HOST value is checked against the options of the token of this request.

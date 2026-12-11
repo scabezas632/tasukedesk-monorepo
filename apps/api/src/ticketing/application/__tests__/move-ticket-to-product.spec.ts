@@ -447,6 +447,74 @@ describe('MoveTicketToProduct (ADR-0095 §1-§5, §8, §9)', () => {
     });
   });
 
+  // ADR-0143 §9: the files of a FILE field are inherited as COPIES the copy task makes, never the original ids.
+  describe('the files of a FILE custom field (ADR-0143 §9)', () => {
+    const [PLANS, TO_PLANS, ONLY, DOC, EXTRA, PRIVATE] = [1, 2, 3, 4, 5, 6].map((n) => `00000000-0000-7000-8000-00000000e0${String(n).padStart(2, '0')}`) as [string, string, string, string, string, string];
+    const stored = (id: string, over: { messageId: string | null; type?: 'pdf' | 'docx' | 'png'; state?: 'LINKED' | 'COPYING' }) =>
+      Attachment.fromSnapshot({
+        ...expectOk(Attachment.received({ id, ticketId: originId, messageId: question.id, contactId: JANE, filename: `${id.slice(-3)}.${over.type ?? 'pdf'}`, type: over.type ?? 'pdf', size: 100, sha256: 'a'.repeat(64), scanStatus: ScanStatus.CLEAN, receivedAt: OPENED_AT, derived: false }, AttachmentLimits.DEFAULTS)).toSnapshot(),
+        messageId: over.messageId,
+        customFieldId: PLANS,
+        ...(over.state === undefined ? {} : { state: over.state }),
+      } as never);
+    const hold = async (...ids: string[]): Promise<void> => putOrigin({ customFields: [{ fieldId: PLANS, key: 'plans', type: 'FILE', fill: 'MANUAL', value: ids }] });
+
+    beforeEach(async () => {
+      customFields.define(FROM_PRODUCT, [aCustomField({ id: PLANS, key: 'plans', type: 'FILE', maxFiles: 10 })]);
+      customFields.define(TO_PRODUCT, [aCustomField({ id: TO_PLANS, key: 'plans', type: 'FILE', maxFiles: 2, accepts: ['PDF'] })]);
+      await attachments.remove(FILE);
+      await attachments.add(stored(FILE, { messageId: question.id })); // a file of the first message that is in the field too
+      for (const [id, type] of [[ONLY, 'pdf'], [DOC, 'docx'], [EXTRA, 'pdf']] as const) await attachments.add(stored(id, { messageId: null, type }));
+    });
+
+    it('gives the new ticket copies of the files that fit the destination field (maxFiles in order, accepted categories), each in the destination field with no message, COPYING; the rest stay on the original', async () => {
+      await hold(FILE, ONLY, DOC, EXTRA);
+      const { ticketId } = expectOk(await run());
+      const value = (await ticket(ticketId)).customFields.find((v) => v.key === 'plans');
+      expect(value).toMatchObject({ fieldId: TO_PLANS, type: 'FILE', fill: 'MANUAL' });
+      const copyIds = value?.value as string[];
+      expect(copyIds).toHaveLength(2);
+      expect(copyIds).not.toContain(FILE);
+      expect(copyIds).not.toContain(ONLY);
+      const copies = await attachments.findByIds(copyIds);
+      expect(copyIds.map((id) => copies.find((c) => c.id === id)?.toSnapshot())).toEqual([
+        expect.objectContaining({ ticketId, messageId: null, customFieldId: TO_PLANS, state: AttachmentState.COPYING, uploadedAt: MOVED_AT, filename: `${FILE.slice(-3)}.pdf` }),
+        expect.objectContaining({ ticketId, messageId: null, customFieldId: TO_PLANS, state: AttachmentState.COPYING, uploadedAt: MOVED_AT, filename: `${ONLY.slice(-3)}.pdf` }),
+      ]);
+      expect(scheduler.tasks[0]?.payload).toMatchObject({ toTicketId: ticketId, copies: expect.arrayContaining([{ sourceAttachmentId: FILE, attachmentId: copyIds[0], messageId: null }, { sourceAttachmentId: ONLY, attachmentId: copyIds[1], messageId: null }]) });
+      // the original keeps its value and its rows, in its field
+      expect((await ticket(originId)).customFields).toEqual([{ fieldId: PLANS, key: 'plans', type: 'FILE', fill: 'MANUAL', value: [FILE, ONLY, DOC, EXTRA] }]);
+      expect((await attachments.findByIds([FILE, ONLY, DOC, EXTRA])).map((f) => [f.toSnapshot().state, f.customFieldId])).toEqual(expect.arrayContaining([[AttachmentState.LINKED, PLANS]]));
+      expect((await attachments.findByIds([FILE, ONLY, DOC, EXTRA])).every((f) => f.toSnapshot().state === AttachmentState.LINKED && f.customFieldId === PLANS)).toBe(true);
+      expect(JSON.stringify([...tickets.outbox, ...messages.outbox])).not.toContain('Factura Jane');
+    });
+
+    it('inherits nothing, and copies nothing, when no file fits or the destination has no such field', async () => {
+      await hold(DOC);
+      expect((await ticket(expectOk(await run()).ticketId)).customFields).toEqual([]);
+      expect(scheduler.tasks.flatMap((task) => (task.payload as { copies: { messageId: string | null }[] }).copies).filter((c) => c.messageId === null)).toEqual([]);
+    });
+
+    it('inherits no FILE value for a destination field of another type, an archived one or none (the ids are never copied over)', async () => {
+      customFields.define(TO_PRODUCT, [aCustomField({ id: TO_PLANS, key: 'plans', type: 'TEXT' })]);
+      await hold(FILE, ONLY);
+      expect((await ticket(expectOk(await run()).ticketId)).customFields).toEqual([]);
+    });
+
+    it('copies an expired file as already expired, with nothing to copy, and does not copy a file of another ticket named by the value', async () => {
+      expect(await attachments.claimForExpiry(ONLY)).toBe(true);
+      expect(await attachments.markExpired(ONLY, OPENED_AT)).toBe(true);
+      const foreign = Attachment.fromSnapshot({ ...stored(PRIVATE, { messageId: null }).toSnapshot(), ticketId: '00000000-0000-7000-8000-0000000000ff' } as never);
+      await attachments.add(foreign);
+      await hold(ONLY, PRIVATE);
+      const { ticketId } = expectOk(await run());
+      const copyIds = (await ticket(ticketId)).customFields.find((v) => v.key === 'plans')?.value as string[];
+      expect(copyIds).toHaveLength(1);
+      expect((await attachments.findById(copyIds[0] as string)).unwrap().toSnapshot()).toMatchObject({ state: AttachmentState.EXPIRED, filename: null, customFieldId: TO_PLANS, messageId: null });
+      expect(scheduler.tasks.flatMap((task) => (task.payload as { copies: { attachmentId: string }[] }).copies.map((c) => c.attachmentId))).not.toContain(copyIds[0]);
+    });
+  });
+
   describe('who may move it (ADR-0095 §2, golden rule 9)', () => {
     it.each([
       ['a SUPERVISOR outside the help desk', agent(GRACE, 'SUPERVISOR', [SPECIALISTS]), TicketMoveNotAllowedError],

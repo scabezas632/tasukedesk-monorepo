@@ -317,6 +317,19 @@ export function attachmentRepositoryContract(make: () => Promise<AttachmentRepos
       expect((await world.repository.findByMessages([MESSAGE])).map((found) => found.customFieldId)).toEqual([FIELD]);
     });
 
+    it('links a contact upload to a field with no message (ADR-0143 §7), once, and lists it among the files of the ticket with no message', async () => {
+      const file = byContact();
+      await world.repository.add(file);
+      expectOk(file.linkToCustomerField(FIELD, target));
+      expect(await world.repository.link(file)).toBe(true);
+      const reloaded = (await world.repository.findById(file.id)).unwrap();
+      expect(reloaded.toSnapshot()).toEqual(file.toSnapshot());
+      expect(reloaded.toSnapshot()).toMatchObject({ state: AttachmentState.LINKED, ticketId: TICKET, messageId: null, customFieldId: FIELD });
+      expect((await world.repository.findInFields(TICKET)).map((found) => found.id)).toEqual([file.id]);
+      expect((await world.repository.findWithoutMessage(TICKET)).map((found) => found.id)).toEqual([file.id]);
+      expect(await world.repository.link(file)).toBe(false); // a conditional update on PENDING: a file joins one place only
+    });
+
     it('keeps the shape of before for a file in no field: the row has no customFieldId', async () => {
       const file = await linkedOne();
       expect('customFieldId' in (await world.repository.findById(file.id)).unwrap().toSnapshot()).toBe(false);
@@ -328,6 +341,14 @@ export function attachmentRepositoryContract(make: () => Promise<AttachmentRepos
       expect(await world.repository.putInField(file.id, OTHER_FIELD)).toBe(false);
       expect(await world.repository.putInField(file.id, FIELD)).toBe(false);
       expect((await world.repository.findById(file.id)).unwrap().customFieldId).toBe(FIELD);
+    });
+
+    it('reads any spelling of the field as the same field, stored canonical (put, take out)', async () => {
+      const file = await linkedOne();
+      expect(await world.repository.putInField(file.id, FIELD.toUpperCase())).toBe(true);
+      expect((await world.repository.findById(file.id)).unwrap().customFieldId).toBe(FIELD);
+      expect(await world.repository.takeOutOfField(file.id, FIELD.toUpperCase())).toBe(true);
+      expect((await world.repository.findById(file.id)).unwrap().toSnapshot()).not.toHaveProperty('customFieldId');
     });
 
     it('puts in a field neither a pending upload, nor a file the expiry claimed or expired, nor what is not an id', async () => {

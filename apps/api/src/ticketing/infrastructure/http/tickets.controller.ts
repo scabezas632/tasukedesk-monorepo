@@ -471,12 +471,13 @@ export class TicketsController {
    * not name stay. Answers every value of the ticket after the change. A SOLVED ticket takes it; 409 `TICKET_NOT_MODIFIABLE` for a CLOSED or discarded one. 422
    * `CUSTOM_FIELD_NOT_AVAILABLE` for a key that is no visible field of the topic (an archived or hidden one included: their values are kept, not changed) and
    * `CUSTOM_FIELD_INVALID` for a value that does not fit or a REQUIRED field cleared, each key in `customFieldErrors`. Told in the history; never to an integration.
-   * Idempotent: the values it already has write nothing. 404 to whoever does not see the ticket.
+   * Idempotent: the values it already has write nothing. 404 to whoever does not see the ticket. ADR-0143: a FILE value lists the ids of the files, each one a file of a public message
+   * the customer wrote in the ticket (404 `ATTACHMENT_NOT_AVAILABLE` otherwise); 413 `ATTACHMENT_TOO_LARGE` past the bytes the fields of the ticket may hold.
    */
   @Put(':id/custom-fields')
   @UseGuards(AgentAuthGuard)
   @ApiOk(ticketCustomFieldsSchema)
-  @ApiProblems(401, 403, 404, 409, 500)
+  @ApiProblems(401, 403, 404, 409, 413, 500) // 404 also: a file that is no file of the customer's public messages of the ticket; 413 and `TOO_MANY_ATTACHMENTS`: the limits of a FILE field (ADR-0143)
   @ApiResponse(CUSTOM_FIELDS_422)
   async changeCustomFields(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: changeTicketCustomFieldsRequestSchema }) body: ChangeTicketCustomFieldsRequest, @CurrentActor() actor: AgentActorRef): Promise<TicketCustomFields> {
     const { customFields } = orProblem(await this.changeTicketCustomFields.execute({ actor, ticketId: path.id, values: body.values }));

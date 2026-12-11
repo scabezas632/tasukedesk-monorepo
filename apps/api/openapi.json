@@ -5826,6 +5826,12 @@
           "contentType": {
             "type": "string"
           },
+          "copying": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          },
           "expired": {
             "type": "boolean"
           },
@@ -36477,6 +36483,16 @@
             },
             "description": "Conflict"
           },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Payload Too Large"
+          },
           "422": {
             "content": {
               "application/problem+json": {
@@ -51920,6 +51936,16 @@
               }
             },
             "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Payload Too Large"
           },
           "422": {
             "content": {

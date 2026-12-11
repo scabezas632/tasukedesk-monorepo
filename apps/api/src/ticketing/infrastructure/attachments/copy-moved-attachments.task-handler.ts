@@ -13,7 +13,8 @@ const hasExactly = (value: unknown, keys: readonly string[]): value is Record<st
 
 function copyOf(value: unknown): MovedAttachmentCopy | undefined {
   if (!hasExactly(value, ['sourceAttachmentId', 'attachmentId', 'messageId'])) return undefined;
-  const [sourceAttachmentId, attachmentId, messageId] = [idOf(value['sourceAttachmentId']), idOf(value['attachmentId']), idOf(value['messageId'])];
+  const [sourceAttachmentId, attachmentId] = [idOf(value['sourceAttachmentId']), idOf(value['attachmentId'])];
+  const messageId = value['messageId'] === null ? null : idOf(value['messageId']); // ADR-0143 §9: a file of a FILE field is in no message
   return sourceAttachmentId === undefined || attachmentId === undefined || messageId === undefined ? undefined : { sourceAttachmentId, attachmentId, messageId };
 }
 

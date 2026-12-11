@@ -137,6 +137,11 @@ function indexOfFieldValue(values: readonly TicketCustomFieldValue[], entry: Cus
   return values.findIndex((v) => unified.has(v.fieldId) && v.key.toLowerCase() === key && (v.type === undefined || v.type === entry.type));
 }
 
+/** The value the ticket keeps for the field of `entry`, under its own id or one unified with it (see `indexOfFieldValue`); `undefined` when it has none. */
+export function currentFieldValue(values: readonly TicketCustomFieldValue[], entry: CustomFieldFormEntry): TicketCustomFieldValue | undefined {
+  return values[indexOfFieldValue(values, entry)];
+}
+
 /** A list value or label is copied, so the aggregate never shares an array. */
 const copyData = <T extends TicketCustomFieldData>(data: T): T => (Array.isArray(data) ? ([...(data as readonly string[])] as unknown as T) : data);
 
@@ -341,6 +346,30 @@ export function inheritedCustomFieldValues(input: { readonly values: readonly Ti
     const labels = items.map((item) => (typeof item === 'string' ? labelOf(item) : undefined));
     if (labels.some((label) => label === undefined)) return [];
     return [{ ...kept, label: Array.isArray(v.value) ? (labels as string[]) : (labels[0] as string) }];
+  });
+}
+
+/** One FILE value of a move or a split: the destination field that takes the files (by its limits) and the ids of the original ticket's files, in order. */
+export interface InheritedFileField {
+  readonly fieldId: string;
+  readonly key: string;
+  readonly fill: CustomFieldValueFill;
+  readonly maxFiles: number;
+  readonly accepts: FileCategory[];
+  readonly attachmentIds: readonly string[];
+}
+
+/**
+ * ADR-0143 §9: the FILE values of a move or a split whose key is an ACTIVE `FILE` field of the destination's catalog with the same fill (`inheritedCustomFieldValues`
+ * leaves them out: their ids are the original ticket's files). The files themselves are copied by the move, which keeps the ones that fit the field (`maxFiles` in
+ * order, `accepts`) and gives the new ticket's value the ids of the copies.
+ */
+export function inheritedFileFields(input: { readonly values: readonly TicketCustomFieldValue[]; readonly from: readonly CustomFieldCatalogField[]; readonly to: readonly CustomFieldCatalogField[] }): InheritedFileField[] {
+  return input.values.flatMap((v): InheritedFileField[] => {
+    const type = v.type ?? input.from.find((f) => f.fieldId === v.fieldId)?.type;
+    const target = input.to.find((f) => f.key === v.key && !f.archived);
+    if (type !== 'FILE' || target === undefined || target.type !== 'FILE' || target.fill !== v.fill || !Array.isArray(v.value)) return [];
+    return [{ fieldId: target.fieldId, key: target.key, fill: target.fill, maxFiles: target.maxFiles ?? 1, accepts: [...(target.accepts ?? [])], attachmentIds: [...(v.value as readonly string[])] }];
   });
 }
 
