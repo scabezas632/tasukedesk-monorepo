@@ -3,6 +3,7 @@ import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { PermanentHandlerError } from '../../../../shared/application/permanent-handler-error.js';
 import type { EventEnvelope } from '../../../../shared/application/event-envelope.js';
 import type { RearmCompanyTimeRulesCommand, RearmTimeRulesCommand } from '../../../application/rearm-time-rules.js';
+import { workflowMigrationCorrelationOf } from '../../../../shared/kernel/workflow-migration.js';
 import { AutomationTimeRulesRearmHandler } from '../automation-time-rules-rearm.handler.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -52,6 +53,12 @@ describe('AutomationTimeRulesRearmHandler (ADR-0085 §4: the changes of a ticket
     'ticketing.ticket-custom-fields-changed', // ADR-0118 §13: a custom field condition may stop holding
   ])('re-arms the rules of the ticket on %s, whoever made the change: a rule\'s change too', async (type) => {
     expect(await handled(envelope(type, { ticketId: TICKET.toUpperCase(), productId: PRODUCT }, { type: 'AUTOMATION', id: RULE }))).toEqual([{ ticketId: TICKET }]);
+  });
+
+  // ADR-0142 §6: the event rules ignore a pass of tickets to the current workflow, but a ticket the pass moved of status starts counting its time again.
+  it('re-arms the rules of the ticket on a status change made by a pass of tickets to the current workflow', async () => {
+    const pass = { ...envelope('ticketing.ticket-status-changed', { ticketId: TICKET, productId: PRODUCT }, { type: 'SYSTEM', id: 'workflow-migration' }), correlationId: workflowMigrationCorrelationOf(RULE) };
+    expect(await handled(pass)).toEqual([{ ticketId: TICKET }]);
   });
 
   // ADR-0091 §5: «un cambio de etiquetas … de su empresa cuenta como cambio del ticket».

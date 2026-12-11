@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import type { EventEnvelope } from '../../../../shared/application/event-envelope.js';
 import type { RunEventRulesCommand } from '../../../application/run-event-rules.js';
+import { workflowMigrationCorrelationOf } from '../../../../shared/kernel/workflow-migration.js';
 import { AutomationEventRulesHandler } from '../automation-event-rules.handler.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -60,6 +61,17 @@ describe('AutomationEventRulesHandler (ADR-0085 §1: the events of a ticket the 
   it('never runs on what an automation did, nor on what the system did in the chain of an automation (no chaining, §4)', async () => {
     expect(await handled(envelope('ticketing.ticket-priority-changed', { ticketId: TICKET, productId: PRODUCT }, { actor: { type: 'AUTOMATION', id: OTHER } }))).toEqual([]);
     expect(await handled(envelope('ticketing.ticket-status-changed', { ticketId: TICKET, productId: PRODUCT }, { actor: { type: 'SYSTEM', id: 'escalation-sync' }, correlationId: `automation:${OTHER}` }))).toEqual([]);
+  });
+
+  // ADR-0142 §6: «No disparan reglas»: a pass over hundreds of tickets must not send hundreds of notices. The rules by time keep following it (the rearm handler).
+  it('never runs on the changes a pass of tickets to the current workflow made, nor on any event in its chain', async () => {
+    const pass = { actor: { type: 'SYSTEM', id: 'workflow-migration' }, correlationId: workflowMigrationCorrelationOf(OTHER) } satisfies Partial<EventEnvelope>;
+    expect(await handled(envelope('ticketing.ticket-status-changed', { ticketId: TICKET, productId: PRODUCT }, pass))).toEqual([]);
+    expect(await handled(envelope('ticketing.sla-breached', { ticketId: TICKET, productId: PRODUCT }, pass))).toEqual([]);
+  });
+
+  it('still runs on a change of status that has nothing to do with a pass, whatever its correlation looks like', async () => {
+    expect(await handled(envelope('ticketing.ticket-status-changed', { ticketId: TICKET, productId: PRODUCT }, { correlationId: `workflow-migration-notes:${OTHER}` }))).toHaveLength(1);
   });
 
   it('runs on what the system did on its own, such as the automatic status of the conversation', async () => {

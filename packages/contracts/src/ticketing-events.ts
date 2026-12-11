@@ -150,6 +150,18 @@ export const ticketingEventSchemas = {
   /** A discarded ticket went back to a status: the one it had, or the product's default `NEW` when that one was archived since. */
   'ticketing.ticket-restored': z.strictObject({ ticketId: id, productId: id, statusId: id, workflowVersion }),
   /**
+   * ADR-0142 §6: a ticket took the version `to` of its product's workflow, which was `from` (always lower), in the pass `migrationId`. A status change the pass
+   * makes is its own `ticketing.ticket-status-changed`, which carries the new version. Ids and numbers only (golden rule 7).
+   */
+  'ticketing.ticket-workflow-version-changed': z.strictObject({ ticketId: id, productId: id, from: workflowVersion, to: workflowVersion, migrationId: id }),
+  /**
+   * ADR-0142 §6: an administrator asked to pass the tickets of a product to the version `to` of its workflow. `fromStatusIds[i]` is the status a ticket leaves and
+   * `toStatusIds[i]` the one it goes to (ids only, of the same length): what the audit trail keeps of the request.
+   */
+  'ticketing.ticket-migration-requested': z.strictObject({ migrationId: id, productId: id, to: workflowVersion, fromStatusIds: z.array(id).max(200), toStatusIds: z.array(id).max(200) }),
+  /** ADR-0142 §5: the pass ended (`status`: all its tickets were read, or a newer version was published first) with how many tickets it passed. */
+  'ticketing.ticket-migration-finished': z.strictObject({ migrationId: id, productId: id, to: workflowVersion, status: z.enum(['COMPLETED', 'SUPERSEDED']), count: z.number().int().min(0) }),
+  /**
    * The help desk rewrote or cleared the subject of the ticket (ADR-0039). The subject is text a person typed, so the event names the ticket and its product and nothing of
    * it: not the new subject, not the old one, not even whether it was cleared.
    */

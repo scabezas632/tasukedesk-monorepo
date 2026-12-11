@@ -85,6 +85,8 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     ],
     ['ticketing.ticket-discarded', { ticketId: TICKET, productId: null, reason: 'NOT_SUPPORT', previousStatusId: null }, { type: 'TICKET_DISCARDED', reason: 'NOT_SUPPORT', previousStatusId: null }],
     ['ticketing.ticket-restored', { ticketId: TICKET, productId: PRODUCT, statusId: STATUS, workflowVersion: 2 }, { type: 'TICKET_RESTORED', statusId: STATUS }],
+    // ADR-0142 §6: a pass moved the ticket to the current workflow version; the numbers only.
+    ['ticketing.ticket-workflow-version-changed', { ticketId: TICKET, productId: PRODUCT, from: 1, to: 3, migrationId: PRODUCT }, { type: 'WORKFLOW_VERSION_CHANGED', fromVersion: 1, toVersion: 3 }],
     ['ticketing.ticket-triaged', { ticketId: TICKET, productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 2 }, { type: 'TICKET_TRIAGED', productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS }],
     ['ticketing.acknowledgement-sent', { ticketId: TICKET, productId: PRODUCT }, { type: 'ACKNOWLEDGEMENT_SENT' }],
     ['ticketing.escalation-notice-sent', { ticketId: TICKET, productId: PRODUCT }, { type: 'ESCALATION_NOTICE_SENT' }],
@@ -229,7 +231,7 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     for (const excluded of ['ticketing.customer-message-added', 'ticketing.internal-note-added', 'ticketing.reply-scheduled', 'ticketing.reply-delivered', 'ticketing.reply-failed', 'escalations.note-added']) {
       expect(types).not.toContain(excluded);
     }
-    expect(types).toHaveLength(41); // ADR-0095 §8: a move to another product; ADR-0110: the internal requests of the ticket; ADR-0118 §3: custom field values; ADR-0141 §7: who is in copy
+    expect(types).toHaveLength(42); // ADR-0142 §6: the ticket took the current workflow version; ADR-0095 §8: a move to another product; ADR-0110: the internal requests of the ticket; ADR-0118 §3: custom field values; ADR-0141 §7: who is in copy
   });
 
   it('fails an event that breaks its contract for good, without echoing it', async () => {

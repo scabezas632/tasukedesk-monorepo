@@ -54,6 +54,7 @@ const TICKET_ACTIVITY_EVENT_TYPES = [
   'ticketing.ticket-custom-fields-changed',
   'ticketing.ticket-discarded',
   'ticketing.ticket-restored',
+  'ticketing.ticket-workflow-version-changed',
   'ticketing.ticket-triaged',
   'ticketing.ticket-moved-to-product',
   'ticketing.acknowledgement-sent',
@@ -159,6 +160,11 @@ function factsOf(type: ActivityEventType, payload: unknown): ReadonlyArray<reado
     case 'ticketing.ticket-restored': {
       const restored = parse(type, payload);
       return [[restored.ticketId, { type: 'TICKET_RESTORED', statusId: restored.statusId }]];
+    }
+    case 'ticketing.ticket-workflow-version-changed': {
+      // ADR-0142 §6: only the two numbers; the pass that caused it is the correlation of the event, not a line of the history.
+      const changed = parse(type, payload);
+      return [[changed.ticketId, { type: 'WORKFLOW_VERSION_CHANGED', fromVersion: changed.from, toVersion: changed.to }]];
     }
     case 'ticketing.ticket-triaged': {
       const triaged = parse(type, payload);

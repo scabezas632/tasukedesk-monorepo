@@ -101,6 +101,25 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
     });
   });
 
+  // ADR-0142 §6: a request to pass the tickets of a product to the current workflow is audited with the statuses it maps, by id, in pairs by position.
+  describe('the statuses a pass of tickets to the current workflow maps (two sets of ids)', () => {
+    const FROM = '00000000-0000-7000-8000-0000000000a1';
+    const TO = '00000000-0000-7000-8000-0000000000a2';
+
+    it('keeps both sets of ids and the target version', () => {
+      const payload = { migrationId: '00000000-0000-7000-8000-0000000000a9', productId: 'p-1', to: 3, fromStatusIds: [FROM], toStatusIds: [TO] };
+      expect(factsOf(payload, 'ticketing.ticket-migration-requested')).toEqual(payload);
+    });
+
+    it.each<[string, unknown]>([
+      ['a name', ['Esperando cliente']],
+      ['an e-mail address', ['jane@acme.example.com']],
+      ['an object', [{ id: FROM }]],
+    ])('drops a set that holds %s', (_, fromStatusIds) => {
+      expect(factsOf({ productId: 'p-1', fromStatusIds, toStatusIds: [TO] }, 'ticketing.ticket-migration-requested')).toEqual({ productId: 'p-1', toStatusIds: [TO] });
+    });
+  });
+
   describe('the set of tag ids of a company (the one list the trail keeps)', () => {
     const CHURN = '00000000-0000-7000-8000-0000000000a1';
     const MIGRATION = '00000000-0000-7000-8000-0000000000a2';

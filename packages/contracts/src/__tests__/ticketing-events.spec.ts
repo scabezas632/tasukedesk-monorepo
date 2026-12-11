@@ -29,6 +29,9 @@ const valid = {
   // ADR-0095 §8: a ticket was moved to another product: the two tickets, the two products and the two notes of the reason, by id only.
   'ticketing.ticket-moved-to-product': { fromTicketId: TICKET, toTicketId: OTHER_TICKET, fromProductId: PRODUCT, toProductId: OTHER_PRODUCT, fromNoteId: MESSAGE, toNoteId: '00000000-0000-7000-8000-0000000000d2' },
   'ticketing.ticket-restored': { ticketId: TICKET, productId: PRODUCT, statusId: STATUS, workflowVersion: 2 },
+  'ticketing.ticket-workflow-version-changed': { ticketId: TICKET, productId: PRODUCT, from: 1, to: 2, migrationId: RUN },
+  'ticketing.ticket-migration-requested': { migrationId: RUN, productId: PRODUCT, to: 2, fromStatusIds: [STATUS], toStatusIds: [OTHER_STATUS] },
+  'ticketing.ticket-migration-finished': { migrationId: RUN, productId: PRODUCT, to: 2, status: 'COMPLETED', count: 12 },
   'ticketing.ticket-subject-changed': { ticketId: TICKET, productId: PRODUCT },
   'ticketing.ticket-priority-changed': { ticketId: TICKET, productId: PRODUCT, from: 'NORMAL', to: 'URGENT' },
   'ticketing.ticket-company-changed': { ticketId: TICKET, productId: PRODUCT, from: null, to: COMPANY },
@@ -329,6 +332,25 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
     const schema = ticketingEventSchemas['ticketing.ticket-restored'];
     expect(schema.safeParse(valid['ticketing.ticket-restored']).success).toBe(true);
     expect(schema.safeParse({ ...valid['ticketing.ticket-restored'], workflowVersion: 0 }).success).toBe(false);
+  });
+
+  // ADR-0142 §6: ids and numbers only.
+  it('ticket-workflow-version-changed names the ticket, the two versions and the pass, and refuses anything else that rides along', () => {
+    const schema = ticketingEventSchemas['ticketing.ticket-workflow-version-changed'];
+    const event = valid['ticketing.ticket-workflow-version-changed'];
+    expect(schema.safeParse(event).success).toBe(true);
+    expect(schema.safeParse({ ...event, from: 0 }).success).toBe(false);
+    expect(schema.safeParse({ ...event, migrationId: 'pass-1' }).success).toBe(false);
+    expect(schema.safeParse({ ...event, number: 'IBU-1' }).success).toBe(false);
+  });
+
+  it('ticket-migration-requested and -finished carry ids, a version and closed sets, never a name', () => {
+    const requested = ticketingEventSchemas['ticketing.ticket-migration-requested'];
+    expect(requested.safeParse(valid['ticketing.ticket-migration-requested']).success).toBe(true);
+    expect(requested.safeParse({ ...valid['ticketing.ticket-migration-requested'], fromStatusIds: ['Nuevo'] }).success).toBe(false);
+    const finished = ticketingEventSchemas['ticketing.ticket-migration-finished'];
+    expect(finished.safeParse(valid['ticketing.ticket-migration-finished']).success).toBe(true);
+    expect(finished.safeParse({ ...valid['ticketing.ticket-migration-finished'], status: 'RUNNING' }).success).toBe(false);
   });
 
   // ADR-0039: the help desk rewrote the subject. The subject is text a person typed (personal data), so the event says which ticket changed and nothing of it.
