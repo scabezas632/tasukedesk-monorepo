@@ -122,6 +122,22 @@ describe('<tasuke-new-ticket> FILE custom field (ADR-0143 §6, §12)', () => {
     expect(root(element).querySelector('[part~="submit"]')?.getAttribute('aria-disabled')).toBe('false');
   });
 
+  it('clears the required error of a FILE field once it holds an uploaded file, and does not bring it back when the file is removed (as a text field emptied after an error)', async () => {
+    stubXhr();
+    stubApi({ 'GET /v1/me/form': respond.json(formOf([fileField()])), 'POST /v1/me/attachments': upload(fileA, 'factura.pdf'), 'POST /v1/tickets': opened });
+    const element = await product();
+    await write(element);
+    await submit(element);
+    expect(text(field(element)?.querySelector('.field-error'))).toBe('Completa este dato para enviar la consulta.');
+    await choose(element, 'cf-invoice-files', pdf());
+    await vi.waitFor(() => expect(text(field(element)?.querySelector('[part~="attachment-status"]'))).toBe('Listo'));
+    expect(text(field(element)?.querySelector('.field-error'))).toBe('');
+    field(element)?.querySelector<HTMLButtonElement>('[part~="attachment-remove"]')?.click();
+    await settle(element);
+    expect(field(element)?.querySelector('[part~="attachment"]')).toBeNull();
+    expect(text(field(element)?.querySelector('.field-error'))).toBe('');
+  });
+
   it('sends nothing for a FILE field that a topic hides, even with files already uploaded to it', async () => {
     stubXhr();
     const api = stubApi({

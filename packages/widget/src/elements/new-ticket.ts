@@ -1,7 +1,7 @@
 import { checkCustomFieldValue, customFieldErrorsOf, formTopicsOf, resolveCustomFieldForm, TasukeApiError } from '@tasuke/sdk';
 import type { CustomerAlias, CustomerForm, CustomerFormField, CustomerTopic } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
-import type { TemplateResult } from 'lit';
+import type { PropertyValues, TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
 import { errorKeyOf } from '../api/error-copy.js';
 import type { WidgetApi } from '../api/widget-api.js';
@@ -307,6 +307,8 @@ export class TasukeNewTicket extends TasukeElement {
   private readonly files = new AttachmentDraft(this);
   /** The files of each FILE custom field (ADR-0143 §12), by key: their own uploads, apart from the message's; kept while a field hides, never sent while hidden. */
   private readonly fieldFiles = new Map<string, AttachmentDraft>();
+  /** The uploaded files each FILE field held at the last update, to tell when its value changed. */
+  private readonly fieldFileIds = new Map<string, string>();
 
   constructor() {
     super();
@@ -450,6 +452,21 @@ export class TasukeNewTicket extends TasukeElement {
       const field = byId.get(resolved.fieldId);
       return field === undefined || resolved.rule === 'HIDDEN' ? [] : [{ field, required: resolved.rule === 'REQUIRED' }];
     });
+  }
+
+  /** A FILE field's value changes when its uploaded files do: its error clears then, as a typed field's does in `setFieldValue`. */
+  protected override willUpdate(changed: PropertyValues<this>): void {
+    super.willUpdate(changed);
+    let errors: Record<string, MessageKey> = this.fieldErrors;
+    for (const [key, draft] of this.fieldFiles) {
+      const ids = draft.attachmentIds.join(',');
+      if (this.fieldFileIds.get(key) === ids) continue;
+      this.fieldFileIds.set(key, ids);
+      if (errors[key] === undefined) continue;
+      errors = { ...errors };
+      delete errors[key];
+    }
+    if (errors !== this.fieldErrors) this.fieldErrors = errors;
   }
 
   /** The uploads of a FILE field, followed to the field as the form last said it (its maximum and categories). */
