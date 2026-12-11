@@ -49,7 +49,10 @@ export class TicketFields implements ReactiveController {
   private values: readonly TicketCustomFieldValue[] | undefined;
   /** The read of the request last shown: a newer one holds the values as they are now. */
   private seen: CustomerTicketView | undefined;
-  /** ADR-0143 §7: while editing, the files each FILE field keeps (attachment ids, in order), and the uploads added to it. */
+  /**
+   * ADR-0143 §7: while editing, the files each FILE field keeps (the stored attachment ids, in order, listed or not: the customer view omits a file that cannot be
+   * downloaded yet, and the save sends the complete list, so an unlisted one is kept, never shown and never removable), and the uploads added to it.
+   */
   private kept: Record<string, readonly string[]> = {};
   private readonly drafts = new Map<string, AttachmentDraft>();
   /** Why a file could not be downloaded, by file id; cleared when it is tried again. */
@@ -104,7 +107,7 @@ export class TicketFields implements ReactiveController {
     const values = this.valuesOf(ticket);
     const fileKeys = new Set((ticket.editableCustomFields ?? []).filter(isFileField).map((field) => field.key));
     this.inputs = Object.fromEntries(values.filter((value) => !fileKeys.has(value.key)).map((value) => [value.key, inputOf(value.value)]));
-    this.kept = Object.fromEntries(values.filter((value) => fileKeys.has(value.key)).map((value) => [value.key, (value.files ?? []).map((file) => file.id)]));
+    this.kept = Object.fromEntries(values.filter((value) => fileKeys.has(value.key)).map((value) => [value.key, Array.isArray(value.value) ? value.value.filter((id): id is string => typeof id === 'string') : []]));
     this.clearDrafts();
     this.errors = {};
     this.formError = undefined;

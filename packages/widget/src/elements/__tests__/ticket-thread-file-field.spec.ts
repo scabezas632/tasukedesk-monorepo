@@ -189,7 +189,7 @@ describe('<tasuke-ticket-thread> FILE custom field (ADR-0143 §7, §12)', () => 
     expect(text(root(element).querySelector('[part~="attachments-hint"]'))).toBe('Hasta 3 archivos');
   });
 
-  it('builds the kept files from the files the API lists, not from a stray id in the value', async () => {
+  it('keeps a stored file the API does not list (not downloadable yet): adding a file sends it too, and it counts against the maximum', async () => {
     stubXhr();
     const api = stubApi({
       [route]: respond.json(view([{ fieldId: invoiceField, key: 'invoice', type: 'FILE', fill: 'MANUAL', value: [one, two], files: [file(one, 'factura.pdf')] }])),
@@ -198,9 +198,22 @@ describe('<tasuke-ticket-thread> FILE custom field (ADR-0143 §7, §12)', () => 
     });
     const element = await thread();
     await click(element, part(element, 'ticket-fields-edit'));
+    expect(rows(element, 'ticket-field-file')).toHaveLength(1);
     await choose(element, pdf('c.pdf'));
     await click(element, part(element, 'ticket-fields-save'));
-    expect(puts(api)[0]?.body).toEqual({ values: { invoice: [one, three] } });
+    expect(puts(api)[0]?.body).toEqual({ values: { invoice: [one, two, three] } });
+  });
+
+  it('removing a listed file keeps the unlisted one', async () => {
+    const api = stubApi({
+      [route]: respond.json(view([{ fieldId: invoiceField, key: 'invoice', type: 'FILE', fill: 'MANUAL', value: [one, two], files: [file(one, 'factura.pdf')] }])),
+      [put]: respond.json({ customFields: [] }),
+    });
+    const element = await thread();
+    await click(element, part(element, 'ticket-fields-edit'));
+    await click(element, part(element, 'ticket-field-file-remove'));
+    await click(element, part(element, 'ticket-fields-save'));
+    expect(puts(api)[0]?.body).toEqual({ values: { invoice: [two] } });
   });
 
   it('shows why a file could not be downloaded next to it', async () => {
