@@ -1,16 +1,21 @@
 import { checkCustomFieldValue, customFieldErrorsOf, TasukeApiError } from '@tasuke/sdk';
-import type { CustomerEditableCustomField, CustomerTicketView, TicketCustomFieldValue } from '@tasuke/sdk';
+import type { CustomerEditableCustomField, CustomerTicketView, CustomFieldFile, TicketCustomFieldValue } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { ReactiveController, ReactiveControllerHost, TemplateResult } from 'lit';
 import { errorKeyOf } from '../api/error-copy.js';
 import type { WidgetApi } from '../api/widget-api.js';
-import type { MessageKey } from '../i18n/messages.js';
+import { formatBytes } from '../format/bytes.js';
+import type { Locale, MessageKey } from '../i18n/messages.js';
+import { AttachmentDraft, renderAttachmentPicker } from './attachment-draft.js';
 import { customFieldStyles, inputOf, problemKeyOf, renderCustomField, valueOf } from './custom-field-control.js';
 import type { FieldInput } from './custom-field-control.js';
+import { isFileField, maxFilesOf } from './file-field.js';
+import { saveFile } from './save-file.js';
 
 /** What the section needs of the element that shows it: the API of its connection, its copy, and an update when it changes. */
 export interface TicketFieldsHost extends ReactiveControllerHost {
   readonly api: WidgetApi | undefined;
+  readonly language: Locale;
   t(key: MessageKey, params?: Readonly<Record<string, string>>): string;
 }
 
@@ -44,6 +49,12 @@ export class TicketFields implements ReactiveController {
   private values: readonly TicketCustomFieldValue[] | undefined;
   /** The read of the request last shown: a newer one holds the values as they are now. */
   private seen: CustomerTicketView | undefined;
+  /** ADR-0143 §7: while editing, the files each FILE field keeps (attachment ids, in order), and the uploads added to it. */
+  private kept: Record<string, readonly string[]> = {};
+  private readonly drafts = new Map<string, AttachmentDraft>();
+  /** Why a file could not be downloaded, by file id; cleared when it is tried again. */
+  private failures = new Map<string, MessageKey>();
+  private root: ParentNode | undefined;
 
   constructor(private readonly host: TicketFieldsHost) {
     host.addController(this);
@@ -66,6 +77,23 @@ export class TicketFields implements ReactiveController {
     this.saved = false;
     this.formError = undefined;
     this.values = undefined;
+    this.failures = new Map();
+    this.clearDrafts();
+  }
+
+  private clearDrafts(): void {
+    for (const draft of this.drafts.values()) draft.clear();
+  }
+
+  /** The uploads added to a FILE field, with room for what the field still admits besides the files it keeps. */
+  private draftOf(field: CustomerEditableCustomField): AttachmentDraft {
+    let draft = this.drafts.get(field.key);
+    if (draft === undefined) {
+      draft = new AttachmentDraft(this.host);
+      this.drafts.set(field.key, draft);
+    }
+    draft.configure({ maxFiles: Math.max(0, maxFilesOf(field) - (this.kept[field.key]?.length ?? 0)), accepts: field.accepts });
+    return draft;
   }
 
   private valuesOf(ticket: CustomerTicketView): readonly TicketCustomFieldValue[] {
@@ -74,7 +102,10 @@ export class TicketFields implements ReactiveController {
 
   private edit(ticket: CustomerTicketView): void {
     const values = this.valuesOf(ticket);
-    this.inputs = Object.fromEntries(values.map((value) => [value.key, inputOf(value.value)]));
+    const fileKeys = new Set((ticket.editableCustomFields ?? []).filter(isFileField).map((field) => field.key));
+    this.inputs = Object.fromEntries(values.filter((value) => !fileKeys.has(value.key)).map((value) => [value.key, inputOf(value.value)]));
+    this.kept = Object.fromEntries(values.filter((value) => fileKeys.has(value.key) && Array.isArray(value.value)).map((value) => [value.key, [...(value.value as readonly string[])]]));
+    this.clearDrafts();
     this.errors = {};
     this.formError = undefined;
     this.saved = false;
@@ -85,6 +116,7 @@ export class TicketFields implements ReactiveController {
   }
 
   private cancel(): void {
+    this.clearDrafts();
     this.editing = false;
     this.errors = {};
     this.formError = undefined;
@@ -107,7 +139,9 @@ export class TicketFields implements ReactiveController {
     const changes: Changes = {};
     const errors: Record<string, MessageKey> = {};
     for (const field of fields) {
-      const value = valueOf(field, this.inputs[field.key]);
+      const file = isFileField(field);
+      const listed = file ? [...(this.kept[field.key] ?? []), ...this.draftOf(field).attachmentIds] : [];
+      const value = file ? (listed.length === 0 ? undefined : listed) : valueOf(field, this.inputs[field.key]);
       const before = stored.get(field.key);
       if (value === undefined) {
         if (field.required) errors[field.key] = 'customFields.errors.REQUIRED';
@@ -128,6 +162,11 @@ export class TicketFields implements ReactiveController {
     const { changes, errors } = this.changesOf(ticket, fields);
     this.errors = errors;
     this.formError = undefined;
+    if (fields.some((field) => isFileField(field) && this.draftOf(field).busy)) {
+      this.formError = 'attachments.busy';
+      this.host.requestUpdate();
+      return;
+    }
     const first = fields.find((field) => errors[field.key] !== undefined)?.key;
     if (first !== undefined) return this.focus(root, first);
     if (Object.keys(changes).length === 0) {
@@ -141,6 +180,7 @@ export class TicketFields implements ReactiveController {
       const answer = await api.changeMyTicketCustomFields(ticket.id, changes);
       if (this.ticketId !== ticket.id) return;
       this.values = answer.customFields;
+      this.clearDrafts();
       this.editing = false;
       this.saved = true;
     } catch (error) {
@@ -180,7 +220,7 @@ export class TicketFields implements ReactiveController {
   private async focus(root: ParentNode, key: string): Promise<void> {
     this.host.requestUpdate();
     await this.host.updateComplete;
-    root.querySelector<HTMLElement>(`#tf-${key}`)?.focus();
+    root.querySelector<HTMLElement>(`#tf-${key}, #tf-${key}-attach`)?.focus();
   }
 
   /** How a stored value reads: a SELECT's option label (the one saved with it), «Sí»/«No», the text or number as written. */
@@ -193,9 +233,82 @@ export class TicketFields implements ReactiveController {
     return String(value.value);
   }
 
+  /** Saves a file of a FILE field under its name, through the API; a refusal is said next to the file. */
+  private async download(ticketId: string, file: CustomFieldFile & { readonly filename: string }): Promise<void> {
+    const api = this.host.api;
+    const root = this.root;
+    if (api === undefined || root === undefined) return;
+    this.failures = new Map([...this.failures].filter(([id]) => id !== file.id));
+    try {
+      saveFile(await api.downloadAttachment(ticketId, file.id), file.filename, root as HTMLElement | DocumentFragment);
+    } catch (error) {
+      this.failures = new Map([...this.failures, [file.id, errorKeyOf(error)]]);
+    }
+    this.host.requestUpdate();
+  }
+
+  /** The files a FILE field holds as the customer reads them: a name that downloads and its size; an expired file only says so, one still being copied has no link yet. */
+  private renderFiles(ticket: CustomerTicketView, files: readonly CustomFieldFile[], remove?: { readonly field: CustomerEditableCustomField; readonly last: boolean }): TemplateResult {
+    return html`<ul class="files" part="ticket-field-files" aria-label=${this.host.t('ticketFields.files')}>
+      ${files.map((file) => {
+        const name = file.filename;
+        const failure = this.failures.get(file.id);
+        const removeButton =
+          remove === undefined
+            ? nothing
+            : html`<button
+                type="button"
+                class="attachment-remove"
+                part="ticket-field-file-remove"
+                aria-label=${this.host.t('attachments.remove', { name: name ?? '' })}
+                aria-disabled=${remove.last ? 'true' : 'false'}
+                aria-describedby=${remove.last ? `tf-${remove.field.key}-keep` : nothing}
+                @click=${() => this.removeKept(remove.field, file.id)}
+              >${this.host.t('attachments.removeShort')}</button>`;
+        if (file.expired || name === null) {
+          return html`<li part="ticket-field-file"><span class="file-expired" part="file-expired">${this.host.t('thread.fileExpired')}</span> ${removeButton}</li>`;
+        }
+        return html`<li part="ticket-field-file">
+          ${file.copying === true
+            ? html`<span part="file-name">${name}</span> <span class="file-size" part="file-copying">${this.host.t('ticketFields.copying')}</span>`
+            : html`<button type="button" class="file-download" part="file-download" @click=${() => void this.download(ticket.id, { ...file, filename: name })}>${name}</button>`}
+          <span class="file-size" part="file-size">${formatBytes(file.size, this.host.language)}</span>
+          ${removeButton}
+          ${failure === undefined ? nothing : html`<span class="field-error" part="file-error" role="alert">${this.host.t(failure)}</span>`}
+        </li>`;
+      })}
+    </ul>`;
+  }
+
+  /** «Quitar» on a file kept: it leaves the field's list, not the ticket; a required field keeps its last file. */
+  private removeKept(field: CustomerEditableCustomField, id: string): void {
+    const kept = this.kept[field.key] ?? [];
+    if (field.required && kept.length === 1 && this.draftOf(field).attachmentIds.length === 0) return;
+    this.kept = { ...this.kept, [field.key]: kept.filter((item) => item !== id) };
+    this.setInput(field.key, '');
+  }
+
+  /** The editor of a FILE field: the files it keeps with «Quitar», then the picker for more. */
+  private renderFileEditor(ticket: CustomerTicketView, field: CustomerEditableCustomField, value: TicketCustomFieldValue | undefined): TemplateResult {
+    const kept = this.kept[field.key] ?? [];
+    const shown = (value?.files ?? []).filter((file) => kept.includes(file.id));
+    const draft = this.draftOf(field);
+    const last = field.required && kept.length === 1 && draft.attachmentIds.length === 0;
+    return html`${shown.length === 0 ? nothing : this.renderFiles(ticket, shown, { field, last })}
+      ${last ? html`<p class="hint" id="tf-${field.key}-keep">${this.host.t('ticketFields.keepLast')}</p>` : nothing}
+      ${renderAttachmentPicker(this.host, draft, `tf-${field.key}`, { field: { accepts: field.accepts } })}`;
+  }
+
+  /** A field's value in the list: its text, or for a FILE field the files it holds («Sin completar» when none). */
+  private renderValue(ticket: CustomerTicketView, field: CustomerEditableCustomField, value: TicketCustomFieldValue | undefined): TemplateResult | string {
+    if (!isFileField(field) || value === undefined || (value.files ?? []).length === 0) return this.shown(field, value);
+    return this.renderFiles(ticket, value.files ?? []);
+  }
+
   /** The section, for the request shown; `root` is the shadow root the controls live in, for focus. */
   render(ticket: CustomerTicketView, root: ParentNode): TemplateResult | typeof nothing {
     this.follow(ticket);
+    this.root = root;
     const fields = ticket.editableCustomFields ?? [];
     if (fields.length === 0) return nothing;
     const t = (key: MessageKey) => this.host.t(key);
@@ -210,7 +323,15 @@ export class TicketFields implements ReactiveController {
             void this.save(ticket, root);
           }}>
           ${fields.map((field) =>
-            renderCustomField(this.host, { field, required: field.required, input: this.inputs[field.key], error: this.errors[field.key], idPrefix: 'tf', onInput: (input) => this.setInput(field.key, input) }),
+            renderCustomField(this.host, {
+              field,
+              required: field.required,
+              input: this.inputs[field.key],
+              error: this.errors[field.key],
+              idPrefix: 'tf',
+              onInput: (input) => this.setInput(field.key, input),
+              ...(isFileField(field) ? { picker: this.renderFileEditor(ticket, field, values.get(field.key)) } : {}),
+            }),
           )}
           ${status}
           <div class="ticket-fields-actions">
@@ -224,7 +345,7 @@ export class TicketFields implements ReactiveController {
     return html`<section class="card ticket-fields" part="ticket-fields" aria-labelledby="ticket-fields-title">
       <h3 id="ticket-fields-title" class="section-title">${t('customFields.title')}</h3>
       <dl part="ticket-fields-list">
-        ${fields.map((field) => html`<div part="ticket-field ticket-field-${field.key}"><dt>${field.label}</dt><dd>${this.shown(field, values.get(field.key))}</dd></div>`)}
+        ${fields.map((field) => html`<div part="ticket-field ticket-field-${field.key}"><dt>${field.label}</dt><dd>${this.renderValue(ticket, field, values.get(field.key))}</dd></div>`)}
       </dl>
       ${status}
       ${editable ? html`<button type="button" class="secondary" part="ticket-fields-edit" @click=${() => this.edit(ticket)}>${t('ticketFields.edit')}</button>` : nothing}

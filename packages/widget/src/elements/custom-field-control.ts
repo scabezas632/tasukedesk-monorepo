@@ -161,13 +161,15 @@ export interface CustomFieldControl {
   /** Prefix of the ids, so two forms on one page never share one: the control is `<prefix>-<key>`. */
   readonly idPrefix: string;
   readonly onInput: (input: FieldInput) => void;
+  /** A FILE field's picker and list (ADR-0143 §12), drawn by the view that holds its uploads; the field is a group under its label. */
+  readonly picker?: TemplateResult;
 }
 
 /**
  * One custom field: its visible label with «(obligatorio)» or «(opcional)», its control, its help and its error, the last two tied to the control by
  * `aria-describedby`. A CHECKBOX asks «Sí» or «No», so not answering stays possible; a MULTI_SELECT is a group of checkboxes, one per option, the first with the
  * control's id. A SELECT with more than 10 options is a searchable combobox (`option-search.ts`). Parts: `custom-field`, `custom-field-<key>` and
- * `custom-field-input`.
+ * `custom-field-input`. A FILE field is a group under its label (ADR-0143 §12) holding the picker the view gives.
  */
 export function renderCustomField(host: { t(key: MessageKey): string }, control: CustomFieldControl): TemplateResult {
   const { field, required, input, error } = control;
@@ -197,6 +199,12 @@ export function renderCustomField(host: { t(key: MessageKey): string }, control:
       <legend>${field.label}${mark}</legend>
       <div class="choices">${choice(true, '', 'customFields.yes')}${choice(false, 'no', 'customFields.no')}</div>
       ${help}${errorLine}
+    </fieldset>`;
+  }
+  if (field.type === 'FILE') {
+    return html`<fieldset class="field" part=${parts}>
+      <legend>${field.label}${mark}</legend>
+      ${control.picker ?? nothing}${help}${errorLine}
     </fieldset>`;
   }
   if (field.type === 'MULTI_SELECT') {

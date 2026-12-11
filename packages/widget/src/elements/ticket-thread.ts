@@ -12,6 +12,7 @@ import { AttachmentDraft, attachmentStyles, renderAttachmentPicker } from './att
 import { VisiblePoller } from './visible-poller.js';
 import { send as sendIcon } from './icons.js';
 import { inlineIdsOf, inlineImageIdsOf, markdownOf, renderMarkdown } from './message-body.js';
+import { saveFile } from './save-file.js';
 import { renderSeal } from './seal.js';
 import { renderState } from './state-view.js';
 import { renderSolvedOn, renderStatus } from './status-label.js';
@@ -1173,20 +1174,6 @@ function withName(file: Attachment): (Attachment & { readonly filename: string }
 function downloadable(message: CustomerTicketViewMessagesItem, attachmentId: string): (Attachment & { readonly filename: string }) | undefined {
   const file = message.attachments?.find((candidate) => candidate.id === attachmentId);
   return file === undefined ? undefined : withName(file);
-}
-
-/** Hands the browser a file it already holds, under its name: a link to an object URL inside the shadow root, let go right after the click. */
-function saveFile(blob: Blob, filename: string, root: HTMLElement | DocumentFragment): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.rel = 'noopener';
-  link.hidden = true;
-  root.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 /** Sizes the reply box to its text, between its two rows and its CSS `max-height`. Without layout (a test DOM) there is nothing to measure. */

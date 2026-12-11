@@ -156,6 +156,13 @@ export const es = {
       NOT_AN_OPTION: 'Elige una de las opciones.',
       NOT_AVAILABLE: 'Este dato ya no aplica a tu consulta.',
     },
+    /** ADR-0143 §12: a field that asks for files; `count` is its maximum. */
+    file: {
+      limit: 'Hasta {count} archivos',
+      limitOne: 'Hasta 1 archivo',
+      tooMany: 'Este campo admite hasta {count} archivos.',
+      tooManyOne: 'Este campo admite hasta 1 archivo.',
+    },
   },
   /** ADR-0118 §10: the custom fields on the customer's request, under «Datos de tu consulta». */
   ticketFields: {
@@ -165,6 +172,10 @@ export const es = {
     saving: 'Guardando…',
     saved: 'Guardamos los datos de tu consulta.',
     notEditable: 'Esta consulta ya no admite cambios en sus datos.',
+    /** ADR-0143 §7: a FILE field: the list label, a file still being copied after a move, and why the last file of a required field cannot be removed. */
+    files: 'Archivos adjuntos',
+    copying: 'Copiando…',
+    keepLast: 'Este dato es obligatorio: agrega otro archivo antes de quitar este.',
   },
   attachments: {
     attach: 'Adjuntar archivos',
@@ -378,6 +389,12 @@ export const en: Catalog<typeof es> = {
       NOT_AN_OPTION: 'Choose one of the options.',
       NOT_AVAILABLE: 'This detail no longer applies to your request.',
     },
+    file: {
+      limit: 'Up to {count} files',
+      limitOne: 'Up to 1 file',
+      tooMany: 'This field takes up to {count} files.',
+      tooManyOne: 'This field takes up to 1 file.',
+    },
   },
   ticketFields: {
     empty: 'Not filled in',
@@ -386,6 +403,9 @@ export const en: Catalog<typeof es> = {
     saving: 'Saving…',
     saved: 'We saved the details of your request.',
     notEditable: 'This request no longer takes changes to its details.',
+    files: 'Attached files',
+    copying: 'Copying…',
+    keepLast: 'This detail is required: add another file before removing this one.',
   },
   attachments: {
     attach: 'Attach files',

@@ -36,6 +36,7 @@ export const hostValuesAttribute: ComplexAttributeConverter<HostValues | undefin
  */
 export function suggestedInputOf(field: ShownCustomField & { readonly fill?: string; readonly source?: string }, suggested: HostValues | undefined): FieldInput | undefined {
   if (suggested === undefined || !Object.hasOwn(suggested, field.key)) return undefined;
+  if (field.type === 'FILE') return undefined; // ADR-0143 §12: a product does not upload files in the customer's name
   const fill = field.fill ?? 'MANUAL';
   if (fill !== 'MANUAL' && fill !== 'SUGGESTED') return undefined;
   const checked = checkCustomFieldValue(field, suggested[field.key]);

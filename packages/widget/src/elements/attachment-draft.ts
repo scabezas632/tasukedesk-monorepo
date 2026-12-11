@@ -5,6 +5,7 @@ import { errorKeyOf } from '../api/error-copy.js';
 import type { WidgetApi } from '../api/widget-api.js';
 import { formatBytes } from '../format/bytes.js';
 import type { Locale, MessageKey } from '../i18n/messages.js';
+import { acceptOfCategories, extensionsOfCategories } from './file-field.js';
 import { camera, microphone, microphoneOff, paperclip, record, stop } from './icons.js';
 import { canCaptureScreen, captureScreen, SCREEN_CAPTURE_EVENT, screenshotStamp } from './screen-capture.js';
 import type { ScreenCaptureDetail } from './screen-capture.js';
@@ -66,6 +67,10 @@ export const ACCEPT = RULES.extensions.map((extension) => `.${extension}`).join(
  * removing one already uploaded only leaves it out of the message (the API's cleanup deletes it a day later).
  */
 export class AttachmentDraft implements ReactiveController {
+  /** The most files the draft holds, and the extensions it takes: a message's (the installation's limits) or a `FILE` custom field's (ADR-0143 §12, see `configure`). */
+  private limit: number = RULES.maxFilesPerMessage;
+  private extensions: readonly string[] = RULES.extensions;
+  private forField = false;
   private entries: DraftFile[] = [];
   private readonly uploads = new Map<number, AbortController>();
   private next = 0;
@@ -85,6 +90,21 @@ export class AttachmentDraft implements ReactiveController {
 
   constructor(private readonly host: AttachmentDraftHost) {
     host.addController(this);
+  }
+
+  /**
+   * ADR-0143 §12: makes this draft the picker of one `FILE` custom field: at most `maxFiles` files of the categories it accepts (empty: any the installation allows),
+   * checked before uploading. Called on every render, so a form that changes its field is followed.
+   */
+  configure(field: { readonly maxFiles: number; readonly accepts: readonly string[] | undefined }): void {
+    this.forField = true;
+    this.limit = field.maxFiles;
+    this.extensions = extensionsOfCategories(field.accepts);
+  }
+
+  /** The most files this draft holds. */
+  get maxFiles(): number {
+    return this.limit;
   }
 
   hostConnected(): void {}
@@ -293,10 +313,10 @@ export class AttachmentDraft implements ReactiveController {
   private refusalOf(file: File): MessageKey | undefined {
     // A name without an extension claims no type: the API reads it from the content, so the widget lets it through (only the API decides, ADR-0111 §6).
     const extension = customerAttachmentExtensionOf(file.name);
-    if (extension !== undefined && !(RULES.extensions as readonly string[]).includes(extension)) return 'attachments.typeNotAllowed';
+    if (extension !== undefined && !this.extensions.includes(extension)) return 'attachments.typeNotAllowed';
     if (file.size > RULES.maxFileBytes) return 'attachments.tooLarge';
     const kept = this.entries.filter((entry) => entry.state !== 'error');
-    if (kept.length >= RULES.maxFilesPerMessage) return 'attachments.tooMany';
+    if (kept.length >= this.limit) return this.forField ? (this.limit === 1 ? 'customFields.file.tooManyOne' : 'customFields.file.tooMany') : 'attachments.tooMany';
     if (kept.reduce((total, entry) => total + entry.size, file.size) > RULES.maxMessageBytes) return 'attachments.totalTooLarge';
     return undefined;
   }
@@ -334,14 +354,23 @@ export interface AttachmentPickerHost {
 }
 
 /** The limits the hint under the picker states, as the customer reads them. */
-const limitsOf = (language: Locale): Readonly<Record<string, string>> => ({
-  count: String(RULES.maxFilesPerMessage),
+const limitsOf = (language: Locale, count: number = RULES.maxFilesPerMessage): Readonly<Record<string, string>> => ({
+  count: String(count),
   size: formatBytes(RULES.maxFileBytes, language),
   total: formatBytes(RULES.maxMessageBytes, language),
 });
 
 /** The copy of a refusal, with the limit it names. */
-const errorText = (host: AttachmentPickerHost, key: MessageKey): string => host.t(key, limitsOf(host.language));
+const errorText = (host: AttachmentPickerHost, key: MessageKey, count: number): string => host.t(key, limitsOf(host.language, count));
+
+/**
+ * How a picker is drawn: `locked` keeps new files out; `field` makes it the picker of a `FILE` custom field (ADR-0143 §12): the dialog's `accept` from the field's
+ * categories, its own hint («Hasta N archivos») and no capture or recording tools, which belong to the message.
+ */
+export interface PickerOptions {
+  readonly locked?: boolean;
+  readonly field?: { readonly accepts: readonly string[] | undefined };
+}
 
 /**
  * The picker and the list of a draft (ADR-0111 §6), drawn in the shadow root of the view that holds it (`prefix` keeps its ids apart): one row of icon buttons
@@ -366,8 +395,9 @@ const errorText = (host: AttachmentPickerHost, key: MessageKey): string => host.
  * list offers «Reproducir video» (part `attachment-play`), which plays it from the page in a `<video controls>` (part `attachment-video`). Screenshot and
  * recording wait for each other, and new ones wait while `locked`.
  */
-export function renderAttachmentPicker(host: AttachmentPickerHost, draft: AttachmentDraft, prefix: string, options: { readonly locked?: boolean } = {}): TemplateResult {
+export function renderAttachmentPicker(host: AttachmentPickerHost, draft: AttachmentDraft, prefix: string, options: PickerOptions = {}): TemplateResult {
   const locked = options.locked === true;
+  const field = options.field;
   const inputId = `${prefix}-files`;
   const hintId = `${prefix}-files-hint`;
   const open = (event: Event): void => {
@@ -386,13 +416,14 @@ export function renderAttachmentPicker(host: AttachmentPickerHost, draft: Attach
     draft.add([...(input.files ?? [])]);
     input.value = ''; // the same file may be chosen again after it was removed
   };
-  const recorder = canRecordScreen();
-  const captureShown = canCaptureScreen();
+  const recorder = field === undefined && canRecordScreen();
+  const captureShown = field === undefined && canCaptureScreen();
   return html`<div class="attachments" part="attachments">
-    <input id=${inputId} type="file" multiple hidden accept=${ACCEPT} ?disabled=${locked} @change=${chosen} />
+    <input id=${inputId} type="file" multiple hidden accept=${field === undefined ? ACCEPT : acceptOfCategories(field.accepts)} ?disabled=${locked} @change=${chosen} />
     <div class="attachment-toolbar" part="attachment-toolbar">
       <button
         type="button"
+        id=${`${prefix}-attach`}
         class="tool attach"
         part="attach"
         data-tip="start"
@@ -413,7 +444,7 @@ export function renderAttachmentPicker(host: AttachmentPickerHost, draft: Attach
         : nothing}
       ${recorder ? renderRecorder(host, draft, locked) : nothing}
     </div>
-    <p class="hint" id=${hintId} part="attachments-hint">${host.t('attachments.hint', limitsOf(host.language))}</p>
+    <p class="hint" id=${hintId} part="attachments-hint">${field === undefined ? host.t('attachments.hint', limitsOf(host.language)) : host.t(draft.maxFiles === 1 ? 'customFields.file.limitOne' : 'customFields.file.limit', { count: String(draft.maxFiles) })}</p>
     ${draft.captureError === undefined ? nothing : html`<p class="field-error capture-error" part="capture-error" role="status">${host.t(draft.captureError)}</p>`}
     ${draft.recordError === undefined ? nothing : html`<p class="field-error record-error" part="record-error" role="status">${host.t(draft.recordError)}</p>`}
     ${draft.recordNotice === undefined ? nothing : html`<p class="hint record-notice" part="record-notice" role="status">${host.t(draft.recordNotice)}</p>`}
@@ -519,7 +550,7 @@ function renderRow(host: AttachmentPickerHost, draft: AttachmentDraft, file: Dra
           aria-valuenow=${file.progress}
         ><span style="width: ${file.progress}%"></span></div>`
       : nothing}
-    ${file.error === undefined ? nothing : html`<p class="field-error attachment-error" id=${errorId} part="attachment-error">${errorText(host, file.error)}</p>`}
+    ${file.error === undefined ? nothing : html`<p class="field-error attachment-error" id=${errorId} part="attachment-error">${errorText(host, file.error, draft.maxFiles)}</p>`}
     ${file.playable !== true || file.state === 'error'
       ? nothing
       : preview === undefined
