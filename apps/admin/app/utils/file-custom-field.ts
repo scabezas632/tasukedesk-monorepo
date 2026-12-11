@@ -32,6 +32,7 @@ export const isFileField = (field: Pick<CustomField, 'type'> | undefined): boole
 interface ViewMessage {
   readonly visibility: 'PUBLIC' | 'INTERNAL';
   readonly author: { readonly type: string };
+  readonly writtenByAgentId?: string | undefined;
   readonly attachments: readonly Attachment[];
 }
 
@@ -41,7 +42,8 @@ interface ViewMessage {
  */
 export function conversationFiles(messages: readonly ViewMessage[]): Attachment[] {
   return messages
-    .filter((message) => message.visibility === 'PUBLIC' && message.author.type === 'CONTACT')
+    // A message an agent wrote for the customer (`writtenByAgentId`) is the agent's own upload, never a candidate.
+    .filter((message) => message.visibility === 'PUBLIC' && message.author.type === 'CONTACT' && message.writtenByAgentId === undefined)
     .flatMap((message) => message.attachments)
     .filter((file) => file.derived !== true && !isExpired(file) && isDownloadable(file) && file.customFieldId === undefined);
 }
@@ -75,3 +77,8 @@ export const fieldFilesAsAttachments = (files: readonly CustomFieldFile[], known
 /** «1 archivo», «N archivos». */
 export const fileCountText = (count: number, t: (key: string, params?: Record<string, string>) => string): string =>
   count === 1 ? t('tickets.customFields.filesOne') : t('tickets.customFields.filesMany', { count: String(count) });
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Whether a stored value is a non-empty list of attachment ids (all UUIDs): what a FILE value looks like when the catalog cannot say so. */
+export const isAttachmentIds = (data: unknown): data is readonly string[] => Array.isArray(data) && data.length > 0 && data.every((item) => typeof item === 'string' && UUID.test(item));

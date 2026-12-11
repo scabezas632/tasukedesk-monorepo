@@ -119,6 +119,23 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     });
   });
 
+  describe('a change of a field the catalog does not know (ADR-0143 §4)', () => {
+    const uuid = '7c1f3a52-9d4e-4b6a-8e21-5f0a9b3c7d10';
+    const unknown = (from: unknown, to: unknown) => entry({ type: 'CUSTOM_FIELDS_CHANGED', changes: [{ fieldId: 'fx', key: 'plans', from, to }] });
+
+    it('tells a list of attachment ids as a count, never the ids', () => {
+      const described = text(describeFact(unknown(null, { value: [uuid] }), context).detail);
+      expect(described).not.toContain(uuid);
+      expect(described).toBe('plans: vacío → 1 archivo');
+      expect(text(describeFact(unknown({ value: [uuid] }, { value: [uuid, '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed'] }), context).detail)).toBe('plans: 1 archivo → 2 archivos');
+    });
+
+    it('keeps the other lists and values as they were', () => {
+      expect(text(describeFact(unknown({ value: ['planos'] }, { value: ['costos', 'planos'] }), context).detail)).toBe('plans: planos → costos, planos');
+      expect(text(describeFact(unknown({ value: [] }, { value: 'x' }), context).detail)).toBe('plans:  → x');
+    });
+  });
+
   it('tells a satisfaction rating by the label of its scale: a thumbs-down is «Mal», never «0» (ADR-0086 §5)', () => {
     const rated = (scale: string, rating: number) =>
       text(describeFact(entry({ type: 'SATISFACTION_RATED', surveyId: 's1', resolutionCycle: 1, rating, scale, reasonTexts: [], comment: null }), context).detail);

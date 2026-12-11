@@ -4,7 +4,7 @@ import { categoryOfContentType, conversationFiles, fieldFilesAsAttachments, file
 import { aField } from './custom-field-fixtures';
 
 const file = (id: string, overrides: Partial<Attachment> = {}): Attachment => ({ id, filename: `${id}.pdf`, contentType: 'application/pdf', size: 100, scanStatus: 'CLEAN', expiredAt: null, ...overrides });
-const message = (author: 'CONTACT' | 'AGENT', visibility: 'PUBLIC' | 'INTERNAL', attachments: Attachment[]) => ({ visibility, author: { type: author }, attachments });
+const message = (author: 'CONTACT' | 'AGENT', visibility: 'PUBLIC' | 'INTERNAL', attachments: Attachment[], writtenByAgentId?: string) => ({ visibility, author: { type: author }, attachments, ...(writtenByAgentId === undefined ? {} : { writtenByAgentId }) });
 
 describe('the category of a file by its content type (ADR-0143 §2, as a hint)', () => {
   it.each([
@@ -30,6 +30,11 @@ describe('the files an agent can pick for a FILE field (ADR-0143 §8)', () => {
       message('AGENT', 'PUBLIC', [file('h')]),
     ]);
     expect(files.map((item) => item.id)).toEqual(['a']);
+  });
+
+  it('skips the PUBLIC messages an agent wrote for the customer (§8: never an agent\'s own upload)', () => {
+    const files = conversationFiles([message('CONTACT', 'PUBLIC', [file('a')], 'agent-1'), message('CONTACT', 'PUBLIC', [file('b')])]);
+    expect(files.map((item) => item.id)).toEqual(['b']);
   });
 
   it('keeps those that fit the categories of the field, any when it accepts every type, and drops those already chosen', () => {

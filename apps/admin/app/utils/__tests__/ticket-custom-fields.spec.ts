@@ -49,6 +49,29 @@ describe('the «Campos» section of a ticket (ADR-0118 §6, §10)', () => {
   });
 });
 
+describe('lists of attachment ids and empty lists (ADR-0143 §3)', () => {
+  const words = { yes: 'Sí', no: 'No', files: (count: number) => `${count} archivos` };
+  const uuid = '7c1f3a52-9d4e-4b6a-8e21-5f0a9b3c7d10';
+  const row = (value: TicketCustomFieldValue['value'], field?: ReturnType<typeof aField>) => ({ fieldId: 'fx', key: 'plans', label: 'plans', ...(field === undefined ? {} : { field }), value: { fieldId: 'fx', key: 'plans', fill: 'MANUAL' as const, value }, required: false, archived: false });
+
+  it('says how many files a value holds, never the ids, when the catalog does not know the field', () => {
+    expect(valueText(row([uuid]), words)).toBe('1 archivos');
+    expect(valueText(row([uuid, '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed']), { yes: 'Sí', no: 'No' })).toBe('');
+    expect(valueText(row(['planos', 'costos']), words)).toBe('planos, costos');
+    expect(valueText(row([uuid, 'planos']), words)).toContain('planos');
+  });
+
+  it('treats an empty list as missing only for a FILE field; any other type keeps it as before', () => {
+    const files = aField({ id: 'f6', key: 'plans', label: 'Planos', type: 'FILE', required: true } as never);
+    const multi = aField({ id: 'f7', key: 'modules', label: 'Módulos', type: 'MULTI_SELECT', options: [{ value: 'a', label: 'A' }] });
+    const cat = aCatalog([files, multi], []);
+    const stored: TicketCustomFieldValue[] = [{ fieldId: 'f6', key: 'plans', fill: 'MANUAL', value: [] }, { fieldId: 'f7', key: 'modules', fill: 'MANUAL', value: [] }];
+    const view = ticketFieldsView(stored, cat, topics, null);
+    expect(view.applicable.find((r) => r.key === 'plans')?.value).toBeUndefined();
+    expect(view.applicable.find((r) => r.key === 'modules')?.value).toEqual(stored[1]);
+  });
+});
+
 describe('changing the values of a ticket', () => {
   const rows = ticketFieldsView([{ fieldId: 'f2', key: 'platform', fill: 'MANUAL', value: 'app' }, { fieldId: 'f4', key: 'users', fill: 'MANUAL', value: 3 }], catalog, topics, 'tech').applicable;
   const start = Object.fromEntries(rows.map((row) => [row.key, inputOf(row)]));

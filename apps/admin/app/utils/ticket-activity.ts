@@ -3,7 +3,7 @@ import type { Lookup } from './directory';
 import { bounceReasonKey } from './delivery';
 import { browserStorage } from './inbox-layout';
 import { satisfactionRatingLabel } from './satisfaction-rating';
-import { fileCountText } from './file-custom-field';
+import { fileCountText, isAttachmentIds } from './file-custom-field';
 import { ticketPath } from './ticket-links';
 import type { LayoutStorage } from './inbox-layout';
 
@@ -197,8 +197,10 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
       // ADR-0118 §3: each field by its label (its key when the catalog does not know it), with the value before and after: an option by the label saved with it,
       // a checkbox as yes or no, a side without a value as empty.
       const name = (change: (typeof entry.changes)[number]): string => context.customFieldLabel?.(change.fieldId) ?? change.key;
-      const side = (value: { readonly value: string | number | boolean | readonly string[]; readonly label?: string | readonly string[] } | null): string => {
+      const side = (value: { readonly value: string | number | boolean | readonly string[]; readonly label?: string | readonly string[] } | null, unknownField = false): string => {
         if (value === null) return t(`${PREFIX}.customField.empty`);
+        // ADR-0143 §4: a list of attachment ids of a field nobody can name is a count, never the ids.
+        if (unknownField && isAttachmentIds(value.value)) return fileCountText(value.value.length, t);
         if (value.label !== undefined) return typeof value.label === 'string' ? value.label : value.label.join(', ');
         if (typeof value.value === 'boolean') return t(`${PREFIX}.customField.${value.value ? 'yes' : 'no'}`);
         return typeof value.value === 'object' ? value.value.join(', ') : String(value.value);
@@ -211,7 +213,10 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
       };
       const told = (change: (typeof entry.changes)[number]): string => {
         const nameOf = context.fileNamesOf?.(change.fieldId);
-        if (nameOf === undefined) return t(`${PREFIX}.customField.change`, { field: name(change), from: side(change.from), to: side(change.to) });
+        if (nameOf === undefined) {
+          const unknownField = context.customFieldLabel?.(change.fieldId) === undefined;
+          return t(`${PREFIX}.customField.change`, { field: name(change), from: side(change.from, unknownField), to: side(change.to, unknownField) });
+        }
         const [before, after] = [filesOf(change.from), filesOf(change.to)];
         const [added, removed] = [after.filter((id) => !before.includes(id)), before.filter((id) => !after.includes(id))];
         if (added.length === 0 && removed.length === 0) return t(`${PREFIX}.customField.change`, { field: name(change), from: fileCountText(before.length, t), to: fileCountText(after.length, t) });

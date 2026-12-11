@@ -2,6 +2,7 @@ import { checkCustomFieldValue } from '@tasuke/sdk';
 import type { CustomField, CustomFieldCatalog, CustomFieldErrorReason, TicketCustomFieldValue, Topic } from '@tasuke/sdk';
 import { FIELD_TRUSTS, activeFields } from './custom-fields';
 import type { FieldTrust } from './custom-fields';
+import { isAttachmentIds } from './file-custom-field';
 import { rulesFor } from './form-rules';
 
 /**
@@ -53,7 +54,8 @@ export function ticketFieldsView(all: readonly TicketCustomFieldValue[], catalog
   const values = all.filter((value) => !isContextValue(value, catalog));
   if (catalog === undefined) return { applicable: values.map((value) => rowOf(value, undefined)), notApplicable: [], missing: [] };
   // A list with nothing left (a FILE field whose files were all taken out, ADR-0143 §3) is as empty as no value: a required field is still missing.
-  const byField = new Map(values.filter((value) => !(Array.isArray(value.value) && value.value.length === 0)).map((value) => [value.fieldId, value]));
+  const isFile = (value: TicketCustomFieldValue): boolean => catalog.fields.find((field) => field.id === value.fieldId)?.type === 'FILE';
+  const byField = new Map(values.filter((value) => !(isFile(value) && Array.isArray(value.value) && value.value.length === 0)).map((value) => [value.fieldId, value]));
   const rules = rulesFor(catalog, topics, topicId, Object.fromEntries(values.map((value) => [value.key, value.value])));
   const applicable: FieldRow[] = [];
   const shown = new Set<string>();
@@ -75,6 +77,8 @@ export function valueText(row: FieldRow, words: { readonly yes: string; readonly
   // ADR-0143 §3: the ids of a FILE value are never words: how many files it holds, or nothing without the words for it.
   if (isFileRow(row)) return Array.isArray(value.value) && value.value.length > 0 ? (words.files?.(value.value.length) ?? '') : '';
   if (typeof value.value === 'boolean') return value.value ? words.yes : words.no;
+  // The same for a list of attachment ids the catalog cannot name as a FILE field.
+  if (row.field === undefined && isAttachmentIds(value.value)) return words.files?.(value.value.length) ?? '';
   if (value.label !== undefined) return typeof value.label === 'string' ? value.label : value.label.join(', ');
   if (Array.isArray(value.value)) return value.value.join(', ');
   return row.field?.options.find((option) => option.value === value.value)?.label ?? String(value.value);
