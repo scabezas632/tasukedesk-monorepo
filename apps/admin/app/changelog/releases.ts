@@ -8,6 +8,26 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.25.0',
+    date: '2026-12-12',
+    changes: [
+      {
+        title: { es: 'Campo de archivo en el formulario', en: 'File field in the form' },
+        text: {
+          es: 'El formulario del ticket puede pedirle al cliente archivos, como una foto o una factura, con un campo de tipo «Archivo». Los archivos se ven en la sección «Campos» del ticket, y con «Elegir de la conversación» puedes asignar al campo un archivo que el cliente ya mandó.',
+          en: 'The ticket form can ask the customer for files, such as a photo or an invoice, with a field of type “File”. The files show in the ticket’s “Fields” section, and with “Choose from the conversation” you can assign to the field a file the customer already sent.',
+        },
+      },
+      {
+        title: { es: 'Quién responde un correo en copia', en: 'Who answers an e-mail in copy' },
+        text: {
+          es: 'Cuando una persona en copia responde el correo del cliente, la conversación muestra su nombre, y no el del cliente que abrió el ticket.',
+          en: 'When a person in copy answers the customer’s e-mail, the conversation shows their name, not that of the customer who opened the ticket.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.24.0',
     date: '2026-12-11',
     changes: [

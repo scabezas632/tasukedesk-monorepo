@@ -12,6 +12,90 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.25.0 — 2026-12-12
+
+Publicada desde la etiqueta `v0.25.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
+esta sección.
+
+El formulario del ticket puede pedirle archivos al cliente con un campo de archivo, y la conversación del panel nombra a
+quien responde un correo estando en copia. Sin migraciones ni cambios en el chart, con dos variables opcionales nuevas;
+la actualización progresiva (`rolling`) sirve si nadie crea campos de archivo antes de que termine. Los campos
+personalizados de `/v1` suman el tipo `FILE` (ver «Cambios que rompen»).
+
+### Qué trae
+
+- **Campo de archivo en el formulario** ([ADR-0143](adr/0143-campo-de-archivo-en-el-formulario.md)). Un tipo nuevo de
+  campo personalizado, «Archivo», le pide al cliente uno o más archivos al abrir el ticket (una foto del daño, una
+  factura) sin que tenga que acordarse de adjuntarlos al mensaje.
+  - El administrador fija cuántos archivos admite el campo (hasta 10) y qué categorías acepta (imágenes, PDF,
+    documentos, hojas de cálculo, presentaciones, videos u otros). Como los demás campos, vale por tema, puede ser
+    obligatorio u opcional, una condición puede volverlo obligatorio y puede venir del catálogo de la organización. Solo
+    lo llena la persona: no admite «Sugerido» ni «Contexto», y nunca controla una condición.
+  - En el widget, cada campo tiene su selector con el avance de cada archivo, y «Enviar» se habilita cuando los
+    obligatorios terminaron de subir. Después de enviar, el cliente puede agregar y quitar archivos de un campo visible
+    para él mientras el ticket no esté resuelto, cerrado ni descartado.
+  - En el panel, la sección «Campos» del ticket lista los archivos de cada campo con vista previa y descarga, y los que
+    llegaron al abrir el ticket van también en el primer mensaje, con el nombre del campo. Con «Elegir de la
+    conversación», un agente asigna al campo un archivo que el cliente ya mandó por el widget o por correo; nunca uno de
+    una nota interna ni de una respuesta de un agente.
+  - Los campos de archivo de un ticket tienen su propio cupo, aparte del mensaje: 10 archivos y 25 MB por defecto.
+  - Un ticket que llega por correo o que abre un servicio con clave de API se abre sin el archivo, y el panel marca
+    «Faltan campos obligatorios».
+  - Al mover o dividir un ticket, el campo del producto destino recibe copias de los archivos que caben en él.
+  - Los archivos nunca se suben a Slack, a Linear ni a un cliente MCP. Un campo compartido dice cuántos archivos tiene,
+    y sus nombres solo si la organización lo permite: en Slack y Linear, con el contenido de los mensajes en las
+    integraciones; en un cliente MCP, con el permiso de los mensajes públicos.
+- **Quién responde un correo estando en copia.** Una persona en copia que responde el correo del cliente escribe con su
+  propio contacto como autor ([ADR-0048](adr/0048-canal-de-correo.md)), pero la conversación del panel mostraba su
+  mensaje con el nombre del contacto del ticket. Ahora muestra el nombre de quien lo escribió, también en los tickets
+  existentes.
+
+### Cambios que rompen
+
+- **Tipo `FILE` en los campos personalizados:** una definición de campo puede traer el tipo nuevo `FILE`, con
+  `maxFiles` y `accepts`, y el valor de un campo de archivo es una lista de archivos (`id`, `filename`, `size`,
+  `contentType`, `expired`). Lo pueden devolver `GET /v1/me/form`, `GET /v1/organization/custom-fields`,
+  `GET /v1/products/:productId/custom-fields`, `GET /v1/tickets`, `POST /v1/tickets/search`, `GET /v1/tickets/:id`,
+  `PUT /v1/tickets/:id/custom-fields` y `PUT /v1/me/tickets/:id/custom-fields`. Una integración que valide el tipo
+  contra los de 0.24.0 tiene que aceptarlo.
+
+Lo nuevo es aditivo:
+
+- Para un campo de archivo, `POST /v1/tickets` con el token del cliente y `PUT /v1/me/tickets/:id/custom-fields` aceptan
+  los ids de subidas pendientes del cliente (`POST /v1/me/attachments`), y `PUT /v1/tickets/:id/custom-fields` los de
+  archivos que el cliente mandó en la conversación. Un servicio que manda un valor para un campo de archivo recibe 403
+  `ATTACHMENT_UPLOAD_NOT_ALLOWED`, como con `attachmentIds`.
+
+### Actualizar desde 0.24.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin migraciones ni cambios en el chart.
+Respaldar antes.
+
+- **Variables nuevas, opcionales** ([Configuración](13-instalacion/03-configuracion.md)):
+  `ATTACHMENT_MAX_FIELD_FILES` (10 por defecto, 100 como máximo) y `ATTACHMENT_MAX_FIELD_BYTES` (25 MiB por defecto),
+  el cupo de los campos de archivo de un ticket.
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API). Una réplica de 0.24.0 no puede leer un catálogo
+  de campos que tenga un campo de archivo: crear campos de archivo recién cuando termine la actualización.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.25.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). El widget cambia en esta versión: trae el selector de los campos de archivo.
+- **Desde 0.23.0 o antes:** vale además lo de [«Actualizar desde 0.23.0»](#actualizar-desde-0230).
+- **Volver a 0.24.0:** sin migraciones, 0.24.0 arranca, pero no puede leer el catálogo de un producto ni el de la
+  organización si tiene un campo de archivo, aunque esté archivado, y falla todo lo que lee ese catálogo (el formulario
+  y los campos de sus tickets). Volver solo si nadie creó campos de archivo; si no, restaurar el respaldo.
+
+### Limitaciones conocidas (0.25.0)
+
+- El agente no puede pedirle el archivo al cliente desde el panel; queda para otro ADR. Un cliente que escribió por
+  correo no tiene dónde subirlo, y el agente solo puede asignar al campo un archivo que el cliente ya mandó.
+- Un servicio con clave de API no sube archivos: un ticket que abre con un tema que pide un archivo queda marcado.
+- Las automatizaciones, la analítica y la búsqueda ignoran los campos de archivo.
+- Siguen las [limitaciones de 0.24.0](#limitaciones-conocidas-0240).
+
+### Artefactos
+
+Se completan cuando el flujo `Release` de `v0.25.0` publique las imágenes y el chart.
+
 ## 0.24.0 — 2026-12-11
 
 Publicada desde la etiqueta `v0.24.0` (commit `eaaee225`). Las referencias de las imágenes y del chart están en
