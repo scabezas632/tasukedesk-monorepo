@@ -510,7 +510,7 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       },
     });
     const readerWith = (bounces: { addressBounceOf: (contactId: string) => Promise<Option<{ bouncedAt: Date; code: 'UNKNOWN_RECIPIENT' }>> }, logger = new FakeAppLogger()) =>
-      new GetTicket(tickets, messages, statuses, new TicketAccessPolicy(), undefined, undefined, logger, undefined, undefined, bounces);
+      new GetTicket(tickets, messages, statuses, new TicketAccessPolicy(), undefined, undefined, logger, undefined, undefined, { addressBounceOf: (contactId: string) => bounces.addressBounceOf(contactId), snapshotOf: () => Promise.resolve(None) });
 
     it('shows the agents the date and the code of the flag of the ticket\'s contact, and never its address', async () => {
       const bounces = flags(new Set([JANE]));
@@ -534,6 +534,63 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       const view = expectOk(await readerWith({ addressBounceOf: () => Promise.reject(new Error('contacts unavailable')) }, logger).execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
       expect(view.viewer === 'AGENT' && view.contact).not.toHaveProperty('addressBounce');
       expect(logger.warnings.at(-1)).toEqual({ event: 'ticket_contact_bounce_unavailable', fields: { ticketId } });
+    });
+  });
+
+  // ADR-0048 §4: a person in copy who answers the customer's e-mail writes with their own contact as author; the panel names them, never the ticket's contact.
+  describe('a customer message written by someone who is not the ticket\'s contact', () => {
+    const JOHN_EMAIL = 'john.roe@acme.example.com';
+    const directory = (names: Readonly<Record<string, string>>) => ({
+      asked: [] as string[],
+      addressBounceOf: () => Promise.resolve(None),
+      snapshotOf(contactId: string) {
+        this.asked.push(contactId);
+        const displayName = names[contactId];
+        return Promise.resolve(displayName === undefined ? None : Some({ displayName, email: JOHN_EMAIL, companyId: null }));
+      },
+    });
+    const readerWith = (contacts: ReturnType<typeof directory> | { addressBounceOf: () => Promise<Option<never>>; snapshotOf: () => Promise<never> }, logger = new FakeAppLogger()) =>
+      new GetTicket(tickets, messages, statuses, new TicketAccessPolicy(), undefined, undefined, logger, undefined, undefined, contacts);
+    const emailFromJohn = async (): Promise<string> => {
+      const policy = new TicketAccessPolicy();
+      const add = new AddCustomerMessage(tickets, messages, statuses, policy, new InMemoryUnitOfWork(), contexts, new FakeWorkflowDirectory(), new FakeAppLogger(), followUpPorts(ids), slaKeeper());
+      clock.advance({ minutes: 5 });
+      const added = await add.receiveEmail({
+        ctx: contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'email-intake' } }),
+        contactId: JOHN,
+        ticketId,
+        body: 'I am in copy: it was charged twice to me too',
+        email: { messageId: 'reply-from-john@mail.example.com', senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [], signatureStart: null, inlineImages: [] },
+        files: { attachmentIds: [], link: () => Promise.resolve() },
+      });
+      return expectOk(added).messageId;
+    };
+
+    it('names its author by their own name, and never by an address', async () => {
+      const johnMessageId = await emailFromJohn();
+      const contacts = directory({ [JOHN]: 'John Roe' });
+      const view = expectOk(await readerWith(contacts).execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      const thread = view.viewer === 'AGENT' ? view.messages : [];
+      expect(thread.find((message) => message.id === johnMessageId)).toMatchObject({ author: { type: 'CONTACT', id: JOHN }, authorName: 'John Roe' });
+      expect(thread.filter((message) => message.id !== johnMessageId).map((message) => message.authorName)).toEqual([undefined, undefined, undefined]);
+      expect(contacts.asked).toEqual([JOHN]);
+      expect(JSON.stringify(view)).not.toContain(JOHN_EMAIL);
+    });
+
+    it('asks no name when every customer message is the ticket\'s contact\'s, who is named by the ticket', async () => {
+      const contacts = directory({ [JOHN]: 'John Roe' });
+      const view = expectOk(await readerWith(contacts).execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      expect(view.viewer === 'AGENT' && view.messages.map((message) => message.authorName)).toEqual([undefined, undefined, undefined]);
+      expect(contacts.asked).toEqual([]);
+    });
+
+    it('still shows the ticket when the contacts context fails to answer: the name is left out and the failure logged with the ticket id', async () => {
+      await emailFromJohn();
+      const logger = new FakeAppLogger();
+      const failing = { addressBounceOf: () => Promise.resolve(None), snapshotOf: () => Promise.reject(new Error('contacts unavailable')) };
+      const view = expectOk(await readerWith(failing, logger).execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      expect(view.viewer === 'AGENT' && view.messages.map((message) => message.authorName)).toEqual([undefined, undefined, undefined, undefined]);
+      expect(logger.warnings.at(-1)).toEqual({ event: 'ticket_message_authors_unavailable', fields: { ticketId } });
     });
   });
 

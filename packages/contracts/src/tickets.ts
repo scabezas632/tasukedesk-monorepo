@@ -692,8 +692,8 @@ export const agentTicketViewSchema = z
         /** ADR-0110 §5: the agent who wrote this requester message of an internal request (its author is the requester contact); absent on every other message. */
         writtenByAgentId: id.optional(),
         /**
-         * ADR-0125 §1: on a copy an internal request took of a customer who is not the ticket's contact, that customer's name. Never their address or phone
-         * (as ADR-0055 §6); absent on every other message.
+         * The name of a customer who wrote the message without being the ticket's contact: ADR-0125 §1, on a copy an internal request took of another ticket's
+         * customer; ADR-0048 §4, a person in copy whose e-mail joined the thread. Never their address or phone (as ADR-0055 §6); absent on every other message.
          */
         authorName: z.string().optional(),
         /** ADR-0095 §4: present only on a copy a move or a split made, naming what it copies («copiado de ABC-77»). Never in the customer's view. */

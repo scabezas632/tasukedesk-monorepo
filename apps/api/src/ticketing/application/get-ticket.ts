@@ -285,8 +285,11 @@ export class GetTicket {
     private readonly escalatedTeams?: EscalatedTeamsReader,
     /** ADR-0058 §4: the SLA badge of the detail, for agents; without it, no view shows one. */
     private readonly sla?: TicketSlaReadout,
-    /** ADR-0061 §8: the bounced-address flag of the contact, for agents; without it, no view shows one. */
-    private readonly contacts?: Pick<ContactDirectory, 'addressBounceOf'>,
+    /**
+     * ADR-0061 §8: the bounced-address flag of the contact, for agents; ADR-0048 §4: the name of a customer who wrote a message without being the ticket's contact
+     * (a person in copy). Without it, no view shows either.
+     */
+    private readonly contacts?: Pick<ContactDirectory, 'addressBounceOf' | 'snapshotOf'>,
     /** ADR-0085 §4: the automatic-change limit of the ticket, for agents; without it, no view shows one. */
     private readonly automationLimit?: AutomationTicketLimitReader,
     /** ADR-0087 §8: the language of the product, for the label of an image in a customer's view; without it, the default language. */
@@ -477,12 +480,13 @@ export class GetTicket {
     }
     const files = await this.filesOf(thread, 'AGENT');
     const [customFields, fieldFiles] = await Promise.all([this.withFiles(ticket.id, snapshot.customFields, 'AGENT'), this.fieldAttachmentsOf(ticket.id)]);
-    const [readOnly, reviewAutomationRules, sla, addressBounce, links] = await Promise.all([
+    const [readOnly, reviewAutomationRules, sla, addressBounce, links, senderNames] = await Promise.all([
       this.readOnly(snapshot),
       this.reviewAutomationRulesOf(snapshot.id),
       this.slaOf(snapshot.productId, snapshot.sla),
       this.addressBounceOf(snapshot),
       this.linksOf(snapshot, thread, actor),
+      this.senderNamesOf(snapshot, thread),
     ]);
     const origin = snapshot.origin === null ? undefined : links.link(snapshot.origin.ticketId);
     const movedTo = snapshot.state.type === 'DISCARDED' && snapshot.state.movedToTicketId !== undefined ? links.link(snapshot.state.movedToTicketId) : undefined;
@@ -525,8 +529,10 @@ export class GetTicket {
         const source = copiedFrom === undefined ? undefined : links.link(copiedFrom.ticketId);
         const splitId = links.splitOf(id);
         const splitTo = splitId === undefined ? undefined : links.link(splitId);
-        // ADR-0125 §1: a customer of another ticket, copied by an internal request, is named; this ticket's own contact is named by the ticket.
-        const authorName = author.type === 'CONTACT' && copiedFrom !== undefined && author.id !== snapshot.contactId ? links.contactNameOf(copiedFrom.ticketId, author.id) : undefined;
+        // ADR-0125 §1: a customer of another ticket, copied by an internal request, is named by the name that ticket keeps; ADR-0048 §4: any other customer who is
+        // not this ticket's contact (a person in copy) by their own contact's name. This ticket's own contact is named by the ticket.
+        const authorName =
+          author.type === 'CONTACT' && author.id !== snapshot.contactId ? ((copiedFrom === undefined ? undefined : links.contactNameOf(copiedFrom.ticketId, author.id)) ?? senderNames.get(author.id)) : undefined;
         return {
           id,
           visibility,
@@ -566,6 +572,29 @@ export class GetTicket {
    * The contact's bounced-address flag (ADR-0061 §8), for the view only, like `readOnly`: the contacts context failing to answer never takes the ticket down. The
    * flag is then left out (logged with the ticket id); it only warns, and never blocks a reply.
    */
+  /**
+   * ADR-0048 §4: the name of each customer who wrote a message of the ticket without being its contact (a person in copy whose e-mail joined the thread), read
+   * from the contacts context once per contact; never their address (ADR-0055 §6). For the view only, like `addressBounceOf`: the contacts context failing to
+   * answer never takes the ticket down; the names are left out, logged with the ticket id.
+   */
+  private async senderNamesOf(ticket: Pick<TicketSnapshot, 'id' | 'contactId'>, thread: readonly Message[]): Promise<ReadonlyMap<string, string>> {
+    const contacts = this.contacts;
+    const others = new Set(
+      thread.flatMap((message) => {
+        const { author } = message.toSnapshot();
+        return author.type === 'CONTACT' && author.id !== ticket.contactId ? [author.id] : [];
+      }),
+    );
+    if (contacts === undefined || others.size === 0) return new Map();
+    try {
+      const found = await Promise.all([...others].map(async (contactId) => [contactId, await contacts.snapshotOf(contactId)] as const));
+      return new Map(found.flatMap(([contactId, contact]) => (contact.isSome() ? [[contactId, contact.unwrap().displayName] as const] : [])));
+    } catch {
+      this.logger?.warn('ticket_message_authors_unavailable', { ticketId: ticket.id });
+      return new Map();
+    }
+  }
+
   private async addressBounceOf(ticket: Pick<TicketSnapshot, 'id' | 'contactId'>): Promise<ContactAddressBounce | undefined> {
     if (this.contacts === undefined) return undefined;
     try {
