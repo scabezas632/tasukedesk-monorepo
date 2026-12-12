@@ -594,9 +594,9 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     },
     {
       provide: OpenAttachment,
-      useFactory: (tickets: TicketRepository, messages: MessageRepository, attachments: AttachmentRepository, store: AttachmentStore, access: TicketAccessPolicy, escalatedTeams: EscalatedTeamsReader, groups: TicketGroupMembershipDirectory) =>
-        new OpenAttachment({ tickets, messages, attachments, store, access, escalatedTeams, groups }),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, TicketAccessPolicy, ESCALATED_TEAMS_READER, GROUP_MEMBERSHIP_DIRECTORY],
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, attachments: AttachmentRepository, store: AttachmentStore, access: TicketAccessPolicy, escalatedTeams: EscalatedTeamsReader, groups: TicketGroupMembershipDirectory, forms: CustomFieldFormDirectory) =>
+        new OpenAttachment({ tickets, messages, attachments, store, access, escalatedTeams, groups, forms }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, TicketAccessPolicy, ESCALATED_TEAMS_READER, GROUP_MEMBERSHIP_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY],
     },
     {
       provide: OpenInternalRequestAttachment,
@@ -796,18 +796,18 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     {
       // ADR-0118 §10: the custom field values of a ticket, by an agent of its product and by its customer; the form comes from the products context.
       provide: ChangeTicketCustomFields,
-      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, forms: CustomFieldFormDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
-        new ChangeTicketCustomFields(tickets, statuses, forms, policy, uow, contexts),
-      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, forms: CustomFieldFormDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory, attachments: AttachmentRepository, messages: MessageRepository, config: AttachmentsConfig) =>
+        new ChangeTicketCustomFields(tickets, statuses, forms, policy, uow, contexts, { attachments, limits: config.limits }, messages),
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ATTACHMENT_REPOSITORY, MESSAGE_REPOSITORY, attachmentsConfig.KEY],
     },
     {
       provide: ChangeMyTicketCustomFields,
-      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, forms: CustomFieldFormDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory, groups: TicketGroupMembershipDirectory) =>
-        new ChangeMyTicketCustomFields(tickets, statuses, forms, policy, uow, contexts, groups),
-      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, GROUP_MEMBERSHIP_DIRECTORY],
+      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, forms: CustomFieldFormDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory, groups: TicketGroupMembershipDirectory, attachments: AttachmentRepository, config: AttachmentsConfig) =>
+        new ChangeMyTicketCustomFields(tickets, statuses, forms, policy, uow, contexts, groups, { attachments, limits: config.limits }),
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, GROUP_MEMBERSHIP_DIRECTORY, ATTACHMENT_REPOSITORY, attachmentsConfig.KEY],
     },
     {
-      provide: ChangeTicketTags,
+            provide: ChangeTicketTags,
       useFactory: (tickets: TicketRepository, tags: TagDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new ChangeTicketTags(tickets, tags, policy, uow, contexts),
       inject: [TICKET_REPOSITORY, TICKET_TAG_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },

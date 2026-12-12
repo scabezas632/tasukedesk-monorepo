@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue';
-import type { CustomFieldCatalog, CustomFieldErrorReason, TicketCustomFieldValue, Topic } from '@tasuke/sdk';
-import { changedValues, inputOf, isHostListRow, isHostRow, isMultiRow, ticketFieldsView, valueText } from '../../utils/ticket-custom-fields';
+import type { Attachment, CustomFieldCatalog, CustomFieldErrorReason, TicketCustomFieldValue, Topic } from '@tasuke/sdk';
+import { formatBytes } from '../../utils/attachments';
+import { fieldFilesAsAttachments, fileCountText, pickableFiles } from '../../utils/file-custom-field';
+import { changedValues, inputOf, isFileRow, isHostListRow, isHostRow, isMultiRow, ticketFieldsView, valueText } from '../../utils/ticket-custom-fields';
 import type { FieldInput, FieldRow, FieldValue, HostInput } from '../../utils/ticket-custom-fields';
+import FieldFilePicker from './FieldFilePicker.vue';
+import MessageAttachments from './MessageAttachments.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
@@ -18,13 +22,16 @@ export type CustomFieldsSaveOutcome = { readonly ok: true } | { readonly ok: fal
  * what changed, and a refusal is said beside the field it names. The agent does not have the customer's site options (§7): a list of site options is corrected by
  * typing the option's value and its label, one line per option for a multiple selection of them (Q8); a multiple selection of fixed options is a group of
  * checkboxes. Context values (§8) are never here. Without a catalog (it could not be read), the values are shown by their keys, read-only.
+ *
+ * ADR-0143 §4, §8: a FILE field lists its files like the files of a message (name, size, preview, download, «Adjunto expirado»). Editing it, an agent takes files out and picks
+ * others from the customer's files of the conversation (`candidates`); the form keeps the field's whole list of ids and sends it. There is no upload here.
  */
-const props = withDefaults(defineProps<{ values: readonly TicketCustomFieldValue[]; catalog?: CustomFieldCatalog; topics: readonly Topic[]; topicId: string | null; canEdit: boolean; save: (values: Record<string, FieldValue>) => Promise<CustomFieldsSaveOutcome> }>(), { catalog: undefined });
-const { t, te } = useI18n();
+const props = withDefaults(defineProps<{ values: readonly TicketCustomFieldValue[]; catalog?: CustomFieldCatalog; topics: readonly Topic[]; topicId: string | null; canEdit: boolean; save: (values: Record<string, FieldValue>) => Promise<CustomFieldsSaveOutcome>; ticketId?: string; attachments?: readonly Attachment[]; candidates?: readonly Attachment[] }>(), { catalog: undefined, ticketId: '', attachments: () => [], candidates: () => [] });
+const { t, te, locale } = useI18n();
 const headingId = useId();
 
 const view = computed(() => ticketFieldsView(props.values, props.catalog, props.topics, props.topicId));
-const words = computed(() => ({ yes: t('tickets.customFields.yes'), no: t('tickets.customFields.no') }));
+const words = computed(() => ({ yes: t('tickets.customFields.yes'), no: t('tickets.customFields.no'), files: (count: number) => fileCountText(count, t) }));
 const shown = computed(() => view.value.applicable.length > 0 || view.value.notApplicable.length > 0);
 
 const editing = ref(false);
@@ -65,6 +72,8 @@ const problemOf = (row: FieldRow): string | undefined => {
   if (reason === undefined) return undefined;
   // A value of site options has its own limits (100 characters the value, 120 the label).
   const host = `tickets.customFields.hostReasons.${reason}`;
+  const file = `tickets.customFields.file.reasons.${reason}`;
+  if (isFileRow(row) && te(file)) return t(file);
   return t((isHostRow(row) || isHostListRow(row)) && te(host) ? host : `tickets.customFields.reasons.${reason}`);
 };
 const hostOf = (row: FieldRow): HostInput => {
@@ -96,7 +105,49 @@ const removePair = (row: FieldRow, index: number): void => {
 const setHost = (row: FieldRow, part: keyof HostInput, text: string): void => {
   inputs.value[row.key] = { ...hostOf(row), [part]: text };
 };
-const refusalText = computed(() => (refusal.value === undefined ? undefined : t(te(`errors.${refusal.value}`) ? `errors.${refusal.value}` : 'errors.UNKNOWN')));
+// ADR-0143 §8: the refusals of a file are said for a field («Algún archivo no se puede poner en este campo»), not for a message.
+const refusalText = computed(() => {
+  if (refusal.value === undefined) return undefined;
+  const file = `tickets.customFields.file.refusals.${refusal.value}`;
+  return t(te(file) ? file : te(`errors.${refusal.value}`) ? `errors.${refusal.value}` : 'errors.UNKNOWN');
+});
+
+/** ADR-0143 §4: the files of a FILE row as the attachment list shows them. */
+const known = computed(() => new Map([...props.attachments, ...props.candidates].map((file) => [file.id, file])));
+const filesOf = (row: FieldRow): Attachment[] => fieldFilesAsAttachments(row.value?.files ?? [], known.value);
+const fileList = (row: FieldRow): string => t('tickets.customFields.file.list', { field: row.label });
+/** The ids the form holds for a FILE row, in order. */
+const idsOf = (row: FieldRow): string[] => {
+  const input = inputs.value[row.key];
+  return Array.isArray(input) ? (input as readonly unknown[]).filter((item): item is string => typeof item === 'string') : [];
+};
+const maxFilesOf = (row: FieldRow): number => row.field?.maxFiles ?? 1;
+/** What the form says of a file it holds: its name (the field's, else the agent view's) and size. */
+const fileOf = (row: FieldRow, id: string): { name: string; size: string } => {
+  const stored = row.value?.files?.find((file) => file.id === id);
+  const found = known.value.get(id);
+  const name = stored?.filename ?? found?.filename ?? t('tickets.customFields.file.unnamed');
+  const size = stored?.size ?? found?.size;
+  return { name, size: size === undefined ? '' : formatBytes(size, locale.value) };
+};
+const removeFile = (row: FieldRow, id: string): void => {
+  inputs.value[row.key] = idsOf(row).filter((kept) => kept !== id);
+};
+
+/** The row whose files the agent is choosing, and the customer's files it may take: those that fit and that no field of the form holds. */
+const picking = ref<FieldRow>();
+const pickable = computed(() => {
+  const row = picking.value;
+  if (row?.field === undefined) return [];
+  const taken = new Set(view.value.applicable.filter(isFileRow).flatMap(idsOf));
+  return pickableFiles(props.candidates, row.field, taken);
+});
+const pick = (ids: string[]): void => {
+  const row = picking.value;
+  picking.value = undefined;
+  if (row === undefined) return;
+  inputs.value[row.key] = [...idsOf(row), ...ids].slice(0, maxFilesOf(row));
+};
 const optionsOf = (row: FieldRow) => (row.field?.options ?? []).map((option) => ({ value: option.value, label: option.label }));
 const labelOf = (row: FieldRow): string => (row.required ? t('tickets.customFields.requiredLabel', { label: row.label }) : row.label);
 const missingNames = computed(() => view.value.missing.map((row) => `«${row.label}»`).join(', '));
@@ -146,8 +197,54 @@ const missingNames = computed(() => view.value.missing.map((row) => `«${row.lab
         :key="row.fieldId"
         :data-key="row.key"
       >
+        <fieldset
+          v-if="isFileRow(row)"
+          class="fields__host"
+          data-part="file-field"
+        >
+          <legend class="fields__legend">
+            {{ labelOf(row) }}
+          </legend>
+          <p class="fields__hint">
+            {{ t('tickets.customFields.file.limit', { files: fileCountText(maxFilesOf(row), t) }) }}
+          </p>
+          <ul
+            v-if="idsOf(row).length > 0"
+            class="fields__files"
+            :aria-label="fileList(row)"
+          >
+            <li
+              v-for="fileId in idsOf(row)"
+              :key="fileId"
+              class="fields__file"
+            >
+              <span
+                class="fields__file-name"
+                data-part="file-name"
+              >{{ fileOf(row, fileId).name }}</span>
+              <span class="fields__hint">{{ fileOf(row, fileId).size }}</span>
+              <UiButton
+                variant="link"
+                data-part="file-remove"
+                :aria-label="t('tickets.customFields.file.removeNamed', { name: fileOf(row, fileId).name })"
+                @click="removeFile(row, fileId)"
+              >
+                {{ t('tickets.customFields.file.remove') }}
+              </UiButton>
+            </li>
+          </ul>
+          <UiButton
+            v-if="idsOf(row).length < maxFilesOf(row)"
+            class="fields__pick"
+            variant="link"
+            data-part="file-pick"
+            @click="picking = row"
+          >
+            {{ t('tickets.customFields.file.pick') }}
+          </UiButton>
+        </fieldset>
         <UiCheckbox
-          v-if="row.field?.type === 'CHECKBOX'"
+          v-else-if="row.field?.type === 'CHECKBOX'"
           :model-value="inputs[row.key] === true"
           :label="labelOf(row)"
           @update:model-value="(on) => (inputs[row.key] = on)"
@@ -257,7 +354,7 @@ const missingNames = computed(() => view.value.missing.map((row) => `«${row.lab
           @update:model-value="(value) => (inputs[row.key] = value)"
         />
         <p
-          v-if="problemOf(row) && (row.field?.type === 'CHECKBOX' || row.field?.type === 'SELECT' || row.field?.type === 'MULTI_SELECT')"
+          v-if="problemOf(row) && (row.field?.type === 'CHECKBOX' || row.field?.type === 'SELECT' || row.field?.type === 'MULTI_SELECT' || row.field?.type === 'FILE')"
           class="fields__problem"
           role="alert"
         >
@@ -308,7 +405,15 @@ const missingNames = computed(() => view.value.missing.map((row) => `«${row.lab
           data-part="custom-field-value"
           :data-key="row.key"
         >
-          {{ row.value === undefined ? t('tickets.customFields.noValue') : valueText(row, words) }}
+          <MessageAttachments
+            v-if="isFileRow(row) && filesOf(row).length > 0"
+            :ticket-id="ticketId"
+            :attachments="filesOf(row)"
+            :label="fileList(row)"
+          />
+          <template v-else>
+            {{ row.value === undefined ? t('tickets.customFields.noValue') : valueText(row, words) }}
+          </template>
         </dd>
       </template>
     </dl>
@@ -342,6 +447,14 @@ const missingNames = computed(() => view.value.missing.map((row) => `«${row.lab
         </template>
       </dl>
     </details>
+    <FieldFilePicker
+      :open="picking !== undefined"
+      :field="picking?.label ?? ''"
+      :files="pickable"
+      :remaining="picking === undefined ? 0 : maxFilesOf(picking) - idsOf(picking).length"
+      @close="picking = undefined"
+      @confirm="pick"
+    />
   </section>
 </template>
 
@@ -432,6 +545,31 @@ const missingNames = computed(() => view.value.missing.map((row) => `«${row.lab
   grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
   gap: var(--space-2);
   align-items: end;
+}
+
+.fields__files {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fields__file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-1) var(--space-2);
+}
+
+/* A grid item stretches and centres its label: the pick action sits at the start, under the list (or the hint). */
+.fields__pick {
+  justify-self: start;
+}
+
+.fields__file-name {
+  overflow-wrap: anywhere;
 }
 
 .fields__legend {

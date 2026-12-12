@@ -8,7 +8,7 @@ import CustomFieldDialog from '../CustomFieldDialog.vue';
 
 const copy = es.config.formFields;
 
-function make(props: { field?: CustomField; error?: string; errorField?: string; audience?: 'product' | 'organization' } = {}) {
+function make(props: { field?: CustomField; error?: string; errorField?: string; audience?: 'product' | 'organization'; shared?: boolean; controllers?: readonly CustomField[] } = {}) {
   return mount(CustomFieldDialog, { props: { open: true, ...props }, attachTo: document.body });
 }
 type W = ReturnType<typeof make>;
@@ -22,7 +22,7 @@ describe('the dialog of a custom field (ADR-0118 §2, §9)', () => {
   it('says what the customer does with each type and what each rule means, never an internal value', async () => {
     const wrapper = make();
     expect(wrapper.text()).toContain(copy.types.TEXT.sentence);
-    expect(wrapper.get('[data-part="field-type"] select').findAll('option').map((o) => o.text())).toEqual(['Texto', 'Número', 'Fecha', 'Casilla', 'Lista de opciones', 'Selección múltiple']);
+    expect(wrapper.get('[data-part="field-type"] select').findAll('option').map((o) => o.text())).toEqual(['Texto', 'Número', 'Fecha', 'Casilla', 'Lista de opciones', 'Selección múltiple', 'Archivo']);
     await wrapper.get('[data-part="field-type"] select').setValue('DATE');
     expect(wrapper.text()).toContain(copy.types.DATE.sentence);
     await wrapper.get('[data-part="field-default-rule"] select').setValue('REQUIRED');
@@ -65,6 +65,83 @@ describe('the dialog of a custom field (ADR-0118 §2, §9)', () => {
     await submit(wrapper);
     expect(wrapper.emitted('submit')?.[0]?.[0]).toMatchObject({ label: 'Módulos', key: 'modulos', type: 'MULTI_SELECT', options: [{ label: 'Planos', value: 'planos' }] });
     wrapper.unmount();
+  });
+
+  // ADR-0143 §1, §2, §12: a field of files is filled by the customer only, takes a count and the kinds it accepts, and always sends both.
+  describe('a field of files', () => {
+    const pick = async (wrapper: W) => {
+      await input(wrapper, 'field-label').setValue('Capturas');
+      await wrapper.get('[data-part="field-type"] select').setValue('FILE');
+    };
+
+    it('says what the customer does and asks only the count and the kinds, with no fill, options or source', async () => {
+      const wrapper = make();
+      await pick(wrapper);
+      expect(wrapper.text()).toContain(copy.types.FILE.sentence);
+      for (const part of ['field-fill', 'field-source', 'field-trust', 'options']) expect(wrapper.find(`[data-part="${part}"]`).exists()).toBe(false);
+      const count = wrapper.get('[data-part="field-max-files"] input');
+      expect((count.element as HTMLInputElement).value).toBe('1');
+      expect(wrapper.get('[data-part="field-max-files"] label').text()).toBe(copy.file.count);
+      const group = wrapper.get('fieldset[data-part="field-accepts"]');
+      expect(group.get('legend').text()).toBe(copy.file.accepts);
+      expect(group.findAll('label').map((label) => label.text())).toEqual(Object.values(copy.file.categories));
+      expect(group.text()).toContain(copy.file.acceptsHint);
+      expect(group.attributes('aria-describedby')).toBe(group.get('[data-part="accepts-hint"]').attributes('id'));
+      expect(wrapper.text()).not.toMatch(/\bFILE\b|maxFiles|IMAGE|SPREADSHEET/);
+      wrapper.unmount();
+    });
+
+    it('sends the count and the checked kinds, one file of any type when nothing is changed', async () => {
+      const wrapper = make();
+      await pick(wrapper);
+      await submit(wrapper);
+      expect(wrapper.emitted('submit')?.[0]?.[0]).toMatchObject({ key: 'capturas', type: 'FILE', fill: 'MANUAL', source: 'STATIC', maxFiles: 1, accepts: [] });
+      await input(wrapper, 'field-max-files').setValue('3');
+      const boxes = wrapper.findAll('[data-part="field-accepts"] input[type="checkbox"]');
+      await boxes[1]!.setValue(true);
+      await boxes[0]!.setValue(true);
+      await submit(wrapper);
+      expect(wrapper.emitted('submit')?.[1]?.[0]).toMatchObject({ maxFiles: 3, accepts: ['IMAGE', 'PDF'] });
+      wrapper.unmount();
+    });
+
+    it('refuses a count outside 1 to 10 beside its input', async () => {
+      const wrapper = make();
+      await pick(wrapper);
+      await input(wrapper, 'field-max-files').setValue('11');
+      await submit(wrapper);
+      expect(wrapper.emitted('submit')).toBeUndefined();
+      expect(wrapper.get('[data-part="field-max-files"]').text()).toContain(copy.problems.INVALID_COUNT);
+      wrapper.unmount();
+    });
+
+    it('keeps the count and the kinds of an existing field when it is edited, and sends them', async () => {
+      const wrapper = make({ field: aField({ type: 'FILE', label: 'Capturas', maxFiles: 4, accepts: ['PDF', 'VIDEO'] }) });
+      expect((input(wrapper, 'field-max-files').element as HTMLInputElement).value).toBe('4');
+      expect(wrapper.findAll('[data-part="field-accepts"] input[type="checkbox"]').map((box) => (box.element as HTMLInputElement).checked)).toEqual([false, true, false, false, false, true, false]);
+      expect(wrapper.get('[data-part="fixed"]').text()).toContain(copy.types.FILE.name);
+      await submit(wrapper);
+      expect(wrapper.emitted('submit')?.[0]?.[0]).toMatchObject({ type: 'FILE', maxFiles: 4, accepts: ['PDF', 'VIDEO'] });
+      wrapper.unmount();
+    });
+
+    it('says the sentence of a field of the organization used by a product, read-only, and keeps asking nothing else of it', () => {
+      const wrapper = make({ field: aField({ type: 'FILE', label: 'Capturas', maxFiles: 3, accepts: ['IMAGE', 'PDF'], scope: 'ORGANIZATION' }), shared: true });
+      expect(wrapper.get('[data-part="shared"]').text()).toContain('El cliente adjunta hasta 3 imágenes o PDF.');
+      expect(wrapper.find('[data-part="field-max-files"]').exists()).toBe(false);
+      expect(wrapper.find('[data-part="field-accepts"]').exists()).toBe(false);
+      wrapper.unmount();
+    });
+
+    it('may have a condition, and asks no fill for the other types still', async () => {
+      const wrapper = make({ controllers: [aField({ id: 'c', type: 'SELECT', options: [{ value: 'a', label: 'A' }] })] });
+      await pick(wrapper);
+      expect(wrapper.find('[data-part="condition-on"]').exists()).toBe(true);
+      await wrapper.get('[data-part="field-type"] select').setValue('TEXT');
+      expect(wrapper.find('[data-part="field-fill"]').exists()).toBe(true);
+      expect(wrapper.find('[data-part="field-max-files"]').exists()).toBe(false);
+      wrapper.unmount();
+    });
   });
 
   it('removes an option', async () => {

@@ -21,6 +21,8 @@ export type CustomFieldDataField =
   | 'source'
   | 'trust'
   | 'options'
+  | 'maxFiles'
+  | 'accepts'
   | 'defaultRule'
   | 'visibleToCustomer'
   | 'condition'

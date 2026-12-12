@@ -19,11 +19,17 @@ const props = withDefaults(
     attachments: readonly Attachment[];
     /** Where a file is served from, when it is not a file of `ticketId`'s own messages (ADR-0110 §5: the conversation of an internal request). */
     urlOf?: (attachmentId: string, inline: boolean) => string;
+    /** The name of the list for assistive technology, when it is not the files of a message (ADR-0143 §4: the files of a field). */
+    label?: string;
+    /** ADR-0143 §4: the label of the `FILE` field a file is in, `undefined` for one the catalog does not know: the file is then shown without a tag. */
+    fieldLabelOf?: (fieldId: string) => string | undefined;
   }>(),
-  { urlOf: undefined },
+  { urlOf: undefined, label: undefined, fieldLabelOf: undefined },
 );
 const fileUrl = (attachmentId: string, inline = false): string => props.urlOf?.(attachmentId, inline) ?? attachmentUrl(props.ticketId, attachmentId, inline);
 const { t, te, locale } = useI18n();
+/** The label of the field a file is in, for its tag. */
+const fieldOf = (attachment: Attachment): string | undefined => (attachment.customFieldId === undefined ? undefined : props.fieldLabelOf?.(attachment.customFieldId));
 
 /** The words of a failed download, per file; a preview that cannot load is dropped instead of showing a broken image. */
 const failures = reactive(new Map<string, string>());
@@ -77,7 +83,7 @@ async function download(attachment: Attachment): Promise<void> {
   <ul
     v-if="attachments.length > 0"
     class="attached"
-    :aria-label="t('tickets.attachments.ofMessage')"
+    :aria-label="label ?? t('tickets.attachments.ofMessage')"
     data-part="message-attachments"
   >
     <template
@@ -92,6 +98,12 @@ async function download(attachment: Attachment): Promise<void> {
       >
         <span class="attached__expired">{{ t('tickets.attachments.expired') }}</span>
         <span class="attached__meta">{{ attachment.contentType }} · {{ formatBytes(attachment.size, locale) }}</span>
+        <span
+          v-if="fieldOf(attachment)"
+          class="attached__field"
+          :title="t('tickets.attachments.inField', { field: fieldOf(attachment) })"
+          data-part="attachment-field"
+        >{{ fieldOf(attachment) }}</span>
       </li>
       <!-- ADR-0095 section 4: a file of a moved ticket whose bytes are still being copied: its name and «Copiando…», nothing to open yet. -->
       <li
@@ -161,6 +173,12 @@ async function download(attachment: Attachment): Promise<void> {
           class="attached__meta"
           data-part="attachment-derived"
         >{{ t('tickets.attachments.derived') }}</span>
+        <span
+          v-if="fieldOf(attachment)"
+          class="attached__field"
+          :title="t('tickets.attachments.inField', { field: fieldOf(attachment) })"
+          data-part="attachment-field"
+        >{{ fieldOf(attachment) }}</span>
         <span
           v-if="failures.has(attachment.id)"
           class="attached__error"
@@ -234,6 +252,16 @@ async function download(attachment: Attachment): Promise<void> {
 .attached__expired {
   font-size: var(--text-sm);
   font-weight: 600;
+}
+
+.attached__field {
+  justify-self: start;
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
 }
 
 .attached__error {

@@ -3,6 +3,7 @@ import { computed, ref, useId, watch } from 'vue';
 import type { CustomField, CustomFieldCatalog, Topic } from '@tasuke/sdk';
 import { previewHostOptions } from '../../utils/form-context';
 import { previewOf } from '../../utils/form-rules';
+import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiNotice from '../ui/UiNotice.vue';
@@ -38,6 +39,28 @@ watch(
   { immediate: true },
 );
 const preview = computed(() => previewOf(props.catalog, props.topics, props.topicId, values.value, hostOptions.value));
+/** How the preview draws a type. Exhaustive on purpose: a type added to the catalog fails the typecheck here instead of silently drawing a text input. */
+type PreviewKind = 'checkbox' | 'multi' | 'select' | 'file' | 'input';
+function previewKind(type: CustomField['type']): PreviewKind {
+  switch (type) {
+    case 'CHECKBOX':
+      return 'checkbox';
+    case 'MULTI_SELECT':
+      return 'multi';
+    case 'SELECT':
+      return 'select';
+    case 'FILE':
+      return 'file';
+    case 'TEXT':
+    case 'NUMBER':
+    case 'DATE':
+      return 'input';
+    default: {
+      const unknown: never = type;
+      return unknown;
+    }
+  }
+}
 const fromSite = (field: CustomField): boolean => field.source === 'HOST';
 
 const textOf = (field: CustomField): string => {
@@ -66,6 +89,8 @@ function setValue(field: CustomField, raw: string | boolean): void {
 }
 const optionsOf = (field: CustomField) => (hostOptions.value[field.key] ?? field.options).map((option) => ({ value: option.value, label: option.label }));
 const labelOf = (field: CustomField, required: boolean): string => (required ? t('config.formFields.preview.requiredLabel', { label: field.label }) : field.label);
+/** ADR-0143 §12: how many files the mock selector takes: «Hasta 3 archivos». */
+const filesText = (field: CustomField): string => ((field.maxFiles ?? 1) === 1 ? t('config.formFields.file.preview.upToOne') : t('config.formFields.file.preview.upToMany', { count: field.maxFiles ?? 1 }));
 const missingNames = computed(() => preview.value.missing.map((field) => `«${field.label}»`).join(', '));
 </script>
 
@@ -100,13 +125,13 @@ const missingNames = computed(() => preview.value.missing.map((field) => `«${fi
       :data-rule="rule.rule"
     >
       <UiCheckbox
-        v-if="field.type === 'CHECKBOX'"
+        v-if="previewKind(field.type) === 'checkbox'"
         :model-value="values[field.key] === true"
         :label="labelOf(field, rule.rule === 'REQUIRED')"
         @update:model-value="(on) => setValue(field, on)"
       />
       <fieldset
-        v-else-if="field.type === 'MULTI_SELECT'"
+        v-else-if="previewKind(field.type) === 'multi'"
         class="preview__group"
         data-part="preview-multi"
       >
@@ -121,8 +146,30 @@ const missingNames = computed(() => preview.value.missing.map((field) => `«${fi
           @update:model-value="(on) => toggle(field, option.value, on)"
         />
       </fieldset>
+      <div
+        v-else-if="previewKind(field.type) === 'file'"
+        class="preview__file"
+        data-part="preview-file"
+      >
+        <span
+          :id="`${headingId}-${field.key}`"
+          class="preview__legend"
+        >{{ labelOf(field, rule.rule === 'REQUIRED') }}</span>
+        <UiButton
+          variant="secondary"
+          :aria-describedby="`${headingId}-${field.key}-count`"
+          :aria-labelledby="`${headingId}-${field.key}`"
+          disabled
+        >
+          {{ (field.maxFiles ?? 1) === 1 ? t('config.formFields.file.preview.pickOne') : t('config.formFields.file.preview.pick') }}
+        </UiButton>
+        <span
+          :id="`${headingId}-${field.key}-count`"
+          class="preview__hint"
+        >{{ filesText(field) }} · {{ t('config.formFields.file.preview.sample') }}</span>
+      </div>
       <UiSelect
-        v-else-if="field.type === 'SELECT'"
+        v-else-if="previewKind(field.type) === 'select'"
         :model-value="textOf(field)"
         :label="labelOf(field, rule.rule === 'REQUIRED')"
         :options="optionsOf(field)"
@@ -203,6 +250,12 @@ const missingNames = computed(() => preview.value.missing.map((field) => `«${fi
   padding: 0;
   border: 0;
   min-width: 0;
+}
+
+.preview__file {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
 }
 
 .preview__legend {

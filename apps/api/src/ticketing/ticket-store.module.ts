@@ -25,6 +25,8 @@ import { CUSTOM_FIELD_UNIFICATION_TICKETS, PRODUCT_TICKET_USAGE_READER } from '.
 import { MongoCustomFieldUnificationTickets } from './infrastructure/persistence/mongo-custom-field-unification-tickets.js';
 import { CustomFieldMergeSchema } from './infrastructure/persistence/custom-field-merge.schema.js';
 import type { CustomFieldMergeDoc } from './infrastructure/persistence/custom-field-merge.schema.js';
+import { AttachmentSchema } from './infrastructure/persistence/attachment.schema.js';
+import type { AttachmentDoc } from './infrastructure/persistence/attachment.schema.js';
 import { MessageSchema } from './infrastructure/persistence/message.schema.js';
 import type { MessageDoc } from './infrastructure/persistence/message.schema.js';
 import { UnsentReplySignatureFilesReader } from './infrastructure/unsent-reply-signature-files.reader.js';
@@ -36,6 +38,7 @@ import { TICKET_CONTACT_PRESENCE_READER, TICKET_MODEL, TICKET_REPOSITORY, TICKET
  * an event without a registered contract is refused by the outbox mapper.
  */
 /** ADR-0120 §5 «Unificar»: the product fields unified into organization fields, which the ticket repository maps on save. */
+const attachmentsOf = (models: TenantModels): Model<AttachmentDoc> => models.model<AttachmentDoc>('Attachment', AttachmentSchema);
 const mergesOf = (models: TenantModels): Model<CustomFieldMergeDoc> => models.model<CustomFieldMergeDoc>('CustomFieldMerge', CustomFieldMergeSchema);
 
 @Injectable()
@@ -93,7 +96,7 @@ class TicketingEventRegistration implements OnModuleInit {
     {
       provide: CUSTOM_FIELD_UNIFICATION_TICKETS,
       useFactory: (model: Model<TicketDoc>, tenants: TenantContext, models: TenantModels) =>
-        new MongoCustomFieldUnificationTickets(new TenantScopedCollection(model, tenants), new TenantScopedCollection(mergesOf(models), tenants)),
+        new MongoCustomFieldUnificationTickets(new TenantScopedCollection(model, tenants), new TenantScopedCollection(mergesOf(models), tenants), new TenantScopedCollection(attachmentsOf(models), tenants)),
       inject: [TICKET_MODEL, TENANT_CONTEXT, TENANT_MODELS],
     },
     // Implements the contacts context's `ContactTicketPresenceReader`: a product knows a contact that has a ticket in it (ADR-0032).

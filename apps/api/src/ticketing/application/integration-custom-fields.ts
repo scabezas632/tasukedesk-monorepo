@@ -21,11 +21,26 @@ export interface IntegrationCustomField {
 /** ADR-0118 §12, §8: whether a field of the catalog may reach an integration: `sharedWithIntegrations` now, and never a CONTEXT field the page reports. */
 export const isIntegrationField = (field: CustomFieldCatalogField): boolean => field.sharedWithIntegrations === true && (field.fill !== 'CONTEXT' || field.trust === 'TOKEN');
 
+/**
+ * ADR-0143 §11: what an integration shows of a `FILE` value: how many files it holds, in the wording of the attachments of a message («N adjuntos» / «N attachments»).
+ * Never an attachment id or a name or an address to download one; the names are the integration's own step, and only while the organization shows message content.
+ */
+export const fileCountTextOf = (count: number, language: CustomerLanguage): string =>
+  language === 'es' ? `${count} ${count === 1 ? 'adjunto' : 'adjuntos'}` : `${count} ${count === 1 ? 'attachment' : 'attachments'}`;
+
+/**
+ * ADR-0104 §4: a file name as text an assistant reads: control and format characters (a NUL, a newline, a bidirectional override) become a space, so a name reads
+ * as one plain line and never as structure. The one rule `get_ticket_conversation` applies to the names of a message's files.
+ */
+export const plainFileNameOf = (name: string): string => name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/gu, ' ').trim();
+
 export function integrationCustomFieldsOf(catalog: readonly CustomFieldCatalogField[], values: readonly TicketCustomFieldValue[], language: CustomerLanguage): IntegrationCustomField[] {
   const shared = catalog.filter(isIntegrationField);
   const ids = new Set(shared.map((field) => field.fieldId));
   const kept = values.filter((v) => ids.has(v.fieldId) && v.trust !== 'PAGE');
   const texts = customFieldTextsOf(kept, () => true, language);
+  // A FILE value has no text (its ids are attachment ids): only how many files it holds, none when it holds none.
+  for (const v of kept) if (v.type === 'FILE' && Array.isArray(v.value) && v.value.length > 0) texts[v.key] = fileCountTextOf(v.value.length, language);
   return shared.flatMap((field): IntegrationCustomField[] => {
     const value = kept.find((v) => v.fieldId === field.fieldId);
     const text = value === undefined ? undefined : texts[value.key];

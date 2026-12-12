@@ -275,4 +275,8 @@ describe('the custom field placeholders of a quick reply (ADR-0118 §13)', () =>
       { token: '{{ticket.fields.account}}', label: 'Cuenta', customer: false },
     ]);
   });
+
+  it('never offers a FILE field as a placeholder of a reply (ADR-0143 §11)', () => {
+    expect(quickReplyCustomFieldHelp([field({ id: 'f1', key: 'plan', label: 'Plan' }), field({ id: 'f2', key: 'shots', label: 'Capturas', type: 'FILE', visibleToCustomer: true })]).map((help) => help.token)).toEqual(['{{ticket.fields.plan}}']);
+  });
 });

@@ -49,6 +49,34 @@ describe('the «Campos» section of a ticket (ADR-0118 §6, §10)', () => {
   });
 });
 
+describe('lists of attachment ids and empty lists (ADR-0143 §3)', () => {
+  const words = { yes: 'Sí', no: 'No', files: (count: number) => `${count} archivos` };
+  const uuid = '7c1f3a52-9d4e-4b6a-8e21-5f0a9b3c7d10';
+  const row = (value: TicketCustomFieldValue['value'], field?: ReturnType<typeof aField>) => ({ fieldId: 'fx', key: 'plans', label: 'plans', ...(field === undefined ? {} : { field }), value: { fieldId: 'fx', key: 'plans', fill: 'MANUAL' as const, value }, required: false, archived: false });
+
+  it('uses the label saved with a value of a field the catalog cannot name, even when its option values are UUIDs (an archived SELECT is not a FILE)', () => {
+    const labelled = { ...row([uuid]), value: { fieldId: 'fx', key: 'plans', fill: 'MANUAL' as const, value: [uuid], label: ['Plan Oro'] } };
+    expect(valueText(labelled, words)).toBe('Plan Oro');
+  });
+
+  it('says how many files a value holds, never the ids, when the catalog does not know the field', () => {
+    expect(valueText(row([uuid]), words)).toBe('1 archivos');
+    expect(valueText(row([uuid, '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed']), { yes: 'Sí', no: 'No' })).toBe('');
+    expect(valueText(row(['planos', 'costos']), words)).toBe('planos, costos');
+    expect(valueText(row([uuid, 'planos']), words)).toContain('planos');
+  });
+
+  it('treats an empty list as missing only for a FILE field; any other type keeps it as before', () => {
+    const files = aField({ id: 'f6', key: 'plans', label: 'Planos', type: 'FILE', required: true } as never);
+    const multi = aField({ id: 'f7', key: 'modules', label: 'Módulos', type: 'MULTI_SELECT', options: [{ value: 'a', label: 'A' }] });
+    const cat = aCatalog([files, multi], []);
+    const stored: TicketCustomFieldValue[] = [{ fieldId: 'f6', key: 'plans', fill: 'MANUAL', value: [] }, { fieldId: 'f7', key: 'modules', fill: 'MANUAL', value: [] }];
+    const view = ticketFieldsView(stored, cat, topics, null);
+    expect(view.applicable.find((r) => r.key === 'plans')?.value).toBeUndefined();
+    expect(view.applicable.find((r) => r.key === 'modules')?.value).toEqual(stored[1]);
+  });
+});
+
 describe('changing the values of a ticket', () => {
   const rows = ticketFieldsView([{ fieldId: 'f2', key: 'platform', fill: 'MANUAL', value: 'app' }, { fieldId: 'f4', key: 'users', fill: 'MANUAL', value: 3 }], catalog, topics, 'tech').applicable;
   const start = Object.fromEntries(rows.map((row) => [row.key, inputOf(row)]));
@@ -138,5 +166,32 @@ describe('MULTI_SELECT values on a ticket', () => {
     expect(changedValues([sitesRow!], { sites: [{ value: '', label: '' }] })).toEqual({ values: { sites: null }, problems: {} });
     expect(changedValues([sitesRow!], { sites: [{ value: 'prj_1', label: '' }] }).problems).toEqual({ sites: 'EMPTY' });
     expect(changedValues([sitesRow!], { sites: [{ value: 'prj_1', label: 'A' }, { value: 'prj_1', label: 'B' }] }).problems).toEqual({ sites: 'TYPE' });
+  });
+});
+
+describe('a FILE field on a ticket (ADR-0143 §4, §8)', () => {
+  const plans = aField({ id: 'f6', key: 'plans', label: 'Planos', type: 'FILE', maxFiles: 2, defaultRule: 'REQUIRED' });
+  const withFiles = aCatalog([plans]);
+  const filled: TicketCustomFieldValue = { fieldId: 'f6', key: 'plans', fill: 'MANUAL', value: ['x1', 'x2'], files: [] };
+
+  it('says its value as a count of files, never the ids', () => {
+    const [row] = ticketFieldsView([filled], withFiles, topics, null).applicable;
+    expect(valueText(row!, { yes: 'Sí', no: 'No', files: (count) => `${count} archivos` })).toBe('2 archivos');
+    expect(valueText(row!, { yes: 'Sí', no: 'No' })).toBe('');
+  });
+
+  it('flags a required FILE field without files as missing, an emptied list included', () => {
+    expect(ticketFieldsView([], withFiles, topics, null).missing.map((row) => row.key)).toEqual(['plans']);
+    expect(ticketFieldsView([{ ...filled, value: [] }], withFiles, topics, null).missing.map((row) => row.key)).toEqual(['plans']);
+    expect(ticketFieldsView([filled], withFiles, topics, null).missing).toEqual([]);
+  });
+
+  it('edits the full list of ids: sends the list without the one taken out, and null for an emptied field', () => {
+    const [row] = ticketFieldsView([filled], withFiles, topics, null).applicable;
+    expect(inputOf(row!)).toEqual(['x1', 'x2']);
+    expect(changedValues([row!], { plans: ['x2'] }).values).toEqual({ plans: ['x2'] });
+    expect(changedValues([row!], { plans: [] }).values).toEqual({ plans: null });
+    expect(changedValues([row!], { plans: ['x1', 'x2'] }).values).toEqual({});
+    expect(changedValues([row!], { plans: ['x1', 'x2', 'x3'] }).problems).toEqual({ plans: 'TOO_LONG' });
   });
 });

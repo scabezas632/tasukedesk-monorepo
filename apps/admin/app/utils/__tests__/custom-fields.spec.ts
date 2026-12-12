@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { FIELD_TYPES, activeFields, addRequestOf, archivedFields, changeRequestOf, contextFields, fieldDraftOf, draftOptions, draftProblems, emptyDraft, fieldLimit, fieldSentenceKeys, fillChoices, formFields, keyFromLabel, moveField, optionValueFromLabel, sourceChoices, withKind } from '../custom-fields';
+import { FIELD_FILE_QUOTA, FIELD_TYPES, FILE_CATEGORIES, activeFields, addRequestOf, archivedFields, changeRequestOf, contextFields, fieldDraftOf, draftOptions, draftProblems, emptyDraft, fieldFileQuota, fieldLimit, fieldSentenceKeys, fieldSentenceOf, fillChoices, formFields, keyFromLabel, moveField, optionValueFromLabel, sourceChoices, withKind } from '../custom-fields';
+import es from '../../../i18n/locales/es.json';
 import { aCatalog as catalog, aField } from './custom-field-fixtures';
+
+/** The Spanish copy with its `{params}` filled, as the page says it. */
+const t = (key: string, params: Record<string, unknown> = {}): string => {
+  const text = key.split('.').reduce<unknown>((node, step) => (node as Record<string, unknown> | undefined)?.[step], es);
+  if (typeof text !== 'string') throw new Error(`missing copy ${key}`);
+  return text.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name]));
+};
 
 describe('the custom field catalog on the «Formulario» page (ADR-0118 §2)', () => {
   it('keeps the active fields in form order and the archived ones apart', () => {
@@ -35,7 +43,7 @@ describe('the custom field catalog on the «Formulario» page (ADR-0118 §2)', (
 
 describe('the draft of a field', () => {
   it('starts as an optional line of text that the customer sees and integrations do not get', () => {
-    expect(emptyDraft()).toEqual({ label: '', key: '', type: 'TEXT', fill: 'MANUAL', source: 'STATIC', trust: null, help: '', options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false, condition: null });
+    expect(emptyDraft()).toEqual({ label: '', key: '', type: 'TEXT', fill: 'MANUAL', source: 'STATIC', trust: null, help: '', options: [], maxFiles: 1, accepts: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false, condition: null });
   });
 
   it('reads an existing field', () => {
@@ -137,5 +145,64 @@ describe('the kind of a field', () => {
     expect(fieldSentenceKeys(aField({ type: 'SELECT', fill: 'SUGGESTED' }))).toEqual(['config.formFields.types.SELECT.sentence', 'config.formFields.fills.SUGGESTED.sentence']);
     expect(fieldSentenceKeys(aField({ type: 'SELECT', source: 'HOST' }))).toEqual(['config.formFields.sources.HOST.sentence']);
     expect(fieldSentenceKeys(aField({ fill: 'CONTEXT', trust: 'PAGE' }))).toEqual(['config.formFields.trusts.PAGE.sentence']);
+  });
+});
+
+describe('a FILE field (ADR-0143 §1-§2, §12)', () => {
+
+  it('is a type of the panel, manual only, and never a list: no suggestion, no context, no site options', () => {
+    expect(FIELD_TYPES).toContain('FILE');
+    expect(fillChoices('FILE')).toEqual(['MANUAL']);
+    expect(sourceChoices({ type: 'FILE', fill: 'MANUAL' })).toEqual(['STATIC']);
+    expect(withKind({ ...emptyDraft(), fill: 'SUGGESTED' }, { type: 'FILE' })).toMatchObject({ type: 'FILE', fill: 'MANUAL', source: 'STATIC' });
+    expect(draftOptions({ ...emptyDraft(), type: 'FILE' })).toEqual([]);
+    expect(FILE_CATEGORIES).toEqual(['IMAGE', 'PDF', 'DOCUMENT', 'SPREADSHEET', 'PRESENTATION', 'VIDEO', 'OTHER']);
+  });
+
+  it('keeps the count and the categories of an existing field, and starts at one file of any type', () => {
+    expect(fieldDraftOf(aField({ type: 'FILE', maxFiles: 3, accepts: ['PDF', 'IMAGE'] }))).toMatchObject({ type: 'FILE', maxFiles: 3, accepts: ['IMAGE', 'PDF'] });
+    expect(fieldDraftOf(aField({ type: 'FILE' }))).toMatchObject({ maxFiles: 1, accepts: [] });
+  });
+
+  it('always sends maxFiles and accepts for a FILE field, and never for another type', () => {
+    const draft = { ...emptyDraft(), label: 'Capturas', key: 'shots', type: 'FILE' as const, maxFiles: 4, accepts: ['PDF' as const] };
+    expect(changeRequestOf(draft)).toMatchObject({ maxFiles: 4, accepts: ['PDF'], options: [] });
+    expect(addRequestOf(draft)).toMatchObject({ type: 'FILE', fill: 'MANUAL', source: 'STATIC', maxFiles: 4, accepts: ['PDF'] });
+    expect(changeRequestOf({ ...draft, maxFiles: 1, accepts: [] })).toMatchObject({ maxFiles: 1, accepts: [] });
+    expect(changeRequestOf({ ...emptyDraft(), label: 'Obra', type: 'TEXT', maxFiles: 4 })).not.toHaveProperty('maxFiles');
+    expect(addRequestOf({ ...emptyDraft(), label: 'Obra', key: 'obra' })).not.toHaveProperty('accepts');
+  });
+
+  it('needs a count from 1 to 10 for a FILE field', () => {
+    const draft = { ...emptyDraft(), label: 'Capturas', key: 'shots', type: 'FILE' as const };
+    expect(draftProblems({ ...draft, maxFiles: 0 }, true)).toEqual({ maxFiles: 'INVALID_COUNT' });
+    expect(draftProblems({ ...draft, maxFiles: 11 }, true)).toEqual({ maxFiles: 'INVALID_COUNT' });
+    expect(draftProblems({ ...draft, maxFiles: 1.5 }, true)).toEqual({ maxFiles: 'INVALID_COUNT' });
+    expect(draftProblems({ ...draft, maxFiles: 10 }, true)).toEqual({});
+    expect(draftProblems({ ...emptyDraft(), label: 'Obra', key: 'obra', maxFiles: 99 }, true)).toEqual({});
+  });
+
+  it('says what the customer attaches, by count and categories', () => {
+    const sentence = (maxFiles: number, accepts: string[]) => fieldSentenceOf(aField({ type: 'FILE', maxFiles, accepts: accepts as never }), t);
+    expect(sentence(1, [])).toEqual(['El cliente adjunta un archivo de cualquier tipo permitido.']);
+    expect(sentence(3, [])).toEqual(['El cliente adjunta hasta 3 archivos de cualquier tipo permitido.']);
+    expect(sentence(3, ['PDF', 'IMAGE'])).toEqual(['El cliente adjunta hasta 3 imágenes o PDF.']);
+    expect(sentence(2, ['IMAGE', 'PDF', 'SPREADSHEET'])).toEqual(['El cliente adjunta hasta 2 imágenes, PDF o hojas de cálculo.']);
+    expect(sentence(1, ['PDF'])).toEqual(['El cliente adjunta un archivo: PDF.']);
+    expect(sentence(1, ['IMAGE', 'VIDEO'])).toEqual(['El cliente adjunta un archivo: imagen o video.']);
+  });
+
+  it('keeps the sentences of the other types as they were', () => {
+    expect(fieldSentenceOf(aField({ type: 'NUMBER' }), t)).toEqual([es.config.formFields.types.NUMBER.sentence]);
+    expect(fieldSentenceOf(aField({ type: 'SELECT', fill: 'SUGGESTED' }), t)).toEqual([es.config.formFields.types.SELECT.sentence, es.config.formFields.fills.SUGGESTED.sentence]);
+  });
+
+  it('adds up the files of the visible FILE fields against the quota a ticket has for them', () => {
+    expect(FIELD_FILE_QUOTA).toBe(10);
+    const files = (id: string, maxFiles: number, extra = {}) => aField({ id, key: id, type: 'FILE', maxFiles, ...extra });
+    expect(fieldFileQuota([files('a', 6), files('b', 4), aField({ id: 'c' })])).toEqual({ total: 10, quota: 10, exceeded: false });
+    expect(fieldFileQuota([files('a', 6), files('b', 5)])).toEqual({ total: 11, quota: 10, exceeded: true });
+    expect(fieldFileQuota([files('a', 10), files('b', 5, { archived: true })]).exceeded).toBe(false);
+    expect(fieldFileQuota([files('a', 3), aField({ id: 'x', type: 'FILE' })]).total).toBe(4);
   });
 });

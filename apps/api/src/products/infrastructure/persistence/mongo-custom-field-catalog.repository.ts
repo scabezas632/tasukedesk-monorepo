@@ -4,6 +4,7 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { None, Some } from '../../../shared/kernel/result.js';
+import type { FileCategory } from '../../../shared/kernel/file-category.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { CustomFieldCatalog } from '../../domain/custom-field-catalog.js';
 import { CUSTOM_FIELD_KEY_PATTERN, CustomFieldScope, CustomFieldSource } from '../../domain/custom-field-catalog.js';
@@ -39,6 +40,9 @@ const entryOf = (doc: CustomFieldDoc): CustomFieldEntrySnapshot => {
     label: doc.label ?? '',
     help: doc.help ?? null,
     options: (doc.options ?? []).map((o) => ({ value: o.value, label: o.label })),
+    // ADR-0143 §2: only a FILE field has them; every field stored before is read without.
+    ...(doc.maxFiles === undefined || doc.maxFiles === null ? {} : { maxFiles: doc.maxFiles }),
+    ...(doc.accepts === undefined || doc.accepts === null ? {} : { accepts: doc.accepts.map((c) => c as FileCategory) }),
     ...product,
     // ADR-0120 §5 «Unificar»: absent on a field never unified.
     ...(doc.unifyingInto === undefined || doc.unifyingInto === null ? {} : { unifyingInto: fromBinary(doc.unifyingInto) }),
@@ -70,6 +74,8 @@ const fieldDoc = (f: CustomFieldEntrySnapshot) => {
     source: f.source,
     trust: f.trust,
     options: f.options.map((o) => ({ value: o.value, label: o.label })),
+    ...(f.maxFiles === undefined ? {} : { maxFiles: f.maxFiles }),
+    ...(f.accepts === undefined ? {} : { accepts: [...f.accepts] }),
     ...product,
     ...(f.unifyingInto === undefined ? {} : { unifyingInto: toBinary(f.unifyingInto) }),
     ...(f.mergedInto === undefined ? {} : { mergedInto: toBinary(f.mergedInto) }),

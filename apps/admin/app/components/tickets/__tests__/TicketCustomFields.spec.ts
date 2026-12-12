@@ -155,3 +155,154 @@ describe('a MULTI_SELECT in «Campos»', () => {
     wrapper.unmount();
   });
 });
+
+// ADR-0143 §4, §8: a FILE field lists its files, and an agent takes files out and picks others from the conversation; the panel never uploads into a field.
+describe('a FILE field in «Campos»', () => {
+  const plans = aField({ id: 'f6', key: 'plans', label: 'Planos afectados', type: 'FILE', maxFiles: 2, accepts: ['PDF', 'IMAGE'] });
+  const fileCatalog = aCatalog([plans, project], [{ topicId: 'tech', fieldId: 'f6', rule: 'REQUIRED' }]);
+  const stored = (name: string | null, id: string, extra: Record<string, unknown> = {}) => ({ id, filename: name, size: 2048, contentType: name === null ? 'image/png' : 'application/pdf', expired: name === null, ...extra });
+  const fieldValue = (files: ReturnType<typeof stored>[]): TicketCustomFieldValue => ({ fieldId: 'f6', key: 'plans', type: 'FILE', fill: 'MANUAL', value: files.map((file) => file.id), files });
+  const attachment = (id: string, filename: string, contentType = 'application/pdf') => ({ id, filename, contentType, size: 1024, scanStatus: 'CLEAN' as const, expiredAt: null });
+  const pdf = (id: string, filename: string) => attachment(id, filename);
+  const makeFile = (props: Record<string, unknown> = {}) => {
+    const save = vi.fn(() => Promise.resolve<CustomFieldsSaveOutcome>({ ok: true }));
+    const wrapper = mount(TicketCustomFields, {
+      props: { values: [fieldValue([stored('plano.pdf', 'x1'), stored('corte.pdf', 'x2')])], catalog: fileCatalog, topics, topicId: 'tech', canEdit: true, save, ticketId: 't1', attachments: [pdf('x1', 'plano.pdf'), pdf('x2', 'corte.pdf')], candidates: [], ...props },
+      attachTo: document.body,
+    });
+    return { wrapper, save };
+  };
+  const chooseDialog = (wrapper: ReturnType<typeof makeFile>['wrapper']) => wrapper.get('dialog');
+
+  it('lists its files with their names and sizes, to download', () => {
+    const { wrapper } = makeFile();
+    const row = wrapper.get('[data-part="custom-field-value"][data-key="plans"]');
+    expect(row.findAll('[data-part="attachment-download"]').map((link) => [link.text(), link.attributes('href')])).toEqual([
+      ['plano.pdf', '/api/tickets/t1/attachments/x1'],
+      ['corte.pdf', '/api/tickets/t1/attachments/x2'],
+    ]);
+    expect(row.text()).toContain('1 KB');
+    expect(row.text()).not.toContain('x1');
+    expect(wrapper.find('[data-part="missing-required"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('previews an image, keeps an expired file as «Adjunto expirado» and a file being copied as «Copiando…»', () => {
+    const values = [fieldValue([{ ...stored('foto.png', 'p1'), contentType: 'image/png' }, stored(null, 'p2'), stored('copia.pdf', 'p3', { copying: true })])];
+    const { wrapper } = makeFile({ values: [{ ...values[0], value: ['p1', 'p2', 'p3'] }], attachments: [attachment('p1', 'foto.png', 'image/png')] });
+    const row = wrapper.get('[data-part="custom-field-value"][data-key="plans"]');
+    expect(row.get('[data-part="attachment-thumbnail"]').attributes('src')).toBe('/api/tickets/t1/attachments/p1?disposition=inline');
+    expect(row.get('[data-part="attachment-expired"]').text()).toContain(es.tickets.attachments.expired);
+    expect(row.get('[data-part="attachment-copying"]').text()).toContain('copia.pdf');
+    wrapper.unmount();
+  });
+
+  it('marks a required FILE field without files like any other missing field', () => {
+    const { wrapper } = makeFile({ values: [] });
+    expect(wrapper.get('[data-part="missing-required"]').text()).toContain('«Planos afectados»');
+    expect(valueOf(wrapper, 'plans')).toBe(copy.noValue);
+    wrapper.unmount();
+  });
+
+  it('lays the edit block out like the other editors: each row holds name, size and «Quitar» together, and the pick action follows the list inside the field block', async () => {
+    const { wrapper } = makeFile();
+    await wrapper.get('[data-part="edit-custom-fields"]').trigger('click');
+    await wrapper.get('[data-key="plans"] [data-part="file-remove"]').trigger('click'); // one place free, so the pick action shows
+    const block = wrapper.get('[data-key="plans"] [data-part="file-field"]');
+    const rows = block.findAll('li');
+    expect(rows).toHaveLength(1);
+    for (const row of rows) expect(row.find('[data-part="file-name"]').exists() && row.find('[data-part="file-remove"]').exists()).toBe(true);
+    const children = [...block.element.children].map((child) => child.tagName);
+    expect(children.slice(-2)).toEqual(['UL', 'BUTTON']);
+    expect(block.get('[data-part="file-pick"]').classes()).toContain('fields__pick');
+    wrapper.unmount();
+  });
+
+  it('takes a file out by its own button, named after the file, and sends the full list without it', async () => {
+    const { wrapper, save } = makeFile();
+    await wrapper.get('[data-part="edit-custom-fields"]').trigger('click');
+    expect(wrapper.find('input[type="file"]').exists()).toBe(false);
+    const remove = wrapper.get('[data-key="plans"] [data-part="file-remove"]');
+    expect(remove.attributes('aria-label')).toBe('Quitar plano.pdf');
+    await remove.trigger('click');
+    expect(wrapper.findAll('[data-key="plans"] [data-part="file-name"]').map((name) => name.text())).toEqual(['corte.pdf']);
+    await wrapper.get('[data-part="custom-fields-form"]').trigger('submit');
+    await flushPromises();
+    expect(save).toHaveBeenCalledWith({ plans: ['x2'] });
+    wrapper.unmount();
+  });
+
+  it('picks files of the conversation in a dialog with a title, up to the field maximum, and sends the full list', async () => {
+    const candidates = [pdf('c1', 'factura.pdf'), pdf('c2', 'contrato.pdf')];
+    const { wrapper, save } = makeFile({ values: [fieldValue([stored('plano.pdf', 'x1')])], candidates });
+    await wrapper.get('[data-part="edit-custom-fields"]').trigger('click');
+    await wrapper.get('[data-key="plans"] [data-part="file-pick"]').trigger('click');
+    const dialog = chooseDialog(wrapper);
+    expect(dialog.get('h2').text()).toBe('Elegir archivos para Planos afectados');
+    const boxes = dialog.findAll('input[type="checkbox"]');
+    expect(dialog.findAll('label').map((label) => label.text())).toEqual(['factura.pdf · 1 KB', 'contrato.pdf · 1 KB']);
+    await boxes[0]!.setValue(true);
+    // One place is left in the field: the other file cannot be chosen too.
+    expect((boxes[1]!.element as HTMLInputElement).disabled).toBe(true);
+    await dialog.get('[data-part="file-pick-confirm"]').trigger('click');
+    await wrapper.get('[data-part="custom-fields-form"]').trigger('submit');
+    await flushPromises();
+    expect(save).toHaveBeenCalledWith({ plans: ['x1', 'c1'] });
+    wrapper.unmount();
+  });
+
+  it('offers no picking when the field is full, nor files already chosen in the form', async () => {
+    const { wrapper } = makeFile({ candidates: [pdf('c1', 'factura.pdf')] });
+    await wrapper.get('[data-part="edit-custom-fields"]').trigger('click');
+    expect(wrapper.find('[data-key="plans"] [data-part="file-pick"]').exists()).toBe(false);
+    await wrapper.get('[data-key="plans"] [data-part="file-remove"]').trigger('click');
+    expect(wrapper.find('[data-key="plans"] [data-part="file-pick"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('says there is nothing to choose when the customer sent no fitting file', async () => {
+    const { wrapper } = makeFile({ values: [], candidates: [attachment('c9', 'video.mp4', 'video/mp4')] });
+    await wrapper.get('[data-part="edit-custom-fields"]').trigger('click');
+    await wrapper.get('[data-key="plans"] [data-part="file-pick"]').trigger('click');
+    expect(chooseDialog(wrapper).text()).toContain(copy.file.pickNone);
+    expect(chooseDialog(wrapper).find('input[type="checkbox"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it.each([
+    ['ATTACHMENT_NOT_AVAILABLE', copy.file.refusals.ATTACHMENT_NOT_AVAILABLE],
+    ['TOO_MANY_ATTACHMENTS', copy.file.refusals.TOO_MANY_ATTACHMENTS],
+    ['ATTACHMENT_TOO_LARGE', copy.file.refusals.ATTACHMENT_TOO_LARGE],
+    ['ATTACHMENT_NOT_FOUND', copy.file.refusals.ATTACHMENT_NOT_FOUND],
+  ])('says the refusal %s in the words of a field, not of a message', async (code, words) => {
+    const save = vi.fn(() => Promise.resolve<CustomFieldsSaveOutcome>({ ok: false, code, fieldErrors: [] }));
+    const { wrapper } = makeFile({ save });
+    await wrapper.get('[data-part="edit-custom-fields"]').trigger('click');
+    await wrapper.get('[data-key="plans"] [data-part="file-remove"]').trigger('click');
+    await wrapper.get('[data-part="custom-fields-form"]').trigger('submit');
+    await flushPromises();
+    expect(wrapper.get('[data-part="custom-fields-error"]').text()).toBe(words);
+    wrapper.unmount();
+  });
+
+  it('says a count or category refusal next to the field', async () => {
+    const save = vi.fn(() => Promise.resolve<CustomFieldsSaveOutcome>({ ok: false, code: 'CUSTOM_FIELD_INVALID', fieldErrors: [{ key: 'plans', reason: 'TYPE' }] }));
+    const { wrapper } = makeFile({ save });
+    await wrapper.get('[data-part="edit-custom-fields"]').trigger('click');
+    await wrapper.get('[data-key="plans"] [data-part="file-remove"]').trigger('click');
+    await wrapper.get('[data-part="custom-fields-form"]').trigger('submit');
+    await flushPromises();
+    expect(wrapper.get('[data-key="plans"] [role="alert"]').text()).toBe(copy.file.reasons.TYPE);
+    wrapper.unmount();
+  });
+
+  it('leaves every other type as it was: a text field still edits beside a FILE field', async () => {
+    const { wrapper, save } = makeFile();
+    await wrapper.get('[data-part="edit-custom-fields"]').trigger('click');
+    await wrapper.get('[data-key="projectId"] input').setValue('Las Condes');
+    await wrapper.get('[data-part="custom-fields-form"]').trigger('submit');
+    await flushPromises();
+    expect(save).toHaveBeenCalledWith({ projectId: 'Las Condes' });
+    wrapper.unmount();
+  });
+});

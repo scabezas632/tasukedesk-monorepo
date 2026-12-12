@@ -392,13 +392,16 @@ export class PostSlackThreadUpdate {
 
   /**
    * ADR-0118 §12, Q11: the shared custom field values an internal parent lists (the ticket's thread and the escalation's in a team channel alike): every type,
-   * but a TEXT only while the organization shows message content (read now, ADR-0070 §4, and only when there is one). None in triage: no product, no catalog.
+   * but a TEXT, and the names of a FILE field's files, only while the organization shows message content (read now, ADR-0070 §4, and only when there is one). None in triage: no product, no catalog.
    */
   private async sharedFieldsOf(ticket: TicketDigest): Promise<readonly ThreadParentField[]> {
     if (ticket.productId === null) return [];
     const shared = await this.deps.fields.sharedFieldsOf(ticket.id);
-    const showText = shared.some((field) => field.writtenByPerson) && (await this.deps.content.isOn());
-    return shared.filter((field) => showText || !field.writtenByPerson).map((field) => ({ label: field.label, text: field.text }));
+    // ADR-0143 §10: the names of a FILE field's files are what a person wrote, like a TEXT: only while the organization shows message content. Its count always shows.
+    const showText = shared.some((field) => field.writtenByPerson || (field.fileNames?.length ?? 0) > 0) && (await this.deps.content.isOn());
+    return shared
+      .filter((field) => showText || !field.writtenByPerson)
+      .map((field) => ({ label: field.label, text: field.text, ...(showText && field.fileNames !== undefined && field.fileNames.length > 0 ? { fileNames: field.fileNames } : {}) }));
   }
 
   /** The reply an update makes in a channel of that audience; `undefined` when the audience must not see it at all. */

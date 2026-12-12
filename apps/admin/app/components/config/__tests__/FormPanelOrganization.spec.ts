@@ -82,6 +82,26 @@ describe('the fields of the organization on «Formulario» (ADR-0120 §2, §3, �
     wrapper.unmount();
   });
 
+  // ADR-0143 §2: the shared count and categories are the organization's: read-only here, and sent as they are (a PUT without them would reset them).
+  it('shows the count and kinds of a shared field of files read-only, and saves them unchanged', async () => {
+    const shots = aField({ id: 'o7', key: 'shots', label: 'Capturas', type: 'FILE', maxFiles: 3, accepts: ['IMAGE', 'PDF'], scope: 'ORGANIZATION' });
+    const { wrapper, submit } = make({ fields: [own, shots] });
+    await act(wrapper, 'shots', 'edit');
+    const dialog = dialogOf(wrapper, 'Capturas');
+    expect(dialog.get('[data-part="shared"]').text()).toContain('El cliente adjunta hasta 3 imágenes o PDF.');
+    expect(dialog.find('[data-part="field-max-files"]').exists()).toBe(false);
+    await dialog.get('[data-part="field-default-rule"] select').setValue('REQUIRED');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).toHaveBeenCalledWith({
+      kind: 'customField.change',
+      productId: 'p',
+      fieldId: 'o7',
+      field: { label: 'Capturas', help: null, options: [], maxFiles: 3, accepts: ['IMAGE', 'PDF'], defaultRule: 'REQUIRED', visibleToCustomer: true, sharedWithIntegrations: false, condition: null },
+    });
+    wrapper.unmount();
+  });
+
   it('stops using a field of the organization instead of archiving it', async () => {
     const { wrapper, submit } = make();
     expect(row(wrapper, 'plan').find('[data-part="archive"]').exists()).toBe(false);

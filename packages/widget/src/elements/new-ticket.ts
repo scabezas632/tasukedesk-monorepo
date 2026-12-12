@@ -1,7 +1,7 @@
 import { checkCustomFieldValue, customFieldErrorsOf, formTopicsOf, resolveCustomFieldForm, TasukeApiError } from '@tasuke/sdk';
 import type { CustomerAlias, CustomerForm, CustomerFormField, CustomerTopic } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
-import type { TemplateResult } from 'lit';
+import type { PropertyValues, TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
 import { errorKeyOf } from '../api/error-copy.js';
 import type { WidgetApi } from '../api/widget-api.js';
@@ -10,6 +10,7 @@ import type { MessageKey } from '../i18n/messages.js';
 import { theme } from '../theme/theme.js';
 import { AttachmentDraft, attachmentStyles, renderAttachmentPicker } from './attachment-draft.js';
 import { customFieldStyles, problemKeyOf, renderCustomField, valueOf } from './custom-field-control.js';
+import { isFileField, maxFilesOf } from './file-field.js';
 import type { FieldInput } from './custom-field-control.js';
 import { contextOf, hostValuesAttribute, hostValuesOf, suggestedInputOf } from './host-values.js';
 import type { HostValues } from './host-values.js';
@@ -304,6 +305,10 @@ export class TasukeNewTicket extends TasukeElement {
   private formRead: object | undefined;
   /** The files of the request being written (ADR-0111 §6). */
   private readonly files = new AttachmentDraft(this);
+  /** The files of each FILE custom field (ADR-0143 §12), by key: their own uploads, apart from the message's; kept while a field hides, never sent while hidden. */
+  private readonly fieldFiles = new Map<string, AttachmentDraft>();
+  /** The uploaded files each FILE field held at the last update, to tell when its value changed. */
+  private readonly fieldFileIds = new Map<string, string>();
 
   constructor() {
     super();
@@ -403,6 +408,7 @@ export class TasukeNewTicket extends TasukeElement {
 
   /** Forgets the form and everything the customer put in it, as for another product. */
   private resetFields(): void {
+    for (const draft of this.fieldFiles.values()) draft.clear();
     this.form = undefined;
     this.formRead = undefined;
     this.fieldInputs = {};
@@ -448,6 +454,37 @@ export class TasukeNewTicket extends TasukeElement {
     });
   }
 
+  /** A FILE field's value changes when its uploaded files do: its error clears then, as a typed field's does in `setFieldValue`. */
+  protected override willUpdate(changed: PropertyValues<this>): void {
+    super.willUpdate(changed);
+    let errors: Record<string, MessageKey> = this.fieldErrors;
+    for (const [key, draft] of this.fieldFiles) {
+      const ids = draft.attachmentIds.join(',');
+      if (this.fieldFileIds.get(key) === ids) continue;
+      this.fieldFileIds.set(key, ids);
+      if (errors[key] === undefined) continue;
+      errors = { ...errors };
+      delete errors[key];
+    }
+    if (errors !== this.fieldErrors) this.fieldErrors = errors;
+  }
+
+  /** The uploads of a FILE field, followed to the field as the form last said it (its maximum and categories). */
+  private draftOf(field: CustomerFormField): AttachmentDraft {
+    let draft = this.fieldFiles.get(field.key);
+    if (draft === undefined) {
+      draft = new AttachmentDraft(this);
+      this.fieldFiles.set(field.key, draft);
+    }
+    draft.configure({ maxFiles: maxFilesOf(field), accepts: field.accepts });
+    return draft;
+  }
+
+  /** Sending waits while a file of the message, or of a FILE field shown, uploads or was refused and is still listed. */
+  private fileFieldsBusy(shown: readonly ShownField[]): boolean {
+    return this.files.busy || shown.some(({ field }) => isFileField(field) && this.draftOf(field).busy);
+  }
+
   /** ADR-0118 §7: replaces the suggested values (see `fieldValues`); anything but a plain object clears them. */
   setFieldValues(values: Readonly<Record<string, unknown>>): void {
     this.fieldValues = hostValuesOf(values);
@@ -477,7 +514,7 @@ export class TasukeNewTicket extends TasukeElement {
     const values: Record<string, string | number | boolean | readonly string[]> = {};
     const errors: Record<string, MessageKey> = {};
     for (const { field, required } of shown) {
-      const value = valueOf(field, this.inputOf(field));
+      const value = isFileField(field) ? (this.draftOf(field).attachmentIds.length === 0 ? undefined : this.draftOf(field).attachmentIds) : valueOf(field, this.inputOf(field));
       if (value === undefined) {
         if (required) errors[field.key] = 'customFields.errors.REQUIRED';
         continue;
@@ -559,7 +596,7 @@ export class TasukeNewTicket extends TasukeElement {
     const subject = this.subject.trim();
     const body = this.message.trim();
     this.formError = undefined;
-    if (this.files.busy) {
+    if (this.fileFieldsBusy(this.shownFields)) {
       this.formError = 'attachments.busy';
       return;
     }
@@ -575,7 +612,7 @@ export class TasukeNewTicket extends TasukeElement {
       this.invalid = { ...(missingAlias ? { alias: 'newTicket.emptyAlias' } : {}), ...(body === '' ? { message: 'newTicket.emptyMessage' } : {}) };
       this.fieldErrors = fields.errors;
       await this.updateComplete;
-      this.renderRoot.querySelector<HTMLElement>(missingAlias ? '#alias' : refusedField !== undefined ? `#cf-${refusedField}` : '#message')?.focus();
+      this.renderRoot.querySelector<HTMLElement>(missingAlias ? '#alias' : refusedField !== undefined ? `#cf-${refusedField}, #cf-${refusedField}-attach` : '#message')?.focus();
       return;
     }
     this.invalid = {};
@@ -606,6 +643,7 @@ export class TasukeNewTicket extends TasukeElement {
       this.subject = '';
       this.message = '';
       this.files.forget(attachmentIds);
+      for (const draft of this.fieldFiles.values()) draft.clear();
       this.emit<TicketCreatedDetail>('tasuke:ticket-created', { ticketId: opened.id, number: opened.number });
       await this.updateComplete;
       this.renderRoot.querySelector<HTMLElement>('#sent-title')?.focus();
@@ -693,7 +731,7 @@ export class TasukeNewTicket extends TasukeElement {
       </section>
       <p class="field-error" role="alert">${this.api === undefined ? this.t(this.configError) : this.formError === undefined ? nothing : this.t(this.formError)}</p>
       <div class="foot" part="foot">
-        <button type="submit" class="action wide" part="submit" aria-disabled=${this.sending || this.api === undefined || this.files.busy || this.aliasesFailed !== undefined ? 'true' : 'false'}>
+        <button type="submit" class="action wide" part="submit" aria-disabled=${this.sending || this.api === undefined || this.fileFieldsBusy(this.shownFields) || this.aliasesFailed !== undefined ? 'true' : 'false'}>
           ${this.sending ? this.t('newTicket.submitting') : this.t('newTicket.submit')}
         </button>
         <p class="hint">${this.t('newTicket.hint')}</p>
@@ -733,7 +771,15 @@ export class TasukeNewTicket extends TasukeElement {
     if (shown.length === 0) return nothing;
     return html`<section class="card custom-fields" part="custom-fields" aria-label=${this.t('customFields.title')}>
       ${shown.map(({ field, required }) =>
-        renderCustomField(this, { field, required, input: this.inputOf(field), error: this.fieldErrors[field.key], idPrefix: 'cf', onInput: (input) => this.setFieldValue(field.key, input) }),
+        renderCustomField(this, {
+          field,
+          required,
+          input: this.inputOf(field),
+          error: this.fieldErrors[field.key],
+          idPrefix: 'cf',
+          onInput: (input) => this.setFieldValue(field.key, input),
+          ...(isFileField(field) ? { picker: renderAttachmentPicker(this, this.draftOf(field), `cf-${field.key}`, { locked: this.sending, field: { accepts: field.accepts } }) } : {}),
+        }),
       )}
     </section>`;
   }

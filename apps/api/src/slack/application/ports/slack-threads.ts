@@ -85,6 +85,12 @@ export interface SharedFieldDigest {
   readonly text: string;
   /** A TEXT value, which a person wrote: shown only while the organization shows message content in integrations (ADR-0070). */
   readonly writtenByPerson: boolean;
+  /**
+   * ADR-0143 §10: a FILE value's file names, in the order of the value, with the contact's e-mail replaced (none for an expired file or one that is not in that
+   * field). Names only, never an id or an address to download: shown only while the organization shows message content in integrations (ADR-0070), as the
+   * names of a message's files are. Absent for any other type, and for a FILE field without a named file.
+   */
+  readonly fileNames?: readonly string[];
 }
 
 /**
@@ -128,6 +134,8 @@ export type SlackBlock = Readonly<Record<string, unknown>>;
 export interface ThreadParentField {
   readonly label: string;
   readonly text: string;
+  /** ADR-0143 §10: the names of a FILE field's files, each linking to the ticket in the panel (never to the file); only while the organization shows message content. */
+  readonly fileNames?: readonly string[];
 }
 
 /** The parent message of a ticket's thread, already cut to its audience: an external channel gets no subject, contact or company, and no buttons. */

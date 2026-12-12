@@ -66,7 +66,7 @@ const at = (minutes: number): Date => new Date(CREATED.getTime() + minutes * 60_
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
 const EXE = Uint8Array.from([0x4d, 0x5a, 0x90, 0, 3, 0, 0, 0]);
-const LIMITS: AttachmentLimitsConfig = { maxFileBytes: 64, maxInboundMessageBytes: 100, maxOutboundMessageBytes: 64, maxFilesPerMessage: 3 };
+const LIMITS: AttachmentLimitsConfig = { maxFileBytes: 64, maxInboundMessageBytes: 100, maxOutboundMessageBytes: 64, maxFilesPerMessage: 3, maxFieldFiles: 3, maxFieldBytes: 100 };
 const SECRET_FILE = 'card-statement-jane.png';
 
 /** The files of the source by their id there; one it has no bytes for is unavailable. Records what it was asked for. */

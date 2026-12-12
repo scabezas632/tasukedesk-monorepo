@@ -23,7 +23,14 @@ function resultOf(view: TicketFactsView, panelUrl: string | undefined): GetTicke
             moreTags: data.moreTags,
             companyTags: [...data.companyTags],
             moreCompanyTags: data.moreCompanyTags,
-            fields: data.fields.map((field) => ({ key: field.key, label: field.label, type: field.type, value: field.value, truncated: field.truncated })),
+            fields: data.fields.map((field) => ({
+              key: field.key,
+              label: field.label,
+              type: field.type,
+              value: field.value,
+              truncated: field.truncated,
+              ...(field.files === undefined ? {} : { files: field.files.map((file) => ({ name: file.name, contentType: file.contentType, size: file.size })), moreFiles: field.moreFiles ?? 0 }),
+            })),
             moreFields: data.moreFields,
           },
         }),
@@ -39,7 +46,7 @@ export function getTicketTool(query: Pick<GetTicketFacts, 'execute'>): McpTool {
     name: 'get_ticket',
     title: 'Get a ticket',
     description:
-      `Reads one support ticket by its exact number (for example IBU-1042) as the signed-in agent sees it in Tasuke Desk: product, working subject, contact name and company, status, priority, topic, assignee, SLA badge, its escalations, up to ${MCP_TOOL_ROWS} related tickets it may read (number, status and product, and whether there may be more) and a link to the panel. Only when your organization and the ticket's product allow ticket data, it also returns ticketData: up to ${MCP_TICKET_DATA_TAGS} tags of the ticket and ${MCP_TICKET_DATA_TAGS} of its company, and up to ${MCP_TICKET_DATA_FIELDS} custom field values shared with integrations (key, label, type and the value as text); the keys and values serve as exact filters of search_tickets, except a value marked truncated, which was cut and matches nothing. It never returns messages, internal notes, e-mail addresses, phone numbers or attachments.`,
+      `Reads one support ticket by its exact number (for example IBU-1042) as the signed-in agent sees it in Tasuke Desk: product, working subject, contact name and company, status, priority, topic, assignee, SLA badge, its escalations, up to ${MCP_TOOL_ROWS} related tickets it may read (number, status and product, and whether there may be more) and a link to the panel. Only when your organization and the ticket's product allow ticket data, it also returns ticketData: up to ${MCP_TICKET_DATA_TAGS} tags of the ticket and ${MCP_TICKET_DATA_TAGS} of its company, and up to ${MCP_TICKET_DATA_FIELDS} custom field values shared with integrations (key, label, type and the value as text); the keys and values serve as exact filters of search_tickets, except a value marked truncated, which was cut and matches nothing. A file custom field's value is how many files it holds; only when your organization also allows the public messages of the product, it adds the files' names, types and sizes (never their content or a download link). It never returns messages, internal notes, e-mail addresses, phone numbers or attachments.`,
     input: getTicketToolArgumentsSchema,
     output: getTicketToolResultSchema,
     async call(args: unknown, ctx: McpCallContext): Promise<McpToolOutcome> {

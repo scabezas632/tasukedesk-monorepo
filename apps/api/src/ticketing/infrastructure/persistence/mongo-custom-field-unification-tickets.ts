@@ -1,6 +1,7 @@
 import type { CustomFieldIdRewrite, CustomFieldOptionType, CustomFieldUnificationTickets } from '../../../products/application/ports/custom-field-unification-stores.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { AttachmentDoc } from './attachment.schema.js';
 import type { CustomFieldMergeDoc } from './custom-field-merge.schema.js';
 import type { TicketDoc } from './ticket.schema.js';
 
@@ -20,6 +21,11 @@ export class MongoCustomFieldUnificationTickets implements CustomFieldUnificatio
   constructor(
     private readonly tickets: TenantScopedCollection<TicketDoc>,
     private readonly merges: TenantScopedCollection<CustomFieldMergeDoc>,
+    /**
+     * ADR-0143 §3: the files of a `FILE` field carry the id of the field they are in (`customFieldId`): the rewrite gives them the new id in the same unit of work as
+     * the value of their ticket, so a file never names a field its ticket's value no longer has. Without it (a store with no attachments) only the tickets change.
+     */
+    private readonly attachments?: TenantScopedCollection<AttachmentDoc>,
   ) {}
 
   countHolding(fieldId: string): Promise<number> {
@@ -55,12 +61,19 @@ export class MongoCustomFieldUnificationTickets implements CustomFieldUnificatio
     // A ticket that already holds `to` keeps that value: the entry of `from` and its text go, so no ticket ever holds two values of one field and the
     // count of `from` reaches 0. Matched on the store's side by the ids the ticket holds, so no value is read; it runs first, and the `$set` below then
     // matches only the tickets that do not hold `to`.
+    const both = this.attachments === undefined ? [] : await this.tickets.find({ _id: ids, 'customFields.fieldId': { $all: [from, to] } }, { projection: { _id: 1 } });
     const dropped = await this.tickets.updateMany(
       { _id: ids, 'customFields.fieldId': { $all: [from, to] } },
       { $pull: { customFields: { fieldId: from }, 'pii.customFieldTexts': { fieldId: from } } },
     );
     const entries = await this.tickets.updateMany({ _id: ids, 'customFields.fieldId': from }, { $set: { 'customFields.$.fieldId': to, 'customFields.$.key': rewrite.key } });
     await this.tickets.updateMany({ _id: ids, 'pii.customFieldTexts.fieldId': from }, { $set: { 'pii.customFieldTexts.$.fieldId': to } });
+    if (this.attachments !== undefined) {
+      // The files of the value a ticket dropped (it already held `to`) leave the field: they stay linked to their ticket, and the value it kept names its own. The
+      // others follow their ticket's value to `to`. Matched by ids only: no name, no value is read.
+      if (both.length > 0) await this.attachments.updateMany({ ticketId: { $in: both.map((t) => t._id) }, customFieldId: from }, { $unset: { customFieldId: '' } });
+      await this.attachments.updateMany({ ticketId: ids, customFieldId: from }, { $set: { customFieldId: to } });
+    }
     return dropped.matchedCount + entries.matchedCount;
   }
 

@@ -154,7 +154,7 @@ async function checkCustomFieldConditions(products: AutomationProductDirectory, 
 /**
  * ADR-0118 §13 with golden rule 1: every `{{ticket.fields.<key>}}` of a rule's customer notice is a field of its product the customer sees (never a CONTEXT one),
  * and of the text of its notes any field but a CONTEXT one the page reports; archived fields too (a ticket may keep their value). Refused as a field outside
- * the allowed set, as any other placeholder of a notice is. The catalog is read once, and only for a rule that names a custom field.
+ * the allowed set, as any other placeholder of a notice is. A FILE field is never a placeholder (ADR-0143 §11). The catalog is read once, and only for a rule that names a custom field.
  */
 async function checkCustomFieldPlaceholders(products: AutomationProductDirectory, rule: AutomationRule): Promise<Result<void, InvalidAutomationRuleError>> {
   const { notices, notes } = rule.customFieldPlaceholders();
@@ -163,11 +163,11 @@ async function checkCustomFieldPlaceholders(products: AutomationProductDirectory
   const byKey = (key: string): AutomationCustomField | undefined => catalog.find((field) => field.key === key);
   const customerSees = (key: string): boolean => {
     const field = byKey(key);
-    return field !== undefined && field.fill !== 'CONTEXT' && field.visibleToCustomer;
+    return field !== undefined && field.type !== 'FILE' && field.fill !== 'CONTEXT' && field.visibleToCustomer;
   };
   const agentsMaySee = (key: string): boolean => {
     const field = byKey(key);
-    return field !== undefined && decides(field);
+    return field !== undefined && field.type !== 'FILE' && decides(field);
   };
   return notices.every(customerSees) && notes.every(agentsMaySee) ? Ok(undefined) : Err(new InvalidAutomationRuleError('actions', 'UNKNOWN_FIELD'));
 }

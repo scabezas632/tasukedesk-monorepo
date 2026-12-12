@@ -7,7 +7,8 @@
   [ADR-0031](0031-perfiles-de-instalacion.md) (perfiles de instalación), [ADR-0048](0048-canal-de-correo.md) (canal de
   correo)
 - Modificada por: [ADR-0072](0072-almacenamiento-s3-y-retencion-de-adjuntos.md) (§1: cambio de almacén con datos; §8:
-  retención de los adjuntos)
+  retención de los adjuntos), [ADR-0143](0143-campo-de-archivo-en-el-formulario.md) (§2: un cupo propio para los
+  archivos de los campos; §4: el cliente también descarga los archivos de sus campos)
 - Fecha: 2026-10-11
 
 ## Contexto

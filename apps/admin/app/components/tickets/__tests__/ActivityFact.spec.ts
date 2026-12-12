@@ -26,6 +26,16 @@ describe('one fact of the history (ADR-0067 §2, §9)', () => {
     expect(make({ ...entry, removedCount: 0 } as TicketActivityEntry).findAll('[data-part="what-more"]')).toHaveLength(0);
   });
 
+  // ADR-0143 §4: a FILE field's files are told by name from the agent view, by the actor's wording.
+  it('tells the files added to a FILE field by their names', () => {
+    const entry = { id: 'e3', type: 'CUSTOM_FIELDS_CHANGED', occurredAt: '2026-10-18T16:40:00.000Z', actor: { type: 'CONTACT', id: 'ct1' }, changes: [{ fieldId: 'f1', key: 'invoice', from: null, to: { value: ['a1'] } }] } as TicketActivityEntry;
+    const wrapper = mount(ActivityFact, {
+      props: { entry, lookup, contactId: 'ct1', contactName: 'Jane Customer', productName, customFieldLabel: () => 'Factura', fileNamesOf: () => (id: string) => (id === 'a1' ? 'factura.pdf' : undefined) },
+      global: { stubs: { NuxtLink } },
+    });
+    expect(wrapper.get('[data-part="fact-detail"]').text()).toContain('Jane Customer agregó factura.pdf a Factura');
+  });
+
   it('folds its detail under a button that says whether it is open and which part it controls', async () => {
     const wrapper = make();
     const line = wrapper.get('button');

@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import type { BulkCustomFieldAdoptionResult, CustomFieldUnification, CustomFieldUnifications, OrganizationCustomField, OrganizationCustomFieldCatalog } from '@tasuke/sdk';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
-import { fieldSentenceKeys } from '../../utils/custom-fields';
+import { fieldSentenceOf } from '../../utils/custom-fields';
 import type { FieldDraft } from '../../utils/custom-fields';
 import { activeOrganizationFields, archivedOrganizationFields, namesOfProducts, organizationAddRequestOf, organizationChangeRequestOf, organizationFieldLimit } from '../../utils/organization-fields';
 import type { ProductChoice } from '../../utils/platform-admin';
@@ -182,11 +182,11 @@ const unifying = ref<OrganizationCustomField>();
             >{{ field.label }}</span>
             <code class="field__key">{{ field.key }}</code>
             <span
-              v-for="sentence in fieldSentenceKeys(field)"
+              v-for="sentence in fieldSentenceOf(field, t)"
               :key="sentence"
               class="field__sentence"
               data-part="field-sentence"
-            >{{ t(sentence) }}</span>
+            >{{ sentence }}</span>
             <span
               v-if="usedBy(field) !== undefined"
               class="field__sentence cfg-muted"

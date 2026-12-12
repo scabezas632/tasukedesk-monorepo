@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CustomField, TicketListItem } from '@tasuke/sdk';
+import { DEFAULT_FILTERS } from '../../../utils/ticket-query';
 import { clauseChipText, columnFields, columnText, filterableFields, keptForCatalog, withFieldClauses } from '../../../utils/inbox-custom-fields';
 
 const field = (id: string, key: string, type: CustomField['type'], override: Partial<CustomField> = {}): CustomField =>
@@ -15,6 +16,12 @@ describe('the custom fields of the inbox (ADR-0118 §10, Q9)', () => {
   it('offers the active SELECT, CHECKBOX, MULTI_SELECT, NUMBER and DATE fields as filters, and every active field as a column', () => {
     expect(filterableFields([PLATFORM, URGENT, SEATS, NOTES, OLD]).map((f) => f.key)).toEqual(['platform', 'urgent', 'seats']);
     expect(columnFields([PLATFORM, URGENT, SEATS, NOTES, OLD]).map((f) => f.key)).toEqual(['platform', 'urgent', 'seats', 'notes']);
+  });
+
+  it('never offers a FILE field as a filter (ADR-0143 §11), nor keeps a clause on one', () => {
+    const files = field('f6', 'shots', 'FILE');
+    expect(filterableFields([PLATFORM, files]).map((f) => f.key)).toEqual(['platform']);
+    expect(keptForCatalog({ ...DEFAULT_FILTERS, customFields: [{ fieldId: 'f6', op: 'is', value: 'x' }, { fieldId: 'f1', op: 'is', value: 'web' }] }, [PLATFORM, files]).customFields?.map((c) => c.fieldId)).toEqual(['f1']);
   });
 
   it('replaces the clauses of one field, keeping the others in order', () => {
@@ -38,6 +45,19 @@ describe('the custom fields of the inbox (ADR-0118 §10, Q9)', () => {
     expect(columnText(item, SEATS, words)).toBe('12');
     expect(columnText(item, NOTES, words)).toBe('');
     expect(columnText({} as TicketListItem, NOTES, words)).toBe('');
+  });
+
+  // ADR-0143 §11: a FILE field may be a column (never a filter); its cell is how many files it holds, never their ids.
+  it('writes the cell of a FILE column as a count of files, empty when the ticket has none', () => {
+    const PLANS = field('f6', 'plans', 'FILE', { maxFiles: 3 });
+    const count = { yes: 'Sí', no: 'No', files: (n: number) => (n === 1 ? '1 archivo' : `${n} archivos`) };
+    const item = (value: string[]) => ({ customFields: [{ fieldId: 'f6', key: 'plans', fill: 'MANUAL', value }] }) as unknown as TicketListItem;
+    expect(columnText(item(['a1']), PLANS, count)).toBe('1 archivo');
+    expect(columnText(item(['a1', 'a2']), PLANS, count)).toBe('2 archivos');
+    expect(columnText(item([]), PLANS, count)).toBe('');
+    expect(columnText({} as TicketListItem, PLANS, count)).toBe('');
+    expect(filterableFields([PLANS])).toEqual([]);
+    expect(columnFields([PLANS])).toEqual([PLANS]);
   });
 
   it('keeps only the clauses and columns of fields the catalog has, so another product never inherits them', () => {

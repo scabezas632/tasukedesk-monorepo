@@ -4,8 +4,18 @@ import {
   addOrganizationCustomFieldRequestSchema,
   adoptOrganizationCustomFieldInProductsRequestSchema,
   promoteCustomFieldToOrganizationRequestSchema,
+  changeCustomFieldRequestSchema,
   changeOrganizationCustomFieldRequestSchema,
+  agentTicketViewSchema,
+  attachmentSchema,
+  customerEditableCustomFieldSchema,
+  customerTicketViewSchema,
+  customerFormFieldSchema,
   customFieldSchema,
+  fileCategorySchema,
+  organizationCustomFieldSchema,
+  MCP_CUSTOM_FIELD_TYPES,
+  productsCustomFieldEventSchemas,
   customFieldSourceSchema,
   customFieldTrustSchema,
   customFieldTypeSchema,
@@ -139,5 +149,107 @@ describe('organization custom fields (ADR-0120 §1, §2, §11)', () => {
     expect(promoteCustomFieldToOrganizationRequestSchema.safeParse({ productId: FIELD }).success).toBe(false);
     expect(promoteCustomFieldToOrganizationRequestSchema.safeParse({ productId: FIELD, fieldId: FIELD, label: 'Plan' }).success).toBe(false);
     expect(promoteCustomFieldToOrganizationRequestSchema.safeParse({ productId: '', fieldId: FIELD }).success).toBe(false);
+  });
+});
+
+// ADR-0143 §1-§2, §12: the FILE type and its configuration.
+describe('FILE custom field (ADR-0143)', () => {
+  const base = {
+    id: FIELD,
+    key: 'damage_photo',
+    label: 'Foto del daño',
+    help: null,
+    type: 'FILE',
+    fill: 'MANUAL',
+    source: 'STATIC',
+    trust: null,
+    options: [],
+    defaultRule: 'OPTIONAL',
+    visibleToCustomer: true,
+    sharedWithIntegrations: false,
+    archived: false,
+    condition: null,
+  };
+
+  it('names the file categories and the FILE type', () => {
+    expect(fileCategorySchema.options).toEqual(['IMAGE', 'PDF', 'DOCUMENT', 'SPREADSHEET', 'PRESENTATION', 'VIDEO', 'OTHER']);
+    expect(customFieldTypeSchema.options).toContain('FILE');
+    expect(MCP_CUSTOM_FIELD_TYPES).toContain('FILE');
+    expect(productsCustomFieldEventSchemas['products.custom-field-added'].safeParse({ productId: FIELD, fieldId: FIELD, fieldType: 'FILE', fill: 'MANUAL', source: 'STATIC', trust: null }).success).toBe(true);
+  });
+
+  it('reads a FILE field with maxFiles and accepts, and one without them keeps parsing', () => {
+    const withConfig = { ...base, maxFiles: 3, accepts: ['IMAGE', 'PDF'] };
+    expect(customFieldSchema.parse(withConfig)).toEqual({ ...withConfig, scope: 'PRODUCT' });
+    expect(customFieldSchema.parse(base)).toEqual({ ...base, scope: 'PRODUCT' });
+    expect(customFieldSchema.safeParse({ ...withConfig, accepts: ['SOUND'] }).success).toBe(false);
+  });
+
+  it('takes maxFiles from 1 to 10 and known categories when a field is added or changed', () => {
+    const add = { key: 'plans', label: 'Planos', type: 'FILE' };
+    expect(addCustomFieldRequestSchema.parse({ ...add, maxFiles: 10, accepts: ['PDF'] })).toEqual({ ...add, maxFiles: 10, accepts: ['PDF'] });
+    expect(addCustomFieldRequestSchema.safeParse(add).success).toBe(true);
+    for (const maxFiles of [0, 11, 1.5]) expect(addCustomFieldRequestSchema.safeParse({ ...add, maxFiles }).success).toBe(false);
+    expect(addCustomFieldRequestSchema.safeParse({ ...add, accepts: ['EXE'] }).success).toBe(false);
+    const change = { label: 'Planos', help: null, options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false, condition: null };
+    expect(changeCustomFieldRequestSchema.parse({ ...change, maxFiles: 2, accepts: [] })).toEqual({ ...change, maxFiles: 2, accepts: [] });
+    expect(changeCustomFieldRequestSchema.safeParse(change).success).toBe(true);
+    expect(changeCustomFieldRequestSchema.safeParse({ ...change, maxFiles: 11 }).success).toBe(false);
+  });
+
+  it('carries the configuration in the organization catalog, the customer form and the editable fields', () => {
+    const org = { id: FIELD, key: 'plans', label: 'Planos', help: null, type: 'FILE', fill: 'MANUAL', source: 'STATIC', trust: null, options: [], archived: false, maxFiles: 4, accepts: ['IMAGE'] };
+    expect(organizationCustomFieldSchema.parse(org)).toEqual(org);
+    expect(addOrganizationCustomFieldRequestSchema.parse({ key: 'plans', label: 'Planos', type: 'FILE', maxFiles: 4, accepts: ['IMAGE'] })).toEqual({ key: 'plans', label: 'Planos', type: 'FILE', maxFiles: 4, accepts: ['IMAGE'] });
+    expect(changeOrganizationCustomFieldRequestSchema.parse({ label: 'Planos', help: null, options: [], maxFiles: 2, accepts: ['PDF'] })).toEqual({ label: 'Planos', help: null, options: [], maxFiles: 2, accepts: ['PDF'] });
+    const form = { id: FIELD, key: 'plans', label: 'Planos', help: null, type: 'FILE', fill: 'MANUAL', source: 'STATIC', options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, condition: null, maxFiles: 4, accepts: ['IMAGE'] };
+    expect(customerFormFieldSchema.parse(form)).toEqual(form);
+    const editable = { fieldId: FIELD, key: 'plans', label: 'Planos', help: null, type: 'FILE', options: [], required: false, maxFiles: 4, accepts: ['IMAGE'] };
+    expect(customerEditableCustomFieldSchema.parse(editable)).toEqual(editable);
+  });
+
+  // ADR-0143 §3, §4, §12: the views carry each FILE value with its files, and a file of a message says which field it is in.
+  describe('in the views of a ticket', () => {
+    const FILE_ID = '00000000-0000-7000-8000-0000000000a1';
+    const file = { id: FILE_ID, filename: 'boleta.pdf', size: 2048, contentType: 'application/pdf', expired: false };
+    const value = { fieldId: FIELD, key: 'plans', type: 'FILE', fill: 'MANUAL', value: [FILE_ID], files: [file] };
+
+    it('reads a FILE value as the list of ids with its files, and a value without files (clients and values of before) keeps parsing', () => {
+      expect(ticketCustomFieldValueSchema.parse(value)).toEqual(value);
+      const bare = { fieldId: value.fieldId, key: value.key, type: value.type, fill: value.fill, value: value.value };
+      expect(ticketCustomFieldValueSchema.parse(bare)).toEqual(bare);
+    });
+
+    it('reads the «copiando» flag of a file whose copy waits for its bytes (ADR-0143 §9), only as true', () => {
+      const copying = { ...value, files: [{ ...file, copying: true }] };
+      expect(ticketCustomFieldValueSchema.parse(copying)).toEqual(copying);
+      expect(ticketCustomFieldValueSchema.safeParse({ ...value, files: [{ ...file, copying: false }] }).success).toBe(false);
+    });
+
+    it('reads an expired file with no name, and refuses a name that is not text, a size that is not a count, or a missing expiry flag', () => {
+      expect(ticketCustomFieldValueSchema.safeParse({ ...value, files: [{ ...file, filename: null, expired: true }] }).success).toBe(true);
+      for (const bad of [{ ...file, filename: 7 }, { ...file, size: -1 }, { ...file, expired: undefined }, { ...file, id: 'boleta' }]) {
+        expect(ticketCustomFieldValueSchema.safeParse({ ...value, files: [bad] }).success).toBe(false);
+      }
+    });
+
+    it('strips where the bytes are from a file of a value', () => {
+      expect(ticketCustomFieldValueSchema.parse({ ...value, files: [{ ...file, url: 'https://s3.example/x', sha256: 'abc' }] }).files).toEqual([file]);
+    });
+
+    it('labels a file of a message with its field, and keeps parsing one without', () => {
+      const message = { id: FILE_ID, filename: 'boleta.pdf', contentType: 'application/pdf', size: 1, scanStatus: 'CLEAN', expiredAt: null };
+      expect(attachmentSchema.parse({ ...message, customFieldId: FIELD })).toEqual({ ...message, customFieldId: FIELD });
+      expect(attachmentSchema.parse(message)).toEqual(message);
+      expect(attachmentSchema.safeParse({ ...message, customFieldId: 'plans' }).success).toBe(false);
+    });
+
+    it('lists the files of the ticket that are in no message in the agent\'s view only, optional so that clients of before keep reading it', () => {
+      const element = agentTicketViewSchema.shape.fieldAttachments;
+      const attachment = { id: FILE_ID, filename: null, contentType: 'application/pdf', size: 1, scanStatus: 'CLEAN', expiredAt: '2026-12-11T12:00:00.000Z', customFieldId: FIELD };
+      expect(element.parse([attachment])).toEqual([attachment]);
+      expect(element.parse(undefined)).toBeUndefined();
+      expect('fieldAttachments' in customerTicketViewSchema.shape).toBe(false);
+    });
   });
 });

@@ -1,10 +1,12 @@
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import { checkMessageAttachments } from '../domain/attachment.js';
+import type { FileCategory } from '../../shared/kernel/file-category.js';
+import { checkFieldAttachments, checkMessageAttachments } from '../domain/attachment.js';
 import type { Attachment, AttachmentLimitsConfig, CustomerMessageTarget } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
-import { AttachmentNotAvailableError, AttachmentNotFoundError, InvalidMessageMarkdownError, TooManyAttachmentsError } from '../domain/ticketing.errors.js';
+import { checkFieldFileCategories } from '../domain/custom-field-files.js';
+import { AttachmentNotAvailableError, AttachmentNotFoundError, CustomFieldInvalidError, InvalidMessageMarkdownError, TooManyAttachmentsError } from '../domain/ticketing.errors.js';
 import type { AttachmentTooLargeError } from '../domain/ticketing.errors.js';
 
 /** What a note or a reply needs to link files: the store of their rows and the limits of the installation (ADR-0049 §2). */
@@ -56,6 +58,56 @@ export async function linkCustomerAttachments(
 ): Promise<Result<readonly Attachment[], LinkAttachmentsError>> {
   const { messageId, ...by } = target;
   return linkEach(files, attachmentIds, 'INBOUND', (attachment) => attachment.linkToCustomerMessage(messageId, by));
+}
+
+/** ADR-0143 §6: the files a customer gives one `FILE` field of the ticket they open: the field, its key (what an error names), the ids (canonical, distinct) and its categories. */
+export interface FieldFiles {
+  readonly customFieldId: string;
+  readonly key: string;
+  readonly attachmentIds: readonly string[];
+  /** The categories the field accepts; empty: any type the installation allows. */
+  readonly accepts: readonly FileCategory[];
+}
+
+export type LinkFieldAttachmentsError = LinkAttachmentsError | CustomFieldInvalidError;
+
+/**
+ * ADR-0143 §3, §5, §6: links the pending uploads of the contact (`target`) that they gave the `FILE` fields `fields` of the ticket they open, to their first
+ * message `messageId` AND to the field, in the unit of work that saves the ticket (the same rules as `linkCustomerAttachments`: the same owner, product or
+ * group and scanner). Apart from the message's own limits, the files of all the fields together keep within the quota of the fields (`maxFieldFiles`,
+ * `maxFieldBytes`; the caller says the ids are distinct and of no other field or file of the message, `duplicatedFieldFiles`). Everything is checked before
+ * anything is written, in this order: they exist ("not found"), they are the contact's ("not available": nobody learns whose a file is, nor its type), each
+ * is of a category its field accepts (`CUSTOM_FIELD_INVALID` naming the key), the quota; then each is linked by a conditional update, so one another message
+ * or the cleanup took at the same moment is "not available" and the whole unit rolls back.
+ */
+export async function linkCustomerFieldAttachments(
+  files: MessageAttachments,
+  fields: readonly FieldFiles[],
+  target: CustomerMessageTarget & { readonly messageId: string },
+): Promise<Result<readonly Attachment[], LinkFieldAttachmentsError>> {
+  const { messageId, ...by } = target;
+  const ids = fields.flatMap((field) => field.attachmentIds);
+  if (ids.length === 0) return Ok([]);
+  if (ids.length > files.limits.maxFieldFiles) return Err(new TooManyAttachmentsError());
+  const found = await files.attachments.findByIds(ids);
+  const ordered = fields.map((field) => field.attachmentIds.map((id) => found.find((attachment) => attachment.id === id)));
+  if (ordered.some((inField) => inField.some((attachment) => attachment === undefined))) return Err(new AttachmentNotFoundError());
+  const inFields = ordered as Attachment[][];
+  for (const [index, field] of fields.entries()) {
+    for (const attachment of inFields[index] as Attachment[]) {
+      const link = attachment.linkToCustomerMessage(messageId, by, field.customFieldId);
+      if (link.isErr()) return link;
+    }
+  }
+  const wrongCategory = checkFieldFileCategories(fields.map((field, index) => ({ key: field.key, accepts: field.accepts, categories: (inFields[index] as Attachment[]).map((attachment) => attachment.category) })));
+  if (wrongCategory.length > 0) return Err(new CustomFieldInvalidError(wrongCategory));
+  const all = inFields.flat();
+  const quota = checkFieldAttachments(all, files.limits);
+  if (quota.isErr()) return quota;
+  for (const attachment of all) {
+    if (!(await files.attachments.link(attachment))) return Err(new AttachmentNotAvailableError());
+  }
+  return Ok(all);
 }
 
 async function linkEach(

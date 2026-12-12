@@ -2,6 +2,7 @@ import { checkCustomFieldValue } from '@tasuke/sdk';
 import type { CustomField, CustomFieldCatalog, CustomFieldErrorReason, TicketCustomFieldValue, Topic } from '@tasuke/sdk';
 import { FIELD_TRUSTS, activeFields } from './custom-fields';
 import type { FieldTrust } from './custom-fields';
+import { isAttachmentIds } from './file-custom-field';
 import { rulesFor } from './form-rules';
 
 /**
@@ -52,7 +53,9 @@ const isContextValue = (value: TicketCustomFieldValue, catalog: CustomFieldCatal
 export function ticketFieldsView(all: readonly TicketCustomFieldValue[], catalog: CustomFieldCatalog | undefined, topics: readonly Topic[], topicId: string | null): TicketFieldsView {
   const values = all.filter((value) => !isContextValue(value, catalog));
   if (catalog === undefined) return { applicable: values.map((value) => rowOf(value, undefined)), notApplicable: [], missing: [] };
-  const byField = new Map(values.map((value) => [value.fieldId, value]));
+  // A list with nothing left (a FILE field whose files were all taken out, ADR-0143 §3) is as empty as no value: a required field is still missing.
+  const isFile = (value: TicketCustomFieldValue): boolean => catalog.fields.find((field) => field.id === value.fieldId)?.type === 'FILE';
+  const byField = new Map(values.filter((value) => !(isFile(value) && Array.isArray(value.value) && value.value.length === 0)).map((value) => [value.fieldId, value]));
   const rules = rulesFor(catalog, topics, topicId, Object.fromEntries(values.map((value) => [value.key, value.value])));
   const applicable: FieldRow[] = [];
   const shown = new Set<string>();
@@ -68,11 +71,16 @@ export function ticketFieldsView(all: readonly TicketCustomFieldValue[], catalog
 }
 
 /** A value as the agent reads it: an option by its label (the one saved with it, else the catalog's), a checkbox as yes or no, anything else as it is. */
-export function valueText(row: FieldRow, words: { readonly yes: string; readonly no: string }): string {
+export function valueText(row: FieldRow, words: { readonly yes: string; readonly no: string; readonly files?: (count: number) => string }): string {
   const value = row.value;
   if (value === undefined) return '';
+  // ADR-0143 §3: the ids of a FILE value are never words: how many files it holds, or nothing without the words for it.
+  if (isFileRow(row)) return Array.isArray(value.value) && value.value.length > 0 ? (words.files?.(value.value.length) ?? '') : '';
   if (typeof value.value === 'boolean') return value.value ? words.yes : words.no;
+  // A saved label comes first: a FILE value never carries one, while an archived SELECT may have UUIDs for option values.
   if (value.label !== undefined) return typeof value.label === 'string' ? value.label : value.label.join(', ');
+  // The same for a list of attachment ids the catalog cannot name as a FILE field.
+  if (row.field === undefined && isAttachmentIds(value.value)) return words.files?.(value.value.length) ?? '';
   if (Array.isArray(value.value)) return value.value.join(', ');
   return row.field?.options.find((option) => option.value === value.value)?.label ?? String(value.value);
 }
@@ -112,6 +120,7 @@ export type FieldInput = string | boolean | HostInput | readonly string[] | read
 /** A value the form sends, by key: `null` clears it, a list of site options sends `{ value, label }`, a multiple selection a list of option values or of `{ value, label }`. */
 export type FieldValue = string | number | boolean | HostInput | string[] | HostInput[] | null;
 
+export const isFileRow = (row: FieldRow): boolean => row.field?.type === 'FILE';
 export const isHostRow = (row: FieldRow): boolean => row.field?.type === 'SELECT' && row.field.source === 'HOST';
 /** ADR-0118 Q8: a multiple selection of fixed options (a group of checkboxes) and one of site options (corrected line by line). */
 export const isMultiRow = (row: FieldRow): boolean => row.field?.type === 'MULTI_SELECT' && row.field.source !== 'HOST';
@@ -123,7 +132,7 @@ const listOf = (data: unknown): readonly string[] => (Array.isArray(data) ? data
 export const inputOf = (row: FieldRow): FieldInput => {
   const value = row.value?.value;
   if (isHostRow(row)) return { value: value === undefined ? '' : String(value), label: typeof row.value?.label === 'string' ? row.value.label : '' };
-  if (isMultiRow(row)) return [...listOf(value)];
+  if (isMultiRow(row) || isFileRow(row)) return [...listOf(value)];
   if (isHostListRow(row)) {
     const labels = listOf(row.value?.label);
     return listOf(value).map((option, index) => ({ value: option, label: labels[index] ?? '' }));

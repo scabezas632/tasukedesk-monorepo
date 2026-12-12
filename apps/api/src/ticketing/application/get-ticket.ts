@@ -7,6 +7,7 @@ import type { Option, Result } from '../../shared/kernel/result.js';
 import { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { Attachment, ScanStatus } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
+import { isFileOfField } from '../domain/custom-field-files.js';
 import type { BounceCode, DeliveryStatus, Message, RejectedAttachmentReason, ReplyFailureReason } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { SystemContext } from '../domain/system-context.js';
@@ -50,7 +51,23 @@ export interface AttachmentView {
   readonly derived?: boolean;
   /** ADR-0095 §4: the copy of a file of a moved or split ticket whose bytes are not copied yet («copiando»). Agents only: the customer never sees such a file. */
   readonly copying?: true;
+  /** ADR-0143 §3, §4: the `FILE` custom field the file is in now, so the panel can label a file of the first message with it; absent for a file in no field. */
+  readonly customFieldId?: string;
 }
+
+/** ADR-0143 §3, §12: a file of a `FILE` custom field's value: what its row says (the name is personal data, `null` once it expired), never where its bytes are. */
+export interface FieldFileView {
+  readonly id: string;
+  readonly filename: string | null;
+  readonly size: number;
+  readonly contentType: string;
+  readonly expired: boolean;
+  /** ADR-0143 §9: only for the agents, while the copy a move or a split made of it waits for its bytes. */
+  readonly copying?: true;
+}
+
+/** A value a view carries: a `FILE` value also has its `files`, read from the attachments (the value itself is the list of their ids). */
+export type TicketCustomFieldView = TicketCustomFieldValue & { readonly files?: readonly FieldFileView[] };
 
 /**
  * ADR-0095 §5, §10: another ticket by its number, which whoever reads this ticket sees, and by its id only for whoever also reads that one (ADR-0017); `null`
@@ -90,7 +107,7 @@ export interface CustomerTicketView {
   /** Each message with the files the customer may download (ADR-0049 §4): never one the scanner held back. */
   readonly messages: ReadonlyArray<{ readonly id: string; readonly author: 'CUSTOMER' | 'SUPPORT'; readonly body: string; readonly createdAt: Date; readonly attachments: readonly AttachmentView[] }>;
   /** ADR-0118 §10: the values of the active fields visible to the customer and not hidden for the ticket's topic; optional so that a view built by hand has none. */
-  readonly customFields?: readonly TicketCustomFieldValue[];
+  readonly customFields?: readonly TicketCustomFieldView[];
   /** ADR-0118 §10: those same fields with how they are shown and whether they may be left empty, empty ones included: what the customer may edit. */
   readonly editableCustomFields?: readonly CustomerEditableCustomField[];
 }
@@ -145,7 +162,12 @@ export interface AgentTicketView extends Partial<ImportedSource> {
    */
   readonly systemContext?: SystemContext | null;
   /** ADR-0118 §3, §6: every custom field value of the ticket, hidden and archived ones included. `agentView` always sets it; optional for a view built by hand. */
-  readonly customFields?: readonly TicketCustomFieldValue[];
+  readonly customFields?: readonly TicketCustomFieldView[];
+  /**
+   * ADR-0143 §4: the linked files of the ticket that are in no message (the ones given to a `FILE` field after opening, in it or taken out of it, expired ones too),
+   * so the panel can name them in the activity. Absent when there are none.
+   */
+  readonly fieldAttachments?: readonly AttachmentView[];
   /** Present (true) only when the ticket's mailbox is READ_ONLY (decision of 2026-10-12): nothing can be sent to the customer, notes still can. */
   readonly mailboxReadOnly?: true;
   /** Present (true) only when automation rules reached the limit of automatic changes on this ticket (ADR-0085 §4): the panel should review the rules. */
@@ -237,6 +259,12 @@ export interface TicketRead {
   readonly thread: readonly Message[];
 }
 
+/** A file's row as a message's readers see it (ADR-0049, ADR-0143 §3): the field it is in now, if any. */
+function attachmentViewOf(attachment: Attachment): AttachmentView {
+  const { id, filename, size, scanStatus, expiredAt, customFieldId } = attachment.toSnapshot();
+  return { id, filename, expiredAt, contentType: attachment.contentType, size, scanStatus, ...(customFieldId === undefined ? {} : { customFieldId }) };
+}
+
 /**
  * Reads a ticket for whoever may see it (policy): the customer who owns it (golden rule 2: only PUBLIC messages, asked for at the
  * query, so the store never hands over an internal note for it) or an agent of the product that sees it. Anybody else, and a
@@ -318,6 +346,9 @@ export class GetTicket {
     // ADR-0053 §7: an escalated ticket reads «En curso» for its customer, by the role of its status.
     const statusCategory = customerStatusCategoryOf(place.statusCategory, place.statusId, await this.statuses.escalationStatusIdsOf(snapshot.productId));
     const files = await this.filesOf(thread, 'CONTACT');
+    const fields = await this.customerFieldsOf(ticket.id, snapshot.productId, snapshot.topicId, snapshot.customFields, hostOptions);
+    // ADR-0143 §4: a file names its field only when the customer sees that field (visible to them and not hidden for the topic): the id of any other never leaves.
+    const seenFields = new Set(fields.customFields.map((value) => value.fieldId));
     const image = thread.some((message) => message.bodyFormat === 'MARKDOWN') ? imageLabelOf(await this.customerLanguageOf(ticket.id, snapshot.productId)) : undefined;
     const view: CustomerTicketView = {
       viewer: 'CONTACT',
@@ -327,7 +358,7 @@ export class GetTicket {
       subject: customerSubjectOf(snapshot),
       statusCategory,
       ...(statusCategory === StatusCategory.SOLVED && snapshot.solvedAt !== null ? { solvedAt: snapshot.solvedAt } : {}),
-      ...(await this.customerFieldsOf(snapshot.productId, snapshot.topicId, snapshot.customFields, hostOptions)),
+      ...fields,
       messages: thread.map((message) => {
         const { id, author, createdAt, body, bodyFormat } = message.toSnapshot();
         // ADR-0087 §8: `body` is the plain text (a markdown reply's derived one) for a client that does not draw markdown; a markdown reply also carries its
@@ -339,7 +370,7 @@ export class GetTicket {
           bodyFormat,
           ...(bodyFormat === 'MARKDOWN' ? { markdown: body } : {}),
           createdAt,
-          attachments: files(message),
+          attachments: files(message).map(({ customFieldId, ...file }) => (customFieldId !== undefined && seenFields.has(customFieldId) ? { ...file, customFieldId } : file)),
         };
       }),
     };
@@ -351,14 +382,41 @@ export class GetTicket {
    * stored values), and those fields, empty ones included, with how they are shown: the ones they may edit. Nothing without the form.
    */
   private async customerFieldsOf(
+    ticketId: string,
     productId: string,
     topicId: string | null,
     values: readonly TicketCustomFieldValue[],
     hostOptions: Readonly<Record<string, readonly HostFieldOption[]>>,
-  ): Promise<{ customFields: TicketCustomFieldValue[]; editableCustomFields: CustomerEditableCustomField[] }> {
+  ): Promise<{ customFields: TicketCustomFieldView[]; editableCustomFields: CustomerEditableCustomField[] }> {
     if (this.forms === undefined) return { customFields: [], editableCustomFields: [] };
     const form = await this.forms.formOf({ productId, topicId, values: customFieldValuesAfter(values, {}), hostOptions });
-    return { customFields: customerVisibleCustomFields(values, form), editableCustomFields: customerEditableCustomFields(form) };
+    return { customFields: await this.withFiles(ticketId, customerVisibleCustomFields(values, form), 'CONTACT'), editableCustomFields: customerEditableCustomFields(form) };
+  }
+
+  /**
+   * ADR-0143 §3, §4, §12: a `FILE` value with its files, read from the attachments in one query for all the fields, in the order of the value. A file that is not
+   * of this ticket, not in this field (or not found) is left out: the ids are the ticket's, but a view never trusts them. The customer reads only the files they may download
+   * (never a derived one, nor one the scanner holds back); an expired one is read as expired, with no name. Without the attachments the value carries no `files`.
+   */
+  private async withFiles(ticketId: string, values: readonly TicketCustomFieldValue[], reader: 'CONTACT' | 'AGENT'): Promise<TicketCustomFieldView[]> {
+    const ids = values.flatMap((value) => (value.type === 'FILE' && Array.isArray(value.value) ? (value.value as readonly string[]) : []));
+    if (this.attachments === undefined || ids.length === 0) return [...values];
+    const byId = new Map((await this.attachments.findByIds(ids)).map((row) => [row.id, row]));
+    const filesOf = (fieldId: string, listed: readonly string[]): FieldFileView[] =>
+      listed.flatMap((id) => {
+        const row = byId.get(id);
+        if (row === undefined || !isFileOfField(row, ticketId, fieldId)) return []; // the same rule as the download: the file is in THIS field
+        if (reader === 'CONTACT' && (!row.isAvailable || row.isDerived)) return [];
+        const { filename, size } = row.toSnapshot();
+        return [{ id, filename, size, contentType: row.contentType, expired: row.isExpired, ...(reader === 'AGENT' && row.isCopying ? { copying: true as const } : {}) }];
+      });
+    return values.map((value) => (value.type === 'FILE' && Array.isArray(value.value) ? { ...value, files: filesOf(value.fieldId, value.value as readonly string[]) } : value));
+  }
+
+  /** ADR-0143 §4: the linked files of the ticket that are in no message, for the agents' view; none without the attachments. */
+  private async fieldAttachmentsOf(ticketId: string): Promise<{ fieldAttachments?: AttachmentView[] }> {
+    const rows = this.attachments === undefined ? [] : await this.attachments.findWithoutMessage(ticketId);
+    return rows.length === 0 ? {} : { fieldAttachments: rows.map(attachmentViewOf) };
   }
 
   /** ADR-0087 §8, for the view only, like `readOnly`: the products context failing to answer never takes the ticket down. The default language then, logged with the ticket id. */
@@ -418,6 +476,7 @@ export class GetTicket {
       throw new Error(`The ticket ${ticket.id} is not a product ticket, which is all an agent can see`); // the policy never lets an agent see one in triage
     }
     const files = await this.filesOf(thread, 'AGENT');
+    const [customFields, fieldFiles] = await Promise.all([this.withFiles(ticket.id, snapshot.customFields, 'AGENT'), this.fieldAttachmentsOf(ticket.id)]);
     const [readOnly, reviewAutomationRules, sla, addressBounce, links] = await Promise.all([
       this.readOnly(snapshot),
       this.reviewAutomationRulesOf(snapshot.id),
@@ -456,7 +515,8 @@ export class GetTicket {
       groupId: snapshot.groupId,
       aliasLabel: snapshot.aliasLabel,
       systemContext: ticket.systemContext,
-      customFields: snapshot.customFields,
+      customFields,
+      ...fieldFiles,
       ...(readOnly ? { mailboxReadOnly: true as const } : {}),
       ...(reviewAutomationRules ? { reviewAutomationRules: true as const } : {}),
       ...(sla === undefined ? {} : { sla }),
@@ -551,9 +611,7 @@ export class GetTicket {
     const rows = this.attachments === undefined || withFiles.length === 0 ? [] : await this.attachments.findByMessages(withFiles.map((message) => message.id));
     const byId = new Map(rows.map((row) => [row.id, row]));
     const view = (attachment: Attachment): AttachmentView => {
-      const { id, filename, size, scanStatus, expiredAt } = attachment.toSnapshot();
-      const agentOnly = reader === 'AGENT' ? { ...(attachment.isDerived ? { derived: true } : {}), ...(attachment.isCopying ? { copying: true as const } : {}) } : {};
-      return { id, filename, expiredAt, contentType: attachment.contentType, size, scanStatus, ...agentOnly };
+      return { ...attachmentViewOf(attachment), ...(reader === 'AGENT' ? { ...(attachment.isDerived ? { derived: true } : {}), ...(attachment.isCopying ? { copying: true as const } : {}) } : {}) };
     };
     return (message) =>
       message.attachmentIds.flatMap((id) => {

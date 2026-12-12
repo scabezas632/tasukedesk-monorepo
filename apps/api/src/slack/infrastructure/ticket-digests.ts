@@ -4,10 +4,11 @@ import type { EscalationRepository } from '../../escalations/domain/escalation.r
 import type { ProductRepository } from '../../products/domain/product.repository.js';
 import type { AgentDirectory } from '../../ticketing/application/ports/agent.directory.js';
 import type { CustomFieldFormDirectory } from '../../ticketing/application/ports/custom-field-form.directory.js';
-import { integrationCustomFieldsOf } from '../../ticketing/application/integration-custom-fields.js';
+import { integrationCustomFieldsOf, plainFileNameOf } from '../../ticketing/application/integration-custom-fields.js';
 import type { AttachmentRepository } from '../../ticketing/domain/attachment.repository.js';
 import type { MessageRepository } from '../../ticketing/domain/message.repository.js';
 import type { TicketRepository } from '../../ticketing/domain/ticket.repository.js';
+import type { TicketCustomFieldValue } from '../../ticketing/domain/ticket-custom-fields.js';
 import type { TicketTexts } from '../../ticketing/application/ports/ticket-texts.reader.js';
 import { StoreTicketTexts } from '../../ticketing/infrastructure/store-ticket-texts.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
@@ -96,7 +97,36 @@ export class StoreTicketDigests implements TicketDigests, TicketSharedFields {
     const shared = integrationCustomFieldsOf(await this.sources.customFields.catalogOf(ticket.productId), ticket.customFields, this.locale);
     if (shared.length === 0) return [];
     const { redact } = await this.texts.redactionOfTickets([ticket], this.mark);
-    return shared.map((field) => ({ label: redact(field.label), text: redact(field.text), writtenByPerson: field.type === 'TEXT' }));
+    // A failed lookup of the attachment rows leaves the count alone (no names), never the whole read: the same fail-closed path as the MCP reader.
+    const names = await this.fileNamesOf(ticket.id, ticket.customFields, shared).catch(() => new Map<string, readonly string[]>());
+    return shared.map((field) => ({
+      label: redact(field.label),
+      text: redact(field.text),
+      writtenByPerson: field.type === 'TEXT',
+      ...(names.get(field.fieldId) === undefined ? {} : { fileNames: (names.get(field.fieldId) as readonly string[]).map((name) => redact(name)) }),
+    }));
+  }
+
+  /**
+   * ADR-0143 §10: the names of the files each shared FILE field holds, in the order of its value, read from the attachment rows in one query: only a row of this
+   * ticket that is in THAT field now (the rule of the ticket view), and never an expired one (it has no name). A field with no name left has no entry.
+   */
+  private async fileNamesOf(ticketId: string, values: readonly TicketCustomFieldValue[], shared: readonly { readonly fieldId: string }[]): Promise<Map<string, readonly string[]>> {
+    const wanted = new Set(shared.map((field) => field.fieldId));
+    const listed = values.filter((value) => value.type === 'FILE' && wanted.has(value.fieldId) && Array.isArray(value.value));
+    const ids = listed.flatMap((value) => value.value as readonly string[]);
+    const named = new Map<string, readonly string[]>();
+    if (ids.length === 0) return named;
+    const rows = new Map((await this.sources.attachments.findByIds(ids)).map((row) => [row.toSnapshot().id, row]));
+    for (const value of listed) {
+      const names = (value.value as readonly string[]).flatMap((id) => {
+        const row = rows.get(id);
+        const filename = row?.toSnapshot().filename;
+        return row === undefined || row.toSnapshot().ticketId !== ticketId || row.customFieldId !== value.fieldId || filename === null || filename === undefined ? [] : [plainFileNameOf(filename)];
+      });
+      if (names.length > 0) named.set(value.fieldId, names);
+    }
+    return named;
   }
 
   async ticketOf(ticketId: string): Promise<TicketDigest | undefined> {

@@ -8,11 +8,13 @@ import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { duplicatedFieldFiles, fileFieldIdsOf } from '../domain/custom-field-files.js';
 import { isAcceptableMessageBody, Message } from '../domain/message.js';
 import { cleanSystemContext, isSourcePageFrom, withoutSourcePage } from '../domain/system-context.js';
 import { applyCustomFieldChanges, contextCustomFieldValues, CustomFieldEditor } from '../domain/ticket-custom-fields.js';
 import type { CustomFieldChanges, TicketCustomFieldValue } from '../domain/ticket-custom-fields.js';
-import type { CustomFieldInvalidError, CustomFieldNotAvailableError } from '../domain/ticketing.errors.js';
+import { CustomFieldInvalidError } from '../domain/ticketing.errors.js';
+import type { CustomFieldNotAvailableError } from '../domain/ticketing.errors.js';
 import type { SystemContext, SystemContextInput } from '../domain/system-context.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import { cleanExternalId, cleanSubject, Ticket } from '../domain/ticket.js';
@@ -31,8 +33,8 @@ import {
   TopicNotAvailableError,
 } from '../domain/ticketing.errors.js';
 import type { RequesterConflictError } from '../domain/ticketing.errors.js';
-import { attachmentIdsOf, linkCustomerAttachments } from './link-attachments.js';
-import type { LinkAttachmentsError, MessageAttachments } from './link-attachments.js';
+import { attachmentIdsOf, linkCustomerAttachments, linkCustomerFieldAttachments } from './link-attachments.js';
+import type { FieldFiles, LinkFieldAttachmentsError, MessageAttachments } from './link-attachments.js';
 import type { ContactDirectory, RequesterClaims } from './ports/contact.directory.js';
 import type { ProductIntakeDirectory } from './ports/product-intake.directory.js';
 import type { TicketAliasDirectory } from './ports/ticket-alias.directory.js';
@@ -113,7 +115,7 @@ export type OpenTicketError =
   | RequesterConflictError
   | TicketAlreadyExistsError
   | AttachmentUploadNotAllowedError
-  | LinkAttachmentsError
+  | LinkFieldAttachmentsError
   | CustomFieldNotAvailableError
   | CustomFieldInvalidError
   | ConcurrencyError;
@@ -230,8 +232,9 @@ export class OpenTicket {
     if (ready.isNone()) return Err(new ProductNotAcceptingTicketsError());
     const product = ready.unwrap();
     if (topicId !== undefined && !(await this.isAvailableTopic(productId, topicId, entry))) return Err(new TopicNotAvailableError());
-    const customFields = await this.customFieldsOf(productId, topicId ?? entry?.topicId ?? null, command.customFields ?? {}, { hostOptions: hostOptionsOf(command), context: contextOf(command) });
+    const customFields = await this.customFieldsOf(productId, topicId ?? entry?.topicId ?? null, command.customFields ?? {}, { hostOptions: hostOptionsOf(command), context: contextOf(command) }, command.actor.type === 'CONTACT', attachmentIds);
     if (customFields.isErr()) return customFields;
+    const { values: customFieldValues, files: fieldFiles } = customFields.unwrap();
     const systemContext = await this.systemContextOf(command.systemContext, entry === undefined ? { productId } : { groupId: entry.groupId });
 
     let contactId: string;
@@ -249,7 +252,7 @@ export class OpenTicket {
 
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
     // The driver re-runs the callback after a transient error: the aggregates (ids, state, pending events) are built per attempt.
-    const saved = await this.unitOfWork.run(async (): Promise<Result<{ ticketId: string; number: string }, InvalidTicketDataError | InvalidMessageDataError | TicketAlreadyExistsError | LinkAttachmentsError | ConcurrencyError>> => {
+    const saved = await this.unitOfWork.run(async (): Promise<Result<{ ticketId: string; number: string }, InvalidTicketDataError | InvalidMessageDataError | TicketAlreadyExistsError | LinkFieldAttachmentsError | ConcurrencyError>> => {
       const firstMessageId = ctx.nextId();
       const opened = Ticket.open(
         {
@@ -269,25 +272,30 @@ export class OpenTicket {
           subject: subject ?? null,
           ...(entry === undefined ? {} : { groupId: entry.groupId, aliasId: entry.aliasId, aliasLabel: entry.aliasLabel }),
           systemContext,
-          customFields: customFields.unwrap(),
+          customFields: customFieldValues,
         },
         ctx,
       );
       if (opened.isErr()) return opened;
       const ticket = opened.unwrap();
       await this.sla.start(ticket, ctx);
-      const first = Message.openingMessage({ id: firstMessageId, ticketId: ticket.id, contactId, body: command.body, attachmentIds }, ctx);
+      // ADR-0143 §4: the files given to the fields join the first message too (after its own), so the conversation shows them with the label of their field.
+      const first = Message.openingMessage({ id: firstMessageId, ticketId: ticket.id, contactId, body: command.body, attachmentIds: [...attachmentIds, ...fieldFiles.flatMap((field) => field.attachmentIds)] }, ctx);
       if (first.isErr()) return first;
       const savedTicket = await this.tickets.save(ticket);
       if (savedTicket.isErr()) return savedTicket;
       const savedMessage = await this.messages.save(first.unwrap());
       if (savedMessage.isErr()) return savedMessage;
-      if (attachmentIds.length > 0) {
+      if (attachmentIds.length > 0 || fieldFiles.length > 0) {
         if (this.files === undefined) throw new Error('OpenTicket was wired without attachments');
         // ADR-0116 §9: a group's widget uploads for the group, which names no product; a product's widget for its product.
         const owner = entry === undefined ? { productId } : { groupId: entry.groupId };
-        const linked = await linkCustomerAttachments(this.files, attachmentIds, { messageId: firstMessageId, ticketId: ticket.id, contactId, ...owner });
+        const target = { messageId: firstMessageId, ticketId: ticket.id, contactId, ...owner };
+        const linked = await linkCustomerAttachments(this.files, attachmentIds, target);
         if (linked.isErr()) return linked;
+        // ADR-0143 §6: the files of the FILE fields, in the same unit of work, with their own quota apart from the message's limits.
+        const inFields = await linkCustomerFieldAttachments(this.files, fieldFiles, target);
+        if (inFields.isErr()) return inFields;
       }
       return Ok({ ticketId: ticket.id, number: ticket.number });
     });
@@ -343,17 +351,40 @@ export class OpenTicket {
    * ADR-0118 §3, §6: the values the new ticket keeps, validated in the use case (golden rule 3) against the form the products context resolves for the topic with
    * these same values: every key a visible field of the catalog, every value fitting its type, and every REQUIRED field (conditions included) given. Asked before
    * anything is written, like the topic. A product without fields answers an empty form, so a request with none opens as before.
+   *
+   * ADR-0143 §3, §6: a `FILE` field's value is a list of the customer's uploads, which only a customer (`uploads`) may give: a service's value for one is 403, and
+   * a REQUIRED one is not asked of a service (the ticket opens without it, marked as missing, like an e-mail's). The ids are made canonical here, each field's
+   * (`files`, to link inside the unit of work) apart from the others and from the message's `attachmentIds`.
    */
   private async customFieldsOf(
     productId: string,
     topicId: string | null,
     changes: CustomFieldChanges,
     from: { readonly hostOptions: HostFieldOptions; readonly context: { readonly page: Record<string, unknown>; readonly token: Record<string, unknown> } },
-  ): Promise<Result<TicketCustomFieldValue[], CustomFieldNotAvailableError | CustomFieldInvalidError>> {
+    uploads: boolean,
+    messageAttachmentIds: readonly string[],
+  ): Promise<Result<{ values: TicketCustomFieldValue[]; files: FieldFiles[] }, CustomFieldNotAvailableError | CustomFieldInvalidError | AttachmentUploadNotAllowedError | AttachmentNotFoundError>> {
     const values = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== null && value !== undefined));
-    const form = await this.forms.formOf({ productId, topicId, values, ...from });
+    const asked = await this.forms.formOf({ productId, topicId, values, ...from });
+    if (!uploads && asked.fields.some((field) => field.type === 'FILE' && Object.hasOwn(values, field.key))) return Err(new AttachmentUploadNotAllowedError()); // §6: a service uploads nothing
+    const form = uploads ? asked : { fields: asked.fields.map((field) => (field.type === 'FILE' && field.rule === 'REQUIRED' ? { ...field, rule: 'OPTIONAL' as const } : field)) };
     const kept = applyCustomFieldChanges({ form, current: [], changes, editor: CustomFieldEditor.OPEN });
-    return kept.isErr() ? kept : Ok([...kept.unwrap(), ...contextCustomFieldValues(form)]); // §8: CONTEXT values never refuse the ticket
+    if (kept.isErr()) return kept;
+    const files: FieldFiles[] = [];
+    const given: TicketCustomFieldValue[] = [];
+    for (const value of kept.unwrap()) {
+      if (value.type !== 'FILE') {
+        given.push(value);
+        continue;
+      }
+      const ids = fileFieldIdsOf(value.key, value.value);
+      if (ids.isErr()) return ids;
+      files.push({ customFieldId: value.fieldId, key: value.key, attachmentIds: ids.unwrap(), accepts: form.fields.find((field) => field.fieldId === value.fieldId)?.definition?.accepts ?? [] });
+      given.push({ ...value, value: ids.unwrap() });
+    }
+    const repeated = duplicatedFieldFiles(files, messageAttachmentIds);
+    if (repeated.length > 0) return Err(new CustomFieldInvalidError(repeated));
+    return Ok({ values: [...given, ...contextCustomFieldValues(form)], files }); // §8: CONTEXT values never refuse the ticket
   }
 
   /** An ACTIVE topic of the product; through an alias, also one of the subtree of its level-1 topic (ADR-0116 §9). */

@@ -12,18 +12,24 @@ const help = z.string().trim().normalize('NFC').max(200).nullable();
 const rule = z.enum(['HIDDEN', 'OPTIONAL', 'REQUIRED']);
 const option = z.strictObject({ value: z.string().regex(/^[A-Za-z0-9_-]{1,60}$/), label });
 const options = z.array(option).max(100);
+/** ADR-0143 §2: a `FILE` field's count (1..10, `MAX_CUSTOM_FIELD_FILES`) and the categories it accepts (`fileCategorySchema`); optional in the bodies, as in the contracts. */
+const fileCategory = z.enum(['IMAGE', 'PDF', 'DOCUMENT', 'SPREADSHEET', 'PRESENTATION', 'VIDEO', 'OTHER']);
+const maxFiles = z.number().int().min(1).max(10);
+const accepts = z.array(fileCategory).max(fileCategory.options.length);
 const condition = z.strictObject({ fieldId: id, values: z.array(z.string().min(1).max(60)).min(1).max(100), raiseTo: z.enum(['OPTIONAL', 'REQUIRED']) });
 
 /** `POST /api/products/:productId/custom-fields`: `fill`, `source` and `trust` (§2, §7, §8) are shaped here; which combinations hold is the API's (422 naming the member). */
 export const addCustomFieldBody = z.strictObject({
   key,
-  type: z.enum(['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT', 'MULTI_SELECT']),
+  type: z.enum(['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT', 'MULTI_SELECT', 'FILE']),
   fill: z.enum(['MANUAL', 'SUGGESTED', 'CONTEXT']).optional(),
   source: z.enum(['STATIC', 'HOST']).optional(),
   trust: z.enum(['PAGE', 'TOKEN']).optional(),
   label,
   help: help.optional(),
   options: options.optional(),
+  maxFiles: maxFiles.optional(),
+  accepts: accepts.optional(),
   defaultRule: rule.optional(),
   visibleToCustomer: z.boolean().optional(),
   sharedWithIntegrations: z.boolean().optional(),
@@ -35,6 +41,8 @@ export const changeCustomFieldBody = z.strictObject({
   label,
   help,
   options,
+  maxFiles: maxFiles.optional(),
+  accepts: accepts.optional(),
   defaultRule: rule,
   visibleToCustomer: z.boolean(),
   sharedWithIntegrations: z.boolean(),
@@ -69,17 +77,19 @@ export const ticketCustomFieldsBody = z.strictObject({
  */
 export const addOrganizationCustomFieldBody = z.strictObject({
   key,
-  type: z.enum(['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT', 'MULTI_SELECT']),
+  type: z.enum(['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT', 'MULTI_SELECT', 'FILE']),
   fill: z.enum(['MANUAL', 'SUGGESTED', 'CONTEXT']).optional(),
   source: z.enum(['STATIC', 'HOST']).optional(),
   trust: z.enum(['PAGE', 'TOKEN']).optional(),
   label,
   help: help.optional(),
   options: options.optional(),
+  maxFiles: maxFiles.optional(),
+  accepts: accepts.optional(),
 });
 
 /** ADR-0120 §3: `PUT /api/organization/custom-fields/:fieldId`, the whole shared part; never the kind, never a product's part. */
-export const changeOrganizationCustomFieldBody = z.strictObject({ label, help, options });
+export const changeOrganizationCustomFieldBody = z.strictObject({ label, help, options, maxFiles: maxFiles.optional(), accepts: accepts.optional() });
 
 /** ADR-0120 §2: `POST /api/organization/custom-fields/:fieldId/adoptions`, the products the tenant admin adopts the field in (1 to 50, the API's bounds). */
 export const adoptOrganizationCustomFieldBody = z.strictObject({ productIds: z.array(z.string().min(1).max(100)).min(1).max(50) });

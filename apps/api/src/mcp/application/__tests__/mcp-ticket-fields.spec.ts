@@ -69,6 +69,12 @@ describe('McpTicketFields', () => {
     });
   });
 
+  it('never lists a FILE field: it is not a filter of search_tickets (ADR-0143 §11)', async () => {
+    const withFile: TicketDataCatalog = { tags: [], fields: [aField(1, { key: 'plan', label: 'Plan', type: 'TEXT' }), aField(2, { key: 'photo', label: 'Photo', type: 'FILE' })] };
+    const read = await world(['ticketData'], withFile).fields.execute({ actor: agent, client: 'claude', scopes: SCOPES, product: 'BIL' });
+    expect(read.isSome() && read.unwrap().fields.map((field) => field.key)).toEqual(['plan']);
+  });
+
   it('answers through Slackbot, which has no scopes, with the two keys alone', async () => {
     expect((await world(['ticketData']).fields.execute({ actor: agent, client: 'slackbot', product: 'BIL' })).isSome()).toBe(true);
   });

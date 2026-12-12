@@ -54,6 +54,7 @@ import type { CustomFieldFormDirectory } from '../ticketing/application/ports/cu
 import type { TicketDataReader } from '../ticketing/application/ports/ticket-data.reader.js';
 import type { TeamDirectory } from '../ticketing/application/ports/team.directory.js';
 import type { TicketFactsReader } from '../ticketing/application/ports/ticket-facts.reader.js';
+import type { AttachmentRepository } from '../ticketing/domain/attachment.repository.js';
 import type { TicketRepository } from '../ticketing/domain/ticket.repository.js';
 import { ListRelatedTickets } from '../ticketing/application/list-related-tickets.js';
 import { GetTicketConversation } from '../ticketing/application/get-ticket-conversation.js';
@@ -64,7 +65,7 @@ import { StoreTicketData } from '../ticketing/infrastructure/store-ticket-data.r
 import { StoreTicketFacts } from '../ticketing/infrastructure/store-ticket-facts.reader.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
 import { TicketingModule } from '../ticketing/ticketing.module.js';
-import { TICKET_REPOSITORY } from '../ticketing/ticketing.tokens.js';
+import { ATTACHMENT_REPOSITORY, TICKET_REPOSITORY } from '../ticketing/ticketing.tokens.js';
 import {
   MCP_ATTACHMENT_NAME_LENGTH,
   MCP_ATTACHMENT_NAMES,
@@ -129,9 +130,15 @@ import { MCP_ACCESS_TOKENS, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REP
     {
       // ADR-0104 §2, §4: the ticket data (tags and shared custom field values) with the contact's e-mail replaced, for `get_ticket`, `list_ticket_fields` and the filters of `search_tickets`.
       provide: TICKET_DATA_READER,
-      useFactory: (tickets: TicketRepository, contacts: ContactRepository, tagCatalogs: TagCatalogRepository, companyTags: CompanyTagDirectory, customFields: CustomFieldFormDirectory): TicketDataReader =>
-        new StoreTicketData({ tickets, contacts, tagCatalogs, companyTags, customFields }),
-      inject: [TICKET_REPOSITORY, CONTACT_REPOSITORY, TAG_CATALOG_REPOSITORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY],
+      useFactory: (
+        tickets: TicketRepository,
+        contacts: ContactRepository,
+        tagCatalogs: TagCatalogRepository,
+        companyTags: CompanyTagDirectory,
+        customFields: CustomFieldFormDirectory,
+        attachments: AttachmentRepository,
+      ): TicketDataReader => new StoreTicketData({ tickets, contacts, tagCatalogs, companyTags, customFields, attachments }),
+      inject: [TICKET_REPOSITORY, CONTACT_REPOSITORY, TAG_CATALOG_REPOSITORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY, ATTACHMENT_REPOSITORY],
     },
     {
       provide: GetTicketFacts,

@@ -231,13 +231,27 @@ function checkList(value: unknown, item: (raw: unknown) => ChosenOption, max: nu
   return { ok: true, value: chosen.map((o) => o.value), label: chosen.map((o) => o.label) };
 }
 
+/** ADR-0143 §3: a FILE's value, as the API checks it: a non-empty list of distinct attachment ids, at most `max` (the field's `maxFiles`, 1 when not given). */
+function checkFiles(value: unknown, max: number): CheckedCustomFieldValue {
+  if (!Array.isArray(value)) return refused('TYPE');
+  if (value.length === 0) return refused('EMPTY');
+  const ids: string[] = [];
+  for (const raw of value) {
+    if (typeof raw !== 'string') return refused('TYPE');
+    if (raw === '') return refused('EMPTY');
+    ids.push(raw);
+  }
+  if (new Set(ids).size !== ids.length) return refused('TYPE');
+  return ids.length > max ? refused('TOO_LONG') : { ok: true, value: ids };
+}
+
 /**
  * Whether a value fits the type of its field, as the API checks it: TEXT one trimmed line of 1..500 characters, NUMBER a finite number, DATE a calendar
  * `YYYY-MM-DD`, CHECKBOX a boolean, SELECT one of its options' values (answered with the option's label), MULTI_SELECT a non-empty list of distinct option values
  * (a label per option; `null` clears it). A HOST field's options are the token's, and with `'LABELLED'` a HOST SELECT takes `{ value, label }` and a HOST
  * MULTI_SELECT a list of them (at most 200) instead.
  */
-export function checkCustomFieldValue(field: Pick<FormField, 'type' | 'options'> & { readonly source?: string | undefined; readonly key?: string | undefined }, value: unknown, hostOptions?: HostOptions): CheckedCustomFieldValue {
+export function checkCustomFieldValue(field: Pick<FormField, 'type' | 'options'> & { readonly source?: string | undefined; readonly key?: string | undefined; readonly maxFiles?: number | undefined }, value: unknown, hostOptions?: HostOptions): CheckedCustomFieldValue {
   const host = field.source === 'HOST';
   if (host && hostOptions === 'LABELLED') {
     if (field.type === 'MULTI_SELECT') return checkList(value, labelledOptionOf, MAX_HOST_OPTIONS_PER_FIELD);
@@ -267,6 +281,8 @@ export function checkCustomFieldValue(field: Pick<FormField, 'type' | 'options'>
     }
     case 'MULTI_SELECT':
       return checkList(value, optionAmong(options), options.length);
+    case 'FILE':
+      return checkFiles(value, field.maxFiles ?? 1);
     default:
       return refused('TYPE');
   }

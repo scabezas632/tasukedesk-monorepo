@@ -72,6 +72,14 @@ describe('the custom fields of an automation rule (ADR-0118 §13)', () => {
     expect(noticeFieldPlaceholders(CATALOG)).toEqual(['{{ticket.fields.project}}', '{{ticket.fields.hostProject}}', '{{ticket.fields.seats}}', '{{ticket.fields.modules}}', '{{ticket.fields.notes}}']);
   });
 
+  it('never offers a FILE field in a condition nor as a placeholder of a note or a notice (ADR-0143 §11)', () => {
+    const files = field('f10', 'shots', 'FILE', { visibleToCustomer: true });
+    expect(conditionCustomFields([PROJECT, files], []).map((f) => f.key)).toEqual(['project']);
+    expect(customFieldOperators('FILE')).toEqual([]);
+    expect(noteFieldPlaceholders([PROJECT, files])).toEqual(['{{ticket.fields.project}}']);
+    expect(noticeFieldPlaceholders([PROJECT, files])).toEqual(['{{ticket.fields.project}}']);
+  });
+
   it('does not save a condition without a value, or with a number that is not one', () => {
     const draft = (value: string | number) => ({ ...emptyRuleDraft(), name: 'x', conditions: { all: [{ field: 'CUSTOM_FIELD' as const, fieldId: 'f2', operator: 'IS' as const, value }], any: [] } });
     expect(ruleDraftValidationIssue(draft(''))).toBe('condition');

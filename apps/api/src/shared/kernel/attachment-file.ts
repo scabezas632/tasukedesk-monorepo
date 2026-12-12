@@ -26,8 +26,15 @@ export class InvalidAttachmentError extends DomainError {
 /** ADR-0049 §2: one file over the per-file limit, or the files of one message over the total of its direction. */
 export class AttachmentTooLargeError extends DomainError {
   readonly code = 'ATTACHMENT_TOO_LARGE';
-  constructor(readonly scope: 'FILE' | 'MESSAGE') {
-    super(scope === 'FILE' ? 'The file is larger than the installation allows' : 'The files of the message are larger together than the installation allows');
+  /** `FIELDS` (ADR-0143 §5): the files of the `FILE` custom fields of a ticket together, apart from a message's. */
+  constructor(readonly scope: 'FILE' | 'MESSAGE' | 'FIELDS') {
+    super(
+      scope === 'FILE'
+        ? 'The file is larger than the installation allows'
+        : scope === 'MESSAGE'
+          ? 'The files of the message are larger together than the installation allows'
+          : 'The files of the fields of the ticket are larger together than the installation allows',
+    );
   }
 }
 

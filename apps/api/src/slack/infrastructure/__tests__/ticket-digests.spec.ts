@@ -350,6 +350,92 @@ describe('StoreTicketDigests: the safety net for the customer e-mail (ADR-0070 �
       ]);
     });
 
+    // ADR-0143 §10: a FILE field shows how many files it holds; its names (e-mail replaced) travel with the digest, and the thread decides whether to show them.
+    describe('a FILE field (ADR-0143 §10)', () => {
+      const FIELD_FILE = '00000000-0000-7000-8000-0000000000aa';
+      const OTHER_FIELD = '00000000-0000-7000-8000-0000000000ab';
+      const FILE_3 = '00000000-0000-7000-8000-0000000000f3';
+      const FILE_4 = '00000000-0000-7000-8000-0000000000f4';
+      const aFile = (id: string, forTicket: string, filename: string | null, customFieldId: string | undefined): Attachment => {
+        const facts = { id, ticketId: forTicket, uploadedBy: CONTACT, uploadedAt: new Date('2026-10-20T09:00:00Z'), type: AttachmentType.PDF, size: 10, scanStatus: ScanStatus.CLEAN, messageId: null, ...(customFieldId === undefined ? {} : { customFieldId }) };
+        return Attachment.fromSnapshot(
+          filename === null
+            ? { ...facts, state: AttachmentState.EXPIRED, filename: null, sha256: null, expiredAt: new Date('2026-10-21T09:00:00Z') }
+            : { ...facts, state: AttachmentState.LINKED, filename, sha256: 'x'.repeat(64), expiredAt: null },
+        );
+      };
+      const withFiles = async (ids: readonly string[], rows: (ticketId: string) => readonly Attachment[]): Promise<string> => {
+        catalog = [...catalog, field(FIELD_FILE, 'drawings', 'FILE', { maxFiles: 5 })];
+        const snapshot = aTriageTicket({
+          productId: PRODUCT,
+          ownerTeamId: HELP_DESK,
+          number: 'AAA-10',
+          state: { type: 'PRODUCT', statusId: STATUS, statusCategory: 'OPEN', workflowVersion: 1 },
+          contactId: CONTACT,
+          customFields: [
+            { fieldId: 'f1', key: 'site', type: 'SELECT', fill: 'MANUAL', value: 's-1', label: 'Obra' },
+            { fieldId: FIELD_FILE, key: 'drawings', type: 'FILE', fill: 'MANUAL', value: [...ids] },
+          ],
+        });
+        await run(async () => {
+          await tickets.save(Ticket.fromSnapshot(snapshot));
+          for (const row of rows(snapshot.id)) await attachments.add(row);
+        });
+        return snapshot.id;
+      };
+
+      it('gives the count and the names of its files in the order of the value, with the e-mail replaced, and no id', async () => {
+        const id = await withFiles([FILE_2, FILE_1], (t) => [aFile(FILE_1, t, `${SNAPSHOT_EMAIL}.pdf`, FIELD_FILE), aFile(FILE_2, t, 'plano.png', FIELD_FILE)]);
+
+        const shared = await run(() => digests.sharedFieldsOf(id));
+
+        expect(shared).toEqual([
+          { label: 'Label site', text: 'Obra', writtenByPerson: false },
+          { label: 'Label drawings', text: '2 adjuntos', writtenByPerson: false, fileNames: ['plano.png', '[correo del cliente].pdf'] },
+        ]);
+        expect(JSON.stringify(shared)).not.toContain('00000000');
+      });
+
+      it('names only the files whose row is in that field of that ticket, none of an expired one, and still counts what the value holds', async () => {
+        const id = await withFiles([FILE_1, FILE_2, FILE_3, FILE_4], (t) => [
+          aFile(FILE_1, t, 'uno.pdf', FIELD_FILE),
+          aFile(FILE_2, t, 'otro-campo.pdf', OTHER_FIELD),
+          aFile(FILE_3, t, null, FIELD_FILE),
+          aFile(FILE_4, '00000000-0000-7000-8000-0000000000fe', 'ajeno.pdf', FIELD_FILE),
+        ]);
+
+        const [, files] = await run(() => digests.sharedFieldsOf(id));
+
+        expect(files).toMatchObject({ text: '4 adjuntos', fileNames: ['uno.pdf'] });
+        expect(JSON.stringify(files)).not.toMatch(/otro-campo|ajeno/);
+      });
+
+      it('gives no names when the field holds no file, and none of the other shared types carries them', async () => {
+        const id = await withFiles([], () => []);
+
+        expect(await run(() => digests.sharedFieldsOf(id))).toEqual([{ label: 'Label site', text: 'Obra', writtenByPerson: false }]);
+      });
+
+      it('flattens a name with line breaks, separators and bidi controls to one line', async () => {
+        const id = await withFiles([FILE_1], (t) => [aFile(FILE_1, t, 'a\r\nb\u2028c\u202Ed.pdf', FIELD_FILE)]);
+
+        const [, files] = await run(() => digests.sharedFieldsOf(id));
+
+        expect(files).toMatchObject({ fileNames: ['a b c d.pdf'] });
+      });
+
+      it('degrades to the count alone, with no names, when the lookup of the attachment rows fails', async () => {
+        const id = await withFiles([FILE_1], (t) => [aFile(FILE_1, t, 'plano.png', FIELD_FILE)]);
+        const failing = Object.assign(Object.create(attachments) as typeof attachments, { findByIds: () => Promise.reject(new Error('store down')) });
+        const degraded = new StoreTicketDigests({ tickets, messages, products: new InMemoryProductRepository(), companies: new InMemoryCompanyRepository(), agents, escalations, contacts, attachments: failing, customFields }, 'es');
+
+        expect(await run(() => degraded.sharedFieldsOf(id))).toEqual([
+          { label: 'Label site', text: 'Obra', writtenByPerson: false },
+          { label: 'Label drawings', text: '1 adjunto', writtenByPerson: false },
+        ]);
+      });
+    });
+
     it('never puts a value in the digest every other Slack surface reads (App Home, the inbound actions)', async () => {
       const digest = await run(() => digests.ticketOf(productTicket));
       expect(JSON.stringify(digest)).not.toMatch(/Obra|Llamar|CANARY|Label/);

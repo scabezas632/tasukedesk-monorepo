@@ -289,6 +289,42 @@ describe('SplitTicket to another product (ADR-0095 §10)', () => {
     });
   });
 
+  // ADR-0143 §9: a split to another product inherits the files of a FILE field as copies, as a move does.
+  it('gives the new ticket copies of the files of a FILE field that fit the destination field, in it with no message and COPYING; the original keeps its own', async () => {
+    const [PLANS, TO_PLANS, ONLY, DOC] = [1, 2, 3, 4].map((n) => `00000000-0000-7000-8000-00000000e1${String(n).padStart(2, '0')}`) as [string, string, string, string];
+    customFields.define(FROM_PRODUCT, [aCustomField({ id: PLANS, key: 'plans', type: 'FILE', maxFiles: 5 })]);
+    customFields.define(TO_PRODUCT, [aCustomField({ id: TO_PLANS, key: 'plans', type: 'FILE', maxFiles: 5, accepts: ['PDF'] })]);
+    for (const [id, type] of [[ONLY, 'pdf'], [DOC, 'docx']] as const) {
+      const row = expectOk(Attachment.received({ id, ticketId: originId, messageId: second.id, contactId: JANE, filename: `${type}.${type}`, type, size: 10, sha256: 'b'.repeat(64), scanStatus: ScanStatus.CLEAN, receivedAt: clock.now(), derived: false }, AttachmentLimits.DEFAULTS));
+      await attachments.add(Attachment.fromSnapshot({ ...row.toSnapshot(), messageId: null, customFieldId: PLANS }));
+    }
+    await putOrigin({ customFields: [{ fieldId: PLANS, key: 'plans', type: 'FILE', fill: 'MANUAL', value: [ONLY, DOC] }] });
+    const { ticketId } = expectOk(await run());
+    const copyIds = (await ticket(ticketId)).customFields.find((v) => v.key === 'plans')?.value as string[];
+    expect(copyIds).toHaveLength(1);
+    expect(copyIds).not.toContain(ONLY);
+    expect((await attachments.findById(copyIds[0] as string)).unwrap().toSnapshot()).toMatchObject({ ticketId, messageId: null, customFieldId: TO_PLANS, state: AttachmentState.COPYING });
+    expect(scheduler.tasks.flatMap((task) => (task.payload as { copies: unknown[] }).copies)).toContainEqual({ sourceAttachmentId: ONLY, attachmentId: copyIds[0], messageId: null });
+    expect((await ticket(originId)).customFields).toEqual([{ fieldId: PLANS, key: 'plans', type: 'FILE', fill: 'MANUAL', value: [ONLY, DOC] }]);
+    expect((await attachments.findById(ONLY)).unwrap().customFieldId).toBe(PLANS);
+  });
+
+  it('copies no file the value names whose row is in no field of the original (an internal note file), as a move does', async () => {
+    const [PLANS, TO_PLANS, IN_FIELD, OF_NOTE] = [1, 2, 3, 4].map((n) => `00000000-0000-7000-8000-00000000e2${String(n).padStart(2, '0')}`) as [string, string, string, string];
+    customFields.define(FROM_PRODUCT, [aCustomField({ id: PLANS, key: 'plans', type: 'FILE', maxFiles: 5 })]);
+    customFields.define(TO_PRODUCT, [aCustomField({ id: TO_PLANS, key: 'plans', type: 'FILE', maxFiles: 5 })]);
+    for (const [id, customFieldId] of [[IN_FIELD, PLANS], [OF_NOTE, undefined]] as const) {
+      const row = expectOk(Attachment.received({ id, ticketId: originId, messageId: second.id, contactId: JANE, filename: `${id.slice(-3)}.pdf`, type: 'pdf', size: 10, sha256: 'b'.repeat(64), scanStatus: ScanStatus.CLEAN, receivedAt: clock.now(), derived: false }, AttachmentLimits.DEFAULTS));
+      await attachments.add(Attachment.fromSnapshot({ ...row.toSnapshot(), messageId: null, ...(customFieldId === undefined ? {} : { customFieldId }) }));
+    }
+    await putOrigin({ customFields: [{ fieldId: PLANS, key: 'plans', type: 'FILE', fill: 'MANUAL', value: [OF_NOTE, IN_FIELD] }] });
+    const { ticketId } = expectOk(await run());
+    const copyIds = (await ticket(ticketId)).customFields.find((v) => v.key === 'plans')?.value as string[];
+    expect(copyIds).toHaveLength(1);
+    expect((await attachments.findById(copyIds[0] as string)).unwrap().toSnapshot()).toMatchObject({ filename: `${IN_FIELD.slice(-3)}.pdf`, customFieldId: TO_PLANS });
+    expect(scheduler.tasks.flatMap((task) => (task.payload as { copies: { sourceAttachmentId: string }[] }).copies.map((c) => c.sourceAttachmentId))).not.toContain(OF_NOTE);
+  });
+
   describe('who and where', () => {
     it('is the owner help desk\'s, at least AGENT: a SUPERVISOR outside it gets SPLIT_NOT_ALLOWED, though it may split within the product', async () => {
       const supervisor = agent(GRACE, 'SUPERVISOR', []);

@@ -1,11 +1,11 @@
-import type { AddCustomFieldRequest, ChangeCustomFieldRequest, CustomField, CustomFieldCatalog, CustomFieldCondition, CustomFieldOption } from '@tasuke/sdk';
+import type { AddCustomFieldRequest, ChangeCustomFieldRequest, CustomField, CustomFieldCatalog, CustomFieldCondition, CustomFieldOption, FileCategory } from '@tasuke/sdk';
 
 /**
  * ADR-0118 §2: what the «Formulario» page reads of a product's custom field catalog. The API keeps every rule (a key taken, the limit, the chains of conditions); these
  * helpers only say what the page shows and catch what is plainly malformed before a request leaves, with the limits the API uses.
  */
 
-export const FIELD_TYPES = ['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT', 'MULTI_SELECT'] as const;
+export const FIELD_TYPES = ['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT', 'MULTI_SELECT', 'FILE'] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 export const FIELD_RULES = ['HIDDEN', 'OPTIONAL', 'REQUIRED'] as const;
 export type FieldRule = (typeof FIELD_RULES)[number];
@@ -22,6 +22,13 @@ export type FieldTrust = (typeof FIELD_TRUSTS)[number];
 const CONTEXT_TYPES: readonly FieldType[] = ['TEXT', 'NUMBER', 'SELECT'];
 /** The types whose values are options: a list (one) and a multiple selection (several, Q8). */
 const OPTION_TYPES: readonly string[] = ['SELECT', 'MULTI_SELECT'];
+
+/** ADR-0143 §2: the categories a FILE field accepts, in the order the dialog lists them; none checked accepts any type the installation allows. */
+export const FILE_CATEGORIES = ['IMAGE', 'PDF', 'DOCUMENT', 'SPREADSHEET', 'PRESENTATION', 'VIDEO', 'OTHER'] as const satisfies readonly FileCategory[];
+/** ADR-0143 §2: a FILE field admits 1 to 10 files. */
+export const MAX_FIELD_FILES = 10;
+/** ADR-0143 §5: the files a ticket may hold in its fields (the default quota, 10 files): the page warns when the visible FILE fields add up to more. */
+export const FIELD_FILE_QUOTA = 10;
 
 /** ADR-0118 §2 limits, the API's. */
 export const MAX_FIELD_LABEL = 60;
@@ -47,6 +54,43 @@ export function fieldSentenceKeys(field: Pick<CustomField, 'type' | 'fill' | 'so
   const host = field.type === 'MULTI_SELECT' ? 'config.formFields.sources.HOST.multiSentence' : 'config.formFields.sources.HOST.sentence';
   const base = field.source === 'HOST' ? host : `config.formFields.types.${field.type}.sentence`;
   return field.fill === 'SUGGESTED' ? [base, 'config.formFields.fills.SUGGESTED.sentence'] : [base];
+}
+
+/** The words of the page for a key and its parameters (`t` of vue-i18n). */
+export type Say = (key: string, params?: Record<string, unknown>) => string;
+
+/** The categories of a FILE field in the order of the dialog, whatever order they come in. */
+const categoriesOf = (accepts: readonly string[] | undefined): FileCategory[] => FILE_CATEGORIES.filter((category) => accepts?.includes(category));
+
+/** «imágenes, PDF o hojas de cálculo»: the words joined as a person would say them, the last one after «o». */
+const joinWords = (words: readonly string[], or: string): string => (words.length <= 1 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} ${or} ${words[words.length - 1] ?? ''}`);
+
+/**
+ * ADR-0143 §12: what the customer attaches in a FILE field, in a sentence of its count and categories: «El cliente adjunta hasta 3 imágenes o PDF», «El cliente adjunta un
+ * archivo de cualquier tipo permitido». Never an internal value.
+ */
+export function fileSentence(field: Pick<CustomField, 'maxFiles' | 'accepts'>, say: Say): string {
+  const count = field.maxFiles ?? 1;
+  const categories = categoriesOf(field.accepts);
+  const form = count === 1 ? 'one' : 'many';
+  if (categories.length === 0) return say(`config.formFields.file.sentence.${form}Any`, { count });
+  const types = joinWords(categories.map((category) => say(`config.formFields.file.${count === 1 ? 'singular' : 'plural'}.${category}`)), say('config.formFields.file.or'));
+  return say(`config.formFields.file.sentence.${form}`, { count, types });
+}
+
+/** What the page says of a field in the sentences of its type, its fill and its options, in words: a FILE field says its count and categories. */
+export function fieldSentenceOf(field: Pick<CustomField, 'type' | 'fill' | 'source' | 'trust' | 'maxFiles' | 'accepts'>, say: Say): string[] {
+  if (field.type === 'FILE' && field.fill !== 'CONTEXT') return [fileSentence(field, say)];
+  return fieldSentenceKeys(field).map((key) => say(key));
+}
+
+/**
+ * ADR-0143 §2: the files the FILE fields of a form may take together against the quota of a ticket (10). The fields given are the ones a topic shows; an archived one
+ * counts for nothing. The page warns when it is exceeded, because the customer could not fill every field to its maximum.
+ */
+export function fieldFileQuota(fields: readonly Pick<CustomField, 'type' | 'archived' | 'maxFiles'>[]): { readonly total: number; readonly quota: number; readonly exceeded: boolean } {
+  const total = fields.filter((field) => field.type === 'FILE' && !field.archived).reduce((sum, field) => sum + (field.maxFiles ?? 1), 0);
+  return { total, quota: FIELD_FILE_QUOTA, exceeded: total > FIELD_FILE_QUOTA };
 }
 
 /** How many active fields the product has and its ceiling (20, the platform's): the page says it and offers no new field at the ceiling. */
@@ -88,6 +132,9 @@ export interface FieldDraft {
   trust: FieldTrust | null;
   help: string;
   options: { label: string; value: string }[];
+  /** ADR-0143 §2: only a FILE field has them (how many files, 1 to 10, and the categories; none is any type): the other types ignore them and never send them. */
+  maxFiles: number;
+  accepts: FileCategory[];
   defaultRule: FieldRule;
   visibleToCustomer: boolean;
   sharedWithIntegrations: boolean;
@@ -95,32 +142,34 @@ export interface FieldDraft {
   condition: CustomFieldCondition | null;
 }
 
-export type DraftProblem = 'EMPTY' | 'TOO_LONG' | 'KEY_FORMAT' | 'OPTIONS_EMPTY' | 'OPTION_VALUE_FORMAT' | 'OPTION_VALUE_DUPLICATE' | 'TOO_MANY_OPTIONS' | 'CONDITION_VALUES_EMPTY';
+export type DraftProblem = 'EMPTY' | 'TOO_LONG' | 'KEY_FORMAT' | 'OPTIONS_EMPTY' | 'OPTION_VALUE_FORMAT' | 'OPTION_VALUE_DUPLICATE' | 'TOO_MANY_OPTIONS' | 'CONDITION_VALUES_EMPTY' | 'INVALID_COUNT';
 /** The inputs of the dialog that a problem points at; an option's are `options.<index>.label` and `options.<index>.value`. */
 export type DraftProblems = Partial<Record<string, DraftProblem>>;
 
 const length = (text: string): number => [...text.normalize('NFC')].length;
 
 /** A draft for a new field: a line of text, optional by default, seen by the customer and kept from integrations (ADR-0118 §2 defaults). */
-export const emptyDraft = (): FieldDraft => ({ label: '', key: '', type: 'TEXT', fill: 'MANUAL', source: 'STATIC', trust: null, help: '', options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false, condition: null });
+export const emptyDraft = (): FieldDraft => ({ label: '', key: '', type: 'TEXT', fill: 'MANUAL', source: 'STATIC', trust: null, help: '', options: [], maxFiles: 1, accepts: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false, condition: null });
 
 /**
  * What the dialog edits of an existing field: its kind and its text, and the part a product decides when it is a product's field. A field of the organization
  * (ADR-0120 §3) has no rule, condition or visibility: the draft takes the defaults, which the organization's requests never send.
  */
-export type FieldDefinition = Pick<CustomField, 'label' | 'key' | 'type' | 'fill' | 'source' | 'trust' | 'help' | 'options'> &
+export type FieldDefinition = Pick<CustomField, 'label' | 'key' | 'type' | 'fill' | 'source' | 'trust' | 'help' | 'options' | 'maxFiles' | 'accepts'> &
   Partial<Pick<CustomField, 'defaultRule' | 'visibleToCustomer' | 'sharedWithIntegrations' | 'condition'>>;
 
 /** The draft of an existing field, to edit it. */
 export const fieldDraftOf = (field: FieldDefinition): FieldDraft => ({
   label: field.label,
   key: field.key,
-  type: FIELD_TYPES.find((type) => type === field.type) ?? 'TEXT',
+  type: field.type, // no fallback: a type the panel does not know fails the typecheck instead of becoming a text
   fill: FIELD_FILLS.find((fill) => fill === field.fill) ?? 'MANUAL',
   source: FIELD_SOURCES.find((source) => source === field.source) ?? 'STATIC',
   trust: FIELD_TRUSTS.find((trust) => trust === field.trust) ?? null,
   help: field.help ?? '',
   options: field.options.map((option) => ({ label: option.label, value: option.value })),
+  maxFiles: field.maxFiles ?? 1,
+  accepts: categoriesOf(field.accepts),
   defaultRule: FIELD_RULES.find((rule) => rule === field.defaultRule) ?? 'OPTIONAL',
   visibleToCustomer: field.visibleToCustomer ?? true,
   sharedWithIntegrations: field.sharedWithIntegrations ?? false,
@@ -149,6 +198,7 @@ export function draftProblems(draft: FieldDraft, isNew: boolean): DraftProblems 
       seen.add(value);
     });
   }
+  if (draft.type === 'FILE' && !(Number.isInteger(draft.maxFiles) && draft.maxFiles >= 1 && draft.maxFiles <= MAX_FIELD_FILES)) problems.maxFiles = 'INVALID_COUNT';
   if (draft.condition !== null && draft.condition.values.length === 0) problems.condition = 'CONDITION_VALUES_EMPTY';
   return problems;
 }
@@ -159,8 +209,8 @@ export const hasStaticOptions = (draft: Pick<FieldDraft, 'type' | 'source'>): bo
 /** The options a draft sends: only a list of fixed options has them, trimmed. */
 export const draftOptions = (draft: FieldDraft): CustomFieldOption[] => (hasStaticOptions(draft) ? draft.options.map((option) => ({ label: option.label.trim(), value: option.value.trim() })) : []);
 
-/** The fills a type takes: context only for a text, a number or a list (Q5). */
-export const fillChoices = (type: FieldType): FieldFill[] => FIELD_FILLS.filter((fill) => fill !== 'CONTEXT' || CONTEXT_TYPES.includes(type));
+/** The fills a type takes: context only for a text, a number or a list (Q5); a FILE is filled by the customer only (ADR-0143 §1). */
+export const fillChoices = (type: FieldType): FieldFill[] => (type === 'FILE' ? ['MANUAL'] : FIELD_FILLS.filter((fill) => fill !== 'CONTEXT' || CONTEXT_TYPES.includes(type)));
 /** Where a draft's options may come from: the site only for a list or a multiple selection the customer fills (§7, Q8); a context list has fixed options. */
 export const sourceChoices = (draft: Pick<FieldDraft, 'type' | 'fill'>): FieldSource[] => (OPTION_TYPES.includes(draft.type) && draft.fill !== 'CONTEXT' ? [...FIELD_SOURCES] : ['STATIC']);
 
@@ -177,6 +227,10 @@ export function withKind(draft: FieldDraft, change: Partial<Pick<FieldDraft, 'ty
   return { ...next, trust: null, visibleToCustomer: draft.fill === 'CONTEXT' ? true : next.visibleToCustomer };
 }
 
+/** ADR-0143 §2: a FILE field always sends its count and categories (a PUT without them resets them to 1 and none); any other type sends neither. */
+export const fileConfigOf = (draft: Pick<FieldDraft, 'type' | 'maxFiles' | 'accepts'>): { maxFiles?: number; accepts?: FileCategory[] } =>
+  draft.type === 'FILE' ? { maxFiles: draft.maxFiles, accepts: categoriesOf(draft.accepts) } : {};
+
 /** The editable part a draft sends; a CONTEXT field keeps the default rule, is never seen by the customer and takes no condition (§2, §8). */
 export function changeRequestOf(draft: FieldDraft): ChangeCustomFieldRequest {
   const help = draft.help.trim();
@@ -185,6 +239,7 @@ export function changeRequestOf(draft: FieldDraft): ChangeCustomFieldRequest {
     label: draft.label.trim(),
     help: help === '' ? null : help,
     options: draftOptions(draft),
+    ...fileConfigOf(draft),
     defaultRule: context ? 'OPTIONAL' : draft.defaultRule,
     visibleToCustomer: context ? false : draft.visibleToCustomer,
     sharedWithIntegrations: draft.sharedWithIntegrations,

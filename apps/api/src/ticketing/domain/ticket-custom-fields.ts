@@ -1,3 +1,4 @@
+import type { FileCategory } from '../../shared/kernel/file-category.js';
 import type { CustomerLanguage } from '../../shared/kernel/reply-settings.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
@@ -20,7 +21,7 @@ export type TicketCustomFieldData = TicketCustomFieldScalar | readonly string[];
 export type TicketCustomFieldLabel = string | readonly string[];
 
 /** The types of a field as ticketing reads them (ADR-0118 §2): the products context's, written again so the domain imports nothing of it. */
-export type CustomFieldDefinitionType = 'TEXT' | 'NUMBER' | 'DATE' | 'CHECKBOX' | 'SELECT' | 'MULTI_SELECT';
+export type CustomFieldDefinitionType = 'TEXT' | 'NUMBER' | 'DATE' | 'CHECKBOX' | 'SELECT' | 'MULTI_SELECT' | 'FILE';
 /** Who knew a value (§2). */
 export type CustomFieldValueFill = 'MANUAL' | 'SUGGESTED' | 'CONTEXT';
 /** Where a SELECT's options come from (§7): the catalog, or the host product (the customer's token). */
@@ -59,6 +60,9 @@ export interface CustomFieldDefinition {
   readonly help: string | null;
   readonly type: CustomFieldDefinitionType;
   readonly options: readonly { readonly value: string; readonly label: string }[];
+  /** ADR-0143 §2: only a `FILE` field: how many files it admits (1..10) and the categories it accepts (none: any type the installation allows). */
+  readonly maxFiles?: number;
+  readonly accepts?: FileCategory[];
 }
 
 /** One field of the product's catalog as the form of a ticket sees it, in catalog order. */
@@ -131,6 +135,11 @@ function indexOfFieldValue(values: readonly TicketCustomFieldValue[], entry: Cus
   const unified = new Set(entry.unifiedFieldIds);
   const key = entry.key.toLowerCase();
   return values.findIndex((v) => unified.has(v.fieldId) && v.key.toLowerCase() === key && (v.type === undefined || v.type === entry.type));
+}
+
+/** The value the ticket keeps for the field of `entry`, under its own id or one unified with it (see `indexOfFieldValue`); `undefined` when it has none. */
+export function currentFieldValue(values: readonly TicketCustomFieldValue[], entry: CustomFieldFormEntry): TicketCustomFieldValue | undefined {
+  return values[indexOfFieldValue(values, entry)];
 }
 
 /** A list value or label is copied, so the aggregate never shares an array. */
@@ -268,6 +277,9 @@ export interface CustomFieldCatalogField {
   readonly label?: string;
   /** ADR-0118 §12: whether the value may reach an integration; absent: no, so nothing is shared by default. */
   readonly sharedWithIntegrations?: boolean;
+  /** ADR-0143 §2: only a `FILE` field: how many files it admits and the categories it accepts, what a move or a split copies files by (§9). */
+  readonly maxFiles?: number;
+  readonly accepts?: FileCategory[];
 }
 
 const CHECKBOX_TEXT: Readonly<Record<CustomerLanguage, Readonly<Record<'true' | 'false', string>>>> = { es: { true: 'Sí', false: 'No' }, en: { true: 'Yes', false: 'No' } };
@@ -287,7 +299,7 @@ function customFieldTextOf(v: TicketCustomFieldValue, language: CustomerLanguage
  * nothing). Which values each template may show is the caller's: a customer notice only those the customer sees (golden rule 1), a note never a PAGE one.
  */
 export function customFieldTextsOf(values: readonly TicketCustomFieldValue[], include: (value: TicketCustomFieldValue) => boolean, language: CustomerLanguage): Record<string, string> {
-  return Object.fromEntries(values.filter(include).map((v) => [v.key, customFieldTextOf(v, language)]));
+  return Object.fromEntries(values.filter((v) => v.type !== 'FILE' && include(v)).map((v) => [v.key, customFieldTextOf(v, language)])); // ADR-0143 §11: a FILE has no text, only attachment ids
 }
 
 /**
@@ -295,7 +307,7 @@ export function customFieldTextsOf(values: readonly TicketCustomFieldValue[], in
  * decides and shows nothing, §8), by the catalog and by the value alike.
  */
 export function noteCustomFieldTextsOf(catalog: readonly CustomFieldCatalogField[], values: readonly TicketCustomFieldValue[], language: CustomerLanguage): Record<string, string> {
-  const page = new Set(catalog.filter((field) => field.fill === 'CONTEXT' && field.trust !== 'TOKEN').map((field) => field.fieldId));
+  const page = new Set(catalog.filter((field) => field.type === 'FILE' || (field.fill === 'CONTEXT' && field.trust !== 'TOKEN')).map((field) => field.fieldId));
   return customFieldTextsOf(values, (v) => !page.has(v.fieldId) && v.trust !== 'PAGE', language);
 }
 
@@ -304,7 +316,7 @@ export function noteCustomFieldTextsOf(catalog: readonly CustomFieldCatalogField
  * fields the customer sees NOW, never a CONTEXT one.
  */
 export function customerCustomFieldTextsOf(catalog: readonly CustomFieldCatalogField[], values: readonly TicketCustomFieldValue[], language: CustomerLanguage): Record<string, string> {
-  const seen = new Set(catalog.filter((field) => field.visibleToCustomer === true && field.fill !== 'CONTEXT').map((field) => field.fieldId));
+  const seen = new Set(catalog.filter((field) => field.type !== 'FILE' && field.visibleToCustomer === true && field.fill !== 'CONTEXT').map((field) => field.fieldId));
   return customFieldTextsOf(values, (v) => seen.has(v.fieldId) && v.fill !== 'CONTEXT', language);
 }
 
@@ -321,6 +333,7 @@ export function inheritedCustomFieldValues(input: { readonly values: readonly Ti
   return input.values.flatMap((v): TicketCustomFieldValue[] => {
     const type = v.type ?? input.from.find((f) => f.fieldId === v.fieldId)?.type;
     const target = input.to.find((f) => f.key === v.key && !f.archived);
+    if (type === 'FILE') return []; // ADR-0143 §9: the ids are the original ticket's files; the copies a move or a split makes are given to the new ticket's fields by its own step
     if (type === undefined || target === undefined || target.type !== type || target.fill !== v.fill) return [];
     if (v.fill === 'CONTEXT' && (v.trust === undefined || target.trust !== v.trust)) return [];
     const kept = { ...copyValue(v), fieldId: target.fieldId, key: target.key, type: target.type };
@@ -333,6 +346,32 @@ export function inheritedCustomFieldValues(input: { readonly values: readonly Ti
     const labels = items.map((item) => (typeof item === 'string' ? labelOf(item) : undefined));
     if (labels.some((label) => label === undefined)) return [];
     return [{ ...kept, label: Array.isArray(v.value) ? (labels as string[]) : (labels[0] as string) }];
+  });
+}
+
+/** One FILE value of a move or a split: the destination field that takes the files (by its limits) and the ids of the original ticket's files, in order. */
+export interface InheritedFileField {
+  readonly fieldId: string;
+  readonly key: string;
+  readonly fill: CustomFieldValueFill;
+  readonly maxFiles: number;
+  readonly accepts: FileCategory[];
+  readonly attachmentIds: readonly string[];
+  /** The field of the original ticket the files are listed in: a file counts only when its row is in this field. */
+  readonly originFieldId: string;
+}
+
+/**
+ * ADR-0143 §9: the FILE values of a move or a split whose key is an ACTIVE `FILE` field of the destination's catalog with the same fill (`inheritedCustomFieldValues`
+ * leaves them out: their ids are the original ticket's files). The files themselves are copied by the move, which keeps the ones that fit the field (`maxFiles` in
+ * order, `accepts`) and gives the new ticket's value the ids of the copies.
+ */
+export function inheritedFileFields(input: { readonly values: readonly TicketCustomFieldValue[]; readonly from: readonly CustomFieldCatalogField[]; readonly to: readonly CustomFieldCatalogField[] }): InheritedFileField[] {
+  return input.values.flatMap((v): InheritedFileField[] => {
+    const type = v.type ?? input.from.find((f) => f.fieldId === v.fieldId)?.type;
+    const target = input.to.find((f) => f.key === v.key && !f.archived);
+    if (type !== 'FILE' || target === undefined || target.type !== 'FILE' || target.fill !== v.fill || !Array.isArray(v.value)) return [];
+    return [{ fieldId: target.fieldId, key: target.key, fill: target.fill, maxFiles: target.maxFiles ?? 1, accepts: [...(target.accepts ?? [])], attachmentIds: [...(v.value as readonly string[])], originFieldId: v.fieldId }];
   });
 }
 
@@ -372,8 +411,9 @@ export interface CustomerEditableCustomField extends CustomFieldDefinition {
 export function customerEditableCustomFields(form: CustomFieldForm): CustomerEditableCustomField[] {
   return form.fields.flatMap((entry) => {
     if (!isAvailable(entry, CustomFieldEditor.CUSTOMER) || entry.definition === undefined) return [];
-    const { label, help, type, options } = entry.definition;
-    return [{ fieldId: entry.fieldId, key: entry.key, label, help, type, options: options.map((o) => ({ value: o.value, label: o.label })), required: entry.rule === 'REQUIRED' }];
+    const { label, help, type, options, maxFiles, accepts } = entry.definition;
+    const files = { ...(maxFiles === undefined ? {} : { maxFiles }), ...(accepts === undefined ? {} : { accepts: [...accepts] }) };
+    return [{ fieldId: entry.fieldId, key: entry.key, label, help, type, options: options.map((o) => ({ value: o.value, label: o.label })), ...files, required: entry.rule === 'REQUIRED' }];
   });
 }
 

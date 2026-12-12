@@ -8,7 +8,8 @@ import type { CustomFieldCatalogField, CustomFieldDefinitionType } from './ticke
  * - `is` for a SELECT (an option value) and a CHECKBOX (`true` or `false`);
  * - `includes` for a MULTI_SELECT: the tickets whose value has ANY of the options asked (the clause repeated, one option each);
  * - `gte` and `lte` for a NUMBER and a DATE (`YYYY-MM-DD`): from, to, or both;
- * - never a TEXT: it is text a person wrote, and the inbox does not search it.
+ * - never a TEXT: it is text a person wrote, and the inbox does not search it;
+ * - never a FILE: its value is attachment ids (ADR-0143 §11).
  *
  * An archived field and a CONTEXT field are filtered like the others: their values stay on the tickets. Every clause of the query applies (AND).
  */
@@ -24,6 +25,7 @@ export const CUSTOM_FIELD_FILTER_OPERATORS: Readonly<Record<CustomFieldDefinitio
   NUMBER: ['gte', 'lte'],
   DATE: ['gte', 'lte'],
   TEXT: [],
+  FILE: [],
 };
 
 /** One clause as the caller wrote it: the field's id (canonical), the operator and the value, both still text. */
@@ -115,6 +117,8 @@ function filterOf(field: CustomFieldCatalogField, clause: CustomFieldFilterClaus
     }
     case 'TEXT':
       return undefined; // Q9: text a person wrote is never a filter of the inbox
+    case 'FILE':
+      return undefined; // ADR-0143 §11: attachment ids are never a filter of the inbox
     default: {
       const unknown: never = field.type;
       throw new Error(`Unknown custom field type: ${String(unknown)}`);

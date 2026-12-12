@@ -217,6 +217,27 @@ describe('organization custom field use cases (ADR-0120 §1, §6, §7)', () => {
       expect(catalogs.outbox).toEqual([]);
     });
 
+    // ADR-0143 §1-§2: the file configuration is shared: a change in the organization reaches every product that adopted the field, without writing the products.
+    it('shares the maxFiles and accepts of a FILE field with every product that adopted it', async () => {
+      const fieldId = expectOk(await add.execute({ actor: tenantAdmin, field: { key: 'plans', label: 'Planos', type: 'FILE', maxFiles: 2, accepts: ['PDF'] } })).fieldId;
+      const catalog = expectOk(CustomFieldCatalog.open(PRODUCT));
+      const definition = (await definitions()).find((d) => d.id === fieldId);
+      if (definition === undefined) throw new Error('missing definition');
+      expectOk(catalog.adoptOrganizationField(definition, {}, ctx));
+      expectOk(await catalogs.save(catalog));
+      expect(await productField(PRODUCT, fieldId)).toMatchObject({ type: 'FILE', maxFiles: 2, accepts: ['PDF'] });
+      catalogs.outbox.length = 0;
+      expectOk(await change.execute({ actor: tenantAdmin, fieldId, field: { label: 'Planos', maxFiles: 6, accepts: ['PDF', 'IMAGE'] } }));
+      expect(await productField(PRODUCT, fieldId)).toMatchObject({ maxFiles: 6, accepts: ['IMAGE', 'PDF'] });
+      expect(catalogs.outbox).toEqual([]);
+      expect(organizations.outbox.map((e) => [e.type, e.payload])).toEqual([
+        ['products.organization-custom-field-added', { fieldId, key: 'plans' }],
+        ['products.organization-custom-field-changed', { fieldId, key: 'plans' }],
+      ]);
+      const read1 = expectOk(await read.execute({ actor: tenantAdmin }));
+      expect(read1.fields.find((f) => f.id === fieldId)).toMatchObject({ maxFiles: 6, accepts: ['IMAGE', 'PDF'] });
+    });
+
     it('refuses removing an option a product condition compares, naming the products, and allows removing one nobody compares', async () => {
       const fieldId = await addPlan();
       await adoptIn(PRODUCT, fieldId, true);

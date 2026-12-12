@@ -77,6 +77,17 @@ describe('CopyMovedAttachments (ADR-0095 §4)', () => {
     expect(await bytesOf(first.source.id)).toBe(BYTES.toString());
   });
 
+  it('copies a file of a FILE field, which is in no message and in a field (ADR-0143 §9), keeping its field and no message', async () => {
+    const FIELD = '00000000-0000-7000-8000-0000000000fa';
+    const { source } = await fileAndCopy();
+    const copy = expectOk(Attachment.copyOf(source, { id: id(), ticketId: MOVED, messageId: null, customFieldId: FIELD, copiedAt: NOW }));
+    await attachments.add(copy);
+    const payload: CopyMovedAttachmentsPayload = { fromTicketId: ORIGIN, toTicketId: MOVED, copies: [{ sourceAttachmentId: source.id, attachmentId: copy.id, messageId: null }] };
+    expect(await copyFiles.execute(TEST_TENANT_ID, payload)).toEqual(TaskOutcome.completed());
+    expect(await bytesOf(copy.id)).toBe(BYTES.toString());
+    expect(await stateOf(copy.id)).toMatchObject({ state: AttachmentState.LINKED, messageId: null, customFieldId: FIELD, ticketId: MOVED });
+  });
+
   it('is idempotent per file: a run again copies only what is still COPYING', async () => {
     const first = await fileAndCopy();
     const second = await fileAndCopy();

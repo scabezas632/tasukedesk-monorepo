@@ -22,6 +22,7 @@ function snapshotOf(doc: AttachmentDoc): AttachmentSnapshot {
     ...(doc.uploaderType === AttachmentUploaderType.CONTACT ? { uploaderType: AttachmentUploaderType.CONTACT } : {}),
     ...(doc.productId === undefined || doc.productId === null ? {} : { productId: fromBinary(doc.productId) }),
     ...(doc.groupId === undefined || doc.groupId === null ? {} : { groupId: fromBinary(doc.groupId) }),
+    ...(doc.customFieldId === undefined || doc.customFieldId === null ? {} : { customFieldId: fromBinary(doc.customFieldId) }),
     ...(doc.derived === true ? { derived: true } : {}),
     ...(typeof doc.externalId === 'string' ? { externalId: doc.externalId } : {}),
   };
@@ -42,6 +43,9 @@ function expirableFilter(query: ExpirableAttachments): Record<string, unknown> |
   const ticketIds = idsOf(query.ticketIds);
   return ticketIds.length === 0 ? null : { state: AttachmentState.LINKED, ticketId: { $in: ticketIds.map(toBinary) } };
 }
+
+/** The states of a file linked to a ticket: its bytes are there, being deleted by the expiry, or gone (ADR-0072). */
+const STORED_STATES = [AttachmentState.LINKED, AttachmentState.EXPIRING, AttachmentState.EXPIRED];
 
 const idsOf = (values: readonly string[]): string[] => [...new Set(values.flatMap((value) => canonicalUuid(value) ?? []))];
 
@@ -65,6 +69,7 @@ export class MongoAttachmentRepository implements AttachmentRepository {
         type: s.type,
         size: s.size,
         scanStatus: s.scanStatus,
+        ...(s.customFieldId === undefined ? {} : { customFieldId: toBinary(s.customFieldId) }),
         ...(s.derived === true ? { derived: true } : {}),
         ...(s.externalId === undefined ? {} : { externalId: s.externalId }),
         // ADR-0095 §4: only the copy of an expired file is added expired, without its name nor its SHA-256 (ADR-0072 §8).
@@ -94,13 +99,43 @@ export class MongoAttachmentRepository implements AttachmentRepository {
 
   async link(attachment: Attachment): Promise<boolean> {
     const s = attachment.toSnapshot();
-    if (s.messageId === null || s.ticketId === null) throw new Error('Only a linked attachment is saved as linked');
+    // ADR-0143 §7: a file a customer gives a FILE field after sending has no message, only its field.
+    if (s.ticketId === null || (s.messageId === null && s.customFieldId === undefined)) throw new Error('Only a linked attachment is saved as linked');
     // The ticket is set too: a contact's upload gets it only now (ADR-0111 §1); an agent's keeps the one it had.
     const { matchedCount } = await this.attachments.updateOne(
       { _id: toBinary(s.id), state: AttachmentState.PENDING },
-      { $set: { state: AttachmentState.LINKED, messageId: toBinary(s.messageId), ticketId: toBinary(s.ticketId) } },
+      { $set: { state: AttachmentState.LINKED, messageId: s.messageId === null ? null : toBinary(s.messageId), ticketId: toBinary(s.ticketId), ...(s.customFieldId === undefined ? {} : { customFieldId: toBinary(s.customFieldId) }) } },
     );
     return matchedCount === 1;
+  }
+
+  async putInField(attachmentId: string, customFieldId: string): Promise<boolean> {
+    const [id, field] = [canonicalUuid(attachmentId), canonicalUuid(customFieldId)];
+    if (id === undefined || field === undefined) return false;
+    // `$exists: false` is the "in no field" of a row of before ADR-0143; a left field is unset, never null.
+    const { matchedCount } = await this.attachments.updateOne({ _id: toBinary(id), state: AttachmentState.LINKED, customFieldId: { $exists: false } }, { $set: { customFieldId: toBinary(field) } });
+    return matchedCount === 1;
+  }
+
+  async takeOutOfField(attachmentId: string, customFieldId: string): Promise<boolean> {
+    const [id, field] = [canonicalUuid(attachmentId), canonicalUuid(customFieldId)];
+    if (id === undefined || field === undefined) return false;
+    const { matchedCount } = await this.attachments.updateOne({ _id: toBinary(id), customFieldId: toBinary(field) }, { $unset: { customFieldId: '' } });
+    return matchedCount === 1;
+  }
+
+  /** Served by the `{ tenantId, state, ticketId }` index of the expiry (a file in a field has bytes, or what is left of them), then filtered by the field: a ticket has few files. */
+  async findInFields(ticketId: string): Promise<readonly Attachment[]> {
+    const id = canonicalUuid(ticketId);
+    if (id === undefined) return [];
+    return (await this.attachments.find({ state: { $in: STORED_STATES }, ticketId: toBinary(id), customFieldId: { $exists: true } }, { sort: { uploadedAt: 1, _id: 1 } })).map(toAggregate);
+  }
+
+  /** Served by the same index (the states a file with bytes, or what is left of them, can have). */
+  async findWithoutMessage(ticketId: string): Promise<readonly Attachment[]> {
+    const id = canonicalUuid(ticketId);
+    if (id === undefined) return [];
+    return (await this.attachments.find({ state: { $in: STORED_STATES }, ticketId: toBinary(id), messageId: null }, { sort: { uploadedAt: 1, _id: 1 } })).map(toAggregate);
   }
 
   async unlink(attachmentId: string, messageId: string): Promise<boolean> {

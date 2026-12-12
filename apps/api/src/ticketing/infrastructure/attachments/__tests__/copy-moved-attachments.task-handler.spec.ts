@@ -30,6 +30,13 @@ describe('CopyMovedAttachmentsTaskHandler (ADR-0095 §4)', () => {
     expect(execute).toHaveBeenCalledWith(TEST_TENANT_ID, valid, { lastAttempt: false });
   });
 
+  it('takes the copy of a file of a FILE field, which is in no message (messageId null, ADR-0143 §9)', async () => {
+    const { service, execute } = copies();
+    const field = { ...valid, copies: [{ sourceAttachmentId: SOURCE, attachmentId: COPY, messageId: null }] };
+    expect(await new CopyMovedAttachmentsTaskHandler(service).handle(runOf(field))).toEqual(TaskOutcome.completed());
+    expect(execute).toHaveBeenCalledWith(TEST_TENANT_ID, field, { lastAttempt: false });
+  });
+
   it('tells the copy which run is the last one its retry policy allows, so that no copy stays COPYING once the scheduler gives up', async () => {
     const { service, execute } = copies();
     const handler = new CopyMovedAttachmentsTaskHandler(service);

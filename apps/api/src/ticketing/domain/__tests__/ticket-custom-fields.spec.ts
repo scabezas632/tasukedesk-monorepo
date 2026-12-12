@@ -9,7 +9,7 @@ import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { Ticket } from '../ticket.js';
 import type { OpenTicketInput, TicketSnapshot } from '../ticket.js';
-import { applyCustomFieldChanges, CustomFieldEditor, customFieldChangesBetween, customFieldTextsOf, customFieldValuesAfter, customerVisibleCustomFields, inheritedCustomFieldValues } from '../ticket-custom-fields.js';
+import { applyCustomFieldChanges, CustomFieldEditor, customFieldChangesBetween, customerCustomFieldTextsOf, customFieldTextsOf, noteCustomFieldTextsOf, customFieldValuesAfter, customerVisibleCustomFields, inheritedCustomFieldValues, inheritedFileFields } from '../ticket-custom-fields.js';
 import type { CustomFieldCatalogField, CustomFieldForm, CustomFieldFormEntry, TicketCustomFieldValue } from '../ticket-custom-fields.js';
 import { TicketNumber } from '../ticket-number.js';
 import { CustomFieldInvalidError, CustomFieldNotAvailableError, TicketNotModifiableError } from '../ticketing.errors.js';
@@ -366,6 +366,41 @@ describe('inheritedCustomFieldValues: what the new ticket of a move or a split t
     expect(inheritedCustomFieldValues({ values: [value(PROJECT, 'project', SECRET_TEXT)], from: [], to })).toEqual([]);
   });
 
+  it('leaves the files of a FILE value on the original: their ids are the original ticket\'s, never the new one\'s (ADR-0143 §9 copies them in a later delivery)', () => {
+    const files = value(PLAN, 'plans', ['00000000-0000-7000-8000-0000000000a1'], { type: 'FILE' });
+    expect(inheritedCustomFieldValues({ values: [files], from: [field(PLAN, 'plans', 'FILE')], to: [field(TO_PLAN, 'plans', 'FILE', { maxFiles: 3 })] })).toEqual([]);
+    expect(inheritedCustomFieldValues({ values: [{ fieldId: PLAN, key: 'plans', fill: 'MANUAL', value: ['00000000-0000-7000-8000-0000000000a1'] }], from: [field(PLAN, 'plans', 'FILE')], to: [field(TO_PLAN, 'plans', 'FILE')] })).toEqual([]); // typed by the origin's catalog
+  });
+
+  // ADR-0143 §9: the files of a FILE value are given to the destination's field as COPIES by a later step; this says which fields they go to and by which limits.
+  describe('inheritedFileFields: the FILE values whose field exists in the destination', () => {
+    const [A, B, C] = ['00000000-0000-7000-8000-0000000000a1', '00000000-0000-7000-8000-0000000000a2', '00000000-0000-7000-8000-0000000000a3'];
+    it('names the destination field (id, key, maxFiles, accepts) with the ids of the original, in order, for a field with the same key, type and fill', () => {
+      const files = value(PLAN, 'plans', [A, B], { type: 'FILE' });
+      expect(inheritedFileFields({ values: [files], from: [field(PLAN, 'plans', 'FILE')], to: [field(TO_PLAN, 'plans', 'FILE', { maxFiles: 3, accepts: ['PDF'] })] })).toEqual([
+        { fieldId: TO_PLAN, key: 'plans', fill: 'MANUAL', maxFiles: 3, accepts: ['PDF'], attachmentIds: [A, B], originFieldId: PLAN },
+      ]);
+    });
+
+    it('defaults to one file and any type, reads the type of an unstamped value from the origin catalog, and keeps the original\'s order of fields', () => {
+      const unstamped = { fieldId: PLAN, key: 'plans', fill: 'MANUAL' as const, value: [A] };
+      expect(inheritedFileFields({ values: [unstamped], from: [field(PLAN, 'plans', 'FILE')], to: [field(TO_PLAN, 'plans', 'FILE')] })).toEqual([{ fieldId: TO_PLAN, key: 'plans', fill: 'MANUAL', maxFiles: 1, accepts: [], attachmentIds: [A], originFieldId: PLAN }]);
+    });
+
+    it.each<[string, CustomFieldCatalogField[]]>([
+      ['no field with that key', [field(TO_SITE, 'other', 'FILE')]],
+      ['an archived field', [field(TO_PLAN, 'plans', 'FILE', { archived: true })]],
+      ['a field of another type', [field(TO_PLAN, 'plans', 'TEXT')]],
+      ['a field of another fill', [field(TO_PLAN, 'plans', 'FILE', { fill: 'SUGGESTED' })]],
+    ])('leaves the files behind for %s in the destination', (_, to) => {
+      expect(inheritedFileFields({ values: [value(PLAN, 'plans', [A, B, C], { type: 'FILE' })], from: [], to })).toEqual([]);
+    });
+
+    it('is only for FILE values, and inheritedCustomFieldValues still never carries the ids', () => {
+      expect(inheritedFileFields({ values: [value(PROJECT, 'project', 'Obra')], from: [], to: [field(TO_PROJECT, 'project', 'TEXT')] })).toEqual([]);
+    });
+  });
+
   it('keeps a CONTEXT value only for a destination field of the same trust', () => {
     const values = [value(SITE, 'site', 'https://app.example.com/obras/12', { fill: 'CONTEXT', trust: 'PAGE' }), value(PLAN, 'plan', 3, { type: 'NUMBER', fill: 'CONTEXT', trust: 'TOKEN' })];
     const to = [field(TO_SITE, 'site', 'TEXT', { fill: 'CONTEXT', trust: 'TOKEN' }), field(TO_PLAN, 'plan', 'NUMBER', { fill: 'CONTEXT', trust: 'TOKEN' })];
@@ -442,5 +477,28 @@ describe('customFieldTextsOf (ADR-0118 §13: what a rule\'s template shows of a 
     expect(customFieldTextsOf(values, (value) => value.key !== 'version', 'es')).toEqual({ project: 'Obra Las Condes', host: 'h-9', urgent: 'No', seats: '12.5', modules: 'Planos, Costos' });
     expect(customFieldTextsOf(values, (value) => value.key === 'urgent', 'en')).toEqual({ urgent: 'No' });
     expect(customFieldTextsOf([{ ...values[2], value: true } as never], () => true, 'en')).toEqual({ urgent: 'Yes' });
+  });
+});
+
+describe('a FILE value never reaches a template (ADR-0143 §11: the attachment ids are not text to show)', () => {
+  const values = [
+    { fieldId: 'f1', key: 'project', type: 'TEXT' as const, fill: 'MANUAL' as const, value: 'Obra' },
+    { fieldId: 'f2', key: 'photo', type: 'FILE' as const, fill: 'MANUAL' as const, value: ['00000000-0000-7000-8000-00000000aa01', '00000000-0000-7000-8000-00000000aa02'] },
+  ];
+  const catalog = [
+    { fieldId: 'f1', key: 'project', type: 'TEXT' as const, fill: 'MANUAL' as const, archived: false, visibleToCustomer: true },
+    { fieldId: 'f2', key: 'photo', type: 'FILE' as const, fill: 'MANUAL' as const, archived: false, visibleToCustomer: true },
+  ];
+
+  it('skips the field in the texts of a template, a note and a notice to the customer', () => {
+    expect(customFieldTextsOf(values, () => true, 'es')).toEqual({ project: 'Obra' });
+    expect(noteCustomFieldTextsOf(catalog, values, 'es')).toEqual({ project: 'Obra' });
+    expect(customerCustomFieldTextsOf(catalog, values, 'es')).toEqual({ project: 'Obra' });
+  });
+
+  it('skips a value whose type was not stamped when the catalog says the field is a FILE', () => {
+    const unstamped = values.map((value) => ({ fieldId: value.fieldId, key: value.key, fill: value.fill, value: value.value }));
+    expect(noteCustomFieldTextsOf(catalog, unstamped, 'es')).toEqual({ project: 'Obra' });
+    expect(customerCustomFieldTextsOf(catalog, unstamped, 'es')).toEqual({ project: 'Obra' });
   });
 });

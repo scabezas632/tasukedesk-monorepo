@@ -788,6 +788,7 @@
       },
       "derived": "Made from the e-mail · agents only",
       "expired": "Expired attachment",
+      "inField": "Field: {field}",
       "expiredOn": "Deleted on {date} under the retention policy",
       "copying": "Copying…",
       "play": "Play video",
@@ -1149,7 +1150,9 @@
         "change": "{field}: {from} → {to}",
         "empty": "empty",
         "yes": "Yes",
-        "no": "No"
+        "no": "No",
+        "fileAdded": "{actor} added {files} to {field}",
+        "fileRemoved": "{actor} removed {files} from {field}"
       }
     },
     "imported": {
@@ -1430,7 +1433,32 @@
       "hostLineValue": "Option value {number}",
       "hostRemove": "Remove option {number}",
       "hostRemoveShort": "Remove",
-      "hostAdd": "Add option"
+      "hostAdd": "Add option",
+      "filesOne": "1 file",
+      "filesMany": "{count} files",
+      "file": {
+        "list": "Files of {field}",
+        "limit": "Up to {files}.",
+        "unnamed": "Unnamed file",
+        "remove": "Remove",
+        "removeNamed": "Remove {name}",
+        "pick": "Choose from the conversation",
+        "pickTitle": "Choose files for {field}",
+        "pickHint": "Files the customer sent in public messages of this ticket. You can choose up to {files}.",
+        "pickNone": "The customer sent no files that can be chosen for this field.",
+        "pickConfirm": "Choose",
+        "reasons": {
+          "TYPE": "A file is not valid for this field or is repeated.",
+          "EMPTY": "Choose at least one file, or remove the ones there.",
+          "TOO_LONG": "That is more files than the field admits."
+        },
+        "refusals": {
+          "ATTACHMENT_NOT_FOUND": "A file no longer exists.",
+          "ATTACHMENT_NOT_AVAILABLE": "A file cannot be put in this field: it is not a file the customer sent in a public message, it is already in another field, it expired or it is blocked.",
+          "TOO_MANY_ATTACHMENTS": "The fields of this ticket already hold the maximum number of files.",
+          "ATTACHMENT_TOO_LARGE": "The files in the fields of this ticket would exceed the maximum size."
+        }
+      }
     }
   },
   "common": {
@@ -3790,6 +3818,10 @@
         "MULTI_SELECT": {
           "name": "Multiple choice",
           "sentence": "The customer ticks one or more of the fixed options set here."
+        },
+        "FILE": {
+          "name": "File",
+          "sentence": "The customer attaches one or more files; how many and of which kinds is set here."
         }
       },
       "rules": {
@@ -3806,6 +3838,54 @@
           "sentence": "It appears; the customer cannot send without filling it."
         }
       },
+      "file": {
+        "count": "How many files",
+        "countHint": "Between 1 and 10 files in this field.",
+        "accepts": "Which kinds it accepts",
+        "acceptsHint": "If you tick none, it accepts any allowed kind.",
+        "or": "or",
+        "categories": {
+          "IMAGE": "Images",
+          "PDF": "PDF",
+          "DOCUMENT": "Documents",
+          "SPREADSHEET": "Spreadsheets",
+          "PRESENTATION": "Presentations",
+          "VIDEO": "Videos",
+          "OTHER": "Others"
+        },
+        "singular": {
+          "IMAGE": "image",
+          "PDF": "PDF",
+          "DOCUMENT": "document",
+          "SPREADSHEET": "spreadsheet",
+          "PRESENTATION": "presentation",
+          "VIDEO": "video",
+          "OTHER": "other kind of file"
+        },
+        "plural": {
+          "IMAGE": "images",
+          "PDF": "PDF",
+          "DOCUMENT": "documents",
+          "SPREADSHEET": "spreadsheets",
+          "PRESENTATION": "presentations",
+          "VIDEO": "videos",
+          "OTHER": "files of another kind"
+        },
+        "sentence": {
+          "one": "The customer attaches one file: {types}.",
+          "oneAny": "The customer attaches one file of any allowed kind.",
+          "many": "The customer attaches up to {count} {types}.",
+          "manyAny": "The customer attaches up to {count} files of any allowed kind."
+        },
+        "quotaWarning": "The file fields of this topic add up to more than {quota} files: the customer will not be able to fill them all to the maximum.",
+        "preview": {
+          "pick": "Upload files",
+          "pickOne": "Upload file",
+          "upToOne": "Up to 1 file",
+          "upToMany": "Up to {count} files",
+          "sample": "Sample view: no file is uploaded."
+        }
+      },
       "problems": {
         "EMPTY": "Fill this in.",
         "TOO_LONG": "It is too long.",
@@ -3815,7 +3895,8 @@
         "OPTION_VALUE_FORMAT": "Use letters without accents, digits, hyphen or underscore (up to 60).",
         "OPTION_VALUE_DUPLICATE": "Another option already has this value.",
         "INVALID": "Check this.",
-        "CONDITION_VALUES_EMPTY": "Choose at least one value."
+        "CONDITION_VALUES_EMPTY": "Choose at least one value.",
+        "INVALID_COUNT": "Enter a number of files between 1 and 10."
       },
       "ruleOf": "Rule of «{field}» in «{topic}»",
       "ruleSource": {

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeAgentDirectory, FakeReplySettingsDirectory, FakeStatusDirectory, FakeTeamDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { aCustomField, FakeAgentDirectory, FakeCustomFieldFormDirectory, FakeReplySettingsDirectory, FakeStatusDirectory, FakeTeamDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
 import { InMemoryAttachmentStore } from '../../../../test/in-memory/in-memory-attachment.store.js';
 import { InMemoryGroupMembershipDirectory } from '../../../../test/in-memory/in-memory-group-membership.directory.js';
@@ -15,8 +15,10 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
-import { AttachmentLimits, ScanStatus } from '../../domain/attachment.js';
+import { Attachment, AttachmentLimits, AttachmentState, ScanStatus } from '../../domain/attachment.js';
+import type { StoredAttachmentSnapshot } from '../../domain/attachment.js';
 import { DEFAULT_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
+import { Message } from '../../domain/message.js';
 import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import { AttachmentExpiredError, AttachmentNotAvailableError, AttachmentNotFoundError, TicketNotFoundError } from '../../domain/ticketing.errors.js';
@@ -295,6 +297,158 @@ describe('OpenAttachment: a file goes to whoever may read its message (ADR-0049 
       );
       expectOk(await tickets.save(other));
       expectErr(await open(ada, file, other.id), AttachmentNotFoundError);
+    });
+  });
+
+  // ADR-0143 §7, ADR-0049 §4: the files of a FILE custom field. A file that is in no message is the agents' (a file the customer gave a field after opening, or that
+  // was taken out of it); the customer downloads the files that are in a field they see now, besides those of their PUBLIC messages.
+  describe('the files of FILE custom fields (ADR-0143 §7)', () => {
+    const VISIBLE = '00000000-0000-7000-8000-0000000000f1';
+    const INTERNAL = '00000000-0000-7000-8000-0000000000f2';
+    const HIDDEN = '00000000-0000-7000-8000-0000000000f3';
+    const ARCHIVED = '00000000-0000-7000-8000-0000000000f4';
+    let forms: FakeCustomFieldFormDirectory;
+
+    const openWith = (actor: ActorRef, attachmentId: string, onTicket = ticketId) => new OpenAttachment({ tickets, messages, attachments, store, access, forms }).execute({ actor, ticketId: onTicket, attachmentId });
+
+    /** A linked file of the ticket with its bytes; `messageId` null: in no message. `field`: the field it is in. */
+    const stored = async (options: { messageId?: string | null; field?: string; ofTicket?: string; derived?: boolean; scanStatus?: ScanStatus } = {}): Promise<string> => {
+      const base = expectOk(
+        Attachment.upload({ id: ids.next(), ticketId, agentId: JANE, filename: 'boleta.pdf', type: 'pdf', size: FILES.pdf.length, sha256: 'a'.repeat(64), scanStatus: options.scanStatus ?? ScanStatus.CLEAN, uploadedAt: clock.now() }, AttachmentLimits.DEFAULTS),
+      ).toSnapshot() as StoredAttachmentSnapshot;
+      const file = Attachment.fromSnapshot({
+        ...base,
+        state: AttachmentState.LINKED,
+        ticketId: options.ofTicket ?? ticketId,
+        messageId: options.messageId === undefined ? null : options.messageId,
+        ...(options.field === undefined ? {} : { customFieldId: options.field }),
+        ...(options.derived === true ? { derived: true } : {}),
+      });
+      await attachments.add(file);
+      await store.put({ tenantId: TEST_TENANT_ID, attachmentId: file.id }, [FILES.pdf]);
+      return file.id;
+    };
+    /** The ticket keeps the ids in its FILE fields, as the opening leaves them. */
+    const fieldHolds = async (...fields: { fieldId: string; key: string; files: readonly string[] }[]): Promise<void> => {
+      const ticket = (await tickets.findById(ticketId)).unwrap();
+      const customFields = fields.map((field) => ({ fieldId: field.fieldId, key: field.key, type: 'FILE' as const, fill: 'MANUAL' as const, value: field.files }));
+      expectOk(await tickets.save(Ticket.fromSnapshot({ ...ticket.toSnapshot(), customFields })));
+    };
+    const aMessage = async (visibility: 'PUBLIC' | 'INTERNAL', attachmentIds: readonly string[] = []): Promise<string> => {
+      const id = ids.next();
+      expectOk(await messages.save(expectOk(Message.openingMessage({ id, ticketId, contactId: JANE, body: 'with files', attachmentIds }, contexts.create({ actor: jane })))));
+      if (visibility === 'INTERNAL') {
+        const internal = (await messages.findById(id)).unwrap().toSnapshot();
+        expectOk(await messages.save(Message.fromSnapshot({ ...internal, visibility: 'INTERNAL' } as never)));
+      }
+      return id;
+    };
+
+    beforeEach(() => {
+      forms = new FakeCustomFieldFormDirectory();
+      forms.define(PRODUCT, [
+        aCustomField({ id: VISIBLE, key: 'invoice', type: 'FILE', maxFiles: 3 }),
+        aCustomField({ id: INTERNAL, key: 'internalPlans', type: 'FILE', maxFiles: 3, visibleToCustomer: false }),
+        aCustomField({ id: HIDDEN, key: 'hiddenPlans', type: 'FILE', maxFiles: 3, defaultRule: 'HIDDEN' }),
+        aCustomField({ id: ARCHIVED, key: 'oldPlans', type: 'FILE', maxFiles: 3, archived: true }),
+      ]);
+    });
+
+    it('hands every agent who sees the ticket a file that is in no message, in a field or taken out of it', async () => {
+      const [inField, takenOut] = [await stored({ field: VISIBLE }), await stored()];
+      await fieldHolds({ fieldId: VISIBLE, key: 'invoice', files: [inField] });
+      for (const reader of [ada, grace, sam, specialist]) {
+        for (const file of [inField, takenOut]) {
+          const download = expectOk(await openWith(reader, file));
+          expect(download).toMatchObject({ filename: 'boleta.pdf', contentType: 'application/pdf', size: FILES.pdf.length });
+          expect((await read(download.content)).equals(FILES.pdf)).toBe(true);
+        }
+      }
+    });
+
+    it('hands the customer a file that is in a field they see now, even when it is in no message', async () => {
+      const file = await stored({ field: VISIBLE });
+      await fieldHolds({ fieldId: VISIBLE, key: 'invoice', files: [file] });
+      expect((await read(expectOk(await openWith(jane, file)).content)).equals(FILES.pdf)).toBe(true);
+    });
+
+    it('hands the customer a file of the first message that is in a field they see, whatever the message (it is theirs)', async () => {
+      const first = await aMessage('PUBLIC');
+      const file = await stored({ field: VISIBLE, messageId: first });
+      await fieldHolds({ fieldId: VISIBLE, key: 'invoice', files: [file] });
+      expectOk(await openWith(jane, file));
+    });
+
+    it('never hands the customer a file that is in no message once it left its field: only the agent has it (§7)', async () => {
+      const [takenOut, stillNamed] = [await stored(), await stored({ field: VISIBLE })];
+      await fieldHolds({ fieldId: VISIBLE, key: 'invoice', files: [] }); // the value no longer names it
+      expectErr(await openWith(jane, takenOut), AttachmentNotFoundError);
+      expectErr(await openWith(jane, stillNamed), AttachmentNotFoundError);
+      expectOk(await openWith(ada, takenOut));
+    });
+
+    it('still hands the customer a file taken out of its field that is in a PUBLIC message: the conversation keeps it', async () => {
+      const first = await aMessage('PUBLIC');
+      const file = await stored({ messageId: first });
+      expectOk(await openWith(jane, file));
+    });
+
+    it.each([
+      ['a field that is not visible to the customer', INTERNAL],
+      ['a field hidden for the topic', HIDDEN],
+      ['an archived field', ARCHIVED],
+      ['a field the catalog does not know', '00000000-0000-7000-8000-0000000000f9'],
+    ])('never hands the customer a file of %s: not found', async (_, field) => {
+      const file = await stored({ field });
+      await fieldHolds({ fieldId: field, key: 'plans', files: [file] });
+      expectErr(await openWith(jane, file), AttachmentNotFoundError);
+      expectOk(await openWith(ada, file));
+    });
+
+    it('never hands the customer a file of a field of the ticket that is in another ticket, nor a derived one, and holds back one the scanner found', async () => {
+      const [foreign, derived, infected] = [await stored({ field: VISIBLE, ofTicket: '00000000-0000-7000-8000-0000000000ff' }), await stored({ field: VISIBLE, derived: true }), await stored({ field: VISIBLE, scanStatus: ScanStatus.INFECTED })];
+      await fieldHolds({ fieldId: VISIBLE, key: 'invoice', files: [foreign, derived, infected] });
+      expectErr(await openWith(jane, foreign), AttachmentNotFoundError);
+      expectErr(await openWith(jane, derived), AttachmentNotFoundError);
+      expectErr(await openWith(jane, infected), AttachmentNotAvailableError); // 409, as for a message file
+    });
+
+    it('does not hand the customer a file of an INTERNAL note because of a field: the note is theirs to never see unless the file is in a field they see', async () => {
+      const note = await aMessage('INTERNAL');
+      const file = await stored({ messageId: note });
+      expectErr(await openWith(jane, file), AttachmentNotFoundError);
+      expectOk(await openWith(ada, file));
+    });
+
+    it('never hands the customer a file whose row is in field A when the ticket lists it in the value of field B (the row and the value must agree)', async () => {
+      const file = await stored({ field: INTERNAL });
+      await fieldHolds({ fieldId: VISIBLE, key: 'invoice', files: [file] });
+      expectErr(await openWith(jane, file), AttachmentNotFoundError);
+      expectOk(await openWith(ada, file));
+    });
+
+    it('never hands the customer a file of an INTERNAL note through a field value that names it while its row is in no field (an agent can never put it in one)', async () => {
+      const note = await aMessage('INTERNAL');
+      const file = await stored({ messageId: note });
+      await fieldHolds({ fieldId: VISIBLE, key: 'invoice', files: [file] });
+      expectErr(await openWith(jane, file), AttachmentNotFoundError);
+      expectOk(await openWith(ada, file));
+    });
+
+    it('does not hand a file that is in no message to anybody who does not see the ticket, and answers 410 for an expired one to whoever may read it', async () => {
+      const file = await stored({ field: VISIBLE });
+      await fieldHolds({ fieldId: VISIBLE, key: 'invoice', files: [file] });
+      expectErr(await openWith(john, file), TicketNotFoundError);
+      expect(await attachments.claimForExpiry(file)).toBe(true);
+      expect(await attachments.markExpired(file, clock.now())).toBe(true);
+      expectErr(await openWith(ada, file), AttachmentExpiredError);
+      expectErr(await openWith(jane, file), AttachmentExpiredError);
+    });
+
+    it('without the form, the customer reads nothing through a field (the files of PUBLIC messages are still theirs)', async () => {
+      const file = await stored({ field: VISIBLE });
+      await fieldHolds({ fieldId: VISIBLE, key: 'invoice', files: [file] });
+      expectErr(await open(jane, file), AttachmentNotFoundError);
     });
   });
 });

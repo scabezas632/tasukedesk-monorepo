@@ -84,7 +84,7 @@ describe('customFieldFiltersOf (ADR-0118 §10, Q9)', () => {
 
 describe('CUSTOM_FIELD_FILTER_OPERATORS (ADR-0118 §10, Q9; what ADR-0104 §5 lists per field)', () => {
   const FIELD = '00000000-0000-7000-8000-00000000ff01';
-  const sample: Record<string, string> = { SELECT: 'pro', MULTI_SELECT: 'pro', CHECKBOX: 'true', NUMBER: '3', DATE: '2026-11-25', TEXT: 'x' };
+  const sample: Record<string, string> = { SELECT: 'pro', MULTI_SELECT: 'pro', CHECKBOX: 'true', NUMBER: '3', DATE: '2026-11-25', TEXT: 'x', FILE: 'x' };
 
   it.each(Object.entries(CUSTOM_FIELD_FILTER_OPERATORS))('names exactly the operators the filter takes for a %s field', (type, operators) => {
     const field: CustomFieldCatalogField = { fieldId: FIELD, key: 'f', type: type as CustomFieldCatalogField['type'], fill: 'MANUAL', archived: false };
@@ -92,5 +92,11 @@ describe('CUSTOM_FIELD_FILTER_OPERATORS (ADR-0118 §10, Q9; what ADR-0104 §5 li
       const taken = customFieldFiltersOf([{ fieldId: FIELD, op, value: sample[type] as string }], [field]) !== undefined;
       expect(taken).toBe((operators as readonly string[]).includes(op));
     }
+  });
+
+  it('refuses every clause on a FILE field: its value is attachment ids, never filtered (ADR-0143 §11)', () => {
+    const field: CustomFieldCatalogField = { fieldId: FIELD, key: 'photo', type: 'FILE', fill: 'MANUAL', archived: false };
+    expect(CUSTOM_FIELD_FILTER_OPERATORS.FILE).toEqual([]);
+    for (const op of ['is', 'includes', 'gte', 'lte']) expect(customFieldFiltersOf([{ fieldId: FIELD, op, value: '00000000-0000-7000-8000-00000000aa01' }], [field])).toBeUndefined();
   });
 });

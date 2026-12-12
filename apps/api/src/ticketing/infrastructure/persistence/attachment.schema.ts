@@ -24,6 +24,11 @@ export interface AttachmentDoc {
   productId?: Binary;
   /** ADR-0116 §9: the group of the customer's widget, on a contact's upload through a group's widget (instead of `productId`). Absent on every other file: no migration. */
   groupId?: Binary;
+  /**
+   * ADR-0143 §3: the `FILE` custom field the file is in now (a file is in one field at most). Absent on every other file: no migration (§13). `messageId` stays
+   * `null` for a file the customer gave a field after opening the ticket.
+   */
+  customFieldId?: Binary;
   /** ADR-0048 §6: made by Tasuke from an e-mail, agents only. Absent on every other file. */
   derived?: boolean;
   uploadedAt: Date;
@@ -55,6 +60,7 @@ export const AttachmentSchema = new Schema<AttachmentDoc>(
     uploaderType: { type: String, required: false, default: undefined },
     productId: { type: Schema.Types.UUID, required: false, default: undefined },
     groupId: { type: Schema.Types.UUID, required: false, default: undefined },
+    customFieldId: { type: Schema.Types.UUID, required: false, default: undefined },
     derived: { type: Boolean, required: false, default: undefined },
     uploadedAt: { type: Date, required: true },
     type: { type: String, required: true },

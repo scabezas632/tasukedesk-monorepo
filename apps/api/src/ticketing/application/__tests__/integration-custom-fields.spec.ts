@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CustomFieldCatalogField, TicketCustomFieldValue } from '../../domain/ticket-custom-fields.js';
-import { integrationCustomFieldsOf } from '../integration-custom-fields.js';
+import { integrationCustomFieldsOf, plainFileNameOf } from '../integration-custom-fields.js';
 
 const SECRET_TEXT = 'Canary text the customer typed';
 
@@ -61,5 +61,31 @@ describe('integrationCustomFieldsOf (ADR-0118 §12: what an integration may show
 
   it('gives nothing without a catalog', () => {
     expect(integrationCustomFieldsOf([], values, 'es')).toEqual([]);
+  });
+
+  describe('a FILE field (ADR-0143 §11)', () => {
+    const files = field('f11', 'drawings', 'FILE', { maxFiles: 3 });
+    const ids = ['00000000-0000-7000-8000-0000000000a1', '00000000-0000-7000-8000-0000000000a2'];
+    const fileValue = (list: string[]): TicketCustomFieldValue => ({ fieldId: 'f11', key: 'drawings', type: 'FILE', fill: 'MANUAL', value: list });
+
+    it('shows only how many files it holds, in the wording of a message\'s attachments, and never an id', () => {
+      expect(integrationCustomFieldsOf([files], [fileValue(ids)], 'es')).toEqual([{ fieldId: 'f11', key: 'drawings', label: 'Label drawings', text: '2 adjuntos', type: 'FILE' }]);
+      expect(integrationCustomFieldsOf([files], [fileValue([ids[0] as string])], 'en')[0]?.text).toBe('1 attachment');
+      expect(JSON.stringify(integrationCustomFieldsOf([files], [fileValue(ids)], 'es'))).not.toContain('00000000');
+    });
+
+    it('shows nothing for a field that is not shared with integrations or holds no files, and leaves the other values as they were', () => {
+      expect(integrationCustomFieldsOf([field('f11', 'drawings', 'FILE', { sharedWithIntegrations: false })], [fileValue(ids)], 'es')).toEqual([]);
+      expect(integrationCustomFieldsOf([files], [fileValue([])], 'es')).toEqual([]);
+      const plain = integrationCustomFieldsOf(catalog, values, 'es');
+      expect(integrationCustomFieldsOf([...catalog, files], [...values, fileValue(ids)], 'es').filter((f) => f.type !== 'FILE')).toEqual(plain);
+    });
+  });
+
+  describe('plainFileNameOf (ADR-0143 §10, ADR-0104 §4)', () => {
+    it('turns control, format and line characters into one space and trims, leaving a plain name as it is', () => {
+      expect(plainFileNameOf('plano\n\u202Egnp.exe\u0000final.png ')).toBe('plano gnp.exe final.png');
+      expect(plainFileNameOf('factura 2026.pdf')).toBe('factura 2026.pdf');
+    });
   });
 });

@@ -790,6 +790,14 @@ export class Message extends AggregateRoot<string> {
     return this.state.author.type === 'CONTACT' && this.state.visibility === MessageVisibility.PUBLIC && this.state.createdAt >= instant;
   }
 
+  /**
+   * ADR-0143 §8: whether the customer wrote this message, in public: a PUBLIC message of a contact that no agent wrote for them (ADR-0110 §5). The files an
+   * agent may give a `FILE` field are the ones of such messages: never an internal note's nor an agent's reply.
+   */
+  get isWrittenByCustomerInPublic(): boolean {
+    return this.state.author.type === 'CONTACT' && this.state.visibility === MessageVisibility.PUBLIC && this.state.writtenByAgentId === undefined;
+  }
+
   /** ADR-0078 §2: the id of the comment an imported message was in its source help desk; `undefined` for a message written here. */
   get externalId(): string | undefined {
     return this.state.externalId;

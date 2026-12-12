@@ -17,7 +17,7 @@ export const productsCustomFieldEventSchemas = {
   'products.custom-field-added': z.strictObject({
     productId: id,
     fieldId: id,
-    fieldType: z.enum(['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT', 'MULTI_SELECT']),
+    fieldType: z.enum(['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT', 'MULTI_SELECT', 'FILE']),
     fill: z.enum(['MANUAL', 'SUGGESTED', 'CONTEXT']),
     source: z.enum(['STATIC', 'HOST']),
     /** Exactly for a `CONTEXT` field (§8); `null` for every other. */
