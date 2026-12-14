@@ -1,62 +1,128 @@
 /** ADR-0145 §6: where the API serves the page of a field request; its token follows. Two contexts need it: ticketing builds the link, email takes it out of what a customer quotes. */
 export const FIELD_REQUEST_PATH = '/v1/public/field-requests/';
 
-/** The path as it reads once its slashes are decoded, or as Proofpoint v2 rewrites it (`_` for `/`, `-2D` for `-`). */
-const MARKER = /[/_]v1[/_]public[/_]field-(?:2d)?requests[/_]/i;
-/** A slash encoded any number of times, as the addresses that wrap another one carry it, or as an HTML entity. */
-const ENCODED_SLASH = /%(?:25)*2f|&#(?:x2f|47);/gi;
-const WORD_BREAK = /<wbr\s*\/?>/gi;
-/** What may hold an address: in a text, what stands between spaces, quotes and angle brackets, with its brackets when they hold only that; in HTML, `<wbr>` included (Gmail breaks long addresses with it). */
-const TEXT_RUN = /<[^\s<>"']+>|[^\s<>"']+/g;
+/** A slash as written, encoded any number of times (an address that wraps another one carries it so), as an HTML entity, or as Proofpoint v2 writes it (`_`, and `-2D` for `-`). */
+const SLASH = String.raw`(?:[/_]|%(?:25)*2f|&#(?:x2f|47);|&sol;)`;
+const MARKER = new RegExp(`${SLASH}v1${SLASH}public${SLASH}field-(?:2d)?requests${SLASH}`, 'gi');
+const SCHEME = /https?(?=:|%|-3a|&)/gi;
+/** A token that works: two parts and a signature of 43 characters. */
+const WHOLE_TOKEN = /[\w-]+\.[\w-]+\.[\w-]{43}/y;
+/** What an address is made of in a text: anything but spaces, quotes and angle brackets. In HTML, `<wbr>` too: Gmail breaks long addresses with it. */
+const ADDRESS = /[^\s<>"']*/y;
 const HTML_RUN = /[^\s<>"']+(?:<wbr\s*\/?>[^\s<>"']*)*/gi;
-const SCHEME = /https?/i;
-const WHOLE_TOKEN = /^[\w-]+\.[\w-]+\.[\w-]{43}/;
-/** The next line of a token a mail program broke, with the marks of its quote. */
-const NEXT_LINE = /[ \t]*\r?\n[>| \t]*([\w.-]+)/y;
-const MAX_TOKEN_LINES = 40;
+const WORD_BREAK = /<wbr\s*\/?>/gi;
+/** The end of a line and the marks of the quote that starts the next one, between two lines with something written. */
+const LINE_BREAK = /\r?\n[>| \t]*(?=[^\s>|])/g;
 const CLOSING_PUNCTUATION = '.,;:!?)]}';
 
 /**
  * ADR-0145 §5: a text or an HTML body without the links of field requests, for what the API keeps of an inbound e-mail: the answer to the e-mail that carried one quotes
- * it, and a link that still works must be nowhere an agent or an integration reads. The address goes whole, also when a security product wrapped it into its own; the rest
- * of the text stays exactly as it was. Every run is read once, so the time grows with the length of the text whatever it says.
+ * it, and a link that still works must be nowhere an agent or an integration reads. The address goes whole, also when a security product wrapped it into its own or a mail
+ * program broke it over several lines; the rest of the text stays exactly as it was. The time grows with the length of the body, whatever it says.
  */
 export function withoutFieldRequestLinks(body: string, kind: 'text' | 'html'): string {
-  const runs = new RegExp(kind === 'html' ? HTML_RUN : TEXT_RUN);
+  const links = kind === 'html' ? linksInHtml(body) : linksInText(body);
+  if (links.length === 0) return body;
   const kept: string[] = [];
   let from = 0;
-  for (let found = runs.exec(body); found !== null; found = runs.exec(body)) {
-    const run = found[0];
-    const address = run.replace(WORD_BREAK, '').replace(ENCODED_SLASH, '/');
-    const marker = MARKER.exec(address);
-    if (marker === null) continue;
-    const scheme = address.search(SCHEME);
-    // What is glued before the address stays (`aquí:https://…`); without a scheme to tell where it starts, or with one broken by a `<wbr>`, the whole run goes.
-    const start = run.startsWith('<') || scheme < 0 || scheme > marker.index ? 0 : Math.max(0, run.search(SCHEME));
-    const end = kind === 'text' ? endOfBrokenToken(body, runs.lastIndex, address.slice(marker.index + marker[0].length)) : runs.lastIndex;
-    kept.push(body.slice(from, found.index + start));
-    from = end - closingPunctuationOf(body, found.index + start, end);
-    runs.lastIndex = end;
+  for (const [start, end] of links) {
+    kept.push(body.slice(from, Math.max(from, start)));
+    from = Math.max(from, end);
   }
-  return from === 0 && kept.length === 0 ? body : kept.join('') + body.slice(from);
+  return kept.join('') + body.slice(from);
 }
 
-/** Where the link ends: `end`, or the end of the line that completes its token when it was broken over several. */
-function endOfBrokenToken(body: string, end: number, first: string): number {
-  let token = first;
-  const next = new RegExp(NEXT_LINE);
-  next.lastIndex = end;
-  for (let line = 0; line < MAX_TOKEN_LINES && !WHOLE_TOKEN.test(token); line += 1) {
-    const piece = next.exec(body);
-    if (piece === null) return end; // not a token that works: the lines after it are the customer's
-    token += piece[1] as string;
+type Range = readonly [start: number, end: number];
+
+function linksInHtml(body: string): Range[] {
+  const links: Range[] = [];
+  for (const found of body.matchAll(HTML_RUN)) {
+    const address = found[0].replace(WORD_BREAK, '');
+    const marker = address.search(new RegExp(MARKER, 'i'));
+    if (marker < 0) continue;
+    const scheme = address.search(new RegExp(SCHEME, 'i'));
+    // What is glued before the address stays; without a scheme to tell where it starts, or with one broken by a `<wbr>`, the whole run goes.
+    const start = found.index + (scheme < 0 || scheme > marker ? 0 : Math.max(0, found[0].search(new RegExp(SCHEME, 'i'))));
+    links.push([start, withoutClosingPunctuation(body, start, found.index + found[0].length)]);
   }
-  return WHOLE_TOKEN.test(token) ? Math.max(end, next.lastIndex) : end;
+  return links;
 }
 
-/** How many characters at the end of a link are the punctuation of its sentence. */
-function closingPunctuationOf(body: string, start: number, end: number): number {
-  let count = 0;
-  while (end - count > start && CLOSING_PUNCTUATION.includes(body.charAt(end - count - 1))) count += 1;
-  return count;
+/** The links are looked for with the lines joined, so it does not matter where one was broken, and told by their place in the body as it is. */
+function linksInText(body: string): Range[] {
+  const lines = joinedLines(body);
+  const links: Range[] = [];
+  /** Where what was not looked at yet starts: every link is looked for after the last one, so nothing is read twice. */
+  let seen = 0;
+  for (const marker of lines.text.matchAll(MARKER)) {
+    if (marker.index < seen) continue;
+    const runStart = lastGap(lines.text, seen, marker.index) + 1;
+    let first: number | undefined;
+    for (const scheme of lines.text.slice(runStart, marker.index).matchAll(SCHEME)) {
+      const at = runStart + scheme.index;
+      // An address that starts its line is another one than what the line before ends with.
+      if (first === undefined || lines.startsLine(at)) first = at;
+    }
+    const token = new RegExp(WHOLE_TOKEN);
+    const path = marker.index + marker[0].length;
+    token.lastIndex = path;
+    const last = token.test(lines.text) ? token.lastIndex : path;
+    const rest = new RegExp(ADDRESS);
+    const tail = lines.placeOf(last - 1) + 1;
+    rest.lastIndex = tail;
+    rest.test(body);
+    const end = rest.lastIndex;
+    seen = last + (end - tail);
+    const start = lines.placeOf(first ?? runStart);
+    links.push(body[start - 1] === '<' && body[end] === '>' ? [start - 1, end + 1] : [start, withoutClosingPunctuation(body, start, end)]);
+  }
+  return links;
+}
+
+/** Where the last character that is in no address stands in `[from, to)`, or just before `from`. */
+function lastGap(text: string, from: number, to: number): number {
+  let at = to - 1;
+  while (at >= from && !/[\s<>"']/.test(text.charAt(at))) at -= 1;
+  return at;
+}
+
+interface JoinedLines {
+  readonly text: string;
+  /** The place in the body of a character of `text`. */
+  placeOf(index: number): number;
+  startsLine(index: number): boolean;
+}
+
+function joinedLines(body: string): JoinedLines {
+  const pieces: string[] = [];
+  /** Where each line starts in the joined text, and how much was taken out before it. */
+  const starts: number[] = [0];
+  const removed: number[] = [0];
+  let from = 0;
+  let length = 0;
+  for (const found of body.matchAll(LINE_BREAK)) {
+    pieces.push(body.slice(from, found.index));
+    length += found.index - from;
+    from = found.index + found[0].length;
+    starts.push(length);
+    removed.push(from - length);
+  }
+  pieces.push(body.slice(from));
+  const lineOf = (index: number): number => {
+    let [low, high] = [0, starts.length - 1];
+    while (low < high) {
+      const middle = (low + high + 1) >> 1;
+      if ((starts[middle] as number) <= index) low = middle;
+      else high = middle - 1;
+    }
+    return low;
+  };
+  return { text: pieces.join(''), placeOf: (index) => index + (removed[lineOf(index)] as number), startsLine: (index) => index > 0 && starts[lineOf(index)] === index };
+}
+
+/** The end of a link without the punctuation of its sentence. */
+function withoutClosingPunctuation(body: string, start: number, end: number): number {
+  let last = end;
+  while (last > start && CLOSING_PUNCTUATION.includes(body.charAt(last - 1))) last -= 1;
+  return last;
 }

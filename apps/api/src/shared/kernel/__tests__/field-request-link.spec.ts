@@ -41,11 +41,34 @@ describe('the links of field requests in an inbound e-mail', () => {
     expect(text(`${URL}\nGracias`)).toBe('\nGracias'); // a whole token takes nothing of the next line
   });
 
+  // A program that breaks long words cuts anywhere: also in the path, before there is any token to recognize.
+  it.each(['desk.example.com', 'desk-api.example.com', 'tasuke-api.production.desk.example.com'])('removes one of %s wherever a program broke it, at any width, and nothing around it', (host) => {
+    const written = `Complétalos aquí: https://${host}${FIELD_REQUEST_PATH}${TOKEN} gracias`;
+    for (const prefix of ['', '> ', '>> ']) {
+      for (let width = 30; width <= 100; width += 1) {
+        const lines = written.match(new RegExp(`.{1,${String(width)}}`, 'g')) ?? [];
+        const left = text(['Hola,', ...lines, 'Adiós'].map((line) => `${prefix}${line}`).join(width % 2 === 0 ? '\n' : '\r\n'));
+        const words = left.replace(/[>\r\n]/g, '').replace(/ /g, '');
+        expect([prefix, width, words]).toEqual([prefix, width, 'Hola,Complétalosaquí:graciasAdiós']);
+      }
+    }
+  });
+
+  it('keeps the address of the customer in the line before, and the line after', () => {
+    expect(text(`Mira https://a.example.org/x\n${URL}\nhttps://b.example.org/y`)).toBe('Mira https://a.example.org/x\n\nhttps://b.example.org/y');
+    expect(text(`<${URL.slice(0, 75)}\r\n${URL.slice(75, 150)}\r\n${URL.slice(150)}>\r\nGracias`)).toBe('\r\nGracias');
+  });
+
+  it('removes the rest of the line of one that was cut short, which opens nothing', () => {
+    expect(text(`Ver https://api.desk.example.com${FIELD_REQUEST_PATH}eyJhbGci…\nGracias`)).toBe('Ver \nGracias');
+  });
+
   it('removes it from the HTML, in its attributes and in the text Gmail breaks with <wbr>', () => {
     const shown = URL.replace('desk.', 'desk.<wbr>').replace('field-requests/', 'field-<wbr/>requests/').replace(TOKEN.slice(0, 20), `${TOKEN.slice(0, 20)}<wbr>`);
     const given = `<p>Complétalos <a href="${URL}" data-saferedirecturl='https://www.google.com/url?q=${URL}&amp;source=gmail'>${shown}</a>.</p><p>Gracias</p>`;
     expect(html(given)).toBe(`<p>Complétalos <a href="" data-saferedirecturl=''></a>.</p><p>Gracias</p>`);
     expect(html(`<a href="${URL.replaceAll('/', '&#x2F;')}">x</a>`)).toBe('<a href="">x</a>');
+    expect(html(`<a href="${URL.replaceAll('/', '&sol;')}">x</a>`)).toBe('<a href="">x</a>');
     expect(html(`<b>a</b>${URL.replace('https', 'ht<wbr>tps')}<b>b</b>`)).toBe('<b>a</b><b>b</b>');
     expect(html(`<a href=${URL}>x</a>`)).toBe('<a href=>x</a>');
   });
@@ -61,7 +84,7 @@ describe('the links of field requests in an inbound e-mail', () => {
 
   it('stays fast on a text made to be slow', () => {
     const started = performance.now();
-    for (const piece of ['https://', '<', '%25', '<wbr>', '.', `${FIELD_REQUEST_PATH}`, `${FIELD_REQUEST_PATH}a\n`, '&#x2F;']) {
+    for (const piece of ['https://', '<', '%25', '<wbr>', '.', '\n', '\n> ', 'https://a\n', '%25252f', `${FIELD_REQUEST_PATH}`, `${FIELD_REQUEST_PATH}\n`, `https://a${FIELD_REQUEST_PATH}a.b.\n`, `${FIELD_REQUEST_PATH}a\n`, '&#x2F;']) {
       const long = piece.repeat(Math.ceil(1_000_000 / piece.length));
       text(long);
       html(long);

@@ -172,7 +172,7 @@ puede sumar «Cambiar estado» a una categoría de espera. El aviso solo no camb
 - El enlace existe **solo en el correo que sale**. Se arma al enviar y no se guarda en el ticket, así que no aparece en el
   panel ni llega a Slack, Linear o los clientes MCP.
 - Si el cliente responde citando ese correo, la API quita el enlace del texto que guarda y de la copia del correo
-  original.
+  original. Un correo que el cliente adjunta como archivo se guarda como llegó: es un archivo suyo y no se modifica.
 
 ### 6. La página
 
