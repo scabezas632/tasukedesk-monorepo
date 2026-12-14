@@ -1,28 +1,32 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useId } from 'vue';
 import { automationNoticePlaceholdersFor } from '@tasuke/sdk';
-import type { AutomationAction, CustomField } from '@tasuke/sdk';
+import type { AutomationAction, AutomationNoticePlaceholder, CustomField } from '@tasuke/sdk';
 import { agentsMeFirst } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
 import type { RuleDraftValidationIssue } from '../../utils/automation-rule-draft';
-import { noteFieldPlaceholders, noticeFieldPlaceholders } from '../../utils/automation-rule-custom-fields';
-import { ACTION_TYPES, defaultAutomationAction } from '../../utils/automation-rule-actions';
-import { referenceLabel, withReferenced } from '../../utils/automation-rule-condition-fields';
+import { noteTextFields, noticeTextFields } from '../../utils/automation-rule-custom-fields';
+import type { TextField } from '../../utils/automation-rule-custom-fields';
+import { ACTION_GROUPS, startingAction } from '../../utils/automation-rule-actions';
+import { customerSees } from '../../utils/automation-rule-sentence';
+import { choiceOrNone, referenceLabel, withReferenced, withToChoose } from '../../utils/automation-rule-condition-fields';
 import { statusGroups } from '../../utils/product-config';
 import { agentMark, personMark, priorityMark, statusMark } from '../../utils/select-marks';
 import { STATUS_CATEGORIES } from '../../utils/ticket-query';
+import AutomationRuleText from './AutomationRuleText.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
+import UiIcon from '../ui/UiIcon.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
 /**
- * `removable`: the rule has more than one action, so this one may be taken away (a rule keeps at least one). `triggerEvent`: the event the rule runs on,
- * `undefined` for a time rule; it decides which placeholders a customer notice may hold. `customFields`: the product's catalog, whose fields a notice or a note may
- * name (ADR-0118 §13). `meId`: the logged-in agent, who goes first in the assignee choice (ADR-0134 §3). `issues`: what this action still needs, each said at its control.
+ * The detail of one action of a rule. `removable`: the rule has more than one action, so this one may be taken away (a rule keeps at least one). `movable`: the ways it can go in the order of the actions. `triggerEvent`: the event the rule runs on,
+ * `undefined` for a time rule; it decides which data of the ticket a customer notice may hold. `customFields`: the product's catalog, whose fields a notice or a note may
+ * name (ADR-0118 §13). `productName`: for the example of a notice. `meId`: the logged-in agent, who goes first in the assignee choice (ADR-0134 §3). `issues`: what this action still needs, each said at its control.
  */
-const props = defineProps<{ modelValue: AutomationAction; lookup: Lookup; productId: string; index: number; removable?: boolean; triggerEvent?: string; customFields?: readonly CustomField[]; meId?: string; issues?: readonly RuleDraftValidationIssue[] }>();
-const emit = defineEmits<{ 'update:modelValue': [AutomationAction]; remove: [] }>();
+const props = defineProps<{ modelValue: AutomationAction; lookup: Lookup; productId: string; productName?: string; index: number; removable?: boolean; movable?: { readonly up: boolean; readonly down: boolean }; triggerEvent?: string; customFields?: readonly CustomField[]; meId?: string; issues?: readonly RuleDraftValidationIssue[] }>();
+const emit = defineEmits<{ 'update:modelValue': [AutomationAction]; move: [offset: -1 | 1]; remove: [] }>();
 const { t } = useI18n();
 const api = useApi();
 const agentsErrorId = useId();
@@ -40,15 +44,12 @@ const action = computed({
 const type = computed({
   get: () => action.value.type,
   set: (value: string) => {
-    const next = defaultAutomationAction(value);
-    // ADR-0091 §5: a tag action starts on the first active tag, as a status condition starts on a status.
-    const tag = props.lookup.activeTags()[0];
-    action.value = (next.type === 'ADD_TICKET_TAG' || next.type === 'REMOVE_TICKET_TAG') && tag !== undefined ? { ...next, tagId: tag.id } : next;
+    action.value = startingAction(value, props.lookup);
   },
 });
 
 const typeOptions = computed(() =>
-  ACTION_TYPES.map((value) => ({ value, label: t(`config.automations.runs.action.${value}`) })),
+  ACTION_GROUPS.flatMap(({ id, types }) => types.map((value) => ({ value, label: t(`config.automations.runs.action.${value}`), group: t(`config.automations.actionGroup.${id}`) }))),
 );
 
 const priorityOptions = ['LOW', 'NORMAL', 'HIGH', 'URGENT'].map((value) => ({ value, label: t(`tickets.priority.${value}`), mark: priorityMark(value) }));
@@ -90,10 +91,23 @@ const notifyAgentChoices = computed(() => {
   return [...active, ...extra];
 });
 
-/** The placeholders the API accepts in a notice of this rule (ADR-0085 §3): `{{ticket.subject}}` only when the rule runs on a new ticket. */
-const noticePlaceholders = computed(() => [...automationNoticePlaceholdersFor(props.triggerEvent).map((field) => `{{${field}}}`), ...noticeFieldPlaceholders(props.customFields ?? [])]);
+/** What a notice may say of its ticket: how it is offered, and the example the preview shows. */
+const NOTICE_DATA = {
+  'ticket.number': { key: 'ticketNumber', sample: () => t('config.replies.sample.ticket') },
+  'product.name': { key: 'productName', sample: () => props.productName ?? t('config.automations.text.field.productName') },
+  'contact.firstName': { key: 'contactFirstName', sample: () => t('config.satisfactionSurvey.sample.firstName') },
+  'ticket.missingFields': { key: 'ticketMissingFields', sample: () => t('config.automations.text.sample.missingFields') },
+  'ticket.missingFieldsLink': { key: 'ticketMissingFieldsLink', sample: () => t('config.automations.text.sample.missingFieldsLink') },
+  'ticket.subject': { key: 'ticketSubject', sample: () => t('config.automations.text.sample.subject') },
+  'ticket.previousNumber': { key: 'ticketPreviousNumber', sample: () => t('config.automations.text.sample.previousNumber') },
+} as const satisfies Record<AutomationNoticePlaceholder, { key: string; sample: () => string }>;
+/** The data the API accepts in a notice of this rule (ADR-0085 §3): the subject only when the rule runs on a new ticket. */
+const noticeFields = computed((): TextField[] => [
+  ...automationNoticePlaceholdersFor(props.triggerEvent).map((name) => ({ name, label: t(`config.automations.text.field.${NOTICE_DATA[name].key}`), sample: NOTICE_DATA[name].sample() })),
+  ...noticeTextFields(props.customFields ?? []),
+]);
 /** ADR-0118 §13: the custom fields the text of a note may name (never one the page reports). */
-const notePlaceholders = computed(() => noteFieldPlaceholders(props.customFields ?? []));
+const noteFields = computed(() => noteTextFields(props.customFields ?? []));
 
 const quickReplies = ref<readonly { id: string; title: string }[]>([]);
 const quickRepliesLoadFailed = ref(false);
@@ -173,12 +187,41 @@ const setNotifyText = (text: string): void => {
     class="action"
     :data-part="`automation-action-${index}`"
   >
-    <legend class="action__legend">{{ t('config.automations.editor.actionNumber', { n: index + 1 }) }}</legend>
+    <legend class="action__legend">
+      <h2 class="action__title">{{ t('config.automations.editor.actionNumber', { n: index + 1 }) }}</h2>
+      <span
+        v-if="customerSees([action])"
+        class="action__customer"
+        data-part="customer-sees"
+      ><UiIcon
+        name="mail"
+        :size="16"
+      />{{ t('config.automations.sentence.customerSees') }}</span>
+    </legend>
     <div
-      v-if="removable"
-      class="action__remove"
+      v-if="removable || movable?.up || movable?.down"
+      class="action__order"
     >
       <UiButton
+        v-if="movable?.up"
+        type="button"
+        variant="quiet"
+        data-part="action-move-up"
+        @click="emit('move', -1)"
+      >
+        {{ t('config.automations.moveUp') }}
+      </UiButton>
+      <UiButton
+        v-if="movable?.down"
+        type="button"
+        variant="quiet"
+        data-part="action-move-down"
+        @click="emit('move', 1)"
+      >
+        {{ t('config.automations.moveDown') }}
+      </UiButton>
+      <UiButton
+        v-if="removable"
         type="button"
         variant="quiet"
         data-part="remove-action"
@@ -202,9 +245,10 @@ const setNotifyText = (text: string): void => {
     />
     <UiSelect
       v-else-if="action.type === 'SET_ASSIGNEE'"
-      :model-value="action.agentId ?? ''"
+      :model-value="choiceOrNone(action.agentId)"
       :label="t('config.automations.editor.assignee')"
-      :options="withReferenced(agentOptions, action.agentId, held('agent'))"
+      :options="withToChoose(withReferenced(agentOptions, action.agentId, held('agent')), action.agentId, t('config.automations.editor.chooseAgent'))"
+      :error="errorOf('assignee')"
       @update:model-value="(agentId) => (action = { type: 'SET_ASSIGNEE', agentId: agentId === '' ? null : agentId })"
     />
     <UiSelect
@@ -250,12 +294,13 @@ const setNotifyText = (text: string): void => {
           { value: 'QUICK_REPLY', label: t('config.automations.editor.noteSourceQuickReply') },
         ]"
       />
-      <UiInput
+      <AutomationRuleText
         v-if="action.note.source === 'TEXT'"
         :model-value="action.note.text"
         :label="t('config.automations.editor.noteText')"
+        :hint="t('config.automations.text.noteHint')"
         :error="errorOf('noteText')"
-        multiline
+        :fields="noteFields"
         @update:model-value="(text) => (action = { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text } })"
       />
       <UiSelect
@@ -273,21 +318,6 @@ const setNotifyText = (text: string): void => {
       >
         {{ t('config.automations.editor.quickReplyLoadFailed') }}
       </p>
-      <div
-        v-if="action.note.source === 'TEXT' && notePlaceholders.length > 0"
-        class="action__placeholders"
-        data-part="note-placeholders"
-      >
-        <p class="action__placeholders-label">{{ t('config.automations.editor.notePlaceholders') }}</p>
-        <ul class="action__placeholders-list">
-          <li
-            v-for="placeholder in notePlaceholders"
-            :key="placeholder"
-          >
-            <code>{{ placeholder }}</code>
-          </li>
-        </ul>
-      </div>
     </template>
     <template v-else-if="action.type === 'NOTIFY_AGENTS'">
       <UiSelect
@@ -335,34 +365,22 @@ const setNotifyText = (text: string): void => {
       <UiInput
         :model-value="action.text"
         :label="t('config.automations.editor.agentNoticeText')"
+        :hint="t('config.automations.text.agentNoticeHint')"
         :error="errorOf('agentNoticeText')"
         multiline
         @update:model-value="setNotifyText"
       />
     </template>
-    <template v-else-if="action.type === 'SEND_CUSTOMER_NOTICE'">
-      <UiInput
-        :model-value="action.template"
-        :label="t('config.automations.editor.noticeTemplate')"
-        :error="errorOf('noticeText')"
-        multiline
-        @update:model-value="(template) => (action = { type: 'SEND_CUSTOMER_NOTICE', template })"
-      />
-      <div
-        class="action__placeholders"
-        data-part="notice-placeholders"
-      >
-        <p class="action__placeholders-label">{{ t('config.automations.editor.noticePlaceholders') }}</p>
-        <ul class="action__placeholders-list">
-          <li
-            v-for="placeholder in noticePlaceholders"
-            :key="placeholder"
-          >
-            <code>{{ placeholder }}</code>
-          </li>
-        </ul>
-      </div>
-    </template>
+    <AutomationRuleText
+      v-else-if="action.type === 'SEND_CUSTOMER_NOTICE'"
+      :model-value="action.template"
+      :label="t('config.automations.editor.noticeTemplate')"
+      :hint="t('config.automations.text.noticeHint')"
+      :error="errorOf('noticeText')"
+      :fields="noticeFields"
+      preview
+      @update:model-value="(template) => (action = { type: 'SEND_CUSTOMER_NOTICE', template })"
+    />
   </fieldset>
 </template>
 
@@ -370,21 +388,32 @@ const setNotifyText = (text: string): void => {
 .action {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
+  min-inline-size: 0;
   margin: 0;
-  padding: var(--space-3);
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-sm);
+  padding: 0;
+  border: 0;
 }
 .action__legend {
-  padding: 0 var(--space-1);
+  padding: 0;
+  margin-block-end: var(--space-3);
+}
+.action__title {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+.action__customer {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-block-start: var(--space-1);
   font-size: var(--text-sm);
   font-weight: 600;
 }
-.action__remove {
+.action__order {
   display: flex;
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin-inline-start: calc(-1 * var(--space-4)); /* the words of a quiet button line up with the rest of the detail */
 }
 .action__agents {
   display: flex;
@@ -395,21 +424,6 @@ const setNotifyText = (text: string): void => {
   margin: 0;
   font-size: var(--text-sm);
   font-weight: 600;
-}
-.action__placeholders {
-  font-size: var(--text-sm);
-  color: var(--color-ink-muted);
-}
-.action__placeholders-label {
-  margin: 0 0 var(--space-1);
-}
-.action__placeholders-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 .action__quick-reply-warn {
   margin: 0;

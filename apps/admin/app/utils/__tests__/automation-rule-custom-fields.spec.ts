@@ -6,8 +6,8 @@ import {
   customFieldIdOfChoice,
   customFieldOperators,
   emptyCustomFieldCondition,
-  noteFieldPlaceholders,
-  noticeFieldPlaceholders,
+  noteTextFields,
+  noticeTextFields,
 } from '../automation-rule-custom-fields';
 import { ruleDraftValidationIssue, emptyRuleDraft } from '../automation-rule-draft';
 
@@ -68,16 +68,16 @@ describe('the custom fields of an automation rule (ADR-0118 §13)', () => {
   });
 
   it('lists in a note every active field but a context one the page reports, and in a customer notice only those the customer sees (golden rule 1)', () => {
-    expect(noteFieldPlaceholders(CATALOG)).toEqual(['{{ticket.fields.project}}', '{{ticket.fields.hostProject}}', '{{ticket.fields.urgent}}', '{{ticket.fields.seats}}', '{{ticket.fields.modules}}', '{{ticket.fields.notes}}', '{{ticket.fields.plan}}']);
-    expect(noticeFieldPlaceholders(CATALOG)).toEqual(['{{ticket.fields.project}}', '{{ticket.fields.hostProject}}', '{{ticket.fields.seats}}', '{{ticket.fields.modules}}', '{{ticket.fields.notes}}']);
+    expect(noteTextFields(CATALOG).map(({ name }) => name)).toEqual(['ticket.fields.project', 'ticket.fields.hostProject', 'ticket.fields.urgent', 'ticket.fields.seats', 'ticket.fields.modules', 'ticket.fields.notes', 'ticket.fields.plan']);
+    expect(noticeTextFields(CATALOG).map(({ name }) => name)).toEqual(['ticket.fields.project', 'ticket.fields.hostProject', 'ticket.fields.seats', 'ticket.fields.modules', 'ticket.fields.notes']);
   });
 
   it('never offers a FILE field in a condition nor as a placeholder of a note or a notice (ADR-0143 §11)', () => {
     const files = field('f10', 'shots', 'FILE', { visibleToCustomer: true });
     expect(conditionCustomFields([PROJECT, files], []).map((f) => f.key)).toEqual(['project']);
     expect(customFieldOperators('FILE')).toEqual([]);
-    expect(noteFieldPlaceholders([PROJECT, files])).toEqual(['{{ticket.fields.project}}']);
-    expect(noticeFieldPlaceholders([PROJECT, files])).toEqual(['{{ticket.fields.project}}']);
+    expect(noteTextFields([PROJECT, files]).map(({ name }) => name)).toEqual(['ticket.fields.project']);
+    expect(noticeTextFields([PROJECT, files]).map(({ name }) => name)).toEqual(['ticket.fields.project']);
   });
 
   it('does not save a condition without a value, or with a number that is not one', () => {

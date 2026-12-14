@@ -103,6 +103,7 @@ describe('the rule the editor opens with, unsaved', () => {
     const opening = open([]);
     expect(opening).toMatchObject({
       kind: 'CREATE',
+      step: 'when',
       draft: {
         name: 'Pedir los datos que faltan', enabled: false, stopProcessing: false, trigger: { kind: 'EVENT', event: 'TOPIC_CHANGED' },
         conditions: { all: [{ field: 'CHANNEL', operator: 'IS', value: 'EMAIL' }, { field: 'CUSTOMER_REQUIRED_FIELDS', operator: 'IS', value: 'MISSING' }], any: [] },
@@ -118,11 +119,12 @@ describe('the rule the editor opens with, unsaved', () => {
 
   it('is the rule as it is when it is only off', () => {
     const off = aRule({ enabled: false, conditions: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'HIGH' }], any: [] } });
-    expect(open([off])).toMatchObject({ kind: 'OFF', ruleId: 'r1', draft: { name: 'Pedir datos', conditions: off.conditions, actions: off.actions, trigger: { kind: 'EVENT', event: 'TOPIC_CHANGED' } } });
+    expect(open([off])).toMatchObject({ kind: 'OFF', step: 'when', ruleId: 'r1', draft: { name: 'Pedir datos', conditions: off.conditions, actions: off.actions, trigger: { kind: 'EVENT', event: 'TOPIC_CHANGED' } } });
   });
 
   it('drops only what keeps the rule from the topic, and adds it to the topics of «alguna»', () => {
     const high: AutomationCondition = { field: 'PRIORITY', operator: 'IS', value: 'HIGH' };
+    expect(open([aRule({ conditions: { all: [onTopic(DAMAGE), high], any: [] } })])?.step).toBe('if');
     expect(open([aRule({ conditions: { all: [onTopic(DAMAGE), high], any: [] } })])?.draft.conditions).toEqual({ all: [high], any: [] });
     expect(open([aRule({ conditions: { all: [high], any: [onTopic(DAMAGE)] } })])?.draft.conditions).toEqual({ all: [high], any: [onTopic(DAMAGE), onTopic(BILLING)] });
     expect(open([aRule({ trigger: { type: 'EVENT', event: 'TICKET_CREATED' } })])?.draft.trigger).toEqual({ kind: 'EVENT', event: 'TOPIC_CHANGED' });
@@ -132,6 +134,7 @@ describe('the rule the editor opens with, unsaved', () => {
     const rule = byHand({ conditions: { all: [onTopic(BILLING)], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }, { type: 'SEND_CUSTOMER_NOTICE', template: 'Envíanos la factura.' }] });
     expect(open([rule])).toMatchObject({
       kind: 'TEXT',
+      step: 'action-1',
       ruleId: 'hand',
       draft: {
         conditions: { all: [onTopic(BILLING), { field: 'CUSTOMER_REQUIRED_FIELDS', operator: 'IS', value: 'MISSING' }], any: [] },
@@ -145,6 +148,7 @@ describe('the rule the editor opens with, unsaved', () => {
     const rule = aRule({ conditions: { all: [onTopic(BILLING)], any: [] }, actions: [welcome, { type: 'SEND_CUSTOMER_NOTICE', template: 'Nos falta:\n{{ticket.missingFields}}' }] });
     expect(open([rule])).toEqual({
       kind: 'LINK',
+      step: 'action-1',
       ruleId: 'r1',
       draft: expect.objectContaining({
         name: 'Pedir datos', conditions: rule.conditions,

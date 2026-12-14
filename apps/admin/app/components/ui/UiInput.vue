@@ -3,9 +3,9 @@ import { useId, useTemplateRef } from 'vue';
 
 /**
  * A text field with its label above it; an error is a sentence tied to the control, not a color. `multiline` makes it a text area. `controlAttrs` go on the control itself (the
- * ARIA of a list it drives, for instance), and `control` gives the parent the element, to read or place its caret.
+ * ARIA of a list it drives, for instance); `hideLabel` keeps the label for screen readers only, where a row of fields is named by the one before it; and `control` gives the parent the element, to read or place its caret.
  */
-const props = withDefaults(defineProps<{ label: string; modelValue: string; error?: string; hint?: string; multiline?: boolean; type?: string; required?: boolean; maxlength?: number; autocomplete?: string; rows?: number; controlAttrs?: Readonly<Record<string, string | undefined>> }>(), {
+const props = withDefaults(defineProps<{ label: string; modelValue: string; error?: string; hint?: string; multiline?: boolean; type?: string; required?: boolean; maxlength?: number; autocomplete?: string; rows?: number; hideLabel?: boolean; controlAttrs?: Readonly<Record<string, string | undefined>> }>(), {
   error: undefined,
   hint: undefined,
   multiline: false,
@@ -14,6 +14,7 @@ const props = withDefaults(defineProps<{ label: string; modelValue: string; erro
   maxlength: undefined,
   autocomplete: 'off',
   rows: 3,
+  hideLabel: false,
   controlAttrs: () => ({}),
 });
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
@@ -29,7 +30,7 @@ defineExpose({ control });
 
 <template>
   <div class="field">
-    <div class="field__head">
+    <div :class="hideLabel ? 'sr-only' : 'field__head'">
       <label
         class="field__label"
         :for="id"

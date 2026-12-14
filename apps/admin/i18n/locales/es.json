@@ -2735,13 +2735,134 @@
     },
     "automations": {
       "title": "Automatizaciones",
-      "description": "Reglas que cambian tickets, dejan notas internas, avisan a agentes o envían avisos del sistema cuando ocurre algo o tras un tiempo en un estado. Se aplican en el orden de la lista.",
+      "description": "Las reglas con el mismo disparador se aplican en orden, de arriba abajo.",
+      "groupTime": "Tras un tiempo en un estado",
+      "groupTimeNote": "Se revisan una vez por hora",
+      "moved": "«{name}» pasó al lugar {position} de {count}.",
+      "backToAll": "Todas las reglas",
+      "editTitle": "Editar regla",
+      "unsaved": "Cambios sin guardar",
+      "steps": {
+        "list": "Pasos de la regla",
+        "detail": "Detalle del paso elegido",
+        "when": "Cuando",
+        "if": "Si",
+        "then": "Entonces",
+        "andThen": "Y luego",
+        "after": "Después",
+        "any": "Al menos una de estas:",
+        "anyAfterAll": "Y al menos una de estas:",
+        "everyTicket": "Todos los tickets",
+        "whenTitle": "¿Cuándo se ejecuta?",
+        "ifTitle": "¿A qué tickets se aplica?",
+        "addTitle": "¿Qué debe hacer la regla?",
+        "afterTitle": "¿Y después de esta regla?",
+        "done": "Listo"
+      },
+      "after": {
+        "goesOn": "Sigue con las reglas siguientes",
+        "stops": "Se detiene aquí",
+        "goOn": "Seguir con las reglas siguientes",
+        "goOnHint": "Es lo habitual: se aplican todas las que coincidan, en el orden de la lista.",
+        "stop": "Detenerse aquí",
+        "stopHint": "Un ticket que cumple esta regla no pasa por las que están debajo.",
+        "stopHintTime": "En esa revisión, un ticket que cumple esta regla no pasa por las que están debajo. En la siguiente sí puede.",
+        "next": "Reglas que vienen después",
+        "leftOut": "Reglas que no se aplicarán",
+        "none": "No hay reglas debajo con este disparador."
+      },
+      "eventName": {
+        "TICKET_CREATED": "Se crea un ticket",
+        "CUSTOMER_REPLIED": "El cliente responde",
+        "STATUS_CHANGED": "Cambia el estado",
+        "ASSIGNEE_CHANGED": "Cambia el asignado",
+        "PRIORITY_CHANGED": "Cambia la prioridad",
+        "TOPIC_CHANGED": "Cambia el tema",
+        "SLA_BREACHED": "Se vence un SLA",
+        "ESCALATION_CREATED": "Se crea una derivación",
+        "TICKET_CREATED_BY_MOVE": "Llega un ticket movido",
+        "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "Llega un ticket por división",
+        "CUSTOM_FIELDS_CHANGED": "Se modifican los campos"
+      },
+      "text": {
+        "insert": "Insertar un dato del ticket",
+        "preview": "Así lo recibe el cliente",
+        "previewEmpty": "Escribe el aviso para ver cómo queda con los datos de un ticket.",
+        "noticeHint": "Sale por correo, como aviso del sistema.",
+        "noteHint": "Solo la ven los agentes.",
+        "agentNoticeHint": "Solo lo ven los agentes.",
+        "field": {
+          "ticketNumber": "Número del ticket",
+          "productName": "Producto",
+          "contactFirstName": "Nombre del cliente",
+          "ticketSubject": "Asunto",
+          "ticketPreviousNumber": "Número anterior",
+          "ticketMissingFields": "Campos que faltan",
+          "ticketMissingFieldsLink": "Enlace para completarlos"
+        },
+        "sample": {
+          "subject": "No puedo pagar la factura",
+          "previousNumber": "XYZ-87",
+          "missingFields": "- Número de factura\n- Comprobante de pago: 1 archivo, PDF",
+          "missingFieldsLink": "https://ejemplo.com/completar-campos"
+        }
+      },
+      "start": {
+        "templates": "Partir de una plantilla",
+        "templatesHint": "Se crea apagada, para que la revises antes de encenderla.",
+        "blank": "Partir de cero: ¿cuándo se ejecuta?",
+        "blankHint": "Elige qué la pone en marcha. Después defines a qué tickets se aplica y qué hace.",
+        "time": "Pasa un tiempo en un estado",
+        "template": {
+          "topicPriority": {
+            "title": "Subir la prioridad según el tema",
+            "text": "Cuando se crea un ticket, si el tema es el que elijas, cambia la prioridad."
+          },
+          "topicAssignee": {
+            "title": "Asignar según el tema",
+            "text": "Cuando se crea un ticket, si el tema es el que elijas, lo asigna a una persona."
+          },
+          "slaNotice": {
+            "title": "Avisar cuando se vence un SLA",
+            "text": "Cuando se vence un SLA, avisa al responsable actual.",
+            "writes": "Se venció un SLA de este ticket. Revísalo cuanto antes."
+          },
+          "waitingReminder": {
+            "title": "Recordar los que esperan al cliente",
+            "text": "Tras 2 días en Esperando al cliente, deja una nota interna.",
+            "writes": "El cliente lleva un tiempo sin responder. Revisa si conviene volver a escribirle."
+          },
+          "closeSolved": {
+            "title": "Cerrar los resueltos",
+            "text": "Tras 4 días en Resuelto, lo pasa a Cerrado."
+          },
+          "acknowledgement": {
+            "title": "Confirmar que recibimos el ticket",
+            "text": "Cuando se crea un ticket, envía un aviso al cliente.",
+            "writes": "Hola:\n\nRecibimos tu mensaje y lo registramos con el número {number}. Te responderemos lo antes posible.\n\nSi quieres agregar algo, responde a este correo.\n\nEquipo de {product}"
+          }
+        }
+      },
+      "eventGroup": {
+        "ticket": "Ticket",
+        "customer": "Cliente",
+        "deadlines": "Plazos y derivaciones",
+        "otherProduct": "Otro producto"
+      },
+      "actionGroup": {
+        "ticket": "Cambiar el ticket",
+        "team": "Avisar al equipo",
+        "customer": "Escribirle al cliente"
+      },
+      "stops": {
+        "title": "Se detiene aquí.",
+        "event": "Los tickets que cumplen esta regla no pasan por {rules}.",
+        "time": "Los tickets que cumplen esta regla no pasan por {rules} hasta la revisión siguiente.",
+        "rule": "«{name}»",
+        "several": "{rules} ni {last}"
+      },
       "enabled": "Activa",
       "disabled": "Apagada",
-      "turnOn": "Encender",
-      "turnOff": "Apagar",
-      "stopProcessing": "No sigue con las demás",
-      "actionCount": "Sin acciones | {count} acción | {count} acciones",
       "empty": {
         "title": "Aún no hay reglas",
         "text": "Cuando agregues reglas, aparecerán aquí en el orden en que se aplican."
@@ -2783,6 +2904,124 @@
       "moveDown": "Bajar",
       "deleteTitle": "¿Eliminar esta regla?",
       "deleteText": "«{name}» dejará de ejecutarse y no se puede recuperar.",
+      "sentence": {
+        "whole": "{when}, {actions}.",
+        "wholeIf": "{when}, si {conditions}, entonces {actions}.",
+        "group": "A todos los tickets: {actions}.",
+        "groupIf": "Si {conditions}: {actions}.",
+        "groupTime": "{when}: {actions}.",
+        "groupTimeIf": "{when}, si {conditions}: {actions}.",
+        "besides": "{all}, y además {any}",
+        "gone": "(ya no disponible)",
+        "gap": "…",
+        "nothing": "no hace nada",
+        "customerSees": "Lo ve el cliente.",
+        "condition": {
+          "CHANNEL": {
+            "IS": "el canal es {value}",
+            "IS_NOT": "el canal no es {value}"
+          },
+          "ORIGIN": {
+            "IS": "el origen es {value}",
+            "IS_NOT": "el origen no es {value}"
+          },
+          "TOPIC": {
+            "IS": "el tema es {value}",
+            "IS_NOT": "el tema no es {value}"
+          },
+          "PRIORITY": {
+            "IS": "la prioridad es {value}",
+            "IS_NOT": "la prioridad no es {value}"
+          },
+          "ASSIGNEE": {
+            "IS": "el responsable es {value}",
+            "IS_NOT": "el responsable no es {value}"
+          },
+          "OWNER_TEAM": {
+            "IS": "el equipo dueño es {value}",
+            "IS_NOT": "el equipo dueño no es {value}"
+          },
+          "COMPANY": {
+            "IS": "la empresa es {value}",
+            "IS_NOT": "la empresa no es {value}"
+          },
+          "SLA": {
+            "IS": "el SLA de {clock} está {value}",
+            "IS_NOT": "el SLA de {clock} no está {value}"
+          },
+          "STATUS_CATEGORY": {
+            "IS": "la categoría de estado es {value}",
+            "IS_NOT": "la categoría de estado no es {value}"
+          },
+          "STATUS": {
+            "IS": "el estado es {value}",
+            "IS_NOT": "el estado no es {value}"
+          },
+          "TICKET_TAG": {
+            "IS": "el ticket tiene la etiqueta {value}",
+            "IS_NOT": "el ticket no tiene la etiqueta {value}"
+          },
+          "COMPANY_TAG": {
+            "IS": "la empresa tiene la etiqueta {value}",
+            "IS_NOT": "la empresa no tiene la etiqueta {value}"
+          },
+          "ALIAS": {
+            "IS": "el alias es {value}",
+            "IS_NOT": "el alias no es {value}"
+          },
+          "other": "cumple otra condición"
+        },
+        "customerFields": {
+          "MISSING": "faltan campos obligatorios del cliente",
+          "COMPLETE": "no faltan campos obligatorios del cliente"
+        },
+        "none": {
+          "TOPIC": {
+            "IS": "no tiene tema",
+            "IS_NOT": "tiene tema"
+          },
+          "ASSIGNEE": {
+            "IS": "no tiene responsable",
+            "IS_NOT": "tiene responsable"
+          },
+          "COMPANY": {
+            "IS": "no tiene empresa",
+            "IS_NOT": "tiene empresa"
+          }
+        },
+        "customField": {
+          "IS": "«{field}» es {value}",
+          "IS_NOT": "«{field}» no es {value}",
+          "CONTAINS": "«{field}» incluye {value}",
+          "GT": "«{field}» es mayor que {value}",
+          "LT": "«{field}» es menor que {value}",
+          "checked": "«{field}» está marcado",
+          "unchecked": "«{field}» no está marcado"
+        },
+        "unread": {
+          "alias": "cumple una condición sobre el alias",
+          "customField": "cumple una condición sobre un campo del formulario"
+        },
+        "action": {
+          "SET_PRIORITY": "cambia la prioridad a {value}",
+          "SET_ASSIGNEE": "lo asigna a {value}",
+          "unassign": "lo deja sin asignar",
+          "SET_TOPIC": "cambia el tema a {value}",
+          "ADD_TICKET_TAG": "agrega la etiqueta {value}",
+          "REMOVE_TICKET_TAG": "quita la etiqueta {value}",
+          "SET_STATUS": "cambia el estado a {value}",
+          "SET_STATUS_CATEGORY": "lo pasa a {value}",
+          "ADD_INTERNAL_NOTE": "deja una nota interna",
+          "SEND_CUSTOMER_NOTICE": "envía un aviso al cliente",
+          "notify": {
+            "ASSIGNEE": "avisa al responsable",
+            "OWNER_TEAM": "avisa al equipo dueño",
+            "TEAM": "avisa al equipo {value}",
+            "AGENTS": "avisa a {value}"
+          },
+          "other": "aplica otra acción"
+        }
+      },
       "runs": {
         "open": "Historial de ejecuciones",
         "title": "Historial de ejecuciones — {name}",
@@ -2814,17 +3053,18 @@
         }
       },
       "conditions": {
-        "all": "Cumplir todas estas",
-        "allHint": "Cada condición de abajo debe cumplirse.",
-        "any": "Cumplir alguna de estas",
-        "anyHint": "Al menos una condición de abajo debe cumplirse (deja este grupo vacío para omitirlo).",
+        "all": "Tienen que cumplirse todas",
+        "any": "Y además, al menos una de estas (opcional)",
         "everyTicket": "Todos los tickets: sin condiciones, la regla alcanza a cada ticket que cumple el disparador.",
         "add": "Agregar condición",
-        "remove": "Quitar",
+        "addAny": "Agregar alternativa",
+        "none": "Sin condiciones aquí.",
+        "row": { "all": "Condición {n}", "any": "Alternativa {n}" },
+        "removeLabel": { "all": "Quitar la condición {n}", "any": "Quitar la alternativa {n}" },
+        "slaField": "SLA de {clock}",
         "fieldLabel": "Campo",
         "operatorLabel": "Operador",
         "valueLabel": "Valor",
-        "slaClock": "Reloj de SLA",
         "unassigned": "Sin asignar",
         "noTopic": "Sin tema",
         "noCompany": "Sin empresa",
@@ -2884,18 +3124,18 @@
       },
       "editor": {
         "name": "Nombre",
-        "triggerKind": "Tipo de disparador",
         "triggerEvent": "Cuando ocurre algo",
-        "triggerTime": "Tras tiempo en un estado",
-        "event": "Evento",
-        "timeAmount": "Cantidad",
+        "triggerTime": "Tras un tiempo en un estado",
+        "triggerEventHint": "Al momento, con cada ticket.",
+        "triggerTimeHint": "Se revisa una vez por hora.",
+        "timeAmount": "Tiempo",
         "timeUnit": "Unidad",
         "timeUnitOption": {
           "MINUTES": "Minutos",
           "HOURS": "Horas",
           "DAYS": "Días"
         },
-        "timeScope": "Solo mientras esté en",
+        "timeScope": "En el estado",
         "timeScopeAny": "Cualquier estado",
         "action": "Acción",
         "actionSetPriority": "Cambiar prioridad",
@@ -2905,13 +3145,12 @@
         "priority": "Prioridad",
         "statusCategory": "Categoría de estado",
         "status": "Estado",
+        "chooseTopic": "Elige un tema",
+        "chooseAgent": "Elige a una persona",
         "chooseStatus": "Elige un estado",
         "noteText": "Texto de la nota",
-        "noticeTemplate": "Plantilla del aviso",
-        "noticePlaceholders": "Campos que puedes usar en el aviso:",
-        "notePlaceholders": "Campos que puedes usar en la nota:",
+        "noticeTemplate": "Texto del aviso",
         "enabledOnCreate": "Encender al crearla",
-        "actionsHeading": "Acciones",
         "addAction": "Agregar acción",
         "removeAction": "Quitar",
         "removeActionLabel": "Quitar la acción {n}",
@@ -2947,8 +3186,9 @@
           "timeAmount": "Ingresa un número entero de al menos 1.",
           "timeScopeClosed": "Las reglas por tiempo no pueden usar la categoría Cerrado. Elige otro alcance.",
           "noteText": "Escribe el texto de la nota interna.",
-          "noticeText": "Escribe la plantilla del aviso al cliente.",
+          "noticeText": "Escribe el texto del aviso al cliente.",
           "agentNoticeText": "Escribe el texto que verán los agentes.",
+          "assignee": "Elige a quién se asigna.",
           "topic": "Elige un tema.",
           "status": "Elige un estado.",
           "statusRepeated": "Una regla cambia el estado una sola vez: deja una acción de estado o de categoría.",
@@ -2988,8 +3228,8 @@
         "CREATE": "Esta regla es una sugerencia y aún no está guardada. Revísala antes de guardarla; puedes encenderla al crearla.",
         "OFF": "Esta regla ya pide los campos que faltan, pero está apagada. Revísala y enciéndela desde la lista.",
         "TOPIC": "La regla incluye ahora el tema elegido. El cambio no se guarda hasta que guardes la regla.",
-        "TEXT": "La plantilla incluye ahora la lista de los campos que faltan y el enlace para completarlos. Quita los datos que pedía por escrito. El cambio no se guarda hasta que guardes la regla.",
-        "LINK": "La plantilla incluye ahora el enlace para completar los campos que faltan. El cambio no se guarda hasta que guardes la regla."
+        "TEXT": "El aviso incluye ahora la lista de los campos que faltan y el enlace para completarlos. Quita los datos que pedía por escrito. El cambio no se guarda hasta que guardes la regla.",
+        "LINK": "El aviso incluye ahora el enlace para completar los campos que faltan. El cambio no se guarda hasta que guardes la regla."
       }
     },
     "satisfactionSurvey": {
@@ -4895,6 +5135,7 @@
       "disabled": "Desactivado",
       "blocked": "Bloqueado, con su motivo",
       "withHint": "Con ayuda y obligatorio",
+      "hiddenLabel": "Con la etiqueta solo para lectores de pantalla",
       "withError": "Con error",
       "multiline": "Varias líneas",
       "withPlaceholder": "Sin elegir",
@@ -4940,6 +5181,8 @@
       "withSuggestion": "Bajo el contraste recomendado, con una sugerencia",
       "switchOn": "Encendido",
       "switchOff": "Apagado",
+      "switchRow": "En una fila, con la palabra del estado",
+      "switchBusy": "Esperando la respuesta",
       "rangeOnward": "Sin fin: desde un día",
       "rangeToToday": "Sin fin en un informe: hasta hoy",
       "rangeInBar": "En una barra de filtros: la etiqueta en el botón"
@@ -4988,7 +5231,10 @@
     "switch": {
       "label": "Mostrar a Tasu",
       "sealLabel": "Sello 済 en las consultas resueltas",
-      "hint": "Si lo apagas, el estado sigue diciendo con texto que la consulta está resuelta."
+      "hint": "Si lo apagas, el estado sigue diciendo con texto que la consulta está resuelta.",
+      "rowLabel": "Acuse de recibo",
+      "rowOn": "Activa",
+      "rowOff": "Apagada"
     },
     "dialog": {
       "open": "Abrir el diálogo",

@@ -63,6 +63,15 @@ export function conditionFieldOptions(t: (key: string) => string, offerAlias = t
   return CONDITION_FIELDS.filter((field) => field !== 'ALIAS' || offerAlias).map((field) => ({ value: field, label: t(`config.automations.conditions.field.${field}`) }));
 }
 
+/**
+ * The choice of a select whose empty value already means «none» (`null`), while what it asks for is still to be chosen (empty, as a template leaves it): an option that says so is selected, and goes away
+ * with the choice.
+ */
+const TO_CHOOSE = 'to-choose';
+export const choiceOrNone = (held: string | null): string => (held === null ? '' : held || TO_CHOOSE);
+export const withToChoose = (options: readonly ChoiceOption[], held: string | null, label: string): (ChoiceOption & { disabled?: boolean })[] =>
+  held === '' ? [{ value: TO_CHOOSE, label, disabled: true }, ...options] : [...options];
+
 export function statusesInCategory(lookup: Lookup, category: string): { value: string; label: string }[] {
   return lookup
     .statuses()

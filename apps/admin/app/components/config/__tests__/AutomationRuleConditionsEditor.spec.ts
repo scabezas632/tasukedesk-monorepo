@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
 import type { AutomationConditions, CustomField } from '@tasuke/sdk';
@@ -333,7 +333,7 @@ describe('the first-response SLA condition of a product that does not measure it
 
   it('warns after the clock is switched to the first response, and never blocks the choice', async () => {
     const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, measureFirstResponse: false, modelValue: conditions('RESOLUTION') } });
-    await wrapper.get('[data-part="condition-all-0"]').findAll('select')[2]!.setValue('FIRST_RESPONSE');
+    await wrapper.get('[data-part="condition-all-0"]').get('select').setValue('SLA:FIRST_RESPONSE');
     expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({ all: [{ field: 'SLA', operator: 'IS', clock: 'FIRST_RESPONSE', value: 'BREACHED' }], any: [] });
   });
 });
@@ -366,5 +366,90 @@ describe('a condition without a value', () => {
     expect(row.findAll('[aria-invalid="true"]')).toHaveLength(1);
     expect(row.findAll('select, input').at(-1)?.attributes('aria-invalid')).toBe('true');
     expect(row.get('[data-part="error"]').text()).toBe(es.config.automations.editor.validation.condition);
+  });
+});
+
+describe('the clock of an SLA condition', () => {
+  it('is part of the field, by its name, so the condition fits in one line', async () => {
+    const wrapper = mount(AutomationRuleConditionsEditor, {
+      props: { modelValue: { all: [{ field: 'SLA', operator: 'IS', clock: 'FIRST_RESPONSE', value: 'ON_TIME' }], any: [] }, lookup: createLookup(EMPTY_DIRECTORY) },
+    });
+    const options = wrapper.findAll('option').map((option) => option.text());
+    expect(options).toEqual(expect.arrayContaining(['SLA de primera respuesta', 'SLA de resolución']));
+    expect(options.filter((text) => text.includes('.'))).toEqual([]);
+    const selects = wrapper.findAll('select');
+    expect(selects).toHaveLength(3);
+    expect((selects[0]!.element as HTMLSelectElement).value).toBe('SLA:FIRST_RESPONSE');
+    await selects[0]!.setValue('PRIORITY');
+    await wrapper.setProps({ modelValue: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'NORMAL' }], any: [] } });
+    await selects[0]!.setValue('SLA:RESOLUTION');
+    expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({ all: [{ field: 'SLA', operator: 'IS', clock: 'RESOLUTION', value: 'ON_TIME' }], any: [] });
+  });
+});
+
+describe('the line of a condition', () => {
+  const copy = es.config.automations.conditions;
+  const high: AutomationConditions['all'][number] = { field: 'PRIORITY', operator: 'IS', value: 'HIGH' };
+  /** The editor with a parent that keeps what it says, as the form does. */
+  const live = (modelValue: AutomationConditions) => {
+    const wrapper = mount(AutomationRuleConditionsEditor, {
+      props: { lookup, modelValue, 'onUpdate:modelValue': (next: AutomationConditions) => void wrapper.setProps({ modelValue: next }) },
+      attachTo: document.body,
+    });
+    return wrapper;
+  };
+  const focused = (wrapper: ReturnType<typeof live>): string | null | undefined => {
+    const row = document.activeElement?.closest('[role="group"]');
+    return `${row?.getAttribute('aria-label') ?? ''}|${document.activeElement?.getAttribute('data-part') ?? document.activeElement?.tagName ?? ''}` + (wrapper.get('[data-part="automation-conditions"]').element.contains(document.activeElement) ? '' : ' (outside)');
+  };
+
+  it('names each row by its place, and keeps the names of its controls for screen readers', () => {
+    const wrapper = live({ all: [high, high], any: [high] });
+    expect(wrapper.findAll('[role="group"]').map((row) => row.attributes('aria-label'))).toEqual(['Condición 1', 'Condición 2', 'Alternativa 1']);
+    const row = wrapper.get('[data-part="condition-all-0"]');
+    expect(row.findAll('label').map((label) => [label.text(), label.classes().includes('sr-only')])).toEqual([[copy.fieldLabel, true], [copy.operatorLabel, true], [copy.valueLabel, true]]);
+    expect(row.get('[data-part="remove-condition"]').attributes('aria-label')).toBe(copy.removeLabel.all.replace('{n}', '1'));
+    wrapper.unmount();
+  });
+
+  it('takes the focus when it is added, and gives it to what takes its place when it is removed', async () => {
+    const wrapper = live({ all: [high], any: [] });
+    await wrapper.get('[data-part="add-condition-all"]').trigger('click');
+    await flushPromises();
+    expect(focused(wrapper)).toBe('Condición 2|SELECT');
+    await wrapper.get('[data-part="condition-all-0"] [data-part="remove-condition"]').trigger('click');
+    await flushPromises();
+    expect(focused(wrapper)).toBe('Condición 1|remove-condition');
+    await wrapper.get('[data-part="condition-all-0"] [data-part="remove-condition"]').trigger('click');
+    await flushPromises();
+    expect(focused(wrapper)).toBe('|add-condition-all');
+    wrapper.unmount();
+  });
+
+  it('says that a group is empty only when the other one is not', async () => {
+    const wrapper = live({ all: [], any: [high] });
+    expect(wrapper.text()).toContain(copy.none);
+    await wrapper.setProps({ modelValue: { all: [], any: [] } });
+    expect(wrapper.text()).not.toContain(copy.none);
+    wrapper.unmount();
+  });
+});
+
+describe('a condition on a topic still to be chosen, as a template leaves it', () => {
+  const topics = createLookup({ ...EMPTY_DIRECTORY, topics: [{ id: 'billing', name: 'Facturación', parentTopicId: null, depth: 1, archived: false }] } as unknown as Parameters<typeof createLookup>[0]);
+
+  it('asks for it, never read as «Sin tema», and is done once one is chosen', async () => {
+    const wrapper = mount(AutomationRuleConditionsEditor, {
+      props: { lookup: topics, invalid: ['condition-all-0'], modelValue: { all: [{ field: 'TOPIC', operator: 'IS', value: '' }], any: [] }, 'onUpdate:modelValue': (modelValue: AutomationConditions) => void wrapper.setProps({ modelValue }) },
+    });
+    const value = () => wrapper.get('[data-part="condition-all-0"]').findAll('select').at(-1)!;
+    const chosen = () => (value().element as HTMLSelectElement).selectedOptions[0]?.textContent?.trim();
+    expect(chosen()).toBe(es.config.automations.editor.chooseTopic);
+    expect(value().attributes('aria-invalid')).toBe('true');
+    await value().setValue('billing');
+    expect(wrapper.props('modelValue')!.all).toEqual([{ field: 'TOPIC', operator: 'IS', value: 'billing' }]);
+    expect(value().findAll('option').map((option) => option.text())).toEqual([es.config.automations.conditions.noTopic, 'Facturación']);
+    await value().setValue('');
+    expect(wrapper.props('modelValue')!.all).toEqual([{ field: 'TOPIC', operator: 'IS', value: null }]);
   });
 });

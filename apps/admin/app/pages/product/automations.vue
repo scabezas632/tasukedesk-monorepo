@@ -6,7 +6,7 @@ import UnsavedChangesDialog from '../../components/config/UnsavedChangesDialog.v
 import { useAutomationRules } from '../../composables/useAutomationRules';
 import { useSuggestedRule } from '../../composables/useSuggestedRule';
 import { useUnsavedChanges } from '../../composables/useUnsavedChanges';
-import { ruleInAddress, withRule } from '../../utils/automation-address';
+import { isNewRule, ruleInAddress, withRule } from '../../utils/automation-address';
 import { createLookup, EMPTY_DIRECTORY } from '../../utils/directory';
 
 // ADR-0085 §7, §10: the product's automation rules, for its PRODUCT_ADMIN.
@@ -40,6 +40,12 @@ const retryAll = async (): Promise<void> => {
 const route = useRoute();
 const router = useRouter();
 const opened = computed(() => ruleInAddress(route.query));
+/** Over the list, the screen is the one of a rule: it says which, and the line about the list goes. A rule that is gone leaves the list. */
+const title = computed(() => {
+  if (isNewRule(opened.value)) return t('config.automations.add');
+  return rules.items.value.some((rule) => rule.id === opened.value) ? t('config.automations.editTitle') : t('config.automations.title');
+});
+const onList = computed(() => title.value === t('config.automations.title'));
 const listAddress = () => ({ path: route.path, query: withRule(route.query, undefined) });
 const dirty = ref(false);
 const { asking, stay, leave } = useUnsavedChanges(dirty, (to, from) => ruleInAddress(to.query) !== ruleInAddress(from.query));
@@ -61,8 +67,8 @@ useHead({ title: () => t('config.automations.title') });
 <template>
   <ConfigPage
     section="tickets"
-    :title="t('config.automations.title')"
-    :description="t('config.automations.description')"
+    :title="title"
+    :description="onList ? t('config.automations.description') : undefined"
     :product-name="productName"
     :state="state"
     :code="code"
@@ -71,6 +77,7 @@ useHead({ title: () => t('config.automations.title') });
     <AutomationsPanel
       v-if="panelProductId !== undefined"
       :product-id="panelProductId"
+      :product-name="productName"
       :lookup="lookup"
       :rules="rules.items.value"
       :actions="rules.actions"

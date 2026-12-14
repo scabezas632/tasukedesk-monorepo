@@ -120,35 +120,40 @@ function reachingDraft(rule: AutomationRule, topicId: string): RuleDraft {
   };
 }
 
-/** The rule with `added` at the end of one of its notices, whose text stays as the admin wrote it. */
-function addingDraft(rule: AutomationRule, to: (action: AutomationAction) => boolean, added: string): RuleDraft {
+type Opening = Pick<SuggestedRule, 'draft' | 'step'>;
+
+/** The rule with `added` at the end of one of its notices, whose text stays as the admin wrote it, opened at that notice. */
+function addingDraft(rule: AutomationRule, to: (action: AutomationAction) => boolean, added: string): Opening {
   const draft = ruleToDraft(rule);
   const first = draft.actions.findIndex(to);
-  return { ...draft, actions: draft.actions.map((action, index) => (index === first && isNotice(action) ? { ...action, template: `${action.template}\n\n${added}` } : action)) };
+  return {
+    step: `action-${first}`,
+    draft: { ...draft, actions: draft.actions.map((action, index) => (index === first && isNotice(action) ? { ...action, template: `${action.template}\n\n${added}` } : action)) },
+  };
 }
 
 /** The rule with the list and the link at the end of its first notice, and only for tickets that miss fields. */
-function listingDraft(rule: AutomationRule, language: CustomerLanguage): RuleDraft {
-  const draft = addingDraft(rule, isNotice, `${LIST}\n\n${SUGGESTED[language].link}`);
+function listingDraft(rule: AutomationRule, language: CustomerLanguage): Opening {
+  const { draft, step } = addingDraft(rule, isNotice, `${LIST}\n\n${SUGGESTED[language].link}`);
   const { all, any } = draft.conditions;
-  return {
-    ...draft,
-    conditions: { all: all.some((condition) => condition.field === 'CUSTOMER_REQUIRED_FIELDS') ? all : [...all, MISSING], any },
-  };
+  return { step, draft: { ...draft, conditions: { all: all.some((condition) => condition.field === 'CUSTOMER_REQUIRED_FIELDS') ? all : [...all, MISSING], any } } };
 }
 
 const lists = (action: AutomationAction): boolean => isNotice(action) && LIST_FIELD.test(action.template);
 
-/** The rule the editor opens with for a suggestion about an existing one. */
-function draftFor(kind: Exclude<SuggestionKind, 'CREATE'>, rule: AutomationRule, topicId: string, language: CustomerLanguage): RuleDraft {
+/** The rule the editor opens with for a suggestion about an existing one, at what the suggestion changed. */
+function openingFor(kind: Exclude<SuggestionKind, 'CREATE'>, rule: AutomationRule, topicId: string, language: CustomerLanguage): Opening {
   if (kind === 'TEXT') return listingDraft(rule, language);
-  return kind === 'LINK' ? addingDraft(rule, lists, SUGGESTED[language].link) : reachingDraft(rule, topicId);
+  if (kind === 'LINK') return addingDraft(rule, lists, SUGGESTED[language].link);
+  return { step: kind === 'TOPIC' ? 'if' : 'when', draft: reachingDraft(rule, topicId) };
 }
 
 /** What the rule editor opens with: a draft nobody saved, and the rule it changes when it is not a new one. */
 export interface SuggestedRule {
   readonly kind: SuggestionKind;
   readonly draft: RuleDraft;
+  /** The step of the editor that shows what was suggested. */
+  readonly step: 'when' | 'if' | `action-${number}`;
   readonly ruleId?: string;
 }
 
@@ -173,6 +178,6 @@ export function openingOf(query: Readonly<Record<string, unknown>>, rules: reado
   const topicId = suggestedTopic(query);
   const suggestion = topicId === undefined ? undefined : missingFieldsSuggestion(rules, topicId);
   if (topicId === undefined || suggestion === undefined) return undefined;
-  if (suggestion.kind === 'CREATE') return { kind: 'CREATE', draft: newDraft(language) };
-  return { kind: suggestion.kind, ruleId: suggestion.rule.id, draft: draftFor(suggestion.kind, suggestion.rule, topicId, language) };
+  if (suggestion.kind === 'CREATE') return { kind: 'CREATE', step: 'when', draft: newDraft(language) };
+  return { kind: suggestion.kind, ruleId: suggestion.rule.id, ...openingFor(suggestion.kind, suggestion.rule, topicId, language) };
 }

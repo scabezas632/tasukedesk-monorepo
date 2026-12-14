@@ -85,7 +85,7 @@ describe('the automations of a product (ADR-0085 §10)', () => {
     expect(api).toHaveBeenCalledWith(`/api/products/${PRODUCT}/automation-rules`);
     expect(wrapper.get('h1').text()).toBe(es.config.automations.title);
     expect(wrapper.findAll('[data-part="automation-rule"]')).toHaveLength(1);
-    await wrapper.get('[data-part="automation-disable"]').trigger('click');
+    await wrapper.get('[role="switch"]').trigger('click');
     await flushPromises();
     expect(api).toHaveBeenCalledWith(`/api/products/${PRODUCT}/automation-rules/r1/disable`, { method: 'POST' });
     expect(api.mock.calls.filter(([url]) => (url as string).endsWith('/automation-rules')).length).toBeGreaterThanOrEqual(2);
@@ -134,7 +134,7 @@ describe('the automations of a product (ADR-0085 §10)', () => {
       new Promise((resolve) => {
         release = resolve;
       });
-    await wrapper.get('[data-part="automation-disable"]').trigger('click');
+    await wrapper.get('[role="switch"]').trigger('click');
     await flushPromises();
     expect(wrapper.find('[data-part="automation-rule-list"]').exists()).toBe(true);
     release({ items: [{ ...RULE, enabled: false }], version: 1 });
@@ -145,6 +145,8 @@ describe('the automations of a product (ADR-0085 §10)', () => {
 
 describe('the address of a rule', () => {
   const editor = (wrapper: VueWrapper) => wrapper.find('[data-part="automation-rule-editor"]');
+  /** The title of the screen, and whether the line about the list is under it. */
+  const heading = (wrapper: VueWrapper): [string, boolean] => [wrapper.get('h1').text(), wrapper.find('[data-part="description"]').exists()];
   const nameIn = (wrapper: VueWrapper): string => (wrapper.get('[data-part="automation-rule-name"] input').element as HTMLInputElement).value;
   const listOf = (...items: unknown[]): void => {
     listAnswer = () => Promise.resolve({ items, version: 1 });
@@ -176,8 +178,10 @@ describe('the address of a rule', () => {
     await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe(`${LIST}?rule=r1`);
     expect(editor(wrapper).exists()).toBe(true);
+    expect(heading(wrapper)).toEqual([es.config.automations.editTitle, false]);
     router.back();
     await flushPromises();
+    expect(heading(wrapper)).toEqual([es.config.automations.title, true]);
     expect(router.currentRoute.value.fullPath).toBe(LIST);
     expect(wrapper.findAll('[data-part="automation-rule"]')).toHaveLength(1);
   });
@@ -188,10 +192,26 @@ describe('the address of a rule', () => {
     await wrapper.get('[data-part="automation-add"]').trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.query).toEqual({ rule: 'new' });
+    expect(heading(wrapper)).toEqual([es.config.automations.add, false]);
     await wrapper.get('[data-part="automation-cancel"]').trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe(LIST);
     expect(editor(wrapper).exists()).toBe(false);
+  });
+
+  it('names what a new rule starts from, so going back chooses again', async () => {
+    const { wrapper, router } = await mountPage(`${LIST}?rule=new`);
+    await flushPromises();
+    expect(wrapper.find('[data-part="rule-template"]').exists()).toBe(true);
+    await router.push(`${LIST}?rule=new-topicPriority`);
+    await flushPromises();
+    expect(heading(wrapper)).toEqual([es.config.automations.add, false]);
+    expect(editor(wrapper).exists()).toBe(true);
+    router.back();
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({ rule: 'new' });
+    expect(editor(wrapper).exists()).toBe(false);
+    expect(wrapper.find('[data-part="rule-template"]').exists()).toBe(true);
   });
 
   it('closes by going back when the list is the entry before, so the history holds it once', async () => {
@@ -213,6 +233,7 @@ describe('the address of a rule', () => {
     const { wrapper } = await mountPage(`${LIST}?rule=gone`);
     await flushPromises();
     expect(wrapper.get('[data-part="automation-missing"]').text()).toBe(es.config.automations.missing);
+    expect(heading(wrapper)).toEqual([es.config.automations.title, true]);
     expect(wrapper.findAll('[data-part="automation-rule"]')).toHaveLength(1);
     expect(wrapper.find('[data-part="automation-add"]').exists()).toBe(true);
   });
