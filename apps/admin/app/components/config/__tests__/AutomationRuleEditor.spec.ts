@@ -48,6 +48,8 @@ function mountEditor(draft: RuleDraft, ruleId?: string, version = 1) {
   return { wrapper, create, update };
 }
 
+/** The error said at one part of the form. */
+const errorAt = (wrapper: VueWrapper, part: string): string => wrapper.get(`[data-part="${part}"] [data-part="error"]`).text();
 const timeScopeSelect = (wrapper: VueWrapper) => wrapper.get('[data-part="automation-time-scope"] select');
 const timeStatusSelect = (wrapper: VueWrapper) => wrapper.get('[data-part="automation-time-status"] select');
 const timeScopeValues = (wrapper: VueWrapper) => {
@@ -99,7 +101,7 @@ describe('the time amount of an automation rule', () => {
     await wrapper.get('form').trigger('submit');
     await flushPromises();
     expect(create).not.toHaveBeenCalled();
-    expect(wrapper.get('.rule-editor__notice').text()).toBe(es.config.automations.editor.validation.timeAmount);
+    expect(errorAt(wrapper, 'automation-time-amount')).toBe(es.config.automations.editor.validation.timeAmount);
   });
 
   it('saves an amount typed as whole digits', async () => {
@@ -153,7 +155,7 @@ describe('the time scope of an automation rule', () => {
     const { wrapper, update } = mountEditor(draft, 'rule-1');
     await wrapper.get('form').trigger('submit');
     expect(update).not.toHaveBeenCalled();
-    expect(wrapper.get('.rule-editor__notice').text()).toBe(es.config.automations.editor.validation.timeScopeClosed);
+    expect(errorAt(wrapper, 'automation-time-scope')).toBe(es.config.automations.editor.validation.timeScopeClosed);
 
     await timeScopeSelect(wrapper).setValue('OPEN');
     await wrapper.get('form').trigger('submit');
@@ -176,7 +178,7 @@ describe('the time scope of an automation rule', () => {
     const { wrapper, update } = mountEditor(draft, 'rule-1');
     await wrapper.get('form').trigger('submit');
     expect(update).not.toHaveBeenCalled();
-    expect(wrapper.get('.rule-editor__notice').text()).toBe(es.config.automations.editor.validation.condition);
+    expect(errorAt(wrapper, 'condition-all-0')).toBe(es.config.automations.editor.validation.condition);
   });
 
   it('refuses to save when a notify-agents action has no recipients chosen', async () => {
@@ -188,7 +190,7 @@ describe('the time scope of an automation rule', () => {
     const { wrapper, update } = mountEditor(draft, 'rule-1');
     await wrapper.get('form').trigger('submit');
     expect(update).not.toHaveBeenCalled();
-    expect(wrapper.get('.rule-editor__notice').text()).toBe(es.config.automations.editor.validation.notifyAgents);
+    expect(errorAt(wrapper, 'automation-action-0')).toBe(es.config.automations.editor.validation.notifyAgents);
   });
 
   it('adds and removes actions, keeping at least one', async () => {
@@ -454,5 +456,111 @@ describe('the first-response SLA condition when the product SLA does not measure
     const resolution = mountEditor(draft('RESOLUTION'));
     await flushPromises();
     expect(resolution.wrapper.find('[data-part="first-response-not-measured"]').exists()).toBe(false);
+  });
+});
+
+describe('the errors of the form', () => {
+  const save = async (wrapper: VueWrapper): Promise<void> => {
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+  };
+  const note = (text: string) => ({ type: 'ADD_INTERNAL_NOTE' as const, note: { source: 'TEXT' as const, text } });
+
+  it('says nothing before the first try to save', () => {
+    const { wrapper } = mountEditor(emptyRuleDraft());
+    expect(wrapper.find('[data-part="error"]').exists()).toBe(false);
+  });
+
+  it('says what the name needs at the name, marks it and gives it the focus', async () => {
+    const { wrapper, create } = mountEditor(emptyRuleDraft());
+    await save(wrapper);
+    expect(create).not.toHaveBeenCalled();
+    const name = wrapper.get('[data-part="automation-rule-name"] input');
+    expect(errorAt(wrapper, 'automation-rule-name')).toBe(es.config.automations.editor.validation.name);
+    expect(name.attributes('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(name.element);
+    expect(wrapper.find('.rule-editor__notice').exists()).toBe(false);
+  });
+
+  it('says every error at once, each at its field, with the focus on the first one of the form', async () => {
+    const { wrapper } = mountEditor({ ...emptyRuleDraft(), name: 'Nueva', conditions: { all: [{ field: 'STATUS', operator: 'IS', value: '' }], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }, note('')] });
+    await save(wrapper);
+    expect(wrapper.findAll('[data-part="error"]')).toHaveLength(2);
+    expect(errorAt(wrapper, 'condition-all-0')).toBe(es.config.automations.editor.validation.condition);
+    expect(errorAt(wrapper, 'automation-action-1')).toBe(es.config.automations.editor.validation.noteText);
+    expect(wrapper.get('[data-part="condition-all-0"]').element.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement?.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('takes an error away as soon as its field is right, and keeps the others', async () => {
+    const { wrapper } = mountEditor({ ...emptyRuleDraft(), actions: [note('')] });
+    await save(wrapper);
+    expect(wrapper.findAll('[data-part="error"]')).toHaveLength(2);
+    await wrapper.get('[data-part="automation-rule-name"] input').setValue('Nueva');
+    expect(wrapper.find('[data-part="automation-rule-name"] [data-part="error"]').exists()).toBe(false);
+    expect(errorAt(wrapper, 'automation-action-0')).toBe(es.config.automations.editor.validation.noteText);
+    await wrapper.get('[data-part="automation-action-0"] textarea').setValue('Lista');
+    expect(wrapper.find('[data-part="error"]').exists()).toBe(false);
+  });
+
+  it('waits for the next try once everything was right again', async () => {
+    const { wrapper } = mountEditor(emptyRuleDraft());
+    await save(wrapper);
+    const name = wrapper.get('[data-part="automation-rule-name"] input');
+    await name.setValue('Nueva');
+    await name.setValue('');
+    expect(wrapper.find('[data-part="error"]').exists()).toBe(false);
+  });
+
+  it.each([
+    ['a tag that is missing', [{ type: 'ADD_TICKET_TAG' as const, tagId: '' }], 'tag' as const],
+    ['a topic that is missing', [{ type: 'SET_TOPIC' as const, topicId: '' }], 'topic' as const],
+    ['a customer notice without text', [{ type: 'SEND_CUSTOMER_NOTICE' as const, template: '' }], 'noticeText' as const],
+    ['a quick reply that is missing', [{ type: 'ADD_INTERNAL_NOTE' as const, note: { source: 'QUICK_REPLY' as const, quickReplyId: '' } }], 'quickReply' as const],
+    ['a team that is missing', [{ type: 'NOTIFY_AGENTS' as const, recipients: { kind: 'TEAM' as const, teamId: '' }, text: 'Ping' }], 'notifyTeam' as const],
+    ['a notice to agents without text', [{ type: 'NOTIFY_AGENTS' as const, recipients: { kind: 'ASSIGNEE' as const }, text: '' }], 'agentNoticeText' as const],
+  ])('puts %s at a control of its action', async (_case, list, issue) => {
+    const { wrapper } = mountEditor({ ...emptyRuleDraft(), name: 'Nueva', actions: list });
+    await save(wrapper);
+    expect(errorAt(wrapper, 'automation-action-0')).toBe(es.config.automations.editor.validation[issue]);
+    const invalid = wrapper.get('[data-part="automation-action-0"] [aria-invalid="true"]');
+    expect(document.activeElement).toBe(invalid.element);
+    expect(invalid.attributes('aria-describedby')).toBe(wrapper.get('[data-part="automation-action-0"] [data-part="error"]').attributes('id'));
+  });
+
+  it('says that no agent is ticked at the group of agents, and focuses its first box', async () => {
+    const AGENT = { id: '00000000-0000-7000-8000-0000000000e1', displayName: 'Grace Hopper', active: true };
+    const wrapper = mount(AutomationRuleEditor, {
+      props: { draft: { ...emptyRuleDraft(), name: 'Nueva', actions: [{ type: 'NOTIFY_AGENTS', recipients: { kind: 'AGENTS', agentIds: [] }, text: 'Ping' }] }, productId: 'p', lookup: createLookup({ ...EMPTY_DIRECTORY, agents: [AGENT] as never }), actions: actions() },
+      attachTo: document.body,
+    });
+    attached.push(wrapper);
+    await save(wrapper);
+    const group = wrapper.get('[data-part="automation-action-0"] [role="group"]');
+    expect(group.attributes('aria-describedby')).toBe(wrapper.get('[data-part="automation-action-0"] [data-part="error"]').attributes('id'));
+    expect(document.activeElement).toBe(group.get('input').element);
+  });
+
+  it('says that a rule left without actions needs one, at the button that adds it', async () => {
+    const { wrapper, update } = mountEditor({ ...emptyRuleDraft(), name: 'Vacía', actions: [] }, 'rule-1');
+    await save(wrapper);
+    expect(update).not.toHaveBeenCalled();
+    expect(errorAt(wrapper, 'automation-actions')).toBe(es.config.automations.editor.validation.actions);
+    expect(document.activeElement).toBe(wrapper.get('[data-part="add-action"]').element);
+    await wrapper.get('[data-part="add-action"]').trigger('click');
+    expect(wrapper.find('[data-part="error"]').exists()).toBe(false);
+  });
+
+  it('says a refusal of the API in an error notice beside the buttons', async () => {
+    const wrapper = mount(AutomationRuleEditor, {
+      props: { draft: { ...emptyRuleDraft(), name: 'Nueva' }, productId: 'p', lookup, actions: actions(vi.fn(() => Promise.resolve({ ok: false, code: 'CONCURRENT_MODIFICATION' })) as never) },
+      attachTo: document.body,
+    });
+    attached.push(wrapper);
+    await save(wrapper);
+    const refusal = wrapper.get('.rule-editor__notice');
+    expect(refusal.classes()).toContain('notice--error');
+    expect(refusal.attributes('role')).toBe('alert');
+    expect(refusal.text()).toBe(es.errors.CONCURRENT_MODIFICATION);
   });
 });

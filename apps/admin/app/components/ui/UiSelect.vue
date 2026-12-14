@@ -7,15 +7,17 @@ import UiSelectMark from './UiSelectMark.vue';
  * A native select under a label, whose open list belongs to the panel where the browser lets it (`appearance: base-select`, with a mouse): a white floating list, and a `mark` beside the word of an option. It
  * stays a real select: without that support (Firefox) and on a touch screen, where the phone's own picker stays, the list is the system's, with the words alone. With a `placeholder` the first option is the empty one ("All"). An option can be `disabled`: shown, not chosen. `describedBy` ties the select to the
  * id of a text that explains it (why an option is disabled, for instance). A `controlled` select always shows `modelValue`: a choice is asked for, and the select goes back to what
- * the model says until the model changes (a status that moves only when the API says so).
+ * the model says until the model changes (a status that moves only when the API says so). An `error` is a sentence under the control, tied to it, as in `UiInput`.
  */
 const props = withDefaults(
-  defineProps<{ label: string; modelValue: string; options: ReadonlyArray<{ value: string; label: string; disabled?: boolean; mark?: SelectMark | undefined }>; placeholder?: string; compact?: boolean; id?: string; hideLabel?: boolean; disabled?: boolean; describedBy?: string; controlled?: boolean }>(),
-  { placeholder: undefined, compact: false, id: undefined, hideLabel: false, disabled: false, describedBy: undefined, controlled: false },
+  defineProps<{ label: string; modelValue: string; options: ReadonlyArray<{ value: string; label: string; disabled?: boolean; mark?: SelectMark | undefined }>; placeholder?: string; compact?: boolean; id?: string; hideLabel?: boolean; disabled?: boolean; describedBy?: string; controlled?: boolean; error?: string }>(),
+  { placeholder: undefined, compact: false, id: undefined, hideLabel: false, disabled: false, describedBy: undefined, controlled: false, error: undefined },
 );
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
 const generated = useId();
 const id = computed(() => props.id ?? generated);
+const errorId = computed(() => `${id.value}-error`);
+const descriptions = computed(() => [props.error ? errorId.value : '', props.describedBy ?? ''].filter(Boolean).join(' ') || undefined);
 /** Only a mark needs the button that mirrors the chosen option; with words alone the browser shows them itself, and the select holds no other button. */
 const marked = computed(() => props.options.some((option) => option.mark !== undefined));
 
@@ -57,7 +59,8 @@ function keepInsideTheList(event: Event): void {
       class="field__control"
       :value="modelValue"
       :disabled="disabled || undefined"
-      :aria-describedby="describedBy"
+      :aria-invalid="error ? 'true' : undefined"
+      :aria-describedby="descriptions"
       @change="onChange"
       @keydown="keepInsideTheList"
       @click="keepInsideTheList"
@@ -95,6 +98,12 @@ function keepInsideTheList(event: Event): void {
         />
       </option>
     </select>
+    <p
+      v-if="error"
+      :id="errorId"
+      class="field__error"
+      data-part="error"
+    >{{ error }}</p>
   </div>
 </template>
 
@@ -114,6 +123,19 @@ function keepInsideTheList(event: Event): void {
 /* The select itself is styled once for the whole panel (assets/css/base.css); in a column it keeps the width of its content instead of stretching. */
 .field__control {
   align-self: flex-start;
+}
+
+/* The error of a field, as in UiInput: only the ground colour, so the chevron of the closed select stays. */
+.field__control[aria-invalid='true'] {
+  background-color: var(--color-error-bg);
+  border-color: var(--color-error-line);
+  border-width: 2px;
+}
+
+.field__error {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 
 /* The open list of the panel. Only with a mouse: on a touch screen `base-select` would take away the phone's own picker, which stays, and a browser without it keeps the system list. */

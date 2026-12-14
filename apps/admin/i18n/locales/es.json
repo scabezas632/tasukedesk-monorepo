@@ -2790,6 +2790,7 @@
         "allHint": "Cada condición de abajo debe cumplirse.",
         "any": "Cumplir alguna de estas",
         "anyHint": "Al menos una condición de abajo debe cumplirse (deja este grupo vacío para omitirlo).",
+        "everyTicket": "Todos los tickets: sin condiciones, la regla alcanza a cada ticket que cumple el disparador.",
         "add": "Agregar condición",
         "remove": "Quitar",
         "fieldLabel": "Campo",
@@ -2916,7 +2917,7 @@
           "quickReply": "Elige una respuesta rápida.",
           "notifyTeam": "Elige un equipo.",
           "notifyAgents": "Elige al menos un agente.",
-          "condition": "Completa cada condición (equipo, estado y etiqueta necesitan un valor).",
+          "condition": "Completa el valor de esta condición.",
           "tag": "Elige una etiqueta activa.",
           "tagRepeated": "Una regla nombra cada etiqueta una sola vez entre sus acciones de etiqueta."
         },
@@ -4880,6 +4881,7 @@
       "long": "Un nombre de estado muy largo que no cabe en una sola línea de la lista",
       "refused": "Resuelto (no disponible)",
       "placeholder": "Elige un tema",
+      "error": "Elige un tema para seguir.",
       "help": "Certificados no está disponible aquí."
     },
     "options": {

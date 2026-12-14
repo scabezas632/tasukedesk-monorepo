@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, useId } from 'vue';
 import { automationNoticePlaceholdersFor } from '@tasuke/sdk';
 import type { AutomationAction, CustomField } from '@tasuke/sdk';
 import { agentsMeFirst } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
+import type { RuleDraftValidationIssue } from '../../utils/automation-rule-draft';
 import { noteFieldPlaceholders, noticeFieldPlaceholders } from '../../utils/automation-rule-custom-fields';
 import { ACTION_TYPES, defaultAutomationAction } from '../../utils/automation-rule-actions';
 import { referenceLabel, withReferenced } from '../../utils/automation-rule-condition-fields';
@@ -17,12 +18,18 @@ import UiSelect from '../ui/UiSelect.vue';
 /**
  * `removable`: the rule has more than one action, so this one may be taken away (a rule keeps at least one). `triggerEvent`: the event the rule runs on,
  * `undefined` for a time rule; it decides which placeholders a customer notice may hold. `customFields`: the product's catalog, whose fields a notice or a note may
- * name (ADR-0118 §13). `meId`: the logged-in agent, who goes first in the assignee choice (ADR-0134 §3).
+ * name (ADR-0118 §13). `meId`: the logged-in agent, who goes first in the assignee choice (ADR-0134 §3). `issues`: what this action still needs, each said at its control.
  */
-const props = defineProps<{ modelValue: AutomationAction; lookup: Lookup; productId: string; index: number; removable?: boolean; triggerEvent?: string; customFields?: readonly CustomField[]; meId?: string }>();
+const props = defineProps<{ modelValue: AutomationAction; lookup: Lookup; productId: string; index: number; removable?: boolean; triggerEvent?: string; customFields?: readonly CustomField[]; meId?: string; issues?: readonly RuleDraftValidationIssue[] }>();
 const emit = defineEmits<{ 'update:modelValue': [AutomationAction]; remove: [] }>();
 const { t } = useI18n();
 const api = useApi();
+const agentsErrorId = useId();
+/** What is said at a control: the first of the issues it answers for that this action has. */
+const errorOf = (...candidates: RuleDraftValidationIssue[]): string | undefined => {
+  const found = candidates.find((issue) => props.issues?.includes(issue));
+  return found === undefined ? undefined : t(`config.automations.editor.validation.${found}`);
+};
 
 const action = computed({
   get: () => props.modelValue,
@@ -198,6 +205,7 @@ const setNotifyText = (text: string): void => {
       :model-value="action.topicId"
       :label="t('config.automations.editor.topic')"
       :options="withReferenced(topicOptions, action.topicId, held('topic'))"
+      :error="errorOf('topic')"
       @update:model-value="(topicId) => (action = { type: 'SET_TOPIC', topicId })"
     />
     <UiSelect
@@ -205,6 +213,7 @@ const setNotifyText = (text: string): void => {
       :model-value="action.tagId"
       :label="t('config.automations.editor.tag')"
       :options="withReferenced(tagOptions, action.tagId, heldTag)"
+      :error="errorOf('tag', 'tagRepeated')"
       @update:model-value="setTag"
     />
     <UiSelect
@@ -227,6 +236,7 @@ const setNotifyText = (text: string): void => {
         v-if="action.note.source === 'TEXT'"
         :model-value="action.note.text"
         :label="t('config.automations.editor.noteText')"
+        :error="errorOf('noteText')"
         multiline
         @update:model-value="(text) => (action = { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text } })"
       />
@@ -235,6 +245,7 @@ const setNotifyText = (text: string): void => {
         :model-value="action.note.quickReplyId"
         :label="t('config.automations.editor.quickReply')"
         :options="quickReplyOptions"
+        :error="errorOf('quickReply')"
         @update:model-value="(quickReplyId) => (action = { type: 'ADD_INTERNAL_NOTE', note: { source: 'QUICK_REPLY', quickReplyId } })"
       />
       <p
@@ -276,6 +287,7 @@ const setNotifyText = (text: string): void => {
         :model-value="action.recipients.teamId"
         :label="t('config.automations.editor.team')"
         :options="teamOptions"
+        :error="errorOf('notifyTeam')"
         @update:model-value="setNotifyTeam"
       />
       <div
@@ -283,6 +295,8 @@ const setNotifyText = (text: string): void => {
         class="action__agents"
         role="group"
         :aria-label="t('config.automations.editor.notifyAgentsPick')"
+        :aria-describedby="errorOf('notifyAgents') ? agentsErrorId : undefined"
+        :data-invalid="errorOf('notifyAgents') ? '' : undefined"
       >
         <UiCheckbox
           v-for="agent in notifyAgentChoices"
@@ -291,10 +305,19 @@ const setNotifyText = (text: string): void => {
           :model-value="action.recipients.agentIds.includes(agent.id)"
           @update:model-value="(on) => toggleNotifyAgent(agent.id, on)"
         />
+        <p
+          v-if="errorOf('notifyAgents')"
+          :id="agentsErrorId"
+          class="action__error"
+          data-part="error"
+        >
+          {{ errorOf('notifyAgents') }}
+        </p>
       </div>
       <UiInput
         :model-value="action.text"
         :label="t('config.automations.editor.agentNoticeText')"
+        :error="errorOf('agentNoticeText')"
         multiline
         @update:model-value="setNotifyText"
       />
@@ -303,6 +326,7 @@ const setNotifyText = (text: string): void => {
       <UiInput
         :model-value="action.template"
         :label="t('config.automations.editor.noticeTemplate')"
+        :error="errorOf('noticeText')"
         multiline
         @update:model-value="(template) => (action = { type: 'SEND_CUSTOMER_NOTICE', template })"
       />
@@ -331,7 +355,7 @@ const setNotifyText = (text: string): void => {
   gap: var(--space-3);
   margin: 0;
   padding: var(--space-3);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-sm);
 }
 .action__legend {
@@ -348,9 +372,14 @@ const setNotifyText = (text: string): void => {
   flex-direction: column;
   gap: var(--space-2);
 }
+.action__error {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
 .action__placeholders {
   font-size: var(--text-sm);
-  color: var(--color-text-muted);
+  color: var(--color-ink-muted);
 }
 .action__placeholders-label {
   margin: 0 0 var(--space-1);
@@ -366,6 +395,6 @@ const setNotifyText = (text: string): void => {
 .action__quick-reply-warn {
   margin: 0;
   font-size: var(--text-sm);
-  color: var(--color-text-muted);
+  color: var(--color-ink-muted);
 }
 </style>

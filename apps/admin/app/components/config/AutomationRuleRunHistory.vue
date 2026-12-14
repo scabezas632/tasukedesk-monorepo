@@ -127,7 +127,7 @@ const refused = (code: string): string => t(problemMessageKey(code, (key) => te(
 }
 .automation-runs__purpose {
   margin: 0;
-  color: var(--color-text-muted);
+  color: var(--color-ink-muted);
   font-size: var(--text-sm);
 }
 .automation-runs__error {
@@ -138,7 +138,7 @@ const refused = (code: string): string => t(problemMessageKey(code, (key) => te(
 .automation-runs__empty,
 .automation-runs__more-error {
   margin: 0;
-  color: var(--color-text-muted);
+  color: var(--color-ink-muted);
 }
 .automation-runs__list {
   margin: 0;
@@ -149,7 +149,7 @@ const refused = (code: string): string => t(problemMessageKey(code, (key) => te(
 }
 .automation-runs__row {
   padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-line);
 }
 .automation-runs__row:last-child {
   border-bottom: 0;
@@ -166,7 +166,7 @@ const refused = (code: string): string => t(problemMessageKey(code, (key) => te(
 .automation-runs__actions {
   margin: var(--space-2) 0 0;
   padding-left: var(--space-4);
-  color: var(--color-text-muted);
+  color: var(--color-ink-muted);
   font-size: var(--text-sm);
 }
 </style>
