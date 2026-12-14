@@ -7,6 +7,7 @@ import type { Lookup } from '../../utils/directory';
 import { noteFieldPlaceholders, noticeFieldPlaceholders } from '../../utils/automation-rule-custom-fields';
 import { ACTION_TYPES, defaultAutomationAction } from '../../utils/automation-rule-actions';
 import { referenceLabel, withReferenced } from '../../utils/automation-rule-condition-fields';
+import { statusGroups } from '../../utils/product-config';
 import { agentMark, personMark, priorityMark, statusMark } from '../../utils/select-marks';
 import { STATUS_CATEGORIES } from '../../utils/ticket-query';
 import UiButton from '../ui/UiButton.vue';
@@ -45,6 +46,12 @@ const typeOptions = computed(() =>
 
 const priorityOptions = ['LOW', 'NORMAL', 'HIGH', 'URGENT'].map((value) => ({ value, label: t(`tickets.priority.${value}`), mark: priorityMark(value) }));
 const categoryOptions = STATUS_CATEGORIES.map((value) => ({ value, label: t(`config.automations.statusCategory.${value}`), mark: statusMark(value) }));
+/** ADR-0144 §4, §6: only active statuses are chosen, by category; one the rule names that was archived since stays, marked (`AUTOMATION_RULE_STATUS_UNAVAILABLE` when saving it). */
+const statusOptions = computed(() =>
+  statusGroups(props.lookup.statuses()).flatMap(({ category, statuses }) =>
+    statuses.filter((status) => !status.archived).map((status) => ({ value: status.id, label: status.name, mark: statusMark(category), group: t(`config.automations.statusCategory.${category}`) })),
+  ),
+);
 const agentOptions = computed(() => [
   { value: '', label: t('config.automations.conditions.unassigned'), mark: agentMark(undefined) },
   ...agentsMeFirst(props.lookup.assignableAgents(), props.meId).map((agent) => ({ value: agent.id, label: agent.displayName, mark: personMark(agent) })), // ADR-0134 §3: the logged-in agent first
@@ -64,8 +71,8 @@ const setTag = (tagId: string): void => {
   if (current.type === 'ADD_TICKET_TAG' || current.type === 'REMOVE_TICKET_TAG') action.value = { type: current.type, tagId };
 };
 
-/** A topic or agent the rule still names after it was archived or deactivated stays selected with a mark (ADR-0085). */
-const held = (kind: 'topic' | 'agent') => (id: string): string => referenceLabel(props.lookup, kind, id, t);
+/** A topic, status or agent the rule still names after it was archived or deactivated stays selected with a mark (ADR-0085). */
+const held = (kind: 'topic' | 'agent' | 'status') => (id: string): string => referenceLabel(props.lookup, kind, id, t);
 /** The agents to tick for NOTIFY_AGENTS: the assignable ones (ADR-0121 §4: a rule never notifies a VIEWER), plus any the rule already names that no longer is. */
 const notifyAgentChoices = computed(() => {
   const active = props.lookup.assignableAgents().map((agent) => ({ id: agent.id, label: agent.displayName }));
@@ -206,6 +213,15 @@ const setNotifyText = (text: string): void => {
       :label="t('config.automations.editor.tag')"
       :options="withReferenced(tagOptions, action.tagId, heldTag)"
       @update:model-value="setTag"
+    />
+    <UiSelect
+      v-else-if="action.type === 'SET_STATUS'"
+      :model-value="action.statusId"
+      data-part="action-status"
+      :label="t('config.automations.editor.status')"
+      :placeholder="t('config.automations.editor.chooseStatus')"
+      :options="withReferenced(statusOptions, action.statusId, held('status'))"
+      @update:model-value="(statusId) => (action = { type: 'SET_STATUS', statusId })"
     />
     <UiSelect
       v-else-if="action.type === 'SET_STATUS_CATEGORY'"

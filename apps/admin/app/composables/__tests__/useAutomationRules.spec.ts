@@ -273,3 +273,36 @@ describe('useAutomationRules', () => {
     expect(pending).toHaveLength(2);
   });
 });
+
+// ADR-0144 §4: what the panel warns about before saving or turning on a rule; a check that fails is said, and blocks nothing.
+describe('checking the status action of a rule', () => {
+  const trigger = { type: 'EVENT', event: 'CUSTOMER_REPLIED' } as const;
+  const conditions = { all: [{ field: 'STATUS', operator: 'IS', value: 'review' } as const], any: [] };
+  const toProgress = { type: 'SET_STATUS', statusId: 'prog' } as const;
+  const answering = (answer: () => Promise<unknown>) => {
+    api.mockImplementation((url) => (url.endsWith('/status-check') ? answer() : Promise.resolve({ items: [], version: 0 })));
+    return mount().actions;
+  };
+
+  it('asks with the trigger, the conditions and the one action on the status, and has no doubt when it works', async () => {
+    const actions = answering(() => Promise.resolve({ works: true, reason: null }));
+    expect(await actions.checkStatus({ trigger, conditions, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }, toProgress] })).toBeUndefined();
+    expect(api).toHaveBeenCalledWith('/api/products/p1/automation-rules/status-check', { method: 'POST', body: { trigger, conditions, action: toProgress } });
+  });
+
+  it('answers why it does not work', async () => {
+    const actions = answering(() => Promise.resolve({ works: false, reason: 'SEVERAL_TRANSITIONS' }));
+    expect(await actions.checkStatus({ trigger, conditions, actions: [{ type: 'SET_STATUS_CATEGORY', category: 'OPEN' }] })).toBe('SEVERAL_TRANSITIONS');
+  });
+
+  it('says that it could not check', async () => {
+    const actions = answering(() => Promise.reject(new Error('offline')));
+    expect(await actions.checkStatus({ trigger, conditions, actions: [toProgress] })).toBe('CHECK_FAILED');
+  });
+
+  it('asks nothing for a rule that changes no status', async () => {
+    const actions = answering(() => Promise.reject(new Error('never')));
+    expect(await actions.checkStatus({ trigger, conditions, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }] })).toBeUndefined();
+    expect(api.mock.calls.filter(([url]) => url.endsWith('/status-check'))).toEqual([]);
+  });
+});

@@ -7,6 +7,7 @@ import type {
   UpdateAutomationRuleRequest,
 } from '@tasuke/sdk';
 import { customFieldConditionInvalid } from './automation-rule-custom-fields';
+import { isStatusAction } from './automation-status-check';
 
 export const AUTOMATION_EVENTS = [
   'TICKET_CREATED',
@@ -141,6 +142,8 @@ export type RuleDraftValidationIssue =
   | 'noticeText'
   | 'agentNoticeText'
   | 'topic'
+  | 'status'
+  | 'statusRepeated'
   | 'tag'
   | 'tagRepeated'
   | 'quickReply'
@@ -174,8 +177,11 @@ export function ruleDraftValidationIssue(draft: RuleDraft): RuleDraftValidationI
       if (action.recipients.kind === 'AGENTS' && action.recipients.agentIds.length === 0) return 'notifyAgents';
     }
     if (action.type === 'SET_TOPIC' && action.topicId === '') return 'topic';
+    if (action.type === 'SET_STATUS' && action.statusId === '') return 'status';
     if ((action.type === 'ADD_TICKET_TAG' || action.type === 'REMOVE_TICKET_TAG') && action.tagId === '') return 'tag';
   }
+  // ADR-0144 §1: one action on the status, of either kind; the API refuses a second one (DUPLICATE).
+  if (draft.actions.filter(isStatusAction).length > 1) return 'statusRepeated';
   // ADR-0091 §5 (L11): a rule names each tag once across its tag actions; the API refuses a repeat (DUPLICATE).
   const tagIds = draft.actions.flatMap((action) => (action.type === 'ADD_TICKET_TAG' || action.type === 'REMOVE_TICKET_TAG' ? [action.tagId] : []));
   if (new Set(tagIds).size !== tagIds.length) return 'tagRepeated';

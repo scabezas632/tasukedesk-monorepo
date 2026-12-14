@@ -1,8 +1,10 @@
 import { ref, watch, type Ref } from 'vue';
-import type { AutomationRule, AutomationRuleCreated, AutomationRuleList, AutomationVersion } from '@tasuke/sdk';
+import type { AutomationRule, AutomationRuleCreated, AutomationRuleList, AutomationStatusCheck, AutomationVersion, CheckAutomationStatusRequest } from '@tasuke/sdk';
 import type { UpdateAutomationRuleRequest } from '@tasuke/sdk';
 import type { RuleDraft } from '../utils/automation-rule-draft';
 import { draftToCreate, draftToUpdate } from '../utils/automation-rule-draft';
+import { isStatusAction } from '../utils/automation-status-check';
+import type { StatusCheckScope, StatusDoubt } from '../utils/automation-status-check';
 import { problemCode } from '../utils/problem';
 
 export type AutomationOutcome = { ok: true } | { ok: false; code?: string };
@@ -14,6 +16,8 @@ export interface AutomationRuleActions {
   update(ruleId: string, draft: RuleDraft, expectedVersion: number): Promise<AutomationOutcome>;
   remove(ruleId: string): Promise<AutomationOutcome>;
   reorder(ruleIds: readonly string[]): Promise<AutomationOutcome>;
+  /** ADR-0144 §4: what to warn about before saving or turning on a rule; `undefined` when its status action works, or it has none. It never fails. */
+  checkStatus(rule: StatusCheckScope): Promise<StatusDoubt | undefined>;
 }
 
 /**
@@ -137,6 +141,19 @@ export function useAutomationRules(productId: Ref<string | undefined>, active: R
           body: { ruleIds: [...ruleIds], expectedVersion: version },
         }),
       );
+    },
+    checkStatus: async ({ trigger, conditions, actions: list }) => {
+      const action = list.find(isStatusAction);
+      if (action === undefined) return undefined;
+      try {
+        const { works, reason } = await api<AutomationStatusCheck>(`/api/products/${productId.value}/automation-rules/status-check`, {
+          method: 'POST',
+          body: { trigger, conditions, action } satisfies CheckAutomationStatusRequest,
+        });
+        return works ? undefined : (reason ?? 'CHECK_FAILED');
+      } catch {
+        return 'CHECK_FAILED';
+      }
     },
   };
 

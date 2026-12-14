@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { draftToCreate, draftToUpdate, emptyRuleDraft } from '../../app/utils/automation-rule-draft';
-import { createAutomationRuleBody, updateAutomationRuleBody } from '../utils/automation-rule-schemas';
+import { checkAutomationStatusBody, createAutomationRuleBody, updateAutomationRuleBody } from '../utils/automation-rule-schemas';
 
 const base = {
   name: 'Test',
@@ -96,5 +96,24 @@ describe('alias conditions (ADR-0116 §14)', () => {
     const draft = { ...emptyRuleDraft(), name: 'Facturación', conditions: { all: [{ field: 'ALIAS' as const, operator: 'IS' as const, value: ALIAS }], any: [] } };
     expect(createAutomationRuleBody.safeParse(draftToCreate(draft)).success).toBe(true);
     expect(updateAutomationRuleBody.safeParse(draftToUpdate(draft, 3)).success).toBe(true);
+  });
+});
+
+describe('the action on one status and its check (ADR-0144 BFF)', () => {
+  const statusId = '00000000-0000-7000-8000-0000000000c1';
+  const scope = { trigger: base.trigger, conditions: base.conditions, action: { type: 'SET_STATUS', statusId } };
+
+  it('takes a status by its id only', () => {
+    expect(createAutomationRuleBody.safeParse({ ...base, actions: [{ type: 'SET_STATUS', statusId }] }).success).toBe(true);
+    expect(createAutomationRuleBody.safeParse({ ...base, actions: [{ type: 'SET_STATUS', statusId: '' }] }).success).toBe(false);
+    expect(createAutomationRuleBody.safeParse({ ...base, actions: [{ type: 'SET_STATUS', statusId, category: 'OPEN' }] }).success).toBe(false);
+  });
+
+  it('checks the trigger, the conditions and one action that changes the status', () => {
+    expect(checkAutomationStatusBody.safeParse(scope).success).toBe(true);
+    expect(checkAutomationStatusBody.safeParse({ ...scope, action: { type: 'SET_STATUS_CATEGORY', category: 'OPEN' } }).success).toBe(true);
+    for (const wrong of [{ action: { type: 'SET_PRIORITY', priority: 'HIGH' } }, { action: undefined }, { name: 'Test' }]) {
+      expect(checkAutomationStatusBody.safeParse({ ...scope, ...wrong }).success).toBe(false);
+    }
   });
 });

@@ -157,3 +157,17 @@ describe('a draft that names one tag in two tag actions (ADR-0091 §5, L11)', ()
     expect(ruleDraftValidationIssue({ ...draft, actions: [{ type: 'ADD_TICKET_TAG', tagId: 'tg' }, { type: 'ADD_TICKET_TAG', tagId: 'other' }] })).toBeUndefined();
   });
 });
+
+describe('a draft that changes the status (ADR-0144)', () => {
+  const draft = { ...emptyRuleDraft(), name: 'Regla' };
+
+  it('asks for a status in the action that sets one', () => {
+    expect(ruleDraftValidationIssue({ ...draft, actions: [{ type: 'SET_STATUS', statusId: '' }] })).toBe('status');
+    expect(ruleDraftValidationIssue({ ...draft, actions: [{ type: 'SET_STATUS', statusId: 'st' }] })).toBeUndefined();
+  });
+
+  it('holds one action on the status, of either kind', () => {
+    expect(ruleDraftValidationIssue({ ...draft, actions: [{ type: 'SET_STATUS', statusId: 'st' }, { type: 'SET_STATUS_CATEGORY', category: 'OPEN' }] })).toBe('statusRepeated');
+    expect(ruleDraftValidationIssue({ ...draft, actions: [{ type: 'SET_STATUS', statusId: 'st' }, { type: 'SET_STATUS', statusId: 'other' }] })).toBe('statusRepeated');
+  });
+});

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { AutomationAction } from '@tasuke/sdk';
 import type { AutomationRuleActions } from '../../composables/useAutomationRules';
 import { useProductAliases } from '../../composables/useProductAliases';
@@ -11,14 +11,17 @@ import {
   type RuleDraft,
   type TimeStatusScope,
   type TimeUnit,
+  draftToTrigger,
   ruleDraftValidationIssue,
 } from '../../utils/automation-rule-draft';
+import type { StatusDoubt } from '../../utils/automation-status-check';
 import type { Lookup } from '../../utils/directory';
 import { defaultAutomationAction } from '../../utils/automation-rule-actions';
 import { referenceLabel, statusesInCategory, withReferenced } from '../../utils/automation-rule-condition-fields';
 import { problemMessageKey } from '../../utils/problem';
 import AutomationRuleActionEditor from './AutomationRuleActionEditor.vue';
 import AutomationRuleConditionsEditor from './AutomationRuleConditionsEditor.vue';
+import AutomationStatusWarning from './AutomationStatusWarning.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
@@ -175,6 +178,18 @@ const removeAction = (index: number): void => {
   form.value.actions = form.value.actions.filter((_, i) => i !== index);
 };
 
+/** What the administrator is warned about before saving (ADR-0144 §4); the words stay while the dialog closes. */
+const doubt = ref<StatusDoubt>();
+const warning = ref(false);
+let gone = false;
+onBeforeUnmount(() => (gone = true));
+async function statusDoubt(): Promise<StatusDoubt | undefined> {
+  const { trigger, conditions, actions } = form.value;
+  // A status archived since is refused when saving, with its own words: a warning about the flow would only be in the way.
+  if (actions.some((action) => action.type === 'SET_STATUS' && props.lookup.status(action.statusId)?.archived !== false)) return undefined;
+  return props.actions.checkStatus({ trigger: draftToTrigger(trigger), conditions, actions });
+}
+
 async function submit(): Promise<void> {
   const issue = ruleDraftValidationIssue(form.value);
   if (busy.value || issue !== undefined) {
@@ -184,15 +199,37 @@ async function submit(): Promise<void> {
   busy.value = true;
   notice.value = undefined;
   try {
-    const outcome =
-      props.editing === undefined
-        ? await props.actions.create(form.value)
-        : await props.actions.update(props.editing.ruleId, form.value, props.editing.version);
-    if (!outcome.ok) notice.value = t(problemMessageKey(outcome.code ?? 'UNKNOWN', (key) => te(key)));
-    else emit('done');
+    const found = await statusDoubt();
+    if (gone) return; // another product, or the list, took the place of the editor: nothing is saved behind it
+    if (found === undefined) await save();
+    else {
+      doubt.value = found;
+      warning.value = true;
+    }
   } finally {
     busy.value = false;
   }
+}
+
+/** ADR-0144 §4: the warning never blocks. */
+async function saveAnyway(): Promise<void> {
+  warning.value = false;
+  if (busy.value) return;
+  busy.value = true;
+  try {
+    await save();
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function save(): Promise<void> {
+  const outcome =
+    props.editing === undefined
+      ? await props.actions.create(form.value)
+      : await props.actions.update(props.editing.ruleId, form.value, props.editing.version);
+  if (!outcome.ok) notice.value = t(problemMessageKey(outcome.code ?? 'UNKNOWN', (key) => te(key)));
+  else emit('done');
 }
 </script>
 
@@ -324,6 +361,14 @@ async function submit(): Promise<void> {
       </UiButton>
     </div>
   </form>
+  <!-- Outside the form: its own submit must never save the rule twice. -->
+  <AutomationStatusWarning
+    :open="warning"
+    :doubt="doubt"
+    :submit-label="t('config.automations.statusWarning.saveAnyway')"
+    @proceed="saveAnyway"
+    @close="warning = false"
+  />
 </template>
 
 <style scoped>
