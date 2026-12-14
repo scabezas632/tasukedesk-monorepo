@@ -64,7 +64,8 @@ unidad de trabajo:
   pasa a ser contacto del ticket nuevo.
 - **Datos de contacto del cliente:** en el ticket nuevo, una copia escrita por el cliente muestra su nombre, pero nunca
   su correo ni su teléfono, igual que en lo que ve un especialista de una derivación (ADR-0055 §6). El texto de los
-  mensajes se copia tal cual.
+  mensajes se copia tal cual. Desde [ADR-0147](0147-cliente-original-en-las-solicitudes-internas.md), la cabecera y la
+  bandeja muestran también su nombre y su empresa.
 - La pestaña de la dependencia en el ticket de origen (ADR-0110 §5) no muestra las copias: esa conversación ya está en
   la pestaña «Cliente». Muestra solo lo que se escribe en la solicitud.
 

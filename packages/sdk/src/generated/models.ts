@@ -1200,6 +1200,20 @@ export interface TicketOriginLink {
   ticketId: string | null;
 }
 
+export interface TicketOriginCustomer {
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  companyId: string | null;
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  contactId: string | null;
+  displayName: string;
+}
+
 export type TicketSlaClockStanding = typeof TicketSlaClockStanding[keyof typeof TicketSlaClockStanding];
 
 
@@ -1333,6 +1347,7 @@ export interface AgentTicketView {
   movedTo?: TicketLink;
   number: string;
   origin?: TicketOriginLink;
+  originCustomer?: TicketOriginCustomer;
   /**
      * @minLength 1
      * @maxLength 200
@@ -8718,6 +8733,7 @@ export interface TicketListItem {
      */
   messageCount: number;
   number: string;
+  originCustomer?: TicketOriginCustomer;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   ownerTeamId: string;
   priority: TicketListItemPriority;

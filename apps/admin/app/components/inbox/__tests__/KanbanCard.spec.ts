@@ -132,6 +132,18 @@ describe('a card of the kanban board', () => {
 });
 
 /** A card carries the context menu of its ticket, the same as a row of the table: its «⋯» button in the foot, a right click and Shift+F10 on the card. */
+it('names the customer an internal request is about, never the agent who opened it nor the tags of their company (ADR-0147)', () => {
+  const wrapper = card({
+    source: 'INTERNAL',
+    contact: { contactId: 'ct-olga', displayName: 'Olga Opener', companyId: null },
+    companyTagIds: ['tg2'],
+    originCustomer: { displayName: 'Jane Customer', companyId: 'c1', contactId: null },
+  });
+  expect([wrapper.get('[data-part="company"]').text(), wrapper.get('[data-part="contact"]').text()]).toEqual(['Acme', 'Jane Customer']);
+  expect(wrapper.find('[data-part="item-company-tags"]').exists()).toBe(false);
+  expect(wrapper.text()).not.toContain('Olga Opener');
+});
+
 describe('the menu of a card', () => {
   const mounted: Array<ReturnType<typeof mount>> = [];
   afterEach(() => {

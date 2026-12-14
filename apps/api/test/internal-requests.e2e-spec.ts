@@ -1,4 +1,4 @@
-import { agentTicketViewSchema, attachmentSchema, internalRequestMessageAddedSchema, internalRequestMetricsSchema, ticketActivityPageSchema, ticketDependencyListSchema, ticketDependencyOriginSchema, ticketHasOpenDependenciesProblemSchema, ticketOpenedSchema, replyScheduledSchema, ticketTransitionSchema, validationProblemDetailsSchema } from '@tasuke/contracts';
+import { agentTicketViewSchema, attachmentSchema, internalRequestMessageAddedSchema, internalRequestMetricsSchema, ticketActivityPageSchema, ticketDependencyListSchema, ticketDependencyOriginSchema, ticketHasOpenDependenciesProblemSchema, ticketListSchema, ticketOpenedSchema, replyScheduledSchema, ticketTransitionSchema, validationProblemDetailsSchema } from '@tasuke/contracts';
 import type request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
@@ -71,6 +71,12 @@ describe('opening an internal request through the app (ADR-0110 §2)', () => {
     // ADR-0125 §1, as ADR-0055 §6: the other product reads the customer's name on the copy, never their address.
     expect(view.messages[0]).toMatchObject({ author: { type: 'CONTACT' }, authorName: SECRET_NAME, body: SECRET_BODY });
     expect(JSON.stringify(view)).not.toContain(SECRET_EMAIL);
+    // ADR-0147: the ticket and its row name the customer it is about; Bob has no role in A, so never the contact, and the requester stays the agent who opened it.
+    expect(view.originCustomer).toMatchObject({ displayName: SECRET_NAME, contactId: null });
+    expect(view.contact.displayName).not.toBe(SECRET_NAME);
+    const listed = ticketListSchema.parse((await w.as(w.http.get('/v1/tickets'), w.agent(w.bob)).expect(200)).body);
+    expect(listed.items.find((item) => item.id === opened.id)?.originCustomer).toEqual(view.originCustomer);
+    expect(JSON.stringify(listed)).not.toContain(SECRET_EMAIL);
   });
 
   it('answers every refusal with a problem and writes nothing', async () => {

@@ -4,6 +4,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { aCustomField, FakeContactDirectory, FakeCustomFieldFormDirectory, FakeProductIntakeDirectory, FakeStatusDirectory, FakeTopicDirectory, slaKeeper } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
+import { InMemoryOriginTicketReader } from '../../../../test/in-memory/in-memory-origin-ticket.reader.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryTicketDependencyRepository } from '../../../../test/in-memory/in-memory-ticket-dependency.repository.js';
 import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
@@ -36,6 +37,7 @@ import { GetTicket } from '../get-ticket.js';
 import { COPY_MOVED_ATTACHMENTS_TASK } from '../move-ticket-to-product.js';
 import { OpenInternalRequest } from '../open-internal-request.js';
 import type { OpenInternalRequestCommand } from '../open-internal-request.js';
+import { OriginCustomers } from '../origin-customers.js';
 import type { RequesterClaims } from '../ports/contact.directory.js';
 import type { InternalRequestTargetDirectory } from '../ports/internal-request-target.directory.js';
 import type { RequesterAgentDirectory } from '../ports/requester-agent.directory.js';
@@ -402,6 +404,25 @@ describe('OpenInternalRequest (ADR-0110 §2: a ticket in another product, opened
     ]);
     expect(view.messages[0]?.copiedFrom?.ticketId).toBeNull(); // TI does not read the origin ticket
     expect(JSON.stringify(view)).not.toContain(CUSTOMER_EMAIL);
+  });
+
+  it('shows the other product the customer the request is about, beside the agent who opened it (ADR-0147)', async () => {
+    const made = expectOk(await useCase.execute(command()));
+    const access = new TicketAccessPolicy();
+    const reader = new GetTicket(
+      tickets, messages, statuses, access, attachments, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      new OriginCustomers(new InMemoryOriginTicketReader(tickets, dependencies), access),
+    );
+    const agentIn = (productId: string, teamId: string): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: OUTSIDER, tenantAdmin: false, memberships: [{ productId, role: 'AGENT' }], teamIds: [teamId] });
+    const view = expectOk(await reader.execute({ actor: agentIn(TI, TI_DESK), ticketId: made.ticketId }));
+    const original = (await tickets.findById(originId)).unwrap().toSnapshot();
+    if (view.viewer !== 'AGENT') throw new Error('an agent reads the agent view');
+    expect(view.originCustomer).toEqual({ displayName: 'Jane Canary', companyId: original.contact.companyId, contactId: null });
+    expect(view.contact.contactId).not.toBe(JANE); // the requester stays the agent who opened it
+    expect(JSON.stringify(view)).not.toContain(CUSTOMER_EMAIL);
+
+    const own = expectOk(await reader.execute({ actor: ada, ticketId: originId }));
+    expect(own).not.toHaveProperty('originCustomer');
   });
 
   it('lets an agent who reads the ticket without being of its help desk open one: a SUPERVISOR of the product', async () => {

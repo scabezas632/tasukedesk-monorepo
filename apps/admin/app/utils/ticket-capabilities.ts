@@ -10,6 +10,8 @@ export interface TicketFacts {
   readonly assigneeId: string | null;
   readonly statusCategory: string;
   readonly discard: unknown;
+  /** Present when the ticket is an internal request whose original customer is known (ADR-0147): the customer shown is then not its contact. */
+  readonly originCustomer?: unknown;
   /** Present (true) when the ticket's mailbox is READ_ONLY (decision of 2026-10-12): nothing can be sent to the customer. */
   readonly mailboxReadOnly?: true;
   /** Present (true) when the agent sees the ticket through an escalation of their team (ADR-0055 §6): they read it and change only its topic, priority and assignee (ADR-0063 §1). */
@@ -86,7 +88,8 @@ export function capabilitiesOf(me: AgentMe, ticket: TicketFacts) {
     /** «Derivar» (ADR-0055 §1): offered to the owner help desk; on a ticket that takes no escalation it is shown disabled, with why (`notEscalatableReason`). */
     escalate: ownerTeam,
     // The customer belongs to the product, not to this ticket: the administrator of the product links them whatever the state of the ticket.
-    linkCompany: viewer && administersProduct(me, ticket.productId),
+    // ADR-0147 §4: never beside the original customer of an internal request, whose contact is the agent who opened it.
+    linkCompany: viewer && administersProduct(me, ticket.productId) && ticket.originCustomer === undefined,
   };
 }
 

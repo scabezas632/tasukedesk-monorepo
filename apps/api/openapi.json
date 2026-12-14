@@ -1454,6 +1454,13 @@
               }
             ]
           },
+          "originCustomer": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TicketOriginCustomer"
+              }
+            ]
+          },
           "originalSubject": {
             "maxLength": 200,
             "minLength": 1,
@@ -18101,6 +18108,13 @@
           "number": {
             "type": "string"
           },
+          "originCustomer": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TicketOriginCustomer"
+              }
+            ]
+          },
           "ownerTeamId": {
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -18522,6 +18536,32 @@
         "required": [
           "id",
           "number"
+        ],
+        "type": "object"
+      },
+      "TicketOriginCustomer": {
+        "additionalProperties": false,
+        "properties": {
+          "companyId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "contactId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "displayName",
+          "companyId",
+          "contactId"
         ],
         "type": "object"
       },

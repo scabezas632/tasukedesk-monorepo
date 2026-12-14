@@ -5,7 +5,7 @@ import type { RouteLocationRaw } from 'vue-router';
 import { contextMenuTriggers } from '../../utils/context-menu';
 import type { MenuHandle } from '../../utils/context-menu';
 import { formatDate, formatShortDate } from '../../utils/format';
-import { ticketAssignee, ticketCompany } from '../../utils/ticket-people';
+import { ticketAssignee, ticketCompany, ticketCompanyTagIds, ticketCustomer } from '../../utils/ticket-people';
 import { restoreDeadline } from '../../utils/triage';
 import { UNKNOWN } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
@@ -66,9 +66,11 @@ const { t, locale } = useI18n();
 
 const status = computed(() => props.lookup.status(props.item.statusId));
 const statusName = computed(() => status.value?.name ?? (props.statusFallback === 'category' ? categoryText.value : UNKNOWN));
+const customer = computed(() => ticketCustomer(props.item));
 const company = computed(() => ticketCompany(props.item, props.lookup));
 const assigneeText = computed(() => ticketAssignee(props.item, props.lookup, t));
-const showCompany = computed(() => company.value !== undefined && !props.hideCompany);
+/** `hideCompany` is for the page of the company of the ticket's contact, which is not the one of the customer an internal request is about (ADR-0147). */
+const showCompany = computed(() => company.value !== undefined && (!props.hideCompany || props.item.originCustomer !== undefined));
 /** A ticket moved to another product (`MOVED`, ADR-0095 section 3) is never restored: it has no deadline to show. */
 const restore = computed(() => (props.item.discard == null || props.item.discard.reason === 'MOVED' ? undefined : restoreDeadline(props.item.discard.discardedAt, props.now)));
 /** The short words beside the stamp ("hasta 8 nov"), and the whole sentence they stand for, which is their title. */
@@ -158,8 +160,8 @@ const rowListeners = computed(() =>
           class="row__contact"
           :class="{ 'row__contact--muted': showCompany }"
           data-part="contact"
-          :title="item.contact.displayName"
-        >{{ item.contact.displayName }}</span>
+          :title="customer.displayName"
+        >{{ customer.displayName }}</span>
         <span
           class="row__source"
           data-part="source"
@@ -172,7 +174,7 @@ const rowListeners = computed(() =>
       </div>
       <ListItemTags
         :tag-ids="item.tagIds"
-        :company-tag-ids="item.companyTagIds"
+        :company-tag-ids="ticketCompanyTagIds(item)"
         :lookup="lookup"
       />
     </td>
