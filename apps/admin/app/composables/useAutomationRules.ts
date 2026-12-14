@@ -1,5 +1,5 @@
 import { ref, watch, type Ref } from 'vue';
-import type { AutomationRule, AutomationRuleCreated, AutomationRuleList, AutomationStatusCheck, AutomationVersion, CheckAutomationStatusRequest } from '@tasuke/sdk';
+import type { AutomationRuleCreated, AutomationRuleList, AutomationRuleListItem, AutomationStatusCheck, AutomationVersion, CheckAutomationStatusRequest } from '@tasuke/sdk';
 import type { UpdateAutomationRuleRequest } from '@tasuke/sdk';
 import type { RuleDraft } from '../utils/automation-rule-draft';
 import { draftToCreate, draftToUpdate } from '../utils/automation-rule-draft';
@@ -25,7 +25,7 @@ export interface AutomationRuleActions {
  */
 export function useAutomationRules(productId: Ref<string | undefined>, active: Ref<boolean> = ref(true)) {
   const api = useApi();
-  const items = ref<readonly AutomationRule[]>([]);
+  const items = ref<readonly AutomationRuleListItem[]>([]);
   const orderVersion = ref(0);
   const status = ref<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const code = ref<string>();

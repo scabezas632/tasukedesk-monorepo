@@ -27,14 +27,14 @@ export function copiedRuleName(name: string, wording: (name: string) => string):
 }
 
 /** The rules that run in one pass: those of one event, or every rule by time, which are checked together once an hour. */
-export interface AutomationRuleGroup {
+export interface AutomationRuleGroup<Rule extends AutomationRule = AutomationRule> {
   readonly trigger: Extract<AutomationTrigger, { type: 'EVENT' }>['event'] | 'TIME';
-  readonly rules: AutomationRule[];
+  readonly rules: Rule[];
 }
 
 /** The list by what triggers each rule: the order of a product only counts between the rules of one group. The groups come in the order their first rule has in the list. */
-export function groupAutomationRules(rules: readonly AutomationRule[]): AutomationRuleGroup[] {
-  const groups = new Map<AutomationRuleGroup['trigger'], AutomationRule[]>();
+export function groupAutomationRules<Rule extends AutomationRule>(rules: readonly Rule[]): AutomationRuleGroup<Rule>[] {
+  const groups = new Map<AutomationRuleGroup['trigger'], Rule[]>();
   for (const rule of rules) {
     const trigger = rule.trigger.type === 'TIME' ? 'TIME' : rule.trigger.event;
     groups.set(trigger, [...(groups.get(trigger) ?? []), rule]);

@@ -258,7 +258,8 @@ test.describe('automation rules of a product', () => {
       await page.keyboard.press('ArrowDown');
       await page.keyboard.press('Enter');
       await expect(page.getByRole('heading', { name: message('config.automations.runs.title', { name: ACK_RULE }) })).toBeVisible();
-      await page.keyboard.press('Escape');
+      await expect(page.getByRole('button', { name: message('config.automations.backToAll') })).toBeFocused();
+      await page.keyboard.press('Enter');
       await expect(page.getByRole('heading', { name: message('config.automations.runs.title', { name: ACK_RULE }) })).toHaveCount(0);
       await expect(trigger).toBeFocused();
     });

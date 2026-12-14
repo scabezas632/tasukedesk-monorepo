@@ -19,6 +19,12 @@ type SaidRule = Pick<AutomationRule, 'trigger' | 'conditions' | 'actions'>;
 
 const SENTENCE = 'config.automations.sentence';
 
+/** What a status, topic, agent or tag is called, marked when it is archived or inactive, or what stands for one that is gone. */
+export function referenceName(kind: 'status' | 'topic' | 'agent' | 'tag', id: string, lookup: Lookup, t: RuleWords['t']): string {
+  const known = { status: lookup.status, topic: lookup.topicName, agent: lookup.agent, tag: lookup.tag }[kind](id) !== undefined;
+  return known ? referenceLabel(lookup, kind, id, t) : t(`${SENTENCE}.gone`);
+}
+
 /**
  * A condition as it is said: either on its own (`text`), or as a wording that takes its value (`say`), so the alternatives on the same thing (`about`) can share one:
  * «la prioridad es Alta o Urgente».
@@ -37,10 +43,7 @@ function ruleParts(rule: SaidRule, { lookup, aliases, customFields }: RuleNames,
   const list = (type: 'conjunction' | 'disjunction', items: readonly string[]): string => new Intl.ListFormat(locale, { type }).format(new Set(items));
   /** A name, what stands for one that is gone, or the gap of one still to be chosen. */
   const named = (id: string, name: string | undefined): string => (id === '' ? t(`${SENTENCE}.gap`) : (name ?? t(`${SENTENCE}.gone`)));
-  const reference = (kind: 'status' | 'topic' | 'agent' | 'tag', id: string): string => {
-    const known = { status: lookup.status, topic: lookup.topicName, agent: lookup.agent, tag: lookup.tag }[kind](id) !== undefined;
-    return named(id, known ? referenceLabel(lookup, kind, id, t) : undefined);
-  };
+  const reference = (kind: 'status' | 'topic' | 'agent' | 'tag', id: string): string => named(id, referenceName(kind, id, lookup, t));
   const inSentence = (label: string): string => label.toLocaleLowerCase(locale);
 
   const customFieldClause = (condition: CustomFieldCondition): Clause => {
