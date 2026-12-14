@@ -7,8 +7,19 @@ export interface AutomationActionOutcome {
   readonly code?: string;
 }
 
+/** The value a field had before an action and the one it has after it (ADR-0148 §1): an id or a closed-set code, `null` for none. Never a name. */
+export interface AutomationFieldChange {
+  readonly from: string | null;
+  readonly to: string | null;
+}
+
 export interface AutomationActionRun extends AutomationActionOutcome {
   readonly type: AutomationActionType;
+  /**
+   * What a field action changed (assignee, priority, topic; the status for a status or a category): both values are the same when it was `UNCHANGED`. Absent for
+   * a refused action, for a note, a tag or a notice, and in the runs logged before ADR-0148.
+   */
+  readonly change?: AutomationFieldChange;
 }
 
 /**

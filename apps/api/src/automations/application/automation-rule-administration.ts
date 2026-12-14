@@ -24,6 +24,7 @@ import type { AutomationReferenceError } from './automation-rule-references.js';
 import type { AutomationAgentDirectory } from './ports/automation-agent.directory.js';
 import type { AutomationProductDirectory } from './ports/automation-product.directory.js';
 import type { AutomationQuickReplyDirectory } from './ports/automation-quick-reply.directory.js';
+import type { AutomationTicketDirectory, AutomationTicketSummary } from './ports/automation-ticket.directory.js';
 
 /** What every administration use case of an automation rule shares (ADR-0085 §7). */
 export interface AutomationRuleAdministrationDeps {
@@ -352,14 +353,19 @@ export interface ListAutomationRuleRunsCommand extends RuleCommand {
 
 export type ListAutomationRuleRunsError = ProductAdministrationNotAllowedError | ProductNotFoundError | AutomationRuleNotFoundError | InvalidListQueryError;
 
+/** A run of the history with the ticket it ran on, as the reader sees it now (ADR-0148 §2); `null` for one they do not read, or that is gone. */
+export interface AutomationRuleRunView extends AutomationRuleRun {
+  readonly ticket: Pick<AutomationTicketSummary, 'number' | 'subject'> | null;
+}
+
 /**
  * ADR-0085 §7, «historial de ejecuciones»: a page of the rule's runs, newest first (25 by default, 1 to 100): when it ran, on which ticket and what each
  * action did or why it could not. The PRODUCT_ADMIN of the product, as for the rule itself; a rule of another product is not found.
  */
 export class ListAutomationRuleRuns {
-  constructor(private readonly deps: AutomationRuleAdministrationDeps & { readonly runs: AutomationRuleRunLog }) {}
+  constructor(private readonly deps: AutomationRuleAdministrationDeps & { readonly runs: AutomationRuleRunLog; readonly tickets: AutomationTicketDirectory }) {}
 
-  async execute(command: ListAutomationRuleRunsCommand): Promise<Result<{ readonly items: readonly AutomationRuleRun[]; readonly nextCursor: string | null }, ListAutomationRuleRunsError>> {
+  async execute(command: ListAutomationRuleRunsCommand): Promise<Result<{ readonly items: readonly AutomationRuleRunView[]; readonly nextCursor: string | null }, ListAutomationRuleRunsError>> {
     const productId = canonical(command.productId);
     const allowed = await authorize(this.deps, command.actor, productId);
     if (allowed.isErr()) return allowed;
@@ -368,7 +374,13 @@ export class ListAutomationRuleRuns {
     const bounds = pageBounds(command);
     if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
     const rows = await this.deps.runs.pageOf(loaded.unwrap().id, { limit: bounds.limit + 1, ...(bounds.after === undefined ? {} : { after: bounds.after }) });
-    return Ok(pageOf(rows, bounds.limit));
+    const page = pageOf(rows, bounds.limit);
+    const tickets = await this.deps.tickets.readableOf(command.actor, [...new Set(page.items.map((run) => run.ticketId))]);
+    const items = page.items.map((run) => {
+      const ticket = tickets.get(run.ticketId);
+      return { ...run, ticket: ticket === undefined ? null : { number: ticket.number, subject: ticket.subject } };
+    });
+    return Ok({ items, nextCursor: page.nextCursor });
   }
 }
 

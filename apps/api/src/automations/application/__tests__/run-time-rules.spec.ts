@@ -26,6 +26,7 @@ const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const SOLVED_STATUS = '00000000-0000-7000-8000-0000000000c5';
+const CLOSED_STATUS = '00000000-0000-7000-8000-0000000000c6';
 const ADA = '00000000-0000-7000-8000-0000000000e1';
 const ADMIN = '00000000-0000-7000-8000-0000000000e9';
 const HOUR_MS = 3_600_000;
@@ -88,7 +89,7 @@ class FakeTickets implements AutomationTicketGateway {
     this.changes.push(command);
     const facts = this.tickets.get(command.ticketId) as AutomationTicketFacts;
     const { change } = command;
-    if (change.type === 'SET_STATUS_CATEGORY') this.tickets.set(command.ticketId, { ...facts, statusCategory: change.category, statusEnteredAt: NOW });
+    if (change.type === 'SET_STATUS_CATEGORY') this.tickets.set(command.ticketId, { ...facts, statusId: CLOSED_STATUS, statusCategory: change.category, statusEnteredAt: NOW });
     if (change.type === 'SET_PRIORITY') this.tickets.set(command.ticketId, { ...facts, priority: change.priority });
     return Promise.resolve({ outcome: 'DONE' });
   }
@@ -197,7 +198,7 @@ describe('RunTimeRules (ADR-0085 §1, §4: the hourly check of the rules by time
       expect.objectContaining({ actor: { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: PRODUCT, ruleId }, ticketId: ticketId(1), change: { type: 'SET_STATUS_CATEGORY', category: 'CLOSED' } }),
     ]);
     const [run] = runs.all();
-    expect(run).toEqual(expect.objectContaining({ ruleId, productId: PRODUCT, ticketId: ticketId(1), event: null, ranAt: NOW, actions: [{ type: 'SET_STATUS_CATEGORY', outcome: 'DONE' }] }));
+    expect(run).toEqual(expect.objectContaining({ ruleId, productId: PRODUCT, ticketId: ticketId(1), event: null, ranAt: NOW, actions: [{ type: 'SET_STATUS_CATEGORY', outcome: 'DONE', change: { from: SOLVED_STATUS, to: CLOSED_STATUS } }] }));
     // «Sin encadenar» (§4): the change is made in the chain of the application, which the rules by event never run on.
     expect(tickets.changes[0]?.correlationId).toBe(`automation:${run?.triggerEventId}`);
   });

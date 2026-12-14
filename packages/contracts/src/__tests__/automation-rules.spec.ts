@@ -112,13 +112,22 @@ describe('the automation rule contracts (ADR-0085)', () => {
 
 describe('automationRuleRunSchema (ADR-0085 §7: the history of a rule)', () => {
   it('takes in a run every action type a rule can hold, and nothing else', () => {
-    const run = (type: string) => automationRuleRunSchema.safeParse({ id: '00000000-0000-7000-8000-0000000000a1', ticketId: '00000000-0000-7000-8000-0000000000a2', event: 'TICKET_CREATED', ranAt: '2026-10-24T12:00:00.000Z', actions: [{ type, outcome: 'DONE' }] }).success;
+    const run = (type: string) => automationRuleRunSchema.safeParse({ id: '00000000-0000-7000-8000-0000000000a1', ticketId: '00000000-0000-7000-8000-0000000000a2', ticket: null, event: 'TICKET_CREATED', ranAt: '2026-10-24T12:00:00.000Z', actions: [{ type, outcome: 'DONE' }] }).success;
     for (const option of automationActionSchema.options) expect(run(option.shape.type.value)).toBe(true);
     expect(run('SEND_WEBHOOK')).toBe(false);
   });
 
+  // ADR-0148 §1, §2: what each action changed, and the ticket as its reader sees it now (`null` for one they do not read, or that is gone).
+  it('takes what an action changed and the ticket it changed, and the run of a release that logged neither', () => {
+    const run = (ticket: unknown, action: object) => automationRuleRunSchema.safeParse({ id: '00000000-0000-7000-8000-0000000000a1', ticketId: '00000000-0000-7000-8000-0000000000a2', ticket, event: null, ranAt: '2026-10-24T12:00:00.000Z', actions: [{ type: 'SET_PRIORITY', outcome: 'DONE', ...action }] }).success;
+    expect(run({ number: 'IBU-7', subject: null }, { change: { from: null, to: 'HIGH' } })).toBe(true);
+    expect(run(null, {})).toBe(true);
+    expect(run({ number: 'IBU-7' }, {})).toBe(false);
+    expect(run(null, { change: { to: 'HIGH' } })).toBe(false);
+  });
+
   it('takes the run of a rule by time, which ran on no event, and refuses an unknown event', () => {
-    const run = (event: unknown) => automationRuleRunSchema.safeParse({ id: '00000000-0000-7000-8000-0000000000a1', ticketId: '00000000-0000-7000-8000-0000000000a2', event, ranAt: '2026-10-24T12:00:00.000Z', actions: [] }).success;
+    const run = (event: unknown) => automationRuleRunSchema.safeParse({ id: '00000000-0000-7000-8000-0000000000a1', ticketId: '00000000-0000-7000-8000-0000000000a2', ticket: null, event, ranAt: '2026-10-24T12:00:00.000Z', actions: [] }).success;
     expect(run(null)).toBe(true);
     expect(run('TIME')).toBe(false);
   });

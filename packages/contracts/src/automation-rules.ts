@@ -231,15 +231,24 @@ export const listAutomationRuleRunsQuerySchema = z.strictObject({ limit: pageLim
  * One application of a rule to a ticket (ADR-0085 §7): when it ran, on which ticket, on what event (`null` for a rule by time, which runs on the hourly check),
  * and what each action did, in the rule's order: `DONE`,
  * `UNCHANGED` (the ticket already was so) or `REFUSED` with the stable `code` of what refused it (`AUTOMATION_CHANGE_LIMIT_REACHED` once the ticket made the
- * limit of automatic changes). Ids, closed sets and codes only.
+ * limit of automatic changes). An action that sets a field carries its `change` (ADR-0148): the ids or codes it went from and to, the same one when it was
+ * `UNCHANGED`, `null` for none; a run logged before has none. The `ticket` is named as the reader sees it now, `null` for one they do not read or that is gone.
  */
 export const automationRuleRunSchema = z
   .object({
     id,
     ticketId: id,
+    ticket: z.object({ number: z.string(), subject: z.string().nullable() }).nullable(),
     event: automationEventSchema.nullable(),
     ranAt: instant,
-    actions: z.array(z.object({ type: automationActionTypeSchema, outcome: z.enum(['DONE', 'UNCHANGED', 'REFUSED']), code: z.string().optional() })),
+    actions: z.array(
+      z.object({
+        type: automationActionTypeSchema,
+        outcome: z.enum(['DONE', 'UNCHANGED', 'REFUSED']),
+        code: z.string().optional(),
+        change: z.object({ from: z.string().nullable(), to: z.string().nullable() }).optional(),
+      }),
+    ),
   })
   .meta({ id: 'AutomationRuleRun' });
 export type AutomationRuleRun = z.infer<typeof automationRuleRunSchema>;

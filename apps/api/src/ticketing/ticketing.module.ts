@@ -191,7 +191,8 @@ import { ApplyTicketBulkAction } from './application/apply-ticket-bulk-action.js
 import { MoveTicketToCategory } from './application/move-ticket-to-category.js';
 import { MoveTicketToStatus } from './application/move-ticket-to-status.js';
 import { TicketingAutomationGateway } from './infrastructure/automations/ticketing-automation.gateway.js';
-import { AUTOMATION_TICKET_GATEWAY, AUTOMATION_TICKET_LIMIT_READER } from '../automations/automations.tokens.js';
+import { TicketingAutomationTicketDirectory } from './infrastructure/automations/ticketing-automation-ticket.directory.js';
+import { AUTOMATION_TICKET_DIRECTORY, AUTOMATION_TICKET_GATEWAY, AUTOMATION_TICKET_LIMIT_READER } from '../automations/automations.tokens.js';
 import type { AutomationTicketLimitReader } from './application/ports/automation-ticket-limit.reader.js';
 import { AutomationRuleStoreModule } from '../automations/automation-rule-store.module.js';
 import type { TicketRelationDeps } from './application/relate-tickets.js';
@@ -1043,6 +1044,12 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
       inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_INTAKE_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper],
     },
     // ADR-0084: a bulk action runs the use cases of the single changes, one ticket at a time.
+    // ADR-0148 §2: the tickets the administration of the rules names, only to who reads them.
+    {
+      provide: AUTOMATION_TICKET_DIRECTORY,
+      useFactory: (tickets: TicketRepository, access: TicketAccessPolicy) => new TicketingAutomationTicketDirectory(tickets, access),
+      inject: [TICKET_REPOSITORY, TicketAccessPolicy],
+    },
     // ADR-0085 §2-§3: the facts of a ticket a rule reads and the changes it makes, through the use cases of the change by hand (ADR-0091 §5: its tags too).
     {
       provide: AUTOMATION_TICKET_GATEWAY,
@@ -1358,6 +1365,6 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
   ],
   // ATTACHMENT_REPOSITORY: the Slack threads list the names of a message's files (ADR-0070 §2), never the files.
   // TICKET_NUMBER_SEQUENCE, ATTACHMENT_STORE, MALWARE_SCANNER, OPEN_ESCALATIONS_READER: the import command builds `ImportHistoricalTicket` with them (ADR-0078, ZendeskImportModule).
-  exports: [PreviewTicketMigration, StartTicketMigration, GetTicketMigration, TICKET_ACTIVITY_STORE, AUTOMATION_TICKET_GATEWAY, TICKET_NUMBER_SEQUENCE, ATTACHMENT_STORE, MALWARE_SCANNER, OPEN_ESCALATIONS_READER, CANNED_RESPONSE_TARGET_DIRECTORY, CANNED_RESPONSE_FILE_STORE, CANNED_RESPONSE_ATTACHMENT_COPIER, TICKET_RELATION_MODEL, ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SyncTicketWithEscalations, ReceiveEmail, RecordReplyDeliveryReport, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, PRODUCT_MAILBOX_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, SUPPORT_ADDRESS_DIRECTORY, SendSystemNotice, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, SendReplyNow, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, ChangeTicketTags, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, MoveTicketToProduct, ListTickets, CountTicketsByStatus, CountTickets, GetTicket, ListRelatedTickets, GetTicketSearchEngine, ChooseTicketSearchEngine, SearchTickets],
+  exports: [PreviewTicketMigration, StartTicketMigration, GetTicketMigration, TICKET_ACTIVITY_STORE, AUTOMATION_TICKET_GATEWAY, AUTOMATION_TICKET_DIRECTORY, TICKET_NUMBER_SEQUENCE, ATTACHMENT_STORE, MALWARE_SCANNER, OPEN_ESCALATIONS_READER, CANNED_RESPONSE_TARGET_DIRECTORY, CANNED_RESPONSE_FILE_STORE, CANNED_RESPONSE_ATTACHMENT_COPIER, TICKET_RELATION_MODEL, ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SyncTicketWithEscalations, ReceiveEmail, RecordReplyDeliveryReport, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, PRODUCT_MAILBOX_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, SUPPORT_ADDRESS_DIRECTORY, SendSystemNotice, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, SendReplyNow, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, ChangeTicketTags, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, MoveTicketToProduct, ListTickets, CountTicketsByStatus, CountTickets, GetTicket, ListRelatedTickets, GetTicketSearchEngine, ChooseTicketSearchEngine, SearchTickets],
 })
 export class TicketingModule {}

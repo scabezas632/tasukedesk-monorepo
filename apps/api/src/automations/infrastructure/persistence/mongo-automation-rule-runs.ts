@@ -13,7 +13,15 @@ const runOf = (doc: AutomationRuleRunDoc): AutomationRuleRun => ({
   event: (doc.event ?? null) as AutomationEvent | null,
   triggerEventId: fromBinary(doc.triggerEventId),
   ranAt: new Date(doc.ranAt),
-  actions: doc.actions.map((action) => ({ type: action.type, outcome: action.outcome, ...(action.code === undefined || action.code === null ? {} : { code: action.code }) }) as AutomationActionRun),
+  actions: doc.actions.map(
+    (action) =>
+      ({
+        type: action.type,
+        outcome: action.outcome,
+        ...(action.code === undefined || action.code === null ? {} : { code: action.code }),
+        ...(action.change === undefined || action.change === null ? {} : { change: { from: action.change.from ?? null, to: action.change.to ?? null } }),
+      }) as AutomationActionRun,
+  ),
 });
 
 /** `automation_rule_runs` behind the tenant chokepoint: an upsert by rule and trigger event, so recording a run again changes nothing. */
@@ -21,7 +29,7 @@ export class MongoAutomationRuleRunLog implements AutomationRuleRunLog {
   constructor(private readonly runs: TenantScopedCollection<AutomationRuleRunDoc>) {}
 
   async record(run: AutomationRuleRun): Promise<void> {
-    const actions = run.actions.map((action) => ({ type: action.type, outcome: action.outcome, ...(action.code === undefined ? {} : { code: action.code }) }));
+    const actions = run.actions.map((action) => ({ type: action.type, outcome: action.outcome, ...(action.code === undefined ? {} : { code: action.code }), ...(action.change === undefined ? {} : { change: { from: action.change.from, to: action.change.to } }) }));
     await this.runs.updateOne(
       { ruleId: toBinary(run.ruleId), triggerEventId: toBinary(run.triggerEventId) },
       { $setOnInsert: { _id: toBinary(run.id), productId: toBinary(run.productId), ticketId: toBinary(run.ticketId), event: run.event, ranAt: run.ranAt, actions } },

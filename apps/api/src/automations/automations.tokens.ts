@@ -22,6 +22,8 @@ export const AUTOMATION_TICKET_TALLY = Symbol('AutomationTicketTally');
 export const AUTOMATION_TICKET_LIMIT_READER = Symbol('AutomationTicketLimitReader');
 /** `TicketingAutomationGateway`, bound by `TicketingModule`: the facts of a ticket and the changes of a rule (`AutomationTicketGateway`). */
 export const AUTOMATION_TICKET_GATEWAY = Symbol('AutomationTicketGateway');
+/** `TicketingAutomationTicketDirectory`, bound by `TicketingModule`: the tickets an agent reads, by name (`AutomationTicketDirectory`). */
+export const AUTOMATION_TICKET_DIRECTORY = Symbol('AutomationTicketDirectory');
 /** `NotificationsAutomationAgentNotifier`, bound by `NotificationsModule`: the notice of a rule to agents (`AutomationAgentNotifier`). */
 export const AUTOMATION_AGENT_NOTIFIER = Symbol('AutomationAgentNotifier');
 export const AUTOMATION_TIME_RULE_APPLICATION_MODEL = Symbol('AutomationTimeRuleApplicationModel');

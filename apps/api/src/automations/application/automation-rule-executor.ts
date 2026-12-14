@@ -7,7 +7,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import type { AutomationTicketFacts } from '../domain/automation-conditions.js';
 import { AUTOMATION_TICKET_CHANGE_LIMIT } from '../domain/automation-rule-run.js';
-import type { AutomationActionOutcome, AutomationActionRun, AutomationRuleRunLog, AutomationTicketTally } from '../domain/automation-rule-run.js';
+import type { AutomationActionOutcome, AutomationActionRun, AutomationFieldChange, AutomationRuleRunLog, AutomationTicketTally } from '../domain/automation-rule-run.js';
 import type { AutomationAction, AutomationEvent, AutomationRule } from '../domain/automation-rule.js';
 import type { AutomationAgentNotifier } from './ports/automation-agent.notifier.js';
 import type { AutomationQuickReplyDirectory } from './ports/automation-quick-reply.directory.js';
@@ -38,6 +38,23 @@ export const changeKeyOf = (triggerEventId: string, ruleId: string, actionIndex:
 
 /** The actions that count toward the limit of a ticket (§4): changes of its fields, its tags (ADR-0091 §5) and notes. Notices to the customer and to agents do not. */
 const COUNTED: ReadonlySet<AutomationAction['type']> = new Set(['SET_ASSIGNEE', 'SET_PRIORITY', 'SET_TOPIC', 'SET_STATUS_CATEGORY', 'SET_STATUS', 'ADD_TICKET_TAG', 'REMOVE_TICKET_TAG', 'ADD_INTERNAL_NOTE']);
+
+/** The value of the ticket's field an action sets, by id or code (ADR-0148 §1); `undefined` for an action that sets none. A category moves the status. */
+function fieldOf(type: AutomationAction['type'], facts: AutomationTicketFacts): string | null | undefined {
+  switch (type) {
+    case 'SET_ASSIGNEE':
+      return facts.assigneeId;
+    case 'SET_PRIORITY':
+      return facts.priority;
+    case 'SET_TOPIC':
+      return facts.topicId;
+    case 'SET_STATUS_CATEGORY':
+    case 'SET_STATUS':
+      return facts.statusId;
+    default:
+      return undefined;
+  }
+}
 
 export interface AutomationRuleExecutorDeps {
   readonly tickets: AutomationTicketGateway;
@@ -102,14 +119,30 @@ export class AutomationRuleExecutor {
         actions.push({ type: action.type, outcome: 'REFUSED', code: LIMIT_REACHED_CODE });
         continue;
       }
+      const before = await this.fieldNow(action, application.ticketId, pass);
       const outcome = await this.run(action, rule, actor, application, pass, ctx.correlationId, index);
-      actions.push({ type: action.type, ...outcome });
+      if (outcome.outcome === 'DONE') pass.stale = true;
+      const change = outcome.outcome === 'REFUSED' ? undefined : await this.changeSince(before, action, application.ticketId, pass);
+      actions.push({ type: action.type, ...outcome, ...(change === undefined ? {} : { change }) });
       if (outcome.outcome !== 'DONE') continue;
-      pass.stale = true;
       if (counted) await this.count(rule, application, pass, changeKeyOf(application.triggerEventId, rule.id, index));
     }
     const { ticketId, event, triggerEventId } = application;
     await this.deps.runs.record({ id: ctx.nextId(), ruleId: rule.id, productId: rule.productId, ticketId, event, triggerEventId, ranAt: ctx.now, actions });
+  }
+
+  /** The field an action sets, as the ticket has it now; `undefined` for an action that sets none, or a ticket that is gone. */
+  private async fieldNow(action: AutomationAction, ticketId: string, pass: AutomationPass): Promise<string | null | undefined> {
+    if (fieldOf(action.type, pass.facts) === undefined) return undefined; // a note, a tag or a notice: nothing to read
+    const facts = await this.current(pass, ticketId);
+    return facts === undefined ? undefined : fieldOf(action.type, facts);
+  }
+
+  /** What the action changed, read from the ticket and not from the action: only ticketing knows the status a category led to. */
+  private async changeSince(before: string | null | undefined, action: AutomationAction, ticketId: string, pass: AutomationPass): Promise<AutomationFieldChange | undefined> {
+    if (before === undefined) return undefined;
+    const after = await this.fieldNow(action, ticketId, pass);
+    return after === undefined ? undefined : { from: before, to: after };
   }
 
   private async run(action: AutomationAction, rule: AutomationRule, actor: AutomationActor, application: AutomationRuleApplication, pass: AutomationPass, correlationId: string, actionIndex: number): Promise<AutomationActionOutcome> {

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryAutomationRuleOrderRepository, InMemoryAutomationRuleRepository } from '../../../../test/fakes/in-memory-automation-rule.repository.js';
+import { FakeAutomationTicketDirectory } from '../../../../test/fakes/fake-automation-ticket.directory.js';
 import { InMemoryAutomationRuleRunLog, InMemoryAutomationTimeRuleApplications } from '../../../../test/fakes/in-memory-automation-runs.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -285,7 +286,7 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
       expectErr(await new EnableAutomationRule(deps).execute({ ...command, ruleId }), ProductAdministrationNotAllowedError);
       expectErr(await new DeleteAutomationRule(deps).execute({ ...command, ruleId }), ProductAdministrationNotAllowedError);
       expectErr(await new ReorderAutomationRules(deps).execute({ ...command, ruleIds: [ruleId], expectedVersion: 1 }), ProductAdministrationNotAllowedError);
-      expectErr(await new ListAutomationRuleRuns({ ...deps, runs: new InMemoryAutomationRuleRunLog() }).execute({ ...command, ruleId }), ProductAdministrationNotAllowedError);
+      expectErr(await new ListAutomationRuleRuns({ ...deps, runs: new InMemoryAutomationRuleRunLog(), tickets: new FakeAutomationTicketDirectory() }).execute({ ...command, ruleId }), ProductAdministrationNotAllowedError);
       nothingWritten();
     });
   });
@@ -596,19 +597,30 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
 
     it('pages the runs of a rule of the product, newest first, with a cursor to the next page', async () => {
       const ruleId = await created();
+      const tickets = new FakeAutomationTicketDirectory([{ id: TICKET, number: 'IBU-7', subject: 'No puedo entrar', productId: PRODUCT }]);
       const runs = new InMemoryAutomationRuleRunLog();
       for (const n of [1, 2, 3]) await runs.record(runOf(n, ruleId));
-      const history = new ListAutomationRuleRuns({ ...deps, runs });
+      const history = new ListAutomationRuleRuns({ ...deps, runs, tickets });
       const first = expectOk(await history.execute({ actor: admin, productId: PRODUCT, ruleId, limit: 2 }));
       expect(first.items.map((run) => run.id)).toEqual([runOf(3, ruleId).id, runOf(2, ruleId).id]);
       expect(first.nextCursor).not.toBeNull();
       const second = expectOk(await history.execute({ actor: admin, productId: PRODUCT, ruleId, limit: 2, cursor: first.nextCursor as string }));
-      expect(second).toEqual({ items: [runOf(1, ruleId)], nextCursor: null });
+      expect(second).toEqual({ items: [{ ...runOf(1, ruleId), ticket: { number: 'IBU-7', subject: 'No puedo entrar' } }], nextCursor: null });
+      expect(tickets.asked).toEqual([{ actor: admin, ticketIds: [TICKET] }, { actor: admin, ticketIds: [TICKET] }]); // each ticket of a page once
+    });
+
+    // ADR-0148 §2: the ticket is named as its reader sees it now; the run stays, with its id only.
+    it('does not name a ticket the admin does not read, or one that is gone', async () => {
+      const ruleId = await created();
+      const runs = new InMemoryAutomationRuleRunLog();
+      await runs.record(runOf(1, ruleId));
+      const tickets = new FakeAutomationTicketDirectory();
+      expect(expectOk(await new ListAutomationRuleRuns({ ...deps, runs, tickets }).execute({ actor: admin, productId: PRODUCT, ruleId })).items).toEqual([{ ...runOf(1, ruleId), ticket: null }]);
     });
 
     it('finds no rule of another product, and refuses a cursor that cannot exist naming the field only', async () => {
       const ruleId = await created();
-      const history = new ListAutomationRuleRuns({ ...deps, runs: new InMemoryAutomationRuleRunLog() });
+      const history = new ListAutomationRuleRuns({ ...deps, runs: new InMemoryAutomationRuleRunLog(), tickets: new FakeAutomationTicketDirectory() });
       expectErr(await history.execute({ actor: agent('PRODUCT_ADMIN', OTHER_PRODUCT), productId: OTHER_PRODUCT, ruleId }), AutomationRuleNotFoundError);
       expect(expectErr(await history.execute({ actor: admin, productId: PRODUCT, ruleId, cursor: '!!' }), InvalidListQueryError).field).toBe('cursor');
     });

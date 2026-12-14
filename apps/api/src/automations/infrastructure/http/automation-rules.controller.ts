@@ -137,7 +137,7 @@ export class AutomationRulesController {
 
   /**
    * ADR-0085 §7: a page of the rule's history, newest first: when it ran, on which ticket, on what event and what each action did (`DONE`, `UNCHANGED`, or
-   * `REFUSED` with its code). 422 `INVALID_LIST_QUERY` for a limit or a cursor that cannot exist.
+   * `REFUSED` with its code), with the value a field had and the one it got (ADR-0148). The `ticket` is named only to who reads it. 422 `INVALID_LIST_QUERY` for a limit or a cursor that cannot exist.
    */
   @Get(':productId/automation-rules/:ruleId/runs')
   @ApiOk(automationRuleRunListSchema)
@@ -145,7 +145,7 @@ export class AutomationRulesController {
   async runs(@Param({ schema: rulePath }) path: RulePath, @Query({ schema: listAutomationRuleRunsQuerySchema }) query: RunsQuery, @CurrentActor() actor: AgentActorRef): Promise<AutomationRuleRunList> {
     const page = orProblem(await this.listAutomationRuleRuns.execute({ actor, productId: path.productId, ruleId: path.ruleId, ...(query.limit === undefined ? {} : { limit: query.limit }), ...(query.cursor === undefined ? {} : { cursor: query.cursor }) }));
     return {
-      items: page.items.map((run) => ({ id: run.id, ticketId: run.ticketId, event: run.event, ranAt: run.ranAt.toISOString(), actions: run.actions.map((action) => ({ ...action })) })),
+      items: page.items.map((run) => ({ id: run.id, ticketId: run.ticketId, ticket: run.ticket, event: run.event, ranAt: run.ranAt.toISOString(), actions: run.actions.map((action) => ({ ...action })) })),
       nextCursor: page.nextCursor,
     };
   }
