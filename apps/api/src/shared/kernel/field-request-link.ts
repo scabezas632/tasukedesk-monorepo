@@ -7,6 +7,7 @@ const MARKER = new RegExp(`${SLASH}v1${SLASH}public${SLASH}field-(?:2d)?requests
 const SCHEME = /https?(?=:|%|-3a|&)/gi;
 /** A token that works: two parts and a signature of 43 characters. */
 const WHOLE_TOKEN = /[\w-]+\.[\w-]+\.[\w-]{43}/y;
+const TOKEN_CHARACTERS = /[\w-]*/y;
 /** What an address is made of in a text: anything but spaces, quotes and angle brackets. In HTML, `<wbr>` too: Gmail breaks long addresses with it. */
 const ADDRESS = /[^\s<>"']*/y;
 const HTML_RUN = /[^\s<>"']+(?:<wbr\s*\/?>[^\s<>"']*)*/gi;
@@ -54,6 +55,8 @@ function linksInText(body: string): Range[] {
   const links: Range[] = [];
   /** Where what was not looked at yet starts: every link is looked for after the last one, so nothing is read twice. */
   let seen = 0;
+  /** How far a run with no whole token in it goes: a marker written with nothing but token characters (`_v1_public_…`) can be inside one, and would read it all again. */
+  let cut = 0;
   for (const marker of lines.text.matchAll(MARKER)) {
     if (marker.index < seen) continue;
     const runStart = lastGap(lines.text, seen, marker.index) + 1;
@@ -63,20 +66,27 @@ function linksInText(body: string): Range[] {
       // An address that starts its line is another one than what the line before ends with.
       if (first === undefined || lines.startsLine(at)) first = at;
     }
-    const token = new RegExp(WHOLE_TOKEN);
     const path = marker.index + marker[0].length;
-    token.lastIndex = path;
-    const last = token.test(lines.text) ? token.lastIndex : path;
-    const rest = new RegExp(ADDRESS);
+    let last = path;
+    if (path >= cut) {
+      const token = endOf(WHOLE_TOKEN, lines.text, path);
+      if (token === undefined) cut = endOf(TOKEN_CHARACTERS, lines.text, path) ?? path;
+      last = token ?? path;
+    }
     const tail = lines.placeOf(last - 1) + 1;
-    rest.lastIndex = tail;
-    rest.test(body);
-    const end = rest.lastIndex;
+    const end = endOf(ADDRESS, body, tail) ?? tail;
     seen = last + (end - tail);
     const start = lines.placeOf(first ?? runStart);
     links.push(body[start - 1] === '<' && body[end] === '>' ? [start - 1, end + 1] : [start, withoutClosingPunctuation(body, start, end)]);
   }
   return links;
+}
+
+/** Where what `pattern` (sticky) matches at `from` ends; `undefined` when nothing there does. */
+function endOf(pattern: RegExp, text: string, from: number): number | undefined {
+  const at = new RegExp(pattern);
+  at.lastIndex = from;
+  return at.test(text) ? at.lastIndex : undefined;
 }
 
 /** Where the last character that is in no address stands in `[from, to)`, or just before `from`. */

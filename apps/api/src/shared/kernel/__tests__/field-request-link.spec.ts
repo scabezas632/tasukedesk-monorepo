@@ -82,9 +82,14 @@ describe('the links of field requests in an inbound e-mail', () => {
     expect(html(given)).toBe(given);
   });
 
+  it('removes a link that works after others cut short, written with nothing but the characters of a token', () => {
+    expect(text(`Ver\n_v1_public_field-requests_abc\n_v1_public_field-requests_abc\n${URL} Gracias`)).not.toContain(TOKEN.slice(0, 20));
+    expect(text(`_v1_public_field-requests_abc_v1_public_field-requests_${TOKEN} Gracias`)).toBe(' Gracias');
+  });
+
   it('stays fast on a text made to be slow', () => {
     const started = performance.now();
-    for (const piece of ['https://', '<', '%25', '<wbr>', '.', '\n', '\n> ', 'https://a\n', '%25252f', `${FIELD_REQUEST_PATH}`, `${FIELD_REQUEST_PATH}\n`, `https://a${FIELD_REQUEST_PATH}a.b.\n`, `${FIELD_REQUEST_PATH}a\n`, '&#x2F;']) {
+    for (const piece of ['https://', '<', '%25', '<wbr>', '.', '\n', '\n> ', 'https://a\n', '%25252f', `${FIELD_REQUEST_PATH}`, `${FIELD_REQUEST_PATH}\n`, `https://a${FIELD_REQUEST_PATH}a.b.\n`, `${FIELD_REQUEST_PATH}a\n`, '&#x2F;', '_v1_public_field-requests_\n', '_v1_public_field-requests_a.\n']) {
       const long = piece.repeat(Math.ceil(1_000_000 / piece.length));
       text(long);
       html(long);
