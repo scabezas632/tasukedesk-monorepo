@@ -341,6 +341,7 @@
     "INVALID_ESCALATION_DATA": "Revisa los datos de la derivación: alguno no es válido.",
     "INVALID_SLA_SETTINGS": "La configuración del SLA no es válida. Revisa el calendario y las metas.",
     "REPLY_MARK_NOT_APPLICABLE": "El ticket ya no tiene derivaciones abiertas: envía la respuesta sin «Esperar respuesta del cliente».",
+    "FIELD_REQUEST_LINK_UNAVAILABLE": "Ahora no se puede incluir el enlace para completar los campos: envía la respuesta sin él.",
     "SLA_POLICY_NOT_FOUND": "Esa política ya no existe. Recarga la página para ver las políticas actuales.",
     "INVALID_SLA_POLICY_NAME": "El nombre de la política debe tener de 1 a 60 caracteres.",
     "SLA_POLICY_NAME_TAKEN": "Ya hay una política con ese nombre en este producto.",
@@ -669,7 +670,9 @@
       "cc": "Cc",
       "ccMore": "y {count} más",
       "includeConversation": "Incluir la conversación",
-      "includeConversationHint": "Todos los destinatarios verán los mensajes anteriores del ticket."
+      "includeConversationHint": "Todos los destinatarios verán los mensajes anteriores del ticket.",
+      "requestMissingFields": "Incluye el enlace para completar los campos",
+      "requestMissingFieldsHint": "El correo lleva el enlace debajo de tu texto y vence en 14 días. También lo reciben las personas en copia."
     },
     "markdown": {
       "image": "[imagen: {alt}]"
@@ -747,6 +750,7 @@
       "undo": "Deshacer",
       "resend": "Reenviar",
       "signature": "Firma",
+      "fieldsLink": "Con enlace para completar los campos",
       "failure": {
         "RECIPIENT_REJECTED": "el destinatario la rechazó",
         "MESSAGE_REJECTED": "el servidor de correo la rechazó",
@@ -977,6 +981,10 @@
       },
       "CUSTOM_FIELDS_CHANGED": {
         "summary": "{actor} cambió campos del ticket: {fields}",
+        "detail": "{changes}"
+      },
+      "CUSTOM_FIELDS_COMPLETED": {
+        "summary": "{actor} completó campos desde el enlace del correo: {fields}",
         "detail": "{changes}"
       },
       "TICKET_DISCARDED": {
@@ -1407,6 +1415,7 @@
       "title": "Campos",
       "edit": "Editar campos",
       "missing": "Faltan campos obligatorios: {fields}. Complétalos o pídeselos al cliente.",
+      "askCustomer": "Pedir al cliente",
       "noValue": "Sin completar",
       "requiredLabel": "{label} (obligatorio)",
       "notApplicable": "No aplican a este tema ({count})",
@@ -2788,11 +2797,15 @@
           "productName": "Producto",
           "contactFirstName": "Nombre del cliente",
           "ticketSubject": "Asunto",
-          "ticketPreviousNumber": "Número anterior"
+          "ticketPreviousNumber": "Número anterior",
+          "ticketMissingFields": "Campos que faltan",
+          "ticketMissingFieldsLink": "Enlace para completarlos"
         },
         "sample": {
           "subject": "No puedo pagar la factura",
-          "previousNumber": "XYZ-87"
+          "previousNumber": "XYZ-87",
+          "missingFields": "- Número de factura\n- Comprobante de pago: 1 archivo, PDF",
+          "missingFieldsLink": "https://ejemplo.com/completar-campos"
         }
       },
       "start": {
@@ -2959,6 +2972,10 @@
           },
           "other": "cumple otra condición"
         },
+        "customerFields": {
+          "MISSING": "faltan campos obligatorios del cliente",
+          "COMPLETE": "no faltan campos obligatorios del cliente"
+        },
         "none": {
           "TOPIC": {
             "IS": "no tiene tema",
@@ -3119,6 +3136,9 @@
         "MAILBOX_READ_ONLY": "La casilla del ticket está en solo lectura.",
         "TICKET_RESOLVED": "El ticket ya está resuelto o cerrado.",
         "NOTIFIED_RECENTLY": "El cliente ya recibió un aviso de derivación en las últimas 24 horas.",
+        "NO_MISSING_FIELDS": "Al ticket no le falta ningún campo obligatorio de los que completa el cliente.",
+        "ALREADY_REQUESTED": "Ya se le pidieron al cliente todos los campos que faltan en este ticket.",
+        "LINK_UNAVAILABLE": "No se puede crear el enlace para completar los campos: falta configurar la clave de sellado de la instalación.",
         "OTHER": "No se pudo aplicar a este ticket."
       },
       "conditions": {
@@ -3154,7 +3174,8 @@
           "STATUS": "Estado",
           "TICKET_TAG": "Etiqueta del ticket",
           "COMPANY_TAG": "Etiqueta de la empresa",
-          "ALIAS": "Alias"
+          "ALIAS": "Alias",
+          "CUSTOMER_REQUIRED_FIELDS": "Campos obligatorios del cliente"
         },
         "origin": {
           "NEW": "Solicitud nueva",
@@ -3183,7 +3204,12 @@
           "LT": "menor que"
         },
         "checked": "Marcado",
-        "unchecked": "Sin marcar"
+        "unchecked": "Sin marcar",
+        "customerFields": {
+          "MISSING": "Faltan",
+          "COMPLETE": "Completos"
+        },
+        "customerFieldsHint": "Cuenta solo los campos que el cliente puede contestar, no los que manda o sugiere el producto."
       },
       "editor": {
         "name": "Nombre",
@@ -3286,7 +3312,14 @@
       "missing": "No encontramos esa regla en este producto. Puede que la hayan eliminado.",
       "duplicate": "Duplicar",
       "copyName": "{name} (copia)",
-      "duplicated": "Se creó «{name}», apagada."
+      "duplicated": "Se creó «{name}», apagada.",
+      "suggested": {
+        "CREATE": "Esta regla es una sugerencia y aún no está guardada. Revísala antes de guardarla; puedes encenderla al crearla.",
+        "OFF": "Esta regla ya pide los campos que faltan, pero está apagada. Revísala y enciéndela desde la lista.",
+        "TOPIC": "La regla incluye ahora el tema elegido. El cambio no se guarda hasta que guardes la regla.",
+        "TEXT": "El aviso incluye ahora la lista de los campos que faltan y el enlace para completarlos. Quita los datos que pedía por escrito. El cambio no se guarda hasta que guardes la regla.",
+        "LINK": "El aviso incluye ahora el enlace para completar los campos que faltan. El cambio no se guarda hasta que guardes la regla."
+      }
     },
     "satisfactionSurvey": {
       "title": "Encuesta de satisfacción",
@@ -4332,6 +4365,23 @@
         "api": "Sin widget (una aplicación nativa o un backend), los mismos datos van en context al abrir el ticket por la API o el SDK.",
         "host": "Las opciones de las listas «Del sitio» van firmadas en el claim tasuke_fields del token del cliente:",
         "preselect": "Para dejar un valor ya elegido en un campo «Sugerido» o en una lista «Del sitio», la página usa el atributo field-values o, en una aplicación de una sola página, setFieldValues. El cliente lo ve y puede cambiarlo:"
+      },
+      "email": {
+        "fields": {
+          "ASKED": "Se pide por correo si es obligatorio y falta.",
+          "HOST": "No se pide por correo: las opciones las manda el producto.",
+          "SUGGESTED": "No se pide por correo: el producto sugiere su valor."
+        },
+        "topic": "Sin automatización que los pida por correo",
+        "suggest": {
+          "CREATE": "Cuando un ticket de «{topic}» llega por correo, ninguna automatización pide al cliente los campos obligatorios que faltan.",
+          "OFF": "La automatización «{rule}» pide los campos que faltan, pero está apagada.",
+          "TOPIC": "La automatización «{rule}» pide los campos que faltan, pero no alcanza a «{topic}».",
+          "TEXT": "La automatización «{rule}» escribe al cliente cuando cambia el tema. También puede pedirle los campos que faltan.",
+          "LINK": "La automatización «{rule}» pide los campos que faltan, pero sin el enlace para completarlos en una página."
+        },
+        "create": "Crear automatización",
+        "edit": "Editar «{rule}»"
       },
       "glossary": {
         "summary": "Qué significa cada regla, cada modo de llenado y cada tipo de campo",

@@ -61,8 +61,10 @@ stop and ask.
    notice (a fixed template, only for an email to a ticket discarded as `NOT_SUPPORT`),
    the customer notices of ADR-0085 automation rules (an admin-authored template limited
    to its allowed placeholders) and the ADR-0086 satisfaction survey (an admin-authored
-   template limited to its allowed placeholders plus the survey link; it is the only
-   notice that collects customer input, through its own public page). The ADR-0050
+   template limited to its allowed placeholders plus the survey link). Only two public
+   pages collect customer input: that survey's, and the ADR-0145 page, whose link travels
+   in an ADR-0085 rule notice or in a reply; that page only fills empty form fields of the
+   ticket and never shows a ticket value or message. The ADR-0050
    acknowledgement of a new email ticket, the ADR-0053 escalation notice and the ADR-0095
    notices of a ticket moved, or split, to another product («Aviso al mover», «Aviso al dividir», which may
    also name the previous ticket number) are such notices; ADR-0085 turns

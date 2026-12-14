@@ -7,6 +7,7 @@ import {
   choiceOrNone,
   CONDITION_FIELDS,
   conditionFieldOptions,
+  customerFieldsStanding,
   emptyCondition,
   referenceLabel,
   withReferenced,
@@ -202,6 +203,8 @@ const customOptionChoices = (condition: CustomFieldCondition) => {
   const options = (customFieldOf(condition)?.options ?? []).map((option) => ({ value: option.value, label: option.label }));
   return withReferenced(options, String(condition.value), (value) => value);
 };
+/** ADR-0145 §1: «Faltan» or «Completos», in place of the operator and the value of the other conditions. */
+const customerFieldsOptions = (['MISSING', 'COMPLETE'] as const).map((value) => ({ value, label: t(`config.automations.conditions.customerFields.${value}`) }));
 const checkboxOptions = [
   { value: 'true', label: t('config.automations.conditions.checked') },
   { value: 'false', label: t('config.automations.conditions.unchecked') },
@@ -301,6 +304,15 @@ const customValueKind = (condition: CustomFieldCondition): 'options' | 'text' | 
             @update:model-value="(value) => replace(group, index, { ...condition, value })"
           />
         </template>
+        <UiSelect
+          v-else-if="condition.field === 'CUSTOMER_REQUIRED_FIELDS'"
+          class="conditions__only"
+          :model-value="customerFieldsStanding(condition)"
+          :label="t('config.automations.conditions.valueLabel')"
+          hide-label
+          :options="customerFieldsOptions"
+          @update:model-value="(value) => replace(group, index, { field: 'CUSTOMER_REQUIRED_FIELDS', operator: 'IS', value: value as 'MISSING' | 'COMPLETE' })"
+        />
         <UiSelect
           v-else
           :model-value="condition.operator"
@@ -420,6 +432,13 @@ const customValueKind = (condition: CustomFieldCondition): 'options' | 'text' | 
           <UiIcon name="x" />
         </UiButton>
         <p
+          v-if="condition.field === 'CUSTOMER_REQUIRED_FIELDS'"
+          class="conditions__hint"
+          data-part="customer-fields-hint"
+        >
+          {{ t('config.automations.conditions.customerFieldsHint') }}
+        </p>
+        <p
           v-if="condition.field === 'ALIAS' && aliasesFailed"
           class="conditions__warn"
           role="status"
@@ -481,8 +500,13 @@ const customValueKind = (condition: CustomFieldCondition): 'options' | 'text' | 
   inline-size: 100%;
   min-block-size: var(--tap);
 }
+.conditions__row > .conditions__hint,
 .conditions__warn {
   grid-column: 1 / -1;
+}
+/* A condition without an operator: its value takes both places. */
+.conditions__row > .conditions__only {
+  grid-column: span 2;
 }
 .conditions__add {
   align-self: flex-start;
@@ -495,11 +519,14 @@ const customValueKind = (condition: CustomFieldCondition): 'options' | 'text' | 
   .conditions__row > :first-child {
     grid-column: 1 / 3;
   }
-  .conditions__row > [data-part='remove-condition'] {
-    grid-area: 1 / 3;
-  }
   .conditions__row > :nth-child(3) {
     grid-column: 2 / -1;
+  }
+  .conditions__row > .conditions__only {
+    grid-column: 1 / -1;
+  }
+  .conditions__row > [data-part='remove-condition'] {
+    grid-area: 1 / 3;
   }
 }
 </style>

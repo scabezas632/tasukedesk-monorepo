@@ -1,6 +1,7 @@
 import PostalMime from 'postal-mime';
 import type { InboundEmailParser, ParsedAddress, ParsedAttachment, ParsedEmail } from '../../application/ports/inbound-email-parser.js';
 import { EMAIL_TEXT_OPTIONS, type HtmlImage, htmlToEmailText, htmlToText } from '../../../shared/infrastructure/text/html-to-text.js';
+import { withoutFieldRequestLinks } from '../../../shared/kernel/field-request-link.js';
 import { anchorsOf, cidImagesOf, signatureHeadOf } from './html-marks.js';
 import { type CidImage, findSignature, linkMarksOf, processImageMarkers, quoteStartOf, removeRepeatedLinks } from './inbound-body.js';
 
@@ -67,8 +68,9 @@ export class PostalMimeEmailParser implements InboundEmailParser {
     const headers = (name: string): string[] => mail.headers.filter((header) => header.key === name).map((header) => header.value);
     const first = (name: string): string | null => headers(name)[0]?.trim() ?? null;
     const contentType = (first('content-type') ?? '').toLowerCase();
-    const html = typeof mail.html === 'string' && mail.html !== '' ? mail.html : null;
-    const plain = typeof mail.text === 'string' && mail.text.trim() !== '' ? mail.text : null;
+    // ADR-0145 §5: before anything is measured or kept, so neither the body nor the copy of the original holds a link that works.
+    const html = typeof mail.html === 'string' && mail.html !== '' ? withoutFieldRequestLinks(mail.html, 'html') : null;
+    const plain = typeof mail.text === 'string' && mail.text.trim() !== '' ? withoutFieldRequestLinks(mail.text, 'text') : null;
     const attachments: ParsedAttachment[] = mail.attachments.map((file) => {
       const contentId = typeof file.contentId === 'string' ? file.contentId.trim().replace(/^<(.*)>$/, '$1') : '';
       return {

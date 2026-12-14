@@ -9,6 +9,9 @@ import { setLocale } from '../../../test-support/setup';
 import { createLookup, EMPTY_DIRECTORY } from '../../../utils/directory';
 import AutomationRuleEditor from '../AutomationRuleEditor.vue';
 import AutomationsPanel from '../AutomationsPanel.vue';
+import { NEW_RULE } from '../../../utils/automation-address';
+import { emptyRuleDraft } from '../../../utils/automation-rule-draft';
+import type { SuggestedRule } from '../../../utils/missing-fields-suggestion';
 import { toasts } from '../../../utils/toasts';
 
 const lookup = createLookup(EMPTY_DIRECTORY);
@@ -513,6 +516,81 @@ describe('the warning about the status action when turning a rule on', () => {
     await turn(wrapper);
     expect(checkStatus).not.toHaveBeenCalled();
     expect(disable).toHaveBeenCalledWith(off.id);
+    wrapper.unmount();
+  });
+});
+
+// ADR-0145 §4: «Formulario» opens the editor with the suggested rule ready and unsaved; nothing is written until the admin saves it.
+describe('a rule suggested by the form', () => {
+  /** As the page mounts it: the address names the suggested rule, and the suggestion goes once that rule is closed. */
+  const openWith = (opening: SuggestedRule) => {
+    const saved = () => Promise.resolve({ ok: true as const });
+    const [create, update, enable] = [vi.fn(saved), vi.fn(saved), vi.fn(saved)];
+    const actions: AutomationRuleActions = { enable, disable: vi.fn(), create, update, remove: vi.fn(), reorder: vi.fn(), tryRule: vi.fn(), checkStatus: vi.fn(() => Promise.resolve(undefined)) };
+    const props = { productId: rule.productId, lookup, rules: [rule], actions, opening, opened: opening.ruleId ?? NEW_RULE, 'onUpdate:opened': (opened?: string) => void wrapper.setProps({ opened, opening: undefined }) };
+    const wrapper: Mounted = mount(AutomationsPanel, { props, attachTo: document.body, global: { stubs: { NuxtLink: RouterLinkStub } } });
+    return { wrapper, create, update, enable };
+  };
+  const suggested = { ...emptyRuleDraft(), name: 'Pedir los datos que faltan', actions: [{ type: 'SEND_CUSTOMER_NOTICE' as const, template: 'Hola {{ticket.missingFields}}' }] };
+
+  it('opens the editor on the new rule, says it is not saved and creates it only when the admin saves', async () => {
+    const { wrapper, create, enable } = openWith({ kind: 'CREATE', step: 'when', draft: suggested });
+    expect(wrapper.get('[data-part="automation-suggested"]').text()).toBe(es.config.automations.suggested.CREATE);
+    expect((wrapper.get('[data-part="automation-rule-name"] input').element as HTMLInputElement).value).toBe('Pedir los datos que faltan');
+    expect(create).not.toHaveBeenCalled();
+    await wrapper.get('[data-part="automation-rule-editor"]').trigger('submit');
+    await flushPromises();
+    expect(create).toHaveBeenCalledWith(suggested);
+    expect(enable).not.toHaveBeenCalled();
+    expect(wrapper.find('[data-part="automation-suggested"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="automation-rule"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('opens the editor on an existing rule with the suggested changes, and saves them over the version it read', async () => {
+    const { wrapper, update } = openWith({ kind: 'TEXT', step: 'action-0', ruleId: rule.id, draft: { ...suggested, name: rule.name } });
+    expect(wrapper.get('[data-part="automation-suggested"]').text()).toBe(es.config.automations.suggested.TEXT);
+    expect(wrapper.get('[aria-current="step"] [data-part="step-title"]').text()).toBe(es.config.automations.steps.then);
+    expect((wrapper.get('[data-step="action-0"] textarea').element as HTMLTextAreaElement).value).toBe('Hola {{ticket.missingFields}}');
+    await wrapper.get('[data-part="automation-rule-editor"]').trigger('submit');
+    await flushPromises();
+    expect(update).toHaveBeenCalledWith(rule.id, { ...suggested, name: rule.name }, rule.version);
+    wrapper.unmount();
+  });
+
+  it('goes straight to the suggested new rule: what a new one starts from is not asked', async () => {
+    const { wrapper } = openWith({ kind: 'CREATE', step: 'when', draft: suggested });
+    expect(wrapper.find('[data-part="rule-start"]').exists()).toBe(false);
+    await wrapper.get('[data-part="automation-cancel"]').trigger('click');
+    await wrapper.get('[data-part="automation-add"]').trigger('click');
+    expect(wrapper.find('[data-part="rule-start"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="automation-suggested"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('drops the suggestion when the admin cancels: editing the rule later starts from what is saved', async () => {
+    const { wrapper } = openWith({ kind: 'TOPIC', step: 'if', ruleId: rule.id, draft: { ...suggested, name: 'Otra' } });
+    await wrapper.get('[data-part="automation-cancel"]').trigger('click');
+    await flushPromises();
+    await pressInMenu(wrapper, 'automation-edit');
+    expect((wrapper.get('[data-part="automation-rule-name"] input').element as HTMLInputElement).value).toBe(rule.name);
+    expect(wrapper.find('[data-part="automation-suggested"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('belongs to its own rule: another one open shows what is saved, and no suggestion', async () => {
+    const { wrapper } = openWith({ kind: 'CREATE', step: 'when', draft: suggested });
+    await wrapper.setProps({ opened: rule.id });
+    expect((wrapper.get('[data-part="automation-rule-name"] input').element as HTMLInputElement).value).toBe(rule.name);
+    expect(wrapper.find('[data-part="automation-suggested"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('shows the list when the rule it named is gone', () => {
+    const { wrapper } = openWith({ kind: 'OFF', step: 'when', ruleId: second.id, draft: suggested });
+    expect(wrapper.find('[data-part="automation-rule-editor"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="automation-suggested"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="automation-rule"]').exists()).toBe(true);
     wrapper.unmount();
   });
 });

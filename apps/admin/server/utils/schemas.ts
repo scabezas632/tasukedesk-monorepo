@@ -99,7 +99,7 @@ export const participantsBody = copyChange;
  * ticket has open escalations).
  */
 export const replyBody = z
-  .object({ body: z.string().max(MAX_MARKDOWN_MESSAGE_BODY), attachmentIds: z.array(uuid).max(100).optional(), awaitCustomerReply: z.boolean().optional(), cc: copyChange.optional(), includeConversation: z.boolean().optional() })
+  .object({ body: z.string().max(MAX_MARKDOWN_MESSAGE_BODY), attachmentIds: z.array(uuid).max(100).optional(), awaitCustomerReply: z.boolean().optional(), cc: copyChange.optional(), includeConversation: z.boolean().optional(), requestMissingFields: z.boolean().optional() })
   .strict()
   .refine((value) => value.body.trim() !== '' || (value.attachmentIds?.length ?? 0) > 0, { path: ['body'] });
 /** ADR-0048 §8: the reply settings of a product, as the API takes them (the API judges the smart fields of the signature). */

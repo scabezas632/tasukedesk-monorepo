@@ -15,6 +15,7 @@ import { customerSees, sayAutomationRuleInGroup } from '../../utils/automation-r
 import type { RuleNames, RuleWords } from '../../utils/automation-rule-sentence';
 import { copiedRuleName, groupAutomationRules, rulesLeftOut, withRulesSwapped } from '../../utils/automation-rules';
 import type { AutomationRuleGroup } from '../../utils/automation-rules';
+import type { SuggestedRule } from '../../utils/missing-fields-suggestion';
 import { problemMessageKey } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
 import AutomationRuleEditor from './AutomationRuleEditor.vue';
@@ -29,7 +30,10 @@ import UiNotice from '../ui/UiNotice.vue';
 import UiState from '../ui/UiState.vue';
 import UiSwitch from '../ui/UiSwitch.vue';
 
-/** A product's automation rules, grouped by what triggers them and in order within each group (ADR-0085 §10): edit, reorder, enable and disable. */
+/**
+ * A product's automation rules, grouped by what triggers them and in order within each group (ADR-0085 §10): edit, reorder, enable and disable. With `opening` it starts on
+ * the editor, with a rule another page suggested (ADR-0145 §4): a draft nobody saved, said so above it, and dropped once the editor closes.
+ */
 const props = defineProps<{
   productId: string;
   /** For the example of a notice to the customer. */
@@ -39,6 +43,8 @@ const props = defineProps<{
   actions: AutomationRuleActions;
   /** ADR-0134 §3: the logged-in agent, who goes first in the agent choices of a rule. */
   meId?: string;
+  /** ADR-0145 §4: what «Formulario» suggested for the open rule, not saved yet; the page drops it once that rule is closed. */
+  opening?: SuggestedRule;
 }>();
 /** What is open over the list: the id of a rule, its history, a new one, or nothing. The page keeps it in the address. */
 const opened = defineModel<string>('opened');
@@ -74,10 +80,11 @@ const edited = computed(() => props.rules.find((rule) => rule.id === opened.valu
 /** The rule whose history is open. */
 const past = computed(() => props.rules.find((rule) => rule.id === ruleOfHistory(opened.value)));
 const listed = computed(() => !isNewRule(opened.value) && edited.value === undefined && past.value === undefined);
+const suggested = computed(() => (!listed.value && props.opening !== undefined && (props.opening.ruleId ?? NEW_RULE) === opened.value ? props.opening : undefined));
 /** The clock the last time of each rule is said by: «hoy», «ayer». */
 const now = useNow(60_000);
-/** What the new rule starts from, once it is chosen. */
-const start = computed(() => ruleStart(startOfRule(opened.value) ?? '', words.value.t));
+/** What the new rule starts from: the one that was suggested, or the start once it is chosen. */
+const start = computed(() => (isNewRule(opened.value) ? (suggested.value ?? ruleStart(startOfRule(opened.value) ?? '', words.value.t)) : undefined));
 const panel = useTemplateRef<HTMLElement>('panel');
 const list = useTemplateRef<HTMLElement>('list');
 const addButton = useTemplateRef<{ $el: HTMLElement }>('addButton');
@@ -224,6 +231,15 @@ async function confirmDelete(): Promise<void> {
       </UiButton>
     </ConfigPageAction>
 
+    <UiNotice
+      v-if="suggested"
+      tone="info"
+      class="automations__suggested"
+      data-part="automation-suggested"
+    >
+      {{ t(`config.automations.suggested.${suggested.kind}`) }}
+    </UiNotice>
+
     <AutomationRuleStart
       v-if="isNewRule(opened) && start === undefined"
       @cancel="closeEditor"
@@ -246,7 +262,8 @@ async function confirmDelete(): Promise<void> {
     <AutomationRuleEditor
       v-else-if="edited"
       :key="edited.id"
-      :draft="ruleToDraft(edited)"
+      :draft="suggested?.draft ?? ruleToDraft(edited)"
+      :step="suggested?.step"
       :product-id="productId"
       :product-name="productName"
       :lookup="lookup"
@@ -573,6 +590,9 @@ async function confirmDelete(): Promise<void> {
 }
 .automations__menu-rule {
   border-top: 1px solid var(--color-line);
+}
+.automations__suggested {
+  margin-bottom: var(--space-4);
 }
 .automations__notice {
   margin-top: var(--space-4);

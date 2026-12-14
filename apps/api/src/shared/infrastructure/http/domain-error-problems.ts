@@ -361,6 +361,7 @@ import {
   ParticipantIsContactError,
   ParticipantIsSupportMailboxError,
   ParticipantLimitReachedError,
+  FieldRequestLinkUnavailableError,
   ReplyMarkNotApplicableError,
   TicketHasNoEmailConversationError,
 } from '../../../ticketing/domain/ticketing.errors.js';
@@ -666,6 +667,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [EmailAlreadyReceivedError, 409, 'Email already received'],
   [MailboxReadOnlyError, 409, 'Mailbox is read only'],
   [ReplyMarkNotApplicableError, 409, 'Reply mark not applicable'],
+  [FieldRequestLinkUnavailableError, 409, 'Field request link unavailable'],
   // ADR-0141 §1, §2, §6: who is in copy on an e-mail ticket.
   [ParticipantChangeNotAllowedError, 403, 'Participant change not allowed'],
   [TicketHasNoEmailConversationError, 409, 'Ticket has no email conversation'],

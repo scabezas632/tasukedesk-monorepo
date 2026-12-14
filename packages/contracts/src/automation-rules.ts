@@ -77,6 +77,11 @@ export const automationConditionSchema = z
      */
     z.strictObject({ field: z.literal('ALIAS'), operator, value: id }),
     /**
+     * ADR-0145 §1: whether the ticket misses a required field of its form the customer is asked for: one only the person knows (filled by hand, its options not
+     * the product's). A required field the product suggests, signs the options of or sends as context never counts.
+     */
+    z.strictObject({ field: z.literal('CUSTOMER_REQUIRED_FIELDS'), operator, value: z.enum(['MISSING', 'COMPLETE']) }),
+    /**
      * ADR-0118 §13: a custom field of the rule's product, by id. A SELECT and a CHECKBOX take `IS` / `IS_NOT`, a MULTI_SELECT `CONTAINS`, a NUMBER `IS`, `GT`
      * or `LT`; never a CONTEXT field the page reports (unsigned). The catalog decides when the rule is saved (422 `AUTOMATION_RULE_CUSTOM_FIELD_UNAVAILABLE`
      * for a field the rule cannot test, `INVALID_AUTOMATION_RULE` for an operator or value its type does not take). A field archived later never matches.

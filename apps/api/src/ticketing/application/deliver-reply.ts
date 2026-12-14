@@ -28,6 +28,8 @@ import type { ParticipantContactsDirectory } from './ports/participant-contacts.
 import type { SupportAddressDirectory } from './ports/system-notice.log.js';
 import { copyOfReply, copyRoomOf } from './reply-copy.js';
 import { REPLIES_FAILED, REPLIES_SENT, REPLY_DELIVERY_DELAY, REPLY_TRANSIENT_FAILURES, REPLY_WAITS_FOR_CHANNEL } from './reply-delivery.metrics.js';
+import { replyFieldRequestOf } from './reply-field-request.js';
+import type { ReplyFieldRequest, ReplyFieldRequestDeps } from './reply-field-request.js';
 
 /** ADR-0048 §9: the channel is tried four times in all (the first attempt and three retries), 1, 5 and 15 minutes apart. */
 export const REPLY_DELIVERY_ATTEMPTS = 4;
@@ -81,6 +83,8 @@ export interface DeliverReplyDeps {
   readonly supportAddresses?: SupportAddressDirectory;
   /** ADR-0141 §5, ADR-0127 §1: the names of the participants the product knows, for the authors of the history. Without it, they are left for the channel to label. */
   readonly participantContacts?: ParticipantContactsDirectory;
+  /** ADR-0145 §8: what a reply that asks for the missing fields needs; without it, such a reply is a wiring fault. */
+  readonly fieldRequests?: ReplyFieldRequestDeps;
 }
 
 /**
@@ -126,6 +130,8 @@ const MAX_REFERENCES = 20;
  *   delivered as soon as it is claimed. Only an e-mail ticket goes through the channel.
  * - Outcomes: SENT records `ReplyDelivered`, which every side effect follows (golden rule 4); a permanent failure, or a fourth transient one, records
  *   `ReplyFailed`; a transient failure retries; an unavailable channel waits without spending an attempt.
+ * - ADR-0145 §8: a reply that asks for the missing fields leaves with the link to complete them, and the request is recorded once the e-mail left, before the reply says it
+ *   was delivered: a run that stops in between records the same request again. When nothing required is missing any more it leaves without the link.
  */
 export class DeliverReply {
   private readonly metrics: Metrics;
@@ -184,6 +190,7 @@ export class DeliverReply {
     const { body, reply: details } = reply.toSnapshot();
     const productId = details?.productId ?? (ticket.productId as string);
     const signature = details?.signature ?? null;
+    const fieldRequest = await this.fieldRequestOf(reply, ticket, run.tenantId, ctx);
     const outbound: OutboundReply = {
       deliveryId: reply.id,
       ticketId: ticket.id,
@@ -201,11 +208,13 @@ export class DeliverReply {
       sendNumber: details?.sendNumber ?? 1,
       previousAttemptUncertain,
       ...(this.deps.conversations === undefined ? {} : { conversation: await this.conversationOf(ticket, reply) }),
+      ...(fieldRequest === undefined ? {} : { fieldsLink: fieldRequest.link }),
     };
     const outcome = await this.handOver(outbound);
     switch (outcome.kind) {
       case 'SENT':
-        return this.delivered(reply, ctx, 'EMAIL', outcome.emailMessageId, outbound.conversation?.cc);
+        if (fieldRequest !== undefined) await this.deps.fieldRequests?.log.record(fieldRequest.request);
+        return this.delivered(reply, ctx, 'EMAIL', { emailMessageId: outcome.emailMessageId, cc: outbound.conversation?.cc, withoutFieldRequest: fieldRequest === undefined });
       case 'PERMANENT_FAILURE':
         logger.warn('reply_delivery_rejected', { messageId: reply.id, reason: outcome.reason });
         return this.fail(reply, outcome.reason, ctx);
@@ -304,11 +313,22 @@ export class DeliverReply {
     }
   }
 
+  /** ADR-0145 §8: the request the e-mail of this reply makes; `undefined` for a reply that asks for nothing, or that has nothing to ask for now. */
+  private async fieldRequestOf(reply: Message, ticket: ReturnType<Ticket['toSnapshot']>, tenantId: TenantId, ctx: DomainContext): Promise<ReplyFieldRequest | undefined> {
+    const id = reply.fieldRequestId;
+    if (id === undefined) return undefined;
+    if (this.deps.fieldRequests === undefined) throw new Error('DeliverReply was wired without the field requests');
+    const made = await replyFieldRequestOf(this.deps.fieldRequests, { id, ticket, tenantId, now: ctx.now });
+    if (made === 'LINK_UNAVAILABLE') this.deps.logger.warn('reply_field_request_link_unavailable', { messageId: reply.id }); // it had a key when the reply was written
+    return typeof made === 'string' ? undefined : made;
+  }
+
   /** `cc`: the copy the e-mail left with, recorded on the reply for its delivery effects (ADR-0141 §3); none for a reply that did not leave by e-mail. */
-  private async delivered(reply: Message, ctx: DomainContext, channel: 'EMAIL' | 'IN_APP', emailMessageId?: string, cc?: readonly string[]): Promise<TaskOutcome> {
+  private async delivered(reply: Message, ctx: DomainContext, channel: 'EMAIL' | 'IN_APP', email: { readonly emailMessageId?: string | undefined; readonly cc?: readonly string[] | undefined; readonly withoutFieldRequest?: boolean } = {}): Promise<TaskOutcome> {
+    const { emailMessageId, cc, withoutFieldRequest = false } = email;
     let kept: string | undefined;
     await this.move(reply, ctx.now, (message) => {
-      const marked = message.markDelivered(ctx, { ...(emailMessageId === undefined ? {} : { emailMessageId }), ...(cc === undefined ? {} : { cc }) });
+      const marked = message.markDelivered(ctx, { ...(emailMessageId === undefined ? {} : { emailMessageId }), ...(cc === undefined ? {} : { cc }), withoutFieldRequest });
       kept = message.emailMessageId;
       return marked;
     });

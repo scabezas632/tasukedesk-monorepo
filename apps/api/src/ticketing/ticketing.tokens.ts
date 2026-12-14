@@ -45,6 +45,14 @@ export const SYSTEM_NOTICE_CHANNEL = Symbol('SystemNoticeChannel');
 export const SUPPORT_ADDRESS_DIRECTORY = Symbol('SupportAddressDirectory');
 /** `SystemNoticeLog` and `SystemNoticeQuota`: one notice per ticket and kind, and the per-address limit (ADR-0050 §4.4-4.5). */
 export const SYSTEM_NOTICE_LOG = Symbol('SystemNoticeLog');
+/** ADR-0145 §3: what the customer of each ticket was asked for. */
+export const FIELD_REQUEST_LOG = Symbol('FieldRequestLog');
+/** ADR-0145 §9: the short token of a request's link, which request each one is of, and how many times one address may open its page. */
+export const FIELD_REQUEST_TOKENS = Symbol('FieldRequestTokens');
+export const FIELD_REQUEST_LINK_STORE = Symbol('FieldRequestLinkStore');
+/** ADR-0145 §5: the link of a request, made when its e-mail is sent. */
+export const FIELD_REQUEST_LINK = Symbol('FieldRequestLink');
+export const FIELD_REQUEST_RATE_LIMITER = Symbol('FieldRequestRateLimiter');
 export const SYSTEM_NOTICE_QUOTA = Symbol('SystemNoticeQuota');
 /** `SlaTermsDirectory` (ADR-0058): the product's customer SLA as the clocks of its tickets read it, from the products port `ProductSlaReader`. */
 export const TICKET_SLA_TERMS_DIRECTORY = Symbol('TicketSlaTermsDirectory');

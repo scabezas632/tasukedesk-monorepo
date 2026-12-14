@@ -262,3 +262,23 @@ describe('PostalMimeEmailParser: link marks (ADR-0108 §4)', () => {
     expect(parsed.text.slice(parsed.links[0]?.hiddenStart, (parsed.links[0]?.hiddenStart ?? 0) + (parsed.links[0]?.hiddenLength ?? 0))).toBe(' [https://acme.example/pedro]');
   });
 });
+
+// ADR-0145 §5: the answer to the e-mail that carried the link of a request quotes it; the API keeps it neither in the message nor in the copy of the original.
+describe('the link of a field request in the quote of an answer', () => {
+  const LINK = `https://api.desk.example.com/v1/public/field-requests/k7Qm2x-n9RtB4s_w8YpZcA`;
+  const answer = (parts: readonly string[]): Uint8Array => bytes(['From: jane@example.org', 'To: soporte@acme.example.com', 'Subject: Re: Datos', 'Message-ID: <a@example.org>', 'MIME-Version: 1.0', 'Content-Type: multipart/alternative; boundary="b"', '', ...parts, '--b--', '']);
+  const textPart = ['--b', 'Content-Type: text/plain; charset=utf-8', '', 'Es la F-1.', '', 'El lun, 14 dic 2026, Soporte <soporte@acme.example.com> escribió:', '', '> Complétalos aquí:', `> ${LINK}`, '> Gracias'];
+  const htmlPart = ['--b', 'Content-Type: text/html; charset=utf-8', '', `<div>Es la F-1.</div><div class="gmail_quote">El lun, 14 dic 2026, Soporte escribió:<blockquote>Complétalos aquí:<br><a href="${LINK}">${LINK.replace('desk.', 'desk.<wbr>')}</a><br>Gracias</blockquote></div>`];
+
+  it.each<[string, readonly string[]]>([['both parts', [...textPart, ...htmlPart]], ['only the HTML', htmlPart], ['only the text', textPart]])('is in nothing the parser answers: %s', async (_, parts) => {
+    const parsed = await parser.parse(answer(parts));
+    const kept = JSON.stringify({ text: parsed.text, html: parsed.html, links: parsed.links });
+    expect(kept).not.toContain('field-requests');
+    expect(kept).not.toContain('k7Qm2x');
+    expect(parsed.text).toContain('Es la F-1.');
+    expect(parsed.text).toContain('Gracias');
+    expect(parsed.quoteStart).not.toBeNull(); // measured on the text that is kept
+    expect(parsed.text.slice(0, parsed.quoteStart ?? 0)).toContain('Es la F-1.');
+    expect(parsed.text.slice(0, parsed.quoteStart ?? 0)).not.toContain('Complétalos');
+  });
+});

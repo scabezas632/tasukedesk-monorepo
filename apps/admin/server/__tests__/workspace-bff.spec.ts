@@ -197,6 +197,18 @@ describe('a reply to the customer', () => {
     expect(await refused.json()).toMatchObject({ data: { code: 'PARTICIPANT_IS_CONTACT' } });
   });
 
+  // ADR-0145 §8: so does the link to complete the missing fields; the API decides (409 FIELD_REQUEST_LINK_UNAVAILABLE).
+  it('passes the link to complete the missing fields to the API, and forwards its refusal with the code', async () => {
+    api.stub('POST', apiReplies, { status: 201, body: scheduled });
+    await mutate(jar, 'POST', replies, { body: 'Hola', requestMissingFields: true });
+    expect(callTo('POST', apiReplies)?.body).toEqual({ body: 'Hola', requestMissingFields: true });
+    api.stub('POST', apiReplies, { status: 409, code: 'FIELD_REQUEST_LINK_UNAVAILABLE' });
+    const refused = await mutate(jar, 'POST', replies, { body: 'Hola', requestMissingFields: true });
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ data: { code: 'FIELD_REQUEST_LINK_UNAVAILABLE' } });
+    expect((await mutate(jar, 'POST', replies, { body: 'Hola', requestMissingFields: 'yes' })).status).toBe(422);
+  });
+
   it('refuses a copy that is not lists of text, or a conversation mark that is not a boolean, before it reaches the API', async () => {
     expect((await mutate(jar, 'POST', replies, { body: 'Hola', cc: { add: 'ana@acme.example.com' } })).status).toBe(422);
     expect((await mutate(jar, 'POST', replies, { body: 'Hola', cc: { other: [] } })).status).toBe(422);

@@ -23,6 +23,8 @@ import { CustomerChannelCheck } from './application/customer-channel-check.js';
 import type { ReplySettingsDirectory } from './application/ports/reply-settings.directory.js';
 import type { SystemNoticeChannel } from './application/ports/system-notice.channel.js';
 import type { SupportAddressDirectory, SystemNoticeLog, SystemNoticeQuota } from './application/ports/system-notice.log.js';
+import type { FieldRequestLink } from './application/ports/field-request-link.js';
+import type { FieldRequestLog } from './application/ports/field-request.log.js';
 import type { OpenEscalationsReader } from './application/ports/open-escalations.reader.js';
 import type { TeamDirectory } from './application/ports/team.directory.js';
 import { NOTICE_LIMIT_PER_ADDRESS, NOTICE_LIMIT_WINDOW_MS, SendSystemNotice } from './application/send-system-notice.js';
@@ -30,11 +32,13 @@ import type { EmailConversationRepository } from './domain/email-conversation.re
 import type { MessageRepository } from './domain/message.repository.js';
 import type { TicketRepository } from './domain/ticket.repository.js';
 import { NotConfiguredSystemNoticeChannel, SwitchableSupportAddressDirectory, SwitchableSystemNoticeChannel } from './infrastructure/notices/switchable-system-notices.js';
+import { FieldRequestSchema, MongoFieldRequestLog } from './infrastructure/persistence/mongo-field-request.log.js';
+import type { FieldRequestDoc } from './infrastructure/persistence/mongo-field-request.log.js';
 import { MongoSystemNoticeLog, MongoSystemNoticeQuota, SystemNoticeQuotaSchema, SystemNoticeSchema } from './infrastructure/persistence/mongo-system-notice.log.js';
 import type { SystemNoticeDoc, SystemNoticeQuotaDoc } from './infrastructure/persistence/mongo-system-notice.log.js';
 import { TICKET_CUSTOM_FIELD_FORM_DIRECTORY } from '../products/products.tokens.js';
 import type { CustomFieldFormDirectory } from './application/ports/custom-field-form.directory.js';
-import { AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, PRECREATED_NOTICE_RULE_DIRECTORY, EMAIL_CONVERSATION_REPOSITORY, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, SYSTEM_NOTICE_QUOTA, TICKET_REPOSITORY } from './ticketing.tokens.js';
+import { FIELD_REQUEST_LINK, FIELD_REQUEST_LOG, AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, PRECREATED_NOTICE_RULE_DIRECTORY, EMAIL_CONVERSATION_REPOSITORY, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, SYSTEM_NOTICE_QUOTA, TICKET_REPOSITORY } from './ticketing.tokens.js';
 
 /**
  * The automatic notices of golden rule 1 (ADR-0035 §4, ADR-0050, ADR-0053), in the ticketing context: the system notice port (the e-mail context plugs its channel and its
@@ -47,6 +51,11 @@ export const SYSTEM_NOTICE_PROVIDERS: Provider[] = [
   {
     provide: SYSTEM_NOTICE_LOG,
     useFactory: (models: TenantModels, tenants: TenantContext) => new MongoSystemNoticeLog(new TenantScopedCollection(models.model<SystemNoticeDoc>('SystemNotice', SystemNoticeSchema), tenants)),
+    inject: [TENANT_MODELS, TENANT_CONTEXT],
+  },
+  {
+    provide: FIELD_REQUEST_LOG,
+    useFactory: (models: TenantModels, tenants: TenantContext) => new MongoFieldRequestLog(new TenantScopedCollection(models.model<FieldRequestDoc>('FieldRequest', FieldRequestSchema), tenants)),
     inject: [TENANT_MODELS, TENANT_CONTEXT],
   },
   {
@@ -76,14 +85,16 @@ export const SYSTEM_NOTICE_PROVIDERS: Provider[] = [
       precreatedRules: PrecreatedNoticeRuleDirectory,
       metrics: Metrics | undefined,
       customFields: CustomFieldFormDirectory,
+      fieldRequests: FieldRequestLog,
+      fieldRequestLink: FieldRequestLink,
     ) =>
       new SendSystemNotice({
-        tickets, messages, conversations, settings, teams, channel, log, quota, addresses, channelCheck, escalations, automationNotices, precreatedRules, events, unitOfWork, contexts, logger: new NestAppLogger(SendSystemNotice.name), metrics: metrics ?? NOOP_METRICS, customFields,
+        tickets, messages, conversations, settings, teams, channel, log, quota, addresses, channelCheck, escalations, automationNotices, precreatedRules, events, unitOfWork, contexts, logger: new NestAppLogger(SendSystemNotice.name), metrics: metrics ?? NOOP_METRICS, customFields, fieldRequests, fieldRequestLink,
       }),
     inject: [
       TICKET_REPOSITORY, MESSAGE_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_TEAM_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, SYSTEM_NOTICE_QUOTA,
       SUPPORT_ADDRESS_DIRECTORY, CustomerChannelCheck, OPEN_ESCALATIONS_READER, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, PRECREATED_NOTICE_RULE_DIRECTORY, { token: METRICS, optional: true },
-      TICKET_CUSTOM_FIELD_FORM_DIRECTORY,
+      TICKET_CUSTOM_FIELD_FORM_DIRECTORY, FIELD_REQUEST_LOG, FIELD_REQUEST_LINK,
     ],
   },
 ];

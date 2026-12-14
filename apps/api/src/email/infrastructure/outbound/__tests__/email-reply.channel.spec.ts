@@ -180,6 +180,18 @@ describe('EmailReplyChannel (ADR-0048 §8-9: a reply leaves by the mailbox of it
     expect(sent).toEqual([]);
   });
 
+  // ADR-0145 §8: the link is the channel's to write: the text the agent wrote never has it.
+  it.each(['PLAIN', 'MARKDOWN'] as const)('writes the link to complete the missing fields under a %s reply, and nothing of it in one without', async (bodyFormat) => {
+    const fieldsLink = 'https://api.acme.example.com/v1/public/field-requests/a.b.c';
+    await channel.deliver(reply({ bodyFormat, fieldsLink }));
+    const parsed = await PostalMime.parse(sent[0]?.raw ?? '');
+    expect(parsed.text).toContain(`Ya salió.\n\nCompleta aquí los datos que faltan:\n${fieldsLink}\n\n-- \nAna`);
+    if (bodyFormat === 'MARKDOWN') expect(parsed.html).toContain(`href="${fieldsLink}"`);
+    await channel.deliver(reply({ bodyFormat }));
+    const plain = await PostalMime.parse(sent[1]?.raw ?? '');
+    expect(`${plain.text ?? ''}${plain.html ?? ''}`).not.toMatch(/datos que faltan|field-requests/);
+  });
+
   // ADR-0061 §3: every send of a reply has its own Message-ID and its own ledger row, so an uncertain retry of a resend never finds the earlier send.
   it('gives a resend its own Message-ID, and never takes the earlier send for it when its outcome is uncertain', async () => {
     const searched: string[] = [];

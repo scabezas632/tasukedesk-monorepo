@@ -1,5 +1,5 @@
 import type { AutomationCustomerNoticeCommand, AutomationTicketGateway } from '../../../automations/application/ports/automation-ticket.gateway.js';
-import type { AutomationTrialTickets } from '../../../automations/application/ports/automation-trial.js';
+import type { AutomationTrialDraft, AutomationTrialTickets } from '../../../automations/application/ports/automation-trial.js';
 import type { AutomationActionOutcome } from '../../../automations/domain/automation-rule-run.js';
 import type { AppLogger } from '../../../shared/application/app-logger.js';
 import type { Scheduler } from '../../../shared/application/scheduler.js';
@@ -29,8 +29,8 @@ import type { TagDirectory } from '../../application/ports/tag.directory.js';
 import type { TopicDirectory } from '../../application/ports/topic.directory.js';
 import type { WorkflowDirectory } from '../../application/ports/workflow.directory.js';
 import { SlaNoticeTasks } from '../../application/sla-notice-tasks.js';
-import { notifiedRecently, openingOriginOf, recipientFactsOf } from '../../application/system-notice-guards.js';
-import type { OpeningOriginDeps, RecipientFactsDeps } from '../../application/system-notice-guards.js';
+import { missingFieldsNoticeOf, notifiedRecently, openingOriginOf, recipientFactsOf } from '../../application/system-notice-guards.js';
+import type { MissingFieldsDeps, OpeningOriginDeps, RecipientFactsDeps } from '../../application/system-notice-guards.js';
 import { systemNoticeRefusal, SystemNoticeKind } from '../../application/system-notice.policy.js';
 import type { TicketAccessPolicy } from '../../application/ticket-access.policy.js';
 import { TicketSlaKeeper } from '../../application/ticket-sla-keeper.js';
@@ -44,7 +44,7 @@ import type { TicketRepository } from '../../domain/ticket.repository.js';
 import { TicketingAutomationGateway } from './ticketing-automation.gateway.js';
 
 /** The stores a trial reads, by the only methods it may call on them: none of them writes. */
-export interface TicketingAutomationTrialDeps extends OpeningOriginDeps, RecipientFactsDeps {
+export interface TicketingAutomationTrialDeps extends OpeningOriginDeps, RecipientFactsDeps, MissingFieldsDeps {
   readonly tickets: Pick<TicketRepository, 'findById' | 'findByIds'>;
   readonly dependencies: Pick<TicketDependencyRepository, 'listByOriginTicket'>;
   readonly notices: Pick<SystemNoticeLog, 'lastSentAt' | 'uncertainOther'>;
@@ -55,7 +55,7 @@ export interface TicketingAutomationTrialDeps extends OpeningOriginDeps, Recipie
   readonly topics: TopicDirectory;
   readonly tags: TagDirectory;
   readonly companyTags: CompanyTagDirectory;
-  readonly customFields: Pick<CustomFieldFormDirectory, 'catalogOf'>;
+  readonly customFields: Pick<CustomFieldFormDirectory, 'catalogOf' | 'formOf'>;
   readonly settings: ReplySettingsDirectory;
   readonly slaTerms: SlaTermsDirectory;
   readonly access: TicketAccessPolicy;
@@ -97,7 +97,7 @@ function trialTickets(stored: TicketingAutomationTrialDeps['tickets']): TicketRe
 export class TicketingAutomationTrial implements AutomationTrialTickets {
   constructor(private readonly deps: TicketingAutomationTrialDeps) {}
 
-  open(): AutomationTicketGateway {
+  open({ noticeTemplate }: AutomationTrialDraft = {}): AutomationTicketGateway {
     const { statuses, workflows, escalations, agents, topics, tags, companyTags, customFields, settings, slaTerms, access, clock, contexts } = this.deps;
     const tickets = trialTickets(this.deps.tickets);
     const messages = trialPort<MessageRepository>('MessageRepository', { findById: () => Promise.resolve(None), save: () => Promise.resolve(Ok(undefined)) });
@@ -130,16 +130,17 @@ export class TicketingAutomationTrial implements AutomationTrialTickets {
       change: (command) => gateway.change(command),
       noticeCustomer: async (command) => {
         const scheduled = await gateway.noticeCustomer(command);
-        return scheduled.outcome === 'DONE' ? this.noticeOutcomeOf(command, tickets) : scheduled;
+        return scheduled.outcome === 'DONE' ? this.noticeOutcomeOf(command, tickets, noticeTemplate) : scheduled;
       },
     });
   }
 
   /**
    * Whether the notice would leave for the ticket as the trial has it. The rule being tried is the one that sends it, so it counts as on; one on «escalation
-   * created» keeps the guards of the escalation notice (ADR-0085 §9), with its window open: the trial supposes the event just happened.
+   * created» keeps the guards of the escalation notice (ADR-0085 §9), with its window open: the trial supposes the event just happened. One that asks for the missing
+   * fields would leave only while there is something to ask for (ADR-0145 §3); the trial asks for nothing and makes no link.
    */
-  private async noticeOutcomeOf(command: AutomationCustomerNoticeCommand, tickets: TicketRepository): Promise<AutomationActionOutcome> {
+  private async noticeOutcomeOf(command: AutomationCustomerNoticeCommand, tickets: TicketRepository, template: string | undefined): Promise<AutomationActionOutcome> {
     const snapshot = (await tickets.findById(command.ticketId)).unwrap().toSnapshot();
     const { state } = snapshot;
     const onEscalation = command.event === 'ESCALATION_CREATED';
@@ -159,6 +160,7 @@ export class TicketingAutomationTrial implements AutomationTrialTickets {
       senderAuthenticated: (await openingOriginOf(this.deps, snapshot.id)).senderAuthenticated,
       ...(await recipientFactsOf(this.deps, snapshot)),
     });
-    return refusal === undefined ? { outcome: 'DONE' } : { outcome: 'REFUSED', code: refusal };
+    const stopped = refusal ?? (template === undefined ? undefined : (await missingFieldsNoticeOf(this.deps, { template, byTime: command.event === null }, snapshot))?.refusal);
+    return stopped === undefined ? { outcome: 'DONE' } : { outcome: 'REFUSED', code: stopped };
   }
 }

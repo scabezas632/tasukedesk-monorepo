@@ -2,7 +2,7 @@ import type { SlaStanding } from '../../shared/kernel/sla-clock.js';
 import { StatusCategory } from '../../shared/kernel/status-category.js';
 import { thresholdMinutesOf } from './automation-rule.js';
 import { customFieldConditionFits } from './automation-rule.js';
-import type { AutomationChannel, AutomationCondition, AutomationCustomFieldConditionType, AutomationOrigin, AutomationConditions, AutomationPriority, AutomationSlaClock, AutomationTimeTrigger } from './automation-rule.js';
+import type { AutomationChannel, AutomationCondition, AutomationCustomFieldConditionType, AutomationOrigin, AutomationConditions, AutomationCustomerRequiredFields, AutomationPriority, AutomationSlaClock, AutomationTimeTrigger } from './automation-rule.js';
 
 /**
  * ADR-0118 §13: one custom field of the ticket's product a condition may test, and the ticket's value for it (`null`: none). Only an active field that may decide
@@ -47,6 +47,8 @@ export interface AutomationTicketFacts {
   readonly aliasId: string | null;
   /** ADR-0118 §13: every custom field of the product a condition may test, with the ticket's value. */
   readonly customFields: readonly AutomationCustomFieldFact[];
+  /** ADR-0145 §1: whether the ticket misses a required field the customer is asked for, with its topic and its values as they are now. */
+  readonly customerRequiredFields: AutomationCustomerRequiredFields;
 }
 
 const tagsOf = (field: 'TICKET_TAG' | 'COMPANY_TAG', facts: AutomationTicketFacts): readonly string[] => (field === 'TICKET_TAG' ? facts.tagIds : facts.companyTagIds);
@@ -103,6 +105,8 @@ function valueOf(condition: Exclude<AutomationCondition, { readonly field: 'TICK
       return facts.statusId;
     case 'ALIAS':
       return facts.aliasId;
+    case 'CUSTOMER_REQUIRED_FIELDS':
+      return facts.customerRequiredFields;
   }
 }
 

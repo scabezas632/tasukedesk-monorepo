@@ -3,6 +3,7 @@ import { computed, ref, useId, watch } from 'vue';
 import type { Attachment, CustomFieldCatalog, CustomFieldErrorReason, TicketCustomFieldValue, Topic } from '@tasuke/sdk';
 import { formatBytes } from '../../utils/attachments';
 import { fieldFilesAsAttachments, fileCountText, pickableFiles } from '../../utils/file-custom-field';
+import { askedFields } from '../../utils/missing-fields-request';
 import { changedValues, inputOf, isFileRow, isHostListRow, isHostRow, isMultiRow, ticketFieldsView, valueText } from '../../utils/ticket-custom-fields';
 import type { FieldInput, FieldRow, FieldValue, HostInput } from '../../utils/ticket-custom-fields';
 import FieldFilePicker from './FieldFilePicker.vue';
@@ -26,7 +27,9 @@ export type CustomFieldsSaveOutcome = { readonly ok: true } | { readonly ok: fal
  * ADR-0143 §4, §8: a FILE field lists its files like the files of a message (name, size, preview, download, «Adjunto expirado»). Editing it, an agent takes files out and picks
  * others from the customer's files of the conversation (`candidates`); the form keeps the field's whole list of ids and sends it. There is no upload here.
  */
-const props = withDefaults(defineProps<{ values: readonly TicketCustomFieldValue[]; catalog?: CustomFieldCatalog; topics: readonly Topic[]; topicId: string | null; canEdit: boolean; save: (values: Record<string, FieldValue>) => Promise<CustomFieldsSaveOutcome>; ticketId?: string; attachments?: readonly Attachment[]; candidates?: readonly Attachment[] }>(), { catalog: undefined, ticketId: '', attachments: () => [], candidates: () => [] });
+const props = withDefaults(defineProps<{ values: readonly TicketCustomFieldValue[]; catalog?: CustomFieldCatalog; topics: readonly Topic[]; topicId: string | null; canEdit: boolean; save: (values: Record<string, FieldValue>) => Promise<CustomFieldsSaveOutcome>; ticketId?: string; attachments?: readonly Attachment[]; candidates?: readonly Attachment[]; canAsk?: boolean }>(), { catalog: undefined, ticketId: '', attachments: () => [], candidates: () => [], canAsk: false });
+/** ADR-0145 §8: «Pedir al cliente», with the names of the missing fields the customer fills. */
+const emit = defineEmits<{ ask: [labels: string[]] }>();
 const { t, te, locale } = useI18n();
 const headingId = useId();
 
@@ -151,6 +154,7 @@ const pick = (ids: string[]): void => {
 const optionsOf = (row: FieldRow) => (row.field?.options ?? []).map((option) => ({ value: option.value, label: option.label }));
 const labelOf = (row: FieldRow): string => (row.required ? t('tickets.customFields.requiredLabel', { label: row.label }) : row.label);
 const missingNames = computed(() => view.value.missing.map((row) => `«${row.label}»`).join(', '));
+const asked = computed(() => (props.canAsk ? askedFields(view.value.missing) : []));
 </script>
 
 <template>
@@ -183,6 +187,18 @@ const missingNames = computed(() => view.value.missing.map((row) => `«${row.lab
       data-part="missing-required"
     >
       {{ t('tickets.customFields.missing', { fields: missingNames }) }}
+      <template
+        v-if="asked.length > 0"
+        #actions
+      >
+        <UiButton
+          variant="secondary"
+          data-part="ask-customer"
+          @click="emit('ask', asked)"
+        >
+          {{ t('tickets.customFields.askCustomer') }}
+        </UiButton>
+      </template>
     </UiNotice>
 
     <form

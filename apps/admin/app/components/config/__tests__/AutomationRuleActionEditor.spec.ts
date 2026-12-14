@@ -248,7 +248,7 @@ describe('the text an action writes', () => {
 
   it('offers the data of the ticket by name: in a notice only the fields the customer sees, in a note every one but a context field the page reports', () => {
     const toCustomer = live(notice('Hola'));
-    expect(offered(toCustomer)).toEqual([copy.field.ticketNumber, copy.field.productName, copy.field.contactFirstName, 'Obra', 'Plan']);
+    expect(offered(toCustomer)).toEqual([copy.field.ticketNumber, copy.field.productName, copy.field.contactFirstName, copy.field.ticketMissingFields, copy.field.ticketMissingFieldsLink, 'Obra', 'Plan']);
     const toAgents = live(note('x'));
     expect(offered(toAgents)).toEqual(['Obra', 'Interno', 'Plan']);
     toCustomer.unmount();
@@ -261,7 +261,7 @@ describe('the text an action writes', () => {
     ['CUSTOMER_REPLIED', []],
   ])('adds to a notice what only a rule on %s knows', (triggerEvent, extra) => {
     const wrapper = live(notice('Hola'), { triggerEvent, customFields: [] });
-    expect(offered(wrapper)).toEqual([copy.field.ticketNumber, copy.field.productName, copy.field.contactFirstName, ...extra]);
+    expect(offered(wrapper)).toEqual([copy.field.ticketNumber, copy.field.productName, copy.field.contactFirstName, copy.field.ticketMissingFields, copy.field.ticketMissingFieldsLink, ...extra]);
     wrapper.unmount();
   });
 
@@ -289,6 +289,15 @@ describe('the text an action writes', () => {
     expect(preview(wrapper)).toBe(`${copy.preview}Hola Laura, tu ticket ABC-1042 de Portal sobre Las Condes ([Plan]) sigue {{raro}}.`);
     await wrapper.get('textarea').setValue('  ');
     expect(preview(wrapper)).toBe(`${copy.preview}${copy.previewEmpty}`);
+    wrapper.unmount();
+  });
+
+  // ADR-0145 §2, §5: the list as the API writes it, a line per field, and a link nobody can open.
+  it('shows the missing fields as a list and the link to complete them, by example', () => {
+    const wrapper = live(notice('Faltan:\n{{ticket.missingFields}}\n{{ticket.missingFieldsLink}}'));
+    const { missingFields, missingFieldsLink } = copy.sample;
+    expect(wrapper.get('[data-part="text-preview"] p').element.textContent).toBe(`Faltan:\n${missingFields}\n${missingFieldsLink}`);
+    expect(missingFields).toMatch(/^- .+\n- .+$/);
     wrapper.unmount();
   });
 

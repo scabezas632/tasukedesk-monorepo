@@ -267,6 +267,18 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
         expect(plainLoaded.toSnapshot()).toEqual({ ...plain.toSnapshot(), version: 1 });
       });
 
+      it('persists the request of a reply that asks for the missing fields (ADR-0145 §8), and takes it away when its e-mail left without the link', async () => {
+        const asking = expectOk(Message.scheduleReply({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: 'We miss two details', signature: null, senderName: 'Ada · Acme', sendAt: clock.now(), requestMissingFields: true }, ctx()));
+        expectOk(await world.repository.save(asking));
+        const loaded = (await world.repository.findById(asking.id)).unwrap();
+        expect(loaded.fieldRequestId).toBe(asking.fieldRequestId);
+        expect(loaded.toSnapshot()).toEqual({ ...asking.toSnapshot(), version: 1 });
+        expectOk(loaded.startSending());
+        expectOk(loaded.markDelivered(ctx(), { withoutFieldRequest: true }));
+        expectOk(await world.repository.save(loaded));
+        expect((await world.repository.findById(asking.id)).unwrap().fieldRequestId).toBeUndefined();
+      });
+
       it('persists the copy a delivered e-mail reply left with (ADR-0141 §3), an empty one included', async () => {
         for (const cc of [['boss@acme.example.com', 'vendor@supplier.example.com'], []]) {
           const scheduled = reply('sent with a copy');

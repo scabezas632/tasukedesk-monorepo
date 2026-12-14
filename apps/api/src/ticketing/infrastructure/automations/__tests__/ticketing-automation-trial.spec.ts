@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
-import { FakeOpenEscalationsReader, FakeProductAgentDirectory, FakeReplySettingsDirectory, FakeSlaTermsDirectory, FakeStatusDirectory, FakeTagDirectory, FakeTopicDirectory, FakeWorkflowDirectory, slaOn } from '../../../../../test/fakes/fake-ticketing-ports.js';
+import { aCustomField, FakeCustomFieldFormDirectory, FakeOpenEscalationsReader, FakeProductAgentDirectory, FakeReplySettingsDirectory, FakeSlaTermsDirectory, FakeStatusDirectory, FakeTagDirectory, FakeTopicDirectory, FakeWorkflowDirectory, slaOn } from '../../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryEmailConversationRepository } from '../../../../../test/in-memory/in-memory-email-conversation.repository.js';
+import { InMemoryFieldRequestLog } from '../../../../../test/in-memory/in-memory-field-request.log.js';
 import { InMemoryMessageRepository } from '../../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemorySupportAddressDirectory, InMemorySystemNoticeLog } from '../../../../../test/in-memory/in-memory-system-notice.log.js';
 import { InMemoryTicketDependencyRepository } from '../../../../../test/in-memory/in-memory-ticket-dependency.repository.js';
@@ -51,6 +52,9 @@ describe('TicketingAutomationTrial (ADR-0148 §5: the use cases of ticketing, ov
   let log: InMemorySystemNoticeLog;
   let addresses: InMemorySupportAddressDirectory;
   let readOnly: boolean;
+  let forms: FakeCustomFieldFormDirectory;
+  let fieldRequests: InMemoryFieldRequestLog;
+  let canIssue: boolean;
   let trial: TicketingAutomationTrial;
   let ticketId: string;
   const clock = new FakeClock(new Date('2026-12-14T12:00:00.000Z'));
@@ -101,6 +105,9 @@ describe('TicketingAutomationTrial (ADR-0148 §5: the use cases of ticketing, ov
     addresses = new InMemorySupportAddressDirectory();
     addresses.add('soporte@acme.example.com');
     readOnly = false;
+    forms = new FakeCustomFieldFormDirectory();
+    fieldRequests = new InMemoryFieldRequestLog();
+    canIssue = true;
     const statuses = new FakeStatusDirectory();
     statuses.set(PRODUCT, NEW, StatusCategory.NEW);
     statuses.set(PRODUCT, OPEN, StatusCategory.OPEN);
@@ -122,7 +129,13 @@ describe('TicketingAutomationTrial (ADR-0148 §5: the use cases of ticketing, ov
       notices: log,
       channelCheck: new CustomerChannelCheck({ anyReadOnly: () => Promise.resolve(readOnly) }, conversations),
       companyTags: { tagsOf: () => Promise.resolve([]) },
-      customFields: { catalogOf: () => Promise.resolve([]) },
+      customFields: forms,
+      fieldRequests,
+      fieldRequestLink: {
+        get canIssue() {
+          return canIssue;
+        },
+      },
       access: new TicketAccessPolicy(),
     });
     ticketId = await store();
@@ -203,6 +216,57 @@ describe('TicketingAutomationTrial (ADR-0148 §5: the use cases of ticketing, ov
       await change(gateway, { type: 'SET_STATUS', statusId: OPEN });
       await change(gateway, { type: 'SET_STATUS', statusId: SOLVED }); // by an earlier action of the same rule
       expect(await notice('ESCALATION_CREATED', gateway)).toEqual({ outcome: 'REFUSED', code: 'TICKET_RESOLVED' });
+    });
+
+    // ADR-0145 §3: the trial says «Lo haría» only of a notice that would ask for something.
+    describe('that asks for the missing fields', () => {
+      const INVOICE = '00000000-0000-7000-8000-00000000f001';
+      const PROJECT = '00000000-0000-7000-8000-00000000f002';
+      const LIST = 'Nos falta:\n{{ticket.missingFields}}';
+      const LINK = 'Complétalos aquí: {{ticket.missingFieldsLink}}';
+      const invoice = aCustomField({ id: INVOICE, key: 'invoice', defaultRule: 'REQUIRED' });
+      const projectId = aCustomField({ id: PROJECT, key: 'projectId', type: 'SELECT', source: 'HOST', defaultRule: 'REQUIRED' });
+      const asking = (template: string, event: AutomationEvent | null = 'TICKET_CREATED') => notice(event, trial.open({ noticeTemplate: template }));
+      const askedBefore = (fieldIds: string[]) => fieldRequests.record({ id: ids.next(), ticketId, contactId: JANE, ruleId: RULE, fieldIds, requestedAt: clock.now(), expiresAt: null });
+
+      it('would leave while one is missing, with the list or the link, and asks for nothing', async () => {
+        forms.define(PRODUCT, [invoice]);
+        expect([await asking(LIST), await asking(LINK)]).toEqual([{ outcome: 'DONE' }, { outcome: 'DONE' }]);
+        expect([fieldRequests.records(), log.records()]).toEqual([[], []]);
+      });
+
+      it('would not when the customer has nothing to complete, unlike a notice that asks for no field', async () => {
+        forms.define(PRODUCT, [projectId]); // only the product knows it
+        for (const template of [LIST, LINK]) expect(await asking(template)).toEqual({ outcome: 'REFUSED', code: 'NO_MISSING_FIELDS' });
+        expect(await asking('Recibimos tu correo.')).toEqual({ outcome: 'DONE' });
+      });
+
+      it('would not when every missing one was already asked for, unless the rule runs by time', async () => {
+        forms.define(PRODUCT, [invoice]);
+        await askedBefore([INVOICE]);
+        expect(await asking(LIST)).toEqual({ outcome: 'REFUSED', code: 'ALREADY_REQUESTED' });
+        expect(await asking(LIST, null)).toEqual({ outcome: 'DONE' });
+      });
+
+      it('would not when the installation cannot make the link it carries', async () => {
+        forms.define(PRODUCT, [invoice]);
+        canIssue = false;
+        expect(await asking(LINK)).toEqual({ outcome: 'REFUSED', code: 'LINK_UNAVAILABLE' });
+        expect(await asking(LIST)).toEqual({ outcome: 'DONE' });
+      });
+
+      it('looks at the ticket as an earlier action of the rule left it', async () => {
+        forms.define(PRODUCT, [aCustomField({ id: INVOICE, key: 'invoice' })], [{ id: TOPIC, parentTopicId: null, fieldRules: [{ fieldId: INVOICE, rule: 'REQUIRED' }] }]);
+        expect(await asking(LIST)).toEqual({ outcome: 'REFUSED', code: 'NO_MISSING_FIELDS' });
+        const gateway = trial.open({ noticeTemplate: LIST });
+        await change(gateway, { type: 'SET_TOPIC', topicId: TOPIC });
+        expect(await notice('TICKET_CREATED', gateway)).toEqual({ outcome: 'DONE' });
+      });
+
+      it('answers first what stops any notice', async () => {
+        readOnly = true;
+        expect(await asking(LIST)).toEqual({ outcome: 'REFUSED', code: 'MAILBOX_READ_ONLY' });
+      });
     });
   });
 });

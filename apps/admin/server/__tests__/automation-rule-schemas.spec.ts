@@ -46,6 +46,14 @@ describe('createAutomationRuleBody (ADR-0085 BFF)', () => {
     expect(on({ field: 'CUSTOM_FIELD', fieldId, operator: 'IS', value: '' })).toBe(false);
   });
 
+  it('accepts the condition on the required fields the customer still owes, and no other value (ADR-0145 §1)', () => {
+    const on = (condition: object) => createAutomationRuleBody.safeParse({ ...base, conditions: { all: [condition], any: [] } }).success;
+    expect(on({ field: 'CUSTOMER_REQUIRED_FIELDS', operator: 'IS', value: 'MISSING' })).toBe(true);
+    expect(on({ field: 'CUSTOMER_REQUIRED_FIELDS', operator: 'IS_NOT', value: 'COMPLETE' })).toBe(true);
+    expect(on({ field: 'CUSTOMER_REQUIRED_FIELDS', operator: 'IS', value: 'SOME' })).toBe(false);
+    expect(on({ field: 'CUSTOMER_REQUIRED_FIELDS', operator: 'IS' })).toBe(false);
+  });
+
   it('caps TIME triggers at 365 days for each unit', () => {
     const time = (amount: number, unit: 'MINUTES' | 'HOURS' | 'DAYS') => ({
       ...base,

@@ -7,6 +7,7 @@ import { FakeSystemNoticeChannel } from '../../../../test/fakes/fake-system-noti
 import { FakeOpenEscalationsReader, FakeReplySettingsDirectory, FakeTeamDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryEmailConversationRepository } from '../../../../test/in-memory/in-memory-email-conversation.repository.js';
 import { InMemoryEventRecorder } from '../../../../test/in-memory/in-memory-event-recorder.js';
+import { InMemoryFieldRequestLog } from '../../../../test/in-memory/in-memory-field-request.log.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemorySupportAddressDirectory, InMemorySystemNoticeLog, InMemorySystemNoticeQuota } from '../../../../test/in-memory/in-memory-system-notice.log.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
@@ -72,6 +73,7 @@ describe('SendSystemNotice: the escalation notice (ADR-0053 §4-5)', () => {
     readOnly = false;
     const gate = { anyReadOnly: () => Promise.resolve(readOnly) };
     send = new SendSystemNotice({
+      fieldRequests: new InMemoryFieldRequestLog(),
       tickets, messages, conversations, settings, teams, channel, log, addresses, events, logger, contexts, metrics, escalations,
       quota: new InMemorySystemNoticeQuota({ limit: 3, windowMs: 24 * 3600 * 1000 }),
       channelCheck: new CustomerChannelCheck(gate, conversations),

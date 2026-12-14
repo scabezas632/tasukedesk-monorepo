@@ -106,6 +106,8 @@ export interface ReplyDoc {
   heldBy?: { commonReplyId: Binary; until: Date } | null;
   /** ADR-0141 §5: «Incluir la conversación»; absent on a reply stored before it and on one that does not ask for it, which is `false`. */
   includeConversation?: boolean;
+  /** ADR-0145 §8: the request for the missing fields that the e-mail of the reply makes; absent on a reply that asks for none (and on one stored before). */
+  fieldRequestId?: Binary;
 }
 
 /** Every author but an imported one (ADR-0078 §4) is somebody here, by id. */
@@ -178,6 +180,7 @@ const ReplySchema = new Schema<ReplyDoc>(
     deliveryDelayedAt: { type: Date, required: false, default: null },
     bounceCode: { type: String, required: false, default: null },
     includeConversation: { type: Boolean, required: false, default: undefined },
+    fieldRequestId: { type: Schema.Types.UUID, required: false, default: undefined },
     heldBy: { type: new Schema({ commonReplyId: { type: Schema.Types.UUID, required: true }, until: { type: Date, required: true } }, { _id: false }), required: false },
   },
   { _id: false },

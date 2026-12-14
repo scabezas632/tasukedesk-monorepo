@@ -1,5 +1,5 @@
 import type { AutomationAction, AutomationCondition, AutomationRule, CustomField, ProductAlias } from '@tasuke/sdk';
-import { referenceLabel } from './automation-rule-condition-fields';
+import { customerFieldsStanding, referenceLabel } from './automation-rule-condition-fields';
 import type { CustomFieldCondition } from './automation-rule-custom-fields';
 import { describeAutomationTrigger } from './automation-rules';
 import type { Lookup } from './directory';
@@ -99,6 +99,8 @@ function ruleParts(rule: SaidRule, { lookup, aliases, customFields }: RuleNames,
         const alias = aliases.find((candidate) => candidate.id === condition.value);
         return taking(named(condition.value, alias === undefined ? undefined : aliasName(alias, t)));
       }
+      case 'CUSTOMER_REQUIRED_FIELDS':
+        return { text: t(`${SENTENCE}.customerFields.${customerFieldsStanding(condition)}`) };
       case 'CUSTOM_FIELD':
         return customFieldClause(condition);
       default:

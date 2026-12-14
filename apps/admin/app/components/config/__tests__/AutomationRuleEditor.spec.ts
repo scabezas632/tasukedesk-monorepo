@@ -363,7 +363,7 @@ describe('the data a customer notice may hold (ADR-0085 §3)', () => {
     await wrapper.get('[data-part="automation-event"] input[value="CUSTOMER_REPLIED"]').setValue(true);
     expect(offered(wrapper)).not.toContain(copy.ticketSubject);
     await wrapper.get('[data-part="trigger-TIME"]').setValue(true);
-    expect(offered(wrapper)).toEqual([copy.ticketNumber, copy.productName, copy.contactFirstName]);
+    expect(offered(wrapper)).toEqual([copy.ticketNumber, copy.productName, copy.contactFirstName, copy.ticketMissingFields, copy.ticketMissingFieldsLink]);
   });
 });
 

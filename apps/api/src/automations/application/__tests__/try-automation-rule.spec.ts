@@ -54,6 +54,7 @@ const factsOfTicket: AutomationTicketFacts = {
   tagIds: [],
   companyTagIds: [],
   aliasId: null,
+  customerRequiredFields: 'COMPLETE',
   customFields: [],
 };
 
@@ -93,6 +94,7 @@ const draft = (overrides: Partial<AutomationRuleDraft> = {}): AutomationRuleDraf
 
 describe('TryAutomationRule (ADR-0148 §4: what a rule would do to a ticket, without doing it)', () => {
   let opened: TrialTickets[];
+  let drafts: unknown[];
   let told: AutomationAgentNoticeCommand[];
   let tally: InMemoryAutomationTicketTally;
   let trial: TryAutomationRule;
@@ -102,6 +104,7 @@ describe('TryAutomationRule (ADR-0148 §4: what a rule would do to a ticket, wit
 
   beforeEach(() => {
     opened = [];
+    drafts = [];
     told = [];
     tally = new InMemoryAutomationTicketTally();
     trial = new TryAutomationRule({
@@ -113,7 +116,8 @@ describe('TryAutomationRule (ADR-0148 §4: what a rule would do to a ticket, wit
         { id: DISCARDED, number: 'IBU-8', subject: 'Spam', productId: PRODUCT },
       ]),
       trials: {
-        open: () => {
+        open: (tried) => {
+          drafts.push(tried);
           const tickets = new TrialTickets();
           opened.push(tickets);
           return tickets;
@@ -168,6 +172,12 @@ describe('TryAutomationRule (ADR-0148 §4: what a rule would do to a ticket, wit
       { type: 'NOTIFY_AGENTS', outcome: 'DONE' },
     ]);
     expect(told.map((command) => command.ownerTeamId)).toEqual([TEAM]);
+  });
+
+  it('tells ticketing the notice of the rule being tried, which nobody may have saved', async () => {
+    await run({ actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }, { type: 'SEND_CUSTOMER_NOTICE', template: 'Nos falta: {{ticket.missingFields}}' }] });
+    await run();
+    expect(drafts).toEqual([{ noticeTemplate: 'Nos falta: {{ticket.missingFields}}' }, {}]);
   });
 
   it('opens ticketing anew for each trial, so one never sees what another did', async () => {

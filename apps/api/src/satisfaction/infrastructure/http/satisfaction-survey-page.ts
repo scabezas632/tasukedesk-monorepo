@@ -1,9 +1,6 @@
+import { escapeHtml } from '../../../shared/infrastructure/http/escape-html.js';
 import { ratingLabelOf, ratingValuesFor, surveyCopyOf } from './satisfaction-survey-page.copy.js';
 import type { SatisfactionSurveyPageView } from '../../application/get-satisfaction-survey-page.js';
-
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
 
 function layout(body: string, view: SatisfactionSurveyPageView): string {
   const title = surveyCopyOf(view.locale).title;

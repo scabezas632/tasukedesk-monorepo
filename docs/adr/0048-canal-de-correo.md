@@ -13,7 +13,8 @@
   (ingreso idempotente y mensajes), [ADR-0037](0037-slack-opcional-y-panel-como-espacio-de-trabajo-completo.md) (el
   panel como espacio de trabajo), [ADR-0049](0049-adjuntos.md) (adjuntos),
   [ADR-0050](0050-acuse-de-recibo-configurable.md) (acuse de recibo)
-- Modificada por: [ADR-0061](0061-rebotes-del-correo-saliente.md) (§8: desde el segundo envío, el `Message-ID` de una
+- Modificada por: [ADR-0145](0145-pedir-por-correo-los-campos-que-faltan.md) (§8: el correo de una respuesta puede llevar
+  el enlace para completar los campos), [ADR-0061](0061-rebotes-del-correo-saliente.md) (§8: desde el segundo envío, el `Message-ID` de una
   respuesta lleva el número de envío; §9: un rebote autenticado se correlaciona con la respuesta y la lleva de `SENT` a
   `FAILED`), [ADR-0073](0073-firma-y-limpieza-del-correo-entrante.md) (§6: el cuerpo se limpia de artefactos de Gmail y
   se marca dónde empieza la firma; §8: la cita del último mensaje del cliente es configurable por producto, por defecto

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue';
-import type { AgentMe, Attachment, ChangeTicketParticipantsRequest, CommonReply, MessageBodyFormat, ReplyCopyChange, TicketDependency, TicketDependencyOrigin, TicketParticipants } from '@tasuke/sdk';
+import type { AgentMe, Attachment, ChangeTicketParticipantsRequest, CommonReply, MessageBodyFormat, ReplyCopyChange, ReplySettings, TicketDependency, TicketDependencyOrigin, TicketParticipants } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { UNKNOWN, cellText } from '../../utils/directory';
 import { canLinkTicket } from '../../utils/escalations';
@@ -12,6 +12,7 @@ import { swipeDirection } from '../../utils/swipe';
 import type { Point } from '../../utils/swipe';
 import { capabilitiesOf, assignTargets as targetsOf } from '../../utils/ticket-capabilities';
 import { changeErrorKey, createTicketDetailStore } from '../../utils/ticket-detail-store';
+import type { ReplyExtras } from '../../utils/ticket-detail-store';
 import { pushToast } from '../../utils/toasts';
 import { transitionsFrom } from '../../utils/transitions';
 import type { WorkflowVersions } from '../../utils/workflow-versions';
@@ -49,6 +50,7 @@ import { conversationFiles, isFileField, knownAttachments } from '../../utils/fi
 import TicketCustomFields from './TicketCustomFields.vue';
 import type { CustomFieldsSaveOutcome } from './TicketCustomFields.vue';
 import { contextValueRows } from '../../utils/ticket-custom-fields';
+import { missingFieldsText } from '../../utils/missing-fields-request';
 import type { FieldValue } from '../../utils/ticket-custom-fields';
 import { useTicketFieldCatalog } from '../../composables/useTicketFieldCatalog';
 import CommonReplyDialog from './CommonReplyDialog.vue';
@@ -589,10 +591,15 @@ async function addNote(body: string, attachmentIds: string[]): Promise<void> {
  * Replies (ADR-0008): a reply is scheduled until the end of the product's undo window; its author undoes it from the thread and gets the text back in the composer. While one is
  * on its way the countdown moves every second and the ticket is read again every two, so the agent sees it leave (or fail, with a resend for the owner team).
  */
-const replyComposer = useTemplateRef<{ clear: () => void; restore: (text: string, format: MessageBodyFormat, attachments: readonly Attachment[], cc?: ReplyCopyChange, includeConversation?: boolean) => Promise<void>; focus: () => void }>('replyComposer');
+const replyComposer = useTemplateRef<{
+  clear: () => void;
+  restore: (text: string, format: MessageBodyFormat, attachments: readonly Attachment[], cc?: ReplyCopyChange, includeConversation?: boolean, requestMissingFields?: boolean) => Promise<void>;
+  askForFields: (text: string) => void;
+  focus: () => void;
+}>('replyComposer');
 const replyBusy = ref<string>();
 /** ADR-0058 §3: the mark «Esperar respuesta del cliente» is offered while the ticket has open escalations, and travels with the reply. */
-async function reply(body: string, attachmentIds: string[], awaitCustomerReply = false, extras: { cc?: ReplyCopyChange; includeConversation?: boolean } = {}): Promise<void> {
+async function reply(body: string, attachmentIds: string[], awaitCustomerReply = false, extras: ReplyExtras = {}): Promise<void> {
   if ((await store.reply(body, attachmentIds, awaitCustomerReply, extras)) === undefined) return;
   replyComposer.value?.clear();
   closeComposer('reply');
@@ -605,7 +612,21 @@ async function undoReply(messageId: string): Promise<void> {
   if (undone === undefined || forTicket !== props.ticketId) return;
   composerAsked.value = 'reply';
   await nextTick();
-  await replyComposer.value?.restore(undone.body, undone.bodyFormat, undone.attachments, undone.cc, undone.includeConversation === true);
+  await replyComposer.value?.restore(undone.body, undone.bodyFormat, undone.attachments, undone.cc, undone.includeConversation === true, undone.requestMissingFields === true);
+}
+/**
+ * ADR-0145 §8: «Pedir al cliente» is offered to who may reply, on an e-mail ticket whose link would open (the page is closed while the ticket is solved, §6). It opens the reply with a text that names the
+ * fields, in the language the product writes to its customers in (Spanish when it cannot be read: the agent reads it before sending), and the link on. It is an ordinary reply from then on.
+ */
+const canAskFields = computed(() => capabilities.value?.reply === true && ticket.value?.source === 'EMAIL' && ticket.value.statusCategory !== 'SOLVED');
+async function askForFields(labels: string[]): Promise<void> {
+  const asked = ticket.value;
+  if (asked === undefined) return;
+  const language = await api<ReplySettings>(`/api/products/${encodeURIComponent(asked.productId ?? '')}/reply-settings`).then((settings) => settings.customerLanguage, () => 'es' as const);
+  if (asked.id !== props.ticketId) return;
+  composerAsked.value = 'reply';
+  await nextTick();
+  replyComposer.value?.askForFields(missingFieldsText(labels, asked.number, language));
 }
 
 /** Opens a composer, the field focused. */
@@ -950,6 +971,8 @@ const onTouchEnd = (event: TouchEvent): void => {
         :ticket-id="ticket.id"
         :attachments="[...knownFiles.values()]"
         :candidates="fieldCandidates"
+        :can-ask="canAskFields"
+        @ask="askForFields"
       />
       <!-- ADR-0118 §8, §10: what the widget knew when the ticket opened and the product's context values, read-only; nothing for a ticket without them. -->
       <TicketSystemContext

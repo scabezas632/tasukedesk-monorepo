@@ -36,8 +36,8 @@ import UiNotice from '../ui/UiNotice.vue';
  */
 const props = defineProps<{
   draft: RuleDraft;
-  /** The step the form opens at: the first one, unless the rule starts with something asked for in another. */
-  step?: 'when' | 'if';
+  /** The step the form opens at: the first one, unless the rule starts with something asked for, or changed (ADR-0145 §4), in another. An action is named by its place. */
+  step?: 'when' | 'if' | `action-${number}`;
   productId: string;
   /** For the example of a notice to the customer. */
   productName?: string;

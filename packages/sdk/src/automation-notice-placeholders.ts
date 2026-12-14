@@ -3,7 +3,13 @@
  * A copy of `@tasuke/contracts/automation-notice-placeholders`, because the SDK has no runtime workspace dependency: `apps/api/test/sdk-notice-placeholders.spec.ts`
  * fails when the two drift. The API stays the authority: it refuses a template with any other placeholder.
  */
-export const AUTOMATION_NOTICE_PLACEHOLDERS = Object.freeze(['ticket.number', 'product.name', 'contact.firstName'] as const);
+export const AUTOMATION_NOTICE_PLACEHOLDERS = Object.freeze(['ticket.number', 'product.name', 'contact.firstName', 'ticket.missingFields', 'ticket.missingFieldsLink'] as const);
+
+/** ADR-0145 §2: the list of the required fields the customer is asked for and has not answered, written when the notice leaves. */
+export const AUTOMATION_MISSING_FIELDS_PLACEHOLDER = 'ticket.missingFields';
+
+/** ADR-0145 §5: the link to the page where the customer completes those fields; it exists only in the e-mail that leaves. */
+export const AUTOMATION_MISSING_FIELDS_LINK_PLACEHOLDER = 'ticket.missingFieldsLink';
 
 /** The placeholders a notice may add only when its rule runs on `AUTOMATION_NOTICE_CREATION_EVENT`: the subject is the sender's own only then. */
 export const AUTOMATION_NOTICE_CREATION_PLACEHOLDERS = Object.freeze(['ticket.subject'] as const);

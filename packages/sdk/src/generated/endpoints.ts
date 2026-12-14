@@ -253,6 +253,7 @@ import type {
   ProfileUploadAvatarBody,
   PromoteCustomFieldToOrganizationRequest,
   ProvideEscalationInformationRequest,
+  PublicFieldRequestShowParams,
   PublicSatisfactionSurveyPostBody,
   PublicSatisfactionSurveyShowParams,
   PublicTenant,
@@ -9072,6 +9073,57 @@ export const workflowsRead = async (productId: string,
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getPublicFieldRequestShowUrl = (token: string,
+    params?: PublicFieldRequestShowParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/public/field-requests/${encodeURIComponent(String(token))}?${stringifiedParams}` : `/v1/public/field-requests/${encodeURIComponent(String(token))}`
+}
+
+export const publicFieldRequestShow = async (token: string,
+    params?: PublicFieldRequestShowParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getPublicFieldRequestShowUrl(token,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getPublicFieldRequestSendUrl = (token: string,) => {
+
+
+
+
+  return `/v1/public/field-requests/${encodeURIComponent(String(token))}`
+}
+
+export const publicFieldRequestSend = async (token: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getPublicFieldRequestSendUrl(token),
+  {
+    ...options,
+    method: 'POST'
 
 
   }

@@ -317,8 +317,10 @@ a 3 construidas; la analítica por campo queda para un ADR futuro de informes pe
   nombre, tipo y tamaño solo con el de los mensajes públicos (ADR-0104). Solo los campos con `sharedWithIntegrations`, en el mensaje padre del hilo de Slack en canales
   internos; un `TEXT` además necesita el contenido de mensajes de ADR-0070 (ver [06](06-integraciones.md)).
 - **Panel**: la página «Formulario» de la configuración del producto administra campos, reglas y condiciones, con la
-  vista previa del widget; la pantalla «Temas» muestra las reglas solo lectura. El detalle del ticket tiene la sección
-  «Campos», con el aviso «Faltan campos obligatorios» y, plegados, los valores que «No aplican a este tema».
+  vista previa del widget; la pantalla «Temas» muestra las reglas solo lectura. Si el producto recibe correo, también dice
+  qué campos se piden por correo y sugiere la automatización que los pide (ADR-0145 §4). El detalle del ticket tiene la sección
+  «Campos», con el aviso «Faltan campos obligatorios», el botón «Pedir al cliente» en un ticket de correo (ADR-0145 §8) y,
+  plegados, los valores que «No aplican a este tema».
 
 ### Identificadores (ADR-0018)
 
@@ -948,6 +950,8 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Grupo de productos | `ProductGroup` (colección `product_groups`; `Ticket.groupId`; atributo y cabecera `group-key`, [ADR-0116](adr/0116-grupos-de-productos-en-el-widget.md)) |
 | Miembro (de un grupo de productos) | `ProductGroup.members` (`AddProductGroupMember`, `RemoveProductGroupMember`) |
 | Alias (de un grupo de productos) | `ProductGroupAlias` (`Ticket.aliasId`, `Ticket.aliasLabel`; `AddGroupAlias`, `RenameGroupAlias`, `ReorderGroupAliases`, `RemoveGroupAlias`; condición `ALIAS` de las reglas) |
+| Campos obligatorios del cliente | `missingCustomerFields`: los campos obligatorios sin valor que solo la persona sabe (modo manual, con opciones que no manda el producto; [ADR-0145](adr/0145-pedir-por-correo-los-campos-que-faltan.md)); condición `CUSTOMER_REQUIRED_FIELDS` de las reglas |
+| Solicitud de campos | `FieldRequest` (`field_requests`): qué campos se le pidieron por correo al cliente de un ticket, solo con ids, la fecha y hasta cuándo sirve su enlace (ADR-0145 §3, §9); el código del enlace se guarda solo como hash, en `field_request_links` del directorio global; variables `{{ticket.missingFields}}` (la lista) y `{{ticket.missingFieldsLink}}` (el enlace) del aviso de una regla, o la marca `requestMissingFields` de una respuesta del agente (`ReplyDetails.fieldRequestId`, §8) |
 | Alias no disponible | alias que el widget no ofrece: su producto está inactivo o su tema de nivel 1 está archivado (`ProductGroup.offeredAliases`, ADR-0116 §10) |
 | Importación / ticket importado (desde otra mesa de ayuda, ADR-0078) | `ImportHistoricalTicket` (`Ticket.import`; `importedFrom` `ZENDESK`, `externalId` `zendesk:<id>`, `source` `EMAIL`; evento `ticketing.ticket-imported`) |
 | Autor importado (de un mensaje importado, sin agente en Tasuke) | autor `IMPORTED` de `Message` (solo `displayName`; nunca es un actor) |

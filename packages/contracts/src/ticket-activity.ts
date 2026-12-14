@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { pageCursorSchema, pageLimitSchema } from './pagination.js';
 import { surveySkipReasonSchema } from './satisfaction-events.js';
 import { satisfactionScaleSchema } from './satisfaction-survey-settings.js';
-import { bounceCodeSchema, importedExternalNumberSchema, importSystemSchema, ticketCustomFieldChangeSchema } from './ticketing-events.js';
+import { bounceCodeSchema, importedExternalNumberSchema, importSystemSchema, customFieldsChangeOriginSchema, ticketCustomFieldChangeSchema } from './ticketing-events.js';
 
 const id = z.uuid();
 const instant = z.iso.datetime();
@@ -65,7 +65,11 @@ export const ticketActivityEntrySchema = z
      * ADR-0118 §3: custom field values entered, changed or left the ticket: each field by id and key (the panel names it with its current label) with the value
      * before and after and a SELECT's label snapshot. Values a person wrote or chose: only the agents read the history (golden rule 7).
      */
-    fact('CUSTOM_FIELDS_CHANGED', { changes: z.array(ticketCustomFieldChangeSchema.meta({ id: 'TicketCustomFieldChange' })).min(1).max(40) }),
+    fact('CUSTOM_FIELDS_CHANGED', {
+      changes: z.array(ticketCustomFieldChangeSchema.meta({ id: 'TicketCustomFieldChange' })).min(1).max(40),
+      /** ADR-0145 §7: present only when it was done from the link of a request. The actor is the ticket's contact, though whoever has the e-mail may have used it. */
+      origin: customFieldsChangeOriginSchema.optional(),
+    }),
     /** ADR-0024: why, by a closed set, and the status it was in (none for a ticket discarded from triage). */
     fact('TICKET_DISCARDED', { reason: z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT', 'MOVED']), previousStatusId: id.nullable() }),
     fact('TICKET_RESTORED', { statusId: id }),

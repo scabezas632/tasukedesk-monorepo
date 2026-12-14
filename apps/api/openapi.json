@@ -2660,6 +2660,37 @@
             "properties": {
               "field": {
                 "enum": [
+                  "CUSTOMER_REQUIRED_FIELDS"
+                ],
+                "type": "string"
+              },
+              "operator": {
+                "enum": [
+                  "IS",
+                  "IS_NOT"
+                ],
+                "type": "string"
+              },
+              "value": {
+                "enum": [
+                  "MISSING",
+                  "COMPLETE"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "field",
+              "operator",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "enum": [
                   "CUSTOM_FIELD"
                 ],
                 "type": "string"
@@ -13158,6 +13189,9 @@
           },
           "includeConversation": {
             "type": "boolean"
+          },
+          "requestMissingFields": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -13223,6 +13257,9 @@
               }
             ],
             "nullable": true
+          },
+          "requestMissingFields": {
+            "type": "boolean"
           },
           "sendAt": {
             "format": "date-time",
@@ -13300,6 +13337,9 @@
             ]
           },
           "includeConversation": {
+            "type": "boolean"
+          },
+          "requestMissingFields": {
             "type": "boolean"
           }
         },
@@ -15928,6 +15968,12 @@
               "occurredAt": {
                 "format": "date-time",
                 "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              "origin": {
+                "enum": [
+                  "FIELD_REQUEST"
+                ],
                 "type": "string"
               },
               "type": {
@@ -49693,6 +49739,63 @@
         },
         "tags": [
           "Workflows"
+        ]
+      }
+    },
+    "/v1/public/field-requests/{token}": {
+      "get": {
+        "operationId": "publicFieldRequestShow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "saved",
+            "required": false,
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "PublicFieldRequest"
+        ]
+      },
+      "post": {
+        "operationId": "publicFieldRequestSend",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "PublicFieldRequest"
         ]
       }
     },

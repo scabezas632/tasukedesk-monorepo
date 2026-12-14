@@ -124,8 +124,8 @@ enciende. No envía aviso previo al cliente (fuera de alcance; ver conflicto C13
 - **Avisar a agentes** (asignado, equipo dueño, equipo concreto o agentes nombrados).
 - **Aviso al cliente** (solo plantilla permitida; puerto de avisos del sistema, no respuesta al cliente). Bajo el
   texto, «Insertar un dato del ticket» ofrece un botón por cada dato que admite el disparador elegido y lo pone donde
-  está el cursor: `{{ticket.number}}`, `{{product.name}}` y `{{contact.firstName}}` siempre, `{{ticket.subject}}` solo
-  cuando la regla corre al crearse el ticket, y `{{ticket.previousNumber}}` solo con los disparadores de ticket creado
+  está el cursor: `{{ticket.number}}`, `{{product.name}}`, `{{contact.firstName}}`, `{{ticket.missingFields}}` y
+  `{{ticket.missingFieldsLink}}` siempre, `{{ticket.subject}}` solo cuando la regla corre al crearse el ticket, y `{{ticket.previousNumber}}` solo con los disparadores de ticket creado
   por un movimiento o por una división desde otro producto (que no admiten `{{ticket.subject}}`). También ofrece los
   campos del formulario que ve el cliente. «Así lo recibe el cliente» muestra el aviso con datos de ejemplo. La API
   rechaza una plantilla con cualquier otro campo.
@@ -160,6 +160,71 @@ categoría, porque deja de haber un solo camino. Se corrige eligiendo el estado 
 Si archivas el estado que nombra una regla, la regla sigue encendida, pero ese cambio se rechaza. Para volver a
 guardarla, elige un estado activo.
 
+## Pedir los campos que faltan
+
+Un ticket que llega por correo se abre sin los campos obligatorios de su tema. Una sola regla los pide para todos los
+temas ([ADR-0145](../adr/0145-pedir-por-correo-los-campos-que-faltan.md)).
+
+La forma más corta de crearla es desde **Formulario**:
+
+1. Elige un tema con la marca «Sin automatización que los pida por correo».
+2. Pulsa **Crear automatización**, o **Editar** si ya hay una regla que se puede aprovechar.
+3. Revisa la regla que abre el editor, en el paso que la sugerencia cambió, y guárdala. Nada se guarda ni se enciende antes.
+
+La regla sugerida es esta, y también puedes armarla a mano:
+
+| Parte | Valor |
+|-------|-------|
+| Disparador | Cuando cambia el tema |
+| Condiciones | Canal es Correo, y Campos obligatorios del cliente: Faltan |
+| Acción | Enviar aviso al cliente, con `{{ticket.missingFields}}` y `{{ticket.missingFieldsLink}}` en el texto |
+
+`{{ticket.missingFields}}` se reemplaza, al enviar, por una línea por cada campo obligatorio sin valor, con su ayuda y,
+si es de archivo, cuántos admite y de qué tipo.
+
+- **Solo se piden los campos que el cliente puede contestar:** los de modo manual cuyas opciones no manda el producto. Un
+  campo sugerido, de contexto o con opciones «Del sitio», como la obra, no se nombra: lo completa el agente.
+- **El aviso no sale** si ya no falta ningún campo, ni si todos los que faltan ya se pidieron en ese ticket.
+- **Para recordárselo al cliente**, crea una regla por tiempo con la misma variable: esa sí vuelve a pedirlos.
+- El aviso no cambia el estado. Si quieres, suma la acción de pasar a una categoría de espera.
+- **Si el tema lo pone otra regla**, «Cuando cambia el tema» no se dispara, porque una regla no dispara otras. Crea
+  entonces la que pide los datos con el mismo disparador que la que pone el tema, y déjala después en la lista.
+- **Formulario dice en cada campo si se pide por correo**, y el motivo cuando no. Estas marcas y la sugerencia aparecen solo
+  si el producto tiene una casilla de correo conectada. Si los tickets entran por la casilla predeterminada, las ve
+  solo quien administra la organización; la regla se puede crear igual desde **Automatizaciones**.
+
+### El enlace para completarlos
+
+`{{ticket.missingFieldsLink}}` lleva a una página donde el cliente completa esos campos, archivos incluidos. Puede ir solo o
+junto a la lista: la regla sugerida escribe «Complétalos aquí:» y el enlace después de la lista. Deja el enlace al final de su
+línea, sin un punto detrás: algunos programas de correo lo sumarían a la dirección.
+
+Si una regla ya pide los campos sin el enlace, **Formulario** ofrece editarla para agregarlo.
+
+- **La página muestra solo los campos vacíos:** primero los obligatorios y al final los opcionales. No muestra la
+  conversación ni los valores que el ticket ya tiene.
+- **Se ve como el widget del producto:** usa su logotipo, sus colores y su tema. Se cambian en la apariencia del widget.
+- **Guarda lo que llegó bien** y vuelve a mostrar lo que falta. El cliente puede completarla en varias veces.
+- **El enlace vence a los 14 días**, o antes si el ticket se resuelve, se cierra, se descarta, se mueve o cambia de contacto.
+- **No es una respuesta del cliente:** no cambia el estado ni cuenta para el SLA. Para mover el ticket cuando termina, crea
+  una regla con «Cuando se modifican los campos» y «Campos obligatorios del cliente: Completos».
+- El historial del ticket dice que los campos se completaron desde el enlace.
+- El enlace existe solo en el correo. Si el cliente responde citándolo, se quita del mensaje y de la copia del original.
+- **Requisitos de la instalación:** una clave de sellado (`SECRET_SEALING_KEYS`; sin ella el aviso no sale), la dirección
+  pública de la API (`API_PUBLIC_URL`) y un proxy que acepte envíos de hasta 25 MB en ella, por los archivos.
+
+### Pedirlos sin una regla
+
+En un ticket de correo, el aviso «Faltan campos obligatorios» del detalle tiene el botón **Pedir al cliente**. Lo ve quien
+puede responder al cliente, si falta algún campo que el cliente puede contestar y el ticket no está resuelto.
+
+1. Pulsa **Pedir al cliente**. Se abre la respuesta con un texto que nombra los campos. Si ya tenías un borrador, se conserva.
+2. Revisa el texto. La marca **Incluye el enlace para completar los campos** viene activada; quítala para enviar solo el texto.
+3. Envía la respuesta. El correo lleva el enlace debajo del texto, y también lo reciben las personas en copia.
+
+Es una respuesta normal: se puede deshacer, cambia el estado y cuenta para el SLA. Una regla por evento no vuelve a pedir
+los campos que el agente ya pidió.
+
 ## Probar una regla antes de encenderla
 
 1. Abre la regla, guardada o no, y elige **Probar con un ticket**.
@@ -174,6 +239,8 @@ La prueba no cambia el ticket, no avisa a nadie y no queda en el historial. Ten 
 - En una regla por evento, supone que el evento acaba de ocurrir.
 - Prueba **solo esa regla**, no las demás de la lista, ni revisa si está encendida.
 - No cuenta el límite de avisos por dirección de correo.
+- Si el aviso pide los campos que faltan, dice «No podría» cuando no falta ninguno, cuando ya se pidieron todos o cuando no
+  se puede crear el enlace. No los pide ni crea ningún enlace.
 
 ## Límites y avisos en el ticket
 

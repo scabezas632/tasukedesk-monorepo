@@ -44,6 +44,8 @@ export interface CancelledReply {
   /** ADR-0141 §3, §5: the copy changes and the conversation mark the reply carried (empty and `false` when it had none), so that the composer restores them; never applied to the ticket. PERSONAL DATA. */
   readonly copyChange: ReplyCopyChange;
   readonly includeConversation: boolean;
+  /** ADR-0145 §8: whether the reply asked the customer for the missing fields. Nobody was asked: the request is made when the e-mail leaves. */
+  readonly requestMissingFields: boolean;
 }
 
 export type CancelReplyDeliveryError = TicketNotFoundError | MessageNotFoundError | ReplyCancelNotAllowedError | ReplyInCommonReplyError | ReplyDeliveryStateError | ConcurrencyError;
@@ -76,7 +78,7 @@ export class CancelReplyDelivery {
       await scheduler.cancelByKey(deliveryKeyOf(reply.id));
       const { body, bodyFormat } = cancelled.unwrap().toSnapshot();
       const attachments = await this.giveBack(reply.id, carried);
-      return Ok({ messageId: reply.id, body, bodyFormat, attachments, copyChange: cancelled.unwrap().copyChange, includeConversation: cancelled.unwrap().includesConversation }); // ADR-0087 §4: the author edits it again in the format it was written in
+      return Ok({ messageId: reply.id, body, bodyFormat, attachments, copyChange: cancelled.unwrap().copyChange, includeConversation: cancelled.unwrap().includesConversation, requestMissingFields: cancelled.unwrap().fieldRequestId !== undefined }); // ADR-0087 §4: the author edits it again in the format it was written in
     });
   }
 

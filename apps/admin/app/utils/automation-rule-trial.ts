@@ -44,6 +44,8 @@ function sayActual(condition: AutomationCondition, actual: AutomationConditionTr
       return held === undefined ? gone : t(`tickets.priority.${held}`);
     case 'STATUS_CATEGORY':
       return held === undefined ? gone : t(`config.automations.statusCategory.${held}`);
+    case 'CUSTOMER_REQUIRED_FIELDS':
+      return held === undefined ? gone : t(`config.automations.conditions.customerFields.${held}`);
     case 'SLA':
       return t(held === undefined ? `${TRIAL}.none.SLA` : `config.automations.conditions.sla.${held}`);
     case 'TOPIC':

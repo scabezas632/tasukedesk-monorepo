@@ -10,7 +10,13 @@ import { nameMatches, topicRows, topicsMatching } from '../../utils/topic-tree';
  * `TOPIC_SEARCH_FROM` topics a search box filters them by name, ignoring accents and case, keeping the topics above a match (the widget's searchable select uses the same
  * threshold); the list scrolls inside its column, whose height the page bounds.
  */
-const props = defineProps<{ catalog: CustomFieldCatalog; topics: readonly Topic[]; selected: string | null }>();
+const props = defineProps<{
+  catalog: CustomFieldCatalog;
+  topics: readonly Topic[];
+  selected: string | null;
+  /** ADR-0145 §4: the topics that require fields no automation asks for by e-mail, marked. */
+  unasked?: ReadonlyMap<string, unknown>;
+}>();
 const emit = defineEmits<{ select: [topicId: string | null] }>();
 const { t } = useI18n();
 const headingId = useId();
@@ -75,6 +81,11 @@ const rows = computed(() => {
             class="topics__summary"
             data-part="topic-summary"
           >{{ t('config.formFields.topics.summary', { visible: row.summary.visible, required: row.summary.required }) }}</span>
+          <span
+            v-if="row.id !== null && unasked?.has(row.id)"
+            class="topics__summary"
+            data-part="topic-unasked"
+          >{{ t('config.formFields.email.topic') }}</span>
         </button>
       </li>
       <li

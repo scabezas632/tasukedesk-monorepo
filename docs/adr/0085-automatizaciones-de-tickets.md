@@ -7,7 +7,9 @@
   empresa; agregar y quitar una etiqueta del ticket como acción),
   [ADR-0116](0116-grupos-de-productos-en-el-widget.md) (§2: el alias como condición de las reglas),
   [ADR-0144](0144-estado-especifico-en-las-automatizaciones.md) (§3: cambiar a un estado específico como acción; avisos
-  cuando una acción de estado no funciona)
+  cuando una acción de estado no funciona),
+  [ADR-0145](0145-pedir-por-correo-los-campos-que-faltan.md) (§2: los campos obligatorios del cliente como condición; §3:
+  la lista de los que faltan y el enlace para completarlos en un aviso al cliente)
 - Fecha: 2026-10-24
 - Decisiones de producto (2026-10-24): reglas por evento y por tiempo; eventos: ticket creado, el cliente respondió,
   cambió el estado, cambió el asignado, la prioridad o el tema, se venció el SLA y una derivación se creó; condiciones por

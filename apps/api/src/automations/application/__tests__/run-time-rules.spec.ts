@@ -52,7 +52,7 @@ const aTicket = (n: number, overrides: Partial<AutomationTicketFacts> = {}): Aut
   tagIds: [],
   companyTagIds: [],
   aliasId: null,
-  customFields: [],
+  customFields: [], customerRequiredFields: 'COMPLETE',
   ...overrides,
 });
 

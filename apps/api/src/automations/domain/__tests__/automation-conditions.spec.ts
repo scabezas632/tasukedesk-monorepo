@@ -37,6 +37,7 @@ const facts = (overrides: Partial<AutomationTicketFacts> = {}): AutomationTicket
   companyTagIds: [CHURN],
   aliasId: ALIAS,
   customFields: [],
+  customerRequiredFields: 'MISSING',
   ...overrides,
 });
 
@@ -64,6 +65,9 @@ describe('matchesConditions', () => {
     ['status by id', { field: 'STATUS', operator: 'IS', value: STATUS }, true],
     ['sla first response breached', { field: 'SLA', operator: 'IS', clock: 'FIRST_RESPONSE', value: 'BREACHED' }, true],
     ['sla resolution without a clock', { field: 'SLA', operator: 'IS', clock: 'RESOLUTION', value: 'BREACHED' }, false],
+    ['the customer\'s required fields are missing', { field: 'CUSTOMER_REQUIRED_FIELDS', operator: 'IS', value: 'MISSING' }, true], // ADR-0145 §1
+    ['the customer\'s required fields are complete', { field: 'CUSTOMER_REQUIRED_FIELDS', operator: 'IS', value: 'COMPLETE' }, false],
+    ['the customer\'s required fields are not complete', { field: 'CUSTOMER_REQUIRED_FIELDS', operator: 'IS_NOT', value: 'COMPLETE' }, true],
     ['sla resolution without a clock is not', { field: 'SLA', operator: 'IS_NOT', clock: 'RESOLUTION', value: 'BREACHED' }, true],
   ])('%s → %s', (_, condition, expected) => {
     expect(matchesConditions({ all: [condition], any: [] }, facts())).toBe(expected);

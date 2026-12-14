@@ -45,7 +45,7 @@ export type TicketActivityFact =
   /** ADR-0141 §7: an agent added `addedCount` people to the copy of the ticket and removed `removedCount`; how many, never who. */
   | { readonly type: 'PARTICIPANTS_CHANGED'; readonly addedCount: number; readonly removedCount: number }
   /** ADR-0118 §3: custom field values entered, changed or left the ticket: each field by id and key with the value before and after. Agents only (golden rule 7). */
-  | { readonly type: 'CUSTOM_FIELDS_CHANGED'; readonly changes: CustomFieldChange[] }
+  | { readonly type: 'CUSTOM_FIELDS_CHANGED'; readonly changes: CustomFieldChange[]; readonly origin?: 'FIELD_REQUEST' }
   | { readonly type: 'TICKET_DISCARDED'; readonly reason: DiscardReason; readonly previousStatusId: string | null }
   | { readonly type: 'TICKET_RESTORED'; readonly statusId: string }
   /** ADR-0142 §6: the ticket took the current version of its product's workflow, in a pass of an administrator (actor SYSTEM); version numbers only. */

@@ -109,6 +109,8 @@ export interface OutboundReply {
   readonly previousAttemptUncertain: boolean;
   /** For a ticket that came by e-mail: its conversation (ADR-0048 §8). */
   readonly conversation?: OutboundConversation;
+  /** ADR-0145 §8: the link to complete the missing fields, when the reply asks for them: the e-mail writes it under the body. It lets in who has it: never stored nor logged. */
+  readonly fieldsLink?: string;
 }
 
 /** Why a channel refused a reply for good: the closed set of `ReplyFailed` (ADR-0048 §9). */

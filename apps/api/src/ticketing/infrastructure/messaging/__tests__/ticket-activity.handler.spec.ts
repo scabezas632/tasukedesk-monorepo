@@ -89,6 +89,12 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
       { ticketId: TICKET, productId: PRODUCT, changes: [{ fieldId: TOPIC, key: 'drawings', from: { value: [MESSAGE] }, to: { value: [MESSAGE, CONTACT] } }] },
       { type: 'CUSTOM_FIELDS_CHANGED', changes: [{ fieldId: TOPIC, key: 'drawings', from: { value: [MESSAGE] }, to: { value: [MESSAGE, CONTACT] } }] },
     ],
+    // ADR-0145 §7: the customer answered through the link of a request; the line says so.
+    [
+      'ticketing.ticket-custom-fields-changed',
+      { ticketId: TICKET, productId: PRODUCT, changes: [{ fieldId: TOPIC, key: 'invoice', from: null, to: { value: 'F-1' } }], origin: 'FIELD_REQUEST' },
+      { type: 'CUSTOM_FIELDS_CHANGED', changes: [{ fieldId: TOPIC, key: 'invoice', from: null, to: { value: 'F-1' } }], origin: 'FIELD_REQUEST' },
+    ],
     ['ticketing.ticket-discarded', { ticketId: TICKET, productId: null, reason: 'NOT_SUPPORT', previousStatusId: null }, { type: 'TICKET_DISCARDED', reason: 'NOT_SUPPORT', previousStatusId: null }],
     ['ticketing.ticket-restored', { ticketId: TICKET, productId: PRODUCT, statusId: STATUS, workflowVersion: 2 }, { type: 'TICKET_RESTORED', statusId: STATUS }],
     // ADR-0142 §6: a pass moved the ticket to the current workflow version; the numbers only.

@@ -38,6 +38,8 @@ export class RepliesController {
    * respuesta del cliente» (`awaitCustomerReply`, ADR-0058 §3) on a ticket without open escalations: 409 `REPLY_MARK_NOT_APPLICABLE`. ADR-0141 §3, §5: `cc` (what the reply adds
    * to and removes from the ticket's copy, applied when it is delivered) and `includeConversation` are kept with the reply; on a ticket that is not an e-mail one 409
    * `TICKET_HAS_NO_EMAIL_CONVERSATION`; 422 `PARTICIPANT_IS_CONTACT`, `PARTICIPANT_IS_SUPPORT_MAILBOX`, `INVALID_PARTICIPANT_ADDRESS` or `PARTICIPANT_LIMIT_REACHED`.
+   * ADR-0145 §8: `requestMissingFields` adds to the e-mail the link where the customer completes the missing fields: the same 409 on a ticket that is not an e-mail one, and
+   * 409 `FIELD_REQUEST_LINK_UNAVAILABLE` on an installation that cannot sign it.
    */
   @Post(':id/replies')
   @ApiOk(replyScheduledSchema, { status: 201 })
@@ -53,6 +55,7 @@ export class RepliesController {
         ...(body.awaitCustomerReply === undefined ? {} : { awaitCustomerReply: body.awaitCustomerReply }),
         ...(body.cc === undefined ? {} : { cc: body.cc }), // ADR-0141 §3
         ...(body.includeConversation === undefined ? {} : { includeConversation: body.includeConversation }), // ADR-0141 §5
+        ...(body.requestMissingFields === undefined ? {} : { requestMissingFields: body.requestMissingFields }), // ADR-0145 §8
       }),
     );
     return { id: messageId, sendAt: sendAt.toISOString() };
@@ -67,7 +70,7 @@ export class RepliesController {
   @ApiOk(replyCancelledSchema)
   @ApiProblems(401, 403, 404, 409, 500)
   async cancel(@Param({ schema: replyPath }) path: ReplyPath, @CurrentActor() actor: AgentActorRef): Promise<ReplyCancelled> {
-    const { messageId, body, bodyFormat, attachments, copyChange, includeConversation } = orProblem(await this.cancelReplyDelivery.execute({ actor, ticketId: path.id, messageId: path.messageId }));
+    const { messageId, body, bodyFormat, attachments, copyChange, includeConversation, requestMissingFields } = orProblem(await this.cancelReplyDelivery.execute({ actor, ticketId: path.id, messageId: path.messageId }));
     return {
       id: messageId,
       body,
@@ -76,6 +79,7 @@ export class RepliesController {
       // ADR-0141 §3, §5: what the reply asked of the copy comes back with the text, so the composer restores it; absent for a reply that asked nothing.
       ...(copyChange.add.length === 0 && copyChange.remove.length === 0 ? {} : { cc: { add: [...copyChange.add], remove: [...copyChange.remove] } }),
       ...(includeConversation ? { includeConversation: true } : {}),
+      ...(requestMissingFields ? { requestMissingFields: true } : {}),
     };
   }
 

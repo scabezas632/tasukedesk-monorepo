@@ -4,6 +4,7 @@ import AutomationsPanel from '../../components/config/AutomationsPanel.vue';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import UnsavedChangesDialog from '../../components/config/UnsavedChangesDialog.vue';
 import { useAutomationRules } from '../../composables/useAutomationRules';
+import { useSuggestedRule } from '../../composables/useSuggestedRule';
 import { useUnsavedChanges } from '../../composables/useUnsavedChanges';
 import { isNewRule, ruleInAddress, ruleOfHistory, withRule } from '../../utils/automation-address';
 import { createLookup, EMPTY_DIRECTORY } from '../../utils/directory';
@@ -14,11 +15,13 @@ const { productId, productName, meId, directory, state: baseState, code: baseCod
 const lookup = computed(() => createLookup(directory.value ?? EMPTY_DIRECTORY));
 const entitled = computed(() => baseState.value === 'ready');
 const rules = useAutomationRules(productId, entitled);
+// ADR-0145 §4: «Formulario» may ask to open the editor on a suggested rule; the list waits for it, so it never shows and then goes.
+const { opening, settled } = useSuggestedRule(productId, computed(() => (rules.status.value === 'ready' ? rules.items.value : undefined)));
 
 const state = computed(() => {
   if (baseState.value !== 'ready') return baseState.value;
   if (rules.status.value === 'error') return 'error';
-  if (rules.status.value !== 'ready') return 'loading';
+  if (rules.status.value !== 'ready' || !settled.value) return 'loading';
   return 'ready';
 });
 const code = computed(() => baseCode.value ?? (rules.status.value === 'error' ? rules.code.value : undefined));
@@ -81,6 +84,7 @@ useHead({ title: () => t('config.automations.title') });
       :rules="rules.items.value"
       :actions="rules.actions"
       :me-id="meId"
+      :opening="opening"
       :opened="opened"
       @update:opened="open"
       @update:dirty="(unsaved) => (dirty = unsaved)"

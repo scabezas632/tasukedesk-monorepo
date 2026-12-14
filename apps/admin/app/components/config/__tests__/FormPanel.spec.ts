@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
-import type { CustomField, Topic } from '@tasuke/sdk';
+import type { AutomationRule, CustomField, Topic } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import type { ConfigAction, ConfigOutcome } from '../../../utils/config-actions';
 import { aCatalog, aField } from '../../../utils/__tests__/custom-field-fixtures';
@@ -341,6 +341,79 @@ describe('finding a topic on the «Formulario» page', () => {
     await wrapper.get('[data-part="topic-search"]').setValue('zzz');
     expect(shown(wrapper)).toEqual([]);
     expect(wrapper.get('[data-part="no-topic-match"]').text()).toBe('Ningún tema coincide con «zzz».');
+    wrapper.unmount();
+  });
+});
+
+// ADR-0145 §4: what the page says about asking the customer of an e-mail for the fields, and the rule it suggests.
+describe('asking by e-mail', () => {
+  const BILLING = 't1';
+  const topics: Topic[] = [
+    { id: BILLING, name: 'Cobros', productId: 'p', parentTopicId: null, depth: 1, archived: false },
+    { id: 't2', name: 'Otros', productId: 'p', parentTopicId: null, depth: 1, archived: false },
+  ];
+  const invoice = aField({ id: 'i1', key: 'invoice', label: 'Número de factura', defaultRule: 'HIDDEN' });
+  const site = aField({ id: 'i2', key: 'projectId', label: 'Obra', type: 'SELECT', source: 'HOST', defaultRule: 'REQUIRED' });
+  const company = aField({ id: 'i3', key: 'companyId', label: 'Empresa', fill: 'SUGGESTED', defaultRule: 'REQUIRED' });
+  const asking: AutomationRule = {
+    id: 'r1', productId: 'p', name: 'Pedir datos', enabled: true, position: 0, trigger: { type: 'EVENT', event: 'TOPIC_CHANGED' }, conditions: { all: [], any: [] },
+    actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: '{{ticket.missingFields}} {{ticket.missingFieldsLink}}' }], stopProcessing: false, version: 1, createdAt: '2026-12-14T12:00:00.000Z', updatedAt: '2026-12-14T12:00:00.000Z',
+  };
+  const mountWith = (props: { receivesEmail?: boolean; rules?: readonly AutomationRule[] }) =>
+    mount(FormPanel, { props: { productId: 'p', catalog: aCatalog([invoice, site, company], [{ topicId: BILLING, fieldId: 'i1', rule: 'REQUIRED' }]), topics, submit: vi.fn(() => Promise.resolve(ok)), ...props }, attachTo: document.body });
+
+  it('says of each field whether it is asked by e-mail, and why not', () => {
+    const wrapper = mountWith({ receivesEmail: true, rules: [] });
+    const said = (key: string) => row(wrapper, key).get('[data-part="field-email"]').text();
+    expect([said('invoice'), said('projectId'), said('companyId')]).toEqual([copy.email.fields.ASKED, copy.email.fields.HOST, copy.email.fields.SUGGESTED]);
+    wrapper.unmount();
+  });
+
+  it('marks the topic no rule asks for and, on it, offers to create the rule without writing anything', async () => {
+    const wrapper = mountWith({ receivesEmail: true, rules: [] });
+    expect(wrapper.find('[data-part="email-suggestion"]').exists()).toBe(false);
+    expect(wrapper.get(`[data-topic="${BILLING}"] [data-part="topic-unasked"]`).text()).toBe(copy.email.topic);
+    expect(wrapper.find('[data-topic="t2"] [data-part="topic-unasked"]').exists()).toBe(false);
+    await wrapper.get(`[data-topic="${BILLING}"]`).trigger('click');
+    const line = wrapper.get('[data-part="email-suggestion"]');
+    expect(line.text()).toContain(copy.email.suggest.CREATE.replace('{topic}', 'Cobros'));
+    expect(line.get('button').text()).toBe(copy.email.create);
+    await line.get('button').trigger('click');
+    expect(wrapper.emitted('suggest')).toEqual([[BILLING]]);
+    expect(wrapper.props('submit')).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('names the rule to edit when one already names the fields but is off', async () => {
+    const wrapper = mountWith({ receivesEmail: true, rules: [{ ...asking, enabled: false }] });
+    await wrapper.get(`[data-topic="${BILLING}"]`).trigger('click');
+    const line = wrapper.get('[data-part="email-suggestion"]');
+    expect(line.text()).toContain(copy.email.suggest.OFF.replace('{rule}', 'Pedir datos'));
+    expect(line.get('button').text()).toBe(copy.email.edit.replace('{rule}', 'Pedir datos'));
+    wrapper.unmount();
+  });
+
+  it('suggests the link for a rule that asks without it, and does not say that no rule asks', async () => {
+    const wrapper = mountWith({ receivesEmail: true, rules: [{ ...asking, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: '{{ticket.missingFields}}' }] }] });
+    expect(wrapper.find('[data-part="topic-unasked"]').exists()).toBe(false);
+    await wrapper.get(`[data-topic="${BILLING}"]`).trigger('click');
+    const line = wrapper.get('[data-part="email-suggestion"]');
+    expect(line.text()).toContain(copy.email.suggest.LINK.replace('{rule}', 'Pedir datos'));
+    expect(line.get('button').text()).toBe(copy.email.edit.replace('{rule}', 'Pedir datos'));
+    wrapper.unmount();
+  });
+
+  it.each([
+    ['a rule already asks', { receivesEmail: true, rules: [asking] }, true],
+    ['the rules could not be read', { receivesEmail: true }, true],
+    ['the product receives no e-mail', { receivesEmail: false, rules: [] }, false],
+    ['it is not known whether it does', {}, false],
+  ])('suggests nothing when %s', async (_, props, says) => {
+    const wrapper = mountWith(props);
+    await wrapper.get(`[data-topic="${BILLING}"]`).trigger('click');
+    expect(wrapper.find('[data-part="email-suggestion"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="topic-unasked"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="field-email"]').exists()).toBe(says);
     wrapper.unmount();
   });
 });

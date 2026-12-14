@@ -19,6 +19,7 @@ import type { AssignTicket } from '../../application/assign-ticket.js';
 import type { ChangeTicketPriority } from '../../application/change-ticket-priority.js';
 import type { ChangeTicketTags } from '../../application/change-ticket-tags.js';
 import type { ChangeTicketTopic } from '../../application/change-ticket-topic.js';
+import { missingCustomerFieldsOf } from '../../application/missing-customer-fields.js';
 import { changeOutcomeOf } from '../../application/move-ticket-to-category.js';
 import type { MoveTicketToCategory, TicketChangeResult } from '../../application/move-ticket-to-category.js';
 import type { MoveTicketToStatus } from '../../application/move-ticket-to-status.js';
@@ -48,8 +49,8 @@ export interface TicketingAutomationGatewayDeps {
   readonly tags: TagDirectory;
   /** ADR-0091 §5: the tags the ticket's company has in its product now (the company condition never reads the inbox's read field). */
   readonly companyTags: CompanyTagDirectory;
-  /** ADR-0118 §13: the product's custom field catalog, for the values a condition may test. */
-  readonly customFields: Pick<CustomFieldFormDirectory, 'catalogOf'>;
+  /** ADR-0118 §13: the product's custom field catalog, for the values a condition may test; its form, for the required fields a ticket misses (ADR-0145 §1). */
+  readonly customFields: Pick<CustomFieldFormDirectory, 'catalogOf' | 'formOf'>;
   /** The language of the product's customer texts, for a CHECKBOX value in a note (ADR-0118 §13). */
   readonly customerLanguageOf: (productId: string) => Promise<CustomerLanguage>;
   /** The product's name, for `{{product.name}}` in a quick reply; empty when it has none. */
@@ -160,7 +161,8 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
     const sla = (await this.deps.sla.viewerFor([productId]))(productId, snapshot.sla);
     const { companyId } = snapshot.contact;
     const companyTagIds = companyId === null ? [] : [...(await this.deps.companyTags.tagsOf(productId, companyId))];
-    const customFields = customFieldFactsOf(await this.deps.customFields.catalogOf(productId), snapshot.customFields);
+    const catalog = await this.deps.customFields.catalogOf(productId);
+    const customFields = customFieldFactsOf(catalog, snapshot.customFields);
     return Some({
       ticketId: snapshot.id,
       productId,
@@ -180,6 +182,7 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
       companyTagIds,
       aliasId: snapshot.aliasId,
       customFields,
+      customerRequiredFields: catalog.length > 0 && (await missingCustomerFieldsOf(this.deps.customFields, snapshot)).length > 0 ? 'MISSING' : 'COMPLETE',
     });
   }
 

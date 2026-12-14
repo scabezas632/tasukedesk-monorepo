@@ -484,6 +484,24 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       expect(replyOf(failed.id)).toMatchObject({ failureReason: 'RECIPIENT_REJECTED', bounceCode: null, deliveryDelayedAt: null });
     });
 
+    it('tells the agents which reply asks for the missing fields (ADR-0145 §8), never the id of its request, and the customer nothing of it', async () => {
+      const ctx = contexts.create({ actor: agent(ADA, 'AGENT', [TEAM]) });
+      const asking = expectOk(Message.scheduleReply({ ticketId, productId: PRODUCT, agentId: ADA, body: 'We miss two details', signature: null, senderName: 'Ada', sendAt: clock.now(), requestMissingFields: true }, ctx));
+      expectOk(asking.startSending());
+      expectOk(asking.markDelivered(ctx));
+      expectOk(await messages.save(asking));
+      const own = await replyIn('SENT', 'Mine');
+
+      const view = expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      const replyOf = (id: string) => (view.viewer === 'AGENT' ? view.messages.find((m) => m.id === id)?.reply : undefined);
+      expect(replyOf(asking.id)).toMatchObject({ status: 'SENT', requestMissingFields: true });
+      expect(replyOf(own.id)).not.toHaveProperty('requestMissingFields');
+      expect(JSON.stringify(view)).not.toContain(asking.fieldRequestId);
+      const customers = JSON.stringify(expectOk(await get.execute({ actor: customer(), ticketId })));
+      expect(customers).toContain('We miss two details');
+      expect(customers).not.toContain('requestMissingFields');
+    });
+
     // ADR-0076 §5: a reply of a common reply is undone with the others, so the agents are told which common reply holds it (its id only).
     it('tells the agents the common reply a reply belongs to, and null for any other reply', async () => {
       const COMMON_REPLY = '00000000-0000-7000-8000-0000000000f9';

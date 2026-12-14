@@ -43,12 +43,12 @@ export interface ChangeTicketCustomFieldsResult {
   readonly changed: boolean;
 }
 
-type ValuesError = CustomFieldNotAvailableError | CustomFieldInvalidError | FileFieldsError | TicketNotModifiableError | TicketAlreadyExistsError | ConcurrencyError;
+export type ValuesError = CustomFieldNotAvailableError | CustomFieldInvalidError | FileFieldsError | TicketNotModifiableError | TicketAlreadyExistsError | ConcurrencyError;
 
 export type ChangeTicketCustomFieldsError = TicketNotFoundError | CustomFieldsChangeNotAllowedError | ValuesError;
 export type ChangeMyTicketCustomFieldsError = TicketNotFoundError | CustomFieldsNotEditableError | ValuesError;
 
-interface Deps {
+export interface ChangeCustomFieldsDeps {
   readonly tickets: TicketRepository;
   readonly forms: CustomFieldFormDirectory;
   /** ADR-0143: the rows of the files and the limits; absent in a wiring without attachments, where naming a FILE field is a bug. */
@@ -58,16 +58,17 @@ interface Deps {
 /**
  * The shared part of both edits (ADR-0118 §3, §10): the form the products context resolves for the ticket's topic with the values AFTER the change (so conditions
  * are evaluated again), the domain's rules for the editor, then the aggregate keeps the result and records `ticket-custom-fields-changed` with every value that
- * entered, changed or left. Answers the form too, for the view of the result.
+ * entered, changed or left. Answers the form too, for the view of the result. `origin`: the answers of the link of a request (ADR-0145 §7).
  */
-async function change(
-  deps: Deps,
+export async function changeCustomFieldsOf(
+  deps: ChangeCustomFieldsDeps,
   ticket: Ticket,
   category: Category | undefined,
   values: CustomFieldChanges,
   editor: { readonly editor: CustomFieldEditor; readonly hostOptions: HostFieldOptions },
   files: FileFieldEditor,
   ctx: DomainContext,
+  origin?: 'FIELD_REQUEST',
 ): Promise<Result<{ form: CustomFieldForm; changed: boolean }, ValuesError>> {
   const productId = ticket.productId as string; // `mayChangeCustomFields` refused a ticket without a product before this
   const current = ticket.customFields;
@@ -77,7 +78,7 @@ async function change(
   // ADR-0143 §7, §8: the files of a FILE field are linked to it, or taken out, in this unit of work with the value, after everything is checked.
   const plan = await planFileFields(deps.files, files, { ticket, form, current, next: next.unwrap(), changes: values });
   if (plan.isErr()) return plan;
-  const changed = ticket.changeCustomFields(plan.unwrap().values, category, ctx);
+  const changed = ticket.changeCustomFields(plan.unwrap().values, category, ctx, origin);
   if (changed.isErr()) return changed;
   if (changed.unwrap().length === 0) return Ok({ form, changed: false });
   const saved = await deps.tickets.save(ticket);
@@ -117,7 +118,7 @@ export class ChangeTicketCustomFields {
       const allowed = ticket.mayChangeCustomFields(category);
       if (allowed.isErr()) return allowed;
       // §7: an agent has no list of the customer's options; a HOST value is corrected as `{ value, label }`.
-      const done = await change({ tickets: this.tickets, forms: this.forms, files: this.files }, ticket, category, command.values, { editor: CustomFieldEditor.AGENT, hostOptions: 'LABELLED' }, { kind: 'AGENT', messages: this.messages }, ctx);
+      const done = await changeCustomFieldsOf({ tickets: this.tickets, forms: this.forms, files: this.files }, ticket, category, command.values, { editor: CustomFieldEditor.AGENT, hostOptions: 'LABELLED' }, { kind: 'AGENT', messages: this.messages }, ctx);
       if (done.isErr()) return done;
       return Ok({ customFields: ticket.customFields, changed: done.unwrap().changed });
     });
@@ -155,7 +156,7 @@ export class ChangeMyTicketCustomFields {
       const category = await categoryOfTicket(this.statuses, ticket);
       // §10: a customer reads a discarded ticket in the category it had, and is never told of the discard (ADR-0024): the same refusal for the three.
       if (category === undefined || category === StatusCategory.SOLVED || category === StatusCategory.CLOSED || ticket.ticketState.type !== 'PRODUCT') return Err(new CustomFieldsNotEditableError());
-      const done = await change({ tickets: this.tickets, forms: this.forms, files: this.files }, ticket, category, command.values, { editor: CustomFieldEditor.CUSTOMER, hostOptions: command.hostOptions ?? {} }, { kind: 'CUSTOMER', actor }, ctx);
+      const done = await changeCustomFieldsOf({ tickets: this.tickets, forms: this.forms, files: this.files }, ticket, category, command.values, { editor: CustomFieldEditor.CUSTOMER, hostOptions: command.hostOptions ?? {} }, { kind: 'CUSTOMER', actor }, ctx);
       if (done.isErr()) return done;
       return Ok({ customFields: customerVisibleCustomFields(ticket.customFields, done.unwrap().form), changed: done.unwrap().changed });
     });

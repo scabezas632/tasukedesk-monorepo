@@ -1,5 +1,7 @@
 import {
   AUTOMATION_CUSTOM_FIELD_PLACEHOLDER_PREFIX,
+  AUTOMATION_MISSING_FIELDS_LINK_PLACEHOLDER,
+  AUTOMATION_MISSING_FIELDS_PLACEHOLDER,
   AUTOMATION_NOTICE_CREATION_EVENT,
   AUTOMATION_NOTICE_PRODUCT_CHANGE_EVENTS,
   automationCustomFieldPlaceholderOf,
@@ -7,12 +9,12 @@ import {
 } from '@tasuke/contracts/automation-notice-placeholders';
 import { Err, Ok } from './result.js';
 import type { Result } from './result.js';
-import { parseNoticeTemplate, renderNoticeTemplate } from './notice-template.js';
+import { noticeTemplateNames, parseNoticeTemplate, renderNoticeTemplate } from './notice-template.js';
 import type { NoticeTemplateProblem } from './notice-template.js';
 
 /**
  * The fields of the customer notice an automation rule sends (ADR-0085 §3, §6, the limit of golden rule 1), from the one list of `@tasuke/contracts`: the
- * ticket number, the product's name and the contact's first name; never message content nor internal data. Kept in the kernel because two contexts read the
+ * ticket number, the product's name, the contact's first name and the list of missing fields (ADR-0145 §2); never message content nor internal data. Kept in the kernel because two contexts read the
  * rule: automations validates the template when an admin saves it, ticketing renders it. The subpath import holds plain constants only (no zod).
  */
 export const AUTOMATION_NOTICE_FIELDS: ReadonlySet<string> = new Set(automationNoticePlaceholdersFor(undefined));
@@ -25,6 +27,12 @@ export const AUTOMATION_NOTICE_FIELDS_AT_CREATION: ReadonlySet<string> = new Set
  * and the number of the ticket it came from, which the customer knows. Never the reason, the team nor a note (golden rule 1).
  */
 export const AUTOMATION_NOTICE_FIELDS_ON_PRODUCT_CHANGE: ReadonlySet<string> = new Set(automationNoticePlaceholdersFor(AUTOMATION_NOTICE_PRODUCT_CHANGE_EVENTS[0]));
+
+/** ADR-0145 §5: whether a parsed template carries the link to the page where the customer completes the missing fields. */
+export const namesMissingFieldsLink = (template: string): boolean => noticeTemplateNames(template, AUTOMATION_MISSING_FIELDS_LINK_PLACEHOLDER);
+
+/** ADR-0145 §2, §5: whether a parsed template asks for the missing fields, with their list or with the link, so it leaves only while there are some to ask for. */
+export const namesMissingFields = (template: string): boolean => noticeTemplateNames(template, AUTOMATION_MISSING_FIELDS_PLACEHOLDER) || namesMissingFieldsLink(template);
 
 /** A key a custom field may have (ADR-0118 §2): an ASCII letter, then letters, digits or `_`, up to 40 characters. */
 const CUSTOM_FIELD_KEY = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
@@ -89,6 +97,10 @@ export interface AutomationNoticeValues {
    * none.
    */
   readonly customFields?: Readonly<Record<string, string>>;
+  /** ADR-0145 §2: one line per field the customer is asked for (`missingFieldsText`); only a template that names them holds it. Absent: nothing. */
+  readonly missingFields?: string;
+  /** ADR-0145 §5: the link to complete them, made for this e-mail; only a template that names it holds it. Absent: nothing. */
+  readonly missingFieldsLink?: string;
 }
 
 /** Fills a parsed template in one pass: a value is plain text, so a value that looks like a field is never expanded again. */
@@ -100,5 +112,7 @@ export function renderAutomationNotice(template: string, values: AutomationNotic
     'contact.firstName': values.contactFirstName,
     'ticket.subject': values.ticketSubject,
     'ticket.previousNumber': values.previousTicketNumber,
+    [AUTOMATION_MISSING_FIELDS_PLACEHOLDER]: values.missingFields ?? '',
+    [AUTOMATION_MISSING_FIELDS_LINK_PLACEHOLDER]: values.missingFieldsLink ?? '',
   });
 }

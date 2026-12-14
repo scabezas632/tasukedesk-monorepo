@@ -307,6 +307,19 @@ política responde antes de leer nada, así que un 403 no dice si el producto ex
   un campo archivado se acepta y nunca se cumple. El disparador `CUSTOM_FIELDS_CHANGED` corre cuando un valor entra, cambia
   o sale. Las plantillas (y las respuestas rápidas) aceptan `{{ticket.fields.<key>}}`: un aviso o una respuesta al cliente
   solo completa los campos con `visibleToCustomer`, una nota todos menos los `CONTEXT` `PAGE`; sin valor, queda vacío.
+- Campos obligatorios del cliente (ADR-0145): la condición `{ field: 'CUSTOMER_REQUIRED_FIELDS', operator, value }` acepta
+  `MISSING` y `COMPLETE`, y mira solo los campos `MANUAL` cuyas opciones no son `HOST`. El aviso al cliente acepta
+  `{{ticket.missingFields}}` y `{{ticket.missingFieldsLink}}` con cualquier disparador.
+- Página para completar los campos (ADR-0145 §6, §7 y §9): `GET` y `POST /v1/public/field-requests/:token`, HTML sin sesión.
+  El enlace se arma al enviar el correo, vence a los 14 días y está atado a una solicitud (`GetFieldRequestPage`,
+  `CompleteFieldRequest`). Su código tiene 22 caracteres y la API guarda solo su hash. La página toma la
+  apariencia del widget del producto. Solo llena campos vacíos, guarda lo que llegó bien y vuelve a mostrar el resto; el
+  actor es el contacto del ticket y el cambio lleva `origin: 'FIELD_REQUEST'`.
+- Pedirlos en una respuesta (ADR-0145 §8; «Pedir al cliente» en el panel): `ReplyToCustomer` acepta `requestMissingFields: true`,
+  solo en un ticket con conversación de correo (409 `TICKET_HAS_NO_EMAIL_CONVERSATION`) y con una clave de sellado (409
+  `FIELD_REQUEST_LINK_UNAVAILABLE`). `DeliverReply` agrega el enlace entre el texto y la firma, y la solicitud se guarda al
+  salir el correo; si ya no falta nada, la respuesta sale sin él. El cuerpo guardado nunca lleva el enlace: la vista de
+  agente dice `requestMissingFields: true`. Deshacerla no deja solicitud y devuelve la marca; reenviarla crea otro enlace.
 
 Los ids de las rutas se aceptan en cualquier capitalización; lo que no es un id de un estado es un 404 y no se repite en el error.
 

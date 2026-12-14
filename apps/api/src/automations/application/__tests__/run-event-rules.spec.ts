@@ -52,7 +52,7 @@ class FakeTickets implements AutomationTicketGateway {
     tagIds: [],
     companyTagIds: [],
     aliasId: null,
-    customFields: [],
+    customFields: [], customerRequiredFields: 'COMPLETE',
   };
   readonly changes: AutomationTicketChangeCommand[] = [];
   readonly notices: AutomationCustomerNoticeCommand[] = [];

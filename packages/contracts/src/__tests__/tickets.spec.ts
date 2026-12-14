@@ -680,9 +680,16 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       ['a `cc` that is a list', { body: 'Hola', cc: ['a@x.example.com'] }],
       ['a `cc` with a field it does not know', { body: 'Hola', cc: { add: [], bcc: ['a@x.example.com'] } }],
       ['a mark that is not a boolean', { body: 'Hola', includeConversation: 'yes' }],
+      ['a request for the missing fields that is not a boolean', { body: 'Hola', requestMissingFields: 'yes' }],
       ['more than 50 addresses to add', { body: 'Hola', cc: { add: Array.from({ length: 51 }, (_, n) => `p${n}@acme.example.com`) } }],
     ])('refuses %s', (_, body) => {
       expect(replyRequestSchema.safeParse(body).success).toBe(false);
+    });
+
+    it('takes the request for the missing fields, and gives it back with the undo (ADR-0145 §8)', () => {
+      expect(replyRequestSchema.parse({ body: 'Hola', requestMissingFields: true })).toEqual({ body: 'Hola', requestMissingFields: true });
+      const cancelled = { id: ID, body: 'x', bodyFormat: 'PLAIN', requestMissingFields: true };
+      expect(replyCancelledSchema.parse(cancelled)).toEqual(cancelled);
     });
 
     it('gives the undo back the changes and the mark, so that the composer can restore them', () => {

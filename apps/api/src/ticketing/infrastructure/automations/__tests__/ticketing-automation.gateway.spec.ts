@@ -29,7 +29,8 @@ import type { TicketSnapshot } from '../../../domain/ticket.js';
 import { TicketNumber } from '../../../domain/ticket-number.js';
 import { TicketDependency } from '../../../domain/ticket-dependency.js';
 import { InMemoryTicketDependencyRepository } from '../../../../../test/in-memory/in-memory-ticket-dependency.repository.js';
-import type { CustomFieldCatalogField } from '../../../domain/ticket-custom-fields.js';
+import type { CustomFieldFormQuery } from '../../../application/ports/custom-field-form.directory.js';
+import type { CustomFieldCatalogField, CustomFieldFormEntry } from '../../../domain/ticket-custom-fields.js';
 import { TicketingAutomationGateway } from '../ticketing-automation.gateway.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -65,6 +66,8 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
   let tagDirectory: FakeTagDirectory;
   let companyTags: Map<string, readonly string[]>;
   let catalog: CustomFieldCatalogField[];
+  let form: CustomFieldFormEntry[];
+  let formQueries: CustomFieldFormQuery[];
   let gateway: TicketingAutomationGateway;
   let ticketId: string;
   let slaTerms: FakeSlaTermsDirectory;
@@ -129,8 +132,16 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
     tagDirectory.allow(PRODUCT, SALES);
     companyTags = new Map();
     catalog = [];
+    form = [];
+    formQueries = [];
     gateway = new TicketingAutomationGateway({
-      customFields: { catalogOf: (productId) => Promise.resolve(productId === PRODUCT ? catalog : []) },
+      customFields: {
+        catalogOf: (productId) => Promise.resolve(productId === PRODUCT ? catalog : []),
+        formOf: (query) => {
+          formQueries.push(query);
+          return Promise.resolve({ fields: query.productId === PRODUCT ? form : [] });
+        },
+      },
       customerLanguageOf: () => Promise.resolve('es'),
       changeTags: new ChangeTicketTags(tickets, tagDirectory, access, uow, contexts),
       tags: tagDirectory,
@@ -170,6 +181,7 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
       companyTagIds: [],
       aliasId: null,
       customFields: [],
+      customerRequiredFields: 'COMPLETE',
     });
   });
 
@@ -239,6 +251,37 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
       { fieldId: f(5), type: 'SELECT', value: 'pro' },
       { fieldId: f(9), type: 'NUMBER', value: null },
     ]);
+  });
+
+  // ADR-0145 §1: «Campos obligatorios del cliente» reads the form of the ticket's topic, with its values, and only the fields the customer is asked for.
+  describe('the required fields the customer is asked for', () => {
+    const [INVOICE, PROJECT_ID] = ['00000000-0000-7000-8000-00000000f101', '00000000-0000-7000-8000-00000000f102'];
+    const TOPIC = '00000000-0000-7000-8000-0000000000a5';
+    const invoice: CustomFieldFormEntry = { fieldId: INVOICE, key: 'invoice', type: 'TEXT', fill: 'MANUAL', rule: 'REQUIRED', visibleToCustomer: true };
+    const projectId: CustomFieldFormEntry = { fieldId: PROJECT_ID, key: 'projectId', type: 'SELECT', fill: 'MANUAL', source: 'HOST', rule: 'REQUIRED', visibleToCustomer: true };
+    const stateOf = async (): Promise<string> => (await gateway.factsOf(ticketId)).unwrap().customerRequiredFields;
+
+    beforeEach(() => {
+      catalog = [{ fieldId: INVOICE, key: 'invoice', type: 'TEXT', fill: 'MANUAL', archived: false }];
+      form = [invoice, projectId];
+    });
+
+    it('is MISSING while one has no value, asked with the topic and the values of the ticket', async () => {
+      ticketId = await store({ topicId: TOPIC, customFields: [{ fieldId: PROJECT_ID, key: 'projectId', type: 'SELECT', fill: 'MANUAL', value: 'obra-1', label: 'Obra Las Condes' }] });
+      expect(await stateOf()).toBe('MISSING');
+      expect(formQueries).toEqual([{ productId: PRODUCT, topicId: TOPIC, values: { projectId: 'obra-1' }, hostOptions: 'LABELLED' }]);
+    });
+
+    it('is COMPLETE once they all have one, even with a required field only the product knows still empty', async () => {
+      ticketId = await store({ customFields: [{ fieldId: INVOICE, key: 'invoice', type: 'TEXT', fill: 'MANUAL', value: 'F-123' }] });
+      expect(await stateOf()).toBe('COMPLETE');
+    });
+
+    it('is COMPLETE without asking for the form of a product that has no fields', async () => {
+      catalog = [];
+      expect(await stateOf()).toBe('COMPLETE');
+      expect(formQueries).toEqual([]);
+    });
   });
 
   // ADR-0116 §14: the alias condition reads the alias the ticket stored when it entered through a product group.

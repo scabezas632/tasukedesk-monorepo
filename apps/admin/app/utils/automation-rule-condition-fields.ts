@@ -15,6 +15,7 @@ export const CONDITION_FIELDS = [
   'TICKET_TAG',
   'COMPANY_TAG',
   'ALIAS',
+  'CUSTOMER_REQUIRED_FIELDS', // ADR-0145 §1
 ] as const satisfies readonly AutomationCondition['field'][];
 
 export type ConditionField = (typeof CONDITION_FIELDS)[number];
@@ -45,8 +46,17 @@ export function emptyCondition(field: ConditionField = 'PRIORITY'): AutomationCo
     case 'COMPANY_TAG':
     case 'ALIAS':
       return { field, operator: 'IS', value: '' };
+    case 'CUSTOMER_REQUIRED_FIELDS':
+      return { field, operator: 'IS', value: 'MISSING' };
   }
 }
+
+type CustomerFieldsCondition = Extract<AutomationCondition, { field: 'CUSTOMER_REQUIRED_FIELDS' }>;
+/** ADR-0145 §1: the word a condition on the customer's required fields means. The editor shows no operator for it: «no es Faltan» says the same as «Completos». */
+export const customerFieldsStanding = (condition: CustomerFieldsCondition): CustomerFieldsCondition['value'] => {
+  if (condition.operator === 'IS') return condition.value;
+  return condition.value === 'MISSING' ? 'COMPLETE' : 'MISSING';
+};
 
 /** The fields a condition may test. `ALIAS` (ADR-0116 §14) only when an alias points at the product, or when the condition already tests one (it stays readable). */
 export function conditionFieldOptions(t: (key: string) => string, offerAlias = true): { value: ConditionField; label: string }[] {

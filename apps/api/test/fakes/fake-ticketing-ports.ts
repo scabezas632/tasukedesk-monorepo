@@ -3,6 +3,8 @@ import type { AcknowledgementSettings } from '../../src/shared/kernel/acknowledg
 import { DEFAULT_ESCALATION_NOTICE_SETTINGS } from '../../src/shared/kernel/escalation-notice-template.js';
 import type { EscalationNoticeSettings } from '../../src/shared/kernel/escalation-notice-template.js';
 import type { AgentDirectory, AgentTimeZoneDirectory } from '../../src/ticketing/application/ports/agent.directory.js';
+import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../src/ticketing/application/ports/public-page-appearance.directory.js';
+import type { PublicPageAppearance, PublicPageAppearanceDirectory } from '../../src/ticketing/application/ports/public-page-appearance.directory.js';
 import type { ProductReplySettings, ReplySettingsDirectory } from '../../src/ticketing/application/ports/reply-settings.directory.js';
 import { DEFAULT_REPLY_SETTINGS } from '../../src/shared/kernel/reply-settings.js';
 import { DEFAULT_SATISFACTION_SURVEY_SETTINGS } from '../../src/shared/kernel/satisfaction-survey-settings.js';
@@ -417,6 +419,20 @@ export class FakeImportMailboxDirectory implements ImportMailboxDirectory {
   isConnectedMailboxOf(productId: string, address: string): Promise<boolean> {
     this.asked.push({ productId, address });
     return Promise.resolve(this.mailboxes.get(`${productId}|${address.trim().toLowerCase()}`) === true);
+  }
+}
+
+export class FakePublicPageAppearanceDirectory implements PublicPageAppearanceDirectory {
+  readonly asked: string[] = [];
+  private readonly looks = new Map<string, PublicPageAppearance>();
+
+  set(productId: string, look: Partial<PublicPageAppearance>): void {
+    this.looks.set(productId, { ...DEFAULT_PUBLIC_PAGE_APPEARANCE, ...look });
+  }
+
+  appearanceOf(productId: string): Promise<PublicPageAppearance> {
+    this.asked.push(productId);
+    return Promise.resolve(this.looks.get(productId) ?? DEFAULT_PUBLIC_PAGE_APPEARANCE);
   }
 }
 
