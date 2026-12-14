@@ -127,7 +127,7 @@ describe('the request of the missing fields by e-mail, through the app (ADR-0145
 
     await receive('second', ['Subject: Re: Factura', 'In-Reply-To: <first@example.org>', 'References: <first@example.org>'], `Listo, gracias.\r\n\r\nEl lun, 14 dic 2026, Soporte <${SUPPORT}> escribió:\r\n\r\n> Complétalos aquí: ${link?.[0] as string}`);
     const thread = await w.connection.collection('messages').find({ ticketId: toBinary(ticketId) }).toArray();
-    expect(thread.some((message) => String(message['body']).includes('Listo, gracias.'))).toBe(true);
+    expect(thread.map((message) => (message['pii'] as { body: string }).body)).toContainEqual(expect.stringContaining('Listo, gracias.'));
     expect(JSON.stringify(thread)).not.toContain('field-requests');
   });
 

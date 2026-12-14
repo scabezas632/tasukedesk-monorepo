@@ -43,7 +43,8 @@ const inkOnGround = async (text: Locator, ground: Locator): Promise<number> =>
 test.describe('automation rules of a product', () => {
   /** A copy of a rule, so its trigger has two and there is an order to change. */
   const COPY_RULE = message('config.automations.copyName', { name: ACK_RULE });
-  const group = (page: Page): Locator => page.getByRole('region', { name: message('config.automations.trigger.event.TICKET_CREATED') });
+  /** By its whole name: the triggers of a ticket that was moved or split start with the same words. */
+  const group = (page: Page): Locator => page.getByRole('region', { name: message('config.automations.trigger.event.TICKET_CREATED'), exact: true });
   const openWithCopy = async (page: Page): Promise<Locator> => {
     await openAutomations(page);
     await menuButton(rowOf(page, ACK_RULE), ACK_RULE).click();
@@ -399,12 +400,13 @@ test.describe('automation rules of a product', () => {
     });
   });
 
-  test('holds one raised sheet of rows of about 64 px at desktop width', async ({ page }) => {
+  test('holds a raised sheet of rows of about 64 px for each trigger at desktop width', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openAutomations(page);
     await expect(rows(page).first()).toBeVisible();
-    const sheet = page.locator('.automations__list');
-    expect(await sheet.evaluate((element) => getComputedStyle(element).boxShadow)).not.toBe('none');
+    const shadows = await page.locator('.automations__list').evaluateAll((sheets) => sheets.map((sheet) => getComputedStyle(sheet).boxShadow));
+    expect(shadows.length).toBeGreaterThan(1);
+    expect(shadows).not.toContain('none');
     const heights = await rows(page).evaluateAll((items) => items.map((item) => item.getBoundingClientRect().height));
     expect(heights.length).toBeGreaterThan(1);
     for (const height of heights) {
@@ -439,13 +441,13 @@ test.describe('automation rules of a product', () => {
       const row = rowOf(page, ACK_RULE);
       await expect(row).toBeVisible();
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
-      const sheetBox = await page.locator('.automations__list').boundingBox();
-      expect((sheetBox?.x ?? 0) + (sheetBox?.width ?? Infinity)).toBeLessThanOrEqual(width);
+      const sheetEnds = await page.locator('.automations__list').evaluateAll((sheets) => sheets.map((sheet) => sheet.getBoundingClientRect().right));
+      expect(Math.max(...sheetEnds)).toBeLessThanOrEqual(width);
       expect(await rows(page).evaluateAll((items) => items.every((item) => item.scrollWidth <= item.clientWidth)), 'no row overflows the sheet').toBe(true);
       const tracks = await rows(page).evaluateAll((items) => items.map((item) => Math.round(item.querySelector('[data-part="switch-track"]')?.getBoundingClientRect().left ?? -1)));
       expect(new Set(tracks).size, 'the switches line up from row to row').toBe(1);
       const targets = await row.locator('button').evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect()).map(({ width: w, height: h }) => [w, h]));
-      expect(targets).toHaveLength(4);
+      expect(targets, 'its switch and its menu').toHaveLength(2);
       for (const [w = 0, h = 0] of targets) {
         expect(w).toBeGreaterThanOrEqual(44);
         expect(h).toBeGreaterThanOrEqual(44);
@@ -478,7 +480,7 @@ test.describe('automation rules of a product', () => {
     await openAutomations(page);
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     const row = rowOf(page, ACK_RULE);
-    const sheet = page.locator('.automations__list');
+    const sheet = group(page).locator('.automations__list');
     const toggle = row.getByRole('switch', { name: ACK_RULE });
     const word = toggle.locator('[data-part="switch-state"]');
     await expect(toggle).not.toBeChecked();
@@ -486,7 +488,7 @@ test.describe('automation rules of a product', () => {
     await toggle.click();
     await expect(toggle).toBeChecked();
     expect(await inkOnGround(word, sheet), 'on').toBeGreaterThanOrEqual(4.5);
-    const [surface, ground] = await page.locator('.automations__list').evaluate((element) => [getComputedStyle(element).backgroundColor, getComputedStyle(document.body).backgroundColor]);
+    const [surface, ground] = await sheet.evaluate((element) => [getComputedStyle(element).backgroundColor, getComputedStyle(document.body).backgroundColor]);
     expect(surface).not.toBe(ground);
     expect(surface).not.toBe('rgb(255, 255, 255)');
   });
