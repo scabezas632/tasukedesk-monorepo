@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import AutomationsPanel from '../../components/config/AutomationsPanel.vue';
 import ConfigPage from '../../components/config/ConfigPage.vue';
+import UnsavedChangesDialog from '../../components/config/UnsavedChangesDialog.vue';
 import { useAutomationRules } from '../../composables/useAutomationRules';
+import { useUnsavedChanges } from '../../composables/useUnsavedChanges';
+import { ruleInAddress, withRule } from '../../utils/automation-address';
 import { createLookup, EMPTY_DIRECTORY } from '../../utils/directory';
 
 // ADR-0085 §7, §10: the product's automation rules, for its PRODUCT_ADMIN.
@@ -29,6 +32,26 @@ const retryAll = async (): Promise<void> => {
   await retry();
   await rules.refresh();
 };
+
+/** The rule being edited is in the address, so it can be linked and the browser's back returns to the list. */
+const route = useRoute();
+const router = useRouter();
+const opened = computed(() => ruleInAddress(route.query));
+const listAddress = () => ({ path: route.path, query: withRule(route.query, undefined) });
+const dirty = ref(false);
+const { asking, stay, leave } = useUnsavedChanges(dirty, (to, from) => ruleInAddress(to.query) !== ruleInAddress(from.query));
+function open(rule: string | undefined): void {
+  if (rule !== undefined) void router.push({ path: route.path, query: withRule(route.query, rule) });
+  // Opened from the list: going back keeps the list once in the history, where replacing the address would leave it twice in a row.
+  else if (router.options.history.state.back === router.resolve(listAddress()).fullPath) router.back();
+  else void router.replace(listAddress());
+}
+// A rule belongs to its product: with another one in use the address names nothing. The form went with the old product, so there is nothing left to ask about.
+watch(productId, (_now, before) => {
+  if (before === undefined || opened.value === undefined) return;
+  dirty.value = false;
+  void router.replace(listAddress());
+});
 useHead({ title: () => t('config.automations.title') });
 </script>
 
@@ -49,6 +72,14 @@ useHead({ title: () => t('config.automations.title') });
       :rules="rules.items.value"
       :actions="rules.actions"
       :me-id="meId"
+      :opened="opened"
+      @update:opened="open"
+      @update:dirty="(unsaved) => (dirty = unsaved)"
+    />
+    <UnsavedChangesDialog
+      :open="asking"
+      @stay="stay"
+      @leave="leave"
     />
   </ConfigPage>
 </template>

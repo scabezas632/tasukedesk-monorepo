@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue';
 import type { AutomationAction } from '@tasuke/sdk';
 import type { AutomationRuleActions } from '../../composables/useAutomationRules';
 import { useProductAliases } from '../../composables/useProductAliases';
@@ -9,9 +9,11 @@ import {
   AUTOMATION_EVENTS,
   TIME_RULE_STATUS_CATEGORIES,
   type RuleDraft,
+  type RuleDraftPlace,
+  type RuleDraftValidationIssue,
   type TimeStatusScope,
   type TimeUnit,
-  ruleDraftValidationIssue,
+  ruleDraftIssues,
 } from '../../utils/automation-rule-draft';
 import type { Lookup } from '../../utils/directory';
 import { defaultAutomationAction } from '../../utils/automation-rule-actions';
@@ -22,6 +24,7 @@ import AutomationRuleConditionsEditor from './AutomationRuleConditionsEditor.vue
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import { statusMark } from '../../utils/select-marks';
 import UiSelect from '../ui/UiSelect.vue';
 
@@ -36,7 +39,8 @@ const props = defineProps<{
   /** ADR-0134 §3: the logged-in agent, who goes first in the agent choices of the conditions and the actions. */
   meId?: string;
 }>();
-const emit = defineEmits<{ done: []; cancel: [] }>();
+/** `update:dirty`: whether the form holds changes that were not saved. */
+const emit = defineEmits<{ done: []; cancel: []; 'update:dirty': [dirty: boolean] }>();
 const { t, te } = useI18n();
 // ADR-0116 §14: the alias condition offers the aliases of the product groups that point at this product.
 const { aliases, status: aliasesStatus } = useProductAliases(computed(() => props.productId));
@@ -48,6 +52,12 @@ const measureFirstResponse = useProductSla(computed(() => props.productId));
 
 const cloneDraft = (draft: RuleDraft): RuleDraft => JSON.parse(JSON.stringify(draft)) as RuleDraft;
 const form = ref<RuleDraft>(cloneDraft(props.draft));
+/** What was opened, to tell whether anything changed: a change that was undone is none. */
+const opened = JSON.stringify(form.value);
+const saved = ref(false);
+const dirty = computed(() => !saved.value && JSON.stringify(form.value) !== opened);
+watch(dirty, (unsaved) => emit('update:dirty', unsaved), { flush: 'sync' });
+onBeforeUnmount(() => emit('update:dirty', false));
 const busy = ref(false);
 const notice = ref<string>();
 
@@ -175,21 +185,47 @@ const removeAction = (index: number): void => {
   form.value.actions = form.value.actions.filter((_, i) => i !== index);
 };
 
+/**
+ * What the rule still needs is said from the first try to save on, each issue at its field, and goes away as its field is put right. Once nothing is left the form is quiet
+ * again until the next try, so a field emptied on the way to another text is not an error.
+ */
+const attempted = ref(false);
+const issues = computed(() => (attempted.value ? ruleDraftIssues(form.value) : []));
+watch(issues, (left) => {
+  if (left.length === 0) attempted.value = false;
+});
+const issuesAt = (place: RuleDraftPlace): RuleDraftValidationIssue[] => issues.value.filter((found) => found.place === place).map((found) => found.issue);
+const errorAt = (place: RuleDraftPlace): string | undefined => {
+  const [issue] = issuesAt(place);
+  return issue === undefined ? undefined : t(`config.automations.editor.validation.${issue}`);
+};
+const actionsErrorId = useId();
+const formElement = useTemplateRef<HTMLFormElement>('formElement');
+/** The first control to put right, in the order of the form; `data-invalid` marks a part whose error belongs to no single control. */
+async function focusFirstIssue(): Promise<void> {
+  await nextTick();
+  formElement.value?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid] input, [data-invalid] button')?.focus();
+}
+
 async function submit(): Promise<void> {
-  const issue = ruleDraftValidationIssue(form.value);
-  if (busy.value || issue !== undefined) {
-    notice.value = issue === undefined ? undefined : t(`config.automations.editor.validation.${issue}`);
+  if (busy.value) return;
+  notice.value = undefined;
+  if (ruleDraftIssues(form.value).length > 0) {
+    attempted.value = true;
+    await focusFirstIssue();
     return;
   }
   busy.value = true;
-  notice.value = undefined;
   try {
     const outcome =
       props.editing === undefined
         ? await props.actions.create(form.value)
         : await props.actions.update(props.editing.ruleId, form.value, props.editing.version);
     if (!outcome.ok) notice.value = t(problemMessageKey(outcome.code ?? 'UNKNOWN', (key) => te(key)));
-    else emit('done');
+    else {
+      saved.value = true;
+      emit('done');
+    }
   } finally {
     busy.value = false;
   }
@@ -198,13 +234,16 @@ async function submit(): Promise<void> {
 
 <template>
   <form
+    ref="formElement"
     class="rule-editor"
+    novalidate
     data-part="automation-rule-editor"
     @submit.prevent="submit"
   >
     <UiInput
       v-model="form.name"
       :label="t('config.automations.editor.name')"
+      :error="errorAt('name')"
       data-part="automation-rule-name"
     />
     <UiSelect
@@ -227,6 +266,7 @@ async function submit(): Promise<void> {
         v-model="timeAmount"
         data-part="automation-time-amount"
         :label="t('config.automations.editor.timeAmount')"
+        :error="errorAt('timeAmount')"
         inputmode="numeric"
       />
       <UiSelect
@@ -244,6 +284,7 @@ async function submit(): Promise<void> {
         data-part="automation-time-scope"
         :label="t('config.automations.editor.timeScope')"
         :options="timeScopeOptions"
+        :error="errorAt('timeScope')"
       />
       <UiSelect
         v-if="form.trigger.kind === 'TIME' && form.trigger.statusScope !== 'any' && timeStatusOptions.length > 0"
@@ -262,9 +303,13 @@ async function submit(): Promise<void> {
       :custom-fields="customFields"
       :me-id="meId"
       :measure-first-response="measureFirstResponse"
+      :invalid="issues.map((found) => found.place)"
     />
 
-    <div class="rule-editor__actions-block">
+    <div
+      class="rule-editor__actions-block"
+      data-part="automation-actions"
+    >
       <h3 class="rule-editor__subheading">{{ t('config.automations.editor.actionsHeading') }}</h3>
       <AutomationRuleActionEditor
         v-for="(action, index) in form.actions"
@@ -277,14 +322,27 @@ async function submit(): Promise<void> {
         :trigger-event="form.trigger.kind === 'EVENT' ? form.trigger.event : undefined"
         :custom-fields="customFields"
         :me-id="meId"
+        :issues="issuesAt(`action-${index}`)"
         @update:model-value="(value) => setAction(index, value)"
         @remove="removeAction(index)"
       />
-      <div class="rule-editor__action-buttons">
+      <p
+        v-if="errorAt('actions')"
+        :id="actionsErrorId"
+        class="rule-editor__error"
+        data-part="error"
+      >
+        {{ errorAt('actions') }}
+      </p>
+      <div
+        class="rule-editor__action-buttons"
+        :data-invalid="errorAt('actions') ? '' : undefined"
+      >
         <UiButton
           type="button"
           variant="secondary"
           data-part="add-action"
+          :aria-describedby="errorAt('actions') ? actionsErrorId : undefined"
           @click="addAction"
         >
           {{ t('config.automations.editor.addAction') }}
@@ -301,17 +359,18 @@ async function submit(): Promise<void> {
       v-model="form.enabled"
       :label="t('config.automations.editor.enabledOnCreate')"
     />
-    <p
+    <UiNotice
       v-if="notice"
+      tone="error"
       class="rule-editor__notice"
-      role="alert"
     >
       {{ notice }}
-    </p>
+    </UiNotice>
     <div class="rule-editor__actions">
       <UiButton
         type="button"
         variant="secondary"
+        data-part="automation-cancel"
         @click="emit('cancel')"
       >
         {{ t('common.cancel') }}
@@ -353,8 +412,9 @@ async function submit(): Promise<void> {
   gap: var(--space-3);
   justify-content: flex-end;
 }
-.rule-editor__notice {
+.rule-editor__error {
   margin: 0;
-  color: var(--color-danger);
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 </style>

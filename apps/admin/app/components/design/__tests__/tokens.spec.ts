@@ -1,7 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { declaredTokenNames, scaleOf } from '../tokens';
 
+const app = fileURLToPath(new URL('../../../', import.meta.url));
 const css = readFileSync(new URL('../../../assets/css/tokens.css', import.meta.url), 'utf8');
 
 describe('the scales of the component catalog', () => {
@@ -34,5 +36,26 @@ describe('the scales of the component catalog', () => {
     expect(scaleOf('--seal-solved')).toBe('triage');
     expect(scaleOf('--color-ground')).toBe('color');
     expect(scaleOf('--color-error-bg')).toBe('color');
+  });
+});
+
+describe('the colours the panel paints with', () => {
+  /** Painted with a name that was never declared, on screens this guard arrived after: fix the colour and take the line away, never add one. */
+  const KNOWN = [
+    'components/config/CustomerNoticeRulesRedirect.vue: --color-link',
+    'components/config/SatisfactionSurveyPanel.vue: --color-surface-muted',
+    'components/internal-requests/DependencyOriginNotice.vue: --color-link',
+    'components/tickets/TicketDetail.vue: --color-link',
+  ];
+
+  // A `var()` of a name nobody declares paints nothing and says nothing: the border or the ground is simply not there.
+  it('are all declared in tokens.css, or by the file that uses them', () => {
+    const declared = new Set(declaredTokenNames(css));
+    const missing = globSync('**/*.{vue,css}', { cwd: app }).flatMap((file) => {
+      const source = readFileSync(`${app}/${file}`, 'utf8');
+      const own = new Set(declaredTokenNames(source));
+      return [...source.matchAll(/var\((--color-[\w-]+)\)/g)].map((match) => match[1]!).filter((name) => !declared.has(name) && !own.has(name)).map((name) => `${file}: ${name}`);
+    });
+    expect([...new Set(missing)].sort()).toEqual(KNOWN);
   });
 });

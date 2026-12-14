@@ -2068,6 +2068,12 @@
     },
     "archived": "Archived",
     "actions": "Actions",
+    "unsavedChanges": {
+      "title": "Discard the changes?",
+      "text": "If you leave now, what you changed and did not save is lost.",
+      "stay": "Keep editing",
+      "leave": "Discard changes"
+    },
     "moreActionsOf": "More actions for {name}",
     "teams": {
       "title": "Teams",
@@ -2790,6 +2796,7 @@
         "allHint": "Every condition below must hold.",
         "any": "Match any of these",
         "anyHint": "At least one condition below must hold (leave empty to skip).",
+        "everyTicket": "Every ticket: without conditions, the rule reaches each ticket the trigger matches.",
         "add": "Add condition",
         "remove": "Remove",
         "fieldLabel": "Field",
@@ -2916,13 +2923,17 @@
           "quickReply": "Choose a quick reply.",
           "notifyTeam": "Choose a team.",
           "notifyAgents": "Choose at least one agent.",
-          "condition": "Complete every condition (team, status and tag need a value).",
+          "condition": "Complete the value of this condition.",
           "tag": "Choose an active tag.",
           "tagRepeated": "A rule names each tag only once across its tag actions."
         },
         "tag": "Tag"
       },
-      "noActions": "No actions: the rule was paused because its topic was deleted. Edit it before turning it on."
+      "noActions": "No actions: the rule was paused because its topic was deleted. Edit it before turning it on.",
+      "missing": "We could not find that rule in this product. It may have been deleted.",
+      "duplicate": "Duplicate",
+      "copyName": "{name} (copy)",
+      "duplicated": "“{name}” was created, turned off."
     },
     "satisfactionSurvey": {
       "title": "Satisfaction survey",
@@ -4880,6 +4891,7 @@
       "long": "A very long status name that does not fit on one line of the list",
       "refused": "Solved (not available)",
       "placeholder": "Choose a topic",
+      "error": "Choose a topic to go on.",
       "help": "Certificates is not available here."
     },
     "options": {

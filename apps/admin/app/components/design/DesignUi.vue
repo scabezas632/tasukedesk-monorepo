@@ -239,6 +239,13 @@ const cycle = (): void => {
         :options="options"
         disabled
       /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.withError')"><UiSelect
+        v-model="select"
+        :label="t('design.select.label')"
+        :options="options"
+        :placeholder="t('design.select.placeholder')"
+        :error="t('design.select.error')"
+      /></DesignSpecimen>
       <DesignSpecimen :caption="t('design.caption.describedBy')">
         <UiSelect
           v-model="chosen"

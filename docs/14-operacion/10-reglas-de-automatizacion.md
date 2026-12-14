@@ -27,8 +27,17 @@ internas de una regla no llevan nombre de persona en integraciones externas.
 
 ## Pantalla de automatizaciones
 
-- **Lista ordenable:** botones para subir o bajar cada regla; interruptor para encender o apagar.
-- **Editor:** nombre, disparador, condiciones (todas / alguna), acciones y la opción de parar el resto de la lista.
+- **Lista ordenable:** botones para subir o bajar cada regla y un botón para encenderla o apagarla. El nombre de la
+  regla la abre. El menú «⋯» tiene el historial, «Editar», «Duplicar» y «Eliminar».
+- **Duplicar:** crea una copia **apagada** al final de la lista, con el nombre «{nombre} (copia)», para ajustarla antes
+  de encenderla.
+- **Editor:** nombre, disparador, condiciones (todas / alguna), acciones y la opción de parar el resto de la lista. Sin
+  condiciones, la regla alcanza a todos los tickets que cumplen el disparador, y el editor lo dice. Si falta un dato al
+  guardar, el error aparece en su campo.
+- **Dirección propia:** cada regla abierta tiene su dirección (`/product/automations?rule=<id>`), que se puede compartir
+  con otro administrador. El «Atrás» del navegador vuelve a la lista.
+- **Cambios sin guardar:** al salir del editor con cambios sin guardar, el panel pregunta antes de descartarlos. La
+  excepción es cambiar de producto en la barra lateral: descarta los cambios sin preguntar.
 - **Historial:** por regla, ejecuciones recientes (éxito, omitido o error por acción).
 
 Dos reglas **precreadas** migran la configuración anterior del producto:

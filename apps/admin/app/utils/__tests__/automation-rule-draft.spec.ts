@@ -5,6 +5,7 @@ import {
   draftToTrigger,
   emptyRuleDraft,
   largestExactUnit,
+  ruleDraftIssues,
   ruleDraftValidationIssue,
   ruleToDraft,
   triggerToDraft,
@@ -155,5 +156,36 @@ describe('a draft that names one tag in two tag actions (ADR-0091 §5, L11)', ()
     const draft = { ...emptyRuleDraft(), name: 'Churn' };
     expect(ruleDraftValidationIssue({ ...draft, actions: [{ type: 'ADD_TICKET_TAG', tagId: 'tg' }, { type: 'REMOVE_TICKET_TAG', tagId: 'tg' }] })).toBe('tagRepeated');
     expect(ruleDraftValidationIssue({ ...draft, actions: [{ type: 'ADD_TICKET_TAG', tagId: 'tg' }, { type: 'ADD_TICKET_TAG', tagId: 'other' }] })).toBeUndefined();
+  });
+});
+
+describe('where each issue of a draft is (the field that has to change)', () => {
+  it('names every issue at once, each with its place', () => {
+    const draft = {
+      ...emptyRuleDraft(),
+      trigger: { kind: 'TIME' as const, amount: Number.NaN, unit: 'DAYS' as const, statusScope: 'CLOSED' as const, statusId: null },
+      conditions: { all: [{ field: 'PRIORITY' as const, operator: 'IS' as const, value: 'HIGH' as const }, { field: 'STATUS' as const, operator: 'IS' as const, value: '' }], any: [{ field: 'OWNER_TEAM' as const, operator: 'IS' as const, value: '' }] },
+      actions: [
+        { type: 'SET_PRIORITY' as const, priority: 'HIGH' as const },
+        { type: 'NOTIFY_AGENTS' as const, recipients: { kind: 'AGENTS' as const, agentIds: [] }, text: ' ' },
+      ],
+    };
+    expect(ruleDraftIssues(draft)).toEqual([
+      { issue: 'name', place: 'name' },
+      { issue: 'timeScopeClosed', place: 'timeScope' },
+      { issue: 'timeAmount', place: 'timeAmount' },
+      { issue: 'condition', place: 'condition-all-1' },
+      { issue: 'condition', place: 'condition-any-0' },
+      { issue: 'agentNoticeText', place: 'action-1' },
+      { issue: 'notifyAgents', place: 'action-1' },
+    ]);
+    expect(ruleDraftValidationIssue(draft)).toBe('name');
+  });
+
+  it('puts a repeated tag at the action that names it again, and a rule without actions at their list', () => {
+    const tagId = '00000000-0000-7000-8000-0000000000a1';
+    const repeated = { ...emptyRuleDraft(), name: 'Tags', actions: [{ type: 'ADD_TICKET_TAG' as const, tagId }, { type: 'SET_PRIORITY' as const, priority: 'LOW' as const }, { type: 'REMOVE_TICKET_TAG' as const, tagId }] };
+    expect(ruleDraftIssues(repeated)).toEqual([{ issue: 'tagRepeated', place: 'action-2' }]);
+    expect(ruleDraftIssues({ ...emptyRuleDraft(), name: 'Vacía', actions: [] })).toEqual([{ issue: 'actions', place: 'actions' }]);
   });
 });
