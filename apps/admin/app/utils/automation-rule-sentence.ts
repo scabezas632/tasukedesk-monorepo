@@ -25,8 +25,15 @@ const SENTENCE = 'config.automations.sentence';
  */
 type Clause = { readonly text: string } | { readonly about: string; readonly value: string; readonly say: (value: string) => string };
 
-/** The parts of the sentence of a rule: what triggers it, the conditions it asks for (`undefined` when it reaches every ticket) and what it does. */
-function ruleParts(rule: SaidRule, { lookup, aliases, customFields }: RuleNames, { t, locale }: RuleWords): { when: string; conditions: string | undefined; actions: string } {
+/** What a rule says, piece by piece: what triggers it, each condition that must hold, each alternative, the conditions as one text (`undefined` when it reaches every ticket) and each thing it does. */
+interface RuleParts {
+  readonly when: string;
+  readonly all: string[];
+  readonly any: string[];
+  readonly conditions: string | undefined;
+  readonly actions: string[];
+}
+function ruleParts(rule: SaidRule, { lookup, aliases, customFields }: RuleNames, { t, locale }: RuleWords): RuleParts {
   const list = (type: 'conjunction' | 'disjunction', items: readonly string[]): string => new Intl.ListFormat(locale, { type }).format(new Set(items));
   /** A name, what stands for one that is gone, or the gap of one still to be chosen. */
   const named = (id: string, name: string | undefined): string => (id === '' ? t(`${SENTENCE}.gap`) : (name ?? t(`${SENTENCE}.gone`)));
@@ -111,8 +118,8 @@ function ruleParts(rule: SaidRule, { lookup, aliases, customFields }: RuleNames,
     return joined.map(({ values, say }) => say(list('disjunction', values)));
   };
 
+  const all = rule.conditions.all.map((condition) => said(clause(condition)));
   const conditions = (): string | undefined => {
-    const all = rule.conditions.all.map((condition) => said(clause(condition)));
     const any = alternatives(rule.conditions.any);
     // One alternative has to hold, like every other condition.
     if (any.length <= 1) return all.length + any.length === 0 ? undefined : list('conjunction', [...all, ...any]);
@@ -152,19 +159,35 @@ function ruleParts(rule: SaidRule, { lookup, aliases, customFields }: RuleNames,
 
   return {
     when: describeAutomationTrigger(rule.trigger, t, (id) => reference('status', id)),
+    all,
+    any: rule.conditions.any.map((condition) => said(clause(condition))),
     conditions: conditions(),
-    actions: rule.actions.length === 0 ? t(`${SENTENCE}.nothing`) : list('conjunction', rule.actions.map(action)),
+    actions: rule.actions.map(action),
   };
+}
+
+function sayIn(wording: string, { when, conditions, actions }: RuleParts, { t, locale }: RuleWords): string {
+  const does = actions.length === 0 ? t(`${SENTENCE}.nothing`) : new Intl.ListFormat(locale, { type: 'conjunction' }).format(new Set(actions));
+  return t(`${SENTENCE}.${wording}${conditions === undefined ? '' : 'If'}`, { when, conditions, actions: does });
 }
 
 /** A rule in one sentence: «Cuando se crea un ticket, si el tema es Facturación, entonces cambia la prioridad a Urgente.» It never holds the text of a note or a notice. */
 export function sayAutomationRule(rule: SaidRule, names: RuleNames, words: RuleWords): string {
-  const parts = ruleParts(rule, names, words);
-  return words.t(`${SENTENCE}.${parts.conditions === undefined ? 'whole' : 'wholeIf'}`, { ...parts });
+  return sayIn('whole', ruleParts(rule, names, words), words);
 }
 
 /** The same for a rule listed under its trigger: the event is left out, as the group says it; a time rule says its own time. */
 export function sayAutomationRuleInGroup(rule: SaidRule, names: RuleNames, words: RuleWords): string {
-  const parts = ruleParts(rule, names, words);
-  return words.t(`${SENTENCE}.${rule.trigger.type === 'TIME' ? 'groupTime' : 'group'}${parts.conditions === undefined ? '' : 'If'}`, { ...parts });
+  return sayIn(rule.trigger.type === 'TIME' ? 'groupTime' : 'group', ruleParts(rule, names, words), words);
 }
+
+/** The pieces of the sentence, each one as a line of its own: the steps of a rule in its editor, where the step itself says «Cuando». */
+export function automationRuleSteps(rule: SaidRule, names: RuleNames, words: RuleWords): Pick<RuleParts, 'when' | 'all' | 'any' | 'actions'> {
+  const line = (text: string): string => text.charAt(0).toLocaleUpperCase(words.locale) + text.slice(1);
+  const { when: full, all, any, actions } = ruleParts(rule, names, words);
+  const when = rule.trigger.type === 'EVENT' ? words.t(`config.automations.eventName.${rule.trigger.event}`) : full;
+  return { when, all: all.map(line), any: any.map(line), actions: actions.map(line) };
+}
+
+/** Whether the customer gets something of what the rule does. */
+export const customerSees = (actions: readonly AutomationAction[]): boolean => actions.some((action) => action.type === 'SEND_CUSTOMER_NOTICE');

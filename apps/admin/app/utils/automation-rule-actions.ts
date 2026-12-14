@@ -1,4 +1,5 @@
 import type { AutomationAction } from '@tasuke/sdk';
+import type { Lookup } from './directory';
 
 export function defaultAutomationAction(type: string): AutomationAction {
   switch (type) {
@@ -25,15 +26,16 @@ export function defaultAutomationAction(type: string): AutomationAction {
   }
 }
 
-export const ACTION_TYPES = [
-  'SET_PRIORITY',
-  'SET_ASSIGNEE',
-  'SET_TOPIC',
-  'ADD_TICKET_TAG',
-  'REMOVE_TICKET_TAG',
-  'SET_STATUS',
-  'SET_STATUS_CATEGORY',
-  'ADD_INTERNAL_NOTE',
-  'NOTIFY_AGENTS',
-  'SEND_CUSTOMER_NOTICE',
-] as const satisfies readonly AutomationAction['type'][];
+/** The kinds of action by whom they reach, as they are offered. */
+export const ACTION_GROUPS = [
+  { id: 'ticket', types: ['SET_ASSIGNEE', 'SET_PRIORITY', 'SET_TOPIC', 'SET_STATUS', 'SET_STATUS_CATEGORY', 'ADD_TICKET_TAG', 'REMOVE_TICKET_TAG'] },
+  { id: 'team', types: ['ADD_INTERNAL_NOTE', 'NOTIFY_AGENTS'] },
+  { id: 'customer', types: ['SEND_CUSTOMER_NOTICE'] },
+] as const satisfies readonly { id: string; types: readonly AutomationAction['type'][] }[];
+
+/** A new action of a kind. A tag action starts on the first active tag (ADR-0091 §5), as a status condition starts on a status. */
+export function startingAction(type: string, lookup: Lookup): AutomationAction {
+  const action = defaultAutomationAction(type);
+  const tag = lookup.activeTags()[0];
+  return (action.type === 'ADD_TICKET_TAG' || action.type === 'REMOVE_TICKET_TAG') && tag !== undefined ? { ...action, tagId: tag.id } : action;
+}

@@ -172,6 +172,11 @@ const cycle = (): void => {
         :label="t('design.input.label')"
         :error="t('design.input.error')"
       /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.hiddenLabel')"><UiInput
+        v-model="filled"
+        :label="t('design.input.label')"
+        hide-label
+      /></DesignSpecimen>
       <DesignSpecimen :caption="t('design.caption.multiline')"><UiInput
         v-model="note"
         :label="t('design.input.noteLabel')"

@@ -7,7 +7,9 @@ type Translate = (key: string, params?: Record<string, string | number>) => stri
 export function describeAutomationTrigger(trigger: AutomationTrigger, t: Translate, statusName?: (id: string) => string): string {
   if (trigger.type === 'EVENT') return t(`config.automations.trigger.event.${trigger.event}`);
   const after = largestExactUnit(trigger.after.amount, trigger.after.unit);
-  const unit = t(`config.automations.trigger.timeUnit.${after.unit}`, { count: after.amount });
+  const unit = Number.isFinite(after.amount)
+    ? t(`config.automations.trigger.timeUnit.${after.unit}`, { count: after.amount })
+    : `${t('config.automations.sentence.gap')} ${t(`config.automations.editor.timeUnitOption.${after.unit}`).toLocaleLowerCase()}`; // still to be typed in the editor
   if (trigger.status === null) return t('config.automations.trigger.timeAny', { unit });
   const { statusId } = trigger.status;
   const category = statusId !== null && statusName !== undefined ? statusName(statusId) : t(`config.automations.statusCategory.${trigger.status.category}`);
@@ -49,10 +51,15 @@ function shareStatus(one: AutomationTrigger, other: AutomationTrigger): boolean 
   return one.status.category === other.status.category && (one.status.statusId === null || other.status.statusId === null || one.status.statusId === other.status.statusId);
 }
 
-/** The rules of its group that a ticket does not go through once the rule `ruleId` applied to it: the ones turned on below a rule that is on and stops there. */
-export function rulesLeftOut(group: readonly AutomationRule[], ruleId: string): AutomationRule[] {
+/** The rules a ticket may go through after the rule `ruleId` of their group: the ones turned on below it. */
+export function rulesAfter(group: readonly AutomationRule[], ruleId: string): AutomationRule[] {
   const at = group.findIndex((rule) => rule.id === ruleId);
-  const stops = group[at];
-  if (stops === undefined || !stops.enabled || !stops.stopProcessing) return [];
-  return group.slice(at + 1).filter((rule) => rule.enabled && shareStatus(stops.trigger, rule.trigger));
+  const one = group[at];
+  return one === undefined ? [] : group.slice(at + 1).filter((rule) => rule.enabled && shareStatus(one.trigger, rule.trigger));
+}
+
+/** The rules of its group that a ticket does not go through once the rule `ruleId` applied to it: the ones after a rule that is on and stops there. */
+export function rulesLeftOut(group: readonly AutomationRule[], ruleId: string): AutomationRule[] {
+  const stops = group.some((rule) => rule.id === ruleId && rule.enabled && rule.stopProcessing);
+  return stops ? rulesAfter(group, ruleId) : [];
 }

@@ -6,7 +6,7 @@ import { agentsMeFirst } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
 import type { RuleDraftValidationIssue } from '../../utils/automation-rule-draft';
 import { noteFieldPlaceholders, noticeFieldPlaceholders } from '../../utils/automation-rule-custom-fields';
-import { ACTION_TYPES, defaultAutomationAction } from '../../utils/automation-rule-actions';
+import { ACTION_GROUPS, startingAction } from '../../utils/automation-rule-actions';
 import { referenceLabel, withReferenced } from '../../utils/automation-rule-condition-fields';
 import { statusGroups } from '../../utils/product-config';
 import { agentMark, personMark, priorityMark, statusMark } from '../../utils/select-marks';
@@ -17,12 +17,12 @@ import UiInput from '../ui/UiInput.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
 /**
- * `removable`: the rule has more than one action, so this one may be taken away (a rule keeps at least one). `triggerEvent`: the event the rule runs on,
+ * The detail of one action of a rule. `removable`: the rule has more than one action, so this one may be taken away (a rule keeps at least one). `movable`: the ways it can go in the order of the actions. `triggerEvent`: the event the rule runs on,
  * `undefined` for a time rule; it decides which placeholders a customer notice may hold. `customFields`: the product's catalog, whose fields a notice or a note may
  * name (ADR-0118 §13). `meId`: the logged-in agent, who goes first in the assignee choice (ADR-0134 §3). `issues`: what this action still needs, each said at its control.
  */
-const props = defineProps<{ modelValue: AutomationAction; lookup: Lookup; productId: string; index: number; removable?: boolean; triggerEvent?: string; customFields?: readonly CustomField[]; meId?: string; issues?: readonly RuleDraftValidationIssue[] }>();
-const emit = defineEmits<{ 'update:modelValue': [AutomationAction]; remove: [] }>();
+const props = defineProps<{ modelValue: AutomationAction; lookup: Lookup; productId: string; index: number; removable?: boolean; movable?: { readonly up: boolean; readonly down: boolean }; triggerEvent?: string; customFields?: readonly CustomField[]; meId?: string; issues?: readonly RuleDraftValidationIssue[] }>();
+const emit = defineEmits<{ 'update:modelValue': [AutomationAction]; move: [offset: -1 | 1]; remove: [] }>();
 const { t } = useI18n();
 const api = useApi();
 const agentsErrorId = useId();
@@ -40,15 +40,12 @@ const action = computed({
 const type = computed({
   get: () => action.value.type,
   set: (value: string) => {
-    const next = defaultAutomationAction(value);
-    // ADR-0091 §5: a tag action starts on the first active tag, as a status condition starts on a status.
-    const tag = props.lookup.activeTags()[0];
-    action.value = (next.type === 'ADD_TICKET_TAG' || next.type === 'REMOVE_TICKET_TAG') && tag !== undefined ? { ...next, tagId: tag.id } : next;
+    action.value = startingAction(value, props.lookup);
   },
 });
 
 const typeOptions = computed(() =>
-  ACTION_TYPES.map((value) => ({ value, label: t(`config.automations.runs.action.${value}`) })),
+  ACTION_GROUPS.flatMap(({ id, types }) => types.map((value) => ({ value, label: t(`config.automations.runs.action.${value}`), group: t(`config.automations.actionGroup.${id}`) }))),
 );
 
 const priorityOptions = ['LOW', 'NORMAL', 'HIGH', 'URGENT'].map((value) => ({ value, label: t(`tickets.priority.${value}`), mark: priorityMark(value) }));
@@ -173,12 +170,33 @@ const setNotifyText = (text: string): void => {
     class="action"
     :data-part="`automation-action-${index}`"
   >
-    <legend class="action__legend">{{ t('config.automations.editor.actionNumber', { n: index + 1 }) }}</legend>
+    <legend class="action__legend">
+      <h2 class="action__title">{{ t('config.automations.editor.actionNumber', { n: index + 1 }) }}</h2>
+    </legend>
     <div
-      v-if="removable"
-      class="action__remove"
+      v-if="removable || movable?.up || movable?.down"
+      class="action__order"
     >
       <UiButton
+        v-if="movable?.up"
+        type="button"
+        variant="quiet"
+        data-part="action-move-up"
+        @click="emit('move', -1)"
+      >
+        {{ t('config.automations.moveUp') }}
+      </UiButton>
+      <UiButton
+        v-if="movable?.down"
+        type="button"
+        variant="quiet"
+        data-part="action-move-down"
+        @click="emit('move', 1)"
+      >
+        {{ t('config.automations.moveDown') }}
+      </UiButton>
+      <UiButton
+        v-if="removable"
         type="button"
         variant="quiet"
         data-part="remove-action"
@@ -370,21 +388,24 @@ const setNotifyText = (text: string): void => {
 .action {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
+  min-inline-size: 0;
   margin: 0;
-  padding: var(--space-3);
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-sm);
+  padding: 0;
+  border: 0;
 }
 .action__legend {
-  padding: 0 var(--space-1);
-  font-size: var(--text-sm);
-  font-weight: 600;
+  padding: 0;
+  margin-block-end: var(--space-3);
 }
-.action__remove {
+.action__title {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+.action__order {
   display: flex;
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin-inline-start: calc(-1 * var(--space-4)); /* the words of a quiet button line up with the rest of the detail */
 }
 .action__agents {
   display: flex;

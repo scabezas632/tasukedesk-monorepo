@@ -9,21 +9,14 @@ import type {
 import { customFieldConditionInvalid } from './automation-rule-custom-fields';
 import { isStatusAction } from './automation-status-check';
 
-export const AUTOMATION_EVENTS = [
-  'TICKET_CREATED',
-  'CUSTOMER_REPLIED',
-  'STATUS_CHANGED',
-  'ASSIGNEE_CHANGED',
-  'PRIORITY_CHANGED',
-  'TOPIC_CHANGED',
-  'SLA_BREACHED',
-  'ESCALATION_CREATED',
-  'TICKET_CREATED_BY_MOVE',
-  'TICKET_CREATED_BY_SPLIT_TO_PRODUCT',
-  'CUSTOM_FIELDS_CHANGED', // ADR-0118 §13: «Campos modificados»
-] as const;
-
-export type AutomationEventName = (typeof AUTOMATION_EVENTS)[number];
+/** The events by what they are about, as they are offered. */
+export const AUTOMATION_EVENT_GROUPS = [
+  { id: 'ticket', events: ['TICKET_CREATED', 'STATUS_CHANGED', 'ASSIGNEE_CHANGED', 'PRIORITY_CHANGED', 'TOPIC_CHANGED', 'CUSTOM_FIELDS_CHANGED'] },
+  { id: 'customer', events: ['CUSTOMER_REPLIED'] },
+  { id: 'deadlines', events: ['SLA_BREACHED', 'ESCALATION_CREATED'] },
+  { id: 'otherProduct', events: ['TICKET_CREATED_BY_MOVE', 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT'] },
+] as const satisfies readonly { id: string; events: readonly Extract<AutomationTrigger, { type: 'EVENT' }>['event'][] }[];
+export type AutomationEventName = (typeof AUTOMATION_EVENT_GROUPS)[number]['events'][number];
 
 /** Status categories a time rule may name (ADR-0085 §1: never `CLOSED`). */
 export const TIME_RULE_STATUS_CATEGORIES = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED'] as const;

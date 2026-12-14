@@ -8,7 +8,7 @@ import type { StatusDoubt } from '../../utils/automation-status-check';
 import type { Lookup } from '../../utils/directory';
 import { NEW_RULE, withRule } from '../../utils/automation-address';
 import { emptyRuleDraft, ruleDraftValidationIssue, ruleToDraft } from '../../utils/automation-rule-draft';
-import { sayAutomationRuleInGroup } from '../../utils/automation-rule-sentence';
+import { customerSees, sayAutomationRuleInGroup } from '../../utils/automation-rule-sentence';
 import type { RuleNames, RuleWords } from '../../utils/automation-rule-sentence';
 import { copiedRuleName, groupAutomationRules, rulesLeftOut, withRulesSwapped } from '../../utils/automation-rules';
 import type { AutomationRuleGroup } from '../../utils/automation-rules';
@@ -218,6 +218,7 @@ async function confirmDelete(): Promise<void> {
       :product-id="productId"
       :lookup="lookup"
       :actions="actions"
+      :rules="rules"
       :me-id="meId"
       @update:dirty="(dirty) => emit('update:dirty', dirty)"
       @done="closeEditor"
@@ -231,6 +232,7 @@ async function confirmDelete(): Promise<void> {
       :lookup="lookup"
       :editing="{ ruleId: edited.id, version: edited.version }"
       :actions="actions"
+      :rules="rules"
       :me-id="meId"
       @update:dirty="(dirty) => emit('update:dirty', dirty)"
       @done="closeEditor"
@@ -304,7 +306,7 @@ async function confirmDelete(): Promise<void> {
                 >
                   {{ sayAutomationRuleInGroup(rule, names, words) }}
                   <strong
-                    v-if="rule.actions.some((action) => action.type === 'SEND_CUSTOMER_NOTICE')"
+                    v-if="customerSees(rule.actions)"
                     class="automations__seen"
                   >{{ t('config.automations.sentence.customerSees') }}</strong>
                 </p>
