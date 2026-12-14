@@ -160,6 +160,15 @@ describe('the address of a rule', () => {
     expect(wrapper.find('[data-part="automation-rule"]').exists()).toBe(false);
   });
 
+  it('opens the history of a rule too, titled with its name', async () => {
+    listOf(RULE, SECOND);
+    const { wrapper } = await mountPage(`${LIST}?rule=history-r2`);
+    await flushPromises();
+    expect(heading(wrapper)).toEqual(['Historial de «Bienvenida»', false]);
+    expect(wrapper.find('[data-part="automation-run-history"]').exists()).toBe(true);
+    expect(editor(wrapper).exists()).toBe(false);
+  });
+
   it('shows the other rule when it changes from one to another', async () => {
     listOf(RULE, SECOND);
     const { wrapper, router } = await mountPage(`${LIST}?rule=r1`);

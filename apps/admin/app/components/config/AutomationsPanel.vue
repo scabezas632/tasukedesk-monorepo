@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onBeforeUpdate, onUpdated, ref, useId, useTemplateRef, watch } from 'vue';
-import type { AutomationRule } from '@tasuke/sdk';
+import type { AutomationRule, AutomationRuleListItem } from '@tasuke/sdk';
 import type { AutomationRuleActions } from '../../composables/useAutomationRules';
+import { useNow } from '../../composables/useNow';
 import { useProductAliases } from '../../composables/useProductAliases';
 import { useTicketFieldCatalog } from '../../composables/useTicketFieldCatalog';
 import type { StatusDoubt } from '../../utils/automation-status-check';
 import type { Lookup } from '../../utils/directory';
-import { isNewRule, NEW_RULE, startOfRule, withRule } from '../../utils/automation-address';
+import { historyOfRule, isNewRule, NEW_RULE, ruleOfHistory, startOfRule, withRule } from '../../utils/automation-address';
 import { ruleStart } from '../../utils/automation-rule-start';
 import { ruleDraftValidationIssue, ruleToDraft } from '../../utils/automation-rule-draft';
+import { sayLastRan } from '../../utils/automation-rule-runs';
 import { customerSees, sayAutomationRuleInGroup } from '../../utils/automation-rule-sentence';
 import type { RuleNames, RuleWords } from '../../utils/automation-rule-sentence';
 import { copiedRuleName, groupAutomationRules, rulesLeftOut, withRulesSwapped } from '../../utils/automation-rules';
@@ -22,7 +24,6 @@ import AutomationStatusWarning from './AutomationStatusWarning.vue';
 import ConfigPageAction from './ConfigPageAction.vue';
 import ConfigDialog from './ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
-import UiDialog from '../ui/UiDialog.vue';
 import UiMenu from '../ui/UiMenu.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import UiState from '../ui/UiState.vue';
@@ -34,12 +35,12 @@ const props = defineProps<{
   /** For the example of a notice to the customer. */
   productName?: string;
   lookup: Lookup;
-  rules: readonly AutomationRule[];
+  rules: readonly AutomationRuleListItem[];
   actions: AutomationRuleActions;
   /** ADR-0134 §3: the logged-in agent, who goes first in the agent choices of a rule. */
   meId?: string;
 }>();
-/** What is open over the list: the id of a rule, a new one, or nothing. The page keeps it in the address. */
+/** What is open over the list: the id of a rule, its history, a new one, or nothing. The page keeps it in the address. */
 const opened = defineModel<string>('opened');
 /** `update:dirty`: whether the open rule holds changes that were not saved. */
 const emit = defineEmits<{ 'update:dirty': [dirty: boolean] }>();
@@ -69,9 +70,12 @@ function stopsBefore(group: AutomationRuleGroup, rule: AutomationRule): string |
 
 const busy = ref<string>();
 const notice = ref<string>();
-const historyOf = ref<AutomationRule>();
 const edited = computed(() => props.rules.find((rule) => rule.id === opened.value));
-const listed = computed(() => !isNewRule(opened.value) && edited.value === undefined);
+/** The rule whose history is open. */
+const past = computed(() => props.rules.find((rule) => rule.id === ruleOfHistory(opened.value)));
+const listed = computed(() => !isNewRule(opened.value) && edited.value === undefined && past.value === undefined);
+/** The clock the last time of each rule is said by: «hoy», «ayer». */
+const now = useNow(60_000);
 /** What the new rule starts from, once it is chosen. */
 const start = computed(() => ruleStart(startOfRule(opened.value) ?? '', words.value.t));
 const panel = useTemplateRef<HTMLElement>('panel');
@@ -91,7 +95,7 @@ const closeEditor = (): void => {
 /** What is open takes the place of what opened it, so the focus goes to the way back; once it closes, also by going back, to the button it came from. */
 watch(opened, async (now, closed) => {
   await nextTick();
-  if (now === undefined) focusRow(indexOf(closed));
+  if (now === undefined) focusRow(indexOf(ruleOfHistory(closed) ?? closed));
   else if (focusIsLost()) panel.value?.querySelector<HTMLElement>('[data-part="automation-cancel"]')?.focus();
 });
 /** A browser drops the focus of what moves in the document, as the row of a rule does with a new order: what had it takes it again. */
@@ -254,6 +258,14 @@ async function confirmDelete(): Promise<void> {
       @done="closeEditor"
       @cancel="closeEditor"
     />
+    <AutomationRuleRunHistory
+      v-else-if="past"
+      :key="past.id"
+      :product-id="productId"
+      :rule="past"
+      :names="names"
+      @close="closeEditor"
+    />
 
     <template v-else>
       <UiNotice
@@ -344,6 +356,10 @@ async function confirmDelete(): Promise<void> {
                   {{ t('config.automations.noActions') }}
                 </UiNotice>
               </div>
+              <span
+                class="automations__last"
+                data-part="automation-last"
+              >{{ sayLastRan(rule, now, words) }}</span>
               <UiSwitch
                 class="automations__switch"
                 data-part="automation-switch"
@@ -394,7 +410,7 @@ async function confirmDelete(): Promise<void> {
                       variant="quiet"
                       role="menuitem"
                       data-part="automation-runs"
-                      @click="choose(() => (historyOf = rule))"
+                      @click="choose(() => (opened = historyOfRule(rule.id)))"
                     >
                       {{ t('config.automations.runs.open') }}
                     </UiButton>
@@ -449,18 +465,6 @@ async function confirmDelete(): Promise<void> {
         {{ notice }}
       </UiNotice>
     </template>
-
-    <UiDialog
-      :open="historyOf !== undefined"
-      :title="t('config.automations.runs.title', { name: historyOf?.name ?? '' })"
-      @close="historyOf = undefined"
-    >
-      <AutomationRuleRunHistory
-        v-if="historyOf !== undefined"
-        :product-id="productId"
-        :rule="historyOf"
-      />
-    </UiDialog>
 
     <ConfigDialog
       :open="pendingDelete !== undefined"
@@ -517,7 +521,7 @@ async function confirmDelete(): Promise<void> {
 }
 .automations__row {
   display: grid;
-  grid-template-columns: 1.25rem minmax(0, 1fr) 7rem auto;
+  grid-template-columns: 1.25rem minmax(0, 1fr) 9.25rem 7rem auto;
   align-items: center;
   gap: var(--space-2) var(--space-3);
   min-height: 4rem;
@@ -554,6 +558,10 @@ async function confirmDelete(): Promise<void> {
 .automations__seen {
   color: var(--color-ink);
 }
+.automations__last {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
 .automations__dots {
   font-size: var(--text-lg);
   line-height: 1;
@@ -585,10 +593,11 @@ async function confirmDelete(): Promise<void> {
   .automations__position:empty {
     display: none;
   }
-  .automations__main {
+  .automations__main,
+  .automations__last {
     grid-column: 2 / -1;
   }
-  .automations__position:empty + .automations__main {
+  .automations__position:empty ~ :is(.automations__main, .automations__last) {
     grid-column: 1 / -1;
   }
   .automations__switch {

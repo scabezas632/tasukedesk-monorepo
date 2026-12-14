@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { displayTimeZone, formatDate, formatDateTime, formatNumericDateTime, formatShortDate, plannerDate, setDisplayTimeZone } from '../format';
+import { displayTimeZone, formatDate, formatDateTime, formatNumericDateTime, formatRecentDateTime, formatShortDate, plannerDate, setDisplayTimeZone } from '../format';
 
 describe('dates for the user', () => {
   it('write a date and a date with the minute, in the language and time zone given', () => {
@@ -10,6 +10,23 @@ describe('dates for the user', () => {
   it('write a dash for a date they cannot read, instead of failing the screen that shows it', () => {
     expect(formatDate('not a date', 'es')).toBe('—');
     expect(formatDateTime('', 'es')).toBe('—');
+  });
+});
+
+describe('a moment of these days', () => {
+  const now = Date.parse('2026-12-14T15:00:00.000Z');
+  it.each([
+    ['2026-12-14T13:48:00.000Z', 'hoy, 13:48'],
+    ['2026-12-13T17:20:00.000Z', 'ayer, 17:20'],
+    ['2026-12-12T11:05:00.000Z', '12 dic 2026, 11:05'],
+    ['not a date', '—'],
+  ])('%s reads «%s»', (iso, said) => {
+    expect(formatRecentDateTime(iso, now, 'es', 'UTC')).toBe(said);
+  });
+
+  it('counts the days in the zone it is given', () => {
+    expect(formatRecentDateTime('2026-12-13T23:30:00.000Z', now, 'en', 'UTC')).toBe('yesterday, 23:30');
+    expect(formatRecentDateTime('2026-12-13T23:30:00.000Z', now, 'en', 'Asia/Tokyo')).toBe('yesterday, 08:30'); // it is the 15th there already
   });
 });
 

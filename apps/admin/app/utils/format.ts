@@ -49,6 +49,15 @@ export function formatDateTime(iso: string, locale: string, timeZone?: string): 
   return `${formatDate(iso, locale, timeZone)}, ${time}`;
 }
 
+/** A moment by its day when that is today or yesterday ("hoy, 13:48"), else the date and the minute. `now` is the clock of the panel. */
+export function formatRecentDateTime(iso: string, now: number, locale: string, timeZone?: string): string {
+  const written = formatDateTime(iso, locale, timeZone);
+  if (written === UNKNOWN_DATE) return written;
+  const days = [now, now - 24 * 60 * 60 * 1000].map((moment) => formatDate(new Date(moment).toISOString(), locale, timeZone)).indexOf(formatDate(iso, locale, timeZone));
+  if (days === -1) return written;
+  return `${new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-days, 'day')}, ${written.slice(-5)}`;
+}
+
 /**
  * ADR-0139 §1.1: the due moment of an SLA badge as `DD-MM-YYYY HH:mm` (24 h), the same in every language, in the agent's time zone (else the browser's) unless one is given.
  */

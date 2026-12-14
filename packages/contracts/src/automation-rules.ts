@@ -184,8 +184,12 @@ export const automationRuleSchema = z
   .meta({ id: 'AutomationRule' });
 export type AutomationRule = z.infer<typeof automationRuleSchema>;
 
+/** A rule in the list, with when it last applied to a ticket (ADR-0148 §3): `null` when its history, which keeps 90 days, has no run. */
+export const automationRuleListItemSchema = z.object({ ...automationRuleSchema.shape, lastRanAt: instant.nullable() }).meta({ id: 'AutomationRuleListItem' });
+export type AutomationRuleListItem = z.infer<typeof automationRuleListItemSchema>;
+
 /** `GET /v1/products/:productId/automation-rules`: every rule of the product in the order they apply, and the `version` of that order (what a reorder names). No pages: there is no limit of rules (§7), and a product keeps few. */
-export const automationRuleListSchema = z.object({ items: z.array(automationRuleSchema), version: z.number().int().min(0) }).meta({ id: 'AutomationRuleList' });
+export const automationRuleListSchema = z.object({ items: z.array(automationRuleListItemSchema), version: z.number().int().min(0) }).meta({ id: 'AutomationRuleList' });
 export type AutomationRuleList = z.infer<typeof automationRuleListSchema>;
 
 /** `GET /v1/products/:productId/automation-rules/labels`: id and name of each rule, for agents who work in the product (ADR-0085 §5). */
@@ -227,22 +231,66 @@ const automationActionTypeSchema = z.enum(automationActionSchema.options.map((op
 /** `GET /v1/products/:productId/automation-rules/:ruleId/runs`: a page of the rule's history, newest first. STRICT. */
 export const listAutomationRuleRunsQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema }); // no component of its own: the query's properties become the parameters
 
+/** What one action of a rule did, or would do in a trial. */
+const automationActionRunSchema = z.object({
+  type: automationActionTypeSchema,
+  outcome: z.enum(['DONE', 'UNCHANGED', 'REFUSED']),
+  code: z.string().optional(),
+  change: z.object({ from: z.string().nullable(), to: z.string().nullable() }).optional(),
+});
+
 /**
  * One application of a rule to a ticket (ADR-0085 §7): when it ran, on which ticket, on what event (`null` for a rule by time, which runs on the hourly check),
  * and what each action did, in the rule's order: `DONE`,
  * `UNCHANGED` (the ticket already was so) or `REFUSED` with the stable `code` of what refused it (`AUTOMATION_CHANGE_LIMIT_REACHED` once the ticket made the
- * limit of automatic changes). Ids, closed sets and codes only.
+ * limit of automatic changes). An action that sets a field carries its `change` (ADR-0148): the ids or codes it went from and to, the same one when it was
+ * `UNCHANGED`, `null` for none; a run logged before has none. The `ticket` is named as the reader sees it now, `null` for one they do not read or that is gone.
  */
 export const automationRuleRunSchema = z
   .object({
     id,
     ticketId: id,
+    ticket: z.object({ number: z.string(), subject: z.string().nullable() }).nullable(),
     event: automationEventSchema.nullable(),
     ranAt: instant,
-    actions: z.array(z.object({ type: automationActionTypeSchema, outcome: z.enum(['DONE', 'UNCHANGED', 'REFUSED']), code: z.string().optional() })),
+    actions: z.array(automationActionRunSchema),
   })
   .meta({ id: 'AutomationRuleRun' });
 export type AutomationRuleRun = z.infer<typeof automationRuleRunSchema>;
 
 export const automationRuleRunListSchema = z.object({ items: z.array(automationRuleRunSchema), nextCursor: z.string().nullable() }).meta({ id: 'AutomationRuleRunList' });
 export type AutomationRuleRunList = z.infer<typeof automationRuleRunListSchema>;
+
+/**
+ * `POST /v1/products/:productId/automation-rules/trial` (ADR-0148 §4): «Probar con un ticket». The parts of a rule, saved or not, that decide what it does, and
+ * the number of a ticket of the product (`IBU-1042`, in any case). Read only: nothing is changed, sent nor logged. STRICT.
+ */
+export const tryAutomationRuleRequestSchema = z
+  .strictObject({
+    ticketNumber: z.string().trim().min(1).max(50),
+    rule: z.strictObject({ trigger: definition.trigger, conditions: definition.conditions, actions: definition.actions }),
+  })
+  .meta({ id: 'TryAutomationRuleRequest' });
+export type TryAutomationRuleRequest = z.infer<typeof tryAutomationRuleRequestSchema>;
+
+/**
+ * Whether a condition holds and the `actual` value of the ticket, by id or code: every tag for a condition on tags, `null` for none. `actual` is absent when the
+ * ticket does not have it at all (an SLA clock it does not measure, a custom field that is gone), so the condition never holds.
+ */
+const automationConditionTrialSchema = z.object({ holds: z.boolean(), actual: z.union([z.string(), z.number(), z.boolean(), z.array(z.string())]).nullable().optional() }).meta({ id: 'AutomationConditionTrial' });
+
+/**
+ * What the rule would do to the ticket as it is now, as if its event had just happened. `conditions` follow the rule's order; `time` is what a rule by time asks of
+ * the status besides them, `null` for a rule by event. `actions` are what each action would do, in order, with the codes of a run's history (and, for the customer
+ * notice, why it would not leave); empty when the rule does not apply.
+ */
+export const automationRuleTrialSchema = z
+  .object({
+    ticket: z.object({ id, number: z.string(), subject: z.string().nullable() }),
+    applies: z.boolean(),
+    time: z.object({ inStatus: z.boolean(), longEnough: z.boolean(), statusId: id, statusCategory, statusEnteredAt: instant }).nullable(),
+    conditions: z.object({ all: z.array(automationConditionTrialSchema), any: z.array(automationConditionTrialSchema) }),
+    actions: z.array(automationActionRunSchema),
+  })
+  .meta({ id: 'AutomationRuleTrial' });
+export type AutomationRuleTrial = z.infer<typeof automationRuleTrialSchema>;

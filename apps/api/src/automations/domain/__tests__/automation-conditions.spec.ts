@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inTimeRuleScope, matchesConditions, timeRuleCutoffOf, timeTriggerHolds } from '../automation-conditions.js';
+import { actualOf, inTimeRuleScope, matchesConditions, timeRuleCutoffOf, timeTriggerHolds } from '../automation-conditions.js';
 import type { AutomationTicketFacts } from '../automation-conditions.js';
 import type { AutomationCondition, AutomationCustomFieldOperator, AutomationTimeTrigger } from '../automation-rule.js';
 
@@ -246,5 +246,35 @@ describe('a custom field condition (ADR-0118 §13)', () => {
   it('never holds on a field the facts do not carry (archived since the rule was saved, or never usable): not even "is not"', () => {
     expect(matchesConditions({ all: [on(ARCHIVED, 'IS_NOT', 'obra-1')], any: [] }, withValues)).toBe(false);
     expect(matchesConditions({ all: [], any: [on(ARCHIVED, 'IS', 'obra-1'), on(PROJECT, 'IS', 'obra-1')] }, withValues)).toBe(true);
+  });
+});
+
+// ADR-0148 §4: what the trial of a rule shows beside each condition, by id or code.
+describe('actualOf', () => {
+  const FIELD = '00000000-0000-7000-8000-00000000f101';
+  it.each<[string, AutomationCondition, unknown]>([
+    ['the channel', { field: 'CHANNEL', operator: 'IS', value: 'WEB' }, 'EMAIL'],
+    ['the topic', { field: 'TOPIC', operator: 'IS', value: OTHER_TOPIC }, TOPIC],
+    ['nobody as the assignee', { field: 'ASSIGNEE', operator: 'IS', value: ADA }, null],
+    ['every tag of the ticket', { field: 'TICKET_TAG', operator: 'IS', value: CHURN }, [SALES]],
+    ['every tag of its company', { field: 'COMPANY_TAG', operator: 'IS', value: SALES }, [CHURN]],
+    ['the category of its status', { field: 'STATUS_CATEGORY', operator: 'IS', value: 'SOLVED' }, 'OPEN'],
+    ['how a clock stands', { field: 'SLA', clock: 'FIRST_RESPONSE', operator: 'IS', value: 'AT_RISK' }, 'BREACHED'],
+    ['a clock of a ticket with no SLA', { field: 'SLA', clock: 'RESOLUTION', operator: 'IS', value: 'AT_RISK' }, null],
+  ])('answers %s', (_, condition, actual) => {
+    expect(actualOf(condition, facts())).toEqual(actual);
+  });
+
+  it('answers the value of a custom field, and an unchecked checkbox as false', () => {
+    const custom = (type: 'SELECT' | 'CHECKBOX', value: string | null) => facts({ customFields: [{ fieldId: FIELD, type, value }] });
+    const condition: AutomationCondition = { field: 'CUSTOM_FIELD', fieldId: FIELD, operator: 'IS', value: 'obra-1' };
+    expect(actualOf(condition, custom('SELECT', 'obra-2'))).toBe('obra-2');
+    expect(actualOf(condition, custom('SELECT', null))).toBeNull();
+    expect(actualOf({ ...condition, value: true }, custom('CHECKBOX', null))).toBe(false);
+  });
+
+  it('answers nothing for what the ticket does not have at all: a clock it does not measure, a custom field that is gone', () => {
+    expect(actualOf({ field: 'SLA', clock: 'FIRST_RESPONSE', operator: 'IS_NOT', value: 'BREACHED' }, facts({ sla: { RESOLUTION: null } }))).toBeUndefined();
+    expect(actualOf({ field: 'CUSTOM_FIELD', fieldId: FIELD, operator: 'IS_NOT', value: 'x' }, facts())).toBeUndefined();
   });
 });

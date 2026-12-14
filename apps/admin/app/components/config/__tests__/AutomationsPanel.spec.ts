@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
-import type { AutomationRule } from '@tasuke/sdk';
+import type { AutomationRuleListItem } from '@tasuke/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import es from '../../../../i18n/locales/es.json';
@@ -13,7 +13,7 @@ import { toasts } from '../../../utils/toasts';
 
 const lookup = createLookup(EMPTY_DIRECTORY);
 
-const rule: AutomationRule = {
+const rule: AutomationRuleListItem = {
   id: '00000000-0000-7000-8000-0000000000aa',
   productId: '00000000-0000-7000-8000-0000000000ab',
   name: 'Urgentes',
@@ -26,6 +26,7 @@ const rule: AutomationRule = {
   version: 1,
   createdAt: '2026-10-24T12:00:00.000Z',
   updatedAt: '2026-10-24T12:00:00.000Z',
+  lastRanAt: null,
 };
 
 beforeEach(() => {
@@ -38,7 +39,7 @@ afterEach(() => {
 
 function make(
   remove: AutomationRuleActions['remove'] = vi.fn(() => Promise.resolve({ ok: true })),
-  options: { rules?: AutomationRule[]; meId?: string } & Partial<Pick<AutomationRuleActions, 'reorder' | 'checkStatus' | 'enable' | 'disable' | 'create'>> = {},
+  options: { rules?: AutomationRuleListItem[]; meId?: string } & Partial<Pick<AutomationRuleActions, 'reorder' | 'checkStatus' | 'enable' | 'disable' | 'create'>> = {},
 ) {
   const actions: AutomationRuleActions = {
     enable: options.enable ?? vi.fn(),
@@ -48,13 +49,14 @@ function make(
     remove,
     reorder: options.reorder ?? vi.fn(),
     checkStatus: options.checkStatus ?? vi.fn(() => Promise.resolve(undefined)),
+    tryRule: vi.fn(),
   };
   const rules = options.rules ?? [rule];
   const wrapper = mount(AutomationsPanel, { props: { productId: rule.productId, lookup, rules, actions, meId: options.meId }, attachTo: document.body, global: { stubs: { NuxtLink: RouterLinkStub } } });
   return { wrapper, remove, actions };
 }
 
-const second: AutomationRule = { ...rule, id: '00000000-0000-7000-8000-0000000000ac', name: 'Bienvenida', position: 1 };
+const second: AutomationRuleListItem = { ...rule, id: '00000000-0000-7000-8000-0000000000ac', name: 'Bienvenida', position: 1 };
 
 type Mounted = ReturnType<typeof make>['wrapper'];
 
@@ -134,7 +136,7 @@ describe('a row of the list', () => {
   });
 
   it('marks what the customer sees, and only that', () => {
-    const notice: AutomationRule = { ...second, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Texto del aviso' }] };
+    const notice: AutomationRuleListItem = { ...second, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Texto del aviso' }] };
     const { wrapper } = make(undefined, { rules: [rule, notice] });
     const [internal, seen] = wrapper.findAll('[data-part="automation-sentence"]').map((sentence) => sentence.text());
     expect(seen).toBe(`A todos los tickets: envía un aviso al cliente. ${es.config.automations.sentence.customerSees}`);
@@ -234,11 +236,26 @@ describe('a row of the list', () => {
   });
 });
 
-describe('the run history dialog', () => {
-  it('opens from the list and names the rule', async () => {
-    const { wrapper } = make();
-    await pressInMenu(wrapper, 'automation-runs');
-    expect(document.body.textContent).toContain(`Historial de ejecuciones — ${rule.name}`);
+describe('the history of a rule', () => {
+  it('takes the place of the list, on an address of its own, and gives the focus back to the menu it came from', async () => {
+    const { wrapper } = make(undefined, { rules: [rule, second] });
+    await pressInMenu(wrapper, 'automation-runs', second.name);
+    expect(wrapper.emitted('update:opened')).toEqual([[`history-${second.id}`]]);
+    expect(wrapper.find('[data-part="automation-rule"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="automation-run-history"]').exists()).toBe(true);
+    expect(document.activeElement).toBe(wrapper.get('[data-part="automation-cancel"]').element);
+    await wrapper.get('[data-part="automation-cancel"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="automation-run-history"]').exists()).toBe(false);
+    expect(document.activeElement).toBe(menuOf(wrapper, second.name).element);
+    wrapper.unmount();
+  });
+
+  it('is summed up in the list by the last time the rule applied', () => {
+    const { wrapper } = make(undefined, { rules: [{ ...rule, lastRanAt: new Date().toISOString() }, { ...second, createdAt: new Date().toISOString() }] });
+    const [applied, never] = wrapper.findAll('[data-part="automation-last"]').map((last) => last.text());
+    expect(applied).toMatch(/^Última vez: hoy, \d\d:\d\d$/);
+    expect(never).toBe('Nunca se aplicó');
     wrapper.unmount();
   });
 });
@@ -276,8 +293,8 @@ describe('deleting an automation rule', () => {
 });
 
 describe('the groups of the list', () => {
-  const slaRule: AutomationRule = { ...rule, id: '00000000-0000-7000-8000-0000000000b1', name: 'SLA', trigger: { type: 'EVENT', event: 'SLA_BREACHED' } };
-  const timeRule: AutomationRule = { ...rule, id: '00000000-0000-7000-8000-0000000000b2', name: 'Cerrar', trigger: { type: 'TIME', after: { amount: 96, unit: 'HOURS' }, status: { category: 'SOLVED', statusId: null } } };
+  const slaRule: AutomationRuleListItem = { ...rule, id: '00000000-0000-7000-8000-0000000000b1', name: 'SLA', trigger: { type: 'EVENT', event: 'SLA_BREACHED' } };
+  const timeRule: AutomationRuleListItem = { ...rule, id: '00000000-0000-7000-8000-0000000000b2', name: 'Cerrar', trigger: { type: 'TIME', after: { amount: 96, unit: 'HOURS' }, status: { category: 'SOLVED', statusId: null } } };
 
   it('are titled by the trigger, with the number of a rule only where there is an order to follow', () => {
     const { wrapper } = make(undefined, { rules: [rule, timeRule, slaRule, second] });
@@ -305,9 +322,9 @@ describe('the groups of the list', () => {
   });
 
   it('names the rules a rule that stops leaves out, each way its kind works', async () => {
-    const stop: AutomationRule = { ...rule, stopProcessing: true };
-    const third: AutomationRule = { ...second, id: '00000000-0000-7000-8000-0000000000b3', name: 'Tercera' };
-    const fourth: AutomationRule = { ...second, id: '00000000-0000-7000-8000-0000000000b4', name: 'Cuarta' };
+    const stop: AutomationRuleListItem = { ...rule, stopProcessing: true };
+    const third: AutomationRuleListItem = { ...second, id: '00000000-0000-7000-8000-0000000000b3', name: 'Tercera' };
+    const fourth: AutomationRuleListItem = { ...second, id: '00000000-0000-7000-8000-0000000000b4', name: 'Cuarta' };
     const { wrapper } = make(undefined, { rules: [stop, second, third, fourth, slaRule] });
     const stops = () => wrapper.findAll('[data-part="automation-stops"]').map((line) => line.text());
     expect(stops()).toEqual(['Se detiene aquí. Los tickets que cumplen esta regla no pasan por «Bienvenida», «Tercera» ni «Cuarta».']);
@@ -320,7 +337,7 @@ describe('the groups of the list', () => {
 });
 
 describe('reordering automation rules', () => {
-  const other: AutomationRule = { ...rule, id: '00000000-0000-7000-8000-0000000000c1', name: 'SLA', trigger: { type: 'EVENT', event: 'SLA_BREACHED' } };
+  const other: AutomationRuleListItem = { ...rule, id: '00000000-0000-7000-8000-0000000000c1', name: 'SLA', trigger: { type: 'EVENT', event: 'SLA_BREACHED' } };
   const ok = () => vi.fn(() => Promise.resolve({ ok: true as const }));
 
   it('moves a rule past the next one of its group, sending the whole order with the two swapped', async () => {
@@ -404,7 +421,7 @@ describe('duplicating an automation rule', () => {
   });
 
   it('creates a copy with everything of the rule but turned off, and leaves the focus on it', async () => {
-    const full: AutomationRule = { ...rule, stopProcessing: true, conditions: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'HIGH' }], any: [] } };
+    const full: AutomationRuleListItem = { ...rule, stopProcessing: true, conditions: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'HIGH' }], any: [] } };
     const mounted: { wrapper?: Mounted } = {};
     const create = vi.fn(async () => {
       await mounted.wrapper?.setProps({ rules: [full, second, { ...full, id: COPY, name: copyName, enabled: false, position: 2 }] });
@@ -447,9 +464,9 @@ describe('duplicating an automation rule', () => {
 
 // ADR-0144 §4: turning a rule on warns as saving it does; turning it off asks nothing.
 describe('the warning about the status action when turning a rule on', () => {
-  const off: AutomationRule = { ...rule, enabled: false, actions: [{ type: 'SET_STATUS_CATEGORY', category: 'OPEN' }] };
+  const off: AutomationRuleListItem = { ...rule, enabled: false, actions: [{ type: 'SET_STATUS_CATEGORY', category: 'OPEN' }] };
   type Doubt = Awaited<ReturnType<AutomationRuleActions['checkStatus']>>;
-  function makeWith(listed: AutomationRule, doubt?: Doubt) {
+  function makeWith(listed: AutomationRuleListItem, doubt?: Doubt) {
     const enable = vi.fn(() => Promise.resolve({ ok: true as const }));
     const disable = vi.fn(() => Promise.resolve({ ok: true as const }));
     const checkStatus = vi.fn<AutomationRuleActions['checkStatus']>(() => Promise.resolve(doubt));

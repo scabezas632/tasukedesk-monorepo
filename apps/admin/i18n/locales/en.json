@@ -381,6 +381,7 @@
     "AUTOMATION_RULE_TAG_UNAVAILABLE": "The rule names a tag that is no longer active. Choose an active tag.",
     "AUTOMATION_RULE_STATUS_UNAVAILABLE": "The rule names a status that is no longer active. Choose an active status.",
     "AUTOMATION_RULE_CUSTOM_FIELD_UNAVAILABLE": "The rule names a custom field that a condition cannot use. Choose a field of the product that the page does not report.",
+    "AUTOMATION_TRIAL_TICKET_NOT_FOUND": "We could not find a ticket with that number in this product.",
     "AUTOMATION_RULE_ALIAS_UNAVAILABLE": "The rule names an alias that no longer belongs to this product. Choose an alias of the product.",
     "WIDGET_LOGO_TOO_LARGE": "The logo is too heavy: up to 256 KB.",
     "UNSUPPORTED_WIDGET_LOGO_TYPE": "That format cannot be used for the logo: use PNG, WebP or JPEG.",
@@ -3007,19 +3008,53 @@
       },
       "runs": {
         "open": "Run history",
-        "title": "Run history — {name}",
-        "purpose": "When this rule ran on tickets and what each action did, newest first.",
-        "none": "This rule has not run yet.",
+        "title": "History of “{name}”",
+        "purpose": "Each ticket the rule applied to and what it changed, newest first. Kept for 90 days.",
+        "none": "The rule has not applied to any ticket in the last 90 days.",
         "loadError": "We could not load the run history.",
         "more": "Show older runs",
         "moreError": "We could not load older runs. What you see is still valid.",
         "timeCheck": "On the hourly time check",
-        "ticketLink": "View ticket",
         "unknownEvent": "Unknown trigger",
         "unknownAction": "Unknown action",
+        "columns": {
+          "when": "When",
+          "ticket": "Ticket",
+          "what": "What it did",
+          "outcome": "Result"
+        },
+        "ticketGone": "Ticket not available",
+        "field": {
+          "priority": "Priority",
+          "assignee": "Assignee",
+          "topic": "Topic",
+          "status": "Status"
+        },
+        "became": "became",
+        "already": {
+          "past": {
+            "priority": "The priority already was {value}",
+            "assignee": "The assignee already was {value}",
+            "topic": "The topic already was {value}",
+            "status": "The status already was {value}",
+            "unassigned": "It already was unassigned"
+          },
+          "now": {
+            "priority": "The priority already is {value}",
+            "assignee": "The assignee already is {value}",
+            "topic": "The topic already is {value}",
+            "status": "The status already is {value}",
+            "unassigned": "It already is unassigned"
+          }
+        },
+        "last": {
+          "at": "Last time: {when}",
+          "never": "Never applied",
+          "none": "Not applied in {days} days"
+        },
         "outcome": {
           "DONE": "Done",
-          "UNCHANGED": "No change needed",
+          "UNCHANGED": "No changes",
           "REFUSED": "Refused"
         },
         "action": {
@@ -3034,6 +3069,57 @@
           "ADD_TICKET_TAG": "Add ticket tag",
           "REMOVE_TICKET_TAG": "Remove ticket tag"
         }
+      },
+      "trial": {
+        "open": "Try it on a ticket",
+        "hint": "Enter the number of a ticket of this product to see which condition fails and what the rule would do.",
+        "number": "Ticket number",
+        "numberHint": "For example, IBU-1042.",
+        "numberMissing": "Enter the number of a ticket.",
+        "run": "Try",
+        "incomplete": "The rule lacks something before it can be tried: its steps are marked.",
+        "changed": "You changed the rule. Try it again.",
+        "applies": "The rule would apply:",
+        "appliesNot": "The rule would not apply to this ticket.",
+        "conditions": "Conditions",
+        "holds": "Met",
+        "fails": "Not met",
+        "alternative": "Alternative: {condition}",
+        "actual": "On the ticket: {value}",
+        "since": "{status} since {when}",
+        "none": {
+          "SLA": "No SLA",
+          "ALIAS": "No alias",
+          "TAGS": "No tags",
+          "CUSTOM_FIELD": "Not filled in"
+        },
+        "absent": "It does not have this",
+        "outcome": {
+          "DONE": "Would do",
+          "UNCHANGED": "No changes",
+          "REFUSED": "Could not"
+        },
+        "only": "This is only a trial: it does not change the ticket or notify anyone.",
+        "scope": "It looks at the ticket as it is now and at this rule alone, without the others.",
+        "supposes": "It is tried as if this had just happened: “{event}”."
+      },
+      "refusal": {
+        "AUTOMATION_CHANGE_LIMIT_REACHED": "The rules already changed this ticket 100 times, which is the maximum.",
+        "AUTOMATION_RULE_QUICK_REPLY_UNAVAILABLE": "The quick reply is no longer available.",
+        "INVALID_TRANSITION": "The workflow does not allow that change from the status of the ticket.",
+        "TRANSITION_NOT_ALLOWED": "The workflow keeps that change for a role, a team or the assignee, and a rule is none of them.",
+        "TRANSITION_VALIDATION_FAILED": "A condition of the workflow is not met: for example, there are open escalations.",
+        "NO_TRANSITION_TO_CATEGORY": "The workflow leads from the status of the ticket to none of that category.",
+        "TICKET_NOT_FOUND": "The ticket is no longer in this product.",
+        "CONCURRENT_MODIFICATION": "Someone else changed the ticket at the same time.",
+        "NOT_EMAIL": "The ticket did not come by email, and the notice only goes by email.",
+        "SENDER_NOT_AUTHENTICATED": "We could not verify who sent the email that opened the ticket.",
+        "SYSTEM_ADDRESS": "The address of the customer belongs to a system, not a person.",
+        "OWN_MAILBOX": "The address of the customer is one of your own support mailboxes.",
+        "MAILBOX_READ_ONLY": "The mailbox of the ticket is read-only.",
+        "TICKET_RESOLVED": "The ticket is already solved or closed.",
+        "NOTIFIED_RECENTLY": "The customer already got an escalation notice in the last 24 hours.",
+        "OTHER": "It could not be applied to this ticket."
       },
       "conditions": {
         "all": "All of these must hold",

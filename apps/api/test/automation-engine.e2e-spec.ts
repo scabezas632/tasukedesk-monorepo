@@ -1,4 +1,4 @@
-import { automationRuleCreatedSchema, automationRuleRunListSchema, cannedResponseCreatedSchema, statusCatalogSchema } from '@tasuke/contracts';
+import { automationRuleCreatedSchema, automationRuleListSchema, automationRuleRunListSchema, cannedResponseCreatedSchema, statusCatalogSchema } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { configurationWorld } from './support/configuration-world.js';
@@ -39,7 +39,9 @@ describe('automation rules by event through the app', () => {
     expect(await ticket(ticketId)).toMatchObject({ priority: 'URGENT' });
     expect((await history(ticketId)).find((line) => line['type'] === 'PRIORITY_CHANGED')).toMatchObject({ from: 'NORMAL', to: 'URGENT', actor: { type: 'AUTOMATION', id: ruleId } });
     const page = automationRuleRunListSchema.parse((await w.as(w.http.get(`${rules}${w.productA}/automation-rules/${ruleId}/runs`), admin).expect(200)).body);
-    expect(page).toEqual({ items: [{ id: expect.any(String), ticketId, event: 'TICKET_CREATED', ranAt: expect.any(String), actions: [{ type: 'SET_PRIORITY', outcome: 'DONE' }] }], nextCursor: null });
+    expect(page).toEqual({ items: [{ id: expect.any(String), ticketId, ticket: { number: expect.stringMatching(/^[A-Z]{2,5}-[0-9]+$/), subject: null }, event: 'TICKET_CREATED', ranAt: expect.any(String), actions: [{ type: 'SET_PRIORITY', outcome: 'DONE', change: { from: 'NORMAL', to: 'URGENT' } }] }], nextCursor: null });
+    const list = automationRuleListSchema.parse((await w.as(w.http.get(`${rules}${w.productA}/automation-rules`), admin).expect(200)).body);
+    expect(list.items.find((rule) => rule.id === ruleId)?.lastRanAt).toBe(page.items[0]?.ranAt); // ADR-0148 §3
     expect(w.problem(await w.as(w.http.get(`${rules}${w.productA}/automation-rules/${ruleId}/runs`), w.agent(w.ada)).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
     expect(w.problem(await w.as(w.http.get(`${rules}${w.productA}/automation-rules/${ruleId}/runs?cursor=!!`), admin).expect(422))).toMatchObject({ code: 'INVALID_LIST_QUERY', field: 'cursor' });
     expect(JSON.stringify(await w.connection.collection('automation_rule_runs').find().toArray())).not.toMatch(/Canary|Urgentes/);
@@ -52,7 +54,7 @@ describe('automation rules by event through the app', () => {
     const ticketId = await openTicket();
     await settle();
     expect((await w.stored(ticketId))?.['statusId']).toEqual(toBinary(progress));
-    expect((await runsOf(ruleId))[0]?.['actions']).toEqual([{ type: 'SET_STATUS', outcome: 'DONE' }]);
+    expect((await runsOf(ruleId))[0]?.['actions']).toEqual([{ type: 'SET_STATUS', outcome: 'DONE', change: { from: statuses.find((status) => status.name === 'Nuevo')?.id, to: progress } }]);
   });
 
   it('never runs a rule on what another rule did, nor on its consequences, but does on the same change made by a person (no chaining, §4)', async () => {
@@ -82,7 +84,7 @@ describe('automation rules by event through the app', () => {
     const [run] = await runsOf(ruleId);
     expect(run?.['actions']).toEqual([
       { type: 'SET_STATUS_CATEGORY', outcome: 'REFUSED', code: 'NO_TRANSITION_TO_CATEGORY' },
-      { type: 'SET_ASSIGNEE', outcome: 'DONE' },
+      { type: 'SET_ASSIGNEE', outcome: 'DONE', change: { from: null, to: w.ada } },
       { type: 'SET_PRIORITY', outcome: 'REFUSED', code: 'AUTOMATION_CHANGE_LIMIT_REACHED' },
     ]);
     expect(await ticket(ticketId)).toMatchObject({ assigneeId: w.ada, priority: 'NORMAL' });

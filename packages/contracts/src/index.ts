@@ -711,10 +711,12 @@ export {
   automationRuleCreatedSchema,
   automationRuleLabelListSchema,
   automationRuleLabelSchema,
+  automationRuleListItemSchema,
   automationRuleListSchema,
   automationRuleRunListSchema,
   automationRuleRunSchema,
   automationRuleSchema,
+  automationRuleTrialSchema,
   automationStatusCheckSchema,
   automationTriggerSchema,
   automationVersionSchema,
@@ -722,6 +724,7 @@ export {
   createAutomationRuleRequestSchema,
   listAutomationRuleRunsQuerySchema,
   reorderAutomationRulesRequestSchema,
+  tryAutomationRuleRequestSchema,
   updateAutomationRuleRequestSchema,
 } from './automation-rules.js';
 export type {
@@ -732,14 +735,17 @@ export type {
   AutomationRuleLabel,
   AutomationRuleLabelList,
   AutomationRuleList,
+  AutomationRuleListItem,
   AutomationRuleRun,
   AutomationRuleRunList,
+  AutomationRuleTrial,
   AutomationStatusCheck,
   AutomationTrigger,
   AutomationVersion,
   CheckAutomationStatusRequest,
   CreateAutomationRuleRequest,
   ReorderAutomationRulesRequest,
+  TryAutomationRuleRequest,
   UpdateAutomationRuleRequest,
 } from './automation-rules.js';
 export {

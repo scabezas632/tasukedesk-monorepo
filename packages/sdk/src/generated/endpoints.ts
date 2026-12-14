@@ -48,6 +48,7 @@ import type {
   AutomationRuleLabelList,
   AutomationRuleList,
   AutomationRuleRunList,
+  AutomationRuleTrial,
   AutomationRulesRunsParams,
   AutomationStatusCheck,
   AutomationVersion,
@@ -375,6 +376,7 @@ import type {
   TriageTicketRequest,
   TriageTicketView,
   TriagedTicket,
+  TryAutomationRuleRequest,
   UnreadNotificationCount,
   UpdateAgentPreferencesRequest,
   UpdateAutomationRuleRequest,
@@ -6570,6 +6572,42 @@ return tasukeFetch<AutomationStatusCheck>(getAutomationRulesCheckStatusUrl(produ
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(checkAutomationStatusRequest)
+  }
+);}
+
+
+
+export const getAutomationRulesTrialUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/automation-rules/trial`
+}
+
+export const automationRulesTrial = async (productId: string,
+    tryAutomationRuleRequest: TryAutomationRuleRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<AutomationRuleTrial> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<AutomationRuleTrial>(getAutomationRulesTrialUrl(productId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(tryAutomationRuleRequest)
   }
 );}
 

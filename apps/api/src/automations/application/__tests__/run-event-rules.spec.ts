@@ -27,6 +27,9 @@ const TICKET = '00000000-0000-7000-8000-0000000000a1';
 const EVENT = '00000000-0000-7000-8000-0000000000a9';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const STATUS = '00000000-0000-7000-8000-0000000000c2';
+const SOLVED = '00000000-0000-7000-8000-0000000000c3';
+const WAITING = '00000000-0000-7000-8000-0000000000c4';
+const TOPIC = '00000000-0000-7000-8000-0000000000c7';
 const ADA = '00000000-0000-7000-8000-0000000000e1';
 const ADMIN = '00000000-0000-7000-8000-0000000000e9';
 
@@ -79,6 +82,9 @@ class FakeTickets implements AutomationTicketGateway {
       this.facts = { ...facts, priority: change.priority };
     }
     if (change.type === 'SET_ASSIGNEE') this.facts = { ...facts, assigneeId: change.agentId };
+    if (change.type === 'SET_TOPIC') this.facts = { ...facts, topicId: change.topicId };
+    if (change.type === 'SET_STATUS') this.facts = { ...facts, statusId: change.statusId };
+    if (change.type === 'SET_STATUS_CATEGORY') this.facts = { ...facts, statusId: SOLVED, statusCategory: change.category };
     if (change.type === 'ADD_TICKET_TAG') this.facts = { ...facts, tagIds: [...facts.tagIds, change.tagId] };
     return Promise.resolve({ outcome: 'DONE' });
   }
@@ -173,7 +179,7 @@ describe('RunEventRules', () => {
       },
     ]);
     expect(runs.all()).toEqual([
-      expect.objectContaining({ ruleId, productId: PRODUCT, ticketId: TICKET, event: 'TICKET_CREATED', triggerEventId: EVENT, ranAt: clock.now(), actions: [{ type: 'SET_PRIORITY', outcome: 'DONE' }] }),
+      expect.objectContaining({ ruleId, productId: PRODUCT, ticketId: TICKET, event: 'TICKET_CREATED', triggerEventId: EVENT, ranAt: clock.now(), actions: [{ type: 'SET_PRIORITY', outcome: 'DONE', change: { from: 'NORMAL', to: 'URGENT' } }] }),
     ]);
   });
 
@@ -213,9 +219,63 @@ describe('RunEventRules', () => {
     tickets.refusals.set('SET_STATUS_CATEGORY', 'NO_TRANSITION_TO_CATEGORY');
     await runOn();
     expect(runs.all().map((entry) => [entry.ruleId, entry.actions])).toEqual([
-      [first, [{ type: 'SET_STATUS_CATEGORY', outcome: 'REFUSED', code: 'NO_TRANSITION_TO_CATEGORY' }, { type: 'SET_ASSIGNEE', outcome: 'DONE' }]],
-      [second, [{ type: 'SET_PRIORITY', outcome: 'DONE' }]],
+      [first, [{ type: 'SET_STATUS_CATEGORY', outcome: 'REFUSED', code: 'NO_TRANSITION_TO_CATEGORY' }, { type: 'SET_ASSIGNEE', outcome: 'DONE', change: { from: null, to: ADA } }]],
+      [second, [{ type: 'SET_PRIORITY', outcome: 'DONE', change: { from: 'NORMAL', to: 'HIGH' } }]],
     ]);
+  });
+
+  describe('what each action changed (ADR-0148 §1)', () => {
+    const actionsOf = () => runs.all().flatMap((entry) => entry.actions);
+
+    it('logs the value each field had and the one it has, by id or code, the status a category led to included', async () => {
+      await given(
+        {
+          actions: [
+            { type: 'SET_PRIORITY', priority: 'HIGH' },
+            { type: 'SET_ASSIGNEE', agentId: ADA },
+            { type: 'SET_TOPIC', topicId: TOPIC },
+            { type: 'SET_STATUS_CATEGORY', category: 'SOLVED' },
+          ],
+        },
+        { actions: [{ type: 'SET_STATUS', statusId: WAITING }] },
+      );
+      await runOn();
+      expect(actionsOf()).toEqual([
+        { type: 'SET_PRIORITY', outcome: 'DONE', change: { from: 'NORMAL', to: 'HIGH' } },
+        { type: 'SET_ASSIGNEE', outcome: 'DONE', change: { from: null, to: ADA } },
+        { type: 'SET_TOPIC', outcome: 'DONE', change: { from: null, to: TOPIC } },
+        { type: 'SET_STATUS_CATEGORY', outcome: 'DONE', change: { from: STATUS, to: SOLVED } },
+        { type: 'SET_STATUS', outcome: 'DONE', change: { from: SOLVED, to: WAITING } },
+      ]);
+    });
+
+    it('reads the value before each rule, so two changes of one field follow each other', async () => {
+      await given({ actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }] }, { actions: [{ type: 'SET_PRIORITY', priority: 'URGENT' }] });
+      await runOn();
+      expect(actionsOf().map((action) => action.change)).toEqual([{ from: 'NORMAL', to: 'HIGH' }, { from: 'HIGH', to: 'URGENT' }]);
+    });
+
+    it('logs the value the ticket already had for a change that was not needed, and none for a refused one', async () => {
+      await given({ actions: [{ type: 'SET_PRIORITY', priority: 'NORMAL' }, { type: 'SET_TOPIC', topicId: TOPIC }] });
+      tickets.refusals.set('SET_TOPIC', 'TOPIC_NOT_AVAILABLE');
+      await runOn();
+      expect(actionsOf()).toEqual([
+        { type: 'SET_PRIORITY', outcome: 'UNCHANGED', change: { from: 'NORMAL', to: 'NORMAL' } },
+        { type: 'SET_TOPIC', outcome: 'REFUSED', code: 'TOPIC_NOT_AVAILABLE' },
+      ]);
+    });
+
+    it('logs no value for a note, a tag or a notice: they change no field', async () => {
+      await given({
+        actions: [
+          { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'Revisar' } },
+          { type: 'ADD_TICKET_TAG', tagId: '00000000-0000-7000-8000-0000000000d8' },
+          { type: 'SEND_CUSTOMER_NOTICE', template: 'Hola' },
+        ],
+      });
+      await runOn();
+      expect(actionsOf().every((action) => action.outcome === 'DONE' && !('change' in action))).toBe(true);
+    });
   });
 
   // ADR-0091 §5: «la empresa tiene "riesgo de churn" → etiqueta "seguimiento comercial"»: one tag per action, through ticketing, with the rule's actor and chain.
@@ -239,7 +299,7 @@ describe('RunEventRules', () => {
     const [ruleId] = await given({ actions: [{ type: 'ADD_TICKET_TAG', tagId: '00000000-0000-7000-8000-0000000000d8' }, { type: 'SET_PRIORITY', priority: 'HIGH' }] });
     tickets.refusals.set('ADD_TICKET_TAG', 'TAG_NOT_AVAILABLE');
     await runOn();
-    expect(runs.all().map((entry) => [entry.ruleId, entry.actions])).toEqual([[ruleId, [{ type: 'ADD_TICKET_TAG', outcome: 'REFUSED', code: 'TAG_NOT_AVAILABLE' }, { type: 'SET_PRIORITY', outcome: 'DONE' }]]]);
+    expect(runs.all().map((entry) => [entry.ruleId, entry.actions])).toEqual([[ruleId, [{ type: 'ADD_TICKET_TAG', outcome: 'REFUSED', code: 'TAG_NOT_AVAILABLE' }, { type: 'SET_PRIORITY', outcome: 'DONE', change: { from: 'NORMAL', to: 'HIGH' } }]]]);
   });
 
   it('runs nothing for a ticket ticketing does not answer (in triage, discarded, gone)', async () => {
@@ -270,7 +330,7 @@ describe('RunEventRules', () => {
       expect(tickets.changes.map((change) => change.change.type)).toEqual(['SET_PRIORITY']);
       expect(runs.all()[0]?.actions).toEqual([
         { type: 'ADD_INTERNAL_NOTE', outcome: 'REFUSED', code: 'AUTOMATION_RULE_QUICK_REPLY_UNAVAILABLE' },
-        { type: 'SET_PRIORITY', outcome: 'DONE' },
+        { type: 'SET_PRIORITY', outcome: 'DONE', change: { from: 'NORMAL', to: 'HIGH' } },
       ]);
     });
   });
@@ -324,7 +384,7 @@ describe('RunEventRules', () => {
       await runOn();
       expect(tickets.changes.map((change) => change.change.type)).toEqual(['SET_ASSIGNEE']);
       expect(runs.all()[0]?.actions).toEqual([
-        { type: 'SET_ASSIGNEE', outcome: 'DONE' },
+        { type: 'SET_ASSIGNEE', outcome: 'DONE', change: { from: null, to: ADA } },
         { type: 'SET_PRIORITY', outcome: 'REFUSED', code: 'AUTOMATION_CHANGE_LIMIT_REACHED' },
         { type: 'NOTIFY_AGENTS', outcome: 'DONE' }, // notices keep going past the limit
       ]);
@@ -339,7 +399,7 @@ describe('RunEventRules', () => {
       await runOn();
       expect(tickets.changes.map((change) => change.change)).toEqual([{ type: 'SET_STATUS', statusId: STATUS }]);
       expect(await tally.changesOf(TICKET)).toBe(AUTOMATION_TICKET_CHANGE_LIMIT);
-      expect(runs.all()[0]?.actions).toEqual([{ type: 'SET_STATUS', outcome: 'DONE' }, { type: 'SET_PRIORITY', outcome: 'REFUSED', code: 'AUTOMATION_CHANGE_LIMIT_REACHED' }]);
+      expect(runs.all()[0]?.actions).toEqual([{ type: 'SET_STATUS', outcome: 'DONE', change: { from: STATUS, to: STATUS } }, { type: 'SET_PRIORITY', outcome: 'REFUSED', code: 'AUTOMATION_CHANGE_LIMIT_REACHED' }]);
     });
 
     it('flags the ticket once when the event that reached the limit is handled again (a retried or redelivered event)', async () => {

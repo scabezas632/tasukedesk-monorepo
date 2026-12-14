@@ -1,39 +1,72 @@
-import type { AutomationRuleRun, AutomationRuleRunActionsItem } from '@tasuke/sdk';
+import type { AutomationRuleListItem, AutomationRuleRun, AutomationRuleRunActionsItem } from '@tasuke/sdk';
+import { referenceName } from './automation-rule-sentence';
+import type { RuleWords } from './automation-rule-sentence';
+import type { Lookup } from './directory';
+import { formatRecentDateTime } from './format';
+import { problemMessageKey } from './problem';
 
-type Translate = (key: string, params?: Record<string, string | number>) => string;
-type HasKey = (key: string) => boolean;
-
-const UNKNOWN_EVENT = 'config.automations.runs.unknownEvent';
-const UNKNOWN_ACTION = 'config.automations.runs.unknownAction';
-
-/** i18n key for what triggered the run (`null` = hourly time check). */
-export function runEventLabelKey(event: AutomationRuleRun['event']): string {
-  if (event === null) return 'config.automations.runs.timeCheck';
-  return `config.automations.trigger.event.${event}`;
+/** The words of the panel and whether it has some for a code the API may add one day. */
+export interface RunWords extends RuleWords {
+  readonly te: (key: string) => boolean;
 }
 
-/** i18n key for an action type in the run log. */
-export function runActionLabelKey(type: AutomationRuleRunActionsItem['type']): string {
-  return `config.automations.runs.action.${type}`;
+const RUNS = 'config.automations.runs';
+
+/** What triggered a run; `null` is the hourly check of a rule by time. */
+export function runEventLabel(event: AutomationRuleRun['event'], { t, te }: RunWords): string {
+  if (event === null) return t(`${RUNS}.timeCheck`);
+  const key = `config.automations.trigger.event.${event}`;
+  return te(key) ? t(key) : t(`${RUNS}.unknownEvent`);
 }
 
-/** i18n key for how an action ended. */
-export function runOutcomeLabelKey(outcome: AutomationRuleRunActionsItem['outcome']): string {
-  return `config.automations.runs.outcome.${outcome}`;
+/** Why an action of a rule could not be done: the words of the rules for that code, else those of the panel. */
+export function sayRefusal(code: string, { t, te }: RunWords): string {
+  const own = `config.automations.refusal.${code}`;
+  if (te(own)) return t(own);
+  const key = problemMessageKey(code, te);
+  return t(key === 'errors.UNKNOWN' ? 'config.automations.refusal.OTHER' : key);
 }
 
-export function runEventLabel(event: AutomationRuleRun['event'], t: Translate, te: HasKey): string {
-  const key = runEventLabelKey(event);
-  return te(key) ? t(key) : t(UNKNOWN_EVENT);
+/** The field an action sets; an action on a category moves the ticket to a status, so it is the status that changes (ADR-0148 §1). */
+const FIELDS: Readonly<Partial<Record<AutomationRuleRunActionsItem['type'], 'priority' | 'assignee' | 'topic' | 'status'>>> = {
+  SET_PRIORITY: 'priority',
+  SET_ASSIGNEE: 'assignee',
+  SET_TOPIC: 'topic',
+  SET_STATUS: 'status',
+  SET_STATUS_CATEGORY: 'status',
+};
+
+/** What an action did, or would do in a trial: the field and its two values («Prioridad», «Normal», «Alta»), or one phrase when there are no two values to show. */
+export interface SaidAction {
+  readonly what: string;
+  readonly change?: { readonly from: string; readonly to: string };
+  readonly outcome: AutomationRuleRunActionsItem['outcome'];
+  readonly reason?: string;
 }
 
-/** One line per action in a run, for the history list. */
-export function describeRunActions(run: AutomationRuleRun, t: Translate, te: HasKey, refused: (code: string) => string): string[] {
-  return run.actions.map((action) => {
-    const actionKey = runActionLabelKey(action.type);
-    const label = te(actionKey) ? t(actionKey) : t(UNKNOWN_ACTION);
-    const outcome = t(runOutcomeLabelKey(action.outcome));
-    if (action.outcome === 'REFUSED' && action.code !== undefined) return `${label}: ${outcome} (${refused(action.code)})`;
-    return `${label}: ${outcome}`;
-  });
+/** `tense`: what a run did is past («ya era Alta»), what a trial finds is now («ya es Alta»). */
+export function sayActionResult(action: AutomationRuleRunActionsItem, lookup: Lookup, words: RunWords, tense: 'past' | 'now' = 'past'): SaidAction {
+  const { t, te } = words;
+  const { outcome, change } = action;
+  const field = FIELDS[action.type];
+  if (change !== undefined && field !== undefined) {
+    const value = (held: string | null): string => {
+      if (held === null) return t(`config.automations.conditions.${field === 'topic' ? 'noTopic' : 'unassigned'}`);
+      return field === 'priority' ? t(`tickets.priority.${held}`) : referenceName(field === 'assignee' ? 'agent' : field, held, lookup, t);
+    };
+    if (outcome === 'DONE') return { what: t(`${RUNS}.field.${field}`), change: { from: value(change.from), to: value(change.to) }, outcome };
+    if (outcome === 'UNCHANGED') return { what: t(`${RUNS}.already.${tense}.${change.to === null ? 'unassigned' : field}`, { value: value(change.to) }), outcome };
+  }
+  const key = `${RUNS}.action.${action.type}`;
+  const what = te(key) ? t(key) : t(`${RUNS}.unknownAction`);
+  return outcome === 'REFUSED' && action.code !== undefined ? { what, outcome, reason: sayRefusal(action.code, words) } : { what, outcome };
+}
+
+/** How long the history keeps a run (ADR-0085 §7), and so how far back the last time is known (ADR-0148 §3). */
+const DAYS_KEPT = 90;
+
+/** When a rule last applied. «Never» is said only of a rule younger than what the history keeps: of an older one, nothing is known before that. */
+export function sayLastRan(rule: Pick<AutomationRuleListItem, 'lastRanAt' | 'createdAt'>, now: number, { t, locale }: RuleWords): string {
+  if (rule.lastRanAt != null) return t(`${RUNS}.last.at`, { when: formatRecentDateTime(rule.lastRanAt, now, locale) });
+  return t(`${RUNS}.last.${now - Date.parse(rule.createdAt) < DAYS_KEPT * 24 * 60 * 60 * 1000 ? 'never' : 'none'}`, { days: DAYS_KEPT });
 }

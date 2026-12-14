@@ -22,7 +22,8 @@ export interface AutomationRuleRunDoc {
   event: string | null;
   triggerEventId: Binary;
   ranAt: Date;
-  actions: Array<{ type: string; outcome: string; code?: string }>;
+  /** `change` (ADR-0148 §1): the ids or codes a field action went from and to; the runs logged before it have none. */
+  actions: Array<{ type: string; outcome: string; code?: string; change?: { from: string | null; to: string | null } }>;
 }
 
 export const AutomationRuleRunSchema = new Schema<AutomationRuleRunDoc>(
@@ -35,7 +36,7 @@ export const AutomationRuleRunSchema = new Schema<AutomationRuleRunDoc>(
     event: { type: String, required: false, default: null },
     triggerEventId: { type: Schema.Types.UUID, required: true },
     ranAt: { type: Date, required: true },
-    actions: { type: Schema.Types.Mixed, required: true }, // a closed shape the engine writes: `{ type, outcome, code? }` per action
+    actions: { type: Schema.Types.Mixed, required: true }, // a closed shape the engine writes: `{ type, outcome, code?, change? }` per action
   },
   { collection: AUTOMATION_RULE_RUNS_COLLECTION, versionKey: false, timestamps: false },
 );

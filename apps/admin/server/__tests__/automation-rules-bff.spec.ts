@@ -104,6 +104,20 @@ describe('the automation rules of a product (ADR-0085)', () => {
     expect(api.calls).toHaveLength(0);
   });
 
+  it('tries a rule on a ticket, forwarding the number and the parts of the rule, and the answer (ADR-0148)', async () => {
+    const answer = { ticket: { id: RULE, number: 'IBU-1', subject: null }, applies: false, time: null, conditions: { all: [], any: [] }, actions: [] };
+    const body = { ticketNumber: 'IBU-1', rule: { trigger: rule.trigger, conditions: rule.conditions, actions: rule.actions } };
+    const trial = `/products/${PRODUCT}/automation-rules/trial`;
+    api.stub('POST', `/v1${trial}`, { status: 200, body: answer });
+    const response = await mutate(jar, 'POST', `/api${trial}`, body);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(answer);
+    expect(callTo('POST', `/v1${trial}`)?.body).toEqual(body);
+    api.clearCalls();
+    expect((await mutate(jar, 'POST', `/api${trial}`, { ...body, ticketNumber: ' ' })).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
   it('reads one rule and a page of its runs', async () => {
     const runs = { items: [{ id: '00000000-0000-7000-8000-0000000000a1', ticketId: '00000000-0000-7000-8000-0000000000a2', event: 'TICKET_CREATED', ranAt: '2026-10-24T12:00:00.000Z', actions: [{ type: 'SET_PRIORITY', outcome: 'DONE' }] }], nextCursor: null };
     api.stub('GET', `/v1/products/${PRODUCT}/automation-rules/${RULE}`, { status: 200, body: rule });
