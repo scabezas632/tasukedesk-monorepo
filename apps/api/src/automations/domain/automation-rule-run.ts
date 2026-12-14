@@ -45,6 +45,8 @@ export interface AutomationRuleRunLog {
   record(run: AutomationRuleRun): Promise<void>;
   /** The runs of a rule newer-first, `limit` of them, after the run `after` when given. */
   pageOf(ruleId: string, page: { readonly limit: number; readonly after?: string }): Promise<AutomationRuleRun[]>;
+  /** When each of these rules last ran, by rule id (ADR-0148 §3); a rule without runs kept is left out. The history keeps a run 90 days, so this does too. */
+  lastRanAtOf(ruleIds: readonly string[]): Promise<ReadonlyMap<string, Date>>;
 }
 
 /** ADR-0085 §4: after this many automatic changes of a ticket's fields and notes, the rules stop changing it, and the panel flags it to review the rules. */

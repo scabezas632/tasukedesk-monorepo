@@ -13,7 +13,7 @@ import {
   reorderAutomationRulesRequestSchema,
   updateAutomationRuleRequestSchema,
 } from '@tasuke/contracts';
-import type { AutomationRule, AutomationRuleCreated, AutomationRuleLabelList, AutomationRuleList, AutomationRuleRunList, AutomationStatusCheck, AutomationVersion, CheckAutomationStatusRequest, CreateAutomationRuleRequest, ReorderAutomationRulesRequest, UpdateAutomationRuleRequest } from '@tasuke/contracts';
+import type { AutomationRule, AutomationRuleCreated, AutomationRuleLabelList, AutomationRuleList, AutomationRuleListItem, AutomationRuleRunList, AutomationStatusCheck, AutomationVersion, CheckAutomationStatusRequest, CreateAutomationRuleRequest, ReorderAutomationRulesRequest, UpdateAutomationRuleRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -33,7 +33,7 @@ import {
   ReorderAutomationRules,
   UpdateAutomationRule,
 } from '../../application/automation-rule-administration.js';
-import type { AutomationRuleView } from '../../application/automation-rule-administration.js';
+import type { AutomationRuleListItem as AutomationRuleListView, AutomationRuleView } from '../../application/automation-rule-administration.js';
 import { CheckStatusAction } from '../../application/check-status-action.js';
 import type { AutomationRuleDefinition } from '../../domain/automation-rule.js';
 
@@ -46,6 +46,7 @@ type RunsQuery = z.infer<typeof listAutomationRuleRunsQuerySchema>;
 
 /** The wire shape of a rule: plain JSON copies, dates as ISO text. The response schema is an allowlist, so the shapes cannot drift apart unnoticed. */
 const toWire = (view: AutomationRuleView): AutomationRule => JSON.parse(JSON.stringify(view)) as AutomationRule;
+const toListItem = (view: AutomationRuleListView): AutomationRuleListItem => JSON.parse(JSON.stringify(view)) as AutomationRuleListItem;
 
 /** The definition in a request, as the domain reads it (it validates every part again and names the one it refuses). */
 const definitionOf = (body: CreateAutomationRuleRequest | UpdateAutomationRuleRequest): AutomationRuleDefinition => ({
@@ -78,13 +79,13 @@ export class AutomationRulesController {
     private readonly checkStatusAction: CheckStatusAction,
   ) {}
 
-  /** Every rule of the product in the order they apply, each with its `position`, and the `version` of that order (what a reorder names). */
+  /** Every rule of the product in the order they apply, each with its `position` and when it last applied (`lastRanAt`, ADR-0148), and the `version` of that order (what a reorder names). */
   @Get(':productId/automation-rules')
   @ApiOk(automationRuleListSchema)
   @ApiProblems(401, 403, 500)
   async list(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<AutomationRuleList> {
     const list = orProblem(await this.listAutomationRules.execute({ actor, productId: path.productId }));
-    return { items: list.items.map(toWire), version: list.version };
+    return { items: list.items.map(toListItem), version: list.version };
   }
 
   /** The id and name of each rule of the product, for agents who work in it (ADR-0085 §5). */

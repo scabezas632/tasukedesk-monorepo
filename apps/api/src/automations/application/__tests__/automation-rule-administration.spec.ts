@@ -237,6 +237,7 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
   let rules: InMemoryAutomationRuleRepository;
   let orders: InMemoryAutomationRuleOrderRepository;
   let deps: AutomationRuleAdministrationDeps;
+  let runs: InMemoryAutomationRuleRunLog;
   let create: CreateAutomationRule;
   let applications: InMemoryAutomationTimeRuleApplications;
 
@@ -255,6 +256,7 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
       unitOfWork: new InMemoryUnitOfWork(),
       contexts: new DefaultDomainContextFactory(new FakeClock(new Date('2026-10-24T12:00:00.000Z')), new FakeIdGenerator()),
     };
+    runs = new InMemoryAutomationRuleRunLog();
     create = new CreateAutomationRule(deps);
   });
   const created = async (overrides: Partial<AutomationRuleDefinition> = {}, enabled = true): Promise<string> =>
@@ -263,7 +265,7 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
     expect(rules.outbox).toEqual([]);
     expect(orders.outbox).toEqual([]);
   };
-  const list = async () => expectOk(await new ListAutomationRules(deps).execute({ actor: admin, productId: PRODUCT }));
+  const list = async () => expectOk(await new ListAutomationRules({ ...deps, runs }).execute({ actor: admin, productId: PRODUCT }));
 
   describe('who manages the rules', () => {
     it.each<[string, ActorRef]>([
@@ -279,7 +281,7 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
       rules.outbox.length = 0;
       const command = { actor, productId: PRODUCT };
       expectErr(await create.execute({ ...command, enabled: true, rule: definition() }), ProductAdministrationNotAllowedError);
-      expectErr(await new ListAutomationRules(deps).execute(command), ProductAdministrationNotAllowedError);
+      expectErr(await new ListAutomationRules({ ...deps, runs }).execute(command), ProductAdministrationNotAllowedError);
       expectErr(await new GetAutomationRule(deps).execute({ ...command, ruleId }), ProductAdministrationNotAllowedError);
       expectErr(await new UpdateAutomationRule(deps).execute({ ...command, ruleId, expectedVersion: 1, rule: definition() }), ProductAdministrationNotAllowedError);
       expectErr(await new DisableAutomationRule(deps).execute({ ...command, ruleId }), ProductAdministrationNotAllowedError);
@@ -297,7 +299,7 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
     const actor = agent('PRODUCT_ADMIN', ghost);
     const command = { actor, productId: ghost };
     expectErr(await create.execute({ ...command, enabled: true, rule: definition() }), ProductNotFoundError);
-    expectErr(await new ListAutomationRules(deps).execute(command), ProductNotFoundError);
+    expectErr(await new ListAutomationRules({ ...deps, runs }).execute(command), ProductNotFoundError);
     expectErr(await new GetAutomationRule(deps).execute({ ...command, ruleId: UNKNOWN }), ProductNotFoundError);
     expectErr(await new UpdateAutomationRule(deps).execute({ ...command, ruleId: UNKNOWN, expectedVersion: 1, rule: definition() }), ProductNotFoundError);
     expectErr(await new EnableAutomationRule(deps).execute({ ...command, ruleId: UNKNOWN }), ProductNotFoundError);
@@ -623,6 +625,20 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
       const history = new ListAutomationRuleRuns({ ...deps, runs: new InMemoryAutomationRuleRunLog(), tickets: new FakeAutomationTicketDirectory() });
       expectErr(await history.execute({ actor: agent('PRODUCT_ADMIN', OTHER_PRODUCT), productId: OTHER_PRODUCT, ruleId }), AutomationRuleNotFoundError);
       expect(expectErr(await history.execute({ actor: admin, productId: PRODUCT, ruleId, cursor: '!!' }), InvalidListQueryError).field).toBe('cursor');
+    });
+  });
+
+  // ADR-0148 §3: «la última vez que se aplicó», in the list only.
+  describe('when each rule last applied', () => {
+    const ranAt = (day: number): Date => new Date(Date.UTC(2026, 9, day, 12));
+    const recordRun = (n: number, ruleId: string, day: number): Promise<void> =>
+      runs.record({ id: `00000000-0000-7000-8000-${String(n).padStart(12, '0')}`, ruleId, productId: PRODUCT, ticketId: TICKET_A, event: 'TICKET_CREATED', triggerEventId: `00000000-0000-7000-8000-${String(n + 500).padStart(12, '0')}`, ranAt: ranAt(day), actions: [] });
+
+    it('is the instant of its newest run, and none for a rule without runs', async () => {
+      const [first, second] = [await created({ name: 'Una' }), await created({ name: 'Dos' })];
+      await recordRun(1, first, 20);
+      await recordRun(2, first, 22);
+      expect((await list()).items.map((rule) => [rule.id, rule.lastRanAt])).toEqual([[first, ranAt(22)], [second, null]]);
     });
   });
 

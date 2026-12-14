@@ -60,6 +60,16 @@ export function automationRuleRunsContract(make: () => Promise<{ runs: Automatio
       expect(await runs.pageOf('not-an-id', { limit: 2 })).toEqual([]);
     });
 
+    it('answers when each rule last ran, by its newest run, leaving out the ones that never did (ADR-0148 §3)', async () => {
+      const later = new Date(AT.getTime() + 60_000);
+      await runs.record(run(1));
+      await runs.record(run(3, { ranAt: later }));
+      await runs.record(run(2));
+      const NEVER = '00000000-0000-7000-8000-0000000000bd';
+      expect([...(await runs.lastRanAtOf([RULE, NEVER, 'not-an-id']))]).toEqual([[RULE, later]]);
+      expect((await runs.lastRanAtOf([])).size).toBe(0);
+    });
+
     it('counts the automatic changes of a ticket, from none, answering the total after each', async () => {
       expect(await tally.changesOf(TICKET)).toBe(0);
       expect(await tally.add(TICKET, PRODUCT, 'e1:r1:0', AT)).toBe(1);

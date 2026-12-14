@@ -63,7 +63,11 @@ const useCase = <T>(type: new (deps: AutomationRuleAdministrationDeps) => T) => 
       // AGENT_PRODUCT_ACCESS: identity's role of an agent in a product, the same adapter ticketing asks to assign a ticket (ADR-0063 §3).
       inject: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_PRODUCT_DIRECTORY, AGENT_PRODUCT_ACCESS, AUTOMATION_QUICK_REPLY_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AUTOMATION_TIME_RULE_APPLICATIONS],
     },
-    useCase(ListAutomationRules),
+    {
+      provide: ListAutomationRules,
+      useFactory: (deps: AutomationRuleAdministrationDeps, runs: AutomationRuleRunLog) => new ListAutomationRules({ ...deps, runs }),
+      inject: [AUTOMATION_RULE_ADMINISTRATION_DEPS, AUTOMATION_RULE_RUN_LOG],
+    },
     {
       provide: ListAutomationRuleLabels,
       useFactory: (rules: AutomationRuleRepository, products: AutomationProductDirectory) => new ListAutomationRuleLabels(rules, products, new ProductMemberReadPolicy()),

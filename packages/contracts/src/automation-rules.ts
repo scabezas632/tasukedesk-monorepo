@@ -184,8 +184,12 @@ export const automationRuleSchema = z
   .meta({ id: 'AutomationRule' });
 export type AutomationRule = z.infer<typeof automationRuleSchema>;
 
+/** A rule in the list, with when it last applied to a ticket (ADR-0148 §3): `null` when its history, which keeps 90 days, has no run. */
+export const automationRuleListItemSchema = z.object({ ...automationRuleSchema.shape, lastRanAt: instant.nullable() }).meta({ id: 'AutomationRuleListItem' });
+export type AutomationRuleListItem = z.infer<typeof automationRuleListItemSchema>;
+
 /** `GET /v1/products/:productId/automation-rules`: every rule of the product in the order they apply, and the `version` of that order (what a reorder names). No pages: there is no limit of rules (§7), and a product keeps few. */
-export const automationRuleListSchema = z.object({ items: z.array(automationRuleSchema), version: z.number().int().min(0) }).meta({ id: 'AutomationRuleList' });
+export const automationRuleListSchema = z.object({ items: z.array(automationRuleListItemSchema), version: z.number().int().min(0) }).meta({ id: 'AutomationRuleList' });
 export type AutomationRuleList = z.infer<typeof automationRuleListSchema>;
 
 /** `GET /v1/products/:productId/automation-rules/labels`: id and name of each rule, for agents who work in the product (ADR-0085 §5). */

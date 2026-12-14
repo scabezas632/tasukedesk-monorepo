@@ -70,9 +70,14 @@ export interface AutomationRuleView {
   readonly updatedAt: Date;
 }
 
+/** A rule in the list, with when it last applied to a ticket (ADR-0148 §3): `null` when the history, which keeps 90 days, has no run of it. */
+export interface AutomationRuleListItem extends AutomationRuleView {
+  readonly lastRanAt: Date | null;
+}
+
 /** The rules of a product in the order they apply, and the version of that order (what a reorder must name). */
 export interface AutomationRuleList {
-  readonly items: readonly AutomationRuleView[];
+  readonly items: readonly AutomationRuleListItem[];
   readonly version: number;
 }
 
@@ -317,16 +322,17 @@ export class ReorderAutomationRules {
   }
 }
 
-/** ADR-0085 §7, §10: the rules of the product for its automations screen, in the order they apply. Its PRODUCT_ADMIN only: rules are configuration. */
+/** ADR-0085 §7, §10: the rules of the product for its automations screen, in the order they apply, each with when it last did (ADR-0148 §3). Its PRODUCT_ADMIN only: rules are configuration. */
 export class ListAutomationRules {
-  constructor(private readonly deps: AutomationRuleAdministrationDeps) {}
+  constructor(private readonly deps: AutomationRuleAdministrationDeps & { readonly runs: Pick<AutomationRuleRunLog, 'lastRanAtOf'> }) {}
 
   async execute(query: ProductCommand): Promise<Result<AutomationRuleList, ProductAdministrationNotAllowedError | ProductNotFoundError>> {
     const productId = canonical(query.productId);
     const allowed = await authorize(this.deps, query.actor, productId);
     if (allowed.isErr()) return allowed;
     const [order, rules] = [await orderOf(this.deps.orders, productId), await this.deps.rules.listByProduct(productId)];
-    return Ok({ items: ordered(rules, order), version: order.version });
+    const lastRanAt = await this.deps.runs.lastRanAtOf(rules.map((rule) => rule.id));
+    return Ok({ items: ordered(rules, order).map((rule) => ({ ...rule, lastRanAt: lastRanAt.get(rule.id) ?? null })), version: order.version });
   }
 }
 

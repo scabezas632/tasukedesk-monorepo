@@ -46,6 +46,12 @@ export class MongoAutomationRuleRunLog implements AutomationRuleRunLog {
     const filter = { ruleId: toBinary(rule), ...(after === undefined ? {} : { _id: { $lt: toBinary(after) } }) };
     return (await this.runs.driver.find(filter, { sort: { _id: -1 }, limit: page.limit })).map(runOf);
   }
+
+  /** The first entry of each rule in the index of its history: one bounded read per rule, whatever its number of runs. */
+  async lastRanAtOf(ruleIds: readonly string[]): Promise<ReadonlyMap<string, Date>> {
+    const newest = await Promise.all([...new Set(ruleIds)].map((ruleId) => this.pageOf(ruleId, { limit: 1 })));
+    return new Map(newest.flat().map((run) => [run.ruleId, run.ranAt]));
+  }
 }
 
 /** `automation_ticket_tallies` behind the tenant chokepoint: one `$inc` per change key, inside the inbox of the event that made it. */
