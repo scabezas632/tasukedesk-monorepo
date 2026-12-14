@@ -3136,6 +3136,9 @@
         "MAILBOX_READ_ONLY": "La casilla del ticket está en solo lectura.",
         "TICKET_RESOLVED": "El ticket ya está resuelto o cerrado.",
         "NOTIFIED_RECENTLY": "El cliente ya recibió un aviso de derivación en las últimas 24 horas.",
+        "NO_MISSING_FIELDS": "Al ticket no le falta ningún campo obligatorio de los que completa el cliente.",
+        "ALREADY_REQUESTED": "Ya se le pidieron al cliente todos los campos que faltan en este ticket.",
+        "LINK_UNAVAILABLE": "No se puede crear el enlace para completar los campos: falta configurar la clave de sellado de la instalación.",
         "OTHER": "No se pudo aplicar a este ticket."
       },
       "conditions": {

@@ -1124,14 +1124,16 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         access: TicketAccessPolicy,
         clock: Clock,
         contexts: DomainContextFactory,
+        fieldRequests: FieldRequestLog,
+        fieldRequestLink: FieldRequestLink,
       ) =>
         new TicketingAutomationTrial({
-          tickets, messages, conversations, dependencies, notices, addresses, channelCheck, statuses, workflows, escalations, agents, topics, tags, companyTags, customFields, settings, slaTerms, access, clock, contexts,
+          tickets, messages, conversations, dependencies, notices, addresses, channelCheck, statuses, workflows, escalations, agents, topics, tags, companyTags, customFields, settings, slaTerms, access, clock, contexts, fieldRequests, fieldRequestLink,
         }),
       inject: [
         TICKET_REPOSITORY, MESSAGE_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, TICKET_DEPENDENCY_REPOSITORY, SYSTEM_NOTICE_LOG, SUPPORT_ADDRESS_DIRECTORY, CustomerChannelCheck, TICKET_STATUS_DIRECTORY,
         TICKET_WORKFLOW_DIRECTORY, OPEN_ESCALATIONS_READER, AGENT_PRODUCT_ACCESS, TICKET_TOPIC_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY,
-        TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_SLA_TERMS_DIRECTORY, TicketAccessPolicy, CLOCK, DOMAIN_CONTEXT_FACTORY,
+        TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_SLA_TERMS_DIRECTORY, TicketAccessPolicy, CLOCK, DOMAIN_CONTEXT_FACTORY, FIELD_REQUEST_LOG, FIELD_REQUEST_LINK,
       ],
     },
     {

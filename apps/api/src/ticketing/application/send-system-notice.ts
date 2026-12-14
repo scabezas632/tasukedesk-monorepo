@@ -7,7 +7,7 @@ import type { RetryPolicy } from '../../shared/application/scheduled-task-handle
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import { acknowledgementSubjectOf, renderAcknowledgement } from '../../shared/kernel/acknowledgement-template.js';
 import { renderSatisfactionSurveyTemplate } from '../../shared/kernel/satisfaction-survey-template.js';
-import { type AutomationNoticeValues, customFieldPlaceholderKeysOf, namesMissingFields, namesMissingFieldsLink, renderAutomationNotice } from '../../shared/kernel/automation-notice-template.js';
+import { type AutomationNoticeValues, customFieldPlaceholderKeysOf, renderAutomationNotice } from '../../shared/kernel/automation-notice-template.js';
 import { contactFirstNameOf, ESCALATION_NOTICE_SEPARATION_MS, renderEscalationNotice } from '../../shared/kernel/escalation-notice-template.js';
 import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
@@ -22,7 +22,7 @@ import { customerCustomFieldTextsOf } from '../domain/ticket-custom-fields.js';
 import type { CustomFieldFormEntry } from '../domain/ticket-custom-fields.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import type { CustomerChannelCheck } from './customer-channel-check.js';
-import { missingCustomerFieldsOf, missingFieldsText } from './missing-customer-fields.js';
+import { missingFieldsText } from './missing-customer-fields.js';
 import type { AutomationNoticeTemplateDirectory, AutomationRuleNotice } from './ports/automation-notice-template.directory.js';
 import type { CustomFieldFormDirectory } from './ports/custom-field-form.directory.js';
 import type { FieldRequest, FieldRequestLog } from './ports/field-request.log.js';
@@ -34,7 +34,7 @@ import type { OutboundSystemNotice, SystemNoticeChannel, SystemNoticeOutcome } f
 import type { NoticeChange, NoticeFailureReason, QuotaPlace, SupportAddressDirectory, SystemNoticeLog, SystemNoticeQuota, SystemNoticeRecord } from './ports/system-notice.log.js';
 import type { TeamDirectory } from './ports/team.directory.js';
 import { NoticeSkipReason, systemNoticeRefusal, SystemNoticeKind } from './system-notice.policy.js';
-import { notifiedRecently, openingOriginOf, recipientFactsOf, UNCERTAIN_NOTICE_HORIZON_MS } from './system-notice-guards.js';
+import { missingFieldsNoticeOf, notifiedRecently, openingOriginOf, recipientFactsOf, UNCERTAIN_NOTICE_HORIZON_MS } from './system-notice-guards.js';
 import type { NoticeOrigin } from './system-notice-guards.js';
 import { SYSTEM_NOTICES_FAILED, SYSTEM_NOTICES_SENT, SYSTEM_NOTICES_SKIPPED } from './system-notice.metrics.js';
 
@@ -283,13 +283,9 @@ export class SendSystemNotice {
     });
     if (refusal !== undefined) return this.skip(record, place, refusal, ctx);
     // ADR-0145 §3: a notice that asks for the missing fields leaves only while there is something new to ask for; read now, so it names what is missing today.
-    const asked = automationNotice !== undefined && namesMissingFields(automationNotice.template) ? await this.missingFieldsOf(snapshot) : undefined;
-    if (asked !== undefined && automationNotice !== undefined) {
-      const unasked = await this.missingFieldsRefusal(ticket.id, asked, automationNotice.byTime);
-      if (unasked !== undefined) return this.skip(record, place, unasked, ctx);
-    }
-    const carriesLink = asked !== undefined && automationNotice !== undefined && namesMissingFieldsLink(automationNotice.template);
-    if (carriesLink && this.deps.fieldRequestLink?.canIssue !== true) return this.skip(record, place, NoticeSkipReason.LINK_UNAVAILABLE, ctx);
+    const asking = automationNotice === undefined ? undefined : await missingFieldsNoticeOf(this.deps, automationNotice, snapshot);
+    if (asking?.refusal !== undefined) return this.skip(record, place, asking.refusal, ctx);
+    const asked = asking?.fields;
 
     if (!record.admitted) {
       // The place is reserved by the notice's id (a run that died here and runs again takes no second one), then recorded; a notice that never leaves gives it back.
@@ -306,7 +302,7 @@ export class SendSystemNotice {
     const request: FieldRequest | undefined =
       asked === undefined
         ? undefined
-        : { id: record.id, ticketId: ticket.id, contactId: snapshot.contactId, ruleId: ruleId ?? null, fieldIds: asked.map((field) => field.fieldId), requestedAt: ctx.now, expiresAt: carriesLink ? new Date(ctx.now.getTime() + FIELD_REQUEST_LINK_TTL_MS) : null };
+        : { id: record.id, ticketId: ticket.id, contactId: snapshot.contactId, ruleId: ruleId ?? null, fieldIds: asked.map((field) => field.fieldId), requestedAt: ctx.now, expiresAt: asking?.carriesLink === true ? new Date(ctx.now.getTime() + FIELD_REQUEST_LINK_TTL_MS) : null };
     const missing = asked === undefined ? undefined : { fields: asked, link: await this.linkOf(request, run.tenantId) };
     const notice = await this.noticeOf(run, ticket, product, record, origin.thread, automationTemplate, run.surveyLink, missing);
     if (!(await this.deps.log.handOver(record.id))) return TaskOutcome.completed();
@@ -318,21 +314,6 @@ export class SendSystemNotice {
   private async linkOf(request: FieldRequest | undefined, tenantId: TenantId): Promise<string | undefined> {
     if (request === undefined || request.expiresAt === null) return undefined;
     return this.deps.fieldRequestLink?.linkFor({ requestId: request.id, tenantId, expiresAt: request.expiresAt });
-  }
-
-  private async missingFieldsOf(snapshot: ReturnType<Ticket['toSnapshot']>): Promise<readonly CustomFieldFormEntry[]> {
-    return this.deps.customFields === undefined ? [] : missingCustomerFieldsOf(this.deps.customFields, snapshot);
-  }
-
-  /**
-   * ADR-0145 §3: why a notice that asks for the missing fields does not leave: none is missing, or every one was already asked for in this ticket (its topic changed
-   * back and forth). A rule by time may ask again: that is how an admin writes a reminder.
-   */
-  private async missingFieldsRefusal(ticketId: string, missing: readonly CustomFieldFormEntry[], byTime: boolean): Promise<NoticeSkipReason | undefined> {
-    if (missing.length === 0) return NoticeSkipReason.NO_MISSING_FIELDS;
-    if (byTime) return undefined;
-    const requested = await this.deps.fieldRequests.requestedFieldIds(ticketId);
-    return missing.every((field) => requested.has(field.fieldId)) ? NoticeSkipReason.ALREADY_REQUESTED : undefined;
   }
 
   /**

@@ -239,6 +239,8 @@ La prueba no cambia el ticket, no avisa a nadie y no queda en el historial. Ten 
 - En una regla por evento, supone que el evento acaba de ocurrir.
 - Prueba **solo esa regla**, no las demás de la lista, ni revisa si está encendida.
 - No cuenta el límite de avisos por dirección de correo.
+- Si el aviso pide los campos que faltan, dice «No podría» cuando no falta ninguno, cuando ya se pidieron todos o cuando no
+  se puede crear el enlace. No los pide ni crea ningún enlace.
 
 ## Límites y avisos en el ticket
 

@@ -3136,6 +3136,9 @@
         "MAILBOX_READ_ONLY": "The mailbox of the ticket is read-only.",
         "TICKET_RESOLVED": "The ticket is already solved or closed.",
         "NOTIFIED_RECENTLY": "The customer already got an escalation notice in the last 24 hours.",
+        "NO_MISSING_FIELDS": "The ticket has no missing required field for the customer to complete.",
+        "ALREADY_REQUESTED": "The customer was already asked for every field missing in this ticket.",
+        "LINK_UNAVAILABLE": "The link to complete the fields cannot be created: the installation has no sealing key configured.",
         "OTHER": "It could not be applied to this ticket."
       },
       "conditions": {

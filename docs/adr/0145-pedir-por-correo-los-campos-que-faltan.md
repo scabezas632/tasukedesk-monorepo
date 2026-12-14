@@ -122,6 +122,9 @@ administrador puede escribir un recordatorio, como «esperando al cliente hace m
 Para saber qué se pidió, cada envío deja una **solicitud** (`FieldRequest`): ticket, contacto, regla, ids de los campos y
 fecha. Nunca guarda los nombres, los valores, el texto ni la dirección.
 
+La prueba de una regla ([ADR-0148](0148-prueba-e-historial-de-las-automatizaciones.md) §5) consulta estas mismas
+condiciones, leídas en un solo lugar, y no pide nada.
+
 ### 4. La sugerencia en «Formulario»
 
 La página indica en cada campo si se pide por correo, con el motivo cuando no: «No se pide por correo: las opciones las

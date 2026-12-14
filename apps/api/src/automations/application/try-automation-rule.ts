@@ -101,13 +101,14 @@ export class TryAutomationRule {
     const named = await this.deps.tickets.readableByNumber(command.actor, command.ticketNumber);
     if (named.isNone() || named.unwrap().productId !== productId) return Err(new AutomationTrialTicketNotFoundError());
     const { id, number, subject } = named.unwrap();
-    const tickets = this.deps.trials.open();
+    const snapshot = rule.toSnapshot();
+    const notice = snapshot.actions.find((action) => action.type === 'SEND_CUSTOMER_NOTICE'); // a rule has one at most
+    const tickets = this.deps.trials.open(notice === undefined ? {} : { noticeTemplate: notice.template });
     const found = await tickets.factsOf(id);
     if (found.isNone()) return Err(new AutomationTrialTicketNotFoundError()); // discarded: no rule looks at it
     const facts = found.unwrap();
 
     const time = timeTrialOf(rule.trigger, facts, ctx.now);
-    const snapshot = rule.toSnapshot();
     const applies = (time === null || (time.inStatus && time.longEnough)) && matchesConditions(snapshot.conditions, facts);
     const tried = (condition: AutomationCondition): AutomationConditionTrial => {
       const actual = actualOf(condition, facts);

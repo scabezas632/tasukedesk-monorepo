@@ -79,6 +79,8 @@ describe('what a trial found, condition by condition', () => {
     [{ field: 'COMPANY_TAG', operator: 'IS', value: 'vip' }, [], copy.none.TAGS],
     [{ field: 'ALIAS', operator: 'IS', value: 'other' }, 'web', 'Web · iBuilder'],
     [{ field: 'ALIAS', operator: 'IS', value: 'web' }, null, copy.none.ALIAS],
+    [{ field: 'CUSTOMER_REQUIRED_FIELDS', operator: 'IS', value: 'MISSING' }, 'COMPLETE', 'Completos'],
+    [{ field: 'CUSTOMER_REQUIRED_FIELDS', operator: 'IS', value: 'COMPLETE' }, 'MISSING', 'Faltan'],
     [{ field: 'CUSTOM_FIELD', fieldId: 'plan', operator: 'IS', value: 'pro' }, 'basic', 'Básico'],
     [{ field: 'CUSTOM_FIELD', fieldId: 'plan', operator: 'IS', value: 'pro' }, null, copy.none.CUSTOM_FIELD],
     [{ field: 'CUSTOM_FIELD', fieldId: 'modules', operator: 'CONTAINS', value: 'crm' }, ['crm', 'erp'], 'CRM y ERP'],
@@ -105,6 +107,15 @@ describe('what a trial found, condition by condition', () => {
 });
 
 describe('what a trial found, action by action', () => {
+  it.each([
+    ['NO_MISSING_FIELDS', 'Al ticket no le falta ningún campo obligatorio de los que completa el cliente.'],
+    ['ALREADY_REQUESTED', 'Ya se le pidieron al cliente todos los campos que faltan en este ticket.'],
+    ['LINK_UNAVAILABLE', 'No se puede crear el enlace para completar los campos: falta configurar la clave de sellado de la instalación.'],
+  ])('says why a notice that asks for the missing fields would not leave: %s', (code, reason) => {
+    const said = say({ actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Nos falta: {{ticket.missingFields}}' }] }, { actions: [{ type: 'SEND_CUSTOMER_NOTICE', outcome: 'REFUSED', code }] });
+    expect(said.actions).toMatchObject([{ outcome: 'REFUSED', reason }]);
+  });
+
   it('says the change, that the ticket already is so, what it would do besides, or why it could not', () => {
     const actions: AutomationAction[] = [high, { type: 'SET_ASSIGNEE', agentId: 'grace' }, { type: 'ADD_TICKET_TAG', tagId: 'vip' }, { type: 'SEND_CUSTOMER_NOTICE', template: 'Hola' }];
     const said = say(

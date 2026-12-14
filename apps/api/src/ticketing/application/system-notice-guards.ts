@@ -1,18 +1,25 @@
+import { namesMissingFields, namesMissingFieldsLink } from '../../shared/kernel/automation-notice-template.js';
 import { ESCALATION_NOTICE_SEPARATION_MS } from '../../shared/kernel/escalation-notice-template.js';
 import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
 import type { EmailDetails } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { TicketSnapshot } from '../domain/ticket.js';
+import type { CustomFieldFormEntry } from '../domain/ticket-custom-fields.js';
 import { MessageVisibility } from '../domain/ticket-vocabulary.js';
 import type { CustomerChannelCheck } from './customer-channel-check.js';
+import { missingCustomerFieldsOf } from './missing-customer-fields.js';
 import { isSupportMailbox } from './participant-addresses.js';
+import type { AutomationRuleNotice } from './ports/automation-notice-template.directory.js';
+import type { CustomFieldFormDirectory } from './ports/custom-field-form.directory.js';
+import type { FieldRequestLink } from './ports/field-request-link.js';
+import type { FieldRequestLog } from './ports/field-request.log.js';
 import type { SupportAddressDirectory, SystemNoticeLog } from './ports/system-notice.log.js';
-import { SystemNoticeKind } from './system-notice.policy.js';
+import { NoticeSkipReason, SystemNoticeKind } from './system-notice.policy.js';
 import type { SystemNoticeFacts } from './system-notice.policy.js';
 
 /*
- * What `systemNoticeRefusal` asks of the ticket's mail, read in one way by the notice itself (`SendSystemNotice`) and by the trial of a rule (ADR-0148 §5), which
- * says whether a notice would leave. Reads only.
+ * What `systemNoticeRefusal` asks of the ticket's mail, and what a notice that asks for the missing fields asks of its form (ADR-0145 §3), read in one way by the
+ * notice itself (`SendSystemNotice`) and by the trial of a rule (ADR-0148 §5), which says whether a notice would leave. Reads only.
  */
 
 /**
@@ -75,4 +82,39 @@ export async function notifiedRecently(log: Pick<SystemNoticeLog, 'lastSentAt' |
   const last = await log.lastSentAt(ticketId, SystemNoticeKind.ESCALATION_NOTICE);
   if (last !== undefined && now.getTime() - last.getTime() < ESCALATION_NOTICE_SEPARATION_MS) return true;
   return log.uncertainOther(ticketId, SystemNoticeKind.ESCALATION_NOTICE, recordId, new Date(now.getTime() - UNCERTAIN_NOTICE_HORIZON_MS));
+}
+
+export interface MissingFieldsDeps {
+  /** The ticket's form. Without it, no field is missing. */
+  readonly customFields?: Pick<CustomFieldFormDirectory, 'formOf'>;
+  readonly fieldRequests: Pick<FieldRequestLog, 'requestedFieldIds'>;
+  /** Whether the installation can make a link. Without it, it cannot. */
+  readonly fieldRequestLink?: Pick<FieldRequestLink, 'canIssue'>;
+}
+
+/** What a notice asks its customer to complete now, and why it does not leave, if something stops it. */
+export interface MissingFieldsNotice {
+  readonly fields: readonly CustomFieldFormEntry[];
+  readonly carriesLink: boolean;
+  readonly refusal: NoticeSkipReason | undefined;
+}
+
+/**
+ * ADR-0145 §3, §5: what the notice of a rule asks for of the fields the ticket misses now; `undefined` for a notice that asks for none. It does not leave when none
+ * is missing, when every one was already asked for in this ticket (its topic changed back and forth), nor with a gap in the place of a link that cannot be made. A
+ * rule by time may ask again: that is how an admin writes a reminder.
+ */
+export async function missingFieldsNoticeOf(deps: MissingFieldsDeps, { template, byTime }: Pick<AutomationRuleNotice, 'template' | 'byTime'>, ticket: TicketSnapshot): Promise<MissingFieldsNotice | undefined> {
+  if (!namesMissingFields(template)) return undefined;
+  const fields = deps.customFields === undefined ? [] : await missingCustomerFieldsOf(deps.customFields, ticket);
+  const carriesLink = namesMissingFieldsLink(template);
+  const refusalOf = async (): Promise<NoticeSkipReason | undefined> => {
+    if (fields.length === 0) return NoticeSkipReason.NO_MISSING_FIELDS;
+    if (!byTime) {
+      const requested = await deps.fieldRequests.requestedFieldIds(ticket.id);
+      if (fields.every((field) => requested.has(field.fieldId))) return NoticeSkipReason.ALREADY_REQUESTED;
+    }
+    return carriesLink && deps.fieldRequestLink?.canIssue !== true ? NoticeSkipReason.LINK_UNAVAILABLE : undefined;
+  };
+  return { fields, carriesLink, refusal: await refusalOf() };
 }
