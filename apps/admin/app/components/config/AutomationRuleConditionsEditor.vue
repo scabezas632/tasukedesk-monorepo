@@ -4,11 +4,13 @@ import type { AutomationCondition, AutomationConditions, CustomField, ProductAli
 import { agentsMeFirst } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
 import {
+  choiceOrNone,
   CONDITION_FIELDS,
   conditionFieldOptions,
   emptyCondition,
   referenceLabel,
   withReferenced,
+  withToChoose,
   type ConditionField,
 } from '../../utils/automation-rule-condition-fields';
 import {
@@ -359,10 +361,11 @@ const customValueKind = (condition: CustomFieldCondition): 'options' | 'text' | 
         />
         <UiSelect
           v-else-if="condition.field === 'TOPIC'"
-          :model-value="condition.value ?? ''"
+          :model-value="choiceOrNone(condition.value)"
           :label="t('config.automations.conditions.valueLabel')"
           hide-label
-          :options="withReferenced([{ value: '', label: t('config.automations.conditions.noTopic') }, ...topicOptions], condition.value, held('topic'))"
+          :options="withToChoose(withReferenced([{ value: '', label: t('config.automations.conditions.noTopic') }, ...topicOptions], condition.value, held('topic')), condition.value, t('config.automations.editor.chooseTopic'))"
+          :error="valueError(group, index)"
           @update:model-value="(value) => replace(group, index, { ...condition, value: value === '' ? null : value })"
         />
         <UiSelect

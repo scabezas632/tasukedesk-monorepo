@@ -33,6 +33,8 @@ import UiNotice from '../ui/UiNotice.vue';
  */
 const props = defineProps<{
   draft: RuleDraft;
+  /** The step the form opens at: the first one, unless the rule starts with something asked for in another. */
+  step?: 'when' | 'if';
   productId: string;
   /** For the example of a notice to the customer. */
   productName?: string;
@@ -108,7 +110,7 @@ const setAction = (index: number, action: AutomationAction): void => {
 };
 
 /** The step whose detail is open: `when`, `if`, `add` while an action is being chosen, `after`, or the id of an action. */
-const picked = ref('when');
+const picked = ref<string>(props.step ?? 'when');
 const actionIds = computed(() => actionKeys.value.map((key) => `action-${key}`));
 const chosen = computed(() => (['when', 'if', 'add', 'after', ...actionIds.value].includes(picked.value) ? picked.value : 'when'));
 const detailOf = (step: string): HTMLElement | undefined => [...(formElement.value?.querySelectorAll<HTMLElement>('[data-step]') ?? [])].find((detail) => detail.dataset.step === step);

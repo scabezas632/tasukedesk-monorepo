@@ -2794,6 +2794,42 @@
           "previousNumber": "XYZ-87"
         }
       },
+      "start": {
+        "templates": "Partir de una plantilla",
+        "templatesHint": "Se crea apagada, para que la revises antes de encenderla.",
+        "blank": "Partir de cero: ¿cuándo se ejecuta?",
+        "blankHint": "Elige qué la pone en marcha. Después defines a qué tickets se aplica y qué hace.",
+        "time": "Pasa un tiempo en un estado",
+        "template": {
+          "topicPriority": {
+            "title": "Subir la prioridad según el tema",
+            "text": "Cuando se crea un ticket, si el tema es el que elijas, cambia la prioridad."
+          },
+          "topicAssignee": {
+            "title": "Asignar según el tema",
+            "text": "Cuando se crea un ticket, si el tema es el que elijas, lo asigna a una persona."
+          },
+          "slaNotice": {
+            "title": "Avisar cuando se vence un SLA",
+            "text": "Cuando se vence un SLA, avisa al responsable actual.",
+            "writes": "Se venció un SLA de este ticket. Revísalo cuanto antes."
+          },
+          "waitingReminder": {
+            "title": "Recordar los que esperan al cliente",
+            "text": "Tras 2 días en Esperando al cliente, deja una nota interna.",
+            "writes": "El cliente lleva un tiempo sin responder. Revisa si conviene volver a escribirle."
+          },
+          "closeSolved": {
+            "title": "Cerrar los resueltos",
+            "text": "Tras 4 días en Resuelto, lo pasa a Cerrado."
+          },
+          "acknowledgement": {
+            "title": "Confirmar que recibimos el ticket",
+            "text": "Cuando se crea un ticket, envía un aviso al cliente.",
+            "writes": "Hola:\n\nRecibimos tu mensaje y lo registramos con el número {number}. Te responderemos lo antes posible.\n\nSi quieres agregar algo, responde a este correo.\n\nEquipo de {product}"
+          }
+        }
+      },
       "eventGroup": {
         "ticket": "Ticket",
         "customer": "Cliente",
@@ -3086,6 +3122,8 @@
         "priority": "Prioridad",
         "statusCategory": "Categoría de estado",
         "status": "Estado",
+        "chooseTopic": "Elige un tema",
+        "chooseAgent": "Elige a una persona",
         "chooseStatus": "Elige un estado",
         "noteText": "Texto de la nota",
         "noticeTemplate": "Texto del aviso",
@@ -3127,6 +3165,7 @@
           "noteText": "Escribe el texto de la nota interna.",
           "noticeText": "Escribe el texto del aviso al cliente.",
           "agentNoticeText": "Escribe el texto que verán los agentes.",
+          "assignee": "Elige a quién se asigna.",
           "topic": "Elige un tema.",
           "status": "Elige un estado.",
           "statusRepeated": "Una regla cambia el estado una sola vez: deja una acción de estado o de categoría.",

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue';
-import { AUTOMATION_EVENT_GROUPS, TIME_RULE_STATUS_CATEGORIES, type TimeStatusScope, type TimeUnit, type TriggerDraft } from '../../utils/automation-rule-draft';
+import { AUTOMATION_EVENT_GROUPS, STARTING_TIME_TRIGGER, TIME_RULE_STATUS_CATEGORIES, type TimeStatusScope, type TimeUnit, type TriggerDraft } from '../../utils/automation-rule-draft';
 import { referenceLabel, statusesInCategory, withReferenced } from '../../utils/automation-rule-condition-fields';
 import type { Lookup } from '../../utils/directory';
 import { statusMark } from '../../utils/select-marks';
@@ -17,7 +17,7 @@ type TimeTrigger = Extract<TriggerDraft, { kind: 'TIME' }>;
 const kind = computed({
   get: () => trigger.value.kind,
   set: (next: TriggerDraft['kind']) => {
-    trigger.value = next === 'TIME' ? { kind: 'TIME', amount: 4, unit: 'DAYS', statusScope: 'any', statusId: null } : { kind: 'EVENT', event: 'TICKET_CREATED' };
+    trigger.value = next === 'TIME' ? STARTING_TIME_TRIGGER : { kind: 'EVENT', event: 'TICKET_CREATED' };
   },
 });
 const changeTime = (part: Partial<TimeTrigger>): void => {

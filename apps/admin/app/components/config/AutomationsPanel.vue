@@ -6,8 +6,9 @@ import { useProductAliases } from '../../composables/useProductAliases';
 import { useTicketFieldCatalog } from '../../composables/useTicketFieldCatalog';
 import type { StatusDoubt } from '../../utils/automation-status-check';
 import type { Lookup } from '../../utils/directory';
-import { NEW_RULE, withRule } from '../../utils/automation-address';
-import { emptyRuleDraft, ruleDraftValidationIssue, ruleToDraft } from '../../utils/automation-rule-draft';
+import { isNewRule, NEW_RULE, startOfRule, withRule } from '../../utils/automation-address';
+import { ruleStart } from '../../utils/automation-rule-start';
+import { ruleDraftValidationIssue, ruleToDraft } from '../../utils/automation-rule-draft';
 import { customerSees, sayAutomationRuleInGroup } from '../../utils/automation-rule-sentence';
 import type { RuleNames, RuleWords } from '../../utils/automation-rule-sentence';
 import { copiedRuleName, groupAutomationRules, rulesLeftOut, withRulesSwapped } from '../../utils/automation-rules';
@@ -15,6 +16,7 @@ import type { AutomationRuleGroup } from '../../utils/automation-rules';
 import { problemMessageKey } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
 import AutomationRuleEditor from './AutomationRuleEditor.vue';
+import AutomationRuleStart from './AutomationRuleStart.vue';
 import AutomationRuleRunHistory from './AutomationRuleRunHistory.vue';
 import AutomationStatusWarning from './AutomationStatusWarning.vue';
 import ConfigPageAction from './ConfigPageAction.vue';
@@ -37,7 +39,7 @@ const props = defineProps<{
   /** ADR-0134 §3: the logged-in agent, who goes first in the agent choices of a rule. */
   meId?: string;
 }>();
-/** What is open over the list: the id of a rule, `NEW_RULE`, or nothing. The page keeps it in the address. */
+/** What is open over the list: the id of a rule, a new one, or nothing. The page keeps it in the address. */
 const opened = defineModel<string>('opened');
 /** `update:dirty`: whether the open rule holds changes that were not saved. */
 const emit = defineEmits<{ 'update:dirty': [dirty: boolean] }>();
@@ -69,7 +71,10 @@ const busy = ref<string>();
 const notice = ref<string>();
 const historyOf = ref<AutomationRule>();
 const edited = computed(() => props.rules.find((rule) => rule.id === opened.value));
-const listed = computed(() => opened.value !== NEW_RULE && edited.value === undefined);
+const listed = computed(() => !isNewRule(opened.value) && edited.value === undefined);
+/** What the new rule starts from, once it is chosen. */
+const start = computed(() => ruleStart(startOfRule(opened.value) ?? '', words.value.t));
+const panel = useTemplateRef<HTMLElement>('panel');
 const list = useTemplateRef<HTMLElement>('list');
 const addButton = useTemplateRef<{ $el: HTMLElement }>('addButton');
 /** Whether nothing holds the focus: what had it is gone or disabled. Anywhere else, the user moved on and keeps their place. */
@@ -83,11 +88,11 @@ function focusRow(index: number): void {
 const closeEditor = (): void => {
   opened.value = undefined;
 };
-/** The editor replaced the list, so the button that opened it is gone: once it closes, also by going back, the focus goes to its new one. */
+/** What is open takes the place of what opened it, so the focus goes to the way back; once it closes, also by going back, to the button it came from. */
 watch(opened, async (now, closed) => {
-  if (now !== undefined) return;
   await nextTick();
-  focusRow(indexOf(closed));
+  if (now === undefined) focusRow(indexOf(closed));
+  else if (focusIsLost()) panel.value?.querySelector<HTMLElement>('[data-part="automation-cancel"]')?.focus();
 });
 /** A browser drops the focus of what moves in the document, as the row of a rule does with a new order: what had it takes it again. */
 let held: Element | null = null;
@@ -201,6 +206,7 @@ async function confirmDelete(): Promise<void> {
 
 <template>
   <section
+    ref="panel"
     class="automations"
     data-part="automation-rule-list"
   >
@@ -214,9 +220,15 @@ async function confirmDelete(): Promise<void> {
       </UiButton>
     </ConfigPageAction>
 
+    <AutomationRuleStart
+      v-if="isNewRule(opened) && start === undefined"
+      @cancel="closeEditor"
+    />
     <AutomationRuleEditor
-      v-if="opened === NEW_RULE"
-      :draft="emptyRuleDraft()"
+      v-else-if="start"
+      :key="opened"
+      :draft="start.draft"
+      :step="start.step"
       :product-id="productId"
       :product-name="productName"
       :lookup="lookup"

@@ -9,7 +9,7 @@ import { noteTextFields, noticeTextFields } from '../../utils/automation-rule-cu
 import type { TextField } from '../../utils/automation-rule-custom-fields';
 import { ACTION_GROUPS, startingAction } from '../../utils/automation-rule-actions';
 import { customerSees } from '../../utils/automation-rule-sentence';
-import { referenceLabel, withReferenced } from '../../utils/automation-rule-condition-fields';
+import { choiceOrNone, referenceLabel, withReferenced, withToChoose } from '../../utils/automation-rule-condition-fields';
 import { statusGroups } from '../../utils/product-config';
 import { agentMark, personMark, priorityMark, statusMark } from '../../utils/select-marks';
 import { STATUS_CATEGORIES } from '../../utils/ticket-query';
@@ -243,9 +243,10 @@ const setNotifyText = (text: string): void => {
     />
     <UiSelect
       v-else-if="action.type === 'SET_ASSIGNEE'"
-      :model-value="action.agentId ?? ''"
+      :model-value="choiceOrNone(action.agentId)"
       :label="t('config.automations.editor.assignee')"
-      :options="withReferenced(agentOptions, action.agentId, held('agent'))"
+      :options="withToChoose(withReferenced(agentOptions, action.agentId, held('agent')), action.agentId, t('config.automations.editor.chooseAgent'))"
+      :error="errorOf('assignee')"
       @update:model-value="(agentId) => (action = { type: 'SET_ASSIGNEE', agentId: agentId === '' ? null : agentId })"
     />
     <UiSelect

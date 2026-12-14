@@ -345,3 +345,17 @@ describe('the action that sets one status', () => {
     expect(select.get('option[value="old"]').text()).toBe('Viejo (archivado)');
   });
 });
+
+describe('an assignee still to be chosen, as a template leaves it', () => {
+  it('asks for the agent, never read as «Sin asignar»', async () => {
+    const wrapper = mount(AutomationRuleActionEditor, { props: { index: 0, productId: 'p', lookup, modelValue: { type: 'SET_ASSIGNEE', agentId: '' }, issues: ['assignee'] } });
+    const agent = wrapper.findAll('select').at(-1)!;
+    expect((agent.element as HTMLSelectElement).selectedOptions[0]?.textContent?.trim()).toBe(es.config.automations.editor.chooseAgent);
+    expect(agent.attributes('aria-invalid')).toBe('true');
+    expect(wrapper.text()).toContain(es.config.automations.editor.validation.assignee);
+    await agent.setValue(AGENT_A);
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([{ type: 'SET_ASSIGNEE', agentId: AGENT_A }]);
+    await agent.setValue('');
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([{ type: 'SET_ASSIGNEE', agentId: null }]);
+  });
+});

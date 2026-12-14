@@ -2794,6 +2794,42 @@
           "previousNumber": "XYZ-87"
         }
       },
+      "start": {
+        "templates": "Start from a template",
+        "templatesHint": "It is created off, so you can review it before turning it on.",
+        "blank": "Start from scratch: when does it run?",
+        "blankHint": "Choose what sets it off. Then you define which tickets it applies to and what it does.",
+        "time": "A time passes in a status",
+        "template": {
+          "topicPriority": {
+            "title": "Raise the priority by topic",
+            "text": "When a ticket is created, if the topic is the one you choose, it changes the priority."
+          },
+          "topicAssignee": {
+            "title": "Assign by topic",
+            "text": "When a ticket is created, if the topic is the one you choose, it assigns it to a person."
+          },
+          "slaNotice": {
+            "title": "Notify when an SLA is breached",
+            "text": "When an SLA is breached, it notifies the current assignee.",
+            "writes": "An SLA of this ticket was breached. Review it as soon as you can."
+          },
+          "waitingReminder": {
+            "title": "Remind of the ones waiting for the customer",
+            "text": "After 2 days waiting for the customer, it leaves an internal note.",
+            "writes": "The customer has not replied for a while. Consider writing to them again."
+          },
+          "closeSolved": {
+            "title": "Close the solved ones",
+            "text": "After 4 days in Solved, it moves the ticket to Closed."
+          },
+          "acknowledgement": {
+            "title": "Confirm that we received the ticket",
+            "text": "When a ticket is created, it sends a notice to the customer.",
+            "writes": "Hello,\n\nWe received your message and logged it as ticket {number}. We will reply as soon as we can.\n\nTo add anything, reply to this email.\n\nThe {product} team"
+          }
+        }
+      },
       "eventGroup": {
         "ticket": "Ticket",
         "customer": "Customer",
@@ -3086,6 +3122,8 @@
         "priority": "Priority",
         "statusCategory": "Status category",
         "status": "Status",
+        "chooseTopic": "Choose a topic",
+        "chooseAgent": "Choose a person",
         "chooseStatus": "Choose a status",
         "noteText": "Note text",
         "noticeTemplate": "Text of the notice",
@@ -3127,6 +3165,7 @@
           "noteText": "Write the internal note text.",
           "noticeText": "Write the text of the notice to the customer.",
           "agentNoticeText": "Write the text agents should see.",
+          "assignee": "Choose who it is assigned to.",
           "topic": "Choose a topic.",
           "status": "Choose a status.",
           "statusRepeated": "A rule changes the status only once: keep one status or category action.",

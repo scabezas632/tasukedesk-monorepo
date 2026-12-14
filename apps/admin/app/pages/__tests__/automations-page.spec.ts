@@ -199,6 +199,21 @@ describe('the address of a rule', () => {
     expect(editor(wrapper).exists()).toBe(false);
   });
 
+  it('names what a new rule starts from, so going back chooses again', async () => {
+    const { wrapper, router } = await mountPage(`${LIST}?rule=new`);
+    await flushPromises();
+    expect(wrapper.find('[data-part="rule-template"]').exists()).toBe(true);
+    await router.push(`${LIST}?rule=new-topicPriority`);
+    await flushPromises();
+    expect(heading(wrapper)).toEqual([es.config.automations.add, false]);
+    expect(editor(wrapper).exists()).toBe(true);
+    router.back();
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({ rule: 'new' });
+    expect(editor(wrapper).exists()).toBe(false);
+    expect(wrapper.find('[data-part="rule-template"]').exists()).toBe(true);
+  });
+
   it('closes by going back when the list is the entry before, so the history holds it once', async () => {
     const { wrapper, router } = await mountPage();
     await flushPromises();

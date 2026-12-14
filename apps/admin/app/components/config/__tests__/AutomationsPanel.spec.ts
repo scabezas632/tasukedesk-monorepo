@@ -499,3 +499,63 @@ describe('the warning about the status action when turning a rule on', () => {
     wrapper.unmount();
   });
 });
+
+describe('how a new rule starts', () => {
+  const copy = es.config.automations.start;
+  const opened = async (value: string) => {
+    const { wrapper, actions } = make();
+    await wrapper.setProps({ opened: value });
+    return { wrapper, actions };
+  };
+  const part = (wrapper: Mounted, name: string) => wrapper.findAll(`[data-part="${name}"]`);
+
+  it('offers the templates and, to start from nothing, every trigger by what it is about', async () => {
+    const { wrapper } = await opened('new');
+    expect(wrapper.find('[data-part="automation-rule-editor"]').exists()).toBe(false);
+    expect(wrapper.findAll('[data-part="rule-start"] h2').map((title) => title.text())).toEqual([copy.templates, copy.blank]);
+    expect(wrapper.text()).toContain(copy.templatesHint);
+    expect(part(wrapper, 'rule-template').map((template) => template.get('strong').text())).toEqual(Object.values(copy.template).map(({ title }) => title));
+    expect(wrapper.findAll('[data-part="rule-start"] h3').map((title) => title.text())).toEqual(Object.values(es.config.automations.eventGroup));
+    expect(part(wrapper, 'rule-trigger').map((trigger) => trigger.text())).toContain(copy.time);
+    expect(part(wrapper, 'rule-trigger')).toHaveLength(Object.keys(es.config.automations.eventName).length + 1);
+  });
+
+  it('is an address each, so going back chooses again', async () => {
+    const { wrapper } = await opened('new');
+    const to = (name: string): unknown[] => wrapper.findAllComponents(RouterLinkStub).filter((link) => link.attributes('data-part') === name).map((link) => (link.props('to') as unknown as { query: { rule: string } }).query.rule);
+    expect(to('rule-template')).toEqual(Object.keys(copy.template).map((template) => `new-${template}`));
+    expect(to('rule-trigger')).toEqual(expect.arrayContaining(['new-TIME', 'new-CUSTOMER_REPLIED']));
+  });
+
+  it('opens the rule of the template, off, at what it asks for', async () => {
+    const { wrapper } = await opened('new-topicAssignee');
+    const editor = wrapper.getComponent(AutomationRuleEditor);
+    expect((editor.get('[data-part="automation-rule-name"] input').element as HTMLInputElement).value).toBe(copy.template.topicAssignee.title);
+    expect((editor.get('input[type="checkbox"]').element as HTMLInputElement).checked).toBe(false);
+    expect(editor.get('[aria-current="step"] [data-part="step-title"]').text()).toBe(es.config.automations.steps.if);
+    expect(editor.find('[data-part="rule-unsaved"]').exists()).toBe(false);
+  });
+
+  it('opens a rule with the trigger alone, and no action nobody chose', async () => {
+    const { wrapper } = await opened('new-CUSTOMER_REPLIED');
+    const editor = wrapper.getComponent(AutomationRuleEditor);
+    expect(editor.get('[data-part="rule-step"]').text()).toContain(es.config.automations.eventName.CUSTOMER_REPLIED);
+    expect(editor.findAll('[data-part^="automation-action-"]')).toHaveLength(0);
+  });
+
+  it('is chosen again when the address names no such start', async () => {
+    const { wrapper } = await opened('new-nothing');
+    expect(part(wrapper, 'rule-template')).not.toHaveLength(0);
+  });
+
+  it('keeps the place of the keyboard: what opened it is gone, so the way back has the focus', async () => {
+    const { wrapper } = make();
+    document.body.focus();
+    await wrapper.setProps({ opened: 'new' });
+    await flushPromises();
+    expect(document.activeElement).toBe(wrapper.get('[data-part="automation-cancel"]').element);
+    await wrapper.get('[data-part="automation-cancel"]').trigger('click');
+    expect(wrapper.emitted('update:opened')).toEqual([[undefined]]);
+    wrapper.unmount();
+  });
+});

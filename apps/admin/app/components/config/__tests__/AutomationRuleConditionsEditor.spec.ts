@@ -411,3 +411,22 @@ describe('the line of a condition', () => {
     wrapper.unmount();
   });
 });
+
+describe('a condition on a topic still to be chosen, as a template leaves it', () => {
+  const topics = createLookup({ ...EMPTY_DIRECTORY, topics: [{ id: 'billing', name: 'Facturación', parentTopicId: null, depth: 1, archived: false }] } as unknown as Parameters<typeof createLookup>[0]);
+
+  it('asks for it, never read as «Sin tema», and is done once one is chosen', async () => {
+    const wrapper = mount(AutomationRuleConditionsEditor, {
+      props: { lookup: topics, invalid: ['condition-all-0'], modelValue: { all: [{ field: 'TOPIC', operator: 'IS', value: '' }], any: [] }, 'onUpdate:modelValue': (modelValue: AutomationConditions) => void wrapper.setProps({ modelValue }) },
+    });
+    const value = () => wrapper.get('[data-part="condition-all-0"]').findAll('select').at(-1)!;
+    const chosen = () => (value().element as HTMLSelectElement).selectedOptions[0]?.textContent?.trim();
+    expect(chosen()).toBe(es.config.automations.editor.chooseTopic);
+    expect(value().attributes('aria-invalid')).toBe('true');
+    await value().setValue('billing');
+    expect(wrapper.props('modelValue')!.all).toEqual([{ field: 'TOPIC', operator: 'IS', value: 'billing' }]);
+    expect(value().findAll('option').map((option) => option.text())).toEqual([es.config.automations.conditions.noTopic, 'Facturación']);
+    await value().setValue('');
+    expect(wrapper.props('modelValue')!.all).toEqual([{ field: 'TOPIC', operator: 'IS', value: null }]);
+  });
+});

@@ -5,7 +5,7 @@ import ConfigPage from '../../components/config/ConfigPage.vue';
 import UnsavedChangesDialog from '../../components/config/UnsavedChangesDialog.vue';
 import { useAutomationRules } from '../../composables/useAutomationRules';
 import { useUnsavedChanges } from '../../composables/useUnsavedChanges';
-import { NEW_RULE, ruleInAddress, withRule } from '../../utils/automation-address';
+import { isNewRule, ruleInAddress, withRule } from '../../utils/automation-address';
 import { createLookup, EMPTY_DIRECTORY } from '../../utils/directory';
 
 // ADR-0085 §7, §10: the product's automation rules, for its PRODUCT_ADMIN.
@@ -39,7 +39,7 @@ const router = useRouter();
 const opened = computed(() => ruleInAddress(route.query));
 /** Over the list, the screen is the one of a rule: it says which, and the line about the list goes. A rule that is gone leaves the list. */
 const title = computed(() => {
-  if (opened.value === NEW_RULE) return t('config.automations.add');
+  if (isNewRule(opened.value)) return t('config.automations.add');
   return rules.items.value.some((rule) => rule.id === opened.value) ? t('config.automations.editTitle') : t('config.automations.title');
 });
 const onList = computed(() => title.value === t('config.automations.title'));

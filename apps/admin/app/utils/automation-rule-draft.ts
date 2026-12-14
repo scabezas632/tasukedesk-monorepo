@@ -53,6 +53,9 @@ export type TriggerDraft =
       statusId: string | null;
     };
 
+/** What a time rule waits until it is said otherwise. */
+export const STARTING_TIME_TRIGGER = { kind: 'TIME', amount: 4, unit: 'DAYS', statusScope: 'any', statusId: null } as const satisfies TriggerDraft;
+
 export interface RuleDraft {
   name: string;
   stopProcessing: boolean;
@@ -135,6 +138,7 @@ export type RuleDraftValidationIssue =
   | 'noticeText'
   | 'agentNoticeText'
   | 'topic'
+  | 'assignee'
   | 'status'
   | 'statusRepeated'
   | 'tag'
@@ -146,7 +150,7 @@ export type RuleDraftValidationIssue =
 
 const conditionInvalid = (condition: AutomationCondition): boolean => {
   if (condition.field === 'CUSTOM_FIELD') return customFieldConditionInvalid(condition);
-  if (condition.field === 'OWNER_TEAM' || condition.field === 'STATUS' || condition.field === 'TICKET_TAG' || condition.field === 'COMPANY_TAG' || condition.field === 'ALIAS') return condition.value === '';
+  if (condition.field === 'TOPIC' || condition.field === 'OWNER_TEAM' || condition.field === 'STATUS' || condition.field === 'TICKET_TAG' || condition.field === 'COMPANY_TAG' || condition.field === 'ALIAS') return condition.value === '';
   return false;
 };
 
@@ -171,6 +175,7 @@ function actionIssues(action: AutomationAction): RuleDraftValidationIssue[] {
     if (action.recipients.kind === 'AGENTS' && action.recipients.agentIds.length === 0) issues.push('notifyAgents');
   }
   if (action.type === 'SET_TOPIC' && action.topicId === '') issues.push('topic');
+  if (action.type === 'SET_ASSIGNEE' && action.agentId === '') issues.push('assignee');
   if (action.type === 'SET_STATUS' && action.statusId === '') issues.push('status');
   if ((action.type === 'ADD_TICKET_TAG' || action.type === 'REMOVE_TICKET_TAG') && action.tagId === '') issues.push('tag');
   return issues;
