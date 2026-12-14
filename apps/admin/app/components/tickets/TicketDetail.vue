@@ -19,6 +19,7 @@ import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiState from '../ui/UiState.vue';
 import UiNotice from '../ui/UiNotice.vue';
+import UiResizeHandle from '../ui/UiResizeHandle.vue';
 import CompanyLinkDialog from './CompanyLinkDialog.vue';
 import TopicDialog from './TopicDialog.vue';
 import TicketTagsDialog from './TicketTagsDialog.vue';
@@ -264,6 +265,7 @@ const dependencies = ref<TicketDependency[]>([]);
 const dependenciesRead = ref(false);
 const conversation = ref<string>(CUSTOMER_TAB);
 const conversationsId = useId();
+const sideId = useId();
 const conversationTab = (id: string): string => `${conversationsId}-tab-${id}`;
 const conversationPanel = (id: string): string => `${conversationsId}-panel-${id}`;
 const activeConversation = computed(() => (dependencies.value.some((dependency) => dependency.ticketId === conversation.value) ? conversation.value : CUSTOMER_TAB));
@@ -794,7 +796,17 @@ const onTouchEnd = (event: TouchEvent): void => {
         In the side panel and below 80rem the wrappers are not boxes (`display: contents`) and the ticket reads as one column, as before.
       -->
       <div class="detail__columns">
-      <div class="detail__side">
+      <UiResizeHandle
+        v-if="expanded"
+        class="detail__resize"
+        name="ticket-side"
+        :controls="sideId"
+        :min="22"
+      />
+      <div
+        :id="sideId"
+        class="detail__side"
+      >
       <TicketHeader
         :key="`header-${ticketId}`"
         ref="header"
@@ -1223,6 +1235,7 @@ const onTouchEnd = (event: TouchEvent): void => {
   flex: none;
   align-items: center;
   gap: var(--space-1);
+  margin-inline-start: auto; /* in a narrow pane it takes a second row, at the same end */
 }
 
 /* On a phone the way back, «Derivar», «Más acciones» and the arrows share one line: the way back keeps its arrow and says its words to a screen reader only. */
@@ -1284,7 +1297,14 @@ const onTouchEnd = (event: TouchEvent): void => {
 .detail--wide .detail__columns {
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(0, 1fr) var(--detail-width);
+  grid-template-columns: minmax(0, 1fr) var(--panel-width, var(--detail-width));
+}
+
+/* ADR-0146: in the margin of the side column, along the whole conversation. */
+.detail__resize {
+  --resize-offset: calc(var(--space-3) / 2);
+  grid-row: 1;
+  grid-column: 2;
 }
 
 .detail--wide .detail__main {

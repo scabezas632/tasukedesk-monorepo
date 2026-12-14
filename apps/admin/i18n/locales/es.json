@@ -1462,6 +1462,10 @@
     }
   },
   "common": {
+    "resizePanel": {
+      "label": "Cambiar el ancho del panel",
+      "help": "Arrastra para cambiar el ancho del panel. Doble clic o Intro: vuelve al ancho inicial."
+    },
     "close": "Cerrar",
     "dismiss": "Descartar aviso",
     "loading": "Cargando…",
@@ -4709,6 +4713,10 @@
         "title": "UiTabs",
         "text": "Pestañas con teclado completo: flechas, Inicio y Fin."
       },
+      "ui-resize-handle": {
+        "title": "UiResizeHandle",
+        "text": "El borde de un panel lateral que cambia su ancho: se arrastra o se mueve con las flechas, se detiene en sus límites y el navegador recuerda el ancho. Doble clic o Intro vuelve al inicial."
+      },
       "ui-field-help": {
         "title": "UiFieldHelp",
         "text": "Un aviso que se abre al pulsar, nunca al pasar el cursor. Ocupa una fila bajo la etiqueta y empuja el campo, así que nunca lo tapa."
@@ -4819,6 +4827,7 @@
       "noticeFlush": "De borde a borde",
       "icons": "Todos los iconos",
       "sort": "Pulsa la cabecera para cambiar de estado",
+      "resize": "Arrastra el borde, o llévale el foco y usa las flechas, Inicio, Fin e Intro",
       "toast": "Pulsa para ver cada aviso",
       "expired": "Ventana cerrada",
       "note": "Nota con autoría y hora",
@@ -4936,6 +4945,10 @@
         "error": "No se pudo guardar el cambio.",
         "success": "El cambio quedó guardado."
       }
+    },
+    "resize": {
+      "content": "El contenido cede el espacio.",
+      "panel": "El panel toma el ancho elegido."
     },
     "sort": {
       "label": "Prioridad",

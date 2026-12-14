@@ -59,6 +59,37 @@ async function bodyOf(page: Page, statusId: string): Promise<{ x: number; y: num
 }
 
 test.describe('the workflow canvas (ADR-0093)', () => {
+  // ADR-0146: the edge of the side panel, beside the canvas; on a narrow screen the panel is a sheet and has no edge to drag.
+  test('resizes the side panel by its edge and keeps its width', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const world = await seedWorkspace();
+    const id = await statusIds(world);
+    await signIn(page, world.agent);
+    await openEditor(page);
+    await openCanvas(page);
+    const edge = modal(page).getByRole('separator', { name: message('common.resizePanel.label') });
+    const width = async (): Promise<number> => (await panel(page).boundingBox())?.width ?? 0;
+    await expect(edge).toHaveCount(0);
+    const at = await bodyOf(page, id('Nuevo'));
+    await page.mouse.click(at.x, at.y);
+    await expect(panel(page)).toBeVisible();
+    const first = await width();
+    const from = await centre(edge);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x - 120, from.y, { steps: 4 });
+    await page.mouse.up();
+    expect(Math.abs((await width()) - (first + 120))).toBeLessThanOrEqual(1);
+    await page.keyboard.press('Escape');
+    await expect(modal(page), 'with no drag, Escape is the dialog’s again').toBeHidden();
+    await openCanvas(page);
+    const again = await bodyOf(page, id('Nuevo'));
+    await page.mouse.click(again.x, again.y);
+    expect(Math.abs((await width()) - (first + 120))).toBeLessThanOrEqual(1);
+    await page.setViewportSize({ width: 900, height: 900 });
+    await expect(edge).toBeHidden();
+  });
+
   test('opens in a full-screen modal over the list, closes with Escape back to the button, and keeps the unpublished draft', async ({ page }) => {
     const world = await seedWorkspace();
     const id = await statusIds(world);

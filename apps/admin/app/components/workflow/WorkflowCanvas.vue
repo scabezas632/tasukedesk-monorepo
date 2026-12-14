@@ -14,6 +14,7 @@ import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiMenu from '../ui/UiMenu.vue';
 import UiNotice from '../ui/UiNotice.vue';
+import UiResizeHandle from '../ui/UiResizeHandle.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import WorkflowEdgeFacts from './WorkflowEdgeFacts.vue';
 import WorkflowStatusPanel from './WorkflowStatusPanel.vue';
@@ -765,8 +766,16 @@ function key(event: KeyboardEvent): void {
       </UiNotice>
     </div>
 
+    <UiResizeHandle
+      v-if="selection"
+      class="canvas__resize"
+      name="workflow"
+      :controls="`${id}-side`"
+      :min="18"
+    />
     <aside
       v-if="selection"
+      :id="`${id}-side`"
       ref="panel"
       class="panel"
       data-part="panel"
@@ -931,9 +940,31 @@ function key(event: KeyboardEvent): void {
   align-items: stretch;
 }
 
+/* ADR-0146: the panel is resized where it stands beside the canvas; below that width it is a sheet over it. */
+.canvas__resize {
+  display: none;
+}
+
 @media (min-width: 64rem) {
   .canvas--panel {
-    grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem);
+    grid-template-columns: minmax(0, 1fr) var(--panel-width, minmax(18rem, 24rem));
+  }
+
+  .canvas--panel > .canvas__main {
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  .canvas--panel > .panel {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .canvas__resize {
+    --resize-offset: calc(var(--space-4) / -2); /* the middle of the gap */
+    display: block;
+    grid-row: 1;
+    grid-column: 2;
   }
 }
 

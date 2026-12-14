@@ -4,6 +4,7 @@
 - Implementación: Completa
 - Decidida por: el dueño del producto (decisión de producto del 2026-10-18)
 - Fecha: 2026-10-18
+- Modificada por: [ADR-0146](0146-ancho-de-los-paneles-laterales.md) (el separador arrastrable que aquí se descartó)
 - Relacionada con: [ADR-0037](0037-slack-opcional-y-panel-como-espacio-de-trabajo-completo.md) (el panel es el espacio
   de trabajo completo), [ADR-0064](0064-vista-kanban-de-la-bandeja.md) (§1: la disposición de la bandeja en la
   dirección y en la memoria del navegador; §7: el teclado), [ADR-0067](0067-actividad-del-ticket-conversacion-e-historial.md)

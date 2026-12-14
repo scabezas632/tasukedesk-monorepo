@@ -257,6 +257,25 @@ describe('the layout of the inbox page', () => {
     wrapper.unmount();
   });
 
+  // ADR-0146: the pane is resized where it stands beside the list, never where the ticket takes its place or the whole workspace.
+  it('lets the pane of the open ticket be resized beside the list only', async () => {
+    const pane = { props: ['expanded'], template: '<div />' };
+    const open = async (wide: boolean, query: Record<string, string> = {}): Promise<{ handle: boolean; controls: string | undefined; pane: string | undefined }> => {
+      route.params = { view: 'inbox', id: 'tk1' };
+      route.query = query;
+      Object.assign(globalThis, { useMediaQuery: (media: string) => ref(wide && media.includes('min-width')) });
+      const wrapper = mount(QueuePage, { attachTo: document.body, global: { stubs: { TicketDetail: pane, NuxtLink: true } } });
+      await flushPromises();
+      const handle = wrapper.find('[data-part="resize"]');
+      const found = { handle: handle.exists(), controls: handle.exists() ? handle.attributes('aria-controls') : undefined, pane: wrapper.get('.workspace__detail').attributes('id') };
+      wrapper.unmount();
+      return found;
+    };
+    expect(await open(true)).toEqual({ handle: true, controls: 'ticket-pane', pane: 'ticket-pane' });
+    expect((await open(true, { full: '1' })).handle).toBe(false);
+    expect((await open(false)).handle).toBe(false);
+  });
+
   it('never offers the board on the discarded list, and ignores layout=kanban there', async () => {
     window.localStorage.setItem(LAYOUT_STORAGE_KEY, 'kanban');
     currentView.value = 'discarded';

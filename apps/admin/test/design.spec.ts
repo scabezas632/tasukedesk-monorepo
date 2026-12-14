@@ -73,6 +73,7 @@ const SECTIONS = [
   'ui-option-cards',
   'ui-dialog',
   'ui-tabs',
+  'ui-resize-handle',
   'ui-field-help',
   'ui-state',
   'ui-notice',

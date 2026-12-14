@@ -1462,6 +1462,10 @@
     }
   },
   "common": {
+    "resizePanel": {
+      "label": "Resize the panel",
+      "help": "Drag to resize the panel. Double-click or press Enter to go back to the first width."
+    },
     "close": "Close",
     "dismiss": "Dismiss notice",
     "loading": "Loading…",
@@ -4709,6 +4713,10 @@
         "title": "UiTabs",
         "text": "Tabs with full keyboard use: arrows, Home and End."
       },
+      "ui-resize-handle": {
+        "title": "UiResizeHandle",
+        "text": "The edge of a side panel that changes its width: dragged or moved with the arrows, it stops at its limits and the browser remembers the width. A double click or Enter goes back to the first one."
+      },
       "ui-field-help": {
         "title": "UiFieldHelp",
         "text": "A toggletip that opens on a press, never on hover. It takes a row under the label and pushes the field down, so it never covers it."
@@ -4819,6 +4827,7 @@
       "noticeFlush": "Edge to edge",
       "icons": "Every icon",
       "sort": "Press the header to change its state",
+      "resize": "Drag the edge, or focus it and use the arrows, Home, End and Enter",
       "toast": "Press to see each toast",
       "expired": "Window closed",
       "note": "A note with author and time",
@@ -4936,6 +4945,10 @@
         "error": "The change could not be saved.",
         "success": "The change was saved."
       }
+    },
+    "resize": {
+      "content": "The content gives up the room.",
+      "panel": "The panel takes the width chosen."
     },
     "sort": {
       "label": "Priority",

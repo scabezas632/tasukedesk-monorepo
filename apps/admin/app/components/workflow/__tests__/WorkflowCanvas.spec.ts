@@ -48,6 +48,19 @@ afterEach(() => {
   toasts.value = [];
 });
 
+// ADR-0146: what the drag does is the handle's own spec; here it stands beside the side panel, and only while there is one.
+describe('resizing the side panel of the canvas', () => {
+  it('offers the edge of the panel while the panel is open', async () => {
+    const { wrapper } = await open();
+    await showCanvas(wrapper);
+    expect(canvasOf(wrapper).find('[data-part="resize"]').exists()).toBe(false);
+    await wrapper.get('g[data-status="prog"]').trigger('keydown', { key: 'Enter' });
+    await flushPromises();
+    expect(canvasOf(wrapper).get('[data-part="resize"]').attributes('aria-controls')).toBe(panelOf(wrapper).attributes('id'));
+    wrapper.unmount();
+  });
+});
+
 describe('opening the canvas from the list (ADR-0093)', () => {
   it('opens on the list, with the canvas one press away in a full-screen modal that reads the saved positions', async () => {
     const opened = await open();
