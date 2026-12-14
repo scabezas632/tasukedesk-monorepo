@@ -5,7 +5,9 @@
 - Decidida por: el dueño del producto (aceptada el 2026-10-24)
 - Modificada por: [ADR-0091](0091-etiquetas-de-tickets-y-empresas.md) (condiciones por etiqueta del ticket y de la
   empresa; agregar y quitar una etiqueta del ticket como acción),
-  [ADR-0116](0116-grupos-de-productos-en-el-widget.md) (§2: el alias como condición de las reglas)
+  [ADR-0116](0116-grupos-de-productos-en-el-widget.md) (§2: el alias como condición de las reglas),
+  [ADR-0144](0144-estado-especifico-en-las-automatizaciones.md) (§3: cambiar a un estado específico como acción; avisos
+  cuando una acción de estado no funciona)
 - Fecha: 2026-10-24
 - Decisiones de producto (2026-10-24): reglas por evento y por tiempo; eventos: ticket creado, el cliente respondió,
   cambió el estado, cambió el asignado, la prioridad o el tema, se venció el SLA y una derivación se creó; condiciones por
