@@ -228,6 +228,18 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
       expect((await shown()).required).toEqual(['kind']);
     });
 
+    it.each([
+      ['1250', 1250], ['12,5', 12.5], ['12.50', 12.5], ['0,125', 0.125], ['-3.5', -3.5], ['1234.567', 1234.567],
+    ])('reads the number %s with either decimal sign', async (typed, read) => {
+      expect(await send({ amount: [typed] })).toMatchObject({ saved: true });
+      expect(await values()).toEqual({ amount: read });
+    });
+
+    it.each(['1.250', '1,250', '-12.000', '+125,000', '1.250.000', '1.250,50'])('asks for the number %s again, which could be a thousand times another: it is never saved as a small one', async (typed) => {
+      expect(await send({ amount: [typed] })).toMatchObject({ saved: false, problems: { amount: 'TYPE' } });
+      expect(await values()).toEqual({});
+    });
+
     it('says nothing of an optional field left blank', async () => {
       expect(await send({ invoice: ['F-1'], kind: ['other'], amount: [''], since: [''] })).toEqual({ kind: 'ANSWERED', saved: true, problems: {} });
       expect(await shown()).toMatchObject({ state: 'ENOUGH' });
@@ -245,7 +257,7 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
     });
 
     it('never takes a field it does not ask for, nor one the form does not know', async () => {
-      expect(await send({ invoice: ['F-1'], projectId: ['p-1'], companyId: ['c-1'], unknown: ['x'], __proto__: ['x'] })).toEqual({ kind: 'ANSWERED', saved: true, problems: { kind: 'REQUIRED' } });
+      expect(await send({ invoice: ['F-1'], projectId: ['p-1'], companyId: ['c-1'], unknown: ['x'], ['__proto__']: ['x'] })).toEqual({ kind: 'ANSWERED', saved: true, problems: { kind: 'REQUIRED' } });
       expect(await values()).toEqual({ invoice: 'F-1' });
     });
 
@@ -267,6 +279,34 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
       };
       expect(await send({ invoice: ['F-CUSTOMER'], kind: ['other'] })).toEqual({ kind: 'ANSWERED', saved: true, problems: {} });
       expect(await values()).toEqual({ invoice: 'F-AGENT', kind: 'other' });
+    });
+
+    it('fails, instead of saying it saved, when every write is lost', async () => {
+      tickets.save = () => Promise.resolve(Err(new ConcurrencyError('Ticket', ticketId)));
+      await expect(send({ invoice: ['F-1'] })).rejects.toBeInstanceOf(ConcurrencyError);
+      expect(await values()).toEqual({});
+    });
+
+    it('is not available when the ticket is closed between the reading and the write', async () => {
+      const save = tickets.save.bind(tickets);
+      tickets.save = async () => {
+        tickets.save = save;
+        await save(Ticket.fromSnapshot({ ...(await storedTicket()).toSnapshot(), state: { type: 'PRODUCT', statusId: CLOSED, statusCategory: StatusCategory.CLOSED, workflowVersion: 1 } }));
+        return Err(new ConcurrencyError('Ticket', ticketId));
+      };
+      expect(await send({ invoice: ['F-1'] })).toEqual({ kind: 'UNAVAILABLE' });
+      expect(await values()).toEqual({});
+    });
+
+    it('tells an answer that stopped fitting its field before the write, and saves the others', async () => {
+      const save = tickets.save.bind(tickets);
+      tickets.save = () => {
+        tickets.save = save;
+        forms.define(PRODUCT, [INVOICE, { ...KIND, options: [{ value: 'damage', label: 'Daño' }] }]);
+        return Promise.resolve(Err(new ConcurrencyError('Ticket', ticketId)));
+      };
+      expect(await send({ invoice: ['F-1'], kind: ['other'] })).toEqual({ kind: 'ANSWERED', saved: true, problems: { kind: 'NOT_AN_OPTION' } });
+      expect(await values()).toEqual({ invoice: 'F-1' });
     });
   });
 

@@ -69,6 +69,12 @@ export interface CompleteFieldRequestDeps extends FieldRequestAccessDeps {
 type Values = ReadonlyMap<string, unknown>;
 type SaveOutcome = 'SAVED' | 'NOTHING' | 'UNAVAILABLE';
 
+/** What one try of the write did, with the answers that stopped fitting their field since they were read. */
+interface Written {
+  readonly outcome: SaveOutcome;
+  readonly problems: ReadonlyMap<string, FieldAnswerProblem>;
+}
+
 /** The answers that may be saved together, with the form they leave, and what is wrong with the others. */
 interface Settled {
   readonly form: CustomFieldForm;
@@ -210,7 +216,11 @@ export class CompleteFieldRequest {
     const values = new Map(answers);
     for (let lost = 0; values.size > 0; ) {
       const written = await this.deps.unitOfWork.run(() => this.write(claims, values));
-      if (written.isOk()) return written.unwrap();
+      if (written.isOk()) {
+        const { outcome, problems: found } = written.unwrap();
+        for (const [key, problem] of found) problems.set(key, problem);
+        return outcome;
+      }
       const error = written.unwrapErr();
       if (error instanceof TicketNotModifiableError) return 'UNAVAILABLE';
       if (error instanceof ConcurrencyError) {
@@ -228,14 +238,14 @@ export class CompleteFieldRequest {
     return 'NOTHING';
   }
 
-  private async write(claims: FieldRequestClaims | undefined, answers: Values): Promise<Result<SaveOutcome, ValuesError>> {
+  private async write(claims: FieldRequestClaims | undefined, answers: Values): Promise<Result<Written, ValuesError>> {
     const open = await openFieldRequestOf(this.deps, claims);
-    if (open === undefined) return Ok('UNAVAILABLE');
-    const { values } = await this.settle(open, answers);
-    if (values.size === 0) return Ok('NOTHING');
+    if (open === undefined) return Ok({ outcome: 'UNAVAILABLE', problems: new Map() });
+    const { values, problems } = await this.settle(open, answers);
+    if (values.size === 0) return Ok({ outcome: 'NOTHING', problems });
     const ctx = this.deps.contexts.create({ actor: open.actor });
     const changed = await changeCustomFieldsOf(this.deps, open.ticket, open.category, Object.fromEntries(values), { editor: CustomFieldEditor.REQUEST, hostOptions: 'LABELLED' }, { kind: 'CUSTOMER', actor: open.actor }, ctx, 'FIELD_REQUEST');
-    return changed.isErr() ? changed : Ok('SAVED');
+    return changed.isErr() ? changed : Ok({ outcome: 'SAVED', problems });
   }
 }
 

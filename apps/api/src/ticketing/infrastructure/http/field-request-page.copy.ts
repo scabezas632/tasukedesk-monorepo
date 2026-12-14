@@ -111,7 +111,7 @@ const COPY: Readonly<Record<CustomerLanguage, FieldRequestPageCopy>> = {
   },
 };
 
-const NOT_A_NUMBER: Readonly<Record<CustomerLanguage, string>> = { es: 'Escribe un número.', en: 'Enter a number.' };
+const NOT_A_NUMBER: Readonly<Record<CustomerLanguage, string>> = { es: 'Escribe un número, sin separador de miles.', en: 'Enter a number, without a thousands separator.' };
 
 export const fieldRequestCopyOf = (locale: CustomerLanguage): FieldRequestPageCopy => COPY[locale];
 

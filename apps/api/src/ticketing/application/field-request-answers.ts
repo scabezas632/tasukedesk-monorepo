@@ -18,6 +18,8 @@ export type FieldAnswerProblem =
 export type FieldAnswerProblems = Readonly<Record<string, FieldAnswerProblem>>;
 
 const NUMBER = /^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d{1,3})?$/i;
+/** `1.250` and `1,250` are a thousand and something for some people and one and something for others: read as either, it could be wrong by a thousand. */
+const GROUPED = /^[+-]?[1-9]\d{0,2}[.,]\d{3}$/;
 
 /**
  * The value an answer of an HTML form gives a field, or `undefined` for a blank one: a form only sends text. What cannot be read as the field's type is given as it
@@ -29,7 +31,7 @@ export function answerValueOf(type: CustomFieldDefinitionType, raw: readonly str
   if (first === undefined || type === 'FILE') return undefined;
   switch (type) {
     case 'NUMBER':
-      return NUMBER.test(first) ? Number(first.replace(',', '.')) : first;
+      return NUMBER.test(first) && !GROUPED.test(first) ? Number(first.replace(',', '.')) : first;
     case 'CHECKBOX':
       return first === 'true' ? true : first === 'false' ? false : first;
     case 'MULTI_SELECT':

@@ -73,7 +73,7 @@ describe('the page of a field request', () => {
     const html = render(view({ required: [field('n', { type: 'NUMBER' }, { problem: 'TYPE', typed: ['mucho'] })] }));
     expect(textOf(html)).toContain('Revisa los campos marcados.');
     expect(textOf(html)).not.toContain('Necesitamos estos datos para avanzar.'); // one message at a time
-    expect(textOf(html)).toContain('Escribe un número.');
+    expect(textOf(html)).toContain('Escribe un número, sin separador de miles.');
     expect(html).toMatch(/<input[^>]*value="mucho"/);
     expect(html).toMatch(/<input[^>]*aria-invalid="true"[^>]*aria-describedby="[^"]*n-problem[^"]*"/);
     expect(html).toContain('id="n-problem"');
