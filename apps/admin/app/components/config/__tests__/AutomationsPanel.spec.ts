@@ -58,9 +58,11 @@ const second: AutomationRule = { ...rule, id: '00000000-0000-7000-8000-000000000
 
 type Mounted = ReturnType<typeof make>['wrapper'];
 
+const rowOf = (wrapper: Mounted, name: string) => wrapper.findAll('[data-part="automation-rule"]').find((row) => row.get('[data-part="automation-name"]').text() === name)!;
+const menuOf = (wrapper: Mounted, name: string) => rowOf(wrapper, name).get('[data-part="automation-menu"]');
 /** Opens the «⋯» menu of the rule's row and presses one of its items. */
-const pressInMenu = async (wrapper: Mounted, part: string) => {
-  await wrapper.get('[data-part="automation-menu"]').trigger('click');
+const pressInMenu = async (wrapper: Mounted, part: string, name = wrapper.get('[data-part="automation-name"]').text()) => {
+  await menuOf(wrapper, name).trigger('click');
   await flushPromises();
   await wrapper.get(`[data-part="${part}"]`).trigger('click');
   await flushPromises();
@@ -124,10 +126,10 @@ describe('a row of the list', () => {
   it('says the whole rule under its name, in the language of the panel, without repeating the state', async () => {
     const { wrapper } = make(undefined, { rules: [{ ...rule, conditions: { all: [{ field: 'CHANNEL', operator: 'IS', value: 'EMAIL' }], any: [] } }] });
     const said = () => wrapper.get('[data-part="automation-sentence"]').text();
-    expect(said()).toBe('Cuando se crea un ticket, si el canal es correo, entonces cambia la prioridad a Urgente.');
+    expect(said()).toBe('Si el canal es correo: cambia la prioridad a Urgente.');
     setLocale('en');
     await nextTick();
-    expect(said()).toBe('When a ticket is created, if the channel is email, then set the priority to Urgent.');
+    expect(said()).toBe('If the channel is email: set the priority to Urgent.');
     wrapper.unmount();
   });
 
@@ -135,7 +137,7 @@ describe('a row of the list', () => {
     const notice: AutomationRule = { ...second, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Texto del aviso' }] };
     const { wrapper } = make(undefined, { rules: [rule, notice] });
     const [internal, seen] = wrapper.findAll('[data-part="automation-sentence"]').map((sentence) => sentence.text());
-    expect(seen).toBe(`Cuando se crea un ticket, envía un aviso al cliente. ${es.config.automations.sentence.customerSees}`);
+    expect(seen).toBe(`A todos los tickets: envía un aviso al cliente. ${es.config.automations.sentence.customerSees}`);
     expect(internal).not.toContain(es.config.automations.sentence.customerSees);
     wrapper.unmount();
   });
@@ -161,10 +163,10 @@ describe('a row of the list', () => {
     await flushPromises();
     expect(api.mock.calls.map(([url]) => url).sort()).toEqual([`/api/products/${rule.productId}/aliases`, `/api/products/${rule.productId}/custom-fields`]);
     const said = () => wrapper.get('[data-part="automation-sentence"]').text();
-    expect(said()).toContain('si cumple una condición sobre el alias y «Puestos» es mayor que 10,');
+    expect(said()).toContain('Si cumple una condición sobre el alias y «Puestos» es mayor que 10:');
     answer();
     await flushPromises();
-    expect(said()).toContain('si el alias es Web · Grupo y «Puestos» es mayor que 10,');
+    expect(said()).toContain('Si el alias es Web · Grupo y «Puestos» es mayor que 10:');
     wrapper.unmount();
   });
 
@@ -273,50 +275,114 @@ describe('deleting an automation rule', () => {
   });
 });
 
+describe('the groups of the list', () => {
+  const slaRule: AutomationRule = { ...rule, id: '00000000-0000-7000-8000-0000000000b1', name: 'SLA', trigger: { type: 'EVENT', event: 'SLA_BREACHED' } };
+  const timeRule: AutomationRule = { ...rule, id: '00000000-0000-7000-8000-0000000000b2', name: 'Cerrar', trigger: { type: 'TIME', after: { amount: 96, unit: 'HOURS' }, status: { category: 'SOLVED', statusId: null } } };
+
+  it('are titled by the trigger, with the number of a rule only where there is an order to follow', () => {
+    const { wrapper } = make(undefined, { rules: [rule, timeRule, slaRule, second] });
+    const groups = wrapper.findAll('[data-part="automation-group"]').map((group) => ({
+      title: group.get('h2').text(),
+      rules: group.findAll('[data-part="automation-name"]').map((name) => name.text()),
+      numbers: group.findAll('[data-part="automation-position"]').map((position) => position.text()),
+      named: wrapper.get(`#${group.attributes('aria-labelledby')}`).text(),
+    }));
+    const { event } = es.config.automations.trigger;
+    expect(groups).toEqual([
+      { title: event.TICKET_CREATED, rules: ['Urgentes', 'Bienvenida'], numbers: ['1', '2'], named: event.TICKET_CREATED },
+      { title: es.config.automations.groupTime, rules: ['Cerrar'], numbers: [], named: es.config.automations.groupTime },
+      { title: event.SLA_BREACHED, rules: ['SLA'], numbers: [], named: event.SLA_BREACHED },
+    ]);
+    wrapper.unmount();
+  });
+
+  it('say how often the rules by time are checked, and each one its own time', () => {
+    const { wrapper } = make(undefined, { rules: [rule, timeRule] });
+    const notes = wrapper.findAll('[data-part="automation-group-note"]');
+    expect(notes.map((note) => note.text())).toEqual([es.config.automations.groupTimeNote]);
+    expect(rowOf(wrapper, 'Cerrar').get('[data-part="automation-sentence"]').text()).toBe('Tras 4 días en Resuelto: cambia la prioridad a Urgente.');
+    wrapper.unmount();
+  });
+
+  it('names the rules a rule that stops leaves out, each way its kind works', async () => {
+    const stop: AutomationRule = { ...rule, stopProcessing: true };
+    const third: AutomationRule = { ...second, id: '00000000-0000-7000-8000-0000000000b3', name: 'Tercera' };
+    const fourth: AutomationRule = { ...second, id: '00000000-0000-7000-8000-0000000000b4', name: 'Cuarta' };
+    const { wrapper } = make(undefined, { rules: [stop, second, third, fourth, slaRule] });
+    const stops = () => wrapper.findAll('[data-part="automation-stops"]').map((line) => line.text());
+    expect(stops()).toEqual(['Se detiene aquí. Los tickets que cumplen esta regla no pasan por «Bienvenida», «Tercera» ni «Cuarta».']);
+    await wrapper.setProps({ rules: [stop, { ...second, enabled: false }, slaRule] });
+    expect(stops()).toEqual([]);
+    await wrapper.setProps({ rules: [{ ...timeRule, stopProcessing: true }, { ...timeRule, id: third.id, name: 'Recordar' }] });
+    expect(stops()).toEqual(['Se detiene aquí. Los tickets que cumplen esta regla no pasan por «Recordar» hasta la revisión siguiente.']);
+    wrapper.unmount();
+  });
+});
+
 describe('reordering automation rules', () => {
-  it('moves a rule down by sending the whole order with the two rules swapped', async () => {
-    const reorder = vi.fn(() => Promise.resolve({ ok: true as const }));
-    const { wrapper } = make(undefined, { rules: [rule, second], reorder });
-    const [firstRow] = wrapper.findAll('[data-part="automation-rule"]');
-    await firstRow!.get('[data-part="automation-move-down"]').trigger('click');
-    await flushPromises();
-    expect(reorder).toHaveBeenCalledWith([second.id, rule.id]);
-    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+  const other: AutomationRule = { ...rule, id: '00000000-0000-7000-8000-0000000000c1', name: 'SLA', trigger: { type: 'EVENT', event: 'SLA_BREACHED' } };
+  const ok = () => vi.fn(() => Promise.resolve({ ok: true as const }));
+
+  it('moves a rule past the next one of its group, sending the whole order with the two swapped', async () => {
+    const reorder = ok();
+    const { wrapper } = make(undefined, { rules: [rule, other, second], reorder });
+    await pressInMenu(wrapper, 'automation-move-down', rule.name);
+    expect(reorder).toHaveBeenLastCalledWith([second.id, other.id, rule.id]);
+    await pressInMenu(wrapper, 'automation-move-up', second.name);
+    expect(reorder).toHaveBeenCalledTimes(2);
+    expect(reorder).toHaveBeenLastCalledWith([second.id, other.id, rule.id]);
     wrapper.unmount();
   });
 
-  it('moves a rule up and shows the refusal when the order changed meanwhile', async () => {
-    const reorder = vi.fn(() => Promise.resolve({ ok: false as const, code: 'CONCURRENT_MODIFICATION' }));
-    const { wrapper } = make(undefined, { rules: [rule, second], reorder });
-    const rows = wrapper.findAll('[data-part="automation-rule"]');
-    await rows[1]!.get('[data-part="automation-move-up"]').trigger('click');
-    await flushPromises();
-    expect(reorder).toHaveBeenCalledWith([second.id, rule.id]);
-    expect(wrapper.get('[role="status"]').text()).toBe(es.errors.CONCURRENT_MODIFICATION);
+  it('offers only the moves there are: none for the only rule of its trigger', async () => {
+    const { wrapper } = make(undefined, { rules: [rule, other, second] });
+    const offered: Record<string, string[]> = {};
+    for (const { name } of [rule, second, other]) {
+      await menuOf(wrapper, name).trigger('click');
+      offered[name] = rowOf(wrapper, name).findAll('[data-part^="automation-move"]').map((item) => item.text());
+      await menuOf(wrapper, name).trigger('click');
+    }
+    const { moveUp, moveDown } = es.config.automations;
+    expect(offered).toEqual({ [rule.name]: [moveDown], [second.name]: [moveUp], [other.name]: [] });
     wrapper.unmount();
   });
 
-  it('keeps the focus on the control that moved the rule, or on the other one at the end of the list', async () => {
-    const mounted: { wrapper?: Mounted } = {};
-    const reorder = vi.fn(async () => {
-      await mounted.wrapper?.setProps({ rules: [second, rule] });
-      return { ok: true as const };
-    });
-    const { wrapper } = make(undefined, { rules: [rule, second], reorder });
-    mounted.wrapper = wrapper;
-    const [firstRow] = wrapper.findAll('[data-part="automation-rule"]');
-    await firstRow!.get('[data-part="automation-move-down"]').trigger('click');
-    await flushPromises();
-    expect(document.activeElement).toBe(firstRow!.get('[data-part="automation-move-up"]').element);
+  it('says where the rule went, or why it did not', async () => {
+    const reorder = ok();
+    const { wrapper } = make(undefined, { rules: [rule, other, second], reorder });
+    const moved = () => wrapper.get('[data-part="automation-moved"]').text();
+    expect(moved()).toBe('');
+    await pressInMenu(wrapper, 'automation-move-down', rule.name);
+    expect(moved()).toBe('«Urgentes» pasó al lugar 2 de 2.');
+    reorder.mockResolvedValueOnce({ ok: false, code: 'CONCURRENT_MODIFICATION' } as never);
+    await pressInMenu(wrapper, 'automation-move-down', rule.name);
+    expect(moved()).toBe('');
+    expect(wrapper.get('.automations__notice').text()).toBe(es.errors.CONCURRENT_MODIFICATION);
     wrapper.unmount();
   });
 
-  it('offers no move beyond the ends of the list', () => {
-    const { wrapper } = make(undefined, { rules: [rule, second] });
-    const rows = wrapper.findAll('[data-part="automation-rule"]');
-    expect(rows[0]!.get('[data-part="automation-move-up"]').attributes('disabled')).toBeDefined();
-    expect(rows[1]!.get('[data-part="automation-move-down"]').attributes('disabled')).toBeDefined();
-    wrapper.unmount();
+  it('keeps the focus where it was when the new order takes it away: on the menu of the rule, or where the user went meanwhile', async () => {
+    for (const goes of [undefined, second.name]) {
+      let save: () => void = () => undefined;
+      const { wrapper } = make(undefined, { rules: [rule, second], reorder: vi.fn(() => new Promise<{ ok: true }>((resolve) => (save = () => resolve({ ok: true })))) });
+      await pressInMenu(wrapper, 'automation-move-down', rule.name);
+      const held = menuOf(wrapper, goes ?? rule.name).element as HTMLElement;
+      if (goes !== undefined) held.focus();
+      expect(document.activeElement).toBe(held);
+      // A browser drops the focus of what moves in the document, which happy-dom does not.
+      const list = held.closest('ol')!;
+      const insertBefore = list.insertBefore.bind(list);
+      list.insertBefore = ((node: Node, before: Node | null) => {
+        held.blur();
+        return insertBefore(node, before);
+      }) as typeof list.insertBefore;
+      await wrapper.setProps({ rules: [second, rule] });
+      save();
+      await flushPromises();
+      expect(wrapper.findAll('[data-part="automation-name"]').map((name) => name.text())).toEqual([second.name, rule.name]);
+      expect(document.activeElement).toBe(held);
+      wrapper.unmount();
+    }
   });
 });
 

@@ -2726,7 +2726,17 @@
     },
     "automations": {
       "title": "Automatizaciones",
-      "description": "Reglas que cambian tickets, dejan notas internas, avisan a agentes o envían avisos del sistema cuando ocurre algo o tras un tiempo en un estado. Se aplican en el orden de la lista.",
+      "description": "Las reglas con el mismo disparador se aplican en orden, de arriba abajo.",
+      "groupTime": "Tras un tiempo en un estado",
+      "groupTimeNote": "Se revisan una vez por hora",
+      "moved": "«{name}» pasó al lugar {position} de {count}.",
+      "stops": {
+        "title": "Se detiene aquí.",
+        "event": "Los tickets que cumplen esta regla no pasan por {rules}.",
+        "time": "Los tickets que cumplen esta regla no pasan por {rules} hasta la revisión siguiente.",
+        "rule": "«{name}»",
+        "several": "{rules} ni {last}"
+      },
       "enabled": "Activa",
       "disabled": "Apagada",
       "stopProcessing": "No sigue con las demás",

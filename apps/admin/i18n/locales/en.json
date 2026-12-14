@@ -2726,7 +2726,17 @@
     },
     "automations": {
       "title": "Automations",
-      "description": "Rules that change tickets, leave internal notes, notify agents or send system notices when something happens or after time in a status. They run in the order shown.",
+      "description": "Rules with the same trigger run in order, from top to bottom.",
+      "groupTime": "After a time in a status",
+      "groupTimeNote": "Checked once an hour",
+      "moved": "“{name}” moved to place {position} of {count}.",
+      "stops": {
+        "title": "It stops here.",
+        "event": "The tickets this rule applies to do not go through {rules}.",
+        "time": "The tickets this rule applies to do not go through {rules} until the next check.",
+        "rule": "“{name}”",
+        "several": "{rules} or {last}"
+      },
       "enabled": "On",
       "disabled": "Off",
       "stopProcessing": "Stops later rules",

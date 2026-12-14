@@ -19,18 +19,26 @@ Requiere una versión con panel de automatizaciones (a partir de **0.6.0** en
 ## Qué hace una regla
 
 Cada regla tiene un **disparador** (evento o tiempo), **condiciones** sobre el ticket y **acciones** que ejecuta el
-motor con el actor «Automatización». Las reglas de un producto se evalúan **en el orden de la lista**; una regla puede
-marcar **no seguir con las demás**. Lo que hace una regla **no dispara** otras reglas por evento.
+motor con el actor «Automatización». Las reglas con el **mismo disparador** se evalúan **en el orden de la lista**; una
+regla puede marcar **no seguir con las demás**. Lo que hace una regla **no dispara** otras reglas por evento.
 
 En el ticket, el historial y la campana muestran **Automatización: «nombre de la regla»** cuando aplica. Las notas
 internas de una regla no llevan nombre de persona en integraciones externas.
 
 ## Pantalla de automatizaciones
 
-- **Lista ordenable:** botones para subir o bajar cada regla y un interruptor para encenderla o apagarla, que se aplica
-  al momento, sin guardar. El nombre de la regla la abre. El menú «⋯» tiene el historial, «Editar», «Duplicar» y
-  «Eliminar».
-- **Duplicar:** crea una copia **apagada** al final de la lista, con el nombre «{nombre} (copia)», para ajustarla antes
+- **Lista por disparador:** las reglas se agrupan por lo que las pone en marcha, porque el orden solo cuenta entre las
+  que tienen el mismo disparador. Cuando un grupo tiene más de una, cada regla lleva su número. Las reglas por tiempo
+  forman un solo grupo, que se revisa una vez por hora.
+- **Cada regla en una frase:** bajo el nombre, la lista dice a qué tickets alcanza y qué hace, por ejemplo «Si el canal
+  es correo: cambia la prioridad a Alta.». «Lo ve el cliente.» marca las que envían un aviso al cliente.
+- **Encender y apagar:** el interruptor de cada regla se aplica al momento, sin guardar.
+- **Menú «⋯»:** «Subir» y «Bajar» dentro del grupo, el historial, «Editar», «Duplicar» y «Eliminar». El nombre de la
+  regla también la abre.
+- **Se detiene aquí:** una regla encendida que no sigue con las demás lo dice en su fila, con el nombre de las reglas
+  encendidas que quedan fuera. En las reglas por tiempo vale para esa revisión: en la siguiente, el ticket sí puede
+  pasar por ellas.
+- **Duplicar:** crea una copia **apagada** al final de su grupo, con el nombre «{nombre} (copia)», para ajustarla antes
   de encenderla.
 - **Editor:** nombre, disparador, condiciones (todas / alguna), acciones y la opción de parar el resto de la lista. Sin
   condiciones, la regla alcanza a todos los tickets que cumplen el disparador, y el editor lo dice. Si falta un dato al

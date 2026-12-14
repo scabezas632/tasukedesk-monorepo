@@ -32,6 +32,27 @@ const inkOnGround = async (text: Locator, ground: Locator): Promise<number> =>
 
 /** Automation rules of a product (ADR-0085 §10): list, editor and run history. */
 test.describe('automation rules of a product', () => {
+  /** A copy of a rule, so its trigger has two and there is an order to change. */
+  const COPY_RULE = message('config.automations.copyName', { name: ACK_RULE });
+  const group = (page: Page): Locator => page.getByRole('region', { name: message('config.automations.trigger.event.TICKET_CREATED') });
+  const openWithCopy = async (page: Page): Promise<Locator> => {
+    await openAutomations(page);
+    await menuButton(rowOf(page, ACK_RULE), ACK_RULE).click();
+    await page.getByRole('menuitem', { name: message('config.automations.duplicate') }).click();
+    const trigger = menuButton(group(page), COPY_RULE);
+    await expect(trigger).toBeFocused();
+    return trigger;
+  };
+  const order = (page: Page): Locator => group(page).locator('[data-part="automation-name"]');
+
+  test('lists the rules by what triggers them, each one said in a sentence', async ({ page }) => {
+    await openAutomations(page);
+    await expect(rowOf(page, ACK_RULE).locator('[data-part="automation-sentence"]')).toContainText(message('config.automations.sentence.customerSees'));
+    await expect(order(page)).toHaveText([ACK_RULE]);
+    const escalation = page.getByRole('region', { name: message('config.automations.trigger.event.ESCALATION_CREATED') });
+    await expect(escalation.locator('[data-part="automation-name"]')).toHaveText([ESC_RULE]);
+  });
+
   test('lists pre-created customer notice rules @critical', async ({ page }) => {
     const world = await seedWorkspace();
     await signIn(page, world.agent);
@@ -115,8 +136,8 @@ test.describe('automation rules of a product', () => {
     await menuButton(row, ACK_RULE).click();
     await row.getByRole('menuitem', { name: message('config.automations.duplicate') }).click();
     const copyName = message('config.automations.copyName', { name: ACK_RULE });
-    const copy = rows(page).last();
-    await expect(copy).toContainText(copyName);
+    const copy = rowOf(page, copyName);
+    await expect(copy, 'a copy goes last among the rules of its trigger').toHaveText(new RegExp(`^2`));
     await expect(copy.getByRole('switch', { name: copyName })).not.toBeChecked();
     await expect(menuButton(copy, copyName)).toBeFocused();
   });
@@ -176,32 +197,26 @@ test.describe('automation rules of a product', () => {
     await expect(rowOf(page, ACK_RULE)).toBeVisible();
   });
 
-  test('reorders the rules and reaches every action from the keyboard, returning the focus', async ({ page }) => {
+  test('reorders the rules of one trigger from the keyboard, with the focus on the menu of the rule', async ({ page }) => {
+    const trigger = await openWithCopy(page);
+    const choose = async (key: string): Promise<void> => {
+      await page.keyboard.press('ArrowDown');
+      await expect(page.getByRole('menuitem', { name: message(key), exact: true })).toBeFocused();
+      await page.keyboard.press('Enter');
+    };
+    await choose('config.automations.moveUp');
+    await expect(order(page)).toHaveText([COPY_RULE, ACK_RULE]);
+    await expect(trigger).toBeFocused();
+    await choose('config.automations.moveDown');
+    await expect(order(page)).toHaveText([ACK_RULE, COPY_RULE]);
+    await expect(trigger).toBeFocused();
+    await expect(page.locator('[data-part="automation-moved"]')).toHaveText(message('config.automations.moved', { name: COPY_RULE, position: '2', count: '2' }));
+  });
+
+  test('reaches every action of a rule from the keyboard, returning the focus', async ({ page }) => {
     await openAutomations(page);
     const row = rowOf(page, ACK_RULE);
     const trigger = menuButton(row, ACK_RULE);
-
-    await test.step('the order controls answer the keyboard', async () => {
-      await expect(rows(page).first()).toContainText(ACK_RULE);
-      await row.locator('[data-part="automation-move-down"]').focus();
-      await page.keyboard.press('Enter');
-      await expect(rows(page).first()).toContainText(ESC_RULE);
-      await expect(row.locator('[data-part="automation-move-down"]'), 'the focus stays on the control, so the rule can keep moving').toBeFocused();
-      const count = await rows(page).count();
-      for (let index = 2; index < count; index += 1) {
-        await page.keyboard.press('Enter');
-        await expect(rows(page).nth(index)).toContainText(ACK_RULE);
-      }
-      await expect(rows(page).last()).toContainText(ACK_RULE);
-      await expect(row.locator('[data-part="automation-move-up"]'), 'at the end of the list the focus goes to the control that still works').toBeFocused();
-      for (let index = count - 2; index >= 1; index -= 1) {
-        await page.keyboard.press('Space');
-        await expect(rows(page).nth(index)).toContainText(ACK_RULE);
-        await expect(row.locator('[data-part="automation-move-up"]'), 'the focus is back before the next press').toBeFocused();
-      }
-      await page.keyboard.press('Space');
-      await expect(rows(page).first()).toContainText(ACK_RULE);
-    });
 
     await test.step('the arrows walk the menu and Escape gives the focus back', async () => {
       await trigger.focus();
@@ -234,35 +249,9 @@ test.describe('automation rules of a product', () => {
     });
   });
 
-  for (const [name, focused] of [['its own row', ACK_RULE], ['the other row', ESC_RULE]] as const) {
-    test(`leaves the focus on the menu of ${name} when the user moved there while the order was saved`, async ({ page }) => {
-      await openAutomations(page);
-      let release: () => void = () => undefined;
-      const gate = new Promise<void>((resolve) => (release = resolve));
-      await page.route(
-        (url) => url.pathname.endsWith('/automation-rules/reorder'),
-        async (route) => {
-          await gate;
-          await route.continue();
-        },
-      );
-      const arrow = rowOf(page, ACK_RULE).locator('[data-part="automation-move-down"]');
-      await arrow.focus();
-      await page.keyboard.press('Enter');
-      await expect(arrow).toBeDisabled();
-      const elsewhere = menuButton(rowOf(page, focused), focused);
-      await elsewhere.focus();
-      release();
-      await expect(rows(page).first()).toContainText(ESC_RULE);
-      await expect(arrow).toBeEnabled();
-      await settled(page);
-      await expect(elsewhere).toBeFocused();
-    });
-  }
-
   test.describe('while the order is saved', () => {
-    async function heldSave(page: Page): Promise<{ arrow: Locator; release: () => void }> {
-      await openAutomations(page);
+    /** Asks to move the copy up and holds the answer until `release`. */
+    const heldMove = async (page: Page): Promise<() => void> => {
       let release: () => void = () => undefined;
       const gate = new Promise<void>((resolve) => (release = resolve));
       await page.route(
@@ -272,158 +261,35 @@ test.describe('automation rules of a product', () => {
           await route.continue();
         },
       );
-      const arrow = rowOf(page, ACK_RULE).locator('[data-part="automation-move-down"]');
-      await arrow.focus();
-      await page.keyboard.press('Enter');
-      await expect(arrow).toBeDisabled();
-      return { arrow, release };
-    }
-    const saved = async (page: Page, arrow: Locator): Promise<void> => {
-      await expect(rows(page).first()).toContainText(ESC_RULE);
-      await expect(arrow).toBeEnabled();
+      await openWithCopy(page);
+      const asked = page.waitForRequest((request) => request.url().endsWith('/automation-rules/reorder'));
+      await menuButton(group(page), COPY_RULE).click();
+      await page.getByRole('menuitem', { name: message('config.automations.moveUp') }).click();
+      await asked;
+      return release;
+    };
+    const saved = async (page: Page): Promise<void> => {
+      await expect(order(page)).toHaveText([COPY_RULE, ACK_RULE]);
       await settled(page);
     };
 
-    for (const [name, spoil] of [
-      ['was removed', (button: HTMLButtonElement): void => button.remove()],
-      ['was disabled', (button: HTMLButtonElement): void => void (button.disabled = true)],
-    ] as const) {
-      test(`falls back to the arrow when what the user moved to ${name}`, async ({ page }) => {
-        const { arrow, release } = await heldSave(page);
-        await page.evaluate(() => {
-          const button = document.createElement('button');
-          button.id = 'moved-to';
-          document.querySelector('.cfg')?.append(button);
-          button.focus();
-        });
-        await page.locator('#moved-to').evaluate(spoil);
+    for (const name of [ACK_RULE, COPY_RULE]) {
+      test(`the user who went to the switch of «${name}» stays there`, async ({ page }) => {
+        const release = await heldMove(page);
+        const elsewhere = group(page).getByRole('switch', { name, exact: true });
+        await elsewhere.focus();
         release();
-        await saved(page, arrow);
-        await expect(arrow).toBeFocused();
+        await saved(page);
+        await expect(elsewhere).toBeFocused();
       });
     }
 
-    test('gives the focus back to the arrow after repeated presses on it while it is disabled', async ({ page }) => {
-      await openAutomations(page);
-      let release: () => void = () => undefined;
-      const gate = new Promise<void>((resolve) => (release = resolve));
-      await page.route(
-        (url) => url.pathname.endsWith('/automation-rules/reorder'),
-        async (route) => {
-          await gate;
-          await route.continue();
-        },
-      );
-      const arrow = rowOf(page, ACK_RULE).locator('[data-part="automation-move-down"]');
-      const box = await arrow.boundingBox();
-      const [x, y] = [(box?.x ?? 0) + (box?.width ?? 0) / 2, (box?.y ?? 0) + (box?.height ?? 0) / 2];
-      await page.mouse.click(x, y);
-      await expect(arrow).toBeDisabled();
-      await page.mouse.click(x, y);
-      await page.mouse.click(x, y);
-      release();
-      await saved(page, arrow);
-      await expect(arrow).toBeFocused();
-      await expect(rows(page).nth(1), 'the presses on the disabled arrow moved nothing').toContainText(ACK_RULE);
-    });
-
-    test('leaves the focus on the page after a press on its blank space, which takes it', async ({ page }) => {
-      const { arrow, release } = await heldSave(page);
+    test('a press on the blank space of the page is not undone', async ({ page }) => {
+      const release = await heldMove(page);
       await page.locator('.cfg > .cfg__head h1').click();
       release();
-      await saved(page, arrow);
-      await expect(page.locator('main')).toBeFocused();
-    });
-
-    /** A blank place outside the page that cannot take the focus. */
-    const addBlank = (page: Page): Promise<void> =>
-      page.evaluate(() => {
-        const blank = document.createElement('div');
-        blank.id = 'blank';
-        blank.style.cssText = 'position: fixed; inset: 0 auto auto 0; width: 40px; height: 40px; z-index: 9999';
-        document.body.append(blank);
-      });
-
-    test('leaves the focus on nothing after a press on blank space outside the page', async ({ page }) => {
-      const { arrow, release } = await heldSave(page);
-      await addBlank(page);
-      await page.locator('#blank').click();
-      release();
-      await saved(page, arrow);
-      await expect(arrow).not.toBeFocused();
-      expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
-    });
-
-    test('gives the focus back to the arrow after a press on the scrollbar of the window', async ({ page }) => {
-      const { arrow, release } = await heldSave(page);
-      // Beyond the client box of <html>, where the scrollbar of the window lies: the event is built by hand, since a real press there would need the browser's own scrollbar in a headless run.
-      await page.evaluate(() => document.documentElement.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse', clientX: document.documentElement.clientWidth + 1, clientY: 1 })));
-      release();
-      await saved(page, arrow);
-      await expect(arrow).toBeFocused();
-    });
-
-    test('gives the focus back to the arrow after a press on the overlay scrollbar of the window, which lies inside the client box of <html>', async ({ page }) => {
-      const { arrow, release } = await heldSave(page);
-      await page.evaluate(() => document.documentElement.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse', clientX: document.documentElement.clientWidth - 2, clientY: 1 })));
-      release();
-      await saved(page, arrow);
-      await expect(arrow).toBeFocused();
-    });
-
-    for (const overflow of ['visible', 'auto'] as const) {
-      for (const side of ['right', 'bottom'] as const) {
-        test(`a press on the ${side} border of a box with overflow ${overflow} is a press elsewhere, not a scrollbar`, async ({ page }) => {
-          const { arrow, release } = await heldSave(page);
-          await page.evaluate((chosen) => {
-            const box = document.createElement('div');
-            box.id = 'bordered';
-            box.style.cssText = `position: fixed; inset: 0 auto auto 0; box-sizing: border-box; width: 120px; height: 120px; border: solid currentColor; border-width: 0 20px 20px 0; overflow: ${chosen}; z-index: 9999; background: white`;
-            document.body.append(box);
-          }, overflow);
-          await (side === 'right' ? page.mouse.click(110, 40) : page.mouse.click(40, 110));
-          release();
-          await saved(page, arrow);
-          await expect(arrow).not.toBeFocused();
-          expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
-        });
-      }
-    }
-
-    test('gives the focus back to the arrow after a press on the scrollbar of a nested scroller', async ({ playwright, baseURL }) => {
-      // A headless browser hides its scrollbars unless told otherwise, and a real press needs a real one.
-      const browser = await playwright.chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
-      const context = await browser.newContext(baseURL === undefined ? {} : { baseURL });
-      const page = await context.newPage();
-      const { arrow, release } = await heldSave(page);
-      const scroller = await page.evaluate(() => {
-        const box = document.createElement('div');
-        box.id = 'scroller';
-        box.style.cssText = 'position: fixed; inset: 0 auto auto 0; width: 120px; height: 120px; overflow: scroll; z-index: 9999; background: white';
-        box.innerHTML = '<div style="height: 600px; width: 600px"></div>';
-        document.body.append(box);
-        const { x, y, width } = box.getBoundingClientRect();
-        return { barX: x + width - 5, y: y + 40, bar: box.offsetWidth - box.clientWidth };
-      });
-      expect(scroller.bar, 'the scroller has a real scrollbar in this run').toBeGreaterThan(0);
-      const target = page.evaluate(() => new Promise<string>((resolve) => document.addEventListener('pointerdown', (press) => resolve((press.target as Element).id), { once: true, capture: true })));
-      await page.mouse.move(scroller.barX, scroller.y);
-      await page.mouse.down();
-      await page.mouse.up();
-      expect(await target, 'the press targets the scroller itself').toBe('scroller');
-      release();
-      await saved(page, arrow);
-      await expect(arrow).toBeFocused();
-      await browser.close();
-    });
-
-    test('gives the focus back to the arrow after a touch that may start a scroll', async ({ page }) => {
-      const { arrow, release } = await heldSave(page);
-      await addBlank(page);
-      await page.locator('#blank').evaluate((blank) => blank.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })));
-      release();
-      await saved(page, arrow);
-      await expect(arrow).toBeFocused();
+      await saved(page);
+      await expect(menuButton(group(page), COPY_RULE)).not.toBeFocused();
     });
   });
 

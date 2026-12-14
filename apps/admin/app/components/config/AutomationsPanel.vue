@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onBeforeUpdate, onUpdated, ref, useId, useTemplateRef, watch } from 'vue';
 import type { AutomationRule } from '@tasuke/sdk';
 import type { AutomationRuleActions } from '../../composables/useAutomationRules';
 import { useProductAliases } from '../../composables/useProductAliases';
@@ -8,9 +8,10 @@ import type { StatusDoubt } from '../../utils/automation-status-check';
 import type { Lookup } from '../../utils/directory';
 import { NEW_RULE, withRule } from '../../utils/automation-address';
 import { emptyRuleDraft, ruleDraftValidationIssue, ruleToDraft } from '../../utils/automation-rule-draft';
-import { sayAutomationRule } from '../../utils/automation-rule-sentence';
+import { sayAutomationRuleInGroup } from '../../utils/automation-rule-sentence';
 import type { RuleNames, RuleWords } from '../../utils/automation-rule-sentence';
-import { copiedRuleName } from '../../utils/automation-rules';
+import { copiedRuleName, groupAutomationRules, rulesLeftOut, withRulesSwapped } from '../../utils/automation-rules';
+import type { AutomationRuleGroup } from '../../utils/automation-rules';
 import { problemMessageKey } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
 import AutomationRuleEditor from './AutomationRuleEditor.vue';
@@ -25,7 +26,7 @@ import UiNotice from '../ui/UiNotice.vue';
 import UiState from '../ui/UiState.vue';
 import UiSwitch from '../ui/UiSwitch.vue';
 
-/** The ordered list of a product's automation rules (ADR-0085 §10): edit, reorder, enable and disable. */
+/** A product's automation rules, grouped by what triggers them and in order within each group (ADR-0085 §10): edit, reorder, enable and disable. */
 const props = defineProps<{
   productId: string;
   lookup: Lookup;
@@ -48,6 +49,20 @@ const fieldCatalog = useTicketFieldCatalog(productNaming('CUSTOM_FIELD'));
 const names = computed((): RuleNames => ({ lookup: props.lookup, aliases: aliasesStatus.value === 'ready' ? aliases.value : undefined, customFields: fieldCatalog.value?.fields }));
 const words = computed((): RuleWords => ({ t: (key, params) => t(key, params ?? {}), locale: locale.value }));
 
+const groups = computed(() => groupAutomationRules(props.rules));
+/** The rules as they are read on the screen, group by group. */
+const shown = computed(() => groups.value.flatMap((group) => group.rules));
+const id = useId();
+const groupTitle = ({ trigger }: AutomationRuleGroup): string => t(trigger === 'TIME' ? 'config.automations.groupTime' : `config.automations.trigger.event.${trigger}`);
+/** What a rule that stops means for the ones below it, by name; nothing when it leaves none out. */
+function stopsBefore(group: AutomationRuleGroup, rule: AutomationRule): string | undefined {
+  const left = rulesLeftOut(group.rules, rule.id).map(({ name }) => t('config.automations.stops.rule', { name }));
+  const last = left.pop();
+  if (last === undefined) return undefined;
+  const all = left.length === 0 ? last : t('config.automations.stops.several', { rules: left.join(', '), last });
+  return t(`config.automations.stops.${group.trigger === 'TIME' ? 'time' : 'event'}`, { rules: all });
+}
+
 const busy = ref<string>();
 const notice = ref<string>();
 const historyOf = ref<AutomationRule>();
@@ -57,7 +72,8 @@ const list = useTemplateRef<HTMLElement>('list');
 const addButton = useTemplateRef<{ $el: HTMLElement }>('addButton');
 /** Whether nothing holds the focus: what had it is gone or disabled. Anywhere else, the user moved on and keeps their place. */
 const focusIsLost = (): boolean => document.activeElement === null || document.activeElement === document.body;
-const menuOf = (index: number): HTMLElement | null | undefined => list.value?.children.item(index)?.querySelector<HTMLElement>('[data-part="automation-menu"]');
+const menuOf = (index: number): HTMLElement | undefined => [...(list.value?.querySelectorAll<HTMLElement>('[data-part="automation-menu"]') ?? [])][index];
+const indexOf = (ruleId: string | undefined): number => shown.value.findIndex((item) => item.id === ruleId);
 /** After what held the focus went away: the menu button of the row at `index`, or «Nueva regla» when there is no such row. */
 function focusRow(index: number): void {
   if (focusIsLost()) (menuOf(index) ?? addButton.value?.$el)?.focus();
@@ -69,7 +85,13 @@ const closeEditor = (): void => {
 watch(opened, async (now, closed) => {
   if (now !== undefined) return;
   await nextTick();
-  focusRow(props.rules.findIndex((rule) => rule.id === closed));
+  focusRow(indexOf(closed));
+});
+/** A browser drops the focus of what moves in the document, as the row of a rule does with a new order: what had it takes it again. */
+let held: Element | null = null;
+onBeforeUpdate(() => (held = document.activeElement));
+onUpdated(() => {
+  if (focusIsLost() && held instanceof HTMLElement && held.isConnected) held.focus();
 });
 
 /** ADR-0144 §4: the rule about to be turned on whose status action is in doubt; it stays while the dialog closes, so its words do too. */
@@ -102,84 +124,26 @@ async function toggle(rule: AutomationRule, sure = false): Promise<void> {
   }
 }
 
-/**
- * The control is disabled while the order is saved, which drops the focus: it goes back there, or to the other arrow of the row when this one reached the end of the list. A user who moved on meanwhile
- * (`movedTo`) keeps their place, also when the new order moved that row, which drops the focus too; when that place can no longer take the focus, the control is what is left.
- */
-function keepFocus(control: HTMLElement, movedTo: EventTarget | null): void {
-  const active = document.activeElement;
-  if (active !== control && active !== movedTo && !focusIsLost()) return;
-  if (movedTo instanceof HTMLElement && movedTo.isConnected && !movedTo.matches(':disabled')) {
-    movedTo.focus();
-    return;
-  }
-  const target = control.matches(':disabled') ? control.parentElement?.querySelector<HTMLElement>('button:not(:disabled)') : control;
-  target?.focus();
-}
-
-async function move(rule: AutomationRule, offset: -1 | 1, event: MouseEvent): Promise<void> {
-  if (busy.value !== undefined) return;
-  const control = event.currentTarget;
-  const index = props.rules.findIndex((item) => item.id === rule.id);
-  const target = index + offset;
-  if (index < 0 || target < 0 || target >= props.rules.length) return;
+/** What a screen reader hears of a rule that changed places, as the rest of the list says it only to the eye. */
+const moved = ref('');
+/** Moves the rule past the one before or after it in its group. */
+async function move(group: AutomationRuleGroup, rule: AutomationRule, offset: -1 | 1): Promise<void> {
+  const position = group.rules.indexOf(rule) + offset;
+  const other = group.rules[position];
+  if (busy.value !== undefined || other === undefined) return;
   notice.value = undefined;
+  moved.value = '';
   busy.value = rule.id;
-  let movedTo: EventTarget | null = null;
-  // A press on a disabled control (this arrow, pressed again) moves nobody on, yet the browser hands the focus to the page around it: that is dropped, so the focus counts as lost.
-  let pressedDisabled = false;
-  // A mouse press elsewhere moves on too: on blank space no focus event follows, and the body is where the focus stays; on a control its focus event follows and wins. Nobody moves on with a touch that may start a
-  // scroll, or with a press on a scrollbar: the target is <html> (the window's, also an overlay one) or a scroller, with the press in the band between its client box and its border.
-  const scrolls = (overflow: string): boolean => overflow === 'auto' || overflow === 'scroll';
-  const onScrollbar = (press: PointerEvent): boolean => {
-    const { target } = press;
-    if (!(target instanceof Element)) return false;
-    if (target === document.documentElement) return true;
-    const style = getComputedStyle(target);
-    const box = target.getBoundingClientRect();
-    const [x, y] = [press.clientX - box.left, press.clientY - box.top];
-    return (
-      (scrolls(style.overflowY) && x >= target.clientLeft + target.clientWidth && x < box.width - parseFloat(style.borderRightWidth)) ||
-      (scrolls(style.overflowX) && y >= target.clientTop + target.clientHeight && y < box.height - parseFloat(style.borderBottomWidth))
-    );
-  };
-  const notePress = (press: PointerEvent): void => {
-    pressedDisabled = press.target instanceof Element && press.target.closest(':disabled') !== null;
-    if (!pressedDisabled && press.pointerType === 'mouse' && !onScrollbar(press)) movedTo = document.body;
-  };
-  const noteKey = (): void => {
-    pressedDisabled = false;
-  };
-  const noteFocus = (focus: FocusEvent): void => {
-    if (!pressedDisabled) movedTo = focus.target;
-    else if (focus.target instanceof HTMLElement) focus.target.blur();
-  };
-  document.addEventListener('pointerdown', notePress);
-  document.addEventListener('keydown', noteKey);
-  document.addEventListener('focusin', noteFocus);
   try {
-    const ids = props.rules.map((item) => item.id);
-    const next = [...ids];
-    const current = next[index];
-    const other = next[target];
-    if (current === undefined || other === undefined) return;
-    const swapped: [string, string] = [other, current];
-    next[index] = swapped[0];
-    next[target] = swapped[1];
-    const outcome = await props.actions.reorder(next);
-    if (!outcome.ok) notice.value = t(problemMessageKey(outcome.code ?? 'UNKNOWN', (key) => te(key)));
+    const outcome = await props.actions.reorder(withRulesSwapped(props.rules, rule.id, other.id));
+    if (outcome.ok) moved.value = t('config.automations.moved', { name: rule.name, position: position + 1, count: group.rules.length });
+    else notice.value = t(problemMessageKey(outcome.code ?? 'UNKNOWN', (key) => te(key)));
   } finally {
-    document.removeEventListener('pointerdown', notePress);
-    document.removeEventListener('keydown', noteKey);
-    document.removeEventListener('focusin', noteFocus);
     busy.value = undefined;
-    await nextTick();
-    if (control instanceof HTMLElement) keepFocus(control, movedTo);
   }
 }
 
-const indexOf = (ruleId: string | undefined): number => props.rules.findIndex((item) => item.id === ruleId);
-/** A copy of the rule, turned off, at the end of the list, where the API puts a new one. The focus goes on to the copy, unless the user moved on meanwhile. */
+/** A copy of the rule, turned off, at the end of its group, as the API puts a new one last. The focus goes on to the copy, unless the user moved on meanwhile. */
 async function duplicate(rule: AutomationRule): Promise<void> {
   if (busy.value !== undefined) return;
   notice.value = undefined;
@@ -217,7 +181,7 @@ async function confirmDelete(): Promise<void> {
   if (rule === undefined || busy.value !== undefined) return;
   busy.value = rule.id;
   deleteError.value = undefined;
-  const index = props.rules.findIndex((item) => item.id === rule.id);
+  const index = indexOf(rule.id);
   try {
     const outcome = await props.actions.remove(rule.id);
     // ConfigDialog maps :error through problemMessageKey (same as SlaPolicies).
@@ -288,137 +252,176 @@ async function confirmDelete(): Promise<void> {
         :title="t('config.automations.empty.title')"
         :description="t('config.automations.empty.text')"
       />
-      <ul
+      <div
         v-else
         ref="list"
-        class="cfg-card automations__list"
+        class="automations__groups"
       >
-        <li
-          v-for="(rule, index) in rules"
-          :key="rule.id"
-          class="automations__row"
-          data-part="automation-rule"
+        <section
+          v-for="group in groups"
+          :key="group.trigger"
+          class="automations__group"
+          data-part="automation-group"
+          :aria-labelledby="`${id}-${group.trigger}`"
         >
-          <div class="automations__order">
-            <UiButton
-              variant="quiet"
-              :disabled="index === 0 || busy !== undefined"
-              data-part="automation-move-up"
-              :aria-label="t('config.automations.moveUp')"
-              @click="move(rule, -1, $event)"
+          <div class="automations__head">
+            <h2
+              :id="`${id}-${group.trigger}`"
+              class="automations__title"
             >
-              ↑
-            </UiButton>
-            <UiButton
-              variant="quiet"
-              :disabled="index === rules.length - 1 || busy !== undefined"
-              data-part="automation-move-down"
-              :aria-label="t('config.automations.moveDown')"
-              @click="move(rule, 1, $event)"
-            >
-              ↓
-            </UiButton>
+              {{ groupTitle(group) }}
+            </h2>
+            <span
+              v-if="group.trigger === 'TIME'"
+              class="automations__note"
+              data-part="automation-group-note"
+            >{{ t('config.automations.groupTimeNote') }}</span>
           </div>
-          <div class="automations__main">
-            <p class="automations__name">
-              <NuxtLink
-                class="automations__link"
-                data-part="automation-name"
-                :to="{ query: withRule({}, rule.id) }"
-              >{{ rule.name }}</NuxtLink>
-            </p>
-            <p class="automations__meta">
-              <span data-part="automation-sentence">
-                {{ sayAutomationRule(rule, names, words) }}
-                <strong
-                  v-if="rule.actions.some((action) => action.type === 'SEND_CUSTOMER_NOTICE')"
-                  class="automations__seen"
-                >{{ t('config.automations.sentence.customerSees') }}</strong>
+          <ol class="cfg-card automations__list">
+            <li
+              v-for="(rule, index) in group.rules"
+              :key="rule.id"
+              class="automations__row"
+              data-part="automation-rule"
+            >
+              <span class="automations__position">
+                <span
+                  v-if="group.rules.length > 1"
+                  data-part="automation-position"
+                >{{ index + 1 }}</span>
               </span>
-              <template v-if="rule.stopProcessing">
-                <span aria-hidden="true"> · </span>
-                <span>{{ t('config.automations.stopProcessing') }}</span>
-              </template>
-            </p>
-            <!-- ADR-0115 §2: deleting a topic can leave a rule without actions, paused; turned on, it would do nothing. -->
-            <UiNotice
-              v-if="rule.actions.length === 0"
-              tone="warning"
-              compact
-              data-part="automation-no-actions"
-            >
-              {{ t('config.automations.noActions') }}
-            </UiNotice>
-          </div>
-          <UiSwitch
-            class="automations__switch"
-            data-part="automation-switch"
-            :label="rule.name"
-            :state="rule.enabled ? t('config.automations.enabled') : t('config.automations.disabled')"
-            :model-value="rule.enabled"
-            :busy="busy === rule.id"
-            @update:model-value="toggle(rule)"
-          />
-          <UiMenu
-            class="automations__menu"
-            variant="icon"
-            part="automation-menu"
-            haspopup="menu"
-            panel-role="menu"
-            panel-class="automations__menu-panel"
-            layer
-            focus-on-open
-            :label="t('config.moreActionsOf', { name: rule.name })"
-          >
-            <template #trigger>
-              <span
-                class="automations__dots"
-                aria-hidden="true"
-              >⋯</span>
-            </template>
-            <template #default="{ choose }">
-              <div class="menu__items">
-                <UiButton
-                  variant="quiet"
-                  role="menuitem"
-                  data-part="automation-runs"
-                  @click="choose(() => (historyOf = rule))"
+              <div class="automations__main">
+                <p class="automations__name">
+                  <NuxtLink
+                    class="automations__link"
+                    data-part="automation-name"
+                    :to="{ query: withRule({}, rule.id) }"
+                  >{{ rule.name }}</NuxtLink>
+                </p>
+                <p
+                  class="automations__meta"
+                  data-part="automation-sentence"
                 >
-                  {{ t('config.automations.runs.open') }}
-                </UiButton>
-                <UiButton
-                  variant="quiet"
-                  role="menuitem"
-                  data-part="automation-edit"
-                  @click="choose(() => (opened = rule.id))"
+                  {{ sayAutomationRuleInGroup(rule, names, words) }}
+                  <strong
+                    v-if="rule.actions.some((action) => action.type === 'SEND_CUSTOMER_NOTICE')"
+                    class="automations__seen"
+                  >{{ t('config.automations.sentence.customerSees') }}</strong>
+                </p>
+                <UiNotice
+                  v-if="stopsBefore(group, rule) !== undefined"
+                  tone="fact"
+                  silent
+                  data-part="automation-stops"
                 >
-                  {{ t('config.automations.edit') }}
-                </UiButton>
-                <UiButton
-                  variant="quiet"
-                  role="menuitem"
-                  data-part="automation-duplicate"
-                  @click="choose(() => duplicate(rule))"
+                  <strong class="automations__seen">{{ t('config.automations.stops.title') }}</strong> {{ stopsBefore(group, rule) }}
+                </UiNotice>
+                <!-- ADR-0115 §2: deleting a topic can leave a rule without actions, paused; turned on, it would do nothing. -->
+                <UiNotice
+                  v-if="rule.actions.length === 0"
+                  tone="warning"
+                  compact
+                  data-part="automation-no-actions"
                 >
-                  {{ t('config.automations.duplicate') }}
-                </UiButton>
-                <div
-                  class="automations__menu-rule"
-                  role="separator"
-                />
-                <UiButton
-                  variant="quiet"
-                  role="menuitem"
-                  data-part="automation-delete"
-                  @click="choose(() => askDelete(rule))"
-                >
-                  {{ t('config.automations.delete') }}
-                </UiButton>
+                  {{ t('config.automations.noActions') }}
+                </UiNotice>
               </div>
-            </template>
-          </UiMenu>
-        </li>
-      </ul>
+              <UiSwitch
+                class="automations__switch"
+                data-part="automation-switch"
+                :label="rule.name"
+                :state="rule.enabled ? t('config.automations.enabled') : t('config.automations.disabled')"
+                :model-value="rule.enabled"
+                :busy="busy === rule.id"
+                @update:model-value="toggle(rule)"
+              />
+              <UiMenu
+                class="automations__menu"
+                variant="icon"
+                part="automation-menu"
+                haspopup="menu"
+                panel-role="menu"
+                panel-class="automations__menu-panel"
+                layer
+                focus-on-open
+                :label="t('config.moreActionsOf', { name: rule.name })"
+              >
+                <template #trigger>
+                  <span
+                    class="automations__dots"
+                    aria-hidden="true"
+                  >⋯</span>
+                </template>
+                <template #default="{ choose }">
+                  <div class="menu__items">
+                    <UiButton
+                      v-if="index > 0"
+                      variant="quiet"
+                      role="menuitem"
+                      data-part="automation-move-up"
+                      @click="choose(() => move(group, rule, -1))"
+                    >
+                      {{ t('config.automations.moveUp') }}
+                    </UiButton>
+                    <UiButton
+                      v-if="index < group.rules.length - 1"
+                      variant="quiet"
+                      role="menuitem"
+                      data-part="automation-move-down"
+                      @click="choose(() => move(group, rule, 1))"
+                    >
+                      {{ t('config.automations.moveDown') }}
+                    </UiButton>
+                    <UiButton
+                      variant="quiet"
+                      role="menuitem"
+                      data-part="automation-runs"
+                      @click="choose(() => (historyOf = rule))"
+                    >
+                      {{ t('config.automations.runs.open') }}
+                    </UiButton>
+                    <UiButton
+                      variant="quiet"
+                      role="menuitem"
+                      data-part="automation-edit"
+                      @click="choose(() => (opened = rule.id))"
+                    >
+                      {{ t('config.automations.edit') }}
+                    </UiButton>
+                    <UiButton
+                      variant="quiet"
+                      role="menuitem"
+                      data-part="automation-duplicate"
+                      @click="choose(() => duplicate(rule))"
+                    >
+                      {{ t('config.automations.duplicate') }}
+                    </UiButton>
+                    <div
+                      class="automations__menu-rule"
+                      role="separator"
+                    />
+                    <UiButton
+                      variant="quiet"
+                      role="menuitem"
+                      data-part="automation-delete"
+                      @click="choose(() => askDelete(rule))"
+                    >
+                      {{ t('config.automations.delete') }}
+                    </UiButton>
+                  </div>
+                </template>
+              </UiMenu>
+            </li>
+          </ol>
+        </section>
+      </div>
+      <p
+        class="sr-only"
+        aria-live="polite"
+        data-part="automation-moved"
+      >
+        {{ moved }}
+      </p>
       <UiNotice
         v-if="notice"
         tone="error"
@@ -469,33 +472,47 @@ async function confirmDelete(): Promise<void> {
 </template>
 
 <style scoped>
-/* One raised sheet (`.cfg-card`) whose rows stay flat, split by a line. The columns are shared, so the switches line up from one rule to the next. */
-.automations__list {
+.automations__groups {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: var(--space-5);
+}
+.automations__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+  margin-block-end: var(--space-2);
+}
+.automations__title {
+  margin: 0;
+  font-size: var(--text-md);
+}
+.automations__note {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+/* One raised sheet (`.cfg-card`) whose rows stay flat, split by a line. The columns have one width in every group, so the names and the switches line up down the page. */
+.automations__list {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .automations__row {
   display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
+  grid-template-columns: 1.25rem minmax(0, 1fr) 7rem auto;
   align-items: center;
   gap: var(--space-2) var(--space-3);
   min-height: 4rem;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
   border-top: 1px solid var(--color-line);
 }
 .automations__row:first-child {
   border-top: 0;
 }
-.automations__order {
-  display: flex;
-}
-.automations__order .btn {
-  min-inline-size: var(--tap);
-  padding-inline: 0;
+.automations__position {
+  color: var(--color-ink-muted);
+  font-family: var(--font-title);
+  font-weight: 800;
 }
 .automations__main {
   min-width: 0;
@@ -537,37 +554,28 @@ async function confirmDelete(): Promise<void> {
 .automations__missing {
   margin-bottom: var(--space-4);
 }
-/* A phone: the title on one line and, after a forced break, the controls on the next, with the switch and the menu at the end. The focus still walks them from the start of the line. */
+/* A phone: the number and the rule on one line, its switch and its menu on the next. A rule without a number takes the whole width. */
 @media (max-width: 47.99rem) {
-  .automations__list {
-    display: block;
-  }
   .automations__row {
-    display: flex;
-    flex-wrap: wrap;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     row-gap: 0;
+    padding-inline: var(--space-3);
   }
-  .automations__row::after {
-    content: '';
-    order: 2;
-    flex-basis: 100%;
-    height: var(--space-2);
+  .automations__position {
+    align-self: start;
+  }
+  .automations__position:empty {
+    display: none;
   }
   .automations__main {
-    order: 0;
-    flex: 1 1 0;
+    grid-column: 2 / -1;
   }
-  .automations__order {
-    order: 3;
+  .automations__position:empty + .automations__main {
+    grid-column: 1 / -1;
   }
-  /* Wide enough for the longer word, so the tracks line up from row to row without the shared columns. */
   .automations__switch {
-    order: 4;
-    min-inline-size: 7rem;
-    margin-inline-start: auto;
-  }
-  .automations__menu {
-    order: 5;
+    grid-column: 1 / 3;
+    justify-self: start;
   }
 }
 </style>

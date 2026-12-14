@@ -1,5 +1,6 @@
+import type { AutomationRule, AutomationTrigger } from '@tasuke/sdk';
 import { describe, expect, it } from 'vitest';
-import { copiedRuleName, describeAutomationTrigger } from '../automation-rules';
+import { copiedRuleName, describeAutomationTrigger, groupAutomationRules, rulesLeftOut, withRulesSwapped } from '../automation-rules';
 
 const t = (key: string, params?: Record<string, string | number>): string => {
   if (key === 'config.automations.trigger.event.TICKET_CREATED') return 'When a ticket is created';
@@ -34,5 +35,58 @@ describe('the name of a copied rule', () => {
     const name = copiedRuleName('🙂'.repeat(100), copy);
     expect([...name]).toHaveLength(100);
     expect(name.endsWith('🙂 (copia)')).toBe(true);
+  });
+});
+
+const event = (name: string): AutomationTrigger => ({ type: 'EVENT', event: name }) as AutomationTrigger;
+const time = (category?: string, statusId: string | null = null): AutomationTrigger =>
+  ({ type: 'TIME', after: { amount: 1, unit: 'DAYS' }, status: category === undefined ? null : { category, statusId } }) as AutomationTrigger;
+const aRule = (id: string, trigger: AutomationTrigger, more: Partial<AutomationRule> = {}): AutomationRule => ({ id, trigger, enabled: true, stopProcessing: false, ...more }) as AutomationRule;
+const ids = (rules: readonly { id: string }[]): string[] => rules.map((rule) => rule.id);
+
+describe('the rules grouped by what triggers them', () => {
+  it('keeps the order of the list, with every time rule in one group whatever its time and status', () => {
+    const rules = [aRule('a', event('TICKET_CREATED')), aRule('b', time('SOLVED')), aRule('c', event('SLA_BREACHED')), aRule('d', event('TICKET_CREATED')), aRule('e', time())];
+    expect(groupAutomationRules(rules).map((group) => [group.trigger, ids(group.rules)])).toEqual([
+      ['TICKET_CREATED', ['a', 'd']],
+      ['TIME', ['b', 'e']],
+      ['SLA_BREACHED', ['c']],
+    ]);
+  });
+
+  it('is empty without rules', () => {
+    expect(groupAutomationRules([])).toEqual([]);
+  });
+});
+
+describe('the whole order with two rules swapped', () => {
+  it('swaps them and leaves the others where they are, also those of other triggers in between', () => {
+    const rules = [aRule('a', event('TICKET_CREATED')), aRule('b', time()), aRule('c', event('TICKET_CREATED'))];
+    expect(withRulesSwapped(rules, 'c', 'a')).toEqual(['c', 'b', 'a']);
+  });
+});
+
+describe('the rules left out by one that stops', () => {
+  const created = event('TICKET_CREATED');
+  const stops = { stopProcessing: true };
+
+  it('are the ones turned on below it in its group', () => {
+    const rules = [aRule('above', created), aRule('stop', created, stops), aRule('off', created, { enabled: false }), aRule('b', created), aRule('c', created)];
+    expect(ids(rulesLeftOut(rules, 'stop'))).toEqual(['b', 'c']);
+  });
+
+  it.each([
+    ['it goes on', { stopProcessing: false }],
+    ['it is off', { stopProcessing: true, enabled: false }],
+  ])('are none when %s', (_why, more) => {
+    expect(rulesLeftOut([aRule('a', created, more), aRule('b', created)], 'a')).toEqual([]);
+  });
+
+  it('leave aside the time rules on another status, which no ticket of this one reaches', () => {
+    const below = [aRule('any', time()), aRule('category', time('SOLVED')), aRule('same', time('SOLVED', 's1')), aRule('other-status', time('SOLVED', 's2')), aRule('other-category', time('ON_HOLD'))];
+    const leftOutBy = (trigger: AutomationTrigger): string[] => ids(rulesLeftOut([aRule('stop', trigger, stops), ...below], 'stop'));
+    expect(leftOutBy(time('SOLVED', 's1'))).toEqual(['any', 'category', 'same']);
+    expect(leftOutBy(time('SOLVED'))).toEqual(['any', 'category', 'same', 'other-status']);
+    expect(leftOutBy(time())).toEqual(['any', 'category', 'same', 'other-status', 'other-category']);
   });
 });
