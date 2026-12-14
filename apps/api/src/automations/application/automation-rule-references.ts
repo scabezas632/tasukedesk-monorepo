@@ -39,11 +39,11 @@ interface ReferenceDirectories {
 
 /**
  * One id a rule names, where it names it, and what it must be in the rule's product. A condition may name what a ticket can still carry (an archived topic,
- * an archived status); an action sets only what a ticket can take now (an active topic).
+ * an archived status); an action sets only what a ticket can take now (an active topic, an active status).
  */
 type Reference =
   | { readonly kind: 'TOPIC'; readonly id: string; readonly part: AutomationRuleReferencePart; readonly mustBeActive: boolean }
-  | { readonly kind: 'STATUS'; readonly id: string; readonly part: AutomationRuleReferencePart; readonly category?: string }
+  | { readonly kind: 'STATUS'; readonly id: string; readonly part: AutomationRuleReferencePart; readonly category?: string; readonly mustBeActive: boolean }
   | { readonly kind: 'AGENT'; readonly id: string; readonly part: AutomationRuleReferencePart }
   | { readonly kind: 'TEAM'; readonly id: string; readonly part: AutomationRuleReferencePart }
   | { readonly kind: 'QUICK_REPLY'; readonly id: string; readonly part: AutomationRuleReferencePart }
@@ -56,7 +56,7 @@ function conditionReferences(condition: AutomationCondition): Reference[] {
     case 'TOPIC':
       return [{ kind: 'TOPIC', id: condition.value, part: 'conditions', mustBeActive: false }];
     case 'STATUS':
-      return [{ kind: 'STATUS', id: condition.value, part: 'conditions' }];
+      return [{ kind: 'STATUS', id: condition.value, part: 'conditions', mustBeActive: false }];
     case 'ASSIGNEE':
       return [{ kind: 'AGENT', id: condition.value, part: 'conditions' }];
     case 'OWNER_TEAM':
@@ -78,6 +78,8 @@ function actionReferences(action: AutomationAction): Reference[] {
       return action.agentId === null ? [] : [{ kind: 'AGENT', id: action.agentId, part: 'actions' }];
     case 'SET_TOPIC':
       return [{ kind: 'TOPIC', id: action.topicId, part: 'actions', mustBeActive: true }];
+    case 'SET_STATUS':
+      return [{ kind: 'STATUS', id: action.statusId, part: 'actions', mustBeActive: true }]; // ADR-0144 §4
     case 'ADD_TICKET_TAG':
     case 'REMOVE_TICKET_TAG':
       // ADR-0091 §5: «solo etiquetas activas del producto de la regla», to add and to remove alike.
@@ -96,7 +98,7 @@ function actionReferences(action: AutomationAction): Reference[] {
 
 function referencesOf(rule: AutomationRule): Reference[] {
   const { trigger, conditions, actions } = rule;
-  const fromTrigger: Reference[] = trigger.type === 'TIME' && trigger.status?.statusId != null ? [{ kind: 'STATUS', id: trigger.status.statusId, part: 'trigger', category: trigger.status.category }] : [];
+  const fromTrigger: Reference[] = trigger.type === 'TIME' && trigger.status?.statusId != null ? [{ kind: 'STATUS', id: trigger.status.statusId, part: 'trigger', category: trigger.status.category, mustBeActive: false }] : [];
   return [...fromTrigger, ...conditions.all.flatMap(conditionReferences), ...conditions.any.flatMap(conditionReferences), ...actions.flatMap(actionReferences)];
 }
 
@@ -108,8 +110,8 @@ async function check(directories: ReferenceDirectories, productId: string, refer
       return usable ? Ok(undefined) : Err(new AutomationRuleTopicUnavailableError(reference.part));
     }
     case 'STATUS': {
-      const category = await directories.products.statusCategoryOf(productId, reference.id);
-      const usable = category.isSome() && (reference.category === undefined || category.unwrap() === reference.category);
+      const status = await directories.products.statusOf(productId, reference.id);
+      const usable = status.isSome() && (reference.category === undefined || status.unwrap().category === reference.category) && (!reference.mustBeActive || status.unwrap().active);
       return usable ? Ok(undefined) : Err(new AutomationRuleStatusUnavailableError(reference.part));
     }
     case 'AGENT':

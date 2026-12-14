@@ -188,6 +188,7 @@ import { CommonRepliesController } from './infrastructure/http/common-replies.co
 import { RelateTickets } from './application/relate-tickets.js';
 import { ApplyTicketBulkAction } from './application/apply-ticket-bulk-action.js';
 import { MoveTicketToCategory } from './application/move-ticket-to-category.js';
+import { MoveTicketToStatus } from './application/move-ticket-to-status.js';
 import { TicketingAutomationGateway } from './infrastructure/automations/ticketing-automation.gateway.js';
 import { AUTOMATION_TICKET_GATEWAY, AUTOMATION_TICKET_LIMIT_READER } from '../automations/automations.tokens.js';
 import type { AutomationTicketLimitReader } from './application/ports/automation-ticket-limit.reader.js';
@@ -1060,6 +1061,7 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
           changePriority,
           changeTopic,
           moveToCategory: new MoveTicketToCategory({ tickets, statuses, workflows, access, transition }),
+          moveToStatus: new MoveTicketToStatus({ tickets, access, transition }),
           addNote,
           changeTags,
           tags,

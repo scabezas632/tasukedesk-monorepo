@@ -113,6 +113,11 @@ export function automationRuleRepositoryContract(make: () => Promise<AutomationR
     expect({ conditions: loaded.conditions, actions: loaded.actions }).toEqual({ conditions, actions });
   });
 
+  it('keeps the action that sets one status, with its id as it was (ADR-0144 §1)', async () => {
+    const actions = [{ type: 'SET_STATUS', statusId: STATUS }] as const;
+    expect((await stored({ actions: [...actions] })).toSnapshot().actions).toEqual(actions);
+  });
+
   // ADR-0118 §13: a custom field condition keeps its field id (a BSON UUID in Mongo) and its typed value.
   it('keeps the custom field conditions, with their field ids and typed values as they were', async () => {
     const conditions = {

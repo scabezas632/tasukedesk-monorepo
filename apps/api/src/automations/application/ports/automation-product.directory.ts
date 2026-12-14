@@ -32,8 +32,8 @@ export interface AutomationProductDirectory {
   customFieldsOf(productId: string): Promise<readonly AutomationCustomField[]>;
   /** The topic of that product and whether it is active (ADR-0042: archived, never deleted); `None` for one that is not the product's. */
   topicOf(productId: string, topicId: string): Promise<Option<{ readonly active: boolean }>>;
-  /** The category of a status of that product, archived or not (a ticket may still be in an archived status); `None` for one that is not the product's. */
-  statusCategoryOf(productId: string, statusId: string): Promise<Option<StatusCategory>>;
+  /** The category of a status of that product and whether it is active (archived, never deleted: a ticket may still be in it); `None` for one that is not the product's. */
+  statusOf(productId: string, statusId: string): Promise<Option<{ readonly category: StatusCategory; readonly active: boolean }>>;
   isTeamOf(productId: string, teamId: string): Promise<boolean>;
   /** ADR-0091 §1, §5: the tag of that product's catalog and whether it is active (archived, never deleted); `None` for one that is not the product's. */
   tagOf(productId: string, tagId: string): Promise<Option<{ readonly active: boolean }>>;

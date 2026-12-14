@@ -55,6 +55,8 @@ function actionTo(action: AutomationAction): StoredPart {
       return { type: action.type, agentId: idTo(action.agentId) };
     case 'SET_TOPIC':
       return { type: action.type, topicId: toBinary(action.topicId) };
+    case 'SET_STATUS':
+      return { type: action.type, statusId: toBinary(action.statusId) };
     case 'ADD_TICKET_TAG':
     case 'REMOVE_TICKET_TAG':
       return { type: action.type, tagId: toBinary(action.tagId) };
@@ -75,6 +77,8 @@ function actionFrom(stored: StoredPart): AutomationAction {
       return { type: 'SET_ASSIGNEE', agentId: idFrom(stored.agentId) };
     case 'SET_TOPIC':
       return { type: 'SET_TOPIC', topicId: idFromRequired(stored.topicId) };
+    case 'SET_STATUS':
+      return { type: 'SET_STATUS', statusId: idFromRequired(stored.statusId) };
     case 'ADD_TICKET_TAG':
     case 'REMOVE_TICKET_TAG':
       return { type: stored.type as 'ADD_TICKET_TAG' | 'REMOVE_TICKET_TAG', tagId: idFromRequired(stored.tagId) };

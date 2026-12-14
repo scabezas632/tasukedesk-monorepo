@@ -332,6 +332,16 @@ describe('RunEventRules', () => {
       expect(logger.warnings.map((line) => line.event)).toEqual(['automation_ticket_limit_reached']);
     });
 
+    // ADR-0144 §2: the exact status counts to the limit as every other change of the ticket.
+    it('counts a change to an exact status to the limit', async () => {
+      await given({ actions: [{ type: 'SET_STATUS', statusId: STATUS }, { type: 'SET_PRIORITY', priority: 'URGENT' }] });
+      tally.seed(TICKET, PRODUCT, AUTOMATION_TICKET_CHANGE_LIMIT - 1);
+      await runOn();
+      expect(tickets.changes.map((change) => change.change)).toEqual([{ type: 'SET_STATUS', statusId: STATUS }]);
+      expect(await tally.changesOf(TICKET)).toBe(AUTOMATION_TICKET_CHANGE_LIMIT);
+      expect(runs.all()[0]?.actions).toEqual([{ type: 'SET_STATUS', outcome: 'DONE' }, { type: 'SET_PRIORITY', outcome: 'REFUSED', code: 'AUTOMATION_CHANGE_LIMIT_REACHED' }]);
+    });
+
     it('flags the ticket once when the event that reached the limit is handled again (a retried or redelivered event)', async () => {
       const [ruleId] = await given({ actions: [{ type: 'SET_ASSIGNEE', agentId: ADA }] });
       tally.seed(TICKET, PRODUCT, AUTOMATION_TICKET_CHANGE_LIMIT - 1);

@@ -95,8 +95,8 @@ export type AutomationCondition = z.infer<typeof automationConditionSchema>;
 export const automationConditionsSchema = z.strictObject({ all: z.array(automationConditionSchema).max(100), any: z.array(automationConditionSchema).max(100) }).meta({ id: 'AutomationConditions' });
 
 /**
- * ADR-0085 §3: what a rule does, each through the same use case as by hand, with the rule's actor. The status is set by category (ADR-0084 §3); a topic is
- * never removed. A note is written in the rule or taken from an active PRODUCT quick reply of the product, and never reaches the customer. The customer notice
+ * ADR-0085 §3: what a rule does, each through the same use case as by hand, with the rule's actor. The status is set by category (ADR-0084 §3) or by
+ * its id (ADR-0144); a topic is never removed. A note is written in the rule or taken from an active PRODUCT quick reply of the product, and never reaches the customer. The customer notice
  * is a system notice from an admin template whose placeholders are `automationNoticePlaceholdersFor(event)` (`automation-notice-placeholders.ts`:
  * `{{ticket.subject}}` only on `TICKET_CREATED`, `{{ticket.previousNumber}}` only on the two triggers of ADR-0095): never message content nor internal data
  * (golden rule 1).
@@ -129,6 +129,11 @@ export const automationActionSchema = z
      */
     z.strictObject({ type: z.literal('ADD_TICKET_TAG'), tagId: id }),
     z.strictObject({ type: z.literal('REMOVE_TICKET_TAG'), tagId: id }),
+    /**
+     * ADR-0144 §1, §2: puts the ticket in one ACTIVE status of the product, by its id and along an edge of the ticket's own workflow version. A rule has one status
+     * action, this one or `SET_STATUS_CATEGORY` (422 `INVALID_AUTOMATION_RULE` otherwise). What the workflow does not allow is logged as `REFUSED`.
+     */
+    z.strictObject({ type: z.literal('SET_STATUS'), statusId: id }),
   ])
   .meta({ id: 'AutomationAction' });
 export type AutomationAction = z.infer<typeof automationActionSchema>;

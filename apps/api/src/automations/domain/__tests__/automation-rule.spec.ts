@@ -28,6 +28,7 @@ const COMPANY = '00000000-0000-7000-8000-0000000000d1';
 const QUICK_REPLY = '00000000-0000-7000-8000-0000000000f2';
 const TAG = '00000000-0000-7000-8000-0000000000f3';
 const OTHER_TAG = '00000000-0000-7000-8000-0000000000f4';
+const OTHER_STATUS = '00000000-0000-7000-8000-0000000000f5';
 const SECRET = 'Llamar a Jane al +56 9 8765 4321';
 
 const clock = new FakeClock(new Date('2026-10-24T12:00:00.000Z'));
@@ -374,6 +375,7 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       { type: 'SET_PRIORITY', priority: 'HIGH' },
       { type: 'SET_TOPIC', topicId: TOPIC },
       { type: 'SET_STATUS_CATEGORY', category: 'SOLVED' },
+      { type: 'SET_STATUS', statusId: STATUS },
       { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'Revisar la factura' } },
       { type: 'ADD_INTERNAL_NOTE', note: { source: 'QUICK_REPLY', quickReplyId: QUICK_REPLY } },
       { type: 'NOTIFY_AGENTS', recipients: { kind: 'ASSIGNEE' }, text: 'Ticket urgente' },
@@ -415,6 +417,19 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       expect(refused({ actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'a' }, { type: 'SEND_CUSTOMER_NOTICE', template: 'b' }] })).toEqual({ field: 'actions', reason: 'DUPLICATE' });
     });
 
+    // ADR-0144 §1: one status action per rule, whichever its kind: two of them would contradict each other.
+    it.each<[string, AutomationAction, AutomationAction]>([
+      ['two exact statuses', { type: 'SET_STATUS', statusId: STATUS }, { type: 'SET_STATUS', statusId: OTHER_STATUS }],
+      ['an exact status and a category', { type: 'SET_STATUS', statusId: STATUS }, { type: 'SET_STATUS_CATEGORY', category: 'OPEN' }],
+      ['a category and an exact status', { type: 'SET_STATUS_CATEGORY', category: 'OPEN' }, { type: 'SET_STATUS', statusId: STATUS }],
+    ])('refuses two status actions in one rule: %s', (_, first, second) => {
+      expect(refused({ actions: [first, { type: 'SET_PRIORITY', priority: 'HIGH' }, second] })).toEqual({ field: 'actions', reason: 'DUPLICATE' });
+    });
+
+    it('keeps the id of the status to set in its canonical spelling', () => {
+      expect(expectOk(create({ actions: [{ type: 'SET_STATUS', statusId: STATUS.toUpperCase() }] })).toSnapshot().actions).toEqual([{ type: 'SET_STATUS', statusId: STATUS }]);
+    });
+
     // ADR-0091 §5: several tags in one rule, each once: adding and removing one tag in the same rule would contradict itself.
     it('takes several tags to add and remove, and refuses one tag named twice', () => {
       const actions: AutomationAction[] = [
@@ -435,6 +450,9 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       // ADR-0042: a change of topic never removes it.
       ['no topic', { type: 'SET_TOPIC', topicId: null }, 'INVALID'],
       ['an unknown category', { type: 'SET_STATUS_CATEGORY', category: 'DONE' }, 'INVALID'],
+      // ADR-0144 §1: by id, never by name (golden rule 5).
+      ['a status by its name', { type: 'SET_STATUS', statusId: 'En progreso' }, 'INVALID'],
+      ['no status', { type: 'SET_STATUS', statusId: null }, 'INVALID'],
       ['an empty note', { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: '   ' } }, 'REQUIRED'],
       ['a note over the limit', { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'x'.repeat(5001) } }, 'TOO_LONG'],
       ['a quick reply that is not an id', { type: 'ADD_INTERNAL_NOTE', note: { source: 'QUICK_REPLY', quickReplyId: 'refund' } }, 'INVALID'],

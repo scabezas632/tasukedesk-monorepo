@@ -23,6 +23,13 @@ describe('the automation rule contracts (ADR-0085)', () => {
     expect(updateAutomationRuleRequestSchema.safeParse(rule).success).toBe(false);
   });
 
+  it('takes an action that sets one status by its id, and nothing else in it (ADR-0144)', () => {
+    expect(automationActionSchema.safeParse({ type: 'SET_STATUS', statusId: ID }).success).toBe(true);
+    for (const action of [{ type: 'SET_STATUS' }, { type: 'SET_STATUS', statusId: null }, { type: 'SET_STATUS', statusId: 'En progreso' }, { type: 'SET_STATUS', statusId: ID, category: 'OPEN' }]) {
+      expect(automationActionSchema.safeParse(action).success, JSON.stringify(action)).toBe(false);
+    }
+  });
+
   it('takes a condition on where the ticket came from: new, a follow-up, a split or an import', () => {
     for (const value of ['NEW', 'FOLLOW_UP', 'SPLIT', 'MOVED', 'IMPORTED']) {
       expect(createAutomationRuleRequestSchema.safeParse({ ...rule, conditions: { all: [{ field: 'ORIGIN', operator: 'IS_NOT', value }], any: [] } }).success).toBe(true);

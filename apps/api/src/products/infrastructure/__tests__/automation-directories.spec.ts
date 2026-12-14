@@ -231,13 +231,16 @@ describe('ProductsAutomationDirectory', () => {
     expect((await directory.topicOf(PRODUCT, 'acceso')).isNone()).toBe(true);
   });
 
-  it('answers the category of a status of the product, and none of another product', async () => {
+  it('answers a status of the product with its category and whether it is active, and none of another product', async () => {
     const { catalog, ids } = StatusCatalog.seed(PRODUCT, ctx());
+    const archived = expectOk(catalog.addStatus({ name: 'En análisis', category: 'OPEN' }, ctx()));
+    expectOk(catalog.archiveStatus(archived, ctx()));
     expectOk(await catalogs.save(catalog));
-    expect((await directory.statusCategoryOf(PRODUCT, ids.SOLVED)).unwrap()).toBe('SOLVED');
-    expect((await directory.statusCategoryOf(OTHER_PRODUCT, ids.SOLVED)).isNone()).toBe(true);
-    expect((await directory.statusCategoryOf(PRODUCT, UNKNOWN)).isNone()).toBe(true);
-    expect((await directory.statusCategoryOf(PRODUCT, 'Resuelto')).isNone()).toBe(true);
+    expect((await directory.statusOf(PRODUCT, ids.SOLVED)).unwrap()).toEqual({ category: 'SOLVED', active: true });
+    expect((await directory.statusOf(PRODUCT, archived)).unwrap()).toEqual({ category: 'OPEN', active: false });
+    expect((await directory.statusOf(OTHER_PRODUCT, ids.SOLVED)).isNone()).toBe(true);
+    expect((await directory.statusOf(PRODUCT, UNKNOWN)).isNone()).toBe(true);
+    expect((await directory.statusOf(PRODUCT, 'Resuelto')).isNone()).toBe(true);
   });
 
   it('says whether a team is of the product', async () => {

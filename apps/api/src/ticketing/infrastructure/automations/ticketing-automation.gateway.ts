@@ -21,6 +21,7 @@ import type { ChangeTicketTags } from '../../application/change-ticket-tags.js';
 import type { ChangeTicketTopic } from '../../application/change-ticket-topic.js';
 import { changeOutcomeOf } from '../../application/move-ticket-to-category.js';
 import type { MoveTicketToCategory, TicketChangeResult } from '../../application/move-ticket-to-category.js';
+import type { MoveTicketToStatus } from '../../application/move-ticket-to-status.js';
 import type { CompanyTagDirectory } from '../../application/ports/company-tag.directory.js';
 import type { CustomFieldFormDirectory } from '../../application/ports/custom-field-form.directory.js';
 import type { TagDirectory } from '../../application/ports/tag.directory.js';
@@ -40,6 +41,7 @@ export interface TicketingAutomationGatewayDeps {
   readonly changePriority: Pick<ChangeTicketPriority, 'execute'>;
   readonly changeTopic: Pick<ChangeTicketTopic, 'execute'>;
   readonly moveToCategory: Pick<MoveTicketToCategory, 'execute'>;
+  readonly moveToStatus: Pick<MoveTicketToStatus, 'execute'>;
   readonly addNote: Pick<AddInternalNote, 'execute'>;
   readonly changeTags: Pick<ChangeTicketTags, 'execute'>;
   /** ADR-0091 §5: whether the tag a rule adds or removes is still an active tag of the product. */
@@ -201,6 +203,8 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
         return outcomeOfResult(ticketId, await this.deps.changeTopic.execute({ ...base, topicId: change.topicId }), (r) => r.changed);
       case 'SET_STATUS_CATEGORY':
         return outcomeOf(ticketId, await this.deps.moveToCategory.execute({ ...base, category: change.category }));
+      case 'SET_STATUS':
+        return outcomeOf(ticketId, await this.deps.moveToStatus.execute({ ...base, toStatusId: change.statusId }));
       case 'ADD_TICKET_TAG':
       case 'REMOVE_TICKET_TAG':
         return this.changeTag(command, change.type === 'ADD_TICKET_TAG' ? { add: [change.tagId], remove: [] } : { add: [], remove: [change.tagId] });

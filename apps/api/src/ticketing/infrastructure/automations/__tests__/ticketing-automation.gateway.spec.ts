@@ -19,6 +19,7 @@ import { AssignTicket } from '../../../application/assign-ticket.js';
 import { ChangeTicketPriority } from '../../../application/change-ticket-priority.js';
 import { ChangeTicketTags } from '../../../application/change-ticket-tags.js';
 import { ChangeTicketTopic } from '../../../application/change-ticket-topic.js';
+import { MoveTicketToStatus } from '../../../application/move-ticket-to-status.js';
 import { MoveTicketToCategory } from '../../../application/move-ticket-to-category.js';
 import { TicketAccessPolicy } from '../../../application/ticket-access.policy.js';
 import { TicketSlaReadout } from '../../../application/ticket-sla-readout.js';
@@ -48,6 +49,7 @@ const CHURN = '00000000-0000-7000-8000-0000000000d7';
 const SALES = '00000000-0000-7000-8000-0000000000d8';
 const ARCHIVED = '00000000-0000-7000-8000-0000000000d9';
 const CLOSED = '00000000-0000-7000-8000-0000000000c5';
+const IN_ANALYSIS = '00000000-0000-7000-8000-0000000000c6';
 
 const rule: AutomationActor = { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: PRODUCT, ruleId: RULE };
 const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false };
@@ -56,6 +58,8 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
   let tickets: InMemoryTicketRepository;
   let messages: InMemoryMessageRepository;
   let statusesOf: FakeStatusDirectory;
+  let workflows: FakeWorkflowDirectory;
+  let openEscalations: FakeOpenEscalationsReader;
   let dependencies: InMemoryTicketDependencyRepository;
   let scheduler: InMemoryScheduler;
   let tagDirectory: FakeTagDirectory;
@@ -104,7 +108,8 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
     statuses.set(PRODUCT, OPEN, StatusCategory.OPEN);
     statuses.set(PRODUCT, SOLVED, StatusCategory.SOLVED);
     statuses.set(PRODUCT, CLOSED, StatusCategory.CLOSED);
-    const workflows = new FakeWorkflowDirectory();
+    workflows = new FakeWorkflowDirectory();
+    openEscalations = new FakeOpenEscalationsReader();
     // ADR-0110 §3: a workflow may close a ticket directly, along an edge that asks nothing of who moves.
     workflows.add({ productId: PRODUCT, version: 1, from: NEW, to: CLOSED, toCategory: StatusCategory.CLOSED, conditions: { minimumRole: null, assigneeOnly: false, teamIds: [] } });
     workflows.add({ productId: PRODUCT, version: 1, from: NEW, to: OPEN, toCategory: StatusCategory.OPEN, conditions: { minimumRole: null, assigneeOnly: false, teamIds: [] } });
@@ -118,7 +123,7 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
     const uow = new InMemoryUnitOfWork();
     const sla = slaKeeper();
     dependencies = new InMemoryTicketDependencyRepository();
-    const transition = new TransitionTicket(tickets, workflows, new FakeOpenEscalationsReader(), access, uow, contexts, sla, dependencies);
+    const transition = new TransitionTicket(tickets, workflows, openEscalations, access, uow, contexts, sla, dependencies);
     tagDirectory = new FakeTagDirectory();
     tagDirectory.allow(PRODUCT, CHURN);
     tagDirectory.allow(PRODUCT, SALES);
@@ -136,6 +141,7 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
       changePriority: new ChangeTicketPriority(tickets, statuses, access, uow, contexts, sla),
       changeTopic: new ChangeTicketTopic(tickets, statuses, topics, access, uow, contexts),
       moveToCategory: new MoveTicketToCategory({ tickets, statuses, workflows, access, transition }),
+      moveToStatus: new MoveTicketToStatus({ tickets, access, transition }),
       addNote: new AddInternalNote(tickets, messages, statuses, access, uow, contexts),
       productNameOf: (productId) => Promise.resolve(productId === PRODUCT ? 'Portal' : ''),
       access,
@@ -323,6 +329,57 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
   it('moves the ticket by category along an edge that asks nothing of who moves', async () => {
     expect(await change({ type: 'SET_STATUS_CATEGORY', category: 'OPEN' })).toEqual({ outcome: 'DONE' });
     expect((await gateway.factsOf(ticketId)).unwrap().statusId).toBe(OPEN);
+  });
+
+  // ADR-0144 §2: the exact status, along the same edges and with the same refusals as the change by hand.
+  describe('the change to an exact status (ADR-0144 §2)', () => {
+    const statusNow = async (): Promise<string> => (await gateway.factsOf(ticketId)).unwrap().statusId;
+
+    it('moves the ticket along an edge that asks nothing of who moves, as the rule and in its chain', async () => {
+      expect(await change({ type: 'SET_STATUS', statusId: OPEN })).toEqual({ outcome: 'DONE' });
+      expect(await statusNow()).toBe(OPEN);
+      expect(tickets.outbox.map((event) => [event.type, event.actor, event.correlationId])).toEqual([['ticketing.ticket-status-changed', { type: 'AUTOMATION', id: RULE }, CHAIN]]);
+    });
+
+    it('moves the ticket where a change by category is refused for having several statuses to choose from', async () => {
+      statusesOf.set(PRODUCT, IN_ANALYSIS, StatusCategory.OPEN);
+      workflows.add({ productId: PRODUCT, version: 1, from: NEW, to: IN_ANALYSIS, toCategory: StatusCategory.OPEN, conditions: { minimumRole: null, assigneeOnly: false, teamIds: [] } });
+      expect(await change({ type: 'SET_STATUS_CATEGORY', category: 'OPEN' })).toEqual({ outcome: 'REFUSED', code: 'SEVERAL_TRANSITIONS_TO_CATEGORY' });
+      expect(await change({ type: 'SET_STATUS', statusId: IN_ANALYSIS })).toEqual({ outcome: 'DONE' });
+      expect(await statusNow()).toBe(IN_ANALYSIS);
+    });
+
+    it('leaves a ticket already in that status unchanged, whatever the spelling of its id', async () => {
+      expect(await change({ type: 'SET_STATUS', statusId: NEW.toUpperCase() })).toEqual({ outcome: 'UNCHANGED' });
+      expect(tickets.outbox).toEqual([]);
+    });
+
+    it('moves between two statuses of one category: being in the category is not being in the status', async () => {
+      statusesOf.set(PRODUCT, IN_ANALYSIS, StatusCategory.OPEN);
+      workflows.add({ productId: PRODUCT, version: 1, from: OPEN, to: IN_ANALYSIS, toCategory: StatusCategory.OPEN, conditions: { minimumRole: null, assigneeOnly: false, teamIds: [] } });
+      ticketId = await store({ state: { type: 'PRODUCT', statusId: OPEN, statusCategory: 'OPEN', workflowVersion: 1 } });
+      expect(await change({ type: 'SET_STATUS', statusId: IN_ANALYSIS })).toEqual({ outcome: 'DONE' });
+      expect(await statusNow()).toBe(IN_ANALYSIS);
+    });
+
+    it('refuses a status the version of the ticket does not reach, an archived one, an edge with conditions and a rule of another product', async () => {
+      workflows.add({ productId: PRODUCT, version: 1, from: NEW, to: ARCHIVED, toCategory: StatusCategory.OPEN, toArchived: true, conditions: { minimumRole: null, assigneeOnly: false, teamIds: [] } });
+      expect(await change({ type: 'SET_STATUS', statusId: IN_ANALYSIS })).toEqual({ outcome: 'REFUSED', code: 'INVALID_TRANSITION' });
+      expect(await change({ type: 'SET_STATUS', statusId: ARCHIVED })).toEqual({ outcome: 'REFUSED', code: 'INVALID_TRANSITION' });
+      expect(await change({ type: 'SET_STATUS', statusId: SOLVED })).toEqual({ outcome: 'REFUSED', code: 'TRANSITION_NOT_ALLOWED' });
+      expect(await change({ type: 'SET_STATUS', statusId: OPEN }, { ...rule, productId: OTHER_PRODUCT })).toEqual({ outcome: 'REFUSED', code: 'TICKET_NOT_FOUND' });
+      expect(await statusNow()).toBe(NEW);
+      expect(tickets.outbox).toEqual([]);
+    });
+
+    // Golden rule 6: no automation resolves a ticket with something open.
+    it('refuses to resolve a ticket with an open escalation', async () => {
+      workflows.add({ productId: PRODUCT, version: 1, from: OPEN, to: SOLVED, toCategory: StatusCategory.SOLVED, conditions: { minimumRole: null, assigneeOnly: false, teamIds: [] }, validators: ['NO_OPEN_ESCALATIONS'] });
+      ticketId = await store({ state: { type: 'PRODUCT', statusId: OPEN, statusCategory: 'OPEN', workflowVersion: 1 } });
+      openEscalations.open(ticketId);
+      expect(await change({ type: 'SET_STATUS', statusId: SOLVED })).toEqual({ outcome: 'REFUSED', code: 'TRANSITION_VALIDATION_FAILED' });
+      expect(await statusNow()).toBe(OPEN);
+    });
   });
 
   // ADR-0110 §3: an automation confirms for nobody; the rule's history keeps the code.

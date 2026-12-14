@@ -81,12 +81,12 @@ export class ProductsAutomationDirectory implements AutomationProductDirectory, 
     return topic === undefined ? None : Some({ active: !topic.archived });
   }
 
-  async statusCategoryOf(productId: string, statusId: string): Promise<Option<StatusCategory>> {
+  async statusOf(productId: string, statusId: string): Promise<Option<{ readonly category: StatusCategory; readonly active: boolean }>> {
     const [product, id] = [canonicalUuid(productId), canonicalUuid(statusId)];
     if (product === undefined || id === undefined) return None;
     const catalog = await this.catalogs.findByProduct(product);
     const category = catalog.isSome() ? catalog.unwrap().categoryOf(id) : undefined;
-    return category === undefined ? None : Some(category);
+    return category === undefined ? None : Some({ category, active: catalog.unwrap().activeCategoryOf(id) !== undefined });
   }
 
   /** ADR-0091 §5: a tag of the product's catalog, archived or not, with whether it is active; another product's or an unknown one is "not found". */
