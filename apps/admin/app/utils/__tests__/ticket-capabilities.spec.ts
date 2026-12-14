@@ -53,6 +53,8 @@ describe('what the panel offers on a ticket', () => {
     const admin = me({ memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] });
     expect(capabilitiesOf(admin, ticket()).linkCompany).toBe(true);
     expect(capabilitiesOf(admin, ticket({ statusCategory: 'CLOSED' })).linkCompany).toBe(true);
+    // ADR-0147 §4: beside the original customer of an internal request it would change the company of the agent who opened it.
+    expect(capabilitiesOf(admin, ticket({ source: 'INTERNAL', originCustomer: { displayName: 'Jane Customer', companyId: null, contactId: null } })).linkCompany).toBe(false);
     expect(capabilitiesOf(admin, ticket({ discard: { reason: 'SPAM', discardedAt: '2026-10-01T00:00:00.000Z' } })).linkCompany).toBe(true);
     expect(capabilitiesOf(me({ memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }] }), ticket()).linkCompany).toBe(false);
     expect(capabilitiesOf(me({ memberships: [{ productId: 'other', role: 'PRODUCT_ADMIN' }] }), ticket()).linkCompany).toBe(false);

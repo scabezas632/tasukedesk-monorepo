@@ -4,6 +4,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { PRIORITY_RANK } from '../domain/ticket-vocabulary.js';
 import { InvalidTicketQueryError } from '../domain/ticketing.errors.js';
 import type { CustomFieldFilterNeedsProductError, TicketListNotAllowedError } from '../domain/ticketing.errors.js';
+import type { OriginCustomers, OriginCustomerView } from './origin-customers.js';
 import type { TicketListReader, TicketListRow } from './ports/ticket-list.reader.js';
 import { decodeListCursor, decodeTicketCursor, encodeListCursor, isTicketSort } from './ticket-cursor.js';
 import type { TicketCursor, TicketSort } from './ticket-cursor.js';
@@ -40,7 +41,11 @@ export interface ListTicketsQuery extends TicketListFilterQuery {
 }
 
 /** A row of the list as the agent gets it: the ticket, and its SLA read at the instant of the request (ADR-0058 §4) when it shows one. */
-export type TicketListItem = Omit<TicketListRow, 'sla'> & { readonly sla?: TicketSlaView };
+export type TicketListItem = Omit<TicketListRow, 'sla'> & {
+  readonly sla?: TicketSlaView;
+  /** ADR-0147: on an internal request, the customer of the ticket it came from; `contact` stays the agent who opened it. Absent on any other ticket. */
+  readonly originCustomer?: OriginCustomerView;
+};
 
 export interface TicketPage {
   readonly items: readonly TicketListItem[];
@@ -79,6 +84,8 @@ export class ListTickets {
     private readonly filters: TicketListFilters,
     /** ADR-0058 §4: the SLA of each row, read at the instant of the request. */
     private readonly sla: TicketSlaReadout,
+    /** ADR-0147: who the internal requests of the page are about; without it, no row says so. */
+    private readonly originCustomers?: OriginCustomers,
   ) {}
 
   async execute(query: ListTicketsQuery): Promise<Result<TicketPage, ListTicketsError>> {
@@ -96,9 +103,11 @@ export class ListTickets {
     const shown = rows.slice(0, limit);
     const last = shown[shown.length - 1];
     const slaOf = await this.sla.viewerFor(shown.flatMap((row) => (row.sla === null ? [] : [row.productId])));
+    const customerOf = await this.originCustomers?.viewerFor(query.actor, shown);
     const items = shown.map(({ sla, ...row }): TicketListItem => {
       const view = slaOf(row.productId, sla);
-      return view === undefined ? row : { ...row, sla: view };
+      const originCustomer = customerOf?.(row.id);
+      return { ...row, ...(view === undefined ? {} : { sla: view }), ...(originCustomer === undefined ? {} : { originCustomer }) };
     });
     return Ok({ items, nextCursor: rows.length > limit && last !== undefined ? encodeListCursor({ sort, ...positionOf(sort, last) }) : null });
   }

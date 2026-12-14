@@ -233,6 +233,28 @@ describe('a row of the inbox', () => {
   });
 });
 
+// ADR-0147: the contact of an internal request is the agent who opened it; the row names the customer it is about.
+describe('the customer of an internal request in a row', () => {
+  const request = { source: 'INTERNAL', contact: { contactId: 'ct-olga', displayName: 'Olga Opener', companyId: 'ghost' } } as const;
+
+  it('shows the original customer and their company, without the tags of the company of the agent', () => {
+    const wrapper = row({ ...request, companyTagIds: ['tg2'], tagIds: ['tg1'], originCustomer: { displayName: 'Jane Customer', companyId: 'c1', contactId: null } });
+    expect([wrapper.get('[data-part="contact"]').text(), wrapper.get('[data-part="contact"]').attributes('title')]).toEqual(['Jane Customer', 'Jane Customer']);
+    expect(wrapper.get('[data-part="company"]').text()).toBe('Acme');
+    expect(wrapper.get('[data-part="item-ticket-tags"]').text()).toBe('Riesgo de churn');
+    expect(wrapper.find('[data-part="item-company-tags"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('Olga Opener');
+  });
+
+  it('names the company even on the page of another one, which lists the ticket by the agent who opened it', () => {
+    expect(row({ originCustomer: { displayName: 'Jane Customer', companyId: 'c1', contactId: null } }, { hideCompany: true }).get('[data-part="company"]').text()).toBe('Acme');
+  });
+
+  it('shows the stored contact when the original customer is not known', () => {
+    expect(row({ source: 'INTERNAL', contact: { contactId: 'ct-olga', displayName: 'Olga Opener', companyId: null } }).get('[data-part="contact"]').text()).toBe('Olga Opener');
+  });
+});
+
 describe('a row of the inbox outside the inbox', () => {
   it('names a status the directory does not know by its category, when the screen asks for it', () => {
     const wrapper = row({ statusId: 'elsewhere', statusCategory: 'OPEN' }, { statusFallback: 'category' });

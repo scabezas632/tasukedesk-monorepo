@@ -21,6 +21,7 @@ import { TicketNotFoundError } from '../domain/ticketing.errors.js';
 import type { MessageVisibility } from '../domain/ticket-vocabulary.js';
 import type { DiscardReason, TicketOriginKind, TicketPriority, TicketSource } from '../domain/ticket-vocabulary.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
+import type { OriginCustomers, OriginCustomerView } from './origin-customers.js';
 import type { ContactAddressBounce, ContactDirectory } from './ports/contact.directory.js';
 import type { EscalatedTeamsReader } from './ports/escalated-teams.reader.js';
 import type { ReplySettingsDirectory } from './ports/reply-settings.directory.js';
@@ -131,6 +132,8 @@ export interface AgentTicketView extends Partial<ImportedSource> {
   readonly source: TicketSource;
   /** `addressBounce`: present only while a reply to the contact's current address bounced (ADR-0061 §8), its date and code; never the address. */
   readonly contact: { readonly contactId: string; readonly displayName: string; readonly companyId: string | null; readonly addressBounce?: ContactAddressBounce };
+  /** ADR-0147: on an internal request, the customer of the ticket it came from; `contact` stays the agent who opened it. Absent on any other ticket. */
+  readonly originCustomer?: OriginCustomerView;
   readonly createdAt: Date;
   readonly lastMessageAt: Date;
   readonly messageCount: number;
@@ -302,6 +305,8 @@ export class GetTicket {
     private readonly groups?: GroupMembers,
     /** ADR-0118 §10: the custom field form of the ticket's product, for the values its customer sees; without it, the customer's view shows none. */
     private readonly forms?: CustomFieldFormDirectory,
+    /** ADR-0147: who an internal request is about, for agents; without it, no view says so. */
+    private readonly originCustomers?: OriginCustomers,
   ) {}
 
   async execute(query: GetTicketQuery): Promise<Result<TicketView, TicketNotFoundError>> {
@@ -482,14 +487,16 @@ export class GetTicket {
     }
     const files = await this.filesOf(thread, 'AGENT');
     const [customFields, fieldFiles] = await Promise.all([this.withFiles(ticket.id, snapshot.customFields, 'AGENT'), this.fieldAttachmentsOf(ticket.id)]);
-    const [readOnly, reviewAutomationRules, sla, addressBounce, links, senderNames] = await Promise.all([
+    const [readOnly, reviewAutomationRules, sla, addressBounce, links, senderNames, customerOf] = await Promise.all([
       this.readOnly(snapshot),
       this.reviewAutomationRulesOf(snapshot.id),
       this.slaOf(snapshot.productId, snapshot.sla),
       this.addressBounceOf(snapshot),
       this.linksOf(snapshot, thread, actor),
       this.senderNamesOf(snapshot, thread),
+      this.originCustomers?.viewerFor(actor, [snapshot]),
     ]);
+    const originCustomer = customerOf?.(snapshot.id);
     const origin = snapshot.origin === null ? undefined : links.link(snapshot.origin.ticketId);
     const movedTo = snapshot.state.type === 'DISCARDED' && snapshot.state.movedToTicketId !== undefined ? links.link(snapshot.state.movedToTicketId) : undefined;
     const view: AgentTicketView = {
@@ -507,6 +514,7 @@ export class GetTicket {
       source: snapshot.source,
       ...importedSourceOf(snapshot.importedFrom, snapshot.externalId), // ADR-0078 §5: «Zendesk #12345», only for an imported ticket
       contact: { contactId: snapshot.contactId, displayName: snapshot.contact.displayName, companyId: snapshot.contact.companyId, ...(addressBounce === undefined ? {} : { addressBounce }) },
+      ...(originCustomer === undefined ? {} : { originCustomer }),
       createdAt: snapshot.createdAt,
       lastMessageAt: snapshot.lastMessageAt,
       messageCount: snapshot.messageCount,

@@ -515,6 +515,7 @@
       "contact": "Contacto",
       "openContactOf": "Abrir la ficha de {name}",
       "openCompanyOf": "Abrir la empresa {name}",
+      "requestedBy": "Solicitada por",
       "inCopy": "En copia",
       "inCopyMore": "Ver {count} más",
       "inCopyLess": "Ver menos",
