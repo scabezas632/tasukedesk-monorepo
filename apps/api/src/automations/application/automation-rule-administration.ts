@@ -104,7 +104,7 @@ function ordered(rules: readonly AutomationRule[], order: AutomationRuleOrder): 
  * The PRODUCT_ADMIN of the product (ADR-0017, §7), policy first; then the product must exist in the organization of the context, so a role naming a product
  * it does not have (of another organization) finds nothing (ADR-0030) and no rule is ever stored for it.
  */
-async function authorize(deps: AutomationRuleAdministrationDeps, actor: ActorRef, productId: string): Promise<Result<void, ProductAdministrationNotAllowedError | ProductNotFoundError>> {
+export async function authorize(deps: { readonly policy: ProductConfigurationPolicy; readonly products: Pick<AutomationProductDirectory, 'productExists'> }, actor: ActorRef, productId: string): Promise<Result<void, ProductAdministrationNotAllowedError | ProductNotFoundError>> {
   const allowed = deps.policy.check(actor, productId);
   if (allowed.isErr()) return allowed;
   return (await deps.products.productExists(productId)) ? Ok(undefined) : Err(new ProductNotFoundError(productId));

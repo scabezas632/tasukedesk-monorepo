@@ -1,11 +1,13 @@
 import type { AutomationCustomField, AutomationProductDirectory, AutomationProductList, AutomationProductNotices } from '../../automations/application/ports/automation-product.directory.js';
 import type { ProductCustomerNotices } from '../../automations/domain/automation-notice-rules.js';
+import type { AutomationFlow } from '../../automations/domain/automation-status-flow.js';
 import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, None, Ok, Some } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { ProductReader } from '../application/ports/product.reader.js';
+import { workflowOutlineOf } from '../application/workflow-outline.js';
 import type { CustomFieldCatalogRepository } from '../domain/custom-field-catalog.repository.js';
 import type { OrganizationCustomFieldCatalogRepository } from '../domain/organization-custom-field-catalog.repository.js';
 import type { ProductGroupRepository } from '../domain/product-group.repository.js';
@@ -14,6 +16,7 @@ import type { StatusCatalogRepository } from '../domain/status-catalog.repositor
 import type { TagCatalogRepository } from '../domain/tag-catalog.repository.js';
 import type { TeamRepository } from '../domain/team.repository.js';
 import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
+import type { WorkflowRepository } from '../domain/workflow.repository.js';
 
 const PAGE = 100;
 
@@ -34,6 +37,8 @@ export class ProductsAutomationDirectory implements AutomationProductDirectory, 
     private readonly customFields: Pick<CustomFieldCatalogRepository, 'findByProduct'>,
     /** ADR-0120 §8: the organization's definitions, for the options of an adopted field a condition compares. */
     private readonly organizations: Pick<OrganizationCustomFieldCatalogRepository, 'currentDefinitions'>,
+    /** ADR-0144 §3: the current version of the flow, to say where the status action of a rule works. */
+    private readonly workflows: Pick<WorkflowRepository, 'findCurrent'>,
     /** The rows of each page `productIds` reads; smaller only in tests, to cross pages with few products. */
     private readonly pageSize: number = PAGE,
   ) {}
@@ -87,6 +92,14 @@ export class ProductsAutomationDirectory implements AutomationProductDirectory, 
     const catalog = await this.catalogs.findByProduct(product);
     const category = catalog.isSome() ? catalog.unwrap().categoryOf(id) : undefined;
     return category === undefined ? None : Some({ category, active: catalog.unwrap().activeCategoryOf(id) !== undefined });
+  }
+
+  /** ADR-0144 §3: the current version of the product's flow with its statuses, by id and category. */
+  async flowOf(productId: string): Promise<Option<AutomationFlow>> {
+    const product = canonicalUuid(productId);
+    if (product === undefined) return None;
+    const [catalog, workflow] = [await this.catalogs.findByProduct(product), await this.workflows.findCurrent(product)];
+    return catalog.isSome() && workflow.isSome() ? Some(workflowOutlineOf(catalog.unwrap(), workflow.unwrap())) : None;
   }
 
   /** ADR-0091 §5: a tag of the product's catalog, archived or not, with whether it is active; another product's or an unknown one is "not found". */

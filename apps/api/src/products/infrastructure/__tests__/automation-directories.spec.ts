@@ -10,6 +10,7 @@ import { InMemoryStatusCatalogRepository } from '../../../../test/in-memory/in-m
 import { InMemoryTagCatalogRepository } from '../../../../test/in-memory/in-memory-tag-catalog.repository.js';
 import { InMemoryTeamRepository } from '../../../../test/in-memory/in-memory-team.repository.js';
 import { InMemoryTopicTreeRepository } from '../../../../test/in-memory/in-memory-topic-tree.repository.js';
+import { InMemoryWorkflowRepository } from '../../../../test/in-memory/in-memory-workflow.repository.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
@@ -25,6 +26,7 @@ import { StatusCatalog } from '../../domain/status-catalog.js';
 import { TagCatalog } from '../../domain/tag-catalog.js';
 import { Team } from '../../domain/team.js';
 import { TopicTree } from '../../domain/topic-tree.js';
+import { Workflow } from '../../domain/workflow.js';
 import { ProductsAutomationDirectory } from '../automation-directories.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -43,6 +45,7 @@ describe('ProductsAutomationDirectory', () => {
   let groups: InMemoryProductGroupRepository;
   let customFields: InMemoryCustomFieldCatalogRepository;
   let organizations: InMemoryOrganizationCustomFieldCatalogRepository;
+  let workflows: InMemoryWorkflowRepository;
   let directory: ProductsAutomationDirectory;
 
   beforeEach(() => {
@@ -54,7 +57,8 @@ describe('ProductsAutomationDirectory', () => {
     groups = new InMemoryProductGroupRepository();
     customFields = new InMemoryCustomFieldCatalogRepository();
     organizations = new InMemoryOrganizationCustomFieldCatalogRepository();
-    directory = new ProductsAutomationDirectory(topics, catalogs, teams, products, new InMemoryProductReader(products), tags, groups, customFields, organizations);
+    workflows = new InMemoryWorkflowRepository();
+    directory = new ProductsAutomationDirectory(topics, catalogs, teams, products, new InMemoryProductReader(products), tags, groups, customFields, organizations, workflows);
   });
 
   it('answers every custom field of the product, archived ones too, as a rule names it (ADR-0118 §13), and none for another product or a value that is not an id', async () => {
@@ -241,6 +245,29 @@ describe('ProductsAutomationDirectory', () => {
     expect((await directory.statusOf(OTHER_PRODUCT, ids.SOLVED)).isNone()).toBe(true);
     expect((await directory.statusOf(PRODUCT, UNKNOWN)).isNone()).toBe(true);
     expect((await directory.statusOf(PRODUCT, 'Resuelto')).isNone()).toBe(true);
+  });
+
+  it('answers the current version of the flow of the product as a status action reads it (ADR-0144 §3), and none for a product without one', async () => {
+    const { catalog, ids } = StatusCatalog.seed(PRODUCT, ctx());
+    const archived = expectOk(catalog.addStatus({ name: 'En análisis', category: 'OPEN' }, ctx()));
+    const first = Workflow.seedDefault(PRODUCT, ids, catalog, ctx());
+    expectOk(await workflows.save(first));
+    const edges = [{ fromStatusId: ids.NEW, toStatusId: ids.IN_PROGRESS }, { fromStatusId: ids.NEW, toStatusId: ids.CLOSED, conditions: { assigneeOnly: true } }, { fromStatusId: ids.NEW, toStatusId: archived }];
+    expectOk(await workflows.save(expectOk(Workflow.publish({ productId: PRODUCT, basedOn: 1, transitions: edges }, catalog, ctx()))));
+    expectOk(catalog.archiveStatus(archived, ctx()));
+    expectOk(await catalogs.save(catalog));
+
+    const flow = (await directory.flowOf(PRODUCT.toUpperCase())).unwrap();
+    expect(flow.startStatusId).toBe(ids.NEW);
+    expect(flow.statuses).toContainEqual({ statusId: ids.IN_PROGRESS, category: 'OPEN' });
+    expect(flow.statuses).toContainEqual({ statusId: archived, category: 'OPEN' });
+    expect(flow.transitions).toEqual([
+      { fromStatusId: ids.NEW, toStatusId: ids.IN_PROGRESS, asksWhoMoves: false },
+      { fromStatusId: ids.NEW, toStatusId: ids.CLOSED, asksWhoMoves: true },
+      // the edge to the archived status is not available to a ticket (ADR-0027), so it is none here
+    ]);
+    expect((await directory.flowOf(OTHER_PRODUCT)).isNone()).toBe(true);
+    expect((await directory.flowOf('acceso')).isNone()).toBe(true);
   });
 
   it('says whether a team is of the product', async () => {

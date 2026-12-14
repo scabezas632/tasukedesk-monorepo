@@ -153,6 +153,11 @@ class FakeProducts implements AutomationProductDirectory {
     return Promise.resolve(topic?.productId === productId ? Some({ active: topic.active }) : None);
   }
 
+  /** Saving a rule never asks whether its status action works (ADR-0144 §4). */
+  flowOf(): Promise<never> {
+    return Promise.reject(new Error('the flow is not read here'));
+  }
+
   statusOf(productId: string, statusId: string): Promise<Option<{ readonly category: StatusCategory; readonly active: boolean }>> {
     const status = this.statuses.get(statusId);
     return Promise.resolve(status?.productId === productId ? Some({ category: status.category, active: status.active }) : None);

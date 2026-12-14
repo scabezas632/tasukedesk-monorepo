@@ -15,6 +15,7 @@ import {
   MAX_AUTOMATION_ACTIONS,
   MAX_AUTOMATION_CONDITIONS,
   MAX_AUTOMATION_RULE_NAME,
+  parseStatusActionScope,
   thresholdMinutesOf,
 } from '../automation-rule.js';
 import type { AutomationAction, AutomationCondition, AutomationRuleDefinition, AutomationTrigger } from '../automation-rule.js';
@@ -428,6 +429,23 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
 
     it('keeps the id of the status to set in its canonical spelling', () => {
       expect(expectOk(create({ actions: [{ type: 'SET_STATUS', statusId: STATUS.toUpperCase() }] })).toSnapshot().actions).toEqual([{ type: 'SET_STATUS', statusId: STATUS }]);
+    });
+
+    describe('the parts that decide where a status action works (ADR-0144 §4)', () => {
+      const parts = { trigger: { type: 'EVENT', event: 'CUSTOMER_REPLIED' }, conditions: { all: [{ field: 'STATUS', operator: 'IS', value: STATUS.toUpperCase() }], any: [] }, action: { type: 'SET_STATUS', statusId: OTHER_STATUS.toUpperCase() } } as const;
+
+      it('are checked and spelled as the ones of a rule', () => {
+        expect(expectOk(parseStatusActionScope(parts))).toEqual({ ...parts, conditions: { all: [{ field: 'STATUS', operator: 'IS', value: STATUS }], any: [] }, action: { type: 'SET_STATUS', statusId: OTHER_STATUS } });
+      });
+
+      it.each<[string, object, { field: string; reason: string }]>([
+        ['a trigger', { trigger: { type: 'EVENT', event: 'NOTHING' } }, { field: 'trigger', reason: 'INVALID' }],
+        ['a condition', { conditions: { all: [{ field: 'STATUS', operator: 'IS', value: 'En progreso' }], any: [] } }, { field: 'conditions', reason: 'INVALID' }],
+        ['a status', { action: { type: 'SET_STATUS', statusId: 'En progreso' } }, { field: 'actions', reason: 'INVALID' }],
+        ['an action that changes no status', { action: { type: 'SET_PRIORITY', priority: 'HIGH' } }, { field: 'actions', reason: 'INVALID' }],
+      ])('are refused as the ones of a rule: %s', (_, wrong, problem) => {
+        expect(expectErr(parseStatusActionScope({ ...parts, ...wrong }), InvalidAutomationRuleError).problemField).toEqual(problem);
+      });
     });
 
     // ADR-0091 §5: several tags in one rule, each once: adding and removing one tag in the same rule would contradict itself.

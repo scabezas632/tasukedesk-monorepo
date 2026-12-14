@@ -2,6 +2,7 @@ import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
 import type { ProductCustomerNotices } from '../../domain/automation-notice-rules.js';
+import type { AutomationFlow } from '../../domain/automation-status-flow.js';
 
 /**
  * ADR-0118 §13: one field of a product's custom field catalog as a rule names it: in a condition by id, in a template by key. Its types and modes are the products
@@ -23,7 +24,7 @@ export interface AutomationCustomField {
 
 /**
  * What the automations context asks of the products context to check the references of a rule (ADR-0085 §2, §3): the topics, statuses and teams of THE
- * product. An id of another product is not found, however valid. The products context implements it.
+ * product, and its flow, to say where a status action works (ADR-0144). An id of another product is not found, however valid. The products context implements it.
  */
 export interface AutomationProductDirectory {
   /** The product exists in the organization of the context: a product id of another organization (or none) is not found (ADR-0030). */
@@ -34,6 +35,8 @@ export interface AutomationProductDirectory {
   topicOf(productId: string, topicId: string): Promise<Option<{ readonly active: boolean }>>;
   /** The category of a status of that product and whether it is active (archived, never deleted: a ticket may still be in it); `None` for one that is not the product's. */
   statusOf(productId: string, statusId: string): Promise<Option<{ readonly category: StatusCategory; readonly active: boolean }>>;
+  /** ADR-0144 §3: the current version of that product's flow, as a status action reads it; `None` for a product without one. */
+  flowOf(productId: string): Promise<Option<AutomationFlow>>;
   isTeamOf(productId: string, teamId: string): Promise<boolean>;
   /** ADR-0091 §1, §5: the tag of that product's catalog and whether it is active (archived, never deleted); `None` for one that is not the product's. */
   tagOf(productId: string, tagId: string): Promise<Option<{ readonly active: boolean }>>;

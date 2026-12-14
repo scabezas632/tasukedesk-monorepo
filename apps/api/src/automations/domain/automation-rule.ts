@@ -464,6 +464,25 @@ function parseActions(raw: readonly AutomationAction[], trigger: AutomationTrigg
   return Ok(actions);
 }
 
+/** The parts of a rule that decide from which statuses its status action works (ADR-0144 §3). */
+export interface AutomationStatusScope {
+  readonly trigger: AutomationTrigger;
+  readonly conditions: AutomationConditions;
+  readonly action: AutomationStatusAction;
+}
+
+/** ADR-0144 §4: those parts as a rule would keep them, refused as the ones of a rule: what the panel asks about before the rule is saved or turned on. */
+export function parseStatusActionScope(raw: AutomationStatusScope): Parsed<AutomationStatusScope> {
+  const trigger = parseTrigger(raw.trigger);
+  if (trigger.isErr()) return trigger;
+  const conditions = parseConditions(raw.conditions);
+  if (conditions.isErr()) return conditions;
+  const action = parseAction(raw.action, trigger.unwrap());
+  if (action.isErr()) return action;
+  const parsed = action.unwrap();
+  return isStatusAction(parsed) ? Ok({ trigger: trigger.unwrap(), conditions: conditions.unwrap(), action: parsed }) : invalid('actions', 'INVALID');
+}
+
 type ParsedDefinition = Pick<AutomationRuleSnapshot, 'name' | 'trigger' | 'conditions' | 'actions' | 'stopProcessing'>;
 
 /** ADR-0085 §1-§4: the definition as it is stored, or the first rule it breaks, in the order the panel shows the parts. */

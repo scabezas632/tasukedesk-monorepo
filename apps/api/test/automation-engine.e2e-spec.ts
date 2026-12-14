@@ -1,4 +1,4 @@
-import { automationRuleCreatedSchema, automationRuleRunListSchema, cannedResponseCreatedSchema } from '@tasuke/contracts';
+import { automationRuleCreatedSchema, automationRuleRunListSchema, cannedResponseCreatedSchema, statusCatalogSchema } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { configurationWorld } from './support/configuration-world.js';
@@ -43,6 +43,16 @@ describe('automation rules by event through the app', () => {
     expect(w.problem(await w.as(w.http.get(`${rules}${w.productA}/automation-rules/${ruleId}/runs`), w.agent(w.ada)).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
     expect(w.problem(await w.as(w.http.get(`${rules}${w.productA}/automation-rules/${ruleId}/runs?cursor=!!`), admin).expect(422))).toMatchObject({ code: 'INVALID_LIST_QUERY', field: 'cursor' });
     expect(JSON.stringify(await w.connection.collection('automation_rule_runs').find().toArray())).not.toMatch(/Canary|Urgentes/);
+  });
+
+  it('moves a new ticket to the exact status of the rule (ADR-0144)', async () => {
+    const { statuses } = statusCatalogSchema.parse((await w.as(w.http.get(`${rules}${w.productA}/statuses`), admin).expect(200)).body);
+    const progress = statuses.find((status) => status.name === 'En progreso')?.id as string;
+    const ruleId = await createRule({ name: 'En progreso', trigger: { type: 'EVENT', event: 'TICKET_CREATED' }, actions: [{ type: 'SET_STATUS', statusId: progress }] });
+    const ticketId = await openTicket();
+    await settle();
+    expect((await w.stored(ticketId))?.['statusId']).toEqual(toBinary(progress));
+    expect((await runsOf(ruleId))[0]?.['actions']).toEqual([{ type: 'SET_STATUS', outcome: 'DONE' }]);
   });
 
   it('never runs a rule on what another rule did, nor on its consequences, but does on the same change made by a person (no chaining, §4)', async () => {
