@@ -39,8 +39,11 @@ export interface FieldRequestFile {
   readonly key: string;
   /** The name the person gave it. PERSONAL DATA: it only reaches the `pii` of its row. */
   readonly filename: string;
-  /** The whole file, or `TOO_LARGE` when it was cut at a limit while it streamed in (its bytes were not kept). */
-  readonly content: Uint8Array | 'TOO_LARGE';
+  /**
+   * The whole file, or why its bytes were not kept while it streamed in: `TOO_LARGE`, past the limit of one file; `OVER_TOTAL`, the files of the request together
+   * pass what the fields of a ticket may hold.
+   */
+  readonly content: Uint8Array | 'TOO_LARGE' | 'OVER_TOTAL';
 }
 
 export interface CompleteFieldRequestCommand {
@@ -50,8 +53,8 @@ export interface CompleteFieldRequestCommand {
   readonly files: readonly FieldRequestFile[];
 }
 
-/** `ANSWERED`: what came right was saved, and `problems` says, by key, why each of the others was not. */
-export type CompleteFieldRequestOutcome = { readonly kind: 'UNAVAILABLE' } | { readonly kind: 'ANSWERED'; readonly problems: FieldAnswerProblems };
+/** `ANSWERED`: what came right was saved (`saved`: there was something), and `problems` says, by key, why each of the others was not. */
+export type CompleteFieldRequestOutcome = { readonly kind: 'UNAVAILABLE' } | { readonly kind: 'ANSWERED'; readonly saved: boolean; readonly problems: FieldAnswerProblems };
 
 export interface CompleteFieldRequestDeps extends FieldRequestAccessDeps {
   readonly forms: CustomFieldFormDirectory;
@@ -64,6 +67,7 @@ export interface CompleteFieldRequestDeps extends FieldRequestAccessDeps {
 }
 
 type Values = ReadonlyMap<string, unknown>;
+type SaveOutcome = 'SAVED' | 'NOTHING' | 'UNAVAILABLE';
 
 /** The answers that may be saved together, with the form they leave, and what is wrong with the others. */
 interface Settled {
@@ -95,12 +99,12 @@ export class CompleteFieldRequest {
 
     const uploaded = await this.uploadFiles(open, settled, filesOf, problems);
     const saved = await this.save(command.claims, uploaded, new Set(filesOf.keys()), problems);
-    if (!saved) return { kind: 'UNAVAILABLE' };
+    if (saved === 'UNAVAILABLE') return { kind: 'UNAVAILABLE' };
 
     // What was required when the customer saw the page, is still required and came blank. One the answers have just made required was never shown: it is no mistake.
     const stillRequired = new Set(emptyCustomerFields(settled.form, open.ticket.customFields).required.map((entry) => entry.key));
     for (const { key } of emptyCustomerFields(before, open.ticket.customFields).required) if (!given.has(key) && stillRequired.has(key)) problems.set(key, 'REQUIRED');
-    return { kind: 'ANSWERED', problems: Object.fromEntries(problems) };
+    return { kind: 'ANSWERED', saved: saved === 'SAVED', problems: Object.fromEntries(problems) };
   }
 
   private formOf(open: OpenFieldRequest, values: Values): Promise<CustomFieldForm> {
@@ -191,6 +195,7 @@ export class CompleteFieldRequest {
 
   private problemOf(entry: CustomFieldFormEntry, file: FieldRequestFile): FieldAnswerProblem | undefined {
     if (file.content === 'TOO_LARGE') return 'FILE_TOO_LARGE';
+    if (file.content === 'OVER_TOTAL') return 'FILES_QUOTA';
     const checked = checkUpload(file.filename, file.content, { limits: this.deps.files.limits, allowedTypes: this.deps.allowedTypes });
     if (checked.isErr()) return uploadProblemOf(checked.unwrapErr());
     const accepts = entry.definition?.accepts ?? [];
@@ -198,16 +203,16 @@ export class CompleteFieldRequest {
   }
 
   /**
-   * Writes the answers in one unit of work over the ticket as it is then, settled again: what another write answered, hid or closed meanwhile is respected. `false` when
-   * the link stopped working meanwhile. A field that cannot be written after all is told and left out, and the others are written.
+   * Writes the answers in one unit of work over the ticket as it is then, settled again: what another write answered, hid or closed meanwhile is respected, so it
+   * may write nothing. `UNAVAILABLE` when the link stopped working meanwhile. A field that cannot be written after all is told and left out, and the others are written.
    */
-  private async save(claims: FieldRequestClaims | undefined, answers: Values, fileKeys: ReadonlySet<string>, problems: Map<string, FieldAnswerProblem>): Promise<boolean> {
+  private async save(claims: FieldRequestClaims | undefined, answers: Values, fileKeys: ReadonlySet<string>, problems: Map<string, FieldAnswerProblem>): Promise<SaveOutcome> {
     const values = new Map(answers);
     for (let lost = 0; values.size > 0; ) {
       const written = await this.deps.unitOfWork.run(() => this.write(claims, values));
       if (written.isOk()) return written.unwrap();
       const error = written.unwrapErr();
-      if (error instanceof TicketNotModifiableError) return false;
+      if (error instanceof TicketNotModifiableError) return 'UNAVAILABLE';
       if (error instanceof ConcurrencyError) {
         lost += 1;
         if (lost >= COMPLETE_FIELD_REQUEST_ATTEMPTS) throw error; // never told as saved when it was not
@@ -220,17 +225,17 @@ export class CompleteFieldRequest {
         if (problem !== undefined) problems.set(key, problem);
       }
     }
-    return true;
+    return 'NOTHING';
   }
 
-  private async write(claims: FieldRequestClaims | undefined, answers: Values): Promise<Result<boolean, ValuesError>> {
+  private async write(claims: FieldRequestClaims | undefined, answers: Values): Promise<Result<SaveOutcome, ValuesError>> {
     const open = await openFieldRequestOf(this.deps, claims);
-    if (open === undefined) return Ok(false);
+    if (open === undefined) return Ok('UNAVAILABLE');
     const { values } = await this.settle(open, answers);
-    if (values.size === 0) return Ok(true);
+    if (values.size === 0) return Ok('NOTHING');
     const ctx = this.deps.contexts.create({ actor: open.actor });
     const changed = await changeCustomFieldsOf(this.deps, open.ticket, open.category, Object.fromEntries(values), { editor: CustomFieldEditor.REQUEST, hostOptions: 'LABELLED' }, { kind: 'CUSTOMER', actor: open.actor }, ctx, 'FIELD_REQUEST');
-    return changed.isErr() ? changed : Ok(true);
+    return changed.isErr() ? changed : Ok('SAVED');
   }
 }
 

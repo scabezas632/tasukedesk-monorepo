@@ -91,6 +91,9 @@ import { TriageController } from './infrastructure/http/triage.controller.js';
 import { TRIAGE_PROVIDERS } from './triage.providers.js';
 import { SecretSealingModule } from '../shared/infrastructure/secrets/secret-sealing.module.js';
 import { SYSTEM_NOTICE_PROVIDERS } from './system-notices.providers.js';
+import { FIELD_REQUEST_PROVIDERS } from './field-requests.providers.js';
+import { PublicFieldRequestController } from './infrastructure/http/public-field-request.controller.js';
+import { secretSealingConfig } from '../shared/infrastructure/secrets/secret-sealing.config.js';
 import { COMMON_REPLY_PROVIDERS } from './common-replies.providers.js';
 import { SendSystemNotice } from './application/send-system-notice.js';
 import { SendSystemNoticeTaskHandler } from './infrastructure/notices/send-system-notice.task-handler.js';
@@ -401,8 +404,8 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
  * controller and the two that choose between mechanisms (`ServiceOrContactGuard`, `ContactOrAgentGuard`) inject them.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ProductErasureModule, ContactsModule, IdentityModule, TicketStoreModule, EscalationStoreModule, RetentionSettingsModule, AutomationRuleStoreModule, NotificationsModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(customerUploadsConfig)],
-  controllers: [TicketsController, MyTicketsController, MyAliasesController, MyAttachmentsController, RepliesController, AttachmentsController, TriageController, RelatedTicketsController, InternalRequestsController, CommonRepliesController, TicketBulkActionsController, TicketSearchEngineController, TicketMigrationsController],
+  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ProductErasureModule, ContactsModule, IdentityModule, TicketStoreModule, EscalationStoreModule, RetentionSettingsModule, AutomationRuleStoreModule, NotificationsModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(customerUploadsConfig), ConfigModule.forFeature(secretSealingConfig)],
+  controllers: [TicketsController, MyTicketsController, MyAliasesController, MyAttachmentsController, RepliesController, AttachmentsController, TriageController, RelatedTicketsController, InternalRequestsController, CommonRepliesController, TicketBulkActionsController, TicketSearchEngineController, TicketMigrationsController, PublicFieldRequestController],
   providers: [
     // ADR-0115 §3: a deleted product takes its common replies with it (none without tickets).
     productEraserRegistration('ticketing.common-replies', (tenants: TenantContext, replies: Model<object>) => commonReplyProductEraser(new TenantScopedCollection(replies, tenants)), [TENANT_CONTEXT, COMMON_REPLY_MODEL]),
@@ -1340,6 +1343,7 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     ContactOrAgentGuard,
     ...TRIAGE_PROVIDERS,
     ...SYSTEM_NOTICE_PROVIDERS,
+    ...FIELD_REQUEST_PROVIDERS,
     ...COMMON_REPLY_PROVIDERS,
   ],
   // ATTACHMENT_REPOSITORY: the Slack threads list the names of a message's files (ADR-0070 §2), never the files.

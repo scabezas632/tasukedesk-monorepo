@@ -1,0 +1,61 @@
+import type { Provider } from '@nestjs/common';
+import type { ConfigType } from '@nestjs/config';
+import { TICKET_CUSTOM_FIELD_FORM_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_STATUS_DIRECTORY } from '../products/products.tokens.js';
+import type { RateLimiter } from '../shared/application/rate-limiter.js';
+import type { UnitOfWork } from '../shared/application/unit-of-work.js';
+import { InMemoryRateLimiter } from '../shared/infrastructure/in-memory-rate-limiter.js';
+import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import { secretSealingConfig } from '../shared/infrastructure/secrets/secret-sealing.config.js';
+import type { Clock } from '../shared/kernel/clock.js';
+import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
+import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import { CompleteFieldRequest } from './application/complete-field-request.js';
+import { GetFieldRequestPage } from './application/get-field-request-page.js';
+import type { CustomFieldFormDirectory } from './application/ports/custom-field-form.directory.js';
+import type { FieldRequestLog } from './application/ports/field-request.log.js';
+import type { ReplySettingsDirectory } from './application/ports/reply-settings.directory.js';
+import type { StatusDirectory } from './application/ports/status.directory.js';
+import { UploadCustomerAttachment } from './application/upload-customer-attachment.js';
+import { DEFAULT_ATTACHMENT_TYPES } from './domain/attachment-type.js';
+import type { AttachmentRepository } from './domain/attachment.repository.js';
+import type { TicketRepository } from './domain/ticket.repository.js';
+import { attachmentsConfig } from './infrastructure/attachments/attachments.config.js';
+import type { AttachmentsConfig } from './infrastructure/attachments/attachments.config.js';
+import { createFieldRequestTokens } from './infrastructure/links/field-request-tokens.js';
+import { ATTACHMENT_REPOSITORY, FIELD_REQUEST_LOG, FIELD_REQUEST_RATE_LIMITER, FIELD_REQUEST_TOKENS, TICKET_REPOSITORY } from './ticketing.tokens.js';
+
+/** ADR-0145 §9: for one network address, as the survey's page (an office shares one address). The files have the customer's own limit besides. */
+const PAGE_RATE_LIMIT = { limit: 120, windowSeconds: 60, maxKeys: 10_000 };
+
+/** The page where a customer completes the fields their ticket misses (ADR-0145 §6-§9): its tokens, its limit and its two use cases. Spread into `TicketingModule`. */
+export const FIELD_REQUEST_PROVIDERS: Provider[] = [
+  { provide: FIELD_REQUEST_TOKENS, useFactory: (config: ConfigType<typeof secretSealingConfig>) => createFieldRequestTokens(config), inject: [secretSealingConfig.KEY] },
+  { provide: FIELD_REQUEST_RATE_LIMITER, useFactory: (clock: Clock): RateLimiter => new InMemoryRateLimiter(clock, PAGE_RATE_LIMIT), inject: [CLOCK] },
+  {
+    provide: GetFieldRequestPage,
+    useFactory: (requests: FieldRequestLog, tickets: TicketRepository, statuses: StatusDirectory, forms: CustomFieldFormDirectory, replySettings: ReplySettingsDirectory, clock: Clock) =>
+      new GetFieldRequestPage({ requests, tickets, statuses, forms, replySettings, clock }),
+    inject: [FIELD_REQUEST_LOG, TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, CLOCK],
+  },
+  {
+    provide: CompleteFieldRequest,
+    useFactory: (
+      requests: FieldRequestLog,
+      tickets: TicketRepository,
+      statuses: StatusDirectory,
+      forms: CustomFieldFormDirectory,
+      clock: Clock,
+      unitOfWork: UnitOfWork,
+      contexts: DomainContextFactory,
+      attachments: AttachmentRepository,
+      config: AttachmentsConfig,
+      upload: UploadCustomerAttachment,
+    ) =>
+      new CompleteFieldRequest({
+        requests, tickets, statuses, forms, clock, unitOfWork, contexts, upload,
+        files: { attachments, limits: config.limits },
+        allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, ...config.extraTypes],
+      }),
+    inject: [FIELD_REQUEST_LOG, TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY, CLOCK, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ATTACHMENT_REPOSITORY, attachmentsConfig.KEY, UploadCustomerAttachment],
+  },
+];

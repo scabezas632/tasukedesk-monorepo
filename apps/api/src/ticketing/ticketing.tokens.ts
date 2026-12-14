@@ -47,6 +47,9 @@ export const SUPPORT_ADDRESS_DIRECTORY = Symbol('SupportAddressDirectory');
 export const SYSTEM_NOTICE_LOG = Symbol('SystemNoticeLog');
 /** ADR-0145 §3: what the customer of each ticket was asked for. */
 export const FIELD_REQUEST_LOG = Symbol('FieldRequestLog');
+/** ADR-0145 §9: the signed token of a request's link, and how many times one address may open its page. */
+export const FIELD_REQUEST_TOKENS = Symbol('FieldRequestTokens');
+export const FIELD_REQUEST_RATE_LIMITER = Symbol('FieldRequestRateLimiter');
 export const SYSTEM_NOTICE_QUOTA = Symbol('SystemNoticeQuota');
 /** `SlaTermsDirectory` (ADR-0058): the product's customer SLA as the clocks of its tickets read it, from the products port `ProductSlaReader`. */
 export const TICKET_SLA_TERMS_DIRECTORY = Symbol('TicketSlaTermsDirectory');

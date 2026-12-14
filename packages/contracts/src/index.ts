@@ -167,6 +167,8 @@ export { productsTagEventSchemas } from './products-tag-events.js';
 export { ticketingEventSchemas, ticketCustomFieldChangeSchema, ticketCustomFieldDataSchema, ticketCustomFieldLabelSchema, ticketCustomFieldScalarSchema } from './ticketing-events.js';
 export { satisfactionEventSchemas, satisfactionEventSchemasV2, satisfactionSurveySourceSchema, surveySkipReasonSchema, type SatisfactionSurveySource, type SurveySkipReason } from './satisfaction-events.js';
 export type { SatisfactionEventType } from './satisfaction-events.js';
+export { fieldRequestPageQuerySchema, fieldRequestTokenPathSchema } from './field-request-public.js';
+export type { FieldRequestPageQuery } from './field-request-public.js';
 export { satisfactionSurveyPageQuerySchema, satisfactionSurveySubmitBodySchema, satisfactionSurveyTokenParamSchema, satisfactionSurveyTokenPathSchema } from './satisfaction-survey-public.js';
 export type { SatisfactionSurveyPageQuery, SatisfactionSurveySubmitBody } from './satisfaction-survey-public.js';
 export { escalationsEventSchemas } from './escalations-events.js';

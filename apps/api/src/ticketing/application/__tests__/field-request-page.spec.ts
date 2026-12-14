@@ -204,7 +204,7 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
   describe('what it saves', () => {
     it('saves every answer of its type in one change, with the contact of the ticket as the actor, through the link', async () => {
       const done = await send({ invoice: [' F-9876 '], kind: ['other'], amount: ['1250,5'], urgent: ['false'], since: ['2026-12-01'], areas: ['b', 'a'] });
-      expect(done).toEqual({ kind: 'ANSWERED', problems: {} });
+      expect(done).toEqual({ kind: 'ANSWERED', saved: true, problems: {} });
       expect(await values()).toEqual({ invoice: 'F-9876', kind: 'other', amount: 1250.5, urgent: false, since: '2026-12-01', areas: expect.arrayContaining(['a', 'b']) });
       expect(tickets.outbox).toHaveLength(1);
       expect(tickets.outbox[0]).toMatchObject({
@@ -223,34 +223,36 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
 
     it('keeps what came right and says what is wrong with each of the others; a required one left blank is told too', async () => {
       const done = await send({ invoice: ['F-1'], kind: [''], amount: ['mucho'], since: ['2026-02-31'], areas: ['nope'] });
-      expect(done).toEqual({ kind: 'ANSWERED', problems: { kind: 'REQUIRED', amount: 'TYPE', since: 'INVALID_DATE', areas: 'NOT_AN_OPTION' } });
+      expect(done).toEqual({ kind: 'ANSWERED', saved: true, problems: { kind: 'REQUIRED', amount: 'TYPE', since: 'INVALID_DATE', areas: 'NOT_AN_OPTION' } });
       expect(await values()).toEqual({ invoice: 'F-1' });
       expect((await shown()).required).toEqual(['kind']);
     });
 
     it('says nothing of an optional field left blank', async () => {
-      expect(await send({ invoice: ['F-1'], kind: ['other'], amount: [''], since: [''] })).toEqual({ kind: 'ANSWERED', problems: {} });
+      expect(await send({ invoice: ['F-1'], kind: ['other'], amount: [''], since: [''] })).toEqual({ kind: 'ANSWERED', saved: true, problems: {} });
       expect(await shown()).toMatchObject({ state: 'ENOUGH' });
     });
 
     it('does not tell as missing a field the answers just made required: the page shows it next', async () => {
-      expect(await send({ invoice: ['F-1'], kind: ['damage'] })).toEqual({ kind: 'ANSWERED', problems: {} });
+      expect(await send({ invoice: ['F-1'], kind: ['damage'] })).toEqual({ kind: 'ANSWERED', saved: true, problems: {} });
       expect((await shown()).required).toEqual(['photos']);
     });
 
     it('only fills empty fields: the value an agent gave meanwhile stays', async () => {
       await change({ customFields: [value(INVOICE, 'F-AGENT')] });
-      expect(await send({ invoice: ['F-CUSTOMER'], kind: ['other'] })).toEqual({ kind: 'ANSWERED', problems: {} });
+      expect(await send({ invoice: ['F-CUSTOMER'], kind: ['other'] })).toEqual({ kind: 'ANSWERED', saved: true, problems: {} });
       expect(await values()).toEqual({ invoice: 'F-AGENT', kind: 'other' });
     });
 
     it('never takes a field it does not ask for, nor one the form does not know', async () => {
-      expect(await send({ invoice: ['F-1'], projectId: ['p-1'], companyId: ['c-1'], unknown: ['x'], __proto__: ['x'] })).toEqual({ kind: 'ANSWERED', problems: { kind: 'REQUIRED' } });
+      expect(await send({ invoice: ['F-1'], projectId: ['p-1'], companyId: ['c-1'], unknown: ['x'], __proto__: ['x'] })).toEqual({ kind: 'ANSWERED', saved: true, problems: { kind: 'REQUIRED' } });
       expect(await values()).toEqual({ invoice: 'F-1' });
     });
 
     it('writes nothing when nothing was answered', async () => {
-      expect(await send({})).toEqual({ kind: 'ANSWERED', problems: { invoice: 'REQUIRED', kind: 'REQUIRED' } });
+      expect(await send({})).toEqual({ kind: 'ANSWERED', saved: false, problems: { invoice: 'REQUIRED', kind: 'REQUIRED' } });
+      await change({ customFields: [value(INVOICE, 'F-1'), value(KIND, 'other')] });
+      expect(await send({ amount: [''] })).toEqual({ kind: 'ANSWERED', saved: false, problems: {} }); // nothing to thank for
       expect(tickets.outbox).toEqual([]);
     });
 
@@ -263,7 +265,7 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
         await save(Ticket.fromSnapshot({ ...(await storedTicket()).toSnapshot(), customFields: [value(INVOICE, 'F-AGENT')] }));
         return Err(new ConcurrencyError('Ticket', ticketId));
       };
-      expect(await send({ invoice: ['F-CUSTOMER'], kind: ['other'] })).toEqual({ kind: 'ANSWERED', problems: {} });
+      expect(await send({ invoice: ['F-CUSTOMER'], kind: ['other'] })).toEqual({ kind: 'ANSWERED', saved: true, problems: {} });
       expect(await values()).toEqual({ invoice: 'F-AGENT', kind: 'other' });
     });
   });
@@ -273,7 +275,7 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
 
     it('stores them as files of the customer and links them to the field, with no message', async () => {
       await damaged();
-      expect(await send({}, [png('a.png'), png('b.png')])).toEqual({ kind: 'ANSWERED', problems: {} });
+      expect(await send({}, [png('a.png'), png('b.png')])).toEqual({ kind: 'ANSWERED', saved: true, problems: {} });
       const files = (await values())['photos'] as string[];
       expect(files).toHaveLength(2);
       for (const row of await attachments.findByIds(files)) expect(row.toSnapshot()).toMatchObject({ state: AttachmentState.LINKED, ticketId, messageId: null, customFieldId: PHOTOS.id });
@@ -281,12 +283,12 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
     });
 
     it('takes the files of a field the same answers make visible', async () => {
-      expect(await send({ invoice: ['F-1'], kind: ['damage'] }, [png()])).toEqual({ kind: 'ANSWERED', problems: {} });
+      expect(await send({ invoice: ['F-1'], kind: ['damage'] }, [png()])).toEqual({ kind: 'ANSWERED', saved: true, problems: {} });
       expect((await values())['photos']).toHaveLength(1);
     });
 
     it('stores nothing of a field the answers hide', async () => {
-      expect(await send({ invoice: ['F-1'], kind: ['other'] }, [png()])).toEqual({ kind: 'ANSWERED', problems: {} });
+      expect(await send({ invoice: ['F-1'], kind: ['other'] }, [png()])).toEqual({ kind: 'ANSWERED', saved: true, problems: {} });
       expect(await values()).toEqual({ invoice: 'F-1', kind: 'other' });
       expect(await attachments.countPendingOfContact(JANE)).toBe(0);
     });
@@ -298,7 +300,7 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
       ['an empty file', () => [png('a.png', 'photos', new Uint8Array())], 'FILE_EMPTY'],
       ['a file past the limit', () => [png('a.png', 'photos', 'TOO_LARGE')], 'FILE_TOO_LARGE'],
     ])('refuses the whole field for %s, stores none of its files and keeps the other answers', async (_, files, problem) => {
-      expect(await send({ invoice: ['F-1'], kind: ['damage'] }, files())).toEqual({ kind: 'ANSWERED', problems: { photos: problem } });
+      expect(await send({ invoice: ['F-1'], kind: ['damage'] }, files())).toEqual({ kind: 'ANSWERED', saved: true, problems: { photos: problem } });
       expect(await values()).toEqual({ invoice: 'F-1', kind: 'damage' });
       expect(await attachments.countPendingOfContact(JANE)).toBe(0);
     });
@@ -308,28 +310,29 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
       const more = aCustomField({ id: f(11), key: 'extras', type: 'FILE', maxFiles: 10 });
       forms.define(PRODUCT, [INVOICE, many, more]);
       const six = (key: string) => [1, 2, 3, 4, 5, 6].map((n) => png(`${String(n)}.png`, key));
-      expect(await send({ invoice: ['F-1'] }, [...six('plans'), ...six('extras')])).toEqual({ kind: 'ANSWERED', problems: { extras: 'FILES_QUOTA' } });
+      expect(await send({ invoice: ['F-1'] }, [...six('plans'), ...six('extras')])).toEqual({ kind: 'ANSWERED', saved: true, problems: { extras: 'FILES_QUOTA' } });
       expect((await values())['plans']).toHaveLength(6);
-      expect(await send({}, six('extras'))).toEqual({ kind: 'ANSWERED', problems: { extras: 'FILES_QUOTA' } });
+      expect(await send({}, six('extras'))).toEqual({ kind: 'ANSWERED', saved: false, problems: { extras: 'FILES_QUOTA' } });
+      expect(await send({}, [{ key: 'extras', filename: 'a.png', content: 'OVER_TOTAL' }])).toEqual({ kind: 'ANSWERED', saved: false, problems: { extras: 'FILES_QUOTA' } });
     });
 
     it('spends the same budget of uploads as the widget, and says to wait when it is spent', async () => {
       uploads = new BudgetRateLimiter(0, 120);
       const upload = new UploadCustomerAttachment({ attachments, store, scanner: { scan: () => Promise.resolve(scan) }, scheduler: new InMemoryScheduler(ids), contexts, limits: AttachmentLimits.DEFAULTS, allowedTypes: DEFAULT_ATTACHMENT_TYPES, rateLimiter: uploads, maxPendingPerContact: 20 });
       complete = new CompleteFieldRequest({ requests, tickets, statuses, forms, clock, unitOfWork: new InMemoryUnitOfWork(), contexts, files: { attachments, limits: AttachmentLimits.DEFAULTS }, allowedTypes: DEFAULT_ATTACHMENT_TYPES, upload });
-      expect(await send({ invoice: ['F-1'], kind: ['damage'] }, [png()])).toEqual({ kind: 'ANSWERED', problems: { photos: 'FILES_LATER' } });
+      expect(await send({ invoice: ['F-1'], kind: ['damage'] }, [png()])).toEqual({ kind: 'ANSWERED', saved: true, problems: { photos: 'FILES_LATER' } });
       expect(await values()).toEqual({ invoice: 'F-1', kind: 'damage' });
     });
 
     it('saves the other answers, lists included, when a stored file cannot be given to the field after all', async () => {
       attachments.findByIds = () => Promise.resolve([]); // the purge took the row meanwhile
-      expect(await send({ invoice: ['F-1'], kind: ['damage'], areas: ['a'] }, [png()])).toEqual({ kind: 'ANSWERED', problems: { photos: 'FILES_LATER' } });
+      expect(await send({ invoice: ['F-1'], kind: ['damage'], areas: ['a'] }, [png()])).toEqual({ kind: 'ANSWERED', saved: true, problems: { photos: 'FILES_LATER' } });
       expect(await values()).toEqual({ invoice: 'F-1', kind: 'damage', areas: ['a'] });
     });
 
     it('keeps none of a file the scanner found infected', async () => {
       scan = ScanStatus.INFECTED;
-      expect(await send({ invoice: ['F-1'], kind: ['damage'] }, [png()])).toEqual({ kind: 'ANSWERED', problems: { photos: 'FILE_REJECTED' } });
+      expect(await send({ invoice: ['F-1'], kind: ['damage'] }, [png()])).toEqual({ kind: 'ANSWERED', saved: true, problems: { photos: 'FILE_REJECTED' } });
       expect(await attachments.countPendingOfContact(JANE)).toBe(0);
     });
   });
