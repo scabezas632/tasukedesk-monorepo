@@ -2775,6 +2775,25 @@
         "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "Llega un ticket por división",
         "CUSTOM_FIELDS_CHANGED": "Se modifican los campos"
       },
+      "text": {
+        "insert": "Insertar un dato del ticket",
+        "preview": "Así lo recibe el cliente",
+        "previewEmpty": "Escribe el aviso para ver cómo queda con los datos de un ticket.",
+        "noticeHint": "Sale por correo, como aviso del sistema.",
+        "noteHint": "Solo la ven los agentes.",
+        "agentNoticeHint": "Solo lo ven los agentes.",
+        "field": {
+          "ticketNumber": "Número del ticket",
+          "productName": "Producto",
+          "contactFirstName": "Nombre del cliente",
+          "ticketSubject": "Asunto",
+          "ticketPreviousNumber": "Número anterior"
+        },
+        "sample": {
+          "subject": "No puedo pagar la factura",
+          "previousNumber": "XYZ-87"
+        }
+      },
       "eventGroup": {
         "ticket": "Ticket",
         "customer": "Cliente",
@@ -3069,9 +3088,7 @@
         "status": "Estado",
         "chooseStatus": "Elige un estado",
         "noteText": "Texto de la nota",
-        "noticeTemplate": "Plantilla del aviso",
-        "noticePlaceholders": "Campos que puedes usar en el aviso:",
-        "notePlaceholders": "Campos que puedes usar en la nota:",
+        "noticeTemplate": "Texto del aviso",
         "enabledOnCreate": "Encender al crearla",
         "addAction": "Agregar acción",
         "removeAction": "Quitar",
@@ -3108,7 +3125,7 @@
           "timeAmount": "Ingresa un número entero de al menos 1.",
           "timeScopeClosed": "Las reglas por tiempo no pueden usar la categoría Cerrado. Elige otro alcance.",
           "noteText": "Escribe el texto de la nota interna.",
-          "noticeText": "Escribe la plantilla del aviso al cliente.",
+          "noticeText": "Escribe el texto del aviso al cliente.",
           "agentNoticeText": "Escribe el texto que verán los agentes.",
           "topic": "Elige un tema.",
           "status": "Elige un estado.",

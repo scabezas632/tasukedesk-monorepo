@@ -50,12 +50,22 @@ export function emptyCustomFieldCondition(field: CustomField): CustomFieldCondit
 export const customFieldConditionInvalid = (condition: CustomFieldCondition): boolean =>
   condition.value === '' || (typeof condition.value === 'number' && !Number.isFinite(condition.value));
 
-/** ADR-0143 §11: a FILE field holds attachment ids, so it is never a placeholder (its value would leak into a note or a notice). */
-const placeholdersOf = (fields: readonly CustomField[]): string[] => fields.filter((field) => field.type !== 'FILE').map((field) => `{{${automationCustomFieldPlaceholderOf(field.key)}}}`);
+/** A datum of the ticket a text may name: `{{name}}`, what it is called and an example of it. */
+export interface TextField {
+  readonly name: string;
+  readonly label: string;
+  readonly sample: string;
+}
+/**
+ * The example of a field is its first option, or its own name in brackets when the product gives it none. ADR-0143 §11: a FILE field holds attachment ids, so it is never one of these (its value would
+ * leak into a note or a notice).
+ */
+const textFieldsOf = (fields: readonly CustomField[]): TextField[] =>
+  fields.filter((field) => field.type !== 'FILE').map((field) => ({ name: automationCustomFieldPlaceholderOf(field.key), label: field.label, sample: field.options[0]?.label ?? `[${field.label}]` }));
 
-/** The custom field placeholders a note of a rule may hold: every active field but a CONTEXT one the page reports. */
-export const noteFieldPlaceholders = (fields: readonly CustomField[]): string[] => placeholdersOf(fields.filter((field) => !field.archived && decides(field)));
+/** The custom fields a note of a rule may name: every active field but a CONTEXT one the page reports. */
+export const noteTextFields = (fields: readonly CustomField[]): TextField[] => textFieldsOf(fields.filter((field) => !field.archived && decides(field)));
 
-/** The custom field placeholders a customer notice may hold (golden rule 1): only active fields the customer sees, never a CONTEXT one. */
-export const noticeFieldPlaceholders = (fields: readonly CustomField[]): string[] =>
-  placeholdersOf(fields.filter((field) => !field.archived && field.fill !== 'CONTEXT' && field.visibleToCustomer));
+/** The custom fields a customer notice may name (golden rule 1): only active fields the customer sees, never a CONTEXT one. */
+export const noticeTextFields = (fields: readonly CustomField[]): TextField[] =>
+  textFieldsOf(fields.filter((field) => !field.archived && field.fill !== 'CONTEXT' && field.visibleToCustomer));

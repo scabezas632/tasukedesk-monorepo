@@ -352,32 +352,17 @@ describe('the time scope of an automation rule', () => {
   });
 });
 
-describe('the placeholders a customer notice may hold (ADR-0085 §3)', () => {
-  const noticeDraft = (trigger: RuleDraft['trigger']): RuleDraft => ({
-    ...emptyRuleDraft(),
-    name: 'Aviso',
-    trigger,
-    actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Hola' }],
-  });
-  const listed = (wrapper: VueWrapper) => wrapper.findAll('[data-part="notice-placeholders"] code').map((item) => item.text());
+describe('the data a customer notice may hold (ADR-0085 §3)', () => {
+  const copy = es.config.automations.text.field;
+  const offered = (wrapper: VueWrapper) => wrapper.findAll('[data-part="text-fields"] button').map((button) => button.text());
 
-  it('lists the subject next to the template only when the rule runs on a new ticket', async () => {
-    const { wrapper } = mountEditor(noticeDraft({ kind: 'EVENT', event: 'TICKET_CREATED' }));
-    expect(wrapper.get('[data-part="notice-placeholders"]').text()).toContain(es.config.automations.editor.noticePlaceholders);
-    expect(listed(wrapper)).toEqual(['{{ticket.number}}', '{{product.name}}', '{{contact.firstName}}', '{{ticket.subject}}']);
-
+  it('offers the subject only while the rule runs on a new ticket', async () => {
+    const { wrapper } = mountEditor({ ...emptyRuleDraft(), name: 'Aviso', actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Hola' }] });
+    expect(offered(wrapper)).toContain(copy.ticketSubject);
     await wrapper.get('[data-part="automation-event"] input[value="CUSTOMER_REPLIED"]').setValue(true);
-    expect(listed(wrapper)).toEqual(['{{ticket.number}}', '{{product.name}}', '{{contact.firstName}}']);
-  });
-
-  it('leaves the subject out of a time rule', () => {
-    const { wrapper } = mountEditor(noticeDraft({ kind: 'TIME', amount: 4, unit: 'DAYS', statusScope: 'any', statusId: null }));
-    expect(listed(wrapper)).toEqual(['{{ticket.number}}', '{{product.name}}', '{{contact.firstName}}']);
-  });
-
-  it('shows no list for an action that is not a customer notice', () => {
-    const { wrapper } = mountEditor({ ...emptyRuleDraft(), name: 'Prioridad' });
-    expect(wrapper.find('[data-part="notice-placeholders"]').exists()).toBe(false);
+    expect(offered(wrapper)).not.toContain(copy.ticketSubject);
+    await wrapper.get('[data-part="trigger-TIME"]').setValue(true);
+    expect(offered(wrapper)).toEqual([copy.ticketNumber, copy.productName, copy.contactFirstName]);
   });
 });
 
@@ -525,7 +510,7 @@ describe('the errors of the form', () => {
     expect(errorAt(wrapper, 'automation-action-0')).toBe(es.config.automations.editor.validation[issue]);
     const invalid = wrapper.get('[data-part="automation-action-0"] [aria-invalid="true"]');
     expect(document.activeElement).toBe(invalid.element);
-    expect(invalid.attributes('aria-describedby')).toBe(wrapper.get('[data-part="automation-action-0"] [data-part="error"]').attributes('id'));
+    expect(invalid.attributes('aria-describedby')?.split(' ')).toContain(wrapper.get('[data-part="automation-action-0"] [data-part="error"]').attributes('id'));
   });
 
   it.each([

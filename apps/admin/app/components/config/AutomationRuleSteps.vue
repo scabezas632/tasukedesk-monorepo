@@ -113,7 +113,7 @@ const actionsErrorId = useId();
             <strong>{{ action.text }}</strong>
             <span
               v-if="action.customerSees"
-              class="step__lead"
+              class="step__customer"
             >{{ t('config.automations.sentence.customerSees') }}</span>
             <span
               v-if="errors[action.id]"
@@ -244,6 +244,10 @@ const actionsErrorId = useId();
   font-size: var(--text-sm);
 }
 .step__title {
+  font-weight: 600;
+}
+.step__customer {
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 .step__error {

@@ -29,6 +29,8 @@ import UiSwitch from '../ui/UiSwitch.vue';
 /** A product's automation rules, grouped by what triggers them and in order within each group (ADR-0085 §10): edit, reorder, enable and disable. */
 const props = defineProps<{
   productId: string;
+  /** For the example of a notice to the customer. */
+  productName?: string;
   lookup: Lookup;
   rules: readonly AutomationRule[];
   actions: AutomationRuleActions;
@@ -216,6 +218,7 @@ async function confirmDelete(): Promise<void> {
       v-if="opened === NEW_RULE"
       :draft="emptyRuleDraft()"
       :product-id="productId"
+      :product-name="productName"
       :lookup="lookup"
       :actions="actions"
       :rules="rules"
@@ -229,6 +232,7 @@ async function confirmDelete(): Promise<void> {
       :key="edited.id"
       :draft="ruleToDraft(edited)"
       :product-id="productId"
+      :product-name="productName"
       :lookup="lookup"
       :editing="{ ruleId: edited.id, version: edited.version }"
       :actions="actions"

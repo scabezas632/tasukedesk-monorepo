@@ -74,6 +74,7 @@ useHead({ title: () => t('config.automations.title') });
     <AutomationsPanel
       v-if="panelProductId !== undefined"
       :product-id="panelProductId"
+      :product-name="productName"
       :lookup="lookup"
       :rules="rules.items.value"
       :actions="rules.actions"

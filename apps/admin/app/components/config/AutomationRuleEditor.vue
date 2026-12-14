@@ -34,6 +34,8 @@ import UiNotice from '../ui/UiNotice.vue';
 const props = defineProps<{
   draft: RuleDraft;
   productId: string;
+  /** For the example of a notice to the customer. */
+  productName?: string;
   lookup: Lookup;
   /** The rule being changed and the version it was read at; absent for a new rule. */
   editing?: { ruleId: string; version: number };
@@ -369,6 +371,7 @@ async function save(): Promise<void> {
             :index="index"
             :lookup="lookup"
             :product-id="productId"
+            :product-name="productName"
             :removable="form.actions.length > 1"
             :movable="{ up: index > 0, down: index < form.actions.length - 1 }"
             :trigger-event="form.trigger.kind === 'EVENT' ? form.trigger.event : undefined"

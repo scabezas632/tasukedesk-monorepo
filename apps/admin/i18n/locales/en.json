@@ -2775,6 +2775,25 @@
         "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "A ticket arrives by a split",
         "CUSTOM_FIELDS_CHANGED": "The fields are changed"
       },
+      "text": {
+        "insert": "Insert a detail of the ticket",
+        "preview": "What the customer gets",
+        "previewEmpty": "Write the notice to see how it reads with the details of a ticket.",
+        "noticeHint": "Sent by e-mail, as a system notice.",
+        "noteHint": "Only the agents see it.",
+        "agentNoticeHint": "Only the agents see it.",
+        "field": {
+          "ticketNumber": "Ticket number",
+          "productName": "Product",
+          "contactFirstName": "Customer name",
+          "ticketSubject": "Subject",
+          "ticketPreviousNumber": "Previous number"
+        },
+        "sample": {
+          "subject": "I cannot pay the invoice",
+          "previousNumber": "XYZ-87"
+        }
+      },
       "eventGroup": {
         "ticket": "Ticket",
         "customer": "Customer",
@@ -3069,9 +3088,7 @@
         "status": "Status",
         "chooseStatus": "Choose a status",
         "noteText": "Note text",
-        "noticeTemplate": "Notice template",
-        "noticePlaceholders": "Fields you can use in the notice:",
-        "notePlaceholders": "Fields you can use in the note:",
+        "noticeTemplate": "Text of the notice",
         "enabledOnCreate": "Turn on when created",
         "addAction": "Add action",
         "removeAction": "Remove",
@@ -3108,7 +3125,7 @@
           "timeAmount": "Enter a whole number of at least 1.",
           "timeScopeClosed": "Time rules cannot use the Closed category. Choose another scope.",
           "noteText": "Write the internal note text.",
-          "noticeText": "Write the customer notice template.",
+          "noticeText": "Write the text of the notice to the customer.",
           "agentNoticeText": "Write the text agents should see.",
           "topic": "Choose a topic.",
           "status": "Choose a status.",
