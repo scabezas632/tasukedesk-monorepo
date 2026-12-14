@@ -309,8 +309,8 @@ export {
   ticketMigrationStateSchema,
 } from './ticket-migrations.js';
 export type { StartedTicketMigration, StartTicketMigrationRequest, TicketMigration, TicketMigrationPreview, TicketMigrationRefusalCode, TicketMigrationState } from './ticket-migrations.js';
-export { listWorkflowVersionsQuerySchema, publishWorkflowVersionRequestSchema, workflowVersionListSchema, workflowVersionPublishedSchema, workflowVersionSchema, workflowVersionSummarySchema } from './workflows.js';
-export type { ListWorkflowVersionsQuery, PublishWorkflowVersionRequest, WorkflowVersion, WorkflowVersionList, WorkflowVersionPublished, WorkflowVersionSummary } from './workflows.js';
+export { checkWorkflowAutomationsRequestSchema, listWorkflowVersionsQuerySchema, publishWorkflowVersionRequestSchema, workflowAutomationCheckSchema, workflowVersionListSchema, workflowVersionPublishedSchema, workflowVersionSchema, workflowVersionSummarySchema } from './workflows.js';
+export type { CheckWorkflowAutomationsRequest, ListWorkflowVersionsQuery, PublishWorkflowVersionRequest, WorkflowAutomationCheck, WorkflowVersion, WorkflowVersionList, WorkflowVersionPublished, WorkflowVersionSummary } from './workflows.js';
 export { CANVAS_ANCHOR_VALUES, CANVAS_EDGE_SHAPE_VALUES, moveWorkflowCanvasNodeRequestSchema, styleWorkflowCanvasEdgeRequestSchema, workflowCanvasSchema } from './workflow-canvas.js';
 export type {
   MoveWorkflowCanvasNodeRequest, StyleWorkflowCanvasEdgeRequest, WorkflowCanvas, WorkflowCanvasAnchor, WorkflowCanvasEdge, WorkflowCanvasEdgeShape,
