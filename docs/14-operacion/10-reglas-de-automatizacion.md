@@ -88,10 +88,30 @@ enciende. No envía aviso previo al cliente (fuera de alcance; ver conflicto C13
 - **Nota interna** (texto en la regla o respuesta rápida del producto; nunca al cliente).
 - **Avisar a agentes** (asignado, equipo dueño, equipo concreto o agentes nombrados).
 - **Aviso al cliente** (solo plantilla permitida; puerto de avisos del sistema, no respuesta al cliente). Bajo la
-  plantilla, el editor lista los campos que admite el disparador elegido: `{{ticket.number}}`, `{{product.name}}` y
-  `{{contact.firstName}}` siempre, `{{ticket.subject}}` solo cuando la regla corre al crearse el ticket, y
+  plantilla, el editor lista los campos que admite el disparador elegido: `{{ticket.number}}`, `{{product.name}}`,
+  `{{contact.firstName}}` y `{{ticket.missingFields}}` siempre, `{{ticket.subject}}` solo cuando la regla corre al crearse el ticket, y
   `{{ticket.previousNumber}}` solo con los disparadores de ticket creado por un movimiento o por una división desde
   otro producto (que no admiten `{{ticket.subject}}`). La API rechaza una plantilla con cualquier otro campo.
+
+## Pedir los campos que faltan
+
+Un ticket que llega por correo se abre sin los campos obligatorios de su tema. Una sola regla los pide para todos los
+temas ([ADR-0145](../adr/0145-pedir-por-correo-los-campos-que-faltan.md)):
+
+| Parte | Valor |
+|-------|-------|
+| Disparador | Cambió el tema |
+| Condiciones | Canal es Correo, y Campos obligatorios del cliente: Faltan |
+| Acción | Aviso al cliente, con `{{ticket.missingFields}}` en la plantilla |
+
+`{{ticket.missingFields}}` se reemplaza, al enviar, por una línea por cada campo obligatorio sin valor, con su ayuda y,
+si es de archivo, cuántos admite y de qué tipo.
+
+- **Solo se piden los campos que el cliente puede contestar:** los de modo manual cuyas opciones no manda el producto. Un
+  campo sugerido, de contexto o con opciones «Del sitio», como la obra, no se nombra: lo completa el agente.
+- **El aviso no sale** si ya no falta ningún campo, ni si todos los que faltan ya se pidieron en ese ticket.
+- **Para recordárselo al cliente**, crea una regla por tiempo con la misma variable: esa sí vuelve a pedirlos.
+- El aviso no cambia el estado. Si quieres, suma la acción de pasar a una categoría de espera.
 
 ## Límites y avisos en el ticket
 

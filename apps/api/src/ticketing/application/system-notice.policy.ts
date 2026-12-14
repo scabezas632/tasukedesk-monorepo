@@ -40,6 +40,10 @@ export const NoticeSkipReason = {
    * release scheduled both); the other one left, or was opened first.
    */
   SUPERSEDED: 'SUPERSEDED',
+  /** ADR-0145 §3: the notice asks for the missing fields and the ticket misses none the customer can answer. */
+  NO_MISSING_FIELDS: 'NO_MISSING_FIELDS',
+  /** ADR-0145 §3: every field the ticket misses was already asked for in it; a rule by time may ask again. */
+  ALREADY_REQUESTED: 'ALREADY_REQUESTED',
 } as const;
 export type NoticeSkipReason = (typeof NoticeSkipReason)[keyof typeof NoticeSkipReason];
 

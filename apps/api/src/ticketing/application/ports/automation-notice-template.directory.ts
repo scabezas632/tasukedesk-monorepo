@@ -9,6 +9,8 @@ export interface AutomationRuleNotice {
    * ticket not solved nor closed, one per ticket every 24 hours).
    */
   readonly onEscalation: boolean;
+  /** The rule runs by time, not on an event (ADR-0145 §3): its notice may remind the customer of fields the ticket was already asked for. */
+  readonly byTime: boolean;
 }
 
 /**

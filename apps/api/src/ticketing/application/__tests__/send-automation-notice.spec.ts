@@ -6,6 +6,7 @@ import { FakeSystemNoticeChannel } from '../../../../test/fakes/fake-system-noti
 import { FakeOpenEscalationsReader, FakeReplySettingsDirectory, FakeTeamDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryEmailConversationRepository } from '../../../../test/in-memory/in-memory-email-conversation.repository.js';
 import { InMemoryEventRecorder } from '../../../../test/in-memory/in-memory-event-recorder.js';
+import { InMemoryFieldRequestLog } from '../../../../test/in-memory/in-memory-field-request.log.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemorySupportAddressDirectory, InMemorySystemNoticeLog, InMemorySystemNoticeQuota } from '../../../../test/in-memory/in-memory-system-notice.log.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
@@ -21,7 +22,7 @@ import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import { CustomerChannelCheck } from '../customer-channel-check.js';
 import type { AutomationNoticeTemplateDirectory, AutomationRuleNotice } from '../ports/automation-notice-template.directory.js';
-import type { CustomFieldCatalogField } from '../../domain/ticket-custom-fields.js';
+import type { CustomFieldCatalogField, CustomFieldFormEntry, TicketCustomFieldValue } from '../../domain/ticket-custom-fields.js';
 import { SendSystemNotice } from '../send-system-notice.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -42,6 +43,10 @@ const BODY = 'It never arrived, my card is 4111';
 const FIELDS_RULE = '00000000-0000-7000-8000-0000000000d6';
 const PROJECT = '00000000-0000-7000-8000-00000000f301';
 const NOTE = '00000000-0000-7000-8000-00000000f302';
+const MISSING_RULE = '00000000-0000-7000-8000-0000000000d7';
+const REMINDER_RULE = '00000000-0000-7000-8000-0000000000d8';
+const INVOICE = '00000000-0000-7000-8000-00000000f303';
+const COPY = '00000000-0000-7000-8000-00000000f304';
 
 /** The templates of the rules that still send a notice, as the automations context answers them. */
 class FakeTemplates implements AutomationNoticeTemplateDirectory {
@@ -51,13 +56,17 @@ class FakeTemplates implements AutomationNoticeTemplateDirectory {
     [ESCALATION_RULE, 'Hola {{contact.firstName}}: otro equipo revisa {{ticket.number}}.'],
     [OTHER_ESCALATION_RULE, 'Otro equipo sigue con {{ticket.number}}.'],
     [MOVE_RULE, 'Hola {{contact.firstName}}: tu consulta {{ticket.previousNumber}} es ahora {{ticket.number}}.'],
+    [MISSING_RULE, 'Para avanzar con {{ticket.number}} necesitamos:\n{{ticket.missingFields}}'],
+    [REMINDER_RULE, 'Todavía nos falta:\n{{ ticket.missingFields }}'],
     [FIELDS_RULE, 'Tu consulta de la obra {{ticket.fields.project}}{{ticket.fields.note}} sigue abierta.'],
   ]);
   /** The rules whose trigger is «escalation created». */
   readonly onEscalation = new Set<string>([ESCALATION_RULE, OTHER_ESCALATION_RULE]);
+  /** The rules by time. */
+  readonly byTime = new Set<string>([REMINDER_RULE]);
   noticeOf(productId: string, ruleId: string): Promise<Option<AutomationRuleNotice>> {
     const template = this.templates.get(ruleId);
-    return Promise.resolve(productId === PRODUCT && template !== undefined ? Some({ template, onEscalation: this.onEscalation.has(ruleId) }) : None);
+    return Promise.resolve(productId === PRODUCT && template !== undefined ? Some({ template, onEscalation: this.onEscalation.has(ruleId), byTime: this.byTime.has(ruleId) }) : None);
   }
 }
 
@@ -73,6 +82,8 @@ describe('SendSystemNotice: the notice of an automation rule (ADR-0085 §3)', ()
   let escalations: FakeOpenEscalationsReader;
   let conversations: InMemoryEmailConversationRepository;
   let catalog: CustomFieldCatalogField[];
+  let form: CustomFieldFormEntry[];
+  let fieldRequests: InMemoryFieldRequestLog;
   let send: SendSystemNotice;
   let number = 3000;
   const clock = new FakeClock(new Date('2026-10-24T12:00:00.000Z'));
@@ -95,8 +106,11 @@ describe('SendSystemNotice: the notice of an automation rule (ADR-0085 §3)', ()
     quota = new InMemorySystemNoticeQuota({ limit: 3, windowMs: 24 * 3600 * 1000 });
     escalations = new FakeOpenEscalationsReader();
     catalog = [];
+    form = [];
+    fieldRequests = new InMemoryFieldRequestLog();
     send = new SendSystemNotice({
-      customFields: { catalogOf: (productId) => Promise.resolve(productId === PRODUCT ? catalog : []) },
+      customFields: { catalogOf: (productId) => Promise.resolve(productId === PRODUCT ? catalog : []), formOf: () => Promise.resolve({ fields: form }) },
+      fieldRequests,
       tickets, messages, conversations, settings, teams, channel, log, events, contexts,
       addresses: new InMemorySupportAddressDirectory(),
       logger: new FakeAppLogger(),
@@ -203,6 +217,84 @@ describe('SendSystemNotice: the notice of an automation rule (ADR-0085 §3)', ()
     })));
     expect(await run(opened.ticketId, FIELDS_RULE)).toEqual({ kind: 'COMPLETED' });
     expect(channel.handed[0]?.text).toBe('Tu consulta de la obra Las Condes sigue abierta.');
+  });
+
+  // ADR-0145 §2-§3: a notice that names the missing fields asks for what the ticket misses when it leaves, and never twice for the same.
+  describe('a notice that asks for the missing fields', () => {
+    const entry = (fieldId: string, key: string, label: string, override: Partial<CustomFieldFormEntry> = {}): CustomFieldFormEntry => ({
+      fieldId, key, type: 'TEXT', fill: 'MANUAL', rule: 'REQUIRED', visibleToCustomer: true, definition: { label, help: null, type: 'TEXT', options: [] }, ...override,
+    });
+    const invoice = entry(INVOICE, 'invoice', 'Número de factura');
+    const copy = entry(COPY, 'copy', 'Copia de la factura', { type: 'FILE', definition: { label: 'Copia de la factura', help: null, type: 'FILE', options: [], maxFiles: 3, accepts: ['IMAGE', 'PDF'] } });
+    const projectId = entry(PROJECT, 'projectId', 'Obra', { type: 'SELECT', source: 'HOST' });
+    const fill = async (ticketId: string, ...customFields: TicketCustomFieldValue[]): Promise<void> => {
+      const ticket = (await tickets.findById(ticketId)).unwrap();
+      expectOk(await tickets.save(Ticket.fromSnapshot({ ...ticket.toSnapshot(), customFields })));
+    };
+    const outcomes = (): unknown[] => log.records().map((record) => [record.status, record.reason]);
+    const key = (n: number): string => `00000000-0000-7000-8000-00000000fa0${n}`;
+
+    beforeEach(() => {
+      form = [invoice, copy, projectId];
+    });
+
+    it('names what the ticket misses when it leaves, never a field only the product knows, and remembers what it asked by ids', async () => {
+      const opened = await openTicket();
+      await fill(opened.ticketId, { fieldId: INVOICE, key: 'invoice', type: 'TEXT', fill: 'MANUAL', value: 'F-9876' });
+      expect(await run(opened.ticketId, MISSING_RULE)).toEqual({ kind: 'COMPLETED' });
+      expect(channel.handed.map((notice) => notice.text)).toEqual([`Para avanzar con ${opened.number} necesitamos:\n- Copia de la factura: hasta 3 archivos, imágenes o PDF`]);
+      expect(fieldRequests.records()).toEqual([{ id: log.records()[0]?.id, ticketId: opened.ticketId, contactId: JANE, ruleId: MISSING_RULE, fieldIds: [COPY], requestedAt: clock.now() }]);
+    });
+
+    it('does not leave when nothing the customer can answer is missing, and takes no place in the limit per address', async () => {
+      const opened = await openTicket();
+      form = [projectId, { ...invoice, rule: 'OPTIONAL' }];
+      for (const n of [1, 2, 3]) await run(opened.ticketId, MISSING_RULE, key(n));
+      expect(outcomes()).toEqual([['SKIPPED', 'NO_MISSING_FIELDS'], ['SKIPPED', 'NO_MISSING_FIELDS'], ['SKIPPED', 'NO_MISSING_FIELDS']]);
+      expect(fieldRequests.records()).toEqual([]);
+      form = [invoice];
+      await run(opened.ticketId, MISSING_RULE, key(4));
+      expect(outcomes().at(-1)).toEqual(['SENT', null]);
+    });
+
+    it('does not ask again for fields the ticket was already asked for, whatever rule asked, and asks again once another one is missing', async () => {
+      const opened = await openTicket();
+      form = [invoice];
+      await run(opened.ticketId, MISSING_RULE, key(1));
+      await run(opened.ticketId, MISSING_RULE, key(2));
+      form = [invoice, copy];
+      await run(opened.ticketId, MISSING_RULE, key(3));
+      expect(outcomes()).toEqual([['SENT', null], ['SKIPPED', 'ALREADY_REQUESTED'], ['SENT', null]]);
+      expect(channel.handed.at(-1)?.text).toContain('- Número de factura\n- Copia de la factura');
+      const other = await openTicket();
+      await run(other.ticketId, MISSING_RULE, key(4)); // another ticket was never asked
+      expect(outcomes().at(-1)).toEqual(['SENT', null]);
+    });
+
+    it('lets a rule by time remind what was already asked', async () => {
+      const opened = await openTicket();
+      form = [invoice];
+      await run(opened.ticketId, MISSING_RULE, key(1));
+      await run(opened.ticketId, REMINDER_RULE, key(2));
+      expect(channel.handed.at(-1)?.text).toBe('Todavía nos falta:\n- Número de factura');
+    });
+
+    it('remembers nothing when the notice never left', async () => {
+      const opened = await openTicket();
+      form = [invoice];
+      channel.answer({ kind: 'PERMANENT_FAILURE', reason: 'RECIPIENT_REJECTED' });
+      await run(opened.ticketId, MISSING_RULE, key(1));
+      expect(outcomes()).toEqual([['FAILED', 'RECIPIENT_REJECTED']]);
+      expect(fieldRequests.records()).toEqual([]);
+    });
+
+    it('asks nothing of the form for a notice that does not name them', async () => {
+      const opened = await openTicket();
+      form = [];
+      await run(opened.ticketId, OTHER_RULE);
+      expect(outcomes()).toEqual([['SENT', null]]);
+      expect(fieldRequests.records()).toEqual([]);
+    });
   });
 
   it('skips the notice of a rule that was turned off or lost its notice meanwhile, and of a ticket that is not an e-mail one', async () => {

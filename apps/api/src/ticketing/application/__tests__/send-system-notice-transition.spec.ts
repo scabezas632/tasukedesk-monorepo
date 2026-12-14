@@ -6,6 +6,7 @@ import { FakeSystemNoticeChannel } from '../../../../test/fakes/fake-system-noti
 import { FakeOpenEscalationsReader, FakeReplySettingsDirectory, FakeTeamDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryEmailConversationRepository } from '../../../../test/in-memory/in-memory-email-conversation.repository.js';
 import { InMemoryEventRecorder } from '../../../../test/in-memory/in-memory-event-recorder.js';
+import { InMemoryFieldRequestLog } from '../../../../test/in-memory/in-memory-field-request.log.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemorySupportAddressDirectory, InMemorySystemNoticeLog, InMemorySystemNoticeQuota } from '../../../../test/in-memory/in-memory-system-notice.log.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
@@ -38,7 +39,7 @@ const DAY_MS = 24 * 3_600_000;
 class FakeTemplates implements AutomationNoticeTemplateDirectory {
   /** None of them runs on «escalation created» here: what is pinned is the transition between an old notice and its rule (`counterpartState`). */
   noticeOf(productId: string, ruleId: string): Promise<Option<AutomationRuleNotice>> {
-    return Promise.resolve(productId === PRODUCT && [ACKNOWLEDGEMENT_RULE, ESCALATION_RULE, ADMIN_RULE].includes(ruleId) ? Some({ template: `Rule {{ticket.number}}`, onEscalation: false }) : None);
+    return Promise.resolve(productId === PRODUCT && [ACKNOWLEDGEMENT_RULE, ESCALATION_RULE, ADMIN_RULE].includes(ruleId) ? Some({ template: `Rule {{ticket.number}}`, onEscalation: false, byTime: false }) : None);
   }
 }
 
@@ -81,6 +82,7 @@ describe('SendSystemNotice: an old notice and the pre-created rule that replaced
     escalations = new FakeOpenEscalationsReader();
     precreated = new FakePrecreatedRules();
     send = new SendSystemNotice({
+      fieldRequests: new InMemoryFieldRequestLog(),
       tickets, messages, conversations, settings, teams, channel, log, contexts, escalations,
       events: new InMemoryEventRecorder(),
       addresses: new InMemorySupportAddressDirectory(),

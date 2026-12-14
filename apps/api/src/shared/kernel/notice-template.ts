@@ -24,6 +24,9 @@ export function parseNoticeTemplate(raw: string, fields: Pick<ReadonlySet<string
   return Ok(template);
 }
 
+/** Whether a parsed template holds the field `name`. */
+export const noticeTemplateNames = (template: string, name: string): boolean => [...template.matchAll(FIELD)].some((match) => match[1] === name);
+
 /** Fills a parsed template in one pass: a value is plain text, so a value that looks like a field is never expanded again. */
 export function renderNoticeTemplate(template: string, byField: Readonly<Record<string, string>>): string {
   return template.replace(FIELD, (match, name: string) => byField[name] ?? match);

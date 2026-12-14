@@ -741,6 +741,7 @@ export type {
 export {
   AUTOMATION_NOTICE_CREATION_EVENT,
   AUTOMATION_NOTICE_CREATION_PLACEHOLDERS,
+  AUTOMATION_MISSING_FIELDS_PLACEHOLDER,
   AUTOMATION_NOTICE_PLACEHOLDERS,
   automationNoticePlaceholdersFor,
 } from './automation-notice-placeholders.js';

@@ -303,6 +303,9 @@ política responde antes de leer nada, así que un 403 no dice si el producto ex
   un campo archivado se acepta y nunca se cumple. El disparador `CUSTOM_FIELDS_CHANGED` corre cuando un valor entra, cambia
   o sale. Las plantillas (y las respuestas rápidas) aceptan `{{ticket.fields.<key>}}`: un aviso o una respuesta al cliente
   solo completa los campos con `visibleToCustomer`, una nota todos menos los `CONTEXT` `PAGE`; sin valor, queda vacío.
+- Campos obligatorios del cliente (ADR-0145): la condición `{ field: 'CUSTOMER_REQUIRED_FIELDS', operator, value }` acepta
+  `MISSING` y `COMPLETE`, y mira solo los campos `MANUAL` cuyas opciones no son `HOST`. El aviso al cliente acepta
+  `{{ticket.missingFields}}` con cualquier disparador.
 
 Los ids de las rutas se aceptan en cualquier capitalización; lo que no es un id de un estado es un 404 y no se repite en el error.
 

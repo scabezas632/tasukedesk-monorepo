@@ -945,6 +945,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Miembro (de un grupo de productos) | `ProductGroup.members` (`AddProductGroupMember`, `RemoveProductGroupMember`) |
 | Alias (de un grupo de productos) | `ProductGroupAlias` (`Ticket.aliasId`, `Ticket.aliasLabel`; `AddGroupAlias`, `RenameGroupAlias`, `ReorderGroupAliases`, `RemoveGroupAlias`; condición `ALIAS` de las reglas) |
 | Campos obligatorios del cliente | `missingCustomerFields`: los campos obligatorios sin valor que solo la persona sabe (modo manual, con opciones que no manda el producto; [ADR-0145](adr/0145-pedir-por-correo-los-campos-que-faltan.md)); condición `CUSTOMER_REQUIRED_FIELDS` de las reglas |
+| Solicitud de campos | `FieldRequest` (`field_requests`): qué campos se le pidieron por correo al cliente de un ticket, solo con ids y fecha (ADR-0145 §3); variable `{{ticket.missingFields}}` del aviso de una regla |
 | Alias no disponible | alias que el widget no ofrece: su producto está inactivo o su tema de nivel 1 está archivado (`ProductGroup.offeredAliases`, ADR-0116 §10) |
 | Importación / ticket importado (desde otra mesa de ayuda, ADR-0078) | `ImportHistoricalTicket` (`Ticket.import`; `importedFrom` `ZENDESK`, `externalId` `zendesk:<id>`, `source` `EMAIL`; evento `ticketing.ticket-imported`) |
 | Autor importado (de un mensaje importado, sin agente en Tasuke) | autor `IMPORTED` de `Message` (solo `displayName`; nunca es un actor) |

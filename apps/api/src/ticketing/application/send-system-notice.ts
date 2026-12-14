@@ -7,7 +7,7 @@ import type { RetryPolicy } from '../../shared/application/scheduled-task-handle
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import { acknowledgementSubjectOf, renderAcknowledgement } from '../../shared/kernel/acknowledgement-template.js';
 import { renderSatisfactionSurveyTemplate } from '../../shared/kernel/satisfaction-survey-template.js';
-import { customFieldPlaceholderKeysOf, renderAutomationNotice } from '../../shared/kernel/automation-notice-template.js';
+import { customFieldPlaceholderKeysOf, namesMissingFields, renderAutomationNotice } from '../../shared/kernel/automation-notice-template.js';
 import { contactFirstNameOf, ESCALATION_NOTICE_SEPARATION_MS, renderEscalationNotice } from '../../shared/kernel/escalation-notice-template.js';
 import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
@@ -19,12 +19,15 @@ import type { EmailConversationRepository } from '../domain/email-conversation.r
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { Ticket } from '../domain/ticket.js';
 import { customerCustomFieldTextsOf } from '../domain/ticket-custom-fields.js';
+import type { CustomFieldFormEntry } from '../domain/ticket-custom-fields.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import type { EmailDetails, Message } from '../domain/message.js';
 import { MessageVisibility } from '../domain/ticket-vocabulary.js';
 import type { CustomerChannelCheck } from './customer-channel-check.js';
+import { missingCustomerFieldsOf, missingFieldsText } from './missing-customer-fields.js';
 import type { AutomationNoticeTemplateDirectory, AutomationRuleNotice } from './ports/automation-notice-template.directory.js';
 import type { CustomFieldFormDirectory } from './ports/custom-field-form.directory.js';
+import type { FieldRequest, FieldRequestLog } from './ports/field-request.log.js';
 import type { OpenEscalationsReader } from './ports/open-escalations.reader.js';
 import type { PrecreatedNoticeRuleDirectory, PrecreatedNoticeRules } from './ports/precreated-notice-rule.directory.js';
 import type { ProductReplySettings, ReplySettingsDirectory } from './ports/reply-settings.directory.js';
@@ -147,9 +150,11 @@ export interface SendSystemNoticeDeps {
   readonly logger: AppLogger;
   /**
    * ADR-0118 §13: the product's custom field catalog, for the `{{ticket.fields.<key>}}` of a rule's notice: only a field the customer sees now is shown (golden rule
-   * 1). Without it, every one renders as nothing.
+   * 1), and the ticket's form, for the `{{ticket.missingFields}}` it misses (ADR-0145 §2). Without it, every one renders as nothing and none is missing.
    */
-  readonly customFields?: Pick<CustomFieldFormDirectory, 'catalogOf'>;
+  readonly customFields?: Pick<CustomFieldFormDirectory, 'catalogOf' | 'formOf'>;
+  /** ADR-0145 §3: what the customer of each ticket was already asked for, and where a notice that asks records it when it left. */
+  readonly fieldRequests: FieldRequestLog;
   /** The operational metrics (SP-14): sent, skipped and failed by kind and reason. Without it, none. */
   readonly metrics?: Metrics;
 }
@@ -281,6 +286,12 @@ export class SendSystemNotice {
       mailboxReadOnly: await this.deps.channelCheck.isReadOnly({ id: ticket.id, source: snapshot.source, productId: ticket.productId }),
     });
     if (refusal !== undefined) return this.skip(record, place, refusal, ctx);
+    // ADR-0145 §3: a notice that asks for the missing fields leaves only while there is something new to ask for; read now, so it names what is missing today.
+    const asked = automationNotice !== undefined && namesMissingFields(automationNotice.template) ? await this.missingFieldsOf(snapshot) : undefined;
+    if (asked !== undefined && automationNotice !== undefined) {
+      const unasked = await this.missingFieldsRefusal(ticket.id, asked, automationNotice.byTime);
+      if (unasked !== undefined) return this.skip(record, place, unasked, ctx);
+    }
 
     if (!record.admitted) {
       // The place is reserved by the notice's id (a run that died here and runs again takes no second one), then recorded; a notice that never leaves gives it back.
@@ -293,10 +304,26 @@ export class SendSystemNotice {
       if (!(await this.deps.log.admit(record.id))) return this.released(place); // another run settled it meanwhile
     }
 
-    const notice = await this.noticeOf(run, ticket, product, record, origin.thread, automationTemplate, run.surveyLink);
+    const notice = await this.noticeOf(run, ticket, product, record, origin.thread, automationTemplate, run.surveyLink, asked);
     if (!(await this.deps.log.handOver(record.id))) return TaskOutcome.completed();
     const outcome = await this.handOver(notice);
-    return this.after(outcome, record, place, run, ruleId, ctx);
+    const request = asked === undefined ? undefined : { id: record.id, ticketId: ticket.id, contactId: snapshot.contactId, ruleId: ruleId ?? null, fieldIds: asked.map((field) => field.fieldId), requestedAt: ctx.now };
+    return this.after(outcome, record, place, run, ruleId, ctx, request);
+  }
+
+  private async missingFieldsOf(snapshot: ReturnType<Ticket['toSnapshot']>): Promise<readonly CustomFieldFormEntry[]> {
+    return this.deps.customFields === undefined ? [] : missingCustomerFieldsOf(this.deps.customFields, snapshot);
+  }
+
+  /**
+   * ADR-0145 §3: why a notice that asks for the missing fields does not leave: none is missing, or every one was already asked for in this ticket (its topic changed
+   * back and forth). A rule by time may ask again: that is how an admin writes a reminder.
+   */
+  private async missingFieldsRefusal(ticketId: string, missing: readonly CustomFieldFormEntry[], byTime: boolean): Promise<NoticeSkipReason | undefined> {
+    if (missing.length === 0) return NoticeSkipReason.NO_MISSING_FIELDS;
+    if (byTime) return undefined;
+    const requested = await this.deps.fieldRequests.requestedFieldIds(ticketId);
+    return missing.every((field) => requested.has(field.fieldId)) ? NoticeSkipReason.ALREADY_REQUESTED : undefined;
   }
 
   /**
@@ -392,7 +419,7 @@ export class SendSystemNotice {
     return run.kind === SystemNoticeKind.ESCALATION_NOTICE ? open === run.windowKey : open !== null;
   }
 
-  private async noticeOf(run: SendSystemNoticeRun, ticket: Ticket, product: ProductReplySettings, record: SystemNoticeRecord, seen: readonly string[], automationTemplate?: string, surveyLink?: string): Promise<OutboundSystemNotice> {
+  private async noticeOf(run: SendSystemNoticeRun, ticket: Ticket, product: ProductReplySettings, record: SystemNoticeRecord, seen: readonly string[], automationTemplate?: string, surveyLink?: string, missing: readonly CustomFieldFormEntry[] = []): Promise<OutboundSystemNotice> {
     const snapshot = ticket.toSnapshot();
     const team = snapshot.ownerTeamId === null ? undefined : await this.deps.teams.nameOf(snapshot.ownerTeamId);
     const conversation = await this.deps.conversations.findByTicket(ticket.id);
@@ -406,7 +433,7 @@ export class SendSystemNotice {
       productId: ticket.productId as string,
       ticketNumber: notSupport ? null : snapshot.number,
       subject: notSupport ? { kind: 'FIXED', text: NOT_SUPPORT_NOTICE_TEXTS[language].subject } : { kind: 'REPLY_TO', customerSubject: snapshot.originalSubject },
-      text: this.textOf(run.kind, snapshot, product, language, automationTemplate, surveyLink, run.kind === SystemNoticeKind.AUTOMATION_NOTICE ? await this.previousNumberOf(snapshot) : '', run.kind === SystemNoticeKind.AUTOMATION_NOTICE ? await this.customerFieldsOf(snapshot, language, automationTemplate) : {}),
+      text: this.textOf(run.kind, snapshot, product, language, automationTemplate, surveyLink, run.kind === SystemNoticeKind.AUTOMATION_NOTICE ? await this.previousNumberOf(snapshot) : '', run.kind === SystemNoticeKind.AUTOMATION_NOTICE ? await this.customerFieldsOf(snapshot, language, automationTemplate) : {}, missingFieldsText(missing, language)),
       senderName: team?.isSome() === true ? team.unwrap() : product.productName,
       to: { displayName: snapshot.contact.displayName, email: snapshot.contact.email },
       previousAttemptUncertain: record.handedOver > 0,
@@ -437,6 +464,7 @@ export class SendSystemNotice {
     surveyLink?: string,
     previousTicketNumber = '',
     customFields: Readonly<Record<string, string>> = {},
+    missingFields = '',
   ): string {
     switch (kind) {
       case SystemNoticeKind.SATISFACTION_SURVEY:
@@ -455,6 +483,7 @@ export class SendSystemNotice {
           ticketSubject: acknowledgementSubjectOf(snapshot.originalSubject),
           previousTicketNumber,
           customFields,
+          missingFields,
         });
       case SystemNoticeKind.ACKNOWLEDGEMENT:
         return renderAcknowledgement(product.acknowledgement.template as string, { ticketNumber: snapshot.number, ticketSubject: acknowledgementSubjectOf(snapshot.originalSubject), productName: product.productName });
@@ -474,10 +503,10 @@ export class SendSystemNotice {
     }
   }
 
-  private async after(outcome: SystemNoticeOutcome, record: SystemNoticeRecord, place: QuotaPlace, run: SendSystemNoticeRun, ruleId: string | undefined, ctx: DomainContext): Promise<TaskOutcome> {
+  private async after(outcome: SystemNoticeOutcome, record: SystemNoticeRecord, place: QuotaPlace, run: SendSystemNoticeRun, ruleId: string | undefined, ctx: DomainContext, request?: FieldRequest): Promise<TaskOutcome> {
     switch (outcome.kind) {
       case 'SENT':
-        return this.sent(record, ctx, ruleId);
+        return this.sent(record, ctx, ruleId, request);
       case 'PERMANENT_FAILURE':
         return this.fail(record, place, outcome.reason, ctx);
       case 'UNAVAILABLE':
@@ -500,10 +529,11 @@ export class SendSystemNotice {
     return TaskOutcome.deferred(new Date(Math.min((until ?? new Date(ctx.now.getTime() + UNAVAILABLE_WAIT_MS)).getTime(), deadline)));
   }
 
-  /** SENT, and the event of the ticket's audit trail, in one unit of work: a notice another run settled first records nothing. Its quota place stays taken. */
-  private async sent(record: SystemNoticeRecord, ctx: DomainContext, ruleId?: string): Promise<TaskOutcome> {
+  /** SENT, the event of the ticket's audit trail and what it asked the customer for (ADR-0145 §3), in one unit of work: a notice another run settled first records nothing. Its quota place stays taken. */
+  private async sent(record: SystemNoticeRecord, ctx: DomainContext, ruleId?: string, request?: FieldRequest): Promise<TaskOutcome> {
     await this.deps.unitOfWork.run(async () => {
       if (!(await this.deps.log.settle(record.id, { status: 'SENT', at: ctx.now }))) return Ok(undefined);
+      if (request !== undefined) await this.deps.fieldRequests.record(request);
       // The notice of a rule names it (its contract requires it): its rule was resolved, or the run refused, before it was handed over.
       const payload = { ticketId: record.ticketId, productId: record.productId, ...(ruleId === undefined ? {} : { ruleId }) };
       const sentType = SENT_EVENT[record.kind];

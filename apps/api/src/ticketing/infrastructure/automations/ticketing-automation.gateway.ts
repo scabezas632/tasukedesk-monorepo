@@ -19,6 +19,7 @@ import type { AssignTicket } from '../../application/assign-ticket.js';
 import type { ChangeTicketPriority } from '../../application/change-ticket-priority.js';
 import type { ChangeTicketTags } from '../../application/change-ticket-tags.js';
 import type { ChangeTicketTopic } from '../../application/change-ticket-topic.js';
+import { missingCustomerFieldsOf } from '../../application/missing-customer-fields.js';
 import { changeOutcomeOf } from '../../application/move-ticket-to-category.js';
 import type { MoveTicketToCategory, TicketChangeResult } from '../../application/move-ticket-to-category.js';
 import type { CompanyTagDirectory } from '../../application/ports/company-tag.directory.js';
@@ -28,7 +29,7 @@ import { automationNoticeTaskOf } from '../../application/system-notice-task.js'
 import type { TicketAccessPolicy } from '../../application/ticket-access.policy.js';
 import type { TicketSlaReadout } from '../../application/ticket-sla-readout.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
-import { customFieldValuesAfter, missingCustomerFields, noteCustomFieldTextsOf } from '../../domain/ticket-custom-fields.js';
+import { noteCustomFieldTextsOf } from '../../domain/ticket-custom-fields.js';
 import type { CustomFieldCatalogField, TicketCustomFieldValue } from '../../domain/ticket-custom-fields.js';
 import type { TicketRepository } from '../../domain/ticket.repository.js';
 import { TicketStateType } from '../../domain/ticket-vocabulary.js';
@@ -179,14 +180,8 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
       companyTagIds,
       aliasId: snapshot.aliasId,
       customFields,
-      customerRequiredFields: catalog.length > 0 && (await this.missesCustomerFields(productId, snapshot)) ? 'MISSING' : 'COMPLETE',
+      customerRequiredFields: catalog.length > 0 && (await missingCustomerFieldsOf(this.deps.customFields, snapshot)).length > 0 ? 'MISSING' : 'COMPLETE',
     });
-  }
-
-  /** ADR-0145 §1: whether a required field the customer is asked for has no value, with the topic and the values the ticket has now. */
-  private async missesCustomerFields(productId: string, snapshot: TicketSnapshot): Promise<boolean> {
-    const form = await this.deps.customFields.formOf({ productId, topicId: snapshot.topicId, values: customFieldValuesAfter(snapshot.customFields, {}), hostOptions: 'LABELLED' });
-    return missingCustomerFields(form, snapshot.customFields).length > 0;
   }
 
   /** ADR-0085 §1, §4: the repository's walk over the product's tickets by the instant they entered their status (`findEnteredStatusBefore`). */

@@ -25,7 +25,7 @@ describe('AutomationRuleNoticeTemplates (ADR-0085 §3: the template of a rule\'s
     const notice: AutomationAction = { type: 'SEND_CUSTOMER_NOTICE', template: 'Recibimos {{ticket.number}}' };
     const [on, off, without] = [await stored(true, [notice]), await stored(false, [notice]), await stored(true, [{ type: 'SET_PRIORITY', priority: 'HIGH' }])];
     const templates = new AutomationRuleNoticeTemplates(rules);
-    expect((await templates.noticeOf(PRODUCT, on)).unwrap()).toEqual({ template: 'Recibimos {{ticket.number}}', onEscalation: false });
+    expect((await templates.noticeOf(PRODUCT, on)).unwrap()).toEqual({ template: 'Recibimos {{ticket.number}}', onEscalation: false, byTime: false });
     for (const [productId, ruleId] of [[PRODUCT, off], [PRODUCT, without], [OTHER_PRODUCT, on], [PRODUCT, 'not-an-id']] as const) expect((await templates.noticeOf(productId, ruleId)).isNone()).toBe(true);
   });
 
@@ -33,6 +33,14 @@ describe('AutomationRuleNoticeTemplates (ADR-0085 §3: the template of a rule\'s
     const rules = new InMemoryAutomationRuleRepository();
     const rule = expectOk(AutomationRule.create({ productId: PRODUCT, enabled: true, name: 'Aviso', trigger: { type: 'EVENT', event: 'ESCALATION_CREATED' }, conditions: { all: [], any: [] }, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Otro equipo revisa {{ticket.number}}' }], stopProcessing: false }, ctx()));
     expectOk(await rules.save(rule));
-    expect((await new AutomationRuleNoticeTemplates(rules).noticeOf(PRODUCT, rule.id)).unwrap()).toEqual({ template: 'Otro equipo revisa {{ticket.number}}', onEscalation: true });
+    expect((await new AutomationRuleNoticeTemplates(rules).noticeOf(PRODUCT, rule.id)).unwrap()).toEqual({ template: 'Otro equipo revisa {{ticket.number}}', onEscalation: true, byTime: false });
+  });
+
+  it('tells a rule by time, whose notice may remind what was already asked (ADR-0145 §3)', async () => {
+    const rules = new InMemoryAutomationRuleRepository();
+    const trigger = { type: 'TIME' as const, after: { amount: 2, unit: 'DAYS' as const }, status: null };
+    const rule = expectOk(AutomationRule.create({ productId: PRODUCT, enabled: true, name: 'Recordatorio', trigger, conditions: { all: [], any: [] }, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Nos falta {{ticket.missingFields}}' }], stopProcessing: false }, ctx()));
+    expectOk(await rules.save(rule));
+    expect((await new AutomationRuleNoticeTemplates(rules).noticeOf(PRODUCT, rule.id)).unwrap()).toEqual({ template: 'Nos falta {{ticket.missingFields}}', onEscalation: false, byTime: true });
   });
 });
