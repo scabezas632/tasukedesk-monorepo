@@ -35,6 +35,15 @@ describe('the input', () => {
   });
 });
 
+describe('an input in a row that names it', () => {
+  it('keeps its label for screen readers only', () => {
+    const label = (hideLabel?: boolean) => mount(UiInput, { props: { label: 'Valor', modelValue: '', hideLabel } }).get('label');
+    expect(label(true).text()).toBe('Valor');
+    expect(label(true).element.closest('.sr-only')).not.toBeNull();
+    expect(label().element.closest('.sr-only')).toBeNull();
+  });
+});
+
 describe('the select', () => {
   const options = [
     { value: 'a', label: 'Alta' },

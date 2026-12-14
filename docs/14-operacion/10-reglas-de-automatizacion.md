@@ -19,21 +19,39 @@ Requiere una versión con panel de automatizaciones (a partir de **0.6.0** en
 ## Qué hace una regla
 
 Cada regla tiene un **disparador** (evento o tiempo), **condiciones** sobre el ticket y **acciones** que ejecuta el
-motor con el actor «Automatización». Las reglas de un producto se evalúan **en el orden de la lista**; una regla puede
-marcar **no seguir con las demás**. Lo que hace una regla **no dispara** otras reglas por evento.
+motor con el actor «Automatización». Las reglas con el **mismo disparador** se evalúan **en el orden de la lista**; una
+regla puede marcar **no seguir con las demás**. Lo que hace una regla **no dispara** otras reglas por evento.
 
 En el ticket, el historial y la campana muestran **Automatización: «nombre de la regla»** cuando aplica. Las notas
 internas de una regla no llevan nombre de persona en integraciones externas.
 
 ## Pantalla de automatizaciones
 
-- **Lista ordenable:** botones para subir o bajar cada regla y un botón para encenderla o apagarla. El nombre de la
-  regla la abre. El menú «⋯» tiene el historial, «Editar», «Duplicar» y «Eliminar».
-- **Duplicar:** crea una copia **apagada** al final de la lista, con el nombre «{nombre} (copia)», para ajustarla antes
+- **Lista por disparador:** las reglas se agrupan por lo que las pone en marcha, porque el orden solo cuenta entre las
+  que tienen el mismo disparador. Cuando un grupo tiene más de una, cada regla lleva su número. Las reglas por tiempo
+  forman un solo grupo, que se revisa una vez por hora.
+- **Cada regla en una frase:** bajo el nombre, la lista dice a qué tickets alcanza y qué hace, por ejemplo «Si el canal
+  es correo: cambia la prioridad a Alta.». «Lo ve el cliente.» marca las que envían un aviso al cliente.
+- **Encender y apagar:** el interruptor de cada regla se aplica al momento, sin guardar.
+- **Menú «⋯»:** «Subir» y «Bajar» dentro del grupo, el historial, «Editar», «Duplicar» y «Eliminar». El nombre de la
+  regla también la abre.
+- **Se detiene aquí:** una regla encendida que no sigue con las demás lo dice en su fila, con el nombre de las reglas
+  encendidas que quedan fuera. En las reglas por tiempo vale para esa revisión: en la siguiente, el ticket sí puede
+  pasar por ellas.
+- **Duplicar:** crea una copia **apagada** al final de su grupo, con el nombre «{nombre} (copia)», para ajustarla antes
   de encenderla.
-- **Editor:** nombre, disparador, condiciones (todas / alguna), acciones y la opción de parar el resto de la lista. Sin
-  condiciones, la regla alcanza a todos los tickets que cumplen el disparador, y el editor lo dice. Si falta un dato al
-  guardar, el error aparece en su campo.
+- **Nueva regla:** se parte de una **plantilla** (subir la prioridad o asignar según el tema, avisar cuando se vence un
+  SLA, recordar los que esperan al cliente, cerrar los resueltos, confirmar que recibimos el ticket) o **de cero**,
+  eligiendo el disparador. La regla se crea **apagada**, salvo que se marque «Encender al crearla». Lo que la plantilla
+  no puede saber, como el tema o la persona, queda por elegir y se pide al guardar.
+- **Editor por pasos:** «Cuando», «Si», cada acción y «Después». Cada paso dice lo que tiene, y al elegirlo se abre su
+  detalle al lado; en un teléfono, el detalle ocupa la pantalla y «Listo» vuelve a los pasos. Arriba, la regla completa
+  se lee en una frase que cambia con cada ajuste.
+  - **Si:** sin condiciones, la regla alcanza a todos los tickets que cumplen el disparador, y el paso lo dice.
+  - **Acciones:** «Subir», «Bajar» y «Quitar» cambian el orden y la lista. «Agregar acción» las ofrece según a quién
+    llegan: el ticket, el equipo o el cliente.
+  - **Después:** sigue con las reglas que vienen, o se detiene aquí. Nombra las que vienen después.
+  - Si falta un dato al guardar, se abre el paso que lo pide, con el error en su campo.
 - **Dirección propia:** cada regla abierta tiene su dirección (`/product/automations?rule=<id>`), que se puede compartir
   con otro administrador. El «Atrás» del navegador vuelve a la lista.
 - **Cambios sin guardar:** al salir del editor con cambios sin guardar, el panel pregunta antes de descartarlos. La
@@ -97,11 +115,13 @@ enciende. No envía aviso previo al cliente (fuera de alcance; ver conflicto C13
   [Cambiar el estado](#cambiar-el-estado)).
 - **Nota interna** (texto en la regla o respuesta rápida del producto; nunca al cliente).
 - **Avisar a agentes** (asignado, equipo dueño, equipo concreto o agentes nombrados).
-- **Aviso al cliente** (solo plantilla permitida; puerto de avisos del sistema, no respuesta al cliente). Bajo la
-  plantilla, el editor lista los campos que admite el disparador elegido: `{{ticket.number}}`, `{{product.name}}` y
-  `{{contact.firstName}}` siempre, `{{ticket.subject}}` solo cuando la regla corre al crearse el ticket, y
-  `{{ticket.previousNumber}}` solo con los disparadores de ticket creado por un movimiento o por una división desde
-  otro producto (que no admiten `{{ticket.subject}}`). La API rechaza una plantilla con cualquier otro campo.
+- **Aviso al cliente** (solo plantilla permitida; puerto de avisos del sistema, no respuesta al cliente). Bajo el
+  texto, «Insertar un dato del ticket» ofrece un botón por cada dato que admite el disparador elegido y lo pone donde
+  está el cursor: `{{ticket.number}}`, `{{product.name}}` y `{{contact.firstName}}` siempre, `{{ticket.subject}}` solo
+  cuando la regla corre al crearse el ticket, y `{{ticket.previousNumber}}` solo con los disparadores de ticket creado
+  por un movimiento o por una división desde otro producto (que no admiten `{{ticket.subject}}`). También ofrece los
+  campos del formulario que ve el cliente. «Así lo recibe el cliente» muestra el aviso con datos de ejemplo. La API
+  rechaza una plantilla con cualquier otro campo.
 
 ## Cambiar el estado
 

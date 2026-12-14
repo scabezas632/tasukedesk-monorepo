@@ -2726,13 +2726,130 @@
     },
     "automations": {
       "title": "Automations",
-      "description": "Rules that change tickets, leave internal notes, notify agents or send system notices when something happens or after time in a status. They run in the order shown.",
+      "description": "Rules with the same trigger run in order, from top to bottom.",
+      "groupTime": "After a time in a status",
+      "groupTimeNote": "Checked once an hour",
+      "moved": "“{name}” moved to place {position} of {count}.",
+      "backToAll": "All the rules",
+      "editTitle": "Edit rule",
+      "unsaved": "Unsaved changes",
+      "steps": {
+        "list": "Steps of the rule",
+        "detail": "Detail of the chosen step",
+        "when": "When",
+        "if": "If",
+        "then": "Then",
+        "andThen": "And then",
+        "after": "After",
+        "any": "At least one of these:",
+        "anyAfterAll": "And at least one of these:",
+        "everyTicket": "Every ticket",
+        "whenTitle": "When does it run?",
+        "ifTitle": "Which tickets does it apply to?",
+        "addTitle": "What should the rule do?",
+        "afterTitle": "And after this rule?",
+        "done": "Done"
+      },
+      "after": {
+        "goesOn": "It goes on with the next rules",
+        "stops": "It stops here",
+        "goOn": "Go on with the next rules",
+        "goOnHint": "The usual choice: every rule that matches runs, in the order of the list.",
+        "stop": "Stop here",
+        "stopHint": "A ticket this rule applies to does not go through the ones below it.",
+        "stopHintTime": "In that check, a ticket this rule applies to does not go through the ones below it. In the next one it can.",
+        "next": "Rules that come after",
+        "leftOut": "Rules that will not run",
+        "none": "There are no rules below with this trigger."
+      },
+      "eventName": {
+        "TICKET_CREATED": "A ticket is created",
+        "CUSTOMER_REPLIED": "The customer replies",
+        "STATUS_CHANGED": "The status changes",
+        "ASSIGNEE_CHANGED": "The assignee changes",
+        "PRIORITY_CHANGED": "The priority changes",
+        "TOPIC_CHANGED": "The topic changes",
+        "SLA_BREACHED": "An SLA is breached",
+        "ESCALATION_CREATED": "An escalation is created",
+        "TICKET_CREATED_BY_MOVE": "A moved ticket arrives",
+        "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "A ticket arrives by a split",
+        "CUSTOM_FIELDS_CHANGED": "The fields are changed"
+      },
+      "text": {
+        "insert": "Insert a detail of the ticket",
+        "preview": "What the customer gets",
+        "previewEmpty": "Write the notice to see how it reads with the details of a ticket.",
+        "noticeHint": "Sent by e-mail, as a system notice.",
+        "noteHint": "Only the agents see it.",
+        "agentNoticeHint": "Only the agents see it.",
+        "field": {
+          "ticketNumber": "Ticket number",
+          "productName": "Product",
+          "contactFirstName": "Customer name",
+          "ticketSubject": "Subject",
+          "ticketPreviousNumber": "Previous number"
+        },
+        "sample": {
+          "subject": "I cannot pay the invoice",
+          "previousNumber": "XYZ-87"
+        }
+      },
+      "start": {
+        "templates": "Start from a template",
+        "templatesHint": "It is created off, so you can review it before turning it on.",
+        "blank": "Start from scratch: when does it run?",
+        "blankHint": "Choose what sets it off. Then you define which tickets it applies to and what it does.",
+        "time": "A time passes in a status",
+        "template": {
+          "topicPriority": {
+            "title": "Raise the priority by topic",
+            "text": "When a ticket is created, if the topic is the one you choose, it changes the priority."
+          },
+          "topicAssignee": {
+            "title": "Assign by topic",
+            "text": "When a ticket is created, if the topic is the one you choose, it assigns it to a person."
+          },
+          "slaNotice": {
+            "title": "Notify when an SLA is breached",
+            "text": "When an SLA is breached, it notifies the current assignee.",
+            "writes": "An SLA of this ticket was breached. Review it as soon as you can."
+          },
+          "waitingReminder": {
+            "title": "Remind of the ones waiting for the customer",
+            "text": "After 2 days waiting for the customer, it leaves an internal note.",
+            "writes": "The customer has not replied for a while. Consider writing to them again."
+          },
+          "closeSolved": {
+            "title": "Close the solved ones",
+            "text": "After 4 days in Solved, it moves the ticket to Closed."
+          },
+          "acknowledgement": {
+            "title": "Confirm that we received the ticket",
+            "text": "When a ticket is created, it sends a notice to the customer.",
+            "writes": "Hello,\n\nWe received your message and logged it as ticket {number}. We will reply as soon as we can.\n\nTo add anything, reply to this email.\n\nThe {product} team"
+          }
+        }
+      },
+      "eventGroup": {
+        "ticket": "Ticket",
+        "customer": "Customer",
+        "deadlines": "Deadlines and escalations",
+        "otherProduct": "Another product"
+      },
+      "actionGroup": {
+        "ticket": "Change the ticket",
+        "team": "Tell the team",
+        "customer": "Write to the customer"
+      },
+      "stops": {
+        "title": "It stops here.",
+        "event": "The tickets this rule applies to do not go through {rules}.",
+        "time": "The tickets this rule applies to do not go through {rules} until the next check.",
+        "rule": "“{name}”",
+        "several": "{rules} or {last}"
+      },
       "enabled": "On",
       "disabled": "Off",
-      "turnOn": "Turn on",
-      "turnOff": "Turn off",
-      "stopProcessing": "Stops later rules",
-      "actionCount": "No actions | {count} action | {count} actions",
       "empty": {
         "title": "No rules yet",
         "text": "When you add rules, they appear here in the order they apply."
@@ -2774,6 +2891,120 @@
       "moveDown": "Move down",
       "deleteTitle": "Delete this rule?",
       "deleteText": "“{name}” will stop running and cannot be restored.",
+      "sentence": {
+        "whole": "{when}, {actions}.",
+        "wholeIf": "{when}, if {conditions}, then {actions}.",
+        "group": "On every ticket: {actions}.",
+        "groupIf": "If {conditions}: {actions}.",
+        "groupTime": "{when}: {actions}.",
+        "groupTimeIf": "{when}, if {conditions}: {actions}.",
+        "besides": "{all}, and also {any}",
+        "gone": "(no longer available)",
+        "gap": "…",
+        "nothing": "do nothing",
+        "customerSees": "The customer sees it.",
+        "condition": {
+          "CHANNEL": {
+            "IS": "the channel is {value}",
+            "IS_NOT": "the channel is not {value}"
+          },
+          "ORIGIN": {
+            "IS": "the origin is {value}",
+            "IS_NOT": "the origin is not {value}"
+          },
+          "TOPIC": {
+            "IS": "the topic is {value}",
+            "IS_NOT": "the topic is not {value}"
+          },
+          "PRIORITY": {
+            "IS": "the priority is {value}",
+            "IS_NOT": "the priority is not {value}"
+          },
+          "ASSIGNEE": {
+            "IS": "the assignee is {value}",
+            "IS_NOT": "the assignee is not {value}"
+          },
+          "OWNER_TEAM": {
+            "IS": "the owner team is {value}",
+            "IS_NOT": "the owner team is not {value}"
+          },
+          "COMPANY": {
+            "IS": "the company is {value}",
+            "IS_NOT": "the company is not {value}"
+          },
+          "SLA": {
+            "IS": "the {clock} SLA is {value}",
+            "IS_NOT": "the {clock} SLA is not {value}"
+          },
+          "STATUS_CATEGORY": {
+            "IS": "the status category is {value}",
+            "IS_NOT": "the status category is not {value}"
+          },
+          "STATUS": {
+            "IS": "the status is {value}",
+            "IS_NOT": "the status is not {value}"
+          },
+          "TICKET_TAG": {
+            "IS": "the ticket has the tag {value}",
+            "IS_NOT": "the ticket does not have the tag {value}"
+          },
+          "COMPANY_TAG": {
+            "IS": "the company has the tag {value}",
+            "IS_NOT": "the company does not have the tag {value}"
+          },
+          "ALIAS": {
+            "IS": "the alias is {value}",
+            "IS_NOT": "the alias is not {value}"
+          },
+          "other": "it meets another condition"
+        },
+        "none": {
+          "TOPIC": {
+            "IS": "it has no topic",
+            "IS_NOT": "it has a topic"
+          },
+          "ASSIGNEE": {
+            "IS": "it has no assignee",
+            "IS_NOT": "it has an assignee"
+          },
+          "COMPANY": {
+            "IS": "it has no company",
+            "IS_NOT": "it has a company"
+          }
+        },
+        "customField": {
+          "IS": "“{field}” is {value}",
+          "IS_NOT": "“{field}” is not {value}",
+          "CONTAINS": "“{field}” includes {value}",
+          "GT": "“{field}” is greater than {value}",
+          "LT": "“{field}” is less than {value}",
+          "checked": "“{field}” is checked",
+          "unchecked": "“{field}” is not checked"
+        },
+        "unread": {
+          "alias": "it meets a condition on the alias",
+          "customField": "it meets a condition on a form field"
+        },
+        "action": {
+          "SET_PRIORITY": "set the priority to {value}",
+          "SET_ASSIGNEE": "assign it to {value}",
+          "unassign": "leave it unassigned",
+          "SET_TOPIC": "change the topic to {value}",
+          "ADD_TICKET_TAG": "add the tag {value}",
+          "REMOVE_TICKET_TAG": "remove the tag {value}",
+          "SET_STATUS": "change the status to {value}",
+          "SET_STATUS_CATEGORY": "move it to {value}",
+          "ADD_INTERNAL_NOTE": "leave an internal note",
+          "SEND_CUSTOMER_NOTICE": "send a notice to the customer",
+          "notify": {
+            "ASSIGNEE": "notify the assignee",
+            "OWNER_TEAM": "notify the owner team",
+            "TEAM": "notify the team {value}",
+            "AGENTS": "notify {value}"
+          },
+          "other": "apply another action"
+        }
+      },
       "runs": {
         "open": "Run history",
         "title": "Run history — {name}",
@@ -2805,17 +3036,18 @@
         }
       },
       "conditions": {
-        "all": "Match all of these",
-        "allHint": "Every condition below must hold.",
-        "any": "Match any of these",
-        "anyHint": "At least one condition below must hold (leave empty to skip).",
+        "all": "All of these must hold",
+        "any": "And also, at least one of these (optional)",
         "everyTicket": "Every ticket: without conditions, the rule reaches each ticket the trigger matches.",
         "add": "Add condition",
-        "remove": "Remove",
+        "addAny": "Add an alternative",
+        "none": "No conditions here.",
+        "row": { "all": "Condition {n}", "any": "Alternative {n}" },
+        "removeLabel": { "all": "Remove condition {n}", "any": "Remove alternative {n}" },
+        "slaField": "SLA for {clock}",
         "fieldLabel": "Field",
         "operatorLabel": "Operator",
         "valueLabel": "Value",
-        "slaClock": "SLA clock",
         "unassigned": "Unassigned",
         "noTopic": "No topic",
         "noCompany": "No company",
@@ -2869,18 +3101,18 @@
       },
       "editor": {
         "name": "Name",
-        "triggerKind": "Trigger type",
         "triggerEvent": "When something happens",
-        "triggerTime": "After time in a status",
-        "event": "Event",
-        "timeAmount": "Amount",
+        "triggerTime": "After some time in a status",
+        "triggerEventHint": "Right away, with each ticket.",
+        "triggerTimeHint": "Checked once an hour.",
+        "timeAmount": "Time",
         "timeUnit": "Unit",
         "timeUnitOption": {
           "MINUTES": "Minutes",
           "HOURS": "Hours",
           "DAYS": "Days"
         },
-        "timeScope": "Only while in",
+        "timeScope": "In the status",
         "timeScopeAny": "Any status",
         "action": "Action",
         "actionSetPriority": "Set priority",
@@ -2890,13 +3122,12 @@
         "priority": "Priority",
         "statusCategory": "Status category",
         "status": "Status",
+        "chooseTopic": "Choose a topic",
+        "chooseAgent": "Choose a person",
         "chooseStatus": "Choose a status",
         "noteText": "Note text",
-        "noticeTemplate": "Notice template",
-        "noticePlaceholders": "Fields you can use in the notice:",
-        "notePlaceholders": "Fields you can use in the note:",
+        "noticeTemplate": "Text of the notice",
         "enabledOnCreate": "Turn on when created",
-        "actionsHeading": "Actions",
         "addAction": "Add action",
         "removeAction": "Remove",
         "removeActionLabel": "Remove action {n}",
@@ -2932,8 +3163,9 @@
           "timeAmount": "Enter a whole number of at least 1.",
           "timeScopeClosed": "Time rules cannot use the Closed category. Choose another scope.",
           "noteText": "Write the internal note text.",
-          "noticeText": "Write the customer notice template.",
+          "noticeText": "Write the text of the notice to the customer.",
           "agentNoticeText": "Write the text agents should see.",
+          "assignee": "Choose who it is assigned to.",
           "topic": "Choose a topic.",
           "status": "Choose a status.",
           "statusRepeated": "A rule changes the status only once: keep one status or category action.",
@@ -4856,6 +5088,7 @@
       "disabled": "Disabled",
       "blocked": "Blocked, with its reason",
       "withHint": "With a hint and required",
+      "hiddenLabel": "With the label for screen readers only",
       "withError": "With an error",
       "multiline": "Multiline",
       "withPlaceholder": "Nothing chosen",
@@ -4901,6 +5134,8 @@
       "withSuggestion": "Below the recommended contrast, with a suggestion",
       "switchOn": "On",
       "switchOff": "Off",
+      "switchRow": "In a row, with the word of the state",
+      "switchBusy": "Waiting for the answer",
       "rangeOnward": "No end: from a day on",
       "rangeToToday": "No end in a report: through today",
       "rangeInBar": "In a bar of filters: the label on the button"
@@ -4949,7 +5184,10 @@
     "switch": {
       "label": "Show Tasu",
       "sealLabel": "済 seal on solved requests",
-      "hint": "When off, the status still says in words that the request is solved."
+      "hint": "When off, the status still says in words that the request is solved.",
+      "rowLabel": "Acknowledgement",
+      "rowOn": "On",
+      "rowOff": "Off"
     },
     "dialog": {
       "open": "Open the dialog",

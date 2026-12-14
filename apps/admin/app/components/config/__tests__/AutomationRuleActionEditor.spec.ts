@@ -222,22 +222,87 @@ describe('a tag action', () => {
 });
 
 // ADR-0118 §13, golden rule 1: the template helper lists the custom fields a notice or a note may name.
-describe('the custom field placeholders of an action', () => {
+describe('the text an action writes', () => {
+  const copy = es.config.automations.text;
   const field = (key: string, extra: Partial<CustomField> = {}): CustomField => ({
     id: `00000000-0000-7000-8000-0000000${String(key.length).padStart(5, '0')}`, key, label: key, help: null, type: 'TEXT', fill: 'MANUAL', source: 'STATIC', trust: null, options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false, archived: false, condition: null, scope: 'PRODUCT', ...extra,
   });
-  const customFields = [field('project'), field('internal', { visibleToCustomer: false }), field('appVersion', { fill: 'CONTEXT', trust: 'PAGE', visibleToCustomer: false })];
-  const listed = (wrapper: ReturnType<typeof mount>, part: string) => wrapper.findAll(`[data-part="${part}"] code`).map((code) => code.text());
+  const customFields = [
+    field('project', { label: 'Obra', type: 'SELECT', options: [{ value: 'obra-1', label: 'Las Condes' }] }),
+    field('internal', { label: 'Interno', visibleToCustomer: false }),
+    field('version', { label: 'Versión', fill: 'CONTEXT', trust: 'PAGE', visibleToCustomer: false }),
+    field('plan', { label: 'Plan' }),
+  ];
+  /** The editor with a parent that keeps what it says, as the rule does. */
+  const live = (modelValue: AutomationAction, props: Record<string, unknown> = {}) => {
+    const wrapper = mount(AutomationRuleActionEditor, {
+      props: { index: 0, productId: 'p', productName: 'Portal', lookup, customFields, modelValue, 'onUpdate:modelValue': (next: AutomationAction) => void wrapper.setProps({ modelValue: next }), ...props },
+      attachTo: document.body,
+    });
+    return wrapper;
+  };
+  const notice = (template: string): AutomationAction => ({ type: 'SEND_CUSTOMER_NOTICE', template });
+  const note = (text: string): AutomationAction => ({ type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text } });
+  const offered = (wrapper: ReturnType<typeof live>) => wrapper.findAll('[data-part="text-fields"] button').map((button) => button.text());
+  const preview = (wrapper: ReturnType<typeof live>) => wrapper.get('[data-part="text-preview"]').text();
 
-  it('lists in a customer notice only the fields the customer sees', () => {
-    const wrapper = mount(AutomationRuleActionEditor, { props: { index: 0, productId: 'p', lookup, customFields, modelValue: { type: 'SEND_CUSTOMER_NOTICE', template: 'Hola' } } });
-    expect(listed(wrapper, 'notice-placeholders')).toContain('{{ticket.fields.project}}');
-    expect(listed(wrapper, 'notice-placeholders')).not.toContain('{{ticket.fields.internal}}');
+  it('offers the data of the ticket by name: in a notice only the fields the customer sees, in a note every one but a context field the page reports', () => {
+    const toCustomer = live(notice('Hola'));
+    expect(offered(toCustomer)).toEqual([copy.field.ticketNumber, copy.field.productName, copy.field.contactFirstName, 'Obra', 'Plan']);
+    const toAgents = live(note('x'));
+    expect(offered(toAgents)).toEqual(['Obra', 'Interno', 'Plan']);
+    toCustomer.unmount();
+    toAgents.unmount();
   });
 
-  it('lists in a note every field but a context one the page reports', () => {
-    const wrapper = mount(AutomationRuleActionEditor, { props: { index: 0, productId: 'p', lookup, customFields, modelValue: { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'x' } } } });
-    expect(listed(wrapper, 'note-placeholders')).toEqual(['{{ticket.fields.project}}', '{{ticket.fields.internal}}']);
+  it.each([
+    ['TICKET_CREATED', [copy.field.ticketSubject]],
+    ['TICKET_CREATED_BY_MOVE', [copy.field.ticketPreviousNumber]],
+    ['CUSTOMER_REPLIED', []],
+  ])('adds to a notice what only a rule on %s knows', (triggerEvent, extra) => {
+    const wrapper = live(notice('Hola'), { triggerEvent, customFields: [] });
+    expect(offered(wrapper)).toEqual([copy.field.ticketNumber, copy.field.productName, copy.field.contactFirstName, ...extra]);
+    wrapper.unmount();
+  });
+
+  it('puts one where the cursor was, and the cursor after it; at the end before there is one', async () => {
+    const wrapper = live(notice('Hola , gracias.'));
+    const text = () => wrapper.get('textarea').element as HTMLTextAreaElement;
+    const insert = async (label: string): Promise<void> => {
+      await wrapper.findAll('[data-part="text-fields"] button').find((button) => button.text() === label)!.trigger('click');
+      await flushPromises();
+    };
+    await insert('Plan');
+    expect(text().value).toBe('Hola , gracias. {{ticket.fields.plan}}');
+    text().focus();
+    text().setSelectionRange(5, 5);
+    text().blur();
+    await insert(copy.field.contactFirstName);
+    expect(text().value).toBe('Hola {{contact.firstName}}, gracias. {{ticket.fields.plan}}');
+    expect(document.activeElement).toBe(text());
+    expect(text().selectionStart).toBe('Hola {{contact.firstName}}'.length);
+    wrapper.unmount();
+  });
+
+  it('shows a notice as the customer gets it, with the data of an example, and asks for a text while there is none', async () => {
+    const wrapper = live(notice('Hola {{contact.firstName}}, tu ticket {{ticket.number}} de {{product.name}} sobre {{ticket.fields.project}} ({{ticket.fields.plan}}) sigue {{raro}}.'));
+    expect(preview(wrapper)).toBe(`${copy.preview}Hola Laura, tu ticket ABC-1042 de Portal sobre Las Condes ([Plan]) sigue {{raro}}.`);
+    await wrapper.get('textarea').setValue('  ');
+    expect(preview(wrapper)).toBe(`${copy.preview}${copy.previewEmpty}`);
+    wrapper.unmount();
+  });
+
+  it('says who reads it: a notice goes to the customer, and is marked; a note and a notice to agents never do', () => {
+    const toCustomer = live(notice('Hola'));
+    expect(toCustomer.get('[data-part="customer-sees"]').text()).toBe(es.config.automations.sentence.customerSees);
+    expect(toCustomer.text()).toContain(copy.noticeHint);
+    const toAgents = [live(note('x')), live({ type: 'NOTIFY_AGENTS', recipients: { kind: 'ASSIGNEE' }, text: 'x' })];
+    for (const wrapper of toAgents) {
+      expect(wrapper.find('[data-part="customer-sees"]').exists()).toBe(false);
+      expect(wrapper.find('[data-part="text-preview"]').exists()).toBe(false);
+    }
+    expect(toAgents.map((wrapper) => [copy.noteHint, copy.agentNoticeHint].filter((hint) => wrapper.text().includes(hint)))).toEqual([[copy.noteHint], [copy.agentNoticeHint]]);
+    for (const wrapper of [toCustomer, ...toAgents]) wrapper.unmount();
   });
 });
 
@@ -278,5 +343,19 @@ describe('the action that sets one status', () => {
     const select = make({ type: 'SET_STATUS', statusId: 'old' }).get('[data-part="action-status"] select');
     expect((select.element as HTMLSelectElement).value).toBe('old');
     expect(select.get('option[value="old"]').text()).toBe('Viejo (archivado)');
+  });
+});
+
+describe('an assignee still to be chosen, as a template leaves it', () => {
+  it('asks for the agent, never read as «Sin asignar»', async () => {
+    const wrapper = mount(AutomationRuleActionEditor, { props: { index: 0, productId: 'p', lookup, modelValue: { type: 'SET_ASSIGNEE', agentId: '' }, issues: ['assignee'] } });
+    const agent = wrapper.findAll('select').at(-1)!;
+    expect((agent.element as HTMLSelectElement).selectedOptions[0]?.textContent?.trim()).toBe(es.config.automations.editor.chooseAgent);
+    expect(agent.attributes('aria-invalid')).toBe('true');
+    expect(wrapper.text()).toContain(es.config.automations.editor.validation.assignee);
+    await agent.setValue(AGENT_A);
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([{ type: 'SET_ASSIGNEE', agentId: AGENT_A }]);
+    await agent.setValue('');
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([{ type: 'SET_ASSIGNEE', agentId: null }]);
   });
 });

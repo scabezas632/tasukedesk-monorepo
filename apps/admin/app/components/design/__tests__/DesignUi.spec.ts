@@ -78,9 +78,11 @@ describe('the Ui sections of the catalog', () => {
     expect(fields.find('[data-part="error"]').exists()).toBe(true);
   });
 
-  it('shows the switch on, off, with a hint and disabled', () => {
+  it('shows the switch on, off, with a hint, in a row, busy and disabled', () => {
     const switches = section(mount(DesignUi), 'ui-switch').findAll('[role="switch"]');
-    expect(switches.map((control) => control.attributes('aria-checked'))).toEqual(['true', 'false', 'true']);
+    expect(switches.map((control) => control.attributes('aria-checked'))).toEqual(['true', 'false', 'true', 'false', 'true']);
+    expect(switches.map((control) => control.attributes('aria-label') !== undefined)).toEqual([false, false, true, true, false]);
+    expect(switches.filter((control) => control.attributes('aria-busy') === 'true')).toHaveLength(1);
     expect(switches.some((control) => control.attributes('aria-describedby') !== undefined)).toBe(true);
     expect(switches.some((control) => control.attributes('disabled') !== undefined)).toBe(true);
   });

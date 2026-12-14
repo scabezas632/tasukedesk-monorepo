@@ -1,11 +1,15 @@
 /**
  * The address of the automations of a product: `/product/automations` is the list, `?rule=<id>` the rule being edited and `?rule=new` the form of a new one, so a rule can be
- * linked and the browser's back returns to the list.
+ * linked and the browser's back returns to the list. A new rule names what it starts from (`?rule=new-<start>`), once that is chosen.
  */
 export const RULE_PARAMETER = 'rule';
 export const NEW_RULE = 'new';
+export const newRuleFrom = (start: string): string => `${NEW_RULE}-${start}`;
+export const isNewRule = (rule: string | undefined): boolean => rule === NEW_RULE || startOfRule(rule) !== undefined;
+/** What a new rule starts from; `undefined` while it is not chosen, and for any other rule. */
+export const startOfRule = (rule: string | undefined): string | undefined => (rule?.startsWith(newRuleFrom('')) === true ? rule.slice(newRuleFrom('').length) : undefined);
 
-/** What the address opens: the id of a rule, `NEW_RULE`, or nothing for the list. */
+/** What the address opens: the id of a rule, a new one (`isNewRule`), or nothing for the list. */
 export function ruleInAddress(query: Readonly<Record<string, unknown>>): string | undefined {
   const value = query[RULE_PARAMETER];
   const first: unknown = Array.isArray(value) ? (value as readonly unknown[])[0] : value;

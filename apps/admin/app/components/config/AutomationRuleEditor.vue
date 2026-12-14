@@ -1,50 +1,56 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue';
-import type { AutomationAction } from '@tasuke/sdk';
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
+import type { AutomationAction, AutomationRule } from '@tasuke/sdk';
 import type { AutomationRuleActions } from '../../composables/useAutomationRules';
+import { useMediaQuery } from '../../composables/useMediaQuery';
 import { useProductAliases } from '../../composables/useProductAliases';
 import { useProductSla } from '../../composables/useProductSla';
 import { useTicketFieldCatalog } from '../../composables/useTicketFieldCatalog';
-import {
-  AUTOMATION_EVENTS,
-  TIME_RULE_STATUS_CATEGORIES,
-  type RuleDraft,
-  type RuleDraftPlace,
-  type RuleDraftValidationIssue,
-  type TimeStatusScope,
-  type TimeUnit,
-  draftToTrigger,
-  ruleDraftIssues,
-} from '../../utils/automation-rule-draft';
+import { draftToTrigger, ruleDraftIssues } from '../../utils/automation-rule-draft';
+import type { RuleDraft, RuleDraftPlace, RuleDraftValidationIssue } from '../../utils/automation-rule-draft';
+import { automationRuleSteps, customerSees, sayAutomationRule } from '../../utils/automation-rule-sentence';
+import type { RuleNames, RuleWords } from '../../utils/automation-rule-sentence';
+import { groupAutomationRules, rulesAfter } from '../../utils/automation-rules';
 import type { StatusDoubt } from '../../utils/automation-status-check';
 import type { Lookup } from '../../utils/directory';
-import { defaultAutomationAction } from '../../utils/automation-rule-actions';
-import { referenceLabel, statusesInCategory, withReferenced } from '../../utils/automation-rule-condition-fields';
+import { startingAction } from '../../utils/automation-rule-actions';
 import { problemMessageKey } from '../../utils/problem';
 import AutomationRuleActionEditor from './AutomationRuleActionEditor.vue';
+import AutomationRuleActionPicker from './AutomationRuleActionPicker.vue';
+import AutomationRuleAfterEditor from './AutomationRuleAfterEditor.vue';
 import AutomationRuleConditionsEditor from './AutomationRuleConditionsEditor.vue';
+import AutomationRuleSteps from './AutomationRuleSteps.vue';
+import AutomationRuleTriggerEditor from './AutomationRuleTriggerEditor.vue';
 import AutomationStatusWarning from './AutomationStatusWarning.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
+import UiIcon from '../ui/UiIcon.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiNotice from '../ui/UiNotice.vue';
-import { statusMark } from '../../utils/select-marks';
-import UiSelect from '../ui/UiSelect.vue';
 
-/** Form to create or change one automation rule (ADR-0085 §7): trigger, conditions, actions, stop flag. */
+/**
+ * The form to create or change one automation rule (ADR-0085 §7), in steps: when, if, each action and what comes after. The steps say the whole rule; the detail of the chosen one is beside them. Every detail
+ * stays in the form, hidden while another one is open, so nothing typed is lost on the way.
+ */
 const props = defineProps<{
   draft: RuleDraft;
+  /** The step the form opens at: the first one, unless the rule starts with something asked for in another. */
+  step?: 'when' | 'if';
   productId: string;
+  /** For the example of a notice to the customer. */
+  productName?: string;
   lookup: Lookup;
   /** The rule being changed and the version it was read at; absent for a new rule. */
   editing?: { ruleId: string; version: number };
   actions: AutomationRuleActions;
+  /** The rules of the product in their order, to name the ones that come after this one. */
+  rules?: readonly AutomationRule[];
   /** ADR-0134 §3: the logged-in agent, who goes first in the agent choices of the conditions and the actions. */
   meId?: string;
 }>();
 /** `update:dirty`: whether the form holds changes that were not saved. */
 const emit = defineEmits<{ done: []; cancel: []; 'update:dirty': [dirty: boolean] }>();
-const { t, te } = useI18n();
+const { t, te, locale } = useI18n();
 // ADR-0116 §14: the alias condition offers the aliases of the product groups that point at this product.
 const { aliases, status: aliasesStatus } = useProductAliases(computed(() => props.productId));
 // ADR-0118 §13: the product's custom fields, for the conditions and the placeholders of the templates; none while (or if) the catalog cannot be read.
@@ -64,91 +70,19 @@ onBeforeUnmount(() => emit('update:dirty', false));
 const busy = ref(false);
 const notice = ref<string>();
 
-const triggerKind = computed({
-  get: () => form.value.trigger.kind,
-  set: (kind: string) => {
-    if (kind === 'TIME') form.value.trigger = { kind: 'TIME', amount: 4, unit: 'DAYS', statusScope: 'any', statusId: null };
-    else form.value.trigger = { kind: 'EVENT', event: 'TICKET_CREATED' };
-  },
-});
+/** The rule as the form has it now, in words. */
+const names = computed((): RuleNames => ({ lookup: props.lookup, aliases: aliasesStatus.value === 'ready' ? aliases.value : undefined, customFields: fieldCatalog.value?.fields }));
+const words = computed((): RuleWords => ({ t: (key, params) => t(key, params ?? {}), locale: locale.value }));
+const said = computed(() => ({ trigger: draftToTrigger(form.value.trigger), conditions: form.value.conditions, actions: form.value.actions }));
+const sentence = computed(() => [sayAutomationRule(said.value, names.value, words.value), ...(form.value.stopProcessing ? [t('config.automations.stops.title')] : [])].join(' '));
+const steps = computed(() => automationRuleSteps(said.value, names.value, words.value));
 
-const eventValue = computed({
-  get: () => (form.value.trigger.kind === 'EVENT' ? form.value.trigger.event : 'TICKET_CREATED'),
-  set: (event: string) => {
-    if (form.value.trigger.kind === 'EVENT') form.value.trigger = { kind: 'EVENT', event: event as typeof AUTOMATION_EVENTS[number] };
-  },
-});
-
-/**
- * What the admin typed, as a number: only whole decimal digits count (the contract takes an integer, the API at least 1), so «1.5», «1e2», «0x10» or an
- * empty field stay NaN and the validation names them, never a silent 1 or another reading of the text.
- */
-const WHOLE_NUMBER = /^\d+$/;
-const timeAmount = computed({
-  get: () => {
-    if (form.value.trigger.kind !== 'TIME') return '';
-    const amount = form.value.trigger.amount;
-    return Number.isNaN(amount) ? '' : String(amount);
-  },
-  set: (raw: string) => {
-    if (form.value.trigger.kind !== 'TIME') return;
-    form.value.trigger = { ...form.value.trigger, amount: WHOLE_NUMBER.test(raw.trim()) ? Number(raw.trim()) : Number.NaN };
-  },
-});
-
-const timeUnit = computed({
-  get: () => (form.value.trigger.kind === 'TIME' ? form.value.trigger.unit : 'DAYS'),
-  set: (unit: string) => {
-    if (form.value.trigger.kind !== 'TIME') return;
-    form.value.trigger = { ...form.value.trigger, unit: unit as TimeUnit };
-  },
-});
-
-const timeScope = computed({
-  get: () => (form.value.trigger.kind === 'TIME' ? form.value.trigger.statusScope : 'any'),
-  set: (scope: string) => {
-    if (form.value.trigger.kind !== 'TIME') return;
-    const next = scope as TimeStatusScope;
-    const prev = form.value.trigger.statusScope;
-    form.value.trigger = {
-      ...form.value.trigger,
-      statusScope: next,
-      statusId: next === 'any' || next !== prev ? null : form.value.trigger.statusId,
-    };
-  },
-});
-
-const timeStatusId = computed({
-  get: () => (form.value.trigger.kind === 'TIME' ? form.value.trigger.statusId ?? '' : ''),
-  set: (statusId: string) => {
-    if (form.value.trigger.kind !== 'TIME') return;
-    form.value.trigger = { ...form.value.trigger, statusId: statusId === '' ? null : statusId };
-  },
-});
-
-const scopeOf = (trigger: typeof form.value.trigger): string | undefined => (trigger.kind === 'TIME' ? trigger.statusScope : undefined);
-const timeStatusOptions = computed(() => {
-  if (form.value.trigger.kind !== 'TIME' || form.value.trigger.statusScope === 'any') return [];
-  return withReferenced(
-    [{ value: '', label: t('config.automations.editor.timeStatusAnyInCategory') }, ...statusesInCategory(props.lookup, form.value.trigger.statusScope)].map((option) => ({ ...option, mark: statusMark(scopeOf(form.value.trigger)) })),
-    form.value.trigger.statusId,
-    (id) => referenceLabel(props.lookup, 'status', id, t),
-  );
-});
-
-const eventOptions = computed(() => AUTOMATION_EVENTS.map((event) => ({ value: event, label: t(`config.automations.trigger.event.${event}`) })));
-const timeScopeOptions = computed(() => {
-  const scope = form.value.trigger.kind === 'TIME' ? form.value.trigger.statusScope : 'any';
-  const categories =
-    scope === 'CLOSED' ? [...TIME_RULE_STATUS_CATEGORIES, 'CLOSED'] : [...TIME_RULE_STATUS_CATEGORIES];
-  return [
-    { value: 'any', label: t('config.automations.editor.timeScopeAny') },
-    ...categories.map((value) => ({
-      value,
-      label: t(`config.automations.statusCategory.${value}`),
-      mark: statusMark(value),
-    })),
-  ];
+/** The rules a ticket reaches after this one, by name. A new rule goes last, so there is none. */
+const next = computed((): string[] => {
+  const id = props.editing?.ruleId;
+  const rules = (props.rules ?? []).map((rule) => (rule.id === id ? { ...rule, trigger: said.value.trigger } : rule));
+  const group = groupAutomationRules(rules).find((one) => one.rules.some((rule) => rule.id === id));
+  return id === undefined || group === undefined ? [] : rulesAfter(group.rules, id).map((rule) => rule.name);
 });
 
 /**
@@ -176,17 +110,64 @@ const setAction = (index: number, action: AutomationAction): void => {
   form.value.actions = next;
 };
 
-// The keys move before the actions, so the reconciliation above finds them already in step.
-const addAction = (): void => {
-  actionKeys.value = [...actionKeys.value, newActionKey()];
-  form.value.actions = [...form.value.actions, defaultAutomationAction('SET_PRIORITY')];
-};
+/** The step whose detail is open: `when`, `if`, `add` while an action is being chosen, `after`, or the id of an action. */
+const picked = ref<string>(props.step ?? 'when');
+const actionIds = computed(() => actionKeys.value.map((key) => `action-${key}`));
+const chosen = computed(() => (['when', 'if', 'add', 'after', ...actionIds.value].includes(picked.value) ? picked.value : 'when'));
+/** A phone holds the steps or the detail of one, never both: choosing a step goes to its detail and «Listo» comes back. */
+const phone = useMediaQuery('(max-width: 47.99rem)');
+const inDetail = ref(false);
+const showsSteps = computed(() => !phone.value || !inDetail.value);
+const showsDetail = computed(() => !phone.value || inDetail.value);
+async function choose(step: string): Promise<void> {
+  picked.value = step;
+  inDetail.value = true;
+  if (!phone.value) return;
+  await nextTick();
+  const title = detailOf(step)?.querySelector<HTMLElement>('h2'); // the step that had the focus is not on the screen
+  title?.setAttribute('tabindex', '-1');
+  title?.focus();
+}
+async function backToSteps(): Promise<void> {
+  inDetail.value = false;
+  await nextTick();
+  formElement.value?.querySelector<HTMLElement>('[aria-current="step"]')?.focus();
+}
+const detailOf = (step: string): HTMLElement | undefined => [...(formElement.value?.querySelectorAll<HTMLElement>('[data-step]') ?? [])].find((detail) => detail.dataset.step === step);
 
-const removeAction = (index: number): void => {
+// The keys move before the actions, so the reconciliation above finds them already in step.
+async function addAction(type: AutomationAction['type']): Promise<void> {
+  const key = newActionKey();
+  actionKeys.value = [...actionKeys.value, key];
+  form.value.actions = [...form.value.actions, startingAction(type, props.lookup)];
+  picked.value = `action-${key}`;
+  await nextTick();
+  // The kind was just chosen: the focus goes to what it still asks for.
+  const [kind, value] = detailOf(chosen.value)?.querySelectorAll<HTMLElement>('select, textarea, input') ?? [];
+  (value ?? kind)?.focus();
+}
+
+/** The action of a detail, past the one before or after it. The detail moves with it, so the focus is given back to what had it. */
+async function moveAction(index: number, offset: -1 | 1): Promise<void> {
+  const swapped = <T,>(list: readonly T[]): T[] => {
+    const copy = [...list];
+    [copy[index], copy[index + offset]] = [copy[index + offset]!, copy[index]!];
+    return copy;
+  };
+  actionKeys.value = swapped(actionKeys.value);
+  form.value.actions = swapped(form.value.actions);
+  await nextTick();
+  const detail = detailOf(chosen.value);
+  (detail?.querySelector<HTMLElement>(`[data-part="action-move-${offset < 0 ? 'up' : 'down'}"]`) ?? detail?.querySelector<HTMLElement>('[data-part^="action-move"]'))?.focus();
+}
+
+async function removeAction(index: number): Promise<void> {
   if (form.value.actions.length <= 1) return;
   actionKeys.value = actionKeys.value.filter((_, i) => i !== index);
   form.value.actions = form.value.actions.filter((_, i) => i !== index);
-};
+  picked.value = actionIds.value[Math.min(index, actionIds.value.length - 1)] ?? 'add';
+  await backToSteps(); // the button that had the focus is gone
+}
 
 /**
  * What the rule still needs is said from the first try to save on, each issue at its field, and goes away as its field is put right. Once nothing is left the form is quiet
@@ -202,12 +183,30 @@ const errorAt = (place: RuleDraftPlace): string | undefined => {
   const [issue] = issuesAt(place);
   return issue === undefined ? undefined : t(`config.automations.editor.validation.${issue}`);
 };
-const actionsErrorId = useId();
+/** The step that asks for what is missing at `place`; the name and the lack of actions are not in the detail of any. */
+function stepOf(place: RuleDraftPlace): string | undefined {
+  if (place === 'timeAmount' || place === 'timeScope') return 'when';
+  if (place.startsWith('condition-')) return 'if';
+  return actionIds.value.find((_, index) => place === `action-${index}`);
+}
+const stepErrors = computed(() => {
+  const errors: Record<string, string> = {};
+  for (const { place, issue } of issues.value) {
+    const step = stepOf(place);
+    if (step !== undefined) errors[step] ??= t(`config.automations.editor.validation.${issue}`);
+  }
+  return errors;
+});
 const formElement = useTemplateRef<HTMLFormElement>('formElement');
-/** The first control to put right, in the order of the form; `data-invalid` marks a part whose error belongs to no single control. */
-async function focusFirstIssue(): Promise<void> {
+/** Opens the step of the first thing to put right and gives its control the focus; `data-invalid` marks a part whose error belongs to no single control. */
+async function showFirstIssue(): Promise<void> {
+  const place = issues.value[0]?.place;
+  const step = place === undefined ? undefined : stepOf(place);
+  if (step !== undefined) picked.value = step;
+  inDetail.value = step !== undefined;
   await nextTick();
-  formElement.value?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid] input, [data-invalid] button')?.focus();
+  const area = step === undefined ? formElement.value : detailOf(step);
+  area?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid] input, [data-invalid] button')?.focus();
 }
 
 /** What the administrator is warned about before saving (ADR-0144 §4); the words stay while the dialog closes. */
@@ -227,7 +226,7 @@ async function submit(): Promise<void> {
   notice.value = undefined;
   if (ruleDraftIssues(form.value).length > 0) {
     attempted.value = true;
-    await focusFirstIssue();
+    await showFirstIssue();
     return;
   }
   busy.value = true;
@@ -281,125 +280,35 @@ async function save(): Promise<void> {
     data-part="automation-rule-editor"
     @submit.prevent="submit"
   >
-    <UiInput
-      v-model="form.name"
-      :label="t('config.automations.editor.name')"
-      :error="errorAt('name')"
-      data-part="automation-rule-name"
-    />
-    <UiSelect
-      v-model="triggerKind"
-      :label="t('config.automations.editor.triggerKind')"
-      :options="[
-        { value: 'EVENT', label: t('config.automations.editor.triggerEvent') },
-        { value: 'TIME', label: t('config.automations.editor.triggerTime') },
-      ]"
-    />
-    <UiSelect
-      v-if="triggerKind === 'EVENT'"
-      v-model="eventValue"
-      data-part="automation-event"
-      :label="t('config.automations.editor.event')"
-      :options="eventOptions"
-    />
-    <template v-else>
-      <UiInput
-        v-model="timeAmount"
-        data-part="automation-time-amount"
-        :label="t('config.automations.editor.timeAmount')"
-        :error="errorAt('timeAmount')"
-        inputmode="numeric"
-      />
-      <UiSelect
-        v-model="timeUnit"
-        data-part="automation-time-unit"
-        :label="t('config.automations.editor.timeUnit')"
-        :options="[
-          { value: 'MINUTES', label: t('config.automations.editor.timeUnitOption.MINUTES') },
-          { value: 'HOURS', label: t('config.automations.editor.timeUnitOption.HOURS') },
-          { value: 'DAYS', label: t('config.automations.editor.timeUnitOption.DAYS') },
-        ]"
-      />
-      <UiSelect
-        v-model="timeScope"
-        data-part="automation-time-scope"
-        :label="t('config.automations.editor.timeScope')"
-        :options="timeScopeOptions"
-        :error="errorAt('timeScope')"
-      />
-      <UiSelect
-        v-if="form.trigger.kind === 'TIME' && form.trigger.statusScope !== 'any' && timeStatusOptions.length > 0"
-        v-model="timeStatusId"
-        data-part="automation-time-status"
-        :label="t('config.automations.editor.timeStatus')"
-        :options="timeStatusOptions"
-      />
-    </template>
-
-    <AutomationRuleConditionsEditor
-      v-model="form.conditions"
-      :lookup="lookup"
-      :aliases="aliases"
-      :aliases-failed="aliasesStatus === 'error'"
-      :custom-fields="customFields"
-      :me-id="meId"
-      :measure-first-response="measureFirstResponse"
-      :invalid="issues.map((found) => found.place)"
-    />
-
     <div
-      class="rule-editor__actions-block"
-      data-part="automation-actions"
+      v-show="showsSteps"
+      class="rule-editor__bar"
     >
-      <h3 class="rule-editor__subheading">{{ t('config.automations.editor.actionsHeading') }}</h3>
-      <AutomationRuleActionEditor
-        v-for="(action, index) in form.actions"
-        :key="actionKeys[index]"
-        :model-value="action"
-        :index="index"
-        :lookup="lookup"
-        :product-id="productId"
-        :removable="form.actions.length > 1"
-        :trigger-event="form.trigger.kind === 'EVENT' ? form.trigger.event : undefined"
-        :custom-fields="customFields"
-        :me-id="meId"
-        :issues="issuesAt(`action-${index}`)"
-        @update:model-value="(value) => setAction(index, value)"
-        @remove="removeAction(index)"
-      />
-      <p
-        v-if="errorAt('actions')"
-        :id="actionsErrorId"
-        class="rule-editor__error"
-        data-part="error"
+      <UiButton
+        type="button"
+        variant="quiet"
+        data-part="automation-cancel"
+        @click="emit('cancel')"
       >
-        {{ errorAt('actions') }}
-      </p>
-      <div
-        class="rule-editor__action-buttons"
-        :data-invalid="errorAt('actions') ? '' : undefined"
-      >
+        <UiIcon name="arrow-left" />
+        {{ t('config.automations.backToAll') }}
+      </UiButton>
+      <div class="rule-editor__save">
+        <span
+          role="status"
+          class="rule-editor__unsaved"
+        ><span
+          v-if="dirty"
+          data-part="rule-unsaved"
+        >{{ t('config.automations.unsaved') }}</span></span>
         <UiButton
-          type="button"
-          variant="secondary"
-          data-part="add-action"
-          :aria-describedby="errorAt('actions') ? actionsErrorId : undefined"
-          @click="addAction"
+          type="submit"
+          :busy="busy"
         >
-          {{ t('config.automations.editor.addAction') }}
+          {{ t('common.save') }}
         </UiButton>
       </div>
     </div>
-
-    <UiCheckbox
-      v-model="form.stopProcessing"
-      :label="t('config.automations.stopProcessing')"
-    />
-    <UiCheckbox
-      v-if="editing === undefined"
-      v-model="form.enabled"
-      :label="t('config.automations.editor.enabledOnCreate')"
-    />
     <UiNotice
       v-if="notice"
       tone="error"
@@ -407,21 +316,138 @@ async function save(): Promise<void> {
     >
       {{ notice }}
     </UiNotice>
-    <div class="rule-editor__actions">
-      <UiButton
-        type="button"
-        variant="secondary"
-        data-part="automation-cancel"
-        @click="emit('cancel')"
+
+    <div
+      v-show="showsSteps"
+      class="rule-editor__name"
+    >
+      <UiInput
+        v-model="form.name"
+        :label="t('config.automations.editor.name')"
+        :error="errorAt('name')"
+        data-part="automation-rule-name"
+      />
+      <UiCheckbox
+        v-if="editing === undefined"
+        v-model="form.enabled"
+        :label="t('config.automations.editor.enabledOnCreate')"
+      />
+    </div>
+    <p
+      v-show="showsSteps"
+      class="rule-editor__sentence"
+      data-part="rule-sentence"
+    >
+      {{ sentence }}
+    </p>
+
+    <div class="rule-editor__work">
+      <AutomationRuleSteps
+        v-show="showsSteps"
+        :when="steps.when"
+        :all="steps.all"
+        :any="steps.any"
+        :actions="form.actions.map((action, index) => ({ id: actionIds[index] ?? '', text: steps.actions[index] ?? '', customerSees: customerSees([action]) }))"
+        :stops="form.stopProcessing"
+        :chosen="chosen"
+        :errors="stepErrors"
+        :actions-error="errorAt('actions')"
+        @choose="choose"
+      />
+
+      <section
+        v-show="showsDetail"
+        class="rule-editor__detail"
+        data-part="step-detail"
+        :aria-label="t('config.automations.steps.detail')"
       >
-        {{ t('common.cancel') }}
-      </UiButton>
-      <UiButton
-        type="submit"
-        :busy="busy"
-      >
-        {{ t('common.save') }}
-      </UiButton>
+        <div
+          v-show="chosen === 'when'"
+          class="rule-editor__step"
+          data-step="when"
+        >
+          <h2>{{ t('config.automations.steps.whenTitle') }}</h2>
+          <AutomationRuleTriggerEditor
+            v-model="form.trigger"
+            :lookup="lookup"
+            :amount-error="errorAt('timeAmount')"
+            :scope-error="errorAt('timeScope')"
+          />
+        </div>
+        <div
+          v-show="chosen === 'if'"
+          class="rule-editor__step"
+          data-step="if"
+        >
+          <h2>{{ t('config.automations.steps.ifTitle') }}</h2>
+          <AutomationRuleConditionsEditor
+            v-model="form.conditions"
+            :lookup="lookup"
+            :aliases="aliases"
+            :aliases-failed="aliasesStatus === 'error'"
+            :custom-fields="customFields"
+            :me-id="meId"
+            :measure-first-response="measureFirstResponse"
+            :invalid="issues.map((found) => found.place)"
+          />
+        </div>
+        <div
+          v-for="(action, index) in form.actions"
+          v-show="chosen === actionIds[index]"
+          :key="actionKeys[index]"
+          class="rule-editor__step"
+          :data-step="actionIds[index]"
+        >
+          <AutomationRuleActionEditor
+            :model-value="action"
+            :index="index"
+            :lookup="lookup"
+            :product-id="productId"
+            :product-name="productName"
+            :removable="form.actions.length > 1"
+            :movable="{ up: index > 0, down: index < form.actions.length - 1 }"
+            :trigger-event="form.trigger.kind === 'EVENT' ? form.trigger.event : undefined"
+            :custom-fields="customFields"
+            :me-id="meId"
+            :issues="issuesAt(`action-${index}`)"
+            @update:model-value="(value) => setAction(index, value)"
+            @move="(offset) => moveAction(index, offset)"
+            @remove="removeAction(index)"
+          />
+        </div>
+        <div
+          v-show="chosen === 'add'"
+          class="rule-editor__step"
+          data-step="add"
+        >
+          <h2>{{ t('config.automations.steps.addTitle') }}</h2>
+          <AutomationRuleActionPicker @pick="addAction" />
+        </div>
+        <div
+          v-show="chosen === 'after'"
+          class="rule-editor__step"
+          data-step="after"
+        >
+          <h2>{{ t('config.automations.steps.afterTitle') }}</h2>
+          <AutomationRuleAfterEditor
+            v-model="form.stopProcessing"
+            :next="next"
+            :by-time="form.trigger.kind === 'TIME'"
+          />
+        </div>
+        <div
+          v-if="phone"
+          class="rule-editor__done"
+        >
+          <UiButton
+            type="button"
+            data-part="step-done"
+            @click="backToSteps"
+          >
+            {{ t('config.automations.steps.done') }}
+          </UiButton>
+        </div>
+      </section>
     </div>
   </form>
   <!-- Outside the form: its own submit must never save the rule twice. -->
@@ -436,34 +462,87 @@ async function save(): Promise<void> {
 
 <style scoped>
 .rule-editor {
+  container: rule-editor / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  max-width: 40rem;
 }
-.rule-editor__subheading {
-  margin: 0;
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-.rule-editor__actions-block {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-.rule-editor__action-buttons {
+.rule-editor__bar,
+.rule-editor__save {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
 }
-.rule-editor__actions {
-  display: flex;
-  gap: var(--space-3);
-  justify-content: flex-end;
+.rule-editor__bar {
+  justify-content: space-between;
 }
-.rule-editor__error {
-  margin: 0;
+.rule-editor__bar > :first-child {
+  margin-inline-start: calc(-1 * var(--space-4)); /* the words of a quiet button line up with the page */
+}
+.rule-editor__unsaved {
+  color: var(--color-ink-muted);
   font-size: var(--text-sm);
-  font-weight: 600;
+}
+.rule-editor__name {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-inline-size: 40rem;
+}
+.rule-editor__sentence {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-tint);
+  border-radius: var(--radius-md);
+}
+.rule-editor__work {
+  display: grid;
+  gap: var(--space-5);
+  align-items: start;
+}
+.rule-editor__detail {
+  container: rule-detail / inline-size;
+  min-inline-size: 0;
+  padding: var(--space-5);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-tint);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-raised);
+}
+.rule-editor__step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.rule-editor__step h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+  scroll-margin-block-start: 5rem; /* a title that takes the focus stays below the top bar of a phone */
+}
+/* In sight at the foot of the screen while the detail scrolls over it. */
+.rule-editor__done {
+  position: sticky;
+  inset-block-end: 0;
+  display: grid;
+  margin: var(--space-4) calc(-1 * var(--space-4)) calc(-1 * var(--space-4));
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+  border-block-start: 1px solid var(--color-line);
+  border-end-start-radius: var(--radius-card);
+  border-end-end-radius: var(--radius-card);
+}
+@media (max-width: 47.99rem) {
+  .rule-editor__detail {
+    padding: var(--space-4);
+  }
+}
+@container rule-editor (min-width: 56rem) {
+  .rule-editor__work {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  }
 }
 </style>

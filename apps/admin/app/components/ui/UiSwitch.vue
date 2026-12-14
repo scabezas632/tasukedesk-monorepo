@@ -6,12 +6,15 @@ import UiIcon from './UiIcon.vue';
  * DESIGN.md, «Switch»: an option that is on or off and shows at once (Tasu or the seal in the widget's preview), where a `UiCheckbox` is a yes/no answer inside a form or a
  * list. A native `button` with the switch role, so Space and Enter press it, holding its track and its visible label: the whole line is the 44 px target and the label is
  * its name. The state is `aria-checked`, the thumb's side and a check on the filled track, never colour alone. A hint under it describes it.
+ *
+ * `state`: in the row of a list, where what it turns on is already in sight, the word of the state («Activa») shows in place of the label, which is still its name. `busy`: the
+ * answer is on its way; it keeps the focus and its state, and takes no press.
  */
-const props = withDefaults(defineProps<{ label: string; modelValue: boolean; hint?: string; disabled?: boolean }>(), { hint: undefined, disabled: false });
+const props = withDefaults(defineProps<{ label: string; modelValue: boolean; hint?: string; disabled?: boolean; state?: string; busy?: boolean }>(), { hint: undefined, disabled: false, state: undefined, busy: false });
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>();
 const hintId = `${useId()}-hint`;
 const toggle = (): void => {
-  if (!props.disabled) emit('update:modelValue', !props.modelValue);
+  if (!props.disabled && !props.busy) emit('update:modelValue', !props.modelValue);
 };
 </script>
 
@@ -22,6 +25,8 @@ const toggle = (): void => {
       role="switch"
       class="switch__control"
       :aria-checked="modelValue ? 'true' : 'false'"
+      :aria-label="state ? label : undefined"
+      :aria-busy="busy ? 'true' : undefined"
       :aria-describedby="hint ? hintId : undefined"
       :disabled="disabled || undefined"
       @click="toggle"
@@ -40,7 +45,16 @@ const toggle = (): void => {
         />
         <span class="switch__thumb" />
       </span>
-      <span class="switch__label">{{ label }}</span>
+      <span
+        v-if="state"
+        class="switch__label"
+        data-part="switch-state"
+        aria-hidden="true"
+      >{{ state }}</span>
+      <span
+        v-else
+        class="switch__label"
+      >{{ label }}</span>
     </button>
     <p
       v-if="hint"
@@ -76,6 +90,14 @@ const toggle = (): void => {
 
 .switch__control:disabled {
   cursor: default;
+  opacity: 0.6;
+}
+
+.switch__control[aria-busy='true'] {
+  cursor: progress;
+}
+
+.switch__control[aria-busy='true'] .switch__track {
   opacity: 0.6;
 }
 

@@ -24,9 +24,12 @@ export const unknownTemplateFields = (template: string, allowed: readonly string
 /** Whether a text is longer than the API keeps, in CHARACTERS: the code points of the trimmed NFC text (never UTF-16 units). */
 export const templateTooLong = (text: string, max: number): boolean => [...text.trim().normalize('NFC')].length > max;
 
+/** What a field is kept apart from by a space: a word, or what closes one. Not an opening sign, a `#` or a path. */
+const ENDS_A_WORD = /[\p{L}\p{N}.,;:!?)»}]$/u;
+
 /** The field picker: `{{field}}` at the cursor (at the end when there is none), and where the cursor goes after it. */
 export function insertField(text: string, field: string, caret: number | undefined): { readonly text: string; readonly caret: number } {
   const at = caret === undefined ? text.length : Math.min(Math.max(caret, 0), text.length);
-  const token = `{{${field}}}`;
+  const token = `${ENDS_A_WORD.test(text.slice(0, at)) ? ' ' : ''}{{${field}}}`;
   return { text: `${text.slice(0, at)}${token}${text.slice(at)}`, caret: at + token.length };
 }

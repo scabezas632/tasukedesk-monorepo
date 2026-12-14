@@ -55,4 +55,35 @@ describe('the switch', () => {
     await control(wrapper).trigger('click');
     expect(wrapper.emitted('update:modelValue')).toBeUndefined();
   });
+
+  describe('in a row, with the word of its state in sight', () => {
+    const row = (props: { modelValue: boolean; busy?: boolean }) => mount(UiSwitch, { props: { label: 'Acuse de recibo', state: props.modelValue ? 'Activa' : 'Apagada', ...props }, attachTo: document.body });
+
+    it('is named by what it turns on, whatever its state, and shows the word inside the target', () => {
+      for (const modelValue of [true, false]) {
+        const wrapper = row({ modelValue });
+        expect(control(wrapper).attributes('aria-label')).toBe('Acuse de recibo');
+        expect(control(wrapper).text()).toBe(modelValue ? 'Activa' : 'Apagada');
+        expect(wrapper.get('[data-part="switch-state"]').attributes('aria-hidden')).toBe('true'); // `aria-checked` says it
+        wrapper.unmount();
+      }
+    });
+
+    it('has no such name when its label is in sight', () => {
+      expect(control(mount(UiSwitch, { props: { label: 'Sello', modelValue: true } })).attributes('aria-label')).toBeUndefined();
+    });
+
+    it('while busy says so, keeps the focus and its state, and reports no press', async () => {
+      const wrapper = row({ modelValue: false, busy: true });
+      const button = control(wrapper);
+      (button.element as HTMLElement).focus();
+      await button.trigger('click');
+      expect(button.attributes('aria-busy')).toBe('true');
+      expect(button.attributes('disabled')).toBeUndefined();
+      expect(document.activeElement).toBe(button.element);
+      expect(button.attributes('aria-checked')).toBe('false');
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+      wrapper.unmount();
+    });
+  });
 });
