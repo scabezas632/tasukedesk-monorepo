@@ -977,6 +977,10 @@
         "summary": "{actor} cambió campos del ticket: {fields}",
         "detail": "{changes}"
       },
+      "CUSTOM_FIELDS_COMPLETED": {
+        "summary": "{actor} completó campos desde el enlace del correo: {fields}",
+        "detail": "{changes}"
+      },
       "TICKET_DISCARDED": {
         "summary": "{actor} descartó el ticket",
         "detail": "Motivo: {reason}."
@@ -2978,7 +2982,8 @@
         "CREATE": "Esta regla es una sugerencia y aún no está guardada. Revísala antes de guardarla; puedes encenderla al crearla.",
         "OFF": "Esta regla ya pide los campos que faltan, pero está apagada. Revísala y enciéndela desde la lista.",
         "TOPIC": "La regla incluye ahora el tema elegido. El cambio no se guarda hasta que guardes la regla.",
-        "TEXT": "La plantilla incluye ahora la lista de los campos que faltan. Quita los datos que pedía por escrito. El cambio no se guarda hasta que guardes la regla."
+        "TEXT": "La plantilla incluye ahora la lista de los campos que faltan y el enlace para completarlos. Quita los datos que pedía por escrito. El cambio no se guarda hasta que guardes la regla.",
+        "LINK": "La plantilla incluye ahora el enlace para completar los campos que faltan. El cambio no se guarda hasta que guardes la regla."
       }
     },
     "satisfactionSurvey": {
@@ -4037,7 +4042,8 @@
           "CREATE": "Cuando un ticket de «{topic}» llega por correo, ninguna automatización pide al cliente los campos obligatorios que faltan.",
           "OFF": "La automatización «{rule}» pide los campos que faltan, pero está apagada.",
           "TOPIC": "La automatización «{rule}» pide los campos que faltan, pero no alcanza a «{topic}».",
-          "TEXT": "La automatización «{rule}» escribe al cliente cuando cambia el tema. También puede pedirle los campos que faltan."
+          "TEXT": "La automatización «{rule}» escribe al cliente cuando cambia el tema. También puede pedirle los campos que faltan.",
+          "LINK": "La automatización «{rule}» pide los campos que faltan, pero sin el enlace para completarlos en una página."
         },
         "create": "Crear automatización",
         "edit": "Editar «{rule}»"

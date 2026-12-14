@@ -977,6 +977,10 @@
         "summary": "{actor} changed fields of the ticket: {fields}",
         "detail": "{changes}"
       },
+      "CUSTOM_FIELDS_COMPLETED": {
+        "summary": "{actor} completed fields from the link of the e-mail: {fields}",
+        "detail": "{changes}"
+      },
       "TICKET_DISCARDED": {
         "summary": "{actor} discarded the ticket",
         "detail": "Reason: {reason}."
@@ -2978,7 +2982,8 @@
         "CREATE": "This rule is a suggestion and is not saved yet. Review it before saving it; you can turn it on when you create it.",
         "OFF": "This rule already asks for the missing fields, but it is off. Review it and turn it on from the list.",
         "TOPIC": "The rule now includes the chosen topic. The change is not saved until you save the rule.",
-        "TEXT": "The template now includes the list of missing fields. Remove the data it asked for in writing. The change is not saved until you save the rule."
+        "TEXT": "The template now includes the list of missing fields and the link to complete them. Remove the data it asked for in writing. The change is not saved until you save the rule.",
+        "LINK": "The template now includes the link to complete the missing fields. The change is not saved until you save the rule."
       }
     },
     "satisfactionSurvey": {
@@ -4037,7 +4042,8 @@
           "CREATE": "When a ticket of «{topic}» arrives by e-mail, no automation asks the customer for the required fields it misses.",
           "OFF": "The automation «{rule}» asks for the missing fields, but it is off.",
           "TOPIC": "The automation «{rule}» asks for the missing fields, but it does not reach «{topic}».",
-          "TEXT": "The automation «{rule}» writes to the customer when the topic changes. It can also ask for the missing fields."
+          "TEXT": "The automation «{rule}» writes to the customer when the topic changes. It can also ask for the missing fields.",
+          "LINK": "The automation «{rule}» asks for the missing fields, but without the link to complete them on a page."
         },
         "create": "Create automation",
         "edit": "Edit «{rule}»"

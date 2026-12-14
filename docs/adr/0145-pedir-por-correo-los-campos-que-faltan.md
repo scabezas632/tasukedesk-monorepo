@@ -1,7 +1,7 @@
 # ADR-0145: Pedir por correo los campos que faltan en un ticket
 
 - Estado: Aceptada (2026-12-14)
-- Implementación: Parcial (§1 a §4 completos; §5, §6, §7 y §9 completos en la API; faltan en el panel la sugerencia del enlace de §5 y el origen en el historial de §7, y todo §8)
+- Implementación: Parcial (§1 a §7 y §9 completos; falta §8)
 - Decidida por: el dueño del producto, que la aceptó el 2026-12-14. Ese día preguntó si se puede «solicitar la información de estos
   campos para tickets que llegan a un correo al momento de categorizarlos» y «sugerir crear/editar una automatización
   para responder el correo solicitando la información de los campos». Después pidió redactar el ADR con las dos etapas
@@ -166,8 +166,9 @@ puede sumar «Cambiar estado» a una categoría de espera. El aviso solo no camb
 
 - `{{ticket.missingFieldsLink}}` lleva a una página donde el cliente completa los campos que faltan. Se puede usar en las
   mismas plantillas que la lista, sola o junto a ella. Para un aviso con el enlace valen también las condiciones de §3.
-- El texto sugerido pasa a ofrecer los dos caminos: «Complétalos aquí: {{ticket.missingFieldsLink}}. También puedes
-  responder a este correo.» Las reglas ya guardadas no cambian; «Formulario» sugiere agregarles el enlace.
+- El texto sugerido pasa a ofrecer los dos caminos: «Complétalos aquí: {{ticket.missingFieldsLink}}» y, en otro párrafo,
+  «También puedes responder a este correo.» El enlace cierra su línea para que ningún programa de correo le sume un punto.
+  Las reglas ya guardadas no cambian; «Formulario» sugiere agregarles el enlace.
 - El enlace existe **solo en el correo que sale**. Se arma al enviar y no se guarda en el ticket, así que no aparece en el
   panel ni llega a Slack, Linear o los clientes MCP.
 - Si el cliente responde citando ese correo, la API quita el enlace del texto que guarda y de la copia del correo

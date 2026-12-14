@@ -6,10 +6,10 @@ import { aCatalog, aField } from './custom-field-fixtures';
 const BILLING = '00000000-0000-7000-8000-0000000000a1';
 const DAMAGE = '00000000-0000-7000-8000-0000000000a2';
 const topic = (id: string, overrides: Partial<Topic> = {}): Topic => ({ id, name: id, productId: 'p', parentTopicId: null, depth: 1, archived: false, ...overrides });
-const LIST = 'Nos falta:\n{{ ticket.missingFields }}';
+const ASKING = 'Nos falta:\n{{ ticket.missingFields }}\n\nComplétalos aquí: {{ ticket.missingFieldsLink }}';
 const aRule = (overrides: Partial<AutomationRule> = {}): AutomationRule => ({
   id: 'r1', productId: 'p', name: 'Pedir datos', enabled: true, position: 0, trigger: { type: 'EVENT', event: 'TOPIC_CHANGED' }, conditions: { all: [], any: [] },
-  actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: LIST }], stopProcessing: false, version: 3, createdAt: '2026-12-14T12:00:00.000Z', updatedAt: '2026-12-14T12:00:00.000Z', ...overrides,
+  actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: ASKING }], stopProcessing: false, version: 3, createdAt: '2026-12-14T12:00:00.000Z', updatedAt: '2026-12-14T12:00:00.000Z', ...overrides,
 });
 const onTopic = (value: string, operator: 'IS' | 'IS_NOT' = 'IS'): AutomationCondition => ({ field: 'TOPIC', operator, value });
 const byHand = (overrides: Partial<AutomationRule> = {}): AutomationRule => aRule({ id: 'hand', name: 'Datos de cobros', actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Envíanos la factura.' }], ...overrides });
@@ -40,6 +40,19 @@ describe('what is suggested for a topic', () => {
     ['a rule by time', { trigger: { type: 'TIME', after: { amount: 2, unit: 'DAYS' }, status: null } }],
   ])('is nothing when %s already asks', (_, rule) => {
     expect(missingFieldsSuggestion([byHand(), aRule(rule)], BILLING)).toBeUndefined();
+  });
+
+  // ADR-0145 §5: the rules saved before the link existed, or written by hand, ask with the list only.
+  it('is adding the link to the rule that asks with the list only, unless another one that reaches the topic has it', () => {
+    const listing = aRule({ id: 'list', actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Nos falta:\n{{ticket.missingFields}}' }] });
+    expect(missingFieldsSuggestion([listing], BILLING)).toEqual({ kind: 'LINK', rule: listing });
+    expect(missingFieldsSuggestion([listing, aRule()], BILLING)).toBeUndefined();
+    const elsewhere = aRule({ conditions: { all: [onTopic(DAMAGE)], any: [] } });
+    expect(missingFieldsSuggestion([elsewhere, listing], BILLING)).toEqual({ kind: 'LINK', rule: listing });
+  });
+
+  it('is nothing when a rule asks with the link alone', () => {
+    expect(missingFieldsSuggestion([aRule({ actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Complétalos aquí: {{ticket.missingFieldsLink}}' }] })], BILLING)).toBeUndefined();
   });
 
   it.each<[string, Partial<AutomationRule>]>([
@@ -97,10 +110,10 @@ describe('the rule the editor opens with, unsaved', () => {
     });
     expect(opening?.ruleId).toBeUndefined();
     expect(opening?.draft.actions).toEqual([
-      { type: 'SEND_CUSTOMER_NOTICE', template: 'Hola {{contact.firstName}}: para avanzar con tu consulta {{ticket.number}} necesitamos estos datos:\n\n{{ticket.missingFields}}\n\nResponde a este correo con la información y los archivos.' },
+      { type: 'SEND_CUSTOMER_NOTICE', template: 'Hola {{contact.firstName}}: para avanzar con tu consulta {{ticket.number}} necesitamos estos datos:\n\n{{ticket.missingFields}}\n\nComplétalos aquí: {{ticket.missingFieldsLink}}\n\nTambién puedes responder a este correo.' },
     ]);
     const [notice] = open([], 'en')!.draft.actions;
-    expect(notice).toMatchObject({ type: 'SEND_CUSTOMER_NOTICE', template: expect.stringMatching(/^Hi \{\{contact\.firstName\}\}[^]*\{\{ticket\.missingFields\}\}/) as string });
+    expect(notice).toMatchObject({ type: 'SEND_CUSTOMER_NOTICE', template: expect.stringMatching(/^Hi \{\{contact\.firstName\}\}[^]*\{\{ticket\.missingFields\}\}[^]*\{\{ticket\.missingFieldsLink\}\}/) as string });
   });
 
   it('is the rule as it is when it is only off', () => {
@@ -115,16 +128,30 @@ describe('the rule the editor opens with, unsaved', () => {
     expect(open([aRule({ trigger: { type: 'EVENT', event: 'TICKET_CREATED' } })])?.draft.trigger).toEqual({ kind: 'EVENT', event: 'TOPIC_CHANGED' });
   });
 
-  it('keeps the text the admin wrote and adds the list at its end, with the condition', () => {
+  it('keeps the text the admin wrote and adds the list and the link at its end, with the condition', () => {
     const rule = byHand({ conditions: { all: [onTopic(BILLING)], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }, { type: 'SEND_CUSTOMER_NOTICE', template: 'Envíanos la factura.' }] });
     expect(open([rule])).toMatchObject({
       kind: 'TEXT',
       ruleId: 'hand',
       draft: {
         conditions: { all: [onTopic(BILLING), { field: 'CUSTOMER_REQUIRED_FIELDS', operator: 'IS', value: 'MISSING' }], any: [] },
-        actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }, { type: 'SEND_CUSTOMER_NOTICE', template: 'Envíanos la factura.\n\n{{ticket.missingFields}}' }],
+        actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }, { type: 'SEND_CUSTOMER_NOTICE', template: 'Envíanos la factura.\n\n{{ticket.missingFields}}\n\nComplétalos aquí: {{ticket.missingFieldsLink}}' }],
       },
     });
+  });
+
+  it('adds the link at the end of the notice that lists the fields, in the language of the customer, and changes nothing else', () => {
+    const welcome = { type: 'SEND_CUSTOMER_NOTICE', template: 'Recibimos tu consulta.' } as const;
+    const rule = aRule({ conditions: { all: [onTopic(BILLING)], any: [] }, actions: [welcome, { type: 'SEND_CUSTOMER_NOTICE', template: 'Nos falta:\n{{ticket.missingFields}}' }] });
+    expect(open([rule])).toEqual({
+      kind: 'LINK',
+      ruleId: 'r1',
+      draft: expect.objectContaining({
+        name: 'Pedir datos', conditions: rule.conditions,
+        actions: [welcome, { type: 'SEND_CUSTOMER_NOTICE', template: 'Nos falta:\n{{ticket.missingFields}}\n\nComplétalos aquí: {{ticket.missingFieldsLink}}' }],
+      }) as unknown,
+    });
+    expect(open([rule], 'en')?.draft.actions[1]).toEqual({ type: 'SEND_CUSTOMER_NOTICE', template: 'Nos falta:\n{{ticket.missingFields}}\n\nComplete them here: {{ticket.missingFieldsLink}}' });
   });
 
   it('is nothing for an address that suggests nothing, or once a rule already asks', () => {

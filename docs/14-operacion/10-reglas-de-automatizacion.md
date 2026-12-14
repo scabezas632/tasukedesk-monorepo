@@ -150,7 +150,7 @@ La regla sugerida es esta, y también puedes armarla a mano:
 |-------|-------|
 | Disparador | Cuando cambia el tema |
 | Condiciones | Canal es Correo, y Campos obligatorios del cliente: Faltan |
-| Acción | Enviar aviso al cliente, con `{{ticket.missingFields}}` en la plantilla |
+| Acción | Enviar aviso al cliente, con `{{ticket.missingFields}}` y `{{ticket.missingFieldsLink}}` en la plantilla |
 
 `{{ticket.missingFields}}` se reemplaza, al enviar, por una línea por cada campo obligatorio sin valor, con su ayuda y,
 si es de archivo, cuántos admite y de qué tipo.
@@ -169,7 +169,10 @@ si es de archivo, cuántos admite y de qué tipo.
 ### El enlace para completarlos
 
 `{{ticket.missingFieldsLink}}` lleva a una página donde el cliente completa esos campos, archivos incluidos. Puede ir solo o
-junto a la lista, por ejemplo: «Complétalos aquí: `{{ticket.missingFieldsLink}}`. También puedes responder a este correo.»
+junto a la lista: la regla sugerida escribe «Complétalos aquí:» y el enlace después de la lista. Deja el enlace al final de su
+línea, sin un punto detrás: algunos programas de correo lo sumarían a la dirección.
+
+Si una regla ya pide los campos sin el enlace, **Formulario** ofrece editarla para agregarlo.
 
 - **La página muestra solo los campos vacíos:** primero los obligatorios y al final los opcionales. No muestra la
   conversación ni los valores que el ticket ya tiene.
@@ -177,6 +180,7 @@ junto a la lista, por ejemplo: «Complétalos aquí: `{{ticket.missingFieldsLink
 - **El enlace vence a los 14 días**, o antes si el ticket se resuelve, se cierra, se descarta, se mueve o cambia de contacto.
 - **No es una respuesta del cliente:** no cambia el estado ni cuenta para el SLA. Para mover el ticket cuando termina, crea
   una regla con «Cuando se modifican los campos» y «Campos obligatorios del cliente: Completos».
+- El historial del ticket dice que los campos se completaron desde el enlace.
 - El enlace existe solo en el correo. Si el cliente responde citándolo, se quita del mensaje y de la copia del original.
 - **Requisitos de la instalación:** una clave de sellado (`SECRET_SEALING_KEYS`; sin ella el aviso no sale), la dirección
   pública de la API (`API_PUBLIC_URL`) y un proxy que acepte envíos de hasta 25 MB en ella, por los archivos.

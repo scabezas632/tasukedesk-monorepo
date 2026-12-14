@@ -228,7 +228,8 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
         return lines.join('; ');
       };
       const changes = entry.changes.map(told).join('; ');
-      return said(entry.type, { changes }, { fields: entry.changes.map(name).join(', ') });
+      // ADR-0145 §7: whoever has the e-mail may have used the link, so the line says where the change came from.
+      return said(entry.origin === 'FIELD_REQUEST' ? 'CUSTOM_FIELDS_COMPLETED' : entry.type, { changes }, { fields: entry.changes.map(name).join(', ') });
     }
     case 'COMPANY_CHANGED': {
       const company = (id: string | null): string => (id === null ? t(`${PREFIX}.noCompany`) : (lookup.companyName(id) ?? '—'));

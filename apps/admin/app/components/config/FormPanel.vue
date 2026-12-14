@@ -70,11 +70,13 @@ const archived = computed(() => archivedFields(props.catalog));
 const limit = computed(() => fieldLimit(props.catalog));
 /** ADR-0143 §2: the files the visible FILE fields of the topic in view add up to, against the quota of a ticket. */
 const fileQuota = computed(() => fieldFileQuota(active.value.filter((field) => rules.value.get(field.id)?.rule !== 'HIDDEN')));
-/** ADR-0145 §4: the topics whose required fields no automation asks for by e-mail, and what to do about it. */
-const unasked = computed(() => (props.receivesEmail === true && props.rules !== undefined ? topicsWithUnaskedFields(props.catalog, props.topics, props.rules) : undefined));
+/** ADR-0145 §4-5: the topics whose required fields no automation asks for by e-mail, or asks for without the link, and what to do about it. */
+const suggestions = computed(() => (props.receivesEmail === true && props.rules !== undefined ? topicsWithUnaskedFields(props.catalog, props.topics, props.rules) : undefined));
+/** The list marks the topics nobody asks for: one whose fields are asked for without the link is not one of them. */
+const unasked = computed(() => suggestions.value && new Map([...suggestions.value].filter(([, found]) => found.kind !== 'LINK')));
 const suggestion = computed(() => {
   const topicId = selectedTopic.value;
-  const found = topicId === null ? undefined : unasked.value?.get(topicId);
+  const found = topicId === null ? undefined : suggestions.value?.get(topicId);
   if (topicId === null || found === undefined) return undefined;
   const rule = found.kind === 'CREATE' ? '' : found.rule.name;
   return {

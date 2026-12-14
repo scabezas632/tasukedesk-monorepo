@@ -106,6 +106,15 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
       expect(text(describeFact(change('f2', 'plans', ['a2'], ['a3']), files).detail)).toBe('El cliente agregó foto.png a Planos afectados; El cliente quitó plano.pdf de Planos afectados');
     });
 
+    // ADR-0145 §7: whoever has the e-mail may have used the link, so the line says where the change came from.
+    it('says when the fields were completed from the link of an e-mail', () => {
+      const changed = { type: 'CUSTOM_FIELDS_CHANGED', changes: [{ fieldId: 'f1', key: 'invoice', from: null, to: { value: ['a1'] } }] };
+      const fact = entry({ ...changed, origin: 'FIELD_REQUEST' }, { type: 'CONTACT', id: 'ct2' });
+      expect(text(describeFact(fact, files).summary)).toBe('El cliente completó campos desde el enlace del correo: Factura');
+      expect(text(describeFact(fact, files).detail)).toBe('El cliente agregó factura.pdf a Factura');
+      expect(text(describeFact(entry(changed, { type: 'CONTACT', id: 'ct2' }), files).summary)).toBe('El cliente cambió campos del ticket: Factura');
+    });
+
     it('falls back to how many files when a name is unknown or expired, and never shows an id', () => {
       const unknown = describeFact(change('f2', 'plans', ['zz1'], ['zz1', 'zz2', 'a1']), files);
       expect(text(unknown.detail)).toBe('El cliente agregó 2 archivos a Planos afectados');

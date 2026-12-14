@@ -366,15 +366,15 @@ describe('the placeholders a customer notice may hold (ADR-0085 §3)', () => {
   it('lists the subject next to the template only when the rule runs on a new ticket', async () => {
     const { wrapper } = mountEditor(noticeDraft({ kind: 'EVENT', event: 'TICKET_CREATED' }));
     expect(wrapper.get('[data-part="notice-placeholders"]').text()).toContain(es.config.automations.editor.noticePlaceholders);
-    expect(listed(wrapper)).toEqual(['{{ticket.number}}', '{{product.name}}', '{{contact.firstName}}', '{{ticket.missingFields}}', '{{ticket.subject}}']);
+    expect(listed(wrapper)).toEqual(['{{ticket.number}}', '{{product.name}}', '{{contact.firstName}}', '{{ticket.missingFields}}', '{{ticket.missingFieldsLink}}', '{{ticket.subject}}']);
 
     await wrapper.get('[data-part="automation-event"] select').setValue('CUSTOMER_REPLIED');
-    expect(listed(wrapper)).toEqual(['{{ticket.number}}', '{{product.name}}', '{{contact.firstName}}', '{{ticket.missingFields}}']);
+    expect(listed(wrapper)).toEqual(['{{ticket.number}}', '{{product.name}}', '{{contact.firstName}}', '{{ticket.missingFields}}', '{{ticket.missingFieldsLink}}']);
   });
 
   it('leaves the subject out of a time rule', () => {
     const { wrapper } = mountEditor(noticeDraft({ kind: 'TIME', amount: 4, unit: 'DAYS', statusScope: 'any', statusId: null }));
-    expect(listed(wrapper)).toEqual(['{{ticket.number}}', '{{product.name}}', '{{contact.firstName}}', '{{ticket.missingFields}}']);
+    expect(listed(wrapper)).toEqual(['{{ticket.number}}', '{{product.name}}', '{{contact.firstName}}', '{{ticket.missingFields}}', '{{ticket.missingFieldsLink}}']);
   });
 
   it('shows no list for an action that is not a customer notice', () => {

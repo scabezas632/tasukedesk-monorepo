@@ -357,7 +357,7 @@ describe('asking by e-mail', () => {
   const company = aField({ id: 'i3', key: 'companyId', label: 'Empresa', fill: 'SUGGESTED', defaultRule: 'REQUIRED' });
   const asking: AutomationRule = {
     id: 'r1', productId: 'p', name: 'Pedir datos', enabled: true, position: 0, trigger: { type: 'EVENT', event: 'TOPIC_CHANGED' }, conditions: { all: [], any: [] },
-    actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: '{{ticket.missingFields}}' }], stopProcessing: false, version: 1, createdAt: '2026-12-14T12:00:00.000Z', updatedAt: '2026-12-14T12:00:00.000Z',
+    actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: '{{ticket.missingFields}} {{ticket.missingFieldsLink}}' }], stopProcessing: false, version: 1, createdAt: '2026-12-14T12:00:00.000Z', updatedAt: '2026-12-14T12:00:00.000Z',
   };
   const mountWith = (props: { receivesEmail?: boolean; rules?: readonly AutomationRule[] }) =>
     mount(FormPanel, { props: { productId: 'p', catalog: aCatalog([invoice, site, company], [{ topicId: BILLING, fieldId: 'i1', rule: 'REQUIRED' }]), topics, submit: vi.fn(() => Promise.resolve(ok)), ...props }, attachTo: document.body });
@@ -389,6 +389,16 @@ describe('asking by e-mail', () => {
     await wrapper.get(`[data-topic="${BILLING}"]`).trigger('click');
     const line = wrapper.get('[data-part="email-suggestion"]');
     expect(line.text()).toContain(copy.email.suggest.OFF.replace('{rule}', 'Pedir datos'));
+    expect(line.get('button').text()).toBe(copy.email.edit.replace('{rule}', 'Pedir datos'));
+    wrapper.unmount();
+  });
+
+  it('suggests the link for a rule that asks without it, and does not say that no rule asks', async () => {
+    const wrapper = mountWith({ receivesEmail: true, rules: [{ ...asking, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: '{{ticket.missingFields}}' }] }] });
+    expect(wrapper.find('[data-part="topic-unasked"]').exists()).toBe(false);
+    await wrapper.get(`[data-topic="${BILLING}"]`).trigger('click');
+    const line = wrapper.get('[data-part="email-suggestion"]');
+    expect(line.text()).toContain(copy.email.suggest.LINK.replace('{rule}', 'Pedir datos'));
     expect(line.get('button').text()).toBe(copy.email.edit.replace('{rule}', 'Pedir datos'));
     wrapper.unmount();
   });
