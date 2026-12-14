@@ -1,10 +1,13 @@
 import { escapeHtml } from '../../../shared/infrastructure/http/escape-html.js';
 import type { FieldRequestPageField, FieldRequestPageView } from '../../application/get-field-request-page.js';
+import { WidgetTheme } from '../../../shared/kernel/widget-appearance.js';
+import type { PublicPageAppearance } from '../../application/ports/public-page-appearance.directory.js';
 import { attachmentCategoryOf } from '../../domain/attachment-category.js';
 import { AttachmentType } from '../../domain/attachment-type.js';
 import { FIELD_NAME_PREFIX } from './field-request.http.js';
 import { fieldRequestCopyOf, problemTextOf } from './field-request-page.copy.js';
 import type { FieldRequestPageCopy } from './field-request-page.copy.js';
+import { DARK_SCHEME, styleOf } from './field-request-page.style.js';
 
 export interface FieldRequestPageOptions {
   /** Where the form is sent: the page's own address. */
@@ -20,32 +23,13 @@ export interface FieldRequestPageOptions {
 const MAX_TEXT_LENGTH = 500;
 const MEGABYTE = 1024 * 1024;
 
-const STYLE = `
-    body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 36rem; padding: 0 1rem; color: #1c1917; line-height: 1.5; }
-    h1 { font-size: 1.35rem; margin: 0 0 .25rem; }
-    h2 { font-size: 1.05rem; margin: 2rem 0 1rem; padding-top: 1.25rem; border-top: 1px solid #d6d3d1; }
-    .product, .ticket, .help { color: #57534e; }
-    .ticket, .help { font-size: .9rem; margin: 0 0 .35rem; }
-    .field { border: 0; margin: 0 0 1.25rem; padding: 0; min-width: 0; }
-    .name { display: block; font-weight: 600; margin-bottom: .25rem; padding: 0; overflow-wrap: anywhere; }
-    .mark { font-weight: 400; font-size: .85rem; color: #57534e; margin-left: .35rem; }
-    input[type=text], input[type=date], select { box-sizing: border-box; width: 100%; font: inherit; padding: .55rem; border: 1px solid #78716c; border-radius: .5rem; background: #fff; color: inherit; }
-    input[type=file] { max-width: 100%; font: inherit; }
-    .option { display: block; padding: .3rem 0; overflow-wrap: anywhere; }
-    .invalid input, .invalid select { border-color: #b91c1c; }
-    .problem { color: #b91c1c; margin: .25rem 0 0; }
-    .message { padding: .75rem 1rem; border-radius: .5rem; background: #f5f5f4; margin: 1rem 0; }
-    .alert { background: #fef2f2; color: #991b1b; }
-    button { background: #1c1917; color: #fff; border: 0; border-radius: .5rem; padding: .7rem 1.25rem; font: inherit; cursor: pointer; }
-    :focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
-  `;
-
 /**
  * ADR-0145 §6: the page of a request as HTML, with no script. Required fields are marked and not enforced by the browser: the customer may send a part of them and come back
  * for the rest. Every text that is not ours is escaped.
  */
 export function renderFieldRequestPage(view: FieldRequestPageView, options: FieldRequestPageOptions): string {
   const copy = fieldRequestCopyOf(view.locale);
+  const title = view.state === 'COMPLETE' ? copy.completeTitle : copy.title;
   const refused = [...view.required, ...view.optional].some((field) => field.problem !== null);
   const alert = options.unreadable === true ? copy.unreadable : refused ? (options.partlySaved === true ? copy.partlySaved : copy.review) : undefined;
   return `<!DOCTYPE html>
@@ -53,20 +37,32 @@ export function renderFieldRequestPage(view: FieldRequestPageView, options: Fiel
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${escapeHtml(copy.title)}</title>
-  <style>${STYLE}</style>
+  <title>${escapeHtml(title)}</title>
+  <style>${styleOf(view.appearance)}</style>
 </head>
 <body>
+<div class="card">
+${view.productName === '' ? '' : `<header>${logoOf(view.appearance)}<span>${escapeHtml(view.productName)}</span></header>`}
 <main>
-  ${view.productName === '' ? '' : `<p class="product">${escapeHtml(view.productName)}</p>`}
-  ${view.state === 'UNAVAILABLE' ? '' : `<h1>${escapeHtml(copy.title)}</h1>`}
+  ${view.state === 'UNAVAILABLE' ? '' : `<h1>${escapeHtml(title)}</h1>`}
   ${view.ticketNumber === null ? '' : `<p class="ticket">${escapeHtml(copy.ticket(view.ticketNumber))}</p>`}
   ${alert === undefined || view.state === 'UNAVAILABLE' ? '' : `<p class="message alert" role="alert">${escapeHtml(alert)}</p>`}
   ${alert !== undefined && view.state === 'FORM' ? '' : `<p class="message" role="status">${escapeHtml(messageOf(view, copy))}</p>`}
   ${formOf(view, options, copy)}
 </main>
+</div>
 </body>
 </html>`;
+}
+
+/** The logo of the theme the page is in, a missing one being the other, as in the widget (ADR-0107 §21). The product's name is beside it, so to a screen reader it is decoration. */
+function logoOf({ logo, theme }: PublicPageAppearance): string {
+  const light = logo.light ?? logo.dark;
+  const dark = logo.dark ?? logo.light;
+  const shown = theme === WidgetTheme.DARK ? dark : light;
+  if (shown === null) return '';
+  const image = `<img src="${escapeHtml(shown)}" alt="">`;
+  return theme === WidgetTheme.AUTO && dark !== null && dark !== shown ? `<picture><source media="${DARK_SCHEME}" srcset="${escapeHtml(dark)}">${image}</picture>` : image;
 }
 
 function messageOf({ state, saved }: FieldRequestPageView, copy: FieldRequestPageCopy): string {

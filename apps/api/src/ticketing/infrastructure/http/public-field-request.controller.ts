@@ -15,13 +15,13 @@ import type { FieldRequestHttpRequest } from './field-request.http.js';
 
 type ResponseSink = { status(code: number): void; setHeader(name: string, value: string): void };
 
-/** ADR-0145 §9: the address carries the token, so it stays out of caches, referrers and search engines; and the page runs nothing, loads nothing and is in no frame. */
+/** ADR-0145 §9: the address carries the token, so it stays out of caches, referrers and search engines; and the page runs nothing, loads only the logo of the product (from this API) and is in no frame. */
 const PAGE_HEADERS: Readonly<Record<string, string>> = {
   'Cache-Control': 'no-store',
   'Referrer-Policy': 'no-referrer',
   'X-Content-Type-Options': 'nosniff',
   'X-Robots-Tag': 'noindex',
-  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
 };
 
 /** ADR-0145 §6: the page where a customer completes the fields their ticket misses, opened from the link of an e-mail. Opening it saves nothing. */

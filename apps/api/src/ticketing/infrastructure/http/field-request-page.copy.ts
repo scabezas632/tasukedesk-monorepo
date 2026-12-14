@@ -5,6 +5,8 @@ import type { FieldAnswerProblem } from '../../application/field-request-answers
 /** The words of the page of a request (ADR-0145 §6), for a customer: no jargon, and what to do next to each problem. */
 export interface FieldRequestPageCopy {
   readonly title: string;
+  /** The title once nothing is left to complete. */
+  readonly completeTitle: string;
   readonly ticket: (number: string) => string;
   readonly intro: string;
   readonly stillMissing: string;
@@ -31,6 +33,7 @@ export interface FieldRequestPageCopy {
 const COPY: Readonly<Record<CustomerLanguage, FieldRequestPageCopy>> = {
   es: {
     title: 'Completa tu solicitud',
+    completeTitle: 'Solicitud completa',
     ticket: (number) => `Ticket ${number}`,
     intro: 'Necesitamos estos datos para avanzar.',
     stillMissing: 'Guardamos lo que enviaste. Todavía faltan estos datos.',
@@ -71,6 +74,7 @@ const COPY: Readonly<Record<CustomerLanguage, FieldRequestPageCopy>> = {
   },
   en: {
     title: 'Complete your request',
+    completeTitle: 'Request complete',
     ticket: (number) => `Ticket ${number}`,
     intro: 'We need these details to move forward.',
     stillMissing: 'We saved what you sent. These details are still missing.',

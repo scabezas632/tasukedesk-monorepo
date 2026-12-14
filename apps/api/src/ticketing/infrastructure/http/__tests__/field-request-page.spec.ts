@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { contrastRatio, parseHexColor } from '../../../../shared/kernel/color-contrast.js';
+import type { HexColor } from '../../../../shared/kernel/color-contrast.js';
+import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../application/ports/public-page-appearance.directory.js';
+import type { PublicPageAppearance } from '../../../application/ports/public-page-appearance.directory.js';
 import { DEFAULT_ATTACHMENT_TYPES } from '../../../domain/attachment-type.js';
 import type { CustomFieldDefinition } from '../../../domain/ticket-custom-fields.js';
 import type { FieldRequestPageField, FieldRequestPageView } from '../../../application/get-field-request-page.js';
@@ -7,10 +11,19 @@ import { renderFieldRequestPage } from '../field-request-page.js';
 const field = (key: string, definition: Partial<CustomFieldDefinition> = {}, extra: Partial<FieldRequestPageField> = {}): FieldRequestPageField =>
   ({ key, definition: { label: `Campo ${key}`, help: null, type: 'TEXT', options: [], ...definition }, problem: null, typed: [], ...extra });
 const view = (override: Partial<FieldRequestPageView> = {}): FieldRequestPageView =>
-  ({ state: 'FORM', locale: 'es', productName: 'iBuilder', ticketNumber: 'IBU-1042', required: [field('invoice')], optional: [], saved: false, ...override });
+  ({ state: 'FORM', locale: 'es', productName: 'iBuilder', ticketNumber: 'IBU-1042', appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, required: [field('invoice')], optional: [], saved: false, ...override });
 const render = (shown: FieldRequestPageView, options: { readonly partlySaved?: boolean; readonly unreadable?: boolean } = {}): string =>
   renderFieldRequestPage(shown, { action: '/v1/public/field-requests/t.o.k', allowedTypes: DEFAULT_ATTACHMENT_TYPES, maxFileBytes: 10 * 1024 * 1024, ...options });
 const textOf = (html: string): string => html.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+
+const hex = (value: string): HexColor => parseHexColor(value).unwrap();
+const { light, dark } = DEFAULT_PUBLIC_PAGE_APPEARANCE.colors;
+const look = (override: Partial<PublicPageAppearance>): FieldRequestPageView => view({ appearance: { ...DEFAULT_PUBLIC_PAGE_APPEARANCE, ...override } });
+/** The colours the page declares, by name: those of the light theme, or of the block only a dark system reads. */
+const paletteOf = (html: string, scheme: 'first' | 'dark' = 'first'): Record<string, string> => {
+  const block = (scheme === 'dark' ? /prefers-color-scheme: dark\) \{\s*:root \{([^}]*)\}/ : /:root \{([^}]*)\}/).exec(html)?.[1] ?? '';
+  return Object.fromEntries([...block.matchAll(/--([\w-]+): (#[0-9a-f]{6})/g)].map(([, name = '', value = '']) => [name, value] as const));
+};
 
 /** ADR-0145 §6: the page is plain HTML with no script. */
 describe('the page of a field request', () => {
@@ -104,6 +117,72 @@ describe('the page of a field request', () => {
     const html = render(view({ state, saved, required: state === 'FORM' ? [field('a')] : [], optional: state === 'ENOUGH' ? [field('b')] : [] }));
     expect(textOf(html)).toContain(message);
     expect(html.includes('<form')).toBe(hasForm);
+  });
+
+  it('is titled as done once nothing is left to complete, and only then', () => {
+    const titlesOf = (html: string): string[] => [...html.matchAll(/<(title|h1)>([^<]*)</g)].map(([, , title]) => title ?? '');
+    expect(titlesOf(render(view({ state: 'COMPLETE', required: [] })))).toEqual(['Solicitud completa', 'Solicitud completa']);
+    expect(titlesOf(render(view({ state: 'COMPLETE', required: [], locale: 'en' })))).toEqual(['Request complete', 'Request complete']);
+    expect(titlesOf(render(view({ state: 'ENOUGH', required: [], optional: [field('b')] })))).toEqual(['Completa tu solicitud', 'Completa tu solicitud']);
+  });
+
+  describe('its look is the widget of the product', () => {
+    const LIGHT_LOGO = 'https://desk.example.com/v1/widget/logos/p/light';
+    const DARK_LOGO = 'https://desk.example.com/v1/widget/logos/p/dark';
+
+    it('takes its colours and its radius', () => {
+      const html = render(look({ radius: 3, colors: { light: { ...light, accent: hex('#0f766e'), accentInk: hex('#fefefe'), headerBackground: hex('#134e4a'), headerInk: hex('#f0fdfa'), edge: hex('#556677') }, dark } }));
+      expect(paletteOf(html)).toMatchObject({ accent: '#0f766e', 'accent-ink': '#fefefe', header: '#134e4a', 'header-ink': '#f0fdfa', edge: '#556677', ink: light.ink, surface: light.surface });
+      expect(html).toContain('--radius: 3px');
+    });
+
+    it('follows the theme of the widget: light, dark, or what the system of the customer says', () => {
+      const [inLight, inDark, inBoth] = (['light', 'dark', 'auto'] as const).map((theme) => render(look({ theme }))) as [string, string, string];
+      expect([inLight, inDark].some((html) => html.includes('prefers-color-scheme'))).toBe(false);
+      expect(paletteOf(inLight)['surface']).toBe(light.surface);
+      expect(paletteOf(inDark)['surface']).toBe(dark.surface);
+      expect(paletteOf(inBoth)['surface']).toBe(light.surface);
+      expect(paletteOf(inBoth, 'dark')['surface']).toBe(dark.surface);
+      expect([inLight, inDark, inBoth].map((html) => /color-scheme: ([a-z ]+);/.exec(html)?.[1])).toEqual(['light', 'dark', 'light dark']);
+    });
+
+    it('shows its logo beside its name, the one of the theme, on the colour of the header it was made for', () => {
+      const logo = { light: LIGHT_LOGO, dark: DARK_LOGO };
+      expect(render(look({ logo }))).toMatch(new RegExp(`<header>\\s*<img [^>]*src="${LIGHT_LOGO}"[^>]*alt=""[^>]*>\\s*<span>iBuilder</span>`));
+      expect(render(look({ logo, theme: 'dark' }))).toContain(`src="${DARK_LOGO}"`);
+      const both = render(look({ logo, theme: 'auto' }));
+      expect(both).toContain(`<source media="(prefers-color-scheme: dark)" srcset="${DARK_LOGO}">`);
+      expect(both).toContain(`src="${LIGHT_LOGO}"`);
+      expect(render(look({ logo }))).toMatch(/header \{[^}]*background: var\(--header\)/);
+    });
+
+    it.each([['light', null, DARK_LOGO, DARK_LOGO], ['auto', null, DARK_LOGO, DARK_LOGO], ['dark', LIGHT_LOGO, null, LIGHT_LOGO], ['auto', LIGHT_LOGO, LIGHT_LOGO, LIGHT_LOGO]] as const)('uses the one logo there is in a %s theme, as the widget does (light %s, dark %s)', (theme, onLight, onDark, shown) => {
+      const html = render(look({ theme, logo: { light: onLight, dark: onDark } }));
+      expect(html).toContain(`<img src="${shown}" alt="">`);
+      expect(html).not.toContain('<source');
+    });
+
+    it('shows only the name of a product without a logo, and no header when there is no product to name', () => {
+      expect(render(view())).toMatch(/<header>\s*<span>iBuilder<\/span>\s*<\/header>/);
+      expect(render(view({ state: 'UNAVAILABLE', productName: '', ticketNumber: null, required: [] }))).not.toContain('<header>');
+    });
+
+    it('escapes the address of the logo', () => {
+      const html = render(look({ theme: 'auto', logo: { light: '"><script>1</script>', dark: '"><script>2</script>' } }));
+      expect(html).not.toContain('<script>');
+    });
+
+    it.each([
+      ['a surface as dark as its ink is light', { surface: hex('#14110f'), ink: hex('#fafaf9') }],
+      ['a pale accent', { accent: hex('#fde68a'), accentInk: hex('#1c1917') }],
+      ['a grey surface', { surface: hex('#9ca3af'), ink: hex('#000000') }],
+    ])('keeps what it derives readable over %s', (_, colors) => {
+      const palette = paletteOf(render(look({ colors: { light: { ...light, ...colors }, dark } })));
+      const on = (foreground: string, background: string): number => contrastRatio(hex(palette[foreground] ?? ''), hex(palette[background] ?? ''));
+      for (const [foreground, background] of [['soft', 'surface'], ['link', 'surface'], ['problem', 'surface']] as const) {
+        expect([foreground, background, on(foreground, background) >= 4.5]).toEqual([foreground, background, true]);
+      }
+    });
   });
 
   it('asks to send again what could not be read', () => {

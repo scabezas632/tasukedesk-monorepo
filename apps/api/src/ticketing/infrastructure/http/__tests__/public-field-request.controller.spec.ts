@@ -15,6 +15,7 @@ import { CompleteFieldRequest } from '../../../application/complete-field-reques
 import type { CompleteFieldRequestCommand, CompleteFieldRequestOutcome } from '../../../application/complete-field-request.js';
 import { GetFieldRequestPage } from '../../../application/get-field-request-page.js';
 import type { FieldRequestPageView, GetFieldRequestPageQuery } from '../../../application/get-field-request-page.js';
+import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../application/ports/public-page-appearance.directory.js';
 import { FIELD_REQUEST_RATE_LIMITER, FIELD_REQUEST_TOKENS } from '../../../ticketing.tokens.js';
 import { attachmentsConfig } from '../../attachments/attachments.config.js';
 import { PublicFieldRequestController } from '../public-field-request.controller.js';
@@ -57,7 +58,7 @@ describe('the public route of a field request', () => {
   beforeEach(() => {
     limiter = new BudgetRateLimiter(100, 60);
     show.mockReset().mockImplementation((query) => Promise.resolve({
-      state: query.claims === undefined ? 'UNAVAILABLE' : 'FORM', locale: 'es', productName: 'iBuilder', ticketNumber: 'IBU-1', saved: query.saved, optional: [],
+      state: query.claims === undefined ? 'UNAVAILABLE' : 'FORM', locale: 'es', productName: 'iBuilder', ticketNumber: 'IBU-1', appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, saved: query.saved, optional: [],
       required: [{ key: 'invoice', definition: { label: 'Factura', help: null, type: 'TEXT', options: [] }, problem: query.problems?.['invoice'] ?? null, typed: query.typed?.['invoice'] ?? [] }],
     }));
     complete.mockReset().mockResolvedValue({ kind: 'ANSWERED', saved: true, problems: {} });
@@ -77,7 +78,7 @@ describe('the public route of a field request', () => {
     complete.mockResolvedValue({ kind: 'ANSWERED', saved: false, problems: { invoice: 'REQUIRED' } });
     const answer = await (method === 'GET' ? server().get(URL) : server().post(URL).field('f.invoice', '')).expect(200);
     expect(answer.headers).toMatchObject({ 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex' });
-    expect(answer.headers['content-security-policy']).toBe("default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+    expect(answer.headers['content-security-policy']).toBe("default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
   });
 
   it('gives the use case the answers and the files by field, and sends the browser to the page after saving', async () => {
@@ -135,7 +136,7 @@ describe('the public route of a field request', () => {
 
   it('says it is not available when the link stopped working while the form was open', async () => {
     complete.mockResolvedValue({ kind: 'UNAVAILABLE' });
-    show.mockResolvedValue({ state: 'UNAVAILABLE', locale: 'es', productName: '', ticketNumber: null, required: [], optional: [], saved: false });
+    show.mockResolvedValue({ state: 'UNAVAILABLE', locale: 'es', productName: '', ticketNumber: null, appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, required: [], optional: [], saved: false });
     expect((await server().post(URL).field('f.invoice', 'F-1').expect(200)).text).toContain('Este enlace ya no está disponible');
   });
 

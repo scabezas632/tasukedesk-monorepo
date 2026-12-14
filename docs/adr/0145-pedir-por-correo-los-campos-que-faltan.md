@@ -181,6 +181,10 @@ puede sumar «Cambiar estado» a una categoría de espera. El aviso solo no camb
 La sirve la API como la de la encuesta (ADR-0086 §3): HTML mínimo, sin JavaScript, en español o inglés y con el nombre del
 producto.
 
+- **Se ve como el widget del producto** (ADR-0107 §18 y §22): sus colores, sus bordes, su tema claro u oscuro y su logotipo,
+  sobre el color del encabezado para el que se cargó. No hay nada más que configurar. Un producto inactivo, o un enlace que
+  no sirve, usa la apariencia de Tasuke.
+
 - **Muestra** el producto, el número del ticket y los campos vacíos **al abrirla**, con su ayuda, sus opciones y, en los de
   archivo, cuántos y de qué tipo. Nada más: ni la conversación, ni el nombre del cliente, ni los valores que el ticket
   ya tiene.
@@ -367,9 +371,13 @@ Cada etapa actualiza [03](../03-modelo-de-dominio.md), [04](../04-casos-de-uso.m
    final y con los obligatorios señalados (§6), sin pedir datos como `projectId` o `companyId`.**
 4. ~~¿El enlace puede ser más corto que uno firmado, a cambio de guardar un hash de su código?~~ **Resuelta el 2026-12-14
    por el dueño del producto: sí (§9).**
+5. ~~¿La página lleva la marca del producto?~~ **Resuelta el 2026-12-14 por el dueño del producto: sí, por ahora la
+   apariencia de su widget (§6).**
 
 ## Fuera de alcance
 
 - Pedir campos a los tickets del widget o de la API.
 - Corregir desde la página un campo que ya tiene valor.
 - Recordatorios automáticos fijos: se escriben como una regla por tiempo (§3).
+- **Personalizar las páginas públicas por separado, esta y la de la encuesta.** El dueño del producto lo quiere más
+  adelante, con opciones propias como las del widget. Necesita su propio ADR.

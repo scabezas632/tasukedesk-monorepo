@@ -79,6 +79,8 @@ export const TICKET_TEAM_DIRECTORY = Symbol('TicketTeamDirectory');
 export const ESCALATION_TEAM_DIRECTORY = Symbol('EscalationTeamDirectory');
 /** `ReplySettingsDirectory`: how the replies of a product leave (ADR-0048 §8), for `ReplyToCustomer`. */
 export const TICKET_REPLY_SETTINGS_DIRECTORY = Symbol('TicketReplySettingsDirectory');
+/** `PublicPageAppearanceDirectory` (ADR-0145 §6): the look of the public pages of a product, its widget's. */
+export const TICKET_PUBLIC_PAGE_APPEARANCE_DIRECTORY = Symbol('TicketPublicPageAppearanceDirectory');
 /** `ProductSlaReader` (ADR-0058): the effective SLA of a product, offered to the clocks of ticketing and escalations (no consumer yet). */
 export const PRODUCT_SLA_READER = Symbol('ProductSlaReader');
 /** `ProductPolicySlaReader` (ADR-0060): the SLA a clock starts with for a company (its policy in the product, else the default); for the clocks of ticketing and escalations. */

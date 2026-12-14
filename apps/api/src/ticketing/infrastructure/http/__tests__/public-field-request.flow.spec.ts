@@ -9,7 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { BudgetRateLimiter } from '../../../../../test/fakes/fake-rate-limiter.js';
-import { aCustomField, FakeCustomFieldFormDirectory, FakeReplySettingsDirectory, FakeStatusDirectory } from '../../../../../test/fakes/fake-ticketing-ports.js';
+import { aCustomField, FakeCustomFieldFormDirectory, FakePublicPageAppearanceDirectory, FakeReplySettingsDirectory, FakeStatusDirectory } from '../../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryAttachmentRepository } from '../../../../../test/in-memory/in-memory-attachment.repository.js';
 import { InMemoryAttachmentStore } from '../../../../../test/in-memory/in-memory-attachment.store.js';
 import { InMemoryFieldRequestLinkStore } from '../../../../../test/in-memory/in-memory-field-request-link.store.js';
@@ -98,7 +98,9 @@ describe('the page of a field request, whole', () => {
     const scanner: MalwareScanner = { scan: () => Promise.resolve(ScanStatus.NOT_SCANNED) };
     const deps = { requests, tickets, statuses, forms, clock };
     const uploads = new BudgetRateLimiter(30, 120);
-    const page = new GetFieldRequestPage({ ...deps, replySettings: settings });
+    const appearances = new FakePublicPageAppearanceDirectory();
+    appearances.set(PRODUCT, { logo: { light: 'https://desk.example.com/LOGO', dark: null } });
+    const page = new GetFieldRequestPage({ ...deps, replySettings: settings, appearances });
     const complete = new CompleteFieldRequest({
       ...deps, unitOfWork: new InMemoryUnitOfWork(), contexts, files: { attachments, limits: AttachmentLimits.DEFAULTS }, allowedTypes: DEFAULT_ATTACHMENT_TYPES,
       upload: new UploadCustomerAttachment({ attachments, store: new InMemoryAttachmentStore(), scanner, scheduler: new InMemoryScheduler(ids), contexts, limits: AttachmentLimits.DEFAULTS, allowedTypes: DEFAULT_ATTACHMENT_TYPES, rateLimiter: uploads, maxPendingPerContact: 20 }),
@@ -144,6 +146,7 @@ describe('the page of a field request, whole', () => {
     const good = await mint();
     const reference = (await server().get(address('garbage')).expect(200)).text;
     expect(reference).toContain('Este enlace ya no está disponible');
+    expect(reference).not.toContain('LOGO');
     const refuses = async (name: string, token: string): Promise<void> => {
       const shown = await server().get(address(token));
       const sent = await server().post(address(token)).field('f.invoice', 'HACK').attach('f.photos', FILES.png, 'a.png');

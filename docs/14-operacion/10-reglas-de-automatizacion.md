@@ -196,6 +196,7 @@ Si una regla ya pide los campos sin el enlace, **Formulario** ofrece editarla pa
 
 - **La página muestra solo los campos vacíos:** primero los obligatorios y al final los opcionales. No muestra la
   conversación ni los valores que el ticket ya tiene.
+- **Se ve como el widget del producto:** usa su logotipo, sus colores y su tema. Se cambian en la apariencia del widget.
 - **Guarda lo que llegó bien** y vuelve a mostrar lo que falta. El cliente puede completarla en varias veces.
 - **El enlace vence a los 14 días**, o antes si el ticket se resuelve, se cierra, se descarta, se mueve o cambia de contacto.
 - **No es una respuesta del cliente:** no cambia el estado ni cuenta para el SLA. Para mover el ticket cuando termina, crea

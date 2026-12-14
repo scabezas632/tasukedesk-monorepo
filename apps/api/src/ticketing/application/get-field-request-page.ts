@@ -6,6 +6,8 @@ import { openFieldRequestOf } from './field-request-access.js';
 import type { FieldRequestAccessDeps, FieldRequestClaims } from './field-request-access.js';
 import type { FieldAnswerProblem, FieldAnswerProblems } from './field-request-answers.js';
 import type { CustomFieldFormDirectory } from './ports/custom-field-form.directory.js';
+import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from './ports/public-page-appearance.directory.js';
+import type { PublicPageAppearance, PublicPageAppearanceDirectory } from './ports/public-page-appearance.directory.js';
 import type { ReplySettingsDirectory } from './ports/reply-settings.directory.js';
 
 /** `ENOUGH`: no required field is left, only optional ones. `COMPLETE`: no empty field is left. `UNAVAILABLE`: the link does not work; it never says why. */
@@ -24,6 +26,8 @@ export interface FieldRequestPageView {
   readonly locale: CustomerLanguage;
   readonly productName: string;
   readonly ticketNumber: string | null;
+  /** The look of the product's widget; the default one when the page names no product. */
+  readonly appearance: PublicPageAppearance;
   readonly required: readonly FieldRequestPageField[];
   readonly optional: readonly FieldRequestPageField[];
   /** The customer has just sent answers that were all saved. */
@@ -42,6 +46,7 @@ export interface GetFieldRequestPageQuery {
 export interface GetFieldRequestPageDeps extends FieldRequestAccessDeps {
   readonly forms: Pick<CustomFieldFormDirectory, 'formOf'>;
   readonly replySettings: ReplySettingsDirectory;
+  readonly appearances: PublicPageAppearanceDirectory;
 }
 
 /**
@@ -54,7 +59,7 @@ export class GetFieldRequestPage {
   async execute(query: GetFieldRequestPageQuery): Promise<FieldRequestPageView> {
     const locale = publicPageLocaleOf(query.acceptLanguage);
     const open = await openFieldRequestOf(this.deps, query.claims);
-    if (open === undefined) return { state: 'UNAVAILABLE', locale, productName: '', ticketNumber: null, required: [], optional: [], saved: false };
+    if (open === undefined) return { state: 'UNAVAILABLE', locale, productName: '', ticketNumber: null, appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, required: [], optional: [], saved: false };
     const snapshot = open.ticket.toSnapshot();
     const form = await this.deps.forms.formOf({ productId: open.productId, topicId: snapshot.topicId, values: customFieldValuesAfter(snapshot.customFields, {}), hostOptions: 'LABELLED' });
     const empty = emptyCustomerFields(form, snapshot.customFields);
@@ -64,6 +69,7 @@ export class GetFieldRequestPage {
       locale,
       productName: settings.isNone() ? '' : settings.unwrap().productName,
       ticketNumber: snapshot.number,
+      appearance: await this.deps.appearances.appearanceOf(open.productId),
       required: empty.required.map((entry) => this.fieldOf(entry, query)),
       optional: empty.optional.map((entry) => this.fieldOf(entry, query)),
       saved: query.saved,

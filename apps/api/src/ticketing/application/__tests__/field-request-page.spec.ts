@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { BudgetRateLimiter } from '../../../../test/fakes/fake-rate-limiter.js';
-import { aCustomField, FakeCustomFieldFormDirectory, FakeReplySettingsDirectory, FakeStatusDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { aCustomField, FakeCustomFieldFormDirectory, FakePublicPageAppearanceDirectory, FakeReplySettingsDirectory, FakeStatusDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
 import { InMemoryAttachmentStore } from '../../../../test/in-memory/in-memory-attachment.store.js';
 import { InMemoryFieldRequestLog } from '../../../../test/in-memory/in-memory-field-request.log.js';
@@ -25,6 +25,7 @@ import { TicketNumber } from '../../domain/ticket-number.js';
 import { CompleteFieldRequest } from '../complete-field-request.js';
 import type { CompleteFieldRequestCommand, FieldRequestFile } from '../complete-field-request.js';
 import { GetFieldRequestPage } from '../get-field-request-page.js';
+import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../ports/public-page-appearance.directory.js';
 import type { MalwareScanner } from '../ports/malware.scanner.js';
 import { UploadCustomerAttachment } from '../upload-customer-attachment.js';
 
@@ -60,6 +61,7 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
   let statuses: FakeStatusDirectory;
   let forms: FakeCustomFieldFormDirectory;
   let settings: FakeReplySettingsDirectory;
+  let appearances: FakePublicPageAppearanceDirectory;
   let attachments: InMemoryAttachmentRepository;
   let store: InMemoryAttachmentStore;
   let uploads: BudgetRateLimiter;
@@ -105,7 +107,9 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
     settings.set(PRODUCT, 'iBuilder');
     const scanner: MalwareScanner = { scan: () => Promise.resolve(scan) };
     const deps = { requests, tickets, statuses, forms, clock };
-    page = new GetFieldRequestPage({ ...deps, replySettings: settings });
+    appearances = new FakePublicPageAppearanceDirectory();
+    appearances.set(PRODUCT, { radius: 4, logo: { light: 'https://desk.example.com/logo', dark: null } });
+    page = new GetFieldRequestPage({ ...deps, replySettings: settings, appearances });
     complete = new CompleteFieldRequest({
       ...deps,
       unitOfWork: new InMemoryUnitOfWork(),
@@ -140,6 +144,11 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
       expect(view.required[0]).toEqual({ key: 'invoice', definition: expect.objectContaining({ label: 'Número de factura', help: 'Arriba a la derecha' }), problem: null, typed: [] });
     });
 
+    it('wears the look of the widget of the product of the ticket', async () => {
+      expect((await open()).appearance).toEqual({ ...DEFAULT_PUBLIC_PAGE_APPEARANCE, radius: 4, logo: { light: 'https://desk.example.com/logo', dark: null } });
+      expect(appearances.asked).toEqual([PRODUCT]);
+    });
+
     it('never shows a field only the product knows, a value the ticket has, the customer nor a word of the conversation', async () => {
       await change({ customFields: [value(INVOICE, 'F-9876')] });
       const told = JSON.stringify(await open());
@@ -171,7 +180,7 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
   });
 
   describe('when it is not available, without saying why', () => {
-    const unavailable = { state: 'UNAVAILABLE', locale: 'es', productName: '', ticketNumber: null, required: [], optional: [], saved: false };
+    const unavailable = { state: 'UNAVAILABLE', locale: 'es', productName: '', ticketNumber: null, appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, required: [], optional: [], saved: false };
     const solvedState = (statusId: string, statusCategory: StatusCategory) => ({ state: { type: 'PRODUCT' as const, statusId, statusCategory, workflowVersion: 1 } });
     const place = { statusId: STATUS, statusCategory: StatusCategory.OPEN, workflowVersion: 1 };
 
