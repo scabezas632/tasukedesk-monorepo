@@ -2504,6 +2504,16 @@
         "rebase": "Apply my changes on top of version {theirs}",
         "startOver": "Discard my draft and edit version {theirs}"
       },
+      "automationWarning": {
+        "title": "Some automations would stop working",
+        "text": "With this version of the workflow, these rules that are on could no longer change the status of tickets from the statuses shown.",
+        "from": "Stops working from: {statuses}",
+        "openRule": "{name}: see the automations in a new tab",
+        "suggestion": "You can publish anyway and fix the rules later, or go back and adjust the workflow.",
+        "failedTitle": "We could not check the automations",
+        "failedText": "We do not know whether any rule would stop changing the status of tickets with this version of the workflow. You can publish anyway.",
+        "publishAnyway": "Publish anyway"
+      },
       "migration": {
         "title": "Move the tickets to version {version}",
         "pending": "{count} ticket is still on an earlier version of the workflow. | {count} tickets are still on earlier versions of the workflow.",

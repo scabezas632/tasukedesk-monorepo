@@ -52,6 +52,8 @@ export function makeStore(published: WorkflowVersion[] = [v1]) {
       published.unshift(next);
       return { number: next.number };
     },
+    /** ADR-0144 §5: the rules the draft would stop (none, by default). */
+    checking: (): unknown => ({ items: [] }),
   };
   /** ADR-0142: what is left to pass to the current version (nothing, by default) and how the passes answer. */
   const migrations = {
@@ -66,6 +68,7 @@ export function makeStore(published: WorkflowVersion[] = [v1]) {
     if (url.endsWith('/ticket-migrations')) return Promise.resolve().then(() => migrations.start());
     const pass = /ticket-migrations\/([^/]+)$/.exec(url);
     if (pass?.[1] !== undefined) return Promise.resolve().then(() => migrations.pass(pass[1] as string));
+    if (url.endsWith('/automation-check')) return Promise.resolve().then(() => behavior.checking());
     if (method === 'POST') return Promise.resolve().then(() => behavior.publishing(options?.body as never));
     const one = /workflow-versions\/(\d+)$/.exec(url);
     if (one?.[1] !== undefined) {

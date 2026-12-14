@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 import type { Status, Team } from '@tasuke/sdk';
 import { cellText } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
@@ -8,11 +8,12 @@ import { statusGroups } from '../../utils/product-config';
 import { pushToast } from '../../utils/toasts';
 import { edgeKey, statusRank, stepTargets, validateDraft } from '../../utils/workflow-editor';
 import type { Change, Edge, Issue } from '../../utils/workflow-editor';
-import type { WorkflowStore } from '../../utils/workflow-store';
+import type { AutomationImpact, WorkflowStore } from '../../utils/workflow-store';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import type { WorkflowCanvasLayoutStore } from '../../composables/useWorkflowCanvasLayout';
 import UiButton from '../ui/UiButton.vue';
 import UiNotice from '../ui/UiNotice.vue';
+import WorkflowAutomationWarning from './WorkflowAutomationWarning.vue';
 import WorkflowCanvasModal from './WorkflowCanvasModal.vue';
 import WorkflowConflict from './WorkflowConflict.vue';
 import WorkflowEdgeFacts from './WorkflowEdgeFacts.vue';
@@ -24,6 +25,7 @@ import WorkflowStepDialog from './WorkflowStepDialog.vue';
  * to the list with everything not published yet. The draft is the version the administrator started from plus their edits; what the API would refuse is said before publishing (and
  * publishing waits until it is solved), but the API is asked anyway and has the last word. When someone else published first, the conflict takes the place of the list. The canvas never
  * publishes: «Review and publish» closes it and brings the top of the editor and the pending changes into view (ADR-0099 §1).
+ * Publishing first asks which automation rules the draft would stop and says them by name; it never blocks (ADR-0144 §5).
  */
 const props = defineProps<{
   store: WorkflowStore;
@@ -112,7 +114,39 @@ function save(edge: Edge): void {
   step.value = undefined;
 }
 
+// ADR-0144 §5: what the draft would stop; it stays while the dialog closes, so its words do too.
+const impact = ref<AutomationImpact>();
+const warning = ref(false);
+const checking = ref(false);
+let gone = false;
+onBeforeUnmount(() => (gone = true));
+watch(
+  () => props.store,
+  () => (warning.value = false), // another product: the warning was about the other flow
+);
+
+async function reviewAndPublish(): Promise<void> {
+  if (checking.value || state.value.publishing) return;
+  const store = props.store;
+  let checked: readonly Edge[];
+  let found: AutomationImpact;
+  checking.value = true;
+  try {
+    do {
+      checked = store.state.draft;
+      found = await store.checkAutomations();
+      if (gone || props.store !== store || changes.value.length === 0 || issues.value.length > 0) return; // nothing to publish any more
+    } while (store.state.draft !== checked); // edited meanwhile: what is published is what was checked
+  } finally {
+    checking.value = false;
+  }
+  if (found.ok && found.rules.length === 0) return publish();
+  impact.value = found;
+  warning.value = true;
+}
+
 async function publish(): Promise<void> {
+  warning.value = false;
   const outcome = await props.store.publish();
   if (!outcome.ok) return;
   pushToast({ kind: 'success', message: t('config.toast.workflowPublished', { number: outcome.number }) });
@@ -156,11 +190,11 @@ async function publish(): Promise<void> {
           </UiButton>
           <UiButton
             data-part="publish"
-            :busy="state.publishing"
+            :busy="state.publishing || checking"
             :disabled="changes.length === 0"
             :blocked="issues.length > 0 && changes.length > 0"
             :blocked-reason="t('config.workflow.editor.blockedReason')"
-            @click="publish"
+            @click="reviewAndPublish"
           >
             {{ t('config.workflow.editor.publish') }}
           </UiButton>
@@ -399,6 +433,14 @@ async function publish(): Promise<void> {
       @review="review"
       @save="(edge) => store.setEdge(edge)"
       @remove="(from, to) => store.dropEdge(from, to)"
+    />
+    <WorkflowAutomationWarning
+      :open="warning"
+      :impact="impact"
+      :product-id="productId"
+      :lookup="lookup"
+      @proceed="publish"
+      @close="warning = false"
     />
   </div>
 </template>

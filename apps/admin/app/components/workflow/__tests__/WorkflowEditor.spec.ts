@@ -9,7 +9,7 @@ import { SOLVED_CHECK, lookup, makeStore, refusal, statuses, teams, transition, 
 async function open(published = [structuredClone(v1)]) {
   const made = makeStore(published);
   await made.store.load();
-  const wrapper = mount(WorkflowEditor, { props: { store: made.store, statuses, teams, lookup, layout: makeLayout().layout, ...catalogueProps().props }, attachTo: document.body });
+  const wrapper = mount(WorkflowEditor, { props: { store: made.store, statuses, teams, lookup, layout: makeLayout().layout, ...catalogueProps().props }, global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } }, attachTo: document.body });
   return { ...made, wrapper };
 }
 type Wrapper = Awaited<ReturnType<typeof open>>['wrapper'];
@@ -149,7 +149,7 @@ describe('publishing', () => {
     const { wrapper, calls, store } = await edited();
     await publishButton(wrapper).trigger('click');
     await flushPromises();
-    const post = calls.find((c) => c.method === 'POST');
+    const post = calls.find((c) => c.method === 'POST' && c.url.endsWith('/workflow-versions'));
     expect(post?.body).toMatchObject({ basedOnVersion: 1 });
     expect((post?.body as { transitions: unknown[] }).transitions).toHaveLength(6);
     expect(post?.body).toMatchObject({ transitions: expect.arrayContaining([{ fromStatusId: 'wait', toStatusId: 'prog', conditions: { minimumRole: null, assigneeOnly: false, teamIds: ['t1'] }, validators: [] }]) });
@@ -216,5 +216,122 @@ describe('publishing', () => {
     expect(wrapper.find('li[data-edge="closed>prog"]').exists()).toBe(true); // theirs
     expect(wrapper.get('li[data-edge="wait>prog"]').text()).toContain('Mesa de ayuda'); // mine
     wrapper.unmount();
+  });
+});
+
+// ADR-0144 §5: before publishing, the rules that would stop changing the status are said by name. It never blocks, and «Review and publish» of the canvas ends in this same button.
+describe('the automation rules a new version would stop', () => {
+  const RULE = { id: 'r1', name: 'Al crear con prioridad Urgente', statusIds: ['new', 'prog'] };
+  const words = es.config.workflow.automationWarning;
+  const published = (made: { calls: Array<{ url: string; method: string }> }) => made.calls.filter((c) => c.method === 'POST' && c.url.endsWith('/workflow-versions'));
+  const checks = (made: { calls: Array<{ url: string; method: string; body?: unknown }> }) => made.calls.filter((c) => c.url.endsWith('/automation-check'));
+  const warning = (wrapper: Wrapper) => wrapper.get('[data-part="automation-warning"]').element.closest('dialog') as HTMLDialogElement;
+  async function changed() {
+    const made = await open();
+    await edge(made.wrapper, 'wait>prog').get('[data-part="remove-step"]').trigger('click');
+    return made;
+  }
+  const press = async (wrapper: Wrapper) => {
+    await publishButton(wrapper).trigger('click');
+    await flushPromises();
+  };
+
+  it('asks with the complete draft, and publishes at once when no rule would stop', async () => {
+    const made = await changed();
+    await press(made.wrapper);
+    expect(checks(made)).toHaveLength(1);
+    expect((checks(made)[0]?.body as { transitions: unknown[] }).transitions).toHaveLength(5);
+    expect(published(made)).toHaveLength(1);
+    expect(warning(made.wrapper).open).toBe(false);
+    made.wrapper.unmount();
+  });
+
+  it('names each rule, with a link in a new tab and the statuses it stops from, and publishes anyway when asked', async () => {
+    const made = await changed();
+    made.behavior.checking = () => ({ items: [RULE] });
+    await press(made.wrapper);
+    expect(warning(made.wrapper).open).toBe(true);
+    expect(published(made)).toEqual([]);
+    const item = made.wrapper.get('[data-part="automation-warning"] li');
+    expect(item.get('a').text()).toContain(RULE.name);
+    expect(item.get('a').attributes()).toMatchObject({ href: '/product/automations?product=p', target: '_blank', rel: 'noopener noreferrer' });
+    expect(item.text()).toContain('Nuevo, En progreso');
+    expect(warning(made.wrapper).textContent).toContain(words.publishAnyway);
+    made.wrapper.get('[data-part="automation-warning"]').element.closest('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flushPromises();
+    expect(warning(made.wrapper).open).toBe(false);
+    expect(published(made)).toHaveLength(1);
+    expect(made.store.state.basedOn).toBe(2);
+    made.wrapper.unmount();
+  });
+
+  it('goes back to the draft, whole, and asks again the next time', async () => {
+    const made = await changed();
+    made.behavior.checking = () => ({ items: [RULE] });
+    await press(made.wrapper);
+    warning(made.wrapper).querySelector<HTMLElement>('[data-part="cancel"]')?.click();
+    await flushPromises();
+    expect(warning(made.wrapper).open).toBe(false);
+    expect(published(made)).toEqual([]);
+    expect(made.wrapper.get('[data-part="changes"]').text()).toBe('1 cambio sin publicar');
+    await press(made.wrapper);
+    expect(checks(made)).toHaveLength(2);
+    expect(warning(made.wrapper).open).toBe(true);
+    made.wrapper.unmount();
+  });
+
+  it('says that it could not check, and still publishes when asked', async () => {
+    const made = await changed();
+    made.behavior.checking = () => Promise.reject(new Error('offline'));
+    await press(made.wrapper);
+    expect(warning(made.wrapper).textContent).toContain(words.failedText);
+    expect(published(made)).toEqual([]);
+    made.wrapper.get('[data-part="automation-warning"]').element.closest('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flushPromises();
+    expect(published(made)).toHaveLength(1);
+    made.wrapper.unmount();
+  });
+
+  it('checks again a draft edited while the check was on its way: what is published is what was checked', async () => {
+    const made = await changed();
+    let answer: (value: unknown) => void = () => undefined;
+    made.behavior.checking = () => new Promise((resolve) => (answer = resolve));
+    await press(made.wrapper);
+    expect(publishButton(made.wrapper).attributes('aria-busy')).toBe('true');
+    await edge(made.wrapper, 'done>closed').get('[data-part="remove-step"]').trigger('click');
+    made.behavior.checking = () => ({ items: [] });
+    answer({ items: [] });
+    await flushPromises();
+    expect(checks(made).map((c) => (c.body as { transitions: unknown[] }).transitions.length)).toEqual([5, 4]);
+    expect((published(made)[0] as unknown as { body: { transitions: unknown[] } }).body.transitions).toHaveLength(4);
+    made.wrapper.unmount();
+  });
+
+  it.each([
+    ['the draft was discarded', (wrapper: Wrapper): Promise<void> => wrapper.get('[data-part="discard"]').trigger('click')],
+    ['the editor is gone', (wrapper: Wrapper): Promise<void> => Promise.resolve(wrapper.unmount())],
+  ])('publishes nothing when %s before the check answers', async (_label, leave) => {
+    const made = await changed();
+    let answer: (value: unknown) => void = () => undefined;
+    made.behavior.checking = () => new Promise((resolve) => (answer = resolve));
+    await press(made.wrapper);
+    await leave(made.wrapper);
+    answer({ items: [] });
+    await flushPromises();
+    expect(published(made)).toEqual([]);
+  });
+
+  it('says it too after reviewing from the canvas, which never publishes', async () => {
+    const made = await changed();
+    made.behavior.checking = () => ({ items: [RULE] });
+    await made.wrapper.get('[data-part="open-canvas"]').trigger('click');
+    await flushPromises();
+    await made.wrapper.get('[data-part="review"]').trigger('click');
+    await flushPromises();
+    expect(checks(made)).toEqual([]);
+    await press(made.wrapper);
+    expect(warning(made.wrapper).open).toBe(true);
+    expect(published(made)).toEqual([]);
+    made.wrapper.unmount();
   });
 });

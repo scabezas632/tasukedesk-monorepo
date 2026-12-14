@@ -2504,6 +2504,16 @@
         "rebase": "Aplicar mis cambios sobre la versión {theirs}",
         "startOver": "Descartar mi borrador y editar la versión {theirs}"
       },
+      "automationWarning": {
+        "title": "Hay automatizaciones que dejarían de funcionar",
+        "text": "Con esta versión del flujo, estas reglas encendidas ya no podrían cambiar el estado de los tickets desde los estados indicados.",
+        "from": "Deja de funcionar desde: {statuses}",
+        "openRule": "{name}: ver las automatizaciones en una pestaña nueva",
+        "suggestion": "Puedes publicar de todos modos y corregir las reglas después, o volver y ajustar el flujo.",
+        "failedTitle": "No pudimos comprobar las automatizaciones",
+        "failedText": "No sabemos si alguna regla dejaría de cambiar el estado de los tickets con esta versión del flujo. Puedes publicar de todos modos.",
+        "publishAnyway": "Publicar de todos modos"
+      },
       "migration": {
         "title": "Pasar los tickets a la versión {version}",
         "pending": "{count} ticket sigue en una versión anterior del flujo. | {count} tickets siguen en versiones anteriores del flujo.",
