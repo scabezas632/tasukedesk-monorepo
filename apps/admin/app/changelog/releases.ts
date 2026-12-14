@@ -8,6 +8,54 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.26.0',
+    date: '2026-12-14',
+    changes: [
+      {
+        title: { es: 'Pedir los campos que faltan por correo', en: 'Ask for missing fields by e-mail' },
+        text: {
+          es: 'Cuando a un ticket de correo le faltan campos obligatorios, «Pedir al cliente» prepara una respuesta con un enlace a una página donde el cliente los completa y sube sus archivos. Una automatización también puede pedirlos sola: «Formulario» te sugiere cuál crear.',
+          en: 'When an e-mail ticket is missing required fields, “Ask the customer” prepares a reply with a link to a page where the customer completes them and uploads their files. An automation can also ask for them on its own: “Form” suggests which one to create.',
+        },
+      },
+      {
+        title: { es: 'Automatizaciones más claras', en: 'Clearer automations' },
+        text: {
+          es: 'La lista explica cada regla en una frase y dice cuándo se aplicó por última vez. El editor va por pasos, ofrece plantillas y te avisa antes de perder cambios sin guardar.',
+          en: 'The list explains each rule in one sentence and says when it last applied. The editor goes step by step, offers templates and warns you before you lose unsaved changes.',
+        },
+      },
+      {
+        title: { es: 'Probar una regla con un ticket', en: 'Try a rule on a ticket' },
+        text: {
+          es: 'Antes de encender una regla, «Probar con un ticket» te dice si se aplicaría, qué condición falla y qué haría, sin cambiar el ticket. El historial de cada regla muestra en qué ticket se aplicó y qué cambió.',
+          en: 'Before turning a rule on, “Try it on a ticket” tells you whether it would apply, which condition fails and what it would do, without changing the ticket. Each rule’s history shows which ticket it applied to and what it changed.',
+        },
+      },
+      {
+        title: { es: 'Reglas que cambian a un estado específico', en: 'Rules that set a specific status' },
+        text: {
+          es: 'Una automatización puede llevar el ticket al estado que elijas, y no solo a una categoría. El panel te avisa si el flujo no permite ese cambio.',
+          en: 'An automation can take the ticket to the status you choose, not only to a category. The panel warns you when the workflow does not allow that change.',
+        },
+      },
+      {
+        title: { es: 'El cliente original en las solicitudes internas', en: 'The original customer in internal requests' },
+        text: {
+          es: 'Una solicitud interna muestra el nombre y la empresa del cliente del ticket original, en la cabecera y en la bandeja. Quien la abrió aparece en «Solicitada por».',
+          en: 'An internal request shows the name and company of the original ticket’s customer, in the header and in the inbox. Whoever opened it appears under “Requested by”.',
+        },
+      },
+      {
+        title: { es: 'Paneles laterales a tu medida', en: 'Side panels at your size' },
+        text: {
+          es: 'Arrastra el borde del ticket abierto junto a la lista para darle más o menos espacio. También funciona en la columna del ticket ampliado y en la pizarra del flujo, y tu navegador recuerda el ancho.',
+          en: 'Drag the edge of the ticket open beside the list to give it more or less room. It also works in the expanded ticket’s column and on the workflow board, and your browser remembers the width.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.25.0',
     date: '2026-12-12',
     changes: [

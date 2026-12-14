@@ -12,6 +12,117 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.26.0 — 2026-12-14
+
+Publicada desde la etiqueta `v0.26.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
+esta sección.
+
+Un ticket que llega por correo puede pedirle al cliente los campos obligatorios que le faltan, archivos incluidos, con un
+enlace a una página donde los completa. Las automatizaciones se rediseñan: la lista dice en una frase qué hace cada regla,
+el editor va por pasos, una regla se prueba con un ticket antes de encenderla y puede llevarlo a un estado específico. Sin
+migraciones, variables nuevas ni cambios en el chart; la actualización progresiva (`rolling`) sirve si nadie usa lo nuevo
+de las reglas ni pide campos por correo antes de que termine. Las reglas de `/v1` suman una acción y una condición (ver
+«Cambios que rompen»).
+
+### Qué trae
+
+- **Pedir por correo los campos que faltan** ([ADR-0145](adr/0145-pedir-por-correo-los-campos-que-faltan.md)). Un ticket
+  de correo se abre sin los campos obligatorios de su tema. Ahora se le pueden pedir al cliente de dos formas:
+  - **Con una regla.** La condición nueva «Campos obligatorios del cliente» (faltan o están completos) y dos datos nuevos
+    para el aviso al cliente: `{{ticket.missingFields}}`, la lista de lo que falta, y `{{ticket.missingFieldsLink}}`, el
+    enlace para completarlo. Una sola regla sirve para todos los temas del producto. «Formulario» señala los temas que
+    ninguna regla pide por correo y ofrece crear la regla, o editar una que ya existe. Nada se enciende solo.
+  - **Con «Pedir al cliente»,** el botón junto a «Faltan campos obligatorios» en el detalle del ticket. Abre una respuesta
+    con un texto que nombra los campos y la marca «Incluye el enlace para completar los campos». Es una respuesta normal:
+    se puede deshacer, cambia el estado y cuenta para el SLA.
+  - **La página** usa el logotipo, los colores y el tema del widget del producto. Muestra solo los campos vacíos, primero
+    los obligatorios, y nunca la conversación ni los valores que el ticket ya tiene. Guarda lo que llegó bien, y el cliente
+    puede completarla en varias veces. El enlace vence a los 14 días, o antes si el ticket se resuelve, se cierra, se
+    descarta, se mueve o cambia de contacto.
+  - Solo se piden los campos que el cliente puede contestar. Un campo sugerido, de contexto o con opciones que manda el
+    producto lo sigue completando el agente.
+- **Automatizaciones rediseñadas** ([guía](14-operacion/10-reglas-de-automatizacion.md)).
+  - **La lista** agrupa las reglas por lo que las pone en marcha y resume cada una en una frase, con un interruptor para
+    encenderla o apagarla, la última vez que se aplicó y el aviso de las reglas que quedan fuera cuando una no sigue con
+    las demás.
+  - **El editor** va por pasos («Cuando», «Si», las acciones y «Después») y también funciona en un teléfono. Se puede
+    empezar de una plantilla o de cero, insertar datos del ticket en los textos y ver el aviso como lo recibe el cliente.
+    Los errores aparecen en su campo.
+  - Cada regla abierta tiene su propia dirección, se puede duplicar, y el panel pregunta antes de descartar cambios sin
+    guardar.
+- **Probar una regla antes de encenderla** ([ADR-0148](adr/0148-prueba-e-historial-de-las-automatizaciones.md)). «Probar
+  con un ticket» dice si la regla se aplicaría, qué condición falla y qué haría cada acción, sin cambiar el ticket ni
+  avisar a nadie. El historial de cada regla suma el número y el asunto del ticket y qué cambió («Prioridad: Normal →
+  Alta»).
+- **Cambiar a un estado específico** ([ADR-0144](adr/0144-estado-especifico-en-las-automatizaciones.md)). La acción nueva
+  «Cambiar estado» lleva el ticket al estado que se elige, y no solo a una categoría. Sirve donde la categoría no alcanza:
+  por ejemplo, para pasar un ticket de «En revisión interna» a «En progreso» cuando el cliente responde. El panel avisa al
+  guardar una regla que no podría cambiar el estado, y al publicar un flujo que dejaría alguna sin efecto.
+- **El cliente original en las solicitudes internas** ([ADR-0147](adr/0147-cliente-original-en-las-solicitudes-internas.md)).
+  Una solicitud interna muestra, en la cabecera y en la bandeja, el nombre y la empresa del cliente del ticket original.
+  Quien la abrió pasa a «Solicitada por». Vale también para las solicitudes que ya existen, y nunca muestra el correo ni el
+  teléfono.
+- **Ancho de los paneles laterales** ([ADR-0146](adr/0146-ancho-de-los-paneles-laterales.md)). El ticket abierto junto a la
+  lista, la columna lateral del ticket ampliado y el panel de la pizarra del flujo se agrandan o se achican arrastrando su
+  borde, o con el teclado. Cada navegador recuerda el ancho elegido.
+
+### Cambios que rompen
+
+- **Reglas de automatización:** una regla puede traer la acción nueva `SET_STATUS` (con `statusId`) y la condición nueva
+  `CUSTOMER_REQUIRED_FIELDS` (`MISSING` o `COMPLETE`). Las pueden devolver `GET /v1/products/:productId/automation-rules` y
+  `GET /v1/products/:productId/automation-rules/:ruleId`, y `SET_STATUS` también
+  `GET /v1/products/:productId/automation-rules/:ruleId/runs`. Una integración que valide las reglas contra las de 0.25.0
+  tiene que aceptarlas.
+
+Lo nuevo es aditivo:
+
+- `GET` y `POST /v1/public/field-requests/:token`, la página del cliente (HTML, sin sesión), y `requestMissingFields`,
+  opcional, en `POST /v1/tickets/:id/replies`. Sin una clave de sellado, esa respuesta se rechaza con 409
+  `FIELD_REQUEST_LINK_UNAVAILABLE`.
+- `POST /v1/products/:productId/automation-rules/trial` (la prueba), `POST …/automation-rules/status-check` y
+  `POST /v1/products/:productId/workflow-versions/automation-check` (los dos avisos del estado). Solo leen.
+- `lastRanAt` en la lista de reglas; `ticket` y `change` en el historial de una regla; `originCustomer` en los tickets que
+  son solicitudes internas, y `origin: FIELD_REQUEST` en la entrada `CUSTOM_FIELDS_CHANGED` de la historia del ticket y en
+  su evento.
+
+### Actualizar desde 0.25.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin migraciones, variables nuevas ni cambios en
+el chart: las colecciones `field_requests` y `field_request_links` se crean solas, con sus índices. Respaldar antes.
+
+- **Para usar el enlace de los campos** hacen falta tres cosas de la instalación: una clave de sellado
+  (`SECRET_SEALING_KEYS`), la dirección pública de la API (`API_PUBLIC_URL`) y un proxy que acepte en ella envíos de hasta
+  25 MB, por los archivos. Sin la clave, el aviso que lleva el enlace no sale. Todo lo demás funciona sin ellas.
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API). Una réplica de 0.25.0 no conoce la acción, la
+  condición ni los datos nuevos: crear reglas que los usen, y pedir campos por correo, recién cuando termine la
+  actualización.
+- **Las reglas guardadas no cambian** ni se enciende ninguna. Para pedir los campos, cada producto crea su regla desde
+  «Formulario» o «Automatizaciones».
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.26.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). El widget no cambia en esta versión.
+- **Desde 0.24.0 o antes:** vale además lo de [«Actualizar desde 0.24.0»](#actualizar-desde-0240).
+- **Volver a 0.25.0:** sin migraciones, 0.25.0 arranca. Antes de volver, cambiar o eliminar las reglas que usen «Cambiar
+  estado», «Campos obligatorios del cliente» o los datos de los campos que faltan, porque 0.25.0 no las sabe aplicar. Los
+  enlaces ya enviados dejan de abrir.
+
+### Limitaciones conocidas (0.26.0)
+
+- Los campos se piden solo en tickets de correo. Lo que el cliente conteste respondiendo el correo, en lugar de usar el
+  enlace, lo sigue copiando el agente.
+- La página de los campos no tiene una apariencia propia: usa la del widget del producto.
+- Si el tema lo pone otra regla, «Cuando cambia el tema» no se dispara. La regla que pide los campos tiene que usar el mismo
+  disparador que la que pone el tema, y quedar después en la lista.
+- La prueba evalúa una sola regla, con el ticket como está ahora, y no cuenta el límite de avisos por dirección de correo.
+- Las ejecuciones anteriores a esta versión no dicen qué cambió.
+- En una solicitud interna, los filtros por contacto y por empresa siguen usando a quien la abrió.
+- Siguen las [limitaciones de 0.25.0](#limitaciones-conocidas-0250), salvo la primera: el agente ya puede pedirle el archivo
+  al cliente en un ticket de correo.
+
+### Artefactos
+
+Se completan cuando el flujo `Release` de `v0.26.0` publique las imágenes y el chart.
+
 ## 0.25.0 — 2026-12-12
 
 Publicada desde la etiqueta `v0.25.0` (commit `4294b5dd`). Las referencias de las imágenes y del chart están en
