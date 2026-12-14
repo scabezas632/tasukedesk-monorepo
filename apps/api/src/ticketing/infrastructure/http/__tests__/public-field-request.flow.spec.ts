@@ -12,20 +12,22 @@ import { BudgetRateLimiter } from '../../../../../test/fakes/fake-rate-limiter.j
 import { aCustomField, FakeCustomFieldFormDirectory, FakeReplySettingsDirectory, FakeStatusDirectory } from '../../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryAttachmentRepository } from '../../../../../test/in-memory/in-memory-attachment.repository.js';
 import { InMemoryAttachmentStore } from '../../../../../test/in-memory/in-memory-attachment.store.js';
+import { InMemoryFieldRequestLinkStore } from '../../../../../test/in-memory/in-memory-field-request-link.store.js';
 import { InMemoryFieldRequestLog } from '../../../../../test/in-memory/in-memory-field-request.log.js';
 import { InMemoryScheduler } from '../../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryTicketRepository } from '../../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../../test/in-memory/in-memory-unit-of-work.js';
 import { FILES } from '../../../../../test/support/files.js';
 import { expectOk } from '../../../../../test/support/result.js';
-import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID, testTenants } from '../../../../../test/support/tenant.js';
 import { createSatisfactionSurveyTokenIssuer } from '../../../../satisfaction/infrastructure/crypto/jose-satisfaction-survey-token.js';
 import { FIELD_REQUEST_PATH } from '../../../../shared/kernel/field-request-link.js';
 import { ProblemDetailsFilter } from '../../../../shared/infrastructure/http/problem-details.filter.js';
 import { TENANT_CONTEXT } from '../../../../shared/infrastructure/tenancy/tenancy.tokens.js';
-import { TenantContext } from '../../../../shared/infrastructure/tenancy/tenant-context.js';
+import { createKeyedHasher } from '../../../../shared/infrastructure/secrets/keyed-hasher.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { StatusCategory } from '../../../../shared/kernel/status-category.js';
+import type { TenantId } from '../../../../shared/kernel/tenant-id.js';
 import { CompleteFieldRequest } from '../../../application/complete-field-request.js';
 import { GetFieldRequestPage } from '../../../application/get-field-request-page.js';
 import type { MalwareScanner } from '../../../application/ports/malware.scanner.js';
@@ -60,8 +62,10 @@ const HIDDEN = aCustomField({ id: f(7), key: 'hiddenOne', label: 'Oculto', defau
 /** ADR-0145 §6, §9: the page with its real tokens, guards and use cases, over HTTP: what each piece promises alone holds for a request that tries to get around it. */
 describe('the page of a field request, whole', () => {
   let app: INestApplication;
-  const tenants = new TenantContext();
-  const tokens = createFieldRequestTokens(config);
+  /** The one the in-memory stores read, so a link only finds what its organization has. */
+  const tenants = testTenants;
+  const links = new InMemoryFieldRequestLinkStore();
+  const tokens = createFieldRequestTokens(createKeyedHasher(config), links);
   const ids = new FakeIdGenerator();
   let counter = 0;
   let requestId: string;
@@ -71,7 +75,8 @@ describe('the page of a field request, whole', () => {
   let ticketId: string;
   let clock: FakeClock;
   const server = () => request(app.getHttpServer() as never);
-  const mint = (over: { requestId?: string; expiresAt?: Date } = {}) => tokens.issue({ requestId: over.requestId ?? requestId, tenantId: TEST_TENANT_ID, expiresAt: over.expiresAt ?? LINK_WORKS_UNTIL });
+  const mint = (over: { requestId?: string; tenantId?: TenantId } = {}) => tokens.issue({ requestId: over.requestId ?? requestId, tenantId: over.tenantId ?? TEST_TENANT_ID, expiresAt: LINK_WORKS_UNTIL });
+  const ask = (over: { id?: string; expiresAt?: Date | null } = {}) => requests.record({ id: requestId, ticketId, contactId: JANE, ruleId: null, fieldIds: [INVOICE.id], requestedAt: clock.now(), expiresAt: LINK_WORKS_UNTIL, ...over });
   const stored = async (): Promise<Ticket> => (await tickets.findById(ticketId)).unwrap();
   const change = async (override: Record<string, unknown>) => {
     expectOk(await tickets.save(Ticket.fromSnapshot({ ...(await stored()).toSnapshot(), ...override })));
@@ -130,17 +135,14 @@ describe('the page of a field request, whole', () => {
     ticketId = opened.id;
     expectOk(await tickets.save(Ticket.fromSnapshot({ ...opened.toSnapshot(), version: 0 })));
     tickets.outbox.length = 0;
-    await requests.record({ id: requestId, ticketId, contactId: JANE, ruleId: null, fieldIds: [INVOICE.id], requestedAt: clock.now(), expiresAt: LINK_WORKS_UNTIL });
+    await ask();
   });
 
-  const base64 = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString('base64url');
   const address = (token: string): string => `${FIELD_REQUEST_PATH}${encodeURIComponent(token)}`;
   const written = async (): Promise<Record<string, unknown>> => Object.fromEntries((await stored()).customFields.map((field) => [field.key, field.value]));
 
   it('answers one same page to every token that is not one and to every link that stopped working, and writes nothing', async () => {
     const good = await mint();
-    const [header, payload, signature] = good.split('.') as [string, string, string];
-    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString()) as object;
     const reference = (await server().get(address('garbage')).expect(200)).text;
     expect(reference).toContain('Este enlace ya no está disponible');
     const refuses = async (name: string, token: string): Promise<void> => {
@@ -149,12 +151,17 @@ describe('the page of a field request, whole', () => {
       expect([name, shown.status, shown.text === reference, sent.status, sent.text === reference]).toEqual([name, 200, true, 200, true]);
     };
     await refuses('a survey token of the same key', await createSatisfactionSurveyTokenIssuer(config).issue({ surveyId: requestId, tenantId: TEST_TENANT_ID, expiresAt: LINK_WORKS_UNTIL }));
-    await refuses('one of another key', await createFieldRequestTokens({ keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', key: randomBytes(32) }] } }).issue({ requestId, tenantId: TEST_TENANT_ID, expiresAt: LINK_WORKS_UNTIL }));
-    await refuses('an expired one', await mint({ expiresAt: new Date('2026-12-01T00:00:00.000Z') }));
+    await refuses('one of another installation', await createFieldRequestTokens(createKeyedHasher({ keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', key: randomBytes(32) }] } }), new InMemoryFieldRequestLinkStore()).issue({ requestId, tenantId: TEST_TENANT_ID, expiresAt: LINK_WORKS_UNTIL }));
+    const [expired, unlinked] = [ids.next(), ids.next()];
+    await ask({ id: expired, expiresAt: clock.now() });
+    await refuses('an expired one', await mint({ requestId: expired }));
+    await ask({ id: unlinked, expiresAt: null });
+    await refuses('one of a request whose e-mail had no link', await mint({ requestId: unlinked }));
     await refuses('one of a request nobody made', await mint({ requestId: ids.next() }));
-    await refuses('no algorithm', `${base64({ alg: 'none', kid: 'k1' })}.${payload}.`);
-    await refuses('another algorithm', `${base64({ alg: 'HS512', kid: 'k1' })}.${payload}.${signature}`);
-    await refuses('another organization', `${header}.${base64({ ...claims, tid: '00000000-0000-7000-8000-000000000999' })}.${signature}`);
+    await refuses('one of the same request in another organization', await mint({ tenantId: OTHER_TENANT_ID }));
+    await refuses('the id of the request', requestId);
+    await refuses('what the database keeps of it', [...links.entries.keys()][0] as string);
+    await refuses('one with another letter', `${good.slice(0, -1)}${good.endsWith('A') ? 'Q' : 'A'}`);
     await refuses('one cut short', good.slice(0, -1));
     await refuses('one with something after', `${good}.`);
 

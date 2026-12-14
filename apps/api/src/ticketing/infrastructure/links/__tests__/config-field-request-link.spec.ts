@@ -19,7 +19,7 @@ describe('ConfigFieldRequestLink (ADR-0145 §5)', () => {
   });
 
   it('makes a link that inbound mail is cleaned of', async () => {
-    const link = new ConfigFieldRequestLink('https://api.desk.example.com', { available: true, issue: () => Promise.resolve(`a.b.${'c'.repeat(43)}`) });
+    const link = new ConfigFieldRequestLink('https://api.desk.example.com', { available: true, issue: () => Promise.resolve('k7Qm2x-n9RtB4s_w8YpZcA') });
     expect(withoutFieldRequestLinks(`> ${await link.linkFor(input)}`, 'text')).toBe('> ');
   });
 });

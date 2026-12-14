@@ -2,11 +2,12 @@ import type { Provider } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import { apiPublicUrlConfig } from '../identity/infrastructure/config/api-public-url.config.js';
 import { TICKET_CUSTOM_FIELD_FORM_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_STATUS_DIRECTORY } from '../products/products.tokens.js';
+import type { KeyedHasher } from '../shared/application/keyed-hasher.js';
 import type { RateLimiter } from '../shared/application/rate-limiter.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { InMemoryRateLimiter } from '../shared/infrastructure/in-memory-rate-limiter.js';
 import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
-import { secretSealingConfig } from '../shared/infrastructure/secrets/secret-sealing.config.js';
+import { KEYED_HASHER } from '../shared/infrastructure/secrets/secrets.tokens.js';
 import type { Clock } from '../shared/kernel/clock.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
@@ -24,16 +25,19 @@ import type { TicketRepository } from './domain/ticket.repository.js';
 import { attachmentsConfig } from './infrastructure/attachments/attachments.config.js';
 import type { AttachmentsConfig } from './infrastructure/attachments/attachments.config.js';
 import { ConfigFieldRequestLink } from './infrastructure/links/config-field-request-link.js';
+import type { FieldRequestLinkStore } from './infrastructure/links/field-request-link.store.js';
 import { createFieldRequestTokens } from './infrastructure/links/field-request-tokens.js';
 import type { FieldRequestTokens } from './infrastructure/links/field-request-tokens.js';
-import { ATTACHMENT_REPOSITORY, FIELD_REQUEST_LINK, FIELD_REQUEST_LOG, FIELD_REQUEST_RATE_LIMITER, FIELD_REQUEST_TOKENS, TICKET_REPOSITORY } from './ticketing.tokens.js';
+import { fieldRequestLinkStoreProvider } from './infrastructure/persistence/field-request-link.store.provider.js';
+import { ATTACHMENT_REPOSITORY, FIELD_REQUEST_LINK, FIELD_REQUEST_LINK_STORE, FIELD_REQUEST_LOG, FIELD_REQUEST_RATE_LIMITER, FIELD_REQUEST_TOKENS, TICKET_REPOSITORY } from './ticketing.tokens.js';
 
 /** ADR-0145 §9: for one network address, as the survey's page (an office shares one address). The files have the customer's own limit besides. */
 const PAGE_RATE_LIMIT = { limit: 120, windowSeconds: 60, maxKeys: 10_000 };
 
 /** The page where a customer completes the fields their ticket misses (ADR-0145 §6-§9): its tokens, its limit and its two use cases. Spread into `TicketingModule`. */
 export const FIELD_REQUEST_PROVIDERS: Provider[] = [
-  { provide: FIELD_REQUEST_TOKENS, useFactory: (config: ConfigType<typeof secretSealingConfig>) => createFieldRequestTokens(config), inject: [secretSealingConfig.KEY] },
+  fieldRequestLinkStoreProvider,
+  { provide: FIELD_REQUEST_TOKENS, useFactory: (hasher: KeyedHasher, links: FieldRequestLinkStore) => createFieldRequestTokens(hasher, links), inject: [KEYED_HASHER, FIELD_REQUEST_LINK_STORE] },
   {
     provide: FIELD_REQUEST_LINK,
     useFactory: (config: ConfigType<typeof apiPublicUrlConfig>, tokens: FieldRequestTokens): FieldRequestLink => new ConfigFieldRequestLink(config.publicUrl ?? 'http://localhost:3000', tokens),

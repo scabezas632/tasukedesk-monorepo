@@ -2,7 +2,7 @@ import { FIELD_REQUEST_PATH } from '../../../shared/kernel/field-request-link.js
 import type { FieldRequestLink } from '../../application/ports/field-request-link.js';
 import type { FieldRequestTokens } from './field-request-tokens.js';
 
-/** The link of a request: the public address of the API (ADR-0052 §2) and its signed token. */
+/** The link of a request: the public address of the API (ADR-0052 §2) and its short token. */
 export class ConfigFieldRequestLink implements FieldRequestLink {
   constructor(
     private readonly publicApiBaseUrl: string,

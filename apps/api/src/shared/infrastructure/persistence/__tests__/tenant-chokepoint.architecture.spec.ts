@@ -119,6 +119,16 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     reason: 'Wires the Linear workspace lookup over the directory connection, and nothing else (the rest of the Linear module stays under the chokepoint): reads and writes no document itself.',
   },
   {
+    file: 'ticketing/infrastructure/persistence/mongo-field-request-link.store.ts',
+    classes: ['MongoFieldRequestLinkStore'],
+    reason: 'Whose request the link of an e-mail is of, by the hash of its token, in the directory database (ADR-0145 §9): the page names no organization, its link does.',
+  },
+  {
+    file: 'ticketing/infrastructure/persistence/field-request-link.store.provider.ts',
+    classes: [],
+    reason: 'Wires the links of the field requests over the directory connection, and nothing else (the rest of the ticketing module stays under the chokepoint): reads and writes no document itself.',
+  },
+  {
     file: 'slack/infrastructure/persistence/installation-slack-app.store.ts',
     classes: ['MongoInstallationSlackAppStore'],
     reason: 'The Slack app a self-hosted installation saved from its panel (ADR-0054 §3), one document in the directory database: it serves the installation, no tenant.',

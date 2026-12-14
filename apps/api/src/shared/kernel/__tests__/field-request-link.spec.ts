@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FIELD_REQUEST_PATH, withoutFieldRequestLinks } from '../field-request-link.js';
 
-const TOKEN = `eyJhbGciOiJIUzI1NiIsImtpZCI6ImsxIn0.${'eyJ0aWQiOiIw'.repeat(12)}.${'Ab-_9'.repeat(8)}xyz`;
+const TOKEN = 'k7Qm2x-n9RtB4s_w8YpZcA';
 const URL = `https://api.desk.example.com${FIELD_REQUEST_PATH}${TOKEN}`;
 const text = (value: string): string => withoutFieldRequestLinks(value, 'text');
 const html = (value: string): string => withoutFieldRequestLinks(value, 'html');
@@ -34,10 +34,8 @@ describe('the links of field requests in an inbound e-mail', () => {
   });
 
   it('removes a token its mail program broke over several quoted lines, and nothing after it', () => {
-    const broken = `> ${URL.slice(0, 70)}\n> ${URL.slice(70, 146)}\n> ${URL.slice(146, 220)}\n> ${URL.slice(220)}\n> Gracias`;
-    const left = text(broken);
-    expect(left).not.toContain('eyJ');
-    expect(left).toContain('> Gracias');
+    const broken = `> ${URL.slice(0, 30)}\n> ${URL.slice(30, 60)}\n> ${URL.slice(60, 66)}\n> ${URL.slice(66)}\n> Gracias`;
+    expect(text(broken).replace(/[>\s]/g, '')).toBe('Gracias');
     expect(text(`${URL}\nGracias`)).toBe('\nGracias'); // a whole token takes nothing of the next line
   });
 
@@ -45,7 +43,7 @@ describe('the links of field requests in an inbound e-mail', () => {
   it.each(['desk.example.com', 'desk-api.example.com', 'tasuke-api.production.desk.example.com'])('removes one of %s wherever a program broke it, at any width, and nothing around it', (host) => {
     const written = `Complétalos aquí: https://${host}${FIELD_REQUEST_PATH}${TOKEN} gracias`;
     for (const prefix of ['', '> ', '>> ']) {
-      for (let width = 30; width <= 100; width += 1) {
+      for (let width = 20; width <= 100; width += 1) {
         const lines = written.match(new RegExp(`.{1,${String(width)}}`, 'g')) ?? [];
         const left = text(['Hola,', ...lines, 'Adiós'].map((line) => `${prefix}${line}`).join(width % 2 === 0 ? '\n' : '\r\n'));
         const words = left.replace(/[>\r\n]/g, '').replace(/ /g, '');
@@ -56,15 +54,15 @@ describe('the links of field requests in an inbound e-mail', () => {
 
   it('keeps the address of the customer in the line before, and the line after', () => {
     expect(text(`Mira https://a.example.org/x\n${URL}\nhttps://b.example.org/y`)).toBe('Mira https://a.example.org/x\n\nhttps://b.example.org/y');
-    expect(text(`<${URL.slice(0, 75)}\r\n${URL.slice(75, 150)}\r\n${URL.slice(150)}>\r\nGracias`)).toBe('\r\nGracias');
+    expect(text(`<${URL.slice(0, 40)}\r\n${URL.slice(40, 62)}\r\n${URL.slice(62)}>\r\nGracias`)).toBe('\r\nGracias');
   });
 
   it('removes the rest of the line of one that was cut short, which opens nothing', () => {
-    expect(text(`Ver https://api.desk.example.com${FIELD_REQUEST_PATH}eyJhbGci…\nGracias`)).toBe('Ver \nGracias');
+    expect(text(`Ver https://api.desk.example.com${FIELD_REQUEST_PATH}k7Qm2x…\nGracias`)).toBe('Ver \nGracias');
   });
 
   it('removes it from the HTML, in its attributes and in the text Gmail breaks with <wbr>', () => {
-    const shown = URL.replace('desk.', 'desk.<wbr>').replace('field-requests/', 'field-<wbr/>requests/').replace(TOKEN.slice(0, 20), `${TOKEN.slice(0, 20)}<wbr>`);
+    const shown = URL.replace('desk.', 'desk.<wbr>').replace('field-requests/', 'field-<wbr/>requests/').replace(TOKEN.slice(0, 10), `${TOKEN.slice(0, 10)}<wbr>`);
     const given = `<p>Complétalos <a href="${URL}" data-saferedirecturl='https://www.google.com/url?q=${URL}&amp;source=gmail'>${shown}</a>.</p><p>Gracias</p>`;
     expect(html(given)).toBe(`<p>Complétalos <a href="" data-saferedirecturl=''></a>.</p><p>Gracias</p>`);
     expect(html(`<a href="${URL.replaceAll('/', '&#x2F;')}">x</a>`)).toBe('<a href="">x</a>');
@@ -83,7 +81,7 @@ describe('the links of field requests in an inbound e-mail', () => {
   });
 
   it('removes a link that works after others cut short, written with nothing but the characters of a token', () => {
-    expect(text(`Ver\n_v1_public_field-requests_abc\n_v1_public_field-requests_abc\n${URL} Gracias`)).not.toContain(TOKEN.slice(0, 20));
+    expect(text(`Ver\n_v1_public_field-requests_abc\n_v1_public_field-requests_abc\n${URL} Gracias`)).not.toContain(TOKEN.slice(0, 6));
     expect(text(`_v1_public_field-requests_abc_v1_public_field-requests_${TOKEN} Gracias`)).toBe(' Gracias');
   });
 

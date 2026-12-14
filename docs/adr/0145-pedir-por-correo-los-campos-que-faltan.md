@@ -169,8 +169,10 @@ puede sumar «Cambiar estado» a una categoría de espera. El aviso solo no camb
 - El texto sugerido pasa a ofrecer los dos caminos: «Complétalos aquí: {{ticket.missingFieldsLink}}» y, en otro párrafo,
   «También puedes responder a este correo.» El enlace cierra su línea para que ningún programa de correo le sume un punto.
   Las reglas ya guardadas no cambian; «Formulario» sugiere agregarles el enlace.
+- El enlace es corto, porque el aviso de una regla sale en texto plano y el cliente lo ve entero:
+  `https://desk.example.com/v1/public/field-requests/k7Qm2xVn9RtB4sLw8YpZcA`.
 - El enlace existe **solo en el correo que sale**. Se arma al enviar y no se guarda en el ticket, así que no aparece en el
-  panel ni llega a Slack, Linear o los clientes MCP.
+  panel ni llega a Slack, Linear o los clientes MCP. La API guarda solo un hash de su código (§9).
 - Si el cliente responde citando ese correo, la API quita el enlace del texto que guarda y de la copia del correo
   original. Un correo que el cliente adjunta como archivo se guarda como llegó: es un archivo suyo y no se modifica.
 
@@ -229,7 +231,7 @@ obligatorios», en el detalle del ticket.
 - La solicitud nace al enviarse el correo, no antes: deshacer la respuesta no deja ningún enlace. Reenviarla (ADR-0061)
   crea uno nuevo, con sus 14 días.
 - Si al enviar ya no falta ningún campo obligatorio, la respuesta sale igual, sin el bloque. Sin una clave de sellado el
-  enlace no se puede firmar: la API rechaza la respuesta con la marca (409 `FIELD_REQUEST_LINK_UNAVAILABLE`), y el agente
+  enlace no se puede armar: la API rechaza la respuesta con la marca (409 `FIELD_REQUEST_LINK_UNAVAILABLE`), y el agente
   la envía sin ella.
 - Una solicitud del agente cuenta para §3: una regla por evento no vuelve a pedir esos campos. El agente, en cambio,
   puede pedirlos las veces que quiera.
@@ -247,15 +249,25 @@ Quien tenga el correo puede usar el enlace, igual que podría responderlo. Estas
 |---|---|
 | Alguien en copia, o a quien le reenvían el correo, abre el enlace | La página no muestra datos del ticket, y solo se pueden llenar campos vacíos |
 | El enlace queda en un correo viejo | Vence a los 14 días, como la encuesta, o antes si el ticket se resuelve |
-| Se usa el token para otra cosa | Audiencia propia, atado a una sola solicitud; no es un token de cliente ni de agente (regla de oro 10) |
-| Se adivina o se falsifica | Firmado con una clave derivada de la clave de sellado (ADR-0052) |
+| Se usa el código para otra cosa | Vale para una sola solicitud y solo en esta página; no es un token de cliente ni de agente (regla de oro 10) |
+| Se adivina o se falsifica | 22 caracteres con 128 bits, derivados de la solicitud con una clave propia que sale de la clave de sellado (ADR-0052) |
+| Alguien lee la base de datos | Solo está el hash SHA-256 del código: con él no se puede abrir la página |
 | Abuso de la página o de las subidas | Límite de solicitudes por dirección de red, y el de subidas por contacto de ADR-0111 §3 |
-| El token se filtra | No se guarda en caché, no viaja en el `Referer` y no se escribe en logs, trazas ni métricas |
+| El código se filtra | No se guarda en caché, no viaja en el `Referer` y no se escribe en logs, trazas ni métricas |
 
-El guard de la ruta solo verifica el token y fija la organización. El caso de uso lee la solicitud, decide si ese ticket
-todavía admite el cambio y arma el actor, que es el contacto del ticket (regla de oro 9).
+El código no dice nada por sí mismo. De qué solicitud y de qué organización es lo responde `field_request_links`, en la base
+del directorio global (ADR-0030 §3), porque la página no nombra ninguna organización. Cada entrada tiene el hash del código,
+los dos ids y el vencimiento, y MongoDB la borra cuando vence. Una entrada sola no abre nada: la solicitud tiene que
+existir, y nace cuando el correo sale.
 
-Sin clave de sellado no se puede firmar un enlace: un aviso que lo lleva no sale (omitido, `LINK_UNAVAILABLE`), para no
+El código se deriva de la solicitud, en lugar de sortearse, para que todos los intentos de enviar un mismo correo lleven el
+mismo enlace. Si el primero salió y no se supo, el enlace que ya tiene el cliente funciona igual. Cambiar la clave de
+sellado no rompe los enlaces enviados.
+
+El guard de la ruta solo busca de qué solicitud es el código y fija la organización. El caso de uso lee la solicitud, decide
+si ese ticket todavía admite el cambio y arma el actor, que es el contacto del ticket (regla de oro 9).
+
+Sin clave de sellado no se puede armar un enlace: un aviso que lo lleva no sale (omitido, `LINK_UNAVAILABLE`), para no
 enviar un correo con un hueco en su lugar.
 
 ### 10. La regla de oro 1
@@ -279,7 +291,7 @@ internos. El enlace del botón sale en una respuesta, por `ReplyToCustomer`, com
 | Reglas | Condición `CUSTOMER_REQUIRED_FIELDS`; variable `ticket.missingFields` | Variable `ticket.missingFieldsLink` |
 | Respuestas | Sin cambios | `POST /v1/tickets/:id/replies` suma `requestMissingFields`, opcional |
 | API | Sin rutas nuevas | `GET` y `POST /v1/public/field-requests/:token` (HTML) |
-| Datos | Colección nueva para las solicitudes | Las solicitudes suman el vencimiento y la respuesta que las originó; el mensaje, si pidió el enlace |
+| Datos | Colección nueva para las solicitudes | Las solicitudes suman el vencimiento y la respuesta que las originó; el mensaje, si pidió el enlace. Colección nueva `field_request_links`, en el directorio global |
 | Migración | Ninguna: las reglas y los tickets guardados no cambian | Ninguna |
 
 `openapi.json` y el SDK se regeneran. Un consumidor generado antes no conoce la condición nueva. El proxy de cada
@@ -324,6 +336,9 @@ instalación lo dirá.
   responde. Se puede sumar si aparece un campo manual que el widget deba pedir y el correo no.
 - **Poner el enlace en el texto de la respuesta:** quedaría guardado en el mensaje, a la vista de los agentes, y llegaría
   a Slack, Linear y los clientes MCP cuando reciben los mensajes. Habría que ocultarlo en cada lugar.
+- **Un enlace firmado que lleva sus datos adentro, como el de la encuesta:** no necesita guardar nada, pero suma unos 260
+  caracteres. En un aviso de texto plano el cliente ve toda esa dirección, y puede parecerle sospechosa. La encuesta no
+  cambia con este ADR.
 - **Que el botón mande un aviso del sistema, sin pasar por el compositor:** el agente no podría ajustar el texto ni
   deshacerlo.
 - **Que el cliente entre al widget para completarlos:** quien escribe por correo puede no tener cuenta en el producto.
@@ -335,7 +350,7 @@ instalación lo dirá.
 
 1. **Etapa 1, API:** el cálculo de los campos que faltan, la condición, la variable y las solicitudes.
 2. **Etapa 1, panel:** la condición y la variable en el editor de reglas, y la sugerencia en «Formulario».
-3. **Etapa 2, API:** el token, la página, el guardado parcial y los archivos.
+3. **Etapa 2, API:** el enlace, la página, el guardado parcial y los archivos.
 4. **Etapa 2, panel:** el enlace en el editor, la sugerencia de agregarlo y el origen del cambio en el historial.
 5. **Etapa 2, botón:** la opción en la respuesta, el bloque en el correo y «Pedir al cliente» en el detalle del ticket.
 
@@ -350,6 +365,8 @@ Cada etapa actualiza [03](../03-modelo-de-dominio.md), [04](../04-casos-de-uso.m
    producto: sí (§8).**
 3. ~~¿La página ofrece también los campos opcionales vacíos?~~ **Resuelta el 2026-12-14 por el dueño del producto: sí, al
    final y con los obligatorios señalados (§6), sin pedir datos como `projectId` o `companyId`.**
+4. ~~¿El enlace puede ser más corto que uno firmado, a cambio de guardar un hash de su código?~~ **Resuelta el 2026-12-14
+   por el dueño del producto: sí (§9).**
 
 ## Fuera de alcance
 

@@ -5,9 +5,8 @@ export const FIELD_REQUEST_PATH = '/v1/public/field-requests/';
 const SLASH = String.raw`(?:[/_]|%(?:25)*2f|&#(?:x2f|47);|&sol;)`;
 const MARKER = new RegExp(`${SLASH}v1${SLASH}public${SLASH}field-(?:2d)?requests${SLASH}`, 'gi');
 const SCHEME = /https?(?=:|%|-3a|&)/gi;
-/** A token that works: two parts and a signature of 43 characters. */
-const WHOLE_TOKEN = /[\w-]+\.[\w-]+\.[\w-]{43}/y;
-const TOKEN_CHARACTERS = /[\w-]*/y;
+/** A whole token. Of a fixed length, so it tells where a link broken over several lines ends, and looking for one reads no more than that. */
+const WHOLE_TOKEN = /[\w-]{22}/y;
 /** What an address is made of in a text: anything but spaces, quotes and angle brackets. In HTML, `<wbr>` too: Gmail breaks long addresses with it. */
 const ADDRESS = /[^\s<>"']*/y;
 const HTML_RUN = /[^\s<>"']+(?:<wbr\s*\/?>[^\s<>"']*)*/gi;
@@ -55,8 +54,6 @@ function linksInText(body: string): Range[] {
   const links: Range[] = [];
   /** Where what was not looked at yet starts: every link is looked for after the last one, so nothing is read twice. */
   let seen = 0;
-  /** How far a run with no whole token in it goes: a marker written with nothing but token characters (`_v1_public_…`) can be inside one, and would read it all again. */
-  let cut = 0;
   for (const marker of lines.text.matchAll(MARKER)) {
     if (marker.index < seen) continue;
     const runStart = lastGap(lines.text, seen, marker.index) + 1;
@@ -67,12 +64,7 @@ function linksInText(body: string): Range[] {
       if (first === undefined || lines.startsLine(at)) first = at;
     }
     const path = marker.index + marker[0].length;
-    let last = path;
-    if (path >= cut) {
-      const token = endOf(WHOLE_TOKEN, lines.text, path);
-      if (token === undefined) cut = endOf(TOKEN_CHARACTERS, lines.text, path) ?? path;
-      last = token ?? path;
-    }
+    const last = endOf(WHOLE_TOKEN, lines.text, path) ?? path;
     const tail = lines.placeOf(last - 1) + 1;
     const end = endOf(ADDRESS, body, tail) ?? tail;
     seen = last + (end - tail);

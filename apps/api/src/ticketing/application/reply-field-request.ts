@@ -13,7 +13,7 @@ export interface ReplyFieldRequestDeps {
   readonly link: FieldRequestLink;
 }
 
-/** The request a reply makes of the customer, and the link its e-mail carries. The link is never stored nor logged. */
+/** The request a reply makes of the customer, and the link its e-mail carries. The link is never logged, and only a hash of its token is stored. */
 export interface ReplyFieldRequest {
   readonly request: FieldRequest;
   readonly link: string;

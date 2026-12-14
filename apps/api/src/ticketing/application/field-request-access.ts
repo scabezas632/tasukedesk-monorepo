@@ -9,7 +9,7 @@ import { categoryOfTicket } from './load-ticket.js';
 import type { FieldRequestLog } from './ports/field-request.log.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 
-/** What the token of a link says once verified (ADR-0145 §9): one request of one organization. It names no customer and gives no other access (golden rule 10). */
+/** Whose the token of a link is (ADR-0145 §9): one request of one organization. It names no customer and gives no other access (golden rule 10). */
 export interface FieldRequestClaims {
   readonly requestId: string;
   readonly tenantId: TenantId;
