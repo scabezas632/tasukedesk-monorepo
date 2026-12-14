@@ -485,16 +485,30 @@ puede añadir condiciones (por ejemplo, solo ciertos temas) sin código nuevo.
 - **Condiciones:** canal, tema, prioridad, asignado, equipo dueño, empresa, SLA y estado (categoría o id), con «todas» o
   «alguna». También si al ticket le faltan campos obligatorios que el cliente puede contestar
   ([ADR-0145](adr/0145-pedir-por-correo-los-campos-que-faltan.md) §1).
-- **Acciones:** asignado, prioridad, tema, estado por categoría, nota interna (texto o respuesta rápida del producto),
-  avisar agentes, aviso al cliente (plantilla acotada, puerto de avisos del sistema). Un aviso con
+- **Acciones:** asignado, prioridad, tema, estado (por categoría o uno específico), nota interna (texto o respuesta
+  rápida del producto), avisar agentes, aviso al cliente (plantilla acotada, puerto de avisos del sistema). Un aviso con
   `{{ticket.missingFields}}` nombra los campos que faltan al enviarse, y uno con `{{ticket.missingFieldsLink}}` lleva a una
   página donde el cliente los completa; no sale si no falta ninguno o si ya se pidieron todos en ese ticket, salvo en una
   regla por tiempo (ADR-0145 §3 y §5).
+- **Acción de estado** ([ADR-0144](adr/0144-estado-especifico-en-las-automatizaciones.md)): una sola por regla, y nunca se
+  salta el flujo del ticket. Al estado específico llega si hay un paso sin condiciones hasta él; por categoría, si hay un
+  solo paso a esa categoría y no tiene condiciones. Si no, el cambio se rechaza y queda en el historial de la regla.
 - **Orden y límites:** se aplican en el orden de la lista; «no seguir con las demás»; **sin encadenar** (un cambio de
   regla no dispara otras por evento); tope de **100 cambios automáticos** por ticket en campos y notas (los avisos al
   cliente no cuentan); el panel avisa cuando se alcanza el tope.
 
 Ejemplo precreado **apagado:** cerrar resueltos tras N días (sin aviso previo al cliente; ver conflicto C13 en
 [11](11-oportunidades-y-paridad.md)).
+
+### Avisos cuando una regla no puede cambiar el estado (ADR-0144)
+
+Ninguno bloquea. Si la comprobación falla, el panel lo dice y se puede seguir igual.
+
+| Cuándo | Qué avisa |
+|---|---|
+| Al guardar o encender una regla | Su acción de estado no funciona desde ningún estado de partida en la versión vigente del flujo, con el motivo y qué hacer |
+| Al publicar una versión del flujo | Las reglas encendidas que dejarían de cambiar el estado, por su nombre, y desde qué estados |
+
+El segundo aviso sale de «Publicar versión», así que cubre también los cambios hechos en la pizarra, que no publica.
 
 Guía de operación: [Reglas de automatización de tickets](14-operacion/10-reglas-de-automatizacion.md).

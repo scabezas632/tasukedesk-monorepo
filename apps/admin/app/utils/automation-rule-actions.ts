@@ -6,6 +6,8 @@ export function defaultAutomationAction(type: string): AutomationAction {
       return { type: 'SET_ASSIGNEE', agentId: null };
     case 'SET_STATUS_CATEGORY':
       return { type: 'SET_STATUS_CATEGORY', category: 'OPEN' };
+    case 'SET_STATUS':
+      return { type: 'SET_STATUS', statusId: '' };
     case 'ADD_INTERNAL_NOTE':
       return { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: '' } };
     case 'SEND_CUSTOMER_NOTICE':
@@ -29,6 +31,7 @@ export const ACTION_TYPES = [
   'SET_TOPIC',
   'ADD_TICKET_TAG',
   'REMOVE_TICKET_TAG',
+  'SET_STATUS',
   'SET_STATUS_CATEGORY',
   'ADD_INTERNAL_NOTE',
   'NOTIFY_AGENTS',

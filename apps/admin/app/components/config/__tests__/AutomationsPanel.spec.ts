@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { flushPromises, mount } from '@vue/test-utils';
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 import type { AutomationRule } from '@tasuke/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
@@ -7,7 +7,10 @@ import type { AutomationRuleActions } from '../../../composables/useAutomationRu
 import { createLookup, EMPTY_DIRECTORY } from '../../../utils/directory';
 import AutomationRuleEditor from '../AutomationRuleEditor.vue';
 import AutomationsPanel from '../AutomationsPanel.vue';
+import { NEW_RULE } from '../../../utils/automation-address';
 import { emptyRuleDraft } from '../../../utils/automation-rule-draft';
+import type { SuggestedRule } from '../../../utils/missing-fields-suggestion';
+import { toasts } from '../../../utils/toasts';
 
 const lookup = createLookup(EMPTY_DIRECTORY);
 
@@ -35,18 +38,19 @@ afterEach(() => {
 
 function make(
   remove: AutomationRuleActions['remove'] = vi.fn(() => Promise.resolve({ ok: true })),
-  options: { rules?: AutomationRule[]; reorder?: AutomationRuleActions['reorder']; meId?: string } = {},
+  options: { rules?: AutomationRule[]; meId?: string } & Partial<Pick<AutomationRuleActions, 'reorder' | 'checkStatus' | 'enable' | 'disable' | 'create'>> = {},
 ) {
   const actions: AutomationRuleActions = {
-    enable: vi.fn(),
-    disable: vi.fn(),
-    create: vi.fn(),
+    enable: options.enable ?? vi.fn(),
+    disable: options.disable ?? vi.fn(),
+    create: options.create ?? vi.fn(),
     update: vi.fn(),
     remove,
     reorder: options.reorder ?? vi.fn(),
+    checkStatus: options.checkStatus ?? vi.fn(() => Promise.resolve(undefined)),
   };
   const rules = options.rules ?? [rule];
-  const wrapper = mount(AutomationsPanel, { props: { productId: rule.productId, lookup, rules, actions, meId: options.meId }, attachTo: document.body });
+  const wrapper = mount(AutomationsPanel, { props: { productId: rule.productId, lookup, rules, actions, meId: options.meId }, attachTo: document.body, global: { stubs: { NuxtLink: RouterLinkStub } } });
   return { wrapper, remove, actions };
 }
 
@@ -110,7 +114,7 @@ describe('a row of the list', () => {
     await trigger.trigger('click');
     await flushPromises();
     const items = wrapper.findAll('[role="menuitem"]');
-    expect(items.map((item) => item.text())).toEqual([es.config.automations.runs.open, es.config.automations.edit, es.config.automations.delete]);
+    expect(items.map((item) => item.text())).toEqual([es.config.automations.runs.open, es.config.automations.edit, es.config.automations.duplicate, es.config.automations.delete]);
     wrapper.unmount();
   });
 
@@ -243,13 +247,126 @@ describe('reordering automation rules', () => {
   });
 });
 
+describe('the name of a rule in the list', () => {
+  it('is a link to the rule, on the address that opens it', () => {
+    const { wrapper } = make(undefined, { rules: [rule, second] });
+    const links = wrapper.findAllComponents(RouterLinkStub);
+    expect(links.map((link) => link.text())).toEqual([rule.name, second.name]);
+    expect(links.map((link) => link.props('to') as unknown)).toEqual([{ query: { rule: rule.id } }, { query: { rule: second.id } }]);
+    wrapper.unmount();
+  });
+});
+
+describe('duplicating an automation rule', () => {
+  const COPY = '00000000-0000-7000-8000-0000000000ad';
+  const copyName = es.config.automations.copyName.replace('{name}', rule.name);
+  afterEach(() => {
+    toasts.value = [];
+  });
+
+  it('creates a copy with everything of the rule but turned off, and leaves the focus on it', async () => {
+    const full: AutomationRule = { ...rule, stopProcessing: true, conditions: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'HIGH' }], any: [] } };
+    const mounted: { wrapper?: Mounted } = {};
+    const create = vi.fn(async () => {
+      await mounted.wrapper?.setProps({ rules: [full, second, { ...full, id: COPY, name: copyName, enabled: false, position: 2 }] });
+      return { ok: true as const, id: COPY };
+    });
+    const { wrapper } = make(undefined, { rules: [full, second], create });
+    mounted.wrapper = wrapper;
+    await pressInMenu(wrapper, 'automation-duplicate');
+    expect(create).toHaveBeenCalledWith({
+      name: copyName,
+      enabled: false,
+      stopProcessing: true,
+      trigger: { kind: 'EVENT', event: 'TICKET_CREATED' },
+      conditions: full.conditions,
+      actions: full.actions,
+    });
+    const row = wrapper.findAll('[data-part="automation-rule"]')[2]!;
+    expect(row.get('[data-part="automation-state"]').text()).toBe(es.config.automations.disabled);
+    expect(document.activeElement).toBe(row.get('[data-part="automation-menu"]').element);
+    expect(toasts.value.map((toast) => toast.message)).toEqual([es.config.automations.duplicated.replace('{name}', copyName)]);
+    wrapper.unmount();
+  });
+
+  it('says the refusal of the API and adds nothing', async () => {
+    const { wrapper } = make(undefined, { create: vi.fn(() => Promise.resolve({ ok: false as const, code: 'CONCURRENT_MODIFICATION' })) });
+    await pressInMenu(wrapper, 'automation-duplicate');
+    expect(wrapper.get('[role="status"]').text()).toBe(es.errors.CONCURRENT_MODIFICATION);
+    expect(toasts.value).toEqual([]);
+    wrapper.unmount();
+  });
+
+  it('asks the API for nothing when the rule cannot be saved as it is, and says what it needs', async () => {
+    const create = vi.fn();
+    const { wrapper } = make(undefined, { rules: [{ ...rule, actions: [] }], create });
+    await pressInMenu(wrapper, 'automation-duplicate');
+    expect(create).not.toHaveBeenCalled();
+    expect(wrapper.get('.automations__notice').text()).toBe(es.config.automations.editor.validation.actions);
+  });
+});
+
+// ADR-0144 §4: turning a rule on warns as saving it does; turning it off asks nothing.
+describe('the warning about the status action when turning a rule on', () => {
+  const off: AutomationRule = { ...rule, enabled: false, actions: [{ type: 'SET_STATUS_CATEGORY', category: 'OPEN' }] };
+  type Doubt = Awaited<ReturnType<AutomationRuleActions['checkStatus']>>;
+  function makeWith(listed: AutomationRule, doubt?: Doubt) {
+    const enable = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const disable = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const checkStatus = vi.fn<AutomationRuleActions['checkStatus']>(() => Promise.resolve(doubt));
+    return { ...make(undefined, { rules: [listed], enable, disable, checkStatus }), enable, disable, checkStatus };
+  }
+  const warning = (wrapper: Mounted) => wrapper.get('[data-part="status-warning"]').element.closest('dialog') as HTMLDialogElement;
+  const turn = async (wrapper: Mounted, part: string) => {
+    await wrapper.get(`[data-part="${part}"]`).trigger('click');
+    await flushPromises();
+  };
+
+  it('turns it on at once when there is nothing to warn about', async () => {
+    const { wrapper, enable, checkStatus } = makeWith(off);
+    await turn(wrapper, 'automation-enable');
+    expect(checkStatus).toHaveBeenCalledWith(off);
+    expect(enable).toHaveBeenCalledWith(off.id);
+    wrapper.unmount();
+  });
+
+  it('says why and turns it on anyway when asked, or leaves it off', async () => {
+    const { wrapper, enable } = makeWith(off, 'SEVERAL_TRANSITIONS');
+    await turn(wrapper, 'automation-enable');
+    expect(warning(wrapper).open).toBe(true);
+    expect(warning(wrapper).textContent).toContain(es.config.automations.statusWarning.suggestion.SEVERAL_TRANSITIONS);
+    expect(warning(wrapper).textContent).toContain(es.config.automations.statusWarning.turnOnAnyway);
+    warning(wrapper).querySelector<HTMLElement>('[data-part="cancel"]')?.click();
+    await flushPromises();
+    expect(warning(wrapper).open).toBe(false);
+    expect(enable).not.toHaveBeenCalled();
+
+    await turn(wrapper, 'automation-enable');
+    warning(wrapper).querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flushPromises();
+    expect(warning(wrapper).open).toBe(false);
+    expect(enable).toHaveBeenCalledWith(off.id);
+    wrapper.unmount();
+  });
+
+  it('turns a rule off without asking', async () => {
+    const { wrapper, disable, checkStatus } = makeWith({ ...off, enabled: true });
+    await turn(wrapper, 'automation-disable');
+    expect(checkStatus).not.toHaveBeenCalled();
+    expect(disable).toHaveBeenCalledWith(off.id);
+    wrapper.unmount();
+  });
+});
+
 // ADR-0145 §4: «Formulario» opens the editor with the suggested rule ready and unsaved; nothing is written until the admin saves it.
 describe('a rule suggested by the form', () => {
-  const openWith = (opening: InstanceType<typeof AutomationsPanel>['$props']['opening']) => {
+  /** As the page mounts it: the address names the suggested rule, and the suggestion goes once that rule is closed. */
+  const openWith = (opening: SuggestedRule) => {
     const saved = () => Promise.resolve({ ok: true as const });
     const [create, update, enable] = [vi.fn(saved), vi.fn(saved), vi.fn(saved)];
-    const actions: AutomationRuleActions = { enable, disable: vi.fn(), create, update, remove: vi.fn(), reorder: vi.fn() };
-    const wrapper = mount(AutomationsPanel, { props: { productId: rule.productId, lookup, rules: [rule], actions, opening }, attachTo: document.body });
+    const actions: AutomationRuleActions = { enable, disable: vi.fn(), create, update, remove: vi.fn(), reorder: vi.fn(), checkStatus: vi.fn(() => Promise.resolve(undefined)) };
+    const props = { productId: rule.productId, lookup, rules: [rule], actions, opening, opened: opening.ruleId ?? NEW_RULE, 'onUpdate:opened': (opened?: string) => void wrapper.setProps({ opened, opening: undefined }) };
+    const wrapper: Mounted = mount(AutomationsPanel, { props, attachTo: document.body, global: { stubs: { NuxtLink: RouterLinkStub } } });
     return { wrapper, create, update, enable };
   };
   const suggested = { ...emptyRuleDraft(), name: 'Pedir los datos que faltan', actions: [{ type: 'SEND_CUSTOMER_NOTICE' as const, template: 'Hola {{ticket.missingFields}}' }] };
@@ -282,6 +399,14 @@ describe('a rule suggested by the form', () => {
     await wrapper.get('[data-part="automation-cancel"]').trigger('click');
     await flushPromises();
     await pressInMenu(wrapper, 'automation-edit');
+    expect((wrapper.get('[data-part="automation-rule-name"] input').element as HTMLInputElement).value).toBe(rule.name);
+    expect(wrapper.find('[data-part="automation-suggested"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('belongs to its own rule: another one open shows what is saved, and no suggestion', async () => {
+    const { wrapper } = openWith({ kind: 'CREATE', draft: suggested });
+    await wrapper.setProps({ opened: rule.id });
     expect((wrapper.get('[data-part="automation-rule-name"] input').element as HTMLInputElement).value).toBe(rule.name);
     expect(wrapper.find('[data-part="automation-suggested"]').exists()).toBe(false);
     wrapper.unmount();

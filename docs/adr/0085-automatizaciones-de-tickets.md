@@ -6,6 +6,8 @@
 - Modificada por: [ADR-0091](0091-etiquetas-de-tickets-y-empresas.md) (condiciones por etiqueta del ticket y de la
   empresa; agregar y quitar una etiqueta del ticket como acción),
   [ADR-0116](0116-grupos-de-productos-en-el-widget.md) (§2: el alias como condición de las reglas),
+  [ADR-0144](0144-estado-especifico-en-las-automatizaciones.md) (§3: cambiar a un estado específico como acción; avisos
+  cuando una acción de estado no funciona),
   [ADR-0145](0145-pedir-por-correo-los-campos-que-faltan.md) (§2: los campos obligatorios del cliente como condición; §3:
   la lista de los que faltan y el enlace para completarlos en un aviso al cliente)
 - Fecha: 2026-10-24
@@ -75,6 +77,8 @@ Las condiciones se combinan con «todas» y «alguna», como en Zendesk.
 ### 3. Acciones
 - Cambiar campos: asignado, prioridad, tema y estado por categoría, con las reglas de cada ticket de ADR-0084 §3
   (una sola arista de su versión del flujo; las condiciones y los validadores los evalúa el caso de uso, regla de oro 9).
+  Desde [ADR-0144](0144-estado-especifico-en-las-automatizaciones.md), también un **estado específico** del producto, por
+  su id; una regla lleva una sola acción de estado.
 - Agregar una nota interna, escrita en la regla o tomada de una **respuesta rápida** del producto (ADR-0080). Una
   respuesta rápida en una regla nunca llega al cliente.
 - Avisar a agentes (la campana y sus canales de notificación).

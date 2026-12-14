@@ -7,6 +7,7 @@ import type {
   UpdateAutomationRuleRequest,
 } from '@tasuke/sdk';
 import { customFieldConditionInvalid } from './automation-rule-custom-fields';
+import { isStatusAction } from './automation-status-check';
 
 export const AUTOMATION_EVENTS = [
   'TICKET_CREATED',
@@ -141,6 +142,8 @@ export type RuleDraftValidationIssue =
   | 'noticeText'
   | 'agentNoticeText'
   | 'topic'
+  | 'status'
+  | 'statusRepeated'
   | 'tag'
   | 'tagRepeated'
   | 'quickReply'
@@ -154,32 +157,62 @@ const conditionInvalid = (condition: AutomationCondition): boolean => {
   return false;
 };
 
-export function ruleDraftValidationIssue(draft: RuleDraft): RuleDraftValidationIssue | undefined {
-  if (draft.name.trim() === '') return 'name';
-  if (draft.actions.length === 0) return 'actions';
-  if (draft.trigger.kind === 'TIME' && draft.trigger.statusScope === 'CLOSED') return 'timeScopeClosed';
-  if (draft.trigger.kind === 'TIME' && (!Number.isInteger(draft.trigger.amount) || draft.trigger.amount < 1)) return 'timeAmount';
-  for (const condition of [...draft.conditions.all, ...draft.conditions.any]) {
-    if (conditionInvalid(condition)) return 'condition';
+/** The part of the form an issue is about, the one that has to change: the name, a field of the trigger, one condition, the list of actions or one action. */
+export type RuleDraftPlace = 'name' | 'timeScope' | 'timeAmount' | 'actions' | `condition-${'all' | 'any'}-${number}` | `action-${number}`;
+
+export interface RuleDraftIssue {
+  readonly issue: RuleDraftValidationIssue;
+  readonly place: RuleDraftPlace;
+}
+
+function actionIssues(action: AutomationAction): RuleDraftValidationIssue[] {
+  const issues: RuleDraftValidationIssue[] = [];
+  if (action.type === 'ADD_INTERNAL_NOTE') {
+    if (action.note.source === 'TEXT' && action.note.text.trim() === '') issues.push('noteText');
+    if (action.note.source === 'QUICK_REPLY' && action.note.quickReplyId === '') issues.push('quickReply');
   }
-  for (const action of draft.actions) {
-    if (action.type === 'ADD_INTERNAL_NOTE') {
-      if (action.note.source === 'TEXT' && action.note.text.trim() === '') return 'noteText';
-      if (action.note.source === 'QUICK_REPLY' && action.note.quickReplyId === '') return 'quickReply';
-    }
-    if (action.type === 'SEND_CUSTOMER_NOTICE' && action.template.trim() === '') return 'noticeText';
-    if (action.type === 'NOTIFY_AGENTS') {
-      if (action.text.trim() === '') return 'agentNoticeText';
-      if (action.recipients.kind === 'TEAM' && action.recipients.teamId === '') return 'notifyTeam';
-      if (action.recipients.kind === 'AGENTS' && action.recipients.agentIds.length === 0) return 'notifyAgents';
-    }
-    if (action.type === 'SET_TOPIC' && action.topicId === '') return 'topic';
-    if ((action.type === 'ADD_TICKET_TAG' || action.type === 'REMOVE_TICKET_TAG') && action.tagId === '') return 'tag';
+  if (action.type === 'SEND_CUSTOMER_NOTICE' && action.template.trim() === '') issues.push('noticeText');
+  if (action.type === 'NOTIFY_AGENTS') {
+    if (action.text.trim() === '') issues.push('agentNoticeText');
+    if (action.recipients.kind === 'TEAM' && action.recipients.teamId === '') issues.push('notifyTeam');
+    if (action.recipients.kind === 'AGENTS' && action.recipients.agentIds.length === 0) issues.push('notifyAgents');
+  }
+  if (action.type === 'SET_TOPIC' && action.topicId === '') issues.push('topic');
+  if (action.type === 'SET_STATUS' && action.statusId === '') issues.push('status');
+  if ((action.type === 'ADD_TICKET_TAG' || action.type === 'REMOVE_TICKET_TAG') && action.tagId === '') issues.push('tag');
+  return issues;
+}
+
+/** Everything the draft needs before it can be saved, each issue with its place in the form. */
+export function ruleDraftIssues(draft: RuleDraft): RuleDraftIssue[] {
+  const issues: RuleDraftIssue[] = [];
+  const { trigger } = draft;
+  if (draft.name.trim() === '') issues.push({ issue: 'name', place: 'name' });
+  if (draft.actions.length === 0) issues.push({ issue: 'actions', place: 'actions' });
+  if (trigger.kind === 'TIME' && trigger.statusScope === 'CLOSED') issues.push({ issue: 'timeScopeClosed', place: 'timeScope' });
+  if (trigger.kind === 'TIME' && (!Number.isInteger(trigger.amount) || trigger.amount < 1)) issues.push({ issue: 'timeAmount', place: 'timeAmount' });
+  for (const group of ['all', 'any'] as const) {
+    draft.conditions[group].forEach((condition, index) => {
+      if (conditionInvalid(condition)) issues.push({ issue: 'condition', place: `condition-${group}-${index}` });
+    });
   }
   // ADR-0091 §5 (L11): a rule names each tag once across its tag actions; the API refuses a repeat (DUPLICATE).
-  const tagIds = draft.actions.flatMap((action) => (action.type === 'ADD_TICKET_TAG' || action.type === 'REMOVE_TICKET_TAG' ? [action.tagId] : []));
-  if (new Set(tagIds).size !== tagIds.length) return 'tagRepeated';
-  return undefined;
+  const named = new Set<string>();
+  const firstOnStatus = draft.actions.findIndex(isStatusAction);
+  draft.actions.forEach((action, index) => {
+    for (const issue of actionIssues(action)) issues.push({ issue, place: `action-${index}` });
+    // ADR-0144 §1: one action on the status, of either kind; the API refuses a second one (DUPLICATE).
+    if (isStatusAction(action) && index !== firstOnStatus) issues.push({ issue: 'statusRepeated', place: `action-${index}` });
+    if ((action.type !== 'ADD_TICKET_TAG' && action.type !== 'REMOVE_TICKET_TAG') || action.tagId === '') return;
+    if (named.has(action.tagId)) issues.push({ issue: 'tagRepeated', place: `action-${index}` });
+    named.add(action.tagId);
+  });
+  return issues;
+}
+
+/** The first thing the draft needs before it can be saved, if any. */
+export function ruleDraftValidationIssue(draft: RuleDraft): RuleDraftValidationIssue | undefined {
+  return ruleDraftIssues(draft)[0]?.issue;
 }
 
 export function validateRuleDraft(draft: RuleDraft): boolean {

@@ -90,6 +90,20 @@ describe('the automation rules of a product (ADR-0085)', () => {
     expect(callTo('POST', `/v1/products/${PRODUCT}/automation-rules/${RULE}/enable`)).toBeDefined();
   });
 
+  it('asks whether a status action works, forwarding the parts of the rule and the answer (ADR-0144 §4)', async () => {
+    const answer = { works: false, reason: 'SEVERAL_TRANSITIONS' };
+    const body = { trigger: rule.trigger, conditions: rule.conditions, action: { type: 'SET_STATUS_CATEGORY', category: 'OPEN' } };
+    const check = `/products/${PRODUCT}/automation-rules/status-check`;
+    api.stub('POST', `/v1${check}`, { status: 200, body: answer });
+    const response = await mutate(jar, 'POST', `/api${check}`, body);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(answer);
+    expect(callTo('POST', `/v1${check}`)?.body).toEqual(body);
+    api.clearCalls();
+    expect((await mutate(jar, 'POST', `/api${check}`, { ...body, action: { type: 'SET_PRIORITY', priority: 'HIGH' } })).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
   it('reads one rule and a page of its runs', async () => {
     const runs = { items: [{ id: '00000000-0000-7000-8000-0000000000a1', ticketId: '00000000-0000-7000-8000-0000000000a2', event: 'TICKET_CREATED', ranAt: '2026-10-24T12:00:00.000Z', actions: [{ type: 'SET_PRIORITY', outcome: 'DONE' }] }], nextCursor: null };
     api.stub('GET', `/v1/products/${PRODUCT}/automation-rules/${RULE}`, { status: 200, body: rule });

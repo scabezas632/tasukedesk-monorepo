@@ -269,7 +269,10 @@ const workflowEdge = z
     validators: z.array(z.enum(['NO_OPEN_ESCALATIONS'])).max(10).optional(),
   })
   .strict();
-export const publishWorkflowBody = z.object({ basedOnVersion: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER), transitions: z.array(workflowEdge).min(1).max(1000) }).strict();
+const workflowGraph = z.array(workflowEdge).min(1).max(1000);
+export const publishWorkflowBody = z.object({ basedOnVersion: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER), transitions: workflowGraph }).strict();
+/** ADR-0144 §5: the draft whose effect on the automation rules is asked before publishing it. */
+export const checkWorkflowAutomationsBody = z.object({ transitions: workflowGraph }).strict();
 export const versionListQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() }).strict();
 
 /** The companies (docs/04, ADR-0032, ADR-0038): the registry is the platform admins', a contact is linked by the administrator of a product that knows it. */

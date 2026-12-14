@@ -2,6 +2,7 @@ import { hasAtLeast, isGroupContact, roleIn } from '../../shared/kernel/actor-re
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { None, Some } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
+import { asksNothingOfWhoMoves } from '../../shared/kernel/transition-conditions.js';
 import type { Ticket } from '../domain/ticket.js';
 import { TicketSource } from '../domain/ticket-vocabulary.js';
 import type { TicketVisibilityScope } from './ports/ticket-list.reader.js';
@@ -38,9 +39,6 @@ export type TicketReader = TicketViewer | 'SPECIALIST' | 'PRODUCT_AGENT';
  * - A ticket without a product or an owner team (triage, not built in this slice) is seen by nobody here: whoever may see it is
  *   the triage team's membership (ADR-0018), which is its own policy.
  */
-/** An edge any actor without a role, an assignment or a team may take (ADR-0084 §3): the only ones an AUTOMATION or an INTEGRATION moves through. */
-const asksNothingOfWhoMoves = (conditions: TransitionConditions): boolean => conditions.minimumRole === null && !conditions.assigneeOnly && conditions.teamIds.length === 0;
-
 /** A ticket of the triage queue, or one discarded from it: a ticket without a product (ADR-0018). Classifying gives it one for good. */
 export const isTriageTicket = (ticket: Ticket): boolean => ticket.productId === null;
 

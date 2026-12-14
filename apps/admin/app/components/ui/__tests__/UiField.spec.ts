@@ -149,3 +149,23 @@ describe('the checkbox', () => {
     expect(wrapper.emitted('update:modelValue')).toEqual([[true]]);
   });
 });
+
+describe('a select with an error', () => {
+  const options = [{ value: 'a', label: 'A' }];
+
+  it('says it under the control, marks the control and ties the two, next to what already explained it', () => {
+    const wrapper = mount(UiSelect, { props: { label: 'Etiqueta', modelValue: '', options, error: 'Elige una etiqueta.', describedBy: 'why' } });
+    const error = wrapper.get('[data-part="error"]');
+    const control = wrapper.get('select');
+    expect(error.text()).toBe('Elige una etiqueta.');
+    expect(control.attributes('aria-invalid')).toBe('true');
+    expect(control.attributes('aria-describedby')).toBe(`${error.attributes('id')} why`);
+  });
+
+  it('marks nothing without one', () => {
+    const wrapper = mount(UiSelect, { props: { label: 'Etiqueta', modelValue: 'a', options } });
+    expect(wrapper.find('[data-part="error"]').exists()).toBe(false);
+    expect(wrapper.get('select').attributes('aria-invalid')).toBeUndefined();
+    expect(wrapper.get('select').attributes('aria-describedby')).toBeUndefined();
+  });
+});

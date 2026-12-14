@@ -27,8 +27,17 @@ internas de una regla no llevan nombre de persona en integraciones externas.
 
 ## Pantalla de automatizaciones
 
-- **Lista ordenable:** botones para subir o bajar cada regla; interruptor para encender o apagar.
-- **Editor:** nombre, disparador, condiciones (todas / alguna), acciones y la opción de parar el resto de la lista.
+- **Lista ordenable:** botones para subir o bajar cada regla y un botón para encenderla o apagarla. El nombre de la
+  regla la abre. El menú «⋯» tiene el historial, «Editar», «Duplicar» y «Eliminar».
+- **Duplicar:** crea una copia **apagada** al final de la lista, con el nombre «{nombre} (copia)», para ajustarla antes
+  de encenderla.
+- **Editor:** nombre, disparador, condiciones (todas / alguna), acciones y la opción de parar el resto de la lista. Sin
+  condiciones, la regla alcanza a todos los tickets que cumplen el disparador, y el editor lo dice. Si falta un dato al
+  guardar, el error aparece en su campo.
+- **Dirección propia:** cada regla abierta tiene su dirección (`/product/automations?rule=<id>`), que se puede compartir
+  con otro administrador. El «Atrás» del navegador vuelve a la lista.
+- **Cambios sin guardar:** al salir del editor con cambios sin guardar, el panel pregunta antes de descartarlos. La
+  excepción es cambiar de producto en la barra lateral: descarta los cambios sin preguntar.
 - **Historial:** por regla, ejecuciones recientes (éxito, omitido o error por acción).
 
 Dos reglas **precreadas** migran la configuración anterior del producto:
@@ -84,7 +93,8 @@ enciende. No envía aviso previo al cliente (fuera de alcance; ver conflicto C13
 
 ## Acciones disponibles
 
-- Cambiar asignado, prioridad, tema o **estado por categoría** (mismas reglas que un agente en el panel).
+- Cambiar asignado, prioridad, tema o **estado** (mismas reglas que un agente en el panel; ver
+  [Cambiar el estado](#cambiar-el-estado)).
 - **Nota interna** (texto en la regla o respuesta rápida del producto; nunca al cliente).
 - **Avisar a agentes** (asignado, equipo dueño, equipo concreto o agentes nombrados).
 - **Aviso al cliente** (solo plantilla permitida; puerto de avisos del sistema, no respuesta al cliente). Bajo la
@@ -92,6 +102,36 @@ enciende. No envía aviso previo al cliente (fuera de alcance; ver conflicto C13
   `{{contact.firstName}}`, `{{ticket.missingFields}}` y `{{ticket.missingFieldsLink}}` siempre, `{{ticket.subject}}` solo cuando la regla corre al crearse el ticket, y
   `{{ticket.previousNumber}}` solo con los disparadores de ticket creado por un movimiento o por una división desde
   otro producto (que no admiten `{{ticket.subject}}`). La API rechaza una plantilla con cualquier otro campo.
+
+## Cambiar el estado
+
+Hay dos acciones, y una regla lleva **una sola** de las dos
+([ADR-0144](../adr/0144-estado-especifico-en-las-automatizaciones.md)):
+
+| Acción | A dónde lleva el ticket | Cuándo funciona |
+|---|---|---|
+| **Cambiar estado** | Al estado que eliges | El flujo tiene un paso hasta ese estado |
+| **Cambiar categoría de estado** | Al único estado de esa categoría al que se puede pasar | El flujo tiene **un solo** paso a esa categoría |
+
+En las dos, el paso no puede exigir un rol, un equipo ni tener el ticket asignado. Si la regla no puede cambiar el
+estado de un ticket, el motivo queda en su **historial** y sus otras acciones se aplican igual.
+
+**Ejemplo:** para que un ticket en pausa vuelva a trabajarse cuando el cliente escribe, usa el disparador «Cuando el
+cliente responde», la condición de estado «En revisión interna» y la acción **Cambiar estado** a «En progreso». Por categoría
+(«Abierto») la regla no funcionaría: desde «En revisión interna» hay dos pasos a esa categoría.
+
+### Avisos del panel
+
+| Momento | Aviso | Qué puedes hacer |
+|---|---|---|
+| Guardar o encender una regla | «La regla no cambiaría el estado», con el motivo | Corregir la regla o el flujo, o seguir de todos modos |
+| Publicar una versión del flujo | «Hay automatizaciones que dejarían de funcionar», con cada regla y desde qué estados | Ajustar el flujo o las reglas, o publicar de todos modos |
+
+Ninguno bloquea: puedes preparar la regla antes de publicar el flujo. Agregar un paso también puede romper una regla por
+categoría, porque deja de haber un solo camino. Se corrige eligiendo el estado específico.
+
+Si archivas el estado que nombra una regla, la regla sigue encendida, pero ese cambio se rechaza. Para volver a
+guardarla, elige un estado activo.
 
 ## Pedir los campos que faltan
 
@@ -150,7 +190,8 @@ junto a la lista, por ejemplo: «Complétalos aquí: `{{ticket.missingFieldsLink
 ## API
 
 Los mismos datos están en `/v1/products/{productId}/automation-rules` (CRUD, orden, enable/disable, historial de
-ejecuciones). El panel solo usa el SDK vía BFF.
+ejecuciones). El panel solo usa el SDK vía BFF. Las dos comprobaciones de los avisos también están en la API
+(`POST …/automation-rules/status-check` y `POST …/workflow-versions/automation-check`): solo leen y no son obligatorias.
 
 ## Qué sigue siendo fijo del sistema
 

@@ -43,6 +43,8 @@ import { GetStatusCatalog } from './application/get-status-catalog.js';
 import { ProductConfigurationPolicy } from './application/product-configuration.policy.js';
 import { ProductMemberReadPolicy } from './application/product-member-read.policy.js';
 import { PublishWorkflowVersion } from './application/publish-workflow-version.js';
+import { CheckWorkflowAutomations } from './application/check-workflow-automations.js';
+import type { WorkflowAutomationRules } from './application/ports/workflow-automation-rules.js';
 import { RenameStatus } from './application/rename-status.js';
 import { RenameTopic } from './application/rename-topic.js';
 import { ListTags } from './application/list-tags.js';
@@ -93,6 +95,7 @@ import {
   TEAM_READER,
   TEAM_REPOSITORY,
   TOPIC_AUTOMATION_RULE_REFERENCES,
+  WORKFLOW_AUTOMATION_RULES,
   TOPIC_CANNED_RESPONSE_REFERENCES,
   TOPIC_TICKET_USAGE_READER,
   TOPIC_TREE_MODEL,
@@ -171,6 +174,12 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
     useFactory: (workflows: WorkflowRepository, catalogs: StatusCatalogRepository, teams: TeamRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) =>
       new PublishWorkflowVersion(workflows, catalogs, teams, policy, uow, contexts),
     inject: [WORKFLOW_REPOSITORY, STATUS_CATALOG_REPOSITORY, TEAM_REPOSITORY, ...COMMON],
+  },
+  {
+    provide: CheckWorkflowAutomations,
+    useFactory: (workflows: WorkflowRepository, catalogs: StatusCatalogRepository, rules: WorkflowAutomationRules, policy: Config['policy'], contexts: Config['contexts']) =>
+      new CheckWorkflowAutomations(workflows, catalogs, rules, policy, contexts),
+    inject: [WORKFLOW_REPOSITORY, STATUS_CATALOG_REPOSITORY, WORKFLOW_AUTOMATION_RULES, ProductConfigurationPolicy, DOMAIN_CONTEXT_FACTORY],
   },
   {
     provide: AddTopic,
@@ -323,7 +332,7 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
 
 /** Exported for the admin endpoints of a later slice and for the ticketing slices, which read statuses, workflow versions and topics. */
 export const PRODUCT_CONFIGURATION_EXPORTS = [
-  AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus, PublishWorkflowVersion, AddTopic, RenameTopic, ArchiveTopic, MoveTopic, RestoreTopic, DeleteTopic, GetTopicUsages, ConfigureCustomerIdentity, ConfigureReplySettings, GetReplySettings, ConfigureAcknowledgement, GetAcknowledgement, ConfigureEscalationNotice, GetEscalationNotice, ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings, ConfigureInternalRequests, GetInternalRequestSettings, ConfigureTimeInStatusReport, GetTimeInStatusReportSettings, ConfigureProductWidgetAppearance, GetProductWidgetAppearance, UpdateProductSla, GetProductSla,
+  AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus, PublishWorkflowVersion, CheckWorkflowAutomations, AddTopic, RenameTopic, ArchiveTopic, MoveTopic, RestoreTopic, DeleteTopic, GetTopicUsages, ConfigureCustomerIdentity, ConfigureReplySettings, GetReplySettings, ConfigureAcknowledgement, GetAcknowledgement, ConfigureEscalationNotice, GetEscalationNotice, ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings, ConfigureInternalRequests, GetInternalRequestSettings, ConfigureTimeInStatusReport, GetTimeInStatusReportSettings, ConfigureProductWidgetAppearance, GetProductWidgetAppearance, UpdateProductSla, GetProductSla,
   ConfigureProductMcpContent, GetProductMcpContent, ProductMcpContentSwitch,
   GetStatusCatalog, GetWorkflowCanvas, MoveWorkflowCanvasNode, StyleWorkflowCanvasEdge,
   AddTag, RenameTag, RecolorTag, ArchiveTag, RestoreTag, ListTags,

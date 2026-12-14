@@ -57,6 +57,8 @@ const TOPIC = '00000000-0000-7000-8000-0000000000c1';
 const ARCHIVED_TOPIC = '00000000-0000-7000-8000-0000000000c2';
 const SOLVED = '00000000-0000-7000-8000-0000000000c3';
 const WAITING = '00000000-0000-7000-8000-0000000000c4';
+const ARCHIVED_STATUS = '00000000-0000-7000-8000-0000000000c5';
+const FOREIGN_STATUS = '00000000-0000-7000-8000-0000000000c6';
 const HELP_DESK = '00000000-0000-7000-8000-0000000000b1';
 const FOREIGN_TEAM = '00000000-0000-7000-8000-0000000000b2';
 const ADA = '00000000-0000-7000-8000-0000000000e1';
@@ -116,9 +118,11 @@ class FakeProducts implements AutomationProductDirectory {
     [TOPIC, { productId: PRODUCT, active: true }],
     [ARCHIVED_TOPIC, { productId: PRODUCT, active: false }],
   ]);
-  readonly statuses = new Map<string, { productId: string; category: StatusCategory }>([
-    [SOLVED, { productId: PRODUCT, category: 'SOLVED' }],
-    [WAITING, { productId: PRODUCT, category: 'WAITING_CUSTOMER' }],
+  readonly statuses = new Map<string, { productId: string; category: StatusCategory; active: boolean }>([
+    [SOLVED, { productId: PRODUCT, category: 'SOLVED', active: true }],
+    [WAITING, { productId: PRODUCT, category: 'WAITING_CUSTOMER', active: true }],
+    [ARCHIVED_STATUS, { productId: PRODUCT, category: 'OPEN', active: false }],
+    [FOREIGN_STATUS, { productId: OTHER_PRODUCT, category: 'OPEN', active: true }],
   ]);
   readonly teams = new Map<string, string>([
     [HELP_DESK, PRODUCT],
@@ -149,9 +153,14 @@ class FakeProducts implements AutomationProductDirectory {
     return Promise.resolve(topic?.productId === productId ? Some({ active: topic.active }) : None);
   }
 
-  statusCategoryOf(productId: string, statusId: string): Promise<Option<StatusCategory>> {
+  /** Saving a rule never asks whether its status action works (ADR-0144 §4). */
+  flowOf(): Promise<never> {
+    return Promise.reject(new Error('the flow is not read here'));
+  }
+
+  statusOf(productId: string, statusId: string): Promise<Option<{ readonly category: StatusCategory; readonly active: boolean }>> {
     const status = this.statuses.get(statusId);
-    return Promise.resolve(status?.productId === productId ? Some(status.category) : None);
+    return Promise.resolve(status?.productId === productId ? Some({ category: status.category, active: status.active }) : None);
   }
 
   isTeamOf(productId: string, teamId: string): Promise<boolean> {
@@ -333,6 +342,10 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
       ['an archived topic to set (a condition may still name it)', { actions: [{ type: 'SET_TOPIC', topicId: ARCHIVED_TOPIC }] }, AutomationRuleTopicUnavailableError, 'actions'],
       ['a status of no product', { conditions: { all: [], any: [{ field: 'STATUS', operator: 'IS', value: UNKNOWN }] } }, AutomationRuleStatusUnavailableError, 'conditions'],
       ['a status of another category than the time rule names', { trigger: { type: 'TIME', after: { amount: 4, unit: 'DAYS' }, status: { category: 'SOLVED', statusId: WAITING } } }, AutomationRuleStatusUnavailableError, 'trigger'],
+      // ADR-0144 §4: an action sets only an ACTIVE status of the rule's product; a condition may still name an archived one.
+      ['an archived status to set', { actions: [{ type: 'SET_STATUS', statusId: ARCHIVED_STATUS }] }, AutomationRuleStatusUnavailableError, 'actions'],
+      ['a status of another product to set', { actions: [{ type: 'SET_STATUS', statusId: FOREIGN_STATUS }] }, AutomationRuleStatusUnavailableError, 'actions'],
+      ['a status of no product to set', { actions: [{ type: 'SET_STATUS', statusId: UNKNOWN }] }, AutomationRuleStatusUnavailableError, 'actions'],
       ['an assignee to set who is not an active agent of the product', { actions: [{ type: 'SET_ASSIGNEE', agentId: OUTSIDER }] }, AutomationRuleAgentUnavailableError, 'actions'],
       ['an assignee to look for who is not an agent of the product', { conditions: { all: [{ field: 'ASSIGNEE', operator: 'IS', value: OUTSIDER }], any: [] } }, AutomationRuleAgentUnavailableError, 'conditions'],
       ['an agent to notify who is not an agent of the product', { actions: [{ type: 'NOTIFY_AGENTS', recipients: { kind: 'AGENTS', agentIds: [ADA, OUTSIDER] }, text: 'x' }] }, AutomationRuleAgentUnavailableError, 'actions'],
@@ -357,6 +370,11 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
       const error = expectErr(await create.execute({ actor: admin, productId: PRODUCT, enabled: true, rule: definition(overrides) }), errorClass);
       expect(error.problemField?.field).toBe(field);
       nothingWritten();
+    });
+
+    it('takes an active status to set, and an archived one to look for (ADR-0144 §4)', async () => {
+      const rule = definition({ conditions: { all: [{ field: 'STATUS', operator: 'IS', value: ARCHIVED_STATUS }], any: [] }, actions: [{ type: 'SET_STATUS', statusId: WAITING }] });
+      expectOk(await create.execute({ actor: admin, productId: PRODUCT, enabled: true, rule }));
     });
 
     it('takes every reference the product has: an archived topic, an archived tag and any status in a condition, an active tag to add, a matching status in a time rule, its agents, teams and replies', async () => {

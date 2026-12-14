@@ -74,11 +74,15 @@ const automationConditionSchema = z.discriminatedUnion('field', [
 
 const automationConditionsSchema = z.strictObject({ all: z.array(automationConditionSchema).max(100), any: z.array(automationConditionSchema).max(100) });
 
+const setStatusCategoryAction = z.strictObject({ type: z.literal('SET_STATUS_CATEGORY'), category: statusCategory });
+const setStatusAction = z.strictObject({ type: z.literal('SET_STATUS'), statusId: id });
+
 const automationActionSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('SET_ASSIGNEE'), agentId: id.nullable() }),
   z.strictObject({ type: z.literal('SET_PRIORITY'), priority }),
   z.strictObject({ type: z.literal('SET_TOPIC'), topicId: id }),
-  z.strictObject({ type: z.literal('SET_STATUS_CATEGORY'), category: statusCategory }),
+  setStatusCategoryAction,
+  setStatusAction, // ADR-0144
   z.strictObject({
     type: z.literal('ADD_INTERNAL_NOTE'),
     note: z.discriminatedUnion('source', [z.strictObject({ source: z.literal('TEXT'), text: noteText }), z.strictObject({ source: z.literal('QUICK_REPLY'), quickReplyId: id })]),
@@ -109,5 +113,12 @@ const definition = {
 export const createAutomationRuleBody = z.strictObject({ ...definition, enabled: z.boolean().optional() });
 export const updateAutomationRuleBody = z.strictObject({ ...definition, expectedVersion: z.number().int().min(1) });
 export const reorderAutomationRulesBody = z.strictObject({ ruleIds: z.array(id).max(10_000), expectedVersion: z.number().int().min(0) });
+
+/** ADR-0144 §4: the parts of a rule, saved or not, that decide whether its status action works. */
+export const checkAutomationStatusBody = z.strictObject({
+  trigger: automationTriggerSchema,
+  conditions: automationConditionsSchema,
+  action: z.discriminatedUnion('type', [setStatusCategoryAction, setStatusAction]),
+});
 
 export const automationRuleRunsQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() }).strict();

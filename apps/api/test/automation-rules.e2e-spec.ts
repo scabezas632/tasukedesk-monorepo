@@ -1,4 +1,4 @@
-import { automationRuleCreatedSchema, automationRuleLabelListSchema, automationRuleListSchema, automationRuleSchema, automationVersionSchema, statusCatalogSchema, topicCreatedSchema } from '@tasuke/contracts';
+import { automationRuleCreatedSchema, automationRuleLabelListSchema, automationRuleListSchema, automationRuleSchema, automationStatusCheckSchema, automationVersionSchema, statusCatalogSchema, topicCreatedSchema } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { configurationWorld } from './support/configuration-world.js';
 import type { Headers } from './support/ticketing-world.js';
@@ -93,6 +93,8 @@ describe('automation rules through the app: /v1/products/:productId/automation-r
     ['a customer notice with internal data', () => rule({ actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Lo revisa {{escalation.team}}' }] }), 'INVALID_AUTOMATION_RULE', { field: 'actions', reason: 'UNKNOWN_FIELD' }],
     ['a topic of no product', () => rule({ actions: [{ type: 'SET_TOPIC', topicId: UNKNOWN }] }), 'AUTOMATION_RULE_TOPIC_UNAVAILABLE', { field: 'actions' }],
     ['a status of no product', () => rule({ conditions: { all: [{ field: 'STATUS', operator: 'IS', value: UNKNOWN }], any: [] } }), 'AUTOMATION_RULE_STATUS_UNAVAILABLE', { field: 'conditions' }],
+    ['an action on a status of no product', () => rule({ actions: [{ type: 'SET_STATUS', statusId: UNKNOWN }] }), 'AUTOMATION_RULE_STATUS_UNAVAILABLE', { field: 'actions' }],
+    ['two actions on the status', () => rule({ actions: [{ type: 'SET_STATUS', statusId: solved }, { type: 'SET_STATUS_CATEGORY', category: 'CLOSED' }] }), 'INVALID_AUTOMATION_RULE', { field: 'actions', reason: 'DUPLICATE' }],
     ['an assignee who is not an agent of the product', () => rule({ actions: [{ type: 'SET_ASSIGNEE', agentId: w.bob }] }), 'AUTOMATION_RULE_AGENT_UNAVAILABLE', { field: 'actions' }],
     ['a team the product does not have', () => rule({ conditions: { all: [{ field: 'OWNER_TEAM', operator: 'IS', value: UNKNOWN }], any: [] } }), 'AUTOMATION_RULE_TEAM_UNAVAILABLE', { field: 'conditions' }],
     ['a quick reply that is not the product\'s', () => rule({ actions: [{ type: 'ADD_INTERNAL_NOTE', note: { source: 'QUICK_REPLY', quickReplyId: UNKNOWN } }] }), 'AUTOMATION_RULE_QUICK_REPLY_UNAVAILABLE', { field: 'actions' }],
@@ -102,6 +104,27 @@ describe('automation rules through the app: /v1/products/:productId/automation-r
     expect(w.problem(res)).toMatchObject({ code, ...members });
     expect(JSON.stringify(res.body)).not.toMatch(/escalation\.team|Resuelto|Canary/);
     expect(await w.count('automation_rules')).toBe(0);
+  });
+
+  // ADR-0144 §4: the case that started it. In the seeded flow, a ticket in «En revisión interna» reaches two open statuses, so only an exact one can be meant.
+  it('says whether a status action works in the current flow and why not, for a rule it does not need saved, writing nothing', async () => {
+    const { statuses } = statusCatalogSchema.parse((await w.as(w.http.get(`/v1/products/${w.productA}/statuses`), admin).expect(200)).body);
+    const idOf = (name: string): string => statuses.find((status) => status.name === name)?.id as string;
+    const check = async (from: string, action: Record<string, unknown>) =>
+      automationStatusCheckSchema.parse(
+        (await w.as(w.http.post(`${rules()}/status-check`), admin).send({ trigger: { type: 'EVENT', event: 'CUSTOMER_REPLIED' }, conditions: { all: [{ field: 'STATUS', operator: 'IS', value: from }], any: [] }, action }).expect(200)).body,
+      );
+    const progress = idOf('En progreso');
+    expect(await check(idOf('En revisión interna'), { type: 'SET_STATUS_CATEGORY', category: 'OPEN' })).toEqual({ works: false, reason: 'SEVERAL_TRANSITIONS' });
+    expect(await check(idOf('En revisión interna'), { type: 'SET_STATUS', statusId: progress })).toEqual({ works: true, reason: null });
+    expect(await check(idOf('Nuevo'), { type: 'SET_STATUS', statusId: progress })).toEqual({ works: true, reason: null });
+    expect(await check(idOf('Nuevo'), { type: 'SET_STATUS', statusId: solved })).toEqual({ works: false, reason: 'NO_TRANSITION' });
+    expect(await w.count('automation_rules')).toBe(0);
+
+    const body = { trigger: { type: 'EVENT', event: 'CUSTOMER_REPLIED' }, conditions: { all: [], any: [] }, action: { type: 'SET_STATUS', statusId: progress } };
+    expect(w.problem(await w.as(w.http.post(`${rules()}/status-check`), admin).send({ ...body, action: { type: 'SET_PRIORITY', priority: 'HIGH' } }).expect(422)).code).toBe('VALIDATION_FAILED');
+    for (const who of await world.notAdminsOfA()) expect(w.problem(await w.as(w.http.post(`${rules()}/status-check`), who).send(body).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+    await w.as(w.http.post(`${rules()}/status-check`), await w.customer()).send(body).expect(401);
   });
 
   it('is the PRODUCT_ADMIN\'s only: agents, supervisors and admins of another product get a 403; a rule of another product is a 404', async () => {

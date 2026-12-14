@@ -16,6 +16,7 @@ import { aliasName } from '../../utils/report-entry-filters';
 import { agentMark, personMark, priorityMark, statusMark } from '../../utils/select-marks';
 import UiButton from '../ui/UiButton.vue';
 import UiInput from '../ui/UiInput.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
 /**
@@ -23,13 +24,15 @@ import UiSelect from '../ui/UiSelect.vue';
  * failed, so an alias the rule names stays as stored, marked as not loaded rather than as gone, and the row says the aliases could not be loaded. `customFields`:
  * the product's custom field catalog (ADR-0118 §13), whose fields a condition may test. `meId`: the logged-in agent, who goes first in the assignee choices (ADR-0134 §3).
  * `measureFirstResponse`: whether the product's SLA measures the first response
- * (ADR-0135 §4); when it does not, a condition on that clock is warned about (never blocked), as it never matches a ticket without the clock.
+ * (ADR-0135 §4); when it does not, a condition on that clock is warned about (never blocked), as it never matches a ticket without the clock. `invalid`: the places
+ * (`condition-all-0`) of the conditions that still need a value, which is said at that value.
  */
-const props = withDefaults(defineProps<{ modelValue: AutomationConditions; lookup: Lookup; aliases?: readonly ProductAlias[]; aliasesFailed?: boolean; customFields?: readonly CustomField[]; meId?: string; measureFirstResponse?: boolean }>(), {
+const props = withDefaults(defineProps<{ modelValue: AutomationConditions; lookup: Lookup; aliases?: readonly ProductAlias[]; aliasesFailed?: boolean; customFields?: readonly CustomField[]; meId?: string; measureFirstResponse?: boolean; invalid?: readonly string[] }>(), {
   aliases: () => [],
   aliasesFailed: false,
   customFields: () => [],
   measureFirstResponse: true,
+  invalid: () => [],
 });
 const emit = defineEmits<{ 'update:modelValue': [AutomationConditions] }>();
 const { t } = useI18n();
@@ -136,6 +139,9 @@ const heldAlias = (): string => t(props.aliasesFailed ? 'config.automations.edit
 /** A status, topic or agent the rule still names after it was archived or deactivated stays selected with a mark (ADR-0085). */
 const held = (kind: 'status' | 'topic' | 'agent' | 'tag') => (id: string): string => referenceLabel(props.lookup, kind, id, t);
 
+/** What the value of a row still needs, said at its control. */
+const valueError = (group: 'all' | 'any', index: number): string | undefined => (props.invalid.includes(`condition-${group}-${index}`) ? t('config.automations.editor.validation.condition') : undefined);
+
 const rowKey = (group: 'all' | 'any', index: number): string => `${group}-${index}`;
 
 /** ADR-0118 §13: the custom fields a condition may test, with any the rule already names (archived since) kept and marked. */
@@ -184,6 +190,13 @@ const customValueKind = (condition: CustomFieldCondition): 'options' | 'text' | 
     class="conditions"
     data-part="automation-conditions"
   >
+    <UiNotice
+      v-if="modelValue.all.length === 0 && modelValue.any.length === 0"
+      tone="fact"
+      data-part="every-ticket"
+    >
+      {{ t('config.automations.conditions.everyTicket') }}
+    </UiNotice>
     <section
       v-for="group in ['all', 'any'] as const"
       :key="group"
@@ -215,6 +228,7 @@ const customValueKind = (condition: CustomFieldCondition): 'options' | 'text' | 
             :model-value="String(condition.value)"
             :label="t('config.automations.conditions.valueLabel')"
             :options="customOptionChoices(condition)"
+            :error="valueError(group, index)"
             @update:model-value="(value) => replace(group, index, { ...condition, value })"
           />
           <UiSelect
@@ -229,6 +243,7 @@ const customValueKind = (condition: CustomFieldCondition): 'options' | 'text' | 
             :model-value="Number.isFinite(condition.value) ? String(condition.value) : ''"
             type="number"
             :label="t('config.automations.conditions.valueLabel')"
+            :error="valueError(group, index)"
             @update:model-value="(value) => replace(group, index, { ...condition, value: numberOf(value) })"
           />
           <UiInput
@@ -236,6 +251,7 @@ const customValueKind = (condition: CustomFieldCondition): 'options' | 'text' | 
             :model-value="String(condition.value)"
             :label="t('config.automations.conditions.valueLabel')"
             :maxlength="100"
+            :error="valueError(group, index)"
             @update:model-value="(value) => replace(group, index, { ...condition, value })"
           />
         </template>
@@ -265,6 +281,7 @@ const customValueKind = (condition: CustomFieldCondition): 'options' | 'text' | 
           :model-value="condition.value"
           :label="t('config.automations.editor.tag')"
           :options="withReferenced(tagOptions, condition.value, held('tag'))"
+          :error="valueError(group, index)"
           @update:model-value="(value) => replace(group, index, { ...condition, value })"
         />
         <template v-else-if="condition.field === 'ALIAS'">
@@ -272,6 +289,7 @@ const customValueKind = (condition: CustomFieldCondition): 'options' | 'text' | 
             :model-value="condition.value"
             :label="t('config.automations.conditions.field.ALIAS')"
             :options="withReferenced(aliasOptions, condition.value, heldAlias)"
+            :error="valueError(group, index)"
             @update:model-value="(value) => replace(group, index, { ...condition, value })"
           />
           <p
@@ -330,6 +348,7 @@ const customValueKind = (condition: CustomFieldCondition): 'options' | 'text' | 
           :model-value="condition.value"
           :label="t('config.automations.conditions.valueLabel')"
           :options="teamOptions"
+          :error="valueError(group, index)"
           @update:model-value="(value) => replace(group, index, { ...condition, value })"
         />
         <UiSelect
@@ -366,6 +385,7 @@ const customValueKind = (condition: CustomFieldCondition): 'options' | 'text' | 
           :model-value="condition.value"
           :label="t('config.automations.conditions.valueLabel')"
           :options="withReferenced(statusOptions, condition.value, held('status'))"
+          :error="valueError(group, index)"
           @update:model-value="(value) => replace(group, index, { ...condition, value })"
         />
         <UiButton
@@ -420,7 +440,8 @@ const customValueKind = (condition: CustomFieldCondition): 'options' | 'text' | 
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-3);
-  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-sm);
 }
 </style>

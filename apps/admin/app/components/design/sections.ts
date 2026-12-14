@@ -22,6 +22,7 @@ export const SECTIONS: ReadonlyArray<{ readonly id: string; readonly group: Grou
   { id: 'ui-option-cards', group: 'ui' },
   { id: 'ui-dialog', group: 'ui' },
   { id: 'ui-tabs', group: 'ui' },
+  { id: 'ui-resize-handle', group: 'ui' },
   { id: 'ui-field-help', group: 'ui' },
   { id: 'ui-state', group: 'ui' },
   { id: 'ui-notice', group: 'ui' },

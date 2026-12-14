@@ -240,3 +240,43 @@ describe('the custom field placeholders of an action', () => {
     expect(listed(wrapper, 'note-placeholders')).toEqual(['{{ticket.fields.project}}', '{{ticket.fields.internal}}']);
   });
 });
+
+// ADR-0144 §4, §6: only active statuses, by category; one archived since stays, marked, and the API refuses to save it.
+describe('the action that sets one status', () => {
+  const statuses = createLookup({
+    ...EMPTY_DIRECTORY,
+    statuses: [
+      { id: 'prog', name: 'En progreso', category: 'OPEN', archived: false, syncRole: 'REOPEN' },
+      { id: 'new', name: 'Nuevo', category: 'NEW', archived: false, syncRole: null },
+      { id: 'ana', name: 'En análisis', category: 'OPEN', archived: false, syncRole: null },
+      { id: 'old', name: 'Viejo', category: 'OPEN', archived: true, syncRole: null },
+    ],
+  });
+  const make = (modelValue: AutomationAction) => mount(AutomationRuleActionEditor, { props: { index: 0, productId: 'p', lookup: statuses, modelValue } });
+
+  it('is «Cambiar estado», which starts with no status chosen', async () => {
+    const wrapper = make({ type: 'SET_PRIORITY', priority: 'HIGH' });
+    const option = wrapper.get('option[value="SET_STATUS"]');
+    expect(option.text()).toBe('Cambiar estado');
+    await wrapper.get('select').setValue('SET_STATUS');
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([{ type: 'SET_STATUS', statusId: '' }]);
+  });
+
+  it('offers the active statuses of the product by category, in the order of the categories', async () => {
+    const wrapper = make({ type: 'SET_STATUS', statusId: '' });
+    const select = wrapper.get('[data-part="action-status"] select');
+    expect(select.findAll('optgroup').map((group) => [group.attributes('label'), group.findAll('option').map((option) => option.attributes('value'))])).toEqual([
+      [es.config.automations.statusCategory.NEW, ['new']],
+      [es.config.automations.statusCategory.OPEN, ['ana', 'prog']],
+    ]);
+    expect(select.get('option[value=""]').text()).toBe(es.config.automations.editor.chooseStatus);
+    await select.setValue('prog');
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([{ type: 'SET_STATUS', statusId: 'prog' }]);
+  });
+
+  it('keeps showing a status archived since, marked', () => {
+    const select = make({ type: 'SET_STATUS', statusId: 'old' }).get('[data-part="action-status"] select');
+    expect((select.element as HTMLSelectElement).value).toBe('old');
+    expect(select.get('option[value="old"]').text()).toBe('Viejo (archivado)');
+  });
+});

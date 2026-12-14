@@ -130,7 +130,7 @@ export const timeRuleCutoffOf = (trigger: AutomationTimeTrigger, now: Date): Dat
  * ADR-0085 §1: what of a rule by time does not change while the ticket does not: it is not closed (discarded and triage tickets have no facts at all), and it
  * is in the status the rule names (a category and, optionally, one status of it by id), or in any status when it names none.
  */
-export function inTimeRuleScope(trigger: AutomationTimeTrigger, facts: AutomationTicketFacts): boolean {
+export function inTimeRuleScope(trigger: AutomationTimeTrigger, facts: Pick<AutomationTicketFacts, 'statusId' | 'statusCategory'>): boolean {
   if (facts.statusCategory === StatusCategory.CLOSED) return false;
   const { status } = trigger;
   if (status === null) return true;

@@ -122,6 +122,36 @@ test.describe('the workflow of a product', () => {
     expect(latest.transitions).toContainEqual(expect.objectContaining({ fromStatusId: named('Esperando cliente'), toStatusId: named('Cerrado') }));
   });
 
+  test('publishing a flow that would stop an automation rule says which one first, and can go on (ADR-0144 §5)', async ({ page }) => {
+    const world = await seedWorkspace();
+    const rule = `Regla E2E ${world.prefix}`;
+    await world.asAgent.automationRulesCreate(world.productId, {
+      name: rule,
+      trigger: { type: 'EVENT', event: 'TICKET_CREATED' },
+      conditions: { all: [], any: [] },
+      actions: [{ type: 'SET_STATUS_CATEGORY', category: 'OPEN' }],
+      stopProcessing: false,
+      enabled: true,
+    });
+    await signIn(page, world.agent);
+    await openEditor(page);
+
+    // A second way from «Nuevo» into the category «Abierto»: the rule could no longer tell which one to take.
+    const form = await addStep(page, 'Nuevo', 'Pendiente de comunicar');
+    await form.getByRole('button', { name: message('config.workflow.step.submitAdd') }).click();
+    await publishButton(page).click();
+    const warning = page.getByRole('dialog', { name: message('config.workflow.automationWarning.title') });
+    await expect(warning.getByRole('listitem').filter({ hasText: rule })).toContainText(message('config.workflow.automationWarning.from', { statuses: 'Nuevo' }));
+
+    await warning.getByRole('button', { name: message('common.cancel') }).click();
+    await expect(warning).toBeHidden();
+    await expect(page.locator('[data-part="changes"]')).toHaveText('1 cambio sin publicar');
+
+    await publishButton(page).click();
+    await warning.getByRole('button', { name: message('config.workflow.automationWarning.publishAnyway') }).click();
+    await expect(toast(page, 'config.toast.workflowPublished', { number: '2' })).toBeVisible();
+  });
+
   test('a way into Resuelto always requires the open-escalations check: it is ticked, disabled and explained, and the published step carries it', async ({ page }) => {
     const world = await seedWorkspace();
     await signIn(page, world.agent);

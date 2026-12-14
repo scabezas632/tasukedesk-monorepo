@@ -379,6 +379,7 @@
     "COMPANY_TAG_NOT_AVAILABLE": "Only active tags of the product can be added.",
     "COMPANY_TAG_LIMIT_REACHED": "A company has at most 50 tags in each product.",
     "AUTOMATION_RULE_TAG_UNAVAILABLE": "The rule names a tag that is no longer active. Choose an active tag.",
+    "AUTOMATION_RULE_STATUS_UNAVAILABLE": "The rule names a status that is no longer active. Choose an active status.",
     "AUTOMATION_RULE_CUSTOM_FIELD_UNAVAILABLE": "The rule names a custom field that a condition cannot use. Choose a field of the product that the page does not report.",
     "AUTOMATION_RULE_ALIAS_UNAVAILABLE": "The rule names an alias that no longer belongs to this product. Choose an alias of the product.",
     "WIDGET_LOGO_TOO_LARGE": "The logo is too heavy: up to 256 KB.",
@@ -1462,6 +1463,10 @@
     }
   },
   "common": {
+    "resizePanel": {
+      "label": "Resize the panel",
+      "help": "Drag to resize the panel. Double-click or press Enter to go back to the first width."
+    },
     "close": "Close",
     "dismiss": "Dismiss notice",
     "loading": "Loading…",
@@ -2064,6 +2069,12 @@
     },
     "archived": "Archived",
     "actions": "Actions",
+    "unsavedChanges": {
+      "title": "Discard the changes?",
+      "text": "If you leave now, what you changed and did not save is lost.",
+      "stay": "Keep editing",
+      "leave": "Discard changes"
+    },
     "moreActionsOf": "More actions for {name}",
     "teams": {
       "title": "Teams",
@@ -2503,6 +2514,16 @@
         "rebase": "Apply my changes on top of version {theirs}",
         "startOver": "Discard my draft and edit version {theirs}"
       },
+      "automationWarning": {
+        "title": "Some automations would stop working",
+        "text": "With this version of the workflow, these rules that are on could no longer change the status of tickets from the statuses shown.",
+        "from": "Stops working from: {statuses}",
+        "openRule": "{name}: open the rule in a new tab",
+        "suggestion": "You can publish anyway and fix the rules later, or go back and adjust the workflow.",
+        "failedTitle": "We could not check the automations",
+        "failedText": "We do not know whether any rule would stop changing the status of tickets with this version of the workflow. You can publish anyway.",
+        "publishAnyway": "Publish anyway"
+      },
       "migration": {
         "title": "Move the tickets to version {version}",
         "pending": "{count} ticket is still on an earlier version of the workflow. | {count} tickets are still on earlier versions of the workflow.",
@@ -2773,6 +2794,7 @@
           "SET_ASSIGNEE": "Set assignee",
           "SET_PRIORITY": "Set priority",
           "SET_TOPIC": "Set topic",
+          "SET_STATUS": "Change status",
           "SET_STATUS_CATEGORY": "Set status category",
           "ADD_INTERNAL_NOTE": "Add internal note",
           "NOTIFY_AGENTS": "Notify agents",
@@ -2786,6 +2808,7 @@
         "allHint": "Every condition below must hold.",
         "any": "Match any of these",
         "anyHint": "At least one condition below must hold (leave empty to skip).",
+        "everyTicket": "Every ticket: without conditions, the rule reaches each ticket the trigger matches.",
         "add": "Add condition",
         "remove": "Remove",
         "fieldLabel": "Field",
@@ -2871,6 +2894,8 @@
         "actionNotice": "Send customer notice",
         "priority": "Priority",
         "statusCategory": "Status category",
+        "status": "Status",
+        "chooseStatus": "Choose a status",
         "noteText": "Note text",
         "noticeTemplate": "Notice template",
         "noticePlaceholders": "Fields you can use in the notice:",
@@ -2915,16 +2940,40 @@
           "noticeText": "Write the customer notice template.",
           "agentNoticeText": "Write the text agents should see.",
           "topic": "Choose a topic.",
+          "status": "Choose a status.",
+          "statusRepeated": "A rule changes the status only once: keep one status or category action.",
           "quickReply": "Choose a quick reply.",
           "notifyTeam": "Choose a team.",
           "notifyAgents": "Choose at least one agent.",
-          "condition": "Complete every condition (team, status and tag need a value).",
+          "condition": "Complete the value of this condition.",
           "tag": "Choose an active tag.",
           "tagRepeated": "A rule names each tag only once across its tag actions."
         },
         "tag": "Tag"
       },
+      "statusWarning": {
+        "title": "The rule would not change the status",
+        "text": "With the current version of the workflow, this rule cannot change the status of any ticket.",
+        "reason": {
+          "NO_TRANSITION": "From the statuses it applies to, no step leads to the status or category you chose.",
+          "SEVERAL_TRANSITIONS": "Several steps lead to statuses of that category and the rule cannot tell which one to take.",
+          "TRANSITION_HAS_CONDITIONS": "The step asks for a role, a team or being assigned the ticket, and automations do not take steps with conditions."
+        },
+        "suggestion": {
+          "NO_TRANSITION": "Add the step to the workflow or choose another destination.",
+          "SEVERAL_TRANSITIONS": "Use the “Change status” action and choose the specific status.",
+          "TRANSITION_HAS_CONDITIONS": "Remove the conditions of the step in the workflow or choose another destination."
+        },
+        "failedTitle": "We could not check the rule",
+        "failedText": "We do not know whether the rule can change the status of tickets with the current version of the workflow. You can go on anyway.",
+        "saveAnyway": "Save anyway",
+        "turnOnAnyway": "Turn on anyway"
+      },
       "noActions": "No actions: the rule was paused because its topic was deleted. Edit it before turning it on.",
+      "missing": "We could not find that rule in this product. It may have been deleted.",
+      "duplicate": "Duplicate",
+      "copyName": "{name} (copy)",
+      "duplicated": "“{name}” was created, turned off.",
       "suggested": {
         "CREATE": "This rule is a suggestion and is not saved yet. Review it before saving it; you can turn it on when you create it.",
         "OFF": "This rule already asks for the missing fields, but it is off. Review it and turn it on from the list.",
@@ -4737,6 +4786,10 @@
         "title": "UiTabs",
         "text": "Tabs with full keyboard use: arrows, Home and End."
       },
+      "ui-resize-handle": {
+        "title": "UiResizeHandle",
+        "text": "The edge of a side panel that changes its width: dragged or moved with the arrows, it stops at its limits and the browser remembers the width. A double click or Enter goes back to the first one."
+      },
       "ui-field-help": {
         "title": "UiFieldHelp",
         "text": "A toggletip that opens on a press, never on hover. It takes a row under the label and pushes the field down, so it never covers it."
@@ -4818,6 +4871,7 @@
     },
     "caption": {
       "markSeal": "With a seal: statuses only",
+      "grouped": "With the options in groups",
       "markTape": "With a tape: priorities only",
       "markInitials": "With initials: people, and an empty ring for nobody",
       "default": "Default",
@@ -4847,6 +4901,7 @@
       "noticeFlush": "Edge to edge",
       "icons": "Every icon",
       "sort": "Press the header to change its state",
+      "resize": "Drag the edge, or focus it and use the arrows, Home, End and Enter",
       "toast": "Press to see each toast",
       "expired": "Window closed",
       "note": "A note with author and time",
@@ -4899,6 +4954,7 @@
       "long": "A very long status name that does not fit on one line of the list",
       "refused": "Solved (not available)",
       "placeholder": "Choose a topic",
+      "error": "Choose a topic to go on.",
       "help": "Certificates is not available here."
     },
     "options": {
@@ -4964,6 +5020,10 @@
         "error": "The change could not be saved.",
         "success": "The change was saved."
       }
+    },
+    "resize": {
+      "content": "The content gives up the room.",
+      "panel": "The panel takes the width chosen."
     },
     "sort": {
       "label": "Priority",

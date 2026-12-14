@@ -15,6 +15,7 @@ import UiStateTag from '../ui/UiStateTag.vue';
 import UiMultiSelect from '../ui/UiMultiSelect.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import { agentMark, priorityMark, statusMark } from '../../utils/select-marks';
+import UiResizeHandle from '../ui/UiResizeHandle.vue';
 import UiSortHeader from '../ui/UiSortHeader.vue';
 import UiSwitch from '../ui/UiSwitch.vue';
 import UiState from '../ui/UiState.vue';
@@ -72,6 +73,12 @@ const statusOptions = computed(() => [
   { value: 'long', label: t('design.select.long'), mark: statusMark('ON_HOLD') },
   { value: 'solved', label: t('design.select.refused'), mark: statusMark('SOLVED'), disabled: true },
 ]);
+const groupedStatus = ref('open-0');
+const groupedOptions = computed(() =>
+  (['NEW', 'OPEN'] as const).flatMap((category) =>
+    ['a', 'b'].map((letter, index) => ({ value: `${category.toLowerCase()}-${String(index)}`, label: `${t('design.select.status')} ${letter.toUpperCase()}`, mark: statusMark(category), group: t(`tickets.category.${category}`) })),
+  ),
+);
 const priorityOptions = computed(() => ['URGENT', 'HIGH', 'NORMAL', 'LOW'].map((value) => ({ value, label: t(`tickets.priority.${value}`), mark: priorityMark(value) })));
 const assigneeOptions = computed(() => [
   { value: '', label: t('design.select.unassigned'), mark: agentMark(undefined) },
@@ -238,6 +245,13 @@ const cycle = (): void => {
         :options="options"
         disabled
       /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.withError')"><UiSelect
+        v-model="select"
+        :label="t('design.select.label')"
+        :options="options"
+        :placeholder="t('design.select.placeholder')"
+        :error="t('design.select.error')"
+      /></DesignSpecimen>
       <DesignSpecimen :caption="t('design.caption.describedBy')">
         <UiSelect
           v-model="chosen"
@@ -268,6 +282,11 @@ const cycle = (): void => {
         v-model="markedStatus"
         :label="t('design.select.status')"
         :options="statusOptions"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.grouped')"><UiSelect
+        v-model="groupedStatus"
+        :label="t('design.select.status')"
+        :options="groupedOptions"
       /></DesignSpecimen>
       <DesignSpecimen :caption="t('design.caption.markTape')"><UiSelect
         v-model="markedPriority"
@@ -439,6 +458,28 @@ const cycle = (): void => {
           :label="t('design.tabs.label')"
         />
         <p>{{ t(`design.tabs.panel.${tab}`) }}</p>
+      </div>
+    </DesignSpecimen>
+  </DesignSection>
+
+  <DesignSection id="ui-resize-handle">
+    <DesignSpecimen :caption="t('design.caption.resize')">
+      <div class="resizable">
+        <p class="resizable__content">
+          {{ t('design.resize.content') }}
+        </p>
+        <UiResizeHandle
+          class="resizable__handle"
+          name="design"
+          controls="design-resizable-panel"
+          :min="10"
+        />
+        <aside
+          id="design-resizable-panel"
+          class="resizable__panel"
+        >
+          {{ t('design.resize.panel') }}
+        </aside>
       </div>
     </DesignSpecimen>
   </DesignSection>
@@ -706,6 +747,39 @@ const cycle = (): void => {
 </template>
 
 <style scoped>
+/* The frame a resizable panel needs: a grid whose last column is the panel, with the handle in the middle of the gap. */
+.resizable {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--panel-width, 14rem);
+  gap: var(--space-4);
+  width: 100%;
+  min-height: 8rem;
+}
+
+.resizable__handle {
+  --resize-offset: calc(var(--space-4) / -2);
+  grid-row: 1;
+  grid-column: 2;
+}
+
+.resizable__content,
+.resizable__panel {
+  grid-row: 1;
+  padding: var(--space-3);
+  margin: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+}
+
+.resizable__content {
+  grid-column: 1;
+}
+
+.resizable__panel {
+  grid-column: 2;
+}
+
 /* A bar with no label: what holds the toggletip is the row its text wraps under. */
 .help-bar {
   display: flex;

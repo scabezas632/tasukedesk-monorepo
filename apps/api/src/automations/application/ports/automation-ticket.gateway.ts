@@ -14,6 +14,8 @@ export type AutomationTicketChange =
   | { readonly type: 'SET_PRIORITY'; readonly priority: AutomationPriority }
   | { readonly type: 'SET_TOPIC'; readonly topicId: string }
   | { readonly type: 'SET_STATUS_CATEGORY'; readonly category: StatusCategory }
+  /** ADR-0144 §2: to one status of the product, along an edge of the ticket's own workflow version; unchanged when it is already there. */
+  | { readonly type: 'SET_STATUS'; readonly statusId: string }
   /** ADR-0091 §5: one tag of the rule's product added to or removed from the ticket, only while it is an active tag of the catalog. */
   | { readonly type: 'ADD_TICKET_TAG'; readonly tagId: string }
   | { readonly type: 'REMOVE_TICKET_TAG'; readonly tagId: string }

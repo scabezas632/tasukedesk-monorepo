@@ -7,6 +7,7 @@ import SortSelect from '../../components/inbox/SortSelect.vue';
 import InboxTable from '../../components/inbox/InboxTable.vue';
 import KanbanBoardView from '../../components/inbox/KanbanBoard.vue';
 import LayoutToggle from '../../components/inbox/LayoutToggle.vue';
+import UiResizeHandle from '../../components/ui/UiResizeHandle.vue';
 import BulkActionDialog from '../../components/inbox/BulkActionDialog.vue';
 import BulkActionResult from '../../components/inbox/BulkActionResult.vue';
 import SelectionBar from '../../components/inbox/SelectionBar.vue';
@@ -704,8 +705,16 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
       </template>
     </template>
   </div>
+  <UiResizeHandle
+    v-if="wide && !expanded && selectedId !== undefined"
+    class="workspace__resize"
+    name="ticket"
+    controls="ticket-pane"
+    :min="24"
+  />
   <aside
     v-if="selectedId !== undefined"
+    id="ticket-pane"
     class="workspace__detail"
   >
     <TicketDetail
@@ -759,12 +768,38 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
 /* Beside the list on a wide screen; in its place on a narrower one, with a way back. */
 @media (min-width: 80rem) {
   .workspace--open {
-    grid-template-columns: minmax(0, 1fr) var(--detail-width);
+    grid-template-columns: minmax(0, 1fr) var(--panel-width, var(--detail-width));
+  }
+
+  .workspace--open .queue {
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  .workspace--open .workspace__detail {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  /* ADR-0146: in the gutter between the sheet of the list and the pane, as tall as the pane and in sight with it. */
+  .workspace__resize {
+    --resize-offset: calc(var(--space-2) / -2);
+    grid-row: 1;
+    grid-column: 2;
+    position: sticky;
+    top: var(--space-3);
+    height: calc(100vh - 2 * var(--space-3));
+    margin-block: var(--space-3);
   }
 
   /* Beside the pane the list's sheet keeps a narrow gutter: the room goes to the subject, which the column widths are measured for. */
   .workspace--open .queue :deep(.queue-sheet) {
     margin-inline-end: var(--space-2);
+  }
+
+  /* With the list at its narrowest the sort gives way, never the words of «Tabla / Kanban». */
+  .workspace--open .queue :deep(.layout-toggle) {
+    flex: none;
   }
 
   /* The open ticket is the highest layer of the page: a pane on its own shadow beside the list (DESIGN.md, the Three Heights Rule). */
@@ -792,6 +827,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
 
   /* Widened, the ticket is the work area itself: no pane, its side column is raised instead (TicketDetail). */
   .workspace--full .workspace__detail {
+    grid-column: 1;
     top: var(--work-inset);
     height: calc(100vh - var(--work-inset));
     margin: 0;

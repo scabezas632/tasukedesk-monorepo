@@ -554,6 +554,25 @@ describe('the versions of the workflow and publishing the next one', () => {
     expect(call?.body).toEqual(graph);
   });
 
+  it('asks which automation rules a draft would stop, forwarding the complete graph and the answer (ADR-0144 §5)', async () => {
+    const answer = { items: [{ id: AGENT, name: 'Regla', statusIds: [STATUS] }] };
+    api.stub('POST', `${versions}/automation-check`, { status: 200, body: answer });
+    const response = await mutate(jar, 'POST', `/api/products/${PRODUCT}/workflow-versions/automation-check`, { transitions: graph.transitions });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(answer);
+    expect(callTo('POST', `${versions}/automation-check`)?.body).toEqual({ transitions: graph.transitions });
+    expect(callTo('POST', versions)).toBeUndefined();
+  });
+
+  it.each([
+    ['the version of a publication', graph],
+    ['no edges', { transitions: [] }],
+    ['more than 1000 edges', { transitions: Array.from({ length: 1001 }, () => edge(STATUS, AGENT)) }],
+  ] as const)('refuses to check a draft with %s before it reaches the API', async (_label, body) => {
+    expect((await mutate(jar, 'POST', `/api/products/${PRODUCT}/workflow-versions/automation-check`, body)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
   it('accepts an edge with no conditions and no validators, which the API reads as no restriction', async () => {
     api.stub('POST', versions, { status: 201, body: { number: 3 } });
     const body = { basedOnVersion: 1, transitions: [{ fromStatusId: STATUS, toStatusId: AGENT }] };

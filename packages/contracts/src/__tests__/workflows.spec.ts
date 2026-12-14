@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
   listWorkflowVersionsQuerySchema,
+  checkWorkflowAutomationsRequestSchema,
   publishWorkflowVersionRequestSchema,
+  workflowAutomationCheckSchema,
   workflowVersionListSchema,
   workflowVersionPublishedSchema,
   workflowVersionSchema,
@@ -109,5 +111,27 @@ describe('publishWorkflowVersionRequestSchema (POST /v1/products/:productId/work
 
   it('declares a named component id for OpenAPI generation', () => {
     expect(z.globalRegistry.get(publishWorkflowVersionRequestSchema)?.id).toBe('PublishWorkflowVersionRequest');
+  });
+});
+
+describe('checkWorkflowAutomationsRequestSchema (POST /v1/products/:productId/workflow-versions/automation-check, ADR-0144 §5)', () => {
+  const draft = { transitions: [{ fromStatusId: ID, toStatusId: OTHER, conditions: { minimumRole: 'AGENT', assigneeOnly: true, teamIds: [PRODUCT] }, validators: ['NO_OPEN_ESCALATIONS'] }] };
+
+  it('takes the complete graph of a draft, its edges as a version to publish has them', () => {
+    expect(checkWorkflowAutomationsRequestSchema.parse(draft)).toEqual(draft);
+  });
+
+  it.each([
+    ['no edges', { transitions: [] }],
+    ['the version it is based on: it is compared with the current one', { basedOnVersion: 1 }],
+    ['an edge with an extra key', { transitions: [{ fromStatusId: ID, toStatusId: OTHER, name: 'x' }] }],
+  ])('refuses %s', (_, change) => {
+    expect(checkWorkflowAutomationsRequestSchema.safeParse({ ...draft, ...change }).success).toBe(false);
+  });
+
+  it('answers the rules by id and name, each with the statuses it stops working from', () => {
+    expect(workflowAutomationCheckSchema.safeParse({ items: [] }).success).toBe(true);
+    expect(workflowAutomationCheckSchema.safeParse({ items: [{ id: ID, name: 'Urgentes a abierto', statusIds: [OTHER] }] }).success).toBe(true);
+    expect(workflowAutomationCheckSchema.safeParse({ items: [{ id: ID, statusIds: [OTHER] }] }).success).toBe(false);
   });
 });

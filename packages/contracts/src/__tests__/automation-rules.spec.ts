@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { automationActionSchema, automationRuleRunSchema, createAutomationRuleRequestSchema, reorderAutomationRulesRequestSchema, updateAutomationRuleRequestSchema } from '../index.js';
+import { automationActionSchema, automationRuleRunSchema, automationStatusCheckSchema, checkAutomationStatusRequestSchema, createAutomationRuleRequestSchema, reorderAutomationRulesRequestSchema, updateAutomationRuleRequestSchema } from '../index.js';
 
 const ID = '00000000-0000-7000-8000-0000000000aa';
 const rule = {
@@ -21,6 +21,28 @@ describe('the automation rule contracts (ADR-0085)', () => {
     expect(createAutomationRuleRequestSchema.safeParse({ ...rule, enabled: true }).success).toBe(true);
     expect(updateAutomationRuleRequestSchema.safeParse({ ...rule, expectedVersion: 3 }).success).toBe(true);
     expect(updateAutomationRuleRequestSchema.safeParse(rule).success).toBe(false);
+  });
+
+  it('takes an action that sets one status by its id, and nothing else in it (ADR-0144)', () => {
+    expect(automationActionSchema.safeParse({ type: 'SET_STATUS', statusId: ID }).success).toBe(true);
+    for (const action of [{ type: 'SET_STATUS' }, { type: 'SET_STATUS', statusId: null }, { type: 'SET_STATUS', statusId: 'En progreso' }, { type: 'SET_STATUS', statusId: ID, category: 'OPEN' }]) {
+      expect(automationActionSchema.safeParse(action).success, JSON.stringify(action)).toBe(false);
+    }
+  });
+
+  it('takes the parts of a rule that decide where its status action works, and only an action that changes the status (ADR-0144 §4)', () => {
+    const scope = { trigger: rule.trigger, conditions: rule.conditions, action: { type: 'SET_STATUS', statusId: ID } };
+    expect(checkAutomationStatusRequestSchema.safeParse(scope).success).toBe(true);
+    expect(checkAutomationStatusRequestSchema.safeParse({ ...scope, action: { type: 'SET_STATUS_CATEGORY', category: 'OPEN' } }).success).toBe(true);
+    for (const wrong of [{ action: { type: 'SET_PRIORITY', priority: 'HIGH' } }, { action: undefined }, { trigger: undefined }, { conditions: undefined }, { productId: ID }, { name: 'Urgentes' }]) {
+      expect(checkAutomationStatusRequestSchema.safeParse({ ...scope, ...wrong }).success, JSON.stringify(wrong)).toBe(false);
+    }
+  });
+
+  it('answers whether it works, with a reason only from the list', () => {
+    for (const reason of [null, 'NO_TRANSITION', 'SEVERAL_TRANSITIONS', 'TRANSITION_HAS_CONDITIONS']) expect(automationStatusCheckSchema.safeParse({ works: reason === null, reason }).success).toBe(true);
+    expect(automationStatusCheckSchema.safeParse({ works: false, reason: 'ARCHIVED' }).success).toBe(false);
+    expect(automationStatusCheckSchema.safeParse({ works: true }).success).toBe(false);
   });
 
   it('takes a condition on where the ticket came from: new, a follow-up, a split or an import', () => {

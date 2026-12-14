@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import { nextTick, ref, useTemplateRef } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 import type { AutomationRule } from '@tasuke/sdk';
 import type { AutomationRuleActions } from '../../composables/useAutomationRules';
+import type { StatusDoubt } from '../../utils/automation-status-check';
 import type { Lookup } from '../../utils/directory';
-import { emptyRuleDraft, ruleToDraft } from '../../utils/automation-rule-draft';
+import { NEW_RULE, withRule } from '../../utils/automation-address';
+import { emptyRuleDraft, ruleDraftValidationIssue, ruleToDraft } from '../../utils/automation-rule-draft';
 import type { SuggestedRule } from '../../utils/missing-fields-suggestion';
-import { automationActionCount, describeAutomationTrigger } from '../../utils/automation-rules';
+import { automationActionCount, copiedRuleName, describeAutomationTrigger } from '../../utils/automation-rules';
 import { problemMessageKey } from '../../utils/problem';
+import { pushToast } from '../../utils/toasts';
 import AutomationRuleEditor from './AutomationRuleEditor.vue';
 import AutomationRuleRunHistory from './AutomationRuleRunHistory.vue';
+import AutomationStatusWarning from './AutomationStatusWarning.vue';
 import ConfigPageAction from './ConfigPageAction.vue';
 import ConfigDialog from './ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
@@ -28,49 +32,63 @@ const props = defineProps<{
   actions: AutomationRuleActions;
   /** ADR-0134 §3: the logged-in agent, who goes first in the agent choices of a rule. */
   meId?: string;
+  /** ADR-0145 §4: what «Formulario» suggested for the open rule, not saved yet; the page drops it once that rule is closed. */
   opening?: SuggestedRule;
 }>();
+/** What is open over the list: the id of a rule, `NEW_RULE`, or nothing. The page keeps it in the address. */
+const opened = defineModel<string>('opened');
+/** `update:dirty`: whether the open rule holds changes that were not saved. */
+const emit = defineEmits<{ 'update:dirty': [dirty: boolean] }>();
 const { t, te } = useI18n();
 
 const busy = ref<string>();
 const notice = ref<string>();
-type Editing = { kind: 'new'; suggested?: SuggestedRule } | { kind: 'edit'; id: string; suggested?: SuggestedRule };
-function startingOn(suggested: SuggestedRule | undefined): Editing | undefined {
-  if (suggested === undefined) return undefined;
-  const { ruleId } = suggested;
-  if (ruleId === undefined) return { kind: 'new', suggested };
-  return props.rules.some((rule) => rule.id === ruleId) ? { kind: 'edit', id: ruleId, suggested } : undefined;
-}
-const editing = ref<Editing | undefined>(startingOn(props.opening));
 const historyOf = ref<AutomationRule>();
-const edited = (): AutomationRule | undefined => {
-  const state = editing.value;
-  if (state?.kind !== 'edit') return undefined;
-  return props.rules.find((rule) => rule.id === state.id);
-};
+const edited = computed(() => props.rules.find((rule) => rule.id === opened.value));
+const listed = computed(() => opened.value !== NEW_RULE && edited.value === undefined);
+const suggested = computed(() => (!listed.value && props.opening !== undefined && (props.opening.ruleId ?? NEW_RULE) === opened.value ? props.opening : undefined));
 const list = useTemplateRef<HTMLElement>('list');
 const addButton = useTemplateRef<{ $el: HTMLElement }>('addButton');
 /** Whether nothing holds the focus: what had it is gone or disabled. Anywhere else, the user moved on and keeps their place. */
 const focusIsLost = (): boolean => document.activeElement === null || document.activeElement === document.body;
+const menuOf = (index: number): HTMLElement | null | undefined => list.value?.children.item(index)?.querySelector<HTMLElement>('[data-part="automation-menu"]');
 /** After what held the focus went away: the menu button of the row at `index`, or «Nueva regla» when there is no such row. */
 function focusRow(index: number): void {
-  if (!focusIsLost()) return;
-  const menu = list.value?.children.item(index)?.querySelector<HTMLElement>('[data-part="automation-menu"]');
-  (menu ?? addButton.value?.$el)?.focus();
+  if (focusIsLost()) (menuOf(index) ?? addButton.value?.$el)?.focus();
 }
-/** The editor replaced the list, so the button that opened it is gone: the focus goes to its new one. */
-async function closeEditor(): Promise<void> {
-  const closed = editing.value;
-  editing.value = undefined;
+const closeEditor = (): void => {
+  opened.value = undefined;
+};
+/** The editor replaced the list, so the button that opened it is gone: once it closes, also by going back, the focus goes to its new one. */
+watch(opened, async (now, closed) => {
+  if (now !== undefined) return;
   await nextTick();
-  focusRow(closed?.kind === 'edit' ? props.rules.findIndex((rule) => rule.id === closed.id) : -1);
+  focusRow(props.rules.findIndex((rule) => rule.id === closed));
+});
+
+/** ADR-0144 §4: the rule about to be turned on whose status action is in doubt; it stays while the dialog closes, so its words do too. */
+const doubtful = ref<{ rule: AutomationRule; doubt: StatusDoubt }>();
+const warning = ref(false);
+let gone = false;
+onBeforeUnmount(() => (gone = true));
+async function turnOnAnyway(): Promise<void> {
+  warning.value = false;
+  if (doubtful.value !== undefined) await toggle(doubtful.value.rule, true);
 }
 
-async function toggle(rule: AutomationRule): Promise<void> {
+/** `sure`: the administrator was warned and goes on. Turning a rule off never asks. */
+async function toggle(rule: AutomationRule, sure = false): Promise<void> {
   if (busy.value !== undefined) return;
   notice.value = undefined;
   busy.value = rule.id;
   try {
+    const doubt = rule.enabled || sure ? undefined : await props.actions.checkStatus(rule);
+    if (gone) return; // another product took the place of the list
+    if (doubt !== undefined) {
+      doubtful.value = { rule, doubt };
+      warning.value = true;
+      return;
+    }
     const outcome = await (rule.enabled ? props.actions.disable(rule.id) : props.actions.enable(rule.id));
     if (!outcome.ok) notice.value = t(problemMessageKey(outcome.code ?? 'UNKNOWN', (key) => te(key)));
   } finally {
@@ -154,6 +172,33 @@ async function move(rule: AutomationRule, offset: -1 | 1, event: MouseEvent): Pr
   }
 }
 
+const indexOf = (ruleId: string | undefined): number => props.rules.findIndex((item) => item.id === ruleId);
+/** A copy of the rule, turned off, at the end of the list, where the API puts a new one. The focus goes on to the copy, unless the user moved on meanwhile. */
+async function duplicate(rule: AutomationRule): Promise<void> {
+  if (busy.value !== undefined) return;
+  notice.value = undefined;
+  const draft = { ...ruleToDraft(rule), name: copiedRuleName(rule.name, (name) => t('config.automations.copyName', { name })), enabled: false };
+  // A rule can be one that could not be saved today: without actions since its topic was deleted, or on a status category no longer offered.
+  const issue = ruleDraftValidationIssue(draft);
+  if (issue !== undefined) {
+    notice.value = t(`config.automations.editor.validation.${issue}`);
+    return;
+  }
+  busy.value = rule.id;
+  try {
+    const outcome = await props.actions.create(draft);
+    if (!outcome.ok) {
+      notice.value = t(problemMessageKey(outcome.code ?? 'UNKNOWN', (key) => te(key)));
+      return;
+    }
+    pushToast({ kind: 'success', message: t('config.automations.duplicated', { name: draft.name }) });
+    await nextTick();
+    if (focusIsLost() || document.activeElement === menuOf(indexOf(rule.id))) menuOf(indexOf(outcome.id))?.focus();
+  } finally {
+    busy.value = undefined;
+  }
+}
+
 const pendingDelete = ref<AutomationRule>();
 const deleteError = ref<string>();
 function askDelete(rule: AutomationRule): void {
@@ -187,48 +232,59 @@ async function confirmDelete(): Promise<void> {
     class="automations"
     data-part="automation-rule-list"
   >
-    <ConfigPageAction v-if="editing === undefined">
+    <ConfigPageAction v-if="listed">
       <UiButton
         ref="addButton"
         data-part="automation-add"
-        @click="editing = { kind: 'new' }"
+        @click="opened = NEW_RULE"
       >
         {{ t('config.automations.add') }}
       </UiButton>
     </ConfigPageAction>
 
     <UiNotice
-      v-if="editing?.suggested"
+      v-if="suggested"
       tone="info"
       class="automations__suggested"
       data-part="automation-suggested"
     >
-      {{ t(`config.automations.suggested.${editing.suggested.kind}`) }}
+      {{ t(`config.automations.suggested.${suggested.kind}`) }}
     </UiNotice>
 
     <AutomationRuleEditor
-      v-if="editing?.kind === 'new'"
-      :draft="editing.suggested?.draft ?? emptyRuleDraft()"
+      v-if="opened === NEW_RULE"
+      :draft="suggested?.draft ?? emptyRuleDraft()"
       :product-id="productId"
       :lookup="lookup"
       :actions="actions"
       :me-id="meId"
+      @update:dirty="(dirty) => emit('update:dirty', dirty)"
       @done="closeEditor"
       @cancel="closeEditor"
     />
     <AutomationRuleEditor
-      v-else-if="editing?.kind === 'edit' && edited()"
-      :draft="editing.suggested?.draft ?? ruleToDraft(edited()!)"
+      v-else-if="edited"
+      :key="edited.id"
+      :draft="suggested?.draft ?? ruleToDraft(edited)"
       :product-id="productId"
       :lookup="lookup"
-      :editing="{ ruleId: edited()!.id, version: edited()!.version }"
+      :editing="{ ruleId: edited.id, version: edited.version }"
       :actions="actions"
       :me-id="meId"
+      @update:dirty="(dirty) => emit('update:dirty', dirty)"
       @done="closeEditor"
       @cancel="closeEditor"
     />
 
     <template v-else>
+      <UiNotice
+        v-if="opened !== undefined"
+        tone="warning"
+        class="automations__missing"
+        data-part="automation-missing"
+      >
+        {{ t('config.automations.missing') }}
+      </UiNotice>
       <UiState
         v-if="rules.length === 0"
         kind="empty"
@@ -268,7 +324,11 @@ async function confirmDelete(): Promise<void> {
           </div>
           <div class="automations__main">
             <p class="automations__name">
-              {{ rule.name }}
+              <NuxtLink
+                class="automations__link"
+                data-part="automation-name"
+                :to="{ query: withRule({}, rule.id) }"
+              >{{ rule.name }}</NuxtLink>
             </p>
             <p class="automations__meta">
               <span>{{ describeAutomationTrigger(rule.trigger, (key, params) => t(key, params ?? {})) }}</span>
@@ -343,9 +403,17 @@ async function confirmDelete(): Promise<void> {
                   variant="quiet"
                   role="menuitem"
                   data-part="automation-edit"
-                  @click="choose(() => (editing = { kind: 'edit', id: rule.id }))"
+                  @click="choose(() => (opened = rule.id))"
                 >
                   {{ t('config.automations.edit') }}
+                </UiButton>
+                <UiButton
+                  variant="quiet"
+                  role="menuitem"
+                  data-part="automation-duplicate"
+                  @click="choose(() => duplicate(rule))"
+                >
+                  {{ t('config.automations.duplicate') }}
                 </UiButton>
                 <div
                   class="automations__menu-rule"
@@ -402,6 +470,14 @@ async function confirmDelete(): Promise<void> {
         <p>{{ t('config.automations.deleteText', { name: pendingDelete.name }) }}</p>
       </div>
     </ConfigDialog>
+
+    <AutomationStatusWarning
+      :open="warning"
+      :doubt="doubtful?.doubt"
+      :submit-label="t('config.automations.statusWarning.turnOnAnyway')"
+      @proceed="turnOnAnyway"
+      @close="warning = false"
+    />
   </section>
 </template>
 
@@ -441,6 +517,12 @@ async function confirmDelete(): Promise<void> {
 .automations__name {
   margin: 0;
   font-weight: 600;
+}
+/* The target reaches 44 px without making the row taller: what it covers around the name takes no press. */
+.automations__link {
+  display: inline-block;
+  padding-block: 0.75rem;
+  margin-block: -0.75rem;
 }
 .automations__meta {
   margin: 0;
@@ -501,6 +583,9 @@ async function confirmDelete(): Promise<void> {
 }
 .automations__notice {
   margin-top: var(--space-4);
+}
+.automations__missing {
+  margin-bottom: var(--space-4);
 }
 /* A phone: the title and its state on one line and, after a forced break, the controls on the next, with the toggle and the menu at the end. The focus still walks them from the start of the line. */
 @media (max-width: 47.99rem) {

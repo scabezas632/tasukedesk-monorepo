@@ -337,3 +337,34 @@ describe('the first-response SLA condition of a product that does not measure it
     expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({ all: [{ field: 'SLA', operator: 'IS', clock: 'FIRST_RESPONSE', value: 'BREACHED' }], any: [] });
   });
 });
+
+describe('a rule without conditions', () => {
+  it('says that it reaches every ticket, only while both groups are empty', async () => {
+    const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, modelValue: { all: [], any: [] } } });
+    expect(wrapper.get('[data-part="every-ticket"]').text()).toBe(es.config.automations.conditions.everyTicket);
+    await wrapper.setProps({ modelValue: { all: [], any: [{ field: 'PRIORITY', operator: 'IS', value: 'HIGH' }] } });
+    expect(wrapper.find('[data-part="every-ticket"]').exists()).toBe(false);
+  });
+});
+
+describe('a condition without a value', () => {
+  const fieldId = '00000000-0000-7000-8000-0000000000c1';
+  const condition = (field: 'OWNER_TEAM' | 'STATUS' | 'TICKET_TAG' | 'COMPANY_TAG' | 'ALIAS') => ({ field, operator: 'IS' as const, value: '' });
+
+  it.each([
+    ['OWNER_TEAM', condition('OWNER_TEAM')],
+    ['STATUS', condition('STATUS')],
+    ['TICKET_TAG', condition('TICKET_TAG')],
+    ['COMPANY_TAG', condition('COMPANY_TAG')],
+    ['ALIAS', condition('ALIAS')],
+    ['a custom text', { field: 'CUSTOM_FIELD' as const, fieldId, operator: 'IS' as const, value: '' }],
+    ['a custom number', { field: 'CUSTOM_FIELD' as const, fieldId, operator: 'GT' as const, value: Number.NaN }],
+  ])('marks the value of the row the form names, for %s, and no other control', (_name, broken) => {
+    const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, modelValue: { all: [broken], any: [broken] }, invalid: ['condition-any-0'] } });
+    expect(wrapper.get('[data-part="condition-all-0"]').find('[aria-invalid]').exists()).toBe(false);
+    const row = wrapper.get('[data-part="condition-any-0"]');
+    expect(row.findAll('[aria-invalid="true"]')).toHaveLength(1);
+    expect(row.findAll('select, input').at(-1)?.attributes('aria-invalid')).toBe('true');
+    expect(row.get('[data-part="error"]').text()).toBe(es.config.automations.editor.validation.condition);
+  });
+});

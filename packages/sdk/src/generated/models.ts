@@ -1555,6 +1555,10 @@ export type AutomationAction = {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   tagId: string;
   type: 'REMOVE_TICKET_TAG';
+} | {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  statusId: string;
+  type: 'SET_STATUS';
 };
 
 export type AutomationCondition = {
@@ -1749,6 +1753,7 @@ export const AutomationRuleRunActionsItemType = {
   SEND_CUSTOMER_NOTICE: 'SEND_CUSTOMER_NOTICE',
   ADD_TICKET_TAG: 'ADD_TICKET_TAG',
   REMOVE_TICKET_TAG: 'REMOVE_TICKET_TAG',
+  SET_STATUS: 'SET_STATUS',
 } as const;
 
 export type AutomationRuleRunActionsItem = {
@@ -1793,6 +1798,24 @@ export interface AutomationRuleRunList {
   items: AutomationRuleRun[];
   /** @nullable */
   nextCursor: string | null;
+}
+
+/**
+ * @nullable
+ */
+export type AutomationStatusCheckReason = typeof AutomationStatusCheckReason[keyof typeof AutomationStatusCheckReason] | null;
+
+
+export const AutomationStatusCheckReason = {
+  NO_TRANSITION: 'NO_TRANSITION',
+  SEVERAL_TRANSITIONS: 'SEVERAL_TRANSITIONS',
+  TRANSITION_HAS_CONDITIONS: 'TRANSITION_HAS_CONDITIONS',
+} as const;
+
+export interface AutomationStatusCheck {
+  /** @nullable */
+  reason: AutomationStatusCheckReason;
+  works: boolean;
 }
 
 export interface AutomationVersion {
@@ -2091,6 +2114,69 @@ export interface ChangeTicketTagsRequest {
 export interface ChangeTicketTopicRequest {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   topicId: string;
+}
+
+export type CheckAutomationStatusRequestAction = {
+  category: 'NEW' | 'OPEN' | 'WAITING_CUSTOMER' | 'ON_HOLD' | 'SOLVED' | 'CLOSED';
+  type: 'SET_STATUS_CATEGORY';
+} | {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  statusId: string;
+  type: 'SET_STATUS';
+};
+
+export interface CheckAutomationStatusRequest {
+  action: CheckAutomationStatusRequestAction;
+  conditions: AutomationConditions;
+  trigger: AutomationTrigger;
+}
+
+/**
+ * @nullable
+ */
+export type CheckWorkflowAutomationsRequestTransitionsItemConditionsMinimumRole = typeof CheckWorkflowAutomationsRequestTransitionsItemConditionsMinimumRole[keyof typeof CheckWorkflowAutomationsRequestTransitionsItemConditionsMinimumRole] | null;
+
+
+export const CheckWorkflowAutomationsRequestTransitionsItemConditionsMinimumRole = {
+  AGENT: 'AGENT',
+  SUPERVISOR: 'SUPERVISOR',
+  PRODUCT_ADMIN: 'PRODUCT_ADMIN',
+} as const;
+
+export type CheckWorkflowAutomationsRequestTransitionsItemConditions = {
+  assigneeOnly?: boolean;
+  /** @nullable */
+  minimumRole?: CheckWorkflowAutomationsRequestTransitionsItemConditionsMinimumRole;
+  /**
+     * @maxItems 100
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  teamIds?: string[];
+};
+
+export type CheckWorkflowAutomationsRequestTransitionsItemValidatorsItem = typeof CheckWorkflowAutomationsRequestTransitionsItemValidatorsItem[keyof typeof CheckWorkflowAutomationsRequestTransitionsItemValidatorsItem];
+
+
+export const CheckWorkflowAutomationsRequestTransitionsItemValidatorsItem = {
+  NO_OPEN_ESCALATIONS: 'NO_OPEN_ESCALATIONS',
+} as const;
+
+export type CheckWorkflowAutomationsRequestTransitionsItem = {
+  conditions?: CheckWorkflowAutomationsRequestTransitionsItemConditions;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  fromStatusId: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  toStatusId: string;
+  /** @maxItems 10 */
+  validators?: CheckWorkflowAutomationsRequestTransitionsItemValidatorsItem[];
+};
+
+export interface CheckWorkflowAutomationsRequest {
+  /**
+     * @minItems 1
+     * @maxItems 1000
+     */
+  transitions: CheckWorkflowAutomationsRequestTransitionsItem[];
 }
 
 export interface ChooseSlackChannelRequest {
@@ -10296,6 +10382,18 @@ export interface WidgetAppearanceOptions {
   tasu?: boolean;
   theme?: WidgetTheme;
   variant?: WidgetVariant;
+}
+
+export type WorkflowAutomationCheckItemsItem = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  name: string;
+  /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  statusIds: string[];
+};
+
+export interface WorkflowAutomationCheck {
+  items: WorkflowAutomationCheckItemsItem[];
 }
 
 export type WorkflowCanvasEdgesItem = {
