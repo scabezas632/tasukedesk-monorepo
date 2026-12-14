@@ -1,15 +1,16 @@
-import type { AutomationRule, AutomationTrigger } from '@tasuke/sdk';
+import type { AutomationTrigger } from '@tasuke/sdk';
 import { largestExactUnit } from './automation-rule-draft';
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 
-/** A short line for the list: what triggers the rule (ADR-0085 §1). */
-export function describeAutomationTrigger(trigger: AutomationTrigger, t: Translate): string {
+/** What triggers the rule, in a few words (ADR-0085 §1). `statusName` names the exact status a time rule waits in; without it, its category is said. */
+export function describeAutomationTrigger(trigger: AutomationTrigger, t: Translate, statusName?: (id: string) => string): string {
   if (trigger.type === 'EVENT') return t(`config.automations.trigger.event.${trigger.event}`);
   const after = largestExactUnit(trigger.after.amount, trigger.after.unit);
   const unit = t(`config.automations.trigger.timeUnit.${after.unit}`, { count: after.amount });
   if (trigger.status === null) return t('config.automations.trigger.timeAny', { unit });
-  const category = t(`config.automations.statusCategory.${trigger.status.category}`);
+  const { statusId } = trigger.status;
+  const category = statusId !== null && statusName !== undefined ? statusName(statusId) : t(`config.automations.statusCategory.${trigger.status.category}`);
   return t('config.automations.trigger.timeInStatus', { unit, category });
 }
 
@@ -21,9 +22,4 @@ export function copiedRuleName(name: string, wording: (name: string) => string):
   const characters = [...name];
   const excess = [...wording(name)].length - MAX_RULE_NAME;
   return excess <= 0 ? wording(name) : wording(characters.slice(0, Math.max(0, characters.length - excess)).join('').trimEnd());
-}
-
-/** How many actions the rule holds, for the list row. */
-export function automationActionCount(rule: AutomationRule): number {
-  return rule.actions.length;
 }

@@ -2,8 +2,10 @@
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 import type { AutomationRule } from '@tasuke/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { nextTick } from 'vue';
 import es from '../../../../i18n/locales/es.json';
 import type { AutomationRuleActions } from '../../../composables/useAutomationRules';
+import { setLocale } from '../../../test-support/setup';
 import { createLookup, EMPTY_DIRECTORY } from '../../../utils/directory';
 import AutomationRuleEditor from '../AutomationRuleEditor.vue';
 import AutomationsPanel from '../AutomationsPanel.vue';
@@ -30,6 +32,7 @@ beforeEach(() => {
   vi.stubGlobal('useApi', () => vi.fn(() => Promise.resolve({ items: [], nextCursor: null })));
 });
 afterEach(() => {
+  setLocale('es');
   vi.unstubAllGlobals();
 });
 
@@ -118,12 +121,50 @@ describe('a row of the list', () => {
     wrapper.unmount();
   });
 
-  it('keeps the summary of the rule under its title, without repeating the state', () => {
+  it('says the whole rule under its name, in the language of the panel, without repeating the state', async () => {
+    const { wrapper } = make(undefined, { rules: [{ ...rule, conditions: { all: [{ field: 'CHANNEL', operator: 'IS', value: 'EMAIL' }], any: [] } }] });
+    const said = () => wrapper.get('[data-part="automation-sentence"]').text();
+    expect(said()).toBe('Cuando se crea un ticket, si el canal es correo, entonces cambia la prioridad a Urgente.');
+    setLocale('en');
+    await nextTick();
+    expect(said()).toBe('When a ticket is created, if the channel is email, then set the priority to Urgent.');
+    wrapper.unmount();
+  });
+
+  it('marks what the customer sees, and only that', () => {
+    const notice: AutomationRule = { ...second, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Texto del aviso' }] };
+    const { wrapper } = make(undefined, { rules: [rule, notice] });
+    const [internal, seen] = wrapper.findAll('[data-part="automation-sentence"]').map((sentence) => sentence.text());
+    expect(seen).toBe(`Cuando se crea un ticket, envía un aviso al cliente. ${es.config.automations.sentence.customerSees}`);
+    expect(internal).not.toContain(es.config.automations.sentence.customerSees);
+    wrapper.unmount();
+  });
+
+  it('reads the aliases and the form fields only when a rule names one, and says their names once read', async () => {
+    const aliasId = '00000000-0000-7000-8000-0000000000f1';
+    const fieldId = '00000000-0000-7000-8000-0000000000f2';
+    let answer: () => void = () => undefined;
+    const api = vi.fn((url: string) =>
+      url.endsWith('/aliases')
+        ? new Promise((resolve) => (answer = () => resolve({ items: [{ id: aliasId, label: 'Web', groupId: 'g', groupName: 'Grupo', available: true }] })))
+        : Promise.resolve({ fields: [{ id: fieldId, label: 'Puestos', type: 'NUMBER', options: [], archived: false }] }),
+    );
+    vi.stubGlobal('useApi', () => api);
     const { wrapper } = make();
-    const meta = wrapper.get('.automations__meta').text();
-    expect(meta).toContain(es.config.automations.trigger.event.TICKET_CREATED);
-    expect(meta).toContain('1 acción');
-    expect(meta).not.toContain(es.config.automations.enabled);
+    await flushPromises();
+    expect(api).not.toHaveBeenCalled();
+    await wrapper.setProps({
+      rules: [
+        { ...rule, conditions: { all: [{ field: 'ALIAS', operator: 'IS', value: aliasId }], any: [{ field: 'CUSTOM_FIELD', fieldId, operator: 'GT', value: 10 }] } },
+      ],
+    });
+    await flushPromises();
+    expect(api.mock.calls.map(([url]) => url).sort()).toEqual([`/api/products/${rule.productId}/aliases`, `/api/products/${rule.productId}/custom-fields`]);
+    const said = () => wrapper.get('[data-part="automation-sentence"]').text();
+    expect(said()).toContain('si cumple una condición sobre el alias y «Puestos» es mayor que 10,');
+    answer();
+    await flushPromises();
+    expect(said()).toContain('si el alias es Web · Grupo y «Puestos» es mayor que 10,');
     wrapper.unmount();
   });
 

@@ -2730,7 +2730,6 @@
       "enabled": "On",
       "disabled": "Off",
       "stopProcessing": "Stops later rules",
-      "actionCount": "No actions | {count} action | {count} actions",
       "empty": {
         "title": "No rules yet",
         "text": "When you add rules, they appear here in the order they apply."
@@ -2772,6 +2771,120 @@
       "moveDown": "Move down",
       "deleteTitle": "Delete this rule?",
       "deleteText": "“{name}” will stop running and cannot be restored.",
+      "sentence": {
+        "whole": "{when}, {actions}.",
+        "wholeIf": "{when}, if {conditions}, then {actions}.",
+        "group": "On every ticket: {actions}.",
+        "groupIf": "If {conditions}: {actions}.",
+        "groupTime": "{when}: {actions}.",
+        "groupTimeIf": "{when}, if {conditions}: {actions}.",
+        "besides": "{all}, and also {any}",
+        "gone": "(no longer available)",
+        "gap": "…",
+        "nothing": "do nothing",
+        "customerSees": "The customer sees it.",
+        "condition": {
+          "CHANNEL": {
+            "IS": "the channel is {value}",
+            "IS_NOT": "the channel is not {value}"
+          },
+          "ORIGIN": {
+            "IS": "the origin is {value}",
+            "IS_NOT": "the origin is not {value}"
+          },
+          "TOPIC": {
+            "IS": "the topic is {value}",
+            "IS_NOT": "the topic is not {value}"
+          },
+          "PRIORITY": {
+            "IS": "the priority is {value}",
+            "IS_NOT": "the priority is not {value}"
+          },
+          "ASSIGNEE": {
+            "IS": "the assignee is {value}",
+            "IS_NOT": "the assignee is not {value}"
+          },
+          "OWNER_TEAM": {
+            "IS": "the owner team is {value}",
+            "IS_NOT": "the owner team is not {value}"
+          },
+          "COMPANY": {
+            "IS": "the company is {value}",
+            "IS_NOT": "the company is not {value}"
+          },
+          "SLA": {
+            "IS": "the {clock} SLA is {value}",
+            "IS_NOT": "the {clock} SLA is not {value}"
+          },
+          "STATUS_CATEGORY": {
+            "IS": "the status category is {value}",
+            "IS_NOT": "the status category is not {value}"
+          },
+          "STATUS": {
+            "IS": "the status is {value}",
+            "IS_NOT": "the status is not {value}"
+          },
+          "TICKET_TAG": {
+            "IS": "the ticket has the tag {value}",
+            "IS_NOT": "the ticket does not have the tag {value}"
+          },
+          "COMPANY_TAG": {
+            "IS": "the company has the tag {value}",
+            "IS_NOT": "the company does not have the tag {value}"
+          },
+          "ALIAS": {
+            "IS": "the alias is {value}",
+            "IS_NOT": "the alias is not {value}"
+          },
+          "other": "it meets another condition"
+        },
+        "none": {
+          "TOPIC": {
+            "IS": "it has no topic",
+            "IS_NOT": "it has a topic"
+          },
+          "ASSIGNEE": {
+            "IS": "it has no assignee",
+            "IS_NOT": "it has an assignee"
+          },
+          "COMPANY": {
+            "IS": "it has no company",
+            "IS_NOT": "it has a company"
+          }
+        },
+        "customField": {
+          "IS": "“{field}” is {value}",
+          "IS_NOT": "“{field}” is not {value}",
+          "CONTAINS": "“{field}” includes {value}",
+          "GT": "“{field}” is greater than {value}",
+          "LT": "“{field}” is less than {value}",
+          "checked": "“{field}” is checked",
+          "unchecked": "“{field}” is not checked"
+        },
+        "unread": {
+          "alias": "it meets a condition on the alias",
+          "customField": "it meets a condition on a form field"
+        },
+        "action": {
+          "SET_PRIORITY": "set the priority to {value}",
+          "SET_ASSIGNEE": "assign it to {value}",
+          "unassign": "leave it unassigned",
+          "SET_TOPIC": "change the topic to {value}",
+          "ADD_TICKET_TAG": "add the tag {value}",
+          "REMOVE_TICKET_TAG": "remove the tag {value}",
+          "SET_STATUS": "change the status to {value}",
+          "SET_STATUS_CATEGORY": "move it to {value}",
+          "ADD_INTERNAL_NOTE": "leave an internal note",
+          "SEND_CUSTOMER_NOTICE": "send a notice to the customer",
+          "notify": {
+            "ASSIGNEE": "notify the assignee",
+            "OWNER_TEAM": "notify the owner team",
+            "TEAM": "notify the team {value}",
+            "AGENTS": "notify {value}"
+          },
+          "other": "apply another action"
+        }
+      },
       "runs": {
         "open": "Run history",
         "title": "Run history — {name}",

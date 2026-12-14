@@ -2730,7 +2730,6 @@
       "enabled": "Activa",
       "disabled": "Apagada",
       "stopProcessing": "No sigue con las demás",
-      "actionCount": "Sin acciones | {count} acción | {count} acciones",
       "empty": {
         "title": "Aún no hay reglas",
         "text": "Cuando agregues reglas, aparecerán aquí en el orden en que se aplican."
@@ -2772,6 +2771,120 @@
       "moveDown": "Bajar",
       "deleteTitle": "¿Eliminar esta regla?",
       "deleteText": "«{name}» dejará de ejecutarse y no se puede recuperar.",
+      "sentence": {
+        "whole": "{when}, {actions}.",
+        "wholeIf": "{when}, si {conditions}, entonces {actions}.",
+        "group": "A todos los tickets: {actions}.",
+        "groupIf": "Si {conditions}: {actions}.",
+        "groupTime": "{when}: {actions}.",
+        "groupTimeIf": "{when}, si {conditions}: {actions}.",
+        "besides": "{all}, y además {any}",
+        "gone": "(ya no disponible)",
+        "gap": "…",
+        "nothing": "no hace nada",
+        "customerSees": "Lo ve el cliente.",
+        "condition": {
+          "CHANNEL": {
+            "IS": "el canal es {value}",
+            "IS_NOT": "el canal no es {value}"
+          },
+          "ORIGIN": {
+            "IS": "el origen es {value}",
+            "IS_NOT": "el origen no es {value}"
+          },
+          "TOPIC": {
+            "IS": "el tema es {value}",
+            "IS_NOT": "el tema no es {value}"
+          },
+          "PRIORITY": {
+            "IS": "la prioridad es {value}",
+            "IS_NOT": "la prioridad no es {value}"
+          },
+          "ASSIGNEE": {
+            "IS": "el responsable es {value}",
+            "IS_NOT": "el responsable no es {value}"
+          },
+          "OWNER_TEAM": {
+            "IS": "el equipo dueño es {value}",
+            "IS_NOT": "el equipo dueño no es {value}"
+          },
+          "COMPANY": {
+            "IS": "la empresa es {value}",
+            "IS_NOT": "la empresa no es {value}"
+          },
+          "SLA": {
+            "IS": "el SLA de {clock} está {value}",
+            "IS_NOT": "el SLA de {clock} no está {value}"
+          },
+          "STATUS_CATEGORY": {
+            "IS": "la categoría de estado es {value}",
+            "IS_NOT": "la categoría de estado no es {value}"
+          },
+          "STATUS": {
+            "IS": "el estado es {value}",
+            "IS_NOT": "el estado no es {value}"
+          },
+          "TICKET_TAG": {
+            "IS": "el ticket tiene la etiqueta {value}",
+            "IS_NOT": "el ticket no tiene la etiqueta {value}"
+          },
+          "COMPANY_TAG": {
+            "IS": "la empresa tiene la etiqueta {value}",
+            "IS_NOT": "la empresa no tiene la etiqueta {value}"
+          },
+          "ALIAS": {
+            "IS": "el alias es {value}",
+            "IS_NOT": "el alias no es {value}"
+          },
+          "other": "cumple otra condición"
+        },
+        "none": {
+          "TOPIC": {
+            "IS": "no tiene tema",
+            "IS_NOT": "tiene tema"
+          },
+          "ASSIGNEE": {
+            "IS": "no tiene responsable",
+            "IS_NOT": "tiene responsable"
+          },
+          "COMPANY": {
+            "IS": "no tiene empresa",
+            "IS_NOT": "tiene empresa"
+          }
+        },
+        "customField": {
+          "IS": "«{field}» es {value}",
+          "IS_NOT": "«{field}» no es {value}",
+          "CONTAINS": "«{field}» incluye {value}",
+          "GT": "«{field}» es mayor que {value}",
+          "LT": "«{field}» es menor que {value}",
+          "checked": "«{field}» está marcado",
+          "unchecked": "«{field}» no está marcado"
+        },
+        "unread": {
+          "alias": "cumple una condición sobre el alias",
+          "customField": "cumple una condición sobre un campo del formulario"
+        },
+        "action": {
+          "SET_PRIORITY": "cambia la prioridad a {value}",
+          "SET_ASSIGNEE": "lo asigna a {value}",
+          "unassign": "lo deja sin asignar",
+          "SET_TOPIC": "cambia el tema a {value}",
+          "ADD_TICKET_TAG": "agrega la etiqueta {value}",
+          "REMOVE_TICKET_TAG": "quita la etiqueta {value}",
+          "SET_STATUS": "cambia el estado a {value}",
+          "SET_STATUS_CATEGORY": "lo pasa a {value}",
+          "ADD_INTERNAL_NOTE": "deja una nota interna",
+          "SEND_CUSTOMER_NOTICE": "envía un aviso al cliente",
+          "notify": {
+            "ASSIGNEE": "avisa al responsable",
+            "OWNER_TEAM": "avisa al equipo dueño",
+            "TEAM": "avisa al equipo {value}",
+            "AGENTS": "avisa a {value}"
+          },
+          "other": "aplica otra acción"
+        }
+      },
       "runs": {
         "open": "Historial de ejecuciones",
         "title": "Historial de ejecuciones — {name}",

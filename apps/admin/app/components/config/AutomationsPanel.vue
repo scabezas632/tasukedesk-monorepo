@@ -2,11 +2,15 @@
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 import type { AutomationRule } from '@tasuke/sdk';
 import type { AutomationRuleActions } from '../../composables/useAutomationRules';
+import { useProductAliases } from '../../composables/useProductAliases';
+import { useTicketFieldCatalog } from '../../composables/useTicketFieldCatalog';
 import type { StatusDoubt } from '../../utils/automation-status-check';
 import type { Lookup } from '../../utils/directory';
 import { NEW_RULE, withRule } from '../../utils/automation-address';
 import { emptyRuleDraft, ruleDraftValidationIssue, ruleToDraft } from '../../utils/automation-rule-draft';
-import { automationActionCount, copiedRuleName, describeAutomationTrigger } from '../../utils/automation-rules';
+import { sayAutomationRule } from '../../utils/automation-rule-sentence';
+import type { RuleNames, RuleWords } from '../../utils/automation-rule-sentence';
+import { copiedRuleName } from '../../utils/automation-rules';
 import { problemMessageKey } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
 import AutomationRuleEditor from './AutomationRuleEditor.vue';
@@ -34,7 +38,15 @@ const props = defineProps<{
 const opened = defineModel<string>('opened');
 /** `update:dirty`: whether the open rule holds changes that were not saved. */
 const emit = defineEmits<{ 'update:dirty': [dirty: boolean] }>();
-const { t, te } = useI18n();
+const { t, te, locale } = useI18n();
+
+/** What the sentence of each rule names. The aliases and the form fields are read only for a list whose rules test one. */
+const productNaming = (field: 'ALIAS' | 'CUSTOM_FIELD') =>
+  computed(() => (props.rules.some(({ conditions }) => [...conditions.all, ...conditions.any].some((condition) => condition.field === field)) ? props.productId : undefined));
+const { aliases, status: aliasesStatus } = useProductAliases(productNaming('ALIAS'));
+const fieldCatalog = useTicketFieldCatalog(productNaming('CUSTOM_FIELD'));
+const names = computed((): RuleNames => ({ lookup: props.lookup, aliases: aliasesStatus.value === 'ready' ? aliases.value : undefined, customFields: fieldCatalog.value?.fields }));
+const words = computed((): RuleWords => ({ t: (key, params) => t(key, params ?? {}), locale: locale.value }));
 
 const busy = ref<string>();
 const notice = ref<string>();
@@ -316,9 +328,13 @@ async function confirmDelete(): Promise<void> {
               >{{ rule.name }}</NuxtLink>
             </p>
             <p class="automations__meta">
-              <span>{{ describeAutomationTrigger(rule.trigger, (key, params) => t(key, params ?? {})) }}</span>
-              <span aria-hidden="true"> · </span>
-              <span>{{ t('config.automations.actionCount', { count: automationActionCount(rule) }, automationActionCount(rule)) }}</span>
+              <span data-part="automation-sentence">
+                {{ sayAutomationRule(rule, names, words) }}
+                <strong
+                  v-if="rule.actions.some((action) => action.type === 'SEND_CUSTOMER_NOTICE')"
+                  class="automations__seen"
+                >{{ t('config.automations.sentence.customerSees') }}</strong>
+              </span>
               <template v-if="rule.stopProcessing">
                 <span aria-hidden="true"> · </span>
                 <span>{{ t('config.automations.stopProcessing') }}</span>
@@ -326,7 +342,7 @@ async function confirmDelete(): Promise<void> {
             </p>
             <!-- ADR-0115 §2: deleting a topic can leave a rule without actions, paused; turned on, it would do nothing. -->
             <UiNotice
-              v-if="automationActionCount(rule) === 0"
+              v-if="rule.actions.length === 0"
               tone="warning"
               compact
               data-part="automation-no-actions"
@@ -499,6 +515,9 @@ async function confirmDelete(): Promise<void> {
   margin: 0;
   color: var(--color-ink-muted);
   font-size: var(--text-sm);
+}
+.automations__seen {
+  color: var(--color-ink);
 }
 .automations__dots {
   font-size: var(--text-lg);
