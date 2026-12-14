@@ -65,7 +65,8 @@ describe('the page of a field request, whole', () => {
   /** The one the in-memory stores read, so a link only finds what its organization has. */
   const tenants = testTenants;
   const links = new InMemoryFieldRequestLinkStore();
-  const tokens = createFieldRequestTokens(createKeyedHasher(config), links);
+  const clock = new FakeClock(new Date('2026-12-14T12:00:00.000Z'));
+  const tokens = createFieldRequestTokens(createKeyedHasher(config), links, clock);
   const ids = new FakeIdGenerator();
   let counter = 0;
   let requestId: string;
@@ -73,7 +74,6 @@ describe('the page of a field request, whole', () => {
   let requests: InMemoryFieldRequestLog;
   let attachments: InMemoryAttachmentRepository;
   let ticketId: string;
-  let clock: FakeClock;
   const server = () => request(app.getHttpServer() as never);
   const mint = (over: { requestId?: string; tenantId?: TenantId } = {}) => tokens.issue({ requestId: over.requestId ?? requestId, tenantId: over.tenantId ?? TEST_TENANT_ID, expiresAt: LINK_WORKS_UNTIL });
   const ask = (over: { id?: string; expiresAt?: Date | null } = {}) => requests.record({ id: requestId, ticketId, contactId: JANE, ruleId: null, fieldIds: [INVOICE.id], requestedAt: clock.now(), expiresAt: LINK_WORKS_UNTIL, ...over });
@@ -84,7 +84,6 @@ describe('the page of a field request, whole', () => {
   };
 
   beforeAll(async () => {
-    clock = new FakeClock(new Date('2026-12-14T12:00:00.000Z'));
     tickets = new InMemoryTicketRepository();
     requests = new InMemoryFieldRequestLog();
     attachments = new InMemoryAttachmentRepository();
@@ -151,7 +150,7 @@ describe('the page of a field request, whole', () => {
       expect([name, shown.status, shown.text === reference, sent.status, sent.text === reference]).toEqual([name, 200, true, 200, true]);
     };
     await refuses('a survey token of the same key', await createSatisfactionSurveyTokenIssuer(config).issue({ surveyId: requestId, tenantId: TEST_TENANT_ID, expiresAt: LINK_WORKS_UNTIL }));
-    await refuses('one of another installation', await createFieldRequestTokens(createKeyedHasher({ keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', key: randomBytes(32) }] } }), new InMemoryFieldRequestLinkStore()).issue({ requestId, tenantId: TEST_TENANT_ID, expiresAt: LINK_WORKS_UNTIL }));
+    await refuses('one of another installation', await createFieldRequestTokens(createKeyedHasher({ keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', key: randomBytes(32) }] } }), new InMemoryFieldRequestLinkStore(), clock).issue({ requestId, tenantId: TEST_TENANT_ID, expiresAt: LINK_WORKS_UNTIL }));
     const [expired, unlinked] = [ids.next(), ids.next()];
     await ask({ id: expired, expiresAt: clock.now() });
     await refuses('an expired one', await mint({ requestId: expired }));

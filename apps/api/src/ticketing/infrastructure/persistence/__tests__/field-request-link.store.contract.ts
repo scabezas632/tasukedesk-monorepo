@@ -14,15 +14,15 @@ export function fieldRequestLinkStoreContract(make: () => Promise<FieldRequestLi
     const links = await make();
     await links.record(entry());
     await links.record(entry({ tokenHash: 'b'.repeat(64), requestId: OTHER_REQUEST, tenantId: OTHER_TENANT_ID }));
-    expect(await links.find('a'.repeat(64))).toEqual({ requestId: REQUEST, tenantId: TEST_TENANT_ID });
-    expect(await links.find('b'.repeat(64))).toEqual({ requestId: OTHER_REQUEST, tenantId: OTHER_TENANT_ID });
+    expect(await links.find('a'.repeat(64))).toEqual(entry());
+    expect(await links.find('b'.repeat(64))).toEqual(entry({ tokenHash: 'b'.repeat(64), requestId: OTHER_REQUEST, tenantId: OTHER_TENANT_ID }));
     expect(await links.find('c'.repeat(64))).toBeUndefined();
   });
 
-  it('keeps one entry for a link recorded again', async () => {
+  it('keeps the last instant of a link recorded again', async () => {
     const links = await make();
     await links.record(entry());
     await links.record(entry({ expiresAt: new Date('2099-02-01T00:00:00.000Z') }));
-    expect(await links.find('a'.repeat(64))).toEqual({ requestId: REQUEST, tenantId: TEST_TENANT_ID });
+    expect(await links.find('a'.repeat(64))).toEqual(entry({ expiresAt: new Date('2099-02-01T00:00:00.000Z') }));
   });
 }

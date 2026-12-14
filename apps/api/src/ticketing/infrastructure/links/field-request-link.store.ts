@@ -1,5 +1,4 @@
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
-import type { FieldRequestClaims } from '../../application/field-request-access.js';
 
 /** The link of one request, by the hash of its token. */
 export interface FieldRequestLinkEntry {
@@ -7,7 +6,7 @@ export interface FieldRequestLinkEntry {
   readonly tokenHash: string;
   readonly requestId: string;
   readonly tenantId: TenantId;
-  /** When the entry may be forgotten. Whether the link still works is the request's to say, never this. */
+  /** Until when the link works; the store may forget the entry after it, not at once. */
   readonly expiresAt: Date;
 }
 
@@ -18,6 +17,6 @@ export interface FieldRequestLinkEntry {
 export interface FieldRequestLinkStore {
   /** Written again for every attempt to send the e-mail: the last instant stays. */
   record(entry: FieldRequestLinkEntry): Promise<void>;
-  /** `undefined` for a hash it does not have. */
-  find(tokenHash: string): Promise<FieldRequestClaims | undefined>;
+  /** `undefined` for a hash it does not have. It may answer one that expired: who asks looks at the instant. */
+  find(tokenHash: string): Promise<FieldRequestLinkEntry | undefined>;
 }

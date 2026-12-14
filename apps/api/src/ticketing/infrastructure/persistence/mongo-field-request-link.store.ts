@@ -3,7 +3,6 @@ import type { Model } from 'mongoose';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { TenantId } from '../../../shared/kernel/tenant-id.js';
-import type { FieldRequestClaims } from '../../application/field-request-access.js';
 import type { FieldRequestLinkEntry, FieldRequestLinkStore } from '../links/field-request-link.store.js';
 
 export const FIELD_REQUEST_LINKS_COLLECTION = 'field_request_links';
@@ -41,8 +40,8 @@ export class MongoFieldRequestLinkStore implements FieldRequestLinkStore {
     await this.model.updateOne({ _id: tokenHash }, { $set: { tenantId: toBinary(tenantId), requestId: toBinary(requestId), expiresAt } }, { upsert: true }).exec();
   }
 
-  async find(tokenHash: string): Promise<FieldRequestClaims | undefined> {
+  async find(tokenHash: string): Promise<FieldRequestLinkEntry | undefined> {
     const doc = await this.model.findById(tokenHash).lean<FieldRequestLinkDoc>().exec();
-    return doc === null ? undefined : { requestId: fromBinary(doc.requestId), tenantId: TenantId(fromBinary(doc.tenantId)) };
+    return doc === null ? undefined : { tokenHash, requestId: fromBinary(doc.requestId), tenantId: TenantId(fromBinary(doc.tenantId)), expiresAt: doc.expiresAt };
   }
 }

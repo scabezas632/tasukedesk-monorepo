@@ -37,7 +37,7 @@ const PAGE_RATE_LIMIT = { limit: 120, windowSeconds: 60, maxKeys: 10_000 };
 /** The page where a customer completes the fields their ticket misses (ADR-0145 §6-§9): its tokens, its limit and its two use cases. Spread into `TicketingModule`. */
 export const FIELD_REQUEST_PROVIDERS: Provider[] = [
   fieldRequestLinkStoreProvider,
-  { provide: FIELD_REQUEST_TOKENS, useFactory: (hasher: KeyedHasher, links: FieldRequestLinkStore) => createFieldRequestTokens(hasher, links), inject: [KEYED_HASHER, FIELD_REQUEST_LINK_STORE] },
+  { provide: FIELD_REQUEST_TOKENS, useFactory: (hasher: KeyedHasher, links: FieldRequestLinkStore, clock: Clock) => createFieldRequestTokens(hasher, links, clock), inject: [KEYED_HASHER, FIELD_REQUEST_LINK_STORE, CLOCK] },
   {
     provide: FIELD_REQUEST_LINK,
     useFactory: (config: ConfigType<typeof apiPublicUrlConfig>, tokens: FieldRequestTokens): FieldRequestLink => new ConfigFieldRequestLink(config.publicUrl ?? 'http://localhost:3000', tokens),
