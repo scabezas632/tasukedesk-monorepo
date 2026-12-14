@@ -57,6 +57,7 @@ const PHOTOS = aCustomField({ id: f(3), key: 'photos', label: 'Fotos', type: 'FI
 const SUGG = aCustomField({ id: f(4), key: 'suggested', label: 'Sugerido', fill: 'SUGGESTED' });
 const PROJECT = aCustomField({ id: f(5), key: 'projectId', label: 'Obra', type: 'SELECT', source: 'HOST', defaultRule: 'REQUIRED' });
 const COMPANY = aCustomField({ id: f(6), key: 'companyId', label: 'Empresa', fill: 'CONTEXT', trust: 'TOKEN' });
+const STOPPED = aCustomField({ id: f(8), key: 'stopped', label: '¿Está detenida la obra?', type: 'CHECKBOX' });
 const HIDDEN = aCustomField({ id: f(7), key: 'hiddenOne', label: 'Oculto', defaultRule: 'HIDDEN' });
 
 /** ADR-0145 §6, §9: the page with its real tokens, guards and use cases, over HTTP: what each piece promises alone holds for a request that tries to get around it. */
@@ -91,7 +92,7 @@ describe('the page of a field request, whole', () => {
     statuses.set(PRODUCT, STATUS, StatusCategory.OPEN);
     statuses.set(PRODUCT, SOLVED, StatusCategory.SOLVED);
     const forms = new FakeCustomFieldFormDirectory();
-    forms.define(PRODUCT, [INVOICE, NOTE, PHOTOS, SUGG, PROJECT, COMPANY, HIDDEN]);
+    forms.define(PRODUCT, [INVOICE, NOTE, PHOTOS, SUGG, PROJECT, COMPANY, HIDDEN, STOPPED]);
     const settings = new FakeReplySettingsDirectory();
     settings.set(PRODUCT, 'iBuilder');
     const contexts = new DefaultDomainContextFactory(clock, ids);
@@ -178,7 +179,7 @@ describe('the page of a field request, whole', () => {
 
   it('shows the fields the customer can answer and nothing else of the ticket', async () => {
     const page = await server().get(address(await mint())).expect(200);
-    expect([...page.text.matchAll(/ name="([^"]+)"/g)].map((match) => match[1]).filter((name) => name?.startsWith('f.'))).toEqual(['f.invoice', 'f.note', 'f.photos']);
+    expect([...page.text.matchAll(/ name="([^"]+)"/g)].map((match) => match[1]).filter((name) => name?.startsWith('f.'))).toEqual(['f.invoice', 'f.note', 'f.photos', 'f.stopped', 'f.stopped', 'f.stopped']);
     for (const secret of ['SECRETO', 'Jane', 'jane@', 'acme', 'Obra', 'Empresa', 'Sugerido', 'Oculto']) expect(page.text).not.toContain(secret);
   });
 
@@ -191,6 +192,14 @@ describe('the page of a field request, whole', () => {
     expect(tickets.outbox.map((event) => [event.type, event.actor, (event.payload as { origin?: string }).origin])).toEqual([['ticketing.ticket-custom-fields-changed', expect.objectContaining({ type: 'CONTACT', id: JANE }), 'FIELD_REQUEST']]);
     const same = (snapshot: typeof before) => ({ ...snapshot, customFields: [], version: 0, updatedAt: null });
     expect(same((await stored()).toSnapshot())).toEqual(same(before));
+  });
+
+  it('takes the blank answer an optional yes or no starts with as no answer, and a no as a no', async () => {
+    const url = address(await mint());
+    await server().post(url).field('f.invoice', 'F-1').field('f.stopped', '').expect(303);
+    expect(await written()).toEqual({ invoice: 'F-1' });
+    await server().post(url).field('f.stopped', 'false').expect(303);
+    expect(await written()).toEqual({ invoice: 'F-1', stopped: false });
   });
 
   it('keeps one answer and one file when the form is sent twice at once', async () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { None, Some } from '../../../shared/kernel/result.js';
@@ -39,5 +40,13 @@ describe('the look of the public pages of a product', () => {
 
   it('is the default one, with no logo, for a product whose widget shows nothing: unknown or inactive', async () => {
     expect(await directoryOf(options({ radius: 2, logo: { light: 'sun' } })).appearanceOf('019a0000-0000-7000-8000-0000000000a2')).toEqual(DEFAULT_PUBLIC_PAGE_APPEARANCE);
+  });
+
+  it('is the default one when it cannot be read: the customer still gets the form, and the log says so', async () => {
+    const logger = new FakeAppLogger();
+    const broken = { execute: () => Promise.reject(new TypeError('connection lost to db-1')) } as unknown as GetPublicWidgetAppearance;
+    const look = await new ProductsPublicPageAppearanceDirectory(broken, new WidgetLogoUrls('https://desk.example.com/api/'), logger).appearanceOf(PRODUCT);
+    expect(look).toEqual(DEFAULT_PUBLIC_PAGE_APPEARANCE);
+    expect(logger.warnings).toEqual([{ event: 'public_page_appearance_unavailable', fields: { productId: PRODUCT, code: 'TypeError' } }]);
   });
 });
