@@ -449,6 +449,11 @@ export interface ReplyDetails {
   /** ADR-0141 §5: «Incluir la conversación»: the e-mail carries the ticket's public conversation under the reply. Absent when not (and on a reply stored before). */
   includeConversation?: boolean;
   /**
+   * ADR-0145 §8: the reply asks the customer for the missing fields: the id of the request that the e-mail of this send makes, a new one on every resend. Never the link,
+   * which the e-mail channel writes. Absent when the reply does not ask, and once its e-mail left without the link (nothing was missing any more).
+   */
+  fieldRequestId?: string;
+  /**
    * ADR-0141 §3: the copy (`Cc`) the e-mail of this reply left with, normalized: who got it besides the contact. PERSONAL DATA (stored under `pii`). Recorded when
    * the reply is delivered by e-mail, so that its delivery effects add to the ticket's copy, and take out of the awaiting list, exactly the addresses it went to.
    * Absent on a reply not delivered by e-mail, and on one delivered before it was recorded.
@@ -488,6 +493,8 @@ export interface ScheduleReplyInput {
   readonly copyChange?: ReplyCopyChange;
   /** ADR-0141 §5: «Incluir la conversación». */
   readonly includeConversation?: boolean;
+  /** ADR-0145 §8: «Pedir al cliente»: its e-mail carries the link to complete the missing fields. */
+  readonly requestMissingFields?: boolean;
 }
 
 /**
@@ -682,7 +689,7 @@ export class Message extends AggregateRoot<string> {
     );
     if (message.isErr()) return message;
     const created = message.unwrap();
-    created.state.reply = { productId: input.productId, status: DeliveryStatus.SCHEDULED, sendAt: new Date(input.sendAt), sentAt: null, failureReason: null, effectsAppliedAt: null, channelWaitSince: null, channelWarnedAt: null, signature: input.signature, senderName: input.senderName, awaitCustomerReply: input.awaitCustomerReply === true, sendNumber: 1, deliveryDelayedAt: null, bounceCode: null, ...holdOf(input.heldBy), ...copyOf(input.copyChange, input.includeConversation) };
+    created.state.reply = { productId: input.productId, status: DeliveryStatus.SCHEDULED, sendAt: new Date(input.sendAt), sentAt: null, failureReason: null, effectsAppliedAt: null, channelWaitSince: null, channelWarnedAt: null, signature: input.signature, senderName: input.senderName, awaitCustomerReply: input.awaitCustomerReply === true, sendNumber: 1, deliveryDelayedAt: null, bounceCode: null, ...holdOf(input.heldBy), ...copyOf(input.copyChange, input.includeConversation), ...(input.requestMissingFields === true ? { fieldRequestId: ctx.nextId() } : {}) };
     created.recordReply(REPLY_SCHEDULED, input.productId, { visibility: MessageVisibility.PUBLIC }, ctx);
     return Ok(created);
   }
@@ -994,6 +1001,11 @@ export class Message extends AggregateRoot<string> {
     return this.state.reply?.includeConversation === true;
   }
 
+  /** ADR-0145 §8: the request for the missing fields that the e-mail of this reply makes, or made; `undefined` for a reply that does not ask and for any other message. */
+  get fieldRequestId(): string | undefined {
+    return this.state.reply?.fieldRequestId;
+  }
+
   /** Whether this reply was marked «Esperar respuesta del cliente» (ADR-0058 §3); `false` for any other message. */
   get awaitsCustomerReply(): boolean {
     return this.state.reply?.awaitCustomerReply === true;
@@ -1066,9 +1078,10 @@ export class Message extends AggregateRoot<string> {
 
   /**
    * The channel took the reply: `SENT`, and `ReplyDelivered`, the one event every side effect of a reply follows (golden rule 4). An e-mail channel says the
-   * `Message-ID` the reply left with (ADR-0048 §8: ours, or the one the provider put instead), which the customer's answer refers to.
+   * `Message-ID` the reply left with (ADR-0048 §8: ours, or the one the provider put instead), which the customer's answer refers to. `withoutFieldRequest`: it asked for
+   * the missing fields and its e-mail left without the link (ADR-0145 §8), so it stops saying that it has one.
    */
-  markDelivered(ctx: DomainContext, delivered: { readonly emailMessageId?: string; readonly cc?: readonly string[] } = {}): Result<void, ReplyDeliveryStateError> {
+  markDelivered(ctx: DomainContext, delivered: { readonly emailMessageId?: string; readonly cc?: readonly string[]; readonly withoutFieldRequest?: boolean } = {}): Result<void, ReplyDeliveryStateError> {
     const reply = this.replyIn(DeliveryStatus.SENDING);
     if (reply.isErr()) return reply;
     const emailMessageId = delivered.emailMessageId;
@@ -1076,6 +1089,7 @@ export class Message extends AggregateRoot<string> {
     if (sent !== undefined) this.state.email = sent;
     const details: ReplyDetails = { ...reply.unwrap() };
     delete details.deliveredCc; // the copy of an earlier delivery (one that bounced, then was resent) never stands for this one
+    if (delivered.withoutFieldRequest === true) delete details.fieldRequestId;
     this.moveTo({ ...details, status: DeliveryStatus.SENT, sentAt: ctx.now, channelWaitSince: null, channelWarnedAt: null, ...(delivered.cc === undefined ? {} : { deliveredCc: [...delivered.cc] }) });
     this.recordReply(REPLY_DELIVERED, undefined, { authorId: this.replyAuthorId() }, ctx);
     return Ok(undefined);
@@ -1145,7 +1159,7 @@ export class Message extends AggregateRoot<string> {
     const failed: ReplyDetails = { ...reply.unwrap() };
     delete failed.heldBy; // a resend is the agent's own send on the ticket: no common reply holds it any more
     // `effectsAppliedAt` stays (ADR-0061 §5): the ReplyDelivered of the next send never applies the effects again.
-    this.moveTo({ ...failed, status: DeliveryStatus.SCHEDULED, sendAt: ctx.now, failureReason: null, bounceCode: null, deliveryDelayedAt: null, sendNumber: failed.sendNumber + 1 });
+    this.moveTo({ ...failed, status: DeliveryStatus.SCHEDULED, sendAt: ctx.now, failureReason: null, bounceCode: null, deliveryDelayedAt: null, sendNumber: failed.sendNumber + 1, ...(failed.fieldRequestId === undefined ? {} : { fieldRequestId: ctx.nextId() }) });
     this.recordReply(REPLY_RESENT, undefined, {}, ctx);
     return Ok(undefined);
   }

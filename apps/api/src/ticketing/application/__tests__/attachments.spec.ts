@@ -393,6 +393,7 @@ describe('attachments of messages (ADR-0049)', () => {
         ],
         copyChange: { add: [], remove: [] }, // ADR-0141 §3: this reply asked nothing of the copy
         includeConversation: false,
+        requestMissingFields: false,
       });
       for (const file of [image, invoice]) expect(await stateOf(file)).toMatchObject({ state: AttachmentState.PENDING, messageId: null });
       const again = expectOk(await reply(ada, `${body} (editado)`, [invoice, image], 'MARKDOWN'));

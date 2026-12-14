@@ -11,12 +11,11 @@ import type { Result } from '../../shared/kernel/result.js';
 import { EmailConversation } from '../domain/email-conversation.js';
 import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
 import { Message } from '../domain/message.js';
-import type { ReplyCopyChange } from '../domain/message.js';
-import type { ReplyHold } from '../domain/message.js';
+import type { ReplyHold, ScheduleReplyInput } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { Ticket } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
-import { AttachmentNotFoundError, MailboxReadOnlyError, ReplyMarkNotApplicableError, ReplyNotAllowedError, ReplySettingsUnavailableError, TicketHasNoEmailConversationError, TicketNotFoundError } from '../domain/ticketing.errors.js';
+import { AttachmentNotFoundError, FieldRequestLinkUnavailableError, MailboxReadOnlyError, ReplyMarkNotApplicableError, ReplyNotAllowedError, ReplySettingsUnavailableError, TicketHasNoEmailConversationError, TicketNotFoundError } from '../domain/ticketing.errors.js';
 import type { ParticipantLimitReachedError } from '../domain/ticketing.errors.js';
 import { checkMessageAttachments } from '../domain/attachment.js';
 import type { AttachmentLimitsConfig } from '../domain/attachment.js';
@@ -29,6 +28,7 @@ import { attachmentIdsOf, checkInlineImages, linkAttachments } from './link-atta
 import type { LinkAttachmentsError } from './link-attachments.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
 import type { AgentDirectory } from './ports/agent.directory.js';
+import type { FieldRequestLink } from './ports/field-request-link.js';
 import type { OpenEscalationsReader } from './ports/open-escalations.reader.js';
 import type { ProductReplySettings, ReplySettingsDirectory } from './ports/reply-settings.directory.js';
 import type { StatusDirectory } from './ports/status.directory.js';
@@ -59,6 +59,11 @@ export interface ReplyToCustomerCommand {
   /** ADR-0141 §5: «Incluir la conversación»: the e-mail carries the ticket's public conversation under the reply. Only an e-mail ticket takes it. */
   readonly includeConversation?: boolean | undefined;
   /**
+   * ADR-0145 §8: «Pedir al cliente»: the e-mail carries, under the text, the link to the page where the customer completes the missing fields. Only an e-mail ticket takes
+   * it; what is missing is decided when the reply leaves.
+   */
+  readonly requestMissingFields?: boolean | undefined;
+  /**
    * INTERNAL, never taken from a request: the fan-out of a common reply writes each reply held by its record (ADR-0076 §5, decision of 2026-10-21), due at
    * `until` instead of the end of the product's window; the record then releases them all to leave at one instant, and a reply it never released is withdrawn,
    * never sent alone. Everything else is a reply as any other.
@@ -88,6 +93,8 @@ export interface ReplyToCustomerDeps {
   /** The e-mail conversations and the support mailboxes (ADR-0141): needed for a reply that changes the copy or includes the conversation; without them, such a reply is a wiring fault. */
   readonly conversations?: EmailConversationRepository;
   readonly supportAddresses?: SupportAddressDirectory;
+  /** Whether the installation can sign the link to complete the missing fields (ADR-0145 §8); without it, a reply that asks for them is a wiring fault. */
+  readonly fieldRequestLink?: Pick<FieldRequestLink, 'canIssue'>;
 }
 
 export type ReplyToCustomerError =
@@ -100,10 +107,14 @@ export type ReplyToCustomerError =
   | InvalidMessageMarkdownError
   | ReplySettingsUnavailableError
   | TicketHasNoEmailConversationError
+  | FieldRequestLinkUnavailableError
   | ParticipantAddressError
   | ParticipantLimitReachedError
   | ConcurrencyError
   | LinkAttachmentsError;
+
+/** What a reply asks of its e-mail, as the fields `Message.scheduleReply` takes. */
+type EmailMarks = Pick<ScheduleReplyInput, 'copyChange' | 'includeConversation' | 'requestMissingFields'>;
 
 /**
  * Golden rule 1: the ONLY way an agent writes to the customer. The actor must be a member of the ticket's owner help desk team (`canReplyToCustomer`;
@@ -113,7 +124,8 @@ export type ReplyToCustomerError =
  * first response and the notifications follow `ReplyDelivered` (golden rule 4). Its files (ADR-0049) are linked in that unit of work too: only uploads of the
  * author on this ticket, at most 10 and 18 MB together with the images of the signature (an e-mail of 25 MB once encoded). ADR-0141 §3, §5: the changes it asks of the
  * ticket's copy and its «Incluir la conversación» mark are checked here (an e-mail ticket only; never the contact or a support mailbox; at most 50 in the copy it would
- * leave) and kept with the reply, apart from its text; nothing of the copy changes until the reply is delivered.
+ * leave) and kept with the reply, apart from its text; nothing of the copy changes until the reply is delivered. ADR-0145 §8: that it asks the customer for the missing
+ * fields is kept the same way (an e-mail ticket only, and an installation that can sign the link); the link is never in the message, and nobody is asked until it leaves.
  */
 export class ReplyToCustomer {
   constructor(private readonly deps: ReplyToCustomerDeps) {}
@@ -132,8 +144,8 @@ export class ReplyToCustomer {
     const awaitCustomerReply = command.awaitCustomerReply === true;
     if (awaitCustomerReply && !(await this.isEscalated(ticket))) return Err(new ReplyMarkNotApplicableError());
 
-    const copy = await this.copyOf(ticket, command);
-    if (copy.isErr()) return copy;
+    const marks = await this.emailMarksOf(ticket, command);
+    if (marks.isErr()) return marks;
 
     const productId = ticket.productId as string; // a ticket the policy lets an agent reply on is a product ticket
     const found = await settings.replySettingsFor(productId);
@@ -144,7 +156,7 @@ export class ReplyToCustomer {
 
     const attachmentIds = attachmentIdsOf(command.attachmentIds);
     if (attachmentIds === undefined) return Err(new AttachmentNotFoundError());
-    const created = Message.scheduleReply({ ticketId: ticket.id, productId, agentId: command.actor.agentId, body: command.body, bodyFormat: command.bodyFormat, signature, senderName, sendAt, attachmentIds, awaitCustomerReply, ...(command.heldBy === undefined ? {} : { heldBy: command.heldBy }), ...copy.unwrap() }, ctx);
+    const created = Message.scheduleReply({ ticketId: ticket.id, productId, agentId: command.actor.agentId, body: command.body, bodyFormat: command.bodyFormat, signature, senderName, sendAt, attachmentIds, awaitCustomerReply, ...(command.heldBy === undefined ? {} : { heldBy: command.heldBy }), ...marks.unwrap() }, ctx);
     if (created.isErr()) return created;
     const message = created.unwrap();
     const inline = await checkInlineImages(this.deps.attachments, message.inlineReferences().images, { ticketId: ticket.id, agentId: command.actor.agentId });
@@ -170,23 +182,30 @@ export class ReplyToCustomer {
   /**
    * ADR-0141 §3, §5, §8: the copy changes and the conversation mark of the command, as the fields `Message.scheduleReply` takes: none for a reply that asks for neither (the
    * ticket may be any). A reply that does ask needs an e-mail conversation; its addresses follow the rules of `ChangeTicketParticipants` and the copy they would leave has at
-   * most `MAX_PARTICIPANTS` (the same check, run on a copy of the conversation that is never saved).
+   * most `MAX_PARTICIPANTS` (the same check, run on a copy of the conversation that is never saved). ADR-0145 §8: so does one that asks for the missing fields, and a key
+   * to sign its link with.
    */
-  private async copyOf(ticket: Ticket, command: ReplyToCustomerCommand): Promise<Result<{ copyChange?: ReplyCopyChange; includeConversation?: boolean }, TicketHasNoEmailConversationError | ParticipantAddressError | ParticipantLimitReachedError>> {
+  private async emailMarksOf(ticket: Ticket, command: ReplyToCustomerCommand): Promise<Result<EmailMarks, TicketHasNoEmailConversationError | FieldRequestLinkUnavailableError | ParticipantAddressError | ParticipantLimitReachedError>> {
     const asked = (command.cc?.add?.length ?? 0) + (command.cc?.remove?.length ?? 0) > 0;
     const includeConversation = command.includeConversation === true;
-    if (!asked && !includeConversation) return Ok({});
+    const requestMissingFields = command.requestMissingFields === true;
+    if (!asked && !includeConversation && !requestMissingFields) return Ok({});
     const { conversations, supportAddresses } = this.deps;
     if (conversations === undefined || supportAddresses === undefined) throw new Error('ReplyToCustomer was wired without conversations');
     const found = await conversations.findByTicket(ticket.id);
     if (found.isNone()) return Err(new TicketHasNoEmailConversationError());
-    if (!asked) return Ok({ includeConversation });
+    if (requestMissingFields) {
+      if (this.deps.fieldRequestLink === undefined) throw new Error('ReplyToCustomer was wired without the link of the field requests');
+      if (!this.deps.fieldRequestLink.canIssue) return Err(new FieldRequestLinkUnavailableError());
+    }
+    const marks = { ...(includeConversation ? { includeConversation } : {}), ...(requestMissingFields ? { requestMissingFields } : {}) };
+    if (!asked) return Ok(marks);
     const checked = await checkParticipantChange(supportAddresses, ticket.toSnapshot().contact.email, command.cc ?? {});
     if (checked.isErr()) return checked;
     const change = checked.unwrap();
     const limit = EmailConversation.fromSnapshot(found.unwrap().toSnapshot()).changeByAgent(change); // a copy: nothing is saved
     if (limit.isErr()) return limit;
-    return Ok({ ...(change.add.length + change.remove.length > 0 ? { copyChange: change } : {}), ...(includeConversation ? { includeConversation } : {}) });
+    return Ok({ ...(change.add.length + change.remove.length > 0 ? { copyChange: change } : {}), ...marks });
   }
 
   /** ADR-0058 §3: the mark «Esperar respuesta del cliente» is for a ticket that has open escalations (asked of the escalations context). */

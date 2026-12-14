@@ -66,7 +66,7 @@ const toAggregate = (doc: MessageDoc): Message =>
               sendNumber: doc.reply.sendNumber ?? 1,
               deliveryDelayedAt: doc.reply.deliveryDelayedAt ?? null,
               bounceCode: (doc.reply.bounceCode ?? null) as BounceCode | null,
-              ...replyCopyOf(doc),
+              ...replyMarksOf(doc),
               ...(doc.reply.heldBy === null || doc.reply.heldBy === undefined ? {} : { heldBy: { commonReplyId: fromBinary(doc.reply.heldBy.commonReplyId), until: doc.reply.heldBy.until } }),
             },
       attachmentIds: (doc.attachmentIds ?? []).map(fromBinary),
@@ -95,16 +95,17 @@ const toAggregate = (doc: MessageDoc): Message =>
   );
 
 /**
- * ADR-0141 §3, §5: the copy changes (under `pii`), the conversation mark and the copy a delivered reply left with (under `pii`) of a stored reply, as fields of its
- * snapshot; none on a reply stored before them.
+ * ADR-0141 §3, §5: the copy changes (under `pii`), the conversation mark and the copy a delivered reply left with (under `pii`) of a stored reply, and the request for the
+ * missing fields it makes (ADR-0145 §8), as fields of its snapshot; none on a reply stored before them.
  */
-const replyCopyOf = (doc: MessageDoc): { copyChange?: { add: string[]; remove: string[] }; includeConversation?: boolean; deliveredCc?: string[] } => {
+const replyMarksOf = (doc: MessageDoc): { copyChange?: { add: string[]; remove: string[] }; includeConversation?: boolean; fieldRequestId?: string; deliveredCc?: string[] } => {
   const add = doc.pii.copyAdd ?? [];
   const remove = doc.pii.copyRemove ?? [];
   const deliveredCc = doc.pii.deliveredCc ?? undefined;
   return {
     ...(add.length > 0 || remove.length > 0 ? { copyChange: { add: [...add], remove: [...remove] } } : {}),
     ...(doc.reply?.includeConversation === true ? { includeConversation: true } : {}),
+    ...(doc.reply?.fieldRequestId === undefined || doc.reply.fieldRequestId === null ? {} : { fieldRequestId: fromBinary(doc.reply.fieldRequestId) }),
     ...(deliveredCc === undefined ? {} : { deliveredCc: [...deliveredCc] }),
   };
 };
@@ -151,7 +152,7 @@ export class MongoMessageRepository implements MessageRepository {
       reply:
         s.reply === null
           ? null
-          : { productId: toBinary(s.reply.productId), status: s.reply.status, sendAt: s.reply.sendAt, sentAt: s.reply.sentAt, failureReason: s.reply.failureReason, effectsAppliedAt: s.reply.effectsAppliedAt, channelWaitSince: s.reply.channelWaitSince, channelWarnedAt: s.reply.channelWarnedAt, awaitCustomerReply: s.reply.awaitCustomerReply, sendNumber: s.reply.sendNumber, deliveryDelayedAt: s.reply.deliveryDelayedAt, bounceCode: s.reply.bounceCode, heldBy: s.reply.heldBy === undefined ? null : { commonReplyId: toBinary(s.reply.heldBy.commonReplyId), until: s.reply.heldBy.until }, includeConversation: s.reply.includeConversation === true },
+          : { productId: toBinary(s.reply.productId), status: s.reply.status, sendAt: s.reply.sendAt, sentAt: s.reply.sentAt, failureReason: s.reply.failureReason, effectsAppliedAt: s.reply.effectsAppliedAt, channelWaitSince: s.reply.channelWaitSince, channelWarnedAt: s.reply.channelWarnedAt, awaitCustomerReply: s.reply.awaitCustomerReply, sendNumber: s.reply.sendNumber, deliveryDelayedAt: s.reply.deliveryDelayedAt, bounceCode: s.reply.bounceCode, heldBy: s.reply.heldBy === undefined ? null : { commonReplyId: toBinary(s.reply.heldBy.commonReplyId), until: s.reply.heldBy.until }, includeConversation: s.reply.includeConversation === true, ...(s.reply.fieldRequestId === undefined ? {} : { fieldRequestId: toBinary(s.reply.fieldRequestId) }) },
       // The write is a $set: an undone reply writes its empty list, or the ids it let go would stay; any other message without files has no field, as always.
       ...(s.attachmentIds.length === 0 && s.reply?.status !== 'CANCELLED' ? {} : { attachmentIds: s.attachmentIds.map(toBinary) }),
       ...(s.email === undefined

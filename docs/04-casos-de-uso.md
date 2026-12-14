@@ -312,6 +312,11 @@ política responde antes de leer nada, así que un 403 no dice si el producto ex
   El enlace se arma al enviar el correo, vence a los 14 días y está atado a una solicitud (`GetFieldRequestPage`,
   `CompleteFieldRequest`). Solo llena campos vacíos, guarda lo que llegó bien y vuelve a mostrar el resto; el actor es el
   contacto del ticket y el cambio lleva `origin: 'FIELD_REQUEST'`.
+- Pedirlos en una respuesta (ADR-0145 §8; «Pedir al cliente» en el panel): `ReplyToCustomer` acepta `requestMissingFields: true`,
+  solo en un ticket con conversación de correo (409 `TICKET_HAS_NO_EMAIL_CONVERSATION`) y con una clave de sellado (409
+  `FIELD_REQUEST_LINK_UNAVAILABLE`). `DeliverReply` agrega el enlace entre el texto y la firma, y la solicitud se guarda al
+  salir el correo; si ya no falta nada, la respuesta sale sin él. El cuerpo guardado nunca lleva el enlace: la vista de
+  agente dice `requestMissingFields: true`. Deshacerla no deja solicitud y devuelve la marca; reenviarla crea otro enlace.
 
 Los ids de las rutas se aceptan en cualquier capitalización; lo que no es un id de un estado es un 404 y no se repite en el error.
 

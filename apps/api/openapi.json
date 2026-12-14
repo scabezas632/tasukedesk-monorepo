@@ -12876,6 +12876,9 @@
           },
           "includeConversation": {
             "type": "boolean"
+          },
+          "requestMissingFields": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -12941,6 +12944,9 @@
               }
             ],
             "nullable": true
+          },
+          "requestMissingFields": {
+            "type": "boolean"
           },
           "sendAt": {
             "format": "date-time",
@@ -13018,6 +13024,9 @@
             ]
           },
           "includeConversation": {
+            "type": "boolean"
+          },
+          "requestMissingFields": {
             "type": "boolean"
           }
         },

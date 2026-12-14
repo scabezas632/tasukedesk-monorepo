@@ -126,6 +126,28 @@ describe('the request of the missing fields by e-mail, through the app (ADR-0145
     expect(JSON.stringify(thread)).not.toContain('field-requests');
   });
 
+  // ADR-0145 §8: «Pedir al cliente», without any rule.
+  it('carries the link in the e-mail of a reply that asks for the fields, never in the stored reply, and asks for nothing until it leaves', async () => {
+    await addField({ key: 'invoice', label: 'Número de factura', type: 'TEXT' });
+    await receive('first', ['Subject: Factura'], 'Necesito ayuda con mi factura');
+    const ticketId = fromBinary((await w.connection.collection('tickets').findOne({ productId: toBinary(w.productA) }))?._id as never);
+    await w.as(w.http.post(`/v1/tickets/${ticketId}/replies`), w.agent(w.ada)).send({ body: 'Nos falta el número de factura.', requestMissingFields: true }).expect(201);
+    expect(await w.connection.collection('field_requests').countDocuments({})).toBe(0);
+
+    w.clock.advance({ seconds: 11 }); // past the undo window
+    await w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER).runDue();
+    await settle();
+    const sent = await Promise.all(google.sent(SUPPORT).map((mail) => PostalMime.parse(mail.raw)));
+    const asking = sent.find((mail) => mail.text?.includes('Nos falta el número de factura.'));
+    const path = /https:\/\/api\.desk\.example\.com(\/v1\/public\/field-requests\/[\w.%-]+)/.exec(asking?.text ?? '')?.[1] as string;
+    expect((await w.http.get(path).expect(200)).text).toContain('Número de factura');
+    expect(await w.connection.collection('field_requests').countDocuments({ ticketId: toBinary(ticketId) })).toBe(1);
+
+    const ticket = JSON.stringify((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body);
+    expect(ticket).toContain('"requestMissingFields":true');
+    expect(ticket).not.toContain('field-requests');
+  });
+
   it('answers the same page to a link that is not one, and saves nothing', async () => {
     const page = await w.http.get('/v1/public/field-requests/not-a-token').expect(200);
     expect(page.text).toContain('Este enlace ya no está disponible');

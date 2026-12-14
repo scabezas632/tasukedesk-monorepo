@@ -122,6 +122,53 @@ describe('a reply to the customer (ADR-0008, ADR-0048: a PUBLIC agent message wi
     });
   });
 
+  // ADR-0145 §8: the reply keeps only that it asks for the missing fields, as the id of the request its e-mail makes; never the link.
+  describe('a reply that asks the customer for the missing fields (ADR-0145 §8)', () => {
+    const asking = (): Message => expectOk(Message.scheduleReply(input({ requestMissingFields: true }), asAgent()));
+
+    it('has a request of its own, kept in its snapshot and never in its events', () => {
+      const message = asking();
+      const request = message.fieldRequestId;
+      expect(request).toEqual(expect.any(String));
+      expect(request).not.toBe(message.id);
+      expect(Message.fromSnapshot(message.toSnapshot()).fieldRequestId).toBe(request);
+      expect(JSON.stringify(message.peekEvents())).not.toContain(request);
+    });
+
+    it('makes a new request on every resend, so its link has its own days; a failed attempt of one send keeps the one it had', () => {
+      const message = asking();
+      const first = message.fieldRequestId;
+      expectOk(message.startSending());
+      expect(message.fieldRequestId).toBe(first);
+      expectOk(message.markFailed('RETRIES_EXHAUSTED', asSystem()));
+      expectOk(message.resend(asAgent()));
+      expect(message.fieldRequestId).toEqual(expect.any(String));
+      expect(message.fieldRequestId).not.toBe(first);
+    });
+
+    it('keeps it when its e-mail left with the link, and asks for nothing any more when it left without one', () => {
+      const withLink = asking();
+      const request = withLink.fieldRequestId;
+      expectOk(withLink.startSending());
+      expectOk(withLink.markDelivered(asSystem()));
+      expect(withLink.fieldRequestId).toBe(request);
+      const without = asking();
+      expectOk(without.startSending());
+      expectOk(without.markDelivered(asSystem(), { withoutFieldRequest: true }));
+      expect(without.fieldRequestId).toBeUndefined();
+      expect(without.deliveryStatus).toBe(DeliveryStatus.SENT);
+    });
+
+    it('is none for a reply that does not ask, also after a resend, and its snapshot is as it was', () => {
+      const message = expectOk(Message.scheduleReply(input({ requestMissingFields: false }), asAgent()));
+      expectOk(message.startSending());
+      expectOk(message.markFailed('RETRIES_EXHAUSTED', asSystem()));
+      expectOk(message.resend(asAgent()));
+      expect(message.fieldRequestId).toBeUndefined();
+      expect(message.toSnapshot().reply).not.toHaveProperty('fieldRequestId');
+    });
+  });
+
   // ADR-0058 §3: «Esperar respuesta del cliente» travels with the scheduled reply and only acts when it is delivered; a resend keeps it.
   it('carries the mark «Esperar respuesta del cliente» when the agent set it, through a failure and a resend, and nothing in its events', () => {
     const message = expectOk(Message.scheduleReply(input({ awaitCustomerReply: true }), asAgent()));

@@ -121,7 +121,7 @@ function markdownContentOf(
   };
   const bodySource = sourcesOf(bodyImages, 0);
   const signatureSource = sourcesOf(reply.signatureImages, bodyImages.length);
-  const pieces = { ticketNumber: reply.ticketNumber, language: context.language, quote: context.quote, history: context.history };
+  const pieces = { ticketNumber: reply.ticketNumber, language: context.language, quote: context.quote, history: context.history, fieldsLink: reply.fieldsLink };
   return {
     text: replyTextOf({ ...pieces, body: toPlainText(body, { image: label }), signature: signature === null ? null : toPlainText(signature, { image: label }) }),
     html: {
@@ -230,7 +230,7 @@ export class EmailReplyChannel implements CustomerReplyChannel {
     const content =
       reply.bodyFormat === 'MARKDOWN'
         ? markdownContentOf(reply, files, { language, quote, messageId, history, reading })
-        : { text: replyTextOf({ body: reading.text(reply.body), signature: reply.signature === null ? null : reading.text(reply.signature), ticketNumber: reply.ticketNumber, language, quote, history }), attachments: files.map(({ filename, contentType, content: bytes }) => ({ filename, contentType, content: bytes })) };
+        : { text: replyTextOf({ body: reading.text(reply.body), signature: reply.signature === null ? null : reading.text(reply.signature), ticketNumber: reply.ticketNumber, language, quote, history, fieldsLink: reply.fieldsLink }), attachments: files.map(({ filename, contentType, content: bytes }) => ({ filename, contentType, content: bytes })) };
     return composeEmail({
       from: { name: reply.senderName, address: mailbox.address },
       to: { name: reply.to.displayName, address: reply.to.email },

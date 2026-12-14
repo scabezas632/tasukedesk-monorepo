@@ -72,6 +72,7 @@ export interface RunCommonReplyCommand {
  */
 function isRefusalOfTheTicket(error: ReplyToCustomerError): boolean {
   // ADR-0141 §3: a common reply never edits the copy (each ticket keeps its own), so the participant codes are never asked; were one, it would be about the ticket.
+  // ADR-0145 §8: nor does it ask for the missing fields.
   switch (error.code) {
     case 'TICKET_NOT_FOUND':
     case 'REPLY_NOT_ALLOWED':
@@ -85,6 +86,7 @@ function isRefusalOfTheTicket(error: ReplyToCustomerError): boolean {
     case 'ATTACHMENT_TOO_LARGE':
     case 'INVALID_MESSAGE_MARKDOWN':
     case 'TICKET_HAS_NO_EMAIL_CONVERSATION':
+    case 'FIELD_REQUEST_LINK_UNAVAILABLE':
     case 'INVALID_PARTICIPANT_ADDRESS':
     case 'PARTICIPANT_IS_CONTACT':
     case 'PARTICIPANT_IS_SUPPORT_MAILBOX':

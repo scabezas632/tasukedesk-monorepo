@@ -567,6 +567,17 @@ export class ReplyMarkNotApplicableError extends DomainError {
   }
 }
 
+/**
+ * ADR-0145 §8: a reply that asks for the missing fields carries a link, and this installation has no sealing key to sign one with. Refused when it is written, never sent
+ * without it: its text speaks of a link. 409, like the other refusals of a mark.
+ */
+export class FieldRequestLinkUnavailableError extends DomainError {
+  readonly code = 'FIELD_REQUEST_LINK_UNAVAILABLE';
+  constructor() {
+    super('This installation cannot sign the link to complete the missing fields');
+  }
+}
+
 export class ReplySettingsUnavailableError extends DomainError {
   readonly code = 'REPLY_SETTINGS_UNAVAILABLE';
   constructor() {

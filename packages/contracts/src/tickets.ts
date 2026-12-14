@@ -388,6 +388,8 @@ export const replyBounceCodeSchema = bounceCodeSchema.meta({ id: 'ReplyBounceCod
  * a reply that FAILED with `BOUNCED` bounced (ADR-0061 §6), `null` for any other. `deliveryDelayedAt`: when the last report that the delivery of a SENT reply is delayed
  * arrived (ADR-0061 §4: it stays SENT), `null` without one; a resend clears both. `commonReplyId`: the common reply that holds the reply, by id (ADR-0076 §5:
  * it is undone with the others from the common reply, never on its own), `null` for any other; optional on the wire only so that an older answer still reads.
+ * `requestMissingFields`: its e-mail has the link to complete the missing fields (ADR-0145 §8), or will have it when it leaves; absent for any other, also one that asked when
+ * nothing was missing any more.
  */
 export const replyDeliverySchema = z
   .object({
@@ -400,6 +402,7 @@ export const replyDeliverySchema = z
     bounceCode: replyBounceCodeSchema.nullable(),
     deliveryDelayedAt: instant.nullable(),
     commonReplyId: id.nullable().optional(),
+    requestMissingFields: z.boolean().optional(),
   })
   .meta({ id: 'ReplyDelivery' });
 export type ReplyDelivery = z.infer<typeof replyDeliverySchema>;
@@ -425,10 +428,12 @@ export type ReplyCopyChange = z.infer<typeof replyCopyChangeSchema>;
  * (409 `REPLY_MARK_NOT_APPLICABLE` otherwise), it pauses the customer's SLA clocks when the reply is delivered, until the customer writes or the escalation
  * window closes. Absent is `false`. `cc` (ADR-0141 §3) is what the reply adds to and removes from the copy of an e-mail ticket, applied when the reply is delivered, and
  * `includeConversation` (§5) puts the ticket's public conversation under the reply; both are refused (409 `TICKET_HAS_NO_EMAIL_CONVERSATION`) on a ticket that is not
- * an e-mail one, and a reply without them is as before.
+ * an e-mail one, and a reply without them is as before. `requestMissingFields` (ADR-0145 §8) puts under the text, in the e-mail only, the link where the customer completes
+ * the required fields the ticket misses when the reply leaves: the same 409 on a ticket that is not an e-mail one, 409 `FIELD_REQUEST_LINK_UNAVAILABLE` on an installation
+ * that cannot sign the link. The link is in no answer of the API.
  */
 export const replyRequestSchema = z
-  .strictObject({ ...textOrFiles, awaitCustomerReply: z.boolean().optional(), cc: replyCopyChangeSchema.optional(), includeConversation: z.boolean().optional() })
+  .strictObject({ ...textOrFiles, awaitCustomerReply: z.boolean().optional(), cc: replyCopyChangeSchema.optional(), includeConversation: z.boolean().optional(), requestMissingFields: z.boolean().optional() })
   .refine(hasTextOrFiles, { path: ['body'], error: 'validation.required' })
   .meta({ id: 'ReplyRequest' });
 export type ReplyRequest = z.infer<typeof replyRequestSchema>;
@@ -454,6 +459,8 @@ export const replyCancelledSchema = z
      */
     cc: replyCopyChangeSchema.optional(),
     includeConversation: z.boolean().optional(),
+    /** ADR-0145 §8: the cancelled reply asked for the missing fields; absent when it did not. Nobody was asked. */
+    requestMissingFields: z.boolean().optional(),
   })
   .meta({ id: 'ReplyCancelled' });
 export type ReplyCancelled = z.infer<typeof replyCancelledSchema>;

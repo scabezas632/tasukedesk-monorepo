@@ -168,6 +168,26 @@ describe('the label of an image the plain text cannot show (ADR-0087 §7)', () =
   });
 });
 
+// ADR-0145 §8: the link to complete the missing fields goes under what the agent wrote, in a block of ours.
+describe('the link to complete the missing fields under a reply (ADR-0145 §8)', () => {
+  const fieldsLink = 'https://api.example.com/v1/public/field-requests/a.b.c';
+  const base = { signature: 'Ana · Producto X', ticketNumber: 'IBU-1042', quote: null, fieldsLink };
+
+  it('goes after the text and before the signature, in the language of the customer', () => {
+    expect(replyTextOf({ ...base, body: 'Hola\n', language: 'es' })).toBe(
+      ['Hola', '', 'Completa aquí los datos que faltan:', fieldsLink, '', '-- ', 'Ana · Producto X', '', 'Ticket IBU-1042 · Para seguir la conversación, responde a este correo.'].join('\n'),
+    );
+    expect(replyTextOf({ ...base, body: 'Hi', language: 'en' })).toContain(`Hi\n\nComplete the missing details here:\n${fieldsLink}\n\n-- \n`);
+  });
+
+  it('is a link in the HTML, in the same place, with its address escaped', () => {
+    const html = replyHtmlOf({ ...base, body: '<p>Hola</p>', signature: '<p>Ana</p>', language: 'es', fieldsLink: `${fieldsLink}?a="b"&c` });
+    expect(html).toContain(`href="${fieldsLink}?a=&quot;b&quot;&amp;c"`);
+    expect(html).toMatch(/<p>Hola<\/p><p[^>]*><a [^>]*>Completar los datos que faltan<\/a><\/p><p[^>]*>--&nbsp;<\/p><p>Ana<\/p>/);
+    expect(replyHtmlOf({ ...base, body: '<p>Hi</p>', language: 'en' })).toContain('>Complete the missing details</a>');
+  });
+});
+
 // ADR-0141 §5: the conversation under the reply, in the customer's language, from the pieces the channel already rendered.
 describe('the conversation under a reply (ADR-0141 §5)', () => {
   const at = new Date('2026-10-12T10:00:00.000Z');

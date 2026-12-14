@@ -144,10 +144,10 @@ const inlinePart = (file: InlinePart): string =>
 
 /** The system texts the customer reads under a reply (ADR-0048 §8), in the language of the product. */
 const TEXTS: Readonly<
-  Record<CustomerLanguage, { readonly footer: (number: string) => string; readonly quoted: (when: string) => string; readonly noSubject: string; readonly previous: string; readonly files: string; readonly customer: string }>
+  Record<CustomerLanguage, { readonly footer: (number: string) => string; readonly quoted: (when: string) => string; readonly noSubject: string; readonly previous: string; readonly files: string; readonly customer: string; readonly fields: string; readonly fieldsLink: string }>
 > = {
-  es: { footer: (number) => `Ticket ${number} · Para seguir la conversación, responde a este correo.`, quoted: (when) => `Mensaje del ${when}:`, noSubject: 'Tu solicitud', previous: 'Conversación anterior', files: 'Archivos', customer: 'Cliente' },
-  en: { footer: (number) => `Ticket ${number} · To continue the conversation, reply to this email.`, quoted: (when) => `Message of ${when}:`, noSubject: 'Your request', previous: 'Previous conversation', files: 'Files', customer: 'Customer' },
+  es: { footer: (number) => `Ticket ${number} · Para seguir la conversación, responde a este correo.`, quoted: (when) => `Mensaje del ${when}:`, noSubject: 'Tu solicitud', previous: 'Conversación anterior', files: 'Archivos', customer: 'Cliente', fields: 'Completa aquí los datos que faltan:', fieldsLink: 'Completar los datos que faltan' },
+  en: { footer: (number) => `Ticket ${number} · To continue the conversation, reply to this email.`, quoted: (when) => `Message of ${when}:`, noSubject: 'Your request', previous: 'Previous conversation', files: 'Files', customer: 'Customer', fields: 'Complete the missing details here:', fieldsLink: 'Complete the missing details' },
 };
 
 /**
@@ -168,6 +168,7 @@ const whenOf = (at: Date, language: CustomerLanguage): string =>
 /**
  * The text of a reply (ADR-0048 §8): what the agent wrote, the product's signature (after the usual `-- ` line), a line with the ticket number in the
  * customer's language, and, when there is one to quote (ADR-0073 §3), the last message of the customer under a header line; no quote, no header.
+ * A reply that asks for the missing fields has the link to complete them between the text and the signature (ADR-0145 §8).
  */
 export function replyTextOf(input: {
   readonly body: string;
@@ -177,9 +178,12 @@ export function replyTextOf(input: {
   readonly quote: { readonly body: string; readonly at: Date } | null;
   /** ADR-0141 §5: the conversation under the reply, newest first; none, or an empty one, writes nothing. */
   readonly history?: readonly HistoryBlock[];
+  /** ADR-0145 §8: the link to complete the missing fields, right under what the agent wrote. */
+  readonly fieldsLink?: string | undefined;
 }): string {
   const texts = TEXTS[input.language];
   const blocks = [input.body.trimEnd()];
+  if (input.fieldsLink !== undefined) blocks.push(`${texts.fields}\n${input.fieldsLink}`);
   if (input.signature !== null && input.signature.trim() !== '') blocks.push(`-- \n${input.signature.trimEnd()}`);
   blocks.push(texts.footer(input.ticketNumber));
   if (input.quote !== null && input.quote.body.trim() !== '') blocks.push(`${texts.quoted(whenOf(input.quote.at, input.language))}\n${input.quote.body.split('\n').map((quoted) => `> ${quoted}`).join('\n')}`);
@@ -195,6 +199,7 @@ export function replyTextOf(input: {
 
 const HTML_STYLE = {
   body: 'font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222222',
+  fields: 'margin:1em 0',
   separator: 'margin:1em 0 0.5em 0',
   footer: 'margin:1em 0 0 0;font-size:12px;color:#777777',
   quoted: 'margin:1em 0 0.5em 0;color:#555555',
@@ -217,9 +222,12 @@ export function replyHtmlOf(input: {
   readonly quote: { readonly body: string; readonly at: Date } | null;
   /** ADR-0141 §5: the conversation under the reply, newest first; none, or an empty one, writes nothing. */
   readonly history?: readonly HistoryBlock[];
+  /** ADR-0145 §8: the link to complete the missing fields, right under what the agent wrote. */
+  readonly fieldsLink?: string | undefined;
 }): string {
   const texts = TEXTS[input.language];
   const blocks = [input.body];
+  if (input.fieldsLink !== undefined) blocks.push(`<p style="${HTML_STYLE.fields}"><a href="${escapeHtml(input.fieldsLink)}">${escapeHtml(texts.fieldsLink)}</a></p>`);
   if (input.signature !== null && input.signature.trim() !== '') blocks.push(`<p style="${HTML_STYLE.separator}">--&nbsp;</p>${input.signature}`);
   blocks.push(`<p style="${HTML_STYLE.footer}">${escapeHtml(texts.footer(input.ticketNumber))}</p>`);
   if (input.quote !== null && input.quote.body.trim() !== '') {
