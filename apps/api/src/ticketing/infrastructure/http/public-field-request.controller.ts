@@ -2,7 +2,6 @@ import { Controller, Get, Header, HttpCode, Inject, Param, Post, Query, Req, Res
 import type { ConfigType } from '@nestjs/config';
 import { fieldRequestPageQuerySchema, fieldRequestTokenPathSchema } from '@tasuke/contracts';
 import type { FieldRequestPageQuery } from '@tasuke/contracts';
-import { FIELD_REQUEST_PATH } from '../../../shared/kernel/field-request-link.js';
 import { CompleteFieldRequest } from '../../application/complete-field-request.js';
 import { GetFieldRequestPage } from '../../application/get-field-request-page.js';
 import type { GetFieldRequestPageQuery } from '../../application/get-field-request-page.js';
@@ -86,4 +85,5 @@ export class PublicFieldRequestController {
   }
 }
 
-const addressOf = (token: string): string => `${FIELD_REQUEST_PATH}${encodeURIComponent(token)}`;
+/** The page's own address, relative to itself: `API_PUBLIC_URL` may have a path the proxy takes out, and an address from the root would send the answers outside the API. */
+const addressOf = (token: string): string => `./${encodeURIComponent(token)}`;

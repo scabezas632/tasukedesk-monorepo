@@ -21,6 +21,8 @@ import { PublicFieldRequestController } from '../public-field-request.controller
 
 const REQUEST = '00000000-0000-7000-8000-0000000000e1';
 const CLAIMS = { requestId: REQUEST, tenantId: TEST_TENANT_ID };
+/** The browser adds it to the address it has, so it keeps the path the proxy serves the API under, which the API does not see. */
+const OWN_ADDRESS = './good.token';
 const URL = '/v1/public/field-requests/good.token';
 
 /** ADR-0145 §6, §9: the public route, with the real guards, body reader and headers over fake use cases. */
@@ -64,7 +66,7 @@ describe('the public route of a field request', () => {
   it('shows the page of the token, in the language the browser asks for, and completes nothing', async () => {
     const answer = await server().get(URL).set('Accept-Language', 'es-CL').expect(200);
     expect(answer.headers['content-type']).toBe('text/html; charset=utf-8');
-    expect(answer.text).toContain(`action="${URL}"`);
+    expect(answer.text).toContain(`action="${OWN_ADDRESS}"`);
     expect(show).toHaveBeenCalledWith({ claims: CLAIMS, acceptLanguage: 'es-CL', saved: false });
     expect(complete).not.toHaveBeenCalled();
     await server().get(`${URL}?saved=1`).expect(200);
@@ -80,7 +82,7 @@ describe('the public route of a field request', () => {
 
   it('gives the use case the answers and the files by field, and sends the browser to the page after saving', async () => {
     const answer = await server().post(URL).field('f.invoice', 'F-1').field('f.areas', 'a').field('f.areas', 'b').field('other', 'x').attach('f.photos', FILES.png.subarray(0, 40), 'Año 1.png').expect(303);
-    expect(answer.headers['location']).toBe(`${URL}?saved=1`);
+    expect(answer.headers['location']).toBe(`${OWN_ADDRESS}?saved=1`);
     const [command] = complete.mock.calls[0] as [CompleteFieldRequestCommand];
     expect(command.claims).toEqual(CLAIMS);
     expect(command.answers).toEqual({ invoice: ['F-1'], areas: ['a', 'b'] });
@@ -91,7 +93,7 @@ describe('the public route of a field request', () => {
 
   it('does not thank for an empty form', async () => {
     complete.mockResolvedValue({ kind: 'ANSWERED', saved: false, problems: {} });
-    expect((await server().post(URL).field('f.invoice', '').expect(303)).headers['location']).toBe(URL);
+    expect((await server().post(URL).field('f.invoice', '').expect(303)).headers['location']).toBe(OWN_ADDRESS);
   });
 
   it('shows the page again with what was refused and what was typed in it', async () => {

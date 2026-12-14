@@ -108,7 +108,7 @@ describe('the request of the missing fields by e-mail, through the app (ADR-0145
 
     const field = (key: string): string => new RegExp(`name="([^"]*${key})"`).exec(page.text)?.[1] as string;
     const saved = await w.http.post(path).field(field('invoice'), 'F-9876').attach(field('copy'), FILES.png, 'factura.png').expect(303);
-    expect(saved.headers['location']).toBe(`${path}?saved=1`);
+    expect(saved.headers['location']).toBe(`./${path.split('/').at(-1) as string}?saved=1`);
     await settle();
     const after = await w.http.get(path).expect(200);
     expect(after.text).not.toContain('F-9876');
