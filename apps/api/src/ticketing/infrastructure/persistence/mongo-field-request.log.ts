@@ -2,6 +2,8 @@ import { Schema } from 'mongoose';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import { None, Some } from '../../../shared/kernel/result.js';
+import type { Option } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { FieldRequest, FieldRequestLog } from '../../application/ports/field-request.log.js';
 
@@ -17,6 +19,8 @@ export interface FieldRequestDoc {
   ruleId: Binary | null;
   fieldIds: Binary[];
   requestedAt: Date;
+  /** Absent from a request stored before links (ADR-0145 stage 1), whose e-mail had none. */
+  expiresAt?: Date | null;
 }
 
 export const FieldRequestSchema = new Schema<FieldRequestDoc>(
@@ -28,6 +32,7 @@ export const FieldRequestSchema = new Schema<FieldRequestDoc>(
     ruleId: { type: Schema.Types.UUID, default: null },
     fieldIds: { type: [{ type: Schema.Types.UUID }], required: true },
     requestedAt: { type: Date, required: true },
+    expiresAt: { type: Date, default: null },
   },
   { collection: FIELD_REQUESTS_COLLECTION, versionKey: false, timestamps: false },
 );
@@ -45,8 +50,24 @@ export class MongoFieldRequestLog implements FieldRequestLog {
       ruleId: request.ruleId === null ? null : toBinary(request.ruleId),
       fieldIds: request.fieldIds.map(toBinary),
       requestedAt: request.requestedAt,
+      expiresAt: request.expiresAt,
     };
     await this.requests.findOneAndUpdate({ _id: toBinary(request.id) }, { $setOnInsert: insert }, { upsert: true });
+  }
+
+  async findById(id: string): Promise<Option<FieldRequest>> {
+    const canonical = canonicalUuid(id);
+    const doc = canonical === undefined ? null : await this.requests.findOne({ _id: toBinary(canonical) });
+    if (doc === null) return None;
+    return Some({
+      id: fromBinary(doc._id),
+      ticketId: fromBinary(doc.ticketId),
+      contactId: fromBinary(doc.contactId),
+      ruleId: doc.ruleId === null ? null : fromBinary(doc.ruleId),
+      fieldIds: doc.fieldIds.map(fromBinary),
+      requestedAt: doc.requestedAt,
+      expiresAt: doc.expiresAt ?? null,
+    });
   }
 
   async requestedFieldIds(ticketId: string): Promise<ReadonlySet<string>> {

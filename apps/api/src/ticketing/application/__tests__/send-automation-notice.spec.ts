@@ -243,7 +243,7 @@ describe('SendSystemNotice: the notice of an automation rule (ADR-0085 §3)', ()
       await fill(opened.ticketId, { fieldId: INVOICE, key: 'invoice', type: 'TEXT', fill: 'MANUAL', value: 'F-9876' });
       expect(await run(opened.ticketId, MISSING_RULE)).toEqual({ kind: 'COMPLETED' });
       expect(channel.handed.map((notice) => notice.text)).toEqual([`Para avanzar con ${opened.number} necesitamos:\n- Copia de la factura: hasta 3 archivos, imágenes o PDF`]);
-      expect(fieldRequests.records()).toEqual([{ id: log.records()[0]?.id, ticketId: opened.ticketId, contactId: JANE, ruleId: MISSING_RULE, fieldIds: [COPY], requestedAt: clock.now() }]);
+      expect(fieldRequests.records()).toEqual([{ id: log.records()[0]?.id, ticketId: opened.ticketId, contactId: JANE, ruleId: MISSING_RULE, fieldIds: [COPY], requestedAt: clock.now(), expiresAt: null }]);
     });
 
     it('does not leave when nothing the customer can answer is missing, and takes no place in the limit per address', async () => {

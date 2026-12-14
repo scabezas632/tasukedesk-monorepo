@@ -38,6 +38,8 @@ export const ticketCustomFieldDataSchema = z.union([ticketCustomFieldScalarSchem
 export const ticketCustomFieldLabelSchema = z.union([z.string().min(1).max(120), z.array(z.string().min(1).max(120)).min(1).max(200)]);
 /** A value with the label of its option(s) when it was saved. */
 const customFieldSnapshotValue = z.strictObject({ value: ticketCustomFieldDataSchema, label: ticketCustomFieldLabelSchema.optional() });
+/** ADR-0145 §7: the one place a change of custom field values is told to come from, the link of a request sent by e-mail. Absent for every other change. */
+export const customFieldsChangeOriginSchema = z.literal('FIELD_REQUEST');
 /** One field whose value entered, changed or left a ticket (ADR-0118 §3): by id and key, never by label. */
 export const ticketCustomFieldChangeSchema = z.strictObject({ fieldId: id, key: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/), from: customFieldSnapshotValue.nullable(), to: customFieldSnapshotValue.nullable() });
 /** The two customer clocks of a ticket (ADR-0058 §1): a closed set. */
@@ -210,7 +212,7 @@ export const ticketingEventSchemas = {
    * before and after (`null`: it had none, or has none now) and a SELECT's label snapshot. The values travel only to the ticket's history: they are text a person
    * wrote or chose, so no integration, notice or log reads them (golden rule 7), and `changes` is no key the audit trail keeps.
    */
-  'ticketing.ticket-custom-fields-changed': z.strictObject({ ticketId: id, productId: id, changes: z.array(ticketCustomFieldChangeSchema).min(1).max(40) }),
+  'ticketing.ticket-custom-fields-changed': z.strictObject({ ticketId: id, productId: id, changes: z.array(ticketCustomFieldChangeSchema).min(1).max(40), origin: customFieldsChangeOriginSchema.optional() }),
   /**
    * A customer message moved a SOLVED ticket to the OPEN category, as the system, outside the edges of its workflow (ADR-0035). The two statuses
    * by id (the target is the status that holds the REOPEN role), their categories, the workflow version the ticket runs on (which does not change)

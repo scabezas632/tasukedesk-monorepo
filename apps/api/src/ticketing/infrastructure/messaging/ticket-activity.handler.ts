@@ -151,7 +151,7 @@ function factsOf(type: ActivityEventType, payload: unknown): ReadonlyArray<reado
     case 'ticketing.ticket-custom-fields-changed': {
       // ADR-0118 §3: the history keeps the values, as the panel tells them to the agents; no integration and no log line reads this projection's rows.
       const changed = parse(type, payload);
-      return [[changed.ticketId, { type: 'CUSTOM_FIELDS_CHANGED', changes: changed.changes.map((c) => ({ fieldId: c.fieldId, key: c.key, from: snapshotValueOf(c.from), to: snapshotValueOf(c.to) })) }]];
+      return [[changed.ticketId, { type: 'CUSTOM_FIELDS_CHANGED', changes: changed.changes.map((c) => ({ fieldId: c.fieldId, key: c.key, from: snapshotValueOf(c.from), to: snapshotValueOf(c.to) })), ...(changed.origin === undefined ? {} : { origin: changed.origin }) }]];
     }
     case 'ticketing.ticket-discarded': {
       const discarded = parse(type, payload);

@@ -528,6 +528,11 @@ describe('ticket-custom-fields-changed (each field by id and key with the value 
     expect(schema.safeParse({ ...event, changes: [{ ...change, from: { value: 3 }, to: { value: true } }, { ...change, from: { value: '2026-05-01' }, to: null }] }).success).toBe(true);
   });
 
+  it('says when the customer answered through the link of a request (ADR-0145 §7), and nothing else of where it came from', () => {
+    expect(schema.safeParse({ ...event, origin: 'FIELD_REQUEST' }).success).toBe(true);
+    expect(schema.safeParse({ ...event, origin: 'WIDGET' }).success).toBe(false);
+  });
+
   it.each([
     ['no change at all', { changes: [] }],
     ['a field by its label instead of its key', { changes: [{ ...change, key: 'Plataforma del cliente' }] }],

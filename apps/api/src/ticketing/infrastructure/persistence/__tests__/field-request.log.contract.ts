@@ -4,7 +4,7 @@ import type { FieldRequest, FieldRequestLog } from '../../../application/ports/f
 
 const id = (n: number): string => `00000000-0000-7000-8000-0000000${String(n).padStart(5, '0')}`;
 const request = (overrides: Partial<FieldRequest> = {}): FieldRequest => ({
-  id: id(1), ticketId: id(10), contactId: id(20), ruleId: id(30), fieldIds: [id(41), id(42)], requestedAt: new Date('2026-12-14T12:00:00.000Z'), ...overrides,
+  id: id(1), ticketId: id(10), contactId: id(20), ruleId: id(30), fieldIds: [id(41), id(42)], requestedAt: new Date('2026-12-14T12:00:00.000Z'), expiresAt: null, ...overrides,
 });
 
 /** ADR-0145 §3: what was asked of the customer of a ticket. Run against both adapters; each test gets an empty store. */
@@ -24,6 +24,18 @@ export function fieldRequestLogContract(make: () => Promise<FieldRequestLog>): v
     await log.record(request());
     await log.record(request({ fieldIds: [id(43)] }));
     expect([...(await log.requestedFieldIds(id(10)))].sort()).toEqual([id(41), id(42)]);
+  });
+
+  it('answers a request by its id, with until when its link works, and none for an unknown id', async () => {
+    const log = await make();
+    const linked = request({ expiresAt: new Date('2026-12-28T12:00:00.000Z') });
+    await log.record(linked);
+    await log.record(request({ id: id(2), ruleId: null }));
+    expect((await log.findById(linked.id.toUpperCase())).unwrap()).toEqual(linked);
+    expect((await log.findById(id(2))).unwrap()).toEqual(request({ id: id(2), ruleId: null }));
+    expect((await log.findById(id(9))).isNone()).toBe(true);
+    expect((await log.findById('not-an-id')).isNone()).toBe(true);
+    expect((await inTenant(OTHER_TENANT_ID, () => log.findById(linked.id))).isNone()).toBe(true);
   });
 
   it('never answers what another organization asked', async () => {

@@ -96,8 +96,11 @@ export interface CustomFieldForm {
   readonly fields: readonly CustomFieldFormEntry[];
 }
 
-/** Who gives the values: the request that opens the ticket, an agent of the product, or the customer who owns it (§6, §10). */
-export const CustomFieldEditor = { OPEN: 'OPEN', AGENT: 'AGENT', CUSTOMER: 'CUSTOMER' } as const;
+/**
+ * Who gives the values: the request that opens the ticket, an agent of the product, the customer who owns it (§6, §10), or the customer who answers the link of a
+ * request (`REQUEST`, ADR-0145 §7).
+ */
+export const CustomFieldEditor = { OPEN: 'OPEN', AGENT: 'AGENT', CUSTOMER: 'CUSTOMER', REQUEST: 'REQUEST' } as const;
 export type CustomFieldEditor = (typeof CustomFieldEditor)[keyof typeof CustomFieldEditor];
 
 /** The values a request gives, by key. `null` (or a missing value) is "no value": nothing is stored at opening, and an edit clears the field. */
@@ -118,9 +121,13 @@ export interface CustomFieldSnapshotValue {
 
 const isNoValue = (raw: unknown): boolean => raw === null || raw === undefined;
 
-/** Whether the editor may give a value to (or clear) the field: a field of the catalog the form shows and does not hide, and for the customer one they see. */
+/**
+ * Whether the editor may give a value to (or clear) the field: a field of the catalog the form shows and does not hide, and for the customer one they see. Through
+ * the link of a request, one the customer is asked for: seeing it after sending is no matter, as when a ticket is opened (ADR-0145 §7).
+ */
 function isAvailable(entry: CustomFieldFormEntry | undefined, editor: CustomFieldEditor): entry is CustomFieldFormEntry {
   if (entry === undefined || entry.rule === null || entry.rule === 'HIDDEN') return false;
+  if (editor === CustomFieldEditor.REQUEST) return isAskedOfCustomer(entry);
   return editor !== CustomFieldEditor.CUSTOMER || entry.visibleToCustomer;
 }
 
@@ -432,7 +439,13 @@ const isEmptyValue = (value: TicketCustomFieldValue | undefined): boolean => val
  * rule condition, the notice, the page and the agent's button share.
  */
 export function missingCustomerFields(form: CustomFieldForm, values: readonly TicketCustomFieldValue[]): CustomFieldFormEntry[] {
-  return form.fields.filter((entry) => entry.rule === 'REQUIRED' && isAskedOfCustomer(entry) && isEmptyValue(currentFieldValue(values, entry)));
+  return emptyCustomerFields(form, values).required;
+}
+
+/** ADR-0145 §6: every field the customer is asked for that the ticket has no value for, the required ones (what it misses) apart from the optional, each in form order. */
+export function emptyCustomerFields(form: CustomFieldForm, values: readonly TicketCustomFieldValue[]): { readonly required: CustomFieldFormEntry[]; readonly optional: CustomFieldFormEntry[] } {
+  const empty = form.fields.filter((entry) => isAskedOfCustomer(entry) && isEmptyValue(currentFieldValue(values, entry)));
+  return { required: empty.filter((entry) => entry.rule === 'REQUIRED'), optional: empty.filter((entry) => entry.rule === 'OPTIONAL') };
 }
 
 export function customerVisibleCustomFields(values: readonly TicketCustomFieldValue[], form: CustomFieldForm): TicketCustomFieldValue[] {

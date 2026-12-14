@@ -29,9 +29,9 @@ describe('MongoFieldRequestLog', () => {
     await requests.deleteMany({});
     const at = new Date('2026-12-14T12:00:00.000Z');
     const id = (n: number): string => `00000000-0000-7000-8000-0000000${String(n).padStart(5, '0')}`;
-    await log.record({ id: id(1), ticketId: id(10), contactId: id(20), ruleId: id(30), fieldIds: [id(41)], requestedAt: at });
+    await log.record({ id: id(1), ticketId: id(10), contactId: id(20), ruleId: id(30), fieldIds: [id(41)], requestedAt: at, expiresAt: null });
     const doc = await requests.collection.findOne({});
-    expect(Object.keys(doc ?? {}).sort()).toEqual(['_id', 'contactId', 'fieldIds', 'requestedAt', 'ruleId', 'tenantId', 'ticketId']);
+    expect(Object.keys(doc ?? {}).sort()).toEqual(['_id', 'contactId', 'expiresAt', 'fieldIds', 'requestedAt', 'ruleId', 'tenantId', 'ticketId']);
     expect((await requests.collection.indexes()).map((index) => JSON.stringify(index.key))).toContain('{"tenantId":1,"ticketId":1}');
   });
 });

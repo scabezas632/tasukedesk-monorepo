@@ -307,7 +307,7 @@ export class SendSystemNotice {
     const notice = await this.noticeOf(run, ticket, product, record, origin.thread, automationTemplate, run.surveyLink, asked);
     if (!(await this.deps.log.handOver(record.id))) return TaskOutcome.completed();
     const outcome = await this.handOver(notice);
-    const request = asked === undefined ? undefined : { id: record.id, ticketId: ticket.id, contactId: snapshot.contactId, ruleId: ruleId ?? null, fieldIds: asked.map((field) => field.fieldId), requestedAt: ctx.now };
+    const request = asked === undefined ? undefined : { id: record.id, ticketId: ticket.id, contactId: snapshot.contactId, ruleId: ruleId ?? null, fieldIds: asked.map((field) => field.fieldId), requestedAt: ctx.now, expiresAt: null };
     return this.after(outcome, record, place, run, ruleId, ctx, request);
   }
 

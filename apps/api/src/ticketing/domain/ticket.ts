@@ -1054,16 +1054,17 @@ export class Ticket extends AggregateRoot<string> {
   /**
    * ADR-0118 §3: the ticket keeps `values` (what `applyCustomFieldChanges` answered for the request) and records `ticket-custom-fields-changed` with every field whose
    * value entered, changed or left, by id and key with the value before and after; nothing for the values it already has. Answers the changes. The use case decides
-   * who may and validates the values; it never changes the status, the clocks or the conversation (§10).
+   * who may and validates the values; it never changes the status, the clocks or the conversation (§10). `origin`: the customer answered through the link of a
+   * request (ADR-0145 §7), which the event says because whoever has the e-mail may have used it.
    */
-  changeCustomFields(values: readonly TicketCustomFieldValue[], category: StatusCategory | undefined, ctx: DomainContext): Result<CustomFieldChange[], TicketNotModifiableError> {
+  changeCustomFields(values: readonly TicketCustomFieldValue[], category: StatusCategory | undefined, ctx: DomainContext, origin?: 'FIELD_REQUEST'): Result<CustomFieldChange[], TicketNotModifiableError> {
     const allowed = this.mayChangeCustomFields(category);
     if (allowed.isErr()) return allowed;
     const changes = customFieldChangesBetween(this.state.customFields, values);
     if (changes.length === 0) return Ok([]);
     const productId = this.state.productId as string; // checked by mayChangeCustomFields
     this.state = { ...this.state, customFields: copyCustomFieldValues(values) };
-    this.record(eventOf(TICKET_CUSTOM_FIELDS_CHANGED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, changes: changes.map((c) => ({ ...c })) }, ctx));
+    this.record(eventOf(TICKET_CUSTOM_FIELDS_CHANGED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, changes: changes.map((c) => ({ ...c })), ...(origin === undefined ? {} : { origin }) }, ctx));
     return Ok(changes);
   }
 
