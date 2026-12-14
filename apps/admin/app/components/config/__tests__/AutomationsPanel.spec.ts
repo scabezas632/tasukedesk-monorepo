@@ -70,16 +70,51 @@ const submitDelete = async () => {
 
 describe('a row of the list', () => {
   it.each([
-    { enabled: false, word: es.config.automations.disabled, mark: 'ring', action: es.config.automations.turnOn },
-    { enabled: true, word: es.config.automations.enabled, mark: 'dot', action: es.config.automations.turnOff },
-  ])('says the state of a rule with enabled=$enabled in a word and a mark, beside its one action', ({ enabled, word, mark, action }) => {
+    { enabled: false, word: es.config.automations.disabled },
+    { enabled: true, word: es.config.automations.enabled },
+  ])('says the state of a rule with enabled=$enabled in its switch, named by the rule, with the word beside it', ({ enabled, word }) => {
     const { wrapper } = make(undefined, { rules: [{ ...rule, enabled }] });
-    const state = wrapper.get('[data-part="automation-state"]');
-    expect(state.text()).toBe(word);
-    expect(state.get('[data-part="automation-state-mark"]').attributes('data-mark')).toBe(mark);
-    const toggle = wrapper.get(enabled ? '[data-part="automation-disable"]' : '[data-part="automation-enable"]');
-    expect(toggle.text()).toBe(action);
-    expect(toggle.classes()).toContain('btn--secondary');
+    const toggle = wrapper.get('[role="switch"]');
+    expect(toggle.attributes('aria-checked')).toBe(String(enabled));
+    expect(toggle.attributes('aria-label')).toBe(rule.name);
+    expect(toggle.text()).toBe(word);
+    expect(wrapper.find('[data-part="automation-state"]').exists()).toBe(false);
+    expect(wrapper.findAll('.automations__row .btn--secondary')).toHaveLength(0);
+    wrapper.unmount();
+  });
+
+  it.each([
+    { enabled: false, called: 'enable' as const, other: 'disable' as const },
+    { enabled: true, called: 'disable' as const, other: 'enable' as const },
+  ])('asks the API to $called a rule with enabled=$enabled, and its switch moves only with the answer', async ({ enabled, called, other }) => {
+    let answer: (outcome: { ok: true }) => void = () => undefined;
+    const call = vi.fn(() => new Promise<{ ok: true }>((resolve) => (answer = resolve)));
+    const untouched = vi.fn();
+    const { wrapper } = make(undefined, { rules: [{ ...rule, enabled }, second], [called]: call, [other]: untouched });
+    const toggle = wrapper.get('[role="switch"]');
+    (toggle.element as HTMLElement).focus();
+    await toggle.trigger('click');
+    expect(call).toHaveBeenCalledExactlyOnceWith(rule.id);
+    expect(untouched).not.toHaveBeenCalled();
+    expect(toggle.attributes('aria-busy')).toBe('true');
+    expect(toggle.attributes('aria-checked')).toBe(String(enabled));
+    expect(wrapper.findAll('[role="switch"]')[1]!.attributes('aria-busy')).toBeUndefined();
+    await wrapper.setProps({ rules: [{ ...rule, enabled: !enabled }, second] });
+    answer({ ok: true });
+    await flushPromises();
+    expect(toggle.attributes('aria-checked')).toBe(String(!enabled));
+    expect(toggle.attributes('aria-busy')).toBeUndefined();
+    expect(document.activeElement).toBe(toggle.element);
+    wrapper.unmount();
+  });
+
+  it('leaves the switch where it was when the API refuses, and says why', async () => {
+    const { wrapper } = make(undefined, { rules: [{ ...rule, enabled: false }], enable: vi.fn(() => Promise.resolve({ ok: false as const, code: 'CONCURRENT_MODIFICATION' })) });
+    const toggle = wrapper.get('[role="switch"]');
+    await toggle.trigger('click');
+    await flushPromises();
+    expect(toggle.attributes('aria-checked')).toBe('false');
+    expect(wrapper.get('[role="status"]').text()).toBe(es.errors.CONCURRENT_MODIFICATION);
     wrapper.unmount();
   });
 
@@ -280,7 +315,7 @@ describe('duplicating an automation rule', () => {
       actions: full.actions,
     });
     const row = wrapper.findAll('[data-part="automation-rule"]')[2]!;
-    expect(row.get('[data-part="automation-state"]').text()).toBe(es.config.automations.disabled);
+    expect(row.get('[role="switch"]').attributes('aria-checked')).toBe('false');
     expect(document.activeElement).toBe(row.get('[data-part="automation-menu"]').element);
     expect(toasts.value.map((toast) => toast.message)).toEqual([es.config.automations.duplicated.replace('{name}', copyName)]);
     wrapper.unmount();
@@ -314,14 +349,14 @@ describe('the warning about the status action when turning a rule on', () => {
     return { ...make(undefined, { rules: [listed], enable, disable, checkStatus }), enable, disable, checkStatus };
   }
   const warning = (wrapper: Mounted) => wrapper.get('[data-part="status-warning"]').element.closest('dialog') as HTMLDialogElement;
-  const turn = async (wrapper: Mounted, part: string) => {
-    await wrapper.get(`[data-part="${part}"]`).trigger('click');
+  const turn = async (wrapper: Mounted) => {
+    await wrapper.get('[role="switch"]').trigger('click');
     await flushPromises();
   };
 
   it('turns it on at once when there is nothing to warn about', async () => {
     const { wrapper, enable, checkStatus } = makeWith(off);
-    await turn(wrapper, 'automation-enable');
+    await turn(wrapper);
     expect(checkStatus).toHaveBeenCalledWith(off);
     expect(enable).toHaveBeenCalledWith(off.id);
     wrapper.unmount();
@@ -329,16 +364,19 @@ describe('the warning about the status action when turning a rule on', () => {
 
   it('says why and turns it on anyway when asked, or leaves it off', async () => {
     const { wrapper, enable } = makeWith(off, 'SEVERAL_TRANSITIONS');
-    await turn(wrapper, 'automation-enable');
+    await turn(wrapper);
     expect(warning(wrapper).open).toBe(true);
+    expect(wrapper.get('[role="switch"]').attributes('aria-checked')).toBe('false');
+    expect(wrapper.get('[role="switch"]').attributes('aria-busy')).toBeUndefined();
     expect(warning(wrapper).textContent).toContain(es.config.automations.statusWarning.suggestion.SEVERAL_TRANSITIONS);
     expect(warning(wrapper).textContent).toContain(es.config.automations.statusWarning.turnOnAnyway);
     warning(wrapper).querySelector<HTMLElement>('[data-part="cancel"]')?.click();
     await flushPromises();
     expect(warning(wrapper).open).toBe(false);
     expect(enable).not.toHaveBeenCalled();
+    expect(wrapper.get('[role="switch"]').attributes('aria-checked')).toBe('false');
 
-    await turn(wrapper, 'automation-enable');
+    await turn(wrapper);
     warning(wrapper).querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
     await flushPromises();
     expect(warning(wrapper).open).toBe(false);
@@ -348,7 +386,7 @@ describe('the warning about the status action when turning a rule on', () => {
 
   it('turns a rule off without asking', async () => {
     const { wrapper, disable, checkStatus } = makeWith({ ...off, enabled: true });
-    await turn(wrapper, 'automation-disable');
+    await turn(wrapper);
     expect(checkStatus).not.toHaveBeenCalled();
     expect(disable).toHaveBeenCalledWith(off.id);
     wrapper.unmount();

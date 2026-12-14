@@ -85,7 +85,7 @@ describe('the automations of a product (ADR-0085 §10)', () => {
     expect(api).toHaveBeenCalledWith(`/api/products/${PRODUCT}/automation-rules`);
     expect(wrapper.get('h1').text()).toBe(es.config.automations.title);
     expect(wrapper.findAll('[data-part="automation-rule"]')).toHaveLength(1);
-    await wrapper.get('[data-part="automation-disable"]').trigger('click');
+    await wrapper.get('[role="switch"]').trigger('click');
     await flushPromises();
     expect(api).toHaveBeenCalledWith(`/api/products/${PRODUCT}/automation-rules/r1/disable`, { method: 'POST' });
     expect(api.mock.calls.filter(([url]) => (url as string).endsWith('/automation-rules')).length).toBeGreaterThanOrEqual(2);
@@ -134,7 +134,7 @@ describe('the automations of a product (ADR-0085 §10)', () => {
       new Promise((resolve) => {
         release = resolve;
       });
-    await wrapper.get('[data-part="automation-disable"]').trigger('click');
+    await wrapper.get('[role="switch"]').trigger('click');
     await flushPromises();
     expect(wrapper.find('[data-part="automation-rule-list"]').exists()).toBe(true);
     release({ items: [{ ...RULE, enabled: false }], version: 1 });

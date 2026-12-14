@@ -41,7 +41,7 @@ const select = ref('');
 const chosen = ref('billing');
 const checks = ref({ on: true, off: false });
 const colors = ref({ plain: '#1e3a8a', hinted: '#1E3A8A', passing: '#111827', failing: '#c9cdd6', wrong: '#c9cdd6' });
-const switches = ref({ on: true, off: false });
+const switches = ref({ on: true, off: false, row: true });
 const density = ref<'comfortable' | 'compact'>('comfortable');
 const densityOptions = computed(() => [
   { value: 'comfortable' as const, label: t('design.optionCards.a'), hint: t('design.optionCards.aHint') },
@@ -398,6 +398,17 @@ const cycle = (): void => {
         v-model="switches.off"
         :label="t('design.switch.sealLabel')"
         :hint="t('design.switch.hint')"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.switchRow')"><UiSwitch
+        v-model="switches.row"
+        :label="t('design.switch.rowLabel')"
+        :state="switches.row ? t('design.switch.rowOn') : t('design.switch.rowOff')"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.switchBusy')"><UiSwitch
+        :model-value="false"
+        busy
+        :label="t('design.switch.rowLabel')"
+        :state="t('design.switch.rowOff')"
       /></DesignSpecimen>
       <DesignSpecimen :caption="t('design.caption.disabled')"><UiSwitch
         :model-value="true"

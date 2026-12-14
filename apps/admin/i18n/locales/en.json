@@ -2729,8 +2729,6 @@
       "description": "Rules that change tickets, leave internal notes, notify agents or send system notices when something happens or after time in a status. They run in the order shown.",
       "enabled": "On",
       "disabled": "Off",
-      "turnOn": "Turn on",
-      "turnOff": "Turn off",
       "stopProcessing": "Stops later rules",
       "actionCount": "No actions | {count} action | {count} actions",
       "empty": {
@@ -4901,6 +4899,8 @@
       "withSuggestion": "Below the recommended contrast, with a suggestion",
       "switchOn": "On",
       "switchOff": "Off",
+      "switchRow": "In a row, with the word of the state",
+      "switchBusy": "Waiting for the answer",
       "rangeOnward": "No end: from a day on",
       "rangeToToday": "No end in a report: through today",
       "rangeInBar": "In a bar of filters: the label on the button"
@@ -4949,7 +4949,10 @@
     "switch": {
       "label": "Show Tasu",
       "sealLabel": "済 seal on solved requests",
-      "hint": "When off, the status still says in words that the request is solved."
+      "hint": "When off, the status still says in words that the request is solved.",
+      "rowLabel": "Acknowledgement",
+      "rowOn": "On",
+      "rowOff": "Off"
     },
     "dialog": {
       "open": "Open the dialog",

@@ -27,8 +27,9 @@ internas de una regla no llevan nombre de persona en integraciones externas.
 
 ## Pantalla de automatizaciones
 
-- **Lista ordenable:** botones para subir o bajar cada regla y un botón para encenderla o apagarla. El nombre de la
-  regla la abre. El menú «⋯» tiene el historial, «Editar», «Duplicar» y «Eliminar».
+- **Lista ordenable:** botones para subir o bajar cada regla y un interruptor para encenderla o apagarla, que se aplica
+  al momento, sin guardar. El nombre de la regla la abre. El menú «⋯» tiene el historial, «Editar», «Duplicar» y
+  «Eliminar».
 - **Duplicar:** crea una copia **apagada** al final de la lista, con el nombre «{nombre} (copia)», para ajustarla antes
   de encenderla.
 - **Editor:** nombre, disparador, condiciones (todas / alguna), acciones y la opción de parar el resto de la lista. Sin

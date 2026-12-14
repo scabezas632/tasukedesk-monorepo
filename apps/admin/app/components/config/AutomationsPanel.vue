@@ -19,6 +19,7 @@ import UiDialog from '../ui/UiDialog.vue';
 import UiMenu from '../ui/UiMenu.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import UiState from '../ui/UiState.vue';
+import UiSwitch from '../ui/UiSwitch.vue';
 
 /** The ordered list of a product's automation rules (ADR-0085 §10): edit, reorder, enable and disable. */
 const props = defineProps<{
@@ -333,29 +334,15 @@ async function confirmDelete(): Promise<void> {
               {{ t('config.automations.noActions') }}
             </UiNotice>
           </div>
-          <span
-            class="automations__state"
-            :class="rule.enabled ? 'automations__state--on' : 'automations__state--off'"
-            data-part="automation-state"
-            :data-enabled="rule.enabled ? 'true' : 'false'"
-          >
-            <span
-              class="automations__state-mark"
-              data-part="automation-state-mark"
-              :data-mark="rule.enabled ? 'dot' : 'ring'"
-              aria-hidden="true"
-            />
-            {{ rule.enabled ? t('config.automations.enabled') : t('config.automations.disabled') }}
-          </span>
-          <UiButton
-            class="automations__toggle"
-            variant="secondary"
-            :data-part="rule.enabled ? 'automation-disable' : 'automation-enable'"
+          <UiSwitch
+            class="automations__switch"
+            data-part="automation-switch"
+            :label="rule.name"
+            :state="rule.enabled ? t('config.automations.enabled') : t('config.automations.disabled')"
+            :model-value="rule.enabled"
             :busy="busy === rule.id"
-            @click="toggle(rule)"
-          >
-            {{ rule.enabled ? t('config.automations.turnOff') : t('config.automations.turnOn') }}
-          </UiButton>
+            @update:model-value="toggle(rule)"
+          />
           <UiMenu
             class="automations__menu"
             variant="icon"
@@ -466,10 +453,10 @@ async function confirmDelete(): Promise<void> {
 </template>
 
 <style scoped>
-/* One raised sheet (`.cfg-card`) whose rows stay flat, split by a line. The columns are shared, so the tags and the buttons line up from one rule to the next. */
+/* One raised sheet (`.cfg-card`) whose rows stay flat, split by a line. The columns are shared, so the switches line up from one rule to the next. */
 .automations__list {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -513,43 +500,6 @@ async function confirmDelete(): Promise<void> {
   color: var(--color-ink-muted);
   font-size: var(--text-sm);
 }
-/* The state in a word and a mark (DESIGN.md, the Word-And-Mark State Rule), with the colours of the state tag. */
-.automations__state {
-  display: inline-flex;
-  align-items: center;
-  justify-self: start;
-  gap: var(--space-1);
-  min-height: 1.5rem;
-  padding: 0 var(--space-2);
-  font-size: var(--text-xs);
-  font-weight: 700;
-  white-space: nowrap;
-  border: 1px solid;
-  border-radius: var(--radius-sm);
-}
-.automations__state-mark {
-  width: 0.5rem;
-  height: 0.5rem;
-  border: 2px solid;
-  border-radius: 50%;
-}
-.automations__state--on {
-  color: var(--color-state-on-ink);
-  background: var(--color-state-on-bg);
-  border-color: var(--color-state-on-line);
-}
-.automations__state--on .automations__state-mark {
-  color: var(--color-state-on-mark);
-  background: var(--color-state-on-mark);
-}
-.automations__state--off {
-  color: var(--color-state-off-ink);
-  background: var(--color-state-off-bg);
-  border-color: var(--color-state-off-line);
-}
-.automations__state--off .automations__state-mark {
-  color: var(--color-state-off-mark);
-}
 .automations__dots {
   font-size: var(--text-lg);
   line-height: 1;
@@ -568,7 +518,7 @@ async function confirmDelete(): Promise<void> {
 .automations__missing {
   margin-bottom: var(--space-4);
 }
-/* A phone: the title and its state on one line and, after a forced break, the controls on the next, with the toggle and the menu at the end. The focus still walks them from the start of the line. */
+/* A phone: the title on one line and, after a forced break, the controls on the next, with the switch and the menu at the end. The focus still walks them from the start of the line. */
 @media (max-width: 47.99rem) {
   .automations__list {
     display: block;
@@ -588,15 +538,13 @@ async function confirmDelete(): Promise<void> {
     order: 0;
     flex: 1 1 0;
   }
-  .automations__state {
-    order: 1;
-    align-self: flex-start;
-  }
   .automations__order {
     order: 3;
   }
-  .automations__toggle {
+  /* Wide enough for the longer word, so the tracks line up from row to row without the shared columns. */
+  .automations__switch {
     order: 4;
+    min-inline-size: 7rem;
     margin-inline-start: auto;
   }
   .automations__menu {

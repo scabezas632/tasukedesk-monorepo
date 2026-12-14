@@ -2729,8 +2729,6 @@
       "description": "Reglas que cambian tickets, dejan notas internas, avisan a agentes o envían avisos del sistema cuando ocurre algo o tras un tiempo en un estado. Se aplican en el orden de la lista.",
       "enabled": "Activa",
       "disabled": "Apagada",
-      "turnOn": "Encender",
-      "turnOff": "Apagar",
       "stopProcessing": "No sigue con las demás",
       "actionCount": "Sin acciones | {count} acción | {count} acciones",
       "empty": {
@@ -4901,6 +4899,8 @@
       "withSuggestion": "Bajo el contraste recomendado, con una sugerencia",
       "switchOn": "Encendido",
       "switchOff": "Apagado",
+      "switchRow": "En una fila, con la palabra del estado",
+      "switchBusy": "Esperando la respuesta",
       "rangeOnward": "Sin fin: desde un día",
       "rangeToToday": "Sin fin en un informe: hasta hoy",
       "rangeInBar": "En una barra de filtros: la etiqueta en el botón"
@@ -4949,7 +4949,10 @@
     "switch": {
       "label": "Mostrar a Tasu",
       "sealLabel": "Sello 済 en las consultas resueltas",
-      "hint": "Si lo apagas, el estado sigue diciendo con texto que la consulta está resuelta."
+      "hint": "Si lo apagas, el estado sigue diciendo con texto que la consulta está resuelta.",
+      "rowLabel": "Acuse de recibo",
+      "rowOn": "Activa",
+      "rowOff": "Apagada"
     },
     "dialog": {
       "open": "Abrir el diálogo",

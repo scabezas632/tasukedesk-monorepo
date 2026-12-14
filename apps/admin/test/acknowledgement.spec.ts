@@ -23,8 +23,9 @@ test.describe('the acknowledgement of new e-mail tickets', () => {
       await page.goto('/product/automations');
       const row = page.locator('[data-part="automation-rule"]').filter({ hasText: ACK_RULE });
       await expect(row).toBeVisible();
-      await row.getByRole('button', { name: message('config.automations.turnOn') }).click();
-      await expect(row.locator('[data-enabled="true"]')).toBeVisible();
+      const toggle = row.getByRole('switch', { name: ACK_RULE });
+      await toggle.click();
+      await expect(toggle).toBeChecked();
       await row.getByRole('button', { name: message('config.moreActionsOf', { name: ACK_RULE }) }).click();
       await row.getByRole('menuitem', { name: message('config.automations.edit') }).click();
       const editor = page.locator('[data-part="automation-rule-editor"]');
@@ -34,7 +35,7 @@ test.describe('the acknowledgement of new e-mail tickets', () => {
       await editor.getByRole('button', { name: message('common.save') }).click();
       await expect(editor).toHaveCount(0);
       await page.reload();
-      await expect(page.locator('[data-part="automation-rule"]').filter({ hasText: ACK_RULE }).locator('[data-enabled="true"]')).toBeVisible();
+      await expect(page.locator('[data-part="automation-rule"]').filter({ hasText: ACK_RULE }).getByRole('switch')).toBeChecked();
     });
   });
 });
