@@ -494,6 +494,10 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'POST', `/v1/products/${b.productId}/automation-rules/reorder`, NOT_FOUND, { ruleIds: [b.automationRuleId], expectedVersion: 1 }),
     probe('attacker', 'POST', `/v1/products/${a.productId}/automation-rules/reorder`, UNKNOWN_REFERENCE, { ruleIds: [a.automationRuleId, b.automationRuleId], expectedVersion: 1 }),
   ],
+  // ADR-0144 §4.
+  'POST /v1/products/{productId}/automation-rules/status-check': (_, b) => [
+    probe('attacker', 'POST', `/v1/products/${b.productId}/automation-rules/status-check`, NOT_FOUND, { trigger: AUTOMATION_RULE_BODY.trigger, conditions: AUTOMATION_RULE_BODY.conditions, action: { type: 'SET_STATUS', statusId: b.statusId } }),
+  ],
   'GET /v1/products/{productId}/automation-rules/{ruleId}': (a, b) => [
     probe('attacker', 'GET', `/v1/products/${b.productId}/automation-rules/${b.automationRuleId}`, NOT_FOUND),
     probe('attacker', 'GET', `/v1/products/${a.productId}/automation-rules/${b.automationRuleId}`, NOT_FOUND),
@@ -593,6 +597,10 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   ],
   'GET /v1/products/{productId}/workflow-versions': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/workflow-versions`, 200)],
   'POST /v1/products/{productId}/workflow-versions': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/workflow-versions`, NOT_FOUND, { basedOnVersion: 1, transitions: [{ fromStatusId: b.statusId, toStatusId: b.statusId }] })],
+  // ADR-0144 §5.
+  'POST /v1/products/{productId}/workflow-versions/automation-check': (_, b) => [
+    probe('attacker', 'POST', `/v1/products/${b.productId}/workflow-versions/automation-check`, NOT_FOUND, { transitions: [{ fromStatusId: b.statusId, toStatusId: b.statusId }] }),
+  ],
   'GET /v1/products/{productId}/workflow-versions/{number}': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/workflow-versions/1`, NOT_FOUND)],
   // ADR-0142: the passes of tickets to the current version of a workflow. A product of B is no product of A's, so nothing of it is seen, started or counted.
   'GET /v1/products/{productId}/ticket-migrations/preview': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/ticket-migrations/preview`, NOT_FOUND)],
