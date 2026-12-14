@@ -220,7 +220,7 @@ describe('the address of a rule', () => {
   it('forgets the rule when another product is chosen', async () => {
     const { wrapper, router } = await mountPage(`${LIST}?rule=r1`);
     await flushPromises();
-    api.mockImplementation(() => Promise.resolve({ items: [{ ...SECOND, productId: 'p2' }], version: 1 }));
+    api.mockResolvedValue({ items: [{ ...SECOND, productId: 'p2' }], version: 1 });
     screenProduct.value = 'p2';
     await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe(LIST);
@@ -291,7 +291,7 @@ describe('changes that were not saved', () => {
   });
 
   it('ask nothing once they are saved', async () => {
-    api.mockImplementation((_url: string, options?: { method?: string }) => Promise.resolve(options?.method === 'PUT' ? undefined : { items: [RULE], version: 1 }));
+    api.mockResolvedValue({ items: [RULE], version: 1 }); // the list, and the PUT whose answer nobody reads
     const { wrapper, router } = await editing();
     await wrapper.get('form').trigger('submit');
     await flushPromises();

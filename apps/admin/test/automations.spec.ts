@@ -62,6 +62,68 @@ test.describe('automation rules of a product', () => {
     await expect(row.locator('[data-enabled="false"]')).toBeVisible();
   });
 
+  test('says what a rule needs at its field, and stops saying it once it is right', async ({ page }) => {
+    await openAutomations(page);
+    await page.getByRole('button', { name: message('config.automations.add') }).click();
+    const editor = page.locator('[data-part="automation-rule-editor"]');
+    const name = editor.getByLabel(message('config.automations.editor.name'));
+    await editor.getByRole('button', { name: message('common.save') }).click();
+    await expect(name).toBeFocused();
+    await expect(name).toBeInViewport();
+    await expect(name).toHaveAccessibleDescription(message('config.automations.editor.validation.name'));
+    await name.fill('Regla con nombre');
+    await expect(editor.getByText(message('config.automations.editor.validation.name'))).toHaveCount(0);
+  });
+
+  test('opens a rule by its name and goes back to the list, asking first when there are unsaved changes', async ({ page }) => {
+    await openAutomations(page);
+    const editor = page.locator('[data-part="automation-rule-editor"]');
+    const name = editor.getByLabel(message('config.automations.editor.name'));
+    const question = page.getByRole('dialog', { name: message('config.unsavedChanges.title') });
+
+    await test.step('without changes the back of the browser returns to the list', async () => {
+      await page.getByRole('link', { name: ACK_RULE, exact: true }).click();
+      await expect(page).toHaveURL(/\/product\/automations\?rule=/);
+      await expect(name).toHaveValue(ACK_RULE);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/product\/automations$/);
+      await expect(rowOf(page, ACK_RULE)).toBeVisible();
+    });
+
+    await test.step('with changes it asks, and staying keeps the address and what was typed', async () => {
+      await page.getByRole('link', { name: ACK_RULE, exact: true }).click();
+      await name.fill('Otro nombre');
+      await page.evaluate(() => history.back());
+      await expect(question).toBeVisible();
+      await question.getByRole('button', { name: message('config.unsavedChanges.stay') }).click();
+      await expect(question).toHaveCount(0);
+      await expect(name).toHaveValue('Otro nombre');
+      await expect(page).toHaveURL(/\?rule=/);
+    });
+
+    await test.step('discarding goes on to the list, which is in the history once', async () => {
+      await editor.getByRole('button', { name: message('common.cancel') }).click();
+      await question.getByRole('button', { name: message('config.unsavedChanges.leave') }).click();
+      await expect(editor).toHaveCount(0);
+      await expect(page).toHaveURL(/\/product\/automations$/);
+      await expect(rowOf(page, ACK_RULE)).toBeVisible();
+      await page.goForward();
+      await expect(name).toHaveValue(ACK_RULE);
+    });
+  });
+
+  test('duplicates a rule into a copy turned off, with the focus on it', async ({ page }) => {
+    await openAutomations(page);
+    const row = rowOf(page, ACK_RULE);
+    await menuButton(row, ACK_RULE).click();
+    await row.getByRole('menuitem', { name: message('config.automations.duplicate') }).click();
+    const copyName = message('config.automations.copyName', { name: ACK_RULE });
+    const copy = rows(page).last();
+    await expect(copy).toContainText(copyName);
+    await expect(copy.locator('[data-enabled="false"]')).toBeVisible();
+    await expect(menuButton(copy, copyName)).toBeFocused();
+  });
+
   test('opens run history for a rule', async ({ page }) => {
     const world = await seedWorkspace();
     await signIn(page, world.agent);
@@ -85,7 +147,7 @@ test.describe('automation rules of a product', () => {
     await expect(row.getByRole('button', { name: message('config.automations.delete') })).toHaveCount(0);
 
     await menuButton(row, ACK_RULE).click();
-    await expect(row.getByRole('menuitem')).toHaveText([message('config.automations.runs.open'), message('config.automations.edit'), message('config.automations.delete')]);
+    await expect(row.getByRole('menuitem')).toHaveText([message('config.automations.runs.open'), message('config.automations.edit'), message('config.automations.duplicate'), message('config.automations.delete')]);
     await expect(row.getByRole('menu').getByRole('separator')).toBeVisible();
 
     await row.getByRole('menuitem', { name: message('config.automations.delete') }).click();
