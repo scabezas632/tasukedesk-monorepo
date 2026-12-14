@@ -198,6 +198,33 @@ test.describe('automation rules of a product', () => {
     await expect(page.getByRole('heading', { name: message('config.automations.runs.title', { name: 'Acuse de recibo' }) })).toBeVisible();
   });
 
+  test('tries a rule on a ticket, before saving it and without changing the ticket (ADR-0148)', async ({ page }) => {
+    const world = await seedWorkspace();
+    const { id, number } = await world.openTicket({ body: 'I cannot pay', subject: 'Payment' });
+    await signIn(page, world.agent);
+    await page.goto('/product/automations');
+    const editor = await startRule(page, message('config.automations.eventName.TICKET_CREATED'));
+    await editor.getByRole('button', { name: message('config.automations.editor.addAction') }).click();
+    await editor.locator('[data-part="pick-SET_PRIORITY"]').click();
+    await editor.getByLabel(message('config.automations.runs.field.priority'), { exact: true }).selectOption({ label: message('tickets.priority.HIGH') });
+    const addressOfRule = page.url();
+    await editor.locator('[data-part="rule-try"]').click();
+    const trial = editor.locator('[data-part="rule-trial"]');
+    await expect(trial.getByRole('textbox')).toBeFocused();
+
+    await page.keyboard.type('ZZZ-999999');
+    await page.keyboard.press('Enter');
+    await expect(trial.getByText(message('errors.AUTOMATION_TRIAL_TICKET_NOT_FOUND'))).toBeVisible();
+    await trial.getByRole('textbox').fill(number.toLowerCase());
+    await page.keyboard.press('Enter');
+    await expect(trial.getByRole('status')).toHaveText(message('config.automations.trial.applies'));
+    await expect(trial.locator('[data-part="trial-ticket"]')).toContainText(number);
+    await expect(trial.locator('[data-part="trial-action"]')).toContainText([message('tickets.priority.HIGH')]);
+
+    expect(page.url()).toBe(addressOfRule); // Enter tried the rule; it did not save it
+    expect(await world.asAgent.ticketsGet(id)).toMatchObject({ priority: 'NORMAL' });
+  });
+
   test('says the state of a rule in its switch and keeps the other actions in its menu', async ({ page }) => {
     await openAutomations(page);
     const row = rowOf(page, ACK_RULE);

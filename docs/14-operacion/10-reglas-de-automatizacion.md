@@ -30,6 +30,8 @@ internas de una regla no llevan nombre de persona en integraciones externas.
 - **Lista por disparador:** las reglas se agrupan por lo que las pone en marcha, porque el orden solo cuenta entre las
   que tienen el mismo disparador. Cuando un grupo tiene más de una, cada regla lleva su número. Las reglas por tiempo
   forman un solo grupo, que se revisa una vez por hora.
+- **Última vez:** cada fila dice cuándo se aplicó la regla por última vez. «Nunca se aplicó» es una regla reciente sin
+  ejecuciones; «Sin aplicarse en 90 días», una más antigua, porque el historial guarda 90 días.
 - **Cada regla en una frase:** bajo el nombre, la lista dice a qué tickets alcanza y qué hace, por ejemplo «Si el canal
   es correo: cambia la prioridad a Alta.». «Lo ve el cliente.» marca las que envían un aviso al cliente.
 - **Encender y apagar:** el interruptor de cada regla se aplica al momento, sin guardar.
@@ -52,11 +54,16 @@ internas de una regla no llevan nombre de persona en integraciones externas.
     llegan: el ticket, el equipo o el cliente.
   - **Después:** sigue con las reglas que vienen, o se detiene aquí. Nombra las que vienen después.
   - Si falta un dato al guardar, se abre el paso que lo pide, con el error en su campo.
+  - **Probar con un ticket:** dice si la regla se aplicaría a un ticket, sin tocarlo. Ver
+    [Probar una regla antes de encenderla](#probar-una-regla-antes-de-encenderla).
 - **Dirección propia:** cada regla abierta tiene su dirección (`/product/automations?rule=<id>`), que se puede compartir
   con otro administrador. El «Atrás» del navegador vuelve a la lista.
 - **Cambios sin guardar:** al salir del editor con cambios sin guardar, el panel pregunta antes de descartarlos. La
   excepción es cambiar de producto en la barra lateral: descarta los cambios sin preguntar.
-- **Historial:** por regla, ejecuciones recientes (éxito, omitido o error por acción).
+- **Historial:** cada ticket al que se aplicó la regla en los últimos 90 días, con su número y asunto, qué cambió
+  («Prioridad: Normal → Alta») y el resultado de cada acción: «Hecho», «Sin cambios» si el ticket ya estaba así, o
+  «Rechazado» con el motivo. Un ticket que no puedes leer, o que ya no existe, aparece como «Ticket no disponible». En un
+  aviso al cliente, «Hecho» significa que la regla lo pidió, no que el correo se envió.
 
 Dos reglas **precreadas** migran la configuración anterior del producto:
 
@@ -153,6 +160,21 @@ categoría, porque deja de haber un solo camino. Se corrige eligiendo el estado 
 Si archivas el estado que nombra una regla, la regla sigue encendida, pero ese cambio se rechaza. Para volver a
 guardarla, elige un estado activo.
 
+## Probar una regla antes de encenderla
+
+1. Abre la regla, guardada o no, y elige **Probar con un ticket**.
+2. Escribe el número de un ticket del producto y elige **Probar**.
+3. Si la regla se aplicaría, verás qué haría cada acción. Si no, las condiciones marcadas son las que fallan, con el valor
+   que tiene el ticket.
+4. Ajusta la regla y prueba otra vez: el número se conserva.
+
+La prueba no cambia el ticket, no avisa a nadie y no queda en el historial. Ten en cuenta:
+
+- Mira el ticket **como está ahora**. Si la regla ya se aplicó, es normal que una acción diga «Sin cambios».
+- En una regla por evento, supone que el evento acaba de ocurrir.
+- Prueba **solo esa regla**, no las demás de la lista, ni revisa si está encendida.
+- No cuenta el límite de avisos por dirección de correo.
+
 ## Límites y avisos en el ticket
 
 - Tras **100 cambios automáticos** en un ticket (campos y notas; los avisos al cliente no cuentan), las reglas dejan de
@@ -164,6 +186,8 @@ guardarla, elige un estado activo.
 Los mismos datos están en `/v1/products/{productId}/automation-rules` (CRUD, orden, enable/disable, historial de
 ejecuciones). El panel solo usa el SDK vía BFF. Las dos comprobaciones de los avisos también están en la API
 (`POST …/automation-rules/status-check` y `POST …/workflow-versions/automation-check`): solo leen y no son obligatorias.
+La prueba con un ticket es `POST …/automation-rules/trial`, que tampoco cambia nada
+([ADR-0148](../adr/0148-prueba-e-historial-de-las-automatizaciones.md)).
 
 ## Qué sigue siendo fijo del sistema
 
