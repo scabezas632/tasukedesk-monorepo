@@ -2068,6 +2068,12 @@
     },
     "archived": "Archived",
     "actions": "Actions",
+    "unsavedChanges": {
+      "title": "Discard the changes?",
+      "text": "If you leave now, what you changed and did not save is lost.",
+      "stay": "Keep editing",
+      "leave": "Discard changes"
+    },
     "moreActionsOf": "More actions for {name}",
     "teams": {
       "title": "Teams",
@@ -2923,7 +2929,8 @@
         },
         "tag": "Tag"
       },
-      "noActions": "No actions: the rule was paused because its topic was deleted. Edit it before turning it on."
+      "noActions": "No actions: the rule was paused because its topic was deleted. Edit it before turning it on.",
+      "missing": "We could not find that rule in this product. It may have been deleted."
     },
     "satisfactionSurvey": {
       "title": "Satisfaction survey",

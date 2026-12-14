@@ -2068,6 +2068,12 @@
     },
     "archived": "Archivado",
     "actions": "Acciones",
+    "unsavedChanges": {
+      "title": "¿Descartar los cambios?",
+      "text": "Si sales ahora, se pierde lo que cambiaste y no guardaste.",
+      "stay": "Seguir editando",
+      "leave": "Descartar cambios"
+    },
     "moreActionsOf": "Más acciones de {name}",
     "teams": {
       "title": "Equipos",
@@ -2923,7 +2929,8 @@
         },
         "tag": "Etiqueta"
       },
-      "noActions": "Sin acciones: la regla quedó pausada porque se eliminó su tema. Edítala antes de activarla."
+      "noActions": "Sin acciones: la regla quedó pausada porque se eliminó su tema. Edítala antes de activarla.",
+      "missing": "No encontramos esa regla en este producto. Puede que la hayan eliminado."
     },
     "satisfactionSurvey": {
       "title": "Encuesta de satisfacción",

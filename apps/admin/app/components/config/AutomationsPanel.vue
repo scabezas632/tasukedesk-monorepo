@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { nextTick, ref, useTemplateRef } from 'vue';
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import type { AutomationRule } from '@tasuke/sdk';
 import type { AutomationRuleActions } from '../../composables/useAutomationRules';
 import type { Lookup } from '../../utils/directory';
+import { NEW_RULE } from '../../utils/automation-address';
 import { emptyRuleDraft, ruleToDraft } from '../../utils/automation-rule-draft';
 import { automationActionCount, describeAutomationTrigger } from '../../utils/automation-rules';
 import { problemMessageKey } from '../../utils/problem';
@@ -25,17 +26,17 @@ const props = defineProps<{
   /** ADR-0134 §3: the logged-in agent, who goes first in the agent choices of a rule. */
   meId?: string;
 }>();
+/** What is open over the list: the id of a rule, `NEW_RULE`, or nothing. The page keeps it in the address. */
+const opened = defineModel<string>('opened');
+/** `update:dirty`: whether the open rule holds changes that were not saved. */
+const emit = defineEmits<{ 'update:dirty': [dirty: boolean] }>();
 const { t, te } = useI18n();
 
 const busy = ref<string>();
 const notice = ref<string>();
-const editing = ref<{ kind: 'new' } | { kind: 'edit'; id: string }>();
 const historyOf = ref<AutomationRule>();
-const edited = (): AutomationRule | undefined => {
-  const state = editing.value;
-  if (state?.kind !== 'edit') return undefined;
-  return props.rules.find((rule) => rule.id === state.id);
-};
+const edited = computed(() => props.rules.find((rule) => rule.id === opened.value));
+const listed = computed(() => opened.value !== NEW_RULE && edited.value === undefined);
 const list = useTemplateRef<HTMLElement>('list');
 const addButton = useTemplateRef<{ $el: HTMLElement }>('addButton');
 /** Whether nothing holds the focus: what had it is gone or disabled. Anywhere else, the user moved on and keeps their place. */
@@ -46,13 +47,15 @@ function focusRow(index: number): void {
   const menu = list.value?.children.item(index)?.querySelector<HTMLElement>('[data-part="automation-menu"]');
   (menu ?? addButton.value?.$el)?.focus();
 }
-/** The editor replaced the list, so the button that opened it is gone: the focus goes to its new one. */
-async function closeEditor(): Promise<void> {
-  const closed = editing.value;
-  editing.value = undefined;
+const closeEditor = (): void => {
+  opened.value = undefined;
+};
+/** The editor replaced the list, so the button that opened it is gone: once it closes, also by going back, the focus goes to its new one. */
+watch(opened, async (now, closed) => {
+  if (now !== undefined) return;
   await nextTick();
-  focusRow(closed?.kind === 'edit' ? props.rules.findIndex((rule) => rule.id === closed.id) : -1);
-}
+  focusRow(props.rules.findIndex((rule) => rule.id === closed));
+});
 
 async function toggle(rule: AutomationRule): Promise<void> {
   if (busy.value !== undefined) return;
@@ -175,39 +178,50 @@ async function confirmDelete(): Promise<void> {
     class="automations"
     data-part="automation-rule-list"
   >
-    <ConfigPageAction v-if="editing === undefined">
+    <ConfigPageAction v-if="listed">
       <UiButton
         ref="addButton"
         data-part="automation-add"
-        @click="editing = { kind: 'new' }"
+        @click="opened = NEW_RULE"
       >
         {{ t('config.automations.add') }}
       </UiButton>
     </ConfigPageAction>
 
     <AutomationRuleEditor
-      v-if="editing?.kind === 'new'"
+      v-if="opened === NEW_RULE"
       :draft="emptyRuleDraft()"
       :product-id="productId"
       :lookup="lookup"
       :actions="actions"
       :me-id="meId"
+      @update:dirty="(dirty) => emit('update:dirty', dirty)"
       @done="closeEditor"
       @cancel="closeEditor"
     />
     <AutomationRuleEditor
-      v-else-if="editing?.kind === 'edit' && edited()"
-      :draft="ruleToDraft(edited()!)"
+      v-else-if="edited"
+      :key="edited.id"
+      :draft="ruleToDraft(edited)"
       :product-id="productId"
       :lookup="lookup"
-      :editing="{ ruleId: edited()!.id, version: edited()!.version }"
+      :editing="{ ruleId: edited.id, version: edited.version }"
       :actions="actions"
       :me-id="meId"
+      @update:dirty="(dirty) => emit('update:dirty', dirty)"
       @done="closeEditor"
       @cancel="closeEditor"
     />
 
     <template v-else>
+      <UiNotice
+        v-if="opened !== undefined"
+        tone="warning"
+        class="automations__missing"
+        data-part="automation-missing"
+      >
+        {{ t('config.automations.missing') }}
+      </UiNotice>
       <UiState
         v-if="rules.length === 0"
         kind="empty"
@@ -322,7 +336,7 @@ async function confirmDelete(): Promise<void> {
                   variant="quiet"
                   role="menuitem"
                   data-part="automation-edit"
-                  @click="choose(() => (editing = { kind: 'edit', id: rule.id }))"
+                  @click="choose(() => (opened = rule.id))"
                 >
                   {{ t('config.automations.edit') }}
                 </UiButton>
@@ -477,6 +491,9 @@ async function confirmDelete(): Promise<void> {
 }
 .automations__notice {
   margin-top: var(--space-4);
+}
+.automations__missing {
+  margin-bottom: var(--space-4);
 }
 /* A phone: the title and its state on one line and, after a forced break, the controls on the next, with the toggle and the menu at the end. The focus still walks them from the start of the line. */
 @media (max-width: 47.99rem) {

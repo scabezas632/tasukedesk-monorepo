@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue';
 import type { AutomationAction } from '@tasuke/sdk';
 import type { AutomationRuleActions } from '../../composables/useAutomationRules';
 import { useProductAliases } from '../../composables/useProductAliases';
@@ -39,7 +39,8 @@ const props = defineProps<{
   /** ADR-0134 §3: the logged-in agent, who goes first in the agent choices of the conditions and the actions. */
   meId?: string;
 }>();
-const emit = defineEmits<{ done: []; cancel: [] }>();
+/** `update:dirty`: whether the form holds changes that were not saved. */
+const emit = defineEmits<{ done: []; cancel: []; 'update:dirty': [dirty: boolean] }>();
 const { t, te } = useI18n();
 // ADR-0116 §14: the alias condition offers the aliases of the product groups that point at this product.
 const { aliases, status: aliasesStatus } = useProductAliases(computed(() => props.productId));
@@ -51,6 +52,12 @@ const measureFirstResponse = useProductSla(computed(() => props.productId));
 
 const cloneDraft = (draft: RuleDraft): RuleDraft => JSON.parse(JSON.stringify(draft)) as RuleDraft;
 const form = ref<RuleDraft>(cloneDraft(props.draft));
+/** What was opened, to tell whether anything changed: a change that was undone is none. */
+const opened = JSON.stringify(form.value);
+const saved = ref(false);
+const dirty = computed(() => !saved.value && JSON.stringify(form.value) !== opened);
+watch(dirty, (unsaved) => emit('update:dirty', unsaved), { flush: 'sync' });
+onBeforeUnmount(() => emit('update:dirty', false));
 const busy = ref(false);
 const notice = ref<string>();
 
@@ -215,7 +222,10 @@ async function submit(): Promise<void> {
         ? await props.actions.create(form.value)
         : await props.actions.update(props.editing.ruleId, form.value, props.editing.version);
     if (!outcome.ok) notice.value = t(problemMessageKey(outcome.code ?? 'UNKNOWN', (key) => te(key)));
-    else emit('done');
+    else {
+      saved.value = true;
+      emit('done');
+    }
   } finally {
     busy.value = false;
   }
@@ -360,6 +370,7 @@ async function submit(): Promise<void> {
       <UiButton
         type="button"
         variant="secondary"
+        data-part="automation-cancel"
         @click="emit('cancel')"
       >
         {{ t('common.cancel') }}
