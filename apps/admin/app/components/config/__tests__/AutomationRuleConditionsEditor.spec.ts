@@ -45,6 +45,29 @@ describe('AutomationRuleConditionsEditor', () => {
     expect(optionsOf(undefined)).toEqual(['', 'a', 'm', 'z']);
   });
 
+  // ADR-0145 §1: «Campos obligatorios del cliente: Faltan / Completos», with no operator to choose: «no es Faltan» says the same as «Completos».
+  it('asks whether the required fields of the customer are missing or complete, in two words and no operator', async () => {
+    const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, modelValue: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'NORMAL' }], any: [] } } });
+    await wrapper.get('[data-part="condition-all-0"] select').setValue('CUSTOMER_REQUIRED_FIELDS');
+    const missing = { field: 'CUSTOMER_REQUIRED_FIELDS', operator: 'IS', value: 'MISSING' } as const;
+    expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({ all: [missing], any: [] });
+
+    await wrapper.setProps({ modelValue: { all: [missing], any: [] } });
+    const row = wrapper.get('[data-part="condition-all-0"]');
+    const selects = row.findAll('select');
+    const copy = es.config.automations.conditions;
+    expect(selects).toHaveLength(2);
+    expect(selects[1]!.findAll('option').map((option) => option.text())).toEqual([copy.customerFields.MISSING, copy.customerFields.COMPLETE]);
+    expect(row.get('[data-part="customer-fields-hint"]').text()).toBe(copy.customerFieldsHint);
+    await selects[1]!.setValue('COMPLETE');
+    expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({ all: [{ ...missing, value: 'COMPLETE' }], any: [] });
+  });
+
+  it('reads a negated condition on the required fields, as the API may hold it, by the word it means', () => {
+    const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, modelValue: { all: [{ field: 'CUSTOMER_REQUIRED_FIELDS', operator: 'IS_NOT', value: 'COMPLETE' }], any: [] } } });
+    expect((wrapper.get('[data-part="condition-all-0"]').findAll('select')[1]!.element as HTMLSelectElement).value).toBe('MISSING');
+  });
+
   it('defaults owner team and status when the field changes', async () => {
     const model: AutomationConditions = { all: [{ field: 'PRIORITY', operator: 'IS', value: 'NORMAL' }], any: [] };
     const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, modelValue: model } });

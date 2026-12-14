@@ -7,6 +7,7 @@ import type { AutomationRuleActions } from '../../../composables/useAutomationRu
 import { createLookup, EMPTY_DIRECTORY } from '../../../utils/directory';
 import AutomationRuleEditor from '../AutomationRuleEditor.vue';
 import AutomationsPanel from '../AutomationsPanel.vue';
+import { emptyRuleDraft } from '../../../utils/automation-rule-draft';
 
 const lookup = createLookup(EMPTY_DIRECTORY);
 
@@ -238,6 +239,59 @@ describe('reordering automation rules', () => {
     const rows = wrapper.findAll('[data-part="automation-rule"]');
     expect(rows[0]!.get('[data-part="automation-move-up"]').attributes('disabled')).toBeDefined();
     expect(rows[1]!.get('[data-part="automation-move-down"]').attributes('disabled')).toBeDefined();
+    wrapper.unmount();
+  });
+});
+
+// ADR-0145 §4: «Formulario» opens the editor with the suggested rule ready and unsaved; nothing is written until the admin saves it.
+describe('a rule suggested by the form', () => {
+  const openWith = (opening: InstanceType<typeof AutomationsPanel>['$props']['opening']) => {
+    const saved = () => Promise.resolve({ ok: true as const });
+    const [create, update, enable] = [vi.fn(saved), vi.fn(saved), vi.fn(saved)];
+    const actions: AutomationRuleActions = { enable, disable: vi.fn(), create, update, remove: vi.fn(), reorder: vi.fn() };
+    const wrapper = mount(AutomationsPanel, { props: { productId: rule.productId, lookup, rules: [rule], actions, opening }, attachTo: document.body });
+    return { wrapper, create, update, enable };
+  };
+  const suggested = { ...emptyRuleDraft(), name: 'Pedir los datos que faltan', actions: [{ type: 'SEND_CUSTOMER_NOTICE' as const, template: 'Hola {{ticket.missingFields}}' }] };
+
+  it('opens the editor on the new rule, says it is not saved and creates it only when the admin saves', async () => {
+    const { wrapper, create, enable } = openWith({ kind: 'CREATE', draft: suggested });
+    expect(wrapper.get('[data-part="automation-suggested"]').text()).toBe(es.config.automations.suggested.CREATE);
+    expect((wrapper.get('[data-part="automation-rule-name"] input').element as HTMLInputElement).value).toBe('Pedir los datos que faltan');
+    expect(create).not.toHaveBeenCalled();
+    await wrapper.get('[data-part="automation-rule-editor"]').trigger('submit');
+    await flushPromises();
+    expect(create).toHaveBeenCalledWith(suggested);
+    expect(enable).not.toHaveBeenCalled();
+    expect(wrapper.find('[data-part="automation-suggested"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="automation-rule"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('opens the editor on an existing rule with the suggested changes, and saves them over the version it read', async () => {
+    const { wrapper, update } = openWith({ kind: 'TEXT', ruleId: rule.id, draft: { ...suggested, name: rule.name } });
+    expect(wrapper.get('[data-part="automation-suggested"]').text()).toBe(es.config.automations.suggested.TEXT);
+    await wrapper.get('[data-part="automation-rule-editor"]').trigger('submit');
+    await flushPromises();
+    expect(update).toHaveBeenCalledWith(rule.id, { ...suggested, name: rule.name }, rule.version);
+    wrapper.unmount();
+  });
+
+  it('drops the suggestion when the admin cancels: editing the rule later starts from what is saved', async () => {
+    const { wrapper } = openWith({ kind: 'TOPIC', ruleId: rule.id, draft: { ...suggested, name: 'Otra' } });
+    await wrapper.get('[data-part="automation-cancel"]').trigger('click');
+    await flushPromises();
+    await pressInMenu(wrapper, 'automation-edit');
+    expect((wrapper.get('[data-part="automation-rule-name"] input').element as HTMLInputElement).value).toBe(rule.name);
+    expect(wrapper.find('[data-part="automation-suggested"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('shows the list when the rule it named is gone', () => {
+    const { wrapper } = openWith({ kind: 'OFF', ruleId: second.id, draft: suggested });
+    expect(wrapper.find('[data-part="automation-rule-editor"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="automation-suggested"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="automation-rule"]').exists()).toBe(true);
     wrapper.unmount();
   });
 });

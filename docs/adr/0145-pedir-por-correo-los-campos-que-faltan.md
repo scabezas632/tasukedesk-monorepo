@@ -1,7 +1,7 @@
 # ADR-0145: Pedir por correo los campos que faltan en un ticket
 
 - Estado: Aceptada (2026-12-14)
-- Implementación: Parcial (etapa 1 en la API, §1 a §3; faltan el panel, §4, y la etapa 2)
+- Implementación: Parcial (etapa 1 completa, §1 a §4; falta la etapa 2)
 - Decidida por: el dueño del producto, que la aceptó el 2026-12-14. Ese día preguntó si se puede «solicitar la información de estos
   campos para tickets que llegan a un correo al momento de categorizarlos» y «sugerir crear/editar una automatización
   para responder el correo solicitando la información de los campos». Después pidió redactar el ADR con las dos etapas

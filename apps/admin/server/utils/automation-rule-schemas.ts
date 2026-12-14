@@ -61,6 +61,8 @@ const automationConditionSchema = z.discriminatedUnion('field', [
   z.strictObject({ field: z.literal('COMPANY_TAG'), operator, value: id }),
   // ADR-0116 §14: the alias the ticket entered through, by id (never its label); whether it points at the product is the API's to check.
   z.strictObject({ field: z.literal('ALIAS'), operator, value: id }),
+  // ADR-0145 §1: whether the customer still owes a required field of the form; which fields count is the API's.
+  z.strictObject({ field: z.literal('CUSTOMER_REQUIRED_FIELDS'), operator, value: z.enum(['MISSING', 'COMPLETE']) }),
   // ADR-0118 §13: a custom field of the product by id; which operator its type takes is the API's to check.
   z.strictObject({
     field: z.literal('CUSTOM_FIELD'),

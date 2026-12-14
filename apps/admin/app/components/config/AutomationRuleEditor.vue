@@ -312,6 +312,7 @@ async function submit(): Promise<void> {
       <UiButton
         type="button"
         variant="secondary"
+        data-part="automation-cancel"
         @click="emit('cancel')"
       >
         {{ t('common.cancel') }}

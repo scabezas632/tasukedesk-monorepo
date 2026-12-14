@@ -2812,7 +2812,8 @@
           "STATUS": "Estado",
           "TICKET_TAG": "Etiqueta del ticket",
           "COMPANY_TAG": "Etiqueta de la empresa",
-          "ALIAS": "Alias"
+          "ALIAS": "Alias",
+          "CUSTOMER_REQUIRED_FIELDS": "Campos obligatorios del cliente"
         },
         "origin": {
           "NEW": "Solicitud nueva",
@@ -2841,7 +2842,12 @@
           "LT": "menor que"
         },
         "checked": "Marcado",
-        "unchecked": "Sin marcar"
+        "unchecked": "Sin marcar",
+        "customerFields": {
+          "MISSING": "Faltan",
+          "COMPLETE": "Completos"
+        },
+        "customerFieldsHint": "Cuenta solo los campos que el cliente puede contestar, no los que manda o sugiere el producto."
       },
       "editor": {
         "name": "Nombre",
@@ -2918,7 +2924,13 @@
         },
         "tag": "Etiqueta"
       },
-      "noActions": "Sin acciones: la regla quedó pausada porque se eliminó su tema. Edítala antes de activarla."
+      "noActions": "Sin acciones: la regla quedó pausada porque se eliminó su tema. Edítala antes de activarla.",
+      "suggested": {
+        "CREATE": "Esta regla es una sugerencia y aún no está guardada. Revísala antes de guardarla; puedes encenderla al crearla.",
+        "OFF": "Esta regla ya pide los campos que faltan, pero está apagada. Revísala y enciéndela desde la lista.",
+        "TOPIC": "La regla incluye ahora el tema elegido. El cambio no se guarda hasta que guardes la regla.",
+        "TEXT": "La plantilla incluye ahora la lista de los campos que faltan. Quita los datos que pedía por escrito. El cambio no se guarda hasta que guardes la regla."
+      }
     },
     "satisfactionSurvey": {
       "title": "Encuesta de satisfacción",
@@ -3964,6 +3976,22 @@
         "api": "Sin widget (una aplicación nativa o un backend), los mismos datos van en context al abrir el ticket por la API o el SDK.",
         "host": "Las opciones de las listas «Del sitio» van firmadas en el claim tasuke_fields del token del cliente:",
         "preselect": "Para dejar un valor ya elegido en un campo «Sugerido» o en una lista «Del sitio», la página usa el atributo field-values o, en una aplicación de una sola página, setFieldValues. El cliente lo ve y puede cambiarlo:"
+      },
+      "email": {
+        "fields": {
+          "ASKED": "Se pide por correo si es obligatorio y falta.",
+          "HOST": "No se pide por correo: las opciones las manda el producto.",
+          "SUGGESTED": "No se pide por correo: el producto sugiere su valor."
+        },
+        "topic": "Sin automatización que los pida por correo",
+        "suggest": {
+          "CREATE": "Cuando un ticket de «{topic}» llega por correo, ninguna automatización pide al cliente los campos obligatorios que faltan.",
+          "OFF": "La automatización «{rule}» pide los campos que faltan, pero está apagada.",
+          "TOPIC": "La automatización «{rule}» pide los campos que faltan, pero no alcanza a «{topic}».",
+          "TEXT": "La automatización «{rule}» escribe al cliente cuando cambia el tema. También puede pedirle los campos que faltan."
+        },
+        "create": "Crear automatización",
+        "edit": "Editar «{rule}»"
       },
       "glossary": {
         "summary": "Qué significa cada regla, cada modo de llenado y cada tipo de campo",

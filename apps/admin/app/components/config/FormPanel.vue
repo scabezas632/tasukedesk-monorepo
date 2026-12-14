@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { CustomField, CustomFieldCatalog, CustomFieldRule, OrganizationCustomFieldCatalog, Topic } from '@tasuke/sdk';
+import type { AutomationRule, CustomField, CustomFieldCatalog, CustomFieldRule, OrganizationCustomFieldCatalog, Topic } from '@tasuke/sdk';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import { addRequestOf, archivedFields, changeRequestOf, contextFields, fieldFileQuota, fieldLimit, fieldSentenceOf, formFields, moveField } from '../../utils/custom-fields';
 import type { FieldDraft, FieldRule } from '../../utils/custom-fields';
 import { adoptableFields, isAdopted, promotionBlocker, sharedChangeRequestOf } from '../../utils/organization-fields';
 import { controllerCandidates, dependentsOf, rulesFor, subtopicWarnings } from '../../utils/form-rules';
+import { emailAskOf, topicsWithUnaskedFields } from '../../utils/missing-fields-suggestion';
 import { problemMessageKey } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
 import { topicPath } from '../../utils/topic-tree';
@@ -38,6 +39,8 @@ import { isUnifyingField } from '../../utils/organization-field-unification';
  * «Archivados». «Agregar un campo de la organización» lists the ones of `organizationFields` the product does not use (absent when it could not be read).
  * ADR-0120 §5: the organization's administrator (`canPromote`) passes an active field of the product to the organization («Pasar a la organización»), after a dialog
  * that says what happens (the same field becomes shared, nothing changes in the tickets, other products can then use it) and when it cannot be done.
+ * ADR-0145 §4: for a product that receives e-mail (`receivesEmail`), each field says whether its customer is asked for it by e-mail and why not, and a topic that
+ * requires fields no automation asks for says so, with the rule to create or edit (`suggest`, with the topic). It informs; it never writes a rule.
  */
 const props = defineProps<{
   productId: string;
@@ -47,7 +50,11 @@ const props = defineProps<{
   organizationFields?: OrganizationCustomFieldCatalog;
   organizationPage?: string;
   canPromote?: boolean;
+  receivesEmail?: boolean;
+  /** The product's automation rules; absent when they could not be read, and then nothing is suggested. */
+  rules?: readonly AutomationRule[];
 }>();
+const emit = defineEmits<{ suggest: [topicId: string] }>();
 const { t, te } = useI18n();
 
 // The topic the page looks through: `null` is a ticket without one, where every field has its default rule.
@@ -63,6 +70,19 @@ const archived = computed(() => archivedFields(props.catalog));
 const limit = computed(() => fieldLimit(props.catalog));
 /** ADR-0143 §2: the files the visible FILE fields of the topic in view add up to, against the quota of a ticket. */
 const fileQuota = computed(() => fieldFileQuota(active.value.filter((field) => rules.value.get(field.id)?.rule !== 'HIDDEN')));
+/** ADR-0145 §4: the topics whose required fields no automation asks for by e-mail, and what to do about it. */
+const unasked = computed(() => (props.receivesEmail === true && props.rules !== undefined ? topicsWithUnaskedFields(props.catalog, props.topics, props.rules) : undefined));
+const suggestion = computed(() => {
+  const topicId = selectedTopic.value;
+  const found = topicId === null ? undefined : unasked.value?.get(topicId);
+  if (topicId === null || found === undefined) return undefined;
+  const rule = found.kind === 'CREATE' ? '' : found.rule.name;
+  return {
+    topicId,
+    text: t(`config.formFields.email.suggest.${found.kind}`, { topic: topicName(topicId), rule }),
+    action: found.kind === 'CREATE' ? t('config.formFields.email.create') : t('config.formFields.email.edit', { rule }),
+  };
+});
 const labelOf = (fieldId: string): string => props.catalog.fields.find((field) => field.id === fieldId)?.label ?? '—';
 
 /** A field's condition in a sentence: «Sube a Obligatorio si «Plataforma» es App móvil». */
@@ -198,6 +218,7 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
     :catalog="catalog"
     :topics="topics"
     :selected="selectedTopic"
+    :unasked="unasked"
     @select="(topicId) => (selectedTopic = topicId)"
   />
   <div class="panel form__fields">
@@ -248,6 +269,21 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
       data-part="file-quota-warning"
     >
       {{ t('config.formFields.file.quotaWarning', { quota: fileQuota.quota }) }}
+    </UiNotice>
+    <UiNotice
+      v-if="suggestion !== undefined"
+      tone="info"
+      data-part="email-suggestion"
+    >
+      {{ suggestion.text }}
+      <template #actions>
+        <UiButton
+          variant="secondary"
+          @click="emit('suggest', suggestion.topicId)"
+        >
+          {{ suggestion.action }}
+        </UiButton>
+      </template>
     </UiNotice>
     <FormRulesHelp />
 
@@ -315,6 +351,11 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
               class="field__sentence"
               data-part="field-controls"
             >{{ controlsText(field) }}</span>
+            <span
+              v-if="receivesEmail"
+              class="field__sentence"
+              data-part="field-email"
+            >{{ t(`config.formFields.email.fields.${emailAskOf(field)}`) }}</span>
             <span
               v-if="isUnifyingField(field)"
               class="field__sentence cfg-muted"

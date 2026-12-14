@@ -4,6 +4,7 @@ import type { AutomationRule } from '@tasuke/sdk';
 import type { AutomationRuleActions } from '../../composables/useAutomationRules';
 import type { Lookup } from '../../utils/directory';
 import { emptyRuleDraft, ruleToDraft } from '../../utils/automation-rule-draft';
+import type { SuggestedRule } from '../../utils/missing-fields-suggestion';
 import { automationActionCount, describeAutomationTrigger } from '../../utils/automation-rules';
 import { problemMessageKey } from '../../utils/problem';
 import AutomationRuleEditor from './AutomationRuleEditor.vue';
@@ -16,7 +17,10 @@ import UiMenu from '../ui/UiMenu.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import UiState from '../ui/UiState.vue';
 
-/** The ordered list of a product's automation rules (ADR-0085 §10): edit, reorder, enable and disable. */
+/**
+ * The ordered list of a product's automation rules (ADR-0085 §10): edit, reorder, enable and disable. With `opening` it starts on the editor, with a rule another page
+ * suggested (ADR-0145 §4): a draft nobody saved, said so above it, and dropped once the editor closes.
+ */
 const props = defineProps<{
   productId: string;
   lookup: Lookup;
@@ -24,12 +28,20 @@ const props = defineProps<{
   actions: AutomationRuleActions;
   /** ADR-0134 §3: the logged-in agent, who goes first in the agent choices of a rule. */
   meId?: string;
+  opening?: SuggestedRule;
 }>();
 const { t, te } = useI18n();
 
 const busy = ref<string>();
 const notice = ref<string>();
-const editing = ref<{ kind: 'new' } | { kind: 'edit'; id: string }>();
+type Editing = { kind: 'new'; suggested?: SuggestedRule } | { kind: 'edit'; id: string; suggested?: SuggestedRule };
+function startingOn(suggested: SuggestedRule | undefined): Editing | undefined {
+  if (suggested === undefined) return undefined;
+  const { ruleId } = suggested;
+  if (ruleId === undefined) return { kind: 'new', suggested };
+  return props.rules.some((rule) => rule.id === ruleId) ? { kind: 'edit', id: ruleId, suggested } : undefined;
+}
+const editing = ref<Editing | undefined>(startingOn(props.opening));
 const historyOf = ref<AutomationRule>();
 const edited = (): AutomationRule | undefined => {
   const state = editing.value;
@@ -185,9 +197,18 @@ async function confirmDelete(): Promise<void> {
       </UiButton>
     </ConfigPageAction>
 
+    <UiNotice
+      v-if="editing?.suggested"
+      tone="info"
+      class="automations__suggested"
+      data-part="automation-suggested"
+    >
+      {{ t(`config.automations.suggested.${editing.suggested.kind}`) }}
+    </UiNotice>
+
     <AutomationRuleEditor
       v-if="editing?.kind === 'new'"
-      :draft="emptyRuleDraft()"
+      :draft="editing.suggested?.draft ?? emptyRuleDraft()"
       :product-id="productId"
       :lookup="lookup"
       :actions="actions"
@@ -197,7 +218,7 @@ async function confirmDelete(): Promise<void> {
     />
     <AutomationRuleEditor
       v-else-if="editing?.kind === 'edit' && edited()"
-      :draft="ruleToDraft(edited()!)"
+      :draft="editing.suggested?.draft ?? ruleToDraft(edited()!)"
       :product-id="productId"
       :lookup="lookup"
       :editing="{ ruleId: edited()!.id, version: edited()!.version }"
@@ -474,6 +495,9 @@ async function confirmDelete(): Promise<void> {
 }
 .automations__menu-rule {
   border-top: 1px solid var(--color-line);
+}
+.automations__suggested {
+  margin-bottom: var(--space-4);
 }
 .automations__notice {
   margin-top: var(--space-4);

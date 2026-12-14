@@ -317,7 +317,8 @@ a 3 construidas; la analítica por campo queda para un ADR futuro de informes pe
   nombre, tipo y tamaño solo con el de los mensajes públicos (ADR-0104). Solo los campos con `sharedWithIntegrations`, en el mensaje padre del hilo de Slack en canales
   internos; un `TEXT` además necesita el contenido de mensajes de ADR-0070 (ver [06](06-integraciones.md)).
 - **Panel**: la página «Formulario» de la configuración del producto administra campos, reglas y condiciones, con la
-  vista previa del widget; la pantalla «Temas» muestra las reglas solo lectura. El detalle del ticket tiene la sección
+  vista previa del widget; la pantalla «Temas» muestra las reglas solo lectura. Si el producto recibe correo, también dice
+  qué campos se piden por correo y sugiere la automatización que los pide (ADR-0145 §4). El detalle del ticket tiene la sección
   «Campos», con el aviso «Faltan campos obligatorios» y, plegados, los valores que «No aplican a este tema».
 
 ### Identificadores (ADR-0018)

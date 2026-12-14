@@ -96,13 +96,21 @@ enciende. No envía aviso previo al cliente (fuera de alcance; ver conflicto C13
 ## Pedir los campos que faltan
 
 Un ticket que llega por correo se abre sin los campos obligatorios de su tema. Una sola regla los pide para todos los
-temas ([ADR-0145](../adr/0145-pedir-por-correo-los-campos-que-faltan.md)):
+temas ([ADR-0145](../adr/0145-pedir-por-correo-los-campos-que-faltan.md)).
+
+La forma más corta de crearla es desde **Formulario**:
+
+1. Elige un tema con la marca «Sin automatización que los pida por correo».
+2. Pulsa **Crear automatización**, o **Editar** si ya hay una regla que se puede aprovechar.
+3. Revisa la regla que abre el editor y guárdala. Nada se guarda ni se enciende antes.
+
+La regla sugerida es esta, y también puedes armarla a mano:
 
 | Parte | Valor |
 |-------|-------|
-| Disparador | Cambió el tema |
+| Disparador | Cuando cambia el tema |
 | Condiciones | Canal es Correo, y Campos obligatorios del cliente: Faltan |
-| Acción | Aviso al cliente, con `{{ticket.missingFields}}` en la plantilla |
+| Acción | Enviar aviso al cliente, con `{{ticket.missingFields}}` en la plantilla |
 
 `{{ticket.missingFields}}` se reemplaza, al enviar, por una línea por cada campo obligatorio sin valor, con su ayuda y,
 si es de archivo, cuántos admite y de qué tipo.
@@ -112,6 +120,11 @@ si es de archivo, cuántos admite y de qué tipo.
 - **El aviso no sale** si ya no falta ningún campo, ni si todos los que faltan ya se pidieron en ese ticket.
 - **Para recordárselo al cliente**, crea una regla por tiempo con la misma variable: esa sí vuelve a pedirlos.
 - El aviso no cambia el estado. Si quieres, suma la acción de pasar a una categoría de espera.
+- **Si el tema lo pone otra regla**, «Cuando cambia el tema» no se dispara, porque una regla no dispara otras. Crea
+  entonces la que pide los datos con el mismo disparador que la que pone el tema, y déjala después en la lista.
+- **Formulario dice en cada campo si se pide por correo**, y el motivo cuando no. Estas marcas y la sugerencia aparecen solo
+  si el producto tiene una casilla de correo conectada. Si los tickets entran por la casilla predeterminada, las ve
+  solo quien administra la organización; la regla se puede crear igual desde **Automatizaciones**.
 
 ## Límites y avisos en el ticket
 

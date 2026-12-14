@@ -2812,7 +2812,8 @@
           "STATUS": "Status",
           "TICKET_TAG": "Ticket tag",
           "COMPANY_TAG": "Company tag",
-          "ALIAS": "Alias"
+          "ALIAS": "Alias",
+          "CUSTOMER_REQUIRED_FIELDS": "Required customer fields"
         },
         "origin": {
           "NEW": "New request",
@@ -2841,7 +2842,12 @@
           "LT": "less than"
         },
         "checked": "Checked",
-        "unchecked": "Unchecked"
+        "unchecked": "Unchecked",
+        "customerFields": {
+          "MISSING": "Missing",
+          "COMPLETE": "Complete"
+        },
+        "customerFieldsHint": "It counts only the fields the customer can answer, not the ones the product sends or suggests."
       },
       "editor": {
         "name": "Name",
@@ -2918,7 +2924,13 @@
         },
         "tag": "Tag"
       },
-      "noActions": "No actions: the rule was paused because its topic was deleted. Edit it before turning it on."
+      "noActions": "No actions: the rule was paused because its topic was deleted. Edit it before turning it on.",
+      "suggested": {
+        "CREATE": "This rule is a suggestion and is not saved yet. Review it before saving it; you can turn it on when you create it.",
+        "OFF": "This rule already asks for the missing fields, but it is off. Review it and turn it on from the list.",
+        "TOPIC": "The rule now includes the chosen topic. The change is not saved until you save the rule.",
+        "TEXT": "The template now includes the list of missing fields. Remove the data it asked for in writing. The change is not saved until you save the rule."
+      }
     },
     "satisfactionSurvey": {
       "title": "Satisfaction survey",
@@ -3964,6 +3976,22 @@
         "api": "Without the widget (a native app or a backend), the same data goes in context when opening the ticket through the API or the SDK.",
         "host": "The options of «From the site» lists go signed in the tasuke_fields claim of the customer's token:",
         "preselect": "To leave a value already chosen in a «Suggested» field or a «From the site» list, the page uses the field-values attribute or, in a single-page application, setFieldValues. The customer sees it and can change it:"
+      },
+      "email": {
+        "fields": {
+          "ASKED": "Asked for by e-mail when it is required and missing.",
+          "HOST": "Not asked for by e-mail: the product sends its options.",
+          "SUGGESTED": "Not asked for by e-mail: the product suggests its value."
+        },
+        "topic": "No automation asks for them by e-mail",
+        "suggest": {
+          "CREATE": "When a ticket of «{topic}» arrives by e-mail, no automation asks the customer for the required fields it misses.",
+          "OFF": "The automation «{rule}» asks for the missing fields, but it is off.",
+          "TOPIC": "The automation «{rule}» asks for the missing fields, but it does not reach «{topic}».",
+          "TEXT": "The automation «{rule}» writes to the customer when the topic changes. It can also ask for the missing fields."
+        },
+        "create": "Create automation",
+        "edit": "Edit «{rule}»"
       },
       "glossary": {
         "summary": "What each rule, each way of filling and each type of field means",

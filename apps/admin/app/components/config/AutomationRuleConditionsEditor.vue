@@ -3,14 +3,7 @@ import { computed } from 'vue';
 import type { AutomationCondition, AutomationConditions, CustomField, ProductAlias } from '@tasuke/sdk';
 import { agentsMeFirst } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
-import {
-  CONDITION_FIELDS,
-  conditionFieldOptions,
-  emptyCondition,
-  referenceLabel,
-  withReferenced,
-  type ConditionField,
-} from '../../utils/automation-rule-condition-fields';
+import { CONDITION_FIELDS, type ConditionField, conditionFieldOptions, customerFieldsStanding, emptyCondition, referenceLabel, withReferenced } from '../../utils/automation-rule-condition-fields';
 import {
   conditionCustomFields,
   customFieldChoiceValue,
@@ -169,6 +162,8 @@ const customOptionChoices = (condition: CustomFieldCondition) => {
   const options = (customFieldOf(condition)?.options ?? []).map((option) => ({ value: option.value, label: option.label }));
   return withReferenced(options, String(condition.value), (value) => value);
 };
+/** ADR-0145 §1: «Faltan» or «Completos», in place of the operator and the value of the other conditions. */
+const customerFieldsOptions = (['MISSING', 'COMPLETE'] as const).map((value) => ({ value, label: t(`config.automations.conditions.customerFields.${value}`) }));
 const checkboxOptions = [
   { value: 'true', label: t('config.automations.conditions.checked') },
   { value: 'false', label: t('config.automations.conditions.unchecked') },
@@ -243,6 +238,20 @@ const customValueKind = (condition: CustomFieldCondition): 'options' | 'text' | 
             :maxlength="100"
             @update:model-value="(value) => replace(group, index, { ...condition, value })"
           />
+        </template>
+        <template v-else-if="condition.field === 'CUSTOMER_REQUIRED_FIELDS'">
+          <UiSelect
+            :model-value="customerFieldsStanding(condition)"
+            :label="t('config.automations.conditions.valueLabel')"
+            :options="customerFieldsOptions"
+            @update:model-value="(value) => replace(group, index, { field: 'CUSTOMER_REQUIRED_FIELDS', operator: 'IS', value: value as 'MISSING' | 'COMPLETE' })"
+          />
+          <p
+            class="conditions__hint"
+            data-part="customer-fields-hint"
+          >
+            {{ t('config.automations.conditions.customerFieldsHint') }}
+          </p>
         </template>
         <UiSelect
           v-else
