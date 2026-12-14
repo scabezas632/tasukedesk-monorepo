@@ -9,18 +9,27 @@ export interface FieldRequestPageCopy {
   readonly completeTitle: string;
   readonly ticket: (number: string) => string;
   readonly intro: string;
+  /** After the intro, when there is more than one field: the customer may come back for the rest. */
+  readonly inParts: string;
   readonly stillMissing: string;
   readonly enough: string;
   readonly enoughAfterSending: string;
   readonly complete: string;
   readonly completeAfterSending: string;
+  /** After the thanks, when nothing is left to do here. */
+  readonly closeNow: string;
+  /** The title of a link that does not work, and what to do instead: never why (ADR-0145 §6). */
+  readonly unavailableTitle: string;
   readonly unavailable: string;
   readonly optionalTitle: string;
   readonly required: string;
   readonly chooseOne: string;
   readonly yes: string;
   readonly no: string;
+  readonly unanswered: string;
   readonly send: string;
+  /** Beside the button, where files may be sent: a page without a script cannot show how the upload goes. */
+  readonly filesTakeTime: string;
   readonly review: string;
   readonly partlySaved: string;
   readonly unreadable: string;
@@ -36,18 +45,23 @@ const COPY: Readonly<Record<CustomerLanguage, FieldRequestPageCopy>> = {
     completeTitle: 'Solicitud completa',
     ticket: (number) => `Ticket ${number}`,
     intro: 'Necesitamos estos datos para avanzar.',
+    inParts: 'Puedes enviar lo que tengas ahora y volver con este mismo enlace por el resto.',
     stillMissing: 'Guardamos lo que enviaste. Todavía faltan estos datos.',
     enough: 'Ya tenemos lo necesario.',
     enoughAfterSending: 'Gracias, ya tenemos lo necesario.',
     complete: 'Ya tenemos todos los datos.',
     completeAfterSending: 'Gracias, ya tenemos todos los datos.',
-    unavailable: 'Este enlace ya no está disponible.',
+    closeNow: 'Ya puedes cerrar esta página.',
+    unavailableTitle: 'Este enlace ya no está disponible',
+    unavailable: 'Si todavía necesitas enviarnos algo, responde al correo que recibiste.',
     optionalTitle: 'Opcional: si los tienes, nos ayudan a avanzar',
     required: 'Obligatorio',
     chooseOne: 'Elige una opción',
     yes: 'Sí',
     no: 'No',
+    unanswered: 'Sin responder',
     send: 'Enviar',
+    filesTakeTime: 'Si adjuntas archivos, el envío puede tardar unos minutos. No cierres esta página hasta que termine.',
     review: 'Revisa los campos marcados.',
     partlySaved: 'Guardamos lo demás. Revisa los campos marcados.',
     unreadable: 'No pudimos leer lo que enviaste. Inténtalo de nuevo.',
@@ -77,18 +91,23 @@ const COPY: Readonly<Record<CustomerLanguage, FieldRequestPageCopy>> = {
     completeTitle: 'Request complete',
     ticket: (number) => `Ticket ${number}`,
     intro: 'We need these details to move forward.',
+    inParts: 'You can send what you have now and come back with this same link for the rest.',
     stillMissing: 'We saved what you sent. These details are still missing.',
     enough: 'We already have what we need.',
     enoughAfterSending: 'Thank you, we have what we need.',
     complete: 'We already have all the details.',
     completeAfterSending: 'Thank you, we have all the details.',
-    unavailable: 'This link is no longer available.',
+    closeNow: 'You can close this page now.',
+    unavailableTitle: 'This link is no longer available',
+    unavailable: 'If you still need to send us something, reply to the e-mail you received.',
     optionalTitle: 'Optional: if you have them, they help us move forward',
     required: 'Required',
     chooseOne: 'Choose an option',
     yes: 'Yes',
     no: 'No',
+    unanswered: 'No answer',
     send: 'Send',
+    filesTakeTime: 'If you attach files, sending may take a few minutes. Do not close this page until it finishes.',
     review: 'Check the marked fields.',
     partlySaved: 'We saved the rest. Check the marked fields.',
     unreadable: 'We could not read what you sent. Please try again.',

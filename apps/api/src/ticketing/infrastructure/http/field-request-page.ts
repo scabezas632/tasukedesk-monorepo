@@ -29,9 +29,8 @@ const MEGABYTE = 1024 * 1024;
  */
 export function renderFieldRequestPage(view: FieldRequestPageView, options: FieldRequestPageOptions): string {
   const copy = fieldRequestCopyOf(view.locale);
-  const title = view.state === 'COMPLETE' ? copy.completeTitle : copy.title;
-  const refused = [...view.required, ...view.optional].some((field) => field.problem !== null);
-  const alert = options.unreadable === true ? copy.unreadable : refused ? (options.partlySaved === true ? copy.partlySaved : copy.review) : undefined;
+  const title = view.state === 'COMPLETE' ? copy.completeTitle : view.state === 'UNAVAILABLE' ? copy.unavailableTitle : copy.title;
+  const alert = view.state === 'UNAVAILABLE' ? '' : alertOf(view, options, copy);
   return `<!DOCTYPE html>
 <html lang="${view.locale}">
 <head>
@@ -44,10 +43,10 @@ export function renderFieldRequestPage(view: FieldRequestPageView, options: Fiel
 <div class="card">
 ${view.productName === '' ? '' : `<header>${logoOf(view.appearance)}<span>${escapeHtml(view.productName)}</span></header>`}
 <main>
-  ${view.state === 'UNAVAILABLE' ? '' : `<h1>${escapeHtml(title)}</h1>`}
+  <h1>${escapeHtml(title)}</h1>
   ${view.ticketNumber === null ? '' : `<p class="ticket">${escapeHtml(copy.ticket(view.ticketNumber))}</p>`}
-  ${alert === undefined || view.state === 'UNAVAILABLE' ? '' : `<p class="message alert" role="alert">${escapeHtml(alert)}</p>`}
-  ${alert !== undefined && view.state === 'FORM' ? '' : `<p class="message" role="status">${escapeHtml(messageOf(view, copy))}</p>`}
+  ${alert}
+  ${alert !== '' && view.state === 'FORM' ? '' : messageOf(view, copy)}
   ${formOf(view, options, copy)}
 </main>
 </div>
@@ -65,14 +64,31 @@ function logoOf({ logo, theme }: PublicPageAppearance): string {
   return theme === WidgetTheme.AUTO && dark !== null && dark !== shown ? `<picture><source media="${DARK_SCHEME}" srcset="${escapeHtml(dark)}">${image}</picture>` : image;
 }
 
-function messageOf({ state, saved }: FieldRequestPageView, copy: FieldRequestPageCopy): string {
+/** What has to be corrected, with a link to each field. The page starts on it (`autofocus`): a screen reader says it, and the keyboard goes on from there. */
+function alertOf(view: FieldRequestPageView, { unreadable, partlySaved }: FieldRequestPageOptions, copy: FieldRequestPageCopy): string {
+  const refused = unreadable === true ? [] : [...view.required, ...view.optional].filter((field) => field.problem !== null);
+  if (unreadable !== true && refused.length === 0) return '';
+  const said = unreadable === true ? copy.unreadable : partlySaved === true ? copy.partlySaved : copy.review;
+  const list = refused.length === 0 ? '' : `<ul>${refused.map(({ key, definition }) => `<li><a href="#${key}">${escapeHtml(definition.label)}</a></li>`).join('')}</ul>`;
+  return `<div class="message alert" role="alert" tabindex="-1" autofocus><p>${escapeHtml(said)}</p>${list}</div>`;
+}
+
+const DONE_ICON = '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+/** How it goes: a thanks looks like one, not like the intro. */
+function messageOf(view: FieldRequestPageView, copy: FieldRequestPageCopy): string {
+  const said = messageTextOf(view, copy);
+  return view.state === 'ENOUGH' || view.state === 'COMPLETE' ? `<div class="message done" role="status">${DONE_ICON}<p>${escapeHtml(said)}</p></div>` : `<p class="message" role="status">${escapeHtml(said)}</p>`;
+}
+
+function messageTextOf({ state, saved, required, optional }: FieldRequestPageView, copy: FieldRequestPageCopy): string {
   switch (state) {
     case 'FORM':
-      return saved ? copy.stillMissing : copy.intro;
+      return saved ? copy.stillMissing : required.length + optional.length > 1 ? `${copy.intro} ${copy.inParts}` : copy.intro;
     case 'ENOUGH':
       return saved ? copy.enoughAfterSending : copy.enough;
     case 'COMPLETE':
-      return saved ? copy.completeAfterSending : copy.complete;
+      return `${saved ? copy.completeAfterSending : copy.complete} ${copy.closeNow}`;
     case 'UNAVAILABLE':
       return copy.unavailable;
   }
@@ -82,10 +98,12 @@ function formOf(view: FieldRequestPageView, options: FieldRequestPageOptions, co
   if (view.state !== 'FORM' && view.state !== 'ENOUGH') return '';
   const draw = (fields: readonly FieldRequestPageField[], required: boolean): string => fields.map((field) => fieldOf(field, required, view, options, copy)).join('\n');
   const optional = view.optional.length === 0 ? '' : `<h2>${escapeHtml(copy.optionalTitle)}</h2>\n${draw(view.optional, false)}`;
+  const takesFiles = [...view.required, ...view.optional].some(({ definition }) => definition.type === 'FILE');
   return `<form method="post" action="${escapeHtml(options.action)}" enctype="multipart/form-data" novalidate>
 ${draw(view.required, true)}
 ${optional}
-<p><button type="submit">${escapeHtml(copy.send)}</button></p>
+${takesFiles ? `<p class="help" id="send-help">${escapeHtml(copy.filesTakeTime)}</p>` : ''}
+<p><button type="submit"${takesFiles ? ' aria-describedby="send-help"' : ''}>${escapeHtml(copy.send)}</button></p>
 </form>`;
 }
 
@@ -102,16 +120,23 @@ function fieldOf(field: FieldRequestPageField, required: boolean, view: FieldReq
   if (definition.type === 'CHECKBOX' || definition.type === 'MULTI_SELECT') {
     const group = definition.type === 'CHECKBOX' ? 'radiogroup' : 'group';
     const attributes = group === 'radiogroup' ? state : state.replace(' aria-required="true"', '').replace(' aria-invalid="true"', ''); // neither is defined for a plain group
-    return `<fieldset class="${css}" role="${group}"${attributes}><legend class="name">${name}</legend>${helpLine}${choicesOf(field, copy)}${problemLine}</fieldset>`;
+    return `<fieldset class="${css}" role="${group}"${attributes}><legend class="name">${name}</legend>${helpLine}${choicesOf(field, required, copy)}${problemLine}</fieldset>`;
   }
   return `<div class="${css}"><label class="name" for="${key}">${name}</label>${helpLine}${controlOf(field, state, options, copy)}${problemLine}</div>`;
 }
 
-function choicesOf({ key, definition, typed }: FieldRequestPageField, copy: FieldRequestPageCopy): string {
-  const [type, options] = definition.type === 'CHECKBOX' ? ['radio', [{ value: 'true', label: copy.yes }, { value: 'false', label: copy.no }]] as const : ['checkbox', definition.options] as const;
-  return options
-    .map(({ value, label }) => `<label class="option"><input type="${type}" name="${FIELD_NAME_PREFIX}${key}" value="${escapeHtml(value)}"${typed.includes(value) ? ' checked' : ''}> ${escapeHtml(label)}</label>`)
-    .join('');
+/** The first one has the id of the field, where the list of what to correct leads. */
+function choicesOf({ key, definition, typed }: FieldRequestPageField, required: boolean, copy: FieldRequestPageCopy): string {
+  const draw = (type: 'radio' | 'checkbox', options: readonly { readonly value: string; readonly label: string }[], chosen: (value: string) => boolean): string =>
+    options
+      .map(({ value, label }, index) => `<label class="option"><input type="${type}" name="${FIELD_NAME_PREFIX}${key}" value="${escapeHtml(value)}"${chosen(value) ? ' checked' : ''}${index === 0 ? ` id="${key}"` : ''}> <span>${escapeHtml(label)}</span></label>`)
+      .join('');
+  if (definition.type !== 'CHECKBOX') return draw('checkbox', definition.options, (value) => typed.includes(value));
+  const answers = [{ value: 'true', label: copy.yes }, { value: 'false', label: copy.no }];
+  if (required) return draw('radio', answers, (value) => typed.includes(value));
+  // A radio that was chosen cannot be taken back: an optional one needs a way out, and a blank answer is none.
+  const answered = answers.some(({ value }) => typed.includes(value));
+  return draw('radio', [...answers, { value: '', label: copy.unanswered }], (value) => (value === '' ? !answered : typed.includes(value)));
 }
 
 function controlOf({ key, definition, typed }: FieldRequestPageField, state: string, options: FieldRequestPageOptions, copy: FieldRequestPageCopy): string {

@@ -10,13 +10,14 @@ export const DARK_SCHEME = '(prefers-color-scheme: dark)';
 /** WCAG AA for text. */
 const READABLE = 4.5;
 const PROBLEM: HexColor = parseHexColor('#b91c1c').unwrap();
+const DONE: HexColor = parseHexColor('#15803d').unwrap();
 
 /** The colours of one theme: the ones an admin chose for the widget as they are (ADR-0119 warns them), and the ones this page derives always readable on the surface. */
 function paletteOf({ accent, accentInk, ink, surface, edge, headerBackground, headerInk }: ResolvedWidgetColors): string {
   const readable = (color: HexColor): HexColor => closestPassingColor(color, surface, READABLE);
   const colors: Readonly<Record<string, HexColor>> = {
     accent, 'accent-ink': accentInk, ink, surface, edge, header: headerBackground, 'header-ink': headerInk,
-    tint: mix(accent, surface, 0.1), line: mix(ink, surface, 0.15), soft: readable(mix(ink, surface, 0.68)), link: readable(accent), problem: readable(PROBLEM),
+    tint: mix(accent, surface, 0.1), line: mix(ink, surface, 0.15), soft: readable(mix(ink, surface, 0.68)), link: readable(accent), problem: readable(PROBLEM), done: readable(DONE),
   };
   return Object.entries(colors).map(([name, color]) => `--${name}: ${color};`).join(' ');
 }
@@ -37,6 +38,8 @@ const RULES = `
     h1 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 .25rem; }
     h2 { font-size: 1.05rem; margin: 2rem 0 1rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
     form > p { margin: 2rem 0 0; }
+    #send-help { margin: 2rem 0 .75rem; }
+    #send-help + p { margin-top: 0; }
     .ticket, .help { color: var(--soft); font-size: .9rem; margin: 0 0 .35rem; }
     .field { border: 0; margin: 0 0 1.35rem; padding: 0; min-width: 0; }
     .name { display: block; font-weight: 600; margin-bottom: .25rem; padding: 0; overflow-wrap: anywhere; }
@@ -45,14 +48,18 @@ const RULES = `
     input[type=text], input[type=date], select { padding: .6rem .7rem; }
     input[type=file] { padding: .65rem; border-style: dashed; }
     input::file-selector-button { font: inherit; padding: .35rem .8rem; margin-right: .75rem; border: 1px solid var(--link); border-radius: var(--radius); background: transparent; color: var(--link); cursor: pointer; }
-    input[type=radio], input[type=checkbox] { accent-color: var(--accent); width: 1.05rem; height: 1.05rem; margin: 0 .35rem 0 0; vertical-align: -.15rem; }
-    .option { display: block; padding: .35rem 0; overflow-wrap: anywhere; }
+    input[type=radio], input[type=checkbox] { accent-color: var(--accent); flex: none; width: 1.15rem; height: 1.15rem; margin: 0 .6rem 0 0; }
+    .option { display: flex; align-items: center; min-height: 2.75rem; padding: .25rem 0; overflow-wrap: anywhere; }
     .invalid input, .invalid select { border-color: var(--problem); }
     .problem { color: var(--problem); margin: .25rem 0 0; }
     .message { padding: .75rem 1rem; border: 1px solid transparent; border-radius: var(--radius); background: var(--tint); margin: 1.25rem 0 1.5rem; }
-    .message:only-child, .message:last-child { margin-bottom: 0; }
-    .message:only-child { margin-top: 0; }
+    .message:last-child { margin-bottom: 0; }
+    .message p { margin: 0; }
     .alert { background: transparent; border-color: var(--problem); color: var(--problem); }
+    .alert ul { margin: .35rem 0 0; padding-left: 1.25rem; }
+    .alert a { display: inline-block; padding: .2rem 0; color: inherit; }
+    .done { display: flex; align-items: flex-start; gap: .6rem; background: transparent; border-color: var(--done); }
+    .done svg { flex: none; margin-top: .1rem; color: var(--done); }
     button { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: var(--radius); padding: .75rem 1.5rem; font: inherit; font-weight: 600; cursor: pointer; }
     :focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
     @media (max-width: 30rem) {

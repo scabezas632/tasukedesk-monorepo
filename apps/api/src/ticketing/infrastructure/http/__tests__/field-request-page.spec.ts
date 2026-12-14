@@ -112,18 +112,90 @@ describe('the page of a field request', () => {
     ['ENOUGH', true, 'Gracias, ya tenemos lo necesario.', true],
     ['COMPLETE', false, 'Ya tenemos todos los datos.', false],
     ['COMPLETE', true, 'Gracias, ya tenemos todos los datos.', false],
-    ['UNAVAILABLE', false, 'Este enlace ya no está disponible.', false],
+    ['UNAVAILABLE', false, 'Si todavía necesitas enviarnos algo, responde al correo que recibiste.', false],
   ] as const)('in %s (saved: %s) says «%s»', (state, saved, message, hasForm) => {
     const html = render(view({ state, saved, required: state === 'FORM' ? [field('a')] : [], optional: state === 'ENOUGH' ? [field('b')] : [] }));
     expect(textOf(html)).toContain(message);
     expect(html.includes('<form')).toBe(hasForm);
   });
 
+  const titlesOf = (html: string): string[] => [...html.matchAll(/<(title|h1)>([^<]*)</g)].map(([, , title]) => title ?? '');
+
+  it('is titled as not available, and says what to do instead, when the link stopped working', () => {
+    const gone = view({ state: 'UNAVAILABLE', productName: '', ticketNumber: null, required: [] });
+    expect(titlesOf(render(gone))).toEqual(['Este enlace ya no está disponible', 'Este enlace ya no está disponible']);
+    expect(titlesOf(render({ ...gone, locale: 'en' }))).toEqual(['This link is no longer available', 'This link is no longer available']);
+    expect(textOf(render({ ...gone, locale: 'en' }))).toContain('If you still need to send us something, reply to the e-mail you received.');
+  });
+
   it('is titled as done once nothing is left to complete, and only then', () => {
-    const titlesOf = (html: string): string[] => [...html.matchAll(/<(title|h1)>([^<]*)</g)].map(([, , title]) => title ?? '');
     expect(titlesOf(render(view({ state: 'COMPLETE', required: [] })))).toEqual(['Solicitud completa', 'Solicitud completa']);
     expect(titlesOf(render(view({ state: 'COMPLETE', required: [], locale: 'en' })))).toEqual(['Request complete', 'Request complete']);
     expect(titlesOf(render(view({ state: 'ENOUGH', required: [], optional: [field('b')] })))).toEqual(['Completa tu solicitud', 'Completa tu solicitud']);
+  });
+
+  describe('a refused answer is easy to find', () => {
+    const options = [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }];
+    const refused = render(view({
+      required: [field('n', { type: 'NUMBER' }, { problem: 'TYPE', typed: ['mucho'] }), field('ok'), field('f', { type: 'FILE' }, { problem: 'FILE_TYPE' })],
+      optional: [field('m', { type: 'MULTI_SELECT', options }, { problem: 'NOT_AN_OPTION' }), field('c', { type: 'CHECKBOX' }, { problem: 'TYPE' })],
+    }));
+    const alert = /<div class="message alert"[\s\S]*?<\/div>/.exec(refused)?.[0] ?? '';
+
+    it('names each one at the top, in the order of the page, with a link to its control', () => {
+      const links = [...alert.matchAll(/<a href="#([^"]+)">([^<]+)<\/a>/g)].map(([, to, name]) => [to, name]);
+      expect(links).toEqual([['n', 'Campo n'], ['f', 'Campo f'], ['m', 'Campo m'], ['c', 'Campo c']]);
+      for (const [to] of links) expect(refused).toMatch(new RegExp(`<(input|select)[^>]* id="${String(to)}"`));
+    });
+
+    it('starts there, without a script', () => {
+      expect(alert).toMatch(/^<div class="message alert" role="alert" tabindex="-1" autofocus>/);
+      expect(render(view())).not.toContain('autofocus');
+    });
+
+    it('escapes the names it lists', () => {
+      expect(render(view({ required: [field('a', { label: '<b>x</b>' }, { problem: 'REQUIRED' })] }))).not.toContain('<b>x</b>');
+    });
+
+    it('lists nothing when what came could not be read', () => {
+      const unreadable = render(view(), { unreadable: true });
+      expect(unreadable).toContain('role="alert" tabindex="-1" autofocus');
+      expect(unreadable).not.toContain('href="#');
+    });
+  });
+
+  it('says it may be completed in parts, when there is more than one field and nothing was sent yet', () => {
+    const inParts = 'Puedes enviar lo que tengas ahora y volver con este mismo enlace por el resto.';
+    expect(textOf(render(view({ optional: [field('b')] })))).toContain(`Necesitamos estos datos para avanzar. ${inParts}`);
+    expect(textOf(render(view()))).not.toContain(inParts);
+    expect(textOf(render(view({ optional: [field('b')], saved: true })))).not.toContain(inParts);
+  });
+
+  it('warns beside the button that files take their time, only where one may be sent', () => {
+    const slow = 'Si adjuntas archivos, el envío puede tardar unos minutos. No cierres esta página hasta que termine.';
+    const html = render(view({ optional: [field('f', { type: 'FILE' })] }));
+    expect(textOf(html)).toContain(slow);
+    expect(html).toMatch(/<p class="help" id="send-help">[^<]+<\/p>\s*<p><button type="submit" aria-describedby="send-help">/);
+    expect(textOf(render(view()))).not.toContain(slow);
+  });
+
+  it('thanks as a success, and says the page may be closed once nothing is left', () => {
+    const done = render(view({ state: 'COMPLETE', saved: true, required: [] }));
+    expect(textOf(done)).toContain('Gracias, ya tenemos todos los datos. Ya puedes cerrar esta página.');
+    expect(done).toMatch(/<div class="message done" role="status">\s*<svg[^>]*aria-hidden="true"/);
+    const enough = render(view({ state: 'ENOUGH', saved: true, required: [], optional: [field('b')] }));
+    expect(enough).toContain('class="message done"');
+    expect(textOf(enough)).not.toContain('Ya puedes cerrar esta página.');
+    for (const other of [view(), view({ saved: true }), view({ state: 'UNAVAILABLE', required: [] })]) expect(render(other)).not.toContain('class="message done"');
+  });
+
+  it('lets an optional yes or no go back to unanswered, which it starts as', () => {
+    const answers = (html: string): string[] => [...html.matchAll(/<input type="radio" name="f\.c" value="([^"]*)"( checked)?/g)].map(([, value, checked]) => `${value ?? ''}${checked ?? ''}`);
+    const optional = (extra: Partial<FieldRequestPageField> = {}) => render(view({ optional: [field('c', { type: 'CHECKBOX' }, extra)] }));
+    expect(answers(optional())).toEqual(['true', 'false', ' checked']);
+    expect(textOf(optional())).toContain('Sin responder');
+    expect(answers(optional({ problem: 'TYPE', typed: ['false'] }))).toEqual(['true', 'false checked', '']);
+    expect(answers(render(view({ required: [field('c', { type: 'CHECKBOX' })] })))).toEqual(['true', 'false']);
   });
 
   describe('its look is the widget of the product', () => {
@@ -179,7 +251,7 @@ describe('the page of a field request', () => {
     ])('keeps what it derives readable over %s', (_, colors) => {
       const palette = paletteOf(render(look({ colors: { light: { ...light, ...colors }, dark } })));
       const on = (foreground: string, background: string): number => contrastRatio(hex(palette[foreground] ?? ''), hex(palette[background] ?? ''));
-      for (const [foreground, background] of [['soft', 'surface'], ['link', 'surface'], ['problem', 'surface']] as const) {
+      for (const [foreground, background] of [['soft', 'surface'], ['link', 'surface'], ['problem', 'surface'], ['done', 'surface']] as const) {
         expect([foreground, background, on(foreground, background) >= 4.5]).toEqual([foreground, background, true]);
       }
     });

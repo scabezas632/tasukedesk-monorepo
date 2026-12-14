@@ -191,8 +191,10 @@ producto.
 - **Primero los obligatorios, cada uno con la marca «Obligatorio». Al final, los opcionales**, bajo el título «Opcional:
   si los tienes, nos ayudan a avanzar». Cada grupo sigue el orden del formulario.
 - **Abrirla no guarda nada.** Solo el botón «Enviar» lo hace, así un escáner de correo no cambia el ticket.
-- **Guarda lo que llegó bien y vuelve a mostrar lo que falta**, con el error de cada campo. Si una respuesta vuelve
-  obligatorio otro campo, aparece en ese momento entre los obligatorios. El cliente puede completarla en varias veces.
+- **Guarda lo que llegó bien y vuelve a mostrar lo que falta**, con el error de cada campo y, arriba, la lista de los que
+  hay que corregir, con un enlace a cada uno. La página empieza en esa lista. Si una respuesta vuelve
+  obligatorio otro campo, aparece en ese momento entre los obligatorios. El cliente puede completarla en varias veces, y la
+  página se lo dice.
 - **Un opcional vacío nunca frena el envío.** Cuando no queda ningún obligatorio, la página agradece y no insiste.
 - **Solo llena campos vacíos.** Si el agente completó uno mientras tanto, conserva el valor del agente.
 - **Los campos que no se le piden al cliente no aparecen**, sean obligatorios u opcionales.
@@ -201,8 +203,8 @@ producto.
 |---|---|
 | Faltan obligatorios | El formulario, con los opcionales vacíos al final |
 | Solo quedan opcionales vacíos | «Ya tenemos lo necesario», y los opcionales por si quiere agregar algo |
-| No queda ningún campo vacío | «Ya tenemos todos los datos» |
-| El enlace venció, el ticket está resuelto, cerrado, descartado o movido, o cambió su contacto | «Este enlace ya no está disponible», sin decir por qué |
+| No queda ningún campo vacío | «Solicitud completa», y que ya puede cerrar la página |
+| El enlace venció, el ticket está resuelto, cerrado, descartado o movido, o cambió su contacto | «Este enlace ya no está disponible», sin decir por qué, y que responda al correo si todavía necesita enviar algo |
 
 ### 7. Qué pasa en el ticket
 
