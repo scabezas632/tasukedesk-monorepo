@@ -84,7 +84,7 @@ describe('automation rules by event through the app', () => {
     const [run] = await runsOf(ruleId);
     expect(run?.['actions']).toEqual([
       { type: 'SET_STATUS_CATEGORY', outcome: 'REFUSED', code: 'NO_TRANSITION_TO_CATEGORY' },
-      { type: 'SET_ASSIGNEE', outcome: 'DONE' },
+      { type: 'SET_ASSIGNEE', outcome: 'DONE', change: { from: null, to: w.ada } },
       { type: 'SET_PRIORITY', outcome: 'REFUSED', code: 'AUTOMATION_CHANGE_LIMIT_REACHED' },
     ]);
     expect(await ticket(ticketId)).toMatchObject({ assigneeId: w.ada, priority: 'NORMAL' });
