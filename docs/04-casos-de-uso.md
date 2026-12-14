@@ -305,7 +305,11 @@ política responde antes de leer nada, así que un 403 no dice si el producto ex
   solo completa los campos con `visibleToCustomer`, una nota todos menos los `CONTEXT` `PAGE`; sin valor, queda vacío.
 - Campos obligatorios del cliente (ADR-0145): la condición `{ field: 'CUSTOMER_REQUIRED_FIELDS', operator, value }` acepta
   `MISSING` y `COMPLETE`, y mira solo los campos `MANUAL` cuyas opciones no son `HOST`. El aviso al cliente acepta
-  `{{ticket.missingFields}}` con cualquier disparador.
+  `{{ticket.missingFields}}` y `{{ticket.missingFieldsLink}}` con cualquier disparador.
+- Página para completar los campos (ADR-0145 §6, §7 y §9): `GET` y `POST /v1/public/field-requests/:token`, HTML sin sesión.
+  El enlace se arma al enviar el correo, vence a los 14 días y está atado a una solicitud (`GetFieldRequestPage`,
+  `CompleteFieldRequest`). Solo llena campos vacíos, guarda lo que llegó bien y vuelve a mostrar el resto; el actor es el
+  contacto del ticket y el cambio lleva `origin: 'FIELD_REQUEST'`.
 
 Los ids de las rutas se aceptan en cualquier capitalización; lo que no es un id de un estado es un 404 y no se repite en el error.
 

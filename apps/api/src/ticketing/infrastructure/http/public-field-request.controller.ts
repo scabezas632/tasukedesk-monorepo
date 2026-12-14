@@ -2,6 +2,7 @@ import { Controller, Get, Header, HttpCode, Inject, Param, Post, Query, Req, Res
 import type { ConfigType } from '@nestjs/config';
 import { fieldRequestPageQuerySchema, fieldRequestTokenPathSchema } from '@tasuke/contracts';
 import type { FieldRequestPageQuery } from '@tasuke/contracts';
+import { FIELD_REQUEST_PATH } from '../../../shared/kernel/field-request-link.js';
 import { CompleteFieldRequest } from '../../application/complete-field-request.js';
 import { GetFieldRequestPage } from '../../application/get-field-request-page.js';
 import type { GetFieldRequestPageQuery } from '../../application/get-field-request-page.js';
@@ -85,4 +86,4 @@ export class PublicFieldRequestController {
   }
 }
 
-const addressOf = (token: string): string => `/v1/public/field-requests/${encodeURIComponent(token)}`;
+const addressOf = (token: string): string => `${FIELD_REQUEST_PATH}${encodeURIComponent(token)}`;

@@ -89,7 +89,7 @@ enciende. No envía aviso previo al cliente (fuera de alcance; ver conflicto C13
 - **Avisar a agentes** (asignado, equipo dueño, equipo concreto o agentes nombrados).
 - **Aviso al cliente** (solo plantilla permitida; puerto de avisos del sistema, no respuesta al cliente). Bajo la
   plantilla, el editor lista los campos que admite el disparador elegido: `{{ticket.number}}`, `{{product.name}}`,
-  `{{contact.firstName}}` y `{{ticket.missingFields}}` siempre, `{{ticket.subject}}` solo cuando la regla corre al crearse el ticket, y
+  `{{contact.firstName}}`, `{{ticket.missingFields}}` y `{{ticket.missingFieldsLink}}` siempre, `{{ticket.subject}}` solo cuando la regla corre al crearse el ticket, y
   `{{ticket.previousNumber}}` solo con los disparadores de ticket creado por un movimiento o por una división desde
   otro producto (que no admiten `{{ticket.subject}}`). La API rechaza una plantilla con cualquier otro campo.
 
@@ -125,6 +125,21 @@ si es de archivo, cuántos admite y de qué tipo.
 - **Formulario dice en cada campo si se pide por correo**, y el motivo cuando no. Estas marcas y la sugerencia aparecen solo
   si el producto tiene una casilla de correo conectada. Si los tickets entran por la casilla predeterminada, las ve
   solo quien administra la organización; la regla se puede crear igual desde **Automatizaciones**.
+
+### El enlace para completarlos
+
+`{{ticket.missingFieldsLink}}` lleva a una página donde el cliente completa esos campos, archivos incluidos. Puede ir solo o
+junto a la lista, por ejemplo: «Complétalos aquí: `{{ticket.missingFieldsLink}}`. También puedes responder a este correo.»
+
+- **La página muestra solo los campos vacíos:** primero los obligatorios y al final los opcionales. No muestra la
+  conversación ni los valores que el ticket ya tiene.
+- **Guarda lo que llegó bien** y vuelve a mostrar lo que falta. El cliente puede completarla en varias veces.
+- **El enlace vence a los 14 días**, o antes si el ticket se resuelve, se cierra, se descarta, se mueve o cambia de contacto.
+- **No es una respuesta del cliente:** no cambia el estado ni cuenta para el SLA. Para mover el ticket cuando termina, crea
+  una regla con «Cuando se modifican los campos» y «Campos obligatorios del cliente: Completos».
+- El enlace existe solo en el correo. Si el cliente responde citándolo, se quita del mensaje y de la copia del original.
+- **Requisitos de la instalación:** una clave de sellado (`SECRET_SEALING_KEYS`; sin ella el aviso no sale), la dirección
+  pública de la API (`API_PUBLIC_URL`) y un proxy que acepte envíos de hasta 25 MB en ella, por los archivos.
 
 ## Límites y avisos en el ticket
 

@@ -3,11 +3,11 @@ import { automationCustomFieldPlaceholderOf, automationNoticePlaceholdersFor } f
 
 describe('automationNoticePlaceholdersFor', () => {
   it('offers the subject only to a rule that runs on a new ticket', () => {
-    expect(automationNoticePlaceholdersFor('TICKET_CREATED')).toEqual(['ticket.number', 'product.name', 'contact.firstName', 'ticket.missingFields', 'ticket.subject']);
-    expect(automationNoticePlaceholdersFor('CUSTOMER_REPLIED')).toEqual(['ticket.number', 'product.name', 'contact.firstName', 'ticket.missingFields']);
-    expect(automationNoticePlaceholdersFor('TICKET_CREATED_BY_MOVE')).toEqual(['ticket.number', 'product.name', 'contact.firstName', 'ticket.missingFields', 'ticket.previousNumber']);
-    expect(automationNoticePlaceholdersFor('TICKET_CREATED_BY_SPLIT_TO_PRODUCT')).toEqual(['ticket.number', 'product.name', 'contact.firstName', 'ticket.missingFields', 'ticket.previousNumber']);
-    expect(automationNoticePlaceholdersFor(undefined)).toEqual(['ticket.number', 'product.name', 'contact.firstName', 'ticket.missingFields']);
+    expect(automationNoticePlaceholdersFor('TICKET_CREATED')).toEqual(['ticket.number', 'product.name', 'contact.firstName', 'ticket.missingFields', 'ticket.missingFieldsLink', 'ticket.subject']);
+    expect(automationNoticePlaceholdersFor('CUSTOMER_REPLIED')).toEqual(['ticket.number', 'product.name', 'contact.firstName', 'ticket.missingFields', 'ticket.missingFieldsLink']);
+    expect(automationNoticePlaceholdersFor('TICKET_CREATED_BY_MOVE')).toEqual(['ticket.number', 'product.name', 'contact.firstName', 'ticket.missingFields', 'ticket.missingFieldsLink', 'ticket.previousNumber']);
+    expect(automationNoticePlaceholdersFor('TICKET_CREATED_BY_SPLIT_TO_PRODUCT')).toEqual(['ticket.number', 'product.name', 'contact.firstName', 'ticket.missingFields', 'ticket.missingFieldsLink', 'ticket.previousNumber']);
+    expect(automationNoticePlaceholdersFor(undefined)).toEqual(['ticket.number', 'product.name', 'contact.firstName', 'ticket.missingFields', 'ticket.missingFieldsLink']);
   });
 });
 

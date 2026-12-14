@@ -23,6 +23,7 @@ import { TicketNumber } from '../../domain/ticket-number.js';
 import { CustomerChannelCheck } from '../customer-channel-check.js';
 import type { AutomationNoticeTemplateDirectory, AutomationRuleNotice } from '../ports/automation-notice-template.directory.js';
 import type { CustomFieldCatalogField, CustomFieldFormEntry, TicketCustomFieldValue } from '../../domain/ticket-custom-fields.js';
+import type { FieldRequestLink } from '../ports/field-request-link.js';
 import { SendSystemNotice } from '../send-system-notice.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -45,6 +46,7 @@ const PROJECT = '00000000-0000-7000-8000-00000000f301';
 const NOTE = '00000000-0000-7000-8000-00000000f302';
 const MISSING_RULE = '00000000-0000-7000-8000-0000000000d7';
 const REMINDER_RULE = '00000000-0000-7000-8000-0000000000d8';
+const LINK_RULE = '00000000-0000-7000-8000-0000000000d9';
 const INVOICE = '00000000-0000-7000-8000-00000000f303';
 const COPY = '00000000-0000-7000-8000-00000000f304';
 
@@ -57,6 +59,7 @@ class FakeTemplates implements AutomationNoticeTemplateDirectory {
     [OTHER_ESCALATION_RULE, 'Otro equipo sigue con {{ticket.number}}.'],
     [MOVE_RULE, 'Hola {{contact.firstName}}: tu consulta {{ticket.previousNumber}} es ahora {{ticket.number}}.'],
     [MISSING_RULE, 'Para avanzar con {{ticket.number}} necesitamos:\n{{ticket.missingFields}}'],
+    [LINK_RULE, 'Complétalos aquí: {{ticket.missingFieldsLink}}'],
     [REMINDER_RULE, 'Todavía nos falta:\n{{ ticket.missingFields }}'],
     [FIELDS_RULE, 'Tu consulta de la obra {{ticket.fields.project}}{{ticket.fields.note}} sigue abierta.'],
   ]);
@@ -85,6 +88,9 @@ describe('SendSystemNotice: the notice of an automation rule (ADR-0085 §3)', ()
   let form: CustomFieldFormEntry[];
   let fieldRequests: InMemoryFieldRequestLog;
   let send: SendSystemNotice;
+  let logger: FakeAppLogger;
+  let links: unknown[];
+  let canIssue: boolean;
   let number = 3000;
   const clock = new FakeClock(new Date('2026-10-24T12:00:00.000Z'));
   const ids = new FakeIdGenerator();
@@ -108,12 +114,25 @@ describe('SendSystemNotice: the notice of an automation rule (ADR-0085 §3)', ()
     catalog = [];
     form = [];
     fieldRequests = new InMemoryFieldRequestLog();
+    logger = new FakeAppLogger();
+    links = [];
+    canIssue = true;
+    const fieldRequestLink: FieldRequestLink = {
+      get canIssue() {
+        return canIssue;
+      },
+      linkFor: (input) => {
+        links.push(input);
+        return Promise.resolve(`https://api.example.com/fields/${input.requestId}`);
+      },
+    };
     send = new SendSystemNotice({
+      fieldRequestLink,
       customFields: { catalogOf: (productId) => Promise.resolve(productId === PRODUCT ? catalog : []), formOf: () => Promise.resolve({ fields: form }) },
       fieldRequests,
       tickets, messages, conversations, settings, teams, channel, log, events, contexts,
       addresses: new InMemorySupportAddressDirectory(),
-      logger: new FakeAppLogger(),
+      logger,
       escalations,
       automationNotices: templates,
       quota,
@@ -286,6 +305,38 @@ describe('SendSystemNotice: the notice of an automation rule (ADR-0085 §3)', ()
       await run(opened.ticketId, MISSING_RULE, key(1));
       expect(outcomes()).toEqual([['FAILED', 'RECIPIENT_REJECTED']]);
       expect(fieldRequests.records()).toEqual([]);
+    });
+
+    // ADR-0145 §5, §9: the link is of the request the e-mail makes, works for 14 days and exists only in the e-mail.
+    it('sends the link of the request it makes, which works for 14 days, under the same conditions as the list', async () => {
+      const opened = await openTicket();
+      await run(opened.ticketId, LINK_RULE, key(1));
+      const id = log.records()[0]?.id as string;
+      const expiresAt = new Date(clock.now().getTime() + 14 * 24 * 60 * 60 * 1000);
+      expect(links).toEqual([{ requestId: id, tenantId: TEST_TENANT_ID, expiresAt }]);
+      expect(channel.handed[0]?.text).toBe(`Complétalos aquí: https://api.example.com/fields/${id}`);
+      expect(fieldRequests.records()).toEqual([{ id, ticketId: opened.ticketId, contactId: JANE, ruleId: LINK_RULE, fieldIds: [INVOICE, COPY], requestedAt: clock.now(), expiresAt }]);
+      expect(JSON.stringify([log.records(), fieldRequests.records(), events.events, logger])).not.toContain('https://api.example.com');
+      await run(opened.ticketId, LINK_RULE, key(2));
+      form = [projectId];
+      await run(opened.ticketId, LINK_RULE, key(3));
+      expect(outcomes()).toEqual([['SENT', null], ['SKIPPED', 'ALREADY_REQUESTED'], ['SKIPPED', 'NO_MISSING_FIELDS']]);
+    });
+
+    it('makes no link for a notice that only lists them', async () => {
+      const opened = await openTicket();
+      await run(opened.ticketId, MISSING_RULE, key(1));
+      expect(links).toEqual([]);
+    });
+
+    it('does not leave with a gap in the place of the link when the installation cannot sign one', async () => {
+      canIssue = false;
+      const opened = await openTicket();
+      await run(opened.ticketId, LINK_RULE, key(1));
+      expect(outcomes()).toEqual([['SKIPPED', 'LINK_UNAVAILABLE']]);
+      expect(channel.handed).toEqual([]);
+      await run(opened.ticketId, MISSING_RULE, key(2)); // the list needs no link
+      expect(outcomes().at(-1)).toEqual(['SENT', null]);
     });
 
     it('asks nothing of the form for a notice that does not name them', async () => {

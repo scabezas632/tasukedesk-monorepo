@@ -1,7 +1,7 @@
 # ADR-0145: Pedir por correo los campos que faltan en un ticket
 
 - Estado: Aceptada (2026-12-14)
-- Implementación: Parcial (etapa 1 completa, §1 a §4; falta la etapa 2)
+- Implementación: Parcial (§1 a §4 completos; §5, §6, §7 y §9 completos en la API; faltan en el panel la sugerencia del enlace de §5 y el origen en el historial de §7, y todo §8)
 - Decidida por: el dueño del producto, que la aceptó el 2026-12-14. Ese día preguntó si se puede «solicitar la información de estos
   campos para tickets que llegan a un correo al momento de categorizarlos» y «sugerir crear/editar una automatización
   para responder el correo solicitando la información de los campos». Después pidió redactar el ADR con las dos etapas
@@ -248,8 +248,11 @@ Quien tenga el correo puede usar el enlace, igual que podría responderlo. Estas
 | Abuso de la página o de las subidas | Límite de solicitudes por dirección de red, y el de subidas por contacto de ADR-0111 §3 |
 | El token se filtra | No se guarda en caché, no viaja en el `Referer` y no se escribe en logs, trazas ni métricas |
 
-El guard de la ruta solo verifica el token y arma el actor. El caso de uso decide si ese ticket todavía admite el cambio
-(regla de oro 9).
+El guard de la ruta solo verifica el token y fija la organización. El caso de uso lee la solicitud, decide si ese ticket
+todavía admite el cambio y arma el actor, que es el contacto del ticket (regla de oro 9).
+
+Sin clave de sellado no se puede firmar un enlace: un aviso que lo lleva no sale (omitido, `LINK_UNAVAILABLE`), para no
+enviar un correo con un hueco en su lugar.
 
 ### 10. La regla de oro 1
 

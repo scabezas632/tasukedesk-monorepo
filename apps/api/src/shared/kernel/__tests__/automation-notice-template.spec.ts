@@ -8,6 +8,7 @@ import {
   MAX_AUTOMATION_NOTICE_LENGTH,
   customFieldPlaceholderKeysOf,
   namesMissingFields,
+  namesMissingFieldsLink,
   parseAutomationNoticeTemplate,
   renderAutomationNotice,
   renderCustomFieldPlaceholders,
@@ -16,14 +17,14 @@ import {
 
 describe('the customer notice template of an automation rule (ADR-0085 §3, §6)', () => {
   it('allows the ticket number, the product name and the first name of the contact, and the subject only when the ticket was just created', () => {
-    expect([...AUTOMATION_NOTICE_FIELDS].sort()).toEqual(['contact.firstName', 'product.name', 'ticket.missingFields', 'ticket.number']);
-    expect([...AUTOMATION_NOTICE_FIELDS_AT_CREATION].sort()).toEqual(['contact.firstName', 'product.name', 'ticket.missingFields', 'ticket.number', 'ticket.subject']);
+    expect([...AUTOMATION_NOTICE_FIELDS].sort()).toEqual(['contact.firstName', 'product.name', 'ticket.missingFields', 'ticket.missingFieldsLink', 'ticket.number']);
+    expect([...AUTOMATION_NOTICE_FIELDS_AT_CREATION].sort()).toEqual(['contact.firstName', 'product.name', 'ticket.missingFields', 'ticket.missingFieldsLink', 'ticket.number', 'ticket.subject']);
   });
 
   // ADR-0095 sections 6 and 10: the number of the ticket the customer wrote in, on a ticket a move or a split into another product opened.
   it('allows the previous ticket number only on a ticket opened by a move or a split into another product, and renders it', () => {
     expect([...AUTOMATION_NOTICE_FIELDS_ON_PRODUCT_CHANGE]).toEqual(automationNoticePlaceholdersFor('TICKET_CREATED_BY_MOVE'));
-    expect([...AUTOMATION_NOTICE_FIELDS_ON_PRODUCT_CHANGE].sort()).toEqual(['contact.firstName', 'product.name', 'ticket.missingFields', 'ticket.number', 'ticket.previousNumber']);
+    expect([...AUTOMATION_NOTICE_FIELDS_ON_PRODUCT_CHANGE].sort()).toEqual(['contact.firstName', 'product.name', 'ticket.missingFields', 'ticket.missingFieldsLink', 'ticket.number', 'ticket.previousNumber']);
     expect(parseAutomationNoticeTemplate('{{ticket.previousNumber}}', AUTOMATION_NOTICE_FIELDS).unwrapErr()).toBe('UNKNOWN_FIELD');
     expect(parseAutomationNoticeTemplate('{{ticket.previousNumber}}', AUTOMATION_NOTICE_FIELDS_AT_CREATION).unwrapErr()).toBe('UNKNOWN_FIELD');
     const values = { ticketNumber: 'IBU-1', productName: 'iBuilder', contactFirstName: 'Jane', ticketSubject: 'x', previousTicketNumber: 'ABC-77' };
@@ -37,6 +38,16 @@ describe('the customer notice template of an automation rule (ADR-0085 §3, §6)
     expect(renderAutomationNotice('Nos falta: {{ticket.missingFields}}.', values)).toBe('Nos falta: .');
     expect(namesMissingFields('Nos falta: {{ ticket.missingFields }}')).toBe(true);
     expect(namesMissingFields('Tu consulta {{ticket.number}}: ticket.missingFields')).toBe(false);
+  });
+
+  // ADR-0145 §5: the link to the page where the customer completes them, alone or next to the list.
+  it('renders the link of the missing fields, and a template that names it asks for them as one that lists them', () => {
+    const values = { ticketNumber: 'IBU-1', productName: 'iBuilder', contactFirstName: 'Jane', ticketSubject: 'x', previousTicketNumber: '' };
+    const template = 'Complétalos aquí: {{ ticket.missingFieldsLink }}';
+    expect(renderAutomationNotice(template, { ...values, missingFieldsLink: 'https://api.example.com/v1/public/field-requests/t' })).toBe('Complétalos aquí: https://api.example.com/v1/public/field-requests/t');
+    expect(namesMissingFields(template)).toBe(true);
+    expect(namesMissingFieldsLink(template)).toBe(true);
+    expect(namesMissingFieldsLink('Nos falta: {{ticket.missingFields}}')).toBe(false);
   });
 
   it('takes its fields from the one list of @tasuke/contracts, never from a copy of its own', () => {

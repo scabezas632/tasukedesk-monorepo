@@ -487,8 +487,9 @@ puede añadir condiciones (por ejemplo, solo ciertos temas) sin código nuevo.
   ([ADR-0145](adr/0145-pedir-por-correo-los-campos-que-faltan.md) §1).
 - **Acciones:** asignado, prioridad, tema, estado por categoría, nota interna (texto o respuesta rápida del producto),
   avisar agentes, aviso al cliente (plantilla acotada, puerto de avisos del sistema). Un aviso con
-  `{{ticket.missingFields}}` nombra los campos que faltan al enviarse; no sale si no falta ninguno o si ya se pidieron
-  todos en ese ticket, salvo en una regla por tiempo (ADR-0145 §3).
+  `{{ticket.missingFields}}` nombra los campos que faltan al enviarse, y uno con `{{ticket.missingFieldsLink}}` lleva a una
+  página donde el cliente los completa; no sale si no falta ninguno o si ya se pidieron todos en ese ticket, salvo en una
+  regla por tiempo (ADR-0145 §3 y §5).
 - **Orden y límites:** se aplican en el orden de la lista; «no seguir con las demás»; **sin encadenar** (un cambio de
   regla no dispara otras por evento); tope de **100 cambios automáticos** por ticket en campos y notas (los avisos al
   cliente no cuentan); el panel avisa cuando se alcanza el tope.

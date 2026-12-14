@@ -44,6 +44,8 @@ export const NoticeSkipReason = {
   NO_MISSING_FIELDS: 'NO_MISSING_FIELDS',
   /** ADR-0145 §3: every field the ticket misses was already asked for in it; a rule by time may ask again. */
   ALREADY_REQUESTED: 'ALREADY_REQUESTED',
+  /** ADR-0145 §5: the notice carries the link to complete them, and the installation has no sealing key to sign one. */
+  LINK_UNAVAILABLE: 'LINK_UNAVAILABLE',
 } as const;
 export type NoticeSkipReason = (typeof NoticeSkipReason)[keyof typeof NoticeSkipReason];
 
