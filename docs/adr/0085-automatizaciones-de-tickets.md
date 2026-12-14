@@ -75,6 +75,8 @@ Las condiciones se combinan con «todas» y «alguna», como en Zendesk.
 ### 3. Acciones
 - Cambiar campos: asignado, prioridad, tema y estado por categoría, con las reglas de cada ticket de ADR-0084 §3
   (una sola arista de su versión del flujo; las condiciones y los validadores los evalúa el caso de uso, regla de oro 9).
+  Desde [ADR-0144](0144-estado-especifico-en-las-automatizaciones.md), también un **estado específico** del producto, por
+  su id; una regla lleva una sola acción de estado.
 - Agregar una nota interna, escrita en la regla o tomada de una **respuesta rápida** del producto (ADR-0080). Una
   respuesta rápida en una regla nunca llega al cliente.
 - Avisar a agentes (la campana y sus canales de notificación).

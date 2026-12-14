@@ -1,7 +1,7 @@
 # ADR-0144: Elegir un estado específico en las automatizaciones
 
 - Estado: Aceptada (2026-12-14)
-- Implementación: Pendiente (aceptada el 2026-12-14; en construcción)
+- Implementación: Completa
 - Decidida por: el dueño del producto, que la aceptó el 2026-12-14. Ese día propuso «un adr para añadir el estado en la
   automatizacion», después de revisar un ticket que siguió en pausa cuando el cliente respondió. Después preguntó
   «que pasaría si se elimina o modifica un estado en el flujo?», que responden §4 y §5, y pidió dejarla escrita. También

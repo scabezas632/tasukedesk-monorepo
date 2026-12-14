@@ -19,7 +19,7 @@
 | Catálogo de campos de la organización | products | `OrganizationCustomFieldCatalog`: los campos comunes a los productos de una organización, un documento por organización con control de versión; cada producto los adopta en su `CustomFieldCatalog` ([ADR-0120](adr/0120-catalogo-de-campos-de-la-organizacion.md)) |
 | Grupo de productos | products | `ProductGroup`: varios productos de la organización detrás de un solo widget, con su propia identidad de cliente, su apariencia y sus alias ordenados ([ADR-0116](adr/0116-grupos-de-productos-en-el-widget.md)) |
 | Respuesta rápida | canned-responses | Texto con campos permitidos y adjuntos opcionales que el agente inserta en un compositor, sin enviar nada. Siempre de un producto, con alcance de producto, de equipo o personal; filtrable por tema ([ADR-0080](adr/0080-respuestas-rapidas-por-producto.md)) |
-| Regla de automatización | automations | Evento o tiempo → condición → acción |
+| Regla de automatización | automations | Evento o tiempo → condición → acción. Como mucho una acción de estado: por categoría (`SET_STATUS_CATEGORY`) o a un estado específico por su id (`SET_STATUS`, [ADR-0144](adr/0144-estado-especifico-en-las-automatizaciones.md)) |
 | Tarea programada | scheduling | Trabajo con fecha de ejecución (`runAt`) |
 | Aviso personal | notifications | Aviso de un agente en el panel (SP-17): tipo, ticket (id y número), producto, leído o no. Sin texto ni datos del cliente |
 | Suscripción | notifications | `CustomerSubscription`: un agente sigue un contacto o una empresa para enterarse de sus tickets nuevos o vinculados, hasta 200 por agente ([ADR-0140](adr/0140-suscripcion-a-contactos-y-empresas.md)) |
