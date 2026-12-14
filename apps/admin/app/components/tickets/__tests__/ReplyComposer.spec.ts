@@ -572,3 +572,74 @@ describe('the copy of the reply, edited in the composer (ADR-0141 §3, §5)', ()
     });
   });
 });
+
+// ADR-0145 §8: the reply asks for the missing fields with a link the e-mail carries under its text; the agent never sees the link, only the mark.
+describe('the link to complete the missing fields (ADR-0145 §8)', () => {
+  type Asking = { askForFields: (text: string) => Promise<void>; restore: (...args: unknown[]) => Promise<void>; clear: () => void };
+  const mount_ = () => mount(ReplyComposer, { props: { busy: false, ticketId: 't1' } });
+  const handle = (wrapper: ReturnType<typeof mount_>) => wrapper.vm as unknown as Asking;
+  const mark = (wrapper: ReturnType<typeof mount_>) => wrapper.find('[data-part="request-missing-fields"] input');
+  const checked = (wrapper: ReturnType<typeof mount_>) => (mark(wrapper).element as HTMLInputElement).checked;
+  const submit = async (wrapper: ReturnType<typeof mount_>) => {
+    await wrapper.trigger('submit');
+    return wrapper.emitted('submit')?.at(-1);
+  };
+
+  it('is not offered until the agent asks for the fields', async () => {
+    const wrapper = mount_();
+    await flushPromises();
+    expect(mark(wrapper).exists()).toBe(false);
+    await write(wrapper, 'Hola');
+    expect(await submit(wrapper)).toEqual(['Hola', [], false]);
+  });
+
+  it('opens with the suggested text and the mark on, explained, and goes with the reply', async () => {
+    const wrapper = mount_();
+    await flushPromises();
+    await handle(wrapper).askForFields('Necesitamos:\n\n- Obra');
+    await flushPromises();
+    expect(textOf(wrapper)).toContain('Obra');
+    expect(checked(wrapper)).toBe(true);
+    const block = wrapper.get('[data-part="request-missing-fields"]');
+    expect(block.get('label').text()).toBe('Incluye el enlace para completar los campos');
+    expect(block.get('p').text()).toBe('El correo lleva el enlace debajo de tu texto y vence en 14 días. También lo reciben las personas en copia.');
+    expect(mark(wrapper).attributes('aria-describedby')).toBe(block.get('p').attributes('id'));
+    expect(await submit(wrapper)).toEqual(['Necesitamos:\n\n- Obra', [], false, { requestMissingFields: true }]);
+  });
+
+  it('sends only the text once the mark is off, also right after a refusal of the same text', async () => {
+    const wrapper = mount_();
+    await flushPromises();
+    await handle(wrapper).askForFields('Necesitamos la obra');
+    await flushPromises();
+    await submit(wrapper);
+    await mark(wrapper).setValue(false);
+    expect(await submit(wrapper)).toEqual(['Necesitamos la obra', [], false]);
+    expect(wrapper.emitted('submit')).toHaveLength(2);
+  });
+
+  it('keeps the draft the agent already had, and only adds the mark', async () => {
+    const wrapper = mount_();
+    await flushPromises();
+    await write(wrapper, 'Mi borrador');
+    await handle(wrapper).askForFields('Necesitamos la obra');
+    await flushPromises();
+    expect(textOf(wrapper)).toBe('Mi borrador');
+    expect(checked(wrapper)).toBe(true);
+  });
+
+  it('starts the next reply without it, and brings it back with an undone one', async () => {
+    const wrapper = mount_();
+    await flushPromises();
+    await handle(wrapper).askForFields('Necesitamos la obra');
+    handle(wrapper).clear();
+    await flushPromises();
+    expect(mark(wrapper).exists()).toBe(false);
+    await handle(wrapper).restore('Necesitamos la obra', 'PLAIN', [], undefined, false, true);
+    await flushPromises();
+    expect(checked(wrapper)).toBe(true);
+    await handle(wrapper).restore('Otra', 'PLAIN');
+    await flushPromises();
+    expect(mark(wrapper).exists()).toBe(false);
+  });
+});

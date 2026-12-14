@@ -444,6 +444,11 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
             class="delivery__mark"
             data-part="common-reply-mark"
           >{{ t('tickets.delivery.commonReply.mark') }}</span>
+          <span
+            v-if="item.message.reply.requestMissingFields"
+            class="delivery__mark"
+            data-part="fields-link-mark"
+          >{{ t('tickets.delivery.fieldsLink') }}</span>
           <span class="delivery__state">{{ deliveryText(item.message.reply, now) }}</span>
           <span
             v-if="item.message.reply.status === 'SENT' && item.message.reply.deliveryDelayedAt"

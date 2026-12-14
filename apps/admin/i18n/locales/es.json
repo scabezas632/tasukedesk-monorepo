@@ -341,6 +341,7 @@
     "INVALID_ESCALATION_DATA": "Revisa los datos de la derivación: alguno no es válido.",
     "INVALID_SLA_SETTINGS": "La configuración del SLA no es válida. Revisa el calendario y las metas.",
     "REPLY_MARK_NOT_APPLICABLE": "El ticket ya no tiene derivaciones abiertas: envía la respuesta sin «Esperar respuesta del cliente».",
+    "FIELD_REQUEST_LINK_UNAVAILABLE": "Ahora no se puede incluir el enlace para completar los campos: envía la respuesta sin él.",
     "SLA_POLICY_NOT_FOUND": "Esa política ya no existe. Recarga la página para ver las políticas actuales.",
     "INVALID_SLA_POLICY_NAME": "El nombre de la política debe tener de 1 a 60 caracteres.",
     "SLA_POLICY_NAME_TAKEN": "Ya hay una política con ese nombre en este producto.",
@@ -667,7 +668,9 @@
       "cc": "Cc",
       "ccMore": "y {count} más",
       "includeConversation": "Incluir la conversación",
-      "includeConversationHint": "Todos los destinatarios verán los mensajes anteriores del ticket."
+      "includeConversationHint": "Todos los destinatarios verán los mensajes anteriores del ticket.",
+      "requestMissingFields": "Incluye el enlace para completar los campos",
+      "requestMissingFieldsHint": "El correo lleva el enlace debajo de tu texto y vence en 14 días. También lo reciben las personas en copia."
     },
     "markdown": {
       "image": "[imagen: {alt}]"
@@ -745,6 +748,7 @@
       "undo": "Deshacer",
       "resend": "Reenviar",
       "signature": "Firma",
+      "fieldsLink": "Con enlace para completar los campos",
       "failure": {
         "RECIPIENT_REJECTED": "el destinatario la rechazó",
         "MESSAGE_REJECTED": "el servidor de correo la rechazó",
@@ -1409,6 +1413,7 @@
       "title": "Campos",
       "edit": "Editar campos",
       "missing": "Faltan campos obligatorios: {fields}. Complétalos o pídeselos al cliente.",
+      "askCustomer": "Pedir al cliente",
       "noValue": "Sin completar",
       "requiredLabel": "{label} (obligatorio)",
       "notApplicable": "No aplican a este tema ({count})",

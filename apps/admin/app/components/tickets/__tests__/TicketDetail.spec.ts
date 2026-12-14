@@ -52,6 +52,8 @@ let participantsOnServer: unknown = { count: 0, participants: [] };
 let participantsChange: unknown;
 let undoneCopy: Record<string, unknown> | undefined;
 let replyRefusal: Error | undefined;
+/** ADR-0145 §8: the language the product writes to its customers in, or the failure of reading it. */
+let customerLanguage: 'es' | 'en' | Error = 'es';
 /** When set, a change of status without the confirmation is refused for these open dependencies (ADR-0110 §3). */
 let openOnServer: unknown[] | undefined;
 
@@ -83,6 +85,7 @@ function installApi(): void {
   participantsChange = undefined;
   undoneCopy = undefined;
   replyRefusal = undefined;
+  customerLanguage = 'es';
   const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }), tk3: ticket({ id: 'tk3', number: 'IBU-3', escalationAccess: true }), tk5: ticket({ id: 'tk5', number: 'IBU-5', productAccess: true, assigneeId: 'a2' }), tk6: ticket({ id: 'tk6', number: 'IBU-6', assigneeAccess: true, assigneeId: 'a1' }), tk4: ticket({ id: 'tk4', number: 'IBU-4', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'c1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'UNKNOWN_RECIPIENT' } } }), tk7: ticket({ id: 'tk7', number: 'IBU-7', messages: [...ticket().messages, scheduledReply] }), tk8: ticket({ id: 'tk8', number: 'IBU-8', reviewAutomationRules: true }), tk9: ticket({ id: 'tk9', number: 'IBU-9', productAccess: true, statusCategory: 'CLOSED', tagIds: ['tg-churn'] }), tk0: ticket({ id: 'tk0', number: 'IBU-10', mailboxReadOnly: true }), tkLive: ticket({ id: 'tkLive', number: 'IBU-11' }) };
   const api = vi.fn((url: string, options?: { method?: string; body?: unknown; query?: unknown }) => {
     calls.push({ url, method: options?.method ?? 'GET', ...(options?.body === undefined ? {} : { body: options.body }), ...(options?.query === undefined ? {} : { query: options.query }) });
@@ -101,6 +104,7 @@ function installApi(): void {
       return Promise.reject(Object.assign(new Error('refused'), { data: { data: { code: 'TICKET_HAS_OPEN_DEPENDENCIES', openDependencies: openOnServer } } }));
     }
     if (url === '/api/products/p/custom-fields') return Promise.resolve(fieldCatalog);
+    if (url === '/api/products/p/reply-settings') return customerLanguage instanceof Error ? Promise.reject(customerLanguage) : Promise.resolve({ customerLanguage });
     if (/^\/api\/tickets\/\w+\/custom-fields$/.test(url) && failing.customFields !== undefined) return Promise.reject(failing.customFields);
     if (/^\/api\/tickets\/\w+\/custom-fields$/.test(url)) return Promise.resolve({ customFields: [] });
     if (url.endsWith('/participants') && options?.method === 'PATCH') return participantsChange instanceof Error ? Promise.reject(participantsChange) : Promise.resolve(participantsChange);
@@ -239,6 +243,67 @@ describe('the people in copy of the ticket', () => {
     await flushPromises();
     expect(wrapper.find('[data-part="in-copy"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="reply-recipients"]').exists()).toBe(false);
+  });
+});
+
+// ADR-0145 §8: from «Faltan campos obligatorios» to a reply that asks for them.
+describe('asking the customer for the missing fields (ADR-0145 §8)', () => {
+  const askButton = (wrapper: ReturnType<typeof mountDetail>) => wrapper.find('[data-part="ask-customer"]');
+  const replyOf = (wrapper: ReturnType<typeof mountDetail>) => wrapper.get('[data-part="reply-composer"]');
+  const linkMark = (wrapper: ReturnType<typeof mountDetail>) => replyOf(wrapper).find('[data-part="request-missing-fields"] input');
+  const replies = () => calls.filter((call) => call.method === 'POST' && call.url.endsWith('/replies'));
+
+  it('opens the reply with a text that names them, in the language of the product, and sends it with the mark', async () => {
+    changedOnServer = { tk1: { source: 'EMAIL' } };
+    customerLanguage = 'en';
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await askButton(wrapper).trigger('click');
+    await flushPromises();
+    expect(textOf(replyOf(wrapper))).toContain('Hi, to move forward with your request IBU-1 we need this information:');
+    expect(textOf(replyOf(wrapper))).toContain('Obra');
+    expect((linkMark(wrapper).element as HTMLInputElement).checked).toBe(true);
+    await replyOf(wrapper).trigger('submit');
+    await flushPromises();
+    expect(replies()).toEqual([{ url: '/api/tickets/tk1/replies', method: 'POST', body: { body: expect.stringContaining('Obra'), requestMissingFields: true } }]);
+    expect(linkMark(wrapper).exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('writes in Spanish when the language of the product cannot be read', async () => {
+    changedOnServer = { tk1: { source: 'EMAIL' } };
+    customerLanguage = new Error('down');
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await askButton(wrapper).trigger('click');
+    await flushPromises();
+    expect(textOf(replyOf(wrapper))).toContain('Hola, para avanzar con tu consulta IBU-1 necesitamos estos datos:');
+    wrapper.unmount();
+  });
+
+  it.each([
+    ['did not arrive by e-mail', { source: 'WEB' as const }],
+    ['is solved: its link would not open', { source: 'EMAIL' as const, statusCategory: 'SOLVED' as const }],
+    ['is of a read-only mailbox', { source: 'EMAIL' as const, mailboxReadOnly: true as const }],
+    ['is read by an agent outside the help desk', { source: 'EMAIL' as const, productAccess: true as const }],
+  ])('is not offered on a ticket that %s', async (_, changes) => {
+    changedOnServer = { tk1: changes };
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    expect(wrapper.find('[data-part="missing-required"]').exists()).toBe(true);
+    expect(askButton(wrapper).exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('brings the mark back to the composer with an undone reply', async () => {
+    changedOnServer = { tk7: { source: 'EMAIL' } };
+    undoneCopy = { requestMissingFields: true };
+    const wrapper = mountDetail('tk7');
+    await flushPromises();
+    await wrapper.get('[data-part="undo"]').trigger('click');
+    await flushPromises();
+    expect((linkMark(wrapper).element as HTMLInputElement).checked).toBe(true);
+    wrapper.unmount();
   });
 });
 

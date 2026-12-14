@@ -15,6 +15,7 @@ import type { CopyDraft } from '../../utils/copy-addresses';
 import CopyAddressField from './CopyAddressField.vue';
 import { MAX_OUTBOUND_MESSAGE_BYTES, attachmentUrl } from '../../utils/attachments';
 import { contentOfBody, withKnownAttachments } from '../../utils/rich-text';
+import type { ReplyExtras } from '../../utils/ticket-detail-store';
 import AttachmentPicker from './AttachmentPicker.vue';
 import AddressBounceNotice from './AddressBounceNotice.vue';
 
@@ -48,9 +49,9 @@ const props = defineProps<{
 }>();
 /**
  * The markdown, the files that go with it (ADR-0049: with a file, the text may be empty), whether the reply waits for the customer (never without the offer) and, only when the agent made them, the
- * changes of the copy and the conversation mark (ADR-0141).
+ * changes of the copy, the conversation mark (ADR-0141) and the link to complete the missing fields (ADR-0145 §8).
  */
-const emit = defineEmits<{ submit: [body: string, attachmentIds: string[], awaitCustomerReply: boolean, extras?: { cc?: ReplyCopyChange; includeConversation?: boolean }] }>();
+const emit = defineEmits<{ submit: [body: string, attachmentIds: string[], awaitCustomerReply: boolean, extras?: ReplyExtras] }>();
 const { t } = useI18n();
 
 const id = useId();
@@ -103,6 +104,16 @@ function addCopies(addresses: string[]): void {
 const removeCopy = (address: string): void => void (copyDraft.value = removeFromCopyDraft(copyDraft.value, base.value, address.toLowerCase()));
 /** The mark of this reply; each reply starts without it. */
 const awaitMark = ref(false);
+/**
+ * ADR-0145 §8: the link to complete the missing fields, which the e-mail carries under the text. It is offered once the agent asked for them («Pedir al cliente»), on, and they may take it off; the agent
+ * never sees the link. Each reply starts without it.
+ */
+const asksForFields = ref(false);
+const fieldsLink = ref(false);
+const setFieldsLink = (on: boolean): void => {
+  asksForFields.value = on;
+  fieldsLink.value = on;
+};
 /** Nothing to send: no text and no file, a file still on its way, or a text over the limit of its markdown. */
 const blank = computed(() => (text.value.blank && files.value.ids.length === 0) || files.value.uploading || text.value.over);
 
@@ -111,8 +122,8 @@ const sent = ref(false);
 watch(() => props.busy, (busy) => {
   if (!busy) sent.value = false;
 });
-// A change of the mark is a new attempt too: after a refusal of the mark (REPLY_MARK_NOT_APPLICABLE) the agent unchecks it and sends the same text again.
-watch([() => text.value.markdown, files, awaitMark], () => (sent.value = false));
+// A change of a mark is a new attempt too: after a refusal of it (REPLY_MARK_NOT_APPLICABLE, FIELD_REQUEST_LINK_UNAVAILABLE) the agent unchecks it and sends the same text again.
+watch([() => text.value.markdown, files, awaitMark, fieldsLink], () => (sent.value = false));
 
 function send(): void {
   if (blank.value || props.busy || sent.value || props.locked === true) return;
@@ -121,8 +132,9 @@ function send(): void {
   const mark = props.offerAwaitMark === true && awaitMark.value;
   const cc = editable.value ? copyDraftRequest(copyDraft.value) : undefined;
   const conversation = offersConversation.value && includeConversation.value;
-  if (cc === undefined && !conversation) emit('submit', markdown, [...files.value.ids], mark);
-  else emit('submit', markdown, [...files.value.ids], mark, { ...(cc === undefined ? {} : { cc }), ...(conversation ? { includeConversation: true } : {}) });
+  const extras: ReplyExtras = { ...(cc === undefined ? {} : { cc }), ...(conversation ? { includeConversation: true } : {}), ...(fieldsLink.value ? { requestMissingFields: true } : {}) };
+  if (Object.keys(extras).length === 0) emit('submit', markdown, [...files.value.ids], mark);
+  else emit('submit', markdown, [...files.value.ids], mark, extras);
 }
 
 function onKey(event: KeyboardEvent): boolean {
@@ -142,6 +154,7 @@ defineExpose({
     awaitMark.value = false;
     copyDraft.value = { add: [], remove: [] };
     includeConversation.value = false;
+    setFieldsLink(false);
     copyField.value?.reset();
     picker.value?.clear();
     reset();
@@ -149,9 +162,11 @@ defineExpose({
   /**
    * An undone reply comes back here, to be edited and sent again: a MARKDOWN one with its formatting, a PLAIN one as its literal text (ADR-0087 §4), and its files, pending
    * again, among the draft's. Its text is set once they are (the list says its ids a tick later), so its images and file references stay what they were; one the
-   * list refused (over the count or the total of a message) comes back as its words. Its changes of the copy and its conversation mark (ADR-0141 §3) come back with it.
+   * list refused (over the count or the total of a message) comes back as its words. Its changes of the copy, its conversation mark (ADR-0141 §3) and its link to complete the
+   * missing fields (ADR-0145 §8) come back with it.
    */
-  restore: async (body: string, format: MessageBodyFormat = 'PLAIN', attachments: readonly Attachment[] = [], cc?: ReplyCopyChange, conversation = false): Promise<void> => {
+  restore: async (body: string, format: MessageBodyFormat = 'PLAIN', attachments: readonly Attachment[] = [], cc?: ReplyCopyChange, conversation = false, requestMissingFields = false): Promise<void> => {
+    setFieldsLink(requestMissingFields);
     copyDraft.value = { add: [...(cc?.add ?? [])], remove: [...(cc?.remove ?? [])] };
     await nextTick(); // the mark is reset when no new address is offered: set it once the copy is back
     includeConversation.value = conversation;
@@ -159,6 +174,12 @@ defineExpose({
     await nextTick();
     field.value?.setContent(contentOfBody(body, format, new Set(files.value.ids)));
     sent.value = false;
+    field.value?.focus();
+  },
+  /** ADR-0145 §8: «Pedir al cliente»: the suggested text (markdown) in an empty composer, never over a draft, and the link to complete the fields on. */
+  askForFields: (suggested: string): void => {
+    if (text.value.blank) field.value?.setContent(contentOfBody(suggested, 'MARKDOWN', new Set(files.value.ids)));
+    setFieldsLink(true);
     field.value?.focus();
   },
   /** The parent opened the composer: the agent writes at once. */
@@ -334,6 +355,26 @@ defineExpose({
         data-part="include-conversation-hint"
       >
         {{ t('tickets.replyComposer.includeConversationHint') }}
+      </p>
+    </div>
+    <div
+      v-if="asksForFields"
+      class="reply__mark"
+      data-part="request-missing-fields"
+    >
+      <input
+        :id="`${id}-fields-link`"
+        v-model="fieldsLink"
+        type="checkbox"
+        :disabled="locked"
+        :aria-describedby="`${id}-fields-link-hint`"
+      >
+      <label :for="`${id}-fields-link`">{{ t('tickets.replyComposer.requestMissingFields') }}</label>
+      <p
+        :id="`${id}-fields-link-hint`"
+        class="reply__hint reply__mark-hint"
+      >
+        {{ t('tickets.replyComposer.requestMissingFieldsHint') }}
       </p>
     </div>
     <div

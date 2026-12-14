@@ -386,6 +386,13 @@ describe('the delivery of a reply (ADR-0008, ADR-0048 §9)', () => {
     expect(replyOf(withReply({ status: 'SENT' })).find('[data-part="delivery-delayed"]').exists()).toBe(false);
   });
 
+  // ADR-0145 §8: the agent never sees the link, only that the reply carries it.
+  it('says that a reply carries the link to complete the fields, and nothing of it otherwise', () => {
+    const asking = replyOf(withReply({ status: 'SENT', sentAt: '2026-10-08T10:00:10.000Z', requestMissingFields: true }));
+    expect(asking.get('[data-part="fields-link-mark"]').text()).toBe('Con enlace para completar los campos');
+    expect(replyOf(withReply({ status: 'SENT' })).find('[data-part="fields-link-mark"]').exists()).toBe(false);
+  });
+
   it('says that a reply being sent waits for its channel (no mailbox yet, a disconnected one), and nothing of it once it does not', () => {
     const waiting = replyOf(withReply({ status: 'SENDING', waitingForChannelSince: '2026-10-08T09:00:00.000Z' }));
     expect(waiting.get('[data-part="delivery"]').attributes('data-waiting')).toBe('channel');

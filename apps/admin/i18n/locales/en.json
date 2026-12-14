@@ -341,6 +341,7 @@
     "INVALID_ESCALATION_DATA": "Check the escalation: something is not valid.",
     "INVALID_SLA_SETTINGS": "The SLA settings are not valid. Check the calendar and the targets.",
     "REPLY_MARK_NOT_APPLICABLE": "The ticket has no open escalations anymore: send the reply without “Wait for the customer’s reply”.",
+    "FIELD_REQUEST_LINK_UNAVAILABLE": "The link to complete the fields cannot be included now: send the reply without it.",
     "SLA_POLICY_NOT_FOUND": "That policy no longer exists. Reload the page to see the current policies.",
     "INVALID_SLA_POLICY_NAME": "The policy name must have 1 to 60 characters.",
     "SLA_POLICY_NAME_TAKEN": "There is already a policy with that name in this product.",
@@ -667,7 +668,9 @@
       "cc": "Cc",
       "ccMore": "and {count} more",
       "includeConversation": "Include the conversation",
-      "includeConversationHint": "Everyone on the e-mail will see the earlier messages of the ticket."
+      "includeConversationHint": "Everyone on the e-mail will see the earlier messages of the ticket.",
+      "requestMissingFields": "Includes the link to complete the fields",
+      "requestMissingFieldsHint": "The e-mail carries the link under your text and it expires in 14 days. The people in copy receive it too."
     },
     "markdown": {
       "image": "[image: {alt}]"
@@ -745,6 +748,7 @@
       "undo": "Undo",
       "resend": "Resend",
       "signature": "Signature",
+      "fieldsLink": "With a link to complete the fields",
       "failure": {
         "RECIPIENT_REJECTED": "the recipient rejected it",
         "MESSAGE_REJECTED": "the mail server rejected it",
@@ -1409,6 +1413,7 @@
       "title": "Fields",
       "edit": "Edit fields",
       "missing": "Required fields are missing: {fields}. Fill them in or ask the customer for them.",
+      "askCustomer": "Ask the customer",
       "noValue": "Not filled",
       "requiredLabel": "{label} (required)",
       "notApplicable": "Not for this topic ({count})",

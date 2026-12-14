@@ -551,6 +551,19 @@ describe('replying to the customer (ADR-0008)', () => {
     expect(await store.reply('Hola', [], false, { cc: { add: ['jane@acme.example.com'] } })).toBeUndefined();
   });
 
+  // ADR-0145 §8: the link to complete the missing fields is an option of the reply, sent only when the agent left it on, and it comes back with an undone one.
+  it('sends the link to complete the missing fields with the reply only when it is on, and hands it back with an undone one', async () => {
+    const { store, api } = setup();
+    api.mockImplementation(((url: string, options?: { method?: string }) =>
+      Promise.resolve(options?.method === 'POST' ? { id: 'r1', body: 'Hola', bodyFormat: 'MARKDOWN', requestMissingFields: true } : url.startsWith('/api/products/') ? workflow : view())) as never);
+    await store.open('t1');
+    await store.reply('Hola', [], false, { requestMissingFields: true });
+    expect(api).toHaveBeenCalledWith('/api/tickets/t1/replies', { method: 'POST', body: { body: 'Hola', requestMissingFields: true } });
+    await store.reply('Adiós', [], false, { requestMissingFields: false });
+    expect(api).toHaveBeenCalledWith('/api/tickets/t1/replies', { method: 'POST', body: { body: 'Adiós' } });
+    expect(await store.cancelReply('r1')).toEqual({ body: 'Hola', bodyFormat: 'MARKDOWN', attachments: [], requestMissingFields: true });
+  });
+
   it('hands back the copy changes and the conversation mark of an undone reply with its text', async () => {
     const { store, api } = setup();
     api.mockImplementation(((url: string, options?: { method?: string }) =>

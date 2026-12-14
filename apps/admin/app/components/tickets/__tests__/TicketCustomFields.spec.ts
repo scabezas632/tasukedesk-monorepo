@@ -32,6 +32,31 @@ describe('the «Campos» section of a ticket (ADR-0118 §6, §10)', () => {
     wrapper.unmount();
   });
 
+  // ADR-0145 §8: «Pedir al cliente» beside the warning, for who may reply to the customer of an e-mail ticket (the detail decides it).
+  describe('«Pedir al cliente»', () => {
+    const mountAsking = (fields = catalog, canAsk = true) =>
+      mount(TicketCustomFields, { props: { values, catalog: fields, topics, topicId: 'tech', canEdit: true, canAsk, save: vi.fn() } });
+    const ask = (wrapper: ReturnType<typeof mountAsking>) => wrapper.find('[data-part="missing-required"] [data-part="ask-customer"]');
+
+    it('asks for the missing fields the customer fills, by their names', async () => {
+      const site = aField({ id: 'f9', key: 'company', label: 'Empresa', type: 'SELECT', source: 'HOST', defaultRule: 'REQUIRED' });
+      const wrapper = mountAsking(aCatalog([project, platform, site], [{ topicId: 'tech', fieldId: 'f1', rule: 'REQUIRED' }]));
+      expect(wrapper.get('[data-part="missing-required"]').text()).toContain('«Obra», «Empresa»');
+      expect(ask(wrapper).text()).toBe('Pedir al cliente');
+      await ask(wrapper).trigger('click');
+      expect(wrapper.emitted('ask')).toEqual([[['Obra']]]);
+    });
+
+    it('is not offered to who cannot reply, nor when the agent fills everything that is missing', () => {
+      expect(ask(mountAsking(catalog, false)).exists()).toBe(false);
+      expect(ask(make().wrapper as never).exists()).toBe(false);
+      const site = aField({ id: 'f9', key: 'company', label: 'Empresa', type: 'SELECT', source: 'HOST', defaultRule: 'REQUIRED' });
+      const wrapper = mountAsking(aCatalog([site]));
+      expect(wrapper.find('[data-part="missing-required"]').exists()).toBe(true);
+      expect(ask(wrapper).exists()).toBe(false);
+    });
+  });
+
   it('folds apart the values that do not apply to the topic', () => {
     const { wrapper } = make();
     const apart = wrapper.get('[data-part="not-applicable"]');

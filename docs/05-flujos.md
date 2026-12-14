@@ -489,7 +489,8 @@ puede añadir condiciones (por ejemplo, solo ciertos temas) sin código nuevo.
   rápida del producto), avisar agentes, aviso al cliente (plantilla acotada, puerto de avisos del sistema). Un aviso con
   `{{ticket.missingFields}}` nombra los campos que faltan al enviarse, y uno con `{{ticket.missingFieldsLink}}` lleva a una
   página donde el cliente los completa; no sale si no falta ninguno o si ya se pidieron todos en ese ticket, salvo en una
-  regla por tiempo (ADR-0145 §3 y §5).
+  regla por tiempo (ADR-0145 §3 y §5). Sin una regla, el agente los pide con «Pedir al cliente», una respuesta normal con el
+  mismo enlace (§8).
 - **Acción de estado** ([ADR-0144](adr/0144-estado-especifico-en-las-automatizaciones.md)): una sola por regla, y nunca se
   salta el flujo del ticket. Al estado específico llega si hay un paso sin condiciones hasta él; por categoría, si hay un
   solo paso a esa categoría y no tiene condiciones. Si no, el cambio se rechaza y queda en el historial de la regla.

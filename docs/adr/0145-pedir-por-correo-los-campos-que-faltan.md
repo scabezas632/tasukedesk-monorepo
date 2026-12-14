@@ -1,7 +1,7 @@
 # ADR-0145: Pedir por correo los campos que faltan en un ticket
 
 - Estado: Aceptada (2026-12-14)
-- Implementación: Parcial (§1 a §7 y §9 completos; falta §8)
+- Implementación: Completa
 - Decidida por: el dueño del producto, que la aceptó el 2026-12-14. Ese día preguntó si se puede «solicitar la información de estos
   campos para tickets que llegan a un correo al momento de categorizarlos» y «sugerir crear/editar una automatización
   para responder el correo solicitando la información de los campos». Después pidió redactar el ADR con las dos etapas
@@ -228,12 +228,15 @@ obligatorios», en el detalle del ticket.
   conversación, la respuesta dice «Con enlace para completar los campos».
 - La solicitud nace al enviarse el correo, no antes: deshacer la respuesta no deja ningún enlace. Reenviarla (ADR-0061)
   crea uno nuevo, con sus 14 días.
-- Si al enviar ya no falta ningún campo obligatorio, la respuesta sale igual, sin el bloque.
+- Si al enviar ya no falta ningún campo obligatorio, la respuesta sale igual, sin el bloque. Sin una clave de sellado el
+  enlace no se puede firmar: la API rechaza la respuesta con la marca (409 `FIELD_REQUEST_LINK_UNAVAILABLE`), y el agente
+  la envía sin ella.
 - Una solicitud del agente cuenta para §3: una regla por evento no vuelve a pedir esos campos. El agente, en cambio,
   puede pedirlos las veces que quiera.
 - **Las personas en copia de una respuesta también reciben el enlace.** Pueden completar los campos, y el cambio queda a
   nombre del contacto. Por eso el historial dice que se hizo desde el enlace.
-- Solo aparece en tickets de correo y para quien puede responder al cliente. Las respuestas desde Slack o Linear y la
+- Solo aparece en tickets de correo sin resolver (con el ticket resuelto el enlace no abre, §6) y para quien puede
+  responder al cliente. El texto sugerido sale en el idioma de los correos del producto, y nunca reemplaza un borrador. Las respuestas desde Slack o Linear y la
   respuesta común a varios tickets no lo ofrecen. Tampoco aparece si lo único que falta lo completa el agente.
 
 ### 9. Seguridad del enlace

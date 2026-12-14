@@ -185,6 +185,18 @@ Si una regla ya pide los campos sin el enlace, **Formulario** ofrece editarla pa
 - **Requisitos de la instalación:** una clave de sellado (`SECRET_SEALING_KEYS`; sin ella el aviso no sale), la dirección
   pública de la API (`API_PUBLIC_URL`) y un proxy que acepte envíos de hasta 25 MB en ella, por los archivos.
 
+### Pedirlos sin una regla
+
+En un ticket de correo, el aviso «Faltan campos obligatorios» del detalle tiene el botón **Pedir al cliente**. Lo ve quien
+puede responder al cliente, si falta algún campo que el cliente puede contestar y el ticket no está resuelto.
+
+1. Pulsa **Pedir al cliente**. Se abre la respuesta con un texto que nombra los campos. Si ya tenías un borrador, se conserva.
+2. Revisa el texto. La marca **Incluye el enlace para completar los campos** viene activada; quítala para enviar solo el texto.
+3. Envía la respuesta. El correo lleva el enlace debajo del texto, y también lo reciben las personas en copia.
+
+Es una respuesta normal: se puede deshacer, cambia el estado y cuenta para el SLA. Una regla por evento no vuelve a pedir
+los campos que el agente ya pidió.
+
 ## Límites y avisos en el ticket
 
 - Tras **100 cambios automáticos** en un ticket (campos y notas; los avisos al cliente no cuentan), las reglas dejan de
