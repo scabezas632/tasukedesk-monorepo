@@ -11,6 +11,8 @@
   archivos después de enviar (§7), que el agente pueda asignar al campo un archivo que el cliente ya mandó (§8), y dejar
   para otro ADR que el agente se lo pida al cliente desde el panel («Fuera de alcance»).
 - Fecha: 2026-12-11
+- Modificada por: [ADR-0145](0145-pedir-por-correo-los-campos-que-faltan.md) (§11: un campo de archivo cuenta para la
+  condición «Campos obligatorios del cliente»; «Fuera de alcance»: pedirle el archivo al cliente)
 - Modifica a: [ADR-0118](0118-campos-personalizados-del-ticket.md) (§2: un tipo nuevo, `FILE`; §3: su valor; §6:
   dónde se exige; §10: la edición del cliente; §11: mover y dividir; §12 y §13: integraciones, automatizaciones y
   analítica), [ADR-0111](0111-adjuntos-del-cliente-desde-el-widget.md) (§1 y §2: la subida pendiente de un contacto
