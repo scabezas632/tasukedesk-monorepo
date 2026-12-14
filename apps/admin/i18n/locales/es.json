@@ -381,6 +381,7 @@
     "AUTOMATION_RULE_TAG_UNAVAILABLE": "La regla nombra una etiqueta que ya no está activa. Elige una etiqueta activa.",
     "AUTOMATION_RULE_STATUS_UNAVAILABLE": "La regla nombra un estado que ya no está activo. Elige un estado activo.",
     "AUTOMATION_RULE_CUSTOM_FIELD_UNAVAILABLE": "La regla nombra un campo personalizado que no se puede usar en una condición. Elige un campo del producto que no sea informado por la página.",
+    "AUTOMATION_TRIAL_TICKET_NOT_FOUND": "No encontramos un ticket con ese número en este producto.",
     "AUTOMATION_RULE_ALIAS_UNAVAILABLE": "La regla nombra un alias que ya no es de este producto. Elige un alias del producto.",
     "WIDGET_LOGO_TOO_LARGE": "El logotipo pesa demasiado: hasta 256 KB.",
     "UNSUPPORTED_WIDGET_LOGO_TYPE": "Ese formato no sirve para el logotipo: usa PNG, WebP o JPEG.",
@@ -3068,6 +3069,39 @@
           "ADD_TICKET_TAG": "Agregar etiqueta al ticket",
           "REMOVE_TICKET_TAG": "Quitar etiqueta del ticket"
         }
+      },
+      "trial": {
+        "open": "Probar con un ticket",
+        "hint": "Escribe el número de un ticket de este producto y mira qué condición falla y qué haría la regla.",
+        "number": "Número de ticket",
+        "numberHint": "Por ejemplo, IBU-1042.",
+        "numberMissing": "Escribe el número de un ticket.",
+        "run": "Probar",
+        "incomplete": "A la regla le falta algo para poder probarla: está marcado en sus pasos.",
+        "changed": "Cambiaste la regla. Pruébala otra vez.",
+        "applies": "La regla se aplicaría:",
+        "appliesNot": "La regla no se aplicaría a este ticket.",
+        "conditions": "Condiciones",
+        "holds": "Cumple",
+        "fails": "No cumple",
+        "alternative": "Alternativa: {condition}",
+        "actual": "En el ticket: {value}",
+        "since": "{status} desde {when}",
+        "none": {
+          "SLA": "Sin SLA",
+          "ALIAS": "Ningún alias",
+          "TAGS": "Sin etiquetas",
+          "CUSTOM_FIELD": "Sin completar"
+        },
+        "absent": "No tiene este dato",
+        "outcome": {
+          "DONE": "Lo haría",
+          "UNCHANGED": "Sin cambios",
+          "REFUSED": "No podría"
+        },
+        "only": "Es solo una prueba: no cambia el ticket ni avisa a nadie.",
+        "scope": "Mira el ticket como está ahora y solo esta regla, sin las demás.",
+        "supposes": "Se prueba como si acabara de ocurrir esto: «{event}»."
       },
       "refusal": {
         "AUTOMATION_CHANGE_LIMIT_REACHED": "Las reglas ya cambiaron este ticket 100 veces, que es el máximo.",

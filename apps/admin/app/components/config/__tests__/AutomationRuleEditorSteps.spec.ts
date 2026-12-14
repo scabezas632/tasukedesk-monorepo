@@ -26,13 +26,14 @@ const ruleOf = (id: string, name: string, more: Partial<AutomationRule> = {}): A
 
 function edit(draft: Partial<RuleDraft>, more: { ruleId?: string; rules?: AutomationRule[] } = {}) {
   const create = vi.fn<AutomationRuleActions['create']>(() => Promise.resolve({ ok: true }));
-  const actions = { create, update: vi.fn(() => Promise.resolve({ ok: true })), checkStatus: vi.fn(() => Promise.resolve(undefined)) } as unknown as AutomationRuleActions;
+  const tryRule = vi.fn<AutomationRuleActions['tryRule']>(() => Promise.resolve({ ok: false, code: 'AUTOMATION_TRIAL_TICKET_NOT_FOUND' }));
+  const actions = { create, tryRule, update: vi.fn(() => Promise.resolve({ ok: true })), checkStatus: vi.fn(() => Promise.resolve(undefined)) } as unknown as AutomationRuleActions;
   const wrapper = mount(AutomationRuleEditor, {
     props: { draft: { ...emptyRuleDraft(), name: 'Urgentes', ...draft }, productId: 'p', lookup: createLookup(EMPTY_DIRECTORY), actions, rules: more.rules, editing: more.ruleId === undefined ? undefined : { ruleId: more.ruleId, version: 1 } },
     attachTo: document.body,
   });
   attached.push(wrapper);
-  return { wrapper, create };
+  return { wrapper, create, tryRule };
 }
 
 /** The text of an element, its pieces one space apart. */
@@ -276,5 +277,40 @@ describe('the steps on a phone', () => {
     expect(visible(wrapper, '[data-part="automation-actions"]')).toBe(true);
     expect(open(wrapper)).toEqual([copy.steps.whenTitle]);
     expect(wrapper.find('[data-part="step-done"]').exists()).toBe(false);
+  });
+});
+
+describe('trying the rule on a ticket', () => {
+  const openTrial = async (wrapper: VueWrapper): Promise<void> => {
+    await wrapper.get('[data-part="rule-try"]').trigger('click');
+    await flushPromises();
+  };
+  const run = async (wrapper: VueWrapper): Promise<void> => {
+    await wrapper.get('[data-part="rule-trial"] input').setValue('IBU-1');
+    await wrapper.get('[data-part="trial-run"]').trigger('click');
+    await flushPromises();
+  };
+
+  it('opens beside the steps, with the focus on the number, and tries the rule as it is in the form', async () => {
+    const { wrapper, create, tryRule } = edit({ name: '', actions: [priority('LOW')] });
+    await openTrial(wrapper);
+    expect([chosen(wrapper), open(wrapper)]).toEqual([[], [copy.trial.open]]);
+    expect(document.activeElement).toBe(wrapper.get('[data-part="rule-trial"] input').element);
+    await run(wrapper);
+    expect(tryRule).toHaveBeenCalledExactlyOnceWith('IBU-1', { trigger: { type: 'EVENT', event: 'TICKET_CREATED' }, conditions: { all: [], any: [] }, actions: [priority('LOW')] }); // its name decides nothing
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('asks the API for nothing while the rule lacks something, and marks the steps that do, but not the name', async () => {
+    const { wrapper, tryRule } = edit({ name: '', actions: [note('')] });
+    await openTrial(wrapper);
+    await run(wrapper);
+    expect(tryRule).not.toHaveBeenCalled();
+    expect(wrapper.get('[data-part="trial-error"]').text()).toBe(copy.trial.incomplete);
+    expect(open(wrapper)).toEqual([copy.trial.open]);
+    expect(steps(wrapper).map((step) => step.find('[data-part="step-error"]').exists())).toEqual([false, false, true, false]);
+    expect(wrapper.get('[data-part="automation-rule-name"]').find('[aria-invalid="true"]').exists()).toBe(false);
+    await save(wrapper);
+    expect(wrapper.get('[data-part="automation-rule-name"]').find('[aria-invalid="true"]').exists()).toBe(true);
   });
 });

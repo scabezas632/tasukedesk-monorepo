@@ -49,6 +49,7 @@ function make(
     remove,
     reorder: options.reorder ?? vi.fn(),
     checkStatus: options.checkStatus ?? vi.fn(() => Promise.resolve(undefined)),
+    tryRule: vi.fn(),
   };
   const rules = options.rules ?? [rule];
   const wrapper = mount(AutomationsPanel, { props: { productId: rule.productId, lookup, rules, actions, meId: options.meId }, attachTo: document.body, global: { stubs: { NuxtLink: RouterLinkStub } } });

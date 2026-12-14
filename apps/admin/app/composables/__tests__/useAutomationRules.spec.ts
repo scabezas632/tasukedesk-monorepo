@@ -280,7 +280,7 @@ describe('checking the status action of a rule', () => {
   const conditions = { all: [{ field: 'STATUS', operator: 'IS', value: 'review' } as const], any: [] };
   const toProgress = { type: 'SET_STATUS', statusId: 'prog' } as const;
   const answering = (answer: () => Promise<unknown>) => {
-    api.mockImplementation((url) => (url.endsWith('/status-check') ? answer() : Promise.resolve({ items: [], version: 0 })));
+    api.mockImplementation((url) => (/\/(status-check|trial)$/.test(url) ? answer() : Promise.resolve({ items: [], version: 0 })));
     return mount().actions;
   };
 
@@ -298,6 +298,16 @@ describe('checking the status action of a rule', () => {
   it('says that it could not check', async () => {
     const actions = answering(() => Promise.reject(new Error('offline')));
     expect(await actions.checkStatus({ trigger, conditions, actions: [toProgress] })).toBe('CHECK_FAILED');
+  });
+
+  it('tries a rule on a ticket, sending only what decides what it does, and answers the code of a refusal (ADR-0148)', async () => {
+    const trial = { applies: false };
+    const rule = { trigger, conditions, actions: [toProgress] };
+    const named = { ...rule, name: 'Sin guardar' };
+    expect(await answering(() => Promise.resolve(trial)).tryRule('IBU-1', named)).toEqual({ ok: true, trial });
+    expect(api).toHaveBeenCalledWith('/api/products/p1/automation-rules/trial', { method: 'POST', body: { ticketNumber: 'IBU-1', rule } });
+    const refused = Object.assign(new Error('x'), { data: { data: { code: 'AUTOMATION_TRIAL_TICKET_NOT_FOUND' } } });
+    expect(await answering(() => Promise.reject(refused)).tryRule('IBU-1', rule)).toEqual({ ok: false, code: 'AUTOMATION_TRIAL_TICKET_NOT_FOUND' });
   });
 
   it('asks nothing for a rule that changes no status', async () => {

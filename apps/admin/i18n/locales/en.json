@@ -381,6 +381,7 @@
     "AUTOMATION_RULE_TAG_UNAVAILABLE": "The rule names a tag that is no longer active. Choose an active tag.",
     "AUTOMATION_RULE_STATUS_UNAVAILABLE": "The rule names a status that is no longer active. Choose an active status.",
     "AUTOMATION_RULE_CUSTOM_FIELD_UNAVAILABLE": "The rule names a custom field that a condition cannot use. Choose a field of the product that the page does not report.",
+    "AUTOMATION_TRIAL_TICKET_NOT_FOUND": "We could not find a ticket with that number in this product.",
     "AUTOMATION_RULE_ALIAS_UNAVAILABLE": "The rule names an alias that no longer belongs to this product. Choose an alias of the product.",
     "WIDGET_LOGO_TOO_LARGE": "The logo is too heavy: up to 256 KB.",
     "UNSUPPORTED_WIDGET_LOGO_TYPE": "That format cannot be used for the logo: use PNG, WebP or JPEG.",
@@ -3068,6 +3069,39 @@
           "ADD_TICKET_TAG": "Add ticket tag",
           "REMOVE_TICKET_TAG": "Remove ticket tag"
         }
+      },
+      "trial": {
+        "open": "Try it on a ticket",
+        "hint": "Enter the number of a ticket of this product to see which condition fails and what the rule would do.",
+        "number": "Ticket number",
+        "numberHint": "For example, IBU-1042.",
+        "numberMissing": "Enter the number of a ticket.",
+        "run": "Try",
+        "incomplete": "The rule lacks something before it can be tried: its steps are marked.",
+        "changed": "You changed the rule. Try it again.",
+        "applies": "The rule would apply:",
+        "appliesNot": "The rule would not apply to this ticket.",
+        "conditions": "Conditions",
+        "holds": "Met",
+        "fails": "Not met",
+        "alternative": "Alternative: {condition}",
+        "actual": "On the ticket: {value}",
+        "since": "{status} since {when}",
+        "none": {
+          "SLA": "No SLA",
+          "ALIAS": "No alias",
+          "TAGS": "No tags",
+          "CUSTOM_FIELD": "Not filled in"
+        },
+        "absent": "It does not have this",
+        "outcome": {
+          "DONE": "Would do",
+          "UNCHANGED": "No changes",
+          "REFUSED": "Could not"
+        },
+        "only": "This is only a trial: it does not change the ticket or notify anyone.",
+        "scope": "It looks at the ticket as it is now and at this rule alone, without the others.",
+        "supposes": "It is tried as if this had just happened: “{event}”."
       },
       "refusal": {
         "AUTOMATION_CHANGE_LIMIT_REACHED": "The rules already changed this ticket 100 times, which is the maximum.",

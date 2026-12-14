@@ -34,6 +34,7 @@ function actions(create = vi.fn(() => Promise.resolve({ ok: true }))): Automatio
     remove: vi.fn(),
     reorder: vi.fn(),
     checkStatus: vi.fn(() => Promise.resolve(undefined)),
+    tryRule: vi.fn(),
   };
 }
 
