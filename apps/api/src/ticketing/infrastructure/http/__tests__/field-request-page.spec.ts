@@ -251,10 +251,18 @@ describe('the page of a field request', () => {
     ])('keeps what it derives readable over %s', (_, colors) => {
       const palette = paletteOf(render(look({ colors: { light: { ...light, ...colors }, dark } })));
       const on = (foreground: string, background: string): number => contrastRatio(hex(palette[foreground] ?? ''), hex(palette[background] ?? ''));
-      for (const [foreground, background] of [['soft', 'surface'], ['link', 'surface'], ['problem', 'surface'], ['done', 'surface']] as const) {
+      for (const [foreground, background] of [['soft', 'surface'], ['link', 'surface'], ['problem', 'surface'], ['done', 'surface'], ['mark', 'tint']] as const) {
         expect([foreground, background, on(foreground, background) >= 4.5]).toEqual([foreground, background, true]);
       }
     });
+  });
+
+  it('makes what is required stand out from the help, and never as an error', () => {
+    const rule = /\.mark \{([^}]*)\}/.exec(render(view()))?.[1] ?? '';
+    expect(rule).toContain('color: var(--mark)');
+    expect(rule).toContain('background: var(--tint)');
+    expect(rule).toContain('font-weight: 600');
+    expect(rule).not.toContain('--problem');
   });
 
   it('asks to send again what could not be read', () => {

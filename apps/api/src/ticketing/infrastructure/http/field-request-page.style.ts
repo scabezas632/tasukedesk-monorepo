@@ -15,9 +15,10 @@ const DONE: HexColor = parseHexColor('#15803d').unwrap();
 /** The colours of one theme: the ones an admin chose for the widget as they are (ADR-0119 warns them), and the ones this page derives always readable on the surface. */
 function paletteOf({ accent, accentInk, ink, surface, edge, headerBackground, headerInk }: ResolvedWidgetColors): string {
   const readable = (color: HexColor): HexColor => closestPassingColor(color, surface, READABLE);
+  const tint = mix(accent, surface, 0.1);
   const colors: Readonly<Record<string, HexColor>> = {
     accent, 'accent-ink': accentInk, ink, surface, edge, header: headerBackground, 'header-ink': headerInk,
-    tint: mix(accent, surface, 0.1), line: mix(ink, surface, 0.15), soft: readable(mix(ink, surface, 0.68)), link: readable(accent), problem: readable(PROBLEM), done: readable(DONE),
+    tint, mark: closestPassingColor(ink, tint, READABLE), line: mix(ink, surface, 0.15), soft: readable(mix(ink, surface, 0.68)), link: readable(accent), problem: readable(PROBLEM), done: readable(DONE),
   };
   return Object.entries(colors).map(([name, color]) => `--${name}: ${color};`).join(' ');
 }
@@ -43,7 +44,7 @@ const RULES = `
     .ticket, .help { color: var(--soft); font-size: .9rem; margin: 0 0 .35rem; }
     .field { border: 0; margin: 0 0 1.35rem; padding: 0; min-width: 0; }
     .name { display: block; font-weight: 600; margin-bottom: .25rem; padding: 0; overflow-wrap: anywhere; }
-    .mark { font-weight: 400; font-size: .85rem; color: var(--soft); margin-left: .35rem; }
+    .mark { display: inline-block; margin-left: .35rem; padding: .05rem .5rem; border-radius: 1rem; background: var(--tint); color: var(--mark); font-weight: 600; font-size: .8rem; }
     input[type=text], input[type=date], select, input[type=file] { width: 100%; font: inherit; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--surface); color: inherit; }
     input[type=text], input[type=date], select { padding: .6rem .7rem; }
     input[type=file] { padding: .65rem; border-style: dashed; }
