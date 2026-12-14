@@ -21,7 +21,9 @@ import { Ticket } from '../../domain/ticket.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import { InvalidSearchTextError, InvalidTicketQueryError, TicketListNotAllowedError } from '../../domain/ticketing.errors.js';
+import { OriginCustomers } from '../origin-customers.js';
 import type { EscalatedTicketsReader } from '../ports/escalated-tickets.reader.js';
+import type { OriginTicket } from '../ports/origin-ticket.reader.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 import { TicketListFilters } from '../ticket-list-filters.js';
 import { TicketSlaReadout } from '../ticket-sla-readout.js';
@@ -105,7 +107,11 @@ describe('SearchTickets (ADR-0082 §3, §5: text search over the tickets an agen
     catalog.statuses.set(MESSAGES_INDEX, status);
   };
 
+  /** ADR-0147: the ticket an internal request came from, as the store would answer it; none unless a test says so. */
+  let originOf: (ticketId: string) => OriginTicket | undefined;
+
   beforeEach(() => {
+    originOf = () => undefined;
     tickets = new InMemoryTicketRepository();
     reader = new InMemoryTicketListReader(tickets);
     const inner = new InMemoryTicketSearch(tickets, new InMemoryMessageRepository());
@@ -124,6 +130,7 @@ describe('SearchTickets (ADR-0082 §3, §5: text search over the tickets an agen
       reader,
       filters: new TicketListFilters(new FakeTopicDirectory(), new TicketAccessPolicy(), noEscalations, statuses, sla),
       sla,
+      originCustomers: new OriginCustomers({ originsOf: (ids) => Promise.resolve(new Map(ids.flatMap((id) => { const found = originOf(id); return found === undefined ? [] : [[id, found] as const]; }))) }, new TicketAccessPolicy()),
       settings,
       catalog,
       indexes: [
@@ -136,6 +143,14 @@ describe('SearchTickets (ADR-0082 §3, §5: text search over the tickets an agen
       metrics,
       timeLimit: (work, limitMs) => timeLimit(work, limitMs),
     });
+  });
+
+  it('names the customer an internal request is about, as the list does (ADR-0147)', async () => {
+    const request = await seed({ source: 'INTERNAL', subject: `${SECRET} request` });
+    const plain = await seed({ subject: `${SECRET} plain` });
+    originOf = (id) => (id === request ? { ticketId: plain, source: 'EMAIL', productId: PRODUCT, contact: { contactId: JANE, displayName: 'Carla Customer', companyId: null } } : undefined);
+    const page = expectOk(await run());
+    expect(page.items.map((item) => [item.id, item.originCustomer]).sort()).toEqual([[request, { displayName: 'Carla Customer', companyId: null, contactId: JANE }], [plain, undefined]].sort());
   });
 
   describe('who may search, and what they typed', () => {

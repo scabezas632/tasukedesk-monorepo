@@ -581,6 +581,13 @@ export type TicketLink = z.infer<typeof ticketLinkSchema>;
 export const ticketOriginLinkSchema = ticketLinkSchema.extend({ kind: z.enum(['FOLLOW_UP', 'SPLIT', 'MOVE', 'INACTIVE_PRODUCT_REPLY']) }).meta({ id: 'TicketOriginLink' });
 export type TicketOriginLink = z.infer<typeof ticketOriginLinkSchema>;
 
+/**
+ * ADR-0147: the customer an internal request is about: the one of the ticket it was opened from, whose `contact` is the agent who opened it. Their name and company,
+ * never their address (golden rule 7); `contactId` only for an agent with a role in the product of that ticket, who may open their page (ADR-0057), else `null`.
+ */
+export const ticketOriginCustomerSchema = z.object({ displayName: z.string(), companyId: id.nullable(), contactId: id.nullable() }).meta({ id: 'TicketOriginCustomer' });
+export type TicketOriginCustomer = z.infer<typeof ticketOriginCustomerSchema>;
+
 /** ADR-0095 §4: what a copied message copies («copiado de ABC-77»); `messageId` (the source message), like `ticketId`, only for whoever reads that ticket. */
 export const copiedMessageLinkSchema = ticketLinkSchema.extend({ messageId: id.nullable() }).meta({ id: 'CopiedMessageLink' });
 export type CopiedMessageLink = z.infer<typeof copiedMessageLinkSchema>;
@@ -610,6 +617,8 @@ export const agentTicketViewSchema = z
        */
       addressBounce: z.object({ bouncedAt: instant, code: replyBounceCodeSchema }).meta({ id: 'ContactAddressBounce' }).optional(),
     }),
+    /** ADR-0147: on an `INTERNAL` ticket, who it is about; absent on any other, and when that customer is not found. `contact` is then the agent who opened it. */
+    originCustomer: ticketOriginCustomerSchema.optional(),
     createdAt: instant,
     lastMessageAt: instant,
     messageCount: z.number().int().min(0),
@@ -1073,6 +1082,8 @@ export const ticketListItemSchema = z
     source,
     ...importedSource,
     contact: z.object({ contactId: id, displayName: z.string(), companyId: id.nullable() }),
+    /** ADR-0147: on an `INTERNAL` ticket, who it is about; absent on any other, and when that customer is not found. `contact` is then the agent who opened it. */
+    originCustomer: ticketOriginCustomerSchema.optional(),
     createdAt: instant,
     lastMessageAt: instant,
     messageCount: z.number().int().min(0),

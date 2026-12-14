@@ -153,6 +153,7 @@ import { DiscardTicket } from './application/discard-ticket.js';
 import { GetTicket } from './application/get-ticket.js';
 import { ListMyTickets } from './application/list-my-tickets.js';
 import { ListTickets } from './application/list-tickets.js';
+import { OriginCustomers } from './application/origin-customers.js';
 import { TicketListFilters } from './application/ticket-list-filters.js';
 import { CountTickets } from './application/count-tickets.js';
 import { CountTicketsByStatus } from './application/count-tickets-by-status.js';
@@ -238,6 +239,7 @@ import { MongoTicketActivityStore } from './infrastructure/persistence/mongo-tic
 import { TicketActivitySchema } from './infrastructure/persistence/ticket-activity.schema.js';
 import type { TicketActivityDoc } from './infrastructure/persistence/ticket-activity.schema.js';
 import { MongoTicketRelationRepository } from './infrastructure/persistence/mongo-ticket-relation.repository.js';
+import { MongoOriginTicketReader } from './infrastructure/persistence/mongo-origin-ticket.reader.js';
 import { MongoTicketDependencyRepository } from './infrastructure/persistence/mongo-ticket-dependency.repository.js';
 import { MongoTicketMigrationRepository } from './infrastructure/persistence/mongo-ticket-migration.repository.js';
 import { TicketMigrationSchema } from './infrastructure/persistence/ticket-migration.schema.js';
@@ -866,9 +868,16 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
       inject: [TICKET_MODEL, TENANT_CONTEXT],
     },
     {
+      // ADR-0147: who the internal requests of a page are about, for the list, the search and the detail of an agent.
+      provide: OriginCustomers,
+      useFactory: (tickets: Model<TicketDoc>, dependencies: Model<TicketDependencyDoc>, tenants: TenantContext, access: TicketAccessPolicy) =>
+        new OriginCustomers(new MongoOriginTicketReader(new TenantScopedCollection(tickets, tenants), new TenantScopedCollection(dependencies, tenants)), access),
+      inject: [TICKET_MODEL, TICKET_DEPENDENCY_MODEL, TENANT_CONTEXT, TicketAccessPolicy],
+    },
+    {
       provide: ListTickets,
-      useFactory: (reader: TicketListReader, filters: TicketListFilters, sla: TicketSlaReadout) => new ListTickets(reader, filters, sla),
-      inject: [TICKET_LIST_READER, TicketListFilters, TicketSlaReadout],
+      useFactory: (reader: TicketListReader, filters: TicketListFilters, sla: TicketSlaReadout, originCustomers: OriginCustomers) => new ListTickets(reader, filters, sla, originCustomers),
+      inject: [TICKET_LIST_READER, TicketListFilters, TicketSlaReadout, OriginCustomers],
     },
     {
       // ADR-0064 §5: the totals of the columns of the board, with the list's scope and filters.
@@ -914,11 +923,13 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         atlas: TicketSearch,
         clock: Clock,
         metrics: Metrics | undefined,
+        originCustomers: OriginCustomers,
       ) =>
         new SearchTickets({
           reader,
           filters,
           sla,
+          originCustomers,
           settings,
           catalog,
           indexes: ATLAS_SEARCH_INDEXES,
@@ -928,7 +939,7 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
           metrics: metrics ?? NOOP_METRICS,
           timeLimit: withTimeLimit,
         }),
-      inject: [TICKET_LIST_READER, TicketListFilters, TicketSlaReadout, TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG, TEXT_TICKET_SEARCH, ATLAS_TICKET_SEARCH, CLOCK, { token: METRICS, optional: true }],
+      inject: [TICKET_LIST_READER, TicketListFilters, TicketSlaReadout, TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG, TEXT_TICKET_SEARCH, ATLAS_TICKET_SEARCH, CLOCK, { token: METRICS, optional: true }, OriginCustomers],
     },
     {
       provide: ListMyTickets,
@@ -1114,8 +1125,9 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         splits: TicketSplitsReader,
         groups: TicketGroupMembershipDirectory,
         forms: CustomFieldFormDirectory,
-      ) => new GetTicket(tickets, messages, statuses, policy, attachments, channelCheck, new NestAppLogger(GetTicket.name), escalatedTeams, sla, contacts, automationLimit, settings, splits, groups, forms),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, ATTACHMENT_REPOSITORY, CustomerChannelCheck, ESCALATED_TEAMS_READER, TicketSlaReadout, TICKET_CONTACT_DIRECTORY, TICKET_AUTOMATION_LIMIT_READER, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_SPLITS_READER, GROUP_MEMBERSHIP_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY],
+        originCustomers: OriginCustomers,
+      ) => new GetTicket(tickets, messages, statuses, policy, attachments, channelCheck, new NestAppLogger(GetTicket.name), escalatedTeams, sla, contacts, automationLimit, settings, splits, groups, forms, originCustomers),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, ATTACHMENT_REPOSITORY, CustomerChannelCheck, ESCALATED_TEAMS_READER, TicketSlaReadout, TICKET_CONTACT_DIRECTORY, TICKET_AUTOMATION_LIMIT_READER, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_SPLITS_READER, GROUP_MEMBERSHIP_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY, OriginCustomers],
     },
     {
       // ADR-0067 §4, §7: the history of a ticket, read with the rule of GetTicket and, for the facts of an escalation, the rule of the escalations of a ticket.

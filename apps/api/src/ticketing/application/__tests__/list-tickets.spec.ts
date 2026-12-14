@@ -3,15 +3,19 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { aCustomField, FakeCustomFieldFormDirectory, FakeTopicDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryTicketListReader } from '../../../../test/in-memory/in-memory-ticket-list.reader.js';
+import { InMemoryOriginTicketReader } from '../../../../test/in-memory/in-memory-origin-ticket.reader.js';
+import { InMemoryTicketDependencyRepository } from '../../../../test/in-memory/in-memory-ticket-dependency.repository.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { Ticket } from '../../domain/ticket.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
+import { TicketDependency } from '../../domain/ticket-dependency.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import { CustomFieldFilterNeedsProductError, InvalidTicketQueryError, TicketListNotAllowedError } from '../../domain/ticketing.errors.js';
 import { ListTickets } from '../list-tickets.js';
+import { OriginCustomers } from '../origin-customers.js';
 import { TicketListFilters } from '../ticket-list-filters.js';
 import type { EscalatedTicketsCustomer } from '../ports/escalated-tickets.reader.js';
 import type { ListTicketsQuery } from '../list-tickets.js';
@@ -129,6 +133,23 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       expect(page.nextCursor).toBeNull();
       expect(page.items[0]).toMatchObject({ productId: PRODUCT, ownerTeamId: TEAM, statusCategory: 'NEW', contact: { contactId: JANE, displayName: 'Jane Doe', companyId: null } });
       expect(JSON.stringify(page)).not.toContain('jane@acme');
+    });
+
+    it('the customer an internal request is about, beside its own requester, and nobody on any other ticket (ADR-0147)', async () => {
+      const about = await seed({ productId: OTHER_PRODUCT, contact: { displayName: 'Carla Customer', email: 'carla@customer.example.com', companyId: OTHER_TEAM } });
+      const request = await seed({ source: 'INTERNAL' });
+      const plain = await seed();
+      const dependencies = new InMemoryTicketDependencyRepository();
+      const opener = new DefaultDomainContextFactory(new FakeClock(), ids).create({ actor: ada });
+      expectOk(await dependencies.save(expectOk(TicketDependency.open({ originTicketId: about, originProductId: OTHER_PRODUCT, dependentTicketId: request, dependentProductId: PRODUCT, openedBy: ADA }, opener))));
+      const sla = new TicketSlaReadout(new FakeSlaTermsDirectory(), new FakeClock());
+      const access = new TicketAccessPolicy();
+      const withCustomers = new ListTickets(reader, new TicketListFilters(topics, access, escalations, statuses, sla), sla, new OriginCustomers(new InMemoryOriginTicketReader(tickets, dependencies), access));
+      const page = expectOk(await withCustomers.execute({ actor: ada }));
+      const rowOf = (id: string) => page.items.find((item) => item.id === id);
+      expect(rowOf(request)).toMatchObject({ contact: { displayName: 'Jane Doe' }, originCustomer: { displayName: 'Carla Customer', companyId: OTHER_TEAM, contactId: null } });
+      expect(rowOf(plain)).not.toHaveProperty('originCustomer');
+      expect(JSON.stringify(page)).not.toContain('carla@customer');
     });
 
     it('only the tickets they may see: every team of the products where they have a role (ADR-0063; the scope is the one of the policy)', async () => {

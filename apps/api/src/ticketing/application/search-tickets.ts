@@ -9,6 +9,7 @@ import { InvalidSearchTextError, InvalidTicketQueryError } from '../domain/ticke
 import type { CustomFieldFilterNeedsProductError, TicketListNotAllowedError } from '../domain/ticketing.errors.js';
 import { engineOf } from './get-ticket-search-engine.js';
 import type { TicketListItem } from './list-tickets.js';
+import type { OriginCustomers } from './origin-customers.js';
 import { isSearchable, worstSearchIndexStatus } from './ports/search-index-catalog.js';
 import type { SearchIndexCatalog, SearchIndexDefinition } from './ports/search-index-catalog.js';
 import type { TicketListReader } from './ports/ticket-list.reader.js';
@@ -93,6 +94,8 @@ export interface SearchTicketsDeps {
   /** The scope and the filters of the list, the same as `ListTickets` (ADR-0082 §5: the same tickets an agent may list). */
   readonly filters: TicketListFilters;
   readonly sla: TicketSlaReadout;
+  /** ADR-0147: who the internal requests of the page are about, as in the list; without it, no row says so. */
+  readonly originCustomers?: OriginCustomers;
   /** The engine the organization chose (ADR-0082 §2). */
   readonly settings: TicketSearchSettings;
   /** Whether the Atlas indexes are `READY` where the organization's tickets live. */
@@ -167,9 +170,11 @@ export class SearchTickets {
     const { limit, offset } = paged.unwrap();
     const rows = await this.deps.reader.rowsByIds(filters, matches.slice(offset, offset + limit));
     const slaOf = await this.deps.sla.viewerFor(rows.flatMap((row) => (row.sla === null ? [] : [row.productId])));
+    const customerOf = await this.deps.originCustomers?.viewerFor(actor, rows);
     const items = rows.map(({ sla, ...row }): TicketListItem => {
       const view = slaOf(row.productId, sla);
-      return view === undefined ? row : { ...row, sla: view };
+      const originCustomer = customerOf?.(row.id);
+      return { ...row, ...(view === undefined ? {} : { sla: view }), ...(originCustomer === undefined ? {} : { originCustomer }) };
     });
     this.report(found, matches.length, truncated, this.deps.clock.now().getTime() - started);
     const next = offset + limit;

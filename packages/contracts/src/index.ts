@@ -428,8 +428,8 @@ export {
   customFieldsProblemSchema,
   customerEditableCustomFieldSchema,
 } from './tickets.js';
-export { copiedMessageLinkSchema, ticketLinkSchema, ticketOriginLinkSchema } from './tickets.js';
-export type { CopiedMessageLink, TicketLink, TicketOriginLink } from './tickets.js';
+export { copiedMessageLinkSchema, ticketLinkSchema, ticketOriginCustomerSchema, ticketOriginLinkSchema } from './tickets.js';
+export type { CopiedMessageLink, TicketLink, TicketOriginCustomer, TicketOriginLink } from './tickets.js';
 export type {
   AgentTicketView,
   AssignTicketRequest,

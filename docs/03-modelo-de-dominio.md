@@ -720,6 +720,10 @@ producto de la organización (un servicio transversal, como TI) y que el ticket 
   personalizados compatibles, nunca las etiquetas. Las copias llevan `copiedFrom`, no tienen eventos ni efectos (reglas de
   oro 1, 2 y 4) y van antes de la descripción. El cliente no pasa a ser contacto del ticket nuevo: una copia suya muestra
   su nombre, nunca su correo ni su teléfono, y la pestaña de la dependencia en el ticket de origen no muestra las copias.
+  Los agentes ven al **cliente original** en la cabecera y en la bandeja
+  ([ADR-0147](adr/0147-cliente-original-en-las-solicitudes-internas.md)): el nombre y la empresa del cliente del ticket de
+  origen (`originCustomer`), calculados en cada lectura y sin correo ni teléfono; quien abrió la solicitud queda en
+  «Solicitada por». El contacto guardado no cambia: decide la autoría, el SLA, los filtros y las automatizaciones.
   Un ticket `INTERNAL` no aparece en las vistas del cliente (widget y API de clientes), no recibe mensajes por ellas
   (`AddCustomerMessage`) y no recibe encuesta de satisfacción.
 - **`TicketDependency`** (`ticket_dependencies`, una por ticket dependiente): los dos tickets y sus productos, quién la
