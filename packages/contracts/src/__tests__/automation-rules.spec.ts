@@ -60,6 +60,15 @@ describe('the automation rule contracts (ADR-0085)', () => {
     expect(createAutomationRuleRequestSchema.safeParse({ ...rule, conditions: { all: [{ field: 'ALIAS', operator: 'IS', value: ID, label: 'Facturación' }], any: [] } }).success).toBe(false);
   });
 
+  // ADR-0145 §1: «Campos obligatorios del cliente: Faltan / Completos».
+  it('takes a condition on the required fields the customer is asked for, missing or complete, and nothing else', () => {
+    const on = (condition: object) => createAutomationRuleRequestSchema.safeParse({ ...rule, conditions: { all: [condition], any: [] } }).success;
+    expect(on({ field: 'CUSTOMER_REQUIRED_FIELDS', operator: 'IS', value: 'MISSING' })).toBe(true);
+    expect(on({ field: 'CUSTOMER_REQUIRED_FIELDS', operator: 'IS_NOT', value: 'COMPLETE' })).toBe(true);
+    for (const value of ['PARTIAL', null, true]) expect(on({ field: 'CUSTOMER_REQUIRED_FIELDS', operator: 'IS', value })).toBe(false);
+    expect(on({ field: 'CUSTOMER_REQUIRED_FIELDS', operator: 'IS', value: 'MISSING', fieldId: ID })).toBe(false);
+  });
+
   // Golden rule 5: a status is named by id; there is no way to name it by its name.
   it.each([
     ['a status by name', { conditions: { all: [{ field: 'STATUS', operator: 'IS', value: 'Resuelto' }], any: [] } }],

@@ -280,6 +280,8 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       { field: 'COMPANY_TAG', operator: 'IS_NOT', value: TAG },
       { field: 'ALIAS', operator: 'IS', value: TAG },
       { field: 'ALIAS', operator: 'IS_NOT', value: TAG },
+      { field: 'CUSTOMER_REQUIRED_FIELDS', operator: 'IS', value: 'MISSING' }, // ADR-0145 §1
+      { field: 'CUSTOMER_REQUIRED_FIELDS', operator: 'IS_NOT', value: 'COMPLETE' },
     ])('takes %j, in "all" and in "any"', (condition) => {
       expect(expectOk(create({ conditions: { all: [condition], any: [condition] } })).toSnapshot().conditions).toEqual({ all: [condition], any: [condition] });
     });
@@ -309,6 +311,8 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       // ADR-0116 §14: an alias by its id, never its label; "no alias" is not an alias condition.
       ['an alias by label', { field: 'ALIAS', operator: 'IS', value: 'Facturación' }],
       ['no alias', { field: 'ALIAS', operator: 'IS', value: null }],
+      ['an unknown state of the required fields', { field: 'CUSTOMER_REQUIRED_FIELDS', operator: 'IS', value: 'PARTIAL' }],
+      ['no state of the required fields', { field: 'CUSTOMER_REQUIRED_FIELDS', operator: 'IS', value: null }],
     ])('refuses %s', (_, condition) => {
       expect(refused({ conditions: { all: [condition as AutomationCondition], any: [] } })).toEqual({ field: 'conditions', reason: 'INVALID' });
     });

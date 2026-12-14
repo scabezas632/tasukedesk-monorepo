@@ -119,6 +119,10 @@ export type AutomationPriority = (typeof AutomationPriority)[keyof typeof Automa
 export const AutomationSlaClock = { FIRST_RESPONSE: 'FIRST_RESPONSE', RESOLUTION: 'RESOLUTION' } as const;
 export type AutomationSlaClock = (typeof AutomationSlaClock)[keyof typeof AutomationSlaClock];
 
+/** ADR-0145 §1: whether the ticket misses a required field the customer is asked for, or none. */
+export const AutomationCustomerRequiredFields = { MISSING: 'MISSING', COMPLETE: 'COMPLETE' } as const;
+export type AutomationCustomerRequiredFields = (typeof AutomationCustomerRequiredFields)[keyof typeof AutomationCustomerRequiredFields];
+
 /**
  * ADR-0085 §2: one test of a ticket. Every reference is an id: the status by its id and never by its name (golden rule 5), so a condition on a status name
  * cannot be written at all. `null` is "none": no topic, no assignee, no company. The SLA is how a clock stands, as its badge says it (ADR-0058 §4).
@@ -140,6 +144,8 @@ export type AutomationCondition =
   | { readonly field: 'COMPANY_TAG'; readonly operator: ConditionOperator; readonly value: string }
   /** ADR-0116 §14: the ticket entered (`IS`) or not (`IS_NOT`) through this alias of a product group, by its id; one that points at the rule's product. */
   | { readonly field: 'ALIAS'; readonly operator: ConditionOperator; readonly value: string }
+  /** ADR-0145 §1: the ticket misses a required field only the customer knows (`MISSING`), or none (`COMPLETE`). */
+  | { readonly field: 'CUSTOMER_REQUIRED_FIELDS'; readonly operator: ConditionOperator; readonly value: AutomationCustomerRequiredFields }
   /**
    * ADR-0118 §13: a custom field of the rule's product, by id, never its key or label. The shape is checked here; whether the field exists, may decide (never a
    * CONTEXT field with trust PAGE) and takes the operator and value is the catalog's, checked when the rule is saved. A field archived later never matches.
@@ -311,6 +317,8 @@ function parseCondition(raw: AutomationCondition): AutomationCondition | undefin
       return isOneOf(AutomationPriority, value) ? { field: 'PRIORITY', operator, value } : undefined;
     case 'STATUS_CATEGORY':
       return typeof value === 'string' && isStatusCategory(value) ? { field: 'STATUS_CATEGORY', operator, value } : undefined;
+    case 'CUSTOMER_REQUIRED_FIELDS':
+      return isOneOf(AutomationCustomerRequiredFields, value) ? { field: 'CUSTOMER_REQUIRED_FIELDS', operator, value } : undefined;
     case 'SLA':
       return isOneOf(AutomationSlaClock, condition.clock) && isOneOf(SlaStanding, value) ? { field: 'SLA', operator, clock: condition.clock, value } : undefined;
     case 'TOPIC':

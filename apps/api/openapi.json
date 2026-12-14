@@ -2632,6 +2632,37 @@
             "properties": {
               "field": {
                 "enum": [
+                  "CUSTOMER_REQUIRED_FIELDS"
+                ],
+                "type": "string"
+              },
+              "operator": {
+                "enum": [
+                  "IS",
+                  "IS_NOT"
+                ],
+                "type": "string"
+              },
+              "value": {
+                "enum": [
+                  "MISSING",
+                  "COMPLETE"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "field",
+              "operator",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "enum": [
                   "CUSTOM_FIELD"
                 ],
                 "type": "string"

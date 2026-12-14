@@ -417,6 +417,24 @@ export function customerEditableCustomFields(form: CustomFieldForm): CustomerEdi
   });
 }
 
+/**
+ * ADR-0145: whether the customer is asked for a field by e-mail: only one they alone know, filled by hand and with no options of the product's. Who writes by e-mail
+ * never went through the product, so a value it suggests, the options it signs (a `projectId`) and its context are unknown to them; the agent fills those in.
+ */
+const isAskedOfCustomer = (entry: CustomFieldFormEntry): boolean => entry.fill === 'MANUAL' && entry.source !== 'HOST';
+
+/** A list with nothing left (a FILE field whose files were all taken out, ADR-0143 §3) is as empty as no value. */
+const isEmptyValue = (value: TicketCustomFieldValue | undefined): boolean => value === undefined || (Array.isArray(value.value) && value.value.length === 0);
+
+/**
+ * ADR-0145: the fields the customer is asked for that the ticket misses, in form order: REQUIRED for its topic (conditions between fields included, as the form was
+ * asked) and without a value. Whether the customer sees the field after sending is no matter: the form asks for it when a ticket is opened. The one calculation the
+ * rule condition, the notice, the page and the agent's button share.
+ */
+export function missingCustomerFields(form: CustomFieldForm, values: readonly TicketCustomFieldValue[]): CustomFieldFormEntry[] {
+  return form.fields.filter((entry) => entry.rule === 'REQUIRED' && isAskedOfCustomer(entry) && isEmptyValue(currentFieldValue(values, entry)));
+}
+
 export function customerVisibleCustomFields(values: readonly TicketCustomFieldValue[], form: CustomFieldForm): TicketCustomFieldValue[] {
   return copyCustomFieldValues(
     values.filter((v) => {

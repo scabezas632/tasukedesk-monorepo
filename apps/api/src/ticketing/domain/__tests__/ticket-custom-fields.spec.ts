@@ -9,7 +9,7 @@ import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { Ticket } from '../ticket.js';
 import type { OpenTicketInput, TicketSnapshot } from '../ticket.js';
-import { applyCustomFieldChanges, CustomFieldEditor, customFieldChangesBetween, customerCustomFieldTextsOf, customFieldTextsOf, noteCustomFieldTextsOf, customFieldValuesAfter, customerVisibleCustomFields, inheritedCustomFieldValues, inheritedFileFields } from '../ticket-custom-fields.js';
+import { applyCustomFieldChanges, CustomFieldEditor, customFieldChangesBetween, customerCustomFieldTextsOf, customFieldTextsOf, missingCustomerFields, noteCustomFieldTextsOf, customFieldValuesAfter, customerVisibleCustomFields, inheritedCustomFieldValues, inheritedFileFields } from '../ticket-custom-fields.js';
 import type { CustomFieldCatalogField, CustomFieldForm, CustomFieldFormEntry, TicketCustomFieldValue } from '../ticket-custom-fields.js';
 import { TicketNumber } from '../ticket-number.js';
 import { CustomFieldInvalidError, CustomFieldNotAvailableError, TicketNotModifiableError } from '../ticketing.errors.js';
@@ -500,5 +500,42 @@ describe('a FILE value never reaches a template (ADR-0143 §11: the attachment i
     const unstamped = values.map((value) => ({ fieldId: value.fieldId, key: value.key, fill: value.fill, value: value.value }));
     expect(noteCustomFieldTextsOf(catalog, unstamped, 'es')).toEqual({ project: 'Obra' });
     expect(customerCustomFieldTextsOf(catalog, unstamped, 'es')).toEqual({ project: 'Obra' });
+  });
+});
+
+describe('missingCustomerFields (ADR-0145: the required fields the customer is asked for by e-mail)', () => {
+  const required = (fieldId: string, key: string, override: Partial<CustomFieldFormEntry> = {}): CustomFieldFormEntry => entry(fieldId, key, { rule: 'REQUIRED', ...override });
+  const keysOf = (fields: CustomFieldForm, values: readonly TicketCustomFieldValue[] = []): string[] => missingCustomerFields(fields, values).map((field) => field.key);
+
+  it('answers the required fields without a value, in form order, and never an optional, hidden or archived one', () => {
+    const fields = form(required(NOTES, 'notes'), entry(PLATFORM, 'platform'), entry(VERSION, 'version', { rule: 'HIDDEN' }), entry(OLD, 'old', { rule: null }), required(PROJECT, 'project'));
+    expect(keysOf(fields)).toEqual(['notes', 'project']);
+  });
+
+  it.each<[string, Partial<CustomFieldFormEntry>]>([
+    ['the product suggests', { fill: 'SUGGESTED' }],
+    ['the product sends as context', { fill: 'CONTEXT', trust: 'TOKEN' }],
+    ['takes its options from the product', { type: 'SELECT', source: 'HOST' }],
+  ])('never asks for a field %s: who writes by e-mail does not know its value', (_, override) => {
+    expect(keysOf(form(required(PROJECT, 'projectId', override), required(NOTES, 'notes')))).toEqual(['notes']);
+  });
+
+  it('asks for a field the customer does not see after sending: the form asks for it when a ticket is opened', () => {
+    expect(keysOf(form(required(NOTES, 'notes', { visibleToCustomer: false })))).toEqual(['notes']);
+  });
+
+  it.each<[string, TicketCustomFieldValue['value'], string[]]>([
+    ['a text', 'Las Condes', []],
+    ['an unchecked checkbox', false, []],
+    ['a zero', 0, []],
+    ['a file', ['00000000-0000-7000-8000-00000000fa01'], []],
+    ['a list whose files were all taken out', [], ['notes']],
+  ])('with %s as its value', (_, value, missing) => {
+    expect(keysOf(form(required(NOTES, 'notes')), [{ fieldId: NOTES, key: 'notes', fill: 'MANUAL', value }])).toEqual(missing);
+  });
+
+  it('counts a value kept under the id of a field unified with it (ADR-0120 §5)', () => {
+    const fields = form(required(NOTES, 'notes', { unifiedFieldIds: [OLD] }));
+    expect(keysOf(fields, [{ fieldId: OLD, key: 'notes', type: 'TEXT', fill: 'MANUAL', value: 'Las Condes' }])).toEqual([]);
   });
 });

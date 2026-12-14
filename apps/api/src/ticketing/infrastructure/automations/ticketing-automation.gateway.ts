@@ -28,7 +28,7 @@ import { automationNoticeTaskOf } from '../../application/system-notice-task.js'
 import type { TicketAccessPolicy } from '../../application/ticket-access.policy.js';
 import type { TicketSlaReadout } from '../../application/ticket-sla-readout.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
-import { noteCustomFieldTextsOf } from '../../domain/ticket-custom-fields.js';
+import { customFieldValuesAfter, missingCustomerFields, noteCustomFieldTextsOf } from '../../domain/ticket-custom-fields.js';
 import type { CustomFieldCatalogField, TicketCustomFieldValue } from '../../domain/ticket-custom-fields.js';
 import type { TicketRepository } from '../../domain/ticket.repository.js';
 import { TicketStateType } from '../../domain/ticket-vocabulary.js';
@@ -46,8 +46,8 @@ export interface TicketingAutomationGatewayDeps {
   readonly tags: TagDirectory;
   /** ADR-0091 §5: the tags the ticket's company has in its product now (the company condition never reads the inbox's read field). */
   readonly companyTags: CompanyTagDirectory;
-  /** ADR-0118 §13: the product's custom field catalog, for the values a condition may test. */
-  readonly customFields: Pick<CustomFieldFormDirectory, 'catalogOf'>;
+  /** ADR-0118 §13: the product's custom field catalog, for the values a condition may test; its form, for the required fields a ticket misses (ADR-0145 §1). */
+  readonly customFields: Pick<CustomFieldFormDirectory, 'catalogOf' | 'formOf'>;
   /** The language of the product's customer texts, for a CHECKBOX value in a note (ADR-0118 §13). */
   readonly customerLanguageOf: (productId: string) => Promise<CustomerLanguage>;
   /** The product's name, for `{{product.name}}` in a quick reply; empty when it has none. */
@@ -158,7 +158,8 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
     const sla = (await this.deps.sla.viewerFor([productId]))(productId, snapshot.sla);
     const { companyId } = snapshot.contact;
     const companyTagIds = companyId === null ? [] : [...(await this.deps.companyTags.tagsOf(productId, companyId))];
-    const customFields = customFieldFactsOf(await this.deps.customFields.catalogOf(productId), snapshot.customFields);
+    const catalog = await this.deps.customFields.catalogOf(productId);
+    const customFields = customFieldFactsOf(catalog, snapshot.customFields);
     return Some({
       ticketId: snapshot.id,
       productId,
@@ -178,7 +179,14 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
       companyTagIds,
       aliasId: snapshot.aliasId,
       customFields,
+      customerRequiredFields: catalog.length > 0 && (await this.missesCustomerFields(productId, snapshot)) ? 'MISSING' : 'COMPLETE',
     });
+  }
+
+  /** ADR-0145 §1: whether a required field the customer is asked for has no value, with the topic and the values the ticket has now. */
+  private async missesCustomerFields(productId: string, snapshot: TicketSnapshot): Promise<boolean> {
+    const form = await this.deps.customFields.formOf({ productId, topicId: snapshot.topicId, values: customFieldValuesAfter(snapshot.customFields, {}), hostOptions: 'LABELLED' });
+    return missingCustomerFields(form, snapshot.customFields).length > 0;
   }
 
   /** ADR-0085 §1, §4: the repository's walk over the product's tickets by the instant they entered their status (`findEnteredStatusBefore`). */
