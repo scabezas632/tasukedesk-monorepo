@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 import type { AutomationAction, AutomationRule } from '@tasuke/sdk';
 import type { AutomationRuleActions } from '../../composables/useAutomationRules';
+import { useMediaQuery } from '../../composables/useMediaQuery';
 import { useProductAliases } from '../../composables/useProductAliases';
 import { useProductSla } from '../../composables/useProductSla';
 import { useTicketFieldCatalog } from '../../composables/useTicketFieldCatalog';
@@ -113,6 +114,25 @@ const setAction = (index: number, action: AutomationAction): void => {
 const picked = ref<string>(props.step ?? 'when');
 const actionIds = computed(() => actionKeys.value.map((key) => `action-${key}`));
 const chosen = computed(() => (['when', 'if', 'add', 'after', ...actionIds.value].includes(picked.value) ? picked.value : 'when'));
+/** A phone holds the steps or the detail of one, never both: choosing a step goes to its detail and «Listo» comes back. */
+const phone = useMediaQuery('(max-width: 47.99rem)');
+const inDetail = ref(false);
+const showsSteps = computed(() => !phone.value || !inDetail.value);
+const showsDetail = computed(() => !phone.value || inDetail.value);
+async function choose(step: string): Promise<void> {
+  picked.value = step;
+  inDetail.value = true;
+  if (!phone.value) return;
+  await nextTick();
+  const title = detailOf(step)?.querySelector<HTMLElement>('h2'); // the step that had the focus is not on the screen
+  title?.setAttribute('tabindex', '-1');
+  title?.focus();
+}
+async function backToSteps(): Promise<void> {
+  inDetail.value = false;
+  await nextTick();
+  formElement.value?.querySelector<HTMLElement>('[aria-current="step"]')?.focus();
+}
 const detailOf = (step: string): HTMLElement | undefined => [...(formElement.value?.querySelectorAll<HTMLElement>('[data-step]') ?? [])].find((detail) => detail.dataset.step === step);
 
 // The keys move before the actions, so the reconciliation above finds them already in step.
@@ -146,8 +166,7 @@ async function removeAction(index: number): Promise<void> {
   actionKeys.value = actionKeys.value.filter((_, i) => i !== index);
   form.value.actions = form.value.actions.filter((_, i) => i !== index);
   picked.value = actionIds.value[Math.min(index, actionIds.value.length - 1)] ?? 'add';
-  await nextTick();
-  formElement.value?.querySelector<HTMLElement>('[aria-current="step"]')?.focus(); // the button that had it is gone
+  await backToSteps(); // the button that had the focus is gone
 }
 
 /**
@@ -184,6 +203,7 @@ async function showFirstIssue(): Promise<void> {
   const place = issues.value[0]?.place;
   const step = place === undefined ? undefined : stepOf(place);
   if (step !== undefined) picked.value = step;
+  inDetail.value = step !== undefined;
   await nextTick();
   const area = step === undefined ? formElement.value : detailOf(step);
   area?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid] input, [data-invalid] button')?.focus();
@@ -260,7 +280,10 @@ async function save(): Promise<void> {
     data-part="automation-rule-editor"
     @submit.prevent="submit"
   >
-    <div class="rule-editor__bar">
+    <div
+      v-show="showsSteps"
+      class="rule-editor__bar"
+    >
       <UiButton
         type="button"
         variant="quiet"
@@ -294,7 +317,10 @@ async function save(): Promise<void> {
       {{ notice }}
     </UiNotice>
 
-    <div class="rule-editor__name">
+    <div
+      v-show="showsSteps"
+      class="rule-editor__name"
+    >
       <UiInput
         v-model="form.name"
         :label="t('config.automations.editor.name')"
@@ -308,6 +334,7 @@ async function save(): Promise<void> {
       />
     </div>
     <p
+      v-show="showsSteps"
       class="rule-editor__sentence"
       data-part="rule-sentence"
     >
@@ -316,6 +343,7 @@ async function save(): Promise<void> {
 
     <div class="rule-editor__work">
       <AutomationRuleSteps
+        v-show="showsSteps"
         :when="steps.when"
         :all="steps.all"
         :any="steps.any"
@@ -324,11 +352,13 @@ async function save(): Promise<void> {
         :chosen="chosen"
         :errors="stepErrors"
         :actions-error="errorAt('actions')"
-        @choose="(step) => (picked = step)"
+        @choose="choose"
       />
 
       <section
+        v-show="showsDetail"
         class="rule-editor__detail"
+        data-part="step-detail"
         :aria-label="t('config.automations.steps.detail')"
       >
         <div
@@ -405,6 +435,18 @@ async function save(): Promise<void> {
             :by-time="form.trigger.kind === 'TIME'"
           />
         </div>
+        <div
+          v-if="phone"
+          class="rule-editor__done"
+        >
+          <UiButton
+            type="button"
+            data-part="step-done"
+            @click="backToSteps"
+          >
+            {{ t('config.automations.steps.done') }}
+          </UiButton>
+        </div>
       </section>
     </div>
   </form>
@@ -479,6 +521,24 @@ async function save(): Promise<void> {
 .rule-editor__step h2 {
   margin: 0;
   font-size: var(--text-lg);
+  scroll-margin-block-start: 5rem; /* a title that takes the focus stays below the top bar of a phone */
+}
+/* In sight at the foot of the screen while the detail scrolls over it. */
+.rule-editor__done {
+  position: sticky;
+  inset-block-end: 0;
+  display: grid;
+  margin: var(--space-4) calc(-1 * var(--space-4)) calc(-1 * var(--space-4));
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+  border-block-start: 1px solid var(--color-line);
+  border-end-start-radius: var(--radius-card);
+  border-end-end-radius: var(--radius-card);
+}
+@media (max-width: 47.99rem) {
+  .rule-editor__detail {
+    padding: var(--space-4);
+  }
 }
 @container rule-editor (min-width: 56rem) {
   .rule-editor__work {

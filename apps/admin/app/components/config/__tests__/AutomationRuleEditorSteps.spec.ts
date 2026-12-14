@@ -211,3 +211,70 @@ describe('the bar of the editor', () => {
     expect(wrapper.emitted('cancel')).toHaveLength(1);
   });
 });
+
+describe('the steps on a phone', () => {
+  const original = window.matchMedia.bind(window);
+  beforeEach(() => {
+    window.matchMedia = ((query: string) => ({ matches: query === '(max-width: 47.99rem)', media: query, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
+  });
+  afterEach(() => {
+    window.matchMedia = original;
+  });
+  const onPhone = async (draft: Partial<RuleDraft> = {}) => {
+    const { wrapper } = edit(draft);
+    await flushPromises();
+    return wrapper;
+  };
+  const visible = (wrapper: VueWrapper, selector: string): boolean => wrapper.get<HTMLElement>(selector).element.closest<HTMLElement>('[style*="display: none"]') === null;
+  /** What is on the screen: the steps, or the detail of one. */
+  const screen = (wrapper: VueWrapper): string[] => [...(visible(wrapper, '[data-part="automation-actions"]') ? ['steps'] : []), ...(visible(wrapper, '[data-part="step-detail"]') ? ['detail'] : [])];
+  const step = (wrapper: VueWrapper, index: number) => steps(wrapper)[index]!;
+
+  it('are one screen, and the detail of the chosen one another, with the focus on its title', async () => {
+    const wrapper = await onPhone();
+    expect(screen(wrapper)).toEqual(['steps']);
+    await step(wrapper, 1).trigger('click');
+    await flushPromises();
+    expect(screen(wrapper)).toEqual(['detail']);
+    expect(open(wrapper)).toEqual([copy.steps.ifTitle]);
+    expect(document.activeElement?.textContent?.trim()).toBe(copy.steps.ifTitle);
+    expect(visible(wrapper, '[data-part="automation-rule-name"]')).toBe(false);
+    expect(visible(wrapper, '[data-part="automation-cancel"]')).toBe(false);
+  });
+
+  it('come back with «Listo», with the focus on the one that was open', async () => {
+    const wrapper = await onPhone();
+    await step(wrapper, 1).trigger('click');
+    const done = wrapper.get('[data-part="step-done"]');
+    expect(done.text()).toBe(copy.steps.done);
+    await done.trigger('click');
+    await flushPromises();
+    expect(screen(wrapper)).toEqual(['steps']);
+    expect(document.activeElement).toBe(step(wrapper, 1).element);
+    expect(wrapper.emitted('cancel')).toBeUndefined();
+  });
+
+  it('come back once an action is taken out, since its detail is gone', async () => {
+    const wrapper = await onPhone({ actions: [priority('HIGH'), note('Hola')] });
+    await step(wrapper, 2).trigger('click');
+    await wrapper.get('[data-part="automation-action-0"] [data-part="remove-action"]').trigger('click');
+    await flushPromises();
+    expect(screen(wrapper)).toEqual(['steps']);
+    expect(document.activeElement).toBe(step(wrapper, 2).element);
+  });
+
+  it('give way to the detail that asks for what is missing when saving', async () => {
+    const wrapper = await onPhone({ actions: [note('')] });
+    await save(wrapper);
+    expect(screen(wrapper)).toEqual(['detail']);
+    expect(document.activeElement?.tagName).toBe('TEXTAREA');
+  });
+
+  it('are beside the detail anywhere else', async () => {
+    window.matchMedia = original;
+    const wrapper = await onPhone();
+    expect(visible(wrapper, '[data-part="automation-actions"]')).toBe(true);
+    expect(open(wrapper)).toEqual([copy.steps.whenTitle]);
+    expect(wrapper.find('[data-part="step-done"]').exists()).toBe(false);
+  });
+});
