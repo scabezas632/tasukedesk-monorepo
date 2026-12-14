@@ -5,15 +5,17 @@ import {
   automationRuleListSchema,
   automationRuleRunListSchema,
   automationRuleSchema,
+  automationRuleTrialSchema,
   automationStatusCheckSchema,
   automationVersionSchema,
   checkAutomationStatusRequestSchema,
   createAutomationRuleRequestSchema,
   listAutomationRuleRunsQuerySchema,
   reorderAutomationRulesRequestSchema,
+  tryAutomationRuleRequestSchema,
   updateAutomationRuleRequestSchema,
 } from '@tasuke/contracts';
-import type { AutomationRule, AutomationRuleCreated, AutomationRuleLabelList, AutomationRuleList, AutomationRuleListItem, AutomationRuleRunList, AutomationStatusCheck, AutomationVersion, CheckAutomationStatusRequest, CreateAutomationRuleRequest, ReorderAutomationRulesRequest, UpdateAutomationRuleRequest } from '@tasuke/contracts';
+import type { AutomationRule, AutomationRuleCreated, AutomationRuleLabelList, AutomationRuleList, AutomationRuleListItem, AutomationRuleRunList, AutomationRuleTrial, AutomationStatusCheck, AutomationVersion, CheckAutomationStatusRequest, CreateAutomationRuleRequest, ReorderAutomationRulesRequest, TryAutomationRuleRequest, UpdateAutomationRuleRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -35,6 +37,7 @@ import {
 } from '../../application/automation-rule-administration.js';
 import type { AutomationRuleListItem as AutomationRuleListView, AutomationRuleView } from '../../application/automation-rule-administration.js';
 import { CheckStatusAction } from '../../application/check-status-action.js';
+import { TryAutomationRule } from '../../application/try-automation-rule.js';
 import type { AutomationRuleDefinition } from '../../domain/automation-rule.js';
 
 /** The ids in a path: any text up to a bound. What is not an id of a rule of the product is a 404 `AUTOMATION_RULE_NOT_FOUND`, never repeated. */
@@ -77,6 +80,7 @@ export class AutomationRulesController {
     private readonly reorderAutomationRules: ReorderAutomationRules,
     private readonly listAutomationRuleRuns: ListAutomationRuleRuns,
     private readonly checkStatusAction: CheckStatusAction,
+    private readonly tryAutomationRule: TryAutomationRule,
   ) {}
 
   /** Every rule of the product in the order they apply, each with its `position` and when it last applied (`lastRanAt`, ADR-0148), and the `version` of that order (what a reorder names). */
@@ -127,6 +131,20 @@ export class AutomationRulesController {
   @ApiProblems(401, 403, 404, 422, 500)
   async checkStatus(@Param({ schema: productPath }) path: ProductPath, @Body({ schema: checkAutomationStatusRequestSchema }) body: CheckAutomationStatusRequest, @CurrentActor() actor: AgentActorRef): Promise<AutomationStatusCheck> {
     return orProblem(await this.checkStatusAction.execute({ actor, productId: path.productId, scope: body }));
+  }
+
+  /**
+   * ADR-0148 §4, «Probar con un ticket»: whether a rule, saved or not, applies to a ticket as it is now, which condition fails and what each action would do. It
+   * changes, sends and logs nothing. 404 `AUTOMATION_TRIAL_TICKET_NOT_FOUND` for a number that is not of a ticket of the product the admin reads, or of a
+   * discarded one; 422 `INVALID_AUTOMATION_RULE` for a rule that could not be saved. A name is not asked.
+   */
+  @Post(':productId/automation-rules/trial')
+  @HttpCode(200)
+  @ApiOk(automationRuleTrialSchema, { description: 'What the rule would do to the ticket' })
+  @ApiProblems(401, 403, 404, 422, 500)
+  async trial(@Param({ schema: productPath }) path: ProductPath, @Body({ schema: tryAutomationRuleRequestSchema }) body: TryAutomationRuleRequest, @CurrentActor() actor: AgentActorRef): Promise<AutomationRuleTrial> {
+    const tried = orProblem(await this.tryAutomationRule.execute({ actor, productId: path.productId, ticketNumber: body.ticketNumber, rule: body.rule }));
+    return JSON.parse(JSON.stringify(tried)) as AutomationRuleTrial;
   }
 
   @Get(':productId/automation-rules/:ruleId')

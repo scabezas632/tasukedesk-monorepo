@@ -12,7 +12,7 @@ import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { NotificationPolicy } from '../../application/notification.policy.js';
 import { NotifyAgents } from '../../application/notify-agents.js';
-import { NotificationsAutomationAgentNotifier } from '../automation-agent.notifier.js';
+import { NotificationsAutomationAgentNotifier, trialAutomationAgentNotifier } from '../automation-agent.notifier.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000e1';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000e2';
@@ -91,5 +91,17 @@ describe('NotificationsAutomationAgentNotifier (ADR-0085 §3: the notice of a ru
     await notifier.notify(command({ recipients: { kind: 'TEAM', teamId: BILLING } }));
     await notifier.notify(command({ recipients: { kind: 'TEAM', teamId: BILLING } }));
     expect(told()).toEqual([SAM]);
+  });
+
+  // ADR-0148 §5: the trial of a rule.
+  it('answers in a trial whether somebody would be told, by the same recipients, and needs no store to tell nobody', async () => {
+    const tickets = new FakeNotifiedTickets();
+    tickets.add({ id: TICKET, number: 'IBU-7', productId: PRODUCT, ownerTeamId: HELP_DESK, assigneeId: ADA });
+    const trial = trialAutomationAgentNotifier({ tickets, policy: new NotificationPolicy(), clock: new FakeClock(), ids: new FakeIdGenerator() }, new FakeTeams(), new FakeAccess());
+    expect(await trial.notify(command())).toEqual({ outcome: 'DONE' });
+    expect(await trial.notify(command({ recipients: { kind: 'OWNER_TEAM' } }))).toEqual({ outcome: 'DONE' });
+    expect(await trial.notify(command({ assigneeId: null }))).toEqual({ outcome: 'UNCHANGED' });
+    expect(await trial.notify(command({ recipients: { kind: 'AGENTS', agentIds: [GONE] } }))).toEqual({ outcome: 'UNCHANGED' });
+    expect(told()).toEqual([]);
   });
 });

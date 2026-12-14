@@ -3,7 +3,10 @@ import type { AutomationAgentNoticeCommand, AutomationAgentNotifier } from '../.
 import type { AutomationActionOutcome } from '../../automations/domain/automation-rule-run.js';
 import type { EscalationTeamDirectory } from '../../escalations/application/ports/escalation-team.directory.js';
 import type { AgentProductAccessQuery } from '../../products/application/ports/agent-product-access.query.js';
-import type { NotifyAgents } from '../application/notify-agents.js';
+import { trialPort } from '../../shared/application/trial-port.js';
+import { NotifyAgents } from '../application/notify-agents.js';
+import type { NotifyAgentsDeps } from '../application/notify-agents.js';
+import type { AgentNotificationRepository } from '../domain/agent-notification.repository.js';
 
 /**
  * The store keeps one notice per recipient and source key, and one event may run several rules: the key is a UUID derived from the event and the rule
@@ -63,4 +66,13 @@ export class NotificationsAutomationAgentNotifier implements AutomationAgentNoti
     const team = await this.teams.find(teamId);
     return team.isSome() && team.unwrap().productId === productId ? team.unwrap().memberIds : [];
   }
+}
+
+/**
+ * The notifier for the trial of a rule (ADR-0148 §5): the same recipients and the same use case over a store that keeps nothing, and no event of the notice. It
+ * answers whether somebody would be told, and tells nobody.
+ */
+export function trialAutomationAgentNotifier(deps: Omit<NotifyAgentsDeps, 'notifications' | 'announcing'>, teams: EscalationTeamDirectory, access: AgentProductAccessQuery): AutomationAgentNotifier {
+  const notifications = trialPort<AgentNotificationRepository>('AgentNotificationRepository', { add: () => Promise.resolve(true) });
+  return new NotificationsAutomationAgentNotifier(new NotifyAgents({ ...deps, notifications }), teams, access);
 }

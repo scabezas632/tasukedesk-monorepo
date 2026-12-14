@@ -36,6 +36,17 @@ export class AutomationRuleNotFoundError extends DomainError {
   }
 }
 
+/**
+ * ADR-0148 §4: no ticket with that number a rule of the product could be tried on: an unknown one, one of another product, one the admin does not read, or a
+ * discarded one. The same 404 for all of them, so nobody learns which.
+ */
+export class AutomationTrialTicketNotFoundError extends DomainError {
+  readonly code = 'AUTOMATION_TRIAL_TICKET_NOT_FOUND';
+  constructor() {
+    super('No such ticket to try the automation rule on', { problemField: { field: 'ticketNumber' } });
+  }
+}
+
 /** Where a rule names a reference the product does not have: its trigger, a condition or an action. */
 export type AutomationRuleReferencePart = 'trigger' | 'conditions' | 'actions';
 

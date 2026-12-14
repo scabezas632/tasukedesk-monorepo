@@ -498,6 +498,13 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/products/{productId}/automation-rules/status-check': (_, b) => [
     probe('attacker', 'POST', `/v1/products/${b.productId}/automation-rules/status-check`, NOT_FOUND, { trigger: AUTOMATION_RULE_BODY.trigger, conditions: AUTOMATION_RULE_BODY.conditions, action: { type: 'SET_STATUS', statusId: b.statusId } }),
   ],
+  // ADR-0148 §4: the number alone never reaches a ticket of B; a number both tenants have is A's.
+  'POST /v1/products/{productId}/automation-rules/trial': (_, b) => [
+    probe('attacker', 'POST', `/v1/products/${b.productId}/automation-rules/trial`, NOT_FOUND, {
+      ticketNumber: 'IBU-1',
+      rule: { trigger: AUTOMATION_RULE_BODY.trigger, conditions: AUTOMATION_RULE_BODY.conditions, actions: AUTOMATION_RULE_BODY.actions },
+    }),
+  ],
   'GET /v1/products/{productId}/automation-rules/{ruleId}': (a, b) => [
     probe('attacker', 'GET', `/v1/products/${b.productId}/automation-rules/${b.automationRuleId}`, NOT_FOUND),
     probe('attacker', 'GET', `/v1/products/${a.productId}/automation-rules/${b.automationRuleId}`, NOT_FOUND),

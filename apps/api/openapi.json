@@ -2705,6 +2705,38 @@
           }
         ]
       },
+      "AutomationConditionTrial": {
+        "additionalProperties": false,
+        "properties": {
+          "actual": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ],
+            "nullable": true
+          },
+          "holds": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "holds"
+        ],
+        "type": "object"
+      },
       "AutomationConditions": {
         "additionalProperties": false,
         "properties": {
@@ -3091,6 +3123,165 @@
         "required": [
           "items",
           "nextCursor"
+        ],
+        "type": "object"
+      },
+      "AutomationRuleTrial": {
+        "additionalProperties": false,
+        "properties": {
+          "actions": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "change": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "from": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "to": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "to"
+                  ],
+                  "type": "object"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "outcome": {
+                  "enum": [
+                    "DONE",
+                    "UNCHANGED",
+                    "REFUSED"
+                  ],
+                  "type": "string"
+                },
+                "type": {
+                  "enum": [
+                    "SET_ASSIGNEE",
+                    "SET_PRIORITY",
+                    "SET_TOPIC",
+                    "SET_STATUS_CATEGORY",
+                    "ADD_INTERNAL_NOTE",
+                    "NOTIFY_AGENTS",
+                    "SEND_CUSTOMER_NOTICE",
+                    "ADD_TICKET_TAG",
+                    "REMOVE_TICKET_TAG",
+                    "SET_STATUS"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "outcome"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "applies": {
+            "type": "boolean"
+          },
+          "conditions": {
+            "additionalProperties": false,
+            "properties": {
+              "all": {
+                "items": {
+                  "$ref": "#/components/schemas/AutomationConditionTrial"
+                },
+                "type": "array"
+              },
+              "any": {
+                "items": {
+                  "$ref": "#/components/schemas/AutomationConditionTrial"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "all",
+              "any"
+            ],
+            "type": "object"
+          },
+          "ticket": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "number": {
+                "type": "string"
+              },
+              "subject": {
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "number",
+              "subject"
+            ],
+            "type": "object"
+          },
+          "time": {
+            "additionalProperties": false,
+            "nullable": true,
+            "properties": {
+              "inStatus": {
+                "type": "boolean"
+              },
+              "longEnough": {
+                "type": "boolean"
+              },
+              "statusCategory": {
+                "enum": [
+                  "NEW",
+                  "OPEN",
+                  "WAITING_CUSTOMER",
+                  "ON_HOLD",
+                  "SOLVED",
+                  "CLOSED"
+                ],
+                "type": "string"
+              },
+              "statusEnteredAt": {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              "statusId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "inStatus",
+              "longEnough",
+              "statusId",
+              "statusCategory",
+              "statusEnteredAt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "ticket",
+          "applies",
+          "time",
+          "conditions",
+          "actions"
         ],
         "type": "object"
       },
@@ -20129,6 +20320,45 @@
           "ownerTeamId",
           "statusId",
           "statusCategory"
+        ],
+        "type": "object"
+      },
+      "TryAutomationRuleRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "rule": {
+            "additionalProperties": false,
+            "properties": {
+              "actions": {
+                "items": {
+                  "$ref": "#/components/schemas/AutomationAction"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              "conditions": {
+                "$ref": "#/components/schemas/AutomationConditions"
+              },
+              "trigger": {
+                "$ref": "#/components/schemas/AutomationTrigger"
+              }
+            },
+            "required": [
+              "trigger",
+              "conditions",
+              "actions"
+            ],
+            "type": "object"
+          },
+          "ticketNumber": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticketNumber",
+          "rule"
         ],
         "type": "object"
       },
@@ -41286,6 +41516,98 @@
               }
             },
             "description": "Whether the status action works"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "AutomationRules"
+        ]
+      }
+    },
+    "/v1/products/{productId}/automation-rules/trial": {
+      "post": {
+        "operationId": "automationRulesTrial",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TryAutomationRuleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationRuleTrial"
+                }
+              }
+            },
+            "description": "What the rule would do to the ticket"
           },
           "401": {
             "content": {
