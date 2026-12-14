@@ -61,6 +61,34 @@ describe('the customer of the ticket', () => {
   });
 });
 
+// ADR-0147: an internal request keeps the agent who opened it as its contact; the header names the customer it is about, and the agent on a row of their own.
+describe('the customer an internal request is about', () => {
+  const request = { source: 'INTERNAL', contact: { contactId: 'ct-ada', displayName: 'Ada Agent', companyId: null } };
+
+  it('names the original customer and their company as the contact, and who opened the request apart', () => {
+    const wrapper = header({ ...request, originCustomer: { displayName: 'Jane Customer', companyId: 'c1', contactId: 'ct1' } });
+    expect(wrapper.get('[data-part="contact"]').text()).toBe('Jane Customer · Acme');
+    expect(wrapper.get('[data-part="contact-link"]').attributes('href')).toBe('/contacts/ct1');
+    expect(wrapper.get('[data-part="company-link"]').attributes('href')).toBe('/companies/c1');
+    expect(wrapper.find('[data-part="customer-history"]').exists()).toBe(false); // the inbox of this product, where that customer has no tickets
+    expect(wrapper.get('[data-part="requested-by"]').text()).toBe('Solicitada porAda Agent');
+  });
+
+  it('does not link their page when the agent may not open it', () => {
+    const wrapper = header({ ...request, originCustomer: { displayName: 'Jane Customer', companyId: 'c1', contactId: null } });
+    expect(wrapper.get('[data-part="contact"]').text()).toBe('Jane Customer · Acme');
+    expect(wrapper.find('[data-part="contact-link"]').exists()).toBe(false);
+  });
+
+  it('keeps the stored contact when the original customer is not known, and says nothing of who requested any other ticket', () => {
+    const unknown = header(request);
+    expect(unknown.get('[data-part="contact"]').text()).toBe('Ada Agent');
+    expect(unknown.find('[data-part="requested-by"]').exists()).toBe(false);
+    expect(unknown.find('[data-part="customer-history"]').exists()).toBe(true);
+    expect(header().find('[data-part="requested-by"]').exists()).toBe(false);
+  });
+});
+
 describe('linking the customer to a company from the header', () => {
   it('offers it by the contact when the agent may, naming the customer for a screen reader, and asks the page to open it', async () => {
     const wrapper = header({}, { canLinkCompany: true });

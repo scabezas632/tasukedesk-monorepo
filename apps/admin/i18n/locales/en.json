@@ -514,6 +514,7 @@
       "contact": "Contact",
       "openContactOf": "Open the page of {name}",
       "openCompanyOf": "Open the company {name}",
+      "requestedBy": "Requested by",
       "inCopy": "In copy",
       "inCopyMore": "Show {count} more",
       "inCopyLess": "Show less",

@@ -12,6 +12,7 @@ import UiIcon from '../ui/UiIcon.vue';
 import DiscardStamp from './DiscardStamp.vue';
 import TicketLinkMarks from './TicketLinkMarks.vue';
 import { ticketLinkMarks } from '../../utils/ticket-links';
+import { ticketCustomer } from '../../utils/ticket-people';
 import PriorityTape from './PriorityTape.vue';
 import StatusSeal from './StatusSeal.vue';
 import SlaBadge from '../sla/SlaBadge.vue';
@@ -61,12 +62,14 @@ const opener = useTemplateRef<{ $el: HTMLElement }>('opener');
 const title = computed(() => props.ticket.subject ?? props.ticket.excerpt);
 /** What the customer reads as the subject (ADR-0043): their own words, never the rewrite. Shown only when it differs from the title above. */
 const customerSubject = computed(() => props.ticket.originalSubject ?? props.ticket.excerpt);
-const company = computed(() => (props.ticket.contact.companyId == null ? undefined : cellText(props.ticket.contact.companyId, props.lookup.companyName(props.ticket.contact.companyId))));
+/** ADR-0147: on an internal request, the customer it is about; its contact, the agent who opened it, has a row of its own («Solicitada por»). */
+const customer = computed(() => ticketCustomer(props.ticket));
+const company = computed(() => (customer.value.companyId == null ? undefined : cellText(customer.value.companyId, props.lookup.companyName(customer.value.companyId))));
 /**
  * The customer on one line: the name links to their page in the contacts directory (ADR-0057), the company after it to the page of the company, each with its history of tickets. A company
- * the directory cannot name is a dash, with no link.
+ * the directory cannot name is a dash, with no link; neither has the name of a customer whose page the agent may not open (ADR-0147 §3).
  */
-const companyName = computed(() => (props.ticket.contact.companyId == null ? undefined : props.lookup.companyName(props.ticket.contact.companyId)));
+const companyName = computed(() => (customer.value.companyId == null ? undefined : props.lookup.companyName(customer.value.companyId)));
 const status = computed(() => props.lookup.status(props.ticket.statusId));
 /** The name of the status; one the directory cannot name is a dash, like every other id of the panel. The category is the seal's title. */
 const statusName = computed(() => cellText(props.ticket.statusId, status.value?.name));
@@ -289,15 +292,16 @@ defineExpose({ settle, settleCopy });
           <dt>{{ t('tickets.detail.contact') }}</dt>
           <dd class="head__who">
             <span data-part="contact"><NuxtLink
+              v-if="customer.contactId !== null"
               class="head__contact-link"
               data-part="contact-link"
-              :to="`/contacts/${ticket.contact.contactId}`"
-              :aria-label="t('tickets.detail.openContactOf', { name: ticket.contact.displayName })"
-            >{{ ticket.contact.displayName }}</NuxtLink><template v-if="company !== undefined"> · <NuxtLink
+              :to="`/contacts/${customer.contactId}`"
+              :aria-label="t('tickets.detail.openContactOf', { name: customer.displayName })"
+            >{{ customer.displayName }}</NuxtLink><template v-else>{{ customer.displayName }}</template><template v-if="company !== undefined"> · <NuxtLink
               v-if="companyName !== undefined"
               class="head__contact-link"
               data-part="company-link"
-              :to="`/companies/${ticket.contact.companyId}`"
+              :to="`/companies/${customer.companyId}`"
               :aria-label="t('tickets.detail.openCompanyOf', { name: companyName })"
             >{{ companyName }}</NuxtLink><template v-else>{{ company }}</template></template></span>
             <UiButton
@@ -310,6 +314,13 @@ defineExpose({ settle, settleCopy });
               {{ t(ticket.contact.companyId == null ? 'tickets.detail.linkCompany' : 'tickets.detail.changeCompany') }}
             </UiButton>
           </dd>
+        </div>
+        <div
+          v-if="ticket.originCustomer"
+          data-part="requested-by"
+        >
+          <dt>{{ t('tickets.detail.requestedBy') }}</dt>
+          <dd>{{ ticket.contact.displayName }}</dd>
         </div>
         <div
           v-if="showCopyRow"
@@ -399,7 +410,11 @@ defineExpose({ settle, settleCopy });
           {{ t('tickets.detail.removeFromCopyConfirm', { address: removingCopy ?? '' }) }}
         </p>
       </ConfigDialog>
-      <p class="head__wide">
+      <!-- ADR-0147 §4: it opens the inbox of this product, where the customer of an internal request has no tickets: their page has their history. -->
+      <p
+        v-if="!ticket.originCustomer"
+        class="head__wide"
+      >
         <NuxtLink
           class="head__history"
           data-part="customer-history"

@@ -7,7 +7,7 @@ import type { MenuHandle } from '../../utils/context-menu';
 import type { Lookup } from '../../utils/directory';
 import type { KanbanMoves } from '../../utils/kanban-moves';
 import type { TicketAssignments } from '../../utils/ticket-assignments';
-import { ticketAssignee, ticketCompany } from '../../utils/ticket-people';
+import { ticketAssignee, ticketCompany, ticketCompanyTagIds, ticketCustomer } from '../../utils/ticket-people';
 import { bandTone } from '../../utils/triage';
 import PriorityTape from '../tickets/PriorityTape.vue';
 import SlaBadge from '../sla/SlaBadge.vue';
@@ -49,6 +49,7 @@ const props = withDefaults(
 defineEmits<{ check: [range: boolean] }>();
 const { t } = useI18n();
 
+const customer = computed(() => ticketCustomer(props.item));
 const company = computed(() => ticketCompany(props.item, props.lookup));
 const assigneeText = computed(() => ticketAssignee(props.item, props.lookup, t));
 const tone = computed(() => bandTone(props.item.priority));
@@ -129,12 +130,12 @@ const triggers = contextMenuTriggers((point, back) => void ticketMenu.value?.ope
           class="card__contact"
           :class="{ 'card__contact--muted': company !== undefined }"
           data-part="contact"
-          :title="item.contact.displayName"
-        >{{ item.contact.displayName }}</span>
+          :title="customer.displayName"
+        >{{ customer.displayName }}</span>
       </p>
       <ListItemTags
         :tag-ids="item.tagIds"
-        :company-tag-ids="item.companyTagIds"
+        :company-tag-ids="ticketCompanyTagIds(item)"
         :lookup="lookup"
       />
       <div class="card__foot">
