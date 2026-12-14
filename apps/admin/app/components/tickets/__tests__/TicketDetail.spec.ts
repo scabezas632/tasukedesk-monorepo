@@ -1155,6 +1155,17 @@ describe('the widened ticket in two columns', () => {
     wrapper.unmount();
   });
 
+  // ADR-0146: in the side panel the edge is the page's; here only the side column of the widened ticket has one.
+  it('resizes its side column, and only when it has one', async () => {
+    const wrapper = mountWidened('tk1', true);
+    await flushPromises();
+    const handle = wrapper.get('[role="separator"][data-part="resize"]');
+    expect(handle.attributes('aria-controls')).toBe(wrapper.get('.detail__side').attributes('id'));
+    await wrapper.setProps({ expanded: false });
+    expect(wrapper.find('[data-part="resize"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it('keeps the notices of the ticket beside its header', async () => {
     const wrapper = mountWidened('tk3', true);
     await flushPromises();

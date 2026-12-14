@@ -93,6 +93,9 @@ piloto y el widget para clientes va después. El diseño lo rige [ADR-0074](adr/
   dirección y la elección recordada por agente en el navegador; el detalle ocupa todo el espacio de trabajo en dos
   columnas («Actividad» y redactores a la izquierda; cabecera, datos y derivaciones a la derecha). Una página propia
   `/tickets/:id` puede llegar después y abriría esta vista.
+- Ancho de los paneles laterales ([ADR-0146](adr/0146-ancho-de-los-paneles-laterales.md), aceptada el 2026-12-14;
+  construida, sin publicar): el ticket junto a la lista, la columna lateral del ticket ampliado y el panel de la pizarra
+  del flujo se ensanchan o angostan arrastrando su borde o con el teclado, y el navegador recuerda cada ancho.
 - Firma de mensaje por producto, con campos inteligentes (nombre del agente, producto, equipo y número de ticket; sin
   firmas personales), junto con `ReplyToCustomer` ([ADR-0048](adr/0048-canal-de-correo.md)): se aplica solo a las
   respuestas al cliente, nunca a las notas internas.

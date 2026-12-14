@@ -108,6 +108,10 @@ clients are thin.
   that are `display: contents` otherwise, so the side panel and the phone keep one column. `utils/ticket-full-view.ts`:
   `full=1` in the address wins, then the agent's choice (`tasuke.ticket.full-view.<agentId>`), then the side panel;
   `queryOf`, previous/next and close keep `full`. A new part of the detail must pick its column.
+- Resizable side panels (ADR-0146): a panel that opens beside content gets a `UiResizeHandle` (`name`, `controls`, `min` in rem) inside its
+  frame, a grid whose last column is `var(--panel-width, <first width>)`. The handle draws `--panel-width` on that frame, keeps 30rem for the
+  content and stores the width per browser (`tasuke.panel-width.<name>`, `utils/panel-width.ts`). Place the content, the handle and the panel
+  in their columns explicitly, and show the handle only where the panel is beside the content.
 - «Cambios recientes» (`/changelog`, opened by the version at the foot of the rail): the releases live in
   `app/changelog/releases.ts` (`{ version, date, changes: [{ title: { es, en }, text: { es, en } }] }`, newest first), baked into
   the image. Every release adds its entry in plain words (no API, migrations or configuration), with the day of its heading in
