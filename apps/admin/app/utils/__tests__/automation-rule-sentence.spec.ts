@@ -41,7 +41,7 @@ const say = (parts: { trigger?: AutomationTrigger; all?: AutomationCondition[]; 
   sayAutomationRule({ trigger: parts.trigger ?? created, conditions: { all: parts.all ?? [], any: parts.any ?? [] }, actions: parts.actions ?? [high] }, names, words());
 /** What a rule with this one condition, or this one action, says about it. */
 const condition = (one: AutomationCondition): string => /, si (.*), entonces cambia la prioridad a Alta\.$/.exec(say({ all: [one] }))?.[1] ?? say({ all: [one] });
-const action = (one: AutomationAction): string => /^Cuando se crea un ticket, (.*)\.$/.exec(say({ actions: [one] }))?.[1] ?? say({ actions: [one] });
+const action = (one: AutomationAction): string => /^Cuando se crea un ticket, (.*?)\.?$/.exec(say({ actions: [one] }))?.[1] ?? say({ actions: [one] });
 
 afterEach(() => setLocale('es'));
 
@@ -190,6 +190,11 @@ describe('the sentence of an automation rule', () => {
       expect(condition({ field: 'CUSTOM_FIELD', fieldId: 'seats', operator: 'GT', value: Number.NaN })).toBe('«Puestos» es mayor que …');
       expect(action({ type: 'SET_TOPIC', topicId: '' })).toBe('cambia el tema a …');
       expect(action({ type: 'NOTIFY_AGENTS', recipients: { kind: 'AGENTS', agentIds: [] }, text: '' })).toBe('avisa a …');
+    });
+
+    it('ends in the gap itself when that is the last thing said, with no full stop after it', () => {
+      expect(say({ actions: [{ type: 'SET_TOPIC', topicId: '' }] })).toBe('Cuando se crea un ticket, cambia el tema a …');
+      expect(say({ actions: [{ type: 'SET_TOPIC', topicId: '' }, high] })).toBe('Cuando se crea un ticket, cambia el tema a … y cambia la prioridad a Alta.');
     });
 
     it('says there is something else when the API knows a condition or an action this panel does not', () => {

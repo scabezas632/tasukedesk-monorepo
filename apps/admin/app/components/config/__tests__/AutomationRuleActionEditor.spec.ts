@@ -273,12 +273,12 @@ describe('the text an action writes', () => {
       await flushPromises();
     };
     await insert('Plan');
-    expect(text().value).toBe('Hola , gracias.{{ticket.fields.plan}}');
+    expect(text().value).toBe('Hola , gracias. {{ticket.fields.plan}}');
     text().focus();
     text().setSelectionRange(5, 5);
     text().blur();
     await insert(copy.field.contactFirstName);
-    expect(text().value).toBe('Hola {{contact.firstName}}, gracias.{{ticket.fields.plan}}');
+    expect(text().value).toBe('Hola {{contact.firstName}}, gracias. {{ticket.fields.plan}}');
     expect(document.activeElement).toBe(text());
     expect(text().selectionStart).toBe('Hola {{contact.firstName}}'.length);
     wrapper.unmount();

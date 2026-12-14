@@ -168,7 +168,7 @@ function ruleParts(rule: SaidRule, { lookup, aliases, customFields }: RuleNames,
 
 function sayIn(wording: string, { when, conditions, actions }: RuleParts, { t, locale }: RuleWords): string {
   const does = actions.length === 0 ? t(`${SENTENCE}.nothing`) : new Intl.ListFormat(locale, { type: 'conjunction' }).format(new Set(actions));
-  return t(`${SENTENCE}.${wording}${conditions === undefined ? '' : 'If'}`, { when, conditions, actions: does });
+  return t(`${SENTENCE}.${wording}${conditions === undefined ? '' : 'If'}`, { when, conditions, actions: does }).replace(/…\.$/, '…'); // what ends in a gap takes no full stop
 }
 
 /** A rule in one sentence: «Cuando se crea un ticket, si el tema es Facturación, entonces cambia la prioridad a Urgente.» It never holds the text of a note or a notice. */
