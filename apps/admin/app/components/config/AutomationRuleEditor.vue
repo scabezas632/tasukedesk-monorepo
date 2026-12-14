@@ -198,17 +198,21 @@ async function submit(): Promise<void> {
   }
   busy.value = true;
   notice.value = undefined;
+  const checked = JSON.stringify(form.value);
+  let edited: boolean;
   try {
     const found = await statusDoubt();
     if (gone) return; // another product, or the list, took the place of the editor: nothing is saved behind it
-    if (found === undefined) await save();
-    else {
+    edited = JSON.stringify(form.value) !== checked;
+    if (found === undefined && !edited) await save();
+    else if (found !== undefined && !edited) {
       doubt.value = found;
       warning.value = true;
     }
   } finally {
     busy.value = false;
   }
+  if (edited) await submit(); // edited meanwhile: what is saved is what was validated and checked
 }
 
 /** ADR-0144 §4: the warning never blocks. */

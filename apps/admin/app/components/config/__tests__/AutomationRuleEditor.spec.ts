@@ -528,6 +528,31 @@ describe('the warning about the status action when saving', () => {
     expect(create).toHaveBeenCalledTimes(1);
   });
 
+  it('checks again a rule edited while the check was on its way: what is saved is what was checked', async () => {
+    const create = vi.fn<AutomationRuleActions['create']>(() => Promise.resolve({ ok: true }));
+    let answer: (doubt: Doubt) => void = () => undefined;
+    const checkStatus = vi.fn<AutomationRuleActions['checkStatus']>().mockImplementationOnce(() => new Promise((resolve) => (answer = resolve))).mockResolvedValue(undefined);
+    const wrapper = mount(AutomationRuleEditor, { props: { draft, productId: 'p', lookup, actions: { ...actions(), create, checkStatus } }, attachTo: document.body });
+    attached.push(wrapper);
+    await wrapper.get('[data-part="automation-rule-editor"]').trigger('submit');
+    const name = wrapper.get('[data-part="automation-rule-name"] input');
+    await name.setValue('');
+    answer('NO_TRANSITION');
+    await flushPromises();
+    expect(create).not.toHaveBeenCalled(); // without a name it is not a rule to save: said, as when pressing «Guardar»
+    expect(isOpen(wrapper)).toBe(false);
+    expect(wrapper.text()).toContain(es.config.automations.editor.validation.name);
+
+    checkStatus.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    await name.setValue('Al responder');
+    await wrapper.get('[data-part="automation-rule-editor"]').trigger('submit');
+    await name.setValue('Al responder el cliente');
+    answer('NO_TRANSITION');
+    await flushPromises();
+    expect(checkStatus).toHaveBeenCalledTimes(3);
+    expect(create.mock.calls.map(([saved]) => saved.name)).toEqual(['Al responder el cliente']);
+  });
+
   it('saves nothing when the editor is gone before the check answers', async () => {
     const create = vi.fn(() => Promise.resolve({ ok: true }));
     let answer: (doubt: Doubt) => void = () => undefined;
