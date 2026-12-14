@@ -39,7 +39,7 @@ import { attachmentsConfig } from '../../attachments/attachments.config.js';
 import { createFieldRequestTokens } from '../../links/field-request-tokens.js';
 import { PublicFieldRequestController } from '../public-field-request.controller.js';
 
-const LINK_WORKS_UNTIL = new Date('2026-12-28T12:00:00.000Z');
+const LINK_WORKS_UNTIL = new Date('2099-01-01T00:00:00.000Z');
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const STATUS = '00000000-0000-7000-8000-0000000000c1';
