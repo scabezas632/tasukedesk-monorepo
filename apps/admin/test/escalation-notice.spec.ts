@@ -28,6 +28,7 @@ test.describe('the escalation notice to the customer', () => {
       await row.getByRole('menuitem', { name: message('config.automations.edit') }).click();
       const editor = page.locator('[data-part="automation-rule-editor"]');
       await expect(editor).toBeVisible();
+      await editor.locator('[data-part="rule-step"]', { hasText: message('config.automations.sentence.customerSees') }).click();
       const template = editor.getByRole('textbox', { name: message('config.automations.editor.noticeTemplate') });
       await template.fill('Hola {{contact.firstName}}, seguimos con {{ticket.number}}');
       await editor.getByRole('button', { name: message('common.save') }).click();

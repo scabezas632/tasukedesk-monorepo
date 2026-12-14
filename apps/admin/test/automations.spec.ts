@@ -12,6 +12,15 @@ const openAutomations = async (page: Page): Promise<void> => {
   await page.goto('/product/automations');
   await expect(page.getByRole('heading', { level: 1, name: message('config.automations.title') })).toBeVisible();
 };
+/** «Nueva regla», from a template or from a trigger alone. */
+const startRule = async (page: Page, start: string): Promise<Locator> => {
+  await page.getByRole('button', { name: message('config.automations.add') }).click();
+  await page.locator('[data-part="rule-start"]').getByText(start, { exact: true }).click(); // the line of a template can hold the name of a trigger
+  const editor = page.locator('[data-part="automation-rule-editor"]');
+  await expect(editor).toBeVisible();
+  return editor;
+};
+const step = (editor: Locator, name: string): Locator => editor.locator('[data-part="rule-step"]').filter({ has: editor.page().locator('[data-part="step-title"]', { hasText: new RegExp(`^${name}$`) }) });
 const rows = (page: Page): Locator => page.locator('[data-part="automation-rule"]');
 const rowOf = (page: Page, name: string): Locator => rows(page).filter({ hasText: name });
 const menuButton = (row: Locator, name: string): Locator => row.getByRole('button', { name: message('config.moreActionsOf', { name }) });
@@ -69,10 +78,11 @@ test.describe('automation rules of a product', () => {
     await expect(page.getByRole('heading', { level: 1, name: message('config.automations.title') })).toBeVisible();
     const ruleName = `Regla E2E ${world.prefix}`;
 
-    await page.getByRole('button', { name: message('config.automations.add') }).click();
-    const editor = page.locator('[data-part="automation-rule-editor"]');
-    await expect(editor).toBeVisible();
+    const editor = await startRule(page, message('config.automations.eventName.TICKET_CREATED'));
     await editor.getByLabel(message('config.automations.editor.name')).fill(ruleName);
+    await editor.getByRole('button', { name: message('config.automations.editor.addAction') }).click();
+    await editor.locator('[data-part="pick-SET_PRIORITY"]').click();
+    await expect(editor.locator('[data-part="rule-sentence"]')).toContainText(message('config.automations.trigger.event.TICKET_CREATED'));
     await editor.getByRole('button', { name: message('common.save') }).click();
     await expect(editor).toHaveCount(0);
     const row = page.locator('[data-part="automation-rule"]').filter({ hasText: ruleName });
@@ -80,10 +90,25 @@ test.describe('automation rules of a product', () => {
     await expect(row.getByRole('switch')).not.toBeChecked();
   });
 
+  test('starts from a template, which asks for what it cannot know and shows the notice as the customer gets it', async ({ page }) => {
+    await openAutomations(page);
+    const editor = await startRule(page, message('config.automations.start.template.topicPriority.title'));
+    await editor.getByRole('button', { name: message('common.save') }).click();
+    await expect(step(editor, message('config.automations.steps.if'))).toContainText(message('config.automations.editor.validation.condition'));
+    await page.goBack();
+    await page.locator('[data-part="rule-start"]').getByRole('link', { name: message('config.automations.start.template.acknowledgement.title') }).click();
+    await step(editor, message('config.automations.steps.then')).click();
+    const text = editor.getByRole('textbox', { name: message('config.automations.editor.noticeTemplate') });
+    await text.fill('Hola ');
+    await editor.getByRole('button', { name: message('config.automations.text.field.contactFirstName') }).click();
+    await expect(text).toHaveValue('Hola {{contact.firstName}}');
+    await expect(editor.locator('[data-part="text-preview"]')).toContainText(`Hola ${message('config.satisfactionSurvey.sample.firstName')}`);
+  });
+
   test('says what a rule needs at its field, and stops saying it once it is right', async ({ page }) => {
     await openAutomations(page);
-    await page.getByRole('button', { name: message('config.automations.add') }).click();
-    const editor = page.locator('[data-part="automation-rule-editor"]');
+    const editor = await startRule(page, message('config.automations.start.template.closeSolved.title'));
+    await editor.getByLabel(message('config.automations.editor.name')).fill('');
     const name = editor.getByLabel(message('config.automations.editor.name'));
     await editor.getByRole('button', { name: message('common.save') }).click();
     await expect(name).toBeFocused();
@@ -120,7 +145,7 @@ test.describe('automation rules of a product', () => {
     });
 
     await test.step('discarding goes on to the list, which is in the history once', async () => {
-      await editor.getByRole('button', { name: message('common.cancel') }).click();
+      await editor.getByRole('button', { name: message('config.automations.backToAll') }).click();
       await question.getByRole('button', { name: message('config.unsavedChanges.leave') }).click();
       await expect(editor).toHaveCount(0);
       await expect(page).toHaveURL(/\/product\/automations$/);
@@ -147,11 +172,11 @@ test.describe('automation rules of a product', () => {
     await signIn(page, world.agent);
     await page.goto('/product/automations');
     const ruleName = `Regla E2E ${world.prefix}`;
-    await page.getByRole('button', { name: message('config.automations.add') }).click();
-    const editor = page.locator('[data-part="automation-rule-editor"]');
+    const editor = await startRule(page, message('config.automations.eventName.TICKET_CREATED'));
     await editor.getByLabel(message('config.automations.editor.name')).fill(ruleName);
     // A created ticket is «Nuevo», and no step goes from there to «Resuelto».
-    await editor.locator('[data-part="automation-action-0"] select').first().selectOption('SET_STATUS');
+    await editor.getByRole('button', { name: message('config.automations.editor.addAction') }).click();
+    await editor.locator('[data-part="pick-SET_STATUS"]').click();
     await editor.locator('[data-part="action-status"] select').selectOption({ label: 'Resuelto' });
     await editor.getByRole('button', { name: message('common.save') }).click();
     const warning = page.getByRole('dialog', { name: message('config.automations.statusWarning.title') });
@@ -313,7 +338,7 @@ test.describe('automation rules of a product', () => {
 
     await test.step('cancelling an edit returns to the menu button of its row', async () => {
       await openEditor(ESC_RULE);
-      await editor.getByRole('button', { name: message('common.cancel') }).click();
+      await editor.getByRole('button', { name: message('config.automations.backToAll') }).click();
       await expect(editor).toHaveCount(0);
       await expect(menuButton(rowOf(page, ESC_RULE), ESC_RULE)).toBeFocused();
     });
@@ -323,10 +348,11 @@ test.describe('automation rules of a product', () => {
       await expect(editor).toHaveCount(0);
       await expect(menuButton(rowOf(page, ESC_RULE), ESC_RULE)).toBeFocused();
     });
-    await test.step('closing the editor of a new rule returns to «Nueva regla»', async () => {
+    await test.step('going back from the start of a new rule returns to «Nueva regla»', async () => {
       await add.click();
-      await editor.getByRole('button', { name: message('common.cancel') }).click();
-      await expect(editor).toHaveCount(0);
+      const back = page.getByRole('button', { name: message('config.automations.backToAll') });
+      await expect(back).toBeFocused();
+      await back.click();
       await expect(add).toBeFocused();
     });
     await test.step('deleting a rule moves on to the next row', async () => {
@@ -359,6 +385,23 @@ test.describe('automation rules of a product', () => {
     }
     const lefts = await rows(page).evaluateAll((items) => items.map((item) => item.querySelector('[role="switch"]')?.getBoundingClientRect().left));
     expect(new Set(lefts).size, 'the switches line up from row to row').toBe(1);
+  });
+
+  test('shows the steps of a rule on one screen of a phone and the detail of each on another', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await openAutomations(page);
+    await page.getByRole('link', { name: ACK_RULE, exact: true }).click();
+    const editor = page.locator('[data-part="automation-rule-editor"]');
+    const action = step(editor, message('config.automations.steps.then'));
+    const text = editor.getByRole('textbox', { name: message('config.automations.editor.noticeTemplate') });
+    await expect(text).toBeHidden();
+    await action.click();
+    await expect(text).toBeVisible();
+    await expect(action).toBeHidden();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+    await editor.getByRole('button', { name: message('config.automations.steps.done') }).click();
+    await expect(text).toBeHidden();
+    await expect(action).toBeFocused();
   });
 
   for (const width of [390, 320]) {

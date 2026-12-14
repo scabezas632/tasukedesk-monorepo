@@ -30,6 +30,7 @@ test.describe('the acknowledgement of new e-mail tickets', () => {
       await row.getByRole('menuitem', { name: message('config.automations.edit') }).click();
       const editor = page.locator('[data-part="automation-rule-editor"]');
       await expect(editor).toBeVisible();
+      await editor.locator('[data-part="rule-step"]', { hasText: message('config.automations.sentence.customerSees') }).click();
       const template = editor.getByRole('textbox', { name: message('config.automations.editor.noticeTemplate') });
       await template.fill(`Recibimos {{ticket.number}} — {{ticket.subject}}`);
       await editor.getByRole('button', { name: message('common.save') }).click();
