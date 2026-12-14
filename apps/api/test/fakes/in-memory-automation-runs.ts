@@ -22,6 +22,11 @@ export class InMemoryAutomationRuleRunLog implements AutomationRuleRunLog {
     return Promise.resolve(rows.slice(0, page.limit).map((row) => structuredClone(row)));
   }
 
+  async lastRanAtOf(ruleIds: readonly string[]): Promise<ReadonlyMap<string, Date>> {
+    const newest = await Promise.all(ruleIds.map((ruleId) => this.pageOf(ruleId, { limit: 1 })));
+    return new Map(newest.flat().map((run) => [run.ruleId, run.ranAt]));
+  }
+
   all(): AutomationRuleRun[] {
     return this.rows.values().map((row) => structuredClone(row));
   }

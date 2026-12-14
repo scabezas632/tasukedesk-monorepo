@@ -53,6 +53,9 @@ export interface AutomationTicketFacts {
 
 const tagsOf = (field: 'TICKET_TAG' | 'COMPANY_TAG', facts: AutomationTicketFacts): readonly string[] => (field === 'TICKET_TAG' ? facts.tagIds : facts.companyTagIds);
 
+/** A checkbox without value is unchecked. */
+const customFieldValueOf = (fact: AutomationCustomFieldFact): AutomationCustomFieldFact['value'] => (fact.type === 'CHECKBOX' ? (fact.value ?? false) : fact.value);
+
 type CustomFieldCondition = Extract<AutomationCondition, { readonly field: 'CUSTOM_FIELD' }>;
 
 /**
@@ -63,7 +66,7 @@ type CustomFieldCondition = Extract<AutomationCondition, { readonly field: 'CUST
 function customFieldHolds(condition: CustomFieldCondition, facts: AutomationTicketFacts): boolean {
   const fact = facts.customFields.find((field) => field.fieldId === condition.fieldId);
   if (fact === undefined || !customFieldConditionFits(fact.type, condition.operator, condition.value)) return false;
-  const value = fact.type === 'CHECKBOX' ? (fact.value ?? false) : fact.value;
+  const value = customFieldValueOf(fact);
   switch (condition.operator) {
     case 'IS':
       return value === condition.value;
@@ -78,7 +81,7 @@ function customFieldHolds(condition: CustomFieldCondition, facts: AutomationTick
   }
 }
 
-function valueOf(condition: Exclude<AutomationCondition, { readonly field: 'TICKET_TAG' | 'COMPANY_TAG' | 'CUSTOM_FIELD' }>, facts: AutomationTicketFacts): unknown {
+function valueOf(condition: Exclude<AutomationCondition, { readonly field: 'TICKET_TAG' | 'COMPANY_TAG' | 'CUSTOM_FIELD' }>, facts: AutomationTicketFacts): string | null | undefined {
   switch (condition.field) {
     case 'CHANNEL':
       return facts.channel;
@@ -105,6 +108,22 @@ function valueOf(condition: Exclude<AutomationCondition, { readonly field: 'TICK
     case 'CUSTOMER_REQUIRED_FIELDS':
       return facts.customerRequiredFields;
   }
+}
+
+/** The ticket's value a condition looks at, by id or code: every tag for a condition on tags, `null` for none. */
+export type AutomationConditionActual = string | number | boolean | readonly string[] | null;
+
+/**
+ * What the ticket has where a condition looks (ADR-0148 §4), or `undefined` when it does not have it at all, so the condition never holds: a clock it does not
+ * measure (ADR-0135 §3), or a custom field the facts do not carry (ADR-0118 §13).
+ */
+export function actualOf(condition: AutomationCondition, facts: AutomationTicketFacts): AutomationConditionActual | undefined {
+  if (condition.field === 'CUSTOM_FIELD') {
+    const fact = facts.customFields.find((field) => field.fieldId === condition.fieldId);
+    return fact === undefined ? undefined : customFieldValueOf(fact);
+  }
+  if (condition.field === 'TICKET_TAG' || condition.field === 'COMPANY_TAG') return tagsOf(condition.field, facts);
+  return valueOf(condition, facts);
 }
 
 /** One condition: `IS` the value (`null` is "none"), or `IS_NOT`. A clock of a ticket with no SLA IS no standing at all; one the ticket does not measure never holds (ADR-0135 §3). A tag condition `IS` "has the tag". */

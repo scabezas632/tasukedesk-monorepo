@@ -58,7 +58,7 @@ describe('automation rules by time through the app: automations.run-time-rules',
     expect(await ticket(old)).toMatchObject({ priority: 'URGENT', assigneeId: null }); // no rule by event runs on what a rule did (§4)
     expect(await ticket(recent)).toMatchObject({ priority: 'NORMAL' });
     const page = automationRuleRunListSchema.parse((await w.as(w.http.get(`${rules()}/${ruleId}/runs`), admin).expect(200)).body);
-    expect(page.items).toEqual([{ id: expect.any(String), ticketId: old, event: null, ranAt: expect.any(String), actions: [{ type: 'SET_PRIORITY', outcome: 'DONE' }] }]);
+    expect(page.items).toEqual([{ id: expect.any(String), ticketId: old, ticket: { number: expect.stringMatching(/^[A-Z]{2,5}-[0-9]+$/), subject: null }, event: null, ranAt: expect.any(String), actions: [{ type: 'SET_PRIORITY', outcome: 'DONE', change: { from: 'NORMAL', to: 'URGENT' } }] }]);
     expect(await w.count('automation_rule_runs', { ruleId: toBinary(chained) })).toBe(0);
     const tasks = await timeTasks();
     expect(tasks.map((task) => [task['status'], task['payload'], (task['runAt'] as Date).getTime() - w.clock.now().getTime()])).toEqual([['PENDING', { productId: w.productA }, HOUR_MS]]);

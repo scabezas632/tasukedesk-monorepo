@@ -22,8 +22,14 @@ export const AUTOMATION_TICKET_TALLY = Symbol('AutomationTicketTally');
 export const AUTOMATION_TICKET_LIMIT_READER = Symbol('AutomationTicketLimitReader');
 /** `TicketingAutomationGateway`, bound by `TicketingModule`: the facts of a ticket and the changes of a rule (`AutomationTicketGateway`). */
 export const AUTOMATION_TICKET_GATEWAY = Symbol('AutomationTicketGateway');
+/** `TicketingAutomationTicketDirectory`, bound by `TicketingModule`: the tickets an agent reads, by name (`AutomationTicketDirectory`). */
+export const AUTOMATION_TICKET_DIRECTORY = Symbol('AutomationTicketDirectory');
+/** `TicketingAutomationTrial`, bound by `TicketingModule`: ticketing for the trial of a rule, which keeps nothing (`AutomationTrialTickets`, ADR-0148 §5). */
+export const AUTOMATION_TRIAL_TICKETS = Symbol('AutomationTrialTickets');
 /** `NotificationsAutomationAgentNotifier`, bound by `NotificationsModule`: the notice of a rule to agents (`AutomationAgentNotifier`). */
 export const AUTOMATION_AGENT_NOTIFIER = Symbol('AutomationAgentNotifier');
+/** The same notifier over a store that keeps nothing, bound by `NotificationsModule`: whether a rule in trial would tell somebody (ADR-0148 §5). */
+export const AUTOMATION_TRIAL_AGENT_NOTIFIER = Symbol('AutomationTrialAgentNotifier');
 export const AUTOMATION_TIME_RULE_APPLICATION_MODEL = Symbol('AutomationTimeRuleApplicationModel');
 /** `MongoAutomationTimeRuleApplications`: the tickets each rule by time applied to (`AutomationTimeRuleApplications`). */
 export const AUTOMATION_TIME_RULE_APPLICATIONS = Symbol('AutomationTimeRuleApplications');

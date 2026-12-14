@@ -121,4 +121,10 @@ export const checkAutomationStatusBody = z.strictObject({
   action: z.discriminatedUnion('type', [setStatusCategoryAction, setStatusAction]),
 });
 
+/** ADR-0148 §4: a rule, saved or not, by the parts that decide what it does, and the number of the ticket it is tried on. */
+export const tryAutomationRuleBody = z.strictObject({
+  ticketNumber: z.string().trim().min(1).max(50),
+  rule: z.strictObject({ trigger: definition.trigger, conditions: definition.conditions, actions: definition.actions }),
+});
+
 export const automationRuleRunsQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() }).strict();

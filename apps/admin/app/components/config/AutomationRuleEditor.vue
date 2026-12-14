@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 import type { AutomationAction, AutomationRule } from '@tasuke/sdk';
-import type { AutomationRuleActions } from '../../composables/useAutomationRules';
+import { INCOMPLETE_RULE } from '../../composables/useAutomationRules';
+import type { AutomationRuleActions, AutomationTrialOutcome } from '../../composables/useAutomationRules';
 import { useMediaQuery } from '../../composables/useMediaQuery';
 import { useProductAliases } from '../../composables/useProductAliases';
 import { useProductSla } from '../../composables/useProductSla';
@@ -20,6 +21,7 @@ import AutomationRuleActionPicker from './AutomationRuleActionPicker.vue';
 import AutomationRuleAfterEditor from './AutomationRuleAfterEditor.vue';
 import AutomationRuleConditionsEditor from './AutomationRuleConditionsEditor.vue';
 import AutomationRuleSteps from './AutomationRuleSteps.vue';
+import AutomationRuleTrial from './AutomationRuleTrial.vue';
 import AutomationRuleTriggerEditor from './AutomationRuleTriggerEditor.vue';
 import AutomationStatusWarning from './AutomationStatusWarning.vue';
 import UiButton from '../ui/UiButton.vue';
@@ -110,10 +112,10 @@ const setAction = (index: number, action: AutomationAction): void => {
   form.value.actions = next;
 };
 
-/** The step whose detail is open: `when`, `if`, `add` while an action is being chosen, `after`, or the id of an action. */
+/** The step whose detail is open: `when`, `if`, `add` while an action is being chosen, `after`, the id of an action, or `try` for the trial on a ticket, which is no step of the rule. */
 const picked = ref<string>(props.step ?? 'when');
 const actionIds = computed(() => actionKeys.value.map((key) => `action-${key}`));
-const chosen = computed(() => (['when', 'if', 'add', 'after', ...actionIds.value].includes(picked.value) ? picked.value : 'when'));
+const chosen = computed(() => (['when', 'if', 'add', 'after', 'try', ...actionIds.value].includes(picked.value) ? picked.value : 'when'));
 /** A phone holds the steps or the detail of one, never both: choosing a step goes to its detail and «Listo» comes back. */
 const phone = useMediaQuery('(max-width: 47.99rem)');
 const inDetail = ref(false);
@@ -122,8 +124,12 @@ const showsDetail = computed(() => !phone.value || inDetail.value);
 async function choose(step: string): Promise<void> {
   picked.value = step;
   inDetail.value = true;
-  if (!phone.value) return;
+  if (!phone.value && step !== 'try') return;
   await nextTick();
+  if (!phone.value) {
+    detailOf(step)?.querySelector<HTMLElement>('input')?.focus(); // the trial is far from the button that opens it
+    return;
+  }
   const title = detailOf(step)?.querySelector<HTMLElement>('h2'); // the step that had the focus is not on the screen
   title?.setAttribute('tabindex', '-1');
   title?.focus();
@@ -170,13 +176,15 @@ async function removeAction(index: number): Promise<void> {
 }
 
 /**
- * What the rule still needs is said from the first try to save on, each issue at its field, and goes away as its field is put right. Once nothing is left the form is quiet
+ * What the rule still needs is said from the first try to save it, or to try it on a ticket, on, each issue at its field, and goes away as its field is put right. Once nothing is left the form is quiet
  * again until the next try, so a field emptied on the way to another text is not an error.
  */
-const attempted = ref(false);
-const issues = computed(() => (attempted.value ? ruleDraftIssues(form.value) : []));
+const attempted = ref<'save' | 'try'>();
+/** A rule is tried without its name, which decides nothing. */
+const issuesTo = (what: 'save' | 'try') => ruleDraftIssues(form.value).filter(({ place }) => what === 'save' || place !== 'name');
+const issues = computed(() => (attempted.value === undefined ? [] : issuesTo(attempted.value)));
 watch(issues, (left) => {
-  if (left.length === 0) attempted.value = false;
+  if (left.length === 0) attempted.value = undefined;
 });
 const issuesAt = (place: RuleDraftPlace): RuleDraftValidationIssue[] => issues.value.filter((found) => found.place === place).map((found) => found.issue);
 const errorAt = (place: RuleDraftPlace): string | undefined => {
@@ -221,11 +229,18 @@ async function statusDoubt(): Promise<StatusDoubt | undefined> {
   return props.actions.checkStatus({ trigger: draftToTrigger(trigger), conditions, actions });
 }
 
+/** ADR-0148 §4: the rule as the form has it, on the ticket with that number. Nothing is asked of the API for one that lacks something: its steps say what. */
+async function tryOn(ticketNumber: string): Promise<AutomationTrialOutcome> {
+  if (issuesTo('try').length === 0) return props.actions.tryRule(ticketNumber, said.value);
+  attempted.value ??= 'try';
+  return { ok: false, code: INCOMPLETE_RULE };
+}
+
 async function submit(): Promise<void> {
   if (busy.value) return;
   notice.value = undefined;
-  if (ruleDraftIssues(form.value).length > 0) {
-    attempted.value = true;
+  if (issuesTo('save').length > 0) {
+    attempted.value = 'save';
     await showFirstIssue();
     return;
   }
@@ -301,6 +316,15 @@ async function save(): Promise<void> {
           v-if="dirty"
           data-part="rule-unsaved"
         >{{ t('config.automations.unsaved') }}</span></span>
+        <UiButton
+          type="button"
+          variant="secondary"
+          data-part="rule-try"
+          :aria-current="chosen === 'try' ? 'step' : undefined"
+          @click="choose('try')"
+        >
+          {{ t('config.automations.trial.open') }}
+        </UiButton>
         <UiButton
           type="submit"
           :busy="busy"
@@ -436,6 +460,18 @@ async function save(): Promise<void> {
           />
         </div>
         <div
+          v-show="chosen === 'try'"
+          class="rule-editor__step"
+          data-step="try"
+        >
+          <h2>{{ t('config.automations.trial.open') }}</h2>
+          <AutomationRuleTrial
+            :rule="said"
+            :names="names"
+            :attempt="tryOn"
+          />
+        </div>
+        <div
           v-if="phone"
           class="rule-editor__done"
         >
@@ -480,9 +516,16 @@ async function save(): Promise<void> {
 .rule-editor__bar > :first-child {
   margin-inline-start: calc(-1 * var(--space-4)); /* the words of a quiet button line up with the page */
 }
+/* Open, as a chosen step is: an edge of 2 px drawn inside. */
+.rule-editor__save [aria-current] {
+  box-shadow: inset 0 0 0 1px var(--color-action-text);
+}
 .rule-editor__unsaved {
   color: var(--color-ink-muted);
   font-size: var(--text-sm);
+}
+.rule-editor__unsaved:empty {
+  margin-inline-end: calc(-1 * var(--space-3)); /* it stays to announce its words, with no gap of its own */
 }
 .rule-editor__name {
   display: flex;

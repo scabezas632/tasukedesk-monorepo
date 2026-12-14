@@ -1,6 +1,6 @@
 import { ref, watch, type Ref } from 'vue';
-import type { AutomationRule, AutomationRuleCreated, AutomationRuleList, AutomationStatusCheck, AutomationVersion, CheckAutomationStatusRequest } from '@tasuke/sdk';
-import type { UpdateAutomationRuleRequest } from '@tasuke/sdk';
+import type { AutomationRule, AutomationRuleCreated, AutomationRuleList, AutomationRuleListItem, AutomationRuleTrial, AutomationStatusCheck, AutomationVersion, CheckAutomationStatusRequest } from '@tasuke/sdk';
+import type { TryAutomationRuleRequest, UpdateAutomationRuleRequest } from '@tasuke/sdk';
 import type { RuleDraft } from '../utils/automation-rule-draft';
 import { draftToCreate, draftToUpdate } from '../utils/automation-rule-draft';
 import { isStatusAction } from '../utils/automation-status-check';
@@ -8,6 +8,12 @@ import type { StatusCheckScope, StatusDoubt } from '../utils/automation-status-c
 import { problemCode } from '../utils/problem';
 
 export type AutomationOutcome = { ok: true } | { ok: false; code?: string };
+
+/** The parts of a rule, saved or not, that decide what it does to a ticket (ADR-0148 §4). */
+export type TriedRule = Pick<AutomationRule, 'trigger' | 'conditions' | 'actions'>;
+export type AutomationTrialOutcome = { ok: true; trial: AutomationRuleTrial } | { ok: false; code: string };
+/** The code of a trial that was not asked for: the rule lacks something the form already says. */
+export const INCOMPLETE_RULE = 'INCOMPLETE_RULE';
 
 export interface AutomationRuleActions {
   enable(ruleId: string): Promise<AutomationOutcome>;
@@ -18,6 +24,8 @@ export interface AutomationRuleActions {
   reorder(ruleIds: readonly string[]): Promise<AutomationOutcome>;
   /** ADR-0144 §4: what to warn about before saving or turning on a rule; `undefined` when its status action works, or it has none. It never fails. */
   checkStatus(rule: StatusCheckScope): Promise<StatusDoubt | undefined>;
+  /** ADR-0148 §4: what the rule would do to the ticket with that number. It changes nothing, so the list is not read again. */
+  tryRule(ticketNumber: string, rule: TriedRule): Promise<AutomationTrialOutcome>;
 }
 
 /**
@@ -25,7 +33,7 @@ export interface AutomationRuleActions {
  */
 export function useAutomationRules(productId: Ref<string | undefined>, active: Ref<boolean> = ref(true)) {
   const api = useApi();
-  const items = ref<readonly AutomationRule[]>([]);
+  const items = ref<readonly AutomationRuleListItem[]>([]);
   const orderVersion = ref(0);
   const status = ref<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const code = ref<string>();
@@ -153,6 +161,17 @@ export function useAutomationRules(productId: Ref<string | undefined>, active: R
         return works ? undefined : (reason ?? 'CHECK_FAILED');
       } catch {
         return 'CHECK_FAILED';
+      }
+    },
+    tryRule: async (ticketNumber, { trigger, conditions, actions: list }) => {
+      try {
+        const trial = await api<AutomationRuleTrial>(`/api/products/${productId.value}/automation-rules/trial`, {
+          method: 'POST',
+          body: { ticketNumber, rule: { trigger, conditions, actions: list } } satisfies TryAutomationRuleRequest,
+        });
+        return { ok: true, trial };
+      } catch (error) {
+        return { ok: false, code: problemCode(error) };
       }
     },
   };

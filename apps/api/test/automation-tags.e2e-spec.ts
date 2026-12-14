@@ -75,7 +75,7 @@ describe('automation rules with tags through the app', () => {
 
     expect(await tagsOf(tagged)).toEqual([followUp]);
     expect(await tagsOf(untagged)).toEqual([]);
-    expect((await runsOf(ruleId)).map((run) => [run.ticketId, run.actions])).toEqual([[tagged, [{ type: 'SET_PRIORITY', outcome: 'DONE' }, { type: 'ADD_TICKET_TAG', outcome: 'DONE' }]]]);
+    expect((await runsOf(ruleId)).map((run) => [run.ticketId, run.actions])).toEqual([[tagged, [{ type: 'SET_PRIORITY', outcome: 'DONE', change: { from: 'NORMAL', to: 'HIGH' } }, { type: 'ADD_TICKET_TAG', outcome: 'DONE' }]]]);
     const [event] = await tagEvents(tagged);
     expect([event?.['actor'], event?.['payload']]).toEqual([{ type: 'AUTOMATION', id: ruleId }, { ticketId: tagged, productId: w.productA, added: [followUp], removed: [] }]);
   });
@@ -107,7 +107,7 @@ describe('automation rules with tags through the app', () => {
     await settle();
 
     expect(await tagsOf(ticketId)).toEqual([]);
-    expect((await runsOf(ruleId))[0]?.actions).toEqual([{ type: 'ADD_TICKET_TAG', outcome: 'REFUSED', code: 'TAG_NOT_AVAILABLE' }, { type: 'SET_PRIORITY', outcome: 'DONE' }]);
+    expect((await runsOf(ruleId))[0]?.actions).toEqual([{ type: 'ADD_TICKET_TAG', outcome: 'REFUSED', code: 'TAG_NOT_AVAILABLE' }, { type: 'SET_PRIORITY', outcome: 'DONE', change: { from: 'NORMAL', to: 'HIGH' } }]);
     const refused = w.problem(await w.as(w.http.post(rules()), admin).send({ name: 'Otra', trigger: { type: 'EVENT', event: 'TICKET_CREATED' }, conditions: { all: [], any: [] }, actions: [{ type: 'REMOVE_TICKET_TAG', tagId: stale }], stopProcessing: false }).expect(422));
     expect(refused).toMatchObject({ code: 'AUTOMATION_RULE_TAG_UNAVAILABLE', field: 'actions' });
     // a condition may still name it: a ticket or a company may keep an archived tag

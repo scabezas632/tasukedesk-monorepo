@@ -1659,6 +1659,11 @@ export type AutomationCondition = {
   value: string | number | boolean;
 };
 
+export interface AutomationConditionTrial {
+  actual?: string | number | boolean | string[] | null;
+  holds: boolean;
+}
+
 export interface AutomationConditions {
   /** @maxItems 100 */
   all: AutomationCondition[];
@@ -1738,14 +1743,53 @@ export interface AutomationRuleLabelList {
   items: AutomationRuleLabel[];
 }
 
+export interface AutomationRuleListItem {
+  actions: AutomationAction[];
+  conditions: AutomationConditions;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  createdAt: string;
+  enabled: boolean;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  lastRanAt: string | null;
+  name: string;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  position: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  stopProcessing: boolean;
+  trigger: AutomationTrigger;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  updatedAt: string;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  version: number;
+}
+
 export interface AutomationRuleList {
-  items: AutomationRule[];
+  items: AutomationRuleListItem[];
   /**
      * @minimum 0
      * @maximum 9007199254740991
      */
   version: number;
 }
+
+export type AutomationRuleRunActionsItemChange = {
+  /** @nullable */
+  from: string | null;
+  /** @nullable */
+  to: string | null;
+};
 
 export type AutomationRuleRunActionsItemOutcome = typeof AutomationRuleRunActionsItemOutcome[keyof typeof AutomationRuleRunActionsItemOutcome];
 
@@ -1773,6 +1817,7 @@ export const AutomationRuleRunActionsItemType = {
 } as const;
 
 export type AutomationRuleRunActionsItem = {
+  change?: AutomationRuleRunActionsItemChange;
   code?: string;
   outcome: AutomationRuleRunActionsItemOutcome;
   type: AutomationRuleRunActionsItemType;
@@ -1798,6 +1843,15 @@ export const AutomationRuleRunEvent = {
   CUSTOM_FIELDS_CHANGED: 'CUSTOM_FIELDS_CHANGED',
 } as const;
 
+/**
+ * @nullable
+ */
+export type AutomationRuleRunTicket = {
+  number: string;
+  /** @nullable */
+  subject: string | null;
+} | null;
+
 export interface AutomationRuleRun {
   actions: AutomationRuleRunActionsItem[];
   /** @nullable */
@@ -1806,6 +1860,8 @@ export interface AutomationRuleRun {
   id: string;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   ranAt: string;
+  /** @nullable */
+  ticket: AutomationRuleRunTicket;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   ticketId: string;
 }
@@ -1814,6 +1870,92 @@ export interface AutomationRuleRunList {
   items: AutomationRuleRun[];
   /** @nullable */
   nextCursor: string | null;
+}
+
+export type AutomationRuleTrialActionsItemChange = {
+  /** @nullable */
+  from: string | null;
+  /** @nullable */
+  to: string | null;
+};
+
+export type AutomationRuleTrialActionsItemOutcome = typeof AutomationRuleTrialActionsItemOutcome[keyof typeof AutomationRuleTrialActionsItemOutcome];
+
+
+export const AutomationRuleTrialActionsItemOutcome = {
+  DONE: 'DONE',
+  UNCHANGED: 'UNCHANGED',
+  REFUSED: 'REFUSED',
+} as const;
+
+export type AutomationRuleTrialActionsItemType = typeof AutomationRuleTrialActionsItemType[keyof typeof AutomationRuleTrialActionsItemType];
+
+
+export const AutomationRuleTrialActionsItemType = {
+  SET_ASSIGNEE: 'SET_ASSIGNEE',
+  SET_PRIORITY: 'SET_PRIORITY',
+  SET_TOPIC: 'SET_TOPIC',
+  SET_STATUS_CATEGORY: 'SET_STATUS_CATEGORY',
+  ADD_INTERNAL_NOTE: 'ADD_INTERNAL_NOTE',
+  NOTIFY_AGENTS: 'NOTIFY_AGENTS',
+  SEND_CUSTOMER_NOTICE: 'SEND_CUSTOMER_NOTICE',
+  ADD_TICKET_TAG: 'ADD_TICKET_TAG',
+  REMOVE_TICKET_TAG: 'REMOVE_TICKET_TAG',
+  SET_STATUS: 'SET_STATUS',
+} as const;
+
+export type AutomationRuleTrialActionsItem = {
+  change?: AutomationRuleTrialActionsItemChange;
+  code?: string;
+  outcome: AutomationRuleTrialActionsItemOutcome;
+  type: AutomationRuleTrialActionsItemType;
+};
+
+export type AutomationRuleTrialConditions = {
+  all: AutomationConditionTrial[];
+  any: AutomationConditionTrial[];
+};
+
+export type AutomationRuleTrialTicket = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  number: string;
+  /** @nullable */
+  subject: string | null;
+};
+
+export type AutomationRuleTrialTimeStatusCategory = typeof AutomationRuleTrialTimeStatusCategory[keyof typeof AutomationRuleTrialTimeStatusCategory];
+
+
+export const AutomationRuleTrialTimeStatusCategory = {
+  NEW: 'NEW',
+  OPEN: 'OPEN',
+  WAITING_CUSTOMER: 'WAITING_CUSTOMER',
+  ON_HOLD: 'ON_HOLD',
+  SOLVED: 'SOLVED',
+  CLOSED: 'CLOSED',
+} as const;
+
+/**
+ * @nullable
+ */
+export type AutomationRuleTrialTime = {
+  inStatus: boolean;
+  longEnough: boolean;
+  statusCategory: AutomationRuleTrialTimeStatusCategory;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  statusEnteredAt: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  statusId: string;
+} | null;
+
+export interface AutomationRuleTrial {
+  actions: AutomationRuleTrialActionsItem[];
+  applies: boolean;
+  conditions: AutomationRuleTrialConditions;
+  ticket: AutomationRuleTrialTicket;
+  /** @nullable */
+  time: AutomationRuleTrialTime;
 }
 
 /**
@@ -9635,6 +9777,22 @@ export interface TriagedTicket {
   statusCategory: TriagedTicketStatusCategory;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   statusId: string;
+}
+
+export type TryAutomationRuleRequestRule = {
+  /** @maxItems 50 */
+  actions: AutomationAction[];
+  conditions: AutomationConditions;
+  trigger: AutomationTrigger;
+};
+
+export interface TryAutomationRuleRequest {
+  rule: TryAutomationRuleRequestRule;
+  /**
+     * @minLength 1
+     * @maxLength 50
+     */
+  ticketNumber: string;
 }
 
 export interface UnreadNotificationCount {

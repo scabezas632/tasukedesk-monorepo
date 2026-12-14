@@ -21,8 +21,6 @@ import type { Ticket } from '../domain/ticket.js';
 import { customerCustomFieldTextsOf } from '../domain/ticket-custom-fields.js';
 import type { CustomFieldFormEntry } from '../domain/ticket-custom-fields.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
-import type { EmailDetails, Message } from '../domain/message.js';
-import { MessageVisibility } from '../domain/ticket-vocabulary.js';
 import type { CustomerChannelCheck } from './customer-channel-check.js';
 import { missingCustomerFieldsOf, missingFieldsText } from './missing-customer-fields.js';
 import type { AutomationNoticeTemplateDirectory, AutomationRuleNotice } from './ports/automation-notice-template.directory.js';
@@ -36,6 +34,8 @@ import type { OutboundSystemNotice, SystemNoticeChannel, SystemNoticeOutcome } f
 import type { NoticeChange, NoticeFailureReason, QuotaPlace, SupportAddressDirectory, SystemNoticeLog, SystemNoticeQuota, SystemNoticeRecord } from './ports/system-notice.log.js';
 import type { TeamDirectory } from './ports/team.directory.js';
 import { NoticeSkipReason, systemNoticeRefusal, SystemNoticeKind } from './system-notice.policy.js';
+import { notifiedRecently, openingOriginOf, recipientFactsOf, UNCERTAIN_NOTICE_HORIZON_MS } from './system-notice-guards.js';
+import type { NoticeOrigin } from './system-notice-guards.js';
 import { SYSTEM_NOTICES_FAILED, SYSTEM_NOTICES_SENT, SYSTEM_NOTICES_SKIPPED } from './system-notice.metrics.js';
 
 /** ADR-0050 §5, as a reply (ADR-0048 §9): the channel is tried four times in all, 1, 5 and 15 minutes apart. */
@@ -46,11 +46,6 @@ export const SEND_SYSTEM_NOTICE_RETRY_POLICY: RetryPolicy = { maxAttempts: NOTIC
 
 /** An acknowledgement that cannot leave within an hour (no mailbox, a disconnected one) is abandoned: one that arrives later than that helps nobody. */
 export const NOTICE_UNAVAILABLE_LIMIT_MS = 3_600_000;
-/**
- * How long an uncertain escalation notice of another window counts as having left (ADR-0053 §4.4): its last hand-over happens within about two hours of
- * its opening (the retries and `NOTICE_UNAVAILABLE_LIMIT_MS`), so one opened more than the 24-hour separation and those two hours ago is over either way.
- */
-const UNCERTAIN_NOTICE_HORIZON_MS = ESCALATION_NOTICE_SEPARATION_MS + 2 * 3_600_000;
 const UNAVAILABLE_WAIT_MS = 60_000;
 
 /** ADR-0050 §4.5: at most three acknowledgements per address and product in 24 hours (the NOT_SUPPORT notice is counted apart, by the same rule). */
@@ -196,12 +191,6 @@ function counterpartOf(kind: SystemNoticeKind, ruleId: string | undefined, rules
 const openedBefore = (other: SystemNoticeRecord, mine: SystemNoticeRecord): boolean =>
   other.createdAt.getTime() < mine.createdAt.getTime() || (other.createdAt.getTime() === mine.createdAt.getTime() && other.id < mine.id);
 
-/** `jane+tag@x` is `jane@x`: the directory keeps the mailboxes without their subaddresses. */
-const withoutSubaddress = (address: string): string => {
-  const [local = '', domain = ''] = normalized(address).split('@');
-  return `${local.split('+')[0] ?? ''}@${domain}`;
-};
-
 /**
  * Sends one of the automatic notices of golden rule 1 (ADR-0050, ADR-0035 §3-4, ADR-0053, ADR-0085 §3), run by the scheduler task that an e-mail on a
  * discarded ticket (NOT_SUPPORT) or a rule of the product (its notice, once per rule and event, counted per rule in the per-address limit) scheduled. The
@@ -288,11 +277,9 @@ export class SendSystemNotice {
       automationOnEscalation: automation && record.onEscalation,
       statusCategory: state.type === 'PRODUCT' ? state.statusCategory : null,
       escalationWindowOpen: escalationGuards && (await this.escalationWindowOpen(ticket.id, run)),
-      notifiedRecently: escalationGuards && (await this.notifiedRecently(ticket.id, record.id, ctx)),
+      notifiedRecently: escalationGuards && (await notifiedRecently(this.deps.log, ticket.id, record.id, ctx.now)),
       senderAuthenticated: origin.senderAuthenticated,
-      recipient,
-      recipientIsMailbox: await this.deps.addresses.isMailboxAddress(withoutSubaddress(recipient)),
-      mailboxReadOnly: await this.deps.channelCheck.isReadOnly({ id: ticket.id, source: snapshot.source, productId: ticket.productId }),
+      ...(await recipientFactsOf(this.deps, snapshot)),
     });
     if (refusal !== undefined) return this.skip(record, place, refusal, ctx);
     // ADR-0145 §3: a notice that asks for the missing fields leaves only while there is something new to ask for; read now, so it names what is missing today.
@@ -353,18 +340,9 @@ export class SendSystemNotice {
    * them. The escalation notice and a rule's notice check the e-mail that opened the ticket (ADR-0053 §4.7) and answer the thread as a reply does (ADR-0048 §8): the
    * `Message-ID`s of the PUBLIC messages the customer has seen (theirs and the replies that left), the latest one as `In-Reply-To`. Never an internal note.
    */
-  private async originOf(run: SendSystemNoticeRun, ticketId: string): Promise<{ readonly email: EmailDetails | undefined; readonly senderAuthenticated: boolean; readonly thread: readonly string[] }> {
+  private async originOf(run: SendSystemNoticeRun, ticketId: string): Promise<NoticeOrigin> {
     if (run.kind === SystemNoticeKind.ESCALATION_NOTICE || run.kind === SystemNoticeKind.AUTOMATION_NOTICE || run.kind === SystemNoticeKind.SATISFACTION_SURVEY) {
-      const seen = (await this.deps.messages.findByTicket(ticketId, { visibility: MessageVisibility.PUBLIC })).filter((message: Message) => message.deliveryStatus === undefined || message.deliveryStatus === 'SENT');
-      const opening = seen.find((message) => message.deliveryStatus === undefined && message.toSnapshot().email !== undefined);
-      const email = opening?.toSnapshot().email ?? undefined;
-      const thread = seen.flatMap((message) => message.emailMessageId ?? message.knownMessageIds); // an imported message stands for the source's notifications (ADR-0078 §6)
-      if (email !== undefined) return { email, senderAuthenticated: email.senderAuthenticated, thread };
-      // ADR-0095 sections 4 and 10: a ticket a move or a split into another product opened starts with copies, which keep no e-mail facts; the conversation
-      // copied with them says whether its sender was authenticated. A ticket with neither is never sent a notice. It holds for the three kinds alike: the
-      // escalation notice and the satisfaction survey reach the same customer on the ticket the case became, as a rule's notice does.
-      const conversation = await this.deps.conversations.findByTicket(ticketId);
-      return { email, senderAuthenticated: conversation.isSome() && conversation.unwrap().toSnapshot().senderAuthenticated, thread };
+      return openingOriginOf(this.deps, ticketId);
     }
     const message = run.messageId === undefined ? undefined : await this.deps.messages.findById(run.messageId);
     const email = message !== undefined && message.isSome() && message.unwrap().ticketId === ticketId ? (message.unwrap().toSnapshot().email ?? undefined) : undefined;
@@ -380,18 +358,6 @@ export class SendSystemNotice {
     if (origin === null || origin === undefined || (origin.kind !== 'MOVE' && origin.kind !== 'SPLIT')) return '';
     const found = await this.deps.tickets.findById(origin.ticketId);
     return found.isSome() ? found.unwrap().number : '';
-  }
-
-  /**
-   * ADR-0053 §4.4: an escalation notice of the ticket left within the last 24 hours, whatever its window, the notices of the rules that stand for it
-   * included (ADR-0085 §9). One of another window that may have left without an
-   * answer (handed over, still pending its retry), opened within `UNCERTAIN_NOTICE_HORIZON_MS`, counts as left now: its retry is then skipped as WINDOW_CLOSED, so it is never known, and two notices to
-   * the customer within 24 hours are worse than one (at most once).
-   */
-  private async notifiedRecently(ticketId: string, recordId: string, ctx: DomainContext): Promise<boolean> {
-    const last = await this.deps.log.lastSentAt(ticketId, SystemNoticeKind.ESCALATION_NOTICE);
-    if (last !== undefined && ctx.now.getTime() - last.getTime() < ESCALATION_NOTICE_SEPARATION_MS) return true;
-    return this.deps.log.uncertainOther(ticketId, SystemNoticeKind.ESCALATION_NOTICE, recordId, new Date(ctx.now.getTime() - UNCERTAIN_NOTICE_HORIZON_MS));
   }
 
   /**

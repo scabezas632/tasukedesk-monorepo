@@ -5,15 +5,17 @@ import {
   automationRuleListSchema,
   automationRuleRunListSchema,
   automationRuleSchema,
+  automationRuleTrialSchema,
   automationStatusCheckSchema,
   automationVersionSchema,
   checkAutomationStatusRequestSchema,
   createAutomationRuleRequestSchema,
   listAutomationRuleRunsQuerySchema,
   reorderAutomationRulesRequestSchema,
+  tryAutomationRuleRequestSchema,
   updateAutomationRuleRequestSchema,
 } from '@tasuke/contracts';
-import type { AutomationRule, AutomationRuleCreated, AutomationRuleLabelList, AutomationRuleList, AutomationRuleRunList, AutomationStatusCheck, AutomationVersion, CheckAutomationStatusRequest, CreateAutomationRuleRequest, ReorderAutomationRulesRequest, UpdateAutomationRuleRequest } from '@tasuke/contracts';
+import type { AutomationRule, AutomationRuleCreated, AutomationRuleLabelList, AutomationRuleList, AutomationRuleListItem, AutomationRuleRunList, AutomationRuleTrial, AutomationStatusCheck, AutomationVersion, CheckAutomationStatusRequest, CreateAutomationRuleRequest, ReorderAutomationRulesRequest, TryAutomationRuleRequest, UpdateAutomationRuleRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -33,8 +35,9 @@ import {
   ReorderAutomationRules,
   UpdateAutomationRule,
 } from '../../application/automation-rule-administration.js';
-import type { AutomationRuleView } from '../../application/automation-rule-administration.js';
+import type { AutomationRuleListItem as AutomationRuleListView, AutomationRuleView } from '../../application/automation-rule-administration.js';
 import { CheckStatusAction } from '../../application/check-status-action.js';
+import { TryAutomationRule } from '../../application/try-automation-rule.js';
 import type { AutomationRuleDefinition } from '../../domain/automation-rule.js';
 
 /** The ids in a path: any text up to a bound. What is not an id of a rule of the product is a 404 `AUTOMATION_RULE_NOT_FOUND`, never repeated. */
@@ -46,6 +49,7 @@ type RunsQuery = z.infer<typeof listAutomationRuleRunsQuerySchema>;
 
 /** The wire shape of a rule: plain JSON copies, dates as ISO text. The response schema is an allowlist, so the shapes cannot drift apart unnoticed. */
 const toWire = (view: AutomationRuleView): AutomationRule => JSON.parse(JSON.stringify(view)) as AutomationRule;
+const toListItem = (view: AutomationRuleListView): AutomationRuleListItem => JSON.parse(JSON.stringify(view)) as AutomationRuleListItem;
 
 /** The definition in a request, as the domain reads it (it validates every part again and names the one it refuses). */
 const definitionOf = (body: CreateAutomationRuleRequest | UpdateAutomationRuleRequest): AutomationRuleDefinition => ({
@@ -76,15 +80,16 @@ export class AutomationRulesController {
     private readonly reorderAutomationRules: ReorderAutomationRules,
     private readonly listAutomationRuleRuns: ListAutomationRuleRuns,
     private readonly checkStatusAction: CheckStatusAction,
+    private readonly tryAutomationRule: TryAutomationRule,
   ) {}
 
-  /** Every rule of the product in the order they apply, each with its `position`, and the `version` of that order (what a reorder names). */
+  /** Every rule of the product in the order they apply, each with its `position` and when it last applied (`lastRanAt`, ADR-0148), and the `version` of that order (what a reorder names). */
   @Get(':productId/automation-rules')
   @ApiOk(automationRuleListSchema)
   @ApiProblems(401, 403, 500)
   async list(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<AutomationRuleList> {
     const list = orProblem(await this.listAutomationRules.execute({ actor, productId: path.productId }));
-    return { items: list.items.map(toWire), version: list.version };
+    return { items: list.items.map(toListItem), version: list.version };
   }
 
   /** The id and name of each rule of the product, for agents who work in it (ADR-0085 §5). */
@@ -128,6 +133,20 @@ export class AutomationRulesController {
     return orProblem(await this.checkStatusAction.execute({ actor, productId: path.productId, scope: body }));
   }
 
+  /**
+   * ADR-0148 §4, «Probar con un ticket»: whether a rule, saved or not, applies to a ticket as it is now, which condition fails and what each action would do. It
+   * changes, sends and logs nothing. 404 `AUTOMATION_TRIAL_TICKET_NOT_FOUND` for a number that is not of a ticket of the product the admin reads, or of a
+   * discarded one; 422 `INVALID_AUTOMATION_RULE` for a rule that could not be saved. A name is not asked.
+   */
+  @Post(':productId/automation-rules/trial')
+  @HttpCode(200)
+  @ApiOk(automationRuleTrialSchema, { description: 'What the rule would do to the ticket' })
+  @ApiProblems(401, 403, 404, 422, 500)
+  async trial(@Param({ schema: productPath }) path: ProductPath, @Body({ schema: tryAutomationRuleRequestSchema }) body: TryAutomationRuleRequest, @CurrentActor() actor: AgentActorRef): Promise<AutomationRuleTrial> {
+    const tried = orProblem(await this.tryAutomationRule.execute({ actor, productId: path.productId, ticketNumber: body.ticketNumber, rule: body.rule }));
+    return JSON.parse(JSON.stringify(tried)) as AutomationRuleTrial;
+  }
+
   @Get(':productId/automation-rules/:ruleId')
   @ApiOk(automationRuleSchema)
   @ApiProblems(401, 403, 404, 500)
@@ -137,7 +156,7 @@ export class AutomationRulesController {
 
   /**
    * ADR-0085 §7: a page of the rule's history, newest first: when it ran, on which ticket, on what event and what each action did (`DONE`, `UNCHANGED`, or
-   * `REFUSED` with its code). 422 `INVALID_LIST_QUERY` for a limit or a cursor that cannot exist.
+   * `REFUSED` with its code), with the value a field had and the one it got (ADR-0148). The `ticket` is named only to who reads it. 422 `INVALID_LIST_QUERY` for a limit or a cursor that cannot exist.
    */
   @Get(':productId/automation-rules/:ruleId/runs')
   @ApiOk(automationRuleRunListSchema)
@@ -145,7 +164,7 @@ export class AutomationRulesController {
   async runs(@Param({ schema: rulePath }) path: RulePath, @Query({ schema: listAutomationRuleRunsQuerySchema }) query: RunsQuery, @CurrentActor() actor: AgentActorRef): Promise<AutomationRuleRunList> {
     const page = orProblem(await this.listAutomationRuleRuns.execute({ actor, productId: path.productId, ruleId: path.ruleId, ...(query.limit === undefined ? {} : { limit: query.limit }), ...(query.cursor === undefined ? {} : { cursor: query.cursor }) }));
     return {
-      items: page.items.map((run) => ({ id: run.id, ticketId: run.ticketId, event: run.event, ranAt: run.ranAt.toISOString(), actions: run.actions.map((action) => ({ ...action })) })),
+      items: page.items.map((run) => ({ id: run.id, ticketId: run.ticketId, ticket: run.ticket, event: run.event, ranAt: run.ranAt.toISOString(), actions: run.actions.map((action) => ({ ...action })) })),
       nextCursor: page.nextCursor,
     };
   }

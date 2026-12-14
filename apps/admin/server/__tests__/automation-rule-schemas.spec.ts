@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { draftToCreate, draftToUpdate, emptyRuleDraft } from '../../app/utils/automation-rule-draft';
-import { checkAutomationStatusBody, createAutomationRuleBody, updateAutomationRuleBody } from '../utils/automation-rule-schemas';
+import { checkAutomationStatusBody, createAutomationRuleBody, tryAutomationRuleBody, updateAutomationRuleBody } from '../utils/automation-rule-schemas';
 
 const base = {
   name: 'Test',
@@ -122,6 +122,17 @@ describe('the action on one status and its check (ADR-0144 BFF)', () => {
     expect(checkAutomationStatusBody.safeParse({ ...scope, action: { type: 'SET_STATUS_CATEGORY', category: 'OPEN' } }).success).toBe(true);
     for (const wrong of [{ action: { type: 'SET_PRIORITY', priority: 'HIGH' } }, { action: undefined }, { name: 'Test' }]) {
       expect(checkAutomationStatusBody.safeParse({ ...scope, ...wrong }).success).toBe(false);
+    }
+  });
+});
+
+describe('tryAutomationRuleBody (ADR-0148 BFF)', () => {
+  const body = { ticketNumber: 'IBU-1042', rule: { trigger: base.trigger, conditions: base.conditions, actions: base.actions } };
+
+  it('takes the number of a ticket and the parts of a rule that decide what it does, and nothing else', () => {
+    expect(tryAutomationRuleBody.parse({ ...body, ticketNumber: ' ibu-1042 ' })).toEqual({ ...body, ticketNumber: 'ibu-1042' });
+    for (const wrong of [{ ticketNumber: ' ' }, { ticketNumber: 'x'.repeat(51) }, { rule: { ...body.rule, name: 'Test' } }, { rule: undefined }, { productId: 'p' }]) {
+      expect(tryAutomationRuleBody.safeParse({ ...body, ...wrong }).success).toBe(false);
     }
   });
 });

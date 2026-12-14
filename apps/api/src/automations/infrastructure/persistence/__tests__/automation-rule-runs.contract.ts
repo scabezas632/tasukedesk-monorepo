@@ -37,6 +37,16 @@ export function automationRuleRunsContract(make: () => Promise<{ runs: Automatio
       expect(await runs.pageOf(RULE, { limit: 10 })).toEqual([run(1)]);
     });
 
+    it('keeps what an action changed, with nothing for a field that had no value (ADR-0148 §1), and nothing for an action that names none', async () => {
+      const actions: AutomationRuleRun['actions'] = [
+        { type: 'SET_PRIORITY', outcome: 'DONE', change: { from: 'NORMAL', to: 'HIGH' } },
+        { type: 'SET_TOPIC', outcome: 'DONE', change: { from: null, to: '00000000-0000-7000-8000-0000000000c7' } },
+        { type: 'ADD_INTERNAL_NOTE', outcome: 'DONE' },
+      ];
+      await runs.record(run(1, { actions }));
+      expect((await runs.pageOf(RULE, { limit: 10 }))[0]?.actions).toEqual(actions);
+    });
+
     it('keeps a run of a rule by time, which ran on the hourly check and on no event (ADR-0085 §4)', async () => {
       await runs.record(run(1, { event: null }));
       expect(await runs.pageOf(RULE, { limit: 10 })).toEqual([run(1, { event: null })]);
@@ -48,6 +58,16 @@ export function automationRuleRunsContract(make: () => Promise<{ runs: Automatio
       expect((await runs.pageOf(RULE.toUpperCase(), { limit: 2 })).map((entry) => entry.id)).toEqual([run(3).id, run(2).id]);
       expect((await runs.pageOf(RULE, { limit: 2, after: run(2).id })).map((entry) => entry.id)).toEqual([run(1).id]);
       expect(await runs.pageOf('not-an-id', { limit: 2 })).toEqual([]);
+    });
+
+    it('answers when each rule last ran, by its newest run, leaving out the ones that never did (ADR-0148 §3)', async () => {
+      const later = new Date(AT.getTime() + 60_000);
+      await runs.record(run(1));
+      await runs.record(run(3, { ranAt: later }));
+      await runs.record(run(2));
+      const NEVER = '00000000-0000-7000-8000-0000000000bd';
+      expect([...(await runs.lastRanAtOf([RULE, NEVER, 'not-an-id']))]).toEqual([[RULE, later]]);
+      expect((await runs.lastRanAtOf([])).size).toBe(0);
     });
 
     it('counts the automatic changes of a ticket, from none, answering the total after each', async () => {

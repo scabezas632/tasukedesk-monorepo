@@ -122,7 +122,7 @@ sistema de las automatizaciones, con estas condiciones, que son las que hoy cump
 ### 7. Quién administra las reglas
 Los administradores de cada producto (ADR-0017) crean, editan, ordenan, encienden y apagan sus reglas. No hay tope de
 reglas por producto ([11](../11-oportunidades-y-paridad.md)). Cada regla tiene un historial de ejecuciones: cuándo
-corrió, sobre qué tickets y qué no pudo hacer.
+corrió, sobre qué tickets, qué cambió y qué no pudo hacer ([ADR-0148](0148-prueba-e-historial-de-las-automatizaciones.md)).
 
 ### 8. Cierre automático
 Cada producto recibe una regla de ejemplo **apagada**: «Cerrar los resueltos tras N días». Los días se cuentan desde

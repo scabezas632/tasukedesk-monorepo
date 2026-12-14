@@ -7,8 +7,19 @@ export interface AutomationActionOutcome {
   readonly code?: string;
 }
 
+/** The value a field had before an action and the one it has after it (ADR-0148 §1): an id or a closed-set code, `null` for none. Never a name. */
+export interface AutomationFieldChange {
+  readonly from: string | null;
+  readonly to: string | null;
+}
+
 export interface AutomationActionRun extends AutomationActionOutcome {
   readonly type: AutomationActionType;
+  /**
+   * What a field action changed (assignee, priority, topic; the status for a status or a category): both values are the same when it was `UNCHANGED`. Absent for
+   * a refused action, for a note, a tag or a notice, and in the runs logged before ADR-0148.
+   */
+  readonly change?: AutomationFieldChange;
 }
 
 /**
@@ -34,6 +45,8 @@ export interface AutomationRuleRunLog {
   record(run: AutomationRuleRun): Promise<void>;
   /** The runs of a rule newer-first, `limit` of them, after the run `after` when given. */
   pageOf(ruleId: string, page: { readonly limit: number; readonly after?: string }): Promise<AutomationRuleRun[]>;
+  /** When each of these rules last ran, by rule id (ADR-0148 §3); a rule without runs kept is left out. The history keeps a run 90 days, so this does too. */
+  lastRanAtOf(ruleIds: readonly string[]): Promise<ReadonlyMap<string, Date>>;
 }
 
 /** ADR-0085 §4: after this many automatic changes of a ticket's fields and notes, the rules stop changing it, and the panel flags it to review the rules. */
