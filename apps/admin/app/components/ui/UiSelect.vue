@@ -1,16 +1,17 @@
 <script setup lang="ts">
-import { computed, nextTick, onUpdated, useId, useTemplateRef } from 'vue';
+import { computed, h, nextTick, onUpdated, useId, useTemplateRef } from 'vue';
+import type { FunctionalComponent } from 'vue';
 import type { SelectMark } from '../../utils/select-marks';
 import UiSelectMark from './UiSelectMark.vue';
 
 /**
  * A native select under a label, whose open list belongs to the panel where the browser lets it (`appearance: base-select`, with a mouse): a white floating list, and a `mark` beside the word of an option. It
- * stays a real select: without that support (Firefox) and on a touch screen, where the phone's own picker stays, the list is the system's, with the words alone. With a `placeholder` the first option is the empty one ("All"). An option can be `disabled`: shown, not chosen. `describedBy` ties the select to the
+ * stays a real select: without that support (Firefox) and on a touch screen, where the phone's own picker stays, the list is the system's, with the words alone. With a `placeholder` the first option is the empty one ("All"). An option can be `disabled`: shown, not chosen. Neighbouring options with the same `group` are listed under its name. `describedBy` ties the select to the
  * id of a text that explains it (why an option is disabled, for instance). A `controlled` select always shows `modelValue`: a choice is asked for, and the select goes back to what
  * the model says until the model changes (a status that moves only when the API says so). An `error` is a sentence under the control, tied to it, as in `UiInput`.
  */
 const props = withDefaults(
-  defineProps<{ label: string; modelValue: string; options: ReadonlyArray<{ value: string; label: string; disabled?: boolean; mark?: SelectMark | undefined }>; placeholder?: string; compact?: boolean; id?: string; hideLabel?: boolean; disabled?: boolean; describedBy?: string; controlled?: boolean; error?: string }>(),
+  defineProps<{ label: string; modelValue: string; options: ReadonlyArray<{ value: string; label: string; disabled?: boolean; mark?: SelectMark | undefined; group?: string | undefined }>; placeholder?: string; compact?: boolean; id?: string; hideLabel?: boolean; disabled?: boolean; describedBy?: string; controlled?: boolean; error?: string }>(),
   { placeholder: undefined, compact: false, id: undefined, hideLabel: false, disabled: false, describedBy: undefined, controlled: false, error: undefined },
 );
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
@@ -20,6 +21,20 @@ const errorId = computed(() => `${id.value}-error`);
 const descriptions = computed(() => [props.error ? errorId.value : '', props.describedBy ?? ''].filter(Boolean).join(' ') || undefined);
 /** Only a mark needs the button that mirrors the chosen option; with words alone the browser shows them itself, and the select holds no other button. */
 const marked = computed(() => props.options.some((option) => option.mark !== undefined));
+
+/** The options in the order they came, the neighbours that name the same `group` together under its name. */
+const sections = computed(() => {
+  const list: Array<{ group: string | undefined; options: (typeof props.options)[number][] }> = [];
+  for (const option of props.options) {
+    const last = list.at(-1);
+    if (last !== undefined && last.group === option.group) last.options.push(option);
+    else list.push({ group: option.group, options: [option] });
+  }
+  return list;
+});
+
+const OptionGroup: FunctionalComponent<{ name: string | undefined }> = ({ name }, { slots }) => (name === undefined ? slots.default?.() : h('optgroup', { label: name, class: 'field__group' }, slots.default?.()));
+OptionGroup.props = ['name'];
 
 const control = useTemplateRef<HTMLSelectElement>('control');
 /** The browser mirrors the chosen option when the choice changes, not when its words do (a change of language, a renamed status): the closed select must not keep the old ones. */
@@ -85,18 +100,24 @@ function keepInsideTheList(event: Event): void {
       >
         <UiSelectMark :word="placeholder" />
       </option>
-      <option
-        v-for="option in options"
-        :key="option.value"
-        class="field__option"
-        :value="option.value"
-        :disabled="option.disabled || undefined"
+      <OptionGroup
+        v-for="(section, index) in sections"
+        :key="index"
+        :name="section.group"
       >
-        <UiSelectMark
-          :word="option.label"
-          :mark="option.mark"
-        />
-      </option>
+        <option
+          v-for="option in section.options"
+          :key="option.value"
+          class="field__option"
+          :value="option.value"
+          :disabled="option.disabled || undefined"
+        >
+          <UiSelectMark
+            :word="option.label"
+            :mark="option.mark"
+          />
+        </option>
+      </OptionGroup>
     </select>
     <p
       v-if="error"
@@ -206,6 +227,16 @@ function keepInsideTheList(event: Event): void {
     /* In the list a long word wraps, whole; the closed select ends it in an ellipsis. */
     .field__option :deep(.select-mark__word) {
       white-space: normal;
+    }
+
+    /* The name of a group is a heading: its options keep their own look. */
+    .field__group {
+      color: var(--color-ink-muted);
+      font-weight: 600;
+    }
+
+    .field__group > .field__option {
+      font-weight: 400;
     }
 
     .field__option:enabled:hover {

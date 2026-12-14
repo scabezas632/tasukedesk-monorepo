@@ -507,7 +507,8 @@ class ProductsTaskRegistration implements OnModuleInit {
         groups: ProductGroupRepository,
         customFields: CustomFieldCatalogRepository,
         organizations: OrganizationCustomFieldCatalogRepository,
-      ) => new ProductsAutomationDirectory(trees, catalogs, teams, products, reader, tags, groups, customFields, organizations),
+        workflows: WorkflowRepository,
+      ) => new ProductsAutomationDirectory(trees, catalogs, teams, products, reader, tags, groups, customFields, organizations, workflows),
       inject: [
         TOPIC_TREE_REPOSITORY,
         STATUS_CATALOG_REPOSITORY,
@@ -518,6 +519,7 @@ class ProductsTaskRegistration implements OnModuleInit {
         PRODUCT_GROUP_REPOSITORY,
         CUSTOM_FIELD_CATALOG_REPOSITORY,
         ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY,
+        WORKFLOW_REPOSITORY,
       ],
     },
     // ADR-0085 §9: the acknowledgement and escalation notice a product's pre-created notice rules start from.

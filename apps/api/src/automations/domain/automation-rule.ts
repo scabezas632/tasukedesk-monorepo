@@ -166,7 +166,8 @@ export type AutomationNoticeRecipients =
   | { readonly kind: 'AGENTS'; readonly agentIds: readonly string[] };
 
 /**
- * ADR-0085 §3: what a rule does, each through the same use case as the change by hand, with the rule's actor (§5). The status is set by CATEGORY (ADR-0084 §3).
+ * ADR-0085 §3: what a rule does, each through the same use case as the change by hand, with the rule's actor (§5). The status is set by CATEGORY (ADR-0084 §3)
+ * or as one status by its id, never by its name (ADR-0144 §1, golden rule 5).
  * A topic is never removed (ADR-0042). The customer notice is a system notice whose template the admin writes with the allowed fields only (golden rule 1):
  * never `ReplyToCustomer`, never a quick reply.
  */
@@ -180,11 +181,17 @@ export type AutomationAction =
   | { readonly type: 'SEND_CUSTOMER_NOTICE'; readonly template: string }
   /** ADR-0091 §5: add or remove one tag of the product's catalog on the ticket, through `ChangeTicketTags`. Never a company's tags. */
   | { readonly type: 'ADD_TICKET_TAG'; readonly tagId: string }
-  | { readonly type: 'REMOVE_TICKET_TAG'; readonly tagId: string };
+  | { readonly type: 'REMOVE_TICKET_TAG'; readonly tagId: string }
+  /** ADR-0144 §1: the ticket to one status of the product, of any category, along an edge of its workflow version that asks nothing of who moves. */
+  | { readonly type: 'SET_STATUS'; readonly statusId: string };
 export type AutomationActionType = AutomationAction['type'];
 
 /** The actions a rule may hold once at most: two values for one field, or two notices to the customer, would contradict each other. */
-const SINGLE_ACTIONS: ReadonlySet<AutomationActionType> = new Set(['SET_ASSIGNEE', 'SET_PRIORITY', 'SET_TOPIC', 'SET_STATUS_CATEGORY', 'SEND_CUSTOMER_NOTICE']);
+const SINGLE_ACTIONS: ReadonlySet<AutomationActionType> = new Set(['SET_ASSIGNEE', 'SET_PRIORITY', 'SET_TOPIC', 'SET_STATUS_CATEGORY', 'SET_STATUS', 'SEND_CUSTOMER_NOTICE']);
+
+/** The actions that change the status, by category or to one status (ADR-0144 §1). A rule has one of them at most: two would contradict each other. */
+export type AutomationStatusAction = Extract<AutomationAction, { readonly type: 'SET_STATUS_CATEGORY' | 'SET_STATUS' }>;
+export const isStatusAction = (action: AutomationAction): action is AutomationStatusAction => action.type === 'SET_STATUS_CATEGORY' || action.type === 'SET_STATUS';
 
 /** The tag an action adds or removes (ADR-0091 §5): a rule names each tag once, since adding and removing it in one rule would contradict each other. */
 const tagOf = (action: AutomationAction): string | undefined => (action.type === 'ADD_TICKET_TAG' || action.type === 'REMOVE_TICKET_TAG' ? action.tagId : undefined);
@@ -411,6 +418,10 @@ function parseAction(raw: AutomationAction, trigger: AutomationTrigger): Parsed<
     }
     case 'SET_STATUS_CATEGORY':
       return typeof action.category === 'string' && isStatusCategory(action.category) ? Ok({ type: 'SET_STATUS_CATEGORY', category: action.category }) : invalid('actions', 'INVALID');
+    case 'SET_STATUS': {
+      const statusId = idOrNone(action.statusId, false);
+      return statusId === undefined || statusId === null ? invalid('actions', 'INVALID') : Ok({ type: 'SET_STATUS', statusId });
+    }
     case 'ADD_INTERNAL_NOTE':
       return parseNote(action.note).map((note): AutomationAction => ({ type: 'ADD_INTERNAL_NOTE', note }));
     case 'NOTIFY_AGENTS': {
@@ -445,11 +456,31 @@ function parseActions(raw: readonly AutomationAction[], trigger: AutomationTrigg
     if (action.isErr()) return action;
     const { type } = action.unwrap();
     if (SINGLE_ACTIONS.has(type) && actions.some((kept) => kept.type === type)) return invalid('actions', 'DUPLICATE');
+    if (isStatusAction(action.unwrap()) && actions.some(isStatusAction)) return invalid('actions', 'DUPLICATE');
     const tagId = tagOf(action.unwrap());
     if (tagId !== undefined && actions.some((kept) => tagOf(kept) === tagId)) return invalid('actions', 'DUPLICATE');
     actions.push(action.unwrap());
   }
   return Ok(actions);
+}
+
+/** The parts of a rule that decide from which statuses its status action works (ADR-0144 §3). */
+export interface AutomationStatusScope {
+  readonly trigger: AutomationTrigger;
+  readonly conditions: AutomationConditions;
+  readonly action: AutomationStatusAction;
+}
+
+/** ADR-0144 §4: those parts as a rule would keep them, refused as the ones of a rule: what the panel asks about before the rule is saved or turned on. */
+export function parseStatusActionScope(raw: AutomationStatusScope): Parsed<AutomationStatusScope> {
+  const trigger = parseTrigger(raw.trigger);
+  if (trigger.isErr()) return trigger;
+  const conditions = parseConditions(raw.conditions);
+  if (conditions.isErr()) return conditions;
+  const action = parseAction(raw.action, trigger.unwrap());
+  if (action.isErr()) return action;
+  const parsed = action.unwrap();
+  return isStatusAction(parsed) ? Ok({ trigger: trigger.unwrap(), conditions: conditions.unwrap(), action: parsed }) : invalid('actions', 'INVALID');
 }
 
 type ParsedDefinition = Pick<AutomationRuleSnapshot, 'name' | 'trigger' | 'conditions' | 'actions' | 'stopProcessing'>;

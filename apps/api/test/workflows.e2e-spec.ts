@@ -1,4 +1,4 @@
-import { workflowVersionListSchema, workflowVersionPublishedSchema, workflowVersionSchema } from '@tasuke/contracts';
+import { automationRuleCreatedSchema, workflowAutomationCheckSchema, workflowVersionListSchema, workflowVersionPublishedSchema, workflowVersionSchema } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ArchiveStatus } from '../src/products/application/archive-status.js';
 import { PublishWorkflowVersion } from '../src/products/application/publish-workflow-version.js';
@@ -286,6 +286,41 @@ describe('workflow versions through the app: /v1/products/:productId/workflow-ve
       await publish(await w.customer(), w.productA, payload).expect(401);
       await publish(w.service(w.serviceKeyA), w.productA, payload).expect(401);
       await w.http.post(`/v1/products/${w.productA}/workflow-versions`).send(payload).expect(401);
+    });
+  });
+
+  // ADR-0144 §5: the current version is 3, whose only edge goes from the initial status to the REOPEN one.
+  describe('asking which automation rules a draft would stop (PRODUCT_ADMIN of the product)', () => {
+    const check = (who: Headers, productId: string, transitions: unknown) => w.as(w.http.post(`/v1/products/${productId}/workflow-versions/automation-check`), who).send({ transitions });
+    const rule = async (admin: Headers, name: string, statusId: string, enabled = true): Promise<string> => {
+      const body = { name, enabled, trigger: { type: 'EVENT', event: 'TICKET_CREATED' }, conditions: { all: [], any: [] }, actions: [{ type: 'SET_STATUS', statusId }], stopProcessing: false };
+      return automationRuleCreatedSchema.parse((await w.as(w.http.post(`/v1/products/${w.productA}/automation-rules`), admin).send(body).expect(201)).body).id;
+    };
+
+    it('answers the enabled ones with their name and the statuses they stop working from, and publishes nothing', async () => {
+      const admin = await world.productAdminOf(w.productA);
+      const statuses = await statusIds(w.productA);
+      const nuevo = statuses.find((s) => s.name === 'Nuevo')?.id as string;
+      const reopen = statuses.find((s) => s.syncRole === 'REOPEN')?.id as string;
+      const id = await rule(admin, 'Al llegar', reopen);
+      await rule(admin, 'Apagada', reopen, false);
+
+      const same = await check(admin, w.productA, [{ fromStatusId: nuevo, toStatusId: reopen }]).expect(200);
+      expect(workflowAutomationCheckSchema.parse(same.body)).toEqual({ items: [] });
+      for (const draft of [[{ fromStatusId: reopen, toStatusId: nuevo }], [{ fromStatusId: nuevo, toStatusId: reopen, conditions: { assigneeOnly: true } }]]) {
+        const res = await check(admin, w.productA, draft).expect(200);
+        expect(workflowAutomationCheckSchema.parse(res.body)).toEqual({ items: [{ id, name: 'Al llegar', statusIds: [nuevo] }] });
+      }
+      expect(((await list(admin, w.productA).expect(200)).body as Page).items[0]?.number).toBe(3);
+    });
+
+    it('refuses a draft that could not be published with the code publishing it answers, and everybody who does not administer the product', async () => {
+      const nuevo = (await statusIds(w.productA)).find((s) => s.name === 'Nuevo')?.id as string;
+      const draft = [{ fromStatusId: nuevo, toStatusId: UNKNOWN }];
+      expect(w.problem(await check(await world.productAdminOf(w.productA), w.productA, draft).expect(422)).code).toBe('TRANSITION_STATUS_NOT_AVAILABLE');
+      expect(w.problem(await check(await world.productAdminOf(w.productA), w.productA, []).expect(422)).code).toBe('VALIDATION_FAILED');
+      for (const who of await world.notAdminsOfA()) expect(w.problem(await check(who, w.productA, draft).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+      await check(await w.customer(), w.productA, draft).expect(401);
     });
   });
 });

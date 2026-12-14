@@ -189,3 +189,22 @@ describe('where each issue of a draft is (the field that has to change)', () => 
     expect(ruleDraftIssues({ ...emptyRuleDraft(), name: 'Vacía', actions: [] })).toEqual([{ issue: 'actions', place: 'actions' }]);
   });
 });
+
+describe('a draft that changes the status (ADR-0144)', () => {
+  const draft = { ...emptyRuleDraft(), name: 'Regla' };
+
+  it('asks for a status in the action that sets one', () => {
+    expect(ruleDraftValidationIssue({ ...draft, actions: [{ type: 'SET_STATUS', statusId: '' }] })).toBe('status');
+    expect(ruleDraftValidationIssue({ ...draft, actions: [{ type: 'SET_STATUS', statusId: 'st' }] })).toBeUndefined();
+  });
+
+  it('holds one action on the status, of either kind', () => {
+    expect(ruleDraftValidationIssue({ ...draft, actions: [{ type: 'SET_STATUS', statusId: 'st' }, { type: 'SET_STATUS_CATEGORY', category: 'OPEN' }] })).toBe('statusRepeated');
+    expect(ruleDraftValidationIssue({ ...draft, actions: [{ type: 'SET_STATUS', statusId: 'st' }, { type: 'SET_STATUS', statusId: 'other' }] })).toBe('statusRepeated');
+  });
+
+  it('puts each issue at the action that has to change: the empty one, and every one after the first on the status', () => {
+    const list = [{ type: 'SET_STATUS_CATEGORY' as const, category: 'OPEN' as const }, { type: 'SET_PRIORITY' as const, priority: 'LOW' as const }, { type: 'SET_STATUS' as const, statusId: '' }];
+    expect(ruleDraftIssues({ ...draft, actions: list })).toEqual([{ issue: 'status', place: 'action-2' }, { issue: 'statusRepeated', place: 'action-2' }]);
+  });
+});

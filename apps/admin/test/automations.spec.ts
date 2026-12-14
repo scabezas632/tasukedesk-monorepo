@@ -124,6 +124,25 @@ test.describe('automation rules of a product', () => {
     await expect(menuButton(copy, copyName)).toBeFocused();
   });
 
+  test('warns that a rule would change no status with the current flow, and saves it anyway when asked (ADR-0144 §4)', async ({ page }) => {
+    const world = await seedWorkspace();
+    await signIn(page, world.agent);
+    await page.goto('/product/automations');
+    const ruleName = `Regla E2E ${world.prefix}`;
+    await page.getByRole('button', { name: message('config.automations.add') }).click();
+    const editor = page.locator('[data-part="automation-rule-editor"]');
+    await editor.getByLabel(message('config.automations.editor.name')).fill(ruleName);
+    // A created ticket is «Nuevo», and no step goes from there to «Resuelto».
+    await editor.locator('[data-part="automation-action-0"] select').first().selectOption('SET_STATUS');
+    await editor.locator('[data-part="action-status"] select').selectOption({ label: 'Resuelto' });
+    await editor.getByRole('button', { name: message('common.save') }).click();
+    const warning = page.getByRole('dialog', { name: message('config.automations.statusWarning.title') });
+    await expect(warning).toContainText(message('config.automations.statusWarning.suggestion.NO_TRANSITION'));
+    await warning.getByRole('button', { name: message('config.automations.statusWarning.saveAnyway') }).click();
+    await expect(editor).toHaveCount(0);
+    await expect(rowOf(page, ruleName)).toBeVisible();
+  });
+
   test('opens run history for a rule', async ({ page }) => {
     const world = await seedWorkspace();
     await signIn(page, world.agent);

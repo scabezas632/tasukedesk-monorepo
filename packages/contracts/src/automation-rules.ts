@@ -94,9 +94,12 @@ export type AutomationCondition = z.infer<typeof automationConditionSchema>;
 /** ADR-0085 §2, as Zendesk: every condition of `all` holds, and one of `any` when it has some. Both empty: every ticket the trigger reaches. */
 export const automationConditionsSchema = z.strictObject({ all: z.array(automationConditionSchema).max(100), any: z.array(automationConditionSchema).max(100) }).meta({ id: 'AutomationConditions' });
 
+const setStatusCategoryAction = z.strictObject({ type: z.literal('SET_STATUS_CATEGORY'), category: statusCategory });
+const setStatusAction = z.strictObject({ type: z.literal('SET_STATUS'), statusId: id });
+
 /**
- * ADR-0085 §3: what a rule does, each through the same use case as by hand, with the rule's actor. The status is set by category (ADR-0084 §3); a topic is
- * never removed. A note is written in the rule or taken from an active PRODUCT quick reply of the product, and never reaches the customer. The customer notice
+ * ADR-0085 §3: what a rule does, each through the same use case as by hand, with the rule's actor. The status is set by category (ADR-0084 §3) or by
+ * its id (ADR-0144); a topic is never removed. A note is written in the rule or taken from an active PRODUCT quick reply of the product, and never reaches the customer. The customer notice
  * is a system notice from an admin template whose placeholders are `automationNoticePlaceholdersFor(event)` (`automation-notice-placeholders.ts`:
  * `{{ticket.subject}}` only on `TICKET_CREATED`, `{{ticket.previousNumber}}` only on the two triggers of ADR-0095): never message content nor internal data
  * (golden rule 1).
@@ -106,7 +109,7 @@ export const automationActionSchema = z
     z.strictObject({ type: z.literal('SET_ASSIGNEE'), agentId: id.nullable() }),
     z.strictObject({ type: z.literal('SET_PRIORITY'), priority }),
     z.strictObject({ type: z.literal('SET_TOPIC'), topicId: id }),
-    z.strictObject({ type: z.literal('SET_STATUS_CATEGORY'), category: statusCategory }),
+    setStatusCategoryAction,
     z.strictObject({
       type: z.literal('ADD_INTERNAL_NOTE'),
       note: z.discriminatedUnion('source', [z.strictObject({ source: z.literal('TEXT'), text: noteText }), z.strictObject({ source: z.literal('QUICK_REPLY'), quickReplyId: id })]),
@@ -129,6 +132,11 @@ export const automationActionSchema = z
      */
     z.strictObject({ type: z.literal('ADD_TICKET_TAG'), tagId: id }),
     z.strictObject({ type: z.literal('REMOVE_TICKET_TAG'), tagId: id }),
+    /**
+     * ADR-0144 §1, §2: puts the ticket in one ACTIVE status of the product, by its id and along an edge of the ticket's own workflow version. A rule has one status
+     * action, this one or `SET_STATUS_CATEGORY` (422 `INVALID_AUTOMATION_RULE` otherwise). What the workflow does not allow is logged as `REFUSED`.
+     */
+    setStatusAction,
   ])
   .meta({ id: 'AutomationAction' });
 export type AutomationAction = z.infer<typeof automationActionSchema>;
@@ -193,6 +201,25 @@ export type AutomationRuleLabelList = z.infer<typeof automationRuleLabelListSche
  */
 export const reorderAutomationRulesRequestSchema = z.strictObject({ ruleIds: z.array(id).max(10_000), expectedVersion: z.number().int().min(0) }).meta({ id: 'ReorderAutomationRulesRequest' });
 export type ReorderAutomationRulesRequest = z.infer<typeof reorderAutomationRulesRequestSchema>;
+
+/**
+ * `POST /v1/products/:productId/automation-rules/status-check` (ADR-0144 §4): the parts of a rule, saved or not, that decide from which statuses its status action
+ * works. Read only: saving and enabling never ask it. STRICT.
+ */
+export const checkAutomationStatusRequestSchema = z
+  .strictObject({ trigger: automationTriggerSchema, conditions: automationConditionsSchema, action: z.discriminatedUnion('type', [setStatusCategoryAction, setStatusAction]) })
+  .meta({ id: 'CheckAutomationStatusRequest' });
+export type CheckAutomationStatusRequest = z.infer<typeof checkAutomationStatusRequestSchema>;
+
+/**
+ * Whether the status action works in the CURRENT version of the product's flow from at least one status the rule may start from. When it works from none, `reason`
+ * says why: no transition gets to that status or category, several get to the category (name one status instead), or the one that does asks for a role, a team or
+ * to be the assignee, which no automation is. `null` when it works.
+ */
+export const automationStatusCheckSchema = z
+  .object({ works: z.boolean(), reason: z.enum(['NO_TRANSITION', 'SEVERAL_TRANSITIONS', 'TRANSITION_HAS_CONDITIONS']).nullable() })
+  .meta({ id: 'AutomationStatusCheck' });
+export type AutomationStatusCheck = z.infer<typeof automationStatusCheckSchema>;
 
 /** The type of every action a rule can hold, taken from `automationActionSchema` itself so that a run's actions never drift from the rule's. */
 const automationActionTypeSchema = z.enum(automationActionSchema.options.map((option) => option.shape.type.value) as [AutomationAction['type'], ...AutomationAction['type'][]]);

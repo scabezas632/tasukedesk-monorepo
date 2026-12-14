@@ -24,6 +24,7 @@ import {
   UpdateAutomationRule,
 } from './application/automation-rule-administration.js';
 import type { AutomationRuleAdministrationDeps } from './application/automation-rule-administration.js';
+import { CheckStatusAction } from './application/check-status-action.js';
 import type { AutomationAgentDirectory } from './application/ports/automation-agent.directory.js';
 import type { AutomationProductDirectory } from './application/ports/automation-product.directory.js';
 import type { AutomationQuickReplyDirectory } from './application/ports/automation-quick-reply.directory.js';
@@ -73,6 +74,7 @@ const useCase = <T>(type: new (deps: AutomationRuleAdministrationDeps) => T) => 
     useCase(DisableAutomationRule),
     useCase(DeleteAutomationRule),
     useCase(ReorderAutomationRules),
+    useCase(CheckStatusAction),
     {
       provide: ListAutomationRuleRuns,
       useFactory: (deps: AutomationRuleAdministrationDeps, runs: AutomationRuleRunLog) => new ListAutomationRuleRuns({ ...deps, runs }),

@@ -65,3 +65,19 @@ export type PublishWorkflowVersionRequest = z.infer<typeof publishWorkflowVersio
 /** What publishing a version answers: its number. */
 export const workflowVersionPublishedSchema = z.object({ number: z.number().int().min(1) }).meta({ id: 'WorkflowVersionPublished' });
 export type WorkflowVersionPublished = z.infer<typeof workflowVersionPublishedSchema>;
+
+/**
+ * `POST /v1/products/:productId/workflow-versions/automation-check` (ADR-0144 §5): the COMPLETE graph of a draft, as it would be published. Read only: publishing
+ * never asks it. STRICT.
+ */
+export const checkWorkflowAutomationsRequestSchema = z.strictObject({ transitions: z.array(transitionRequest).min(1).max(1000) }).meta({ id: 'CheckWorkflowAutomationsRequest' });
+export type CheckWorkflowAutomationsRequest = z.infer<typeof checkWorkflowAutomationsRequestSchema>;
+
+/**
+ * The ENABLED automation rules that would stop changing the status of a ticket with that draft: each with its name and the statuses its action works from in the
+ * current version and not in the draft (it may still work from others). Empty when the draft stops none.
+ */
+export const workflowAutomationCheckSchema = z
+  .object({ items: z.array(z.object({ id, name: z.string(), statusIds: z.array(id) })) })
+  .meta({ id: 'WorkflowAutomationCheck' });
+export type WorkflowAutomationCheck = z.infer<typeof workflowAutomationCheckSchema>;

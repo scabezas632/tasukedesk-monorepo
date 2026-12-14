@@ -49,6 +49,7 @@ import type {
   AutomationRuleList,
   AutomationRuleRunList,
   AutomationRulesRunsParams,
+  AutomationStatusCheck,
   AutomationVersion,
   BindMcpBridgeSignInRequest,
   BindMcpSignInRequest,
@@ -70,6 +71,8 @@ import type {
   ChangeTicketSubjectRequest,
   ChangeTicketTagsRequest,
   ChangeTicketTopicRequest,
+  CheckAutomationStatusRequest,
+  CheckWorkflowAutomationsRequest,
   ChooseSlackChannelRequest,
   ChooseTicketSearchEngineRequest,
   ChosenSlackChannel,
@@ -382,6 +385,7 @@ import type {
   UpdateSlaPolicyRequest,
   UpdateTimeInStatusReportSettingsRequest,
   WidgetAppearanceOptions,
+  WorkflowAutomationCheck,
   WorkflowCanvas,
   WorkflowVersion,
   WorkflowVersionList,
@@ -6535,6 +6539,42 @@ return tasukeFetch<AutomationVersion>(getAutomationRulesReorderUrl(productId),
 
 
 
+export const getAutomationRulesCheckStatusUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/automation-rules/status-check`
+}
+
+export const automationRulesCheckStatus = async (productId: string,
+    checkAutomationStatusRequest: CheckAutomationStatusRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<AutomationStatusCheck> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<AutomationStatusCheck>(getAutomationRulesCheckStatusUrl(productId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(checkAutomationStatusRequest)
+  }
+);}
+
+
+
 export const getAutomationRulesDeleteUrl = (productId: string,
     ruleId: string,) => {
 
@@ -8937,6 +8977,42 @@ return tasukeFetch<WorkflowVersionPublished>(getWorkflowsPublishUrl(productId),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(publishWorkflowVersionRequest)
+  }
+);}
+
+
+
+export const getWorkflowsCheckAutomationsUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/workflow-versions/automation-check`
+}
+
+export const workflowsCheckAutomations = async (productId: string,
+    checkWorkflowAutomationsRequest: CheckWorkflowAutomationsRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<WorkflowAutomationCheck> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<WorkflowAutomationCheck>(getWorkflowsCheckAutomationsUrl(productId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(checkWorkflowAutomationsRequest)
   }
 );}
 

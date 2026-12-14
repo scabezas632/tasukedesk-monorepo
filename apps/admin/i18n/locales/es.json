@@ -379,6 +379,7 @@
     "COMPANY_TAG_NOT_AVAILABLE": "Solo se agregan etiquetas activas del producto.",
     "COMPANY_TAG_LIMIT_REACHED": "Una empresa tiene como máximo 50 etiquetas en cada producto.",
     "AUTOMATION_RULE_TAG_UNAVAILABLE": "La regla nombra una etiqueta que ya no está activa. Elige una etiqueta activa.",
+    "AUTOMATION_RULE_STATUS_UNAVAILABLE": "La regla nombra un estado que ya no está activo. Elige un estado activo.",
     "AUTOMATION_RULE_CUSTOM_FIELD_UNAVAILABLE": "La regla nombra un campo personalizado que no se puede usar en una condición. Elige un campo del producto que no sea informado por la página.",
     "AUTOMATION_RULE_ALIAS_UNAVAILABLE": "La regla nombra un alias que ya no es de este producto. Elige un alias del producto.",
     "WIDGET_LOGO_TOO_LARGE": "El logotipo pesa demasiado: hasta 256 KB.",
@@ -2513,6 +2514,16 @@
         "rebase": "Aplicar mis cambios sobre la versión {theirs}",
         "startOver": "Descartar mi borrador y editar la versión {theirs}"
       },
+      "automationWarning": {
+        "title": "Hay automatizaciones que dejarían de funcionar",
+        "text": "Con esta versión del flujo, estas reglas encendidas ya no podrían cambiar el estado de los tickets desde los estados indicados.",
+        "from": "Deja de funcionar desde: {statuses}",
+        "openRule": "{name}: abrir la regla en una pestaña nueva",
+        "suggestion": "Puedes publicar de todos modos y corregir las reglas después, o volver y ajustar el flujo.",
+        "failedTitle": "No pudimos comprobar las automatizaciones",
+        "failedText": "No sabemos si alguna regla dejaría de cambiar el estado de los tickets con esta versión del flujo. Puedes publicar de todos modos.",
+        "publishAnyway": "Publicar de todos modos"
+      },
       "migration": {
         "title": "Pasar los tickets a la versión {version}",
         "pending": "{count} ticket sigue en una versión anterior del flujo. | {count} tickets siguen en versiones anteriores del flujo.",
@@ -2783,6 +2794,7 @@
           "SET_ASSIGNEE": "Asignar responsable",
           "SET_PRIORITY": "Cambiar prioridad",
           "SET_TOPIC": "Cambiar tema",
+          "SET_STATUS": "Cambiar estado",
           "SET_STATUS_CATEGORY": "Cambiar categoría de estado",
           "ADD_INTERNAL_NOTE": "Agregar nota interna",
           "NOTIFY_AGENTS": "Avisar a agentes",
@@ -2876,6 +2888,8 @@
         "actionNotice": "Enviar aviso al cliente",
         "priority": "Prioridad",
         "statusCategory": "Categoría de estado",
+        "status": "Estado",
+        "chooseStatus": "Elige un estado",
         "noteText": "Texto de la nota",
         "noticeTemplate": "Plantilla del aviso",
         "noticePlaceholders": "Campos que puedes usar en el aviso:",
@@ -2920,6 +2934,8 @@
           "noticeText": "Escribe la plantilla del aviso al cliente.",
           "agentNoticeText": "Escribe el texto que verán los agentes.",
           "topic": "Elige un tema.",
+          "status": "Elige un estado.",
+          "statusRepeated": "Una regla cambia el estado una sola vez: deja una acción de estado o de categoría.",
           "quickReply": "Elige una respuesta rápida.",
           "notifyTeam": "Elige un equipo.",
           "notifyAgents": "Elige al menos un agente.",
@@ -2928,6 +2944,24 @@
           "tagRepeated": "Una regla nombra cada etiqueta una sola vez entre sus acciones de etiqueta."
         },
         "tag": "Etiqueta"
+      },
+      "statusWarning": {
+        "title": "La regla no cambiaría el estado",
+        "text": "Con la versión vigente del flujo, esta regla no puede cambiar el estado de ningún ticket.",
+        "reason": {
+          "NO_TRANSITION": "Desde los estados en que se aplica, ningún paso lleva al estado o a la categoría que elegiste.",
+          "SEVERAL_TRANSITIONS": "Hay varios pasos a estados de esa categoría y la regla no puede saber cuál tomar.",
+          "TRANSITION_HAS_CONDITIONS": "El paso exige un rol, un equipo o tener el ticket asignado, y las automatizaciones no toman pasos con condiciones."
+        },
+        "suggestion": {
+          "NO_TRANSITION": "Agrega el paso al flujo o elige otro destino.",
+          "SEVERAL_TRANSITIONS": "Usa la acción «Cambiar estado» y elige el estado específico.",
+          "TRANSITION_HAS_CONDITIONS": "Quita las condiciones del paso en el flujo o elige otro destino."
+        },
+        "failedTitle": "No pudimos comprobar la regla",
+        "failedText": "No sabemos si la regla puede cambiar el estado de los tickets con la versión vigente del flujo. Puedes seguir de todos modos.",
+        "saveAnyway": "Guardar de todos modos",
+        "turnOnAnyway": "Encender de todos modos"
       },
       "noActions": "Sin acciones: la regla quedó pausada porque se eliminó su tema. Edítala antes de activarla.",
       "missing": "No encontramos esa regla en este producto. Puede que la hayan eliminado.",
@@ -4809,6 +4843,7 @@
     },
     "caption": {
       "markSeal": "Con sello: solo estados",
+      "grouped": "Con las opciones en grupos",
       "markTape": "Con cinta: solo prioridades",
       "markInitials": "Con iniciales: personas, y un anillo vacío para nadie",
       "default": "Por defecto",

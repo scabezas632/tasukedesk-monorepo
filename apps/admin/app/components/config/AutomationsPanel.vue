@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 import type { AutomationRule } from '@tasuke/sdk';
 import type { AutomationRuleActions } from '../../composables/useAutomationRules';
+import type { StatusDoubt } from '../../utils/automation-status-check';
 import type { Lookup } from '../../utils/directory';
 import { NEW_RULE, withRule } from '../../utils/automation-address';
 import { emptyRuleDraft, ruleDraftValidationIssue, ruleToDraft } from '../../utils/automation-rule-draft';
@@ -10,6 +11,7 @@ import { problemMessageKey } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
 import AutomationRuleEditor from './AutomationRuleEditor.vue';
 import AutomationRuleRunHistory from './AutomationRuleRunHistory.vue';
+import AutomationStatusWarning from './AutomationStatusWarning.vue';
 import ConfigPageAction from './ConfigPageAction.vue';
 import ConfigDialog from './ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
@@ -57,11 +59,29 @@ watch(opened, async (now, closed) => {
   focusRow(props.rules.findIndex((rule) => rule.id === closed));
 });
 
-async function toggle(rule: AutomationRule): Promise<void> {
+/** ADR-0144 §4: the rule about to be turned on whose status action is in doubt; it stays while the dialog closes, so its words do too. */
+const doubtful = ref<{ rule: AutomationRule; doubt: StatusDoubt }>();
+const warning = ref(false);
+let gone = false;
+onBeforeUnmount(() => (gone = true));
+async function turnOnAnyway(): Promise<void> {
+  warning.value = false;
+  if (doubtful.value !== undefined) await toggle(doubtful.value.rule, true);
+}
+
+/** `sure`: the administrator was warned and goes on. Turning a rule off never asks. */
+async function toggle(rule: AutomationRule, sure = false): Promise<void> {
   if (busy.value !== undefined) return;
   notice.value = undefined;
   busy.value = rule.id;
   try {
+    const doubt = rule.enabled || sure ? undefined : await props.actions.checkStatus(rule);
+    if (gone) return; // another product took the place of the list
+    if (doubt !== undefined) {
+      doubtful.value = { rule, doubt };
+      warning.value = true;
+      return;
+    }
     const outcome = await (rule.enabled ? props.actions.disable(rule.id) : props.actions.enable(rule.id));
     if (!outcome.ok) notice.value = t(problemMessageKey(outcome.code ?? 'UNKNOWN', (key) => te(key)));
   } finally {
@@ -434,6 +454,14 @@ async function confirmDelete(): Promise<void> {
         <p>{{ t('config.automations.deleteText', { name: pendingDelete.name }) }}</p>
       </div>
     </ConfigDialog>
+
+    <AutomationStatusWarning
+      :open="warning"
+      :doubt="doubtful?.doubt"
+      :submit-label="t('config.automations.statusWarning.turnOnAnyway')"
+      @proceed="turnOnAnyway"
+      @close="warning = false"
+    />
   </section>
 </template>
 

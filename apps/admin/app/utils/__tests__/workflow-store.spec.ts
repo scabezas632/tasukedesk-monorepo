@@ -324,3 +324,35 @@ describe('reading the versions again without touching the draft (ADR-0142 §9)',
     expect(calls.map((c) => c.url)).toContain(`/api/products/${PRODUCT}/ticket-migrations/preview`);
   });
 });
+
+describe('the automation rules the draft would stop (ADR-0144 §5)', () => {
+  async function drafted(answer: () => Promise<unknown>) {
+    const { api, calls } = fakeApi([v1]);
+    const asked: unknown[] = [];
+    const store = createWorkflowStore({
+      api: ((url: string, options?: { method?: string; body?: unknown }) => {
+        if (!url.endsWith('/automation-check')) return (api as (url: string, options?: unknown) => Promise<unknown>)(url, options);
+        asked.push([url, options]);
+        return answer();
+      }) as never,
+      productId: PRODUCT,
+    });
+    await store.load();
+    store.setEdge(edgeOf(transition('new', 'done', { validators: ['NO_OPEN_ESCALATIONS'] })));
+    return { store, calls, asked };
+  }
+
+  it('sends the complete draft and answers the rules, publishing nothing', async () => {
+    const items = [{ id: 'r1', name: 'Regla', statusIds: ['new'] }];
+    const { store, calls, asked } = await drafted(() => Promise.resolve({ items }));
+    expect(await store.checkAutomations()).toEqual({ ok: true, rules: items });
+    expect(asked).toEqual([[`/api/products/${PRODUCT}/workflow-versions/automation-check`, { method: 'POST', body: { transitions: [...v1.transitions, transition('new', 'done', { validators: ['NO_OPEN_ESCALATIONS'] })] } }]]);
+    expect(calls.filter((c) => c.method === 'POST')).toEqual([]);
+  });
+
+  it('says that it could not check, and leaves no failure in the draft', async () => {
+    const { store } = await drafted(() => Promise.reject(refusal(503, 'UNAVAILABLE')));
+    expect(await store.checkAutomations()).toEqual({ ok: false });
+    expect(store.state.failure).toBeUndefined();
+  });
+});

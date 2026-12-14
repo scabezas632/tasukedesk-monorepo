@@ -5,13 +5,15 @@ import {
   automationRuleListSchema,
   automationRuleRunListSchema,
   automationRuleSchema,
+  automationStatusCheckSchema,
   automationVersionSchema,
+  checkAutomationStatusRequestSchema,
   createAutomationRuleRequestSchema,
   listAutomationRuleRunsQuerySchema,
   reorderAutomationRulesRequestSchema,
   updateAutomationRuleRequestSchema,
 } from '@tasuke/contracts';
-import type { AutomationRule, AutomationRuleCreated, AutomationRuleLabelList, AutomationRuleList, AutomationRuleRunList, AutomationVersion, CreateAutomationRuleRequest, ReorderAutomationRulesRequest, UpdateAutomationRuleRequest } from '@tasuke/contracts';
+import type { AutomationRule, AutomationRuleCreated, AutomationRuleLabelList, AutomationRuleList, AutomationRuleRunList, AutomationStatusCheck, AutomationVersion, CheckAutomationStatusRequest, CreateAutomationRuleRequest, ReorderAutomationRulesRequest, UpdateAutomationRuleRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -32,6 +34,7 @@ import {
   UpdateAutomationRule,
 } from '../../application/automation-rule-administration.js';
 import type { AutomationRuleView } from '../../application/automation-rule-administration.js';
+import { CheckStatusAction } from '../../application/check-status-action.js';
 import type { AutomationRuleDefinition } from '../../domain/automation-rule.js';
 
 /** The ids in a path: any text up to a bound. What is not an id of a rule of the product is a 404 `AUTOMATION_RULE_NOT_FOUND`, never repeated. */
@@ -72,6 +75,7 @@ export class AutomationRulesController {
     private readonly deleteAutomationRule: DeleteAutomationRule,
     private readonly reorderAutomationRules: ReorderAutomationRules,
     private readonly listAutomationRuleRuns: ListAutomationRuleRuns,
+    private readonly checkStatusAction: CheckStatusAction,
   ) {}
 
   /** Every rule of the product in the order they apply, each with its `position`, and the `version` of that order (what a reorder names). */
@@ -110,6 +114,18 @@ export class AutomationRulesController {
   @ApiProblems(401, 403, 409, 422, 500)
   async reorder(@Param({ schema: productPath }) path: ProductPath, @Body({ schema: reorderAutomationRulesRequestSchema }) body: ReorderAutomationRulesRequest, @CurrentActor() actor: AgentActorRef): Promise<AutomationVersion> {
     return orProblem(await this.reorderAutomationRules.execute({ actor, productId: path.productId, ruleIds: body.ruleIds, expectedVersion: body.expectedVersion }));
+  }
+
+  /**
+   * ADR-0144 §4: whether the status action of a rule, saved or not, works from some status in the current version of the flow, and if from none, why. It writes
+   * nothing, and neither saving nor enabling a rule asks it: an admin may write the rule before publishing the flow.
+   */
+  @Post(':productId/automation-rules/status-check')
+  @HttpCode(200)
+  @ApiOk(automationStatusCheckSchema, { description: 'Whether the status action works' })
+  @ApiProblems(401, 403, 404, 422, 500)
+  async checkStatus(@Param({ schema: productPath }) path: ProductPath, @Body({ schema: checkAutomationStatusRequestSchema }) body: CheckAutomationStatusRequest, @CurrentActor() actor: AgentActorRef): Promise<AutomationStatusCheck> {
+    return orProblem(await this.checkStatusAction.execute({ actor, productId: path.productId, scope: body }));
   }
 
   @Get(':productId/automation-rules/:ruleId')

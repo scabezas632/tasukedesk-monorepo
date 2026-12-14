@@ -2209,6 +2209,27 @@
               "tagId"
             ],
             "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "statusId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "SET_STATUS"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "statusId"
+            ],
+            "type": "object"
           }
         ]
       },
@@ -2875,7 +2896,8 @@
                     "NOTIFY_AGENTS",
                     "SEND_CUSTOMER_NOTICE",
                     "ADD_TICKET_TAG",
-                    "REMOVE_TICKET_TAG"
+                    "REMOVE_TICKET_TAG",
+                    "SET_STATUS"
                   ],
                   "type": "string"
                 }
@@ -2947,6 +2969,28 @@
         "required": [
           "items",
           "nextCursor"
+        ],
+        "type": "object"
+      },
+      "AutomationStatusCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "enum": [
+              "NO_TRANSITION",
+              "SEVERAL_TRANSITIONS",
+              "TRANSITION_HAS_CONDITIONS"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "works": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "works",
+          "reason"
         ],
         "type": "object"
       },
@@ -3591,6 +3635,146 @@
         },
         "required": [
           "topicId"
+        ],
+        "type": "object"
+      },
+      "CheckAutomationStatusRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "category": {
+                    "enum": [
+                      "NEW",
+                      "OPEN",
+                      "WAITING_CUSTOMER",
+                      "ON_HOLD",
+                      "SOLVED",
+                      "CLOSED"
+                    ],
+                    "type": "string"
+                  },
+                  "type": {
+                    "enum": [
+                      "SET_STATUS_CATEGORY"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type",
+                  "category"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "statusId": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string"
+                  },
+                  "type": {
+                    "enum": [
+                      "SET_STATUS"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type",
+                  "statusId"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "conditions": {
+            "$ref": "#/components/schemas/AutomationConditions"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/AutomationTrigger"
+          }
+        },
+        "required": [
+          "trigger",
+          "conditions",
+          "action"
+        ],
+        "type": "object"
+      },
+      "CheckWorkflowAutomationsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "transitions": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "conditions": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "assigneeOnly": {
+                      "type": "boolean"
+                    },
+                    "minimumRole": {
+                      "enum": [
+                        "AGENT",
+                        "SUPERVISOR",
+                        "PRODUCT_ADMIN"
+                      ],
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "teamIds": {
+                      "items": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "maxItems": 100,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                },
+                "fromStatusId": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                "toStatusId": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                "validators": {
+                  "items": {
+                    "enum": [
+                      "NO_OPEN_ESCALATIONS"
+                    ],
+                    "type": "string"
+                  },
+                  "maxItems": 10,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "fromStatusId",
+                "toStatusId"
+              ],
+              "type": "object"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "transitions"
         ],
         "type": "object"
       },
@@ -21281,6 +21465,45 @@
           "chat"
         ],
         "type": "string"
+      },
+      "WorkflowAutomationCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "statusIds": {
+                  "items": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "statusIds"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
       },
       "WorkflowCanvas": {
         "additionalProperties": false,
@@ -40873,6 +41096,98 @@
         ]
       }
     },
+    "/v1/products/{productId}/automation-rules/status-check": {
+      "post": {
+        "operationId": "automationRulesCheckStatus",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckAutomationStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationStatusCheck"
+                }
+              }
+            },
+            "description": "Whether the status action works"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "AutomationRules"
+        ]
+      }
+    },
     "/v1/products/{productId}/automation-rules/{ruleId}": {
       "delete": {
         "operationId": "automationRulesDelete",
@@ -48693,6 +49008,98 @@
               }
             },
             "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Workflows"
+        ]
+      }
+    },
+    "/v1/products/{productId}/workflow-versions/automation-check": {
+      "post": {
+        "operationId": "workflowsCheckAutomations",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckWorkflowAutomationsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowAutomationCheck"
+                }
+              }
+            },
+            "description": "The rules the draft would stop"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "422": {
             "content": {

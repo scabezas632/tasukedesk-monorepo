@@ -54,15 +54,16 @@ export const edgesOf = (version: Pick<WorkflowVersion, 'transitions'>): Edge[] =
   );
 
 /** The request that publishes a draft: the COMPLETE graph and the version it was edited from (the API numbers the new one). */
-export const publishRequestOf = (basedOnVersion: number, edges: readonly Edge[]): PublishWorkflowVersionRequest => ({
-  basedOnVersion,
-  transitions: edges.map((edge) => ({
+export const publishRequestOf = (basedOnVersion: number, edges: readonly Edge[]): PublishWorkflowVersionRequest => ({ basedOnVersion, transitions: transitionsOf(edges) });
+
+/** The complete graph of a draft, as the API takes it. */
+export const transitionsOf = (edges: readonly Edge[]): PublishWorkflowVersionRequest['transitions'] =>
+  edges.map((edge) => ({
     fromStatusId: edge.fromStatusId,
     toStatusId: edge.toStatusId,
     conditions: { minimumRole: edge.minimumRole, assigneeOnly: edge.assigneeOnly, teamIds: [...edge.teamIds] },
     validators: [...edge.validators],
-  })),
-});
+  }));
 
 /** Adds the edge, or replaces the one that joins the same two statuses. Returns a new list. */
 export function upsertEdge(edges: readonly Edge[], edge: Edge): Edge[] {

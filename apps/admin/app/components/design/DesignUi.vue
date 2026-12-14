@@ -73,6 +73,12 @@ const statusOptions = computed(() => [
   { value: 'long', label: t('design.select.long'), mark: statusMark('ON_HOLD') },
   { value: 'solved', label: t('design.select.refused'), mark: statusMark('SOLVED'), disabled: true },
 ]);
+const groupedStatus = ref('open-0');
+const groupedOptions = computed(() =>
+  (['NEW', 'OPEN'] as const).flatMap((category) =>
+    ['a', 'b'].map((letter, index) => ({ value: `${category.toLowerCase()}-${String(index)}`, label: `${t('design.select.status')} ${letter.toUpperCase()}`, mark: statusMark(category), group: t(`tickets.category.${category}`) })),
+  ),
+);
 const priorityOptions = computed(() => ['URGENT', 'HIGH', 'NORMAL', 'LOW'].map((value) => ({ value, label: t(`tickets.priority.${value}`), mark: priorityMark(value) })));
 const assigneeOptions = computed(() => [
   { value: '', label: t('design.select.unassigned'), mark: agentMark(undefined) },
@@ -276,6 +282,11 @@ const cycle = (): void => {
         v-model="markedStatus"
         :label="t('design.select.status')"
         :options="statusOptions"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.grouped')"><UiSelect
+        v-model="groupedStatus"
+        :label="t('design.select.status')"
+        :options="groupedOptions"
       /></DesignSpecimen>
       <DesignSpecimen :caption="t('design.caption.markTape')"><UiSelect
         v-model="markedPriority"

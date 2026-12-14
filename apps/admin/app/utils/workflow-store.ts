@@ -1,8 +1,8 @@
 import { computed, reactive } from 'vue';
-import type { WorkflowVersion, WorkflowVersionList, WorkflowVersionSummary } from '@tasuke/sdk';
+import type { CheckWorkflowAutomationsRequest, WorkflowAutomationCheck, WorkflowVersion, WorkflowVersionList, WorkflowVersionSummary } from '@tasuke/sdk';
 import { problemCode } from './problem';
 import { createTicketMigrationStore } from './ticket-migration-store';
-import { changesBetween, edgesOf, rebase, removeEdge, publishRequestOf, upsertEdge } from './workflow-editor';
+import { changesBetween, edgesOf, rebase, removeEdge, publishRequestOf, transitionsOf, upsertEdge } from './workflow-editor';
 import type { Edge, RebaseConflict } from './workflow-editor';
 
 type Api = <T>(url: string, options?: { method?: string; body?: unknown }) => Promise<T>;
@@ -36,6 +36,9 @@ export interface WorkflowState {
 }
 
 export type PublishOutcome = { readonly ok: true; readonly number: number } | { readonly ok: false; readonly code: string };
+
+/** ADR-0144 §5: the automation rules turned on that would stop changing the status with the draft, from some status at least; `ok: false` when that could not be checked. */
+export type AutomationImpact = { readonly ok: true; readonly rules: WorkflowAutomationCheck['items'] } | { readonly ok: false };
 
 const PAGE = 50;
 
@@ -139,6 +142,16 @@ export function createWorkflowStore({ api, productId }: WorkflowDeps) {
     state.rebased = undefined;
   };
 
+  /** It only asks: a check that fails is an answer, never a failure of the draft, because nothing here may block a publication. */
+  async function checkAutomations(): Promise<AutomationImpact> {
+    try {
+      const { items } = await api<WorkflowAutomationCheck>(`${base}/automation-check`, { method: 'POST', body: { transitions: transitionsOf(state.draft) } satisfies CheckWorkflowAutomationsRequest });
+      return { ok: true, rules: items };
+    } catch {
+      return { ok: false };
+    }
+  }
+
   async function publish(): Promise<PublishOutcome> {
     if (state.publishing) return { ok: false, code: 'BUSY' };
     if (state.basedOn === undefined) return { ok: false, code: 'UNKNOWN' };
@@ -212,6 +225,7 @@ export function createWorkflowStore({ api, productId }: WorkflowDeps) {
     refreshVersions,
     migration,
     readVersion,
+    checkAutomations,
     publish,
     rebaseOntoTheirs,
     startOverFromTheirs,

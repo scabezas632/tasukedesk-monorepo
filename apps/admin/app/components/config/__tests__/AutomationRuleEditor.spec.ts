@@ -34,6 +34,7 @@ function actions(create = vi.fn(() => Promise.resolve({ ok: true }))): Automatio
     update: vi.fn(() => Promise.resolve({ ok: true })),
     remove: vi.fn(),
     reorder: vi.fn(),
+    checkStatus: vi.fn(() => Promise.resolve(undefined)),
   };
 }
 
@@ -513,6 +514,7 @@ describe('the errors of the form', () => {
   });
 
   it.each([
+    ['a status that is missing', [{ type: 'SET_STATUS' as const, statusId: '' }], 'status' as const],
     ['a tag that is missing', [{ type: 'ADD_TICKET_TAG' as const, tagId: '' }], 'tag' as const],
     ['a topic that is missing', [{ type: 'SET_TOPIC' as const, topicId: '' }], 'topic' as const],
     ['a customer notice without text', [{ type: 'SEND_CUSTOMER_NOTICE' as const, template: '' }], 'noticeText' as const],
@@ -526,6 +528,18 @@ describe('the errors of the form', () => {
     const invalid = wrapper.get('[data-part="automation-action-0"] [aria-invalid="true"]');
     expect(document.activeElement).toBe(invalid.element);
     expect(invalid.attributes('aria-describedby')).toBe(wrapper.get('[data-part="automation-action-0"] [data-part="error"]').attributes('id'));
+  });
+
+  it.each([
+    ['one status', { type: 'SET_STATUS' as const, statusId: STATUS_ID }],
+    ['a category', { type: 'SET_STATUS_CATEGORY' as const, category: 'SOLVED' as const }],
+  ])('says at the second action on the status, %s, that a rule holds one (ADR-0144 §1)', async (_case, second) => {
+    const { wrapper, create } = mountEditor({ ...emptyRuleDraft(), name: 'Nueva', actions: [{ type: 'SET_STATUS_CATEGORY', category: 'OPEN' }, second] });
+    await save(wrapper);
+    expect(create).not.toHaveBeenCalled();
+    expect(wrapper.find('[data-part="automation-action-0"] [data-part="error"]').exists()).toBe(false);
+    expect(errorAt(wrapper, 'automation-action-1')).toBe(es.config.automations.editor.validation.statusRepeated);
+    expect(document.activeElement).toBe(wrapper.get('[data-part="automation-action-1"] [aria-invalid="true"]').element);
   });
 
   it('says that no agent is ticked at the group of agents, and focuses its first box', async () => {
@@ -562,5 +576,113 @@ describe('the errors of the form', () => {
     expect(refusal.classes()).toContain('notice--error');
     expect(refusal.attributes('role')).toBe('alert');
     expect(refusal.text()).toBe(es.errors.CONCURRENT_MODIFICATION);
+  });
+});
+
+// ADR-0144 §4: saving warns when the status action works from no status; it never blocks.
+describe('the warning about the status action when saving', () => {
+  type Doubt = Awaited<ReturnType<AutomationRuleActions['checkStatus']>>;
+  const draft: RuleDraft = { ...emptyRuleDraft(), name: 'Al responder', actions: [{ type: 'SET_STATUS', statusId: STATUS_ID }] };
+  function make(doubt: Doubt, rule: RuleDraft = draft, directory = lookup) {
+    const create = vi.fn(() => Promise.resolve({ ok: true }));
+    const checkStatus = vi.fn(() => Promise.resolve(doubt));
+    const wrapper = mount(AutomationRuleEditor, { props: { draft: rule, productId: 'p', lookup: directory, actions: { ...actions(create), checkStatus } }, attachTo: document.body });
+    attached.push(wrapper);
+    return { wrapper, create, checkStatus };
+  }
+  const save = async (wrapper: VueWrapper) => {
+    await wrapper.get('[data-part="automation-rule-editor"]').trigger('submit');
+    await flushPromises();
+  };
+  const dialog = (wrapper: VueWrapper) => wrapper.get('dialog');
+  const isOpen = (wrapper: VueWrapper) => (dialog(wrapper).element as HTMLDialogElement).open;
+
+  it('saves at once when there is nothing to warn about', async () => {
+    const { wrapper, create, checkStatus } = make(undefined);
+    await save(wrapper);
+    expect(checkStatus).toHaveBeenCalledWith({ trigger: { type: 'EVENT', event: 'TICKET_CREATED' }, conditions: draft.conditions, actions: draft.actions });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(wrapper.emitted('done')).toHaveLength(1);
+  });
+
+  it.each(['NO_TRANSITION', 'SEVERAL_TRANSITIONS', 'TRANSITION_HAS_CONDITIONS'] as const)('says why it would not change the status and what to do (%s), and saves anyway when asked', async (reason) => {
+    const { wrapper, create } = make(reason);
+    await save(wrapper);
+    expect(isOpen(wrapper)).toBe(true);
+    expect(create).not.toHaveBeenCalled();
+    const words = es.config.automations.statusWarning;
+    expect(dialog(wrapper).text()).toContain(words.title);
+    expect(dialog(wrapper).text()).toContain(words.reason[reason]);
+    expect(dialog(wrapper).text()).toContain(words.suggestion[reason]);
+    expect(dialog(wrapper).get('[data-part="submit"]').text()).toBe(words.saveAnyway);
+    await dialog(wrapper).get('form').trigger('submit');
+    await flushPromises();
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(wrapper.emitted('done')).toHaveLength(1);
+  });
+
+  it('goes back to the rule, as it was typed, without saving it', async () => {
+    const { wrapper, create } = make('NO_TRANSITION');
+    await save(wrapper);
+    await dialog(wrapper).get('[data-part="cancel"]').trigger('click');
+    expect(isOpen(wrapper)).toBe(false);
+    expect(create).not.toHaveBeenCalled();
+    expect((wrapper.get('[data-part="automation-rule-name"] input').element as HTMLInputElement).value).toBe('Al responder');
+    await save(wrapper);
+    expect(isOpen(wrapper)).toBe(true); // asked again: the rule may have changed
+  });
+
+  it('says that it could not check, and still saves when asked', async () => {
+    const { wrapper, create } = make('CHECK_FAILED');
+    await save(wrapper);
+    expect(dialog(wrapper).text()).toContain(es.config.automations.statusWarning.failedTitle);
+    await dialog(wrapper).get('form').trigger('submit');
+    await flushPromises();
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks nothing about a status archived since: saving it is refused with its own words', async () => {
+    const archived = createLookup({ ...EMPTY_DIRECTORY, statuses: [{ id: STATUS_ID, name: 'Viejo', category: 'OPEN', archived: true, syncRole: null }] });
+    const { wrapper, create, checkStatus } = make('NO_TRANSITION', draft, archived);
+    await save(wrapper);
+    expect(checkStatus).not.toHaveBeenCalled();
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks again a rule edited while the check was on its way: what is saved is what was checked', async () => {
+    const create = vi.fn<AutomationRuleActions['create']>(() => Promise.resolve({ ok: true }));
+    let answer: (doubt: Doubt) => void = () => undefined;
+    const checkStatus = vi.fn<AutomationRuleActions['checkStatus']>().mockImplementationOnce(() => new Promise((resolve) => (answer = resolve))).mockResolvedValue(undefined);
+    const wrapper = mount(AutomationRuleEditor, { props: { draft, productId: 'p', lookup, actions: { ...actions(), create, checkStatus } }, attachTo: document.body });
+    attached.push(wrapper);
+    await wrapper.get('[data-part="automation-rule-editor"]').trigger('submit');
+    const name = wrapper.get('[data-part="automation-rule-name"] input');
+    await name.setValue('');
+    answer('NO_TRANSITION');
+    await flushPromises();
+    expect(create).not.toHaveBeenCalled(); // without a name it is not a rule to save: said, as when pressing «Guardar»
+    expect(isOpen(wrapper)).toBe(false);
+    expect(wrapper.text()).toContain(es.config.automations.editor.validation.name);
+
+    checkStatus.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    await name.setValue('Al responder');
+    await wrapper.get('[data-part="automation-rule-editor"]').trigger('submit');
+    await name.setValue('Al responder el cliente');
+    answer('NO_TRANSITION');
+    await flushPromises();
+    expect(checkStatus).toHaveBeenCalledTimes(3);
+    expect(create.mock.calls.map(([saved]) => saved.name)).toEqual(['Al responder el cliente']);
+  });
+
+  it('saves nothing when the editor is gone before the check answers', async () => {
+    const create = vi.fn(() => Promise.resolve({ ok: true }));
+    let answer: (doubt: Doubt) => void = () => undefined;
+    const checkStatus = () => new Promise<Doubt>((resolve) => (answer = resolve));
+    const wrapper = mount(AutomationRuleEditor, { props: { draft, productId: 'p', lookup, actions: { ...actions(create), checkStatus } }, attachTo: document.body });
+    await wrapper.get('[data-part="automation-rule-editor"]').trigger('submit');
+    wrapper.unmount();
+    answer(undefined);
+    await flushPromises();
+    expect(create).not.toHaveBeenCalled();
   });
 });

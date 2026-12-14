@@ -7,6 +7,7 @@ import type {
   UpdateAutomationRuleRequest,
 } from '@tasuke/sdk';
 import { customFieldConditionInvalid } from './automation-rule-custom-fields';
+import { isStatusAction } from './automation-status-check';
 
 export const AUTOMATION_EVENTS = [
   'TICKET_CREATED',
@@ -141,6 +142,8 @@ export type RuleDraftValidationIssue =
   | 'noticeText'
   | 'agentNoticeText'
   | 'topic'
+  | 'status'
+  | 'statusRepeated'
   | 'tag'
   | 'tagRepeated'
   | 'quickReply'
@@ -175,6 +178,7 @@ function actionIssues(action: AutomationAction): RuleDraftValidationIssue[] {
     if (action.recipients.kind === 'AGENTS' && action.recipients.agentIds.length === 0) issues.push('notifyAgents');
   }
   if (action.type === 'SET_TOPIC' && action.topicId === '') issues.push('topic');
+  if (action.type === 'SET_STATUS' && action.statusId === '') issues.push('status');
   if ((action.type === 'ADD_TICKET_TAG' || action.type === 'REMOVE_TICKET_TAG') && action.tagId === '') issues.push('tag');
   return issues;
 }
@@ -194,8 +198,11 @@ export function ruleDraftIssues(draft: RuleDraft): RuleDraftIssue[] {
   }
   // ADR-0091 §5 (L11): a rule names each tag once across its tag actions; the API refuses a repeat (DUPLICATE).
   const named = new Set<string>();
+  const firstOnStatus = draft.actions.findIndex(isStatusAction);
   draft.actions.forEach((action, index) => {
     for (const issue of actionIssues(action)) issues.push({ issue, place: `action-${index}` });
+    // ADR-0144 §1: one action on the status, of either kind; the API refuses a second one (DUPLICATE).
+    if (isStatusAction(action) && index !== firstOnStatus) issues.push({ issue: 'statusRepeated', place: `action-${index}` });
     if ((action.type !== 'ADD_TICKET_TAG' && action.type !== 'REMOVE_TICKET_TAG') || action.tagId === '') return;
     if (named.has(action.tagId)) issues.push({ issue: 'tagRepeated', place: `action-${index}` });
     named.add(action.tagId);

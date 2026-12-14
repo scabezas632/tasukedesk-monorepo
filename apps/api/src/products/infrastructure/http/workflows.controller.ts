@@ -1,12 +1,13 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
-import { listWorkflowVersionsQuerySchema, publishWorkflowVersionRequestSchema, workflowVersionListSchema, workflowVersionPublishedSchema, workflowVersionSchema } from '@tasuke/contracts';
-import type { ListWorkflowVersionsQuery, PublishWorkflowVersionRequest, WorkflowVersion, WorkflowVersionList, WorkflowVersionPublished } from '@tasuke/contracts';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { checkWorkflowAutomationsRequestSchema, listWorkflowVersionsQuerySchema, publishWorkflowVersionRequestSchema, workflowAutomationCheckSchema, workflowVersionListSchema, workflowVersionPublishedSchema, workflowVersionSchema } from '@tasuke/contracts';
+import type { CheckWorkflowAutomationsRequest, ListWorkflowVersionsQuery, PublishWorkflowVersionRequest, WorkflowAutomationCheck, WorkflowVersion, WorkflowVersionList, WorkflowVersionPublished } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
+import { CheckWorkflowAutomations } from '../../application/check-workflow-automations.js';
 import { GetWorkflowVersion } from '../../application/get-workflow-version.js';
 import { ListWorkflowVersions } from '../../application/list-workflow-versions.js';
 import { PublishWorkflowVersion } from '../../application/publish-workflow-version.js';
@@ -57,6 +58,7 @@ export class WorkflowsController {
     private readonly listWorkflowVersions: ListWorkflowVersions,
     private readonly getWorkflowVersion: GetWorkflowVersion,
     private readonly publishWorkflowVersion: PublishWorkflowVersion,
+    private readonly checkWorkflowAutomations: CheckWorkflowAutomations,
   ) {}
 
   /** The versions of the flow, newest first, a page at a time, each with how many edges it has. The PRODUCT_ADMIN of the product only: 403 to anybody else, whether the product exists or not. */
@@ -98,5 +100,19 @@ export class WorkflowsController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async publish(@Param({ schema: productPath }) path: ProductPath, @Body({ schema: publishWorkflowVersionRequestSchema }) body: PublishWorkflowVersionRequest, @CurrentActor() actor: AgentActorRef): Promise<WorkflowVersionPublished> {
     return orProblem(await this.publishWorkflowVersion.execute({ actor, productId: path.productId, basedOnVersion: body.basedOnVersion, transitions: body.transitions.map(toTransition) }));
+  }
+
+  /**
+   * ADR-0144 §5: the enabled automation rules that change the status today and would stop doing so, from some status, with this draft of the flow. It publishes
+   * nothing, and publishing never asks it. The PRODUCT_ADMIN of the product. A draft that could not be published is a 422 with the code publishing it would answer.
+   */
+  @Post(':productId/workflow-versions/automation-check')
+  @HttpCode(200)
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(workflowAutomationCheckSchema, { description: 'The rules the draft would stop' })
+  @ApiProblems(401, 403, 404, 422, 500)
+  async checkAutomations(@Param({ schema: productPath }) path: ProductPath, @Body({ schema: checkWorkflowAutomationsRequestSchema }) body: CheckWorkflowAutomationsRequest, @CurrentActor() actor: AgentActorRef): Promise<WorkflowAutomationCheck> {
+    const stopped = orProblem(await this.checkWorkflowAutomations.execute({ actor, productId: path.productId, transitions: body.transitions.map(toTransition) }));
+    return { items: stopped.map((rule) => ({ ...rule, statusIds: [...rule.statusIds] })) };
   }
 }

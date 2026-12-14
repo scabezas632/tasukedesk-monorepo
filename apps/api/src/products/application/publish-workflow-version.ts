@@ -24,7 +24,7 @@ const canonical = (value: unknown): unknown => (typeof value === 'string' ? (can
  * Ids are canonical (lower case) text inside: another spelling of the same id is the same id. A transition arrives as the caller typed it, so its ids are brought to the canonical
  * spelling here; anything that is not an id (or not even the right shape) is left as it is for the aggregate to refuse, which it does without repeating it.
  */
-function canonicalTransition(raw: TransitionInput): TransitionInput {
+export function canonicalTransition(raw: TransitionInput): TransitionInput {
   const input: unknown = raw;
   if (!isObject(input)) return raw;
   const conditions = input.conditions;
