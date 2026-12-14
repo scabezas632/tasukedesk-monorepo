@@ -355,6 +355,7 @@ const setNotifyText = (text: string): void => {
   gap: var(--space-3);
   margin: 0;
   padding: var(--space-3);
+  background: var(--color-surface);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-sm);
 }

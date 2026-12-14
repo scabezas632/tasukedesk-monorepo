@@ -431,6 +431,7 @@ const customValueKind = (condition: CustomFieldCondition): 'options' | 'text' | 
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-3);
+  background: var(--color-surface);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-sm);
 }
