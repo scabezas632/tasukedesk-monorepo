@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { flushPromises, mount } from '@vue/test-utils';
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 import type { AutomationRule } from '@tasuke/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
@@ -7,6 +7,7 @@ import type { AutomationRuleActions } from '../../../composables/useAutomationRu
 import { createLookup, EMPTY_DIRECTORY } from '../../../utils/directory';
 import AutomationRuleEditor from '../AutomationRuleEditor.vue';
 import AutomationsPanel from '../AutomationsPanel.vue';
+import { toasts } from '../../../utils/toasts';
 
 const lookup = createLookup(EMPTY_DIRECTORY);
 
@@ -34,18 +35,18 @@ afterEach(() => {
 
 function make(
   remove: AutomationRuleActions['remove'] = vi.fn(() => Promise.resolve({ ok: true })),
-  options: { rules?: AutomationRule[]; reorder?: AutomationRuleActions['reorder']; meId?: string } = {},
+  options: { rules?: AutomationRule[]; reorder?: AutomationRuleActions['reorder']; create?: AutomationRuleActions['create']; meId?: string } = {},
 ) {
   const actions: AutomationRuleActions = {
     enable: vi.fn(),
     disable: vi.fn(),
-    create: vi.fn(),
+    create: options.create ?? vi.fn(),
     update: vi.fn(),
     remove,
     reorder: options.reorder ?? vi.fn(),
   };
   const rules = options.rules ?? [rule];
-  const wrapper = mount(AutomationsPanel, { props: { productId: rule.productId, lookup, rules, actions, meId: options.meId }, attachTo: document.body });
+  const wrapper = mount(AutomationsPanel, { props: { productId: rule.productId, lookup, rules, actions, meId: options.meId }, attachTo: document.body, global: { stubs: { NuxtLink: RouterLinkStub } } });
   return { wrapper, remove, actions };
 }
 
@@ -109,7 +110,7 @@ describe('a row of the list', () => {
     await trigger.trigger('click');
     await flushPromises();
     const items = wrapper.findAll('[role="menuitem"]');
-    expect(items.map((item) => item.text())).toEqual([es.config.automations.runs.open, es.config.automations.edit, es.config.automations.delete]);
+    expect(items.map((item) => item.text())).toEqual([es.config.automations.runs.open, es.config.automations.edit, es.config.automations.duplicate, es.config.automations.delete]);
     wrapper.unmount();
   });
 
@@ -238,6 +239,66 @@ describe('reordering automation rules', () => {
     const rows = wrapper.findAll('[data-part="automation-rule"]');
     expect(rows[0]!.get('[data-part="automation-move-up"]').attributes('disabled')).toBeDefined();
     expect(rows[1]!.get('[data-part="automation-move-down"]').attributes('disabled')).toBeDefined();
+    wrapper.unmount();
+  });
+});
+
+describe('the name of a rule in the list', () => {
+  it('is a link to the rule, on the address that opens it', () => {
+    const { wrapper } = make(undefined, { rules: [rule, second] });
+    const links = wrapper.findAllComponents(RouterLinkStub);
+    expect(links.map((link) => link.text())).toEqual([rule.name, second.name]);
+    expect(links.map((link) => link.props('to') as unknown)).toEqual([{ query: { rule: rule.id } }, { query: { rule: second.id } }]);
+    wrapper.unmount();
+  });
+});
+
+describe('duplicating an automation rule', () => {
+  const COPY = '00000000-0000-7000-8000-0000000000ad';
+  const copyName = es.config.automations.copyName.replace('{name}', rule.name);
+  afterEach(() => {
+    toasts.value = [];
+  });
+
+  it('creates a copy with everything of the rule but turned off, and leaves the focus on it', async () => {
+    const full: AutomationRule = { ...rule, stopProcessing: true, conditions: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'HIGH' }], any: [] } };
+    const mounted: { wrapper?: Mounted } = {};
+    const create = vi.fn(async () => {
+      await mounted.wrapper?.setProps({ rules: [full, second, { ...full, id: COPY, name: copyName, enabled: false, position: 2 }] });
+      return { ok: true as const, id: COPY };
+    });
+    const { wrapper } = make(undefined, { rules: [full, second], create });
+    mounted.wrapper = wrapper;
+    await pressInMenu(wrapper, 'automation-duplicate');
+    expect(create).toHaveBeenCalledWith({
+      name: copyName,
+      enabled: false,
+      stopProcessing: true,
+      trigger: { kind: 'EVENT', event: 'TICKET_CREATED' },
+      conditions: full.conditions,
+      actions: full.actions,
+    });
+    const row = wrapper.findAll('[data-part="automation-rule"]')[2]!;
+    expect(row.get('[data-part="automation-state"]').text()).toBe(es.config.automations.disabled);
+    expect(document.activeElement).toBe(row.get('[data-part="automation-menu"]').element);
+    expect(toasts.value.map((toast) => toast.message)).toEqual([es.config.automations.duplicated.replace('{name}', copyName)]);
+    wrapper.unmount();
+  });
+
+  it('says the refusal of the API and adds nothing', async () => {
+    const { wrapper } = make(undefined, { create: vi.fn(() => Promise.resolve({ ok: false as const, code: 'CONCURRENT_MODIFICATION' })) });
+    await pressInMenu(wrapper, 'automation-duplicate');
+    expect(wrapper.get('[role="status"]').text()).toBe(es.errors.CONCURRENT_MODIFICATION);
+    expect(toasts.value).toEqual([]);
+    wrapper.unmount();
+  });
+
+  it('asks the API for nothing when the rule cannot be saved as it is, and says what it needs', async () => {
+    const create = vi.fn();
+    const { wrapper } = make(undefined, { rules: [{ ...rule, actions: [] }], create });
+    await pressInMenu(wrapper, 'automation-duplicate');
+    expect(create).not.toHaveBeenCalled();
+    expect(wrapper.get('.automations__notice').text()).toBe(es.config.automations.editor.validation.actions);
     wrapper.unmount();
   });
 });

@@ -2930,7 +2930,10 @@
         "tag": "Etiqueta"
       },
       "noActions": "Sin acciones: la regla quedó pausada porque se eliminó su tema. Edítala antes de activarla.",
-      "missing": "No encontramos esa regla en este producto. Puede que la hayan eliminado."
+      "missing": "No encontramos esa regla en este producto. Puede que la hayan eliminado.",
+      "duplicate": "Duplicar",
+      "copyName": "{name} (copia)",
+      "duplicated": "Se creó «{name}», apagada."
     },
     "satisfactionSurvey": {
       "title": "Encuesta de satisfacción",

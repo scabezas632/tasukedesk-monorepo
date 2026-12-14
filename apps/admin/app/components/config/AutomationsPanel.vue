@@ -3,10 +3,11 @@ import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import type { AutomationRule } from '@tasuke/sdk';
 import type { AutomationRuleActions } from '../../composables/useAutomationRules';
 import type { Lookup } from '../../utils/directory';
-import { NEW_RULE } from '../../utils/automation-address';
-import { emptyRuleDraft, ruleToDraft } from '../../utils/automation-rule-draft';
-import { automationActionCount, describeAutomationTrigger } from '../../utils/automation-rules';
+import { NEW_RULE, withRule } from '../../utils/automation-address';
+import { emptyRuleDraft, ruleDraftValidationIssue, ruleToDraft } from '../../utils/automation-rule-draft';
+import { automationActionCount, copiedRuleName, describeAutomationTrigger } from '../../utils/automation-rules';
 import { problemMessageKey } from '../../utils/problem';
+import { pushToast } from '../../utils/toasts';
 import AutomationRuleEditor from './AutomationRuleEditor.vue';
 import AutomationRuleRunHistory from './AutomationRuleRunHistory.vue';
 import ConfigPageAction from './ConfigPageAction.vue';
@@ -41,11 +42,10 @@ const list = useTemplateRef<HTMLElement>('list');
 const addButton = useTemplateRef<{ $el: HTMLElement }>('addButton');
 /** Whether nothing holds the focus: what had it is gone or disabled. Anywhere else, the user moved on and keeps their place. */
 const focusIsLost = (): boolean => document.activeElement === null || document.activeElement === document.body;
+const menuOf = (index: number): HTMLElement | null | undefined => list.value?.children.item(index)?.querySelector<HTMLElement>('[data-part="automation-menu"]');
 /** After what held the focus went away: the menu button of the row at `index`, or «Nueva regla» when there is no such row. */
 function focusRow(index: number): void {
-  if (!focusIsLost()) return;
-  const menu = list.value?.children.item(index)?.querySelector<HTMLElement>('[data-part="automation-menu"]');
-  (menu ?? addButton.value?.$el)?.focus();
+  if (focusIsLost()) (menuOf(index) ?? addButton.value?.$el)?.focus();
 }
 const closeEditor = (): void => {
   opened.value = undefined;
@@ -142,6 +142,33 @@ async function move(rule: AutomationRule, offset: -1 | 1, event: MouseEvent): Pr
     busy.value = undefined;
     await nextTick();
     if (control instanceof HTMLElement) keepFocus(control, movedTo);
+  }
+}
+
+const indexOf = (ruleId: string | undefined): number => props.rules.findIndex((item) => item.id === ruleId);
+/** A copy of the rule, turned off, at the end of the list, where the API puts a new one. The focus goes on to the copy, unless the user moved on meanwhile. */
+async function duplicate(rule: AutomationRule): Promise<void> {
+  if (busy.value !== undefined) return;
+  notice.value = undefined;
+  const draft = { ...ruleToDraft(rule), name: copiedRuleName(rule.name, (name) => t('config.automations.copyName', { name })), enabled: false };
+  // A rule can be one that could not be saved today: without actions since its topic was deleted, or on a status category no longer offered.
+  const issue = ruleDraftValidationIssue(draft);
+  if (issue !== undefined) {
+    notice.value = t(`config.automations.editor.validation.${issue}`);
+    return;
+  }
+  busy.value = rule.id;
+  try {
+    const outcome = await props.actions.create(draft);
+    if (!outcome.ok) {
+      notice.value = t(problemMessageKey(outcome.code ?? 'UNKNOWN', (key) => te(key)));
+      return;
+    }
+    pushToast({ kind: 'success', message: t('config.automations.duplicated', { name: draft.name }) });
+    await nextTick();
+    if (focusIsLost() || document.activeElement === menuOf(indexOf(rule.id))) menuOf(indexOf(outcome.id))?.focus();
+  } finally {
+    busy.value = undefined;
   }
 }
 
@@ -261,7 +288,11 @@ async function confirmDelete(): Promise<void> {
           </div>
           <div class="automations__main">
             <p class="automations__name">
-              {{ rule.name }}
+              <NuxtLink
+                class="automations__link"
+                data-part="automation-name"
+                :to="{ query: withRule({}, rule.id) }"
+              >{{ rule.name }}</NuxtLink>
             </p>
             <p class="automations__meta">
               <span>{{ describeAutomationTrigger(rule.trigger, (key, params) => t(key, params ?? {})) }}</span>
@@ -339,6 +370,14 @@ async function confirmDelete(): Promise<void> {
                   @click="choose(() => (opened = rule.id))"
                 >
                   {{ t('config.automations.edit') }}
+                </UiButton>
+                <UiButton
+                  variant="quiet"
+                  role="menuitem"
+                  data-part="automation-duplicate"
+                  @click="choose(() => duplicate(rule))"
+                >
+                  {{ t('config.automations.duplicate') }}
                 </UiButton>
                 <div
                   class="automations__menu-rule"
@@ -434,6 +473,12 @@ async function confirmDelete(): Promise<void> {
 .automations__name {
   margin: 0;
   font-weight: 600;
+}
+/* The target reaches 44 px without making the row taller: what it covers around the name takes no press. */
+.automations__link {
+  display: inline-block;
+  padding-block: 0.75rem;
+  margin-block: -0.75rem;
 }
 .automations__meta {
   margin: 0;

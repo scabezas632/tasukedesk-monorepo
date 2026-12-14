@@ -2930,7 +2930,10 @@
         "tag": "Tag"
       },
       "noActions": "No actions: the rule was paused because its topic was deleted. Edit it before turning it on.",
-      "missing": "We could not find that rule in this product. It may have been deleted."
+      "missing": "We could not find that rule in this product. It may have been deleted.",
+      "duplicate": "Duplicate",
+      "copyName": "{name} (copy)",
+      "duplicated": "“{name}” was created, turned off."
     },
     "satisfactionSurvey": {
       "title": "Satisfaction survey",
