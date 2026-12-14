@@ -345,3 +345,14 @@ describe('a condition without a value', () => {
     expect(row.get('[data-part="error"]').text()).toBe(es.config.automations.editor.validation.condition);
   });
 });
+
+describe('the clock of an SLA condition', () => {
+  it('is offered by its name, never by a key of the copy', () => {
+    const wrapper = mount(AutomationRuleConditionsEditor, {
+      props: { modelValue: { all: [{ field: 'SLA', operator: 'IS', clock: 'FIRST_RESPONSE', value: 'ON_TIME' }], any: [] }, lookup: createLookup(EMPTY_DIRECTORY) },
+    });
+    const options = wrapper.findAll('option').map((option) => option.text());
+    expect(options).toEqual(expect.arrayContaining([es.tickets.sla.clock.firstResponse, es.tickets.sla.clock.resolution]));
+    expect(options.filter((text) => text.includes('.'))).toEqual([]);
+  });
+});

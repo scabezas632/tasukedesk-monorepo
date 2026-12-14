@@ -108,8 +108,8 @@ const categoryOptions = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED',
   mark: statusMark(value),
 }));
 const slaClockOptions = [
-  { value: 'FIRST_RESPONSE', label: t('tickets.sla.clock.FIRST_RESPONSE') },
-  { value: 'RESOLUTION', label: t('tickets.sla.clock.RESOLUTION') },
+  { value: 'FIRST_RESPONSE', label: t('tickets.sla.clock.firstResponse') },
+  { value: 'RESOLUTION', label: t('tickets.sla.clock.resolution') },
 ];
 const slaValueOptions = ['ON_TIME', 'AT_RISK', 'BREACHED', 'PAUSED', 'MET', 'STOPPED'].map((value) => ({
   value,
