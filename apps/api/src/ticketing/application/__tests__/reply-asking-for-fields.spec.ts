@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeCustomerReplyChannel } from '../../../../test/fakes/fake-customer-reply-channel.js';
@@ -226,6 +226,46 @@ describe('a reply that asks the customer for the missing fields (ADR-0145 §8)',
       await run(await asked());
       expect(requests.records()).toHaveLength(2);
       expect([...(await requests.requestedFieldIds(ticketId))].sort()).toEqual([INVOICE.id, PHOTO.id]);
+    });
+
+    it.each([
+      ['the reply could not be marked as delivered', () => {
+        const save = messages.save.bind(messages);
+        return vi.spyOn(messages, 'save').mockImplementation((message) => (channel.handed.length > 0 ? Promise.reject(new Error('the store is down')) : save(message)));
+      }, 1],
+      ['the request could not be recorded', () => vi.spyOn(requests, 'record').mockRejectedValueOnce(new Error('the store is down')), 0],
+    ])('keeps one request, the one its link names, when the e-mail left but %s', async (_, breakAfterSending, recordedThen) => {
+      const messageId = await asked();
+      const id = (await stored(messageId)).fieldRequestId as string;
+      const broken = breakAfterSending();
+      await run(messageId).catch(() => undefined);
+      broken.mockRestore();
+      expect(channel.handed).toHaveLength(1);
+      expect(requests.records()).toHaveLength(recordedThen);
+      await run(messageId, 2);
+      expect(requests.records().map((request) => request.id)).toEqual([id]);
+      expect(channel.handed.map((outbound) => outbound.fieldsLink?.endsWith(id))).toEqual([true, true]);
+      expect((await stored(messageId)).deliveryStatus).toBe('SENT');
+    });
+
+    it('never asks for a field the product fills: its options, a value it suggests or its context', async () => {
+      const required = { defaultRule: 'REQUIRED' } as const;
+      const project = aCustomField({ ...required, id: '00000000-0000-7000-8000-00000000f010', key: 'projectId', type: 'SELECT', source: 'HOST' });
+      const company = aCustomField({ ...required, id: '00000000-0000-7000-8000-00000000f011', key: 'companyId', fill: 'SUGGESTED' });
+      const version = aCustomField({ ...required, id: '00000000-0000-7000-8000-00000000f012', key: 'appVersion', fill: 'CONTEXT' });
+      forms.define(PRODUCT, [project, company, version, INVOICE, PHOTO, NOTE]);
+      await run(await asked());
+      expect(requests.records().map((request) => request.fieldIds)).toEqual([[INVOICE.id, PHOTO.id]]);
+    });
+
+    it('hands the link to the channel only: not to what is stored or published, nor to a later e-mail that includes the conversation', async () => {
+      const first = await asked();
+      await run(first);
+      const later = expectOk(await reply.execute({ actor: ada, ticketId, body: 'Gracias', bodyFormat: 'MARKDOWN', includeConversation: true })).messageId;
+      await run(later);
+      expect(channel.handed[0]?.fieldsLink).toContain('field-requests');
+      expect(channel.handed[1]?.conversation?.history).not.toHaveLength(0);
+      expect(JSON.stringify([channel.handed[1], (await stored(first)).toSnapshot(), messages.outbox, logger])).not.toContain('field-requests');
     });
 
     it('gives an ordinary reply nothing, and never reads the form for it', async () => {

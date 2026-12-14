@@ -54,6 +54,8 @@ let undoneCopy: Record<string, unknown> | undefined;
 let replyRefusal: Error | undefined;
 /** ADR-0145 §8: the language the product writes to its customers in, or the failure of reading it. */
 let customerLanguage: 'es' | 'en' | Error = 'es';
+/** When set, the read of that language waits for it. */
+let holdLanguage: Promise<void> | undefined;
 /** When set, a change of status without the confirmation is refused for these open dependencies (ADR-0110 §3). */
 let openOnServer: unknown[] | undefined;
 
@@ -86,6 +88,7 @@ function installApi(): void {
   undoneCopy = undefined;
   replyRefusal = undefined;
   customerLanguage = 'es';
+  holdLanguage = undefined;
   const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }), tk3: ticket({ id: 'tk3', number: 'IBU-3', escalationAccess: true }), tk5: ticket({ id: 'tk5', number: 'IBU-5', productAccess: true, assigneeId: 'a2' }), tk6: ticket({ id: 'tk6', number: 'IBU-6', assigneeAccess: true, assigneeId: 'a1' }), tk4: ticket({ id: 'tk4', number: 'IBU-4', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'c1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'UNKNOWN_RECIPIENT' } } }), tk7: ticket({ id: 'tk7', number: 'IBU-7', messages: [...ticket().messages, scheduledReply] }), tk8: ticket({ id: 'tk8', number: 'IBU-8', reviewAutomationRules: true }), tk9: ticket({ id: 'tk9', number: 'IBU-9', productAccess: true, statusCategory: 'CLOSED', tagIds: ['tg-churn'] }), tk0: ticket({ id: 'tk0', number: 'IBU-10', mailboxReadOnly: true }), tkLive: ticket({ id: 'tkLive', number: 'IBU-11' }) };
   const api = vi.fn((url: string, options?: { method?: string; body?: unknown; query?: unknown }) => {
     calls.push({ url, method: options?.method ?? 'GET', ...(options?.body === undefined ? {} : { body: options.body }), ...(options?.query === undefined ? {} : { query: options.query }) });
@@ -104,7 +107,7 @@ function installApi(): void {
       return Promise.reject(Object.assign(new Error('refused'), { data: { data: { code: 'TICKET_HAS_OPEN_DEPENDENCIES', openDependencies: openOnServer } } }));
     }
     if (url === '/api/products/p/custom-fields') return Promise.resolve(fieldCatalog);
-    if (url === '/api/products/p/reply-settings') return customerLanguage instanceof Error ? Promise.reject(customerLanguage) : Promise.resolve({ customerLanguage });
+    if (url === '/api/products/p/reply-settings') return (holdLanguage ?? Promise.resolve()).then(() => (customerLanguage instanceof Error ? Promise.reject(customerLanguage) : { customerLanguage }));
     if (/^\/api\/tickets\/\w+\/custom-fields$/.test(url) && failing.customFields !== undefined) return Promise.reject(failing.customFields);
     if (/^\/api\/tickets\/\w+\/custom-fields$/.test(url)) return Promise.resolve({ customFields: [] });
     if (url.endsWith('/participants') && options?.method === 'PATCH') return participantsChange instanceof Error ? Promise.reject(participantsChange) : Promise.resolve(participantsChange);
@@ -292,6 +295,23 @@ describe('asking the customer for the missing fields (ADR-0145 §8)', () => {
     await flushPromises();
     expect(wrapper.find('[data-part="missing-required"]').exists()).toBe(true);
     expect(askButton(wrapper).exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('writes nothing on the ticket opened while the language was being read', async () => {
+    changedOnServer = { tk1: { source: 'EMAIL' }, tk2: { source: 'EMAIL' } };
+    let release = (): void => undefined;
+    holdLanguage = new Promise((resolve) => (release = resolve));
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await askButton(wrapper).trigger('click');
+    await wrapper.setProps({ ticketId: 'tk2' });
+    await flushPromises();
+    release();
+    await flushPromises();
+    expect(wrapper.find('[data-part="open-reply"]').exists()).toBe(true); // the composer stays closed
+    expect(textOf(replyOf(wrapper))).toBe('');
+    expect(linkMark(wrapper).exists()).toBe(false);
     wrapper.unmount();
   });
 
