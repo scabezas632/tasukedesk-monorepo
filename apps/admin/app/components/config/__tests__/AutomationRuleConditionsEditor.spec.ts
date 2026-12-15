@@ -486,7 +486,7 @@ describe('the condition on the escalation team', () => {
 
   it('stays readable when the trigger is another one, so the form can say why it cannot be saved', () => {
     const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, triggerEvent: 'TICKET_CREATED', modelValue: { all: [{ field: 'ESCALATION_TEAM', operator: 'IS', value: TEAM_ID }], any: [] } } });
-    expect(wrapper.get('[data-part="condition-all-0"] select').element.value).toBe('ESCALATION_TEAM');
+    expect((wrapper.get('[data-part="condition-all-0"] select').element as HTMLSelectElement).value).toBe('ESCALATION_TEAM');
   });
 
   it('says at the value that the condition does not fit the trigger, with a team chosen', () => {

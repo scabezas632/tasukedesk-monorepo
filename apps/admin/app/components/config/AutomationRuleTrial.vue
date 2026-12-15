@@ -24,7 +24,10 @@ const words = computed((): RunWords => ({ t: (key, params) => t(key, params ?? {
 /** ADR-0149 §4: for a rule by «Se deriva a un equipo», the team the tried escalation reached; it starts as the team the rule names with «es». */
 const escalates = computed(() => props.rule.trigger.type === 'EVENT' && props.rule.trigger.event === 'ESCALATED_TO_TEAM');
 const teamOptions = computed(() => props.names.lookup.teams().map((team) => ({ value: team.id, label: team.name })));
-const namedTeam = computed(() => [...props.rule.conditions.all, ...props.rule.conditions.any].find((condition) => condition.field === 'ESCALATION_TEAM' && condition.operator === 'IS')?.value ?? '');
+const namedTeam = computed((): string => {
+  const named = [...props.rule.conditions.all, ...props.rule.conditions.any].find((condition) => condition.field === 'ESCALATION_TEAM' && condition.operator === 'IS')?.value;
+  return typeof named === 'string' ? named : '';
+});
 const escalationTeam = ref(namedTeam.value);
 watch(namedTeam, (team) => (escalationTeam.value = team));
 
