@@ -360,6 +360,9 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
       ['an owner team of another product', { conditions: { all: [{ field: 'OWNER_TEAM', operator: 'IS', value: FOREIGN_TEAM }], any: [] } }, AutomationRuleTeamUnavailableError, 'conditions'],
       // ADR-0149 §2: «Equipo de la derivación», a team of the rule's product like the owner team.
       ['an escalation team of another product', { trigger: { type: 'EVENT', event: 'ESCALATED_TO_TEAM' }, conditions: { all: [], any: [{ field: 'ESCALATION_TEAM', operator: 'IS', value: FOREIGN_TEAM }] } }, AutomationRuleTeamUnavailableError, 'conditions'],
+      // ADR-0151 §2: «Producto de la solicitud», a product of the organization other than the rule's own: 422 INVALID_AUTOMATION_RULE on conditions.
+      ['a request product that is not a product of the organization', { trigger: { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' }, conditions: { all: [{ field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS', value: UNKNOWN }], any: [] } }, InvalidAutomationRuleError, 'conditions'],
+      ['the rule\'s own product as the request product', { trigger: { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' }, conditions: { all: [], any: [{ field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS_NOT', value: PRODUCT }] } }, InvalidAutomationRuleError, 'conditions'],
       // ADR-0085 §3: only a PRODUCT quick reply of the product, not archived: a team's or a personal one is not the product's to put in a note.
       ['a quick reply that is not a product reply of the product', { actions: [{ type: 'ADD_INTERNAL_NOTE', note: { source: 'QUICK_REPLY', quickReplyId: TEAM_REPLY } }] }, AutomationRuleQuickReplyUnavailableError, 'actions'],
       // ADR-0091 §5: a tag of the rule's product's catalog; an action only an active one, a condition an archived one too (a ticket or a company may keep it).
@@ -375,6 +378,12 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
       const error = expectErr(await create.execute({ actor: admin, productId: PRODUCT, enabled: true, rule: definition(overrides) }), errorClass);
       expect(error.problemField?.field).toBe(field);
       nothingWritten();
+    });
+
+    it('takes a product of the organization other than its own as the product of an internal request (ADR-0151 §2)', async () => {
+      const rule = definition({ trigger: { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' }, conditions: { all: [{ field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS', value: OTHER_PRODUCT }], any: [] } });
+      const { ruleId } = expectOk(await create.execute({ actor: admin, productId: PRODUCT, enabled: true, rule }));
+      expect((await rules.findById(ruleId)).unwrap().conditions.all).toEqual([{ field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS', value: OTHER_PRODUCT }]);
     });
 
     it('takes an active status to set, and an archived one to look for (ADR-0144 §4)', async () => {

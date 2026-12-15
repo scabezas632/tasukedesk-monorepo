@@ -19,6 +19,9 @@ import { AutomationEvent } from '../../domain/automation-rule.js';
  *
  * ADR-0149 §1: «Se deriva a un equipo» runs on the events of an escalation by which a ticket reaches a team (`ESCALATION_ARRIVALS`), once for each of its
  * tickets and with that team, however many escalations the ticket already has open.
+ *
+ * ADR-0151 §1: «Se abre una solicitud interna» runs on `ticketing.internal-request-opened`, in the product of the origin ticket (the event's own), on the origin
+ * ticket and with the product the request went to. One event names one ticket, so its id is the trigger id.
  */
 const TRIGGERS: Readonly<Record<string, AutomationEvent>> = {
   'ticketing.ticket-opened': AutomationEvent.TICKET_CREATED,
@@ -34,6 +37,7 @@ const TRIGGERS: Readonly<Record<string, AutomationEvent>> = {
   'ticketing.ticket-moved-to-product': AutomationEvent.TICKET_CREATED_BY_MOVE,
   // ADR-0118 §13 (Q6): «Campos modificados». Recorded only when a value entered, changed or left, so an edit that changes nothing runs nothing.
   'ticketing.ticket-custom-fields-changed': AutomationEvent.CUSTOM_FIELDS_CHANGED,
+  'ticketing.internal-request-opened': AutomationEvent.INTERNAL_REQUEST_OPENED,
   'escalations.escalation-opened': AutomationEvent.ESCALATED_TO_TEAM,
   'escalations.escalation-redirected': AutomationEvent.ESCALATED_TO_TEAM,
   'escalations.ticket-linked': AutomationEvent.ESCALATED_TO_TEAM,
@@ -90,6 +94,7 @@ export class AutomationEventRulesHandler implements EventHandler {
     if (mapped === undefined || isCausedByAutomation(event) || isCausedByWorkflowMigration(event)) return;
     if (event.productId === null) return; // a ticket in triage has no product, so no rules
     if (ESCALATION_ARRIVALS.has(event.type)) return this.escalatedToTeam(event, event.productId);
+    if (event.type === 'ticketing.internal-request-opened') return this.internalRequestOpened(event, event.productId);
     const trigger = event.type === 'ticketing.ticket-opened' ? openedTriggerOf(event.payload, event.productId) : mapped;
     if (trigger === undefined) return;
     const subject = ticketIdOf(event);
@@ -111,5 +116,15 @@ export class AutomationEventRulesHandler implements EventHandler {
       const triggerEventId = ticketTriggerIdOf(event.id, ticketId);
       await this.rules.execute({ tenantId: event.tenantId, event: AutomationEvent.ESCALATED_TO_TEAM, ticketId, productId, triggerEventId, escalationTeamId });
     }
+  }
+
+  /** ADR-0151 §1: the rules of «Se abre una solicitud interna» for the origin ticket, with the product the request went to. */
+  private async internalRequestOpened(event: EventEnvelope, productId: string): Promise<void> {
+    const ticketId = idOf(event.payload['originTicketId']);
+    const internalRequestProductId = idOf(event.payload['dependentProductId']);
+    if (ticketId === undefined || internalRequestProductId === undefined) {
+      throw new PermanentHandlerError(`The payload of ${event.type} has no origin ticket or no product`, 'INVALID_PAYLOAD'); // its contract has both
+    }
+    await this.rules.execute({ tenantId: event.tenantId, event: AutomationEvent.INTERNAL_REQUEST_OPENED, ticketId, productId, triggerEventId: event.id, internalRequestProductId });
   }
 }

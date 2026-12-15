@@ -61,6 +61,15 @@ describe('the trial of an automation rule through the app', () => {
     expect((await trial({ ticketNumber, rule: toTeam }).expect(200)).body).toMatchObject({ applies: false, conditions: { all: [{ holds: false }] } });
   });
 
+  // ADR-0151 §4: a rule by «se abre una solicitud interna» is tried as if the ticket had just opened a request to the product named.
+  it('tries the product of an internal request on the product the request names', async () => {
+    const toProduct = { trigger: { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' }, conditions: { all: [{ field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS', value: w.productB }], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'URGENT' }] };
+    expect((await trial({ ticketNumber, rule: toProduct, internalRequestProductId: w.productB }).expect(200)).body).toMatchObject({ applies: true, conditions: { all: [{ holds: true, actual: w.productB }] } });
+    expect((await trial({ ticketNumber, rule: toProduct }).expect(200)).body).toMatchObject({ applies: false, conditions: { all: [{ holds: false }] } });
+    const notice = { trigger: toProduct.trigger, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Recibimos {{ticket.number}}' }] };
+    expect(w.problem(await trial({ ticketNumber, rule: notice, internalRequestProductId: w.productB }).expect(422))).toMatchObject({ code: 'INVALID_AUTOMATION_RULE', field: 'actions' });
+  });
+
   it('says which condition fails, for a rule with no name yet', async () => {
     const failing = { ...rule, conditions: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'HIGH' }], any: [] } };
     expect((await trial({ ticketNumber, rule: failing }).expect(200)).body).toMatchObject({ applies: false, conditions: { all: [{ holds: false, actual: 'NORMAL' }] }, actions: [] });

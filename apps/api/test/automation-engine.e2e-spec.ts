@@ -150,6 +150,38 @@ describe('automation rules by event through the app', () => {
     expect(w.problem(condition)).toMatchObject({ code: 'INVALID_AUTOMATION_RULE', field: 'conditions', reason: 'INVALID' });
   });
 
+  // ADR-0151: «se abre una solicitud interna», on the ORIGIN ticket and in its product, only for the product the request went to.
+  it('runs the rules of «se abre una solicitud interna» on the ticket a request goes out from, only for the product the rule names (ADR-0151 §1, §2)', async () => {
+    await w.connection.collection('products').updateOne({ _id: toBinary(w.productB) }, { $set: { receivesInternalRequests: true } });
+    await w.connection.collection('agents').updateOne({ _id: toBinary(w.ada) }, { $set: { email: 'ada.lovelace@org.example.com' } });
+    const requested = { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' };
+    const toBId = await createRule({ name: 'Pedidos a B', trigger: requested, conditions: { all: [{ field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS', value: w.productB }], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }] });
+    const notBId = await createRule({ name: 'Pedidos a otro producto', trigger: requested, conditions: { all: [{ field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS_NOT', value: w.productB }], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'LOW' }] });
+    const origin = await openTicket();
+    const res = await w.as(w.http.post(`/v1/tickets/${origin}/internal-requests`), w.agent(w.ada)).send({ targetProductId: w.productB, subject: 'VPN down', description: 'The VPN of the billing office is down' }).expect(201);
+    expect((res.body as { id: string }).id).not.toBe(origin);
+    await settle();
+    expect(await ticket(origin)).toMatchObject({ priority: 'HIGH' }); // the rule acts on the origin ticket, not on the new one in the other product
+    expect(await runsOf(toBId)).toHaveLength(1);
+    expect(await runsOf(toBId)).toEqual([expect.objectContaining({ ticketId: toBinary(origin), event: 'INTERNAL_REQUEST_OPENED' })]);
+    expect(await runsOf(notBId)).toHaveLength(0);
+  });
+
+  it('refuses a customer notice, and a condition on the product of a request, where they cannot apply (ADR-0151 §2, §3)', async () => {
+    const create = (body: Record<string, unknown>) => w.as(w.http.post(`${rules}${w.productA}/automation-rules`), admin).send({ name: 'x', conditions: { all: [], any: [] }, stopProcessing: false, ...body });
+    const requested = { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' };
+    const requestTo = (value: string, trigger: Record<string, unknown> = requested) => create({ trigger, conditions: { all: [{ field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS', value }], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }] });
+    const notice = await create({ trigger: requested, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Hola {{contact.firstName}}' }] }).expect(422);
+    expect(w.problem(notice)).toMatchObject({ code: 'INVALID_AUTOMATION_RULE', field: 'actions', reason: 'INVALID' });
+    const otherTrigger = await requestTo(w.productB, { type: 'EVENT', event: 'ESCALATION_CREATED' }).expect(422);
+    expect(w.problem(otherTrigger)).toMatchObject({ code: 'INVALID_AUTOMATION_RULE', field: 'conditions', reason: 'INVALID' });
+    const unknown = await requestTo('00000000-0000-7000-8000-0000000000ff').expect(422);
+    expect(w.problem(unknown)).toMatchObject({ code: 'INVALID_AUTOMATION_RULE', field: 'conditions', reason: 'INVALID' });
+    const own = await requestTo(w.productA).expect(422);
+    expect(w.problem(own)).toMatchObject({ code: 'INVALID_AUTOMATION_RULE', field: 'conditions', reason: 'INVALID' });
+    await requestTo(w.productB).expect(201);
+  });
+
   it('leaves internal notes authored by the rule: its own text, and a PRODUCT quick reply filled for the ticket', async () => {
     const quickReplyId = cannedResponseCreatedSchema.parse(
       (await w.as(w.http.post('/v1/canned-responses'), admin).send({ productId: w.productA, scope: 'PRODUCT', usage: 'ANY', title: 'Aviso interno', text: 'Caso {{ticket.number}} de {{product.name}}, por {{agent.displayName}}' }).expect(201)).body,

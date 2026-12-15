@@ -162,4 +162,40 @@ describe('AutomationEventRulesHandler (ADR-0085 §1: the events of a ticket the 
       await expect(handled(fromEscalation('escalations.ticket-linked', { escalationId: ESCALATION, productId: PRODUCT, ticketId: TICKET, windowKey: ESCALATION }))).rejects.toBeInstanceOf(PermanentHandlerError);
     });
   });
+
+  // ADR-0151 §1: «Se abre una solicitud interna», on the origin ticket and in its product, with the product the request went to.
+  describe('«Se abre una solicitud interna» (ADR-0151 §1)', () => {
+    const IT_PRODUCT = '00000000-0000-7000-8000-0000000000ac';
+    const DEPENDENT = '00000000-0000-7000-8000-0000000000a3';
+    const DEPENDENCY = '00000000-0000-7000-8000-0000000000e6';
+    const opened = (payload: Record<string, unknown>): EventEnvelope => envelope('ticketing.internal-request-opened', payload, { aggregateType: 'TicketDependency', aggregateId: DEPENDENCY });
+    const payload = { originTicketId: TICKET, originProductId: PRODUCT, dependentTicketId: DEPENDENT, dependentProductId: IT_PRODUCT };
+
+    it('runs the rules of the origin ticket\'s product on the origin ticket, with the product the request went to', async () => {
+      expect(await handled(opened(payload))).toEqual([{ tenantId: TEST_TENANT_ID, event: 'INTERNAL_REQUEST_OPENED', ticketId: TICKET, productId: PRODUCT, triggerEventId: EVENT, internalRequestProductId: IT_PRODUCT }]);
+    });
+
+    it('names the ids in canonical form', async () => {
+      const [command] = await handled(opened({ ...payload, originTicketId: TICKET.toUpperCase(), dependentProductId: IT_PRODUCT.toUpperCase() }));
+      expect(command).toMatchObject({ ticketId: TICKET, internalRequestProductId: IT_PRODUCT });
+    });
+
+    it('listens to it, and to no other event of a dependency: resolving or reopening it opens no request', () => {
+      const { eventTypes } = new AutomationEventRulesHandler({ execute: () => Promise.resolve() });
+      expect(eventTypes).toContain('ticketing.internal-request-opened');
+      for (const type of ['ticketing.ticket-dependency-resolved', 'ticketing.ticket-dependency-reopened']) expect(eventTypes).not.toContain(type);
+    });
+
+    it('runs nothing on what an automation did', async () => {
+      expect(await handled({ ...opened(payload), actor: { type: 'AUTOMATION', id: OTHER } })).toEqual([]);
+    });
+
+    it.each([
+      ['no origin ticket', { ...payload, originTicketId: undefined }],
+      ['no product it went to', { ...payload, dependentProductId: undefined }],
+      ['a product that is not an id', { ...payload, dependentProductId: 'TI' }],
+    ])('refuses for good a request event with %s: its contract has both', async (_, broken) => {
+      await expect(handled(opened(broken))).rejects.toBeInstanceOf(PermanentHandlerError);
+    });
+  });
 });

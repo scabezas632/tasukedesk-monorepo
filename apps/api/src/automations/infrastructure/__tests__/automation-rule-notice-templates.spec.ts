@@ -53,4 +53,13 @@ describe('AutomationRuleNoticeTemplates (ADR-0085 §3: the template of a rule\'s
     expectOk(await rules.save(tampered));
     expect((await new AutomationRuleNoticeTemplates(rules).noticeOf(PRODUCT, rule.id)).isNone()).toBe(true);
   });
+
+  // ADR-0151 §3, golden rule 1: likewise for «Se abre una solicitud interna».
+  it('answers no notice for a rule on «Se abre una solicitud interna», even one stored with a notice', async () => {
+    const rules = new InMemoryAutomationRuleRepository();
+    const rule = expectOk(AutomationRule.create({ productId: PRODUCT, enabled: true, name: 'A TI', trigger: { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' }, conditions: { all: [], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }], stopProcessing: false }, ctx()));
+    const tampered = AutomationRule.fromSnapshot({ ...rule.toSnapshot(), actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Pedido a TI: {{ticket.number}}' }] });
+    expectOk(await rules.save(tampered));
+    expect((await new AutomationRuleNoticeTemplates(rules).noticeOf(PRODUCT, rule.id)).isNone()).toBe(true);
+  });
 });

@@ -13,7 +13,7 @@ import { actualOf, holds, inTimeRuleScope, matchesConditions, timeRuleCutoffOf }
 import type { AutomationConditionActual, AutomationTicketFacts } from '../domain/automation-conditions.js';
 import { AutomationTrialTicketNotFoundError } from '../domain/automation-rule.errors.js';
 import type { InvalidAutomationRuleError } from '../domain/automation-rule.errors.js';
-import { AutomationRule, isEscalatedToTeam } from '../domain/automation-rule.js';
+import { AutomationRule, isEscalatedToTeam, isInternalRequestOpened } from '../domain/automation-rule.js';
 import type { AutomationCondition, AutomationRuleDefinition, AutomationTrigger } from '../domain/automation-rule.js';
 import type { AutomationActionRun, AutomationRuleRunLog, AutomationTicketTally } from '../domain/automation-rule-run.js';
 import { authorize } from './automation-rule-administration.js';
@@ -48,6 +48,8 @@ export interface TryAutomationRuleCommand {
   readonly rule: AutomationRuleDraft;
   /** ADR-0149 §4: for a rule by «Se deriva a un equipo», the team the tried escalation reached; ignored for any other trigger. */
   readonly escalationTeamId?: string;
+  /** ADR-0151 §4: for a rule by «Se abre una solicitud interna», the product the tried request was opened to; ignored for any other trigger. */
+  readonly internalRequestProductId?: string;
 }
 
 export interface AutomationConditionTrial {
@@ -110,7 +112,10 @@ export class TryAutomationRule {
     if (found.isNone()) return Err(new AutomationTrialTicketNotFoundError()); // discarded: no rule looks at it
     // ADR-0149 §4: tried as if the ticket had just reached that team; without one, «Equipo de la derivación» never holds.
     const escalationTeamId = isEscalatedToTeam(rule.trigger) && command.escalationTeamId !== undefined ? canonicalUuid(command.escalationTeamId) : undefined;
-    const facts = escalationTeamId === undefined ? found.unwrap() : { ...found.unwrap(), escalationTeamId };
+    const asEscalated = escalationTeamId === undefined ? found.unwrap() : { ...found.unwrap(), escalationTeamId };
+    // ADR-0151 §4: likewise, tried as if the ticket had just opened a request to that product; without one, «Producto de la solicitud» never holds.
+    const internalRequestProductId = isInternalRequestOpened(rule.trigger) && command.internalRequestProductId !== undefined ? canonicalUuid(command.internalRequestProductId) : undefined;
+    const facts = internalRequestProductId === undefined ? asEscalated : { ...asEscalated, internalRequestProductId };
 
     const time = timeTrialOf(rule.trigger, facts, ctx.now);
     const applies = (time === null || (time.inStatus && time.longEnough)) && matchesConditions(snapshot.conditions, facts);

@@ -54,6 +54,11 @@ export interface AutomationTicketFacts {
    * any other event, so «Equipo de la derivación» never holds there, not even IS_NOT.
    */
   readonly escalationTeamId?: string;
+  /**
+   * ADR-0151 §2: the product the internal request that runs the rule was opened to, or the one a trial names. Not the ticket's: absent on any other event, so
+   * «Producto de la solicitud» never holds there, not even IS_NOT.
+   */
+  readonly internalRequestProductId?: string;
 }
 
 const tagsOf = (field: 'TICKET_TAG' | 'COMPANY_TAG', facts: AutomationTicketFacts): readonly string[] => (field === 'TICKET_TAG' ? facts.tagIds : facts.companyTagIds);
@@ -102,6 +107,8 @@ function valueOf(condition: Exclude<AutomationCondition, { readonly field: 'TICK
       return facts.ownerTeamId;
     case 'ESCALATION_TEAM':
       return facts.escalationTeamId;
+    case 'INTERNAL_REQUEST_PRODUCT':
+      return facts.internalRequestProductId;
     case 'COMPANY':
       return facts.companyId;
     case 'SLA':
@@ -138,6 +145,7 @@ export function holds(condition: AutomationCondition, facts: AutomationTicketFac
   if (condition.field === 'CUSTOM_FIELD') return customFieldHolds(condition, facts);
   if (condition.field === 'SLA' && !(condition.clock in facts.sla)) return false; // ADR-0135 §3: a clock the ticket does not measure never holds, not even IS_NOT
   if (condition.field === 'ESCALATION_TEAM' && facts.escalationTeamId === undefined) return false; // ADR-0149 §2: no escalation reached a team
+  if (condition.field === 'INTERNAL_REQUEST_PRODUCT' && facts.internalRequestProductId === undefined) return false; // ADR-0151 §2: no request was opened
   const same = condition.field === 'TICKET_TAG' || condition.field === 'COMPANY_TAG' ? tagsOf(condition.field, facts).includes(condition.value) : valueOf(condition, facts) === condition.value;
   return condition.operator === 'IS' ? same : !same;
 }

@@ -2465,6 +2465,35 @@
             "properties": {
               "field": {
                 "enum": [
+                  "INTERNAL_REQUEST_PRODUCT"
+                ],
+                "type": "string"
+              },
+              "operator": {
+                "enum": [
+                  "IS",
+                  "IS_NOT"
+                ],
+                "type": "string"
+              },
+              "value": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "field",
+              "operator",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "enum": [
                   "COMPANY"
                 ],
                 "type": "string"
@@ -3118,7 +3147,8 @@
               "TICKET_CREATED_BY_MOVE",
               "TICKET_CREATED_BY_SPLIT_TO_PRODUCT",
               "CUSTOM_FIELDS_CHANGED",
-              "ESCALATED_TO_TEAM"
+              "ESCALATED_TO_TEAM",
+              "INTERNAL_REQUEST_OPENED"
             ],
             "nullable": true,
             "type": "string"
@@ -3386,7 +3416,8 @@
                   "TICKET_CREATED_BY_MOVE",
                   "TICKET_CREATED_BY_SPLIT_TO_PRODUCT",
                   "CUSTOM_FIELDS_CHANGED",
-                  "ESCALATED_TO_TEAM"
+                  "ESCALATED_TO_TEAM",
+                  "INTERNAL_REQUEST_OPENED"
                 ],
                 "type": "string"
               },
@@ -20410,6 +20441,11 @@
         "additionalProperties": false,
         "properties": {
           "escalationTeamId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "internalRequestProductId": {
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"

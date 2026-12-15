@@ -15,6 +15,8 @@ export interface RunEventRulesCommand {
   readonly triggerEventId: string;
   /** ADR-0149 §2: on «Se deriva a un equipo», the team the ticket reached, which «Equipo de la derivación» looks at. */
   readonly escalationTeamId?: string;
+  /** ADR-0151 §2: on «Se abre una solicitud interna», the product the request was opened to, which «Producto de la solicitud» looks at. */
+  readonly internalRequestProductId?: string;
 }
 
 export interface RunEventRulesDeps extends AutomationRuleExecutorDeps {
@@ -43,11 +45,12 @@ export class RunEventRules {
     const { tenantId, ticketId, event, triggerEventId } = command;
 
     const escalation = command.escalationTeamId === undefined ? {} : { escalationTeamId: command.escalationTeamId };
+    const request = command.internalRequestProductId === undefined ? {} : { internalRequestProductId: command.internalRequestProductId };
 
     for (const rule of rules) {
       const facts = await this.executor.current(pass, ticketId);
       if (facts === undefined) return; // a rule took it out of its product's work (it cannot today): nothing more applies
-      if (!matchesConditions(rule.conditions, { ...facts, ...escalation })) continue;
+      if (!matchesConditions(rule.conditions, { ...facts, ...escalation, ...request })) continue;
       await this.executor.apply(rule, { tenantId, ticketId, event, triggerEventId }, pass);
       if (rule.stopProcessing) return;
     }

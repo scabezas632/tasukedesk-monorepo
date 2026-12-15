@@ -99,7 +99,7 @@ describe('TryAutomationRule (ADR-0148 §4: what a rule would do to a ticket, wit
   let tally: InMemoryAutomationTicketTally;
   let trial: TryAutomationRule;
 
-  const run = (rule: Partial<AutomationRuleDraft> = {}, overrides: { actor?: ActorRef; productId?: string; ticketNumber?: string; escalationTeamId?: string } = {}) =>
+  const run = (rule: Partial<AutomationRuleDraft> = {}, overrides: { actor?: ActorRef; productId?: string; ticketNumber?: string; escalationTeamId?: string; internalRequestProductId?: string } = {}) =>
     trial.execute({ actor: admin, productId: PRODUCT, ticketNumber: 'IBU-7', rule: draft(rule), ...overrides });
 
   beforeEach(() => {
@@ -170,6 +170,23 @@ describe('TryAutomationRule (ADR-0148 §4: what a rule would do to a ticket, wit
     expect(expectOk(await run(rule)).conditions.all).toEqual([{ holds: false }]);
   });
 
+  // ADR-0151 §4: a rule by «Se abre una solicitud interna» is tried as if the ticket had just opened a request to the product the trial names.
+  it('tries «Producto de la solicitud» on the product the trial names, and holds on none without one', async () => {
+    const rule: Partial<AutomationRuleDraft> = {
+      trigger: { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' },
+      conditions: { all: [{ field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS', value: GHOST }], any: [] },
+      actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }],
+    };
+    expect(expectOk(await run(rule, { internalRequestProductId: GHOST }))).toMatchObject({ applies: true, conditions: { all: [{ holds: true, actual: GHOST }], any: [] } });
+    expect(expectOk(await run(rule, { internalRequestProductId: OTHER_PRODUCT }))).toMatchObject({ applies: false, conditions: { all: [{ holds: false, actual: OTHER_PRODUCT }], any: [] } });
+    expect(expectOk(await run(rule)).conditions.all).toEqual([{ holds: false }]);
+  });
+
+  it('ignores the product of a request on a rule that is not by «Se abre una solicitud interna»', async () => {
+    const rule: Partial<AutomationRuleDraft> = { conditions: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'NORMAL' }], any: [] } };
+    expect(expectOk(await run(rule, { internalRequestProductId: GHOST }))).toMatchObject({ applies: true, conditions: { all: [{ holds: true, actual: 'NORMAL' }], any: [] } });
+  });
+
   it('gives no value for what the ticket does not have, such as a custom field that is gone', async () => {
     const result = expectOk(await run({ conditions: { all: [{ field: 'CUSTOM_FIELD', fieldId: TOPIC, operator: 'IS', value: 'x' }], any: [] } }));
     expect(result.conditions.all).toEqual([{ holds: false }]);
@@ -226,6 +243,13 @@ describe('TryAutomationRule (ADR-0148 §4: what a rule would do to a ticket, wit
   it('refuses a customer notice on «Se deriva a un equipo», opening no ticket', async () => {
     const rule: Partial<AutomationRuleDraft> = { trigger: { type: 'EVENT', event: 'ESCALATED_TO_TEAM' }, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Lo revisa {{ticket.number}}' }] };
     expect(expectErr(await run(rule, { escalationTeamId: TEAM }), InvalidAutomationRuleError)).toMatchObject({ field: 'actions', reason: 'INVALID' });
+    expect(opened).toEqual([]);
+  });
+
+  // ADR-0151 §3: a trial refuses what a save refuses, before it opens any ticket.
+  it('refuses a customer notice on «Se abre una solicitud interna», opening no ticket', async () => {
+    const rule: Partial<AutomationRuleDraft> = { trigger: { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' }, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Lo revisa {{ticket.number}}' }] };
+    expect(expectErr(await run(rule, { internalRequestProductId: GHOST }), InvalidAutomationRuleError)).toMatchObject({ field: 'actions', reason: 'INVALID' });
     expect(opened).toEqual([]);
   });
 

@@ -302,6 +302,30 @@ describe('RunEventRules', () => {
     });
   });
 
+  // ADR-0151: "pedido a TI → etiqueta Tecnología", on the origin ticket.
+  describe('«Se abre una solicitud interna» (ADR-0151)', () => {
+    const IT = '00000000-0000-7000-8000-0000000000ac';
+    const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ad';
+    const TECH_TAG = '00000000-0000-7000-8000-0000000000d6';
+    const requested: AutomationTrigger = { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' };
+    const tagTech: Partial<AutomationRuleDefinition> = { trigger: requested, conditions: { all: [{ field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS', value: IT }], any: [] }, actions: [{ type: 'ADD_TICKET_TAG', tagId: TECH_TAG }] };
+    const requestedTo = (internalRequestProductId: string) => run.execute({ tenantId: TEST_TENANT_ID, event: 'INTERNAL_REQUEST_OPENED', ticketId: TICKET, productId: PRODUCT, triggerEventId: EVENT, internalRequestProductId });
+
+    it('tags the ticket a request went out from to the product the rule names, also after a rule that changed the ticket', async () => {
+      const [, ruleId] = await given({ trigger: requested, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }] }, tagTech);
+      await requestedTo(IT);
+      expect(tickets.changes.map(({ change }) => change)).toEqual([{ type: 'SET_PRIORITY', priority: 'HIGH' }, { type: 'ADD_TICKET_TAG', tagId: TECH_TAG }]);
+      expect(runs.all().find((entry) => entry.ruleId === ruleId)).toEqual(expect.objectContaining({ ticketId: TICKET, event: 'INTERNAL_REQUEST_OPENED', triggerEventId: EVENT }));
+    });
+
+    it('leaves a ticket whose request went to another product as it is', async () => {
+      await given(tagTech);
+      await requestedTo(OTHER_PRODUCT);
+      expect(tickets.changes).toEqual([]);
+      expect(runs.all()).toEqual([]);
+    });
+  });
+
   it('adds and removes a ticket tag through ticketing when the company has a tag, and a later rule sees the tag', async () => {
     const [CHURN, FOLLOW_UP, LEGACY] = ['00000000-0000-7000-8000-0000000000d7', '00000000-0000-7000-8000-0000000000d8', '00000000-0000-7000-8000-0000000000d9'];
     tickets.facts = { ...(tickets.facts as AutomationTicketFacts), companyTagIds: [CHURN] };

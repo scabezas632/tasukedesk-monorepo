@@ -1,7 +1,7 @@
 import { None, Some } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
 import type { AutomationNoticeTemplateDirectory, AutomationRuleNotice } from '../../ticketing/application/ports/automation-notice-template.directory.js';
-import { AutomationEvent, isEscalatedToTeam } from '../domain/automation-rule.js';
+import { AutomationEvent, isEscalatedToTeam, isInternalRequestOpened } from '../domain/automation-rule.js';
 import type { AutomationRuleRepository } from '../domain/automation-rule.repository.js';
 
 /**
@@ -18,6 +18,8 @@ export class AutomationRuleNoticeTemplates implements AutomationNoticeTemplateDi
     if (rule.productId !== productId || !rule.enabled) return None;
     // ADR-0149 §3, golden rule 1: never on «Se deriva a un equipo», which the domain refuses to save with a notice; this guards a rule stored by other means.
     if (isEscalatedToTeam(rule.trigger)) return None;
+    // ADR-0151 §3, golden rule 1: nor on «Se abre una solicitud interna», for the same reason.
+    if (isInternalRequestOpened(rule.trigger)) return None;
     // A rule holds one customer notice at most: the domain refuses a second one as DUPLICATE when it is saved (`SINGLE_ACTIONS`).
     const notice = rule.actions.find((action) => action.type === 'SEND_CUSTOMER_NOTICE');
     if (notice === undefined) return None;

@@ -40,6 +40,11 @@ export const AutomationEvent = {
    * escalation of it redirected. Unlike «Derivación creada» (once per escalation window, ADR-0053 §4) it runs again for each one.
    */
   ESCALATED_TO_TEAM: 'ESCALATED_TO_TEAM',
+  /**
+   * ADR-0151 §1: «Se abre una solicitud interna», each time an internal request to another product is opened from a ticket of the rule's product. The rule acts
+   * on that origin ticket, once per request.
+   */
+  INTERNAL_REQUEST_OPENED: 'INTERNAL_REQUEST_OPENED',
 } as const;
 export type AutomationEvent = (typeof AutomationEvent)[keyof typeof AutomationEvent];
 
@@ -141,6 +146,8 @@ export type AutomationCondition =
   | { readonly field: 'OWNER_TEAM'; readonly operator: ConditionOperator; readonly value: string }
   /** ADR-0149 §2: «Equipo de la derivación», the team the ticket reached in the event that ran the rule; only on «Derivación a un equipo». */
   | { readonly field: 'ESCALATION_TEAM'; readonly operator: ConditionOperator; readonly value: string }
+  /** ADR-0151 §2: «Producto de la solicitud», the product the internal request that ran the rule was opened to; only on «Se abre una solicitud interna». */
+  | { readonly field: 'INTERNAL_REQUEST_PRODUCT'; readonly operator: ConditionOperator; readonly value: string }
   | { readonly field: 'COMPANY'; readonly operator: ConditionOperator; readonly value: string | null }
   | { readonly field: 'SLA'; readonly operator: ConditionOperator; readonly clock: AutomationSlaClock; readonly value: SlaStanding }
   | { readonly field: 'STATUS_CATEGORY'; readonly operator: ConditionOperator; readonly value: StatusCategory }
@@ -343,6 +350,7 @@ function parseCondition(raw: AutomationCondition): AutomationCondition | undefin
     }
     case 'OWNER_TEAM':
     case 'ESCALATION_TEAM':
+    case 'INTERNAL_REQUEST_PRODUCT':
     case 'STATUS':
     case 'TICKET_TAG':
     case 'COMPANY_TAG':
@@ -370,6 +378,9 @@ function parseConditionGroup(raw: unknown): Parsed<AutomationCondition[]> {
 /** ADR-0149 §1: the trigger of a ticket that reached a team, the only one with an escalation whose team a condition can test. */
 export const isEscalatedToTeam = (trigger: AutomationTrigger): boolean => trigger.type === 'EVENT' && trigger.event === AutomationEvent.ESCALATED_TO_TEAM;
 
+/** ADR-0151 §1: the trigger of an internal request opened from a ticket, the only one with a product a condition can test. */
+export const isInternalRequestOpened = (trigger: AutomationTrigger): boolean => trigger.type === 'EVENT' && trigger.event === AutomationEvent.INTERNAL_REQUEST_OPENED;
+
 function parseConditions(raw: AutomationConditions, trigger: AutomationTrigger): Parsed<AutomationConditions> {
   if (!isRecord(raw)) return invalid('conditions', 'INVALID');
   const all = parseConditionGroup(raw.all);
@@ -379,6 +390,9 @@ function parseConditions(raw: AutomationConditions, trigger: AutomationTrigger):
   // ADR-0149 §2: on any other trigger no escalation reached a team, so «Equipo de la derivación» could never hold.
   const onEscalationTeam = [...all.unwrap(), ...any.unwrap()].some((condition) => condition.field === 'ESCALATION_TEAM');
   if (onEscalationTeam && !isEscalatedToTeam(trigger)) return invalid('conditions', 'INVALID');
+  // ADR-0151 §2: likewise, no other trigger opens a request to a product.
+  const onRequestProduct = [...all.unwrap(), ...any.unwrap()].some((condition) => condition.field === 'INTERNAL_REQUEST_PRODUCT');
+  if (onRequestProduct && !isInternalRequestOpened(trigger)) return invalid('conditions', 'INVALID');
   return Ok({ all: all.unwrap(), any: any.unwrap() });
 }
 
@@ -458,7 +472,8 @@ function parseAction(raw: AutomationAction, trigger: AutomationTrigger): Parsed<
     }
     case 'SEND_CUSTOMER_NOTICE': {
       // ADR-0149 §3: a notice sent only when the ticket reaches some team would tell the customer which internal team it went to (golden rule 1).
-      if (typeof action.template !== 'string' || isEscalatedToTeam(trigger)) return invalid('actions', 'INVALID');
+      // ADR-0151 §3: nor one sent when an internal request is opened, which is an internal fact too.
+      if (typeof action.template !== 'string' || isEscalatedToTeam(trigger) || isInternalRequestOpened(trigger)) return invalid('actions', 'INVALID');
       // ADR-0118 §13: and `{{ticket.fields.<key>}}`; which keys the customer may be shown is the catalog's, checked when the rule is saved.
       const template = parseAutomationNoticeTemplate(action.template, withCustomFieldPlaceholders(noticeFieldsOf(trigger)));
       return template.isErr() ? invalid('actions', template.unwrapErr()) : Ok({ type: 'SEND_CUSTOMER_NOTICE', template: template.unwrap() });
