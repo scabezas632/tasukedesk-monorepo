@@ -1,7 +1,10 @@
 import { automationRuleCreatedSchema, automationRuleListSchema, automationRuleRunListSchema, cannedResponseCreatedSchema, statusCatalogSchema } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { CreateTeam } from '../src/products/application/create-team.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { configurationWorld } from './support/configuration-world.js';
+import { expectOk } from './support/result.js';
+import { adminOf } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
 
 const SECRET_BODY = 'Canary body: my card 4242 was charged twice';
@@ -118,6 +121,24 @@ describe('automation rules by event through the app', () => {
     expect(await ticket(ticketId)).toMatchObject({ priority: 'HIGH' });
     expect(await runsOf(ruleId)).toHaveLength(2);
     expect(await runsOf(otherId)).toHaveLength(0);
+  });
+
+  // ADR-0149, review R3-001: a redirect names every ticket linked to the escalation in ONE event; each ticket gets its own note of the rule.
+  it('leaves the note of «se deriva a un equipo» on every ticket of an escalation redirected to the team', async () => {
+    const technology = expectOk(await w.app.get(CreateTeam).execute({ actor: adminOf(w.productA), productId: w.productA, name: 'Tecnología', level: 3 })).teamId;
+    const toTeam = { type: 'EVENT', event: 'ESCALATED_TO_TEAM' };
+    await createRule({ name: 'A Tecnología', trigger: toTeam, conditions: { all: [{ field: 'ESCALATION_TEAM', operator: 'IS', value: technology }], any: [] }, actions: [{ type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'Llegó a Tecnología' } }] });
+    const [origin, linked] = [await openTicket(), await openTicket()];
+    const specialists = (await w.teamIdsOf(w.grace))[0] as string;
+    const escalated = await w.as(w.http.post(`/v1/tickets/${origin}/escalations`), w.agent(w.ada)).send({ teamId: specialists, reason: 'Duplicated charge', summary: 'Canary summary' }).expect(201);
+    const { escalationId } = escalated.body as { escalationId: string };
+    await w.as(w.http.post(`/v1/escalations/${escalationId}/tickets`), w.agent(w.ada)).send({ ticketId: linked }).expect(200);
+    await w.as(w.http.post(`/v1/escalations/${escalationId}/redirect`), w.agent(w.grace)).send({ teamId: technology, reason: 'Canary reason: it is a technology case' }).expect(200);
+    await settle();
+    for (const ticketId of [origin, linked]) {
+      const notes = ((await ticket(ticketId))['messages'] as Array<Record<string, unknown>>).filter((message) => message['visibility'] === 'INTERNAL' && message['body'] === 'Llegó a Tecnología');
+      expect(notes).toHaveLength(1);
+    }
   });
 
   it('refuses a customer notice and a condition on the team of an escalation where they cannot apply (ADR-0149 §2, §3)', async () => {

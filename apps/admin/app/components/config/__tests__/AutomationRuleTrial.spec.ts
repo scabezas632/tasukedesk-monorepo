@@ -154,6 +154,27 @@ describe('trying a rule that runs when a ticket is escalated to a team', () => {
     expect(attempt).toHaveBeenLastCalledWith('IBU-1042', OTHER_TEAM_ID);
   });
 
+  // Review R3-002: the answer was for the team that was asked; another team drops it, shown or on its way.
+  it('drops what it found for a team once another team is chosen', async () => {
+    const { wrapper, run } = open({ ok: true, trial: applies }, escalated({ all: [on('IS', TEAM_ID)], any: [] }), teams);
+    await run('IBU-1042');
+    expect(wrapper.find('[data-part="trial-check"]').exists()).toBe(true);
+    await wrapper.get('[data-part="trial-escalation-team"] select').setValue(OTHER_TEAM_ID);
+    expect(wrapper.find('[data-part="trial-check"]').exists()).toBe(false);
+    expect(wrapper.get('input').element.value).toBe('IBU-1042');
+  });
+
+  it('never shows the answer for a team that was changed while it was asked', async () => {
+    let answer: (outcome: AutomationTrialOutcome) => void = () => undefined;
+    const { wrapper, run } = open(new Promise<AutomationTrialOutcome>((resolve) => (answer = resolve)), escalated({ all: [on('IS', TEAM_ID)], any: [] }), teams);
+    await run('IBU-1042');
+    await wrapper.get('[data-part="trial-escalation-team"] select').setValue(OTHER_TEAM_ID);
+    answer({ ok: true, trial: applies });
+    await flushPromises();
+    expect(wrapper.find('[data-part="trial-check"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="trial-run"]').attributes('aria-busy')).toBeUndefined();
+  });
+
   it('starts empty without such a condition, and then sends no team', async () => {
     const { wrapper, attempt, run } = open({ ok: true, trial: applies }, escalated({ all: [on('IS_NOT', TEAM_ID)], any: [] }), teams);
     expect((wrapper.get('[data-part="trial-escalation-team"] select').element as HTMLSelectElement).value).toBe('');

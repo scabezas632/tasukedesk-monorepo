@@ -47,6 +47,13 @@ const verdict = computed(() => {
 const scope = computed(() => [t('config.automations.trial.only'), t('config.automations.trial.scope'), said.value?.supposes].filter((sentence) => sentence !== undefined).join(' '));
 
 watch(number, () => (numberError.value = undefined));
+/** The answer was for the team that was asked: another team drops it, whether shown or still on its way (ADR-0149 §4). */
+let asked = 0;
+watch(escalationTeam, () => {
+  asked += 1;
+  found.value = undefined;
+  notice.value = undefined;
+});
 watch(
   () => JSON.stringify(props.rule),
   () => {
@@ -67,10 +74,11 @@ async function run(): Promise<void> {
     return;
   }
   const { rule } = props;
+  const question = (asked += 1);
   busy.value = true;
   try {
     const outcome = await props.attempt(ticketNumber, escalates.value && escalationTeam.value !== '' ? escalationTeam.value : undefined);
-    if (changed.value) return;
+    if (changed.value || question !== asked) return;
     if (outcome.ok) found.value = { trial: outcome.trial, rule, at: Date.now() };
     else if (outcome.code === 'AUTOMATION_TRIAL_TICKET_NOT_FOUND') numberError.value = t('errors.AUTOMATION_TRIAL_TICKET_NOT_FOUND');
     else notice.value = t(outcome.code === INCOMPLETE_RULE ? 'config.automations.trial.incomplete' : problemMessageKey(outcome.code, (key) => te(key)));

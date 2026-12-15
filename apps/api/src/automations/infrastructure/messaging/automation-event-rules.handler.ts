@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { EventEnvelope } from '../../../shared/application/event-envelope.js';
 import type { EventHandler } from '../../../shared/application/event-handler.js';
 import { PermanentHandlerError } from '../../../shared/application/permanent-handler-error.js';
@@ -42,6 +43,22 @@ const TRIGGERS: Readonly<Record<string, AutomationEvent>> = {
 const ESCALATION_ARRIVALS: ReadonlySet<string> = new Set(['escalations.escalation-opened', 'escalations.escalation-redirected', 'escalations.ticket-linked']);
 
 const idOf = (value: unknown): string | undefined => (typeof value === 'string' ? canonicalUuid(value) : undefined);
+
+/**
+ * The trigger id of one ticket of an event that names several (ADR-0149 §1). A rule keys its run, its notes and its notices on the trigger id, so the tickets
+ * of one event must not share it: this one is the same on every delivery of the event, keeps the instant of the event (its UUIDv7 prefix, which orders the
+ * notes of the rule) and then a hash of the event and the ticket (version 8, RFC 9562).
+ */
+export function ticketTriggerIdOf(eventId: string, ticketId: string): string {
+  const hash = createHash('sha256').update(`automation-trigger:${eventId.toLowerCase()}:${ticketId.toLowerCase()}`).digest();
+  const bytes = Buffer.alloc(16);
+  Buffer.from(eventId.replaceAll('-', '').slice(0, 12), 'hex').copy(bytes, 0); // 48 bits: the instant of the event
+  hash.copy(bytes, 6, 0, 10);
+  bytes[6] = 0x80 | ((bytes[6] ?? 0) & 0x0f);
+  bytes[8] = 0x80 | ((bytes[8] ?? 0) & 0x3f);
+  const hex = bytes.toString('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 
 /** The new ticket an event is about: the moved-to ticket of a move, the `ticketId` of any other. */
 const ticketIdOf = (event: EventEnvelope): unknown => (event.type === 'ticketing.ticket-moved-to-product' ? event.payload['toTicketId'] : event.payload['ticketId']);
@@ -91,7 +108,8 @@ export class AutomationEventRulesHandler implements EventHandler {
       throw new PermanentHandlerError(`The payload of ${event.type} has no team or no tickets`, 'INVALID_PAYLOAD'); // its contract has both
     }
     for (const ticketId of new Set(ticketIds as string[])) {
-      await this.rules.execute({ tenantId: event.tenantId, event: AutomationEvent.ESCALATED_TO_TEAM, ticketId, productId, triggerEventId: event.id, escalationTeamId });
+      const triggerEventId = ticketTriggerIdOf(event.id, ticketId);
+      await this.rules.execute({ tenantId: event.tenantId, event: AutomationEvent.ESCALATED_TO_TEAM, ticketId, productId, triggerEventId, escalationTeamId });
     }
   }
 }

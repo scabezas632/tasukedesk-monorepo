@@ -31,6 +31,10 @@ Corre cada vez que el ticket llega a un equipo:
 - se vincula el ticket a una derivación abierta (`escalations.ticket-linked`);
 - se redirige a otro equipo una derivación del ticket (`escalations.escalation-redirected`), una vez por cada ticket.
 
+Cuando un evento nombra varios tickets, cada ticket corre como un disparo propio: la regla deja su nota y registra su
+ejecución en cada uno, y ninguno comparte con otro la clave de esa ejecución (una clave que se deriva del evento y del
+ticket, la misma en cada entrega del evento).
+
 Corre aunque el ticket ya tenga otras derivaciones abiertas, y otra vez si el ticket vuelve a llegar al mismo equipo. Una
 acción que agrega una etiqueta que el ticket ya tiene no cambia nada.
 
