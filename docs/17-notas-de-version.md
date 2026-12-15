@@ -14,8 +14,8 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.28.0 — 2026-12-15
 
-Publicada desde la etiqueta `v0.28.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
-esta sección.
+Publicada desde la etiqueta `v0.28.0` (commit `7aca7023`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
 
 Cuando un agente responde desde su correo en el hilo de un ticket, ese correo ya no se pierde: queda como respuesta
 pública si el cliente lo recibió, o como nota interna si no, aunque el agente no trabaje los tickets de ese producto.
@@ -77,7 +77,12 @@ en el chart. Respaldar antes.
 
 ### Artefactos
 
-Se completan cuando el flujo `Release` de `v0.28.0` publique las imágenes y el chart.
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.28.0` (`sha256:d1a825229121f387ce1229dae4daa050ac4edf776586e479bf88659e7c6f372b`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.28.0` (`sha256:b0b55ca3552e780fc8c5fb3179993ac6dc938a96d393271d8b9371fd57d27ebc`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.28.0` (`sha256:aa9d5ac97c7191960ca2aeaab57685d979187b682a4e9f80b3d74ca154d74fbc`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.28.0` |
 
 ## 0.27.0 — 2026-12-15
 
