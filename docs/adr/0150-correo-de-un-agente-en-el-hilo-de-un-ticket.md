@@ -1,7 +1,7 @@
 # ADR-0150: El correo de un agente en el hilo de un ticket es una respuesta o una nota, aunque no trabaje el ticket
 
 - Estado: Aceptada
-- Implementación: Pendiente (en construcción en la rama `feat/email-agent-reply`)
+- Implementación: Completa
 - Decidida por: el dueño del producto. El 2026-12-15 pidió que el correo de un usuario de Tasuke quede como respuesta y
   no como nota interna, que la nota interna salga solo de la web, y que se guarde el correo de un agente de otra mesa
   aunque desde la web no pueda trabajar el ticket. Eligió la regla de §1 (respuesta si el cliente recibió el correo, nota
@@ -38,7 +38,8 @@ Con el ticket encontrado y el remitente autenticado (ADR-0048 §4), el orden que
 2. **Un agente activo** de la organización, de cualquier equipo y producto:
    - Si el **cliente recibió el correo**, es una **respuesta pública** de ese agente. El cliente lo recibió cuando entre
      los destinatarios (`To` y `Cc`) está la dirección del contacto del ticket, o una dirección que ya participa en la
-     conversación por correo del ticket (ADR-0141).
+     conversación por correo del ticket (ADR-0141) y no es la de un agente activo. Un agente que está en la conversación
+     no es el cliente: un correo que solo le llega a él es interno.
    - Si no, es una **nota interna** de ese agente, que nunca se reenvía al cliente (regla de oro 2).
 3. **Una persona en copia** (sin cambios).
 
