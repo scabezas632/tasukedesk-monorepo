@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { mcpContentFlagsShape, optionalMcpContentFlagsShape } from './mcp-content.js';
 import { MCP_CLIENT_IDS, MCP_OAUTH_CLIENT_IDS } from './mcp-client-ids.js';
 import type { McpOAuthClientId } from './mcp-client-ids.js';
+import { MAX_MARKDOWN_MESSAGE_BODY } from './message-markdown.js';
 import { MAX_SEARCH_TEXT, MIN_SEARCH_TEXT } from './ticket-search.js';
 
 /** ADR-0103 §6, ADR-0132: the client ids live in the zod-free `mcp-client-ids.ts`; these are their schemas. */
@@ -527,3 +528,25 @@ export const getEscalationDialogueToolResultSchema = z.object({
   url: z.string().nullable(),
 });
 export type GetEscalationDialogueToolResult = z.infer<typeof getEscalationDialogueToolResultSchema>;
+
+/**
+ * ADR-0153 §1: the arguments of `reply_to_ticket`, a closed schema: the exact number of the ticket and the text, Markdown of the subset of ADR-0087 with the panel's
+ * largest length. Anything else (files, cc, status, a common reply, the marks of the panel's reply) is refused as an unknown argument.
+ */
+export const replyToTicketToolArgumentsSchema = z.strictObject({
+  ticket: ticketNumberSchema.meta({ description: 'The exact ticket number, for example IBU-1042' }),
+  body: z.string().min(1).max(MAX_MARKDOWN_MESSAGE_BODY).meta({ description: 'The text of the reply to the customer, in Markdown (bold, italic, lists, links; no images or files)' }),
+});
+export type ReplyToTicketToolArguments = z.infer<typeof replyToTicketToolArgumentsSchema>;
+
+/**
+ * ADR-0153 §1: what `reply_to_ticket` answers, facts only: the ticket's number, the id of the reply, when it leaves (the agent can undo it in the panel until
+ * then) and the ticket's link in the panel (`null` without the panel's address).
+ */
+export const replyToTicketToolResultSchema = z.object({
+  ticket: z.string(),
+  messageId: z.uuid(),
+  sendAt: z.iso.datetime(),
+  url: z.string().nullable(),
+});
+export type ReplyToTicketToolResult = z.infer<typeof replyToTicketToolResultSchema>;

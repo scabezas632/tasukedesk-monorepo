@@ -20,9 +20,10 @@ export interface McpCallContext {
 
 /**
  * Why a tool answered no data: a closed reason for the log and a fixed text for the assistant, never built from what the call carried. `not_found` is a
- * denial that answers like nothing; `unavailable` is a query the tool could not run, logged by the use case under its own event.
+ * denial that answers like nothing; `unavailable` is a query the tool could not run, logged by the use case under its own event; `rate_limited` (ADR-0153 §7) is an
+ * agent over their hourly limit of replies, with the minutes to wait in its text.
  */
-export type McpToolRefusalReason = 'not_found' | 'unavailable' | 'invalid_arguments';
+export type McpToolRefusalReason = 'not_found' | 'unavailable' | 'invalid_arguments' | 'rate_limited';
 
 /** The text of `unavailable`: it names no argument, error, team or product, so nothing reaches the assistant but that it may try again. */
 export const MCP_TOOL_UNAVAILABLE_TEXT = 'The tool could not answer this time. Try again later.';

@@ -1,3 +1,4 @@
+import type { McpOAuthClientId } from '@tasuke/contracts/mcp-client-ids';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { MessageBodyFormat } from '../../shared/kernel/message-body.js';
 import { DEFAULT_REPLY_SETTINGS, imageLabelOf } from '../../shared/kernel/reply-settings.js';
@@ -254,6 +255,8 @@ export interface AgentReplyView {
   readonly commonReplyId: string | null;
   /** ADR-0145 §8: its e-mail carries, or will carry, the link to complete the missing fields; absent for any other reply. Never the link. */
   readonly requestMissingFields?: true;
+  /** ADR-0153 §2: the MCP client whose assistant wrote the reply for the agent (an OAuth client id); absent for any other reply. Agents only: never in the customer's view. */
+  readonly viaMcpClient?: McpOAuthClientId;
 }
 
 export type TicketView = CustomerTicketView | AgentTicketView;
@@ -557,7 +560,7 @@ export class GetTicket {
           reply:
             reply === null
               ? null
-              : { status: reply.status, sendAt: reply.sendAt, sentAt: reply.sentAt, failureReason: reply.failureReason, signature: reply.signature, waitingForChannelSince: reply.channelWaitSince, bounceCode: reply.bounceCode, deliveryDelayedAt: reply.deliveryDelayedAt, commonReplyId: reply.heldBy?.commonReplyId ?? null, ...(reply.fieldRequestId === undefined ? {} : { requestMissingFields: true as const }), ...(reply.fromAgentEmail === true ? { fromAgentEmail: true as const } : {}) },
+              : { status: reply.status, sendAt: reply.sendAt, sentAt: reply.sentAt, failureReason: reply.failureReason, signature: reply.signature, waitingForChannelSince: reply.channelWaitSince, bounceCode: reply.bounceCode, deliveryDelayedAt: reply.deliveryDelayedAt, commonReplyId: reply.heldBy?.commonReplyId ?? null, ...(reply.fieldRequestId === undefined ? {} : { requestMissingFields: true as const }), ...(reply.fromAgentEmail === true ? { fromAgentEmail: true as const } : {}), ...(reply.viaMcpClient === undefined ? {} : { viaMcpClient: reply.viaMcpClient }) },
           attachments: files(message),
           email:
             email === undefined || (author.type !== 'CONTACT' && reply?.fromAgentEmail !== true)

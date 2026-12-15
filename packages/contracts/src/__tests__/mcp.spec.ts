@@ -9,6 +9,8 @@ import {
   getTicketConversationToolArgumentsSchema,
   getTicketConversationToolResultSchema,
   getTicketToolArgumentsSchema,
+  replyToTicketToolArgumentsSchema,
+  replyToTicketToolResultSchema,
   mcpConsentSchema,
   getTicketToolResultSchema,
   listMyEscalationsToolArgumentsSchema,
@@ -581,5 +583,26 @@ describe('the count_tickets tool result (ADR-0128 §3, §4)', () => {
     expect(countTicketsToolResultSchema.safeParse({ ...base, total: { count: MCP_TICKET_COUNT_CAP + 1, capped: true } }).success).toBe(false);
     expect(countTicketsToolResultSchema.safeParse({ ...base, total: { count: -1, capped: false } }).success).toBe(false);
     expect(countTicketsToolResultSchema.parse({ ...base, email: 'jane@example.com' })).not.toHaveProperty('email');
+  });
+
+  it('reply_to_ticket: takes a number and a non-empty text of the panel\'s largest length, and nothing else (ADR-0153 §1)', () => {
+    expect(replyToTicketToolArgumentsSchema.parse({ ticket: 'IBU-1042', body: 'Hello' })).toEqual({ ticket: 'IBU-1042', body: 'Hello' });
+    expect(replyToTicketToolArgumentsSchema.safeParse({ ticket: 'IBU-1042', body: 'x'.repeat(25_000) }).success).toBe(true);
+    for (const args of [
+      { ticket: 'IBU-1042', body: '' },
+      { ticket: 'IBU-1042', body: 'x'.repeat(25_001) },
+      { ticket: 'ibu-1042', body: 'Hello' },
+      { body: 'Hello' },
+      { ticket: 'IBU-1042', body: 'Hello', attachmentIds: [] },
+      { ticket: 'IBU-1042', body: 'Hello', cc: { add: ['a@example.com'] } },
+      { ticket: 'IBU-1042', body: 'Hello', statusId: 'x' },
+    ]) {
+      expect(replyToTicketToolArgumentsSchema.safeParse(args).success).toBe(false);
+    }
+  });
+
+  it('reply_to_ticket: answers facts only', () => {
+    const facts = { ticket: 'IBU-1042', messageId: '00000000-0000-7000-8000-0000000000a1', sendAt: '2026-12-15T12:01:00.000Z', url: null };
+    expect(replyToTicketToolResultSchema.parse({ ...facts, body: 'Secret', email: 'jane@example.com' })).toEqual(facts);
   });
 });

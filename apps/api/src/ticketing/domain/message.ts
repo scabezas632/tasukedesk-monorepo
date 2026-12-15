@@ -1,3 +1,4 @@
+import type { McpOAuthClientId } from '@tasuke/contracts/mcp-client-ids';
 import { mapAttachmentReferences, toMessageMarkdown } from '@tasuke/contracts/message-markdown';
 import { AggregateRoot } from '../../shared/kernel/aggregate-root.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
@@ -464,6 +465,11 @@ export interface ReplyDetails {
    * is never resent, undone or sent now, and no delivery report touches it. Absent on every other reply (and on one stored before).
    */
   fromAgentEmail?: true;
+  /**
+   * ADR-0153 §2: the MCP client (an OAuth client id such as `claude`) whose assistant wrote the reply for the agent; shown to agents in the panel only. Never in the customer's
+   * view, the widget, the e-mail or an event. Absent on every other reply (and on one stored before).
+   */
+  viaMcpClient?: McpOAuthClientId;
 }
 
 /** The addresses a reply adds to the copy of its ticket and the ones it removes (ADR-0141 §3). PERSONAL DATA. */
@@ -496,6 +502,8 @@ export interface ScheduleReplyInput {
   readonly heldBy?: ReplyHold;
   /** ADR-0141 §3: the copy changes the reply carries, already normalized and checked by the use case (the contact, the support mailboxes and the cap are its to refuse). */
   readonly copyChange?: ReplyCopyChange;
+  /** ADR-0153 §2: the MCP client (an OAuth client id) whose assistant wrote the reply for the agent. Kept with the reply; never leaves to the customer. */
+  readonly viaMcpClient?: McpOAuthClientId;
   /** ADR-0141 §5: «Incluir la conversación». */
   readonly includeConversation?: boolean;
   /** ADR-0145 §8: «Pedir al cliente»: its e-mail carries the link to complete the missing fields. */
@@ -694,7 +702,7 @@ export class Message extends AggregateRoot<string> {
     );
     if (message.isErr()) return message;
     const created = message.unwrap();
-    created.state.reply = { productId: input.productId, status: DeliveryStatus.SCHEDULED, sendAt: new Date(input.sendAt), sentAt: null, failureReason: null, effectsAppliedAt: null, channelWaitSince: null, channelWarnedAt: null, signature: input.signature, senderName: input.senderName, awaitCustomerReply: input.awaitCustomerReply === true, sendNumber: 1, deliveryDelayedAt: null, bounceCode: null, ...holdOf(input.heldBy), ...copyOf(input.copyChange, input.includeConversation), ...(input.requestMissingFields === true ? { fieldRequestId: ctx.nextId() } : {}) };
+    created.state.reply = { productId: input.productId, status: DeliveryStatus.SCHEDULED, sendAt: new Date(input.sendAt), sentAt: null, failureReason: null, effectsAppliedAt: null, channelWaitSince: null, channelWarnedAt: null, signature: input.signature, senderName: input.senderName, awaitCustomerReply: input.awaitCustomerReply === true, sendNumber: 1, deliveryDelayedAt: null, bounceCode: null, ...holdOf(input.heldBy), ...copyOf(input.copyChange, input.includeConversation), ...(input.requestMissingFields === true ? { fieldRequestId: ctx.nextId() } : {}), ...(input.viaMcpClient === undefined ? {} : { viaMcpClient: input.viaMcpClient }) };
     created.recordReply(REPLY_SCHEDULED, input.productId, { visibility: MessageVisibility.PUBLIC }, ctx);
     return Ok(created);
   }
@@ -1056,6 +1064,11 @@ export class Message extends AggregateRoot<string> {
     return this.state.reply?.fromAgentEmail === true;
   }
 
+  /** ADR-0153 §2: the MCP client whose assistant wrote this reply for the agent; `undefined` for any other message. For agents' views only. */
+  get viaMcpClient(): McpOAuthClientId | undefined {
+    return this.state.reply?.viaMcpClient;
+  }
+
   /** ADR-0141 §5: whether this reply carries the ticket's public conversation under it; `false` for any other message. */
   get includesConversation(): boolean {
     return this.state.reply?.includeConversation === true;
@@ -1332,6 +1345,7 @@ function copy(snapshot: StoredMessageSnapshot): MessageSnapshot {
             ...copyOf(reply.copyChange, reply.includeConversation), // none before ADR-0141
             ...(reply.deliveredCc === undefined ? {} : { deliveredCc: [...reply.deliveredCc] }), // none before it was recorded
             ...(reply.fromAgentEmail === true ? { fromAgentEmail: true as const } : {}), // none before ADR-0150
+            ...(reply.viaMcpClient === undefined ? {} : { viaMcpClient: reply.viaMcpClient }), // none before ADR-0153
           },
   };
 }

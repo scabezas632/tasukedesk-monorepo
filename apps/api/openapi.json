@@ -13449,6 +13449,16 @@
           "status": {
             "$ref": "#/components/schemas/DeliveryStatus"
           },
+          "viaMcpClient": {
+            "enum": [
+              "claude",
+              "chatgpt",
+              "cursor",
+              "gemini",
+              "mcp-remote"
+            ],
+            "type": "string"
+          },
           "waitingForChannelSince": {
             "format": "date-time",
             "nullable": true,

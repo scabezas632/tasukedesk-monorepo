@@ -1,3 +1,4 @@
+import type { McpOAuthClientId } from '@tasuke/contracts/mcp-client-ids';
 import type { Scheduler } from '../../shared/application/scheduler.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
@@ -69,6 +70,13 @@ export interface ReplyToCustomerCommand {
    * never sent alone. Everything else is a reply as any other.
    */
   readonly heldBy?: ReplyHold;
+  /**
+   * ADR-0153 §3: the least the undo window of THIS reply may be, in seconds: the reply leaves at `max(the product's window, this)` after now. It never shortens the product's
+   * window. Not used with `heldBy` (a held reply is due when its record says).
+   */
+  readonly minimumUndoWindowSeconds?: number;
+  /** ADR-0153 §2: the MCP client (an OAuth client id) whose assistant wrote the reply for the agent; kept with the reply, for agents' views only. */
+  readonly viaMcpClient?: McpOAuthClientId;
   readonly correlationId?: string;
 }
 
@@ -152,11 +160,11 @@ export class ReplyToCustomer {
     if (found.isNone()) return Err(new ReplySettingsUnavailableError());
     const product = found.unwrap();
     const { signature, senderName } = await this.signatureOf(ticket, product, command.actor.agentId, command.bodyFormat);
-    const sendAt = command.heldBy === undefined ? new Date(ctx.now.getTime() + product.undoWindowSeconds * 1000) : new Date(command.heldBy.until);
+    const sendAt = command.heldBy === undefined ? new Date(ctx.now.getTime() + Math.max(product.undoWindowSeconds, command.minimumUndoWindowSeconds ?? 0) * 1000) : new Date(command.heldBy.until);
 
     const attachmentIds = attachmentIdsOf(command.attachmentIds);
     if (attachmentIds === undefined) return Err(new AttachmentNotFoundError());
-    const created = Message.scheduleReply({ ticketId: ticket.id, productId, agentId: command.actor.agentId, body: command.body, bodyFormat: command.bodyFormat, signature, senderName, sendAt, attachmentIds, awaitCustomerReply, ...(command.heldBy === undefined ? {} : { heldBy: command.heldBy }), ...marks.unwrap() }, ctx);
+    const created = Message.scheduleReply({ ticketId: ticket.id, productId, agentId: command.actor.agentId, body: command.body, bodyFormat: command.bodyFormat, signature, senderName, sendAt, attachmentIds, awaitCustomerReply, ...(command.heldBy === undefined ? {} : { heldBy: command.heldBy }), ...(command.viaMcpClient === undefined ? {} : { viaMcpClient: command.viaMcpClient }), ...marks.unwrap() }, ctx);
     if (created.isErr()) return created;
     const message = created.unwrap();
     const inline = await checkInlineImages(this.deps.attachments, message.inlineReferences().images, { ticketId: ticket.id, agentId: command.actor.agentId });

@@ -163,6 +163,26 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
       expect(scheduler.pending()[0]?.runAt).toEqual(inSeconds(seconds));
     });
 
+    it.each([
+      [0, 60, 60],
+      [30, 60, 60],
+      [60, 60, 60],
+      [120, 60, 120],
+    ])('ADR-0153 §3: with a product window of %i s and a minimum of %i s the reply leaves after %i s, never sooner than the product window', async (window, minimum, seconds) => {
+      settings.set(PRODUCT, 'Acme Billing', { undoWindowSeconds: window });
+      const created = expectOk(await reply.execute({ bodyFormat: 'MARKDOWN', actor: ada, ticketId, body: 'hi', minimumUndoWindowSeconds: minimum }));
+      expect(created.sendAt).toEqual(inSeconds(seconds));
+      expect(scheduler.pending()[0]?.runAt).toEqual(inSeconds(seconds));
+    });
+
+    it('ADR-0153 §2: keeps the MCP client that wrote the reply with it, and none on a reply without one', async () => {
+      const viaClaude = expectOk(await reply.execute({ bodyFormat: 'MARKDOWN', actor: ada, ticketId, body: 'hi', viaMcpClient: 'claude' }));
+      const plain = expectOk(await reply.execute({ bodyFormat: 'MARKDOWN', actor: ada, ticketId, body: 'hi again' }));
+      expect((await stored(viaClaude.messageId)).toSnapshot().reply).toMatchObject({ viaMcpClient: 'claude' });
+      expect((await stored(plain.messageId)).toSnapshot().reply).not.toHaveProperty('viaMcpClient');
+      expect(JSON.stringify(messages.outbox)).not.toContain('claude'); // never in an event
+    });
+
     it('resolves the product signature when the reply is written and keeps it with the reply (ADR-0048 §8)', async () => {
       const created = expectOk(await reply.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: 'hi' }));
       expect((await stored(created.messageId)).toSnapshot().reply).toMatchObject({
