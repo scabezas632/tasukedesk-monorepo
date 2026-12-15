@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeContactDirectory, FakeProductActivityDirectory, FakeProductIntakeDirectory, FakeStatusDirectory, FakeWorkflowDirectory, slaKeeper, FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeContactDirectory, FakeOpenEscalationsReader, FakeProductActivityDirectory, FakeProductIntakeDirectory, FakeStatusDirectory, FakeWorkflowDirectory, slaKeeper, FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
 import { InMemoryAttachmentStore } from '../../../../test/in-memory/in-memory-attachment.store.js';
 import { InMemoryEmailConversationRepository } from '../../../../test/in-memory/in-memory-email-conversation.repository.js';
@@ -25,7 +25,8 @@ import { Message } from '../../domain/message.js';
 import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import { AddCustomerMessage } from '../add-customer-message.js';
-import { AddInternalNote } from '../add-internal-note.js';
+import { ApplyReplyDeliveredEffects } from '../apply-reply-delivered-effects.js';
+import { RecordAgentEmail } from '../record-agent-email.js';
 import type { InternalSenderDirectory } from '../ports/internal-sender.directory.js';
 import { ReceiveEmail } from '../receive-email.js';
 import type { ReceiveEmailCommand, ReceiveEmailOutcome } from '../receive-email.js';
@@ -72,6 +73,8 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
   let clock: FakeClock;
   let scheduler: InMemoryScheduler;
   let slaTerms: FakeSlaTermsDirectory;
+  let workflows: FakeWorkflowDirectory;
+  let effects: ApplyReplyDeliveredEffects;
 
   beforeEach(() => {
     clock = new FakeClock(new Date('2026-10-12T12:00:00.000Z'));
@@ -90,7 +93,7 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
     statuses.set(PRODUCT, NEW_STATUS, StatusCategory.NEW);
     statuses.set(PRODUCT, SOLVED_STATUS, StatusCategory.SOLVED);
     statuses.setReopen(PRODUCT, REOPEN);
-    const workflows = new FakeWorkflowDirectory();
+    workflows = new FakeWorkflowDirectory();
     workflows.reference(PRODUCT, 1, REOPEN);
     logger = new FakeAppLogger();
     const unitOfWork = new InMemoryUnitOfWork();
@@ -100,9 +103,10 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
     scheduler = new InMemoryScheduler(ids);
     slaTerms = new FakeSlaTermsDirectory();
     const addCustomerMessage = new AddCustomerMessage(tickets, messages, statuses, access, unitOfWork, contexts, workflows, logger, { intake, numbers, contacts, scheduler }, slaKeeper(slaTerms));
-    const addInternalNote = new AddInternalNote(tickets, messages, statuses, access, unitOfWork, contexts, { attachments, limits: AttachmentLimits.DEFAULTS });
+    const recordAgentEmail = new RecordAgentEmail({ tickets, messages, conversations, statuses, internalSenders: senders, unitOfWork, contexts });
+    effects = new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork, contexts, sla: slaKeeper(slaTerms), escalations: new FakeOpenEscalationsReader(), conversations, events: { record: () => Promise.resolve() } });
     receive = new ReceiveEmail({
-      tickets, messages, conversations, intake, activity, numbers, contacts, internalSenders: senders, addCustomerMessage, addInternalNote, unitOfWork, contexts, logger,
+      tickets, messages, conversations, intake, activity, numbers, contacts, internalSenders: senders, addCustomerMessage, recordAgentEmail, unitOfWork, contexts, logger,
       files: { attachments, store, scanner: { scan: () => Promise.resolve(ScanStatus.NOT_SCANNED) }, limits: AttachmentLimits.DEFAULTS, allowedTypes: DEFAULT_ATTACHMENT_TYPES, scheduler },
       sla: slaKeeper(slaTerms),
     });
@@ -558,32 +562,247 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
       });
     });
 
-    it('keeps the e-mail of an active agent of the organization as an internal note of that agent, never forwarded', async () => {
-      const first = await opened();
-      senders.agents.set('ada@acme.example.com', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [TEAM] });
-      const outcome = expectOk(await receive.execute(email({ from: { address: 'ada@acme.example.com', displayName: 'Ada' }, references: [first.command.messageId] })));
-      expect(outcome).toMatchObject({ kind: 'NOTE', ticketId: first.ticketId });
-      expect((await messages.findById(idsOf(outcome).messageId)).unwrap().toSnapshot()).toMatchObject({ visibility: 'INTERNAL', author: { type: 'AGENT', id: ADA } });
-    });
+    // ADR-0150: the e-mail of an active agent who is not the requester is a public reply when the customer received it, an internal note otherwise.
+    describe('the e-mail of an active agent in the thread of a ticket (ADR-0150)', () => {
+      const FILE = { filename: 'captura.png', content: PNG, derived: false, contentId: null, inline: false } as const;
+      const STRANGER = '00000000-0000-7000-8000-0000000000e7';
+      const agentIn = (address: string, agentId: string, memberships: AgentActorRef['memberships'], teamIds: string[]): void =>
+        void senders.agents.set(address, { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships, teamIds });
+      const asAda = (): void => agentIn('ada@acme.example.com', ADA, [{ productId: PRODUCT, role: 'AGENT' }], [TEAM]);
+      const asStranger = (): void => agentIn('stranger@acme.example.com', STRANGER, [], []); // an agent of no team and no product
+      const fromAda = (first: { command: ReceiveEmailCommand }, overrides: Partial<ReceiveEmailCommand> = {}): ReceiveEmailCommand =>
+        email({ from: { address: 'ada@acme.example.com', displayName: 'Ada Lovelace' }, references: [first.command.messageId], ...overrides });
+      const storedOf = async (outcome: ReceiveEmailOutcome) => (await messages.findById(idsOf(outcome).messageId)).unwrap().toSnapshot();
+      const typesOf = (messageId: string): string[] => messages.outbox.filter((event) => event.aggregateId === messageId).map((event) => event.type);
 
-    it('refuses (never swallows) the e-mail of an agent the note policy refuses, writing nothing and keeping no file', async () => {
-      const first = await opened();
-      senders.agents.set('stranger@acme.example.com', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000e7', tenantAdmin: false, memberships: [], teamIds: [] });
-      const refused = await receive.execute(email({ from: { address: 'stranger@acme.example.com', displayName: 'X' }, references: [first.command.messageId], files: [{ filename: 'captura.png', content: PNG, derived: false, contentId: null, inline: false }] }));
-      expect(refused.isErr()).toBe(true);
-      expect((await ticketOf(first.ticketId)).messageCount).toBe(1);
-      expect(store.deleted).toHaveLength(1); // the bytes it had stored are removed
-    });
+      it('is a PUBLIC reply of that agent, already SENT, when the ticket\'s contact is among its recipients (however the address is written)', async () => {
+        const first = await opened();
+        asAda();
+        const outcome = expectOk(await receive.execute(fromAda(first, { participants: ['Jane@Example.org', 'bo@example.org'] })));
+        expect(outcome).toMatchObject({ kind: 'REPLY', ticketId: first.ticketId });
+        expect(await storedOf(outcome)).toMatchObject({
+          visibility: 'PUBLIC',
+          author: { type: 'AGENT', id: ADA },
+          reply: { status: 'SENT', sendAt: clock.now(), sentAt: clock.now(), signature: null, senderName: 'Ada Lovelace', fromAgentEmail: true, deliveredCc: ['bo@example.org'], effectsAppliedAt: null },
+        });
+        expect(typesOf(idsOf(outcome).messageId)).toEqual(['ticketing.reply-delivered']); // never a ReplyScheduled
+        expect(scheduler.tasks).toEqual([]); // nothing to deliver: Tasuke sends nothing
+      });
 
-    it('keeps the files of an agent\'s e-mail on the internal note (ADR-0049)', async () => {
-      const first = await opened();
-      senders.agents.set('ada@acme.example.com', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [TEAM] });
-      const outcome = expectOk(await receive.execute(email({ from: { address: 'ada@acme.example.com', displayName: 'Ada' }, references: [first.command.messageId], files: [{ filename: 'captura.png', content: PNG, derived: false, contentId: null, inline: false }] })));
-      expect(outcome.kind).toBe('NOTE');
-      const files = await attachments.findByMessages([idsOf(outcome).messageId]);
-      expect(files.map((file) => [file.toSnapshot().filename, file.toSnapshot().state, file.toSnapshot().uploadedBy])).toEqual([['captura.png', 'LINKED', ADA]]);
-      expect((await messages.findById(idsOf(outcome).messageId)).unwrap().attachmentIds).toEqual(files.map((file) => file.id));
-      expect(store.deleted).toEqual([]);
+      it('is a PUBLIC reply too when only an address already in the ticket\'s e-mail conversation received it', async () => {
+        const first = await opened({ participants: ['bo@example.org'] });
+        asAda();
+        const outcome = expectOk(await receive.execute(fromAda(first, { participants: ['bo@example.org'] })));
+        expect(outcome.kind).toBe('REPLY');
+        expect(await storedOf(outcome)).toMatchObject({ visibility: 'PUBLIC', reply: { deliveredCc: ['bo@example.org'] } });
+      });
+
+      it('is an INTERNAL note of that agent, never forwarded, when the customer did not receive it, and its recipients do not join the conversation', async () => {
+        const first = await opened();
+        asAda();
+        const outcome = expectOk(await receive.execute(fromAda(first, { participants: ['colleague@acme.example.com'] })));
+        expect(outcome).toMatchObject({ kind: 'NOTE', ticketId: first.ticketId });
+        expect(await storedOf(outcome)).toMatchObject({ visibility: 'INTERNAL', author: { type: 'AGENT', id: ADA } });
+        expect((await storedOf(outcome)).reply).toBeNull();
+        expect(typesOf(idsOf(outcome).messageId)).toEqual(['ticketing.internal-note-added']);
+        expect((await conversations.findByTicket(first.ticketId)).unwrap().hasParticipant('colleague@acme.example.com')).toBe(false);
+      });
+
+      it('stores the reply of an agent who cannot work the ticket in the panel (another help desk, no product), with their files, instead of quarantining it', async () => {
+        const first = await opened();
+        asStranger();
+        const outcome = expectOk(
+          await receive.execute(email({ from: { address: 'stranger@acme.example.com', displayName: 'Sam' }, references: [first.command.messageId], participants: ['jane@example.org'], files: [FILE] })),
+        );
+        expect(outcome.kind).toBe('REPLY');
+        expect(await storedOf(outcome)).toMatchObject({ visibility: 'PUBLIC', author: { type: 'AGENT', id: STRANGER }, reply: { status: 'SENT', fromAgentEmail: true } });
+        const files = await attachments.findByMessages([idsOf(outcome).messageId]);
+        expect(files.map((file) => [file.toSnapshot().filename, file.toSnapshot().state])).toEqual([['captura.png', 'LINKED']]);
+        expect(store.deleted).toEqual([]);
+      });
+
+      it('stores the note of an agent who cannot work the ticket in the panel, with their files, instead of quarantining it', async () => {
+        const first = await opened();
+        asStranger();
+        const outcome = expectOk(
+          await receive.execute(email({ from: { address: 'stranger@acme.example.com', displayName: 'Sam' }, references: [first.command.messageId], participants: ['colleague@acme.example.com'], files: [FILE] })),
+        );
+        expect(outcome.kind).toBe('NOTE');
+        expect(await storedOf(outcome)).toMatchObject({ visibility: 'INTERNAL', author: { type: 'AGENT', id: STRANGER } });
+        expect((await attachments.findByMessages([idsOf(outcome).messageId])).map((file) => file.toSnapshot().uploadedBy)).toEqual([STRANGER]);
+      });
+
+      it('keeps the files of an agent\'s e-mail on the internal note (ADR-0049)', async () => {
+        const first = await opened();
+        asAda();
+        const outcome = expectOk(await receive.execute(fromAda(first, { participants: ['colleague@acme.example.com'], files: [FILE] })));
+        expect(outcome.kind).toBe('NOTE');
+        const files = await attachments.findByMessages([idsOf(outcome).messageId]);
+        expect(files.map((file) => [file.toSnapshot().filename, file.toSnapshot().state, file.toSnapshot().uploadedBy])).toEqual([['captura.png', 'LINKED', ADA]]);
+        expect((await messages.findById(idsOf(outcome).messageId)).unwrap().attachmentIds).toEqual(files.map((file) => file.id));
+        expect(store.deleted).toEqual([]);
+      });
+
+      it('joins the e-mail conversation with the recipients of a public reply (like a customer e-mail), and keeps its files public', async () => {
+        const first = await opened();
+        asAda();
+        const outcome = expectOk(await receive.execute(fromAda(first, { participants: ['jane@example.org', 'carol@example.org'], files: [FILE] })));
+        expect(outcome.kind).toBe('REPLY');
+        expect((await conversations.findByTicket(first.ticketId)).unwrap().hasParticipant('carol@example.org')).toBe(true);
+        expect((await attachments.findByMessages([idsOf(outcome).messageId])).map((file) => file.toSnapshot().state)).toEqual(['LINKED']);
+      });
+
+      it('counts as the help desk\'s reply once its effects run: first response, one more message (never counted twice) and the customer\'s waiting status', async () => {
+        const WAITING = '00000000-0000-7000-8000-0000000000c2';
+        statuses.set(PRODUCT, WAITING, StatusCategory.WAITING_CUSTOMER);
+        statuses.setWaitingCustomer(PRODUCT, WAITING);
+        workflows.reference(PRODUCT, 1, WAITING);
+        const first = await opened();
+        clock.advance({ minutes: 5 }); // the customer wrote before the reply: the reply is the last word
+        asAda();
+        const outcome = expectOk(await receive.execute(fromAda(first, { participants: ['jane@example.org', 'carol@example.org'] })));
+        expect(await ticketOf(first.ticketId)).toMatchObject({ messageCount: 1, firstResponseAt: null }); // the effects follow ReplyDelivered, never the save (golden rule 4)
+        expectOk(await effects.execute({ tenantId: TEST_TENANT_ID, ticketId: first.ticketId, messageId: idsOf(outcome).messageId, deliveredAt: clock.now() }));
+        expect(await ticketOf(first.ticketId)).toMatchObject({ messageCount: 2, firstResponseAt: clock.now(), state: { type: 'PRODUCT', statusId: WAITING } });
+        expect((await conversations.findByTicket(first.ticketId)).unwrap().hasParticipant('carol@example.org')).toBe(true);
+      });
+
+      it('does not reopen a SOLVED ticket: the reply is stored and the ticket stays SOLVED', async () => {
+        const first = await opened();
+        await tickets.save(Ticket.fromSnapshot({ ...(await ticketOf(first.ticketId)), state: { type: 'PRODUCT', statusId: SOLVED_STATUS, statusCategory: 'SOLVED', workflowVersion: 1 } }));
+        asAda();
+        const outcome = expectOk(await receive.execute(fromAda(first, { participants: ['jane@example.org'] })));
+        expect(outcome.kind).toBe('REPLY');
+        expectOk(await effects.execute({ tenantId: TEST_TENANT_ID, ticketId: first.ticketId, messageId: idsOf(outcome).messageId, deliveredAt: clock.now() }));
+        expect(await ticketOf(first.ticketId)).toMatchObject({ state: { statusId: SOLVED_STATUS }, messageCount: 2 });
+      });
+
+      it('a replay of the same Message-ID writes nothing', async () => {
+        const first = await opened();
+        asAda();
+        const command = fromAda(first, { participants: ['jane@example.org'] });
+        expect(expectOk(await receive.execute(command)).kind).toBe('REPLY');
+        expect(expectOk(await receive.execute(command))).toEqual({ kind: 'DUPLICATE' });
+        expect(await messages.findByTicket(first.ticketId)).toHaveLength(2);
+      });
+
+      it('stays a note when the only recipient is an active agent who is a conversation participant', async () => {
+        const first = await opened({ participants: ['bea@acme.example.com'] });
+        asAda();
+        agentIn('bea@acme.example.com', '00000000-0000-7000-8000-0000000000e8', [{ productId: PRODUCT, role: 'AGENT' }], [TEAM]);
+        const outcome = expectOk(await receive.execute(fromAda(first, { participants: ['bea@acme.example.com'] })));
+        expect(outcome.kind).toBe('NOTE');
+        expect(await storedOf(outcome)).toMatchObject({ visibility: 'INTERNAL' });
+      });
+
+      it('stays a note when only the support mailbox (any +tag, any case) is in To/Cc', async () => {
+        const first = await opened();
+        asAda();
+        const before = (await conversations.findByTicket(first.ticketId)).unwrap().toSnapshot();
+        const outcome = expectOk(await receive.execute(fromAda(first, { participants: [] }))); // the adapter drops the mailboxes, whatever their tag or case
+        expect(outcome.kind).toBe('NOTE');
+        expect((await conversations.findByTicket(first.ticketId)).unwrap().toSnapshot()).toEqual(before);
+      });
+
+      it('stays a note when the contact is written with a +tag', async () => {
+        const first = await opened({ from: { address: 'ana@example.org', displayName: 'Ana' } });
+        asAda();
+        const outcome = expectOk(await receive.execute(fromAda(first, { participants: ['ana+x@example.org'] })));
+        expect(outcome.kind).toBe('NOTE');
+      });
+
+      it('replay of the same Message-ID as a note writes nothing and answers DUPLICATE', async () => {
+        const first = await opened();
+        asAda();
+        const command = fromAda(first, { participants: ['colleague@acme.example.com'] });
+        expect(expectOk(await receive.execute(command)).kind).toBe('NOTE');
+        const count = (await ticketOf(first.ticketId)).messageCount;
+        expect(expectOk(await receive.execute(command))).toEqual({ kind: 'DUPLICATE' });
+        expect(await messages.findByTicket(first.ticketId)).toHaveLength(2);
+        expect((await ticketOf(first.ticketId)).messageCount).toBe(count);
+      });
+
+      it('an unauthenticated e-mail from an agent\'s address opens a new ticket and records no reply or note', async () => {
+        const first = await opened();
+        asAda();
+        const outcome = expectOk(await receive.execute(fromAda(first, { participants: ['jane@example.org'], senderAuthenticated: false })));
+        expect(outcome.kind).toBe('OPENED');
+        expect(idsOf(outcome).ticketId).not.toBe(first.ticketId);
+        expect(await messages.findByTicket(first.ticketId)).toHaveLength(1);
+      });
+
+      describe('a ticket that does not take it (ADR-0150 §4)', () => {
+        const CLOSED_STATUS = '00000000-0000-7000-8000-0000000000c6';
+        const closed = async (): Promise<Awaited<ReturnType<typeof opened>>> => {
+          statuses.set(PRODUCT, CLOSED_STATUS, StatusCategory.CLOSED);
+          const first = await opened();
+          await tickets.save(Ticket.fromSnapshot({ ...(await ticketOf(first.ticketId)), state: { type: 'PRODUCT', statusId: CLOSED_STATUS, statusCategory: 'CLOSED', workflowVersion: 1 } }));
+          return first;
+        };
+
+        it('sends the e-mail to the open follow-up of a CLOSED ticket, with the same rules (the closed ticket does not change)', async () => {
+          const first = await closed();
+          const followUp = await opened({ threadId: 'thread-2' });
+          await tickets.save(Ticket.fromSnapshot({ ...(await ticketOf(followUp.ticketId)), origin: { kind: 'FOLLOW_UP', ticketId: first.ticketId } }));
+          asAda();
+          const reply = expectOk(await receive.execute(fromAda(first, { participants: ['jane@example.org'] })));
+          expect(reply).toMatchObject({ kind: 'REPLY', ticketId: followUp.ticketId });
+          const note = expectOk(await receive.execute(fromAda(first, { participants: ['colleague@acme.example.com'] })));
+          expect(note).toMatchObject({ kind: 'NOTE', ticketId: followUp.ticketId });
+          expect(await messages.findByTicket(first.ticketId)).toHaveLength(1);
+        });
+
+        it('quarantines it (an error, nothing written, no file kept) for a CLOSED ticket without an open follow-up', async () => {
+          const first = await closed();
+          asAda();
+          const refused = await receive.execute(fromAda(first, { participants: ['jane@example.org'], files: [FILE] }));
+          expect(refused.isErr()).toBe(true);
+          expect(await messages.findByTicket(first.ticketId)).toHaveLength(1);
+          expect(store.deleted).toHaveLength(1);
+        });
+
+        it('quarantines it for a CLOSED ticket whose follow-up is CLOSED too', async () => {
+          const first = await closed();
+          const followUp = await opened({ threadId: 'thread-2' });
+          await tickets.save(Ticket.fromSnapshot({ ...(await ticketOf(followUp.ticketId)), origin: { kind: 'FOLLOW_UP', ticketId: first.ticketId }, state: { type: 'PRODUCT', statusId: CLOSED_STATUS, statusCategory: 'CLOSED', workflowVersion: 1 } }));
+          asAda();
+          expect((await receive.execute(fromAda(first, { participants: ['jane@example.org'] }))).isErr()).toBe(true);
+        });
+
+        it('a CLOSED ticket whose follow-up is DISCARDED quarantines the e-mail', async () => {
+          const first = await closed();
+          const followUp = await opened({ threadId: 'thread-2' });
+          await tickets.save(Ticket.fromSnapshot({ ...(await ticketOf(followUp.ticketId)), origin: { kind: 'FOLLOW_UP', ticketId: first.ticketId }, state: { type: 'DISCARDED', reason: 'NOT_SUPPORT', discardedAt: clock.now(), previous: { statusId: NEW_STATUS, statusCategory: 'NEW', workflowVersion: 1 } } }));
+          asAda();
+          expect((await receive.execute(fromAda(first, { participants: ['jane@example.org'] }))).isErr()).toBe(true);
+          expect(await messages.findByTicket(first.ticketId)).toHaveLength(1);
+          expect(await messages.findByTicket(followUp.ticketId)).toHaveLength(1);
+        });
+
+        it('quarantines it for a DISCARDED ticket', async () => {
+          const first = await opened();
+          await tickets.save(Ticket.fromSnapshot({ ...(await ticketOf(first.ticketId)), state: { type: 'DISCARDED', reason: 'NOT_SUPPORT', discardedAt: clock.now(), previous: { statusId: NEW_STATUS, statusCategory: 'NEW', workflowVersion: 1 } } }));
+          asAda();
+          expect((await receive.execute(fromAda(first, { participants: ['jane@example.org'] }))).isErr()).toBe(true);
+          expect(await messages.findByTicket(first.ticketId)).toHaveLength(1);
+        });
+
+        it('is always a note on a ticket in triage, even when the customer received it', async () => {
+          const first = await opened({ productId: null });
+          asAda();
+          const outcome = expectOk(await receive.execute(fromAda(first, { productId: null, participants: ['jane@example.org'] })));
+          expect(outcome).toMatchObject({ kind: 'NOTE', ticketId: first.ticketId });
+          expect(await storedOf(outcome)).toMatchObject({ visibility: 'INTERNAL' });
+        });
+
+        it('is always a note on an internal request, which has no channel with the customer', async () => {
+          const first = await opened();
+          await tickets.save(Ticket.fromSnapshot({ ...(await ticketOf(first.ticketId)), source: 'INTERNAL' }));
+          asAda();
+          const outcome = expectOk(await receive.execute(fromAda(first, { participants: ['jane@example.org'] })));
+          expect(outcome).toMatchObject({ kind: 'NOTE', ticketId: first.ticketId });
+        });
+      });
     });
 
     describe('a sender who is also an active agent (ADR-0048, update of 2026-10-19)', () => {

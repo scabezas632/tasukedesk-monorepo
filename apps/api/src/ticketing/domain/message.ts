@@ -459,6 +459,11 @@ export interface ReplyDetails {
    * Absent on a reply not delivered by e-mail, and on one delivered before it was recorded.
    */
   deliveredCc?: readonly string[];
+  /**
+   * ADR-0150 §2: the reply is the e-mail of an agent that a customer received from the agent's own mailbox, recorded here as already SENT. Tasuke never sent it: it
+   * is never resent, undone or sent now, and no delivery report touches it. Absent on every other reply (and on one stored before).
+   */
+  fromAgentEmail?: true;
 }
 
 /** The addresses a reply adds to the copy of its ticket and the ones it removes (ADR-0141 §3). PERSONAL DATA. */
@@ -695,6 +700,47 @@ export class Message extends AggregateRoot<string> {
   }
 
   /**
+   * ADR-0150 §2: the e-mail an active agent sent from their own mailbox, to the customer or to somebody already in the ticket's e-mail conversation, stored as a
+   * PUBLIC reply of that agent that is already `SENT` (no undo window; Tasuke sends nothing, golden rule 1) and has no delivery to schedule. It records `ReplyDelivered`,
+   * the one event every effect of a reply follows (golden rule 4), exactly as `markDelivered` does. `deliveredCc` is the e-mail's recipients other than the ticket's
+   * contact, so that the effects add to the ticket's copy exactly the addresses it went to. Whether it is one is the use case's (`RecordAgentEmail`), never the panel's rules.
+   */
+  static agentEmailReply(
+    input: { ticketId: string; productId: string; agentId: string; body: string; email: EmailDetailsInput; attachmentIds?: readonly string[]; senderName: string; deliveredCc: readonly string[] },
+    ctx: DomainContext,
+  ): Result<Message, InvalidMessageDataError> {
+    if (!isCanonicalUuid(input.productId)) return invalid('productId');
+    const message = Message.create(
+      MessageVisibility.PUBLIC,
+      { ticketId: input.ticketId, productId: input.productId, body: input.body, bodyFormat: 'PLAIN', author: { type: 'AGENT', id: input.agentId }, attachmentIds: input.attachmentIds ?? [], email: input.email },
+      ctx.nextId(),
+      ctx,
+    );
+    if (message.isErr()) return message;
+    const created = message.unwrap();
+    created.state.reply = {
+      productId: input.productId,
+      status: DeliveryStatus.SENT,
+      sendAt: new Date(ctx.now),
+      sentAt: new Date(ctx.now),
+      failureReason: null,
+      effectsAppliedAt: null,
+      channelWaitSince: null,
+      channelWarnedAt: null,
+      signature: null,
+      senderName: input.senderName,
+      awaitCustomerReply: false,
+      sendNumber: 1,
+      deliveryDelayedAt: null,
+      bounceCode: null,
+      deliveredCc: [...input.deliveredCc],
+      fromAgentEmail: true,
+    };
+    created.recordReply(REPLY_DELIVERED, undefined, { authorId: input.agentId }, ctx);
+    return Ok(created);
+  }
+
+  /**
    * A comment brought from another help desk with its ticket (ADR-0078): written at its own instant, PUBLIC or INTERNAL as it was there (golden rule 2), by a
    * matched contact or agent or by an `IMPORTED` author. It records no event, so no handler of a new message reacts, and it is never a reply: nothing is
    * scheduled or delivered (golden rules 1 and 4). Only the import use case builds one. A MARKDOWN body is checked as any body being written (ADR-0087 §2).
@@ -875,6 +921,15 @@ export class Message extends AggregateRoot<string> {
     return plainTextOf(this.state.body, this.state.bodyFormat, image === undefined ? {} : { image });
   }
 
+  /**
+   * ADR-0150 §5: what the customer reads of a message: its plain text, but an agent's own e-mail (`fromAgentEmail`) without the quoted history it carries (the
+   * customer wrote it and has it already), the signature kept. A damaged position cuts the whole text (fail closed), as every cut of a quote does.
+   */
+  plainTextForCustomer(image?: (alt: string) => string): string {
+    if (!this.fromAgentEmail) return this.plainText(image);
+    return plainTextOf(bodyBeforeCuts(this.state.body, [this.state.email?.quoteStart ?? null], 'FAIL_CLOSED'), this.state.bodyFormat, image === undefined ? {} : { image });
+  }
+
   /** ADR-0087 §9: what the text search indexes: the body without marks, with the text of its images and the names of its files. PERSONAL DATA. */
   searchText(): string {
     this.searchForm ??= searchTextOf(this.state.body, this.state.bodyFormat);
@@ -994,6 +1049,11 @@ export class Message extends AggregateRoot<string> {
   get deliveredCopy(): readonly string[] | undefined {
     const cc = this.state.reply?.deliveredCc;
     return cc === undefined ? undefined : [...cc];
+  }
+
+  /** ADR-0150 §2: whether this reply is the e-mail of an agent, stored as already delivered (Tasuke never sent it); `false` for any other message. */
+  get fromAgentEmail(): boolean {
+    return this.state.reply?.fromAgentEmail === true;
   }
 
   /** ADR-0141 §5: whether this reply carries the ticket's public conversation under it; `false` for any other message. */
@@ -1171,7 +1231,7 @@ export class Message extends AggregateRoot<string> {
   /** Why a delivery report of the send `sendNumber` changes nothing (ADR-0061 §3), or `undefined` when it applies: a SENT reply on that very send. */
   private reportSkip(sendNumber: number): DeliveryReportSkip | undefined {
     const reply = this.state.reply;
-    if (reply === null) return DeliveryReportSkip.NOT_A_REPLY;
+    if (reply === null || reply.fromAgentEmail === true) return DeliveryReportSkip.NOT_A_REPLY; // ADR-0150 §2: the bounce of an agent's e-mail goes to the agent
     if (reply.sendNumber !== sendNumber) return DeliveryReportSkip.STALE_SEND;
     if (reply.status === DeliveryStatus.FAILED) return DeliveryReportSkip.ALREADY_FAILED;
     if (reply.status !== DeliveryStatus.SENT) return DeliveryReportSkip.NOT_SENT;
@@ -1271,6 +1331,7 @@ function copy(snapshot: StoredMessageSnapshot): MessageSnapshot {
             ...holdOf(reply.heldBy),
             ...copyOf(reply.copyChange, reply.includeConversation), // none before ADR-0141
             ...(reply.deliveredCc === undefined ? {} : { deliveredCc: [...reply.deliveredCc] }), // none before it was recorded
+            ...(reply.fromAgentEmail === true ? { fromAgentEmail: true as const } : {}), // none before ADR-0150
           },
   };
 }

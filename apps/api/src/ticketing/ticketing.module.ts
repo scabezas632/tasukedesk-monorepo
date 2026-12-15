@@ -139,6 +139,7 @@ import type { ProductPolicySlaReader } from '../products/application/ports/produ
 import { CustomerChannelCheck } from './application/customer-channel-check.js';
 import type { MailboxModeGate } from './application/ports/mailbox-mode.gate.js';
 import { ReceiveEmail } from './application/receive-email.js';
+import { RecordAgentEmail } from './application/record-agent-email.js';
 import type { InternalSenderDirectory } from './application/ports/internal-sender.directory.js';
 import type { EmailConversationRepository } from './domain/email-conversation.repository.js';
 import { EmailConversationSchema } from './infrastructure/persistence/email-conversation.schema.js';
@@ -1347,6 +1348,13 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
       useFactory: (models: TenantModels, tenants: TenantContext) => new MongoEmailConversationRepository(new TenantScopedCollection(models.model<EmailConversationDoc>('EmailConversation', EmailConversationSchema), tenants)),
       inject: [TENANT_MODELS, TENANT_CONTEXT],
     },
+    // ADR-0150: the e-mail of an active agent in a ticket's thread, recorded as a delivered reply or a note (never sent).
+    {
+      provide: RecordAgentEmail,
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, conversations: EmailConversationRepository, statuses: StatusDirectory, internalSenders: InternalSenderDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
+        new RecordAgentEmail({ tickets, messages, conversations, statuses, internalSenders, unitOfWork, contexts }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_INTERNAL_SENDER_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
     {
       provide: ReceiveEmail,
       useFactory: (
@@ -1358,7 +1366,7 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         contacts: ContactDirectory,
         internalSenders: InternalSenderDirectory,
         addCustomerMessage: AddCustomerMessage,
-        addInternalNote: AddInternalNote,
+        recordAgentEmail: RecordAgentEmail,
         unitOfWork: UnitOfWork,
         contexts: DomainContextFactory,
         attachments: AttachmentRepository,
@@ -1370,12 +1378,12 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         activity: ProductActivityDirectory,
       ) =>
         new ReceiveEmail({
-          tickets, messages, conversations, intake, activity, numbers, contacts, internalSenders, addCustomerMessage, addInternalNote, unitOfWork, contexts, logger: new NestAppLogger(ReceiveEmail.name), sla,
+          tickets, messages, conversations, intake, activity, numbers, contacts, internalSenders, addCustomerMessage, recordAgentEmail, unitOfWork, contexts, logger: new NestAppLogger(ReceiveEmail.name), sla,
           files: { attachments, store, scanner, scheduler, limits: config.limits, allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, ...config.extraTypes] },
         }),
       inject: [
         TICKET_REPOSITORY, MESSAGE_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, TICKET_INTAKE_DIRECTORY, TICKET_NUMBER_SEQUENCE, TICKET_CONTACT_DIRECTORY, TICKET_INTERNAL_SENDER_DIRECTORY,
-        AddCustomerMessage, AddInternalNote, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, MALWARE_SCANNER, attachmentsConfig.KEY, TicketSlaKeeper, SCHEDULER,
+        AddCustomerMessage, RecordAgentEmail, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, MALWARE_SCANNER, attachmentsConfig.KEY, TicketSlaKeeper, SCHEDULER,
         TICKET_PRODUCT_ACTIVITY_DIRECTORY,
       ],
     },

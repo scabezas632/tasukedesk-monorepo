@@ -164,6 +164,19 @@ describe('RecordReplyDeliveryReport (ADR-0061 §4: what a delivery report of the
     expect(messages.outbox).toEqual([]);
   });
 
+  it('never touches the e-mail of an agent that was stored as a delivered reply: its bounce or delay is a no-op (ADR-0150 §2)', async () => {
+    const email = { messageId: 'ada-own@mail.example.org', senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [] };
+    const fromAgent = expectOk(Message.agentEmailReply({ ticketId, productId: PRODUCT, agentId: ADA, body: 'Done', email, senderName: 'Ada', deliveredCc: [] }, system()));
+    expectOk(await messages.saveReceived(fromAgent));
+    messages.outbox.length = 0;
+
+    expect(expectOk(await record.execute(bounce({ messageId: fromAgent.id })))).toEqual({ kind: 'SKIPPED', reason: 'NOT_AN_EMAIL_REPLY' });
+    expect(expectOk(await record.execute(delay({ messageId: fromAgent.id })))).toEqual({ kind: 'SKIPPED', reason: 'NOT_AN_EMAIL_REPLY' });
+
+    expect((await reloaded(fromAgent.id)).toSnapshot().reply).toMatchObject({ status: 'SENT', failureReason: null, deliveryDelayedAt: null, bounceCode: null });
+    expect(messages.outbox).toEqual([]);
+  });
+
   it('answers a typed no-op for a report that changes nothing, and changes nothing', async () => {
     const note = expectOk(Message.internalNote({ ticketId, productId: PRODUCT, agentId: ADA, body: 'internal' }, system()));
     expectOk(await messages.save(note));

@@ -376,7 +376,7 @@ export class GetTicket {
         return {
           id,
           author: author.type === 'CONTACT' ? ('CUSTOMER' as const) : ('SUPPORT' as const),
-          body: message.plainText(image),
+          body: message.plainTextForCustomer(image),
           bodyFormat,
           ...(bodyFormat === 'MARKDOWN' ? { markdown: body } : {}),
           createdAt,
@@ -557,10 +557,10 @@ export class GetTicket {
           reply:
             reply === null
               ? null
-              : { status: reply.status, sendAt: reply.sendAt, sentAt: reply.sentAt, failureReason: reply.failureReason, signature: reply.signature, waitingForChannelSince: reply.channelWaitSince, bounceCode: reply.bounceCode, deliveryDelayedAt: reply.deliveryDelayedAt, commonReplyId: reply.heldBy?.commonReplyId ?? null, ...(reply.fieldRequestId === undefined ? {} : { requestMissingFields: true as const }) },
+              : { status: reply.status, sendAt: reply.sendAt, sentAt: reply.sentAt, failureReason: reply.failureReason, signature: reply.signature, waitingForChannelSince: reply.channelWaitSince, bounceCode: reply.bounceCode, deliveryDelayedAt: reply.deliveryDelayedAt, commonReplyId: reply.heldBy?.commonReplyId ?? null, ...(reply.fieldRequestId === undefined ? {} : { requestMissingFields: true as const }), ...(reply.fromAgentEmail === true ? { fromAgentEmail: true as const } : {}) },
           attachments: files(message),
           email:
-            email === undefined || author.type !== 'CONTACT'
+            email === undefined || (author.type !== 'CONTACT' && reply?.fromAgentEmail !== true)
               ? null
               : {
                   senderAuthenticated: email.senderAuthenticated,

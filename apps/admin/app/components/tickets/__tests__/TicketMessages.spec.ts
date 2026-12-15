@@ -733,3 +733,42 @@ describe('the links of a message and its copied files', () => {
     expect(wrapper.find('[data-part="attachment-thumbnail"]').exists()).toBe(false);
   });
 });
+
+// ADR-0150 §5: the e-mail an agent sent from their own mailbox is shown as an answer already sent, not as a delivery of Tasuke.
+describe('an agent\'s e-mail recorded as a reply (ADR-0150 §5)', () => {
+  const BODY = 'Ya está resuelto.\n\nEl lunes Jane escribió:\n> hola';
+  const agentEmail = () =>
+    ticket().messages.map((m) =>
+      m.id === 'm3'
+        ? {
+            ...m,
+            body: BODY,
+            reply: { status: 'SENT' as const, sendAt: '2026-10-08T10:00:10.000Z', sentAt: '2026-10-08T10:00:10.000Z', failureReason: null, signature: null, waitingForChannelSince: null, bounceCode: null, deliveryDelayedAt: null, fromAgentEmail: true as const },
+            email: { senderAuthenticated: true, quoteStart: BODY.indexOf('El lunes'), truncated: false, rejectedAttachments: [], signatureStart: null, inlineImages: [] },
+          }
+        : m,
+    );
+  const reply = (messages: ReturnType<typeof agentEmail>) => make({ messages, now: Date.parse('2026-10-08T10:05:00.000Z'), meId: 'a2', canReply: true }).findAll('article')[2]!;
+
+  it('says it was sent from the agent\'s e-mail, with its author, instead of a delivery state and without resend or undo', () => {
+    const article = reply(agentEmail());
+    expect(article.get('[data-part="agent-email"]').text()).toBe('Enviada desde su correo');
+    expect(article.get('[data-part="author"]').text()).toBe('Bruno Baja');
+    expect(article.find('[data-part="delivery"]').exists()).toBe(false);
+    expect(article.find('[data-part="undo"]').exists()).toBe(false);
+    expect(article.find('[data-part="resend"]').exists()).toBe(false);
+  });
+
+  it('folds its quoted history behind the same control as a customer e-mail', () => {
+    const article = reply(agentEmail());
+    expect(article.get('[data-part="body"]').text()).toBe('Ya está resuelto.');
+    expect(article.get('[data-part="quoted"] summary').text()).toBe('Mostrar texto citado');
+    expect(article.get('[data-part="quoted"]').text()).toContain('> hola');
+  });
+
+  it('keeps the usual delivery block on a reply Tasuke sent', () => {
+    const article = make().findAll('article')[2]!;
+    expect(article.get('[data-part="delivery"]').attributes('data-status')).toBe('SENT');
+    expect(article.find('[data-part="agent-email"]').exists()).toBe(false);
+  });
+});

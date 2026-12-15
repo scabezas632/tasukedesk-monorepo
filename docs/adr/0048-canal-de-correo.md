@@ -141,6 +141,10 @@ conversación cuando cambia el asunto: agregar el número en la primera respuest
   > Modificado por la [actualización del 2026-10-19](#actualización-2026-10-19-el-solicitante-que-también-es-agente):
   > si el remitente es el solicitante del ticket (el correo del contacto del ticket), su correo entra como mensaje del
   > cliente aunque esa dirección sea la de un agente activo.
+
+  > Modificado por [ADR-0150](0150-correo-de-un-agente-en-el-hilo-de-un-ticket.md): el correo de un agente activo que no
+  > es el solicitante es una respuesta pública de ese agente si el cliente lo recibió, y una nota interna si no; en los
+  > dos casos se guarda aunque el agente no pueda trabajar el ticket en el panel.
 - **Estados del ticket:** un ticket `SOLVED` o `CLOSED` sigue [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md)
   §1 y §2. Un correo hilado a un `DISCARDED` se guarda sin reabrirlo (ADR-0035 §3); como solo se hila con remitente
   autenticado, el aviso del sistema de `NOT_SUPPORT` solo llega a un remitente autenticado. Es la modificación de
@@ -370,7 +374,8 @@ Desde esta actualización, con el ticket encontrado y el remitente autenticado, 
    para un agente que está en To/Cc de un correo aceptado del cliente pero no es el solicitante: un especialista que
    responde a todos desde su casilla sigue dejando una nota. Precisión sobre lo construido: si la política rechaza la
    nota, el correo no se ignora en silencio sino que queda en cuarentena, con un log sin datos personales, para que se
-   pueda revisar.
+   pueda revisar. Reemplazado por [ADR-0150](0150-correo-de-un-agente-en-el-hilo-de-un-ticket.md) §1: respuesta pública si
+   el cliente recibió el correo, nota si no, sin la política del panel.
 3. **Persona en copia:** si no, quien está en To/Cc de un correo aceptado del cliente agrega un mensaje del cliente con
    su propio contacto.
 

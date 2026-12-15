@@ -21,6 +21,7 @@ import type { GroupMembers } from './group-reach.js';
 import { systemNoticeTaskOf } from './system-notice-task.js';
 import { emailExtras, RequesterMessageWriter } from './requester-message-writer.js';
 import type { EmailExtras, MessageExtras, ReceivedFiles } from './requester-message-writer.js';
+import { lastOfChain } from './ticket-chain.js';
 import { SystemNoticeKind } from './system-notice.policy.js';
 import {
   AttachmentNotFoundError,
@@ -114,8 +115,6 @@ export interface FollowUpDependencies {
  * and the unit of work re-runs the transaction), and a real-store test pins it.
  */
 const MAX_ATTEMPTS = 3;
-/** No chain of follow-ups is this long: a longer one is a loop in the data, which is a fault and never a conversation without an end. */
-const MAX_CHAIN = 1000;
 
 /**
  * A customer writes on their own ticket (docs/04): a PUBLIC message, counted on the ticket. A ticket that is not theirs is "not found" and says nothing
@@ -302,15 +301,9 @@ export class AddCustomerMessage {
     return this.writer.addTo(ticket, category, contact, body, ctx, extras);
   }
 
-  /** The last ticket of the chain of follow-ups that starts at this one (itself when it has none): each ticket has at most one follow-up, which the store's key guarantees. */
-  private async lastOfChain(first: Ticket): Promise<Ticket> {
-    let current = first;
-    for (let hops = 0; hops < MAX_CHAIN; hops += 1) {
-      const next = await this.tickets.findFollowUpOf(current.id);
-      if (next.isNone()) return current;
-      current = next.unwrap();
-    }
-    throw new Error(`The follow-up chain that starts at the ticket ${first.id} is longer than ${MAX_CHAIN}: it loops`);
+  /** The last ticket of the chain of follow-ups that starts at this one (itself when it has none): see `lastOfChain`. */
+  private lastOfChain(first: Ticket): Promise<Ticket> {
+    return lastOfChain(this.tickets, first);
   }
 
   /**

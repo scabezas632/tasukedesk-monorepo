@@ -13289,6 +13289,12 @@
             ],
             "nullable": true
           },
+          "fromAgentEmail": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          },
           "requestMissingFields": {
             "type": "boolean"
           },

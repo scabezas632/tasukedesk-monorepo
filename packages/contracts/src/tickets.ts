@@ -403,6 +403,8 @@ export const replyDeliverySchema = z
     deliveryDelayedAt: instant.nullable(),
     commonReplyId: id.nullable().optional(),
     requestMissingFields: z.boolean().optional(),
+    /** ADR-0150 §5: the reply is the e-mail the agent sent from their own mailbox; Tasuke sent nothing. Absent on every other reply. */
+    fromAgentEmail: z.literal(true).optional(),
   })
   .meta({ id: 'ReplyDelivery' });
 export type ReplyDelivery = z.infer<typeof replyDeliverySchema>;

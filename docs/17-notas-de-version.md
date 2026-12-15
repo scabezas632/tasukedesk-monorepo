@@ -12,6 +12,73 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.28.0 — 2026-12-15
+
+Publicada desde la etiqueta `v0.28.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
+esta sección.
+
+Cuando un agente responde desde su correo en el hilo de un ticket, ese correo ya no se pierde: queda como respuesta
+pública si el cliente lo recibió, o como nota interna si no, aunque el agente no trabaje los tickets de ese producto.
+Sin migraciones, variables nuevas ni cambios en el chart; la actualización progresiva (`rolling`) sirve. `/v1` solo suma
+un campo opcional.
+
+### Qué trae
+
+- **El correo de un agente en el hilo de un ticket**
+  ([ADR-0150](adr/0150-correo-de-un-agente-en-el-hilo-de-un-ticket.md)). Cuando un agente activo de la organización, de
+  cualquier equipo y producto, responde por correo a un ticket (con su remitente autenticado por SPF o DKIM):
+  - Si el **cliente recibió el correo**, es decir, si entre los destinatarios (`Para` y `CC`) está la dirección del
+    contacto del ticket o la de alguien de la conversación por correo que no es agente, queda como **respuesta pública**
+    de ese agente.
+  - Si no, queda como **nota interna** del agente.
+  - Los dos casos se guardan **aunque el agente no pueda trabajar el ticket en el panel**. Hasta 0.27.0 el correo era
+    siempre una nota interna, y si el agente no trabajaba el ticket quedaba en cuarentena (`Tasuke/Error`) y no llegaba
+    al ticket.
+- **La respuesta desde el correo cuenta como respuesta de la mesa de ayuda:** cumple la primera respuesta del SLA, pasa
+  un ticket nuevo o abierto al estado de espera del cliente, se avisa en el hilo de Slack y se comenta en Linear cuando
+  el producto lo tiene. Tasuke Desk no la envía, porque el cliente ya la tiene. Un ticket resuelto no se reabre.
+- **Ticket cerrado:** el correo entra en su ticket de seguimiento abierto. Sin seguimiento abierto, o en un ticket
+  descartado, queda en cuarentena como antes. En un ticket en triage o en una solicitud interna es siempre una nota.
+- **En el panel**, esa respuesta muestra a su autor y «Enviada desde su correo», sin reenviar ni deshacer, y el
+  historial citado se pliega. **En el widget**, el cliente la ve como un mensaje de Soporte, sin el historial citado.
+
+### API y SDK
+
+Todo es aditivo en `/v1`: la comparación con 0.27.0 no encuentra cambios que rompen.
+
+- `reply.fromAgentEmail: true`, opcional, en los mensajes de `GET /v1/tickets/:id`: la respuesta llegó desde el correo
+  de un agente. Una respuesta enviada desde Tasuke Desk no lo trae.
+
+### Actualizar desde 0.27.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin migraciones, variables nuevas ni cambios
+en el chart. Respaldar antes.
+
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API). Mientras conviven, un correo que procese una
+  réplica de 0.27.0 sigue la regla anterior.
+- **Los correos que ya están en cuarentena no se procesan otra vez:** quitarles la etiqueta `Tasuke/Error` no los vuelve
+  a leer. Si alguno era la respuesta de un agente, hay que copiarla a mano en su ticket.
+- **El evento de log** `email_internal_note_refused` pasa a llamarse `email_agent_email_refused`. Cambiar las alertas o
+  búsquedas que lo usen.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.28.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). El archivo del widget no cambia en esta versión.
+- **Desde 0.26.0 o antes:** vale además lo de [«Actualizar desde 0.26.0»](#actualizar-desde-0260).
+- **Volver a 0.27.0:** sin migraciones, 0.27.0 arranca y lee todo. Las respuestas que llegaron desde el correo de un
+  agente se ven como respuestas enviadas, con el historial citado también en el widget, y un correo nuevo de un agente
+  vuelve a la regla anterior.
+
+### Limitaciones conocidas (0.28.0)
+
+- Lo que se envía desde la propia casilla de soporte (por ejemplo, responder desde Gmail con la cuenta de soporte) sigue
+  sin entrar al ticket.
+- El correo de un agente con un remitente no autenticado sigue abriendo un ticket nuevo.
+- Siguen las [limitaciones de 0.27.0](#limitaciones-conocidas-0270).
+
+### Artefactos
+
+Se completan cuando el flujo `Release` de `v0.28.0` publique las imágenes y el chart.
+
 ## 0.27.0 — 2026-12-15
 
 Publicada desde la etiqueta `v0.27.0` (commit `58b97915`). Las referencias de las imágenes y del chart están en
