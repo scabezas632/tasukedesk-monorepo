@@ -1,7 +1,7 @@
 # ADR-0151: Disparador «Solicitud interna abierta», condición «Producto de la solicitud» y descripción de cada disparador
 
 - Estado: Aceptada
-- Implementación: Pendiente (en construcción en la rama `feat/automation-internal-request-trigger`)
+- Implementación: Completa
 - Decidida por: el dueño del producto. El 2026-12-15 pidió un disparador para cuando, desde un ticket, se abre una
   solicitud interna a otro producto, para poder etiquetar el ticket de origen (por ejemplo, «Tecnología» cuando se le pide
   algo al producto TI). También pidió que cada opción de «¿Cuándo se ejecuta?» explique qué significa, y dejó el formato a
@@ -37,7 +37,8 @@ etiqueta que el ticket ya tiene no cambia nada.
 - Compara el producto al que se abrió la solicitud que disparó la regla: «es» o «no es» un producto de la organización.
 - Solo se puede usar con el disparador «Solicitud interna abierta». En otra regla, guardarla da 422
   `INVALID_AUTOMATION_RULE` con `field: conditions`.
-- El producto se valida al guardar: uno que no existe en la organización, o que es el producto de la regla, da 422.
+- El producto se valida al guardar: uno que no existe en la organización, o que es el producto de la regla (una solicitud
+  siempre va a otro producto, ADR-0110), da 422 `INVALID_AUTOMATION_RULE` con `field: conditions`.
 
 ### 3. Sin aviso al cliente
 Una regla con «Solicitud interna abierta» no puede enviar un aviso al cliente: guardarla da 422
