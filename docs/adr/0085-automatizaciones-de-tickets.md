@@ -57,7 +57,9 @@ Una regla tiene un **disparador**, **condiciones** y **acciones**, y pertenece a
   - se venció el SLA (ADR-0058);
   - una derivación se creó (lo necesita el aviso al derivar como regla precreada, §9);
   - el ticket llegó a un equipo: corre en cada derivación, vinculación o redirección, y no solo en la primera
-    ([ADR-0149](0149-disparador-derivacion-a-un-equipo.md)).
+    ([ADR-0149](0149-disparador-derivacion-a-un-equipo.md));
+  - se abrió una solicitud interna desde un ticket a otro producto: corre en el producto del ticket de origen y actúa sobre
+    ese ticket ([ADR-0151](0151-disparador-solicitud-interna-abierta.md)).
 - **Por tiempo:** se evalúa sobre los tickets del producto que no están cerrados, descartados ni en triage (los
   resueltos sí entran), con condiciones de tiempo («resuelto hace más de 4 días», «esperando al cliente hace más de 48
   horas»). El tiempo se cuenta desde que el ticket entró en su estado actual (aclaración del 2026-10-24).
@@ -68,7 +70,8 @@ automático a «Esperando al cliente» cuenta como «cambió el estado».
 ### 2. Condiciones
 Sobre los campos del ticket (canal, tema, prioridad, asignado, equipo dueño, empresa, SLA) y sobre el estado. Con el
 disparador «el ticket llegó a un equipo», también sobre el equipo de esa derivación
-([ADR-0149](0149-disparador-derivacion-a-un-equipo.md)):
+([ADR-0149](0149-disparador-derivacion-a-un-equipo.md)); con el disparador «se abrió una solicitud interna», sobre el
+producto al que se abrió ([ADR-0151](0151-disparador-solicitud-interna-abierta.md)):
 
 - por **categoría** de estado (regla de oro 5);
 - opcionalmente por un **estado concreto**, identificado por su id y nunca por su nombre.
@@ -148,6 +151,9 @@ administrador la enciende y ajusta los días. Cierra sin escribirle al cliente; 
 - Las reglas se administran por la API pública (ADR-0016), como todo lo que hace el panel.
 - El panel tiene una pantalla de automatizaciones por producto: la lista ordenable, el editor de disparador,
   condiciones y acciones, y el historial de cada regla.
+- «Probar con un ticket» acepta, según el disparador, el equipo al que llegó el ticket
+  ([ADR-0149](0149-disparador-derivacion-a-un-equipo.md)) o el producto al que se abrió la solicitud
+  ([ADR-0151](0151-disparador-solicitud-interna-abierta.md)).
 
 ## Consecuencias
 - Los administradores resuelven sin código lo que hoy pide un cambio en el producto: asignar por tema, subir
