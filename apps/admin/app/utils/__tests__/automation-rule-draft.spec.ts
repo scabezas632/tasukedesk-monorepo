@@ -236,4 +236,32 @@ describe('a draft that changes the status (ADR-0144)', () => {
       expect(ruleDraftValidationIssue({ ...base, trigger: escalated, conditions: { all: [{ field: 'OWNER_TEAM', operator: 'IS', value: '' }], any: [] } })).toBe('condition');
     });
   });
+
+  describe('the trigger «Se abre una solicitud interna» (ADR-0151)', () => {
+    const base = { ...emptyRuleDraft(), name: 'X' };
+    const onProduct = { field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS', value: '00000000-0000-7000-8000-0000000000c1' } as const;
+    const opened = { kind: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' } as const;
+
+    it('is offered in the group of the other product, after the split', () => {
+      const group = AUTOMATION_EVENT_GROUPS.find(({ id }) => id === 'otherProduct');
+      expect(group?.events).toEqual(['TICKET_CREATED_BY_MOVE', 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT', 'INTERNAL_REQUEST_OPENED']);
+    });
+
+    it('accepts a condition on the product of the request with that trigger', () => {
+      expect(ruleDraftIssues({ ...base, trigger: opened, conditions: { all: [onProduct], any: [] } })).toEqual([]);
+    });
+
+    it('blocks saving that condition with any other trigger, at that condition', () => {
+      expect(ruleDraftIssues({ ...base, conditions: { all: [], any: [onProduct] } })).toEqual([{ issue: 'internalRequestProductTrigger', place: 'condition-any-0' }]);
+    });
+
+    it('asks for the product still to be chosen', () => {
+      expect(ruleDraftIssues({ ...base, trigger: opened, conditions: { all: [{ ...onProduct, value: '' }], any: [] } })).toEqual([{ issue: 'condition', place: 'condition-all-0' }]);
+    });
+
+    it('blocks saving a customer notice with that trigger, at that action', () => {
+      const notice = { type: 'SEND_CUSTOMER_NOTICE', template: 'Hola' } as const;
+      expect(ruleDraftIssues({ ...base, trigger: opened, actions: [notice] })).toEqual([{ issue: 'noticeWithInternalRequestOpened', place: 'action-0' }]);
+    });
+  });
 });

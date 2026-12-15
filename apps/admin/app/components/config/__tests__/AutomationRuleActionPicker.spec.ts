@@ -20,4 +20,9 @@ describe('the actions a rule can add', () => {
     const wrapper = mount(AutomationRuleActionPicker, { props: { triggerEvent: 'ESCALATED_TO_TEAM' } });
     expect(wrapper.findAll('[role="group"]')).toHaveLength(2);
   });
+
+  it('offers no customer notice with «Se abre una solicitud interna» either (ADR-0151 §3)', () => {
+    expect(offered('INTERNAL_REQUEST_OPENED')).not.toContain('SEND_CUSTOMER_NOTICE');
+    expect(offered('INTERNAL_REQUEST_OPENED')).toEqual(offered('ESCALATION_CREATED').filter((type) => type !== 'SEND_CUSTOMER_NOTICE'));
+  });
 });

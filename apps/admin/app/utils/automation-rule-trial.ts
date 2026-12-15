@@ -23,7 +23,7 @@ export interface SaidTrial {
 }
 
 /** What the ticket has where a condition looks, by name. Only its ids and codes come from the API. */
-function sayActual(condition: AutomationCondition, actual: AutomationConditionTrial['actual'], { lookup, aliases, customFields }: RuleNames, { t, locale }: RunWords): string {
+function sayActual(condition: AutomationCondition, actual: AutomationConditionTrial['actual'], { lookup, aliases, customFields, products }: RuleNames, { t, locale }: RunWords): string {
   if (actual === undefined) return t(`${TRIAL}.absent`);
   const gone = t('config.automations.sentence.gone');
   const list = (names: string[]): string => new Intl.ListFormat(locale, { type: 'conjunction' }).format(names);
@@ -57,6 +57,8 @@ function sayActual(condition: AutomationCondition, actual: AutomationConditionTr
     case 'OWNER_TEAM':
     case 'ESCALATION_TEAM':
       return lookup.teamName(held) ?? gone;
+    case 'INTERNAL_REQUEST_PRODUCT':
+      return products?.find((product) => product.id === held)?.name ?? gone;
     case 'STATUS':
       return held === undefined ? gone : referenceName('status', held, lookup, t);
     case 'ALIAS': {

@@ -14,7 +14,7 @@ export const AUTOMATION_EVENT_GROUPS = [
   { id: 'ticket', events: ['TICKET_CREATED', 'STATUS_CHANGED', 'ASSIGNEE_CHANGED', 'PRIORITY_CHANGED', 'TOPIC_CHANGED', 'CUSTOM_FIELDS_CHANGED'] },
   { id: 'customer', events: ['CUSTOMER_REPLIED'] },
   { id: 'deadlines', events: ['SLA_BREACHED', 'ESCALATION_CREATED', 'ESCALATED_TO_TEAM'] },
-  { id: 'otherProduct', events: ['TICKET_CREATED_BY_MOVE', 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT'] },
+  { id: 'otherProduct', events: ['TICKET_CREATED_BY_MOVE', 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT', 'INTERNAL_REQUEST_OPENED'] },
 ] as const satisfies readonly { id: string; events: readonly Extract<AutomationTrigger, { type: 'EVENT' }>['event'][] }[];
 export type AutomationEventName = (typeof AUTOMATION_EVENT_GROUPS)[number]['events'][number];
 
@@ -148,11 +148,13 @@ export type RuleDraftValidationIssue =
   | 'notifyAgents'
   | 'condition'
   | 'escalationTeamTrigger'
-  | 'noticeWithEscalatedToTeam';
+  | 'noticeWithEscalatedToTeam'
+  | 'internalRequestProductTrigger'
+  | 'noticeWithInternalRequestOpened';
 
 const conditionInvalid = (condition: AutomationCondition): boolean => {
   if (condition.field === 'CUSTOM_FIELD') return customFieldConditionInvalid(condition);
-  if (condition.field === 'TOPIC' || condition.field === 'OWNER_TEAM' || condition.field === 'ESCALATION_TEAM' || condition.field === 'STATUS' || condition.field === 'TICKET_TAG' || condition.field === 'COMPANY_TAG' || condition.field === 'ALIAS') return condition.value === '';
+  if (condition.field === 'TOPIC' || condition.field === 'OWNER_TEAM' || condition.field === 'ESCALATION_TEAM' || condition.field === 'INTERNAL_REQUEST_PRODUCT' || condition.field === 'STATUS' || condition.field === 'TICKET_TAG' || condition.field === 'COMPANY_TAG' || condition.field === 'ALIAS') return condition.value === '';
   return false;
 };
 
@@ -166,6 +168,9 @@ export interface RuleDraftIssue {
 
 /** Whether the trigger is «Se deriva a un equipo» (ADR-0149). */
 export const escalatesToTeam = (trigger: TriggerDraft): boolean => trigger.kind === 'EVENT' && trigger.event === 'ESCALATED_TO_TEAM';
+
+/** Whether the trigger is «Se abre una solicitud interna» (ADR-0151). */
+export const opensInternalRequest = (trigger: TriggerDraft): boolean => trigger.kind === 'EVENT' && trigger.event === 'INTERNAL_REQUEST_OPENED';
 
 function actionIssues(action: AutomationAction): RuleDraftValidationIssue[] {
   const issues: RuleDraftValidationIssue[] = [];
@@ -191,6 +196,7 @@ export function ruleDraftIssues(draft: RuleDraft): RuleDraftIssue[] {
   const issues: RuleDraftIssue[] = [];
   const { trigger } = draft;
   const onEscalatedToTeam = escalatesToTeam(trigger);
+  const onInternalRequest = opensInternalRequest(trigger);
   if (draft.name.trim() === '') issues.push({ issue: 'name', place: 'name' });
   if (draft.actions.length === 0) issues.push({ issue: 'actions', place: 'actions' });
   if (trigger.kind === 'TIME' && trigger.statusScope === 'CLOSED') issues.push({ issue: 'timeScopeClosed', place: 'timeScope' });
@@ -200,6 +206,8 @@ export function ruleDraftIssues(draft: RuleDraft): RuleDraftIssue[] {
       if (conditionInvalid(condition)) issues.push({ issue: 'condition', place: `condition-${group}-${index}` });
       // ADR-0149 §2: «Equipo de la derivación» is only read on the trigger that carries an escalation; the API refuses it elsewhere.
       if (condition.field === 'ESCALATION_TEAM' && !onEscalatedToTeam) issues.push({ issue: 'escalationTeamTrigger', place: `condition-${group}-${index}` });
+      // ADR-0151 §2: «Producto de la solicitud» is only read on the trigger that carries an internal request; the API refuses it elsewhere.
+      if (condition.field === 'INTERNAL_REQUEST_PRODUCT' && !onInternalRequest) issues.push({ issue: 'internalRequestProductTrigger', place: `condition-${group}-${index}` });
     });
   }
   // ADR-0091 §5 (L11): a rule names each tag once across its tag actions; the API refuses a repeat (DUPLICATE).
@@ -209,6 +217,8 @@ export function ruleDraftIssues(draft: RuleDraft): RuleDraftIssue[] {
     for (const issue of actionIssues(action)) issues.push({ issue, place: `action-${index}` });
     // ADR-0149 §3 (golden rule 1): the notice would tell the customer which team the ticket went to.
     if (action.type === 'SEND_CUSTOMER_NOTICE' && onEscalatedToTeam) issues.push({ issue: 'noticeWithEscalatedToTeam', place: `action-${index}` });
+    // ADR-0151 §3: the notice would tell the customer that another product was asked.
+    if (action.type === 'SEND_CUSTOMER_NOTICE' && onInternalRequest) issues.push({ issue: 'noticeWithInternalRequestOpened', place: `action-${index}` });
     // ADR-0144 §1: one action on the status, of either kind; the API refuses a second one (DUPLICATE).
     if (isStatusAction(action) && index !== firstOnStatus) issues.push({ issue: 'statusRepeated', place: `action-${index}` });
     if ((action.type !== 'ADD_TICKET_TAG' && action.type !== 'REMOVE_TICKET_TAG') || action.tagId === '') return;

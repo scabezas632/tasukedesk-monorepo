@@ -8,10 +8,12 @@ import UiButton from '../ui/UiButton.vue';
  * What a rule can do, by whom it reaches: choosing one adds it. `triggerEvent`: the event the rule runs on; the customer notice is not offered for `ESCALATED_TO_TEAM` (ADR-0149 §3: it would tell the
  * customer which team the ticket went to).
  */
+/** The events whose rules never send a customer notice: it would tell the customer which team the ticket went to (ADR-0149 §3) or that another product was asked (ADR-0151 §3). */
+const NOTICE_REFUSED = ['ESCALATED_TO_TEAM', 'INTERNAL_REQUEST_OPENED'];
 const props = defineProps<{ triggerEvent?: string }>();
 const emit = defineEmits<{ pick: [type: AutomationAction['type']] }>();
 const { t } = useI18n();
-const groups = computed(() => ACTION_GROUPS.map(({ id, types }) => ({ id, types: types.filter((type) => type !== 'SEND_CUSTOMER_NOTICE' || props.triggerEvent !== 'ESCALATED_TO_TEAM') })).filter(({ types }) => types.length > 0));
+const groups = computed(() => ACTION_GROUPS.map(({ id, types }) => ({ id, types: types.filter((type) => type !== 'SEND_CUSTOMER_NOTICE' || !NOTICE_REFUSED.includes(props.triggerEvent ?? '')) })).filter(({ types }) => types.length > 0));
 </script>
 
 <template>

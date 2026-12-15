@@ -297,7 +297,7 @@ describe('trying the rule on a ticket', () => {
     expect([chosen(wrapper), open(wrapper)]).toEqual([[], [copy.trial.open]]);
     expect(document.activeElement).toBe(wrapper.get('[data-part="rule-trial"] input').element);
     await run(wrapper);
-    expect(tryRule).toHaveBeenCalledExactlyOnceWith('IBU-1', { trigger: { type: 'EVENT', event: 'TICKET_CREATED' }, conditions: { all: [], any: [] }, actions: [priority('LOW')] }, undefined); // its name decides nothing; no escalation team for a rule by another trigger
+    expect(tryRule).toHaveBeenCalledExactlyOnceWith('IBU-1', { trigger: { type: 'EVENT', event: 'TICKET_CREATED' }, conditions: { all: [], any: [] }, actions: [priority('LOW')] }, undefined, undefined); // its name decides nothing; no escalation team or request product for a rule by another trigger
     expect(create).not.toHaveBeenCalled();
   });
 
@@ -327,5 +327,19 @@ describe('the events of the trigger step', () => {
     }
     const ids = radios.map((radio) => radio.attributes('aria-describedby'));
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+// ADR-0151 §2: the products the condition offers are the targets of an internal request, minus the product of the rule.
+describe('the products of the condition on the request', () => {
+  const OWN = 'p'; // the product of the form in these specs
+  const OTHER = '00000000-0000-7000-8000-0000000000c1';
+  it('are read from the targets of an internal request and leave out the product of the rule', async () => {
+    vi.stubGlobal('useApi', () => vi.fn(() => Promise.resolve({ items: [{ id: OWN, name: 'Own', topics: [] }, { id: OTHER, name: 'Technology', topics: [] }] })));
+    const { wrapper } = edit({ trigger: { kind: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' }, conditions: { all: [{ field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS', value: OTHER }], any: [] } }, { ruleId: undefined });
+    await flushPromises();
+    await steps(wrapper)[1]!.trigger('click');
+    const values = wrapper.get('[data-part="condition-all-0"]').findAll('select')[2]!.findAll('option').map((option) => option.attributes('value'));
+    expect(values).toEqual([OTHER]);
   });
 });

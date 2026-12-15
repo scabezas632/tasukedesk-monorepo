@@ -24,6 +24,7 @@ import {
 } from '../../utils/automation-rule-custom-fields';
 import { aliasName } from '../../utils/report-entry-filters';
 import { agentMark, personMark, priorityMark, statusMark } from '../../utils/select-marks';
+import type { RequestProduct } from '../../utils/internal-request-products';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiInput from '../ui/UiInput.vue';
@@ -36,10 +37,11 @@ import UiSelect from '../ui/UiSelect.vue';
  * the product's custom field catalog (ADR-0118 §13), whose fields a condition may test. `meId`: the logged-in agent, who goes first in the assignee choices (ADR-0134 §3).
  * `measureFirstResponse`: whether the product's SLA measures the first response
  * (ADR-0135 §4); when it does not, a condition on that clock is warned about (never blocked), as it never matches a ticket without the clock. `invalid`: the places
- * (`condition-all-0`) of the conditions that still need a value, which is said at that value. `triggerEvent`: the event the rule runs on; «Equipo de la derivación» (ADR-0149 §2) is offered only for `ESCALATED_TO_TEAM`.
+ * (`condition-all-0`) of the conditions that still need a value, which is said at that value. `triggerEvent`: the event the rule runs on; «Equipo de la derivación» (ADR-0149 §2) is offered only for `ESCALATED_TO_TEAM`, and «Producto de la solicitud» (ADR-0151 §2) only for `INTERNAL_REQUEST_OPENED`, among `products`.
  */
-const props = withDefaults(defineProps<{ modelValue: AutomationConditions; lookup: Lookup; aliases?: readonly ProductAlias[]; aliasesFailed?: boolean; customFields?: readonly CustomField[]; meId?: string; measureFirstResponse?: boolean; invalid?: readonly string[]; triggerEvent?: string }>(), {
+const props = withDefaults(defineProps<{ modelValue: AutomationConditions; lookup: Lookup; aliases?: readonly ProductAlias[]; aliasesFailed?: boolean; customFields?: readonly CustomField[]; meId?: string; measureFirstResponse?: boolean; invalid?: readonly string[]; triggerEvent?: string; products?: readonly RequestProduct[] }>(), {
   triggerEvent: undefined,
+  products: undefined,
   aliases: () => [],
   aliasesFailed: false,
   customFields: () => [],
@@ -100,6 +102,10 @@ const setField = (group: 'all' | 'any', index: number, field: string): void => {
     const team = props.lookup.teams()[0];
     if (team !== undefined) next = { ...next, value: team.id };
   }
+  if (next.field === 'INTERNAL_REQUEST_PRODUCT') {
+    const product = props.products?.[0];
+    if (product !== undefined) next = { ...next, value: product.id };
+  }
   if (next.field === 'TICKET_TAG' || next.field === 'COMPANY_TAG') {
     const tag = props.lookup.activeTags()[0];
     if (tag !== undefined) next = { ...next, value: tag.id };
@@ -146,6 +152,7 @@ const topicOptions = computed(() =>
     label: (props.lookup.topicPath(topic.id) ?? [topic.name]).join(' › '),
   })),
 );
+const productOptions = computed(() => (props.products ?? []).map((product) => ({ value: product.id, label: product.name })));
 const teamOptions = computed(() => props.lookup.teams().map((team) => ({ value: team.id, label: team.name })));
 const agentOptions = computed(() => [
   { value: '', label: t('config.automations.conditions.unassigned'), mark: agentMark(undefined) },
@@ -168,6 +175,7 @@ const aliasOptions = computed(() => props.aliases.map((alias) => ({ value: alias
 const heldAlias = (): string => t(props.aliasesFailed ? 'config.automations.editor.aliasNotLoaded' : 'config.automations.editor.referenceMissing');
 
 /** A status, topic or agent the rule still names after it was archived or deactivated stays selected with a mark (ADR-0085). */
+const heldProduct = (): string => t('config.automations.editor.referenceMissing');
 const held = (kind: 'status' | 'topic' | 'agent' | 'tag') => (id: string): string => referenceLabel(props.lookup, kind, id, t);
 
 /** What the value of a row still needs, said at its control. */
@@ -175,7 +183,8 @@ const valueError = (group: 'all' | 'any', index: number): string | undefined => 
   if (!props.invalid.includes(`condition-${group}-${index}`)) return undefined;
   // ADR-0149 §2: the team of the escalation of a rule that does not run on an escalation to a team says so, not that its value is missing.
   const askedWrongly = props.modelValue[group][index]?.field === 'ESCALATION_TEAM' && props.triggerEvent !== 'ESCALATED_TO_TEAM';
-  return t(`config.automations.editor.validation.${askedWrongly ? 'escalationTeamTrigger' : 'condition'}`);
+  const askedProductWrongly = props.modelValue[group][index]?.field === 'INTERNAL_REQUEST_PRODUCT' && props.triggerEvent !== 'INTERNAL_REQUEST_OPENED';
+  return t(`config.automations.editor.validation.${askedWrongly ? 'escalationTeamTrigger' : askedProductWrongly ? 'internalRequestProductTrigger' : 'condition'}`);
 };
 
 const rowKey = (group: 'all' | 'any', index: number): string => `${group}-${index}`;
@@ -189,7 +198,7 @@ const customFieldChoices = computed(() =>
   })),
 );
 const fieldOptions = (condition: AutomationCondition) => {
-  const fixed = conditionFieldOptions(t, props.aliases.length > 0 || condition.field === 'ALIAS', props.triggerEvent === 'ESCALATED_TO_TEAM' || condition.field === 'ESCALATION_TEAM').flatMap<{ value: string; label: string }>((option) =>
+  const fixed = conditionFieldOptions(t, props.aliases.length > 0 || condition.field === 'ALIAS', props.triggerEvent === 'ESCALATED_TO_TEAM' || condition.field === 'ESCALATION_TEAM', props.triggerEvent === 'INTERNAL_REQUEST_OPENED' || condition.field === 'INTERNAL_REQUEST_PRODUCT').flatMap<{ value: string; label: string }>((option) =>
     option.value === 'SLA' ? SLA_CLOCKS.map(({ value, name }) => ({ value: slaChoice(value), label: t('config.automations.conditions.slaField', { clock: t(name).toLocaleLowerCase(locale.value) }) })) : [option],
   );
   const custom = withReferenced(customFieldChoices.value, condition.field === 'CUSTOM_FIELD' ? customFieldChoiceValue(condition.fieldId) : undefined, () => t('config.automations.editor.referenceMissing'));
@@ -400,6 +409,15 @@ const customValueKind = (condition: CustomFieldCondition): 'options' | 'text' | 
           :label="t('config.automations.conditions.valueLabel')"
           hide-label
           :options="teamOptions"
+          :error="valueError(group, index)"
+          @update:model-value="(value) => replace(group, index, { ...condition, value })"
+        />
+        <UiSelect
+          v-else-if="condition.field === 'INTERNAL_REQUEST_PRODUCT'"
+          :model-value="condition.value"
+          :label="t('config.automations.conditions.valueLabel')"
+          hide-label
+          :options="withReferenced(productOptions, condition.value, heldProduct)"
           :error="valueError(group, index)"
           @update:model-value="(value) => replace(group, index, { ...condition, value })"
         />

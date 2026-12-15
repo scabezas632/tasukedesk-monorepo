@@ -10,6 +10,8 @@ export interface RuleNames {
   readonly lookup: Lookup;
   readonly aliases: readonly ProductAlias[] | undefined;
   readonly customFields: readonly CustomField[] | undefined;
+  /** ADR-0151: the products an internal request may go to; `undefined` until they are read (or when they cannot be), or when no rule needs them. */
+  readonly products?: readonly { readonly id: string; readonly name: string }[];
 }
 export interface RuleWords {
   readonly t: (key: string, params?: Record<string, unknown>) => string;
@@ -39,7 +41,7 @@ interface RuleParts {
   readonly conditions: string | undefined;
   readonly actions: string[];
 }
-function ruleParts(rule: SaidRule, { lookup, aliases, customFields }: RuleNames, { t, locale }: RuleWords): RuleParts {
+function ruleParts(rule: SaidRule, { lookup, aliases, customFields, products }: RuleNames, { t, locale }: RuleWords): RuleParts {
   const list = (type: 'conjunction' | 'disjunction', items: readonly string[]): string => new Intl.ListFormat(locale, { type }).format(new Set(items));
   /** A name, what stands for one that is gone, or the gap of one still to be chosen. */
   const named = (id: string, name: string | undefined): string => (id === '' ? t(`${SENTENCE}.gap`) : (name ?? t(`${SENTENCE}.gone`)));
@@ -90,6 +92,10 @@ function ruleParts(rule: SaidRule, { lookup, aliases, customFields }: RuleNames,
       case 'OWNER_TEAM':
       case 'ESCALATION_TEAM':
         return taking(named(condition.value, lookup.teamName(condition.value)));
+      case 'INTERNAL_REQUEST_PRODUCT': {
+        if (products === undefined) return { text: t(`${SENTENCE}.unread.product`) };
+        return taking(named(condition.value, products.find((product) => product.id === condition.value)?.name));
+      }
       case 'STATUS':
         return taking(reference('status', condition.value));
       case 'TICKET_TAG':

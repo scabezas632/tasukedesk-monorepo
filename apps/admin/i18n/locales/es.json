@@ -2785,7 +2785,8 @@
         "ESCALATED_TO_TEAM": "Se deriva a un equipo",
         "TICKET_CREATED_BY_MOVE": "Llega un ticket movido",
         "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "Llega un ticket por división",
-        "CUSTOM_FIELDS_CHANGED": "Se modifican los campos"
+        "CUSTOM_FIELDS_CHANGED": "Se modifican los campos",
+        "INTERNAL_REQUEST_OPENED": "Se abre una solicitud interna"
       },
       "eventDescription": {
         "TICKET_CREATED": "Llega un ticket nuevo: de un cliente, un seguimiento o una solicitud interna de otro producto.",
@@ -2799,7 +2800,8 @@
         "ESCALATED_TO_TEAM": "El ticket llega a un equipo: al derivarlo, al vincularlo a una derivación o al redirigirla. Permite preguntar a cuál.",
         "TICKET_CREATED_BY_MOVE": "Llega a este producto un ticket movido desde otro producto.",
         "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "Llega a este producto un ticket dividido desde otro producto.",
-        "CUSTOM_FIELDS_CHANGED": "Se completa, cambia o borra un campo del formulario del ticket."
+        "CUSTOM_FIELDS_CHANGED": "Se completa, cambia o borra un campo del formulario del ticket.",
+        "INTERNAL_REQUEST_OPENED": "Desde un ticket de este producto se abre una solicitud interna a otro producto. Permite preguntar a cuál."
       },
       "text": {
         "insert": "Insertar un dato del ticket",
@@ -2905,7 +2907,8 @@
           "ESCALATED_TO_TEAM": "Cuando se deriva a un equipo",
           "TICKET_CREATED_BY_MOVE": "Cuando se crea un ticket por un movimiento desde otro producto",
           "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "Cuando se crea un ticket por una división desde otro producto",
-          "CUSTOM_FIELDS_CHANGED": "Cuando se modifican los campos"
+          "CUSTOM_FIELDS_CHANGED": "Cuando se modifican los campos",
+          "INTERNAL_REQUEST_OPENED": "Cuando se abre una solicitud interna"
         }
       },
       "statusCategory": {
@@ -2963,6 +2966,10 @@
           "ESCALATION_TEAM": {
             "IS": "el equipo de la derivación es {value}",
             "IS_NOT": "el equipo de la derivación no es {value}"
+          },
+          "INTERNAL_REQUEST_PRODUCT": {
+            "IS": "el producto de la solicitud es {value}",
+            "IS_NOT": "el producto de la solicitud no es {value}"
           },
           "COMPANY": {
             "IS": "la empresa es {value}",
@@ -3023,6 +3030,7 @@
         },
         "unread": {
           "alias": "cumple una condición sobre el alias",
+          "product": "cumple una condición sobre el producto de la solicitud",
           "customField": "cumple una condición sobre un campo del formulario"
         },
         "action": {
@@ -3116,6 +3124,8 @@
         "numberHint": "Por ejemplo, IBU-1042.",
         "escalatedTo": "Derivado a",
         "escalatedToNone": "Ningún equipo",
+        "requestTo": "Solicitud a",
+        "requestToNone": "Ningún producto",
         "numberMissing": "Escribe el número de un ticket.",
         "run": "Probar",
         "incomplete": "A la regla le falta algo para poder probarla: está marcado en sus pasos.",
@@ -3193,6 +3203,7 @@
           "ASSIGNEE": "Responsable",
           "OWNER_TEAM": "Equipo dueño",
           "ESCALATION_TEAM": "Equipo de la derivación",
+          "INTERNAL_REQUEST_PRODUCT": "Producto de la solicitud",
           "COMPANY": "Empresa",
           "SLA": "SLA",
           "STATUS_CATEGORY": "Categoría de estado",
@@ -3312,6 +3323,8 @@
           "condition": "Completa el valor de esta condición.",
           "escalationTeamTrigger": "La condición Equipo de la derivación solo sirve con el disparador Se deriva a un equipo.",
           "noticeWithEscalatedToTeam": "El aviso al cliente no se puede usar con Se deriva a un equipo: le diría al cliente a qué equipo fue el ticket.",
+          "internalRequestProductTrigger": "La condición Producto de la solicitud solo sirve con el disparador Se abre una solicitud interna.",
+          "noticeWithInternalRequestOpened": "El aviso al cliente no se puede usar con Se abre una solicitud interna: le diría al cliente que se pidió algo a otro producto.",
           "tag": "Elige una etiqueta activa.",
           "tagRepeated": "Una regla nombra cada etiqueta una sola vez entre sus acciones de etiqueta."
         },
