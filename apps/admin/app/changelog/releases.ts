@@ -8,6 +8,19 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.28.0',
+    date: '2026-12-15',
+    changes: [
+      {
+        title: { es: 'Las respuestas por correo de los agentes llegan al ticket', en: 'Agents’ e-mail replies reach the ticket' },
+        text: {
+          es: 'Cuando un agente responde desde su correo en el hilo de un ticket, su respuesta queda en el ticket aunque no trabaje en esa mesa: como respuesta, con «Enviada desde su correo», si el cliente la recibió, o como nota interna si no.',
+          en: 'When an agent replies from their e-mail in a ticket’s thread, the reply stays on the ticket even if they do not work on that desk: as a reply marked “Sent from their e-mail” when the customer received it, or as an internal note when not.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.27.0',
     date: '2026-12-15',
     changes: [
