@@ -590,6 +590,7 @@
       "public": "Público",
       "customerOf": "Mensaje del cliente de {author}",
       "replyOf": "Respuesta al cliente de {author}",
+      "viaClient": "vía {client}",
       "split": "Dividir en un ticket nuevo",
       "splitTitle": "Dividir mensaje",
       "splitText": "Se copiará este mensaje del cliente como primer mensaje de un ticket nuevo del mismo contacto. Este ticket no cambia.",

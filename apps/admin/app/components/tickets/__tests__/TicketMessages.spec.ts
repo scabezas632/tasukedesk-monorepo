@@ -734,6 +734,29 @@ describe('the links of a message and its copied files', () => {
   });
 });
 
+// ADR-0153 §8: a reply an agent's AI assistant wrote names the assistant next to its author, in the panel only.
+describe('a reply written from an AI assistant (ADR-0153 §8)', () => {
+  const withReply = (viaMcpClient?: 'claude' | 'cursor') =>
+    ticket().messages.map((m) =>
+      m.id === 'm3'
+        ? { ...m, reply: { status: 'SENT' as const, sendAt: '2026-10-08T10:00:10.000Z', sentAt: '2026-10-08T10:00:10.000Z', failureReason: null, signature: null, waitingForChannelSince: null, bounceCode: null, deliveryDelayedAt: null, ...(viaMcpClient === undefined ? {} : { viaMcpClient }) } }
+        : m,
+    );
+  const reply = (messages: ReturnType<typeof withReply>) => make({ messages, now: Date.parse('2026-10-08T10:05:00.000Z'), meId: 'a2', canReply: true }).findAll('article')[2]!;
+
+  it('names the assistant by its catalog name next to the author', () => {
+    const article = reply(withReply('claude'));
+    expect(article.get('[data-part="author"]').text()).toBe('Bruno Baja');
+    expect(article.get('[data-part="via-mcp-client"]').text()).toBe('vía Claude');
+  });
+
+  it('says nothing more for a reply written in the panel', () => {
+    const article = reply(withReply());
+    expect(article.get('[data-part="author"]').text()).toBe('Bruno Baja');
+    expect(article.find('[data-part="via-mcp-client"]').exists()).toBe(false);
+  });
+});
+
 // ADR-0150 §5: the e-mail an agent sent from their own mailbox is shown as an answer already sent, not as a delivery of Tasuke.
 describe('an agent\'s e-mail recorded as a reply (ADR-0150 §5)', () => {
   const BODY = 'Ya está resuelto.\n\nEl lunes Jane escribió:\n> hola';
