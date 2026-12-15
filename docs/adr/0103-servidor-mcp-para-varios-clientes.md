@@ -20,8 +20,11 @@
 - Modificada por: [ADR-0128](0128-paginacion-y-conteos-en-el-mcp.md) (aceptada el 2026-12-01: las respuestas de `search_tickets` ya no se acotan a 10 filas;
   suma un cursor y la herramienta `count_tickets`), [ADR-0132](0132-chatgpt-cursor-y-gemini-como-clientes-mcp.md)
   (aceptada el 2026-12-02: ChatGPT, Cursor y Gemini como clientes; §5 admite un client id público prerregistrado y el
-  loopback en más entradas) y [ADR-0133](0133-mcp-remote-como-cliente-mcp-local.md) (aceptada el 2026-12-02:
-  `mcp-remote` como cliente local para Claude Desktop, con su propia entrada en §5 y su valor en `mcpClients` en §6)
+  loopback en más entradas), [ADR-0133](0133-mcp-remote-como-cliente-mcp-local.md) (aceptada el 2026-12-02:
+  `mcp-remote` como cliente local para Claude Desktop, con su propia entrada en §5 y su valor en `mcpClients` en §6) y
+  [ADR-0153](0153-responder-desde-un-cliente-mcp.md) (aceptada el 2026-12-15: §1, cada herramienta declara sus
+  anotaciones y `reply_to_ticket` no es de solo lectura; §3, el alcance `mcp:reply`; §6, la marca `reply` en cada
+  entrada de `mcpClients`; §7, el texto del consentimiento; «Fuera de alcance»: herramientas que escriben)
 - Relacionada con: [ADR-0011](0011-autenticacion.md) (sin usuarios ni contraseñas propios),
   [ADR-0016](0016-api-first-y-consumidores.md) (audiencias exclusivas),
   [ADR-0017](0017-roles-y-permisos.md) (roles leídos de Tasuke),
