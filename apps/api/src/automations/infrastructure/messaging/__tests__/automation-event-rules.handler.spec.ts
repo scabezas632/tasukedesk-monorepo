@@ -175,6 +175,11 @@ describe('AutomationEventRulesHandler (ADR-0085 §1: the events of a ticket the 
       expect(await handled(opened(payload))).toEqual([{ tenantId: TEST_TENANT_ID, event: 'INTERNAL_REQUEST_OPENED', ticketId: TICKET, productId: PRODUCT, triggerEventId: EVENT, internalRequestProductId: IT_PRODUCT }]);
     });
 
+    it('takes the product from the request, not from the envelope: the origin ticket\'s rules run even if the envelope named the other product', async () => {
+      const [command] = await handled({ ...opened(payload), productId: IT_PRODUCT });
+      expect(command).toMatchObject({ ticketId: TICKET, productId: PRODUCT, internalRequestProductId: IT_PRODUCT });
+    });
+
     it('names the ids in canonical form', async () => {
       const [command] = await handled(opened({ ...payload, originTicketId: TICKET.toUpperCase(), dependentProductId: IT_PRODUCT.toUpperCase() }));
       expect(command).toMatchObject({ ticketId: TICKET, internalRequestProductId: IT_PRODUCT });
@@ -192,6 +197,7 @@ describe('AutomationEventRulesHandler (ADR-0085 §1: the events of a ticket the 
 
     it.each([
       ['no origin ticket', { ...payload, originTicketId: undefined }],
+      ['no origin product', { ...payload, originProductId: undefined }],
       ['no product it went to', { ...payload, dependentProductId: undefined }],
       ['a product that is not an id', { ...payload, dependentProductId: 'TI' }],
     ])('refuses for good a request event with %s: its contract has both', async (_, broken) => {

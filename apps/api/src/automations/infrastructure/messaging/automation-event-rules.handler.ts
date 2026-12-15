@@ -94,7 +94,7 @@ export class AutomationEventRulesHandler implements EventHandler {
     if (mapped === undefined || isCausedByAutomation(event) || isCausedByWorkflowMigration(event)) return;
     if (event.productId === null) return; // a ticket in triage has no product, so no rules
     if (ESCALATION_ARRIVALS.has(event.type)) return this.escalatedToTeam(event, event.productId);
-    if (event.type === 'ticketing.internal-request-opened') return this.internalRequestOpened(event, event.productId);
+    if (event.type === 'ticketing.internal-request-opened') return this.internalRequestOpened(event);
     const trigger = event.type === 'ticketing.ticket-opened' ? openedTriggerOf(event.payload, event.productId) : mapped;
     if (trigger === undefined) return;
     const subject = ticketIdOf(event);
@@ -118,12 +118,16 @@ export class AutomationEventRulesHandler implements EventHandler {
     }
   }
 
-  /** ADR-0151 §1: the rules of «Se abre una solicitud interna» for the origin ticket, with the product the request went to. */
-  private async internalRequestOpened(event: EventEnvelope, productId: string): Promise<void> {
+  /**
+   * ADR-0151 §1: the rules of «Se abre una solicitud interna» for the origin ticket, with the product the request went to.
+   * A dependency spans two products, so the rules are those of the payload's origin product, never whatever product the envelope names.
+   */
+  private async internalRequestOpened(event: EventEnvelope): Promise<void> {
     const ticketId = idOf(event.payload['originTicketId']);
+    const productId = idOf(event.payload['originProductId']);
     const internalRequestProductId = idOf(event.payload['dependentProductId']);
-    if (ticketId === undefined || internalRequestProductId === undefined) {
-      throw new PermanentHandlerError(`The payload of ${event.type} has no origin ticket or no product`, 'INVALID_PAYLOAD'); // its contract has both
+    if (ticketId === undefined || productId === undefined || internalRequestProductId === undefined) {
+      throw new PermanentHandlerError(`The payload of ${event.type} has no origin ticket, no origin product or no product it went to`, 'INVALID_PAYLOAD'); // its contract has all three
     }
     await this.rules.execute({ tenantId: event.tenantId, event: AutomationEvent.INTERNAL_REQUEST_OPENED, ticketId, productId, triggerEventId: event.id, internalRequestProductId });
   }
