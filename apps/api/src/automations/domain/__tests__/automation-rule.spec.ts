@@ -487,6 +487,7 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
         ['a condition', { conditions: { all: [{ field: 'STATUS', operator: 'IS', value: 'En progreso' }], any: [] } }, { field: 'conditions', reason: 'INVALID' }],
         ['a status', { action: { type: 'SET_STATUS', statusId: 'En progreso' } }, { field: 'actions', reason: 'INVALID' }],
         ['an action that changes no status', { action: { type: 'SET_PRIORITY', priority: 'HIGH' } }, { field: 'actions', reason: 'INVALID' }],
+        ['the team of an escalation on another trigger (ADR-0149 §2)', { conditions: { all: [], any: [{ field: 'ESCALATION_TEAM', operator: 'IS', value: TEAM }] } }, { field: 'conditions', reason: 'INVALID' }],
       ])('are refused as the ones of a rule: %s', (_, wrong, problem) => {
         expect(expectErr(parseStatusActionScope({ ...parts, ...wrong }), InvalidAutomationRuleError).problemField).toEqual(problem);
       });
@@ -608,6 +609,16 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       const rule = created();
       const before = rule.toSnapshot();
       expectErr(rule.update(definition({ actions: [] }), ctx()), InvalidAutomationRuleError);
+      expect(rule.toSnapshot()).toEqual(before);
+      expect(rule.pullEvents()).toEqual([]);
+    });
+
+    // ADR-0149 §3, golden rule 1: moving a rule with a customer notice to «Se deriva a un equipo» is refused, not only creating one.
+    it('refuses to move a rule that sends a customer notice to «Se deriva a un equipo», and keeps the one it had', () => {
+      const actions: AutomationAction[] = [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Hola {{contact.firstName}}' }];
+      const rule = created({ trigger: { type: 'EVENT', event: 'ESCALATION_CREATED' }, actions });
+      const before = rule.toSnapshot();
+      expect(expectErr(rule.update(definition({ trigger: { type: 'EVENT', event: 'ESCALATED_TO_TEAM' }, actions }), ctx()), InvalidAutomationRuleError)).toMatchObject({ field: 'actions', reason: 'INVALID' });
       expect(rule.toSnapshot()).toEqual(before);
       expect(rule.pullEvents()).toEqual([]);
     });

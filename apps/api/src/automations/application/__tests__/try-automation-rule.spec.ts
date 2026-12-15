@@ -222,6 +222,13 @@ describe('TryAutomationRule (ADR-0148 §4: what a rule would do to a ticket, wit
     });
   });
 
+  // ADR-0149 §3: a trial refuses what a save refuses, before it opens any ticket.
+  it('refuses a customer notice on «Se deriva a un equipo», opening no ticket', async () => {
+    const rule: Partial<AutomationRuleDraft> = { trigger: { type: 'EVENT', event: 'ESCALATED_TO_TEAM' }, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Lo revisa {{ticket.number}}' }] };
+    expect(expectErr(await run(rule, { escalationTeamId: TEAM }), InvalidAutomationRuleError)).toMatchObject({ field: 'actions', reason: 'INVALID' });
+    expect(opened).toEqual([]);
+  });
+
   it('is the PRODUCT_ADMIN\'s of the product, as the rule is', async () => {
     expectErr(await run({}, { actor: agent('SUPERVISOR') }), ProductAdministrationNotAllowedError);
     expectErr(await run({}, { actor: agent('PRODUCT_ADMIN', OTHER_PRODUCT) }), ProductAdministrationNotAllowedError);

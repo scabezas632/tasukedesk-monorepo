@@ -43,4 +43,14 @@ describe('AutomationRuleNoticeTemplates (ADR-0085 §3: the template of a rule\'s
     expectOk(await rules.save(rule));
     expect((await new AutomationRuleNoticeTemplates(rules).noticeOf(PRODUCT, rule.id)).unwrap()).toEqual({ template: 'Nos falta {{ticket.missingFields}}', onEscalation: false, byTime: true });
   });
+
+  // ADR-0149 §3, golden rule 1: the domain never saves a customer notice on «Se deriva a un equipo»; a stored rule that holds one anyway (edited by hand
+  // in the database) sends nothing either, since the notice would tell the customer which internal team the ticket went to.
+  it('answers no notice for a rule on «Se deriva a un equipo», even one stored with a notice', async () => {
+    const rules = new InMemoryAutomationRuleRepository();
+    const rule = expectOk(AutomationRule.create({ productId: PRODUCT, enabled: true, name: 'A TI', trigger: { type: 'EVENT', event: 'ESCALATED_TO_TEAM' }, conditions: { all: [], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }], stopProcessing: false }, ctx()));
+    const tampered = AutomationRule.fromSnapshot({ ...rule.toSnapshot(), actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Lo revisa TI: {{ticket.number}}' }] });
+    expectOk(await rules.save(tampered));
+    expect((await new AutomationRuleNoticeTemplates(rules).noticeOf(PRODUCT, rule.id)).isNone()).toBe(true);
+  });
 });

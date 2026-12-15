@@ -117,6 +117,11 @@ describe('AutomationEventRulesHandler (ADR-0085 §1: the events of a ticket the 
       expect(await handled(opened)).toEqual([reached(TICKET), reached(SECOND)]);
     });
 
+    it('runs them once for a ticket an escalation names twice', async () => {
+      const opened = fromEscalation('escalations.escalation-opened', { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET, TICKET.toUpperCase(), SECOND], ownerTeamId: OTHER, teamId: TECH, level: 2 });
+      expect(await handled(opened)).toEqual([reached(TICKET), reached(SECOND)]);
+    });
+
     it('runs them for each ticket of an escalation redirected to another team, with the new team', async () => {
       const redirected = fromEscalation('escalations.escalation-redirected', { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], fromTeamId: OTHER, teamId: TECH, level: 2, redirectCount: 1 });
       expect(await handled(redirected)).toEqual([reached(TICKET)]);
