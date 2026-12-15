@@ -4349,10 +4349,17 @@
       "subtopicWarning": "«{field}» decide qué otros campos aparecen y solo se ve en «{topic}». Si sus opciones solo tienen sentido ahí, conviene convertirlas en subtemas de «{topic}».",
       "topics": {
         "title": "Ver el formulario de",
-        "none": "Sin tema",
+        "none": "Formulario base",
         "summary": "Visibles: {visible} · Obligatorios: {required}",
         "search": "Buscar tema",
-        "noMatch": "Ningún tema coincide con «{query}»."
+        "noMatch": "Ningún tema coincide con «{query}».",
+        "list": "Temas",
+        "countsLegend": "Visibles / Oblig.",
+        "ownLegend": "Tiene reglas propias",
+        "ownRules": "{count} regla propia | {count} reglas propias",
+        "children": "{count} subtema | {count} subtemas",
+        "open": "Abrir «{topic}»",
+        "close": "Cerrar «{topic}»"
       },
       "condition": {
         "title": "Condición",

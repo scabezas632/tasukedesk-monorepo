@@ -72,8 +72,6 @@ const limit = computed(() => fieldLimit(props.catalog));
 const fileQuota = computed(() => fieldFileQuota(active.value.filter((field) => rules.value.get(field.id)?.rule !== 'HIDDEN')));
 /** ADR-0145 §4-5: the topics whose required fields no automation asks for by e-mail, or asks for without the link, and what to do about it. */
 const suggestions = computed(() => (props.receivesEmail === true && props.rules !== undefined ? topicsWithUnaskedFields(props.catalog, props.topics, props.rules) : undefined));
-/** The list marks the topics nobody asks for: one whose fields are asked for without the link is not one of them. */
-const unasked = computed(() => suggestions.value && new Map([...suggestions.value].filter(([, found]) => found.kind !== 'LINK')));
 const suggestion = computed(() => {
   const topicId = selectedTopic.value;
   const found = topicId === null ? undefined : suggestions.value?.get(topicId);
@@ -220,7 +218,6 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
     :catalog="catalog"
     :topics="topics"
     :selected="selectedTopic"
-    :unasked="unasked"
     @select="(topicId) => (selectedTopic = topicId)"
   />
   <div class="panel form__fields">

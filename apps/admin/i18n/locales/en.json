@@ -4349,10 +4349,17 @@
       "subtopicWarning": "«{field}» decides which other fields appear and is seen only in «{topic}». If its options only make sense there, consider turning them into subtopics of «{topic}».",
       "topics": {
         "title": "See the form of",
-        "none": "No topic",
+        "none": "Base form",
         "summary": "Visible: {visible} · Required: {required}",
         "search": "Search topics",
-        "noMatch": "No topic matches «{query}»."
+        "noMatch": "No topic matches «{query}».",
+        "list": "Topics",
+        "countsLegend": "Visible / Req.",
+        "ownLegend": "Has its own rules",
+        "ownRules": "{count} own rule | {count} own rules",
+        "children": "{count} subtopic | {count} subtopics",
+        "open": "Open «{topic}»",
+        "close": "Close «{topic}»"
       },
       "condition": {
         "title": "Condition",

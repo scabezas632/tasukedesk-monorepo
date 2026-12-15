@@ -32,6 +32,9 @@ export function topicSummary(catalog: CustomFieldCatalog, topics: readonly Topic
   return { visible: rules.filter((rule) => rule.rule !== 'HIDDEN').length, required: rules.filter((rule) => rule.rule === 'REQUIRED').length };
 }
 
+/** ADR-0152 §6: how many rules a topic fixes itself (not the ones it inherits or takes by default); none for the base form (`null`), which fixes no rules but the defaults. */
+export const ownRuleCount = (catalog: CustomFieldCatalog, topicId: string | null): number => (topicId === null ? 0 : catalog.topicRules.filter((rule) => rule.topicId === topicId).length);
+
 /** The fields whose condition this field controls, active ones only. */
 export const dependentsOf = (catalog: CustomFieldCatalog, fieldId: string): CustomField[] => activeFields(catalog).filter((field) => field.condition?.fieldId === fieldId);
 

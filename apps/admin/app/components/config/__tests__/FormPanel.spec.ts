@@ -235,14 +235,29 @@ describe('the rules of each topic on the «Formulario» page (ADR-0118 §4-§5, 
     return { wrapper, submit: submit as ReturnType<typeof vi.fn> };
   }
   const pick = async (wrapper: W, topicId: string) => {
+    // A subtopic is in sight once its branch is open.
+    if (!wrapper.find(`[data-part="form-topic"][data-topic="${topicId}"]`).exists()) await wrapper.get('[data-part="topic-toggle"]').trigger('click');
     await wrapper.get(`[data-part="form-topic"][data-topic="${topicId}"]`).trigger('click');
   };
 
-  it('lists the active topics after «Sin tema», each with how many fields it shows and requires', () => {
+  it('lists the active topics after «Formulario base», each with how many fields it shows and requires', async () => {
     const { wrapper } = makeRules();
-    expect(wrapper.findAll('[data-part="form-topic"]').map((b) => b.attributes('data-topic'))).toEqual(['', 'tech', 'tech-app']);
+    expect(wrapper.findAll('[data-part="form-topic"]').map((b) => b.attributes('data-topic'))).toEqual(['', 'tech']);
+    expect(wrapper.get('[data-part="form-topic"][data-topic=""]').text()).toContain('Formulario base');
     expect(wrapper.get('[data-part="form-topic"][data-topic="tech"] [data-part="topic-summary"]').text()).toBe('Visibles: 2 · Obligatorios: 1');
-    expect(wrapper.get('[data-part="form-topic"][data-topic=""]').attributes('aria-pressed')).toBe('true');
+    expect(wrapper.get('[data-part="form-topic"][data-topic=""]').attributes('aria-selected')).toBe('true');
+    await pick(wrapper, 'tech');
+    expect(wrapper.findAll('[data-part="form-topic"]').map((b) => b.attributes('data-topic'))).toEqual(['', 'tech', 'tech-app']);
+    wrapper.unmount();
+  });
+
+  // ADR-0152 §6: the path of the topic in view heads the rule column and the preview, and the base form has its own name.
+  it('names the topic in view by its path in the rule column and the preview, and the base form by its own name', async () => {
+    const { wrapper } = makeRules();
+    expect(wrapper.get('[data-part="form-preview"]').text()).toContain('Lo que ve el cliente con el tema «Formulario base».');
+    await pick(wrapper, 'tech-app');
+    expect(wrapper.text()).toContain('Regla en «Incidencia técnica › App»');
+    expect(wrapper.get('[data-part="form-preview"]').text()).toContain('con el tema «Incidencia técnica › App».');
     wrapper.unmount();
   });
 
@@ -329,10 +344,10 @@ describe('finding a topic on the «Formulario» page', () => {
     expect(shown(wrapper)).toEqual(['billing', 'billing-pay']);
     await search.setValue('facturacion');
     expect(shown(wrapper)).toEqual(['billing']);
-    await search.setValue('sin');
+    await search.setValue('base');
     expect(shown(wrapper)).toEqual(['']);
     await search.setValue('');
-    expect(shown(wrapper)).toHaveLength(12);
+    expect(shown(wrapper)).toHaveLength(11);
     wrapper.unmount();
   });
 
@@ -372,8 +387,7 @@ describe('asking by e-mail', () => {
   it('marks the topic no rule asks for and, on it, offers to create the rule without writing anything', async () => {
     const wrapper = mountWith({ receivesEmail: true, rules: [] });
     expect(wrapper.find('[data-part="email-suggestion"]').exists()).toBe(false);
-    expect(wrapper.get(`[data-topic="${BILLING}"] [data-part="topic-unasked"]`).text()).toBe(copy.email.topic);
-    expect(wrapper.find('[data-topic="t2"] [data-part="topic-unasked"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="topic-unasked"]').exists()).toBe(false);
     await wrapper.get(`[data-topic="${BILLING}"]`).trigger('click');
     const line = wrapper.get('[data-part="email-suggestion"]');
     expect(line.text()).toContain(copy.email.suggest.CREATE.replace('{topic}', 'Cobros'));
@@ -395,7 +409,6 @@ describe('asking by e-mail', () => {
 
   it('suggests the link for a rule that asks without it, and does not say that no rule asks', async () => {
     const wrapper = mountWith({ receivesEmail: true, rules: [{ ...asking, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: '{{ticket.missingFields}}' }] }] });
-    expect(wrapper.find('[data-part="topic-unasked"]').exists()).toBe(false);
     await wrapper.get(`[data-topic="${BILLING}"]`).trigger('click');
     const line = wrapper.get('[data-part="email-suggestion"]');
     expect(line.text()).toContain(copy.email.suggest.LINK.replace('{rule}', 'Pedir datos'));
@@ -412,7 +425,6 @@ describe('asking by e-mail', () => {
     const wrapper = mountWith(props);
     await wrapper.get(`[data-topic="${BILLING}"]`).trigger('click');
     expect(wrapper.find('[data-part="email-suggestion"]').exists()).toBe(false);
-    expect(wrapper.find('[data-part="topic-unasked"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="field-email"]').exists()).toBe(says);
     wrapper.unmount();
   });

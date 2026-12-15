@@ -28,11 +28,11 @@ test.describe('the form of a product', () => {
     const topics = page.locator('[data-part="form-topics"]');
     const row = page.locator('[data-part="field"][data-key="obraAfectada"]');
     await test.step('require it on «Acceso»', async () => {
-      await topics.getByRole('button', { name: /^Acceso/ }).click();
+      await topics.getByRole('treeitem', { name: /^Acceso/ }).click();
       await expect(row.locator('[data-part="rule-source"]')).toHaveText(message('config.formFields.ruleSource.DEFAULT'));
       await row.getByRole('radio', { name: message('config.formFields.rules.REQUIRED.name') }).check();
       await expect(row.locator('[data-part="rule-source"]')).toHaveText(message('config.formFields.ruleSource.TOPIC'));
-      await expect(topics.getByRole('button', { name: /^Acceso/ }).locator('[data-part="topic-summary"]')).toHaveText(message('config.formFields.topics.summary', { visible: 1, required: 1 }));
+      await expect(topics.getByRole('treeitem', { name: /^Acceso/ }).locator('[data-part="topic-summary"]')).toHaveText(message('config.formFields.topics.summary', { visible: 1, required: 1 }));
     });
 
     await test.step('the preview asks for it, and the subtopic inherits the rule', async () => {
@@ -42,7 +42,7 @@ test.describe('the form of a product', () => {
       await preview.getByLabel(message('config.formFields.preview.requiredLabel', { label: 'Obra afectada' })).fill('Las Condes');
       await expect(preview.locator('[data-part="preview-ready"]')).toHaveText(message('config.formFields.preview.ready'));
 
-      await topics.getByRole('button', { name: /^Problema de Login/ }).click();
+      await topics.getByRole('treeitem', { name: /^Problema de Login/ }).click();
       await expect(row.locator('[data-part="rule-source"]')).toHaveText(message('config.formFields.ruleSource.INHERITED', { topic: 'Acceso' }));
       await expect(row.getByRole('radio', { name: message('config.formFields.rules.REQUIRED.name') })).toBeChecked();
     });
