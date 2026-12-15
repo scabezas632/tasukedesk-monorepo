@@ -20,7 +20,16 @@ describe('the triggers of a new rule, from scratch', () => {
     for (const link of links) {
       const description = link.element.querySelector(`#${link.attributes('aria-describedby')}`);
       expect(description?.textContent?.trim()).toBeTruthy();
-      expect(descriptions).toContain(description!.textContent!.trim());
+      expect(descriptions).toContain(description!.textContent.trim());
+    }
+  });
+
+  it('name each link by the trigger alone, so its description is read once, as the description', () => {
+    const names = ['TIME', ...EVENTS].map((start) => (start === 'TIME' ? es.config.automations.start.time : es.config.automations.eventName[start as keyof typeof es.config.automations.eventName]));
+    for (const link of triggers()) {
+      const label = link.element.querySelector(`#${link.attributes('aria-labelledby')}`);
+      expect(names).toContain(label?.textContent?.trim());
+      expect(label?.contains(link.element.querySelector(`#${link.attributes('aria-describedby')}`))).toBe(false);
     }
   });
 

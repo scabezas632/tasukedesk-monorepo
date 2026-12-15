@@ -64,11 +64,15 @@ const addressOf = (start: string) => ({ query: withRule<string>({}, newRuleFrom(
               <NuxtLink
                 class="start__trigger"
                 data-part="rule-trigger"
+                :aria-labelledby="`${uid}-${start}-name`"
                 :aria-describedby="`${uid}-${start}`"
                 :to="addressOf(start)"
               >
                 <span class="start__trigger-text">
-                  <span class="start__trigger-name">{{ start === 'TIME' ? t('config.automations.start.time') : t(`config.automations.eventName.${start}`) }}</span>
+                  <span
+                    :id="`${uid}-${start}-name`"
+                    class="start__trigger-name"
+                  >{{ start === 'TIME' ? t('config.automations.start.time') : t(`config.automations.eventName.${start}`) }}</span>
                   <span
                     :id="`${uid}-${start}`"
                     class="start__trigger-hint"
