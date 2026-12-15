@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, useId } from 'vue';
 import type { AutomationRule, CustomField, CustomFieldCatalog, CustomFieldRule, OrganizationCustomFieldCatalog, Topic } from '@tasuke/sdk';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
@@ -7,21 +7,25 @@ import { addRequestOf, archivedFields, changeRequestOf, contextFields, fieldFile
 import type { FieldDraft, FieldRule } from '../../utils/custom-fields';
 import { adoptableFields, isAdopted, promotionBlocker, sharedChangeRequestOf } from '../../utils/organization-fields';
 import { controllerCandidates, dependentsOf, rulesFor, subtopicWarnings } from '../../utils/form-rules';
-import { topicsWithUnaskedFields } from '../../utils/missing-fields-suggestion';
 import { problemMessageKey } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
 import { topicPath } from '../../utils/topic-tree';
 import UiButton from '../ui/UiButton.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import UiState from '../ui/UiState.vue';
+import UiTabs from '../ui/UiTabs.vue';
 import ConfigDialog from './ConfigDialog.vue';
 import ConfigPageAction from './ConfigPageAction.vue';
 import CustomFieldDialog from './CustomFieldDialog.vue';
 import FormFieldRow from './FormFieldRow.vue';
+import FormAddField from './FormAddField.vue';
 import FormAdoptDialog from './FormAdoptDialog.vue';
 import FormContextBlock from './FormContextBlock.vue';
+import FormNotices from './FormNotices.vue';
+import type { FormNotice } from './FormNotices.vue';
 import FormPreview from './FormPreview.vue';
 import FormRulesHelp from './FormRulesHelp.vue';
+import FormTopicEmail from './FormTopicEmail.vue';
 import FormTopicList from './FormTopicList.vue';
 import OrganizationFieldBadge from './OrganizationFieldBadge.vue';
 
@@ -39,8 +43,11 @@ import OrganizationFieldBadge from './OrganizationFieldBadge.vue';
  * «Archivados». «Agregar un campo de la organización» lists the ones of `organizationFields` the product does not use (absent when it could not be read).
  * ADR-0120 §5: the organization's administrator (`canPromote`) passes an active field of the product to the organization («Pasar a la organización»), after a dialog
  * that says what happens (the same field becomes shared, nothing changes in the tickets, other products can then use it) and when it cannot be done.
- * ADR-0145 §4: for a product that receives e-mail (`receivesEmail`), each field says whether its customer is asked for it by e-mail and why not, and a topic that
- * requires fields no automation asks for says so, with the rule to create or edit (`suggest`, with the topic). It informs; it never writes a rule.
+ * ADR-0145 §4: for a product that receives e-mail (`receivesEmail`), each field says whether its customer is asked for it by e-mail and why not, and the topic in view that
+ * requires fields says which rule asks for them or, when none does, the rule to create or edit (`FormTopicEmail`, `suggest` with the topic). It informs; it never writes a rule.
+ * ADR-0152 §3-§5, §8-§9: the page is in tabs, «Formulario» (the fields), «Contexto» and «Archivados», each with its count. «Formulario» goes in this order: the toolbar (the count of
+ * active fields, «¿Qué significa cada regla?», and «Agregar campo» with its menu), that help when open, one bar of notices (`FormNotices`), the line of the topic in view (e-mail, or
+ * the note of the base form), the header of the columns glued to the list, and the list. The preview stays outside the tabs, beside the fields.
  */
 const props = defineProps<{
   productId: string;
@@ -70,34 +77,41 @@ const archived = computed(() => archivedFields(props.catalog));
 const limit = computed(() => fieldLimit(props.catalog));
 /** ADR-0143 §2: the files the visible FILE fields of the topic in view add up to, against the quota of a ticket. */
 const fileQuota = computed(() => fieldFileQuota(active.value.filter((field) => rules.value.get(field.id)?.rule !== 'HIDDEN')));
-/** ADR-0145 §4-5: the topics whose required fields no automation asks for by e-mail, or asks for without the link, and what to do about it. */
-const suggestions = computed(() => (props.receivesEmail === true && props.rules !== undefined ? topicsWithUnaskedFields(props.catalog, props.topics, props.rules) : undefined));
-const suggestion = computed(() => {
-  const topicId = selectedTopic.value;
-  const found = topicId === null ? undefined : suggestions.value?.get(topicId);
-  if (topicId === null || found === undefined) return undefined;
-  const rule = found.kind === 'CREATE' ? '' : found.rule.name;
-  return {
-    topicId,
-    text: t(`config.formFields.email.suggest.${found.kind}`, { topic: topicName(topicId), rule }),
-    action: found.kind === 'CREATE' ? t('config.formFields.email.create') : t('config.formFields.email.edit', { rule }),
-  };
-});
+/** The parts of the page, with the count each says. */
+type Tab = 'form' | 'context' | 'archived';
+const tab = ref<Tab>('form');
+const tabs = computed(() => [
+  { id: 'form', label: t('config.formFields.tabs.form', { count: active.value.length }) },
+  { id: 'context', label: t('config.formFields.tabs.context', { count: contextFields(props.catalog).length }) },
+  { id: 'archived', label: t('config.formFields.tabs.archived', { count: archived.value.length }) },
+]);
+const tabLabel = computed(() => tabs.value.find((candidate) => candidate.id === tab.value)?.label);
+/** ADR-0152 §8: the glossary of the rules, opened from the toolbar. */
+const helpOpen = ref(false);
+const helpId = useId();
 /** The field whose details are open, if any: one at a time. */
 const openFieldId = ref<string>();
 const toggleField = (fieldId: string): void => {
   openFieldId.value = openFieldId.value === fieldId ? undefined : fieldId;
 };
-/** Opens the details of a field, for a notice that points at it. */
+/** Opens the details of a field, for a notice that points at it: from any tab, which first goes to «Formulario», where the field is. */
 function openField(fieldId: string): void {
+  tab.value = 'form';
   openFieldId.value = fieldId;
 }
 defineExpose({ openField });
 /** The warning of a field seen under one topic only, in words: said in its details and counted on its line. */
+const warningText = (warning: (typeof warnings.value)[number]): string => t('config.formFields.subtopicWarning', { field: warning.field.label, topic: warning.topic.name });
 const warningOf = (field: CustomField): string | undefined => {
   const found = warnings.value.find((warning) => warning.field.id === field.id);
-  return found === undefined ? undefined : t('config.formFields.subtopicWarning', { field: found.field.label, topic: found.topic.name });
+  return found === undefined ? undefined : warningText(found);
 };
+/** ADR-0152 §3: what is wrong with the form itself, for the one bar of notices. The suggestion of an e-mail line is not a notice. */
+const notices = computed<FormNotice[]>(() => [
+  ...(limit.value.reached ? [{ id: 'limit', part: 'limit-reached' as const, text: t('config.formFields.limitReached', { max: limit.value.max }) }] : []),
+  ...warnings.value.map((warning) => ({ id: `subtopic-${warning.field.id}`, part: 'subtopic-warning' as const, text: warningText(warning), fieldId: warning.field.id })),
+  ...(fileQuota.value.exceeded ? [{ id: 'file-quota', part: 'file-quota-warning' as const, text: t('config.formFields.file.quotaWarning', { quota: fileQuota.value.quota }) }] : []),
+]);
 const labelOf = (fieldId: string): string => props.catalog.fields.find((field) => field.id === fieldId)?.label ?? '—';
 
 /** A field's condition in a sentence: «Sube a Obligatorio si «Plataforma» es App móvil». */
@@ -236,96 +250,88 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
     @select="(topicId) => (selectedTopic = topicId)"
   />
   <div class="panel form__fields">
-    <div class="panel__bar">
-      <p
-        class="panel__count cfg-muted"
-        data-part="field-count"
-      >
-        {{ t('config.formFields.count', { active: limit.active, max: limit.max }) }}
-      </p>
-      <UiButton
-        v-if="organizationFields !== undefined"
-        variant="secondary"
-        data-part="add-organization-field"
-        :disabled="limit.reached || adoptable.length === 0"
-        @click="openAdopt"
-      >
-        {{ t('config.formFields.organization.add') }}
-      </UiButton>
-      <ConfigPageAction>
-        <UiButton
-          data-part="new-field"
-          :disabled="limit.reached"
-          @click="openDialog(undefined)"
-        >
-          {{ t('config.formFields.add') }}
-        </UiButton>
-      </ConfigPageAction>
-    </div>
-    <UiNotice
-      v-if="limit.reached"
-      tone="warning"
-      data-part="limit-reached"
-    >
-      {{ t('config.formFields.limitReached', { max: limit.max }) }}
-    </UiNotice>
-    <UiNotice
-      v-for="warning in warnings"
-      :key="warning.field.id"
-      tone="warning"
-      data-part="subtopic-warning"
-    >
-      {{ t('config.formFields.subtopicWarning', { field: warning.field.label, topic: warning.topic.name }) }}
-    </UiNotice>
-    <UiNotice
-      v-if="fileQuota.exceeded"
-      tone="warning"
-      data-part="file-quota-warning"
-    >
-      {{ t('config.formFields.file.quotaWarning', { quota: fileQuota.quota }) }}
-    </UiNotice>
-    <UiNotice
-      v-if="suggestion !== undefined"
-      tone="info"
-      data-part="email-suggestion"
-    >
-      {{ suggestion.text }}
-      <template #actions>
-        <UiButton
-          variant="secondary"
-          @click="emit('suggest', suggestion.topicId)"
-        >
-          {{ suggestion.action }}
-        </UiButton>
-      </template>
-    </UiNotice>
-    <FormRulesHelp />
-
-    <UiState
-      v-if="active.length === 0"
-      kind="empty"
-      :title="t('config.formFields.empty.title')"
-      :description="t('config.formFields.empty.text')"
+    <ConfigPageAction>
+      <FormAddField
+        :limit-reached="limit.reached"
+        :organization="organizationFields !== undefined"
+        :adoptable="adoptable.length > 0"
+        @new="openDialog(undefined)"
+        @organization="openAdopt"
+      />
+    </ConfigPageAction>
+    <UiTabs
+      v-model="tab"
+      :tabs="tabs"
+      :label="t('config.formFields.tabs.label')"
     />
+
     <div
-      v-else
-      class="fields"
+      v-if="tab === 'form'"
+      class="panel__part"
+      role="tabpanel"
+      :aria-label="tabLabel"
     >
-      <p
-        v-if="selectedTopic === null"
-        class="fields__note cfg-muted"
-        data-part="base-note"
-      >
-        {{ t('config.formFields.baseNote') }}
-      </p>
-      <div
-        class="fields__columns"
-        data-part="field-columns"
-      >
-        <span class="fields__field">{{ t('config.formFields.columns.field') }}</span>
-        <span class="fields__rule">{{ selectedTopic === null ? t('config.formFields.columns.ruleBase') : t('config.formFields.columns.ruleIn', { topic: topicName(selectedTopic) }) }}</span>
-        <span class="fields__actions" />
+      <div class="panel__bar">
+        <p
+          class="panel__count cfg-muted"
+          data-part="field-count"
+        >
+          {{ t('config.formFields.count', { active: limit.active, max: limit.max }) }}
+        </p>
+        <UiButton
+          variant="quiet"
+          data-part="rules-help-toggle"
+          :aria-expanded="helpOpen"
+          :aria-controls="helpId"
+          @click="helpOpen = !helpOpen"
+        >
+          {{ t('config.formFields.helpToggle') }}
+        </UiButton>
       </div>
+      <FormRulesHelp
+        v-if="helpOpen"
+        :id="helpId"
+      />
+      <FormNotices
+        :notices="notices"
+        @show="openField"
+      />
+
+      <UiState
+        v-if="active.length === 0"
+        kind="empty"
+        :title="t('config.formFields.empty.title')"
+        :description="t('config.formFields.empty.text')"
+      />
+      <div
+        v-else
+        class="fields"
+      >
+        <p
+          v-if="selectedTopic === null"
+          class="fields__note cfg-muted"
+          data-part="base-note"
+        >
+          {{ t('config.formFields.baseNote') }}
+        </p>
+        <FormTopicEmail
+          :product-id="productId"
+          :catalog="catalog"
+          :topics="topics"
+          :topic-id="selectedTopic"
+          :topic-name="topicName(selectedTopic)"
+          :receives-email="receivesEmail"
+          :rules="props.rules"
+          @suggest="(topicId) => emit('suggest', topicId)"
+        />
+        <div
+          class="fields__columns"
+          data-part="field-columns"
+        >
+          <span class="fields__field">{{ t('config.formFields.columns.field') }}</span>
+          <span class="fields__rule">{{ selectedTopic === null ? t('config.formFields.columns.ruleBase') : t('config.formFields.columns.ruleIn', { topic: topicName(selectedTopic) }) }}</span>
+          <span class="fields__actions" />
+        </div>
       <ul
         class="fields__list"
         :aria-label="t('config.formFields.table')"
@@ -357,19 +363,29 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
           @archive="openArchive(field)"
         />
       </ul>
+      </div>
     </div>
 
-    <FormContextBlock
-      :catalog="catalog"
-      :can-promote="canPromote"
-      @edit="openDialog"
-      @archive="openArchive"
-      @promote="openPromote"
-    />
+    <div
+      v-else-if="tab === 'context'"
+      class="panel__part"
+      role="tabpanel"
+      :aria-label="tabLabel"
+    >
+      <FormContextBlock
+        :catalog="catalog"
+        :can-promote="canPromote"
+        @edit="openDialog"
+        @archive="openArchive"
+        @promote="openPromote"
+      />
+    </div>
 
     <section
-      v-if="archived.length > 0"
+      v-else
       class="archived"
+      role="tabpanel"
+      :aria-label="tabLabel"
       data-part="archived-fields"
     >
       <h2 class="archived__title">
@@ -378,7 +394,17 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
       <p class="cfg-muted archived__hint">
         {{ t('config.formFields.archivedHint') }}
       </p>
-      <ul class="archived__list">
+      <p
+        v-if="archived.length === 0"
+        class="cfg-muted archived__hint"
+        data-part="archived-empty"
+      >
+        {{ t('config.formFields.archivedEmpty') }}
+      </p>
+      <ul
+        v-else
+        class="archived__list"
+      >
         <li
           v-for="field in archived"
           :key="field.id"
@@ -556,6 +582,11 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
 }
 
 .panel {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.panel__part {
   display: grid;
   gap: var(--space-3);
 }

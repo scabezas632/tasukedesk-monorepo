@@ -4112,6 +4112,27 @@
       "title": "Formulario",
       "description": "Los campos que el cliente completa en el widget después de elegir el tema, y cuáles pide cada tema.",
       "add": "Agregar campo",
+      "tabs": {
+        "label": "Partes del formulario",
+        "form": "Formulario ({count})",
+        "context": "Contexto ({count})",
+        "archived": "Archivados ({count})"
+      },
+      "helpToggle": "¿Qué significa cada regla?",
+      "notices": {
+        "title": "{count} aviso sobre este formulario | {count} avisos sobre este formulario",
+        "show": "Ver",
+        "hide": "Ocultar",
+        "seeField": "Ver el campo",
+        "list": "Avisos sobre este formulario"
+      },
+      "addMenu": {
+        "label": "Otras formas de agregar un campo",
+        "new": "Campo nuevo",
+        "newHint": "Solo para este producto.",
+        "organization": "De la organización",
+        "organizationHint": "Usa un campo que ya comparten otros productos."
+      },
       "count": "{active} de {max} campos activos",
       "limitReached": "El producto llegó al máximo de {max} campos activos. Archiva uno para agregar otro.",
       "empty": {
@@ -4131,6 +4152,7 @@
       "restore": "Restaurar",
       "archivedTitle": "Archivados",
       "archivedHint": "No aparecen en formularios nuevos; sus valores siguen en los tickets que los tienen.",
+      "archivedEmpty": "No hay campos archivados.",
       "unifying": "Se está unificando con un campo de la organización: no se puede editar hasta que termine.",
       "addTitle": "Nuevo campo",
       "editTitle": "Editar «{name}»",
@@ -4206,7 +4228,6 @@
         "useAgain": "Volver a usar",
         "useAgainTitle": "Volver a usar «{name}»",
         "useAgainText": "El campo vuelve al formulario con su regla por defecto; los temas no recuperan las reglas que tenían.",
-        "add": "Agregar un campo de la organización",
         "addTitle": "Agregar un campo de la organización",
         "addHint": "El nombre, la ayuda y las opciones son los de la organización; en este producto se decide la regla, la condición y quién lo ve.",
         "addNone": "Este producto ya usa todos los campos activos de la organización.",
@@ -4429,7 +4450,6 @@
           "HOST": "No se pide por correo: las opciones las manda el producto.",
           "SUGGESTED": "No se pide por correo: el producto sugiere su valor."
         },
-        "topic": "Sin automatización que los pida por correo",
         "suggest": {
           "CREATE": "Cuando un ticket de «{topic}» llega por correo, ninguna automatización pide al cliente los campos obligatorios que faltan.",
           "OFF": "La automatización «{rule}» pide los campos que faltan, pero está apagada.",
@@ -4438,7 +4458,9 @@
           "LINK": "La automatización «{rule}» pide los campos que faltan, pero sin el enlace para completarlos en una página."
         },
         "create": "Crear automatización",
-        "edit": "Editar «{rule}»"
+        "edit": "Editar «{rule}»",
+        "covered": "Si falta un campo obligatorio, se pide por correo con «{rule}».",
+        "seeRule": "Ver regla"
       },
       "glossary": {
         "summary": "Qué significa cada regla, cada modo de llenado y cada tipo de campo",

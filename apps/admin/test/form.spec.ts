@@ -123,12 +123,14 @@ test.describe('the form of a product', () => {
       await dialog.getByLabel(message('config.formFields.trust'), { exact: true }).selectOption('TOKEN');
       await dialog.getByRole('button', { name: message('common.add') }).click();
       await expect(dialog).toBeHidden();
+      // The form fields are in «Formulario»; the context field is not among them, and is listed in its own tab.
+      await expect(page.locator('[data-part="field"][data-key="plan"]')).toHaveCount(0);
+      await expect(page.locator('[data-part="field-count"]')).toHaveText(message('config.formFields.count', { active: 2, max: 20 }));
+      await page.getByRole('tab', { name: message('config.formFields.tabs.context', { count: 1 }) }).click();
       const context = page.locator('[data-part="form-context"]');
       await expect(context.locator('[data-part="context-field"][data-key="plan"]')).toContainText(message('config.formFields.trusts.TOKEN.name'));
       await expect(context.locator('[data-part="example-token"]')).toContainText('"tasuke_context"');
       await expect(context.locator('[data-part="example-host"]')).toContainText('"obra"');
-      await expect(page.locator('[data-part="field"][data-key="plan"]')).toHaveCount(0);
-      await expect(page.locator('[data-part="field-count"]')).toHaveText(message('config.formFields.count', { active: 2, max: 20 }));
     });
   });
 });

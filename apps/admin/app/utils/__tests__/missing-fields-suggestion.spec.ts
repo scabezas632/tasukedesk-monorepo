@@ -1,6 +1,6 @@
 import type { AutomationCondition, AutomationRule, Topic } from '@tasuke/sdk';
 import { describe, expect, it } from 'vitest';
-import { emailAskOf, openingOf, missingFieldsSuggestion, suggestionQuery, topicsWithUnaskedFields, withoutSuggestion } from '../missing-fields-suggestion';
+import { emailAskOf, emailLineOf, openingOf, missingFieldsSuggestion, suggestionQuery, topicsWithUnaskedFields, withoutSuggestion } from '../missing-fields-suggestion';
 import { aCatalog, aField } from './custom-field-fixtures';
 
 const BILLING = '00000000-0000-7000-8000-0000000000a1';
@@ -92,6 +92,45 @@ describe('the topics that miss a rule', () => {
     expect([...topicsWithUnaskedFields(catalog, topics, []).keys()]).toEqual([BILLING]);
     expect(topicsWithUnaskedFields(catalog, topics, []).get(BILLING)).toEqual({ kind: 'CREATE' });
     expect(topicsWithUnaskedFields(catalog, topics, [aRule()]).size).toBe(0);
+  });
+});
+
+/** ADR-0152 §7: the e-mail line of the topic in view, which says the rule that already asks or what to suggest. */
+describe('the e-mail line of a topic', () => {
+  const invoice = aField({ id: 'f1', key: 'invoice', defaultRule: 'HIDDEN' });
+  const project = aField({ id: 'f2', key: 'projectId', type: 'SELECT', source: 'HOST', defaultRule: 'REQUIRED' });
+  const optional = aField({ id: 'f3', key: 'note', defaultRule: 'OPTIONAL' });
+  const topics = [topic(BILLING), topic(DAMAGE)];
+  const catalog = aCatalog([invoice, project, optional], [{ topicId: BILLING, fieldId: 'f1', rule: 'REQUIRED' }]);
+
+  it('names the enabled rule that reaches the topic and asks with the link, so nothing is suggested', () => {
+    const asking = aRule();
+    expect(emailLineOf(catalog, topics, [aRule({ id: 'off', enabled: false }), asking], BILLING)).toEqual({ kind: 'COVERED', rule: asking });
+    expect(missingFieldsSuggestion([asking], BILLING)).toBeUndefined();
+  });
+
+  it('is the first rule with the link when several reach the topic, and not one that reaches another topic', () => {
+    const elsewhere = aRule({ id: 'elsewhere', conditions: { all: [onTopic(DAMAGE)], any: [] } });
+    const second = aRule({ id: 'second' });
+    expect(emailLineOf(catalog, topics, [elsewhere, second], BILLING)).toEqual({ kind: 'COVERED', rule: second });
+  });
+
+  it('is the suggestion of the topic when no rule asks with the link, with the same kinds as before', () => {
+    expect(emailLineOf(catalog, topics, [], BILLING)).toEqual({ kind: 'SUGGESTION', suggestion: { kind: 'CREATE' } });
+    const off = aRule({ enabled: false });
+    expect(emailLineOf(catalog, topics, [off], BILLING)).toEqual({ kind: 'SUGGESTION', suggestion: { kind: 'OFF', rule: off } });
+    const listing = aRule({ actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: '{{ticket.missingFields}}' }] });
+    expect(emailLineOf(catalog, topics, [listing], BILLING)).toEqual({ kind: 'SUGGESTION', suggestion: { kind: 'LINK', rule: listing } });
+  });
+
+  it('is nothing for a topic with no required field the customer can answer', () => {
+    expect(emailLineOf(catalog, topics, [], DAMAGE)).toBeUndefined();
+    expect(emailLineOf(catalog, topics, [aRule()], DAMAGE)).toBeUndefined();
+  });
+
+  it('agrees with the topics that miss a rule on which ones have something to suggest', () => {
+    const missing = topicsWithUnaskedFields(catalog, topics, []);
+    for (const { id } of topics) expect(emailLineOf(catalog, topics, [], id)?.kind === 'SUGGESTION').toBe(missing.has(id));
   });
 });
 

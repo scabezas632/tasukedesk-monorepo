@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { flushPromises, mount } from '@vue/test-utils';
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import type { AutomationRule, CustomField, Topic } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
@@ -25,6 +25,21 @@ const open = async (wrapper: W, key: string) => {
   if (!row(wrapper, key).find('[data-part="field-details"]').exists()) await row(wrapper, key).get('[data-part="field-toggle"]').trigger('click');
   return row(wrapper, key);
 };
+/** ADR-0152 §4: the parts of the page are tabs; «Formulario» is the one open on load. */
+const TABS = ['form', 'context', 'archived'] as const;
+const goTo = async (wrapper: W, tab: (typeof TABS)[number]) => {
+  await wrapper.findAll('[role="tab"]')[TABS.indexOf(tab)]!.trigger('click');
+};
+/** ADR-0152 §3: the warnings are in one bar, collapsed until asked for. */
+const openNotices = async (wrapper: W) => {
+  const toggle = wrapper.get('[data-part="notices-toggle"]');
+  if (toggle.attributes('aria-expanded') === 'false') await toggle.trigger('click');
+};
+/** ADR-0152 §8: the glossary of the rules, opened by the toggle of the toolbar. */
+const openHelp = async (wrapper: W) => {
+  const toggle = wrapper.get('[data-part="rules-help-toggle"]');
+  if (toggle.attributes('aria-expanded') === 'false') await toggle.trigger('click');
+};
 const dialogOf = (wrapper: W, title: string) => wrapper.findAll('dialog').find((d) => d.text().includes(title))!;
 const act = async (target: ReturnType<typeof row>, part: string) => {
   if (!target.find(`[data-part="${part}"]`).exists()) await target.get('[data-part="row-menu"]').trigger('click');
@@ -45,6 +60,7 @@ describe('the fields of the «Formulario» page (ADR-0118 §2, §9)', () => {
     expect(target.find('[data-part="archive"]').exists()).toBe(false);
     expect(target.find('[data-part="promote"]').exists()).toBe(false);
     expect((await open(wrapper, 'projectId')).find('[data-part="unifying"]').exists()).toBe(false);
+    await goTo(wrapper, 'archived');
     expect(wrapper.get('[data-part="archived-fields"]').text()).not.toContain('Plan viejo');
     expect(wrapper.text()).not.toMatch(/mergedInto|unifyingInto/);
     wrapper.unmount();
@@ -60,6 +76,7 @@ describe('the fields of the «Formulario» page (ADR-0118 §2, §9)', () => {
       const { wrapper } = make([shots, plans]);
       expect((await open(wrapper, 'shots')).get('[data-part="field-sentence"]').text()).toBe('El cliente adjunta hasta 3 imágenes o PDF.');
       expect((await open(wrapper, 'plans')).get('[data-part="field-sentence"]').text()).toBe('El cliente adjunta hasta 8 archivos de cualquier tipo permitido.');
+      await openHelp(wrapper);
       expect(wrapper.get('[data-part="rules-help"]').text()).toContain(copy.types.FILE.sentence);
       expect(wrapper.text()).not.toMatch(/\bFILE\b|maxFiles|SPREADSHEET/);
       wrapper.unmount();
@@ -67,9 +84,11 @@ describe('the fields of the «Formulario» page (ADR-0118 §2, §9)', () => {
 
     it('warns when the visible files of the topic add up to more than the quota of a ticket, and not otherwise', async () => {
       const wrapper = mount(FormPanel, { props: { productId: 'p', catalog: aCatalog([shots, plans], [{ topicId: 't2', fieldId: 'u2', rule: 'HIDDEN' }]), topics: [topic('t1'), topic('t2')], submit: vi.fn(() => Promise.resolve(ok)) }, attachTo: document.body });
+      await openNotices(wrapper);
       expect(wrapper.get('[data-part="file-quota-warning"]').text()).toBe(copy.file.quotaWarning.replace('{quota}', '10'));
       await wrapper.get('[data-topic="t2"]').trigger('click');
       expect(wrapper.find('[data-part="file-quota-warning"]').exists()).toBe(false);
+      expect(wrapper.find('[data-part="notices"]').exists()).toBe(false);
       wrapper.unmount();
       const small = make([shots]);
       expect(small.wrapper.find('[data-part="file-quota-warning"]').exists()).toBe(false);
@@ -101,15 +120,18 @@ describe('the fields of the «Formulario» page (ADR-0118 §2, §9)', () => {
     const platformRow = await open(wrapper, 'platform');
     expect(platformRow.get('[data-part="field-sentence"]').text()).toBe(copy.types.SELECT.sentence);
     expect(platformRow.get('[data-part="field-key"]').text()).toBe('Clave para el código: platform');
+    await goTo(wrapper, 'archived');
     expect(wrapper.get('[data-part="archived-fields"]').text()).toContain('Sistema antiguo');
     wrapper.unmount();
   });
 
-  it('counts the active fields against the limit, and offers no new field nor a restore at it', () => {
+  it('counts the active fields against the limit, and offers no new field nor a restore at it', async () => {
     const { wrapper } = make([project, platform, old], undefined, 2);
     expect(wrapper.get('[data-part="field-count"]').text()).toBe('2 de 2 campos activos');
+    await openNotices(wrapper);
     expect(wrapper.get('[data-part="limit-reached"]').text()).toContain('máximo de 2 campos activos');
     expect(wrapper.get('[data-part="new-field"]').attributes('disabled')).toBeDefined();
+    await goTo(wrapper, 'archived');
     expect(wrapper.get('[data-part="restore"]').attributes('disabled')).toBeDefined();
     wrapper.unmount();
   });
@@ -169,10 +191,13 @@ describe('the fields of the «Formulario» page (ADR-0118 §2, §9)', () => {
     const plan = aField({ id: 'c1', key: 'plan', label: 'Plan', fill: 'CONTEXT', trust: 'TOKEN', visibleToCustomer: false });
     const { wrapper, submit } = make([project, plan, platform]);
     expect(wrapper.findAll('[data-part="field"] [data-part="field-name"]').map((n) => n.text())).toEqual(['Obra', 'Plataforma']);
-    expect(wrapper.get('[data-part="form-context"] [data-key="plan"]').text()).toContain('Plan');
     expect(wrapper.get('[data-part="field-count"]').text()).toBe('3 de 20 campos activos');
     await act(row(wrapper, 'platform'), 'move-up');
     expect(submit).toHaveBeenCalledWith({ kind: 'customField.reorder', productId: 'p', fieldIds: ['f2', 'f1', 'c1'] });
+    expect(wrapper.find('[data-part="form-context"]').exists()).toBe(false);
+    await goTo(wrapper, 'context');
+    expect(wrapper.get('[data-part="form-context"] [data-key="plan"]').text()).toContain('Plan');
+    expect(wrapper.find('[data-part="field"]').exists()).toBe(false);
     await wrapper.get('[data-part="form-context"] [data-key="plan"] [data-part="edit"]').trigger('click');
     const dialog = dialogOf(wrapper, 'Editar «Plan»');
     expect(dialog.get('[data-part="fixed"]').text()).toContain(copy.trusts.TOKEN.name);
@@ -226,6 +251,7 @@ describe('the fields of the «Formulario» page (ADR-0118 §2, §9)', () => {
 
   it('restores an archived field', async () => {
     const { wrapper, submit } = make();
+    await goTo(wrapper, 'archived');
     await wrapper.get('[data-part="restore"]').trigger('click');
     await dialogOf(wrapper, 'Restaurar «Sistema antiguo»').get('form').trigger('submit');
     await flushPromises();
@@ -317,10 +343,19 @@ describe('the rules of each topic on the «Formulario» page (ADR-0118 §4-§5, 
     wrapper.unmount();
   });
 
-  it('defines every rule in a disclosure, and previews the form of the topic in view', async () => {
+  it('defines every rule in a glossary the toolbar opens and closes, and previews the form of the topic in view', async () => {
     const { wrapper } = makeRules();
-    expect(wrapper.get('[data-part="rules-help"] summary').text()).toBe(copy.glossary.summary);
+    const toggle = wrapper.get('[data-part="rules-help-toggle"]');
+    expect(toggle.text()).toBe(copy.helpToggle);
+    expect(toggle.attributes('aria-expanded')).toBe('false');
+    expect(wrapper.find('[data-part="rules-help"]').exists()).toBe(false);
+    await toggle.trigger('click');
+    expect(toggle.attributes('aria-expanded')).toBe('true');
+    expect(wrapper.get(`#${toggle.attributes('aria-controls')}`).attributes('data-part')).toBe('rules-help');
     expect(wrapper.get('[data-part="rules-help"]').text()).toContain(copy.glossary.inherited.text);
+    expect(wrapper.get('[data-part="rules-help"]').text()).toContain(copy.types.FILE.sentence);
+    await toggle.trigger('click');
+    expect(wrapper.find('[data-part="rules-help"]').exists()).toBe(false);
     await pick(wrapper, 'tech');
     const preview = wrapper.get('[data-part="form-preview"]');
     expect(preview.findAll('[data-part="preview-field"]').map((f) => f.attributes('data-key'))).toEqual(['projectId', 'platform']);
@@ -328,9 +363,12 @@ describe('the rules of each topic on the «Formulario» page (ADR-0118 §4-§5, 
     wrapper.unmount();
   });
 
-  it('warns of a list that decides on others and is seen under one topic only', () => {
+  it('warns of a list that decides on others and is seen under one topic only', async () => {
     const hidden = { ...platform, defaultRule: 'HIDDEN' as const };
     const wrapper = mount(FormPanel, { props: { productId: 'p', catalog: aCatalog([hidden, version], [{ topicId: 'tech', fieldId: 'f2', rule: 'OPTIONAL' }]), topics, submit: vi.fn() }, attachTo: document.body });
+    expect(wrapper.get('[data-part="notices-toggle"]').text()).toContain('1 aviso sobre este formulario');
+    expect(wrapper.find('[data-part="subtopic-warning"]').exists()).toBe(false);
+    await openNotices(wrapper);
     expect(wrapper.get('[data-part="subtopic-warning"]').text()).toContain('«Plataforma» decide qué otros campos aparecen y solo se ve en «Incidencia técnica»');
     wrapper.unmount();
   });
@@ -390,7 +428,7 @@ describe('asking by e-mail', () => {
     actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: '{{ticket.missingFields}} {{ticket.missingFieldsLink}}' }], stopProcessing: false, version: 1, createdAt: '2026-12-14T12:00:00.000Z', updatedAt: '2026-12-14T12:00:00.000Z',
   };
   const mountWith = (props: { receivesEmail?: boolean; rules?: readonly AutomationRule[] }) =>
-    mount(FormPanel, { props: { productId: 'p', catalog: aCatalog([invoice, site, company], [{ topicId: BILLING, fieldId: 'i1', rule: 'REQUIRED' }]), topics, submit: vi.fn(() => Promise.resolve(ok)), ...props }, attachTo: document.body });
+    mount(FormPanel, { props: { productId: 'p', catalog: aCatalog([invoice, site, company], [{ topicId: BILLING, fieldId: 'i1', rule: 'REQUIRED' }]), topics, submit: vi.fn(() => Promise.resolve(ok)), ...props }, attachTo: document.body, global: { stubs: { NuxtLink: RouterLinkStub } } });
 
   it('says of each field whether it is asked by e-mail, and why not', async () => {
     const wrapper = mountWith({ receivesEmail: true, rules: [] });
@@ -402,9 +440,9 @@ describe('asking by e-mail', () => {
   it('marks the topic no rule asks for and, on it, offers to create the rule without writing anything', async () => {
     const wrapper = mountWith({ receivesEmail: true, rules: [] });
     expect(wrapper.find('[data-part="email-suggestion"]').exists()).toBe(false);
-    expect(wrapper.find('[data-part="topic-unasked"]').exists()).toBe(false);
     await wrapper.get(`[data-topic="${BILLING}"]`).trigger('click');
     const line = wrapper.get('[data-part="email-suggestion"]');
+    expect(line.attributes('role')).toBeUndefined();
     expect(line.text()).toContain(copy.email.suggest.CREATE.replace('{topic}', 'Cobros'));
     expect(line.get('button').text()).toBe(copy.email.create);
     await line.get('button').trigger('click');
@@ -431,15 +469,24 @@ describe('asking by e-mail', () => {
     wrapper.unmount();
   });
 
+  it('says which rule asks for the missing fields, with a link to it, instead of suggesting one', async () => {
+    const wrapper = mountWith({ receivesEmail: true, rules: [asking] });
+    await wrapper.get(`[data-topic="${BILLING}"]`).trigger('click');
+    expect(wrapper.get('[data-part="email-covered"]').text()).toContain('Si falta un campo obligatorio, se pide por correo con «Pedir datos».');
+    expect(wrapper.getComponent(RouterLinkStub).props('to')).toBe('/product/automations?product=p&rule=r1');
+    expect(wrapper.find('[data-part="email-suggestion"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it.each([
-    ['a rule already asks', { receivesEmail: true, rules: [asking] }, true],
     ['the rules could not be read', { receivesEmail: true }, true],
     ['the product receives no e-mail', { receivesEmail: false, rules: [] }, false],
     ['it is not known whether it does', {}, false],
-  ])('suggests nothing when %s', async (_, props, says) => {
+  ])('says nothing about asking by e-mail when %s', async (_, props, says) => {
     const wrapper = mountWith(props);
     await wrapper.get(`[data-topic="${BILLING}"]`).trigger('click');
     expect(wrapper.find('[data-part="email-suggestion"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="email-covered"]').exists()).toBe(false);
     await open(wrapper, 'invoice');
     expect(wrapper.find('[data-part="field-email"]').exists()).toBe(says);
     wrapper.unmount();
@@ -525,6 +572,118 @@ describe('the list of fields of the «Formulario» page (ADR-0152 §1, §2, §8)
     expect(row(wrapper, 'platform').get('[data-chip="warning"]').text()).toBe(copy.chips.warning);
     expect(row(wrapper, 'projectId').find('[data-chip="warning"]').exists()).toBe(false);
     expect((await open(wrapper, 'platform')).get('[data-part="field-warning"]').text()).toContain('«Plataforma» decide qué otros campos aparecen y solo se ve en «Incidencia técnica»');
+    wrapper.unmount();
+  });
+});
+
+// ADR-0152 §3-§5, §9: the tabs, the one bar of notices, the e-mail line and the order of the page.
+describe('the structure of the «Formulario» page (ADR-0152 §3-§5, §9)', () => {
+  const topics: Topic[] = [{ id: 'tech', name: 'Incidencia técnica', productId: 'p', parentTopicId: null, depth: 1, archived: false }];
+  const version = aField({ id: 'f4', key: 'appVersion', label: 'Versión', defaultRule: 'HIDDEN', condition: { fieldId: 'f2', values: ['app'], raiseTo: 'REQUIRED' } });
+  const hiddenPlatform = { ...platform, defaultRule: 'HIDDEN' as const };
+  const company = aField({ id: 'c1', key: 'companyId', label: 'Empresa', fill: 'CONTEXT', trust: 'PAGE', visibleToCustomer: false });
+  const asking: AutomationRule = {
+    id: 'r1', productId: 'p', name: 'Pedir datos', enabled: true, position: 0, trigger: { type: 'EVENT', event: 'TOPIC_CHANGED' }, conditions: { all: [], any: [] },
+    actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: '{{ticket.missingFields}} {{ticket.missingFieldsLink}}' }], stopProcessing: false, version: 1, createdAt: '2026-12-14T12:00:00.000Z', updatedAt: '2026-12-14T12:00:00.000Z',
+  };
+  const catalog = aCatalog([project, hiddenPlatform, version, company, old], [{ topicId: 'tech', fieldId: 'f2', rule: 'OPTIONAL' }, { topicId: 'tech', fieldId: 'f1', rule: 'REQUIRED' }]);
+  const makePage = (extra: Record<string, unknown> = {}) =>
+    mount(FormPanel, { props: { productId: 'p', catalog, topics, submit: vi.fn(() => Promise.resolve(ok)), ...extra }, attachTo: document.body, global: { stubs: { NuxtLink: RouterLinkStub } } });
+
+  it('groups the page into «Formulario», «Contexto» and «Archivados» tabs with their counts, and shows one part at a time', async () => {
+    const wrapper = makePage();
+    const tabs = wrapper.findAll('[role="tab"]');
+    expect(tabs.map((tab) => tab.text())).toEqual(['Formulario (3)', 'Contexto (1)', 'Archivados (1)']);
+    expect(tabs.map((tab) => tab.attributes('aria-selected'))).toEqual(['true', 'false', 'false']);
+    expect(wrapper.find('[data-part="field-count"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="form-context"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="archived-fields"]').exists()).toBe(false);
+    await goTo(wrapper, 'context');
+    expect(wrapper.findAll('[role="tab"]')[1]!.attributes('aria-selected')).toBe('true');
+    expect(wrapper.find('[data-part="field-count"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="form-context"]').text()).toContain('Empresa');
+    await goTo(wrapper, 'archived');
+    expect(wrapper.get('[data-part="archived-fields"]').text()).toContain('Sistema antiguo');
+    expect(wrapper.find('[data-part="form-context"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('keeps «Agregar campo» available on every tab, as the page action', async () => {
+    const wrapper = makePage();
+    for (const tab of TABS) {
+      await goTo(wrapper, tab);
+      expect(wrapper.find('[data-part="new-field"]').exists()).toBe(true);
+    }
+    await wrapper.get('[data-part="new-field"]').trigger('click');
+    expect(dialogOf(wrapper, copy.addTitle).exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('keeps the preview outside the tabs, and says there is nothing archived', async () => {
+    const wrapper = mount(FormPanel, { props: { productId: 'p', catalog: aCatalog([project]), topics: [], submit: vi.fn() }, attachTo: document.body });
+    await goTo(wrapper, 'archived');
+    expect(wrapper.get('[role="tabpanel"]').text()).toContain(copy.archivedEmpty);
+    expect(wrapper.find('[data-part="form-preview"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('opens the field a notice points at: from «Ver el campo» and from another tab', async () => {
+    const wrapper = makePage();
+    await openNotices(wrapper);
+    await wrapper.get('[data-part="subtopic-warning"] button').trigger('click');
+    expect(row(wrapper, 'platform').get('[data-part="field-toggle"]').attributes('aria-expanded')).toBe('true');
+    expect(wrapper.get('[data-part="notices-toggle"]').attributes('aria-expanded')).toBe('false');
+    await goTo(wrapper, 'context');
+    (wrapper.vm as unknown as { openField: (fieldId: string) => void }).openField('f1');
+    await flushPromises();
+    expect(wrapper.findAll('[role="tab"]')[0]!.attributes('aria-selected')).toBe('true');
+    expect(row(wrapper, 'projectId').get('[data-part="field-toggle"]').attributes('aria-expanded')).toBe('true');
+    wrapper.unmount();
+  });
+
+  it('keeps the e-mail suggestion out of the bar of notices', async () => {
+    const wrapper = makePage({ receivesEmail: true, rules: [] });
+    await wrapper.get('[data-topic="tech"]').trigger('click');
+    await openNotices(wrapper);
+    expect(wrapper.get('[data-part="notices-toggle"]').text()).toContain('1 aviso sobre este formulario');
+    expect(wrapper.get('[data-part="notices"]').find('[data-part="email-suggestion"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="email-suggestion"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('lays out the toolbar, the notices, the topic line, the column header and the list in that order, with nothing between the header and the list', async () => {
+    const wrapper = makePage({ receivesEmail: true, rules: [asking] });
+    await wrapper.get('[data-topic="tech"]').trigger('click');
+    await openHelp(wrapper);
+    const order = ['field-count', 'rules-help-toggle', 'rules-help', 'notices', 'email-covered', 'field-columns'].map((part) => wrapper.get(`[data-part="${part}"]`).element);
+    order.forEach((element, index) => {
+      const next = order[index + 1];
+      if (next !== undefined) expect(element.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING, `part ${index}`).toBeTruthy();
+    });
+    expect(wrapper.get('[data-part="field-columns"]').element.nextElementSibling).toBe(wrapper.get('ul[aria-label="Campos del formulario"]').element);
+    wrapper.unmount();
+  });
+
+  it('puts the base note, not the e-mail line, above the columns of the base form', () => {
+    const wrapper = makePage({ receivesEmail: true, rules: [] });
+    expect(wrapper.find('[data-part="base-note"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="email-suggestion"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="email-covered"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('shows no bar of notices when nothing is wrong', () => {
+    const wrapper = mount(FormPanel, { props: { productId: 'p', catalog: aCatalog([project, platform]), topics: [], submit: vi.fn() }, attachTo: document.body });
+    expect(wrapper.find('[data-part="notices"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('adds a field from the split button: new from its main part, one of the organization from its menu', async () => {
+    const wrapper = makePage({ organizationFields: { maxActiveFields: 30, fields: [] } });
+    await wrapper.get('[data-part="add-menu"]').trigger('click');
+    expect(wrapper.get('[data-part="add-organization-field"]').attributes('disabled')).toBeDefined();
+    await wrapper.get('[data-part="add-new"]').trigger('click');
+    expect(dialogOf(wrapper, copy.addTitle)).toBeDefined();
     wrapper.unmount();
   });
 });
