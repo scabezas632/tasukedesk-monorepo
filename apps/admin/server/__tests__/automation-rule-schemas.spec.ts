@@ -154,3 +154,27 @@ describe('tryAutomationRuleBody (ADR-0148 BFF)', () => {
     expect(createAutomationRuleBody.safeParse(created).success).toBe(true);
   });
 });
+
+const requestProduct = '00000000-0000-7000-8000-0000000000c1';
+const requestActions = [{ type: 'ADD_TICKET_TAG', tagId: '00000000-0000-7000-8000-0000000000d1' }];
+const requestRule = { trigger: { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' }, conditions: { all: [{ field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS_NOT', value: requestProduct }], any: [] }, actions: requestActions };
+
+describe('the trigger «Se abre una solicitud interna» in the BFF (ADR-0151)', () => {
+  it('takes the trigger and a condition on the product of the request, when creating a rule', () => {
+    expect(createAutomationRuleBody.safeParse({ name: 'X', enabled: false, stopProcessing: false, ...requestRule }).success).toBe(true);
+  });
+
+  it('refuses a condition with no product or a wrong operator', () => {
+    for (const wrong of [{ value: null }, { value: 'not-an-id' }, { operator: 'CONTAINS' }]) {
+      const conditions = { all: [{ ...requestRule.conditions.all[0], ...wrong }], any: [] };
+      expect(tryAutomationRuleBody.safeParse({ ticketNumber: 'IBU-1', rule: { ...requestRule, conditions } }).success).toBe(false);
+    }
+  });
+
+  it('takes the product the tried request went to, and still takes a body without it', () => {
+    const body = { ticketNumber: 'IBU-1042', rule: requestRule };
+    expect(tryAutomationRuleBody.parse({ ...body, internalRequestProductId: requestProduct })).toEqual({ ...body, internalRequestProductId: requestProduct });
+    expect(tryAutomationRuleBody.safeParse({ ...body, internalRequestProductId: 'not-an-id' }).success).toBe(false);
+    expect(tryAutomationRuleBody.parse(body)).toEqual(body);
+  });
+});
