@@ -1,7 +1,10 @@
 # ADR-0153: Responder a un ticket desde un cliente MCP
 
 - Estado: Aceptada (2026-12-15)
-- Implementación: Completa
+- Implementación: Parcial (construidos los pasos 1 y 2 del rollout: la herramienta `reply_to_ticket` con sus dos llaves,
+  el alcance `mcp:reply`, la marca de delegación, el límite por hora configurable, el consentimiento, el aviso de
+  tercero y «vía {cliente}» en la conversación; falta el spike en staging cliente por cliente del paso 3, antes de
+  ofrecer el permiso en producción)
 - Decidida por: el dueño del producto, que la aceptó el 2026-12-15. Ese día pidió que los clientes MCP puedan responder
   tickets y eligió la respuesta directa al cliente como opción principal, en lugar de solo notas internas o de un
   borrador que el agente envía desde el panel. También decidió las cinco preguntas abiertas: Slackbot queda fuera, la
