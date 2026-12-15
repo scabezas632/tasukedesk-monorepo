@@ -347,7 +347,7 @@ export class ReceiveEmail {
       await links.link({ messageId: firstMessageId, ticketId: ticket.id });
       return Ok({ ticketId: ticket.id });
     });
-    if (saved.isErr()) return saved.unwrapErr() instanceof EmailAlreadyReceivedError ? Ok({ kind: 'DUPLICATE' }) : Err(saved.unwrapErr() as ReceiveEmailError);
+    if (saved.isErr()) return saved.unwrapErr() instanceof EmailAlreadyReceivedError ? Ok({ kind: 'DUPLICATE' }) : Err(saved.unwrapErr());
     return Ok({ kind: 'OPENED', ticketId: saved.unwrap().ticketId, messageId: firstMessageId });
   }
 
