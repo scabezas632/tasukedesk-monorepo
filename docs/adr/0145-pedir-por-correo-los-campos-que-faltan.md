@@ -9,6 +9,8 @@
   mostrar en la página también los campos opcionales, al final y con los obligatorios señalados (§6); y que nunca se le
   pida al cliente un dato como `projectId` o `companyId`.
 - Fecha: 2026-12-14
+- Modificada por: [ADR-0152](0152-pagina-formulario-mas-clara.md) (§4: la sugerencia se muestra solo en el tema
+  elegido, y también dice qué regla pide los campos cuando ya hay una)
 - Modifica a:
   - [ADR-0048](0048-canal-de-correo.md) (§8: el correo de una respuesta puede llevar el enlace)
   - [ADR-0085](0085-automatizaciones-de-tickets.md) (§2: una condición nueva; §3: variables nuevas del aviso al cliente)
