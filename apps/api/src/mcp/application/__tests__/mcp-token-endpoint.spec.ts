@@ -357,6 +357,7 @@ describe('McpTokenEndpoint: refresh_token (ADR-0103 §3, as ADR-0040 §3-§4)', 
     ['a malformed one', { refreshToken: 'garbage' }, ['invalid_grant', 'REFRESH_TOKEN_UNKNOWN']],
     ['an unknown one', { refreshToken: `tmr_${'A'.repeat(43)}` }, ['invalid_grant', 'REFRESH_TOKEN_UNKNOWN']],
     ['a scope it was not granted', { scope: 'mcp:conversation' }, ['invalid_scope', 'INVALID_SCOPE']],
+    ['mcp:reply, which the grant never had (no silent widening, ADR-0153 §4)', { scope: 'mcp:reply' }, ['invalid_scope', 'INVALID_SCOPE']],
     ['another resource', { resource: 'https://other.desk.example.com/v1/mcp' }, ['invalid_target', 'RESOURCE_MISMATCH']],
   ])('refuses a refresh with %s, and revokes nothing', async (_, override, refusal) => {
     const w = await authorized();

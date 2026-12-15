@@ -37,13 +37,26 @@ export type McpToolOutcome =
   | { readonly kind: 'ok'; readonly data: Record<string, unknown> }
   | { readonly kind: 'refused'; readonly reason: McpToolRefusalReason; readonly text: string };
 
+/** ADR-0153 §1: the behavior hints of a tool (MCP `ToolAnnotations`, without the title, which is the tool's own). */
+export interface McpToolAnnotations {
+  readonly readOnlyHint: boolean;
+  readonly destructiveHint: boolean;
+  readonly idempotentHint: boolean;
+  readonly openWorldHint: boolean;
+}
+
+/** What a tool that declares no annotations is listed with: read-only, never destructive, idempotent and closed-world (ADR-0103 §1). */
+export const MCP_READ_ONLY_ANNOTATIONS: McpToolAnnotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+
 /**
- * A read-only tool of the common layer (ADR-0077 §1): a closed input schema, an output allowlist and a call into a query use case as the agent. No tool
- * writes, so every one is declared read-only, never destructive, idempotent and closed-world (ADR-0103 §1).
+ * A tool of the common layer (ADR-0077 §1): a closed input schema, an output allowlist and a call into a use case as the agent. A tool is read-only by
+ * default (a query; ADR-0103 §1) and says so by declaring no `annotations`; a tool that acts as the agent (ADR-0153 §1) declares its own.
  */
 export interface McpTool {
   readonly name: string;
   readonly title: string;
+  /** Listed in `tools/list` as the tool's annotations (with its title). Absent: read-only, see `MCP_READ_ONLY_ANNOTATIONS`. */
+  readonly annotations?: McpToolAnnotations;
   readonly description: string;
   /** Parsed before the call: what does not fit never reaches the tool. */
   readonly input: z.ZodType;

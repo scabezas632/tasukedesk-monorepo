@@ -434,7 +434,7 @@ describe('the ticket data of get_ticket (ADR-0104 §5)', () => {
   });
 
   it('offers its own OAuth scope after the escalation dialogue (ADR-0104 §2)', () => {
-    expect(MCP_OAUTH_SCOPES).toEqual(['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes', 'mcp:escalation-dialogue', 'mcp:ticket-data']);
+    expect(MCP_OAUTH_SCOPES).toEqual(['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes', 'mcp:escalation-dialogue', 'mcp:ticket-data', 'mcp:reply']);
   });
 });
 

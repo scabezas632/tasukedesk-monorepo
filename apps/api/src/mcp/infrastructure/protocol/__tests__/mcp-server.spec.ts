@@ -91,6 +91,19 @@ describe('McpToolServer', () => {
     });
   });
 
+  it('lists the annotations a tool declares itself (ADR-0153 §1), and keeps the read-only ones for every tool that declares none', async () => {
+    const writer: McpTool = {
+      ...echo,
+      name: 'writes_something',
+      title: 'Writes something',
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    };
+    const both = new McpToolServer([echo, writer], { clock, logger, version: '1.2.3' });
+    const { tools } = (await both.handle(request('tools/list'), ctx) as unknown as { result: { tools: Record<string, unknown>[] } }).result;
+    expect(tools.find((tool) => tool['name'] === 'writes_something')?.['annotations']).toEqual({ title: 'Writes something', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true });
+    expect(tools.find((tool) => tool['name'] === 'echo_count')?.['annotations']).toEqual({ title: 'Echo a count', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
+  });
+
   describe('tools that only some callers see (ADR-0104 §5, «Visibilidad en tools/list»)', () => {
     const gated = (listed: boolean | 'boom'): McpTool => ({
       ...echo,

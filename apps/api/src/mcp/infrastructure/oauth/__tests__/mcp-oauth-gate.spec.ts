@@ -20,7 +20,7 @@ import type { McpOAuthGateDeps, McpOAuthRequest } from '../mcp-oauth-gate.js';
 const TENANT = TenantId('00000000-0000-7000-a000-0000000000a1');
 const ORIGIN = 'https://acme.desk.example.com';
 const HOST = 'acme.desk.example.com';
-const CHALLENGE = `Bearer resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/v1/mcp", scope="mcp:tickets mcp:conversation mcp:internal-notes mcp:escalation-dialogue mcp:ticket-data"`; // ADR-0103 §8: one fixed list for every organization
+const CHALLENGE = `Bearer resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/v1/mcp", scope="mcp:tickets mcp:conversation mcp:internal-notes mcp:escalation-dialogue mcp:ticket-data mcp:reply"`; // ADR-0103 §8: one fixed list for every organization
 const ADA = '00000000-0000-7000-8000-0000000000ad';
 const ADA_ACTOR: AgentActorRef = { type: 'AGENT', tenantId: TENANT, agentId: ADA, tenantAdmin: false, memberships: [], teamIds: [] };
 const TOKEN = 'a-valid-mcp-access-token';
@@ -90,7 +90,7 @@ describe('McpOAuthGate (ADR-0103 §3, §4, §8): the OAuth gate of POST /v1/mcp'
       providerUsable: () => Promise.resolve(providerUsable),
       actorOf: () => Promise.resolve(actor),
       // The content tools of ADR-0104 §5: a call of `get_ticket_conversation` needs one of its two scopes.
-      scopesRequiredBy: (text) => (text.includes('get_ticket_conversation') ? ['mcp:conversation', 'mcp:internal-notes'] : []),
+      scopesRequiredBy: (text) => (text.includes('get_ticket_conversation') ? ['mcp:conversation', 'mcp:internal-notes'] : text.includes('reply_to_ticket') ? ['mcp:reply'] : []),
       limiter,
       clock,
       logger: {
@@ -184,6 +184,17 @@ describe('McpOAuthGate (ADR-0103 §3, §4, §8): the OAuth gate of POST /v1/mcp'
       verified = Ok(claimsOf({ scope }));
       const decision = await gate().admit(request({ rawBody: conversationCall() }));
       expect(decision).toMatchObject({ kind: 'admitted', ctx: { scopes: scope.split(' ') } });
+    });
+
+    it('answers 403 insufficient_scope naming mcp:reply for an action tool when the token lacks it, and admits it with it (ADR-0153 §4)', async () => {
+      const replyCall = Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'reply_to_ticket', arguments: { ticket: 'IBU-1', body: 'Hello' } } }));
+      expect(await gate().admit(request({ rawBody: replyCall }))).toMatchObject({
+        kind: 'refused',
+        status: 403,
+        headers: { 'WWW-Authenticate': `Bearer error="insufficient_scope", scope="mcp:reply", resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/v1/mcp"` },
+      });
+      verified = Ok(claimsOf({ scope: 'mcp:tickets mcp:reply' }));
+      expect(await gate().admit(request({ rawBody: replyCall }))).toMatchObject({ kind: 'admitted', ctx: { scopes: ['mcp:tickets', 'mcp:reply'] } });
     });
 
     it('asks no content scope of any other message, tools/list included', async () => {
