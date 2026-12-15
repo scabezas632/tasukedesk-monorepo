@@ -898,12 +898,8 @@ defineExpose({
   align-items: center;
   gap: 4px;
   min-block-size: var(--tap);
-  padding-inline: 6px 0;
+  padding-inline: 6px;
   border-block-start: 1px solid var(--color-line);
-}
-
-.rich__bar:not(:has(.rich__send)) {
-  padding-inline-end: 6px;
 }
 
 .rich__tools {
@@ -927,6 +923,13 @@ defineExpose({
   flex: none;
   align-items: center;
   margin-inline-start: auto;
+}
+
+/* The parent's send button sits inside the bar as tall as its tools, with the same room above, below and at its end. */
+.rich__send :deep(.btn) {
+  min-block-size: 2rem;
+  padding-block: 0;
+  padding-inline: var(--space-3);
 }
 
 /* A tool never changes its size or its weight: pressed is the selected ground, the action ink and a 2 px bar under the picture. */
@@ -1086,6 +1089,11 @@ defineExpose({
   border-radius: var(--radius-md) var(--radius-md) 0 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+/* The text's focus ring is drawn inside the frame, so it never runs over the bar and its send button under it. */
+.rich__content :deep(.rich__field:focus-visible) {
+  outline-offset: -3px;
 }
 
 .rich--disabled .rich__content :deep(.rich__field) {

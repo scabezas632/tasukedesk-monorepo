@@ -48,6 +48,16 @@ describe('the reply composer (ADR-0008)', () => {
     wrapper.unmount();
   });
 
+  // The bar keeps its room: a short «Enviar» with a plane, still named «Enviar respuesta» (its visible word first, WCAG 2.5.3).
+  it('sends with a short «Enviar» and a plane, still named «Enviar respuesta»', async () => {
+    const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1' } });
+    await flushPromises();
+    const send = wrapper.get('[data-part="send-reply"]');
+    expect(send.text()).toBe('Enviar');
+    expect(send.attributes('aria-label')).toBe('Enviar respuesta');
+    expect(send.get('svg').attributes('aria-hidden')).toBe('true');
+  });
+
   it('shows the files of the draft as chips inside the editor frame above the bar, attached from the bar', async () => {
     (globalThis as Record<string, unknown>).$fetch = vi.fn().mockResolvedValue({ id: 'a1', filename: 'factura.pdf', contentType: 'application/pdf', size: 3, scanStatus: 'NOT_SCANNED' });
     const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined);

@@ -663,6 +663,7 @@
       "locked": "Respuestas desactivadas: la casilla de este ticket está en solo lectura.",
       "hint": "Ctrl+Enter para enviar. Podrás deshacerla durante unos segundos.",
       "submit": "Enviar respuesta",
+      "send": "Enviar",
       "awaitCustomerReply": "Esperar respuesta del cliente",
       "awaitCustomerReplyHint": "El reloj del SLA se pausa desde que la respuesta se entrega hasta que el cliente vuelva a escribir.",
       "recipients": "Destinatarios de la respuesta",

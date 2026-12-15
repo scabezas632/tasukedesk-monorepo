@@ -35,6 +35,7 @@ export const ICON_PATHS = {
   // The generic marks of the AI assistants (`AiAssistantMark`): plain shapes, never a provider's brand mark.
   message: 'M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z',
   mail: 'M4 6h16v12H4z M4 7l8 6 8-6',
+  send: 'M21 3L10.5 13.5 M21 3l-6.5 18-4-7.5-7.5-4z',
   sparkle: 'M12 4c.8 4.8 3.2 7.2 8 8-4.8.8-7.2 3.2-8 8-.8-4.8-3.2-7.2-8-8 4.8-.8 7.2-3.2 8-8z',
   plug: 'M9 3v4 M15 3v4 M7 7h10v4a5 5 0 0 1-10 0z M12 16v5',
   // The tools of the rich-text editor's bar.
