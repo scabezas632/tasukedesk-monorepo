@@ -200,7 +200,8 @@ temas ([ADR-0145](../adr/0145-pedir-por-correo-los-campos-que-faltan.md)).
 
 La forma más corta de crearla es desde **Formulario**:
 
-1. Elige un tema con la marca «Sin automatización que los pida por correo».
+1. Elige un tema con campos obligatorios. Si ninguna automatización los pide, una línea arriba de la lista de campos lo
+   dice ([ADR-0152](../adr/0152-pagina-formulario-mas-clara.md) §7). Si ya hay una, la línea la nombra, con **Ver regla**.
 2. Pulsa **Crear automatización**, o **Editar** si ya hay una regla que se puede aprovechar.
 3. Revisa la regla que abre el editor, en el paso que la sugerencia cambió, y guárdala. Nada se guarda ni se enciende antes.
 

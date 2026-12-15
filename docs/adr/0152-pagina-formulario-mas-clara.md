@@ -1,7 +1,7 @@
 # ADR-0152: Una página «Formulario» más clara: campos en una línea, temas en árbol y el correo en el tema elegido
 
 - Estado: Aceptada (2026-12-15)
-- Implementación: Pendiente (en desarrollo en `feat/form-page-redesign`)
+- Implementación: Completa
 - Decidida por: el dueño del producto. El 2026-12-15 pidió revisar la página para que «sea más clara para el usuario y no
   se sienta tan abrumado». Revisó una maqueta con la página de hoy al lado de la propuesta y la aceptó. Sobre el correo:
   objetó un ícono que marcara los temas cuyos campos «no se piden» por correo («¿por qué mostrar un ícono de correo cuando
@@ -68,7 +68,8 @@ un clic. Las reglas de cada campo, la herencia entre temas, las condiciones y la
 ### 4. Formulario, Contexto y Archivados en pestañas
 
 Los campos del formulario, los de contexto (ADR-0118 §8) y los archivados van en tres pestañas con su cantidad. Cada
-pestaña conserva lo que hoy muestra su sección.
+pestaña conserva lo que hoy muestra su sección. La vista previa queda fuera de las pestañas y «Agregar campo» sigue siendo
+la acción de la página, disponible en las tres.
 
 ### 5. «Agregar campo» con sus dos formas
 
@@ -102,7 +103,7 @@ lista aparece una línea en tono neutro:
 | Situación | Qué dice | Qué ofrece |
 |---|---|---|
 | Una regla encendida que alcanza al tema ya pide los campos que faltan | «Si falta un campo obligatorio, se pide por correo con «nombre de la regla».» | «Ver regla» |
-| Ninguna regla los pide | «Si el ticket llega por correo, nadie le pide al cliente «campo», «campo» y «campo».» | La acción de la tabla de ADR-0145 §4: «Crear automatización» o «Editar «nombre de la regla»» |
+| Ninguna regla los pide | La sugerencia de ADR-0145 §4, con su texto de hoy para cada caso | La acción de la tabla de ADR-0145 §4: «Crear automatización» o «Editar «nombre de la regla»» |
 
 Sin campos obligatorios para pedir, en «Formulario base» o si el producto no recibe correo, no aparece ninguna línea. Lo
 demás de ADR-0145 §4 sigue igual: la regla se abre armada y sin guardar, y la ve quien administra los dos.
