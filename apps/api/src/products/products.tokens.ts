@@ -144,3 +144,5 @@ export const TICKET_CUSTOM_FIELD_FORM_DIRECTORY = Symbol('TicketCustomFieldFormD
 export const TICKET_WIDGET_ORIGIN_DIRECTORY = Symbol('TicketWidgetOriginDirectory');
 /** `McpContentDelegation` (ADR-0104 §7): the organization's flag that lets a PRODUCT_ADMIN turn the MCP content of their products on and off (installation's switch). */
 export const MCP_CONTENT_DELEGATION = Symbol('McpContentDelegation');
+/** `McpActionsDelegation` (ADR-0153 §5): the organization's flag that lets a PRODUCT_ADMIN turn the MCP actions of their products on and off (installation's switch). */
+export const MCP_ACTIONS_DELEGATION = Symbol('McpActionsDelegation');

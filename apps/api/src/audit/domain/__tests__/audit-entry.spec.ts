@@ -212,6 +212,10 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
   describe('the MCP action facts (ADR-0153: the reply switches, the delegation and the limit, each only on its own event)', () => {
     const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
 
+    it('keeps the reply switch of a product', () => {
+      expect(factsOf({ productId: PRODUCT, reply: true }, 'products.mcp-actions-configured')).toEqual({ productId: PRODUCT, reply: true });
+    });
+
     it('keeps whether product administrators may configure the MCP actions', () => {
       expect(factsOf({ productAdminsMayConfigure: true }, 'installation.mcp-actions-delegation-configured')).toEqual({ productAdminsMayConfigure: true });
     });
@@ -229,6 +233,7 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
     });
 
     it.each([
+      ['products.mcp-actions-configured'],
       ['installation.mcp-actions-delegation-configured'],
       ['installation.mcp-reply-limit-configured'],
       ['products.mcp-content-configured'],

@@ -29,6 +29,9 @@ import { ConfigureAcknowledgement, GetAcknowledgement } from './application/ackn
 import { ConfigureEscalationNotice, GetEscalationNotice } from './application/escalation-notice-settings.js';
 import { ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings } from './application/satisfaction-survey-settings.js';
 import { ConfigureInternalRequests, GetInternalRequestSettings } from './application/internal-request-settings.js';
+import { ConfigureProductMcpActions, GetProductMcpActions, ProductMcpActionsSwitch } from './application/product-mcp-actions.js';
+import type { McpActionsDelegation } from './application/ports/mcp-actions-delegation.js';
+import { McpActionsDelegationSwitch } from '../installation/application/mcp-actions-delegation.js';
 import { ConfigureProductMcpContent, GetProductMcpContent, ProductMcpContentSwitch } from './application/product-mcp-content.js';
 import { ProductMcpContentPolicy } from './application/product-mcp-content.policy.js';
 import type { McpContentDelegation } from './application/ports/mcp-content-delegation.js';
@@ -84,6 +87,7 @@ import {
   COMPANY_TAG_ASSIGNMENT_MODEL,
   COMPANY_TAG_ASSIGNMENTS,
   MCP_CONTENT_DELEGATION,
+  MCP_ACTIONS_DELEGATION,
   ORGANIZATION_WIDGET_APPEARANCE_READER,
   PRODUCT_GROUP_REPOSITORY,
   PRODUCT_REPOSITORY,
@@ -243,6 +247,20 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
     inject: [PRODUCT_REPOSITORY, ProductMcpContentPolicy, MCP_CONTENT_DELEGATION],
   },
   { provide: ProductMcpContentSwitch, useFactory: (products: ProductRepository) => new ProductMcpContentSwitch(products), inject: [PRODUCT_REPOSITORY] },
+  // ADR-0153 §5: the MCP actions switch of the product: the content's policy, with the delegation read from the mark of the actions.
+  { provide: MCP_ACTIONS_DELEGATION, useFactory: (delegation: McpActionsDelegationSwitch): McpActionsDelegation => delegation, inject: [McpActionsDelegationSwitch] },
+  {
+    provide: ConfigureProductMcpActions,
+    useFactory: (products: ProductRepository, policy: ProductMcpContentPolicy, delegation: McpActionsDelegation, uow: Config['uow'], contexts: Config['contexts']) =>
+      new ConfigureProductMcpActions(products, policy, delegation, uow, contexts),
+    inject: [PRODUCT_REPOSITORY, ProductMcpContentPolicy, MCP_ACTIONS_DELEGATION, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+  },
+  {
+    provide: GetProductMcpActions,
+    useFactory: (products: ProductRepository, policy: ProductMcpContentPolicy, delegation: McpActionsDelegation) => new GetProductMcpActions(products, policy, delegation),
+    inject: [PRODUCT_REPOSITORY, ProductMcpContentPolicy, MCP_ACTIONS_DELEGATION],
+  },
+  { provide: ProductMcpActionsSwitch, useFactory: (products: ProductRepository) => new ProductMcpActionsSwitch(products), inject: [PRODUCT_REPOSITORY] },
   // ADR-0114 decision 12: the least role that reads the time in status report of the product.
   {
     provide: ConfigureTimeInStatusReport,
@@ -333,7 +351,7 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
 /** Exported for the admin endpoints of a later slice and for the ticketing slices, which read statuses, workflow versions and topics. */
 export const PRODUCT_CONFIGURATION_EXPORTS = [
   AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus, PublishWorkflowVersion, CheckWorkflowAutomations, AddTopic, RenameTopic, ArchiveTopic, MoveTopic, RestoreTopic, DeleteTopic, GetTopicUsages, ConfigureCustomerIdentity, ConfigureReplySettings, GetReplySettings, ConfigureAcknowledgement, GetAcknowledgement, ConfigureEscalationNotice, GetEscalationNotice, ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings, ConfigureInternalRequests, GetInternalRequestSettings, ConfigureTimeInStatusReport, GetTimeInStatusReportSettings, ConfigureProductWidgetAppearance, GetProductWidgetAppearance, UpdateProductSla, GetProductSla,
-  ConfigureProductMcpContent, GetProductMcpContent, ProductMcpContentSwitch,
+  ConfigureProductMcpContent, GetProductMcpContent, ProductMcpContentSwitch, ConfigureProductMcpActions, GetProductMcpActions, ProductMcpActionsSwitch,
   GetStatusCatalog, GetWorkflowCanvas, MoveWorkflowCanvasNode, StyleWorkflowCanvasEdge,
   AddTag, RenameTag, RecolorTag, ArchiveTag, RestoreTag, ListTags,
   STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY, TOPIC_TREE_REPOSITORY, TAG_CATALOG_REPOSITORY, COMPANY_TAG_ASSIGNMENTS,

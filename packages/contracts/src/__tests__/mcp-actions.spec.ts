@@ -9,6 +9,7 @@ import {
   mcpClientsSchema,
   mcpReplyLimitSchema,
   productMcpActionsSchema,
+  productsEventSchemas,
 } from '../index.js';
 
 describe('the MCP actions of ADR-0153', () => {
@@ -49,5 +50,6 @@ describe('the MCP actions of ADR-0153', () => {
     expect(installationEventSchemas['installation.mcp-actions-delegation-configured'].safeParse({ productAdminsMayConfigure: true }).success).toBe(true);
     expect(installationEventSchemas['installation.mcp-reply-limit-configured'].safeParse({ perHour: 20 }).success).toBe(true);
     expect(installationEventSchemas['installation.mcp-reply-limit-configured'].safeParse({ perHour: 500 }).success).toBe(false);
+    expect(productsEventSchemas['products.mcp-actions-configured'].safeParse({ productId: '00000000-0000-7000-8000-0000000000b1', reply: true }).success).toBe(true);
   });
 });

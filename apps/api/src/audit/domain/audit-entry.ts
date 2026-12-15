@@ -83,6 +83,7 @@ const BOOLEAN_KEYS_BY_EVENT_TYPE: ReadonlyMap<string, ReadonlySet<string>> = new
   ['products.mcp-content-configured', MCP_CONTENT_FLAGS],
   ['installation.mcp-content-delegation-configured', new Set(['productAdminsMayConfigure'])],
   // ADR-0153 §5: the trail shows whether replying from an MCP client is on for a product, and whether product administrators may decide it.
+  ['products.mcp-actions-configured', new Set(['reply'])],
   ['installation.mcp-actions-delegation-configured', new Set(['productAdminsMayConfigure'])],
   // ADR-0124 §4, as ADR-0104 §7: the trail shows which of Tasuke's text a product sends to Linear, on the events of its link.
   ['linear.product-linked', LINEAR_CONTENT_FLAGS],

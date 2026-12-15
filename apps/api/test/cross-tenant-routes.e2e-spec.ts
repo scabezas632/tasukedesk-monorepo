@@ -667,7 +667,9 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/personal-access-tokens/{id}/revocation': () => [probe('attacker', 'POST', `/v1/personal-access-tokens/${B_PERSONAL_ACCESS_TOKEN_ID}/revocation`, NOT_FOUND)],
   'GET /v1/personal-access-tokens-setting': () => [probe('attacker', 'GET', '/v1/personal-access-tokens-setting', 200)],
   'PUT /v1/personal-access-tokens-setting': () => [probe('attacker', 'PUT', '/v1/personal-access-tokens-setting', 200, { enabled: false })],
-  // ADR-0153: the delegation flag and the reply limit are A's own.
+  // ADR-0153: the MCP actions switch of B's product is not there for A; the delegation flag and the reply limit are A's own.
+  'GET /v1/products/{productId}/mcp-actions': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/mcp-actions`, NOT_FOUND)],
+  'PUT /v1/products/{productId}/mcp-actions': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/mcp-actions`, NOT_FOUND, { reply: true })],
   'GET /v1/mcp-actions-delegation': () => [probe('attacker', 'GET', '/v1/mcp-actions-delegation', 200)],
   'PUT /v1/mcp-actions-delegation': () => [probe('attacker', 'PUT', '/v1/mcp-actions-delegation', 200, { productAdminsMayConfigure: true })],
   'GET /v1/mcp-reply-limit': () => [probe('attacker', 'GET', '/v1/mcp-reply-limit', 200)],

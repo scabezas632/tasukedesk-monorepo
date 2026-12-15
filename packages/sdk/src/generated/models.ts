@@ -2831,6 +2831,10 @@ export interface ConfigurePersonalAccessTokensSettingRequest {
   enabled: boolean;
 }
 
+export interface ConfigureProductMcpActionsRequest {
+  reply: boolean;
+}
+
 export interface ConfigureProductMcpContentRequest {
   conversation: boolean;
   escalationDialogue: boolean;
@@ -6214,6 +6218,11 @@ export interface ProductList {
   items: Product[];
   /** @nullable */
   nextCursor: string | null;
+}
+
+export interface ProductMcpActions {
+  mayConfigure: boolean;
+  reply: boolean;
 }
 
 export interface ProductMcpContent {
