@@ -1,7 +1,7 @@
 # ADR-0153: Responder a un ticket desde un cliente MCP
 
 - Estado: Aceptada (2026-12-15)
-- Implementación: Pendiente (aceptada, sin construir)
+- Implementación: Completa
 - Decidida por: el dueño del producto, que la aceptó el 2026-12-15. Ese día pidió que los clientes MCP puedan responder
   tickets y eligió la respuesta directa al cliente como opción principal, en lugar de solo notas internas o de un
   borrador que el agente envía desde el panel. También decidió las cinco preguntas abiertas: Slackbot queda fuera, la

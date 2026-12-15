@@ -54,6 +54,7 @@ pertenece a un equipo ni es persona asignable.
 | Cambiar prioridad, tema y persona asignada | ❌ | ✅ | ✅ | ✅ | ❌ |
 | Cambiar los campos personalizados del ticket (sección «Campos») | ❌ | ✅ | ✅ | ✅ | ❌ |
 | Responder al cliente, reenviar una respuesta fallida, respuesta común | ❌ | Equipo | Equipo | Equipo | ❌ |
+| Responder al cliente desde un asistente de IA ([ADR-0153](adr/0153-responder-desde-un-cliente-mcp.md)) | ❌ | Equipo ¹² | Equipo ¹² | Equipo ¹² | ❌ |
 | Relacionar tickets | ❌ | Equipo | Equipo | Equipo | ❌ |
 | Descartar o restaurar, cambiar el asunto, omitir la encuesta de satisfacción | ❌ | Equipo | Equipo | Equipo | ❌ |
 | Notas internas, adjuntos, dividir un ticket | ❌ ⁸ | Trabaja | ✅ | ✅ | ❌ |
@@ -66,6 +67,10 @@ persona asignada, equipos permitidos). Ningún rol se salta esas condiciones.
 ² Cualquier agente que pertenezca al menos a un equipo, en cualquier producto.
 ⁸ El Lector lee las notas internas y la conversación completa, pero no escribe nada. Descarga los adjuntos de los
 mensajes que ve, pero no sube ninguno.
+¹² Con las mismas reglas que responder desde el panel, y además con tres condiciones: el asistente tiene el permiso
+«Responder a los clientes», el producto tiene encendido «Responder desde asistentes de IA» y el agente no superó el
+límite de respuestas por hora de la organización. La respuesta sale 60 segundos después y se puede deshacer en el
+panel. Slackbot no puede responder.
 
 ## Derivaciones
 
@@ -108,6 +113,7 @@ diálogo ni las colas de los equipos, y no es asignable.
 | Grupos de productos: crearlos, renombrarlos y eliminarlos; sus miembros, su identidad de clientes, sus alias y su apariencia ⁷ | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Ver los alias de los grupos que apuntan al producto (condición de alias de las reglas, filtros de los informes) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | Contenido de los tickets para los asistentes de IA (cuatro interruptores, [ADR-0104](adr/0104-contenido-de-los-tickets-en-los-clientes-mcp.md)) | ❌ | ❌ | ❌ | Si la organización lo permite ¹¹ | ✅ ¹¹ |
+| Responder desde asistentes de IA (interruptor del producto, [ADR-0153](adr/0153-responder-desde-un-cliente-mcp.md)) | ❌ | ❌ | ❌ | Si la organización lo permite ¹¹ | ✅ ¹¹ |
 
 ³ Algunas pantallas de configuración se pueden leer sin rol en el producto; las de trabajo diario no.
 
@@ -124,7 +130,8 @@ integraciones; el nombre, la ayuda y las opciones son de la organización.
 es una excepción a la regla de que no opera los productos, porque autoriza una salida de datos de la
 organización hacia un tercero. El Administrador del producto los ve siempre, pero solo los cambia en sus
 productos mientras la organización lo permite; si la organización lo retira, los interruptores quedan
-como están.
+como están. El interruptor «Responder desde asistentes de IA» tiene su propio permiso de la organización, distinto
+del permiso del contenido.
 
 ### Respuestas rápidas
 
@@ -176,8 +183,10 @@ Los filtros por grupo de productos y por alias no cambian quién ve un reporte: 
 | Importar desde Zendesk | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Motor de búsqueda de tickets | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Retención de adjuntos y contenido en integraciones | ❌ | ❌ | ❌ | Solo ver | ✅ |
-| Asistentes de IA: habilitarlos y sus permisos de contenido ([ADR-0104](adr/0104-contenido-de-los-tickets-en-los-clientes-mcp.md)) | ❌ | ❌ | ❌ | Solo ver | ✅ |
+| Asistentes de IA: habilitarlos, sus permisos de contenido y el permiso de responder ([ADR-0104](adr/0104-contenido-de-los-tickets-en-los-clientes-mcp.md), [ADR-0153](adr/0153-responder-desde-un-cliente-mcp.md)) | ❌ | ❌ | ❌ | Solo ver | ✅ |
 | Permitir que el administrador de cada producto encienda el contenido de sus productos para los asistentes de IA | ❌ | ❌ | ❌ | Solo ver | ✅ |
+| Permitir que el administrador de cada producto encienda las respuestas desde asistentes de IA en sus productos | ❌ | ❌ | ❌ | Solo ver | ✅ |
+| Límite de respuestas por agente y por hora desde asistentes de IA | ❌ | ❌ | ❌ | Solo ver | ✅ |
 | Estado de la instalación y primeros pasos | ❌ | ❌ | ❌ | ❌ | ✅ |
 
 ⁶ Nadie puede cambiar su propia cuenta (roles, administración, desactivación): lo hace otro

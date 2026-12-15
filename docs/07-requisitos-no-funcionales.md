@@ -107,6 +107,13 @@ los clientes MCP; las demás integraciones se suman a medida que se documenten.
 Cada tipo de contenido sale solo con sus dos llaves encendidas (el permiso del cliente y el interruptor del producto),
 todas apagadas por defecto, y su activación queda en la auditoría.
 
+La organización también puede permitir que un asistente responda a los clientes en nombre del agente
+([ADR-0153](adr/0153-responder-desde-un-cliente-mcp.md)). En ese caso, lo que escribe la IA del tercero llega al cliente
+como respuesta del agente, con su firma y 60 segundos después. Esa acción tiene sus propias dos llaves, apagadas por
+defecto: el permiso «Responder a los clientes» del asistente y el interruptor «Responder desde asistentes de IA» del
+producto. Además, el agente la autoriza al conectar el asistente y cada agente tiene un límite de respuestas por hora.
+Slackbot no puede responder.
+
 ## Auditoría
 
 Timeline inmutable por ticket y derivación: cambios de estado, asignación, equipo,
