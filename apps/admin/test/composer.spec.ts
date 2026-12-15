@@ -84,15 +84,14 @@ test.describe('the composer bar', () => {
         await expect(tool(page, key)).toBeFocused();
       }
       await field(page).locator('img.rich__image').click(); // the image selected: its alternative text can be written
-      // In the 460 px pane, beside Send, the alternative text does not fit the bar: it lives in ⋯, opens from there, and Escape goes back to ⋯.
-      await expect(tool(page, 'imageAlt')).toHaveCount(0);
-      await tool(page, 'more').click();
-      await unmoved('with ⋯ open in the insert tools');
-      await composer(page).locator('[data-part="more-menu"] [data-tool="imageAlt"]').click();
+      // In the 460 px pane, beside the compact «Enviar», the alternative text fits the bar: it opens from there, and Escape goes back to it (a tool that lives in ⋯
+      // gives the focus back to ⋯: RichTextEditor.spec).
+      await tool(page, 'imageAlt').click();
       await expect(composer(page).locator('[data-part="image-alt-form"]')).toBeVisible();
       await unmoved('with the alternative text panel open');
       await page.keyboard.press('Escape');
-      await expect(tool(page, 'more')).toBeFocused();
+      await expect(composer(page).locator('[data-part="image-alt-form"]')).toBeHidden();
+      await expect(tool(page, 'imageAlt')).toBeFocused();
       await unmoved('at the end');
     });
   });
