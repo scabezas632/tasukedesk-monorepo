@@ -41,7 +41,7 @@ function make(options: { fields?: CustomField[]; submit?: (action: ConfigAction)
   return { wrapper, submit: submit as ReturnType<typeof vi.fn> };
 }
 type W = ReturnType<typeof make>['wrapper'];
-const row = (wrapper: W, key: string) => wrapper.get(`tbody tr[data-key="${key}"]`);
+const row = (wrapper: W, key: string) => wrapper.get(`[data-part="field"][data-key="${key}"]`);
 const dialogOf = (wrapper: W, title: string) => wrapper.findAll('dialog').find((d) => d.text().includes(title))!;
 const act = async (wrapper: W, key: string, part: string) => {
   const target = row(wrapper, key);
@@ -53,7 +53,7 @@ const act = async (wrapper: W, key: string, part: string) => {
 describe('the fields of the organization on «Formulario» (ADR-0120 §2, §3, §7, §12)', () => {
   it('marks a field of the organization, and only those, in words', () => {
     const { wrapper } = make();
-    expect(row(wrapper, 'plan').get('[data-part="organization-badge"]').text()).toBe(copy.badge);
+    expect(row(wrapper, 'plan').get('[data-part="organization-badge"]').text()).toBe(es.config.formFields.chips.organization);
     expect(row(wrapper, 'projectId').find('[data-part="organization-badge"]').exists()).toBe(false);
     expect(wrapper.text()).not.toContain('ORGANIZATION');
     wrapper.unmount();

@@ -3,29 +3,27 @@ import { computed, ref } from 'vue';
 import type { AutomationRule, CustomField, CustomFieldCatalog, CustomFieldRule, OrganizationCustomFieldCatalog, Topic } from '@tasuke/sdk';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
-import { addRequestOf, archivedFields, changeRequestOf, contextFields, fieldFileQuota, fieldLimit, fieldSentenceOf, formFields, moveField } from '../../utils/custom-fields';
+import { addRequestOf, archivedFields, changeRequestOf, contextFields, fieldFileQuota, fieldLimit, formFields, moveField } from '../../utils/custom-fields';
 import type { FieldDraft, FieldRule } from '../../utils/custom-fields';
 import { adoptableFields, isAdopted, promotionBlocker, sharedChangeRequestOf } from '../../utils/organization-fields';
 import { controllerCandidates, dependentsOf, rulesFor, subtopicWarnings } from '../../utils/form-rules';
-import { emailAskOf, topicsWithUnaskedFields } from '../../utils/missing-fields-suggestion';
+import { topicsWithUnaskedFields } from '../../utils/missing-fields-suggestion';
 import { problemMessageKey } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
 import { topicPath } from '../../utils/topic-tree';
 import UiButton from '../ui/UiButton.vue';
-import UiMenu from '../ui/UiMenu.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import UiState from '../ui/UiState.vue';
 import ConfigDialog from './ConfigDialog.vue';
 import ConfigPageAction from './ConfigPageAction.vue';
 import CustomFieldDialog from './CustomFieldDialog.vue';
-import FieldRuleControl from './FieldRuleControl.vue';
+import FormFieldRow from './FormFieldRow.vue';
 import FormAdoptDialog from './FormAdoptDialog.vue';
 import FormContextBlock from './FormContextBlock.vue';
 import FormPreview from './FormPreview.vue';
 import FormRulesHelp from './FormRulesHelp.vue';
 import FormTopicList from './FormTopicList.vue';
 import OrganizationFieldBadge from './OrganizationFieldBadge.vue';
-import { isUnifyingField } from '../../utils/organization-field-unification';
 
 /**
  * The «Formulario» page (ADR-0118 §9): the topics to look at the form through, the custom fields of the product in form order and a live preview of the widget's form.
@@ -34,6 +32,8 @@ import { isUnifyingField } from '../../utils/organization-field-unification';
  * (this topic, an ancestor, its default), with «Volver a heredar»; its condition is said on it and on the field that controls it. A list that controls others and is seen
  * under one topic only is flagged as a subtopic in disguise. The CONTEXT fields are listed apart, in «Contexto», with the code the product sends them with. The panel
  * only offers what can work; the API decides, and its refusals are said in words.
+ * ADR-0152 §1-§2, §8: each field is one line (`FormFieldRow`) with its rule as a segmented control and its details one click away, under a header of the columns; the base form
+ * shows the default rules and says so. One field's details are open at a time (`openField`, which the notices that point at a field use).
  * ADR-0120 §12: a field the product uses from the organization says so («De la organización»); its name, help and options are the organization's (read-only, with a
  * link to `organizationPage` for who can open it) and the rest is the product's. It is not archived but no longer used («Dejar de usar»), and used again from
  * «Archivados». «Agregar un campo de la organización» lists the ones of `organizationFields` the product does not use (absent when it could not be read).
@@ -83,6 +83,21 @@ const suggestion = computed(() => {
     action: found.kind === 'CREATE' ? t('config.formFields.email.create') : t('config.formFields.email.edit', { rule }),
   };
 });
+/** The field whose details are open, if any: one at a time. */
+const openFieldId = ref<string>();
+const toggleField = (fieldId: string): void => {
+  openFieldId.value = openFieldId.value === fieldId ? undefined : fieldId;
+};
+/** Opens the details of a field, for a notice that points at it. */
+function openField(fieldId: string): void {
+  openFieldId.value = fieldId;
+}
+defineExpose({ openField });
+/** The warning of a field seen under one topic only, in words: said in its details and counted on its line. */
+const warningOf = (field: CustomField): string | undefined => {
+  const found = warnings.value.find((warning) => warning.field.id === field.id);
+  return found === undefined ? undefined : t('config.formFields.subtopicWarning', { field: found.field.label, topic: found.topic.name });
+};
 const labelOf = (fieldId: string): string => props.catalog.fields.find((field) => field.id === fieldId)?.label ?? '—';
 
 /** A field's condition in a sentence: «Sube a Obligatorio si «Plataforma» es App móvil». */
@@ -292,157 +307,57 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
       :title="t('config.formFields.empty.title')"
       :description="t('config.formFields.empty.text')"
     />
-    <table
+    <div
       v-else
-      class="cfg-table"
-      role="table"
-      :aria-label="t('config.formFields.table')"
+      class="fields"
     >
-      <thead role="rowgroup">
-        <tr role="row">
-          <th scope="col" role="columnheader">
-            {{ t('config.formFields.columns.field') }}
-          </th>
-          <th
-            scope="col"
-            role="columnheader"
-            class="form__rule-column"
-          >
-            {{ selectedTopic === null ? t('config.formFields.columns.rule') : t('config.formFields.columns.ruleIn', { topic: topicName(selectedTopic) }) }}
-          </th>
-          <th
-            scope="col"
-            role="columnheader"
-            class="cfg-table__actions"
-          >
-            {{ t('config.actions') }}
-          </th>
-        </tr>
-      </thead>
-      <tbody role="rowgroup">
-        <tr
+      <p
+        v-if="selectedTopic === null"
+        class="fields__note cfg-muted"
+        data-part="base-note"
+      >
+        {{ t('config.formFields.baseNote') }}
+      </p>
+      <div
+        class="fields__columns"
+        data-part="field-columns"
+      >
+        <span class="fields__field">{{ t('config.formFields.columns.field') }}</span>
+        <span class="fields__rule">{{ selectedTopic === null ? t('config.formFields.columns.ruleBase') : t('config.formFields.columns.ruleIn', { topic: topicName(selectedTopic) }) }}</span>
+        <span class="fields__actions" />
+      </div>
+      <ul
+        class="fields__list"
+        :aria-label="t('config.formFields.table')"
+      >
+        <FormFieldRow
           v-for="(field, index) in active"
           :key="field.id"
-          role="row"
-          data-part="field"
-          :data-key="field.key"
-        >
-          <td role="cell" :data-label="t('config.formFields.columns.field')">
-            <span
-              class="cfg-strong"
-              data-part="field-name"
-            >{{ field.label }}</span>
-            <OrganizationFieldBadge v-if="isAdopted(field)" />
-            <code class="field__key">{{ field.key }}</code>
-            <span
-              v-for="sentence in fieldSentenceOf(field, t)"
-              :key="sentence"
-              class="field__sentence"
-              data-part="field-sentence"
-            >{{ sentence }}</span>
-            <span
-              v-if="conditionText(field)"
-              class="field__sentence"
-              data-part="field-condition"
-            >{{ conditionText(field) }}</span>
-            <span
-              v-if="controlsText(field)"
-              class="field__sentence"
-              data-part="field-controls"
-            >{{ controlsText(field) }}</span>
-            <span
-              v-if="receivesEmail"
-              class="field__sentence"
-              data-part="field-email"
-            >{{ t(`config.formFields.email.fields.${emailAskOf(field)}`) }}</span>
-            <span
-              v-if="isUnifyingField(field)"
-              class="field__sentence cfg-muted"
-              data-part="unifying"
-            >{{ t('config.formFields.unifying') }}</span>
-          </td>
-          <td role="cell" :data-label="t('config.formFields.columns.rule')">
-            <FieldRuleControl
-              v-if="selectedTopic !== null && rules.get(field.id)"
-              :field-label="field.label"
-              :topic-name="topicName(selectedTopic)"
-              :resolved="rules.get(field.id)!"
-              :source-topic-name="rules.get(field.id)?.ruleTopicId ? topicName(rules.get(field.id)!.ruleTopicId) : undefined"
-              :busy="ruleBusy !== undefined || isUnifyingField(field)"
-              @set="(rule) => changeRule(field, rule)"
-              @inherit="changeRule(field, 'INHERIT')"
-            />
-            <span
-              v-else
-              data-part="default-rule"
-            >{{ t('config.formFields.byDefault', { rule: t(`config.formFields.rules.${field.defaultRule}.name`) }) }}</span>
-          </td>
-          <td role="cell" :data-label="t('config.actions')">
-            <div class="cfg-actions">
-              <UiButton
-                variant="quiet"
-                data-part="edit"
-                :disabled="isUnifyingField(field)"
-                @click="openDialog(field)"
-              >
-                {{ t('config.formFields.edit') }}
-              </UiButton>
-              <UiMenu
-                :label="t('config.moreActionsOf', { name: field.label })"
-                part="row-menu"
-                floating
-                panel-class="row-menu__panel"
-              >
-                <template #trigger>
-                  <span
-                    class="row-menu__dots"
-                    aria-hidden="true"
-                  >⋯</span>
-                </template>
-                <template #default="{ choose }">
-                  <div class="menu__items">
-                    <UiButton
-                      v-if="index > 0"
-                      variant="quiet"
-                      data-part="move-up"
-                      :disabled="moving"
-                      @click="choose(() => move(field, 'up'))"
-                    >
-                      {{ t('config.formFields.moveUp') }}
-                    </UiButton>
-                    <UiButton
-                      v-if="index < active.length - 1"
-                      variant="quiet"
-                      data-part="move-down"
-                      :disabled="moving"
-                      @click="choose(() => move(field, 'down'))"
-                    >
-                      {{ t('config.formFields.moveDown') }}
-                    </UiButton>
-                    <UiButton
-                      v-if="canPromote && !isAdopted(field) && !isUnifyingField(field)"
-                      variant="quiet"
-                      data-part="promote"
-                      @click="choose(() => openPromote(field))"
-                    >
-                      {{ t('config.formFields.organization.promote') }}
-                    </UiButton>
-                    <UiButton
-                      v-if="!isUnifyingField(field)"
-                      variant="quiet"
-                      :data-part="isAdopted(field) ? 'stop-using' : 'archive'"
-                      @click="choose(() => openArchive(field))"
-                    >
-                      {{ isAdopted(field) ? t('config.formFields.organization.stopUsing') : t('config.formFields.archive') }}
-                    </UiButton>
-                  </div>
-                </template>
-              </UiMenu>
-            </div>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+          :field="field"
+          :first="index === 0"
+          :last="index === active.length - 1"
+          :expanded="openFieldId === field.id"
+          :resolved="selectedTopic === null ? undefined : rules.get(field.id)"
+          :topic-name="topicName(selectedTopic)"
+          :source-topic-name="selectedTopic !== null && rules.get(field.id)?.ruleTopicId ? topicName(rules.get(field.id)!.ruleTopicId) : undefined"
+          :rule-busy="ruleBusy !== undefined"
+          :moving="moving"
+          :can-promote="canPromote"
+          :receives-email="receivesEmail"
+          :condition="conditionText(field)"
+          :controls="controlsText(field)"
+          :controls-count="dependentsOf(catalog, field.id).length"
+          :warning="warningOf(field)"
+          @toggle="toggleField(field.id)"
+          @set="(rule) => changeRule(field, rule)"
+          @inherit="changeRule(field, 'INHERIT')"
+          @edit="openDialog(field)"
+          @move="(direction) => move(field, direction)"
+          @promote="openPromote(field)"
+          @archive="openArchive(field)"
+        />
+      </ul>
+    </div>
 
     <FormContextBlock
       :catalog="catalog"
@@ -659,35 +574,52 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
   font-size: var(--text-sm);
 }
 
-.form__rule-column {
-  width: 18rem;
+/* The columns of the list: a header glued to the list, the same widths as the rule and the actions of each line (set by the row). It hides when the list is narrow, where a line wraps. */
+.fields {
+  container-type: inline-size;
 }
 
-.field__key {
-  margin-inline-start: var(--space-2);
-  font-family: var(--font-mono);
+.fields__note {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.fields__columns {
+  display: flex;
+  gap: var(--space-3);
+  padding: 0 var(--space-3) var(--space-1);
   font-size: var(--text-xs);
-  color: var(--color-ink-muted);
-}
-
-.field__sentence {
-  display: block;
-  font-size: var(--text-xs);
-  color: var(--color-ink-muted);
-}
-
-/* «⋯» opens the rest of a row's actions in a panel that floats under it, aligned to the end of the row. */
-.row-menu__dots {
-  font-size: var(--text-lg);
   font-weight: 700;
-  line-height: 1;
+  color: var(--color-ink-muted);
 }
 
-.panel :deep(.row-menu__panel) {
-  inset-inline: auto 0;
-  min-width: 14rem;
-  padding: var(--space-1);
-  text-align: start;
+.fields__field {
+  flex: 1 1 auto;
+  padding-inline-start: 2.75rem;
+}
+
+.fields__rule {
+  flex: none;
+  width: 15.75rem;
+}
+
+.fields__actions {
+  flex: none;
+  width: 7rem;
+}
+
+.fields__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+}
+
+@container (max-width: 44rem) {
+  .fields__columns {
+    display: none;
+  }
 }
 
 .archived {

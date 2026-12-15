@@ -70,6 +70,8 @@ test.describe('the form of a product', () => {
         await dialog.locator('[data-part="option"] input').nth(-2).fill(option);
       }
     });
+    // A field is one line: what the customer does with it, its condition and its key are in the details, one click away.
+    await page.locator('[data-part="field"][data-key="modulos"] [data-part="field-toggle"]').click();
     await expect(page.locator('[data-part="field"][data-key="modulos"]')).toContainText(message('config.formFields.types.MULTI_SELECT.sentence'));
     await add('Lámina', async (dialog) => {
       await dialog.getByLabel(message('config.formFields.defaultRule'), { exact: true }).selectOption('HIDDEN');
@@ -77,6 +79,7 @@ test.describe('the form of a product', () => {
       await dialog.getByLabel(message('config.formFields.condition.controller'), { exact: true }).selectOption({ label: 'Módulos' });
       await dialog.getByRole('group', { name: message('config.formFields.condition.valuesContains', { field: 'Módulos' }) }).getByLabel('Planos').check();
     });
+    await page.locator('[data-part="field"][data-key="lamina"] [data-part="field-toggle"]').click();
     await expect(page.locator('[data-part="field"][data-key="lamina"] [data-part="field-condition"]')).toHaveText(
       message('config.formFields.condition.summaryContains', { rule: message('config.formFields.rules.REQUIRED.name'), field: 'Módulos', values: 'Planos' }),
     );
@@ -105,6 +108,7 @@ test.describe('the form of a product', () => {
       await dialog.getByLabel(message('config.formFields.source'), { exact: true }).selectOption('HOST');
       await dialog.getByRole('button', { name: message('common.add') }).click();
       await expect(dialog).toBeHidden();
+      await page.locator('[data-part="field"][data-key="obra"] [data-part="field-toggle"]').click();
       await expect(page.locator('[data-part="field"][data-key="obra"]')).toContainText(message('config.formFields.sources.HOST.sentence'));
       const preview = page.locator('[data-part="form-preview"]');
       await expect(preview.getByLabel('Obra', { exact: true })).toHaveValue('sample-1');

@@ -4121,10 +4121,9 @@
       "table": "Campos del formulario",
       "columns": {
         "field": "Campo",
-        "rule": "Regla",
-        "ruleIn": "Regla en «{topic}»"
+        "ruleIn": "Regla en «{topic}»",
+        "ruleBase": "Regla por defecto"
       },
-      "byDefault": "Por defecto: {rule}",
       "edit": "Editar",
       "moveUp": "Subir",
       "moveDown": "Bajar",
@@ -4346,6 +4345,17 @@
         "DEFAULT": "Por defecto del campo"
       },
       "inherit": "Volver a heredar",
+      "chips": {
+        "hostList": "Lista del producto",
+        "suggestedList": "Lista sugerida",
+        "organization": "Organización",
+        "controls": "Controla {count} campo | Controla {count} campos",
+        "conditional": "Condicional",
+        "warning": "1 aviso"
+      },
+      "toggleDetails": "Ver u ocultar el detalle de «{name}»",
+      "keyForCode": "Clave para el código",
+      "baseNote": "Formulario base: las reglas por defecto, las que heredan todos los temas. Se cambian al editar cada campo; elige un tema para fijar sus reglas.",
       "subtopicWarning": "«{field}» decide qué otros campos aparecen y solo se ve en «{topic}». Si sus opciones solo tienen sentido ahí, conviene convertirlas en subtemas de «{topic}».",
       "topics": {
         "title": "Ver el formulario de",

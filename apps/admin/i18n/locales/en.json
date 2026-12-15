@@ -4121,10 +4121,9 @@
       "table": "Fields of the form",
       "columns": {
         "field": "Field",
-        "rule": "Rule",
-        "ruleIn": "Rule in «{topic}»"
+        "ruleIn": "Rule in «{topic}»",
+        "ruleBase": "Default rule"
       },
-      "byDefault": "By default: {rule}",
       "edit": "Edit",
       "moveUp": "Move up",
       "moveDown": "Move down",
@@ -4346,6 +4345,17 @@
         "DEFAULT": "The field's default"
       },
       "inherit": "Inherit again",
+      "chips": {
+        "hostList": "List from the product",
+        "suggestedList": "Suggested list",
+        "organization": "Organization",
+        "controls": "Controls {count} field | Controls {count} fields",
+        "conditional": "Conditional",
+        "warning": "1 warning"
+      },
+      "toggleDetails": "Show or hide the details of «{name}»",
+      "keyForCode": "Key for the code",
+      "baseNote": "Base form: the default rules, the ones every topic inherits. They change when you edit each field; choose a topic to set its rules.",
       "subtopicWarning": "«{field}» decides which other fields appear and is seen only in «{topic}». If its options only make sense there, consider turning them into subtopics of «{topic}».",
       "topics": {
         "title": "See the form of",

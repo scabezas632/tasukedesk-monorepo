@@ -45,7 +45,7 @@ function make(options: { fields?: CustomField[]; submit?: (action: ConfigAction)
   return { wrapper, submit: submit as ReturnType<typeof vi.fn> };
 }
 type W = ReturnType<typeof make>['wrapper'];
-const row = (wrapper: W, key: string) => wrapper.get(`tbody tr[data-key="${key}"]`);
+const row = (wrapper: W, key: string) => wrapper.get(`[data-part="field"][data-key="${key}"]`);
 const openMenu = async (wrapper: W, key: string) => {
   await row(wrapper, key).get('[data-part="row-menu"]').trigger('click');
   await flushPromises();

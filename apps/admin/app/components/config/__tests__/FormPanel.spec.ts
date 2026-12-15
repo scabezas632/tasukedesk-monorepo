@@ -5,6 +5,7 @@ import type { AutomationRule, CustomField, Topic } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import type { ConfigAction, ConfigOutcome } from '../../../utils/config-actions';
 import { aCatalog, aField } from '../../../utils/__tests__/custom-field-fixtures';
+import { toasts } from '../../../utils/toasts';
 import FormPanel from '../FormPanel.vue';
 
 const copy = es.config.formFields;
@@ -18,7 +19,12 @@ function make(fields: CustomField[] = [project, platform, old], submit: (action:
   return { wrapper, submit: submit as ReturnType<typeof vi.fn> };
 }
 type W = ReturnType<typeof make>['wrapper'];
-const row = (wrapper: W, key: string) => wrapper.get(`tbody tr[data-key="${key}"]`);
+const row = (wrapper: W, key: string) => wrapper.get(`[data-part="field"][data-key="${key}"]`);
+/** The details of a field open from the button at the start of its line. */
+const open = async (wrapper: W, key: string) => {
+  if (!row(wrapper, key).find('[data-part="field-details"]').exists()) await row(wrapper, key).get('[data-part="field-toggle"]').trigger('click');
+  return row(wrapper, key);
+};
 const dialogOf = (wrapper: W, title: string) => wrapper.findAll('dialog').find((d) => d.text().includes(title))!;
 const act = async (target: ReturnType<typeof row>, part: string) => {
   if (!target.find(`[data-part="${part}"]`).exists()) await target.get('[data-part="row-menu"]').trigger('click');
@@ -32,13 +38,13 @@ describe('the fields of the «Formulario» page (ADR-0118 §2, §9)', () => {
     const unifying = aField({ id: 'f4', key: 'plan', label: 'Plan', unifyingInto: 'o1' });
     const merged = aField({ id: 'f5', key: 'oldPlan', label: 'Plan viejo', archived: true, mergedInto: 'o2' });
     const { wrapper } = make([project, unifying, old, merged]);
-    const target = row(wrapper, 'plan');
+    const target = await open(wrapper, 'plan');
     expect(target.get('[data-part="unifying"]').text()).toBe(copy.unifying);
     expect(target.get('[data-part="edit"]').attributes('disabled')).toBeDefined();
     await target.get('[data-part="row-menu"]').trigger('click');
     expect(target.find('[data-part="archive"]').exists()).toBe(false);
     expect(target.find('[data-part="promote"]').exists()).toBe(false);
-    expect(row(wrapper, 'projectId').find('[data-part="unifying"]').exists()).toBe(false);
+    expect((await open(wrapper, 'projectId')).find('[data-part="unifying"]').exists()).toBe(false);
     expect(wrapper.get('[data-part="archived-fields"]').text()).not.toContain('Plan viejo');
     expect(wrapper.text()).not.toMatch(/mergedInto|unifyingInto/);
     wrapper.unmount();
@@ -50,10 +56,10 @@ describe('the fields of the «Formulario» page (ADR-0118 §2, §9)', () => {
     const plans = aField({ id: 'u2', key: 'plans', label: 'Planos', type: 'FILE', maxFiles: 8 });
     const topic = (id: string): Topic => ({ id, name: id, productId: 'p', parentTopicId: null, depth: 1, archived: false });
 
-    it('says what the customer attaches, with no internal value', () => {
+    it('says what the customer attaches, with no internal value', async () => {
       const { wrapper } = make([shots, plans]);
-      expect(row(wrapper, 'shots').get('[data-part="field-sentence"]').text()).toBe('El cliente adjunta hasta 3 imágenes o PDF.');
-      expect(row(wrapper, 'plans').get('[data-part="field-sentence"]').text()).toBe('El cliente adjunta hasta 8 archivos de cualquier tipo permitido.');
+      expect((await open(wrapper, 'shots')).get('[data-part="field-sentence"]').text()).toBe('El cliente adjunta hasta 3 imágenes o PDF.');
+      expect((await open(wrapper, 'plans')).get('[data-part="field-sentence"]').text()).toBe('El cliente adjunta hasta 8 archivos de cualquier tipo permitido.');
       expect(wrapper.get('[data-part="rules-help"]').text()).toContain(copy.types.FILE.sentence);
       expect(wrapper.text()).not.toMatch(/\bFILE\b|maxFiles|SPREADSHEET/);
       wrapper.unmount();
@@ -85,11 +91,16 @@ describe('the fields of the «Formulario» page (ADR-0118 §2, §9)', () => {
     });
   });
 
-  it('lists the active fields in form order with their key and what the customer does, and the archived ones apart', () => {
+  it('lists the active fields in form order on one line each, with their details closed, and the archived ones apart', async () => {
     const { wrapper } = make();
-    expect(wrapper.findAll('tbody [data-part="field-name"]').map((n) => n.text())).toEqual(['Obra', 'Plataforma']);
-    expect(row(wrapper, 'platform').get('[data-part="field-sentence"]').text()).toBe(copy.types.SELECT.sentence);
-    expect(row(wrapper, 'projectId').get('[data-part="default-rule"]').text()).toBe('Por defecto: Opcional');
+    expect(wrapper.findAll('[data-part="field"] [data-part="field-name"]').map((n) => n.text())).toEqual(['Obra', 'Plataforma']);
+    expect(wrapper.get('ul[aria-label="Campos del formulario"]').findAll('[data-part="field"]')).toHaveLength(2);
+    expect(wrapper.find('[data-part="field-details"]').exists()).toBe(false);
+    expect(wrapper.find('table').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('platform');
+    const platformRow = await open(wrapper, 'platform');
+    expect(platformRow.get('[data-part="field-sentence"]').text()).toBe(copy.types.SELECT.sentence);
+    expect(platformRow.get('[data-part="field-key"]').text()).toBe('Clave para el código: platform');
     expect(wrapper.get('[data-part="archived-fields"]').text()).toContain('Sistema antiguo');
     wrapper.unmount();
   });
@@ -106,7 +117,8 @@ describe('the fields of the «Formulario» page (ADR-0118 §2, §9)', () => {
   it('teaches how to start when there are no fields', () => {
     const { wrapper } = make([]);
     expect(wrapper.text()).toContain(copy.empty.title);
-    expect(wrapper.find('table').exists()).toBe(false);
+    expect(wrapper.find('[data-part="field"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="field-columns"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -135,7 +147,7 @@ describe('the fields of the «Formulario» page (ADR-0118 §2, §9)', () => {
   it('says what the customer does with a suggested list of site options, and adds one', async () => {
     const site = aField({ id: 'f5', key: 'obra', label: 'Obra afectada', type: 'SELECT', fill: 'SUGGESTED', source: 'HOST' });
     const { wrapper, submit } = make([project, site]);
-    expect(row(wrapper, 'obra').findAll('[data-part="field-sentence"]').map((n) => n.text())).toEqual([copy.sources.HOST.sentence, copy.fills.SUGGESTED.sentence]);
+    expect((await open(wrapper, 'obra')).findAll('[data-part="field-sentence"]').map((n) => n.text())).toEqual([copy.sources.HOST.sentence, copy.fills.SUGGESTED.sentence]);
     await wrapper.get('[data-part="new-field"]').trigger('click');
     const dialog = dialogOf(wrapper, copy.addTitle);
     await dialog.get('[data-part="field-label"] input').setValue('Proyecto');
@@ -153,10 +165,10 @@ describe('the fields of the «Formulario» page (ADR-0118 §2, §9)', () => {
   });
 
   // ADR-0118 §9: the context fields are listed apart, in «Contexto», and never take a rule or a place in the form.
-  it('keeps the context fields out of the form table, edits them from «Contexto» and moves the form fields around them', async () => {
+  it('keeps the context fields out of the form list, edits them from «Contexto» and moves the form fields around them', async () => {
     const plan = aField({ id: 'c1', key: 'plan', label: 'Plan', fill: 'CONTEXT', trust: 'TOKEN', visibleToCustomer: false });
     const { wrapper, submit } = make([project, plan, platform]);
-    expect(wrapper.findAll('tbody [data-part="field-name"]').map((n) => n.text())).toEqual(['Obra', 'Plataforma']);
+    expect(wrapper.findAll('[data-part="field"] [data-part="field-name"]').map((n) => n.text())).toEqual(['Obra', 'Plataforma']);
     expect(wrapper.get('[data-part="form-context"] [data-key="plan"]').text()).toContain('Plan');
     expect(wrapper.get('[data-part="field-count"]').text()).toBe('3 de 20 campos activos');
     await act(row(wrapper, 'platform'), 'move-up');
@@ -287,18 +299,21 @@ describe('the rules of each topic on the «Formulario» page (ADR-0118 §4-§5, 
     wrapper.unmount();
   });
 
-  it('says a condition on the field it raises and on the field that decides', () => {
+  it('says a condition on the field it raises and on the field that decides, in their details and as a chip on the line', async () => {
     const { wrapper } = makeRules();
-    expect(row(wrapper, 'appVersion').get('[data-part="field-condition"]').text()).toBe('Pasa a Obligatorio si «Plataforma» es App móvil.');
-    expect(row(wrapper, 'platform').get('[data-part="field-controls"]').text()).toBe('Decide sobre «Versión».');
+    expect((await open(wrapper, 'appVersion')).get('[data-part="field-condition"]').text()).toBe('Pasa a Obligatorio si «Plataforma» es App móvil.');
+    expect((await open(wrapper, 'platform')).get('[data-part="field-controls"]').text()).toBe('Decide sobre «Versión».');
+    expect(row(wrapper, 'appVersion').get('[data-chip="logic"]').text()).toBe(copy.chips.conditional);
+    expect(row(wrapper, 'platform').get('[data-chip="logic"]').text()).toBe('Controla 1 campo');
+    expect(row(wrapper, 'projectId').find('[data-chip="logic"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
-  it('says a condition on a MULTI_SELECT with «contiene» (Q8)', () => {
+  it('says a condition on a MULTI_SELECT with «contiene» (Q8)', async () => {
     const modules = aField({ id: 'm1', key: 'modules', label: 'Módulos', type: 'MULTI_SELECT', options: [{ value: 'planos', label: 'Planos' }] });
     const sheet = aField({ id: 'm2', key: 'sheet', label: 'Lámina', defaultRule: 'HIDDEN', condition: { fieldId: 'm1', values: ['planos'], raiseTo: 'REQUIRED' } });
     const { wrapper } = make([modules, sheet]);
-    expect(row(wrapper, 'sheet').get('[data-part="field-condition"]').text()).toBe('Pasa a Obligatorio si «Módulos» contiene Planos.');
+    expect((await open(wrapper, 'sheet')).get('[data-part="field-condition"]').text()).toBe('Pasa a Obligatorio si «Módulos» contiene Planos.');
     wrapper.unmount();
   });
 
@@ -377,10 +392,10 @@ describe('asking by e-mail', () => {
   const mountWith = (props: { receivesEmail?: boolean; rules?: readonly AutomationRule[] }) =>
     mount(FormPanel, { props: { productId: 'p', catalog: aCatalog([invoice, site, company], [{ topicId: BILLING, fieldId: 'i1', rule: 'REQUIRED' }]), topics, submit: vi.fn(() => Promise.resolve(ok)), ...props }, attachTo: document.body });
 
-  it('says of each field whether it is asked by e-mail, and why not', () => {
+  it('says of each field whether it is asked by e-mail, and why not', async () => {
     const wrapper = mountWith({ receivesEmail: true, rules: [] });
-    const said = (key: string) => row(wrapper, key).get('[data-part="field-email"]').text();
-    expect([said('invoice'), said('projectId'), said('companyId')]).toEqual([copy.email.fields.ASKED, copy.email.fields.HOST, copy.email.fields.SUGGESTED]);
+    const said = async (key: string) => (await open(wrapper, key)).get('[data-part="field-email"]').text();
+    expect([await said('invoice'), await said('projectId'), await said('companyId')]).toEqual([copy.email.fields.ASKED, copy.email.fields.HOST, copy.email.fields.SUGGESTED]);
     wrapper.unmount();
   });
 
@@ -425,7 +440,91 @@ describe('asking by e-mail', () => {
     const wrapper = mountWith(props);
     await wrapper.get(`[data-topic="${BILLING}"]`).trigger('click');
     expect(wrapper.find('[data-part="email-suggestion"]').exists()).toBe(false);
+    await open(wrapper, 'invoice');
     expect(wrapper.find('[data-part="field-email"]').exists()).toBe(says);
+    wrapper.unmount();
+  });
+});
+
+// ADR-0152 §1, §2, §8: each field on one line under a column header, the details one click away, the rule of the base form shown and locked.
+describe('the list of fields of the «Formulario» page (ADR-0152 §1, §2, §8)', () => {
+  const topics: Topic[] = [
+    { id: 'tech', name: 'Incidencia técnica', productId: 'p', parentTopicId: null, depth: 1, archived: false },
+    { id: 'tech-app', name: 'App', productId: 'p', parentTopicId: 'tech', depth: 2, archived: false },
+  ];
+  const version = aField({ id: 'f4', key: 'appVersion', label: 'Versión', defaultRule: 'HIDDEN', condition: { fieldId: 'f2', values: ['app'], raiseTo: 'REQUIRED' } });
+  // «Plataforma» decides on «Versión» and is seen under «Incidencia técnica» only: a subtopic in disguise.
+  const hiddenPlatform = { ...platform, defaultRule: 'HIDDEN' as const };
+  const catalog = aCatalog([project, hiddenPlatform, version], [{ topicId: 'tech', fieldId: 'f2', rule: 'OPTIONAL' }]);
+  const makeList = (extra: Record<string, unknown> = {}) => mount(FormPanel, { props: { productId: 'p', catalog, topics, submit: vi.fn(() => Promise.resolve(ok)), ...extra }, attachTo: document.body });
+
+  it('shows the rule of the base form as its default, disabled, under a column header for it, with the base note right before the header', () => {
+    const wrapper = makeList();
+    const header = wrapper.get('[data-part="field-columns"]');
+    expect(header.text()).toContain(copy.columns.field);
+    expect(header.text()).toContain(copy.columns.ruleBase);
+    expect(wrapper.get('[data-part="base-note"]').text()).toBe(copy.baseNote);
+    expect(wrapper.get('[data-part="base-note"]').element.nextElementSibling).toBe(header.element);
+    expect(header.element.nextElementSibling).toBe(wrapper.get('ul[aria-label="Campos del formulario"]').element);
+    const rule = row(wrapper, 'appVersion').get('[data-part="field-rule"]');
+    expect(rule.attributes('disabled')).toBeDefined();
+    expect((rule.get('input[data-rule="HIDDEN"]').element as HTMLInputElement).checked).toBe(true);
+    expect(rule.get('[data-part="rule-source"]').text()).toBe(copy.ruleSource.DEFAULT);
+    wrapper.unmount();
+  });
+
+  it('heads the rule column with the path of the topic in view, and drops the base note', async () => {
+    const wrapper = makeList();
+    await wrapper.get('[data-part="form-topic"][data-topic="tech"]').trigger('click');
+    expect(wrapper.get('[data-part="field-columns"]').text()).toContain('Regla en «Incidencia técnica»');
+    expect(wrapper.find('[data-part="base-note"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('opens the details of one field at a time, from the button of its line', async () => {
+    const wrapper = makeList();
+    const toggle = (key: string) => row(wrapper, key).get('[data-part="field-toggle"]');
+    expect(toggle('projectId').attributes('aria-expanded')).toBe('false');
+    await toggle('projectId').trigger('click');
+    expect(toggle('projectId').attributes('aria-expanded')).toBe('true');
+    expect(row(wrapper, 'projectId').find('[data-part="field-details"]').exists()).toBe(true);
+    await toggle('platform').trigger('click');
+    expect(toggle('projectId').attributes('aria-expanded')).toBe('false');
+    expect(toggle('platform').attributes('aria-expanded')).toBe('true');
+    await toggle('platform').trigger('click');
+    expect(wrapper.find('[data-part="field-details"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('locks every rule while one change is saved, and says a refusal in a toast', async () => {
+    let finish: (outcome: ConfigOutcome) => void = () => undefined;
+    const submit = vi.fn(() => new Promise<ConfigOutcome>((resolve) => (finish = resolve)));
+    const wrapper = makeList({ submit });
+    await wrapper.get('[data-part="form-topic"][data-topic="tech"]').trigger('click');
+    await row(wrapper, 'projectId').get('input[data-rule="REQUIRED"]').trigger('change');
+    expect(wrapper.findAll('[data-part="field-rule"]').every((rule) => rule.attributes('disabled') !== undefined)).toBe(true);
+    toasts.value = [];
+    finish({ ok: false, code: 'CUSTOM_FIELD_CONTROLS_OTHERS' });
+    await flushPromises();
+    expect(wrapper.findAll('[data-part="field-rule"]').some((rule) => rule.attributes('disabled') !== undefined)).toBe(false);
+    expect(toasts.value.map((toast) => toast.kind)).toEqual(['error']);
+    wrapper.unmount();
+  });
+
+  it('opens the details of a field on demand, for the notices that point at it', async () => {
+    const wrapper = makeList();
+    (wrapper.vm as unknown as { openField: (fieldId: string) => void }).openField('f2');
+    await flushPromises();
+    expect(row(wrapper, 'platform').get('[data-part="field-toggle"]').attributes('aria-expanded')).toBe('true');
+    expect(row(wrapper, 'projectId').find('[data-part="field-details"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('flags a field with a warning of subtopic with a chip, and says the warning in its details', async () => {
+    const wrapper = makeList();
+    expect(row(wrapper, 'platform').get('[data-chip="warning"]').text()).toBe(copy.chips.warning);
+    expect(row(wrapper, 'projectId').find('[data-chip="warning"]').exists()).toBe(false);
+    expect((await open(wrapper, 'platform')).get('[data-part="field-warning"]').text()).toContain('«Plataforma» decide qué otros campos aparecen y solo se ve en «Incidencia técnica»');
     wrapper.unmount();
   });
 });
