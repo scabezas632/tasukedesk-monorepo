@@ -60,7 +60,6 @@ describe('MongoMessageRepository', () => {
     expect((await repository.findById(reply.id)).unwrap().sendNumber).toBe(1);
   });
 
-  // ADR-0110 §5: the agent who signed a requester message is an id outside `pii`; every message stored before it reads as unsigned, with no migration.
   it('keeps the mark of an agent\'s e-mail stored as a delivered reply, and reads a reply stored without it as one of Tasuke (ADR-0150 §2)', async () => {
     await reset();
     const email = { messageId: 'ada-1@mail.example.org', senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [] };
@@ -76,6 +75,7 @@ describe('MongoMessageRepository', () => {
     expect(raw.reply).not.toHaveProperty('fromAgentEmail'); // absent, never `false`
   });
 
+  // ADR-0110 §5: the agent who signed a requester message is an id outside `pii`; every message stored before it reads as unsigned, with no migration.
   it('stores the signing agent as a UUID outside `pii`, and reads a message stored without it as unsigned', async () => {
     await reset();
     const signed = expectOk(Message.customerMessage({ ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, body: CANARY_BODY, writtenByAgentId: AGENT }, system()));

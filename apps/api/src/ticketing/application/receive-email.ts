@@ -156,7 +156,7 @@ interface KeptFile {
  *    NEVER the subject. The ticket must be of the product decided for the e-mail (or a triage ticket for triage mail).
  * 4. Found, and the sender passed SPF or DKIM aligned (a ticket moved to another product, or a CLOSED one whose chain ends in one, hands a customer message to the ticket it became, one hop, ADR-0095 section 7): the ticket's requester (its contact) adds a customer message, even when that address is an active
  *    agent's (ADR-0048, update of 2026-10-19); otherwise an ACTIVE agent of the organization, of any team or product (ADR-0150), is recorded by `RecordAgentEmail`: a public
- *    reply of that agent, already delivered, when the customer received the e-mail, else an internal note, both without the panel's access policy (a ticket that takes neither,
+ *    reply of that agent, already delivered, when the customer received the e-mail (never when only another agent did), else an internal note, both without the panel's access policy (a ticket that takes neither,
  *    CLOSED without an open follow-up or DISCARDED, is an error and the adapter quarantines the e-mail); otherwise somebody in To/Cc of an accepted customer e-mail adds a customer message with their own contact as author.
  * 5. Otherwise a NEW ticket: of the product (or of triage when the product takes no tickets, or none was decided), from the sender's contact (ADR-0032, the
  *    name of From only when the contact is created). `ticket-opened` is the hook of the acknowledgement (ADR-0050, built later).

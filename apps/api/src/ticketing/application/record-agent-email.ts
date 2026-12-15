@@ -17,6 +17,7 @@ import { TicketNotModifiableError } from '../domain/ticketing.errors.js';
 import type { EmailAlreadyReceivedError, InvalidMessageDataError, InvalidMessageMarkdownError, TicketAlreadyExistsError, TicketNotFoundError } from '../domain/ticketing.errors.js';
 import type { ReceivedFiles } from './add-customer-message.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
+import type { InternalSenderDirectory } from './ports/internal-sender.directory.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import { lastOfChain } from './ticket-chain.js';
 
@@ -58,6 +59,8 @@ export interface RecordAgentEmailDeps {
   readonly messages: MessageRepository;
   readonly conversations: EmailConversationRepository;
   readonly statuses: StatusDirectory;
+  /** Who is an active agent of the organization: an agent in the conversation is not the customer (golden rule 2). */
+  readonly internalSenders: InternalSenderDirectory;
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
 }
@@ -73,7 +76,7 @@ const MAX_SENDER_NAME = 120;
  * - The ticket that takes it: the ticket itself; for a CLOSED one, the last of its chain of follow-ups when that one is neither CLOSED nor discarded (ADR-0035 §2);
  *   otherwise `TicketNotModifiableError` and the adapter quarantines the e-mail. A DISCARDED ticket takes nothing.
  * - A PUBLIC reply, stored already `SENT`, when the customer received the e-mail (the ticket's contact, or an address already in the ticket's e-mail conversation,
- *   is among its recipients) on a ticket of a product that is not an internal request; its recipients join the conversation. It records `ReplyDelivered` and the
+ *   is among its recipients; an address of an active agent never counts as the customer, so a participant who is an agent does not, golden rule 2) on a ticket of a product that is not an internal request; its recipients join the conversation. It records `ReplyDelivered` and the
  *   effects of a delivered reply follow from that event (golden rule 4), so this does not count the message on the ticket: `Ticket.replyDelivered` does, once.
  * - Otherwise an INTERNAL note, counted on the ticket as any note is, whose recipients do not join the conversation; always the case on a ticket in triage
  *   (ADR-0051) and on an internal request (ADR-0110).
@@ -130,14 +133,22 @@ export class RecordAgentEmail {
     return lastCategory === StatusCategory.CLOSED ? Err(new TicketNotModifiableError('CLOSED')) : Ok({ ticket: last, category: lastCategory });
   }
 
-  /** ADR-0150 §1, §4: a public reply needs a channel with the customer (a product's ticket that is not an internal request) and a customer who received the e-mail. */
+  /**
+   * ADR-0150 §1, §4: a public reply needs a channel with the customer (a product's ticket that is not an internal request) and a customer who received the e-mail: the
+   * ticket's contact (the requester, even when they are an agent) or a participant of the conversation who is not an active agent.
+   */
   private async isReply(ticket: Ticket, recipients: readonly string[]): Promise<boolean> {
     if (ticket.productId === null || ticket.source === TicketSource.INTERNAL) return false;
     const contact = normalizedAddress(ticket.toSnapshot().contact.email);
     const addresses = recipients.map(normalizedAddress);
     if (addresses.includes(contact)) return true;
     const conversation = await this.deps.conversations.findByTicket(ticket.id);
-    return conversation.isSome() && addresses.some((address) => conversation.unwrap().hasParticipant(address));
+    if (conversation.isNone()) return false;
+    for (const address of addresses) {
+      // An agent copied on a customer e-mail takes part in the conversation, but is not the customer: an e-mail only to them never reaches the customer.
+      if (conversation.unwrap().hasParticipant(address) && (await this.deps.internalSenders.activeAgentByEmail(address)).isNone()) return true;
+    }
+    return false;
   }
 }
 

@@ -1351,9 +1351,9 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     // ADR-0150: the e-mail of an active agent in a ticket's thread, recorded as a delivered reply or a note (never sent).
     {
       provide: RecordAgentEmail,
-      useFactory: (tickets: TicketRepository, messages: MessageRepository, conversations: EmailConversationRepository, statuses: StatusDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
-        new RecordAgentEmail({ tickets, messages, conversations, statuses, unitOfWork, contexts }),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, TICKET_STATUS_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, conversations: EmailConversationRepository, statuses: StatusDirectory, internalSenders: InternalSenderDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
+        new RecordAgentEmail({ tickets, messages, conversations, statuses, internalSenders, unitOfWork, contexts }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_INTERNAL_SENDER_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {
       provide: ReceiveEmail,
