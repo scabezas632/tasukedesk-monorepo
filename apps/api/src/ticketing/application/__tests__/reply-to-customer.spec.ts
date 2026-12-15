@@ -175,6 +175,14 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
       expect(scheduler.pending()[0]?.runAt).toEqual(inSeconds(seconds));
     });
 
+    it('ADR-0153 §3: a minimum window leaves a held reply at the instant its record gives (ADR-0076 §5)', async () => {
+      settings.set(PRODUCT, 'Acme Billing', { undoWindowSeconds: 0 });
+      const heldBy = { commonReplyId: '00000000-0000-7000-8000-0000000000f9', until: inSeconds(10) };
+      const held = expectOk(await reply.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: 'hi', heldBy, minimumUndoWindowSeconds: 60 }));
+      expect(held.sendAt).toEqual(inSeconds(10));
+      expect(scheduler.pending()[0]?.runAt).toEqual(inSeconds(10));
+    });
+
     it('ADR-0153 §2: keeps the MCP client that wrote the reply with it, and none on a reply without one', async () => {
       const viaClaude = expectOk(await reply.execute({ bodyFormat: 'MARKDOWN', actor: ada, ticketId, body: 'hi', viaMcpClient: 'claude' }));
       const plain = expectOk(await reply.execute({ bodyFormat: 'MARKDOWN', actor: ada, ticketId, body: 'hi again' }));

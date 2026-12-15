@@ -88,6 +88,7 @@ import { McpRateLimitsModule } from './mcp-rate-limits.module.js';
 import { McpReplyLimitSetting } from '../installation/application/mcp-reply-limit.js';
 import { ProductMcpActionsSwitch } from '../products/application/product-mcp-actions.js';
 import { ReplyToCustomer } from '../ticketing/application/reply-to-customer.js';
+import { MongoRateLimiter } from '../shared/infrastructure/mongo-rate-limiter.js';
 import type { RateLimitWindowDoc } from '../shared/infrastructure/mongo-rate-limiter.js';
 import { replyToTicketTool } from './infrastructure/tools/reply-to-ticket.tool.js';
 import { McpTicketConversation } from './application/mcp-ticket-conversation.js';
@@ -275,7 +276,8 @@ import { MCP_ACCESS_TOKENS, MCP_RATE_LIMIT_WINDOW_MODEL, MCP_SIGNING_KEY_RING_MO
     {
       // ADR-0153 §7: the replies an agent may send per hour, counted in Mongo with the limit of the organization read on every call.
       provide: MongoMcpReplyRateLimit,
-      useFactory: (windows: Model<RateLimitWindowDoc>, clock: Clock, setting: McpReplyLimitSetting) => new MongoMcpReplyRateLimit(windows, clock, setting),
+      useFactory: (windows: Model<RateLimitWindowDoc>, clock: Clock, setting: McpReplyLimitSetting) =>
+        new MongoMcpReplyRateLimit((options) => new MongoRateLimiter(windows, clock, options), setting),
       inject: [MCP_RATE_LIMIT_WINDOW_MODEL, CLOCK, McpReplyLimitSetting],
     },
     {
