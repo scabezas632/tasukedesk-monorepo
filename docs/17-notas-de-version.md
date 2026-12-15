@@ -14,8 +14,8 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.26.0 — 2026-12-14
 
-Publicada desde la etiqueta `v0.26.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
-esta sección.
+Publicada desde la etiqueta `v0.26.0` (commit `bfada894`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
 
 Un ticket que llega por correo puede pedirle al cliente los campos obligatorios que le faltan, archivos incluidos, con un
 enlace a una página donde los completa. Las automatizaciones se rediseñan: la lista dice en una frase qué hace cada regla,
@@ -121,7 +121,12 @@ el chart: las colecciones `field_requests` y `field_request_links` se crean sola
 
 ### Artefactos
 
-Se completan cuando el flujo `Release` de `v0.26.0` publique las imágenes y el chart.
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.26.0` (`sha256:864ea7482b784b19f958df8d2b392d4d607ccf323fba40f04c7e0b4bf944a737`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.26.0` (`sha256:9b02901917a9ba9f2a4b77d36a0495fc826c1b4ce80bc06d294ad8f947915aa3`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.26.0` (`sha256:9a21eeb236168077f1ab86aebcdd3b4cd2c41b330b2ed7bf04246372209c8846`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.26.0` |
 
 ## 0.25.0 — 2026-12-12
 
