@@ -208,6 +208,18 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
     });
   });
 
+  // ADR-0153 §5, §7: the trail shows who may reply from an MCP client: the product's switch, the delegation, the client's `reply` flag and the hourly limit.
+  describe('the MCP action facts (ADR-0153: the reply switches, the delegation and the limit, each only on its own event)', () => {
+    const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
+
+    it('keeps the reply flag of each enabled client next to its content flags, and drops the list when it is not a boolean', () => {
+      expect(factsOf({ clients: [{ client: 'claude', conversation: true, reply: true, note: 'x' }, { client: 'slackbot', reply: false }] }, 'installation.mcp-clients-configured')).toEqual({
+        clients: [{ client: 'claude', conversation: true, reply: true }, { client: 'slackbot', reply: false }],
+      });
+      expect(factsOf({ clients: [{ client: 'claude', reply: 'yes' }] }, 'installation.mcp-clients-configured')).toEqual({});
+    });
+  });
+
   // Product owner decision 2026-11-25 (ADR-0104 §7): the trail shows which kinds of ticket content were turned on or off, as flags and the client id only.
   describe('the MCP content facts (ADR-0104 §7: flags and the client id, each only on its own event)', () => {
     const PRODUCT = '00000000-0000-7000-8000-0000000000b1';

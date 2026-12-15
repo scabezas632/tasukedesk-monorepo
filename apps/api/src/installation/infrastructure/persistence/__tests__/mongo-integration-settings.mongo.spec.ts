@@ -11,7 +11,7 @@ const ADMIN = '00000000-0000-7000-8000-00000000ad01';
 const OTHER = '00000000-0000-7000-8000-00000000ad02';
 const FIRST = new Date('2026-10-20T10:00:00.000Z');
 const LATER = new Date('2026-10-20T11:00:00.000Z');
-const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false };
+const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, reply: false };
 const SLACKBOT = { client: 'slackbot', ...OFF } as const;
 const CLAUDE = { client: 'claude', ...OFF } as const;
 
@@ -125,6 +125,15 @@ describe('MongoIntegrationSettings', () => {
       expect((await inTenant(TEST_TENANT_ID, () => store.mcpClients()))?.clients).toEqual([{ ...CLAUDE, ticketData: true }, SLACKBOT]);
     });
 
+    it('keeps the reply permission of each client (ADR-0153 §5), and reads an entry stored without it as off, with no migration', async () => {
+      await inTenant(TEST_TENANT_ID, () => store.configureMcpClients([{ ...CLAUDE, reply: true }, SLACKBOT], FIRST, ADMIN));
+      expect((await model.collection.findOne({}))?.['mcpClients']?.value).toEqual([{ ...CLAUDE, reply: true }, SLACKBOT]);
+      expect((await inTenant(TEST_TENANT_ID, () => store.mcpClients()))?.clients).toEqual([{ ...CLAUDE, reply: true }, SLACKBOT]);
+
+      await model.collection.updateOne({}, { $set: { 'mcpClients.value': [{ client: 'claude', conversation: true }, { client: 'slackbot' }] } });
+      expect((await inTenant(TEST_TENANT_ID, () => store.mcpClients()))?.clients).toEqual([{ ...CLAUDE, conversation: true }, SLACKBOT]);
+    });
+
     it('keeps each organization apart', async () => {
       await inTenant(TEST_TENANT_ID, () => store.configureMcpClients([SLACKBOT], FIRST, ADMIN));
 
@@ -159,6 +168,62 @@ describe('MongoIntegrationSettings', () => {
       await inTenant(TEST_TENANT_ID, () => store.configureMcpContentDelegation(true, FIRST, ADMIN));
 
       expect(await inTenant(OTHER_TENANT_ID, () => store.mcpContentDelegation())).toBeUndefined();
+    });
+  });
+
+  describe('the MCP actions delegation (ADR-0153 §5), a subdocument of its own, apart from the content delegation', () => {
+    it('is not set in an organization that never set it, nor in a document that only holds the content delegation', async () => {
+      expect(await inTenant(TEST_TENANT_ID, () => store.mcpActionsDelegation())).toBeUndefined();
+
+      await inTenant(TEST_TENANT_ID, () => store.configureMcpContentDelegation(true, FIRST, ADMIN));
+      expect(await inTenant(TEST_TENANT_ID, () => store.mcpActionsDelegation())).toBeUndefined();
+    });
+
+    it('keeps the last value as { value, updatedAt, updatedBy } and leaves the content delegation as it was', async () => {
+      await inTenant(TEST_TENANT_ID, async () => {
+        await store.configureMcpContentDelegation(true, FIRST, ADMIN);
+        await store.configureMcpActionsDelegation(true, FIRST, ADMIN);
+        await store.configureMcpActionsDelegation(false, LATER, OTHER);
+
+        expect(await store.mcpActionsDelegation()).toEqual({ value: false, updatedAt: LATER, updatedBy: OTHER });
+        expect(await store.mcpContentDelegation()).toEqual({ value: true, updatedAt: FIRST, updatedBy: ADMIN });
+      });
+      expect((await model.collection.findOne({}))?.['mcpActionsByProductAdmins']).toEqual({ value: false, updatedAt: LATER, updatedBy: toBinary(OTHER) });
+      expect(await model.countDocuments()).toBe(1);
+    });
+
+    it('keeps each organization apart', async () => {
+      await inTenant(TEST_TENANT_ID, () => store.configureMcpActionsDelegation(true, FIRST, ADMIN));
+
+      expect(await inTenant(OTHER_TENANT_ID, () => store.mcpActionsDelegation())).toBeUndefined();
+    });
+  });
+
+  describe('the MCP reply limit (ADR-0153 §7), a subdocument of its own', () => {
+    it('is not set in an organization that never set it', async () => {
+      expect(await inTenant(TEST_TENANT_ID, () => store.mcpReplyLimit())).toBeUndefined();
+
+      await inTenant(TEST_TENANT_ID, () => store.configureMcpClients([CLAUDE], FIRST, ADMIN));
+      expect(await inTenant(TEST_TENANT_ID, () => store.mcpReplyLimit())).toBeUndefined();
+    });
+
+    it('keeps the last value as { value, updatedAt, updatedBy } and leaves every other setting as it was', async () => {
+      await inTenant(TEST_TENANT_ID, async () => {
+        await store.configureMcpClients([CLAUDE], FIRST, ADMIN);
+        await store.configureMcpReplyLimit(50, FIRST, ADMIN);
+        await store.configureMcpReplyLimit(5, LATER, OTHER);
+
+        expect(await store.mcpReplyLimit()).toEqual({ value: 5, updatedAt: LATER, updatedBy: OTHER });
+        expect(await store.mcpClients()).toEqual({ clients: [CLAUDE], updatedAt: FIRST, updatedBy: ADMIN });
+      });
+      expect((await model.collection.findOne({}))?.['mcpReplyLimitPerHour']).toEqual({ value: 5, updatedAt: LATER, updatedBy: toBinary(OTHER) });
+      expect(await model.countDocuments()).toBe(1);
+    });
+
+    it('keeps each organization apart', async () => {
+      await inTenant(TEST_TENANT_ID, () => store.configureMcpReplyLimit(50, FIRST, ADMIN));
+
+      expect(await inTenant(OTHER_TENANT_ID, () => store.mcpReplyLimit())).toBeUndefined();
     });
   });
 

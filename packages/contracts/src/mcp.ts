@@ -12,9 +12,9 @@ export const mcpOAuthClientIdSchema = z.enum(MCP_OAUTH_CLIENT_IDS as [McpOAuthCl
 
 /**
  * One enabled client with the kinds of ticket content the organization allows it to receive (ADR-0104 §7), each one off when left out (a request or an event of
- * before ADR-0104). Strict: any other key is refused.
+ * before ADR-0104). `reply` (ADR-0153 §5) is the action key of the client, off when left out; the API refuses it on Slackbot (§6). Strict: any other key is refused.
  */
-const mcpClientEntrySchema = z.strictObject({ client: mcpClientIdSchema, ...optionalMcpContentFlagsShape });
+const mcpClientEntrySchema = z.strictObject({ client: mcpClientIdSchema, ...optionalMcpContentFlagsShape, reply: z.boolean().optional() });
 
 /** A list of enabled clients, each one once. */
 const mcpClientListSchema = z
@@ -45,7 +45,7 @@ export type McpClientStanding = z.infer<typeof mcpClientStandingSchema>;
  * order, with where it stands (`catalog`): what a client needs to show the clients without asking anything else.
  */
 export const mcpClientsSchema = z
-  .object({ clients: z.array(z.object({ client: mcpClientIdSchema, ...mcpContentFlagsShape })), updatedAt: z.iso.datetime().nullable(), catalog: z.array(mcpClientStandingSchema) })
+  .object({ clients: z.array(z.object({ client: mcpClientIdSchema, ...mcpContentFlagsShape, reply: z.boolean() })), updatedAt: z.iso.datetime().nullable(), catalog: z.array(mcpClientStandingSchema) })
   .meta({ id: 'McpClients' });
 export type McpClients = z.infer<typeof mcpClientsSchema>;
 

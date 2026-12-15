@@ -2802,6 +2802,7 @@ export type ConfigureMcpClientsRequestClientsItem = {
   conversation?: boolean;
   escalationDialogue?: boolean;
   internalNotes?: boolean;
+  reply?: boolean;
   ticketData?: boolean;
 };
 
@@ -5295,6 +5296,7 @@ export type McpClientsClientsItem = {
   conversation: boolean;
   escalationDialogue: boolean;
   internalNotes: boolean;
+  reply: boolean;
   ticketData: boolean;
 };
 

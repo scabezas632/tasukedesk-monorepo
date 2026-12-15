@@ -78,6 +78,7 @@ import { GmailClientMailboxesNotDisconnectedError, GmailClientManagedByEnvironme
 import { ConcurrencyError, ValidationFailedError } from '../../kernel/domain-error.js';
 import { NotificationNotFoundError, NotificationsNotAllowedError, SubscriptionLimitReachedError, SubscriptionNotAllowedError, SubscriptionTargetNotFoundError } from '../../../notifications/domain/notification.errors.js';
 import { SecretSealingNotConfiguredError } from '../../domain/secret-sealing.errors.js';
+import { McpReplyNotOfferedError } from '../../../installation/domain/mcp-clients.errors.js';
 import { McpAuthorizationFailedError } from '../../../mcp/domain/mcp-authorization.errors.js';
 import { InvalidMcpGrantDataError, McpGrantNotFoundError, McpGrantTokenRejectedError } from '../../../mcp/domain/mcp-grant.errors.js';
 import { McpSigningKeyUnavailableError, McpTokenRefusedError, McpTokenServerError } from '../../../mcp/domain/mcp-token.errors.js';
@@ -685,6 +686,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   // ADR-0077 §5: a state of the installation (no signing secret saved) that enabling Slackbot conflicts with.
   [SlackSigningSecretMissingError, 409, 'Slack signing secret missing'],
   [SlackChannelNotAvailableError, 422, 'Slack channel not available'],
+  // ADR-0153 §6: the reply permission is for OAuth clients only.
+  [McpReplyNotOfferedError, 422, 'MCP reply not offered'],
   // ADR-0103 §8: every failure of an MCP authorization's consent is this one 400, whatever check failed (the reason is only logged).
   [McpAuthorizationFailedError, 400, 'MCP authorization failed'],
   // The token endpoint answers RFC 6749 errors through its own filter; these rows say what each means if one ever reached a Problem: a refused token or

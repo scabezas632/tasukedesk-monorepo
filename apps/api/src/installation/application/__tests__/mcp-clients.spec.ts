@@ -9,6 +9,7 @@ import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { InsufficientRoleError } from '../../../identity/domain/identity.errors.js';
+import { McpReplyNotOfferedError } from '../../domain/mcp-clients.errors.js';
 import { SlackNotConnectedError, SlackSigningSecretMissingError } from '../../../slack/domain/slack.errors.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
@@ -18,7 +19,7 @@ import { ConfigureMcpClients, GetMcpClients, MCP_CLIENTS_CONFIGURED, McpClientSw
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
 /** An enabled client as the setting keeps and answers it: since ADR-0104 §7 with its four content permissions, off unless given. */
-const entry = (client: 'slackbot' | 'claude' | 'chatgpt' | 'cursor' | 'gemini' | 'mcp-remote', content: Partial<typeof NO_MCP_CONTENT> = {}) => ({ client, ...NO_MCP_CONTENT, ...content });
+const entry = (client: 'slackbot' | 'claude' | 'chatgpt' | 'cursor' | 'gemini' | 'mcp-remote', flags: Partial<typeof NO_MCP_CONTENT & { reply: boolean }> = {}) => ({ client, ...NO_MCP_CONTENT, reply: false, ...flags });
 /** ADR-0103 §6: Claude needs nothing of the installation (ADR-0037: no Slack), so it is always available. */
 const CLAUDE_OFF = { client: 'claude', enabled: false, available: true, unavailableReason: null } as const;
 /** ADR-0132 §1: ChatGPT, Cursor and Gemini need nothing of the installation either (ADR-0037), and are off by default. */
@@ -76,6 +77,46 @@ describe('the MCP clients setting', () => {
   it('keeps the clients in the order of the list, each once, whatever order the request names them', async () => {
     const view = expectOk(await configure.execute({ actor: admin, clients: [{ client: 'gemini' }, { client: 'chatgpt', conversation: true }, { client: 'claude' }] }));
     expect(view.clients).toEqual([entry('claude'), entry('chatgpt', { conversation: true }), entry('gemini')]);
+  });
+
+  describe('the reply permission of a client (ADR-0153 §5, §6)', () => {
+    it('is off for an entry that does not say it, kept and recorded only when a TENANT_ADMIN turns it on', async () => {
+      expect(expectOk(await configure.execute({ actor: admin, clients: [{ client: 'claude', conversation: true }] })).clients).toEqual([entry('claude', { conversation: true })]);
+      expect(await new McpClientSwitch(settings).replyAllowed('claude')).toBe(false);
+
+      const view = expectOk(await configure.execute({ actor: admin, clients: [{ client: 'claude', conversation: true, reply: true }] }));
+
+      expect(view.clients).toEqual([entry('claude', { conversation: true, reply: true })]);
+      expect(settings.clients?.clients).toEqual([entry('claude', { conversation: true, reply: true })]);
+      expect(events.events.map((event) => event.payload)).toEqual([{ clients: [entry('claude', { conversation: true })] }, { clients: [entry('claude', { conversation: true, reply: true })] }]);
+      expect(await new McpClientSwitch(settings).replyAllowed('claude')).toBe(true);
+      expect(await new McpClientSwitch(settings).replyAllowed('chatgpt')).toBe(false);
+    });
+
+    it('is a change of its own: only the reply flag turning on records an event, and turning it off cuts the next call', async () => {
+      expectOk(await configure.execute({ actor: admin, clients: [{ client: 'claude' }] }));
+      expectOk(await configure.execute({ actor: admin, clients: [{ client: 'claude', reply: true }] }));
+      expectOk(await configure.execute({ actor: admin, clients: [{ client: 'claude', reply: true }] }));
+      expect(events.events).toHaveLength(2);
+
+      expectOk(await configure.execute({ actor: admin, clients: [{ client: 'claude' }] }));
+      expect(events.events).toHaveLength(3);
+      expect(await new McpClientSwitch(settings).replyAllowed('claude')).toBe(false);
+    });
+
+    it('is refused for Slackbot (§6: OAuth clients only): nothing is kept or recorded, even when Slackbot is already enabled', async () => {
+      expectErr(await configure.execute({ actor: admin, clients: [{ client: 'slackbot', reply: true }] }), McpReplyNotOfferedError);
+      expect([settings.clients, events.events]).toEqual([undefined, []]);
+
+      expectOk(await configure.execute({ actor: admin, clients: [{ client: 'slackbot' }] }));
+      expectErr(await configure.execute({ actor: admin, clients: [{ client: 'slackbot', reply: true }, { client: 'claude', reply: true }] }), McpReplyNotOfferedError);
+      expect(events.events).toHaveLength(1);
+      expect(await new McpClientSwitch(settings).replyAllowed('slackbot')).toBe(false);
+    });
+
+    it('is decided by the TENANT_ADMIN only, before anything else is looked at', async () => {
+      expectErr(await configure.execute({ actor: productAdmin, clients: [{ client: 'slackbot', reply: true }] }), InsufficientRoleError);
+    });
   });
 
   it('enables no client while the organization never set it', async () => {

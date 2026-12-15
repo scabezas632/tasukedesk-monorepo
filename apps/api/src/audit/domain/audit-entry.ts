@@ -74,6 +74,8 @@ const KEYS_BY_EVENT_PREFIX: ReadonlyArray<readonly [prefix: string, keys: Readon
 const MCP_CONTENT_FLAGS: ReadonlySet<string> = new Set(['conversation', 'internalNotes', 'escalationDialogue', 'ticketData']);
 /** ADR-0124 §4: the two switches of what a product sends to Linear. */
 const LINEAR_CONTENT_FLAGS: ReadonlySet<string> = new Set(['publicMessages', 'internalNotes']);
+/** What the trail keeps of each client entry besides its id: the four content flags (ADR-0104 §7) and `reply` (ADR-0153 §5). */
+const MCP_CLIENT_FLAGS: readonly string[] = [...MCP_CONTENT_FLAGS, 'reply'];
 const MCP_CLIENTS_KEY = 'clients';
 const MCP_CLIENTS_CONFIGURED = 'installation.mcp-clients-configured';
 /** The switches opened on their own event only: booleans, and nothing else is kept under them (a broken payload never leaves a text in the trail). */
@@ -99,7 +101,7 @@ function mcpClientFactsOf(value: unknown): AuditMcpClientFact[] | undefined {
     const { client } = entry as Record<string, unknown>;
     if (typeof client !== 'string' || !MCP_CLIENT_ID.test(client)) return undefined;
     const fact: Record<string, string | boolean> = { client };
-    for (const flag of MCP_CONTENT_FLAGS) {
+    for (const flag of MCP_CLIENT_FLAGS) {
       const on = (entry as Record<string, unknown>)[flag];
       if (on === undefined) continue;
       if (typeof on !== 'boolean') return undefined;

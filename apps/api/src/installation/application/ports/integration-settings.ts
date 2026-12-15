@@ -21,6 +21,20 @@ export interface McpContentDelegationSetting {
   readonly updatedBy: string;
 }
 
+/** ADR-0153 §5: whether a PRODUCT_ADMIN may turn the MCP actions of their products on and off, as kept: the value, when and by whom it was last set. */
+export interface McpActionsDelegationSetting {
+  readonly value: boolean;
+  readonly updatedAt: Date;
+  readonly updatedBy: string;
+}
+
+/** ADR-0153 §7: the maximum of replies per agent per hour, as kept: the value, when and by whom it was last set. */
+export interface McpReplyLimitSetting {
+  readonly value: number;
+  readonly updatedAt: Date;
+  readonly updatedBy: string;
+}
+
 /** ADR-0131 §4: whether the organization lets its agents create personal access tokens (and lets the tokens authenticate), as kept: the value, when and by whom it was last set. */
 export interface PersonalAccessTokensSetting {
   readonly enabled: boolean;
@@ -58,6 +72,14 @@ export interface IntegrationSettings extends SlackDirectMessagesSettings {
   mcpContentDelegation(): Promise<McpContentDelegationSetting | undefined>;
   /** Replaces the flag and its own instant and author; never touches another setting of the document. */
   configureMcpContentDelegation(value: boolean, at: Date, agentId: string): Promise<void>;
+  /** ADR-0153 §5: `mcpActionsByProductAdmins`, `undefined` while the organization never set it, which reads as off. */
+  mcpActionsDelegation(): Promise<McpActionsDelegationSetting | undefined>;
+  /** Replaces the flag and its own instant and author; never touches another setting of the document. */
+  configureMcpActionsDelegation(value: boolean, at: Date, agentId: string): Promise<void>;
+  /** ADR-0153 §7: `mcpReplyLimitPerHour`, `undefined` while the organization never set it, which reads as the default (20). */
+  mcpReplyLimit(): Promise<McpReplyLimitSetting | undefined>;
+  /** Replaces the limit and its own instant and author; never touches another setting of the document. */
+  configureMcpReplyLimit(value: number, at: Date, agentId: string): Promise<void>;
   /** ADR-0131 §4: `undefined` while the organization never set it, which reads as off. */
   personalAccessTokens(): Promise<PersonalAccessTokensSetting | undefined>;
   /** Replaces the flag and its own instant and author; never touches another setting of the document. */
