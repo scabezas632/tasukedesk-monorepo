@@ -15,7 +15,7 @@ import { AutomationRuleOrder } from '../../domain/automation-rule-order.js';
 import { AUTOMATION_TICKET_CHANGE_LIMIT } from '../../domain/automation-rule-run.js';
 import type { AutomationActionOutcome } from '../../domain/automation-rule-run.js';
 import { AutomationRule } from '../../domain/automation-rule.js';
-import type { AutomationEvent, AutomationRuleDefinition } from '../../domain/automation-rule.js';
+import type { AutomationEvent, AutomationRuleDefinition, AutomationTrigger } from '../../domain/automation-rule.js';
 import type { AutomationAgentNoticeCommand, AutomationAgentNotifier } from '../ports/automation-agent.notifier.js';
 import type { AutomationQuickReplyDirectory } from '../ports/automation-quick-reply.directory.js';
 import type { AutomationCustomerNoticeCommand, AutomationTicketChangeCommand, AutomationTicketGateway, AutomationTimeCandidate } from '../ports/automation-ticket.gateway.js';
@@ -279,6 +279,29 @@ describe('RunEventRules', () => {
   });
 
   // ADR-0091 §5: «la empresa tiene "riesgo de churn" → etiqueta "seguimiento comercial"»: one tag per action, through ticketing, with the rule's actor and chain.
+  // ADR-0149: «derivado a TI → etiqueta Tecnología».
+  describe('«Se deriva a un equipo» (ADR-0149)', () => {
+    const TECH = '00000000-0000-7000-8000-0000000000b7';
+    const TECH_TAG = '00000000-0000-7000-8000-0000000000d6';
+    const escalated: AutomationTrigger = { type: 'EVENT', event: 'ESCALATED_TO_TEAM' };
+    const tagTech: Partial<AutomationRuleDefinition> = { trigger: escalated, conditions: { all: [{ field: 'ESCALATION_TEAM', operator: 'IS', value: TECH }], any: [] }, actions: [{ type: 'ADD_TICKET_TAG', tagId: TECH_TAG }] };
+    const escalatedTo = (escalationTeamId: string) => run.execute({ tenantId: TEST_TENANT_ID, event: 'ESCALATED_TO_TEAM', ticketId: TICKET, productId: PRODUCT, triggerEventId: EVENT, escalationTeamId });
+
+    it('tags a ticket that reached the team the rule names, also after a rule that changed the ticket', async () => {
+      const [, ruleId] = await given({ trigger: escalated, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }] }, tagTech);
+      await escalatedTo(TECH);
+      expect(tickets.changes.map(({ change }) => change)).toEqual([{ type: 'SET_PRIORITY', priority: 'HIGH' }, { type: 'ADD_TICKET_TAG', tagId: TECH_TAG }]);
+      expect(runs.all().find((entry) => entry.ruleId === ruleId)).toEqual(expect.objectContaining({ ticketId: TICKET, event: 'ESCALATED_TO_TEAM', triggerEventId: EVENT }));
+    });
+
+    it('leaves a ticket that reached another team as it is', async () => {
+      await given(tagTech);
+      await escalatedTo(TEAM);
+      expect(tickets.changes).toEqual([]);
+      expect(runs.all()).toEqual([]);
+    });
+  });
+
   it('adds and removes a ticket tag through ticketing when the company has a tag, and a later rule sees the tag', async () => {
     const [CHURN, FOLLOW_UP, LEGACY] = ['00000000-0000-7000-8000-0000000000d7', '00000000-0000-7000-8000-0000000000d8', '00000000-0000-7000-8000-0000000000d9'];
     tickets.facts = { ...(tickets.facts as AutomationTicketFacts), companyTagIds: [CHURN] };

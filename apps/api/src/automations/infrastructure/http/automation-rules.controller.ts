@@ -136,14 +136,16 @@ export class AutomationRulesController {
   /**
    * ADR-0148 §4, «Probar con un ticket»: whether a rule, saved or not, applies to a ticket as it is now, which condition fails and what each action would do. It
    * changes, sends and logs nothing. 404 `AUTOMATION_TRIAL_TICKET_NOT_FOUND` for a number that is not of a ticket of the product the admin reads, or of a
-   * discarded one; 422 `INVALID_AUTOMATION_RULE` for a rule that could not be saved. A name is not asked.
+   * discarded one; 422 `INVALID_AUTOMATION_RULE` for a rule that could not be saved. A name is not asked. ADR-0149 §4: a rule by «Se deriva a un equipo» is
+   * tried as if the ticket had just reached `escalationTeamId`.
    */
   @Post(':productId/automation-rules/trial')
   @HttpCode(200)
   @ApiOk(automationRuleTrialSchema, { description: 'What the rule would do to the ticket' })
   @ApiProblems(401, 403, 404, 422, 500)
   async trial(@Param({ schema: productPath }) path: ProductPath, @Body({ schema: tryAutomationRuleRequestSchema }) body: TryAutomationRuleRequest, @CurrentActor() actor: AgentActorRef): Promise<AutomationRuleTrial> {
-    const tried = orProblem(await this.tryAutomationRule.execute({ actor, productId: path.productId, ticketNumber: body.ticketNumber, rule: body.rule }));
+    const { ticketNumber, rule, escalationTeamId } = body;
+    const tried = orProblem(await this.tryAutomationRule.execute({ actor, productId: path.productId, ticketNumber, rule, ...(escalationTeamId === undefined ? {} : { escalationTeamId }) }));
     return JSON.parse(JSON.stringify(tried)) as AutomationRuleTrial;
   }
 

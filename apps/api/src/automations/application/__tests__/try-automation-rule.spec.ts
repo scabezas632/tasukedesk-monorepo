@@ -99,7 +99,7 @@ describe('TryAutomationRule (ADR-0148 §4: what a rule would do to a ticket, wit
   let tally: InMemoryAutomationTicketTally;
   let trial: TryAutomationRule;
 
-  const run = (rule: Partial<AutomationRuleDraft> = {}, overrides: { actor?: ActorRef; productId?: string; ticketNumber?: string } = {}) =>
+  const run = (rule: Partial<AutomationRuleDraft> = {}, overrides: { actor?: ActorRef; productId?: string; ticketNumber?: string; escalationTeamId?: string } = {}) =>
     trial.execute({ actor: admin, productId: PRODUCT, ticketNumber: 'IBU-7', rule: draft(rule), ...overrides });
 
   beforeEach(() => {
@@ -155,6 +155,19 @@ describe('TryAutomationRule (ADR-0148 §4: what a rule would do to a ticket, wit
       actions: [],
     });
     expect(opened[0]?.changes).toEqual([]);
+  });
+
+  // ADR-0149 §4: a rule by «Se deriva a un equipo» is tried as if the ticket had just reached the team the trial names.
+  it('tries «Equipo de la derivación» on the team the trial names, and holds on none without one', async () => {
+    const OTHER_TEAM = '00000000-0000-7000-8000-0000000000b2';
+    const rule: Partial<AutomationRuleDraft> = {
+      trigger: { type: 'EVENT', event: 'ESCALATED_TO_TEAM' },
+      conditions: { all: [{ field: 'ESCALATION_TEAM', operator: 'IS', value: TEAM }], any: [] },
+      actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }],
+    };
+    expect(expectOk(await run(rule, { escalationTeamId: TEAM }))).toMatchObject({ applies: true, conditions: { all: [{ holds: true, actual: TEAM }], any: [] } });
+    expect(expectOk(await run(rule, { escalationTeamId: OTHER_TEAM }))).toMatchObject({ applies: false, conditions: { all: [{ holds: false, actual: OTHER_TEAM }], any: [] } });
+    expect(expectOk(await run(rule)).conditions.all).toEqual([{ holds: false }]);
   });
 
   it('gives no value for what the ticket does not have, such as a custom field that is gone', async () => {

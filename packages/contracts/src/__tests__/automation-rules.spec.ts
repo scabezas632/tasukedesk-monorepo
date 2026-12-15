@@ -91,6 +91,14 @@ describe('the automation rule contracts (ADR-0085)', () => {
     expect(on({ field: 'CUSTOMER_REQUIRED_FIELDS', operator: 'IS', value: 'MISSING', fieldId: ID })).toBe(false);
   });
 
+  // ADR-0149: «Derivación a un equipo» and «Equipo de la derivación», a team by id.
+  it('takes the trigger of a ticket that reached a team and a condition on the team of that escalation, by id', () => {
+    const on = (condition: object) => createAutomationRuleRequestSchema.safeParse({ ...rule, trigger: { type: 'EVENT', event: 'ESCALATED_TO_TEAM' }, conditions: { all: [condition], any: [] } }).success;
+    expect(on({ field: 'ESCALATION_TEAM', operator: 'IS', value: ID })).toBe(true);
+    expect(on({ field: 'ESCALATION_TEAM', operator: 'IS_NOT', value: ID })).toBe(true);
+    for (const value of [null, 'Tecnología', 3]) expect(on({ field: 'ESCALATION_TEAM', operator: 'IS', value })).toBe(false);
+  });
+
   // Golden rule 5: a status is named by id; there is no way to name it by its name.
   it.each([
     ['a status by name', { conditions: { all: [{ field: 'STATUS', operator: 'IS', value: 'Resuelto' }], any: [] } }],
@@ -152,6 +160,13 @@ describe('the trial of a rule on a ticket (ADR-0148 §4)', () => {
     expect(tryAutomationRuleRequestSchema.safeParse({ ticketNumber: ' ', rule: draft }).success).toBe(false);
     expect(tryAutomationRuleRequestSchema.safeParse({ ticketNumber: 'IBU-7', rule }).success).toBe(false);
     expect(tryAutomationRuleRequestSchema.safeParse({ ticketId: ID, rule: draft }).success).toBe(false);
+  });
+
+  // ADR-0149 §4: the team the tried escalation reached, optional.
+  it('takes the team a tried escalation reached, by id, or none', () => {
+    expect(tryAutomationRuleRequestSchema.parse({ ticketNumber: 'IBU-7', rule: draft, escalationTeamId: ID }).escalationTeamId).toBe(ID);
+    expect(tryAutomationRuleRequestSchema.parse({ ticketNumber: 'IBU-7', rule: draft }).escalationTeamId).toBeUndefined();
+    expect(tryAutomationRuleRequestSchema.safeParse({ ticketNumber: 'IBU-7', rule: draft, escalationTeamId: 'TI' }).success).toBe(false);
   });
 
   it.each([['HIGH'], [null], [3], [true], [[ID]], [undefined]])('answers the value of the ticket beside a condition, or none: %j', (actual) => {

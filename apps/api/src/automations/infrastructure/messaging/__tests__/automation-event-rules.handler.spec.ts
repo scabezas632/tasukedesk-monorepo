@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import type { EventEnvelope } from '../../../../shared/application/event-envelope.js';
+import { PermanentHandlerError } from '../../../../shared/application/permanent-handler-error.js';
 import type { RunEventRulesCommand } from '../../../application/run-event-rules.js';
 import { workflowMigrationCorrelationOf } from '../../../../shared/kernel/workflow-migration.js';
 import { AutomationEventRulesHandler } from '../automation-event-rules.handler.js';
@@ -101,5 +102,45 @@ describe('AutomationEventRulesHandler (ADR-0085 §1: the events of a ticket the 
 
   it('listens to no imported ticket: an import records its own event, never ticket-opened', () => {
     expect(new AutomationEventRulesHandler({ execute: () => Promise.resolve() }).eventTypes).not.toContain('ticketing.ticket-imported');
+  });
+
+  // ADR-0149 §1: «Se deriva a un equipo», each time a ticket reaches a team, with that team.
+  describe('«Se deriva a un equipo» (ADR-0149 §1)', () => {
+    const TECH = '00000000-0000-7000-8000-0000000000b7';
+    const SECOND = '00000000-0000-7000-8000-0000000000a2';
+    const ESCALATION = '00000000-0000-7000-8000-0000000000e5';
+    const fromEscalation = (type: string, payload: Record<string, unknown>): EventEnvelope => envelope(type, payload, { aggregateType: 'Escalation', aggregateId: ESCALATION });
+    const reached = (ticketId: string) => ({ tenantId: TEST_TENANT_ID, event: 'ESCALATED_TO_TEAM', ticketId, productId: PRODUCT, triggerEventId: EVENT, escalationTeamId: TECH });
+
+    it('runs the rules once for each ticket of an opened escalation, with its team', async () => {
+      const opened = fromEscalation('escalations.escalation-opened', { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET, SECOND], ownerTeamId: OTHER, teamId: TECH, level: 2 });
+      expect(await handled(opened)).toEqual([reached(TICKET), reached(SECOND)]);
+    });
+
+    it('runs them for each ticket of an escalation redirected to another team, with the new team', async () => {
+      const redirected = fromEscalation('escalations.escalation-redirected', { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], fromTeamId: OTHER, teamId: TECH, level: 2, redirectCount: 1 });
+      expect(await handled(redirected)).toEqual([reached(TICKET)]);
+    });
+
+    it('runs them for a ticket linked to an open escalation, with the team of its current leg', async () => {
+      const linked = fromEscalation('escalations.ticket-linked', { escalationId: ESCALATION, productId: PRODUCT, ticketId: TICKET, windowKey: ESCALATION, teamId: TECH });
+      expect(await handled(linked)).toEqual([reached(TICKET)]);
+    });
+
+    it('keeps running «Se crea una derivación» once per escalation window, without a team', async () => {
+      const window = envelope('ticketing.escalation-window-opened', { ticketId: TICKET, productId: PRODUCT, escalationId: ESCALATION });
+      expect(await handled(window)).toEqual([{ tenantId: TEST_TENANT_ID, event: 'ESCALATION_CREATED', ticketId: TICKET, productId: PRODUCT, triggerEventId: EVENT }]);
+    });
+
+    it('listens to no other event of an escalation: taking, resolving or a note reach no team', () => {
+      const { eventTypes } = new AutomationEventRulesHandler({ execute: () => Promise.resolve() });
+      expect(eventTypes).toEqual(expect.arrayContaining(['escalations.escalation-opened', 'escalations.escalation-redirected', 'escalations.ticket-linked']));
+      for (const type of ['escalations.escalation-taken', 'escalations.escalation-resolved', 'escalations.note-added', 'escalations.ticket-unlinked']) expect(eventTypes).not.toContain(type);
+    });
+
+    it('refuses for good an escalation event without a team or a ticket: its contract has them', async () => {
+      await expect(handled(fromEscalation('escalations.escalation-opened', { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [], teamId: TECH, level: 2 }))).rejects.toBeInstanceOf(PermanentHandlerError);
+      await expect(handled(fromEscalation('escalations.ticket-linked', { escalationId: ESCALATION, productId: PRODUCT, ticketId: TICKET, windowKey: ESCALATION }))).rejects.toBeInstanceOf(PermanentHandlerError);
+    });
   });
 });

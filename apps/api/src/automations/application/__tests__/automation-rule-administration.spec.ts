@@ -358,6 +358,8 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
       ['a VIEWER of the product as an agent to notify', { actions: [{ type: 'NOTIFY_AGENTS', recipients: { kind: 'AGENTS', agentIds: [ADA, READER] }, text: 'x' }] }, AutomationRuleAgentUnavailableError, 'actions'],
       ['a team of another product to notify', { actions: [{ type: 'NOTIFY_AGENTS', recipients: { kind: 'TEAM', teamId: FOREIGN_TEAM }, text: 'x' }] }, AutomationRuleTeamUnavailableError, 'actions'],
       ['an owner team of another product', { conditions: { all: [{ field: 'OWNER_TEAM', operator: 'IS', value: FOREIGN_TEAM }], any: [] } }, AutomationRuleTeamUnavailableError, 'conditions'],
+      // ADR-0149 §2: «Equipo de la derivación», a team of the rule's product like the owner team.
+      ['an escalation team of another product', { trigger: { type: 'EVENT', event: 'ESCALATED_TO_TEAM' }, conditions: { all: [], any: [{ field: 'ESCALATION_TEAM', operator: 'IS', value: FOREIGN_TEAM }] } }, AutomationRuleTeamUnavailableError, 'conditions'],
       // ADR-0085 §3: only a PRODUCT quick reply of the product, not archived: a team's or a personal one is not the product's to put in a note.
       ['a quick reply that is not a product reply of the product', { actions: [{ type: 'ADD_INTERNAL_NOTE', note: { source: 'QUICK_REPLY', quickReplyId: TEAM_REPLY } }] }, AutomationRuleQuickReplyUnavailableError, 'actions'],
       // ADR-0091 §5: a tag of the rule's product's catalog; an action only an active one, a condition an archived one too (a ticket or a company may keep it).

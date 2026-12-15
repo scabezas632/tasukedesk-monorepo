@@ -13,7 +13,7 @@ import { actualOf, holds, inTimeRuleScope, matchesConditions, timeRuleCutoffOf }
 import type { AutomationConditionActual, AutomationTicketFacts } from '../domain/automation-conditions.js';
 import { AutomationTrialTicketNotFoundError } from '../domain/automation-rule.errors.js';
 import type { InvalidAutomationRuleError } from '../domain/automation-rule.errors.js';
-import { AutomationRule } from '../domain/automation-rule.js';
+import { AutomationRule, isEscalatedToTeam } from '../domain/automation-rule.js';
 import type { AutomationCondition, AutomationRuleDefinition, AutomationTrigger } from '../domain/automation-rule.js';
 import type { AutomationActionRun, AutomationRuleRunLog, AutomationTicketTally } from '../domain/automation-rule-run.js';
 import { authorize } from './automation-rule-administration.js';
@@ -46,6 +46,8 @@ export interface TryAutomationRuleCommand {
   /** The number a person knows the ticket by (`IBU-1042`), in any case. */
   readonly ticketNumber: string;
   readonly rule: AutomationRuleDraft;
+  /** ADR-0149 §4: for a rule by «Se deriva a un equipo», the team the tried escalation reached; ignored for any other trigger. */
+  readonly escalationTeamId?: string;
 }
 
 export interface AutomationConditionTrial {
@@ -106,7 +108,9 @@ export class TryAutomationRule {
     const tickets = this.deps.trials.open(notice === undefined ? {} : { noticeTemplate: notice.template });
     const found = await tickets.factsOf(id);
     if (found.isNone()) return Err(new AutomationTrialTicketNotFoundError()); // discarded: no rule looks at it
-    const facts = found.unwrap();
+    // ADR-0149 §4: tried as if the ticket had just reached that team; without one, «Equipo de la derivación» never holds.
+    const escalationTeamId = isEscalatedToTeam(rule.trigger) && command.escalationTeamId !== undefined ? canonicalUuid(command.escalationTeamId) : undefined;
+    const facts = escalationTeamId === undefined ? found.unwrap() : { ...found.unwrap(), escalationTeamId };
 
     const time = timeTrialOf(rule.trigger, facts, ctx.now);
     const applies = (time === null || (time.inStatus && time.longEnough)) && matchesConditions(snapshot.conditions, facts);
