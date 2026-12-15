@@ -1,6 +1,7 @@
 import type { AutomationRule, AutomationTrigger } from '@tasuke/sdk';
 import { describe, expect, it } from 'vitest';
 import {
+  AUTOMATION_EVENT_GROUPS,
   draftToCreate,
   draftToTrigger,
   emptyRuleDraft,
@@ -206,5 +207,33 @@ describe('a draft that changes the status (ADR-0144)', () => {
   it('puts each issue at the action that has to change: the empty one, and every one after the first on the status', () => {
     const list = [{ type: 'SET_STATUS_CATEGORY' as const, category: 'OPEN' as const }, { type: 'SET_PRIORITY' as const, priority: 'LOW' as const }, { type: 'SET_STATUS' as const, statusId: '' }];
     expect(ruleDraftIssues({ ...draft, actions: list })).toEqual([{ issue: 'status', place: 'action-2' }, { issue: 'statusRepeated', place: 'action-2' }]);
+  });
+  describe('the trigger «Se deriva a un equipo» (ADR-0149)', () => {
+    const base = { ...emptyRuleDraft(), name: 'X' };
+    const onTeam = { field: 'ESCALATION_TEAM', operator: 'IS', value: '00000000-0000-7000-8000-0000000000b1' } as const;
+    const escalated = { kind: 'EVENT', event: 'ESCALATED_TO_TEAM' } as const;
+
+    it('is offered in the group of the escalation created, right after it', () => {
+      const group = AUTOMATION_EVENT_GROUPS.find(({ events }) => (events as readonly string[]).includes('ESCALATION_CREATED'));
+      expect(group?.events).toEqual(['SLA_BREACHED', 'ESCALATION_CREATED', 'ESCALATED_TO_TEAM']);
+    });
+
+    it('accepts a condition on the escalation team with that trigger', () => {
+      expect(ruleDraftIssues({ ...base, trigger: escalated, conditions: { all: [onTeam], any: [] } })).toEqual([]);
+    });
+
+    it('blocks saving a condition on the escalation team with any other trigger, at that condition', () => {
+      expect(ruleDraftIssues({ ...base, conditions: { all: [], any: [onTeam] } })).toEqual([{ issue: 'escalationTeamTrigger', place: 'condition-any-0' }]);
+    });
+
+    it('blocks saving a customer notice with that trigger, at that action, and keeps it with the escalation created', () => {
+      const notice = { type: 'SEND_CUSTOMER_NOTICE', template: 'Hola' } as const;
+      expect(ruleDraftIssues({ ...base, trigger: escalated, actions: [notice] })).toEqual([{ issue: 'noticeWithEscalatedToTeam', place: 'action-0' }]);
+      expect(ruleDraftIssues({ ...base, trigger: { kind: 'EVENT', event: 'ESCALATION_CREATED' }, actions: [notice] })).toEqual([]);
+    });
+
+    it('still asks for the team of an owner team condition with any trigger', () => {
+      expect(ruleDraftValidationIssue({ ...base, trigger: escalated, conditions: { all: [{ field: 'OWNER_TEAM', operator: 'IS', value: '' }], any: [] } })).toBe('condition');
+    });
   });
 });

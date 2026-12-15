@@ -48,8 +48,9 @@ const type = computed({
   },
 });
 
+/** ADR-0149 §3: no customer notice is offered for a rule by «Se deriva a un equipo», unless the action already is one (it stays readable). */
 const typeOptions = computed(() =>
-  ACTION_GROUPS.flatMap(({ id, types }) => types.map((value) => ({ value, label: t(`config.automations.runs.action.${value}`), group: t(`config.automations.actionGroup.${id}`) }))),
+  ACTION_GROUPS.flatMap(({ id, types }) => types.filter((value) => value !== 'SEND_CUSTOMER_NOTICE' || props.triggerEvent !== 'ESCALATED_TO_TEAM' || action.value.type === value).map((value) => ({ value, label: t(`config.automations.runs.action.${value}`), group: t(`config.automations.actionGroup.${id}`) }))),
 );
 
 const priorityOptions = ['LOW', 'NORMAL', 'HIGH', 'URGENT'].map((value) => ({ value, label: t(`tickets.priority.${value}`), mark: priorityMark(value) }));
@@ -376,7 +377,7 @@ const setNotifyText = (text: string): void => {
       :model-value="action.template"
       :label="t('config.automations.editor.noticeTemplate')"
       :hint="t('config.automations.text.noticeHint')"
-      :error="errorOf('noticeText')"
+      :error="errorOf('noticeWithEscalatedToTeam', 'noticeText')"
       :fields="noticeFields"
       preview
       @update:model-value="(template) => (action = { type: 'SEND_CUSTOMER_NOTICE', template })"

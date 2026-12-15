@@ -453,3 +453,51 @@ describe('a condition on a topic still to be chosen, as a template leaves it', (
     expect(wrapper.props('modelValue')!.all).toEqual([{ field: 'TOPIC', operator: 'IS', value: null }]);
   });
 });
+
+// ADR-0149 §2: «Equipo de la derivación» only makes sense for a rule that runs when a ticket reaches a team.
+describe('the condition on the escalation team', () => {
+  const copy = es.config.automations.conditions;
+  const fieldValues = (triggerEvent?: string): string[] => {
+    const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, triggerEvent, modelValue: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'NORMAL' }], any: [] } } });
+    return wrapper.get('[data-part="condition-all-0"] select').findAll('option').map((option) => option.attributes('value') ?? '');
+  };
+
+  it('is offered only with the trigger «Se deriva a un equipo», while the owner team is offered with any', () => {
+    expect(fieldValues('ESCALATED_TO_TEAM')).toContain('ESCALATION_TEAM');
+    expect(fieldValues('ESCALATION_CREATED')).not.toContain('ESCALATION_TEAM');
+    expect(fieldValues(undefined)).not.toContain('ESCALATION_TEAM');
+    expect(fieldValues('ESCALATED_TO_TEAM')).toContain('OWNER_TEAM');
+    expect(fieldValues('ESCALATION_CREATED')).toContain('OWNER_TEAM');
+  });
+
+  it('starts on the first team of the product and picks a team from the same options as the owner team', async () => {
+    const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, triggerEvent: 'ESCALATED_TO_TEAM', modelValue: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'NORMAL' }], any: [] } } });
+    await wrapper.get('[data-part="condition-all-0"] select').setValue('ESCALATION_TEAM');
+    expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({ all: [{ field: 'ESCALATION_TEAM', operator: 'IS', value: TEAM_ID }], any: [] });
+
+    await wrapper.setProps({ modelValue: { all: [{ field: 'ESCALATION_TEAM', operator: 'IS', value: TEAM_ID }], any: [] } });
+    const selects = wrapper.get('[data-part="condition-all-0"]').findAll('select');
+    expect(selects[0]!.element.value).toBe('ESCALATION_TEAM');
+    expect(selects[1]!.findAll('option').map((option) => option.text())).toEqual([copy.operator.IS, copy.operator.IS_NOT]);
+    expect(selects[2]!.findAll('option').map((option) => option.attributes('value'))).toEqual([TEAM_ID]);
+    await selects[1]!.setValue('IS_NOT');
+    expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({ all: [{ field: 'ESCALATION_TEAM', operator: 'IS_NOT', value: TEAM_ID }], any: [] });
+  });
+
+  it('stays readable when the trigger is another one, so the form can say why it cannot be saved', () => {
+    const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, triggerEvent: 'TICKET_CREATED', modelValue: { all: [{ field: 'ESCALATION_TEAM', operator: 'IS', value: TEAM_ID }], any: [] } } });
+    expect(wrapper.get('[data-part="condition-all-0"] select').element.value).toBe('ESCALATION_TEAM');
+  });
+
+  it('says at the value that the condition does not fit the trigger, with a team chosen', () => {
+    const held = { field: 'ESCALATION_TEAM' as const, operator: 'IS' as const, value: TEAM_ID };
+    const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, triggerEvent: 'TICKET_CREATED', modelValue: { all: [held], any: [] }, invalid: ['condition-all-0'] } });
+    expect(wrapper.get('[data-part="condition-all-0"] [data-part="error"]').text()).toBe(es.config.automations.editor.validation.escalationTeamTrigger);
+  });
+
+  it('marks an escalation team still to be chosen', () => {
+    const broken = { field: 'ESCALATION_TEAM' as const, operator: 'IS' as const, value: '' };
+    const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, triggerEvent: 'ESCALATED_TO_TEAM', modelValue: { all: [broken], any: [] }, invalid: ['condition-all-0'] } });
+    expect(wrapper.get('[data-part="condition-all-0"]').findAll('select, input').at(-1)?.attributes('aria-invalid')).toBe('true');
+  });
+});

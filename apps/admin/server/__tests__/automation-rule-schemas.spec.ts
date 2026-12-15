@@ -135,4 +135,22 @@ describe('tryAutomationRuleBody (ADR-0148 BFF)', () => {
       expect(tryAutomationRuleBody.safeParse({ ...body, ...wrong }).success).toBe(false);
     }
   });
+
+  it('takes the trigger «Se deriva a un equipo», a condition on its team and the team the tried escalation reached (ADR-0149)', () => {
+    const team = '00000000-0000-7000-8000-0000000000b1';
+    const escalated = { ticketNumber: 'IBU-1042', escalationTeamId: team, rule: { trigger: { type: 'EVENT', event: 'ESCALATED_TO_TEAM' }, conditions: { all: [{ field: 'ESCALATION_TEAM', operator: 'IS_NOT', value: team }], any: [] }, actions: base.actions } };
+    expect(tryAutomationRuleBody.parse(escalated)).toEqual(escalated);
+    expect(tryAutomationRuleBody.safeParse({ ...escalated, escalationTeamId: 'not-an-id' }).success).toBe(false);
+    expect(tryAutomationRuleBody.safeParse({ ...escalated, rule: { ...escalated.rule, conditions: { all: [{ field: 'ESCALATION_TEAM', operator: 'CONTAINS', value: team }], any: [] } } }).success).toBe(false);
+  });
+
+  it('still takes a body without an escalation team', () => {
+    expect(tryAutomationRuleBody.parse(body)).toEqual(body);
+  });
+
+  it('accepts the new trigger and condition when creating a rule', () => {
+    const team = '00000000-0000-7000-8000-0000000000b1';
+    const created = { ...base, trigger: { type: 'EVENT', event: 'ESCALATED_TO_TEAM' }, conditions: { all: [{ field: 'ESCALATION_TEAM', operator: 'IS', value: team }], any: [] } };
+    expect(createAutomationRuleBody.safeParse(created).success).toBe(true);
+  });
 });

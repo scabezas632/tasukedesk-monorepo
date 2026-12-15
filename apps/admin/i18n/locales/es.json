@@ -2781,6 +2781,7 @@
         "TOPIC_CHANGED": "Cambia el tema",
         "SLA_BREACHED": "Se vence un SLA",
         "ESCALATION_CREATED": "Se crea una derivación",
+        "ESCALATED_TO_TEAM": "Se deriva a un equipo",
         "TICKET_CREATED_BY_MOVE": "Llega un ticket movido",
         "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "Llega un ticket por división",
         "CUSTOM_FIELDS_CHANGED": "Se modifican los campos"
@@ -2885,6 +2886,7 @@
           "TOPIC_CHANGED": "Cuando cambia el tema",
           "SLA_BREACHED": "Cuando se vence un SLA",
           "ESCALATION_CREATED": "Cuando se crea una derivación",
+          "ESCALATED_TO_TEAM": "Cuando se deriva a un equipo",
           "TICKET_CREATED_BY_MOVE": "Cuando se crea un ticket por un movimiento desde otro producto",
           "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "Cuando se crea un ticket por una división desde otro producto",
           "CUSTOM_FIELDS_CHANGED": "Cuando se modifican los campos"
@@ -2941,6 +2943,10 @@
           "OWNER_TEAM": {
             "IS": "el equipo dueño es {value}",
             "IS_NOT": "el equipo dueño no es {value}"
+          },
+          "ESCALATION_TEAM": {
+            "IS": "el equipo de la derivación es {value}",
+            "IS_NOT": "el equipo de la derivación no es {value}"
           },
           "COMPANY": {
             "IS": "la empresa es {value}",
@@ -3092,6 +3098,8 @@
         "hint": "Escribe el número de un ticket de este producto y mira qué condición falla y qué haría la regla.",
         "number": "Número de ticket",
         "numberHint": "Por ejemplo, IBU-1042.",
+        "escalatedTo": "Derivado a",
+        "escalatedToNone": "Ningún equipo",
         "numberMissing": "Escribe el número de un ticket.",
         "run": "Probar",
         "incomplete": "A la regla le falta algo para poder probarla: está marcado en sus pasos.",
@@ -3168,6 +3176,7 @@
           "PRIORITY": "Prioridad",
           "ASSIGNEE": "Responsable",
           "OWNER_TEAM": "Equipo dueño",
+          "ESCALATION_TEAM": "Equipo de la derivación",
           "COMPANY": "Empresa",
           "SLA": "SLA",
           "STATUS_CATEGORY": "Categoría de estado",
@@ -3285,6 +3294,8 @@
           "notifyTeam": "Elige un equipo.",
           "notifyAgents": "Elige al menos un agente.",
           "condition": "Completa el valor de esta condición.",
+          "escalationTeamTrigger": "La condición Equipo de la derivación solo sirve con el disparador Se deriva a un equipo.",
+          "noticeWithEscalatedToTeam": "El aviso al cliente no se puede usar con Se deriva a un equipo: le diría al cliente a qué equipo fue el ticket.",
           "tag": "Elige una etiqueta activa.",
           "tagRepeated": "Una regla nombra cada etiqueta una sola vez entre sus acciones de etiqueta."
         },

@@ -2781,6 +2781,7 @@
         "TOPIC_CHANGED": "The topic changes",
         "SLA_BREACHED": "An SLA is breached",
         "ESCALATION_CREATED": "An escalation is created",
+        "ESCALATED_TO_TEAM": "Escalated to a team",
         "TICKET_CREATED_BY_MOVE": "A moved ticket arrives",
         "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "A ticket arrives by a split",
         "CUSTOM_FIELDS_CHANGED": "The fields are changed"
@@ -2885,6 +2886,7 @@
           "TOPIC_CHANGED": "When the topic changes",
           "SLA_BREACHED": "When an SLA is breached",
           "ESCALATION_CREATED": "When an escalation is created",
+          "ESCALATED_TO_TEAM": "When escalated to a team",
           "TICKET_CREATED_BY_MOVE": "When a ticket is created by a move from another product",
           "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "When a ticket is created by a split from another product",
           "CUSTOM_FIELDS_CHANGED": "When the fields change"
@@ -2941,6 +2943,10 @@
           "OWNER_TEAM": {
             "IS": "the owner team is {value}",
             "IS_NOT": "the owner team is not {value}"
+          },
+          "ESCALATION_TEAM": {
+            "IS": "the escalation team is {value}",
+            "IS_NOT": "the escalation team is not {value}"
           },
           "COMPANY": {
             "IS": "the company is {value}",
@@ -3092,6 +3098,8 @@
         "hint": "Enter the number of a ticket of this product to see which condition fails and what the rule would do.",
         "number": "Ticket number",
         "numberHint": "For example, IBU-1042.",
+        "escalatedTo": "Escalated to",
+        "escalatedToNone": "No team",
         "numberMissing": "Enter the number of a ticket.",
         "run": "Try",
         "incomplete": "The rule lacks something before it can be tried: its steps are marked.",
@@ -3168,6 +3176,7 @@
           "PRIORITY": "Priority",
           "ASSIGNEE": "Assignee",
           "OWNER_TEAM": "Owner team",
+          "ESCALATION_TEAM": "Escalation team",
           "COMPANY": "Company",
           "SLA": "SLA",
           "STATUS_CATEGORY": "Status category",
@@ -3285,6 +3294,8 @@
           "notifyTeam": "Choose a team.",
           "notifyAgents": "Choose at least one agent.",
           "condition": "Complete the value of this condition.",
+          "escalationTeamTrigger": "The Escalation team condition only works with the Escalated to a team trigger.",
+          "noticeWithEscalatedToTeam": "The customer notice cannot be used with Escalated to a team: it would tell the customer which team the ticket went to.",
           "tag": "Choose an active tag.",
           "tagRepeated": "A rule names each tag only once across its tag actions."
         },

@@ -31,6 +31,7 @@ const automationEventSchema = z.enum([
   'TOPIC_CHANGED',
   'SLA_BREACHED',
   'ESCALATION_CREATED',
+  'ESCALATED_TO_TEAM', // ADR-0149
   'TICKET_CREATED_BY_MOVE', // ADR-0095 section 6
   'TICKET_CREATED_BY_SPLIT_TO_PRODUCT', // ADR-0095 section 10
   'CUSTOM_FIELDS_CHANGED', // ADR-0118 §13: «Campos modificados»
@@ -52,6 +53,7 @@ const automationConditionSchema = z.discriminatedUnion('field', [
   z.strictObject({ field: z.literal('PRIORITY'), operator, value: priority }),
   z.strictObject({ field: z.literal('ASSIGNEE'), operator, value: id.nullable() }),
   z.strictObject({ field: z.literal('OWNER_TEAM'), operator, value: id }),
+  z.strictObject({ field: z.literal('ESCALATION_TEAM'), operator, value: id }), // ADR-0149 §2
   z.strictObject({ field: z.literal('COMPANY'), operator, value: id.nullable() }),
   z.strictObject({ field: z.literal('SLA'), operator, clock: z.enum(['FIRST_RESPONSE', 'RESOLUTION']), value: z.enum(['ON_TIME', 'AT_RISK', 'BREACHED', 'PAUSED', 'MET', 'STOPPED']) }),
   z.strictObject({ field: z.literal('STATUS_CATEGORY'), operator, value: statusCategory }),
@@ -125,6 +127,8 @@ export const checkAutomationStatusBody = z.strictObject({
 export const tryAutomationRuleBody = z.strictObject({
   ticketNumber: z.string().trim().min(1).max(50),
   rule: z.strictObject({ trigger: definition.trigger, conditions: definition.conditions, actions: definition.actions }),
+  /** ADR-0149 §4: the team the tried escalation reached, for a rule by «Se deriva a un equipo». */
+  escalationTeamId: id.optional(),
 });
 
 export const automationRuleRunsQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() }).strict();

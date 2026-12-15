@@ -25,7 +25,8 @@ export interface AutomationRuleActions {
   /** ADR-0144 §4: what to warn about before saving or turning on a rule; `undefined` when its status action works, or it has none. It never fails. */
   checkStatus(rule: StatusCheckScope): Promise<StatusDoubt | undefined>;
   /** ADR-0148 §4: what the rule would do to the ticket with that number. It changes nothing, so the list is not read again. */
-  tryRule(ticketNumber: string, rule: TriedRule): Promise<AutomationTrialOutcome>;
+  /** ADR-0149 §4: `escalationTeamId`, for a rule by «Se deriva a un equipo», is the team the tried escalation reached. */
+  tryRule(ticketNumber: string, rule: TriedRule, escalationTeamId?: string): Promise<AutomationTrialOutcome>;
 }
 
 /**
@@ -163,11 +164,11 @@ export function useAutomationRules(productId: Ref<string | undefined>, active: R
         return 'CHECK_FAILED';
       }
     },
-    tryRule: async (ticketNumber, { trigger, conditions, actions: list }) => {
+    tryRule: async (ticketNumber, { trigger, conditions, actions: list }, escalationTeamId) => {
       try {
         const trial = await api<AutomationRuleTrial>(`/api/products/${productId.value}/automation-rules/trial`, {
           method: 'POST',
-          body: { ticketNumber, rule: { trigger, conditions, actions: list } } satisfies TryAutomationRuleRequest,
+          body: { ticketNumber, rule: { trigger, conditions, actions: list }, ...(escalationTeamId === undefined ? {} : { escalationTeamId }) } satisfies TryAutomationRuleRequest,
         });
         return { ok: true, trial };
       } catch (error) {

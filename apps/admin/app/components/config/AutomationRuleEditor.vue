@@ -230,8 +230,8 @@ async function statusDoubt(): Promise<StatusDoubt | undefined> {
 }
 
 /** ADR-0148 §4: the rule as the form has it, on the ticket with that number. Nothing is asked of the API for one that lacks something: its steps say what. */
-async function tryOn(ticketNumber: string): Promise<AutomationTrialOutcome> {
-  if (issuesTo('try').length === 0) return props.actions.tryRule(ticketNumber, said.value);
+async function tryOn(ticketNumber: string, escalationTeamId?: string): Promise<AutomationTrialOutcome> {
+  if (issuesTo('try').length === 0) return props.actions.tryRule(ticketNumber, said.value, escalationTeamId);
   attempted.value ??= 'try';
   return { ok: false, code: INCOMPLETE_RULE };
 }
@@ -413,6 +413,7 @@ async function save(): Promise<void> {
             :me-id="meId"
             :measure-first-response="measureFirstResponse"
             :invalid="issues.map((found) => found.place)"
+            :trigger-event="form.trigger.kind === 'EVENT' ? form.trigger.event : undefined"
           />
         </div>
         <div
@@ -445,7 +446,10 @@ async function save(): Promise<void> {
           data-step="add"
         >
           <h2>{{ t('config.automations.steps.addTitle') }}</h2>
-          <AutomationRuleActionPicker @pick="addAction" />
+          <AutomationRuleActionPicker
+            :trigger-event="form.trigger.kind === 'EVENT' ? form.trigger.event : undefined"
+            @pick="addAction"
+          />
         </div>
         <div
           v-show="chosen === 'after'"

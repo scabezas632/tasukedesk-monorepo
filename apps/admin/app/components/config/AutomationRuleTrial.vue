@@ -11,14 +11,22 @@ import AutomationActionResult from './AutomationActionResult.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiNotice from '../ui/UiNotice.vue';
+import UiSelect from '../ui/UiSelect.vue';
 
 /**
  * «Probar con un ticket» (ADR-0148 §4): which condition of the rule fails on a ticket and what the rule would do to it, without touching it. `rule` is what the form has now, saved or
  * not, and `attempt` asks the API. What was found is for the rule that was tried: once it changes, the answer goes.
  */
-const props = defineProps<{ rule: TriedRule; names: RuleNames; attempt: (ticketNumber: string) => Promise<AutomationTrialOutcome> }>();
+const props = defineProps<{ rule: TriedRule; names: RuleNames; attempt: (ticketNumber: string, escalationTeamId?: string) => Promise<AutomationTrialOutcome> }>();
 const { t, te, locale } = useI18n();
 const words = computed((): RunWords => ({ t: (key, params) => t(key, params ?? {}), te: (key) => te(key), locale: locale.value }));
+
+/** ADR-0149 §4: for a rule by «Se deriva a un equipo», the team the tried escalation reached; it starts as the team the rule names with «es». */
+const escalates = computed(() => props.rule.trigger.type === 'EVENT' && props.rule.trigger.event === 'ESCALATED_TO_TEAM');
+const teamOptions = computed(() => props.names.lookup.teams().map((team) => ({ value: team.id, label: team.name })));
+const namedTeam = computed(() => [...props.rule.conditions.all, ...props.rule.conditions.any].find((condition) => condition.field === 'ESCALATION_TEAM' && condition.operator === 'IS')?.value ?? '');
+const escalationTeam = ref(namedTeam.value);
+watch(namedTeam, (team) => (escalationTeam.value = team));
 
 const number = ref('');
 const numberError = ref<string>();
@@ -58,7 +66,7 @@ async function run(): Promise<void> {
   const { rule } = props;
   busy.value = true;
   try {
-    const outcome = await props.attempt(ticketNumber);
+    const outcome = await props.attempt(ticketNumber, escalates.value && escalationTeam.value !== '' ? escalationTeam.value : undefined);
     if (changed.value) return;
     if (outcome.ok) found.value = { trial: outcome.trial, rule, at: Date.now() };
     else if (outcome.code === 'AUTOMATION_TRIAL_TICKET_NOT_FOUND') numberError.value = t('errors.AUTOMATION_TRIAL_TICKET_NOT_FOUND');
@@ -77,6 +85,18 @@ async function run(): Promise<void> {
     <p class="trial__hint">
       {{ t('config.automations.trial.hint') }}
     </p>
+    <div
+      v-if="escalates"
+      class="trial__team"
+      data-part="trial-escalation-team"
+    >
+      <UiSelect
+        v-model="escalationTeam"
+        :label="t('config.automations.trial.escalatedTo')"
+        :placeholder="t('config.automations.trial.escalatedToNone')"
+        :options="teamOptions"
+      />
+    </div>
     <div class="trial__ask">
       <!-- Enter tries the rule: the field lives in the form that saves it. -->
       <UiInput
@@ -179,6 +199,9 @@ async function run(): Promise<void> {
 }
 .trial__actual {
   display: block;
+}
+.trial__team {
+  flex: 0 1 20rem;
 }
 .trial__ask {
   display: flex;

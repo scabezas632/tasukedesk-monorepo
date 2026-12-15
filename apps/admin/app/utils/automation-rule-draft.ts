@@ -13,7 +13,7 @@ import { isStatusAction } from './automation-status-check';
 export const AUTOMATION_EVENT_GROUPS = [
   { id: 'ticket', events: ['TICKET_CREATED', 'STATUS_CHANGED', 'ASSIGNEE_CHANGED', 'PRIORITY_CHANGED', 'TOPIC_CHANGED', 'CUSTOM_FIELDS_CHANGED'] },
   { id: 'customer', events: ['CUSTOMER_REPLIED'] },
-  { id: 'deadlines', events: ['SLA_BREACHED', 'ESCALATION_CREATED'] },
+  { id: 'deadlines', events: ['SLA_BREACHED', 'ESCALATION_CREATED', 'ESCALATED_TO_TEAM'] },
   { id: 'otherProduct', events: ['TICKET_CREATED_BY_MOVE', 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT'] },
 ] as const satisfies readonly { id: string; events: readonly Extract<AutomationTrigger, { type: 'EVENT' }>['event'][] }[];
 export type AutomationEventName = (typeof AUTOMATION_EVENT_GROUPS)[number]['events'][number];
@@ -146,11 +146,13 @@ export type RuleDraftValidationIssue =
   | 'quickReply'
   | 'notifyTeam'
   | 'notifyAgents'
-  | 'condition';
+  | 'condition'
+  | 'escalationTeamTrigger'
+  | 'noticeWithEscalatedToTeam';
 
 const conditionInvalid = (condition: AutomationCondition): boolean => {
   if (condition.field === 'CUSTOM_FIELD') return customFieldConditionInvalid(condition);
-  if (condition.field === 'TOPIC' || condition.field === 'OWNER_TEAM' || condition.field === 'STATUS' || condition.field === 'TICKET_TAG' || condition.field === 'COMPANY_TAG' || condition.field === 'ALIAS') return condition.value === '';
+  if (condition.field === 'TOPIC' || condition.field === 'OWNER_TEAM' || condition.field === 'ESCALATION_TEAM' || condition.field === 'STATUS' || condition.field === 'TICKET_TAG' || condition.field === 'COMPANY_TAG' || condition.field === 'ALIAS') return condition.value === '';
   return false;
 };
 
@@ -161,6 +163,9 @@ export interface RuleDraftIssue {
   readonly issue: RuleDraftValidationIssue;
   readonly place: RuleDraftPlace;
 }
+
+/** Whether the trigger is «Se deriva a un equipo» (ADR-0149). */
+export const escalatesToTeam = (trigger: TriggerDraft): boolean => trigger.kind === 'EVENT' && trigger.event === 'ESCALATED_TO_TEAM';
 
 function actionIssues(action: AutomationAction): RuleDraftValidationIssue[] {
   const issues: RuleDraftValidationIssue[] = [];
@@ -185,6 +190,7 @@ function actionIssues(action: AutomationAction): RuleDraftValidationIssue[] {
 export function ruleDraftIssues(draft: RuleDraft): RuleDraftIssue[] {
   const issues: RuleDraftIssue[] = [];
   const { trigger } = draft;
+  const onEscalatedToTeam = escalatesToTeam(trigger);
   if (draft.name.trim() === '') issues.push({ issue: 'name', place: 'name' });
   if (draft.actions.length === 0) issues.push({ issue: 'actions', place: 'actions' });
   if (trigger.kind === 'TIME' && trigger.statusScope === 'CLOSED') issues.push({ issue: 'timeScopeClosed', place: 'timeScope' });
@@ -192,6 +198,8 @@ export function ruleDraftIssues(draft: RuleDraft): RuleDraftIssue[] {
   for (const group of ['all', 'any'] as const) {
     draft.conditions[group].forEach((condition, index) => {
       if (conditionInvalid(condition)) issues.push({ issue: 'condition', place: `condition-${group}-${index}` });
+      // ADR-0149 §2: «Equipo de la derivación» is only read on the trigger that carries an escalation; the API refuses it elsewhere.
+      if (condition.field === 'ESCALATION_TEAM' && !onEscalatedToTeam) issues.push({ issue: 'escalationTeamTrigger', place: `condition-${group}-${index}` });
     });
   }
   // ADR-0091 §5 (L11): a rule names each tag once across its tag actions; the API refuses a repeat (DUPLICATE).
@@ -199,6 +207,8 @@ export function ruleDraftIssues(draft: RuleDraft): RuleDraftIssue[] {
   const firstOnStatus = draft.actions.findIndex(isStatusAction);
   draft.actions.forEach((action, index) => {
     for (const issue of actionIssues(action)) issues.push({ issue, place: `action-${index}` });
+    // ADR-0149 §3 (golden rule 1): the notice would tell the customer which team the ticket went to.
+    if (action.type === 'SEND_CUSTOMER_NOTICE' && onEscalatedToTeam) issues.push({ issue: 'noticeWithEscalatedToTeam', place: `action-${index}` });
     // ADR-0144 §1: one action on the status, of either kind; the API refuses a second one (DUPLICATE).
     if (isStatusAction(action) && index !== firstOnStatus) issues.push({ issue: 'statusRepeated', place: `action-${index}` });
     if ((action.type !== 'ADD_TICKET_TAG' && action.type !== 'REMOVE_TICKET_TAG') || action.tagId === '') return;

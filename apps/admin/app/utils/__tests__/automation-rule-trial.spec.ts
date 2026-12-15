@@ -67,6 +67,7 @@ describe('what a trial found, condition by condition', () => {
     [{ field: 'ASSIGNEE', operator: 'IS', value: null }, 'grace', 'Grace Hopper'],
     [{ field: 'ASSIGNEE', operator: 'IS', value: 'grace' }, null, 'Sin asignar'],
     [{ field: 'OWNER_TEAM', operator: 'IS', value: 'other' }, 'desk', 'Mesa de ayuda'],
+    [{ field: 'ESCALATION_TEAM', operator: 'IS', value: 'other' }, 'desk', 'Mesa de ayuda'],
     [{ field: 'COMPANY', operator: 'IS', value: null }, 'acme', 'Acme'],
     [{ field: 'COMPANY', operator: 'IS', value: 'acme' }, null, 'Sin empresa'],
     [{ field: 'COMPANY', operator: 'IS', value: 'acme' }, 'gone', '(ya no disponible)'],
