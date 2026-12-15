@@ -305,13 +305,19 @@ defineExpose({
         />
       </template>
       <template #send>
+        <!-- A short «Enviar» and a plane keep the bar's room; the name stays «Enviar respuesta», its visible word first (WCAG 2.5.3). -->
         <UiButton
           type="submit"
           data-part="send-reply"
+          :aria-label="t('tickets.replyComposer.submit')"
           :busy="busy"
           :disabled="blank || locked"
         >
-          {{ t('tickets.replyComposer.submit') }}
+          {{ t('tickets.replyComposer.send') }}
+          <UiIcon
+            name="send"
+            :size="16"
+          />
         </UiButton>
       </template>
     </RichTextEditor>

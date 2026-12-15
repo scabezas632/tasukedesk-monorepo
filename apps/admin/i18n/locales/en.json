@@ -663,6 +663,7 @@
       "locked": "Replies are off: this ticket's mailbox is read-only.",
       "hint": "Ctrl+Enter to send. You can undo it for a few seconds.",
       "submit": "Send reply",
+      "send": "Send",
       "awaitCustomerReply": "Wait for the customer’s reply",
       "awaitCustomerReplyHint": "The SLA clock pauses from when the reply is delivered until the customer writes again.",
       "recipients": "Recipients of the reply",
