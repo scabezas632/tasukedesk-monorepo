@@ -429,8 +429,15 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
           data-part="signature"
           :aria-label="t('tickets.delivery.signature')"
         ><LinkedText :text="item.message.reply.signature" /></p>
+        <!-- ADR-0150 §5: the agent's own e-mail, recorded as an answer already sent: Tasuke sent nothing, so no delivery state and no resend or undo. -->
         <div
-          v-if="item.message.reply"
+          v-if="item.message.reply?.fromAgentEmail"
+          class="delivery delivery--sent"
+          data-part="agent-email"
+          role="status"
+        >{{ t('tickets.delivery.fromAgentEmail') }}</div>
+        <div
+          v-else-if="item.message.reply"
           class="delivery"
           :class="`delivery--${item.message.reply.status.toLowerCase()}`"
           data-part="delivery"

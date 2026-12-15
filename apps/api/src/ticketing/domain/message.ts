@@ -921,6 +921,15 @@ export class Message extends AggregateRoot<string> {
     return plainTextOf(this.state.body, this.state.bodyFormat, image === undefined ? {} : { image });
   }
 
+  /**
+   * ADR-0150 §5: what the customer reads of a message: its plain text, but an agent's own e-mail (`fromAgentEmail`) without the quoted history it carries (the
+   * customer wrote it and has it already), the signature kept. A damaged position cuts the whole text (fail closed), as every cut of a quote does.
+   */
+  plainTextForCustomer(image?: (alt: string) => string): string {
+    if (!this.fromAgentEmail) return this.plainText(image);
+    return plainTextOf(bodyBeforeCuts(this.state.body, [this.state.email?.quoteStart ?? null], 'FAIL_CLOSED'), this.state.bodyFormat, image === undefined ? {} : { image });
+  }
+
   /** ADR-0087 §9: what the text search indexes: the body without marks, with the text of its images and the names of its files. PERSONAL DATA. */
   searchText(): string {
     this.searchForm ??= searchTextOf(this.state.body, this.state.bodyFormat);

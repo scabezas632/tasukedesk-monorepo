@@ -744,6 +744,7 @@
       "SCHEDULED_DUE": "Enviando…",
       "SENDING": "Enviando…",
       "SENT": "Enviada",
+      "fromAgentEmail": "Enviada desde su correo",
       "FAILED": "No se pudo enviar",
       "BOUNCED": "No entregado",
       "CANCELLED": "Deshecha",
