@@ -8,6 +8,26 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.29.0',
+    date: '2026-12-15',
+    changes: [
+      {
+        title: { es: 'Automatizaciones al abrir una solicitud interna', en: 'Automations when an internal request is opened' },
+        text: {
+          es: 'Una automatización puede correr cuando, desde un ticket, se abre una solicitud interna a otro producto, y preguntar a qué producto fue: por ejemplo, agregar la etiqueta «Tecnología» cuando se le pide algo a TI. Además, cada opción de «¿Cuándo se ejecuta?» explica cuándo corre.',
+          en: 'An automation can run when an internal request to another product is opened from a ticket, and ask which product it went to: for example, add the tag “Tecnología” when something is asked of IT. Each option of “When does it run?” now explains when it runs.',
+        },
+      },
+      {
+        title: { es: 'Un botón de envío más compacto', en: 'A more compact send button' },
+        text: {
+          es: 'Al responder un ticket, el botón dice «Enviar» con un ícono y ya no ocupa toda la barra del editor. La sección de Linear del ticket tiene el mismo margen que las demás.',
+          en: 'When replying to a ticket, the button reads “Send” with an icon and no longer fills the editor bar. The ticket’s Linear section has the same spacing as the others.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.28.0',
     date: '2026-12-15',
     changes: [

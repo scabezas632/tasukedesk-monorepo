@@ -12,6 +12,78 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.29.0 — 2026-12-15
+
+Publicada desde la etiqueta `v0.29.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
+esta sección.
+
+Una automatización puede correr cuando, desde un ticket, se abre una solicitud interna a otro producto, y preguntar a qué
+producto fue: por ejemplo, agregar la etiqueta «Tecnología» al ticket cuando se le pide algo a TI. Cada opción de
+«¿Cuándo se ejecuta?» explica ahora cuándo corre. Sin migraciones, variables nuevas ni cambios en el chart; la
+actualización progresiva (`rolling`) sirve si nadie crea reglas con el disparador nuevo antes de que termine. Las reglas de
+`/v1` suman un disparador y una condición (ver «Cambios que rompen»).
+
+### Qué trae
+
+- **Disparador «Se abre una solicitud interna»** ([ADR-0151](adr/0151-disparador-solicitud-interna-abierta.md)). Corre
+  en el producto del ticket de origen cada vez que, desde ese ticket, se abre una solicitud interna a otro producto, y
+  actúa sobre el ticket de origen, no sobre el ticket nuevo del otro producto. Si desde el mismo ticket se abren dos
+  solicitudes, corre dos veces. La condición «Producto de la solicitud» (es / no es) dice a qué producto fue y solo se
+  ofrece con este disparador.
+- **Sin aviso al cliente con ese disparador.** Una regla de «Se abre una solicitud interna» no puede usar la acción
+  «Enviar aviso al cliente», porque le diría al cliente que se le pidió algo a otro producto. Las acciones internas, como
+  agregar una etiqueta o dejar una nota interna, sí.
+- **«Probar con un ticket»** pregunta «Solicitud a» en una regla con ese disparador: el producto al que va la solicitud
+  de la prueba.
+- **Cada disparador explica cuándo corre.** En las dos listas de «¿Cuándo se ejecuta?» (al crear una regla y en el paso
+  «Cuando» del editor), cada opción muestra debajo de su nombre una línea que dice cuándo corre.
+- **Detalle del ticket:** el botón de la respuesta dice «Enviar», con un ícono, y ya no ocupa toda la barra del editor;
+  el borde de foco del texto ya no lo tapa. La sección de Linear tiene el mismo margen que las demás secciones del
+  ticket.
+
+### Cambios que rompen
+
+- **Reglas de automatización:** una regla puede traer el disparador nuevo `INTERNAL_REQUEST_OPENED`
+  (`{ "type": "EVENT", "event": "INTERNAL_REQUEST_OPENED" }`) y la condición nueva `INTERNAL_REQUEST_PRODUCT` (`IS` o
+  `IS_NOT`, con el id de otro producto de la organización). Las pueden devolver
+  `GET /v1/products/:productId/automation-rules` y `GET /v1/products/:productId/automation-rules/:ruleId`, y el
+  disparador también `GET /v1/products/:productId/automation-rules/:ruleId/runs`. Una integración que valide las reglas
+  contra las de 0.28.0 tiene que aceptarlas.
+
+Lo nuevo es aditivo:
+
+- `internalRequestProductId`, opcional, en `POST /v1/products/:productId/automation-rules/trial`: el producto al que va
+  la solicitud que se prueba.
+- Una regla con `INTERNAL_REQUEST_PRODUCT` y otro disparador, con un producto que no es de la organización o que es el de
+  la regla, o con `INTERNAL_REQUEST_OPENED` y la acción `SEND_CUSTOMER_NOTICE`, se rechaza con 422
+  `INVALID_AUTOMATION_RULE`.
+
+### Actualizar desde 0.28.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin migraciones, variables nuevas ni cambios en
+el chart. Respaldar antes.
+
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API). Una réplica de 0.28.0 no conoce el disparador ni la
+  condición nuevos: crear reglas que los usen recién cuando termine la actualización.
+- **Las reglas guardadas no cambian** ni se enciende ninguna. Las solicitudes abiertas antes de la actualización no
+  disparan las reglas nuevas.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.29.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). El widget no cambia en esta versión.
+- **Desde 0.27.0 o antes:** vale además lo de [«Actualizar desde 0.27.0»](#actualizar-desde-0270).
+- **Volver a 0.28.0:** sin migraciones, 0.28.0 arranca. Antes de volver, eliminar o cambiar las reglas que usen «Se abre
+  una solicitud interna» o «Producto de la solicitud», porque 0.28.0 no las sabe aplicar.
+
+### Limitaciones conocidas (0.29.0)
+
+- El producto de la solicitud solo se puede preguntar con «Se abre una solicitud interna», no con otros disparadores ni
+  en las reglas por tiempo.
+- Siguen las [limitaciones de 0.28.0](#limitaciones-conocidas-0280).
+
+### Artefactos
+
+Se completan cuando el flujo `Release` de `v0.29.0` publique las imágenes y el chart.
+
 ## 0.28.0 — 2026-12-15
 
 Publicada desde la etiqueta `v0.28.0` (commit `7aca7023`). Las referencias de las imágenes y del chart están en
