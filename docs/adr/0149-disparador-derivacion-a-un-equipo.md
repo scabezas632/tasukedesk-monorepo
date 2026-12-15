@@ -1,7 +1,7 @@
 # ADR-0149: Disparador «Derivación a un equipo» y condición «Equipo de la derivación»
 
 - Estado: Aceptada
-- Implementación: Pendiente (en construcción)
+- Implementación: Completa
 - Decidida por: el dueño del producto. El 2026-12-15 pidió poder armar una regla «derivado a TI → etiqueta Tecnología»
   y eligió un disparador nuevo que corre cada vez que el ticket llega a un equipo, en lugar de agregar la condición solo a
   «Derivación creada». Que el disparador no admita el aviso al cliente (§3) y cómo se prueba la regla (§4) son

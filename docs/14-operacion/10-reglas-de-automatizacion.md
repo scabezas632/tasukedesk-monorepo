@@ -104,8 +104,24 @@ tickets: el cliente no escribió nada nuevo. Los productos que ya existían reci
 ## Disparadores
 
 **Por evento:** ticket creado; cliente respondió; cambió el estado (incluye reapertura y el paso automático a
-«Esperando al cliente»); cambió asignado, prioridad o tema; SLA vencido; derivación creada; ticket creado por un movimiento desde otro producto;
-ticket creado por una división desde otro producto.
+«Esperando al cliente»); cambió asignado, prioridad o tema; SLA vencido; derivación creada; se deriva a un equipo; ticket
+creado por un movimiento desde otro producto; ticket creado por una división desde otro producto.
+
+**Se crea una derivación o Se deriva a un equipo** ([ADR-0149](../adr/0149-disparador-derivacion-a-un-equipo.md)):
+
+| Disparador | Cuándo corre | Para qué sirve |
+|---|---|---|
+| **Se crea una derivación** | Una vez, cuando el ticket pasa de no tener derivaciones abiertas a tener una | El aviso al cliente, que no debe repetirse |
+| **Se deriva a un equipo** | Cada vez que el ticket llega a un equipo: una derivación nueva, un ticket vinculado a una derivación abierta o una redirección | Reglas según el equipo, con la condición **Equipo de la derivación** |
+
+Ejemplo: para etiquetar con «Tecnología» todo ticket derivado a TI, usa el disparador **Se deriva a un equipo**, la
+condición **Equipo de la derivación es TI** y la acción **Agregar etiqueta al ticket** con «Tecnología».
+
+- **Equipo de la derivación** solo se puede usar con **Se deriva a un equipo**.
+- **Se deriva a un equipo** no permite **Enviar aviso al cliente**: le diría al cliente a qué equipo interno fue su ticket. El
+  aviso al derivar sigue en **Se crea una derivación**.
+- Si el ticket llega dos veces al mismo equipo, la regla corre dos veces. Agregar una etiqueta que el ticket ya tiene no
+  cambia nada, pero una nota interna o un aviso a agentes se repite.
 
 **Por tiempo:** cantidad de minutos, horas o días en el **estado actual**, con alcance por categoría de estado y,
 opcionalmente, un estado concreto. No aplica a tickets cerrados, descartados ni en triage; los resueltos sí entran. El
@@ -236,7 +252,8 @@ los campos que el agente ya pidió.
 La prueba no cambia el ticket, no avisa a nadie y no queda en el historial. Ten en cuenta:
 
 - Mira el ticket **como está ahora**. Si la regla ya se aplicó, es normal que una acción diga «Sin cambios».
-- En una regla por evento, supone que el evento acaba de ocurrir.
+- En una regla por evento, supone que el evento acaba de ocurrir. Con **Se deriva a un equipo**, elige en **Derivado a**
+  el equipo al que llegó el ticket; sin un equipo, la condición **Equipo de la derivación** no se cumple.
 - Prueba **solo esa regla**, no las demás de la lista, ni revisa si está encendida.
 - No cuenta el límite de avisos por dirección de correo.
 - Si el aviso pide los campos que faltan, dice «No podría» cuando no falta ninguno, cuando ya se pidieron todos o cuando no
