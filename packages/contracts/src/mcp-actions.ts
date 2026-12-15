@@ -34,6 +34,9 @@ export type McpActionsDelegation = z.infer<typeof mcpActionsDelegationSchema>;
 export const configureMcpActionsDelegationRequestSchema = z.strictObject({ productAdminsMayConfigure: z.boolean() }).meta({ id: 'ConfigureMcpActionsDelegationRequest' });
 export type ConfigureMcpActionsDelegationRequest = z.infer<typeof configureMcpActionsDelegationRequestSchema>;
 
+/** The payload of `installation.mcp-actions-delegation-configured` (ADR-0153 §5): the flag as it is now; the actor rides on the envelope. */
+export const mcpActionsDelegationConfiguredPayloadSchema = z.strictObject({ productAdminsMayConfigure: z.boolean() });
+
 /** ADR-0153 §7: the maximum of replies per agent per hour, `DEFAULT_MCP_REPLY_LIMIT_PER_HOUR` while the organization never set it (`updatedAt` null). */
 export const mcpReplyLimitSchema = z.object({ perHour: replyLimitPerHour, updatedAt: z.iso.datetime().nullable() }).meta({ id: 'McpReplyLimit' });
 export type McpReplyLimit = z.infer<typeof mcpReplyLimitSchema>;

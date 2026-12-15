@@ -5051,6 +5051,18 @@
         ],
         "type": "object"
       },
+      "ConfigureMcpActionsDelegationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "productAdminsMayConfigure": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "productAdminsMayConfigure"
+        ],
+        "type": "object"
+      },
       "ConfigureMcpClientsRequest": {
         "additionalProperties": false,
         "properties": {
@@ -9908,6 +9920,25 @@
           "DISCONNECTED"
         ],
         "type": "string"
+      },
+      "McpActionsDelegation": {
+        "additionalProperties": false,
+        "properties": {
+          "productAdminsMayConfigure": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "productAdminsMayConfigure",
+          "updatedAt"
+        ],
+        "type": "object"
       },
       "McpClientStanding": {
         "additionalProperties": false,
@@ -34285,6 +34316,126 @@
         },
         "tags": [
           "Mailboxes"
+        ]
+      }
+    },
+    "/v1/mcp-actions-delegation": {
+      "get": {
+        "operationId": "mcpActionsDelegationRead",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpActionsDelegation"
+                }
+              }
+            },
+            "description": "Whether a PRODUCT_ADMIN may turn the MCP actions of their own products on and off: off while it was never set"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "McpActionsDelegation"
+        ]
+      },
+      "put": {
+        "operationId": "mcpActionsDelegationConfigure",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigureMcpActionsDelegationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpActionsDelegation"
+                }
+              }
+            },
+            "description": "The flag as it is now"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "McpActionsDelegation"
         ]
       }
     },

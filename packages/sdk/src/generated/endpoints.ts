@@ -105,6 +105,7 @@ import type {
   ConfigureIntegrationContentRequest,
   ConfigureInternalRequestsRequest,
   ConfigureLinearProductLinkRequest,
+  ConfigureMcpActionsDelegationRequest,
   ConfigureMcpClientsRequest,
   ConfigureMcpContentDelegationRequest,
   ConfigurePersonalAccessTokensSettingRequest,
@@ -192,6 +193,7 @@ import type {
   MailboxConnected,
   MailboxCreated,
   MailboxList,
+  McpActionsDelegation,
   McpClients,
   McpConsent,
   McpConsentDecision,
@@ -4103,6 +4105,62 @@ export const mailboxesStart = async (id: string, options?: Parameters<typeof tas
     method: 'POST'
 
 
+  }
+);}
+
+
+
+export const getMcpActionsDelegationReadUrl = () => {
+
+
+
+
+  return `/v1/mcp-actions-delegation`
+}
+
+export const mcpActionsDelegationRead = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<McpActionsDelegation> => {
+
+  return tasukeFetch<McpActionsDelegation>(getMcpActionsDelegationReadUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getMcpActionsDelegationConfigureUrl = () => {
+
+
+
+
+  return `/v1/mcp-actions-delegation`
+}
+
+export const mcpActionsDelegationConfigure = async (configureMcpActionsDelegationRequest: ConfigureMcpActionsDelegationRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<McpActionsDelegation> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<McpActionsDelegation>(getMcpActionsDelegationConfigureUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(configureMcpActionsDelegationRequest)
   }
 );}
 

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { mcpContentDelegationConfiguredPayloadSchema } from './mcp-content.js';
+import { mcpActionsDelegationConfiguredPayloadSchema } from './mcp-actions.js';
 import { mcpClientsConfiguredPayloadSchema } from './mcp.js';
 
 /**
@@ -19,6 +20,8 @@ export const installationEventSchemas = {
   'installation.mcp-clients-configured': mcpClientsConfiguredPayloadSchema,
   /** ADR-0104 §7: a TENANT_ADMIN changed whether a PRODUCT_ADMIN may turn the MCP content of their products on and off; the actor rides on the envelope. */
   'installation.mcp-content-delegation-configured': mcpContentDelegationConfiguredPayloadSchema,
+  /** ADR-0153 §5: a TENANT_ADMIN changed whether a PRODUCT_ADMIN may turn the MCP actions of their products on and off; the actor rides on the envelope. */
+  'installation.mcp-actions-delegation-configured': mcpActionsDelegationConfiguredPayloadSchema,
   /** ADR-0131 §4: a TENANT_ADMIN turned the personal access tokens on or off; the actor rides on the envelope. */
   'installation.personal-access-tokens-configured': z.strictObject({ enabled: z.boolean() }),
   /** ADR-0140 §5: a TENANT_ADMIN turned the direct messages of Slack on or off; the actor rides on the envelope. */

@@ -212,11 +212,29 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
   describe('the MCP action facts (ADR-0153: the reply switches, the delegation and the limit, each only on its own event)', () => {
     const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
 
+    it('keeps whether product administrators may configure the MCP actions', () => {
+      expect(factsOf({ productAdminsMayConfigure: true }, 'installation.mcp-actions-delegation-configured')).toEqual({ productAdminsMayConfigure: true });
+    });
+
     it('keeps the reply flag of each enabled client next to its content flags, and drops the list when it is not a boolean', () => {
       expect(factsOf({ clients: [{ client: 'claude', conversation: true, reply: true, note: 'x' }, { client: 'slackbot', reply: false }] }, 'installation.mcp-clients-configured')).toEqual({
         clients: [{ client: 'claude', conversation: true, reply: true }, { client: 'slackbot', reply: false }],
       });
       expect(factsOf({ clients: [{ client: 'claude', reply: 'yes' }] }, 'installation.mcp-clients-configured')).toEqual({});
+    });
+
+    it.each([
+      ['installation.mcp-actions-delegation-configured'],
+      ['products.mcp-content-configured'],
+      ['installation.mcp-content-delegation-configured'],
+      ['installation.settings-changed'],
+      [undefined],
+    ])('opens each key only on its own event (%s)', (eventType) => {
+      const expected: Record<string, unknown> = { productId: PRODUCT };
+      if (eventType === 'products.mcp-actions-configured') expected['reply'] = true;
+      if (eventType === 'installation.mcp-actions-delegation-configured' || eventType === 'installation.mcp-content-delegation-configured') expected['productAdminsMayConfigure'] = true;
+      if (eventType === 'installation.mcp-reply-limit-configured') expected['perHour'] = 20;
+      expect(factsOf({ productId: PRODUCT, reply: true, productAdminsMayConfigure: true, perHour: 20 }, eventType)).toEqual(expected);
     });
   });
 

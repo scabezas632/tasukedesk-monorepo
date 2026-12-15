@@ -4,6 +4,7 @@ import {
   configureMcpReplyLimitRequestSchema,
   configureProductMcpActionsRequestSchema,
   DEFAULT_MCP_REPLY_LIMIT_PER_HOUR,
+  installationEventSchemas,
   mcpActionsDelegationSchema,
   mcpClientsSchema,
   mcpReplyLimitSchema,
@@ -42,5 +43,9 @@ describe('the MCP actions of ADR-0153', () => {
     const entry = { client: 'claude', conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false };
     expect(mcpClientsSchema.safeParse({ clients: [{ ...entry, reply: true }], updatedAt: null, catalog: [] }).success).toBe(true);
     expect(mcpClientsSchema.safeParse({ clients: [entry], updatedAt: null, catalog: [] }).success).toBe(false);
+  });
+
+  it('records the events with their payloads', () => {
+    expect(installationEventSchemas['installation.mcp-actions-delegation-configured'].safeParse({ productAdminsMayConfigure: true }).success).toBe(true);
   });
 });
