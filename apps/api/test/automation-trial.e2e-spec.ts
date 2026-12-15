@@ -66,7 +66,7 @@ describe('the trial of an automation rule through the app', () => {
     const toProduct = { trigger: { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' }, conditions: { all: [{ field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS', value: w.productB }], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'URGENT' }] };
     expect((await trial({ ticketNumber, rule: toProduct, internalRequestProductId: w.productB }).expect(200)).body).toMatchObject({ applies: true, conditions: { all: [{ holds: true, actual: w.productB }] } });
     expect((await trial({ ticketNumber, rule: toProduct }).expect(200)).body).toMatchObject({ applies: false, conditions: { all: [{ holds: false }] } });
-    const notice = { trigger: toProduct.trigger, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Recibimos {{ticket.number}}' }] };
+    const notice = { trigger: toProduct.trigger, conditions: { all: [], any: [] }, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Recibimos {{ticket.number}}' }] };
     expect(w.problem(await trial({ ticketNumber, rule: notice, internalRequestProductId: w.productB }).expect(422))).toMatchObject({ code: 'INVALID_AUTOMATION_RULE', field: 'actions' });
   });
 
