@@ -28,11 +28,11 @@ test.describe('the form of a product', () => {
     const topics = page.locator('[data-part="form-topics"]');
     const row = page.locator('[data-part="field"][data-key="obraAfectada"]');
     await test.step('require it on «Acceso»', async () => {
-      await topics.getByRole('button', { name: /^Acceso/ }).click();
+      await topics.getByRole('treeitem', { name: /^Acceso/ }).click();
       await expect(row.locator('[data-part="rule-source"]')).toHaveText(message('config.formFields.ruleSource.DEFAULT'));
       await row.getByRole('radio', { name: message('config.formFields.rules.REQUIRED.name') }).check();
       await expect(row.locator('[data-part="rule-source"]')).toHaveText(message('config.formFields.ruleSource.TOPIC'));
-      await expect(topics.getByRole('button', { name: /^Acceso/ }).locator('[data-part="topic-summary"]')).toHaveText(message('config.formFields.topics.summary', { visible: 1, required: 1 }));
+      await expect(topics.getByRole('treeitem', { name: /^Acceso/ }).locator('[data-part="topic-summary"]')).toHaveText(message('config.formFields.topics.summary', { visible: 1, required: 1 }));
     });
 
     await test.step('the preview asks for it, and the subtopic inherits the rule', async () => {
@@ -42,7 +42,7 @@ test.describe('the form of a product', () => {
       await preview.getByLabel(message('config.formFields.preview.requiredLabel', { label: 'Obra afectada' })).fill('Las Condes');
       await expect(preview.locator('[data-part="preview-ready"]')).toHaveText(message('config.formFields.preview.ready'));
 
-      await topics.getByRole('button', { name: /^Problema de Login/ }).click();
+      await topics.getByRole('treeitem', { name: /^Problema de Login/ }).click();
       await expect(row.locator('[data-part="rule-source"]')).toHaveText(message('config.formFields.ruleSource.INHERITED', { topic: 'Acceso' }));
       await expect(row.getByRole('radio', { name: message('config.formFields.rules.REQUIRED.name') })).toBeChecked();
     });
@@ -70,6 +70,8 @@ test.describe('the form of a product', () => {
         await dialog.locator('[data-part="option"] input').nth(-2).fill(option);
       }
     });
+    // A field is one line: what the customer does with it, its condition and its key are in the details, one click away.
+    await page.locator('[data-part="field"][data-key="modulos"] [data-part="field-toggle"]').click();
     await expect(page.locator('[data-part="field"][data-key="modulos"]')).toContainText(message('config.formFields.types.MULTI_SELECT.sentence'));
     await add('Lámina', async (dialog) => {
       await dialog.getByLabel(message('config.formFields.defaultRule'), { exact: true }).selectOption('HIDDEN');
@@ -77,6 +79,7 @@ test.describe('the form of a product', () => {
       await dialog.getByLabel(message('config.formFields.condition.controller'), { exact: true }).selectOption({ label: 'Módulos' });
       await dialog.getByRole('group', { name: message('config.formFields.condition.valuesContains', { field: 'Módulos' }) }).getByLabel('Planos').check();
     });
+    await page.locator('[data-part="field"][data-key="lamina"] [data-part="field-toggle"]').click();
     await expect(page.locator('[data-part="field"][data-key="lamina"] [data-part="field-condition"]')).toHaveText(
       message('config.formFields.condition.summaryContains', { rule: message('config.formFields.rules.REQUIRED.name'), field: 'Módulos', values: 'Planos' }),
     );
@@ -105,6 +108,7 @@ test.describe('the form of a product', () => {
       await dialog.getByLabel(message('config.formFields.source'), { exact: true }).selectOption('HOST');
       await dialog.getByRole('button', { name: message('common.add') }).click();
       await expect(dialog).toBeHidden();
+      await page.locator('[data-part="field"][data-key="obra"] [data-part="field-toggle"]').click();
       await expect(page.locator('[data-part="field"][data-key="obra"]')).toContainText(message('config.formFields.sources.HOST.sentence'));
       const preview = page.locator('[data-part="form-preview"]');
       await expect(preview.getByLabel('Obra', { exact: true })).toHaveValue('sample-1');
@@ -119,12 +123,14 @@ test.describe('the form of a product', () => {
       await dialog.getByLabel(message('config.formFields.trust'), { exact: true }).selectOption('TOKEN');
       await dialog.getByRole('button', { name: message('common.add') }).click();
       await expect(dialog).toBeHidden();
+      // The form fields are in «Formulario»; the context field is not among them, and is listed in its own tab.
+      await expect(page.locator('[data-part="field"][data-key="plan"]')).toHaveCount(0);
+      await expect(page.locator('[data-part="field-count"]')).toHaveText(message('config.formFields.count', { active: 2, max: 20 }));
+      await page.getByRole('tab', { name: message('config.formFields.tabs.context', { count: 1 }) }).click();
       const context = page.locator('[data-part="form-context"]');
       await expect(context.locator('[data-part="context-field"][data-key="plan"]')).toContainText(message('config.formFields.trusts.TOKEN.name'));
       await expect(context.locator('[data-part="example-token"]')).toContainText('"tasuke_context"');
       await expect(context.locator('[data-part="example-host"]')).toContainText('"obra"');
-      await expect(page.locator('[data-part="field"][data-key="plan"]')).toHaveCount(0);
-      await expect(page.locator('[data-part="field-count"]')).toHaveText(message('config.formFields.count', { active: 2, max: 20 }));
     });
   });
 });

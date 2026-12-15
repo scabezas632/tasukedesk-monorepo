@@ -4113,6 +4113,27 @@
       "title": "Formulario",
       "description": "Los campos que el cliente completa en el widget después de elegir el tema, y cuáles pide cada tema.",
       "add": "Agregar campo",
+      "tabs": {
+        "label": "Partes del formulario",
+        "form": "Formulario ({count})",
+        "context": "Contexto ({count})",
+        "archived": "Archivados ({count})"
+      },
+      "helpToggle": "¿Qué significa cada regla?",
+      "notices": {
+        "title": "{count} aviso sobre este formulario | {count} avisos sobre este formulario",
+        "show": "Ver",
+        "hide": "Ocultar",
+        "seeField": "Ver el campo",
+        "list": "Avisos sobre este formulario"
+      },
+      "addMenu": {
+        "label": "Otras formas de agregar un campo",
+        "new": "Campo nuevo",
+        "newHint": "Solo para este producto.",
+        "organization": "De la organización",
+        "organizationHint": "Usa un campo que ya comparten otros productos."
+      },
       "count": "{active} de {max} campos activos",
       "limitReached": "El producto llegó al máximo de {max} campos activos. Archiva uno para agregar otro.",
       "empty": {
@@ -4122,10 +4143,9 @@
       "table": "Campos del formulario",
       "columns": {
         "field": "Campo",
-        "rule": "Regla",
-        "ruleIn": "Regla en «{topic}»"
+        "ruleIn": "Regla en «{topic}»",
+        "ruleBase": "Regla por defecto"
       },
-      "byDefault": "Por defecto: {rule}",
       "edit": "Editar",
       "moveUp": "Subir",
       "moveDown": "Bajar",
@@ -4133,6 +4153,7 @@
       "restore": "Restaurar",
       "archivedTitle": "Archivados",
       "archivedHint": "No aparecen en formularios nuevos; sus valores siguen en los tickets que los tienen.",
+      "archivedEmpty": "No hay campos archivados.",
       "unifying": "Se está unificando con un campo de la organización: no se puede editar hasta que termine.",
       "addTitle": "Nuevo campo",
       "editTitle": "Editar «{name}»",
@@ -4208,7 +4229,6 @@
         "useAgain": "Volver a usar",
         "useAgainTitle": "Volver a usar «{name}»",
         "useAgainText": "El campo vuelve al formulario con su regla por defecto; los temas no recuperan las reglas que tenían.",
-        "add": "Agregar un campo de la organización",
         "addTitle": "Agregar un campo de la organización",
         "addHint": "El nombre, la ayuda y las opciones son los de la organización; en este producto se decide la regla, la condición y quién lo ve.",
         "addNone": "Este producto ya usa todos los campos activos de la organización.",
@@ -4347,13 +4367,31 @@
         "DEFAULT": "Por defecto del campo"
       },
       "inherit": "Volver a heredar",
+      "chips": {
+        "hostList": "Lista del producto",
+        "suggestedList": "Lista sugerida",
+        "organization": "Organización",
+        "controls": "Controla {count} campo | Controla {count} campos",
+        "conditional": "Condicional",
+        "warning": "1 aviso"
+      },
+      "toggleDetails": "Ver u ocultar el detalle de «{name}»",
+      "keyForCode": "Clave para el código",
+      "baseNote": "Formulario base: las reglas por defecto, las que heredan todos los temas. Se cambian al editar cada campo; elige un tema para fijar sus reglas.",
       "subtopicWarning": "«{field}» decide qué otros campos aparecen y solo se ve en «{topic}». Si sus opciones solo tienen sentido ahí, conviene convertirlas en subtemas de «{topic}».",
       "topics": {
         "title": "Ver el formulario de",
-        "none": "Sin tema",
+        "none": "Formulario base",
         "summary": "Visibles: {visible} · Obligatorios: {required}",
         "search": "Buscar tema",
-        "noMatch": "Ningún tema coincide con «{query}»."
+        "noMatch": "Ningún tema coincide con «{query}».",
+        "list": "Temas",
+        "countsLegend": "Visibles / Oblig.",
+        "ownLegend": "Tiene reglas propias",
+        "ownRules": "{count} regla propia | {count} reglas propias",
+        "children": "{count} subtema | {count} subtemas",
+        "open": "Abrir «{topic}»",
+        "close": "Cerrar «{topic}»"
       },
       "condition": {
         "title": "Condición",
@@ -4413,7 +4451,6 @@
           "HOST": "No se pide por correo: las opciones las manda el producto.",
           "SUGGESTED": "No se pide por correo: el producto sugiere su valor."
         },
-        "topic": "Sin automatización que los pida por correo",
         "suggest": {
           "CREATE": "Cuando un ticket de «{topic}» llega por correo, ninguna automatización pide al cliente los campos obligatorios que faltan.",
           "OFF": "La automatización «{rule}» pide los campos que faltan, pero está apagada.",
@@ -4422,7 +4459,9 @@
           "LINK": "La automatización «{rule}» pide los campos que faltan, pero sin el enlace para completarlos en una página."
         },
         "create": "Crear automatización",
-        "edit": "Editar «{rule}»"
+        "edit": "Editar «{rule}»",
+        "covered": "Si falta un campo obligatorio, se pide por correo con «{rule}».",
+        "seeRule": "Ver regla"
       },
       "glossary": {
         "summary": "Qué significa cada regla, cada modo de llenado y cada tipo de campo",

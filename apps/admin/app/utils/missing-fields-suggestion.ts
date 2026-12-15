@@ -55,11 +55,14 @@ function canHold(condition: AutomationCondition, topicId: string): boolean {
 const anyCanHold = (any: readonly AutomationCondition[], topicId: string): boolean => any.length === 0 || any.some((condition) => canHold(condition, topicId));
 const reaches = (rule: AutomationRule, topicId: string): boolean => !runsOnCreation(rule) && rule.conditions.all.every((condition) => canHold(condition, topicId)) && anyCanHold(rule.conditions.any, topicId);
 
+/** The rules that are on, name the missing fields and reach the topic, in the order of the rules. */
+const askingOn = (rules: readonly AutomationRule[], topicId: string): AutomationRule[] => rules.filter((rule) => asks(rule) && rule.enabled && reaches(rule, topicId));
+
 /** What to suggest so the required fields of a topic are asked for by e-mail, in the order of the rules; `undefined` when one that is on already asks for them with the link. */
 export function missingFieldsSuggestion(rules: readonly AutomationRule[], topicId: string): MissingFieldsSuggestion | undefined {
   const naming = rules.filter(asks);
   const on = naming.filter((rule) => rule.enabled);
-  const asking = on.filter((rule) => reaches(rule, topicId));
+  const asking = askingOn(rules, topicId);
   if (asking[0] !== undefined) return asking.some(carriesTheLink) ? undefined : { kind: 'LINK', rule: asking[0] };
   if (on[0] !== undefined) return { kind: 'TOPIC', rule: on[0] };
   if (naming[0] !== undefined) return { kind: 'OFF', rule: naming[0] };
@@ -67,16 +70,35 @@ export function missingFieldsSuggestion(rules: readonly AutomationRule[], topicI
   return writing === undefined ? { kind: 'CREATE' } : { kind: 'TEXT', rule: writing };
 }
 
+/** Whether a topic requires a field the customer can answer by e-mail (`ASKED`): the only ones a rule has to ask for. */
+const requiresAskedField = (catalog: CustomFieldCatalog, topics: readonly Topic[], topicId: string): boolean => {
+  const asked = new Set(catalog.fields.filter((field) => emailAskOf(field) === 'ASKED').map((field) => field.id));
+  return [...rulesFor(catalog, topics, topicId).values()].some((rule) => rule.rule === 'REQUIRED' && asked.has(rule.fieldId));
+};
+
 /** The topics in use that require a field the customer can answer and have something to suggest about asking for it, each with what. */
 export function topicsWithUnaskedFields(catalog: CustomFieldCatalog, topics: readonly Topic[], rules: readonly AutomationRule[]): Map<string, MissingFieldsSuggestion> {
-  const asked = new Set(catalog.fields.filter((field) => emailAskOf(field) === 'ASKED').map((field) => field.id));
   return new Map(
     topics.flatMap((topic): [string, MissingFieldsSuggestion][] => {
-      if (topic.archived || ![...rulesFor(catalog, topics, topic.id).values()].some((rule) => rule.rule === 'REQUIRED' && asked.has(rule.fieldId))) return [];
+      if (topic.archived || !requiresAskedField(catalog, topics, topic.id)) return [];
       const suggestion = missingFieldsSuggestion(rules, topic.id);
       return suggestion === undefined ? [] : [[topic.id, suggestion]];
     }),
   );
+}
+
+/**
+ * ADR-0152 §7: the e-mail line of a topic. `COVERED`: a rule that is on and reaches the topic already asks for the missing fields with the link (the first one, which the line names).
+ * `SUGGESTION`: nothing does, and this is what to suggest. `undefined`: the topic requires no field the customer can answer by e-mail, so there is nothing to say.
+ */
+export type EmailLine = { readonly kind: 'COVERED'; readonly rule: AutomationRule } | { readonly kind: 'SUGGESTION'; readonly suggestion: MissingFieldsSuggestion };
+
+export function emailLineOf(catalog: CustomFieldCatalog, topics: readonly Topic[], rules: readonly AutomationRule[], topicId: string): EmailLine | undefined {
+  if (!requiresAskedField(catalog, topics, topicId)) return undefined;
+  const covering = askingOn(rules, topicId).find(carriesTheLink);
+  if (covering !== undefined) return { kind: 'COVERED', rule: covering };
+  const suggestion = missingFieldsSuggestion(rules, topicId);
+  return suggestion === undefined ? undefined : { kind: 'SUGGESTION', suggestion };
 }
 
 type CustomerLanguage = ReplySettings['customerLanguage'];

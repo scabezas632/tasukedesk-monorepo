@@ -41,7 +41,7 @@ function make(options: { fields?: CustomField[]; submit?: (action: ConfigAction)
   return { wrapper, submit: submit as ReturnType<typeof vi.fn> };
 }
 type W = ReturnType<typeof make>['wrapper'];
-const row = (wrapper: W, key: string) => wrapper.get(`tbody tr[data-key="${key}"]`);
+const row = (wrapper: W, key: string) => wrapper.get(`[data-part="field"][data-key="${key}"]`);
 const dialogOf = (wrapper: W, title: string) => wrapper.findAll('dialog').find((d) => d.text().includes(title))!;
 const act = async (wrapper: W, key: string, part: string) => {
   const target = row(wrapper, key);
@@ -53,7 +53,7 @@ const act = async (wrapper: W, key: string, part: string) => {
 describe('the fields of the organization on «Formulario» (ADR-0120 §2, §3, §7, §12)', () => {
   it('marks a field of the organization, and only those, in words', () => {
     const { wrapper } = make();
-    expect(row(wrapper, 'plan').get('[data-part="organization-badge"]').text()).toBe(copy.badge);
+    expect(row(wrapper, 'plan').get('[data-part="organization-badge"]').text()).toBe(es.config.formFields.chips.organization);
     expect(row(wrapper, 'projectId').find('[data-part="organization-badge"]').exists()).toBe(false);
     expect(wrapper.text()).not.toContain('ORGANIZATION');
     wrapper.unmount();
@@ -115,6 +115,7 @@ describe('the fields of the organization on «Formulario» (ADR-0120 §2, §3, �
 
   it('uses again a field of the organization it stopped using, instead of restoring it', async () => {
     const { wrapper, submit } = make();
+    await wrapper.findAll('[role="tab"]')[2]!.trigger('click');
     const item = wrapper.findAll('[data-part="archived-field"]').find((n) => n.text().includes('Región'))!;
     await item.get('[data-part="use-again"]').trigger('click');
     await flushPromises();
@@ -126,6 +127,7 @@ describe('the fields of the organization on «Formulario» (ADR-0120 §2, §3, �
 
   it('adds a field of the organization the product does not use, a taken key disabled with its reason', async () => {
     const { wrapper, submit } = make();
+    await wrapper.get('[data-part="add-menu"]').trigger('click');
     await wrapper.get('[data-part="add-organization-field"]').trigger('click');
     const dialog = dialogOf(wrapper, copy.addTitle);
     const choices = dialog.findAll('[data-part="organization-choice"]');
@@ -144,6 +146,7 @@ describe('the fields of the organization on «Formulario» (ADR-0120 §2, §3, �
 
   it('offers no field of the organization when it could not be read', () => {
     const { wrapper } = make({ organizationFields: undefined });
+    expect(wrapper.find('[data-part="add-menu"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="add-organization-field"]').exists()).toBe(false);
     wrapper.unmount();
   });

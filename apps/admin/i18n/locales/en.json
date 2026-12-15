@@ -4113,6 +4113,27 @@
       "title": "Form",
       "description": "The fields the customer fills in the widget after choosing the topic, and which ones each topic asks for.",
       "add": "Add field",
+      "tabs": {
+        "label": "Parts of the form",
+        "form": "Form ({count})",
+        "context": "Context ({count})",
+        "archived": "Archived ({count})"
+      },
+      "helpToggle": "What does each rule mean?",
+      "notices": {
+        "title": "{count} warning about this form | {count} warnings about this form",
+        "show": "Show",
+        "hide": "Hide",
+        "seeField": "See the field",
+        "list": "Warnings about this form"
+      },
+      "addMenu": {
+        "label": "Other ways to add a field",
+        "new": "New field",
+        "newHint": "Only for this product.",
+        "organization": "From the organization",
+        "organizationHint": "Uses a field that other products already share."
+      },
       "count": "{active} of {max} active fields",
       "limitReached": "The product reached the most of {max} active fields. Archive one to add another.",
       "empty": {
@@ -4122,10 +4143,9 @@
       "table": "Fields of the form",
       "columns": {
         "field": "Field",
-        "rule": "Rule",
-        "ruleIn": "Rule in «{topic}»"
+        "ruleIn": "Rule in «{topic}»",
+        "ruleBase": "Default rule"
       },
-      "byDefault": "By default: {rule}",
       "edit": "Edit",
       "moveUp": "Move up",
       "moveDown": "Move down",
@@ -4133,6 +4153,7 @@
       "restore": "Restore",
       "archivedTitle": "Archived",
       "archivedHint": "They do not appear in new forms; their values stay on the tickets that have them.",
+      "archivedEmpty": "There are no archived fields.",
       "unifying": "Being unified with an organization field: it cannot be edited until it finishes.",
       "addTitle": "New field",
       "editTitle": "Edit «{name}»",
@@ -4208,7 +4229,6 @@
         "useAgain": "Use again",
         "useAgainTitle": "Use «{name}» again",
         "useAgainText": "The field returns to the form with its default rule; the topics do not get back the rules they had.",
-        "add": "Add an organization field",
         "addTitle": "Add an organization field",
         "addHint": "The name, help and options are the organization's; this product decides the rule, the condition and who sees it.",
         "addNone": "This product already uses every active organization field.",
@@ -4347,13 +4367,31 @@
         "DEFAULT": "The field's default"
       },
       "inherit": "Inherit again",
+      "chips": {
+        "hostList": "List from the product",
+        "suggestedList": "Suggested list",
+        "organization": "Organization",
+        "controls": "Controls {count} field | Controls {count} fields",
+        "conditional": "Conditional",
+        "warning": "1 warning"
+      },
+      "toggleDetails": "Show or hide the details of «{name}»",
+      "keyForCode": "Key for the code",
+      "baseNote": "Base form: the default rules, the ones every topic inherits. They change when you edit each field; choose a topic to set its rules.",
       "subtopicWarning": "«{field}» decides which other fields appear and is seen only in «{topic}». If its options only make sense there, consider turning them into subtopics of «{topic}».",
       "topics": {
         "title": "See the form of",
-        "none": "No topic",
+        "none": "Base form",
         "summary": "Visible: {visible} · Required: {required}",
         "search": "Search topics",
-        "noMatch": "No topic matches «{query}»."
+        "noMatch": "No topic matches «{query}».",
+        "list": "Topics",
+        "countsLegend": "Visible / Req.",
+        "ownLegend": "Has its own rules",
+        "ownRules": "{count} own rule | {count} own rules",
+        "children": "{count} subtopic | {count} subtopics",
+        "open": "Open «{topic}»",
+        "close": "Close «{topic}»"
       },
       "condition": {
         "title": "Condition",
@@ -4413,7 +4451,6 @@
           "HOST": "Not asked for by e-mail: the product sends its options.",
           "SUGGESTED": "Not asked for by e-mail: the product suggests its value."
         },
-        "topic": "No automation asks for them by e-mail",
         "suggest": {
           "CREATE": "When a ticket of «{topic}» arrives by e-mail, no automation asks the customer for the required fields it misses.",
           "OFF": "The automation «{rule}» asks for the missing fields, but it is off.",
@@ -4422,7 +4459,9 @@
           "LINK": "The automation «{rule}» asks for the missing fields, but without the link to complete them on a page."
         },
         "create": "Create automation",
-        "edit": "Edit «{rule}»"
+        "edit": "Edit «{rule}»",
+        "covered": "If a required field is missing, it is asked for by e-mail with «{rule}».",
+        "seeRule": "See rule"
       },
       "glossary": {
         "summary": "What each rule, each way of filling and each type of field means",

@@ -318,7 +318,8 @@ a 3 construidas; la analítica por campo queda para un ADR futuro de informes pe
   internos; un `TEXT` además necesita el contenido de mensajes de ADR-0070 (ver [06](06-integraciones.md)).
 - **Panel**: la página «Formulario» de la configuración del producto administra campos, reglas y condiciones, con la
   vista previa del widget; la pantalla «Temas» muestra las reglas solo lectura. Si el producto recibe correo, también dice
-  qué campos se piden por correo y sugiere la automatización que los pide (ADR-0145 §4). El detalle del ticket tiene la sección
+  qué campos se piden por correo y, en el tema elegido, con qué automatización o cuál sugiere crear (ADR-0145 §4,
+  ADR-0152 §7). Los campos van en una línea con el detalle desplegable y los temas en un árbol plegable (ADR-0152). El detalle del ticket tiene la sección
   «Campos», con el aviso «Faltan campos obligatorios», el botón «Pedir al cliente» en un ticket de correo (ADR-0145 §8) y,
   plegados, los valores que «No aplican a este tema».
 

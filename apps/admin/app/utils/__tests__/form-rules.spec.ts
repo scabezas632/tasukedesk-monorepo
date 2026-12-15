@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Topic } from '@tasuke/sdk';
-import { conditionChoices, controllerCandidates, dependentsOf, previewOf, rulesFor, subtopicWarnings, topicSummary } from '../form-rules';
+import { conditionChoices, controllerCandidates, dependentsOf, previewOf, ownRuleCount, rulesFor, subtopicWarnings, topicSummary } from '../form-rules';
 import { aCatalog, aField } from './custom-field-fixtures';
 
 const topic = (id: string, parentTopicId: string | null = null, archived = false): Topic => ({ id, name: id, productId: 'p', parentTopicId, depth: parentTopicId === null ? 1 : 2, archived });
@@ -135,5 +135,22 @@ describe('the preview of a list of site options (ADR-0118 §7, §9)', () => {
     expect(previewOf(hostCatalog, topics, null, { projectId: 'sample-1' }, samples).missing).toEqual([]);
     expect(previewOf(hostCatalog, topics, null, { projectId: 'other' }, samples).missing.map((field) => field.key)).toEqual(['projectId']);
     expect(previewOf(hostCatalog, topics, null, {}, {}).visible).toEqual([]);
+  });
+});
+
+describe('the rules a topic fixes itself (ADR-0152 §6)', () => {
+  const one = aField({ id: 'f1', key: 'a', label: 'A' });
+  const two = aField({ id: 'f2', key: 'b', label: 'B' });
+  const catalog = aCatalog([one, two], [
+    { topicId: 't1', fieldId: 'f1', rule: 'REQUIRED' },
+    { topicId: 't1', fieldId: 'f2', rule: 'HIDDEN' },
+    { topicId: 't2', fieldId: 'f1', rule: 'HIDDEN' },
+  ]);
+
+  it('counts only the rules of that topic, none for a topic without rules or for the base form', () => {
+    expect(ownRuleCount(catalog, 't1')).toBe(2);
+    expect(ownRuleCount(catalog, 't2')).toBe(1);
+    expect(ownRuleCount(catalog, 't3')).toBe(0);
+    expect(ownRuleCount(catalog, null)).toBe(0);
   });
 });

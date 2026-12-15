@@ -33,7 +33,7 @@ const hasExamples = computed(() => Object.keys(examples.value).length > 0);
   >
     <h2
       :id="headingId"
-      class="context__title"
+      class="context__title sr-only"
     >
       {{ t('config.formFields.context.title') }}
     </h2>
@@ -194,9 +194,17 @@ const hasExamples = computed(() => Object.keys(examples.value).length > 0);
   font-size: var(--text-sm);
 }
 
+/* The fields and the examples are white raised surfaces on the canvas, as every list of the panel (DESIGN.md); the rows inside stay flat. */
+.context__list,
+.context__examples {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-tint);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-raised);
+}
+
 .context__list {
   display: grid;
-  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -208,8 +216,11 @@ const hasExamples = computed(() => Object.keys(examples.value).length > 0);
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding-block: var(--space-2);
-  border-bottom: 1px solid var(--color-line);
+  padding: var(--space-2) var(--space-3);
+}
+
+.context__item + .context__item {
+  border-top: 1px solid var(--color-line);
 }
 
 .context__about {
@@ -228,11 +239,12 @@ const hasExamples = computed(() => Object.keys(examples.value).length > 0);
 }
 
 .context__trust {
+  padding: 0 var(--space-2);
   font-size: var(--text-xs);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--color-ink-muted);
+  color: var(--color-ink);
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
 }
 
 .context__sentence {
@@ -246,6 +258,11 @@ const hasExamples = computed(() => Object.keys(examples.value).length > 0);
   display: grid;
   gap: var(--space-2);
   min-width: 0;
+}
+
+.context__examples {
+  margin-top: var(--space-2);
+  padding: var(--space-4);
 }
 
 .example__caption {

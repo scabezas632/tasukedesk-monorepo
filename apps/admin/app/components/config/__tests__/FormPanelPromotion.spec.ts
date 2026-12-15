@@ -45,7 +45,7 @@ function make(options: { fields?: CustomField[]; submit?: (action: ConfigAction)
   return { wrapper, submit: submit as ReturnType<typeof vi.fn> };
 }
 type W = ReturnType<typeof make>['wrapper'];
-const row = (wrapper: W, key: string) => wrapper.get(`tbody tr[data-key="${key}"]`);
+const row = (wrapper: W, key: string) => wrapper.get(`[data-part="field"][data-key="${key}"]`);
 const openMenu = async (wrapper: W, key: string) => {
   await row(wrapper, key).get('[data-part="row-menu"]').trigger('click');
   await flushPromises();
@@ -66,6 +66,7 @@ describe('«Pasar a la organización» on «Formulario» (ADR-0120 §5, §12)', 
     expect(row(wrapper, 'projectId').get('[data-part="promote"]').text()).toBe(copy.promote);
     await openMenu(wrapper, 'plan');
     expect(row(wrapper, 'plan').find('[data-part="promote"]').exists()).toBe(false);
+    await wrapper.findAll('[role="tab"]')[1]!.trigger('click');
     expect(wrapper.get('[data-part="context-field"][data-key="companyId"]').find('[data-part="promote"]').exists()).toBe(true);
     wrapper.unmount();
 
@@ -117,6 +118,7 @@ describe('«Pasar a la organización» on «Formulario» (ADR-0120 §5, §12)', 
 
   it('promotes a context field from «Contexto»', async () => {
     const { wrapper, submit } = make();
+    await wrapper.findAll('[role="tab"]')[1]!.trigger('click');
     await wrapper.get('[data-part="context-field"][data-key="companyId"] [data-part="promote"]').trigger('click');
     await flushPromises();
     await promoteDialog(wrapper).get('form').trigger('submit');

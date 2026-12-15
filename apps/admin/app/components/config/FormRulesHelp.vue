@@ -2,9 +2,10 @@
 import { FIELD_FILLS, FIELD_RULES, FIELD_SOURCES, FIELD_TRUSTS, FIELD_TYPES } from '../../utils/custom-fields';
 
 /**
- * ADR-0118 §9: «Qué significa cada regla, cada modo de llenado y cada tipo de campo», a disclosure that defines the rules (oculto, opcional, obligatorio), where a rule
+ * ADR-0118 §9: «Qué significa cada regla, cada modo de llenado y cada tipo de campo», a glossary that defines the rules (oculto, opcional, obligatorio), where a rule
  * comes from (propia, heredada, por defecto), a condition, the fills (manual, sugerido, contexto), where a list's options come from (estáticas, del sitio), where a
- * context value comes from (página, token firmado) and each type, in words and never with an internal value. Closed until asked for.
+ * context value comes from (página, token firmado) and each type, in words and never with an internal value. ADR-0152 §2, §8: the page shows it only while the toggle
+ * «¿Qué significa cada regla?» of its toolbar is open; the page gives it the `id` that toggle controls.
  */
 const { t } = useI18n();
 const SOURCES = ['own', 'inherited', 'default', 'condition'] as const;
@@ -13,13 +14,11 @@ const KINDS = [...FIELD_FILLS.map((fill) => `fills.${fill}`), ...FIELD_SOURCES.m
 </script>
 
 <template>
-  <details
+  <section
     class="help"
     data-part="rules-help"
+    :aria-label="t('config.formFields.glossary.summary')"
   >
-    <summary class="help__summary">
-      {{ t('config.formFields.glossary.summary') }}
-    </summary>
     <div class="help__body">
       <dl class="help__list">
         <template
@@ -59,7 +58,7 @@ const KINDS = [...FIELD_FILLS.map((fill) => `fills.${fill}`), ...FIELD_SOURCES.m
         </template>
       </dl>
     </div>
-  </details>
+  </section>
 </template>
 
 <style scoped>
@@ -68,15 +67,6 @@ const KINDS = [...FIELD_FILLS.map((fill) => `fills.${fill}`), ...FIELD_SOURCES.m
   background: var(--color-surface);
   border: 1px solid var(--color-line-tint);
   border-radius: var(--radius-card);
-}
-
-.help__summary {
-  min-height: var(--tap);
-  display: flex;
-  align-items: center;
-  font-weight: 600;
-  color: var(--color-action-text);
-  cursor: pointer;
 }
 
 .help__body {
