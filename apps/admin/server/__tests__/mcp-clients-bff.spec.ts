@@ -63,6 +63,20 @@ describe('the AI assistants of the organization', () => {
     expect(callTo('PUT', '/v1/mcp-clients')?.body).toEqual(body);
   });
 
+  it('passes the reply flag of each client to the API (ADR-0153 §5)', async () => {
+    api.stub('PUT', '/v1/mcp-clients', { status: 200, body: view });
+    const body = { clients: [{ client: 'claude', conversation: false, reply: true }, { client: 'cursor', reply: false }] };
+    expect((await mutate(jar, 'PUT', '/api/mcp-clients', body)).status).toBe(200);
+    expect(callTo('PUT', '/v1/mcp-clients')?.body).toEqual(body);
+  });
+
+  it('forwards the 422 of the API for a reply flag on Slackbot: which clients may reply is the API\'s to say', async () => {
+    api.stub('PUT', '/v1/mcp-clients', { status: 422, code: 'MCP_REPLY_NOT_AVAILABLE' });
+    const response = await mutate(jar, 'PUT', '/api/mcp-clients', { clients: [{ client: 'slackbot', reply: true }] });
+    expect([response.status, await response.json()]).toMatchObject([422, { data: { code: 'MCP_REPLY_NOT_AVAILABLE' } }]);
+    expect(callTo('PUT', '/v1/mcp-clients')?.body).toEqual({ clients: [{ client: 'slackbot', reply: true }] });
+  });
+
   it('leaves which clients exist to the API: an id it does not know yet still reaches it', async () => {
     api.stub('PUT', '/v1/mcp-clients', { status: 422, code: 'VALIDATION_FAILED' });
     const response = await mutate(jar, 'PUT', '/api/mcp-clients', { clients: [{ client: 'claude' }] });
@@ -76,6 +90,8 @@ describe('the AI assistants of the organization', () => {
     ['a client id that is not one', { clients: [{ client: 'Slack Bot' }] }],
     ['a content permission that is not a flag', { clients: [{ client: 'slackbot', conversation: 'yes' }] }],
     ['a content kind ADR-0104 does not have', { clients: [{ client: 'slackbot', attachments: true }] }],
+    ['a reply flag that is not a boolean', { clients: [{ client: 'claude', reply: 'yes' }] }],
+    ['an action ADR-0153 does not have', { clients: [{ client: 'claude', close: true }] }],
     ['a field it does not know', { clients: [], tenantId: 'acme' }],
   ])('refuses %s before it reaches the API', async (_label, body) => {
     const response = await mutate(jar, 'PUT', '/api/mcp-clients', body);
@@ -151,6 +167,97 @@ describe('the MCP content switches of a product (ADR-0104 §7)', () => {
   });
 });
 
+describe('the MCP actions delegation of the organization (ADR-0153 §5)', () => {
+  it('reads and sets the flag through the API as the agent', async () => {
+    api.stub('GET', '/v1/mcp-actions-delegation', { status: 200, body: { productAdminsMayConfigure: false, updatedAt: null } });
+    expect(await (await send(jar, '/api/mcp-actions-delegation')).json()).toEqual({ productAdminsMayConfigure: false, updatedAt: null });
+
+    api.stub('PUT', '/v1/mcp-actions-delegation', { status: 200, body: { productAdminsMayConfigure: true, updatedAt: '2026-12-15T10:00:00.000Z' } });
+    const response = await mutate(jar, 'PUT', '/api/mcp-actions-delegation', { productAdminsMayConfigure: true });
+    expect([response.status, await response.json()]).toEqual([200, { productAdminsMayConfigure: true, updatedAt: '2026-12-15T10:00:00.000Z' }]);
+    expect(callTo('PUT', '/v1/mcp-actions-delegation')?.body).toEqual({ productAdminsMayConfigure: true });
+    expect(callTo('PUT', '/v1/mcp-actions-delegation')?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it('forwards a 403 of the API: who may delegate is the API\'s to say', async () => {
+    api.stub('PUT', '/v1/mcp-actions-delegation', { status: 403, code: 'INSUFFICIENT_ROLE' });
+    const response = await mutate(jar, 'PUT', '/api/mcp-actions-delegation', { productAdminsMayConfigure: true });
+    expect([response.status, await response.json()]).toMatchObject([403, { data: { code: 'INSUFFICIENT_ROLE' } }]);
+  });
+
+  it.each([
+    ['no flag', {}],
+    ['a flag that is not a boolean', { productAdminsMayConfigure: 'yes' }],
+    ['a field it does not know', { productAdminsMayConfigure: true, productId: PRODUCT }],
+  ])('refuses %s before it reaches the API', async (_label, body) => {
+    expect((await mutate(jar, 'PUT', '/api/mcp-actions-delegation', body)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+});
+
+describe('the reply limit of the organization (ADR-0153 §7)', () => {
+  it('reads and sets the limit through the API as the agent', async () => {
+    api.stub('GET', '/v1/mcp-reply-limit', { status: 200, body: { perHour: 20, updatedAt: null } });
+    expect(await (await send(jar, '/api/mcp-reply-limit')).json()).toEqual({ perHour: 20, updatedAt: null });
+
+    api.stub('PUT', '/v1/mcp-reply-limit', { status: 200, body: { perHour: 35, updatedAt: '2026-12-15T10:00:00.000Z' } });
+    const response = await mutate(jar, 'PUT', '/api/mcp-reply-limit', { perHour: 35 });
+    expect([response.status, await response.json()]).toEqual([200, { perHour: 35, updatedAt: '2026-12-15T10:00:00.000Z' }]);
+    expect(callTo('PUT', '/v1/mcp-reply-limit')?.body).toEqual({ perHour: 35 });
+  });
+
+  it.each([1, 100])('passes the bound %i to the API', async (perHour) => {
+    api.stub('PUT', '/v1/mcp-reply-limit', { status: 200, body: { perHour, updatedAt: null } });
+    expect((await mutate(jar, 'PUT', '/api/mcp-reply-limit', { perHour })).status).toBe(200);
+    expect(callTo('PUT', '/v1/mcp-reply-limit')?.body).toEqual({ perHour });
+  });
+
+  it.each([
+    ['no limit', {}],
+    ['zero', { perHour: 0 }],
+    ['more than 100', { perHour: 101 }],
+    ['a fraction', { perHour: 2.5 }],
+    ['a number as text', { perHour: '20' }],
+    ['a field it does not know', { perHour: 20, perDay: 5 }],
+  ])('refuses %s before it reaches the API', async (_label, body) => {
+    expect((await mutate(jar, 'PUT', '/api/mcp-reply-limit', body)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+});
+
+describe('the MCP actions of a product (ADR-0153 §5)', () => {
+  it('reads and sets the reply switch through the API as the agent, answering 204 to a change', async () => {
+    api.stub('GET', `/v1/products/${PRODUCT}/mcp-actions`, { status: 200, body: { reply: false, mayConfigure: true } });
+    expect(await (await send(jar, `/api/products/${PRODUCT}/mcp-actions`)).json()).toEqual({ reply: false, mayConfigure: true });
+
+    api.stub('PUT', `/v1/products/${PRODUCT}/mcp-actions`, { status: 204 });
+    const response = await mutate(jar, 'PUT', `/api/products/${PRODUCT}/mcp-actions`, { reply: true });
+    expect(response.status).toBe(204);
+    expect(callTo('PUT', `/v1/products/${PRODUCT}/mcp-actions`)?.body).toEqual({ reply: true });
+  });
+
+  it('forwards a 403 of the API: who may change it is the API\'s to say', async () => {
+    api.stub('PUT', `/v1/products/${PRODUCT}/mcp-actions`, { status: 403, code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' });
+    const response = await mutate(jar, 'PUT', `/api/products/${PRODUCT}/mcp-actions`, { reply: true });
+    expect([response.status, await response.json()]).toMatchObject([403, { data: { code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' } }]);
+  });
+
+  it.each([
+    ['no switch', {}],
+    ['a switch that is not a boolean', { reply: 'yes' }],
+    ['a field it does not know', { reply: true, mayConfigure: true }],
+    ['a content kind', { reply: true, conversation: true }],
+  ])('refuses %s before it reaches the API', async (_label, body) => {
+    expect((await mutate(jar, 'PUT', `/api/products/${PRODUCT}/mcp-actions`, body)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('refuses a product id that is not one before it reaches the API', async () => {
+    expect((await send(jar, '/api/products/not-an-id/mcp-actions')).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+});
+
 describe('without a session', () => {
   it.each([
     ['GET', '/api/mcp-clients'],
@@ -159,6 +266,12 @@ describe('without a session', () => {
     ['PUT', '/api/mcp-content-delegation'],
     ['GET', `/api/products/${PRODUCT}/mcp-content`],
     ['PUT', `/api/products/${PRODUCT}/mcp-content`],
+    ['GET', '/api/mcp-actions-delegation'],
+    ['PUT', '/api/mcp-actions-delegation'],
+    ['GET', '/api/mcp-reply-limit'],
+    ['PUT', '/api/mcp-reply-limit'],
+    ['GET', `/api/products/${PRODUCT}/mcp-actions`],
+    ['PUT', `/api/products/${PRODUCT}/mcp-actions`],
   ])('%s %s answers 401 and asks nothing of the API', async (method, path) => {
     const response = await fetch(path, { method, headers: method === 'GET' ? {} : { origin: panelOrigin(), 'x-tasuke-csrf': '1' } });
     expect(response.status).toBe(401);

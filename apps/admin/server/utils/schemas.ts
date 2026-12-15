@@ -581,6 +581,12 @@ export const internalRequestSettingsBody = z.object({ receivesInternalRequests: 
 export const productMcpContentBody = z.object({ conversation: z.boolean(), internalNotes: z.boolean(), escalationDialogue: z.boolean(), ticketData: z.boolean() }).strict();
 /** ADR-0104 §7: whether a PRODUCT_ADMIN may turn the MCP content of their own products on and off. */
 export const mcpContentDelegationBody = z.object({ productAdminsMayConfigure: z.boolean() }).strict();
+/** ADR-0153 §5: the MCP actions of a product, all of them (`reply` is the only one so far). Actions are not content kinds: they have their own body. Who may change them is the API's to say. */
+export const productMcpActionsBody = z.object({ reply: z.boolean() }).strict();
+/** ADR-0153 §5: whether a PRODUCT_ADMIN may turn the MCP actions of their own products on and off, apart from the delegation of the content. */
+export const mcpActionsDelegationBody = z.object({ productAdminsMayConfigure: z.boolean() }).strict();
+/** ADR-0153 §7: the replies per agent per hour, a whole number from 1 to 100 (the contract's range, which the API checks again). */
+export const mcpReplyLimitBody = z.object({ perHour: z.number().int().min(1).max(100) }).strict();
 export const openInternalRequestBody = z.object({ targetProductId: uuid, subject: freeText(200), description: freeText(20_000), topicId: uuid.optional(), noteIds: z.array(uuid).max(50).optional() }).strict();
 export const internalRequestReplyBody = z.object({ body: freeText(20_000) }).strict();
 export const dependencyParams = z.object({ id: uuid, dependentId: uuid });

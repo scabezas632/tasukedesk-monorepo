@@ -209,6 +209,33 @@ describe('the consent once signed in', () => {
     wrapper.unmount();
   });
 
+  it('says in words the reply scope it asks for (ADR-0153 §4, §8), and no longer that it cannot reply, nor that it reads content', async () => {
+    consent = { ...awaitingConsent, scopes: ['mcp:tickets', 'mcp:reply'] };
+    const wrapper = await open();
+    expect(copy.consent.scopes.reply).toBe('responder a los clientes en su nombre. Cada respuesta sale con su firma 60 segundos después; mientras tanto, se puede deshacer en el panel');
+    expect(wrapper.get('[data-part="consent-can"]').findAll('li').map((item) => item.text())).toEqual([copy.consent.scopes.tickets, copy.consent.scopes.reply]);
+    // Replying is not reading content: the facts-only line stays, and the line about writing no longer says «responder».
+    expect(wrapper.get('[data-part="consent-cannot"]').findAll('li').map((item) => item.text())).toEqual([copy.consent.cannotRead, copy.consent.cannotWriteExceptReply]);
+    expect(copy.consent.cannotWriteExceptReply).not.toContain('responder');
+    expect(wrapper.find('[data-part="consent-content-notice"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('lists the reply scope beside the content scopes, still naming what it cannot read', async () => {
+    consent = { ...awaitingConsent, scopes: ['mcp:tickets', 'mcp:conversation', 'mcp:reply'] };
+    const wrapper = await open();
+    expect(wrapper.get('[data-part="consent-can"]').findAll('li').map((item) => item.text())).toEqual([copy.consent.scopes.tickets, copy.consent.scopes.conversation, copy.consent.scopes.reply]);
+    expect(wrapper.get('[data-part="consent-cannot"]').findAll('li').map((item) => item.text())).toEqual([
+      copy.consent.cannotReadNotes,
+      copy.consent.cannotReadDialogue,
+      copy.consent.cannotReadTicketData,
+      copy.consent.cannotReadOther,
+      copy.consent.cannotWriteExceptReply,
+    ]);
+    expect(wrapper.find('[data-part="consent-content-notice"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
   it('names a scope it does not know with the generic line, never nothing, and treats it as content with the third-party notice', async () => {
     consent = { ...awaitingConsent, scopes: ['mcp:tickets', 'openid'] };
     const wrapper = await open();

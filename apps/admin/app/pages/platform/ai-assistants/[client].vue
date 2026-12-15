@@ -3,9 +3,11 @@ import { computed, ref } from 'vue';
 import type { McpClients, ProductMcpContent } from '@tasuke/sdk';
 import ConfigPage from '../../../components/config/ConfigPage.vue';
 import AiAssistantPanel from '../../../components/platform/AiAssistantPanel.vue';
+import AiAssistantActions from '../../../components/platform/AiAssistantActions.vue';
 import AiAssistantContentPermissions from '../../../components/platform/AiAssistantContentPermissions.vue';
 import UiState from '../../../components/ui/UiState.vue';
-import { AI_ASSISTANTS_ADDRESS, aiAssistantText, clientsAfter, permissionsAfter } from '../../../utils/ai-assistants';
+import { AI_ASSISTANTS_ADDRESS, aiAssistantText, clientsAfter, permissionsAfter, replyAfter } from '../../../utils/ai-assistants';
+import { canReplyFrom } from '../../../utils/mcp-actions';
 import { contentOf, MCP_CONTENT_KINDS } from '../../../utils/mcp-content';
 import type { McpContentKind } from '../../../utils/mcp-content';
 import { platformScreenState } from '../../../utils/platform-screen';
@@ -99,6 +101,22 @@ async function changePermission(kind: McpContentKind, value: boolean): Promise<v
     saving.value = false;
   }
 }
+
+/** ADR-0153 §5: the reply permission of this client changes; the API takes the whole list, so the other clients and every content permission keep theirs. */
+async function changeReply(value: boolean): Promise<void> {
+  const view = clients.data.value;
+  if (view === null || view === undefined) return;
+  saving.value = true;
+  try {
+    clients.data.value = await api<McpClients>('/api/mcp-clients', { method: 'PUT', body: { clients: replyAfter(view, client.value, value) } });
+    pushToast({ kind: 'success', message: t('aiAssistants.actions.toast.saved', { client: name.value }) });
+  } catch (error) {
+    pushToast({ kind: 'error', message: t(problemMessageKey(problemCode(error), (key) => te(key))) });
+    await clients.refresh();
+  } finally {
+    saving.value = false;
+  }
+}
 </script>
 
 <template>
@@ -134,6 +152,17 @@ async function changePermission(kind: McpContentKind, value: boolean): Promise<v
           :permissions="entry"
           :busy="saving"
           @change="changePermission"
+        />
+      </section>
+      <section
+        v-if="standing.enabled && entry && canReplyFrom(client)"
+        class="cfg-card assistant-content"
+      >
+        <AiAssistantActions
+          :client="client"
+          :permissions="entry"
+          :busy="saving"
+          @change="changeReply"
         />
       </section>
     </template>
