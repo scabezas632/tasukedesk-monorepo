@@ -1,7 +1,10 @@
 import { automationRuleCreatedSchema, automationRuleListSchema, automationRuleRunListSchema, cannedResponseCreatedSchema, statusCatalogSchema } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { CreateTeam } from '../src/products/application/create-team.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { configurationWorld } from './support/configuration-world.js';
+import { expectOk } from './support/result.js';
+import { adminOf } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
 
 const SECRET_BODY = 'Canary body: my card 4242 was charged twice';
@@ -102,6 +105,49 @@ describe('automation rules by event through the app', () => {
     await settle();
     expect(await ticket(ticketId)).toMatchObject({ priority: 'HIGH' });
     expect(await runsOf(ruleId)).toHaveLength(1);
+  });
+
+  // ADR-0149: «derivado a TI → …», on every escalation of the ticket to that team, unlike «una derivación se creó».
+  it('runs the rules of «se deriva a un equipo» each time the ticket reaches the team the rule names, and never for another team', async () => {
+    const team = (await w.teamIdsOf(w.grace))[0] as string;
+    const toTeam = { type: 'EVENT', event: 'ESCALATED_TO_TEAM' };
+    const ruleId = await createRule({ name: 'Derivados a TI', trigger: toTeam, conditions: { all: [{ field: 'ESCALATION_TEAM', operator: 'IS', value: team }], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }] });
+    const otherId = await createRule({ name: 'Derivados a otro equipo', trigger: toTeam, conditions: { all: [{ field: 'ESCALATION_TEAM', operator: 'IS_NOT', value: team }], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'LOW' }] });
+    const ticketId = await openTicket();
+    const escalate = () => w.as(w.http.post(`/v1/tickets/${ticketId}/escalations`), w.agent(w.ada)).send({ teamId: team, reason: 'Duplicated charge', summary: 'Canary summary' }).expect(201);
+    await escalate();
+    await escalate(); // a second escalation while the first is open: «una derivación se creó» would not run again
+    await settle();
+    expect(await ticket(ticketId)).toMatchObject({ priority: 'HIGH' });
+    expect(await runsOf(ruleId)).toHaveLength(2);
+    expect(await runsOf(otherId)).toHaveLength(0);
+  });
+
+  // ADR-0149, review R3-001: a redirect names every ticket linked to the escalation in ONE event; each ticket gets its own note of the rule.
+  it('leaves the note of «se deriva a un equipo» on every ticket of an escalation redirected to the team', async () => {
+    const technology = expectOk(await w.app.get(CreateTeam).execute({ actor: adminOf(w.productA), productId: w.productA, name: 'Tecnología', level: 3 })).teamId;
+    const toTeam = { type: 'EVENT', event: 'ESCALATED_TO_TEAM' };
+    await createRule({ name: 'A Tecnología', trigger: toTeam, conditions: { all: [{ field: 'ESCALATION_TEAM', operator: 'IS', value: technology }], any: [] }, actions: [{ type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'Llegó a Tecnología' } }] });
+    const [origin, linked] = [await openTicket(), await openTicket()];
+    const specialists = (await w.teamIdsOf(w.grace))[0] as string;
+    const escalated = await w.as(w.http.post(`/v1/tickets/${origin}/escalations`), w.agent(w.ada)).send({ teamId: specialists, reason: 'Duplicated charge', summary: 'Canary summary' }).expect(201);
+    const { escalationId } = escalated.body as { escalationId: string };
+    await w.as(w.http.post(`/v1/escalations/${escalationId}/tickets`), w.agent(w.ada)).send({ ticketId: linked }).expect(200);
+    await w.as(w.http.post(`/v1/escalations/${escalationId}/redirect`), w.agent(w.grace)).send({ teamId: technology, reason: 'Canary reason: it is a technology case' }).expect(200);
+    await settle();
+    for (const ticketId of [origin, linked]) {
+      const notes = ((await ticket(ticketId))['messages'] as Array<Record<string, unknown>>).filter((message) => message['visibility'] === 'INTERNAL' && message['body'] === 'Llegó a Tecnología');
+      expect(notes).toHaveLength(1);
+    }
+  });
+
+  it('refuses a customer notice and a condition on the team of an escalation where they cannot apply (ADR-0149 §2, §3)', async () => {
+    const team = (await w.teamIdsOf(w.grace))[0] as string;
+    const create = (body: Record<string, unknown>) => w.as(w.http.post(`${rules}${w.productA}/automation-rules`), admin).send({ name: 'x', conditions: { all: [], any: [] }, stopProcessing: false, ...body });
+    const notice = await create({ trigger: { type: 'EVENT', event: 'ESCALATED_TO_TEAM' }, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Hola {{contact.firstName}}' }] }).expect(422);
+    expect(w.problem(notice)).toMatchObject({ code: 'INVALID_AUTOMATION_RULE', field: 'actions', reason: 'INVALID' });
+    const condition = await create({ trigger: { type: 'EVENT', event: 'ESCALATION_CREATED' }, conditions: { all: [{ field: 'ESCALATION_TEAM', operator: 'IS', value: team }], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }] }).expect(422);
+    expect(w.problem(condition)).toMatchObject({ code: 'INVALID_AUTOMATION_RULE', field: 'conditions', reason: 'INVALID' });
   });
 
   it('leaves internal notes authored by the rule: its own text, and a PRODUCT quick reply filled for the ticket', async () => {

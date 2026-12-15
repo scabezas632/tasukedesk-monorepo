@@ -1,16 +1,22 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { AutomationAction } from '@tasuke/sdk';
 import { ACTION_GROUPS } from '../../utils/automation-rule-actions';
 import UiButton from '../ui/UiButton.vue';
 
-/** What a rule can do, by whom it reaches: choosing one adds it. */
+/**
+ * What a rule can do, by whom it reaches: choosing one adds it. `triggerEvent`: the event the rule runs on; the customer notice is not offered for `ESCALATED_TO_TEAM` (ADR-0149 §3: it would tell the
+ * customer which team the ticket went to).
+ */
+const props = defineProps<{ triggerEvent?: string }>();
 const emit = defineEmits<{ pick: [type: AutomationAction['type']] }>();
 const { t } = useI18n();
+const groups = computed(() => ACTION_GROUPS.map(({ id, types }) => ({ id, types: types.filter((type) => type !== 'SEND_CUSTOMER_NOTICE' || props.triggerEvent !== 'ESCALATED_TO_TEAM') })).filter(({ types }) => types.length > 0));
 </script>
 
 <template>
   <div
-    v-for="group in ACTION_GROUPS"
+    v-for="group in groups"
     :key="group.id"
     class="picker"
     role="group"

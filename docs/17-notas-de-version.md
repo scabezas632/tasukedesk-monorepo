@@ -12,6 +12,72 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.27.0 — 2026-12-15
+
+Publicada desde la etiqueta `v0.27.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
+esta sección.
+
+Una automatización puede correr cada vez que un ticket llega a un equipo y preguntar a qué equipo llegó: por ejemplo,
+agregar la etiqueta «Tecnología» a los tickets que se derivan a TI. Sin migraciones, variables nuevas ni cambios en el
+chart; la actualización progresiva (`rolling`) sirve si nadie crea reglas con el disparador nuevo antes de que termine.
+Las reglas de `/v1` suman un disparador y una condición (ver «Cambios que rompen»).
+
+### Qué trae
+
+- **Disparador «Se deriva a un equipo»** ([ADR-0149](adr/0149-disparador-derivacion-a-un-equipo.md)). Corre cada vez
+  que el ticket llega a un equipo: cuando se abre una derivación, cuando el ticket se vincula a una derivación abierta y
+  cuando la derivación se redirige a otro equipo. Corre aunque el ticket ya tenga otras derivaciones abiertas, y en cada
+  ticket de una derivación que tiene varios. La condición «Equipo de la derivación» (es / no es) dice a qué equipo llegó
+  y solo se ofrece con este disparador.
+- **Sin aviso al cliente con ese disparador.** Una regla de «Se deriva a un equipo» no puede usar la acción «Enviar
+  aviso al cliente», porque le diría al cliente a qué equipo interno fue el ticket. Las acciones internas, como agregar
+  una etiqueta o dejar una nota interna, sí.
+- **«Probar con un ticket»** pregunta «Derivado a» en una regla con ese disparador: el equipo al que llega la derivación
+  de la prueba. Empieza con el equipo que nombra la regla.
+- «Se crea una derivación» no cambia: sigue corriendo una sola vez, cuando el ticket pasa a tener una derivación abierta.
+
+### Cambios que rompen
+
+- **Reglas de automatización:** una regla puede traer el disparador nuevo `ESCALATED_TO_TEAM`
+  (`{ "type": "EVENT", "event": "ESCALATED_TO_TEAM" }`) y la condición nueva `ESCALATION_TEAM` (`IS` o `IS_NOT`, con el
+  id de un equipo del producto). Las pueden devolver `GET /v1/products/:productId/automation-rules` y
+  `GET /v1/products/:productId/automation-rules/:ruleId`, y el disparador también
+  `GET /v1/products/:productId/automation-rules/:ruleId/runs`. Una integración que valide las reglas contra las de 0.26.0
+  tiene que aceptarlas.
+
+Lo nuevo es aditivo:
+
+- `escalationTeamId`, opcional, en `POST /v1/products/:productId/automation-rules/trial`: el equipo al que llega la
+  derivación que se prueba.
+- Una regla con `ESCALATION_TEAM` y otro disparador, o con `ESCALATED_TO_TEAM` y la acción `SEND_CUSTOMER_NOTICE`, se
+  rechaza con 422 `INVALID_AUTOMATION_RULE`.
+
+### Actualizar desde 0.26.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin migraciones, variables nuevas ni cambios en
+el chart. Respaldar antes.
+
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API). Una réplica de 0.26.0 no conoce el disparador ni la
+  condición nuevos: crear reglas que los usen recién cuando termine la actualización.
+- **Las reglas guardadas no cambian** ni se enciende ninguna. Las derivaciones anteriores a la actualización no disparan
+  las reglas nuevas.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.27.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). El widget no cambia en esta versión.
+- **Desde 0.25.0 o antes:** vale además lo de [«Actualizar desde 0.25.0»](#actualizar-desde-0250).
+- **Volver a 0.26.0:** sin migraciones, 0.26.0 arranca. Antes de volver, eliminar o cambiar las reglas que usen «Se deriva
+  a un equipo» o «Equipo de la derivación», porque 0.26.0 no las sabe aplicar.
+
+### Limitaciones conocidas (0.27.0)
+
+- El equipo de la derivación solo se puede preguntar con «Se deriva a un equipo», no con otros disparadores ni en las
+  reglas por tiempo.
+- Siguen las [limitaciones de 0.26.0](#limitaciones-conocidas-0260).
+
+### Artefactos
+
+Se completan cuando el flujo `Release` de `v0.27.0` publique las imágenes y el chart.
+
 ## 0.26.0 — 2026-12-14
 
 Publicada desde la etiqueta `v0.26.0` (commit `bfada894`). Las referencias de las imágenes y del chart están en

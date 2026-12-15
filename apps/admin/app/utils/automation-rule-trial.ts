@@ -55,6 +55,7 @@ function sayActual(condition: AutomationCondition, actual: AutomationConditionTr
     case 'COMPANY':
       return held === undefined ? t('config.automations.conditions.noCompany') : (lookup.companyName(held) ?? gone);
     case 'OWNER_TEAM':
+    case 'ESCALATION_TEAM':
       return lookup.teamName(held) ?? gone;
     case 'STATUS':
       return held === undefined ? gone : referenceName('status', held, lookup, t);

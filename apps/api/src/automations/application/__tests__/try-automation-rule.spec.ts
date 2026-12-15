@@ -99,7 +99,7 @@ describe('TryAutomationRule (ADR-0148 §4: what a rule would do to a ticket, wit
   let tally: InMemoryAutomationTicketTally;
   let trial: TryAutomationRule;
 
-  const run = (rule: Partial<AutomationRuleDraft> = {}, overrides: { actor?: ActorRef; productId?: string; ticketNumber?: string } = {}) =>
+  const run = (rule: Partial<AutomationRuleDraft> = {}, overrides: { actor?: ActorRef; productId?: string; ticketNumber?: string; escalationTeamId?: string } = {}) =>
     trial.execute({ actor: admin, productId: PRODUCT, ticketNumber: 'IBU-7', rule: draft(rule), ...overrides });
 
   beforeEach(() => {
@@ -157,6 +157,19 @@ describe('TryAutomationRule (ADR-0148 §4: what a rule would do to a ticket, wit
     expect(opened[0]?.changes).toEqual([]);
   });
 
+  // ADR-0149 §4: a rule by «Se deriva a un equipo» is tried as if the ticket had just reached the team the trial names.
+  it('tries «Equipo de la derivación» on the team the trial names, and holds on none without one', async () => {
+    const OTHER_TEAM = '00000000-0000-7000-8000-0000000000b2';
+    const rule: Partial<AutomationRuleDraft> = {
+      trigger: { type: 'EVENT', event: 'ESCALATED_TO_TEAM' },
+      conditions: { all: [{ field: 'ESCALATION_TEAM', operator: 'IS', value: TEAM }], any: [] },
+      actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }],
+    };
+    expect(expectOk(await run(rule, { escalationTeamId: TEAM }))).toMatchObject({ applies: true, conditions: { all: [{ holds: true, actual: TEAM }], any: [] } });
+    expect(expectOk(await run(rule, { escalationTeamId: OTHER_TEAM }))).toMatchObject({ applies: false, conditions: { all: [{ holds: false, actual: OTHER_TEAM }], any: [] } });
+    expect(expectOk(await run(rule)).conditions.all).toEqual([{ holds: false }]);
+  });
+
   it('gives no value for what the ticket does not have, such as a custom field that is gone', async () => {
     const result = expectOk(await run({ conditions: { all: [{ field: 'CUSTOM_FIELD', fieldId: TOPIC, operator: 'IS', value: 'x' }], any: [] } }));
     expect(result.conditions.all).toEqual([{ holds: false }]);
@@ -207,6 +220,13 @@ describe('TryAutomationRule (ADR-0148 §4: what a rule would do to a ticket, wit
       expect(expectOk(await run(after(6)))).toMatchObject({ applies: false, time: { ...time, inStatus: true, longEnough: false }, actions: [] });
       expect(expectOk(await run(after(4, { category: 'SOLVED', statusId: null })))).toMatchObject({ applies: false, time: { ...time, inStatus: false, longEnough: true }, actions: [] });
     });
+  });
+
+  // ADR-0149 §3: a trial refuses what a save refuses, before it opens any ticket.
+  it('refuses a customer notice on «Se deriva a un equipo», opening no ticket', async () => {
+    const rule: Partial<AutomationRuleDraft> = { trigger: { type: 'EVENT', event: 'ESCALATED_TO_TEAM' }, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Lo revisa {{ticket.number}}' }] };
+    expect(expectErr(await run(rule, { escalationTeamId: TEAM }), InvalidAutomationRuleError)).toMatchObject({ field: 'actions', reason: 'INVALID' });
+    expect(opened).toEqual([]);
   });
 
   it('is the PRODUCT_ADMIN\'s of the product, as the rule is', async () => {

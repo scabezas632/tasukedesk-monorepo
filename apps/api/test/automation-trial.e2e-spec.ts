@@ -53,6 +53,14 @@ describe('the trial of an automation rule through the app', () => {
     expect(await everything()).toEqual(before);
   });
 
+  // ADR-0149 §4: a rule by «se deriva a un equipo» is tried as if the ticket had just reached the team named.
+  it('tries the team of an escalation on the team the request names', async () => {
+    const team = (await w.teamIdsOf(w.grace))[0] as string;
+    const toTeam = { trigger: { type: 'EVENT', event: 'ESCALATED_TO_TEAM' }, conditions: { all: [{ field: 'ESCALATION_TEAM', operator: 'IS', value: team }], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'URGENT' }] };
+    expect((await trial({ ticketNumber, rule: toTeam, escalationTeamId: team }).expect(200)).body).toMatchObject({ applies: true, conditions: { all: [{ holds: true, actual: team }] } });
+    expect((await trial({ ticketNumber, rule: toTeam }).expect(200)).body).toMatchObject({ applies: false, conditions: { all: [{ holds: false }] } });
+  });
+
   it('says which condition fails, for a rule with no name yet', async () => {
     const failing = { ...rule, conditions: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'HIGH' }], any: [] } };
     expect((await trial({ ticketNumber, rule: failing }).expect(200)).body).toMatchObject({ applies: false, conditions: { all: [{ holds: false, actual: 'NORMAL' }] }, actions: [] });

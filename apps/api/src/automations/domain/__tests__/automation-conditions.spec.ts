@@ -10,6 +10,7 @@ const OTHER_TOPIC = '00000000-0000-7000-8000-0000000000c9';
 const STATUS = '00000000-0000-7000-8000-0000000000c2';
 const ADA = '00000000-0000-7000-8000-0000000000e1';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
+const OTHER_TEAM = '00000000-0000-7000-8000-0000000000b2';
 const COMPANY = '00000000-0000-7000-8000-0000000000d1';
 const CHURN = '00000000-0000-7000-8000-0000000000f1';
 const SALES = '00000000-0000-7000-8000-0000000000f2';
@@ -98,6 +99,24 @@ describe('matchesConditions', () => {
     ['a ticket without an alias is not the alias', { field: 'ALIAS', operator: 'IS_NOT', value: ALIAS }, { aliasId: null }, true],
   ])('alias: %s → %s', (_, condition, overrides, expected) => {
     expect(matchesConditions({ all: [condition], any: [] }, facts(overrides))).toBe(expected);
+  });
+
+  // ADR-0149 §2: «Equipo de la derivación», the team the event that ran the rule reached. Without one (a trial without a team) it never holds, not even IS_NOT.
+  it.each<[string, AutomationCondition, Partial<AutomationTicketFacts>, boolean]>([
+    ['the escalation reached the team', { field: 'ESCALATION_TEAM', operator: 'IS', value: TEAM }, { escalationTeamId: TEAM }, true],
+    ['the escalation reached another team', { field: 'ESCALATION_TEAM', operator: 'IS', value: TEAM }, { escalationTeamId: OTHER_TEAM }, false],
+    ['the escalation is not of a team it did not reach', { field: 'ESCALATION_TEAM', operator: 'IS_NOT', value: TEAM }, { escalationTeamId: OTHER_TEAM }, true],
+    ['the escalation is not of the team it reached', { field: 'ESCALATION_TEAM', operator: 'IS_NOT', value: TEAM }, { escalationTeamId: TEAM }, false],
+    ['no escalation team', { field: 'ESCALATION_TEAM', operator: 'IS', value: TEAM }, {}, false],
+    ['no escalation team is not', { field: 'ESCALATION_TEAM', operator: 'IS_NOT', value: TEAM }, {}, false],
+  ])('escalation team: %s → %s', (_, condition, overrides, expected) => {
+    expect(matchesConditions({ all: [condition], any: [] }, facts(overrides))).toBe(expected);
+  });
+
+  it('answers the team the escalation reached as the actual value of its condition, and nothing without one', () => {
+    const condition: AutomationCondition = { field: 'ESCALATION_TEAM', operator: 'IS', value: TEAM };
+    expect(actualOf(condition, facts({ escalationTeamId: OTHER_TEAM }))).toBe(OTHER_TEAM);
+    expect(actualOf(condition, facts())).toBeUndefined();
   });
 
   it('combines tag conditions with "all" and "any" as the others', () => {

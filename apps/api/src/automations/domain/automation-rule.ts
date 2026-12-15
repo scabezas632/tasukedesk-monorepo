@@ -35,6 +35,11 @@ export const AutomationEvent = {
   TICKET_CREATED_BY_SPLIT_TO_PRODUCT: 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT',
   /** ADR-0118 §13 (Q6): «Campos modificados», any change of the ticket's custom field values, by an agent or by the customer (`TicketCustomFieldsChanged`). */
   CUSTOM_FIELDS_CHANGED: 'CUSTOM_FIELDS_CHANGED',
+  /**
+   * ADR-0149 §1: «Derivación a un equipo», each time the ticket reaches a team: an escalation opened with it, the ticket linked to an open escalation, or an
+   * escalation of it redirected. Unlike «Derivación creada» (once per escalation window, ADR-0053 §4) it runs again for each one.
+   */
+  ESCALATED_TO_TEAM: 'ESCALATED_TO_TEAM',
 } as const;
 export type AutomationEvent = (typeof AutomationEvent)[keyof typeof AutomationEvent];
 
@@ -134,6 +139,8 @@ export type AutomationCondition =
   | { readonly field: 'PRIORITY'; readonly operator: ConditionOperator; readonly value: AutomationPriority }
   | { readonly field: 'ASSIGNEE'; readonly operator: ConditionOperator; readonly value: string | null }
   | { readonly field: 'OWNER_TEAM'; readonly operator: ConditionOperator; readonly value: string }
+  /** ADR-0149 §2: «Equipo de la derivación», the team the ticket reached in the event that ran the rule; only on «Derivación a un equipo». */
+  | { readonly field: 'ESCALATION_TEAM'; readonly operator: ConditionOperator; readonly value: string }
   | { readonly field: 'COMPANY'; readonly operator: ConditionOperator; readonly value: string | null }
   | { readonly field: 'SLA'; readonly operator: ConditionOperator; readonly clock: AutomationSlaClock; readonly value: SlaStanding }
   | { readonly field: 'STATUS_CATEGORY'; readonly operator: ConditionOperator; readonly value: StatusCategory }
@@ -335,6 +342,7 @@ function parseCondition(raw: AutomationCondition): AutomationCondition | undefin
       return id === undefined ? undefined : { field: condition.field, operator, value: id };
     }
     case 'OWNER_TEAM':
+    case 'ESCALATION_TEAM':
     case 'STATUS':
     case 'TICKET_TAG':
     case 'COMPANY_TAG':
@@ -359,12 +367,18 @@ function parseConditionGroup(raw: unknown): Parsed<AutomationCondition[]> {
   return Ok(conditions);
 }
 
-function parseConditions(raw: AutomationConditions): Parsed<AutomationConditions> {
+/** ADR-0149 §1: the trigger of a ticket that reached a team, the only one with an escalation whose team a condition can test. */
+export const isEscalatedToTeam = (trigger: AutomationTrigger): boolean => trigger.type === 'EVENT' && trigger.event === AutomationEvent.ESCALATED_TO_TEAM;
+
+function parseConditions(raw: AutomationConditions, trigger: AutomationTrigger): Parsed<AutomationConditions> {
   if (!isRecord(raw)) return invalid('conditions', 'INVALID');
   const all = parseConditionGroup(raw.all);
   if (all.isErr()) return all;
   const any = parseConditionGroup(raw.any);
   if (any.isErr()) return any;
+  // ADR-0149 §2: on any other trigger no escalation reached a team, so «Equipo de la derivación» could never hold.
+  const onEscalationTeam = [...all.unwrap(), ...any.unwrap()].some((condition) => condition.field === 'ESCALATION_TEAM');
+  if (onEscalationTeam && !isEscalatedToTeam(trigger)) return invalid('conditions', 'INVALID');
   return Ok({ all: all.unwrap(), any: any.unwrap() });
 }
 
@@ -443,7 +457,8 @@ function parseAction(raw: AutomationAction, trigger: AutomationTrigger): Parsed<
       return tagId === undefined || tagId === null ? invalid('actions', 'INVALID') : Ok({ type: action.type, tagId });
     }
     case 'SEND_CUSTOMER_NOTICE': {
-      if (typeof action.template !== 'string') return invalid('actions', 'INVALID');
+      // ADR-0149 §3: a notice sent only when the ticket reaches some team would tell the customer which internal team it went to (golden rule 1).
+      if (typeof action.template !== 'string' || isEscalatedToTeam(trigger)) return invalid('actions', 'INVALID');
       // ADR-0118 §13: and `{{ticket.fields.<key>}}`; which keys the customer may be shown is the catalog's, checked when the rule is saved.
       const template = parseAutomationNoticeTemplate(action.template, withCustomFieldPlaceholders(noticeFieldsOf(trigger)));
       return template.isErr() ? invalid('actions', template.unwrapErr()) : Ok({ type: 'SEND_CUSTOMER_NOTICE', template: template.unwrap() });
@@ -483,7 +498,7 @@ export interface AutomationStatusScope {
 export function parseStatusActionScope(raw: AutomationStatusScope): Parsed<AutomationStatusScope> {
   const trigger = parseTrigger(raw.trigger);
   if (trigger.isErr()) return trigger;
-  const conditions = parseConditions(raw.conditions);
+  const conditions = parseConditions(raw.conditions, trigger.unwrap());
   if (conditions.isErr()) return conditions;
   const action = parseAction(raw.action, trigger.unwrap());
   if (action.isErr()) return action;
@@ -499,7 +514,7 @@ function parseDefinition(definition: AutomationRuleDefinition): Parsed<ParsedDef
   if (name.isErr()) return name;
   const trigger = parseTrigger(definition.trigger);
   if (trigger.isErr()) return trigger;
-  const conditions = parseConditions(definition.conditions);
+  const conditions = parseConditions(definition.conditions, trigger.unwrap());
   if (conditions.isErr()) return conditions;
   const actions = parseActions(definition.actions, trigger.unwrap());
   if (actions.isErr()) return actions;

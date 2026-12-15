@@ -310,6 +310,15 @@ describe('checking the status action of a rule', () => {
     expect(await answering(() => Promise.reject(refused)).tryRule('IBU-1', rule)).toEqual({ ok: false, code: 'AUTOMATION_TRIAL_TICKET_NOT_FOUND' });
   });
 
+  // ADR-0149 §4: a rule by «Se deriva a un equipo» is tried with the team the escalation reached.
+  it('sends the team a tried escalation reached, and nothing without one', async () => {
+    const rule = { trigger: { type: 'EVENT', event: 'ESCALATED_TO_TEAM' } as const, conditions: { all: [], any: [] }, actions: [] };
+    await answering(() => Promise.resolve({ applies: true })).tryRule('IBU-1', rule, 't1');
+    expect(api).toHaveBeenLastCalledWith('/api/products/p1/automation-rules/trial', { method: 'POST', body: { ticketNumber: 'IBU-1', rule, escalationTeamId: 't1' } });
+    await answering(() => Promise.resolve({ applies: true })).tryRule('IBU-1', rule, undefined);
+    expect(api).toHaveBeenLastCalledWith('/api/products/p1/automation-rules/trial', { method: 'POST', body: { ticketNumber: 'IBU-1', rule } });
+  });
+
   it('asks nothing for a rule that changes no status', async () => {
     const actions = answering(() => Promise.reject(new Error('never')));
     expect(await actions.checkStatus({ trigger, conditions, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }] })).toBeUndefined();

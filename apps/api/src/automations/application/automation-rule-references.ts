@@ -60,6 +60,7 @@ function conditionReferences(condition: AutomationCondition): Reference[] {
     case 'ASSIGNEE':
       return [{ kind: 'AGENT', id: condition.value, part: 'conditions' }];
     case 'OWNER_TEAM':
+    case 'ESCALATION_TEAM': // ADR-0149 §2
       return [{ kind: 'TEAM', id: condition.value, part: 'conditions' }];
     case 'TICKET_TAG':
     case 'COMPANY_TAG':

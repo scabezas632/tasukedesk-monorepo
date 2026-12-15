@@ -368,3 +368,24 @@ describe('an assignee still to be chosen, as a template leaves it', () => {
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([{ type: 'SET_ASSIGNEE', agentId: null }]);
   });
 });
+
+// ADR-0149 §3: a customer notice cannot go with «Se deriva a un equipo»; one the rule already holds stays readable and says why it cannot be saved.
+describe('a customer notice on a rule by «Se deriva a un equipo»', () => {
+  const notice = { type: 'SEND_CUSTOMER_NOTICE' as const, template: 'Hola' };
+  const typeValues = (triggerEvent: string, modelValue: AutomationAction): string[] =>
+    mount(AutomationRuleActionEditor, { props: { index: 0, productId: 'p', lookup, modelValue, triggerEvent } })
+      .findAll('select')[0]!
+      .findAll('option')
+      .map((option) => option.attributes('value') ?? '');
+
+  it('is not offered to change an action into, but still offered with the escalation created', () => {
+    expect(typeValues('ESCALATED_TO_TEAM', { type: 'SET_PRIORITY', priority: 'HIGH' })).not.toContain('SEND_CUSTOMER_NOTICE');
+    expect(typeValues('ESCALATION_CREATED', { type: 'SET_PRIORITY', priority: 'HIGH' })).toContain('SEND_CUSTOMER_NOTICE');
+  });
+
+  it('stays among the choices of the action that is one, and says why the rule cannot be saved', () => {
+    expect(typeValues('ESCALATED_TO_TEAM', notice)).toContain('SEND_CUSTOMER_NOTICE');
+    const wrapper = mount(AutomationRuleActionEditor, { props: { index: 0, productId: 'p', lookup, modelValue: notice, triggerEvent: 'ESCALATED_TO_TEAM', issues: ['noticeWithEscalatedToTeam'] } });
+    expect(wrapper.text()).toContain(es.config.automations.editor.validation.noticeWithEscalatedToTeam);
+  });
+});

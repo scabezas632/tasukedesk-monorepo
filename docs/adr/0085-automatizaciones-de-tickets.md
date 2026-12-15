@@ -55,7 +55,9 @@ Una regla tiene un **disparador**, **condiciones** y **acciones**, y pertenece a
     cliente reabre el ticket (aclaración del 2026-10-24); las condiciones filtran por categoría o por estado concreto;
   - cambió el asignado, la prioridad o el tema;
   - se venció el SLA (ADR-0058);
-  - una derivación se creó (lo necesita el aviso al derivar como regla precreada, §9).
+  - una derivación se creó (lo necesita el aviso al derivar como regla precreada, §9);
+  - el ticket llegó a un equipo: corre en cada derivación, vinculación o redirección, y no solo en la primera
+    ([ADR-0149](0149-disparador-derivacion-a-un-equipo.md)).
 - **Por tiempo:** se evalúa sobre los tickets del producto que no están cerrados, descartados ni en triage (los
   resueltos sí entran), con condiciones de tiempo («resuelto hace más de 4 días», «esperando al cliente hace más de 48
   horas»). El tiempo se cuenta desde que el ticket entró en su estado actual (aclaración del 2026-10-24).
@@ -64,7 +66,9 @@ Las reglas reaccionan también a los cambios de los comportamientos fijos que si
 automático a «Esperando al cliente» cuenta como «cambió el estado».
 
 ### 2. Condiciones
-Sobre los campos del ticket (canal, tema, prioridad, asignado, equipo dueño, empresa, SLA) y sobre el estado:
+Sobre los campos del ticket (canal, tema, prioridad, asignado, equipo dueño, empresa, SLA) y sobre el estado. Con el
+disparador «el ticket llegó a un equipo», también sobre el equipo de esa derivación
+([ADR-0149](0149-disparador-derivacion-a-un-equipo.md)):
 
 - por **categoría** de estado (regla de oro 5);
 - opcionalmente por un **estado concreto**, identificado por su id y nunca por su nombre.

@@ -31,6 +31,11 @@ export const automationEventSchema = z.enum([
   'TICKET_CREATED_BY_SPLIT_TO_PRODUCT',
   /** ADR-0118 §13: «Campos modificados», any change of the ticket's custom field values. */
   'CUSTOM_FIELDS_CHANGED',
+  /**
+   * ADR-0149 §1: «Derivación a un equipo», each time the ticket reaches a team: an escalation opened with it, the ticket linked to an open escalation, or an
+   * escalation of it redirected to another team. Unlike `ESCALATION_CREATED` (once per escalation window), it runs again for each one.
+   */
+  'ESCALATED_TO_TEAM',
 ]);
 
 /**
@@ -63,6 +68,11 @@ export const automationConditionSchema = z
     z.strictObject({ field: z.literal('PRIORITY'), operator, value: priority }),
     z.strictObject({ field: z.literal('ASSIGNEE'), operator, value: id.nullable() }),
     z.strictObject({ field: z.literal('OWNER_TEAM'), operator, value: id }),
+    /**
+     * ADR-0149 §2: «Equipo de la derivación», the team the ticket reached in the event that ran the rule, by id. Only with the trigger `ESCALATED_TO_TEAM`
+     * (422 `INVALID_AUTOMATION_RULE`, `field: conditions`, with any other).
+     */
+    z.strictObject({ field: z.literal('ESCALATION_TEAM'), operator, value: id }),
     z.strictObject({ field: z.literal('COMPANY'), operator, value: id.nullable() }),
     z.strictObject({ field: z.literal('SLA'), operator, clock: z.enum(['FIRST_RESPONSE', 'RESOLUTION']), value: z.enum(['ON_TIME', 'AT_RISK', 'BREACHED', 'PAUSED', 'MET', 'STOPPED']) }),
     z.strictObject({ field: z.literal('STATUS_CATEGORY'), operator, value: statusCategory }),
@@ -274,6 +284,8 @@ export const tryAutomationRuleRequestSchema = z
   .strictObject({
     ticketNumber: z.string().trim().min(1).max(50),
     rule: z.strictObject({ trigger: definition.trigger, conditions: definition.conditions, actions: definition.actions }),
+    /** ADR-0149 §4: for a rule by «Derivación a un equipo», the team the tried escalation reached. Without it, «Equipo de la derivación» never holds. */
+    escalationTeamId: id.optional(),
   })
   .meta({ id: 'TryAutomationRuleRequest' });
 export type TryAutomationRuleRequest = z.infer<typeof tryAutomationRuleRequestSchema>;

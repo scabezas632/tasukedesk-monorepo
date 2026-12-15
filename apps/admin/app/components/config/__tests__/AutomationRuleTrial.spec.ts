@@ -22,13 +22,22 @@ const attached: VueWrapper[] = [];
 afterEach(() => {
   while (attached.length) attached.pop()?.unmount();
 });
-function open(answer: AutomationTrialOutcome | Promise<AutomationTrialOutcome>) {
-  const attempt = vi.fn<(ticketNumber: string) => Promise<AutomationTrialOutcome>>(() => Promise.resolve(answer));
+const TEAM_ID = '00000000-0000-7000-8000-0000000000b1';
+const OTHER_TEAM_ID = '00000000-0000-7000-8000-0000000000b2';
+const teams = createLookup({
+  ...EMPTY_DIRECTORY,
+  teams: [
+    { id: TEAM_ID, productId: 'p', name: 'Help desk', level: 1, helpDesk: true, memberIds: [] },
+    { id: OTHER_TEAM_ID, productId: 'p', name: 'Technology', level: 2, helpDesk: false, memberIds: [] },
+  ],
+});
+function open(answer: AutomationTrialOutcome | Promise<AutomationTrialOutcome>, tried: object = rule, lookup = createLookup(EMPTY_DIRECTORY)) {
+  const attempt = vi.fn<(ticketNumber: string, escalationTeamId?: string) => Promise<AutomationTrialOutcome>>(() => Promise.resolve(answer));
   const submitted = vi.fn((event: Event) => event.preventDefault());
   const form = document.createElement('form'); // it lives in the form of the rule
   form.addEventListener('submit', submitted);
   document.body.append(form);
-  const wrapper = mount(AutomationRuleTrial, { props: { rule: rule as never, names: { lookup: createLookup(EMPTY_DIRECTORY), aliases: [], customFields: [] }, attempt }, attachTo: form });
+  const wrapper = mount(AutomationRuleTrial, { props: { rule: tried as never, names: { lookup, aliases: [], customFields: [] }, attempt }, attachTo: form });
   attached.push(wrapper);
   const run = async (number: string): Promise<void> => {
     await wrapper.get('input').setValue(number);
@@ -45,7 +54,7 @@ describe('trying a rule on a ticket', () => {
   it('says that it would apply, what it would do and what each condition found', async () => {
     const { wrapper, attempt, run } = open({ ok: true, trial: applies });
     await run(' ibu-1042 ');
-    expect(attempt).toHaveBeenCalledExactlyOnceWith('ibu-1042');
+    expect(attempt).toHaveBeenCalledExactlyOnceWith('ibu-1042', undefined);
     expect(wrapper.get('[role="status"]').text()).toBe(copy.applies);
     expect(wrapper.get('[data-part="trial-ticket"]').text()).toBe('IBU-1042 · No puedo pagar');
     expect(lines(wrapper, 'trial-action')).toEqual([`${copy.outcome.DONE} Prioridad: Normal →${es.config.automations.runs.became} Alta`]);
@@ -116,5 +125,60 @@ describe('trying a rule on a ticket', () => {
     expect(wrapper.find('[data-part="trial-check"]').exists()).toBe(false);
     expect(wrapper.get('[role="status"]').text()).toBe(copy.changed);
     expect(wrapper.get('[data-part="trial-run"]').attributes('aria-busy')).toBeUndefined();
+  });
+});
+
+// ADR-0149 §4: a rule by «Se deriva a un equipo» is tried as if the escalation had reached a team.
+describe('trying a rule that runs when a ticket is escalated to a team', () => {
+  const escalated = (conditions: object) => ({ trigger: { type: 'EVENT', event: 'ESCALATED_TO_TEAM' }, conditions, actions: [{ type: 'ADD_TICKET_TAG', tagId: 't' }] });
+  const on = (operator: 'IS' | 'IS_NOT', value: string) => ({ field: 'ESCALATION_TEAM', operator, value });
+  const copyEscalated = es.config.automations.trial.escalatedTo;
+
+  it('shows no team choice for any other trigger, and sends none', async () => {
+    const { wrapper, attempt, run } = open({ ok: true, trial: applies }, rule, teams);
+    expect(wrapper.find('[data-part="trial-escalation-team"]').exists()).toBe(false);
+    await run('IBU-1042');
+    expect(attempt).toHaveBeenCalledExactlyOnceWith('IBU-1042', undefined);
+  });
+
+  it('asks «Derivado a», preselected with the team of the first condition that says «es», and sends it', async () => {
+    const tried = escalated({ all: [on('IS_NOT', OTHER_TEAM_ID), on('IS', TEAM_ID)], any: [] });
+    const { wrapper, attempt, run } = open({ ok: true, trial: applies }, tried, teams);
+    const select = wrapper.get('[data-part="trial-escalation-team"] select');
+    expect(wrapper.get('[data-part="trial-escalation-team"]').text()).toContain(copyEscalated);
+    expect((select.element as HTMLSelectElement).value).toBe(TEAM_ID);
+    await run('IBU-1042');
+    expect(attempt).toHaveBeenLastCalledWith('IBU-1042', TEAM_ID);
+    await select.setValue(OTHER_TEAM_ID);
+    await run('IBU-1042');
+    expect(attempt).toHaveBeenLastCalledWith('IBU-1042', OTHER_TEAM_ID);
+  });
+
+  // Review R3-002: the answer was for the team that was asked; another team drops it, shown or on its way.
+  it('drops what it found for a team once another team is chosen', async () => {
+    const { wrapper, run } = open({ ok: true, trial: applies }, escalated({ all: [on('IS', TEAM_ID)], any: [] }), teams);
+    await run('IBU-1042');
+    expect(wrapper.find('[data-part="trial-check"]').exists()).toBe(true);
+    await wrapper.get('[data-part="trial-escalation-team"] select').setValue(OTHER_TEAM_ID);
+    expect(wrapper.find('[data-part="trial-check"]').exists()).toBe(false);
+    expect(wrapper.get('input').element.value).toBe('IBU-1042');
+  });
+
+  it('never shows the answer for a team that was changed while it was asked', async () => {
+    let answer: (outcome: AutomationTrialOutcome) => void = () => undefined;
+    const { wrapper, run } = open(new Promise<AutomationTrialOutcome>((resolve) => (answer = resolve)), escalated({ all: [on('IS', TEAM_ID)], any: [] }), teams);
+    await run('IBU-1042');
+    await wrapper.get('[data-part="trial-escalation-team"] select').setValue(OTHER_TEAM_ID);
+    answer({ ok: true, trial: applies });
+    await flushPromises();
+    expect(wrapper.find('[data-part="trial-check"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="trial-run"]').attributes('aria-busy')).toBeUndefined();
+  });
+
+  it('starts empty without such a condition, and then sends no team', async () => {
+    const { wrapper, attempt, run } = open({ ok: true, trial: applies }, escalated({ all: [on('IS_NOT', TEAM_ID)], any: [] }), teams);
+    expect((wrapper.get('[data-part="trial-escalation-team"] select').element as HTMLSelectElement).value).toBe('');
+    await run('IBU-1042');
+    expect(attempt).toHaveBeenLastCalledWith('IBU-1042', undefined);
   });
 });

@@ -8,6 +8,19 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.27.0',
+    date: '2026-12-15',
+    changes: [
+      {
+        title: { es: 'Reglas para cuando un ticket llega a un equipo', en: 'Rules for when a ticket reaches a team' },
+        text: {
+          es: 'Una automatización puede correr cada vez que un ticket se deriva a un equipo y preguntar a cuál llegó, por ejemplo para agregar la etiqueta «Tecnología» a los tickets que se derivan a TI. Funciona al derivar, al vincular un ticket a una derivación y al redirigirla.',
+          en: 'An automation can run each time a ticket is escalated to a team and check which team it reached, for example to add the “Technology” tag to tickets escalated to IT. It works when you escalate, when you link a ticket to an escalation and when you redirect it.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.26.0',
     date: '2026-12-14',
     changes: [

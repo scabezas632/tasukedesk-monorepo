@@ -88,6 +88,7 @@ function ruleParts(rule: SaidRule, { lookup, aliases, customFields }: RuleNames,
       case 'COMPANY':
         return optional(condition.value, (id) => named(id, lookup.companyName(id)));
       case 'OWNER_TEAM':
+      case 'ESCALATION_TEAM':
         return taking(named(condition.value, lookup.teamName(condition.value)));
       case 'STATUS':
         return taking(reference('status', condition.value));

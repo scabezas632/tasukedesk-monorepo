@@ -96,6 +96,24 @@ describe('MongoAutomationRuleRepository and MongoAutomationRuleOrderRepository',
     expect(indexes.map((index) => Object.keys(index.key).join(','))).toContain('tenantId,productId,_id');
   });
 
+  // ADR-0149 §2: «Equipo de la derivación» names its team by id, like the owner team.
+  it('stores the team of an escalation condition as a BSON UUID and reads it back as canonical text', async () => {
+    await reset();
+    const condition = { field: 'ESCALATION_TEAM', operator: 'IS', value: ID } as const;
+    const created = expectOk(
+      AutomationRule.create(
+        { productId: PRODUCT, enabled: true, name: 'TI', trigger: { type: 'EVENT', event: 'ESCALATED_TO_TEAM' }, conditions: { all: [condition], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }], stopProcessing: false },
+        contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } })),
+      ),
+    );
+    expectOk(await ruleRepository.save(created));
+    const doc = (await rules.collection.findOne({})) as unknown as { trigger: unknown; conditions: { all: { value: unknown }[] } };
+    expect(doc.trigger).toEqual({ type: 'EVENT', event: 'ESCALATED_TO_TEAM' });
+    expect(doc.conditions.all[0]?.value).toBeInstanceOf(mongo.Binary);
+    expect((doc.conditions.all[0]?.value as InstanceType<typeof mongo.Binary>).sub_type).toBe(mongo.Binary.SUBTYPE_UUID);
+    expect((await ruleRepository.findById(created.id)).unwrap().conditions).toEqual({ all: [condition], any: [] });
+  });
+
   describe('the tombstone of a deleted rule (ADR-0085 §5)', () => {
     const deletable = async (): Promise<AutomationRule> => {
       await reset();

@@ -61,6 +61,10 @@ describe('the sentence of an automation rule', () => {
     );
   });
 
+  it('says the trigger «Se deriva a un equipo»', () => {
+    expect(say({ trigger: { type: 'EVENT', event: 'ESCALATED_TO_TEAM' }, all: [{ field: 'ESCALATION_TEAM', operator: 'IS', value: 'tech' }] })).toBe('Cuando se deriva a un equipo, si el equipo de la derivación es Tecnología, entonces cambia la prioridad a Alta.');
+  });
+
   it('goes straight to what it does when it has no conditions', () => {
     expect(say({})).toBe('Cuando se crea un ticket, cambia la prioridad a Alta.');
   });
@@ -106,6 +110,8 @@ describe('the sentence of an automation rule', () => {
       [{ field: 'ASSIGNEE', operator: 'IS', value: null }, 'no tiene responsable'],
       [{ field: 'ASSIGNEE', operator: 'IS_NOT', value: null }, 'tiene responsable'],
       [{ field: 'OWNER_TEAM', operator: 'IS', value: 'tech' }, 'el equipo dueño es Tecnología'],
+      [{ field: 'ESCALATION_TEAM', operator: 'IS', value: 'tech' }, 'el equipo de la derivación es Tecnología'],
+      [{ field: 'ESCALATION_TEAM', operator: 'IS_NOT', value: 'tech' }, 'el equipo de la derivación no es Tecnología'],
       [{ field: 'COMPANY', operator: 'IS_NOT', value: 'acme' }, 'la empresa no es Acme'],
       [{ field: 'COMPANY', operator: 'IS', value: null }, 'no tiene empresa'],
       [{ field: 'COMPANY', operator: 'IS_NOT', value: null }, 'tiene empresa'],

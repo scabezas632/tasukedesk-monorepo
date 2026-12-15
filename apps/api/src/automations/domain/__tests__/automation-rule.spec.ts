@@ -228,6 +228,7 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       { type: 'EVENT', event: 'SLA_BREACHED' },
       { type: 'EVENT', event: 'ESCALATION_CREATED' },
       { type: 'EVENT', event: 'CUSTOM_FIELDS_CHANGED' }, // ADR-0118 §13: «Campos modificados»
+      { type: 'EVENT', event: 'ESCALATED_TO_TEAM' }, // ADR-0149 §1: «Derivación a un equipo»
       { type: 'TIME', after: { amount: 4, unit: 'DAYS' }, status: { category: 'SOLVED', statusId: null } },
       { type: 'TIME', after: { amount: 48, unit: 'HOURS' }, status: { category: 'WAITING_CUSTOMER', statusId: STATUS } },
       { type: 'TIME', after: { amount: 90, unit: 'MINUTES' }, status: null },
@@ -319,6 +320,33 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       expect(refused({ conditions: { all: [condition as AutomationCondition], any: [] } })).toEqual({ field: 'conditions', reason: 'INVALID' });
     });
 
+    describe('the team of the escalation (ADR-0149 §2)', () => {
+      const escalated: AutomationTrigger = { type: 'EVENT', event: 'ESCALATED_TO_TEAM' };
+
+      it.each<AutomationCondition>([
+        { field: 'ESCALATION_TEAM', operator: 'IS', value: TEAM },
+        { field: 'ESCALATION_TEAM', operator: 'IS_NOT', value: TEAM },
+      ])('takes %j on «Derivación a un equipo», in "all" and in "any"', (condition) => {
+        expect(expectOk(create({ trigger: escalated, conditions: { all: [condition], any: [condition] } })).toSnapshot().conditions).toEqual({ all: [condition], any: [condition] });
+      });
+
+      // Any other trigger has no escalation that reached a team: the condition could never hold.
+      it.each<AutomationTrigger>([
+        { type: 'EVENT', event: 'ESCALATION_CREATED' },
+        { type: 'EVENT', event: 'TICKET_CREATED' },
+        { type: 'TIME', after: { amount: 1, unit: 'DAYS' }, status: null },
+      ])('refuses it on any other trigger: %j', (trigger) => {
+        expect(refused({ trigger, conditions: { all: [], any: [{ field: 'ESCALATION_TEAM', operator: 'IS', value: TEAM }] } })).toEqual({ field: 'conditions', reason: 'INVALID' });
+      });
+
+      it.each<[string, unknown]>([
+        ['a team by name', 'Tecnología'],
+        ['no team', null],
+      ])('refuses %s', (_, value) => {
+        expect(refused({ trigger: escalated, conditions: { all: [{ field: 'ESCALATION_TEAM', operator: 'IS', value } as AutomationCondition], any: [] } })).toEqual({ field: 'conditions', reason: 'INVALID' });
+      });
+    });
+
     describe('a custom field (ADR-0118 §13)', () => {
       const FIELD = '00000000-0000-7000-8000-0000000000a9';
 
@@ -375,6 +403,18 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
   });
 
   describe('the actions (§3)', () => {
+    // ADR-0149 §3: a notice sent only when the ticket reaches some team tells the customer which internal team it went to (golden rule 1).
+    it('refuses a customer notice on «Derivación a un equipo», and takes the internal actions there', () => {
+      const trigger: AutomationTrigger = { type: 'EVENT', event: 'ESCALATED_TO_TEAM' };
+      expect(refused({ trigger, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Hola {{contact.firstName}}' }] })).toEqual({ field: 'actions', reason: 'INVALID' });
+      const actions: AutomationAction[] = [
+        { type: 'ADD_TICKET_TAG', tagId: TAG },
+        { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'Derivado' } },
+        { type: 'NOTIFY_AGENTS', recipients: { kind: 'ASSIGNEE' }, text: 'Derivado' },
+      ];
+      expect(expectOk(create({ trigger, actions })).toSnapshot().actions).toEqual(actions);
+    });
+
     it.each<AutomationAction>([
       { type: 'SET_ASSIGNEE', agentId: null },
       { type: 'SET_PRIORITY', priority: 'HIGH' },
@@ -447,6 +487,7 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
         ['a condition', { conditions: { all: [{ field: 'STATUS', operator: 'IS', value: 'En progreso' }], any: [] } }, { field: 'conditions', reason: 'INVALID' }],
         ['a status', { action: { type: 'SET_STATUS', statusId: 'En progreso' } }, { field: 'actions', reason: 'INVALID' }],
         ['an action that changes no status', { action: { type: 'SET_PRIORITY', priority: 'HIGH' } }, { field: 'actions', reason: 'INVALID' }],
+        ['the team of an escalation on another trigger (ADR-0149 §2)', { conditions: { all: [], any: [{ field: 'ESCALATION_TEAM', operator: 'IS', value: TEAM }] } }, { field: 'conditions', reason: 'INVALID' }],
       ])('are refused as the ones of a rule: %s', (_, wrong, problem) => {
         expect(expectErr(parseStatusActionScope({ ...parts, ...wrong }), InvalidAutomationRuleError).problemField).toEqual(problem);
       });
@@ -568,6 +609,16 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       const rule = created();
       const before = rule.toSnapshot();
       expectErr(rule.update(definition({ actions: [] }), ctx()), InvalidAutomationRuleError);
+      expect(rule.toSnapshot()).toEqual(before);
+      expect(rule.pullEvents()).toEqual([]);
+    });
+
+    // ADR-0149 §3, golden rule 1: moving a rule with a customer notice to «Se deriva a un equipo» is refused, not only creating one.
+    it('refuses to move a rule that sends a customer notice to «Se deriva a un equipo», and keeps the one it had', () => {
+      const actions: AutomationAction[] = [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Hola {{contact.firstName}}' }];
+      const rule = created({ trigger: { type: 'EVENT', event: 'ESCALATION_CREATED' }, actions });
+      const before = rule.toSnapshot();
+      expect(expectErr(rule.update(definition({ trigger: { type: 'EVENT', event: 'ESCALATED_TO_TEAM' }, actions }), ctx()), InvalidAutomationRuleError)).toMatchObject({ field: 'actions', reason: 'INVALID' });
       expect(rule.toSnapshot()).toEqual(before);
       expect(rule.pullEvents()).toEqual([]);
     });
