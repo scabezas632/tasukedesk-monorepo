@@ -129,16 +129,20 @@ async function create(): Promise<void> {
 </template>
 
 <style scoped>
+/* A section of the ticket pane like its neighbours (custom fields, system context): the same padding and the same line under it. */
 .ticket-linear {
   display: grid;
   gap: var(--space-2);
   justify-items: start;
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-sm);
+  border-bottom: 1px solid var(--color-line);
 }
 
 .ticket-linear__title {
   margin: 0;
-  font-size: var(--text-sm);
-  font-weight: 700;
+  font-size: var(--text-md);
 }
 
 .ticket-linear__previous,
