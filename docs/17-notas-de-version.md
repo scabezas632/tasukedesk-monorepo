@@ -14,8 +14,8 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.29.0 — 2026-12-15
 
-Publicada desde la etiqueta `v0.29.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
-esta sección.
+Publicada desde la etiqueta `v0.29.0` (commit `1412d112`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
 
 Una automatización puede correr cuando, desde un ticket, se abre una solicitud interna a otro producto, y preguntar a qué
 producto fue: por ejemplo, agregar la etiqueta «Tecnología» al ticket cuando se le pide algo a TI. Cada opción de
@@ -82,7 +82,12 @@ el chart. Respaldar antes.
 
 ### Artefactos
 
-Se completan cuando el flujo `Release` de `v0.29.0` publique las imágenes y el chart.
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.29.0` (`sha256:6e16d64d75f8263ab5eda174bb4e08ce75f33c912c6e46548931a0d9fd2f999e`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.29.0` (`sha256:45f9be690ddd27ca1d4adbcb0c2c4f95993e19cc4d7473a784e1077c770eb509`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.29.0` (`sha256:529661ebb2013b2ab0579c8a8e6b9dfcbedb21c7895f5e8d70bb1466a50710ca`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.29.0` |
 
 ## 0.28.0 — 2026-12-15
 
