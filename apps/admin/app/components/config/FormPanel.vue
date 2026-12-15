@@ -324,6 +324,7 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
           :rules="props.rules"
           @suggest="(topicId) => emit('suggest', topicId)"
         />
+        <div class="fields__card">
         <div
           class="fields__columns"
           data-part="field-columns"
@@ -363,6 +364,7 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
           @archive="openArchive(field)"
         />
       </ul>
+        </div>
       </div>
     </div>
 
@@ -388,7 +390,7 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
       :aria-label="tabLabel"
       data-part="archived-fields"
     >
-      <h2 class="archived__title">
+      <h2 class="archived__title sr-only">
         {{ t('config.formFields.archivedTitle') }}
       </h2>
       <p class="cfg-muted archived__hint">
@@ -413,8 +415,9 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
         >
           <span class="cfg-strong">{{ field.label }}</span>
           <OrganizationFieldBadge v-if="isAdopted(field)" />
-          <code class="field__key">{{ field.key }}</code>
+          <code class="archived__key">{{ field.key }}</code>
           <UiButton
+            class="archived__action"
             variant="quiet"
             :data-part="isAdopted(field) ? 'use-again' : 'restore'"
             :disabled="limit.reached"
@@ -543,12 +546,15 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
 }
 
 @container (min-width: 56rem) {
+  /* The topics span both rows, so a short tab (Contexto, Archivados) keeps the preview right under it: the spare height goes to the last row, under the preview. */
   .form {
     grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
   }
 
   /* Beside the fields the topics stay in view, bounded to the window, and their list scrolls on its own: choosing a topic far down no longer leaves the fields above. */
   .form__topics {
+    grid-row: 1 / span 2;
     position: sticky;
     top: var(--space-4);
     max-height: calc(100dvh - 2 * var(--space-4));
@@ -615,10 +621,19 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
   font-size: var(--text-sm);
 }
 
+/* The header and the list are one white raised surface on the canvas, as every list of the panel (DESIGN.md); the rows inside stay flat. */
+.fields__card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-tint);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-raised);
+}
+
 .fields__columns {
   display: flex;
   gap: var(--space-3);
-  padding: 0 var(--space-3) var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-line);
   font-size: var(--text-xs);
   font-weight: 700;
   color: var(--color-ink-muted);
@@ -643,8 +658,6 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
 }
 
 @container (max-width: 44rem) {
@@ -668,12 +681,16 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
   font-size: var(--text-sm);
 }
 
+/* A white raised surface on the canvas, as the list of the «Formulario» tab (DESIGN.md); the rows inside stay flat. */
 .archived__list {
   display: grid;
-  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-tint);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-raised);
 }
 
 .archived__item {
@@ -681,5 +698,20 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+
+.archived__item + .archived__item {
+  border-top: 1px solid var(--color-line);
+}
+
+.archived__key {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--color-ink-muted);
+}
+
+.archived__action {
+  margin-inline-start: auto;
 }
 </style>

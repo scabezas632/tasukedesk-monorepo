@@ -511,7 +511,7 @@ describe('the list of fields of the «Formulario» page (ADR-0152 §1, §2, §8)
     expect(header.text()).toContain(copy.columns.field);
     expect(header.text()).toContain(copy.columns.ruleBase);
     expect(wrapper.get('[data-part="base-note"]').text()).toBe(copy.baseNote);
-    expect(wrapper.get('[data-part="base-note"]').element.nextElementSibling).toBe(header.element);
+    expect(wrapper.get('[data-part="base-note"]').element.nextElementSibling?.firstElementChild).toBe(header.element);
     expect(header.element.nextElementSibling).toBe(wrapper.get('ul[aria-label="Campos del formulario"]').element);
     const rule = row(wrapper, 'appVersion').get('[data-part="field-rule"]');
     expect(rule.attributes('disabled')).toBeDefined();
