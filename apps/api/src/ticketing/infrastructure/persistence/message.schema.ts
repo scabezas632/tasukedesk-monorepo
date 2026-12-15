@@ -108,6 +108,8 @@ export interface ReplyDoc {
   includeConversation?: boolean;
   /** ADR-0145 §8: the request for the missing fields that the e-mail of the reply makes; absent on a reply that asks for none (and on one stored before). */
   fieldRequestId?: Binary;
+  /** ADR-0150 §2: the reply is the e-mail of an agent, stored as already delivered; absent on every other reply (and on one stored before). */
+  fromAgentEmail?: boolean;
 }
 
 /** Every author but an imported one (ADR-0078 §4) is somebody here, by id. */
@@ -181,6 +183,7 @@ const ReplySchema = new Schema<ReplyDoc>(
     bounceCode: { type: String, required: false, default: null },
     includeConversation: { type: Boolean, required: false, default: undefined },
     fieldRequestId: { type: Schema.Types.UUID, required: false, default: undefined },
+    fromAgentEmail: { type: Boolean, required: false, default: undefined },
     heldBy: { type: new Schema({ commonReplyId: { type: Schema.Types.UUID, required: true }, until: { type: Date, required: true } }, { _id: false }), required: false },
   },
   { _id: false },

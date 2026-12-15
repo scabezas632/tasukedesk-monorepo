@@ -61,6 +61,21 @@ describe('MongoMessageRepository', () => {
   });
 
   // ADR-0110 §5: the agent who signed a requester message is an id outside `pii`; every message stored before it reads as unsigned, with no migration.
+  it('keeps the mark of an agent\'s e-mail stored as a delivered reply, and reads a reply stored without it as one of Tasuke (ADR-0150 §2)', async () => {
+    await reset();
+    const email = { messageId: 'ada-1@mail.example.org', senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [] };
+    const fromEmail = expectOk(Message.agentEmailReply({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: 'Resuelto.', email, senderName: 'Ana', deliveredCc: ['bo@example.org'] }, system()));
+    const own = expectOk(Message.scheduleReply({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: 'Ya salió.', signature: null, senderName: 'Ana', sendAt: new Date() }, system()));
+    expectOk(await repository.saveReceived(fromEmail));
+    expectOk(await repository.save(own));
+    const stored = (await repository.findById(fromEmail.id)).unwrap();
+    expect(stored.fromAgentEmail).toBe(true);
+    expect(stored.toSnapshot().reply).toMatchObject({ status: 'SENT', fromAgentEmail: true, deliveredCc: ['bo@example.org'] });
+    expect((await repository.findById(own.id)).unwrap().fromAgentEmail).toBe(false);
+    const raw = (await messages.collection.findOne({ _id: new mongo.UUID(own.id) } as never)) as unknown as { reply: Record<string, unknown> };
+    expect(raw.reply).not.toHaveProperty('fromAgentEmail'); // absent, never `false`
+  });
+
   it('stores the signing agent as a UUID outside `pii`, and reads a message stored without it as unsigned', async () => {
     await reset();
     const signed = expectOk(Message.customerMessage({ ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, body: CANARY_BODY, writtenByAgentId: AGENT }, system()));

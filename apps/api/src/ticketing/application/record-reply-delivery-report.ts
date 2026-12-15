@@ -99,5 +99,6 @@ export class RecordReplyDeliveryReport {
 
 const skipped = (reason: DeliveryReportSkipReason): RecordReplyDeliveryReportOutcome => ({ kind: 'SKIPPED', reason });
 
-/** A reply to the customer (PUBLIC, with a delivery) that left by e-mail: the channel said its `Message-ID` when it was SENT (ADR-0048 §8). */
-const isCustomerEmailReply = (message: Message): boolean => message.visibility === MessageVisibility.PUBLIC && message.deliveryStatus !== undefined && message.emailMessageId !== undefined;
+/** A reply to the customer (PUBLIC, with a delivery) that Tasuke sent by e-mail: the channel said its `Message-ID` when it was SENT (ADR-0048 §8). */
+const isCustomerEmailReply = (message: Message): boolean =>
+  message.visibility === MessageVisibility.PUBLIC && message.deliveryStatus !== undefined && message.emailMessageId !== undefined && !message.fromAgentEmail; // ADR-0150 §2: the bounce of an agent's own e-mail reaches the agent

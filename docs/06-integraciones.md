@@ -257,10 +257,17 @@ Lo que sigue es el resumen.
   dirección real; encendida, el hilado sobrevive a programas de correo que pierden `In-Reply-To`/`References`.
 - Hilado por `Message-ID` / `In-Reply-To` / `References`.
 - `Reply-To` asociado al ticket, nunca la casilla personal de un agente.
-- Correo de un remitente interno que no es de la mesa de ayuda dentro de un hilo de
-  cliente → se guarda como nota interna y no se reenvía. Excepción: si ese remitente es el solicitante del ticket (su
-  dirección es la del contacto del ticket), su correo entra como mensaje del cliente (ADR-0048, actualización del
-  2026-10-19).
+- Correo de un agente activo de la organización (de cualquier equipo o producto) dentro de un hilo de cliente
+  (ADR-0150, que modifica ADR-0048 §4): si el cliente lo recibió (la dirección del contacto del ticket, o una que ya
+  participa en la conversación por correo del ticket, está entre sus destinatarios `To` o `Cc`), se guarda como una
+  respuesta pública de ese agente, ya entregada (`SENT`): Tasuke no la envía ni programa ninguna entrega, y tiene los
+  efectos de `ReplyDelivered` (primera respuesta, estado de espera del cliente, Slack, Linear); un ticket `SOLVED` no se
+  reabre. Si el cliente no lo recibió, se guarda como nota interna y no se reenvía. En ambos casos se guarda aunque el
+  agente no pueda trabajar el ticket en el panel (esas reglas aplican a lo que se pide desde el panel, Slack o la API,
+  no a lo que el agente ya envió). Un ticket en triage o una solicitud interna siempre recibe una nota. Un ticket
+  `CLOSED` entrega el correo a su seguimiento abierto; sin seguimiento, y para un ticket descartado, el correo queda en
+  cuarentena (`Tasuke/Error`). Excepción previa: si ese remitente es el solicitante del ticket (su dirección es la del
+  contacto del ticket), su correo entra como mensaje del cliente (ADR-0048, actualización del 2026-10-19).
 - Idempotencia por `Message-ID`.
 - **Transporte (ADR-0048):** puerto `Mailbox`; primer adaptador Gmail, conectado desde el panel con el consentimiento
   OAuth de la propia casilla (cliente OAuth interno de la instalación, alcance `gmail.modify`, refresh token sellado),

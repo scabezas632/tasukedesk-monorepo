@@ -23,7 +23,6 @@ import type { TicketOrigin } from '../domain/ticket-vocabulary.js';
 import { EmailAlreadyReceivedError, InvalidTicketDataError } from '../domain/ticketing.errors.js';
 import type { InvalidMessageDataError, RequesterConflictError, TicketAlreadyExistsError } from '../domain/ticketing.errors.js';
 import type { AddCustomerMessage, AddCustomerMessageError, ReceivedFiles } from './add-customer-message.js';
-import type { AddInternalNote } from './add-internal-note.js';
 import { expireTaskOf } from './attachment-expiry.js';
 import type { AttachmentStore } from './ports/attachment.store.js';
 import type { ContactDirectory } from './ports/contact.directory.js';
@@ -32,6 +31,7 @@ import type { MalwareScanner } from './ports/malware.scanner.js';
 import type { ProductActivityDirectory } from './ports/product-activity.directory.js';
 import type { ProductIntakeDirectory } from './ports/product-intake.directory.js';
 import type { TicketNumberSequence } from './ports/ticket-number-sequence.js';
+import type { RecordAgentEmail, RecordAgentEmailError } from './record-agent-email.js';
 import { sniffAttachment } from './sniff-attachment.js';
 import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
 
@@ -92,11 +92,11 @@ export interface ReceiveEmailCommand {
 }
 
 export type ReceiveEmailOutcome =
-  | { readonly kind: 'OPENED' | 'ADDED' | 'NOTE'; readonly ticketId: string; readonly messageId: string }
+  | { readonly kind: 'OPENED' | 'ADDED' | 'REPLY' | 'NOTE'; readonly ticketId: string; readonly messageId: string }
   | { readonly kind: 'DUPLICATE' }
   | { readonly kind: 'IGNORED'; readonly reason: 'NOTE_NOT_ALLOWED' };
 
-export type ReceiveEmailError = InvalidTicketDataError | InvalidMessageDataError | RequesterConflictError | ConcurrencyError | TicketAlreadyExistsError | AddCustomerMessageError;
+export type ReceiveEmailError = InvalidTicketDataError | InvalidMessageDataError | RequesterConflictError | ConcurrencyError | TicketAlreadyExistsError | AddCustomerMessageError | RecordAgentEmailError;
 
 /** What storing the files of an e-mail needs (ADR-0049): the rows, the bytes, the optional scanner, the installation's limits and allowlist. */
 export interface InboundFileHandling {
@@ -120,7 +120,8 @@ export interface ReceiveEmailDeps {
   readonly contacts: ContactDirectory;
   readonly internalSenders: InternalSenderDirectory;
   readonly addCustomerMessage: AddCustomerMessage;
-  readonly addInternalNote: AddInternalNote;
+  /** ADR-0150: the e-mail of an active agent in a ticket's thread, stored as a delivered reply or an internal note, whatever the agent may do in the panel. */
+  readonly recordAgentEmail: RecordAgentEmail;
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
   readonly logger: AppLogger;
@@ -154,8 +155,9 @@ interface KeptFile {
  * 3. The ticket it answers is looked for: a stored `Message-ID` it refers to, else a number in one of our `Message-ID`s, else the subaddress it was sent to.
  *    NEVER the subject. The ticket must be of the product decided for the e-mail (or a triage ticket for triage mail).
  * 4. Found, and the sender passed SPF or DKIM aligned (a ticket moved to another product, or a CLOSED one whose chain ends in one, hands a customer message to the ticket it became, one hop, ADR-0095 section 7): the ticket's requester (its contact) adds a customer message, even when that address is an active
- *    agent's (ADR-0048, update of 2026-10-19); otherwise an ACTIVE agent of the organization leaves an internal note (with the note's policy; refused: an
- *    error, the adapter quarantines it); otherwise somebody in To/Cc of an accepted customer e-mail adds a customer message with their own contact as author.
+ *    agent's (ADR-0048, update of 2026-10-19); otherwise an ACTIVE agent of the organization, of any team or product (ADR-0150), is recorded by `RecordAgentEmail`: a public
+ *    reply of that agent, already delivered, when the customer received the e-mail, else an internal note, both without the panel's access policy (a ticket that takes neither,
+ *    CLOSED without an open follow-up or DISCARDED, is an error and the adapter quarantines the e-mail); otherwise somebody in To/Cc of an accepted customer e-mail adds a customer message with their own contact as author.
  * 5. Otherwise a NEW ticket: of the product (or of triage when the product takes no tickets, or none was decided), from the sender's contact (ADR-0032, the
  *    name of From only when the contact is created). `ticket-opened` is the hook of the acknowledgement (ADR-0050, built later).
  * The mail of an INACTIVE product's mailbox, or mail of no product answering a ticket of an inactive product (ADR-0115 §4), is checked before 4: it always opens
@@ -209,7 +211,7 @@ export class ReceiveEmail {
       const from = command.from.address.trim().toLowerCase(); // addresses are compared normalized (ADR-0032)
       if (isRequester(target, from)) return this.add(command, ctx, target, body, email, kept); // the requester wins, even an agent (ADR-0048, 2026-10-19)
       const agent = await this.deps.internalSenders.activeAgentByEmail(from);
-      if (agent.isSome()) return this.note(command, ctx, target, body, email, agent.unwrap(), kept);
+      if (agent.isSome()) return this.agentEmail(command, ctx, target, body, email, agent.unwrap(), kept);
       if (await this.inCopy(target, from)) return this.add(command, ctx, target, body, email, kept);
     }
     return this.open(command, ctx, body, email, kept);
@@ -269,25 +271,26 @@ export class ReceiveEmail {
   }
 
   /**
-   * The e-mail of an active agent: an internal note of that agent, with its files (ADR-0049) and the files it could not keep named. A note the policy refuses
-   * (an agent who does not see the ticket, a CLOSED ticket) is answered as the error it is, never swallowed: the e-mail adapter quarantines the e-mail.
+   * ADR-0150: the e-mail of an active agent, with its files (ADR-0049) and the files it could not keep named, recorded by `RecordAgentEmail` as a delivered public reply of
+   * that agent or as an internal note (its rules, not the panel's access policy). A ticket that takes neither is answered as the error it is, never swallowed: the e-mail
+   * adapter quarantines the e-mail.
    */
-  private async note(
+  private async agentEmail(
     command: ReceiveEmailCommand,
     ctx: DomainContext,
     ticket: Ticket,
     body: string,
     email: EmailDetailsInput,
-    agent: Parameters<AddInternalNote['execute']>[0]['actor'],
+    agent: Parameters<RecordAgentEmail['execute']>[0]['actor'],
     kept: readonly KeptFile[],
   ): Promise<Result<ReceiveEmailOutcome, ReceiveEmailError>> {
-    const noted = await this.deps.addInternalNote.execute({
-      actor: agent, ticketId: ticket.id, body, bodyFormat: 'PLAIN', email, received: this.linker(command, ctx, kept, { joinConversation: false }), ...(command.correlationId === undefined ? {} : { correlationId: command.correlationId }),
+    const recorded = await this.deps.recordAgentEmail.execute({
+      actor: agent, ticketId: ticket.id, body, email, from: command.from, recipients: command.participants, received: (options) => this.linker(command, ctx, kept, options), ...(command.correlationId === undefined ? {} : { correlationId: command.correlationId }),
     });
-    if (noted.isOk()) return Ok({ kind: 'NOTE', ticketId: ticket.id, messageId: noted.unwrap().messageId });
-    if (noted.unwrapErr() instanceof EmailAlreadyReceivedError) return Ok({ kind: 'DUPLICATE' });
-    this.deps.logger.warn('email_internal_note_refused', { mailboxId: command.mailboxId, ticketId: ticket.id, code: noted.unwrapErr().code });
-    return Err(noted.unwrapErr() as ReceiveEmailError);
+    if (recorded.isOk()) return Ok({ kind: recorded.unwrap().kind, ticketId: recorded.unwrap().ticketId, messageId: recorded.unwrap().messageId });
+    if (recorded.unwrapErr() instanceof EmailAlreadyReceivedError) return Ok({ kind: 'DUPLICATE' });
+    this.deps.logger.warn('email_agent_email_refused', { mailboxId: command.mailboxId, ticketId: ticket.id, code: recorded.unwrapErr().code });
+    return Err(recorded.unwrapErr());
   }
 
   /** The sender's contact (ADR-0032 steps 2 to 4): found by address, or created with the name of From, which never updates an existing one. */
@@ -363,7 +366,7 @@ export class ReceiveEmail {
           await attachments.add(received.unwrap());
         }
         if (kept.length > 0) await this.deps.files.scheduler.schedule(expireTaskOf(ctx.now)); // joins the unit of work of the message
-        if (!options.joinConversation) return; // an agent's note: its recipients are not the ticket's participants
+        if (!options.joinConversation) return; // an agent's note: its recipients are not the ticket's participants (ADR-0150 §3)
         const thread = { mailboxId: command.mailboxId, threadId: command.threadId };
         const found = await this.deps.conversations.findByTicket(ticketId);
         const conversation = found.isSome() ? found.unwrap() : EmailConversation.start({ ticketId, participants: [], senderAuthenticated: command.senderAuthenticated, thread });
