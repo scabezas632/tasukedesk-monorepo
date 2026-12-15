@@ -47,5 +47,7 @@ describe('the MCP actions of ADR-0153', () => {
 
   it('records the events with their payloads', () => {
     expect(installationEventSchemas['installation.mcp-actions-delegation-configured'].safeParse({ productAdminsMayConfigure: true }).success).toBe(true);
+    expect(installationEventSchemas['installation.mcp-reply-limit-configured'].safeParse({ perHour: 20 }).success).toBe(true);
+    expect(installationEventSchemas['installation.mcp-reply-limit-configured'].safeParse({ perHour: 500 }).success).toBe(false);
   });
 });

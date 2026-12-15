@@ -44,3 +44,6 @@ export type McpReplyLimit = z.infer<typeof mcpReplyLimitSchema>;
 /** ADR-0153 §7: the new limit (TENANT_ADMIN only, decided by the API). Strict. */
 export const configureMcpReplyLimitRequestSchema = z.strictObject({ perHour: replyLimitPerHour }).meta({ id: 'ConfigureMcpReplyLimitRequest' });
 export type ConfigureMcpReplyLimitRequest = z.infer<typeof configureMcpReplyLimitRequestSchema>;
+
+/** The payload of `installation.mcp-reply-limit-configured` (ADR-0153 §7): the limit as it is now; the actor rides on the envelope. */
+export const mcpReplyLimitConfiguredPayloadSchema = z.strictObject({ perHour: replyLimitPerHour });

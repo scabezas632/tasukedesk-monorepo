@@ -108,6 +108,7 @@ import type {
   ConfigureMcpActionsDelegationRequest,
   ConfigureMcpClientsRequest,
   ConfigureMcpContentDelegationRequest,
+  ConfigureMcpReplyLimitRequest,
   ConfigurePersonalAccessTokensSettingRequest,
   ConfigureProductMcpContentRequest,
   ConfigureReplySettingsRequest,
@@ -200,6 +201,7 @@ import type {
   McpConsentDecisionRequest,
   McpConsentDenialRequest,
   McpContentDelegation,
+  McpReplyLimit,
   McpSignInBound,
   McpSigningKeyRotation,
   Me,
@@ -4273,6 +4275,62 @@ return tasukeFetch<McpContentDelegation>(getMcpContentDelegationConfigureUrl(),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(configureMcpContentDelegationRequest)
+  }
+);}
+
+
+
+export const getMcpReplyLimitReadUrl = () => {
+
+
+
+
+  return `/v1/mcp-reply-limit`
+}
+
+export const mcpReplyLimitRead = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<McpReplyLimit> => {
+
+  return tasukeFetch<McpReplyLimit>(getMcpReplyLimitReadUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getMcpReplyLimitConfigureUrl = () => {
+
+
+
+
+  return `/v1/mcp-reply-limit`
+}
+
+export const mcpReplyLimitConfigure = async (configureMcpReplyLimitRequest: ConfigureMcpReplyLimitRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<McpReplyLimit> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<McpReplyLimit>(getMcpReplyLimitConfigureUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(configureMcpReplyLimitRequest)
   }
 );}
 

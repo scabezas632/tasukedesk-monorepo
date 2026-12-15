@@ -667,9 +667,11 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/personal-access-tokens/{id}/revocation': () => [probe('attacker', 'POST', `/v1/personal-access-tokens/${B_PERSONAL_ACCESS_TOKEN_ID}/revocation`, NOT_FOUND)],
   'GET /v1/personal-access-tokens-setting': () => [probe('attacker', 'GET', '/v1/personal-access-tokens-setting', 200)],
   'PUT /v1/personal-access-tokens-setting': () => [probe('attacker', 'PUT', '/v1/personal-access-tokens-setting', 200, { enabled: false })],
-  // ADR-0153: the delegation flag is A's own.
+  // ADR-0153: the delegation flag and the reply limit are A's own.
   'GET /v1/mcp-actions-delegation': () => [probe('attacker', 'GET', '/v1/mcp-actions-delegation', 200)],
   'PUT /v1/mcp-actions-delegation': () => [probe('attacker', 'PUT', '/v1/mcp-actions-delegation', 200, { productAdminsMayConfigure: true })],
+  'GET /v1/mcp-reply-limit': () => [probe('attacker', 'GET', '/v1/mcp-reply-limit', 200)],
+  'PUT /v1/mcp-reply-limit': () => [probe('attacker', 'PUT', '/v1/mcp-reply-limit', 200, { perHour: 20 })],
   'GET /v1/mcp-content-delegation': () => [probe('attacker', 'GET', '/v1/mcp-content-delegation', 200)],
   'PUT /v1/mcp-content-delegation': () => [probe('attacker', 'PUT', '/v1/mcp-content-delegation', 200, { productAdminsMayConfigure: true })],
   'POST /v1/tickets': (a, b) => [

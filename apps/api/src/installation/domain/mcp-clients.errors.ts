@@ -7,3 +7,11 @@ export class McpReplyNotOfferedError extends DomainError {
     super('Replying is not offered to this MCP client', { problemField: { field: 'clients', reason: 'REPLY_NOT_OFFERED' } });
   }
 }
+
+/** ADR-0153 §7: the reply limit is a whole number of replies per agent per hour, from 1 to 100. */
+export class InvalidMcpReplyLimitError extends DomainError {
+  readonly code = 'INVALID_MCP_REPLY_LIMIT';
+  constructor() {
+    super('The reply limit must be a whole number from 1 to 100', { problemField: { field: 'perHour', reason: 'OUT_OF_RANGE' } });
+  }
+}

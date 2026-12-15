@@ -88,7 +88,14 @@ const BOOLEAN_KEYS_BY_EVENT_TYPE: ReadonlyMap<string, ReadonlySet<string>> = new
   ['linear.product-linked', LINEAR_CONTENT_FLAGS],
   ['linear.product-link-changed', LINEAR_CONTENT_FLAGS],
 ]);
-const KEYS_BY_EVENT_TYPE: ReadonlyMap<string, ReadonlySet<string>> = new Map([...BOOLEAN_KEYS_BY_EVENT_TYPE, [MCP_CLIENTS_CONFIGURED, new Set([MCP_CLIENTS_KEY])]]);
+/** ADR-0153 §7: the hourly reply limit, a whole number, opened on its own event only (a text under it, a broken payload, never enters the trail). */
+const MCP_REPLY_LIMIT_CONFIGURED = 'installation.mcp-reply-limit-configured';
+const MCP_REPLY_LIMIT_KEY = 'perHour';
+const KEYS_BY_EVENT_TYPE: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ...BOOLEAN_KEYS_BY_EVENT_TYPE,
+  [MCP_CLIENTS_CONFIGURED, new Set([MCP_CLIENTS_KEY])],
+  [MCP_REPLY_LIMIT_CONFIGURED, new Set([MCP_REPLY_LIMIT_KEY])],
+]);
 const MCP_CLIENT_ID = /^[a-z][a-z0-9-]{0,31}$/;
 
 const isEventScopedKey = (key: string, eventType: string | undefined): boolean =>
@@ -136,6 +143,10 @@ export function factsOf(payload: Readonly<Record<string, unknown>>, eventType?: 
     }
     if (eventType !== undefined && BOOLEAN_KEYS_BY_EVENT_TYPE.get(eventType)?.has(key) === true) {
       if (typeof value === 'boolean') facts[key] = value;
+      continue;
+    }
+    if (key === MCP_REPLY_LIMIT_KEY && eventType === MCP_REPLY_LIMIT_CONFIGURED) {
+      if (typeof value === 'number' && Number.isInteger(value)) facts[key] = value;
       continue;
     }
     if (key === MCP_CLIENTS_KEY && eventType === MCP_CLIENTS_CONFIGURED) {

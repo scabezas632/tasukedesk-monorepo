@@ -216,6 +216,11 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
       expect(factsOf({ productAdminsMayConfigure: true }, 'installation.mcp-actions-delegation-configured')).toEqual({ productAdminsMayConfigure: true });
     });
 
+    it('keeps the reply limit per hour, a number', () => {
+      expect(factsOf({ perHour: 20 }, 'installation.mcp-reply-limit-configured')).toEqual({ perHour: 20 });
+      expect(factsOf({ perHour: 'Jane wrote' }, 'installation.mcp-reply-limit-configured')).toEqual({});
+    });
+
     it('keeps the reply flag of each enabled client next to its content flags, and drops the list when it is not a boolean', () => {
       expect(factsOf({ clients: [{ client: 'claude', conversation: true, reply: true, note: 'x' }, { client: 'slackbot', reply: false }] }, 'installation.mcp-clients-configured')).toEqual({
         clients: [{ client: 'claude', conversation: true, reply: true }, { client: 'slackbot', reply: false }],
@@ -225,6 +230,7 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
 
     it.each([
       ['installation.mcp-actions-delegation-configured'],
+      ['installation.mcp-reply-limit-configured'],
       ['products.mcp-content-configured'],
       ['installation.mcp-content-delegation-configured'],
       ['installation.settings-changed'],
