@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onBeforeUpdate, onUpdated, ref, us
 import type { AutomationRule, AutomationRuleListItem } from '@tasuke/sdk';
 import type { AutomationRuleActions } from '../../composables/useAutomationRules';
 import { useNow } from '../../composables/useNow';
+import { useInternalRequestProducts } from '../../utils/internal-request-products';
 import { useProductAliases } from '../../composables/useProductAliases';
 import { useTicketFieldCatalog } from '../../composables/useTicketFieldCatalog';
 import type { StatusDoubt } from '../../utils/automation-status-check';
@@ -57,7 +58,12 @@ const productNaming = (field: 'ALIAS' | 'CUSTOM_FIELD') =>
   computed(() => (props.rules.some(({ conditions }) => [...conditions.all, ...conditions.any].some((condition) => condition.field === field)) ? props.productId : undefined));
 const { aliases, status: aliasesStatus } = useProductAliases(productNaming('ALIAS'));
 const fieldCatalog = useTicketFieldCatalog(productNaming('CUSTOM_FIELD'));
-const names = computed((): RuleNames => ({ lookup: props.lookup, aliases: aliasesStatus.value === 'ready' ? aliases.value : undefined, customFields: fieldCatalog.value?.fields }));
+// ADR-0151: the products a rule on an internal request names, read only for a list whose rules test one.
+const requestProducts = useInternalRequestProducts(
+  computed(() => props.productId),
+  computed(() => props.rules.some(({ conditions }) => [...conditions.all, ...conditions.any].some((condition) => condition.field === 'INTERNAL_REQUEST_PRODUCT'))),
+);
+const names = computed((): RuleNames => ({ lookup: props.lookup, aliases: aliasesStatus.value === 'ready' ? aliases.value : undefined, customFields: fieldCatalog.value?.fields, products: requestProducts.value }));
 const words = computed((): RuleWords => ({ t: (key, params) => t(key, params ?? {}), locale: locale.value }));
 
 const groups = computed(() => groupAutomationRules(props.rules));

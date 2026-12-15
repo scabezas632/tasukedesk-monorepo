@@ -11,6 +11,8 @@ const STATUS = '00000000-0000-7000-8000-0000000000c2';
 const ADA = '00000000-0000-7000-8000-0000000000e1';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const OTHER_TEAM = '00000000-0000-7000-8000-0000000000b2';
+const IT_PRODUCT = '00000000-0000-7000-8000-0000000000ac';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ad';
 const COMPANY = '00000000-0000-7000-8000-0000000000d1';
 const CHURN = '00000000-0000-7000-8000-0000000000f1';
 const SALES = '00000000-0000-7000-8000-0000000000f2';
@@ -116,6 +118,24 @@ describe('matchesConditions', () => {
   it('answers the team the escalation reached as the actual value of its condition, and nothing without one', () => {
     const condition: AutomationCondition = { field: 'ESCALATION_TEAM', operator: 'IS', value: TEAM };
     expect(actualOf(condition, facts({ escalationTeamId: OTHER_TEAM }))).toBe(OTHER_TEAM);
+    expect(actualOf(condition, facts())).toBeUndefined();
+  });
+
+  // ADR-0151 §2: «Producto de la solicitud», the product the request that ran the rule was opened to. Without one (a trial without a product) it never holds, not even IS_NOT.
+  it.each<[string, AutomationCondition, Partial<AutomationTicketFacts>, boolean]>([
+    ['the request went to the product', { field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS', value: IT_PRODUCT }, { internalRequestProductId: IT_PRODUCT }, true],
+    ['the request went to another product', { field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS', value: IT_PRODUCT }, { internalRequestProductId: OTHER_PRODUCT }, false],
+    ['the request is not to a product it did not go to', { field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS_NOT', value: IT_PRODUCT }, { internalRequestProductId: OTHER_PRODUCT }, true],
+    ['the request is not to the product it went to', { field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS_NOT', value: IT_PRODUCT }, { internalRequestProductId: IT_PRODUCT }, false],
+    ['no request product', { field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS', value: IT_PRODUCT }, {}, false],
+    ['no request product is not', { field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS_NOT', value: IT_PRODUCT }, {}, false],
+  ])('internal request product: %s → %s', (_, condition, overrides, expected) => {
+    expect(matchesConditions({ all: [condition], any: [] }, facts(overrides))).toBe(expected);
+  });
+
+  it('answers the product the request went to as the actual value of its condition, and nothing without one', () => {
+    const condition: AutomationCondition = { field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS', value: IT_PRODUCT };
+    expect(actualOf(condition, facts({ internalRequestProductId: OTHER_PRODUCT }))).toBe(OTHER_PRODUCT);
     expect(actualOf(condition, facts())).toBeUndefined();
   });
 

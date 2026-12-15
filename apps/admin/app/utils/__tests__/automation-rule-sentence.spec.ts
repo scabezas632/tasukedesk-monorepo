@@ -65,6 +65,16 @@ describe('the sentence of an automation rule', () => {
     expect(say({ trigger: { type: 'EVENT', event: 'ESCALATED_TO_TEAM' }, all: [{ field: 'ESCALATION_TEAM', operator: 'IS', value: 'tech' }] })).toBe('Cuando se deriva a un equipo, si el equipo de la derivación es Tecnología, entonces cambia la prioridad a Alta.');
   });
 
+  it('says the trigger «Se abre una solicitud interna» and the product of the request', () => {
+    const product = { ...names, products: [{ id: 'tech-product', name: 'Tecnología' }] };
+    const trigger: AutomationTrigger = { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' };
+    const on = (value: string): AutomationCondition => ({ field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS_NOT', value });
+    const rule = { trigger, conditions: { all: [on('tech-product')], any: [] }, actions: [high] };
+    expect(sayAutomationRule(rule, product, words())).toBe('Cuando se abre una solicitud interna, si el producto de la solicitud no es Tecnología, entonces cambia la prioridad a Alta.');
+    expect(sayAutomationRule({ ...rule, conditions: { all: [on('gone')], any: [] } }, product, words())).toContain('el producto de la solicitud no es (ya no disponible)');
+    expect(sayAutomationRule(rule, names, words())).toContain('cumple una condición sobre el producto de la solicitud');
+  });
+
   it('goes straight to what it does when it has no conditions', () => {
     expect(say({})).toBe('Cuando se crea un ticket, cambia la prioridad a Alta.');
   });

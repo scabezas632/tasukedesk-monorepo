@@ -25,6 +25,7 @@ const TOPIC = '00000000-0000-7000-8000-0000000000c1';
 const STATUS = '00000000-0000-7000-8000-0000000000c2';
 const ADA = '00000000-0000-7000-8000-0000000000e1';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
 const COMPANY = '00000000-0000-7000-8000-0000000000d1';
 const QUICK_REPLY = '00000000-0000-7000-8000-0000000000f2';
 const TAG = '00000000-0000-7000-8000-0000000000f3';
@@ -229,6 +230,7 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       { type: 'EVENT', event: 'ESCALATION_CREATED' },
       { type: 'EVENT', event: 'CUSTOM_FIELDS_CHANGED' }, // ADR-0118 §13: «Campos modificados»
       { type: 'EVENT', event: 'ESCALATED_TO_TEAM' }, // ADR-0149 §1: «Derivación a un equipo»
+      { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' }, // ADR-0151 §1: «Se abre una solicitud interna»
       { type: 'TIME', after: { amount: 4, unit: 'DAYS' }, status: { category: 'SOLVED', statusId: null } },
       { type: 'TIME', after: { amount: 48, unit: 'HOURS' }, status: { category: 'WAITING_CUSTOMER', statusId: STATUS } },
       { type: 'TIME', after: { amount: 90, unit: 'MINUTES' }, status: null },
@@ -347,6 +349,33 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       });
     });
 
+    describe('the product of the internal request (ADR-0151 §2)', () => {
+      const opened: AutomationTrigger = { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' };
+
+      it.each<AutomationCondition>([
+        { field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS', value: OTHER_PRODUCT },
+        { field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS_NOT', value: OTHER_PRODUCT },
+      ])('takes %j on «Se abre una solicitud interna», in "all" and in "any"', (condition) => {
+        expect(expectOk(create({ trigger: opened, conditions: { all: [condition], any: [condition] } })).toSnapshot().conditions).toEqual({ all: [condition], any: [condition] });
+      });
+
+      // Any other trigger opens no request to a product: the condition could never hold.
+      it.each<AutomationTrigger>([
+        { type: 'EVENT', event: 'ESCALATED_TO_TEAM' },
+        { type: 'EVENT', event: 'TICKET_CREATED' },
+        { type: 'TIME', after: { amount: 1, unit: 'DAYS' }, status: null },
+      ])('refuses it on any other trigger: %j', (trigger) => {
+        expect(refused({ trigger, conditions: { all: [], any: [{ field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS', value: OTHER_PRODUCT }] } })).toEqual({ field: 'conditions', reason: 'INVALID' });
+      });
+
+      it.each<[string, unknown]>([
+        ['a product by name', 'TI'],
+        ['no product', null],
+      ])('refuses %s', (_, value) => {
+        expect(refused({ trigger: opened, conditions: { all: [{ field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS', value } as AutomationCondition], any: [] } })).toEqual({ field: 'conditions', reason: 'INVALID' });
+      });
+    });
+
     describe('a custom field (ADR-0118 §13)', () => {
       const FIELD = '00000000-0000-7000-8000-0000000000a9';
 
@@ -411,6 +440,18 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
         { type: 'ADD_TICKET_TAG', tagId: TAG },
         { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'Derivado' } },
         { type: 'NOTIFY_AGENTS', recipients: { kind: 'ASSIGNEE' }, text: 'Derivado' },
+      ];
+      expect(expectOk(create({ trigger, actions })).toSnapshot().actions).toEqual(actions);
+    });
+
+    // ADR-0151 §3: a notice sent only when a request to another product is opened tells the customer an internal fact (golden rule 1).
+    it('refuses a customer notice on «Se abre una solicitud interna», and takes the internal actions there', () => {
+      const trigger: AutomationTrigger = { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' };
+      expect(refused({ trigger, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Hola {{contact.firstName}}' }] })).toEqual({ field: 'actions', reason: 'INVALID' });
+      const actions: AutomationAction[] = [
+        { type: 'ADD_TICKET_TAG', tagId: TAG },
+        { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'Pedido a TI' } },
+        { type: 'NOTIFY_AGENTS', recipients: { kind: 'ASSIGNEE' }, text: 'Pedido a TI' },
       ];
       expect(expectOk(create({ trigger, actions })).toSnapshot().actions).toEqual(actions);
     });
@@ -488,6 +529,7 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
         ['a status', { action: { type: 'SET_STATUS', statusId: 'En progreso' } }, { field: 'actions', reason: 'INVALID' }],
         ['an action that changes no status', { action: { type: 'SET_PRIORITY', priority: 'HIGH' } }, { field: 'actions', reason: 'INVALID' }],
         ['the team of an escalation on another trigger (ADR-0149 §2)', { conditions: { all: [], any: [{ field: 'ESCALATION_TEAM', operator: 'IS', value: TEAM }] } }, { field: 'conditions', reason: 'INVALID' }],
+        ['the product of an internal request on another trigger (ADR-0151 §2)', { conditions: { all: [], any: [{ field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS', value: OTHER_PRODUCT }] } }, { field: 'conditions', reason: 'INVALID' }],
       ])('are refused as the ones of a rule: %s', (_, wrong, problem) => {
         expect(expectErr(parseStatusActionScope({ ...parts, ...wrong }), InvalidAutomationRuleError).problemField).toEqual(problem);
       });
@@ -619,6 +661,16 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       const rule = created({ trigger: { type: 'EVENT', event: 'ESCALATION_CREATED' }, actions });
       const before = rule.toSnapshot();
       expect(expectErr(rule.update(definition({ trigger: { type: 'EVENT', event: 'ESCALATED_TO_TEAM' }, actions }), ctx()), InvalidAutomationRuleError)).toMatchObject({ field: 'actions', reason: 'INVALID' });
+      expect(rule.toSnapshot()).toEqual(before);
+      expect(rule.pullEvents()).toEqual([]);
+    });
+
+    // ADR-0151 §3, golden rule 1: the same refusal when a rule with a customer notice moves to «Se abre una solicitud interna».
+    it('refuses to move a rule that sends a customer notice to «Se abre una solicitud interna», and keeps the one it had', () => {
+      const actions: AutomationAction[] = [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Hola {{contact.firstName}}' }];
+      const rule = created({ trigger: { type: 'EVENT', event: 'ESCALATION_CREATED' }, actions });
+      const before = rule.toSnapshot();
+      expect(expectErr(rule.update(definition({ trigger: { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' }, actions }), ctx()), InvalidAutomationRuleError)).toMatchObject({ field: 'actions', reason: 'INVALID' });
       expect(rule.toSnapshot()).toEqual(before);
       expect(rule.pullEvents()).toEqual([]);
     });

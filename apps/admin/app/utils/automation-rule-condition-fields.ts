@@ -9,6 +9,7 @@ export const CONDITION_FIELDS = [
   'ASSIGNEE',
   'OWNER_TEAM',
   'ESCALATION_TEAM', // ADR-0149 §2: only with the trigger «Se deriva a un equipo»
+  'INTERNAL_REQUEST_PRODUCT', // ADR-0151 §2: only with the trigger «Se abre una solicitud interna»
   'COMPANY',
   'SLA',
   'STATUS_CATEGORY',
@@ -35,6 +36,7 @@ export function emptyCondition(field: ConditionField = 'PRIORITY'): AutomationCo
       return { field, operator: 'IS', value: null };
     case 'OWNER_TEAM':
     case 'ESCALATION_TEAM':
+    case 'INTERNAL_REQUEST_PRODUCT':
       return { field, operator: 'IS', value: '' };
     case 'COMPANY':
       return { field, operator: 'IS', value: null };
@@ -60,9 +62,9 @@ export const customerFieldsStanding = (condition: CustomerFieldsCondition): Cust
   return condition.value === 'MISSING' ? 'COMPLETE' : 'MISSING';
 };
 
-/** The fields a condition may test. `ALIAS` (ADR-0116 §14) only when an alias points at the product, or when the condition already tests one (it stays readable); `ESCALATION_TEAM` (ADR-0149 §2) the same, for the trigger «Se deriva a un equipo». */
-export function conditionFieldOptions(t: (key: string) => string, offerAlias = true, offerEscalationTeam = false): { value: ConditionField; label: string }[] {
-  return CONDITION_FIELDS.filter((field) => (field !== 'ALIAS' || offerAlias) && (field !== 'ESCALATION_TEAM' || offerEscalationTeam)).map((field) => ({ value: field, label: t(`config.automations.conditions.field.${field}`) }));
+/** The fields a condition may test. `ALIAS` (ADR-0116 §14) only when an alias points at the product, or when the condition already tests one (it stays readable); `ESCALATION_TEAM` (ADR-0149 §2) the same, for the trigger «Se deriva a un equipo», and `INTERNAL_REQUEST_PRODUCT` (ADR-0151 §2) for «Se abre una solicitud interna». */
+export function conditionFieldOptions(t: (key: string) => string, offerAlias = true, offerEscalationTeam = false, offerInternalRequestProduct = false): { value: ConditionField; label: string }[] {
+  return CONDITION_FIELDS.filter((field) => (field !== 'ALIAS' || offerAlias) && (field !== 'ESCALATION_TEAM' || offerEscalationTeam) && (field !== 'INTERNAL_REQUEST_PRODUCT' || offerInternalRequestProduct)).map((field) => ({ value: field, label: t(`config.automations.conditions.field.${field}`) }));
 }
 
 /**

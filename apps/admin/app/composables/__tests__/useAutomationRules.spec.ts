@@ -319,6 +319,15 @@ describe('checking the status action of a rule', () => {
     expect(api).toHaveBeenLastCalledWith('/api/products/p1/automation-rules/trial', { method: 'POST', body: { ticketNumber: 'IBU-1', rule } });
   });
 
+  // ADR-0151 §4: a rule by «Se abre una solicitud interna» is tried with the product the request went to.
+  it('sends the product a tried internal request went to, and nothing without one', async () => {
+    const rule = { trigger: { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' } as const, conditions: { all: [], any: [] }, actions: [] };
+    await answering(() => Promise.resolve({ applies: true })).tryRule('IBU-1', rule, undefined, 'p2');
+    expect(api).toHaveBeenLastCalledWith('/api/products/p1/automation-rules/trial', { method: 'POST', body: { ticketNumber: 'IBU-1', rule, internalRequestProductId: 'p2' } });
+    await answering(() => Promise.resolve({ applies: true })).tryRule('IBU-1', rule, undefined, undefined);
+    expect(api).toHaveBeenLastCalledWith('/api/products/p1/automation-rules/trial', { method: 'POST', body: { ticketNumber: 'IBU-1', rule } });
+  });
+
   it('asks nothing for a rule that changes no status', async () => {
     const actions = answering(() => Promise.reject(new Error('never')));
     expect(await actions.checkStatus({ trigger, conditions, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }] })).toBeUndefined();

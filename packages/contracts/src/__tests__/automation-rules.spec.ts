@@ -99,6 +99,14 @@ describe('the automation rule contracts (ADR-0085)', () => {
     for (const value of [null, 'Tecnología', 3]) expect(on({ field: 'ESCALATION_TEAM', operator: 'IS', value })).toBe(false);
   });
 
+  // ADR-0151: «Se abre una solicitud interna» and «Producto de la solicitud», a product by id.
+  it('takes the trigger of an internal request opened and a condition on the product it went to, by id', () => {
+    const on = (condition: object) => createAutomationRuleRequestSchema.safeParse({ ...rule, trigger: { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' }, conditions: { all: [condition], any: [] } }).success;
+    expect(on({ field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS', value: ID })).toBe(true);
+    expect(on({ field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS_NOT', value: ID })).toBe(true);
+    for (const value of [null, 'TI', 3]) expect(on({ field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS', value })).toBe(false);
+  });
+
   // Golden rule 5: a status is named by id; there is no way to name it by its name.
   it.each([
     ['a status by name', { conditions: { all: [{ field: 'STATUS', operator: 'IS', value: 'Resuelto' }], any: [] } }],
@@ -167,6 +175,13 @@ describe('the trial of a rule on a ticket (ADR-0148 §4)', () => {
     expect(tryAutomationRuleRequestSchema.parse({ ticketNumber: 'IBU-7', rule: draft, escalationTeamId: ID }).escalationTeamId).toBe(ID);
     expect(tryAutomationRuleRequestSchema.parse({ ticketNumber: 'IBU-7', rule: draft }).escalationTeamId).toBeUndefined();
     expect(tryAutomationRuleRequestSchema.safeParse({ ticketNumber: 'IBU-7', rule: draft, escalationTeamId: 'TI' }).success).toBe(false);
+  });
+
+  // ADR-0151 §4: the product the tried internal request went to, optional.
+  it('takes the product a tried internal request went to, by id, or none', () => {
+    expect(tryAutomationRuleRequestSchema.parse({ ticketNumber: 'IBU-7', rule: draft, internalRequestProductId: ID }).internalRequestProductId).toBe(ID);
+    expect(tryAutomationRuleRequestSchema.parse({ ticketNumber: 'IBU-7', rule: draft }).internalRequestProductId).toBeUndefined();
+    expect(tryAutomationRuleRequestSchema.safeParse({ ticketNumber: 'IBU-7', rule: draft, internalRequestProductId: 'TI' }).success).toBe(false);
   });
 
   it.each([['HIGH'], [null], [3], [true], [[ID]], [undefined]])('answers the value of the ticket beside a condition, or none: %j', (actual) => {

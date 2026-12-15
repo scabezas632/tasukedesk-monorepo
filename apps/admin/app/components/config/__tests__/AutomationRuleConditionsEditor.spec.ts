@@ -501,3 +501,54 @@ describe('the condition on the escalation team', () => {
     expect(wrapper.get('[data-part="condition-all-0"]').findAll('select, input').at(-1)?.attributes('aria-invalid')).toBe('true');
   });
 });
+
+// ADR-0151 §2: «Producto de la solicitud» only makes sense for a rule that runs when an internal request is opened.
+describe('the condition on the product of the request', () => {
+  const PRODUCT_ID = '00000000-0000-7000-8000-0000000000c1';
+  const OTHER_PRODUCT_ID = '00000000-0000-7000-8000-0000000000c2';
+  const products = [{ id: PRODUCT_ID, name: 'Technology' }, { id: OTHER_PRODUCT_ID, name: 'Onboarding' }];
+  const base: AutomationConditions = { all: [{ field: 'PRIORITY', operator: 'IS', value: 'NORMAL' }], any: [] };
+  const held = (value: string) => ({ field: 'INTERNAL_REQUEST_PRODUCT' as const, operator: 'IS' as const, value });
+  const fieldValues = (triggerEvent?: string): string[] =>
+    mount(AutomationRuleConditionsEditor, { props: { lookup, triggerEvent, products, modelValue: base } })
+      .get('[data-part="condition-all-0"] select')
+      .findAll('option')
+      .map((option) => option.attributes('value') ?? '');
+
+  it('is offered only with the trigger «Se abre una solicitud interna»', () => {
+    expect(fieldValues('INTERNAL_REQUEST_OPENED')).toContain('INTERNAL_REQUEST_PRODUCT');
+    expect(fieldValues('ESCALATED_TO_TEAM')).not.toContain('INTERNAL_REQUEST_PRODUCT');
+    expect(fieldValues(undefined)).not.toContain('INTERNAL_REQUEST_PRODUCT');
+  });
+
+  it('starts on the first product offered and picks from them, with «es» and «no es»', async () => {
+    const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, triggerEvent: 'INTERNAL_REQUEST_OPENED', products, modelValue: base } });
+    await wrapper.get('[data-part="condition-all-0"] select').setValue('INTERNAL_REQUEST_PRODUCT');
+    expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({ all: [held(PRODUCT_ID)], any: [] });
+
+    await wrapper.setProps({ modelValue: { all: [held(PRODUCT_ID)], any: [] } });
+    const selects = wrapper.get('[data-part="condition-all-0"]').findAll('select');
+    expect(selects[0]!.element.value).toBe('INTERNAL_REQUEST_PRODUCT');
+    expect(selects[1]!.findAll('option').map((option) => option.text())).toEqual([es.config.automations.conditions.operator.IS, es.config.automations.conditions.operator.IS_NOT]);
+    expect(selects[2]!.findAll('option').map((option) => option.attributes('value'))).toEqual([PRODUCT_ID, OTHER_PRODUCT_ID]);
+    await selects[2]!.setValue(OTHER_PRODUCT_ID);
+    expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({ all: [held(OTHER_PRODUCT_ID)], any: [] });
+  });
+
+  it('keeps a product that is no longer offered, as «Ya no está disponible»', () => {
+    const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, triggerEvent: 'INTERNAL_REQUEST_OPENED', products, modelValue: { all: [held('00000000-0000-7000-8000-0000000000c9')], any: [] } } });
+    const options = wrapper.get('[data-part="condition-all-0"]').findAll('select')[2]!.findAll('option').map((option) => option.text());
+    expect(options).toContain(es.config.automations.editor.referenceMissing);
+  });
+
+  it('stays readable with another trigger, and says at the value that it does not fit', () => {
+    const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, triggerEvent: 'TICKET_CREATED', products, modelValue: { all: [held(PRODUCT_ID)], any: [] }, invalid: ['condition-all-0'] } });
+    expect(wrapper.get<HTMLSelectElement>('[data-part="condition-all-0"] select').element.value).toBe('INTERNAL_REQUEST_PRODUCT');
+    expect(wrapper.get('[data-part="condition-all-0"] [data-part="error"]').text()).toBe(es.config.automations.editor.validation.internalRequestProductTrigger);
+  });
+
+  it('marks a product still to be chosen', () => {
+    const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, triggerEvent: 'INTERNAL_REQUEST_OPENED', products: [], modelValue: { all: [held('')], any: [] }, invalid: ['condition-all-0'] } });
+    expect(wrapper.get('[data-part="condition-all-0"]').findAll('select, input').at(-1)?.attributes('aria-invalid')).toBe('true');
+  });
+});

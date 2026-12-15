@@ -611,7 +611,7 @@ describe('how a new rule starts', () => {
     expect(wrapper.text()).toContain(copy.templatesHint);
     expect(part(wrapper, 'rule-template').map((template) => template.get('strong').text())).toEqual(Object.values(copy.template).map(({ title }) => title));
     expect(wrapper.findAll('[data-part="rule-start"] h3').map((title) => title.text())).toEqual(Object.values(es.config.automations.eventGroup));
-    expect(part(wrapper, 'rule-trigger').map((trigger) => trigger.text())).toContain(copy.time);
+    expect(part(wrapper, 'rule-trigger').map((trigger) => trigger.get('.start__trigger-name').text())).toContain(copy.time);
     expect(part(wrapper, 'rule-trigger')).toHaveLength(Object.keys(es.config.automations.eventName).length + 1);
   });
 

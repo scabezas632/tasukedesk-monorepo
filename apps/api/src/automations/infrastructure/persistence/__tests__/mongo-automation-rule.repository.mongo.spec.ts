@@ -114,6 +114,24 @@ describe('MongoAutomationRuleRepository and MongoAutomationRuleOrderRepository',
     expect((await ruleRepository.findById(created.id)).unwrap().conditions).toEqual({ all: [condition], any: [] });
   });
 
+  // ADR-0151 §2: «Producto de la solicitud» names its product by id, like the escalation team.
+  it('stores the product of an internal request condition as a BSON UUID and reads it back as canonical text', async () => {
+    await reset();
+    const condition = { field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS', value: ID } as const;
+    const created = expectOk(
+      AutomationRule.create(
+        { productId: PRODUCT, enabled: true, name: 'A TI', trigger: { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' }, conditions: { all: [condition], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }], stopProcessing: false },
+        contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } })),
+      ),
+    );
+    expectOk(await ruleRepository.save(created));
+    const doc = (await rules.collection.findOne({})) as unknown as { trigger: unknown; conditions: { all: { value: unknown }[] } };
+    expect(doc.trigger).toEqual({ type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' });
+    expect(doc.conditions.all[0]?.value).toBeInstanceOf(mongo.Binary);
+    expect((doc.conditions.all[0]?.value as InstanceType<typeof mongo.Binary>).sub_type).toBe(mongo.Binary.SUBTYPE_UUID);
+    expect((await ruleRepository.findById(created.id)).unwrap().conditions).toEqual({ all: [condition], any: [] });
+  });
+
   describe('the tombstone of a deleted rule (ADR-0085 §5)', () => {
     const deletable = async (): Promise<AutomationRule> => {
       await reset();

@@ -73,7 +73,7 @@ describe('the trigger of an automation rule', () => {
   it('offers «Campos modificados» among the events', () => {
     const { wrapper } = mountEditor({ ...emptyRuleDraft(), name: 'Nueva' });
     const option = wrapper.findAll('[data-part="automation-event"] label').find((label) => label.get('input').attributes('value') === 'CUSTOM_FIELDS_CHANGED');
-    expect(option?.text()).toBe('Se modifican los campos');
+    expect(option?.get('strong').text()).toBe('Se modifican los campos');
   });
 });
 

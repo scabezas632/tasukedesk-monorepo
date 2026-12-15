@@ -389,3 +389,23 @@ describe('a customer notice on a rule by «Se deriva a un equipo»', () => {
     expect(wrapper.text()).toContain(es.config.automations.editor.validation.noticeWithEscalatedToTeam);
   });
 });
+
+// ADR-0151 §3: the same for «Se abre una solicitud interna».
+describe('a customer notice on a rule by «Se abre una solicitud interna»', () => {
+  const notice = { type: 'SEND_CUSTOMER_NOTICE' as const, template: 'Hola' };
+  const typeValues = (triggerEvent: string, modelValue: AutomationAction): string[] =>
+    mount(AutomationRuleActionEditor, { props: { index: 0, productId: 'p', lookup, modelValue, triggerEvent } })
+      .findAll('select')[0]!
+      .findAll('option')
+      .map((option) => option.attributes('value') ?? '');
+
+  it('is not offered to change an action into, but stays among the choices of the one that is a notice', () => {
+    expect(typeValues('INTERNAL_REQUEST_OPENED', { type: 'SET_PRIORITY', priority: 'HIGH' })).not.toContain('SEND_CUSTOMER_NOTICE');
+    expect(typeValues('INTERNAL_REQUEST_OPENED', notice)).toContain('SEND_CUSTOMER_NOTICE');
+  });
+
+  it('says why the rule cannot be saved', () => {
+    const wrapper = mount(AutomationRuleActionEditor, { props: { index: 0, productId: 'p', lookup, modelValue: notice, triggerEvent: 'INTERNAL_REQUEST_OPENED', issues: ['noticeWithInternalRequestOpened'] } });
+    expect(wrapper.text()).toContain(es.config.automations.editor.validation.noticeWithInternalRequestOpened);
+  });
+});

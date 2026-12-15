@@ -17,7 +17,7 @@ import UiSelect from '../ui/UiSelect.vue';
  * «Probar con un ticket» (ADR-0148 §4): which condition of the rule fails on a ticket and what the rule would do to it, without touching it. `rule` is what the form has now, saved or
  * not, and `attempt` asks the API. What was found is for the rule that was tried: once it changes, the answer goes.
  */
-const props = defineProps<{ rule: TriedRule; names: RuleNames; attempt: (ticketNumber: string, escalationTeamId?: string) => Promise<AutomationTrialOutcome> }>();
+const props = defineProps<{ rule: TriedRule; names: RuleNames; attempt: (ticketNumber: string, escalationTeamId?: string, internalRequestProductId?: string) => Promise<AutomationTrialOutcome> }>();
 const { t, te, locale } = useI18n();
 const words = computed((): RunWords => ({ t: (key, params) => t(key, params ?? {}), te: (key) => te(key), locale: locale.value }));
 
@@ -30,6 +30,16 @@ const namedTeam = computed((): string => {
 });
 const escalationTeam = ref(namedTeam.value);
 watch(namedTeam, (team) => (escalationTeam.value = team));
+
+/** ADR-0151 §4: for a rule by «Se abre una solicitud interna», the product the tried request went to; it starts as the product the rule names with «es». */
+const requests = computed(() => props.rule.trigger.type === 'EVENT' && props.rule.trigger.event === 'INTERNAL_REQUEST_OPENED');
+const productOptions = computed(() => (props.names.products ?? []).map((product) => ({ value: product.id, label: product.name })));
+const namedProduct = computed((): string => {
+  const named = [...props.rule.conditions.all, ...props.rule.conditions.any].find((condition) => condition.field === 'INTERNAL_REQUEST_PRODUCT' && condition.operator === 'IS')?.value;
+  return typeof named === 'string' ? named : '';
+});
+const requestProduct = ref(namedProduct.value);
+watch(namedProduct, (product) => (requestProduct.value = product));
 
 const number = ref('');
 const numberError = ref<string>();
@@ -49,7 +59,7 @@ const scope = computed(() => [t('config.automations.trial.only'), t('config.auto
 watch(number, () => (numberError.value = undefined));
 /** The answer was for the team that was asked: another team drops it, whether shown or still on its way (ADR-0149 §4). */
 let asked = 0;
-watch(escalationTeam, () => {
+watch([escalationTeam, requestProduct], () => {
   asked += 1;
   found.value = undefined;
   notice.value = undefined;
@@ -77,7 +87,7 @@ async function run(): Promise<void> {
   const question = (asked += 1);
   busy.value = true;
   try {
-    const outcome = await props.attempt(ticketNumber, escalates.value && escalationTeam.value !== '' ? escalationTeam.value : undefined);
+    const outcome = await props.attempt(ticketNumber, escalates.value && escalationTeam.value !== '' ? escalationTeam.value : undefined, requests.value && requestProduct.value !== '' ? requestProduct.value : undefined);
     if (changed.value || question !== asked) return;
     if (outcome.ok) found.value = { trial: outcome.trial, rule, at: Date.now() };
     else if (outcome.code === 'AUTOMATION_TRIAL_TICKET_NOT_FOUND') numberError.value = t('errors.AUTOMATION_TRIAL_TICKET_NOT_FOUND');
@@ -106,6 +116,18 @@ async function run(): Promise<void> {
         :label="t('config.automations.trial.escalatedTo')"
         :placeholder="t('config.automations.trial.escalatedToNone')"
         :options="teamOptions"
+      />
+    </div>
+    <div
+      v-if="requests"
+      class="trial__team"
+      data-part="trial-internal-request-product"
+    >
+      <UiSelect
+        v-model="requestProduct"
+        :label="t('config.automations.trial.requestTo')"
+        :placeholder="t('config.automations.trial.requestToNone')"
+        :options="productOptions"
       />
     </div>
     <div class="trial__ask">

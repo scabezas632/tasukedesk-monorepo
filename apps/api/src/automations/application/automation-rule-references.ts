@@ -48,7 +48,8 @@ type Reference =
   | { readonly kind: 'TEAM'; readonly id: string; readonly part: AutomationRuleReferencePart }
   | { readonly kind: 'QUICK_REPLY'; readonly id: string; readonly part: AutomationRuleReferencePart }
   | { readonly kind: 'TAG'; readonly id: string; readonly part: AutomationRuleReferencePart; readonly mustBeActive: boolean }
-  | { readonly kind: 'ALIAS'; readonly id: string; readonly part: AutomationRuleReferencePart };
+  | { readonly kind: 'ALIAS'; readonly id: string; readonly part: AutomationRuleReferencePart }
+  | { readonly kind: 'REQUEST_PRODUCT'; readonly id: string; readonly part: AutomationRuleReferencePart };
 
 function conditionReferences(condition: AutomationCondition): Reference[] {
   if (condition.value === null || condition.field === 'CUSTOM_FIELD') return []; // "none": nothing to look up; a custom field is checked apart, with its catalog
@@ -62,6 +63,8 @@ function conditionReferences(condition: AutomationCondition): Reference[] {
     case 'OWNER_TEAM':
     case 'ESCALATION_TEAM': // ADR-0149 §2
       return [{ kind: 'TEAM', id: condition.value, part: 'conditions' }];
+    case 'INTERNAL_REQUEST_PRODUCT': // ADR-0151 §2
+      return [{ kind: 'REQUEST_PRODUCT', id: condition.value, part: 'conditions' }];
     case 'TICKET_TAG':
     case 'COMPANY_TAG':
       return [{ kind: 'TAG', id: condition.value, part: 'conditions', mustBeActive: false }];
@@ -127,6 +130,9 @@ async function check(directories: ReferenceDirectories, productId: string, refer
     }
     case 'ALIAS':
       return (await directories.products.isAliasOf(productId, reference.id)) ? Ok(undefined) : Err(new AutomationRuleAliasUnavailableError(reference.part));
+    case 'REQUEST_PRODUCT':
+      // ADR-0151 §2: the organization's, not the rule's product's: a request goes to ANOTHER product (ADR-0110 §2), so the rule's own is never one.
+      return reference.id !== productId && (await directories.products.productExists(reference.id)) ? Ok(undefined) : Err(new InvalidAutomationRuleError(reference.part, 'INVALID'));
     case 'QUICK_REPLY':
       return (await directories.quickReplies.isProductReplyOf(productId, reference.id)) ? Ok(undefined) : Err(new AutomationRuleQuickReplyUnavailableError(reference.part));
   }

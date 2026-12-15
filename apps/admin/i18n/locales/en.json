@@ -2785,7 +2785,23 @@
         "ESCALATED_TO_TEAM": "Escalated to a team",
         "TICKET_CREATED_BY_MOVE": "A moved ticket arrives",
         "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "A ticket arrives by a split",
-        "CUSTOM_FIELDS_CHANGED": "The fields are changed"
+        "CUSTOM_FIELDS_CHANGED": "The fields are changed",
+        "INTERNAL_REQUEST_OPENED": "An internal request is opened"
+      },
+      "eventDescription": {
+        "TICKET_CREATED": "A new ticket arrives: from a customer, a follow-up or an internal request from another product.",
+        "CUSTOMER_REPLIED": "The customer writes a new message on the ticket.",
+        "STATUS_CHANGED": "The ticket moves to another status, including within the same category or when the customer reopens it.",
+        "ASSIGNEE_CHANGED": "The ticket is assigned, reassigned or unassigned.",
+        "PRIORITY_CHANGED": "The ticket's priority changes.",
+        "TOPIC_CHANGED": "The ticket's topic changes.",
+        "SLA_BREACHED": "The ticket's first response or resolution deadline passes.",
+        "ESCALATION_CREATED": "The ticket gets an open escalation. It runs once until all are closed and can notify the customer.",
+        "ESCALATED_TO_TEAM": "The ticket reaches a team: when escalated, linked to an escalation or redirected. You can check which team.",
+        "TICKET_CREATED_BY_MOVE": "A ticket moved from another product arrives in this product.",
+        "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "A ticket split from another product arrives in this product.",
+        "CUSTOM_FIELDS_CHANGED": "A ticket form field is filled in, changed or cleared.",
+        "INTERNAL_REQUEST_OPENED": "An internal request to another product is opened from a ticket of this product. You can check which product."
       },
       "text": {
         "insert": "Insert a detail of the ticket",
@@ -2816,6 +2832,7 @@
         "blank": "Start from scratch: when does it run?",
         "blankHint": "Choose what sets it off. Then you define which tickets it applies to and what it does.",
         "time": "A time passes in a status",
+        "timeDescription": "The ticket has spent a set time in a status. Checked once an hour.",
         "template": {
           "topicPriority": {
             "title": "Raise the priority by topic",
@@ -2890,7 +2907,8 @@
           "ESCALATED_TO_TEAM": "When escalated to a team",
           "TICKET_CREATED_BY_MOVE": "When a ticket is created by a move from another product",
           "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "When a ticket is created by a split from another product",
-          "CUSTOM_FIELDS_CHANGED": "When the fields change"
+          "CUSTOM_FIELDS_CHANGED": "When the fields change",
+          "INTERNAL_REQUEST_OPENED": "When an internal request is opened"
         }
       },
       "statusCategory": {
@@ -2948,6 +2966,10 @@
           "ESCALATION_TEAM": {
             "IS": "the escalation team is {value}",
             "IS_NOT": "the escalation team is not {value}"
+          },
+          "INTERNAL_REQUEST_PRODUCT": {
+            "IS": "the request product is {value}",
+            "IS_NOT": "the request product is not {value}"
           },
           "COMPANY": {
             "IS": "the company is {value}",
@@ -3008,6 +3030,7 @@
         },
         "unread": {
           "alias": "it meets a condition on the alias",
+          "product": "it meets a condition on the request product",
           "customField": "it meets a condition on a form field"
         },
         "action": {
@@ -3101,6 +3124,8 @@
         "numberHint": "For example, IBU-1042.",
         "escalatedTo": "Escalated to",
         "escalatedToNone": "No team",
+        "requestTo": "Request to",
+        "requestToNone": "No product",
         "numberMissing": "Enter the number of a ticket.",
         "run": "Try",
         "incomplete": "The rule lacks something before it can be tried: its steps are marked.",
@@ -3178,6 +3203,7 @@
           "ASSIGNEE": "Assignee",
           "OWNER_TEAM": "Owner team",
           "ESCALATION_TEAM": "Escalation team",
+          "INTERNAL_REQUEST_PRODUCT": "Request product",
           "COMPANY": "Company",
           "SLA": "SLA",
           "STATUS_CATEGORY": "Status category",
@@ -3297,6 +3323,8 @@
           "condition": "Complete the value of this condition.",
           "escalationTeamTrigger": "The Escalation team condition only works with the Escalated to a team trigger.",
           "noticeWithEscalatedToTeam": "The customer notice cannot be used with Escalated to a team: it would tell the customer which team the ticket went to.",
+          "internalRequestProductTrigger": "The Request product condition only works with the An internal request is opened trigger.",
+          "noticeWithInternalRequestOpened": "The customer notice cannot be used with An internal request is opened: it would tell the customer that another product was asked.",
           "tag": "Choose an active tag.",
           "tagRepeated": "A rule names each tag only once across its tag actions."
         },

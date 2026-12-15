@@ -104,8 +104,9 @@ tickets: el cliente no escribió nada nuevo. Los productos que ya existían reci
 ## Disparadores
 
 **Por evento:** ticket creado; cliente respondió; cambió el estado (incluye reapertura y el paso automático a
-«Esperando al cliente»); cambió asignado, prioridad o tema; SLA vencido; derivación creada; se deriva a un equipo; ticket
-creado por un movimiento desde otro producto; ticket creado por una división desde otro producto.
+«Esperando al cliente»); cambió asignado, prioridad o tema; SLA vencido; derivación creada; se deriva a un equipo; se abre
+una solicitud interna; ticket creado por un movimiento desde otro producto; ticket creado por una división desde otro
+producto.
 
 **Se crea una derivación o Se deriva a un equipo** ([ADR-0149](../adr/0149-disparador-derivacion-a-un-equipo.md)):
 
@@ -122,6 +123,22 @@ condición **Equipo de la derivación es TI** y la acción **Agregar etiqueta al
   aviso al derivar sigue en **Se crea una derivación**.
 - Si el ticket llega dos veces al mismo equipo, la regla corre dos veces. Agregar una etiqueta que el ticket ya tiene no
   cambia nada, pero una nota interna o un aviso a agentes se repite.
+
+**Se abre una solicitud interna** ([ADR-0151](../adr/0151-disparador-solicitud-interna-abierta.md)): corre en el producto
+del ticket desde el que se abre una [solicitud interna](../adr/0110-solicitudes-internas-a-otro-producto.md) a otro
+producto, y actúa sobre **ese ticket de origen**, no sobre el ticket nuevo del otro producto (para ese, usa **Se crea un
+ticket** con la condición **Canal** es «Solicitud interna» en el producto de destino).
+
+Ejemplo: para etiquetar con «Tecnología» todo ticket desde el que se le pide algo al producto TI, usa el disparador
+**Se abre una solicitud interna**, la condición **Producto de la solicitud es TI** y la acción **Agregar etiqueta al
+ticket** con «Tecnología».
+
+- **Producto de la solicitud** compara el producto al que se abrió la solicitud (**es** o **no es**) y solo se puede usar con
+  **Se abre una solicitud interna**. El producto debe existir en la organización y no puede ser el de la propia regla.
+- **Se abre una solicitud interna** no permite **Enviar aviso al cliente**: que se pidió algo a otro producto es un dato
+  interno. Las notas internas, los avisos a agentes, las etiquetas y el resto de las acciones sí se pueden usar.
+- Corre una vez por solicitud: si desde el mismo ticket se abren dos, corre dos veces. Agregar una etiqueta que el ticket ya
+  tiene no cambia nada, pero una nota interna o un aviso a agentes se repite.
 
 **Por tiempo:** cantidad de minutos, horas o días en el **estado actual**, con alcance por categoría de estado y,
 opcionalmente, un estado concreto. No aplica a tickets cerrados, descartados ni en triage; los resueltos sí entran. El
@@ -253,7 +270,9 @@ La prueba no cambia el ticket, no avisa a nadie y no queda en el historial. Ten 
 
 - Mira el ticket **como está ahora**. Si la regla ya se aplicó, es normal que una acción diga «Sin cambios».
 - En una regla por evento, supone que el evento acaba de ocurrir. Con **Se deriva a un equipo**, elige en **Derivado a**
-  el equipo al que llegó el ticket; sin un equipo, la condición **Equipo de la derivación** no se cumple.
+  el equipo al que llegó el ticket; sin un equipo, la condición **Equipo de la derivación** no se cumple. Con **Se abre una
+  solicitud interna**, elige en **Solicitud a** el producto al que se abrió la solicitud; sin un producto, la condición
+  **Producto de la solicitud** no se cumple, ni con **es** ni con **no es**.
 - Prueba **solo esa regla**, no las demás de la lista, ni revisa si está encendida.
 - No cuenta el límite de avisos por dirección de correo.
 - Si el aviso pide los campos que faltan, dice «No podría» cuando no falta ninguno, cuando ya se pidieron todos o cuando no

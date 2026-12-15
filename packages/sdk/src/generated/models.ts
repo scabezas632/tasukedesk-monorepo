@@ -1617,6 +1617,11 @@ export type AutomationCondition = {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   value: string;
 } | {
+  field: 'INTERNAL_REQUEST_PRODUCT';
+  operator: 'IS' | 'IS_NOT';
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  value: string;
+} | {
   field: 'COMPANY';
   operator: 'IS' | 'IS_NOT';
   /**
@@ -1678,7 +1683,7 @@ export interface AutomationConditions {
 }
 
 export type AutomationTrigger = {
-  event: 'TICKET_CREATED' | 'CUSTOMER_REPLIED' | 'STATUS_CHANGED' | 'ASSIGNEE_CHANGED' | 'PRIORITY_CHANGED' | 'TOPIC_CHANGED' | 'SLA_BREACHED' | 'ESCALATION_CREATED' | 'TICKET_CREATED_BY_MOVE' | 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT' | 'CUSTOM_FIELDS_CHANGED' | 'ESCALATED_TO_TEAM';
+  event: 'TICKET_CREATED' | 'CUSTOMER_REPLIED' | 'STATUS_CHANGED' | 'ASSIGNEE_CHANGED' | 'PRIORITY_CHANGED' | 'TOPIC_CHANGED' | 'SLA_BREACHED' | 'ESCALATION_CREATED' | 'TICKET_CREATED_BY_MOVE' | 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT' | 'CUSTOM_FIELDS_CHANGED' | 'ESCALATED_TO_TEAM' | 'INTERNAL_REQUEST_OPENED';
   type: 'EVENT';
 } | {
   after: {
@@ -1848,6 +1853,7 @@ export const AutomationRuleRunEvent = {
   TICKET_CREATED_BY_SPLIT_TO_PRODUCT: 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT',
   CUSTOM_FIELDS_CHANGED: 'CUSTOM_FIELDS_CHANGED',
   ESCALATED_TO_TEAM: 'ESCALATED_TO_TEAM',
+  INTERNAL_REQUEST_OPENED: 'INTERNAL_REQUEST_OPENED',
 } as const;
 
 /**
@@ -9796,6 +9802,8 @@ export type TryAutomationRuleRequestRule = {
 export interface TryAutomationRuleRequest {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   escalationTeamId?: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  internalRequestProductId?: string;
   rule: TryAutomationRuleRequestRule;
   /**
      * @minLength 1

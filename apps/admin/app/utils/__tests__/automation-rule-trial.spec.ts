@@ -1,4 +1,4 @@
-import type { AutomationAction, AutomationCondition, AutomationRuleTrial, AutomationTrigger, CustomField, ProductAlias } from '@tasuke/sdk';
+import type { AutomationAction, AutomationCondition, AutomationRule, AutomationRuleTrial, AutomationTrigger, CustomField, ProductAlias } from '@tasuke/sdk';
 import { describe, expect, it } from 'vitest';
 import es from '../../../i18n/locales/es.json';
 import { i18n } from '../../test-support/setup';
@@ -136,5 +136,16 @@ describe('what a trial found, action by action', () => {
       { what: 'Agrega la etiqueta VIP', outcome: 'DONE' },
       { what: 'Envía un aviso al cliente', outcome: 'REFUSED', reason: es.config.automations.refusal.NOT_EMAIL },
     ]);
+  });
+});
+
+describe('the product of an internal request in a trial (ADR-0151 §4)', () => {
+  const tried = { trigger: { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' }, conditions: { all: [{ field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS', value: 'tech' }], any: [] }, actions: [] } as unknown as AutomationRule;
+  const sayWith = (actual: AutomationRuleTrial['conditions']['all'][number]) =>
+    sayTrial(tried, { ticket: { id: 't', number: 'IBU-1', subject: 'S' }, applies: false, time: null, conditions: { all: [actual], any: [] }, actions: [] }, { ...names, products: [{ id: 'tech', name: 'Tecnología' }] }, words, now).checks;
+
+  it('names the product the request went to, and says there is none when the trial was not asked', () => {
+    expect(sayWith({ holds: false, actual: 'tech' })).toEqual([{ holds: false, stops: true, text: 'El producto de la solicitud es Tecnología', actual: 'Tecnología' }]);
+    expect(sayWith({ holds: false })[0]?.actual).toBe(copy.absent);
   });
 });

@@ -25,6 +25,7 @@ import AutomationRuleTrial from './AutomationRuleTrial.vue';
 import AutomationRuleTriggerEditor from './AutomationRuleTriggerEditor.vue';
 import AutomationStatusWarning from './AutomationStatusWarning.vue';
 import UiButton from '../ui/UiButton.vue';
+import { useInternalRequestProducts } from '../../utils/internal-request-products';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiInput from '../ui/UiInput.vue';
@@ -69,11 +70,14 @@ const saved = ref(false);
 const dirty = computed(() => !saved.value && JSON.stringify(form.value) !== opened);
 watch(dirty, (unsaved) => emit('update:dirty', unsaved), { flush: 'sync' });
 onBeforeUnmount(() => emit('update:dirty', false));
+// ADR-0151 §2: the products a request may go to, for the condition on the product of the request and for the trial; read once the rule runs on an internal request or already tests one.
+const testsRequestProduct = computed(() => form.value.trigger.kind === 'EVENT' && form.value.trigger.event === 'INTERNAL_REQUEST_OPENED' || [...form.value.conditions.all, ...form.value.conditions.any].some(({ field }) => field === 'INTERNAL_REQUEST_PRODUCT'));
+const requestProducts = useInternalRequestProducts(computed(() => props.productId), testsRequestProduct);
 const busy = ref(false);
 const notice = ref<string>();
 
 /** The rule as the form has it now, in words. */
-const names = computed((): RuleNames => ({ lookup: props.lookup, aliases: aliasesStatus.value === 'ready' ? aliases.value : undefined, customFields: fieldCatalog.value?.fields }));
+const names = computed((): RuleNames => ({ lookup: props.lookup, aliases: aliasesStatus.value === 'ready' ? aliases.value : undefined, customFields: fieldCatalog.value?.fields, products: requestProducts.value }));
 const words = computed((): RuleWords => ({ t: (key, params) => t(key, params ?? {}), locale: locale.value }));
 const said = computed(() => ({ trigger: draftToTrigger(form.value.trigger), conditions: form.value.conditions, actions: form.value.actions }));
 const sentence = computed(() => [sayAutomationRule(said.value, names.value, words.value), ...(form.value.stopProcessing ? [t('config.automations.stops.title')] : [])].join(' '));
@@ -230,8 +234,8 @@ async function statusDoubt(): Promise<StatusDoubt | undefined> {
 }
 
 /** ADR-0148 §4: the rule as the form has it, on the ticket with that number. Nothing is asked of the API for one that lacks something: its steps say what. */
-async function tryOn(ticketNumber: string, escalationTeamId?: string): Promise<AutomationTrialOutcome> {
-  if (issuesTo('try').length === 0) return props.actions.tryRule(ticketNumber, said.value, escalationTeamId);
+async function tryOn(ticketNumber: string, escalationTeamId?: string, internalRequestProductId?: string): Promise<AutomationTrialOutcome> {
+  if (issuesTo('try').length === 0) return props.actions.tryRule(ticketNumber, said.value, escalationTeamId, internalRequestProductId);
   attempted.value ??= 'try';
   return { ok: false, code: INCOMPLETE_RULE };
 }
@@ -413,6 +417,7 @@ async function save(): Promise<void> {
             :me-id="meId"
             :measure-first-response="measureFirstResponse"
             :invalid="issues.map((found) => found.place)"
+            :products="requestProducts"
             :trigger-event="form.trigger.kind === 'EVENT' ? form.trigger.event : undefined"
           />
         </div>

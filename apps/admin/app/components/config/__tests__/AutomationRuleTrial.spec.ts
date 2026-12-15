@@ -31,13 +31,13 @@ const teams = createLookup({
     { id: OTHER_TEAM_ID, productId: 'p', name: 'Technology', level: 2, helpDesk: false, memberIds: [] },
   ],
 });
-function open(answer: AutomationTrialOutcome | Promise<AutomationTrialOutcome>, tried: object = rule, lookup = createLookup(EMPTY_DIRECTORY)) {
-  const attempt = vi.fn<(ticketNumber: string, escalationTeamId?: string) => Promise<AutomationTrialOutcome>>(() => Promise.resolve(answer));
+function open(answer: AutomationTrialOutcome | Promise<AutomationTrialOutcome>, tried: object = rule, lookup = createLookup(EMPTY_DIRECTORY), products?: { id: string; name: string }[]) {
+  const attempt = vi.fn<(ticketNumber: string, escalationTeamId?: string, internalRequestProductId?: string) => Promise<AutomationTrialOutcome>>(() => Promise.resolve(answer));
   const submitted = vi.fn((event: Event) => event.preventDefault());
   const form = document.createElement('form'); // it lives in the form of the rule
   form.addEventListener('submit', submitted);
   document.body.append(form);
-  const wrapper = mount(AutomationRuleTrial, { props: { rule: tried as never, names: { lookup, aliases: [], customFields: [] }, attempt }, attachTo: form });
+  const wrapper = mount(AutomationRuleTrial, { props: { rule: tried as never, names: { lookup, aliases: [], customFields: [], products }, attempt }, attachTo: form });
   attached.push(wrapper);
   const run = async (number: string): Promise<void> => {
     await wrapper.get('input').setValue(number);
@@ -54,7 +54,7 @@ describe('trying a rule on a ticket', () => {
   it('says that it would apply, what it would do and what each condition found', async () => {
     const { wrapper, attempt, run } = open({ ok: true, trial: applies });
     await run(' ibu-1042 ');
-    expect(attempt).toHaveBeenCalledExactlyOnceWith('ibu-1042', undefined);
+    expect(attempt).toHaveBeenCalledExactlyOnceWith('ibu-1042', undefined, undefined);
     expect(wrapper.get('[role="status"]').text()).toBe(copy.applies);
     expect(wrapper.get('[data-part="trial-ticket"]').text()).toBe('IBU-1042 · No puedo pagar');
     expect(lines(wrapper, 'trial-action')).toEqual([`${copy.outcome.DONE} Prioridad: Normal →${es.config.automations.runs.became} Alta`]);
@@ -138,7 +138,7 @@ describe('trying a rule that runs when a ticket is escalated to a team', () => {
     const { wrapper, attempt, run } = open({ ok: true, trial: applies }, rule, teams);
     expect(wrapper.find('[data-part="trial-escalation-team"]').exists()).toBe(false);
     await run('IBU-1042');
-    expect(attempt).toHaveBeenCalledExactlyOnceWith('IBU-1042', undefined);
+    expect(attempt).toHaveBeenCalledExactlyOnceWith('IBU-1042', undefined, undefined);
   });
 
   it('asks «Derivado a», preselected with the team of the first condition that says «es», and sends it', async () => {
@@ -148,10 +148,10 @@ describe('trying a rule that runs when a ticket is escalated to a team', () => {
     expect(wrapper.get('[data-part="trial-escalation-team"]').text()).toContain(copyEscalated);
     expect((select.element as HTMLSelectElement).value).toBe(TEAM_ID);
     await run('IBU-1042');
-    expect(attempt).toHaveBeenLastCalledWith('IBU-1042', TEAM_ID);
+    expect(attempt).toHaveBeenLastCalledWith('IBU-1042', TEAM_ID, undefined);
     await select.setValue(OTHER_TEAM_ID);
     await run('IBU-1042');
-    expect(attempt).toHaveBeenLastCalledWith('IBU-1042', OTHER_TEAM_ID);
+    expect(attempt).toHaveBeenLastCalledWith('IBU-1042', OTHER_TEAM_ID, undefined);
   });
 
   // Review R3-002: the answer was for the team that was asked; another team drops it, shown or on its way.
@@ -179,6 +179,42 @@ describe('trying a rule that runs when a ticket is escalated to a team', () => {
     const { wrapper, attempt, run } = open({ ok: true, trial: applies }, escalated({ all: [on('IS_NOT', TEAM_ID)], any: [] }), teams);
     expect((wrapper.get('[data-part="trial-escalation-team"] select').element as HTMLSelectElement).value).toBe('');
     await run('IBU-1042');
-    expect(attempt).toHaveBeenLastCalledWith('IBU-1042', undefined);
+    expect(attempt).toHaveBeenLastCalledWith('IBU-1042', undefined, undefined);
+  });
+});
+
+// ADR-0151 §4: a rule by «Se abre una solicitud interna» is tried as if a request to a product had just been opened.
+describe('trying a rule that runs when an internal request is opened', () => {
+  const PRODUCT_ID = '00000000-0000-7000-8000-0000000000c1';
+  const OTHER_PRODUCT_ID = '00000000-0000-7000-8000-0000000000c2';
+  const products = [{ id: PRODUCT_ID, name: 'Technology' }, { id: OTHER_PRODUCT_ID, name: 'Onboarding' }];
+  const opened = (conditions: object) => ({ trigger: { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' }, conditions, actions: [{ type: 'ADD_TICKET_TAG', tagId: 't' }] });
+  const on = (operator: 'IS' | 'IS_NOT', value: string) => ({ field: 'INTERNAL_REQUEST_PRODUCT', operator, value });
+  const part = '[data-part="trial-internal-request-product"]';
+
+  it('shows no product choice for any other trigger, and sends none', async () => {
+    const { wrapper, attempt, run } = open({ ok: true, trial: applies }, rule, undefined, products);
+    expect(wrapper.find(part).exists()).toBe(false);
+    await run('IBU-1042');
+    expect(attempt).toHaveBeenCalledExactlyOnceWith('IBU-1042', undefined, undefined);
+  });
+
+  it('asks «Solicitud a», preselected with the product of the first condition that says «es», and sends it', async () => {
+    const { wrapper, attempt, run } = open({ ok: true, trial: applies }, opened({ all: [on('IS_NOT', OTHER_PRODUCT_ID), on('IS', PRODUCT_ID)], any: [] }), undefined, products);
+    const select = wrapper.get(`${part} select`);
+    expect(wrapper.get(part).text()).toContain(es.config.automations.trial.requestTo);
+    expect((select.element as HTMLSelectElement).value).toBe(PRODUCT_ID);
+    await run('IBU-1042');
+    expect(attempt).toHaveBeenLastCalledWith('IBU-1042', undefined, PRODUCT_ID);
+    await select.setValue(OTHER_PRODUCT_ID);
+    await run('IBU-1042');
+    expect(attempt).toHaveBeenLastCalledWith('IBU-1042', undefined, OTHER_PRODUCT_ID);
+  });
+
+  it('starts empty without such a condition, and then sends no product', async () => {
+    const { wrapper, attempt, run } = open({ ok: true, trial: applies }, opened({ all: [on('IS_NOT', PRODUCT_ID)], any: [] }), undefined, products);
+    expect((wrapper.get(`${part} select`).element as HTMLSelectElement).value).toBe('');
+    await run('IBU-1042');
+    expect(attempt).toHaveBeenLastCalledWith('IBU-1042', undefined, undefined);
   });
 });

@@ -36,6 +36,11 @@ export const automationEventSchema = z.enum([
    * escalation of it redirected to another team. Unlike `ESCALATION_CREATED` (once per escalation window), it runs again for each one.
    */
   'ESCALATED_TO_TEAM',
+  /**
+   * ADR-0151 §1: «Se abre una solicitud interna», each time an internal request to another product is opened from a ticket of the rule's product. The rule acts
+   * on that origin ticket, once per request.
+   */
+  'INTERNAL_REQUEST_OPENED',
 ]);
 
 /**
@@ -73,6 +78,12 @@ export const automationConditionSchema = z
      * (422 `INVALID_AUTOMATION_RULE`, `field: conditions`, with any other).
      */
     z.strictObject({ field: z.literal('ESCALATION_TEAM'), operator, value: id }),
+    /**
+     * ADR-0151 §2: «Producto de la solicitud», the product the internal request that ran the rule was opened to, by id. Only with the trigger
+     * `INTERNAL_REQUEST_OPENED` (422 `INVALID_AUTOMATION_RULE`, `field: conditions`, with any other, or with a product that does not exist in the organization or
+     * is the rule's own).
+     */
+    z.strictObject({ field: z.literal('INTERNAL_REQUEST_PRODUCT'), operator, value: id }),
     z.strictObject({ field: z.literal('COMPANY'), operator, value: id.nullable() }),
     z.strictObject({ field: z.literal('SLA'), operator, clock: z.enum(['FIRST_RESPONSE', 'RESOLUTION']), value: z.enum(['ON_TIME', 'AT_RISK', 'BREACHED', 'PAUSED', 'MET', 'STOPPED']) }),
     z.strictObject({ field: z.literal('STATUS_CATEGORY'), operator, value: statusCategory }),
@@ -286,6 +297,8 @@ export const tryAutomationRuleRequestSchema = z
     rule: z.strictObject({ trigger: definition.trigger, conditions: definition.conditions, actions: definition.actions }),
     /** ADR-0149 §4: for a rule by «Derivación a un equipo», the team the tried escalation reached. Without it, «Equipo de la derivación» never holds. */
     escalationTeamId: id.optional(),
+    /** ADR-0151 §4: for a rule by «Se abre una solicitud interna», the product the tried request was opened to. Without it, «Producto de la solicitud» never holds. */
+    internalRequestProductId: id.optional(),
   })
   .meta({ id: 'TryAutomationRuleRequest' });
 export type TryAutomationRuleRequest = z.infer<typeof tryAutomationRuleRequestSchema>;

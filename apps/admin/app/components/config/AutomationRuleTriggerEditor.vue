@@ -96,9 +96,17 @@ const statusOptions = computed(() => {
           :name="`${name}-event`"
           :value="event"
           :checked="trigger.event === event"
+          :aria-labelledby="`${name}-${event}-name`"
+          :aria-describedby="`${name}-${event}-hint`"
           @change="trigger = { kind: 'EVENT', event }"
         >
-        <span>{{ t(`config.automations.eventName.${event}`) }}</span>
+        <span>
+          <strong :id="`${name}-${event}-name`">{{ t(`config.automations.eventName.${event}`) }}</strong>
+          <span
+            :id="`${name}-${event}-hint`"
+            class="trigger__hint"
+          >{{ t(`config.automations.eventDescription.${event}`) }}</span>
+        </span>
       </label>
     </fieldset>
   </div>
@@ -171,7 +179,8 @@ fieldset {
 }
 .trigger__option {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
+  padding-block: var(--space-2);
   gap: var(--space-3);
   min-block-size: var(--tap);
   cursor: pointer;

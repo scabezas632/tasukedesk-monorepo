@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useId } from 'vue';
 import { newRuleFrom, withRule } from '../../utils/automation-address';
 import { RULE_TEMPLATES, TRIGGER_GROUPS } from '../../utils/automation-rule-start';
 import UiButton from '../ui/UiButton.vue';
@@ -7,6 +8,7 @@ import UiIcon from '../ui/UiIcon.vue';
 /** How a new rule starts: from a template, or from its trigger alone. Each one is an address, so going back chooses again. */
 const emit = defineEmits<{ cancel: [] }>();
 const { t } = useI18n();
+const uid = useId();
 const addressOf = (start: string) => ({ query: withRule<string>({}, newRuleFrom(start)) });
 </script>
 
@@ -62,9 +64,20 @@ const addressOf = (start: string) => ({ query: withRule<string>({}, newRuleFrom(
               <NuxtLink
                 class="start__trigger"
                 data-part="rule-trigger"
+                :aria-labelledby="`${uid}-${start}-name`"
+                :aria-describedby="`${uid}-${start}`"
                 :to="addressOf(start)"
               >
-                {{ start === 'TIME' ? t('config.automations.start.time') : t(`config.automations.eventName.${start}`) }}
+                <span class="start__trigger-text">
+                  <span
+                    :id="`${uid}-${start}-name`"
+                    class="start__trigger-name"
+                  >{{ start === 'TIME' ? t('config.automations.start.time') : t(`config.automations.eventName.${start}`) }}</span>
+                  <span
+                    :id="`${uid}-${start}`"
+                    class="start__trigger-hint"
+                  >{{ start === 'TIME' ? t('config.automations.start.timeDescription') : t(`config.automations.eventDescription.${start}`) }}</span>
+                </span>
                 <UiIcon
                   name="chevron-right"
                   :size="16"
@@ -137,11 +150,25 @@ const addressOf = (start: string) => ({ query: withRule<string>({}, newRuleFrom(
 .start__trigger {
   display: flex;
   align-items: center;
+  padding-block: var(--space-2);
   justify-content: space-between;
   gap: var(--space-2);
   min-block-size: var(--tap);
   border-top: 1px solid var(--color-line);
-  font-weight: 600;
   text-decoration: none;
+}
+.start__trigger-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.start__trigger-name {
+  font-weight: 600;
+}
+.start__trigger-hint {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  text-wrap: pretty;
 }
 </style>
