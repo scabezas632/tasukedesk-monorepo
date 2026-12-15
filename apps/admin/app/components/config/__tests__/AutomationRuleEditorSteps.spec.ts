@@ -4,7 +4,7 @@ import type { AutomationAction, AutomationRule } from '@tasuke/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
 import type { AutomationRuleActions } from '../../../composables/useAutomationRules';
-import { emptyRuleDraft, type RuleDraft } from '../../../utils/automation-rule-draft';
+import { AUTOMATION_EVENT_GROUPS, emptyRuleDraft, type RuleDraft } from '../../../utils/automation-rule-draft';
 import { createLookup, EMPTY_DIRECTORY } from '../../../utils/directory';
 import AutomationRuleEditor from '../AutomationRuleEditor.vue';
 
@@ -312,5 +312,20 @@ describe('trying the rule on a ticket', () => {
     expect(wrapper.get('[data-part="automation-rule-name"]').find('[aria-invalid="true"]').exists()).toBe(false);
     await save(wrapper);
     expect(wrapper.get('[data-part="automation-rule-name"]').find('[aria-invalid="true"]').exists()).toBe(true);
+  });
+});
+
+describe('the events of the trigger step', () => {
+  it('describe each one under its name, and the radio points to that description', () => {
+    const { wrapper } = edit({});
+    const radios = wrapper.findAll<HTMLInputElement>('input[type="radio"][name$="-event"]');
+    const events = AUTOMATION_EVENT_GROUPS.flatMap(({ events: group }) => group);
+    expect(radios.map((radio) => radio.element.value)).toEqual(events);
+    for (const radio of radios) {
+      const description = document.getElementById(radio.attributes('aria-describedby') ?? '');
+      expect(description?.textContent?.trim(), radio.element.value).toBe(copy.eventDescription[radio.element.value as keyof typeof copy.eventDescription]);
+    }
+    const ids = radios.map((radio) => radio.attributes('aria-describedby'));
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });

@@ -2787,6 +2787,20 @@
         "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "Llega un ticket por división",
         "CUSTOM_FIELDS_CHANGED": "Se modifican los campos"
       },
+      "eventDescription": {
+        "TICKET_CREATED": "Llega un ticket nuevo: de un cliente, un seguimiento o una solicitud interna de otro producto.",
+        "CUSTOMER_REPLIED": "El cliente escribe un mensaje nuevo en el ticket.",
+        "STATUS_CHANGED": "El ticket pasa a otro estado, también dentro de la misma categoría o cuando el cliente lo reabre.",
+        "ASSIGNEE_CHANGED": "Se asigna el ticket, se cambia quién lo tiene o se quita el asignado.",
+        "PRIORITY_CHANGED": "Se cambia la prioridad del ticket.",
+        "TOPIC_CHANGED": "Se cambia el tema del ticket.",
+        "SLA_BREACHED": "Se vence el plazo de primera respuesta o de resolución del ticket.",
+        "ESCALATION_CREATED": "El ticket pasa a tener una derivación abierta. Corre una vez hasta que se cierran todas y puede avisar al cliente.",
+        "ESCALATED_TO_TEAM": "El ticket llega a un equipo: al derivarlo, al vincularlo a una derivación o al redirigirla. Permite preguntar a cuál.",
+        "TICKET_CREATED_BY_MOVE": "Llega a este producto un ticket movido desde otro producto.",
+        "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "Llega a este producto un ticket dividido desde otro producto.",
+        "CUSTOM_FIELDS_CHANGED": "Se completa, cambia o borra un campo del formulario del ticket."
+      },
       "text": {
         "insert": "Insertar un dato del ticket",
         "preview": "Así lo recibe el cliente",
@@ -2816,6 +2830,7 @@
         "blank": "Partir de cero: ¿cuándo se ejecuta?",
         "blankHint": "Elige qué la pone en marcha. Después defines a qué tickets se aplica y qué hace.",
         "time": "Pasa un tiempo en un estado",
+        "timeDescription": "El ticket lleva cierto tiempo en un estado. Se revisa una vez por hora.",
         "template": {
           "topicPriority": {
             "title": "Subir la prioridad según el tema",

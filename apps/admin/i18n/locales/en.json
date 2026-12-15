@@ -2787,6 +2787,20 @@
         "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "A ticket arrives by a split",
         "CUSTOM_FIELDS_CHANGED": "The fields are changed"
       },
+      "eventDescription": {
+        "TICKET_CREATED": "A new ticket arrives: from a customer, a follow-up or an internal request from another product.",
+        "CUSTOMER_REPLIED": "The customer writes a new message on the ticket.",
+        "STATUS_CHANGED": "The ticket moves to another status, including within the same category or when the customer reopens it.",
+        "ASSIGNEE_CHANGED": "The ticket is assigned, reassigned or unassigned.",
+        "PRIORITY_CHANGED": "The ticket's priority changes.",
+        "TOPIC_CHANGED": "The ticket's topic changes.",
+        "SLA_BREACHED": "The ticket's first response or resolution deadline passes.",
+        "ESCALATION_CREATED": "The ticket gets an open escalation. It runs once until all are closed and can notify the customer.",
+        "ESCALATED_TO_TEAM": "The ticket reaches a team: when escalated, linked to an escalation or redirected. You can check which team.",
+        "TICKET_CREATED_BY_MOVE": "A ticket moved from another product arrives in this product.",
+        "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "A ticket split from another product arrives in this product.",
+        "CUSTOM_FIELDS_CHANGED": "A ticket form field is filled in, changed or cleared."
+      },
       "text": {
         "insert": "Insert a detail of the ticket",
         "preview": "What the customer gets",
@@ -2816,6 +2830,7 @@
         "blank": "Start from scratch: when does it run?",
         "blankHint": "Choose what sets it off. Then you define which tickets it applies to and what it does.",
         "time": "A time passes in a status",
+        "timeDescription": "The ticket has spent a set time in a status. Checked once an hour.",
         "template": {
           "topicPriority": {
             "title": "Raise the priority by topic",
