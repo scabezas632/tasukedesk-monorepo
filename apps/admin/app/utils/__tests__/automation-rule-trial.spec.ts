@@ -142,7 +142,7 @@ describe('what a trial found, action by action', () => {
 describe('the product of an internal request in a trial (ADR-0151 §4)', () => {
   const tried = { trigger: { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' }, conditions: { all: [{ field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS', value: 'tech' }], any: [] }, actions: [] } as unknown as AutomationRule;
   const sayWith = (actual: AutomationRuleTrial['conditions']['all'][number]) =>
-    sayTrial(tried, { ticket: { id: 't', number: 'IBU-1', subject: 'S' }, applies: false, time: null, conditions: { all: [actual], any: [] }, actions: [] } as AutomationRuleTrial, { ...names, products: [{ id: 'tech', name: 'Tecnología' }] }, words, now).checks;
+    sayTrial(tried, { ticket: { id: 't', number: 'IBU-1', subject: 'S' }, applies: false, time: null, conditions: { all: [actual], any: [] }, actions: [] }, { ...names, products: [{ id: 'tech', name: 'Tecnología' }] }, words, now).checks;
 
   it('names the product the request went to, and says there is none when the trial was not asked', () => {
     expect(sayWith({ holds: false, actual: 'tech' })).toEqual([{ holds: false, stops: true, text: 'El producto de la solicitud es Tecnología', actual: 'Tecnología' }]);
