@@ -636,7 +636,7 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
 
 .fields__actions {
   flex: none;
-  width: 7rem;
+  width: 9rem;
 }
 
 .fields__list {

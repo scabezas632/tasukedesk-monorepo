@@ -27,6 +27,7 @@ const marker = computed(() => ({ TOPIC: 'own', INHERITED: 'inherited', DEFAULT: 
 <template>
   <fieldset
     class="rule"
+    :class="{ 'rule--locked': locked }"
     data-part="field-rule"
     :data-source="source"
     :aria-describedby="sentenceId"
@@ -147,6 +148,16 @@ const marker = computed(() => ({ TOPIC: 'own', INHERITED: 'inherited', DEFAULT: 
 
 .rule__radio:disabled + .rule__label {
   color: var(--color-ink-muted);
+}
+
+/* The base form: the default rule is shown, not chosen here (it changes when the field is edited). */
+.rule--locked .rule__choices {
+  background: var(--color-surface-sunken);
+  border-style: dashed;
+}
+
+.rule--locked .rule__radio:checked + .rule__label {
+  background: var(--color-surface);
 }
 
 .rule__source {

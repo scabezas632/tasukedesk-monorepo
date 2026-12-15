@@ -300,8 +300,10 @@ const typeName = computed(() => {
 
 .field__actions {
   flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
   justify-content: flex-end;
-  width: var(--field-actions-width, 7rem);
+  width: var(--field-actions-width, 9rem);
 }
 
 .chip {

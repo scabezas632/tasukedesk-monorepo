@@ -54,8 +54,10 @@ const { t } = useI18n();
             :disabled="limitReached"
             @click="choose(() => emit('new'))"
           >
-            <span class="split__item">{{ t('config.formFields.addMenu.new') }}</span>
-            <span class="split__hint">{{ t('config.formFields.addMenu.newHint') }}</span>
+            <span class="split__option">
+              <span class="split__item">{{ t('config.formFields.addMenu.new') }}</span>
+              <span class="split__hint">{{ t('config.formFields.addMenu.newHint') }}</span>
+            </span>
           </UiButton>
           <UiButton
             variant="quiet"
@@ -64,8 +66,10 @@ const { t } = useI18n();
             :disabled="limitReached || !adoptable"
             @click="choose(() => emit('organization'))"
           >
-            <span class="split__item">{{ t('config.formFields.addMenu.organization') }}</span>
-            <span class="split__hint">{{ t('config.formFields.addMenu.organizationHint') }}</span>
+            <span class="split__option">
+              <span class="split__item">{{ t('config.formFields.addMenu.organization') }}</span>
+              <span class="split__hint">{{ t('config.formFields.addMenu.organizationHint') }}</span>
+            </span>
           </UiButton>
         </div>
       </template>
@@ -101,6 +105,13 @@ const { t } = useI18n();
 .split__items {
   width: 17.5rem;
   padding: var(--space-2);
+}
+
+.split__option {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  text-align: start;
 }
 
 .split__item {
