@@ -145,8 +145,13 @@ describe('the dependencies of a ticket and the conversation with the other produ
   });
 
   it('says where a dependent ticket was born, with the origin ticket only for whoever reads it', () => {
-    const origin = { number: 'IMP-214', productId: PRODUCT, productName: 'Implementaciones', interlocutor: { agentId: AGENT, displayName: 'Ada Lovelace' }, ticket: null };
+    const origin = { number: 'IMP-214', productId: PRODUCT, productName: 'Implementaciones', interlocutor: { agentId: AGENT, displayName: 'Ada Lovelace' }, ended: null, ticket: null };
     expect(ticketDependencyOriginSchema.parse({ origin })).toEqual({ origin });
+    // ADR-0154 §2: how the origin ended, in one of three words and an instant.
+    const ended = { ...origin, ended: { state: 'DISCARDED', at: '2026-11-14T08:00:00.000Z' } };
+    expect(ticketDependencyOriginSchema.parse({ origin: ended })).toEqual({ origin: ended });
+    expect(ticketDependencyOriginSchema.safeParse({ origin: { ...origin, ended: { state: 'OPEN', at: '2026-11-14T08:00:00.000Z' } } }).success).toBe(false);
+    expect(ticketDependencyOriginSchema.safeParse({ origin: { ...origin, ended: undefined } }).success).toBe(false);
     const readable = { ...origin, ticket: { ticketId: TICKET, subject: null, statusId: TOPIC, statusCategory: 'OPEN', discarded: false } };
     expect(ticketDependencyOriginSchema.parse({ origin: readable })).toEqual({ origin: readable });
     expect(ticketDependencyOriginSchema.parse({ origin: null })).toEqual({ origin: null });

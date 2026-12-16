@@ -111,13 +111,17 @@ export class InternalRequestsController {
 
   /**
    * Where a ticket an internal request opened was born (ADR-0110 §2, §4), for whoever reads it: the origin ticket's number and product and the interlocutor, and
-   * the origin ticket itself only for whoever also reads it. `origin: null` for any other ticket. 404 to whoever does not read this ticket.
+   * the origin ticket itself only for whoever also reads it. `origin.ended` (ADR-0154 §2) tells everyone who reads this ticket whether the origin ticket was
+   * solved, closed or discarded and since when, from its state now (`null` while it has not ended). `origin: null` for any other ticket. 404 to whoever does not
+   * read this ticket.
    */
   @Get(':id/dependency-origin')
   @ApiOk(ticketDependencyOriginSchema)
   @ApiProblems(401, 403, 404, 500)
   async dependencyOrigin(@Param({ schema: ticketPath }) path: TicketPath, @CurrentActor() actor: AgentActorRef): Promise<TicketDependencyOrigin> {
-    return orProblem(await this.getTicketDependencyOrigin.execute({ actor, ticketId: path.id }));
+    const { origin } = orProblem(await this.getTicketDependencyOrigin.execute({ actor, ticketId: path.id }));
+    if (origin === null) return { origin: null };
+    return { origin: { ...origin, ended: origin.ended === null ? null : { state: origin.ended.state, at: origin.ended.at.toISOString() } } };
   }
 
   /**
