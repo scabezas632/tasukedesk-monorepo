@@ -53,17 +53,31 @@ describe('the actions of an AI assistant', () => {
     wrapper.unmount();
   });
 
-  it('keeps the notice open, with «Aceptar y habilitar» ready to try again, when the save is refused (the saved value never changes)', async () => {
+  it('keeps the notice open, with «Aceptar y habilitar» ready to try again, when the save is refused (the page reads back the same saved value)', async () => {
+    const wrapper = make('claude');
+    await box(wrapper).setValue(true);
+    await wrapper.get('[data-part="mcp-reply-accept"]').trigger('click');
+    expect(wrapper.emitted('change')).toEqual([[true]]);
+
+    await wrapper.setProps({ permissions: { reply: false } });
+
+    expect(wrapper.find('[data-part="mcp-reply-notice"]').exists()).toBe(true);
+    expect(wrapper.get('[data-part="mcp-reply-accept"]').attributes('disabled')).toBeUndefined();
+    await wrapper.get('[data-part="mcp-reply-accept"]').trigger('click');
+    expect(wrapper.emitted('change')).toEqual([[true], [true]]);
+    wrapper.unmount();
+  });
+
+  it('ends the confirmation once the page reads back replying on after an accepted save: the notice stays, its buttons go', async () => {
     const wrapper = make('claude');
     await box(wrapper).setValue(true);
     await wrapper.get('[data-part="mcp-reply-accept"]').trigger('click');
 
-    expect(wrapper.emitted('change')).toEqual([[true]]);
-    expect(wrapper.find('[data-part="mcp-reply-notice"]').exists()).toBe(true);
-    expect(wrapper.get('[data-part="mcp-reply-accept"]').attributes('disabled')).toBeUndefined();
+    await wrapper.setProps({ permissions: { reply: true } });
 
-    await wrapper.get('[data-part="mcp-reply-accept"]').trigger('click');
-    expect(wrapper.emitted('change')).toEqual([[true], [true]]);
+    expect(wrapper.find('[data-part="mcp-reply-notice"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="mcp-reply-accept"]').exists()).toBe(false);
+    expect(box(wrapper).element.checked).toBe(true);
     wrapper.unmount();
   });
 
