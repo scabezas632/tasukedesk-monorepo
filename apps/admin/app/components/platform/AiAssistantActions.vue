@@ -25,11 +25,13 @@ const pending = ref<Partial<Record<McpAction, boolean>>>({});
 /** Redraws the box of an action after a choice, so it shows what is saved, not the click. */
 const redraw = ref<Partial<Record<McpAction, number>>>({});
 
-// A saved change closes the notice of the choice that was waiting.
+// A saved change closes the notice of that action only: the notice another action has open stays open.
 watch(
-  () => MCP_ACTIONS.map((action) => saved(action)).join(),
-  () => {
-    pending.value = {};
+  () => MCP_ACTIONS.map((action) => saved(action)),
+  (now, before) => {
+    for (const [index, action] of MCP_ACTIONS.entries()) {
+      if (now[index] !== before[index] && pending.value[action] !== undefined) pending.value = { ...pending.value, [action]: false };
+    }
   },
 );
 

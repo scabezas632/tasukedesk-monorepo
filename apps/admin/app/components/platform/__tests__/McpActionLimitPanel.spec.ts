@@ -12,7 +12,7 @@ afterEach(() => {
 
 /** ADR-0156 §10: the modifications per agent per hour, 1 to 500, 60 while the organization never set it. */
 describe('the action limit of the organization', () => {
-  it('shows the limit the API reports, 20 when it was never set, with its label and hint', () => {
+  it('shows the limit the API reports, 60 when it was never set, with its label and hint', () => {
     const wrapper = make();
     expect(input(wrapper).element.value).toBe('60');
     expect(wrapper.text()).toContain('Modificaciones por agente y por hora');

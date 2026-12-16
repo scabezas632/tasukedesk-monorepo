@@ -45,8 +45,10 @@ async function change(action: McpAction, value: boolean): Promise<void> {
   busy.value = true;
   error.value = undefined;
   try {
-    // The API takes the five switches whole: the one that changed, the others as last read.
-    await api(`/api/products/${props.productId}/mcp-actions`, { method: 'PUT', body: { ...mcpActionsOf(shown.value), [action]: value } });
+    // The API takes the five switches whole, so the product is read again right before the PUT and only the key that changed is written: a switch someone else
+    // turned off since this card was read stays off.
+    const now = mcpActionsOf(await api<ProductMcpActions>(`/api/products/${props.productId}/mcp-actions`));
+    await api(`/api/products/${props.productId}/mcp-actions`, { method: 'PUT', body: { ...now, [action]: value } });
     // The refresh below may fail: what was just saved is what the switch shows meanwhile.
     if (shown.value) shown.value = { ...shown.value, [action]: value };
     pushToast({ kind: 'success', message: t('aiAssistants.actions.productReply.toast.saved', { product: props.productName }) });

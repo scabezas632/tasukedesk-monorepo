@@ -130,6 +130,26 @@ describe('the action groups of an AI assistant (ADR-0156)', () => {
     wrapper.unmount();
   });
 
+  it('keeps the notice of one action open when another action is saved, and closes only the saved one', async () => {
+    const wrapper = make('claude');
+    await groupBox(wrapper, 'edit-ticket').setValue(true);
+    await groupBox(wrapper, 'escalate').setValue(true);
+    expect(wrapper.find('[data-part="mcp-edit-ticket-notice"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="mcp-escalate-notice"]').exists()).toBe(true);
+
+    await wrapper.get('[data-part="mcp-escalate-accept"]').trigger('click');
+    await wrapper.setProps({ permissions: { escalate: true } });
+
+    // The saved action keeps its notice, no longer asking to confirm; the other one is still waiting for its confirmation.
+    expect(wrapper.find('[data-part="mcp-escalate-accept"]').exists()).toBe(false);
+    expect(groupBox(wrapper, 'escalate').element.checked).toBe(true);
+    expect(wrapper.find('[data-part="mcp-edit-ticket-accept"]').exists()).toBe(true);
+    expect(groupBox(wrapper, 'edit-ticket').element.checked).toBe(true);
+    await wrapper.get('[data-part="mcp-edit-ticket-accept"]').trigger('click');
+    expect(wrapper.emitted('change')).toEqual([['escalate', true], ['editTicket', true]]);
+    wrapper.unmount();
+  });
+
   it.each(GROUPS)('turns $action on only after its notice, which names the provider, is accepted; nothing of the other actions changes', async ({ action, part, notice }) => {
     const wrapper = make('claude');
     await groupBox(wrapper, part).setValue(true);

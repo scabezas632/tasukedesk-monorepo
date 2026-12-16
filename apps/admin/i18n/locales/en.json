@@ -114,7 +114,7 @@
         "cannotReadOther": "see the content of attachments or the customers' e-mail addresses",
         "contentNotice": "What it reads of the tickets will be processed by {client}'s AI model, a third-party service.",
         "cannotWrite": "reply, change or create anything",
-        "cannotWriteExceptReply": "change or create anything else",
+        "cannotWriteExceptActions": "change or create anything else",
         "allow": "Allow",
         "cancel": "Cancel",
         "retry": {

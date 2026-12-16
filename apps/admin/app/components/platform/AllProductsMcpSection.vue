@@ -85,11 +85,7 @@ const shownContent = computed<ProductMcpContent>(() => ({
   mayConfigure: mayConfigure.value,
 }));
 const shownActions = computed<ProductMcpActions>(() => ({
-  reply: actionOn('reply') > 0,
-  editTicket: actionOn('editTicket') > 0,
-  internalNote: actionOn('internalNote') > 0,
-  escalate: actionOn('escalate') > 0,
-  linearIssue: actionOn('linearIssue') > 0,
+  ...(Object.fromEntries(MCP_ACTIONS.map((action) => [action, actionOn(action) > 0])) as McpActionFlags),
   mayConfigure: mayConfigure.value,
 }));
 const mixed = (on: number): string | undefined => (on > 0 && on < all.value.length ? t('aiAssistants.products.mixed', { on, total: all.value.length }) : undefined);

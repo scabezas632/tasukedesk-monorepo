@@ -215,10 +215,10 @@ describe('the consent once signed in', () => {
     expect(copy.consent.scopes.reply).toBe('responder a los clientes en su nombre. Cada respuesta sale con su firma 60 segundos después; mientras tanto, se puede deshacer en el panel');
     expect(wrapper.get('[data-part="consent-can"]').findAll('li').map((item) => item.text())).toEqual([copy.consent.scopes.tickets, copy.consent.scopes.reply]);
     // Replying is not reading content: the facts-only line stays, and the line about writing no longer says «responder».
-    expect(wrapper.get('[data-part="consent-cannot"]').findAll('li').map((item) => item.text())).toEqual([copy.consent.cannotRead, copy.consent.cannotWriteExceptReply]);
-    expect(copy.consent.cannotWriteExceptReply).not.toContain('responder');
-    // «nada más»: what it may do is the reply named above, so «No podrá» does not contradict it.
-    expect(copy.consent.cannotWriteExceptReply).toBe('cambiar ni crear nada más');
+    expect(wrapper.get('[data-part="consent-cannot"]').findAll('li').map((item) => item.text())).toEqual([copy.consent.cannotRead, copy.consent.cannotWriteExceptActions]);
+    expect(copy.consent.cannotWriteExceptActions).not.toContain('responder');
+    // «nada más»: what it may do is the action named above, so «No podrá» does not contradict it.
+    expect(copy.consent.cannotWriteExceptActions).toBe('cambiar ni crear nada más');
     expect(wrapper.find('[data-part="consent-content-notice"]').exists()).toBe(false);
     wrapper.unmount();
   });
@@ -233,7 +233,7 @@ describe('the consent once signed in', () => {
     const wrapper = await open();
     expect(wrapper.get('[data-part="consent-can"]').findAll('li').map((item) => item.text())).toEqual([copy.consent.scopes.tickets, text]);
     // Acting is not reading content: the facts-only line stays, the writing line says «nada más», and there is no content notice.
-    expect(wrapper.get('[data-part="consent-cannot"]').findAll('li').map((item) => item.text())).toEqual([copy.consent.cannotRead, copy.consent.cannotWriteExceptReply]);
+    expect(wrapper.get('[data-part="consent-cannot"]').findAll('li').map((item) => item.text())).toEqual([copy.consent.cannotRead, copy.consent.cannotWriteExceptActions]);
     expect(wrapper.find('[data-part="consent-content-notice"]').exists()).toBe(false);
     expect(wrapper.text()).not.toContain('un permiso que este panel aún no describe');
     wrapper.unmount();
@@ -248,7 +248,7 @@ describe('the consent once signed in', () => {
       copy.consent.cannotReadDialogue,
       copy.consent.cannotReadTicketData,
       copy.consent.cannotReadOther,
-      copy.consent.cannotWriteExceptReply,
+      copy.consent.cannotWriteExceptActions,
     ]);
     expect(wrapper.find('[data-part="consent-content-notice"]').exists()).toBe(true);
     wrapper.unmount();
@@ -263,7 +263,7 @@ describe('the consent once signed in', () => {
       copy.consent.cannotReadDialogue,
       copy.consent.cannotReadTicketData,
       copy.consent.cannotReadOther,
-      copy.consent.cannotWriteExceptReply,
+      copy.consent.cannotWriteExceptActions,
     ]);
     expect(wrapper.find('[data-part="consent-content-notice"]').exists()).toBe(true);
     wrapper.unmount();

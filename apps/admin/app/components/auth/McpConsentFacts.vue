@@ -36,7 +36,7 @@ const actsToo = computed(() => props.consent.scopes.some((scope) => ACTION_SCOPE
  * What the AI may not read, by the scopes asked for: with the facts alone, nothing people write (one line); with a content scope, each kind of content it was
  * not given by name, then what never leaves whatever is given. A scope the panel does not know never removes a line: it can only describe less, never more.
  */
-/** The line of each content scope (every scope of the contract but the facts and the reply action), in the order the consent says them: a new scope fails the build until it has one. */
+/** The line of each content scope (every scope of the contract but the facts and the action scopes), in the order the consent says them: a new scope fails the build until it has one. */
 const CANNOT_READ: Readonly<Record<Exclude<McpConsentScopesItem, 'mcp:tickets' | ActionScope>, string>> = {
   'mcp:conversation': 'auth.mcp.consent.cannotReadConversation',
   'mcp:internal-notes': 'auth.mcp.consent.cannotReadNotes',
@@ -129,7 +129,7 @@ const scopeText = (scope: string): string => {
             name="minus"
             :size="18"
           />
-          <span>{{ t(actsToo ? 'auth.mcp.consent.cannotWriteExceptReply' : 'auth.mcp.consent.cannotWrite') }}</span>
+          <span>{{ t(actsToo ? 'auth.mcp.consent.cannotWriteExceptActions' : 'auth.mcp.consent.cannotWrite') }}</span>
         </li>
       </ul>
     </div>

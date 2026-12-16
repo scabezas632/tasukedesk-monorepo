@@ -11,15 +11,13 @@ import type { McpAction } from '../../utils/mcp-actions';
  * ADR-0156 (edit tickets, internal notes, escalate, Linear issues). Turning one on needs no third-party notice of its own (the one of each assistant was accepted when the
  * assistant got the permission). Without `actions.mayConfigure` (a PRODUCT_ADMIN the organization does not delegate it to) the switches are shown but disabled. The API
  * decides who may. Actions are not content: this panel is apart from `ProductMcpContentPanel`. `notes` adds a line under a switch (how many products have it on, when
- * they differ; `note` is the one of replying); `hints` replaces the switch's own (all the products at once say «cada producto»; `hint` is the one of replying).
+ * they differ); `hints` replaces the switch's own (all the products at once say «cada producto»).
  */
 const props = defineProps<{
   productName: string;
   actions: ProductMcpActions;
   busy: boolean;
   error?: string;
-  note?: string;
-  hint?: string;
   notes?: Partial<Record<McpAction, string>>;
   hints?: Partial<Record<McpAction, string>>;
 }>();
@@ -28,8 +26,8 @@ const { t } = useI18n();
 /** The copy of a switch: replying keeps `productReply`, each group its own under `productReply.groups`. */
 const labelKey = (action: McpAction): string => (action === 'reply' ? 'aiAssistants.actions.productReply.label' : `aiAssistants.actions.productReply.groups.${action}.label`);
 const hintKey = (action: McpAction): string => (action === 'reply' ? 'aiAssistants.actions.productReply.hint' : `aiAssistants.actions.productReply.groups.${action}.hint`);
-const noteOf = (action: McpAction): string | undefined => props.notes?.[action] ?? (action === 'reply' ? props.note : undefined);
-const hintOf = (action: McpAction): string => props.hints?.[action] ?? (action === 'reply' ? props.hint : undefined) ?? t(hintKey(action));
+const noteOf = (action: McpAction): string | undefined => props.notes?.[action];
+const hintOf = (action: McpAction): string => props.hints?.[action] ?? t(hintKey(action));
 /** One per card: the catalog renders a panel per product, so a fixed id would repeat in the page. */
 const titleId = `${useId()}-title`;
 </script>

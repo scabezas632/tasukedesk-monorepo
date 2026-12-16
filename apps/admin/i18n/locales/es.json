@@ -114,7 +114,7 @@
         "cannotReadOther": "ver el contenido de los adjuntos ni el correo de los clientes",
         "contentNotice": "Lo que lea de los tickets lo procesará el modelo de IA de {client}, un servicio de terceros.",
         "cannotWrite": "responder, cambiar ni crear nada",
-        "cannotWriteExceptReply": "cambiar ni crear nada más",
+        "cannotWriteExceptActions": "cambiar ni crear nada más",
         "allow": "Permitir",
         "cancel": "Cancelar",
         "retry": {

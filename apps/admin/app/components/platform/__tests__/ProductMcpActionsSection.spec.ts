@@ -88,6 +88,20 @@ describe('the product switch «Responder desde asistentes de IA»', () => {
     wrapper.unmount();
   });
 
+  it('reads the product again right before the PUT, so a switch another administrator turned off since stays off', async () => {
+    state = { reply: true, editTicket: false, internalNote: false, escalate: true, linearIssue: false, mayConfigure: true };
+    const wrapper = make();
+    await flushPromises();
+    // Another administrator turns escalating off while this card still shows it on.
+    state = { ...state, escalate: false };
+
+    await wrapper.get('[data-part="product-mcp-linear-issue"] button[role="switch"]').trigger('click');
+    await flushPromises();
+
+    expect(puts()).toEqual([['/api/products/p1/mcp-actions', { method: 'PUT', body: { reply: true, editTicket: false, internalNote: false, escalate: false, linearIssue: true } }]]);
+    wrapper.unmount();
+  });
+
   it('turns a group on writing the five switches whole, keeping the ones that were on, and shows it saved', async () => {
     state = { reply: true, editTicket: false, internalNote: false, escalate: true, linearIssue: false, mayConfigure: true };
     const wrapper = make();

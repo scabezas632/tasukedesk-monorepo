@@ -10,21 +10,15 @@ export const MCP_ACTIONS = ['reply', 'editTicket', 'internalNote', 'escalate', '
 export type McpAction = (typeof MCP_ACTIONS)[number];
 /** One flag per action. */
 export type McpActionFlags = Readonly<Record<McpAction, boolean>>;
-export const NO_MCP_ACTIONS: McpActionFlags = Object.freeze({ reply: false, editTicket: false, internalNote: false, escalate: false, linearIssue: false });
 
 /** The kebab-case name of an action in a `data-part` (`editTicket` → `edit-ticket`); replying stays `reply`. */
 export const actionPartOf = (action: McpAction): string => action.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 
 /** Whether an entry (or the switches of a product) has an action on: off unless it is exactly `true` (an answer of an API of before ADR-0153 or ADR-0156 has none). */
 export const mcpActionOf = (entry: Partial<Record<McpAction, unknown>> | undefined, action: McpAction): boolean => entry?.[action] === true;
-/** The five flags of an entry, each exactly `true` or off. */
-export const mcpActionsOf = (entry: Partial<Record<McpAction, unknown>> | undefined): McpActionFlags => ({
-  reply: mcpActionOf(entry, 'reply'),
-  editTicket: mcpActionOf(entry, 'editTicket'),
-  internalNote: mcpActionOf(entry, 'internalNote'),
-  escalate: mcpActionOf(entry, 'escalate'),
-  linearIssue: mcpActionOf(entry, 'linearIssue'),
-});
+/** The flag of every action of `MCP_ACTIONS` for an entry, each exactly `true` or off. */
+export const mcpActionsOf = (entry: Partial<Record<McpAction, unknown>> | undefined): McpActionFlags =>
+  Object.fromEntries(MCP_ACTIONS.map((action) => [action, mcpActionOf(entry, action)])) as McpActionFlags;
 
 /** Whether an entry of the list has replying on: off unless it is exactly `true` (an answer of an API of before ADR-0153 has none). */
 export const replyOf = (entry: { reply?: unknown } | undefined): boolean => entry?.reply === true;
