@@ -18,6 +18,11 @@ let content: Record<string, Flags>;
 let reply: Record<string, boolean>;
 let unreadable: Set<string>;
 let refused: Set<string>;
+let locked: Set<string>;
+/** While set, every read answers what it would have answered then, only when released. */
+let holding: Array<() => void> | undefined;
+let inFlight: number;
+let mostInFlight: number;
 
 beforeEach(() => {
   toasts.value = [];
@@ -25,7 +30,21 @@ beforeEach(() => {
   reply = { p1: false, p2: false };
   unreadable = new Set();
   refused = new Set();
-  api = vi.fn((url: string, options?: { method?: string; body?: Record<string, boolean> }) => {
+  locked = new Set();
+  holding = undefined;
+  inFlight = 0;
+  mostInFlight = 0;
+  api = vi.fn(async (url: string, options?: { method?: string; body?: Record<string, boolean> }) => {
+    inFlight += 1;
+    mostInFlight = Math.max(mostInFlight, inFlight);
+    try {
+      await Promise.resolve();
+      return await answer(url, options);
+    } finally {
+      inFlight -= 1;
+    }
+  });
+  const answer = (url: string, options?: { method?: string; body?: Record<string, boolean> }): Promise<unknown> => {
     const [, , , id, kind] = url.split('/');
     if (id === undefined || !(id in content)) return Promise.reject(new Error(`unexpected ${url}`));
     if (options?.method === 'PUT') {
@@ -35,9 +54,11 @@ beforeEach(() => {
       return Promise.resolve(undefined);
     }
     if (unreadable.has(id)) return Promise.reject(new Error('503'));
-    if (kind === 'mcp-content') return Promise.resolve({ ...content[id], mayConfigure: true });
-    return Promise.resolve({ reply: reply[id], mayConfigure: true });
-  });
+    const read = kind === 'mcp-content' ? { ...content[id], mayConfigure: !locked.has(id) } : { reply: reply[id], mayConfigure: !locked.has(id) };
+    const held = holding;
+    if (held === undefined) return Promise.resolve(read);
+    return new Promise((resolve) => held.push(() => resolve(read)));
+  };
   Object.assign(globalThis, { useApi: () => api });
 });
 afterEach(() => {
@@ -148,7 +169,107 @@ describe('the switches of every product at once', () => {
 
     expect(wrapper.find('[data-part="product-mcp-content"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="product-mcp-actions"]').exists()).toBe(false);
-    expect(wrapper.get('[data-part="all-products-mcp-unreadable"]').text()).toBe('No se pudo leer la configuración de todos los productos. Vuelve a intentarlo en un momento.');
+    expect(wrapper.get('[data-part="all-products-mcp-unreadable"]').text()).toContain('No se pudo leer la configuración de todos los productos. Vuelve a intentarlo en un momento.');
+    wrapper.unmount();
+  });
+
+  it('reads each product again right before writing it, so a kind another administrator changed meanwhile is kept', async () => {
+    const wrapper = make();
+    await flushPromises();
+    content.p1 = { ...OFF, ticketData: true };
+
+    await toggle(wrapper, 'product-mcp-content-conversation').trigger('click');
+    await wrapper.get('[data-part="mcp-content-accept"]').trigger('click');
+    await flushPromises();
+
+    expect(puts()).toEqual([
+      ['/api/products/p1/mcp-content', { method: 'PUT', body: { ...OFF, conversation: true, ticketData: true } }],
+      ['/api/products/p2/mcp-content', { method: 'PUT', body: { ...OFF, conversation: true } }],
+    ]);
+    wrapper.unmount();
+  });
+
+  it('writes no product that, read again, already has the value', async () => {
+    const wrapper = make();
+    await flushPromises();
+    content.p2 = { ...OFF, conversation: true };
+
+    await toggle(wrapper, 'product-mcp-content-conversation').trigger('click');
+    await wrapper.get('[data-part="mcp-content-accept"]').trigger('click');
+    await flushPromises();
+
+    expect(puts()).toEqual([['/api/products/p1/mcp-content', { method: 'PUT', body: { ...OFF, conversation: true } }]]);
+    wrapper.unmount();
+  });
+
+  it('says in how many products a content change was saved when some refuse it', async () => {
+    content.p1 = { ...OFF, conversation: true };
+    content.p2 = { ...OFF, conversation: true };
+    refused.add('p2');
+    const wrapper = make();
+    await flushPromises();
+
+    await toggle(wrapper, 'product-mcp-content-conversation').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.get('[data-part="product-mcp-content-error"]').text()).toContain('Se guardó en 1 de 2 productos.');
+    expect(wrapper.get('[data-part="product-mcp-content-conversation-note"]').text()).toBe('Encendido en 1 de 2 productos.');
+    wrapper.unmount();
+  });
+
+  it('offers «Reintentar» when a product cannot be read, and shows the switches once every product reads', async () => {
+    unreadable.add('p2');
+    const wrapper = make();
+    await flushPromises();
+    unreadable.clear();
+
+    await wrapper.get('[data-part="all-products-mcp-retry"]').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.find('[data-part="all-products-mcp-unreadable"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="product-mcp-content"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('keeps the latest read when an earlier one answers after it', async () => {
+    holding = [];
+    const wrapper = make();
+    await flushPromises();
+    const first = holding;
+    holding = undefined;
+    content.p1 = { ...OFF, internalNotes: true };
+
+    await wrapper.setProps({ products: [...PRODUCTS].reverse() });
+    await flushPromises();
+    first.forEach((release) => release());
+    await flushPromises();
+
+    expect(toggle(wrapper, 'product-mcp-content-internalNotes').attributes('aria-checked')).toBe('true');
+    wrapper.unmount();
+  });
+
+  it('asks for a few products at a time, never for all of a long catalog at once', async () => {
+    const many = Array.from({ length: 12 }, (_, index) => ({ id: `q${index}`, name: `Producto ${index}` }));
+    for (const product of many) {
+      content[product.id] = { ...OFF };
+      reply[product.id] = false;
+    }
+    const wrapper = mount(AllProductsMcpSection, { props: { products: many, clients: CLIENTS }, attachTo: document.body });
+    await flushPromises();
+
+    expect(wrapper.find('[data-part="product-mcp-content"]').exists()).toBe(true);
+    expect(mostInFlight).toBeGreaterThan(0);
+    expect(mostInFlight).toBeLessThanOrEqual(8);
+    wrapper.unmount();
+  });
+
+  it('shows the switches read-only while any product says they cannot be changed', async () => {
+    locked.add('p2');
+    const wrapper = make();
+    await flushPromises();
+
+    expect(wrapper.find('[data-part="product-mcp-content-read-only"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="product-mcp-actions-read-only"]').exists()).toBe(true);
     wrapper.unmount();
   });
 });
