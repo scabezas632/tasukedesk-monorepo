@@ -302,6 +302,54 @@ describe('RunEventRules', () => {
     });
   });
 
+  // ADR-0154 §3-§4: "origen resuelto → nota en la solicitud", on the dependent ticket, with the state the origin ended in.
+  describe('«Termina el ticket de origen» (ADR-0154)', () => {
+    const ended: AutomationTrigger = { type: 'EVENT', event: 'ORIGIN_TICKET_ENDED' };
+    const noteWhenSolved: Partial<AutomationRuleDefinition> = { trigger: ended, conditions: { all: [{ field: 'ORIGIN_TICKET_STATE', operator: 'IS', value: 'SOLVED' }], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }] };
+    const endedAs = (originState: 'SOLVED' | 'CLOSED' | 'DISCARDED', triggerEventId = EVENT) => run.execute({ tenantId: TEST_TENANT_ID, event: 'ORIGIN_TICKET_ENDED', ticketId: TICKET, productId: PRODUCT, triggerEventId, originState });
+
+    it('runs a rule without the condition in all three cases', async () => {
+      await given({ trigger: ended, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }] });
+      // Each end is its own event: the end of the origin in one state, then in another, runs the rule again.
+      await endedAs('SOLVED', '00000000-0000-7000-8000-0000000000f1');
+      await endedAs('CLOSED', '00000000-0000-7000-8000-0000000000f2');
+      await endedAs('DISCARDED', '00000000-0000-7000-8000-0000000000f3');
+      expect(runs.all()).toHaveLength(3);
+    });
+
+    it('runs the rule that asks for the state the origin ended in, and leaves the ticket alone for any other', async () => {
+      await given(noteWhenSolved);
+      await endedAs('CLOSED', '00000000-0000-7000-8000-0000000000f2');
+      await endedAs('DISCARDED', '00000000-0000-7000-8000-0000000000f3');
+      expect(tickets.changes).toEqual([]);
+      await endedAs('SOLVED');
+      expect(tickets.changes.map(({ change }) => change)).toEqual([{ type: 'SET_PRIORITY', priority: 'HIGH' }]);
+      expect(runs.all()).toEqual([expect.objectContaining({ ticketId: TICKET, event: 'ORIGIN_TICKET_ENDED', triggerEventId: EVENT })]);
+    });
+
+    it('answers "is not" with every state but the one it names', async () => {
+      await given({ ...noteWhenSolved, conditions: { all: [{ field: 'ORIGIN_TICKET_STATE', operator: 'IS_NOT', value: 'SOLVED' }], any: [] } });
+      await endedAs('SOLVED');
+      expect(tickets.changes).toEqual([]);
+      await endedAs('CLOSED', '00000000-0000-7000-8000-0000000000f2');
+      expect(tickets.changes).toHaveLength(1);
+    });
+
+    it('runs nothing for a ticket that is not there, like any other trigger', async () => {
+      await given(noteWhenSolved);
+      tickets.facts = undefined;
+      await endedAs('SOLVED');
+      expect(tickets.changes).toEqual([]);
+      expect(runs.all()).toEqual([]);
+    });
+
+    it('does not take the state of the origin for the product of a request, nor the other way round', async () => {
+      await given({ trigger: { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' }, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }] });
+      await endedAs('SOLVED');
+      expect(runs.all()).toEqual([]);
+    });
+  });
+
   // ADR-0151: "pedido a TI → etiqueta Tecnología", on the origin ticket.
   describe('«Se abre una solicitud interna» (ADR-0151)', () => {
     const IT = '00000000-0000-7000-8000-0000000000ac';

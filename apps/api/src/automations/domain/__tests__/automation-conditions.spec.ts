@@ -139,6 +139,30 @@ describe('matchesConditions', () => {
     expect(actualOf(condition, facts())).toBeUndefined();
   });
 
+  // ADR-0154 §4: «Estado del ticket de origen», the state the origin ticket ended in. Without one (a trial without it) it never holds, not even IS_NOT.
+  it.each<[string, AutomationCondition, Partial<AutomationTicketFacts>, boolean]>([
+    ['solved is solved', { field: 'ORIGIN_TICKET_STATE', operator: 'IS', value: 'SOLVED' }, { originTicketState: 'SOLVED' }, true],
+    ['closed is not solved', { field: 'ORIGIN_TICKET_STATE', operator: 'IS', value: 'SOLVED' }, { originTicketState: 'CLOSED' }, false],
+    ['discarded is discarded', { field: 'ORIGIN_TICKET_STATE', operator: 'IS', value: 'DISCARDED' }, { originTicketState: 'DISCARDED' }, true],
+    ['closed is not "is not closed"', { field: 'ORIGIN_TICKET_STATE', operator: 'IS_NOT', value: 'CLOSED' }, { originTicketState: 'CLOSED' }, false],
+    ['solved is "is not closed"', { field: 'ORIGIN_TICKET_STATE', operator: 'IS_NOT', value: 'CLOSED' }, { originTicketState: 'SOLVED' }, true],
+    ['discarded is "is not solved"', { field: 'ORIGIN_TICKET_STATE', operator: 'IS_NOT', value: 'SOLVED' }, { originTicketState: 'DISCARDED' }, true],
+    ['no state is not "is"', { field: 'ORIGIN_TICKET_STATE', operator: 'IS', value: 'SOLVED' }, {}, false],
+    ['no state is not "is not"', { field: 'ORIGIN_TICKET_STATE', operator: 'IS_NOT', value: 'SOLVED' }, {}, false],
+  ])('origin ticket state: %s → %s', (_, condition, overrides, expected) => {
+    expect(matchesConditions({ all: [condition], any: [] }, facts(overrides))).toBe(expected);
+  });
+
+  it('answers the state the origin ticket ended in as the actual value of its condition, and nothing without one', () => {
+    const condition: AutomationCondition = { field: 'ORIGIN_TICKET_STATE', operator: 'IS', value: 'SOLVED' };
+    expect(actualOf(condition, facts({ originTicketState: 'CLOSED' }))).toBe('CLOSED');
+    expect(actualOf(condition, facts())).toBeUndefined();
+  });
+
+  it('answers the state of the origin ticket to no other condition of the facts', () => {
+    expect(matchesConditions({ all: [{ field: 'PRIORITY', operator: 'IS', value: 'HIGH' }], any: [] }, facts({ originTicketState: 'SOLVED' }))).toBe(true);
+  });
+
   it('combines tag conditions with "all" and "any" as the others', () => {
     const any: AutomationCondition[] = [
       { field: 'TICKET_TAG', operator: 'IS', value: CHURN },

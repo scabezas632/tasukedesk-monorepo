@@ -204,4 +204,74 @@ describe('AutomationEventRulesHandler (ADR-0085 §1: the events of a ticket the 
       await expect(handled(opened(broken))).rejects.toBeInstanceOf(PermanentHandlerError);
     });
   });
+
+  // ADR-0154 §3: «Termina el ticket de origen», on the dependent ticket and in ITS product (not the envelope's, which is the origin's), in every state.
+  describe('«Termina el ticket de origen» (ADR-0154 §3)', () => {
+    const DEPENDENT_PRODUCT = '00000000-0000-7000-8000-0000000000ac';
+    const DEPENDENT = '00000000-0000-7000-8000-0000000000a3';
+    const DEPENDENCY = '00000000-0000-7000-8000-0000000000e6';
+    const ended = (payload: Record<string, unknown>, overrides: Partial<EventEnvelope> = {}): EventEnvelope =>
+      envelope('ticketing.origin-ticket-ended', payload, { aggregateType: 'TicketDependency', aggregateId: DEPENDENCY, actor: { type: 'SYSTEM', id: 'origin-follower' }, ...overrides });
+    const payload = {
+      originTicketId: TICKET,
+      originProductId: PRODUCT,
+      dependentTicketId: DEPENDENT,
+      dependentProductId: DEPENDENT_PRODUCT,
+      state: 'SOLVED',
+      first: true,
+      endedBy: { type: 'AGENT', id: OTHER },
+    };
+
+    it("runs the rules of the dependent ticket's product on the dependent ticket, not on the origin's", async () => {
+      expect(await handled(ended(payload))).toEqual([{ tenantId: TEST_TENANT_ID, event: 'ORIGIN_TICKET_ENDED', ticketId: DEPENDENT, productId: DEPENDENT_PRODUCT, triggerEventId: EVENT, originState: 'SOLVED' }]);
+    });
+
+    it.each(['SOLVED', 'CLOSED', 'DISCARDED'])('runs when the origin ended %s, with that state', async (state) => {
+      const [command] = await handled(ended({ ...payload, state }));
+      expect(command).toMatchObject({ event: 'ORIGIN_TICKET_ENDED', originState: state });
+    });
+
+    it('runs again when it is not the first end (SOLVED, then CLOSED)', async () => {
+      expect(await handled(ended({ ...payload, state: 'CLOSED', first: false }))).toHaveLength(1);
+    });
+
+    it('names the ids in canonical form', async () => {
+      const [command] = await handled(ended({ ...payload, dependentTicketId: DEPENDENT.toUpperCase(), dependentProductId: DEPENDENT_PRODUCT.toUpperCase() }));
+      expect(command).toMatchObject({ ticketId: DEPENDENT, productId: DEPENDENT_PRODUCT });
+    });
+
+    // The exception to «sin encadenar» (ADR-0085 §4): an automation that ended the origin ticket still runs the rules of the dependent ticket.
+    it.each<[string, Record<string, unknown>, Partial<EventEnvelope>]>([
+      ['ended by an automation', { endedBy: { type: 'AUTOMATION', id: OTHER } }, {}],
+      ['in the chain of an automation (its correlation)', {}, { correlationId: `automation:${OTHER}` }],
+      ['by the actor AUTOMATION of the envelope', {}, { actor: { type: 'AUTOMATION', id: OTHER } }],
+    ])('still runs when the origin was %s', async (_, more, overrides) => {
+      expect(await handled(ended({ ...payload, ...more }, overrides))).toHaveLength(1);
+    });
+
+    it('still skips what a pass of tickets to the current workflow caused', async () => {
+      expect(await handled(ended(payload, { correlationId: workflowMigrationCorrelationOf(OTHER) }))).toEqual([]);
+    });
+
+    it('listens to it, and not to the reopening of the origin ticket', () => {
+      const { eventTypes } = new AutomationEventRulesHandler({ execute: () => Promise.resolve() });
+      expect(eventTypes).toContain('ticketing.origin-ticket-ended');
+      expect(eventTypes).not.toContain('ticketing.origin-ticket-reopened');
+    });
+
+    it.each([
+      ['no dependent ticket', { ...payload, dependentTicketId: undefined }],
+      ['no dependent product', { ...payload, dependentProductId: undefined }],
+      ['no state', { ...payload, state: undefined }],
+      ['a state that is not one', { ...payload, state: 'OPEN' }],
+    ])('refuses for good an end event with %s: its contract has all of them', async (_, broken) => {
+      await expect(handled(ended(broken))).rejects.toBeInstanceOf(PermanentHandlerError);
+    });
+  });
+
+  // The other events keep skipping what an automation caused: only the origin's end is the exception.
+  it('keeps skipping the internal request an automation opened (ADR-0151 is not the exception)', async () => {
+    const opened = envelope('ticketing.internal-request-opened', { originTicketId: TICKET, originProductId: PRODUCT, dependentTicketId: OTHER, dependentProductId: ORIGIN_PRODUCT }, { correlationId: `automation:${OTHER}` });
+    expect(await handled(opened)).toEqual([]);
+  });
 });

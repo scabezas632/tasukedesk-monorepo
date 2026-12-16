@@ -45,8 +45,17 @@ export const AutomationEvent = {
    * on that origin ticket, once per request.
    */
   INTERNAL_REQUEST_OPENED: 'INTERNAL_REQUEST_OPENED',
+  /**
+   * ADR-0154 §3: «Termina el ticket de origen», each time the origin ticket of an internal request is solved, closed or discarded. The rule runs in the product of
+   * the DEPENDENT ticket and acts on it, once per open request. The exception to «sin encadenar» (ADR-0085 §4): it runs even when an automation changed the origin.
+   */
+  ORIGIN_TICKET_ENDED: 'ORIGIN_TICKET_ENDED',
 } as const;
 export type AutomationEvent = (typeof AutomationEvent)[keyof typeof AutomationEvent];
+
+/** ADR-0154 §1: how the origin ticket of an internal request ends, which «Estado del ticket de origen» tests. */
+export const OriginTicketState = { SOLVED: 'SOLVED', CLOSED: 'CLOSED', DISCARDED: 'DISCARDED' } as const;
+export type OriginTicketState = (typeof OriginTicketState)[keyof typeof OriginTicketState];
 
 export const AutomationTimeUnit = { MINUTES: 'MINUTES', HOURS: 'HOURS', DAYS: 'DAYS' } as const;
 export type AutomationTimeUnit = (typeof AutomationTimeUnit)[keyof typeof AutomationTimeUnit];
@@ -148,6 +157,8 @@ export type AutomationCondition =
   | { readonly field: 'ESCALATION_TEAM'; readonly operator: ConditionOperator; readonly value: string }
   /** ADR-0151 §2: «Producto de la solicitud», the product the internal request that ran the rule was opened to; only on «Se abre una solicitud interna». */
   | { readonly field: 'INTERNAL_REQUEST_PRODUCT'; readonly operator: ConditionOperator; readonly value: string }
+  /** ADR-0154 §4: «Estado del ticket de origen», the state the origin ticket ended in; only on «Termina el ticket de origen». */
+  | { readonly field: 'ORIGIN_TICKET_STATE'; readonly operator: ConditionOperator; readonly value: OriginTicketState }
   | { readonly field: 'COMPANY'; readonly operator: ConditionOperator; readonly value: string | null }
   | { readonly field: 'SLA'; readonly operator: ConditionOperator; readonly clock: AutomationSlaClock; readonly value: SlaStanding }
   | { readonly field: 'STATUS_CATEGORY'; readonly operator: ConditionOperator; readonly value: StatusCategory }
@@ -338,6 +349,8 @@ function parseCondition(raw: AutomationCondition): AutomationCondition | undefin
       return isOneOf(AutomationPriority, value) ? { field: 'PRIORITY', operator, value } : undefined;
     case 'STATUS_CATEGORY':
       return typeof value === 'string' && isStatusCategory(value) ? { field: 'STATUS_CATEGORY', operator, value } : undefined;
+    case 'ORIGIN_TICKET_STATE':
+      return isOneOf(OriginTicketState, value) ? { field: 'ORIGIN_TICKET_STATE', operator, value } : undefined;
     case 'CUSTOMER_REQUIRED_FIELDS':
       return isOneOf(AutomationCustomerRequiredFields, value) ? { field: 'CUSTOMER_REQUIRED_FIELDS', operator, value } : undefined;
     case 'SLA':
@@ -381,6 +394,9 @@ export const isEscalatedToTeam = (trigger: AutomationTrigger): boolean => trigge
 /** ADR-0151 §1: the trigger of an internal request opened from a ticket, the only one with a product a condition can test. */
 export const isInternalRequestOpened = (trigger: AutomationTrigger): boolean => trigger.type === 'EVENT' && trigger.event === AutomationEvent.INTERNAL_REQUEST_OPENED;
 
+/** ADR-0154 §3: the trigger of the end of an internal request's origin ticket, the only one with a state a condition can test. */
+export const isOriginTicketEnded = (trigger: AutomationTrigger): boolean => trigger.type === 'EVENT' && trigger.event === AutomationEvent.ORIGIN_TICKET_ENDED;
+
 function parseConditions(raw: AutomationConditions, trigger: AutomationTrigger): Parsed<AutomationConditions> {
   if (!isRecord(raw)) return invalid('conditions', 'INVALID');
   const all = parseConditionGroup(raw.all);
@@ -393,6 +409,9 @@ function parseConditions(raw: AutomationConditions, trigger: AutomationTrigger):
   // ADR-0151 §2: likewise, no other trigger opens a request to a product.
   const onRequestProduct = [...all.unwrap(), ...any.unwrap()].some((condition) => condition.field === 'INTERNAL_REQUEST_PRODUCT');
   if (onRequestProduct && !isInternalRequestOpened(trigger)) return invalid('conditions', 'INVALID');
+  // ADR-0154 §4: likewise, no other trigger has an origin ticket that ended.
+  const onOriginState = [...all.unwrap(), ...any.unwrap()].some((condition) => condition.field === 'ORIGIN_TICKET_STATE');
+  if (onOriginState && !isOriginTicketEnded(trigger)) return invalid('conditions', 'INVALID');
   return Ok({ all: all.unwrap(), any: any.unwrap() });
 }
 
@@ -472,8 +491,8 @@ function parseAction(raw: AutomationAction, trigger: AutomationTrigger): Parsed<
     }
     case 'SEND_CUSTOMER_NOTICE': {
       // ADR-0149 §3: a notice sent only when the ticket reaches some team would tell the customer which internal team it went to (golden rule 1).
-      // ADR-0151 §3: nor one sent when an internal request is opened, which is an internal fact too.
-      if (typeof action.template !== 'string' || isEscalatedToTeam(trigger) || isInternalRequestOpened(trigger)) return invalid('actions', 'INVALID');
+      // ADR-0151 §3: nor one sent when an internal request is opened, which is an internal fact too. ADR-0154 §5: nor when its origin ticket ends.
+      if (typeof action.template !== 'string' || isEscalatedToTeam(trigger) || isInternalRequestOpened(trigger) || isOriginTicketEnded(trigger)) return invalid('actions', 'INVALID');
       // ADR-0118 §13: and `{{ticket.fields.<key>}}`; which keys the customer may be shown is the catalog's, checked when the rule is saved.
       const template = parseAutomationNoticeTemplate(action.template, withCustomFieldPlaceholders(noticeFieldsOf(trigger)));
       return template.isErr() ? invalid('actions', template.unwrapErr()) : Ok({ type: 'SEND_CUSTOMER_NOTICE', template: template.unwrap() });

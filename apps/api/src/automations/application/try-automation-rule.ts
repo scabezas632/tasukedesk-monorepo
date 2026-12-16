@@ -13,8 +13,8 @@ import { actualOf, holds, inTimeRuleScope, matchesConditions, timeRuleCutoffOf }
 import type { AutomationConditionActual, AutomationTicketFacts } from '../domain/automation-conditions.js';
 import { AutomationTrialTicketNotFoundError } from '../domain/automation-rule.errors.js';
 import type { InvalidAutomationRuleError } from '../domain/automation-rule.errors.js';
-import { AutomationRule, isEscalatedToTeam, isInternalRequestOpened } from '../domain/automation-rule.js';
-import type { AutomationCondition, AutomationRuleDefinition, AutomationTrigger } from '../domain/automation-rule.js';
+import { AutomationRule, isEscalatedToTeam, isInternalRequestOpened, isOriginTicketEnded } from '../domain/automation-rule.js';
+import type { AutomationCondition, AutomationRuleDefinition, AutomationTrigger, OriginTicketState } from '../domain/automation-rule.js';
 import type { AutomationActionRun, AutomationRuleRunLog, AutomationTicketTally } from '../domain/automation-rule-run.js';
 import { authorize } from './automation-rule-administration.js';
 import type { AutomationRuleAdministrationDeps } from './automation-rule-administration.js';
@@ -50,6 +50,8 @@ export interface TryAutomationRuleCommand {
   readonly escalationTeamId?: string;
   /** ADR-0151 §4: for a rule by «Se abre una solicitud interna», the product the tried request was opened to; ignored for any other trigger. */
   readonly internalRequestProductId?: string;
+  /** ADR-0154 §6: for a rule by «Termina el ticket de origen», the state the tried origin ticket ended in; ignored for any other trigger. */
+  readonly originState?: OriginTicketState;
 }
 
 export interface AutomationConditionTrial {
@@ -76,6 +78,8 @@ export interface AutomationRuleTrial {
   readonly conditions: { readonly all: readonly AutomationConditionTrial[]; readonly any: readonly AutomationConditionTrial[] };
   /** What each action would do, in the rule's order; none when the rule does not apply. */
   readonly actions: readonly AutomationActionRun[];
+  /** ADR-0154 §6: why the rule would not run at all, when it is not about a condition: the trigger never runs on this ticket. Absent otherwise. */
+  readonly reason?: 'TRIGGER_NEVER_RUNS_ON_TICKET';
 }
 
 export type TryAutomationRuleError = ProductAdministrationNotAllowedError | ProductNotFoundError | InvalidAutomationRuleError | AutomationTrialTicketNotFoundError;
@@ -115,10 +119,15 @@ export class TryAutomationRule {
     const asEscalated = escalationTeamId === undefined ? found.unwrap() : { ...found.unwrap(), escalationTeamId };
     // ADR-0151 §4: likewise, tried as if the ticket had just opened a request to that product; without one, «Producto de la solicitud» never holds.
     const internalRequestProductId = isInternalRequestOpened(rule.trigger) && command.internalRequestProductId !== undefined ? canonicalUuid(command.internalRequestProductId) : undefined;
-    const facts = internalRequestProductId === undefined ? asEscalated : { ...asEscalated, internalRequestProductId };
+    const asRequested = internalRequestProductId === undefined ? asEscalated : { ...asEscalated, internalRequestProductId };
+    // ADR-0154 §6: likewise, tried as if its origin ticket had just ended in that state; without one, «Estado del ticket de origen» never holds, with IS or IS_NOT.
+    const onOrigin = isOriginTicketEnded(rule.trigger);
+    const facts = onOrigin && command.originState !== undefined ? { ...asRequested, originTicketState: command.originState } : asRequested;
 
     const time = timeTrialOf(rule.trigger, facts, ctx.now);
-    const applies = (time === null || (time.inStatus && time.longEnough)) && matchesConditions(snapshot.conditions, facts);
+    // ADR-0154 §6: «Termina el ticket de origen» runs only on the dependent ticket of an internal request: on any other the trigger never runs, whatever its conditions say.
+    const neverRuns = onOrigin && !(await this.deps.trials.isInternalRequest(id));
+    const applies = !neverRuns && (time === null || (time.inStatus && time.longEnough)) && matchesConditions(snapshot.conditions, facts);
     const tried = (condition: AutomationCondition): AutomationConditionTrial => {
       const actual = actualOf(condition, facts);
       return { holds: holds(condition, facts), ...(actual === undefined ? {} : { actual }) };
@@ -129,6 +138,7 @@ export class TryAutomationRule {
       time,
       conditions: { all: snapshot.conditions.all.map(tried), any: snapshot.conditions.any.map(tried) },
       actions: applies ? await this.run(rule, facts, tickets, { tenantId: ctx.actor.tenantId, triggerEventId: ctx.nextId() }) : [],
+      ...(neverRuns ? { reason: 'TRIGGER_NEVER_RUNS_ON_TICKET' as const } : {}),
     });
   }
 

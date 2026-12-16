@@ -97,15 +97,17 @@ describe('TryAutomationRule (ADR-0148 §4: what a rule would do to a ticket, wit
   let drafts: unknown[];
   let told: AutomationAgentNoticeCommand[];
   let tally: InMemoryAutomationTicketTally;
+  let fromRequest: boolean;
   let trial: TryAutomationRule;
 
-  const run = (rule: Partial<AutomationRuleDraft> = {}, overrides: { actor?: ActorRef; productId?: string; ticketNumber?: string; escalationTeamId?: string; internalRequestProductId?: string } = {}) =>
+  const run = (rule: Partial<AutomationRuleDraft> = {}, overrides: { actor?: ActorRef; productId?: string; ticketNumber?: string; escalationTeamId?: string; internalRequestProductId?: string; originState?: 'SOLVED' | 'CLOSED' | 'DISCARDED' } = {}) =>
     trial.execute({ actor: admin, productId: PRODUCT, ticketNumber: 'IBU-7', rule: draft(rule), ...overrides });
 
   beforeEach(() => {
     opened = [];
     drafts = [];
     told = [];
+    fromRequest = true;
     tally = new InMemoryAutomationTicketTally();
     trial = new TryAutomationRule({
       policy: new ProductConfigurationPolicy(),
@@ -116,6 +118,7 @@ describe('TryAutomationRule (ADR-0148 §4: what a rule would do to a ticket, wit
         { id: DISCARDED, number: 'IBU-8', subject: 'Spam', productId: PRODUCT },
       ]),
       trials: {
+        isInternalRequest: (ticketId) => Promise.resolve(ticketId === TICKET && fromRequest),
         open: (tried) => {
           drafts.push(tried);
           const tickets = new TrialTickets();
@@ -185,6 +188,60 @@ describe('TryAutomationRule (ADR-0148 §4: what a rule would do to a ticket, wit
   it('ignores the product of a request on a rule that is not by «Se abre una solicitud interna»', async () => {
     const rule: Partial<AutomationRuleDraft> = { conditions: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'NORMAL' }], any: [] } };
     expect(expectOk(await run(rule, { internalRequestProductId: GHOST }))).toMatchObject({ applies: true, conditions: { all: [{ holds: true, actual: 'NORMAL' }], any: [] } });
+  });
+
+  // ADR-0154 §6: a rule by «Termina el ticket de origen» is tried as if the origin ticket had just ended in the state the trial names.
+  describe('«Estado del ticket de origen» (ADR-0154 §6)', () => {
+    const rule: Partial<AutomationRuleDraft> = {
+      trigger: { type: 'EVENT', event: 'ORIGIN_TICKET_ENDED' },
+      conditions: { all: [{ field: 'ORIGIN_TICKET_STATE', operator: 'IS', value: 'SOLVED' }], any: [] },
+      actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }],
+    };
+    const isNot: Partial<AutomationRuleDraft> = { ...rule, conditions: { all: [{ field: 'ORIGIN_TICKET_STATE', operator: 'IS_NOT', value: 'SOLVED' }], any: [] } };
+
+    it('tries the state on the one the trial names', async () => {
+      expect(expectOk(await run(rule, { originState: 'SOLVED' }))).toMatchObject({ applies: true, conditions: { all: [{ holds: true, actual: 'SOLVED' }], any: [] } });
+      expect(expectOk(await run(rule, { originState: 'CLOSED' }))).toMatchObject({ applies: false, conditions: { all: [{ holds: false, actual: 'CLOSED' }], any: [] }, actions: [] });
+      expect(expectOk(await run(isNot, { originState: 'DISCARDED' }))).toMatchObject({ applies: true, conditions: { all: [{ holds: true, actual: 'DISCARDED' }], any: [] } });
+    });
+
+    it('holds on none without one, with «es» and with «no es»', async () => {
+      expect(expectOk(await run(rule)).conditions.all).toEqual([{ holds: false }]);
+      expect(expectOk(await run(isNot))).toMatchObject({ applies: false, conditions: { all: [{ holds: false }], any: [] } });
+    });
+
+    it('without the condition, applies to a ticket of a request whatever state the trial names or none', async () => {
+      const bare: Partial<AutomationRuleDraft> = { ...rule, conditions: { all: [], any: [] } };
+      expect(expectOk(await run(bare))).toMatchObject({ applies: true });
+      expect(expectOk(await run(bare, { originState: 'CLOSED' }))).toMatchObject({ applies: true });
+    });
+
+    // «Con un ticket que no nació de una solicitud interna, la prueba indica que el disparador nunca corre sobre él.»
+    it('says the trigger never runs on a ticket that was not opened by an internal request, and runs no action', async () => {
+      fromRequest = false;
+      const result = expectOk(await run(rule, { originState: 'SOLVED' }));
+      expect(result).toMatchObject({ applies: false, reason: 'TRIGGER_NEVER_RUNS_ON_TICKET', actions: [], time: null });
+      expect(opened[0]?.changes).toEqual([]);
+    });
+
+    it('does not say so for any other trigger, which runs on any ticket', async () => {
+      fromRequest = false;
+      const result = expectOk(await run({ conditions: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'NORMAL' }], any: [] } }));
+      expect(result.applies).toBe(true);
+      expect(result).not.toHaveProperty('reason');
+    });
+
+    it('ignores the state on a rule that is not by «Termina el ticket de origen»', async () => {
+      const other: Partial<AutomationRuleDraft> = { conditions: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'NORMAL' }], any: [] } };
+      expect(expectOk(await run(other, { originState: 'SOLVED' }))).toMatchObject({ applies: true, conditions: { all: [{ holds: true, actual: 'NORMAL' }], any: [] } });
+    });
+
+    // ADR-0154 §5: a trial refuses what a save refuses, before it opens any ticket.
+    it('refuses a customer notice on it, opening no ticket', async () => {
+      const withNotice: Partial<AutomationRuleDraft> = { trigger: { type: 'EVENT', event: 'ORIGIN_TICKET_ENDED' }, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Hola {{ticket.number}}' }] };
+      expect(expectErr(await run(withNotice, { originState: 'SOLVED' }), InvalidAutomationRuleError)).toMatchObject({ field: 'actions', reason: 'INVALID' });
+      expect(opened).toEqual([]);
+    });
   });
 
   it('gives no value for what the ticket does not have, such as a custom field that is gone', async () => {

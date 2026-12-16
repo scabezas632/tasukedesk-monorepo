@@ -6,6 +6,7 @@ import { InMemoryEmailConversationRepository } from '../../../../../test/in-memo
 import { InMemoryFieldRequestLog } from '../../../../../test/in-memory/in-memory-field-request.log.js';
 import { InMemoryMessageRepository } from '../../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemorySupportAddressDirectory, InMemorySystemNoticeLog } from '../../../../../test/in-memory/in-memory-system-notice.log.js';
+import { TicketDependency } from '../../../domain/ticket-dependency.js';
 import { InMemoryTicketDependencyRepository } from '../../../../../test/in-memory/in-memory-ticket-dependency.repository.js';
 import { InMemoryTicketRepository } from '../../../../../test/in-memory/in-memory-ticket.repository.js';
 import { expectOk } from '../../../../../test/support/result.js';
@@ -183,6 +184,20 @@ describe('TicketingAutomationTrial (ADR-0148 §5: the use cases of ticketing, ov
     expect(await change(gateway, { type: 'SET_PRIORITY', priority: 'URGENT' })).toEqual({ outcome: 'DONE' });
     expect((await gateway.factsOf(ticketId)).unwrap().sla).toEqual({ FIRST_RESPONSE: 'ON_TIME', RESOLUTION: 'ON_TIME' });
     expect(await stored()).toBe(before);
+  });
+
+  // ADR-0154 §6: «Termina el ticket de origen» runs only on the dependent ticket of an internal request: the trial asks ticketing whether the ticket is one.
+  it('says whether a ticket was opened by an internal request, by its dependency, and reads nothing else', async () => {
+    expect(await trial.isInternalRequest(ticketId)).toBe(false);
+    const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000fb';
+    const ORIGIN = '00000000-0000-7000-8000-0000000000fc';
+    const opened = TicketDependency.open({ originTicketId: ORIGIN, originProductId: OTHER_PRODUCT, dependentTicketId: ticketId, dependentProductId: PRODUCT, openedBy: LINUS }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
+    const dependency = opened.unwrap();
+    expect((await dependencies.save(dependency)).isOk()).toBe(true);
+    expect(await trial.isInternalRequest(ticketId)).toBe(true);
+    expect(await trial.isInternalRequest(ticketId.toUpperCase())).toBe(true);
+    expect(await trial.isInternalRequest(ORIGIN)).toBe(false); // the origin of a request was not opened by one
+    expect(await dependencies.listByOriginTicket(ORIGIN)).toHaveLength(1); // nothing was written by asking
   });
 
   it('never walks the tickets of a product', () => {

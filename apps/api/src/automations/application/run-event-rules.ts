@@ -1,6 +1,6 @@
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { matchesConditions } from '../domain/automation-conditions.js';
-import type { AutomationEvent } from '../domain/automation-rule.js';
+import type { AutomationEvent, OriginTicketState } from '../domain/automation-rule.js';
 import type { AutomationRuleOrderRepository, AutomationRuleRepository } from '../domain/automation-rule.repository.js';
 import { AutomationRuleExecutor } from './automation-rule-executor.js';
 import type { AutomationRuleExecutorDeps } from './automation-rule-executor.js';
@@ -17,6 +17,8 @@ export interface RunEventRulesCommand {
   readonly escalationTeamId?: string;
   /** ADR-0151 §2: on «Se abre una solicitud interna», the product the request was opened to, which «Producto de la solicitud» looks at. */
   readonly internalRequestProductId?: string;
+  /** ADR-0154 §4: on «Termina el ticket de origen», the state the origin ticket ended in, which «Estado del ticket de origen» looks at. */
+  readonly originState?: OriginTicketState;
 }
 
 export interface RunEventRulesDeps extends AutomationRuleExecutorDeps {
@@ -47,10 +49,12 @@ export class RunEventRules {
     const escalation = command.escalationTeamId === undefined ? {} : { escalationTeamId: command.escalationTeamId };
     const request = command.internalRequestProductId === undefined ? {} : { internalRequestProductId: command.internalRequestProductId };
 
+    const origin = command.originState === undefined ? {} : { originTicketState: command.originState };
+
     for (const rule of rules) {
       const facts = await this.executor.current(pass, ticketId);
       if (facts === undefined) return; // a rule took it out of its product's work (it cannot today): nothing more applies
-      if (!matchesConditions(rule.conditions, { ...facts, ...escalation, ...request })) continue;
+      if (!matchesConditions(rule.conditions, { ...facts, ...escalation, ...request, ...origin })) continue;
       await this.executor.apply(rule, { tenantId, ticketId, event, triggerEventId }, pass);
       if (rule.stopProcessing) return;
     }
