@@ -8,6 +8,7 @@ import McpContentDelegationPanel from '../../../components/platform/McpContentDe
 import McpReplyLimitPanel from '../../../components/platform/McpReplyLimitPanel.vue';
 import ProductMcpActionsSection from '../../../components/platform/ProductMcpActionsSection.vue';
 import ProductMcpContentSection from '../../../components/platform/ProductMcpContentSection.vue';
+import UiSelect from '../../../components/ui/UiSelect.vue';
 import { pushToast } from '../../../utils/toasts';
 import { platformScreenState } from '../../../utils/platform-screen';
 import { problemCode, problemMessageKey } from '../../../utils/problem';
@@ -29,7 +30,11 @@ const actionsDelegation = useAsyncData('mcp-actions-delegation', () => (entitled
 const replyLimit = useAsyncData('mcp-reply-limit', () => (entitled.value ? api<McpReplyLimit>('/api/mcp-reply-limit') : Promise.resolve(null)), { watch: [entitled] });
 // The organization's whole catalog: its administrator may have no role in any product, so the workspace's list (products with a role) is not it.
 const products = useAsyncData('ai-assistants-products', () => (entitled.value ? api<{ items: { id: string; name: string }[] }>('/api/platform/products') : Promise.resolve(null)), { watch: [entitled] });
-const productList = computed(() => products.data.value?.items ?? []);
+const productList = computed(() => [...(products.data.value?.items ?? [])].sort((a, b) => a.name.localeCompare(b.name)));
+/** One product at a time (the catalog grows past a dozen): the one picked in «Producto», the first by name until one is picked or when the picked one is gone. */
+const pickedId = ref('');
+const picked = computed(() => productList.value.find((product) => product.id === pickedId.value) ?? productList.value[0]);
+const productOptions = computed(() => productList.value.map((product) => ({ value: product.id, label: product.name })));
 const delegating = ref(false);
 async function delegate(value: boolean): Promise<void> {
   delegating.value = true;
@@ -136,18 +141,28 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), entitled.value 
       >
         {{ t('aiAssistants.products.empty') }}
       </p>
-      <template
-        v-for="product in productList"
-        :key="product.id"
-      >
+      <template v-if="picked">
+        <div
+          class="ai-products__pick"
+          data-part="ai-products-pick"
+        >
+          <UiSelect
+            :model-value="picked.id"
+            :label="t('aiAssistants.products.pick')"
+            :options="productOptions"
+            @update:model-value="pickedId = $event"
+          />
+        </div>
         <ProductMcpContentSection
-          :product-id="product.id"
-          :product-name="product.name"
+          :key="`content-${picked.id}`"
+          :product-id="picked.id"
+          :product-name="picked.name"
           :clients="clients.data.value"
         />
         <ProductMcpActionsSection
-          :product-id="product.id"
-          :product-name="product.name"
+          :key="`actions-${picked.id}`"
+          :product-id="picked.id"
+          :product-name="picked.name"
         />
       </template>
     </section>
@@ -169,5 +184,9 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), entitled.value 
 .ai-products__line {
   margin: 0;
   color: var(--color-ink-muted);
+}
+
+.ai-products__pick {
+  max-inline-size: 24rem;
 }
 </style>

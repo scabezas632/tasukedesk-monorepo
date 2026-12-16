@@ -34,6 +34,7 @@ let actionsDelegation: { productAdminsMayConfigure: boolean; updatedAt: string |
 let replyLimit: { perHour: number; updatedAt: string | null };
 let productActions: { reply: boolean; mayConfigure: boolean };
 let catalogFails: boolean;
+let catalogItems: { id: string; name: string; prefix: string; active: boolean }[];
 const PRODUCT = '00000000-0000-7000-8000-0000000000p1';
 
 beforeEach(() => {
@@ -49,6 +50,7 @@ beforeEach(() => {
   replyLimit = { perHour: 20, updatedAt: null };
   productActions = { reply: false, mayConfigure: true };
   catalogFails = false;
+  catalogItems = [{ id: PRODUCT, name: 'iBuilder', prefix: 'IBU', active: true }];
   toasts.value = [];
   api = vi.fn((url: string, options?: { method?: string; body?: Record<string, unknown> & { clients?: View['clients'] } }) => {
     if (url === '/api/mcp-clients' && options?.method === 'PUT') {
@@ -88,7 +90,10 @@ beforeEach(() => {
     }
     if (url === `/api/products/${PRODUCT}/mcp-content`) return productContentFails ? Promise.reject(new Error('503')) : Promise.resolve(productContent);
     if (url === '/api/platform/products' && catalogFails) return Promise.reject(new Error('503'));
-    if (url === '/api/platform/products') return Promise.resolve({ items: [{ id: PRODUCT, name: 'iBuilder', prefix: 'IBU', active: true }] });
+    if (url === '/api/platform/products') return Promise.resolve({ items: catalogItems });
+    // Any other product of the catalog: its switches, off, and its administrator may change them.
+    if (/^\/api\/products\/[^/]+\/mcp-content$/.test(url) && options?.method === undefined) return Promise.resolve({ ...OFF, mayConfigure: true });
+    if (/^\/api\/products\/[^/]+\/mcp-actions$/.test(url) && options?.method === undefined) return Promise.resolve({ reply: false, mayConfigure: true });
     return Promise.reject(new Error(`unexpected ${url}`));
   });
   Object.assign(globalThis, {
@@ -370,6 +375,60 @@ describe('the MCP content on «Asistentes de IA»', () => {
 });
 
 /** ADR-0153 §5, §6, §7, S10 on the pages of «Asistentes de IA»: the reply permission of a client, its delegation, the limit and the switch of every product. */
+describe('the product picker of «Asistentes de IA»', () => {
+  const OTHER = '00000000-0000-7000-8000-0000000000p2';
+  const twoProducts = () => {
+    catalogItems = [
+      { id: OTHER, name: 'Zeta', prefix: 'ZET', active: true },
+      { id: PRODUCT, name: 'iBuilder', prefix: 'IBU', active: true },
+    ];
+  };
+  const picker = (wrapper: ReturnType<typeof mountCatalog>) => wrapper.get<HTMLSelectElement>('[data-part="ai-products-pick"] select');
+
+  it('shows one product at a time, the first by name, with every product of the organization in «Producto»', async () => {
+    twoProducts();
+    const wrapper = mountCatalog();
+    await flushPromises();
+
+    expect(wrapper.get('[data-part="ai-products-pick"] label').text()).toBe('Producto');
+    expect([...picker(wrapper).element.options].map((option) => option.text.trim())).toEqual(['iBuilder', 'Zeta']);
+    expect(picker(wrapper).element.value).toBe(PRODUCT);
+    expect(wrapper.findAll('[data-part="product-mcp-content"]')).toHaveLength(1);
+    expect(wrapper.findAll('[data-part="product-mcp-actions"]')).toHaveLength(1);
+    expect(wrapper.get('[data-part="product-mcp-content"]').text()).toContain('iBuilder');
+    expect(wrapper.get('[data-part="product-mcp-actions"]').text()).toContain('iBuilder');
+    wrapper.unmount();
+  });
+
+  it('shows the content and the actions of the product chosen in «Producto», read for that product', async () => {
+    twoProducts();
+    const wrapper = mountCatalog();
+    await flushPromises();
+
+    await picker(wrapper).setValue(OTHER);
+    await flushPromises();
+
+    expect(wrapper.findAll('[data-part="product-mcp-content"]')).toHaveLength(1);
+    expect(wrapper.get('[data-part="product-mcp-content"]').text()).toContain('Zeta');
+    expect(wrapper.get('[data-part="product-mcp-actions"]').text()).toContain('Zeta');
+    const reads = api.mock.calls.map(([url]) => String(url));
+    expect(reads).toContain(`/api/products/${OTHER}/mcp-content`);
+    expect(reads).toContain(`/api/products/${OTHER}/mcp-actions`);
+    wrapper.unmount();
+  });
+
+  it('offers no picker while the organization has no product, and says so', async () => {
+    catalogItems = [];
+    const wrapper = mountCatalog();
+    await flushPromises();
+
+    expect(wrapper.find('[data-part="ai-products-pick"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="product-mcp-content"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="ai-products"]').text()).toContain('La organización todavía no tiene productos.');
+    wrapper.unmount();
+  });
+});
+
 describe('the MCP actions on «Asistentes de IA»', () => {
   it('names the catalog of products for both what the assistants receive and what they do there', async () => {
     const wrapper = mountCatalog();

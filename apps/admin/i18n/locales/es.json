@@ -5951,7 +5951,8 @@
     "products": {
       "title": "Contenido y acciones de cada producto",
       "description": "Como administrador de la organización puedes encender el contenido y las acciones de cualquier producto, aunque no seas miembro.",
-      "empty": "La organización todavía no tiene productos."
+      "empty": "La organización todavía no tiene productos.",
+      "pick": "Producto"
     },
     "productContent": {
       "title": "Contenido para los asistentes de IA",

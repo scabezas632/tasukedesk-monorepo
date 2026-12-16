@@ -5951,7 +5951,8 @@
     "products": {
       "title": "Content and actions of each product",
       "description": "As the organization's administrator you can turn on the content and actions of any product, even without being a member.",
-      "empty": "The organization has no products yet."
+      "empty": "The organization has no products yet.",
+      "pick": "Product"
     },
     "productContent": {
       "title": "Content for AI assistants",
