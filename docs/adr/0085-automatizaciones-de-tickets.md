@@ -9,7 +9,10 @@
   [ADR-0144](0144-estado-especifico-en-las-automatizaciones.md) (§3: cambiar a un estado específico como acción; avisos
   cuando una acción de estado no funciona),
   [ADR-0145](0145-pedir-por-correo-los-campos-que-faltan.md) (§2: los campos obligatorios del cliente como condición; §3:
-  la lista de los que faltan y el enlace para completarlos en un aviso al cliente)
+  la lista de los que faltan y el enlace para completarlos en un aviso al cliente),
+  [ADR-0154](0154-aviso-y-disparador-cuando-termina-el-ticket-de-origen.md) (§1: el disparador «Termina el ticket de
+  origen»; §2: la condición «Estado del ticket de origen»; §4: una excepción a «sin encadenar»; §10: el estado del ticket
+  de origen en «Probar con un ticket»)
 - Fecha: 2026-10-24
 - Decisiones de producto (2026-10-24): reglas por evento y por tiempo; eventos: ticket creado, el cliente respondió,
   cambió el estado, cambió el asignado, la prioridad o el tema, se venció el SLA y una derivación se creó; condiciones por
@@ -100,6 +103,11 @@ Cada acción usa el mismo caso de uso que el cambio de a uno, con el actor de la
   «no seguir con las demás».
 - **Sin encadenar:** lo que hace una regla no dispara otras reglas. Un cambio hecho por una automatización no vuelve a
   evaluar reglas por evento.
+
+  > Modificado por [ADR-0154](0154-aviso-y-disparador-cuando-termina-el-ticket-de-origen.md) §3: «Termina el ticket de
+  > origen» corre aunque el ticket de origen lo haya terminado una automatización, como «Cerrar los resueltos tras N
+  > días». La regla actúa sobre un ticket de otro producto, y un ticket de origen que terminó no se mueve cuando cambia la
+  > solicitud, así que no se forma un ciclo.
 - **Por tiempo:** se revisan una vez por hora, con el programador de tareas en MongoDB, con un tope de tickets por
   regla en cada pasada. Los que no entran se toman en la pasada siguiente.
 - **Sin repetirse:** el sistema recuerda a qué tickets ya se aplicó cada regla por tiempo. No vuelve a aplicarla a ese
