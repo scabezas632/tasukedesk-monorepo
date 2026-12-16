@@ -21,6 +21,14 @@ describe('the internal note surface', () => {
     expect(wrapper.get('[data-part="label"]').text()).toBe('Internal note · does not reach the customer');
   });
 
+  // ADR-0156 §11: a note an agent's AI assistant wrote names the assistant next to the author, in both languages.
+  it('names the assistant that wrote it next to the author, and says nothing more for a note written in the panel', () => {
+    expect(mount(InternalNote, { props: { ...props, viaMcpClient: 'claude' } }).get('[data-part="via-mcp-client"]').text()).toBe('vía Claude');
+    expect(mount(InternalNote, { props }).find('[data-part="via-mcp-client"]').exists()).toBe(false);
+    setLocale('en');
+    expect(mount(InternalNote, { props: { ...props, viaMcpClient: 'claude' } }).get('[data-part="via-mcp-client"]').text()).toBe('via Claude');
+  });
+
   it('is pinned by a blank strip: no letters on the tape, and it is decoration for assistive technology', () => {
     const pin = mount(InternalNote, { props }).get('.note__pin');
     expect(pin.text()).toBe('');

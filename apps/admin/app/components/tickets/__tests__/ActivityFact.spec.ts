@@ -19,6 +19,26 @@ describe('one fact of the history (ADR-0067 §2, §9)', () => {
     expect(line.get('time').text()).not.toBe('');
   });
 
+  // ADR-0156 §11: what an agent's AI assistant did names the assistant next to the agent, in the panel only.
+  describe('a fact an AI assistant made for the agent (ADR-0156 §11)', () => {
+    const priority = (actor: TicketActivityEntry['actor']): TicketActivityEntry => ({ id: 'e9', type: 'PRIORITY_CHANGED', occurredAt: linked.occurredAt, actor, from: 'LOW', to: 'HIGH' });
+
+    it('says «vía {client}» after what the agent did, with the catalog name of the assistant', () => {
+      const line = make(priority({ type: 'AGENT', id: 'a1', viaMcpClient: 'claude' })).get('button');
+      expect(line.get('[data-part="what"]').text()).toBe('Ada Agent cambió la prioridad a Alta');
+      expect(line.get('[data-part="via-mcp-client"]').text()).toBe('vía Claude');
+    });
+
+    it('says nothing more for a fact the agent made in the panel, and for any other actor', () => {
+      expect(make(priority({ type: 'AGENT', id: 'a1' })).find('[data-part="via-mcp-client"]').exists()).toBe(false);
+      expect(make(priority({ type: 'AUTOMATION', id: 'r1' })).find('[data-part="via-mcp-client"]').exists()).toBe(false);
+    });
+
+    it('names a client the panel has no copy for by its id, as it does for a reply', () => {
+      expect(make(priority({ type: 'AGENT', id: 'a1', viaMcpClient: 'cursor' })).get('[data-part="via-mcp-client"]').text()).toBe('vía Cursor');
+    });
+  });
+
   // ADR-0141 §7: a change of the copy that adds and removes tells each count on its own line, never an address.
   it('tells a change of the copy one line per count that is not zero', () => {
     const entry = { id: 'e2', type: 'PARTICIPANTS_CHANGED', occurredAt: '2026-10-18T16:40:00.000Z', actor: { type: 'AGENT', id: 'a1' }, addedCount: 2, removedCount: 1 } as TicketActivityEntry;
