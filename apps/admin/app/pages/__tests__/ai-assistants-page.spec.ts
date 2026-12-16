@@ -391,7 +391,7 @@ describe('the product picker of «Asistentes de IA»', () => {
     await flushPromises();
 
     expect(wrapper.get('[data-part="ai-products-pick"] label').text()).toBe('Producto');
-    expect([...picker(wrapper).element.options].map((option) => option.text.trim())).toEqual(['iBuilder', 'Zeta']);
+    expect([...picker(wrapper).element.options].map((option) => option.text.trim())).toEqual(['Todos los productos', 'iBuilder', 'Zeta']);
     expect(picker(wrapper).element.value).toBe(PRODUCT);
     expect(wrapper.findAll('[data-part="product-mcp-content"]')).toHaveLength(1);
     expect(wrapper.findAll('[data-part="product-mcp-actions"]')).toHaveLength(1);
@@ -413,6 +413,24 @@ describe('the product picker of «Asistentes de IA»', () => {
     expect(wrapper.get('[data-part="product-mcp-actions"]').text()).toContain('Zeta');
     const reads = api.mock.calls.map(([url]) => String(url));
     expect(reads).toContain(`/api/products/${OTHER}/mcp-content`);
+    expect(reads).toContain(`/api/products/${OTHER}/mcp-actions`);
+    wrapper.unmount();
+  });
+
+  it('shows the switches of every product at once under «Todos los productos», saying that products created later start off', async () => {
+    twoProducts();
+    const wrapper = mountCatalog();
+    await flushPromises();
+
+    await picker(wrapper).setValue('all');
+    await flushPromises();
+
+    expect(wrapper.get('[data-part="ai-products-all-notice"]').text()).toBe('Cada cambio se guarda en cada producto que la organización tiene hoy; los productos que se creen después empiezan apagados.');
+    expect(wrapper.find('[data-part="all-products-mcp"]').exists()).toBe(true);
+    expect(wrapper.findAll('[data-part="product-mcp-content"]')).toHaveLength(1);
+    expect(wrapper.get('[data-part="product-mcp-content"]').text()).toContain('todos los productos');
+    const reads = api.mock.calls.map(([url]) => String(url));
+    expect(reads).toContain(`/api/products/${PRODUCT}/mcp-content`);
     expect(reads).toContain(`/api/products/${OTHER}/mcp-actions`);
     wrapper.unmount();
   });

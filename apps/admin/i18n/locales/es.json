@@ -5952,7 +5952,15 @@
       "title": "Contenido y acciones de cada producto",
       "description": "Como administrador de la organización puedes encender el contenido y las acciones de cualquier producto, aunque no seas miembro.",
       "empty": "La organización todavía no tiene productos.",
-      "pick": "Producto"
+      "pick": "Producto",
+      "all": "Todos los productos",
+      "allName": "todos los productos",
+      "allNotice": "Cada cambio se guarda en cada producto que la organización tiene hoy; los productos que se creen después empiezan apagados.",
+      "mixed": "Encendido en {on} de {total} productos.",
+      "allSaved": "Guardado en los {total} productos.",
+      "allPartial": "Se guardó en {done} de {total} productos. {reason}",
+      "allUnreadable": "No se pudo leer la configuración de todos los productos. Vuelve a intentarlo en un momento.",
+      "allReplyHint": "Los agentes de cada producto pueden responder a los clientes desde los asistentes de IA que tengan permiso."
     },
     "productContent": {
       "title": "Contenido para los asistentes de IA",

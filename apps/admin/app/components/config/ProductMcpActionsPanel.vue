@@ -8,8 +8,9 @@ import UiSwitch from '../ui/UiSwitch.vue';
  * ADR-0153 §5 (presentational): the MCP actions switches of one product, off by default: today «Responder desde asistentes de IA». Turning it on needs no third-party
  * notice of its own (the one of each assistant was accepted when the assistant got the permission). Without `actions.mayConfigure` (a PRODUCT_ADMIN the organization
  * does not delegate it to) the switch is shown but disabled. The API decides who may. Actions are not content: this panel is apart from `ProductMcpContentPanel`.
+ * `note` adds a line under the switch (how many products have it on, when they differ); `hint` replaces the switch's own (all the products at once say «cada producto»).
  */
-defineProps<{ productName: string; actions: ProductMcpActions; busy: boolean; error?: string }>();
+defineProps<{ productName: string; actions: ProductMcpActions; busy: boolean; error?: string; note?: string; hint?: string }>();
 const emit = defineEmits<{ change: [reply: boolean] }>();
 const { t } = useI18n();
 /** One per card: the catalog renders a panel per product, so a fixed id would repeat in the page. */
@@ -44,10 +45,17 @@ const titleId = `${useId()}-title`;
       data-part="product-mcp-reply"
       :model-value="actions.reply"
       :label="t('aiAssistants.actions.productReply.label')"
-      :hint="t('aiAssistants.actions.productReply.hint')"
+      :hint="hint ?? t('aiAssistants.actions.productReply.hint')"
       :disabled="busy || !actions.mayConfigure"
       @update:model-value="(value) => emit('change', value)"
     />
+    <p
+      v-if="note"
+      class="mcp-actions__line"
+      data-part="product-mcp-reply-note"
+    >
+      {{ note }}
+    </p>
     <UiNotice
       v-if="error"
       tone="error"

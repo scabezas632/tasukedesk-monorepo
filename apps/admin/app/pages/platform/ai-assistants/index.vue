@@ -3,11 +3,13 @@ import { computed, ref } from 'vue';
 import type { McpActionsDelegation, McpClients, McpContentDelegation, McpReplyLimit } from '@tasuke/sdk';
 import ConfigPage from '../../../components/config/ConfigPage.vue';
 import AiAssistantCatalog from '../../../components/platform/AiAssistantCatalog.vue';
+import AllProductsMcpSection from '../../../components/platform/AllProductsMcpSection.vue';
 import McpActionsDelegationPanel from '../../../components/platform/McpActionsDelegationPanel.vue';
 import McpContentDelegationPanel from '../../../components/platform/McpContentDelegationPanel.vue';
 import McpReplyLimitPanel from '../../../components/platform/McpReplyLimitPanel.vue';
 import ProductMcpActionsSection from '../../../components/platform/ProductMcpActionsSection.vue';
 import ProductMcpContentSection from '../../../components/platform/ProductMcpContentSection.vue';
+import UiNotice from '../../../components/ui/UiNotice.vue';
 import UiSelect from '../../../components/ui/UiSelect.vue';
 import { pushToast } from '../../../utils/toasts';
 import { platformScreenState } from '../../../utils/platform-screen';
@@ -31,10 +33,18 @@ const replyLimit = useAsyncData('mcp-reply-limit', () => (entitled.value ? api<M
 // The organization's whole catalog: its administrator may have no role in any product, so the workspace's list (products with a role) is not it.
 const products = useAsyncData('ai-assistants-products', () => (entitled.value ? api<{ items: { id: string; name: string }[] }>('/api/platform/products') : Promise.resolve(null)), { watch: [entitled] });
 const productList = computed(() => [...(products.data.value?.items ?? [])].sort((a, b) => a.name.localeCompare(b.name)));
-/** One product at a time (the catalog grows past a dozen): the one picked in «Producto», the first by name until one is picked or when the picked one is gone. */
+/**
+ * One product at a time (the catalog grows past a dozen): the one picked in «Producto», the first by name until one is picked or when the picked one is gone. With
+ * more than one product, «Todos los productos» shows the switches of all of them at once (each change still writes each product's own switch).
+ */
+const ALL_PRODUCTS = 'all';
 const pickedId = ref('');
 const picked = computed(() => productList.value.find((product) => product.id === pickedId.value) ?? productList.value[0]);
-const productOptions = computed(() => productList.value.map((product) => ({ value: product.id, label: product.name })));
+const allPicked = computed(() => pickedId.value === ALL_PRODUCTS && productList.value.length > 1);
+const productOptions = computed(() => [
+  ...(productList.value.length > 1 ? [{ value: ALL_PRODUCTS, label: t('aiAssistants.products.all') }] : []),
+  ...productList.value.map((product) => ({ value: product.id, label: product.name })),
+]);
 const delegating = ref(false);
 async function delegate(value: boolean): Promise<void> {
   delegating.value = true;
@@ -147,23 +157,39 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), entitled.value 
           data-part="ai-products-pick"
         >
           <UiSelect
-            :model-value="picked.id"
+            :model-value="allPicked ? ALL_PRODUCTS : picked.id"
             :label="t('aiAssistants.products.pick')"
             :options="productOptions"
             @update:model-value="pickedId = $event"
           />
         </div>
-        <ProductMcpContentSection
-          :key="`content-${picked.id}`"
-          :product-id="picked.id"
-          :product-name="picked.name"
-          :clients="clients.data.value"
-        />
-        <ProductMcpActionsSection
-          :key="`actions-${picked.id}`"
-          :product-id="picked.id"
-          :product-name="picked.name"
-        />
+        <template v-if="allPicked">
+          <UiNotice
+            tone="fact"
+            silent
+            compact
+            data-part="ai-products-all-notice"
+          >
+            {{ t('aiAssistants.products.allNotice') }}
+          </UiNotice>
+          <AllProductsMcpSection
+            :products="productList"
+            :clients="clients.data.value"
+          />
+        </template>
+        <template v-else>
+          <ProductMcpContentSection
+            :key="`content-${picked.id}`"
+            :product-id="picked.id"
+            :product-name="picked.name"
+            :clients="clients.data.value"
+          />
+          <ProductMcpActionsSection
+            :key="`actions-${picked.id}`"
+            :product-id="picked.id"
+            :product-name="picked.name"
+          />
+        </template>
       </template>
     </section>
   </ConfigPage>

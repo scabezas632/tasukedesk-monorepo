@@ -5952,7 +5952,15 @@
       "title": "Content and actions of each product",
       "description": "As the organization's administrator you can turn on the content and actions of any product, even without being a member.",
       "empty": "The organization has no products yet.",
-      "pick": "Product"
+      "pick": "Product",
+      "all": "All products",
+      "allName": "all products",
+      "allNotice": "Each change is saved in every product the organization has today; products created later start off.",
+      "mixed": "On in {on} of {total} products.",
+      "allSaved": "Saved in all {total} products.",
+      "allPartial": "Saved in {done} of {total} products. {reason}",
+      "allUnreadable": "The settings of every product could not be read. Try again in a moment.",
+      "allReplyHint": "The agents of each product can reply to customers from the AI assistants that have permission."
     },
     "productContent": {
       "title": "Content for AI assistants",

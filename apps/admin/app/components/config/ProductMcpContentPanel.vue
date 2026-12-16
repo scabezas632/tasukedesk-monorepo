@@ -14,9 +14,9 @@ import type { McpContentFlags, McpContentKind } from '../../utils/mcp-content';
  * Without `content.mayConfigure` (a PRODUCT_ADMIN the organization does not delegate it to) the switches are shown but disabled. The API decides who may.
  * `clients` null means the organization's assistants are not known (still loading, or the read failed): no warning can name who would receive a kind, so a kind
  * that is off cannot be turned on until they are, and the panel says so; one that is on can always be turned off. That nobody receives a kind is said only for
- * a list that is known and holds nobody with that permission.
+ * a list that is known and holds nobody with that permission. `notes` adds a line under a kind's switch (how many products have it on, when they differ).
  */
-const props = defineProps<{ productName: string; content: ProductMcpContent; clients: McpClients | null; busy: boolean; error?: string }>();
+const props = defineProps<{ productName: string; content: ProductMcpContent; clients: McpClients | null; busy: boolean; error?: string; notes?: Partial<Record<McpContentKind, string>> }>();
 const emit = defineEmits<{ change: [content: McpContentFlags] }>();
 const { t, te, locale } = useI18n();
 
@@ -91,6 +91,13 @@ function choose(kind: McpContentKind, value: boolean): void {
         :disabled="busy || !content.mayConfigure || (!clientsKnown && !saved[kind])"
         @update:model-value="(value) => choose(kind, value)"
       />
+      <p
+        v-if="notes?.[kind]"
+        class="mcp-content__note"
+        :data-part="`product-mcp-content-${kind}-note`"
+      >
+        {{ notes[kind] }}
+      </p>
       <McpContentWarning
         v-if="pending === kind && clientsKnown"
         :kind="kind"
@@ -131,5 +138,10 @@ function choose(kind: McpContentKind, value: boolean): void {
 .mcp-content__kind {
   display: grid;
   gap: var(--space-2);
+}
+
+.mcp-content__note {
+  margin: 0;
+  color: var(--color-ink-muted);
 }
 </style>
