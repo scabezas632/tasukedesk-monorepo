@@ -17,3 +17,9 @@ GET /v1/products/{productId}/automation-rules/{ruleId} added `subschema #9` to t
 GET /v1/products/{productId}/automation-rules/{ruleId} added `subschema #9` to the `conditions/any/items/` response property `oneOf` list for the response status `200`
 GET /v1/products/{productId}/automation-rules/{ruleId}/runs added the new `ORIGIN_TICKET_ENDED` enum value to the `items/items/event` response property for the response status `200`
 GET /v1/tickets/{id}/activity added `subschema #44, subschema #45, subschema #46, subschema #47` to the `items/items/` response property `oneOf` list for the response status `200`
+# ADR-0156: the consent transaction may list the four new scopes `mcp:edit`, `mcp:note`, `mcp:escalate` and `mcp:linear`,
+# which let an MCP client change tickets in the agent's name. Accepted by the product owner on 2026-12-16.
+GET /v1/oauth/transactions/{transaction} added the new `mcp:edit` enum value to the `scopes/items/` response property for the response status `200`
+GET /v1/oauth/transactions/{transaction} added the new `mcp:escalate` enum value to the `scopes/items/` response property for the response status `200`
+GET /v1/oauth/transactions/{transaction} added the new `mcp:linear` enum value to the `scopes/items/` response property for the response status `200`
+GET /v1/oauth/transactions/{transaction} added the new `mcp:note` enum value to the `scopes/items/` response property for the response status `200`

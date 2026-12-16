@@ -1,15 +1,16 @@
 import type {
-  IntegrationContentSetting, IntegrationSettings, McpClientsSetting, McpActionsDelegationSetting, McpContentDelegationSetting, McpReplyLimitSetting, PersonalAccessTokensSetting, SlackDirectMessagesSetting,
+  IntegrationContentSetting, IntegrationSettings, McpActionLimitSetting, McpActionLimitSettings, McpClientsSetting, McpActionsDelegationSetting, McpContentDelegationSetting, McpReplyLimitSetting, PersonalAccessTokensSetting, SlackDirectMessagesSetting,
 } from '../../src/installation/application/ports/integration-settings.js';
 import type { McpClientEntry } from '../../src/installation/application/mcp-client.js';
 
 /** `IntegrationSettings` of one organization in memory: each setting is its own value with its own instant and author, as the Mongo subdocuments are. */
-export class InMemoryIntegrationSettings implements IntegrationSettings {
+export class InMemoryIntegrationSettings implements IntegrationSettings, McpActionLimitSettings {
   setting: IntegrationContentSetting | undefined;
   clients: McpClientsSetting | undefined;
   delegation: McpContentDelegationSetting | undefined;
   actionsDelegation: McpActionsDelegationSetting | undefined;
   replyLimit: McpReplyLimitSetting | undefined;
+  actionLimit: McpActionLimitSetting | undefined;
   personalAccessTokensSetting: PersonalAccessTokensSetting | undefined;
   slackDirectMessagesSetting: SlackDirectMessagesSetting | undefined;
 
@@ -55,6 +56,15 @@ export class InMemoryIntegrationSettings implements IntegrationSettings {
 
   configureMcpReplyLimit(value: number, at: Date, agentId: string): Promise<void> {
     this.replyLimit = { value, updatedAt: at, updatedBy: agentId };
+    return Promise.resolve();
+  }
+
+  mcpActionLimit(): Promise<McpActionLimitSetting | undefined> {
+    return Promise.resolve(this.actionLimit);
+  }
+
+  configureMcpActionLimit(value: number, at: Date, agentId: string): Promise<void> {
+    this.actionLimit = { value, updatedAt: at, updatedBy: agentId };
     return Promise.resolve();
   }
 

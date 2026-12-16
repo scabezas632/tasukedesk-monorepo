@@ -160,6 +160,12 @@ describe('the MCP clients setting', () => {
       expect(await new McpClientSwitch(settings).actionAllowed('slackbot', group)).toBe(false);
     });
 
+    it.each(GROUPS)('is never set by a PRODUCT_ADMIN: %s is refused for the role, before the Slackbot rule, keeping and recording nothing', async (group) => {
+      expectErr(await configure.execute({ actor: productAdmin, clients: [{ client: 'claude', [group]: true }] }), InsufficientRoleError);
+      expectErr(await configure.execute({ actor: productAdmin, clients: [{ client: 'slackbot', [group]: true }] }), InsufficientRoleError);
+      expect([settings.clients, events.events]).toEqual([undefined, []]);
+    });
+
     it('answers every action false for Slackbot, even if the stored entry says otherwise, and for a client that is not enabled', async () => {
       settings.clients = { clients: [entry('slackbot', { reply: true, editTicket: true, internalNote: true, escalate: true, linearIssue: true })], updatedAt: new Date(), updatedBy: admin.agentId };
       const clients = new McpClientSwitch(settings);
