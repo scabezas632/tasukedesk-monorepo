@@ -21,6 +21,11 @@ describe('the actions a rule can add', () => {
     expect(wrapper.findAll('[role="group"]')).toHaveLength(2);
   });
 
+  it('offers no customer notice with «Termina el ticket de origen» either, and every other action (ADR-0154 §5)', () => {
+    expect(offered('ORIGIN_TICKET_ENDED')).not.toContain('SEND_CUSTOMER_NOTICE');
+    expect(offered('ORIGIN_TICKET_ENDED')).toEqual(offered('ESCALATION_CREATED').filter((type) => type !== 'SEND_CUSTOMER_NOTICE'));
+  });
+
   it('offers no customer notice with «Se abre una solicitud interna» either (ADR-0151 §3)', () => {
     expect(offered('INTERNAL_REQUEST_OPENED')).not.toContain('SEND_CUSTOMER_NOTICE');
     expect(offered('INTERNAL_REQUEST_OPENED')).toEqual(offered('ESCALATION_CREATED').filter((type) => type !== 'SEND_CUSTOMER_NOTICE'));

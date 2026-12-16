@@ -328,6 +328,15 @@ describe('checking the status action of a rule', () => {
     expect(api).toHaveBeenLastCalledWith('/api/products/p1/automation-rules/trial', { method: 'POST', body: { ticketNumber: 'IBU-1', rule } });
   });
 
+  // ADR-0154 §6: a rule by «Termina el ticket de origen» is tried with the state the origin ticket ended in.
+  it('sends the state a tried origin ticket ended in, and nothing without one', async () => {
+    const rule = { trigger: { type: 'EVENT', event: 'ORIGIN_TICKET_ENDED' } as const, conditions: { all: [], any: [] }, actions: [] };
+    await answering(() => Promise.resolve({ applies: true })).tryRule('IBU-1', rule, undefined, undefined, 'CLOSED');
+    expect(api).toHaveBeenLastCalledWith('/api/products/p1/automation-rules/trial', { method: 'POST', body: { ticketNumber: 'IBU-1', rule, originState: 'CLOSED' } });
+    await answering(() => Promise.resolve({ applies: true })).tryRule('IBU-1', rule, undefined, undefined, undefined);
+    expect(api).toHaveBeenLastCalledWith('/api/products/p1/automation-rules/trial', { method: 'POST', body: { ticketNumber: 'IBU-1', rule } });
+  });
+
   it('asks nothing for a rule that changes no status', async () => {
     const actions = answering(() => Promise.reject(new Error('never')));
     expect(await actions.checkStatus({ trigger, conditions, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }] })).toBeUndefined();

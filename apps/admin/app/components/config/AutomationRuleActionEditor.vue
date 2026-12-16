@@ -4,6 +4,7 @@ import { automationNoticePlaceholdersFor } from '@tasuke/sdk';
 import type { AutomationAction, AutomationNoticePlaceholder, CustomField } from '@tasuke/sdk';
 import { agentsMeFirst } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
+import { refusesCustomerNotice } from '../../utils/automation-rule-draft';
 import type { RuleDraftValidationIssue } from '../../utils/automation-rule-draft';
 import { noteTextFields, noticeTextFields } from '../../utils/automation-rule-custom-fields';
 import type { TextField } from '../../utils/automation-rule-custom-fields';
@@ -48,9 +49,9 @@ const type = computed({
   },
 });
 
-/** ADR-0149 §3, ADR-0151 §3: no customer notice is offered for a rule by «Se deriva a un equipo» or «Se abre una solicitud interna», unless the action already is one (it stays readable). */
+/** ADR-0149 §3, ADR-0151 §3, ADR-0154 §5: no customer notice is offered for a rule by «Se deriva a un equipo», «Se abre una solicitud interna» or «Termina el ticket de origen», unless the action already is one (it stays readable). */
 const typeOptions = computed(() =>
-  ACTION_GROUPS.flatMap(({ id, types }) => types.filter((value) => value !== 'SEND_CUSTOMER_NOTICE' || (props.triggerEvent !== 'ESCALATED_TO_TEAM' && props.triggerEvent !== 'INTERNAL_REQUEST_OPENED') || action.value.type === value).map((value) => ({ value, label: t(`config.automations.runs.action.${value}`), group: t(`config.automations.actionGroup.${id}`) }))),
+  ACTION_GROUPS.flatMap(({ id, types }) => types.filter((value) => value !== 'SEND_CUSTOMER_NOTICE' || !refusesCustomerNotice(props.triggerEvent) || action.value.type === value).map((value) => ({ value, label: t(`config.automations.runs.action.${value}`), group: t(`config.automations.actionGroup.${id}`) }))),
 );
 
 const priorityOptions = ['LOW', 'NORMAL', 'HIGH', 'URGENT'].map((value) => ({ value, label: t(`tickets.priority.${value}`), mark: priorityMark(value) }));
@@ -377,7 +378,7 @@ const setNotifyText = (text: string): void => {
       :model-value="action.template"
       :label="t('config.automations.editor.noticeTemplate')"
       :hint="t('config.automations.text.noticeHint')"
-      :error="errorOf('noticeWithEscalatedToTeam', 'noticeWithInternalRequestOpened', 'noticeText')"
+      :error="errorOf('noticeWithEscalatedToTeam', 'noticeWithInternalRequestOpened', 'noticeWithOriginTicketEnded', 'noticeText')"
       :fields="noticeFields"
       preview
       @update:model-value="(template) => (action = { type: 'SEND_CUSTOMER_NOTICE', template })"

@@ -96,6 +96,8 @@ function ruleParts(rule: SaidRule, { lookup, aliases, customFields, products }: 
         if (products === undefined) return { text: t(`${SENTENCE}.unread.product`) };
         return taking(named(condition.value, products.find((product) => product.id === condition.value)?.name));
       }
+      case 'ORIGIN_TICKET_STATE':
+        return taking(inSentence(t(`config.automations.conditions.originState.${condition.value}`)));
       case 'STATUS':
         return taking(reference('status', condition.value));
       case 'TICKET_TAG':

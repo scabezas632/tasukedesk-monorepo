@@ -156,6 +156,7 @@ const KNOWN = new Set([
   'SATISFACTION_LOW_RATING',
   'INTERNAL_REQUEST_RESOLVED',
   'INTERNAL_REQUEST_REPLIED',
+  'INTERNAL_REQUEST_ORIGIN_ENDED', // ADR-0154 §2: its ticket is the request's, so it opens the ticket as any other
   'AGENT_RENAMED',
   'AGENT_AVATAR_REMOVED',
   'CUSTOMER_FIELDS_CHANGED',

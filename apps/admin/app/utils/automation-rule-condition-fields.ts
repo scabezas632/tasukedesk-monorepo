@@ -10,6 +10,7 @@ export const CONDITION_FIELDS = [
   'OWNER_TEAM',
   'ESCALATION_TEAM', // ADR-0149 §2: only with the trigger «Se deriva a un equipo»
   'INTERNAL_REQUEST_PRODUCT', // ADR-0151 §2: only with the trigger «Se abre una solicitud interna»
+  'ORIGIN_TICKET_STATE', // ADR-0154 §4: only with the trigger «Termina el ticket de origen»
   'COMPANY',
   'SLA',
   'STATUS_CATEGORY',
@@ -42,6 +43,8 @@ export function emptyCondition(field: ConditionField = 'PRIORITY'): AutomationCo
       return { field, operator: 'IS', value: null };
     case 'SLA':
       return { field, operator: 'IS', clock: 'FIRST_RESPONSE', value: 'ON_TIME' };
+    case 'ORIGIN_TICKET_STATE':
+      return { field, operator: 'IS', value: 'SOLVED' };
     case 'STATUS_CATEGORY':
       return { field, operator: 'IS', value: 'OPEN' };
     case 'STATUS':
@@ -62,9 +65,9 @@ export const customerFieldsStanding = (condition: CustomerFieldsCondition): Cust
   return condition.value === 'MISSING' ? 'COMPLETE' : 'MISSING';
 };
 
-/** The fields a condition may test. `ALIAS` (ADR-0116 §14) only when an alias points at the product, or when the condition already tests one (it stays readable); `ESCALATION_TEAM` (ADR-0149 §2) the same, for the trigger «Se deriva a un equipo», and `INTERNAL_REQUEST_PRODUCT` (ADR-0151 §2) for «Se abre una solicitud interna». */
-export function conditionFieldOptions(t: (key: string) => string, offerAlias = true, offerEscalationTeam = false, offerInternalRequestProduct = false): { value: ConditionField; label: string }[] {
-  return CONDITION_FIELDS.filter((field) => (field !== 'ALIAS' || offerAlias) && (field !== 'ESCALATION_TEAM' || offerEscalationTeam) && (field !== 'INTERNAL_REQUEST_PRODUCT' || offerInternalRequestProduct)).map((field) => ({ value: field, label: t(`config.automations.conditions.field.${field}`) }));
+/** The fields a condition may test. `ALIAS` (ADR-0116 §14) only when an alias points at the product, or when the condition already tests one (it stays readable); `ESCALATION_TEAM` (ADR-0149 §2) the same, for the trigger «Se deriva a un equipo», `INTERNAL_REQUEST_PRODUCT` (ADR-0151 §2) for «Se abre una solicitud interna», and `ORIGIN_TICKET_STATE` (ADR-0154 §4) for «Termina el ticket de origen». */
+export function conditionFieldOptions(t: (key: string) => string, offerAlias = true, offerEscalationTeam = false, offerInternalRequestProduct = false, offerOriginState = false): { value: ConditionField; label: string }[] {
+  return CONDITION_FIELDS.filter((field) => (field !== 'ALIAS' || offerAlias) && (field !== 'ESCALATION_TEAM' || offerEscalationTeam) && (field !== 'INTERNAL_REQUEST_PRODUCT' || offerInternalRequestProduct) && (field !== 'ORIGIN_TICKET_STATE' || offerOriginState)).map((field) => ({ value: field, label: t(`config.automations.conditions.field.${field}`) }));
 }
 
 /**

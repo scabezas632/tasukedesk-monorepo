@@ -1800,7 +1800,7 @@ describe('the internal requests of the ticket', () => {
   });
 
   it('says where an INTERNAL ticket came from and signs its requester messages with the agent who wrote them', async () => {
-    origin = { number: 'IBU-77', productId: 'p0', productName: 'Implementaciones', interlocutor: { agentId: 'x9', displayName: 'Olga Origen' }, ticket: null };
+    origin = { number: 'IBU-77', productId: 'p0', productName: 'Implementaciones', interlocutor: { agentId: 'x9', displayName: 'Olga Origen' }, ended: null, ticket: null };
     changedOnServer = { tk1: { source: 'INTERNAL', messages: [{ ...ticket().messages[0]!, writtenByAgentId: 'x9' }] } };
     cache.invalidate('tk1');
     const wrapper = mountDetail('tk1');
@@ -1813,7 +1813,7 @@ describe('the internal requests of the ticket', () => {
 
   // Decision of 2026-12-03: the requester of an INTERNAL ticket is a person of the origin product, so the reply names them instead of «el cliente».
   it('names the origin product and its interlocutor on the reply of an INTERNAL ticket, not a customer', async () => {
-    origin = { number: 'IBU-77', productId: 'p0', productName: 'Implementaciones', interlocutor: { agentId: 'x9', displayName: 'Olga Origen' }, ticket: null };
+    origin = { number: 'IBU-77', productId: 'p0', productName: 'Implementaciones', interlocutor: { agentId: 'x9', displayName: 'Olga Origen' }, ended: null, ticket: null };
     changedOnServer = { tk1: { source: 'INTERNAL' } };
     cache.invalidate('tk1');
     const wrapper = mountDetail('tk1');
