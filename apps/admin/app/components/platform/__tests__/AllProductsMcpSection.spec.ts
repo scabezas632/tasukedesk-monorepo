@@ -11,12 +11,14 @@ const PRODUCTS = [
   { id: 'p1', name: 'iBuilder' },
   { id: 'p2', name: 'Zeta' },
 ];
-const CLIENTS: McpClients = { clients: [{ client: 'claude', ...OFF, conversation: true, internalNotes: true, reply: false }], updatedAt: null, catalog: [] };
+const CLIENTS: McpClients = { clients: [{ client: 'claude', ...OFF, conversation: true, internalNotes: true, reply: false, editTicket: false, internalNote: false, escalate: false, linearIssue: false }], updatedAt: null, catalog: [] };
 
 let api: ReturnType<typeof vi.fn>;
 let content: Record<string, Flags>;
 let reply: Record<string, boolean>;
 let unreadable: Set<string>;
+/** ADR-0156: the four groups each product has on (an answer of before it has none). */
+let groups: Record<string, Record<string, boolean>>;
 let refused: Set<string>;
 let locked: Set<string>;
 /** While set, every read answers what it would have answered then, only when released. */
@@ -28,6 +30,7 @@ beforeEach(() => {
   toasts.value = [];
   content = { p1: { ...OFF }, p2: { ...OFF } };
   reply = { p1: false, p2: false };
+  groups = { p1: {}, p2: {} };
   unreadable = new Set();
   refused = new Set();
   locked = new Set();
@@ -50,11 +53,14 @@ beforeEach(() => {
     if (options?.method === 'PUT') {
       if (refused.has(id)) return Promise.reject(Object.assign(new Error('refused'), { data: { data: { code: 'FORBIDDEN' } } }));
       if (kind === 'mcp-content') content[id] = { ...OFF, ...options.body };
-      else reply[id] = options.body?.['reply'] === true;
+      else {
+        reply[id] = options.body?.['reply'] === true;
+        groups[id] = Object.fromEntries(['editTicket', 'internalNote', 'escalate', 'linearIssue'].map((key) => [key, options.body?.[key] === true]));
+      }
       return Promise.resolve(undefined);
     }
     if (unreadable.has(id)) return Promise.reject(new Error('503'));
-    const read = kind === 'mcp-content' ? { ...content[id], mayConfigure: !locked.has(id) } : { reply: reply[id], mayConfigure: !locked.has(id) };
+    const read = kind === 'mcp-content' ? { ...content[id], mayConfigure: !locked.has(id) } : { reply: reply[id], ...groups[id], mayConfigure: !locked.has(id) };
     const held = holding;
     if (held === undefined) return Promise.resolve(read);
     return new Promise((resolve) => held.push(() => resolve(read)));
@@ -134,15 +140,44 @@ describe('the switches of every product at once', () => {
 
     await toggle(wrapper, 'product-mcp-reply').trigger('click');
     await flushPromises();
-    expect(puts()).toEqual([['/api/products/p1/mcp-actions', { method: 'PUT', body: { reply: false } }]]);
+    expect(puts()).toEqual([['/api/products/p1/mcp-actions', { method: 'PUT', body: { reply: false, editTicket: false, internalNote: false, escalate: false, linearIssue: false } }]]);
 
     await toggle(wrapper, 'product-mcp-reply').trigger('click');
     await flushPromises();
     expect(puts().slice(1)).toEqual([
-      ['/api/products/p1/mcp-actions', { method: 'PUT', body: { reply: true } }],
-      ['/api/products/p2/mcp-actions', { method: 'PUT', body: { reply: true } }],
+      ['/api/products/p1/mcp-actions', { method: 'PUT', body: { reply: true, editTicket: false, internalNote: false, escalate: false, linearIssue: false } }],
+      ['/api/products/p2/mcp-actions', { method: 'PUT', body: { reply: true, editTicket: false, internalNote: false, escalate: false, linearIssue: false } }],
     ]);
     expect(toggle(wrapper, 'product-mcp-reply').attributes('aria-checked')).toBe('true');
+    wrapper.unmount();
+  });
+
+  it('shows the four groups of ADR-0156 beside replying, on while any product has them on, and says in how many products they differ', async () => {
+    groups.p1 = { editTicket: true };
+    const wrapper = make();
+    await flushPromises();
+
+    expect(toggle(wrapper, 'product-mcp-edit-ticket').attributes('aria-checked')).toBe('true');
+    expect(wrapper.get('[data-part="product-mcp-edit-ticket-note"]').text()).toBe('Encendido en 1 de 2 productos.');
+    for (const part of ['product-mcp-internal-note', 'product-mcp-escalate', 'product-mcp-linear-issue']) expect(toggle(wrapper, part).attributes('aria-checked')).toBe('false');
+    expect(wrapper.text()).toContain('Los agentes de cada producto pueden editar los tickets desde los asistentes de IA que tengan permiso.');
+    wrapper.unmount();
+  });
+
+  it('turns a group on in every product that does not have it, writing the five switches whole and keeping what each product has otherwise', async () => {
+    reply.p1 = true;
+    groups.p2 = { escalate: true };
+    const wrapper = make();
+    await flushPromises();
+
+    await toggle(wrapper, 'product-mcp-linear-issue').trigger('click');
+    await flushPromises();
+
+    expect(puts()).toEqual([
+      ['/api/products/p1/mcp-actions', { method: 'PUT', body: { reply: true, editTicket: false, internalNote: false, escalate: false, linearIssue: true } }],
+      ['/api/products/p2/mcp-actions', { method: 'PUT', body: { reply: false, editTicket: false, internalNote: false, escalate: true, linearIssue: true } }],
+    ]);
+    expect(toggle(wrapper, 'product-mcp-linear-issue').attributes('aria-checked')).toBe('true');
     wrapper.unmount();
   });
 

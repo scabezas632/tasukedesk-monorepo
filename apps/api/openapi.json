@@ -1438,6 +1438,16 @@
                   },
                   "type": "array"
                 },
+                "viaMcpClient": {
+                  "enum": [
+                    "claude",
+                    "chatgpt",
+                    "cursor",
+                    "gemini",
+                    "mcp-remote"
+                  ],
+                  "type": "string"
+                },
                 "visibility": {
                   "enum": [
                     "PUBLIC",
@@ -5119,6 +5129,20 @@
         ],
         "type": "object"
       },
+      "ConfigureMcpActionLimitRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "perHour": {
+            "maximum": 500,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "perHour"
+        ],
+        "type": "object"
+      },
       "ConfigureMcpActionsDelegationRequest": {
         "additionalProperties": false,
         "properties": {
@@ -5152,10 +5176,22 @@
                 "conversation": {
                   "type": "boolean"
                 },
+                "editTicket": {
+                  "type": "boolean"
+                },
+                "escalate": {
+                  "type": "boolean"
+                },
                 "escalationDialogue": {
                   "type": "boolean"
                 },
+                "internalNote": {
+                  "type": "boolean"
+                },
                 "internalNotes": {
+                  "type": "boolean"
+                },
+                "linearIssue": {
                   "type": "boolean"
                 },
                 "reply": {
@@ -5220,6 +5256,18 @@
       "ConfigureProductMcpActionsRequest": {
         "additionalProperties": false,
         "properties": {
+          "editTicket": {
+            "type": "boolean"
+          },
+          "escalate": {
+            "type": "boolean"
+          },
+          "internalNote": {
+            "type": "boolean"
+          },
+          "linearIssue": {
+            "type": "boolean"
+          },
           "reply": {
             "type": "boolean"
           }
@@ -10029,6 +10077,27 @@
         ],
         "type": "string"
       },
+      "McpActionLimit": {
+        "additionalProperties": false,
+        "properties": {
+          "perHour": {
+            "maximum": 500,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "perHour",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
       "McpActionsDelegation": {
         "additionalProperties": false,
         "properties": {
@@ -10115,10 +10184,22 @@
                 "conversation": {
                   "type": "boolean"
                 },
+                "editTicket": {
+                  "type": "boolean"
+                },
+                "escalate": {
+                  "type": "boolean"
+                },
                 "escalationDialogue": {
                   "type": "boolean"
                 },
+                "internalNote": {
+                  "type": "boolean"
+                },
                 "internalNotes": {
+                  "type": "boolean"
+                },
+                "linearIssue": {
                   "type": "boolean"
                 },
                 "reply": {
@@ -10134,7 +10215,11 @@
                 "internalNotes",
                 "escalationDialogue",
                 "ticketData",
-                "reply"
+                "reply",
+                "editTicket",
+                "internalNote",
+                "escalate",
+                "linearIssue"
               ],
               "type": "object"
             },
@@ -10194,7 +10279,11 @@
                 "mcp:internal-notes",
                 "mcp:escalation-dialogue",
                 "mcp:ticket-data",
-                "mcp:reply"
+                "mcp:reply",
+                "mcp:edit",
+                "mcp:note",
+                "mcp:escalate",
+                "mcp:linear"
               ],
               "type": "string"
             },
@@ -11914,6 +12003,18 @@
       "ProductMcpActions": {
         "additionalProperties": false,
         "properties": {
+          "editTicket": {
+            "type": "boolean"
+          },
+          "escalate": {
+            "type": "boolean"
+          },
+          "internalNote": {
+            "type": "boolean"
+          },
+          "linearIssue": {
+            "type": "boolean"
+          },
           "mayConfigure": {
             "type": "boolean"
           },
@@ -11923,6 +12024,10 @@
         },
         "required": [
           "reply",
+          "editTicket",
+          "internalNote",
+          "escalate",
+          "linearIssue",
           "mayConfigure"
         ],
         "type": "object"
@@ -15624,6 +15729,16 @@
               "AUTOMATION",
               "INTEGRATION",
               "SYSTEM"
+            ],
+            "type": "string"
+          },
+          "viaMcpClient": {
+            "enum": [
+              "claude",
+              "chatgpt",
+              "cursor",
+              "gemini",
+              "mcp-remote"
             ],
             "type": "string"
           }
@@ -34677,6 +34792,126 @@
         },
         "tags": [
           "Mailboxes"
+        ]
+      }
+    },
+    "/v1/mcp-action-limit": {
+      "get": {
+        "operationId": "mcpActionLimitRead",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpActionLimit"
+                }
+              }
+            },
+            "description": "The maximum of modifications per agent per hour that MCP clients may make: 60 while it was never set"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "McpActionLimit"
+        ]
+      },
+      "put": {
+        "operationId": "mcpActionLimitConfigure",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigureMcpActionLimitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpActionLimit"
+                }
+              }
+            },
+            "description": "The limit as it is now"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "McpActionLimit"
         ]
       }
     },

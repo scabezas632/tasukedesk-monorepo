@@ -20,7 +20,7 @@ import type { McpOAuthGateDeps, McpOAuthRequest } from '../mcp-oauth-gate.js';
 const TENANT = TenantId('00000000-0000-7000-a000-0000000000a1');
 const ORIGIN = 'https://acme.desk.example.com';
 const HOST = 'acme.desk.example.com';
-const CHALLENGE = `Bearer resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/v1/mcp", scope="mcp:tickets mcp:conversation mcp:internal-notes mcp:escalation-dialogue mcp:ticket-data mcp:reply"`; // ADR-0103 §8: one fixed list for every organization
+const CHALLENGE = `Bearer resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/v1/mcp", scope="mcp:tickets mcp:conversation mcp:internal-notes mcp:escalation-dialogue mcp:ticket-data mcp:reply mcp:edit mcp:note mcp:escalate mcp:linear"`; // ADR-0103 §8: one fixed list for every organization
 const ADA = '00000000-0000-7000-8000-0000000000ad';
 const ADA_ACTOR: AgentActorRef = { type: 'AGENT', tenantId: TENANT, agentId: ADA, tenantAdmin: false, memberships: [], teamIds: [] };
 const TOKEN = 'a-valid-mcp-access-token';
@@ -116,9 +116,20 @@ describe('McpOAuthGate (ADR-0103 §3, §4, §8): the OAuth gate of POST /v1/mcp'
 
   it('admits a valid token, verified with the issuer and the audience of the organization, as the agent loaded from Tasuke', async () => {
     const decision = await gate().admit(request());
-    expect(decision).toEqual({ kind: 'admitted', text: body().toString('utf8'), ctx: { actor: ADA_ACTOR, client: 'claude', panelUrl: ORIGIN, scopes: ['mcp:tickets'] } });
+    expect(decision).toEqual({ kind: 'admitted', text: body().toString('utf8'), ctx: { actor: { ...ADA_ACTOR, viaMcpClient: 'claude' }, client: 'claude', panelUrl: ORIGIN, scopes: ['mcp:tickets'] } });
     expect(verifiedWith).toEqual([{ token: TOKEN, issuer: ORIGIN, audience: `${ORIGIN}/v1/mcp` }]);
     expect(limiter.keys).toEqual([`mcp-oauth:${TENANT}:${ADA}`]);
+  });
+
+  it("marks the agent with the client of the stored grant, never with anything the token or the call carries (ADR-0156 §11, golden rules 9 and 10)", async () => {
+    verified = Ok(claimsOf({ viaMcpClient: 'cursor', via: 'cursor', mcp_client: 'cursor' }));
+    const decision = await gate().admit(request({ rawBody: body({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: { _meta: { viaMcpClient: 'cursor' } } }) }));
+    expect(decision).toMatchObject({ kind: 'admitted', ctx: { actor: { agentId: ADA, viaMcpClient: 'claude' } } });
+  });
+
+  it('does not mutate the actor Tasuke loaded: the next call of the same agent starts from it again', async () => {
+    await gate().admit(request());
+    expect(ADA_ACTOR).not.toHaveProperty('viaMcpClient');
   });
 
   it('answers a host that can be no organization as an unknown route', async () => {

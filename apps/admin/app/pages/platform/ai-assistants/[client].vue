@@ -6,8 +6,9 @@ import AiAssistantPanel from '../../../components/platform/AiAssistantPanel.vue'
 import AiAssistantActions from '../../../components/platform/AiAssistantActions.vue';
 import AiAssistantContentPermissions from '../../../components/platform/AiAssistantContentPermissions.vue';
 import UiState from '../../../components/ui/UiState.vue';
-import { AI_ASSISTANTS_ADDRESS, aiAssistantText, clientsAfter, permissionsAfter, replyAfter } from '../../../utils/ai-assistants';
-import { canReplyFrom } from '../../../utils/mcp-actions';
+import { AI_ASSISTANTS_ADDRESS, aiAssistantText, actionAfter, clientsAfter, permissionsAfter } from '../../../utils/ai-assistants';
+import { canActFrom } from '../../../utils/mcp-actions';
+import type { McpAction } from '../../../utils/mcp-actions';
 import { contentOf, MCP_CONTENT_KINDS } from '../../../utils/mcp-content';
 import type { McpContentKind } from '../../../utils/mcp-content';
 import { platformScreenState } from '../../../utils/platform-screen';
@@ -102,13 +103,13 @@ async function changePermission(kind: McpContentKind, value: boolean): Promise<v
   }
 }
 
-/** ADR-0153 §5: the reply permission of this client changes; the API takes the whole list, so the other clients and every content permission keep theirs. */
-async function changeReply(value: boolean): Promise<void> {
+/** ADR-0153 §5, ADR-0156 §8: an action permission of this client changes; the API takes the whole list, so the other clients, the other actions and every content permission keep theirs. */
+async function changeAction(action: McpAction, value: boolean): Promise<void> {
   const view = clients.data.value;
   if (view === null || view === undefined) return;
   saving.value = true;
   try {
-    clients.data.value = await api<McpClients>('/api/mcp-clients', { method: 'PUT', body: { clients: replyAfter(view, client.value, value) } });
+    clients.data.value = await api<McpClients>('/api/mcp-clients', { method: 'PUT', body: { clients: actionAfter(view, client.value, action, value) } });
     pushToast({ kind: 'success', message: t('aiAssistants.actions.toast.saved', { client: name.value }) });
   } catch (error) {
     pushToast({ kind: 'error', message: t(problemMessageKey(problemCode(error), (key) => te(key))) });
@@ -155,14 +156,14 @@ async function changeReply(value: boolean): Promise<void> {
         />
       </section>
       <section
-        v-if="standing.enabled && entry && canReplyFrom(client)"
+        v-if="standing.enabled && entry && canActFrom(client)"
         class="cfg-card assistant-actions"
       >
         <AiAssistantActions
           :client="client"
           :permissions="entry"
           :busy="saving"
-          @change="changeReply"
+          @change="changeAction"
         />
       </section>
     </template>

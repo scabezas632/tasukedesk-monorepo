@@ -21,10 +21,13 @@
   suma un cursor y la herramienta `count_tickets`), [ADR-0132](0132-chatgpt-cursor-y-gemini-como-clientes-mcp.md)
   (aceptada el 2026-12-02: ChatGPT, Cursor y Gemini como clientes; §5 admite un client id público prerregistrado y el
   loopback en más entradas), [ADR-0133](0133-mcp-remote-como-cliente-mcp-local.md) (aceptada el 2026-12-02:
-  `mcp-remote` como cliente local para Claude Desktop, con su propia entrada en §5 y su valor en `mcpClients` en §6) y
+  `mcp-remote` como cliente local para Claude Desktop, con su propia entrada en §5 y su valor en `mcpClients` en §6),
   [ADR-0153](0153-responder-desde-un-cliente-mcp.md) (aceptada el 2026-12-15: §1, cada herramienta declara sus
   anotaciones y `reply_to_ticket` no es de solo lectura; §3, el alcance `mcp:reply`; §6, la marca `reply` en cada
-  entrada de `mcpClients`; §7, el texto del consentimiento; «Fuera de alcance»: herramientas que escriben)
+  entrada de `mcpClients`; §7, el texto del consentimiento; «Fuera de alcance»: herramientas que escriben) y
+  [ADR-0156](0156-modificar-tickets-desde-un-cliente-mcp.md) (aceptada el 2026-12-16: §3, los alcances `mcp:edit`,
+  `mcp:note`, `mcp:escalate` y `mcp:linear`; §6, cuatro marcas más en cada entrada de `mcpClients`; §7, sus textos del
+  consentimiento)
 - Relacionada con: [ADR-0011](0011-autenticacion.md) (sin usuarios ni contraseñas propios),
   [ADR-0016](0016-api-first-y-consumidores.md) (audiencias exclusivas),
   [ADR-0017](0017-roles-y-permisos.md) (roles leídos de Tasuke),

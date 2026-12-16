@@ -1,3 +1,4 @@
+import type { McpOAuthClientId } from '@tasuke/contracts/mcp-client-ids';
 import { None, Some } from './result.js';
 import type { Option } from './result.js';
 import type { TenantId } from './tenant-id.js';
@@ -88,6 +89,11 @@ export type ActorRef =
        * exchange. The policies that a token must not pass (creating, listing or revoking tokens, ADR-0131 §5) refuse an actor that carries it.
        */
       readonly credential?: 'PERSONAL_ACCESS_TOKEN';
+      /**
+       * ADR-0156 §11: the AI assistant the agent acts through, set only by the OAuth MCP gate from the client of the stored grant (never from a request, a body or a
+       * token claim). Absent for the panel, a personal access token, an API key and the Slackbot gate. The agent stays the author; this only marks the fact.
+       */
+      readonly viaMcpClient?: McpOAuthClientId;
     }
   | ProductContactRef
   | GroupContactRef
@@ -152,12 +158,14 @@ export function isPersonalAccessTokenActor(actor: ActorRef): boolean {
 export interface ActorSummary {
   readonly type: ActorRef['type'];
   readonly id: string;
+  /** ADR-0156 §11: the OAuth MCP client an agent acted through; only on an AGENT, only when there was one. */
+  readonly viaMcpClient?: McpOAuthClientId;
 }
 
 export function actorSummary(actor: ActorRef): ActorSummary {
   switch (actor.type) {
     case 'AGENT':
-      return { type: 'AGENT', id: actor.agentId };
+      return { type: 'AGENT', id: actor.agentId, ...(actor.viaMcpClient === undefined ? {} : { viaMcpClient: actor.viaMcpClient }) };
     case 'CONTACT':
       return { type: 'CONTACT', id: actor.contactId };
     case 'SERVICE':

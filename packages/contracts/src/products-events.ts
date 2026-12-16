@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { optionalMcpTicketActionsShape } from './mcp-actions.js';
 
 const id = z.uuid();
 /** 2 to 5 uppercase letters, `TRI` reserved for triage tickets (ADR-0018). */
@@ -41,8 +42,8 @@ export const productsEventSchemas = {
   'products.widget-appearance-configured': z.strictObject({ productId: id }),
   /** ADR-0110 §1: a PRODUCT_ADMIN turned on or off whether the product receives internal requests: that it changed, as every setting of a product. */
   'products.internal-requests-configured': z.strictObject({ productId: id }),
-  /** ADR-0153 §5: a TENANT_ADMIN, or a PRODUCT_ADMIN the organization delegates it to, changed whether MCP clients may reply to the tickets of the product. */
-  'products.mcp-actions-configured': z.strictObject({ productId: id, reply: z.boolean() }),
+  /** ADR-0153 §5: a TENANT_ADMIN, or a PRODUCT_ADMIN the organization delegates it to, changed whether MCP clients may reply to the tickets of the product and (ADR-0156 §8) whether they may edit them, add internal notes, escalate them and create their Linear issue: the five switches as they are now (the four of ADR-0156 are absent in an event of before it, which reads as off). */
+  'products.mcp-actions-configured': z.strictObject({ productId: id, reply: z.boolean(), ...optionalMcpTicketActionsShape }),
   /**
    * ADR-0104 §7: a TENANT_ADMIN, or a PRODUCT_ADMIN the organization delegates it to, changed the kinds of ticket content the product lets MCP clients receive:
    * the four flags as they are now (flags, never content).

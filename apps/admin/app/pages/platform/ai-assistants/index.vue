@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { McpActionsDelegation, McpClients, McpContentDelegation, McpReplyLimit } from '@tasuke/sdk';
+import type { McpActionLimit, McpActionsDelegation, McpClients, McpContentDelegation, McpReplyLimit } from '@tasuke/sdk';
 import ConfigPage from '../../../components/config/ConfigPage.vue';
 import AiAssistantCatalog from '../../../components/platform/AiAssistantCatalog.vue';
 import AllProductsMcpSection from '../../../components/platform/AllProductsMcpSection.vue';
 import McpActionsDelegationPanel from '../../../components/platform/McpActionsDelegationPanel.vue';
 import McpContentDelegationPanel from '../../../components/platform/McpContentDelegationPanel.vue';
+import McpActionLimitPanel from '../../../components/platform/McpActionLimitPanel.vue';
 import McpReplyLimitPanel from '../../../components/platform/McpReplyLimitPanel.vue';
 import ProductMcpActionsSection from '../../../components/platform/ProductMcpActionsSection.vue';
 import ProductMcpContentSection from '../../../components/platform/ProductMcpContentSection.vue';
@@ -30,6 +31,8 @@ const delegation = useAsyncData('mcp-content-delegation', () => (entitled.value 
 // ADR-0153 §5, §7: whether each product's administrator may turn replying on, and the replies per agent per hour (20 while the organization never set it).
 const actionsDelegation = useAsyncData('mcp-actions-delegation', () => (entitled.value ? api<McpActionsDelegation>('/api/mcp-actions-delegation') : Promise.resolve(null)), { watch: [entitled] });
 const replyLimit = useAsyncData('mcp-reply-limit', () => (entitled.value ? api<McpReplyLimit>('/api/mcp-reply-limit') : Promise.resolve(null)), { watch: [entitled] });
+// ADR-0156 §10: the modifications per agent per hour (60 while the organization never set it), apart from the replies.
+const actionLimit = useAsyncData('mcp-action-limit', () => (entitled.value ? api<McpActionLimit>('/api/mcp-action-limit') : Promise.resolve(null)), { watch: [entitled] });
 // The organization's whole catalog: its administrator may have no role in any product, so the workspace's list (products with a role) is not it.
 const products = useAsyncData('ai-assistants-products', () => (entitled.value ? api<{ items: { id: string; name: string }[] }>('/api/platform/products') : Promise.resolve(null)), { watch: [entitled] });
 const productList = computed(() => [...(products.data.value?.items ?? [])].sort((a, b) => a.name.localeCompare(b.name)));
@@ -87,6 +90,20 @@ async function saveLimit(perHour: number): Promise<void> {
   }
 }
 
+const savingActionLimit = ref(false);
+async function saveActionLimit(perHour: number): Promise<void> {
+  savingActionLimit.value = true;
+  try {
+    actionLimit.data.value = await api<McpActionLimit>('/api/mcp-action-limit', { method: 'PUT', body: { perHour } });
+    pushToast({ kind: 'success', message: t('aiAssistants.actions.actionLimit.toast.saved', { perHour }) });
+  } catch (error) {
+    pushToast({ kind: 'error', message: t(problemMessageKey(problemCode(error), (key) => te(key))) });
+    await actionLimit.refresh();
+  } finally {
+    savingActionLimit.value = false;
+  }
+}
+
 const failure = (error: unknown): string | undefined => (error === undefined || error === null ? undefined : problemCode(error));
 const screen = computed(() =>
   platformScreenState({
@@ -132,6 +149,12 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), entitled.value 
       :limit="replyLimit.data.value"
       :busy="savingLimit"
       @save="saveLimit"
+    />
+    <McpActionLimitPanel
+      v-if="actionLimit.data.value"
+      :limit="actionLimit.data.value"
+      :busy="savingActionLimit"
+      @save="saveActionLimit"
     />
     <section
       v-if="clients.data.value && products.data.value"

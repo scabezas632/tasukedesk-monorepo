@@ -17,3 +17,12 @@ GET /v1/products/{productId}/automation-rules/{ruleId} added `subschema #9` to t
 GET /v1/products/{productId}/automation-rules/{ruleId} added `subschema #9` to the `conditions/any/items/` response property `oneOf` list for the response status `200`
 GET /v1/products/{productId}/automation-rules/{ruleId}/runs added the new `ORIGIN_TICKET_ENDED` enum value to the `items/items/event` response property for the response status `200`
 GET /v1/tickets/{id}/activity added `subschema #44, subschema #45, subschema #46, subschema #47` to the `items/items/` response property `oneOf` list for the response status `200`
+# ADR-0156: the consent transaction may list the four new scopes `mcp:edit`, `mcp:note`, `mcp:escalate` and `mcp:linear`,
+# which let an MCP client change tickets in the agent's name. Accepted by the product owner on 2026-12-16.
+GET /v1/oauth/transactions/{transaction} added the new `mcp:edit` enum value to the `scopes/items/` response property for the response status `200`
+GET /v1/oauth/transactions/{transaction} added the new `mcp:escalate` enum value to the `scopes/items/` response property for the response status `200`
+GET /v1/oauth/transactions/{transaction} added the new `mcp:linear` enum value to the `scopes/items/` response property for the response status `200`
+GET /v1/oauth/transactions/{transaction} added the new `mcp:note` enum value to the `scopes/items/` response property for the response status `200`
+# ADR-0156: every fact of a ticket's history may carry the optional `viaMcpClient` on its actor («vía {cliente}»); the
+# facts are inline subschemas, so oasdiff reports all of them (#1-#50) as added. Follows from ADR-0156, accepted on 2026-12-16.
+GET /v1/tickets/{id}/activity added `subschema #1, subschema #2, subschema #3, subschema #4, subschema #5, subschema #6, subschema #7, subschema #8, subschema #9, subschema #10, subschema #11, subschema #12, subschema #13, subschema #14, subschema #15, subschema #16, subschema #17, subschema #18, subschema #19, subschema #20, subschema #21, subschema #22, subschema #23, subschema #24, subschema #25, subschema #26, subschema #27, subschema #28, subschema #29, subschema #30, subschema #31, subschema #32, subschema #33, subschema #34, subschema #35, subschema #36, subschema #37, subschema #38, subschema #39, subschema #40, subschema #41, subschema #42, subschema #43, subschema #44, subschema #45, subschema #46, subschema #47, subschema #48, subschema #49, subschema #50` to the `items/items/` response property `oneOf` list for the response status `200`

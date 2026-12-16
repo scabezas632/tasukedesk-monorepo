@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { mcpContentDelegationConfiguredPayloadSchema } from './mcp-content.js';
-import { mcpActionsDelegationConfiguredPayloadSchema, mcpReplyLimitConfiguredPayloadSchema } from './mcp-actions.js';
+import { mcpActionLimitConfiguredPayloadSchema, mcpActionsDelegationConfiguredPayloadSchema, mcpReplyLimitConfiguredPayloadSchema } from './mcp-actions.js';
 import { mcpClientsConfiguredPayloadSchema } from './mcp.js';
 
 /**
@@ -24,6 +24,8 @@ export const installationEventSchemas = {
   'installation.mcp-actions-delegation-configured': mcpActionsDelegationConfiguredPayloadSchema,
   /** ADR-0153 §7: a TENANT_ADMIN changed the maximum of replies per agent per hour that MCP clients may send; the actor rides on the envelope. */
   'installation.mcp-reply-limit-configured': mcpReplyLimitConfiguredPayloadSchema,
+  /** ADR-0156 §10: a TENANT_ADMIN changed the maximum of modifications per agent per hour that MCP clients may make; the actor rides on the envelope. */
+  'installation.mcp-action-limit-configured': mcpActionLimitConfiguredPayloadSchema,
   /** ADR-0131 §4: a TENANT_ADMIN turned the personal access tokens on or off; the actor rides on the envelope. */
   'installation.personal-access-tokens-configured': z.strictObject({ enabled: z.boolean() }),
   /** ADR-0140 §5: a TENANT_ADMIN turned the direct messages of Slack on or off; the actor rides on the envelope. */

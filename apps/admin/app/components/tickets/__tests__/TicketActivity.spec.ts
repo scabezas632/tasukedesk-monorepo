@@ -71,6 +71,16 @@ describe('«Historial»', () => {
     expect(wrapper.find('[data-part="more"]').exists()).toBe(false);
   });
 
+  // ADR-0156 §11: the facts an AI assistant made for an agent name it next to the agent; the others do not.
+  it('says «vía {client}» on the facts an AI assistant made, and on no other', async () => {
+    const via = { ...fact(2, 'PRIORITY_CHANGED'), actor: { type: 'AGENT', id: 'a1', viaMcpClient: 'claude' } } as TicketActivityEntry;
+    pages['/api/tickets/tk1/activity'] = { items: [via, fact(1)], nextCursor: null };
+    const wrapper = make({ view: 'history' });
+    await flushPromises();
+    const rows = wrapper.findAll('[data-part="history"] > li');
+    expect(rows.map((row) => row.find('[data-part="via-mcp-client"]').exists() ? row.get('[data-part="via-mcp-client"]').text() : null)).toEqual(['vía Claude', null]);
+  });
+
   it('names the product a ticket left triage to from the products of the agent', async () => {
     const triaged: TicketActivityEntry = { id: 'e9', type: 'TICKET_TRIAGED', occurredAt: '2026-10-18T19:00:00.000Z', actor: { type: 'AGENT', id: 'a1' }, productId: 'p1', ownerTeamId: 'team1', statusId: 'unknown' };
     pages['/api/tickets/tk1/activity'] = { items: [triaged], nextCursor: null };

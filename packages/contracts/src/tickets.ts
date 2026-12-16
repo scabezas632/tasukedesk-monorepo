@@ -712,6 +712,8 @@ export const agentTicketViewSchema = z
         author: z.discriminatedUnion('type', [z.object({ type: z.enum(['CONTACT', 'AGENT', 'AUTOMATION', 'INTEGRATION']), id }), z.object({ type: z.literal('IMPORTED'), displayName: z.string().min(1) })]),
         /** ADR-0110 §5: the agent who wrote this requester message of an internal request (its author is the requester contact); absent on every other message. */
         writtenByAgentId: id.optional(),
+        /** ADR-0156 §11: the MCP client whose assistant wrote this internal note for the agent («vía Claude»); agents only, never in the customer's view. A reply's mark is inside `reply`. */
+        viaMcpClient: z.enum(MCP_OAUTH_CLIENT_IDS).optional(),
         /**
          * The name of a customer who wrote the message without being the ticket's contact: ADR-0125 §1, on a copy an internal request took of another ticket's
          * customer; ADR-0048 §4, a person in copy whose e-mail joined the thread. Never their address or phone (as ADR-0055 §6); absent on every other message.

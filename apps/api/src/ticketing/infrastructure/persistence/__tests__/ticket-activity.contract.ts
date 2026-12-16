@@ -45,6 +45,15 @@ export function ticketActivityStoreContract(make: () => Promise<{ readonly store
     expect(await page({ escalationIds: [escalation(1)] })).toEqual([...lines].reverse());
   });
 
+  it('keeps the MCP client of the agent on the actor of a line, and no key on a line without one (ADR-0156 §11)', async () => {
+    const via = activityEntry(1, { actor: { type: 'AGENT', id: AGENT, viaMcpClient: 'chatgpt' } });
+    const plain = activityEntry(2);
+    await store.append([via, plain]);
+    const read = await page();
+    expect(read).toEqual([plain, via]);
+    expect(read.map((entry) => Object.keys(entry.actor))).toEqual([['type', 'id'], ['type', 'id', 'viaMcpClient']]);
+  });
+
   it('keeps one line per ticket and event: appending the same event again changes nothing', async () => {
     await store.append([activityEntry(1)]);
     await store.append([activityEntry(1, { fact: { type: 'SUBJECT_CHANGED' } })]);

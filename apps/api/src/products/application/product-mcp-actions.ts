@@ -4,7 +4,7 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { NO_MCP_ACTIONS } from '../../shared/kernel/mcp-actions.js';
-import type { McpActionsFlags } from '../../shared/kernel/mcp-actions.js';
+import type { McpAction, McpActionsFlags } from '../../shared/kernel/mcp-actions.js';
 import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid, isCanonicalUuid } from '../../shared/kernel/uuid.js';
@@ -14,7 +14,7 @@ import { loadProduct } from './acknowledgement-settings.js';
 import type { McpActionsDelegation } from './ports/mcp-actions-delegation.js';
 import type { ProductMcpContentPolicy } from './product-mcp-content.policy.js';
 
-/** What the panel reads: the switches, and whether the caller may change them now (it shows them as editable only then). */
+/** What the panel reads: the switches (ADR-0153's reply and the four groups of ADR-0156 §8), and whether the caller may change them now (it shows them as editable only then). */
 export interface ProductMcpActionsView extends McpActionsFlags {
   readonly mayConfigure: boolean;
 }
@@ -23,7 +23,7 @@ export interface ConfigureProductMcpActionsCommand {
   readonly actor: ActorRef;
   /** The caller's text: it arrives in a path. */
   readonly productId: string;
-  /** The switches after the change (the whole setting). */
+  /** The switches after the change (the whole setting; an action left out is off). */
   readonly actions: McpActionsFlags;
   readonly correlationId?: string;
 }
@@ -97,13 +97,23 @@ export class ProductMcpActionsSwitch {
     return found.isSome() ? found.unwrap().mcpActions : NO_MCP_ACTIONS;
   }
 
+  /** ADR-0156 §8: whether a product lets MCP clients take one action (the second key of any of the five: each action is its own switch). */
+  async allowed(productId: string, action: McpAction): Promise<boolean> {
+    return (await this.actionsOf(productId))[action];
+  }
+
+  /** Of the products given, those that let MCP clients take the action (the listing of `tools/list` asks it for the agent's products). */
+  async productsAllowing(action: McpAction, productIds: readonly string[]): Promise<readonly string[]> {
+    const allowed = await Promise.all(productIds.map(async (productId) => ((await this.allowed(productId, action)) ? [productId] : [])));
+    return allowed.flat();
+  }
+
   async replyAllowed(productId: string): Promise<boolean> {
-    return (await this.actionsOf(productId)).reply;
+    return this.allowed(productId, 'reply');
   }
 
   /** Of the products given, those that let MCP clients reply (the listing of `tools/list` asks it for the agent's products). */
   async productsAllowingReply(productIds: readonly string[]): Promise<readonly string[]> {
-    const allowed = await Promise.all(productIds.map(async (productId) => ((await this.replyAllowed(productId)) ? [productId] : [])));
-    return allowed.flat();
+    return this.productsAllowing('reply', productIds);
   }
 }

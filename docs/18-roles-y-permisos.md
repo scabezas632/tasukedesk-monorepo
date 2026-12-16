@@ -55,6 +55,9 @@ pertenece a un equipo ni es persona asignable.
 | Cambiar los campos personalizados del ticket (sección «Campos») | ❌ | ✅ | ✅ | ✅ | ❌ |
 | Responder al cliente, reenviar una respuesta fallida, respuesta común | ❌ | Equipo | Equipo | Equipo | ❌ |
 | Responder al cliente desde un asistente de IA ([ADR-0153](adr/0153-responder-desde-un-cliente-mcp.md)) | ❌ | Equipo ¹² | Equipo ¹² | Equipo ¹² | ❌ |
+| Editar un ticket desde un asistente de IA: estado (nunca cerrado), tema, asignado, prioridad, etiquetas y campos ([ADR-0156](adr/0156-modificar-tickets-desde-un-cliente-mcp.md)) | ❌ | Como en el panel ¹³ | Como en el panel ¹³ | Como en el panel ¹³ | ❌ |
+| Agregar una nota interna desde un asistente de IA (ADR-0156) | ❌ | Como en el panel ¹³ | Como en el panel ¹³ | Como en el panel ¹³ | ❌ |
+| Crear el issue de Linear de un ticket desde un asistente de IA (ADR-0156) | ❌ | Como en el panel ¹³ | Como en el panel ¹³ | Como en el panel ¹³ | ❌ |
 | Relacionar tickets | ❌ | Equipo | Equipo | Equipo | ❌ |
 | Descartar o restaurar, cambiar el asunto, omitir la encuesta de satisfacción | ❌ | Equipo | Equipo | Equipo | ❌ |
 | Notas internas, adjuntos, dividir un ticket | ❌ ⁸ | Trabaja | ✅ | ✅ | ❌ |
@@ -71,12 +74,17 @@ mensajes que ve, pero no sube ninguno.
 «Responder a los clientes», el producto tiene encendido «Responder desde asistentes de IA» y el agente no superó el
 límite de respuestas por hora de la organización. La respuesta sale 60 segundos después y se puede deshacer en el
 panel. Slackbot no puede responder.
+¹³ Con las mismas reglas que la misma acción en el panel, y además con tres condiciones: el asistente tiene el permiso del
+grupo («Editar los tickets», «Agregar notas internas», «Derivar a otros equipos» o «Crear el issue de Linear»), el
+producto tiene encendido el interruptor del grupo y el agente no superó el límite de modificaciones por hora de la
+organización (60 por defecto, de 1 a 500). Desde un asistente un ticket nunca pasa a «cerrado». Slackbot no puede.
 
 ## Derivaciones
 
 | Acción | Lector | Agente | Supervisor | Admin. producto | Admin. organización |
 |---|---|---|---|---|---|
 | Derivar un ticket, contestar una solicitud de información | ❌ | Equipo | Equipo | Equipo | ❌ |
+| Derivar un ticket desde un asistente de IA (ADR-0156) | ❌ | Equipo ¹³ | Equipo ¹³ | Equipo ¹³ | ❌ |
 | Tomar, pedir información, devolver, redirigir | ❌ | Derivación | Derivación | Derivación | ❌ |
 | Resolver | ❌ | Derivación, si la tomó | Derivación | Derivación | ❌ |
 | Asignar o liberar | ❌ | Derivación | ✅ | ✅ | ❌ |
@@ -114,6 +122,7 @@ diálogo ni las colas de los equipos, y no es asignable.
 | Ver los alias de los grupos que apuntan al producto (condición de alias de las reglas, filtros de los informes) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | Contenido de los tickets para los asistentes de IA (cuatro interruptores, [ADR-0104](adr/0104-contenido-de-los-tickets-en-los-clientes-mcp.md)) | ❌ | ❌ | ❌ | Si la organización lo permite ¹¹ | ✅ ¹¹ |
 | Responder desde asistentes de IA (interruptor del producto, [ADR-0153](adr/0153-responder-desde-un-cliente-mcp.md)) | ❌ | ❌ | ❌ | Si la organización lo permite ¹¹ | ✅ ¹¹ |
+| Editar tickets, notas internas, derivar y issues de Linear desde asistentes de IA (cuatro interruptores del producto, [ADR-0156](adr/0156-modificar-tickets-desde-un-cliente-mcp.md)) | ❌ | ❌ | ❌ | Si la organización lo permite ¹¹ | ✅ ¹¹ |
 
 ³ Algunas pantallas de configuración se pueden leer sin rol en el producto; las de trabajo diario no.
 
@@ -130,8 +139,8 @@ integraciones; el nombre, la ayuda y las opciones son de la organización.
 es una excepción a la regla de que no opera los productos, porque autoriza una salida de datos de la
 organización hacia un tercero. El Administrador del producto los ve siempre, pero solo los cambia en sus
 productos mientras la organización lo permite; si la organización lo retira, los interruptores quedan
-como están. El interruptor «Responder desde asistentes de IA» tiene su propio permiso de la organización, distinto
-del permiso del contenido.
+como están. Los interruptores de acciones («Responder desde asistentes de IA» y los cuatro grupos de ADR-0156) tienen su propio
+permiso de la organización, distinto del permiso del contenido y el mismo para los cinco.
 
 ### Respuestas rápidas
 
@@ -183,10 +192,11 @@ Los filtros por grupo de productos y por alias no cambian quién ve un reporte: 
 | Importar desde Zendesk | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Motor de búsqueda de tickets | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Retención de adjuntos y contenido en integraciones | ❌ | ❌ | ❌ | Solo ver | ✅ |
-| Asistentes de IA: habilitarlos, sus permisos de contenido y el permiso de responder ([ADR-0104](adr/0104-contenido-de-los-tickets-en-los-clientes-mcp.md), [ADR-0153](adr/0153-responder-desde-un-cliente-mcp.md)) | ❌ | ❌ | ❌ | Solo ver | ✅ |
+| Asistentes de IA: habilitarlos, sus permisos de contenido y sus permisos de acciones: responder, editar tickets, notas internas, derivar y Linear (no para Slackbot) ([ADR-0104](adr/0104-contenido-de-los-tickets-en-los-clientes-mcp.md), [ADR-0153](adr/0153-responder-desde-un-cliente-mcp.md), [ADR-0156](adr/0156-modificar-tickets-desde-un-cliente-mcp.md)) | ❌ | ❌ | ❌ | Solo ver | ✅ |
 | Permitir que el administrador de cada producto encienda el contenido de sus productos para los asistentes de IA | ❌ | ❌ | ❌ | Solo ver | ✅ |
-| Permitir que el administrador de cada producto encienda las respuestas desde asistentes de IA en sus productos | ❌ | ❌ | ❌ | Solo ver | ✅ |
+| Permitir que el administrador de cada producto encienda las acciones desde asistentes de IA en sus productos (responder y los cuatro grupos de ADR-0156) | ❌ | ❌ | ❌ | Solo ver | ✅ |
 | Límite de respuestas por agente y por hora desde asistentes de IA | ❌ | ❌ | ❌ | Solo ver | ✅ |
+| Límite de modificaciones por agente y por hora desde asistentes de IA (60 por defecto, [ADR-0156](adr/0156-modificar-tickets-desde-un-cliente-mcp.md)) | ❌ | ❌ | ❌ | Solo ver | ✅ |
 | Estado de la instalación y primeros pasos | ❌ | ❌ | ❌ | ❌ | ✅ |
 
 ⁶ Nadie puede cambiar su propia cuenta (roles, administración, desactivación): lo hace otro

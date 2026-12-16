@@ -735,6 +735,28 @@ describe('the links of a message and its copied files', () => {
 });
 
 // ADR-0153 §8: a reply an agent's AI assistant wrote names the assistant next to its author, in the panel only.
+// ADR-0156 §11: an internal note an agent's AI assistant wrote names the assistant next to its author, in the panel only; a «Todo» fact too.
+describe('a note and a fact written from an AI assistant (ADR-0156 §11)', () => {
+  const withNote = (viaMcpClient?: 'claude' | 'cursor') => ticket().messages.map((m) => (m.id === 'm2' ? { ...m, ...(viaMcpClient === undefined ? {} : { viaMcpClient }) } : m));
+  const note = (messages: ReturnType<typeof withNote>) => make({ messages }).findAll('article')[1]!;
+
+  it('names the assistant by its catalog name next to the author of the note', () => {
+    const article = note(withNote('cursor'));
+    expect(article.get('[data-part="author"]').text()).toBe('Ada Agent');
+    expect(article.get('[data-part="via-mcp-client"]').text()).toBe('vía Cursor');
+  });
+
+  it('says nothing more for a note written in the panel', () => {
+    expect(note(withNote()).find('[data-part="via-mcp-client"]').exists()).toBe(false);
+  });
+
+  it('names the assistant on a fact placed among the messages by «Todo»', () => {
+    const via: TicketActivityEntry = { id: 'f1', type: 'PRIORITY_CHANGED', occurredAt: '2026-10-08T09:30:00.000Z', actor: { type: 'AGENT', id: 'a1', viaMcpClient: 'claude' }, from: 'NORMAL', to: 'HIGH' };
+    const wrapper = make({ facts: [via], contactId: 'ct1' });
+    expect(wrapper.get('[data-type="PRIORITY_CHANGED"] [data-part="via-mcp-client"]').text()).toBe('vía Claude');
+  });
+});
+
 describe('a reply written from an AI assistant (ADR-0153 §8)', () => {
   const withReply = (viaMcpClient?: 'claude' | 'cursor') =>
     ticket().messages.map((m) =>

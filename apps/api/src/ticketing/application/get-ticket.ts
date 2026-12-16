@@ -205,6 +205,8 @@ export interface AgentTicketView extends Partial<ImportedSource> {
     readonly author: { readonly type: 'CONTACT' | 'AGENT' | 'AUTOMATION' | 'INTEGRATION'; readonly id: string } | { readonly type: 'IMPORTED'; readonly displayName: string };
     /** ADR-0110 §5: the agent who wrote this requester message of an internal request (the author stays the requester contact); absent on every other message. */
     readonly writtenByAgentId?: string;
+    /** ADR-0156 §11: the MCP client whose assistant wrote this internal note for the agent (an OAuth client id); absent on every other message (a reply's is in `reply`). Agents only. */
+    readonly viaMcpClient?: McpOAuthClientId;
     /**
      * ADR-0125 §1: on a copy an internal request took of a customer who is not this ticket's contact, that customer's name, as their ticket keeps it. Never
      * their address or phone (as ADR-0055 §6 for a specialist); absent on every other message.
@@ -538,7 +540,7 @@ export class GetTicket {
       ...(reviewAutomationRules ? { reviewAutomationRules: true as const } : {}),
       ...(sla === undefined ? {} : { sla }),
       messages: thread.map((message: Message) => {
-        const { id, visibility, author, body, bodyFormat, createdAt, reply, email, writtenByAgentId, copiedFrom, links: marks, tables: tableMarks } = message.toSnapshot();
+        const { id, visibility, author, body, bodyFormat, createdAt, reply, email, writtenByAgentId, viaMcpClient, copiedFrom, links: marks, tables: tableMarks } = message.toSnapshot();
         const source = copiedFrom === undefined ? undefined : links.link(copiedFrom.ticketId);
         const splitId = links.splitOf(id);
         const splitTo = splitId === undefined ? undefined : links.link(splitId);
@@ -551,6 +553,7 @@ export class GetTicket {
           visibility,
           author,
           ...(writtenByAgentId === undefined ? {} : { writtenByAgentId }),
+          ...(viaMcpClient === undefined ? {} : { viaMcpClient }), // ADR-0156 §11: a note an assistant wrote; a reply's mark is inside `reply`
           ...(authorName === undefined ? {} : { authorName }),
           ...(source === undefined || copiedFrom === undefined ? {} : { copiedFrom: { ...source, messageId: source.ticketId === null ? null : copiedFrom.messageId } }),
           ...(splitTo === undefined ? {} : { splitTo }),

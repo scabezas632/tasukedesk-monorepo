@@ -3,8 +3,11 @@ import { z } from 'zod';
 /** ADR-0104 §7: the four kinds of ticket content a client may receive, each optional (left out: off). */
 const contentPermissions = { conversation: z.boolean().optional(), internalNotes: z.boolean().optional(), escalationDialogue: z.boolean().optional(), ticketData: z.boolean().optional() };
 
-/** ADR-0153 §5: the one action a client may take, replying to tickets, optional (left out: off). Whether a client may have it (never Slackbot, §6) is the API's to say. */
-const actionPermissions = { reply: z.boolean().optional() };
+/**
+ * ADR-0153 §5, ADR-0156 §8: the actions a client may take, replying to tickets and the four groups of ADR-0156 (editing them, internal notes, escalating and the Linear
+ * issue), each optional (left out: off). Whether a client may have them (never Slackbot, ADR-0153 §6, ADR-0156 §9) is the API's to say.
+ */
+const actionPermissions = { reply: z.boolean().optional(), editTicket: z.boolean().optional(), internalNote: z.boolean().optional(), escalate: z.boolean().optional(), linearIssue: z.boolean().optional() };
 
 /**
  * The whole list of enabled clients, each by its id with its content permissions and its actions, and nothing else. Which ids exist, whether one can be enabled (Slackbot needs Slack) and who may change it

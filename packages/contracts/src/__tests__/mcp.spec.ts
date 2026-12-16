@@ -10,6 +10,16 @@ import {
   getTicketConversationToolResultSchema,
   getTicketToolArgumentsSchema,
   replyToTicketToolArgumentsSchema,
+  getTicketOptionsToolArgumentsSchema,
+  getTicketOptionsToolResultSchema,
+  updateTicketToolArgumentsSchema,
+  addInternalNoteToolArgumentsSchema,
+  addInternalNoteToolResultSchema,
+  escalateTicketToolArgumentsSchema,
+  escalateTicketToolResultSchema,
+  openLinearIssueToolArgumentsSchema,
+  openLinearIssueToolResultSchema,
+  updateTicketToolResultSchema,
   replyToTicketToolResultSchema,
   mcpConsentSchema,
   getTicketToolResultSchema,
@@ -95,12 +105,12 @@ describe('the MCP clients setting (ADR-0103 §6)', () => {
 
   it('reads the enabled clients, when the list last changed (null: never set, so none) and where each known client stands', () => {
     expect(mcpClientsSchema.safeParse({ clients: [], updatedAt: null, catalog: [standing(false, false)] }).success).toBe(true);
-    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'slackbot', conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, reply: false }], updatedAt: '2026-11-07T10:00:00.000Z', catalog: [standing(true, true)] }).success).toBe(true);
-    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'slackbot', conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, reply: false }], updatedAt: '2026-11-07T10:00:00.000Z', catalog: [standing(true, false)] }).success).toBe(true);
+    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'slackbot', conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, reply: false, editTicket: false, internalNote: false, escalate: false, linearIssue: false }], updatedAt: '2026-11-07T10:00:00.000Z', catalog: [standing(true, true)] }).success).toBe(true);
+    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'slackbot', conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, reply: false, editTicket: false, internalNote: false, escalate: false, linearIssue: false }], updatedAt: '2026-11-07T10:00:00.000Z', catalog: [standing(true, false)] }).success).toBe(true);
   });
 
   it('says, for each enabled client, every one of the four content permissions of ADR-0104 §7', () => {
-    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'claude', conversation: false, internalNotes: true, escalationDialogue: false, ticketData: false, reply: false }], updatedAt: null, catalog: [] }).success).toBe(true);
+    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'claude', conversation: false, internalNotes: true, escalationDialogue: false, ticketData: false, reply: false, editTicket: false, internalNote: false, escalate: false, linearIssue: false }], updatedAt: null, catalog: [] }).success).toBe(true);
     expect(mcpClientsSchema.safeParse({ clients: [{ client: 'claude' }], updatedAt: null, catalog: [] }).success).toBe(false);
     expect(mcpClientsSchema.safeParse({ clients: [{ client: 'claude', conversation: false, internalNotes: true, escalationDialogue: false }], updatedAt: null, catalog: [] }).success).toBe(false);
   });
@@ -435,8 +445,8 @@ describe('the ticket data of get_ticket (ADR-0104 §5)', () => {
     expect(parsed({ fields: [{ ...field, type: 'CONTEXT' }] })).toBe(false);
   });
 
-  it('offers its own OAuth scope after the escalation dialogue (ADR-0104 §2)', () => {
-    expect(MCP_OAUTH_SCOPES).toEqual(['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes', 'mcp:escalation-dialogue', 'mcp:ticket-data', 'mcp:reply']);
+  it('offers its own OAuth scope after the escalation dialogue (ADR-0104 §2) and one per action group of ADR-0156 §7', () => {
+    expect(MCP_OAUTH_SCOPES).toEqual(['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes', 'mcp:escalation-dialogue', 'mcp:ticket-data', 'mcp:reply', 'mcp:edit', 'mcp:note', 'mcp:escalate', 'mcp:linear']);
   });
 });
 
@@ -604,5 +614,113 @@ describe('the count_tickets tool result (ADR-0128 §3, §4)', () => {
   it('reply_to_ticket: answers facts only', () => {
     const facts = { ticket: 'IBU-1042', messageId: '00000000-0000-7000-8000-0000000000a1', sendAt: '2026-12-15T12:01:00.000Z', url: null };
     expect(replyToTicketToolResultSchema.parse({ ...facts, body: 'Secret', email: 'jane@example.com' })).toEqual(facts);
+  });
+  it('get_ticket_options: takes the exact ticket number and nothing else (ADR-0156 §2)', () => {
+    expect(getTicketOptionsToolArgumentsSchema.parse({ ticket: 'IBU-1042' })).toEqual({ ticket: 'IBU-1042' });
+    for (const args of [{}, { ticket: 'ibu-1042' }, { ticket: 'IBU-1042', product: 'IBU' }]) {
+      expect(getTicketOptionsToolArgumentsSchema.safeParse(args).success).toBe(false);
+    }
+  });
+
+  it('get_ticket_options: answers ids and names by group, never an e-mail, and a group the caller may not use is null (ADR-0156 §2)', () => {
+    const id = '00000000-0000-7000-8000-0000000000b1';
+    const base = { ticket: 'IBU-1', edit: null, ticketData: null, escalate: null, url: null };
+    expect(getTicketOptionsToolResultSchema.safeParse(base).success).toBe(true);
+    const full = {
+      ...base,
+      edit: { statuses: [{ id, name: 'Open' }], topics: [{ id, name: 'Billing' }], priorities: [{ id: 'HIGH', name: 'High' }], assignees: [{ id, name: 'Ada' }] },
+      ticketData: { tags: [{ id, name: 'vip' }], moreTags: 0, fields: [{ key: 'plan', label: 'Plan', type: 'SELECT', options: [{ value: 'pro', label: 'Pro' }], moreOptions: 0 }] },
+      escalate: { teams: [{ id, name: 'Billing L2' }] },
+    };
+    expect(getTicketOptionsToolResultSchema.safeParse(full).success).toBe(true);
+    const parsed = getTicketOptionsToolResultSchema.parse({ ...full, edit: { ...full.edit, assignees: [{ id, name: 'Ada', email: 'ada@example.com' }] } });
+    expect(parsed.edit?.assignees[0]).not.toHaveProperty('email');
+    expect(getTicketOptionsToolResultSchema.safeParse({ ...full, ticketData: { ...full.ticketData, fields: [{ ...full.ticketData.fields[0], type: 'FILE' }] } }).success).toBe(false);
+  });
+
+  it('update_ticket: takes the ticket and at least one change, each of the closed shapes, and nothing else (ADR-0156 §3)', () => {
+    const id = '00000000-0000-7000-8000-0000000000b1';
+    expect(updateTicketToolArgumentsSchema.parse({ ticket: 'IBU-1042', priority: 'HIGH' })).toEqual({ ticket: 'IBU-1042', priority: 'HIGH' });
+    expect(updateTicketToolArgumentsSchema.safeParse({ ticket: 'IBU-1042', assigneeId: null }).success).toBe(true);
+    expect(
+      updateTicketToolArgumentsSchema.safeParse({
+        ticket: 'IBU-1042',
+        statusId: id,
+        topicId: id,
+        assigneeId: id,
+        priority: 'LOW',
+        tags: { add: [id], remove: [id] },
+        fields: { plan: 'pro', seats: 3, vip: true, areas: ['a', 'b'], notes: null },
+      }).success,
+    ).toBe(true);
+    for (const args of [
+      { ticket: 'IBU-1042' },
+      { ticket: 'IBU-1042', tags: {} },
+      { ticket: 'IBU-1042', fields: {} },
+      { priority: 'HIGH' },
+      { ticket: 'IBU-1042', priority: 'CRITICAL' },
+      { ticket: 'IBU-1042', statusId: 'closed' },
+      { ticket: 'IBU-1042', assigneeId: 'ada' },
+      { ticket: 'IBU-1042', tags: { add: ['x'] } },
+      { ticket: 'IBU-1042', tags: { add: Array.from({ length: 51 }, () => id) } },
+      { ticket: 'IBU-1042', fields: { plan: { value: 'a', label: 'A' } } },
+      { ticket: 'IBU-1042', fields: { 'bad key': 'x' } },
+      { ticket: 'IBU-1042', fields: { plan: 'x'.repeat(1001) } },
+      { ticket: 'IBU-1042', priority: 'HIGH', subject: 'x' },
+    ]) {
+      expect(updateTicketToolArgumentsSchema.safeParse(args).success, JSON.stringify(args)).toBe(false);
+    }
+  });
+
+  it('update_ticket: answers the number, the changes applied, the one refused with its closed reason and the link (ADR-0156 §3)', () => {
+    const ok = { ticket: 'IBU-1042', applied: ['priority', 'topic'], refused: null, url: null };
+    expect(updateTicketToolResultSchema.parse(ok)).toEqual(ok);
+    const refused = { ...ok, refused: { change: 'status', reason: 'closed_status', message: 'The assistant cannot move a ticket to a closed status.' } };
+    expect(updateTicketToolResultSchema.safeParse(refused).success).toBe(true);
+    expect(updateTicketToolResultSchema.safeParse({ ...ok, applied: ['subject'] }).success).toBe(false);
+    expect(updateTicketToolResultSchema.safeParse({ ...refused, refused: { ...refused.refused, reason: 'because' } }).success).toBe(false);
+    expect(updateTicketToolResultSchema.parse({ ...ok, body: 'secret' })).not.toHaveProperty('body');
+  });
+  it('add_internal_note: takes the number and a Markdown text of the panel\'s largest length, and nothing else (ADR-0156 §4)', () => {
+    expect(addInternalNoteToolArgumentsSchema.parse({ ticket: 'IBU-1042', body: 'Checked **billing**' })).toEqual({ ticket: 'IBU-1042', body: 'Checked **billing**' });
+    expect(addInternalNoteToolArgumentsSchema.safeParse({ ticket: 'IBU-1042', body: 'x'.repeat(25_000) }).success).toBe(true);
+    for (const args of [
+      { ticket: 'IBU-1042', body: '' },
+      { ticket: 'IBU-1042', body: 'x'.repeat(25_001) },
+      { ticket: 'ibu-1042', body: 'Hi' },
+      { ticket: 'IBU-1042', body: 'Hi', attachmentIds: [] },
+      { ticket: 'IBU-1042', body: 'Hi', visibility: 'PUBLIC' },
+    ]) {
+      expect(addInternalNoteToolArgumentsSchema.safeParse(args).success, JSON.stringify(args)).toBe(false);
+    }
+    const id = '00000000-0000-7000-8000-0000000000b1';
+    expect(addInternalNoteToolResultSchema.parse({ ticket: 'IBU-1', noteId: id, url: null, body: 'secret' })).toEqual({ ticket: 'IBU-1', noteId: id, url: null });
+  });
+
+  it('escalate_ticket: takes a team id, a reason up to 1000 and a summary up to 5000 characters, and nothing else (ADR-0156 §5)', () => {
+    const teamId = '00000000-0000-7000-8000-0000000000b1';
+    const ok = { ticket: 'IBU-1042', teamId, reason: 'Needs billing', summary: 'The customer was charged twice' };
+    expect(escalateTicketToolArgumentsSchema.parse(ok)).toEqual(ok);
+    expect(escalateTicketToolArgumentsSchema.parse({ ...ok, reason: '  padded  ' }).reason).toBe('padded');
+    for (const args of [
+      { ...ok, teamId: 'Billing L2' },
+      { ...ok, reason: '' },
+      { ...ok, reason: 'x'.repeat(1001) },
+      { ...ok, summary: ' ' },
+      { ...ok, summary: 'x'.repeat(5001) },
+      { ...ok, extra: 1 },
+      { ticket: 'IBU-1042', teamId, reason: 'r' },
+    ]) {
+      expect(escalateTicketToolArgumentsSchema.safeParse(args).success, JSON.stringify(args)).toBe(false);
+    }
+    expect(escalateTicketToolResultSchema.safeParse({ ticket: 'IBU-1', escalationId: teamId, team: { id: teamId, name: 'Billing L2' }, url: null }).success).toBe(true);
+  });
+
+  it('open_linear_issue: takes the number alone and answers whether it created the issue, its identifier and address (ADR-0156 §6)', () => {
+    expect(openLinearIssueToolArgumentsSchema.parse({ ticket: 'IBU-1042' })).toEqual({ ticket: 'IBU-1042' });
+    expect(openLinearIssueToolArgumentsSchema.safeParse({ ticket: 'IBU-1042', teamId: 'x' }).success).toBe(false);
+    const result = { ticket: 'IBU-1042', created: false, issue: { identifier: 'ENG-123', url: 'https://linear.app/x/issue/ENG-123' } };
+    expect(openLinearIssueToolResultSchema.parse({ ...result, token: 'secret' })).toEqual(result);
+    expect(openLinearIssueToolResultSchema.safeParse({ ...result, created: 'yes' }).success).toBe(false);
   });
 });

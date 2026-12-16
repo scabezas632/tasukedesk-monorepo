@@ -1,4 +1,8 @@
+import { MCP_OAUTH_CLIENT_IDS } from '@tasuke/contracts/mcp-client-ids';
 import type { McpOAuthClientId } from '@tasuke/contracts/mcp-client-ids';
+
+/** A stored client id that is not a known OAuth client (a retired one) reads as no mark: the agent's view must still validate (ADR-0156 §11). */
+const knownClientOf = (stored: string | null | undefined): McpOAuthClientId | undefined => MCP_OAUTH_CLIENT_IDS.find((client) => client === stored);
 import { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
@@ -88,6 +92,7 @@ const toAggregate = (doc: MessageDoc): Message =>
       ...(doc.knownMessageIds === undefined || doc.knownMessageIds === null || doc.knownMessageIds.length === 0 ? {} : { knownMessageIds: [...doc.knownMessageIds] }),
       ...(typeof doc.importVersion === 'number' ? { importVersion: doc.importVersion } : {}), // absent before ADR-0106: the first, never migrated
       ...(doc.writtenByAgentId === undefined || doc.writtenByAgentId === null ? {} : { writtenByAgentId: fromBinary(doc.writtenByAgentId) }), // absent before ADR-0110: unsigned
+      ...(knownClientOf(doc.viaMcpClient) === undefined ? {} : { viaMcpClient: knownClientOf(doc.viaMcpClient) as McpOAuthClientId }), // absent before ADR-0156: a note by hand
       ...(doc.copiedFrom === undefined || doc.copiedFrom === null ? {} : { copiedFrom: { ticketId: fromBinary(doc.copiedFrom.ticketId), messageId: fromBinary(doc.copiedFrom.messageId) } }), // absent before ADR-0095: written here
       ...linksOf(doc.pii.links ?? []), // absent before ADR-0108: none, never migrated
       ...tablesOf(doc.pii.tables ?? []), // absent before ADR-0137: none, never migrated
@@ -109,7 +114,7 @@ const replyMarksOf = (doc: MessageDoc): { copyChange?: { add: string[]; remove: 
     ...(doc.reply?.fieldRequestId === undefined || doc.reply.fieldRequestId === null ? {} : { fieldRequestId: fromBinary(doc.reply.fieldRequestId) }),
     ...(deliveredCc === undefined ? {} : { deliveredCc: [...deliveredCc] }),
     ...(doc.reply?.fromAgentEmail === true ? { fromAgentEmail: true as const } : {}), // ADR-0150: none before it
-    ...(doc.reply?.viaMcpClient === undefined || doc.reply.viaMcpClient === null ? {} : { viaMcpClient: doc.reply.viaMcpClient as McpOAuthClientId }), // ADR-0153: none before it
+    ...(knownClientOf(doc.reply?.viaMcpClient) === undefined ? {} : { viaMcpClient: knownClientOf(doc.reply?.viaMcpClient) as McpOAuthClientId }), // ADR-0153: none before it
   };
 };
 
@@ -184,6 +189,7 @@ export class MongoMessageRepository implements MessageRepository {
       ...(s.knownMessageIds === undefined || s.knownMessageIds.length === 0 ? {} : { knownMessageIds: [...s.knownMessageIds] }),
       ...(s.importVersion === undefined ? {} : { importVersion: s.importVersion }),
       ...(s.writtenByAgentId === undefined ? {} : { writtenByAgentId: toBinary(s.writtenByAgentId) }),
+      ...(s.viaMcpClient === undefined ? {} : { viaMcpClient: s.viaMcpClient }),
       ...(s.copiedFrom === undefined ? {} : { copiedFrom: { ticketId: toBinary(s.copiedFrom.ticketId), messageId: toBinary(s.copiedFrom.messageId) } }),
     };
     return this.writer.saveAggregate(this.messages, message, { aggregateType: 'Message', document });

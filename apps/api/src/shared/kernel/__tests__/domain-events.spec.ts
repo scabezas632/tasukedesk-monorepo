@@ -23,6 +23,28 @@ describe('actorSummary', () => {
   });
 });
 
+describe('actorSummary and the MCP client (ADR-0156 §11)', () => {
+  it('keeps the OAuth MCP client of an agent next to the agent id', () => {
+    expect(actorSummary({ ...agent, viaMcpClient: 'claude' })).toEqual({ type: 'AGENT', id: 'agent-1', viaMcpClient: 'claude' });
+  });
+
+  it('adds no key for a panel agent, a personal-access-token agent or any other kind of actor', () => {
+    const actors: ActorRef[] = [
+      agent,
+      { ...agent, credential: 'PERSONAL_ACCESS_TOKEN' },
+      { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: 'c-1', productId: 'p-1', companyScope: false },
+      { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: 'p-1', apiKeyId: 'key-1', scopes: [] },
+      { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: 'p-1', ruleId: 'rule-1' },
+      { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' },
+    ];
+    for (const actor of actors) expect(actorSummary(actor)).not.toHaveProperty('viaMcpClient');
+  });
+
+  it('adds no key for an agent that did not come through an MCP client', () => {
+    expect(Object.keys(actorSummary(agent))).toEqual(['type', 'id']);
+  });
+});
+
 describe('DefaultDomainContextFactory', () => {
   const make = () => {
     const clock = new FakeClock();
@@ -66,6 +88,21 @@ class SampleThing extends AggregateRoot<string> {
     this.record(eventOf('sample.touched', { type: 'SampleThing', id: this.id, productId: null }, { n: 1 }, ctx));
   }
 }
+
+describe('eventOf and the MCP client (ADR-0156 §11)', () => {
+  const factory = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+  const aggregate = { type: 'SampleThing', id: 'a-1', productId: 'p-1' };
+
+  it('copies the MCP client of the actor next to the actor summary', () => {
+    const ctx = factory.create({ actor: { ...agent, viaMcpClient: 'chatgpt' } });
+    expect(eventOf('sample.touched', aggregate, {}, ctx).actor).toEqual({ type: 'AGENT', id: 'agent-1', viaMcpClient: 'chatgpt' });
+  });
+
+  it('stamps no MCP client when the actor has none', () => {
+    const ctx = factory.create({ actor: agent });
+    expect(eventOf('sample.touched', aggregate, {}, ctx).actor).toStrictEqual({ type: 'AGENT', id: 'agent-1' });
+  });
+});
 
 describe('eventOf', () => {
   it('stamps id, time, tenant, actor and correlation from the context', () => {

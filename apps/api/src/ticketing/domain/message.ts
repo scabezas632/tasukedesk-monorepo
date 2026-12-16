@@ -86,6 +86,12 @@ export interface MessageSnapshot {
    */
   writtenByAgentId?: string;
   /**
+   * ADR-0156 §11: on an internal note, the MCP client (an OAuth client id such as `claude`) whose assistant wrote it for the agent; the author stays the agent. A reply keeps
+   * its own mark inside `reply` (ADR-0153 §2). Shown to agents in the panel only: never in the customer's view, the widget, the e-mail or an event payload. Absent on every
+   * other message and on every message stored before it. Not personal data.
+   */
+  viaMcpClient?: McpOAuthClientId;
+  /**
    * ADR-0095 §4: the message of another ticket this one is a copy of, by id, when a move to another product copied it into the ticket it opened. Absent for
    * every other message and on every message stored before it. Not personal data.
    */
@@ -620,7 +626,7 @@ export class Message extends AggregateRoot<string> {
 
   /** An agent leaves a note. Whether this agent may see the ticket is the use case's to decide: the policy needs the ticket. */
   static internalNote(
-    input: { ticketId: string; productId: string | null; agentId: string; body: string; bodyFormat?: MessageBodyFormat; attachmentIds?: readonly string[]; email?: EmailDetailsInput },
+    input: { ticketId: string; productId: string | null; agentId: string; body: string; bodyFormat?: MessageBodyFormat; attachmentIds?: readonly string[]; email?: EmailDetailsInput; viaMcpClient?: McpOAuthClientId },
     ctx: DomainContext,
   ): Result<Message, InvalidMessageDataError | InvalidMessageMarkdownError> {
     if (input.productId !== null && !isCanonicalUuid(input.productId)) return invalid('productId'); // null: a note on a ticket in triage, without a product (ADR-0018)
@@ -634,6 +640,7 @@ export class Message extends AggregateRoot<string> {
     );
     if (message.isErr()) return message;
     const created = message.unwrap();
+    if (input.viaMcpClient !== undefined) created.state.viaMcpClient = input.viaMcpClient; // ADR-0156 §11
     created.record(eventOf(INTERNAL_NOTE_ADDED, { type: 'Message', id: created.id, productId: input.productId }, { ticketId: input.ticketId, productId: input.productId, messageId: created.id, visibility: MessageVisibility.INTERNAL }, ctx));
     return Ok(created);
   }
@@ -1064,9 +1071,12 @@ export class Message extends AggregateRoot<string> {
     return this.state.reply?.fromAgentEmail === true;
   }
 
-  /** ADR-0153 §2: the MCP client whose assistant wrote this reply for the agent; `undefined` for any other message. For agents' views only. */
+  /**
+   * ADR-0153 §2, ADR-0156 §11: the MCP client whose assistant wrote this message for the agent: the reply's mark for a reply, the note's for a note; `undefined` for any
+   * other message. Not "is an assistant's reply": ask `reply` for that. For agents' views only.
+   */
   get viaMcpClient(): McpOAuthClientId | undefined {
-    return this.state.reply?.viaMcpClient;
+    return this.state.reply?.viaMcpClient ?? this.state.viaMcpClient;
   }
 
   /** ADR-0141 §5: whether this reply carries the ticket's public conversation under it; `false` for any other message. */

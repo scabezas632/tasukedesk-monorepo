@@ -865,6 +865,17 @@ export type AgentTicketViewMessagesItemAuthor = {
   type: 'IMPORTED';
 };
 
+export type AgentTicketViewMessagesItemViaMcpClient = typeof AgentTicketViewMessagesItemViaMcpClient[keyof typeof AgentTicketViewMessagesItemViaMcpClient];
+
+
+export const AgentTicketViewMessagesItemViaMcpClient = {
+  claude: 'claude',
+  chatgpt: 'chatgpt',
+  cursor: 'cursor',
+  gemini: 'gemini',
+  'mcp-remote': 'mcp-remote',
+} as const;
+
 export type AgentTicketViewMessagesItemVisibility = typeof AgentTicketViewMessagesItemVisibility[keyof typeof AgentTicketViewMessagesItemVisibility];
 
 
@@ -1112,6 +1123,7 @@ export type AgentTicketViewMessagesItem = {
   reply: ReplyDelivery | null;
   splitTo?: TicketLink;
   tables?: MessageTable[];
+  viaMcpClient?: AgentTicketViewMessagesItemViaMcpClient;
   visibility: AgentTicketViewMessagesItemVisibility;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   writtenByAgentId?: string;
@@ -2829,6 +2841,14 @@ export interface ConfigureLinearProductLinkRequest {
   teamId: LinearId;
 }
 
+export interface ConfigureMcpActionLimitRequest {
+  /**
+     * @minimum 1
+     * @maximum 500
+     */
+  perHour: number;
+}
+
 export interface ConfigureMcpActionsDelegationRequest {
   productAdminsMayConfigure: boolean;
 }
@@ -2848,8 +2868,12 @@ export const ConfigureMcpClientsRequestClientsItemClient = {
 export type ConfigureMcpClientsRequestClientsItem = {
   client: ConfigureMcpClientsRequestClientsItemClient;
   conversation?: boolean;
+  editTicket?: boolean;
+  escalate?: boolean;
   escalationDialogue?: boolean;
+  internalNote?: boolean;
   internalNotes?: boolean;
+  linearIssue?: boolean;
   reply?: boolean;
   ticketData?: boolean;
 };
@@ -2876,6 +2900,10 @@ export interface ConfigurePersonalAccessTokensSettingRequest {
 }
 
 export interface ConfigureProductMcpActionsRequest {
+  editTicket?: boolean;
+  escalate?: boolean;
+  internalNote?: boolean;
+  linearIssue?: boolean;
   reply: boolean;
 }
 
@@ -5314,6 +5342,19 @@ export interface MailboxList {
   items: Mailbox[];
 }
 
+export interface McpActionLimit {
+  /**
+     * @minimum 1
+     * @maximum 500
+     */
+  perHour: number;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  updatedAt: string | null;
+}
+
 export interface McpActionsDelegation {
   productAdminsMayConfigure: boolean;
   /**
@@ -5370,8 +5411,12 @@ export const McpClientsClientsItemClient = {
 export type McpClientsClientsItem = {
   client: McpClientsClientsItemClient;
   conversation: boolean;
+  editTicket: boolean;
+  escalate: boolean;
   escalationDialogue: boolean;
+  internalNote: boolean;
   internalNotes: boolean;
+  linearIssue: boolean;
   reply: boolean;
   ticketData: boolean;
 };
@@ -5407,6 +5452,10 @@ export const McpConsentScopesItem = {
   'mcp:escalation-dialogue': 'mcp:escalation-dialogue',
   'mcp:ticket-data': 'mcp:ticket-data',
   'mcp:reply': 'mcp:reply',
+  'mcp:edit': 'mcp:edit',
+  'mcp:note': 'mcp:note',
+  'mcp:escalate': 'mcp:escalate',
+  'mcp:linear': 'mcp:linear',
 } as const;
 
 export type McpConsentStatus = typeof McpConsentStatus[keyof typeof McpConsentStatus];
@@ -6272,6 +6321,10 @@ export interface ProductList {
 }
 
 export interface ProductMcpActions {
+  editTicket: boolean;
+  escalate: boolean;
+  internalNote: boolean;
+  linearIssue: boolean;
   mayConfigure: boolean;
   reply: boolean;
 }
@@ -8027,6 +8080,17 @@ export const TicketActivityActorType = {
   SYSTEM: 'SYSTEM',
 } as const;
 
+export type TicketActivityActorViaMcpClient = typeof TicketActivityActorViaMcpClient[keyof typeof TicketActivityActorViaMcpClient];
+
+
+export const TicketActivityActorViaMcpClient = {
+  claude: 'claude',
+  chatgpt: 'chatgpt',
+  cursor: 'cursor',
+  gemini: 'gemini',
+  'mcp-remote': 'mcp-remote',
+} as const;
+
 export interface TicketActivityActor {
   /**
      * @nullable
@@ -8034,6 +8098,7 @@ export interface TicketActivityActor {
      */
   id: string | null;
   type: TicketActivityActorType;
+  viaMcpClient?: TicketActivityActorViaMcpClient;
 }
 
 /**

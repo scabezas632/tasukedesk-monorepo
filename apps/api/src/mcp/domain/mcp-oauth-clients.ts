@@ -16,8 +16,16 @@ export const MCP_ESCALATION_DIALOGUE_SCOPE = 'mcp:escalation-dialogue';
 export const MCP_TICKET_DATA_SCOPE = 'mcp:ticket-data';
 /** ADR-0153 §4: replying to a ticket as the agent (`reply_to_ticket`). Asked for apart in the consent, and never added to a grant that was issued without it. */
 export const MCP_REPLY_SCOPE = 'mcp:reply';
+/** ADR-0156 §7: editing a ticket as the agent (`update_ticket`). One scope per action group, each asked for apart in the consent and never added to a grant that was issued without it. */
+export const MCP_EDIT_SCOPE = 'mcp:edit';
+/** ADR-0156 §7: adding internal notes to a ticket as the agent (`add_internal_note`). */
+export const MCP_NOTE_SCOPE = 'mcp:note';
+/** ADR-0156 §7: escalating a ticket to another team as the agent (`escalate_ticket`). */
+export const MCP_ESCALATE_SCOPE = 'mcp:escalate';
+/** ADR-0156 §7: creating the Linear issue of a ticket as the agent (`open_linear_issue`). */
+export const MCP_LINEAR_SCOPE = 'mcp:linear';
 /** Mirrors `MCP_OAUTH_SCOPES` of `@tasuke/contracts`, in its order (a test fails when they diverge). */
-export const MCP_SCOPES = [MCP_TICKETS_SCOPE, MCP_CONVERSATION_SCOPE, MCP_INTERNAL_NOTES_SCOPE, MCP_ESCALATION_DIALOGUE_SCOPE, MCP_TICKET_DATA_SCOPE, MCP_REPLY_SCOPE] as const;
+export const MCP_SCOPES = [MCP_TICKETS_SCOPE, MCP_CONVERSATION_SCOPE, MCP_INTERNAL_NOTES_SCOPE, MCP_ESCALATION_DIALOGUE_SCOPE, MCP_TICKET_DATA_SCOPE, MCP_REPLY_SCOPE, MCP_EDIT_SCOPE, MCP_NOTE_SCOPE, MCP_ESCALATE_SCOPE, MCP_LINEAR_SCOPE] as const;
 export type McpScope = (typeof MCP_SCOPES)[number];
 
 /**

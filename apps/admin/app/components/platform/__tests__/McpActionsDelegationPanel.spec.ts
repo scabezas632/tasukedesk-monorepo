@@ -11,8 +11,8 @@ afterEach(() => {
 describe('the delegation of the MCP actions', () => {
   it('shows its own title and toggle, off by default', () => {
     const wrapper = mount(McpActionsDelegationPanel, { props: { delegation: { productAdminsMayConfigure: false, updatedAt: null }, busy: false } });
-    expect(wrapper.get('h2').text()).toBe('Responder desde asistentes de IA en los productos');
-    expect(wrapper.text()).toContain('Permitir que los administradores de producto lo activen en sus productos');
+    expect(wrapper.get('h2').text()).toBe('Acciones desde asistentes de IA en los productos');
+    expect(wrapper.text()).toContain('Permitir que los administradores de producto las activen en sus productos');
     expect(wrapper.get('[data-part="mcp-actions-delegation-switch"] button[role="switch"]').attributes('aria-checked')).toBe('false');
     wrapper.unmount();
   });

@@ -215,11 +215,42 @@ describe('the consent once signed in', () => {
     expect(copy.consent.scopes.reply).toBe('responder a los clientes en su nombre. Cada respuesta sale con su firma 60 segundos después; mientras tanto, se puede deshacer en el panel');
     expect(wrapper.get('[data-part="consent-can"]').findAll('li').map((item) => item.text())).toEqual([copy.consent.scopes.tickets, copy.consent.scopes.reply]);
     // Replying is not reading content: the facts-only line stays, and the line about writing no longer says «responder».
-    expect(wrapper.get('[data-part="consent-cannot"]').findAll('li').map((item) => item.text())).toEqual([copy.consent.cannotRead, copy.consent.cannotWriteExceptReply]);
-    expect(copy.consent.cannotWriteExceptReply).not.toContain('responder');
-    // «nada más»: what it may do is the reply named above, so «No podrá» does not contradict it.
-    expect(copy.consent.cannotWriteExceptReply).toBe('cambiar ni crear nada más');
+    expect(wrapper.get('[data-part="consent-cannot"]').findAll('li').map((item) => item.text())).toEqual([copy.consent.cannotRead, copy.consent.cannotWriteExceptActions]);
+    expect(copy.consent.cannotWriteExceptActions).not.toContain('responder');
+    // «nada más»: what it may do is the action named above, so «No podrá» does not contradict it.
+    expect(copy.consent.cannotWriteExceptActions).toBe('cambiar ni crear nada más');
     expect(wrapper.find('[data-part="consent-content-notice"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it.each([
+    ['mcp:edit', 'cambiar el estado (nunca a cerrado), el tema, el asignado, la prioridad, las etiquetas y los campos de los tickets en su nombre'],
+    ['mcp:note', 'agregar notas internas a los tickets en su nombre'],
+    ['mcp:escalate', 'derivar tickets a otros equipos en su nombre'],
+    ['mcp:linear', 'crear el issue de Linear de un ticket en su nombre'],
+  ])('says in words the %s scope it asks for (ADR-0156 §12), not as a content kind, and names what it still cannot do', async (scope, text) => {
+    consent = { ...awaitingConsent, scopes: ['mcp:tickets', scope] };
+    const wrapper = await open();
+    expect(wrapper.get('[data-part="consent-can"]').findAll('li').map((item) => item.text())).toEqual([copy.consent.scopes.tickets, text]);
+    // Acting is not reading content: the facts-only line stays, the writing line says «nada más», and there is no content notice.
+    expect(wrapper.get('[data-part="consent-cannot"]').findAll('li').map((item) => item.text())).toEqual([copy.consent.cannotRead, copy.consent.cannotWriteExceptActions]);
+    expect(wrapper.find('[data-part="consent-content-notice"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('un permiso que este panel aún no describe');
+    wrapper.unmount();
+  });
+
+  it('lists several action scopes with a content scope, each in words, still naming what it cannot read', async () => {
+    consent = { ...awaitingConsent, scopes: ['mcp:tickets', 'mcp:conversation', 'mcp:reply', 'mcp:edit', 'mcp:linear'] };
+    const wrapper = await open();
+    expect(wrapper.get('[data-part="consent-can"]').findAll('li')).toHaveLength(5);
+    expect(wrapper.get('[data-part="consent-cannot"]').findAll('li').map((item) => item.text())).toEqual([
+      copy.consent.cannotReadNotes,
+      copy.consent.cannotReadDialogue,
+      copy.consent.cannotReadTicketData,
+      copy.consent.cannotReadOther,
+      copy.consent.cannotWriteExceptActions,
+    ]);
+    expect(wrapper.find('[data-part="consent-content-notice"]').exists()).toBe(true);
     wrapper.unmount();
   });
 
@@ -232,7 +263,7 @@ describe('the consent once signed in', () => {
       copy.consent.cannotReadDialogue,
       copy.consent.cannotReadTicketData,
       copy.consent.cannotReadOther,
-      copy.consent.cannotWriteExceptReply,
+      copy.consent.cannotWriteExceptActions,
     ]);
     expect(wrapper.find('[data-part="consent-content-notice"]').exists()).toBe(true);
     wrapper.unmount();

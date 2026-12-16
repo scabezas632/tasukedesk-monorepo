@@ -10,8 +10,8 @@ const view: McpClients = {
   updatedAt: null,
   catalog: [],
   clients: [
-    { client: 'slackbot', ...OFF, internalNotes: true, reply: false },
-    { client: 'claude', ...OFF, internalNotes: true, conversation: true, reply: false },
+    { client: 'slackbot', ...OFF, internalNotes: true, reply: false, editTicket: false, internalNote: false, escalate: false, linearIssue: false },
+    { client: 'claude', ...OFF, internalNotes: true, conversation: true, reply: false, editTicket: false, internalNote: false, escalate: false, linearIssue: false },
   ],
 };
 

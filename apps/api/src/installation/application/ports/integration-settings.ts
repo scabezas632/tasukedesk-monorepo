@@ -35,6 +35,13 @@ export interface McpReplyLimitSetting {
   readonly updatedBy: string;
 }
 
+/** ADR-0156 §10: the maximum of modifications per agent per hour, as kept: the value, when and by whom it was last set. */
+export interface McpActionLimitSetting {
+  readonly value: number;
+  readonly updatedAt: Date;
+  readonly updatedBy: string;
+}
+
 /** ADR-0131 §4: whether the organization lets its agents create personal access tokens (and lets the tokens authenticate), as kept: the value, when and by whom it was last set. */
 export interface PersonalAccessTokensSetting {
   readonly enabled: boolean;
@@ -84,4 +91,15 @@ export interface IntegrationSettings extends SlackDirectMessagesSettings {
   personalAccessTokens(): Promise<PersonalAccessTokensSetting | undefined>;
   /** Replaces the flag and its own instant and author; never touches another setting of the document. */
   configurePersonalAccessTokens(enabled: boolean, at: Date, agentId: string): Promise<void>;
+}
+
+/**
+ * ADR-0156 §10: the organization's limit of modifications per agent per hour, a setting of the same document as `IntegrationSettings` (the Mongo adapter
+ * implements both) with a port of its own: it is read and changed only by the action limit use cases.
+ */
+export interface McpActionLimitSettings {
+  /** `mcpActionLimitPerHour`, `undefined` while the organization never set it, which reads as the default (60). */
+  mcpActionLimit(): Promise<McpActionLimitSetting | undefined>;
+  /** Replaces the limit and its own instant and author; never touches another setting of the document (the reply limit included). */
+  configureMcpActionLimit(value: number, at: Date, agentId: string): Promise<void>;
 }

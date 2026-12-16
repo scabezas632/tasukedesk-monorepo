@@ -53,6 +53,10 @@ const mcpClientsOf = (view: McpClientsView): McpClients => ({
     escalationDialogue: entry.escalationDialogue,
     ticketData: entry.ticketData,
     reply: entry.reply,
+    editTicket: entry.editTicket,
+    internalNote: entry.internalNote,
+    escalate: entry.escalate,
+    linearIssue: entry.linearIssue,
   })),
   updatedAt: view.updatedAt === null ? null : view.updatedAt.toISOString(),
   catalog: view.catalog.map((standing) => ({

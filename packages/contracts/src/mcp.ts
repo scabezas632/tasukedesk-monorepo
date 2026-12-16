@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { mcpContentFlagsShape, optionalMcpContentFlagsShape } from './mcp-content.js';
+import { mcpTicketActionsShape, optionalMcpTicketActionsShape } from './mcp-actions.js';
 import { MCP_CLIENT_IDS, MCP_OAUTH_CLIENT_IDS } from './mcp-client-ids.js';
 import type { McpOAuthClientId } from './mcp-client-ids.js';
 import { MAX_MARKDOWN_MESSAGE_BODY } from './message-markdown.js';
@@ -13,9 +14,9 @@ export const mcpOAuthClientIdSchema = z.enum(MCP_OAUTH_CLIENT_IDS as [McpOAuthCl
 
 /**
  * One enabled client with the kinds of ticket content the organization allows it to receive (ADR-0104 §7), each one off when left out (a request or an event of
- * before ADR-0104). `reply` (ADR-0153 §5) is the action key of the client, off when left out; the API refuses it on Slackbot (§6). Strict: any other key is refused.
+ * before ADR-0104). `reply` (ADR-0153 §5) and the four groups of ADR-0156 §8 (`editTicket`, `internalNote`, `escalate`, `linearIssue`) are the action keys of the client, each off when left out; the API refuses them on Slackbot (ADR-0153 §6, ADR-0156 §9). Strict: any other key is refused.
  */
-const mcpClientEntrySchema = z.strictObject({ client: mcpClientIdSchema, ...optionalMcpContentFlagsShape, reply: z.boolean().optional() });
+const mcpClientEntrySchema = z.strictObject({ client: mcpClientIdSchema, ...optionalMcpContentFlagsShape, reply: z.boolean().optional(), ...optionalMcpTicketActionsShape });
 
 /** A list of enabled clients, each one once. */
 const mcpClientListSchema = z
@@ -46,7 +47,7 @@ export type McpClientStanding = z.infer<typeof mcpClientStandingSchema>;
  * order, with where it stands (`catalog`): what a client needs to show the clients without asking anything else.
  */
 export const mcpClientsSchema = z
-  .object({ clients: z.array(z.object({ client: mcpClientIdSchema, ...mcpContentFlagsShape, reply: z.boolean() })), updatedAt: z.iso.datetime().nullable(), catalog: z.array(mcpClientStandingSchema) })
+  .object({ clients: z.array(z.object({ client: mcpClientIdSchema, ...mcpContentFlagsShape, reply: z.boolean(), ...mcpTicketActionsShape })), updatedAt: z.iso.datetime().nullable(), catalog: z.array(mcpClientStandingSchema) })
   .meta({ id: 'McpClients' });
 export type McpClients = z.infer<typeof mcpClientsSchema>;
 
@@ -550,3 +551,139 @@ export const replyToTicketToolResultSchema = z.object({
   url: z.string().nullable(),
 });
 export type ReplyToTicketToolResult = z.infer<typeof replyToTicketToolResultSchema>;
+
+/** ADR-0156 §2: one choice of `get_ticket_options`, what a write tool takes (`id`) and what a person reads (`name`). Never an e-mail. */
+const ticketChoiceSchema = z.object({ id: z.string(), name: z.string() });
+
+/** ADR-0156 §2: the most choices of each list `get_ticket_options` answers; a list is never cut silently by the schema, so the tool reads them within these. */
+export const MCP_OPTIONS_STATUSES = 100;
+export const MCP_OPTIONS_TOPICS = 500;
+export const MCP_OPTIONS_ASSIGNEES = 200;
+export const MCP_OPTIONS_TEAMS = 100;
+
+/** ADR-0156 §2: the arguments of `get_ticket_options`, a closed schema: the exact number of one ticket. */
+export const getTicketOptionsToolArgumentsSchema = z.strictObject({
+  ticket: ticketNumberSchema.meta({ description: 'The exact ticket number, for example IBU-1042' }),
+});
+export type GetTicketOptionsToolArguments = z.infer<typeof getTicketOptionsToolArgumentsSchema>;
+
+/**
+ * ADR-0156 §2: what `get_ticket_options` answers for one ticket, facts only. `edit` (the client and the product allow «Editar el ticket»): the statuses the ticket can
+ * move to from where it is (never one of the `CLOSED` category), the active topics, the priorities and the agents who can be assigned (names only). `ticketData`
+ * (also the ticket data permission of ADR-0104): the active tags and the fields shared with integrations, never a file field. `escalate` (the group «Derivar» is
+ * on): the teams the ticket can be escalated to. A group the caller may not use is `null`, so it never says whether it exists.
+ */
+export const getTicketOptionsToolResultSchema = z.object({
+  ticket: z.string(),
+  edit: z
+    .object({
+      statuses: z.array(ticketChoiceSchema).max(MCP_OPTIONS_STATUSES),
+      topics: z.array(ticketChoiceSchema).max(MCP_OPTIONS_TOPICS),
+      priorities: z.array(ticketChoiceSchema).max(4),
+      assignees: z.array(ticketChoiceSchema).max(MCP_OPTIONS_ASSIGNEES),
+    })
+    .nullable(),
+  ticketData: z
+    .object({
+      tags: z.array(ticketChoiceSchema.extend({ name: tagNameSchema })).max(MCP_CATALOG_TAGS),
+      moreTags: z.number().int().min(0),
+      fields: z.array(catalogFieldSchema.omit({ operators: true })).max(MCP_CATALOG_FIELDS),
+    })
+    .nullable(),
+  escalate: z.object({ teams: z.array(ticketChoiceSchema).max(MCP_OPTIONS_TEAMS) }).nullable(),
+  url: z.string().nullable(),
+});
+export type GetTicketOptionsToolResult = z.infer<typeof getTicketOptionsToolResultSchema>;
+
+/** ADR-0156 §3: the changes of `update_ticket`, in the order they are applied (the status last, because the workflow may ask for fields before it resolves). */
+export const MCP_TICKET_CHANGES = ['priority', 'topic', 'assignee', 'tags', 'fields', 'status'] as const;
+export type McpTicketChange = (typeof MCP_TICKET_CHANGES)[number];
+
+/** ADR-0156 §3: why a change was refused, a closed code with a fixed text and no detail. */
+export const MCP_TICKET_CHANGE_REFUSALS = ['closed_status', 'data_not_allowed', 'not_found', 'not_allowed', 'not_available', 'blocked', 'unavailable'] as const;
+export type McpTicketChangeRefusal = (typeof MCP_TICKET_CHANGE_REFUSALS)[number];
+
+/** ADR-0156 §3: the most tags added or removed, and fields set, in one call, as the panel takes them. */
+export const MCP_UPDATE_TAGS = 50;
+export const MCP_UPDATE_FIELDS = 20;
+export const MCP_UPDATE_FIELD_VALUE_LENGTH = 1000;
+export const MCP_UPDATE_FIELD_ITEMS = 200;
+
+const updateFieldValueSchema = z
+  .union([z.string().max(MCP_UPDATE_FIELD_VALUE_LENGTH), z.number(), z.boolean(), z.array(z.string().max(MCP_UPDATE_FIELD_VALUE_LENGTH)).max(MCP_UPDATE_FIELD_ITEMS)])
+  .nullable();
+
+/**
+ * ADR-0156 §3: the arguments of `update_ticket`, a closed schema: the exact number of the ticket and, all optional but at least one, a status, topic, assignee
+ * (`null` leaves it unassigned), priority, tags to add and remove (by id) and the values of fields by key (`null` clears one). Ids come from `get_ticket_options`.
+ */
+export const updateTicketToolArgumentsSchema = z
+  .strictObject({
+    ticket: ticketNumberSchema.meta({ description: 'The exact ticket number, for example IBU-1042' }),
+    statusId: z.uuid().optional().meta({ description: 'The id of a status from get_ticket_options; never a closed one' }),
+    topicId: z.uuid().optional().meta({ description: 'The id of an active topic from get_ticket_options' }),
+    assigneeId: z.uuid().nullable().optional().meta({ description: 'The id of an agent from get_ticket_options, or null to leave the ticket unassigned' }),
+    priority: z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']).optional(),
+    tags: z
+      .strictObject({ add: z.array(z.uuid()).max(MCP_UPDATE_TAGS).optional(), remove: z.array(z.uuid()).max(MCP_UPDATE_TAGS).optional() })
+      .refine((tags) => (tags.add?.length ?? 0) + (tags.remove?.length ?? 0) > 0, { error: 'validation.empty' })
+      .optional()
+      .meta({ description: 'Tags to add and to remove, by id from get_ticket_options' }),
+    fields: z
+      .record(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/), updateFieldValueSchema)
+      .refine((fields) => Object.keys(fields).length >= 1 && Object.keys(fields).length <= MCP_UPDATE_FIELDS, { error: 'validation.fields' })
+      .optional()
+      .meta({ description: 'Values of custom fields by key from get_ticket_options (null clears one); never a file field' }),
+  })
+  .refine((args) => [args.statusId, args.topicId, args.assigneeId, args.priority, args.tags, args.fields].some((change) => change !== undefined), { error: 'validation.no_changes' });
+export type UpdateTicketToolArguments = z.infer<typeof updateTicketToolArgumentsSchema>;
+
+/**
+ * ADR-0156 §3: what `update_ticket` answers, facts only: the ticket's number, the changes applied in order, the change that was refused with its closed reason and
+ * a fixed text (`null` when none was) and the link to the ticket in the panel. Nothing is rolled back: what was applied stays.
+ */
+export const updateTicketToolResultSchema = z.object({
+  ticket: z.string(),
+  applied: z.array(z.enum(MCP_TICKET_CHANGES)).max(MCP_TICKET_CHANGES.length),
+  refused: z.object({ change: z.enum(MCP_TICKET_CHANGES), reason: z.enum(MCP_TICKET_CHANGE_REFUSALS), message: z.string() }).nullable(),
+  url: z.string().nullable(),
+});
+export type UpdateTicketToolResult = z.infer<typeof updateTicketToolResultSchema>;
+
+/** ADR-0156 §4: the arguments of `add_internal_note`, a closed schema: the number and the Markdown of the subset of ADR-0087 with the panel's largest length. No files, no images, no visibility. */
+export const addInternalNoteToolArgumentsSchema = z.strictObject({
+  ticket: ticketNumberSchema.meta({ description: 'The exact ticket number, for example IBU-1042' }),
+  body: z.string().min(1).max(MAX_MARKDOWN_MESSAGE_BODY).meta({ description: 'The text of the internal note, in Markdown (bold, italic, lists, links; no images or files). Only agents read it' }),
+});
+export type AddInternalNoteToolArguments = z.infer<typeof addInternalNoteToolArgumentsSchema>;
+
+/** ADR-0156 §4: what `add_internal_note` answers, facts only: the ticket's number, the id of the note and the ticket's link in the panel (`null` without the panel's address). */
+export const addInternalNoteToolResultSchema = z.object({ ticket: z.string(), noteId: z.uuid(), url: z.string().nullable() });
+export type AddInternalNoteToolResult = z.infer<typeof addInternalNoteToolResultSchema>;
+
+/** ADR-0156 §5: the lengths of an escalation's texts, as the panel takes them (ADR-0055): a reason up to 1000 characters and a summary up to 5000, trimmed and in NFC. */
+export const MCP_ESCALATION_REASON_LENGTH = 1000;
+export const MCP_ESCALATION_SUMMARY_LENGTH = 5000;
+
+/** ADR-0156 §5: the arguments of `escalate_ticket`, a closed schema: the number, a team id from `get_ticket_options`, the reason and the summary the team needs. */
+export const escalateTicketToolArgumentsSchema = z.strictObject({
+  ticket: ticketNumberSchema.meta({ description: 'The exact ticket number, for example IBU-1042' }),
+  teamId: z.uuid().meta({ description: 'The id of a team from the escalate list of get_ticket_options' }),
+  reason: z.string().trim().normalize('NFC').min(1).max(MCP_ESCALATION_REASON_LENGTH).meta({ description: 'Why the ticket is escalated, for the team that receives it' }),
+  summary: z.string().trim().normalize('NFC').min(1).max(MCP_ESCALATION_SUMMARY_LENGTH).meta({ description: 'What the team needs to know to work the ticket' }),
+});
+export type EscalateTicketToolArguments = z.infer<typeof escalateTicketToolArgumentsSchema>;
+
+/** ADR-0156 §5: what `escalate_ticket` answers, facts only: the ticket's number, the id of the escalation, the team it went to and the ticket's link in the panel. */
+export const escalateTicketToolResultSchema = z.object({ ticket: z.string(), escalationId: z.uuid(), team: z.object({ id: z.string(), name: z.string() }), url: z.string().nullable() });
+export type EscalateTicketToolResult = z.infer<typeof escalateTicketToolResultSchema>;
+
+/** ADR-0156 §6: the arguments of `open_linear_issue`, a closed schema: the number of the ticket and nothing else. */
+export const openLinearIssueToolArgumentsSchema = z.strictObject({
+  ticket: ticketNumberSchema.meta({ description: 'The exact ticket number, for example IBU-1042' }),
+});
+export type OpenLinearIssueToolArguments = z.infer<typeof openLinearIssueToolArgumentsSchema>;
+
+/** ADR-0156 §6: what `open_linear_issue` answers: the ticket's number, whether this call created the issue (`false`: the ticket already had it) and the issue's identifier and address. */
+export const openLinearIssueToolResultSchema = z.object({ ticket: z.string(), created: z.boolean(), issue: z.object({ identifier: z.string(), url: z.string() }) });
+export type OpenLinearIssueToolResult = z.infer<typeof openLinearIssueToolResultSchema>;

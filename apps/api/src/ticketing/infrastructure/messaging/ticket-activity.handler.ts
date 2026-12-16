@@ -91,7 +91,12 @@ const parse = <T extends EventType>(type: T, payload: unknown): Payload<T> => {
 };
 
 /** The system has no id of its own (its `id` is a reason); every other actor is named by its id. */
-const actorOf = (event: EventEnvelope): TicketActivityActor => (event.actor.type === 'SYSTEM' ? { type: 'SYSTEM', id: null } : { type: event.actor.type, id: canonicalUuid(event.actor.id) ?? null });
+const actorOf = (event: EventEnvelope): TicketActivityActor => {
+  if (event.actor.type === 'SYSTEM') return { type: 'SYSTEM', id: null };
+  // ADR-0156 §11: the assistant an agent acted through travels in the actor of the event; only an agent has one.
+  const via = event.actor.type === 'AGENT' ? event.actor.viaMcpClient : undefined;
+  return { type: event.actor.type, id: canonicalUuid(event.actor.id) ?? null, ...(via === undefined ? {} : { viaMcpClient: via }) };
+};
 
 /** The facts an event writes, each with the ticket whose history it joins. */
 function factsOf(type: ActivityEventType, payload: unknown): ReadonlyArray<readonly [string, TicketActivityFact]> {

@@ -9,8 +9,8 @@ const clients = {
   updatedAt: null,
   catalog: [],
   clients: [
-    { client: 'slackbot', ...OFF, internalNotes: true, reply: false },
-    { client: 'claude', ...OFF, internalNotes: true, conversation: true, reply: false },
+    { client: 'slackbot', ...OFF, internalNotes: true, reply: false, editTicket: false, internalNote: false, escalate: false, linearIssue: false },
+    { client: 'claude', ...OFF, internalNotes: true, conversation: true, reply: false, editTicket: false, internalNote: false, escalate: false, linearIssue: false },
   ],
 } as McpClients;
 const make = (content = { ...OFF, mayConfigure: true }, list: McpClients | null = clients) =>

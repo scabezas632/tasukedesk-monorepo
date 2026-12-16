@@ -53,6 +53,18 @@ describe('AggregateWriter as the EventRecorder (outbox, ADR-0075)', () => {
     const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
     const fact = (name: string) => eventOf(CONTRACT_EVENT_TYPE, { type: 'Thing', id: '00000000-0000-7000-8000-0000000000f1', productId: null }, { name }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
 
+    it('stores the MCP client of the agent on the row\'s actor and no key for an actor without one (ADR-0156 §11)', async () => {
+      await outbox.deleteMany({});
+      const agent = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'agent-1', tenantAdmin: false, memberships: [], teamIds: [] } as const;
+      const aggregate = { type: 'Thing', id: '00000000-0000-7000-8000-0000000000f1', productId: null };
+      await writer.record([
+        eventOf(CONTRACT_EVENT_TYPE, aggregate, { name: 'via' }, contexts.create({ actor: { ...agent, viaMcpClient: 'cursor' } })),
+        eventOf(CONTRACT_EVENT_TYPE, aggregate, { name: 'plain' }, contexts.create({ actor: agent })),
+      ]);
+      const rows = await outbox.find().sort({ _id: 1 }).lean();
+      expect(rows.map((row) => row.actor)).toEqual([{ type: 'AGENT', id: 'agent-1', viaMcpClient: 'cursor' }, { type: 'AGENT', id: 'agent-1' }]);
+    });
+
     it('keeps the key on its row only, under a unique index of the tenant that only rows with a key enter (existing rows build it as they are)', async () => {
       await outbox.deleteMany({});
       await writer.record([fact('keyed')], { dedupeKey: 'notice:1' });

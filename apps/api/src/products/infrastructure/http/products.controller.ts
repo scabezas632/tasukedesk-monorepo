@@ -24,6 +24,7 @@ import { ConfigureReplySettings, GetReplySettings } from '../../application/repl
 import { GetAcknowledgement } from '../../application/acknowledgement-settings.js';
 import { GetEscalationNotice } from '../../application/escalation-notice-settings.js';
 import { NoticeSettingsMovedToAutomationRulesError } from '../../domain/product.errors.js';
+import { mcpActionsOf } from '../../../shared/kernel/mcp-actions.js';
 import { Err } from '../../../shared/kernel/result.js';
 import { ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings } from '../../application/satisfaction-survey-settings.js';
 import { ConfigureInternalRequests, GetInternalRequestSettings } from '../../application/internal-request-settings.js';
@@ -409,8 +410,8 @@ export class ProductsController {
   }
 
   /**
-   * ADR-0153 §5: whether the product lets MCP clients reply to its tickets as the agent (the second key: the client also needs its `reply` permission), off
-   * until turned on, with whether the caller may change it. Read by a TENANT_ADMIN (even without a membership) and the product's PRODUCT_ADMIN. Never cached:
+   * ADR-0153 §5, ADR-0156 §8: whether the product lets MCP clients reply to its tickets as the agent, edit them, add internal notes, escalate them and create
+   * their Linear issue (the second key of each: the client also needs its own permission), each off until turned on, with whether the caller may change it. Read by a TENANT_ADMIN (even without a membership) and the product's PRODUCT_ADMIN. Never cached:
    * `mayConfigure` depends on the caller.
    */
   @Get(':productId/mcp-actions')
@@ -420,11 +421,11 @@ export class ProductsController {
   @ApiProblems(401, 403, 404, 500)
   async mcpActions(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<ProductMcpActions> {
     const view = orProblem(await this.getMcpActions.execute({ actor, productId: path.productId }));
-    return { reply: view.reply, mayConfigure: view.mayConfigure };
+    return { reply: view.reply, editTicket: view.editTicket, internalNote: view.internalNote, escalate: view.escalate, linearIssue: view.linearIssue, mayConfigure: view.mayConfigure };
   }
 
   /**
-   * ADR-0153 §5: sets the MCP actions switch of the product: a TENANT_ADMIN in any product (as the MCP content, an exception to ADR-0026), its PRODUCT_ADMIN only
+   * ADR-0153 §5, ADR-0156 §8: sets the MCP actions switches of the product (the four groups of ADR-0156 left out are off): a TENANT_ADMIN in any product (as the MCP content, an exception to ADR-0026), its PRODUCT_ADMIN only
    * while the organization delegates the actions (`/v1/mcp-actions-delegation`, apart from the content's). The same flags write nothing. Audited with the flags.
    */
   @Put(':productId/mcp-actions')
@@ -436,7 +437,7 @@ export class ProductsController {
     @Body({ schema: configureProductMcpActionsRequestSchema }) body: ConfigureProductMcpActionsRequest,
     @CurrentActor() actor: AgentActorRef,
   ): Promise<void> {
-    orProblem(await this.configureMcpActionsOf.execute({ actor, productId: path.productId, actions: body }));
+    orProblem(await this.configureMcpActionsOf.execute({ actor, productId: path.productId, actions: mcpActionsOf(body) }));
   }
 
   /** ADR-0114 decision 12: the least role in the product that reads the time in status report, read by every agent with a role in it (PRODUCT_ADMIN until set). */

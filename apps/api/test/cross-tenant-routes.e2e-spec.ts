@@ -674,6 +674,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'PUT /v1/mcp-actions-delegation': () => [probe('attacker', 'PUT', '/v1/mcp-actions-delegation', 200, { productAdminsMayConfigure: true })],
   'GET /v1/mcp-reply-limit': () => [probe('attacker', 'GET', '/v1/mcp-reply-limit', 200)],
   'PUT /v1/mcp-reply-limit': () => [probe('attacker', 'PUT', '/v1/mcp-reply-limit', 200, { perHour: 20 })],
+  'GET /v1/mcp-action-limit': () => [probe('attacker', 'GET', '/v1/mcp-action-limit', 200)],
+  'PUT /v1/mcp-action-limit': () => [probe('attacker', 'PUT', '/v1/mcp-action-limit', 200, { perHour: 60 })],
   'GET /v1/mcp-content-delegation': () => [probe('attacker', 'GET', '/v1/mcp-content-delegation', 200)],
   'PUT /v1/mcp-content-delegation': () => [probe('attacker', 'PUT', '/v1/mcp-content-delegation', 200, { productAdminsMayConfigure: true })],
   'POST /v1/tickets': (a, b) => [

@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import type { MessageLink } from '@tasuke/sdk';
 import { inlineSegments } from '../../utils/email-message';
+import { aiAssistantText } from '../../utils/ai-assistants';
 import { formatDateTime } from '../../utils/format';
 import LinkedText from './LinkedText.vue';
 import MarkedLink from './MarkedLink.vue';
@@ -12,9 +13,9 @@ import MarkedLink from './MarkedLink.vue';
  * A note written in the markdown subset (ADR-0087 §8) gives its drawn body in the default slot; a PLAIN one is its text, as before, with its bare web addresses as links (ADR-0108 §2)
  * and the links marked on it (an imported private comment, ADR-0108 §5) by their words.
  */
-const props = defineProps<{ author: string; createdAt: string; body: string; links?: readonly MessageLink[]; timeZone?: string }>();
+const props = defineProps<{ author: string; createdAt: string; body: string; links?: readonly MessageLink[]; timeZone?: string; /** ADR-0156 §11: the OAuth client of the AI assistant that wrote the note for the agent; absent for a note written in the panel. */ viaMcpClient?: string | undefined }>();
 const segments = computed(() => inlineSegments(props.body, 0, [], [], props.links ?? []));
-const { t, locale } = useI18n();
+const { t, te, locale } = useI18n();
 </script>
 
 <template>
@@ -56,6 +57,11 @@ const { t, locale } = useI18n();
     /></template></p>
     <footer class="note__foot">
       <span data-part="author">{{ props.author }}</span>
+      <!-- ADR-0156 §11: as the reply, an AI assistant wrote this note for the agent; shown to agents only. -->
+      <span
+        v-if="props.viaMcpClient"
+        data-part="via-mcp-client"
+      >{{ t('tickets.message.viaClient', { client: aiAssistantText(t, te, props.viaMcpClient, 'name') }) }}</span>
       <time :datetime="props.createdAt">{{ formatDateTime(props.createdAt, locale, props.timeZone) }}</time>
     </footer>
   </article>

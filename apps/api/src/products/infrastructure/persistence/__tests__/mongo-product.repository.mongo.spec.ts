@@ -29,6 +29,7 @@ import type { MongoGlobalDirectory } from '../../../../shared/infrastructure/dir
 import type { DirectoryModels } from '../../../../shared/infrastructure/directory/directory.schema.js';
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { Err } from '../../../../shared/kernel/result.js';
+import { NO_MCP_ACTIONS, mcpActionsOf } from '../../../../shared/kernel/mcp-actions.js';
 import type { Result } from '../../../../shared/kernel/result.js';
 
 describe('MongoProductRepository', () => {
@@ -205,11 +206,19 @@ describe('MongoProductRepository', () => {
   it('reads a product document stored before ADR-0153, without the MCP action switches, as off, without a migration', async () => {
     await reset();
     const product = aProduct('IBU');
-    product.configureMcpActions({ reply: true }, system());
+    product.configureMcpActions(mcpActionsOf({ reply: true }), system());
     expectOk(await repository.save(product));
-    expect((await products.collection.findOne({}))?.['mcpActions']).toEqual({ reply: true });
+    expect((await products.collection.findOne({}))?.['mcpActions']).toEqual({ reply: true, editTicket: false, internalNote: false, escalate: false, linearIssue: false });
     await products.collection.updateOne({}, { $unset: { mcpActions: '' } });
-    expect((await repository.findById(product.id)).unwrap().mcpActions).toEqual({ reply: false });
+    expect((await repository.findById(product.id)).unwrap().mcpActions).toEqual(NO_MCP_ACTIONS);
+  });
+
+  it('reads a product document stored with only reply (ADR-0153, before ADR-0156) with the four groups off, without a migration', async () => {
+    await reset();
+    const product = aProduct('IBU');
+    expectOk(await repository.save(product));
+    await products.collection.updateOne({}, { $set: { mcpActions: { reply: true } } });
+    expect((await repository.findById(product.id)).unwrap().mcpActions).toEqual({ ...NO_MCP_ACTIONS, reply: true });
   });
 
   it('reads a product document stored before ADR-0110, without the internal requests flag, as not receiving them, without a migration', async () => {

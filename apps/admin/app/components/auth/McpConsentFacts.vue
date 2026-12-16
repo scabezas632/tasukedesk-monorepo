@@ -18,22 +18,26 @@ const returnsTo = computed(() => (isLoopbackHost(props.consent.redirectHost) ? t
 /** ADR-0133 §1: a client with a name of its own in the panel's language (mcp-remote) is named so; every other one keeps the API's name. */
 const clientName = computed(() => mcpClientDisplayName(t, te, props.consent.client, props.consent.clientName));
 const signedIn = computed(() => props.consent.status === 'AWAITING_CONSENT');
+/** The scopes of an action, never a kind of content (ADR-0153 §4, ADR-0156 §7). */
+type ActionScope = Extract<McpConsentScopesItem, 'mcp:reply' | 'mcp:edit' | 'mcp:note' | 'mcp:escalate' | 'mcp:linear'>;
+const ACTION_SCOPES: ReadonlySet<string> = new Set<ActionScope>(['mcp:reply', 'mcp:edit', 'mcp:note', 'mcp:escalate', 'mcp:linear']);
 /**
  * ADR-0104 §2, §8: a scope beyond the facts lets the AI read text people wrote on the tickets. The consent then says that a third party processes it, and «No podrá»
  * stops saying it cannot read what people write: it names what never leaves instead (the content of the files, the customers' e-mail).
  */
-const readsContent = computed(() => props.consent.scopes.some((scope) => scope !== 'mcp:tickets' && scope !== 'mcp:reply'));
+const readsContent = computed(() => props.consent.scopes.some((scope) => scope !== 'mcp:tickets' && !ACTION_SCOPES.has(scope)));
 /**
- * ADR-0153 §4, §8: `mcp:reply` lets the AI write replies that reach the customers in the agent's name, so «No podrá» stops saying it cannot reply (it names what it
- * still cannot do) while the scope is asked for. Replying is an action, not a kind of content: it never counts as reading content.
+ * ADR-0153 §4, §8 and ADR-0156 §7, §12: the scopes of an action (`mcp:reply` and the four groups `mcp:edit`, `mcp:note`, `mcp:escalate` and `mcp:linear`) let the AI write or
+ * change things in the agent's name, so «No podrá» stops saying it cannot (it names what it still cannot do) while any of them is asked for. An action is not a kind of
+ * content: it never counts as reading content.
  */
-const repliesToo = computed(() => props.consent.scopes.includes('mcp:reply'));
+const actsToo = computed(() => props.consent.scopes.some((scope) => ACTION_SCOPES.has(scope)));
 /**
  * What the AI may not read, by the scopes asked for: with the facts alone, nothing people write (one line); with a content scope, each kind of content it was
  * not given by name, then what never leaves whatever is given. A scope the panel does not know never removes a line: it can only describe less, never more.
  */
-/** The line of each content scope (every scope of the contract but the facts and the reply action), in the order the consent says them: a new scope fails the build until it has one. */
-const CANNOT_READ: Readonly<Record<Exclude<McpConsentScopesItem, 'mcp:tickets' | 'mcp:reply'>, string>> = {
+/** The line of each content scope (every scope of the contract but the facts and the action scopes), in the order the consent says them: a new scope fails the build until it has one. */
+const CANNOT_READ: Readonly<Record<Exclude<McpConsentScopesItem, 'mcp:tickets' | ActionScope>, string>> = {
   'mcp:conversation': 'auth.mcp.consent.cannotReadConversation',
   'mcp:internal-notes': 'auth.mcp.consent.cannotReadNotes',
   'mcp:escalation-dialogue': 'auth.mcp.consent.cannotReadDialogue',
@@ -125,7 +129,7 @@ const scopeText = (scope: string): string => {
             name="minus"
             :size="18"
           />
-          <span>{{ t(repliesToo ? 'auth.mcp.consent.cannotWriteExceptReply' : 'auth.mcp.consent.cannotWrite') }}</span>
+          <span>{{ t(actsToo ? 'auth.mcp.consent.cannotWriteExceptActions' : 'auth.mcp.consent.cannotWrite') }}</span>
         </li>
       </ul>
     </div>
