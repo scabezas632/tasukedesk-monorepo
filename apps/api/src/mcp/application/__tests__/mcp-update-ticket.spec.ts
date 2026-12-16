@@ -51,7 +51,7 @@ interface Switches {
   category: Option<StatusCategory>;
   errors: Partial<Record<'priority' | 'topic' | 'assign' | 'tags' | 'fields' | 'status', DomainError>>;
   unchanged: string[];
-  throws?: 'priority' | 'topic' | 'status';
+  throws?: 'priority' | 'topic' | 'status' | 'fields';
   categoryThrows?: boolean;
   limitAllowed: boolean;
 }
@@ -196,6 +196,7 @@ describe('McpUpdateTicket (ADR-0156 §3)', () => {
       expect(view).toMatchObject({ applied: [], refused: { change: 'status', reason: 'unavailable' } });
       expect(JSON.stringify(w.logger.errors)).not.toContain('secret text');
       expect(w.logger.errors.map((line) => line.event)).toEqual(['mcp_tool_failed']);
+      expect(w.calls.faults).toBe(1);
     });
 
     it('treats the status the ticket already is in as unchanged before the CLOSED check, even in any spelling', async () => {
@@ -292,6 +293,18 @@ describe('McpUpdateTicket (ADR-0156 §3)', () => {
       expect(view.refused).toEqual({ change: 'priority', reason: 'unavailable' });
       expect(w.logger.warnings).toEqual([{ event: 'mcp_update_ticket_refused', fields: { tenantId: TEST_TENANT_ID, agentId: agent.type === 'AGENT' ? agent.agentId : '', ticketId: TICKET, client: 'claude', change: 'priority', code: 'SOMETHING_ELSE' } }]);
       expect(JSON.stringify(w.logger.warnings)).not.toContain('secret text');
+    });
+  });
+
+  describe('what the logs carry', () => {
+    it('never has a value of the call in a refusal or a fault log', async () => {
+      const call = { priority: 'LOW' as const, tags: { add: ['SENTINEL-TAG-7731'] }, fields: { plan: 'SENTINEL-FIELD-7731' } };
+      for (const switches of [{ errors: { fields: new CustomFieldInvalidError([]) } }, { errors: { tags: new Error('SENTINEL-ERROR-7731') as never } }, { throws: 'fields' as const }, { categoryThrows: true }]) {
+        w = world(switches);
+        await ask(w, { ...call, statusId: STATUS }).catch(() => undefined);
+        const logged = JSON.stringify([w.logger.warnings, w.logger.errors, w.logger.infos]);
+        expect(logged).not.toMatch(/SENTINEL/u);
+      }
     });
   });
 

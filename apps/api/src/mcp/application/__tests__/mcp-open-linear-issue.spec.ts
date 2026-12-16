@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { McpClientId } from '../../../installation/application/mcp-client.js';
-import { LinearConnectionRevokedError, LinearIssueNotAllowedError, LinearNotConnectedError, LinearProductNotLinkedError, LinearUnavailableError } from '../../../linear/domain/linear.errors.js';
+import { LinearClientRejectedError, LinearUnexpectedResponseError, LinearConnectionRevokedError, LinearIssueNotAllowedError, LinearNotConnectedError, LinearProductNotLinkedError, LinearUnavailableError } from '../../../linear/domain/linear.errors.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import { Err, Ok, Some } from '../../../shared/kernel/result.js';
@@ -64,7 +64,9 @@ describe('McpOpenLinearIssue (ADR-0156 §6)', () => {
   it('refuses Slackbot, a token without mcp:linear and a client without the group', async () => {
     expect((await ask(w, { client: 'slackbot' })).unwrapErr()).toEqual({ kind: 'unavailable' });
     expect((await ask(w, { scopes: ['mcp:tickets', 'mcp:edit'] })).unwrapErr()).toEqual({ kind: 'unavailable' });
-    expect((await ask(world({}, ['editTicket']))).unwrapErr()).toEqual({ kind: 'unavailable' });
+    const withoutGroup = world({}, ['editTicket']);
+    expect((await ask(withoutGroup)).unwrapErr()).toEqual({ kind: 'unavailable' });
+    expect(withoutGroup.calls.commands).toEqual([]);
     expect(w.calls.commands).toEqual([]);
   });
 
@@ -74,6 +76,8 @@ describe('McpOpenLinearIssue (ADR-0156 §6)', () => {
     ['no connection to Linear', new LinearNotConnectedError(), { kind: 'linear_unavailable' }],
     ['a revoked connection', new LinearConnectionRevokedError(), { kind: 'linear_unavailable' }],
     ['Linear unavailable', new LinearUnavailableError(), { kind: 'linear_unavailable' }],
+    ['a client Linear rejects', new LinearClientRejectedError(), { kind: 'linear_unavailable' }],
+    ['an answer Linear should not give', new LinearUnexpectedResponseError(), { kind: 'linear_unavailable' }],
     ['an agent who may only read the ticket', new LinearIssueNotAllowedError(), { kind: 'unavailable' }],
   ])('answers %s with a closed refusal and gives the unit back', async (_name, error, refusal) => {
     w = world({ error });

@@ -132,6 +132,8 @@ describe('the write tools of ADR-0153 and ADR-0156 together', () => {
     expect(note.result.structuredContent).toMatchObject({ ticket: 'BIL-7', noteId: MESSAGE });
     const linear = await run('open_linear_issue', { ticket: 'BIL-7' });
     expect(linear.result.structuredContent).toEqual({ ticket: 'BIL-7', created: true, issue: { identifier: 'ENG-1', url: 'https://linear.app/x' } });
+    expect(linear.result.isError).toBe(false);
+    expect((await run('open_linear_issue', { ticket: 'BIL-7' }, { ...oauth, scopes: ['mcp:tickets'] })).result.isError).toBe(true);
     expect((await run('add_internal_note', { ticket: 'BIL-7', body: 'Hi' }, { ...oauth, scopes: ['mcp:tickets'] })).result.isError).toBe(true);
   });
 });

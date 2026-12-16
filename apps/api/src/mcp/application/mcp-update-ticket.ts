@@ -167,6 +167,7 @@ export class McpUpdateTicket {
         category = await this.deps.catalog.statusCategoryOf(actor, productId, statusId);
       } catch (failure) {
         this.deps.logger.error('mcp_tool_failed', { ...log, tool: 'update_ticket', outcome: 'error', errorName: failure instanceof Error ? failure.name : 'Unknown' });
+        this.deps.markFault?.();
         return { change: 'status', reason: 'unavailable' };
       }
       if (category.isNone()) return { change: 'status', reason: 'not_available' };

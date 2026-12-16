@@ -87,7 +87,7 @@ describe('the open_linear_issue tool (ADR-0156 §6)', () => {
     expect(JSON.stringify([logger.infos, logger.errors])).not.toMatch(/BIL-7|jane@/u);
   });
 
-  it('lists with its own annotations only when its query says so, asks for approval first and needs mcp:note', async () => {
+  it('lists with its own annotations only when its query says so, asks for approval first and needs mcp:linear', async () => {
     const hidden = new FakeQuery(Ok(view), false);
     const list = async (query: FakeQuery) =>
       ((await serverOf(query).handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, ctx)) as unknown as { result: { tools: { name: string; description: string; annotations: Record<string, unknown> }[] } }).result.tools;

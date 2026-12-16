@@ -54,8 +54,12 @@ describe('McpAddInternalNote (ADR-0156 §4)', () => {
     expect(w.calls).toMatchObject({ consumed: 1, refunded: 0 });
   });
 
-  it('refuses a text with an image or an attachment reference before the use case, giving the unit back', async () => {
-    expect((await ask(w, '![x](https://example.com/a.png)')).unwrapErr()).toEqual({ kind: 'invalid' });
+  it.each([
+    ['an image', '![x](https://example.com/a.png)'],
+    ['an image of an attachment', '![x](attachment:00000000-0000-7000-8000-0000000000aa)'],
+    ['a link to an attachment', '[file](attachment:00000000-0000-7000-8000-0000000000aa)'],
+  ])('refuses a text with %s before the use case, giving the unit back', async (_name, body) => {
+    expect((await ask(w, body)).unwrapErr()).toEqual({ kind: 'invalid' });
     expect(w.calls.commands).toEqual([]);
     expect(w.calls.refunded).toBe(1);
   });
@@ -63,7 +67,9 @@ describe('McpAddInternalNote (ADR-0156 §4)', () => {
   it('refuses Slackbot, a token without mcp:note and a client without the group, as the pipeline does', async () => {
     expect((await ask(w, 'x', { client: 'slackbot' })).unwrapErr()).toEqual({ kind: 'unavailable' });
     expect((await ask(w, 'x', { scopes: ['mcp:tickets', 'mcp:edit'] })).unwrapErr()).toEqual({ kind: 'unavailable' });
-    expect((await ask(world(undefined, ['editTicket']), 'x')).unwrapErr()).toEqual({ kind: 'unavailable' });
+    const withoutGroup = world(undefined, ['editTicket']);
+    expect((await ask(withoutGroup, 'x')).unwrapErr()).toEqual({ kind: 'unavailable' });
+    expect(withoutGroup.calls.commands).toEqual([]);
     expect(w.calls.commands).toEqual([]);
   });
 

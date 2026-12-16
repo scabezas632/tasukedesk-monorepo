@@ -21,7 +21,7 @@ const SCOPES = ['mcp:tickets', 'mcp:escalate'];
 
 function world(error?: DomainError, groups: string[] = ['escalate']) {
   const logger = new FakeAppLogger();
-  const calls = { commands: [] as unknown[], consumed: 0, refunded: 0, teamReads: 0 };
+  const calls = { commands: [] as unknown[], consumed: 0, refunded: 0, teamReads: 0, teamQueries: [] as unknown[] };
   const action = new McpTicketAction({
     facts: { idOfNumber: () => Promise.resolve(Some(TICKET)) },
     tickets: { execute: () => Promise.resolve(Ok({ viewer: 'AGENT', id: TICKET, number: 'BIL-7', productId: PRODUCT } as unknown as TicketView)) },
@@ -32,7 +32,7 @@ function world(error?: DomainError, groups: string[] = ['escalate']) {
   });
   const escalate = new McpEscalateTicket({
     action,
-    catalog: { escalationTeams: () => { calls.teamReads += 1; return Promise.resolve([{ id: TEAM, name: 'Billing L2' }]); } },
+    catalog: { escalationTeams: (actor, productId) => { calls.teamReads += 1; calls.teamQueries.push({ actor, productId }); return Promise.resolve([{ id: TEAM, name: 'Billing L2' }]); } },
     escalate: { execute: (command) => { calls.commands.push(command); return Promise.resolve((error === undefined ? Ok({ escalationId: ESCALATION }) : Err(error)) as never); } },
     logger,
   });
@@ -57,6 +57,12 @@ describe('McpEscalateTicket (ADR-0156 §5)', () => {
     expect(w.calls).toMatchObject({ consumed: 1, refunded: 0 });
   });
 
+  it('reads the targets with the actor of the call and the product of the resolved ticket', async () => {
+    await ask(w);
+
+    expect(w.calls.teamQueries).toEqual([{ actor: agent, productId: PRODUCT }]);
+  });
+
   it('accepts the team id in any spelling and sends the canonical one', async () => {
     await ask(w, { teamId: TEAM.toUpperCase() });
 
@@ -72,8 +78,11 @@ describe('McpEscalateTicket (ADR-0156 §5)', () => {
   it('refuses Slackbot, a token without mcp:escalate and a client without the group', async () => {
     expect((await ask(w, { client: 'slackbot' })).unwrapErr()).toEqual({ kind: 'unavailable' });
     expect((await ask(w, { scopes: ['mcp:tickets', 'mcp:edit'] })).unwrapErr()).toEqual({ kind: 'unavailable' });
-    expect((await ask(world(undefined, ['editTicket']))).unwrapErr()).toEqual({ kind: 'unavailable' });
+    const withoutGroup = world(undefined, ['editTicket']);
+    expect((await ask(withoutGroup)).unwrapErr()).toEqual({ kind: 'unavailable' });
     expect(w.calls.commands).toEqual([]);
+    expect(withoutGroup.calls.commands).toEqual([]);
+    expect(withoutGroup.calls.teamReads).toBe(0);
   });
 
   it.each<[string, DomainError, { kind: string }]>([
@@ -96,6 +105,14 @@ describe('McpEscalateTicket (ADR-0156 §5)', () => {
 
     expect(w.logger.warnings).toEqual([{ event: 'mcp_escalate_refused', fields: expect.objectContaining({ ticketId: TICKET, client: 'claude', code: 'ESCALATION_ACTION_NOT_ALLOWED' }) }]);
     expect(JSON.stringify(w.logger.warnings)).not.toContain('Charged twice');
+  });
+
+  it('never logs the reason or the summary of a refusal', async () => {
+    w = world(new EscalationActionNotAllowedError());
+    await w.escalate.execute({ actor: agent, client: 'claude', scopes: SCOPES, number: 'BIL-7', teamId: TEAM, reason: 'SENTINEL-REASON-7731', summary: 'SENTINEL-SUMMARY-7731' });
+
+    expect(w.logger.warnings.length).toBeGreaterThan(0);
+    expect(JSON.stringify([w.logger.warnings, w.logger.errors, w.logger.infos])).not.toMatch(/SENTINEL/u);
   });
 
   it('lists with the keys of «Derivar», never to Slackbot', async () => {
