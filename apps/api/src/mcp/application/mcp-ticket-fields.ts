@@ -40,11 +40,13 @@ export interface McpTicketFieldsDeps {
   readonly access: Pick<McpContentAccess, 'kindsFor' | 'kindsInAnyOf'>;
 }
 
-/** The catalog within the caps of ADR-0104 §5: active tags and fields only (an archived one is not applied to new tickets), options shared out in form order. */
-function viewOf(productId: string, catalog: TicketDataCatalog): TicketFieldsView {
-  const tags = catalog.tags.filter((tag) => !tag.archived);
+/**
+ * The active fields shared with integrations of a catalog within the caps of ADR-0104 §5 (never a `FILE` one), options shared out in form order. `list_ticket_fields` and
+ * `get_ticket_options` (ADR-0156 §2) answer them alike, so what an assistant reads to filter is what it reads to write.
+ */
+export function fieldViewsOf(catalog: TicketDataCatalog): readonly TicketFieldView[] {
   let optionsLeft = MCP_CATALOG_OPTIONS;
-  const fields = catalog.fields
+  return catalog.fields
     .flatMap((field) => (field.archived || field.type === 'FILE' ? [] : [{ ...field, type: field.type }]))
     .slice(0, MCP_CATALOG_FIELDS)
     .map((field): TicketFieldView => {
@@ -60,11 +62,16 @@ function viewOf(productId: string, catalog: TicketDataCatalog): TicketFieldsView
         moreOptions: all.length - shown.length,
       };
     });
+}
+
+/** The catalog within the caps of ADR-0104 §5: active tags and fields only (an archived one is not applied to new tickets). */
+function viewOf(productId: string, catalog: TicketDataCatalog): TicketFieldsView {
+  const tags = catalog.tags.filter((tag) => !tag.archived);
   return {
     productId,
     tags: tags.slice(0, MCP_CATALOG_TAGS).map((tag) => cutToCodePoints(tag.name, MCP_TAG_NAME_LENGTH).text),
     moreTags: Math.max(0, tags.length - MCP_CATALOG_TAGS),
-    fields,
+    fields: fieldViewsOf(catalog),
   };
 }
 

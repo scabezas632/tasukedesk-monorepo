@@ -21,7 +21,9 @@ import type { TopicTreeRepository } from '../products/domain/topic-tree.reposito
 import { ProductsModule } from '../products/products.module.js';
 import type { TagCatalogRepository } from '../products/domain/tag-catalog.repository.js';
 import {
+  AGENT_PRODUCT_ACCESS,
   ESCALATION_TEAM_DIRECTORY,
+  PRODUCT_MEMBER_READER,
   PRODUCT_REPOSITORY,
   STATUS_CATALOG_REPOSITORY,
   TAG_CATALOG_REPOSITORY,
@@ -109,6 +111,15 @@ import { getTicketConversationTool } from './infrastructure/tools/get-ticket-con
 import { listMyEscalationsTool } from './infrastructure/tools/list-my-escalations.tool.js';
 import { listTicketFieldsTool } from './infrastructure/tools/list-ticket-fields.tool.js';
 import { countTicketsTool } from './infrastructure/tools/count-tickets.tool.js';
+import { McpTicketOptions } from './application/mcp-ticket-options.js';
+import { UseCaseTicketOptionsCatalog } from './infrastructure/use-case-ticket-options-catalog.js';
+import { getTicketOptionsTool } from './infrastructure/tools/get-ticket-options.tool.js';
+import { GetStatusCatalog } from '../products/application/get-status-catalog.js';
+import { GetWorkflowVersion } from '../products/application/get-workflow-version.js';
+import { ListTeams } from '../products/application/list-teams.js';
+import { ListTopics } from '../products/application/list-topics.js';
+import type { ProductMemberReader } from '../products/application/ports/product-member.reader.js';
+import type { ProductAgentDirectory } from '../ticketing/application/ports/product-agent.directory.js';
 import { searchTicketsTool } from './infrastructure/tools/search-tickets.tool.js';
 import { MCP_ACCESS_TOKENS, MCP_RATE_LIMIT_WINDOW_MODEL, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REPOSITORY, MCP_TOOL_SERVER, TICKET_DATA_READER, TICKET_FACTS_READER } from './mcp.tokens.js';
 
@@ -288,6 +299,20 @@ import { MCP_ACCESS_TOKENS, MCP_RATE_LIMIT_WINDOW_MODEL, MCP_SIGNING_KEY_RING_MO
       inject: [TICKET_FACTS_READER, GetTicket, McpClientSwitch, ProductMcpActionsSwitch, MongoMcpReplyRateLimit, ReplyToCustomer],
     },
     {
+      // ADR-0156 §2: the configuration of a ticket's product as the panel reads it (statuses by workflow version, topics, agents, teams), for `get_ticket_options`.
+      provide: UseCaseTicketOptionsCatalog,
+      useFactory: (statuses: GetStatusCatalog, workflows: GetWorkflowVersion, topics: ListTopics, teams: ListTeams, members: ProductMemberReader, roles: ProductAgentDirectory) =>
+        new UseCaseTicketOptionsCatalog({ statuses, workflows, topics, teams, members, roles }),
+      inject: [GetStatusCatalog, GetWorkflowVersion, ListTopics, ListTeams, PRODUCT_MEMBER_READER, AGENT_PRODUCT_ACCESS],
+    },
+    {
+      // ADR-0156 §2: `get_ticket_options`, the ids the write tools take, for the groups the client and the product allow.
+      provide: McpTicketOptions,
+      useFactory: (facts: TicketFactsReader, tickets: GetTicket, clients: McpClientSwitch, products: ProductMcpActionsSwitch, access: McpContentAccess, data: TicketDataReader, catalog: UseCaseTicketOptionsCatalog) =>
+        new McpTicketOptions({ facts, tickets, clients, products, access, data, catalog }),
+      inject: [TICKET_FACTS_READER, GetTicket, McpClientSwitch, ProductMcpActionsSwitch, McpContentAccess, TICKET_DATA_READER, UseCaseTicketOptionsCatalog],
+    },
+    {
       provide: MCP_TOOL_SERVER,
       useFactory: (
         clock: Clock,
@@ -299,12 +324,13 @@ import { MCP_ACCESS_TOKENS, MCP_RATE_LIMIT_WINDOW_MODEL, MCP_SIGNING_KEY_RING_MO
         dialogue: McpEscalationDialogue,
         fields: McpTicketFields,
         reply: McpReplyToTicket,
+        options: McpTicketOptions,
       ) =>
         new McpToolServer(
-          [getTicketTool(ticket), searchTicketsTool(search), countTicketsTool(count), listMyEscalationsTool(escalations), getTicketConversationTool(conversation), getEscalationDialogueTool(dialogue), listTicketFieldsTool(fields), replyToTicketTool(reply)],
+          [getTicketTool(ticket), searchTicketsTool(search), countTicketsTool(count), listMyEscalationsTool(escalations), getTicketConversationTool(conversation), getEscalationDialogueTool(dialogue), listTicketFieldsTool(fields), replyToTicketTool(reply), getTicketOptionsTool(options)],
           { clock, logger: new NestAppLogger('Mcp'), version: parseMigrationsEnv(process.env).appVersion ?? '0.0.0' },
         ),
-      inject: [CLOCK, GetTicketFacts, SearchTicketFacts, CountTicketFacts, ListEscalationFacts, McpTicketConversation, McpEscalationDialogue, McpTicketFields, McpReplyToTicket],
+      inject: [CLOCK, GetTicketFacts, SearchTicketFacts, CountTicketFacts, ListEscalationFacts, McpTicketConversation, McpEscalationDialogue, McpTicketFields, McpReplyToTicket, McpTicketOptions],
     },
     {
       provide: MCP_SIGNING_KEY_RING_MODEL,
