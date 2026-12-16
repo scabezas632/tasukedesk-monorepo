@@ -1,5 +1,6 @@
 import type { McpClientStanding, McpClients } from '@tasuke/sdk';
-import { canReplyFrom, replyOf } from './mcp-actions';
+import { canActFrom, MCP_ACTIONS } from './mcp-actions';
+import type { McpAction } from './mcp-actions';
 import { contentOf, NO_MCP_CONTENT } from './mcp-content';
 import type { McpContentFlags, McpContentKind } from './mcp-content';
 
@@ -27,14 +28,20 @@ export function aiAssistantDisplayState(standing: McpClientStanding): AiAssistan
   return standing.available ? 'disabled' : 'unavailable';
 }
 
-/** One client as the API takes it in the whole list: its id, its four content permissions (ADR-0104 §7) and, only while it is on, its reply permission (ADR-0153 §5). */
-export type McpClientChoice = { client: string; reply?: true } & McpContentFlags;
+/**
+ * One client as the API takes it in the whole list: its id, its four content permissions (ADR-0104 §7) and, only while each is on, its action permissions: replying
+ * (ADR-0153 §5) and the four groups of ADR-0156 §8.
+ */
+export type McpClientChoice = { client: string } & { [action in McpAction]?: true } & McpContentFlags;
 
-/** An entry as it goes back to the API: every flag it holds stays as it is. `reply` is sent only when on, and never for a client that cannot reply (Slackbot, ADR-0153 §6: the API refuses it). */
-const choiceOf = (entry: Pick<McpClients['clients'][number], 'client'> & Partial<McpContentFlags> & { reply?: boolean }): McpClientChoice => ({
+/**
+ * An entry as it goes back to the API: every flag it holds stays as it is. An action is sent only when on, and never for a client that cannot act (Slackbot, ADR-0153
+ * §6, ADR-0156 §9: the API refuses it).
+ */
+const choiceOf = (entry: Pick<McpClients['clients'][number], 'client'> & Partial<McpContentFlags> & { [action in McpAction]?: boolean }): McpClientChoice => ({
   client: entry.client,
   ...contentOf(entry),
-  ...(canReplyFrom(entry.client) && replyOf(entry) ? { reply: true as const } : {}),
+  ...Object.fromEntries(MCP_ACTIONS.filter((action) => canActFrom(entry.client) && entry[action] === true).map((action) => [action, true as const])),
 });
 
 /**
@@ -51,14 +58,17 @@ export function permissionsAfter(view: Pick<McpClients, 'clients'>, client: stri
   return view.clients.map((entry) => (entry.client === client ? { ...choiceOf(entry), [kind]: value } : choiceOf(entry)));
 }
 
-/** ADR-0153 §5: the whole list after the reply permission of one enabled client changes; every other client, and every content permission, stays as it was. */
-export function replyAfter(view: Pick<McpClients, 'clients'>, client: string, value: boolean): McpClientChoice[] {
+/** ADR-0153 §5, ADR-0156 §8: the whole list after one action permission of one enabled client changes; every other client, every other action and every content permission stays as it was. */
+export function actionAfter(view: Pick<McpClients, 'clients'>, client: string, action: McpAction, value: boolean): McpClientChoice[] {
   return view.clients.map((entry) => {
     if (entry.client !== client) return choiceOf(entry);
-    const base = choiceOf({ ...entry, reply: false });
-    return canReplyFrom(client) && value ? { ...base, reply: true } : base;
+    const base = choiceOf({ ...entry, [action]: false });
+    return canActFrom(client) && value ? { ...base, [action]: true } : base;
   });
 }
+
+/** ADR-0153 §5: the whole list after the reply permission of one enabled client changes (`actionAfter` for `reply`). */
+export const replyAfter = (view: Pick<McpClients, 'clients'>, client: string, value: boolean): McpClientChoice[] => actionAfter(view, client, 'reply', value);
 
 /**
  * ADR-0103 §9: the clients each agent connects by writing the organization's MCP address in it (`<organization address>/v1/mcp`); Slackbot is called by Slack at its

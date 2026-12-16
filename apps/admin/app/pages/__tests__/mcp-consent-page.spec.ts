@@ -223,6 +223,37 @@ describe('the consent once signed in', () => {
     wrapper.unmount();
   });
 
+  it.each([
+    ['mcp:edit', 'cambiar el estado (nunca a cerrado), el tema, el asignado, la prioridad, las etiquetas y los campos de los tickets en su nombre'],
+    ['mcp:note', 'agregar notas internas a los tickets en su nombre'],
+    ['mcp:escalate', 'derivar tickets a otros equipos en su nombre'],
+    ['mcp:linear', 'crear el issue de Linear de un ticket en su nombre'],
+  ])('says in words the %s scope it asks for (ADR-0156 §12), not as a content kind, and names what it still cannot do', async (scope, text) => {
+    consent = { ...awaitingConsent, scopes: ['mcp:tickets', scope] };
+    const wrapper = await open();
+    expect(wrapper.get('[data-part="consent-can"]').findAll('li').map((item) => item.text())).toEqual([copy.consent.scopes.tickets, text]);
+    // Acting is not reading content: the facts-only line stays, the writing line says «nada más», and there is no content notice.
+    expect(wrapper.get('[data-part="consent-cannot"]').findAll('li').map((item) => item.text())).toEqual([copy.consent.cannotRead, copy.consent.cannotWriteExceptReply]);
+    expect(wrapper.find('[data-part="consent-content-notice"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('un permiso que este panel aún no describe');
+    wrapper.unmount();
+  });
+
+  it('lists several action scopes with a content scope, each in words, still naming what it cannot read', async () => {
+    consent = { ...awaitingConsent, scopes: ['mcp:tickets', 'mcp:conversation', 'mcp:reply', 'mcp:edit', 'mcp:linear'] };
+    const wrapper = await open();
+    expect(wrapper.get('[data-part="consent-can"]').findAll('li')).toHaveLength(5);
+    expect(wrapper.get('[data-part="consent-cannot"]').findAll('li').map((item) => item.text())).toEqual([
+      copy.consent.cannotReadNotes,
+      copy.consent.cannotReadDialogue,
+      copy.consent.cannotReadTicketData,
+      copy.consent.cannotReadOther,
+      copy.consent.cannotWriteExceptReply,
+    ]);
+    expect(wrapper.find('[data-part="consent-content-notice"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
   it('lists the reply scope beside the content scopes, still naming what it cannot read', async () => {
     consent = { ...awaitingConsent, scopes: ['mcp:tickets', 'mcp:conversation', 'mcp:reply'] };
     const wrapper = await open();

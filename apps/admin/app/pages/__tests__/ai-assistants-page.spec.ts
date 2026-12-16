@@ -32,6 +32,7 @@ let productContent: typeof OFF & { mayConfigure: boolean };
 let productContentFails: boolean;
 let actionsDelegation: { productAdminsMayConfigure: boolean; updatedAt: string | null };
 let replyLimit: { perHour: number; updatedAt: string | null };
+let actionLimit: { perHour: number; updatedAt: string | null };
 let productActions: { reply: boolean; mayConfigure: boolean };
 let catalogFails: boolean;
 let catalogItems: { id: string; name: string; prefix: string; active: boolean }[];
@@ -48,6 +49,7 @@ beforeEach(() => {
   productContentFails = false;
   actionsDelegation = { productAdminsMayConfigure: false, updatedAt: null };
   replyLimit = { perHour: 20, updatedAt: null };
+  actionLimit = { perHour: 60, updatedAt: null };
   productActions = { reply: false, mayConfigure: true };
   catalogFails = false;
   catalogItems = [{ id: PRODUCT, name: 'iBuilder', prefix: 'IBU', active: true }];
@@ -79,6 +81,11 @@ beforeEach(() => {
       return Promise.resolve(replyLimit);
     }
     if (url === '/api/mcp-reply-limit') return Promise.resolve(replyLimit);
+    if (url === '/api/mcp-action-limit' && options?.method === 'PUT') {
+      actionLimit = { perHour: Number(options.body?.['perHour']), updatedAt: '2026-12-16T10:00:00.000Z' };
+      return Promise.resolve(actionLimit);
+    }
+    if (url === '/api/mcp-action-limit') return Promise.resolve(actionLimit);
     if (url === `/api/products/${PRODUCT}/mcp-actions` && options?.method === 'PUT') {
       productActions = { ...productActions, reply: options.body?.['reply'] === true };
       return Promise.resolve(undefined);
@@ -481,6 +488,42 @@ describe('the MCP actions on «Asistentes de IA»', () => {
     wrapper.unmount();
   });
 
+  it('saves a group of actions of an enabled client with the whole list after its notice, keeping reply, the other groups and the content permissions', async () => {
+    route = { params: { client: 'claude' } };
+    view = { clients: [{ client: 'claude', ...OFF, conversation: true, reply: true, escalate: true } as View['clients'][number]], updatedAt: null, catalog: [{ client: 'claude', enabled: true, available: true, unavailableReason: null }] };
+    const wrapper = mountClient();
+    await flushPromises();
+
+    await wrapper.get<HTMLInputElement>('[data-part="assistant-action-edit-ticket"] input[type="checkbox"]').setValue(true);
+    expect(wrapper.get('[data-part="mcp-edit-ticket-notice"]').text()).toContain('Resolver un ticket puede enviar la encuesta de satisfacción');
+    expect(puts()).toHaveLength(0);
+    await wrapper.get('[data-part="mcp-edit-ticket-accept"]').trigger('click');
+    await flushPromises();
+
+    expect(puts()).toEqual([['/api/mcp-clients', { method: 'PUT', body: { clients: [{ client: 'claude', ...OFF, conversation: true, reply: true, escalate: true, editTicket: true }] } }]]);
+    expect(wrapper.get<HTMLInputElement>('[data-part="assistant-action-edit-ticket"] input[type="checkbox"]').element.checked).toBe(true);
+    expect(toasts.value.at(-1)).toMatchObject({ kind: 'success' });
+    wrapper.unmount();
+  });
+
+  it('turns a group off at once, keeping the others, and never offers a group on Slackbot', async () => {
+    route = { params: { client: 'claude' } };
+    view = { clients: [{ client: 'claude', ...OFF, internalNote: true, linearIssue: true } as View['clients'][number]], updatedAt: null, catalog: [{ client: 'claude', enabled: true, available: true, unavailableReason: null }] };
+    const wrapper = mountClient();
+    await flushPromises();
+    await wrapper.get<HTMLInputElement>('[data-part="assistant-action-internal-note"] input[type="checkbox"]').setValue(false);
+    await flushPromises();
+    expect(puts()).toEqual([['/api/mcp-clients', { method: 'PUT', body: { clients: [{ client: 'claude', ...OFF, linearIssue: true }] } }]]);
+    wrapper.unmount();
+
+    route = { params: { client: 'slackbot' } };
+    view = viewOf(true, true);
+    const slackbot = mountClient();
+    await flushPromises();
+    expect(slackbot.find('[data-part="assistant-actions"]').exists()).toBe(false);
+    slackbot.unmount();
+  });
+
   it('keeps the reply permission when a content permission changes (the content settings are unchanged)', async () => {
     claude(true);
     const wrapper = mountClient();
@@ -547,6 +590,38 @@ describe('the MCP actions on «Asistentes de IA»', () => {
     wrapper.unmount();
   });
 
+  it('shows 60 as the modification limit while it was never set, apart from the reply limit, and saves a new one', async () => {
+    const wrapper = mountCatalog();
+    await flushPromises();
+    expect(wrapper.text()).toContain('Modificaciones por agente y por hora');
+    const input = wrapper.get<HTMLInputElement>('[data-part="mcp-action-limit-input"] input');
+    expect(input.element.value).toBe('60');
+    expect(wrapper.get<HTMLInputElement>('[data-part="mcp-reply-limit-input"] input').element.value).toBe('20');
+
+    await input.setValue('120');
+    await wrapper.get('[data-part="mcp-action-limit-save"]').trigger('click');
+    await flushPromises();
+
+    expect(puts()).toEqual([['/api/mcp-action-limit', { method: 'PUT', body: { perHour: 120 } }]]);
+    expect(actionLimit.perHour).toBe(120);
+    expect(replyLimit.perHour).toBe(20);
+    expect(toasts.value.at(-1)).toMatchObject({ kind: 'success' });
+    wrapper.unmount();
+  });
+
+  it('asks nothing of the API for a modification limit outside 1 to 500', async () => {
+    const wrapper = mountCatalog();
+    await flushPromises();
+
+    await wrapper.get<HTMLInputElement>('[data-part="mcp-action-limit-input"] input').setValue('501');
+    await wrapper.get('[data-part="mcp-action-limit-save"]').trigger('click');
+    await flushPromises();
+
+    expect(puts()).toHaveLength(0);
+    expect(wrapper.get('[data-part="mcp-action-limit"] [data-part="error"]').text()).toBe('Escribe un número entero entre 1 y 500.');
+    wrapper.unmount();
+  });
+
   it('asks nothing of the API for a limit outside 1 to 100', async () => {
     const wrapper = mountCatalog();
     await flushPromises();
@@ -567,7 +642,7 @@ describe('the MCP actions on «Asistentes de IA»', () => {
     await wrapper.get('[data-part="product-mcp-reply"] button[role="switch"]').trigger('click');
     await flushPromises();
 
-    expect(puts()).toEqual([[`/api/products/${PRODUCT}/mcp-actions`, { method: 'PUT', body: { reply: true } }]]);
+    expect(puts()).toEqual([[`/api/products/${PRODUCT}/mcp-actions`, { method: 'PUT', body: { reply: true, editTicket: false, internalNote: false, escalate: false, linearIssue: false } }]]);
     expect(wrapper.get('[data-part="product-mcp-reply"] button[role="switch"]').attributes('aria-checked')).toBe('true');
     wrapper.unmount();
   });

@@ -99,7 +99,11 @@
           "internal-notes": "read the internal notes of tickets",
           "escalation-dialogue": "read the dialogue of escalations: reasons, questions, answers, notes and closing texts",
           "ticket-data": "see the tags of tickets and of their companies and the custom field values shared with integrations, and filter by them",
-          "reply": "reply to customers on their behalf. Each reply goes out under their signature 60 seconds later; meanwhile, it can be undone in the panel"
+          "reply": "reply to customers on their behalf. Each reply goes out under their signature 60 seconds later; meanwhile, it can be undone in the panel",
+          "edit": "change the status (never to closed), the topic, the assignee, the priority, the tags and the fields of tickets on their behalf",
+          "note": "add internal notes to tickets on their behalf",
+          "escalate": "escalate tickets to other teams on their behalf",
+          "linear": "create the Linear issue of a ticket on their behalf"
         },
         "unknownScope": "a permission this panel does not describe yet ({scope})",
         "cannotRead": "read what people write, or internal notes",
@@ -6007,15 +6011,52 @@
         "accept": "Accept and enable",
         "cancel": "Cancel"
       },
+      "editTicket": "Edit tickets",
+      "editTicketHint": "The AI can change the status (never to closed), the topic, the assignee, the priority, the tags and the fields of tickets on the agent's behalf. Each change is kept in the ticket's history.",
+      "editTicketNotice": {
+        "provider": "{provider}'s AI can change the status, the topic, the assignee, the priority, the tags and the fields of tickets on the agent's behalf.",
+        "unread": "Tasuke Desk does not know whether the agent reviewed each change.",
+        "context": "What the AI reads, including the text the customer wrote, can lead it to make changes nobody asked for.",
+        "extra": "Resolving a ticket can send the satisfaction survey and the notices of the product's rules.",
+        "accept": "Accept and enable",
+        "cancel": "Cancel"
+      },
+      "internalNote": "Add internal notes",
+      "internalNoteHint": "The AI can add internal notes to tickets on the agent's behalf. Customers never see them.",
+      "internalNoteNotice": {
+        "provider": "{provider}'s AI can add internal notes to tickets on the agent's behalf.",
+        "unread": "Tasuke Desk does not know whether the agent reviewed each note.",
+        "context": "What the AI reads, including the text the customer wrote, can lead it to write notes nobody asked for.",
+        "accept": "Accept and enable",
+        "cancel": "Cancel"
+      },
+      "escalate": "Escalate to other teams",
+      "escalateHint": "The AI can escalate tickets to other teams on the agent's behalf, with the reason and the summary it writes.",
+      "escalateNotice": {
+        "provider": "{provider}'s AI can escalate tickets to other teams on the agent's behalf.",
+        "unread": "Tasuke Desk does not know whether the agent reviewed each escalation.",
+        "context": "What the AI reads, including the text the customer wrote, can lead it to escalate tickets nobody asked to escalate.",
+        "accept": "Accept and enable",
+        "cancel": "Cancel"
+      },
+      "linearIssue": "Create the Linear issue",
+      "linearIssueHint": "The AI can create the Linear issue of a ticket on the agent's behalf, in the Linear team linked to the product.",
+      "linearIssueNotice": {
+        "provider": "{provider}'s AI can create the Linear issue of a ticket on the agent's behalf.",
+        "unread": "Tasuke Desk does not know whether the agent reviewed each issue.",
+        "context": "What the AI reads, including the text the customer wrote, can lead it to create issues nobody asked for.",
+        "accept": "Accept and enable",
+        "cancel": "Cancel"
+      },
       "toast": {
         "saved": "The action permissions of {client} were saved."
       },
       "delegation": {
-        "title": "Replying from AI assistants in products",
-        "label": "Let product administrators turn it on in their products",
+        "title": "Actions from AI assistants in products",
+        "label": "Let product administrators turn them on in their products",
         "toast": {
-          "on": "Product administrators can now turn on replies from AI assistants in their products.",
-          "off": "Only you can turn on replies from AI assistants in products."
+          "on": "Product administrators can now turn on the actions of AI assistants in their products.",
+          "off": "Only you can turn on the actions of AI assistants in products."
         }
       },
       "limit": {
@@ -6028,12 +6069,44 @@
           "saved": "The reply limit is now {perHour} per agent per hour."
         }
       },
+      "actionLimit": {
+        "title": "Modification limit",
+        "label": "Modifications per agent per hour",
+        "hint": "The most ticket modifications (editing, adding notes, escalating and creating Linear issues) each agent can make per hour from their AI assistants, all of them together. Between {min} and {max}; {default} by default.",
+        "save": "Save",
+        "error": "Enter a whole number between {min} and {max}.",
+        "toast": {
+          "saved": "The modification limit is now {perHour} per agent per hour."
+        }
+      },
       "productReply": {
         "title": "Actions for AI assistants",
         "description": "What the organization's AI assistants can do on the tickets of {product}. Each action is done only by the assistants that also have its permission.",
         "label": "Reply from AI assistants",
         "hint": "The agents of this product can reply to customers from the AI assistants that have permission.",
         "readOnly": "Only the organization administrator can change this switch.",
+        "groups": {
+          "editTicket": {
+            "label": "Edit tickets from AI assistants",
+            "hint": "The agents of this product can change the status (never to closed), the topic, the assignee, the priority, the tags and the fields of its tickets from the AI assistants that have permission.",
+            "allHint": "The agents of each product can edit tickets from the AI assistants that have permission."
+          },
+          "internalNote": {
+            "label": "Internal notes from AI assistants",
+            "hint": "The agents of this product can add internal notes to its tickets from the AI assistants that have permission.",
+            "allHint": "The agents of each product can add internal notes from the AI assistants that have permission."
+          },
+          "escalate": {
+            "label": "Escalate from AI assistants",
+            "hint": "The agents of this product can escalate its tickets to other teams from the AI assistants that have permission.",
+            "allHint": "The agents of each product can escalate tickets from the AI assistants that have permission."
+          },
+          "linearIssue": {
+            "label": "Linear issues from AI assistants",
+            "hint": "The agents of this product can create the Linear issue of its tickets from the AI assistants that have permission.",
+            "allHint": "The agents of each product can create Linear issues from the AI assistants that have permission."
+          }
+        },
         "toast": {
           "saved": "The actions for the AI assistants of {product} were saved."
         }

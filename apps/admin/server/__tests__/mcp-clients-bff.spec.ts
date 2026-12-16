@@ -70,6 +70,18 @@ describe('the AI assistants of the organization', () => {
     expect(callTo('PUT', '/v1/mcp-clients')?.body).toEqual(body);
   });
 
+  it('passes the four action groups of each client to the API (ADR-0156 §8)', async () => {
+    api.stub('PUT', '/v1/mcp-clients', { status: 200, body: view });
+    const body = { clients: [{ client: 'claude', reply: true, editTicket: true, internalNote: false, escalate: true, linearIssue: true }] };
+    expect((await mutate(jar, 'PUT', '/api/mcp-clients', body)).status).toBe(200);
+    expect(callTo('PUT', '/v1/mcp-clients')?.body).toEqual(body);
+  });
+
+  it('refuses an action group that is not a boolean before it reaches the API', async () => {
+    expect((await mutate(jar, 'PUT', '/api/mcp-clients', { clients: [{ client: 'claude', escalate: 'yes' }] })).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
   it('forwards the 422 of the API for a reply flag on Slackbot: which clients may reply is the API\'s to say', async () => {
     api.stub('PUT', '/v1/mcp-clients', { status: 422, code: 'MCP_REPLY_NOT_AVAILABLE' });
     const response = await mutate(jar, 'PUT', '/api/mcp-clients', { clients: [{ client: 'slackbot', reply: true }] });
@@ -225,7 +237,48 @@ describe('the reply limit of the organization (ADR-0153 §7)', () => {
   });
 });
 
+describe('the action limit of the organization (ADR-0156 §10)', () => {
+  it('reads and sets the limit through the API as the agent', async () => {
+    api.stub('GET', '/v1/mcp-action-limit', { status: 200, body: { perHour: 60, updatedAt: null } });
+    expect(await (await send(jar, '/api/mcp-action-limit')).json()).toEqual({ perHour: 60, updatedAt: null });
+
+    api.stub('PUT', '/v1/mcp-action-limit', { status: 200, body: { perHour: 120, updatedAt: '2026-12-16T10:00:00.000Z' } });
+    const response = await mutate(jar, 'PUT', '/api/mcp-action-limit', { perHour: 120 });
+    expect([response.status, await response.json()]).toEqual([200, { perHour: 120, updatedAt: '2026-12-16T10:00:00.000Z' }]);
+    expect(callTo('PUT', '/v1/mcp-action-limit')?.body).toEqual({ perHour: 120 });
+    expect(callTo('PUT', '/v1/mcp-action-limit')?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it.each([1, 500])('passes the bound %i to the API', async (perHour) => {
+    api.stub('PUT', '/v1/mcp-action-limit', { status: 200, body: { perHour, updatedAt: null } });
+    expect((await mutate(jar, 'PUT', '/api/mcp-action-limit', { perHour })).status).toBe(200);
+    expect(callTo('PUT', '/v1/mcp-action-limit')?.body).toEqual({ perHour });
+  });
+
+  it.each([
+    ['no limit', {}],
+    ['zero', { perHour: 0 }],
+    ['more than 500', { perHour: 501 }],
+    ['a fraction', { perHour: 2.5 }],
+    ['a number as text', { perHour: '60' }],
+    ['a field it does not know', { perHour: 60, perDay: 5 }],
+  ])('refuses %s before it reaches the API', async (_label, body) => {
+    expect((await mutate(jar, 'PUT', '/api/mcp-action-limit', body)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+});
+
 describe('the MCP actions of a product (ADR-0153 §5)', () => {
+  it('passes the four action groups of the product switches to the API (ADR-0156 §8), and refuses one that is not a boolean', async () => {
+    api.stub('PUT', `/v1/products/${PRODUCT}/mcp-actions`, { status: 204 });
+    const body = { reply: false, editTicket: true, internalNote: true, escalate: false, linearIssue: true };
+    expect((await mutate(jar, 'PUT', `/api/products/${PRODUCT}/mcp-actions`, body)).status).toBe(204);
+    expect(callTo('PUT', `/v1/products/${PRODUCT}/mcp-actions`)?.body).toEqual(body);
+    api.clearCalls();
+    expect((await mutate(jar, 'PUT', `/api/products/${PRODUCT}/mcp-actions`, { reply: false, editTicket: 'yes' })).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
   it('reads and sets the reply switch through the API as the agent, answering 204 to a change', async () => {
     api.stub('GET', `/v1/products/${PRODUCT}/mcp-actions`, { status: 200, body: { reply: false, mayConfigure: true } });
     expect(await (await send(jar, `/api/products/${PRODUCT}/mcp-actions`)).json()).toEqual({ reply: false, mayConfigure: true });

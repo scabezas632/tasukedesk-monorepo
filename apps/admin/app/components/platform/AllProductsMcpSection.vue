@@ -6,6 +6,8 @@ import ProductMcpActionsPanel from '../config/ProductMcpActionsPanel.vue';
 import ProductMcpContentPanel from '../config/ProductMcpContentPanel.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiNotice from '../ui/UiNotice.vue';
+import { mcpActionsOf, MCP_ACTIONS } from '../../utils/mcp-actions';
+import type { McpAction, McpActionFlags } from '../../utils/mcp-actions';
 import { contentOf, MCP_CONTENT_KINDS } from '../../utils/mcp-content';
 import type { McpContentFlags, McpContentKind } from '../../utils/mcp-content';
 import { problemCode, problemMessageKey } from '../../utils/problem';
@@ -29,7 +31,7 @@ const PRODUCTS_AT_ONCE = 4;
 
 interface Settings {
   content: McpContentFlags;
-  reply: boolean;
+  actions: McpActionFlags;
   mayConfigure: boolean;
 }
 /** Each product's switches as last read, all of them or none. */
@@ -43,7 +45,7 @@ const readContent = (id: string): Promise<ProductMcpContent> => api<ProductMcpCo
 
 async function readOne(id: string): Promise<[string, Settings]> {
   const [content, actions] = await Promise.all([readContent(id), api<ProductMcpActions>(`/api/products/${id}/mcp-actions`)]);
-  return [id, { content: contentOf(content), reply: actions.reply === true, mayConfigure: content.mayConfigure && actions.mayConfigure }];
+  return [id, { content: contentOf(content), actions: mcpActionsOf(actions), mayConfigure: content.mayConfigure && actions.mayConfigure }];
 }
 
 /** The latest read started: an earlier one that answers after it is dropped. */
@@ -74,7 +76,7 @@ watch(
 const all = computed(() => [...(settings.value?.values() ?? [])]);
 const mayConfigure = computed(() => all.value.every((one) => one.mayConfigure));
 const onIn = (kind: McpContentKind): number => all.value.filter((one) => one.content[kind]).length;
-const replyOn = computed(() => all.value.filter((one) => one.reply).length);
+const actionOn = (action: McpAction): number => all.value.filter((one) => one.actions[action]).length;
 const shownContent = computed<ProductMcpContent>(() => ({
   conversation: onIn('conversation') > 0,
   internalNotes: onIn('internalNotes') > 0,
@@ -82,7 +84,14 @@ const shownContent = computed<ProductMcpContent>(() => ({
   ticketData: onIn('ticketData') > 0,
   mayConfigure: mayConfigure.value,
 }));
-const shownActions = computed<ProductMcpActions>(() => ({ reply: replyOn.value > 0, mayConfigure: mayConfigure.value }));
+const shownActions = computed<ProductMcpActions>(() => ({
+  reply: actionOn('reply') > 0,
+  editTicket: actionOn('editTicket') > 0,
+  internalNote: actionOn('internalNote') > 0,
+  escalate: actionOn('escalate') > 0,
+  linearIssue: actionOn('linearIssue') > 0,
+  mayConfigure: mayConfigure.value,
+}));
 const mixed = (on: number): string | undefined => (on > 0 && on < all.value.length ? t('aiAssistants.products.mixed', { on, total: all.value.length }) : undefined);
 const contentNotes = computed(() => {
   const notes: Partial<Record<McpContentKind, string>> = {};
@@ -92,6 +101,23 @@ const contentNotes = computed(() => {
   }
   return notes;
 });
+
+const actionNotes = computed(() => {
+  const notes: Partial<Record<McpAction, string>> = {};
+  for (const action of MCP_ACTIONS) {
+    const note = mixed(actionOn(action));
+    if (note !== undefined) notes[action] = note;
+  }
+  return notes;
+});
+/** «Cada producto» for every action, as the hint of replying says it. */
+const allHints = computed<Partial<Record<McpAction, string>>>(() => ({
+  reply: t('aiAssistants.products.allReplyHint'),
+  editTicket: t('aiAssistants.actions.productReply.groups.editTicket.allHint'),
+  internalNote: t('aiAssistants.actions.productReply.groups.internalNote.allHint'),
+  escalate: t('aiAssistants.actions.productReply.groups.escalate.allHint'),
+  linearIssue: t('aiAssistants.actions.productReply.groups.linearIssue.allHint'),
+}));
 
 /** Runs the change on every product, a few at a time, then reads them all again; says in how many products the change holds when some refuse it. */
 async function apply(write: (id: string) => Promise<unknown>, error: Ref<string | undefined>): Promise<void> {
@@ -125,12 +151,15 @@ async function changeContent(next: McpContentFlags): Promise<void> {
   }, contentError);
 }
 
-async function changeReply(reply: boolean): Promise<void> {
+async function changeAction(action: McpAction, value: boolean): Promise<void> {
   // Never before every product has been read: without its value, each product would be written.
   if (settings.value === undefined) return;
   await apply(async (id) => {
-    if (settings.value?.get(id)?.reply === reply) return;
-    await api(`/api/products/${id}/mcp-actions`, { method: 'PUT', body: { reply } });
+    if (settings.value?.get(id)?.actions[action] === value) return;
+    // The API takes the five switches of a product whole, so the product is read again right before it is written: an action someone changed since is kept.
+    const now = mcpActionsOf(await api<ProductMcpActions>(`/api/products/${id}/mcp-actions`));
+    if (now[action] === value) return;
+    await api(`/api/products/${id}/mcp-actions`, { method: 'PUT', body: { ...now, [action]: value } });
   }, actionsError);
 }
 </script>
@@ -171,9 +200,9 @@ async function changeReply(reply: boolean): Promise<void> {
         :actions="shownActions"
         :busy="busy"
         :error="actionsError"
-        :note="mixed(replyOn)"
-        :hint="t('aiAssistants.products.allReplyHint')"
-        @change="changeReply"
+        :notes="actionNotes"
+        :hints="allHints"
+        @change="changeAction"
       />
     </template>
   </div>
