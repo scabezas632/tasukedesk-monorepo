@@ -45,10 +45,11 @@ interface Switches {
   found: Option<string>;
   statusCategory: string;
   teamIds: readonly string[];
+  discarded: boolean;
 }
 
 function world(overrides: Partial<Switches> = {}) {
-  const state: Switches = { clientGroups: ['editTicket', 'escalate'], productGroups: ['editTicket', 'escalate'], kinds: ['ticketData'], visible: true, found: Some(TICKET), statusCategory: 'OPEN', teamIds: [OWNER_TEAM], ...overrides };
+  const state: Switches = { clientGroups: ['editTicket', 'escalate'], productGroups: ['editTicket', 'escalate'], kinds: ['ticketData'], visible: true, found: Some(TICKET), statusCategory: 'OPEN', teamIds: [OWNER_TEAM], discarded: false, ...overrides };
   const calls = { lookups: 0, reads: [] as GetTicketQuery[], kindsFor: [] as [McpClientId, string | null][], catalogs: [] as string[], statusReads: 0, topicReads: 0, agentReads: 0, teamReads: 0 };
   const catalog: McpTicketOptionsCatalog = {
     reachableStatuses: () => { calls.statusReads += 1; return Promise.resolve(statuses); },
@@ -62,7 +63,7 @@ function world(overrides: Partial<Switches> = {}) {
     tickets: {
       execute: (query) => {
         calls.reads.push(query);
-        const view = { viewer: 'AGENT', id: TICKET, number: 'BIL-7', productId: PRODUCT, ownerTeamId: OWNER_TEAM, statusId: 's-open', statusCategory: state.statusCategory, workflowVersion: 1, discard: null } as unknown as TicketView;
+        const view = { viewer: 'AGENT', id: TICKET, number: 'BIL-7', productId: PRODUCT, ownerTeamId: OWNER_TEAM, statusId: 's-open', statusCategory: state.statusCategory, workflowVersion: 1, discard: state.discarded ? { reason: 'NOT_SUPPORT' } : null } as unknown as TicketView;
         return Promise.resolve(state.visible ? Ok(view) : Err(new TicketNotFoundError()));
       },
     },
@@ -143,6 +144,13 @@ describe('McpTicketOptions (ADR-0156 §2)', () => {
     const outsider = world({ teamIds: [] });
     expect((await ask(outsider)).unwrap().escalate).toEqual({ teams: [] });
     expect(outsider.calls.teamReads).toBe(0);
+  });
+
+  it('answers no team for a discarded ticket, without reading the teams', async () => {
+    const discarded = world({ discarded: true });
+
+    expect((await ask(discarded)).unwrap().escalate).toEqual({ teams: [] });
+    expect(discarded.calls.teamReads).toBe(0);
   });
 
   it('answers only the group the product allows', async () => {

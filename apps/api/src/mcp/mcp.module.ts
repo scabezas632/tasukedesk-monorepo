@@ -1,3 +1,4 @@
+import { SpanStatusCode, trace } from '@opentelemetry/api';
 import { Module } from '@nestjs/common';
 import type { Model } from 'mongoose';
 import type { CompanyRepository } from '../contacts/domain/company.repository.js';
@@ -354,7 +355,7 @@ import { MCP_ACCESS_TOKENS, MCP_RATE_LIMIT_WINDOW_MODEL, MCP_SIGNING_KEY_RING_MO
         tags: ChangeTicketTags,
         fields: ChangeTicketCustomFields,
         transition: TransitionTicket,
-      ) => new McpUpdateTicket({ action, catalog, access, data, priority, topic, assign, tags, fields, transition, logger: new NestAppLogger('Mcp') }),
+      ) => new McpUpdateTicket({ action, catalog, access, data, priority, topic, assign, tags, fields, transition, logger: new NestAppLogger('Mcp'), markFault: () => trace.getActiveSpan()?.setStatus({ code: SpanStatusCode.ERROR }) }),
       inject: [McpTicketAction, UseCaseTicketOptionsCatalog, McpContentAccess, TICKET_DATA_READER, ChangeTicketPriority, ChangeTicketTopic, AssignTicket, ChangeTicketTags, ChangeTicketCustomFields, TransitionTicket],
     },
     {

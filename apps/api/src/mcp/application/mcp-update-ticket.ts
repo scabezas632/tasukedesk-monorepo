@@ -2,6 +2,7 @@ import type { McpTicketChange, McpTicketChangeRefusal, UpdateTicketToolArguments
 import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { DomainError } from '../../shared/kernel/domain-error.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { AssignTicket } from '../../ticketing/application/assign-ticket.js';
 import type { ChangeTicketCustomFields } from '../../ticketing/application/change-ticket-custom-fields.js';
@@ -50,6 +51,8 @@ export interface McpUpdateTicketDeps {
   /** `TransitionTicket`, the use case of the change by hand: the workflow decides, the way the panel's own change does. */
   readonly transition: Pick<TransitionTicket, 'execute'>;
   readonly logger: AppLogger;
+  /** Marks the active trace as failed: a fault the call survives (it kept what it applied) still reaches the alerting of a server fault. */
+  readonly markFault?: () => void;
 }
 
 /** The codes of the refusals of the use cases a change can meet, by what the assistant may be told of them (no detail): the rest is `unavailable`. */
@@ -85,7 +88,10 @@ export class McpUpdateTicket {
       const view = (applied: readonly McpTicketChange[], refused: McpRefusedChange | null): McpUpdateTicketView => ({ ticketId: ticket.id, productId: ticket.productId, number: ticket.number, applied, refused });
       const log = { tenantId: actor.tenantId, agentId: actor.agentId, ticketId: ticket.id, client };
 
-      const known = await this.refusedBeforehand(query, ticket.productId, client, actor);
+      // UUID text is case insensitive: every id the tool compares itself is canonical first, as the use cases do (`canonicalUuid`).
+      const target = query.statusId === undefined ? undefined : (canonicalUuid(query.statusId) ?? query.statusId);
+      const changesStatus = target !== undefined && target !== (canonicalUuid(ticket.statusId) ?? ticket.statusId);
+      const known = await this.refusedBeforehand(query, ticket.productId, client, actor, changesStatus ? target : undefined, log);
       if (known !== null) return { value: view([], known), applied: false };
 
       const steps: Step[] = [];
@@ -109,8 +115,8 @@ export class McpUpdateTicket {
         const values = query.fields;
         steps.push({ change: 'fields', run: async () => (await this.deps.fields.execute({ ...base, values })).map((done) => done.changed) });
       }
-      if (query.statusId !== undefined && query.statusId !== ticket.statusId) {
-        const toStatusId = query.statusId;
+      if (changesStatus) {
+        const toStatusId = target;
         steps.push({ change: 'status', run: async () => (await this.deps.transition.execute({ ...base, toStatusId })).map(() => true) });
       }
 
@@ -121,7 +127,9 @@ export class McpUpdateTicket {
           outcome = await step.run();
         } catch (failure) {
           if (applied.length === 0) throw failure; // nothing was changed: the pipeline gives the unit back and the fault reaches the operator
-          this.deps.logger.error('mcp_update_ticket_failed', { ...log, change: step.change, errorName: failure instanceof Error ? failure.name : 'Unknown' });
+          // A fault after a partial application: the answer keeps what was applied, but the fault is a server fault, so it reaches the same alerting as any other.
+          this.deps.logger.error('mcp_tool_failed', { ...log, tool: 'update_ticket', outcome: 'error', change: step.change, errorName: failure instanceof Error ? failure.name : 'Unknown' });
+          this.deps.markFault?.();
           return { value: view(applied, { change: step.change, reason: 'unavailable' }), applied: true };
         }
         if (outcome.isErr()) {
@@ -143,18 +151,26 @@ export class McpUpdateTicket {
 
   /**
    * What the tool itself refuses, known before any use case runs, in the order changes are applied: the ticket data permission for tags and fields, a field that is not
-   * one of the active fields shared with integrations (a file field included), and a status of the `CLOSED` category. A status the catalog does not know is the use case's.
+   * one of the active fields shared with integrations (a file field included), and a status of the `CLOSED` category. A status the catalog does not know is refused too (fail closed), and a status the ticket already is in is not a change.
    */
-  private async refusedBeforehand(query: McpUpdateTicketQuery, productId: string, client: McpCaller['client'], actor: McpCaller['actor']): Promise<McpRefusedChange | null> {
+  private async refusedBeforehand(query: McpUpdateTicketQuery, productId: string, client: McpCaller['client'], actor: McpCaller['actor'], statusId: string | undefined, log: Record<string, string>): Promise<McpRefusedChange | null> {
     const needsTicketData = query.tags !== undefined || query.fields !== undefined;
     if (needsTicketData && !(await this.deps.access.kindsFor(client, productId)).includes('ticketData')) return { change: query.tags !== undefined ? 'tags' : 'fields', reason: 'data_not_allowed' };
     if (query.fields !== undefined) {
       const shared = new Set((await this.deps.data.catalogOf(productId)).fields.filter((field) => !field.archived && field.type !== 'FILE').map((field) => field.key));
       if (!Object.keys(query.fields).every((key) => shared.has(key))) return { change: 'fields', reason: 'not_available' };
     }
-    if (query.statusId !== undefined) {
-      const category = await this.deps.catalog.statusCategoryOf(actor, productId, query.statusId);
-      if (category.isSome() && category.unwrap() === StatusCategory.CLOSED) return { change: 'status', reason: 'closed_status' };
+    if (statusId !== undefined) {
+      // Fails closed: a status whose category cannot be told (unknown to the product, or the catalog unreadable) is never let through to a workflow edge.
+      let category: Awaited<ReturnType<McpTicketOptionsCatalog['statusCategoryOf']>>;
+      try {
+        category = await this.deps.catalog.statusCategoryOf(actor, productId, statusId);
+      } catch (failure) {
+        this.deps.logger.error('mcp_tool_failed', { ...log, tool: 'update_ticket', outcome: 'error', errorName: failure instanceof Error ? failure.name : 'Unknown' });
+        return { change: 'status', reason: 'unavailable' };
+      }
+      if (category.isNone()) return { change: 'status', reason: 'not_available' };
+      if (category.unwrap() === StatusCategory.CLOSED) return { change: 'status', reason: 'closed_status' };
     }
     return null;
   }

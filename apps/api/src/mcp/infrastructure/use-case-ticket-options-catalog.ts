@@ -1,3 +1,4 @@
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { GetStatusCatalog } from '../../products/application/get-status-catalog.js';
 import type { GetWorkflowVersion } from '../../products/application/get-workflow-version.js';
 import type { ListTeams } from '../../products/application/list-teams.js';
@@ -61,7 +62,8 @@ export class UseCaseTicketOptionsCatalog implements McpTicketOptionsCatalog {
 
   async statusCategoryOf(actor: ActorRef, productId: string, statusId: string): Promise<Option<StatusCategory>> {
     const catalog = await this.deps.statuses.execute({ actor, productId });
-    const status = catalog.isOk() ? catalog.unwrap().statuses.find((candidate) => candidate.id === statusId) : undefined;
+    const wanted = canonicalUuid(statusId) ?? statusId; // another spelling of an id is the same status
+    const status = catalog.isOk() ? catalog.unwrap().statuses.find((candidate) => (canonicalUuid(candidate.id) ?? candidate.id) === wanted) : undefined;
     return status === undefined ? None : Some(status.category);
   }
 
@@ -85,7 +87,7 @@ export class UseCaseTicketOptionsCatalog implements McpTicketOptionsCatalog {
     return rows
       .filter((row) => !row.archived)
       .map((row) => ({ id: row.id, name: pathOf(row) }))
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort((a, b) => compareCodePoints(a.name, b.name) || compareCodePoints(a.id, b.id));
   }
 
   async assignableAgents(productId: string): Promise<readonly McpChoice[]> {
@@ -108,3 +110,6 @@ export class UseCaseTicketOptionsCatalog implements McpTicketOptionsCatalog {
     return teams;
   }
 }
+
+/** A locale-free order, the same in every environment: by code point, as `Array.prototype.sort` compares strings. */
+const compareCodePoints = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);

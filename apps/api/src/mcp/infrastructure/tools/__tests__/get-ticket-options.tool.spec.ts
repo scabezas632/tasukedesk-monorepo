@@ -74,6 +74,26 @@ describe('the get_ticket_options tool', () => {
     expect(query.asked).toEqual([{ actor, client: 'claude', scopes: ['mcp:tickets'], number: 'BIL-7' }]);
   });
 
+  it('answers only the whitelisted keys of the tags and fields of the ticket data', async () => {
+    const withData = {
+      ...view,
+      ticketData: {
+        tags: [{ id: 'g1', name: 'VIP', color: 'red' } as { id: string; name: string }],
+        moreTags: 3,
+        fields: [{ key: 'plan', label: 'Plan', type: 'SELECT', operators: ['EQ'], options: [{ value: 'pro', label: 'Pro', hidden: 'x' }], moreOptions: 2, fieldId: 'f1' }],
+      },
+    } as unknown as McpTicketOptionsView;
+
+    const answer = (await serverOf(new FakeQuery(Ok(withData))).handle(call({ ticket: 'BIL-7' }), ctx)) as unknown as Answer;
+
+    expect(getTicketOptionsToolResultSchema.parse(answer.result.structuredContent).ticketData).toEqual({
+      tags: [{ id: 'g1', name: 'VIP' }],
+      moreTags: 3,
+      fields: [{ key: 'plan', label: 'Plan', type: 'SELECT', options: [{ value: 'pro', label: 'Pro' }], moreOptions: 2 }],
+    });
+    expect(JSON.stringify(answer.result.structuredContent)).not.toMatch(/operators|fieldId|color|hidden/u);
+  });
+
   it.each([
     ['a product argument', { product: 'BIL' }],
     ['a status', { statusId: 'x' }],

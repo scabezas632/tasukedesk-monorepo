@@ -38,7 +38,7 @@ interface Pages<T> {
   rows: readonly T[];
   size: number;
 }
-function build(extra: { topics?: Pages<TopicRow>; teams?: Pages<TeamRow>; members?: { id: string; name: string }[]; roles?: Record<string, ProductRole>; catalogFails?: boolean; workflowFails?: boolean } = {}) {
+function build(extra: { topics?: Pages<TopicRow>; teams?: Pages<TeamRow>; members?: { id: string; name: string }[]; roles?: Record<string, ProductRole>; catalogFails?: boolean; statuses?: StatusSnapshot[]; workflowFails?: boolean } = {}) {
   const asked = { workflowNumbers: [] as string[], topicCursors: [] as (string | undefined)[], teamCursors: [] as (string | undefined)[] };
   const page = <T extends { id: string }>(source: Pages<T> | undefined, cursors: (string | undefined)[]) => ({
     execute: (query: { cursor?: string }) => {
@@ -51,10 +51,10 @@ function build(extra: { topics?: Pages<TopicRow>; teams?: Pages<TeamRow>; member
     },
   });
   const catalog = new UseCaseTicketOptionsCatalog({
-    statuses: { execute: () => Promise.resolve(extra.catalogFails ? Err(new Error('no') as never) : Ok({ productId: PRODUCT, defaultNewStatusId: OPEN, statuses })) },
+    statuses: { execute: () => Promise.resolve(extra.catalogFails ? Err(new Error('no') as never) : Ok({ productId: PRODUCT, defaultNewStatusId: OPEN, statuses: extra.statuses ?? statuses })) },
     workflows: { execute: (query) => { asked.workflowNumbers.push(query.number); return Promise.resolve(extra.workflowFails ? Err(new WorkflowVersionNotFoundError()) : Ok({ id: 'w', productId: PRODUCT, number: 2, publishedAt: new Date(), transitions })); } },
-    topics: page(extra.topics, asked.topicCursors) as never,
-    teams: page(extra.teams, asked.teamCursors) as never,
+    topics: page(extra.topics, asked.topicCursors),
+    teams: page(extra.teams, asked.teamCursors),
     members: { listWithRole: () => Promise.resolve(extra.members ?? []) },
     roles: { roleIn: (agentId) => Promise.resolve(extra.roles?.[agentId] === undefined ? None : Some(extra.roles[agentId])) },
   });
@@ -115,7 +115,24 @@ describe('UseCaseTicketOptionsCatalog', () => {
     });
   });
 
+  describe('statusCategoryOf with another spelling of an id', () => {
+    it('matches an uppercase id of a UUID status to the same status', async () => {
+      const id = '00000000-0000-7000-8000-0000000000ab';
+      const closed: StatusSnapshot = { id, name: 'Closed', category: 'CLOSED', archived: false, syncRole: null };
+      const { catalog } = build({ statuses: [closed] });
+
+      expect((await catalog.statusCategoryOf(actorOf('AGENT'), PRODUCT, id.toUpperCase())).unwrap()).toBe('CLOSED');
+    });
+  });
+
   describe('activeTopics', () => {
+    it('sorts by code point, the same in every environment, with the id as the tie-break', async () => {
+      const rows = [topic('b', 'zeta', null), topic('a2', 'Alpha', null), topic('a1', 'Alpha', null), topic('c', 'Ábaco', null), topic('d', 'beta', null)];
+      const { catalog } = build({ topics: { rows, size: 100 } });
+
+      expect((await catalog.activeTopics(actorOf('AGENT'), PRODUCT)).map((choice) => choice.id)).toEqual(['a1', 'a2', 'd', 'b', 'c']);
+    });
+
     it('names each active topic by its path in the tree, leaves archived ones out and reads every page', async () => {
       const rows = [topic('tp3', 'Refunds', 'tp1'), topic('tp2', 'Old', null, true), topic('tp1', 'Billing', null), topic('tp4', 'Legacy', 'tp2')];
       const { catalog, asked } = build({ topics: { rows, size: 2 } });

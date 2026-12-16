@@ -6,7 +6,7 @@ import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import type { McpContentKind } from '../../../shared/kernel/mcp-content.js';
 import { Err, None, Ok, Some } from '../../../shared/kernel/result.js';
-import type { Option, Result } from '../../../shared/kernel/result.js';
+import type { Option } from '../../../shared/kernel/result.js';
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
 import type { TicketView } from '../../../ticketing/application/get-ticket.js';
 import type { TicketDataCatalog } from '../../../ticketing/application/ports/ticket-data.reader.js';
@@ -52,13 +52,14 @@ interface Switches {
   errors: Partial<Record<'priority' | 'topic' | 'assign' | 'tags' | 'fields' | 'status', DomainError>>;
   unchanged: string[];
   throws?: 'priority' | 'topic' | 'status';
+  categoryThrows?: boolean;
   limitAllowed: boolean;
 }
 
 function world(overrides: Partial<Switches> = {}) {
   const state: Switches = { kinds: ['ticketData'], category: Some('OPEN'), errors: {}, unchanged: [], limitAllowed: true, ...overrides };
   const logger = new FakeAppLogger();
-  const calls: { order: string[]; commands: Record<string, unknown>; consumed: number; refunded: number; kindsFor: [McpClientId, string | null][]; categories: string[] } = { order: [], commands: {}, consumed: 0, refunded: 0, kindsFor: [], categories: [] };
+  const calls: { order: string[]; commands: Record<string, unknown>; consumed: number; refunded: number; kindsFor: [McpClientId, string | null][]; categories: string[]; faults: number } = { order: [], commands: {}, consumed: 0, refunded: 0, kindsFor: [], categories: [], faults: 0 };
   /** A use case of the fake world: it records the call and answers the value, the refusal set for it or a fault. Typed `never` so each fake takes the shape of the use case it stands for. */
   const step = (name: keyof Switches['errors'], command: unknown, value: unknown): Promise<never> => {
     calls.order.push(name);
@@ -80,7 +81,7 @@ function world(overrides: Partial<Switches> = {}) {
   });
   const update = new McpUpdateTicket({
     action,
-    catalog: { statusCategoryOf: (_actor, _product, statusId) => { calls.categories.push(statusId); return Promise.resolve(state.category); } },
+    catalog: { statusCategoryOf: (_actor, _product, statusId) => { calls.categories.push(statusId); return state.categoryThrows === true ? Promise.reject(new Error('catalog down with secret text')) : Promise.resolve(state.category); } },
     access: { kindsFor: (client, productId) => { calls.kindsFor.push([client, productId]); return Promise.resolve(state.kinds); } },
     data: { catalogOf: () => Promise.resolve(dataCatalog) },
     priority: { execute: (command) => step('priority', command, { changed: !state.unchanged.includes('priority') }) },
@@ -90,6 +91,7 @@ function world(overrides: Partial<Switches> = {}) {
     fields: { execute: (command) => step('fields', command, { customFields: [], changed: !state.unchanged.includes('fields') }) },
     transition: { execute: (command) => step('status', command, { statusId: command.toStatusId, statusCategory: 'OPEN' as StatusCategory }) },
     logger,
+    markFault: () => { calls.faults += 1; },
   });
   return { update, calls, state, logger };
 }
@@ -159,13 +161,50 @@ describe('McpUpdateTicket (ADR-0156 §3)', () => {
       expect(w.calls.refunded).toBe(1);
     });
 
-    it('lets a status of the product the catalog does not know through: the use case refuses it', async () => {
-      w = world({ category: None, errors: { status: new TransitionNotAllowedError() } });
+    it('refuses a status the catalog does not know (it fails closed), before any use case and with the unit given back', async () => {
+      w = world({ category: None });
 
       const view = (await ask(w, { statusId: STATUS })).unwrap();
 
-      expect(w.calls.order).toEqual(['status']);
-      expect(view.refused).toEqual({ change: 'status', reason: 'not_allowed' });
+      expect(w.calls.order).toEqual([]);
+      expect(view).toMatchObject({ applied: [], refused: { change: 'status', reason: 'not_available' } });
+      expect(w.calls.refunded).toBe(1);
+    });
+
+    it('compares the id in its canonical form: an uppercase id of a CLOSED status is refused and the transition never runs', async () => {
+      w = world({ category: Some('CLOSED') });
+
+      const view = (await ask(w, { statusId: STATUS.toUpperCase() })).unwrap();
+
+      expect(w.calls.categories).toEqual([STATUS]);
+      expect(w.calls.order).toEqual([]);
+      expect(view).toMatchObject({ applied: [], refused: { change: 'status', reason: 'closed_status' } });
+    });
+
+    it('transitions with the canonical id', async () => {
+      await ask(w, { statusId: STATUS.toUpperCase() });
+
+      expect(w.calls.commands['status']).toMatchObject({ toStatusId: STATUS });
+    });
+
+    it('refuses the status, never the call, when the catalog cannot be read, logging the error name only', async () => {
+      w = world({ categoryThrows: true });
+
+      const view = (await ask(w, { statusId: STATUS })).unwrap();
+
+      expect(w.calls.order).toEqual([]);
+      expect(view).toMatchObject({ applied: [], refused: { change: 'status', reason: 'unavailable' } });
+      expect(JSON.stringify(w.logger.errors)).not.toContain('secret text');
+      expect(w.logger.errors.map((line) => line.event)).toEqual(['mcp_tool_failed']);
+    });
+
+    it('treats the status the ticket already is in as unchanged before the CLOSED check, even in any spelling', async () => {
+      w = world({ category: Some('CLOSED') });
+
+      const view = (await ask(w, { priority: 'LOW', statusId: CURRENT.toUpperCase() })).unwrap();
+
+      expect(w.calls.order).toEqual(['priority']);
+      expect(view).toMatchObject({ applied: ['priority'], refused: null });
     });
   });
 
@@ -246,7 +285,7 @@ describe('McpUpdateTicket (ADR-0156 §3)', () => {
 
     it('answers unavailable for any refusal it does not know, and logs the closed code of the error, never a value', async () => {
       class Unknown extends Error {}
-      w = world({ errors: { priority: Object.assign(new Unknown('secret text'), { code: 'SOMETHING_ELSE' }) as unknown as DomainError } });
+      w = world({ errors: { priority: Object.assign(new Unknown('secret text'), { code: 'SOMETHING_ELSE' }) } });
 
       const view = (await ask(w, { priority: 'LOW' })).unwrap();
 
@@ -271,8 +310,35 @@ describe('McpUpdateTicket (ADR-0156 §3)', () => {
 
       expect(view).toMatchObject({ applied: ['priority'], refused: { change: 'topic', reason: 'unavailable' } });
       expect(w.calls.refunded).toBe(0);
+      expect(w.calls.faults).toBe(1);
       expect(JSON.stringify(w.logger.errors)).not.toContain('secret text');
-      expect(w.logger.errors.map((line) => line.event)).toEqual(['mcp_update_ticket_failed']);
+      expect(w.logger.errors).toEqual([{ event: 'mcp_tool_failed', fields: expect.objectContaining({ tool: 'update_ticket', outcome: 'error', change: 'topic', errorName: 'Error', ticketId: TICKET }) }]);
+    });
+  });
+
+  describe('ids of another product', () => {
+    it.each<[string, keyof Switches['errors'], DomainError, Parameters<typeof ask>[1]]>([
+      ['a topic', 'topic', new TopicNotAvailableError(), { topicId: TOPIC }],
+      ['a tag', 'tags', new TagNotAvailableError(), { tags: { add: [TAG] } }],
+      ['an assignee', 'assign', new AssigneeNotInProductError(), { assigneeId: AGENT2 }],
+      ['a status', 'status', new TransitionNotAllowedError(), { statusId: STATUS }],
+      ['a field value', 'fields', new CustomFieldInvalidError([]), { fields: { plan: 'x' } }],
+    ])('refuses %s through its use case with nothing applied and the unit given back', async (_name, key, error, changes) => {
+      w = world({ errors: { [key]: error } });
+
+      const view = (await ask(w, changes)).unwrap();
+
+      expect(view.applied).toEqual([]);
+      expect(view.refused).not.toBeNull();
+      expect(w.calls).toMatchObject({ consumed: 1, refunded: 1 });
+    });
+
+    it('refuses a field key that is not one of the product before any use case', async () => {
+      const view = (await ask(w, { fields: { other: 'x' } })).unwrap();
+
+      expect(view).toMatchObject({ applied: [], refused: { change: 'fields', reason: 'not_available' } });
+      expect(w.calls.order).toEqual([]);
+      expect(w.calls.refunded).toBe(1);
     });
   });
 
