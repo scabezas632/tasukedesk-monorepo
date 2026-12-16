@@ -2,7 +2,7 @@ import { updateTicketToolArgumentsSchema, updateTicketToolResultSchema } from '@
 import type { McpTicketChangeRefusal, UpdateTicketToolArguments, UpdateTicketToolResult } from '@tasuke/contracts';
 import { UPDATE_TICKET_SCOPES } from '../../application/mcp-update-ticket.js';
 import type { McpUpdateTicket, McpUpdateTicketView } from '../../application/mcp-update-ticket.js';
-import type { McpCallContext, McpTool, McpToolOutcome } from '../protocol/mcp-tool.js';
+import type { McpCallContext, McpTool, McpToolOutcome, McpToolRefusalReason } from '../protocol/mcp-tool.js';
 import { actionRefusalOutcome } from './action-refusal.js';
 import { panelLink } from './tool-output.js';
 
@@ -22,6 +22,20 @@ export const UPDATE_TICKET_REFUSAL_TEXTS: Readonly<Record<McpTicketChangeRefusal
   blocked: 'The ticket cannot take this change now (for example it is closed, has open escalations or open dependencies, or the workflow asks for something first).',
   unavailable: 'This change could not be made. Try again later.',
 };
+
+/** The log reason of a call that applied nothing: a missing ticket, a value the call must change (a closed status, ticket data, an id that is not available), or a refusal with no detail. */
+function toolReasonOf(reason: McpTicketChangeRefusal): McpToolRefusalReason {
+  switch (reason) {
+    case 'not_found':
+      return 'not_found';
+    case 'closed_status':
+    case 'data_not_allowed':
+    case 'not_available':
+      return 'invalid_arguments';
+    default:
+      return 'unavailable';
+  }
+}
 
 /** The strict whitelist of ADR-0156 §3: the number, the changes applied, the one refused with its closed reason and text, and the link; never a value the call carried. */
 function resultOf(view: McpUpdateTicketView, panelUrl: string | undefined): UpdateTicketToolResult {
@@ -54,7 +68,10 @@ export function updateTicketTool(query: Pick<McpUpdateTicket, 'execute' | 'liste
       const { ticket, ...changes } = args as UpdateTicketToolArguments; // parsed with `input` by the server before the call
       const updated = await query.execute({ actor: ctx.actor, client: ctx.client, scopes: ctx.scopes, number: ticket, ...changes });
       if (updated.isErr()) return actionRefusalOutcome(updated.unwrapErr(), UPDATE_TICKET_UNAVAILABLE_TEXT);
-      return { kind: 'ok', data: resultOf(updated.unwrap(), ctx.panelUrl) };
+      const view = updated.unwrap();
+      // Nothing was applied: the call failed, so it answers as a refusal with its fixed text (`isError`), like `reply_to_ticket`; with something applied it answers the facts.
+      if (view.refused !== null && view.applied.length === 0) return { kind: 'refused', reason: toolReasonOf(view.refused.reason), text: UPDATE_TICKET_REFUSAL_TEXTS[view.refused.reason] };
+      return { kind: 'ok', data: resultOf(view, ctx.panelUrl) };
     },
   };
 }

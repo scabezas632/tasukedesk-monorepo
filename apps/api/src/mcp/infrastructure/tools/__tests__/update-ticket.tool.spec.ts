@@ -1,4 +1,5 @@
 import { updateTicketToolResultSchema } from '@tasuke/contracts';
+import type { McpTicketChangeRefusal } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
@@ -68,7 +69,7 @@ describe('the update_ticket tool', () => {
     expect(query.asked).toEqual([{ actor, client: 'claude', scopes: ['mcp:tickets', 'mcp:edit'], number: 'BIL-7', priority: 'HIGH', topicId: TOPIC, fields: { note: CANARY } }]);
   });
 
-  it('answers the refused change with its closed reason and fixed text, next to what was applied, without isError', async () => {
+  it('answers the refused change with its closed reason and fixed text, next to what was applied, without isError once something was applied', async () => {
     const refused: McpUpdateTicketView = { ...view, applied: ['priority'], refused: { change: 'status', reason: 'closed_status' } };
 
     const answer = (await serverOf(new FakeQuery(Ok(refused))).handle(call({ ticket: 'BIL-7', priority: 'HIGH', statusId: TOPIC }), ctx)) as unknown as Answer;
@@ -78,6 +79,23 @@ describe('the update_ticket tool', () => {
       refused: { change: 'status', reason: 'closed_status', message: UPDATE_TICKET_REFUSAL_TEXTS.closed_status },
     });
     expect(answer.result.isError).toBe(false);
+  });
+
+  it.each<[McpTicketChangeRefusal, string]>([
+    ['closed_status', 'invalid_arguments'],
+    ['data_not_allowed', 'invalid_arguments'],
+    ['not_available', 'invalid_arguments'],
+    ['not_found', 'not_found'],
+    ['not_allowed', 'unavailable'],
+    ['blocked', 'unavailable'],
+    ['unavailable', 'unavailable'],
+  ])('answers isError with the fixed text of the reason %s when nothing was applied', async (reason, outcome) => {
+    const refused: McpUpdateTicketView = { ...view, applied: [], refused: { change: 'status', reason } };
+
+    const answer = await serverOf(new FakeQuery(Ok(refused))).handle(call({ ticket: 'BIL-7', statusId: TOPIC }), ctx);
+
+    expect(answer).toEqual({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: UPDATE_TICKET_REFUSAL_TEXTS[reason] }], isError: true } });
+    expect(logger.infos[0]?.fields).toMatchObject({ outcome });
   });
 
   it('has a fixed text of its own for every reason of a refused change, naming no value', () => {
