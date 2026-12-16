@@ -58,6 +58,10 @@ const TOLD: Record<FactType, true> = {
   INTERNAL_REQUEST_OPENED: true,
   INTERNAL_REQUEST_RESOLVED: true,
   INTERNAL_REQUEST_REOPENED: true,
+  ORIGIN_TICKET_RESOLVED: true,
+  ORIGIN_TICKET_CLOSED: true,
+  ORIGIN_TICKET_DISCARDED: true,
+  ORIGIN_TICKET_REOPENED: true,
   SATISFACTION_SURVEY_SENT: true,
   SATISFACTION_SURVEY_SKIPPED: true,
   SATISFACTION_RATED: true,
@@ -308,6 +312,14 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
       // ADR-0110: the product the request went to, by its name when the agent works in it; the link opens the request, which says what the agent may see of it.
       const product = { product: context.productName(entry.dependentProductId) ?? t(`${PREFIX}.otherProduct`) };
       return said(entry.type, product, product, [{ key: `${PREFIX}.link.internalRequest`, to: ticketPath(entry.dependentTicketId) }]);
+    }
+    case 'ORIGIN_TICKET_RESOLVED':
+    case 'ORIGIN_TICKET_CLOSED':
+    case 'ORIGIN_TICKET_DISCARDED':
+    case 'ORIGIN_TICKET_REOPENED': {
+      // ADR-0154 §2: the origin ticket by the number the page names; the fact carries ids only. A number the page does not name is left out, never an id. No link: the agent may not read the origin ticket.
+      const number = context.ticketNumber?.(entry.originTicketId);
+      return number === undefined ? said(`${entry.type}_UNNUMBERED`) : said(entry.type, { number }, { number });
     }
     case 'AUTOMATION_NOTICE_SENT': {
       // ADR-0085 §3: the notice of a rule, said by the rule's name when the panel knows it; never its text nor the address.

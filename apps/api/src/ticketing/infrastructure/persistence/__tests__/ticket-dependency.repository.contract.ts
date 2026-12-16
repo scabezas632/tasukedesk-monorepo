@@ -7,7 +7,7 @@ import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-co
 import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../../../shared/kernel/domain-event.js';
-import { INTERNAL_REQUEST_OPENED, TICKET_DEPENDENCY_REOPENED, TICKET_DEPENDENCY_RESOLVED, TicketDependency } from '../../../domain/ticket-dependency.js';
+import { INTERNAL_REQUEST_OPENED, ORIGIN_TICKET_ENDED, ORIGIN_TICKET_REOPENED, TICKET_DEPENDENCY_REOPENED, TICKET_DEPENDENCY_RESOLVED, TicketDependency } from '../../../domain/ticket-dependency.js';
 import type { TicketDependencyRepository } from '../../../domain/ticket-dependency.repository.js';
 
 export interface TicketDependencyRepositoryWorld {
@@ -99,6 +99,23 @@ export function ticketDependencyRepositoryContract(make: () => Promise<TicketDep
       { type: TICKET_DEPENDENCY_RESOLVED, payload: ids(D1) },
       { type: TICKET_DEPENDENCY_REOPENED, payload: ids(D1) },
     ]);
+  });
+
+  it('keeps how the origin ticket ended: stored, read back, changed and cleared, with its events (ADR-0154 §8)', async () => {
+    const made = await saved(D1);
+    expect(made.toSnapshot().originEnded).toBeNull();
+    const ended = (await world.repository.findByDependentTicket(D1)).unwrap();
+    const at = new Date('2026-11-14T08:00:00.000Z');
+    ended.markOriginEnded('SOLVED', at, { type: 'AGENT', id: AGENT }, ctx());
+    expectOk(await world.repository.save(ended));
+    expect((await world.repository.findByDependentTicket(D1)).unwrap().toSnapshot().originEnded).toEqual({ state: 'SOLVED', at });
+    expect((await world.repository.listByOriginTicket(ORIGIN))[0]?.toSnapshot().originEnded).toEqual({ state: 'SOLVED', at });
+    const reopened = (await world.repository.findByDependentTicket(D1)).unwrap();
+    reopened.markOriginReopened(ctx());
+    expectOk(await world.repository.save(reopened));
+    expect((await world.repository.findByDependentTicket(D1)).unwrap().toSnapshot().originEnded).toBeNull();
+    expect((await world.events()).map((e) => e.type)).toEqual([INTERNAL_REQUEST_OPENED, ORIGIN_TICKET_ENDED, ORIGIN_TICKET_REOPENED]);
+    expect((await world.events())[1]?.payload).toEqual({ ...ids(D1), state: 'SOLVED', first: true, endedBy: { type: 'AGENT', id: AGENT } });
   });
 
   it('refuses a stale write with a ConcurrencyError and writes neither the change nor its event', async () => {

@@ -77,4 +77,23 @@ describe('MongoTicketDependencyRepository', () => {
     }
     expect(raw?.resolvedAt).toBeNull();
   });
+
+  it('reads a document stored before ADR-0154, without originEnded, as not ended, and stores the end as a subdocument', async () => {
+    await reset();
+    const ctx = contextOfCurrentTenant(
+      new DefaultDomainContextFactory(new FakeClock(new Date('2026-11-12T12:00:00.000Z')), new FakeIdGenerator()).create({
+        actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: IDS.agent, tenantAdmin: false, memberships: [], teamIds: [] },
+      }),
+    );
+    const made = expectOk(TicketDependency.open({ originTicketId: IDS.origin, originProductId: IDS.originProduct, dependentTicketId: IDS.dependent, dependentProductId: IDS.targetProduct, openedBy: IDS.agent }, ctx));
+    expectOk(await repository.save(made));
+    await dependencies.collection.updateOne({}, { $unset: { originEnded: '' } });
+    expect((await dependencies.collection.findOne({}))?.originEnded).toBeUndefined();
+    const legacy = (await repository.findByDependentTicket(IDS.dependent)).unwrap();
+    expect(legacy.toSnapshot().originEnded).toBeNull();
+    const at = new Date('2026-11-14T08:00:00.000Z');
+    legacy.markOriginEnded('CLOSED', at, { type: 'AGENT', id: IDS.agent }, ctx);
+    expectOk(await repository.save(legacy));
+    expect((await dependencies.collection.findOne({}))?.originEnded).toEqual({ state: 'CLOSED', at });
+  });
 });

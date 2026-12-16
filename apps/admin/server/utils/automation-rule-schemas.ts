@@ -36,6 +36,7 @@ const automationEventSchema = z.enum([
   'TICKET_CREATED_BY_SPLIT_TO_PRODUCT', // ADR-0095 section 10
   'CUSTOM_FIELDS_CHANGED', // ADR-0118 §13: «Campos modificados»
   'INTERNAL_REQUEST_OPENED', // ADR-0151
+  'ORIGIN_TICKET_ENDED', // ADR-0154
 ]);
 
 const automationTriggerSchema = z.discriminatedUnion('type', [
@@ -56,6 +57,7 @@ const automationConditionSchema = z.discriminatedUnion('field', [
   z.strictObject({ field: z.literal('OWNER_TEAM'), operator, value: id }),
   z.strictObject({ field: z.literal('ESCALATION_TEAM'), operator, value: id }), // ADR-0149 §2
   z.strictObject({ field: z.literal('INTERNAL_REQUEST_PRODUCT'), operator, value: id }), // ADR-0151 §2
+  z.strictObject({ field: z.literal('ORIGIN_TICKET_STATE'), operator, value: z.enum(['SOLVED', 'CLOSED', 'DISCARDED']) }), // ADR-0154 §4
   z.strictObject({ field: z.literal('COMPANY'), operator, value: id.nullable() }),
   z.strictObject({ field: z.literal('SLA'), operator, clock: z.enum(['FIRST_RESPONSE', 'RESOLUTION']), value: z.enum(['ON_TIME', 'AT_RISK', 'BREACHED', 'PAUSED', 'MET', 'STOPPED']) }),
   z.strictObject({ field: z.literal('STATUS_CATEGORY'), operator, value: statusCategory }),
@@ -133,6 +135,8 @@ export const tryAutomationRuleBody = z.strictObject({
   escalationTeamId: id.optional(),
   /** ADR-0151 §4: the product the tried internal request went to, for a rule by «Se abre una solicitud interna». */
   internalRequestProductId: id.optional(),
+  /** ADR-0154 §6: the state the tried origin ticket ended in, for a rule by «Termina el ticket de origen». */
+  originState: z.enum(['SOLVED', 'CLOSED', 'DISCARDED']).optional(),
 });
 
 export const automationRuleRunsQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() }).strict();

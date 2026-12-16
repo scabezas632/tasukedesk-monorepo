@@ -21,6 +21,7 @@ const rowOf = (notice: TicketNotice): AgentNotificationRow => ({
   satisfactionRating: notice.satisfactionRating,
   ...(notice.satisfactionScale == null ? {} : { satisfactionScale: notice.satisfactionScale }),
   ...(notice.subscription == null ? {} : { subscription: notice.subscription }),
+  ...(notice.originEnded == null ? {} : { originEnded: notice.originEnded }),
   createdAt: notice.createdAt,
   readAt: notice.readAt,
 });

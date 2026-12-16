@@ -75,6 +75,14 @@ describe('the sentence of an automation rule', () => {
     expect(sayAutomationRule(rule, names, words())).toContain('cumple una condición sobre el producto de la solicitud');
   });
 
+  it('says the trigger «Termina el ticket de origen» and the state of the origin ticket', () => {
+    const trigger: AutomationTrigger = { type: 'EVENT', event: 'ORIGIN_TICKET_ENDED' };
+    const on = (operator: 'IS' | 'IS_NOT', value: 'SOLVED' | 'CLOSED' | 'DISCARDED'): AutomationCondition => ({ field: 'ORIGIN_TICKET_STATE', operator, value });
+    expect(say({ trigger })).toBe('Cuando termina el ticket de origen, cambia la prioridad a Alta.');
+    expect(say({ trigger, all: [on('IS', 'DISCARDED')] })).toBe('Cuando termina el ticket de origen, si el estado del ticket de origen es descartado, entonces cambia la prioridad a Alta.');
+    expect(say({ trigger, all: [on('IS_NOT', 'SOLVED')] })).toContain('el estado del ticket de origen no es resuelto');
+  });
+
   it('goes straight to what it does when it has no conditions', () => {
     expect(say({})).toBe('Cuando se crea un ticket, cambia la prioridad a Alta.');
   });

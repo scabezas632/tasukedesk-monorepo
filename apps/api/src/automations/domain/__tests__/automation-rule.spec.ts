@@ -231,6 +231,7 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       { type: 'EVENT', event: 'CUSTOM_FIELDS_CHANGED' }, // ADR-0118 §13: «Campos modificados»
       { type: 'EVENT', event: 'ESCALATED_TO_TEAM' }, // ADR-0149 §1: «Derivación a un equipo»
       { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' }, // ADR-0151 §1: «Se abre una solicitud interna»
+      { type: 'EVENT', event: 'ORIGIN_TICKET_ENDED' }, // ADR-0154 §3: «Termina el ticket de origen»
       { type: 'TIME', after: { amount: 4, unit: 'DAYS' }, status: { category: 'SOLVED', statusId: null } },
       { type: 'TIME', after: { amount: 48, unit: 'HOURS' }, status: { category: 'WAITING_CUSTOMER', statusId: STATUS } },
       { type: 'TIME', after: { amount: 90, unit: 'MINUTES' }, status: null },
@@ -376,6 +377,42 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       });
     });
 
+    describe('the state of the origin ticket (ADR-0154 §4)', () => {
+      const ended: AutomationTrigger = { type: 'EVENT', event: 'ORIGIN_TICKET_ENDED' };
+
+      it.each<AutomationCondition>([
+        { field: 'ORIGIN_TICKET_STATE', operator: 'IS', value: 'SOLVED' },
+        { field: 'ORIGIN_TICKET_STATE', operator: 'IS_NOT', value: 'CLOSED' },
+        { field: 'ORIGIN_TICKET_STATE', operator: 'IS', value: 'DISCARDED' },
+      ])('takes %j on «Termina el ticket de origen», in "all" and in "any"', (condition) => {
+        expect(expectOk(create({ trigger: ended, conditions: { all: [condition], any: [condition] } })).toSnapshot().conditions).toEqual({ all: [condition], any: [condition] });
+      });
+
+      // Any other trigger has no origin ticket that ended: the condition could never hold.
+      it.each<AutomationTrigger>([
+        { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' },
+        { type: 'EVENT', event: 'ESCALATED_TO_TEAM' },
+        { type: 'EVENT', event: 'TICKET_CREATED' },
+        { type: 'TIME', after: { amount: 1, unit: 'DAYS' }, status: null },
+      ])('refuses it on any other trigger: %j', (trigger) => {
+        expect(refused({ trigger, conditions: { all: [{ field: 'ORIGIN_TICKET_STATE', operator: 'IS', value: 'SOLVED' }], any: [] } })).toEqual({ field: 'conditions', reason: 'INVALID' });
+        expect(refused({ trigger, conditions: { all: [], any: [{ field: 'ORIGIN_TICKET_STATE', operator: 'IS_NOT', value: 'SOLVED' }] } })).toEqual({ field: 'conditions', reason: 'INVALID' });
+      });
+
+      it.each<[string, unknown]>([
+        ['a state that is not one', 'OPEN'],
+        ['a state in lower case', 'solved'],
+        ['no state', null],
+        ['a number', 3],
+      ])('refuses %s', (_, value) => {
+        expect(refused({ trigger: ended, conditions: { all: [{ field: 'ORIGIN_TICKET_STATE', operator: 'IS', value } as AutomationCondition], any: [] } })).toEqual({ field: 'conditions', reason: 'INVALID' });
+      });
+
+      it('keeps «Producto de la solicitud» refused there: it belongs to the trigger of the request opened', () => {
+        expect(refused({ trigger: ended, conditions: { all: [{ field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS', value: OTHER_PRODUCT }], any: [] } })).toEqual({ field: 'conditions', reason: 'INVALID' });
+      });
+    });
+
     describe('a custom field (ADR-0118 §13)', () => {
       const FIELD = '00000000-0000-7000-8000-0000000000a9';
 
@@ -452,6 +489,18 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
         { type: 'ADD_TICKET_TAG', tagId: TAG },
         { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'Pedido a TI' } },
         { type: 'NOTIFY_AGENTS', recipients: { kind: 'ASSIGNEE' }, text: 'Pedido a TI' },
+      ];
+      expect(expectOk(create({ trigger, actions })).toSnapshot().actions).toEqual(actions);
+    });
+
+    // ADR-0154 §5: a notice sent when the origin ticket ends tells the customer an internal fact (golden rule 1).
+    it('refuses a customer notice on «Termina el ticket de origen», and takes the internal actions there', () => {
+      const trigger: AutomationTrigger = { type: 'EVENT', event: 'ORIGIN_TICKET_ENDED' };
+      expect(refused({ trigger, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Hola {{contact.firstName}}' }] })).toEqual({ field: 'actions', reason: 'INVALID' });
+      const actions: AutomationAction[] = [
+        { type: 'ADD_TICKET_TAG', tagId: TAG },
+        { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'El ticket de origen terminó' } },
+        { type: 'NOTIFY_AGENTS', recipients: { kind: 'ASSIGNEE' }, text: 'El ticket de origen terminó' },
       ];
       expect(expectOk(create({ trigger, actions })).toSnapshot().actions).toEqual(actions);
     });
@@ -671,6 +720,16 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       const rule = created({ trigger: { type: 'EVENT', event: 'ESCALATION_CREATED' }, actions });
       const before = rule.toSnapshot();
       expect(expectErr(rule.update(definition({ trigger: { type: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' }, actions }), ctx()), InvalidAutomationRuleError)).toMatchObject({ field: 'actions', reason: 'INVALID' });
+      expect(rule.toSnapshot()).toEqual(before);
+      expect(rule.pullEvents()).toEqual([]);
+    });
+
+    // ADR-0154 §5: the same refusal when a rule with a customer notice moves to «Termina el ticket de origen».
+    it('refuses to move a rule that sends a customer notice to «Termina el ticket de origen», and keeps the one it had', () => {
+      const actions: AutomationAction[] = [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Hola {{contact.firstName}}' }];
+      const rule = created({ trigger: { type: 'EVENT', event: 'ESCALATION_CREATED' }, actions });
+      const before = rule.toSnapshot();
+      expect(expectErr(rule.update(definition({ trigger: { type: 'EVENT', event: 'ORIGIN_TICKET_ENDED' }, actions }), ctx()), InvalidAutomationRuleError)).toMatchObject({ field: 'actions', reason: 'INVALID' });
       expect(rule.toSnapshot()).toEqual(before);
       expect(rule.pullEvents()).toEqual([]);
     });

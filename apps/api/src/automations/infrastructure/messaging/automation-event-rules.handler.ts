@@ -6,7 +6,7 @@ import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { isCausedByWorkflowMigration } from '../../../shared/kernel/workflow-migration.js';
 import { isCausedByAutomation } from '../../application/automation-rule-executor.js';
 import type { RunEventRules } from '../../application/run-event-rules.js';
-import { AutomationEvent } from '../../domain/automation-rule.js';
+import { AutomationEvent, OriginTicketState } from '../../domain/automation-rule.js';
 
 /**
  * ADR-0085 §1: the ticket's events each trigger of a rule by event stands for. A change of status is any of them, between two statuses of one category too,
@@ -22,6 +22,9 @@ import { AutomationEvent } from '../../domain/automation-rule.js';
  *
  * ADR-0151 §1: «Se abre una solicitud interna» runs on `ticketing.internal-request-opened`, in the product of the origin ticket (the event's own), on the origin
  * ticket and with the product the request went to. One event names one ticket, so its id is the trigger id.
+ *
+ * ADR-0154 §3: «Termina el ticket de origen» runs on `ticketing.origin-ticket-ended`, in the product of the DEPENDENT ticket and on it, with the state the origin ended
+ * in; it is the one event that runs even when an automation caused it (an automation may end the origin ticket).
  */
 const TRIGGERS: Readonly<Record<string, AutomationEvent>> = {
   'ticketing.ticket-opened': AutomationEvent.TICKET_CREATED,
@@ -38,6 +41,7 @@ const TRIGGERS: Readonly<Record<string, AutomationEvent>> = {
   // ADR-0118 §13 (Q6): «Campos modificados». Recorded only when a value entered, changed or left, so an edit that changes nothing runs nothing.
   'ticketing.ticket-custom-fields-changed': AutomationEvent.CUSTOM_FIELDS_CHANGED,
   'ticketing.internal-request-opened': AutomationEvent.INTERNAL_REQUEST_OPENED,
+  'ticketing.origin-ticket-ended': AutomationEvent.ORIGIN_TICKET_ENDED,
   'escalations.escalation-opened': AutomationEvent.ESCALATED_TO_TEAM,
   'escalations.escalation-redirected': AutomationEvent.ESCALATED_TO_TEAM,
   'escalations.ticket-linked': AutomationEvent.ESCALATED_TO_TEAM,
@@ -45,6 +49,8 @@ const TRIGGERS: Readonly<Record<string, AutomationEvent>> = {
 
 /** ADR-0149 §1: an escalation opened with the ticket, one redirected to another team, the ticket linked to an open one. Never taking, resolving or a note. */
 const ESCALATION_ARRIVALS: ReadonlySet<string> = new Set(['escalations.escalation-opened', 'escalations.escalation-redirected', 'escalations.ticket-linked']);
+
+const isOriginState = (value: unknown): value is OriginTicketState => Object.values<unknown>(OriginTicketState).includes(value);
 
 const idOf = (value: unknown): string | undefined => (typeof value === 'string' ? canonicalUuid(value) : undefined);
 
@@ -91,7 +97,10 @@ export class AutomationEventRulesHandler implements EventHandler {
 
   async handle(event: EventEnvelope): Promise<void> {
     const mapped = TRIGGERS[event.type];
-    if (mapped === undefined || isCausedByAutomation(event) || isCausedByWorkflowMigration(event)) return;
+    // ADR-0154 §3: the end of an origin ticket is the one exception to «sin encadenar» (ADR-0085 §4): its rules run even when an automation changed the origin.
+    const exempt = event.type === 'ticketing.origin-ticket-ended';
+    if (mapped === undefined || (isCausedByAutomation(event) && !exempt) || isCausedByWorkflowMigration(event)) return;
+    if (exempt) return this.originTicketEnded(event); // the product is the dependent ticket's, from the payload
     if (event.productId === null) return; // a ticket in triage has no product, so no rules
     if (ESCALATION_ARRIVALS.has(event.type)) return this.escalatedToTeam(event, event.productId);
     if (event.type === 'ticketing.internal-request-opened') return this.internalRequestOpened(event);
@@ -130,5 +139,19 @@ export class AutomationEventRulesHandler implements EventHandler {
       throw new PermanentHandlerError(`The payload of ${event.type} has no origin ticket, no origin product or no product it went to`, 'INVALID_PAYLOAD'); // its contract has all three
     }
     await this.rules.execute({ tenantId: event.tenantId, event: AutomationEvent.INTERNAL_REQUEST_OPENED, ticketId, productId, triggerEventId: event.id, internalRequestProductId });
+  }
+
+  /**
+   * ADR-0154 §3: the rules of «Termina el ticket de origen» for the dependent ticket, in ITS product (the envelope names the origin's), with the state the origin
+   * ended in. One event names one dependent ticket, so its id is the trigger id.
+   */
+  private async originTicketEnded(event: EventEnvelope): Promise<void> {
+    const ticketId = idOf(event.payload['dependentTicketId']);
+    const productId = idOf(event.payload['dependentProductId']);
+    const { state } = event.payload;
+    if (ticketId === undefined || productId === undefined || !isOriginState(state)) {
+      throw new PermanentHandlerError(`The payload of ${event.type} has no dependent ticket, no dependent product or no state`, 'INVALID_PAYLOAD'); // its contract has all three
+    }
+    await this.rules.execute({ tenantId: event.tenantId, event: AutomationEvent.ORIGIN_TICKET_ENDED, ticketId, productId, triggerEventId: event.id, originState: state });
   }
 }

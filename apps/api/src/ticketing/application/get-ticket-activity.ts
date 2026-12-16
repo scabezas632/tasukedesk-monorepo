@@ -31,7 +31,7 @@ export interface TicketActivityPageView {
 }
 
 /**
- * The other ticket a line links to by id: the origin of an opening, the new ticket of a split, the two ends of a move. Its number is shown to whoever reads this
+ * The other ticket a line links to by id: the origin of an opening, the new ticket of a split, the two ends of a move, the origin of an internal request (ADR-0154 §2). Its number is shown to whoever reads this
  * history, even of a ticket they cannot open (ADR-0095 §5: «Movido a XYZ-12», whose link answers 404 to them).
  */
 const linkedTicketIdOf = (entry: TicketActivityEntry): string | null => {
@@ -45,6 +45,11 @@ const linkedTicketIdOf = (entry: TicketActivityEntry): string | null => {
       return fact.toTicketId;
     case 'TICKET_MOVED_FROM_PRODUCT':
       return fact.fromTicketId;
+    case 'ORIGIN_TICKET_RESOLVED':
+    case 'ORIGIN_TICKET_CLOSED':
+    case 'ORIGIN_TICKET_DISCARDED':
+    case 'ORIGIN_TICKET_REOPENED':
+      return fact.originTicketId;
     default:
       return null;
   }

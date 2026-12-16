@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeEscalationTeamDirectory } from '../../../../../test/fakes/fake-escalation-ports.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { FakeNotifiedTickets } from '../../../../../test/fakes/fake-notified-tickets.js';
 import { InMemoryAgentNotifications } from '../../../../../test/in-memory/in-memory-agent-notifications.js';
@@ -8,6 +9,7 @@ import { expectOk } from '../../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { NotificationPolicy } from '../../../../notifications/application/notification.policy.js';
 import { NotifyAgents } from '../../../../notifications/application/notify-agents.js';
+import { EscalationTeamMembers } from '../../../../notifications/infrastructure/escalation-team-members.js';
 import type { EventEnvelope } from '../../../../shared/application/event-envelope.js';
 import { PermanentHandlerError } from '../../../../shared/application/permanent-handler-error.js';
 import type { ActorSummary } from '../../../../shared/kernel/actor-ref.js';
@@ -26,6 +28,8 @@ const ADA = '00000000-0000-7000-8000-00000000a001';
 const GRACE = '00000000-0000-7000-8000-00000000a002';
 const LINUS = '00000000-0000-7000-8000-00000000a003';
 const EVENT = '00000000-0000-7000-8000-0000000000f1';
+const CODE = '00000000-0000-7000-8000-0000000000c3';
+const MARY = '00000000-0000-7000-8000-00000000a004';
 const SECRET = 'The VPN password is hunter2';
 
 const system: ActorSummary = { type: 'SYSTEM', id: 'ticket-dependency-lifecycle' };
@@ -51,6 +55,7 @@ describe('InternalRequestNotificationsHandler (ADR-0110 §3, §5: the interlocut
   let store: InMemoryAgentNotifications;
   let tickets: FakeNotifiedTickets;
   let dependencies: InMemoryTicketDependencyRepository;
+  let teams: FakeEscalationTeamDirectory;
   let handler: InternalRequestNotificationsHandler;
   const told = () => store.all().map((n) => [n.recipientId, n.kind, n.ticketId, n.ticketNumber, n.productId]);
 
@@ -59,16 +64,17 @@ describe('InternalRequestNotificationsHandler (ADR-0110 §3, §5: the interlocut
     tickets = new FakeNotifiedTickets();
     tickets.add({ id: ORIGIN, number: 'IBU-7', productId: PRODUCT, ownerTeamId: HELP_DESK, assigneeId: GRACE });
     tickets.add({ id: DEPENDENT, number: 'TI-3', productId: TI, ownerTeamId: TI_TEAM, assigneeId: LINUS });
+    teams = new FakeEscalationTeamDirectory();
     dependencies = new InMemoryTicketDependencyRepository();
     const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
     const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
     expectOk(await dependencies.save(expectOk(TicketDependency.open({ originTicketId: ORIGIN, originProductId: PRODUCT, dependentTicketId: DEPENDENT, dependentProductId: TI, openedBy: ADA }, ctx))));
-    handler = new InternalRequestNotificationsHandler(new NotifyAgents({ notifications: store, tickets, policy: new NotificationPolicy(), clock: new FakeClock(), ids: new FakeIdGenerator() }), dependencies);
+    handler = new InternalRequestNotificationsHandler(new NotifyAgents({ notifications: store, tickets, policy: new NotificationPolicy(), clock: new FakeClock(), ids: new FakeIdGenerator(), teamMembers: new EscalationTeamMembers(teams) }), dependencies);
   });
 
-  it('has a stable inbox name and listens to resolved dependencies and delivered replies', () => {
+  it('has a stable inbox name and listens to resolved dependencies, delivered replies and the end of an origin ticket', () => {
     expect(handler.consumer).toBe('ticketing-internal-request-notifications');
-    expect(handler.eventTypes).toEqual(['ticketing.ticket-dependency-resolved', 'ticketing.reply-delivered']);
+    expect(handler.eventTypes).toEqual(['ticketing.ticket-dependency-resolved', 'ticketing.reply-delivered', 'ticketing.origin-ticket-ended']);
   });
 
   describe('a resolved internal request (§3)', () => {
@@ -119,6 +125,60 @@ describe('InternalRequestNotificationsHandler (ADR-0110 §3, §5: the interlocut
       await handler.handle(envelope('ticketing.reply-delivered', delivered(), { type: 'SYSTEM', id: 'reply-delivery' }));
       await handler.handle(envelope('ticketing.reply-delivered', delivered(), { type: 'SYSTEM', id: 'reply-delivery' }));
       expect(store.all()).toHaveLength(1);
+    });
+  });
+
+  describe('the origin ticket ended (ADR-0154 §2)', () => {
+    const ended = { originTicketId: ORIGIN, originProductId: PRODUCT, dependentTicketId: DEPENDENT, dependentProductId: TI, state: 'SOLVED', first: true, endedBy: { type: 'AGENT', id: GRACE } };
+    const handle = (payload: Record<string, unknown>, id = EVENT) => handler.handle(envelope('ticketing.origin-ticket-ended', payload, system, id));
+
+    it('tells the assignee of the dependent ticket, pointing at the dependent ticket, with the number, product and state of the origin ticket only', async () => {
+      await handle({ ...ended, state: 'CLOSED' });
+      expect(told()).toEqual([[LINUS, 'INTERNAL_REQUEST_ORIGIN_ENDED', DEPENDENT, 'TI-3', TI]]);
+      expect(store.all()[0]?.originEnded).toEqual({ ticketNumber: 'IBU-7', productId: PRODUCT, state: 'CLOSED' });
+      expect(JSON.stringify(store.all())).not.toContain(SECRET);
+    });
+
+    it('tells every active member of the owner team of an unassigned dependent ticket, each once, and not another team', async () => {
+      tickets.add({ id: DEPENDENT, number: 'TI-3', productId: TI, ownerTeamId: TI_TEAM, assigneeId: null });
+      teams.put({ id: TI_TEAM, productId: TI, level: 1, memberIds: [LINUS, MARY, LINUS] });
+      teams.put({ id: CODE, productId: TI, level: 1, memberIds: [ADA] });
+      await handle(ended);
+      expect(told()).toEqual([
+        [LINUS, 'INTERNAL_REQUEST_ORIGIN_ENDED', DEPENDENT, 'TI-3', TI],
+        [MARY, 'INTERNAL_REQUEST_ORIGIN_ENDED', DEPENDENT, 'TI-3', TI],
+      ]);
+    });
+
+    it('never tells who ended the origin ticket, whoever the envelope actor is', async () => {
+      tickets.add({ id: DEPENDENT, number: 'TI-3', productId: TI, ownerTeamId: TI_TEAM, assigneeId: null });
+      teams.put({ id: TI_TEAM, productId: TI, level: 1, memberIds: [LINUS, MARY] });
+      await handle({ ...ended, endedBy: { type: 'AGENT', id: MARY } });
+      expect(told().map(([recipient]) => recipient)).toEqual([LINUS]);
+      tickets.add({ id: DEPENDENT, number: 'TI-3', productId: TI, ownerTeamId: TI_TEAM, assigneeId: LINUS });
+      await handle({ ...ended, endedBy: { type: 'AGENT', id: LINUS } }, '00000000-0000-7000-8000-0000000000f2');
+      expect(told()).toHaveLength(1);
+    });
+
+    it('tells nobody when the dependent ticket has nobody and its team is gone or empty', async () => {
+      tickets.add({ id: DEPENDENT, number: 'TI-3', productId: TI, ownerTeamId: TI_TEAM, assigneeId: null });
+      await handle(ended);
+      expect(store.all()).toEqual([]);
+    });
+
+    it('tells only the first time the origin ticket ends: a later end, SOLVED then CLOSED, tells nobody', async () => {
+      await handle({ ...ended, first: false, state: 'CLOSED' });
+      expect(store.all()).toEqual([]);
+    });
+
+    it('tells once under redelivery', async () => {
+      await handle(ended);
+      await handle(ended);
+      expect(store.all()).toHaveLength(1);
+    });
+
+    it('fails for good, without echoing it, on a payload that breaks its contract', async () => {
+      await expect(handle({ originTicketId: SECRET })).rejects.toThrow(PermanentHandlerError);
     });
   });
 

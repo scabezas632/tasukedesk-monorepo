@@ -9,9 +9,10 @@ import type { AgentNotificationRepository } from '../domain/agent-notification.r
 import { NotificationsNotAllowedError } from '../domain/notification.errors.js';
 import type { NoticeAnnouncing } from './record-notice.js';
 import { storeNotice } from './record-notice.js';
-import type { AutomationNoticeFacts, NotificationBounceCode, NotificationSlaClock } from '../domain/agent-notification.js';
+import type { AutomationNoticeFacts, NotificationBounceCode, NotificationSlaClock, OriginEndedNoticeFacts, OriginEndedNoticeState } from '../domain/agent-notification.js';
 import type { EscalationSlaKind, EscalationStepKind, InternalRequestNoticeKind, NotificationFact, NotificationPolicy, SlaNoticeKind } from './notification.policy.js';
 import type { HelpDeskSupervisorDirectory } from './ports/help-desk-supervisor.directory.js';
+import type { TeamMemberDirectory } from './ports/team-member.directory.js';
 import type { NotifiedTicket, NotifiedTicketDirectory } from './ports/notified-ticket.directory.js';
 
 /** The event that may deserve notices, as its handler reads it: ids and facts only. */
@@ -50,7 +51,12 @@ export type NotificationTrigger =
    * ADR-0110 §3, §5: an internal request of `ticketId` (the ORIGIN ticket) was resolved, or its product replied. The ticketing handler reads who opened it; the
    * interlocutor is the origin ticket's assignee when the event is handled.
    */
-  | { readonly kind: InternalRequestNoticeKind; readonly ticketId: string; readonly openedBy: string; readonly by: ActorSummary };
+  | { readonly kind: InternalRequestNoticeKind; readonly ticketId: string; readonly openedBy: string; readonly by: ActorSummary }
+  /**
+   * ADR-0154 §2: the origin ticket `originTicketId` of an internal request ended in `state`, the first time; `ticketId` is the DEPENDENT ticket, the one the recipients
+   * read. `by` is who ended the origin ticket (never told). The notice keeps the origin's number and product, read here: never its subject or its messages.
+   */
+  | { readonly kind: 'INTERNAL_REQUEST_ORIGIN_ENDED'; readonly ticketId: string; readonly originTicketId: string; readonly state: OriginEndedNoticeState; readonly by: ActorSummary };
 
 export interface NotifyAgentsCommand {
   /** The system, in the tenant of the event. */
@@ -70,13 +76,15 @@ export interface NotifyAgentsDeps {
   readonly ids: IdGenerator;
   /** Who supervises the help desk of a ticket nobody has (ADR-0058 §5). Without it, an SLA notice of such a ticket reaches nobody. */
   readonly supervisors?: HelpDeskSupervisorDirectory;
+  /** ADR-0154 §2: the active members of the owner team of a dependent ticket nobody has. Without it, such a notice reaches nobody. */
+  readonly teamMembers?: TeamMemberDirectory;
   /**
    * ADR-0140 §3: what announces every new notice (`notifications.agent-notified`). The module always wires it; only a test that does not read the events leaves it out.
    */
   readonly announcing?: NoticeAnnouncing;
 }
 
-function factOf(trigger: NotificationTrigger, ticket: NotifiedTicket, supervisorIds: readonly string[]): NotificationFact {
+function factOf(trigger: NotificationTrigger, ticket: NotifiedTicket, supervisorIds: readonly string[], activeTeamMemberIds: readonly string[]): NotificationFact {
   switch (trigger.kind) {
     case 'TICKET_ASSIGNED':
       return { kind: 'TICKET_ASSIGNED', ticket, assigneeId: trigger.assigneeId, by: trigger.by };
@@ -109,6 +117,8 @@ function factOf(trigger: NotificationTrigger, ticket: NotifiedTicket, supervisor
     case 'INTERNAL_REQUEST_RESOLVED':
     case 'INTERNAL_REQUEST_REPLIED':
       return { kind: trigger.kind, ticket, openedBy: trigger.openedBy, by: trigger.by };
+    case 'INTERNAL_REQUEST_ORIGIN_ENDED':
+      return { kind: 'INTERNAL_REQUEST_ORIGIN_ENDED', ticket, activeTeamMemberIds, by: trigger.by };
   }
 }
 
@@ -132,7 +142,11 @@ export class NotifyAgents {
     const { productId } = ticket;
     if (productId === null) return Ok({ recipients: 0 });
     if (actor.type === 'AUTOMATION' && actor.productId !== productId) return Err(new NotificationsNotAllowedError());
-    const recipients = this.deps.policy.recipientsOf(factOf(command.trigger, ticket, await this.supervisorsFor(command.trigger, ticket, productId)));
+    const originEnded = await this.originEndedOf(command.trigger);
+    if (command.trigger.kind === 'INTERNAL_REQUEST_ORIGIN_ENDED' && originEnded === null) return Ok({ recipients: 0 }); // the origin ticket is gone: nothing to say of it
+    const recipients = this.deps.policy.recipientsOf(
+      factOf(command.trigger, ticket, await this.supervisorsFor(command.trigger, ticket, productId), await this.teamMembersFor(command.trigger, ticket)),
+    );
     const slaClock = 'clock' in command.trigger ? command.trigger.clock : null;
     const slaDueAt = 'dueAt' in command.trigger ? command.trigger.dueAt : null;
     const bounceCode = command.trigger.kind === 'REPLY_BOUNCED' ? command.trigger.bounceCode : null;
@@ -155,6 +169,7 @@ export class NotifyAgents {
           automation,
           satisfactionRating,
           ...(satisfactionScale === null ? {} : { satisfactionScale }),
+          ...(originEnded === null ? {} : { originEnded }),
           sourceEventId: command.sourceEventId,
         },
         now,
@@ -162,6 +177,21 @@ export class NotifyAgents {
       await storeNotice(this.deps.notifications, this.deps.announcing, notice, { actor: command.actor, sourceEventId: command.sourceEventId });
     }
     return Ok({ recipients: recipients.length });
+  }
+
+  /** ADR-0154 §2: the number and product of the origin ticket and the state it ended in, for the one kind that says it; `null` when the origin ticket is gone or in triage. */
+  private async originEndedOf(trigger: NotificationTrigger): Promise<OriginEndedNoticeFacts | null> {
+    if (trigger.kind !== 'INTERNAL_REQUEST_ORIGIN_ENDED') return null;
+    const origin = await this.deps.tickets.find(trigger.originTicketId);
+    if (origin.isNone() || origin.unwrap().productId === null) return null;
+    return { ticketNumber: origin.unwrap().number, productId: origin.unwrap().productId as string, state: trigger.state };
+  }
+
+  /** ADR-0154 §2: the active members of the owner team of a dependent ticket nobody has; asked of nobody otherwise. */
+  private async teamMembersFor(trigger: NotificationTrigger, ticket: NotifiedTicket): Promise<readonly string[]> {
+    if (trigger.kind !== 'INTERNAL_REQUEST_ORIGIN_ENDED') return [];
+    if (ticket.assigneeId !== null || ticket.ownerTeamId === null || this.deps.teamMembers === undefined) return [];
+    return this.deps.teamMembers.activeMembersOf(ticket.ownerTeamId);
   }
 
   /**

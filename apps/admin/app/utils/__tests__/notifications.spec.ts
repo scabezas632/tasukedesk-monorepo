@@ -158,6 +158,21 @@ describe('the notices of an internal request', () => {
     }
     expect(ticketPathOf({ ticketId: 't1', kind })).toBe('/inbox/t1#internal-requests');
   });
+
+  // ADR-0154 §2, ADR-0140 §4: the same words as the Slack direct message, with the number of the REQUEST's ticket; it opens that ticket, not its requests.
+  it('words INTERNAL_REQUEST_ORIGIN_ENDED as the Slack message does and opens the request ticket', () => {
+    const [item] = bellItems([notice({ kind: 'INTERNAL_REQUEST_ORIGIN_ENDED', ticketNumber: 'TI-7', originEnded: { ticketNumber: 'IBU-9', productId: 'p2', state: 'SOLVED' } })], []);
+    if (item === undefined) throw new Error('no item');
+    const t = (key: string, params?: Record<string, unknown>) => i18n.global.t(key, params ?? {});
+    expect(bellText(item, t)).toBe('Terminó el ticket de origen de la solicitud TI-7');
+    setLocale('en');
+    try {
+      expect(bellText(item, t)).toBe('The origin ticket of request TI-7 ended');
+    } finally {
+      setLocale('es');
+    }
+    expect(ticketPathOf({ ticketId: 't1', kind: 'INTERNAL_REQUEST_ORIGIN_ENDED' })).toBe('/inbox/t1');
+  });
 });
 
 // ADR-0118 §10: the customer changed the custom fields of a ticket; the assignee is told by kind and number, never the values.

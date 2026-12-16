@@ -1130,6 +1130,38 @@
         "summary": "Se reabrió la solicitud interna a {product}",
         "detail": "La solicitud a {product} volvió a quedar abierta: resolver este ticket pide confirmarlo otra vez."
       },
+      "ORIGIN_TICKET_RESOLVED": {
+        "summary": "El ticket de origen {number} se resolvió",
+        "detail": "El ticket desde el que se abrió esta solicitud quedó resuelto."
+      },
+      "ORIGIN_TICKET_CLOSED": {
+        "summary": "El ticket de origen {number} se cerró",
+        "detail": "El ticket desde el que se abrió esta solicitud quedó cerrado."
+      },
+      "ORIGIN_TICKET_DISCARDED": {
+        "summary": "El ticket de origen {number} se descartó",
+        "detail": "El ticket desde el que se abrió esta solicitud quedó descartado."
+      },
+      "ORIGIN_TICKET_REOPENED": {
+        "summary": "El ticket de origen {number} se reabrió",
+        "detail": "El ticket desde el que se abrió esta solicitud volvió a quedar abierto."
+      },
+      "ORIGIN_TICKET_RESOLVED_UNNUMBERED": {
+        "summary": "El ticket de origen se resolvió",
+        "detail": "El ticket desde el que se abrió esta solicitud quedó resuelto."
+      },
+      "ORIGIN_TICKET_CLOSED_UNNUMBERED": {
+        "summary": "El ticket de origen se cerró",
+        "detail": "El ticket desde el que se abrió esta solicitud quedó cerrado."
+      },
+      "ORIGIN_TICKET_DISCARDED_UNNUMBERED": {
+        "summary": "El ticket de origen se descartó",
+        "detail": "El ticket desde el que se abrió esta solicitud quedó descartado."
+      },
+      "ORIGIN_TICKET_REOPENED_UNNUMBERED": {
+        "summary": "El ticket de origen se reabrió",
+        "detail": "El ticket desde el que se abrió esta solicitud volvió a quedar abierto."
+      },
       "SATISFACTION_SURVEY_SENT": {
         "summary": "Se envió al cliente la encuesta de satisfacción",
         "detail": "Ciclo de resolución {cycle}. Agente asignado al enviar: {assignee}."
@@ -1638,6 +1670,7 @@
         "SATISFACTION_LOW_RATING": "Calificación baja de satisfacción en {number}",
         "INTERNAL_REQUEST_RESOLVED": "Se resolvió una solicitud interna de {number}",
         "INTERNAL_REQUEST_REPLIED": "Respondieron una solicitud interna de {number}",
+        "INTERNAL_REQUEST_ORIGIN_ENDED": "Terminó el ticket de origen de la solicitud {number}",
         "AGENT_RENAMED": "Tu nombre visible cambió",
         "AGENT_AVATAR_REMOVED": "Un administrador quitó tu imagen de perfil",
         "other": "Novedad en {number}",
@@ -2790,7 +2823,8 @@
         "TICKET_CREATED_BY_MOVE": "Llega un ticket movido",
         "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "Llega un ticket por división",
         "CUSTOM_FIELDS_CHANGED": "Se modifican los campos",
-        "INTERNAL_REQUEST_OPENED": "Se abre una solicitud interna"
+        "INTERNAL_REQUEST_OPENED": "Se abre una solicitud interna",
+        "ORIGIN_TICKET_ENDED": "Termina el ticket de origen"
       },
       "eventDescription": {
         "TICKET_CREATED": "Llega un ticket nuevo: de un cliente, un seguimiento o una solicitud interna de otro producto.",
@@ -2805,7 +2839,8 @@
         "TICKET_CREATED_BY_MOVE": "Llega a este producto un ticket movido desde otro producto.",
         "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "Llega a este producto un ticket dividido desde otro producto.",
         "CUSTOM_FIELDS_CHANGED": "Se completa, cambia o borra un campo del formulario del ticket.",
-        "INTERNAL_REQUEST_OPENED": "Desde un ticket de este producto se abre una solicitud interna a otro producto. Permite preguntar a cuál."
+        "INTERNAL_REQUEST_OPENED": "Desde un ticket de este producto se abre una solicitud interna a otro producto. Permite preguntar a cuál.",
+        "ORIGIN_TICKET_ENDED": "Cuando se resuelve, se cierra o se descarta el ticket desde el que se abrió esta solicitud interna."
       },
       "text": {
         "insert": "Insertar un dato del ticket",
@@ -2912,7 +2947,8 @@
           "TICKET_CREATED_BY_MOVE": "Cuando se crea un ticket por un movimiento desde otro producto",
           "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "Cuando se crea un ticket por una división desde otro producto",
           "CUSTOM_FIELDS_CHANGED": "Cuando se modifican los campos",
-          "INTERNAL_REQUEST_OPENED": "Cuando se abre una solicitud interna"
+          "INTERNAL_REQUEST_OPENED": "Cuando se abre una solicitud interna",
+          "ORIGIN_TICKET_ENDED": "Cuando termina el ticket de origen"
         }
       },
       "statusCategory": {
@@ -2974,6 +3010,10 @@
           "INTERNAL_REQUEST_PRODUCT": {
             "IS": "el producto de la solicitud es {value}",
             "IS_NOT": "el producto de la solicitud no es {value}"
+          },
+          "ORIGIN_TICKET_STATE": {
+            "IS": "el estado del ticket de origen es {value}",
+            "IS_NOT": "el estado del ticket de origen no es {value}"
           },
           "COMPANY": {
             "IS": "la empresa es {value}",
@@ -3130,6 +3170,9 @@
         "escalatedToNone": "Ningún equipo",
         "requestTo": "Solicitud a",
         "requestToNone": "Ningún producto",
+        "originState": "Estado del ticket de origen",
+        "originStateNone": "Sin indicar",
+        "neverRuns": "Este ticket no nació de una solicitud interna: el disparador {event} nunca corre sobre él.",
         "numberMissing": "Escribe el número de un ticket.",
         "run": "Probar",
         "incomplete": "A la regla le falta algo para poder probarla: está marcado en sus pasos.",
@@ -3208,6 +3251,7 @@
           "OWNER_TEAM": "Equipo dueño",
           "ESCALATION_TEAM": "Equipo de la derivación",
           "INTERNAL_REQUEST_PRODUCT": "Producto de la solicitud",
+          "ORIGIN_TICKET_STATE": "Estado del ticket de origen",
           "COMPANY": "Empresa",
           "SLA": "SLA",
           "STATUS_CATEGORY": "Categoría de estado",
@@ -3216,6 +3260,11 @@
           "COMPANY_TAG": "Etiqueta de la empresa",
           "ALIAS": "Alias",
           "CUSTOMER_REQUIRED_FIELDS": "Campos obligatorios del cliente"
+        },
+        "originState": {
+          "SOLVED": "Resuelto",
+          "CLOSED": "Cerrado",
+          "DISCARDED": "Descartado"
         },
         "origin": {
           "NEW": "Solicitud nueva",
@@ -3329,6 +3378,8 @@
           "noticeWithEscalatedToTeam": "El aviso al cliente no se puede usar con Se deriva a un equipo: le diría al cliente a qué equipo fue el ticket.",
           "internalRequestProductTrigger": "La condición Producto de la solicitud solo sirve con el disparador Se abre una solicitud interna.",
           "noticeWithInternalRequestOpened": "El aviso al cliente no se puede usar con Se abre una solicitud interna: le diría al cliente que se pidió algo a otro producto.",
+          "originStateTrigger": "La condición Estado del ticket de origen solo sirve con el disparador Termina el ticket de origen.",
+          "noticeWithOriginTicketEnded": "El aviso al cliente no se puede usar con Termina el ticket de origen: quien pidió la solicitud es un agente.",
           "tag": "Elige una etiqueta activa.",
           "tagRepeated": "Una regla nombra cada etiqueta una sola vez entre sus acciones de etiqueta."
         },
@@ -6980,7 +7031,12 @@
       "scope": "{product} recibe la conversación pública de {number}, las notas que marques y sus adjuntos, además de lo que escribes aquí. No se muestran el correo ni el teléfono del cliente. Tú quedas como solicitante."
     },
     "origin": {
-      "text": "Solicitud interna desde {number} · {product} · Responde: {name}"
+      "text": "Solicitud interna desde {number} · {product} · Responde: {name}",
+      "ended": {
+        "SOLVED": "Ticket de origen resuelto el {date}",
+        "CLOSED": "Ticket de origen cerrado el {date}",
+        "DISCARDED": "Ticket de origen descartado el {date}"
+      }
     },
     "resolve": {
       "title": "{number} tiene {count} solicitud abierta | {number} tiene {count} solicitudes abiertas",
@@ -7322,6 +7378,7 @@
         "SATISFACTION_LOW_RATING": "Calificación baja de satisfacción",
         "INTERNAL_REQUEST_RESOLVED": "Se resolvió una solicitud interna",
         "INTERNAL_REQUEST_REPLIED": "Respondieron una solicitud interna",
+        "INTERNAL_REQUEST_ORIGIN_ENDED": "Terminó el ticket de origen de una solicitud",
         "AGENT_RENAMED": "Cambió tu nombre visible",
         "AGENT_AVATAR_REMOVED": "Un administrador quitó tu imagen",
         "CUSTOMER_FIELDS_CHANGED": "El cliente cambió los campos de un ticket"

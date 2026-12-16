@@ -11,5 +11,10 @@ export interface AutomationTrialDraft {
  * no customer is written to. A notice to the customer answers whether it would leave for that ticket, and the code of what would stop it.
  */
 export interface AutomationTrialTickets {
+  /**
+   * ADR-0154 §6: whether the ticket was opened by an internal request (it is the dependent ticket of a dependency), the only kind «Termina el ticket de origen» ever
+   * runs on. Read only.
+   */
+  isInternalRequest(ticketId: string): Promise<boolean>;
   open(draft?: AutomationTrialDraft): AutomationTicketGateway;
 }

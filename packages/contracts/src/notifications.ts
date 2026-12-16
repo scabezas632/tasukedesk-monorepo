@@ -3,7 +3,7 @@ import { satisfactionScaleSchema } from './satisfaction-survey-settings.js';
 import { z } from 'zod';
 import { pageCursorSchema, pageLimitSchema } from './pagination.js';
 import { subscriptionTargetSchema } from './subscriptions.js';
-import { bounceCodeSchema } from './ticketing-events.js';
+import { bounceCodeSchema, originTicketEndStateSchema } from './ticketing-events.js';
 
 const id = z.uuid();
 const instant = z.iso.datetime();
@@ -20,13 +20,16 @@ const instant = z.iso.datetime();
  * `AUTOMATION_NOTICE` (ADR-0085 §3): a rule of the product told the agent about the ticket; the one kind that carries a text, its admin's (`automation`).
  * `INTERNAL_REQUEST_RESOLVED` and `INTERNAL_REQUEST_REPLIED` (ADR-0110 §3, §5): an internal request of the ticket was resolved, or its product replied; told to the
  * assignee of the ticket or, when nobody has it, to who opened the request. Both point at the ORIGIN ticket, the one the recipient reads.
+ * `INTERNAL_REQUEST_ORIGIN_ENDED` (ADR-0154 §2): the origin ticket of an internal request ended (the first time only); told to the assignee of the DEPENDENT ticket or, when
+ * nobody has it, to its owner team's active members, never to who ended the origin. It points at the dependent ticket, the one the recipient reads, and carries
+ * `originEnded`: the origin's number and product and the state it ended in; never its subject or its messages (golden rule 7).
  * `AGENT_RENAMED` (ADR-0102 §3.6): the agent's display name changed. `AGENT_AVATAR_REMOVED` (ADR-0102 §2.10): an administrator removed the agent's image. Neither
  * has a ticket, so they are never in this list (its ticket fields are required): they are account notices, listed by `GET /v1/me/account-notices`.
  * `CUSTOMER_FIELDS_CHANGED` (ADR-0118 §10): the customer edited the custom fields of a ticket the agent has; the notice never carries the values.
  * `SUBSCRIPTION_TICKET` (ADR-0140 §2): a ticket of a contact or company the agent follows was opened, or linked to the company (`subscription`).
  */
 export const notificationKindSchema = z
-  .enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED', 'ESCALATION_ASSIGNED', 'ESCALATION_UNASSIGNED', 'ESCALATION_RELEASED', 'SLA_AT_RISK', 'SLA_BREACHED', 'ESCALATION_SLA_AT_RISK', 'ESCALATION_SLA_BREACHED', 'REPLY_BOUNCED', 'AUTOMATION_NOTICE', 'SATISFACTION_LOW_RATING', 'INTERNAL_REQUEST_RESOLVED', 'INTERNAL_REQUEST_REPLIED', 'AGENT_RENAMED', 'AGENT_AVATAR_REMOVED', 'CUSTOMER_FIELDS_CHANGED', 'SUBSCRIPTION_TICKET'])
+  .enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED', 'ESCALATION_ASSIGNED', 'ESCALATION_UNASSIGNED', 'ESCALATION_RELEASED', 'SLA_AT_RISK', 'SLA_BREACHED', 'ESCALATION_SLA_AT_RISK', 'ESCALATION_SLA_BREACHED', 'REPLY_BOUNCED', 'AUTOMATION_NOTICE', 'SATISFACTION_LOW_RATING', 'INTERNAL_REQUEST_RESOLVED', 'INTERNAL_REQUEST_REPLIED', 'INTERNAL_REQUEST_ORIGIN_ENDED', 'AGENT_RENAMED', 'AGENT_AVATAR_REMOVED', 'CUSTOMER_FIELDS_CHANGED', 'SUBSCRIPTION_TICKET'])
   .meta({ id: 'NotificationKind' });
 
 /** The clock an SLA notice is about: a customer clock (ADR-0058 §5: the first response or the resolution) or a level clock (§6: the time to take or to resolve). */
@@ -71,6 +74,11 @@ export const agentNotificationSchema = z
      * to the company) and its CURRENT `name` for the reader, `null` when they can no longer read it. `null` (or absent) for every other kind.
      */
     subscription: subscriptionNoticeSchema.nullable().optional(),
+    /**
+     * ADR-0154 §2: the origin ticket of an `INTERNAL_REQUEST_ORIGIN_ENDED` notice: its number and product, and the state it ended in (`SOLVED`, `CLOSED` or `DISCARDED`).
+     * Never its subject or its messages. Absent for every other kind.
+     */
+    originEnded: z.object({ ticketNumber: z.string().min(1), productId: id, state: originTicketEndStateSchema }).optional(),
     createdAt: instant,
     /** `null` while unread. */
     readAt: instant.nullable(),

@@ -184,6 +184,32 @@ describe('the trial of a rule on a ticket (ADR-0148 §4)', () => {
     expect(tryAutomationRuleRequestSchema.safeParse({ ticketNumber: 'IBU-7', rule: draft, internalRequestProductId: 'TI' }).success).toBe(false);
   });
 
+  // ADR-0154 §3-§4: «Termina el ticket de origen» and «Estado del ticket de origen», a state by code.
+  it('takes the trigger of an origin ticket ended and a condition on the state it ended in, by code', () => {
+    const on = (condition: object, event = 'ORIGIN_TICKET_ENDED') => createAutomationRuleRequestSchema.safeParse({ ...rule, trigger: { type: 'EVENT', event }, conditions: { all: [condition], any: [] } }).success;
+    for (const value of ['SOLVED', 'CLOSED', 'DISCARDED']) {
+      expect(on({ field: 'ORIGIN_TICKET_STATE', operator: 'IS', value })).toBe(true);
+      expect(on({ field: 'ORIGIN_TICKET_STATE', operator: 'IS_NOT', value })).toBe(true);
+    }
+    for (const value of [null, 'OPEN', 'solved', 3, ID]) expect(on({ field: 'ORIGIN_TICKET_STATE', operator: 'IS', value }), JSON.stringify(value)).toBe(false);
+    expect(on({ field: 'ORIGIN_TICKET_STATE', operator: 'GT', value: 'SOLVED' })).toBe(false);
+  });
+
+  // ADR-0154 §6: the state the origin ended in that a trial supposes, optional.
+  it('takes the state a tried origin ticket ended in, or none', () => {
+    for (const originState of ['SOLVED', 'CLOSED', 'DISCARDED']) expect(tryAutomationRuleRequestSchema.parse({ ticketNumber: 'IBU-7', rule: draft, originState }).originState).toBe(originState);
+    expect(tryAutomationRuleRequestSchema.parse({ ticketNumber: 'IBU-7', rule: draft }).originState).toBeUndefined();
+    for (const originState of ['OPEN', 'solved', null, 3]) expect(tryAutomationRuleRequestSchema.safeParse({ ticketNumber: 'IBU-7', rule: draft, originState }).success, JSON.stringify(originState)).toBe(false);
+  });
+
+  // ADR-0154 §6: «el disparador nunca corre sobre él».
+  it('answers why a rule would never run on the ticket, or nothing', () => {
+    expect(automationRuleTrialSchema.safeParse({ ...answer, applies: false, actions: [], reason: 'TRIGGER_NEVER_RUNS_ON_TICKET' }).success).toBe(true);
+    expect(automationRuleTrialSchema.safeParse(answer).success).toBe(true);
+    expect(automationRuleTrialSchema.parse(answer)).not.toHaveProperty('reason');
+    expect(automationRuleTrialSchema.safeParse({ ...answer, reason: 'SOMETHING_ELSE' }).success).toBe(false);
+  });
+
   it.each([['HIGH'], [null], [3], [true], [[ID]], [undefined]])('answers the value of the ticket beside a condition, or none: %j', (actual) => {
     expect(automationRuleTrialSchema.safeParse({ ...answer, conditions: { all: [{ holds: false, ...(actual === undefined ? {} : { actual }) }], any: [] } }).success).toBe(true);
   });

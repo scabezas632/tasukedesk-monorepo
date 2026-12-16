@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
-import type { AutomationAction, AutomationRule } from '@tasuke/sdk';
+import type { AutomationAction, AutomationRule, TryAutomationRuleRequest } from '@tasuke/sdk';
 import { INCOMPLETE_RULE } from '../../composables/useAutomationRules';
 import type { AutomationRuleActions, AutomationTrialOutcome } from '../../composables/useAutomationRules';
 import { useMediaQuery } from '../../composables/useMediaQuery';
@@ -234,8 +234,8 @@ async function statusDoubt(): Promise<StatusDoubt | undefined> {
 }
 
 /** ADR-0148 §4: the rule as the form has it, on the ticket with that number. Nothing is asked of the API for one that lacks something: its steps say what. */
-async function tryOn(ticketNumber: string, escalationTeamId?: string, internalRequestProductId?: string): Promise<AutomationTrialOutcome> {
-  if (issuesTo('try').length === 0) return props.actions.tryRule(ticketNumber, said.value, escalationTeamId, internalRequestProductId);
+async function tryOn(ticketNumber: string, escalationTeamId?: string, internalRequestProductId?: string, originState?: TryAutomationRuleRequest['originState']): Promise<AutomationTrialOutcome> {
+  if (issuesTo('try').length === 0) return props.actions.tryRule(ticketNumber, said.value, escalationTeamId, internalRequestProductId, originState);
   attempted.value ??= 'try';
   return { ok: false, code: INCOMPLETE_RULE };
 }

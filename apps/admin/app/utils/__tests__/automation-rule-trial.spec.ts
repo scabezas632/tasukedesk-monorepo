@@ -149,3 +149,14 @@ describe('the product of an internal request in a trial (ADR-0151 §4)', () => {
     expect(sayWith({ holds: false })[0]?.actual).toBe(copy.absent);
   });
 });
+
+describe('the state of the origin ticket in a trial (ADR-0154 §6)', () => {
+  const tried = { trigger: { type: 'EVENT', event: 'ORIGIN_TICKET_ENDED' }, conditions: { all: [{ field: 'ORIGIN_TICKET_STATE', operator: 'IS', value: 'SOLVED' }], any: [] }, actions: [] } as unknown as AutomationRule;
+  const sayWith = (actual: AutomationRuleTrial['conditions']['all'][number]) =>
+    sayTrial(tried, { ticket: { id: 't', number: 'IBU-1', subject: 'S' }, applies: false, time: null, conditions: { all: [actual], any: [] }, actions: [] }, names, words, now).checks;
+
+  it('names the state the origin ticket was tried in, and says there is none when the trial was not asked', () => {
+    expect(sayWith({ holds: false, actual: 'CLOSED' })).toEqual([{ holds: false, stops: true, text: 'El estado del ticket de origen es resuelto', actual: 'Cerrado' }]);
+    expect(sayWith({ holds: false })[0]?.actual).toBe(copy.absent);
+  });
+});

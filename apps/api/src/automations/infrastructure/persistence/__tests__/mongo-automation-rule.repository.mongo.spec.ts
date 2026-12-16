@@ -132,6 +132,25 @@ describe('MongoAutomationRuleRepository and MongoAutomationRuleOrderRepository',
     expect((await ruleRepository.findById(created.id)).unwrap().conditions).toEqual({ all: [condition], any: [] });
   });
 
+  // ADR-0154 §4: «Estado del ticket de origen» holds a code, not an id: it is stored as the text it is and read back as it was.
+  it('stores the trigger of an origin ticket ended and its state condition as plain text, and reads them back', async () => {
+    await reset();
+    const condition = { field: 'ORIGIN_TICKET_STATE', operator: 'IS_NOT', value: 'DISCARDED' } as const;
+    const created = expectOk(
+      AutomationRule.create(
+        { productId: PRODUCT, enabled: true, name: 'Origen', trigger: { type: 'EVENT', event: 'ORIGIN_TICKET_ENDED' }, conditions: { all: [condition], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }], stopProcessing: false },
+        contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } })),
+      ),
+    );
+    expectOk(await ruleRepository.save(created));
+    const doc = (await rules.collection.findOne({})) as unknown as { trigger: unknown; conditions: { all: unknown[] } };
+    expect(doc.trigger).toEqual({ type: 'EVENT', event: 'ORIGIN_TICKET_ENDED' });
+    expect(doc.conditions.all).toEqual([condition]);
+    const read = (await ruleRepository.findById(created.id)).unwrap();
+    expect(read.trigger).toEqual({ type: 'EVENT', event: 'ORIGIN_TICKET_ENDED' });
+    expect(read.conditions).toEqual({ all: [condition], any: [] });
+  });
+
   describe('the tombstone of a deleted rule (ADR-0085 §5)', () => {
     const deletable = async (): Promise<AutomationRule> => {
       await reset();

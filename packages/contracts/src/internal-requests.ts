@@ -124,7 +124,8 @@ export type InternalRequestMessageAdded = z.infer<typeof internalRequestMessageA
 /**
  * `GET /v1/tickets/:id/dependency-origin` (ADR-0110 §2, §4): the ticket a dependent ticket was born from, as an agent who reads the dependent ticket sees it: its
  * number, its product and the interlocutor, always; `ticket` (its id, subject and status) only for whoever also reads the origin ticket, else `null`. `origin` is
- * `null` for a ticket that no internal request opened.
+ * `null` for a ticket that no internal request opened. `ended` (ADR-0154 §2, §7) is for everyone who reads the dependent ticket: how the origin ticket ended
+ * (`SOLVED`, `CLOSED` or `DISCARDED`) and since when, from its state now, or `null` while it has not ended.
  */
 export const ticketDependencyOriginSchema = z
   .object({
@@ -134,6 +135,7 @@ export const ticketDependencyOriginSchema = z
         productId: id,
         productName: z.string(),
         interlocutor: internalRequestInterlocutorSchema,
+        ended: z.object({ state: z.enum(['SOLVED', 'CLOSED', 'DISCARDED']), at: instant }).nullable(),
         ticket: z.object({ ticketId: id, subject: z.string().nullable(), statusId: id.nullable(), statusCategory: statusCategory.nullable(), discarded: z.boolean() }).nullable(),
       })
       .nullable(),

@@ -297,7 +297,7 @@ describe('trying the rule on a ticket', () => {
     expect([chosen(wrapper), open(wrapper)]).toEqual([[], [copy.trial.open]]);
     expect(document.activeElement).toBe(wrapper.get('[data-part="rule-trial"] input').element);
     await run(wrapper);
-    expect(tryRule).toHaveBeenCalledExactlyOnceWith('IBU-1', { trigger: { type: 'EVENT', event: 'TICKET_CREATED' }, conditions: { all: [], any: [] }, actions: [priority('LOW')] }, undefined, undefined); // its name decides nothing; no escalation team or request product for a rule by another trigger
+    expect(tryRule).toHaveBeenCalledExactlyOnceWith('IBU-1', { trigger: { type: 'EVENT', event: 'TICKET_CREATED' }, conditions: { all: [], any: [] }, actions: [priority('LOW')] }, undefined, undefined, undefined); // its name decides nothing; no escalation team, request product or origin state for a rule by another trigger
     expect(create).not.toHaveBeenCalled();
   });
 

@@ -25,6 +25,7 @@ const toAggregate = (doc: TicketDependencyDoc): TicketDependency =>
     openedBy: fromBinary(doc.openedBy),
     openedAt: doc.openedAt,
     resolvedAt: doc.resolvedAt ?? null,
+    originEnded: doc.originEnded == null ? null : { state: doc.originEnded.state, at: doc.originEnded.at },
   });
 
 /** A duplicate key on the dependent ticket index (and no other): that ticket has its dependency already. */
@@ -48,6 +49,7 @@ export class MongoTicketDependencyRepository implements TicketDependencyReposito
       openedBy: toBinary(s.openedBy),
       openedAt: s.openedAt,
       resolvedAt: s.resolvedAt,
+      originEnded: s.originEnded,
     };
     try {
       return await this.writer.saveAggregate(this.dependencies, dependency, { aggregateType: AGGREGATE_TYPE, document });

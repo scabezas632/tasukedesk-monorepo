@@ -46,7 +46,12 @@ export type NotificationFact =
    * ADR-0110 §3, §5: an internal request of the ticket (the ORIGIN ticket) was resolved, or its product replied. `openedBy` opened the request; `by` is the actor of
    * the event (the author of a reply).
    */
-  | { readonly kind: InternalRequestNoticeKind; readonly ticket: NotifiedTicket; readonly openedBy: string; readonly by: ActorSummary };
+  | { readonly kind: InternalRequestNoticeKind; readonly ticket: NotifiedTicket; readonly openedBy: string; readonly by: ActorSummary }
+  /**
+   * ADR-0154 §2: the origin ticket of an internal request ended, the first time. `ticket` is the DEPENDENT ticket; the caller reads the ACTIVE members of its owner
+   * team (empty when it has an assignee: they are not asked); `by` is who ended the origin ticket, not the system that tells of it.
+   */
+  | { readonly kind: 'INTERNAL_REQUEST_ORIGIN_ENDED'; readonly ticket: NotifiedTicket; readonly activeTeamMemberIds: readonly string[]; readonly by: ActorSummary };
 
 /** The SLA notices (ADR-0058 §5). */
 export type SlaNoticeKind = 'SLA_AT_RISK' | 'SLA_BREACHED';
@@ -80,6 +85,9 @@ const isActor = (by: ActorSummary, agentId: string): boolean => by.type === 'AGE
  * - A rule of the product tells agents (ADR-0085 §3): the ones it names, each once.
  * - An internal request of the ticket was resolved or replied (ADR-0110 §3, §5): its interlocutor, the agent the ticket is assigned to now or, when nobody has it,
  *   who opened the request, unless they did it.
+ *
+ * - The origin ticket of an internal request ended (ADR-0154 §2): the agent the dependent ticket is assigned to or, when nobody has it, every active member of its
+ *   owner team; never who ended the origin ticket.
  *
  * Whether a recipient may see the ticket is not decided here: it is asked when the notice is shown, so a notice of a ticket they lose access to hides itself.
  */
@@ -120,6 +128,10 @@ export class NotificationPolicy {
       case 'INTERNAL_REQUEST_REPLIED': {
         const interlocutor = fact.ticket.assigneeId ?? fact.openedBy;
         return isActor(fact.by, interlocutor) ? [] : [interlocutor];
+      }
+      case 'INTERNAL_REQUEST_ORIGIN_ENDED': {
+        const { assigneeId } = fact.ticket;
+        return [...new Set(assigneeId === null ? fact.activeTeamMemberIds : [assigneeId])].filter((id) => !isActor(fact.by, id));
       }
     }
   }

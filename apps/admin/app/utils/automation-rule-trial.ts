@@ -59,6 +59,8 @@ function sayActual(condition: AutomationCondition, actual: AutomationConditionTr
       return lookup.teamName(held) ?? gone;
     case 'INTERNAL_REQUEST_PRODUCT':
       return products?.find((product) => product.id === held)?.name ?? gone;
+    case 'ORIGIN_TICKET_STATE':
+      return held === undefined ? gone : t(`config.automations.conditions.originState.${held}`);
     case 'STATUS':
       return held === undefined ? gone : referenceName('status', held, lookup, t);
     case 'ALIAS': {

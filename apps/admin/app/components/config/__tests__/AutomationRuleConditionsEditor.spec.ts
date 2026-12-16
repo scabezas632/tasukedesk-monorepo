@@ -552,3 +552,51 @@ describe('the condition on the product of the request', () => {
     expect(wrapper.get('[data-part="condition-all-0"]').findAll('select, input').at(-1)?.attributes('aria-invalid')).toBe('true');
   });
 });
+
+// ADR-0154 §4: «Estado del ticket de origen» only makes sense for a rule that runs when the origin ticket of a request ends.
+describe('the condition on the state of the origin ticket', () => {
+  const base: AutomationConditions = { all: [{ field: 'PRIORITY', operator: 'IS', value: 'NORMAL' }], any: [] };
+  const held = (value: 'SOLVED' | 'CLOSED' | 'DISCARDED', operator: 'IS' | 'IS_NOT' = 'IS') => ({ field: 'ORIGIN_TICKET_STATE' as const, operator, value });
+  const fieldValues = (triggerEvent?: string): string[] =>
+    mount(AutomationRuleConditionsEditor, { props: { lookup, triggerEvent, modelValue: base } })
+      .get('[data-part="condition-all-0"] select')
+      .findAll('option')
+      .map((option) => option.attributes('value') ?? '');
+
+  it('is offered only with the trigger «Termina el ticket de origen»', () => {
+    expect(fieldValues('ORIGIN_TICKET_ENDED')).toContain('ORIGIN_TICKET_STATE');
+    expect(fieldValues('INTERNAL_REQUEST_OPENED')).not.toContain('ORIGIN_TICKET_STATE');
+    expect(fieldValues('ESCALATED_TO_TEAM')).not.toContain('ORIGIN_TICKET_STATE');
+    expect(fieldValues(undefined)).not.toContain('ORIGIN_TICKET_STATE');
+  });
+
+  it('still offers the product of the request with «Se abre una solicitud interna» and the other fields with the new trigger', () => {
+    expect(fieldValues('INTERNAL_REQUEST_OPENED')).toContain('INTERNAL_REQUEST_PRODUCT');
+    expect(fieldValues('ORIGIN_TICKET_ENDED')).not.toContain('INTERNAL_REQUEST_PRODUCT');
+    expect(fieldValues('ORIGIN_TICKET_ENDED')).toContain('PRIORITY');
+  });
+
+  it('starts on «Resuelto» and picks among «Resuelto», «Cerrado» and «Descartado», with «es» and «no es»', async () => {
+    const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, triggerEvent: 'ORIGIN_TICKET_ENDED', modelValue: base } });
+    await wrapper.get('[data-part="condition-all-0"] select').setValue('ORIGIN_TICKET_STATE');
+    expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({ all: [held('SOLVED')], any: [] });
+
+    await wrapper.setProps({ modelValue: { all: [held('SOLVED')], any: [] } });
+    const selects = wrapper.get('[data-part="condition-all-0"]').findAll('select');
+    expect(selects[0]!.element.value).toBe('ORIGIN_TICKET_STATE');
+    expect(selects[0]!.find('option[value="ORIGIN_TICKET_STATE"]').text()).toBe('Estado del ticket de origen');
+    expect(selects[1]!.findAll('option').map((option) => option.text())).toEqual(['es', 'no es']);
+    expect(selects[2]!.findAll('option').map((option) => [option.attributes('value'), option.text()])).toEqual([['SOLVED', 'Resuelto'], ['CLOSED', 'Cerrado'], ['DISCARDED', 'Descartado']]);
+    await selects[2]!.setValue('DISCARDED');
+    expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({ all: [held('DISCARDED')], any: [] });
+    await selects[1]!.setValue('IS_NOT');
+    expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({ all: [held('SOLVED', 'IS_NOT')], any: [] });
+  });
+
+  it('stays readable with another trigger, and says at the value that it does not fit', () => {
+    const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, triggerEvent: 'TICKET_CREATED', modelValue: { all: [held('CLOSED')], any: [] }, invalid: ['condition-all-0'] } });
+    expect(wrapper.get<HTMLSelectElement>('[data-part="condition-all-0"] select').element.value).toBe('ORIGIN_TICKET_STATE');
+    expect(wrapper.get('[data-part="condition-all-0"] [data-part="error"]').text()).toBe(es.config.automations.editor.validation.originStateTrigger);
+    expect(es.config.automations.editor.validation.originStateTrigger).toBe('La condición Estado del ticket de origen solo sirve con el disparador Termina el ticket de origen.');
+  });
+});

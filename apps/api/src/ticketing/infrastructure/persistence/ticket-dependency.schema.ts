@@ -17,6 +17,8 @@ export interface TicketDependencyDoc extends VersionedDoc {
   openedAt: Date;
   /** `null` while the dependent ticket is not resolved. */
   resolvedAt: Date | null;
+  /** ADR-0154 §8: how the origin ticket ended and since when; absent in the documents stored before it (read as `null`). */
+  originEnded?: { state: 'SOLVED' | 'CLOSED' | 'DISCARDED'; at: Date } | null;
 }
 
 export const TicketDependencySchema = new Schema<TicketDependencyDoc>(
@@ -31,6 +33,7 @@ export const TicketDependencySchema = new Schema<TicketDependencyDoc>(
     openedBy: { type: Schema.Types.UUID, required: true },
     openedAt: { type: Date, required: true },
     resolvedAt: { type: Date, default: null },
+    originEnded: { type: new Schema({ state: { type: String, enum: ['SOLVED', 'CLOSED', 'DISCARDED'], required: true }, at: { type: Date, required: true } }, { _id: false }), default: null },
   },
   { collection: TICKET_DEPENDENCIES_COLLECTION, versionKey: false, timestamps: false },
 );

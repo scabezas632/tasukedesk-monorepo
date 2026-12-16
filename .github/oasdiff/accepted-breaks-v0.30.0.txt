@@ -1,0 +1,19 @@
+# Breaking changes of /v1 accepted against the v0.30.0 release (ADR-0016).
+# Applied by the openapi-compatibility job of ci.yml only when the comparison base is the v0.30.0 tag.
+# oasdiff ignores an ERR finding when one line holds its method, its path and its full text.
+# Every line must be reviewed in the next release commit and listed in docs/17 under "Cambios que rompen".
+# Do not add lines to this file for a later base: a later break needs its own file for its own base tag.
+# ADR-0154: an agent notice gains the kind `INTERNAL_REQUEST_ORIGIN_ENDED`; an automation rule gains the trigger event
+# `ORIGIN_TICKET_ENDED` and the condition `ORIGIN_TICKET_STATE` (subschema #9), and the log of its runs may name that event;
+# the history of a ticket gains the facts ORIGIN_TICKET_RESOLVED, _CLOSED, _DISCARDED and _REOPENED (subschemas #44-#47).
+# Accepted by the product owner on 2026-12-16.
+GET /v1/me/account-notices added the new `INTERNAL_REQUEST_ORIGIN_ENDED` enum value to the `items/items/kind` response property for the response status `200`
+GET /v1/me/notifications added the new `INTERNAL_REQUEST_ORIGIN_ENDED` enum value to the `items/items/kind` response property for the response status `200`
+GET /v1/products/{productId}/automation-rules added the new `ORIGIN_TICKET_ENDED` enum value to the `items/items/trigger/oneOf[subschema #1]/event` response property for the response status `200`
+GET /v1/products/{productId}/automation-rules added `subschema #9` to the `items/items/conditions/all/items/` response property `oneOf` list for the response status `200`
+GET /v1/products/{productId}/automation-rules added `subschema #9` to the `items/items/conditions/any/items/` response property `oneOf` list for the response status `200`
+GET /v1/products/{productId}/automation-rules/{ruleId} added the new `ORIGIN_TICKET_ENDED` enum value to the `trigger/oneOf[subschema #1]/event` response property for the response status `200`
+GET /v1/products/{productId}/automation-rules/{ruleId} added `subschema #9` to the `conditions/all/items/` response property `oneOf` list for the response status `200`
+GET /v1/products/{productId}/automation-rules/{ruleId} added `subschema #9` to the `conditions/any/items/` response property `oneOf` list for the response status `200`
+GET /v1/products/{productId}/automation-rules/{ruleId}/runs added the new `ORIGIN_TICKET_ENDED` enum value to the `items/items/event` response property for the response status `200`
+GET /v1/tickets/{id}/activity added `subschema #44, subschema #45, subschema #46, subschema #47` to the `items/items/` response property `oneOf` list for the response status `200`

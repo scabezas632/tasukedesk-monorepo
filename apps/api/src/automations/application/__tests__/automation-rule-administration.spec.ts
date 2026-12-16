@@ -387,6 +387,21 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
       expect((await rules.findById(ruleId)).unwrap().conditions.all).toEqual([{ field: 'INTERNAL_REQUEST_PRODUCT', operator: 'IS', value: OTHER_PRODUCT }]);
     });
 
+    // ADR-0154 §3-§4: the state is a code of the trigger, not an id of the organization: nothing is looked up, and the rule is kept as it came.
+    it('takes the trigger of an origin ticket ended and a condition on the state it ended in (ADR-0154 §4)', async () => {
+      const rule = definition({ trigger: { type: 'EVENT', event: 'ORIGIN_TICKET_ENDED' }, conditions: { all: [{ field: 'ORIGIN_TICKET_STATE', operator: 'IS', value: 'SOLVED' }], any: [] } });
+      const { ruleId } = expectOk(await create.execute({ actor: admin, productId: PRODUCT, enabled: true, rule }));
+      expect((await rules.findById(ruleId)).unwrap().conditions.all).toEqual([{ field: 'ORIGIN_TICKET_STATE', operator: 'IS', value: 'SOLVED' }]);
+    });
+
+    it('refuses the state of the origin on another trigger, and a customer notice on «Termina el ticket de origen», writing nothing (ADR-0154 §4, §5)', async () => {
+      const onOther = definition({ conditions: { all: [{ field: 'ORIGIN_TICKET_STATE', operator: 'IS', value: 'SOLVED' }], any: [] } });
+      expect(expectErr(await create.execute({ actor: admin, productId: PRODUCT, enabled: true, rule: onOther }), InvalidAutomationRuleError).field).toBe('conditions');
+      const notice = definition({ trigger: { type: 'EVENT', event: 'ORIGIN_TICKET_ENDED' }, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Hola' }] });
+      expect(expectErr(await create.execute({ actor: admin, productId: PRODUCT, enabled: true, rule: notice }), InvalidAutomationRuleError).field).toBe('actions');
+      nothingWritten();
+    });
+
     it('takes an active status to set, and an archived one to look for (ADR-0144 §4)', async () => {
       const rule = definition({ conditions: { all: [{ field: 'STATUS', operator: 'IS', value: ARCHIVED_STATUS }], any: [] }, actions: [{ type: 'SET_STATUS', statusId: WAITING }] });
       expectOk(await create.execute({ actor: admin, productId: PRODUCT, enabled: true, rule }));

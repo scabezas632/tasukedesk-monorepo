@@ -9,7 +9,10 @@
   [ADR-0144](0144-estado-especifico-en-las-automatizaciones.md) (§3: cambiar a un estado específico como acción; avisos
   cuando una acción de estado no funciona),
   [ADR-0145](0145-pedir-por-correo-los-campos-que-faltan.md) (§2: los campos obligatorios del cliente como condición; §3:
-  la lista de los que faltan y el enlace para completarlos en un aviso al cliente)
+  la lista de los que faltan y el enlace para completarlos en un aviso al cliente),
+  [ADR-0154](0154-aviso-y-disparador-cuando-termina-el-ticket-de-origen.md) (§1: el disparador «Termina el ticket de
+  origen»; §2: la condición «Estado del ticket de origen»; §4: una excepción a «sin encadenar»; §10: el estado del ticket
+  de origen en «Probar con un ticket»)
 - Fecha: 2026-10-24
 - Decisiones de producto (2026-10-24): reglas por evento y por tiempo; eventos: ticket creado, el cliente respondió,
   cambió el estado, cambió el asignado, la prioridad o el tema, se venció el SLA y una derivación se creó; condiciones por
@@ -59,7 +62,10 @@ Una regla tiene un **disparador**, **condiciones** y **acciones**, y pertenece a
   - el ticket llegó a un equipo: corre en cada derivación, vinculación o redirección, y no solo en la primera
     ([ADR-0149](0149-disparador-derivacion-a-un-equipo.md));
   - se abrió una solicitud interna desde un ticket a otro producto: corre en el producto del ticket de origen y actúa sobre
-    ese ticket ([ADR-0151](0151-disparador-solicitud-interna-abierta.md)).
+    ese ticket ([ADR-0151](0151-disparador-solicitud-interna-abierta.md));
+  - el ticket de origen de una solicitud interna se resolvió, se cerró o se descartó: corre en el producto que recibió la
+    solicitud y actúa sobre el ticket de la solicitud, solo si sigue abierta, también cuando el ticket de origen lo
+    terminó una automatización ([ADR-0154](0154-aviso-y-disparador-cuando-termina-el-ticket-de-origen.md)).
 - **Por tiempo:** se evalúa sobre los tickets del producto que no están cerrados, descartados ni en triage (los
   resueltos sí entran), con condiciones de tiempo («resuelto hace más de 4 días», «esperando al cliente hace más de 48
   horas»). El tiempo se cuenta desde que el ticket entró en su estado actual (aclaración del 2026-10-24).
@@ -71,7 +77,9 @@ automático a «Esperando al cliente» cuenta como «cambió el estado».
 Sobre los campos del ticket (canal, tema, prioridad, asignado, equipo dueño, empresa, SLA) y sobre el estado. Con el
 disparador «el ticket llegó a un equipo», también sobre el equipo de esa derivación
 ([ADR-0149](0149-disparador-derivacion-a-un-equipo.md)); con el disparador «se abrió una solicitud interna», sobre el
-producto al que se abrió ([ADR-0151](0151-disparador-solicitud-interna-abierta.md)):
+producto al que se abrió ([ADR-0151](0151-disparador-solicitud-interna-abierta.md)); con el disparador «termina el ticket
+de origen», sobre el estado en que quedó el ticket de origen: resuelto, cerrado o descartado
+([ADR-0154](0154-aviso-y-disparador-cuando-termina-el-ticket-de-origen.md)):
 
 - por **categoría** de estado (regla de oro 5);
 - opcionalmente por un **estado concreto**, identificado por su id y nunca por su nombre.
@@ -100,6 +108,11 @@ Cada acción usa el mismo caso de uso que el cambio de a uno, con el actor de la
   «no seguir con las demás».
 - **Sin encadenar:** lo que hace una regla no dispara otras reglas. Un cambio hecho por una automatización no vuelve a
   evaluar reglas por evento.
+
+  > Modificado por [ADR-0154](0154-aviso-y-disparador-cuando-termina-el-ticket-de-origen.md) §3: «Termina el ticket de
+  > origen» corre aunque el ticket de origen lo haya terminado una automatización, como «Cerrar los resueltos tras N
+  > días». La regla actúa sobre un ticket de otro producto, y un ticket de origen que terminó no se mueve cuando cambia la
+  > solicitud, así que no se forma un ciclo.
 - **Por tiempo:** se revisan una vez por hora, con el programador de tareas en MongoDB, con un tope de tickets por
   regla en cada pasada. Los que no entran se toman en la pasada siguiente.
 - **Sin repetirse:** el sistema recuerda a qué tickets ya se aplicó cada regla por tiempo. No vuelve a aplicarla a ese
@@ -152,8 +165,9 @@ administrador la enciende y ajusta los días. Cierra sin escribirle al cliente; 
 - El panel tiene una pantalla de automatizaciones por producto: la lista ordenable, el editor de disparador,
   condiciones y acciones, y el historial de cada regla.
 - «Probar con un ticket» acepta, según el disparador, el equipo al que llegó el ticket
-  ([ADR-0149](0149-disparador-derivacion-a-un-equipo.md)) o el producto al que se abrió la solicitud
-  ([ADR-0151](0151-disparador-solicitud-interna-abierta.md)).
+  ([ADR-0149](0149-disparador-derivacion-a-un-equipo.md)), el producto al que se abrió la solicitud
+  ([ADR-0151](0151-disparador-solicitud-interna-abierta.md)) o el estado en que quedó el ticket de origen
+  ([ADR-0154](0154-aviso-y-disparador-cuando-termina-el-ticket-de-origen.md)).
 
 ## Consecuencias
 - Los administradores resuelven sin código lo que hoy pide un cambio en el producto: asignar por tema, subir

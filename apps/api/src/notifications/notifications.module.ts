@@ -36,6 +36,7 @@ import type { EscalationTeamDirectory } from '../escalations/application/ports/e
 import type { AgentProductAccessQuery } from '../products/application/ports/agent-product-access.query.js';
 import { ProductsModule } from '../products/products.module.js';
 import { AGENT_PRODUCT_ACCESS, ESCALATION_TEAM_DIRECTORY } from '../products/products.tokens.js';
+import { EscalationTeamMembers } from './infrastructure/escalation-team-members.js';
 import { TeamHelpDeskSupervisors } from './infrastructure/team-help-desk-supervisors.js';
 import { NotificationsAutomationAgentNotifier, trialAutomationAgentNotifier } from './infrastructure/automation-agent.notifier.js';
 import { AUTOMATION_AGENT_NOTIFIER, AUTOMATION_TRIAL_AGENT_NOTIFIER } from '../automations/automations.tokens.js';
@@ -171,7 +172,7 @@ class NotificationHandlerRegistration implements OnModuleInit {
     {
       provide: NotifyAgents,
       useFactory: (notifications: MongoAgentNotifications, tickets: NotifiedTicketDirectory, clock: Clock, ids: IdGenerator, teams: EscalationTeamDirectory, access: AgentProductAccessQuery, announcing: NoticeAnnouncing) =>
-        new NotifyAgents({ notifications, tickets, policy: new NotificationPolicy(), clock, ids, supervisors: new TeamHelpDeskSupervisors(teams, access), announcing }),
+        new NotifyAgents({ notifications, tickets, policy: new NotificationPolicy(), clock, ids, supervisors: new TeamHelpDeskSupervisors(teams, access), teamMembers: new EscalationTeamMembers(teams), announcing }),
       inject: [AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY, CLOCK, ID_GENERATOR, ESCALATION_TEAM_DIRECTORY, AGENT_PRODUCT_ACCESS, NOTICE_ANNOUNCING],
     },
     {

@@ -62,4 +62,13 @@ describe('AutomationRuleNoticeTemplates (ADR-0085 §3: the template of a rule\'s
     expectOk(await rules.save(tampered));
     expect((await new AutomationRuleNoticeTemplates(rules).noticeOf(PRODUCT, rule.id)).isNone()).toBe(true);
   });
+
+  // ADR-0154 §5, golden rule 1: likewise for «Termina el ticket de origen».
+  it('answers no notice for a rule on «Termina el ticket de origen», even one stored with a notice', async () => {
+    const rules = new InMemoryAutomationRuleRepository();
+    const rule = expectOk(AutomationRule.create({ productId: PRODUCT, enabled: true, name: 'Origen', trigger: { type: 'EVENT', event: 'ORIGIN_TICKET_ENDED' }, conditions: { all: [], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }], stopProcessing: false }, ctx()));
+    const tampered = AutomationRule.fromSnapshot({ ...rule.toSnapshot(), actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'El origen terminó: {{ticket.number}}' }] });
+    expectOk(await rules.save(tampered));
+    expect((await new AutomationRuleNoticeTemplates(rules).noticeOf(PRODUCT, rule.id)).isNone()).toBe(true);
+  });
 });

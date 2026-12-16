@@ -409,3 +409,25 @@ describe('a customer notice on a rule by «Se abre una solicitud interna»', () 
     expect(wrapper.text()).toContain(es.config.automations.editor.validation.noticeWithInternalRequestOpened);
   });
 });
+
+// ADR-0154 §5: the same for «Termina el ticket de origen»: whoever asked for the request is an agent.
+describe('a customer notice on a rule by «Termina el ticket de origen»', () => {
+  const notice = { type: 'SEND_CUSTOMER_NOTICE' as const, template: 'Hola' };
+  const typeValues = (triggerEvent: string, modelValue: AutomationAction): string[] =>
+    mount(AutomationRuleActionEditor, { props: { index: 0, productId: 'p', lookup, modelValue, triggerEvent } })
+      .findAll('select')[0]!
+      .findAll('option')
+      .map((option) => option.attributes('value') ?? '');
+
+  it('is not offered to change an action into, but stays among the choices of the one that is a notice', () => {
+    expect(typeValues('ORIGIN_TICKET_ENDED', { type: 'SET_PRIORITY', priority: 'HIGH' })).not.toContain('SEND_CUSTOMER_NOTICE');
+    expect(typeValues('ORIGIN_TICKET_ENDED', notice)).toContain('SEND_CUSTOMER_NOTICE');
+    expect(typeValues('TICKET_CREATED', { type: 'SET_PRIORITY', priority: 'HIGH' })).toContain('SEND_CUSTOMER_NOTICE');
+  });
+
+  it('says why the rule cannot be saved', () => {
+    const wrapper = mount(AutomationRuleActionEditor, { props: { index: 0, productId: 'p', lookup, modelValue: notice, triggerEvent: 'ORIGIN_TICKET_ENDED', issues: ['noticeWithOriginTicketEnded'] } });
+    expect(wrapper.text()).toContain(es.config.automations.editor.validation.noticeWithOriginTicketEnded);
+    expect(es.config.automations.editor.validation.noticeWithOriginTicketEnded).toBe('El aviso al cliente no se puede usar con Termina el ticket de origen: quien pidió la solicitud es un agente.');
+  });
+});

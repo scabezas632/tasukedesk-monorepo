@@ -46,7 +46,7 @@ import { TicketingAutomationGateway } from './ticketing-automation.gateway.js';
 /** The stores a trial reads, by the only methods it may call on them: none of them writes. */
 export interface TicketingAutomationTrialDeps extends OpeningOriginDeps, RecipientFactsDeps, MissingFieldsDeps {
   readonly tickets: Pick<TicketRepository, 'findById' | 'findByIds'>;
-  readonly dependencies: Pick<TicketDependencyRepository, 'listByOriginTicket'>;
+  readonly dependencies: Pick<TicketDependencyRepository, 'listByOriginTicket' | 'findByDependentTicket'>;
   readonly notices: Pick<SystemNoticeLog, 'lastSentAt' | 'uncertainOther'>;
   readonly statuses: StatusDirectory;
   readonly workflows: WorkflowDirectory;
@@ -96,6 +96,11 @@ function trialTickets(stored: TicketingAutomationTrialDeps['tickets']): TicketRe
  */
 export class TicketingAutomationTrial implements AutomationTrialTickets {
   constructor(private readonly deps: TicketingAutomationTrialDeps) {}
+
+  /** ADR-0154 §6: the ticket is the dependent ticket of a dependency, so it was opened by an internal request. */
+  async isInternalRequest(ticketId: string): Promise<boolean> {
+    return (await this.deps.dependencies.findByDependentTicket(canonicalUuid(ticketId) ?? ticketId)).isSome();
+  }
 
   open({ noticeTemplate }: AutomationTrialDraft = {}): AutomationTicketGateway {
     const { statuses, workflows, escalations, agents, topics, tags, companyTags, customFields, settings, slaTerms, access, clock, contexts } = this.deps;

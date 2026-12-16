@@ -1130,6 +1130,38 @@
         "summary": "The internal request to {product} was reopened",
         "detail": "The request to {product} is open again: resolving this ticket asks for a confirmation again."
       },
+      "ORIGIN_TICKET_RESOLVED": {
+        "summary": "The origin ticket {number} was resolved",
+        "detail": "The ticket this request was opened from was resolved."
+      },
+      "ORIGIN_TICKET_CLOSED": {
+        "summary": "The origin ticket {number} was closed",
+        "detail": "The ticket this request was opened from was closed."
+      },
+      "ORIGIN_TICKET_DISCARDED": {
+        "summary": "The origin ticket {number} was discarded",
+        "detail": "The ticket this request was opened from was discarded."
+      },
+      "ORIGIN_TICKET_REOPENED": {
+        "summary": "The origin ticket {number} was reopened",
+        "detail": "The ticket this request was opened from is open again."
+      },
+      "ORIGIN_TICKET_RESOLVED_UNNUMBERED": {
+        "summary": "The origin ticket was resolved",
+        "detail": "The ticket this request was opened from was resolved."
+      },
+      "ORIGIN_TICKET_CLOSED_UNNUMBERED": {
+        "summary": "The origin ticket was closed",
+        "detail": "The ticket this request was opened from was closed."
+      },
+      "ORIGIN_TICKET_DISCARDED_UNNUMBERED": {
+        "summary": "The origin ticket was discarded",
+        "detail": "The ticket this request was opened from was discarded."
+      },
+      "ORIGIN_TICKET_REOPENED_UNNUMBERED": {
+        "summary": "The origin ticket was reopened",
+        "detail": "The ticket this request was opened from is open again."
+      },
       "SATISFACTION_SURVEY_SENT": {
         "summary": "The satisfaction survey was sent to the customer",
         "detail": "Resolution cycle {cycle}. Assigned agent at send time: {assignee}."
@@ -1638,6 +1670,7 @@
         "SATISFACTION_LOW_RATING": "Low satisfaction rating on {number}",
         "INTERNAL_REQUEST_RESOLVED": "An internal request of {number} was resolved",
         "INTERNAL_REQUEST_REPLIED": "An internal request of {number} got a reply",
+        "INTERNAL_REQUEST_ORIGIN_ENDED": "The origin ticket of request {number} ended",
         "AGENT_RENAMED": "Your display name changed",
         "AGENT_AVATAR_REMOVED": "An administrator removed your profile image",
         "other": "News on {number}",
@@ -2790,7 +2823,8 @@
         "TICKET_CREATED_BY_MOVE": "A moved ticket arrives",
         "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "A ticket arrives by a split",
         "CUSTOM_FIELDS_CHANGED": "The fields are changed",
-        "INTERNAL_REQUEST_OPENED": "An internal request is opened"
+        "INTERNAL_REQUEST_OPENED": "An internal request is opened",
+        "ORIGIN_TICKET_ENDED": "The origin ticket ends"
       },
       "eventDescription": {
         "TICKET_CREATED": "A new ticket arrives: from a customer, a follow-up or an internal request from another product.",
@@ -2805,7 +2839,8 @@
         "TICKET_CREATED_BY_MOVE": "A ticket moved from another product arrives in this product.",
         "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "A ticket split from another product arrives in this product.",
         "CUSTOM_FIELDS_CHANGED": "A ticket form field is filled in, changed or cleared.",
-        "INTERNAL_REQUEST_OPENED": "An internal request to another product is opened from a ticket of this product. You can check which product."
+        "INTERNAL_REQUEST_OPENED": "An internal request to another product is opened from a ticket of this product. You can check which product.",
+        "ORIGIN_TICKET_ENDED": "When the ticket this internal request was opened from is resolved, closed or discarded."
       },
       "text": {
         "insert": "Insert a detail of the ticket",
@@ -2912,7 +2947,8 @@
           "TICKET_CREATED_BY_MOVE": "When a ticket is created by a move from another product",
           "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "When a ticket is created by a split from another product",
           "CUSTOM_FIELDS_CHANGED": "When the fields change",
-          "INTERNAL_REQUEST_OPENED": "When an internal request is opened"
+          "INTERNAL_REQUEST_OPENED": "When an internal request is opened",
+          "ORIGIN_TICKET_ENDED": "When the origin ticket ends"
         }
       },
       "statusCategory": {
@@ -2974,6 +3010,10 @@
           "INTERNAL_REQUEST_PRODUCT": {
             "IS": "the request product is {value}",
             "IS_NOT": "the request product is not {value}"
+          },
+          "ORIGIN_TICKET_STATE": {
+            "IS": "the origin ticket state is {value}",
+            "IS_NOT": "the origin ticket state is not {value}"
           },
           "COMPANY": {
             "IS": "the company is {value}",
@@ -3130,6 +3170,9 @@
         "escalatedToNone": "No team",
         "requestTo": "Request to",
         "requestToNone": "No product",
+        "originState": "Origin ticket state",
+        "originStateNone": "Not set",
+        "neverRuns": "This ticket did not come from an internal request: the trigger “{event}” never runs on it.",
         "numberMissing": "Enter the number of a ticket.",
         "run": "Try",
         "incomplete": "The rule lacks something before it can be tried: its steps are marked.",
@@ -3208,6 +3251,7 @@
           "OWNER_TEAM": "Owner team",
           "ESCALATION_TEAM": "Escalation team",
           "INTERNAL_REQUEST_PRODUCT": "Request product",
+          "ORIGIN_TICKET_STATE": "Origin ticket state",
           "COMPANY": "Company",
           "SLA": "SLA",
           "STATUS_CATEGORY": "Status category",
@@ -3216,6 +3260,11 @@
           "COMPANY_TAG": "Company tag",
           "ALIAS": "Alias",
           "CUSTOMER_REQUIRED_FIELDS": "Required customer fields"
+        },
+        "originState": {
+          "SOLVED": "Resolved",
+          "CLOSED": "Closed",
+          "DISCARDED": "Discarded"
         },
         "origin": {
           "NEW": "New request",
@@ -3329,6 +3378,8 @@
           "noticeWithEscalatedToTeam": "The customer notice cannot be used with Escalated to a team: it would tell the customer which team the ticket went to.",
           "internalRequestProductTrigger": "The Request product condition only works with the An internal request is opened trigger.",
           "noticeWithInternalRequestOpened": "The customer notice cannot be used with An internal request is opened: it would tell the customer that another product was asked.",
+          "originStateTrigger": "The Origin ticket state condition only works with the The origin ticket ends trigger.",
+          "noticeWithOriginTicketEnded": "The customer notice cannot be used with The origin ticket ends: whoever asked for the request is an agent.",
           "tag": "Choose an active tag.",
           "tagRepeated": "A rule names each tag only once across its tag actions."
         },
@@ -6980,7 +7031,12 @@
       "scope": "{product} receives the public conversation of {number}, the notes you check and their attachments, along with what you write here. The customer's email and phone are not shown. You stay as the requester."
     },
     "origin": {
-      "text": "Internal request from {number} · {product} · Answers: {name}"
+      "text": "Internal request from {number} · {product} · Answers: {name}",
+      "ended": {
+        "SOLVED": "Origin ticket resolved on {date}",
+        "CLOSED": "Origin ticket closed on {date}",
+        "DISCARDED": "Origin ticket discarded on {date}"
+      }
     },
     "resolve": {
       "title": "{number} has {count} open request | {number} has {count} open requests",
@@ -7322,6 +7378,7 @@
         "SATISFACTION_LOW_RATING": "Low satisfaction rating",
         "INTERNAL_REQUEST_RESOLVED": "An internal request was resolved",
         "INTERNAL_REQUEST_REPLIED": "An internal request got a reply",
+        "INTERNAL_REQUEST_ORIGIN_ENDED": "The origin ticket of a request ended",
         "AGENT_RENAMED": "Your display name changed",
         "AGENT_AVATAR_REMOVED": "An administrator removed your image",
         "CUSTOMER_FIELDS_CHANGED": "The customer changed the fields of a ticket"

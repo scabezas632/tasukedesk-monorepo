@@ -29,6 +29,8 @@ export interface AgentNotificationDoc {
   avatarRemoval?: { reason: string } | null;
   /** ADR-0140 §2: what a `SUBSCRIPTION_TICKET` notice follows (a contact or company id, never a name) and why. Absent or null otherwise. */
   subscription?: { target: string; targetId: Binary; reason: string } | null;
+  /** ADR-0154 §2: the origin ticket of an `INTERNAL_REQUEST_ORIGIN_ENDED` notice (its number, its product id) and the state it ended in (a closed set). Absent or null otherwise. */
+  originEnded?: { ticketNumber: string; productId: Binary; state: string } | null;
   sourceEventId: Binary;
   createdAt: Date;
   readAt: Date | null;
@@ -54,6 +56,7 @@ export const AgentNotificationSchema = new Schema<AgentNotificationDoc>(
     rename: { type: Schema.Types.Mixed, required: false, default: null },
     avatarRemoval: { type: Schema.Types.Mixed, required: false, default: null },
     subscription: { type: Schema.Types.Mixed, required: false, default: null },
+    originEnded: { type: Schema.Types.Mixed, required: false, default: null },
     sourceEventId: { type: Schema.Types.UUID, required: true },
     createdAt: { type: Date, required: true },
     readAt: { type: Date, default: null },

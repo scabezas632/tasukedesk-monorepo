@@ -111,6 +111,10 @@ dependiente no está en una categoría `SOLVED`, `CLOSED` o `DISCARDED`, y vuelv
 > Modificado por [ADR-0147](0147-cliente-original-en-las-solicitudes-internas.md): el ticket dependiente muestra el nombre y
 > la empresa del cliente del ticket de origen, en la cabecera y en la bandeja, a todo el que lo lee.
 
+> Modificado por [ADR-0154](0154-aviso-y-disparador-cuando-termina-el-ticket-de-origen.md) §2: el ticket dependiente
+> muestra, a todo el que lo lee, si el ticket de origen se resolvió, se cerró o se descartó, y cuándo; su historial lo
+> registra y su asignado, o si no tiene, su equipo dueño, recibe un aviso.
+
 ### 5. La conversación entre los dos lados
 Una solicitud interna no es una derivación: no tiene notas de derivación ni `AWAITING_INFORMATION` (ADR-0056). Lo que
 cumple ese papel es la conversación del ticket dependiente, que ya existe:

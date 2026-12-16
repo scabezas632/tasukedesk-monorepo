@@ -71,6 +71,9 @@ const valid = {
   'ticketing.internal-request-opened': { originTicketId: TICKET, originProductId: PRODUCT, dependentTicketId: OTHER_TICKET, dependentProductId: OTHER_PRODUCT },
   'ticketing.ticket-dependency-resolved': { originTicketId: TICKET, originProductId: PRODUCT, dependentTicketId: OTHER_TICKET, dependentProductId: OTHER_PRODUCT },
   'ticketing.ticket-dependency-reopened': { originTicketId: TICKET, originProductId: PRODUCT, dependentTicketId: OTHER_TICKET, dependentProductId: OTHER_PRODUCT },
+  // ADR-0154 §8: the origin ticket of an internal request ended (who ended it by kind and id), or is open again.
+  'ticketing.origin-ticket-ended': { originTicketId: TICKET, originProductId: PRODUCT, dependentTicketId: OTHER_TICKET, dependentProductId: OTHER_PRODUCT, state: 'CLOSED', first: false, endedBy: { type: 'AUTOMATION', id: AGENT } },
+  'ticketing.origin-ticket-reopened': { originTicketId: TICKET, originProductId: PRODUCT, dependentTicketId: OTHER_TICKET, dependentProductId: OTHER_PRODUCT },
   // ADR-0076 §4: a common reply was sent: the record, the product and how many tickets, never its text nor the tickets.
   'ticketing.common-reply-requested': { commonReplyId: MESSAGE, productId: PRODUCT, ticketCount: 3 },
   // ADR-0079 §8: a run of the Zendesk import was queued, and finished: the run by id, closed words and numbers, never a ticket, a cursor or a credential.
@@ -111,6 +114,11 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
     ['the number of the dependent ticket', 'ticketing.internal-request-opened', { dependentTicketId: 'TI-12' }],
     ['the customer of the origin ticket', 'ticketing.ticket-dependency-resolved', { contactId: TICKET }],
     ['no origin product', 'ticketing.ticket-dependency-reopened', { originProductId: null }],
+    ['the number of the origin ticket', 'ticketing.origin-ticket-ended', { originTicketId: 'IBU-12' }],
+    ['a state outside the three ends', 'ticketing.origin-ticket-ended', { state: 'OPEN' }],
+    ['the subject of the origin ticket', 'ticketing.origin-ticket-ended', { subject: 'VPN down for Jane Doe' }],
+    ['the name of who ended it', 'ticketing.origin-ticket-ended', { endedBy: { type: 'AGENT', id: AGENT, displayName: 'Ada' } }],
+    ['the subject of a reopened origin ticket', 'ticketing.origin-ticket-reopened', { subject: 'VPN down' }],
     ['the tickets of a common reply', 'ticketing.common-reply-requested', { ticketIds: [TICKET] }],
     ['no ticket at all', 'ticketing.common-reply-requested', { ticketCount: 0 }],
     ['a source id that is not namespaced', 'ticketing.ticket-imported', { externalId: '12345' }],

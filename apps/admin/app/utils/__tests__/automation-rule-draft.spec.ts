@@ -244,7 +244,7 @@ describe('a draft that changes the status (ADR-0144)', () => {
 
     it('is offered in the group of the other product, after the split', () => {
       const group = AUTOMATION_EVENT_GROUPS.find(({ id }) => id === 'otherProduct');
-      expect(group?.events).toEqual(['TICKET_CREATED_BY_MOVE', 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT', 'INTERNAL_REQUEST_OPENED']);
+      expect(group?.events).toEqual(['TICKET_CREATED_BY_MOVE', 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT', 'INTERNAL_REQUEST_OPENED', 'ORIGIN_TICKET_ENDED']);
     });
 
     it('accepts a condition on the product of the request with that trigger', () => {
@@ -263,5 +263,31 @@ describe('a draft that changes the status (ADR-0144)', () => {
       const notice = { type: 'SEND_CUSTOMER_NOTICE', template: 'Hola' } as const;
       expect(ruleDraftIssues({ ...base, trigger: opened, actions: [notice] })).toEqual([{ issue: 'noticeWithInternalRequestOpened', place: 'action-0' }]);
     });
+  });
+});
+
+describe('the trigger «Termina el ticket de origen» (ADR-0154)', () => {
+  const base = { ...emptyRuleDraft(), name: 'X' };
+  const ended = { kind: 'EVENT', event: 'ORIGIN_TICKET_ENDED' } as const;
+  const onState = { field: 'ORIGIN_TICKET_STATE', operator: 'IS_NOT', value: 'DISCARDED' } as const;
+
+  it('is offered in the group of the other product, after the request opened', () => {
+    const group = AUTOMATION_EVENT_GROUPS.find(({ id }) => id === 'otherProduct');
+    expect(group?.events).toEqual(['TICKET_CREATED_BY_MOVE', 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT', 'INTERNAL_REQUEST_OPENED', 'ORIGIN_TICKET_ENDED']);
+  });
+
+  it('accepts a condition on the state of the origin ticket with that trigger', () => {
+    expect(ruleDraftIssues({ ...base, trigger: ended, conditions: { all: [onState], any: [] } })).toEqual([]);
+  });
+
+  it('blocks saving that condition with any other trigger, at that condition', () => {
+    expect(ruleDraftIssues({ ...base, conditions: { all: [], any: [onState] } })).toEqual([{ issue: 'originStateTrigger', place: 'condition-any-0' }]);
+    // The request trigger still takes its own condition and refuses this one.
+    expect(ruleDraftIssues({ ...base, trigger: { kind: 'EVENT', event: 'INTERNAL_REQUEST_OPENED' }, conditions: { all: [onState], any: [] } })).toEqual([{ issue: 'originStateTrigger', place: 'condition-all-0' }]);
+  });
+
+  it('blocks saving a customer notice with that trigger, at that action', () => {
+    const notice = { type: 'SEND_CUSTOMER_NOTICE', template: 'Hola' } as const;
+    expect(ruleDraftIssues({ ...base, trigger: ended, actions: [notice] })).toEqual([{ issue: 'noticeWithOriginTicketEnded', place: 'action-0' }]);
   });
 });

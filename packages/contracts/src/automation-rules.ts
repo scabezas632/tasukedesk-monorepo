@@ -41,7 +41,17 @@ export const automationEventSchema = z.enum([
    * on that origin ticket, once per request.
    */
   'INTERNAL_REQUEST_OPENED',
+  /**
+   * ADR-0154 §3: «Termina el ticket de origen», each time the origin ticket of an internal request is solved, closed or discarded (`ORIGIN_TICKET_STATE` tells
+   * which). The rule runs in the product of the dependent ticket and acts on it, once per open request; unlike the other triggers it runs even when an automation
+   * made the change to the origin ticket (the exception to «sin encadenar», ADR-0085 §4).
+   */
+  'ORIGIN_TICKET_ENDED',
 ]);
+
+/** ADR-0154 §1: how an origin ticket ends: it is solved, it is closed or it is discarded. */
+export const originTicketStateSchema = z.enum(['SOLVED', 'CLOSED', 'DISCARDED']);
+export type OriginTicketState = z.infer<typeof originTicketStateSchema>;
 
 /**
  * ADR-0085 §1: a rule by event, or by time: on the hourly check, the tickets that are not closed, discarded nor in triage and have been in their CURRENT status
@@ -84,6 +94,11 @@ export const automationConditionSchema = z
      * is the rule's own).
      */
     z.strictObject({ field: z.literal('INTERNAL_REQUEST_PRODUCT'), operator, value: id }),
+    /**
+     * ADR-0154 §4: «Estado del ticket de origen», the state the origin ticket ended in (`SOLVED`, `CLOSED` or `DISCARDED`). Only with the trigger
+     * `ORIGIN_TICKET_ENDED` (422 `INVALID_AUTOMATION_RULE`, `field: conditions`, with any other).
+     */
+    z.strictObject({ field: z.literal('ORIGIN_TICKET_STATE'), operator, value: originTicketStateSchema }),
     z.strictObject({ field: z.literal('COMPANY'), operator, value: id.nullable() }),
     z.strictObject({ field: z.literal('SLA'), operator, clock: z.enum(['FIRST_RESPONSE', 'RESOLUTION']), value: z.enum(['ON_TIME', 'AT_RISK', 'BREACHED', 'PAUSED', 'MET', 'STOPPED']) }),
     z.strictObject({ field: z.literal('STATUS_CATEGORY'), operator, value: statusCategory }),
@@ -299,6 +314,8 @@ export const tryAutomationRuleRequestSchema = z
     escalationTeamId: id.optional(),
     /** ADR-0151 §4: for a rule by «Se abre una solicitud interna», the product the tried request was opened to. Without it, «Producto de la solicitud» never holds. */
     internalRequestProductId: id.optional(),
+    /** ADR-0154 §6: for a rule by «Termina el ticket de origen», the state the tried origin ticket ended in. Without it, «Estado del ticket de origen» never holds, with `IS` or `IS_NOT`. */
+    originState: originTicketStateSchema.optional(),
   })
   .meta({ id: 'TryAutomationRuleRequest' });
 export type TryAutomationRuleRequest = z.infer<typeof tryAutomationRuleRequestSchema>;
@@ -321,6 +338,11 @@ export const automationRuleTrialSchema = z
     time: z.object({ inStatus: z.boolean(), longEnough: z.boolean(), statusId: id, statusCategory, statusEnteredAt: instant }).nullable(),
     conditions: z.object({ all: z.array(automationConditionTrialSchema), any: z.array(automationConditionTrialSchema) }),
     actions: z.array(automationActionRunSchema),
+    /**
+     * ADR-0154 §6: why the rule would not run at all, when it is not about a condition. `TRIGGER_NEVER_RUNS_ON_TICKET`: the trigger «Termina el ticket de origen» never
+     * runs on a ticket that was not opened by an internal request. Absent otherwise.
+     */
+    reason: z.enum(['TRIGGER_NEVER_RUNS_ON_TICKET']).optional(),
   })
   .meta({ id: 'AutomationRuleTrial' });
 export type AutomationRuleTrial = z.infer<typeof automationRuleTrialSchema>;

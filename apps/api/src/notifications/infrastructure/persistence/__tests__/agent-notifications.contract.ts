@@ -216,4 +216,16 @@ export function agentNotificationsContract(make: () => Promise<{ readonly store:
     expect(rows.find((row) => row.id === id(5))?.subscription).toEqual({ target: 'COMPANY', targetId: company, reason: 'LINKED' });
     expect(rows.find((row) => row.id === id(6))).not.toHaveProperty('subscription');
   });
+
+  it('keeps the origin ticket of an INTERNAL_REQUEST_ORIGIN_ENDED notice and how it ended, and lists it with the row (ADR-0154 §2)', async () => {
+    const origin = '00000000-0000-7000-8000-00000000b101';
+    const ended = AgentNotification.create({ id: id(7), recipientId: ADA, kind: 'INTERNAL_REQUEST_ORIGIN_ENDED', ticketId: ticket(7), ticketNumber: 'TI-7', productId: PRODUCT, slaClock: null, bounceCode: null, satisfactionRating: null, originEnded: { ticketNumber: 'IBU-9', productId: origin, state: 'DISCARDED' }, sourceEventId: event(7) }, AT);
+    await store.add(ended);
+    await store.add(noticeOf(8));
+    const found = await store.findOf(ADA, id(7));
+    expect(found.isSome() && found.unwrap()).toEqual(ended);
+    const rows = await store.page({ recipientId: ADA, limit: 10 });
+    expect(rows.find((row) => row.id === id(7))?.originEnded).toEqual({ ticketNumber: 'IBU-9', productId: origin, state: 'DISCARDED' });
+    expect(rows.find((row) => row.id === id(8))).not.toHaveProperty('originEnded');
+  });
 }

@@ -25,9 +25,10 @@ export interface AutomationRuleActions {
   /** ADR-0144 §4: what to warn about before saving or turning on a rule; `undefined` when its status action works, or it has none. It never fails. */
   checkStatus(rule: StatusCheckScope): Promise<StatusDoubt | undefined>;
   /** ADR-0148 §4: what the rule would do to the ticket with that number. It changes nothing, so the list is not read again. */
+  /** ADR-0154 §6: `originState`, for a rule by «Termina el ticket de origen», is the state the tried origin ticket ended in. */
   /** ADR-0151 §4: `internalRequestProductId`, for a rule by «Se abre una solicitud interna», is the product the tried request went to. */
   /** ADR-0149 §4: `escalationTeamId`, for a rule by «Se deriva a un equipo», is the team the tried escalation reached. */
-  tryRule(ticketNumber: string, rule: TriedRule, escalationTeamId?: string, internalRequestProductId?: string): Promise<AutomationTrialOutcome>;
+  tryRule(ticketNumber: string, rule: TriedRule, escalationTeamId?: string, internalRequestProductId?: string, originState?: TryAutomationRuleRequest['originState']): Promise<AutomationTrialOutcome>;
 }
 
 /**
@@ -165,11 +166,11 @@ export function useAutomationRules(productId: Ref<string | undefined>, active: R
         return 'CHECK_FAILED';
       }
     },
-    tryRule: async (ticketNumber, { trigger, conditions, actions: list }, escalationTeamId, internalRequestProductId) => {
+    tryRule: async (ticketNumber, { trigger, conditions, actions: list }, escalationTeamId, internalRequestProductId, originState) => {
       try {
         const trial = await api<AutomationRuleTrial>(`/api/products/${productId.value}/automation-rules/trial`, {
           method: 'POST',
-          body: { ticketNumber, rule: { trigger, conditions, actions: list }, ...(escalationTeamId === undefined ? {} : { escalationTeamId }), ...(internalRequestProductId === undefined ? {} : { internalRequestProductId }) } satisfies TryAutomationRuleRequest,
+          body: { ticketNumber, rule: { trigger, conditions, actions: list }, ...(escalationTeamId === undefined ? {} : { escalationTeamId }), ...(internalRequestProductId === undefined ? {} : { internalRequestProductId }), ...(originState === undefined ? {} : { originState }) } satisfies TryAutomationRuleRequest,
         });
         return { ok: true, trial };
       } catch (error) {

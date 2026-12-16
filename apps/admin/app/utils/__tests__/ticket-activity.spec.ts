@@ -371,6 +371,31 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     }
   });
 
+  // ADR-0154 §2: the dependent ticket tells when its origin ticket ended or came back, by the number the page names; ids only travel.
+  it.each([
+    ['ORIGIN_TICKET_RESOLVED', 'El ticket de origen IBU-9 se resolvió', 'The origin ticket IBU-9 was resolved'],
+    ['ORIGIN_TICKET_CLOSED', 'El ticket de origen IBU-9 se cerró', 'The origin ticket IBU-9 was closed'],
+    ['ORIGIN_TICKET_DISCARDED', 'El ticket de origen IBU-9 se descartó', 'The origin ticket IBU-9 was discarded'],
+    ['ORIGIN_TICKET_REOPENED', 'El ticket de origen IBU-9 se reabrió', 'The origin ticket IBU-9 was reopened'],
+  ])('tells %s by the number of the origin ticket', (type, spanish, english) => {
+    const system = { type: 'SYSTEM' as const, id: null };
+    const fact = entry({ type, originTicketId: 'tk9', originProductId: 'p' }, system);
+    const named: ActivityContext = { ...context, ticketNumber: (id) => (id === 'tk9' ? 'IBU-9' : undefined) };
+    expect(text(describeFact(fact, named).summary)).toBe(spanish);
+    expect(describeFact(fact, named).links).toEqual([]);
+    setLocale('en');
+    try {
+      expect(text(describeFact(fact, named).summary)).toBe(english);
+    } finally {
+      setLocale('es');
+    }
+  });
+
+  it('tells an origin ticket the page does not name without a number', () => {
+    const system = { type: 'SYSTEM' as const, id: null };
+    expect(text(describeFact(entry({ type: 'ORIGIN_TICKET_RESOLVED', originTicketId: 'tk9', originProductId: 'p' }, system), context).summary)).toBe('El ticket de origen se resolvió');
+  });
+
   it('has the line and the detail of every type of fact in Spanish and in English', () => {
     const catalogs = { es, en } as const;
     for (const [locale, catalog] of Object.entries(catalogs)) {

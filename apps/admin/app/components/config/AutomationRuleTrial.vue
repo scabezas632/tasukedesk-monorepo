@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import type { AutomationRuleTrial } from '@tasuke/sdk';
+import type { AutomationRuleTrial, TryAutomationRuleRequestOriginState } from '@tasuke/sdk';
 import type { AutomationTrialOutcome, TriedRule } from '../../composables/useAutomationRules';
 import { INCOMPLETE_RULE } from '../../composables/useAutomationRules';
 import type { RunWords } from '../../utils/automation-rule-runs';
@@ -17,7 +17,7 @@ import UiSelect from '../ui/UiSelect.vue';
  * «Probar con un ticket» (ADR-0148 §4): which condition of the rule fails on a ticket and what the rule would do to it, without touching it. `rule` is what the form has now, saved or
  * not, and `attempt` asks the API. What was found is for the rule that was tried: once it changes, the answer goes.
  */
-const props = defineProps<{ rule: TriedRule; names: RuleNames; attempt: (ticketNumber: string, escalationTeamId?: string, internalRequestProductId?: string) => Promise<AutomationTrialOutcome> }>();
+const props = defineProps<{ rule: TriedRule; names: RuleNames; attempt: (ticketNumber: string, escalationTeamId?: string, internalRequestProductId?: string, originState?: OriginState) => Promise<AutomationTrialOutcome> }>();
 const { t, te, locale } = useI18n();
 const words = computed((): RunWords => ({ t: (key, params) => t(key, params ?? {}), te: (key) => te(key), locale: locale.value }));
 
@@ -41,6 +41,18 @@ const namedProduct = computed((): string => {
 const requestProduct = ref(namedProduct.value);
 watch(namedProduct, (product) => (requestProduct.value = product));
 
+/** ADR-0154 §6: for a rule by «Termina el ticket de origen», the state the tried origin ticket ended in (optional); it starts as the state the rule names with «es». */
+type OriginState = TryAutomationRuleRequestOriginState;
+const ORIGIN_STATES: readonly OriginState[] = ['SOLVED', 'CLOSED', 'DISCARDED'];
+const ends = computed(() => props.rule.trigger.type === 'EVENT' && props.rule.trigger.event === 'ORIGIN_TICKET_ENDED');
+const originStateOptions = computed(() => [{ value: '', label: t('config.automations.trial.originStateNone') }, ...ORIGIN_STATES.map((value) => ({ value, label: t(`config.automations.conditions.originState.${value}`) }))]);
+const namedState = computed((): string => {
+  const named = [...props.rule.conditions.all, ...props.rule.conditions.any].find((condition) => condition.field === 'ORIGIN_TICKET_STATE' && condition.operator === 'IS')?.value;
+  return typeof named === 'string' ? named : '';
+});
+const originState = ref(namedState.value);
+watch(namedState, (state) => (originState.value = state));
+
 const number = ref('');
 const numberError = ref<string>();
 const notice = ref<string>();
@@ -59,7 +71,7 @@ const scope = computed(() => [t('config.automations.trial.only'), t('config.auto
 watch(number, () => (numberError.value = undefined));
 /** The answer was for the team that was asked: another team drops it, whether shown or still on its way (ADR-0149 §4). */
 let asked = 0;
-watch([escalationTeam, requestProduct], () => {
+watch([escalationTeam, requestProduct, originState], () => {
   asked += 1;
   found.value = undefined;
   notice.value = undefined;
@@ -87,7 +99,7 @@ async function run(): Promise<void> {
   const question = (asked += 1);
   busy.value = true;
   try {
-    const outcome = await props.attempt(ticketNumber, escalates.value && escalationTeam.value !== '' ? escalationTeam.value : undefined, requests.value && requestProduct.value !== '' ? requestProduct.value : undefined);
+    const outcome = await props.attempt(ticketNumber, escalates.value && escalationTeam.value !== '' ? escalationTeam.value : undefined, requests.value && requestProduct.value !== '' ? requestProduct.value : undefined, ends.value && ORIGIN_STATES.includes(originState.value as OriginState) ? (originState.value as OriginState) : undefined);
     if (changed.value || question !== asked) return;
     if (outcome.ok) found.value = { trial: outcome.trial, rule, at: Date.now() };
     else if (outcome.code === 'AUTOMATION_TRIAL_TICKET_NOT_FOUND') numberError.value = t('errors.AUTOMATION_TRIAL_TICKET_NOT_FOUND');
@@ -128,6 +140,17 @@ async function run(): Promise<void> {
         :label="t('config.automations.trial.requestTo')"
         :placeholder="t('config.automations.trial.requestToNone')"
         :options="productOptions"
+      />
+    </div>
+    <div
+      v-if="ends"
+      class="trial__team"
+      data-part="trial-origin-state"
+    >
+      <UiSelect
+        v-model="originState"
+        :label="t('config.automations.trial.originState')"
+        :options="originStateOptions"
       />
     </div>
     <div class="trial__ask">
@@ -171,6 +194,12 @@ async function run(): Promise<void> {
       class="trial__verdict"
     >
       {{ verdict }}
+    </p>
+    <p
+      v-if="found?.trial.reason === 'TRIGGER_NEVER_RUNS_ON_TICKET'"
+      data-part="trial-never-runs"
+    >
+      {{ t('config.automations.trial.neverRuns', { event: t('config.automations.eventName.ORIGIN_TICKET_ENDED') }) }}
     </p>
     <template v-if="said">
       <ul
@@ -233,8 +262,9 @@ async function run(): Promise<void> {
 .trial__actual {
   display: block;
 }
+/* A column flex: a flex-basis here would be a height, so the width is capped instead. */
 .trial__team {
-  flex: 0 1 20rem;
+  max-inline-size: 20rem;
 }
 .trial__ask {
   display: flex;

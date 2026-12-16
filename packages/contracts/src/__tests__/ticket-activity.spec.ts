@@ -71,6 +71,11 @@ const valid: Record<string, Record<string, unknown>> = {
   INTERNAL_REQUEST_OPENED: { dependentTicketId: TICKET, dependentProductId: PRODUCT },
   INTERNAL_REQUEST_RESOLVED: { dependentTicketId: TICKET, dependentProductId: PRODUCT },
   INTERNAL_REQUEST_REOPENED: { dependentTicketId: TICKET, dependentProductId: PRODUCT },
+  // ADR-0154 §2: on the dependent ticket, the origin ticket and its product by id.
+  ORIGIN_TICKET_RESOLVED: { originTicketId: TICKET, originProductId: PRODUCT },
+  ORIGIN_TICKET_CLOSED: { originTicketId: TICKET, originProductId: PRODUCT },
+  ORIGIN_TICKET_DISCARDED: { originTicketId: TICKET, originProductId: PRODUCT },
+  ORIGIN_TICKET_REOPENED: { originTicketId: TICKET, originProductId: PRODUCT },
   SATISFACTION_SURVEY_SENT: { surveyId: SURVEY, resolutionCycle: 1, assigneeId: AGENT },
   SATISFACTION_SURVEY_SKIPPED: { resolutionCycle: 1, reason: 'FREQUENCY_CAP' },
   SATISFACTION_RATED: { surveyId: SURVEY, resolutionCycle: 1, rating: 0, scale: 'THUMBS', reasonTexts: ['Slow reply'], comment: null },
