@@ -1,7 +1,7 @@
 # ADR-0154: Aviso y disparador cuando termina el ticket de origen de una solicitud interna
 
 - Estado: Aceptada (2026-12-16)
-- Implementación: Pendiente (aceptada, sin construir)
+- Implementación: Completa
 - Decidida por: el dueño del producto, que la aceptó el 2026-12-16. Ese día revisó qué pasa con una solicitud interna cuando se cierra
   su ticket de origen y preguntó si la solicitud podía cerrarse automáticamente. Ante la recomendación de dejar esa
   decisión a una regla del producto que recibe la solicitud, pidió dejar escrito el disparador (§3) junto con un aviso en
