@@ -1,7 +1,10 @@
 # ADR-0156: Modificar tickets desde un cliente MCP
 
 - Estado: Aceptada (2026-12-16)
-- Implementación: Parcial (construido el paso 1 del rollout: alcances, permisos del cliente, interruptores del producto, límite y su ajuste, y su parte del panel; faltan los pasos 2 a 4)
+- Implementación: Parcial (construidos los pasos 1 a 3 del rollout: los cuatro alcances, los permisos del cliente, los
+  interruptores del producto, el límite y su ajuste, «vía {cliente}» en el «Historial» y en la «Conversación», y las
+  herramientas `get_ticket_options`, `update_ticket`, `add_internal_note`, `escalate_ticket` y `open_linear_issue`; falta
+  el spike en staging cliente por cliente del paso 4, antes de ofrecer los permisos en producción)
 - Decidida por: el dueño del producto, que la aceptó el 2026-12-16. Ese día pidió que los asistentes de IA también
   puedan modificar tickets («estados, temas, asignado, prioridad, uso de integraciones, etc») y decidió siete preguntas:
   - el alcance: además de esos cuatro campos, las etiquetas, los campos, las notas internas, derivar a un equipo y el
