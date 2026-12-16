@@ -110,7 +110,7 @@
         "cannotReadOther": "ver el contenido de los adjuntos ni el correo de los clientes",
         "contentNotice": "Lo que lea de los tickets lo procesará el modelo de IA de {client}, un servicio de terceros.",
         "cannotWrite": "responder, cambiar ni crear nada",
-        "cannotWriteExceptReply": "cambiar ni crear nada",
+        "cannotWriteExceptReply": "cambiar ni crear nada más",
         "allow": "Permitir",
         "cancel": "Cancelar",
         "retry": {
@@ -5949,8 +5949,8 @@
       }
     },
     "products": {
-      "title": "Contenido de cada producto",
-      "description": "Como administrador de la organización puedes encender el contenido de cualquier producto, aunque no seas miembro.",
+      "title": "Contenido y acciones de cada producto",
+      "description": "Como administrador de la organización puedes encender el contenido y las acciones de cualquier producto, aunque no seas miembro.",
       "empty": "La organización todavía no tiene productos."
     },
     "productContent": {

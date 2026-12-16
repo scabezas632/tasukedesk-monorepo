@@ -217,6 +217,8 @@ describe('the consent once signed in', () => {
     // Replying is not reading content: the facts-only line stays, and the line about writing no longer says «responder».
     expect(wrapper.get('[data-part="consent-cannot"]').findAll('li').map((item) => item.text())).toEqual([copy.consent.cannotRead, copy.consent.cannotWriteExceptReply]);
     expect(copy.consent.cannotWriteExceptReply).not.toContain('responder');
+    // «nada más»: what it may do is the reply named above, so «No podrá» does not contradict it.
+    expect(copy.consent.cannotWriteExceptReply).toBe('cambiar ni crear nada más');
     expect(wrapper.find('[data-part="consent-content-notice"]').exists()).toBe(false);
     wrapper.unmount();
   });

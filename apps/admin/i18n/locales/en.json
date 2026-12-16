@@ -110,7 +110,7 @@
         "cannotReadOther": "see the content of attachments or the customers' e-mail addresses",
         "contentNotice": "What it reads of the tickets will be processed by {client}'s AI model, a third-party service.",
         "cannotWrite": "reply, change or create anything",
-        "cannotWriteExceptReply": "change or create anything",
+        "cannotWriteExceptReply": "change or create anything else",
         "allow": "Allow",
         "cancel": "Cancel",
         "retry": {
@@ -5949,8 +5949,8 @@
       }
     },
     "products": {
-      "title": "Content of each product",
-      "description": "As the organization's administrator you can turn on the content of any product, even without being a member.",
+      "title": "Content and actions of each product",
+      "description": "As the organization's administrator you can turn on the content and actions of any product, even without being a member.",
       "empty": "The organization has no products yet."
     },
     "productContent": {

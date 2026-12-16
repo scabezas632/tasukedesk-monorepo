@@ -371,6 +371,16 @@ describe('the MCP content on «Asistentes de IA»', () => {
 
 /** ADR-0153 §5, §6, §7, S10 on the pages of «Asistentes de IA»: the reply permission of a client, its delegation, the limit and the switch of every product. */
 describe('the MCP actions on «Asistentes de IA»', () => {
+  it('names the catalog of products for both what the assistants receive and what they do there', async () => {
+    const wrapper = mountCatalog();
+    await flushPromises();
+
+    const section = wrapper.get('[data-part="ai-products"]');
+    expect(section.get('h2').text()).toBe('Contenido y acciones de cada producto');
+    expect(section.text()).toContain('Como administrador de la organización puedes encender el contenido y las acciones de cualquier producto, aunque no seas miembro.');
+    wrapper.unmount();
+  });
+
   const claude = (reply?: boolean) => {
     route = { params: { client: 'claude' } };
     view = { clients: [{ client: 'claude', ...OFF, conversation: true, ...(reply === undefined ? {} : { reply })}], updatedAt: null, catalog: [{ client: 'claude', enabled: true, available: true, unavailableReason: null }] };
