@@ -150,6 +150,9 @@ import type { McpAttachmentDownloadLinkStore, McpAttachmentRecheck, McpDownloadT
 import { CryptoMcpDownloadTokens } from './infrastructure/download/crypto-mcp-download-tokens.js';
 import { AccessMcpAttachmentRecheck } from './infrastructure/download/access-mcp-attachment-recheck.js';
 import { McpAttachmentAccess } from './application/mcp-attachment-access.js';
+import { McpGetAttachment } from './application/mcp-get-attachment.js';
+import { getAttachmentTool } from './infrastructure/tools/get-attachment.tool.js';
+import { RecordAttachmentObtained } from '../ticketing/application/record-attachment-obtained.js';
 import { ResolverMcpDownloadTenants } from './infrastructure/download/resolver-mcp-download-tenants.js';
 import { McpAttachmentDownloadsController } from './infrastructure/http/mcp-attachment-downloads.controller.js';
 import { McpAttachmentDownloadLinkSchema } from './infrastructure/persistence/mcp-attachment-download-link.schema.js';
@@ -418,12 +421,13 @@ import { MCP_ATTACHMENT_DOWNLOAD_LINK_MODEL, MCP_ATTACHMENT_DOWNLOAD_LINKS, MCP_
         note: McpAddInternalNote,
         escalate: McpEscalateTicket,
         linear: McpOpenLinearIssue,
+        attachment: McpGetAttachment,
       ) =>
         new McpToolServer(
-          [getTicketTool(ticket), searchTicketsTool(search), countTicketsTool(count), listMyEscalationsTool(escalations), getTicketConversationTool(conversation), getEscalationDialogueTool(dialogue), listTicketFieldsTool(fields), replyToTicketTool(reply), getTicketOptionsTool(options), updateTicketTool(update), addInternalNoteTool(note), escalateTicketTool(escalate), openLinearIssueTool(linear)],
+          [getTicketTool(ticket), searchTicketsTool(search), countTicketsTool(count), listMyEscalationsTool(escalations), getTicketConversationTool(conversation), getEscalationDialogueTool(dialogue), listTicketFieldsTool(fields), replyToTicketTool(reply), getTicketOptionsTool(options), updateTicketTool(update), addInternalNoteTool(note), escalateTicketTool(escalate), openLinearIssueTool(linear), getAttachmentTool(attachment)],
           { clock, logger: new NestAppLogger('Mcp'), version: parseMigrationsEnv(process.env).appVersion ?? '0.0.0' },
         ),
-      inject: [CLOCK, GetTicketFacts, SearchTicketFacts, CountTicketFacts, ListEscalationFacts, McpTicketConversation, McpEscalationDialogue, McpTicketFields, McpReplyToTicket, McpTicketOptions, McpUpdateTicket, McpAddInternalNote, McpEscalateTicket, McpOpenLinearIssue],
+      inject: [CLOCK, GetTicketFacts, SearchTicketFacts, CountTicketFacts, ListEscalationFacts, McpTicketConversation, McpEscalationDialogue, McpTicketFields, McpReplyToTicket, McpTicketOptions, McpUpdateTicket, McpAddInternalNote, McpEscalateTicket, McpOpenLinearIssue, McpGetAttachment],
     },
     {
       // ADR-0157 §5: the links of `get_attachment`'s single-use downloads, in a collection of their own among the organizations' (a new one: nothing existing changes shape).
@@ -442,6 +446,21 @@ import { MCP_ATTACHMENT_DOWNLOAD_LINK_MODEL, MCP_ATTACHMENT_DOWNLOAD_LINKS, MCP_
       provide: McpAttachmentAccess,
       useFactory: (tickets: GetTicket, access: McpContentAccess) => new McpAttachmentAccess({ tickets, access }),
       inject: [GetTicket, McpContentAccess],
+    },
+    {
+      // ADR-0157 §3: `get_attachment` behind the shared check, with the panel's `OpenAttachment`, the single-use link, the fact in the history and the shared reader of the texts.
+      provide: McpGetAttachment,
+      useFactory: (
+        facts: TicketFactsReader,
+        access: McpAttachmentAccess,
+        open: OpenAttachment,
+        link: IssueMcpAttachmentDownloadLink,
+        record: RecordAttachmentObtained,
+        ticketRepository: TicketRepository,
+        contacts: ContactRepository,
+        content: McpContentAccess,
+      ) => new McpGetAttachment({ facts, access, open, link, record, texts: new StoreTicketTexts({ tickets: ticketRepository, contacts }), content }),
+      inject: [TICKET_FACTS_READER, McpAttachmentAccess, OpenAttachment, IssueMcpAttachmentDownloadLink, RecordAttachmentObtained, TICKET_REPOSITORY, CONTACT_REPOSITORY, McpContentAccess],
     },
     // ADR-0157 §5: the re-check when a link is used: the conditions of §2 again, as the agent and the client of the link.
     { provide: MCP_ATTACHMENT_RECHECK, useFactory: (access: McpAttachmentAccess): McpAttachmentRecheck => new AccessMcpAttachmentRecheck(access), inject: [McpAttachmentAccess] },

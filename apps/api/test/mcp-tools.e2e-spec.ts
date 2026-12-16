@@ -1,6 +1,7 @@
 import { countTicketsToolResultSchema, getEscalationDialogueToolResultSchema, getTicketConversationToolResultSchema, getTicketToolResultSchema, listMyEscalationsToolResultSchema, searchTicketsToolResultSchema } from '@tasuke/contracts';
 import { ConfigureMcpClients } from '../src/installation/application/mcp-clients.js';
 import { GET_ESCALATION_DIALOGUE_UNAVAILABLE_TEXT } from '../src/mcp/infrastructure/tools/get-escalation-dialogue.tool.js';
+import { GET_ATTACHMENT_NOT_FOUND_TEXT } from '../src/mcp/infrastructure/tools/get-attachment.tool.js';
 import { GET_TICKET_CONVERSATION_UNAVAILABLE_TEXT } from '../src/mcp/infrastructure/tools/get-ticket-conversation.tool.js';
 import { ConfigureProductMcpContent } from '../src/products/application/product-mcp-content.js';
 import { NO_MCP_CONTENT } from '../src/shared/kernel/mcp-content.js';
@@ -554,5 +555,51 @@ describe('the search_tickets SLA filter through the app', () => {
 
     expect(await search({ slaAtRisk: true })).toEqual([late.number]);
     expect((await search({})).sort()).toEqual([late.number, fresh.number].sort());
+  });
+});
+
+/**
+ * ADR-0157 §2-§3 through the real wiring: `get_attachment` is listed only for an OAuth client with the attachments permission in a product of the agent that turned
+ * the kind on, and every failure of the keys is one fixed text. (The content of a file is covered by the unit specs of the use case.)
+ */
+describe('the get_attachment tool through the app', () => {
+  const w = ticketingWorld();
+  const ALL_SCOPES = ['mcp:tickets', 'mcp:conversation', 'mcp:attachments'];
+  const FILE = '00000000-0000-7000-8000-0000000000f1';
+
+  const agentOf = async (agentId: string, productId: string): Promise<ActorRef> => ({
+    type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [{ productId, role: 'AGENT' }], teamIds: await w.teamIdsOf(agentId),
+  });
+  const rpc = (actor: ActorRef, message: unknown, scopes: readonly string[] = ALL_SCOPES) =>
+    inTenant(TEST_TENANT_ID, () => w.app.get<McpToolServer>(MCP_TOOL_SERVER).handle(message, { actor, client: 'claude', panelUrl: 'https://desk.example.com', scopes }));
+  const listed = async (actor: ActorRef): Promise<string[]> =>
+    ((await rpc(actor, { jsonrpc: '2.0', id: 1, method: 'tools/list' })) as unknown as { result: { tools: { name: string }[] } }).result.tools.map((tool) => tool.name);
+  const turnOn = async (client: Partial<McpContentFlags>, product: Partial<McpContentFlags>): Promise<void> => {
+    await inTenant(TEST_TENANT_ID, async () => {
+      expectOk(await w.app.get(ConfigureMcpClients).execute({ actor: admin, clients: [{ client: 'claude', ...client }] }));
+      expectOk(await w.app.get(ConfigureProductMcpContent).execute({ actor: admin, productId: w.productA, content: { ...NO_MCP_CONTENT, ...product } }));
+    });
+  };
+
+  it('is listed only once the client may receive attachments and the agent\'s product turned the kind on', async () => {
+    const ada = await agentOf(w.ada, w.productA);
+    expect(await listed(ada)).not.toContain('get_attachment');
+    await turnOn({ attachments: true }, { conversation: true });
+    expect(await listed(ada)).not.toContain('get_attachment');
+    await turnOn({ attachments: true, conversation: true }, { attachments: true, conversation: true });
+    expect(await listed(ada)).toContain('get_attachment');
+    expect(await listed(await agentOf(w.bob, w.productB))).not.toContain('get_attachment'); // none of Bob's products turned it on
+  });
+
+  it('answers one fixed text for a file nobody has, whatever the keys', async () => {
+    const opened = (await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ subject: 'Invoice', body: SECRET_BODY }).expect(201)).body as { id: string; number: string };
+    await turnOn({ attachments: true, conversation: true }, { attachments: true, conversation: true });
+
+    const answer = (await rpc(await agentOf(w.ada, w.productA), { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_attachment', arguments: { ticket: opened.number, attachmentId: FILE } } })) as unknown as {
+      result: { content: { text: string }[]; isError: boolean };
+    };
+
+    expect(answer.result.isError).toBe(true);
+    expect(answer.result.content[0]?.text).toBe(GET_ATTACHMENT_NOT_FOUND_TEXT);
   });
 });
