@@ -152,13 +152,19 @@ export class GetTicketConversation {
     return files.flatMap((file) => this.nameOf(file, redaction) ?? []);
   }
 
-  /** ADR-0104 §4: a file name is text a person wrote (ADR-0049): plain, the e-mail replaced, then cut with an ellipsis within the cap. An expired file has none. */
   private nameOf(file: AttachmentView, redaction: TicketTextRedaction): string | undefined {
-    if (file.filename === null) return undefined;
-    const max = this.deps.limits.attachmentNameLength;
-    const name = redaction.redact(plainFileNameOf(file.filename));
-    if (name === '') return undefined;
-    const cut = truncatedTo(name, max);
-    return cut.truncated ? `${truncatedTo(name, max - 1).text}…` : cut.text;
+    return protectedFileName(file.filename, redaction, this.deps.limits.attachmentNameLength);
   }
+}
+
+/**
+ * ADR-0104 §4: a file name is text a person wrote (ADR-0049): plain, the e-mail replaced, then cut with an ellipsis within the cap (`maxLength`, in characters).
+ * An expired file (no name) or one whose name is empty once plain has none. Shared with `get_attachment`, so both name a file the same way.
+ */
+export function protectedFileName(filename: string | null, redaction: TicketTextRedaction, maxLength: number): string | undefined {
+  if (filename === null) return undefined;
+  const name = redaction.redact(plainFileNameOf(filename));
+  if (name === '') return undefined;
+  const cut = truncatedTo(name, maxLength);
+  return cut.truncated ? `${truncatedTo(name, maxLength - 1).text}…` : cut.text;
 }

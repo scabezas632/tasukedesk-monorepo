@@ -487,6 +487,31 @@ export const getTicketConversationToolResultSchema = z.object({
 });
 export type GetTicketConversationToolResult = z.infer<typeof getTicketConversationToolResultSchema>;
 
+/**
+ * ADR-0157 §3: the arguments of `get_attachment`, a closed schema: the ticket's exact number, the id of one of the files `get_ticket_conversation` lists, and where to
+ * continue a text file. The offset counts characters, not bytes.
+ */
+export const getAttachmentToolArgumentsSchema = z.strictObject({
+  ticket: ticketNumberSchema.meta({ description: 'The exact ticket number, for example IBU-1042' }),
+  attachmentId: z.uuid().meta({ description: 'The id of a file listed by get_ticket_conversation' }),
+  offset: z.number().int().min(0).optional().meta({ description: 'Text files only: the character to continue from, the nextOffset of the previous page. Leave it out for the first page, which also carries the download link' }),
+});
+export type GetAttachmentToolArguments = z.infer<typeof getAttachmentToolArgumentsSchema>;
+
+/**
+ * ADR-0157 §3: what `get_attachment` answers, an allowlist. `download` (the single-use link, ADR-0157 §5) only on the first page; `text` for a text file, one page
+ * of it with the customer's e-mail replaced, `nextOffset` while some is left. An image goes as an MCP `image` content block, never in this structure. PERSONAL
+ * DATA in the name and the text.
+ */
+export const getAttachmentToolResultSchema = z.object({
+  name: z.string().refine(atMostCodePoints(MCP_ATTACHMENT_NAME_LENGTH)),
+  type: z.string().max(255),
+  size: z.number().int().min(0),
+  download: z.object({ url: z.string(), expiresAt: z.iso.datetime() }).optional(),
+  text: z.object({ content: z.string(), offset: z.number().int().min(0), nextOffset: z.number().int().min(0).optional() }).optional(),
+});
+export type GetAttachmentToolResult = z.infer<typeof getAttachmentToolResultSchema>;
+
 /** ADR-0104 §5: `get_escalation_dialogue` answers at most 5 escalations of a ticket, each with its 8 most recent steps with text, of at most 1,000 characters. */
 export const MCP_DIALOGUE_ESCALATIONS = 5;
 export const MCP_DIALOGUE_STEPS = 8;
