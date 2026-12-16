@@ -31,6 +31,11 @@ export const NotificationKind = {
   SATISFACTION_LOW_RATING: 'SATISFACTION_LOW_RATING',
   /** ADR-0110 §3: a dependent ticket of the ticket (an internal request to another product) was resolved. The notice points at the origin ticket. */
   INTERNAL_REQUEST_RESOLVED: 'INTERNAL_REQUEST_RESOLVED',
+  /**
+   * ADR-0154 §2: the origin ticket of an internal request ended, the first time. The notice points at the DEPENDENT ticket (the one the recipient reads) and
+   * `originEnded` says which origin ticket and how it ended; never its subject or its messages.
+   */
+  INTERNAL_REQUEST_ORIGIN_ENDED: 'INTERNAL_REQUEST_ORIGIN_ENDED',
   /** ADR-0110 §5: the product of an internal request of the ticket replied, delivered in the panel. The notice points at the origin ticket, never the text. */
   INTERNAL_REQUEST_REPLIED: 'INTERNAL_REQUEST_REPLIED',
   /**
@@ -110,6 +115,20 @@ export interface NewAgentNotification {
   readonly avatarRemoval?: AvatarRemovalNoticeFacts | null;
   /** ADR-0140 §2: what a `SUBSCRIPTION_TICKET` notice follows and why. Ids and a closed set: the name is read when the bell lists it. Absent for every other kind. */
   readonly subscription?: SubscriptionNoticeFacts | null;
+  /** ADR-0154 §2: the origin ticket of an `INTERNAL_REQUEST_ORIGIN_ENDED` notice and how it ended. Ids, the number and a closed set. Absent for every other kind. */
+  readonly originEnded?: OriginEndedNoticeFacts | null;
+}
+
+/** How the origin ticket of an `INTERNAL_REQUEST_ORIGIN_ENDED` notice ended (ADR-0154 §1), a closed set MIRRORED from ticketing's `OriginEndState` as strings. */
+export const OriginEndedNoticeState = { SOLVED: 'SOLVED', CLOSED: 'CLOSED', DISCARDED: 'DISCARDED' } as const;
+export type OriginEndedNoticeState = (typeof OriginEndedNoticeState)[keyof typeof OriginEndedNoticeState];
+export const ORIGIN_ENDED_NOTICE_STATES: readonly OriginEndedNoticeState[] = Object.freeze(Object.values(OriginEndedNoticeState));
+
+/** ADR-0154 §2: the human number and the product of the origin ticket, and the state it ended in. Never its subject nor its messages (golden rule 7). */
+export interface OriginEndedNoticeFacts {
+  readonly ticketNumber: string;
+  readonly productId: string;
+  readonly state: OriginEndedNoticeState;
 }
 
 /** ADR-0140 §2: why a follower was told of a ticket: it was opened (`OPENED`), or an existing one was linked to the company they follow (`LINKED`). */

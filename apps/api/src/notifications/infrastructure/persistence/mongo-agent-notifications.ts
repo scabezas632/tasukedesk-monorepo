@@ -5,8 +5,8 @@ import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { AccountNoticeRow, AgentNotificationPageCriteria, AgentNotificationReader, AgentNotificationRow } from '../../application/ports/agent-notification.reader.js';
-import { AVATAR_REMOVAL_NOTICE_REASONS, NOTIFICATION_BOUNCE_CODES, NOTIFICATION_SLA_CLOCKS, SUBSCRIPTION_NOTICE_REASONS } from '../../domain/agent-notification.js';
-import type { AgentNotification, AvatarRemovalNoticeReason, NotificationBounceCode, NotificationKind, NotificationSlaClock, SubscriptionNoticeFacts, SubscriptionNoticeReason } from '../../domain/agent-notification.js';
+import { AVATAR_REMOVAL_NOTICE_REASONS, NOTIFICATION_BOUNCE_CODES, ORIGIN_ENDED_NOTICE_STATES, NOTIFICATION_SLA_CLOCKS, SUBSCRIPTION_NOTICE_REASONS } from '../../domain/agent-notification.js';
+import type { AgentNotification, AvatarRemovalNoticeReason, NotificationBounceCode, NotificationKind, NotificationSlaClock, OriginEndedNoticeFacts, OriginEndedNoticeState, SubscriptionNoticeFacts, SubscriptionNoticeReason } from '../../domain/agent-notification.js';
 import type { AgentNotificationRepository } from '../../domain/agent-notification.repository.js';
 import type { AgentNotificationDoc } from './agent-notification.schema.js';
 
@@ -35,6 +35,13 @@ const subscriptionOf = (doc: AgentNotificationDoc): { readonly subscription?: Su
   return { subscription: { target: stored.target, targetId: fromBinary(stored.targetId), reason: stored.reason as SubscriptionNoticeReason } };
 };
 
+/** How the origin ticket of an `INTERNAL_REQUEST_ORIGIN_ENDED` notice ended, when its state is one of the closed set; a stray one reads as nothing, never as text to show. */
+const originEndedOf = (doc: AgentNotificationDoc): { readonly originEnded?: OriginEndedNoticeFacts } => {
+  const stored = doc.originEnded;
+  if (stored == null || !ORIGIN_ENDED_NOTICE_STATES.includes(stored.state as OriginEndedNoticeState)) return {};
+  return { originEnded: { ticketNumber: stored.ticketNumber, productId: fromBinary(stored.productId), state: stored.state as OriginEndedNoticeState } };
+};
+
 const toDomain = (doc: AgentNotificationDoc): AgentNotification => ({
   id: fromBinary(doc._id),
   recipientId: fromBinary(doc.recipientId),
@@ -51,6 +58,7 @@ const toDomain = (doc: AgentNotificationDoc): AgentNotification => ({
   ...(doc.rename == null ? {} : { rename: { provider: doc.rename.provider ?? null } }),
   ...avatarRemovalOf(doc),
   ...subscriptionOf(doc),
+  ...originEndedOf(doc),
   sourceEventId: fromBinary(doc.sourceEventId),
   createdAt: doc.createdAt,
   readAt: doc.readAt ?? null,
@@ -70,9 +78,9 @@ const accountRowOf = (doc: AgentNotificationDoc): AccountNoticeRow => {
 };
 
 const rowOf = (doc: AgentNotificationDoc): AgentNotificationRow => {
-  const { id, kind, ticketId, ticketNumber, productId, slaClock, bounceCode, automation, satisfactionRating, satisfactionScale, subscription, createdAt, readAt } = toDomain(doc);
+  const { id, kind, ticketId, ticketNumber, productId, slaClock, bounceCode, automation, satisfactionRating, satisfactionScale, subscription, originEnded, createdAt, readAt } = toDomain(doc);
   if (ticketId === null || ticketNumber === null || productId === null) throw new Error('A notice without a ticket reached the rows of the bell');
-  return { id, kind, ticketId, ticketNumber, productId, slaClock, bounceCode, automation: automation ?? null, satisfactionRating, ...(satisfactionScale == null ? {} : { satisfactionScale }), ...(subscription === undefined || subscription === null ? {} : { subscription }), createdAt, readAt };
+  return { id, kind, ticketId, ticketNumber, productId, slaClock, bounceCode, automation: automation ?? null, satisfactionRating, ...(satisfactionScale == null ? {} : { satisfactionScale }), ...(subscription === undefined || subscription === null ? {} : { subscription }), ...(originEnded == null ? {} : { originEnded }), createdAt, readAt };
 };
 
 /** Every value of a filter is an id the use case canonicalized; one that is not (a bug or a stray value) matches nothing instead of throwing in BSON. */
@@ -109,6 +117,7 @@ export class MongoAgentNotifications implements AgentNotificationRepository, Age
           rename: notice.rename === undefined || notice.rename === null ? null : { provider: notice.rename.provider },
           avatarRemoval: notice.avatarRemoval === undefined || notice.avatarRemoval === null ? null : { reason: notice.avatarRemoval.reason },
           subscription: notice.subscription === undefined || notice.subscription === null ? null : { target: notice.subscription.target, targetId: toBinary(notice.subscription.targetId), reason: notice.subscription.reason },
+          originEnded: notice.originEnded == null ? null : { ticketNumber: notice.originEnded.ticketNumber, productId: toBinary(notice.originEnded.productId), state: notice.originEnded.state },
           createdAt: notice.createdAt,
           readAt: notice.readAt,
           expiresAt: notice.expiresAt,

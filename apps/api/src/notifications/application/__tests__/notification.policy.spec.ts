@@ -58,6 +58,12 @@ describe('NotificationPolicy', () => {
     ['an internal request replied on an origin ticket nobody has: who opened it', { kind: 'INTERNAL_REQUEST_REPLIED', ticket: { ...ticket, assigneeId: null }, openedBy: SAM, by: { type: 'AGENT', id: GRACE } }, [SAM]],
     ['an internal request replied by the interlocutor themself: nobody', { kind: 'INTERNAL_REQUEST_REPLIED', ticket, openedBy: SAM, by: { type: 'AGENT', id: ADA } }, []],
     ['an internal request resolved by the interlocutor themself: nobody', { kind: 'INTERNAL_REQUEST_RESOLVED', ticket: { ...ticket, assigneeId: null }, openedBy: SAM, by: { type: 'AGENT', id: SAM } }, []],
+    // ADR-0154 §2: the origin ticket ended: the assignee of the dependent ticket or, without one, its team's active members; never who ended the origin ticket.
+    ['an origin ticket ended: the assignee of the dependent ticket', { kind: 'INTERNAL_REQUEST_ORIGIN_ENDED', ticket, activeTeamMemberIds: [SAM], by: { type: 'AGENT', id: GRACE } }, [ADA]],
+    ['an origin ticket ended and nobody has the dependent ticket: its team once each', { kind: 'INTERNAL_REQUEST_ORIGIN_ENDED', ticket: { ...ticket, assigneeId: null }, activeTeamMemberIds: [SAM, ADA, SAM], by: { type: 'AGENT', id: GRACE } }, [SAM, ADA]],
+    ['an origin ticket ended by a member of the team: not that member', { kind: 'INTERNAL_REQUEST_ORIGIN_ENDED', ticket: { ...ticket, assigneeId: null }, activeTeamMemberIds: [SAM, ADA], by: { type: 'AGENT', id: ADA } }, [SAM]],
+    ['an origin ticket ended by the assignee of the dependent ticket: nobody', { kind: 'INTERNAL_REQUEST_ORIGIN_ENDED', ticket, activeTeamMemberIds: [SAM], by: { type: 'AGENT', id: ADA } }, []],
+    ['an origin ticket ended by an automation: still the assignee, only an agent is left out', { kind: 'INTERNAL_REQUEST_ORIGIN_ENDED', ticket, activeTeamMemberIds: [], by: { type: 'AUTOMATION', id: ADA } }, [ADA]],
   ])('%s', (_, fact, expected) => {
     expect(policy.recipientsOf(fact)).toEqual(expected);
   });

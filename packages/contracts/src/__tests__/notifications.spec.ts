@@ -68,6 +68,18 @@ describe('the list, the count and the query', () => {
 });
 
 /** ADR-0140 §2: the notice of a ticket of a contact or company the agent follows, and the event of every stored notice (§3). */
+describe('INTERNAL_REQUEST_ORIGIN_ENDED notices (ADR-0154 §2)', () => {
+  const ORIGIN_PRODUCT = '00000000-0000-7000-8000-00000000b101';
+
+  it('carries the number and the product of the origin ticket and the state it ended in, nothing else, and nothing for the other kinds', () => {
+    const notice = { ...aNotice, kind: 'INTERNAL_REQUEST_ORIGIN_ENDED', originEnded: { ticketNumber: 'IBU-7', productId: ORIGIN_PRODUCT, state: 'CLOSED' } };
+    expect(agentNotificationSchema.parse(notice).originEnded).toEqual({ ticketNumber: 'IBU-7', productId: ORIGIN_PRODUCT, state: 'CLOSED' });
+    expect(agentNotificationSchema.parse({ ...notice, originEnded: { ...notice.originEnded, subject: 'The VPN password' } }).originEnded).toEqual(notice.originEnded);
+    expect(agentNotificationSchema.parse(aNotice)).not.toHaveProperty('originEnded');
+    expect(agentNotificationSchema.safeParse({ ...notice, originEnded: { ...notice.originEnded, state: 'OPEN' } }).success).toBe(false);
+  });
+});
+
 describe('SUBSCRIPTION_TICKET notices and notifications.agent-notified (ADR-0140)', () => {
   const COMPANY = '00000000-0000-7000-8000-00000000c101';
 

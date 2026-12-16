@@ -21,10 +21,12 @@ describe('composeDirectMessage', () => {
     ['SLA_BREACHED', 'es', 'El ticket IBU-1042 venció su SLA'],
     ['ESCALATION_SLA_AT_RISK', 'es', 'La derivación del ticket IBU-1042 está en riesgo de vencer su plazo'],
     ['REPLY_BOUNCED', 'es', 'Una respuesta de IBU-1042 no se entregó'],
+    ['INTERNAL_REQUEST_ORIGIN_ENDED', 'es', 'Terminó el ticket de origen de la solicitud IBU-1042'],
     ['SOMETHING_NEW', 'es', 'Novedad en IBU-1042'],
     ['TICKET_ASSIGNED', 'en', 'IBU-1042 was assigned to you'],
     ['ESCALATION_ASSIGNED', 'en', 'You were assigned the escalation of IBU-1042'],
     ['INTERNAL_REQUEST_REPLIED', 'en', 'An internal request of IBU-1042 got a reply'],
+    ['INTERNAL_REQUEST_ORIGIN_ENDED', 'en', 'The origin ticket of request IBU-1042 ended'],
     ['SOMETHING_NEW', 'en', 'News on IBU-1042'],
   ] as const)('words %s in %s as the bell does', (kind, locale, expected) => {
     const message = composeDirectMessage(input({ notice: notice({ kind }), locale }));
