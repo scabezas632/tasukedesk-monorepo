@@ -17,6 +17,9 @@
   `readOnlyHint: true`; §3: un alcance nuevo; §6: un permiso nuevo en cada entrada de `mcpClients`; §7: el texto del
   consentimiento; «Fuera de alcance») y [ADR-0104](0104-contenido-de-los-tickets-en-los-clientes-mcp.md) (§1: «Las
   herramientas del MCP solo leen»; «Fuera de alcance»)
+- Modificada por: [ADR-0156](0156-modificar-tickets-desde-un-cliente-mcp.md) (aceptada el 2026-12-16: el MCP también
+  cambia el estado, el tema, el asignado, la prioridad, las etiquetas y los campos, agrega notas internas, deriva y crea
+  el issue de Linear; §5, `mcpActions` y `mcpActionsByProductAdmins` cubren esas acciones; «Fuera de alcance»)
 - Relacionada con: [ADR-0008](0008-envio-diferido.md) (la ventana para deshacer),
   [ADR-0131](0131-tokens-de-acceso-personal.md) (los PAT, que ya permiten responder por la API REST),
   [ADR-0132](0132-chatgpt-cursor-y-gemini-como-clientes-mcp.md) y [ADR-0133](0133-mcp-remote-como-cliente-mcp-local.md)
