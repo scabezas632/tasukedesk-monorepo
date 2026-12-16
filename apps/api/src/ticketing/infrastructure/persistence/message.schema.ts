@@ -110,6 +110,8 @@ export interface ReplyDoc {
   fieldRequestId?: Binary;
   /** ADR-0150 §2: the reply is the e-mail of an agent, stored as already delivered; absent on every other reply (and on one stored before). */
   fromAgentEmail?: boolean;
+  /** ADR-0153 §2: the MCP client (an OAuth client id) whose assistant wrote the reply; absent on every other reply (and on one stored before). */
+  viaMcpClient?: string; // an OAuth client id of `@tasuke/contracts`; the repository reads it back as one
 }
 
 /** Every author but an imported one (ADR-0078 §4) is somebody here, by id. */
@@ -184,6 +186,7 @@ const ReplySchema = new Schema<ReplyDoc>(
     includeConversation: { type: Boolean, required: false, default: undefined },
     fieldRequestId: { type: Schema.Types.UUID, required: false, default: undefined },
     fromAgentEmail: { type: Boolean, required: false, default: undefined },
+    viaMcpClient: { type: String, required: false, default: undefined },
     heldBy: { type: new Schema({ commonReplyId: { type: Schema.Types.UUID, required: true }, until: { type: Date, required: true } }, { _id: false }), required: false },
   },
   { _id: false },

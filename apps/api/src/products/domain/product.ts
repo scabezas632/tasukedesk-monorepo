@@ -28,6 +28,8 @@ import type { ProductSlaSettings, SlaTimeline } from './product-sla.js';
 import { copySlaPolicySet, initialSlaPolicySet, MAX_SLA_POLICIES, parseSlaPolicyName, slaPolicyNameKey } from './sla-policy.js';
 import type { SlaPolicy, SlaPolicySet, SlaPolicyTargets } from './sla-policy.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { mcpActionsOf, NO_MCP_ACTIONS, sameMcpActions } from '../../shared/kernel/mcp-actions.js';
+import type { McpActionsFlags } from '../../shared/kernel/mcp-actions.js';
 import { mcpContentOf, NO_MCP_CONTENT, sameMcpContent } from '../../shared/kernel/mcp-content.js';
 import type { McpContentFlags } from '../../shared/kernel/mcp-content.js';
 import { AttachmentNotFoundError, AttachmentTooLargeError, TooManyAttachmentsError } from '../../shared/kernel/attachment-file.js';
@@ -63,6 +65,8 @@ export interface ProductSnapshot {
   receivesInternalRequests: boolean;
   /** ADR-0104 §7: the kinds of ticket content the product lets MCP clients receive, each off until turned on (and on a product stored before). Flags only. */
   mcpContent: McpContentFlags;
+  /** ADR-0153 §5: the MCP actions the product lets MCP clients take as the agent (replying), each off until turned on (and on a product stored before). Flags only. */
+  mcpActions: McpActionsFlags;
   /** ADR-0114 decision 12: who reads the time in status report; `null` until a PRODUCT_ADMIN sets it (and on a product stored before): PRODUCT_ADMIN. Configuration, not personal data. */
   timeInStatusReport: TimeInStatusReportSettings | null;
   /**
@@ -126,6 +130,7 @@ export const SATISFACTION_SURVEY_CONFIGURED = 'products.satisfaction-survey-conf
 export const WIDGET_APPEARANCE_CONFIGURED = 'products.widget-appearance-configured';
 export const INTERNAL_REQUESTS_CONFIGURED = 'products.internal-requests-configured';
 export const MCP_CONTENT_CONFIGURED = 'products.mcp-content-configured';
+export const MCP_ACTIONS_CONFIGURED = 'products.mcp-actions-configured';
 export const TIME_IN_STATUS_REPORT_CONFIGURED = 'products.time-in-status-report-configured';
 export const SLA_CONFIGURED = 'products.sla-configured';
 export const SLA_POLICY_CREATED = 'products.sla-policy-created';
@@ -168,7 +173,7 @@ export class Product extends AggregateRoot<string> {
     const id = ctx.nextId();
     // ADR-0060 §8.1: born with one policy, «Estándar», the default, with the default targets; it takes the product's id, as a product stored before the policies does.
     const slaPolicies = initialSlaPolicySet(id, sla.unwrap());
-    const product = new Product({ id, version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, signatureFiles: [], acknowledgement: null, escalationNotice: null, satisfactionSurvey: null, widgetAppearance: null, receivesInternalRequests: false, mcpContent: NO_MCP_CONTENT, timeInStatusReport: null, sla: sla.unwrap(), slaTimeline: { enabledAt: new Date(ctx.now), calendarHistory: [] }, slaPolicies });
+    const product = new Product({ id, version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, signatureFiles: [], acknowledgement: null, escalationNotice: null, satisfactionSurvey: null, widgetAppearance: null, receivesInternalRequests: false, mcpContent: NO_MCP_CONTENT, mcpActions: NO_MCP_ACTIONS, timeInStatusReport: null, sla: sla.unwrap(), slaTimeline: { enabledAt: new Date(ctx.now), calendarHistory: [] }, slaPolicies });
     product.record(eventOf(PRODUCT_CREATED, { type: 'Product', id: product.id, productId: product.id }, { productId: product.id, prefix: input.prefix }, ctx));
     return Ok(product);
   }
@@ -179,7 +184,7 @@ export class Product extends AggregateRoot<string> {
    * inherited and no internal requests.
    */
   static fromSnapshot(
-    snapshot: Omit<ProductSnapshot, 'replySettings' | 'signatureFiles' | 'acknowledgement' | 'escalationNotice' | 'satisfactionSurvey' | 'widgetAppearance' | 'receivesInternalRequests' | 'mcpContent' | 'timeInStatusReport' | 'sla' | 'slaTimeline' | 'slaPolicies'> & {
+    snapshot: Omit<ProductSnapshot, 'replySettings' | 'signatureFiles' | 'acknowledgement' | 'escalationNotice' | 'satisfactionSurvey' | 'widgetAppearance' | 'receivesInternalRequests' | 'mcpContent' | 'mcpActions' | 'timeInStatusReport' | 'sla' | 'slaTimeline' | 'slaPolicies'> & {
       readonly sla?: ProductSlaSettings | null;
       readonly slaPolicies?: SlaPolicySet | null;
       readonly slaTimeline?: SlaTimeline | null;
@@ -191,6 +196,7 @@ export class Product extends AggregateRoot<string> {
       readonly widgetAppearance?: WidgetAppearanceOptions | null;
       readonly receivesInternalRequests?: boolean;
       readonly mcpContent?: McpContentFlags | null;
+      readonly mcpActions?: McpActionsFlags | null;
       readonly timeInStatusReport?: TimeInStatusReportSettings | null;
     },
   ): Product {
@@ -205,6 +211,7 @@ export class Product extends AggregateRoot<string> {
       widgetAppearance: snapshot.widgetAppearance === null || snapshot.widgetAppearance === undefined ? null : copyAppearance(snapshot.widgetAppearance),
       receivesInternalRequests: snapshot.receivesInternalRequests ?? false,
       mcpContent: mcpContentOf(snapshot.mcpContent),
+      mcpActions: mcpActionsOf(snapshot.mcpActions),
       timeInStatusReport: snapshot.timeInStatusReport === null || snapshot.timeInStatusReport === undefined ? null : { ...snapshot.timeInStatusReport },
       sla: snapshot.sla === null || snapshot.sla === undefined ? null : copySlaSettings(snapshot.sla),
       slaTimeline: snapshot.slaTimeline === null || snapshot.slaTimeline === undefined ? null : copySlaTimeline(snapshot.slaTimeline),
@@ -455,6 +462,22 @@ export class Product extends AggregateRoot<string> {
     if (sameMcpContent(this.state.mcpContent, next)) return;
     this.state = { ...this.state, mcpContent: next };
     this.record(eventOf(MCP_CONTENT_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id, ...next }, ctx));
+  }
+
+  /** ADR-0153 §5: the MCP actions the product lets MCP clients take (the second key: each action also needs the client's permission). */
+  get mcpActions(): McpActionsFlags {
+    return { ...this.state.mcpActions };
+  }
+
+  /**
+   * ADR-0153 §5: sets the switches at once; who may (a TENANT_ADMIN, or a PRODUCT_ADMIN the organization delegates it to) is the use case's policy. The same
+   * flags change nothing and record nothing; the event carries the flags as they are now (flags only), for the audit trail.
+   */
+  configureMcpActions(actions: McpActionsFlags, ctx: DomainContext): void {
+    const next = mcpActionsOf(actions);
+    if (sameMcpActions(this.state.mcpActions, next)) return;
+    this.state = { ...this.state, mcpActions: next };
+    this.record(eventOf(MCP_ACTIONS_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id, ...next }, ctx));
   }
 
   /** ADR-0114 decision 12: the least role that reads the time in status report; PRODUCT_ADMIN until a PRODUCT_ADMIN sets it. Independent of the CSAT report role. */

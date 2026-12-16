@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { problemDetailsSchema } from './problem-details.js';
 import { MAX_MARKDOWN_MESSAGE_BODY, MESSAGE_BODY_FORMATS } from './message-markdown.js';
 import { acceptsSchema, customFieldFillSchema, customFieldTrustSchema, customFieldTypeSchema, MAX_ACTIVE_CUSTOM_FIELDS, maxFilesSchema } from './custom-fields.js';
+import { MCP_OAUTH_CLIENT_IDS } from './mcp-client-ids.js';
 import { bounceCodeSchema, importedExternalNumberSchema, importSystemSchema, ticketCustomFieldDataSchema } from './ticketing-events.js';
 
 const id = z.uuid();
@@ -405,6 +406,8 @@ export const replyDeliverySchema = z
     requestMissingFields: z.boolean().optional(),
     /** ADR-0150 §5: the reply is the e-mail the agent sent from their own mailbox; Tasuke sent nothing. Absent on every other reply. */
     fromAgentEmail: z.literal(true).optional(),
+    /** ADR-0153 §9: the MCP client whose assistant wrote the reply for the agent («vía Claude»); agents only, never in the customer's view. Absent on every other reply. */
+    viaMcpClient: z.enum(MCP_OAUTH_CLIENT_IDS).optional(),
   })
   .meta({ id: 'ReplyDelivery' });
 export type ReplyDelivery = z.infer<typeof replyDeliverySchema>;

@@ -98,7 +98,8 @@
           "conversation": "read the public conversation of tickets: the customer's messages and the replies sent",
           "internal-notes": "read the internal notes of tickets",
           "escalation-dialogue": "read the dialogue of escalations: reasons, questions, answers, notes and closing texts",
-          "ticket-data": "see the tags of tickets and of their companies and the custom field values shared with integrations, and filter by them"
+          "ticket-data": "see the tags of tickets and of their companies and the custom field values shared with integrations, and filter by them",
+          "reply": "reply to customers on their behalf. Each reply goes out under their signature 60 seconds later; meanwhile, it can be undone in the panel"
         },
         "unknownScope": "a permission this panel does not describe yet ({scope})",
         "cannotRead": "read what people write, or internal notes",
@@ -109,6 +110,7 @@
         "cannotReadOther": "see the content of attachments or the customers' e-mail addresses",
         "contentNotice": "What it reads of the tickets will be processed by {client}'s AI model, a third-party service.",
         "cannotWrite": "reply, change or create anything",
+        "cannotWriteExceptReply": "change or create anything else",
         "allow": "Allow",
         "cancel": "Cancel",
         "retry": {
@@ -588,6 +590,7 @@
       "public": "Public",
       "customerOf": "Customer message from {author}",
       "replyOf": "Reply to the customer by {author}",
+      "viaClient": "via {client}",
       "split": "Split into a new ticket",
       "splitTitle": "Split message",
       "splitText": "This customer message will be copied as the first message of a new ticket for the same contact. This ticket does not change.",
@@ -5942,10 +5945,62 @@
         "off": "Only you can turn on the content of the products."
       }
     },
+    "actions": {
+      "title": "Actions",
+      "reply": "Reply to customers",
+      "replyHint": "The AI can send replies to customers on the agent's behalf. Each reply waits 60 seconds before it goes out and can be undone in the panel.",
+      "replyNotice": {
+        "provider": "{provider}'s AI can write replies that reach customers on the agent's behalf.",
+        "unread": "Tasuke Desk does not know whether the agent read each reply before it goes out.",
+        "context": "What the AI reads, including internal notes if it may read them, can end up in a reply.",
+        "accept": "Accept and enable",
+        "cancel": "Cancel"
+      },
+      "toast": {
+        "saved": "The action permissions of {client} were saved."
+      },
+      "delegation": {
+        "title": "Replying from AI assistants in products",
+        "label": "Let product administrators turn it on in their products",
+        "toast": {
+          "on": "Product administrators can now turn on replies from AI assistants in their products.",
+          "off": "Only you can turn on replies from AI assistants in products."
+        }
+      },
+      "limit": {
+        "title": "Reply limit",
+        "label": "Replies per agent per hour",
+        "hint": "The most replies each agent can send per hour from their AI assistants, all of them together. Between {min} and {max}; {default} by default.",
+        "save": "Save",
+        "error": "Enter a whole number between {min} and {max}.",
+        "toast": {
+          "saved": "The reply limit is now {perHour} per agent per hour."
+        }
+      },
+      "productReply": {
+        "title": "Actions for AI assistants",
+        "description": "What the organization's AI assistants can do on the tickets of {product}. Each action is done only by the assistants that also have its permission.",
+        "label": "Reply from AI assistants",
+        "hint": "The agents of this product can reply to customers from the AI assistants that have permission.",
+        "readOnly": "Only the organization administrator can change this switch.",
+        "toast": {
+          "saved": "The actions for the AI assistants of {product} were saved."
+        }
+      }
+    },
     "products": {
-      "title": "Content of each product",
-      "description": "As the organization's administrator you can turn on the content of any product, even without being a member.",
-      "empty": "The organization has no products yet."
+      "title": "Content and actions of each product",
+      "description": "As the organization's administrator you can turn on the content and actions of any product, even without being a member.",
+      "empty": "The organization has no products yet.",
+      "pick": "Product",
+      "all": "All products",
+      "allName": "all products",
+      "allNotice": "Each change is saved in every product the organization has today; products created later start off.",
+      "mixed": "On in {on} of {total} products.",
+      "allSaved": "Saved in all {total} products.",
+      "allPartial": "Saved in {done} of {total} products. {reason}",
+      "allUnreadable": "The settings of every product could not be read. Try again in a moment.",
+      "allReplyHint": "The agents of each product can reply to customers from the AI assistants that have permission."
     },
     "productContent": {
       "title": "Content for AI assistants",

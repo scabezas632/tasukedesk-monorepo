@@ -1011,6 +1011,17 @@ export const DeliveryStatus = {
   CANCELLED: 'CANCELLED',
 } as const;
 
+export type ReplyDeliveryViaMcpClient = typeof ReplyDeliveryViaMcpClient[keyof typeof ReplyDeliveryViaMcpClient];
+
+
+export const ReplyDeliveryViaMcpClient = {
+  claude: 'claude',
+  chatgpt: 'chatgpt',
+  cursor: 'cursor',
+  gemini: 'gemini',
+  'mcp-remote': 'mcp-remote',
+} as const;
+
 export interface ReplyDelivery {
   bounceCode: ReplyBounceCode | null;
   /**
@@ -1036,6 +1047,7 @@ export interface ReplyDelivery {
   /** @nullable */
   signature: string | null;
   status: DeliveryStatus;
+  viaMcpClient?: ReplyDeliveryViaMcpClient;
   /**
      * @nullable
      * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -2785,6 +2797,10 @@ export interface ConfigureLinearProductLinkRequest {
   teamId: LinearId;
 }
 
+export interface ConfigureMcpActionsDelegationRequest {
+  productAdminsMayConfigure: boolean;
+}
+
 export type ConfigureMcpClientsRequestClientsItemClient = typeof ConfigureMcpClientsRequestClientsItemClient[keyof typeof ConfigureMcpClientsRequestClientsItemClient];
 
 
@@ -2802,6 +2818,7 @@ export type ConfigureMcpClientsRequestClientsItem = {
   conversation?: boolean;
   escalationDialogue?: boolean;
   internalNotes?: boolean;
+  reply?: boolean;
   ticketData?: boolean;
 };
 
@@ -2814,8 +2831,20 @@ export interface ConfigureMcpContentDelegationRequest {
   productAdminsMayConfigure: boolean;
 }
 
+export interface ConfigureMcpReplyLimitRequest {
+  /**
+     * @minimum 1
+     * @maximum 100
+     */
+  perHour: number;
+}
+
 export interface ConfigurePersonalAccessTokensSettingRequest {
   enabled: boolean;
+}
+
+export interface ConfigureProductMcpActionsRequest {
+  reply: boolean;
 }
 
 export interface ConfigureProductMcpContentRequest {
@@ -5246,6 +5275,15 @@ export interface MailboxList {
   items: Mailbox[];
 }
 
+export interface McpActionsDelegation {
+  productAdminsMayConfigure: boolean;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  updatedAt: string | null;
+}
+
 export type McpClientStandingClient = typeof McpClientStandingClient[keyof typeof McpClientStandingClient];
 
 
@@ -5295,6 +5333,7 @@ export type McpClientsClientsItem = {
   conversation: boolean;
   escalationDialogue: boolean;
   internalNotes: boolean;
+  reply: boolean;
   ticketData: boolean;
 };
 
@@ -5328,6 +5367,7 @@ export const McpConsentScopesItem = {
   'mcp:internal-notes': 'mcp:internal-notes',
   'mcp:escalation-dialogue': 'mcp:escalation-dialogue',
   'mcp:ticket-data': 'mcp:ticket-data',
+  'mcp:reply': 'mcp:reply',
 } as const;
 
 export type McpConsentStatus = typeof McpConsentStatus[keyof typeof McpConsentStatus];
@@ -5374,6 +5414,19 @@ export interface McpConsentDenialRequest {
 
 export interface McpContentDelegation {
   productAdminsMayConfigure: boolean;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  updatedAt: string | null;
+}
+
+export interface McpReplyLimit {
+  /**
+     * @minimum 1
+     * @maximum 100
+     */
+  perHour: number;
   /**
      * @nullable
      * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -6177,6 +6230,11 @@ export interface ProductList {
   items: Product[];
   /** @nullable */
   nextCursor: string | null;
+}
+
+export interface ProductMcpActions {
+  mayConfigure: boolean;
+  reply: boolean;
 }
 
 export interface ProductMcpContent {

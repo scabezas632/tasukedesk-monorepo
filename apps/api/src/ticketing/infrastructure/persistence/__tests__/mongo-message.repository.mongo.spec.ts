@@ -75,6 +75,18 @@ describe('MongoMessageRepository', () => {
     expect(raw.reply).not.toHaveProperty('fromAgentEmail'); // absent, never `false`
   });
 
+  it('keeps the MCP client that wrote a reply, and reads a reply stored without it as one with none (ADR-0153 §2)', async () => {
+    await reset();
+    const viaClaude = expectOk(Message.scheduleReply({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: 'Listo.', bodyFormat: 'MARKDOWN', signature: null, senderName: 'Ana', sendAt: new Date(), viaMcpClient: 'claude' }, system()));
+    const own = expectOk(Message.scheduleReply({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: 'Ya salió.', signature: null, senderName: 'Ana', sendAt: new Date() }, system()));
+    expectOk(await repository.save(viaClaude));
+    expectOk(await repository.save(own));
+    expect((await repository.findById(viaClaude.id)).unwrap().viaMcpClient).toBe('claude');
+    expect((await repository.findById(own.id)).unwrap().viaMcpClient).toBeUndefined();
+    const raw = (await messages.collection.findOne({ _id: new mongo.UUID(own.id) } as never)) as unknown as { reply: Record<string, unknown> };
+    expect(raw.reply).not.toHaveProperty('viaMcpClient'); // absent: no migration for the replies stored before
+  });
+
   // ADR-0110 §5: the agent who signed a requester message is an id outside `pii`; every message stored before it reads as unsigned, with no migration.
   it('stores the signing agent as a UUID outside `pii`, and reads a message stored without it as unsigned', async () => {
     await reset();

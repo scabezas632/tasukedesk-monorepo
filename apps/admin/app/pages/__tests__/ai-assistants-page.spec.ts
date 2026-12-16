@@ -11,7 +11,7 @@ import AiAssistantPage from '../platform/ai-assistants/[client].vue';
 type Standing = { client: string; enabled: boolean; available: boolean; unavailableReason: 'SLACK_NOT_CONNECTED' | 'SLACK_SIGNING_SECRET_MISSING' | null };
 const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false };
 interface View {
-  clients: ({ client: string } & Partial<typeof OFF>)[];
+  clients: ({ client: string } & Partial<typeof OFF> & { reply?: boolean })[];
   updatedAt: string | null;
   catalog: Standing[];
 }
@@ -30,7 +30,11 @@ let route: { params: Record<string, string> };
 let delegation: { productAdminsMayConfigure: boolean; updatedAt: string | null };
 let productContent: typeof OFF & { mayConfigure: boolean };
 let productContentFails: boolean;
+let actionsDelegation: { productAdminsMayConfigure: boolean; updatedAt: string | null };
+let replyLimit: { perHour: number; updatedAt: string | null };
+let productActions: { reply: boolean; mayConfigure: boolean };
 let catalogFails: boolean;
+let catalogItems: { id: string; name: string; prefix: string; active: boolean }[];
 const PRODUCT = '00000000-0000-7000-8000-0000000000p1';
 
 beforeEach(() => {
@@ -42,12 +46,20 @@ beforeEach(() => {
   delegation = { productAdminsMayConfigure: false, updatedAt: null };
   productContent = { ...OFF, mayConfigure: true };
   productContentFails = false;
+  actionsDelegation = { productAdminsMayConfigure: false, updatedAt: null };
+  replyLimit = { perHour: 20, updatedAt: null };
+  productActions = { reply: false, mayConfigure: true };
   catalogFails = false;
+  catalogItems = [{ id: PRODUCT, name: 'iBuilder', prefix: 'IBU', active: true }];
   toasts.value = [];
   api = vi.fn((url: string, options?: { method?: string; body?: Record<string, unknown> & { clients?: View['clients'] } }) => {
     if (url === '/api/mcp-clients' && options?.method === 'PUT') {
       if (saveFails !== undefined) return Promise.reject(Object.assign(new Error('refused'), { data: { data: { code: saveFails } } }));
       const entry = (options.body?.clients ?? []).find((chosen) => chosen.client === 'slackbot');
+      if (route.params.client !== 'slackbot') {
+        view = { ...view, clients: options.body?.clients ?? [] };
+        return Promise.resolve(view);
+      }
       view = { ...viewOf(entry !== undefined, view.catalog[0]?.available ?? true), clients: entry === undefined ? [] : [entry] };
       return Promise.resolve(view);
     }
@@ -57,13 +69,31 @@ beforeEach(() => {
       return Promise.resolve(delegation);
     }
     if (url === '/api/mcp-content-delegation') return Promise.resolve(delegation);
+    if (url === '/api/mcp-actions-delegation' && options?.method === 'PUT') {
+      actionsDelegation = { productAdminsMayConfigure: options.body?.['productAdminsMayConfigure'] === true, updatedAt: '2026-12-15T10:00:00.000Z' };
+      return Promise.resolve(actionsDelegation);
+    }
+    if (url === '/api/mcp-actions-delegation') return Promise.resolve(actionsDelegation);
+    if (url === '/api/mcp-reply-limit' && options?.method === 'PUT') {
+      replyLimit = { perHour: Number(options.body?.['perHour']), updatedAt: '2026-12-15T10:00:00.000Z' };
+      return Promise.resolve(replyLimit);
+    }
+    if (url === '/api/mcp-reply-limit') return Promise.resolve(replyLimit);
+    if (url === `/api/products/${PRODUCT}/mcp-actions` && options?.method === 'PUT') {
+      productActions = { ...productActions, reply: options.body?.['reply'] === true };
+      return Promise.resolve(undefined);
+    }
+    if (url === `/api/products/${PRODUCT}/mcp-actions`) return Promise.resolve(productActions);
     if (url === `/api/products/${PRODUCT}/mcp-content` && options?.method === 'PUT') {
       productContent = { ...(options.body as typeof OFF), mayConfigure: true };
       return Promise.resolve(undefined);
     }
     if (url === `/api/products/${PRODUCT}/mcp-content`) return productContentFails ? Promise.reject(new Error('503')) : Promise.resolve(productContent);
     if (url === '/api/platform/products' && catalogFails) return Promise.reject(new Error('503'));
-    if (url === '/api/platform/products') return Promise.resolve({ items: [{ id: PRODUCT, name: 'iBuilder', prefix: 'IBU', active: true }] });
+    if (url === '/api/platform/products') return Promise.resolve({ items: catalogItems });
+    // Any other product of the catalog: its switches, off, and its administrator may change them.
+    if (/^\/api\/products\/[^/]+\/mcp-content$/.test(url) && options?.method === undefined) return Promise.resolve({ ...OFF, mayConfigure: true });
+    if (/^\/api\/products\/[^/]+\/mcp-actions$/.test(url) && options?.method === undefined) return Promise.resolve({ reply: false, mayConfigure: true });
     return Promise.reject(new Error(`unexpected ${url}`));
   });
   Object.assign(globalThis, {
@@ -340,6 +370,205 @@ describe('the MCP content on «Asistentes de IA»', () => {
     await box(wrapper).setValue(true);
     expect(wrapper.get('[data-part="assistant-products-with-content-unknown"]').text()).toBe('No se pudo saber qué productos ya tienen contenido de los tickets encendido.');
     expect(wrapper.get('[data-part="assistant-accept"]').attributes('disabled')).toBeUndefined();
+    wrapper.unmount();
+  });
+});
+
+/** ADR-0153 §5, §6, §7, S10 on the pages of «Asistentes de IA»: the reply permission of a client, its delegation, the limit and the switch of every product. */
+describe('the product picker of «Asistentes de IA»', () => {
+  const OTHER = '00000000-0000-7000-8000-0000000000p2';
+  const twoProducts = () => {
+    catalogItems = [
+      { id: OTHER, name: 'Zeta', prefix: 'ZET', active: true },
+      { id: PRODUCT, name: 'iBuilder', prefix: 'IBU', active: true },
+    ];
+  };
+  const picker = (wrapper: ReturnType<typeof mountCatalog>) => wrapper.get<HTMLSelectElement>('[data-part="ai-products-pick"] select');
+
+  it('shows one product at a time, the first by name, with every product of the organization in «Producto»', async () => {
+    twoProducts();
+    const wrapper = mountCatalog();
+    await flushPromises();
+
+    expect(wrapper.get('[data-part="ai-products-pick"] label').text()).toBe('Producto');
+    expect([...picker(wrapper).element.options].map((option) => option.text.trim())).toEqual(['Todos los productos', 'iBuilder', 'Zeta']);
+    expect(picker(wrapper).element.value).toBe(PRODUCT);
+    expect(wrapper.findAll('[data-part="product-mcp-content"]')).toHaveLength(1);
+    expect(wrapper.findAll('[data-part="product-mcp-actions"]')).toHaveLength(1);
+    expect(wrapper.get('[data-part="product-mcp-content"]').text()).toContain('iBuilder');
+    expect(wrapper.get('[data-part="product-mcp-actions"]').text()).toContain('iBuilder');
+    wrapper.unmount();
+  });
+
+  it('shows the content and the actions of the product chosen in «Producto», read for that product', async () => {
+    twoProducts();
+    const wrapper = mountCatalog();
+    await flushPromises();
+
+    await picker(wrapper).setValue(OTHER);
+    await flushPromises();
+
+    expect(wrapper.findAll('[data-part="product-mcp-content"]')).toHaveLength(1);
+    expect(wrapper.get('[data-part="product-mcp-content"]').text()).toContain('Zeta');
+    expect(wrapper.get('[data-part="product-mcp-actions"]').text()).toContain('Zeta');
+    const reads = api.mock.calls.map(([url]) => String(url));
+    expect(reads).toContain(`/api/products/${OTHER}/mcp-content`);
+    expect(reads).toContain(`/api/products/${OTHER}/mcp-actions`);
+    wrapper.unmount();
+  });
+
+  it('shows the switches of every product at once under «Todos los productos», saying that products created later start off', async () => {
+    twoProducts();
+    const wrapper = mountCatalog();
+    await flushPromises();
+
+    await picker(wrapper).setValue('all');
+    await flushPromises();
+
+    expect(wrapper.get('[data-part="ai-products-all-notice"]').text()).toBe('Cada cambio se guarda en cada producto que la organización tiene hoy; los productos que se creen después empiezan apagados.');
+    expect(wrapper.find('[data-part="all-products-mcp"]').exists()).toBe(true);
+    expect(wrapper.findAll('[data-part="product-mcp-content"]')).toHaveLength(1);
+    expect(wrapper.get('[data-part="product-mcp-content"]').text()).toContain('todos los productos');
+    const reads = api.mock.calls.map(([url]) => String(url));
+    expect(reads).toContain(`/api/products/${PRODUCT}/mcp-content`);
+    expect(reads).toContain(`/api/products/${OTHER}/mcp-actions`);
+    wrapper.unmount();
+  });
+
+  it('offers no picker while the organization has no product, and says so', async () => {
+    catalogItems = [];
+    const wrapper = mountCatalog();
+    await flushPromises();
+
+    expect(wrapper.find('[data-part="ai-products-pick"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="product-mcp-content"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="ai-products"]').text()).toContain('La organización todavía no tiene productos.');
+    wrapper.unmount();
+  });
+});
+
+describe('the MCP actions on «Asistentes de IA»', () => {
+  it('names the catalog of products for both what the assistants receive and what they do there', async () => {
+    const wrapper = mountCatalog();
+    await flushPromises();
+
+    const section = wrapper.get('[data-part="ai-products"]');
+    expect(section.get('h2').text()).toBe('Contenido y acciones de cada producto');
+    expect(section.text()).toContain('Como administrador de la organización puedes encender el contenido y las acciones de cualquier producto, aunque no seas miembro.');
+    wrapper.unmount();
+  });
+
+  const claude = (reply?: boolean) => {
+    route = { params: { client: 'claude' } };
+    view = { clients: [{ client: 'claude', ...OFF, conversation: true, ...(reply === undefined ? {} : { reply })}], updatedAt: null, catalog: [{ client: 'claude', enabled: true, available: true, unavailableReason: null }] };
+  };
+  const replyBox = (wrapper: ReturnType<typeof mountClient>) => wrapper.get<HTMLInputElement>('[data-part="assistant-action-reply"] input[type="checkbox"]');
+
+  it('saves the reply permission of an enabled client with the whole list after the notice, keeping its content permissions', async () => {
+    claude(false);
+    const wrapper = mountClient();
+    await flushPromises();
+
+    await replyBox(wrapper).setValue(true);
+    expect(wrapper.get('[data-part="mcp-reply-notice"]').text()).toContain('La IA de Anthropic puede escribir respuestas');
+    expect(puts()).toHaveLength(0);
+    await wrapper.get('[data-part="mcp-reply-accept"]').trigger('click');
+    await flushPromises();
+
+    expect(puts()).toEqual([['/api/mcp-clients', { method: 'PUT', body: { clients: [{ client: 'claude', ...OFF, conversation: true, reply: true }] } }]]);
+    expect(replyBox(wrapper).element.checked).toBe(true);
+    expect(toasts.value.at(-1)).toMatchObject({ kind: 'success' });
+    wrapper.unmount();
+  });
+
+  it('keeps the reply permission when a content permission changes (the content settings are unchanged)', async () => {
+    claude(true);
+    const wrapper = mountClient();
+    await flushPromises();
+
+    await wrapper.get<HTMLInputElement>('[data-part="assistant-content-conversation"] input[type="checkbox"]').setValue(false);
+    await flushPromises();
+
+    expect(puts()).toEqual([['/api/mcp-clients', { method: 'PUT', body: { clients: [{ client: 'claude', ...OFF, reply: true }] } }]]);
+    wrapper.unmount();
+  });
+
+  it('turns the reply permission off at once and says why when the API refuses', async () => {
+    claude(true);
+    saveFails = 'FORBIDDEN';
+    const wrapper = mountClient();
+    await flushPromises();
+
+    await replyBox(wrapper).setValue(false);
+    await flushPromises();
+
+    expect(puts()).toHaveLength(1);
+    expect(toasts.value.at(-1)).toMatchObject({ kind: 'error' });
+    expect(replyBox(wrapper).element.checked).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('shows no «Acciones» on the page of Slackbot, enabled or not', async () => {
+    view = { ...viewOf(true, true), clients: [{ client: 'slackbot', ...OFF }] };
+    const wrapper = mountClient();
+    await flushPromises();
+
+    expect(wrapper.find('[data-part="assistant-content"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="assistant-actions"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('lets the organization administrator delegate replying to the product administrators, apart from the content delegation', async () => {
+    const wrapper = mountCatalog();
+    await flushPromises();
+
+    await wrapper.get('[data-part="mcp-actions-delegation-switch"] button[role="switch"]').trigger('click');
+    await flushPromises();
+
+    expect(puts()).toEqual([['/api/mcp-actions-delegation', { method: 'PUT', body: { productAdminsMayConfigure: true } }]]);
+    expect(wrapper.get('[data-part="mcp-actions-delegation-switch"] button[role="switch"]').attributes('aria-checked')).toBe('true');
+    expect(wrapper.get('[data-part="mcp-content-delegation-switch"] button[role="switch"]').attributes('aria-checked')).toBe('false');
+    wrapper.unmount();
+  });
+
+  it('shows 20 as the reply limit while it was never set, and saves a new one', async () => {
+    const wrapper = mountCatalog();
+    await flushPromises();
+    const input = wrapper.get<HTMLInputElement>('[data-part="mcp-reply-limit-input"] input');
+    expect(input.element.value).toBe('20');
+
+    await input.setValue('35');
+    await wrapper.get('[data-part="mcp-reply-limit-save"]').trigger('click');
+    await flushPromises();
+
+    expect(puts()).toEqual([['/api/mcp-reply-limit', { method: 'PUT', body: { perHour: 35 } }]]);
+    expect(replyLimit.perHour).toBe(35);
+    expect(toasts.value.at(-1)).toMatchObject({ kind: 'success' });
+    wrapper.unmount();
+  });
+
+  it('asks nothing of the API for a limit outside 1 to 100', async () => {
+    const wrapper = mountCatalog();
+    await flushPromises();
+
+    await wrapper.get<HTMLInputElement>('[data-part="mcp-reply-limit-input"] input').setValue('101');
+    await wrapper.get('[data-part="mcp-reply-limit-save"]').trigger('click');
+    await flushPromises();
+
+    expect(puts()).toHaveLength(0);
+    wrapper.unmount();
+  });
+
+  it('lists the reply switch of every product next to its content switches and turns it on', async () => {
+    const wrapper = mountCatalog();
+    await flushPromises();
+
+    expect(wrapper.find('[data-part="product-mcp-content"]').exists()).toBe(true);
+    await wrapper.get('[data-part="product-mcp-reply"] button[role="switch"]').trigger('click');
+    await flushPromises();
+
+    expect(puts()).toEqual([[`/api/products/${PRODUCT}/mcp-actions`, { method: 'PUT', body: { reply: true } }]]);
+    expect(wrapper.get('[data-part="product-mcp-reply"] button[role="switch"]').attributes('aria-checked')).toBe('true');
     wrapper.unmount();
   });
 });

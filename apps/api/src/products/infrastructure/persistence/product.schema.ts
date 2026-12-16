@@ -49,6 +49,11 @@ export interface McpContentDoc {
   ticketData?: boolean;
 }
 
+/** ADR-0153 §5: the MCP action switches of a product as stored; an action left out is off. */
+export interface McpActionsDoc {
+  reply?: boolean;
+}
+
 export interface ProductDoc extends VersionedDoc {
   /** ADR-0030: the tenant the product belongs to, stamped by the TenantScopedCollection. */
   tenantId: Binary;
@@ -72,6 +77,8 @@ export interface ProductDoc extends VersionedDoc {
   receivesInternalRequests?: boolean;
   /** ADR-0104 §7: the MCP content switches, one boolean per kind; absent (or a kind absent) on a product stored before it, which reads as off (no migration). */
   mcpContent?: McpContentDoc | null;
+  /** ADR-0153 §5: the MCP action switches; absent on a product stored before it, which reads as off (no migration). */
+  mcpActions?: McpActionsDoc | null;
   /** ADR-0114 decision 12: who reads the time in status report; absent or `null` until set (and on a product stored before): PRODUCT_ADMIN (no migration). */
   timeInStatusReport?: TimeInStatusReportDoc | null;
   /** ADR-0058: the SLA of the product, as the domain normalized it; absent or `null` on a product stored before ADR-0058 (off). Configuration, not personal data. */
@@ -294,6 +301,7 @@ export const ProductSchema = new Schema<ProductDoc>(
       ),
       required: false,
     },
+    mcpActions: { type: new Schema<McpActionsDoc>({ reply: { type: Boolean, required: false } }, { _id: false }), required: false },
     timeInStatusReport: { type: new Schema<TimeInStatusReportDoc>({ minimumRole: { type: String, required: true } }, { _id: false }), required: false, default: null },
     sla: { type: SlaSchema, required: false, default: null },
     slaPolicies: { type: SlaPoliciesSchema, required: false, default: null },

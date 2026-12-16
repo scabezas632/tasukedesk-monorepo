@@ -257,6 +257,13 @@ describe('the closed list of MCP OAuth clients (ADR-0103 §5)', () => {
     expect(scopesWithin(scope)).toEqual(expected);
   });
 
+  it('adds mcp:reply only when it is asked for, never to a request that does not name it (ADR-0153 §4)', () => {
+    expect(MCP_SCOPES).toContain('mcp:reply');
+    expect(scopesWithin('mcp:tickets mcp:conversation')).toEqual(['mcp:tickets', 'mcp:conversation']);
+    expect(scopesWithin(undefined)).toEqual(['mcp:tickets']);
+    expect(scopesWithin('mcp:reply')).toEqual(['mcp:tickets', 'mcp:reply']);
+  });
+
   it('offers exactly the scopes the contracts list, in their order', () => {
     expect(MCP_SCOPES).toEqual(MCP_OAUTH_SCOPES);
   });

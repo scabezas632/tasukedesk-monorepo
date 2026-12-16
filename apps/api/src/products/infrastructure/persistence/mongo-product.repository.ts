@@ -1,4 +1,5 @@
 import type { DirectoryWriter } from '../../../shared/infrastructure/directory/global-directory.js';
+import { mcpActionsOf } from '../../../shared/kernel/mcp-actions.js';
 import { mcpContentOf } from '../../../shared/kernel/mcp-content.js';
 import { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import { isDuplicateKeyOn } from '../../../shared/infrastructure/persistence/mongo-errors.js';
@@ -130,6 +131,7 @@ export class MongoProductRepository implements ProductRepository {
       widgetAppearance: widgetAppearanceOf(doc.widgetAppearance),
       receivesInternalRequests: doc.receivesInternalRequests ?? false, // stored before ADR-0110: off
       mcpContent: mcpContentOf(doc.mcpContent), // stored before ADR-0104, or a kind left out: off
+      mcpActions: mcpActionsOf(doc.mcpActions), // stored before ADR-0153: off
       timeInStatusReport: timeInStatusReportOf(doc.timeInStatusReport),
       sla: slaOf(doc.sla),
       slaTimeline: doc.slaTimeline === null || doc.slaTimeline === undefined ? null : copySlaTimeline({ enabledAt: doc.slaTimeline.enabledAt ?? null, calendarHistory: doc.slaTimeline.calendarHistory ?? [] }),
@@ -169,6 +171,7 @@ export class MongoProductRepository implements ProductRepository {
             widgetAppearance: widgetAppearanceDocOf(s.widgetAppearance),
             receivesInternalRequests: s.receivesInternalRequests,
             mcpContent: { ...s.mcpContent },
+            mcpActions: { ...s.mcpActions },
             timeInStatusReport: s.timeInStatusReport === null ? null : { ...s.timeInStatusReport },
             sla: slaDocOf(s.sla),
             slaTimeline: s.slaTimeline === null ? null : copySlaTimeline(s.slaTimeline),

@@ -74,17 +74,29 @@ const KEYS_BY_EVENT_PREFIX: ReadonlyArray<readonly [prefix: string, keys: Readon
 const MCP_CONTENT_FLAGS: ReadonlySet<string> = new Set(['conversation', 'internalNotes', 'escalationDialogue', 'ticketData']);
 /** ADR-0124 §4: the two switches of what a product sends to Linear. */
 const LINEAR_CONTENT_FLAGS: ReadonlySet<string> = new Set(['publicMessages', 'internalNotes']);
+/** What the trail keeps of each client entry besides its id: the four content flags (ADR-0104 §7) and `reply` (ADR-0153 §5). */
+const MCP_CLIENT_FLAGS: readonly string[] = [...MCP_CONTENT_FLAGS, 'reply'];
 const MCP_CLIENTS_KEY = 'clients';
 const MCP_CLIENTS_CONFIGURED = 'installation.mcp-clients-configured';
 /** The switches opened on their own event only: booleans, and nothing else is kept under them (a broken payload never leaves a text in the trail). */
 const BOOLEAN_KEYS_BY_EVENT_TYPE: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ['products.mcp-content-configured', MCP_CONTENT_FLAGS],
   ['installation.mcp-content-delegation-configured', new Set(['productAdminsMayConfigure'])],
+  // ADR-0153 §5: the trail shows whether replying from an MCP client is on for a product, and whether product administrators may decide it.
+  ['products.mcp-actions-configured', new Set(['reply'])],
+  ['installation.mcp-actions-delegation-configured', new Set(['productAdminsMayConfigure'])],
   // ADR-0124 §4, as ADR-0104 §7: the trail shows which of Tasuke's text a product sends to Linear, on the events of its link.
   ['linear.product-linked', LINEAR_CONTENT_FLAGS],
   ['linear.product-link-changed', LINEAR_CONTENT_FLAGS],
 ]);
-const KEYS_BY_EVENT_TYPE: ReadonlyMap<string, ReadonlySet<string>> = new Map([...BOOLEAN_KEYS_BY_EVENT_TYPE, [MCP_CLIENTS_CONFIGURED, new Set([MCP_CLIENTS_KEY])]]);
+/** ADR-0153 §7: the hourly reply limit, a whole number, opened on its own event only (a text under it, a broken payload, never enters the trail). */
+const MCP_REPLY_LIMIT_CONFIGURED = 'installation.mcp-reply-limit-configured';
+const MCP_REPLY_LIMIT_KEY = 'perHour';
+const KEYS_BY_EVENT_TYPE: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ...BOOLEAN_KEYS_BY_EVENT_TYPE,
+  [MCP_CLIENTS_CONFIGURED, new Set([MCP_CLIENTS_KEY])],
+  [MCP_REPLY_LIMIT_CONFIGURED, new Set([MCP_REPLY_LIMIT_KEY])],
+]);
 const MCP_CLIENT_ID = /^[a-z][a-z0-9-]{0,31}$/;
 
 const isEventScopedKey = (key: string, eventType: string | undefined): boolean =>
@@ -99,7 +111,7 @@ function mcpClientFactsOf(value: unknown): AuditMcpClientFact[] | undefined {
     const { client } = entry as Record<string, unknown>;
     if (typeof client !== 'string' || !MCP_CLIENT_ID.test(client)) return undefined;
     const fact: Record<string, string | boolean> = { client };
-    for (const flag of MCP_CONTENT_FLAGS) {
+    for (const flag of MCP_CLIENT_FLAGS) {
       const on = (entry as Record<string, unknown>)[flag];
       if (on === undefined) continue;
       if (typeof on !== 'boolean') return undefined;
@@ -132,6 +144,10 @@ export function factsOf(payload: Readonly<Record<string, unknown>>, eventType?: 
     }
     if (eventType !== undefined && BOOLEAN_KEYS_BY_EVENT_TYPE.get(eventType)?.has(key) === true) {
       if (typeof value === 'boolean') facts[key] = value;
+      continue;
+    }
+    if (key === MCP_REPLY_LIMIT_KEY && eventType === MCP_REPLY_LIMIT_CONFIGURED) {
+      if (typeof value === 'number' && Number.isInteger(value)) facts[key] = value;
       continue;
     }
     if (key === MCP_CLIENTS_KEY && eventType === MCP_CLIENTS_CONFIGURED) {

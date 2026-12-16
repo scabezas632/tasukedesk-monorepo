@@ -1,5 +1,5 @@
 import type {
-  IntegrationContentSetting, IntegrationSettings, McpClientsSetting, McpContentDelegationSetting, PersonalAccessTokensSetting, SlackDirectMessagesSetting,
+  IntegrationContentSetting, IntegrationSettings, McpClientsSetting, McpActionsDelegationSetting, McpContentDelegationSetting, McpReplyLimitSetting, PersonalAccessTokensSetting, SlackDirectMessagesSetting,
 } from '../../src/installation/application/ports/integration-settings.js';
 import type { McpClientEntry } from '../../src/installation/application/mcp-client.js';
 
@@ -8,6 +8,8 @@ export class InMemoryIntegrationSettings implements IntegrationSettings {
   setting: IntegrationContentSetting | undefined;
   clients: McpClientsSetting | undefined;
   delegation: McpContentDelegationSetting | undefined;
+  actionsDelegation: McpActionsDelegationSetting | undefined;
+  replyLimit: McpReplyLimitSetting | undefined;
   personalAccessTokensSetting: PersonalAccessTokensSetting | undefined;
   slackDirectMessagesSetting: SlackDirectMessagesSetting | undefined;
 
@@ -35,6 +37,24 @@ export class InMemoryIntegrationSettings implements IntegrationSettings {
 
   configureMcpContentDelegation(value: boolean, at: Date, agentId: string): Promise<void> {
     this.delegation = { value, updatedAt: at, updatedBy: agentId };
+    return Promise.resolve();
+  }
+
+  mcpActionsDelegation(): Promise<McpActionsDelegationSetting | undefined> {
+    return Promise.resolve(this.actionsDelegation);
+  }
+
+  configureMcpActionsDelegation(value: boolean, at: Date, agentId: string): Promise<void> {
+    this.actionsDelegation = { value, updatedAt: at, updatedBy: agentId };
+    return Promise.resolve();
+  }
+
+  mcpReplyLimit(): Promise<McpReplyLimitSetting | undefined> {
+    return Promise.resolve(this.replyLimit);
+  }
+
+  configureMcpReplyLimit(value: number, at: Date, agentId: string): Promise<void> {
+    this.replyLimit = { value, updatedAt: at, updatedBy: agentId };
     return Promise.resolve();
   }
 

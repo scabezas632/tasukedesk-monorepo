@@ -1172,6 +1172,8 @@ describe('replies to the customer (ADR-0008, ADR-0048)', () => {
     const delivery = { status: 'FAILED', sendAt: '2026-06-01T12:00:10.000Z', sentAt: null, failureReason: 'RETRIES_EXHAUSTED', signature: 'Ada · Acme', waitingForChannelSince: null, bounceCode: null, deliveryDelayedAt: null };
     expect(replyDeliverySchema.safeParse(delivery).success).toBe(true);
     expect(replyDeliverySchema.safeParse({ ...delivery, status: 'BOUNCED' }).success).toBe(false);
+    expect(replyDeliverySchema.safeParse({ ...delivery, viaMcpClient: 'claude' }).success).toBe(true); // ADR-0153 §9: optional, an OAuth client id
+    expect(replyDeliverySchema.safeParse({ ...delivery, viaMcpClient: 'slackbot' }).success).toBe(false);
     expect(replyDeliverySchema.safeParse({ ...delivery, failureReason: 'mailbox full' }).success).toBe(false);
     expect(replyDeliverySchema.safeParse({ ...delivery, failureReason: 'ATTACHMENTS_NOT_CLEARED' }).success).toBe(true); // ADR-0049 §5
     expect(replyDeliverySchema.safeParse({ ...delivery, failureReason: 'ATTACHMENTS_EXPIRED' }).success).toBe(true); // ADR-0072 §8

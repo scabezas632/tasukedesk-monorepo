@@ -19,6 +19,18 @@ export { installationEventSchemas } from './installation-events.js';
 export { mcpEventSchemas, type McpEventType } from './mcp-events.js';
 export { linearEventSchemas, type LinearEventType } from './linear-events.js';
 export {
+  configureMcpActionsDelegationRequestSchema,
+  configureMcpReplyLimitRequestSchema,
+  configureProductMcpActionsRequestSchema,
+  DEFAULT_MCP_REPLY_LIMIT_PER_HOUR,
+  MAX_MCP_REPLY_LIMIT_PER_HOUR,
+  MIN_MCP_REPLY_LIMIT_PER_HOUR,
+  mcpActionsDelegationSchema,
+  mcpReplyLimitSchema,
+  productMcpActionsSchema,
+} from './mcp-actions.js';
+export type { ConfigureMcpActionsDelegationRequest, ConfigureMcpReplyLimitRequest, ConfigureProductMcpActionsRequest, McpActionsDelegation, McpReplyLimit, ProductMcpActions } from './mcp-actions.js';
+export {
   configureMcpContentDelegationRequestSchema,
   configureProductMcpContentRequestSchema,
   MCP_CONTENT_KINDS,
@@ -30,6 +42,8 @@ export {
   configureMcpClientsRequestSchema,
   getEscalationDialogueToolArgumentsSchema,
   getEscalationDialogueToolResultSchema,
+  replyToTicketToolArgumentsSchema,
+  replyToTicketToolResultSchema,
   getTicketConversationToolArgumentsSchema,
   getTicketConversationToolResultSchema,
   getTicketToolArgumentsSchema,
@@ -95,6 +109,8 @@ export type {
   CountTicketsWithTicketDataToolArguments,
   GetEscalationDialogueToolArguments,
   GetEscalationDialogueToolResult,
+  ReplyToTicketToolArguments,
+  ReplyToTicketToolResult,
   GetTicketConversationToolArguments,
   GetTicketConversationToolResult,
   GetTicketToolArguments,

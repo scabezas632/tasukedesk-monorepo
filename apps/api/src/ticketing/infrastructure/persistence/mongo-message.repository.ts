@@ -1,3 +1,4 @@
+import type { McpOAuthClientId } from '@tasuke/contracts/mcp-client-ids';
 import { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
@@ -98,7 +99,7 @@ const toAggregate = (doc: MessageDoc): Message =>
  * ADR-0141 §3, §5: the copy changes (under `pii`), the conversation mark and the copy a delivered reply left with (under `pii`) of a stored reply, and the request for the
  * missing fields it makes (ADR-0145 §8), as fields of its snapshot; none on a reply stored before them.
  */
-const replyMarksOf = (doc: MessageDoc): { copyChange?: { add: string[]; remove: string[] }; includeConversation?: boolean; fieldRequestId?: string; deliveredCc?: string[]; fromAgentEmail?: true } => {
+const replyMarksOf = (doc: MessageDoc): { copyChange?: { add: string[]; remove: string[] }; includeConversation?: boolean; fieldRequestId?: string; deliveredCc?: string[]; fromAgentEmail?: true; viaMcpClient?: McpOAuthClientId } => {
   const add = doc.pii.copyAdd ?? [];
   const remove = doc.pii.copyRemove ?? [];
   const deliveredCc = doc.pii.deliveredCc ?? undefined;
@@ -108,6 +109,7 @@ const replyMarksOf = (doc: MessageDoc): { copyChange?: { add: string[]; remove: 
     ...(doc.reply?.fieldRequestId === undefined || doc.reply.fieldRequestId === null ? {} : { fieldRequestId: fromBinary(doc.reply.fieldRequestId) }),
     ...(deliveredCc === undefined ? {} : { deliveredCc: [...deliveredCc] }),
     ...(doc.reply?.fromAgentEmail === true ? { fromAgentEmail: true as const } : {}), // ADR-0150: none before it
+    ...(doc.reply?.viaMcpClient === undefined || doc.reply.viaMcpClient === null ? {} : { viaMcpClient: doc.reply.viaMcpClient as McpOAuthClientId }), // ADR-0153: none before it
   };
 };
 
@@ -153,7 +155,7 @@ export class MongoMessageRepository implements MessageRepository {
       reply:
         s.reply === null
           ? null
-          : { productId: toBinary(s.reply.productId), status: s.reply.status, sendAt: s.reply.sendAt, sentAt: s.reply.sentAt, failureReason: s.reply.failureReason, effectsAppliedAt: s.reply.effectsAppliedAt, channelWaitSince: s.reply.channelWaitSince, channelWarnedAt: s.reply.channelWarnedAt, awaitCustomerReply: s.reply.awaitCustomerReply, sendNumber: s.reply.sendNumber, deliveryDelayedAt: s.reply.deliveryDelayedAt, bounceCode: s.reply.bounceCode, heldBy: s.reply.heldBy === undefined ? null : { commonReplyId: toBinary(s.reply.heldBy.commonReplyId), until: s.reply.heldBy.until }, includeConversation: s.reply.includeConversation === true, ...(s.reply.fieldRequestId === undefined ? {} : { fieldRequestId: toBinary(s.reply.fieldRequestId) }), ...(s.reply.fromAgentEmail === true ? { fromAgentEmail: true } : {}) },
+          : { productId: toBinary(s.reply.productId), status: s.reply.status, sendAt: s.reply.sendAt, sentAt: s.reply.sentAt, failureReason: s.reply.failureReason, effectsAppliedAt: s.reply.effectsAppliedAt, channelWaitSince: s.reply.channelWaitSince, channelWarnedAt: s.reply.channelWarnedAt, awaitCustomerReply: s.reply.awaitCustomerReply, sendNumber: s.reply.sendNumber, deliveryDelayedAt: s.reply.deliveryDelayedAt, bounceCode: s.reply.bounceCode, heldBy: s.reply.heldBy === undefined ? null : { commonReplyId: toBinary(s.reply.heldBy.commonReplyId), until: s.reply.heldBy.until }, includeConversation: s.reply.includeConversation === true, ...(s.reply.fieldRequestId === undefined ? {} : { fieldRequestId: toBinary(s.reply.fieldRequestId) }), ...(s.reply.fromAgentEmail === true ? { fromAgentEmail: true } : {}), ...(s.reply.viaMcpClient === undefined ? {} : { viaMcpClient: s.reply.viaMcpClient }) },
       // The write is a $set: an undone reply writes its empty list, or the ids it let go would stay; any other message without files has no field, as always.
       ...(s.attachmentIds.length === 0 && s.reply?.status !== 'CANCELLED' ? {} : { attachmentIds: s.attachmentIds.map(toBinary) }),
       ...(s.email === undefined

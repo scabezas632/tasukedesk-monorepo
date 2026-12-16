@@ -1,4 +1,5 @@
 import { InsufficientRoleError } from '../../identity/domain/identity.errors.js';
+import { McpReplyNotOfferedError } from '../domain/mcp-clients.errors.js';
 import { SlackNotConnectedError, SlackSigningSecretMissingError } from '../../slack/domain/slack.errors.js';
 import type { EventRecorder } from '../../shared/application/event-recorder.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
@@ -58,7 +59,7 @@ export class GetMcpClients {
   }
 }
 
-export type ConfigureMcpClientsError = InsufficientRoleError | SlackNotConnectedError | SlackSigningSecretMissingError;
+export type ConfigureMcpClientsError = InsufficientRoleError | McpReplyNotOfferedError | SlackNotConnectedError | SlackSigningSecretMissingError;
 
 export interface ConfigureMcpClientsCommand {
   readonly actor: ActorRef;
@@ -69,8 +70,9 @@ export interface ConfigureMcpClientsCommand {
 
 /**
  * ADR-0103 §6: a TENANT_ADMIN sets which MCP clients the organization enables, and for each one which kinds of ticket content it may receive (ADR-0104 §7;
- * each one is data leaving to a third party, so a product administrator never decides it: golden rule 9, here). A real change (a client or a flag) is kept with its
- * instant and author and recorded for the audit trail (`installation.mcp-clients-configured`, `{ clients }` with the four flags of each), in one unit of work; setting the list it already has changes and records nothing. Without Slack connected there is no Slackbot (ADR-0077 §8,
+ * each one is data leaving to a third party, so a product administrator never decides it: golden rule 9, here), and whether it may reply to tickets as the agent
+ * (ADR-0153 §5, refused for Slackbot with `McpReplyNotOfferedError`). A real change (a client or a flag) is kept with its
+ * instant and author and recorded for the audit trail (`installation.mcp-clients-configured`, `{ clients }` with the four flags and `reply` of each), in one unit of work; setting the list it already has changes and records nothing. Without Slack connected there is no Slackbot (ADR-0077 §8,
  * scoped to Slackbot by ADR-0103 §6), nor without the signing secret of its app (ADR-0077 §5): ENABLING it is refused then, after the role is checked, Slack
  * first and the secret second; keeping it enabled (what it needs went away later) or disabling it is always allowed, so an administrator can always cut the
  * data that leaves.
@@ -88,6 +90,8 @@ export class ConfigureMcpClients {
     const { actor } = command;
     if (actor.type !== 'AGENT' || !isTenantAdmin(actor)) return Err(new InsufficientRoleError('TENANT_ADMIN'));
     const clients = canonicalMcpClients(command.clients);
+    // ADR-0153 §6: Slackbot's MCP never lists or runs the reply tool, so its entry never carries the permission (the panel does not offer it either).
+    if (clients.some((entry) => entry.client === 'slackbot' && entry.reply)) return Err(new McpReplyNotOfferedError('slackbot'));
     const ctx = this.contexts.create({ actor, correlationId: command.correlationId });
     const slack = await slackStandingOf(this.slack);
     return this.unitOfWork.run(async (): Promise<Result<McpClientsView, ConfigureMcpClientsError>> => {
@@ -122,5 +126,14 @@ export class McpClientSwitch {
   async contentAllowed(client: McpClientId): Promise<McpContentFlags> {
     const found = (await this.settings.mcpClients())?.clients.find((entry) => entry.client === client);
     return found === undefined ? NO_MCP_CONTENT : mcpContentOf(found);
+  }
+
+  /**
+   * ADR-0153 §5: whether the organization allows a client to reply to tickets as the agent now (the client key of the action; the product's switch is the second),
+   * false while the client is not enabled or its entry does not say it, and always for Slackbot (§6). Asked on every call: withdrawing it cuts the next call.
+   */
+  async replyAllowed(client: McpClientId): Promise<boolean> {
+    if (client === 'slackbot') return false;
+    return (await this.settings.mcpClients())?.clients.find((entry) => entry.client === client)?.reply === true;
   }
 }

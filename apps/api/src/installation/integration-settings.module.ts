@@ -17,6 +17,8 @@ import { SharedModule } from '../shared/shared.module.js';
 import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { ConfigureIntegrationContent, GetIntegrationContent, IntegrationContentSwitch } from './application/integration-content.js';
 import { ConfigureMcpClients, GetMcpClients, McpClientSwitch } from './application/mcp-clients.js';
+import { ConfigureMcpActionsDelegation, GetMcpActionsDelegation, McpActionsDelegationSwitch } from './application/mcp-actions-delegation.js';
+import { ConfigureMcpReplyLimit, GetMcpReplyLimit, McpReplyLimitSetting } from './application/mcp-reply-limit.js';
 import { ConfigureMcpContentDelegation, GetMcpContentDelegation, McpContentDelegationSwitch } from './application/mcp-content-delegation.js';
 import { ConfigurePersonalAccessTokensSetting, GetPersonalAccessTokensSetting, PersonalAccessTokensSwitch } from './application/personal-access-tokens-setting.js';
 import type { IntegrationSettings } from './application/ports/integration-settings.js';
@@ -38,7 +40,7 @@ class InstallationEventRegistration implements OnModuleInit {
 }
 
 /**
- * ADR-0070 §8, ADR-0103 §6, ADR-0104 §7, ADR-0131 §4: the organization's integration settings (the message content, the MCP clients, the MCP content delegation, the personal access tokens switch), owned by the installation context. A module of its own so that an integration (Slack) reads the
+ * ADR-0070 §8, ADR-0103 §6, ADR-0104 §7, ADR-0131 §4: the organization's integration settings (the message content, the MCP clients, the MCP content delegation, the MCP actions delegation, the MCP reply limit, the personal access tokens switch), owned by the installation context. A module of its own so that an integration (Slack) reads the
  * switch through `IntegrationContentSwitch` without importing the installation pages and what they need.
  */
 @Module({
@@ -73,6 +75,22 @@ class InstallationEventRegistration implements OnModuleInit {
       inject: [INTEGRATION_SETTINGS, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     { provide: McpContentDelegationSwitch, useFactory: (settings: IntegrationSettings) => new McpContentDelegationSwitch(settings), inject: [INTEGRATION_SETTINGS] },
+    // ADR-0153 §5: whether a PRODUCT_ADMIN may turn the MCP actions of their products on and off (read by the products context through its switch).
+    { provide: GetMcpActionsDelegation, useFactory: (settings: IntegrationSettings) => new GetMcpActionsDelegation(settings), inject: [INTEGRATION_SETTINGS] },
+    {
+      provide: ConfigureMcpActionsDelegation,
+      useFactory: (settings: IntegrationSettings, events: EventRecorder, uow: UnitOfWork, contexts: DomainContextFactory) => new ConfigureMcpActionsDelegation(settings, events, uow, contexts),
+      inject: [INTEGRATION_SETTINGS, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    { provide: McpActionsDelegationSwitch, useFactory: (settings: IntegrationSettings) => new McpActionsDelegationSwitch(settings), inject: [INTEGRATION_SETTINGS] },
+    // ADR-0153 §7: the maximum of replies per agent per hour (read by the MCP context through its setting).
+    { provide: GetMcpReplyLimit, useFactory: (settings: IntegrationSettings) => new GetMcpReplyLimit(settings), inject: [INTEGRATION_SETTINGS] },
+    {
+      provide: ConfigureMcpReplyLimit,
+      useFactory: (settings: IntegrationSettings, events: EventRecorder, uow: UnitOfWork, contexts: DomainContextFactory) => new ConfigureMcpReplyLimit(settings, events, uow, contexts),
+      inject: [INTEGRATION_SETTINGS, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    { provide: McpReplyLimitSetting, useFactory: (settings: IntegrationSettings) => new McpReplyLimitSetting(settings), inject: [INTEGRATION_SETTINGS] },
     // ADR-0131 §4: whether the organization lets its agents create personal access tokens (read by the identity context through its switch).
     { provide: GetPersonalAccessTokensSetting, useFactory: (settings: IntegrationSettings) => new GetPersonalAccessTokensSetting(settings), inject: [INTEGRATION_SETTINGS] },
     {
@@ -93,6 +111,7 @@ class InstallationEventRegistration implements OnModuleInit {
   exports: [
     GetIntegrationContent, ConfigureIntegrationContent, IntegrationContentSwitch, GetMcpClients, ConfigureMcpClients, McpClientSwitch,
     GetMcpContentDelegation, ConfigureMcpContentDelegation, McpContentDelegationSwitch,
+    GetMcpActionsDelegation, ConfigureMcpActionsDelegation, McpActionsDelegationSwitch, GetMcpReplyLimit, ConfigureMcpReplyLimit, McpReplyLimitSetting,
     GetPersonalAccessTokensSetting, ConfigurePersonalAccessTokensSetting, PersonalAccessTokensSwitch,
     GetSlackDirectMessages, ChangeSlackDirectMessages, SlackDirectMessagesSwitch,
   ],

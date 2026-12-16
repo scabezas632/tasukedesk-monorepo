@@ -41,6 +41,8 @@ export const productsEventSchemas = {
   'products.widget-appearance-configured': z.strictObject({ productId: id }),
   /** ADR-0110 §1: a PRODUCT_ADMIN turned on or off whether the product receives internal requests: that it changed, as every setting of a product. */
   'products.internal-requests-configured': z.strictObject({ productId: id }),
+  /** ADR-0153 §5: a TENANT_ADMIN, or a PRODUCT_ADMIN the organization delegates it to, changed whether MCP clients may reply to the tickets of the product. */
+  'products.mcp-actions-configured': z.strictObject({ productId: id, reply: z.boolean() }),
   /**
    * ADR-0104 §7: a TENANT_ADMIN, or a PRODUCT_ADMIN the organization delegates it to, changed the kinds of ticket content the product lets MCP clients receive:
    * the four flags as they are now (flags, never content).

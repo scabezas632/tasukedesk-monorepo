@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { AgentTicketView, CommonReply, TicketActivityEntry } from '@tasuke/sdk';
 import { usePolling } from '../../composables/usePolling';
+import { aiAssistantText } from '../../utils/ai-assistants';
 import { commonReplyUrl } from '../../utils/common-replies';
 import { cellText } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
@@ -66,7 +67,7 @@ const props = withDefaults(
   { splitting: undefined, now: () => Date.now(), meId: undefined, canReply: false, replyBusy: undefined, facts: () => [], contactId: '', productId: undefined },
 );
 defineEmits<{ split: [messageId: string]; undo: [messageId: string]; resend: [messageId: string] }>();
-const { t, locale } = useI18n();
+const { t, te, locale } = useI18n();
 const { productList } = useWorkspace();
 /** A ticket leaves triage to any product of the agent (ADR-0067 §2): its name, from the products the agent works in. */
 const productName = (id: string): string | undefined => productList.value.find((product) => product.id === id)?.name;
@@ -492,6 +493,11 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
         />
         <footer class="message__foot">
           <span data-part="author">{{ author(item.message, contactName, lookup) }}</span>
+          <!-- ADR-0153 §8: the agent's AI assistant wrote this reply; shown to agents only. -->
+          <span
+            v-if="item.message.reply?.viaMcpClient"
+            data-part="via-mcp-client"
+          >{{ t('tickets.message.viaClient', { client: aiAssistantText(t, te, item.message.reply.viaMcpClient, 'name') }) }}</span>
           <time :datetime="item.message.createdAt">{{ formatDateTime(item.message.createdAt, locale) }}</time>
           <UiButton
             v-if="canSplit && item.message.author.type === 'CONTACT'"

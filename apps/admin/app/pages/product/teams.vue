@@ -4,6 +4,7 @@ import type { InternalRequestSettings, McpClients } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import InternalRequestsSettingPanel from '../../components/config/InternalRequestsSettingPanel.vue';
 import ProductNamePanel from '../../components/config/ProductNamePanel.vue';
+import ProductMcpActionsSection from '../../components/platform/ProductMcpActionsSection.vue';
 import ProductMcpContentSection from '../../components/platform/ProductMcpContentSection.vue';
 import TeamsPanel from '../../components/config/TeamsPanel.vue';
 
@@ -55,6 +56,12 @@ useHead({ title: () => t('config.teams.title') });
       :product-id="productId"
       :product-name="productName"
       :clients="mcpClients ?? null"
+    />
+    <ProductMcpActionsSection
+      v-if="productId"
+      :key="`mcp-actions-${productId}`"
+      :product-id="productId"
+      :product-name="productName"
     />
     <TeamsPanel
       v-if="productId"

@@ -2,6 +2,7 @@ import { SpanStatusCode, trace } from '@opentelemetry/api';
 import { z } from 'zod';
 import type { AppLogger, LogFields } from '../../../shared/application/app-logger.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
+import { MCP_READ_ONLY_ANNOTATIONS } from './mcp-tool.js';
 import type { McpCallContext, McpTool, McpToolRefusalReason } from './mcp-tool.js';
 
 /** ADR-0103 §1: the protocol versions Claude uses, newest first. The server echoes a supported one and answers its latest to any other. */
@@ -62,7 +63,7 @@ const errorNameOf = (error: unknown): string => (error instanceof ToolFault ? er
 
 /**
  * The transport-agnostic core of the MCP server (ADR-0103 §1, decision D1: a minimal handler, no MCP SDK): JSON-RPC 2.0 with the methods a stateless
- * read-only server needs (`initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`). No sessions: every request stands alone. It never
+ * server of read-only tools by default needs (`initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`). No sessions: every request stands alone. It never
  * authenticates: the gate in front of it (Slack's or OAuth's) hands it the agent in `McpCallContext`. Batches are refused (MCP 2025-06-18 removed them).
  * Protocol errors are JSON-RPC errors; a tool that answers nothing (a refusal, arguments outside its schema) answers a tool result with `isError: true`, as
  * the MCP specification asks, so the assistant can read it.
@@ -82,7 +83,7 @@ export class McpToolServer {
       description: tool.description,
       inputSchema: z.toJSONSchema(input, { target: 'draft-2020-12', io: 'input' }),
       outputSchema: z.toJSONSchema(tool.output, { target: 'draft-2020-12', io: 'output' }),
-      annotations: { title: tool.title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: { title: tool.title, ...(tool.annotations ?? MCP_READ_ONLY_ANNOTATIONS) },
     });
     this.listed = tools.map((tool) => ({ tool, entry: entryOf(tool, tool.input), ...(tool.narrowInput === undefined ? {} : { narrowEntry: entryOf(tool, tool.narrowInput) }) }));
   }

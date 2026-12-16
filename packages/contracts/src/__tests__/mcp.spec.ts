@@ -9,6 +9,8 @@ import {
   getTicketConversationToolArgumentsSchema,
   getTicketConversationToolResultSchema,
   getTicketToolArgumentsSchema,
+  replyToTicketToolArgumentsSchema,
+  replyToTicketToolResultSchema,
   mcpConsentSchema,
   getTicketToolResultSchema,
   listMyEscalationsToolArgumentsSchema,
@@ -93,12 +95,12 @@ describe('the MCP clients setting (ADR-0103 §6)', () => {
 
   it('reads the enabled clients, when the list last changed (null: never set, so none) and where each known client stands', () => {
     expect(mcpClientsSchema.safeParse({ clients: [], updatedAt: null, catalog: [standing(false, false)] }).success).toBe(true);
-    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'slackbot', conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false }], updatedAt: '2026-11-07T10:00:00.000Z', catalog: [standing(true, true)] }).success).toBe(true);
-    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'slackbot', conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false }], updatedAt: '2026-11-07T10:00:00.000Z', catalog: [standing(true, false)] }).success).toBe(true);
+    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'slackbot', conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, reply: false }], updatedAt: '2026-11-07T10:00:00.000Z', catalog: [standing(true, true)] }).success).toBe(true);
+    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'slackbot', conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, reply: false }], updatedAt: '2026-11-07T10:00:00.000Z', catalog: [standing(true, false)] }).success).toBe(true);
   });
 
   it('says, for each enabled client, every one of the four content permissions of ADR-0104 §7', () => {
-    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'claude', conversation: false, internalNotes: true, escalationDialogue: false, ticketData: false }], updatedAt: null, catalog: [] }).success).toBe(true);
+    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'claude', conversation: false, internalNotes: true, escalationDialogue: false, ticketData: false, reply: false }], updatedAt: null, catalog: [] }).success).toBe(true);
     expect(mcpClientsSchema.safeParse({ clients: [{ client: 'claude' }], updatedAt: null, catalog: [] }).success).toBe(false);
     expect(mcpClientsSchema.safeParse({ clients: [{ client: 'claude', conversation: false, internalNotes: true, escalationDialogue: false }], updatedAt: null, catalog: [] }).success).toBe(false);
   });
@@ -434,7 +436,7 @@ describe('the ticket data of get_ticket (ADR-0104 §5)', () => {
   });
 
   it('offers its own OAuth scope after the escalation dialogue (ADR-0104 §2)', () => {
-    expect(MCP_OAUTH_SCOPES).toEqual(['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes', 'mcp:escalation-dialogue', 'mcp:ticket-data']);
+    expect(MCP_OAUTH_SCOPES).toEqual(['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes', 'mcp:escalation-dialogue', 'mcp:ticket-data', 'mcp:reply']);
   });
 });
 
@@ -581,5 +583,26 @@ describe('the count_tickets tool result (ADR-0128 §3, §4)', () => {
     expect(countTicketsToolResultSchema.safeParse({ ...base, total: { count: MCP_TICKET_COUNT_CAP + 1, capped: true } }).success).toBe(false);
     expect(countTicketsToolResultSchema.safeParse({ ...base, total: { count: -1, capped: false } }).success).toBe(false);
     expect(countTicketsToolResultSchema.parse({ ...base, email: 'jane@example.com' })).not.toHaveProperty('email');
+  });
+
+  it('reply_to_ticket: takes a number and a non-empty text of the panel\'s largest length, and nothing else (ADR-0153 §1)', () => {
+    expect(replyToTicketToolArgumentsSchema.parse({ ticket: 'IBU-1042', body: 'Hello' })).toEqual({ ticket: 'IBU-1042', body: 'Hello' });
+    expect(replyToTicketToolArgumentsSchema.safeParse({ ticket: 'IBU-1042', body: 'x'.repeat(25_000) }).success).toBe(true);
+    for (const args of [
+      { ticket: 'IBU-1042', body: '' },
+      { ticket: 'IBU-1042', body: 'x'.repeat(25_001) },
+      { ticket: 'ibu-1042', body: 'Hello' },
+      { body: 'Hello' },
+      { ticket: 'IBU-1042', body: 'Hello', attachmentIds: [] },
+      { ticket: 'IBU-1042', body: 'Hello', cc: { add: ['a@example.com'] } },
+      { ticket: 'IBU-1042', body: 'Hello', statusId: 'x' },
+    ]) {
+      expect(replyToTicketToolArgumentsSchema.safeParse(args).success).toBe(false);
+    }
+  });
+
+  it('reply_to_ticket: answers facts only', () => {
+    const facts = { ticket: 'IBU-1042', messageId: '00000000-0000-7000-8000-0000000000a1', sendAt: '2026-12-15T12:01:00.000Z', url: null };
+    expect(replyToTicketToolResultSchema.parse({ ...facts, body: 'Secret', email: 'jane@example.com' })).toEqual(facts);
   });
 });

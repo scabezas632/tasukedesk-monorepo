@@ -4,7 +4,7 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { MCP_CLIENT_IDS } from '../../application/mcp-client.js';
 import type { McpClientEntry, McpClientId } from '../../application/mcp-client.js';
-import type { IntegrationContentSetting, IntegrationSettings, McpClientsSetting, McpContentDelegationSetting, PersonalAccessTokensSetting, SlackDirectMessagesSetting } from '../../application/ports/integration-settings.js';
+import type { IntegrationContentSetting, IntegrationSettings, McpActionsDelegationSetting, McpClientsSetting, McpContentDelegationSetting, McpReplyLimitSetting, PersonalAccessTokensSetting, SlackDirectMessagesSetting } from '../../application/ports/integration-settings.js';
 import { mcpContentOf } from '../../../shared/kernel/mcp-content.js';
 
 export const INTEGRATION_SETTINGS_COLLECTION = 'integration_settings';
@@ -29,6 +29,10 @@ export interface IntegrationSettingDoc {
   mcpClients?: SettingSubdoc<McpClientEntryDoc[]>;
   /** ADR-0104 §7: whether a PRODUCT_ADMIN may turn the MCP content of their products on and off; absent: off. */
   mcpContentByProductAdmins?: SettingSubdoc<boolean>;
+  /** ADR-0153 §5: whether a PRODUCT_ADMIN may turn the MCP actions of their products on and off; absent: off. */
+  mcpActionsByProductAdmins?: SettingSubdoc<boolean>;
+  /** ADR-0153 §7: the maximum of replies per agent per hour MCP clients may send; absent: the default (20). */
+  mcpReplyLimitPerHour?: SettingSubdoc<number>;
   /** ADR-0131 §4: whether the organization lets its agents create personal access tokens; absent: off. */
   personalAccessTokens?: SettingSubdoc<boolean>;
   /** ADR-0140 §5: whether the organization turned on the direct messages of Slack; absent: off. */
@@ -45,6 +49,8 @@ export interface McpClientEntryDoc {
   internalNotes?: boolean;
   escalationDialogue?: boolean;
   ticketData?: boolean;
+  /** ADR-0153 §5: whether the client may reply to tickets as the agent; absent: off (an entry of before ADR-0153 reads the same, no migration). */
+  reply?: boolean;
 }
 
 const McpClientEntrySchema = new Schema<McpClientEntryDoc>(
@@ -54,6 +60,7 @@ const McpClientEntrySchema = new Schema<McpClientEntryDoc>(
     internalNotes: { type: Boolean, required: false },
     escalationDialogue: { type: Boolean, required: false },
     ticketData: { type: Boolean, required: false },
+    reply: { type: Boolean, required: false },
   },
   { _id: false },
 );
@@ -73,6 +80,18 @@ export const IntegrationSettingSchema = new Schema<IntegrationSettingDoc>(
     mcpContentByProductAdmins: {
       type: new Schema<SettingSubdoc<boolean>>(
         { value: { type: Boolean, required: true }, updatedAt: { type: Date, required: true }, updatedBy: { type: Schema.Types.UUID, required: true } },
+        { _id: false },
+      ),
+    },
+    mcpActionsByProductAdmins: {
+      type: new Schema<SettingSubdoc<boolean>>(
+        { value: { type: Boolean, required: true }, updatedAt: { type: Date, required: true }, updatedBy: { type: Schema.Types.UUID, required: true } },
+        { _id: false },
+      ),
+    },
+    mcpReplyLimitPerHour: {
+      type: new Schema<SettingSubdoc<number>>(
+        { value: { type: Number, required: true }, updatedAt: { type: Date, required: true }, updatedBy: { type: Schema.Types.UUID, required: true } },
         { _id: false },
       ),
     },
@@ -117,7 +136,7 @@ export class MongoIntegrationSettings implements IntegrationSettings {
     const setting = (await this.settings.findOne({}))?.mcpClients;
     if (setting === undefined) return undefined;
     // A client this build does not know (written by a newer one) is not enabled here.
-    const clients: McpClientEntry[] = setting.value.flatMap((entry) => (isMcpClientId(entry.client) ? [{ client: entry.client, ...mcpContentOf(entry) }] : []));
+    const clients: McpClientEntry[] = setting.value.flatMap((entry) => (isMcpClientId(entry.client) ? [{ client: entry.client, ...mcpContentOf(entry), reply: entry.reply === true }] : []));
     return { clients, updatedAt: setting.updatedAt, updatedBy: fromBinary(setting.updatedBy) };
   }
 
@@ -130,7 +149,7 @@ export class MongoIntegrationSettings implements IntegrationSettings {
     const stored = (await this.settings.findOne({}))?.mcpClients?.value ?? [];
     const entriesOfUnknownClients = stored.filter((entry) => !isMcpClientId(entry.client)).map((entry): McpClientEntryDoc => ({ ...entry }));
     const value: McpClientEntryDoc[] = [
-      ...clients.map((entry) => ({ client: entry.client, conversation: entry.conversation, internalNotes: entry.internalNotes, escalationDialogue: entry.escalationDialogue, ticketData: entry.ticketData })),
+      ...clients.map((entry) => ({ client: entry.client, conversation: entry.conversation, internalNotes: entry.internalNotes, escalationDialogue: entry.escalationDialogue, ticketData: entry.ticketData, reply: entry.reply })),
       ...entriesOfUnknownClients,
     ];
     await this.settings.updateOne({}, { $set: { mcpClients: { value, updatedAt: at, updatedBy: toBinary(agentId) } } }, { upsert: true });
@@ -143,6 +162,24 @@ export class MongoIntegrationSettings implements IntegrationSettings {
 
   async configureMcpContentDelegation(value: boolean, at: Date, agentId: string): Promise<void> {
     await this.settings.updateOne({}, { $set: { mcpContentByProductAdmins: { value, updatedAt: at, updatedBy: toBinary(agentId) } } }, { upsert: true });
+  }
+
+  async mcpActionsDelegation(): Promise<McpActionsDelegationSetting | undefined> {
+    const setting = (await this.settings.findOne({}))?.mcpActionsByProductAdmins;
+    return setting === undefined ? undefined : { value: setting.value, updatedAt: setting.updatedAt, updatedBy: fromBinary(setting.updatedBy) };
+  }
+
+  async configureMcpActionsDelegation(value: boolean, at: Date, agentId: string): Promise<void> {
+    await this.settings.updateOne({}, { $set: { mcpActionsByProductAdmins: { value, updatedAt: at, updatedBy: toBinary(agentId) } } }, { upsert: true });
+  }
+
+  async mcpReplyLimit(): Promise<McpReplyLimitSetting | undefined> {
+    const setting = (await this.settings.findOne({}))?.mcpReplyLimitPerHour;
+    return setting === undefined ? undefined : { value: setting.value, updatedAt: setting.updatedAt, updatedBy: fromBinary(setting.updatedBy) };
+  }
+
+  async configureMcpReplyLimit(value: number, at: Date, agentId: string): Promise<void> {
+    await this.settings.updateOne({}, { $set: { mcpReplyLimitPerHour: { value, updatedAt: at, updatedBy: toBinary(agentId) } } }, { upsert: true });
   }
 
   async personalAccessTokens(): Promise<PersonalAccessTokensSetting | undefined> {

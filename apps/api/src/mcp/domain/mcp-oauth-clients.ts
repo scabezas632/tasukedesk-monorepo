@@ -14,8 +14,10 @@ export const MCP_INTERNAL_NOTES_SCOPE = 'mcp:internal-notes';
 export const MCP_ESCALATION_DIALOGUE_SCOPE = 'mcp:escalation-dialogue';
 /** ADR-0104 §2: the ticket data, tags and custom field values (`get_ticket`, `list_ticket_fields`, the filters of `search_tickets`). */
 export const MCP_TICKET_DATA_SCOPE = 'mcp:ticket-data';
+/** ADR-0153 §4: replying to a ticket as the agent (`reply_to_ticket`). Asked for apart in the consent, and never added to a grant that was issued without it. */
+export const MCP_REPLY_SCOPE = 'mcp:reply';
 /** Mirrors `MCP_OAUTH_SCOPES` of `@tasuke/contracts`, in its order (a test fails when they diverge). */
-export const MCP_SCOPES = [MCP_TICKETS_SCOPE, MCP_CONVERSATION_SCOPE, MCP_INTERNAL_NOTES_SCOPE, MCP_ESCALATION_DIALOGUE_SCOPE, MCP_TICKET_DATA_SCOPE] as const;
+export const MCP_SCOPES = [MCP_TICKETS_SCOPE, MCP_CONVERSATION_SCOPE, MCP_INTERNAL_NOTES_SCOPE, MCP_ESCALATION_DIALOGUE_SCOPE, MCP_TICKET_DATA_SCOPE, MCP_REPLY_SCOPE] as const;
 export type McpScope = (typeof MCP_SCOPES)[number];
 
 /**

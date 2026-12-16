@@ -11,25 +11,27 @@ export type McpClientId = (typeof MCP_CLIENT_IDS)[number];
 
 /**
  * One enabled client as the organization keeps it, with the four kinds of ticket content the organization allows it to receive (ADR-0104 §7: the first key of
- * each kind, off by default; the second is the product's switch).
+ * each kind, off by default; the second is the product's switch) and whether it may reply to tickets as the agent (ADR-0153 §5: the client key of the action,
+ * off by default; the second is the product's switch). Slackbot never has `reply` (§6).
  */
 export interface McpClientEntry extends McpContentFlags {
   readonly client: McpClientId;
+  readonly reply: boolean;
 }
 
-/** An entry as a request or a store of before ADR-0104 gives it: a kind left out is off. */
-export type McpClientEntryInput = { readonly client: McpClientId } & Readonly<Partial<Record<keyof McpContentFlags, boolean | undefined>>>;
+/** An entry as a request or a store of before ADR-0104 and ADR-0153 gives it: a kind or `reply` left out is off. */
+export type McpClientEntryInput = { readonly client: McpClientId; readonly reply?: boolean | undefined } & Readonly<Partial<Record<keyof McpContentFlags, boolean | undefined>>>;
 
-/** Each client once (its first entry), in the order of `MCP_CLIENT_IDS`, with its four flags said: two lists that enable the same clients with the same flags are the same list. */
+/** Each client once (its first entry), in the order of `MCP_CLIENT_IDS`, with its four content flags and `reply` said: two lists that enable the same clients with the same flags are the same list. */
 export function canonicalMcpClients(entries: readonly McpClientEntryInput[]): readonly McpClientEntry[] {
   return MCP_CLIENT_IDS.flatMap((client) => {
     const first = entries.find((entry) => entry.client === client);
-    return first === undefined ? [] : [{ client, ...mcpContentOf(first) }];
+    return first === undefined ? [] : [{ client, ...mcpContentOf(first), reply: first.reply === true }];
   });
 }
 
 export const sameMcpClients = (a: readonly McpClientEntry[], b: readonly McpClientEntry[]): boolean =>
-  a.length === b.length && a.every((entry, index) => entry.client === b[index]?.client && sameMcpContent(entry, b[index]));
+  a.length === b.length && a.every((entry, index) => entry.client === b[index]?.client && sameMcpContent(entry, b[index]) && entry.reply === b[index]?.reply);
 
 /** Why a client cannot be enabled now. Mirrors `MCP_CLIENT_UNAVAILABLE_REASONS` of `@tasuke/contracts`. */
 export type McpClientUnavailableReason = 'SLACK_NOT_CONNECTED' | 'SLACK_SIGNING_SECRET_MISSING';

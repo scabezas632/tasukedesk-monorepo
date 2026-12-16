@@ -105,9 +105,12 @@ import type {
   ConfigureIntegrationContentRequest,
   ConfigureInternalRequestsRequest,
   ConfigureLinearProductLinkRequest,
+  ConfigureMcpActionsDelegationRequest,
   ConfigureMcpClientsRequest,
   ConfigureMcpContentDelegationRequest,
+  ConfigureMcpReplyLimitRequest,
   ConfigurePersonalAccessTokensSettingRequest,
+  ConfigureProductMcpActionsRequest,
   ConfigureProductMcpContentRequest,
   ConfigureReplySettingsRequest,
   ConfigureSatisfactionSurveyRequest,
@@ -192,12 +195,14 @@ import type {
   MailboxConnected,
   MailboxCreated,
   MailboxList,
+  McpActionsDelegation,
   McpClients,
   McpConsent,
   McpConsentDecision,
   McpConsentDecisionRequest,
   McpConsentDenialRequest,
   McpContentDelegation,
+  McpReplyLimit,
   McpSignInBound,
   McpSigningKeyRotation,
   Me,
@@ -240,6 +245,7 @@ import type {
   ProductGroupWidgetAppearance,
   ProductGroupWidgetLogosUploadBody,
   ProductList,
+  ProductMcpActions,
   ProductMcpContent,
   ProductSla,
   ProductUsages,
@@ -4108,6 +4114,62 @@ export const mailboxesStart = async (id: string, options?: Parameters<typeof tas
 
 
 
+export const getMcpActionsDelegationReadUrl = () => {
+
+
+
+
+  return `/v1/mcp-actions-delegation`
+}
+
+export const mcpActionsDelegationRead = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<McpActionsDelegation> => {
+
+  return tasukeFetch<McpActionsDelegation>(getMcpActionsDelegationReadUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getMcpActionsDelegationConfigureUrl = () => {
+
+
+
+
+  return `/v1/mcp-actions-delegation`
+}
+
+export const mcpActionsDelegationConfigure = async (configureMcpActionsDelegationRequest: ConfigureMcpActionsDelegationRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<McpActionsDelegation> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<McpActionsDelegation>(getMcpActionsDelegationConfigureUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(configureMcpActionsDelegationRequest)
+  }
+);}
+
+
+
 export const getMcpClientsReadUrl = () => {
 
 
@@ -4215,6 +4277,62 @@ return tasukeFetch<McpContentDelegation>(getMcpContentDelegationConfigureUrl(),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(configureMcpContentDelegationRequest)
+  }
+);}
+
+
+
+export const getMcpReplyLimitReadUrl = () => {
+
+
+
+
+  return `/v1/mcp-reply-limit`
+}
+
+export const mcpReplyLimitRead = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<McpReplyLimit> => {
+
+  return tasukeFetch<McpReplyLimit>(getMcpReplyLimitReadUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getMcpReplyLimitConfigureUrl = () => {
+
+
+
+
+  return `/v1/mcp-reply-limit`
+}
+
+export const mcpReplyLimitConfigure = async (configureMcpReplyLimitRequest: ConfigureMcpReplyLimitRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<McpReplyLimit> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<McpReplyLimit>(getMcpReplyLimitConfigureUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(configureMcpReplyLimitRequest)
   }
 );}
 
@@ -7438,6 +7556,63 @@ return tasukeFetch<LinearProductLinkState>(getLinearProductLinkConfigureUrl(prod
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(configureLinearProductLinkRequest)
+  }
+);}
+
+
+
+export const getProductsMcpActionsUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/mcp-actions`
+}
+
+export const productsMcpActions = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductMcpActions> => {
+
+  return tasukeFetch<ProductMcpActions>(getProductsMcpActionsUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getProductsConfigureMcpActionsUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/mcp-actions`
+}
+
+export const productsConfigureMcpActions = async (productId: string,
+    configureProductMcpActionsRequest: ConfigureProductMcpActionsRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getProductsConfigureMcpActionsUrl(productId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(configureProductMcpActionsRequest)
   }
 );}
 
