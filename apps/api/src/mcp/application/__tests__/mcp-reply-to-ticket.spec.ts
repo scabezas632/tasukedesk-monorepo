@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { McpClientId } from '../../../installation/application/mcp-client.js';
@@ -17,6 +18,7 @@ const TICKET = '00000000-0000-7000-8000-0000000000e1';
 const MESSAGE = '00000000-0000-7000-8000-0000000000d1';
 const ATTACHMENT = '00000000-0000-7000-8000-0000000000f1';
 const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000a1', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }, { productId: OTHER, role: 'AGENT' }], teamIds: [] };
+const agentId = (): string => (agent.type === 'AGENT' ? agent.agentId : '');
 const sendAt = new Date('2026-12-15T12:01:00.000Z');
 const SCOPES = ['mcp:tickets', 'mcp:reply'];
 
@@ -28,10 +30,12 @@ interface Switches {
   decision: { allowed: boolean; retryAfterSeconds: number };
   replied: Result<{ messageId: string; sendAt: Date }, ReplyToCustomerError>;
   fault?: Error;
+  refundFault?: Error;
 }
 
 function world(overrides: Partial<Switches> = {}) {
   const state: Switches = { client: true, product: true, visible: true, found: Some(TICKET), decision: { allowed: true, retryAfterSeconds: 0 }, replied: Ok({ messageId: MESSAGE, sendAt }), ...overrides };
+  const logger = new FakeAppLogger();
   const calls = { clientKeys: [] as McpClientId[], productKeys: [] as string[], lookups: 0, reads: [] as GetTicketQuery[], consumed: [] as McpReplyAgent[], refunded: [] as McpReplyAgent[], replies: [] as ReplyToCustomerCommand[] };
   const read = new McpReplyToTicket({
     facts: { idOfNumber: () => { calls.lookups += 1; return Promise.resolve(state.found); } },
@@ -48,11 +52,12 @@ function world(overrides: Partial<Switches> = {}) {
     },
     limit: {
       consume: (who) => { calls.consumed.push(who); return Promise.resolve(state.decision); },
-      refund: (who) => { calls.refunded.push(who); return Promise.resolve(); },
+      refund: (who) => { calls.refunded.push(who); return state.refundFault === undefined ? Promise.resolve() : Promise.reject(state.refundFault); },
     },
     reply: { execute: (command) => { calls.replies.push(command); return state.fault === undefined ? Promise.resolve(state.replied) : Promise.reject(state.fault); } },
+    logger,
   });
-  return { read, calls, state };
+  return { read, calls, state, logger };
 }
 
 const refusalOf = (result: Result<unknown, unknown>): unknown => {
@@ -145,6 +150,42 @@ describe('McpReplyToTicket (ADR-0153)', () => {
     w = world({ fault: new Error('boom') });
     await expect(ask(w.read)).rejects.toThrow('boom');
     expect(w.calls.refunded).toEqual(w.calls.consumed);
+  });
+
+  it('still answers the typed refusal when the refund fails, and logs the failure by ids and error name', async () => {
+    w = world({ replied: Err(new ReplyNotAllowedError()), refundFault: new TypeError('db down for jane@example.com') });
+    expect(refusalOf(await ask(w.read, { body: 'Secret body text' }))).toEqual({ kind: 'unavailable' });
+    expect(w.logger.errors).toEqual([{ event: 'mcp_reply_refund_failed', fields: { tenantId: TEST_TENANT_ID, agentId: agentId(), ticketId: TICKET, client: 'claude', errorName: 'TypeError' } }]);
+    expect(JSON.stringify(w.logger.errors)).not.toContain('jane@example.com');
+  });
+
+  it('rethrows the original fault when the refund fails too, and logs the refund failure', async () => {
+    w = world({ fault: new Error('boom'), refundFault: new RangeError('refund down') });
+    await expect(ask(w.read)).rejects.toThrow('boom');
+    expect(w.logger.errors).toMatchObject([{ event: 'mcp_reply_refund_failed', fields: { ticketId: TICKET, errorName: 'RangeError' } }]);
+  });
+
+  it('logs the closed code of a refusal collapsed into unavailable, never the body, the customer or the text', async () => {
+    w = world({ replied: Err(new MailboxReadOnlyError()) });
+    expect(refusalOf(await ask(w.read, { body: 'Canary body for jane@example.com' }))).toEqual({ kind: 'unavailable' });
+    expect(w.logger.warnings).toEqual([{ event: 'mcp_reply_refused', fields: { tenantId: TEST_TENANT_ID, agentId: agentId(), ticketId: TICKET, client: 'claude', code: new MailboxReadOnlyError().code } }]);
+    expect(JSON.stringify([w.logger.warnings, w.logger.errors, w.logger.infos])).not.toMatch(/Canary|jane@example\.com/u);
+  });
+
+  it('does not log the refusals that already have a typed answer', async () => {
+    w = world({ replied: Err(new TicketNotFoundError()) });
+    await ask(w.read);
+    expect(w.logger.warnings).toEqual([]);
+  });
+
+  it.each([
+    ['a contact', { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: '00000000-0000-7000-8000-0000000000c1', productId: PRODUCT } as unknown as ActorRef],
+    ['a service', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000k1', scopes: ['tickets:read'] } satisfies ActorRef],
+  ])('refuses %s with no lookup and no unit spent, and does not list the tool', async (_name, actor) => {
+    expect(refusalOf(await ask(w.read, { actor }))).toEqual({ kind: 'unavailable' });
+    expect(w.calls).toMatchObject({ clientKeys: [], lookups: 0, reads: [], consumed: [], replies: [] });
+    expect(await w.read.listedFor({ actor, client: 'claude', scopes: SCOPES })).toBe(false);
+    expect(w.calls.clientKeys).toEqual([]);
   });
 
   describe('listing', () => {

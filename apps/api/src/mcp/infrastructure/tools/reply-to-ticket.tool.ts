@@ -1,6 +1,6 @@
 import { replyToTicketToolArgumentsSchema, replyToTicketToolResultSchema } from '@tasuke/contracts';
 import type { ReplyToTicketToolArguments, ReplyToTicketToolResult } from '@tasuke/contracts';
-import { REPLY_TO_TICKET_SCOPES } from '../../application/mcp-reply-to-ticket.js';
+import { MCP_REPLY_MINIMUM_UNDO_WINDOW_SECONDS, REPLY_TO_TICKET_SCOPES } from '../../application/mcp-reply-to-ticket.js';
 import type { McpReplyRefusal, McpReplyToTicket, McpReplyView } from '../../application/mcp-reply-to-ticket.js';
 import type { McpCallContext, McpTool, McpToolOutcome } from '../protocol/mcp-tool.js';
 import { GET_TICKET_NOT_FOUND_TEXT } from './get-ticket.tool.js';
@@ -54,7 +54,7 @@ export function replyToTicketTool(query: Pick<McpReplyToTicket, 'execute' | 'lis
     title: 'Reply to a ticket',
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     description:
-      'Replies to the customer of one support ticket by its exact number (for example IBU-1042), as the signed-in agent and with their signature, only when your organization and the ticket\'s product allow it. The text is Markdown (bold, italic, lists, links); it never carries images or attachments, and nothing else of the ticket changes. IMPORTANT: before calling this tool, show the agent the full text of the reply and wait for their explicit approval; never send a reply the agent has not approved. The reply reaches the customer 60 seconds after the call, and the agent can undo it in the panel during that time. It answers the ticket number, the id of the reply, when it leaves and the link to the ticket in the panel.',
+      `Replies to the customer of one support ticket by its exact number (for example IBU-1042), as the signed-in agent and with their signature, only when your organization and the ticket's product allow it. The text is Markdown (bold, italic, lists, links); it never carries images or attachments, and nothing else of the ticket changes. IMPORTANT: before calling this tool, show the agent the full text of the reply and wait for their explicit approval; never send a reply the agent has not approved. The reply reaches the customer ${MCP_REPLY_MINIMUM_UNDO_WINDOW_SECONDS} seconds after the call, and the agent can undo it in the panel during that time. It answers the ticket number, the id of the reply, when it leaves and the link to the ticket in the panel.`,
     input: replyToTicketToolArgumentsSchema,
     output: replyToTicketToolResultSchema,
     scopes: REPLY_TO_TICKET_SCOPES,

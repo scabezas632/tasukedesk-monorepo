@@ -284,7 +284,7 @@ import { MCP_ACCESS_TOKENS, MCP_RATE_LIMIT_WINDOW_MODEL, MCP_SIGNING_KEY_RING_MO
       // ADR-0153: `reply_to_ticket`, the keys (client, product, scope) and the limit in front of `ReplyToCustomer`, the one way an agent writes to the customer.
       provide: McpReplyToTicket,
       useFactory: (facts: TicketFactsReader, tickets: GetTicket, clients: McpClientSwitch, products: ProductMcpActionsSwitch, limit: MongoMcpReplyRateLimit, reply: ReplyToCustomer) =>
-        new McpReplyToTicket({ facts, tickets, clients, products, limit, reply }),
+        new McpReplyToTicket({ facts, tickets, clients, products, limit, reply, logger: new NestAppLogger('Mcp') }),
       inject: [TICKET_FACTS_READER, GetTicket, McpClientSwitch, ProductMcpActionsSwitch, MongoMcpReplyRateLimit, ReplyToCustomer],
     },
     {

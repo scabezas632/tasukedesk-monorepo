@@ -7,6 +7,7 @@ import type { ActorRef } from '../../../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../../../shared/kernel/result.js';
 import type { Result } from '../../../../shared/kernel/result.js';
 import type { McpCaller } from '../../../application/mcp-caller.js';
+import { MCP_REPLY_MINIMUM_UNDO_WINDOW_SECONDS } from '../../../application/mcp-reply-to-ticket.js';
 import type { McpReplyRefusal, McpReplyView } from '../../../application/mcp-reply-to-ticket.js';
 import { McpToolServer } from '../../protocol/mcp-server.js';
 import type { McpCallContext } from '../../protocol/mcp-tool.js';
@@ -120,7 +121,8 @@ describe('the reply_to_ticket tool', () => {
     expect(tool?.name).toBe('reply_to_ticket');
     expect(tool?.annotations).toMatchObject({ title: 'Reply to a ticket', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true });
     expect(tool?.description).toMatch(/show the agent the full text.*explicit approval/su);
-    expect(tool?.description).toContain('60 seconds');
+    expect(tool?.description).toContain(`${MCP_REPLY_MINIMUM_UNDO_WINDOW_SECONDS} seconds`);
+    expect(tool?.description).toContain('60 seconds'); // ADR-0153 §3: the longest undo window a product can have today
     expect(serverOf(hidden).scopesRequiredBy(JSON.stringify(call({ ticket: 'BIL-7', body: 'Hello' })))).toEqual(['mcp:reply']);
   });
 });

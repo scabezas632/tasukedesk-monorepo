@@ -1,7 +1,9 @@
+import type { McpClientId } from '../../installation/application/mcp-client.js';
 import type { McpClientSwitch } from '../../installation/application/mcp-clients.js';
 import type { ProductMcpActionsSwitch } from '../../products/application/product-mcp-actions.js';
 import { checkMarkdownBody } from '../../shared/kernel/message-body.js';
 import type { GetTicketQuery, TicketView } from '../../ticketing/application/get-ticket.js';
+import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { ReplyToCustomer } from '../../ticketing/application/reply-to-customer.js';
 import type { TicketFactsReader } from '../../ticketing/application/ports/ticket-facts.reader.js';
 import { MAX_UNDO_WINDOW_SECONDS } from '../../shared/kernel/reply-settings.js';
@@ -10,7 +12,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { InvalidMessageDataError, InvalidMessageMarkdownError, TicketNotFoundError } from '../../ticketing/domain/ticketing.errors.js';
 import { MCP_REPLY_SCOPE } from '../domain/mcp-oauth-clients.js';
 import type { McpCaller } from './mcp-caller.js';
-import type { McpReplyRateLimit } from './ports/mcp-reply-rate-limit.js';
+import type { McpReplyAgent, McpReplyRateLimit } from './ports/mcp-reply-rate-limit.js';
 
 /** The OAuth scopes of `reply_to_ticket`: its own one (ADR-0153 §4). */
 export const REPLY_TO_TICKET_SCOPES: readonly string[] = [MCP_REPLY_SCOPE];
@@ -45,6 +47,7 @@ export interface McpReplyToTicketDeps {
   readonly products: Pick<ProductMcpActionsSwitch, 'replyAllowed' | 'productsAllowingReply'>;
   readonly limit: McpReplyRateLimit;
   readonly reply: Pick<ReplyToCustomer, 'execute'>;
+  readonly logger: AppLogger;
 }
 
 /**
@@ -85,18 +88,29 @@ export class McpReplyToTicket {
         viaMcpClient: client,
       });
     } catch (error) {
-      await this.deps.limit.refund(agent); // a fault is not a reply
+      await this.refund(agent, ticketId, client); // a fault is not a reply; a failed refund never hides the fault
       throw error;
     }
     if (sent.isErr()) {
-      await this.deps.limit.refund(agent);
+      await this.refund(agent, ticketId, client);
       const error = sent.unwrapErr();
       if (error instanceof TicketNotFoundError) return Err({ kind: 'not_found' });
       if (error instanceof InvalidMessageDataError || error instanceof InvalidMessageMarkdownError) return Err({ kind: 'invalid' });
+      // The assistant learns nothing (ADR-0153 §1); the operator learns the closed code of the refusal, never the text or the customer.
+      this.deps.logger.warn('mcp_reply_refused', { tenantId: agent.tenantId, agentId: agent.agentId, ticketId, client, code: error.code });
       return Err({ kind: 'unavailable' });
     }
     const { messageId, sendAt } = sent.unwrap();
     return Ok({ ticketId, productId: view.productId, number: view.number, messageId, sendAt });
+  }
+
+  /** Gives the unit back; a refund that fails is logged by ids and error name and never replaces what the call was going to answer or throw. */
+  private async refund(agent: McpReplyAgent, ticketId: string, client: McpClientId): Promise<void> {
+    try {
+      await this.deps.limit.refund(agent);
+    } catch (failure) {
+      this.deps.logger.error('mcp_reply_refund_failed', { tenantId: agent.tenantId, agentId: agent.agentId, ticketId, client, errorName: failure instanceof Error ? failure.name : 'Unknown' });
+    }
   }
 
   /**
