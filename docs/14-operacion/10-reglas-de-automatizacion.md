@@ -105,8 +105,8 @@ tickets: el cliente no escribió nada nuevo. Los productos que ya existían reci
 
 **Por evento:** ticket creado; cliente respondió; cambió el estado (incluye reapertura y el paso automático a
 «Esperando al cliente»); cambió asignado, prioridad o tema; SLA vencido; derivación creada; se deriva a un equipo; se abre
-una solicitud interna; ticket creado por un movimiento desde otro producto; ticket creado por una división desde otro
-producto.
+una solicitud interna; termina el ticket de origen de una solicitud interna; ticket creado por un movimiento desde otro
+producto; ticket creado por una división desde otro producto.
 
 **Se crea una derivación o Se deriva a un equipo** ([ADR-0149](../adr/0149-disparador-derivacion-a-un-equipo.md)):
 
@@ -139,6 +139,26 @@ ticket** con «Tecnología».
   interno. Las notas internas, los avisos a agentes, las etiquetas y el resto de las acciones sí se pueden usar.
 - Corre una vez por solicitud: si desde el mismo ticket se abren dos, corre dos veces. Agregar una etiqueta que el ticket ya
   tiene no cambia nada, pero una nota interna o un aviso a agentes se repite.
+
+**Termina el ticket de origen** ([ADR-0154](../adr/0154-aviso-y-disparador-cuando-termina-el-ticket-de-origen.md)): corre
+en el producto que **recibió** una solicitud interna y actúa sobre **el ticket de la solicitud**, cuando el ticket desde el
+que se abrió se resuelve, se cierra o se descarta. Solo corre si la solicitud sigue abierta en ese momento.
+
+Ejemplo: para resolver las solicitudes cuyo ticket de origen se resolvió o se cerró, usa el disparador **Termina el ticket
+de origen**, la condición **Estado del ticket de origen no es Descartado** y la acción **Cambiar el estado** a un estado
+resuelto, con una nota interna. Conviene un estado resuelto y no uno cerrado: si quien abrió la solicitud vuelve a
+escribir, un ticket resuelto se reabre, y uno cerrado ya no acepta mensajes.
+
+- **Estado del ticket de origen** compara en qué estado quedó el ticket de origen (**es** o **no es** «Resuelto», «Cerrado»
+  o «Descartado») y solo se puede usar con **Termina el ticket de origen**. Mira el ticket de origen, no el de la
+  solicitud; las condiciones de estado siguen mirando el ticket de la solicitud. Sin esta condición, la regla corre en los
+  tres casos.
+- Si el ticket de origen se resuelve y después se cierra, la regla corre dos veces sobre una solicitud que siguió abierta.
+- Corre aunque el ticket de origen lo haya terminado otra regla, como la de cerrar los resueltos tras N días.
+- **Termina el ticket de origen** no permite **Enviar aviso al cliente**: quien pidió la solicitud es un agente. Para
+  avisarle a alguien, usa **Avisar a agentes**.
+- Sin una regla, la solicitud no cambia: su cabecera muestra «Ticket de origen resuelto el …» (o cerrado, o descartado),
+  su historial lo registra y se avisa a su asignado o, si no tiene, a su equipo.
 
 **Por tiempo:** cantidad de minutos, horas o días en el **estado actual**, con alcance por categoría de estado y,
 opcionalmente, un estado concreto. No aplica a tickets cerrados, descartados ni en triage; los resueltos sí entran. El
@@ -273,7 +293,9 @@ La prueba no cambia el ticket, no avisa a nadie y no queda en el historial. Ten 
 - En una regla por evento, supone que el evento acaba de ocurrir. Con **Se deriva a un equipo**, elige en **Derivado a**
   el equipo al que llegó el ticket; sin un equipo, la condición **Equipo de la derivación** no se cumple. Con **Se abre una
   solicitud interna**, elige en **Solicitud a** el producto al que se abrió la solicitud; sin un producto, la condición
-  **Producto de la solicitud** no se cumple, ni con **es** ni con **no es**.
+  **Producto de la solicitud** no se cumple, ni con **es** ni con **no es**. Con **Termina el ticket de origen**, elige en
+  **Estado del ticket de origen** cómo quedó; sin elegirlo, esa condición no se cumple, ni con **es** ni con **no es**. Si
+  el ticket no nació de una solicitud interna, la prueba avisa que la regla nunca corre sobre él.
 - Prueba **solo esa regla**, no las demás de la lista, ni revisa si está encendida.
 - No cuenta el límite de avisos por dirección de correo.
 - Si el aviso pide los campos que faltan, dice «No podría» cuando no falta ninguno, cuando ya se pidieron todos o cuando no
