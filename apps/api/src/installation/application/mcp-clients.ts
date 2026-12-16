@@ -1,5 +1,5 @@
 import { InsufficientRoleError } from '../../identity/domain/identity.errors.js';
-import { McpReplyNotOfferedError } from '../domain/mcp-clients.errors.js';
+import { McpActionNotOfferedError, McpReplyNotOfferedError } from '../domain/mcp-clients.errors.js';
 import { SlackNotConnectedError, SlackSigningSecretMissingError } from '../../slack/domain/slack.errors.js';
 import type { EventRecorder } from '../../shared/application/event-recorder.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
@@ -11,6 +11,8 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalMcpClients, mcpClientCatalog, mcpClientUnavailableReason, sameMcpClients } from './mcp-client.js';
 import type { McpClientEntry, McpClientEntryInput, McpClientId, McpClientStanding, SlackStanding } from './mcp-client.js';
+import { mcpActionsOn } from '../../shared/kernel/mcp-actions.js';
+import type { McpAction } from '../../shared/kernel/mcp-actions.js';
 import { NO_MCP_CONTENT, mcpContentOf } from '../../shared/kernel/mcp-content.js';
 import type { McpContentFlags } from '../../shared/kernel/mcp-content.js';
 import type { IntegrationSettings } from './ports/integration-settings.js';
@@ -59,7 +61,7 @@ export class GetMcpClients {
   }
 }
 
-export type ConfigureMcpClientsError = InsufficientRoleError | McpReplyNotOfferedError | SlackNotConnectedError | SlackSigningSecretMissingError;
+export type ConfigureMcpClientsError = InsufficientRoleError | McpReplyNotOfferedError | McpActionNotOfferedError | SlackNotConnectedError | SlackSigningSecretMissingError;
 
 export interface ConfigureMcpClientsCommand {
   readonly actor: ActorRef;
@@ -71,8 +73,8 @@ export interface ConfigureMcpClientsCommand {
 /**
  * ADR-0103 §6: a TENANT_ADMIN sets which MCP clients the organization enables, and for each one which kinds of ticket content it may receive (ADR-0104 §7;
  * each one is data leaving to a third party, so a product administrator never decides it: golden rule 9, here), and whether it may reply to tickets as the agent
- * (ADR-0153 §5, refused for Slackbot with `McpReplyNotOfferedError`). A real change (a client or a flag) is kept with its
- * instant and author and recorded for the audit trail (`installation.mcp-clients-configured`, `{ clients }` with the four flags and `reply` of each), in one unit of work; setting the list it already has changes and records nothing. Without Slack connected there is no Slackbot (ADR-0077 §8,
+ * (ADR-0153 §5, refused for Slackbot with `McpReplyNotOfferedError`) and which of the four action groups of ADR-0156 §8 it may take (refused for Slackbot with `McpActionNotOfferedError`). A real change (a client or a flag) is kept with its
+ * instant and author and recorded for the audit trail (`installation.mcp-clients-configured`, `{ clients }` with the four flags and the five actions of each), in one unit of work; setting the list it already has changes and records nothing. Without Slack connected there is no Slackbot (ADR-0077 §8,
  * scoped to Slackbot by ADR-0103 §6), nor without the signing secret of its app (ADR-0077 §5): ENABLING it is refused then, after the role is checked, Slack
  * first and the secret second; keeping it enabled (what it needs went away later) or disabling it is always allowed, so an administrator can always cut the
  * data that leaves.
@@ -90,8 +92,11 @@ export class ConfigureMcpClients {
     const { actor } = command;
     if (actor.type !== 'AGENT' || !isTenantAdmin(actor)) return Err(new InsufficientRoleError('TENANT_ADMIN'));
     const clients = canonicalMcpClients(command.clients);
-    // ADR-0153 §6: Slackbot's MCP never lists or runs the reply tool, so its entry never carries the permission (the panel does not offer it either).
-    if (clients.some((entry) => entry.client === 'slackbot' && entry.reply)) return Err(new McpReplyNotOfferedError('slackbot'));
+    // ADR-0153 §6, ADR-0156 §9: Slackbot's MCP never lists or runs the action tools, so its entry never carries their permissions (the panel does not offer them either).
+    const slackbot = clients.find((entry) => entry.client === 'slackbot');
+    if (slackbot?.reply === true) return Err(new McpReplyNotOfferedError('slackbot'));
+    const offered = slackbot === undefined ? undefined : mcpActionsOn(slackbot)[0];
+    if (offered !== undefined) return Err(new McpActionNotOfferedError('slackbot', offered));
     const ctx = this.contexts.create({ actor, correlationId: command.correlationId });
     const slack = await slackStandingOf(this.slack);
     return this.unitOfWork.run(async (): Promise<Result<McpClientsView, ConfigureMcpClientsError>> => {
@@ -129,11 +134,17 @@ export class McpClientSwitch {
   }
 
   /**
-   * ADR-0153 §5: whether the organization allows a client to reply to tickets as the agent now (the client key of the action; the product's switch is the second),
-   * false while the client is not enabled or its entry does not say it, and always for Slackbot (§6). Asked on every call: withdrawing it cuts the next call.
+   * ADR-0153 §5, ADR-0156 §8: whether the organization allows a client to take an action as the agent now (the client key of the action; the product's switch is
+   * the second), false while the client is not enabled or its entry does not say it, and always for Slackbot (ADR-0153 §6, ADR-0156 §9). Asked on every call:
+   * withdrawing it cuts the next call.
    */
-  async replyAllowed(client: McpClientId): Promise<boolean> {
+  async actionAllowed(client: McpClientId, action: McpAction): Promise<boolean> {
     if (client === 'slackbot') return false;
-    return (await this.settings.mcpClients())?.clients.find((entry) => entry.client === client)?.reply === true;
+    return (await this.settings.mcpClients())?.clients.find((entry) => entry.client === client)?.[action] === true;
+  }
+
+  /** ADR-0153 §5: whether the organization allows a client to reply to tickets as the agent now (`actionAllowed` for `reply`). */
+  async replyAllowed(client: McpClientId): Promise<boolean> {
+    return this.actionAllowed(client, 'reply');
   }
 }

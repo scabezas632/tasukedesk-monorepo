@@ -29,7 +29,7 @@ import { copySlaPolicySet, initialSlaPolicySet, MAX_SLA_POLICIES, parseSlaPolicy
 import type { SlaPolicy, SlaPolicySet, SlaPolicyTargets } from './sla-policy.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { mcpActionsOf, NO_MCP_ACTIONS, sameMcpActions } from '../../shared/kernel/mcp-actions.js';
-import type { McpActionsFlags } from '../../shared/kernel/mcp-actions.js';
+import type { McpActionsFlags, McpActionsFlagsInput } from '../../shared/kernel/mcp-actions.js';
 import { mcpContentOf, NO_MCP_CONTENT, sameMcpContent } from '../../shared/kernel/mcp-content.js';
 import type { McpContentFlags } from '../../shared/kernel/mcp-content.js';
 import { AttachmentNotFoundError, AttachmentTooLargeError, TooManyAttachmentsError } from '../../shared/kernel/attachment-file.js';
@@ -65,7 +65,7 @@ export interface ProductSnapshot {
   receivesInternalRequests: boolean;
   /** ADR-0104 §7: the kinds of ticket content the product lets MCP clients receive, each off until turned on (and on a product stored before). Flags only. */
   mcpContent: McpContentFlags;
-  /** ADR-0153 §5: the MCP actions the product lets MCP clients take as the agent (replying), each off until turned on (and on a product stored before). Flags only. */
+  /** ADR-0153 §5: the MCP actions the product lets MCP clients take as the agent (replying, and ADR-0156's editing, internal notes, escalating and Linear issue), each off until turned on (and on a product stored before). Flags only. */
   mcpActions: McpActionsFlags;
   /** ADR-0114 decision 12: who reads the time in status report; `null` until a PRODUCT_ADMIN sets it (and on a product stored before): PRODUCT_ADMIN. Configuration, not personal data. */
   timeInStatusReport: TimeInStatusReportSettings | null;
@@ -196,7 +196,7 @@ export class Product extends AggregateRoot<string> {
       readonly widgetAppearance?: WidgetAppearanceOptions | null;
       readonly receivesInternalRequests?: boolean;
       readonly mcpContent?: McpContentFlags | null;
-      readonly mcpActions?: McpActionsFlags | null;
+      readonly mcpActions?: McpActionsFlagsInput;
       readonly timeInStatusReport?: TimeInStatusReportSettings | null;
     },
   ): Product {

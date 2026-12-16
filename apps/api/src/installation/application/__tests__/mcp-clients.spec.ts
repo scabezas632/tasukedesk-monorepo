@@ -9,17 +9,18 @@ import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { InsufficientRoleError } from '../../../identity/domain/identity.errors.js';
-import { McpReplyNotOfferedError } from '../../domain/mcp-clients.errors.js';
+import { McpActionNotOfferedError, McpReplyNotOfferedError } from '../../domain/mcp-clients.errors.js';
 import { SlackNotConnectedError, SlackSigningSecretMissingError } from '../../../slack/domain/slack.errors.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { MCP_ACTIONS, NO_MCP_ACTIONS } from '../../../shared/kernel/mcp-actions.js';
 import { NO_MCP_CONTENT } from '../../../shared/kernel/mcp-content.js';
 import { MCP_CLIENT_IDS } from '../mcp-client.js';
 import { ConfigureMcpClients, GetMcpClients, MCP_CLIENTS_CONFIGURED, McpClientSwitch } from '../mcp-clients.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
 /** An enabled client as the setting keeps and answers it: since ADR-0104 §7 with its four content permissions, off unless given. */
-const entry = (client: 'slackbot' | 'claude' | 'chatgpt' | 'cursor' | 'gemini' | 'mcp-remote', flags: Partial<typeof NO_MCP_CONTENT & { reply: boolean }> = {}) => ({ client, ...NO_MCP_CONTENT, reply: false, ...flags });
+const entry = (client: 'slackbot' | 'claude' | 'chatgpt' | 'cursor' | 'gemini' | 'mcp-remote', flags: Partial<typeof NO_MCP_CONTENT & typeof NO_MCP_ACTIONS> = {}) => ({ client, ...NO_MCP_CONTENT, ...NO_MCP_ACTIONS, ...flags });
 /** ADR-0103 §6: Claude needs nothing of the installation (ADR-0037: no Slack), so it is always available. */
 const CLAUDE_OFF = { client: 'claude', enabled: false, available: true, unavailableReason: null } as const;
 /** ADR-0132 §1: ChatGPT, Cursor and Gemini need nothing of the installation either (ADR-0037), and are off by default. */
@@ -116,6 +117,74 @@ describe('the MCP clients setting', () => {
 
     it('is decided by the TENANT_ADMIN only, before anything else is looked at', async () => {
       expectErr(await configure.execute({ actor: productAdmin, clients: [{ client: 'slackbot', reply: true }] }), InsufficientRoleError);
+    });
+  });
+
+  describe('the action groups of a client (ADR-0156 §8, §9)', () => {
+    const GROUPS = ['editTicket', 'internalNote', 'escalate', 'linearIssue'] as const;
+
+    it.each(GROUPS)('keeps %s off for an entry that does not say it, and keeps and records it only when a TENANT_ADMIN turns it on, apart from reply and the others', async (group) => {
+      expect(expectOk(await configure.execute({ actor: admin, clients: [{ client: 'claude', reply: true }] })).clients).toEqual([entry('claude', { reply: true })]);
+      expect(await new McpClientSwitch(settings).actionAllowed('claude', group)).toBe(false);
+
+      const view = expectOk(await configure.execute({ actor: admin, clients: [{ client: 'claude', reply: true, [group]: true }] }));
+
+      expect(view.clients).toEqual([entry('claude', { reply: true, [group]: true })]);
+      expect(settings.clients?.clients).toEqual([entry('claude', { reply: true, [group]: true })]);
+      expect(events.events.map((event) => event.payload)).toEqual([{ clients: [entry('claude', { reply: true })] }, { clients: [entry('claude', { reply: true, [group]: true })] }]);
+      const clients = new McpClientSwitch(settings);
+      expect(await clients.actionAllowed('claude', group)).toBe(true);
+      expect(await clients.actionAllowed('chatgpt', group)).toBe(false);
+      for (const other of MCP_ACTIONS.filter((action) => action !== group && action !== 'reply')) expect(await clients.actionAllowed('claude', other)).toBe(false);
+      expect(await clients.actionAllowed('claude', 'reply')).toBe(true);
+    });
+
+    it('is a change of its own: turning a group on records an event, the same list records nothing, and turning it off cuts the next call', async () => {
+      expectOk(await configure.execute({ actor: admin, clients: [{ client: 'claude' }] }));
+      expectOk(await configure.execute({ actor: admin, clients: [{ client: 'claude', escalate: true }] }));
+      expectOk(await configure.execute({ actor: admin, clients: [{ client: 'claude', escalate: true }] }));
+      expect(events.events).toHaveLength(2);
+
+      expectOk(await configure.execute({ actor: admin, clients: [{ client: 'claude' }] }));
+      expect(events.events).toHaveLength(3);
+      expect(await new McpClientSwitch(settings).actionAllowed('claude', 'escalate')).toBe(false);
+    });
+
+    it.each(GROUPS)('refuses %s for Slackbot (§9: OAuth clients only), even when Slackbot is already enabled: nothing is kept or recorded', async (group) => {
+      expectErr(await configure.execute({ actor: admin, clients: [{ client: 'slackbot', [group]: true }] }), McpActionNotOfferedError);
+      expect([settings.clients, events.events]).toEqual([undefined, []]);
+
+      expectOk(await configure.execute({ actor: admin, clients: [{ client: 'slackbot' }] }));
+      expectErr(await configure.execute({ actor: admin, clients: [{ client: 'slackbot', [group]: true }, { client: 'claude', [group]: true }] }), McpActionNotOfferedError);
+      expect(events.events).toHaveLength(1);
+      expect(await new McpClientSwitch(settings).actionAllowed('slackbot', group)).toBe(false);
+    });
+
+    it('answers every action false for Slackbot, even if the stored entry says otherwise, and for a client that is not enabled', async () => {
+      settings.clients = { clients: [entry('slackbot', { reply: true, editTicket: true, internalNote: true, escalate: true, linearIssue: true })], updatedAt: new Date(), updatedBy: admin.agentId };
+      const clients = new McpClientSwitch(settings);
+      for (const action of MCP_ACTIONS) {
+        expect(await clients.actionAllowed('slackbot', action)).toBe(false);
+        expect(await clients.actionAllowed('claude', action)).toBe(false);
+      }
+    });
+
+    it('keeps refusing a reply on Slackbot with the reply error, as before ADR-0156', async () => {
+      const refused = expectErr(await configure.execute({ actor: admin, clients: [{ client: 'slackbot', reply: true }] }), McpReplyNotOfferedError);
+      expect(refused).not.toBeInstanceOf(McpActionNotOfferedError);
+    });
+
+    it('reads an entry stored before ADR-0156, with only reply, as the four groups off', async () => {
+      settings.clients = { clients: [{ client: 'claude', ...NO_MCP_CONTENT, reply: true } as never], updatedAt: new Date(), updatedBy: admin.agentId };
+      const clients = new McpClientSwitch(settings);
+      expect(await clients.replyAllowed('claude')).toBe(true);
+      expect(await clients.actionAllowed('claude', 'reply')).toBe(true);
+      expect(await clients.actionAllowed('claude', 'editTicket')).toBe(false);
+      expect(expectOk(await get.execute({ actor: admin })).clients).toEqual([entry('claude', { reply: true })]);
+    });
+
+    it('is decided by the TENANT_ADMIN only, before anything else is looked at', async () => {
+      expectErr(await configure.execute({ actor: productAdmin, clients: [{ client: 'slackbot', escalate: true }] }), InsufficientRoleError);
     });
   });
 

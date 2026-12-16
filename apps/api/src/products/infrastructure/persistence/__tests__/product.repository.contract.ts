@@ -5,6 +5,7 @@ import { expectErr, expectOk } from '../../../../../test/support/result.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
+import { NO_MCP_ACTIONS, mcpActionsOf } from '../../../../shared/kernel/mcp-actions.js';
 import { CustomerIssuerTakenError, ProductPrefixTakenError } from '../../../domain/product.errors.js';
 import { Product } from '../../../domain/product.js';
 import type { ProductRepository } from '../../../domain/product.repository.js';
@@ -253,17 +254,17 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
     it('persists the MCP action switches of a product (ADR-0153 §5), turns them off again, keeps a product that never set them off and leaves its MCP content as it was', async () => {
       const [configured, plain] = [aProduct('TI', 'TI'), aProduct('FIN')];
       configured.configureMcpContent({ conversation: true, internalNotes: false, escalationDialogue: false, ticketData: false }, ctx);
-      configured.configureMcpActions({ reply: true }, ctx);
+      configured.configureMcpActions(mcpActionsOf({ reply: true, editTicket: true, linearIssue: true }), ctx);
       expectOk(await world.repository.save(configured));
       expectOk(await world.repository.save(plain));
-      expect((await stored(configured)).mcpActions).toEqual({ reply: true });
+      expect((await stored(configured)).mcpActions).toEqual({ reply: true, editTicket: true, internalNote: false, escalate: false, linearIssue: true });
       expect((await stored(configured)).mcpContent).toEqual({ conversation: true, internalNotes: false, escalationDialogue: false, ticketData: false });
-      expect((await stored(plain)).mcpActions).toEqual({ reply: false });
+      expect((await stored(plain)).mcpActions).toEqual(NO_MCP_ACTIONS);
 
       const reloaded = await stored(configured);
-      reloaded.configureMcpActions({ reply: false }, ctx);
+      reloaded.configureMcpActions(NO_MCP_ACTIONS, ctx);
       expectOk(await world.repository.save(reloaded));
-      expect((await stored(configured)).mcpActions).toEqual({ reply: false });
+      expect((await stored(configured)).mcpActions).toEqual(NO_MCP_ACTIONS);
     });
 
     it('persists whether a product receives internal requests (ADR-0110 §1), turns it off again, and keeps a product that never set it off', async () => {

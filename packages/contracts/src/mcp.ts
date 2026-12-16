@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { mcpContentFlagsShape, optionalMcpContentFlagsShape } from './mcp-content.js';
+import { mcpTicketActionsShape, optionalMcpTicketActionsShape } from './mcp-actions.js';
 import { MCP_CLIENT_IDS, MCP_OAUTH_CLIENT_IDS } from './mcp-client-ids.js';
 import type { McpOAuthClientId } from './mcp-client-ids.js';
 import { MAX_MARKDOWN_MESSAGE_BODY } from './message-markdown.js';
@@ -13,9 +14,9 @@ export const mcpOAuthClientIdSchema = z.enum(MCP_OAUTH_CLIENT_IDS as [McpOAuthCl
 
 /**
  * One enabled client with the kinds of ticket content the organization allows it to receive (ADR-0104 §7), each one off when left out (a request or an event of
- * before ADR-0104). `reply` (ADR-0153 §5) is the action key of the client, off when left out; the API refuses it on Slackbot (§6). Strict: any other key is refused.
+ * before ADR-0104). `reply` (ADR-0153 §5) and the four groups of ADR-0156 §8 (`editTicket`, `internalNote`, `escalate`, `linearIssue`) are the action keys of the client, each off when left out; the API refuses them on Slackbot (ADR-0153 §6, ADR-0156 §9). Strict: any other key is refused.
  */
-const mcpClientEntrySchema = z.strictObject({ client: mcpClientIdSchema, ...optionalMcpContentFlagsShape, reply: z.boolean().optional() });
+const mcpClientEntrySchema = z.strictObject({ client: mcpClientIdSchema, ...optionalMcpContentFlagsShape, reply: z.boolean().optional(), ...optionalMcpTicketActionsShape });
 
 /** A list of enabled clients, each one once. */
 const mcpClientListSchema = z
@@ -46,7 +47,7 @@ export type McpClientStanding = z.infer<typeof mcpClientStandingSchema>;
  * order, with where it stands (`catalog`): what a client needs to show the clients without asking anything else.
  */
 export const mcpClientsSchema = z
-  .object({ clients: z.array(z.object({ client: mcpClientIdSchema, ...mcpContentFlagsShape, reply: z.boolean() })), updatedAt: z.iso.datetime().nullable(), catalog: z.array(mcpClientStandingSchema) })
+  .object({ clients: z.array(z.object({ client: mcpClientIdSchema, ...mcpContentFlagsShape, reply: z.boolean(), ...mcpTicketActionsShape })), updatedAt: z.iso.datetime().nullable(), catalog: z.array(mcpClientStandingSchema) })
   .meta({ id: 'McpClients' });
 export type McpClients = z.infer<typeof mcpClientsSchema>;
 

@@ -11,7 +11,7 @@ const ADMIN = '00000000-0000-7000-8000-00000000ad01';
 const OTHER = '00000000-0000-7000-8000-00000000ad02';
 const FIRST = new Date('2026-10-20T10:00:00.000Z');
 const LATER = new Date('2026-10-20T11:00:00.000Z');
-const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, reply: false };
+const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, reply: false, editTicket: false, internalNote: false, escalate: false, linearIssue: false };
 const SLACKBOT = { client: 'slackbot', ...OFF } as const;
 const CLAUDE = { client: 'claude', ...OFF } as const;
 
@@ -134,6 +134,16 @@ describe('MongoIntegrationSettings', () => {
       expect((await inTenant(TEST_TENANT_ID, () => store.mcpClients()))?.clients).toEqual([{ ...CLAUDE, conversation: true }, SLACKBOT]);
     });
 
+    it('keeps the four action groups of each client (ADR-0156 §8), and reads an entry stored with only reply, or without some of them, as off group by group', async () => {
+      const groups = { editTicket: true, internalNote: false, escalate: true, linearIssue: false };
+      await inTenant(TEST_TENANT_ID, () => store.configureMcpClients([{ ...CLAUDE, reply: true, ...groups }, SLACKBOT], FIRST, ADMIN));
+      expect((await model.collection.findOne({}))?.['mcpClients']?.value).toEqual([{ ...CLAUDE, reply: true, ...groups }, SLACKBOT]);
+      expect((await inTenant(TEST_TENANT_ID, () => store.mcpClients()))?.clients).toEqual([{ ...CLAUDE, reply: true, ...groups }, SLACKBOT]);
+
+      await model.collection.updateOne({}, { $set: { 'mcpClients.value': [{ client: 'claude', reply: true }, { client: 'slackbot' }, { client: 'chatgpt', linearIssue: true }] } });
+      expect((await inTenant(TEST_TENANT_ID, () => store.mcpClients()))?.clients).toEqual([{ ...CLAUDE, reply: true }, SLACKBOT, { ...OFF, client: 'chatgpt', linearIssue: true }]);
+    });
+
     it('keeps each organization apart', async () => {
       await inTenant(TEST_TENANT_ID, () => store.configureMcpClients([SLACKBOT], FIRST, ADMIN));
 
@@ -224,6 +234,36 @@ describe('MongoIntegrationSettings', () => {
       await inTenant(TEST_TENANT_ID, () => store.configureMcpReplyLimit(50, FIRST, ADMIN));
 
       expect(await inTenant(OTHER_TENANT_ID, () => store.mcpReplyLimit())).toBeUndefined();
+    });
+  });
+
+  describe('the MCP action limit (ADR-0156 §10), a subdocument of its own', () => {
+    it('is not set in an organization that never set it, nor in a document written before it existed, and the reply limit is left alone', async () => {
+      expect(await inTenant(TEST_TENANT_ID, () => store.mcpActionLimit())).toBeUndefined();
+
+      await inTenant(TEST_TENANT_ID, () => store.configureMcpReplyLimit(50, FIRST, ADMIN));
+      expect(await inTenant(TEST_TENANT_ID, () => store.mcpActionLimit())).toBeUndefined();
+    });
+
+    it('keeps the last value as { value, updatedAt, updatedBy } and leaves every other setting, the reply limit included, as it was', async () => {
+      await inTenant(TEST_TENANT_ID, async () => {
+        await store.configureMcpClients([CLAUDE], FIRST, ADMIN);
+        await store.configureMcpReplyLimit(50, FIRST, ADMIN);
+        await store.configureMcpActionLimit(200, FIRST, ADMIN);
+        await store.configureMcpActionLimit(5, LATER, OTHER);
+
+        expect(await store.mcpActionLimit()).toEqual({ value: 5, updatedAt: LATER, updatedBy: OTHER });
+        expect(await store.mcpReplyLimit()).toEqual({ value: 50, updatedAt: FIRST, updatedBy: ADMIN });
+        expect(await store.mcpClients()).toEqual({ clients: [CLAUDE], updatedAt: FIRST, updatedBy: ADMIN });
+      });
+      expect((await model.collection.findOne({}))?.['mcpActionLimitPerHour']).toEqual({ value: 5, updatedAt: LATER, updatedBy: toBinary(OTHER) });
+      expect(await model.countDocuments()).toBe(1);
+    });
+
+    it('keeps each organization apart', async () => {
+      await inTenant(TEST_TENANT_ID, () => store.configureMcpActionLimit(50, FIRST, ADMIN));
+
+      expect(await inTenant(OTHER_TENANT_ID, () => store.mcpActionLimit())).toBeUndefined();
     });
   });
 

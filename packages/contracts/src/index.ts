@@ -19,17 +19,33 @@ export { installationEventSchemas } from './installation-events.js';
 export { mcpEventSchemas, type McpEventType } from './mcp-events.js';
 export { linearEventSchemas, type LinearEventType } from './linear-events.js';
 export {
+  configureMcpActionLimitRequestSchema,
   configureMcpActionsDelegationRequestSchema,
   configureMcpReplyLimitRequestSchema,
   configureProductMcpActionsRequestSchema,
+  DEFAULT_MCP_ACTION_LIMIT_PER_HOUR,
   DEFAULT_MCP_REPLY_LIMIT_PER_HOUR,
+  MAX_MCP_ACTION_LIMIT_PER_HOUR,
   MAX_MCP_REPLY_LIMIT_PER_HOUR,
+  MCP_ACTIONS,
+  MIN_MCP_ACTION_LIMIT_PER_HOUR,
   MIN_MCP_REPLY_LIMIT_PER_HOUR,
+  mcpActionLimitSchema,
   mcpActionsDelegationSchema,
   mcpReplyLimitSchema,
   productMcpActionsSchema,
 } from './mcp-actions.js';
-export type { ConfigureMcpActionsDelegationRequest, ConfigureMcpReplyLimitRequest, ConfigureProductMcpActionsRequest, McpActionsDelegation, McpReplyLimit, ProductMcpActions } from './mcp-actions.js';
+export type {
+  ConfigureMcpActionLimitRequest,
+  ConfigureMcpActionsDelegationRequest,
+  ConfigureMcpReplyLimitRequest,
+  ConfigureProductMcpActionsRequest,
+  McpAction,
+  McpActionLimit,
+  McpActionsDelegation,
+  McpReplyLimit,
+  ProductMcpActions,
+} from './mcp-actions.js';
 export {
   configureMcpContentDelegationRequestSchema,
   configureProductMcpContentRequestSchema,

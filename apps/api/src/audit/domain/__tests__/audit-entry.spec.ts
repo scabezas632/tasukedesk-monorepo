@@ -216,6 +216,25 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
       expect(factsOf({ productId: PRODUCT, reply: true }, 'products.mcp-actions-configured')).toEqual({ productId: PRODUCT, reply: true });
     });
 
+    it('keeps the four action groups of a product next to reply (ADR-0156 §8), only as booleans', () => {
+      expect(factsOf({ productId: PRODUCT, reply: false, editTicket: true, internalNote: false, escalate: true, linearIssue: false }, 'products.mcp-actions-configured')).toEqual({ productId: PRODUCT, reply: false, editTicket: true, internalNote: false, escalate: true, linearIssue: false });
+      expect(factsOf({ productId: PRODUCT, editTicket: 'Jane wrote' }, 'products.mcp-actions-configured')).toEqual({ productId: PRODUCT });
+    });
+
+    it('keeps the four action groups of each enabled client (ADR-0156 §8), and drops the list when one is not a boolean', () => {
+      expect(factsOf({ clients: [{ client: 'claude', reply: true, editTicket: true, internalNote: false, escalate: true, linearIssue: false, note: 'x' }] }, 'installation.mcp-clients-configured')).toEqual({
+        clients: [{ client: 'claude', reply: true, editTicket: true, internalNote: false, escalate: true, linearIssue: false }],
+      });
+      expect(factsOf({ clients: [{ client: 'claude', linearIssue: 'yes' }] }, 'installation.mcp-clients-configured')).toEqual({});
+    });
+
+    it('keeps the action limit per hour, a whole number, only on its own event (ADR-0156 §10)', () => {
+      expect(factsOf({ perHour: 60 }, 'installation.mcp-action-limit-configured')).toEqual({ perHour: 60 });
+      expect(factsOf({ perHour: 'Jane wrote' }, 'installation.mcp-action-limit-configured')).toEqual({});
+      expect(factsOf({ perHour: 2.5 }, 'installation.mcp-action-limit-configured')).toEqual({});
+      expect(factsOf({ perHour: 60 }, 'installation.settings-changed')).toEqual({});
+    });
+
     it('keeps whether product administrators may configure the MCP actions', () => {
       expect(factsOf({ productAdminsMayConfigure: true }, 'installation.mcp-actions-delegation-configured')).toEqual({ productAdminsMayConfigure: true });
     });

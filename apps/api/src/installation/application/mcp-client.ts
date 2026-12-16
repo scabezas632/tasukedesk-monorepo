@@ -1,6 +1,8 @@
 import { MCP_PRE_REGISTERED_CLIENT_IDS } from '@tasuke/contracts';
 import { mcpContentOf, sameMcpContent } from '../../shared/kernel/mcp-content.js';
 import type { McpContentFlags } from '../../shared/kernel/mcp-content.js';
+import { mcpActionsOf, sameMcpActions } from '../../shared/kernel/mcp-actions.js';
+import type { McpActionsFlags, McpActionsFlagsInput } from '../../shared/kernel/mcp-actions.js';
 
 /**
  * ADR-0103 §6: the MCP clients an organization can enable. Mirrors `MCP_CLIENT_IDS` of `@tasuke/contracts` (a test fails when they diverge): adding a client is
@@ -11,27 +13,27 @@ export type McpClientId = (typeof MCP_CLIENT_IDS)[number];
 
 /**
  * One enabled client as the organization keeps it, with the four kinds of ticket content the organization allows it to receive (ADR-0104 §7: the first key of
- * each kind, off by default; the second is the product's switch) and whether it may reply to tickets as the agent (ADR-0153 §5: the client key of the action,
- * off by default; the second is the product's switch). Slackbot never has `reply` (§6).
+ * each kind, off by default; the second is the product's switch) and which actions it may take as the agent (ADR-0153 §5 `reply`, ADR-0156 §8 the four groups
+ * `editTicket`, `internalNote`, `escalate` and `linearIssue`: the client key of each action, off by default; the second is the product's switch). Slackbot never has
+ * an action (ADR-0153 §6, ADR-0156 §9).
  */
-export interface McpClientEntry extends McpContentFlags {
+export interface McpClientEntry extends McpContentFlags, McpActionsFlags {
   readonly client: McpClientId;
-  readonly reply: boolean;
 }
 
-/** An entry as a request or a store of before ADR-0104 and ADR-0153 gives it: a kind or `reply` left out is off. */
-export type McpClientEntryInput = { readonly client: McpClientId; readonly reply?: boolean | undefined } & Readonly<Partial<Record<keyof McpContentFlags, boolean | undefined>>>;
+/** An entry as a request or a store of before ADR-0104, ADR-0153 and ADR-0156 gives it: a kind or an action left out is off. */
+export type McpClientEntryInput = { readonly client: McpClientId } & Readonly<Partial<Record<keyof McpContentFlags, boolean | undefined>>> & Exclude<McpActionsFlagsInput, null | undefined>;
 
-/** Each client once (its first entry), in the order of `MCP_CLIENT_IDS`, with its four content flags and `reply` said: two lists that enable the same clients with the same flags are the same list. */
+/** Each client once (its first entry), in the order of `MCP_CLIENT_IDS`, with its four content flags and its five action flags said: two lists that enable the same clients with the same flags are the same list. */
 export function canonicalMcpClients(entries: readonly McpClientEntryInput[]): readonly McpClientEntry[] {
   return MCP_CLIENT_IDS.flatMap((client) => {
     const first = entries.find((entry) => entry.client === client);
-    return first === undefined ? [] : [{ client, ...mcpContentOf(first), reply: first.reply === true }];
+    return first === undefined ? [] : [{ client, ...mcpContentOf(first), ...mcpActionsOf(first) }];
   });
 }
 
 export const sameMcpClients = (a: readonly McpClientEntry[], b: readonly McpClientEntry[]): boolean =>
-  a.length === b.length && a.every((entry, index) => entry.client === b[index]?.client && sameMcpContent(entry, b[index]) && entry.reply === b[index]?.reply);
+  a.length === b.length && a.every((entry, index) => entry.client === b[index]?.client && sameMcpContent(entry, b[index]) && sameMcpActions(entry, b[index]));
 
 /** Why a client cannot be enabled now. Mirrors `MCP_CLIENT_UNAVAILABLE_REASONS` of `@tasuke/contracts`. */
 export type McpClientUnavailableReason = 'SLACK_NOT_CONNECTED' | 'SLACK_SIGNING_SECRET_MISSING';

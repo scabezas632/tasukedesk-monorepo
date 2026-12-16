@@ -49,9 +49,13 @@ export interface McpContentDoc {
   ticketData?: boolean;
 }
 
-/** ADR-0153 §5: the MCP action switches of a product as stored; an action left out is off. */
+/** ADR-0153 §5, ADR-0156 §8: the MCP action switches of a product as stored; an action left out (a document of before ADR-0156 has only `reply`) is off. */
 export interface McpActionsDoc {
   reply?: boolean;
+  editTicket?: boolean;
+  internalNote?: boolean;
+  escalate?: boolean;
+  linearIssue?: boolean;
 }
 
 export interface ProductDoc extends VersionedDoc {
@@ -301,7 +305,13 @@ export const ProductSchema = new Schema<ProductDoc>(
       ),
       required: false,
     },
-    mcpActions: { type: new Schema<McpActionsDoc>({ reply: { type: Boolean, required: false } }, { _id: false }), required: false },
+    mcpActions: {
+      type: new Schema<McpActionsDoc>(
+        { reply: { type: Boolean, required: false }, editTicket: { type: Boolean, required: false }, internalNote: { type: Boolean, required: false }, escalate: { type: Boolean, required: false }, linearIssue: { type: Boolean, required: false } },
+        { _id: false },
+      ),
+      required: false,
+    },
     timeInStatusReport: { type: new Schema<TimeInStatusReportDoc>({ minimumRole: { type: String, required: true } }, { _id: false }), required: false, default: null },
     sla: { type: SlaSchema, required: false, default: null },
     slaPolicies: { type: SlaPoliciesSchema, required: false, default: null },
