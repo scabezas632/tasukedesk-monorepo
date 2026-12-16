@@ -285,6 +285,12 @@ export const ticketingEventSchemas = {
     startsFrom: z.enum(['TICKET_RESOLVED', 'UPLOADED']),
   }),
   /**
+   * ADR-0157 §6: an agent obtained a file of the ticket through an MCP client (`get_attachment`, the envelope's actor carries `viaMcpClient`): the file by id and
+   * its name at that moment, as text an assistant reads (control characters already replaced). The name is text a person wrote, so it travels only to the
+   * ticket's history, which only the agents read: no integration, notice or log reads it (golden rule 7), and `fileName` is no key the audit trail keeps.
+   */
+  'ticketing.attachment-obtained': z.strictObject({ ticketId: id, productId: id, attachmentId: id, fileName: z.string().min(1).max(255) }),
+  /**
    * ADR-0141 §7: an agent changed who is in copy on an e-mail ticket (the agent is the envelope's actor): `addedCount` addresses entered the copy and `removedCount` left it
    * (a change that changes nothing records nothing, so one of the two is at least 1; at most the 50 a copy holds). HOW MANY only: the addresses never travel, because
    * the history is read by people who do not see them (ADR-0127 §3) and events go through the outbox (golden rule 7).

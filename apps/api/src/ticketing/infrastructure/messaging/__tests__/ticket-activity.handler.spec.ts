@@ -62,6 +62,12 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
       expect(entries.map((entry) => entry.actor)).toEqual([{ type: 'AGENT', id: AGENT, viaMcpClient: 'claude' }]);
     });
 
+    it('stores the client on an ATTACHMENT_OBTAINED fact, with the file and its name (ADR-0157 §6)', async () => {
+      const obtained = { ticketId: TICKET, productId: PRODUCT, attachmentId: MESSAGE, fileName: 'crash-log.txt' };
+      const entries = await project(envelope('ticketing.attachment-obtained', obtained, { type: 'AGENT', id: AGENT, viaMcpClient: 'claude' }));
+      expect(entries).toEqual([line({ type: 'ATTACHMENT_OBTAINED', attachmentId: MESSAGE, fileName: 'crash-log.txt' }, TICKET, { type: 'AGENT', id: AGENT, viaMcpClient: 'claude' })]);
+    });
+
     it('never marks a fact whose actor is not an agent, even with a stray client key', async () => {
       const stray = { type: 'AUTOMATION', id: AGENT, viaMcpClient: 'claude' } as ActorSummary;
       const entries = await project(envelope('ticketing.ticket-priority-changed', changed, stray));
@@ -129,6 +135,8 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     ['ticketing.reply-bounced', { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, authorId: AGENT, contactId: CONTACT, reason: 'MAILBOX_FULL' }, { type: 'REPLY_BOUNCED', messageId: MESSAGE, reason: 'MAILBOX_FULL' }],
     // ADR-0072 §9: how many files expired, never which names nor the bytes.
     ['ticketing.attachments-expired', { ticketId: TICKET, attachmentIds: [MESSAGE, CONTACT], count: 2, bytes: 4096, startsFrom: 'UPLOADED' }, { type: 'ATTACHMENTS_EXPIRED', count: 2 }],
+    // ADR-0157 §6: the file by id and the name it had when an MCP client obtained it.
+    ['ticketing.attachment-obtained', { ticketId: TICKET, productId: PRODUCT, attachmentId: MESSAGE, fileName: 'crash-log.txt' }, { type: 'ATTACHMENT_OBTAINED', attachmentId: MESSAGE, fileName: 'crash-log.txt' }],
   ])('writes %s as one line of its ticket', async (type, payload, fact) => {
     expect(await project(envelope(type, payload))).toEqual([line(fact)]);
   });
@@ -282,7 +290,7 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     for (const excluded of ['ticketing.customer-message-added', 'ticketing.internal-note-added', 'ticketing.reply-scheduled', 'ticketing.reply-delivered', 'ticketing.reply-failed', 'escalations.note-added']) {
       expect(types).not.toContain(excluded);
     }
-    expect(types).toHaveLength(44); // ADR-0142 §6: the ticket took the current workflow version; ADR-0095 §8: a move to another product; ADR-0154 §2: the end of the origin ticket (two events); ADR-0110: the internal requests of the ticket; ADR-0118 §3: custom field values; ADR-0141 §7: who is in copy
+    expect(types).toHaveLength(45); // ADR-0142 §6: the ticket took the current workflow version; ADR-0095 §8: a move to another product; ADR-0154 §2: the end of the origin ticket (two events); ADR-0110: the internal requests of the ticket; ADR-0118 §3: custom field values; ADR-0141 §7: who is in copy
   });
 
   it('fails an event that breaks its contract for good, without echoing it', async () => {

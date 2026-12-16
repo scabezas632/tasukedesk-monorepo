@@ -62,6 +62,8 @@ const valid: Record<string, Record<string, unknown>> = {
   SLA_BREACHED: { clock: 'RESOLUTION', targetMinutes: null },
   REPLY_BOUNCED: { messageId: MESSAGE, reason: 'MAILBOX_FULL' },
   ATTACHMENTS_EXPIRED: { count: 3 },
+  // ADR-0157 §6: an agent obtained a file through an MCP client: its id and the name it had at that moment.
+  ATTACHMENT_OBTAINED: { attachmentId: MESSAGE, fileName: 'crash-log.txt' },
   // ADR-0141 §7: how many addresses an agent added to and removed from the copy, never which.
   PARTICIPANTS_CHANGED: { addedCount: 2, removedCount: 1 },
   TICKET_RELATED: { relatedTicketId: TICKET },
@@ -85,7 +87,8 @@ const entry = (type: string, change: Record<string, unknown> = {}) => ({ ...base
 
 /** Substrings that must not appear in fact field names (golden rules 2 and 7), except the closed-set keys in `ALLOWED_FACT_KEYS`. */
 const PERSONAL_FRAGMENT = /email|phone|address|name|body|text|subject|note|summary|question|answer|resolution/i;
-const ALLOWED_FACT_KEYS = new Set(['reason', 'reasonTexts', 'resolutionCycle', 'comment']);
+// `fileName` (ADR-0157 §6): the history is read by agents only, and the file left through an MCP client, so the team must see which one.
+const ALLOWED_FACT_KEYS = new Set(['reason', 'reasonTexts', 'resolutionCycle', 'comment', 'fileName']);
 
 const forbiddenPersonalKeys = (keys: readonly string[]): string[] => keys.filter((key) => PERSONAL_FRAGMENT.test(key) && !ALLOWED_FACT_KEYS.has(key));
 

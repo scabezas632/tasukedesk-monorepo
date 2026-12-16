@@ -38,7 +38,7 @@ const ORIGIN_END_FACTS = { SOLVED: 'ORIGIN_TICKET_RESOLVED', CLOSED: 'ORIGIN_TIC
 
 /**
  * Every event the history tells (ADR-0067 §3): the facts of the ticket, the steps of its escalations with linking and unlinking, assigning (ADR-0071) and the
- * release of one by an agent or because its agent was deactivated (ADR-0065), and the system's notices, SLA marks, bounces and expired attachments (ADR-0072 §9), relating and unrelating tickets (ADR-0076 §1), the internal requests of a ticket (ADR-0110), the import of a ticket (ADR-0078 §2), a move to another product (ADR-0095 §8), the change of its tags (ADR-0091 §7), of who is in copy (ADR-0141 §7) and of its custom field values (ADR-0118 §3). Never a message or a note (they are the conversation), a reply delivery
+ * release of one by an agent or because its agent was deactivated (ADR-0065), and the system's notices, SLA marks, bounces and expired attachments (ADR-0072 §9), the file an MCP client obtained (ADR-0157 §6), relating and unrelating tickets (ADR-0076 §1), the internal requests of a ticket (ADR-0110), the import of a ticket (ADR-0078 §2), a move to another product (ADR-0095 §8), the change of its tags (ADR-0091 §7), of who is in copy (ADR-0141 §7) and of its custom field values (ADR-0118 §3). Never a message or a note (they are the conversation), a reply delivery
  * nor any technical event.
  */
 const TICKET_ACTIVITY_EVENT_TYPES = [
@@ -68,6 +68,7 @@ const TICKET_ACTIVITY_EVENT_TYPES = [
   'ticketing.sla-breached',
   'ticketing.reply-bounced',
   'ticketing.attachments-expired',
+  'ticketing.attachment-obtained',
   'ticketing.tickets-related',
   'ticketing.tickets-unrelated',
   'ticketing.internal-request-opened',
@@ -210,6 +211,11 @@ function factsOf(type: ActivityEventType, payload: unknown): ReadonlyArray<reado
     case 'ticketing.attachments-expired': {
       const expired = parse(type, payload); // ADR-0072 §9: how many, never which names
       return [[expired.ticketId, { type: 'ATTACHMENTS_EXPIRED', count: expired.count }]];
+    }
+    case 'ticketing.attachment-obtained': {
+      // ADR-0157 §6: the file by id and its name at that moment, for the agents who read the history; the client rides in the actor (`actorOf`), as ADR-0156 §11's.
+      const obtained = parse(type, payload);
+      return [[obtained.ticketId, { type: 'ATTACHMENT_OBTAINED', attachmentId: obtained.attachmentId, fileName: obtained.fileName }]];
     }
     case 'ticketing.tickets-related':
     case 'ticketing.tickets-unrelated': {
