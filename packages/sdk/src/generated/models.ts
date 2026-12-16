@@ -67,6 +67,7 @@ export const NotificationKind = {
   SATISFACTION_LOW_RATING: 'SATISFACTION_LOW_RATING',
   INTERNAL_REQUEST_RESOLVED: 'INTERNAL_REQUEST_RESOLVED',
   INTERNAL_REQUEST_REPLIED: 'INTERNAL_REQUEST_REPLIED',
+  INTERNAL_REQUEST_ORIGIN_ENDED: 'INTERNAL_REQUEST_ORIGIN_ENDED',
   AGENT_RENAMED: 'AGENT_RENAMED',
   AGENT_AVATAR_REMOVED: 'AGENT_AVATAR_REMOVED',
   CUSTOMER_FIELDS_CHANGED: 'CUSTOMER_FIELDS_CHANGED',
@@ -635,6 +636,23 @@ export type AgentNotificationAutomation = {
   text: string;
 } | null;
 
+export type AgentNotificationOriginEndedState = typeof AgentNotificationOriginEndedState[keyof typeof AgentNotificationOriginEndedState];
+
+
+export const AgentNotificationOriginEndedState = {
+  SOLVED: 'SOLVED',
+  CLOSED: 'CLOSED',
+  DISCARDED: 'DISCARDED',
+} as const;
+
+export type AgentNotificationOriginEnded = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  state: AgentNotificationOriginEndedState;
+  /** @minLength 1 */
+  ticketNumber: string;
+};
+
 export type NotificationBounceCode = typeof NotificationBounceCode[keyof typeof NotificationBounceCode];
 
 
@@ -699,6 +717,7 @@ export interface AgentNotification {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   kind: NotificationKind;
+  originEnded?: AgentNotificationOriginEnded;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   productId: string;
   /**
@@ -1634,6 +1653,10 @@ export type AutomationCondition = {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   value: string;
 } | {
+  field: 'ORIGIN_TICKET_STATE';
+  operator: 'IS' | 'IS_NOT';
+  value: 'SOLVED' | 'CLOSED' | 'DISCARDED';
+} | {
   field: 'COMPANY';
   operator: 'IS' | 'IS_NOT';
   /**
@@ -1695,7 +1718,7 @@ export interface AutomationConditions {
 }
 
 export type AutomationTrigger = {
-  event: 'TICKET_CREATED' | 'CUSTOMER_REPLIED' | 'STATUS_CHANGED' | 'ASSIGNEE_CHANGED' | 'PRIORITY_CHANGED' | 'TOPIC_CHANGED' | 'SLA_BREACHED' | 'ESCALATION_CREATED' | 'TICKET_CREATED_BY_MOVE' | 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT' | 'CUSTOM_FIELDS_CHANGED' | 'ESCALATED_TO_TEAM' | 'INTERNAL_REQUEST_OPENED';
+  event: 'TICKET_CREATED' | 'CUSTOMER_REPLIED' | 'STATUS_CHANGED' | 'ASSIGNEE_CHANGED' | 'PRIORITY_CHANGED' | 'TOPIC_CHANGED' | 'SLA_BREACHED' | 'ESCALATION_CREATED' | 'TICKET_CREATED_BY_MOVE' | 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT' | 'CUSTOM_FIELDS_CHANGED' | 'ESCALATED_TO_TEAM' | 'INTERNAL_REQUEST_OPENED' | 'ORIGIN_TICKET_ENDED';
   type: 'EVENT';
 } | {
   after: {
@@ -1866,6 +1889,7 @@ export const AutomationRuleRunEvent = {
   CUSTOM_FIELDS_CHANGED: 'CUSTOM_FIELDS_CHANGED',
   ESCALATED_TO_TEAM: 'ESCALATED_TO_TEAM',
   INTERNAL_REQUEST_OPENED: 'INTERNAL_REQUEST_OPENED',
+  ORIGIN_TICKET_ENDED: 'ORIGIN_TICKET_ENDED',
 } as const;
 
 /**
@@ -1941,6 +1965,13 @@ export type AutomationRuleTrialConditions = {
   any: AutomationConditionTrial[];
 };
 
+export type AutomationRuleTrialReason = typeof AutomationRuleTrialReason[keyof typeof AutomationRuleTrialReason];
+
+
+export const AutomationRuleTrialReason = {
+  TRIGGER_NEVER_RUNS_ON_TICKET: 'TRIGGER_NEVER_RUNS_ON_TICKET',
+} as const;
+
 export type AutomationRuleTrialTicket = {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
@@ -1978,6 +2009,7 @@ export interface AutomationRuleTrial {
   actions: AutomationRuleTrialActionsItem[];
   applies: boolean;
   conditions: AutomationRuleTrialConditions;
+  reason?: AutomationRuleTrialReason;
   ticket: AutomationRuleTrialTicket;
   /** @nullable */
   time: AutomationRuleTrialTime;
@@ -9914,6 +9946,15 @@ export interface TriagedTicket {
   statusId: string;
 }
 
+export type TryAutomationRuleRequestOriginState = typeof TryAutomationRuleRequestOriginState[keyof typeof TryAutomationRuleRequestOriginState];
+
+
+export const TryAutomationRuleRequestOriginState = {
+  SOLVED: 'SOLVED',
+  CLOSED: 'CLOSED',
+  DISCARDED: 'DISCARDED',
+} as const;
+
 export type TryAutomationRuleRequestRule = {
   /** @maxItems 50 */
   actions: AutomationAction[];
@@ -9926,6 +9967,7 @@ export interface TryAutomationRuleRequest {
   escalationTeamId?: string;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   internalRequestProductId?: string;
+  originState?: TryAutomationRuleRequestOriginState;
   rule: TryAutomationRuleRequestRule;
   /**
      * @minLength 1

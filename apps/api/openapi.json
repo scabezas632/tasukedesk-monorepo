@@ -864,6 +864,34 @@
           "kind": {
             "$ref": "#/components/schemas/NotificationKind"
           },
+          "originEnded": {
+            "additionalProperties": false,
+            "properties": {
+              "productId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "state": {
+                "enum": [
+                  "SOLVED",
+                  "CLOSED",
+                  "DISCARDED"
+                ],
+                "type": "string"
+              },
+              "ticketNumber": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "ticketNumber",
+              "productId",
+              "state"
+            ],
+            "type": "object"
+          },
           "productId": {
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -2494,6 +2522,38 @@
             "properties": {
               "field": {
                 "enum": [
+                  "ORIGIN_TICKET_STATE"
+                ],
+                "type": "string"
+              },
+              "operator": {
+                "enum": [
+                  "IS",
+                  "IS_NOT"
+                ],
+                "type": "string"
+              },
+              "value": {
+                "enum": [
+                  "SOLVED",
+                  "CLOSED",
+                  "DISCARDED"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "field",
+              "operator",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "enum": [
                   "COMPANY"
                 ],
                 "type": "string"
@@ -3148,7 +3208,8 @@
               "TICKET_CREATED_BY_SPLIT_TO_PRODUCT",
               "CUSTOM_FIELDS_CHANGED",
               "ESCALATED_TO_TEAM",
-              "INTERNAL_REQUEST_OPENED"
+              "INTERNAL_REQUEST_OPENED",
+              "ORIGIN_TICKET_ENDED"
             ],
             "nullable": true,
             "type": "string"
@@ -3302,6 +3363,12 @@
             ],
             "type": "object"
           },
+          "reason": {
+            "enum": [
+              "TRIGGER_NEVER_RUNS_ON_TICKET"
+            ],
+            "type": "string"
+          },
           "ticket": {
             "additionalProperties": false,
             "properties": {
@@ -3417,7 +3484,8 @@
                   "TICKET_CREATED_BY_SPLIT_TO_PRODUCT",
                   "CUSTOM_FIELDS_CHANGED",
                   "ESCALATED_TO_TEAM",
-                  "INTERNAL_REQUEST_OPENED"
+                  "INTERNAL_REQUEST_OPENED",
+                  "ORIGIN_TICKET_ENDED"
                 ],
                 "type": "string"
               },
@@ -10644,6 +10712,7 @@
           "SATISFACTION_LOW_RATING",
           "INTERNAL_REQUEST_RESOLVED",
           "INTERNAL_REQUEST_REPLIED",
+          "INTERNAL_REQUEST_ORIGIN_ENDED",
           "AGENT_RENAMED",
           "AGENT_AVATAR_REMOVED",
           "CUSTOMER_FIELDS_CHANGED",
@@ -20757,6 +20826,14 @@
           "internalRequestProductId": {
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "originState": {
+            "enum": [
+              "SOLVED",
+              "CLOSED",
+              "DISCARDED"
+            ],
             "type": "string"
           },
           "rule": {
