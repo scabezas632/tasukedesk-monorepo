@@ -63,7 +63,12 @@ describe('GetTicket of a reply written through an MCP client (ADR-0153)', () => 
       ),
     );
     expectOk(await messages.save(scheduled));
-    return { get: new GetTicket(tickets, messages, statuses, new TicketAccessPolicy()), ticketId, replyId: scheduled.id };
+    // ADR-0156 §11: the notes of an agent, one through an assistant and one by hand.
+    const viaNote = expectOk(Message.internalNote({ ticketId, productId: PRODUCT, agentId: ADA, body: 'Checked the invoice.', bodyFormat: 'MARKDOWN', viaMcpClient: 'cursor' }, contexts.create({ actor: agent })));
+    const ownNote = expectOk(Message.internalNote({ ticketId, productId: PRODUCT, agentId: ADA, body: 'Called the customer.' }, contexts.create({ actor: agent })));
+    expectOk(await messages.save(viaNote));
+    expectOk(await messages.save(ownNote));
+    return { get: new GetTicket(tickets, messages, statuses, new TicketAccessPolicy()), ticketId, replyId: scheduled.id, viaNoteId: viaNote.id, ownNoteId: ownNote.id };
   };
 
   it('tells the agent which MCP client wrote the reply', async () => {
@@ -77,6 +82,21 @@ describe('GetTicket of a reply written through an MCP client (ADR-0153)', () => 
     const { get, ticketId } = await setup();
     const view = expectOk(await get.execute({ actor: customer, ticketId }));
     expect(view.viewer).toBe('CONTACT');
-    expect(JSON.stringify(view)).not.toMatch(/claude|viaMcpClient/i);
+    expect(JSON.stringify(view)).not.toMatch(/claude|cursor|viaMcpClient/i);
+  });
+
+  it('tells the agent which MCP client wrote a note, and nothing on a note written by hand (ADR-0156 §11)', async () => {
+    const { get, ticketId, viaNoteId, ownNoteId } = await setup();
+    const view = expectOk(await get.execute({ actor: agent, ticketId }));
+    if (view.viewer !== 'AGENT') throw new Error('an agent reads the agent view');
+    expect(view.messages.find((message) => message.id === viaNoteId)).toMatchObject({ visibility: 'INTERNAL', reply: null, viaMcpClient: 'cursor' });
+    expect(view.messages.find((message) => message.id === ownNoteId)).not.toHaveProperty('viaMcpClient');
+  });
+
+  it('keeps the reply mark where it was: inside the reply, never on the message itself', async () => {
+    const { get, ticketId, replyId } = await setup();
+    const view = expectOk(await get.execute({ actor: agent, ticketId }));
+    if (view.viewer !== 'AGENT') throw new Error('an agent reads the agent view');
+    expect(view.messages.find((message) => message.id === replyId)).not.toHaveProperty('viaMcpClient');
   });
 });

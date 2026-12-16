@@ -117,7 +117,7 @@ export class AddInternalNote {
 
       const attachmentIds = command.received === undefined ? attachmentIdsOf(command.attachmentIds) : [...command.received.attachmentIds];
       if (attachmentIds === undefined) return Err(new AttachmentNotFoundError());
-      const note = Message.internalNote({ ticketId: ticket.id, productId: ticket.productId, agentId: command.actor.agentId, body: command.body, bodyFormat: command.bodyFormat, attachmentIds, ...(command.email === undefined ? {} : { email: command.email }) }, ctx);
+      const note = Message.internalNote({ ticketId: ticket.id, productId: ticket.productId, agentId: command.actor.agentId, body: command.body, bodyFormat: command.bodyFormat, attachmentIds, ...(command.email === undefined ? {} : { email: command.email }), ...(command.actor.viaMcpClient === undefined ? {} : { viaMcpClient: command.actor.viaMcpClient }) }, ctx);
       if (note.isErr()) return note;
       const inline = await checkInlineImages(this.files?.attachments, note.unwrap().inlineReferences().images, { ticketId: ticket.id, agentId: command.actor.agentId });
       if (inline.isErr()) return inline;

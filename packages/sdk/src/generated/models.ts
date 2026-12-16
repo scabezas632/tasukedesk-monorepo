@@ -865,6 +865,17 @@ export type AgentTicketViewMessagesItemAuthor = {
   type: 'IMPORTED';
 };
 
+export type AgentTicketViewMessagesItemViaMcpClient = typeof AgentTicketViewMessagesItemViaMcpClient[keyof typeof AgentTicketViewMessagesItemViaMcpClient];
+
+
+export const AgentTicketViewMessagesItemViaMcpClient = {
+  claude: 'claude',
+  chatgpt: 'chatgpt',
+  cursor: 'cursor',
+  gemini: 'gemini',
+  'mcp-remote': 'mcp-remote',
+} as const;
+
 export type AgentTicketViewMessagesItemVisibility = typeof AgentTicketViewMessagesItemVisibility[keyof typeof AgentTicketViewMessagesItemVisibility];
 
 
@@ -1112,6 +1123,7 @@ export type AgentTicketViewMessagesItem = {
   reply: ReplyDelivery | null;
   splitTo?: TicketLink;
   tables?: MessageTable[];
+  viaMcpClient?: AgentTicketViewMessagesItemViaMcpClient;
   visibility: AgentTicketViewMessagesItemVisibility;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   writtenByAgentId?: string;
@@ -8061,6 +8073,17 @@ export const TicketActivityActorType = {
   SYSTEM: 'SYSTEM',
 } as const;
 
+export type TicketActivityActorViaMcpClient = typeof TicketActivityActorViaMcpClient[keyof typeof TicketActivityActorViaMcpClient];
+
+
+export const TicketActivityActorViaMcpClient = {
+  claude: 'claude',
+  chatgpt: 'chatgpt',
+  cursor: 'cursor',
+  gemini: 'gemini',
+  'mcp-remote': 'mcp-remote',
+} as const;
+
 export interface TicketActivityActor {
   /**
      * @nullable
@@ -8068,6 +8091,7 @@ export interface TicketActivityActor {
      */
   id: string | null;
   type: TicketActivityActorType;
+  viaMcpClient?: TicketActivityActorViaMcpClient;
 }
 
 /**

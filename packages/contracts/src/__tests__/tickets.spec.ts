@@ -245,6 +245,16 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     expect(agentTicketViewSchema.shape.messages.element.safeParse(withoutFormat).success).toBe(false);
   });
 
+  it('tells the agents which MCP client wrote an internal note, optional, and keeps it out of the customer view (ADR-0156 §11)', () => {
+    const [message] = agentView.messages;
+    const element = agentTicketViewSchema.shape.messages.element;
+    expect(element.parse({ ...message, viaMcpClient: 'claude' }).viaMcpClient).toBe('claude');
+    expect(element.safeParse(message).success).toBe(true);
+    expect(element.safeParse({ ...message, viaMcpClient: 'slackbot' }).success).toBe(false);
+    expect(Object.keys(customerTicketViewSchema.shape.messages.element.shape)).not.toContain('viaMcpClient');
+    expect(Object.keys(customerTicketViewSchema.shape.messages.element.shape)).not.toContain('reply');
+  });
+
   it('tells the agents where the links of a body stand (ADR-0108 §4), and reads a view without them (clients built before)', () => {
     const [message] = agentView.messages;
     const link = { start: 7, length: 6, hiddenStart: 13, hiddenLength: 29, href: 'https://acme.example.com/r' };

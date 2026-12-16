@@ -2,6 +2,7 @@
 import { computed, ref, useId } from 'vue';
 import type { TicketActivityEntry } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
+import { aiAssistantText } from '../../utils/ai-assistants';
 import { formatDateTime } from '../../utils/format';
 import { describeFact } from '../../utils/ticket-activity';
 
@@ -24,7 +25,7 @@ const props = defineProps<{
   /** ADR-0143 §4: for a FILE field, how its files are named from the agent view; `undefined` for any other field. */
   fileNamesOf?: (fieldId: string) => ((attachmentId: string) => string | undefined) | undefined;
 }>();
-const { t, locale } = useI18n();
+const { t, te, locale } = useI18n();
 
 const open = ref(false);
 const detailId = `fact-${useId()}`;
@@ -55,6 +56,12 @@ const described = computed(() =>
         class="fact__what"
         data-part="what-more"
       >{{ t(line.key, line.params) }}</span>
+      <!-- ADR-0156 §11: an AI assistant did this for the agent; shown to agents only, like the mark of a reply. -->
+      <span
+        v-if="entry.actor.viaMcpClient"
+        class="fact__via"
+        data-part="via-mcp-client"
+      >{{ t('tickets.message.viaClient', { client: aiAssistantText(t, te, entry.actor.viaMcpClient, 'name') }) }}</span>
       <time
         class="fact__when"
         :datetime="entry.occurredAt"
@@ -126,6 +133,12 @@ const described = computed(() =>
   flex: 1 1 16rem;
   min-inline-size: 0;
   overflow-wrap: anywhere;
+}
+
+.fact__via {
+  flex: none;
+  color: var(--color-ink-muted);
+  white-space: nowrap;
 }
 
 .fact__when {

@@ -44,6 +44,14 @@ describe('TicketRelation (ADR-0076 §1)', () => {
     });
   });
 
+  it('keeps only the kind and id of who related, even when the agent acted through an AI assistant (ADR-0156 §11)', () => {
+    const via = new DefaultDomainContextFactory(clock, new FakeIdGenerator()).create({
+      actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: AGENT, tenantAdmin: false, memberships: [], teamIds: [], viaMcpClient: 'claude' },
+    });
+    const relation = expectOk(TicketRelation.relate({ ticketId: HIGH, relatedTicketId: LOW, productId: PRODUCT }, via));
+    expect(relation.toSnapshot().relatedBy).toStrictEqual({ type: 'AGENT', id: AGENT });
+  });
+
   it('records one event with the ids, the ticket it was related from first', () => {
     const relation = expectOk(TicketRelation.relate({ ticketId: HIGH, relatedTicketId: LOW, productId: PRODUCT }, ctx));
     expect(relation.peekEvents().map((e) => [e.type, e.payload, e.productId, e.aggregateType, e.aggregateId])).toEqual([

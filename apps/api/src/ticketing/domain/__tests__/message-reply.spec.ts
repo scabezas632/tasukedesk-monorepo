@@ -441,3 +441,25 @@ function inStatus(status: DeliveryStatus): Message {
   message.acknowledgeEvents(message.peekEvents());
   return message;
 }
+
+// ADR-0153 §2, ADR-0156 §11: one getter, "the MCP client whose assistant wrote this message for the agent": a reply keeps it in its delivery state, a note on the message.
+describe('Message.viaMcpClient', () => {
+  const reply = (viaMcpClient?: 'claude') => expectOk(Message.scheduleReply({ ticketId: TICKET, productId: PRODUCT, agentId: ADA, body: 'Done.', signature: null, senderName: 'Ada', sendAt: inSeconds(60), ...(viaMcpClient === undefined ? {} : { viaMcpClient }) }, asAgent()));
+  const note = (viaMcpClient?: 'cursor') => expectOk(Message.internalNote({ ticketId: TICKET, productId: PRODUCT, agentId: ADA, body: 'Checked.', ...(viaMcpClient === undefined ? {} : { viaMcpClient }) }, asAgent()));
+
+  it('is the mark of the reply for a reply and of the note for a note', () => {
+    expect(reply('claude').viaMcpClient).toBe('claude');
+    expect(note('cursor').viaMcpClient).toBe('cursor');
+  });
+
+  it('is undefined for a reply or a note written in the panel', () => {
+    expect(reply().viaMcpClient).toBeUndefined();
+    expect(note().viaMcpClient).toBeUndefined();
+  });
+
+  it('keeps the reply mark inside the reply state and the note mark outside it', () => {
+    expect(reply('claude').toSnapshot()).toMatchObject({ reply: { viaMcpClient: 'claude' } });
+    expect(reply('claude').toSnapshot()).not.toHaveProperty('viaMcpClient');
+    expect(note('cursor').toSnapshot()).toMatchObject({ reply: null, viaMcpClient: 'cursor' });
+  });
+});

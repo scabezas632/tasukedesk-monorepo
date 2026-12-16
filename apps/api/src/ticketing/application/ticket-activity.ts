@@ -1,4 +1,4 @@
-import type { SatisfactionScale, SurveySkipReason } from '@tasuke/contracts';
+import type { McpOAuthClientId, SatisfactionScale, SurveySkipReason } from '@tasuke/contracts';
 import type { ActorSummary } from '../../shared/kernel/actor-ref.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { BounceCode } from '../domain/message.js';
@@ -9,6 +9,8 @@ import type { DiscardReason, ImportSystem, TicketOriginKind, TicketPriority, Tic
 export interface TicketActivityActor {
   readonly type: ActorSummary['type'];
   readonly id: string | null;
+  /** ADR-0156 §11: the AI assistant the agent acted through (an MCP call); absent for every other fact, and for the facts stored before it. */
+  readonly viaMcpClient?: McpOAuthClientId;
 }
 
 type Escalation = { readonly escalationId: string; readonly teamId: string };

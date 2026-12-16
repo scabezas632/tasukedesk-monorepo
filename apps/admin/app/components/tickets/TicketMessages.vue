@@ -234,6 +234,7 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
         :created-at="item.message.createdAt"
         :body="item.message.body"
         :links="item.message.links"
+        :via-mcp-client="item.message.viaMcpClient"
       >
         <template
           v-if="isMarkdown(item.message)"
