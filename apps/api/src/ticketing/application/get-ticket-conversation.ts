@@ -67,7 +67,7 @@ export interface GetTicketConversationDeps {
 type ViewMessage = AgentTicketView['messages'][number];
 
 /** Golden rules 2 and 4: a public message is part of the conversation once the customer could read it, so of the agents' replies only the delivered ones. */
-const delivered = (message: ViewMessage): boolean => message.visibility !== 'PUBLIC' || message.reply === null || message.reply.status === DeliveryStatus.SENT;
+export const isDeliveredMessage = (message: ViewMessage): boolean => message.visibility !== 'PUBLIC' || message.reply === null || message.reply.status === DeliveryStatus.SENT;
 
 /**
  * ADR-0104 §5, the ticketing side of `get_ticket_conversation`: one timeline of the ticket's public messages and internal notes, read as the agent who asks.
@@ -90,7 +90,7 @@ export class GetTicketConversation {
     if (visibilities.size === 0) return Err(new TicketNotFoundError());
 
     const { limits } = this.deps;
-    const included = view.messages.filter((message) => visibilities.has(message.visibility) && delivered(message));
+    const included = view.messages.filter((message) => visibilities.has(message.visibility) && isDeliveredMessage(message));
     // One read of the thread gives the messages, their texts and the count of the earlier ones, so they never drift apart.
     const shown = included.slice(Math.max(0, included.length - limits.messages));
     const stored = new Map(thread.map((message) => [message.id, message]));

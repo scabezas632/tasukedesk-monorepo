@@ -147,7 +147,8 @@ import { DownloadMcpAttachment } from './application/download-mcp-attachment.js'
 import { IssueMcpAttachmentDownloadLink } from './application/issue-mcp-attachment-download-link.js';
 import type { McpAttachmentDownloadLinkStore, McpAttachmentRecheck, McpDownloadTokens } from './application/ports/mcp-attachment-download.js';
 import { CryptoMcpDownloadTokens } from './infrastructure/download/crypto-mcp-download-tokens.js';
-import { DenyMcpAttachmentRecheck } from './infrastructure/download/deny-mcp-attachment-recheck.js';
+import { AccessMcpAttachmentRecheck } from './infrastructure/download/access-mcp-attachment-recheck.js';
+import { McpAttachmentAccess } from './application/mcp-attachment-access.js';
 import { ResolverMcpDownloadTenants } from './infrastructure/download/resolver-mcp-download-tenants.js';
 import { McpAttachmentDownloadsController } from './infrastructure/http/mcp-attachment-downloads.controller.js';
 import { McpAttachmentDownloadLinkSchema } from './infrastructure/persistence/mcp-attachment-download-link.schema.js';
@@ -435,8 +436,14 @@ import { MCP_ATTACHMENT_DOWNLOAD_LINK_MODEL, MCP_ATTACHMENT_DOWNLOAD_LINKS, MCP_
       inject: [MCP_ATTACHMENT_DOWNLOAD_LINK_MODEL, TENANT_CONTEXT],
     },
     { provide: MCP_DOWNLOAD_TOKENS, useFactory: (): McpDownloadTokens => new CryptoMcpDownloadTokens() },
-    // ADR-0157 §5: the re-check when a link is used. Fail closed: the `get_attachment` unit replaces this provider with the conditions of §2.
-    { provide: MCP_ATTACHMENT_RECHECK, useFactory: (): McpAttachmentRecheck => new DenyMcpAttachmentRecheck() },
+    {
+      // ADR-0157 §2: the one check of `get_attachment` and of the re-check of a link, read with the panel's `GetTicket` and the two keys of each kind.
+      provide: McpAttachmentAccess,
+      useFactory: (tickets: GetTicket, access: McpContentAccess) => new McpAttachmentAccess({ tickets, access }),
+      inject: [GetTicket, McpContentAccess],
+    },
+    // ADR-0157 §5: the re-check when a link is used: the conditions of §2 again, as the agent and the client of the link.
+    { provide: MCP_ATTACHMENT_RECHECK, useFactory: (access: McpAttachmentAccess): McpAttachmentRecheck => new AccessMcpAttachmentRecheck(access), inject: [McpAttachmentAccess] },
     {
       provide: IssueMcpAttachmentDownloadLink,
       useFactory: (links: McpAttachmentDownloadLinkStore, tokens: McpDownloadTokens, clock: Clock) => new IssueMcpAttachmentDownloadLink({ links, tokens, clock }),
