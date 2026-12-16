@@ -36,7 +36,7 @@ const { t } = useI18n();
         :disabled="busy"
         @click="emit('accept')"
       >
-        {{ t('aiAssistants.content.warning.accept') }}
+        {{ t('aiAssistants.actions.replyNotice.accept') }}
       </UiButton>
       <UiButton
         variant="secondary"
@@ -44,7 +44,7 @@ const { t } = useI18n();
         :disabled="busy"
         @click="emit('cancel')"
       >
-        {{ t('aiAssistants.content.warning.cancel') }}
+        {{ t('aiAssistants.actions.replyNotice.cancel') }}
       </UiButton>
     </template>
   </UiNotice>

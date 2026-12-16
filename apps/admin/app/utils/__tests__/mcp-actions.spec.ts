@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import en from '../../../i18n/locales/en.json';
 import es from '../../../i18n/locales/es.json';
 import { clientsAfter, permissionsAfter, replyAfter } from '../ai-assistants';
-import { canReplyFrom, DEFAULT_REPLY_LIMIT_PER_HOUR, isReplyLimit, replyOf } from '../mcp-actions';
+import { DEFAULT_REPLY_LIMIT_PER_HOUR } from '../../../shared/utils/mcp-reply-limit';
+import { canReplyFrom, isReplyLimit, replyOf } from '../mcp-actions';
 
 const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false };
 const view: McpClients = {

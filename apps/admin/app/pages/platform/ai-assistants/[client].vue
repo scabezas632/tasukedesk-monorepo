@@ -156,7 +156,7 @@ async function changeReply(value: boolean): Promise<void> {
       </section>
       <section
         v-if="standing.enabled && entry && canReplyFrom(client)"
-        class="cfg-card assistant-content"
+        class="cfg-card assistant-actions"
       >
         <AiAssistantActions
           :client="client"
@@ -177,7 +177,8 @@ async function changeReply(value: boolean): Promise<void> {
 </template>
 
 <style scoped>
-.assistant-content {
+.assistant-content,
+.assistant-actions {
   margin-block-start: var(--space-4);
 }
 </style>

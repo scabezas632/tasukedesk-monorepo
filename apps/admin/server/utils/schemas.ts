@@ -1,6 +1,7 @@
 import { MAX_MARKDOWN_MESSAGE_BODY, TagColor } from '@tasuke/sdk';
 import { z } from 'zod';
 import type { ZodError } from 'zod';
+import { MAX_REPLY_LIMIT_PER_HOUR, MIN_REPLY_LIMIT_PER_HOUR } from '../../shared/utils/mcp-reply-limit';
 
 /**
  * The shape of what the browser may send to the BFF. Only malformed requests are refused here; authorization, invariants and the workflow are the API's job (golden rule 9).
@@ -586,7 +587,7 @@ export const productMcpActionsBody = z.object({ reply: z.boolean() }).strict();
 /** ADR-0153 §5: whether a PRODUCT_ADMIN may turn the MCP actions of their own products on and off, apart from the delegation of the content. */
 export const mcpActionsDelegationBody = z.object({ productAdminsMayConfigure: z.boolean() }).strict();
 /** ADR-0153 §7: the replies per agent per hour, a whole number from 1 to 100 (the contract's range, which the API checks again). */
-export const mcpReplyLimitBody = z.object({ perHour: z.number().int().min(1).max(100) }).strict();
+export const mcpReplyLimitBody = z.object({ perHour: z.number().int().min(MIN_REPLY_LIMIT_PER_HOUR).max(MAX_REPLY_LIMIT_PER_HOUR) }).strict();
 export const openInternalRequestBody = z.object({ targetProductId: uuid, subject: freeText(200), description: freeText(20_000), topicId: uuid.optional(), noteIds: z.array(uuid).max(50).optional() }).strict();
 export const internalRequestReplyBody = z.object({ body: freeText(20_000) }).strict();
 export const dependencyParams = z.object({ id: uuid, dependentId: uuid });

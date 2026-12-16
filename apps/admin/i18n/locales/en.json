@@ -5912,7 +5912,9 @@
       "replyNotice": {
         "provider": "{provider}'s AI can write replies that reach customers on the agent's behalf.",
         "unread": "Tasuke Desk does not know whether the agent read each reply before it goes out.",
-        "context": "What the AI reads, including internal notes if it may read them, can end up in a reply."
+        "context": "What the AI reads, including internal notes if it may read them, can end up in a reply.",
+        "accept": "Accept and enable",
+        "cancel": "Cancel"
       },
       "toast": {
         "saved": "The action permissions of {client} were saved."
@@ -5928,7 +5930,7 @@
       "limit": {
         "title": "Reply limit",
         "label": "Replies per agent per hour",
-        "hint": "The most replies each agent can send per hour from their AI assistants, all of them together. Between 1 and 100; 20 by default.",
+        "hint": "The most replies each agent can send per hour from their AI assistants, all of them together. Between {min} and {max}; {default} by default.",
         "save": "Save",
         "error": "Enter a whole number between {min} and {max}.",
         "toast": {

@@ -44,6 +44,8 @@ async function change(reply: boolean): Promise<void> {
   error.value = undefined;
   try {
     await api(`/api/products/${props.productId}/mcp-actions`, { method: 'PUT', body: { reply } });
+    // The refresh below may fail: what was just saved is what the switch shows meanwhile.
+    if (shown.value) shown.value = { ...shown.value, reply };
     pushToast({ kind: 'success', message: t('aiAssistants.actions.productReply.toast.saved', { product: props.productName }) });
   } catch (failure) {
     error.value = t(problemMessageKey(problemCode(failure), (key) => te(key)));

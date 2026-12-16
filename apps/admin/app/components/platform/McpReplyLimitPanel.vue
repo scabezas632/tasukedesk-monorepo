@@ -3,7 +3,8 @@ import { ref, watch } from 'vue';
 import type { McpReplyLimit } from '@tasuke/sdk';
 import UiButton from '../ui/UiButton.vue';
 import UiInput from '../ui/UiInput.vue';
-import { isReplyLimit, MAX_REPLY_LIMIT_PER_HOUR, MIN_REPLY_LIMIT_PER_HOUR } from '../../utils/mcp-actions';
+import { isReplyLimit } from '../../utils/mcp-actions';
+import { DEFAULT_REPLY_LIMIT_PER_HOUR, MAX_REPLY_LIMIT_PER_HOUR, MIN_REPLY_LIMIT_PER_HOUR } from '../../../shared/utils/mcp-reply-limit';
 
 /**
  * ADR-0153 §7 (presentational): the replies per agent per hour the AI assistants may send together, a whole number from 1 to 100. `limit` is what the API reports (20
@@ -58,7 +59,7 @@ function save(): void {
         data-part="mcp-reply-limit-input"
         type="number"
         :label="t('aiAssistants.actions.limit.label')"
-        :hint="t('aiAssistants.actions.limit.hint')"
+        :hint="t('aiAssistants.actions.limit.hint', { min: MIN_REPLY_LIMIT_PER_HOUR, max: MAX_REPLY_LIMIT_PER_HOUR, default: DEFAULT_REPLY_LIMIT_PER_HOUR })"
         :error="error"
         :control-attrs="{ min: String(MIN_REPLY_LIMIT_PER_HOUR), max: String(MAX_REPLY_LIMIT_PER_HOUR), step: '1', inputmode: 'numeric' }"
       />

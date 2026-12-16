@@ -5912,7 +5912,9 @@
       "replyNotice": {
         "provider": "La IA de {provider} puede escribir respuestas que llegan a los clientes en nombre del agente.",
         "unread": "Tasuke Desk no sabe si el agente leyó cada respuesta antes de que salga.",
-        "context": "Lo que la IA lee, incluidas las notas internas si tiene permiso para leerlas, puede terminar en una respuesta."
+        "context": "Lo que la IA lee, incluidas las notas internas si tiene permiso para leerlas, puede terminar en una respuesta.",
+        "accept": "Aceptar y habilitar",
+        "cancel": "Cancelar"
       },
       "toast": {
         "saved": "Los permisos de acciones de {client} quedaron guardados."
@@ -5928,7 +5930,7 @@
       "limit": {
         "title": "Límite de respuestas",
         "label": "Respuestas por agente y por hora",
-        "hint": "Máximo de respuestas que cada agente puede enviar por hora desde sus asistentes de IA, sumando todos. Entre 1 y 100; por defecto, 20.",
+        "hint": "Máximo de respuestas que cada agente puede enviar por hora desde sus asistentes de IA, sumando todos. Entre {min} y {max}; por defecto, {default}.",
         "save": "Guardar",
         "error": "Escribe un número entero entre {min} y {max}.",
         "toast": {

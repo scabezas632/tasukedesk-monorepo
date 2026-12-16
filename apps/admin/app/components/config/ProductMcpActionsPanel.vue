@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useId } from 'vue';
 import type { ProductMcpActions } from '@tasuke/sdk';
 import UiNotice from '../ui/UiNotice.vue';
 import UiSwitch from '../ui/UiSwitch.vue';
@@ -11,16 +12,18 @@ import UiSwitch from '../ui/UiSwitch.vue';
 defineProps<{ productName: string; actions: ProductMcpActions; busy: boolean; error?: string }>();
 const emit = defineEmits<{ change: [reply: boolean] }>();
 const { t } = useI18n();
+/** One per card: the catalog renders a panel per product, so a fixed id would repeat in the page. */
+const titleId = `${useId()}-title`;
 </script>
 
 <template>
   <section
     class="mcp-actions cfg-card"
-    aria-labelledby="mcp-actions-title"
+    :aria-labelledby="titleId"
     data-part="product-mcp-actions"
   >
     <h2
-      id="mcp-actions-title"
+      :id="titleId"
       class="mcp-actions__title"
     >
       {{ t('aiAssistants.actions.productReply.title') }}

@@ -53,6 +53,20 @@ describe('the actions of an AI assistant', () => {
     wrapper.unmount();
   });
 
+  it('keeps the notice open, with «Aceptar y habilitar» ready to try again, when the save is refused (the saved value never changes)', async () => {
+    const wrapper = make('claude');
+    await box(wrapper).setValue(true);
+    await wrapper.get('[data-part="mcp-reply-accept"]').trigger('click');
+
+    expect(wrapper.emitted('change')).toEqual([[true]]);
+    expect(wrapper.find('[data-part="mcp-reply-notice"]').exists()).toBe(true);
+    expect(wrapper.get('[data-part="mcp-reply-accept"]').attributes('disabled')).toBeUndefined();
+
+    await wrapper.get('[data-part="mcp-reply-accept"]').trigger('click');
+    expect(wrapper.emitted('change')).toEqual([[true], [true]]);
+    wrapper.unmount();
+  });
+
   it('closes the notice on «Cancelar» without changing anything', async () => {
     const wrapper = make('claude');
     await box(wrapper).setValue(true);

@@ -3,23 +3,31 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
 import ProductMcpActionsSection from '../ProductMcpActionsSection.vue';
+import { toasts } from '../../../utils/toasts';
 
 let api: ReturnType<typeof vi.fn>;
 let state: { reply: boolean; mayConfigure: boolean };
 let readFails: boolean;
 let saveFails: boolean;
+let refreshFails: boolean;
+let puted: boolean;
 
 beforeEach(() => {
+  toasts.value = [];
   state = { reply: false, mayConfigure: true };
   readFails = false;
   saveFails = false;
+  refreshFails = false;
+  puted = false;
   api = vi.fn((url: string, options?: { method?: string; body?: { reply: boolean } }) => {
     if (url !== '/api/products/p1/mcp-actions') return Promise.reject(new Error(`unexpected ${url}`));
     if (options?.method === 'PUT') {
       if (saveFails) return Promise.reject(Object.assign(new Error('refused'), { data: { data: { code: 'FORBIDDEN' } } }));
       state = { ...state, reply: options.body?.reply === true };
+      puted = true;
       return Promise.resolve(undefined);
     }
+    if (refreshFails && puted) return Promise.reject(new Error('503'));
     return readFails ? Promise.reject(new Error('403')) : Promise.resolve(state);
   });
   Object.assign(globalThis, {
@@ -60,6 +68,19 @@ describe('the product switch «Responder desde asistentes de IA»', () => {
 
     expect(puts()).toEqual([['/api/products/p1/mcp-actions', { method: 'PUT', body: { reply: true } }]]);
     expect(toggle(wrapper).attributes('aria-checked')).toBe('true');
+    wrapper.unmount();
+  });
+
+  it('shows the saved value, and the success toast, when the change is saved but reading it again fails', async () => {
+    refreshFails = true;
+    const wrapper = make();
+    await flushPromises();
+    await toggle(wrapper).trigger('click');
+    await flushPromises();
+
+    expect(toggle(wrapper).attributes('aria-checked')).toBe('true');
+    expect(toasts.value.map((toast) => toast.kind)).toEqual(['success']);
+    expect(wrapper.find('[data-part="product-mcp-actions-error"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
