@@ -551,3 +551,101 @@ export const replyToTicketToolResultSchema = z.object({
   url: z.string().nullable(),
 });
 export type ReplyToTicketToolResult = z.infer<typeof replyToTicketToolResultSchema>;
+
+/** ADR-0156 §2: one choice of `get_ticket_options`, what a write tool takes (`id`) and what a person reads (`name`). Never an e-mail. */
+const ticketChoiceSchema = z.object({ id: z.string(), name: z.string() });
+
+/** ADR-0156 §2: the most choices of each list `get_ticket_options` answers; a list is never cut silently by the schema, so the tool reads them within these. */
+export const MCP_OPTIONS_STATUSES = 100;
+export const MCP_OPTIONS_TOPICS = 500;
+export const MCP_OPTIONS_ASSIGNEES = 200;
+export const MCP_OPTIONS_TEAMS = 100;
+
+/** ADR-0156 §2: the arguments of `get_ticket_options`, a closed schema: the exact number of one ticket. */
+export const getTicketOptionsToolArgumentsSchema = z.strictObject({
+  ticket: ticketNumberSchema.meta({ description: 'The exact ticket number, for example IBU-1042' }),
+});
+export type GetTicketOptionsToolArguments = z.infer<typeof getTicketOptionsToolArgumentsSchema>;
+
+/**
+ * ADR-0156 §2: what `get_ticket_options` answers for one ticket, facts only. `edit` (the client and the product allow «Editar el ticket»): the statuses the ticket can
+ * move to from where it is (never one of the `CLOSED` category), the active topics, the priorities and the agents who can be assigned (names only). `ticketData`
+ * (also the ticket data permission of ADR-0104): the active tags and the fields shared with integrations, never a file field. `escalate` (the group «Derivar» is
+ * on): the teams the ticket can be escalated to. A group the caller may not use is `null`, so it never says whether it exists.
+ */
+export const getTicketOptionsToolResultSchema = z.object({
+  ticket: z.string(),
+  edit: z
+    .object({
+      statuses: z.array(ticketChoiceSchema).max(MCP_OPTIONS_STATUSES),
+      topics: z.array(ticketChoiceSchema).max(MCP_OPTIONS_TOPICS),
+      priorities: z.array(ticketChoiceSchema).max(4),
+      assignees: z.array(ticketChoiceSchema).max(MCP_OPTIONS_ASSIGNEES),
+    })
+    .nullable(),
+  ticketData: z
+    .object({
+      tags: z.array(ticketChoiceSchema.extend({ name: tagNameSchema })).max(MCP_CATALOG_TAGS),
+      moreTags: z.number().int().min(0),
+      fields: z.array(catalogFieldSchema.omit({ operators: true })).max(MCP_CATALOG_FIELDS),
+    })
+    .nullable(),
+  escalate: z.object({ teams: z.array(ticketChoiceSchema).max(MCP_OPTIONS_TEAMS) }).nullable(),
+  url: z.string().nullable(),
+});
+export type GetTicketOptionsToolResult = z.infer<typeof getTicketOptionsToolResultSchema>;
+
+/** ADR-0156 §3: the changes of `update_ticket`, in the order they are applied (the status last, because the workflow may ask for fields before it resolves). */
+export const MCP_TICKET_CHANGES = ['priority', 'topic', 'assignee', 'tags', 'fields', 'status'] as const;
+export type McpTicketChange = (typeof MCP_TICKET_CHANGES)[number];
+
+/** ADR-0156 §3: why a change was refused, a closed code with a fixed text and no detail. */
+export const MCP_TICKET_CHANGE_REFUSALS = ['closed_status', 'data_not_allowed', 'not_found', 'not_allowed', 'not_available', 'blocked', 'unavailable'] as const;
+export type McpTicketChangeRefusal = (typeof MCP_TICKET_CHANGE_REFUSALS)[number];
+
+/** ADR-0156 §3: the most tags added or removed, and fields set, in one call, as the panel takes them. */
+export const MCP_UPDATE_TAGS = 50;
+export const MCP_UPDATE_FIELDS = 20;
+export const MCP_UPDATE_FIELD_VALUE_LENGTH = 1000;
+export const MCP_UPDATE_FIELD_ITEMS = 200;
+
+const updateFieldValueSchema = z
+  .union([z.string().max(MCP_UPDATE_FIELD_VALUE_LENGTH), z.number(), z.boolean(), z.array(z.string().max(MCP_UPDATE_FIELD_VALUE_LENGTH)).max(MCP_UPDATE_FIELD_ITEMS)])
+  .nullable();
+
+/**
+ * ADR-0156 §3: the arguments of `update_ticket`, a closed schema: the exact number of the ticket and, all optional but at least one, a status, topic, assignee
+ * (`null` leaves it unassigned), priority, tags to add and remove (by id) and the values of fields by key (`null` clears one). Ids come from `get_ticket_options`.
+ */
+export const updateTicketToolArgumentsSchema = z
+  .strictObject({
+    ticket: ticketNumberSchema.meta({ description: 'The exact ticket number, for example IBU-1042' }),
+    statusId: z.uuid().optional().meta({ description: 'The id of a status from get_ticket_options; never a closed one' }),
+    topicId: z.uuid().optional().meta({ description: 'The id of an active topic from get_ticket_options' }),
+    assigneeId: z.uuid().nullable().optional().meta({ description: 'The id of an agent from get_ticket_options, or null to leave the ticket unassigned' }),
+    priority: z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']).optional(),
+    tags: z
+      .strictObject({ add: z.array(z.uuid()).max(MCP_UPDATE_TAGS).optional(), remove: z.array(z.uuid()).max(MCP_UPDATE_TAGS).optional() })
+      .refine((tags) => (tags.add?.length ?? 0) + (tags.remove?.length ?? 0) > 0, { error: 'validation.empty' })
+      .optional()
+      .meta({ description: 'Tags to add and to remove, by id from get_ticket_options' }),
+    fields: z
+      .record(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/), updateFieldValueSchema)
+      .refine((fields) => Object.keys(fields).length >= 1 && Object.keys(fields).length <= MCP_UPDATE_FIELDS, { error: 'validation.fields' })
+      .optional()
+      .meta({ description: 'Values of custom fields by key from get_ticket_options (null clears one); never a file field' }),
+  })
+  .refine((args) => [args.statusId, args.topicId, args.assigneeId, args.priority, args.tags, args.fields].some((change) => change !== undefined), { error: 'validation.no_changes' });
+export type UpdateTicketToolArguments = z.infer<typeof updateTicketToolArgumentsSchema>;
+
+/**
+ * ADR-0156 §3: what `update_ticket` answers, facts only: the ticket's number, the changes applied in order, the change that was refused with its closed reason and
+ * a fixed text (`null` when none was) and the link to the ticket in the panel. Nothing is rolled back: what was applied stays.
+ */
+export const updateTicketToolResultSchema = z.object({
+  ticket: z.string(),
+  applied: z.array(z.enum(MCP_TICKET_CHANGES)).max(MCP_TICKET_CHANGES.length),
+  refused: z.object({ change: z.enum(MCP_TICKET_CHANGES), reason: z.enum(MCP_TICKET_CHANGE_REFUSALS), message: z.string() }).nullable(),
+  url: z.string().nullable(),
+});
+export type UpdateTicketToolResult = z.infer<typeof updateTicketToolResultSchema>;
