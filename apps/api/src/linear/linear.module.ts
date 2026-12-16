@@ -593,6 +593,6 @@ class LinearHandlerRegistration implements OnModuleInit {
       inject: [PostLinearComment, CLOCK],
     },
   ],
-  exports: [LINEAR_ACCESS_TOKENS, LINEAR_DIRECTORY, LINEAR_PRODUCT_LINK_REPOSITORY],
+  exports: [LINEAR_ACCESS_TOKENS, LINEAR_DIRECTORY, LINEAR_PRODUCT_LINK_REPOSITORY, RequestLinearIssue],
 })
 export class LinearModule {}
