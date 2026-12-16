@@ -8,6 +8,40 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.31.0',
+    date: '2026-12-16',
+    changes: [
+      {
+        title: { es: 'Modificar tickets desde los asistentes de IA', en: 'Change tickets from AI assistants' },
+        text: {
+          es: 'Además de responder, un asistente de IA puede cambiar el estado (nunca a cerrado), el tema, el asignado, la prioridad, las etiquetas y los campos de un ticket, dejar notas internas, derivar a otro equipo y crear el issue de Linear, en nombre del agente. Está apagado por defecto: la organización lo habilita por cliente en «Asistentes de IA» y por producto con sus interruptores, y puede fijar cuántas modificaciones hace cada agente por hora. Lo que hizo un asistente lleva su nombre, como «vía Claude», en el historial y en las notas.',
+          en: 'Besides replying, an AI assistant can change a ticket’s status (never to closed), topic, assignee, priority, tags and fields, add internal notes, escalate to another team and create the Linear issue, on the agent’s behalf. It is off by default: the organization enables it per client in “AI assistants” and per product with its switches, and can set how many changes each agent makes per hour. What an assistant did carries its name, such as “via Claude”, in the history and in the notes.',
+        },
+      },
+      {
+        title: { es: 'Aviso cuando termina el ticket de origen', en: 'A notice when the origin ticket ends' },
+        text: {
+          es: 'Una solicitud interna muestra cuándo se resolvió, se cerró o se descartó el ticket que la originó, y su asignado recibe un aviso. Una automatización puede correr en ese momento, por ejemplo para resolver la solicitud y dejar una nota.',
+          en: 'An internal request shows when the ticket it came from was solved, closed or discarded, and its assignee gets a notice. An automation can run at that moment, for example to solve the request and leave a note.',
+        },
+      },
+      {
+        title: { es: 'Tema y etiquetas en las derivaciones', en: 'Topic and tags in escalations' },
+        text: {
+          es: 'La tabla y el kanban de las derivaciones muestran, debajo del asunto, el tema y las etiquetas del ticket.',
+          en: 'The escalations table and Kanban show the ticket’s topic and tags below the subject.',
+        },
+      },
+      {
+        title: { es: 'Sin espacio en blanco en «Probar con un ticket»', en: 'No blank gap in “Try it on a ticket”' },
+        text: {
+          es: 'Al probar una regla, los selectores como «Derivado a» o «Solicitud a» ya no dejan un espacio en blanco grande encima de «Número de ticket».',
+          en: 'When trying a rule, selectors such as “Escalated to” or “Request to” no longer leave a large blank gap above “Ticket number”.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.30.0',
     date: '2026-12-16',
     changes: [

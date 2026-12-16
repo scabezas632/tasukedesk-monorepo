@@ -12,6 +12,145 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.31.0 — 2026-12-16
+
+Publicada desde la etiqueta `v0.31.0` (commit `PENDIENTE`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
+Los asistentes de IA, además de responder, pueden modificar tickets en nombre del agente:
+- editar el estado (nunca a cerrado), el tema, el asignado, la prioridad, las etiquetas y los campos;
+- dejar notas internas;
+- derivar a otros equipos;
+- crear el issue de Linear.
+
+Todo está apagado por defecto: hacen falta el permiso del cliente y el interruptor del producto de cada grupo.
+
+Además:
+- una solicitud interna avisa cuando termina su ticket de origen, y suma un disparador para automatizarlo;
+- la tabla y el kanban de las derivaciones muestran el tema y las etiquetas del ticket.
+
+No hay migraciones, variables nuevas ni cambios en el chart. `/v1` suma rutas, campos opcionales, alcances MCP, tipos de
+aviso, un disparador y hechos del historial (ver «Cambios que rompen»).
+
+### Qué trae
+
+- **Modificar tickets desde un asistente de IA** ([ADR-0156](adr/0156-modificar-tickets-desde-un-cliente-mcp.md)). Son
+  cinco herramientas MCP nuevas, y cada una usa el mismo caso de uso que el panel, con sus reglas de autorización:
+  - `get_ticket_options`: lista los valores que el asistente puede usar en un ticket. Son los estados alcanzables (sin los
+    cerrados), los temas, las prioridades y los agentes asignables (solo el nombre). Con el permiso de datos del ticket,
+    suma las etiquetas y los campos, sin los de archivo. Con el permiso de derivar, suma los equipos.
+  - `update_ticket`: cambia la prioridad, el tema, el asignado, las etiquetas, los campos y el estado, en ese orden. Se
+    detiene en el primer cambio rechazado, informa qué aplicó y no deshace nada. Nunca pasa un ticket a un estado de
+    categoría cerrado. Las etiquetas y los campos necesitan además el permiso de datos del ticket.
+  - `add_internal_note`: agrega una nota interna, solo texto.
+  - `escalate_ticket`: deriva a un equipo, con motivo y resumen.
+  - `open_linear_issue`: crea el issue de Linear del ticket, o devuelve el que ya existe.
+- **Cuatro grupos de permisos, con dos llaves cada uno y apagados por defecto.**
+  - En «Asistentes de IA», quien administra la organización enciende por cliente «Editar los tickets», «Agregar notas
+    internas», «Derivar a otros equipos» y «Crear el issue de Linear». Al encender cada uno, acepta un aviso de tercero.
+  - Cada producto tiene sus interruptores: «Editar tickets desde asistentes de IA», «Notas internas desde asistentes de
+    IA», «Derivar desde asistentes de IA» e «Issues de Linear desde asistentes de IA».
+  - La delegación a los administradores de producto es la misma que la de las respuestas.
+  - Slackbot no ofrece estos permisos.
+- **Límite de modificaciones.** «Modificaciones por agente y por hora», de 1 a 500 y 60 por defecto, suma lo que un agente
+  modifica desde todos sus asistentes. Es aparte del límite de respuestas, y una llamada que no aplicó nada no cuenta.
+- **«vía {cliente}» en el historial y en las notas.** Lo que hizo un asistente muestra «vía Claude» (o el cliente que
+  sea) junto al agente, en el «Historial» y en las notas internas de la «Conversación». Solo se ve en el panel.
+- **Los alcances nuevos se piden aparte.** `mcp:edit`, `mcp:note`, `mcp:escalate` y `mcp:linear` aparecen en el
+  consentimiento con lo que permiten. Una autorización que ya existe no los tiene: el agente autoriza de nuevo el cliente.
+- **Aviso cuando termina el ticket de origen de una solicitud interna**
+  ([ADR-0154](adr/0154-aviso-y-disparador-cuando-termina-el-ticket-de-origen.md)).
+  - El ticket de la solicitud muestra «Ticket de origen resuelto el {date}» (o cerrado, o descartado).
+  - El historial registra cuándo el origen se resolvió, se cerró, se descartó o se reabrió.
+  - El asignado de la solicitud recibe un aviso la primera vez que el origen termina. Si no tiene asignado, lo reciben
+    los miembros de su equipo dueño.
+  - El disparador nuevo «Termina el ticket de origen», con su condición para elegir el caso, permite, por ejemplo,
+    resolver la solicitud y dejar una nota. Ningún producto recibe una regla precreada.
+- **Tema y etiquetas en las derivaciones**
+  ([ADR-0155](adr/0155-tema-y-etiquetas-en-la-tabla-y-el-kanban-de-las-derivaciones.md)). La tabla y el kanban de las
+  derivaciones muestran, debajo del asunto, la ruta del tema y las etiquetas del ticket de origen.
+- **Corrección en «Probar con un ticket».** Los selectores de la prueba de una regla («Derivado a», «Solicitud a»,
+  «Estado del ticket de origen») ya no dejan un espacio en blanco grande encima de «Número de ticket».
+
+### Cambios que rompen
+
+Aceptados por el dueño del producto el 2026-12-16 (`.github/oasdiff/accepted-breaks-v0.30.0.txt`). Una integración que
+valide estas respuestas contra las de 0.30.0 tiene que aceptarlos:
+
+- **Avisos:** `GET /v1/me/account-notices` y `GET /v1/me/notifications` pueden devolver el tipo nuevo
+  `INTERNAL_REQUEST_ORIGIN_ENDED` en `kind`.
+- **Automatizaciones:** las rutas `GET /v1/products/{productId}/automation-rules`, `…/{ruleId}` y `…/{ruleId}/runs`
+  pueden devolver el evento `ORIGIN_TICKET_ENDED` y la condición nueva `ORIGIN_TICKET_STATE`.
+- **Historial:** `GET /v1/tickets/{id}/activity` puede devolver los hechos `ORIGIN_TICKET_RESOLVED`,
+  `ORIGIN_TICKET_CLOSED`, `ORIGIN_TICKET_DISCARDED` y `ORIGIN_TICKET_REOPENED`. Cada hecho puede llevar `viaMcpClient`,
+  opcional, en su `actor`. Como los hechos se describen en línea, la comparación los cuenta a todos como nuevos.
+- **Consentimiento MCP:** `GET /v1/oauth/transactions/{transaction}` puede devolver los alcances nuevos `mcp:edit`,
+  `mcp:note`, `mcp:escalate` y `mcp:linear` en `scopes`.
+- **Las autorizaciones MCP que ya existen no tienen los alcances nuevos.** Un grant vigente sigue leyendo y respondiendo
+  como hasta ahora. Las herramientas nuevas le responden `403 insufficient_scope` hasta que el agente autorice de nuevo.
+
+Lo nuevo es aditivo:
+
+- `GET` y `PUT /v1/mcp-action-limit`: el límite de modificaciones por hora (`perHour`, de 1 a 500, y `updatedAt`).
+- `editTicket`, `internalNote`, `escalate` y `linearIssue`, opcionales, en cada cliente de `PUT /v1/mcp-clients`. `GET` y
+  `PUT` los devuelven en cada cliente. Slackbot no los admite.
+- `editTicket`, `internalNote`, `escalate` y `linearIssue` en `GET` y `PUT /v1/products/:productId/mcp-actions`, junto a
+  `reply`.
+- `viaMcpClient`, opcional, en las notas internas de los mensajes de un ticket. Solo aparece para agentes.
+- `topicId` y `tagIds`, opcionales, en el ticket de cada fila de las colas de derivaciones.
+- En el servidor MCP, las cinco herramientas nuevas, con sus anotaciones.
+
+### Actualizar desde 0.30.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). No hay migraciones, variables nuevas ni
+cambios en el chart. Respaldar antes.
+
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API), con tres cuidados mientras termina:
+  - Una réplica de 0.30.0 ignora los campos nuevos. Si guarda la lista de clientes de «Asistentes de IA», deja apagados
+    los cuatro permisos nuevos.
+  - No conoce el disparador nuevo ni los hechos nuevos del historial. El historial de una solicitud que ya registró que
+    su origen terminó puede no cargar en una réplica de 0.30.0.
+  - Por eso, encender los permisos y crear reglas con «Termina el ticket de origen» recién cuando termine la
+    actualización.
+- **No se enciende nada:** los permisos de cada cliente y los interruptores de cada producto empiezan apagados, y el límite
+  vale 60. Para usar las herramientas nuevas, la organización las enciende y cada agente autoriza de nuevo su cliente.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.31.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). El widget no cambia en esta versión.
+- **Desde 0.29.0 o antes:** vale además lo de [«Actualizar desde 0.29.0»](#actualizar-desde-0290).
+- **Volver a 0.30.0:** como no hay migraciones, 0.30.0 arranca y deja de ofrecer las herramientas nuevas. Antes de volver:
+  - apagar los interruptores y los permisos de los cuatro grupos, para que no queden encendidos al regresar a 0.31.0;
+  - desactivar las reglas con «Termina el ticket de origen».
+
+  En 0.30.0, el historial de las solicitudes que registraron que su origen terminó puede no cargar, y los avisos de ese
+  tipo pueden no mostrarse.
+
+### Limitaciones conocidas (0.31.0)
+
+- Desde un asistente no se puede:
+  - pasar un ticket a un estado de categoría cerrado;
+  - adjuntar archivos a una nota ni cambiar campos de archivo;
+  - cambiar el asunto, los participantes, la copia ni la empresa;
+  - mover, dividir ni relacionar tickets, ni abrir solicitudes internas;
+  - responder en el diálogo de una derivación, ni tomarla, asignarla o cerrarla;
+  - modificar varios tickets en una llamada ni deshacer un cambio.
+- `update_ticket` no deshace lo que aplicó antes del primer cambio rechazado.
+- Slackbot no puede modificar tickets.
+- Tasuke Desk no puede saber si el cliente MCP pide confirmación en cada llamada. Falta verificar en staging, cliente por
+  cliente, si respeta las anotaciones y si muestra el cambio antes de llamar. Hasta entonces,
+  [ADR-0156](adr/0156-modificar-tickets-desde-un-cliente-mcp.md) queda con implementación parcial, y conviene no
+  encender los permisos en producción.
+- Siguen las [limitaciones de 0.30.0](#limitaciones-conocidas-0300).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.31.0` (`sha256:PENDIENTE`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.31.0` (`sha256:PENDIENTE`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.31.0` (`sha256:PENDIENTE`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.31.0` |
+
 ## 0.30.0 — 2026-12-16
 
 Publicada desde la etiqueta `v0.30.0` (commit `b8513a20`). Las referencias de las imágenes y del chart están en
