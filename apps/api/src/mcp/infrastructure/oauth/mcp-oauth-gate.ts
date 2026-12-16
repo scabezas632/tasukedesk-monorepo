@@ -151,7 +151,7 @@ export class McpOAuthGate {
       this.refusal('RATE_LIMITED', who);
       return refused(429, McpOAuthRpcError.TOO_MANY_REQUESTS, 'Too many requests', { 'Retry-After': String(rate.retryAfterSeconds) });
     }
-    return { kind: 'authenticated', ctx: { actor, client: grant.mcpClient, panelUrl: organization.origin, scopes }, agentId: actor.agentId, metadata, who };
+    return { kind: 'authenticated', ctx: { actor: { ...actor, viaMcpClient: grant.mcpClient }, client: grant.mcpClient, panelUrl: organization.origin, scopes }, agentId: actor.agentId, metadata, who };
   }
 
   /** ADR-0103 §3: 403 `insufficient_scope` naming the scopes the call needs (RFC 6750 §3.1), with where the metadata is. */

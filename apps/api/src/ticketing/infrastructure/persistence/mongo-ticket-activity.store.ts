@@ -1,3 +1,4 @@
+import type { McpOAuthClientId } from '@tasuke/contracts';
 import { PermanentHandlerError } from '../../../shared/application/permanent-handler-error.js';
 import { isPermanentWriteError } from '../../../shared/infrastructure/persistence/mongo-errors.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
@@ -29,7 +30,7 @@ const toDomain = (doc: TicketActivityDoc): TicketActivityEntry => ({
   ticketId: fromBinary(doc.ticketId),
   eventId: fromBinary(doc.eventId),
   occurredAt: doc.occurredAt,
-  actor: { type: doc.actor.type as TicketActivityActor['type'], id: doc.actor.id ?? null }, // written from a TicketActivityActor
+  actor: { type: doc.actor.type as TicketActivityActor['type'], id: doc.actor.id ?? null, ...(doc.actor.viaMcpClient == null ? {} : { viaMcpClient: doc.actor.viaMcpClient as McpOAuthClientId }) }, // written from a TicketActivityActor; none before ADR-0156
   fact: { type: doc.type, ...defaultsOf(doc.type), ...doc.facts } as TicketActivityFact, // written from a TicketActivityFact
 });
 
@@ -60,7 +61,7 @@ export class MongoTicketActivityStore implements TicketActivityStore {
             $setOnInsert: {
               type: entry.fact.type,
               occurredAt: entry.occurredAt,
-              actor: { type: entry.actor.type, id: entry.actor.id },
+              actor: { type: entry.actor.type, id: entry.actor.id, ...(entry.actor.viaMcpClient === undefined ? {} : { viaMcpClient: entry.actor.viaMcpClient }) },
               escalationId: escalationId === null ? null : toBinary(escalationId),
               facts: factsOf(entry.fact),
             },

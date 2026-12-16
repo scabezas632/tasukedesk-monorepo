@@ -33,7 +33,7 @@ export interface OutboxDoc {
   schemaVersion: number;
   correlationId: string;
   causationId: string;
-  actor: { type: string; id: string };
+  actor: { type: string; id: string; viaMcpClient?: string };
   occurredAt: Date;
   status: OutboxStatus;
   attempts: number;
@@ -63,7 +63,7 @@ export interface TicketSequenceEntry {
 }
 
 const ActorSchema = new Schema(
-  { type: { type: String, required: true }, id: { type: String, required: true } },
+  { type: { type: String, required: true }, id: { type: String, required: true }, viaMcpClient: { type: String, required: false, default: undefined } },
   { _id: false },
 );
 

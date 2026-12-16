@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MCP_OAUTH_CLIENT_IDS } from './mcp-client-ids.js';
 import { pageCursorSchema, pageLimitSchema } from './pagination.js';
 import { surveySkipReasonSchema } from './satisfaction-events.js';
 import { satisfactionScaleSchema } from './satisfaction-survey-settings.js';
@@ -12,9 +13,9 @@ const priority = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
 /**
  * Who did it: the kind of actor and its id. `null` for the system (the scheduler, a fixed behavior), which has no id of its own; an automation is the id of its
  * rule (ADR-0085 §5); an integration (ADR-0126 §3: only Linear today) is the id of its connection, and the panel shows it by the integration's name. Never a
- * name or an address: the panel resolves the names (ADR-0067 §4).
+ * name or an address: the panel resolves the names (ADR-0067 §4). `viaMcpClient` (ADR-0156 §11): the AI assistant an agent acted through, on any fact.
  */
-const activityActorSchema = z.object({ type: z.enum(['AGENT', 'CONTACT', 'SERVICE', 'AUTOMATION', 'INTEGRATION', 'SYSTEM']), id: id.nullable() }).meta({ id: 'TicketActivityActor' });
+const activityActorSchema = z.object({ type: z.enum(['AGENT', 'CONTACT', 'SERVICE', 'AUTOMATION', 'INTEGRATION', 'SYSTEM']), id: id.nullable(), viaMcpClient: z.enum(MCP_OAUTH_CLIENT_IDS).optional() }).meta({ id: 'TicketActivityActor' });
 
 /** What every line of the history carries: the event it comes from (`id`, stable across pages), when it happened and who did it. */
 const fact = <T extends string, S extends z.ZodRawShape>(type: T, shape: S) => z.object({ id, type: z.literal(type), occurredAt: instant, actor: activityActorSchema, ...shape });

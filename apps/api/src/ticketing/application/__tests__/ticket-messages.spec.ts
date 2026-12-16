@@ -300,6 +300,21 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
       expect(messages.outbox.map((e) => [e.type, e.correlationId, e.payload])).toEqual([['ticketing.internal-note-added', 'corr-3', { ticketId, productId: PRODUCT, messageId, visibility: 'INTERNAL' }]]);
     });
 
+    // ADR-0156 §11: a note an assistant wrote for the agent keeps the client, as the reply does; the author stays the agent and no event payload names it.
+    it('keeps the MCP client the agent acted through on the note and on its event, and none otherwise', async () => {
+      const through = { ...agent(ADA, 'AGENT', [TEAM]), viaMcpClient: 'claude' } as const;
+      const { messageId } = expectOk(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor: through, ticketId, body: SECRET_BODY, correlationId: 'corr-4' }));
+      const own = expectOk(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor: agent(ADA, 'AGENT', [TEAM]), ticketId, body: SECRET_BODY }));
+      const [first, second] = (await messages.findByTicket(ticketId)).filter((message) => message.visibility === 'INTERNAL');
+      expect(first?.toSnapshot()).toMatchObject({ id: messageId, author: { type: 'AGENT', id: ADA }, viaMcpClient: 'claude' });
+      expect(second?.toSnapshot()).not.toHaveProperty('viaMcpClient');
+      expect(second?.id).toBe(own.messageId);
+      expect(messages.outbox.map((event) => [event.actor, event.payload])).toEqual([
+        [{ type: 'AGENT', id: ADA, viaMcpClient: 'claude' }, { ticketId, productId: PRODUCT, messageId, visibility: 'INTERNAL' }],
+        [{ type: 'AGENT', id: ADA }, { ticketId, productId: PRODUCT, messageId: own.messageId, visibility: 'INTERNAL' }],
+      ]);
+    });
+
     // Golden rule 2: what the customer reads is asked for as PUBLIC and the note is never in it.
     it('is never part of what the customer reads', async () => {
       expectOk(await addCustomerMessage.execute({ actor: customer(), ticketId, body: 'visible to everybody' }));

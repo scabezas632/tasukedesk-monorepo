@@ -35,7 +35,7 @@ export class OutboxMapper {
       schemaVersion: event.schemaVersion,
       correlationId: event.correlationId,
       causationId: event.causationId,
-      actor: { type: event.actor.type, id: event.actor.id },
+      actor: { type: event.actor.type, id: event.actor.id, ...(event.actor.viaMcpClient === undefined ? {} : { viaMcpClient: event.actor.viaMcpClient }) }, // ADR-0156 §11
       occurredAt: event.occurredAt,
       status: OutboxStatus.PENDING,
       attempts: 0,

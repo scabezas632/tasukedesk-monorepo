@@ -87,6 +87,21 @@ describe('MongoMessageRepository', () => {
     expect(raw.reply).not.toHaveProperty('viaMcpClient'); // absent: no migration for the replies stored before
   });
 
+  it('keeps the MCP client that wrote a note outside `pii`, and reads a note stored without it as one with none (ADR-0156 §11)', async () => {
+    await reset();
+    const via = expectOk(Message.internalNote({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: CANARY_BODY, viaMcpClient: 'gemini' }, system()));
+    const own = expectOk(Message.internalNote({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: 'By hand.' }, system()));
+    expectOk(await repository.save(via));
+    expectOk(await repository.save(own));
+    expect((await repository.findById(via.id)).unwrap().viaMcpClient).toBe('gemini');
+    expect((await repository.findById(own.id)).unwrap().viaMcpClient).toBeUndefined();
+    const raw = (await messages.collection.findOne({ _id: new mongo.UUID(via.id) } as never)) as unknown as Record<string, unknown> & { pii: Record<string, unknown> };
+    expect(raw['viaMcpClient']).toBe('gemini');
+    expect(raw.pii['viaMcpClient']).toBeUndefined();
+    const plain = (await messages.collection.findOne({ _id: new mongo.UUID(own.id) } as never)) as unknown as Record<string, unknown>;
+    expect(plain).not.toHaveProperty('viaMcpClient'); // absent: no migration for the notes stored before
+  });
+
   // ADR-0110 §5: the agent who signed a requester message is an id outside `pii`; every message stored before it reads as unsigned, with no migration.
   it('stores the signing agent as a UUID outside `pii`, and reads a message stored without it as unsigned', async () => {
     await reset();

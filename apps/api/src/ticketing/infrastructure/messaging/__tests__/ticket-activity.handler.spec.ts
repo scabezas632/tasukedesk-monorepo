@@ -54,6 +54,20 @@ const line = (fact: TicketActivityEntry['fact'], ticketId = TICKET, actor: Ticke
 const leg = { escalationId: ESCALATION, productId: PRODUCT, ticketIds: [TICKET], teamId: TEAM, level: 2 };
 
 describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
+  describe('the MCP client of the actor (ADR-0156 §11)', () => {
+    const changed = { ticketId: TICKET, productId: PRODUCT, from: 'NORMAL', to: 'HIGH' };
+
+    it('stores it on the actor of the fact an agent made through an AI assistant', async () => {
+      const entries = await project(envelope('ticketing.ticket-priority-changed', changed, { type: 'AGENT', id: AGENT, viaMcpClient: 'claude' }));
+      expect(entries.map((entry) => entry.actor)).toEqual([{ type: 'AGENT', id: AGENT, viaMcpClient: 'claude' }]);
+    });
+
+    it('writes no key for an agent without one, as before', async () => {
+      const entries = await project(envelope('ticketing.ticket-priority-changed', changed));
+      expect(entries.map((entry) => entry.actor)).toStrictEqual([{ type: 'AGENT', id: AGENT }]);
+    });
+  });
+
   it('consumes under the stable name "ticket-activity"', () => {
     expect(new TicketActivityHandler(new InMemoryTicketActivity()).consumer).toBe('ticket-activity');
   });

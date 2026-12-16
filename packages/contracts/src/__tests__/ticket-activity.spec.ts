@@ -95,6 +95,18 @@ describe('ticketActivityEntrySchema (ADR-0067)', () => {
     for (const type of TICKET_ACTIVITY_TYPES) expect(ticketActivityEntrySchema.parse(entry(type))).toEqual(entry(type));
   });
 
+
+  describe('the MCP client of the actor (ADR-0156 §11)', () => {
+    it.each(Object.keys(valid))('accepts it, optional, on the actor of a %s fact', (type) => {
+      expect(ticketActivityEntrySchema.parse(entry(type, { actor: { type: 'AGENT', id: AGENT, viaMcpClient: 'claude' } })).actor).toEqual({ type: 'AGENT', id: AGENT, viaMcpClient: 'claude' });
+      expect(ticketActivityEntrySchema.parse(entry(type)).actor).toEqual({ type: 'AGENT', id: AGENT });
+    });
+
+    it('refuses a client that is not an OAuth MCP client, the Slackbot included (it never acts)', () => {
+      expect(ticketActivityEntrySchema.safeParse(entry('PRIORITY_CHANGED', { actor: { type: 'AGENT', id: AGENT, viaMcpClient: 'slackbot' } })).success).toBe(false);
+      expect(ticketActivityEntrySchema.safeParse(entry('PRIORITY_CHANGED', { actor: { type: 'AGENT', id: AGENT, viaMcpClient: 'Claude Desktop' } })).success).toBe(false);
+    });
+  });
   it('names who did it by kind and id, and a system fact with no id', () => {
     expect(ticketActivityEntrySchema.parse(entry('SLA_BREACHED', { actor: { type: 'SYSTEM', id: null } })).actor).toEqual({ type: 'SYSTEM', id: null });
     expect(ticketActivityEntrySchema.parse(entry('TICKET_OPENED', { actor: { type: 'CONTACT', id: CONTACT } })).actor).toEqual({ type: 'CONTACT', id: CONTACT });

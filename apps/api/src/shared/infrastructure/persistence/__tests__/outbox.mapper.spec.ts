@@ -52,6 +52,22 @@ describe('OutboxMapper', () => {
     });
   });
 
+  describe('the MCP client of the actor (ADR-0156 §11)', () => {
+    const viaClaude = eventOf('sample.renamed', aggregate, { from: 'a', to: 'b' }, new DefaultDomainContextFactory(new FakeClock(), ids).create({
+      actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'agent-1', tenantAdmin: false, memberships: [], teamIds: [], viaMcpClient: 'claude' },
+    }));
+
+    it('persists it on the actor of the document and hands it back in the envelope', () => {
+      const doc = mapper.toDocument(viaClaude, { aggregateVersion: 1 });
+      expect(doc.actor).toEqual({ type: 'AGENT', id: 'agent-1', viaMcpClient: 'claude' });
+      expect(mapper.toEnvelope(doc).actor).toEqual({ type: 'AGENT', id: 'agent-1', viaMcpClient: 'claude' });
+    });
+
+    it('writes no key for an event of an actor without one, and reads old documents as before', () => {
+      expect(mapper.toDocument(event, { aggregateVersion: 1 }).actor).toStrictEqual({ type: 'SYSTEM', id: 'scheduler' });
+    });
+  });
+
   it('stores a null product for an event of an aggregate without one', () => {
     const doc = mapper.toDocument({ ...event, productId: null }, { aggregateVersion: 1 });
     expect(doc.productId).toBeNull();

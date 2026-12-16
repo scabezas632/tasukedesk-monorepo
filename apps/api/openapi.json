@@ -1438,6 +1438,16 @@
                   },
                   "type": "array"
                 },
+                "viaMcpClient": {
+                  "enum": [
+                    "claude",
+                    "chatgpt",
+                    "cursor",
+                    "gemini",
+                    "mcp-remote"
+                  ],
+                  "type": "string"
+                },
                 "visibility": {
                   "enum": [
                     "PUBLIC",
@@ -15610,6 +15620,16 @@
               "AUTOMATION",
               "INTEGRATION",
               "SYSTEM"
+            ],
+            "type": "string"
+          },
+          "viaMcpClient": {
+            "enum": [
+              "claude",
+              "chatgpt",
+              "cursor",
+              "gemini",
+              "mcp-remote"
             ],
             "type": "string"
           }

@@ -14,12 +14,12 @@ export interface TicketActivityDoc {
   eventId: Binary;
   type: string;
   occurredAt: Date;
-  actor: { type: string; id: string | null };
+  actor: { type: string; id: string | null; viaMcpClient?: string };
   escalationId: Binary | null;
   facts: Record<string, string | number | null>;
 }
 
-const ActorSchema = new Schema({ type: { type: String, required: true }, id: { type: String, default: null } }, { _id: false });
+const ActorSchema = new Schema({ type: { type: String, required: true }, id: { type: String, default: null }, viaMcpClient: { type: String, required: false, default: undefined } }, { _id: false });
 
 export const TicketActivitySchema = new Schema<TicketActivityDoc>(
   {
