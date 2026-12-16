@@ -28,6 +28,18 @@ describe('actorSummary and the MCP client (ADR-0156 §11)', () => {
     expect(actorSummary({ ...agent, viaMcpClient: 'claude' } as ActorRef)).toEqual({ type: 'AGENT', id: 'agent-1', viaMcpClient: 'claude' });
   });
 
+  it('adds no key for a panel agent, a personal-access-token agent or any other kind of actor', () => {
+    const actors: ActorRef[] = [
+      agent,
+      { ...agent, credential: 'PERSONAL_ACCESS_TOKEN' },
+      { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: 'c-1', productId: 'p-1', companyScope: false },
+      { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: 'p-1', apiKeyId: 'key-1', scopes: [] },
+      { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: 'p-1', ruleId: 'rule-1' },
+      { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' },
+    ];
+    for (const actor of actors) expect(actorSummary(actor)).not.toHaveProperty('viaMcpClient');
+  });
+
   it('adds no key for an agent that did not come through an MCP client', () => {
     expect(Object.keys(actorSummary(agent))).toEqual(['type', 'id']);
   });

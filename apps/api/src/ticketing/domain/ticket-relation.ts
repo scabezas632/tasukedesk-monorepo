@@ -53,7 +53,8 @@ export class TicketRelation extends AggregateRoot<string> {
   static relate(input: RelateTicketsInput, ctx: DomainContext): Result<TicketRelation, TicketNotRelatableError> {
     if (input.ticketId === input.relatedTicketId) return Err(new TicketNotRelatableError('SAME_TICKET'));
     const [a, b] = TicketRelation.pairOf(input.ticketId, input.relatedTicketId);
-    const relation = new TicketRelation({ id: ctx.nextId(), version: 0, tenantId: ctx.tenantId, productId: input.productId, a, b, relatedBy: actorSummary(ctx.actor), relatedAt: ctx.now });
+    const { type, id } = actorSummary(ctx.actor); // only the kind and id are kept (no ADR-0156 §11 mark), as the stored document does
+    const relation = new TicketRelation({ id: ctx.nextId(), version: 0, tenantId: ctx.tenantId, productId: input.productId, a, b, relatedBy: { type, id }, relatedAt: ctx.now });
     relation.emit(TICKETS_RELATED, input.ticketId, ctx);
     return Ok(relation);
   }

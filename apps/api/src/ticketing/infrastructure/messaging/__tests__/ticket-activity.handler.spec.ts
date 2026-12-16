@@ -62,6 +62,12 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
       expect(entries.map((entry) => entry.actor)).toEqual([{ type: 'AGENT', id: AGENT, viaMcpClient: 'claude' }]);
     });
 
+    it('never marks a fact whose actor is not an agent, even with a stray client key', async () => {
+      const stray = { type: 'AUTOMATION', id: AGENT, viaMcpClient: 'claude' } as ActorSummary;
+      const entries = await project(envelope('ticketing.ticket-priority-changed', changed, stray));
+      expect(entries.map((entry) => entry.actor)).toStrictEqual([{ type: 'AUTOMATION', id: AGENT }]);
+    });
+
     it('writes no key for an agent without one, as before', async () => {
       const entries = await project(envelope('ticketing.ticket-priority-changed', changed));
       expect(entries.map((entry) => entry.actor)).toStrictEqual([{ type: 'AGENT', id: AGENT }]);

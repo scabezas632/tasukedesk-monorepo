@@ -1,4 +1,4 @@
-import type { McpOAuthClientId } from '@tasuke/contracts';
+import { MCP_OAUTH_CLIENT_IDS } from '@tasuke/contracts';
 import { PermanentHandlerError } from '../../../shared/application/permanent-handler-error.js';
 import { isPermanentWriteError } from '../../../shared/infrastructure/persistence/mongo-errors.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
@@ -26,13 +26,19 @@ function defaultsOf(type: string): Record<string, null> {
   return type === 'ESCALATION_RELEASED' ? { releasedBy: null } : {};
 }
 
-const toDomain = (doc: TicketActivityDoc): TicketActivityEntry => ({
-  ticketId: fromBinary(doc.ticketId),
-  eventId: fromBinary(doc.eventId),
-  occurredAt: doc.occurredAt,
-  actor: { type: doc.actor.type as TicketActivityActor['type'], id: doc.actor.id ?? null, ...(doc.actor.viaMcpClient == null ? {} : { viaMcpClient: doc.actor.viaMcpClient as McpOAuthClientId }) }, // written from a TicketActivityActor; none before ADR-0156
-  fact: { type: doc.type, ...defaultsOf(doc.type), ...doc.facts } as TicketActivityFact, // written from a TicketActivityFact
-});
+/** A stored client id that is no longer a known OAuth client reads as no mark, so the page still validates (ADR-0156 §11). */
+const knownClientOf = (stored: string | undefined) => MCP_OAUTH_CLIENT_IDS.find((client) => client === stored);
+
+const toDomain = (doc: TicketActivityDoc): TicketActivityEntry => {
+  const via = knownClientOf(doc.actor.viaMcpClient);
+  return {
+    ticketId: fromBinary(doc.ticketId),
+    eventId: fromBinary(doc.eventId),
+    occurredAt: doc.occurredAt,
+    actor: { type: doc.actor.type as TicketActivityActor['type'], id: doc.actor.id ?? null, ...(via === undefined ? {} : { viaMcpClient: via }) }, // written from a TicketActivityActor; none before ADR-0156
+    fact: { type: doc.type, ...defaultsOf(doc.type), ...doc.facts } as TicketActivityFact, // written from a TicketActivityFact
+  };
+};
 
 /** The fields of a fact but its type, as the document keeps them: ids, codes, numbers, `null`, and for `SATISFACTION_RATED` only the enriched strings ADR-0086 §8 allows in activity. */
 const factsOf = (fact: TicketActivityFact): Record<string, string | number | null | string[]> =>

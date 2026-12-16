@@ -1071,7 +1071,10 @@ export class Message extends AggregateRoot<string> {
     return this.state.reply?.fromAgentEmail === true;
   }
 
-  /** ADR-0153 §2, ADR-0156 §11: the MCP client whose assistant wrote this reply or note for the agent; `undefined` for any other message. For agents' views only. */
+  /**
+   * ADR-0153 §2, ADR-0156 §11: the MCP client whose assistant wrote this message for the agent: the reply's mark for a reply, the note's for a note; `undefined` for any
+   * other message. Not "is an assistant's reply": ask `reply` for that. For agents' views only.
+   */
   get viaMcpClient(): McpOAuthClientId | undefined {
     return this.state.reply?.viaMcpClient ?? this.state.viaMcpClient;
   }

@@ -36,6 +36,14 @@ describe('MongoTicketActivityStore', () => {
       }),
     ));
 
+  it('reads a stored MCP client that is no longer a known one as a fact with no mark, so the answer still validates (ADR-0156 §11)', async () => {
+    await model.deleteMany({});
+    await store.append([activityEntry(1, { actor: { type: 'AGENT', id: '00000000-0000-7000-8000-0000000005a1', viaMcpClient: 'claude' } })]);
+    await model.collection.updateMany({}, { $set: { 'actor.viaMcpClient': 'retired-client' } });
+    const [read] = await store.page({ ticketId: activityTicket(1), limit: 10, escalationIds: [] });
+    expect(read?.actor).toStrictEqual({ type: 'AGENT', id: '00000000-0000-7000-8000-0000000005a1' });
+  });
+
   it('keys a line by tenant, ticket and event with a unique index, so a concurrent duplicate can never be stored', async () => {
     const indexes = await db.connection.collection(TICKET_ACTIVITY_COLLECTION).indexes();
     expect(indexes.find((index) => JSON.stringify(index.key) === '{"tenantId":1,"ticketId":1,"eventId":1}')).toMatchObject({ unique: true });

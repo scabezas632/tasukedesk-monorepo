@@ -102,6 +102,18 @@ describe('MongoMessageRepository', () => {
     expect(plain).not.toHaveProperty('viaMcpClient'); // absent: no migration for the notes stored before
   });
 
+  it('reads a stored MCP client that is no longer a known one as no mark, on a note and on a reply (ADR-0156 §11)', async () => {
+    await reset();
+    const note = expectOk(Message.internalNote({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: 'Checked.', viaMcpClient: 'gemini' }, system()));
+    const reply = expectOk(Message.scheduleReply({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: 'Listo.', signature: null, senderName: 'Ana', sendAt: new Date(), viaMcpClient: 'claude' }, system()));
+    expectOk(await repository.save(note));
+    expectOk(await repository.save(reply));
+    await messages.collection.updateOne({ _id: new mongo.UUID(note.id) } as never, { $set: { viaMcpClient: 'retired-client' } });
+    await messages.collection.updateOne({ _id: new mongo.UUID(reply.id) } as never, { $set: { 'reply.viaMcpClient': 'retired-client' } });
+    expect((await repository.findById(note.id)).unwrap().viaMcpClient).toBeUndefined();
+    expect((await repository.findById(reply.id)).unwrap().viaMcpClient).toBeUndefined();
+  });
+
   // ADR-0110 §5: the agent who signed a requester message is an id outside `pii`; every message stored before it reads as unsigned, with no migration.
   it('stores the signing agent as a UUID outside `pii`, and reads a message stored without it as unsigned', async () => {
     await reset();
