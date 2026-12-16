@@ -262,8 +262,9 @@ async function run(): Promise<void> {
 .trial__actual {
   display: block;
 }
+/* A column flex: a flex-basis here would be a height, so the width is capped instead. */
 .trial__team {
-  flex: 0 1 20rem;
+  max-inline-size: 20rem;
 }
 .trial__ask {
   display: flex;
