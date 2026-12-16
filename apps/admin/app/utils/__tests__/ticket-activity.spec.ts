@@ -300,6 +300,19 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     }
   });
 
+  // ADR-0157 §6: an MCP client obtained a file; the line names the agent and the file, the «vía {cliente}» mark is the component's (ADR-0156 §11).
+  it('tells the file an agent obtained by its name, in the two languages', () => {
+    const obtained = entry({ type: 'ATTACHMENT_OBTAINED', attachmentId: 'f1', fileName: 'crash-log.txt' }, { type: 'AGENT', id: 'a1', viaMcpClient: 'claude' });
+    expect(text(describeFact(obtained, context).summary)).toBe('Samuel obtuvo el adjunto «crash-log.txt»');
+    expect(text(describeFact(obtained, context).detail)).toContain('crash-log.txt');
+    setLocale('en');
+    try {
+      expect(text(describeFact(obtained, context).summary)).toBe('Samuel obtained the attachment "crash-log.txt"');
+    } finally {
+      setLocale('es');
+    }
+  });
+
   // ADR-0072 §9: how many files the retention deleted, by the system; never their names.
   it('tells the files the retention policy deleted by their count, in the singular for one', () => {
     const system = { type: 'SYSTEM' as const, id: null };

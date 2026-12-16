@@ -1092,6 +1092,10 @@
         "summary": "Expiraron {count} adjuntos según la política de retención",
         "detail": "Se borraron el contenido y el nombre de {count} archivos. El historial no guarda sus nombres."
       },
+      "ATTACHMENT_OBTAINED": {
+        "summary": "{actor} obtuvo el adjunto «{file}»",
+        "detail": "Archivo: «{file}». Lo obtuvo el asistente de IA del agente; el historial guarda el nombre que tenía en ese momento."
+      },
       "PARTICIPANTS_CHANGED": {
         "summary": "{actor} cambió la copia",
         "detail": "La lista vigente está en la fila «En copia»; el historial no guarda las direcciones."

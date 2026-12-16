@@ -51,6 +51,7 @@ const TOLD: Record<FactType, true> = {
   SLA_BREACHED: true,
   REPLY_BOUNCED: true,
   ATTACHMENTS_EXPIRED: true,
+  ATTACHMENT_OBTAINED: true,
   TICKET_RELATED: true,
   TICKET_UNRELATED: true,
   PARTICIPANTS_CHANGED: true,
@@ -288,6 +289,11 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
       // ADR-0072 §9: how many files the retention deleted, never their names; one file reads in the singular.
       const count = { count: String(entry.count) };
       return said(entry.count === 1 ? 'ATTACHMENTS_EXPIRED_ONE' : entry.type, count, count);
+    }
+    case 'ATTACHMENT_OBTAINED': {
+      // ADR-0157 §6: the file by the name it had when an MCP client obtained it; the «vía {cliente}» mark is the line's own (ADR-0156 §11).
+      const file = { file: entry.fileName };
+      return said(entry.type, file, file);
     }
     case 'PARTICIPANTS_CHANGED': {
       // ADR-0141 §7: only how many people were added and removed, never their addresses; one line per count that is not zero, in the singular for one.

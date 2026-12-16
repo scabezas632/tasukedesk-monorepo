@@ -1092,6 +1092,10 @@
         "summary": "{count} attachments expired under the retention policy",
         "detail": "The content and the names of {count} files were deleted. The history does not keep their names."
       },
+      "ATTACHMENT_OBTAINED": {
+        "summary": "{actor} obtained the attachment \"{file}\"",
+        "detail": "File: \"{file}\". The agent's AI assistant obtained it; the history keeps the name the file had at that moment."
+      },
       "PARTICIPANTS_CHANGED": {
         "summary": "{actor} changed the copy",
         "detail": "The current list is in the «In copy» row; the history does not keep the addresses."
