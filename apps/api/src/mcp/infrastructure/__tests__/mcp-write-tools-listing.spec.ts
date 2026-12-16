@@ -7,12 +7,18 @@ import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import type { McpAction } from '../../../shared/kernel/mcp-actions.js';
 import { Ok, Some } from '../../../shared/kernel/result.js';
 import type { TicketView } from '../../../ticketing/application/get-ticket.js';
+import { McpAddInternalNote } from '../../application/mcp-add-internal-note.js';
+import { McpEscalateTicket } from '../../application/mcp-escalate-ticket.js';
+import { McpOpenLinearIssue } from '../../application/mcp-open-linear-issue.js';
 import { McpReplyToTicket } from '../../application/mcp-reply-to-ticket.js';
 import { McpTicketAction } from '../../application/mcp-ticket-action.js';
 import { McpTicketOptions } from '../../application/mcp-ticket-options.js';
 import { McpUpdateTicket } from '../../application/mcp-update-ticket.js';
 import { McpToolServer } from '../protocol/mcp-server.js';
 import type { McpCallContext } from '../protocol/mcp-tool.js';
+import { addInternalNoteTool } from '../tools/add-internal-note.tool.js';
+import { escalateTicketTool } from '../tools/escalate-ticket.tool.js';
+import { openLinearIssueTool } from '../tools/open-linear-issue.tool.js';
 import { getTicketOptionsTool } from '../tools/get-ticket-options.tool.js';
 import { replyToTicketTool } from '../tools/reply-to-ticket.tool.js';
 import { updateTicketTool } from '../tools/update-ticket.tool.js';
@@ -21,7 +27,7 @@ const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
 const TICKET = '00000000-0000-7000-8000-0000000000e1';
 const MESSAGE = '00000000-0000-7000-8000-0000000000d1';
 const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000a1', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] };
-const oauth: McpCallContext = { actor: agent, client: 'claude', scopes: ['mcp:tickets', 'mcp:reply', 'mcp:edit'], panelUrl: 'https://desk.example.com' };
+const oauth: McpCallContext = { actor: agent, client: 'claude', scopes: ['mcp:tickets', 'mcp:reply', 'mcp:edit', 'mcp:note', 'mcp:escalate', 'mcp:linear'], panelUrl: 'https://desk.example.com' };
 const slack: McpCallContext = { actor: agent, client: 'slackbot' };
 
 /** The server as `McpModule` registers the write tools of ADR-0153 and ADR-0156, over fakes for the keys: who sees which tool, and that `reply_to_ticket` still works as before. */
@@ -66,7 +72,10 @@ function serverFor(keys: { clientGroups: McpAction[]; productGroups: McpAction[]
     transition: { execute: () => Promise.resolve(Ok({ statusId: 's', statusCategory: 'OPEN' as const })) },
     logger,
   });
-  return new McpToolServer([replyToTicketTool(reply), getTicketOptionsTool(options), updateTicketTool(update)], { clock: new FakeClock(), logger, version: '1' });
+  const note = new McpAddInternalNote({ action, note: { execute: () => Promise.resolve(Ok({ messageId: MESSAGE })) }, logger });
+  const escalate = new McpEscalateTicket({ action, catalog: { escalationTeams: () => Promise.resolve([]) }, escalate: { execute: () => Promise.resolve(Ok({ escalationId: MESSAGE })) }, logger });
+  const linear = new McpOpenLinearIssue({ action, request: { execute: () => Promise.resolve(Ok({ created: true, issue: { identifier: 'ENG-1', url: 'https://linear.app/x' }, previous: null })) }, logger });
+  return new McpToolServer([replyToTicketTool(reply), getTicketOptionsTool(options), updateTicketTool(update), addInternalNoteTool(note), escalateTicketTool(escalate), openLinearIssueTool(linear)], { clock: new FakeClock(), logger, version: '1' });
 }
 
 const listed = async (server: McpToolServer, ctx: McpCallContext): Promise<string[]> =>
@@ -87,15 +96,18 @@ describe('the write tools of ADR-0153 and ADR-0156 together', () => {
     expect(await listed(serverFor({ clientGroups: [], productGroups: ['editTicket', 'escalate'] }), oauth)).toEqual([]);
     expect(await listed(serverFor({ clientGroups: ['editTicket'], productGroups: [] }), oauth)).toEqual([]);
     expect(await listed(serverFor({ clientGroups: ['editTicket'], productGroups: ['editTicket'] }), oauth)).toEqual(['get_ticket_options', 'update_ticket']);
-    expect(await listed(serverFor({ clientGroups: ['escalate'], productGroups: ['escalate'] }), oauth)).toEqual(['get_ticket_options']);
-    expect(await listed(serverFor({ clientGroups: ['internalNote', 'linearIssue'], productGroups: ['internalNote', 'linearIssue'] }), oauth)).toEqual([]);
+        expect(await listed(serverFor({ clientGroups: ['internalNote'], productGroups: ['internalNote'] }), oauth)).toEqual(['add_internal_note']);
+    expect(await listed(serverFor({ clientGroups: ['escalate'], productGroups: ['escalate'] }), oauth)).toEqual(['get_ticket_options', 'escalate_ticket']);
+    expect(await listed(serverFor({ clientGroups: ['linearIssue'], productGroups: ['linearIssue'] }), oauth)).toEqual(['open_linear_issue']);
+    expect(await listed(serverFor({ clientGroups: ['internalNote', 'linearIssue'], productGroups: ['internalNote'] }), oauth)).toEqual(['add_internal_note']);
+    expect(await listed(serverFor({ clientGroups: ['internalNote'], productGroups: [] }), oauth)).toEqual([]);
   });
 
   it('never lists or runs them for Slackbot, whatever the keys', async () => {
-    const server = serverFor({ clientGroups: ['reply', 'editTicket', 'escalate'], productGroups: ['reply', 'editTicket', 'escalate'] });
+    const server = serverFor({ clientGroups: ['reply', 'editTicket', 'escalate', 'internalNote', 'linearIssue'], productGroups: ['reply', 'editTicket', 'escalate', 'internalNote', 'linearIssue'] });
 
     expect(await listed(server, slack)).toEqual([]);
-    for (const [name, args] of [['get_ticket_options', { ticket: 'BIL-7' }], ['update_ticket', { ticket: 'BIL-7', priority: 'HIGH' }]] as const) {
+    for (const [name, args] of [['get_ticket_options', { ticket: 'BIL-7' }], ['update_ticket', { ticket: 'BIL-7', priority: 'HIGH' }], ['add_internal_note', { ticket: 'BIL-7', body: 'Hi' }], ['escalate_ticket', { ticket: 'BIL-7', teamId: MESSAGE, reason: 'r', summary: 's' }], ['open_linear_issue', { ticket: 'BIL-7' }]] as const) {
       const answer = (await server.handle(call(name, args), slack)) as unknown as { result: { isError: boolean; structuredContent?: unknown } };
       expect(answer.result.isError, name).toBe(true);
       expect(answer.result.structuredContent, name).toBeUndefined();
@@ -109,5 +121,17 @@ describe('the write tools of ADR-0153 and ADR-0156 together', () => {
 
     expect(answer.result.isError).toBe(false);
     expect(answer.result.structuredContent).toEqual({ ticket: 'BIL-7', applied: ['priority'], refused: null, url: `https://desk.example.com/inbox/${TICKET}?product=${PRODUCT}` });
+  });
+
+  it('runs each new tool through the pipeline for an OAuth client with its keys and scope, and refuses one without the scope', async () => {
+    const server = serverFor({ clientGroups: ['internalNote', 'linearIssue'], productGroups: ['internalNote', 'linearIssue'] });
+    const run = async (name: string, args: Record<string, unknown>, ctx = oauth) => (await server.handle(call(name, args), ctx)) as unknown as { result: { structuredContent: Record<string, unknown>; isError: boolean } };
+
+    const note = await run('add_internal_note', { ticket: 'BIL-7', body: 'Hi' });
+    expect(note.result.isError).toBe(false);
+    expect(note.result.structuredContent).toMatchObject({ ticket: 'BIL-7', noteId: MESSAGE });
+    const linear = await run('open_linear_issue', { ticket: 'BIL-7' });
+    expect(linear.result.structuredContent).toEqual({ ticket: 'BIL-7', created: true, issue: { identifier: 'ENG-1', url: 'https://linear.app/x' } });
+    expect((await run('add_internal_note', { ticket: 'BIL-7', body: 'Hi' }, { ...oauth, scopes: ['mcp:tickets'] })).result.isError).toBe(true);
   });
 });

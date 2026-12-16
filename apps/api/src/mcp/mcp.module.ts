@@ -118,6 +118,10 @@ import { McpUpdateTicket } from './application/mcp-update-ticket.js';
 import { McpEscalateTicket } from './application/mcp-escalate-ticket.js';
 import { escalateTicketTool } from './infrastructure/tools/escalate-ticket.tool.js';
 import { EscalateTicket } from '../escalations/application/escalate-ticket.js';
+import { McpOpenLinearIssue } from './application/mcp-open-linear-issue.js';
+import { openLinearIssueTool } from './infrastructure/tools/open-linear-issue.tool.js';
+import { RequestLinearIssue } from '../linear/application/linear-ticket-issue-requests.js';
+import { LinearModule } from '../linear/linear.module.js';
 import { McpAddInternalNote } from './application/mcp-add-internal-note.js';
 import { addInternalNoteTool } from './infrastructure/tools/add-internal-note.tool.js';
 import { AddInternalNote } from '../ticketing/application/add-internal-note.js';
@@ -148,7 +152,7 @@ import { MCP_ACCESS_TOKENS, MCP_RATE_LIMIT_WINDOW_MODEL, MCP_SIGNING_KEY_RING_MO
  * and the access tokens signed with it, for the authorization server (slice 3b) and the `/v1/mcp` gate (slice 3c).
  */
 @Module({
-  imports: [SharedModule, SecretSealingModule, IdentityModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, EscalationStoreModule, EscalationsModule, IntegrationSettingsModule, McpRateLimitsModule],
+  imports: [SharedModule, SecretSealingModule, IdentityModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, EscalationStoreModule, EscalationsModule, IntegrationSettingsModule, LinearModule, McpRateLimitsModule],
   providers: [
     // ADR-0104 §7: which kinds of ticket content a client may receive for a product (its two keys), for the content tools (ADR-0104 §5).
     { provide: McpContentAccess, useFactory: (clients: McpClientSwitch, products: ProductMcpContentSwitch) => new McpContentAccess(clients, products, new NestAppLogger(McpContentAccess.name)), inject: [McpClientSwitch, ProductMcpContentSwitch] },
@@ -374,6 +378,12 @@ import { MCP_ACCESS_TOKENS, MCP_RATE_LIMIT_WINDOW_MODEL, MCP_SIGNING_KEY_RING_MO
       inject: [McpTicketAction, UseCaseTicketOptionsCatalog, EscalateTicket],
     },
     {
+      // ADR-0156 §6: `open_linear_issue`, the issue of the panel's «Crear issue en Linear» through `RequestLinearIssue`.
+      provide: McpOpenLinearIssue,
+      useFactory: (action: McpTicketAction, request: RequestLinearIssue) => new McpOpenLinearIssue({ action, request, logger: new NestAppLogger('Mcp') }),
+      inject: [McpTicketAction, RequestLinearIssue],
+    },
+    {
       provide: MCP_TOOL_SERVER,
       useFactory: (
         clock: Clock,
@@ -389,12 +399,13 @@ import { MCP_ACCESS_TOKENS, MCP_RATE_LIMIT_WINDOW_MODEL, MCP_SIGNING_KEY_RING_MO
         update: McpUpdateTicket,
         note: McpAddInternalNote,
         escalate: McpEscalateTicket,
+        linear: McpOpenLinearIssue,
       ) =>
         new McpToolServer(
-          [getTicketTool(ticket), searchTicketsTool(search), countTicketsTool(count), listMyEscalationsTool(escalations), getTicketConversationTool(conversation), getEscalationDialogueTool(dialogue), listTicketFieldsTool(fields), replyToTicketTool(reply), getTicketOptionsTool(options), updateTicketTool(update), addInternalNoteTool(note), escalateTicketTool(escalate)],
+          [getTicketTool(ticket), searchTicketsTool(search), countTicketsTool(count), listMyEscalationsTool(escalations), getTicketConversationTool(conversation), getEscalationDialogueTool(dialogue), listTicketFieldsTool(fields), replyToTicketTool(reply), getTicketOptionsTool(options), updateTicketTool(update), addInternalNoteTool(note), escalateTicketTool(escalate), openLinearIssueTool(linear)],
           { clock, logger: new NestAppLogger('Mcp'), version: parseMigrationsEnv(process.env).appVersion ?? '0.0.0' },
         ),
-      inject: [CLOCK, GetTicketFacts, SearchTicketFacts, CountTicketFacts, ListEscalationFacts, McpTicketConversation, McpEscalationDialogue, McpTicketFields, McpReplyToTicket, McpTicketOptions, McpUpdateTicket, McpAddInternalNote, McpEscalateTicket],
+      inject: [CLOCK, GetTicketFacts, SearchTicketFacts, CountTicketFacts, ListEscalationFacts, McpTicketConversation, McpEscalationDialogue, McpTicketFields, McpReplyToTicket, McpTicketOptions, McpUpdateTicket, McpAddInternalNote, McpEscalateTicket, McpOpenLinearIssue],
     },
     {
       provide: MCP_SIGNING_KEY_RING_MODEL,
