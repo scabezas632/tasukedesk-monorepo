@@ -44,7 +44,7 @@ const OTHER_OAUTH_OFF = [
 const PRE_REGISTERED = { chatgpt: undefined, cursor: 'tasuke-cursor', gemini: 'tasuke-gemini-cli', 'mcp-remote': 'tasuke-mcp-remote' } as const;
 const standingOf = (client: keyof typeof PRE_REGISTERED, enabled: boolean) => ({ client, enabled, available: true, unavailableReason: null, ...(PRE_REGISTERED[client] === undefined ? {} : { preRegisteredClientId: PRE_REGISTERED[client] }) });
 /** ADR-0104 §7: the four content permissions of an enabled client, off unless given. */
-const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, reply: false } as const;
+const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, reply: false, editTicket: false, internalNote: false, escalate: false, linearIssue: false } as const;
 const SIGNING_SECRET = '0123456789abcdef0123456789abcdef';
 const root = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
 
