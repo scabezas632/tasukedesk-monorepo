@@ -33,8 +33,11 @@ export const mcpContentFlagsShape = {
 export const productMcpContentSchema = z.object({ ...mcpContentFlagsShape, mayConfigure: z.boolean() }).meta({ id: 'ProductMcpContent' });
 export type ProductMcpContent = z.infer<typeof productMcpContentSchema>;
 
-/** ADR-0104 §7: the five switches of a product, all of them (the whole setting). Strict: a typo is never silently ignored in a setting. */
-export const configureProductMcpContentRequestSchema = z.strictObject(mcpContentFlagsShape).meta({ id: 'ConfigureProductMcpContentRequest' });
+/**
+ * ADR-0104 §7: the switches of a product, the whole setting. `attachments` (ADR-0157 §1) may be left out, as in a request of before it: left out is off. Strict: a
+ * typo is never silently ignored in a setting.
+ */
+export const configureProductMcpContentRequestSchema = z.strictObject({ ...mcpContentFlagsShape, attachments: z.boolean().optional() }).meta({ id: 'ConfigureProductMcpContentRequest' });
 export type ConfigureProductMcpContentRequest = z.infer<typeof configureProductMcpContentRequestSchema>;
 
 /**

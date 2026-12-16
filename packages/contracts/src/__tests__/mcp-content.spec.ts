@@ -19,7 +19,16 @@ describe('the MCP content of ADR-0104', () => {
     expect(configureProductMcpContentRequestSchema.safeParse({ ...OFF, mayConfigure: true }).success).toBe(false);
     expect(configureProductMcpContentRequestSchema.safeParse({ ...OFF, ticketData: 'yes' }).success).toBe(false);
     expect(configureProductMcpContentRequestSchema.safeParse({ ...OFF, attachments: true }).success).toBe(true);
-    expect(configureProductMcpContentRequestSchema.safeParse({ conversation: true, internalNotes: true, escalationDialogue: true, ticketData: true }).success).toBe(false);
+    expect(configureProductMcpContentRequestSchema.safeParse({ conversation: true }).success).toBe(false);
+  });
+
+  it('still takes a request of before ADR-0157, with the four flags, and reads the attachments it leaves out as off', () => {
+    const request = { conversation: true, internalNotes: true, escalationDialogue: true, ticketData: true };
+    const parsed = configureProductMcpContentRequestSchema.safeParse(request);
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.attachments).toBeUndefined();
+    expect(configureProductMcpContentRequestSchema.safeParse({ ...request, attachments: 'yes' }).success).toBe(false);
+    expect(configureProductMcpContentRequestSchema.safeParse({ ...request, extra: true }).success).toBe(false);
   });
 
   it('reads the delegation flag with when it last changed, null while it was never set', () => {
