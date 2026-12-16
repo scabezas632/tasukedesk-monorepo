@@ -2909,7 +2909,7 @@ export interface ConfigureProductMcpActionsRequest {
 }
 
 export interface ConfigureProductMcpContentRequest {
-  attachments: boolean;
+  attachments?: boolean;
   conversation: boolean;
   escalationDialogue: boolean;
   internalNotes: boolean;

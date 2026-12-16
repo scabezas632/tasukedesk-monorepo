@@ -5303,8 +5303,7 @@
           "conversation",
           "internalNotes",
           "escalationDialogue",
-          "ticketData",
-          "attachments"
+          "ticketData"
         ],
         "type": "object"
       },
