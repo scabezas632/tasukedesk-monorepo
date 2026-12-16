@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   configureMcpActionsDelegationRequestSchema,
+  configureMcpClientsRequestSchema,
   configureMcpReplyLimitRequestSchema,
   configureProductMcpActionsRequestSchema,
   DEFAULT_MCP_REPLY_LIMIT_PER_HOUR,
@@ -40,10 +41,18 @@ describe('the MCP actions of ADR-0153', () => {
     expect(configureMcpReplyLimitRequestSchema.safeParse({ perHour: 20, other: true }).success).toBe(false);
   });
 
-  it('says reply for every client it lists, and accepts an entry that leaves it out', () => {
+  it('says reply for every client it lists: the response refuses an entry that leaves it out', () => {
     const entry = { client: 'claude', conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false };
     expect(mcpClientsSchema.safeParse({ clients: [{ ...entry, reply: true }], updatedAt: null, catalog: [] }).success).toBe(true);
     expect(mcpClientsSchema.safeParse({ clients: [entry], updatedAt: null, catalog: [] }).success).toBe(false);
+  });
+
+  it('takes reply per client in the request, left out when unchanged, but only as a boolean', () => {
+    const entry = { client: 'claude', conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false };
+    expect(configureMcpClientsRequestSchema.safeParse({ clients: [entry] }).success).toBe(true);
+    expect(configureMcpClientsRequestSchema.safeParse({ clients: [{ ...entry, reply: true }] }).success).toBe(true);
+    expect(configureMcpClientsRequestSchema.safeParse({ clients: [{ ...entry, reply: 'yes' }] }).success).toBe(false);
+    expect(configureMcpClientsRequestSchema.safeParse({ clients: [{ ...entry, reply: null }] }).success).toBe(false);
   });
 
   it('records the events with their payloads', () => {
@@ -51,5 +60,20 @@ describe('the MCP actions of ADR-0153', () => {
     expect(installationEventSchemas['installation.mcp-reply-limit-configured'].safeParse({ perHour: 20 }).success).toBe(true);
     expect(installationEventSchemas['installation.mcp-reply-limit-configured'].safeParse({ perHour: 500 }).success).toBe(false);
     expect(productsEventSchemas['products.mcp-actions-configured'].safeParse({ productId: '00000000-0000-7000-8000-0000000000b1', reply: true }).success).toBe(true);
+  });
+
+  it('refuses extra keys and a non-boolean flag in the delegation payload', () => {
+    const schema = installationEventSchemas['installation.mcp-actions-delegation-configured'];
+    expect(schema.safeParse({ productAdminsMayConfigure: true, extra: 1 }).success).toBe(false);
+    expect(schema.safeParse({ productAdminsMayConfigure: 'yes' }).success).toBe(false);
+    expect(schema.safeParse({}).success).toBe(false);
+  });
+
+  it('refuses extra keys and a non-whole or missing value in the reply-limit payload', () => {
+    const schema = installationEventSchemas['installation.mcp-reply-limit-configured'];
+    expect(schema.safeParse({ perHour: 20, extra: 1 }).success).toBe(false);
+    expect(schema.safeParse({ perHour: '20' }).success).toBe(false);
+    expect(schema.safeParse({ perHour: 2.5 }).success).toBe(false);
+    expect(schema.safeParse({}).success).toBe(false);
   });
 });

@@ -66,10 +66,13 @@ describe('the MCP actions delegation', () => {
   });
 
   it('is read, never changed, by a product administrator (golden rule 9: decided here)', async () => {
-    expectOk(await get.execute({ actor: productAdmin }));
+    expect(expectOk(await get.execute({ actor: productAdmin }))).toEqual({ productAdminsMayConfigure: false, updatedAt: null });
+    expectOk(await configure.execute({ actor: admin, productAdminsMayConfigure: true }));
+    expect(expectOk(await get.execute({ actor: productAdmin }))).toEqual({ productAdminsMayConfigure: true, updatedAt: clock.now() });
 
+    const before = [settings.actionsDelegation, events.events.length];
     expectErr(await configure.execute({ actor: productAdmin, productAdminsMayConfigure: true }), InsufficientRoleError);
-    expect([settings.actionsDelegation, events.events]).toEqual([undefined, []]);
+    expect([settings.actionsDelegation, events.events.length]).toEqual(before);
   });
 
   it.each([
