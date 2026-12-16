@@ -25,7 +25,7 @@ describe('actorSummary', () => {
 
 describe('actorSummary and the MCP client (ADR-0156 §11)', () => {
   it('keeps the OAuth MCP client of an agent next to the agent id', () => {
-    expect(actorSummary({ ...agent, viaMcpClient: 'claude' } as ActorRef)).toEqual({ type: 'AGENT', id: 'agent-1', viaMcpClient: 'claude' });
+    expect(actorSummary({ ...agent, viaMcpClient: 'claude' })).toEqual({ type: 'AGENT', id: 'agent-1', viaMcpClient: 'claude' });
   });
 
   it('adds no key for a panel agent, a personal-access-token agent or any other kind of actor', () => {
@@ -94,7 +94,7 @@ describe('eventOf and the MCP client (ADR-0156 §11)', () => {
   const aggregate = { type: 'SampleThing', id: 'a-1', productId: 'p-1' };
 
   it('copies the MCP client of the actor next to the actor summary', () => {
-    const ctx = factory.create({ actor: { ...agent, viaMcpClient: 'chatgpt' } as ActorRef });
+    const ctx = factory.create({ actor: { ...agent, viaMcpClient: 'chatgpt' } });
     expect(eventOf('sample.touched', aggregate, {}, ctx).actor).toEqual({ type: 'AGENT', id: 'agent-1', viaMcpClient: 'chatgpt' });
   });
 
