@@ -23,6 +23,8 @@ const echo: McpTool = {
     const { word } = args as { word: string };
     if (call.actor.type !== 'AGENT') throw new Error('agents only');
     if (word === 'missing') return { kind: 'refused', reason: 'not_found', text: 'Nothing with that name is visible to you.' };
+    if (word === 'pic') return Promise.resolve({ kind: 'ok', data: { letters: 3 }, images: [{ data: 'QUJD', mimeType: 'image/png' }] });
+    if (word === 'twice') return Promise.resolve({ kind: 'ok', data: { letters: 5 }, images: [{ data: 'QUJD', mimeType: 'image/png' }, { data: 'REVG', mimeType: 'image/gif' }] });
     if (word === 'boom') throw new Error(`database said ${CANARY}`);
     return Promise.resolve({ kind: 'ok', data: { letters: word.length, secret: CANARY } });
   },
@@ -198,6 +200,28 @@ describe('McpToolServer', () => {
       const answer = await server.handle(request('tools/call', { name: 'echo_count', arguments: { word: 'abcd' } }), ctx);
 
       expect(answer).toEqual({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: '{"letters":4}' }], structuredContent: { letters: 4 }, isError: false } });
+    });
+
+    it('appends the images a tool hands over after the text block, and keeps the structured content to the validated data', async () => {
+      const answer = await server.handle(request('tools/call', { name: 'echo_count', arguments: { word: 'pic' } }), ctx);
+
+      expect(answer).toEqual({
+        jsonrpc: '2.0',
+        id: 1,
+        result: { content: [{ type: 'text', text: '{"letters":3}' }, { type: 'image', data: 'QUJD', mimeType: 'image/png' }], structuredContent: { letters: 3 }, isError: false },
+      });
+      expect(JSON.stringify((answer as unknown as { result: { structuredContent: unknown } }).result.structuredContent)).not.toContain('QUJD');
+    });
+
+    it('appends several images in the order given, and none for a tool that hands over none', async () => {
+      const several = await server.handle(request('tools/call', { name: 'echo_count', arguments: { word: 'twice' } }), ctx);
+      expect((several as unknown as { result: { content: unknown[] } }).result.content).toEqual([
+        { type: 'text', text: '{"letters":5}' },
+        { type: 'image', data: 'QUJD', mimeType: 'image/png' },
+        { type: 'image', data: 'REVG', mimeType: 'image/gif' },
+      ]);
+      const plain = await server.handle(request('tools/call', { name: 'echo_count', arguments: { word: 'ab' } }), ctx);
+      expect((plain as unknown as { result: { content: unknown[] } }).result.content).toHaveLength(1);
     });
 
     it('answers a refusal of the tool as a tool error, in its fixed text', async () => {

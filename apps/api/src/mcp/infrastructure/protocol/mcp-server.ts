@@ -220,7 +220,8 @@ export class McpToolServer {
         const data = tool.output.safeParse(outcome.data);
         if (!data.success) throw new ToolFault('OutputContractError'); // a bug: the tool answered outside its own allowlist
         done('ok');
-        return success(id, { content: [{ type: 'text', text: JSON.stringify(data.data) }], structuredContent: data.data, isError: false });
+        const images = (outcome.images ?? []).map((image) => ({ type: 'image', data: image.data, mimeType: image.mimeType }));
+        return success(id, { content: [{ type: 'text', text: JSON.stringify(data.data) }, ...images], structuredContent: data.data, isError: false });
       } catch (error) {
         done('error', { errorName: errorNameOf(error) });
         return failure(id, JsonRpcErrorCode.INTERNAL_ERROR);
