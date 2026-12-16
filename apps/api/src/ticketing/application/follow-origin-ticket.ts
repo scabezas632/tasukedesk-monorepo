@@ -10,6 +10,7 @@ import { resolvesDependency } from '../domain/ticket-dependency.js';
 import type { OriginEndState } from '../domain/ticket-dependency.js';
 import type { TicketDependencyRepository } from '../domain/ticket-dependency.repository.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
+import type { Ticket } from '../domain/ticket.js';
 import { TicketStateType } from '../domain/ticket-vocabulary.js';
 import type { TicketState } from '../domain/ticket-vocabulary.js';
 
@@ -18,8 +19,6 @@ export interface FollowOriginTicketCommand {
   readonly actor: ActorRef;
   /** The ticket whose state changed: the origin ticket of the dependencies when an internal request was opened from it. */
   readonly originTicketId: string;
-  /** When the ticket changed (the event's instant): `at` of the end the dependencies remember. */
-  readonly occurredAt: Date;
   /** Who changed the origin ticket (the event's actor). It is recorded for the history of the rules and never notified (ADR-0154 §8). */
   readonly endedBy: ActorSummary;
   readonly correlationId?: string;
@@ -41,9 +40,20 @@ export function originEndOf(state: TicketState): OriginEndState | null {
 }
 
 /**
+ * ADR-0154 §2: how a ticket ended, from its state NOW (never from an event or from what a dependency remembers): a discarded ticket since its discard, a
+ * SOLVED or CLOSED one since it entered its current status; `null` when it has not ended. The follower remembers this end and the read view shows it, so both agree.
+ */
+export function originEndNow(ticket: Ticket): { readonly state: OriginEndState; readonly at: Date } | null {
+  const state = originEndOf(ticket.ticketState);
+  if (state === null) return null;
+  const snapshot = ticket.toSnapshot();
+  return { state, at: snapshot.state.type === TicketStateType.DISCARDED ? snapshot.state.discardedAt : snapshot.statusChangedAt };
+}
+
+/**
  * ADR-0154 §8: keeps the dependencies of an origin ticket in step with it. It reads the origin ticket as it is NOW, never the event that woke it, so a late,
  * repeated or out-of-order event converges. A ticket SOLVED, CLOSED or DISCARDED tells each dependency whose request is still open (ADR-0154 §1: the dependent ticket
- * is not resolved, `resolvesDependency`) how it ended, at the event's instant; any other state makes every dependency that remembers an end forget it, whether
+ * is not resolved, `resolvesDependency`) how it ended and since when (`originEndNow`); any other state makes every dependency that remembers an end forget it, whether
  * its request is open or not. The aggregate records each change once. A missing origin ticket or one without dependencies is left alone; a stale write answers
  * `ConcurrencyError`, which the caller retries.
  */
@@ -63,7 +73,7 @@ export class FollowOriginTicket {
       if (origin.isNone()) return Ok({ changed: 0 });
       const dependencies = await this.dependencies.listByOriginTicket(originTicketId);
       const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId, causationId: command.causationId });
-      const end = originEndOf(origin.unwrap().ticketState);
+      const end = originEndNow(origin.unwrap());
       let changed = 0;
       for (const dependency of dependencies) {
         let recorded = false;
@@ -71,7 +81,7 @@ export class FollowOriginTicket {
           recorded = dependency.markOriginReopened(ctx);
         } else {
           const dependent = await this.tickets.findById(dependency.dependentTicketId);
-          if (dependent.isSome() && !resolvesDependency(dependent.unwrap().ticketState)) recorded = dependency.markOriginEnded(end, command.occurredAt, command.endedBy, ctx);
+          if (dependent.isSome() && !resolvesDependency(dependent.unwrap().ticketState)) recorded = dependency.markOriginEnded(end.state, end.at, command.endedBy, ctx);
         }
         if (!recorded) continue;
         const saved = await this.dependencies.save(dependency);

@@ -34,7 +34,6 @@ export class OriginTicketLifecycleHandler implements EventHandler {
     const result = await this.follow.execute({
       actor: { type: 'SYSTEM', tenantId: event.tenantId, reason: REASON },
       originTicketId: ticketId,
-      occurredAt: event.occurredAt,
       endedBy: { type: event.actor.type, id: event.actor.id },
       correlationId: event.correlationId,
       causationId: event.id,

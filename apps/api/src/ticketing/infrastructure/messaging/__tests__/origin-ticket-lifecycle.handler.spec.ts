@@ -65,12 +65,11 @@ describe('OriginTicketLifecycleHandler (ADR-0154 §8: a dependency follows its o
     ['ticketing.ticket-reopened', { ...moved('SOLVED', 'OPEN'), messageId: EVENT, resolutionCycle: 1 }],
     ['ticketing.ticket-discarded', { ticketId: TICKET, productId: PRODUCT, reason: 'SPAM', previousStatusId: OPEN_STATUS }],
     ['ticketing.ticket-restored', { ticketId: TICKET, productId: PRODUCT, statusId: OPEN_STATUS, workflowVersion: 1 }],
-  ])('follows the ticket of %s as the system, at the event instant, with the actor that changed it', async (type, payload) => {
+  ])('follows the ticket of %s as the system, with the actor that changed it', async (type, payload) => {
     await handler.handle(envelope(type, payload));
     expect(execute).toHaveBeenCalledWith({
       actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'origin-ticket-lifecycle' },
       originTicketId: TICKET,
-      occurredAt: AT,
       endedBy: { type: 'AGENT', id: ADA },
       correlationId: 'corr',
       causationId: EVENT,

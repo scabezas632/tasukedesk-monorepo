@@ -41,7 +41,8 @@ describe('FollowOriginTicket (ADR-0154 §8: the dependencies follow the end of t
   const clock = new FakeClock(new Date('2026-11-13T12:00:00.000Z'));
   const ids = new FakeIdGenerator();
   const contexts = new DefaultDomainContextFactory(clock, ids);
-  const at = new Date('2026-11-13T11:59:00.000Z');
+  /** When a stored ticket entered its status: the instant an end is remembered at (ADR-0154 §2), never the event's. */
+  const since = new Date('2026-11-10T09:00:00.000Z');
   const endedBy = { type: 'AUTOMATION', id: RULE } as const;
 
   const store = async (productId: string, ownerTeamId: string, state: TicketSnapshot['state']): Promise<string> => {
@@ -62,12 +63,12 @@ describe('FollowOriginTicket (ADR-0154 §8: the dependencies follow the end of t
         contexts.create({ actor: system }),
       ),
     );
-    expectOk(await tickets.save(Ticket.fromSnapshot({ ...opened.toSnapshot(), state, version: 0 })));
+    expectOk(await tickets.save(Ticket.fromSnapshot({ ...opened.toSnapshot(), state, statusChangedAt: since, version: 0 })));
     return opened.id;
   };
-  const setState = async (ticketId: string, state: TicketSnapshot['state']): Promise<void> => {
+  const setState = async (ticketId: string, state: TicketSnapshot['state'], statusChangedAt = since): Promise<void> => {
     const snapshot = (await tickets.findById(ticketId)).unwrap().toSnapshot();
-    expectOk(await tickets.save(Ticket.fromSnapshot({ ...snapshot, state })));
+    expectOk(await tickets.save(Ticket.fromSnapshot({ ...snapshot, state, statusChangedAt })));
   };
   /** An internal request from `originId` to TI, its dependent ticket in `state`. */
   const requestFrom = async (originId: string, state: TicketSnapshot['state']): Promise<string> => {
@@ -77,7 +78,7 @@ describe('FollowOriginTicket (ADR-0154 §8: the dependencies follow the end of t
     dependencies.outbox.length = 0;
     return dependentId;
   };
-  const run = (originTicketId: string) => follow.execute({ actor: system, originTicketId, occurredAt: at, endedBy, correlationId: 'corr', causationId: 'cause' });
+  const run = (originTicketId: string) => follow.execute({ actor: system, originTicketId, endedBy, correlationId: 'corr', causationId: 'cause' });
   const dependencyOf = (dependentId: string) => dependencies.all().find((d) => d.dependentTicketId === dependentId);
 
   beforeEach(() => {
@@ -90,11 +91,11 @@ describe('FollowOriginTicket (ADR-0154 §8: the dependencies follow the end of t
     ['SOLVED', solved],
     ['CLOSED', closed],
     ['DISCARDED', discarded],
-  ] as const)('tells the open request that its origin ticket ended %s, at the event instant, by ids and who ended it', async (state, origin) => {
+  ] as const)('tells the open request that its origin ticket ended %s, since the origin entered that state, by ids and who ended it', async (state, origin) => {
     const originId = await store(PRODUCT, TEAM, origin);
     const dependentId = await requestFrom(originId, open);
     expect(expectOk(await run(originId))).toEqual({ changed: 1 });
-    expect(dependencyOf(dependentId)?.originEnded).toEqual({ state, at });
+    expect(dependencyOf(dependentId)?.originEnded).toEqual({ state, at: origin.type === 'DISCARDED' ? origin.discardedAt : since });
     const [event] = dependencies.outbox;
     expect(event?.type).toBe('ticketing.origin-ticket-ended');
     expect(event?.payload).toEqual({ originTicketId: originId, originProductId: PRODUCT, dependentTicketId: dependentId, dependentProductId: TI, state, first: true, endedBy });
@@ -120,6 +121,16 @@ describe('FollowOriginTicket (ADR-0154 §8: the dependencies follow the end of t
     expect(expectOk(await run(originId))).toEqual({ changed: 1 });
     expect(expectOk(await run(originId))).toEqual({ changed: 0 });
     expect(dependencies.outbox.map((e) => (e.payload as { state: string; first: boolean }).first)).toEqual([true, false]);
+  });
+
+  it('stamps the end with when the origin entered its state now, so a late event of a ticket closed since records the close instant', async () => {
+    const closedAt = new Date('2026-11-12T16:30:00.000Z');
+    const originId = await store(PRODUCT, TEAM, solved);
+    const dependentId = await requestFrom(originId, open);
+    await setState(originId, closed, closedAt);
+    expect(expectOk(await run(originId))).toEqual({ changed: 1 });
+    expect(dependencyOf(dependentId)?.originEnded).toEqual({ state: 'CLOSED', at: closedAt });
+    expect(expectOk(await run(originId))).toEqual({ changed: 0 });
   });
 
   it('reads the origin ticket now, not the event: a late event of a ticket reopened since ends nothing', async () => {
