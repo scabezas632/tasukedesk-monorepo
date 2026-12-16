@@ -112,6 +112,17 @@ import { listMyEscalationsTool } from './infrastructure/tools/list-my-escalation
 import { listTicketFieldsTool } from './infrastructure/tools/list-ticket-fields.tool.js';
 import { countTicketsTool } from './infrastructure/tools/count-tickets.tool.js';
 import { McpTicketOptions } from './application/mcp-ticket-options.js';
+import { McpTicketAction } from './application/mcp-ticket-action.js';
+import { McpUpdateTicket } from './application/mcp-update-ticket.js';
+import { MongoMcpActionRateLimit } from './infrastructure/rate-limit/mongo-mcp-action-rate-limit.js';
+import { updateTicketTool } from './infrastructure/tools/update-ticket.tool.js';
+import { McpActionLimitSetting } from '../installation/application/mcp-action-limit.js';
+import { AssignTicket } from '../ticketing/application/assign-ticket.js';
+import { ChangeTicketCustomFields } from '../ticketing/application/change-ticket-custom-fields.js';
+import { ChangeTicketPriority } from '../ticketing/application/change-ticket-priority.js';
+import { ChangeTicketTags } from '../ticketing/application/change-ticket-tags.js';
+import { ChangeTicketTopic } from '../ticketing/application/change-ticket-topic.js';
+import { TransitionTicket } from '../ticketing/application/transition-ticket.js';
 import { UseCaseTicketOptionsCatalog } from './infrastructure/use-case-ticket-options-catalog.js';
 import { getTicketOptionsTool } from './infrastructure/tools/get-ticket-options.tool.js';
 import { GetStatusCatalog } from '../products/application/get-status-catalog.js';
@@ -313,6 +324,37 @@ import { MCP_ACCESS_TOKENS, MCP_RATE_LIMIT_WINDOW_MODEL, MCP_SIGNING_KEY_RING_MO
       inject: [TICKET_FACTS_READER, GetTicket, McpClientSwitch, ProductMcpActionsSwitch, McpContentAccess, TICKET_DATA_READER, UseCaseTicketOptionsCatalog],
     },
     {
+      // ADR-0156 §10: the modifications an agent may make per hour, counted in Mongo apart from the replies, with the limit of the organization read on every call.
+      provide: MongoMcpActionRateLimit,
+      useFactory: (windows: Model<RateLimitWindowDoc>, clock: Clock, setting: McpActionLimitSetting) =>
+        new MongoMcpActionRateLimit((options) => new MongoRateLimiter(windows, clock, options), setting),
+      inject: [MCP_RATE_LIMIT_WINDOW_MODEL, CLOCK, McpActionLimitSetting],
+    },
+    {
+      // ADR-0156 §7, §10: the pipeline every write tool of the four groups runs behind (Slackbot, scope, client key, ticket as the agent, product key, limit).
+      provide: McpTicketAction,
+      useFactory: (facts: TicketFactsReader, tickets: GetTicket, clients: McpClientSwitch, products: ProductMcpActionsSwitch, limit: MongoMcpActionRateLimit) =>
+        new McpTicketAction({ facts, tickets, clients, products, limit, logger: new NestAppLogger('Mcp') }),
+      inject: [TICKET_FACTS_READER, GetTicket, McpClientSwitch, ProductMcpActionsSwitch, MongoMcpActionRateLimit],
+    },
+    {
+      // ADR-0156 §3: `update_ticket`, the changes of «Editar el ticket» through the use cases of the panel.
+      provide: McpUpdateTicket,
+      useFactory: (
+        action: McpTicketAction,
+        catalog: UseCaseTicketOptionsCatalog,
+        access: McpContentAccess,
+        data: TicketDataReader,
+        priority: ChangeTicketPriority,
+        topic: ChangeTicketTopic,
+        assign: AssignTicket,
+        tags: ChangeTicketTags,
+        fields: ChangeTicketCustomFields,
+        transition: TransitionTicket,
+      ) => new McpUpdateTicket({ action, catalog, access, data, priority, topic, assign, tags, fields, transition, logger: new NestAppLogger('Mcp') }),
+      inject: [McpTicketAction, UseCaseTicketOptionsCatalog, McpContentAccess, TICKET_DATA_READER, ChangeTicketPriority, ChangeTicketTopic, AssignTicket, ChangeTicketTags, ChangeTicketCustomFields, TransitionTicket],
+    },
+    {
       provide: MCP_TOOL_SERVER,
       useFactory: (
         clock: Clock,
@@ -325,12 +367,13 @@ import { MCP_ACCESS_TOKENS, MCP_RATE_LIMIT_WINDOW_MODEL, MCP_SIGNING_KEY_RING_MO
         fields: McpTicketFields,
         reply: McpReplyToTicket,
         options: McpTicketOptions,
+        update: McpUpdateTicket,
       ) =>
         new McpToolServer(
-          [getTicketTool(ticket), searchTicketsTool(search), countTicketsTool(count), listMyEscalationsTool(escalations), getTicketConversationTool(conversation), getEscalationDialogueTool(dialogue), listTicketFieldsTool(fields), replyToTicketTool(reply), getTicketOptionsTool(options)],
+          [getTicketTool(ticket), searchTicketsTool(search), countTicketsTool(count), listMyEscalationsTool(escalations), getTicketConversationTool(conversation), getEscalationDialogueTool(dialogue), listTicketFieldsTool(fields), replyToTicketTool(reply), getTicketOptionsTool(options), updateTicketTool(update)],
           { clock, logger: new NestAppLogger('Mcp'), version: parseMigrationsEnv(process.env).appVersion ?? '0.0.0' },
         ),
-      inject: [CLOCK, GetTicketFacts, SearchTicketFacts, CountTicketFacts, ListEscalationFacts, McpTicketConversation, McpEscalationDialogue, McpTicketFields, McpReplyToTicket, McpTicketOptions],
+      inject: [CLOCK, GetTicketFacts, SearchTicketFacts, CountTicketFacts, ListEscalationFacts, McpTicketConversation, McpEscalationDialogue, McpTicketFields, McpReplyToTicket, McpTicketOptions, McpUpdateTicket],
     },
     {
       provide: MCP_SIGNING_KEY_RING_MODEL,
