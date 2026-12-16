@@ -25,6 +25,9 @@ const escalation = { escalationId: id, teamId: id };
 /** An internal request of the ticket (ADR-0110): the ticket it opened in another product, and that product. */
 const internalRequest = { dependentTicketId: id, dependentProductId: id };
 
+/** ADR-0154 §2: on the dependent ticket of an internal request, the ticket it was opened from (and its product): ids only, the panel names the number. */
+const originTicket = { originTicketId: id, originProductId: id };
+
 /** The mark of a customer clock: which one, and its target in business minutes when the event carried it. */
 const slaMark = { clock: z.enum(['FIRST_RESPONSE', 'RESOLUTION']), targetMinutes: z.number().int().min(1).nullable() };
 
@@ -123,6 +126,14 @@ export const ticketActivityEntrySchema = z
     fact('INTERNAL_REQUEST_OPENED', internalRequest),
     fact('INTERNAL_REQUEST_RESOLVED', internalRequest),
     fact('INTERNAL_REQUEST_REOPENED', internalRequest),
+    /**
+     * ADR-0154 §2: on the dependent ticket, the ticket the request was opened from was solved, closed or discarded, or (REOPENED) was reopened or restored after
+     * it had ended. Ids only; the actor is the system.
+     */
+    fact('ORIGIN_TICKET_RESOLVED', originTicket),
+    fact('ORIGIN_TICKET_CLOSED', originTicket),
+    fact('ORIGIN_TICKET_DISCARDED', originTicket),
+    fact('ORIGIN_TICKET_REOPENED', originTicket),
     fact('SATISFACTION_SURVEY_SENT', { surveyId: id, resolutionCycle: z.number().int().positive(), assigneeId: id.nullable() }),
     fact('SATISFACTION_SURVEY_SKIPPED', { resolutionCycle: z.number().int().positive(), reason: surveySkipReasonSchema }),
     fact('SATISFACTION_RATED', {

@@ -12,6 +12,7 @@ import {
   sam,
   TI,
   TI_CLOSED,
+  TI_SOLVED,
   TI_DRAFT,
   TI_NOTE,
   TI_REPLY,
@@ -19,6 +20,7 @@ import {
 } from '../../../../test/support/internal-request-world.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
+import { Ticket } from '../../domain/ticket.js';
 import { TicketNotFoundError } from '../../domain/ticketing.errors.js';
 import { GetTicketDependencyOrigin } from '../get-ticket-dependency-origin.js';
 import { ListTicketDependencies, MAX_DEPENDENCY_MESSAGES } from '../list-ticket-dependencies.js';
@@ -146,7 +148,7 @@ describe('GetTicketDependencyOrigin (ADR-0110 §4: the dependent ticket says it 
 
   it('tells TI the number and product of the origin and the interlocutor, and nothing of the origin ticket it does not read', async () => {
     const found = expectOk(await origin.execute({ actor: bob, ticketId: w.dependentId }));
-    expect(found).toEqual({ origin: { number: 'IMP-214', productId: '00000000-0000-7000-8000-0000000000aa', productName: 'Implementaciones', interlocutor: { agentId: ADA, displayName: 'Ada Lovelace' }, ticket: null } });
+    expect(found).toEqual({ origin: { number: 'IMP-214', productId: '00000000-0000-7000-8000-0000000000aa', productName: 'Implementaciones', ended: null, interlocutor: { agentId: ADA, displayName: 'Ada Lovelace' }, ticket: null } });
     expect(JSON.stringify(found)).not.toContain(w.originId);
   });
 
@@ -160,5 +162,36 @@ describe('GetTicketDependencyOrigin (ADR-0110 §4: the dependent ticket says it 
     expect(expectOk(await origin.execute({ actor: ada, ticketId: w.originId }))).toEqual({ origin: null });
     expectErr(await origin.execute({ actor: ada, ticketId: w.dependentId }), TicketNotFoundError); // Ada has no role in TI
     expectErr(await origin.execute({ actor: outsider, ticketId: w.dependentId }), TicketNotFoundError);
+  });
+
+  describe('how the origin ticket ended (ADR-0154 §2)', () => {
+    it('says nothing ended while the origin ticket is open, to a reader of the dependent ticket only', async () => {
+      expect(expectOk(await origin.execute({ actor: bob, ticketId: w.dependentId })).origin?.ended).toBeNull();
+      await w.moveTo(w.originId, TI_SOLVED, StatusCategory.OPEN); // an open category is not an end
+      expect(expectOk(await origin.execute({ actor: bob, ticketId: w.dependentId })).origin?.ended).toBeNull();
+    });
+
+    it.each([
+      ['SOLVED', StatusCategory.SOLVED],
+      ['CLOSED', StatusCategory.CLOSED],
+    ] as const)('says it ended %s, since it entered that status, to a reader who cannot read the origin ticket, with nothing else of it', async (state, category) => {
+      await w.moveTo(w.originId, TI_SOLVED, category);
+      const at = (await w.tickets.findById(w.originId)).unwrap().toSnapshot().statusChangedAt; // the instant it entered the status
+      const found = expectOk(await origin.execute({ actor: bob, ticketId: w.dependentId }));
+      expect(found.origin?.ended).toEqual({ state, at });
+      expect(found.origin?.ticket).toBeNull();
+      expect(JSON.stringify(found)).not.toContain(w.originId);
+    });
+
+    it('says it was discarded, since its discard, and goes back to nothing when the origin ticket is open again', async () => {
+      w.clock.advance({ minutes: 5 });
+      const originTicket = (await w.tickets.findById(w.originId)).unwrap();
+      expectOk(originTicket.discard('SPAM', w.contexts.create({ actor: ada })));
+      expectOk(await w.tickets.save(originTicket));
+      expect(expectOk(await origin.execute({ actor: bob, ticketId: w.dependentId })).origin?.ended).toEqual({ state: 'DISCARDED', at: w.clock.now() });
+      const restored = (await w.tickets.findById(w.originId)).unwrap();
+      expectOk(await w.tickets.save(Ticket.fromSnapshot({ ...restored.toSnapshot(), state: { type: 'PRODUCT', statusId: '00000000-0000-7000-8000-0000000000c1', statusCategory: 'NEW', workflowVersion: 1 } })));
+      expect(expectOk(await origin.execute({ actor: bob, ticketId: w.dependentId })).origin?.ended).toBeNull();
+    });
   });
 });

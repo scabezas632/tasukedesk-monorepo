@@ -33,6 +33,9 @@ const INTERNAL_REQUEST_FACTS = {
   'ticketing.ticket-dependency-reopened': 'INTERNAL_REQUEST_REOPENED',
 } as const;
 
+/** ADR-0154 §2: how the origin ticket of an internal request ended, on the history of the dependent ticket. */
+const ORIGIN_END_FACTS = { SOLVED: 'ORIGIN_TICKET_RESOLVED', CLOSED: 'ORIGIN_TICKET_CLOSED', DISCARDED: 'ORIGIN_TICKET_DISCARDED' } as const;
+
 /**
  * Every event the history tells (ADR-0067 §3): the facts of the ticket, the steps of its escalations with linking and unlinking, assigning (ADR-0071) and the
  * release of one by an agent or because its agent was deactivated (ADR-0065), and the system's notices, SLA marks, bounces and expired attachments (ADR-0072 §9), relating and unrelating tickets (ADR-0076 §1), the internal requests of a ticket (ADR-0110), the import of a ticket (ADR-0078 §2), a move to another product (ADR-0095 §8), the change of its tags (ADR-0091 §7), of who is in copy (ADR-0141 §7) and of its custom field values (ADR-0118 §3). Never a message or a note (they are the conversation), a reply delivery
@@ -70,6 +73,8 @@ const TICKET_ACTIVITY_EVENT_TYPES = [
   'ticketing.internal-request-opened',
   'ticketing.ticket-dependency-resolved',
   'ticketing.ticket-dependency-reopened',
+  'ticketing.origin-ticket-ended',
+  'ticketing.origin-ticket-reopened',
   ...(Object.keys(ESCALATION_STEPS) as EscalationStep[]),
   'escalations.ticket-linked',
   'escalations.ticket-unlinked',
@@ -217,6 +222,15 @@ function factsOf(type: ActivityEventType, payload: unknown): ReadonlyArray<reado
       // ADR-0110: told on the ORIGIN ticket only, by the dependent ticket and its product; the dependent ticket tells its own facts.
       const request = parse(type, payload);
       return [[request.originTicketId, { type: INTERNAL_REQUEST_FACTS[type], dependentTicketId: request.dependentTicketId, dependentProductId: request.dependentProductId }]];
+    }
+    case 'ticketing.origin-ticket-ended': {
+      // ADR-0154 §2: told on the DEPENDENT ticket only, by the origin ticket and its product.
+      const ended = parse(type, payload);
+      return [[ended.dependentTicketId, { type: ORIGIN_END_FACTS[ended.state], originTicketId: ended.originTicketId, originProductId: ended.originProductId }]];
+    }
+    case 'ticketing.origin-ticket-reopened': {
+      const reopened = parse(type, payload);
+      return [[reopened.dependentTicketId, { type: 'ORIGIN_TICKET_REOPENED', originTicketId: reopened.originTicketId, originProductId: reopened.originProductId }]];
     }
     case 'escalations.ticket-linked':
     case 'escalations.ticket-unlinked': {

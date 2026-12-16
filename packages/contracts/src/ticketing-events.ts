@@ -23,6 +23,8 @@ export const bounceCodeSchema = z.enum(['UNKNOWN_RECIPIENT', 'MAILBOX_FULL', 'MA
 const bounceCode = bounceCodeSchema;
 /** The two tickets of a dependency (ADR-0110 §3) and their products, by id only. */
 const ticketDependency = z.strictObject({ originTicketId: id, originProductId: id, dependentTicketId: id, dependentProductId: id });
+/** ADR-0154 §1: how the origin ticket of an internal request ended: it entered SOLVED, entered CLOSED, or was discarded. A closed set. */
+export const originTicketEndStateSchema = z.enum(['SOLVED', 'CLOSED', 'DISCARDED']);
 /** How a ticket was born from another one (ADR-0035): a closed set, so that the audit trail can keep it. */
 /** ADR-0035, MOVE (ADR-0095 §4): a ticket opened by moving another one to this product, and INACTIVE_PRODUCT_REPLY (ADR-0115 §4): a triage ticket opened by
  * an e-mail answering a ticket of an inactive product. */
@@ -305,6 +307,18 @@ export const ticketingEventSchemas = {
   'ticketing.internal-request-opened': ticketDependency,
   'ticketing.ticket-dependency-resolved': ticketDependency,
   'ticketing.ticket-dependency-reopened': ticketDependency,
+  /**
+   * ADR-0154 §8: the origin ticket of an open internal request ended (`state`): it was solved, closed or discarded. `first` is true when the dependency remembered no
+   * end before (the personal notice goes out only then, so a SOLVED then CLOSED origin notices once). `endedBy` is the actor that changed the origin ticket, by
+   * kind and id (the rule history reads it; it is never notified): an automation's id is its rule's. Ids and enums only (golden rule 7).
+   */
+  'ticketing.origin-ticket-ended': ticketDependency.extend({
+    state: originTicketEndStateSchema,
+    first: z.boolean(),
+    endedBy: z.strictObject({ type: z.enum(['AGENT', 'CONTACT', 'SERVICE', 'AUTOMATION', 'INTEGRATION', 'SYSTEM']), id: z.string().min(1) }),
+  }),
+  /** ADR-0154 §1: the origin ticket that had ended is open again (reopened or restored): the dependency forgets the end. The two tickets by id. */
+  'ticketing.origin-ticket-reopened': ticketDependency,
   /**
    * ADR-0076 §4: an agent sent a common reply; its fan-out task writes one reply per ticket, and each reply records its own events. The record and the
    * product by id and how many tickets were chosen: never the text, a ticket or a customer (golden rule 7).

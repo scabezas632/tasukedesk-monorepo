@@ -204,6 +204,25 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     expect(await project(envelope(type, payload, actor))).toEqual([line({ type: factType, dependentTicketId: OTHER_TICKET, dependentProductId: OTHER_TEAM }, TICKET, written)]);
   });
 
+  // ADR-0154 §2: the end of the origin ticket is told on the DEPENDENT ticket only, by the origin ticket and its product, whoever ended it.
+  it.each([
+    ['SOLVED', 'ORIGIN_TICKET_RESOLVED'],
+    ['CLOSED', 'ORIGIN_TICKET_CLOSED'],
+    ['DISCARDED', 'ORIGIN_TICKET_DISCARDED'],
+  ] as const)('writes the origin ticket ending %s on the dependent ticket, by ids only', async (state, factType) => {
+    const payload = { originTicketId: TICKET, originProductId: PRODUCT, dependentTicketId: OTHER_TICKET, dependentProductId: OTHER_TEAM, state, first: true, endedBy: { type: 'AGENT', id: AGENT } };
+    expect(await project(envelope('ticketing.origin-ticket-ended', payload, { type: 'SYSTEM', id: 'origin-ticket-lifecycle' }))).toEqual([
+      line({ type: factType, originTicketId: TICKET, originProductId: PRODUCT }, OTHER_TICKET, { type: 'SYSTEM', id: null }),
+    ]);
+  });
+
+  it('writes the origin ticket reopening on the dependent ticket, by ids only', async () => {
+    const payload = { originTicketId: TICKET, originProductId: PRODUCT, dependentTicketId: OTHER_TICKET, dependentProductId: OTHER_TEAM };
+    expect(await project(envelope('ticketing.origin-ticket-reopened', payload, { type: 'SYSTEM', id: 'origin-ticket-lifecycle' }))).toEqual([
+      line({ type: 'ORIGIN_TICKET_REOPENED', originTicketId: TICKET, originProductId: PRODUCT }, OTHER_TICKET, { type: 'SYSTEM', id: null }),
+    ]);
+  });
+
   // ADR-0078 §2: «Importado desde Zendesk #12345»: the help desk and the number it had there, never the stored key nor anything else of the payload.
   it('writes an imported ticket with where it came from and its number there', async () => {
     const payload = { ticketId: TICKET, number: 'IBU-7', productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, statusCategory: 'OPEN', workflowVersion: 2, contactId: CONTACT, assigneeId: null, importedFrom: 'ZENDESK', externalId: 'zendesk:12345' };
@@ -243,7 +262,7 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     for (const excluded of ['ticketing.customer-message-added', 'ticketing.internal-note-added', 'ticketing.reply-scheduled', 'ticketing.reply-delivered', 'ticketing.reply-failed', 'escalations.note-added']) {
       expect(types).not.toContain(excluded);
     }
-    expect(types).toHaveLength(42); // ADR-0142 §6: the ticket took the current workflow version; ADR-0095 §8: a move to another product; ADR-0110: the internal requests of the ticket; ADR-0118 §3: custom field values; ADR-0141 §7: who is in copy
+    expect(types).toHaveLength(44); // ADR-0142 §6: the ticket took the current workflow version; ADR-0095 §8: a move to another product; ADR-0154 §2: the end of the origin ticket (two events); ADR-0110: the internal requests of the ticket; ADR-0118 §3: custom field values; ADR-0141 §7: who is in copy
   });
 
   it('fails an event that breaks its contract for good, without echoing it', async () => {

@@ -5,7 +5,7 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
-import { INTERNAL_REQUEST_OPENED, TICKET_DEPENDENCY_REOPENED, TICKET_DEPENDENCY_RESOLVED, TicketDependency } from '../ticket-dependency.js';
+import { INTERNAL_REQUEST_OPENED, ORIGIN_TICKET_ENDED, ORIGIN_TICKET_REOPENED, TICKET_DEPENDENCY_REOPENED, TICKET_DEPENDENCY_RESOLVED, TicketDependency } from '../ticket-dependency.js';
 import type { OpenTicketDependencyInput } from '../ticket-dependency.js';
 import { InternalRequestTargetNotAvailableError } from '../ticketing.errors.js';
 
@@ -37,6 +37,7 @@ describe('TicketDependency (ADR-0110 §3)', () => {
       openedBy: AGENT,
       openedAt: new Date('2026-11-12T12:00:00.000Z'),
       resolvedAt: null,
+      originEnded: null,
     });
     expect(dependency.isOpen).toBe(true);
   });
@@ -86,5 +87,74 @@ describe('TicketDependency (ADR-0110 §3)', () => {
     expect(copy.version).toBe(3);
     copy.toSnapshot().openedAt.setFullYear(2000);
     expect(copy.toSnapshot().openedAt).toEqual(new Date('2026-11-12T12:00:00.000Z'));
+  });
+
+  describe('the end of its origin ticket (ADR-0154 §8)', () => {
+    const ended = new Date('2026-11-14T08:00:00.000Z');
+    const by = { type: 'AGENT', id: AGENT } as const;
+    const opened = () => {
+      const dependency = expectOk(TicketDependency.open(input, ctx));
+      dependency.acknowledgeEvents(dependency.peekEvents());
+      return dependency;
+    };
+
+    it('remembers the first end and records origin-ticket-ended with first, the state and who ended it, ids only, under the origin product', () => {
+      const dependency = opened();
+      expect(dependency.markOriginEnded('SOLVED', ended, by, ctx)).toBe(true);
+      expect(dependency.toSnapshot().originEnded).toEqual({ state: 'SOLVED', at: ended });
+      expect(dependency.peekEvents().map((e) => [e.type, e.payload, e.productId])).toEqual([[ORIGIN_TICKET_ENDED, { ...ids, state: 'SOLVED', first: true, endedBy: by }, ORIGIN_PRODUCT]]);
+    });
+
+    it('records SOLVED then CLOSED as a second end that is not the first, and the same state again as nothing', () => {
+      const dependency = opened();
+      dependency.markOriginEnded('SOLVED', ended, by, ctx);
+      expect(dependency.markOriginEnded('SOLVED', new Date('2026-11-15T00:00:00.000Z'), by, ctx)).toBe(false);
+      expect(dependency.toSnapshot().originEnded).toEqual({ state: 'SOLVED', at: ended });
+      const closedAt = new Date('2026-11-16T00:00:00.000Z');
+      expect(dependency.markOriginEnded('CLOSED', closedAt, by, ctx)).toBe(true);
+      expect(dependency.toSnapshot().originEnded).toEqual({ state: 'CLOSED', at: closedAt });
+      expect(dependency.peekEvents().map((e) => [e.type, (e.payload as { state: string; first: boolean }).state, (e.payload as { first: boolean }).first])).toEqual([
+        [ORIGIN_TICKET_ENDED, 'SOLVED', true],
+        [ORIGIN_TICKET_ENDED, 'CLOSED', false],
+      ]);
+    });
+
+    it('forgets the end when the origin ticket is reopened, recording origin-ticket-reopened once; with nothing remembered it records nothing', () => {
+      const dependency = opened();
+      expect(dependency.markOriginReopened(ctx)).toBe(false);
+      dependency.markOriginEnded('DISCARDED', ended, by, ctx);
+      dependency.acknowledgeEvents(dependency.peekEvents());
+      expect(dependency.markOriginReopened(ctx)).toBe(true);
+      expect(dependency.toSnapshot().originEnded).toBeNull();
+      expect(dependency.markOriginReopened(ctx)).toBe(false);
+      expect(dependency.peekEvents().map((e) => [e.type, e.payload, e.productId])).toEqual([[ORIGIN_TICKET_REOPENED, ids, ORIGIN_PRODUCT]]);
+    });
+
+    it('is the first end again after a reopening', () => {
+      const dependency = opened();
+      dependency.markOriginEnded('SOLVED', ended, by, ctx);
+      dependency.markOriginReopened(ctx);
+      dependency.markOriginEnded('SOLVED', ended, by, ctx);
+      expect(dependency.peekEvents().filter((e) => e.type === ORIGIN_TICKET_ENDED).map((e) => (e.payload as { first: boolean }).first)).toEqual([true, true]);
+    });
+
+    it('leaves the dependent ticket lifecycle as it was: resolving and reopening it neither touch nor record the origin end', () => {
+      const dependency = opened();
+      dependency.markOriginEnded('SOLVED', ended, by, ctx);
+      dependency.markResolved(ended, ctx);
+      dependency.markReopened(ctx);
+      expect(dependency.toSnapshot().originEnded).toEqual({ state: 'SOLVED', at: ended });
+      expect(dependency.peekEvents().map((e) => e.type)).toEqual([ORIGIN_TICKET_ENDED, TICKET_DEPENDENCY_RESOLVED, TICKET_DEPENDENCY_REOPENED]);
+    });
+
+    it('reads a snapshot stored without the field as not ended, and never shares the date', () => {
+      const stored = opened().toSnapshot();
+      delete (stored as { originEnded?: unknown }).originEnded; // a document written before ADR-0154
+      const copy = TicketDependency.fromSnapshot(stored);
+      expect(copy.toSnapshot().originEnded).toBeNull();
+      const withEnd = TicketDependency.fromSnapshot({ ...stored, originEnded: { state: 'CLOSED', at: ended } });
+      withEnd.toSnapshot().originEnded?.at.setFullYear(2000);
+      expect(withEnd.toSnapshot().originEnded?.at).toEqual(ended);
+    });
   });
 });

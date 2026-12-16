@@ -302,6 +302,8 @@ import { TicketingAttachmentExpiryPreview } from './infrastructure/attachment-ex
 import { InstallationAttachmentRetentionReader } from './infrastructure/installation-attachment-retention.reader.js';
 import { FollowEscalationTurn } from './application/follow-escalation-turn.js';
 import { TrackTicketDependency } from './application/track-ticket-dependency.js';
+import { FollowOriginTicket } from './application/follow-origin-ticket.js';
+import { OriginTicketLifecycleHandler } from './infrastructure/messaging/origin-ticket-lifecycle.handler.js';
 import { EscalationTurnHandler } from './infrastructure/messaging/escalation-turn.handler.js';
 import { TicketDependencyLifecycleHandler } from './infrastructure/messaging/ticket-dependency-lifecycle.handler.js';
 import { InternalRequestNotificationsHandler } from './infrastructure/messaging/internal-request-notifications.handler.js';
@@ -338,6 +340,7 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     @Inject(FollowContactCompanyByDomain) private readonly followDomain: FollowContactCompanyByDomain,
     @Inject(RefreshTicketCompanyTags) private readonly companyTags: RefreshTicketCompanyTags,
     @Inject(TrackTicketDependency) private readonly trackDependency: TrackTicketDependency,
+    @Inject(FollowOriginTicket) private readonly followOrigin: FollowOriginTicket,
     @Inject(FollowEscalationTurn) private readonly escalationTurn: FollowEscalationTurn,
     @Inject(TICKET_DEPENDENCY_REPOSITORY) private readonly dependencies: TicketDependencyRepository,
     @Inject(NotifyAgents) private readonly notify: NotifyAgents,
@@ -385,6 +388,7 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     this.tasks.register(new RefreshCompanyTagsFollowUpTaskHandler(this.scheduler, this.clock));
     // ADR-0110 §3, §5: a dependency follows its dependent ticket, and its interlocutor hears that it was resolved or replied.
     this.events.register(new TicketDependencyLifecycleHandler(this.trackDependency));
+    this.events.register(new OriginTicketLifecycleHandler(this.followOrigin));
     this.events.register(new InternalRequestNotificationsHandler(this.notify, this.dependencies));
     // ADR-0125 §3: an escalation that starts or stops waiting for the help desk gives the turn of its tickets' windows.
     this.events.register(new EscalationTurnHandler(this.escalationTurn));
@@ -997,6 +1001,11 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
       useFactory: (dependencies: TicketDependencyRepository, tickets: TicketRepository, uow: UnitOfWork, contexts: DomainContextFactory, escalations: OpenEscalationsReader, window: EscalationWindow) =>
         new TrackTicketDependency(dependencies, tickets, uow, contexts, escalations, window),
       inject: [TICKET_DEPENDENCY_REPOSITORY, TICKET_REPOSITORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, OPEN_ESCALATIONS_READER, EscalationWindow],
+    },
+    {
+      provide: FollowOriginTicket,
+      useFactory: (dependencies: TicketDependencyRepository, tickets: TicketRepository, uow: UnitOfWork, contexts: DomainContextFactory) => new FollowOriginTicket(dependencies, tickets, uow, contexts),
+      inject: [TICKET_DEPENDENCY_REPOSITORY, TICKET_REPOSITORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {
       provide: FollowEscalationTurn,
