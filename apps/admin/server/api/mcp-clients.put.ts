@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-/** ADR-0104 §7: the four kinds of ticket content a client may receive, each optional (left out: off). */
-const contentPermissions = { conversation: z.boolean().optional(), internalNotes: z.boolean().optional(), escalationDialogue: z.boolean().optional(), ticketData: z.boolean().optional() };
+/** ADR-0104 §7: the five kinds of ticket content a client may receive, each optional (left out: off). */
+const contentPermissions = { conversation: z.boolean().optional(), internalNotes: z.boolean().optional(), escalationDialogue: z.boolean().optional(), ticketData: z.boolean().optional(), attachments: z.boolean().optional() };
 
 /**
  * ADR-0153 §5, ADR-0156 §8: the actions a client may take, replying to tickets and the four groups of ADR-0156 (editing them, internal notes, escalating and the Linear

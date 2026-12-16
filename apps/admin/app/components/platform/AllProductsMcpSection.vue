@@ -19,7 +19,7 @@ import { pushToast } from '../../utils/toasts';
  * administrator. The two keys of ADR-0104 §2 and ADR-0153 §5 stay per product: a change writes each product's own switch, one call per product that does not have the
  * chosen value yet (each audited by the API), and never another kind of that product. Nothing is inherited: products created later start off.
  * A switch is on while any product has it on, so turning a kind off reaches every product in one step; when the products differ, a line says in how many it is on.
- * The API takes a product's four content kinds whole, so each product is read again right before it is written: a kind someone changed since this view read it is kept.
+ * The API takes a product's five content kinds whole, so each product is read again right before it is written: a kind someone changed since this view read it is kept.
  * While any product cannot be read no switch is shown, with «Reintentar». A few products are asked for at a time, and only the latest read is shown.
  */
 const props = defineProps<{ products: ReadonlyArray<{ id: string; name: string }>; clients: McpClients | null }>();
@@ -82,6 +82,7 @@ const shownContent = computed<ProductMcpContent>(() => ({
   internalNotes: onIn('internalNotes') > 0,
   escalationDialogue: onIn('escalationDialogue') > 0,
   ticketData: onIn('ticketData') > 0,
+  attachments: onIn('attachments') > 0,
   mayConfigure: mayConfigure.value,
 }));
 const shownActions = computed<ProductMcpActions>(() => ({

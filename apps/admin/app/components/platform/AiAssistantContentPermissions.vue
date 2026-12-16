@@ -3,11 +3,11 @@ import { ref, watch } from 'vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import McpContentWarning from './McpContentWarning.vue';
 import { aiAssistantText } from '../../utils/ai-assistants';
-import { contentOf, MCP_CONTENT_KINDS } from '../../utils/mcp-content';
+import { contentKindsFor, contentOf } from '../../utils/mcp-content';
 import type { McpContentFlags, McpContentKind } from '../../utils/mcp-content';
 
 /**
- * ADR-0104 §7, §8 (presentational): the four kinds of ticket content an enabled assistant may receive, each one off until the organization's administrator turns
+ * ADR-0104 §7, §8 (presentational): the kinds of ticket content an enabled assistant may receive (five, four for Slackbot: ADR-0157 §1), each one off until the organization's administrator turns
  * it on. Checking a kind opens its third-party warning and only «Aceptar y habilitar» emits `change(kind, true)`; unchecking emits `change(kind, false)` at once
  * (cutting data that leaves never asks). `permissions` is what is saved; the page owns the call and passes the answer back.
  */
@@ -53,7 +53,7 @@ function choose(kind: McpContentKind, value: boolean): void {
       {{ t('aiAssistants.content.description', { client: aiAssistantText(t, te, client, 'name') }) }}
     </p>
     <div
-      v-for="kind in MCP_CONTENT_KINDS"
+      v-for="kind in contentKindsFor(client)"
       :key="kind"
       class="content__kind"
       :data-kind="kind"

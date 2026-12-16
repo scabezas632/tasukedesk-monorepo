@@ -63,6 +63,13 @@ describe('the AI assistants of the organization', () => {
     expect(callTo('PUT', '/v1/mcp-clients')?.body).toEqual(body);
   });
 
+  it('passes the attachments permission of each client to the API (ADR-0157 §1)', async () => {
+    api.stub('PUT', '/v1/mcp-clients', { status: 200, body: view });
+    const body = { clients: [{ client: 'claude', conversation: true, attachments: true }] };
+    expect((await mutate(jar, 'PUT', '/api/mcp-clients', body)).status).toBe(200);
+    expect(callTo('PUT', '/v1/mcp-clients')?.body).toEqual(body);
+  });
+
   it('passes the reply flag of each client to the API (ADR-0153 §5)', async () => {
     api.stub('PUT', '/v1/mcp-clients', { status: 200, body: view });
     const body = { clients: [{ client: 'claude', conversation: false, reply: true }, { client: 'cursor', reply: false }] };
@@ -101,7 +108,7 @@ describe('the AI assistants of the organization', () => {
     ['a client as a bare name', { clients: ['slackbot'] }],
     ['a client id that is not one', { clients: [{ client: 'Slack Bot' }] }],
     ['a content permission that is not a flag', { clients: [{ client: 'slackbot', conversation: 'yes' }] }],
-    ['a content kind ADR-0104 does not have', { clients: [{ client: 'slackbot', attachments: true }] }],
+    ['a content kind that does not exist', { clients: [{ client: 'slackbot', ticketNotes: true }] }],
     ['a reply flag that is not a boolean', { clients: [{ client: 'claude', reply: 'yes' }] }],
     ['an action ADR-0153 does not have', { clients: [{ client: 'claude', close: true }] }],
     ['a field it does not know', { clients: [], tenantId: 'acme' }],
@@ -124,7 +131,7 @@ describe('the AI assistants of the organization', () => {
 });
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000a1';
-const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false };
+const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, attachments: false };
 
 describe('the MCP content delegation of the organization (ADR-0104 §7)', () => {
   it('reads and sets the flag through the API as the agent', async () => {
@@ -166,6 +173,8 @@ describe('the MCP content switches of a product (ADR-0104 §7)', () => {
 
   it.each([
     ['a missing kind', { conversation: true }],
+    ['the four kinds of before ADR-0157, without attachments', { conversation: true, internalNotes: true, escalationDialogue: true, ticketData: true }],
+    ['attachments that is not a boolean', { ...OFF, attachments: 'yes' }],
     ['a switch that is not a boolean', { ...OFF, ticketData: 'yes' }],
     ['a field it does not know', { ...OFF, mayConfigure: true }],
   ])('refuses %s before it reaches the API', async (_label, body) => {

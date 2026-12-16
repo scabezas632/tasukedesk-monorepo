@@ -120,7 +120,7 @@ diálogo ni las colas de los equipos, y no es asignable.
 | Casilla de correo por defecto (sin producto) | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Grupos de productos: crearlos, renombrarlos y eliminarlos; sus miembros, su identidad de clientes, sus alias y su apariencia ⁷ | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Ver los alias de los grupos que apuntan al producto (condición de alias de las reglas, filtros de los informes) | ✅ | ✅ | ✅ | ✅ | ❌ |
-| Contenido de los tickets para los asistentes de IA (cuatro interruptores, [ADR-0104](adr/0104-contenido-de-los-tickets-en-los-clientes-mcp.md)) | ❌ | ❌ | ❌ | Si la organización lo permite ¹¹ | ✅ ¹¹ |
+| Contenido de los tickets para los asistentes de IA (cinco interruptores: conversación, notas internas, diálogo de la derivación, datos del ticket y adjuntos, [ADR-0104](adr/0104-contenido-de-los-tickets-en-los-clientes-mcp.md) y [ADR-0157](adr/0157-adjuntos-en-los-clientes-mcp.md)) | ❌ | ❌ | ❌ | Si la organización lo permite ¹¹ | ✅ ¹¹ |
 | Responder desde asistentes de IA (interruptor del producto, [ADR-0153](adr/0153-responder-desde-un-cliente-mcp.md)) | ❌ | ❌ | ❌ | Si la organización lo permite ¹¹ | ✅ ¹¹ |
 | Editar tickets, notas internas, derivar y issues de Linear desde asistentes de IA (cuatro interruptores del producto, [ADR-0156](adr/0156-modificar-tickets-desde-un-cliente-mcp.md)) | ❌ | ❌ | ❌ | Si la organización lo permite ¹¹ | ✅ ¹¹ |
 
@@ -141,6 +141,10 @@ organización hacia un tercero. El Administrador del producto los ve siempre, pe
 productos mientras la organización lo permite; si la organización lo retira, los interruptores quedan
 como están. Los interruptores de acciones («Responder desde asistentes de IA» y los cuatro grupos de ADR-0156) tienen su propio
 permiso de la organización, distinto del permiso del contenido y el mismo para los cinco.
+El interruptor «Adjuntos» ([ADR-0157](adr/0157-adjuntos-en-los-clientes-mcp.md)) sigue la misma regla que los otros
+cuatro tipos de contenido: lo enciende el administrador de la organización en cualquier producto, o el administrador del
+producto en sus productos mientras la organización delegue el contenido (una sola delegación para los cinco tipos). Además
+necesita el permiso «Adjuntos» del asistente, que solo decide el administrador de la organización y que Slackbot no tiene.
 
 ### Respuestas rápidas
 
@@ -192,7 +196,7 @@ Los filtros por grupo de productos y por alias no cambian quién ve un reporte: 
 | Importar desde Zendesk | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Motor de búsqueda de tickets | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Retención de adjuntos y contenido en integraciones | ❌ | ❌ | ❌ | Solo ver | ✅ |
-| Asistentes de IA: habilitarlos, sus permisos de contenido y sus permisos de acciones: responder, editar tickets, notas internas, derivar y Linear (no para Slackbot) ([ADR-0104](adr/0104-contenido-de-los-tickets-en-los-clientes-mcp.md), [ADR-0153](adr/0153-responder-desde-un-cliente-mcp.md), [ADR-0156](adr/0156-modificar-tickets-desde-un-cliente-mcp.md)) | ❌ | ❌ | ❌ | Solo ver | ✅ |
+| Asistentes de IA: habilitarlos, sus permisos de contenido (incluido «Adjuntos», que Slackbot nunca recibe) y sus permisos de acciones: responder, editar tickets, notas internas, derivar y Linear (no para Slackbot) ([ADR-0104](adr/0104-contenido-de-los-tickets-en-los-clientes-mcp.md), [ADR-0153](adr/0153-responder-desde-un-cliente-mcp.md), [ADR-0156](adr/0156-modificar-tickets-desde-un-cliente-mcp.md)) | ❌ | ❌ | ❌ | Solo ver | ✅ |
 | Permitir que el administrador de cada producto encienda el contenido de sus productos para los asistentes de IA | ❌ | ❌ | ❌ | Solo ver | ✅ |
 | Permitir que el administrador de cada producto encienda las acciones desde asistentes de IA en sus productos (responder y los cuatro grupos de ADR-0156) | ❌ | ❌ | ❌ | Solo ver | ✅ |
 | Límite de respuestas por agente y por hora desde asistentes de IA | ❌ | ❌ | ❌ | Solo ver | ✅ |

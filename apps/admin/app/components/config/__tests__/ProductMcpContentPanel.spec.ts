@@ -4,7 +4,7 @@ import type { McpClients } from '@tasuke/sdk';
 import { afterEach, describe, expect, it } from 'vitest';
 import ProductMcpContentPanel from '../ProductMcpContentPanel.vue';
 
-const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false };
+const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, attachments: false };
 const clients = {
   updatedAt: null,
   catalog: [],
@@ -23,9 +23,10 @@ afterEach(() => {
 
 /** ADR-0104 §7, §8: the MCP content switches of a product, each one turned on after the warning that names the assistants that would receive it. */
 describe('the MCP content switches of a product', () => {
-  it('shows the four switches off by default, each naming the assistants with that permission', () => {
+  it('shows the five switches off by default, each naming the assistants with that permission', () => {
     const wrapper = make();
-    expect(['conversation', 'internalNotes', 'escalationDialogue', 'ticketData'].map((kind) => toggle(wrapper, kind).attributes('aria-checked'))).toEqual(['false', 'false', 'false', 'false']);
+    expect(['conversation', 'internalNotes', 'escalationDialogue', 'ticketData', 'attachments'].map((kind) => toggle(wrapper, kind).attributes('aria-checked'))).toEqual(['false', 'false', 'false', 'false', 'false']);
+    expect(wrapper.get('[data-kind="attachments"]').text()).toContain('Adjuntos');
     expect(wrapper.get('[data-kind="internalNotes"]').text()).toContain('Lo reciben: Slackbot y Claude.');
     expect(wrapper.find('[data-part="product-mcp-content-read-only"]').exists()).toBe(false);
     wrapper.unmount();

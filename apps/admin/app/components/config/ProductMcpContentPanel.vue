@@ -9,8 +9,8 @@ import { clientsAllowed, contentOf, MCP_CONTENT_KINDS } from '../../utils/mcp-co
 import type { McpContentFlags, McpContentKind } from '../../utils/mcp-content';
 
 /**
- * ADR-0104 §7, §8 (presentational): the four MCP content switches of one product, off by default. Turning one on shows its third-party warning with the assistants
- * that have that permission (`clients`, the organization's list) and only «Aceptar y habilitar» emits `change` with the four switches; turning one off emits at once.
+ * ADR-0104 §7, §8 (presentational): the five MCP content switches of one product, off by default. Turning one on shows its third-party warning with the assistants
+ * that have that permission (`clients`, the organization's list) and only «Aceptar y habilitar» emits `change` with the five switches; turning one off emits at once.
  * Without `content.mayConfigure` (a PRODUCT_ADMIN the organization does not delegate it to) the switches are shown but disabled. The API decides who may.
  * `clients` null means the organization's assistants are not known (still loading, or the read failed): no warning can name who would receive a kind, so a kind
  * that is off cannot be turned on until they are, and the panel says so; one that is on can always be turned off. That nobody receives a kind is said only for

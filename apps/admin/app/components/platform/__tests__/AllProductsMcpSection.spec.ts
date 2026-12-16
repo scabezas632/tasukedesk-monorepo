@@ -5,8 +5,8 @@ import type { McpClients } from '@tasuke/sdk';
 import AllProductsMcpSection from '../AllProductsMcpSection.vue';
 import { toasts } from '../../../utils/toasts';
 
-type Flags = { conversation: boolean; internalNotes: boolean; escalationDialogue: boolean; ticketData: boolean };
-const OFF: Flags = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false };
+type Flags = { conversation: boolean; internalNotes: boolean; escalationDialogue: boolean; ticketData: boolean; attachments: boolean };
+const OFF: Flags = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, attachments: false };
 const PRODUCTS = [
   { id: 'p1', name: 'iBuilder' },
   { id: 'p2', name: 'Zeta' },
@@ -115,6 +115,24 @@ describe('the switches of every product at once', () => {
     expect(toggle(wrapper, 'product-mcp-content-conversation').attributes('aria-checked')).toBe('true');
     expect(wrapper.find('[data-part="product-mcp-content-conversation-note"]').exists()).toBe(false);
     expect(toasts.value.at(-1)).toMatchObject({ kind: 'success', message: 'Guardado en los 2 productos.' });
+    wrapper.unmount();
+  });
+
+  it('turns attachments on in every product that does not have it, writing the five switches of each (ADR-0157 §1)', async () => {
+    content.p1 = { ...OFF, internalNotes: true };
+    const wrapper = make();
+    await flushPromises();
+
+    await toggle(wrapper, 'product-mcp-content-attachments').trigger('click');
+    expect(puts()).toHaveLength(0);
+    await wrapper.get('[data-part="mcp-content-accept"]').trigger('click');
+    await flushPromises();
+
+    expect(puts()).toEqual([
+      ['/api/products/p1/mcp-content', { method: 'PUT', body: { ...OFF, internalNotes: true, attachments: true } }],
+      ['/api/products/p2/mcp-content', { method: 'PUT', body: { ...OFF, attachments: true } }],
+    ]);
+    expect(toggle(wrapper, 'product-mcp-content-attachments').attributes('aria-checked')).toBe('true');
     wrapper.unmount();
   });
 

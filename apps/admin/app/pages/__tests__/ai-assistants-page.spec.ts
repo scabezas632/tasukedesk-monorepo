@@ -9,7 +9,7 @@ import AiAssistantPage from '../platform/ai-assistants/[client].vue';
 
 /** «Asistentes de IA» outside Nuxt (ADR-0103 §6): who sees it, what it asks of the BFF, and how a client is enabled and disabled from its page. */
 type Standing = { client: string; enabled: boolean; available: boolean; unavailableReason: 'SLACK_NOT_CONNECTED' | 'SLACK_SIGNING_SECRET_MISSING' | null };
-const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false };
+const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, attachments: false };
 interface View {
   clients: ({ client: string } & Partial<typeof OFF> & { reply?: boolean })[];
   updatedAt: string | null;

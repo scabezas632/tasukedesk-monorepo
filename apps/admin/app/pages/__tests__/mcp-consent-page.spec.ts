@@ -98,9 +98,9 @@ describe('the consent before signing in', () => {
   });
 
   it('names a scope this panel has no words for as a permission it does not know, with its name', async () => {
-    consent = { ...awaitingSignIn, status: 'AWAITING_CONSENT', agentName: 'Ana Pérez', scopes: ['mcp:tickets', 'mcp:attachments'] };
+    consent = { ...awaitingSignIn, status: 'AWAITING_CONSENT', agentName: 'Ana Pérez', scopes: ['mcp:tickets', 'mcp:files' as never] };
     const wrapper = await open();
-    expect(wrapper.get('[data-part="consent-can"]').findAll('li').map((item) => item.text())).toEqual(['ver tus tickets y derivaciones como hechos', 'un permiso que este panel aún no describe (mcp:attachments)']);
+    expect(wrapper.get('[data-part="consent-can"]').findAll('li').map((item) => item.text())).toEqual(['ver tus tickets y derivaciones como hechos', 'un permiso que este panel aún no describe (mcp:files)']);
     wrapper.unmount();
   });
 
@@ -182,6 +182,19 @@ describe('the consent once signed in', () => {
       copy.consent.cannotWrite,
     ]);
     expect(wrapper.find('[data-part="consent-content-notice"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('says in words the attachments scope it asks for (ADR-0157 §1), as reading content, and no longer that it cannot see the content of attachments', async () => {
+    consent = { ...awaitingConsent, scopes: ['mcp:tickets', 'mcp:attachments'] };
+    const wrapper = await open();
+    expect(copy.consent.scopes.attachments).toBe('leer y descargar los adjuntos de los mensajes que ya puede leer, en su nombre');
+    expect(wrapper.get('[data-part="consent-can"]').findAll('li').map((item) => item.text())).toEqual([copy.consent.scopes.tickets, copy.consent.scopes.attachments]);
+    const cannot = wrapper.get('[data-part="consent-cannot"]').findAll('li').map((item) => item.text());
+    expect(cannot).toEqual([copy.consent.cannotReadConversation, copy.consent.cannotReadNotes, copy.consent.cannotReadDialogue, copy.consent.cannotReadTicketData, copy.consent.cannotReadOtherWithAttachments, copy.consent.cannotWrite]);
+    expect(copy.consent.cannotReadOtherWithAttachments).not.toContain('contenido de los adjuntos');
+    expect(wrapper.find('[data-part="consent-content-notice"]').exists()).toBe(true);
+    expect(wrapper.text()).not.toContain('un permiso que este panel aún no describe');
     wrapper.unmount();
   });
 
