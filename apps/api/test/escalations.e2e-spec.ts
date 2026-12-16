@@ -171,7 +171,7 @@ describe('escalations through the app', () => {
     expect(escalationQueueSchema.parse(queue.body)).toMatchObject({ items: [{ id: escalationId, teamId: team, level: 2, ticketIds: [ticketId] }], nextCursor: null });
     // What the queue shows of the ticket, so that the panel reads no ticket per row: never its contact.
     const stored = await w.stored(ticketId);
-    expect((queue.body as { items: Array<{ tickets: unknown }> }).items[0]?.tickets).toEqual([{ id: ticketId, number: stored?.['number'], subject: null, excerpt: expect.stringContaining('my card') as unknown, priority: 'NORMAL', statusCategory: stored?.['statusCategory'], discarded: false }]);
+    expect((queue.body as { items: Array<{ tickets: unknown }> }).items[0]?.tickets).toEqual([{ id: ticketId, number: stored?.['number'], subject: null, excerpt: expect.stringContaining('my card') as unknown, priority: 'NORMAL', statusCategory: stored?.['statusCategory'], discarded: false, topicId: null, tagIds: [] }]);
     expect(stored?.['statusCategory']).toEqual(expect.any(String));
     expect(list.items[0]?.tickets.map((ticket) => ticket.number)).toEqual([stored?.['number']]);
     expect(JSON.stringify(queue.body)).not.toMatch(/Canary summary|Duplicated|canary@/);

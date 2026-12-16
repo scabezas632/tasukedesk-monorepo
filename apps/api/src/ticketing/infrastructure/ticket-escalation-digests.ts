@@ -19,8 +19,11 @@ const isStoreFailure = (error: unknown): boolean =>
   (error instanceof mongoose.Error && error.name === 'MongooseError' && /buffering timed out/.test(error.message)) ||
   (error instanceof TypeError && error.message === 'fetch failed');
 
-/** What a list of escalations shows of a ticket: its status category and whether it was discarded (ADR-0076 §3), never its contact or a message. */
-const PROJECTION = { number: 1, priority: 1, 'pii.subject': 1, 'pii.excerpt': 1, statusCategory: 1, 'discard.discardedAt': 1 } as const;
+/**
+ * What a list of escalations shows of a ticket: its status category and whether it was discarded (ADR-0076 §3), its topic and tags (ADR-0155), never its contact or
+ * a message.
+ */
+const PROJECTION = { number: 1, priority: 1, 'pii.subject': 1, 'pii.excerpt': 1, statusCategory: 1, 'discard.discardedAt': 1, topicId: 1, tagIds: 1 } as const;
 
 /**
  * Implements the escalations context's `EscalationTicketDigests` over the tickets of the tenant of the context, in one read for a whole page (like
@@ -50,6 +53,8 @@ export class TicketEscalationDigests implements EscalationTicketDigests {
               priority: doc.priority as EscalationTicketPriority,
               statusCategory: doc.statusCategory !== null && isStatusCategory(doc.statusCategory) ? doc.statusCategory : null,
               discarded: doc.discard !== null && doc.discard !== undefined,
+              topicId: doc.topicId === null || doc.topicId === undefined ? null : fromBinary(doc.topicId),
+              tagIds: (doc.tagIds ?? []).map(fromBinary), // a ticket stored before ADR-0091 has none
             },
           ] as const,
         ];

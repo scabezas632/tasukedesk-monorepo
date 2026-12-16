@@ -52,6 +52,19 @@ describe('the shell of a row of a queue', () => {
     expect(row().find('[data-part="sla-badge"]').exists()).toBe(false);
   });
 
+  it('keeps the text of the summary together and puts what a row adds under it after the text, in the same cell (ADR-0155)', () => {
+    const wrapper = mount(QueueRow, {
+      props: { number: 'IBU-1042', to: '/inbox/tk1', now: NOW, selected: false, priority: 'URGENT', waitingSince: '2026-10-08T11:48:00.000Z', subject: 'No puedo entrar', excerpt: 'Hola, desde ayer' },
+      slots: { 'summary-end': () => h('div', { 'data-part': 'added' }, 'Facturación') },
+      global: { stubs: { NuxtLink } },
+      attachTo: document.createElement('tbody'),
+    });
+    const summary = wrapper.get('td.row__summary');
+    expect([...summary.element.children].map((child) => child.className || child.getAttribute('data-part'))).toEqual(['row__text', 'added']);
+    expect([...summary.get('.row__text').element.children].map((child) => child.getAttribute('data-part'))).toEqual(['number', 'subject', 'excerpt']);
+    expect(row().get('td.row__summary').element.children).toHaveLength(1);
+  });
+
   it('leaves the tape cell empty when the priority is not known', () => {
     const wrapper = row({ priority: undefined });
     expect(wrapper.get('td.row__tape').text()).toBe('');

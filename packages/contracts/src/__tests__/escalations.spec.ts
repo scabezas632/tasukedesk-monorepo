@@ -142,6 +142,14 @@ describe('escalation request schemas (ADR-0055)', () => {
     expect(escalationTicketSchema.parse(ticket)).toEqual(ticket);
     expect(escalationTicketSchema.safeParse({ ...ticket, statusCategory: 'DONE' }).success).toBe(false);
   });
+
+  it('carries the topic and the tags of each ticket by id, for the escalation queues (ADR-0155), optional for older rows', () => {
+    const ticket = { id: TEAM, number: 'IBU-7', subject: null, excerpt: 'It fails', priority: 'NORMAL' };
+    expect(escalationTicketSchema.parse({ ...ticket, topicId: PRODUCT, tagIds: [TEAM] })).toEqual({ ...ticket, topicId: PRODUCT, tagIds: [TEAM] });
+    expect(escalationTicketSchema.parse({ ...ticket, topicId: null, tagIds: [] })).toEqual({ ...ticket, topicId: null, tagIds: [] });
+    expect(escalationTicketSchema.parse(ticket)).toEqual(ticket);
+    expect(escalationTicketSchema.safeParse({ ...ticket, tagIds: ['Billing'] }).success).toBe(false);
+  });
 });
 
 describe('linking tickets to an escalation (ADR-0066 §6)', () => {
