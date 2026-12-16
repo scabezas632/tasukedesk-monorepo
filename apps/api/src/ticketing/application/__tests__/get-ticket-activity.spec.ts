@@ -157,6 +157,14 @@ describe('GetTicketActivity (ADR-0067 §4, §7)', () => {
     expect(expectOk(await query().execute({ actor: agent(ADA, 'AGENT', [HELP_DESK]), ticketId })).ticketNumbers).toEqual([{ ticketId, number: 'IBU-7' }]);
   });
 
+  it.each(['ORIGIN_TICKET_RESOLVED', 'ORIGIN_TICKET_CLOSED', 'ORIGIN_TICKET_DISCARDED', 'ORIGIN_TICKET_REOPENED'] as const)(
+    'names the origin ticket of an internal request on a %s line (ADR-0154 §2)',
+    async (type) => {
+      await activity.append([line({ type, originTicketId: ticketId, originProductId: OTHER_PRODUCT })]);
+      expect(expectOk(await query().execute({ actor: agent(ADA, 'AGENT', [HELP_DESK]), ticketId })).ticketNumbers).toEqual([{ ticketId, number: 'IBU-7' }]);
+    },
+  );
+
   it('finds the ticket by any spelling of its id', async () => {
     await activity.append([line({ type: 'SUBJECT_CHANGED' })]);
     expect(expectOk(await query().execute({ actor: agent(ADA, 'AGENT', [HELP_DESK]), ticketId: ticketId.toUpperCase() })).items).toHaveLength(1);
