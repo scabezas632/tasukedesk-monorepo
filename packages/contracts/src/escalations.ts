@@ -89,6 +89,9 @@ const escalationLegSchema = z
  * ADR-0076 §3: the category of its status (`null` while it has none: discarded, or in triage) and whether it was `discarded`, so that «Responder a todos los
  * tickets» offers a SOLVED one unchecked and a CLOSED or discarded one without a checkbox. Optional on the wire only so that a client built before them still
  * reads a row.
+ *
+ * ADR-0155: the ticket's topic (`null`: none) and its tags, by id, which the table and the Kanban of the escalations name from the product's directory. Ids only:
+ * internal marks, never shown to a customer (ADR-0091 §6). Optional on the wire for the same reason.
  */
 export const escalationTicketSchema = z
   .object({
@@ -99,6 +102,8 @@ export const escalationTicketSchema = z
     priority: z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']),
     statusCategory: z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED']).nullable().optional(),
     discarded: z.boolean().optional(),
+    topicId: id.nullable().optional(),
+    tagIds: z.array(id).optional(),
   })
   .meta({ id: 'EscalationTicket' });
 export type EscalationTicket = z.infer<typeof escalationTicketSchema>;

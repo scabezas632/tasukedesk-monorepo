@@ -9,12 +9,13 @@ import type { QueueTicket } from '../../utils/escalations';
 import type { EscalationMoves } from '../../utils/escalation-moves';
 import { bandTone } from '../../utils/triage';
 import PriorityTape from '../tickets/PriorityTape.vue';
+import EscalationTicketMarks from './EscalationTicketMarks.vue';
 import SlaBadge from '../sla/SlaBadge.vue';
 import UiMenu from '../ui/UiMenu.vue';
 
 /**
  * One escalation on the board (ADR-0129 §7): what its row of the table shows without the state, which the column already says. The tape leads (the priority of its first ticket and the time the escalation has waited
- * at its level), then the number (the link that opens it, its hit area stretched over the card) with «+N» for the other tickets and the SLA badge of its level clocks, the subject and the start of the message, the team
+ * at its level), then the number (the link that opens it, its hit area stretched over the card) with «+N» for the other tickets and the SLA badge of its level clocks, the subject and the start of the message, the topic and the tags of that ticket (ADR-0155), the team
  * with its level, who holds it (ADR-0130 §6: «Asignada a …» while it is pending) and, in «Mis derivaciones» (`product`), the product. Never the e-mail or the phone of the customer (golden rule 7).
  * For the moves (ADR-0129 §5): `moving` marks a card whose move waits for the API, and its menu offers «Cambiar estado» with the board's `moves`, the same destinations a drag highlights, for the keyboard and
  * the phone. Attributes such as `draggable` and drag listeners fall through to the root; the link is not draggable itself, so a drag that starts on it drags the card.
@@ -96,6 +97,10 @@ const choosing = ref(false);
           data-part="excerpt"
         >{{ first?.excerpt }}</span>
       </p>
+      <EscalationTicketMarks
+        :ticket="first"
+        :lookup="lookup"
+      />
       <p class="card__team">
         <span
           class="card__team-name"

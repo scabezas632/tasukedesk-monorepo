@@ -6,7 +6,7 @@ import type { EscalationTicketDigest } from '../../application/ports/escalation-
 const iso = (date: Date): string => date.toISOString();
 const isoOrNull = (date: Date | null): string | null => (date === null ? null : iso(date));
 
-const ticketsToWire = (tickets: readonly EscalationTicketDigest[]) => tickets.map((ticket) => ({ ...ticket }));
+const ticketsToWire = (tickets: readonly EscalationTicketDigest[]) => tickets.map(({ tagIds, ...ticket }) => (tagIds === undefined ? ticket : { ...ticket, tagIds: [...tagIds] }));
 
 /** A row of a list as the wire carries it: dates as ISO text, no text of the escalation, and what it shows of each ticket. */
 /** A level clock as the wire carries it: each instant only when it has one. */

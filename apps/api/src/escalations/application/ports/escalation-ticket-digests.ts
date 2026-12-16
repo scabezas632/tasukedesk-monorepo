@@ -20,6 +20,12 @@ export interface EscalationTicketDigest {
   readonly priority: EscalationTicketPriority;
   readonly statusCategory?: EscalationTicketStatusCategory | null;
   readonly discarded?: boolean;
+  /**
+   * ADR-0155: the ticket's topic (`null`: none) and its tags, by id, in the order they were added: the escalation queues name them from the product's directory. Ids only,
+   * never a name and nothing of the customer. Ticketing always answers both; a digest built without them (a test double of another context) leaves them out of the wire.
+   */
+  readonly topicId?: string | null;
+  readonly tagIds?: readonly string[];
 }
 
 /**

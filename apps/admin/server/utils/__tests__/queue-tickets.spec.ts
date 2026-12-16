@@ -26,20 +26,31 @@ describe('queueTicketsOf', () => {
       ]),
     ]);
     expect(tickets).toEqual({
-      tk1: { number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar', priority: 'HIGH' },
-      tk2: { number: 'IBU-8', subject: null, excerpt: 'Tampoco me deja', priority: 'LOW' },
+      tk1: { number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar', priority: 'HIGH', topicId: null, tagIds: [] },
+      tk2: { number: 'IBU-8', subject: null, excerpt: 'Tampoco me deja', priority: 'LOW', topicId: null, tagIds: [] },
     });
   });
 
   it('lists a ticket the API does not name as null', () => {
     expect(queueTicketsOf([summary(['tk1', 'tk9'], [{ id: 'tk1', number: 'IBU-7', priority: 'NORMAL', subject: 'A', excerpt: 'b' }])])).toEqual({
-      tk1: { number: 'IBU-7', subject: 'A', excerpt: 'b', priority: 'NORMAL' },
+      tk1: { number: 'IBU-7', subject: 'A', excerpt: 'b', priority: 'NORMAL', topicId: null, tagIds: [] },
       tk9: null,
     });
   });
 
+  it('names the topic and the tags of each ticket by id (ADR-0155), and none for a ticket the API sends without them', () => {
+    const tickets = queueTicketsOf([
+      summary(['tk1', 'tk2'], [
+        { id: 'tk1', number: 'IBU-7', priority: 'HIGH', subject: 'A', excerpt: 'b', topicId: 'login', tagIds: ['billing', 'vip'] },
+        { id: 'tk2', number: 'IBU-8', priority: 'LOW', subject: 'C', excerpt: 'd' },
+      ]),
+    ]);
+    expect(tickets.tk1).toMatchObject({ topicId: 'login', tagIds: ['billing', 'vip'] });
+    expect(tickets.tk2).toMatchObject({ topicId: null, tagIds: [] });
+  });
+
   it('carries nothing of the customer (golden rule 7)', () => {
     const tickets = queueTicketsOf([summary(['tk1'], [{ id: 'tk1', number: 'IBU-7', priority: 'NORMAL', subject: null, excerpt: 'x', contact: { displayName: 'Jane' } } as unknown as EscalationSummary['tickets'][number]])]);
-    expect(Object.keys(tickets.tk1 ?? {}).sort()).toEqual(['excerpt', 'number', 'priority', 'subject']);
+    expect(Object.keys(tickets.tk1 ?? {}).sort()).toEqual(['excerpt', 'number', 'priority', 'subject', 'tagIds', 'topicId']);
   });
 });

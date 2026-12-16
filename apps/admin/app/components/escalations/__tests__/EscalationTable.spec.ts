@@ -198,3 +198,57 @@ describe('the hooks of the column widths', () => {
     expect(styled.filter((name) => !views.some((view) => (view.modifiers as readonly string[]).includes(name)))).toEqual([]);
   });
 });
+
+// ADR-0155: under the summary, the topic of the first ticket (its whole path) and its tags, named from the directory of the escalation's product.
+describe('the topic and the tags of the ticket of a row', () => {
+  const classified = createLookup({
+    defaultNewStatusId: '',
+    statuses: [],
+    topics: [
+      { id: 't-billing', name: 'Facturación', parentTopicId: null, depth: 1, archived: false, productId: 'p' },
+      { id: 't-charges', name: 'Cobros', parentTopicId: 't-billing', depth: 2, archived: false, productId: 'p' },
+    ],
+    teams: [{ id: 'tech', name: 'Tecnología', level: 2, helpDesk: false, memberIds: [], productId: 'p' }],
+    agents: [],
+    companies: [],
+    tags: [
+      { id: 'g-vip', name: 'VIP', color: null, archived: false, productId: 'p' },
+      { id: 'g-urgent', name: 'Urgente', color: null, archived: false, productId: 'p' },
+    ],
+  });
+  const marked: Record<string, QueueTicket | null> = {
+    tk1: { number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar', priority: 'HIGH', topicId: 't-charges', tagIds: ['g-vip', 'g-urgent'] },
+    tk2: { number: 'IBU-8', subject: null, excerpt: 'Tampoco me deja', priority: 'LOW', topicId: null, tagIds: [] },
+  };
+  const path = ['Facturación', 'Cobros'].join(es.common.pathSeparator);
+
+  it.each(['queue', 'mine'] as const)('shows the topic path and the tags of the first ticket under its summary (%s)', (variant) => {
+    const row = table([summary('e1', { ticketIds: ['tk1', 'tk2'] })], { tickets: marked, lookup: classified, variant }).get('[data-escalation-id="e1"]');
+    const marks = row.get('.row__summary [data-part="ticket-marks"]');
+    expect(marks.get('[data-part="topic"]').text()).toBe(`${es.escalations.queue.topic} ${path}`);
+    expect(marks.get('[data-part="topic"] .sr-only').text()).toBe(es.escalations.queue.topic);
+    expect(marks.findAll('[data-part="tag"]').map((tag) => tag.text())).toEqual(['VIP', 'Urgente']);
+  });
+
+  it('shows the tags alone when the ticket has no topic, and nothing under the summary when it has neither', () => {
+    const tagged = table([summary('e1')], { tickets: { tk1: { ...marked.tk1!, topicId: null } }, lookup: classified }).get('[data-escalation-id="e1"]');
+    expect(tagged.find('[data-part="topic"]').exists()).toBe(false);
+    expect(tagged.findAll('[data-part="tag"]')).toHaveLength(2);
+    const plain = table([summary('e2', { ticketIds: ['tk2'] })], { tickets: marked, lookup: classified }).get('[data-escalation-id="e2"]');
+    expect(plain.find('[data-part="ticket-marks"]').exists()).toBe(false);
+    const unknown = table([summary('e3', { ticketIds: ['tk3'] })], { tickets: { tk3: null }, lookup: classified }).get('[data-escalation-id="e3"]');
+    expect(unknown.find('[data-part="ticket-marks"]').exists()).toBe(false);
+  });
+
+  it('shows a dash for a topic its directory cannot name', () => {
+    const row = table([summary('e1')], { tickets: { tk1: { ...marked.tk1!, topicId: 't-gone', tagIds: [] } }, lookup: classified }).get('[data-escalation-id="e1"]');
+    expect(row.get('[data-part="topic"]').text()).toBe(`${es.escalations.queue.topic} —`);
+  });
+
+  it('names them from the directory of the product of each row in «Mis derivaciones»', () => {
+    const lookups = new Map([['p', classified]]);
+    const row = table([summary('e1')], { tickets: marked, lookups, variant: 'mine' }).get('[data-escalation-id="e1"]');
+    expect(row.get('[data-part="topic"]').text()).toBe(`${es.escalations.queue.topic} ${path}`);
+    expect(row.findAll('[data-part="tag"]').map((tag) => tag.text())).toEqual(['VIP', 'Urgente']);
+  });
+});

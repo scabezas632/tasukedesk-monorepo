@@ -375,6 +375,9 @@ export interface QueueTicket {
   readonly subject: string | null;
   readonly excerpt: string;
   readonly priority: Priority;
+  /** ADR-0155: its topic (`null` or absent: none) and its tags, by id, named from the product's directory. */
+  readonly topicId?: string | null;
+  readonly tagIds?: readonly string[];
 }
 
 export interface EscalationRequest {
