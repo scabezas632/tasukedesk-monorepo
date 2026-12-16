@@ -238,6 +238,8 @@ export const MCP_FIELD_VALUE_LENGTH = 500;
 /** ADR-0104 §4: at most 5 file names per message (and, ADR-0143 §10, per `FILE` field), each at most 100 characters, and how many more there are. */
 export const MCP_ATTACHMENT_NAMES = 5;
 export const MCP_ATTACHMENT_NAME_LENGTH = 100;
+/** ADR-0157 §3: with the attachments kind, `get_ticket_conversation` lists the files of a message with their ids: at most the 10 a message may hold. */
+export const MCP_ATTACHMENT_FILES = 10;
 
 /** ADR-0118 §1: the types of a custom field, in the code's vocabulary. */
 export const MCP_CUSTOM_FIELD_TYPES = ['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT', 'MULTI_SELECT', 'FILE'] as const;
@@ -463,6 +465,14 @@ const conversationMessageSchema = z.object({
   truncated: z.boolean(),
   attachments: z.array(z.string().refine(atMostCodePoints(MCP_ATTACHMENT_NAME_LENGTH))).max(MCP_ATTACHMENT_NAMES),
   moreAttachments: z.number().int().min(0),
+  /**
+   * ADR-0157 §3: the message's files that still have a name, only with the attachments kind (both keys) and the `mcp:attachments` scope; absent otherwise. The id is
+   * what `get_attachment` asks for; the name is plain, redacted and cut like `attachments`; `type` is the media type. PERSONAL DATA in a name.
+   */
+  files: z
+    .array(z.object({ id: z.string(), name: z.string().refine(atMostCodePoints(MCP_ATTACHMENT_NAME_LENGTH)), type: z.string().max(255), size: z.number().int().min(0) }))
+    .max(MCP_ATTACHMENT_FILES)
+    .optional(),
 });
 
 /**

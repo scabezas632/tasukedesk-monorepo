@@ -23,8 +23,10 @@ const conversationOf: TicketConversationView = { ticketId: TICKET, productId: PR
 class FakeConversation {
   readonly visibilities: (readonly MessageVisibility[])[] = [];
   readonly asked: GetTicketConversationQuery[] = [];
+  readonly files: boolean[] = [];
   async execute(query: GetTicketConversationQuery): Promise<Result<TicketConversationView, TicketNotFoundError>> {
     this.asked.push(query);
+    this.files.push(query.filesFor === undefined ? false : await query.filesFor(PRODUCT));
     this.visibilities.push(await query.visibilitiesFor(PRODUCT));
     return Ok(conversationOf);
   }
@@ -81,6 +83,19 @@ describe('McpTicketConversation', () => {
       const { conversation, read } = world(['conversation', 'internalNotes']);
       await read.execute({ actor: agent, client: 'claude', scopes, number: 'BIL-7' });
       expect(conversation.visibilities).toEqual([expected]);
+    }
+  });
+
+  it('lists the files of the messages (ADR-0157 §3) only with the attachments kind and, through OAuth, the mcp:attachments scope: the kind alone, the scope alone or Slackbot never', async () => {
+    for (const [client, kinds, scopes, expected] of [
+      ['claude', ['conversation', 'attachments'], ['mcp:tickets', 'mcp:conversation', 'mcp:attachments'], true],
+      ['claude', ['conversation', 'attachments'], ['mcp:tickets', 'mcp:conversation'], false],
+      ['claude', ['conversation'], ['mcp:tickets', 'mcp:conversation', 'mcp:attachments'], false],
+      ['slackbot', ['conversation', 'attachments'], undefined, false],
+    ] as const) {
+      const { conversation, read } = world(kinds);
+      await read.execute({ actor: agent, client, scopes, number: 'BIL-7' });
+      expect(conversation.files).toEqual([expected]);
     }
   });
 

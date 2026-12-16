@@ -87,6 +87,7 @@ export {
   listTicketFieldsToolArgumentsSchema,
   listTicketFieldsToolResultSchema,
   MCP_ATTACHMENT_NAME_LENGTH,
+  MCP_ATTACHMENT_FILES,
   MCP_ATTACHMENT_NAMES,
   MCP_CATALOG_FIELDS,
   MCP_CATALOG_OPTIONS,

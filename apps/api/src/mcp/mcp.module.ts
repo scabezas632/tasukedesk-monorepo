@@ -70,6 +70,7 @@ import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
 import { TicketingModule } from '../ticketing/ticketing.module.js';
 import { ATTACHMENT_REPOSITORY, TICKET_REPOSITORY } from '../ticketing/ticketing.tokens.js';
 import {
+  MCP_ATTACHMENT_FILES,
   MCP_ATTACHMENT_NAME_LENGTH,
   MCP_ATTACHMENT_NAMES,
   MCP_CONVERSATION_MESSAGES,
@@ -223,7 +224,7 @@ import { MCP_ATTACHMENT_DOWNLOAD_LINK_MODEL, MCP_ATTACHMENT_DOWNLOAD_LINKS, MCP_
           conversation: new GetTicketConversation({
             tickets,
             texts: new StoreTicketTexts({ tickets: ticketRepository, contacts }),
-            limits: { messages: MCP_CONVERSATION_MESSAGES, textLength: MCP_MESSAGE_TEXT_LENGTH, attachmentNames: MCP_ATTACHMENT_NAMES, attachmentNameLength: MCP_ATTACHMENT_NAME_LENGTH },
+            limits: { messages: MCP_CONVERSATION_MESSAGES, textLength: MCP_MESSAGE_TEXT_LENGTH, attachmentNames: MCP_ATTACHMENT_NAMES, attachmentNameLength: MCP_ATTACHMENT_NAME_LENGTH, files: MCP_ATTACHMENT_FILES },
           }),
         }),
       inject: [TICKET_FACTS_READER, GetTicket, TICKET_REPOSITORY, CONTACT_REPOSITORY, McpContentAccess],

@@ -5,7 +5,7 @@ import type { GetTicketConversation, TicketConversationView } from '../../ticket
 import type { TicketFactsReader } from '../../ticketing/application/ports/ticket-facts.reader.js';
 import type { MessageVisibility } from '../../ticketing/domain/ticket-vocabulary.js';
 import { TicketNotFoundError } from '../../ticketing/domain/ticketing.errors.js';
-import { MCP_CONVERSATION_SCOPE, MCP_INTERNAL_NOTES_SCOPE } from '../domain/mcp-oauth-clients.js';
+import { MCP_ATTACHMENTS_SCOPE, MCP_CONVERSATION_SCOPE, MCP_INTERNAL_NOTES_SCOPE } from '../domain/mcp-oauth-clients.js';
 import type { McpCaller } from './mcp-caller.js';
 import type { McpContentAccess } from './mcp-content-access.js';
 
@@ -47,6 +47,9 @@ export class McpTicketConversation {
         const kinds = await this.deps.access.kindsFor(query.client, productId);
         return CONVERSATION_KINDS.filter((entry) => kinds.includes(entry.kind) && (query.scopes === undefined || query.scopes.includes(entry.scope))).map((entry) => entry.visibility);
       },
+      // ADR-0157 §3: the files of those messages go with them only with the `attachments` kind (both keys) and, through OAuth, its scope. Slackbot has no scopes and no such key.
+      filesFor: async (productId) =>
+        query.client !== 'slackbot' && query.scopes?.includes(MCP_ATTACHMENTS_SCOPE) === true && (await this.deps.access.kindsFor(query.client, productId)).includes('attachments'),
     });
   }
 
