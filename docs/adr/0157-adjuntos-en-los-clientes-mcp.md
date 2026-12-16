@@ -1,8 +1,8 @@
 # ADR-0157: Adjuntos en los clientes MCP
 
-- Estado: Propuesta (2026-12-16)
-- Implementación: Pendiente (falta la aceptación)
-- Decidida por: el dueño del producto. El 2026-12-16 pidió poder tomar un ticket que llega a la mesa por una falla de
+- Estado: Aceptada (2026-12-16)
+- Implementación: Pendiente (en construcción en `feat/mcp-attachments`)
+- Decidida por: el dueño del producto, que la aceptó el 2026-12-16. Ese día pidió poder tomar un ticket que llega a la mesa por una falla de
   sistema y que el agente obtenga toda la información y solucione la falla bajo su supervisión, «eliminando la friccion
   de entrar a descargar archivos». El asistente no responde al cliente. Ese día eligió una herramienta MCP con un tipo de
   contenido nuevo, en lugar de un token personal con una skill local, y decidió cinco preguntas:
@@ -14,7 +14,7 @@
 
   El resto son decisiones técnicas de este ADR.
 - Fecha: 2026-12-16
-- Modifica a: las reglas de oro 2 y 7 de `CLAUDE.md` (se aplican al aceptarse, punto 1),
+- Modifica a: las reglas de oro 2 y 7 de `CLAUDE.md` (aplicadas en `CLAUDE.md` al aceptarse, el 2026-12-16, punto 1),
   [ADR-0104](0104-contenido-de-los-tickets-en-los-clientes-mcp.md) (§2: un quinto tipo de contenido y «Lo que nunca
   sale»; §5: `get_ticket_conversation` da los ids de los adjuntos; §7: una marca más en el cliente y en el producto; §8:
   un aviso más; «Fuera de alcance»: el contenido de los adjuntos) y
@@ -84,7 +84,7 @@ un enlace de descarga de un solo uso para cualquier tipo, y además la imagen o 
   - **Auditoría:** `installation.mcp-clients-configured` y `products.mcp-content-configured` llevan la marca nueva.
   - **Dónde se guarda:** campos opcionales en los documentos que ya existen; sin el campo, apagado. Sin migración.
 - **Regla de oro 2:** se agrega que los adjuntos de las notas internas son contenido interno y siguen la misma excepción.
-  Redacción propuesta:
+  Redacción aplicada en `CLAUDE.md` el 2026-12-16:
 
 > 2. Messages have `visibility: PUBLIC | INTERNAL`. Internal content never leaves through a customer channel or an
 >    `external` Slack channel. The one exception is an MCP client enabled for the organization that the organization
@@ -93,7 +93,7 @@ un enlace de descarga de un solo uso para cualquier tipo, y además la imagen o 
 >    turned on, even though Tasuke Desk cannot know whether the client's answer lands in an `external` Slack channel
 >    (ADR-0104).
 
-- **Regla de oro 7:** la última oración gana una excepción. Redacción propuesta para esa oración:
+- **Regla de oro 7:** la última oración gana una excepción. Redacción aplicada en `CLAUDE.md` el 2026-12-16:
 
 > Attachments are never uploaded to an integration; at most their file names, linking to the ticket in the panel. The
 > one exception is an MCP client that the organization allows to receive attachments: for products where that kind is

@@ -27,7 +27,8 @@
   entrada de `mcpClients`; §7, el texto del consentimiento; «Fuera de alcance»: herramientas que escriben) y
   [ADR-0156](0156-modificar-tickets-desde-un-cliente-mcp.md) (aceptada el 2026-12-16: §3, los alcances `mcp:edit`,
   `mcp:note`, `mcp:escalate` y `mcp:linear`; §6, cuatro marcas más en cada entrada de `mcpClients`; §7, sus textos del
-  consentimiento)
+  consentimiento) y [ADR-0157](0157-adjuntos-en-los-clientes-mcp.md) (aceptada el 2026-12-16: §3, el alcance
+  `mcp:attachments`; §6, la marca `attachments` en cada entrada de `mcpClients`; §7, su texto del consentimiento)
 - Relacionada con: [ADR-0011](0011-autenticacion.md) (sin usuarios ni contraseñas propios),
   [ADR-0016](0016-api-first-y-consumidores.md) (audiencias exclusivas),
   [ADR-0017](0017-roles-y-permisos.md) (roles leídos de Tasuke),
