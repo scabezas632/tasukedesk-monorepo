@@ -8,6 +8,33 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.30.0',
+    date: '2026-12-16',
+    changes: [
+      {
+        title: { es: 'Responder a los clientes desde los asistentes de IA', en: 'Reply to customers from AI assistants' },
+        text: {
+          es: 'Un asistente de IA como Claude, ChatGPT o Cursor puede responder a un ticket en nombre del agente. Está apagado por defecto: la organización lo habilita por cliente en «Asistentes de IA» y por producto con «Responder desde asistentes de IA», y puede fijar cuántas respuestas por hora envía cada agente. Cada respuesta sale 60 segundos después, se puede deshacer en el panel y se ve «vía» el asistente que la escribió.',
+          en: 'An AI assistant such as Claude, ChatGPT or Cursor can reply to a ticket on the agent’s behalf. It is off by default: the organization enables it per client in “AI assistants” and per product with “Reply from AI assistants”, and can set how many replies each agent sends per hour. Each reply goes out 60 seconds later, can be undone in the panel and shows “via” the assistant that wrote it.',
+        },
+      },
+      {
+        title: { es: 'Un producto a la vez en «Asistentes de IA»', en: 'One product at a time in “AI assistants”' },
+        text: {
+          es: 'El catálogo tiene un selector «Producto» y muestra el contenido y las acciones de un producto a la vez. «Todos los productos» cambia un interruptor en cada producto de una vez; los productos que se creen después empiezan apagados.',
+          en: 'The catalog has a “Product” selector and shows the content and actions of one product at a time. “All products” changes a switch in every product at once; products created later start off.',
+        },
+      },
+      {
+        title: { es: 'Una página «Formulario» más clara', en: 'A clearer “Form” page' },
+        text: {
+          es: 'Cada campo ocupa una línea con su detalle desplegable, los temas forman un árbol que se pliega, y el formulario, el contexto y los archivados van en pestañas. La sugerencia de pedir por correo los campos que faltan aparece solo en el tema elegido.',
+          en: 'Each field takes one line with its details expandable, topics form a collapsible tree, and the form, context and archived fields sit in tabs. The suggestion to ask for missing fields by e-mail appears only on the chosen topic.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.29.0',
     date: '2026-12-15',
     changes: [

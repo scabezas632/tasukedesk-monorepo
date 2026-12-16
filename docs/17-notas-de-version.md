@@ -12,6 +12,125 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.30.0 — 2026-12-16
+
+Publicada desde la etiqueta `v0.30.0` (commit `PENDIENTE`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
+Los asistentes de IA (Claude, ChatGPT, Cursor y otros clientes MCP) pueden responder a los clientes en nombre del agente,
+con la herramienta nueva `reply_to_ticket`. Está apagada por defecto: hacen falta el permiso del cliente en «Asistentes de
+IA» y el interruptor «Responder desde asistentes de IA» de cada producto. Además, la página «Formulario» de la
+configuración del producto es más clara. Sin migraciones, variables nuevas ni cambios en el chart; la actualización
+progresiva (`rolling`) sirve si nadie enciende las respuestas antes de que termine. `/v1` suma rutas y campos opcionales y
+un alcance nuevo en el consentimiento MCP (ver «Cambios que rompen»).
+
+### Qué trae
+
+- **Responder a un ticket desde un asistente de IA** ([ADR-0153](adr/0153-responder-desde-un-cliente-mcp.md)). La
+  herramienta `reply_to_ticket` recibe el número del ticket y el texto, y responde por el mismo caso de uso que el panel:
+  las mismas reglas de autorización, firma y nombre del remitente, y los efectos (primera respuesta del SLA, cambio de
+  estado) ocurren cuando la respuesta se entrega. Devuelve solo hechos: el número del ticket, el id del mensaje, cuándo
+  sale y el enlace al ticket en el panel. Solo admite texto: sin adjuntos ni imágenes, sin copia y sin cambiar el estado.
+- **Dos llaves, ambas apagadas por defecto.** El permiso «Responder a los clientes» de cada cliente, que decide quien
+  administra la organización en «Asistentes de IA», y el interruptor «Responder desde asistentes de IA» de cada producto.
+  Sin las dos, la herramienta no funciona. Leer y responder son permisos independientes.
+- **Delegación a los administradores de producto.** En «Asistentes de IA», «Responder desde asistentes de IA en los
+  productos» tiene la opción «Permitir que los administradores de producto lo activen en sus productos». Está apagada por
+  defecto y es independiente de la que delega el contenido que lee la IA. Si se retira, los productos que ya tienen el
+  interruptor encendido quedan como están.
+- **Límite de respuestas.** «Límite de respuestas» fija las «Respuestas por agente y por hora» que un agente puede enviar
+  desde todos sus asistentes sumados: de 1 a 100, por defecto 20. Pasado el límite, la herramienta responde con un error
+  que dice cuándo se puede volver a intentar.
+- **60 segundos para deshacer, siempre.** Una respuesta que llega por un asistente sale, como muy pronto, a los 60
+  segundos, aunque la ventana del producto sea menor. Mientras tanto, el agente la deshace desde la conversación del panel.
+- **«vía {cliente}» en la conversación.** Una respuesta escrita por un asistente muestra «vía Claude» (o el cliente que
+  sea) junto al autor. Solo se ve en el panel; el cliente final nunca lo ve.
+- **Avisos.** El consentimiento que ve el agente al autorizar al asistente dice «responder a los clientes en su nombre»,
+  y al encender el permiso de un cliente la organización acepta un aviso de tercero: la IA del proveedor puede escribir
+  respuestas que llegan a los clientes, Tasuke Desk no sabe si el agente las leyó, y lo que la IA lee, incluidas las notas
+  internas si tiene permiso, puede terminar en una respuesta.
+- **Slackbot queda fuera.** No ofrece el permiso, y su puerta nunca lista ni ejecuta la herramienta.
+- **El catálogo de «Asistentes de IA» muestra un producto a la vez.** El selector «Producto» elige el producto cuyo
+  contenido y acciones se ven. «Todos los productos» cambia un interruptor en cada producto de una vez, producto por
+  producto, y dice cuántos quedaron guardados; si alguno falla, indica en cuántos se guardó. Los productos que se creen
+  después empiezan apagados.
+- **Página «Formulario» más clara** ([ADR-0152](adr/0152-pagina-formulario-mas-clara.md)). Cada campo ocupa una línea,
+  con su detalle desplegable; la regla se elige con un control de tres opciones («Oculto», «Opcional», «Obligatorio») con
+  su origen debajo; los avisos van en una sola franja plegada; el formulario, el contexto y los archivados van en
+  pestañas; «Agregar campo» ofrece «Campo nuevo» y «De la organización»; los temas forman un árbol plegable, con
+  «Formulario base» fijo arriba; y la sugerencia de pedir por correo los campos que faltan aparece solo en el tema
+  elegido. Las reglas de cada campo, la herencia entre temas y la API no cambian.
+
+### Cambios que rompen
+
+- **Consentimiento MCP:** `GET /v1/oauth/transactions/{transaction}` puede devolver el alcance nuevo `mcp:reply` en
+  `scopes`. Una integración que valide esa respuesta contra la de 0.29.0 tiene que aceptarlo. Es el único cambio que
+  rompe, aceptado por el dueño del producto el 2026-12-16
+  (`.github/oasdiff/accepted-breaks-v0.29.0.txt`).
+- **Las autorizaciones MCP que ya existen no tienen `mcp:reply`.** Un grant vigente sigue leyendo como hasta ahora, pero
+  no puede responder: el asistente recibe `403 insufficient_scope`, y el agente tiene que autorizar el cliente de nuevo
+  para que lo pida en un consentimiento nuevo.
+
+Lo nuevo es aditivo:
+
+- `GET` y `PUT /v1/mcp-actions-delegation`: si los administradores de producto pueden activar las respuestas
+  (`productAdminsMayConfigure`, `updatedAt`).
+- `GET` y `PUT /v1/mcp-reply-limit`: el límite por hora (`perHour`, de 1 a 100, y `updatedAt`).
+- `GET` y `PUT /v1/products/:productId/mcp-actions`: el interruptor del producto (`reply`) y si quien consulta puede
+  cambiarlo (`mayConfigure`).
+- `reply`, opcional, en cada cliente de `PUT /v1/mcp-clients`; `GET` y `PUT /v1/mcp-clients` lo devuelven en cada cliente.
+  Slackbot no lo admite.
+- `viaMcpClient`, opcional, en la entrega de una respuesta (`reply`) de los mensajes de un ticket: el cliente MCP cuyo
+  asistente la escribió. Solo aparece para agentes, nunca en la vista del cliente.
+- En el servidor MCP, la herramienta `reply_to_ticket` y las anotaciones propias de cada herramienta (las de lectura
+  siguen con `readOnlyHint: true`).
+
+### Actualizar desde 0.29.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin migraciones, variables nuevas ni cambios en
+el chart. Respaldar antes.
+
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API). Una réplica de 0.29.0 lee sin error lo que escribe
+  una de 0.30.0 (el permiso `reply` de un cliente, `mcpActionsByProductAdmins`, `mcpReplyLimitPerHour`, `mcpActions` de un
+  producto y `viaMcpClient` de un mensaje son campos opcionales que ignora), pero no conoce la herramienta ni el alcance
+  nuevos: encender las respuestas y autorizar de nuevo los clientes recién cuando termine la actualización. Una réplica
+  de 0.29.0 que guarda la lista de clientes de «Asistentes de IA» deja `reply` apagado.
+- **No se enciende nada:** el permiso de cada cliente, el interruptor de cada producto y la delegación empiezan apagados, y
+  el límite vale 20. Las respuestas por un asistente no se pueden usar hasta que la organización las encienda y cada
+  agente autorice de nuevo su cliente.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.30.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). El widget no cambia en esta versión.
+- **Desde 0.28.0 o antes:** vale además lo de [«Actualizar desde 0.28.0»](#actualizar-desde-0280).
+- **Volver a 0.29.0:** sin migraciones, 0.29.0 arranca y deja de ofrecer la herramienta. Los campos nuevos quedan guardados
+  y 0.29.0 los ignora. Antes de volver, apagar el interruptor «Responder desde asistentes de IA» de los productos y el
+  permiso de los clientes, para que no queden encendidos al volver a 0.30.0. Una respuesta de un asistente que 0.29.0
+  guarde de nuevo (por ejemplo, al entregarla) pierde su marca «vía {cliente}».
+
+### Limitaciones conocidas (0.30.0)
+
+- La herramienta solo envía texto: no admite adjuntos ni imágenes, cambios en la copia, incluir la conversación, pedir los
+  campos que faltan, la marca «Esperar respuesta del cliente», cambiar el estado ni la respuesta común.
+- Desde un asistente no se puede deshacer, editar ni reenviar una respuesta, ni dejar notas internas, tomar o derivar un
+  ticket. Para deshacer, el agente usa la conversación del panel durante los 60 segundos.
+- Slackbot no puede responder.
+- Tasuke Desk no puede saber si el cliente MCP pide confirmación en cada llamada ni si el agente leyó la respuesta antes de
+  que salga, y no detecta texto interno repetido en una respuesta. El cliente final no sabe que la respuesta la redactó una
+  IA.
+- Falta verificar en staging, cliente por cliente, si pide confirmación, si respeta `destructiveHint` y si muestra el
+  texto antes de llamar. Hasta entonces, [ADR-0153](adr/0153-responder-desde-un-cliente-mcp.md) queda con implementación
+  parcial.
+- Siguen las [limitaciones de 0.29.0](#limitaciones-conocidas-0290).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.30.0` (`sha256:PENDIENTE`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.30.0` (`sha256:PENDIENTE`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.30.0` (`sha256:PENDIENTE`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.30.0` |
+
 ## 0.29.0 — 2026-12-15
 
 Publicada desde la etiqueta `v0.29.0` (commit `1412d112`). Las referencias de las imágenes y del chart están en
