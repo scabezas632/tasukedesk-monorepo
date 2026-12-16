@@ -30,6 +30,16 @@ describe('settleInTurns', () => {
     expect(started).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
 
+  it('runs one at a time when the limit is not a positive number', async () => {
+    for (const limit of [Number.NaN, 0, -2]) {
+      const results = await settleInTurns(['a', 'b'], limit, (item) => Promise.resolve(item.toUpperCase()));
+      expect(results).toEqual([
+        { status: 'fulfilled', value: 'A' },
+        { status: 'fulfilled', value: 'B' },
+      ]);
+    }
+  });
+
   it('settles nothing for no items', async () => {
     expect(await settleInTurns([], 4, () => Promise.resolve(1))).toEqual([]);
   });

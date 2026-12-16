@@ -1,6 +1,7 @@
 /**
  * Runs `task` over every item with at most `limit` running at once, the next starting as soon as one ends, and settles each like `Promise.allSettled`, in the order the
- * items were given. For a change that the panel makes product by product: a dozen products must not mean a dozen calls at the same instant.
+ * items were given. For a change that the panel makes product by product: a dozen products must not mean a dozen calls at the same instant. A limit that is not a
+ * positive number runs one at a time.
  */
 export async function settleInTurns<T, R>(items: readonly T[], limit: number, task: (item: T) => Promise<R>): Promise<PromiseSettledResult<R>[]> {
   const results = new Array<PromiseSettledResult<R>>(items.length);
@@ -16,6 +17,7 @@ export async function settleInTurns<T, R>(items: readonly T[], limit: number, ta
       }
     }
   }
-  await Promise.all(Array.from({ length: Math.min(Math.max(1, limit), items.length) }, () => lane()));
+  const lanes = Number.isFinite(limit) && limit >= 1 ? Math.floor(limit) : 1;
+  await Promise.all(Array.from({ length: Math.min(lanes, items.length) }, () => lane()));
   return results;
 }

@@ -126,6 +126,8 @@ async function changeContent(next: McpContentFlags): Promise<void> {
 }
 
 async function changeReply(reply: boolean): Promise<void> {
+  // Never before every product has been read: without its value, each product would be written.
+  if (settings.value === undefined) return;
   await apply(async (id) => {
     if (settings.value?.get(id)?.reply === reply) return;
     await api(`/api/products/${id}/mcp-actions`, { method: 'PUT', body: { reply } });
