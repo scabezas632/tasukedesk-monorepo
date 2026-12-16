@@ -26,6 +26,9 @@ const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const HELP_DESK = '00000000-0000-7000-8000-0000000000b1';
 const STATUS = '00000000-0000-7000-8000-0000000000c1';
 const CONTACT = '00000000-0000-7000-8000-0000000000cc';
+const TOPIC = '00000000-0000-7000-8000-0000000000d1';
+const TAG_BILLING = '00000000-0000-7000-8000-0000000000e1';
+const TAG_VIP = '00000000-0000-7000-8000-0000000000e2';
 
 /** What the escalations context asks of the tickets: what a list of escalations shows of each one, in one read, of the tenant of the context only. */
 describe('TicketEscalationDigests', () => {
@@ -85,8 +88,8 @@ describe('TicketEscalationDigests', () => {
     const found = await digests.digestsOf([titled.id.toUpperCase(), untitled.id, '00000000-0000-7000-8000-0000000000ff', 'not-an-id']);
 
     expect([...found.entries()]).toEqual([
-      [titled.id, { id: titled.id, number: titled.toSnapshot().number, subject: 'Invoice', excerpt: 'My invoice is wrong', priority: 'NORMAL', statusCategory: 'NEW', discarded: false }],
-      [untitled.id, { id: untitled.id, number: untitled.toSnapshot().number, subject: null, excerpt: 'My invoice is wrong', priority: 'NORMAL', statusCategory: 'NEW', discarded: false }],
+      [titled.id, { id: titled.id, number: titled.toSnapshot().number, subject: 'Invoice', excerpt: 'My invoice is wrong', priority: 'NORMAL', statusCategory: 'NEW', discarded: false, topicId: null, tagIds: [] }],
+      [untitled.id, { id: untitled.id, number: untitled.toSnapshot().number, subject: null, excerpt: 'My invoice is wrong', priority: 'NORMAL', statusCategory: 'NEW', discarded: false, topicId: null, tagIds: [] }],
     ]);
     expect(JSON.stringify([...found.values()])).not.toContain('jane@');
   });
@@ -104,6 +107,24 @@ describe('TicketEscalationDigests', () => {
 
     expect(found.get(solved.id)).toMatchObject({ statusCategory: 'SOLVED', discarded: false });
     expect(found.get(discarded.id)).toMatchObject({ statusCategory: null, discarded: true });
+  });
+
+  it('answers the topic and the tags of each ticket, so the escalation queues show them (ADR-0155)', async () => {
+    const ticket = await open('Invoice');
+    const stored = (await repository.findById(ticket.id)).unwrap();
+    const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+    expectOk(stored.changeTopic(TOPIC, 'NEW', ctx));
+    expectOk(stored.changeTags({ add: [TAG_BILLING, TAG_VIP], remove: [] }, ctx));
+    expectOk(await repository.save(stored));
+
+    expect((await digests.digestsOf([ticket.id])).get(ticket.id)).toMatchObject({ topicId: TOPIC, tagIds: [TAG_BILLING, TAG_VIP] });
+  });
+
+  it('answers no tags for a ticket stored before tags existed (ADR-0091 §2)', async () => {
+    const ticket = await open('Invoice');
+    await tickets.collection.updateOne({ _id: toBinary(ticket.id) }, { $unset: { tagIds: '' } });
+
+    expect((await digests.digestsOf([ticket.id])).get(ticket.id)).toMatchObject({ topicId: null, tagIds: [] });
   });
 
   it('never answers a ticket of another organization', async () => {
