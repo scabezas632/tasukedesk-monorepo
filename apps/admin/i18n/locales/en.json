@@ -6444,6 +6444,7 @@
       "loading": "Loading the escalations…",
       "loadMore": "Load more",
       "unknownTicket": "Ticket not available",
+      "topic": "Topic",
       "table": {
         "label": "Escalations",
         "priority": "Priority",

@@ -121,7 +121,7 @@ const linkOf = (item: EscalationSummary): string => escalationLink(item, props.v
 <style scoped>
 /* Above a phone every subject starts at one x, whatever the number and its «+N» measure: the slot holds «ACME-1234 +1» (115px at 14px); a longer one pushes its own subject, never into the number. */
 @media (min-width: 48rem) {
-  .escalation-table :deep(.row__summary > .row__number),
+  .escalation-table :deep(.row__text > .row__number),
   .escalation-table :deep(.row__id) {
     display: inline-block;
     min-inline-size: 7.5rem;
@@ -252,6 +252,21 @@ const linkOf = (item: EscalationSummary): string => escalationLink(item, props.v
 /* Phone: each escalation is a block of lines, on the phone layout of `QueueTable`: tape and, across from it, the level in the queue or the age in «Mis derivaciones»; number and subject, two lines at most; the state and
    its badge on a line of their own, since together they can measure 300 px (the badge goes under the state where they do not fit); then, in the queue, who took it and when it opened; in «Mis derivaciones», the team. */
 @media (max-width: 47.99rem) {
+  /* ADR-0155: the two lines of the summary are its text's, so the topic and the tags of the ticket stay in view under a subject that takes both. */
+  .escalation-table :deep(.row > td.row__summary) {
+    display: block;
+    -webkit-line-clamp: none;
+    line-clamp: none;
+  }
+
+  .escalation-table :deep(.row__text) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+
   .escalation-table--mine :deep(.row) {
     grid-template-areas:
       'tape age'

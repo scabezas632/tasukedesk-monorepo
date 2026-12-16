@@ -126,7 +126,10 @@ describe('the queue of a team', () => {
     expect(await response.json()).toEqual({
       items: [queued(ESCALATION, titled), queued(SECOND, untitled)],
       nextCursor: 'c2',
-      tickets: { [TICKET]: { number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar', priority: 'HIGH' }, [OTHER_TICKET]: { number: 'IBU-8', subject: null, excerpt: 'La factura viene mal', priority: 'LOW' } },
+      tickets: {
+        [TICKET]: { number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar', priority: 'HIGH', topicId: null, tagIds: [] },
+        [OTHER_TICKET]: { number: 'IBU-8', subject: null, excerpt: 'La factura viene mal', priority: 'LOW', topicId: null, tagIds: [] },
+      },
     });
     expect(api.calls.filter((call) => call.path.startsWith('/v1/tickets/'))).toHaveLength(0);
   });
@@ -144,7 +147,7 @@ describe('the queue of a team', () => {
     api.stub('GET', `/v1/escalations?productId=${PRODUCT}&state=closed`, { status: 200, body: { items: [queued(ESCALATION, titled)], nextCursor: null } });
     const response = await send(jar, `/api/escalations?productId=${PRODUCT}&state=closed`);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ items: [queued(ESCALATION, titled)], nextCursor: null, tickets: { [TICKET]: { number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar', priority: 'HIGH' } } });
+    expect(await response.json()).toEqual({ items: [queued(ESCALATION, titled)], nextCursor: null, tickets: { [TICKET]: { number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar', priority: 'HIGH', topicId: null, tagIds: [] } } });
   });
 
   it('refuses a queue with no team and no product, with a state the API does not have, or with a field it does not know, without asking the API', async () => {

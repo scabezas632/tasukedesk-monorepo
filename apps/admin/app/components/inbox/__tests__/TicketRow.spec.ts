@@ -221,7 +221,7 @@ describe('a row of the inbox', () => {
     const badge = wrapper.get('.row__summary [data-part="sla-badge"]');
     expect(badge.get('[data-part="sla-text"]').text()).toBe('Vencido hace 2 h 5 min');
     expect(badge.attributes('data-tone')).toBe('breached');
-    const parts = [...wrapper.get('.row__summary').element.children].map((child) => child.getAttribute('data-part'));
+    const parts = [...wrapper.get('.row__summary .row__text').element.children].map((child) => child.getAttribute('data-part'));
     expect(parts.slice(0, 2)).toEqual(['number', 'sla-badge']);
   });
 

@@ -11,10 +11,11 @@ import { waitSince } from '../../utils/triage';
 import SlaBadge from '../sla/SlaBadge.vue';
 import QueueRow from '../queue/QueueRow.vue';
 import EscalationStateChip from './EscalationStateChip.vue';
+import EscalationTicketMarks from './EscalationTicketMarks.vue';
 
 /**
  * One escalation, one line of the planner on the shell of a queue row (`QueueRow`): the tape (the priority of its first ticket and the time the escalation has waited at its level, since `legStartedAt`) and the
- * summary (the number of the first ticket, the link that opens the row, «+N» for the other tickets, the subject and the start of the message). In a team's queue (ADR-0055 §1, `variant: 'queue'`) come its state
+ * summary (the number of the first ticket, the link that opens the row, «+N» for the other tickets, the subject and the start of the message, and under them the topic and the tags of that ticket, ADR-0155). In a team's queue (ADR-0055 §1, `variant: 'queue'`) come its state
  * with the SLA badge of its level clocks (ADR-0058 §6) beside it, its level, who took it and when it opened. In «Mis derivaciones» (ADR-0056 §5, ADR-0062 §5, `variant: 'mine'`) come the target team,
  * the state with the same badge, and how long it has been open or, once closed, when it closed. Nothing but the number comes before the subject, so the subjects of a list line up. Nothing of the customer (golden rule 7). A ticket the BFF does not name is listed by words, without a tape.
  */
@@ -59,6 +60,13 @@ const takerText = computed(() => holderText(props.item, props.lookup, t));
         class="row__more"
         data-part="more"
       ><span aria-hidden="true">+{{ others }}</span><span class="sr-only">{{ t('escalations.queue.table.more', { n: others }, others) }}</span></span>
+    </template>
+    <template #summary-end>
+      <EscalationTicketMarks
+        class="row__marks"
+        :ticket="first"
+        :lookup="lookup"
+      />
     </template>
     <template v-if="variant === 'queue'">
       <td class="row__state" role="cell">
@@ -116,6 +124,10 @@ const takerText = computed(() => holderText(props.item, props.lookup, t));
 </template>
 
 <style scoped>
+.row__marks {
+  margin-block-start: var(--space-1);
+}
+
 .row__more {
   margin-inline-start: var(--space-1);
   font-weight: 700;
