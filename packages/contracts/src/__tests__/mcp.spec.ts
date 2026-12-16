@@ -13,6 +13,12 @@ import {
   getTicketOptionsToolArgumentsSchema,
   getTicketOptionsToolResultSchema,
   updateTicketToolArgumentsSchema,
+  addInternalNoteToolArgumentsSchema,
+  addInternalNoteToolResultSchema,
+  escalateTicketToolArgumentsSchema,
+  escalateTicketToolResultSchema,
+  openLinearIssueToolArgumentsSchema,
+  openLinearIssueToolResultSchema,
   updateTicketToolResultSchema,
   replyToTicketToolResultSchema,
   mcpConsentSchema,
@@ -674,5 +680,47 @@ describe('the count_tickets tool result (ADR-0128 §3, §4)', () => {
     expect(updateTicketToolResultSchema.safeParse({ ...ok, applied: ['subject'] }).success).toBe(false);
     expect(updateTicketToolResultSchema.safeParse({ ...refused, refused: { ...refused.refused, reason: 'because' } }).success).toBe(false);
     expect(updateTicketToolResultSchema.parse({ ...ok, body: 'secret' })).not.toHaveProperty('body');
+  });
+  it('add_internal_note: takes the number and a Markdown text of the panel\'s largest length, and nothing else (ADR-0156 §4)', () => {
+    expect(addInternalNoteToolArgumentsSchema.parse({ ticket: 'IBU-1042', body: 'Checked **billing**' })).toEqual({ ticket: 'IBU-1042', body: 'Checked **billing**' });
+    expect(addInternalNoteToolArgumentsSchema.safeParse({ ticket: 'IBU-1042', body: 'x'.repeat(25_000) }).success).toBe(true);
+    for (const args of [
+      { ticket: 'IBU-1042', body: '' },
+      { ticket: 'IBU-1042', body: 'x'.repeat(25_001) },
+      { ticket: 'ibu-1042', body: 'Hi' },
+      { ticket: 'IBU-1042', body: 'Hi', attachmentIds: [] },
+      { ticket: 'IBU-1042', body: 'Hi', visibility: 'PUBLIC' },
+    ]) {
+      expect(addInternalNoteToolArgumentsSchema.safeParse(args).success, JSON.stringify(args)).toBe(false);
+    }
+    const id = '00000000-0000-7000-8000-0000000000b1';
+    expect(addInternalNoteToolResultSchema.parse({ ticket: 'IBU-1', noteId: id, url: null, body: 'secret' })).toEqual({ ticket: 'IBU-1', noteId: id, url: null });
+  });
+
+  it('escalate_ticket: takes a team id, a reason up to 1000 and a summary up to 5000 characters, and nothing else (ADR-0156 §5)', () => {
+    const teamId = '00000000-0000-7000-8000-0000000000b1';
+    const ok = { ticket: 'IBU-1042', teamId, reason: 'Needs billing', summary: 'The customer was charged twice' };
+    expect(escalateTicketToolArgumentsSchema.parse(ok)).toEqual(ok);
+    expect(escalateTicketToolArgumentsSchema.parse({ ...ok, reason: '  padded  ' }).reason).toBe('padded');
+    for (const args of [
+      { ...ok, teamId: 'Billing L2' },
+      { ...ok, reason: '' },
+      { ...ok, reason: 'x'.repeat(1001) },
+      { ...ok, summary: ' ' },
+      { ...ok, summary: 'x'.repeat(5001) },
+      { ...ok, extra: 1 },
+      { ticket: 'IBU-1042', teamId, reason: 'r' },
+    ]) {
+      expect(escalateTicketToolArgumentsSchema.safeParse(args).success, JSON.stringify(args)).toBe(false);
+    }
+    expect(escalateTicketToolResultSchema.safeParse({ ticket: 'IBU-1', escalationId: teamId, team: { id: teamId, name: 'Billing L2' }, url: null }).success).toBe(true);
+  });
+
+  it('open_linear_issue: takes the number alone and answers whether it created the issue, its identifier and address (ADR-0156 §6)', () => {
+    expect(openLinearIssueToolArgumentsSchema.parse({ ticket: 'IBU-1042' })).toEqual({ ticket: 'IBU-1042' });
+    expect(openLinearIssueToolArgumentsSchema.safeParse({ ticket: 'IBU-1042', teamId: 'x' }).success).toBe(false);
+    const result = { ticket: 'IBU-1042', created: false, issue: { identifier: 'ENG-123', url: 'https://linear.app/x/issue/ENG-123' } };
+    expect(openLinearIssueToolResultSchema.parse({ ...result, token: 'secret' })).toEqual(result);
+    expect(openLinearIssueToolResultSchema.safeParse({ ...result, created: 'yes' }).success).toBe(false);
   });
 });

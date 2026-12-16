@@ -649,3 +649,41 @@ export const updateTicketToolResultSchema = z.object({
   url: z.string().nullable(),
 });
 export type UpdateTicketToolResult = z.infer<typeof updateTicketToolResultSchema>;
+
+/** ADR-0156 §4: the arguments of `add_internal_note`, a closed schema: the number and the Markdown of the subset of ADR-0087 with the panel's largest length. No files, no images, no visibility. */
+export const addInternalNoteToolArgumentsSchema = z.strictObject({
+  ticket: ticketNumberSchema.meta({ description: 'The exact ticket number, for example IBU-1042' }),
+  body: z.string().min(1).max(MAX_MARKDOWN_MESSAGE_BODY).meta({ description: 'The text of the internal note, in Markdown (bold, italic, lists, links; no images or files). Only agents read it' }),
+});
+export type AddInternalNoteToolArguments = z.infer<typeof addInternalNoteToolArgumentsSchema>;
+
+/** ADR-0156 §4: what `add_internal_note` answers, facts only: the ticket's number, the id of the note and the ticket's link in the panel (`null` without the panel's address). */
+export const addInternalNoteToolResultSchema = z.object({ ticket: z.string(), noteId: z.uuid(), url: z.string().nullable() });
+export type AddInternalNoteToolResult = z.infer<typeof addInternalNoteToolResultSchema>;
+
+/** ADR-0156 §5: the lengths of an escalation's texts, as the panel takes them (ADR-0055): a reason up to 1000 characters and a summary up to 5000, trimmed and in NFC. */
+export const MCP_ESCALATION_REASON_LENGTH = 1000;
+export const MCP_ESCALATION_SUMMARY_LENGTH = 5000;
+
+/** ADR-0156 §5: the arguments of `escalate_ticket`, a closed schema: the number, a team id from `get_ticket_options`, the reason and the summary the team needs. */
+export const escalateTicketToolArgumentsSchema = z.strictObject({
+  ticket: ticketNumberSchema.meta({ description: 'The exact ticket number, for example IBU-1042' }),
+  teamId: z.uuid().meta({ description: 'The id of a team from the escalate list of get_ticket_options' }),
+  reason: z.string().trim().normalize('NFC').min(1).max(MCP_ESCALATION_REASON_LENGTH).meta({ description: 'Why the ticket is escalated, for the team that receives it' }),
+  summary: z.string().trim().normalize('NFC').min(1).max(MCP_ESCALATION_SUMMARY_LENGTH).meta({ description: 'What the team needs to know to work the ticket' }),
+});
+export type EscalateTicketToolArguments = z.infer<typeof escalateTicketToolArgumentsSchema>;
+
+/** ADR-0156 §5: what `escalate_ticket` answers, facts only: the ticket's number, the id of the escalation, the team it went to and the ticket's link in the panel. */
+export const escalateTicketToolResultSchema = z.object({ ticket: z.string(), escalationId: z.uuid(), team: z.object({ id: z.string(), name: z.string() }), url: z.string().nullable() });
+export type EscalateTicketToolResult = z.infer<typeof escalateTicketToolResultSchema>;
+
+/** ADR-0156 §6: the arguments of `open_linear_issue`, a closed schema: the number of the ticket and nothing else. */
+export const openLinearIssueToolArgumentsSchema = z.strictObject({
+  ticket: ticketNumberSchema.meta({ description: 'The exact ticket number, for example IBU-1042' }),
+});
+export type OpenLinearIssueToolArguments = z.infer<typeof openLinearIssueToolArgumentsSchema>;
+
+/** ADR-0156 §6: what `open_linear_issue` answers: the ticket's number, whether this call created the issue (`false`: the ticket already had it) and the issue's identifier and address. */
+export const openLinearIssueToolResultSchema = z.object({ ticket: z.string(), created: z.boolean(), issue: z.object({ identifier: z.string(), url: z.string() }) });
+export type OpenLinearIssueToolResult = z.infer<typeof openLinearIssueToolResultSchema>;
