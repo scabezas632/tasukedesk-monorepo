@@ -40,7 +40,7 @@ function serverFor(keys: { clientGroups: McpAction[]; productGroups: McpAction[]
     clients: { replyAllowed: (client) => clientOn(client, 'reply') },
     products: { replyAllowed: (productId) => products.allowed(productId, 'reply'), productsAllowingReply: (ids) => products.productsAllowing('reply', ids) },
     limit: { consume: () => Promise.resolve({ allowed: true, retryAfterSeconds: 0 }), refund: () => Promise.resolve() },
-    reply: { execute: () => Promise.resolve(Ok({ messageId: MESSAGE, sendAt: new Date('2026-12-16T12:01:00.000Z') })) as never },
+    reply: { execute: () => Promise.resolve(Ok({ messageId: MESSAGE, sendAt: new Date('2026-12-16T12:01:00.000Z') })) },
     logger,
   });
   const options = new McpTicketOptions({

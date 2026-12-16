@@ -115,6 +115,9 @@ import { countTicketsTool } from './infrastructure/tools/count-tickets.tool.js';
 import { McpTicketOptions } from './application/mcp-ticket-options.js';
 import { McpTicketAction } from './application/mcp-ticket-action.js';
 import { McpUpdateTicket } from './application/mcp-update-ticket.js';
+import { McpEscalateTicket } from './application/mcp-escalate-ticket.js';
+import { escalateTicketTool } from './infrastructure/tools/escalate-ticket.tool.js';
+import { EscalateTicket } from '../escalations/application/escalate-ticket.js';
 import { McpAddInternalNote } from './application/mcp-add-internal-note.js';
 import { addInternalNoteTool } from './infrastructure/tools/add-internal-note.tool.js';
 import { AddInternalNote } from '../ticketing/application/add-internal-note.js';
@@ -365,6 +368,12 @@ import { MCP_ACCESS_TOKENS, MCP_RATE_LIMIT_WINDOW_MODEL, MCP_SIGNING_KEY_RING_MO
       inject: [McpTicketAction, AddInternalNote],
     },
     {
+      // ADR-0156 §5: `escalate_ticket`, the escalation of the panel through `EscalateTicket`, to the teams `get_ticket_options` offers.
+      provide: McpEscalateTicket,
+      useFactory: (action: McpTicketAction, catalog: UseCaseTicketOptionsCatalog, escalate: EscalateTicket) => new McpEscalateTicket({ action, catalog, escalate, logger: new NestAppLogger('Mcp') }),
+      inject: [McpTicketAction, UseCaseTicketOptionsCatalog, EscalateTicket],
+    },
+    {
       provide: MCP_TOOL_SERVER,
       useFactory: (
         clock: Clock,
@@ -379,12 +388,13 @@ import { MCP_ACCESS_TOKENS, MCP_RATE_LIMIT_WINDOW_MODEL, MCP_SIGNING_KEY_RING_MO
         options: McpTicketOptions,
         update: McpUpdateTicket,
         note: McpAddInternalNote,
+        escalate: McpEscalateTicket,
       ) =>
         new McpToolServer(
-          [getTicketTool(ticket), searchTicketsTool(search), countTicketsTool(count), listMyEscalationsTool(escalations), getTicketConversationTool(conversation), getEscalationDialogueTool(dialogue), listTicketFieldsTool(fields), replyToTicketTool(reply), getTicketOptionsTool(options), updateTicketTool(update), addInternalNoteTool(note)],
+          [getTicketTool(ticket), searchTicketsTool(search), countTicketsTool(count), listMyEscalationsTool(escalations), getTicketConversationTool(conversation), getEscalationDialogueTool(dialogue), listTicketFieldsTool(fields), replyToTicketTool(reply), getTicketOptionsTool(options), updateTicketTool(update), addInternalNoteTool(note), escalateTicketTool(escalate)],
           { clock, logger: new NestAppLogger('Mcp'), version: parseMigrationsEnv(process.env).appVersion ?? '0.0.0' },
         ),
-      inject: [CLOCK, GetTicketFacts, SearchTicketFacts, CountTicketFacts, ListEscalationFacts, McpTicketConversation, McpEscalationDialogue, McpTicketFields, McpReplyToTicket, McpTicketOptions, McpUpdateTicket, McpAddInternalNote],
+      inject: [CLOCK, GetTicketFacts, SearchTicketFacts, CountTicketFacts, ListEscalationFacts, McpTicketConversation, McpEscalationDialogue, McpTicketFields, McpReplyToTicket, McpTicketOptions, McpUpdateTicket, McpAddInternalNote, McpEscalateTicket],
     },
     {
       provide: MCP_SIGNING_KEY_RING_MODEL,
