@@ -28,9 +28,18 @@ describe('the MCP content a product lets out (ADR-0104 §7)', () => {
     expect(p.mcpContent).toEqual({ ...NO_MCP_CONTENT, internalNotes: true });
     p.configureMcpContent({ ...NO_MCP_CONTENT, conversation: true, ticketData: true }, ctx);
     expect(p.peekEvents().map((e) => [e.type, e.payload])).toEqual([
-      ['products.mcp-content-configured', { productId: p.id, conversation: false, internalNotes: true, escalationDialogue: false, ticketData: false }],
-      ['products.mcp-content-configured', { productId: p.id, conversation: true, internalNotes: false, escalationDialogue: false, ticketData: true }],
+      ['products.mcp-content-configured', { productId: p.id, conversation: false, internalNotes: true, escalationDialogue: false, ticketData: false, attachments: false }],
+      ['products.mcp-content-configured', { productId: p.id, conversation: true, internalNotes: false, escalationDialogue: false, ticketData: true, attachments: false }],
     ]);
+  });
+
+  it('turns attachments on and off on its own, as the fifth kind (ADR-0157 §1), and a stored product without it reads it as off', () => {
+    const p = product();
+    p.configureMcpContent({ ...NO_MCP_CONTENT, attachments: true }, ctx);
+    expect(p.mcpContent).toEqual({ ...NO_MCP_CONTENT, attachments: true });
+    expect(p.peekEvents().map((e) => [e.type, e.payload])).toEqual([['products.mcp-content-configured', { productId: p.id, conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, attachments: true }]]);
+    const snapshot: Parameters<typeof Product.fromSnapshot>[0] = { ...p.toSnapshot(), mcpContent: { conversation: true, internalNotes: true } as never };
+    expect(Product.fromSnapshot(snapshot).mcpContent).toEqual({ ...NO_MCP_CONTENT, conversation: true, internalNotes: true });
   });
 
   it('changes nothing and records nothing when the flags are the same', () => {

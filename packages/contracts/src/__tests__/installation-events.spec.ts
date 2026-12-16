@@ -94,6 +94,7 @@ describe('the MCP clients event (ADR-0103 §6)', () => {
   it('accepts each client with its content permissions (ADR-0104 §7), and an event of before them without any', () => {
     expect(schema.safeParse({ clients: [{ client: 'claude', conversation: true, internalNotes: false, escalationDialogue: false, ticketData: true }] }).success).toBe(true);
     expect(schema.safeParse({ clients: [{ client: 'claude' }] }).success).toBe(true);
+    expect(schema.safeParse({ clients: [{ client: 'claude', attachments: true }] }).success).toBe(true);
   });
 
   it.each([

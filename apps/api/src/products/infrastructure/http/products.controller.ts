@@ -390,7 +390,7 @@ export class ProductsController {
   @ApiProblems(401, 403, 404, 500)
   async mcpContent(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<ProductMcpContent> {
     const view = orProblem(await this.getMcpContent.execute({ actor, productId: path.productId }));
-    return { conversation: view.conversation, internalNotes: view.internalNotes, escalationDialogue: view.escalationDialogue, ticketData: view.ticketData, mayConfigure: view.mayConfigure };
+    return { conversation: view.conversation, internalNotes: view.internalNotes, escalationDialogue: view.escalationDialogue, ticketData: view.ticketData, attachments: view.attachments, mayConfigure: view.mayConfigure };
   }
 
   /**

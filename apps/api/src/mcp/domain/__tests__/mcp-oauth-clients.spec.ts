@@ -251,10 +251,18 @@ describe('the closed list of MCP OAuth clients (ADR-0103 §5)', () => {
     ['mcp:escalation-dialogue mcp:internal-notes', ['mcp:tickets', 'mcp:internal-notes', 'mcp:escalation-dialogue']],
     ['mcp:ticket-data', ['mcp:tickets', 'mcp:ticket-data']],
     ['mcp:ticket-data mcp:conversation', ['mcp:tickets', 'mcp:conversation', 'mcp:ticket-data']],
-    ['mcp:attachments', undefined],
+    ['mcp:attachments', ['mcp:tickets', 'mcp:attachments']],
+    ['mcp:attachments mcp:internal-notes', ['mcp:tickets', 'mcp:internal-notes', 'mcp:attachments']],
+    ['mcp:attachment', undefined],
     ['mcp:tickets openid', undefined],
   ])('scope %s is granted as %j (the facts, and the content scopes of ADR-0104 built so far)', (scope, expected) => {
     expect(scopesWithin(scope)).toEqual(expected);
+  });
+
+  it('never adds mcp:attachments to a request that does not name it (ADR-0157 §1), and lists it after the content scopes and before the actions', () => {
+    expect(scopesWithin('mcp:tickets mcp:conversation mcp:internal-notes mcp:escalation-dialogue mcp:ticket-data')).not.toContain('mcp:attachments');
+    expect(scopesWithin(undefined)).toEqual(['mcp:tickets']);
+    expect(scopesWithin('mcp:reply mcp:attachments mcp:ticket-data')).toEqual(['mcp:tickets', 'mcp:ticket-data', 'mcp:attachments', 'mcp:reply']);
   });
 
   it('adds mcp:reply only when it is asked for, never to a request that does not name it (ADR-0153 §4)', () => {

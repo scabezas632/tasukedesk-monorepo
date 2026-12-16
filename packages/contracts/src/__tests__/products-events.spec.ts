@@ -34,7 +34,7 @@ const valid = {
   'products.widget-appearance-configured': { productId: ID },
   'products.internal-requests-configured': { productId: ID },
   'products.mcp-actions-configured': { productId: ID, reply: true },
-  'products.mcp-content-configured': { productId: ID, conversation: true, internalNotes: false, escalationDialogue: false, ticketData: true },
+  'products.mcp-content-configured': { productId: ID, conversation: true, internalNotes: false, escalationDialogue: false, ticketData: true, attachments: true },
   'products.time-in-status-report-configured': { productId: ID },
   'products.sla-configured': { productId: ID },
   'products.sla-policy-created': { productId: ID, policyId: POLICY },

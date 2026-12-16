@@ -44,7 +44,7 @@ const OTHER_OAUTH_OFF = [
 const PRE_REGISTERED = { chatgpt: undefined, cursor: 'tasuke-cursor', gemini: 'tasuke-gemini-cli', 'mcp-remote': 'tasuke-mcp-remote' } as const;
 const standingOf = (client: keyof typeof PRE_REGISTERED, enabled: boolean) => ({ client, enabled, available: true, unavailableReason: null, ...(PRE_REGISTERED[client] === undefined ? {} : { preRegisteredClientId: PRE_REGISTERED[client] }) });
 /** ADR-0104 §7: the four content permissions of an enabled client, off unless given. */
-const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, reply: false, editTicket: false, internalNote: false, escalate: false, linearIssue: false } as const;
+const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, attachments: false, reply: false, editTicket: false, internalNote: false, escalate: false, linearIssue: false } as const;
 const SIGNING_SECRET = '0123456789abcdef0123456789abcdef';
 const root = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
 
@@ -136,6 +136,16 @@ describe('the MCP clients of the organization: /v1/mcp-clients', () => {
     expect(view.catalog.find((standing) => standing.client === 'slackbot')).toEqual(slackbot(false, false));
     const events = await connection().collection('outbox').find({ type: 'installation.mcp-clients-configured' }).toArray();
     expect(events.map((event) => event['payload'] as unknown)).toEqual([{ clients: [{ client, ...OFF }] }]);
+  });
+
+  it('keeps the attachments permission of an OAuth client (ADR-0157 §1), audits it with the list, and refuses it for Slackbot with 422 ACTION_NOT_OFFERED', async () => {
+    await http.put('/v1/mcp-clients').set(admin).send({ clients: [{ client: 'claude', attachments: true }] }).expect(200);
+    expect(mcpClientsSchema.parse((await http.get('/v1/mcp-clients').set(admin).expect(200)).body).clients).toEqual([{ client: 'claude', ...OFF, attachments: true }]);
+    const events = await connection().collection('outbox').find({ type: 'installation.mcp-clients-configured' }).toArray();
+    expect(events.map((event) => event['payload'] as unknown)).toEqual([{ clients: [{ client: 'claude', ...OFF, attachments: true }] }]);
+
+    const refused = await http.put('/v1/mcp-clients').set(admin).send({ clients: [{ client: 'slackbot', attachments: true }] }).expect(422);
+    expect(JSON.stringify(refused.body)).toContain('ACTION_NOT_OFFERED');
   });
 
   it('keeps the content permissions of each client (ADR-0104 §7), audits them with the list, and reads an entry stored before them as every kind off', async () => {

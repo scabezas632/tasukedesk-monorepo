@@ -67,6 +67,18 @@ describe('the MCP content switches of a product (ADR-0104 §7): ConfigureProduct
     expect(products.outbox.map((e) => [e.type, e.payload, e.correlationId])).toEqual([['products.mcp-content-configured', { productId, ...NOTES }, 'corr-1']]);
   });
 
+  it('turns attachments (ADR-0157 §1) on with the same policy as the other kinds: a TENANT_ADMIN without a membership, a PRODUCT_ADMIN only while the single delegation is on', async () => {
+    const attachments = { ...NO_MCP_CONTENT, attachments: true };
+    expectErr(await configure.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId, content: attachments }), ProductAdministrationNotAllowedError);
+    expectOk(await configure.execute({ actor: member(productId, null, true), productId, content: attachments }));
+    expect(await new ProductMcpContentSwitch(products).contentOf(productId)).toEqual(attachments);
+    expect(products.outbox.map((e) => e.payload)).toEqual([{ productId, ...attachments }]);
+
+    delegation.on = true;
+    expectOk(await configure.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId, content: NOTES }));
+    expect(expectOk(await get.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId }))).toEqual({ ...NOTES, mayConfigure: true });
+  });
+
   it('writes nothing when the flags do not change', async () => {
     expectOk(await configure.execute({ actor: member(productId, null, true), productId, content: NO_MCP_CONTENT }));
     expect(products.outbox).toEqual([]);

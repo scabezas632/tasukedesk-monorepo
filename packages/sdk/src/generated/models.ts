@@ -2866,6 +2866,7 @@ export const ConfigureMcpClientsRequestClientsItemClient = {
 } as const;
 
 export type ConfigureMcpClientsRequestClientsItem = {
+  attachments?: boolean;
   client: ConfigureMcpClientsRequestClientsItemClient;
   conversation?: boolean;
   editTicket?: boolean;
@@ -2908,6 +2909,7 @@ export interface ConfigureProductMcpActionsRequest {
 }
 
 export interface ConfigureProductMcpContentRequest {
+  attachments: boolean;
   conversation: boolean;
   escalationDialogue: boolean;
   internalNotes: boolean;
@@ -5409,6 +5411,7 @@ export const McpClientsClientsItemClient = {
 } as const;
 
 export type McpClientsClientsItem = {
+  attachments: boolean;
   client: McpClientsClientsItemClient;
   conversation: boolean;
   editTicket: boolean;
@@ -5451,6 +5454,7 @@ export const McpConsentScopesItem = {
   'mcp:internal-notes': 'mcp:internal-notes',
   'mcp:escalation-dialogue': 'mcp:escalation-dialogue',
   'mcp:ticket-data': 'mcp:ticket-data',
+  'mcp:attachments': 'mcp:attachments',
   'mcp:reply': 'mcp:reply',
   'mcp:edit': 'mcp:edit',
   'mcp:note': 'mcp:note',
@@ -6330,6 +6334,7 @@ export interface ProductMcpActions {
 }
 
 export interface ProductMcpContent {
+  attachments: boolean;
   conversation: boolean;
   escalationDialogue: boolean;
   internalNotes: boolean;

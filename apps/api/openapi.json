@@ -5162,6 +5162,9 @@
             "items": {
               "additionalProperties": false,
               "properties": {
+                "attachments": {
+                  "type": "boolean"
+                },
                 "client": {
                   "enum": [
                     "slackbot",
@@ -5280,6 +5283,9 @@
       "ConfigureProductMcpContentRequest": {
         "additionalProperties": false,
         "properties": {
+          "attachments": {
+            "type": "boolean"
+          },
           "conversation": {
             "type": "boolean"
           },
@@ -5297,7 +5303,8 @@
           "conversation",
           "internalNotes",
           "escalationDialogue",
-          "ticketData"
+          "ticketData",
+          "attachments"
         ],
         "type": "object"
       },
@@ -10170,6 +10177,9 @@
             "items": {
               "additionalProperties": false,
               "properties": {
+                "attachments": {
+                  "type": "boolean"
+                },
                 "client": {
                   "enum": [
                     "slackbot",
@@ -10215,6 +10225,7 @@
                 "internalNotes",
                 "escalationDialogue",
                 "ticketData",
+                "attachments",
                 "reply",
                 "editTicket",
                 "internalNote",
@@ -10279,6 +10290,7 @@
                 "mcp:internal-notes",
                 "mcp:escalation-dialogue",
                 "mcp:ticket-data",
+                "mcp:attachments",
                 "mcp:reply",
                 "mcp:edit",
                 "mcp:note",
@@ -12035,6 +12047,9 @@
       "ProductMcpContent": {
         "additionalProperties": false,
         "properties": {
+          "attachments": {
+            "type": "boolean"
+          },
           "conversation": {
             "type": "boolean"
           },
@@ -12056,6 +12071,7 @@
           "internalNotes",
           "escalationDialogue",
           "ticketData",
+          "attachments",
           "mayConfigure"
         ],
         "type": "object"

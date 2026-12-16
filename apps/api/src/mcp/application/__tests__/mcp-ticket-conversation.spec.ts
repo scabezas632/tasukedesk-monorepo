@@ -61,6 +61,9 @@ describe('McpTicketConversation', () => {
       [['conversation'], ['PUBLIC']],
       [['internalNotes', 'ticketData'], ['INTERNAL']],
       [['escalationDialogue', 'ticketData'], []],
+      // ADR-0157 §1: attachments is a kind of its own; it never opens the public messages or the notes, whose attachments it only adds to later.
+      [['attachments'], []],
+      [['conversation', 'attachments'], ['PUBLIC']],
     ] as const) {
       const { conversation, read } = world(kinds);
       await read.execute({ actor: agent, client: 'slackbot', scopes: undefined, number: 'BIL-7' });
@@ -98,7 +101,7 @@ describe('McpTicketConversation', () => {
 
   describe('whether tools/list shows the tool', () => {
     it('is when the client may receive the conversation or the internal notes and one of the agent\'s products turned that kind on', async () => {
-      for (const [kinds, listed] of [[['conversation'], true], [['internalNotes'], true], [['escalationDialogue', 'ticketData'], false], [[], false]] as const) {
+      for (const [kinds, listed] of [[['conversation'], true], [['internalNotes'], true], [['escalationDialogue', 'ticketData'], false], [['attachments'], false], [[], false]] as const) {
         const { access, read } = world(kinds);
         expect(await read.listedFor({ actor: agent, client: 'slackbot' })).toBe(listed);
         expect(access.asked).toEqual([{ client: 'slackbot', productIds: [PRODUCT, OTHER] }]);

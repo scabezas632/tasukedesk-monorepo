@@ -1,27 +1,29 @@
 import { z } from 'zod';
 
 /**
- * ADR-0104 §2: the four kinds of ticket content an MCP client may receive: the public conversation, internal notes, escalation dialogue and ticket data (tags
- * and custom field values). Each one leaves only with its two keys on: the permission of the client (`mcpClients`) and the switch of the ticket's product
+ * ADR-0104 §2: the five kinds of ticket content an MCP client may receive: the public conversation, internal notes, escalation dialogue, ticket data (tags
+ * and custom field values) and, since ADR-0157 §1, attachments. Each one leaves only with its two keys on: the permission of the client (`mcpClients`) and the switch of the ticket's product
  * (`mcpContent`), both off by default (§7). Adding a kind is one more entry here and in the API's kernel.
  */
-export const MCP_CONTENT_KINDS = ['conversation', 'internalNotes', 'escalationDialogue', 'ticketData'] as const;
+export const MCP_CONTENT_KINDS = ['conversation', 'internalNotes', 'escalationDialogue', 'ticketData', 'attachments'] as const;
 export type McpContentKind = (typeof MCP_CONTENT_KINDS)[number];
 
-/** The four flags as a request or an event of before ADR-0104 may carry them: a kind left out is off. */
+/** The five flags as a request or an event of before ADR-0104 may carry them: a kind left out is off. */
 export const optionalMcpContentFlagsShape = {
   conversation: z.boolean().optional(),
   internalNotes: z.boolean().optional(),
   escalationDialogue: z.boolean().optional(),
   ticketData: z.boolean().optional(),
+  attachments: z.boolean().optional(),
 } as const;
 
-/** The four flags, all of them said. */
+/** The five flags, all of them said. */
 export const mcpContentFlagsShape = {
   conversation: z.boolean(),
   internalNotes: z.boolean(),
   escalationDialogue: z.boolean(),
   ticketData: z.boolean(),
+  attachments: z.boolean(),
 } as const;
 
 /**
@@ -31,12 +33,12 @@ export const mcpContentFlagsShape = {
 export const productMcpContentSchema = z.object({ ...mcpContentFlagsShape, mayConfigure: z.boolean() }).meta({ id: 'ProductMcpContent' });
 export type ProductMcpContent = z.infer<typeof productMcpContentSchema>;
 
-/** ADR-0104 §7: the four switches of a product, all of them (the whole setting). Strict: a typo is never silently ignored in a setting. */
+/** ADR-0104 §7: the five switches of a product, all of them (the whole setting). Strict: a typo is never silently ignored in a setting. */
 export const configureProductMcpContentRequestSchema = z.strictObject(mcpContentFlagsShape).meta({ id: 'ConfigureProductMcpContentRequest' });
 export type ConfigureProductMcpContentRequest = z.infer<typeof configureProductMcpContentRequestSchema>;
 
 /**
- * ADR-0104 §7: whether a PRODUCT_ADMIN may turn the switches of their own products on and off, one flag for the four (decided 2026-11-25), off while it was never
+ * ADR-0104 §7: whether a PRODUCT_ADMIN may turn the switches of their own products on and off, one flag for the five (decided 2026-11-25), off while it was never
  * set (`updatedAt` null). Withdrawing it leaves the switches as they are.
  */
 export const mcpContentDelegationSchema = z

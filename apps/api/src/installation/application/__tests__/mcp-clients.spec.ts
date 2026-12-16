@@ -120,6 +120,55 @@ describe('the MCP clients setting', () => {
     });
   });
 
+  describe('the attachments permission of a client (ADR-0157 §1)', () => {
+    it('is off for an entry that does not say it, and is kept, recorded and read only when a TENANT_ADMIN turns it on, apart from the other kinds', async () => {
+      expect(expectOk(await configure.execute({ actor: admin, clients: [{ client: 'claude', internalNotes: true }] })).clients).toEqual([entry('claude', { internalNotes: true })]);
+      expect(await new McpClientSwitch(settings).contentAllowed('claude')).toEqual({ ...NO_MCP_CONTENT, internalNotes: true });
+
+      const view = expectOk(await configure.execute({ actor: admin, clients: [{ client: 'claude', internalNotes: true, attachments: true }] }));
+
+      expect(view.clients).toEqual([entry('claude', { internalNotes: true, attachments: true })]);
+      expect(events.events.map((event) => event.payload)).toEqual([{ clients: [entry('claude', { internalNotes: true })] }, { clients: [entry('claude', { internalNotes: true, attachments: true })] }]);
+      expect(await new McpClientSwitch(settings).contentAllowed('claude')).toEqual({ ...NO_MCP_CONTENT, internalNotes: true, attachments: true });
+      expect(await new McpClientSwitch(settings).contentAllowed('chatgpt')).toEqual(NO_MCP_CONTENT);
+    });
+
+    it('is a change of its own: the same list records nothing, and turning it off cuts the next call', async () => {
+      expectOk(await configure.execute({ actor: admin, clients: [{ client: 'claude', attachments: true }] }));
+      expectOk(await configure.execute({ actor: admin, clients: [{ client: 'claude', attachments: true }] }));
+      expect(events.events).toHaveLength(1);
+      expectOk(await configure.execute({ actor: admin, clients: [{ client: 'claude' }] }));
+      expect(events.events).toHaveLength(2);
+      expect((await new McpClientSwitch(settings).contentAllowed('claude')).attachments).toBe(false);
+    });
+
+    it('is refused for Slackbot like the actions of ADR-0156 §9, even when Slackbot is already enabled: nothing is kept or recorded', async () => {
+      expectErr(await configure.execute({ actor: admin, clients: [{ client: 'slackbot', attachments: true }] }), McpActionNotOfferedError);
+      expect([settings.clients, events.events]).toEqual([undefined, []]);
+
+      expectOk(await configure.execute({ actor: admin, clients: [{ client: 'slackbot', conversation: true }] }));
+      expectErr(await configure.execute({ actor: admin, clients: [{ client: 'slackbot', attachments: true }, { client: 'claude', attachments: true }] }), McpActionNotOfferedError);
+      expect(events.events).toHaveLength(1);
+    });
+
+    it('keeps accepting the four older kinds for Slackbot', async () => {
+      const kinds = { conversation: true, internalNotes: true, escalationDialogue: true, ticketData: true };
+      expect(expectOk(await configure.execute({ actor: admin, clients: [{ client: 'slackbot', ...kinds }] })).clients).toEqual([entry('slackbot', kinds)]);
+    });
+
+    it('is decided by the TENANT_ADMIN only, before the Slackbot rule', async () => {
+      expectErr(await configure.execute({ actor: productAdmin, clients: [{ client: 'slackbot', attachments: true }] }), InsufficientRoleError);
+      expectErr(await configure.execute({ actor: productAdmin, clients: [{ client: 'claude', attachments: true }] }), InsufficientRoleError);
+    });
+
+    it('answers it off for Slackbot even if the stored entry says otherwise, and reads an entry stored before ADR-0157 as off', async () => {
+      settings.clients = { clients: [entry('slackbot', { conversation: true, attachments: true }), { client: 'claude', conversation: true } as never], updatedAt: new Date(), updatedBy: admin.agentId };
+      const clients = new McpClientSwitch(settings);
+      expect(await clients.contentAllowed('slackbot')).toEqual({ ...NO_MCP_CONTENT, conversation: true });
+      expect(await clients.contentAllowed('claude')).toEqual({ ...NO_MCP_CONTENT, conversation: true });
+    });
+  });
+
   describe('the action groups of a client (ADR-0156 §8, §9)', () => {
     const GROUPS = ['editTicket', 'internalNote', 'escalate', 'linearIssue'] as const;
 

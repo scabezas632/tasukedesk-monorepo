@@ -71,12 +71,12 @@ const KEYS_BY_EVENT_PREFIX: ReadonlyArray<readonly [prefix: string, keys: Readon
  * Product owner decision 2026-11-25 (ADR-0104 §7): the trail shows which kinds of ticket content were turned on or off. The flags are booleans, opened only on
  * the exact event that declares them; `clients` keeps, of each enabled client, its id and those same flags (`mcpClientFactsOf`).
  */
-const MCP_CONTENT_FLAGS: ReadonlySet<string> = new Set(['conversation', 'internalNotes', 'escalationDialogue', 'ticketData']);
+const MCP_CONTENT_FLAGS: ReadonlySet<string> = new Set(['conversation', 'internalNotes', 'escalationDialogue', 'ticketData', 'attachments']);
 /** ADR-0124 §4: the two switches of what a product sends to Linear. */
 const LINEAR_CONTENT_FLAGS: ReadonlySet<string> = new Set(['publicMessages', 'internalNotes']);
 /** ADR-0153 §5, ADR-0156 §8: the actions of an MCP client as the agent, each a switch of a product and a flag of a client: `reply` and the four groups. */
 const MCP_ACTION_FLAGS: ReadonlySet<string> = new Set(['reply', 'editTicket', 'internalNote', 'escalate', 'linearIssue']);
-/** What the trail keeps of each client entry besides its id: the four content flags (ADR-0104 §7) and the five action flags (ADR-0153 §5, ADR-0156 §8). */
+/** What the trail keeps of each client entry besides its id: the five content flags (ADR-0104 §7, ADR-0157 §1) and the five action flags (ADR-0153 §5, ADR-0156 §8). */
 const MCP_CLIENT_FLAGS: readonly string[] = [...MCP_CONTENT_FLAGS, ...MCP_ACTION_FLAGS];
 const MCP_CLIENTS_KEY = 'clients';
 const MCP_CLIENTS_CONFIGURED = 'installation.mcp-clients-configured';

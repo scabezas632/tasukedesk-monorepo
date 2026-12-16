@@ -47,6 +47,8 @@ export interface McpContentDoc {
   internalNotes?: boolean;
   escalationDialogue?: boolean;
   ticketData?: boolean;
+  /** ADR-0157 §1: absent (a document of before it): off, no migration. */
+  attachments?: boolean;
 }
 
 /** ADR-0153 §5, ADR-0156 §8: the MCP action switches of a product as stored; an action left out (a document of before ADR-0156 has only `reply`) is off. */
@@ -300,7 +302,7 @@ export const ProductSchema = new Schema<ProductDoc>(
     receivesInternalRequests: { type: Boolean, required: false, default: false },
     mcpContent: {
       type: new Schema<McpContentDoc>(
-        { conversation: { type: Boolean, required: false }, internalNotes: { type: Boolean, required: false }, escalationDialogue: { type: Boolean, required: false }, ticketData: { type: Boolean, required: false } },
+        { conversation: { type: Boolean, required: false }, internalNotes: { type: Boolean, required: false }, escalationDialogue: { type: Boolean, required: false }, ticketData: { type: Boolean, required: false }, attachments: { type: Boolean, required: false } },
         { _id: false },
       ),
       required: false,

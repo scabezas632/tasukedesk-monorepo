@@ -47,13 +47,13 @@ describe('the MCP actions of ADR-0153', () => {
   });
 
   it('says reply for every client it lists: the response refuses an entry that leaves it out', () => {
-    const entry = { client: 'claude', conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false };
+    const entry = { client: 'claude', conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, attachments: false };
     expect(mcpClientsSchema.safeParse({ clients: [{ ...entry, ...groupsOff, reply: true }], updatedAt: null, catalog: [] }).success).toBe(true);
     expect(mcpClientsSchema.safeParse({ clients: [{ ...entry, ...groupsOff }], updatedAt: null, catalog: [] }).success).toBe(false);
   });
 
   it('takes reply per client in the request, left out when unchanged, but only as a boolean', () => {
-    const entry = { client: 'claude', conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false };
+    const entry = { client: 'claude', conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, attachments: false };
     expect(configureMcpClientsRequestSchema.safeParse({ clients: [entry] }).success).toBe(true);
     expect(configureMcpClientsRequestSchema.safeParse({ clients: [{ ...entry, reply: true }] }).success).toBe(true);
     expect(configureMcpClientsRequestSchema.safeParse({ clients: [{ ...entry, reply: 'yes' }] }).success).toBe(false);
@@ -96,7 +96,7 @@ describe('the MCP actions of ADR-0153', () => {
   });
 
   it('says the four groups for every client it lists, and takes them per client as optional booleans (ADR-0156 §8)', () => {
-    const entry = { client: 'claude', conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, reply: false };
+    const entry = { client: 'claude', conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, attachments: false, reply: false };
     expect(mcpClientsSchema.safeParse({ clients: [{ ...entry, ...groupsOff }], updatedAt: null, catalog: [] }).success).toBe(true);
     expect(mcpClientsSchema.safeParse({ clients: [{ ...entry, editTicket: true }], updatedAt: null, catalog: [] }).success).toBe(false);
     expect(configureMcpClientsRequestSchema.safeParse({ clients: [entry] }).success).toBe(true);
