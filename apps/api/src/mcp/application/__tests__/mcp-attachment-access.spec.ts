@@ -16,6 +16,7 @@ const PUBLIC_FILE = '00000000-0000-7000-8000-0000000000f1';
 const NOTE_FILE = '00000000-0000-7000-8000-0000000000f2';
 const PENDING_REPLY_FILE = '00000000-0000-7000-8000-0000000000f3';
 const FIELD_FILE = '00000000-0000-7000-8000-0000000000f4';
+const SENT_REPLY_FILE = '00000000-0000-7000-8000-0000000000f5';
 const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000a1', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] };
 
 const file = (id: string, filename: string | null = 'error.log') => ({ id, filename, expiredAt: null, contentType: 'text/plain', size: 10, scanStatus: 'CLEAN' }) as never;
@@ -30,6 +31,7 @@ const view = {
     message('m1', 'PUBLIC', [file(PUBLIC_FILE)]),
     message('m2', 'INTERNAL', [file(NOTE_FILE)]),
     message('m3', 'PUBLIC', [file(PENDING_REPLY_FILE)], { status: 'SCHEDULED' }),
+    message('m4', 'PUBLIC', [file(SENT_REPLY_FILE)], { status: 'SENT' }),
   ],
   fieldAttachments: [file(FIELD_FILE)],
 } as unknown as AgentTicketView;
@@ -43,12 +45,21 @@ class FakeTickets {
   }
 }
 
-const access = (kinds: readonly McpContentKind[]) => ({ kindsFor: (_client: McpClientId, productId: string | null) => Promise.resolve(productId === PRODUCT ? kinds : []) });
+const access = (kinds: readonly McpContentKind[], asked: (string | null)[] = []) => ({
+  kindsFor: (_client: McpClientId, productId: string | null) => {
+    asked.push(productId);
+    return Promise.resolve(productId === PRODUCT ? kinds : []);
+  },
+});
 
 const ALL: readonly McpContentKind[] = ['attachments', 'conversation', 'internalNotes'];
 const SCOPES = [MCP_ATTACHMENTS_SCOPE, MCP_CONVERSATION_SCOPE, MCP_INTERNAL_NOTES_SCOPE];
-const ask = (kinds: readonly McpContentKind[], attachmentId: string, extra: { scopes?: readonly string[]; tickets?: FakeTickets; client?: McpClientId; actor?: ActorRef; ticketId?: string } = {}) =>
-  new McpAttachmentAccess({ tickets: extra.tickets ?? new FakeTickets(), access: access(kinds) }).check({
+const ask = (
+  kinds: readonly McpContentKind[],
+  attachmentId: string,
+  extra: { scopes?: readonly string[]; tickets?: FakeTickets; client?: McpClientId; actor?: ActorRef; ticketId?: string; keysAsked?: (string | null)[] } = {},
+) =>
+  new McpAttachmentAccess({ tickets: extra.tickets ?? new FakeTickets(), access: access(kinds, extra.keysAsked) }).check({
     actor: extra.actor ?? agent,
     client: extra.client ?? 'claude',
     scopes: extra.scopes,
@@ -108,10 +119,16 @@ describe('McpAttachmentAccess', () => {
     expect(await ask(ALL, PENDING_REPLY_FILE, { scopes: SCOPES })).toBeUndefined();
   });
 
+  it('allows the file of a public reply once it was delivered', async () => {
+    expect(await ask(ALL, SENT_REPLY_FILE, { scopes: SCOPES })).toMatchObject({ visibility: 'PUBLIC', file: { id: SENT_REPLY_FILE } });
+  });
+
   it('refuses when the agent cannot read the ticket, without asking the keys', async () => {
     const tickets = new FakeTickets(Err(new TicketNotFoundError()));
-    expect(await ask(ALL, PUBLIC_FILE, { scopes: SCOPES, tickets })).toBeUndefined();
+    const keysAsked: (string | null)[] = [];
+    expect(await ask(ALL, PUBLIC_FILE, { scopes: SCOPES, tickets, keysAsked })).toBeUndefined();
     expect(tickets.asked).toEqual([{ actor: agent, ticketId: TICKET }]);
+    expect(keysAsked).toEqual([]);
   });
 
   it('refuses Slackbot and any actor that is not an agent', async () => {
