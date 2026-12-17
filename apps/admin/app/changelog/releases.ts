@@ -8,6 +8,26 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.33.0',
+    date: '2026-12-17',
+    changes: [
+      {
+        title: { es: 'Se ve quién escribe cada mensaje', en: 'See who wrote each message' },
+        text: {
+          es: 'En la conversación del ticket, lo que escribe el cliente va a la izquierda y lo que responde la mesa de ayuda, a la derecha, cada mensaje con la marca de quien lo escribió. Arriba de cada mensaje se leen el nombre, el lado («Cliente», «Solicitante» o «Mesa de ayuda») y la hora. Las solicitudes internas siguen la misma idea. «Enviada» aparece unos segundos cuando sale una respuesta y después se va.',
+          en: 'In the ticket conversation, what the customer writes sits on the left and what the help desk answers on the right, each message with the mark of who wrote it. The top of each message shows the name, the side (“Customer”, “Requester” or “Help desk”) and the time. Internal requests follow the same idea. “Sent” shows for a few seconds when a reply leaves, then goes away.',
+        },
+      },
+      {
+        title: { es: 'Tasu y el sello en la vista previa del widget', en: 'Tasu and the seal in the widget preview' },
+        text: {
+          es: 'La vista previa del widget suma «Vacío» y «Resuelta», para ver a Tasu y el sello 済 tal como los verán los clientes. Al cambiar uno de esos interruptores, la vista previa muestra dónde aparece.',
+          en: 'The widget preview adds “Empty” and “Solved”, to see Tasu and the 済 seal as customers will. Turning one of those switches shows where it appears.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.32.0',
     date: '2026-12-17',
     changes: [

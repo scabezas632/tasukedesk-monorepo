@@ -12,6 +12,69 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.33.0 — 2026-12-17
+
+Publicada desde la etiqueta `v0.33.0` (commit `PENDIENTE`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
+En la conversación de un ticket y en la de una solicitud interna se ve, sin tener que leer, quién escribió cada mensaje.
+La vista previa del widget muestra a Tasu y el sello. Solo cambia el panel: no hay migraciones, variables nuevas ni
+cambios en el chart, `/v1` es el de 0.32.0 y el widget no cambia.
+
+### Qué trae
+
+- **Quién escribe en la conversación** ([ADR-0158](adr/0158-quien-escribe-en-la-conversacion.md)).
+  - Lo que escribe el lado del cliente va en el carril de la izquierda; las respuestas, las notas internas y los avisos
+    de la mesa de ayuda, en el de la derecha. En «Todo», los hechos del historial quedan al centro, entre los carriles.
+  - Cada mensaje lleva afuera de la tarjeta la marca de quien lo escribió: la foto o las iniciales de un agente, en su
+    tono; las iniciales del cliente, en tono neutro; un disco liso para una automatización, una integración o un agente
+    que el directorio no conoce.
+  - La cabecera de cada mensaje dice el nombre, el lado («Cliente», «Solicitante» o «Mesa de ayuda») y la hora. Se
+    quita el sello «Público»: lo privado se sigue distinguiendo por la tarjeta ámbar de la nota interna.
+  - «Enviada» se muestra cinco segundos cuando una respuesta sale con la conversación abierta; después la respuesta no
+    muestra estado, porque se da por enviada. Siguen siempre a la vista los estados que piden atención, «Enviada desde
+    su correo», el aviso de entrega demorada y las marcas de respuesta común y del enlace para completar los campos.
+  - La pestaña de una solicitud interna usa los mismos carriles: el producto de este ticket a la derecha y el otro
+    producto a la izquierda, con el producto de cada lado como etiqueta en la cabecera.
+- **Tasu y el sello en la vista previa del widget.** La vista previa suma «Vacío» (el inicio vacío, con Tasu) y
+  «Resuelta» (una consulta resuelta, con el sello 済), cada una solo mientras la capa de marca y su interruptor están
+  encendidos. Al cambiar uno de esos interruptores, la vista previa abre la vista donde aparece. Si las cuatro pestañas
+  no caben, como en un teléfono con letra grande, se desplaza la fila de pestañas, nunca la página.
+- **[ADR-0157](adr/0157-adjuntos-en-los-clientes-mcp.md) queda completa.** El dueño del producto probó los adjuntos con
+  Claude en producción el 2026-12-17: siete adjuntos obtenidos y descargados, cada uno registrado en el historial. Ya no
+  aplica la limitación de 0.32.0 que pedía probarlo antes de encender «Adjuntos» en producción.
+
+### Actualizar desde 0.32.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). No hay migraciones, variables nuevas ni
+cambios en el chart. Respaldar antes.
+
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API). La API se comporta igual que en 0.32.0.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.33.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). El widget no cambia en esta versión.
+- **Desde 0.31.0 o antes:** vale además lo de [«Actualizar desde 0.31.0»](#actualizar-desde-0310).
+- **Volver a 0.32.0:** como no hay migraciones, 0.32.0 arranca sobre los mismos datos y el panel vuelve a la
+  conversación anterior.
+
+### Limitaciones conocidas (0.33.0)
+
+- La conversación de una derivación (su página y la sección «Derivaciones» del ticket) conserva su diseño: los carriles
+  llegan a la conversación del ticket y a la pestaña de las solicitudes internas.
+- «Enviada» se muestra solo si la respuesta sale mientras esa conversación está abierta; quien abre el ticket después ve
+  la respuesta sin estado.
+- Siguen las [limitaciones de 0.32.0](#limitaciones-conocidas-0320), salvo la que pedía probar «Adjuntos» antes de
+  encenderlo en producción, que ya no aplica.
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.33.0` (`sha256:PENDIENTE`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.33.0` (`sha256:PENDIENTE`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.33.0` (`sha256:PENDIENTE`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.33.0` |
+
 ## 0.32.0 — 2026-12-17
 
 Publicada desde la etiqueta `v0.32.0` (commit `71178558`). Las referencias de las imágenes y del chart están en
