@@ -12,6 +12,113 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.32.0 — 2026-12-17
+
+Publicada desde la etiqueta `v0.32.0` (commit `PENDIENTE`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
+Los asistentes de IA pueden leer y descargar los adjuntos de los mensajes que ya pueden leer, para que un agente
+investigue un ticket desde su asistente (por ejemplo, Claude Code con los registros y las capturas de una falla) sin
+entrar al panel a bajar archivos. Está apagado por defecto: hacen falta el permiso «Adjuntos» del cliente y el
+interruptor «Adjuntos» del producto.
+
+No hay migraciones, variables nuevas ni cambios en el chart. `/v1` suma campos opcionales, un alcance MCP y un hecho del
+historial (ver «Cambios que rompen»).
+
+### Qué trae
+
+- **Adjuntos en los asistentes de IA** ([ADR-0157](adr/0157-adjuntos-en-los-clientes-mcp.md)).
+  - Con el permiso, `get_ticket_conversation` suma en cada mensaje sus archivos (`files`, hasta 10), con id, nombre,
+    tipo y tamaño.
+  - La herramienta nueva `get_attachment` entrega un adjunto de un mensaje que el asistente ya puede leer: un adjunto de
+    un mensaje público necesita además «Conversación pública», y uno de una nota interna, «Notas internas».
+  - Siempre devuelve un enlace de descarga que vence a los 5 minutos y sirve una sola vez. Claude Code lo baja con
+    `curl` al equipo del agente y trabaja desde ahí, con cualquier tipo de archivo.
+  - Las imágenes PNG, JPEG, GIF y WebP de hasta 5 MiB llegan además dentro de la respuesta, para que el modelo las vea.
+  - Los archivos de texto (TXT, CSV, LOG y `.eml`) llegan además como texto, en páginas de 40.000 caracteres.
+- **El correo del cliente se reemplaza en los archivos de texto**, en la respuesta y en la descarga, con la misma marca
+  que en la conversación. Antes de reemplazarlo, el texto se decodifica (UTF-8, UTF-16 o Windows-1252) y se entrega
+  siempre en UTF-8. Las imágenes, los PDF, los documentos y los videos salen como están.
+- **Dos llaves, apagadas por defecto.**
+  - En «Asistentes de IA», quien administra la organización enciende «Adjuntos» por cliente y acepta un aviso de
+    tercero.
+  - Cada producto tiene su interruptor «Adjuntos» en la sección del contenido para asistentes de IA.
+  - Slackbot no ofrece este permiso.
+- **«Historial».** Cada adjunto entregado deja «{agente} obtuvo el adjunto «{archivo}» vía {cliente}» en el historial
+  del ticket. Bajar un archivo desde el panel sigue sin dejar registro.
+- **El alcance nuevo se pide aparte.** `mcp:attachments` aparece en el consentimiento como «leer y descargar los
+  adjuntos de los mensajes que ya puede leer, en su nombre». Una autorización que ya existe no lo tiene: el agente
+  autoriza de nuevo el cliente.
+
+### Cambios que rompen
+
+Aceptados por el dueño del producto el 2026-12-17 (`.github/oasdiff/accepted-breaks-v0.31.0.txt`). Una integración que
+valide estas respuestas contra las de 0.31.0 tiene que aceptarlos:
+
+- **Consentimiento MCP:** `GET /v1/oauth/transactions/{transaction}` puede devolver el alcance nuevo `mcp:attachments`
+  en `scopes`.
+- **Historial:** `GET /v1/tickets/{id}/activity` puede devolver el hecho `ATTACHMENT_OBTAINED`, con el id y el nombre
+  del adjunto, y `viaMcpClient` en su `actor`.
+- **Las autorizaciones MCP que ya existen no tienen el alcance nuevo.** Un grant vigente sigue leyendo como hasta ahora;
+  `get_attachment` le responde `403 insufficient_scope` hasta que el agente autorice de nuevo.
+
+Lo nuevo es aditivo:
+
+- `attachments`, opcional, en cada cliente de `PUT /v1/mcp-clients`. `GET` y `PUT` lo devuelven en cada cliente.
+  Slackbot no lo admite.
+- `attachments`, opcional, en `PUT /v1/products/{productId}/mcp-content`. Un pedido sin él lo deja apagado. `GET` y
+  `PUT` lo devuelven.
+- `GET /v1/mcp/attachment-downloads/{token}`, la descarga de un solo uso. No es parte del contrato publicado: solo la
+  usan los enlaces que entrega `get_attachment`.
+- En el servidor MCP, la herramienta `get_attachment` y los `files` de `get_ticket_conversation`.
+
+### Actualizar desde 0.31.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). No hay migraciones, variables nuevas ni
+cambios en el chart: la colección de los enlaces de descarga se crea sola, con un índice que borra cada enlace una hora
+después de vencer. Respaldar antes.
+
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API), con tres cuidados mientras termina:
+  - Una réplica de 0.31.0 ignora `attachments`. Si guarda la lista de clientes de «Asistentes de IA» o el contenido de
+    un producto, deja apagado «Adjuntos».
+  - No conoce el hecho nuevo del historial: el historial de un ticket que ya lo registró puede no cargar en ella.
+  - No tiene la ruta de descarga: un enlace que ella atienda responde 404.
+
+  Por eso, encender «Adjuntos» recién cuando termine la actualización.
+- **No se enciende nada:** el permiso de cada cliente y el interruptor de cada producto empiezan apagados. Para usarlo,
+  la organización los enciende y cada agente autoriza de nuevo su cliente.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.32.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). El widget no cambia en esta versión.
+- **Desde 0.30.0 o antes:** vale además lo de [«Actualizar desde 0.30.0»](#actualizar-desde-0300).
+- **Volver a 0.31.0:** como no hay migraciones, 0.31.0 arranca y deja de ofrecer `get_attachment`. Antes de volver,
+  apagar «Adjuntos» en los clientes y en los productos, para que no quede encendido al regresar a 0.32.0. En 0.31.0, el
+  historial de los tickets que registraron un adjunto obtenido puede no cargar.
+
+### Limitaciones conocidas (0.32.0)
+
+- En los correos `.eml`, las partes codificadas (quoted-printable o base64) no se decodifican: el correo del cliente
+  puede quedar en ellas.
+- Tasuke Desk no puede ocultar datos personales en imágenes, PDF, documentos ni videos.
+- Las imágenes de más de 5 MiB y las HEIC llegan solo por el enlace. Los PDF y los documentos de Office no se convierten
+  a texto en el servidor.
+- Quitar el permiso no corta un enlace ya entregado: vence a los 5 minutos como máximo.
+- No se obtienen los adjuntos de los campos de tipo archivo ni de las solicitudes internas, ni se suben adjuntos desde
+  un asistente. Slackbot no recibe adjuntos.
+- Falta probar en staging el flujo completo con Claude Code (imagen, texto por páginas y descarga). Hasta entonces,
+  [ADR-0157](adr/0157-adjuntos-en-los-clientes-mcp.md) queda con implementación parcial, y conviene no encender
+  «Adjuntos» en producción.
+- Siguen las [limitaciones de 0.31.0](#limitaciones-conocidas-0310).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.32.0` (`sha256:PENDIENTE`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.32.0` (`sha256:PENDIENTE`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.32.0` (`sha256:PENDIENTE`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.32.0` |
+
 ## 0.31.0 — 2026-12-16
 
 Publicada desde la etiqueta `v0.31.0` (commit `3633f126`). Las referencias de las imágenes y del chart están en

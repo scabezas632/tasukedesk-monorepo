@@ -8,6 +8,19 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.32.0',
+    date: '2026-12-17',
+    changes: [
+      {
+        title: { es: 'Adjuntos en los asistentes de IA', en: 'Attachments in AI assistants' },
+        text: {
+          es: 'Un asistente de IA puede leer y descargar los adjuntos de los mensajes que ya puede leer: ve las imágenes y los archivos de texto, y baja cualquier archivo con un enlace que sirve una sola vez. En los archivos de texto se reemplaza el correo del cliente. Está apagado por defecto: la organización lo habilita por cliente en «Asistentes de IA» y por producto con su interruptor «Adjuntos». Cada adjunto obtenido queda en el historial del ticket, como «vía Claude».',
+          en: 'An AI assistant can read and download the attachments of the messages it can already read: it sees images and text files, and downloads any file through a link that works only once. The customer’s e-mail is replaced in text files. It is off by default: the organization enables it per client in “AI assistants” and per product with its “Attachments” switch. Every attachment obtained is recorded in the ticket’s history, such as “via Claude”.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.31.0',
     date: '2026-12-16',
     changes: [
