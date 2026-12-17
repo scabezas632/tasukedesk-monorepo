@@ -252,11 +252,13 @@ const sideOf = (message: Message): string => {
 };
 /**
  * ADR-0158 §2: the mark beside a message. An agent wears theirs (their image from the directory, or their initials in the tone of their id), and so does an agent
- * writing as the requester; the customer and an imported author their initials in the neutral tone; an automation or an integration, which is nobody, a plain disc.
+ * writing as the requester; the customer and an imported author their initials in the neutral tone; an automation or an integration, which is nobody, a plain disc,
+ * and so is an agent the directory does not know (named «—»): a tone without a name would point at somebody nobody can tell.
  */
 const markOf = (message: Message, name: string): SelectMark => {
   const { author: by } = message;
   if (by.type === 'AUTOMATION' || by.type === 'INTEGRATION') return { kind: 'initials', initials: '' };
+  if (by.type === 'AGENT' && props.lookup.agentName(by.id) === undefined) return { kind: 'initials', initials: '' };
   const agentId = by.type === 'AGENT' ? by.id : requesterAgentOf(message);
   if (agentId === undefined) return agentMark(name);
   const agent = props.lookup.agent(agentId);

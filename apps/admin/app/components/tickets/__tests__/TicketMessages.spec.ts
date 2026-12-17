@@ -80,6 +80,13 @@ describe('the conversation', () => {
     expect(marks.map((mark) => [mark.attributes('data-initials'), mark.attributes('data-hue')])).toEqual([[undefined, undefined], [undefined, undefined]]);
   });
 
+  // ADR-0158 §2: a tone says which agent; an agent the directory does not know is named «—», so their mark names nobody either.
+  it('marks an agent the directory does not know with a plain neutral disc, never a tone', () => {
+    const ghost = { ...ticket().messages[2]!, author: { type: 'AGENT' as const, id: 'ghost-agent' } };
+    const mark = make({ messages: [ghost] }).get('[data-part="agent-mark"]');
+    expect([mark.attributes('data-initials'), mark.attributes('data-hue')]).toEqual([undefined, undefined]);
+  });
+
   // ADR-0110 §5, ADR-0158 §2: an agent of the origin product writes as the requester, on the customer's lane, wearing their own mark.
   it('says «Solicitante» for an agent who writes as the requester, on the customer lane, in the tone of that agent', () => {
     const requester = { ...ticket().messages[0]!, id: 'q1', writtenByAgentId: 'a2' };
