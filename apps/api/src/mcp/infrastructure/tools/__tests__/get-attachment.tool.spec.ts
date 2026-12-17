@@ -122,10 +122,10 @@ describe('the get_attachment tool', () => {
 
   it('is listed read-only only for a caller the query lists it for, and needs mcp:attachments besides mcp:tickets', async () => {
     const list = async (query: FakeQuery) =>
-      ((await serverOf(query).handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, ctx)) as unknown as { result: { tools: { name: string; annotations: { readOnlyHint: boolean } }[] } }).result.tools;
+      ((await serverOf(query).handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, ctx)) as unknown as { result: { tools: { name: string; annotations: { readOnlyHint: boolean; idempotentHint: boolean } }[] } }).result.tools;
 
     expect(await list(new FakeQuery(Ok({ name: 'a', type: 't', size: 0 }), false))).toEqual([]);
-    expect((await list(new FakeQuery(Ok({ name: 'a', type: 't', size: 0 })))).map((tool) => [tool.name, tool.annotations.readOnlyHint])).toEqual([['get_attachment', true]]);
+    expect((await list(new FakeQuery(Ok({ name: 'a', type: 't', size: 0 })))).map((tool) => [tool.name, tool.annotations.readOnlyHint, tool.annotations.idempotentHint])).toEqual([['get_attachment', true, false]]);
     expect(serverOf(new FakeQuery(Err({ kind: 'not_found' }))).scopesRequiredBy(JSON.stringify(call({ ticket: 'BIL-7', attachmentId: FILE })))).toEqual(['mcp:attachments']);
   });
 });

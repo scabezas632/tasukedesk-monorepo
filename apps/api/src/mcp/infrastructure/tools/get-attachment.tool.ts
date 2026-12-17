@@ -3,7 +3,7 @@ import type { GetAttachmentToolArguments, GetAttachmentToolResult } from '@tasuk
 import { GET_ATTACHMENT_SCOPES } from '../../application/mcp-get-attachment.js';
 import type { McpAttachmentDelivery, McpGetAttachment } from '../../application/mcp-get-attachment.js';
 import { MCP_INLINE_IMAGE_MAX_BYTES, MCP_TEXT_PAGE_CHARS } from '../../domain/mcp-attachment-delivery.js';
-import type { McpCallContext, McpTool, McpToolOutcome } from '../protocol/mcp-tool.js';
+import { MCP_READ_ONLY_ANNOTATIONS, type McpCallContext, type McpTool, type McpToolOutcome } from '../protocol/mcp-tool.js';
 
 /**
  * ADR-0157 §2: one fixed text for every failure of the keys (a number nobody has, a ticket the agent may not read, a file that is not in a message the client may
@@ -45,6 +45,8 @@ export function getAttachmentTool(query: Pick<McpGetAttachment, 'execute' | 'lis
     input: getAttachmentToolArgumentsSchema,
     output: getAttachmentToolResultSchema,
     scopes: GET_ATTACHMENT_SCOPES,
+    // It only reads, but each first call issues a new link and records a history fact, so a repeat is not a no-op.
+    annotations: { ...MCP_READ_ONLY_ANNOTATIONS, idempotentHint: false },
     listedFor: (ctx: McpCallContext) => query.listedFor({ actor: ctx.actor, client: ctx.client, scopes: ctx.scopes }),
     async call(args: unknown, ctx: McpCallContext): Promise<McpToolOutcome> {
       const { ticket, attachmentId, offset } = args as GetAttachmentToolArguments; // parsed with `input` by the server before the call
