@@ -149,6 +149,13 @@ un enlace de descarga de un solo uso para cualquier tipo, y además la imagen o 
 - **Correo del cliente** (decidido por el dueño del producto el 2026-12-16): en los archivos de texto se reemplaza el
   correo exacto del cliente con la misma marca de ADR-0104 §4, dentro de la respuesta **y** en la descarga. Las
   imágenes, PDF, documentos y videos salen como están: el aviso del punto 7 lo dice.
+  - **Codificación:** antes de reemplazar el correo, el texto se decodifica por su marca de orden de bytes (UTF-8,
+    UTF-16) o, sin marca, como UTF-8 con Windows-1252 de respaldo; así un archivo UTF-16 de Windows también se limpia.
+    Se entrega siempre en UTF-8 (la descarga de un archivo de texto es una copia derivada).
+  - **Correo `.eml`:** solo se revisa el texto legible; las partes codificadas como quoted-printable o base64 no se
+    decodifican.
+  - **Nombre del archivo:** el mismo nombre protegido de la respuesta (texto plano, con el correo reemplazado) va en
+    `Content-Disposition`, tanto en `filename` como en `filename*`.
 - **El enlace es la única copia que se baja:** la herramienta nunca da la ruta del panel ni la del almacenamiento.
 - **Registros y trazas:** nunca el contenido, el nombre del archivo ni el token del enlace; sí ids y el tipo.
 - **Encabezados de la descarga:** los mismos que la del panel: `Content-Disposition: attachment`, `nosniff`,
@@ -169,6 +176,7 @@ un enlace de descarga de un solo uso para cualquier tipo, y además la imagen o 
   - Un proxy o un ingress puede registrar la ruta con el token en su registro de acceso; para entonces el enlace ya
     está usado.
   - Un archivo de texto se descarga con el correo reemplazado; los demás, tal como están.
+  - Quitar el permiso del agente no corta un enlace ya emitido: vence a los 5 minutos como máximo.
   - Claude Code lo baja con `curl` a una carpeta del equipo del agente y lo procesa desde ahí.
 - **Razón:** un archivo de 10 MiB no entra bien en la respuesta de una herramienta (Contexto). Un enlace puede copiarse,
   pero vence a los 5 minutos y sirve una vez; se descartó un enlace que dure más o que sirva varias veces.
