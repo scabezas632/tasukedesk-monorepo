@@ -95,10 +95,15 @@ describe('the MCP content of products: /v1/products/:productId/mcp-content and /
   it.each([
     ['a flag that is not a boolean', { ...OFF, conversation: 'yes' }],
     ['a missing kind', { conversation: true }],
-    ['the four kinds of before ADR-0157, without attachments', { conversation: true, internalNotes: true, escalationDialogue: true, ticketData: true }],
     ['a kind that does not exist', { ...OFF, ticketNotes: true }],
   ])('refuses %s (422 VALIDATION_FAILED)', async (_, body) => {
     expect(w.problem(await configure(world.owner, w.productA, body).expect(422)).code).toBe('VALIDATION_FAILED');
+  });
+
+  it('still takes a request of before ADR-0157, with the four kinds, and leaves attachments off', async () => {
+    const four = { conversation: true, internalNotes: true, escalationDialogue: true, ticketData: true };
+    await configure(world.owner, w.productA, four).expect(204);
+    expect((await read(world.owner, w.productA).expect(200)).body).toEqual({ ...four, attachments: false, mayConfigure: true });
   });
 
   it('answers 404 PRODUCT_NOT_FOUND to the TENANT_ADMIN for a product that does not exist', async () => {

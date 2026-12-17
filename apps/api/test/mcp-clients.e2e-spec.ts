@@ -237,7 +237,7 @@ describe('the MCP clients of the organization: /v1/mcp-clients', () => {
     ['the same client twice', { clients: [{ client: 'slackbot' }, { client: 'slackbot' }] }],
     ['anything else', { clients: [], enabled: true }],
     ['a content permission that is not a flag', { clients: [{ client: 'claude', conversation: 'yes' }] }],
-    ['a kind of content that does not exist', { clients: [{ client: 'claude', attachments: true }] }],
+    ['a kind of content that does not exist', { clients: [{ client: 'claude', ticketNotes: true }] }],
   ])('refuses %s', async (_, body) => {
     const res = await http.put('/v1/mcp-clients').set(admin).send(body).expect(422);
 
