@@ -1,10 +1,9 @@
 import type { McpOAuthClientId } from '@tasuke/contracts';
 import { MCP_ATTACHMENT_NAME_LENGTH } from '@tasuke/contracts';
 import { CUSTOMER_EMAIL_MARK } from '../../ticketing/application/customer-address-redaction.js';
-import type { McpClientId } from '../../installation/application/mcp-client.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
-import type { Option, Result } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
 import { protectedFileName } from '../../ticketing/application/get-ticket-conversation.js';
 import type { AttachmentDownload, OpenAttachment } from '../../ticketing/application/open-attachment.js';
 import type { TicketTexts } from '../../ticketing/application/ports/ticket-texts.reader.js';
@@ -158,7 +157,7 @@ export class McpGetAttachment {
   async listedFor(caller: McpCaller): Promise<boolean> {
     const { actor } = caller;
     if (actor.type !== 'AGENT' || caller.client === 'slackbot') return false;
-    const kinds = await this.deps.content.kindsInAnyOf(caller.client as McpClientId, actor.memberships.map((membership) => membership.productId));
+    const kinds = await this.deps.content.kindsInAnyOf(caller.client, actor.memberships.map((membership) => membership.productId));
     return kinds.includes('attachments');
   }
 }

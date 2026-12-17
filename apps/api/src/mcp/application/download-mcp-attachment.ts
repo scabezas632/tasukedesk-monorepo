@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import type { Clock } from '../../shared/kernel/clock.js';
 import { MCP_ATTACHMENT_NAME_LENGTH } from '@tasuke/contracts';
 import { Err, Ok } from '../../shared/kernel/result.js';
@@ -81,6 +82,6 @@ export class DownloadMcpAttachment {
     if (!isMcpTextMediaType(file.contentType)) return Ok({ filename, contentType: file.contentType, size: file.size, content: file.content });
 
     const redacted = Buffer.from(redaction.redact(decodeMcpText(await bufferOf(file.content))), 'utf8');
-    return Ok({ filename, contentType: file.contentType, size: redacted.length, content: (async function* (): AsyncGenerator<Uint8Array> { yield redacted; })() });
+    return Ok({ filename, contentType: file.contentType, size: redacted.length, content: Readable.from([redacted]) });
   }
 }

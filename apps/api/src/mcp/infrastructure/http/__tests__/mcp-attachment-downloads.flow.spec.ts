@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import { VersioningType } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -38,7 +39,7 @@ describe('GET /v1/mcp/attachment-downloads/:token, whole', () => {
       clock,
       agents: { actorOf: () => Promise.resolve({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: AGENT, tenantAdmin: false, memberships: [], teamIds: [] }) },
       recheck: { allows: () => Promise.resolve(true) },
-      open: { execute: () => Promise.resolve(Ok({ filename, contentType: MEDIA_TYPE_OF.log, size: 0, inlinable: false, content: (async function* () { yield Buffer.from('crash for maria@example.test'); })() })) },
+      open: { execute: () => Promise.resolve(Ok({ filename, contentType: MEDIA_TYPE_OF.log, size: 0, inlinable: false, content: Readable.from([Buffer.from('crash for maria@example.test')]) })) },
       texts: { redactionOf: (_ids, mark) => Promise.resolve(redactionWith(['maria@example.test'], mark)) },
     });
     const module = await Test.createTestingModule({ controllers: [McpAttachmentDownloadsController], providers: [{ provide: DownloadMcpAttachment, useValue: download }] }).compile();

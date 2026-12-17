@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { InMemoryMcpAttachmentDownloadLinkStore } from '../../../../test/in-memory/in-memory-mcp-attachment-download-links.js';
@@ -11,10 +12,10 @@ import type { AttachmentDownload, OpenAttachmentQuery } from '../../../ticketing
 import { AttachmentExpiredError, AttachmentNotAvailableError, AttachmentNotFoundError, TicketNotFoundError } from '../../../ticketing/domain/ticketing.errors.js';
 import { MEDIA_TYPE_OF } from '../../../ticketing/domain/attachment-type.js';
 import { MCP_DOWNLOAD_LINK_TTL_SECONDS } from '../../domain/mcp-attachment-delivery.js';
-import { CryptoMcpDownloadTokens } from '../../infrastructure/download/crypto-mcp-download-tokens.js';
 import { DownloadMcpAttachment } from '../download-mcp-attachment.js';
 import { IssueMcpAttachmentDownloadLink } from '../issue-mcp-attachment-download-link.js';
 import type { McpAttachmentFile } from '../download-mcp-attachment.js';
+import { FakeMcpDownloadTokens } from '../../../../test/fakes/fake-mcp-download-tokens.js';
 
 const TICKET = '00000000-0000-7000-8000-0000000000b1';
 const FILE = '00000000-0000-7000-8000-0000000000f1';
@@ -42,7 +43,7 @@ async function bytesOf(file: McpAttachmentFile): Promise<Buffer> {
 function world(options: Options = {}) {
   const clock = new FakeClock();
   const links = new InMemoryMcpAttachmentDownloadLinkStore();
-  const tokens = new CryptoMcpDownloadTokens();
+  const tokens = new FakeMcpDownloadTokens();
   const seen = { opened: [] as OpenAttachmentQuery[], rechecked: [] as unknown[], entered: [] as TenantId[], redactedTickets: [] as string[][] };
   const bytes = options.bytes ?? Buffer.from('plain');
   const mediaType = options.mediaType ?? 'application/pdf';
@@ -57,7 +58,7 @@ function world(options: Options = {}) {
       execute: (query) => {
         seen.opened.push(query);
         if (options.open !== undefined) return Promise.resolve(Err(options.open) as never);
-        const file: AttachmentDownload = { filename: options.filename ?? 'report.bin', contentType: mediaType, size: bytes.length, inlinable: false, content: (async function* () { yield bytes.subarray(0, 2); yield bytes.subarray(2); })() };
+        const file: AttachmentDownload = { filename: options.filename ?? 'report.bin', contentType: mediaType, size: bytes.length, inlinable: false, content: Readable.from([bytes.subarray(0, 2), bytes.subarray(2)]) };
         return Promise.resolve(Ok(file));
       },
     },

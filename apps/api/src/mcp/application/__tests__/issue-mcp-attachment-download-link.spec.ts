@@ -4,8 +4,8 @@ import { InMemoryMcpAttachmentDownloadLinkStore } from '../../../../test/in-memo
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { MCP_DOWNLOAD_LINK_TTL_SECONDS } from '../../domain/mcp-attachment-delivery.js';
-import { CryptoMcpDownloadTokens } from '../../infrastructure/download/crypto-mcp-download-tokens.js';
 import { IssueMcpAttachmentDownloadLink } from '../issue-mcp-attachment-download-link.js';
+import { FakeMcpDownloadTokens } from '../../../../test/fakes/fake-mcp-download-tokens.js';
 
 const TICKET = '00000000-0000-7000-8000-0000000000b1';
 const FILE = '00000000-0000-7000-8000-0000000000f1';
@@ -15,7 +15,7 @@ const actor: AgentActorRef & { viaMcpClient: 'claude' } = { type: 'AGENT', tenan
 function world() {
   const clock = new FakeClock();
   const links = new InMemoryMcpAttachmentDownloadLinkStore();
-  const tokens = new CryptoMcpDownloadTokens();
+  const tokens = new FakeMcpDownloadTokens();
   return { clock, links, tokens, issue: new IssueMcpAttachmentDownloadLink({ links, tokens, clock }) };
 }
 

@@ -1,7 +1,7 @@
+import { Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { expectOk } from '../../../../test/support/result.js';
-import type { McpClientId } from '../../../installation/application/mcp-client.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import { Err, None, Ok, Some } from '../../../shared/kernel/result.js';
@@ -60,10 +60,19 @@ function world(options: Options = {}) {
             contentType: mediaType,
             size: options.size ?? bytes.length,
             inlinable: false,
-            content: (async function* (): AsyncGenerator<Uint8Array> {
-              calls.read += 1;
-              yield bytes;
-            })(),
+            // Counts a read only when a chunk is asked for: releasing the stream unread is not a read.
+            content: {
+              [Symbol.asyncIterator]: () => {
+                const chunks = Readable.from([bytes])[Symbol.asyncIterator]() as AsyncIterator<Uint8Array>;
+                return {
+                  next: () => {
+                    calls.read += 1;
+                    return chunks.next();
+                  },
+                  return: () => chunks.return?.() ?? Promise.resolve({ done: true as const, value: undefined }),
+                };
+              },
+            },
           }),
         );
       },
@@ -85,7 +94,7 @@ function world(options: Options = {}) {
   });
   const query = (extra: Partial<McpGetAttachmentQuery> = {}): McpGetAttachmentQuery => ({
     actor: agent,
-    client: 'claude' as McpClientId,
+    client: 'claude',
     scopes: ['mcp:tickets', 'mcp:attachments', 'mcp:conversation'],
     number: 'BIL-7',
     attachmentId: FILE,
