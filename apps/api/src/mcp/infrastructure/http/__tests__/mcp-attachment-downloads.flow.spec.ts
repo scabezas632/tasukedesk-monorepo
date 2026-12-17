@@ -24,6 +24,7 @@ const issuer: AgentActorRef & { viaMcpClient: 'claude' } = { type: 'AGENT', tena
 describe('GET /v1/mcp/attachment-downloads/:token, whole', () => {
   let app: NestExpressApplication;
   let issue: IssueMcpAttachmentDownloadLink;
+  let filename = 'crash.log';
 
   beforeAll(async () => {
     const clock = new FakeClock();
@@ -37,7 +38,7 @@ describe('GET /v1/mcp/attachment-downloads/:token, whole', () => {
       clock,
       agents: { actorOf: () => Promise.resolve({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: AGENT, tenantAdmin: false, memberships: [], teamIds: [] }) },
       recheck: { allows: () => Promise.resolve(true) },
-      open: { execute: () => Promise.resolve(Ok({ filename: 'crash.log', contentType: MEDIA_TYPE_OF.log, size: 0, inlinable: false, content: (async function* () { yield Buffer.from('crash for maria@example.test'); })() })) },
+      open: { execute: () => Promise.resolve(Ok({ filename, contentType: MEDIA_TYPE_OF.log, size: 0, inlinable: false, content: (async function* () { yield Buffer.from('crash for maria@example.test'); })() })) },
       texts: { redactionOf: (_ids, mark) => Promise.resolve(redactionWith(['maria@example.test'], mark)) },
     });
     const module = await Test.createTestingModule({ controllers: [McpAttachmentDownloadsController], providers: [{ provide: DownloadMcpAttachment, useValue: download }] }).compile();
@@ -74,6 +75,21 @@ describe('GET /v1/mcp/attachment-downloads/:token, whole', () => {
     expect(second.headers['content-type']).toMatch(/application\/problem\+json/);
     expect(second.body).toMatchObject({ status: 404, title: 'Attachment not found', detail: 'Attachment not found' });
     expect(second.headers['content-disposition']).toBeUndefined();
+  });
+
+  it('Content-Disposition hides the customer email in the file name', async () => {
+    filename = 'maria@example.test.log';
+    try {
+      const response = await request(app.getHttpServer()).get(await linkPath());
+      expect(response.status).toBe(200);
+      const header = String(response.headers['content-disposition']);
+      expect(header).toContain('filename=');
+      expect(header).toContain('filename*=');
+      expect(header.toLowerCase()).not.toContain('maria');
+      expect(decodeURIComponent(header).toLowerCase()).not.toContain('maria@example.test');
+    } finally {
+      filename = 'crash.log';
+    }
   });
 
   it('answers an unknown token the same 404, whatever its shape', async () => {
