@@ -23,8 +23,10 @@ const conversationOf: TicketConversationView = { ticketId: TICKET, productId: PR
 class FakeConversation {
   readonly visibilities: (readonly MessageVisibility[])[] = [];
   readonly asked: GetTicketConversationQuery[] = [];
+  readonly files: boolean[] = [];
   async execute(query: GetTicketConversationQuery): Promise<Result<TicketConversationView, TicketNotFoundError>> {
     this.asked.push(query);
+    this.files.push(query.filesFor === undefined ? false : await query.filesFor(PRODUCT));
     this.visibilities.push(await query.visibilitiesFor(PRODUCT));
     return Ok(conversationOf);
   }
@@ -61,6 +63,9 @@ describe('McpTicketConversation', () => {
       [['conversation'], ['PUBLIC']],
       [['internalNotes', 'ticketData'], ['INTERNAL']],
       [['escalationDialogue', 'ticketData'], []],
+      // ADR-0157 §1: attachments is a kind of its own; it never opens the public messages or the notes, whose attachments it only adds to later.
+      [['attachments'], []],
+      [['conversation', 'attachments'], ['PUBLIC']],
     ] as const) {
       const { conversation, read } = world(kinds);
       await read.execute({ actor: agent, client: 'slackbot', scopes: undefined, number: 'BIL-7' });
@@ -81,6 +86,19 @@ describe('McpTicketConversation', () => {
     }
   });
 
+  it('lists the files of the messages (ADR-0157 §3) only with the attachments kind and, through OAuth, the mcp:attachments scope: the kind alone, the scope alone or Slackbot never', async () => {
+    for (const [client, kinds, scopes, expected] of [
+      ['claude', ['conversation', 'attachments'], ['mcp:tickets', 'mcp:conversation', 'mcp:attachments'], true],
+      ['claude', ['conversation', 'attachments'], ['mcp:tickets', 'mcp:conversation'], false],
+      ['claude', ['conversation'], ['mcp:tickets', 'mcp:conversation', 'mcp:attachments'], false],
+      ['slackbot', ['conversation', 'attachments'], undefined, false],
+    ] as const) {
+      const { conversation, read } = world(kinds);
+      await read.execute({ actor: agent, client, scopes, number: 'BIL-7' });
+      expect(conversation.files).toEqual([expected]);
+    }
+  });
+
   it('reads the ticket by its exact number as the agent who asks', async () => {
     const { conversation, read } = world(['conversation']);
 
@@ -98,7 +116,7 @@ describe('McpTicketConversation', () => {
 
   describe('whether tools/list shows the tool', () => {
     it('is when the client may receive the conversation or the internal notes and one of the agent\'s products turned that kind on', async () => {
-      for (const [kinds, listed] of [[['conversation'], true], [['internalNotes'], true], [['escalationDialogue', 'ticketData'], false], [[], false]] as const) {
+      for (const [kinds, listed] of [[['conversation'], true], [['internalNotes'], true], [['escalationDialogue', 'ticketData'], false], [['attachments'], false], [[], false]] as const) {
         const { access, read } = world(kinds);
         expect(await read.listedFor({ actor: agent, client: 'slackbot' })).toBe(listed);
         expect(access.asked).toEqual([{ client: 'slackbot', productIds: [PRODUCT, OTHER] }]);

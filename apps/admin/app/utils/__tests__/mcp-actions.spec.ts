@@ -7,7 +7,7 @@ import { DEFAULT_ACTION_LIMIT_PER_HOUR } from '../../../shared/utils/mcp-action-
 import { DEFAULT_REPLY_LIMIT_PER_HOUR } from '../../../shared/utils/mcp-reply-limit';
 import { mcpActionOf, mcpActionsOf, actionPartOf, canActFrom, canReplyFrom, isActionLimit, isReplyLimit, MCP_ACTIONS, replyOf } from '../mcp-actions';
 
-const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false };
+const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, attachments: false };
 const G = { editTicket: false, internalNote: false, escalate: false, linearIssue: false };
 const view: McpClients = {
   updatedAt: null,
@@ -60,7 +60,7 @@ describe('the MCP actions of the panel', () => {
   it('has the same copy keys in both languages, none of it a content kind', () => {
     for (const messages of [es, en]) {
       expect(Object.keys(messages.aiAssistants.actions)).toEqual(expect.arrayContaining(['title', 'reply', 'replyHint', 'replyNotice', 'delegation', 'limit', 'productReply']));
-      expect(Object.keys(messages.aiAssistants.content.kinds)).toEqual(['conversation', 'internalNotes', 'escalationDialogue', 'ticketData']);
+      expect(Object.keys(messages.aiAssistants.content.kinds)).toEqual(['conversation', 'internalNotes', 'escalationDialogue', 'ticketData', 'attachments']);
     }
   });
 
@@ -108,7 +108,7 @@ describe('the MCP actions of the panel', () => {
       }
       expect(Object.keys(messages.aiAssistants.actions.productReply.groups)).toEqual(['editTicket', 'internalNote', 'escalate', 'linearIssue']);
       expect(Object.keys(messages.aiAssistants.actions.actionLimit)).toEqual(['title', 'label', 'hint', 'save', 'error', 'toast']);
-      expect(Object.keys(messages.auth.mcp.consent.scopes)).toEqual(['tickets', 'conversation', 'internal-notes', 'escalation-dialogue', 'ticket-data', 'reply', 'edit', 'note', 'escalate', 'linear']);
+      expect(Object.keys(messages.auth.mcp.consent.scopes)).toEqual(['tickets', 'conversation', 'internal-notes', 'escalation-dialogue', 'ticket-data', 'attachments', 'reply', 'edit', 'note', 'escalate', 'linear']);
     }
   });
 });

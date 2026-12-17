@@ -31,7 +31,7 @@ const AGENT = '00000000-0000-7000-8000-0000000000a1';
 const CONTACT = '00000000-0000-7000-8000-0000000000c9';
 const EMAIL = 'jane.canary@acme.example.com';
 const MARK = '[mark]';
-const LIMITS: TicketConversationLimits = { messages: 3, textLength: 40, attachmentNames: 2, attachmentNameLength: 12 };
+const LIMITS: TicketConversationLimits = { messages: 3, textLength: 40, attachmentNames: 2, attachmentNameLength: 12, files: 3 };
 
 const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: AGENT, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] };
 const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: CONTACT, productId: PRODUCT, companyScope: false };
@@ -189,6 +189,33 @@ describe('GetTicketConversation', () => {
     expect(view.messages[0]).toMatchObject({ attachmentNames: [`${MARK}.pdf`, 'a b c.pdf'], moreAttachments: 2 });
     const long = expectOk(await useCase([aMessage(1)], { files: { [idOf(1)]: [file('a-very-long-file-name.pdf')] } }).conversation.execute({ actor: agent, ticketId: TICKET, visibilitiesFor: both }));
     expect(long.messages[0]?.attachmentNames).toEqual(['a-very-long…']);
+  });
+
+  it('lists the files of each message with id, name, type and size only when the caller says the attachments pass, up to the cap and with the same name protections', async () => {
+    const files = { [idOf(1)]: [file(`${EMAIL}.pdf`), file('a\u0000b\nc.pdf'), file('a-very-long-file-name.pdf'), file('fourth.pdf'), file(null)] };
+    const asked: string[] = [];
+    const { conversation } = useCase([aMessage(1), aMessage(2)], { files });
+
+    const on = expectOk(await conversation.execute({ actor: agent, ticketId: TICKET, visibilitiesFor: both, filesFor: (productId) => (asked.push(productId), Promise.resolve(true)) }));
+
+    expect(asked).toEqual([PRODUCT]);
+    expect(on.messages[0]?.files).toEqual([
+      { id: `${EMAIL}.pdf`, name: `${MARK}.pdf`, type: 'application/pdf', size: 1 },
+      { id: 'a\u0000b\nc.pdf', name: 'a b c.pdf', type: 'application/pdf', size: 1 },
+      { id: 'a-very-long-file-name.pdf', name: 'a-very-long…', type: 'application/pdf', size: 1 },
+    ]);
+    expect(on.messages[1]?.files).toEqual([]);
+    expect(on.messages[0]).toMatchObject({ attachmentNames: [`${MARK}.pdf`, 'a b c.pdf'], moreAttachments: 2 });
+  });
+
+  it('adds no files at all when the caller does not say so, or says no: the answer is the one of before ADR-0157', async () => {
+    const files = { [idOf(1)]: [file('error.log')] };
+    for (const filesFor of [undefined, () => Promise.resolve(false)]) {
+      const { conversation } = useCase([aMessage(1)], { files });
+      const view = expectOk(await conversation.execute({ actor: agent, ticketId: TICKET, visibilitiesFor: both, ...(filesFor === undefined ? {} : { filesFor }) }));
+      expect(view.messages[0]).not.toHaveProperty('files');
+      expect(view.messages[0]).toMatchObject({ attachmentNames: ['error.log'], moreAttachments: 0 });
+    }
   });
 
   it('answers not found, the same as for a ticket nobody has, when no visibility passed: what failed is never told', async () => {

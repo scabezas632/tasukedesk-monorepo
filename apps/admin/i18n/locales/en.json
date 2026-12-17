@@ -99,6 +99,7 @@
           "internal-notes": "read the internal notes of tickets",
           "escalation-dialogue": "read the dialogue of escalations: reasons, questions, answers, notes and closing texts",
           "ticket-data": "see the tags of tickets and of their companies and the custom field values shared with integrations, and filter by them",
+          "attachments": "read and download the attachments of the messages it can already read, on your behalf",
           "reply": "reply to customers on their behalf. Each reply goes out under their signature 60 seconds later; meanwhile, it can be undone in the panel",
           "edit": "change the status (never to closed), the topic, the assignee, the priority, the tags and the fields of tickets on their behalf",
           "note": "add internal notes to tickets on their behalf",
@@ -112,6 +113,7 @@
         "cannotReadDialogue": "read the dialogue of escalations",
         "cannotReadTicketData": "see the tags or custom fields of tickets",
         "cannotReadOther": "see the content of attachments or the customers' e-mail addresses",
+        "cannotReadOtherWithAttachments": "see the customers' e-mail addresses in the messages or in text files",
         "contentNotice": "What it reads of the tickets will be processed by {client}'s AI model, a third-party service.",
         "cannotWrite": "reply, change or create anything",
         "cannotWriteExceptActions": "change or create anything else",
@@ -1089,6 +1091,10 @@
       "ATTACHMENTS_EXPIRED": {
         "summary": "{count} attachments expired under the retention policy",
         "detail": "The content and the names of {count} files were deleted. The history does not keep their names."
+      },
+      "ATTACHMENT_OBTAINED": {
+        "summary": "{actor} obtained the attachment \"{file}\"",
+        "detail": "File: \"{file}\". The agent's AI assistant obtained it; the history keeps the name the file had at that moment."
       },
       "PARTICIPANTS_CHANGED": {
         "summary": "{actor} changed the copy",
@@ -5973,6 +5979,10 @@
         "ticketData": {
           "label": "Ticket data",
           "hint": "The tags of the ticket and of the company, and the values of the custom fields shared with integrations."
+        },
+        "attachments": {
+          "label": "Attachments",
+          "hint": "The attached files of the messages the assistant can already read: those of public messages with «Public conversation», those of internal notes with «Internal notes». They can be downloaded to the computer of the person who uses it."
         }
       },
       "warning": {
@@ -5981,6 +5991,7 @@
         "internalNotes": "The internal work of the help desk is processed by {provider}'s AI, and not by Tasuke Desk's local AI.",
         "escalationDialogue": "The internal work of the help desk and of the escalation teams is processed by {provider}'s AI, and not by Tasuke Desk's local AI.",
         "ticketData": "The tags and the field values, which may hold personal data in a text field, are processed by {provider}'s AI, and not by Tasuke Desk's local AI.",
+        "attachments": "The attached files of the messages this assistant can already read (images, documents, videos and text files) are processed by {provider}'s LLM and can be downloaded to the computer of the person who uses the assistant. Tasuke Desk replaces the customer's e-mail in text files only; in images, PDFs, documents and videos it cannot hide personal data.",
         "slackChannel": "The answer of {client} may end up in a Slack channel.",
         "externalChannel": "The question and the answer may happen in an external Slack channel (Slack Connect) shared with another company: Tasuke Desk does not know the channel, and internal content may be seen by people of that company.",
         "retention": "How long {provider} keeps it is not verified. Your acceptance will be recorded.",

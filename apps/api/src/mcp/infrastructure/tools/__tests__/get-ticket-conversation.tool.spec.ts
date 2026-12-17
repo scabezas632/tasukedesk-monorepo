@@ -59,6 +59,19 @@ describe('the get_ticket_conversation tool', () => {
     logger = new FakeAppLogger();
   });
 
+  it('adds the files of a message (ADR-0157 §3) as id, name, type and size when the use case gave them, and nothing else about them', async () => {
+    const withFiles: TicketConversationView = {
+      ...view,
+      messages: [{ ...view.messages[0]!, files: [{ id: '00000000-0000-7000-8000-0000000000f1', name: 'error.log', type: 'text/plain; charset=utf-8', size: 120 }] }],
+    };
+
+    const answer = (await serverOf(new FakeQuery(Ok(withFiles))).handle(call('BIL-7'), ctx)) as unknown as { result: { structuredContent: unknown } };
+
+    expect(getTicketConversationToolResultSchema.parse(answer.result.structuredContent).messages[0]?.files).toEqual([
+      { id: '00000000-0000-7000-8000-0000000000f1', name: 'error.log', type: 'text/plain; charset=utf-8', size: 120 },
+    ]);
+  });
+
   it('answers the timeline as the allowlist: visibility, author kind, instant, text with the continuation mark when cut, file names, earlier messages and the link', async () => {
     const query = new FakeQuery(Ok(view));
 

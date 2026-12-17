@@ -1,22 +1,29 @@
 import type { McpClients } from '@tasuke/sdk';
 
 /**
- * ADR-0104 §2: the four kinds of ticket content an AI assistant may receive, in the order the panel shows them. Each one leaves only with its two keys on: the
+ * ADR-0104 §2: the five kinds of ticket content an AI assistant may receive, in the order the panel shows them. Each one leaves only with its two keys on: the
  * permission of the assistant (on its page) and the switch of the ticket's product. The API is the authority on both.
  */
-export const MCP_CONTENT_KINDS = ['conversation', 'internalNotes', 'escalationDialogue', 'ticketData'] as const;
+export const MCP_CONTENT_KINDS = ['conversation', 'internalNotes', 'escalationDialogue', 'ticketData', 'attachments'] as const;
 export type McpContentKind = (typeof MCP_CONTENT_KINDS)[number];
 export type McpContentFlags = Record<McpContentKind, boolean>;
 
-export const NO_MCP_CONTENT: Readonly<McpContentFlags> = Object.freeze({ conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false });
+export const NO_MCP_CONTENT: Readonly<McpContentFlags> = Object.freeze({ conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, attachments: false });
 
-/** The four flags of an entry, each off unless it is exactly `true` (an answer of an API of before ADR-0104 has none). */
+/** The five flags of an entry, each off unless it is exactly `true` (an answer of an API of before ADR-0104 has none). */
 export const contentOf = (entry: Partial<Record<McpContentKind, unknown>> | undefined): McpContentFlags => ({
   conversation: entry?.conversation === true,
   internalNotes: entry?.internalNotes === true,
   escalationDialogue: entry?.escalationDialogue === true,
   ticketData: entry?.ticketData === true,
+  attachments: entry?.attachments === true,
 });
+
+/**
+ * ADR-0157 §1: the kinds the panel offers as a permission of one client. Attachments are for OAuth clients only (the MCP of Slackbot has no `get_attachment`, and the API
+ * refuses the permission for it), so Slackbot's page never shows the box; every other client has the five.
+ */
+export const contentKindsFor = (client: string): readonly McpContentKind[] => (ANSWERS_IN_SLACK.has(client) ? MCP_CONTENT_KINDS.filter((kind) => kind !== 'attachments') : MCP_CONTENT_KINDS);
 
 /** The enabled clients that the organization allows to receive a kind, in the order of the list (none while it is not read). */
 export const clientsAllowed = (view: Pick<McpClients, 'clients'> | null | undefined, kind: McpContentKind): string[] =>

@@ -35,3 +35,12 @@ export const MCP_RATE_LIMIT_WINDOW_MODEL = Symbol('McpRateLimitWindowModel');
 export const MCP_OAUTH_GATE = Symbol('McpOAuthGate');
 /** `RateLimiter` of `POST /v1/mcp`, per agent (ADR-0103 §8), shared by every replica. */
 export const MCP_OAUTH_GATE_RATE_LIMITER = Symbol('McpOAuthGateRateLimiter');
+
+/** The Mongoose model of `mcp_attachment_downloads`, among the tenants' models (ADR-0157 §5). */
+export const MCP_ATTACHMENT_DOWNLOAD_LINK_MODEL = Symbol('McpAttachmentDownloadLinkModel');
+/** `McpAttachmentDownloadLinkStore`: the single-use download links of the organization of the context. */
+export const MCP_ATTACHMENT_DOWNLOAD_LINKS = Symbol('McpAttachmentDownloadLinks');
+/** `McpDownloadTokens`: draws and reads the tokens of the download links. */
+export const MCP_DOWNLOAD_TOKENS = Symbol('McpDownloadTokens');
+/** `McpAttachmentRecheck` (ADR-0157 §5): the conditions of §2 asked again when a link is used. Fail closed until `get_attachment` provides it. */
+export const MCP_ATTACHMENT_RECHECK = Symbol('McpAttachmentRecheck');

@@ -11,7 +11,7 @@ const ADMIN = '00000000-0000-7000-8000-00000000ad01';
 const OTHER = '00000000-0000-7000-8000-00000000ad02';
 const FIRST = new Date('2026-10-20T10:00:00.000Z');
 const LATER = new Date('2026-10-20T11:00:00.000Z');
-const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, reply: false, editTicket: false, internalNote: false, escalate: false, linearIssue: false };
+const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, attachments: false, reply: false, editTicket: false, internalNote: false, escalate: false, linearIssue: false };
 const SLACKBOT = { client: 'slackbot', ...OFF } as const;
 const CLAUDE = { client: 'claude', ...OFF } as const;
 
@@ -123,6 +123,15 @@ describe('MongoIntegrationSettings', () => {
 
       await model.collection.updateOne({}, { $set: { 'mcpClients.value': [{ client: 'claude', ticketData: true }, { client: 'slackbot' }] } });
       expect((await inTenant(TEST_TENANT_ID, () => store.mcpClients()))?.clients).toEqual([{ ...CLAUDE, ticketData: true }, SLACKBOT]);
+    });
+
+    it('keeps the attachments permission of each client (ADR-0157 §1), and reads an entry stored without it as off, with no migration', async () => {
+      await inTenant(TEST_TENANT_ID, () => store.configureMcpClients([{ ...CLAUDE, attachments: true, internalNotes: true }], FIRST, ADMIN));
+      expect((await model.collection.findOne({}))?.['mcpClients']?.value).toEqual([{ ...CLAUDE, attachments: true, internalNotes: true }]);
+      expect((await inTenant(TEST_TENANT_ID, () => store.mcpClients()))?.clients).toEqual([{ ...CLAUDE, attachments: true, internalNotes: true }]);
+
+      await model.collection.updateOne({}, { $set: { 'mcpClients.value': [{ client: 'claude', internalNotes: true }, { client: 'slackbot' }] } });
+      expect((await inTenant(TEST_TENANT_ID, () => store.mcpClients()))?.clients).toEqual([{ ...CLAUDE, internalNotes: true }, SLACKBOT]);
     });
 
     it('keeps the reply permission of each client (ADR-0153 §5), and reads an entry stored without it as off, with no migration', async () => {

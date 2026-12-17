@@ -72,8 +72,9 @@ stop and ask.
    ever an internal note.
 2. Messages have `visibility: PUBLIC | INTERNAL`. Internal content never leaves through
    a customer channel or an `external` Slack channel. The one exception is an MCP client
-   enabled for the organization that the organization allows to receive internal notes,
-   escalation dialogue or ticket data (tags and custom field values): it may receive that
+   enabled for the organization that the organization allows to receive internal notes
+   (and, when it also allows attachments, their attachments: ADR-0157), escalation
+   dialogue or ticket data (tags and custom field values): it may receive that
    content, only for products where it is turned on, even though Tasuke Desk cannot know
    whether the client's answer lands in an `external` Slack channel (ADR-0104).
 3. Every adapter (Slack, email, Linear, API) only translates input into use-case
@@ -95,7 +96,11 @@ stop and ask.
    exact email replaced (ADR-0104). A Linear team linked to a product may also receive, as
    issue comments, the public messages and the internal notes of that product's tickets,
    each only when the product turns that kind on (ADR-0124). Attachments are never uploaded
-   to an integration; at most their file names, linking to the ticket in the panel.
+   to an integration; at most their file names, linking to the ticket in the panel. The
+   one exception is an MCP client that the organization allows to receive attachments: for
+   products where that kind is turned on, it may receive the content of the attachments of
+   the messages it may already read, inline or through a single-use download link, with the
+   customer's exact email replaced in text files only (ADR-0157).
 8. The domain layer imports nothing from NestJS, Mongoose, RabbitMQ or Slack SDKs.
 9. Guards only authenticate and produce an `ActorRef`; authorization lives in use-case
    policies. Roles and team memberships always come from Tasuke Desk, never from claims

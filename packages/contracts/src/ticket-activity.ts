@@ -113,6 +113,11 @@ export const ticketActivityEntrySchema = z
     fact('REPLY_BOUNCED', { messageId: id, reason: bounceCodeSchema }),
     /** ADR-0072 §9: the retention of `count` files of the ticket ran out and they were deleted by the system; never their names. */
     fact('ATTACHMENTS_EXPIRED', { count: z.number().int().min(1) }),
+    /**
+     * ADR-0157 §6: an agent obtained the file `attachmentId` through an MCP client (the actor carries `viaMcpClient`), «obtuvo el adjunto «{archivo}» vía {cliente}».
+     * `fileName` is the name the file had then, as text an assistant reads: the one name the history keeps, because it is the one that left the help desk.
+     */
+    fact('ATTACHMENT_OBTAINED', { attachmentId: id, fileName: z.string().min(1).max(255) }),
     /** ADR-0141 §7: an agent added `addedCount` people to the copy of the ticket and removed `removedCount`; how many, never who (the history is read by people who do not see the addresses). */
     fact('PARTICIPANTS_CHANGED', { addedCount: z.number().int().min(0).max(50), removedCount: z.number().int().min(0).max(50) }),
     /** ADR-0076 §1: the ticket was related with (or unrelated from) `relatedTicketId`; the fact is on both tickets, each naming the other. */

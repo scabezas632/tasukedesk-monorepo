@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import en from '../../../i18n/locales/en.json';
 import es from '../../../i18n/locales/es.json';
 import { clientsAfter, permissionsAfter } from '../ai-assistants';
-import { clientsAllowed, MCP_CONTENT_KINDS, mcpContentWarningKeys } from '../mcp-content';
+import { clientsAllowed, contentKindsFor, contentOf, MCP_CONTENT_KINDS, mcpContentWarningKeys } from '../mcp-content';
 
-const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false };
+const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, attachments: false };
 const view: McpClients = {
   updatedAt: null,
   catalog: [],
@@ -28,6 +28,18 @@ describe('the MCP content of the panel', () => {
       { client: 'claude', ...OFF, internalNotes: true, conversation: true, ticketData: true },
     ]);
     expect(permissionsAfter(view, 'slackbot', 'internalNotes', false)[0]).toEqual({ client: 'slackbot', ...OFF });
+  });
+
+  it('offers every kind to an OAuth client and everything but attachments to Slackbot (ADR-0157 §1)', () => {
+    expect(contentKindsFor('claude')).toEqual(['conversation', 'internalNotes', 'escalationDialogue', 'ticketData', 'attachments']);
+    expect(contentKindsFor('slackbot')).toEqual(['conversation', 'internalNotes', 'escalationDialogue', 'ticketData']);
+  });
+
+  it('reads attachments as off unless exactly true, and changes it apart from the other kinds', () => {
+    expect(contentOf(undefined).attachments).toBe(false);
+    expect(contentOf({ attachments: 'yes' }).attachments).toBe(false);
+    expect(permissionsAfter(view, 'claude', 'attachments', true)[1]).toEqual({ client: 'claude', ...OFF, internalNotes: true, conversation: true, attachments: true });
+    expect(mcpContentWarningKeys('claude', 'attachments')).toEqual(['aiAssistants.content.warning.attachments']);
   });
 
   it('lists the clients allowed to receive a kind, in the order of the list', () => {

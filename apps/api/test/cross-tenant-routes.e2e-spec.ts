@@ -656,7 +656,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // ADR-0104 §7: the MCP content switches of B's product are not there for A, even through the forged PRODUCT_ADMIN membership; the delegation flag is A's own.
   'GET /v1/products/{productId}/mcp-content': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/mcp-content`, NOT_FOUND)],
   'PUT /v1/products/{productId}/mcp-content': (_, b) => [
-    probe('attacker', 'PUT', `/v1/products/${b.productId}/mcp-content`, NOT_FOUND, { conversation: true, internalNotes: true, escalationDialogue: true, ticketData: true }),
+    probe('attacker', 'PUT', `/v1/products/${b.productId}/mcp-content`, NOT_FOUND, { conversation: true, internalNotes: true, escalationDialogue: true, ticketData: true, attachments: true }),
   ],
   // ADR-0131: the personal access tokens of B are not there for A, even one stored with the attacker's agent id; A's switch is its own (the probe turns it off, so the
   // answers never depend on the order of the routes: creating is refused with 409 while it is off).

@@ -3,7 +3,7 @@ import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
 import AiAssistantContentPermissions from '../AiAssistantContentPermissions.vue';
 
-const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false };
+const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, attachments: false };
 const make = (client: string, permissions: Record<string, boolean> = OFF) => mount(AiAssistantContentPermissions, { props: { client, permissions, busy: false }, attachTo: document.body });
 const box = (wrapper: ReturnType<typeof make>, kind: string) => wrapper.get<HTMLInputElement>(`[data-part="assistant-content-${kind}"] input[type="checkbox"]`);
 
@@ -13,12 +13,28 @@ afterEach(() => {
 
 /** ADR-0104 §7, §8: the content permissions of one AI assistant, each one turned on only after its third-party warning is accepted. */
 describe('the content permissions of an AI assistant', () => {
-  it('shows the four kinds, each off by default', () => {
+  it('shows the five kinds, each off by default', () => {
     const wrapper = make('claude');
-    expect(['conversation', 'internalNotes', 'escalationDialogue', 'ticketData'].map((kind) => box(wrapper, kind).element.checked)).toEqual([false, false, false, false]);
+    expect(['conversation', 'internalNotes', 'escalationDialogue', 'ticketData', 'attachments'].map((kind) => box(wrapper, kind).element.checked)).toEqual([false, false, false, false, false]);
     expect(wrapper.text()).toContain('Conversación pública');
     expect(wrapper.text()).toContain('Diálogo de la derivación');
     wrapper.unmount();
+  });
+
+  it('offers the attachments permission to OAuth clients with the third-party notice, and never to Slackbot (ADR-0157 §1)', async () => {
+    const wrapper = make('claude');
+    expect(wrapper.text()).toContain('Adjuntos');
+    await box(wrapper, 'attachments').setValue(true);
+    expect(wrapper.get('[data-part="mcp-content-warning"]').text()).toContain('Adjuntos llega a terceros: Anthropic');
+    expect(wrapper.get('[data-part="mcp-content-warning"]').text()).toContain('procesa el LLM de Anthropic');
+    await wrapper.get('[data-part="mcp-content-accept"]').trigger('click');
+    expect(wrapper.emitted('change')).toEqual([['attachments', true]]);
+    wrapper.unmount();
+
+    const slackbot = make('slackbot');
+    expect(slackbot.find('[data-part="assistant-content-attachments"]').exists()).toBe(false);
+    expect(['conversation', 'internalNotes', 'escalationDialogue', 'ticketData'].every((kind) => slackbot.find(`[data-part="assistant-content-${kind}"]`).exists())).toBe(true);
+    slackbot.unmount();
   });
 
   it('turns a kind on only after its warning, which names the provider, is accepted', async () => {

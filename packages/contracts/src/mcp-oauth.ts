@@ -30,9 +30,9 @@ export const mcpBrowserBindingSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 
 /**
  * ADR-0103 §3, ADR-0104 §2: the scopes of the MCP: `mcp:tickets`, the facts of every tool, and one per kind of ticket content built so far (`mcp:conversation`,
- * the public conversation; `mcp:internal-notes`, the internal notes; `mcp:escalation-dialogue`, the escalation dialogue; `mcp:ticket-data`, the tags and custom field values; `mcp:reply`, answering a ticket's customer as the agent, ADR-0153 §4; `mcp:edit`, `mcp:note`, `mcp:escalate` and `mcp:linear`, the four action groups of ADR-0156 §7), each asked for apart in the consent.
+ * the public conversation; `mcp:internal-notes`, the internal notes; `mcp:escalation-dialogue`, the escalation dialogue; `mcp:ticket-data`, the tags and custom field values; `mcp:attachments`, the content of the attachments of the messages the client may already read, ADR-0157 §1; `mcp:reply`, answering a ticket's customer as the agent, ADR-0153 §4; `mcp:edit`, `mcp:note`, `mcp:escalate` and `mcp:linear`, the four action groups of ADR-0156 §7), each asked for apart in the consent.
  */
-export const MCP_OAUTH_SCOPES = ['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes', 'mcp:escalation-dialogue', 'mcp:ticket-data', 'mcp:reply', 'mcp:edit', 'mcp:note', 'mcp:escalate', 'mcp:linear'] as const;
+export const MCP_OAUTH_SCOPES = ['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes', 'mcp:escalation-dialogue', 'mcp:ticket-data', 'mcp:attachments', 'mcp:reply', 'mcp:edit', 'mcp:note', 'mcp:escalate', 'mcp:linear'] as const;
 
 /** The opaque reference of an authorization in progress, as the panel received it in the consent URL. */
 export const mcpTransactionPathSchema = z.strictObject({ transaction: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/) });

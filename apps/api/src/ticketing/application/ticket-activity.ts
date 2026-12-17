@@ -66,6 +66,8 @@ export type TicketActivityFact =
   | { readonly type: 'REPLY_BOUNCED'; readonly messageId: string; readonly reason: BounceCode }
   /** ADR-0072 §9: the retention of `count` files of the ticket ran out; never their names. */
   | { readonly type: 'ATTACHMENTS_EXPIRED'; readonly count: number }
+  /** ADR-0157 §6: an agent obtained a file of the ticket through an MCP client: the file by id and the name it had then (the one name a fact keeps, read only by the agents). */
+  | { readonly type: 'ATTACHMENT_OBTAINED'; readonly attachmentId: string; readonly fileName: string }
   /** ADR-0076 §1: the ticket was related with (or unrelated from) another one, named by id. */
   | { readonly type: 'TICKET_RELATED' | 'TICKET_UNRELATED'; readonly relatedTicketId: string }
   /** ADR-0078 §2: the ticket was brought from another help desk («Importado desde Zendesk #12345»): which one and the number it had there, never the stored key. */

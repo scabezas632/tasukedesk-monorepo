@@ -52,6 +52,7 @@ const mcpClientsOf = (view: McpClientsView): McpClients => ({
     internalNotes: entry.internalNotes,
     escalationDialogue: entry.escalationDialogue,
     ticketData: entry.ticketData,
+    attachments: entry.attachments,
     reply: entry.reply,
     editTicket: entry.editTicket,
     internalNote: entry.internalNote,

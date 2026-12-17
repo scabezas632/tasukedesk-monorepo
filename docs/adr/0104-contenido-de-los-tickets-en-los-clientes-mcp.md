@@ -25,9 +25,12 @@
   un producto sin ser miembro, punto 7) y [ADR-0082](0082-busqueda-de-texto-en-tickets.md) (§6: el índice de los
   mensajes gana la visibilidad y el producto; la búsqueda del MCP no da la señal `truncated`, punto 6)
 - Modificada por: [ADR-0128](0128-paginacion-y-conteos-en-el-mcp.md) (aceptada el 2026-12-01: §6, el MCP da `nextCursor` calculado dentro del alcance del
-  agente; `truncated` sigue sin llegar y la búsqueda con texto avisa que es aproximada) y
+  agente; `truncated` sigue sin llegar y la búsqueda con texto avisa que es aproximada),
   [ADR-0153](0153-responder-desde-un-cliente-mcp.md) (aceptada el 2026-12-15: §1, las herramientas del MCP ya no solo
   leen, porque `reply_to_ticket` llega al cliente por `ReplyToCustomer`; «Fuera de alcance»: herramientas que escriben)
+  y [ADR-0157](0157-adjuntos-en-los-clientes-mcp.md) (aceptada el 2026-12-16: §2, un quinto tipo, «Adjuntos», y el
+  contenido de los adjuntos deja de estar en «Lo que nunca sale» para ese tipo; §5, `get_ticket_conversation` da los
+  ids de los adjuntos; §7, una marca más en el cliente y en el producto; §8, un aviso más; reglas de oro 2 y 7)
 - Relacionada con: [ADR-0017](0017-roles-y-permisos.md) (`TENANT_ADMIN`, `PRODUCT_ADMIN`),
   [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (auditoría),
   [ADR-0030](0030-workspace-multi-tenant.md) (organizaciones),

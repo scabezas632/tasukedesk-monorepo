@@ -12,7 +12,7 @@ export const MCP_CLIENT_IDS = ['slackbot', 'claude', 'chatgpt', 'cursor', 'gemin
 export type McpClientId = (typeof MCP_CLIENT_IDS)[number];
 
 /**
- * One enabled client as the organization keeps it, with the four kinds of ticket content the organization allows it to receive (ADR-0104 §7: the first key of
+ * One enabled client as the organization keeps it, with the five kinds of ticket content (ADR-0157 §1 added `attachments`, never offered to Slackbot) the organization allows it to receive (ADR-0104 §7: the first key of
  * each kind, off by default; the second is the product's switch) and which actions it may take as the agent (ADR-0153 §5 `reply`, ADR-0156 §8 the four groups
  * `editTicket`, `internalNote`, `escalate` and `linearIssue`: the client key of each action, off by default; the second is the product's switch). Slackbot never has
  * an action (ADR-0153 §6, ADR-0156 §9).
@@ -24,7 +24,7 @@ export interface McpClientEntry extends McpContentFlags, McpActionsFlags {
 /** An entry as a request or a store of before ADR-0104, ADR-0153 and ADR-0156 gives it: a kind or an action left out is off. */
 export type McpClientEntryInput = { readonly client: McpClientId } & Readonly<Partial<Record<keyof McpContentFlags, boolean | undefined>>> & Exclude<McpActionsFlagsInput, null | undefined>;
 
-/** Each client once (its first entry), in the order of `MCP_CLIENT_IDS`, with its four content flags and its five action flags said: two lists that enable the same clients with the same flags are the same list. */
+/** Each client once (its first entry), in the order of `MCP_CLIENT_IDS`, with its five content flags and its five action flags said: two lists that enable the same clients with the same flags are the same list. */
 export function canonicalMcpClients(entries: readonly McpClientEntryInput[]): readonly McpClientEntry[] {
   return MCP_CLIENT_IDS.flatMap((client) => {
     const first = entries.find((entry) => entry.client === client);

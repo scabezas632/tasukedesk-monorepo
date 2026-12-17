@@ -34,8 +34,20 @@ export const MCP_TOOL_UNAVAILABLE_TEXT = 'The tool could not answer this time. T
  */
 export const MCP_TOOL_INVALID_PAGE_TEXT = 'The cursor or a date range does not fit this search. Search again without the cursor, and check that each range ends after it starts.';
 
+/** ADR-0157 §3: an image the model sees, as an MCP `image` content block. Never part of the structured data: the base64 stays out of it. */
+export interface McpToolImage {
+  /** Base64 of the bytes. */
+  readonly data: string;
+  readonly mimeType: string;
+}
+
 export type McpToolOutcome =
-  | { readonly kind: 'ok'; readonly data: Record<string, unknown> }
+  | {
+      readonly kind: 'ok';
+      readonly data: Record<string, unknown>;
+      /** Content blocks appended after the text block, in this order; `structuredContent` and the text stay the validated `data`. Absent: none. */
+      readonly images?: readonly McpToolImage[];
+    }
   | { readonly kind: 'refused'; readonly reason: McpToolRefusalReason; readonly text: string };
 
 /** ADR-0153 §1: the behavior hints of a tool (MCP `ToolAnnotations`, without the title, which is the tool's own). */

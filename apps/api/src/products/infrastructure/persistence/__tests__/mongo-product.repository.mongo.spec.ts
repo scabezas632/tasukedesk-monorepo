@@ -194,13 +194,13 @@ describe('MongoProductRepository', () => {
   it('reads a product document stored before ADR-0104, without the MCP content switches or with some of them, as off kind by kind, without a migration', async () => {
     await reset();
     const product = aProduct('IBU');
-    product.configureMcpContent({ conversation: true, internalNotes: true, escalationDialogue: true, ticketData: true }, system());
+    product.configureMcpContent({ conversation: true, internalNotes: true, escalationDialogue: true, ticketData: true, attachments: true }, system());
     expectOk(await repository.save(product));
-    expect((await products.collection.findOne({}))?.['mcpContent']).toEqual({ conversation: true, internalNotes: true, escalationDialogue: true, ticketData: true });
-    await products.collection.updateOne({}, { $unset: { 'mcpContent.internalNotes': '', 'mcpContent.ticketData': '' } });
-    expect((await repository.findById(product.id)).unwrap().mcpContent).toEqual({ conversation: true, internalNotes: false, escalationDialogue: true, ticketData: false });
+    expect((await products.collection.findOne({}))?.['mcpContent']).toEqual({ conversation: true, internalNotes: true, escalationDialogue: true, ticketData: true, attachments: true });
+    await products.collection.updateOne({}, { $unset: { 'mcpContent.internalNotes': '', 'mcpContent.ticketData': '', 'mcpContent.attachments': '' } });
+    expect((await repository.findById(product.id)).unwrap().mcpContent).toEqual({ conversation: true, internalNotes: false, escalationDialogue: true, ticketData: false, attachments: false });
     await products.collection.updateOne({}, { $unset: { mcpContent: '' } });
-    expect((await repository.findById(product.id)).unwrap().mcpContent).toEqual({ conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false });
+    expect((await repository.findById(product.id)).unwrap().mcpContent).toEqual({ conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, attachments: false });
   });
 
   it('reads a product document stored before ADR-0153, without the MCP action switches, as off, without a migration', async () => {

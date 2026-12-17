@@ -5162,6 +5162,9 @@
             "items": {
               "additionalProperties": false,
               "properties": {
+                "attachments": {
+                  "type": "boolean"
+                },
                 "client": {
                   "enum": [
                     "slackbot",
@@ -5280,6 +5283,9 @@
       "ConfigureProductMcpContentRequest": {
         "additionalProperties": false,
         "properties": {
+          "attachments": {
+            "type": "boolean"
+          },
           "conversation": {
             "type": "boolean"
           },
@@ -10170,6 +10176,9 @@
             "items": {
               "additionalProperties": false,
               "properties": {
+                "attachments": {
+                  "type": "boolean"
+                },
                 "client": {
                   "enum": [
                     "slackbot",
@@ -10215,6 +10224,7 @@
                 "internalNotes",
                 "escalationDialogue",
                 "ticketData",
+                "attachments",
                 "reply",
                 "editTicket",
                 "internalNote",
@@ -10279,6 +10289,7 @@
                 "mcp:internal-notes",
                 "mcp:escalation-dialogue",
                 "mcp:ticket-data",
+                "mcp:attachments",
                 "mcp:reply",
                 "mcp:edit",
                 "mcp:note",
@@ -12035,6 +12046,9 @@
       "ProductMcpContent": {
         "additionalProperties": false,
         "properties": {
+          "attachments": {
+            "type": "boolean"
+          },
           "conversation": {
             "type": "boolean"
           },
@@ -12056,6 +12070,7 @@
           "internalNotes",
           "escalationDialogue",
           "ticketData",
+          "attachments",
           "mayConfigure"
         ],
         "type": "object"
@@ -17380,6 +17395,49 @@
               "occurredAt",
               "actor",
               "count"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "actor": {
+                "$ref": "#/components/schemas/TicketActivityActor"
+              },
+              "attachmentId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "fileName": {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              "id": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "occurredAt": {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "ATTACHMENT_OBTAINED"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "occurredAt",
+              "actor",
+              "attachmentId",
+              "fileName"
             ],
             "type": "object"
           },

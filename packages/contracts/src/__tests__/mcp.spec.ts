@@ -105,14 +105,20 @@ describe('the MCP clients setting (ADR-0103 §6)', () => {
 
   it('reads the enabled clients, when the list last changed (null: never set, so none) and where each known client stands', () => {
     expect(mcpClientsSchema.safeParse({ clients: [], updatedAt: null, catalog: [standing(false, false)] }).success).toBe(true);
-    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'slackbot', conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, reply: false, editTicket: false, internalNote: false, escalate: false, linearIssue: false }], updatedAt: '2026-11-07T10:00:00.000Z', catalog: [standing(true, true)] }).success).toBe(true);
-    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'slackbot', conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, reply: false, editTicket: false, internalNote: false, escalate: false, linearIssue: false }], updatedAt: '2026-11-07T10:00:00.000Z', catalog: [standing(true, false)] }).success).toBe(true);
+    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'slackbot', conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, attachments: false, reply: false, editTicket: false, internalNote: false, escalate: false, linearIssue: false }], updatedAt: '2026-11-07T10:00:00.000Z', catalog: [standing(true, true)] }).success).toBe(true);
+    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'slackbot', conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, attachments: false, reply: false, editTicket: false, internalNote: false, escalate: false, linearIssue: false }], updatedAt: '2026-11-07T10:00:00.000Z', catalog: [standing(true, false)] }).success).toBe(true);
   });
 
   it('says, for each enabled client, every one of the four content permissions of ADR-0104 §7', () => {
-    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'claude', conversation: false, internalNotes: true, escalationDialogue: false, ticketData: false, reply: false, editTicket: false, internalNote: false, escalate: false, linearIssue: false }], updatedAt: null, catalog: [] }).success).toBe(true);
+    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'claude', conversation: false, internalNotes: true, escalationDialogue: false, ticketData: false, attachments: false, reply: false, editTicket: false, internalNote: false, escalate: false, linearIssue: false }], updatedAt: null, catalog: [] }).success).toBe(true);
     expect(mcpClientsSchema.safeParse({ clients: [{ client: 'claude' }], updatedAt: null, catalog: [] }).success).toBe(false);
     expect(mcpClientsSchema.safeParse({ clients: [{ client: 'claude', conversation: false, internalNotes: true, escalationDialogue: false }], updatedAt: null, catalog: [] }).success).toBe(false);
+  });
+
+  it('says the attachments permission of a client too (ADR-0157 §1), and takes it off when left out of the request', () => {
+    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'claude', conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, attachments: true, reply: false, editTicket: false, internalNote: false, escalate: false, linearIssue: false }], updatedAt: null, catalog: [] }).success).toBe(true);
+    expect(configureMcpClientsRequestSchema.safeParse({ clients: [{ client: 'claude', attachments: true }] }).success).toBe(true);
+    expect(configureMcpClientsRequestSchema.safeParse({ clients: [{ client: 'claude', attachments: 'yes' }] }).success).toBe(false);
   });
 
   it('says that Slackbot waits for the signing secret of the Slack app (ADR-0077 §5)', () => {
@@ -139,7 +145,7 @@ describe('the MCP clients setting (ADR-0103 §6)', () => {
     ['the same client twice', { clients: [{ client: 'slackbot' }, { client: 'slackbot' }] }],
     ['a client as a bare name', { clients: ['slackbot'] }],
     ['a content permission that is not a flag', { clients: [{ client: 'slackbot', conversation: 'yes' }] }],
-    ['a content kind ADR-0104 does not have', { clients: [{ client: 'slackbot', attachments: true }] }],
+    ['a content kind that does not exist', { clients: [{ client: 'slackbot', ticketNotes: true }] }],
     ['anything else beside the clients', { clients: [], productId: 'x' }],
   ])('refuses %s', (_, body) => {
     expect(configureMcpClientsRequestSchema.safeParse(body).success).toBe(false);
@@ -445,8 +451,8 @@ describe('the ticket data of get_ticket (ADR-0104 §5)', () => {
     expect(parsed({ fields: [{ ...field, type: 'CONTEXT' }] })).toBe(false);
   });
 
-  it('offers its own OAuth scope after the escalation dialogue (ADR-0104 §2) and one per action group of ADR-0156 §7', () => {
-    expect(MCP_OAUTH_SCOPES).toEqual(['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes', 'mcp:escalation-dialogue', 'mcp:ticket-data', 'mcp:reply', 'mcp:edit', 'mcp:note', 'mcp:escalate', 'mcp:linear']);
+  it('offers its own OAuth scope after the escalation dialogue (ADR-0104 §2), mcp:attachments after them (ADR-0157 §1) and one per action group of ADR-0156 §7', () => {
+    expect(MCP_OAUTH_SCOPES).toEqual(['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes', 'mcp:escalation-dialogue', 'mcp:ticket-data', 'mcp:attachments', 'mcp:reply', 'mcp:edit', 'mcp:note', 'mcp:escalate', 'mcp:linear']);
   });
 });
 

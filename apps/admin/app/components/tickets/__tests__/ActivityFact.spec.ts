@@ -29,6 +29,14 @@ describe('one fact of the history (ADR-0067 §2, §9)', () => {
       expect(line.get('[data-part="via-mcp-client"]').text()).toBe('vía Claude');
     });
 
+    // ADR-0157 §6: «{agente} obtuvo el adjunto «{archivo}» vía {cliente}»: the same mark as every other fact.
+    it('says «vía {client}» after the attachment an agent obtained', () => {
+      const obtained = { id: 'e8', type: 'ATTACHMENT_OBTAINED', occurredAt: linked.occurredAt, actor: { type: 'AGENT', id: 'a1', viaMcpClient: 'claude' }, attachmentId: 'f1', fileName: 'crash-log.txt' } as TicketActivityEntry;
+      const line = make(obtained).get('button');
+      expect(line.get('[data-part="what"]').text()).toBe('Ada Agent obtuvo el adjunto «crash-log.txt»');
+      expect(line.get('[data-part="via-mcp-client"]').text()).toBe('vía Claude');
+    });
+
     it('says nothing more for a fact the agent made in the panel, and for any other actor', () => {
       expect(make(priority({ type: 'AGENT', id: 'a1' })).find('[data-part="via-mcp-client"]').exists()).toBe(false);
       expect(make(priority({ type: 'AUTOMATION', id: 'r1' })).find('[data-part="via-mcp-client"]').exists()).toBe(false);

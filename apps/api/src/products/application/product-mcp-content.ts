@@ -14,7 +14,7 @@ import { loadProduct } from './acknowledgement-settings.js';
 import type { McpContentDelegation } from './ports/mcp-content-delegation.js';
 import type { ProductMcpContentPolicy } from './product-mcp-content.policy.js';
 
-/** What the panel reads: the four switches, and whether the caller may change them now (it shows them as editable only then). */
+/** What the panel reads: the five switches, and whether the caller may change them now (it shows them as editable only then). */
 export interface ProductMcpContentView extends McpContentFlags {
   readonly mayConfigure: boolean;
 }
@@ -23,7 +23,7 @@ export interface ConfigureProductMcpContentCommand {
   readonly actor: ActorRef;
   /** The caller's text: it arrives in a path. */
   readonly productId: string;
-  /** The four switches after the change (the whole setting). */
+  /** The five switches after the change (the whole setting). */
   readonly content: McpContentFlags;
   readonly correlationId?: string;
 }
@@ -35,7 +35,7 @@ export type ConfigureProductMcpContentError =
 const delegatedFor = async (actor: ActorRef, delegation: McpContentDelegation): Promise<boolean> => (actor.type === 'AGENT' && isTenantAdmin(actor) ? true : delegation.productAdminsMayConfigure());
 
 /**
- * ADR-0104 §7: turns the four kinds of MCP content of a product on and off (the second key: a kind leaves only to a client that also has its permission).
+ * ADR-0104 §7: turns the five kinds of MCP content of a product on and off (the second key: a kind leaves only to a client that also has its permission).
  * Policy first (`ProductMcpContentPolicy`: a TENANT_ADMIN in any product, a PRODUCT_ADMIN of the product while the organization delegates it); the same flags
  * write nothing; a change is audited with the flags (`products.mcp-content-configured`), never content.
  */

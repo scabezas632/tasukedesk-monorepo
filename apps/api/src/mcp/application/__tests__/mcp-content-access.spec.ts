@@ -47,6 +47,21 @@ describe('which kinds of ticket content an MCP client may receive for a product'
     expect(await access({}, {}).kindsFor('claude', PRODUCT)).toEqual([]);
   });
 
+  it('treats attachments (ADR-0157 §1) as one more kind with its own two keys, and never lets it open another kind or be opened by one', async () => {
+    const attachmentsOnly = access({ claude: { ...NO_MCP_CONTENT, attachments: true } }, { [PRODUCT]: { ...NO_MCP_CONTENT, attachments: true, conversation: true, internalNotes: true } });
+    expect(await attachmentsOnly.kindsFor('claude', PRODUCT)).toEqual(['attachments']);
+    expect(await attachmentsOnly.kindsInAnyOf('claude', [PRODUCT])).toEqual(['attachments']);
+    expect(await attachmentsOnly.productsAllowing('claude', [PRODUCT], 'conversation')).toEqual([]);
+    expect(await attachmentsOnly.productsAllowing('claude', [PRODUCT], 'attachments')).toEqual([PRODUCT]);
+
+    const withoutSwitch = access({ claude: { ...NO_MCP_CONTENT, attachments: true, conversation: true } }, { [PRODUCT]: { ...NO_MCP_CONTENT, conversation: true } });
+    expect(await withoutSwitch.kindsFor('claude', PRODUCT)).toEqual(['conversation']);
+
+    const withoutPermission = access({ claude: { ...NO_MCP_CONTENT, conversation: true } }, { [PRODUCT]: { ...NO_MCP_CONTENT, conversation: true, attachments: true } });
+    expect(await withoutPermission.kindsFor('claude', PRODUCT)).toEqual(['conversation']);
+    expect(await withoutPermission.allows('claude', PRODUCT, 'attachments')).toBe(false);
+  });
+
   it('is each kind whose two keys are on, and only those: turning one on never turns on another', async () => {
     const both = access(
       { claude: { ...NO_MCP_CONTENT, conversation: true, internalNotes: true, ticketData: true } },
@@ -69,14 +84,14 @@ describe('which kinds of ticket content an MCP client may receive for a product'
 
   it('is nothing for a ticket without a product (triage), without asking for any switch', async () => {
     const products = new FakeProductSwitches({});
-    const triage = new McpContentAccess(new FakeClientPermissions({ claude: { conversation: true, internalNotes: true, escalationDialogue: true, ticketData: true } }), products);
+    const triage = new McpContentAccess(new FakeClientPermissions({ claude: { conversation: true, internalNotes: true, escalationDialogue: true, ticketData: true, attachments: true } }), products);
 
     expect(await triage.kindsFor('claude', null)).toEqual([]);
     expect(products.asked).toEqual([]);
   });
 
   it('asks no product while the client has no permission at all', async () => {
-    const products = new FakeProductSwitches({ [PRODUCT]: { conversation: true, internalNotes: true, escalationDialogue: true, ticketData: true } });
+    const products = new FakeProductSwitches({ [PRODUCT]: { conversation: true, internalNotes: true, escalationDialogue: true, ticketData: true, attachments: true } });
 
     expect(await new McpContentAccess(new FakeClientPermissions({}), products).kindsFor('claude', PRODUCT)).toEqual([]);
     expect(products.asked).toEqual([]);

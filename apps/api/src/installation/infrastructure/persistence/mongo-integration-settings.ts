@@ -52,6 +52,8 @@ export interface McpClientEntryDoc {
   internalNotes?: boolean;
   escalationDialogue?: boolean;
   ticketData?: boolean;
+  /** ADR-0157 §1: whether the client may receive the attachments of the messages it may read; absent: off (an entry of before ADR-0157 reads the same, no migration). */
+  attachments?: boolean;
   /** ADR-0153 §5: whether the client may reply to tickets as the agent; absent: off (an entry of before ADR-0153 reads the same, no migration). */
   reply?: boolean;
   /** ADR-0156 §8: whether the client may edit tickets, add internal notes, escalate them and create their Linear issue as the agent; absent: off (an entry of before ADR-0156 reads the same, no migration). */
@@ -68,6 +70,7 @@ const McpClientEntrySchema = new Schema<McpClientEntryDoc>(
     internalNotes: { type: Boolean, required: false },
     escalationDialogue: { type: Boolean, required: false },
     ticketData: { type: Boolean, required: false },
+    attachments: { type: Boolean, required: false },
     reply: { type: Boolean, required: false },
     editTicket: { type: Boolean, required: false },
     internalNote: { type: Boolean, required: false },
@@ -167,7 +170,7 @@ export class MongoIntegrationSettings implements IntegrationSettings, McpActionL
     const stored = (await this.settings.findOne({}))?.mcpClients?.value ?? [];
     const entriesOfUnknownClients = stored.filter((entry) => !isMcpClientId(entry.client)).map((entry): McpClientEntryDoc => ({ ...entry }));
     const value: McpClientEntryDoc[] = [
-      ...clients.map((entry) => ({ client: entry.client, conversation: entry.conversation, internalNotes: entry.internalNotes, escalationDialogue: entry.escalationDialogue, ticketData: entry.ticketData, ...mcpActionsOf(entry) })),
+      ...clients.map((entry) => ({ client: entry.client, conversation: entry.conversation, internalNotes: entry.internalNotes, escalationDialogue: entry.escalationDialogue, ticketData: entry.ticketData, attachments: entry.attachments, ...mcpActionsOf(entry) })),
       ...entriesOfUnknownClients,
     ];
     await this.settings.updateOne({}, { $set: { mcpClients: { value, updatedAt: at, updatedBy: toBinary(agentId) } } }, { upsert: true });

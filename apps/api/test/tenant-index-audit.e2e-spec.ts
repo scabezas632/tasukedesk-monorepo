@@ -75,6 +75,8 @@ const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
   { collection: 'system_notice_quotas', key: '{"expiresAt":1}', reason: 'A TTL index must be single-field (MongoDB): it forgets a recipient a window after its last notice (ADR-0050 §4.5).' },
   { collection: 'mcp_authorization_codes', key: ID_KEY, reason: 'Keyed by the SHA-256 of a 256-bit random authorization code, unique across tenants; read through the chokepoint, which adds the tenant (ADR-0103 §4).' },
   { collection: 'mcp_authorization_codes', key: '{"expiresAt":1}', reason: 'A TTL index must be single-field (MongoDB): it removes an MCP authorization code a day after it expired (ADR-0103 §4).' },
+  { collection: 'mcp_attachment_downloads', key: ID_KEY, reason: 'Keyed by the SHA-256 of a 256-bit random download token, unique across tenants; read through the chokepoint, which adds the tenant (ADR-0157 §5).' },
+  { collection: 'mcp_attachment_downloads', key: '{"expiresAt":1}', reason: 'A TTL index must be single-field (MongoDB): it removes a single-use download link an hour after it expired (ADR-0157 §5).' },
   { collection: 'agent_invitations', key: ID_KEY, reason: 'Keyed by the SHA-256 of a 256-bit random link value, unique across tenants; read through the chokepoint, which adds the tenant (ADR-0069 §3).' },
   // Linear (ADR-0124). Each collection leads its own indexes with tenantId; these are the ones MongoDB requires otherwise.
   { collection: 'linear_connection_attempts', key: ID_KEY, reason: 'Keyed by the SHA-256 of a 256-bit random OAuth state, unique across tenants; read through the chokepoint, which adds the tenant (ADR-0124 §1).' },

@@ -271,9 +271,9 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
   // Product owner decision 2026-11-25 (ADR-0104 §7): the trail shows which kinds of ticket content were turned on or off, as flags and the client id only.
   describe('the MCP content facts (ADR-0104 §7: flags and the client id, each only on its own event)', () => {
     const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
-    const FLAGS = { conversation: true, internalNotes: false, escalationDialogue: false, ticketData: true };
+    const FLAGS = { conversation: true, internalNotes: false, escalationDialogue: false, ticketData: true, attachments: true };
 
-    it('keeps the four flags of a product\'s MCP content switches', () => {
+    it('keeps the five flags of a product\'s MCP content switches', () => {
       expect(factsOf({ productId: PRODUCT, ...FLAGS }, 'products.mcp-content-configured')).toEqual({ productId: PRODUCT, ...FLAGS });
     });
 
@@ -281,7 +281,7 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
       expect(factsOf({ productAdminsMayConfigure: true }, 'installation.mcp-content-delegation-configured')).toEqual({ productAdminsMayConfigure: true });
     });
 
-    it('keeps each enabled client with its four flags, and nothing else of an entry', () => {
+    it('keeps each enabled client with its five flags, and nothing else of an entry', () => {
       const payload = { clients: [{ client: 'claude', ...FLAGS, note: 'Jane wrote' }, { client: 'slackbot', conversation: false }] };
       expect(factsOf(payload, 'installation.mcp-clients-configured')).toEqual({ clients: [{ client: 'claude', ...FLAGS }, { client: 'slackbot', conversation: false }] });
     });
@@ -328,7 +328,7 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
       ['a number', 1],
       ['null', null],
     ])('drops a content flag that holds %s, keeping the flags that are booleans', (_, value) => {
-      expect(factsOf({ productId: PRODUCT, ...FLAGS, conversation: value }, 'products.mcp-content-configured')).toEqual({ productId: PRODUCT, internalNotes: false, escalationDialogue: false, ticketData: true });
+      expect(factsOf({ productId: PRODUCT, ...FLAGS, conversation: value }, 'products.mcp-content-configured')).toEqual({ productId: PRODUCT, internalNotes: false, escalationDialogue: false, ticketData: true, attachments: true });
       expect(factsOf({ productAdminsMayConfigure: value }, 'installation.mcp-content-delegation-configured')).toEqual({});
     });
   });

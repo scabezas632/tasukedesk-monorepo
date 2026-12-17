@@ -287,6 +287,7 @@ import { CANNED_RESPONSE_ATTACHMENT_COPIER, CANNED_RESPONSE_FILE_STORE, CANNED_R
 import { GetTicketActivity } from './application/get-ticket-activity.js';
 import { GetTicketParticipants } from './application/get-ticket-participants.js';
 import { ChangeTicketParticipants } from './application/change-ticket-participants.js';
+import { RecordAttachmentObtained } from './application/record-attachment-obtained.js';
 import type { SupportAddressDirectory, SystemNoticeLog } from './application/ports/system-notice.log.js';
 import type { ParticipantContactsDirectory } from './application/ports/participant-contacts.directory.js';
 
@@ -1204,6 +1205,13 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
       inject: [TICKET_REPOSITORY, TicketAccessPolicy, EMAIL_CONVERSATION_REPOSITORY, TICKET_PARTICIPANT_CONTACTS, ESCALATED_TEAMS_READER],
     },
     {
+      // ADR-0157 §6: the fact in the history of a file an MCP client obtained; the `get_attachment` tool calls it with the first page.
+      provide: RecordAttachmentObtained,
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, attachments: AttachmentRepository, events: EventRecorder, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
+        new RecordAttachmentObtained({ tickets, messages, attachments, events, unitOfWork, contexts }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
       // ADR-0141: the help desk adds and removes who is in copy on an e-mail ticket; answers the read above.
       provide: ChangeTicketParticipants,
       useFactory: (
@@ -1434,6 +1442,6 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
   ],
   // ATTACHMENT_REPOSITORY: the Slack threads list the names of a message's files (ADR-0070 §2), never the files.
   // TICKET_NUMBER_SEQUENCE, ATTACHMENT_STORE, MALWARE_SCANNER, OPEN_ESCALATIONS_READER: the import command builds `ImportHistoricalTicket` with them (ADR-0078, ZendeskImportModule).
-  exports: [PreviewTicketMigration, StartTicketMigration, GetTicketMigration, TICKET_ACTIVITY_STORE, AUTOMATION_TICKET_GATEWAY, AUTOMATION_TICKET_DIRECTORY, AUTOMATION_TRIAL_TICKETS, TICKET_NUMBER_SEQUENCE, ATTACHMENT_STORE, MALWARE_SCANNER, OPEN_ESCALATIONS_READER, CANNED_RESPONSE_TARGET_DIRECTORY, CANNED_RESPONSE_FILE_STORE, CANNED_RESPONSE_ATTACHMENT_COPIER, TICKET_RELATION_MODEL, ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SyncTicketWithEscalations, ReceiveEmail, RecordReplyDeliveryReport, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, PRODUCT_MAILBOX_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, SUPPORT_ADDRESS_DIRECTORY, SendSystemNotice, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, SendReplyNow, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, ChangeTicketTags, ChangeTicketCustomFields, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, MoveTicketToProduct, ListTickets, CountTicketsByStatus, CountTickets, GetTicket, ListRelatedTickets, GetTicketSearchEngine, ChooseTicketSearchEngine, SearchTickets],
+  exports: [OpenAttachment, RecordAttachmentObtained, PreviewTicketMigration, StartTicketMigration, GetTicketMigration, TICKET_ACTIVITY_STORE, AUTOMATION_TICKET_GATEWAY, AUTOMATION_TICKET_DIRECTORY, AUTOMATION_TRIAL_TICKETS, TICKET_NUMBER_SEQUENCE, ATTACHMENT_STORE, MALWARE_SCANNER, OPEN_ESCALATIONS_READER, CANNED_RESPONSE_TARGET_DIRECTORY, CANNED_RESPONSE_FILE_STORE, CANNED_RESPONSE_ATTACHMENT_COPIER, TICKET_RELATION_MODEL, ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SyncTicketWithEscalations, ReceiveEmail, RecordReplyDeliveryReport, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, PRODUCT_MAILBOX_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, SUPPORT_ADDRESS_DIRECTORY, SendSystemNotice, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, SendReplyNow, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, ChangeTicketTags, ChangeTicketCustomFields, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, MoveTicketToProduct, ListTickets, CountTicketsByStatus, CountTickets, GetTicket, ListRelatedTickets, GetTicketSearchEngine, ChooseTicketSearchEngine, SearchTickets],
 })
 export class TicketingModule {}

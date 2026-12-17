@@ -36,8 +36,8 @@ const actsToo = computed(() => props.consent.scopes.some((scope) => ACTION_SCOPE
  * What the AI may not read, by the scopes asked for: with the facts alone, nothing people write (one line); with a content scope, each kind of content it was
  * not given by name, then what never leaves whatever is given. A scope the panel does not know never removes a line: it can only describe less, never more.
  */
-/** The line of each content scope (every scope of the contract but the facts and the action scopes), in the order the consent says them: a new scope fails the build until it has one. */
-const CANNOT_READ: Readonly<Record<Exclude<McpConsentScopesItem, 'mcp:tickets' | ActionScope>, string>> = {
+/** The line of each content scope (every scope of the contract but the facts, the attachments, which changes the last line instead, and the action scopes), in the order the consent says them: a new scope fails the build until it has one. */
+const CANNOT_READ: Readonly<Record<Exclude<McpConsentScopesItem, 'mcp:tickets' | 'mcp:attachments' | ActionScope>, string>> = {
   'mcp:conversation': 'auth.mcp.consent.cannotReadConversation',
   'mcp:internal-notes': 'auth.mcp.consent.cannotReadNotes',
   'mcp:escalation-dialogue': 'auth.mcp.consent.cannotReadDialogue',
@@ -47,7 +47,9 @@ const cannotRead = computed((): string[] => {
   if (!readsContent.value) return [t('auth.mcp.consent.cannotRead')];
   const asked = new Set<string>(props.consent.scopes);
   const kinds = Object.entries(CANNOT_READ) as [McpConsentScopesItem, string][];
-  return [...kinds.filter(([scope]) => !asked.has(scope)).map(([, key]) => t(key)), t('auth.mcp.consent.cannotReadOther')];
+  // ADR-0157 §1: with `mcp:attachments` asked, the last line no longer says it cannot see the content of the attachments, only what is still never shown.
+  const other = asked.has('mcp:attachments') ? 'auth.mcp.consent.cannotReadOtherWithAttachments' : 'auth.mcp.consent.cannotReadOther';
+  return [...kinds.filter(([scope]) => !asked.has(scope)).map(([, key]) => t(key)), t(other)];
 });
 /**
  * A scope in words (`auth.mcp.consent.scopes.<name>`). One this panel has no words for yet is never hidden and never passed off as described: it reads as a

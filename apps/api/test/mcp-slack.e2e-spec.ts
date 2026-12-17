@@ -184,7 +184,7 @@ describe('the Slackbot MCP gate: POST /v1/mcp/slack', () => {
       const specialists = (await w.teamIdsOf(w.grace))[0] as string;
       await w.as(w.http.post(`/v1/tickets/${ticket.id}/escalations`), w.agent(w.ada)).send({ teamId: specialists, reason: 'Canary reason', summary: `Canary summary for ${SECRET_EMAIL}` }).expect(201);
       await open();
-      const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false };
+      const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, attachments: false };
       const keys = async (client: boolean, product: boolean) => {
         await w.http.put('/v1/mcp-clients').set(world.owner).send({ clients: [{ client: 'slackbot', conversation: true, escalationDialogue: client }] }).expect(200);
         await w.http.put(`/v1/products/${w.productA}/mcp-content`).set(world.owner).send({ ...OFF, conversation: true, escalationDialogue: product }).expect(204);

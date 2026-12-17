@@ -2866,6 +2866,7 @@ export const ConfigureMcpClientsRequestClientsItemClient = {
 } as const;
 
 export type ConfigureMcpClientsRequestClientsItem = {
+  attachments?: boolean;
   client: ConfigureMcpClientsRequestClientsItemClient;
   conversation?: boolean;
   editTicket?: boolean;
@@ -2908,6 +2909,7 @@ export interface ConfigureProductMcpActionsRequest {
 }
 
 export interface ConfigureProductMcpContentRequest {
+  attachments?: boolean;
   conversation: boolean;
   escalationDialogue: boolean;
   internalNotes: boolean;
@@ -5409,6 +5411,7 @@ export const McpClientsClientsItemClient = {
 } as const;
 
 export type McpClientsClientsItem = {
+  attachments: boolean;
   client: McpClientsClientsItemClient;
   conversation: boolean;
   editTicket: boolean;
@@ -5451,6 +5454,7 @@ export const McpConsentScopesItem = {
   'mcp:internal-notes': 'mcp:internal-notes',
   'mcp:escalation-dialogue': 'mcp:escalation-dialogue',
   'mcp:ticket-data': 'mcp:ticket-data',
+  'mcp:attachments': 'mcp:attachments',
   'mcp:reply': 'mcp:reply',
   'mcp:edit': 'mcp:edit',
   'mcp:note': 'mcp:note',
@@ -6330,6 +6334,7 @@ export interface ProductMcpActions {
 }
 
 export interface ProductMcpContent {
+  attachments: boolean;
   conversation: boolean;
   escalationDialogue: boolean;
   internalNotes: boolean;
@@ -8576,6 +8581,20 @@ export type TicketActivityEntry = {
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   occurredAt: string;
   type: 'ATTACHMENTS_EXPIRED';
+} | {
+  actor: TicketActivityActor;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  attachmentId: string;
+  /**
+     * @minLength 1
+     * @maxLength 255
+     */
+  fileName: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  occurredAt: string;
+  type: 'ATTACHMENT_OBTAINED';
 } | {
   actor: TicketActivityActor;
   /**

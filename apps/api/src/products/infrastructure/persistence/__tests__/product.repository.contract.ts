@@ -238,11 +238,11 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
 
     it('persists the MCP content switches of a product kind by kind (ADR-0104 §7), turns them off again, and keeps a product that never set them off', async () => {
       const [configured, plain] = [aProduct('TI', 'TI'), aProduct('FIN')];
-      const off = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false };
-      configured.configureMcpContent({ ...off, internalNotes: true, ticketData: true }, ctx);
+      const off = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, attachments: false };
+      configured.configureMcpContent({ ...off, internalNotes: true, ticketData: true, attachments: true }, ctx);
       expectOk(await world.repository.save(configured));
       expectOk(await world.repository.save(plain));
-      expect((await stored(configured)).mcpContent).toEqual({ ...off, internalNotes: true, ticketData: true });
+      expect((await stored(configured)).mcpContent).toEqual({ ...off, internalNotes: true, ticketData: true, attachments: true });
       expect((await stored(plain)).mcpContent).toEqual(off);
 
       const reloaded = await stored(configured);
@@ -253,12 +253,12 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
 
     it('persists the MCP action switches of a product (ADR-0153 §5), turns them off again, keeps a product that never set them off and leaves its MCP content as it was', async () => {
       const [configured, plain] = [aProduct('TI', 'TI'), aProduct('FIN')];
-      configured.configureMcpContent({ conversation: true, internalNotes: false, escalationDialogue: false, ticketData: false }, ctx);
+      configured.configureMcpContent({ conversation: true, internalNotes: false, escalationDialogue: false, ticketData: false, attachments: false }, ctx);
       configured.configureMcpActions(mcpActionsOf({ reply: true, editTicket: true, linearIssue: true }), ctx);
       expectOk(await world.repository.save(configured));
       expectOk(await world.repository.save(plain));
       expect((await stored(configured)).mcpActions).toEqual({ reply: true, editTicket: true, internalNote: false, escalate: false, linearIssue: true });
-      expect((await stored(configured)).mcpContent).toEqual({ conversation: true, internalNotes: false, escalationDialogue: false, ticketData: false });
+      expect((await stored(configured)).mcpContent).toEqual({ conversation: true, internalNotes: false, escalationDialogue: false, ticketData: false, attachments: false });
       expect((await stored(plain)).mcpActions).toEqual(NO_MCP_ACTIONS);
 
       const reloaded = await stored(configured);

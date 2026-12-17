@@ -70,6 +70,7 @@ import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
 import { TicketingModule } from '../ticketing/ticketing.module.js';
 import { ATTACHMENT_REPOSITORY, TICKET_REPOSITORY } from '../ticketing/ticketing.tokens.js';
 import {
+  MCP_ATTACHMENT_FILES,
   MCP_ATTACHMENT_NAME_LENGTH,
   MCP_ATTACHMENT_NAMES,
   MCP_CONVERSATION_MESSAGES,
@@ -143,7 +144,26 @@ import { ListTopics } from '../products/application/list-topics.js';
 import type { ProductMemberReader } from '../products/application/ports/product-member.reader.js';
 import type { ProductAgentDirectory } from '../ticketing/application/ports/product-agent.directory.js';
 import { searchTicketsTool } from './infrastructure/tools/search-tickets.tool.js';
-import { MCP_ACCESS_TOKENS, MCP_RATE_LIMIT_WINDOW_MODEL, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REPOSITORY, MCP_TOOL_SERVER, TICKET_DATA_READER, TICKET_FACTS_READER } from './mcp.tokens.js';
+import { DownloadMcpAttachment } from './application/download-mcp-attachment.js';
+import { IssueMcpAttachmentDownloadLink } from './application/issue-mcp-attachment-download-link.js';
+import type { McpAttachmentDownloadLinkStore, McpAttachmentRecheck, McpDownloadTokens } from './application/ports/mcp-attachment-download.js';
+import { CryptoMcpDownloadTokens } from './infrastructure/download/crypto-mcp-download-tokens.js';
+import { AccessMcpAttachmentRecheck } from './infrastructure/download/access-mcp-attachment-recheck.js';
+import { McpAttachmentAccess } from './application/mcp-attachment-access.js';
+import { McpGetAttachment } from './application/mcp-get-attachment.js';
+import { getAttachmentTool } from './infrastructure/tools/get-attachment.tool.js';
+import { RecordAttachmentObtained } from '../ticketing/application/record-attachment-obtained.js';
+import { ResolverMcpDownloadTenants } from './infrastructure/download/resolver-mcp-download-tenants.js';
+import { McpAttachmentDownloadsController } from './infrastructure/http/mcp-attachment-downloads.controller.js';
+import { McpAttachmentDownloadLinkSchema } from './infrastructure/persistence/mcp-attachment-download-link.schema.js';
+import type { McpAttachmentDownloadLinkDoc } from './infrastructure/persistence/mcp-attachment-download-link.schema.js';
+import { MongoMcpAttachmentDownloadLinkStore } from './infrastructure/persistence/mongo-mcp-attachment-download-link.store.js';
+import { OpenAttachment } from '../ticketing/application/open-attachment.js';
+import { TENANT_RESOLVER } from '../shared/infrastructure/directory/directory.tokens.js';
+import type { TenantResolver } from '../shared/infrastructure/tenancy/tenant-resolver.js';
+import type { AgentActors } from '../shared/application/agent-actors.js';
+import { AGENT_ACTORS } from '../identity/identity.tokens.js';
+import { MCP_ATTACHMENT_DOWNLOAD_LINK_MODEL, MCP_ATTACHMENT_DOWNLOAD_LINKS, MCP_ATTACHMENT_RECHECK, MCP_DOWNLOAD_TOKENS, MCP_ACCESS_TOKENS, MCP_RATE_LIMIT_WINDOW_MODEL, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REPOSITORY, MCP_TOOL_SERVER, TICKET_DATA_READER, TICKET_FACTS_READER } from './mcp.tokens.js';
 
 /**
  * ADR-0103 §1, ADR-0077 §1: the common tool layer of the MCP server, an inbound adapter that turns each tool call into a call of an existing use
@@ -152,6 +172,7 @@ import { MCP_ACCESS_TOKENS, MCP_RATE_LIMIT_WINDOW_MODEL, MCP_SIGNING_KEY_RING_MO
  * and the access tokens signed with it, for the authorization server (slice 3b) and the `/v1/mcp` gate (slice 3c).
  */
 @Module({
+  controllers: [McpAttachmentDownloadsController],
   imports: [SharedModule, SecretSealingModule, IdentityModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, EscalationStoreModule, EscalationsModule, IntegrationSettingsModule, LinearModule, McpRateLimitsModule],
   providers: [
     // ADR-0104 §7: which kinds of ticket content a client may receive for a product (its two keys), for the content tools (ADR-0104 §5).
@@ -206,7 +227,7 @@ import { MCP_ACCESS_TOKENS, MCP_RATE_LIMIT_WINDOW_MODEL, MCP_SIGNING_KEY_RING_MO
           conversation: new GetTicketConversation({
             tickets,
             texts: new StoreTicketTexts({ tickets: ticketRepository, contacts }),
-            limits: { messages: MCP_CONVERSATION_MESSAGES, textLength: MCP_MESSAGE_TEXT_LENGTH, attachmentNames: MCP_ATTACHMENT_NAMES, attachmentNameLength: MCP_ATTACHMENT_NAME_LENGTH },
+            limits: { messages: MCP_CONVERSATION_MESSAGES, textLength: MCP_MESSAGE_TEXT_LENGTH, attachmentNames: MCP_ATTACHMENT_NAMES, attachmentNameLength: MCP_ATTACHMENT_NAME_LENGTH, files: MCP_ATTACHMENT_FILES },
           }),
         }),
       inject: [TICKET_FACTS_READER, GetTicket, TICKET_REPOSITORY, CONTACT_REPOSITORY, McpContentAccess],
@@ -400,12 +421,80 @@ import { MCP_ACCESS_TOKENS, MCP_RATE_LIMIT_WINDOW_MODEL, MCP_SIGNING_KEY_RING_MO
         note: McpAddInternalNote,
         escalate: McpEscalateTicket,
         linear: McpOpenLinearIssue,
+        attachment: McpGetAttachment,
       ) =>
         new McpToolServer(
-          [getTicketTool(ticket), searchTicketsTool(search), countTicketsTool(count), listMyEscalationsTool(escalations), getTicketConversationTool(conversation), getEscalationDialogueTool(dialogue), listTicketFieldsTool(fields), replyToTicketTool(reply), getTicketOptionsTool(options), updateTicketTool(update), addInternalNoteTool(note), escalateTicketTool(escalate), openLinearIssueTool(linear)],
+          [getTicketTool(ticket), searchTicketsTool(search), countTicketsTool(count), listMyEscalationsTool(escalations), getTicketConversationTool(conversation), getEscalationDialogueTool(dialogue), listTicketFieldsTool(fields), replyToTicketTool(reply), getTicketOptionsTool(options), updateTicketTool(update), addInternalNoteTool(note), escalateTicketTool(escalate), openLinearIssueTool(linear), getAttachmentTool(attachment)],
           { clock, logger: new NestAppLogger('Mcp'), version: parseMigrationsEnv(process.env).appVersion ?? '0.0.0' },
         ),
-      inject: [CLOCK, GetTicketFacts, SearchTicketFacts, CountTicketFacts, ListEscalationFacts, McpTicketConversation, McpEscalationDialogue, McpTicketFields, McpReplyToTicket, McpTicketOptions, McpUpdateTicket, McpAddInternalNote, McpEscalateTicket, McpOpenLinearIssue],
+      inject: [CLOCK, GetTicketFacts, SearchTicketFacts, CountTicketFacts, ListEscalationFacts, McpTicketConversation, McpEscalationDialogue, McpTicketFields, McpReplyToTicket, McpTicketOptions, McpUpdateTicket, McpAddInternalNote, McpEscalateTicket, McpOpenLinearIssue, McpGetAttachment],
+    },
+    {
+      // ADR-0157 §5: the links of `get_attachment`'s single-use downloads, in a collection of their own among the organizations' (a new one: nothing existing changes shape).
+      provide: MCP_ATTACHMENT_DOWNLOAD_LINK_MODEL,
+      useFactory: (models: TenantModels) => models.model<McpAttachmentDownloadLinkDoc>('McpAttachmentDownloadLink', McpAttachmentDownloadLinkSchema),
+      inject: [TENANT_MODELS],
+    },
+    {
+      provide: MCP_ATTACHMENT_DOWNLOAD_LINKS,
+      useFactory: (model: Model<McpAttachmentDownloadLinkDoc>, tenantContext: TenantContext): McpAttachmentDownloadLinkStore => new MongoMcpAttachmentDownloadLinkStore(new TenantScopedCollection(model, tenantContext)),
+      inject: [MCP_ATTACHMENT_DOWNLOAD_LINK_MODEL, TENANT_CONTEXT],
+    },
+    { provide: MCP_DOWNLOAD_TOKENS, useFactory: (): McpDownloadTokens => new CryptoMcpDownloadTokens() },
+    {
+      // ADR-0157 §2: the one check of `get_attachment` and of the re-check of a link, read with the panel's `GetTicket` and the two keys of each kind.
+      provide: McpAttachmentAccess,
+      useFactory: (tickets: GetTicket, access: McpContentAccess) => new McpAttachmentAccess({ tickets, access }),
+      inject: [GetTicket, McpContentAccess],
+    },
+    {
+      // ADR-0157 §3: `get_attachment` behind the shared check, with the panel's `OpenAttachment`, the single-use link, the fact in the history and the shared reader of the texts.
+      provide: McpGetAttachment,
+      useFactory: (
+        facts: TicketFactsReader,
+        access: McpAttachmentAccess,
+        open: OpenAttachment,
+        link: IssueMcpAttachmentDownloadLink,
+        record: RecordAttachmentObtained,
+        ticketRepository: TicketRepository,
+        contacts: ContactRepository,
+        content: McpContentAccess,
+      ) => new McpGetAttachment({ facts, access, open, link, record, texts: new StoreTicketTexts({ tickets: ticketRepository, contacts }), content }),
+      inject: [TICKET_FACTS_READER, McpAttachmentAccess, OpenAttachment, IssueMcpAttachmentDownloadLink, RecordAttachmentObtained, TICKET_REPOSITORY, CONTACT_REPOSITORY, McpContentAccess],
+    },
+    // ADR-0157 §5: the re-check when a link is used: the conditions of §2 again, as the agent and the client of the link.
+    { provide: MCP_ATTACHMENT_RECHECK, useFactory: (access: McpAttachmentAccess): McpAttachmentRecheck => new AccessMcpAttachmentRecheck(access), inject: [McpAttachmentAccess] },
+    {
+      provide: IssueMcpAttachmentDownloadLink,
+      useFactory: (links: McpAttachmentDownloadLinkStore, tokens: McpDownloadTokens, clock: Clock) => new IssueMcpAttachmentDownloadLink({ links, tokens, clock }),
+      inject: [MCP_ATTACHMENT_DOWNLOAD_LINKS, MCP_DOWNLOAD_TOKENS, CLOCK],
+    },
+    {
+      // ADR-0157 §4, §5: the public download. The agent is rebuilt as the OAuth gate does (`AgentActors`), the file opened by the panel's `OpenAttachment`, and the text
+      // redacted with the reader `get_ticket_conversation` uses.
+      provide: DownloadMcpAttachment,
+      useFactory: (
+        resolver: TenantResolver,
+        tokens: McpDownloadTokens,
+        links: McpAttachmentDownloadLinkStore,
+        clock: Clock,
+        actors: AgentActors,
+        recheck: McpAttachmentRecheck,
+        open: OpenAttachment,
+        ticketRepository: TicketRepository,
+        contacts: ContactRepository,
+      ) =>
+        new DownloadMcpAttachment({
+          tenants: new ResolverMcpDownloadTenants(resolver),
+          tokens,
+          links,
+          clock,
+          agents: { actorOf: async (tenantId, agentId) => (await actors.actorOf(tenantId, agentId)).match({ Some: (actor): typeof actor | undefined => actor, None: () => undefined }) },
+          recheck,
+          open,
+          texts: new StoreTicketTexts({ tickets: ticketRepository, contacts }),
+        }),
+      inject: [TENANT_RESOLVER, MCP_DOWNLOAD_TOKENS, MCP_ATTACHMENT_DOWNLOAD_LINKS, CLOCK, AGENT_ACTORS, MCP_ATTACHMENT_RECHECK, OpenAttachment, TICKET_REPOSITORY, CONTACT_REPOSITORY],
     },
     {
       provide: MCP_SIGNING_KEY_RING_MODEL,
@@ -430,6 +519,6 @@ import { MCP_ACCESS_TOKENS, MCP_RATE_LIMIT_WINDOW_MODEL, MCP_SIGNING_KEY_RING_MO
       inject: [McpSigningKeys, SECRET_SEALER, TENANT_CONTEXT, CLOCK],
     },
   ],
-  exports: [MCP_TOOL_SERVER, McpSigningKeys, MCP_ACCESS_TOKENS, McpContentAccess],
+  exports: [MCP_TOOL_SERVER, McpSigningKeys, MCP_ACCESS_TOKENS, McpContentAccess, IssueMcpAttachmentDownloadLink, MCP_ATTACHMENT_RECHECK],
 })
 export class McpModule {}

@@ -4,7 +4,7 @@ import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.j
 import { configurationWorld } from './support/configuration-world.js';
 import type { Headers } from './support/ticketing-world.js';
 
-const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false } as const;
+const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, attachments: false } as const;
 
 /**
  * ADR-0104 §7 through the real app: the MCP content switches of a product (`/v1/products/:productId/mcp-content`), changed by a TENANT_ADMIN in any product
@@ -95,7 +95,8 @@ describe('the MCP content of products: /v1/products/:productId/mcp-content and /
   it.each([
     ['a flag that is not a boolean', { ...OFF, conversation: 'yes' }],
     ['a missing kind', { conversation: true }],
-    ['a kind ADR-0104 does not have', { ...OFF, attachments: true }],
+    ['the four kinds of before ADR-0157, without attachments', { conversation: true, internalNotes: true, escalationDialogue: true, ticketData: true }],
+    ['a kind that does not exist', { ...OFF, ticketNotes: true }],
   ])('refuses %s (422 VALIDATION_FAILED)', async (_, body) => {
     expect(w.problem(await configure(world.owner, w.productA, body).expect(422)).code).toBe('VALIDATION_FAILED');
   });

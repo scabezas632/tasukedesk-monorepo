@@ -74,7 +74,7 @@ export interface ConfigureMcpClientsCommand {
  * ADR-0103 §6: a TENANT_ADMIN sets which MCP clients the organization enables, and for each one which kinds of ticket content it may receive (ADR-0104 §7;
  * each one is data leaving to a third party, so a product administrator never decides it: golden rule 9, here), and whether it may reply to tickets as the agent
  * (ADR-0153 §5, refused for Slackbot with `McpReplyNotOfferedError`) and which of the four action groups of ADR-0156 §8 it may take (refused for Slackbot with `McpActionNotOfferedError`). A real change (a client or a flag) is kept with its
- * instant and author and recorded for the audit trail (`installation.mcp-clients-configured`, `{ clients }` with the four flags and the five actions of each), in one unit of work; setting the list it already has changes and records nothing. Without Slack connected there is no Slackbot (ADR-0077 §8,
+ * instant and author and recorded for the audit trail (`installation.mcp-clients-configured`, `{ clients }` with the five flags and the five actions of each), in one unit of work; setting the list it already has changes and records nothing. Without Slack connected there is no Slackbot (ADR-0077 §8,
  * scoped to Slackbot by ADR-0103 §6), nor without the signing secret of its app (ADR-0077 §5): ENABLING it is refused then, after the role is checked, Slack
  * first and the secret second; keeping it enabled (what it needs went away later) or disabling it is always allowed, so an administrator can always cut the
  * data that leaves.
@@ -97,6 +97,8 @@ export class ConfigureMcpClients {
     if (slackbot?.reply === true) return Err(new McpReplyNotOfferedError('slackbot'));
     const offered = slackbot === undefined ? undefined : mcpActionsOn(slackbot)[0];
     if (offered !== undefined) return Err(new McpActionNotOfferedError('slackbot', offered));
+    // ADR-0157 §1: attachments are offered to OAuth clients only too (the MCP of Slackbot has no `get_attachment`), refused with the same error as the actions.
+    if (slackbot?.attachments === true) return Err(new McpActionNotOfferedError('slackbot', 'attachments'));
     const ctx = this.contexts.create({ actor, correlationId: command.correlationId });
     const slack = await slackStandingOf(this.slack);
     return this.unitOfWork.run(async (): Promise<Result<McpClientsView, ConfigureMcpClientsError>> => {
@@ -130,7 +132,9 @@ export class McpClientSwitch {
    */
   async contentAllowed(client: McpClientId): Promise<McpContentFlags> {
     const found = (await this.settings.mcpClients())?.clients.find((entry) => entry.client === client);
-    return found === undefined ? NO_MCP_CONTENT : mcpContentOf(found);
+    if (found === undefined) return NO_MCP_CONTENT;
+    // ADR-0157 §1: whatever a stored entry of Slackbot says, it never receives attachments (the answer may land in a Slack channel).
+    return found.client === 'slackbot' ? { ...mcpContentOf(found), attachments: false } : mcpContentOf(found);
   }
 
   /**

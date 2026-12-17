@@ -40,6 +40,8 @@ export function ticketActivityStoreContract(make: () => Promise<{ readonly store
       activityEntry(3, { fact: { type: 'SLA_BREACHED', clock: 'RESOLUTION', targetMinutes: 1620 }, actor: { type: 'SYSTEM', id: null } }),
       activityEntry(4, { fact: { type: 'ESCALATION_REDIRECTED', escalationId: escalation(1), teamId: TEAM, fromTeamId: AGENT } }),
       activityEntry(5, { fact: { type: 'SLA_AT_RISK', clock: 'FIRST_RESPONSE', targetMinutes: null }, actor: { type: 'SYSTEM', id: null } }),
+      // ADR-0157 §6: the file and its name, with the assistant it left through.
+      activityEntry(6, { fact: { type: 'ATTACHMENT_OBTAINED', attachmentId: AGENT, fileName: 'crash-log.txt' }, actor: { type: 'AGENT', id: AGENT, viaMcpClient: 'claude' } }),
     ];
     await store.append(lines);
     expect(await page({ escalationIds: [escalation(1)] })).toEqual([...lines].reverse());
