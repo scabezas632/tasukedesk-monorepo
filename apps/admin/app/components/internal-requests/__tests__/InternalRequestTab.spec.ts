@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TicketDependency } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
+import { agentHueOf } from '../../../utils/agent-hue';
 import InternalRequestTab from '../InternalRequestTab.vue';
 import { dependency, unreadable } from './fixtures';
 
@@ -38,12 +39,26 @@ describe('the tab of a request to another product (ADR-0110 §4, §5)', () => {
   it('shows the public thread as message cards, signed with the product of each side, and says the internal notes are not shown', () => {
     const wrapper = tab(dependency({ earlierMessagesOmitted: true }));
     const messages = wrapper.findAll('[data-part="request-message"]');
-    expect(messages.map((message) => message.get('[data-part="request-author"]').text())).toEqual(['Bruno Baja', 'TI']);
-    expect(messages[0]?.get('[data-part="request-meta"]').text()).toContain('· Portal de obras ·');
-    expect(messages[1]?.get('[data-part="request-meta"]').text()).toContain('· TI ·');
+    expect(messages.map((message) => message.get('header [data-part="request-author"]').text())).toEqual(['Bruno Baja', 'TI']);
+    expect(messages.map((message) => message.get('header [data-part="request-product"]').text())).toEqual(['Portal de obras', 'TI']);
+    expect(messages[0]?.get('header time').attributes('datetime')).toBe('2026-10-08T10:00:00.000Z');
     expect(wrapper.text()).toContain('¿Desde qué red se conectan?');
     expect(wrapper.text()).toContain('Las notas internas de TI no se muestran aquí.');
     expect(wrapper.find('[data-part="request-omitted"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  // ADR-0158 §7: this ticket's product answers from the trailing lane, the other product from the leading one; each author wears a mark outside the card.
+  it('puts this ticket product on the trailing lane and the other product on the leading one, each author marked outside the card', () => {
+    const wrapper = tab(dependency());
+    const entries = wrapper.findAll('[data-part="request-entry"]');
+    expect(entries.map((entry) => entry.attributes('data-lane'))).toEqual(['end', 'start']);
+    const marks = entries.map((entry) => entry.get('[data-part="agent-mark"]'));
+    expect(marks[0]!.attributes('data-initials')).toBe('BB');
+    expect(marks[0]!.attributes('data-hue')).toBe(agentHueOf('a2'));
+    expect(marks[1]!.attributes('data-initials')).toBe('T');
+    expect(marks[1]!.attributes('data-hue')).toBeUndefined();
+    expect(entries.every((entry) => !entry.get('[data-part="request-message"]').find('[data-part="agent-mark"]').exists())).toBe(true);
     wrapper.unmount();
   });
 

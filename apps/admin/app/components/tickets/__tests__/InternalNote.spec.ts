@@ -35,11 +35,13 @@ describe('the internal note surface', () => {
     expect(pin.attributes('aria-hidden')).toBe('true');
   });
 
-  it('shows who wrote it and when, with a machine-readable time', () => {
+  // ADR-0158 §5: who and when lead the note, in its head, before the words.
+  it('shows who wrote it and when in its head, with a machine-readable time', () => {
     const wrapper = mount(InternalNote, { props: { ...props, timeZone: 'UTC' } });
-    expect(wrapper.get('[data-part="author"]').text()).toBe('Ada Playwright');
-    expect(wrapper.get('time').attributes('datetime')).toBe('2026-10-08T12:00:00.000Z');
-    expect(wrapper.get('time').text()).toBe('8 oct 2026, 12:00');
+    expect(wrapper.get('header [data-part="author"]').text()).toBe('Ada Playwright');
+    expect(wrapper.get('header time').attributes('datetime')).toBe('2026-10-08T12:00:00.000Z');
+    expect(wrapper.get('header time').text()).toBe('8 oct 2026, 12:00');
+    expect(wrapper.find('footer').exists()).toBe(false);
   });
 
   it('opens a bare address of a PLAIN note through the redirect page (ADR-0108 §2)', () => {

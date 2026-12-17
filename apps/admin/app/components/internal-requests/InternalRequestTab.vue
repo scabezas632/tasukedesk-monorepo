@@ -5,11 +5,13 @@ import { internalRequestAttachmentUrl, isDownloadable, isExpired, isPreviewable 
 import { dependencyStateKey } from '../../utils/internal-requests';
 import { inlineAttachmentIds } from '../../utils/rich-text';
 import { formatDateTime } from '../../utils/format';
+import { agentMark } from '../../utils/select-marks';
 import { waitSince } from '../../utils/triage';
 import LinkedText from '../tickets/LinkedText.vue';
 import MessageAttachments from '../tickets/MessageAttachments.vue';
 import MessageMarkdown from '../tickets/MessageMarkdown.vue';
 import StatusSeal from '../tickets/StatusSeal.vue';
+import ThreadEntry from '../tickets/ThreadEntry.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import InternalRequestComposer from './InternalRequestComposer.vue';
 
@@ -19,6 +21,8 @@ import InternalRequestComposer from './InternalRequestComposer.vue';
  * rule 2) with their files (the images of a MARKDOWN message in place, the rest as download chips, all through the route of the request, which every reader of
  * `originTicketId` may use), then the composer for the interlocutor (`canReply`: the assignee of `originNumber`), or a line saying who answers. An agent who cannot read the dependent ticket sees its
  * number and product alone. Presentational: `send` performs a message and says whether it went through.
+ * Who wrote each message reads at a glance (ADR-0158 §7): this ticket's side (the requester) on the trailing lane, the other product on the leading one, each author's
+ * mark outside the card (an agent's initials in the tone of their id, a product's in the neutral tone) and the product of their side as a chip in the card's head.
  */
 const props = withDefaults(
   defineProps<{ dependency: TicketDependency; openerName: string; originTicketId: string; originNumber: string; originProductName?: string; now: number; send: (body: string) => Promise<boolean> }>(),
@@ -36,12 +40,11 @@ const band = computed(() => {
   const params = { product: product.value, subject: props.dependency.subject ?? '', name: props.openerName, time };
   return t(props.dependency.subject === null ? 'internalRequests.tab.bandNoSubject' : 'internalRequests.tab.band', params);
 });
-/** Each side signs with its product: the requester's messages come from this ticket's product, the rest from the other one. */
-const metaOf = (message: TicketDependency['messages'][number]): string => {
-  const side = message.author.kind === 'REQUESTER' ? props.originProductName : product.value;
-  return side === undefined ? '· ' : `· ${side} · `;
-};
 type RequestMessage = TicketDependency['messages'][number];
+/** Each side signs with its product: the requester's messages come from this ticket's product, the rest from the other one. */
+const productOf = (message: RequestMessage): string | undefined => (message.author.kind === 'REQUESTER' ? props.originProductName : product.value);
+const laneOf = (message: RequestMessage): 'start' | 'end' => (message.author.kind === 'REQUESTER' ? 'end' : 'start');
+const markOf = (message: RequestMessage) => agentMark(message.author.displayName, message.author.agentId === null ? {} : { agentId: message.author.agentId });
 const urlOf = (attachmentId: string, inline: boolean): string => internalRequestAttachmentUrl(props.originTicketId, props.dependency.ticketId, attachmentId, inline);
 const fileOf = (message: RequestMessage, attachmentId: string) => message.attachments.find((attachment) => attachment.id === attachmentId);
 /** The images a MARKDOWN message shows in place, while they can be shown; any other reference shows its words (`MessageMarkdown`). */
@@ -109,27 +112,33 @@ const listedAttachments = (message: RequestMessage): RequestMessage['attachments
           v-if="dependency.messages.length > 0"
           class="request-tab__messages"
         >
-          <li
+          <ThreadEntry
             v-for="message in dependency.messages"
             :key="message.id"
+            data-part="request-entry"
+            :lane="laneOf(message)"
+            :mark="markOf(message)"
           >
             <article
               class="request-tab__message"
               :data-author="message.author.kind"
               data-part="request-message"
             >
-              <p class="request-tab__head">
+              <header class="request-tab__head">
                 <span
                   class="request-tab__author"
                   data-part="request-author"
                 >{{ message.author.displayName }}</span>
                 <span
-                  class="request-tab__meta"
-                  data-part="request-meta"
-                >
-                  {{ metaOf(message) }}<time :datetime="message.createdAt">{{ formatDateTime(message.createdAt, locale) }}</time>
-                </span>
-              </p>
+                  v-if="productOf(message) !== undefined"
+                  class="request-tab__product"
+                  data-part="request-product"
+                >{{ productOf(message) }}</span>
+                <time
+                  class="request-tab__time"
+                  :datetime="message.createdAt"
+                >{{ formatDateTime(message.createdAt, locale) }}</time>
+              </header>
               <MessageMarkdown
                 v-if="message.bodyFormat === 'MARKDOWN'"
                 class="request-tab__text"
@@ -150,7 +159,7 @@ const listedAttachments = (message: RequestMessage): RequestMessage['attachments
                 :url-of="urlOf"
               />
             </article>
-          </li>
+          </ThreadEntry>
         </ol>
         <p
           v-else
@@ -218,27 +227,47 @@ const listedAttachments = (message: RequestMessage): RequestMessage['attachments
   list-style: none;
 }
 
+/* As in the ticket conversation (ADR-0158 §4): a raised surface whose corner towards its author's mark is square. */
 .request-tab__message {
   padding: var(--space-3) var(--space-4);
   background: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-md);
+  border: 1px solid var(--color-line-tint);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-raised);
+}
+
+.request-tab__messages [data-lane='start'] .request-tab__message {
+  border-start-start-radius: var(--radius-sm);
+}
+
+.request-tab__messages [data-lane='end'] .request-tab__message {
+  border-start-end-radius: var(--radius-sm);
 }
 
 .request-tab__head {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-1);
+  gap: var(--space-1) var(--space-2);
   margin: 0 0 var(--space-2);
   font-size: var(--text-sm);
 }
 
 .request-tab__author {
-  font-weight: 600;
+  font-weight: 700;
 }
 
-.request-tab__meta {
+/* The product of the side, a quiet sunken chip: a word, never a colour. */
+.request-tab__product {
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--color-ink-muted);
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-sm);
+}
+
+.request-tab__time {
+  margin-inline-start: auto;
   color: var(--color-ink-muted);
 }
 

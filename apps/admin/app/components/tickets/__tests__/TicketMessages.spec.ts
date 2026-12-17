@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import type { TicketActivityEntry } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
+import { agentHueOf } from '../../../utils/agent-hue';
 import TicketMessages from '../TicketMessages.vue';
 import { lookup, ticket, stubWorkspace } from './fixtures';
 
@@ -43,14 +44,49 @@ describe('the conversation', () => {
     expect(note.get('[data-part="label"]').text()).toBe('Nota interna · no sale al cliente');
   });
 
-  it('labels what the customer wrote and what the help desk answered, each as public', () => {
-    const [customer, , reply] = make().findAll('article');
+  // ADR-0158 §1, §3, §4: the side reads by place before the words; the head says who, which side and when; no «Público» badge.
+  it('puts the customer on the leading lane and the help desk on the trailing one, each saying who, its side and when in its head', () => {
+    const wrapper = make();
+    expect(wrapper.findAll('.thread > li').map((item) => item.attributes('data-lane'))).toEqual(['start', 'end', 'end']);
+    const [customer, note, reply] = wrapper.findAll('article');
     expect(customer!.classes()).toContain('message--customer');
-    expect(customer!.get('[data-part="label"]').text()).toBe('Mensaje del cliente');
-    expect(customer!.get('[data-part="visibility"]').text()).toBe('Público');
+    expect(customer!.get('header [data-part="author"]').text()).toBe('Jane Customer');
+    expect(customer!.get('header [data-part="side"]').text()).toBe('Cliente');
+    expect(customer!.get('header time').attributes('datetime')).toBe('2026-10-08T08:00:00.000Z');
     expect(reply!.classes()).toContain('message--reply');
-    expect(reply!.get('[data-part="label"]').text()).toBe('Respuesta al cliente');
-    expect(reply!.get('[data-part="visibility"]').text()).toBe('Público');
+    expect(reply!.get('header [data-part="author"]').text()).toBe('Bruno Baja');
+    expect(reply!.get('header [data-part="side"]').text()).toBe('Mesa de ayuda');
+    expect(note!.get('header [data-part="author"]').text()).toBe('Ada Agent');
+    expect(wrapper.find('[data-part="visibility"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('Público');
+  });
+
+  // ADR-0158 §2: the mark sits outside the card; an agent wears the tone of their id, the customer the neutral tone.
+  it('marks each author outside the card: an agent in the tone of their id, the customer with neutral initials', () => {
+    const items = make().findAll('.thread > li');
+    const marks = items.map((item) => item.get('[data-part="agent-mark"]'));
+    expect(marks[0]!.attributes('data-initials')).toBe('JC');
+    expect(marks[0]!.attributes('data-hue')).toBeUndefined();
+    expect(marks[1]!.attributes('data-hue')).toBe(agentHueOf('a1'));
+    expect(marks[2]!.attributes('data-initials')).toBe('BB');
+    expect(marks[2]!.attributes('data-hue')).toBe(agentHueOf('a2'));
+    expect(items.every((item) => !item.get('article').find('[data-part="agent-mark"]').exists())).toBe(true);
+  });
+
+  it('marks an automation and an integration with a plain neutral disc, never with letters or a tone', () => {
+    const ruled = { ...ticket().messages[2]!, id: 'r1', author: { type: 'AUTOMATION' as const, id: 'rule-1' } };
+    const linear = { ...ticket().messages[1]!, id: 'l1', author: { type: 'INTEGRATION' as const, id: 'connection-1' } };
+    const marks = make({ messages: [ruled, linear] }).findAll('[data-part="agent-mark"]');
+    expect(marks.map((mark) => [mark.attributes('data-initials'), mark.attributes('data-hue')])).toEqual([[undefined, undefined], [undefined, undefined]]);
+  });
+
+  // ADR-0110 §5, ADR-0158 §2: an agent of the origin product writes as the requester, on the customer's lane, wearing their own mark.
+  it('says «Solicitante» for an agent who writes as the requester, on the customer lane, in the tone of that agent', () => {
+    const requester = { ...ticket().messages[0]!, id: 'q1', writtenByAgentId: 'a2' };
+    const item = make({ messages: [requester] }).get('.thread > li');
+    expect(item.attributes('data-lane')).toBe('start');
+    expect(item.get('[data-part="side"]').text()).toBe('Solicitante');
+    expect(item.get('[data-part="agent-mark"]').attributes('data-hue')).toBe(agentHueOf('a2'));
   });
 
   it('never gives a public message the surface or the notice of a note, nor a note the label of a public one', () => {
@@ -311,10 +347,9 @@ describe('splitting a message into a new ticket', () => {
 describe('the delivery of a reply (ADR-0008, ADR-0048 §9)', () => {
   const NOW = Date.parse('2026-10-08T10:00:03.000Z');
   type Reply = NonNullable<ReturnType<typeof ticket>['messages'][number]['reply']>;
-  const withReply = (reply: Partial<Reply>, authorId = 'a2') => {
-    const messages = ticket().messages.map((m) => (m.id === 'm3' ? { ...m, author: { type: 'AGENT' as const, id: authorId }, reply: { status: 'SENT', sendAt: '2026-10-08T10:00:10.000Z', sentAt: null, failureReason: null, signature: null, waitingForChannelSince: null, bounceCode: null, deliveryDelayedAt: null, ...reply } } : m));
-    return make({ messages, now: NOW, meId: 'a2', canReply: true });
-  };
+  const messagesWith = (reply: Partial<Reply>, authorId = 'a2') =>
+    ticket().messages.map((m) => (m.id === 'm3' ? { ...m, author: { type: 'AGENT' as const, id: authorId }, reply: { status: 'SENT' as const, sendAt: '2026-10-08T10:00:10.000Z', sentAt: null, failureReason: null, signature: null, waitingForChannelSince: null, bounceCode: null, deliveryDelayedAt: null, ...reply } } : m));
+  const withReply = (reply: Partial<Reply>, authorId = 'a2') => make({ messages: messagesWith(reply, authorId), now: NOW, meId: 'a2', canReply: true });
   const replyOf = (wrapper: ReturnType<typeof make>) => wrapper.findAll('article')[2]!;
 
   it('counts down a scheduled reply and offers its author the undo', async () => {
@@ -329,11 +364,30 @@ describe('the delivery of a reply (ADR-0008, ADR-0048 §9)', () => {
     expect(replyOf(withReply({ status: 'SCHEDULED', sendAt: '2026-10-08T10:00:01.000Z' })).find('[data-part="undo"]').exists()).toBe(false);
   });
 
-  it('says a reply was sent, and shows the signature it left with', () => {
+  // ADR-0158 §6: a reply already sent is assumed sent and says nothing of its delivery.
+  it('says nothing of the delivery of a reply that was already sent, and shows the signature it left with', () => {
     const reply = replyOf(withReply({ status: 'SENT', signature: 'Ana · Acme' }));
-    expect(reply.get('[data-part="delivery"]').attributes('data-status')).toBe('SENT');
-    expect(reply.get('[data-part="delivery"]').text()).toContain('Enviada');
+    expect(reply.find('[data-part="delivery"]').exists()).toBe(false);
+    expect(reply.text()).not.toContain('Enviada');
+    expect(reply.attributes('data-delivery')).toBe('SENT'); // for the machine (the browser tests), never said
     expect(reply.get('[data-part="signature"]').text()).toBe('Ana · Acme');
+  });
+
+  // ADR-0158 §6: «Enviada» is said when the reply leaves while the conversation is open, for five seconds.
+  it('says «Enviada» for five seconds when a reply leaves while the conversation is open, then nothing', async () => {
+    vi.useFakeTimers();
+    try {
+      const wrapper = withReply({ status: 'SENDING' });
+      expect(replyOf(wrapper).get('[data-part="delivery"]').text()).toContain('Enviando…');
+      await wrapper.setProps({ messages: messagesWith({ status: 'SENT', sentAt: '2026-10-08T10:00:11.000Z' }) });
+      expect(replyOf(wrapper).get('[data-part="delivery"]').text()).toContain('Enviada');
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(replyOf(wrapper).get('[data-part="delivery"]').text()).toContain('Enviada');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(replyOf(wrapper).find('[data-part="delivery"]').exists()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('opens the bare address of a PLAIN signature through the redirect page (ADR-0108 §2)', () => {
@@ -383,6 +437,7 @@ describe('the delivery of a reply (ADR-0008, ADR-0048 §9)', () => {
     const delayed = replyOf(withReply({ status: 'SENT', sentAt: '2026-10-08T10:00:10.000Z', deliveryDelayedAt: '2026-10-08T11:30:00.000Z' }));
     expect(delayed.get('[data-part="delivery"]').attributes('data-status')).toBe('SENT');
     expect(delayed.get('[data-part="delivery-delayed"]').text()).toMatch(/^Entrega demorada · último aviso .*2026/);
+    expect(delayed.get('[data-part="delivery"]').text()).not.toContain('Enviada');
     expect(replyOf(withReply({ status: 'SENT' })).find('[data-part="delivery-delayed"]').exists()).toBe(false);
   });
 
@@ -637,7 +692,7 @@ describe('a reply that belongs to a common reply', () => {
     const sent = await mounted({ status: 'SENT', sentAt: '2026-10-08T10:00:13.000Z' }, () => Promise.resolve({}));
     expect(sent.api).not.toHaveBeenCalled();
     expect(sent.delivery.get('[data-part="common-reply-mark"]').text()).toBe(es.tickets.delivery.commonReply.mark);
-    expect(sent.delivery.text()).toContain('Enviada');
+    expect(sent.delivery.text()).not.toContain('Enviada');
     sent.wrapper.unmount();
     vi.unstubAllGlobals();
   });
@@ -811,9 +866,10 @@ describe('an agent\'s e-mail recorded as a reply (ADR-0150 §5)', () => {
     expect(article.get('[data-part="quoted"]').text()).toContain('> hola');
   });
 
-  it('keeps the usual delivery block on a reply Tasuke sent', () => {
+  // ADR-0158 §6: a reply Tasuke sent is assumed sent, so it says nothing of where it left from.
+  it('says nothing of a reply Tasuke sent, never that it left from the agent mailbox', () => {
     const article = make().findAll('article')[2]!;
-    expect(article.get('[data-part="delivery"]').attributes('data-status')).toBe('SENT');
+    expect(article.find('[data-part="delivery"]').exists()).toBe(false);
     expect(article.find('[data-part="agent-email"]').exists()).toBe(false);
   });
 });

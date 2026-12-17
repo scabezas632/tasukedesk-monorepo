@@ -65,7 +65,7 @@ test.describe('replying to the customer', () => {
       await detail(page).getByRole('button', { name: message('tickets.replyComposer.submit') }).click();
       const second = replies(page).filter({ hasText: 'Saludos' });
       await expect(delivery(second)).toHaveAttribute('data-status', 'SCHEDULED');
-      await expect(delivery(second)).toHaveAttribute('data-status', 'SENT', { timeout: 45_000 });
+      await expect(second).toHaveAttribute('data-delivery', 'SENT', { timeout: 45_000 }); // ADR-0158 §6: «Enviada» is said for a moment only; the card keeps the status for the machine
       await expect(delivery(replies(page).first())).toHaveAttribute('data-status', 'CANCELLED');
     });
   });

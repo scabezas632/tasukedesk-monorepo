@@ -591,9 +591,11 @@
     },
     "message": {
       "conversation": "Conversación",
-      "customer": "Mensaje del cliente",
-      "reply": "Respuesta al cliente",
-      "public": "Público",
+      "side": {
+        "CUSTOMER": "Cliente",
+        "REQUESTER": "Solicitante",
+        "DESK": "Mesa de ayuda"
+      },
       "customerOf": "Mensaje del cliente de {author}",
       "replyOf": "Respuesta al cliente de {author}",
       "viaClient": "vía {client}",

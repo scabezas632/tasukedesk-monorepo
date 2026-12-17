@@ -34,9 +34,10 @@ test.describe('the ticket', () => {
     await signIn(page, world.agent);
     await open(page, number);
 
-    await test.step('the customer message is public and says so', async () => {
+    await test.step('the customer message says who wrote it and from which side (ADR-0158 §3)', async () => {
       const customer = detail(page).getByRole('article', { name: /Mensaje del cliente de Jane Customer/ });
-      await expect(customer.locator('[data-part="visibility"]')).toHaveText(message('tickets.message.public'));
+      await expect(customer.locator('[data-part="author"]')).toHaveText('Jane Customer');
+      await expect(customer.locator('[data-part="side"]')).toHaveText(message('tickets.message.side.CUSTOMER'));
       await expect(customer.locator('[data-part="notice"]')).toHaveCount(0);
     });
 
@@ -445,10 +446,10 @@ test.describe('on a phone', () => {
       const tabs = await box(detail(page).locator('.activity-switch'));
       expect(tabs.y - (header.y + header.height), 'nothing sits between the header and the tabs on a ticket without escalations').toBeLessThan(16);
       expect(firstMessage.y - (tabs.y + tabs.height), 'nothing sits between the tabs and the card of the message').toBeLessThan(32);
-      // The invariant is where the first message starts, not how tall it is: it begins at or below the bar and its head (who wrote it and that it is public)
+      // The invariant is where the first message starts, not how tall it is: it begins at or below the bar and its head (who wrote it and from which side, ADR-0158 §3)
       // is wholly on screen. The body is left out on purpose, because its height follows the text and the fonts, not the layout.
       expect(firstMessage.y, 'the first message starts below the bar, not under it').toBeGreaterThanOrEqual(bar.y + bar.height);
-      for (const part of ['label', 'visibility']) {
+      for (const part of ['author', 'side']) {
         const head = await box(first.locator(`[data-part="${part}"]`));
         expect(head.y, `the ${part} of the first message is below the bar`).toBeGreaterThanOrEqual(bar.y + bar.height);
         expect(head.y + head.height, `the ${part} of the first message ends inside the viewport`).toBeLessThanOrEqual(viewport.height);

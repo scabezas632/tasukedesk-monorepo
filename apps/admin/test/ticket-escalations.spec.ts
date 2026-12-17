@@ -70,8 +70,8 @@ test.describe('the escalations in the ticket', () => {
     // product owner chose it knowing so: the mark may then sit just under the foot. What this test guards is the escalations' own layout, as with the second SLA hour
     // above, so the mark is measured with that row taken out.
     await page.addStyleTag({ content: '.head__created { display: none; }' });
-    const mark = await box(detail(page).locator('#ticket-activity .message').first().locator('[data-part="visibility"]'));
-    expect(mark.y + mark.height, 'who wrote it and that it is public are in sight above the foot').toBeLessThanOrEqual(foot.y);
+    const mark = await box(detail(page).locator('#ticket-activity .message').first().locator('[data-part="side"]'));
+    expect(mark.y + mark.height, 'who wrote it and from which side are in sight above the foot').toBeLessThanOrEqual(foot.y);
 
     await expect(detail(page).locator('.btn--action:visible')).toHaveCount(1); // «Responder al cliente», in the foot
   });

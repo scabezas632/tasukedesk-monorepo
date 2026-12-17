@@ -14,6 +14,8 @@ import { inlineAttachmentIds } from '../../utils/rich-text';
 import { type BodyRun, bodyRuns, splitEmailBody } from '../../utils/email-message';
 import type { BodySegment } from '../../utils/email-message';
 import { mergeTimeline } from '../../utils/ticket-activity';
+import { listAvatarOf } from '../../utils/agent-avatar';
+import { agentMark, type SelectMark } from '../../utils/select-marks';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import ActivityFact from './ActivityFact.vue';
@@ -23,13 +25,15 @@ import InternalNote from './InternalNote.vue';
 import LinkedText from './LinkedText.vue';
 import MessageAttachments from './MessageAttachments.vue';
 import TicketLinkMarks from './TicketLinkMarks.vue';
+import ThreadEntry from './ThreadEntry.vue';
 import { messageLinkMarks } from '../../utils/ticket-links';
 import MessageMarkdown from './MessageMarkdown.vue';
 
 /**
  * The conversation. What the customer can read (a public message) and what only the team reads (an internal note) are drawn so that they cannot be mistaken for each other: a note
- * is a pale amber card pinned by an amber tape that says it does not reach the customer; a public message is a plain white one that says it is public.
- * In «Todo» (ADR-0067 §1) the facts of the history are lines among the messages, each where it happened.
+ * is a pale amber card pinned by an amber tape that says it does not reach the customer; a public message is a plain white one.
+ * Who wrote each message reads at a glance (ADR-0158): the customer's side on the leading lane, the help desk on the trailing one, the author's mark outside the card,
+ * and who, which side and when in the card's head. In «Todo» (ADR-0067 §1) the facts of the history are lines between the lanes, each where it happened.
  */
 const props = withDefaults(
   defineProps<{
@@ -120,8 +124,48 @@ watch(
 usePolling(() => {
   for (const id of heldIds.value) if (commonReplies.value[id]?.status === 'PREPARING') readCommonReply(id);
 }, 2000);
+/**
+ * ADR-0158 §6: «Enviada» is said for a few seconds when a reply leaves while the conversation is open; afterwards a sent reply says nothing of its delivery, it is
+ * assumed sent. Only a change seen here counts: the statuses of the first read are taken as they are, never announced.
+ */
+const SENT_NOTICE_MS = 5000;
+const justSent = ref<ReadonlySet<string>>(new Set());
+const seenStatus = new Map<string, string>();
+const sentTimers = new Map<string, ReturnType<typeof setTimeout>>();
+function forgetSent(messageId: string): void {
+  sentTimers.delete(messageId);
+  justSent.value = new Set([...justSent.value].filter((id) => id !== messageId));
+}
+watch(
+  () => props.messages.map((message) => `${message.id}:${message.reply?.status ?? ''}`).join(','),
+  () => {
+    for (const message of props.messages) {
+      const status = message.reply?.status;
+      if (status === undefined) continue;
+      const before = seenStatus.get(message.id);
+      seenStatus.set(message.id, status);
+      if (status !== 'SENT' || before === undefined || before === 'SENT') continue;
+      clearTimeout(sentTimers.get(message.id));
+      justSent.value = new Set([...justSent.value, message.id]);
+      sentTimers.set(
+        message.id,
+        setTimeout(() => forgetSent(message.id), SENT_NOTICE_MS),
+      );
+    }
+  },
+  { immediate: true },
+);
+/** A sent reply whose moment has passed: it shows no state. */
+const quietSent = (message: Message): boolean => message.reply?.status === 'SENT' && !justSent.value.has(message.id);
+/** Whether a reply still has something to say of its delivery: its state unless it is a quiet sent one, and the marks and the delay, which always stay. */
+const showsDelivery = (message: Message): boolean => {
+  const { reply } = message;
+  if (reply == null) return false;
+  return !quietSent(message) || reply.commonReplyId != null || reply.requestMissingFields === true || reply.deliveryDelayedAt != null;
+};
 onBeforeUnmount(() => {
   alive = false;
+  for (const timer of sentTimers.values()) clearTimeout(timer);
 });
 function heldText(commonReplyId: string): string {
   const found = commonReplies.value[commonReplyId];
@@ -197,6 +241,27 @@ const author = (message: Message, contactName: string, lookup: Lookup): string =
 };
 /** Whether the agent reading wrote the message: only an agent by id can be (an imported author never is). */
 const writtenByMe = (message: Message, meId: string | undefined): boolean => message.author.type === 'AGENT' && message.author.id === meId;
+/** ADR-0158 §1: what the customer's side wrote leads; the help desk, its automations and its notes trail. */
+const laneOf = (message: Message): 'start' | 'end' => (message.author.type === 'CONTACT' ? 'start' : 'end');
+/** An agent of the origin product writing as the requester of an INTERNAL ticket (ADR-0110 §5); a copy of the origin's customer (ADR-0125 §1) is that customer. */
+const requesterAgentOf = (message: Message): string | undefined => (message.author.type === 'CONTACT' && message.authorName === undefined ? message.writtenByAgentId : undefined);
+/** ADR-0158 §3: the side a public message speaks for, said after its author. */
+const sideOf = (message: Message): string => {
+  if (message.author.type !== 'CONTACT') return t('tickets.message.side.DESK');
+  return t(requesterAgentOf(message) === undefined ? 'tickets.message.side.CUSTOMER' : 'tickets.message.side.REQUESTER');
+};
+/**
+ * ADR-0158 §2: the mark beside a message. An agent wears theirs (their image from the directory, or their initials in the tone of their id), and so does an agent
+ * writing as the requester; the customer and an imported author their initials in the neutral tone; an automation or an integration, which is nobody, a plain disc.
+ */
+const markOf = (message: Message, name: string): SelectMark => {
+  const { author: by } = message;
+  if (by.type === 'AUTOMATION' || by.type === 'INTEGRATION') return { kind: 'initials', initials: '' };
+  const agentId = by.type === 'AGENT' ? by.id : requesterAgentOf(message);
+  if (agentId === undefined) return agentMark(name);
+  const agent = props.lookup.agent(agentId);
+  return agentMark(name, { agentId, src: agent === undefined ? undefined : listAvatarOf(agent) });
+};
 </script>
 
 <template>
@@ -224,9 +289,11 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
         :file-names-of="fileNamesOf"
       />
     </li>
-    <li
+    <ThreadEntry
       v-else
       class="thread__item"
+      :lane="laneOf(item.message)"
+      :mark="markOf(item.message, author(item.message, contactName, lookup))"
     >
       <InternalNote
         v-if="item.message.visibility === 'INTERNAL'"
@@ -256,17 +323,28 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
         v-else
         class="message"
         :class="item.message.author.type === 'CONTACT' ? 'message--customer' : 'message--reply'"
+        :data-delivery="item.message.reply?.status"
         :aria-label="t(item.message.author.type === 'CONTACT' ? 'tickets.message.customerOf' : 'tickets.message.replyOf', { author: author(item.message, contactName, lookup) })"
       >
         <header class="message__head">
           <span
-            class="message__label"
-            data-part="label"
-          >{{ t(item.message.author.type === 'CONTACT' ? 'tickets.message.customer' : 'tickets.message.reply') }}</span>
+            class="message__author"
+            data-part="author"
+          >{{ author(item.message, contactName, lookup) }}</span>
           <span
-            class="message__visibility"
-            data-part="visibility"
-          >{{ t('tickets.message.public') }}</span>
+            class="message__side"
+            data-part="side"
+          >{{ sideOf(item.message) }}</span>
+          <!-- ADR-0153 §8: the agent's AI assistant wrote this reply; shown to agents only. -->
+          <span
+            v-if="item.message.reply?.viaMcpClient"
+            class="message__side"
+            data-part="via-mcp-client"
+          >{{ t('tickets.message.viaClient', { client: aiAssistantText(t, te, item.message.reply.viaMcpClient, 'name') }) }}</span>
+          <time
+            class="message__time"
+            :datetime="item.message.createdAt"
+          >{{ formatDateTime(item.message.createdAt, locale) }}</time>
         </header>
         <p
           v-if="item.message.email && !item.message.email.senderAuthenticated"
@@ -439,7 +517,7 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
           role="status"
         >{{ t('tickets.delivery.fromAgentEmail') }}</div>
         <div
-          v-else-if="item.message.reply"
+          v-else-if="item.message.reply && showsDelivery(item.message)"
           class="delivery"
           :class="`delivery--${item.message.reply.status.toLowerCase()}`"
           data-part="delivery"
@@ -458,7 +536,10 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
             class="delivery__mark"
             data-part="fields-link-mark"
           >{{ t('tickets.delivery.fieldsLink') }}</span>
-          <span class="delivery__state">{{ deliveryText(item.message.reply, now) }}</span>
+          <span
+            v-if="!quietSent(item.message)"
+            class="delivery__state"
+          >{{ deliveryText(item.message.reply, now) }}</span>
           <span
             v-if="item.message.reply.status === 'SENT' && item.message.reply.deliveryDelayedAt"
             class="delivery__wait"
@@ -492,16 +573,11 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
           part="message-links"
           :marks="messageLinkMarks(item.message)"
         />
-        <footer class="message__foot">
-          <span data-part="author">{{ author(item.message, contactName, lookup) }}</span>
-          <!-- ADR-0153 §8: the agent's AI assistant wrote this reply; shown to agents only. -->
-          <span
-            v-if="item.message.reply?.viaMcpClient"
-            data-part="via-mcp-client"
-          >{{ t('tickets.message.viaClient', { client: aiAssistantText(t, te, item.message.reply.viaMcpClient, 'name') }) }}</span>
-          <time :datetime="item.message.createdAt">{{ formatDateTime(item.message.createdAt, locale) }}</time>
+        <footer
+          v-if="canSplit && item.message.author.type === 'CONTACT'"
+          class="message__foot"
+        >
           <UiButton
-            v-if="canSplit && item.message.author.type === 'CONTACT'"
             class="message__split"
             variant="quiet"
             data-part="split"
@@ -521,7 +597,7 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
         part="message-links"
         :marks="messageLinkMarks(item.message)"
       />
-    </li>
+    </ThreadEntry>
     </template>
   </ol>
 </template>
@@ -535,16 +611,40 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
   list-style: none;
 }
 
-/* A fact of the history among the messages: a quiet line on the canvas, not a card. */
+/* A fact of the history among the messages: a quiet line on the canvas, not a card, centred between two rules because it belongs to no side (ADR-0158 §1). */
 .thread__item--fact {
-  border-inline-start: 2px solid var(--color-line-strong);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
 }
 
+.thread__item--fact::before,
+.thread__item--fact::after {
+  content: '';
+  flex: 1 1 var(--space-5);
+  border-block-start: 1px solid var(--color-line-strong);
+}
+
+.thread__item--fact > * {
+  flex: 0 1 auto;
+  max-inline-size: 75%;
+}
+
+/* A message is a raised surface on the canvas; the corner towards its author's mark is square, like a speech bubble (ADR-0158 §4). */
 .message {
   padding: var(--space-3) var(--space-4);
   background: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-md);
+  border: 1px solid var(--color-line-tint);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-raised);
+}
+
+.thread [data-lane='start'] .message {
+  border-start-start-radius: var(--radius-sm);
+}
+
+.thread [data-lane='end'] .message {
+  border-start-end-radius: var(--radius-sm);
 }
 
 /* The signature that leaves with a reply (ADR-0048 §8), set apart from what the agent wrote. */
@@ -592,32 +692,27 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
   font-weight: 600;
 }
 
-/* What the help desk said to the customer is set a little in, so the two voices have their own column. */
-.message--reply {
-  margin-inline-start: var(--space-5);
-}
-
+/* Who, which side and when, before the words (ADR-0158 §3). */
 .message__head {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-1) var(--space-3);
+  gap: var(--space-1) var(--space-2);
   margin-bottom: var(--space-2);
   font-size: var(--text-sm);
 }
 
-.message__label {
+.message__author {
   font-weight: 700;
 }
 
-.message__visibility {
-  padding: 0 var(--space-2);
-  font-size: var(--text-xs);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  border: 1px solid var(--color-ink);
-  border-radius: var(--radius-sm);
+.message__side {
+  color: var(--color-ink-muted);
+}
+
+.message__time {
+  margin-inline-start: auto;
+  color: var(--color-ink-muted);
 }
 
 .message__body {

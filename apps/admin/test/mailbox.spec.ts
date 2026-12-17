@@ -68,7 +68,7 @@ test.describe('the support mailbox', () => {
       await detail(page).locator('[data-part="open-reply"]').click();
       await composer(page).fill('Sale mañana');
       await detail(page).getByRole('button', { name: message('tickets.replyComposer.submit') }).click();
-      await expect(detail(page).locator('[data-part="delivery"]').first()).toHaveAttribute('data-status', 'SENT', { timeout: 45_000 });
+      await expect(detail(page).locator('[data-delivery]').first()).toHaveAttribute('data-delivery', 'SENT', { timeout: 45_000 });
       const [sent] = await sentBy(mailbox);
       expect(sent?.raw).toMatch(/^Subject: Re: Pedido /m);
       expect(sent?.raw).toMatch(/^To: "Jane Customer" <jane@example\.org>/m);
@@ -111,7 +111,7 @@ test.describe('the support mailbox', () => {
       await detail(page).locator('[data-part="open-reply"]').click();
       await composer(page).fill('Sale mañana');
       await detail(page).getByRole('button', { name: message('tickets.replyComposer.submit') }).click();
-      await expect(detail(page).locator('[data-part="delivery"]').first()).toHaveAttribute('data-status', 'SENT', { timeout: 45_000 });
+      await expect(detail(page).locator('[data-delivery]').first()).toHaveAttribute('data-delivery', 'SENT', { timeout: 45_000 });
     });
 
     await test.step('Gmail reports that it bounced: the reply reads «No entregado» with the reason, and can be resent', async () => {
