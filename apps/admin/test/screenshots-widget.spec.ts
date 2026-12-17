@@ -40,7 +40,7 @@ test.describe('screenshots of the product «Widget» page', () => {
       const variant = page.locator('[data-option="variant"]');
       await variant.getByRole('button', { name: message('config.widget.inherit.customizeOf', { label: message('config.widget.mode.variant') }) }).click();
       await variant.getByLabel(message('config.widget.mode.variantOption.chat.label')).check();
-      await page.getByRole('tab', { name: message('config.widget.preview.thread') }).click();
+      await page.getByRole('tab', { name: message('config.widget.preview.thread'), exact: true }).click();
       await page.getByRole('tab', { name: message('config.widget.colors.dark') }).click();
       await page.screenshot({ path: `${directory}${name}-chat-dark.png`, fullPage: true });
     });

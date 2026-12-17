@@ -4136,11 +4136,17 @@
       },
       "preview": {
         "title": "Preview",
-        "purpose": "How your customers will see it, with the unsaved changes. Tasu and the seal show in the empty, error and solved states.",
+        "purpose": "How your customers will see it, with the unsaved changes. Tasu shows in “Empty” and the 済 seal in “Solved”.",
         "views": "Screen of the preview",
         "home": "Home",
+        "empty": "Empty",
         "thread": "Request",
+        "solved": "Solved",
         "summary": "Preview of the {view} screen in the {theme} theme and {variant} mode: header {header} with ink {headerInk}, accent {accent}, corners of {radius} px.",
+        "tasuShown": "Tasu shows.",
+        "tasuHidden": "Tasu does not show.",
+        "sealShown": "The 済 seal shows.",
+        "sealHidden": "The 済 seal does not show; the status says “Solved”.",
         "sample": {
           "support": "Support",
           "greeting": "Hi, how can we help you?",
@@ -4160,7 +4166,17 @@
           "agent": "Support answered · 3 Nov, 11:40",
           "agentText": "Could you tell us which browser you are using?",
           "reply": "Reply",
-          "composer": "Write your answer"
+          "composer": "Write your answer",
+          "emptyTitle": "You have no requests yet",
+          "emptyText": "When you write to us, your requests and our replies will appear here.",
+          "solvedCase": "Request #1036",
+          "solvedSubject": "Add a user to the account",
+          "solvedStatus": "Solved",
+          "solvedOn": "Solved on 4 Nov",
+          "solvedText": "If it happens again, reply here and we will take it up again.",
+          "solvedAgent": "Support answered · 4 Nov, 09:15",
+          "solvedAgentText": "Done: we added the user to the account.",
+          "writeAgain": "Write again about this"
         }
       }
     },
