@@ -1,7 +1,10 @@
 # ADR-0157: Adjuntos en los clientes MCP
 
 - Estado: Aceptada (2026-12-16)
-- Implementación: Pendiente (en construcción en `feat/mcp-attachments`)
+- Implementación: Parcial (construidos los pasos 1 a 4 del rollout: el tipo «Adjuntos» con sus dos llaves, el alcance,
+  el consentimiento, los avisos y el panel; `files` en `get_ticket_conversation`, `get_attachment` con la imagen y el
+  texto por páginas; el enlace de un solo uso; el hecho en el «Historial»; falta el spike en staging con Claude Code del
+  paso 5, antes de ofrecer el permiso en producción)
 - Decidida por: el dueño del producto, que la aceptó el 2026-12-16. Ese día pidió poder tomar un ticket que llega a la mesa por una falla de
   sistema y que el agente obtenga toda la información y solucione la falla bajo su supervisión, «eliminando la friccion
   de entrar a descargar archivos». El asistente no responde al cliente. Ese día eligió una herramienta MCP con un tipo de
@@ -106,12 +109,14 @@ un enlace de descarga de un solo uso para cualquier tipo, y además la imagen o 
   producto, se avisa y queda en el «Historial».
 
 ### 2. Qué adjuntos
-- **Decisión** (decidida por el dueño del producto el 2026-12-16): un adjunto sale solo si se cumplen las tres
+- **Decisión** (decidida por el dueño del producto el 2026-12-16): un adjunto sale solo si se cumplen las cuatro
   condiciones:
   1. El agente puede abrirlo en el panel (`OpenAttachment`, con su política y sus respuestas 404, 409 y 410).
   2. Las dos llaves de `attachments` están encendidas para ese cliente y el producto del ticket.
   3. Las dos llaves del tipo de su mensaje también lo están: «Conversación pública» para un mensaje `PUBLIC`, «Notas
      internas» para uno `INTERNAL`. Los mensajes importados siguen su visibilidad.
+  4. El mensaje cuenta como entregado, igual que su texto en `get_ticket_conversation`: los archivos de una respuesta
+     programada que todavía no salió quedan fuera.
 - Solo los archivos de un mensaje. Quedan fuera los que no están en ninguno (los que el agente subió y todavía no envió,
   los de los campos de tipo archivo de ADR-0143) y los de las solicitudes internas (ADR-0110).
 - Cualquier condición que falle da el mismo resultado fijo que «no existe» (ADR-0104 §3), salvo el antivirus y la
@@ -125,7 +130,7 @@ un enlace de descarga de un solo uso para cualquier tipo, y además la imagen o 
   reemplazo del correo que hoy. Sin esas llaves, nada cambia: siguen hasta 5 nombres en `attachments`.
 - **`get_attachment`** *(propuesto)*, de solo lectura (`readOnlyHint`), con el alcance `mcp:attachments`, y en
   `tools/list` solo para los clientes con el permiso:
-  - **Argumentos:** `ticket` (`IBU-1042` o su id), `attachmentId` y `offset` opcional, solo para los archivos de texto.
+  - **Argumentos:** `ticket` (el número exacto, como `IBU-1042`, igual que las demás herramientas), `attachmentId` y `offset` opcional, solo para los archivos de texto.
   - **Siempre:** nombre, tipo, tamaño y el enlace de descarga del punto 5, con su vencimiento.
   - **Imágenes** PNG, JPEG, GIF y WebP de hasta **5 MiB** *(propuesto)*: además, un bloque `image` que el modelo ve.
     Las más grandes y las HEIC, solo por el enlace.
@@ -153,11 +158,16 @@ un enlace de descarga de un solo uso para cualquier tipo, y además la imagen o 
 - **Decisión** (decidida por el dueño del producto el 2026-12-16: un enlace para todos los adjuntos, y además dentro de
   la respuesta para imágenes y texto):
   - `get_attachment` crea un enlace `GET /v1/mcp/attachment-downloads/{token}` *(propuesto)* para ese archivo, que
-    vence a los **5 minutos** y sirve **una vez**. El token es aleatorio y se guarda solo su hash, con la organización,
-    el ticket, el adjunto, el agente, el cliente, el vencimiento y si ya se usó, en una colección con índice TTL. La
-    organización se resuelve desde el token por el directorio global, como un token personal (ADR-0030 §3, ADR-0131).
+    vence a los **5 minutos** y sirve **una vez**. El token tiene la forma `tsd_{organización}.{256 bits aleatorios}` y
+    se guarda solo el hash del token completo, con la organización, el ticket, el adjunto, el agente, el cliente, el
+    vencimiento y si ya se usó, en una colección con índice TTL. La organización del token se valida como el `tid` de un
+    token de agente (ADR-0030 §3): una organización desconocida o suspendida se rechaza. Conocer el id de la
+    organización no da acceso.
   - **Al usarlo,** se marca usado de forma atómica y se vuelven a comprobar las condiciones del punto 2 con el agente
-    que lo pidió: si cambió algo en esos minutos, responde 404.
+    que lo pidió (las dos llaves y su acceso; el alcance del token ya se comprobó al crearlo): si cambió algo en esos
+    minutos, responde 404. El enlace se gasta antes de esa comprobación, así que un 409 o un 410 también lo consume.
+  - Un proxy o un ingress puede registrar la ruta con el token en su registro de acceso; para entonces el enlace ya
+    está usado.
   - Un archivo de texto se descarga con el correo reemplazado; los demás, tal como están.
   - Claude Code lo baja con `curl` a una carpeta del equipo del agente y lo procesa desde ahí.
 - **Razón:** un archivo de 10 MiB no entra bien en la respuesta de una herramienta (Contexto). Un enlace puede copiarse,
