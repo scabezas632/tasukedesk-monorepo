@@ -66,7 +66,7 @@ describe('the OAuth gate of the MCP, POST /v1/mcp, and its Protected Resource Me
     expect(res.body).toEqual({
       resource: `${ORIGIN}/v1/mcp`,
       authorization_servers: [ORIGIN],
-      scopes_supported: ['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes', 'mcp:escalation-dialogue', 'mcp:ticket-data', 'mcp:reply', 'mcp:edit', 'mcp:note', 'mcp:escalate', 'mcp:linear'],
+      scopes_supported: ['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes', 'mcp:escalation-dialogue', 'mcp:ticket-data', 'mcp:attachments', 'mcp:reply', 'mcp:edit', 'mcp:note', 'mcp:escalate', 'mcp:linear'],
       bearer_methods_supported: ['header'],
       resource_name: 'Tasuke Desk',
     });
