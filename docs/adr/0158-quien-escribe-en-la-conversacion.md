@@ -1,7 +1,7 @@
 # ADR-0158: Quién escribe en la conversación, a simple vista
 
 - Estado: Aceptada (2026-12-17)
-- Implementación: Pendiente (en curso en `feat/admin-conversation-senders`)
+- Implementación: Completa
 - Decidida por: el dueño del producto, el 2026-12-17. Pidió que en el detalle del ticket, en la conversación entre el
   cliente y la mesa «y además en la conversación de las solicitudes internas», se note «el emisor de los mensajes a
   simple vista (sin tener que leer)». Revisó una maqueta con el estado actual, la propuesta en claro y en oscuro, y
@@ -35,7 +35,8 @@ mensaje. La nota interna sí se distinguía, por su tarjeta ámbar con la cinta.
    - el cliente, con sus iniciales en el tono neutro (los tonos son solo de agentes);
    - un agente que escribe como solicitante en un ticket `INTERNAL` (ADR-0110 §5), con su marca de agente, en el carril
      del cliente;
-   - una automatización o una integración, con un disco neutro sin letras.
+   - una automatización o una integración, con un disco neutro sin letras, y también un agente que el directorio no
+     conoce (su nombre se muestra como «—»): un tono sin nombre señalaría a alguien que nadie puede reconocer.
 3. **Quién, de qué lado y cuándo, arriba.** La cabecera de cada tarjeta dice primero el nombre, después el lado
    («Cliente», «Solicitante» o «Mesa de ayuda»), después el asistente de IA que la escribió cuando lo hubo («vía …») y
    al final la hora. El nombre, el asistente y la hora dejan el pie, que queda solo para «Dividir». La esquina de la
