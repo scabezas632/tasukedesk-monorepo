@@ -1,10 +1,7 @@
 # ADR-0157: Adjuntos en los clientes MCP
 
 - Estado: Aceptada (2026-12-16)
-- Implementación: Parcial (construidos los pasos 1 a 4 del rollout: el tipo «Adjuntos» con sus dos llaves, el alcance,
-  el consentimiento, los avisos y el panel; `files` en `get_ticket_conversation`, `get_attachment` con la imagen y el
-  texto por páginas; el enlace de un solo uso; el hecho en el «Historial»; falta el spike en staging con Claude Code del
-  paso 5, antes de ofrecer el permiso en producción)
+- Implementación: Completa (publicada en 0.32.0; el paso 5 del rollout se comprobó en producción el 2026-12-17)
 - Decidida por: el dueño del producto, que la aceptó el 2026-12-16. Ese día pidió poder tomar un ticket que llega a la mesa por una falla de
   sistema y que el agente obtenga toda la información y solucione la falla bajo su supervisión, «eliminando la friccion
   de entrar a descargar archivos». El asistente no responde al cliente. Ese día eligió una herramienta MCP con un tipo de
@@ -220,6 +217,9 @@ un enlace de descarga de un solo uso para cualquier tipo, y además la imagen o 
 4. **El «Historial»:** el hecho `ATTACHMENT_OBTAINED` con «vía {cliente}».
 5. **Spike en staging con Claude Code:** comprobar la imagen, el texto por páginas y la descarga con `curl`. Los
    resultados se anotan antes de ofrecer el permiso en producción.
+   - **Resultado (2026-12-17):** el dueño del producto lo probó en producción, no en staging, con Claude, y confirmó que
+     funciona. Claude obtuvo siete adjuntos de un ticket y bajó cada uno por su enlace, y cada uno dejó su hecho
+     «vía Claude» en el «Historial».
 
 ## Fuera de alcance
 - Adjuntos de los campos de tipo archivo (ADR-0143), de las solicitudes internas (ADR-0110) y los que no están en un
