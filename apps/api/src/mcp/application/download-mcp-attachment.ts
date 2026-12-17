@@ -1,16 +1,19 @@
 import type { Clock } from '../../shared/kernel/clock.js';
+import { MCP_ATTACHMENT_NAME_LENGTH } from '@tasuke/contracts';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { protectedFileName } from '../../ticketing/application/get-ticket-conversation.js';
 import { CUSTOMER_EMAIL_MARK } from '../../ticketing/application/customer-address-redaction.js';
 import type { OpenAttachment } from '../../ticketing/application/open-attachment.js';
 import type { TicketTexts } from '../../ticketing/application/ports/ticket-texts.reader.js';
 import { AttachmentExpiredError, AttachmentNotAvailableError, AttachmentNotFoundError } from '../../ticketing/domain/ticketing.errors.js';
 import { isMcpTextMediaType } from '../domain/mcp-attachment-delivery.js';
+import { decodeMcpText } from '../domain/mcp-text-decoding.js';
 import type { McpAttachmentDownloadLinkStore, McpAttachmentRecheck, McpDownloadAgents, McpDownloadTenants, McpDownloadTokens } from './ports/mcp-attachment-download.js';
 
 /** A file to send to whoever holds the link: its facts and its bytes, as a stream. */
 export interface McpAttachmentFile {
-  /** PERSONAL DATA: the name the person gave it, for the `Content-Disposition` of the answer only. */
+  /** PERSONAL DATA, but protected: the name the person gave it, plain and with the e-mail replaced, for the `Content-Disposition` of the answer only. */
   readonly filename: string;
   readonly contentType: string;
   /** The size of what is sent: a text file with the e-mail replaced is not the size it was stored with. */
@@ -33,8 +36,6 @@ export interface DownloadMcpAttachmentDeps {
   readonly texts: Pick<TicketTexts, 'redactionOf'>;
 }
 
-const utf8 = new TextDecoder('utf-8', { fatal: false, ignoreBOM: true });
-
 async function bufferOf(content: AsyncIterable<Uint8Array>): Promise<Buffer> {
   const chunks: Uint8Array[] = [];
   for await (const chunk of content) chunks.push(chunk);
@@ -49,7 +50,7 @@ async function bufferOf(content: AsyncIterable<Uint8Array>): Promise<Buffer> {
  * 3. the agent of the link is rebuilt now, as Tasuke holds them (golden rule 9: never from what was stored), and marked with the client of the link; a deactivated one fails;
  * 4. `McpAttachmentRecheck` asks the conditions of §2 again (a key turned off in these minutes, a message that no longer is readable);
  * 5. `OpenAttachment` opens the file as that agent, with the policy of the panel (404, 409, 410).
- * A text file is read whole (at most the 10 MiB of ADR-0049) and leaves with the customer's exact e-mail replaced by the usual mark (ADR-0157 §4); any other type
+ * A text file is read whole (at most the 10 MiB of ADR-0049), decoded by `decodeMcpText`, and leaves in UTF-8 with the customer's exact e-mail replaced by the usual mark (ADR-0157 §4); any other type
  * streams unchanged. Nothing is logged here: never the token, never a name or a content.
  */
 export class DownloadMcpAttachment {
@@ -74,10 +75,12 @@ export class DownloadMcpAttachment {
       return Err(error instanceof AttachmentNotAvailableError || error instanceof AttachmentExpiredError ? error : new AttachmentNotFoundError());
     }
     const file = opened.unwrap();
-    if (!isMcpTextMediaType(file.contentType)) return Ok({ filename: file.filename, contentType: file.contentType, size: file.size, content: file.content });
-
     const redaction = await this.deps.texts.redactionOf([link.ticketId], CUSTOMER_EMAIL_MARK);
-    const redacted = Buffer.from(redaction.redact(utf8.decode(await bufferOf(file.content))), 'utf8');
-    return Ok({ filename: file.filename, contentType: file.contentType, size: redacted.length, content: (async function* (): AsyncGenerator<Uint8Array> { yield redacted; })() });
+    // The name is text a person wrote: it leaves as the tool answer names it (plain, the e-mail replaced, cut), never the raw one.
+    const filename = protectedFileName(file.filename, redaction, MCP_ATTACHMENT_NAME_LENGTH) ?? 'attachment';
+    if (!isMcpTextMediaType(file.contentType)) return Ok({ filename, contentType: file.contentType, size: file.size, content: file.content });
+
+    const redacted = Buffer.from(redaction.redact(decodeMcpText(await bufferOf(file.content))), 'utf8');
+    return Ok({ filename, contentType: file.contentType, size: redacted.length, content: (async function* (): AsyncGenerator<Uint8Array> { yield redacted; })() });
   }
 }

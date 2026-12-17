@@ -135,6 +135,29 @@ describe('McpGetAttachment', () => {
     expect(second.text).not.toHaveProperty('nextOffset');
   });
 
+  it('an email straddling a page boundary is replaced in both pages', async () => {
+    const body = `${'a'.repeat(MCP_TEXT_PAGE_CHARS - 5)}${CUSTOMER}${'b'.repeat(100)}`;
+    const { get, query } = world({ bytes: text(body) });
+    const first = expectOk(await get.execute(query())).text;
+    const second = expectOk(await get.execute(query({ offset: MCP_TEXT_PAGE_CHARS }))).text;
+    expect(first?.content).not.toContain('maria');
+    expect(second?.content).not.toContain('customer');
+    // The mark itself may be cut by the page; the two pages together carry it once.
+    expect(`${first?.content}${second?.content}`.split(MARK).length - 1).toBe(1);
+  });
+
+  describe.each([
+    ['a UTF-16LE text file with a BOM', Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(`log ${CUSTOMER} ñ`, 'utf16le')])],
+    ['a UTF-16BE text file with a BOM', Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(`log ${CUSTOMER} ñ`, 'utf16le').swap16()])],
+    ['a UTF-16LE text file without a BOM', Buffer.from(`log ${CUSTOMER} ñ`, 'utf16le')],
+    ['a Windows-1252 text file', Buffer.from(`log ${CUSTOMER} \u00f1`, 'latin1')],
+  ])('%s', (_name, bytes) => {
+    it('has its email replaced and its accented characters kept', async () => {
+      const { get, query } = world({ bytes });
+      expect(expectOk(await get.execute(query())).text?.content).toBe(`log ${MARK} ñ`);
+    });
+  });
+
   it('counts the offset in characters, not in UTF-16 units: an offset after an emoji starts after it', async () => {
     const { get, query } = world({ bytes: text('😀😀abc') });
     expect(expectOk(await get.execute(query({ offset: 2 }))).text).toEqual({ content: 'abc', offset: 2 });

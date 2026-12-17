@@ -15,6 +15,7 @@ import type { AttachmentType } from '../../ticketing/domain/attachment-type.js';
 import { AttachmentExpiredError, AttachmentNotAvailableError } from '../../ticketing/domain/ticketing.errors.js';
 import { MCP_ATTACHMENTS_SCOPE } from '../domain/mcp-oauth-clients.js';
 import { isMcpInlineImage, isMcpTextMediaType, MCP_TEXT_PAGE_CHARS } from '../domain/mcp-attachment-delivery.js';
+import { decodeMcpText } from '../domain/mcp-text-decoding.js';
 import type { IssueMcpAttachmentDownloadLink } from './issue-mcp-attachment-download-link.js';
 import type { McpAttachmentAccess } from './mcp-attachment-access.js';
 import type { McpCaller } from './mcp-caller.js';
@@ -58,8 +59,6 @@ export interface McpGetAttachmentDeps {
   readonly content: Pick<McpContentAccess, 'kindsInAnyOf'>;
 }
 
-const utf8 = new TextDecoder('utf-8', { fatal: false, ignoreBOM: true });
-
 async function bufferOf(content: AsyncIterable<Uint8Array>): Promise<Buffer> {
   const chunks: Uint8Array[] = [];
   for await (const chunk of content) chunks.push(chunk);
@@ -88,7 +87,7 @@ function indexAfter(text: string, from: number, count: number): number {
  * ADR-0157 §3-§6, `get_attachment` behind the keys: who may read the file is `McpAttachmentAccess` (§2, every failure the same `not_found`); the file is then opened
  * with the panel's policy as the agent (`OpenAttachment`: antivirus 409, retention 410). On the first page (no `offset`, or 0) the fact goes to the ticket's
  * history BEFORE anything leaves (§6: if it cannot be kept, nothing is handed over) and the single-use link is issued (§5); a later page carries neither. A text
- * file (§3) is read as UTF-8 with the customer's exact e-mail replaced (§4), BEFORE it is paged so an address is never cut by a page, in pages of
+ * file (§3) is decoded by `decodeMcpText` (BOM, UTF-8 or Windows-1252) with the customer's exact e-mail replaced (§4), BEFORE it is paged so an address is never cut by a page, in pages of
  * `MCP_TEXT_PAGE_CHARS` characters; a PNG, JPEG, GIF or WebP up to 5 MiB also goes as an image; any other type, by the link alone, whose bytes are never read here.
  */
 export class McpGetAttachment {
@@ -128,7 +127,7 @@ export class McpGetAttachment {
     let redaction: Awaited<ReturnType<TicketTexts['redactionOf']>> | undefined;
     if (isText) {
       redaction = await this.deps.texts.redactionOf([ticketId], CUSTOMER_EMAIL_MARK);
-      const whole = redaction.redact(utf8.decode(await bufferOf(file.content)));
+      const whole = redaction.redact(decodeMcpText(await bufferOf(file.content)));
       const start = indexAfter(whole, 0, offset);
       if (offset > 0 && start >= whole.length) return Err({ kind: 'invalid_offset' });
       const end = indexAfter(whole, start, MCP_TEXT_PAGE_CHARS);

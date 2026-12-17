@@ -30,6 +30,7 @@ interface Options {
   readonly allowed?: boolean;
   readonly agent?: AgentActorRef | undefined;
   readonly tenantKnown?: boolean;
+  readonly filename?: string;
 }
 
 async function bytesOf(file: McpAttachmentFile): Promise<Buffer> {
@@ -56,7 +57,7 @@ function world(options: Options = {}) {
       execute: (query) => {
         seen.opened.push(query);
         if (options.open !== undefined) return Promise.resolve(Err(options.open) as never);
-        const file: AttachmentDownload = { filename: 'report.bin', contentType: mediaType, size: bytes.length, inlinable: false, content: (async function* () { yield bytes.subarray(0, 2); yield bytes.subarray(2); })() };
+        const file: AttachmentDownload = { filename: options.filename ?? 'report.bin', contentType: mediaType, size: bytes.length, inlinable: false, content: (async function* () { yield bytes.subarray(0, 2); yield bytes.subarray(2); })() };
         return Promise.resolve(Ok(file));
       },
     },
@@ -87,13 +88,30 @@ describe('DownloadMcpAttachment (ADR-0157 §4, §5)', () => {
     expect(w.seen.entered).toEqual([TEST_TENANT_ID]);
   });
 
-  it('streams a binary file unchanged and never reads the redaction for it', async () => {
+  it('streams a binary file unchanged', async () => {
     const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0xfe, 0x6d, 0x61, 0x72, 0x69, 0x61]);
     const w = world({ bytes, mediaType: MEDIA_TYPE_OF.png });
     const file = (await w.download.execute(await w.link())).unwrap();
     expect(file.size).toBe(bytes.length);
     expect((await bytesOf(file)).equals(bytes)).toBe(true);
-    expect(w.seen.redactedTickets).toEqual([]);
+  });
+
+  it.each([
+    ['UTF-16LE with a BOM', Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(`log ${CUSTOMER} ñ`, 'utf16le')])],
+    ['UTF-16BE with a BOM', Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(`log ${CUSTOMER} ñ`, 'utf16le').swap16()])],
+    ['UTF-16LE without a BOM', Buffer.from(`log ${CUSTOMER} ñ`, 'utf16le')],
+    ['Windows-1252', Buffer.from(`log ${CUSTOMER} \u00f1`, 'latin1')],
+  ])('replaces the e-mail in a %s text file and delivers it as UTF-8 with its accents', async (_name, bytes) => {
+    const w = world({ bytes, mediaType: MEDIA_TYPE_OF.log });
+    const file = (await w.download.execute(await w.link())).unwrap();
+    const body = await bytesOf(file);
+    expect(body.toString('utf8')).toBe("log [customer's e-mail] ñ");
+    expect(file.size).toBe(body.length);
+  });
+
+  it('gives the file a name with the e-mail replaced and cut like the one of the tool answer', async () => {
+    const w = world({ filename: `${CUSTOMER}.log` });
+    expect((await w.download.execute(await w.link())).unwrap().filename).toBe("[customer's e-mail].log");
   });
 
   it.each(['txt', 'csv', 'log', 'eml'] as const)('replaces the e-mail of the customer, in any letter case, in a %s file, and gives its new size', async (type) => {
