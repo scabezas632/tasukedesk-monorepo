@@ -98,7 +98,7 @@ describe('the consent before signing in', () => {
   });
 
   it('names a scope this panel has no words for as a permission it does not know, with its name', async () => {
-    consent = { ...awaitingSignIn, status: 'AWAITING_CONSENT', agentName: 'Ana Pérez', scopes: ['mcp:tickets', 'mcp:files' as never] };
+    consent = { ...awaitingSignIn, status: 'AWAITING_CONSENT', agentName: 'Ana Pérez', scopes: ['mcp:tickets', 'mcp:files'] };
     const wrapper = await open();
     expect(wrapper.get('[data-part="consent-can"]').findAll('li').map((item) => item.text())).toEqual(['ver tus tickets y derivaciones como hechos', 'un permiso que este panel aún no describe (mcp:files)']);
     wrapper.unmount();
