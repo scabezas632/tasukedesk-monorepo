@@ -20,11 +20,13 @@ export const MCP_TEXT_PAGE_CHARS = 40_000;
 /** A download link serves once and expires after this long. */
 export const MCP_DOWNLOAD_LINK_TTL_SECONDS = 300;
 
-const TEXT_MEDIA_TYPES: ReadonlySet<string> = new Set(MCP_TEXT_ATTACHMENT_TYPES.map((type) => MEDIA_TYPE_OF[type]));
+const mediaTypeEssence = (mediaType: string): string => (mediaType.split(';')[0] ?? '').trim().toLowerCase();
+const TEXT_MEDIA_TYPES: ReadonlySet<string> = new Set(MCP_TEXT_ATTACHMENT_TYPES.map((type) => mediaTypeEssence(MEDIA_TYPE_OF[type])));
 
 export const isMcpTextAttachment = (type: AttachmentType): boolean => MCP_TEXT_ATTACHMENT_TYPES.includes(type);
 
 /** The same question for a file already opened, which knows its media type but not its type. */
-export const isMcpTextMediaType = (mediaType: string): boolean => TEXT_MEDIA_TYPES.has(mediaType);
+// Compared by essence (no parameters, lower case) so a casing or parameter variance never lets a text file skip the redaction.
+export const isMcpTextMediaType = (mediaType: string): boolean => TEXT_MEDIA_TYPES.has(mediaTypeEssence(mediaType));
 
 export const isMcpInlineImage = (type: AttachmentType, size: number): boolean => MCP_INLINE_IMAGE_TYPES.includes(type) && size <= MCP_INLINE_IMAGE_MAX_BYTES;

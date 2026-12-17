@@ -28,6 +28,15 @@ describe('MCP attachment delivery constants (ADR-0157 §3, §5)', () => {
     for (const type of ATTACHMENT_TYPES.filter((candidate) => !isMcpTextAttachment(candidate))) expect(isMcpTextMediaType(MEDIA_TYPE_OF[type])).toBe(false);
   });
 
+  it('recognises a text media type whatever its casing or parameters, so redaction never fails open', () => {
+    for (const type of MCP_TEXT_ATTACHMENT_TYPES) {
+      const mediaType = MEDIA_TYPE_OF[type];
+      expect(isMcpTextMediaType(mediaType.toUpperCase())).toBe(true);
+      expect(isMcpTextMediaType(`${mediaType}; charset=utf-8`)).toBe(true);
+      expect(isMcpTextMediaType(` ${mediaType} `)).toBe(true);
+    }
+  });
+
   it('shows PNG, JPEG, GIF and WebP inline, never HEIC', () => {
     expect([...MCP_INLINE_IMAGE_TYPES].sort()).toEqual([AttachmentType.GIF, AttachmentType.JPEG, AttachmentType.PNG, AttachmentType.WEBP].sort());
     expect(isMcpInlineImage(AttachmentType.PNG, 1)).toBe(true);
