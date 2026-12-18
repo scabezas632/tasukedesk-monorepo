@@ -8,6 +8,19 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.33.1',
+    date: '2026-12-18',
+    changes: [
+      {
+        title: { es: 'Correcciones y mejoras', en: 'Fixes and improvements' },
+        text: {
+          es: 'La barra de arriba del ticket, con «Derivar», «Más acciones», «Ampliar» o «Reducir», las flechas y el cierre, se queda fija mientras se desplaza el ticket, así esos botones están siempre a mano.',
+          en: 'The bar at the top of the ticket, with “Escalate”, “More actions”, “Expand” or “Reduce”, the arrows and the close, stays in place while the ticket scrolls, so those buttons are always at hand.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.33.0',
     date: '2026-12-17',
     changes: [

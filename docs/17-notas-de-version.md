@@ -12,6 +12,49 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.33.1 — 2026-12-18
+
+Publicada desde la etiqueta `v0.33.1` (commit `PENDIENTE`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
+La barra superior del ticket queda fija mientras el ticket se desplaza. Solo cambia el panel: no hay migraciones,
+variables nuevas ni cambios en el chart, `/v1` es el de 0.33.0 y el widget no cambia.
+
+### Qué trae
+
+- **La barra del ticket siempre a mano.** En el panel del ticket, junto a la lista o ampliado, la barra con «Derivar»,
+  «Más acciones», «Ampliar» o «Reducir», las flechas y el cierre se queda arriba mientras se desplaza el ticket, como el
+  pie con los botones de responder se queda abajo. Ampliado, la columna del lado empieza bajo la barra, y un control al
+  que se llega con el teclado nunca queda tapado por ella. En una pantalla más angosta, donde el ticket ocupa el lugar
+  de la lista, la barra se desplaza con el ticket, como antes.
+
+### Cambios que rompen
+
+Ninguno. Sin cambios en `/v1`.
+
+### Actualizar desde 0.33.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin variables nuevas, sin migraciones y sin
+cambios en el chart; una actualización progresiva (`rolling`) basta, y volver a 0.33.0 es posible con `helm rollback`.
+
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.33.1/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). El widget no cambia en esta versión.
+- **Desde 0.32.0 o antes:** vale además lo de [«Actualizar desde 0.32.0»](#actualizar-desde-0320).
+
+### Limitaciones conocidas (0.33.1)
+
+- Siguen las [limitaciones de 0.33.0](#limitaciones-conocidas-0330).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.33.1` (`sha256:PENDIENTE`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.33.1` (`sha256:PENDIENTE`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.33.1` (`sha256:PENDIENTE`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.33.1` |
+
 ## 0.33.0 — 2026-12-17
 
 Publicada desde la etiqueta `v0.33.0` (commit `b8a1fc14`). Las referencias de las imágenes y del chart están en
