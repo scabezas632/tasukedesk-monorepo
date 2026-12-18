@@ -771,6 +771,50 @@ describe('the layout of the open ticket', () => {
     for (const part of ['back', 'previous', 'next', 'escalate', 'more-actions']) expect(bar.find(`[data-part="${part}"]`).exists()).toBe(true);
     wrapper.unmount();
   });
+
+  it('gives what sits under the pinned bar its real height, read again whenever the bar grows or shrinks (a note under «Derivar», a second row)', async () => {
+    const observed: Array<{ callback: ResizeObserverCallback; targets: Element[]; disconnected: boolean }> = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        private readonly entry: (typeof observed)[number];
+        constructor(callback: ResizeObserverCallback) {
+          this.entry = { callback, targets: [], disconnected: false };
+          observed.push(this.entry);
+        }
+        observe(target: Element): void {
+          this.entry.targets.push(target);
+        }
+        unobserve(): void {}
+        disconnect(): void {
+          this.entry.disconnected = true;
+        }
+      },
+    );
+    try {
+      const wrapper = mountDetail('tk1');
+      await flushPromises();
+      const bar = wrapper.get('.detail__bar').element as HTMLElement;
+      const detail = wrapper.get('section.detail').element as HTMLElement;
+      const observer = observed.find((entry) => entry.targets.includes(bar));
+      expect(observer).toBeDefined();
+      const resizeTo = async (height: number): Promise<void> => {
+        bar.getBoundingClientRect = () => ({ left: 0, right: 460, top: 0, bottom: height, width: 460, height, x: 0, y: 0, toJSON: () => ({}) });
+        observer?.callback([], observer as unknown as ResizeObserver);
+        await flushPromises();
+      };
+
+      await resizeTo(53);
+      expect(detail.style.getPropertyValue('--detail-bar-height')).toBe('53px');
+      await resizeTo(78);
+      expect(detail.style.getPropertyValue('--detail-bar-height')).toBe('78px');
+
+      wrapper.unmount();
+      expect(observer?.disconnected).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('«Derivar» from the actions of the ticket (ADR-0055 §1)', () => {

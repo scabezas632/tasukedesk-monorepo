@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
 import type { AgentMe, Attachment, ChangeTicketParticipantsRequest, CommonReply, MessageBodyFormat, ReplyCopyChange, ReplySettings, TicketDependency, TicketDependencyOrigin, TicketParticipants } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { UNKNOWN, cellText } from '../../utils/directory';
@@ -570,6 +570,24 @@ const targets = computed(() => (ticket.value === undefined ? [] : targetsOf(prop
 const statusName = computed(() => (ticket.value === undefined ? UNKNOWN : cellText(ticket.value.statusId, props.lookup.statusName(ticket.value.statusId))));
 
 const composer = useTemplateRef<{ clear: () => void; focus: () => void }>('composer');
+
+/**
+ * The page pins the bar at the top of the ticket's pane, and its height changes: a note under «Derivar» when it cannot be used, a second row in a narrow pane. What sits under it (the
+ * widened side column, a control reached with the keyboard) follows its real height, read again whenever it changes.
+ */
+const bar = useTemplateRef<HTMLElement>('bar');
+const barHeight = ref<number | undefined>(undefined);
+let barObserver: ResizeObserver | undefined;
+const measureBar = (): void => {
+  if (bar.value) barHeight.value = bar.value.getBoundingClientRect().height;
+};
+onMounted(() => {
+  if (!bar.value || typeof ResizeObserver === 'undefined') return;
+  barObserver = new ResizeObserver(measureBar);
+  barObserver.observe(bar.value);
+  measureBar();
+});
+onBeforeUnmount(() => barObserver?.disconnect());
 const header = useTemplateRef<{ settle: (code?: string) => void; settleCopy: (code?: string) => void }>('header');
 /** The editor of the subject closes with the result, or keeps its draft and says why. A result for a ticket that is no longer the open one is not for the editor in front of the agent. */
 async function changeSubject(subject: string | null): Promise<void> {
@@ -692,11 +710,13 @@ const onTouchEnd = (event: TouchEvent): void => {
   <section
     class="detail"
     :class="{ 'detail--wide': expanded }"
+    :style="barHeight === undefined ? undefined : { '--detail-bar-height': `${String(barHeight)}px` }"
     :aria-label="t('tickets.detail.label')"
     @touchstart.passive="onTouchStart"
     @touchend.passive="onTouchEnd"
   >
     <div
+      ref="bar"
       class="detail__bar"
       data-part="bar"
     >
@@ -1236,6 +1256,7 @@ const onTouchEnd = (event: TouchEvent): void => {
 
 <style scoped>
 .detail {
+  --detail-bar-height: calc(var(--tap) + 2 * var(--space-1) + 1px); /* one row of the bar until it is measured (the script keeps its real height here) */
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -1243,6 +1264,7 @@ const onTouchEnd = (event: TouchEvent): void => {
   background: var(--color-surface);
 }
 
+/* In the ticket's own pane the page pins the bar at the top of the scroll ([view]/[[id]].vue), as the foot is pinned at the bottom. */
 .detail__bar {
   display: flex;
   flex-wrap: wrap;
@@ -1344,9 +1366,9 @@ const onTouchEnd = (event: TouchEvent): void => {
   grid-column: 2;
   display: block;
   position: sticky;
-  top: var(--space-3);
+  top: calc(var(--detail-bar-height) + var(--space-3)); /* under the pinned bar */
   align-self: start;
-  max-height: calc(100vh - 2 * var(--space-3));
+  max-height: calc(100vh - var(--work-inset) - var(--detail-bar-height) - 2 * var(--space-3));
   margin: var(--space-3);
   overflow-y: auto;
   background: var(--color-surface);
@@ -1404,8 +1426,9 @@ const onTouchEnd = (event: TouchEvent): void => {
   }
 }
 
-/* A control reached with the keyboard stops above the foot, never under it. */
+/* A control reached with the keyboard stops below the bar and above the foot, never under them. */
 .detail :deep(:is(a, button, input, select, textarea, summary, [tabindex], [contenteditable])) {
+  scroll-margin-block-start: calc(var(--detail-bar-height) + var(--space-2));
   scroll-margin-block-end: calc(var(--tap) + 2 * var(--space-2) + var(--space-2));
 }
 

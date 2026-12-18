@@ -816,6 +816,13 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
     box-shadow: var(--shadow-pane);
   }
 
+  /* The ticket's bar stays at the top of its pane while the ticket scrolls under it: «Derivar», «Más acciones», «Ampliar», the arrows and the close are always in reach. */
+  .workspace__detail :deep(.detail__bar) {
+    position: sticky;
+    top: 0;
+    z-index: 2; /* over the foot, and what «Más acciones» opens over the ticket */
+  }
+
   /* ADR-0068: «Ampliar». The ticket takes the whole workspace; the list stays loaded, hidden, for the previous and next ticket. */
   .workspace--full {
     grid-template-columns: minmax(0, 1fr);
@@ -834,6 +841,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
     background: transparent;
     border: 0;
     border-radius: 0;
+    border-start-start-radius: var(--radius-work); /* the rounded corner of the pinned bar clips what scrolls under it */
     box-shadow: none;
   }
 }
