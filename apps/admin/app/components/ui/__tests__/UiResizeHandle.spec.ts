@@ -122,6 +122,25 @@ describe('the handle that resizes a side panel', () => {
     wrapper.unmount();
   });
 
+  it('lets the browser drag nothing of its own while it is dragged: a link of the list that grows under the pointer takes no gesture away', async () => {
+    const { wrapper, pointer } = make();
+    const link = document.body.appendChild(document.createElement('a'));
+    const nativeDrag = (): boolean => {
+      const event = new Event('dragstart', { bubbles: true, cancelable: true });
+      link.dispatchEvent(event);
+      return !event.defaultPrevented;
+    };
+    expect(nativeDrag(), 'with no drag of the edge, a link is dragged as ever').toBe(true);
+    await pointer('pointerdown', 700);
+    await pointer('pointermove', 760);
+    expect(nativeDrag()).toBe(false);
+    await pointer('pointerup', 760);
+    expect(nativeDrag()).toBe(true);
+    await pointer('pointerdown', 700);
+    wrapper.unmount();
+    expect(nativeDrag(), 'gone, it holds nothing').toBe(true);
+  });
+
   it('is resized with the keyboard, and Enter or a double click forget the width', async () => {
     const { wrapper, handle, frame } = make();
     await handle.trigger('keydown', { key: 'ArrowLeft' });

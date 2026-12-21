@@ -89,6 +89,11 @@ function cancel(): void {
   draw(kept);
 }
 
+/** Growing, the content comes under the point that was pressed, and a link there would start a drag of the browser, which takes the pointer away. */
+function holdNativeDrag(event: Event): void {
+  if (drag !== undefined) event.preventDefault();
+}
+
 function onKey(event: KeyboardEvent): void {
   if (event.key === 'Escape' && drag !== undefined) {
     event.preventDefault(); // the Escape of a drag closes neither the ticket nor the dialog around it
@@ -106,8 +111,12 @@ function onKey(event: KeyboardEvent): void {
 onMounted(() => {
   kept = readPanelWidth(props.name);
   draw(kept);
+  document.addEventListener('dragstart', holdNativeDrag);
 });
-onBeforeUnmount(() => frame()?.style.removeProperty(WIDTH));
+onBeforeUnmount(() => {
+  document.removeEventListener('dragstart', holdNativeDrag);
+  frame()?.style.removeProperty(WIDTH);
+});
 </script>
 
 <template>
