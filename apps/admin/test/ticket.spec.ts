@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { platformAdminClient } from './support/admin-api';
 import { message } from './support/messages';
 import { agent } from './support/ports';
-import { seedWorkspace, signIn } from './support/seed';
+import { neverClosing, seedWorkspace, signIn } from './support/seed';
 import type { Workspace } from './support/seed';
 import { specialistOf } from './support/specialist';
 
@@ -21,8 +21,13 @@ async function open(page: Page, number: string): Promise<void> {
   await expect(detail(page).locator('[data-part="number"]')).toHaveText(number);
 }
 
-async function withTicket(overrides: { body?: string; subject?: string; priority?: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT'; topic?: 'access' | 'billing' | 'login' } = {}): Promise<{ world: Workspace; id: string; number: string }> {
+/** `allDay`: the product's calendar never closes (`neverClosing`), for a test that measures the layout, which the badge of the SLA changes off working hours. */
+async function withTicket(
+  overrides: { body?: string; subject?: string; priority?: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT'; topic?: 'access' | 'billing' | 'login' } = {},
+  { allDay = false }: { allDay?: boolean } = {},
+): Promise<{ world: Workspace; id: string; number: string }> {
   const world = await seedWorkspace();
+  if (allDay) await neverClosing(world);
   const { topic, ...rest } = overrides;
   const opened = await world.openTicket({ body: overrides.body ?? 'No puedo iniciar sesión desde ayer', ...rest, ...(topic === undefined ? {} : { topicId: world.topics[topic] }) });
   return { world, ...opened };
@@ -463,7 +468,7 @@ test.describe('on a phone', () => {
   test('keeps the facts in pairs and the reply actions docked at the foot of the pane', async ({ page }) => {
     const viewport = { width: 1440, height: 900 };
     await page.setViewportSize(viewport);
-    const { world, number } = await withTicket({ subject: 'Sin acceso', body: `Hola, necesito ayuda.\n\n${'Una línea más del mensaje del cliente.\n\n'.repeat(40)}` });
+    const { world, number } = await withTicket({ subject: 'Sin acceso', body: `Hola, necesito ayuda.\n\n${'Una línea más del mensaje del cliente.\n\n'.repeat(40)}` }, { allDay: true });
     await signIn(page, world.agent);
     await open(page, number);
     const pane = page.locator('.workspace__detail');

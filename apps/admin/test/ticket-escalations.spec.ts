@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { message } from './support/messages';
-import { agentClient, seedWorkspace, signIn } from './support/seed';
+import { agentClient, neverClosing, seedWorkspace, signIn } from './support/seed';
 import type { Workspace } from './support/seed';
 import { specialistOf } from './support/specialist';
 import type { Specialist } from './support/specialist';
@@ -27,6 +27,8 @@ interface World {
 /** A ticket with a resolved escalation read first and an open one taken by Tomás: the case the design started from. */
 async function twoEscalations(): Promise<World> {
   const world = await seedWorkspace();
+  // The first test measures the section with the badges of the clocks as they read in working hours, at any hour of the run.
+  await neverClosing(world);
   const tomas = await specialistOf(world);
   const asTomas = await agentClient(tomas.subject, tomas.email);
   const { id: infra } = await world.asAgent.teamsCreate(world.productId, { name: INFRA, level: 2 });

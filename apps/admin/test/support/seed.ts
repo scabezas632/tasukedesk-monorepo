@@ -82,6 +82,19 @@ export async function seedWorkspace(options: { companyName?: string } = {}): Pro
   };
 }
 
+const ALL_DAY = [{ start: '00:00', end: '24:00' }];
+
+/**
+ * Gives the product a calendar that never closes. Off its default hours (9 to 18 in the product's zone) the SLA badges of a ticket and of its escalations do not read
+ * as in working hours, so a test that measures the layout of a ticket would pass or fail by the hour it runs (the release runs after 18:00 measured the escalations of
+ * a ticket 4 px taller). Call it before the tickets are opened: their clocks start on the calendar of that moment.
+ */
+export async function neverClosing(world: Workspace): Promise<void> {
+  const sla = await world.asAgent.productsSla(world.productId);
+  const weeklySchedule = { MONDAY: ALL_DAY, TUESDAY: ALL_DAY, WEDNESDAY: ALL_DAY, THURSDAY: ALL_DAY, FRIDAY: ALL_DAY, SATURDAY: ALL_DAY, SUNDAY: ALL_DAY };
+  await world.asAgent.productsConfigureSla(world.productId, { ...sla, calendar: { ...sla.calendar, weeklySchedule, holidays: [] } });
+}
+
 /** Signs in through the development provider as this agent and waits for the workspace. */
 export async function signIn(page: Page, person: { subject: string; email: string }): Promise<void> {
   await page.goto('/login');
