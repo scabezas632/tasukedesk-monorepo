@@ -41,9 +41,41 @@ export interface PanelAddress<T> {
   readonly query: Readonly<Record<string, T>>;
 }
 
-/** What of the address of a record says how its list is shown (Tabla or Kanban, «Ampliar») and not what is in it: it holds for any product. */
-const SHOWN_AS = ['layout', 'full'] as const;
+/** What of the address of a list holds for any product: how it is shown (Tabla or Kanban, «Ampliar», the order) and the filters that mean the same in all of them. */
+const HOLDS_ANYWHERE: ReadonlySet<string> = new Set([
+  'layout',
+  'full',
+  'sort',
+  'status',
+  'state',
+  'priority',
+  'source',
+  'customer',
+  'breached',
+  'atRisk',
+  'createdFrom',
+  'createdTo',
+  'solvedFrom',
+  'solvedTo',
+]);
+const ANYONE: readonly unknown[] = ['me', 'unassigned'];
 const OPEN_ESCALATION = /^\/escalations\/[^/]+$/;
+
+/**
+ * The address of a list without the filters of the product left behind. Topics, teams, people, tags, custom fields and ticket numbers belong to a product: in another one they
+ * match nothing, and the list would look empty. Only what is known to hold anywhere stays, so a filter added later is dropped until it is listed. «Mí» and «Sin asignar» are nobody
+ * in particular, so they stay too.
+ */
+function withoutFiltersOfProduct<T>(query: Readonly<Record<string, T>>): Record<string, T> {
+  return Object.fromEntries(
+    Object.entries(query).flatMap(([key, value]): Array<[string, T]> => {
+      if (HOLDS_ANYWHERE.has(key)) return [[key, value]];
+      if (key !== 'assignee') return [];
+      const kept = (Array.isArray(value) ? (value as readonly unknown[]) : [value]).filter((person) => ANYONE.includes(person));
+      return kept.length === 0 ? [] : [[key, (kept.length === 1 ? kept[0] : kept) as T]];
+    }),
+  );
+}
 
 /** The list of the record an address opens: the view of a ticket, or the queue of an escalation. A record of no single product (a contact, a company, a ticket in triage) has none here. */
 function listPathOf({ path, params }: PanelAddress<unknown>): string | undefined {
@@ -52,11 +84,17 @@ function listPathOf({ path, params }: PanelAddress<unknown>): string | undefined
 }
 
 /**
- * The list the open ticket or escalation goes back to when the agent chooses another product: the one it was opened from, shown the same way. The filters stay behind, since topics,
- * teams, tags and people belong to a product. `undefined` when no record of a product is open.
+ * The list the open ticket or escalation goes back to when the agent chooses another product: the one it was opened from, shown the same way, without the filters of the product left
+ * behind. `undefined` when no record of a product is open.
  */
 export function listOfOpenRecord<T>(address: PanelAddress<T>): { path: string; query: Record<string, T> } | undefined {
   const path = listPathOf(address);
-  if (path === undefined) return undefined;
-  return { path, query: Object.fromEntries(Object.entries(address.query).filter(([key]) => (SHOWN_AS as readonly string[]).includes(key))) };
+  return path === undefined ? undefined : { path, query: withoutFiltersOfProduct(address.query) };
+}
+
+/** The list on screen (a view of tickets, the queue of escalations) as another product shows it; `undefined` when nothing of its address belongs to a product, or no such list is on screen. */
+export function listForAnotherProduct<T>(address: PanelAddress<T>): { path: string; query: Record<string, T> } | undefined {
+  if (listPathOf(address) !== undefined || (!isView(address.params.view) && address.path !== '/escalations')) return undefined;
+  const query = withoutFiltersOfProduct(address.query);
+  return JSON.stringify(query) === JSON.stringify(address.query) ? undefined : { path: address.path, query };
 }

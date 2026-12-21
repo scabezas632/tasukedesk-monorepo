@@ -190,31 +190,39 @@ describe('another product chosen in the rail', () => {
     const done: string[] = [];
     const select = vi.fn((id: string) => void done.push(`select ${id}`));
     const navigate = vi.fn((to: { path: string }) => Promise.resolve().then(() => void done.push(`navigate ${to.path}`)));
-    return { done, select, navigate };
+    const replace = vi.fn((to: { path: string }) => Promise.resolve().then(() => void done.push(`replace ${to.path}`)));
+    return { done, select, navigate, replace };
   };
 
   it('closes the open ticket first, and only then changes the product, so the ticket is never shown with the people of the other one', async () => {
-    const { done, select, navigate } = arrange();
-    await switchProduct('p-pay', 'p-ibu', OPEN_TICKET, { select, navigate });
+    const { done, select, navigate, replace } = arrange();
+    await switchProduct('p-pay', 'p-ibu', OPEN_TICKET, { select, navigate, replace });
     expect(done).toEqual(['navigate /inbox', 'select p-pay']);
     expect(navigate).toHaveBeenCalledExactlyOnceWith({ path: '/inbox', query: {} });
   });
 
   it('closes an open escalation the same way, back to the queue of escalations', async () => {
-    const { done, select, navigate } = arrange();
-    await switchProduct('p-pay', 'p-ibu', { path: '/escalations/e-1', params: { id: 'e-1' }, query: {} }, { select, navigate });
+    const { done, select, navigate, replace } = arrange();
+    await switchProduct('p-pay', 'p-ibu', { path: '/escalations/e-1', params: { id: 'e-1' }, query: {} }, { select, navigate, replace });
     expect(done).toEqual(['navigate /escalations', 'select p-pay']);
   });
 
   it('only changes the product where no record is open: the screen stays', async () => {
-    const { done, select, navigate } = arrange();
-    await switchProduct('p-pay', 'p-ibu', { path: '/inbox', params: { view: 'inbox' }, query: { status: 'NEW' } }, { select, navigate });
+    const { done, select, navigate, replace } = arrange();
+    await switchProduct('p-pay', 'p-ibu', { path: '/inbox', params: { view: 'inbox' }, query: { status: 'NEW' } }, { select, navigate, replace });
     expect(done).toEqual(['select p-pay']);
   });
 
+  it('drops the filters of the product left behind first, in place: going back never returns to a list filtered by what the product in use does not have', async () => {
+    const { done, select, navigate, replace } = arrange();
+    await switchProduct('p-pay', 'p-ibu', { path: '/inbox', params: { view: 'inbox' }, query: { topic: 'tp-1', priority: 'URGENT' } }, { select, navigate, replace });
+    expect(done).toEqual(['replace /inbox', 'select p-pay']);
+    expect(replace).toHaveBeenCalledExactlyOnceWith({ path: '/inbox', query: { priority: 'URGENT' } });
+  });
+
   it('leaves the open ticket alone when the product chosen is the one in use', async () => {
-    const { done, select, navigate } = arrange();
-    await switchProduct('p-ibu', 'p-ibu', OPEN_TICKET, { select, navigate });
+    const { done, select, navigate, replace } = arrange();
+    await switchProduct('p-ibu', 'p-ibu', OPEN_TICKET, { select, navigate, replace });
     expect(done).toEqual([]);
   });
 });

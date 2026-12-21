@@ -47,8 +47,8 @@ selectProductFromAddressOnClient(
   { select: selectProduct, replaceQuery: replaceQueryOf({ replace: (to) => router.replace({ ...to, query: to.query as LocationQueryRaw }) }, route) },
 );
 
-/** The product chosen in the rail: a ticket or an escalation open then goes back to its list first (`switchProduct`). */
-const chooseProduct = (id: string): Promise<void> => switchProduct(id, productId.value, route, { select: selectProduct, navigate: (to) => router.push(to) });
+/** The product chosen in the rail: a ticket or an escalation open then goes back to its list first, and a list drops the filters of the product left behind (`switchProduct`). */
+const chooseProduct = (id: string): Promise<void> => switchProduct(id, productId.value, route, { select: selectProduct, navigate: (to) => router.push(to), replace: (to) => router.replace(to) });
 
 // Another agent in this window (or none) means the data of the one before must go. When another agent shows up, who they are goes with it (it is keyed data too), so it is read again.
 const agentTracker = trackAgent(forgetAgentData, () => refreshNuxtData());

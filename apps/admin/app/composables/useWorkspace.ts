@@ -3,7 +3,7 @@ import type { Ref } from 'vue';
 import type { AgentMe, Me, Product } from '@tasuke/sdk';
 import { administersProduct, BUILT_ENTRIES, isView, memberOfProduct, navigationSections } from '../utils/navigation';
 import type { ProductRef, ProductRole } from '../utils/navigation';
-import { listOfOpenRecord, productInUse, requestedProduct, withoutRequestedProduct } from '../utils/product-address';
+import { listForAnotherProduct, listOfOpenRecord, productInUse, requestedProduct, withoutRequestedProduct } from '../utils/product-address';
 import type { PanelAddress } from '../utils/product-address';
 
 /**
@@ -70,18 +70,20 @@ export function useWorkspace() {
 
 /**
  * The agent chose a product in the rail. A ticket or an escalation open then is of the product they leave, so it is closed first, back to its list: the people, teams, topics and statuses
- * on offer are those of the product in use, never the ones of that record. It is done here and not whenever the product in use changes: the bell and a link that names its product change
- * it to OPEN a record.
+ * on offer are those of the product in use, never the ones of that record. A list drops the filters of the product they leave, in place, so going back never returns to them. It is done
+ * here and not whenever the product in use changes: the bell and a link that names its product change it to OPEN a record.
  */
 export async function switchProduct<T>(
   chosen: string,
   inUse: string | undefined,
   address: PanelAddress<T>,
-  act: { readonly select: (id: string) => void; readonly navigate: (to: { path: string; query: Record<string, T> }) => Promise<unknown> },
+  act: { readonly select: (id: string) => void } & Readonly<Record<'navigate' | 'replace', (to: { path: string; query: Record<string, T> }) => Promise<unknown>>>,
 ): Promise<void> {
   if (chosen === inUse) return;
-  const list = listOfOpenRecord(address);
-  if (list !== undefined) await act.navigate(list);
+  const closed = listOfOpenRecord(address);
+  const list = listForAnotherProduct(address);
+  if (closed !== undefined) await act.navigate(closed);
+  else if (list !== undefined) await act.replace(list);
   act.select(chosen);
 }
 

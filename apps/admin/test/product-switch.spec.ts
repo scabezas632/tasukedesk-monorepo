@@ -73,6 +73,20 @@ test.describe('the product in use and the ticket on screen', () => {
     await expect(assignee(page).locator('option', { hasText: colleague })).toHaveCount(1);
   });
 
+  test('choosing another product from the list leaves the filters of the product behind and keeps the others', async ({ page }) => {
+    test.setTimeout(120_000);
+    const { first, second } = await twoProducts();
+    const other = await second.openTicket({ body: 'No veo mis pagos', subject: 'Pagos' });
+    await signIn(page, first.agent);
+    await page.goto(`/inbox?product=${first.productId}&topic=${first.topics.access}&priority=NORMAL`);
+    await expect(productInUse(page)).toHaveText(first.prefix);
+
+    await chooseProduct(page, second);
+
+    await expect(page).toHaveURL(/\/inbox\?priority=NORMAL$/);
+    await expect(page.locator(`[data-ticket-id="${other.id}"]`)).toBeVisible();
+  });
+
   test('choosing another product closes the open escalation and shows the queue of that product', async ({ page }) => {
     test.setTimeout(120_000);
     const { first, second } = await twoProducts();
