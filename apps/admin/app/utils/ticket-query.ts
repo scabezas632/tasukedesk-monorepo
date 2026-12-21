@@ -3,7 +3,6 @@ import { apiOrder, DEFAULT_SORT, sortOf } from './inbox-order';
 import type { Sort } from './inbox-order';
 import type { View } from './navigation';
 
-export type { Sort };
 
 export const STATUS_CATEGORIES = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'] as const;
 /** ADR-0159 §2: the open categories, what the inbox opens on («Activos»). */
@@ -76,8 +75,6 @@ export interface Filters {
   readonly columns?: readonly string[];
 }
 
-/** The inbox opens by triage (user decision, 2026-10-08): by priority and, within each, the SLA due first (ADR-0058 §4), then the ticket that has waited longest. The API orders it. */
-export { DEFAULT_SORT };
 /** No filter at all: the tickets of every status, in the order the inbox opens by. */
 export const DEFAULT_FILTERS: Filters = { sort: DEFAULT_SORT };
 /** ADR-0159 §2: what the inbox opens on, the active tickets. */

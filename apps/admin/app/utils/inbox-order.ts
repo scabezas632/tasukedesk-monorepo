@@ -10,6 +10,7 @@ const COLUMNS = ['priority', 'subject', 'due', 'status', 'assignee', 'lastMessag
 type ColumnId = (typeof COLUMNS)[number] | `field:${string}`;
 export type Sort = 'triage' | 'newest' | 'oldest' | ColumnId | `${ColumnId}-desc`;
 
+/** The inbox opens by triage (user decision, 2026-10-08): by priority and, within each, the SLA due first (ADR-0058 §4), then the ticket that has waited longest. The API orders it. */
 export const DEFAULT_SORT = 'triage' satisfies Sort;
 /** The inbox opens by priority already, so that column shows as the one that orders it. */
 export const INBOX_HOME: OrderHome = { home: DEFAULT_SORT, homeAs: 'priority' };
