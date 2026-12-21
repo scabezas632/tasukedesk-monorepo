@@ -5,6 +5,8 @@
 - Fecha: 2026-10-17
 - Modificada por: [ADR-0081](0081-menu-contextual-del-ticket-en-la-bandeja.md) (el botón «Mover a…» pasa a ser
   «Cambiar estado» en el menú del ticket)
+- Modificada por: [ADR-0159](0159-rediseno-de-la-tabla-el-kanban-y-los-filtros-de-la-bandeja.md) (§2 y §6: una columna vacía se pliega y sigue siendo
+  destino; la tarjeta pierde el borde de color)
 - Relacionada con: [ADR-0027](0027-estados-flujo-y-temas-del-producto.md) (estados, flujo y sus versiones),
   [08](../08-roadmap.md) (Fase 2: vista kanban de la bandeja), [11](../11-oportunidades-y-paridad.md) (paridad con
   Zendesk, Freshdesk y JSM)

@@ -8,6 +8,8 @@
   mismo producto; la respuesta masiva es relacionar con un ticket principal y responder desde él; los avisos y Slack
   siguen igual que hoy; sin deshacer, con un resumen y la palabra «confirmar»; casillas y barra de selección; descarte
   masivo con un motivo único y restauración masiva; separada de las macros.
+- Modificada por: [ADR-0159](0159-rediseno-de-la-tabla-el-kanban-y-los-filtros-de-la-bandeja.md) (la barra de selección ocupa el lugar de las
+  pestañas por estado de la tabla)
 - Relacionada con: [ADR-0016](0016-api-first-y-consumidores.md) (todo lo que hace el panel se puede hacer por la API),
   [ADR-0024](0024-descarte-de-tickets.md) (descarte y restauración),
   [ADR-0027](0027-estados-flujo-y-temas-del-producto.md) (estados, categorías y flujo),

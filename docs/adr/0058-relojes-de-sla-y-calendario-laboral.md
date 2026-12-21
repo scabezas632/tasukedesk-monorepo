@@ -12,6 +12,8 @@
   puede no medir la primera respuesta; sus tickets tienen solo el reloj de resolución)
 - Modificada por: [ADR-0136](0136-tiempo-para-tomar-opcional-por-equipo-derivado.md) (§6: un equipo derivado puede no
   medir el tiempo para tomar; sus tramos tienen solo el de resolver)
+- Modificada por: [ADR-0159](0159-rediseno-de-la-tabla-el-kanban-y-los-filtros-de-la-bandeja.md) (§4: la insignia de SLA pasa a su propia columna de
+  la tabla y se suma el filtro «En riesgo»)
 - Implementa y modifica a: [ADR-0019](0019-sla-por-nivel.md) (el calendario y los relojes dejan de ser de la Fase 4; la
   pausa en `ON_HOLD` queda desactivada por defecto)
 - Relacionada con: [ADR-0008](0008-envio-diferido.md) (la primera respuesta se mide al envío real),
