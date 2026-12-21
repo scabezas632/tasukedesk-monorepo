@@ -10,12 +10,12 @@ import type { PriorityName } from '../../utils/ticket-query';
 import type { capabilitiesOf } from '../../utils/ticket-capabilities';
 import { agentMark, personMark, priorityMark, statusMark } from '../../utils/select-marks';
 import UiSelect from '../ui/UiSelect.vue';
-import TagChips from '../tags/TagChips.vue';
+import TagLine from '../tags/TagLine.vue';
 import { tagViews } from '../../utils/tags';
 
 /**
- * The facts of an open ticket, each once, in its header: two columns of cells with the label above the value (Tema, Etiquetas; Equipo, Prioridad; Asignado a, Estado), one column where two
- * would not fit. A value that does not fit its cell is cut, with the whole of it in its `title` (and in the options of a native select). A fact the agent may change is its control, changed in
+ * The facts of an open ticket, each once, across its header: cells with the label above the value, Tema with the most room (a row, or two thirds of one) and then Prioridad, Equipo,
+ * Asignado a and Estado; the tags have a line of their own under them (`TagLine`). A value that does not fit its cell is cut, with the whole of it in its `title` (and in the options of a native select). A fact the agent may change is its control, changed in
  * place (`triage`: topic, priority and assignee, ADR-0063; `transition`: the status, along the workflow); one they may not is text. The team is always text. The API decides: a move it
  * refused stays in the status select, disabled, with the reason in words under it, and a select snaps back to what the ticket says until the ticket changes. It does not talk to the API.
  */
@@ -94,8 +94,11 @@ function pickStatus(value: string): void {
     class="fields"
     data-part="fields"
   >
-    <div class="fields__facts">
-    <div class="fields__row">
+    <div
+      class="fields__facts"
+      :class="{ 'fields__facts--alias': ticket.aliasLabel }"
+    >
+    <div class="fields__row fields__row--topic">
       <span
         :id="topicLabelId"
         class="fields__label"
@@ -128,7 +131,7 @@ function pickStatus(value: string): void {
     <!-- ADR-0116 §8: the alias the customer chose, as it was when the ticket opened. The group it belongs to is recorded on the ticket, never shown. -->
     <div
       v-if="ticket.aliasLabel"
-      class="fields__row"
+      class="fields__row fields__row--alias"
     >
       <span class="fields__label">{{ t('tickets.detail.alias') }}</span>
       <span
@@ -136,46 +139,6 @@ function pickStatus(value: string): void {
         data-part="alias"
         :title="ticket.aliasLabel"
       >{{ ticket.aliasLabel }}</span>
-    </div>
-
-    <div class="fields__row">
-      <span class="fields__label">{{ t('tags.ticket.label') }}</span>
-      <div
-        class="fields__tags"
-        data-part="ticket-tags"
-      >
-        <TagChips
-          :tags="tags"
-          :label="t('tags.ticket.listLabel')"
-          :removable="capabilities.tags"
-          :disabled="busy"
-          @remove="(tagId) => emit('remove-tag', tagId)"
-        />
-        <span
-          v-if="tags.length === 0 && !capabilities.tags"
-          class="fields__muted"
-        >{{ t('tags.ticket.none') }}</span>
-        <button
-          v-if="capabilities.tags"
-          type="button"
-          class="fields__add-tag"
-          data-part="edit-tags"
-          aria-haspopup="dialog"
-          :disabled="busy || undefined"
-          @click="emit('edit-tags')"
-        >
-          {{ t('tags.ticket.edit') }}
-        </button>
-      </div>
-    </div>
-
-    <div class="fields__row">
-      <span class="fields__label">{{ t('tickets.detail.team') }}</span>
-      <span
-        class="fields__value"
-        data-part="team"
-        :title="team"
-      >{{ team }}</span>
     </div>
 
     <div class="fields__row">
@@ -198,6 +161,15 @@ function pickStatus(value: string): void {
           :title="t(`tickets.priority.${ticket.priority}`)"
         >{{ t(`tickets.priority.${ticket.priority}`) }}</span>
       </template>
+    </div>
+
+    <div class="fields__row">
+      <span class="fields__label">{{ t('tickets.detail.team') }}</span>
+      <span
+        class="fields__value"
+        data-part="team"
+        :title="team"
+      >{{ team }}</span>
     </div>
 
     <div class="fields__row">
@@ -264,15 +236,52 @@ function pickStatus(value: string): void {
         {{ reason }}
       </li>
     </ul>
+
+    <!-- ADR-0091 §2: a ticket may have fifty tags with names of fifty characters, so they have the whole width and one line; what is about all of them sits beside the label. -->
+    <div class="fields__row fields__row--tags">
+      <div class="fields__tags-head">
+        <span class="fields__label">{{ t('tags.ticket.label') }}</span>
+        <span
+          v-if="tags.length > 0"
+          class="fields__count"
+          data-part="tags-count"
+        >{{ tags.length }}</span>
+        <span
+          v-else
+          class="fields__muted"
+          data-part="ticket-tags"
+        >{{ t('tags.ticket.none') }}</span>
+        <button
+          v-if="capabilities.tags"
+          type="button"
+          class="fields__add-tag"
+          data-part="edit-tags"
+          aria-haspopup="dialog"
+          :disabled="busy || undefined"
+          @click="emit('edit-tags')"
+        >
+          {{ t('tags.ticket.edit') }}
+        </button>
+      </div>
+      <TagLine
+        v-if="tags.length > 0"
+        data-part="ticket-tags"
+        :tags="tags"
+        :label="t('tags.ticket.listLabel')"
+        :removable="capabilities.tags"
+        :disabled="busy"
+        @remove="(tagId) => emit('remove-tag', tagId)"
+      />
+    </div>
     </div>
   </div>
 </template>
 
 <style scoped>
 /*
- * The cells of the facts: two columns, a label above its value, so a select and a text line up the same way. The header decides, not the screen: only where two columns would leave a select too
- * short to read (a 320 px phone beside the seal) the facts collapse to one. A 390 px phone keeps two, so the first message stays on the first screen. A note (a refused move, no way out) takes
- * the whole width under them.
+ * The cells of the facts, a label above its value, so a select and a text line up the same way. The width of the header decides, not the screen: pairs under the topic in the side pane, thirds
+ * where a status still reads whole in one, and one column where two would leave a select too short to read. An alias (ADR-0116) shares the topic's row, so the other four stay in pairs or in one
+ * row. A note (a refused move, no way out) and the tags take the whole width.
  */
 .fields {
   container-type: inline-size;
@@ -284,6 +293,35 @@ function pickStatus(value: string): void {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2) var(--space-3);
+}
+
+.fields__row--topic,
+.fields__row--tags {
+  grid-column: 1 / -1;
+}
+
+.fields__facts--alias .fields__row--topic {
+  grid-column: auto;
+}
+
+@container (min-width: 36rem) {
+  .fields__facts:not(.fields__facts--alias) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .fields__facts:not(.fields__facts--alias) .fields__row--topic {
+    grid-column: span 2;
+  }
+}
+
+@container (min-width: 48rem) {
+  .fields__facts--alias {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .fields__facts--alias :is(.fields__row--topic, .fields__row--alias) {
+    grid-column: span 2;
+  }
 }
 
 @container (max-width: 15rem) {
@@ -349,14 +387,19 @@ function pickStatus(value: string): void {
   cursor: default;
 }
 
-.fields__tags {
+.fields__tags-head {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1) var(--space-2);
+  gap: var(--space-2);
   min-width: 0;
-  min-height: var(--control-height);
 }
+
+.fields__count {
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-muted);
+}
+
 
 .fields__muted {
   color: var(--color-ink-muted);
@@ -365,6 +408,7 @@ function pickStatus(value: string): void {
 /* «Editar etiquetas» is a quiet link-like button: the chips are the value, the button only opens the choice. */
 .fields__add-tag {
   min-height: 1.75rem;
+  margin-inline-start: auto;
   padding: 0 var(--space-1);
   font-size: var(--text-sm);
   font-weight: 600;

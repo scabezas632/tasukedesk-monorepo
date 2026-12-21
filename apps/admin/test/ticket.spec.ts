@@ -425,15 +425,17 @@ test.describe('on a phone', () => {
       await expect(detail(page).locator('[data-part="back"]')).toHaveAccessibleName(message('tickets.detail.back'));
     });
 
-    await test.step('the facts lie in pairs at this width, each label above its value', async () => {
+    await test.step('the topic has a row, the four facts under it lie in pairs each label above its value, and the tags have the last row', async () => {
       const labels = detail(page).locator('[data-part="fields"]').locator('.fields__label, .field__label');
-      await expect(labels).toHaveText([message('tickets.detail.topic'), message('tags.ticket.label'), message('tickets.detail.team'), message('tickets.actions.priority'), message('tickets.actions.assignee'), message('tickets.actions.status')]);
-      const values = [detail(page).locator('[data-part="change-topic"]'), detail(page).locator('[data-part="ticket-tags"]'), detail(page).locator('[data-part="team"]'), detail(page).getByLabel(message('tickets.actions.priority'), { exact: true }), assigneeSelect(page), statusSelect(page)];
+      await expect(labels).toHaveText([message('tickets.detail.topic'), message('tickets.actions.priority'), message('tickets.detail.team'), message('tickets.actions.assignee'), message('tickets.actions.status'), message('tags.ticket.label')]);
+      const values = [detail(page).locator('[data-part="change-topic"]'), detail(page).getByLabel(message('tickets.actions.priority'), { exact: true }), detail(page).locator('[data-part="team"]'), assigneeSelect(page), statusSelect(page), detail(page).locator('[data-part="ticket-tags"]')];
       const valueBoxes = await Promise.all(values.map((value) => box(value)));
       for (const [index, value] of valueBoxes.entries()) {
         const label = await box(labels.nth(index));
-        expect(label.y + label.height, `fact ${index}: the label is above its value`).toBeLessThanOrEqual(value.y + 1);
-        if (index % 2 === 1) expect(Math.abs(value.y - valueBoxes[index - 1]!.y), `facts ${index - 1} and ${index} share a row`).toBeLessThan(2);
+        if (index < valueBoxes.length - 1) expect(label.y + label.height, `fact ${index}: the label is above its value`).toBeLessThanOrEqual(value.y + 1);
+        else expect(value.x, 'a ticket without tags says so beside the label').toBeGreaterThanOrEqual(label.x + label.width);
+        if (index === 2 || index === 4) expect(Math.abs(value.y - valueBoxes[index - 1]!.y), `facts ${index - 1} and ${index} share a row`).toBeLessThan(2);
+        else if (index > 0) expect(value.y, `fact ${index} starts a row`).toBeGreaterThanOrEqual(valueBoxes[index - 1]!.y + valueBoxes[index - 1]!.height);
       }
     });
 
@@ -478,10 +480,10 @@ test.describe('on a phone', () => {
       return measured.y + measured.height;
     };
 
-    await test.step('the facts lie in pairs, each label above its value', async () => {
-      const values = [detail(page).locator('[data-part="change-topic"]'), detail(page).locator('[data-part="ticket-tags"]'), detail(page).locator('[data-part="team"]'), detail(page).getByLabel(message('tickets.actions.priority'), { exact: true }), assigneeSelect(page), statusSelect(page)];
+    await test.step('the topic has a row and the four facts under it lie in pairs, each label above its value', async () => {
+      const values = [detail(page).locator('[data-part="change-topic"]'), detail(page).getByLabel(message('tickets.actions.priority'), { exact: true }), detail(page).locator('[data-part="team"]'), assigneeSelect(page), statusSelect(page), detail(page).locator('[data-part="ticket-tags"]')];
       const boxes = await Promise.all(values.map((value) => box(value)));
-      for (const [left, right] of [[0, 1], [2, 3], [4, 5]] as const) {
+      for (const [left, right] of [[1, 2], [3, 4]] as const) {
         expect(Math.abs(boxes[left]!.y - boxes[right]!.y), `facts ${left} and ${right} share a row`).toBeLessThan(2);
         expect(boxes[right]!.x, `fact ${right} is to the right of fact ${left}`).toBeGreaterThanOrEqual(boxes[left]!.x + boxes[left]!.width);
       }
@@ -563,7 +565,7 @@ test.describe('on a phone', () => {
     const refused = detail(page).locator('[data-part="refused-moves"]');
     await expect(refused).toContainText(message('escalations.panel.solvedBlocked'));
     const facts = await detail(page).locator('.fields__facts').boundingBox();
-    const cell = await detail(page).locator('.fields__facts > .fields__row').first().boundingBox();
+    const cell = await detail(page).locator('.fields__facts > .fields__row').nth(1).boundingBox(); // the first one is the topic, with a row of its own
     const note = await refused.boundingBox();
     if (facts === null || cell === null || note === null) throw new Error('the facts and the note are on screen');
     expect(cell.width, 'the facts lie in two columns').toBeLessThan(facts.width * 0.6);
@@ -583,7 +585,7 @@ test.describe('on a phone', () => {
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     const cells = await detail(page).locator('.fields__facts > .fields__row').evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().x));
-    expect(new Set(cells.map((x) => Math.round(x))).size, 'one column').toBe(1);
+    expect(new Set(cells.map((x) => Math.round(x))).size, 'the facts have the whole width of the header, so two columns still fit').toBe(2);
   });
 
   test('has no horizontal scroll at 320 px', async ({ page }) => {

@@ -46,26 +46,37 @@ describe('the facts of the ticket', () => {
   // ADR-0116 §8: the alias the customer chose, as it was when the ticket opened; the group is recorded on the ticket and never shown.
   it('shows the alias a ticket entered with, after the topic, and never its group', () => {
     const wrapper = fields({ groupId: 'g-portal', aliasLabel: 'Algo no funciona' });
-    expect(labels(wrapper)).toEqual(['Tema', es.tickets.detail.alias, 'Etiquetas', 'Equipo', 'Prioridad', 'Asignado a', 'Estado']);
+    expect(labels(wrapper)).toEqual(['Tema', es.tickets.detail.alias, 'Prioridad', 'Equipo', 'Asignado a', 'Estado', 'Etiquetas']);
     expect(wrapper.get('[data-part="alias"]').text()).toBe('Algo no funciona');
     expect(wrapper.html()).not.toContain('g-portal');
   });
 
-  it('are Tema, Etiquetas, Equipo, Prioridad, Asignado a and Estado, each named once, in that order', () => {
-    expect(labels(fields())).toEqual(['Tema', 'Etiquetas', 'Equipo', 'Prioridad', 'Asignado a', 'Estado']);
-    expect(labels(fields({}, { capabilities: readOnly }))).toEqual(['Tema', 'Etiquetas', 'Equipo', 'Prioridad', 'Asignado a', 'Estado']);
+  it('are Tema, Prioridad, Equipo, Asignado a, Estado and Etiquetas, each named once, in that order', () => {
+    expect(labels(fields())).toEqual(['Tema', 'Prioridad', 'Equipo', 'Asignado a', 'Estado', 'Etiquetas']);
+    expect(labels(fields({}, { capabilities: readOnly }))).toEqual(['Tema', 'Prioridad', 'Equipo', 'Asignado a', 'Estado', 'Etiquetas']);
   });
 
-  it('are one cell each, its label above its value or control, so they lie in pairs: Tema and Etiquetas, Equipo and Prioridad, Asignado a and Estado', () => {
+  it('are one cell each, its label above its value or control', () => {
     const wrapper = fields();
     const cells = wrapper.findAll('.fields__facts > .fields__row');
-    expect(cells.map((cell) => cell.find('.fields__label, .field__label').text())).toEqual(['Tema', 'Etiquetas', 'Equipo', 'Prioridad', 'Asignado a', 'Estado']);
+    expect(cells.map((cell) => cell.find('.fields__label, .field__label').text())).toEqual(['Tema', 'Prioridad', 'Equipo', 'Asignado a', 'Estado', 'Etiquetas']);
     for (const cell of cells) {
       const label = cell.get('.fields__label, .field__label').element;
       const value = cell.get('[data-part="change-topic"], [data-part="ticket-tags"], [data-part="team"], select').element;
       expect(label.compareDocumentPosition(value) & Node.DOCUMENT_POSITION_FOLLOWING, 'the label comes first').toBeTruthy();
     }
     wrapper.unmount();
+  });
+
+  it('give the topic the width the alias leaves, and the tags a line of their own', () => {
+    const spans = (wrapper: ReturnType<typeof fields>) => ({ alias: wrapper.get('.fields__facts').classes('fields__facts--alias'), last: wrapper.findAll('.fields__facts > .fields__row').at(-1)!.classes() });
+    const plain = fields();
+    expect(plain.find('.fields__row--topic [data-part="change-topic"]').exists()).toBe(true);
+    expect(spans(plain)).toEqual({ alias: false, last: expect.arrayContaining(['fields__row--tags']) as unknown });
+    const aliased = fields({ groupId: 'g-portal', aliasLabel: 'Algo no funciona' });
+    expect(spans(aliased).alias).toBe(true);
+    plain.unmount();
+    aliased.unmount();
   });
 
   it('keep the whole value of a text or of the topic at hand when it does not fit its cell', () => {
@@ -321,6 +332,23 @@ describe('«Asignado a» (ADR-0063 §3)', () => {
 
 // ADR-0091 §2: the tags sit under the topic, as chips named from the catalog; whoever may change them removes one from its chip and opens the choice for the rest.
 describe('the tags of the ticket', () => {
+  it('says how many there are and offers their choice beside the label, so the line under it is all for the tags', () => {
+    const wrapper = fields({ tagIds: ['tg-churn', 'tg-old'] });
+    const head = wrapper.get('.fields__row--tags .fields__tags-head');
+    expect(head.get('[data-part="tags-count"]').text()).toBe('2');
+    expect(head.find('[data-part="edit-tags"]').exists()).toBe(true);
+    expect(wrapper.get('[data-part="ticket-tags"]').find('[data-part="edit-tags"]').exists()).toBe(false);
+  });
+
+  it('says that there are none on the line of the label, with no count and no empty line under it, also to who may add them', () => {
+    const wrapper = fields({ tagIds: [] });
+    expect(wrapper.get('.fields__row--tags').element.children).toHaveLength(1);
+    expect(wrapper.find('.fields__tags-head [data-part="ticket-tags"]').exists()).toBe(true);
+    expect(wrapper.get('[data-part="ticket-tags"]').text()).toBe(es.tags.ticket.none);
+    expect(wrapper.find('[data-part="tags-count"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="edit-tags"]').exists()).toBe(true);
+  });
+
   it('are named from the catalog in the order they were added, an archived one marked, as text', () => {
     const wrapper = fields({ tagIds: ['tg-old', 'tg-churn'] });
     expect(wrapper.findAll('[data-part="tag-name"]').map((name) => name.text())).toEqual(['Migración', 'Riesgo de churn']);

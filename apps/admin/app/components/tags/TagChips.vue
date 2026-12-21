@@ -6,8 +6,9 @@ import UiChip from '../ui/UiChip.vue';
 /**
  * Tags as chips (ADR-0091): the mark of its color, then its name, always as text (a name is free text and never HTML). An archived tag stays where it was applied, its mark hollow and its
  * name muted, with the word «archivada» for whoever does not see it. With `removable`, each chip has a button named for the tag it takes away. `compact` is the size of an inbox row.
+ * `inSight` is for a line that folds (`TagLine`): the chips after that many stay laid out, so they can be measured, and are hidden from everyone; each name then has the whole of it in its `title`.
  */
-const props = withDefaults(defineProps<{ tags: readonly TagView[]; label: string; removable?: boolean; disabled?: boolean; compact?: boolean }>(), { removable: false, disabled: false, compact: false });
+const props = withDefaults(defineProps<{ tags: readonly TagView[]; label: string; removable?: boolean; disabled?: boolean; compact?: boolean; inSight?: number }>(), { removable: false, disabled: false, compact: false, inSight: undefined });
 const emit = defineEmits<{ remove: [tagId: string] }>();
 const { t } = useI18n();
 
@@ -22,10 +23,10 @@ const nameOf = (tag: TagView): string => tag.name ?? UNKNOWN;
     :aria-label="label"
   >
     <UiChip
-      v-for="tag in props.tags"
+      v-for="(tag, index) in props.tags"
       :key="tag.id"
       class="tags__chip"
-      :class="{ 'tags__chip--archived': tag.archived }"
+      :class="{ 'tags__chip--archived': tag.archived, 'tags__chip--folded': inSight !== undefined && index >= inSight }"
       data-part="tag"
       :data-tag-id="tag.id"
       :remove-label="removable ? t('tags.remove', { name: nameOf(tag) }) : undefined"
@@ -38,7 +39,10 @@ const nameOf = (tag: TagView): string => tag.name ?? UNKNOWN;
         :class="tag.color === null ? 'tags__mark--none' : `tags__mark--${tag.color}`"
         aria-hidden="true"
       />
-      <span data-part="tag-name">{{ nameOf(tag) }}</span>
+      <span
+        data-part="tag-name"
+        :title="inSight === undefined ? undefined : nameOf(tag)"
+      >{{ nameOf(tag) }}</span>
       <span
         v-if="tag.archived"
         class="sr-only"
@@ -63,6 +67,10 @@ const nameOf = (tag: TagView): string => tag.name ?? UNKNOWN;
   gap: var(--space-1);
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.tags__chip--folded {
+  visibility: hidden;
 }
 
 .tags--compact .tags__chip {

@@ -7060,6 +7060,12 @@
     }
   },
   "tags": {
+    "line": {
+      "more": "+{count} más",
+      "moreLabel": "+{count} más, ver todas las etiquetas",
+      "less": "Ver menos",
+      "lessLabel": "Ver menos etiquetas"
+    },
     "remove": "Quitar la etiqueta {name}",
     "archivedSuffix": "(archivada)",
     "archivedName": "{name} (archivada)",

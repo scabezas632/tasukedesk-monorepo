@@ -23,9 +23,9 @@ import CopyAddressField from './CopyAddressField.vue';
 import { SOURCE_ICONS } from '../../utils/ticket-source';
 
 /**
- * The top of an open ticket: the number in rounded heavy with the priority tape, the big hanko of the current status at the top right, the subject (or the start of the first message when there is none)
+ * The top of an open ticket: the number in rounded heavy with the priority tape, the big hanko of the current status in a column of its own at the left, the subject (or the start of the first message when there is none)
  * and who it is about. The line of the number also says where the ticket came from and when it was created, in the agent's zone. The SLA badge (ADR-0058 §4) sits on that line, a target met included. The facts of the ticket (topic, team, priority, assignee, status) are given to it
- * in its default slot (`TicketFields`), under the customer, so each is shown once and changed in place.
+ * in its default slot (`TicketFields`), across the whole width under both columns, so each is shown once and changed in place.
  * The subject can be rewritten by the owner team (`canEdit`); it is internal, the customer never sees it.
  * `participants` (ADR-0127 §1, §3): who every reply goes in copy to, as the API answered it; the «En copia» row shows them under «Contacto» (the addresses only when the API sent them, which
  * it does for the owner help desk; anyone else reads how many). No row while they are unknown or there are none.
@@ -423,7 +423,6 @@ defineExpose({ settle, settleCopy });
           {{ t('tickets.detail.customerHistory') }}
         </NuxtLink>
       </p>
-      <slot />
     </div>
     <StatusSeal
       class="head__seal"
@@ -434,6 +433,12 @@ defineExpose({ settle, settleCopy });
       word="below"
       show-category
     />
+    <div
+      v-if="$slots.default"
+      class="head__facts"
+    >
+      <slot />
+    </div>
   </header>
 </template>
 
@@ -463,28 +468,36 @@ defineExpose({ settle, settleCopy });
   white-space: nowrap;
 }
 
+/* The hanko has a column of its own, as wide for every status, so the text beside it starts at one x and the seal never lies on it. The facts take the whole width under both. */
 .head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-3);
-  padding-inline-end: var(--space-4);
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  column-gap: var(--space-3);
+  align-items: start;
+  padding-inline: var(--space-4);
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-line);
 }
 
 .head__seal {
-  flex: none;
-  margin-block-start: var(--space-3);
-  max-width: 6.5rem;
+  grid-row: 1;
+  grid-column: 1;
+  margin-block: var(--space-3);
+}
+
+.head__facts {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding-block-end: var(--space-3);
 }
 
 .head__main {
   display: grid;
   gap: var(--space-2);
   min-width: 0;
-  padding: var(--space-3) 0 var(--space-3) var(--space-4);
-  flex: 1;
+  padding-block: var(--space-3);
+  grid-row: 1;
+  grid-column: 2;
 }
 
 .head__line {

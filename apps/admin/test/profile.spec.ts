@@ -294,7 +294,7 @@ test.describe('the SLA in the agent’s time zone (ADR-0102 §5.4)', () => {
       expect(time.height).toBeLessThanOrEqual(21);
       expect(await hint.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
       expect(time.x + time.width).toBeLessThanOrEqual(line.x + line.width);
-      expect(time.x + time.width).toBeLessThanOrEqual(seal.x);
+      expect(time.x).toBeGreaterThanOrEqual(seal.x + seal.width); // the seal has a column of its own at the left
     });
   }
 });

@@ -184,8 +184,14 @@ describe('the header of a ticket', () => {
     expect(contactRow.find('[data-part="link-company"]').exists()).toBe(true);
     expect(contactRow.find('[data-part="customer-history"]').exists()).toBe(false);
     expect(wrapper.find('.head__wide [data-part="customer-history"]').exists()).toBe(true);
-    expect(wrapper.get('.head__main [data-part="facts"]').text()).toBe('facts');
+    // under both columns, so they start at the edge of the header and not beside the seal
+    expect(wrapper.get('header.head > .head__facts [data-part="facts"]').text()).toBe('facts');
+    expect(wrapper.find('.head__main [data-part="facts"]').exists()).toBe(false);
     for (const part of ['topic', 'team', 'assignee', 'priority', 'change-topic']) expect(wrapper.find(`[data-part="${part}"]`).exists()).toBe(false);
+  });
+
+  it('keeps no row for facts it is not given', () => {
+    expect(header().find('.head__facts').exists()).toBe(false);
   });
 
   it('stamps the big hanko of the current status, named by its word and titled by its category', () => {

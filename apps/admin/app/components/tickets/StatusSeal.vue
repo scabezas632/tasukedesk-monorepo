@@ -182,6 +182,7 @@ watch(
 .seal--word-below .seal__word {
   text-align: center;
   white-space: normal;
+  overflow-wrap: anywhere; /* a word longer than the column of the seal breaks instead of being cut */
   font-size: var(--text-xs);
   color: var(--color-ink-muted);
 }
