@@ -8,6 +8,33 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.35.0',
+    date: '2026-12-21',
+    changes: [
+      {
+        title: { es: 'Las derivaciones, como la bandeja', en: 'Escalations that look like the inbox' },
+        text: {
+          es: '«Derivaciones» y «Mis derivaciones» abren en «Abiertas» y tienen una pestaña por estado. «Vencidas» y «En riesgo» muestran las derivaciones que apuran, y «Asignadas a mí» deja solo las tuyas. Cada fila muestra el SLA, el estado, el equipo y el responsable, y quien puede tomar una derivación lo hace en un clic.',
+          en: '“Escalations” and “My escalations” open on “Open” and have a tab per state. “Breached” and “At risk” show the escalations that are pressing, and “Assigned to me” keeps only yours. Each row shows the SLA, the state, the team and the assignee, and whoever can take an escalation does it in one click.',
+        },
+      },
+      {
+        title: { es: 'Ordenar por cualquier columna', en: 'Sort by any column' },
+        text: {
+          es: 'En la bandeja y en las derivaciones, la cabecera de cada columna ordena la lista, también la de un campo personalizado: un clic ordena, otro invierte y un tercero vuelve al orden habitual. En el tablero y en el teléfono, lo mismo está en «Orden».',
+          en: 'In the inbox and in the escalations, the header of every column sorts the list, a custom field’s too: one click sorts, another reverses and a third goes back to the usual order. On the board and on a phone, the same is in “Sort”.',
+        },
+      },
+      {
+        title: { es: 'El ticket ampliado conserva su número', en: 'An expanded ticket keeps its number' },
+        text: {
+          es: 'Al ampliar un ticket, su sello, su número y su asunto quedan al principio de la barra de arriba. Además, las columnas de los campos personalizados de la bandeja vuelven a alinearse con su cabecera.',
+          en: 'When a ticket is expanded, its seal, its number and its subject stay at the start of the bar at the top. Also, the custom field columns of the inbox line up with their headers again.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.34.0',
     date: '2026-12-21',
     changes: [

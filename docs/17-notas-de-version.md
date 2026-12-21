@@ -12,6 +12,93 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.35.0 — 2026-12-21
+
+Publicada desde la etiqueta `v0.35.0` (commit `PENDIENTE`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
+Las dos pantallas de derivaciones toman el diseño de la bandeja y suman «Vencidas» y «En riesgo», la bandeja y las
+derivaciones se ordenan por cualquier columna, y el ticket ampliado conserva su número y su sello en la barra. Trae una
+migración por organización; `/v1` suma parámetros opcionales y el widget no cambia. Sin variables nuevas ni cambios en
+el chart.
+
+### Qué trae
+
+- **Las derivaciones, con el diseño de la bandeja**
+  ([ADR-0161](adr/0161-derivaciones-con-el-diseno-de-la-bandeja-y-orden-por-columna.md)).
+  - **Abren en «Abiertas».** «Derivaciones» y «Mis derivaciones» tienen una pestaña por estado, con su conteo salvo en
+    «Resuelta» y «Devuelta».
+  - **Lo que apura, a la vista.** «Vencidas» y «En riesgo» muestran cuántas derivaciones hay. En la cola de un equipo,
+    «Asignadas a mí» reemplaza al selector «Asignada a»; en «Mis derivaciones», «Asignadas a mí» y «Derivé yo»
+    reemplazan a las vistas y se excluyen entre sí.
+  - **Cada dato en su columna.** La fila muestra la prioridad, el asunto con el número, el tema y la primera etiqueta
+    debajo, el SLA con el reloj que mide («Tomar» o «Resolver»), el estado con hace cuánto se abrió o se cerró, el
+    equipo con su nivel y el responsable. Quien puede tomar una derivación lo hace en un clic. Nada del cliente aparece en
+    la fila.
+  - **En el teléfono,** cada derivación es un bloque.
+- **Ordenar por cualquier columna** (ADR-0161 §5). En la bandeja y en las dos pantallas de derivaciones, la cabecera de
+  cada columna ordena la lista: el primer clic ordena, el segundo invierte y el tercero vuelve al orden de la pantalla.
+  También ordenan los campos personalizados. En el tablero y en el teléfono, lo mismo está en «Orden». Lo que no tiene
+  valor va al final en los dos sentidos, y con un texto buscado manda la relevancia.
+- **El ticket ampliado conserva su número.** En «Ampliar», el sello, el número y el asunto del ticket quedan al principio
+  de la barra de arriba.
+- **Correcciones de la bandeja.** Las columnas de los campos personalizados vuelven a alinearse con su cabecera en anchos
+  medianos, y en la densidad compacta la cabecera «Asignado» queda sobre su columna y el texto de ejemplo del buscador
+  ya no se superpone.
+
+### Cambios que rompen
+
+Ninguno. `/v1` suma parámetros opcionales. Sin ellos, las respuestas y los cursores son los de antes.
+
+- `GET /v1/tickets`: `sort` acepta además `subject`, `status`, `assignee`, `lastMessage` y `customField` (este, con
+  `productId` y `sortCustomFieldId`), y `direction` (`asc` o `desc`) va con esos órdenes y con `priority` y `due`.
+- `GET /v1/escalations`, `GET /v1/me/escalations` y sus conteos por estado: `breached` y `slaAtRiskOnly`. Las dos listas
+  aceptan además `sort` (`priority`, `subject`, `due`, `state`, `team`, `assignee`, `opened`) y `direction`.
+
+### Actualizar desde 0.34.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin variables nuevas ni cambios en el
+chart. Respaldar antes.
+
+- **Una migración,** hacia adelante e idempotente, en cada base de organización:
+  `2026-12-21-001-escalation-queue-order` completa en cada derivación guardada cuándo vence, cuándo entra en riesgo y
+  una copia de la prioridad y el asunto de su primer ticket, por lotes de 200 y sin cambiar su versión. Con
+  `MIGRATIONS_AUTO_RUN=true` (lo predeterminado) la API la aplica al arrancar; con `false`, correr `migrate` primero. Si
+  la base no responde, la migración falla y vuelve a correr en el siguiente arranque.
+- **Índices nuevos:** al arrancar, la API crea seis índices en `tickets`, para ordenar por asunto, por vencimiento y por
+  último mensaje en los dos sentidos.
+- **Actualización progresiva:** sirve (`rolling`). Mientras conviven las dos versiones, una API 0.34.0 rechaza los
+  órdenes nuevos y los filtros de las derivaciones, así que el panel nuevo puede mostrar un error al usarlos hasta que
+  termine. Lo que una réplica de 0.34.0 guarde en ese rato lo corrige la tarea `escalations.repair-queue-order`, que la
+  migración deja en cada organización: corre cada hora durante un día y termina
+  ([Diagnóstico y límites](14-operacion/05-diagnostico-y-limites.md#orden-y-filtros-de-sla-de-las-derivaciones)).
+- **Avisar a los agentes** que las derivaciones abren en «Abiertas» y que el orden «Prioridad, luego más nuevos» de la
+  bandeja ya no existe: un enlace guardado con `sort=priority` abre en el orden habitual de la bandeja.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.35.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). El widget no cambia en esta versión.
+- **Desde 0.33.1 o antes:** vale además lo de [«Actualizar desde 0.33.1»](#actualizar-desde-0331).
+- **Volver a 0.34.0:** por la migración, 0.34.0 se niega a arrancar (`MigrationDowngradeError`); lo indicado es
+  restaurar el respaldo. Con `MIGRATIONS_ALLOW_DOWNGRADE=true` arranca igual: no usa los datos nuevos y los conserva al
+  guardar, pero no los actualiza. Al volver a 0.35.0, una derivación que cambió mientras tanto puede figurar mal en
+  «Vencidas», en «En riesgo» o en el orden hasta su siguiente cambio.
+
+### Limitaciones conocidas (0.35.0)
+
+- Ordenar por un campo personalizado una pestaña con decenas de miles de tickets tarda más que los otros órdenes: unos
+  200 ms con 58.500 tickets cerrados, medido en una máquina de desarrollo.
+- Con un texto buscado, las cabeceras no ordenan: manda la relevancia.
+- Siguen las [limitaciones de 0.34.0](#limitaciones-conocidas-0340).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.35.0` (`sha256:PENDIENTE`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.35.0` (`sha256:PENDIENTE`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.35.0` (`sha256:PENDIENTE`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.35.0` |
+
 ## 0.34.0 — 2026-12-21
 
 Publicada desde la etiqueta `v0.34.0` (commit `727ad92b`). Las referencias de las imágenes y del chart están en
