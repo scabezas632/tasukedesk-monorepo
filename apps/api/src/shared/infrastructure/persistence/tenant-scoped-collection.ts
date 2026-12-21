@@ -29,7 +29,24 @@ export interface ScopedFindOptions {
   readonly projection?: Clause;
   readonly sort?: Record<string, 1 | -1 | TextScore>;
   readonly limit?: number;
+  /** ADR-0161 §9: how text sorts and compares (`{ locale: 'es', strength: 1 }`: ignoring case and accents); the order of the store when absent. */
+  readonly collation?: ScopedCollation;
 }
+
+/** The collation of an operation: a locale and how much of a difference counts (1: letters only, not accents nor case). */
+export interface ScopedCollation {
+  readonly locale: string;
+  readonly strength?: 1 | 2 | 3 | 4 | 5;
+}
+
+export interface ScopedAggregateOptions {
+  readonly collation?: ScopedCollation;
+  /** A sort over many documents may need the disk; the store refuses it past 100 MB otherwise. */
+  readonly allowDiskUse?: boolean;
+}
+
+/** The stages that read a collection the chokepoint does not scope, or write one: refused in any pipeline, nested ones included (`$facet`, `$unionWith`'s own pipeline). */
+const FORBIDDEN_STAGES: ReadonlySet<string> = new Set(['$lookup', '$unionWith', '$graphLookup', '$out', '$merge', '$documents', '$collStats', '$indexStats', '$currentOp', '$listSessions', '$changeStream']);
 
 /**
  * One clause of a search (ADR-0082 §4), as typed data the chokepoint turns into an Atlas Search operator itself: `text` (with typo tolerance),
@@ -87,6 +104,18 @@ function refuseTenant(what: string, value: unknown): void {
   if (namesTenant(value)) throw new TenantIsolationError(`A ${what} of a tenant-scoped collection must not name the tenant: the context decides it`);
 }
 
+/** The first forbidden stage anywhere in a pipeline (a stage is any object key that starts with `$` and is one of `FORBIDDEN_STAGES`, at any depth), `undefined` when there is none. */
+function forbiddenStageIn(value: unknown): string | undefined {
+  if (Array.isArray(value)) return value.map(forbiddenStageIn).find((found) => found !== undefined);
+  if (typeof value !== 'object' || value === null || value.constructor !== Object) return undefined;
+  for (const [key, inner] of Object.entries(value)) {
+    if (FORBIDDEN_STAGES.has(key)) return key;
+    const nested = forbiddenStageIn(inner);
+    if (nested !== undefined) return nested;
+  }
+  return undefined;
+}
+
 /** `{ $meta: ... }`: a value the store computes (the text score), neither an inclusion nor an exclusion, so it sits next to either kind. */
 function isMeta(value: unknown): boolean {
   return typeof value === 'object' && value !== null && value.constructor === Object && Object.keys(value).length === 1 && '$meta' in value;
@@ -138,13 +167,20 @@ export class TenantScopedCollection<TDoc extends object> {
    * The driver collection with the same scoping: `find`, `each`, `findOne` and `countDocuments` only. `countDocuments` may stop at a `limit` (ADR-0064 §5: a capped count), which
    * only caps what the tenant's filter matches. `each` visits the documents one at a time through a cursor (a sum over many, ADR-0072 §10), each proved to be the
    * tenant's before `visit` sees it. No pipeline is offered: an aggregation stage (`$lookup`, `$unionWith`) could read without the tenant's filter (the one
-   * fixed pipeline is `searchIds`).
+   * fixed pipeline is `searchIds`); `aggregate` is the one place a caller hands stages, with the tenant's `$match` always first and no stage that reads another collection.
    */
   readonly driver: {
     find(filter: Clause, options?: ScopedFindOptions): Promise<TDoc[]>;
     each(filter: Clause, options: Pick<ScopedFindOptions, 'projection' | 'sort'>, visit: (doc: TDoc) => void): Promise<void>;
     findOne(filter: Clause, options?: Pick<ScopedFindOptions, 'projection'>): Promise<TDoc | null>;
     countDocuments(filter: Clause, options?: { readonly limit?: number }): Promise<number>;
+    /**
+     * ADR-0161 §9: an aggregation over the documents of the tenant that match `filter`. The chokepoint builds the pipeline: the scoped `filter` as the first `$match`
+     * (the tenant included), then the caller's `stages`; a stage that reads or writes another collection (`$lookup`, `$unionWith`, `$graphLookup`, `$out`, `$merge`,
+     * at any depth) or that names the tenant is refused before reaching the store. What comes back may be reshaped by the stages (a `$group`), so the tenant of a
+     * document is proved when it is still there, never required: the isolation is the first `$match`.
+     */
+    aggregate<TOut extends object = TDoc>(filter: Clause, stages: readonly Clause[], options?: ScopedAggregateOptions): Promise<TOut[]>;
   };
 
   constructor(
@@ -156,7 +192,7 @@ export class TenantScopedCollection<TDoc extends object> {
         const tenantId = await this.located();
         const projection = withTenant(options.projection);
         const docs = await this.model.collection
-          .find(this.scoped(filter, tenantId) as never, { ...(projection === undefined ? {} : { projection }), ...(options.sort === undefined ? {} : { sort: options.sort }), ...(options.limit === undefined ? {} : { limit: options.limit }) })
+          .find(this.scoped(filter, tenantId) as never, { ...(projection === undefined ? {} : { projection }), ...(options.sort === undefined ? {} : { sort: options.sort }), ...(options.limit === undefined ? {} : { limit: options.limit }), ...(options.collation === undefined ? {} : { collation: { ...options.collation } }) })
           .toArray();
         return this.owned(docs as unknown as TDoc[], tenantId);
       },
@@ -175,6 +211,21 @@ export class TenantScopedCollection<TDoc extends object> {
       countDocuments: async (filter, options = {}) => {
         const tenantId = await this.located();
         return this.model.collection.countDocuments(this.scoped(filter, tenantId), options.limit === undefined ? {} : { limit: options.limit });
+      },
+      aggregate: async <TOut extends object = TDoc>(filter: Clause, stages: readonly Clause[], options: ScopedAggregateOptions = {}): Promise<TOut[]> => {
+        const tenantId = await this.located();
+        refuseTenant('stage', stages);
+        const forbidden = forbiddenStageIn(stages);
+        if (forbidden !== undefined) throw new TenantIsolationError(`The stage ${forbidden} of an aggregation could read or write without the tenant of the context`);
+        const pipeline = [{ $match: this.scoped(filter, tenantId) }, ...stages];
+        const rows = await this.model.collection
+          .aggregate(pipeline, { ...(options.collation === undefined ? {} : { collation: { ...options.collation } }), ...(options.allowDiskUse === true ? { allowDiskUse: true } : {}) })
+          .toArray();
+        for (const row of rows) {
+          const owner = (row as Record<string, unknown>)[TENANT_FIELD] as Binary | null | undefined;
+          if (owner !== undefined && owner !== null && fromBinary(owner) !== tenantId) throw new TenantIsolationError('The store returned a document of another tenant');
+        }
+        return rows as unknown as TOut[];
       },
     };
   }

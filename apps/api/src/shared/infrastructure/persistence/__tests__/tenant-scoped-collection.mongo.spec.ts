@@ -203,6 +203,35 @@ describe('TenantScopedCollection', () => {
     expect(await model.countDocuments({ tenantId: tenant })).toBe(1);
   });
 
+  // ADR-0161 §9: an aggregation over one tenant: the chokepoint adds the tenant as the first `$match`, so no stage of the caller sees another tenant's documents.
+  it('aggregates only the documents of the tenant of the context, the tenant being the first $match', async () => {
+    const sorted = await inA(() => things.driver.aggregate({ count: { $gte: 1 } }, [{ $sort: { count: -1 } }, { $project: { count: 1 } }]));
+    expect(sorted.map((doc) => fromBinary(doc._id))).toEqual([A2, A1]);
+    expect((await inB(() => things.driver.aggregate({}, [{ $group: { _id: null, total: { $sum: '$count' } } }]))) as unknown[]).toEqual([{ _id: null, total: 1 }]);
+    expect(await inA(() => things.driver.aggregate({}, [{ $group: { _id: null, total: { $sum: '$count' } } }]))).toEqual([{ _id: null, total: 3 }]);
+  });
+
+  it('sorts an aggregation, and a find, by a collation when one is given', async () => {
+    await inA(() => things.create([{ _id: toBinary('00000000-0000-7000-8000-0000000000a3'), name: 'Álamo', count: 3 }, { _id: toBinary('00000000-0000-7000-8000-0000000000a4'), name: 'beta', count: 4 }]));
+    const collation = { locale: 'es', strength: 1 } as const;
+    const byName = (docs: ThingDoc[]) => docs.map((doc) => doc.name);
+    expect(byName(await inA(() => things.driver.aggregate({}, [{ $sort: { name: 1 } }], { collation })))).toEqual(['Álamo', 'beta', 'one', 'two']);
+    expect(byName(await inA(() => things.driver.aggregate({}, [{ $sort: { name: 1 } }])))).toEqual(['beta', 'one', 'two', 'Álamo']); // binary order, as without a collation
+    expect(byName(await inA(() => things.driver.find({}, { sort: { name: 1 }, collation })))).toEqual(['Álamo', 'beta', 'one', 'two']);
+    expect(byName(await inA(() => things.driver.aggregate({}, [{ $sort: { name: 1 } }], { collation, allowDiskUse: true })))).toEqual(['Álamo', 'beta', 'one', 'two']);
+  });
+
+  it('refuses a stage that reads another collection, a nested one included, and a stage that names the tenant', async () => {
+    const lookup = { $lookup: { from: 'things', localField: 'name', foreignField: 'name', as: 'other' } };
+    for (const stage of [lookup, { $unionWith: 'things' }, { $graphLookup: { from: 'things', startWith: '$name', connectFromField: 'name', connectToField: 'name', as: 'x' } }, { $out: 'copy' }, { $merge: { into: 'copy' } }, { $facet: { all: [lookup] } }]) {
+      await expect(inA(() => things.driver.aggregate({}, [stage]))).rejects.toThrow(TenantIsolationError);
+    }
+    await expect(inA(() => things.driver.aggregate({ tenantId: toBinary(OTHER_TENANT_ID) }, []))).rejects.toThrow(TenantIsolationError);
+    await expect(inA(() => things.driver.aggregate({}, [{ $match: { tenantId: toBinary(OTHER_TENANT_ID) } }]))).rejects.toThrow(TenantIsolationError);
+    await expect(inA(() => things.driver.aggregate({}, [{ $match: { $or: [{ tenantId: toBinary(OTHER_TENANT_ID) }] } }]))).rejects.toThrow(TenantIsolationError);
+    expect(await model.countDocuments({})).toBe(3); // nothing was written: neither $out nor $merge ran
+  });
+
   // ADR-0082 §4: a `$text` read ranks by `{ $meta: 'textScore' }`, which is neither an inclusion nor an exclusion, so it sits next to either kind.
   it('ranks a text search by its score, next to an exclusion or an inclusion projection, still proving the owner', async () => {
     const score = { $meta: 'textScore' } as const;
