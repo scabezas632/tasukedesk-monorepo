@@ -59,7 +59,7 @@ import {
 import { CountEscalationQueuesByState, GetEscalation, ListEscalationQueues } from '../../application/escalation-queries.js';
 import { LinkTicketToEscalation } from '../../application/link-ticket-to-escalation.js';
 import { UnlinkTicketFromEscalation } from '../../application/unlink-ticket-from-escalation.js';
-import { escalationToWire, summaryToWire } from './escalation-wire.js';
+import { escalationToWire, orderOf, slaFiltersOf, summaryToWire } from './escalation-wire.js';
 
 /** The id of an escalation in a path: any text up to a bound; what is not an escalation's id is "not found" (404), like an id that does not exist. */
 const escalationPath = z.object({ id: z.string().min(1).max(100) });
@@ -103,7 +103,7 @@ export class EscalationsController {
   @ApiOk(escalationQueueSchema)
   @ApiProblems(401, 403, 422, 500)
   async list(@Query({ schema: listEscalationsQuerySchema }) query: ListEscalationsQuery, @CurrentActor() actor: AgentActorRef): Promise<EscalationQueue> {
-    const page = orProblem(await this.listEscalationQueues.execute({ actor, teamId: query.teamId, productId: query.productId, state: query.state ?? 'all', assignee: query.assignee, limit: query.limit, cursor: query.cursor }));
+    const page = orProblem(await this.listEscalationQueues.execute({ actor, teamId: query.teamId, productId: query.productId, state: query.state ?? 'all', assignee: query.assignee, ...slaFiltersOf(query), ...orderOf(query), limit: query.limit, cursor: query.cursor }));
     return { items: page.items.map(summaryToWire), nextCursor: page.nextCursor };
   }
 
@@ -116,7 +116,7 @@ export class EscalationsController {
   @ApiOk(escalationStateCountsSchema)
   @ApiProblems(401, 403, 422, 500)
   async stateCounts(@Query({ schema: escalationStateCountsQuerySchema }) query: EscalationStateCountsQuery, @CurrentActor() actor: AgentActorRef): Promise<EscalationStateCounts> {
-    return orProblem(await this.countEscalationQueues.execute({ actor, teamId: query.teamId, productId: query.productId, state: query.state, states: query.states?.split(','), assignee: query.assignee }));
+    return orProblem(await this.countEscalationQueues.execute({ actor, teamId: query.teamId, productId: query.productId, state: query.state, states: query.states?.split(','), assignee: query.assignee, ...slaFiltersOf(query) }));
   }
 
   /** One escalation with its texts: the help desk that owns the ticket, the team it is at and the product's supervisors. Anyone else gets a 404. */

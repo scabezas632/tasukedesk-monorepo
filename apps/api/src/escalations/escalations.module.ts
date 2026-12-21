@@ -19,7 +19,16 @@ import { SharedModule } from '../shared/shared.module.js';
 import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { ProductsModule } from '../products/products.module.js';
-import { AGENT_PRODUCT_ACCESS, ESCALATION_TEAM_DIRECTORY, PRODUCT_POLICY_SLA_READER } from '../products/products.tokens.js';
+import { AGENT_PRODUCT_ACCESS, ESCALATION_TEAM_DIRECTORY, PRODUCT_POLICY_SLA_READER, TEAM_REPOSITORY } from '../products/products.tokens.js';
+import { RefreshEscalationQueueOrder } from './application/refresh-escalation-queue-order.js';
+import type { EscalationNames } from './application/ports/escalation-names.js';
+import type { EscalationFirstTicketReader } from './application/ports/escalation-first-ticket-facts.js';
+import { DirectoryEscalationNames } from './infrastructure/escalation-names.js';
+import { EscalationQueueOrderHandler } from './infrastructure/messaging/escalation-queue-order.handler.js';
+import { TicketEscalationFirstTicketReader } from '../ticketing/infrastructure/ticket-escalation-first-ticket.reader.js';
+import { TICKET_LIST_AGENT_NAMES } from '../identity/infrastructure/ticket-list-agent-names.js';
+import type { AgentNamesDirectory } from '../ticketing/application/ports/agent.directory.js';
+import type { TeamRepository } from '../products/domain/team.repository.js';
 import { CheckLevelSlaNotice } from './application/check-level-sla-notice.js';
 import { LevelSlaNotices } from './application/level-sla-notices.js';
 import { LevelSlaViews } from './application/level-sla-views.js';
@@ -93,6 +102,8 @@ const ESCALATION_DEPS = Symbol('EscalationDeps');
 const LEVEL_SLA_TERMS = Symbol('LevelSlaTermsDirectory');
 const ESCALATION_TICKET_DIGESTS = Symbol('EscalationTicketDigests');
 const RELATED_TICKETS_READER = Symbol('RelatedTicketsReader');
+const ESCALATION_FIRST_TICKET_READER = Symbol('EscalationFirstTicketReader');
+const ESCALATION_NAMES = Symbol('EscalationNames');
 
 /** Registers the consumers of the escalations' events before the dispatcher starts: the personal notices of the team an escalation reaches (SP-17). */
 @Injectable()
@@ -112,6 +123,7 @@ class EscalationHandlerRegistration implements OnModuleInit {
     @Inject(EVENT_RECORDER) private readonly events: EventRecorder,
     @Inject(DOMAIN_CONTEXT_FACTORY) private readonly contexts: DomainContextFactory,
     @Inject(LinkRelatedTickets) private readonly linkRelated: LinkRelatedTickets,
+    @Inject(RefreshEscalationQueueOrder) private readonly refreshOrder: RefreshEscalationQueueOrder,
   ) {}
 
   onModuleInit(): void {
@@ -121,6 +133,8 @@ class EscalationHandlerRegistration implements OnModuleInit {
     // ADR-0060 §5: so does a change of the ticket's company (the policy of the new company).
     this.registry.register(new LevelSlaCompanyHandler(this.retargetForCompany));
     this.registry.register(new LevelSlaCalendarHandler(this.scheduler));
+    // ADR-0161 §9: the copy of the first ticket (priority rank and subject) that the lists sort by follows the ticket and the escalation's tickets.
+    this.registry.register(new EscalationQueueOrderHandler(this.refreshOrder));
     this.tasks.register(new RecomputeLevelSlaDueTaskHandler(this.recompute, this.clock));
     this.tasks.register(new RecomputeLevelSlaDueFollowUpTaskHandler(this.scheduler, this.clock));
     // ADR-0065: what a deactivated agent took goes back to the queue of its team, in the background, per agent, by the system.
@@ -178,8 +192,24 @@ const useCase = <T>(type: new (deps: EscalationDeps) => T) => ({ provide: type, 
         levelSla: EscalationSlaKeeper,
         terms: LevelSlaTermsDirectory,
         clock: Clock,
-      ): EscalationDeps => ({ escalations: store, queue: store, tickets, ticketDigests, teams, policy: new EscalationPolicy(), unitOfWork, contexts, levelSla, slaViews: new LevelSlaViews({ terms, clock }) }),
-      inject: [ESCALATION_REPOSITORY, ESCALATED_TICKETS, ESCALATION_TEAM_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ESCALATION_TICKET_DIGESTS, EscalationSlaKeeper, LEVEL_SLA_TERMS, CLOCK],
+        names: EscalationNames,
+      ): EscalationDeps => ({ escalations: store, queue: store, tickets, ticketDigests, teams, policy: new EscalationPolicy(), unitOfWork, contexts, levelSla, slaViews: new LevelSlaViews({ terms, clock }), clock, names }),
+      inject: [ESCALATION_REPOSITORY, ESCALATED_TICKETS, ESCALATION_TEAM_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ESCALATION_TICKET_DIGESTS, EscalationSlaKeeper, LEVEL_SLA_TERMS, CLOCK, ESCALATION_NAMES],
+    },
+    {
+      provide: ESCALATION_NAMES,
+      useFactory: (teams: TeamRepository, agents: AgentNamesDirectory): EscalationNames => new DirectoryEscalationNames(teams, agents),
+      inject: [TEAM_REPOSITORY, TICKET_LIST_AGENT_NAMES],
+    },
+    {
+      provide: ESCALATION_FIRST_TICKET_READER,
+      useFactory: (ticketModel: Model<TicketDoc>, tenants: TenantContext): EscalationFirstTicketReader => new TicketEscalationFirstTicketReader(new TenantScopedCollection(ticketModel, tenants)),
+      inject: [TICKET_MODEL, TENANT_CONTEXT],
+    },
+    {
+      provide: RefreshEscalationQueueOrder,
+      useFactory: (escalations: MongoEscalationRepository, tickets: EscalationFirstTicketReader) => new RefreshEscalationQueueOrder({ escalations, copies: escalations, tickets }),
+      inject: [ESCALATION_REPOSITORY, ESCALATION_FIRST_TICKET_READER],
     },
     {
       provide: RecalculateEscalationLevelSla,

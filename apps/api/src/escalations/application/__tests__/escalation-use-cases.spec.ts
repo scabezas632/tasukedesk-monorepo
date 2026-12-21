@@ -3,6 +3,7 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeEscalatedTickets, FakeEscalationAgentAccess, FakeEscalationTeamDirectory, FakeEscalationTicketDigests, FakeLevelSlaTermsDirectory, noRelatedLinks } from '../../../../test/fakes/fake-escalation-ports.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryEscalationNames } from '../../../../test/in-memory/in-memory-escalation-names.js';
 import { InMemoryEscalationRepository } from '../../../../test/in-memory/in-memory-escalation.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -94,6 +95,8 @@ describe('escalation use cases (docs/04, ADR-0055)', () => {
     deps = { escalations, queue: escalations, tickets, ticketDigests, teams, policy: new EscalationPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()),
       levelSla: new EscalationSlaKeeper({ terms: new FakeLevelSlaTermsDirectory(), tickets: ticketDigests, logger: new FakeAppLogger(), notices: new LevelSlaNotices(new InMemoryScheduler(new FakeIdGenerator())) }),
       slaViews: new LevelSlaViews({ terms: new FakeLevelSlaTermsDirectory(), clock: new FakeClock() }),
+      clock: new FakeClock(),
+      names: new InMemoryEscalationNames(),
     };
   });
 

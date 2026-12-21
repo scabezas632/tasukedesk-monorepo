@@ -3,6 +3,7 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeEscalatedTickets, FakeEscalationTeamDirectory, FakeEscalationTicketDigests, FakeLevelSlaTermsDirectory } from '../../../../test/fakes/fake-escalation-ports.js';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryEscalationNames } from '../../../../test/in-memory/in-memory-escalation-names.js';
 import { InMemoryEscalationRepository } from '../../../../test/in-memory/in-memory-escalation.repository.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -73,6 +74,8 @@ describe('the lists and counts of escalations in every state (ADR-0129 §6)', ()
       contexts,
       levelSla: new EscalationSlaKeeper({ terms: new FakeLevelSlaTermsDirectory(), tickets: digests, logger: new FakeAppLogger(), notices: new LevelSlaNotices(new InMemoryScheduler(new FakeIdGenerator())) }),
       slaViews: new LevelSlaViews({ terms: new FakeLevelSlaTermsDirectory(), clock }),
+      clock,
+      names: new InMemoryEscalationNames(),
     };
     for (const key of Object.keys(assigned)) delete assigned[key];
   });

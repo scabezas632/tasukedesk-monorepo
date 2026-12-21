@@ -1,4 +1,4 @@
-import { AT_RISK_SHARE, calendarAcross, elapsedAt, meetClock, rebaseClock, SlaClockState, startedClock, steerClock } from '../../shared/kernel/sla-clock.js';
+import { AT_RISK_SHARE, atRiskFrom, calendarAcross, elapsedAt, meetClock, rebaseClock, SlaClockState, startedClock, steerClock } from '../../shared/kernel/sla-clock.js';
 import type { ClockCalendar, SlaClockGoal, SlaClockSnapshot } from '../../shared/kernel/sla-clock.js';
 
 /** The fixed priorities of a ticket (ADR-0020): an escalation counts with the priority of its ticket (ADR-0058 §8). */
@@ -213,6 +213,28 @@ export function nearestRunningDueOf(sla: LegSlaSnapshot): Date | null {
     if (clock.state !== SlaClockState.RUNNING || clock.dueAt === null) return nearest;
     return nearest === null || clock.dueAt < nearest ? clock.dueAt : nearest;
   }, null);
+}
+
+const earliest = (instants: readonly Date[]): Date | null => instants.reduce<Date | null>((min, at) => (min === null || at < min ? at : min), null);
+
+/**
+ * ADR-0161 §8, the «Vencidas» filter, as the tickets' `slaBreachAtOf` (ADR-0058 §4): the instant the current leg is breached, or will be if nothing changes: the
+ * nearest due instant of a live running clock, or the breach of a live paused one (a breached clock stays breached while paused). `null` when no clock runs or
+ * waits: a met or stopped clock is never breached now. The escalation is breached at `now` when this is at or before `now`.
+ */
+export function levelBreachAtOf(sla: LegSlaSnapshot): Date | null {
+  const live = liveLevelClocksOf(sla);
+  const running = live.flatMap((clock) => (clock.state === SlaClockState.RUNNING && clock.dueAt !== null ? [clock.dueAt] : []));
+  const pausedBreaches = live.flatMap((clock) => (clock.state === SlaClockState.PAUSED && clock.breachedAt !== null ? [clock.breachedAt] : []));
+  return earliest([...running, ...pausedBreaches]);
+}
+
+/**
+ * ADR-0161 §8, the «En riesgo» filter: the first instant a live RUNNING clock of the leg has a quarter of its target left or less (`atRiskFrom`, which depends on
+ * the product's calendar, so it is stored). `null` when none runs: a clock that waits, was met or stopped is not at risk.
+ */
+export function levelAtRiskAtOf(sla: LegSlaSnapshot, calendar: ClockCalendar): Date | null {
+  return earliest(liveLevelClocksOf(sla).flatMap((clock) => atRiskFrom(clock, calendar) ?? []));
 }
 
 /** The clock of `kind` of the leg as it is stored: `null` for a take the leg does not have. */

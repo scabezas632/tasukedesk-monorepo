@@ -9,9 +9,10 @@ import { CLOSED_ESCALATION_STATES, isEscalationState, OPEN_ESCALATION_STATES } f
 import type { Escalation, EscalationClosure, EscalationLeg, EscalationNote, EscalationState, InformationRequest, RelatedLinkSkip } from '../domain/escalation.js';
 import { EscalatedTicketNotFoundError, EscalationNotFoundError, EscalationQueueNotAllowedError } from '../domain/escalation.errors.js';
 import type { EscalationDeps } from './escalation-deps.js';
-import { decodeClosedCursor, decodeClosedTeamQueueCursor, decodeHelpDeskCursor, decodeTeamQueueCursor, encodeClosedCursor, encodeClosedTeamQueueCursor, encodeHelpDeskCursor, encodeTeamQueueCursor } from './escalation-queue-cursor.js';
-import type { HelpDeskView } from './escalation-queue-cursor.js';
-import type { EscalationQueueRow, QueueScope, StateCount } from './ports/escalation-queue.reader.js';
+import { decodeClosedCursor, decodeClosedTeamQueueCursor, decodeHelpDeskCursor, decodeSortedCursor, decodeTeamQueueCursor, encodeClosedCursor, encodeClosedTeamQueueCursor, encodeHelpDeskCursor, encodeSortedCursor, encodeTeamQueueCursor } from './escalation-queue-cursor.js';
+import type { HelpDeskView, SortedCursorList } from './escalation-queue-cursor.js';
+import { ESCALATION_SORTS } from './ports/escalation-queue.reader.js';
+import type { EscalationQueueRow, EscalationSlaFilter, EscalationSort, EscalationSortDirection, QueueScope, SortedSource, StateCount } from './ports/escalation-queue.reader.js';
 import type { EscalationTicketDigest } from './ports/escalation-ticket-digests.js';
 import type { HelpDeskTickets } from './ports/help-desk-tickets.js';
 import type { LevelSlaView } from './level-sla-views.js';
@@ -210,6 +211,71 @@ const countsOf = (rows: readonly StateCount[]): { counts: Array<{ state: Escalat
 });
 
 /**
+ * ADR-0161 §8: the SLA filter a request asks, with the instant of the request (the use case's `Clock`): `breached`, or `slaAtRiskOnly` (a running clock with a
+ * quarter left or less and none breached). `false` is no filter. Both at once can match nothing: an at-risk escalation is not breached. Only an open escalation can
+ * match, so a filter leaves the closed states out.
+ */
+function slaFilterOf(deps: EscalationDeps, query: { readonly breached?: boolean | undefined; readonly slaAtRiskOnly?: boolean | undefined }): { readonly sla: EscalationSlaFilter | undefined; readonly nothing: boolean } {
+  if (query.breached === true && query.slaAtRiskOnly === true) return { sla: undefined, nothing: true };
+  if (query.breached === true) return { sla: { kind: 'breached', now: deps.clock.now() }, nothing: false };
+  if (query.slaAtRiskOnly === true) return { sla: { kind: 'atRisk', now: deps.clock.now() }, nothing: false };
+  return { sla: undefined, nothing: false };
+}
+
+const COLLATOR = new Intl.Collator('es', { sensitivity: 'base' });
+
+/** ADR-0161 §9: the ids in the order of their names (ignoring case and accents), a tie of two equal names by id so the position is total; an id with no name is left out. */
+function inNameOrder(ids: readonly string[], names: ReadonlyMap<string, string>): string[] {
+  return ids.flatMap((id) => (names.has(id) ? [id] : [])).sort((a, b) => COLLATOR.compare(names.get(a) ?? '', names.get(b) ?? '') || a.localeCompare(b));
+}
+
+/**
+ * ADR-0161 §5, §9: a page of a list in the order of a column. The names of the teams or agents the column orders by are read now and turned into positions (the
+ * store never holds them, the cursor never carries them). The cursor belongs to this list, view, sort and direction; a `subject` one carries only the id of the last
+ * row, which the store reads again within the same scope: a row that is gone is a 422 `cursor`.
+ */
+async function sortedPage(
+  deps: EscalationDeps,
+  actor: ActorRef,
+  request: { readonly list: SortedCursorList; readonly source: SortedSource; readonly states: readonly EscalationState[]; readonly sla: EscalationSlaFilter | undefined; readonly sort: EscalationSort; readonly direction: EscalationSortDirection; readonly limit: number; readonly cursor: string | undefined },
+): Promise<Result<QueuePage, InvalidListQueryError>> {
+  const { list, source, states, sla, sort, direction, limit } = request;
+  const after = request.cursor === undefined ? undefined : decodeSortedCursor(list, sort, direction, request.cursor);
+  if (after?.isNone() === true) return Err(new InvalidListQueryError('cursor'));
+  let teamOrder: string[] = [];
+  let holderOrder: string[] = [];
+  if (sort === 'team') {
+    const ids = await deps.queue.sortedParties({ source, states, sla, field: 'team' });
+    teamOrder = inNameOrder(ids, await deps.names.teamNames(ids));
+  } else if (sort === 'assignee') {
+    const ids = await deps.queue.sortedParties({ source, states, sla, field: 'holder' });
+    holderOrder = inNameOrder(ids, await deps.names.agentNames(ids));
+  }
+  const rows = await deps.queue.sortedPage({ source, states, sla, sort, direction, teamOrder, holderOrder, limit, after: after?.unwrap() });
+  if (rows === undefined) return Err(new InvalidListQueryError('cursor'));
+  const items = rows.slice(0, limit).map((row) => {
+    const plain = { ...row };
+    delete plain.order; // the position is for the cursor only, never an answer
+    return plain;
+  });
+  const lastOrder = rows.slice(0, limit).at(-1)?.order;
+  const nextCursor = rows.length > limit && lastOrder !== undefined ? encodeSortedCursor(list, sort, direction, lastOrder) : null;
+  return Ok({ items: await withTickets(deps, actor, items), nextCursor });
+}
+
+/**
+ * `sort` and `direction` of a request (ADR-0161 §9): `undefined` without `sort`. The wire schema is an enum, and refuses a `direction` without a `sort`, so what is
+ * left here is a bug of the caller (Slack and the MCP tools ask no order), never input.
+ */
+function orderOf(query: { readonly sort?: string | undefined; readonly direction?: string | undefined }): { readonly sort: EscalationSort; readonly direction: EscalationSortDirection } | undefined {
+  if (query.sort === undefined && query.direction === undefined) return undefined;
+  if (query.sort === undefined || !(ESCALATION_SORTS as readonly string[]).includes(query.sort) || (query.direction !== undefined && query.direction !== 'asc' && query.direction !== 'desc')) {
+    throw new Error('The order of an escalation list is validated at the edge');
+  }
+  return { sort: query.sort as EscalationSort, direction: query.direction === 'desc' ? 'desc' : 'asc' };
+}
+
+/**
  * Whose queue a request reads (ADR-0055 §1, ADR-0129 §6), decided before anything is read: the team asked, if the actor may read its queue (its members and the
  * SUPERVISORs of its product; anybody else, and a team that does not exist, get the same refusal); without a team, the product's (`productId`, which then is
  * required): every team of it for a SUPERVISOR or more, and for anybody else the teams of level 2 or more of that product they are a member of. `undefined`
@@ -248,6 +314,13 @@ export interface ListEscalationQueuesQuery {
   readonly state?: string | undefined;
   /** ADR-0134 §1: `me`, only the escalations the actor holds on their current leg (assigned or taken); without it, whoever holds them. */
   readonly assignee?: EscalationAssigneeFilter | undefined;
+  /** ADR-0161 §8: only the escalations breached now. */
+  readonly breached?: boolean | undefined;
+  /** ADR-0161 §8: only those at risk now and not breached. */
+  readonly slaAtRiskOnly?: boolean | undefined;
+  /** ADR-0161 §9: the column to order by; without it, the order of the queue. */
+  readonly sort?: string | undefined;
+  readonly direction?: string | undefined;
   readonly limit?: number | undefined;
   readonly cursor?: string | undefined;
 }
@@ -284,19 +357,27 @@ async function listQueues(deps: EscalationDeps, query: ListEscalationQueuesQuery
   const holderId = holder.unwrap();
   const bounds = pageBounds({ limit: query.limit });
   if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
-  const states = statesOf(query.state ?? 'open');
-  if (states === undefined) throw new Error('The state of an escalation queue is validated at the edge'); // the wire schema is an enum
+  const wanted = statesOf(query.state ?? 'open');
+  if (wanted === undefined) throw new Error('The state of an escalation queue is validated at the edge'); // the wire schema is an enum
+  const filter = slaFilterOf(deps, query);
+  const order = orderOf(query);
+  const states = filter.nothing || filter.sla !== undefined ? { open: wanted.open, closed: [] } : wanted; // only an open escalation can be late
+  const queueScope = scope.unwrap();
+  if (order !== undefined) {
+    const { sort, direction } = order;
+    if (queueScope === undefined || filter.nothing || (states.open.length === 0 && states.closed.length === 0)) return query.cursor !== undefined && decodeSortedCursor('queue', sort, direction, query.cursor).isNone() ? Err(new InvalidListQueryError('cursor')) : Ok({ items: [], nextCursor: null });
+    return sortedPage(deps, query.actor, { list: 'queue', source: { kind: 'queue', scope: queueScope, holderId }, states: [...states.open, ...states.closed], sla: filter.sla, sort, direction, limit: bounds.limit, cursor: query.cursor });
+  }
   const openAfter = query.cursor === undefined ? undefined : decodeTeamQueueCursor(query.cursor);
   const closedAfter = query.cursor === undefined ? undefined : decodeClosedTeamQueueCursor(query.cursor);
   // A cursor of another queue, or of a group these states do not have, is a 422 like any other: it carries no filter, so this is what is left to refuse.
   if (query.cursor !== undefined && (openAfter?.isSome() === true ? states.open.length === 0 : closedAfter?.isSome() === true ? states.closed.length === 0 : true)) return Err(new InvalidListQueryError('cursor'));
-  const queueScope = scope.unwrap();
-  if (queueScope === undefined) return Ok({ items: [], nextCursor: null });
+  if (queueScope === undefined || filter.nothing) return Ok({ items: [], nextCursor: null });
   const [openFrom, closedFrom] = [openAfter?.isSome() === true ? openAfter.unwrap() : undefined, closedAfter?.isSome() === true ? closedAfter.unwrap() : undefined];
   const { limit } = bounds;
   const rows = await openThenClosed(
     limit,
-    states.open.length > 0 && closedFrom === undefined ? () => deps.queue.page({ scope: queueScope, holderId, states: states.open, limit, after: openFrom }) : undefined,
+    states.open.length > 0 && closedFrom === undefined ? () => deps.queue.page({ scope: queueScope, holderId, states: states.open, limit, after: openFrom, sla: filter.sla }) : undefined,
     states.closed.length > 0 ? (room) => deps.queue.closedQueuePage({ scope: queueScope, holderId, states: states.closed, limit: room, after: closedFrom }) : undefined,
   );
   const items = rows.slice(0, limit);
@@ -335,6 +416,9 @@ export interface CountEscalationQueuesQuery {
   readonly states?: readonly string[] | undefined;
   /** ADR-0134 §1: the `assignee` filter of the list. */
   readonly assignee?: EscalationAssigneeFilter | undefined;
+  /** ADR-0161 §8: the SLA filters of the list. */
+  readonly breached?: boolean | undefined;
+  readonly slaAtRiskOnly?: boolean | undefined;
 }
 
 /**
@@ -352,8 +436,9 @@ export class CountEscalationQueuesByState {
     const states = countedStatesOf(query.state ?? 'all', query.states);
     if (states.isErr()) return states;
     const queueScope = scope.unwrap();
-    if (queueScope === undefined) return Ok(countsOf(states.unwrap().map((state) => ({ state, count: 0 }))));
-    return Ok(countsOf(await this.deps.queue.countQueue({ scope: queueScope, holderId: holder.unwrap(), states: states.unwrap(), cap: ESCALATION_COUNT_CAP })));
+    const filter = slaFilterOf(this.deps, query);
+    if (queueScope === undefined || filter.nothing) return Ok(countsOf(states.unwrap().map((state) => ({ state, count: 0 }))));
+    return Ok(countsOf(await this.deps.queue.countQueue({ scope: queueScope, holderId: holder.unwrap(), states: states.unwrap(), cap: ESCALATION_COUNT_CAP, sla: filter.sla })));
   }
 }
 
@@ -366,6 +451,11 @@ export interface ListMyHelpDeskEscalationsQuery {
   readonly scope?: HelpDeskView | undefined;
   /** ADR-0129 §6, in any view: one state, `open`, `closed` or `all`; without it, the open ones (see `EscalationStateFilter`). */
   readonly state?: string | undefined;
+  /** ADR-0161 §8, §9: the SLA filters and the order of the list, as in the queue. */
+  readonly breached?: boolean | undefined;
+  readonly slaAtRiskOnly?: boolean | undefined;
+  readonly sort?: string | undefined;
+  readonly direction?: string | undefined;
   readonly limit?: number | undefined;
   readonly cursor?: string | undefined;
 }
@@ -415,20 +505,29 @@ export class ListMyHelpDeskEscalations {
     const view = query.scope ?? 'all';
     const bounds = pageBounds({ limit: query.limit });
     if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
-    const states = statesOf(query.state ?? 'open');
-    if (states === undefined) throw new Error('The state of an escalation list is validated at the edge'); // the wire schema is an enum
+    const wanted = statesOf(query.state ?? 'open');
+    if (wanted === undefined) throw new Error('The state of an escalation list is validated at the edge'); // the wire schema is an enum
+    const filter = slaFilterOf(this.deps, query);
+    const order = orderOf(query);
+    const states = filter.nothing || filter.sla !== undefined ? { open: wanted.open, closed: [] } : wanted; // only an open escalation can be late
+    if (order !== undefined) {
+      const { sort, direction } = order;
+      const scope = await helpDeskScopeOf(this.deps, this.tickets, actor, view);
+      if (scope === undefined || filter.nothing || (states.open.length === 0 && states.closed.length === 0)) return query.cursor !== undefined && decodeSortedCursor(view, sort, direction, query.cursor).isNone() ? Err(new InvalidListQueryError('cursor')) : Ok({ items: [], nextCursor: null });
+      return sortedPage(this.deps, actor, { list: view, source: { kind: 'helpDesk', ...scope }, states: [...states.open, ...states.closed], sla: filter.sla, sort, direction, limit: bounds.limit, cursor: query.cursor });
+    }
     const openAfter = query.cursor === undefined ? undefined : decodeHelpDeskCursor(view, query.cursor);
     const closedAfter = query.cursor === undefined ? undefined : decodeClosedCursor(view, query.cursor);
     // A cursor of another view, or of a group these states do not have, is a 422 `cursor` (ADR-0062 §3).
     if (query.cursor !== undefined && (openAfter?.isSome() === true ? states.open.length === 0 : closedAfter?.isSome() === true ? states.closed.length === 0 : true)) return Err(new InvalidListQueryError('cursor'));
     const scope = await helpDeskScopeOf(this.deps, this.tickets, actor, view);
-    if (scope === undefined) return Ok({ items: [], nextCursor: null });
+    if (scope === undefined || filter.nothing) return Ok({ items: [], nextCursor: null });
 
     const { limit } = bounds;
     const [openFrom, closedFrom] = [openAfter?.isSome() === true ? openAfter.unwrap() : undefined, closedAfter?.isSome() === true ? closedAfter.unwrap() : undefined];
     const rows = await openThenClosed(
       limit,
-      states.open.length > 0 && closedFrom === undefined ? () => this.deps.queue.helpDeskPage({ ...scope, states: states.open, limit, after: openFrom }) : undefined,
+      states.open.length > 0 && closedFrom === undefined ? () => this.deps.queue.helpDeskPage({ ...scope, states: states.open, limit, after: openFrom, sla: filter.sla }) : undefined,
       states.closed.length > 0 ? (room) => this.deps.queue.closedPage({ ...scope, states: states.closed, limit: room, after: closedFrom }) : undefined,
     );
     const items = rows.slice(0, limit);
@@ -449,6 +548,9 @@ export interface CountMyHelpDeskEscalationsQuery {
   readonly scope?: HelpDeskView | undefined;
   readonly state?: string | undefined;
   readonly states?: readonly string[] | undefined;
+  /** ADR-0161 §8: the SLA filters of the list. */
+  readonly breached?: boolean | undefined;
+  readonly slaAtRiskOnly?: boolean | undefined;
 }
 
 /** ADR-0129 §6: how many escalations each state has in a view of «Mis derivaciones», with the scope of its list (`helpDeskScopeOf`), each count stopping at the cap. */
@@ -464,7 +566,8 @@ export class CountMyHelpDeskEscalationsByState {
     const states = countedStatesOf(query.state ?? 'all', query.states);
     if (states.isErr()) return states;
     const scope = await helpDeskScopeOf(this.deps, this.tickets, actor, query.scope ?? 'all');
-    if (scope === undefined) return Ok(countsOf(states.unwrap().map((state) => ({ state, count: 0 }))));
-    return Ok(countsOf(await this.deps.queue.countHelpDesk({ ...scope, states: states.unwrap(), cap: ESCALATION_COUNT_CAP })));
+    const filter = slaFilterOf(this.deps, query);
+    if (scope === undefined || filter.nothing) return Ok(countsOf(states.unwrap().map((state) => ({ state, count: 0 }))));
+    return Ok(countsOf(await this.deps.queue.countHelpDesk({ ...scope, states: states.unwrap(), cap: ESCALATION_COUNT_CAP, sla: filter.sla })));
   }
 }

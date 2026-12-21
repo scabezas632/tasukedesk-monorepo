@@ -72,3 +72,15 @@ export function escalationToWire(view: EscalationView): WireEscalation {
     relatedLinkSkips: view.relatedLinkSkips.map((skip) => ({ ticketId: skip.ticketId, reason: skip.reason })),
   };
 }
+
+/** ADR-0161 §8: `breached` and `slaAtRiskOnly` as the use cases take them; `'false'` is no filter, and what is not asked is not passed. */
+export const slaFiltersOf = (query: { readonly breached?: 'true' | 'false' | undefined; readonly slaAtRiskOnly?: 'true' | 'false' | undefined }): { breached?: boolean; slaAtRiskOnly?: boolean } => ({
+  ...(query.breached === undefined ? {} : { breached: query.breached === 'true' }),
+  ...(query.slaAtRiskOnly === undefined ? {} : { slaAtRiskOnly: query.slaAtRiskOnly === 'true' }),
+});
+
+/** ADR-0161 §9: `sort` and `direction`, only when asked: without them the list answers as it always did. */
+export const orderOf = (query: { readonly sort?: string | undefined; readonly direction?: string | undefined }): { sort?: string; direction?: string } => ({
+  ...(query.sort === undefined ? {} : { sort: query.sort }),
+  ...(query.direction === undefined ? {} : { direction: query.direction }),
+});

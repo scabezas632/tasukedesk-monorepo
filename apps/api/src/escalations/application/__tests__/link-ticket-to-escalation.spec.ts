@@ -3,6 +3,7 @@ import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeEscalatedTickets, FakeEscalationTeamDirectory, FakeEscalationTicketDigests, FakeLevelSlaTermsDirectory, levelSlaOn, noRelatedLinks } from '../../../../test/fakes/fake-escalation-ports.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryEscalationNames } from '../../../../test/in-memory/in-memory-escalation-names.js';
 import { InMemoryEscalationRepository } from '../../../../test/in-memory/in-memory-escalation.repository.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -96,6 +97,8 @@ describe('LinkTicketToEscalation (ADR-0066)', () => {
       contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()),
       levelSla: new EscalationSlaKeeper({ terms, tickets: digests, logger, notices: new LevelSlaNotices(scheduler) }),
       slaViews: new LevelSlaViews({ terms, clock }),
+      clock,
+      names: new InMemoryEscalationNames(),
     };
   });
 

@@ -43,6 +43,19 @@ export interface EscalationDoc extends VersionedDoc {
    * `NO_LEVEL_SLA_DUE`. Derived on every save; absent on an escalation stored before it.
    */
   levelSlaDueKey?: Date;
+  /**
+   * ADR-0161 §8: when the escalation is breached, or will be (`levelSlaBreachAtOf`), and when a running clock enters risk (`levelSlaAtRiskAtOf`): what the
+   * «Vencidas» and «En riesgo» filters compare with the instant of the request. `null` where they do not apply (closed, SLA off, no running clock); absent on an
+   * escalation stored before them (the migration `2026-12-21-001-escalation-queue-order` writes them). Derived on every save; instants only.
+   */
+  levelSlaBreachAt?: Date | null;
+  levelSlaAtRiskAt?: Date | null;
+  /**
+   * ADR-0161 §9: a copy of the priority (as the rank of the ticket list, URGENT 0) and the subject of the FIRST ticket (`ticketIds[0]`), only to sort the lists by
+   * them. NOT part of the aggregate: written by its own conditional update from the events of ticketing (`version`: the ticket's, so an older value never
+   * replaces a newer), never by `save`. The subject is personal data: it lives under `pii`, like every text, and is in no row, response, log, event or cursor.
+   */
+  firstTicket?: { ticketId: Binary; version: number; priorityRank: number; pii: { subject: string | null } };
   /** ADR-0076 §2: the related tickets the link after escalating left out, with why (ids and closed words). Absent on an escalation stored before it: none. */
   relatedLinkSkips?: Array<{ ticketId: Binary; reason: string }>;
 }
@@ -171,6 +184,12 @@ export const EscalationSchema = new Schema<EscalationDoc>(
     pii: { type: new Schema({ reason: { type: String, required: true }, summary: { type: String, required: true } }, { _id: false }), required: true },
     levelSlaSuspended: { type: Boolean, required: false, default: false },
     levelSlaDueKey: { type: Date, required: false },
+    levelSlaBreachAt: { type: Date, required: false },
+    levelSlaAtRiskAt: { type: Date, required: false },
+    firstTicket: {
+      type: new Schema({ ticketId: uuid, version: { type: Number, required: true }, priorityRank: { type: Number, required: true }, pii: { type: new Schema({ subject: { type: String, required: false, default: null } }, { _id: false }), required: true } }, { _id: false }),
+      required: false,
+    },
     relatedLinkSkips: { type: [new Schema({ ticketId: uuid, reason: { type: String, required: true } }, { _id: false })], required: false, default: undefined },
   },
   { collection: ESCALATIONS_COLLECTION, versionKey: false, timestamps: false },

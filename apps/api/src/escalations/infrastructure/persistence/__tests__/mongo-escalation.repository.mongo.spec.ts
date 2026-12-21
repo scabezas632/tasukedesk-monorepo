@@ -63,7 +63,7 @@ describe('MongoEscalationRepository', () => {
     await Promise.all([escalations.deleteMany({}), outbox.deleteMany({})]);
   };
 
-  escalationRepositoryContract(() => Promise.resolve({ repository, queue: repository, reset }));
+  escalationRepositoryContract(() => Promise.resolve({ repository, queue: repository, copies: repository, reset }));
 
   describe('on MongoDB', () => {
     let contexts: DefaultDomainContextFactory;

@@ -14,7 +14,7 @@ import {
   TicketNotUnlinkableError,
 } from './escalation.errors.js';
 import type { EscalationField } from './escalation.errors.js';
-import { copyLegSla, keptLegSla, nearestRunningDueOf, NO_LEVEL_SLA_DUE, rebasedLegSla, retargetedLegSla, startedLegSla } from './level-sla.js';
+import { copyLegSla, keptLegSla, levelAtRiskAtOf, levelBreachAtOf, liveLevelClocksOf, nearestRunningDueOf, NO_LEVEL_SLA_DUE, rebasedLegSla, retargetedLegSla, startedLegSla } from './level-sla.js';
 import type { LegPlace, LegSlaSnapshot, LegSlaTerms } from './level-sla.js';
 import { SlaClockState } from '../../shared/kernel/sla-clock.js';
 import type { ClockCalendar } from '../../shared/kernel/sla-clock.js';
@@ -174,6 +174,12 @@ export interface EscalationSnapshot {
    */
   levelSlaSuspended: boolean;
   /**
+   * ADR-0161 §8: when a live running clock of the current leg first has a quarter of its target left (`levelAtRiskAtOf`), which depends on the product's calendar,
+   * so the aggregate computes it whenever it is given one (`keepLevelSla` and the methods that call it). Read it through `levelSlaAtRiskAtOf`, which leaves it out
+   * where it does not apply (closed, suspended, no running clock): what is stored is never stale.
+   */
+  levelSlaAtRiskAt: Date | null;
+  /**
    * ADR-0076 §2: the related tickets of the origin ticket that the link after escalating left out, with why (ids and closed words only). Replaced by every run
    * of that link; empty when every related ticket was linked, or the origin ticket had none.
    */
@@ -202,6 +208,26 @@ export function levelSlaDueKeyOf(snapshot: EscalationSnapshot): Date {
   const sla = snapshot.legs.at(-1)?.sla ?? null;
   if (!isOpenEscalationState(snapshot.state) || snapshot.levelSlaSuspended || sla === null) return NO_LEVEL_SLA_DUE;
   return nearestRunningDueOf(sla) ?? NO_LEVEL_SLA_DUE;
+}
+
+/**
+ * ADR-0161 §8, the «Vencidas» filter: when the current leg of an open escalation is breached, or will be if nothing changes (`levelBreachAtOf`); `null` for a
+ * closed escalation, a suspended SLA (the product's), no clocks, and no live clock that runs or waits. Stored with the escalation on every save, next to the due key.
+ */
+export function levelSlaBreachAtOf(snapshot: EscalationSnapshot): Date | null {
+  const sla = snapshot.legs.at(-1)?.sla ?? null;
+  if (!isOpenEscalationState(snapshot.state) || snapshot.levelSlaSuspended || sla === null) return null;
+  return levelBreachAtOf(sla);
+}
+
+/**
+ * ADR-0161 §8, the «En riesgo» filter: the instant the aggregate computed (`levelSlaAtRiskAt`), or `null` where it does not apply: a closed escalation, a
+ * suspended SLA, and a current leg with no live running clock, so a change whose SLA could not be read never leaves an instant for a clock that no longer runs.
+ */
+export function levelSlaAtRiskAtOf(snapshot: EscalationSnapshot): Date | null {
+  const sla = snapshot.legs.at(-1)?.sla ?? null;
+  if (!isOpenEscalationState(snapshot.state) || snapshot.levelSlaSuspended || sla === null) return null;
+  return liveLevelClocksOf(sla).some((clock) => clock.state === SlaClockState.RUNNING) ? snapshot.levelSlaAtRiskAt : null;
 }
 
 export interface OpenEscalationInput {
@@ -284,6 +310,7 @@ export class Escalation extends AggregateRoot<string> {
       notes: [],
       closure: null,
       levelSlaSuspended: false,
+      levelSlaAtRiskAt: null,
       relatedLinkSkips: [],
     });
     escalation.emit(ESCALATION_OPENED, { ticketIds: escalation.ticketIds, ownerTeamId: input.ownerTeamId, teamId: input.target.id, level: input.target.level }, ctx);
@@ -570,6 +597,16 @@ export class Escalation extends AggregateRoot<string> {
     return levelSlaDueKeyOf(this.data);
   }
 
+  /** ADR-0161 §8: when the escalation is breached, or will be (`levelSlaBreachAtOf`); `null` where it does not apply. */
+  get levelSlaBreachAt(): Date | null {
+    return levelSlaBreachAtOf(this.data);
+  }
+
+  /** ADR-0161 §8: when the escalation enters risk (`levelSlaAtRiskAtOf`); `null` where it does not apply. */
+  get levelSlaAtRiskAt(): Date | null {
+    return levelSlaAtRiskAtOf(this.data);
+  }
+
   /**
    * ADR-0136 §3: the team of the current leg measures the time to take (`measured`) or not now. Off suspends the take clock of the current leg (it keeps
    * counting and is not shown, notified or queued by); on resumes it with the time it counted. Only an open escalation whose current leg has a take clock that
@@ -631,6 +668,14 @@ export class Escalation extends AggregateRoot<string> {
   keepLevelSla(calendar: ClockCalendar, ctx: DomainContext): void {
     const legs = this.data.legs.map((leg, index) => (leg.sla === null ? leg : { ...leg, sla: keptLegSla(leg.sla, this.placeOf(index), ctx.now, calendar) }));
     if (legs.some((leg, index) => leg.sla !== this.data.legs[index]?.sla)) this.data = { ...this.data, legs };
+    this.followAtRisk(calendar);
+  }
+
+  /** ADR-0161 §8: when the live running clocks of the current leg enter risk, with the calendar the caller counts with (`null` without clocks). */
+  private followAtRisk(calendar: ClockCalendar): void {
+    const sla = this.data.legs.at(-1)?.sla ?? null;
+    const levelSlaAtRiskAt = sla === null ? null : levelAtRiskAtOf(sla, calendar);
+    if (levelSlaAtRiskAt?.getTime() !== this.data.levelSlaAtRiskAt?.getTime()) this.data = { ...this.data, levelSlaAtRiskAt };
   }
 
   /**
@@ -661,6 +706,7 @@ export class Escalation extends AggregateRoot<string> {
     const sla = rebasedLegSla(leg.sla, calendar, changedAt, ctx.now);
     if (sla === leg.sla) return false;
     this.replaceCurrentLeg({ ...leg, sla });
+    this.followAtRisk(calendar);
     return true;
   }
 
@@ -753,6 +799,7 @@ function copy(snapshot: EscalationSnapshot): EscalationSnapshot {
     ...snapshot,
     tickets: snapshot.tickets.map(linkOf),
     openedAt: new Date(snapshot.openedAt),
+    levelSlaAtRiskAt: copyDate(snapshot.levelSlaAtRiskAt),
     legs: snapshot.legs.map((leg) => ({ ...leg, startedAt: new Date(leg.startedAt), takenAt: copyDate(leg.takenAt), sla: copyLegSla(leg.sla) })),
     informationRequests: snapshot.informationRequests.map((request) => ({ ...request, askedAt: new Date(request.askedAt), answeredAt: copyDate(request.answeredAt) })),
     notes: snapshot.notes.map((note) => ({ ...note, createdAt: new Date(note.createdAt) })),

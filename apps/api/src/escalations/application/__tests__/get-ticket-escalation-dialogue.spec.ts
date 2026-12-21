@@ -50,6 +50,7 @@ const anEscalation = (n: number, overrides: Partial<EscalationSnapshot> = {}): E
     notes: [],
     closure: null,
     levelSlaSuspended: false,
+    levelSlaAtRiskAt: null,
     relatedLinkSkips: [],
     ...overrides,
   });

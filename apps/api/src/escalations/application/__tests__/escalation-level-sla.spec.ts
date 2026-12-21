@@ -12,6 +12,7 @@ import {
   noRelatedLinks,
 } from '../../../../test/fakes/fake-escalation-ports.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryEscalationNames } from '../../../../test/in-memory/in-memory-escalation-names.js';
 import { InMemoryEscalationRepository } from '../../../../test/in-memory/in-memory-escalation.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -87,6 +88,8 @@ describe('the level SLA clocks in the escalation use cases (ADR-0058 §6, ADR-00
       contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()),
       levelSla: new EscalationSlaKeeper({ terms, tickets: digests, logger, notices: new LevelSlaNotices(scheduler) }),
       slaViews: new LevelSlaViews({ terms, clock }),
+      clock,
+      names: new InMemoryEscalationNames(),
     };
   });
 

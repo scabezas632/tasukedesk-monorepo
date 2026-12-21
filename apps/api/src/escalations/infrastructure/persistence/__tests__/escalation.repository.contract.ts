@@ -6,7 +6,8 @@ import { contextOfCurrentTenant, inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } fro
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
-import type { EscalationQueueReader, HelpDeskPagePosition } from '../../../application/ports/escalation-queue.reader.js';
+import type { EscalationOrderCopies } from '../../../application/ports/escalation-order-copies.js';
+import type { EscalationQueueReader, EscalationSort, HelpDeskPagePosition, SortedEscalationPage } from '../../../application/ports/escalation-queue.reader.js';
 import { CLOSED_ESCALATION_STATES, Escalation, EscalationState, OPEN_ESCALATION_STATES } from '../../../domain/escalation.js';
 import type { EscalationRepository } from '../../../domain/escalation.repository.js';
 import { NO_LEVEL_SLA_DUE } from '../../../domain/level-sla.js';
@@ -14,6 +15,7 @@ import { NO_LEVEL_SLA_DUE } from '../../../domain/level-sla.js';
 export interface EscalationRepositoryWorld {
   readonly repository: EscalationRepository;
   readonly queue: EscalationQueueReader;
+  readonly copies: EscalationOrderCopies;
   reset(): Promise<void>;
 }
 
@@ -522,6 +524,290 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
         expect(keyOf(f)).toEqual(back.levelSla?.take?.dueAt);
         expect(rows[0]?.id).toBe(f); // 30 minutes: the nearest now
       });
+    });
+  });
+
+  // ADR-0161 §8: the «Vencidas» and «En riesgo» filters are part of the query: the escalations of a page and of a count that pass them, never a page cut afterwards.
+  describe('the SLA filters (ADR-0161 §8)', () => {
+    const minutes = (from: Date, count: number): Date => new Date(from.getTime() + count * 60_000);
+    /** Everything opened at the same instant, so a clock of `n` minutes breaches `n` minutes after `start`, and enters risk at three quarters of it. */
+    const seed = async () => {
+      const withTake = (takeMinutes: number, ticketId: string): Escalation => {
+        const escalation = anEscalation(ticketId);
+        escalation.startLevelSla({ policyId: null, priority: 'NORMAL', targets: { takeMinutes, resolveMinutes: 1080 }, calendar: EVERY_MINUTE }, ctxOf(HELPER));
+        return escalation;
+      };
+      const [late, risky, fine] = [withTake(10, TICKET), withTake(100, OTHER_TICKET), withTake(1000, '00000000-0000-7000-8000-0000000000b3')];
+      const suspended = withTake(10, '00000000-0000-7000-8000-0000000000b4');
+      expect(suspended.followLevelSlaSwitch(false)).toBe(true);
+      const returned = withTake(10, '00000000-0000-7000-8000-0000000000b5');
+      expectOk(returned.returnToHelpDesk('Not ours', ctxOf(SPECIALIST)));
+      returned.keepLevelSla(EVERY_MINUTE, ctxOf(SPECIALIST));
+      const paused = withTake(10, '00000000-0000-7000-8000-0000000000b6'); // taken in time; its time to resolve (1080) never breached: paused with no breach
+      expectOk(paused.take(ctxOf(SPECIALIST)));
+      expectOk(paused.requestInformation('Which card?', ctxOf(SPECIALIST)));
+      paused.keepLevelSla(EVERY_MINUTE, ctxOf(SPECIALIST));
+      const noClocks = anEscalation('00000000-0000-7000-8000-0000000000b7');
+      const start = late.toSnapshot().openedAt;
+      const all = [late, risky, fine, suspended, returned, paused, noClocks];
+      for (const escalation of all) await saved(escalation);
+      return { start, ids: { late: late.id, risky: risky.id, fine: fine.id, suspended: suspended.id, returned: returned.id, paused: paused.id, noClocks: noClocks.id } };
+    };
+    const queue = (sla: { kind: 'breached' | 'atRisk'; now: Date } | undefined, states = OPEN_ESCALATION_STATES) => world.queue.page({ scope: { teamIds: [TECH.id] }, states, limit: 20, after: undefined, sla });
+    const idsOf = (rows: readonly { id: string }[]): string[] => rows.map((row) => row.id).sort();
+
+    it('lists only the breached ones: a live running clock past its due instant, and nothing before it', async () => {
+      const { start, ids } = await seed();
+      expect(idsOf(await queue({ kind: 'breached', now: minutes(start, 9) }))).toEqual([]);
+      expect(idsOf(await queue({ kind: 'breached', now: minutes(start, 10) }))).toEqual([ids.late]); // at its due instant
+      expect(idsOf(await queue({ kind: 'breached', now: minutes(start, 101) }))).toEqual([ids.late, ids.risky].sort());
+    });
+
+    it('lists only those at risk and not breached: a quarter of the target left or less on a running clock', async () => {
+      const { start, ids } = await seed();
+      expect(idsOf(await queue({ kind: 'atRisk', now: minutes(start, 7) }))).toEqual([]);
+      expect(idsOf(await queue({ kind: 'atRisk', now: minutes(start, 8) }))).toEqual([ids.late]); // 7.5 of 10 minutes left a quarter, rounded up
+      expect(idsOf(await queue({ kind: 'atRisk', now: minutes(start, 80) }))).toEqual([ids.risky]); // the late one is breached by now: the two never list the same escalation
+      expect(idsOf(await queue({ kind: 'atRisk', now: minutes(start, 101) }))).toEqual([]);
+    });
+
+    it('never matches a closed escalation, a suspended SLA, a paused clock that had not breached, or an escalation without clocks', async () => {
+      const { start, ids } = await seed();
+      const everything = [...OPEN_ESCALATION_STATES, ...CLOSED_ESCALATION_STATES];
+      const breached = idsOf(await queue({ kind: 'breached', now: minutes(start, 5000) }, everything));
+      expect(breached).toEqual([ids.late, ids.risky, ids.fine].sort());
+      expect(breached).not.toContain(ids.returned);
+      expect(breached).not.toContain(ids.suspended);
+      expect(breached).not.toContain(ids.paused);
+      expect(breached).not.toContain(ids.noClocks);
+      expect(idsOf(await queue({ kind: 'atRisk', now: minutes(start, 5000) }, everything))).toEqual([]);
+    });
+
+    it('lists a paused clock that had breached as breached, and stops it being at risk', async () => {
+      const escalation = anEscalation();
+      escalation.startLevelSla({ policyId: null, priority: 'NORMAL', targets: { takeMinutes: 10, resolveMinutes: 20 }, calendar: EVERY_MINUTE }, ctxOf(HELPER));
+      expectOk(escalation.take(ctxOf(SPECIALIST)));
+      const start = escalation.toSnapshot().openedAt;
+      clock.advance({ minutes: 30 });
+      expectOk(escalation.requestInformation('Which card?', ctxOf(SPECIALIST)));
+      escalation.keepLevelSla(EVERY_MINUTE, ctxOf(SPECIALIST)); // the time to resolve breached at +20 and is paused since +30
+      await saved(escalation);
+      expect(idsOf(await queue({ kind: 'breached', now: minutes(start, 25) }))).toEqual([escalation.id]);
+      expect(idsOf(await queue({ kind: 'breached', now: minutes(start, 19) }))).toEqual([]);
+      expect(idsOf(await queue({ kind: 'atRisk', now: minutes(start, 25) }))).toEqual([]);
+    });
+
+    it('follows the clocks across saves: a taken escalation answers for its time to resolve, a returned one for nothing', async () => {
+      const { start, ids } = await seed();
+      const late = (await world.repository.findById(ids.late)).unwrap();
+      expectOk(late.take(ctxOf(SPECIALIST)));
+      late.keepLevelSla(EVERY_MINUTE, ctxOf(SPECIALIST));
+      await saved(late);
+      expect(idsOf(await queue({ kind: 'breached', now: minutes(start, 101) }))).toEqual([ids.risky]);
+      const risky = (await world.repository.findById(ids.risky)).unwrap();
+      expectOk(risky.returnToHelpDesk('Not ours', ctxOf(SPECIALIST)));
+      risky.keepLevelSla(EVERY_MINUTE, ctxOf(SPECIALIST));
+      await saved(risky);
+      expect(idsOf(await queue({ kind: 'breached', now: minutes(start, 101) }))).toEqual([]);
+    });
+
+    it('filters a help desk, by group and by ticket, with the same rules', async () => {
+      const { start, ids } = await seed();
+      const page = (sla: { kind: 'breached' | 'atRisk'; now: Date }, ticketIds?: string[]) => world.queue.helpDeskPage({ ownerTeamIds: [HELP_DESK], ticketIds, openedBy: undefined, states: OPEN_ESCALATION_STATES, limit: 20, after: undefined, sla });
+      expect(idsOf(await page({ kind: 'breached', now: minutes(start, 101) }))).toEqual([ids.late, ids.risky].sort());
+      expect(idsOf(await page({ kind: 'atRisk', now: minutes(start, 80) }))).toEqual([ids.risky]);
+      expect(idsOf(await page({ kind: 'breached', now: minutes(start, 101) }, [OTHER_TICKET]))).toEqual([ids.risky]);
+    });
+
+    it('counts under the filter, per state and with the cap, for a queue and for a help desk', async () => {
+      const { start, ids } = await seed();
+      const now = minutes(start, 101);
+      const counted = (await world.queue.countQueue({ scope: { teamIds: [TECH.id] }, states: [EscalationState.PENDING, EscalationState.AWAITING_INFORMATION, EscalationState.RESOLVED], cap: 1000, sla: { kind: 'breached', now } })).map((entry) => [entry.state, entry.count]);
+      expect(counted).toEqual([['PENDING', 2], ['AWAITING_INFORMATION', 0], ['RESOLVED', 0]]);
+      const capped = await world.queue.countQueue({ scope: { teamIds: [TECH.id] }, states: [EscalationState.PENDING], cap: 1, sla: { kind: 'breached', now } });
+      expect(capped).toEqual([{ state: 'PENDING', count: 1 }]);
+      const mine = await world.queue.countHelpDesk({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: undefined, states: [EscalationState.PENDING], cap: 1000, sla: { kind: 'atRisk', now: minutes(start, 80) } });
+      expect(mine).toEqual([{ state: 'PENDING', count: 1 }]);
+      expect(ids.risky).toBeDefined();
+    });
+
+    it('reads the same page without the filter, so nothing else changes', async () => {
+      await seed();
+      expect(await queue(undefined)).toHaveLength(6); // everything open but the returned one
+    });
+  });
+
+  // ADR-0161 §9: the copy of the first ticket, and the lists in the order of a column.
+  describe('the order by column and the copy of the first ticket (ADR-0161 §9)', () => {
+    const T = (n: number): string => `00000000-0000-7000-8000-0000000000e${n}`;
+    const open = async (ticketId: string, copy: { priorityRank: number; subject: string | null } | undefined, target = TECH): Promise<Escalation> => {
+      const escalation = expectOk(Escalation.open({ productId: PRODUCT, ownerTeamId: HELP_DESK, ticketId, windowKey: null, target, reason: 'Login fails', summary: 'Jane cannot log in' }, ctxOf(HELPER)));
+      const stored = await saved(escalation);
+      if (copy !== undefined) expect(await world.copies.writeFirstTicket(stored.id, { ticketId, version: 1, priorityRank: copy.priorityRank, subject: copy.subject })).toBe(true);
+      return stored;
+    };
+    const query = (sort: EscalationSort, direction: 'asc' | 'desc', over: Partial<SortedEscalationPage> = {}): SortedEscalationPage => ({
+      source: { kind: 'queue', scope: { teamIds: [TECH.id, DEV.id] }, holderId: undefined },
+      states: [...OPEN_ESCALATION_STATES, ...CLOSED_ESCALATION_STATES],
+      sort,
+      direction,
+      teamOrder: [],
+      holderOrder: [],
+      limit: 20,
+      after: undefined,
+      ...over,
+    });
+    const idsOf = async (page: SortedEscalationPage): Promise<string[]> => ((await world.queue.sortedPage(page)) ?? []).map((row) => row.id);
+    /** A page at a time, one row each, after the position each row carries: every row once, in the same order as one big page. */
+    const walk = async (page: SortedEscalationPage): Promise<string[]> => {
+      const seen: string[] = [];
+      let after = page.after;
+      for (let pages = 0; pages < 20; pages += 1) {
+        const rows = await world.queue.sortedPage({ ...page, limit: 1, after });
+        const [row] = rows ?? [];
+        if (row === undefined) return seen;
+        seen.push(row.id);
+        if (rows !== undefined && rows.length < 2) return seen;
+        after = row.order;
+      }
+      throw new Error('the pages never ended');
+    };
+    /** Opened in this order (the ids go up): a, b, c, d. */
+    const seed = async () => {
+      const a = await open(T(1), { priorityRank: 2, subject: 'Beta' });
+      const b = await open(T(2), { priorityRank: 0, subject: 'Árbol' });
+      const c = await open(T(3), { priorityRank: 1, subject: null });
+      const d = await open(T(4), undefined);
+      return { a: a.id, b: b.id, c: c.id, d: d.id };
+    };
+
+    it('keeps the copy apart from the aggregate: a save neither writes nor wipes it, and the version stays', async () => {
+      const { a } = await seed();
+      const loaded = (await world.repository.findById(a)).unwrap();
+      expectOk(loaded.addNote('Checked the logs', ctxOf(SPECIALIST)));
+      const reloaded = await saved(loaded);
+      expect(reloaded.toSnapshot().version).toBe(2);
+      expect((await idsOf(query('subject', 'asc')))[1]).toBe(a); // 'Beta' still second after the save
+    });
+
+    it('writes the copy only for the first ticket, and only when it is new or of a newer version', async () => {
+      const { a, b } = await seed();
+      const write = (over: Partial<{ ticketId: string; version: number; priorityRank: number; subject: string | null }>) => world.copies.writeFirstTicket(a, { ticketId: T(1), version: 1, priorityRank: 2, subject: 'Beta', ...over });
+      expect(await write({})).toBe(false); // the same version: a repeated event
+      expect(await write({ version: 0, subject: 'Older' })).toBe(false); // a late event
+      expect(await write({ ticketId: T(9), version: 9 })).toBe(false); // not its first ticket
+      expect(await write({ version: 2, priorityRank: 0, subject: 'Newer' })).toBe(true);
+      expect(await write({ version: 1, priorityRank: 3, subject: 'Late' })).toBe(false);
+      expect(await world.copies.writeFirstTicket(T(5), { ticketId: T(1), version: 5, priorityRank: 0, subject: 'x' })).toBe(false); // an escalation that does not exist
+      expect((await idsOf(query('subject', 'asc'))).slice(0, 2)).toEqual([b, a]); // 'Árbol', then the newer copy 'Newer' (not 'Beta')
+    });
+
+    it('finds the escalations whose first ticket is a ticket, open or closed, in id order, after a cursor', async () => {
+      const { a, b } = await seed();
+      const loaded = (await world.repository.findById(b)).unwrap();
+      expectOk(loaded.returnToHelpDesk('Not ours', ctxOf(SPECIALIST)));
+      await saved(loaded);
+      expect(await world.copies.idsWithFirstTicket(T(1), 10)).toEqual([a]);
+      expect(await world.copies.idsWithFirstTicket(T(2), 10)).toEqual([b]);
+      expect(await world.copies.idsWithFirstTicket(T(1), 10, a)).toEqual([]);
+      expect(await world.copies.idsWithFirstTicket('not an id', 10)).toEqual([]);
+    });
+
+    it('orders by priority, the most urgent first, no copy last in both directions, ties in the default order of the list', async () => {
+      const { a, b, c, d } = await seed();
+      expect(await idsOf(query('priority', 'asc'))).toEqual([b, c, a, d]);
+      expect(await idsOf(query('priority', 'desc'))).toEqual([a, c, b, d]);
+      expect(await walk(query('priority', 'asc'))).toEqual([b, c, a, d]);
+      expect(await walk(query('priority', 'desc'))).toEqual([a, c, b, d]);
+    });
+
+    it('orders by subject without case or accents, a missing subject last in both directions, and carries no subject in a position', async () => {
+      const { a, b, c, d } = await seed();
+      expect(await idsOf(query('subject', 'asc'))).toEqual([b, a, d, c]); // Árbol, Beta, then no subject: newest first
+      expect(await idsOf(query('subject', 'desc'))).toEqual([a, b, d, c]);
+      expect(await walk(query('subject', 'asc'))).toEqual([b, a, d, c]);
+      expect(await walk(query('subject', 'desc'))).toEqual([a, b, d, c]);
+      const rows = (await world.queue.sortedPage(query('subject', 'asc'))) ?? [];
+      expect(JSON.stringify(rows.map((row) => row.order))).not.toMatch(/Beta|Árbol/);
+    });
+
+    it('reads the row of a subject cursor again within the scope, and refuses it when it is gone', async () => {
+      const { b } = await seed();
+      const rows = (await world.queue.sortedPage(query('subject', 'asc', { limit: 1 }))) ?? [];
+      expect(rows[0]?.id).toBe(b);
+      const gone = { id: '00000000-0000-7000-8000-0000000000ff', noValue: false, value: null, group: 0, tie: 0 };
+      expect(await world.queue.sortedPage(query('subject', 'asc', { after: gone }))).toBeUndefined();
+      const other = await open(T(7), { priorityRank: 0, subject: 'Zeta' }, { id: '00000000-0000-7000-8000-0000000000c9', productId: PRODUCT, level: 2 });
+      expect(await world.queue.sortedPage(query('subject', 'asc', { after: { ...gone, id: other.id } }))).toBeUndefined(); // another team: out of the scope
+    });
+
+    it('orders by due, nearest first, those without a running clock last, and by opened, the oldest first', async () => {
+      const a = anEscalation(T(1));
+      clock.advance({ minutes: 1 });
+      const b = anEscalation(T(2));
+      clock.advance({ minutes: 1 });
+      const c = anEscalation(T(3));
+      a.startLevelSla({ policyId: null, priority: 'NORMAL', targets: { takeMinutes: 120, resolveMinutes: 1080 }, calendar: EVERY_MINUTE }, ctxOf(HELPER));
+      b.startLevelSla({ policyId: null, priority: 'NORMAL', targets: { takeMinutes: 30, resolveMinutes: 1080 }, calendar: EVERY_MINUTE }, ctxOf(HELPER));
+      for (const escalation of [a, b, c]) await saved(escalation);
+      expect(await idsOf(query('due', 'asc'))).toEqual([b.id, a.id, c.id]);
+      expect(await idsOf(query('due', 'desc'))).toEqual([a.id, b.id, c.id]);
+      expect(await walk(query('due', 'desc'))).toEqual([a.id, b.id, c.id]);
+      expect(await idsOf(query('opened', 'asc'))).toEqual([a.id, b.id, c.id]);
+      expect(await idsOf(query('opened', 'desc'))).toEqual([c.id, b.id, a.id]);
+    });
+
+    it('orders by state in the lifecycle, the open and the closed ones together', async () => {
+      const [pending, taken, returned] = [anEscalation(T(1)), anEscalation(T(2)), anEscalation(T(3))];
+      expectOk(taken.take(ctxOf(SPECIALIST)));
+      expectOk(returned.returnToHelpDesk('Not ours', ctxOf(SPECIALIST)));
+      for (const escalation of [returned, pending, taken]) await saved(escalation);
+      expect(await idsOf(query('state', 'asc'))).toEqual([pending.id, taken.id, returned.id]);
+      expect(await idsOf(query('state', 'desc'))).toEqual([returned.id, taken.id, pending.id]);
+      expect(await walk(query('state', 'desc'))).toEqual([returned.id, taken.id, pending.id]);
+    });
+
+    it('orders by team and by assignee through the positions of their names, an unnamed one after the named ones and nobody last', async () => {
+      const a = await open(T(1), undefined, TECH);
+      const b = await open(T(2), undefined, DEV);
+      const c = await open(T(3), undefined, TECH);
+      const taker = (await world.repository.findById(a.id)).unwrap();
+      expectOk(taker.take(ctxOf(SPECIALIST)));
+      await saved(taker);
+      const other = (await world.repository.findById(b.id)).unwrap();
+      expectOk(other.take(ctxOf(HELPER)));
+      await saved(other);
+      expect(await idsOf(query('team', 'asc', { teamOrder: [DEV.id, TECH.id] }))).toEqual([b.id, c.id, a.id]); // DEV first; the tie on TECH by newest first
+      expect(await idsOf(query('team', 'desc', { teamOrder: [DEV.id, TECH.id] }))).toEqual([c.id, a.id, b.id]);
+      expect(await idsOf(query('assignee', 'asc', { holderOrder: [SPECIALIST, HELPER] }))).toEqual([a.id, b.id, c.id]);
+      expect(await idsOf(query('assignee', 'desc', { holderOrder: [SPECIALIST, HELPER] }))).toEqual([b.id, a.id, c.id]);
+      expect(await idsOf(query('assignee', 'asc', { holderOrder: [HELPER] }))).toEqual([b.id, a.id, c.id]); // SPECIALIST has no name: after the named, before nobody
+      expect(await walk(query('assignee', 'asc', { holderOrder: [HELPER] }))).toEqual([b.id, a.id, c.id]);
+    });
+
+    it('names the distinct teams and holders it reads, and reads the same scope, states and filter as the page', async () => {
+      const a = await open(T(1), undefined, TECH);
+      await open(T(2), undefined, DEV);
+      const taker = (await world.repository.findById(a.id)).unwrap();
+      expectOk(taker.take(ctxOf(SPECIALIST)));
+      await saved(taker);
+      const parties = async (field: 'team' | 'holder', over: Partial<{ states: readonly EscalationState[] }> = {}) => [...(await world.queue.sortedParties({ source: query('due', 'asc').source, states: query('due', 'asc').states, field, ...over }))].sort();
+      expect(await parties('team')).toEqual([TECH.id, DEV.id].sort());
+      expect(await parties('holder')).toEqual([SPECIALIST]);
+      expect(await parties('team', { states: [EscalationState.RESOLVED] })).toEqual([]);
+    });
+
+    it('sorts the help desk lists in their own default order, and only what the scope reads', async () => {
+      const a = await open(T(1), { priorityRank: 1, subject: 'A' });
+      const b = await open(T(2), { priorityRank: 1, subject: 'B' });
+      const waiting = (await world.repository.findById(b.id)).unwrap();
+      expectOk(waiting.take(ctxOf(SPECIALIST)));
+      expectOk(waiting.requestInformation('Which card?', ctxOf(SPECIALIST)));
+      await saved(waiting);
+      const source = { kind: 'helpDesk' as const, ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: undefined };
+      expect(await idsOf(query('priority', 'asc', { source }))).toEqual([b.id, a.id]); // equal priority: waiting for information first
+      expect(await walk(query('priority', 'asc', { source }))).toEqual([b.id, a.id]);
+      expect(await idsOf(query('priority', 'asc', { source: { ...source, ownerTeamIds: [TECH.id] } }))).toEqual([]);
     });
   });
 

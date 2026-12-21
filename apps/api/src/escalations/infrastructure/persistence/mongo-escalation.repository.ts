@@ -2,12 +2,16 @@ import type { AppLogger } from '../../../shared/application/app-logger.js';
 import type { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import type { ClosedEscalationPage, ClosedEscalationQueuePage, ClosedPagePosition, EscalationQueuePage, EscalationQueueReader, EscalationQueueRow, HelpDeskCount, HelpDeskEscalationPage, QueueCount, QueuePosition, QueueScope, StateCount } from '../../application/ports/escalation-queue.reader.js';
-import { EscalationState, isEscalationState, OPEN_ESCALATION_STATES } from '../../domain/escalation.js';
+import { ESCALATION_STATE_ORDER } from '../../application/ports/escalation-queue.reader.js';
+import type { EscalationOrderCopies, FirstTicketCopy } from '../../application/ports/escalation-order-copies.js';
+import type { SortedEscalationPage, SortedParties, SortedPosition, SortedSource } from '../../application/ports/escalation-queue.reader.js';
+import type { ClosedEscalationPage, ClosedEscalationQueuePage, ClosedPagePosition, EscalationQueuePage, EscalationSlaFilter, EscalationQueueReader, EscalationQueueRow, HelpDeskCount, HelpDeskEscalationPage, QueueCount, QueuePosition, QueueScope, StateCount } from '../../application/ports/escalation-queue.reader.js';
+import { CLOSED_ESCALATION_STATES, EscalationState, isEscalationState, OPEN_ESCALATION_STATES } from '../../domain/escalation.js';
 import type { Escalation } from '../../domain/escalation.js';
 import type { EscalationRepository } from '../../domain/escalation.repository.js';
 import { NO_LEVEL_SLA_DUE } from '../../domain/level-sla.js';
@@ -58,6 +62,17 @@ function holderClause(holderId: string | undefined): Record<string, unknown> | u
   return { 'legs.takenBy': toBinary(id), $expr: { $eq: [{ $arrayElemAt: ['$legs.takenBy', -1] }, toBinary(id)] } };
 }
 
+/**
+ * ADR-0161 §8: what the SLA filter asks the store, part of the query like the scope: `breached` is a stored breach instant at or before `now`; `atRisk` a stored
+ * at-risk instant at or before it and no breach by then (the stored instants are `null` for a closed escalation, a suspended SLA and a leg with no live running clock,
+ * which no date comparison matches). `{}` without a filter, so every other query stays as it was.
+ */
+export function slaClause(filter: EscalationSlaFilter | undefined): Record<string, unknown> {
+  if (filter === undefined) return {};
+  if (filter.kind === 'breached') return { levelSlaBreachAt: { $lte: filter.now } };
+  return { levelSlaAtRiskAt: { $lte: filter.now }, levelSlaBreachAt: { $not: { $lte: filter.now } } };
+}
+
 /** What the queue of the teams of a scope asks the store; `undefined` when an id is not one. Exported for the plan tests. */
 export function teamQueueFilter(query: Omit<EscalationQueuePage, 'limit'>): Record<string, unknown> | undefined {
   const scope = scopeClause(query.scope);
@@ -68,6 +83,7 @@ export function teamQueueFilter(query: Omit<EscalationQueuePage, 'limit'>): Reco
     ...scope,
     ...holder,
     state: { $in: [...query.states] },
+    ...slaClause(query.sla),
     ...(query.after === undefined || afterId === undefined ? {} : afterPosition({ ...query.after, canonicalId: afterId }, -1)),
   };
 }
@@ -90,7 +106,7 @@ export function closedQueueFilter(query: Omit<ClosedEscalationQueuePage, 'limit'
  * What one group of «Mis derivaciones» asks the store, after `after` when it ended in this group. Exported for the plan tests. `openedBy` must be an id already
  * (`helpDeskPage` checks it); the help desk teams are a residual filter of «Derivé yo» (ADR-0062 §4).
  */
-export function helpDeskGroupFilter(query: Pick<HelpDeskEscalationPage, 'ownerTeamIds' | 'ticketIds' | 'openedBy'>, states: readonly EscalationState[], after: QueuePosition | undefined): Record<string, unknown> {
+export function helpDeskGroupFilter(query: Pick<HelpDeskEscalationPage, 'ownerTeamIds' | 'ticketIds' | 'openedBy' | 'sla'>, states: readonly EscalationState[], after: QueuePosition | undefined): Record<string, unknown> {
   const afterId = after === undefined ? undefined : canonicalUuid(after.id);
   const openedBy = query.openedBy === undefined ? undefined : canonicalUuid(query.openedBy);
   return {
@@ -98,6 +114,7 @@ export function helpDeskGroupFilter(query: Pick<HelpDeskEscalationPage, 'ownerTe
     ownerTeamId: { $in: query.ownerTeamIds.map(toBinary) },
     ...(query.ticketIds === undefined ? {} : { ticketIds: { $in: query.ticketIds.map(toBinary) } }),
     state: { $in: [...states] },
+    ...slaClause(query.sla),
     ...(after === undefined || afterId === undefined ? {} : afterPosition({ ...after, canonicalId: afterId }, 1)),
   };
 }
@@ -146,8 +163,103 @@ export const takenByFilter = (agentId: string, afterId?: string): Record<string,
   ...(afterId === undefined ? {} : { _id: { $gt: toBinary(afterId) } }),
 });
 
+
+type Expr = unknown;
+const OPEN_STATES: readonly string[] = OPEN_ESCALATION_STATES;
+const NO_DUE_MS = NO_LEVEL_SLA_DUE.getTime();
+const EPOCH = new Date(0);
+const SUBJECT_COLLATION = { locale: 'es', strength: 1 } as const;
+
+/** The position of an id among the ids in the order of their names; one that is not there goes after them all. */
+const positionIn = (order: readonly string[], id: Expr): Expr => ({ $let: { vars: { at: { $indexOfArray: [{ $literal: order.map(toBinary) }, id] } }, in: { $cond: [{ $gte: ['$$at', 0] }, '$$at', order.length] } } });
+
+/** What a sorted list filters by: the scope, states and SLA filter, as the page of that list reads them, with no position. `undefined` when an id is not one. */
+function sourceFilter(source: SortedSource, states: readonly EscalationState[], sla: EscalationSlaFilter | undefined): Record<string, unknown> | undefined {
+  if (source.kind === 'queue') return teamQueueFilter({ scope: source.scope, holderId: source.holderId, states, after: undefined, sla });
+  if (source.ownerTeamIds.length === 0 || source.ticketIds?.length === 0) return undefined;
+  if (source.openedBy !== undefined && canonicalUuid(source.openedBy) === undefined) return undefined;
+  return helpDeskGroupFilter({ ownerTeamIds: source.ownerTeamIds, ticketIds: source.ticketIds, openedBy: source.openedBy, sla }, states, undefined);
+}
+
+/**
+ * ADR-0161 §9: the stages that compute, for each escalation, the key of the order: `_g` and `_tk` (the group and the key of the default order of the list: open first by
+ * due key, then closed by closing instant, newest first; in «Mis derivaciones» the ones waiting for information first), `_ia`/`_idd` (the id, ascending or descending by
+ * group), `_nv` (1 when it has no value of the column: last in both directions) and `_sk` (the value: rank, position, instant, or the subject itself).
+ */
+function orderStages(query: Pick<SortedEscalationPage, 'source' | 'sort' | 'teamOrder' | 'holderOrder'>): Record<string, unknown>[] {
+  const open = { $in: ['$state', [...OPEN_STATES]] };
+  const dueMs = { $toLong: { $ifNull: ['$levelSlaDueKey', NO_LEVEL_SLA_DUE] } };
+  const group: Expr = query.source.kind === 'queue' ? { $cond: [open, 0, 1] } : { $cond: [{ $eq: ['$state', 'AWAITING_INFORMATION'] }, 0, { $cond: [open, 1, 2] }] };
+  const holder = { $arrayElemAt: ['$legs.takenBy', -1] };
+  const missing = (value: Expr): Expr => ({ $cond: [{ $eq: [{ $ifNull: [value, null] }, null] }, 1, 0] });
+  let value: Expr;
+  let noValue: Expr = 0;
+  switch (query.sort) {
+    case 'priority':
+      value = { $ifNull: ['$firstTicket.priorityRank', null] };
+      noValue = missing('$firstTicket.priorityRank');
+      break;
+    case 'subject':
+      value = { $ifNull: ['$firstTicket.pii.subject', null] };
+      noValue = { $cond: [{ $in: [{ $ifNull: ['$firstTicket.pii.subject', ''] }, ['']] }, 1, 0] };
+      break;
+    case 'due':
+      value = dueMs;
+      noValue = { $cond: [{ $gte: [dueMs, NO_DUE_MS] }, 1, 0] };
+      break;
+    case 'state':
+      value = { $indexOfArray: [[...ESCALATION_STATE_ORDER], '$state'] };
+      break;
+    case 'team':
+      value = positionIn(query.teamOrder, '$teamId');
+      break;
+    case 'assignee':
+      value = { $cond: [{ $eq: [{ $ifNull: [holder, null] }, null] }, null, positionIn(query.holderOrder, holder)] };
+      noValue = missing(holder);
+      break;
+    case 'opened':
+      value = { $toLong: '$openedAt' };
+      break;
+  }
+  const helpDesk = query.source.kind === 'helpDesk';
+  return [
+    { $addFields: { _g: group, _nv: noValue } },
+    {
+      $addFields: {
+        _sk: { $cond: [{ $eq: ['$_nv', 1] }, null, value] },
+        _tk: { $cond: [open, dueMs, { $multiply: [-1, { $toLong: { $ifNull: ['$closure.at', EPOCH] } }] }] },
+        _ia: helpDesk ? { $cond: [{ $lt: ['$_g', 2] }, '$_id', null] } : null,
+        _idd: helpDesk ? { $cond: [{ $lt: ['$_g', 2] }, null, '$_id'] } : '$_id',
+      },
+    },
+  ];
+}
+
+/** The rows after a position in the tuple of the order, as an exact keyset (every field of the tuple, a prefix equal and the next one past it). */
+function afterOrder(after: SortedPosition, query: Pick<SortedEscalationPage, 'source' | 'direction'>, value: unknown): Record<string, unknown> {
+  const binary = toBinary(after.id);
+  const idAscending = query.source.kind === 'helpDesk' && after.group < 2;
+  const valueDirection = query.direction === 'asc' ? 1 : -1;
+  const fields: Array<{ field: string; direction: 1 | -1; value: unknown }> = [
+    { field: '_nv', direction: 1, value: after.noValue ? 1 : 0 },
+    { field: '_sk', direction: valueDirection, value: after.noValue ? null : value },
+    { field: '_g', direction: 1, value: after.group },
+    { field: '_tk', direction: 1, value: after.tie },
+    { field: '_ia', direction: 1, value: idAscending ? binary : null },
+    { field: '_idd', direction: -1, value: idAscending ? null : binary },
+  ];
+  const branches = fields.flatMap((current, index) => {
+    if (current.value === null) return []; // all the rows of the prefix hold null here: none is after
+    const equal = fields.slice(0, index).map((previous) => ({ [previous.field]: previous.value }));
+    return [{ $and: [...equal, { [current.field]: { [current.direction === 1 ? '$gt' : '$lt']: current.value } }] }];
+  });
+  return branches.length === 0 ? { _id: { $exists: false } } : { $or: branches };
+}
+
+const sortOf = (direction: 1 | -1): Record<string, 1 | -1> => ({ _nv: 1, _sk: direction, _g: 1, _tk: 1, _ia: 1, _idd: -1 });
+
 /** The `escalations` collection behind the tenant chokepoint (ADR-0030): the aggregate with its outbox rows in one transaction, and the queue of a team. */
-export class MongoEscalationRepository implements EscalationRepository, EscalationQueueReader {
+export class MongoEscalationRepository implements EscalationRepository, EscalationQueueReader, EscalationOrderCopies {
   constructor(
     private readonly escalations: TenantScopedCollection<EscalationDoc>,
     private readonly writer: AggregateWriter,
@@ -298,7 +410,7 @@ export class MongoEscalationRepository implements EscalationRepository, Escalati
   async countQueue(query: QueueCount): Promise<StateCount[]> {
     return Promise.all(
       query.states.map(async (state) => {
-        const filter = teamQueueFilter({ scope: query.scope, holderId: query.holderId, states: [state], after: undefined });
+        const filter = teamQueueFilter({ scope: query.scope, holderId: query.holderId, states: [state], after: undefined, sla: query.sla });
         return { state, count: filter === undefined ? 0 : await this.escalations.driver.countDocuments(filter, { limit: query.cap }) };
       }),
     );
@@ -336,5 +448,71 @@ export class MongoEscalationRepository implements EscalationRepository, Escalati
     if (filter === undefined) return [];
     const docs = await this.escalations.driver.find(filter, { projection: QUEUE_PROJECTION, sort: CLOSED_QUEUE_SORT, limit: query.limit + 1 });
     return docs.map((doc) => queueRowOf(doc, this.unreadable(doc)));
+  }
+
+  /** ADR-0161 §9: ONE aggregation: the escalations that pass scope, states and filter, the key of the order computed, sorted, `limit + 1` rows. */
+  async sortedPage(query: SortedEscalationPage): Promise<EscalationQueueRow[] | undefined> {
+    const filter = sourceFilter(query.source, query.states, query.sla);
+    if (filter === undefined) return [];
+    const options = { allowDiskUse: true, ...(query.sort === 'subject' ? { collation: SUBJECT_COLLATION } : {}) }; // ignoring case and accents; only the text order needs it
+    if (query.after !== undefined && canonicalUuid(query.after.id) === undefined) return undefined;
+    let keyset: Record<string, unknown> | undefined;
+    if (query.after !== undefined && query.sort === 'subject') {
+      // The subject is never in a cursor: the row of the cursor is read again, WITHIN THE SAME SCOPE (its states and filter may have changed since: it still positions).
+      const scope = sourceFilter(query.source, [...OPEN_ESCALATION_STATES, ...CLOSED_ESCALATION_STATES], undefined);
+      if (scope === undefined) return undefined;
+      const [again] = await this.escalations.driver.aggregate<{ _nv: number; _sk: string | null; _g: number; _tk: number }>(
+        { ...scope, _id: toBinary(query.after.id) },
+        [...orderStages(query), { $project: { _nv: 1, _sk: 1, _g: 1, _tk: 1 } }],
+        options,
+      );
+      if (again === undefined) return undefined;
+      keyset = afterOrder({ id: query.after.id, noValue: again._nv === 1, value: null, group: again._g, tie: again._tk }, query, again._sk);
+    } else if (query.after !== undefined) {
+      keyset = afterOrder(query.after, query, query.after.value);
+    }
+    const project = { ...QUEUE_PROJECTION, _nv: 1, _g: 1, _tk: 1, ...(query.sort === 'subject' ? {} : { _sk: 1 }) }; // never the subject
+    const docs = await this.escalations.driver.aggregate<EscalationDoc & { _nv: number; _g: number; _tk: number; _sk?: number | null }>(
+      filter,
+      [...orderStages(query), ...(keyset === undefined ? [] : [{ $match: keyset }]), { $sort: sortOf(query.direction === 'asc' ? 1 : -1) }, { $limit: query.limit + 1 }, { $project: project }],
+      options,
+    );
+    return docs.map((doc) => ({
+      ...queueRowOf(doc, this.unreadable(doc)),
+      order: { id: fromBinary(doc._id), noValue: doc._nv === 1, value: query.sort === 'subject' || doc._nv === 1 ? null : (doc._sk ?? null), group: doc._g, tie: doc._tk },
+    }));
+  }
+
+  /** ADR-0161 §9: the distinct teams (of the current leg) or holders (the `takenBy` of the last leg) of what a sorted list reads, whose names the use case asks. */
+  async sortedParties(query: SortedParties): Promise<readonly string[]> {
+    const filter = sourceFilter(query.source, query.states, query.sla);
+    if (filter === undefined) return [];
+    const key = query.field === 'team' ? '$teamId' : { $arrayElemAt: ['$legs.takenBy', -1] };
+    const rows = await this.escalations.driver.aggregate<{ _id: Binary | null }>(filter, [{ $group: { _id: key } }]);
+    return rows.flatMap((row) => (row._id === null || row._id === undefined ? [] : [fromBinary(row._id)]));
+  }
+
+  async idsWithFirstTicket(ticketId: string, limit: number, afterId?: string): Promise<readonly string[]> {
+    const id = canonicalUuid(ticketId);
+    const after = afterId === undefined ? undefined : canonicalUuid(afterId);
+    if (id === undefined || (afterId !== undefined && after === undefined)) return [];
+    // `ticketIds` (multikey index) narrows to the ticket's escalations; the position is a residual filter.
+    const filter = { ticketIds: toBinary(id), 'ticketIds.0': toBinary(id), ...(after === undefined ? {} : { _id: { $gt: toBinary(after) } }) };
+    const docs = await this.escalations.driver.find(filter, { projection: { _id: 1 }, sort: { _id: 1 }, limit });
+    return docs.map((doc) => fromBinary(doc._id));
+  }
+
+  /** ADR-0161 §9: one conditional update: the ticket is the first one now, and the copy is absent, of another ticket or of an older version. Nothing else of the document changes. */
+  async writeFirstTicket(escalationId: string, copy: FirstTicketCopy): Promise<boolean> {
+    const id = canonicalUuid(escalationId);
+    const ticketId = canonicalUuid(copy.ticketId);
+    if (id === undefined || ticketId === undefined) return false;
+    const filter = {
+      _id: toBinary(id),
+      'ticketIds.0': toBinary(ticketId),
+      $or: [{ firstTicket: { $exists: false } }, { 'firstTicket.ticketId': { $ne: toBinary(ticketId) } }, { 'firstTicket.version': { $lt: copy.version } }],
+    };
+    const { matchedCount } = await this.escalations.updateOne(filter, { $set: { firstTicket: { ticketId: toBinary(ticketId), version: copy.version, priorityRank: copy.priorityRank, pii: { subject: copy.subject } } } });
+    return matchedCount > 0;
   }
 }

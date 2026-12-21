@@ -286,6 +286,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: [],
     reason: 'Creates the ticket_migrations collection and its tenant-led indexes (ADR-0142 section 5) in every organization location; it changes no stored document.',
   },
+  {
+    file: 'shared/infrastructure/migrations/scripts/2026-12-21-001-escalation-queue-order.ts',
+    classes: [],
+    reason: 'Fills levelSlaBreachAt, levelSlaAtRiskAt and firstTicket (ADR-0161 sections 8, 9) on every stored escalation, of every tenant of the location, reading the product calendars and the first tickets; it never touches version or any other field.',
+  },
   // The install diagnosis (`doctor` role, docs/14) runs outside any tenant, on whole databases, and writes nothing but its own probes, which it deletes.
   {
     file: 'doctor/mongo-doctor-database.ts',

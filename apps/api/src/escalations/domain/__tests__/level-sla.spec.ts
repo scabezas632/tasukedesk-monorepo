@@ -10,7 +10,7 @@ import { SlaClockState } from '../../../shared/kernel/sla-clock.js';
 import type { SlaClockSnapshot } from '../../../shared/kernel/sla-clock.js';
 import { Escalation, levelSlaDueKeyOf } from '../escalation.js';
 import type { EscalationTarget } from '../escalation.js';
-import { calendarWithHistory, keptLegSla, lastCalendarChangeOf, liveTakeOf, nearestRunningDueOf, NO_LEVEL_SLA_DUE, startedLegSla } from '../level-sla.js';
+import { calendarWithHistory, keptLegSla, lastCalendarChangeOf, levelBreachAtOf, liveTakeOf, nearestRunningDueOf, NO_LEVEL_SLA_DUE, startedLegSla } from '../level-sla.js';
 import type { LegPlace, LegSlaSnapshot, LegSlaTerms } from '../level-sla.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -486,6 +486,97 @@ describe('the level SLA of an escalation (ADR-0058 §6, ADR-0059)', () => {
       expectOk(closed.returnToHelpDesk('Not ours', specialist()));
       expect(closed.followLevelSlaSwitch(false)).toBe(false);
       expect(withClocks().followLevelSlaSwitch(true)).toBe(false);
+    });
+  });
+
+  // ADR-0161 §8: the two instants the «Vencidas» and «En riesgo» filters read, stored with the escalation (the at-risk one needs the product's calendar).
+  describe('the breach and at-risk instants of the filters', () => {
+    it('has none without clocks, and the breach is the nearest due instant of a running live clock while the at-risk one is when a quarter of the target is left', () => {
+      expect(opened().levelSlaBreachAt).toBeNull();
+      expect(opened().levelSlaAtRiskAt).toBeNull();
+      const escalation = withClocks();
+      expect(escalation.levelSlaBreachAt).toEqual(at(30));
+      expect(escalation.levelSlaAtRiskAt).toEqual(at(23)); // 30 minutes: a quarter (7.5) left after 22.5, rounded up
+    });
+
+    it('moves to the time to resolve once the escalation is taken, in the same keep', () => {
+      const escalation = withClocks();
+      advance(10);
+      expectOk(escalation.take(specialist()));
+      escalation.keepLevelSla(EVERY_MINUTE, specialist());
+      expect(escalation.levelSlaBreachAt).toEqual(at(240));
+      expect(escalation.levelSlaAtRiskAt).toEqual(at(180));
+    });
+
+    it('counts with the calendar it is kept with', () => {
+      const escalation = withClocks({ ...terms(), calendar: OFFICE_HOURS });
+      advance(0);
+      escalation.keepLevelSla(OFFICE_HOURS, helpDesk());
+      // Started Thursday 00:00 UTC, outside the office hours: the 30-minute target is counted from 09:00
+      expect(escalation.levelSlaAtRiskAt).toEqual(new Date('2026-01-01T09:23:00.000Z'));
+      expect(escalation.levelSlaBreachAt).toEqual(new Date('2026-01-01T09:30:00.000Z'));
+    });
+
+    it('reads a paused clock that had breached as breached, and one that had not as neither', () => {
+      const escalation = withClocks();
+      expectOk(escalation.take(specialist()));
+      escalation.keepLevelSla(EVERY_MINUTE, specialist());
+      advance(300); // the time to resolve (240) breached at 240
+      expectOk(escalation.requestInformation('Which account?', specialist()));
+      escalation.keepLevelSla(EVERY_MINUTE, specialist());
+      expect(escalation.levelSla?.resolve.state).toBe(SlaClockState.PAUSED);
+      expect(escalation.levelSlaBreachAt).toEqual(at(240));
+      expect(escalation.levelSlaAtRiskAt).toBeNull(); // only a running clock is at risk
+      const notBreached = withClocks();
+      expectOk(notBreached.take(specialist()));
+      advance(0);
+      expectOk(notBreached.requestInformation('Which account?', specialist()));
+      notBreached.keepLevelSla(EVERY_MINUTE, specialist());
+      expect(notBreached.levelSlaBreachAt).toBeNull();
+      expect(notBreached.levelSlaAtRiskAt).toBeNull();
+    });
+
+    it('has none once closed, while the product SLA is off, or for a take the team does not measure; the take that is suspended is left out', () => {
+      const closed = withClocks();
+      expectOk(closed.returnToHelpDesk('Not ours', specialist()));
+      closed.keepLevelSla(EVERY_MINUTE, specialist());
+      expect([closed.levelSlaBreachAt, closed.levelSlaAtRiskAt]).toEqual([null, null]);
+      const off = withClocks();
+      expect(off.followLevelSlaSwitch(false)).toBe(true);
+      expect([off.levelSlaBreachAt, off.levelSlaAtRiskAt]).toEqual([null, null]);
+      expect(off.followLevelSlaSwitch(true)).toBe(true);
+      expect(off.levelSlaAtRiskAt).toEqual(at(23)); // kept in the snapshot, written as null by the mapper only while suspended
+      const unmeasured = withClocks();
+      expect(unmeasured.followTakeSwitch(false)).toBe(true);
+      unmeasured.keepLevelSla(EVERY_MINUTE, helpDesk());
+      expect(unmeasured.levelSlaBreachAt).toEqual(at(240));
+      expect(unmeasured.levelSlaAtRiskAt).toEqual(at(180));
+    });
+
+    it('follows a priority change and a calendar change, and survives a snapshot', () => {
+      const escalation = withClocks();
+      advance(10);
+      expect(escalation.recalculateLevelSla(terms(60, 600, 'LOW'), helpDesk())).toBe(true);
+      expect(escalation.levelSlaBreachAt).toEqual(at(60));
+      expect(escalation.levelSlaAtRiskAt).toEqual(at(45));
+      advance(5); // the clock runs since 00:10; the calendar changes at 00:15
+      const changedAt = clock.now();
+      const calendar = calendarWithHistory(OFFICE_HOURS, [{ calendar: EVERY_MINUTE, until: changedAt }]);
+      expect(escalation.rescheduleLevelSla(calendar, changedAt, helpDesk())).toBe(true);
+      // The 60-minute take counted 15 minutes by 00:15: 45 are left, which run in office hours from 09:00; the quarter-left mark is 45 - 15 = 30 minutes from 09:00.
+      expect(escalation.levelSlaAtRiskAt).toEqual(new Date('2026-01-01T09:30:00.000Z'));
+      expect(escalation.levelSlaBreachAt).toEqual(new Date('2026-01-01T09:45:00.000Z'));
+      const copy = Escalation.fromSnapshot(escalation.toSnapshot());
+      expect([copy.levelSlaBreachAt, copy.levelSlaAtRiskAt]).toEqual([escalation.levelSlaBreachAt, escalation.levelSlaAtRiskAt]);
+    });
+
+    it('is the earliest instant over the live clocks, and the same breach rule as the ticket one for a clock that cannot breach any more', () => {
+      const started = startedLegSla(at(0), terms());
+      expect(levelBreachAtOf(started)).toEqual(at(30));
+      expect(levelBreachAtOf({ ...started, takeSuspended: true })).toEqual(at(240));
+      expect(levelBreachAtOf({ ...started, take: null })).toEqual(at(240));
+      const met = { ...started, take: { ...(started.take as SlaClockSnapshot), state: SlaClockState.STOPPED, dueAt: null, metAt: at(5) }, resolve: { ...started.resolve, state: SlaClockState.STOPPED, dueAt: null, metAt: at(6) } };
+      expect(levelBreachAtOf(met)).toBeNull();
     });
   });
 

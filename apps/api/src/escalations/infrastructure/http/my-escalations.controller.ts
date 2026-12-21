@@ -7,7 +7,7 @@ import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decora
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { CountMyHelpDeskEscalationsByState, ListMyHelpDeskEscalations } from '../../application/escalation-queries.js';
-import { summaryToWire } from './escalation-wire.js';
+import { orderOf, slaFiltersOf, summaryToWire } from './escalation-wire.js';
 
 /**
  * «Mis derivaciones» (ADR-0056 §5, ADR-0062) under `/v1/me`: the escalations of the tickets the agent works as help desk, the open ones waiting for information
@@ -31,7 +31,7 @@ export class MyEscalationsController {
   @ApiOk(escalationQueueSchema)
   @ApiProblems(401, 403, 422, 500)
   async list(@Query({ schema: listMyEscalationsQuerySchema }) query: ListMyEscalationsQuery, @CurrentActor() actor: AgentActorRef): Promise<EscalationQueue> {
-    const page = orProblem(await this.listMine.execute({ actor, scope: query.scope, state: query.state ?? 'all', limit: query.limit, cursor: query.cursor }));
+    const page = orProblem(await this.listMine.execute({ actor, scope: query.scope, state: query.state ?? 'all', ...slaFiltersOf(query), ...orderOf(query), limit: query.limit, cursor: query.cursor }));
     return { items: page.items.map(summaryToWire), nextCursor: page.nextCursor };
   }
 
@@ -44,6 +44,6 @@ export class MyEscalationsController {
   @ApiOk(escalationStateCountsSchema)
   @ApiProblems(401, 403, 422, 500)
   async stateCounts(@Query({ schema: myEscalationStateCountsQuerySchema }) query: MyEscalationStateCountsQuery, @CurrentActor() actor: AgentActorRef): Promise<EscalationStateCounts> {
-    return orProblem(await this.countMine.execute({ actor, scope: query.scope, state: query.state, states: query.states?.split(',') }));
+    return orProblem(await this.countMine.execute({ actor, scope: query.scope, state: query.state, states: query.states?.split(','), ...slaFiltersOf(query) }));
   }
 }

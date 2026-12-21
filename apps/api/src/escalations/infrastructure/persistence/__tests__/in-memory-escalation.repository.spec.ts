@@ -4,5 +4,5 @@ import { escalationRepositoryContract } from './escalation.repository.contract.j
 
 describe('InMemoryEscalationRepository', () => {
   const store = new InMemoryEscalationRepository();
-  escalationRepositoryContract(() => Promise.resolve({ repository: store, queue: store, reset: () => Promise.resolve(store.clear()) }));
+  escalationRepositoryContract(() => Promise.resolve({ repository: store, queue: store, copies: store, reset: () => Promise.resolve(store.clear()) }));
 });
