@@ -119,19 +119,19 @@ const layoutButton = (wrapper: ReturnType<typeof mountPage>, layout: string) => 
 const board = (wrapper: ReturnType<typeof mountPage>) => wrapper.find(`[aria-label="${es.inbox.kanban.label}"]`);
 
 describe('the layout of the inbox page', () => {
-  it('is the table by default: one list request without a status, no counts, and the toggle on the table', async () => {
+  it('is the table by default: one list request without a status, the counts of the tabs and the SLA filters, and the toggle on the table', async () => {
     const wrapper = mountPage();
     await flushPromises();
     expect(wrapper.find('table').exists()).toBe(true);
     expect(board(wrapper).exists()).toBe(false);
     expect(listCalls()).toHaveLength(1);
     expect(listCalls()[0]?.query.statusId).toBeUndefined();
-    expect(countCalls()).toHaveLength(0);
+    expect(countCalls()).toHaveLength(3);
     expect(layoutButton(wrapper, 'table').attributes('aria-pressed')).toBe('true');
     wrapper.unmount();
   });
 
-  it('is the board with layout=kanban: a page per open column with its status, one count request, and no table', async () => {
+  it('is the board with layout=kanban: a page per open column with its status, one count of its columns and one of each SLA filter, and no table', async () => {
     route.query = { layout: 'kanban', sort: 'newest' };
     const wrapper = mountPage();
     await flushPromises();
@@ -139,8 +139,10 @@ describe('the layout of the inbox page', () => {
     expect(board(wrapper).exists()).toBe(true);
     expect(listCalls().map((call) => call.query.statusId).sort()).toEqual(['s-new', 's-open']);
     expect(listCalls().every((call) => call.query.productId === 'p' && call.query.sort === 'newest' && call.query.limit === 30)).toBe(true);
-    expect(countCalls()).toHaveLength(1);
-    expect(countCalls()[0]?.query).toMatchObject({ productId: 'p', statusIds: 's-new,s-open' });
+    const ofColumns = countCalls().filter((call) => call.query.breached === undefined && call.query.slaAtRiskOnly === undefined);
+    expect(ofColumns).toHaveLength(1);
+    expect(ofColumns[0]?.query).toMatchObject({ productId: 'p', statusIds: 's-new,s-open' });
+    expect(countCalls()).toHaveLength(3);
     expect(wrapper.get('[data-status-id="s-open"]').text()).toContain('Asunto UNO-1');
     expect(layoutButton(wrapper, 'kanban').attributes('aria-pressed')).toBe('true');
     wrapper.unmount();
@@ -194,7 +196,7 @@ describe('the layout of the inbox page', () => {
     poll?.();
     await flushPromises();
     expect(listCalls().length).toBe(before.lists + 2);
-    expect(countCalls().length).toBe(before.counts + 1);
+    expect(countCalls().length).toBe(before.counts + 3);
     wrapper.unmount();
   });
 
@@ -227,7 +229,7 @@ describe('the layout of the inbox page', () => {
     await flushPromises();
     expect(calls.filter((call) => call.method === 'POST')).toEqual([{ url: '/api/tickets/tk1/transitions', query: {}, method: 'POST', body: { statusId: 's-new' } }]);
     expect(listCalls().slice(before.lists).map((call) => call.query.statusId).sort()).toEqual(['s-new', 's-open']);
-    expect(countCalls().length).toBe(before.counts + 1);
+    expect(countCalls().length).toBe(before.counts + 3);
     expect(wrapper.get('[data-part="move-announcer"]').text()).toBe('UNO-1 se movió a Nuevo.');
     wrapper.unmount();
   });

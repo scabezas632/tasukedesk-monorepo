@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createInboxCounts } from '../inbox-counts';
+import { countedFilters, createInboxCounts } from '../inbox-counts';
 import type { CountedList } from '../inbox-counts';
 
 const STATUSES = [
@@ -15,6 +15,13 @@ function counts(options: { categories?: readonly ('NEW' | 'OPEN' | 'SOLVED')[]; 
 }
 
 describe('the counts of the inbox (ADR-0159 §1, §2)', () => {
+  it('keep the filters on screen but the statuses, and each SLA count puts its own in the place of the one on', () => {
+    const filters = { sort: 'triage', statuses: ['NEW'], priorities: ['URGENT'], breached: true } as const;
+    expect(countedFilters(filters, 'tabs')).toEqual({ sort: 'triage', priorities: ['URGENT'], breached: true });
+    expect(countedFilters(filters, 'breached')).toEqual({ sort: 'triage', priorities: ['URGENT'], breached: true });
+    expect(countedFilters(filters, 'atRisk')).toEqual({ sort: 'triage', priorities: ['URGENT'], atRisk: true });
+  });
+
   it('ask for the open statuses of the tabs, and for the breached and at-risk tickets of the statuses on screen', async () => {
     const { fetchCounts, store } = counts({ categories: ['NEW', 'OPEN'] });
     await store.refresh();

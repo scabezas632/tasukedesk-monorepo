@@ -5,10 +5,17 @@ import type { ColumnCount } from './kanban';
 import { COUNTS_PER_REQUEST } from './kanban-board';
 import { STATUS_TABS, countOfTab, isCountedTab, sumCounts, tabCategories } from './status-tabs';
 import type { StatusTab } from './status-tabs';
-import type { StatusCategoryName } from './ticket-query';
+import type { Filters, StatusCategoryName } from './ticket-query';
 
 /** What is counted: the tabs of the table (the filters on, whatever the tab), and the breached and the at-risk tickets among the statuses on screen. */
 export type CountedList = 'tabs' | 'breached' | 'atRisk';
+/** The filters of a count: those on screen without the statuses (each count names its own), and for «Vencidos» and «En riesgo» with that one in the place of the SLA filter on. */
+export function countedFilters(filters: Filters, list: CountedList): Filters {
+  const replaced = list === 'tabs' ? ['statuses'] : ['statuses', 'breached', 'atRisk'];
+  const kept = Object.fromEntries(Object.entries(filters).filter(([name]) => !replaced.includes(name))) as unknown as Filters;
+  return list === 'tabs' ? kept : { ...kept, [list]: true };
+}
+
 type Counts = Readonly<Record<string, TicketStatusCount>>;
 
 export interface InboxCountsOptions {

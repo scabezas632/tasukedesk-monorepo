@@ -5,7 +5,8 @@ import es from '../../../../i18n/locales/es.json';
 import SelectionBar from '../SelectionBar.vue';
 
 const bar = (props: Record<string, unknown> = {}) =>
-  mount(SelectionBar, { props: { count: 3, loaded: 10, severalProducts: false, capped: false, ...props }, slots: { actions: '<button data-part="an-action">Prioridad</button>' } });
+  mount(SelectionBar, { props: { count: 3, loaded: 10, severalProducts: false, capped: false, actions: ['SET_PRIORITY', 'RELATE'], ...props } });
+const action = (wrapper: ReturnType<typeof bar>, type: string) => wrapper.find(`[data-part="bulk-action-${type}"]`);
 const button = (wrapper: ReturnType<typeof bar>, text: string) => wrapper.findAll('button').find((candidate) => candidate.text() === text);
 
 // ADR-0084 §2, §7: once a ticket is marked a bar says how many, offers the actions, «Seleccionar todo» and «Quitar selección».
@@ -14,8 +15,26 @@ describe('the selection bar of the inbox', () => {
     const wrapper = bar();
     expect(wrapper.get('[data-part="selection-bar"]').attributes('aria-label')).toBe(es.inbox.selection.label);
     expect(wrapper.get('[data-part="selection-count"]').text()).toBe('3 seleccionados');
-    expect(wrapper.find('[data-part="an-action"]').exists()).toBe(true);
+    expect(action(wrapper, 'SET_PRIORITY').text()).toBe(es.inbox.bulk.action.SET_PRIORITY);
     expect(bar({ count: 1 }).get('[data-part="selection-count"]').text()).toBe('1 seleccionado');
+  });
+
+  it('asks for the action pressed, takes none while one applies, and relates two tickets at least', async () => {
+    const wrapper = bar();
+    await action(wrapper, 'SET_PRIORITY').trigger('click');
+    expect(wrapper.emitted('act')).toEqual([['SET_PRIORITY']]);
+    await wrapper.setProps({ applying: true });
+    expect((action(wrapper, 'SET_PRIORITY').element as HTMLButtonElement).disabled).toBe(true);
+    await wrapper.setProps({ applying: false, count: 1 });
+    expect((action(wrapper, 'SET_PRIORITY').element as HTMLButtonElement).disabled).toBe(false);
+    expect((action(wrapper, 'RELATE').element as HTMLButtonElement).disabled).toBe(true);
+    expect(action(wrapper, 'RELATE').attributes('title')).toBe(es.inbox.bulk.relateNeedsTwo);
+  });
+
+  // ADR-0159 §2: over the table it takes the place of the tabs, on the sheet of the list; over the board it is a raised strip of its own.
+  it('sits on the sheet of the list where it takes the place of the tabs', () => {
+    expect(bar({ inSheet: true }).get('[data-part="selection-bar"]').classes()).toContain('selection-bar--sheet');
+    expect(bar().get('[data-part="selection-bar"]').classes()).not.toContain('selection-bar--sheet');
   });
 
   it('asks to select every loaded ticket, and to clear the selection', async () => {
@@ -39,7 +58,7 @@ describe('the selection bar of the inbox', () => {
   it('says in words that the tickets are of several products, and offers no action', () => {
     const wrapper = bar({ severalProducts: true });
     expect(wrapper.get('[data-part="selection-products"]').text()).toBe(es.inbox.selection.severalProducts);
-    expect(wrapper.find('[data-part="an-action"]').exists()).toBe(false);
+    expect(action(wrapper, 'SET_PRIORITY').exists()).toBe(false);
     expect(button(wrapper, es.inbox.selection.clear)).toBeDefined();
   });
 

@@ -1994,6 +1994,17 @@
       },
       "announce": "Bulk action applied: {changed} changed, {unchanged} unchanged, {refused} refused.",
       "failed": "The bulk action was not applied: {reason}"
+    },
+    "tabs": {
+      "label": "Status",
+      "active": "Active",
+      "every": "Every status",
+      "several": "Several statuses",
+      "withCount": "{name} ({count})"
+    },
+    "emptyTab": {
+      "title": "No tickets in «{status}»",
+      "text": "Choose another status to see the others."
     }
   },
   "triageQueue": {

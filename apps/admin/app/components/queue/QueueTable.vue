@@ -4,7 +4,7 @@ import { computed, useAttrs } from 'vue';
  * The base of a queue table (the inbox, a team's escalations): a white table on the canvas, one dense line per row (`QueueRow`), the priority tape first. Explicit roles keep the table a table when the phone layout
  * restyles its cells. Whoever shows it gives the header cells (`head` slot, the tape one with the class `col-tape`) and the rows, and names the columns that give way by the width of the nearest `queue` container
  * and where each cell goes on a phone (`grid-template-areas` of `.row`; the tape and the summary are `tape` and `summary`).
- * `top` is for what sits on the sheet above the head (the status tabs of the inbox). With `own-layout` it gives the sheet and the look of the head only: whoever shows it lays out the rows at every width (the table of the inbox, ADR-0159 §5).
+ * `top` is for what sits on the sheet above the head (the status tabs of the inbox), and `instead` for what takes the place of the table on that sheet (the words of an empty list). With `own-layout` it gives the sheet and the look of the head only: whoever shows it lays out the rows at every width (the table of the inbox, ADR-0159 §5).
  */
 withDefaults(defineProps<{ label: string; ownLayout?: boolean }>(), { ownLayout: false });
 // The sheet takes the class of whoever shows the table (their scoped styles hang from it); every other attribute (a `data-part`, a test id) names the table itself.
@@ -20,7 +20,14 @@ const tableAttrs = computed(() => Object.fromEntries(Object.entries(attrs).filte
     :class="[attrs.class, { 'queue-sheet--rows': !ownLayout }]"
   >
     <slot name="top" />
-    <div class="queue-sheet__frame">
+    <slot
+      v-if="$slots.instead"
+      name="instead"
+    />
+    <div
+      v-else
+      class="queue-sheet__frame"
+    >
       <table
         v-bind="tableAttrs"
         class="queue-table"

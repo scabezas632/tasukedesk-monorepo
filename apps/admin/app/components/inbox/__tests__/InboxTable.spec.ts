@@ -49,6 +49,19 @@ const table = (props: Record<string, unknown> = {}) =>
   });
 
 describe('the table of the inbox', () => {
+  // ADR-0159 §2: the tabs sit on the sheet of the list, and stay there when a state takes the place of the table.
+  it('holds what the page puts on its sheet, over the table or over the state that takes its place', () => {
+    const slots = { top: '<div data-part="on-the-sheet" />' };
+    const props = { items: [item('a', 'IBU-1')], lookup, now: NOW, selectedId: undefined, ticketLink: () => ({ path: '/', query: {} }) };
+    const full = mount(InboxTable, { props, slots, global: { stubs: { NuxtLink } } });
+    expect(full.get('.queue-sheet').find('[data-part="on-the-sheet"]').exists()).toBe(true);
+    expect(full.find('table').exists()).toBe(true);
+    const empty = mount(InboxTable, { props: { ...props, items: [] }, slots: { ...slots, instead: '<p data-part="nothing" />' }, global: { stubs: { NuxtLink } } });
+    expect(empty.get('.queue-sheet').find('[data-part="on-the-sheet"]').exists()).toBe(true);
+    expect(empty.get('.queue-sheet').find('[data-part="nothing"]').exists()).toBe(true);
+    expect(empty.find('table').exists()).toBe(false);
+  });
+
   // ADR-0102 §5: the compact density is a mode of the whole table; tokens and container rules lay it out (DESIGN.md, Layout › Rows).
   it('says its density, comfortable unless the agent chose compact', () => {
     const comfortable = table();

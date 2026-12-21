@@ -28,6 +28,7 @@ import { slaTimeFormat } from '../../utils/sla-time-format';
  * With the page's `selection` (ADR-0084 §7, the inbox only: the pages of a company and of a contact mix products and take no bulk action) every row leads with the box of its ticket,
  * in a column of its own at every width, whose whole cell is the box's target; Shift+click marks the range in the order of the table, and the header has a box for every loaded ticket. What the
  * page says after a bulk action (`said`) goes in the same polite region.
+ * The page puts the status tabs, or the selection bar, on the sheet over the head (`top`, ADR-0159 §2), and what takes the place of an empty list under them (`instead`).
  * While its list loads for the first time (`loading`) the header stays and static rows hold the place of the tickets, each with the cells of the columns above, so they give way as real rows do. They say
  * nothing to assistive technology and never animate; saying that the list is loading is the page's.
  */
@@ -178,6 +179,15 @@ function onAllTargetClick(event: MouseEvent): void {
       own-layout
       :label="label ?? t('inbox.table.label')"
     >
+      <template #top>
+        <slot name="top" />
+      </template>
+      <template
+        v-if="$slots.instead"
+        #instead
+      >
+        <slot name="instead" />
+      </template>
       <template #head>
         <th
           v-if="selection !== undefined"

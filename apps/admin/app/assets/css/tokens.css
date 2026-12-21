@@ -190,6 +190,7 @@
   --band-width: 5rem;
   --row-height: 2.75rem;
   --row-height-ticket: 3.5rem; /* a ticket of the inbox: the subject, and whose it is under it (ADR-0159 §3) */
+  --row-height-tabs: 3rem; /* the strip on the head of the inbox's list: the status tabs, or the selection bar in their place (ADR-0159 §2) */
   --row-height-compact: var(--control-height); /* the inbox's compact density (ADR-0102 §5): 36 px rows, one line with the number and the subject */
   --tap: 2.75rem; /* the smallest touch target (WCAG 2.2 AA asks 24 px; phones deserve more) */
 

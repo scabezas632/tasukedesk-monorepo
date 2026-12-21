@@ -11,6 +11,7 @@ import UiResizeHandle from '../../components/ui/UiResizeHandle.vue';
 import BulkActionDialog from '../../components/inbox/BulkActionDialog.vue';
 import BulkActionResult from '../../components/inbox/BulkActionResult.vue';
 import SelectionBar from '../../components/inbox/SelectionBar.vue';
+import StatusTabs from '../../components/inbox/StatusTabs.vue';
 import TicketDetail from '../../components/tickets/TicketDetail.vue';
 import OpenDependenciesDialog from '../../components/internal-requests/OpenDependenciesDialog.vue';
 import QueueHead from '../../components/queue/QueueHead.vue';
@@ -21,6 +22,8 @@ import UiNotice from '../../components/ui/UiNotice.vue';
 import { isView, worksInProduct } from '../../utils/navigation';
 import { neighbour, queueKey, stepTarget } from '../../utils/queue';
 import { createTicketListStore } from '../../utils/ticket-list-store';
+import { countedFilters, createInboxCounts } from '../../utils/inbox-counts';
+import type { InboxCounts } from '../../utils/inbox-counts';
 import { DEFAULT_LAYOUT, layoutOf, layoutToRoute, offersKanban } from '../../utils/inbox-layout';
 import { pushToast } from '../../utils/toasts';
 import { useAgentPreferences } from '../../composables/useAgentPreferences';
@@ -38,6 +41,7 @@ import { actionOf, bulkActionsOf, bulkAnnouncementText, bulkChoices, createTicke
 import type { BulkActionType } from '../../utils/ticket-bulk-actions';
 import { createTicketSelection, selectedOf, selectionProducts } from '../../utils/ticket-selection';
 import { createWorkflowVersions, workflowVersionUrl } from '../../utils/workflow-versions';
+import { tabOf } from '../../utils/status-tabs';
 import { boardFilters, filtersFromRoute, filtersToRoute, hasFilters, listParams, openingFilters, searchBody } from '../../utils/ticket-query';
 import type { Filters } from '../../utils/ticket-query';
 import { keptForCatalog } from '../../utils/inbox-custom-fields';
@@ -188,10 +192,14 @@ watch(
         fetchCounts: async (statusIds) => (await api<TicketStatusCounts>('/api/tickets/status-counts', { query: countParams(current, shown, product, statusIds) })).counts,
       });
       const created = board.value;
+      const readAgain = async (statusIds: readonly string[]): Promise<void> => {
+        void counts.value?.refresh();
+        await created.refreshColumns(statusIds);
+      };
       // After a move the two columns and the counts are read again.
-      moves.value = createKanbanMoves({ workflows, lookup: () => lookup.value, transition, refresh: (statusIds) => created.refreshColumns(statusIds) });
+      moves.value = createKanbanMoves({ workflows, lookup: () => lookup.value, transition, refresh: readAgain });
       // After an assignment the card's column is read again (the card stays where it is).
-      assignments.value = createTicketAssignments({ me: () => agent.value, lookup: () => lookup.value, assign: assignTicket, refresh: (item) => created.refreshColumns([item.statusId]) });
+      assignments.value = createTicketAssignments({ me: () => agent.value, lookup: () => lookup.value, assign: assignTicket, refresh: (item) => readAgain([item.statusId]) });
       void created.start();
       return;
     }
@@ -206,10 +214,41 @@ watch(
           },
     );
     store.value = list;
+    const readAgain = async (): Promise<void> => {
+      void counts.value?.refresh();
+      await list.refresh({ queue: true });
+    };
     // After a move from the menu of a row the list is read again, after any read in flight (which may predate the move).
-    moves.value = createKanbanMoves({ workflows, lookup: () => lookup.value, transition, refresh: () => list.refresh({ queue: true }) });
-    assignments.value = createTicketAssignments({ me: () => agent.value, lookup: () => lookup.value, assign: assignTicket, refresh: () => list.refresh({ queue: true }) });
+    moves.value = createKanbanMoves({ workflows, lookup: () => lookup.value, transition, refresh: readAgain });
+    assignments.value = createTicketAssignments({ me: () => agent.value, lookup: () => lookup.value, assign: assignTicket, refresh: readAgain });
     void list.load();
+  },
+  { immediate: true },
+);
+
+/**
+ * ADR-0159 §1, §2: how many tickets each tab, «Vencidos» and «En riesgo» would list, read again with the list. None on the discarded list, which has neither, nor while a text is searched, since a search
+ * gives no totals. The numbers on screen stay until the new ones arrive, unless they are of another product or view.
+ */
+const counts = shallowRef<InboxCounts>();
+const hasTabs = computed(() => view.value !== undefined && view.value !== 'discarded');
+const countsOf = computed(() => (searching.value || !hasTabs.value || !directoryReady.value || fieldsWaiting.value ? undefined : JSON.stringify([productId.value, view.value])));
+const countsKey = computed(() => JSON.stringify([countsOf.value, layout.value, { ...filters.value, sort: undefined, columns: undefined }]));
+watch(countsOf, () => (counts.value = undefined));
+watch(
+  countsKey,
+  async (key) => {
+    const [product, current, shown] = [productId.value, view.value, layout.value === 'kanban' ? boardFilters(filters.value) : filters.value];
+    if (countsOf.value === undefined || product === undefined || current === undefined) return;
+    const next = createInboxCounts({
+      statuses: () => directory.value.statuses,
+      categories: shown.statuses,
+      withTabs: layout.value === 'table',
+      fetchCounts: async (list, statusIds) =>
+        (await api<TicketStatusCounts>('/api/tickets/status-counts', { query: countParams(current, countedFilters(shown, list), product, statusIds) })).counts,
+    });
+    await next.refresh();
+    if (countsKey.value === key) counts.value = next;
   },
   { immediate: true },
 );
@@ -237,7 +276,7 @@ const severalProducts = computed(() => selectionProducts(selected.value).length 
 const bulk = createTicketBulkActions({
   apply: (body) => api<TicketBulkActionResults>('/api/ticket-bulk-actions', { method: 'POST', body }),
   refresh: async () => {
-    await Promise.all([store.value?.refresh({ queue: true }), board.value?.refresh()]);
+    await Promise.all([store.value?.refresh({ queue: true }), board.value?.refresh(), counts.value?.refresh()]);
   },
 });
 const bulkActions = computed(() => (view.value === undefined ? [] : bulkActionsOf(view.value)));
@@ -259,6 +298,23 @@ async function applyBulk(value: string, label: string): Promise<void> {
     selection.lock(false);
   }
 }
+/** What the bar of the marked tickets shows, over the board or in the place of the tabs. */
+const selectionBar = computed(() => ({
+  count: selected.value.length,
+  loaded: onScreen.value.length,
+  severalProducts: severalProducts.value,
+  capped: selection.state.capped,
+  locked: selection.state.locked,
+  actions: bulkActions.value,
+  applying: bulk.state.applying !== undefined,
+}));
+const onSelectionBar = {
+  act: (type: BulkActionType) => (bulkType.value = type),
+  'select-all': () => selection.selectAll(onScreen.value.map((item) => item.id)),
+  clear: () => selection.clear(),
+};
+const marking = computed(() => selection.state.ids.length > 0);
+const bulkSaid = computed(() => bulk.state.applying !== undefined || bulk.state.outcome !== undefined);
 const bulkAnnouncement = computed(() => {
   const outcome = bulk.state.outcome;
   return outcome === undefined ? undefined : { key: String(outcome.id), text: bulkAnnouncementText(outcome, t, (key) => te(key)) };
@@ -277,14 +333,15 @@ const queue = useTemplateRef<HTMLElement>('queue');
 const tableShown = computed(() => listLoading.value || (store.value?.state.status === 'ready' && onScreen.value.length > 0));
 /** A state replaces the table and what had the focus in it is gone: the focus goes to the action of that state, or to the refresh when it has none. Focus anywhere else stays. */
 watch(tableShown, async (shown) => {
-  if (shown || queue.value?.querySelector('.inbox-table')?.contains(document.activeElement) !== true) return;
+  if (shown || queue.value?.querySelector('.queue-table')?.contains(document.activeElement) !== true) return;
   await nextTick();
   (queue.value?.querySelector<HTMLElement>('.state button:not(:disabled)') ?? queue.value?.querySelector<HTMLElement>('[data-part="refresh"]:not(:disabled)'))?.focus();
 });
 const refreshable = computed(() => store.value?.state.status === 'ready' || board.value !== undefined);
-/** The table, or the pages and counts of the board, every 30 seconds and after an action. */
+/** The table, or the pages and counts of the board, with the counts of the tabs and the filters, every 30 seconds and after an action. */
 function refreshQueue(): void {
   void store.value?.refresh();
+  void counts.value?.refresh();
   void board.value?.refresh();
 }
 usePolling(refreshQueue, 30_000);
@@ -400,6 +457,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 const today = computed(() => plannerDate(now.value, locale.value));
 const productPrefix = computed(() => productList.value.find((product) => product.id === productId.value)?.prefix ?? '')
 const filtered = computed(() => hasFilters(filters.value) || searching.value);
+/** The tab of one category, by name: its empty list says so, and not that the inbox is at zero. */
+const oneStatus = computed(() => {
+  const tab = tabOf(filters.value.statuses);
+  return tab === undefined || tab === 'ACTIVE' ? undefined : t(`tickets.category.${tab}`);
+});
 /** The customer of the history is named by the name the rows show: the first row has it (they all are their tickets). */
 const customerName = computed(() => (filters.value.contactId === undefined ? undefined : store.value?.state.items[0]?.contact.displayName));
 </script>
@@ -518,38 +580,6 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
           </UiButton>
         </template>
       </UiState>
-      <SelectionBar
-        v-if="selection.state.ids.length > 0 || bulk.state.applying !== undefined || bulk.state.outcome !== undefined"
-        :count="selected.length"
-        :loaded="onScreen.length"
-        :several-products="severalProducts"
-        :capped="selection.state.capped"
-        :locked="selection.state.locked"
-        @select-all="selection.selectAll(onScreen.map((item) => item.id))"
-        @clear="selection.clear()"
-      >
-        <template #actions>
-          <UiButton
-            v-for="type in bulkActions"
-            :key="type"
-            variant="secondary"
-            :data-part="`bulk-action-${type}`"
-            :disabled="bulk.state.applying !== undefined || (type === 'RELATE' && selected.length < 2)"
-            :title="type === 'RELATE' && selected.length < 2 ? t('inbox.bulk.relateNeedsTwo') : undefined"
-            @click="bulkType = type"
-          >
-            {{ t(`inbox.bulk.action.${type}`) }}
-          </UiButton>
-        </template>
-        <template #status>
-          <BulkActionResult
-            :applying="bulk.state.applying"
-            :outcome="bulk.state.outcome"
-            :main-link="mainLink"
-            @dismiss="bulk.dismiss()"
-          />
-        </template>
-      </SelectionBar>
       <BulkActionDialog
         :open="bulkType !== undefined"
         :type="bulkType ?? 'RESTORE'"
@@ -559,6 +589,20 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
         @close="bulkType = undefined"
       />
       <template v-if="layout === 'kanban' && view">
+        <SelectionBar
+          v-if="marking || bulkSaid"
+          v-bind="selectionBar"
+          v-on="onSelectionBar"
+        >
+          <template #status>
+            <BulkActionResult
+              :applying="bulk.state.applying"
+              :outcome="bulk.state.outcome"
+              :main-link="mainLink"
+              @dismiss="bulk.dismiss()"
+            />
+          </template>
+        </SelectionBar>
         <KanbanBoardView
           v-if="board && moves"
           :board="board"
@@ -621,64 +665,100 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
             :title="t('inbox.loading')"
           />
         </div>
-        <UiState
-          v-if="store?.state.status === 'error'"
-          kind="error"
-          pose="fixing"
-          :code="problemCode(store.state.error)"
+        <!-- One table from the placeholders to the rows: what has the focus in its header stays there when the list arrives. The tabs stay over a list with nothing to show. -->
+        <InboxTable
+          v-if="view"
+          :items="onScreen"
+          :lookup="lookup"
+          :now="now"
+          :selected-id="activeId"
+          :ticket-link="rowLink"
+          :sort="filters.sort"
+          :menu="works"
+          :loading="listLoading"
+          :moves="works ? moves : undefined"
+          :assignments="works ? assignments : undefined"
+          :selection="works ? selection : undefined"
+          :announcement="bulkAnnouncement"
+          :density="preferences.inboxDensity"
+          :field-columns="fieldColumns"
+          :hide-sla="view === 'discarded'"
+          @toggle-priority-sort="togglePrioritySort"
         >
-          <template #actions>
-            <UiButton
-              variant="secondary"
-              @click="store.load()"
-            >
-              {{ t('common.retry') }}
-            </UiButton>
+          <template #top>
+            <SelectionBar
+              v-if="marking"
+              v-bind="selectionBar"
+              in-sheet
+              v-on="onSelectionBar"
+            />
+            <StatusTabs
+              v-else-if="hasTabs"
+              :statuses="filters.statuses"
+              :count-of="(tab) => (searching ? undefined : counts?.tab(tab))"
+              @update:statuses="(statuses) => setFilters({ ...filters, statuses })"
+            />
+            <BulkActionResult
+              v-if="bulkSaid"
+              class="queue__bulk"
+              :applying="bulk.state.applying"
+              :outcome="bulk.state.outcome"
+              :main-link="mainLink"
+              @dismiss="bulk.dismiss()"
+            />
           </template>
-        </UiState>
-        <UiState
-          v-else-if="!listLoading && onScreen.length === 0 && filtered"
-          kind="empty"
-          pose="searching"
-          :title="t('inbox.noResults.title')"
-          :description="t('inbox.noResults.text')"
-        >
-          <template #actions>
-            <UiButton
-              variant="secondary"
-              @click="clearFilters"
+          <template
+            v-if="!tableShown"
+            #instead
+          >
+            <UiState
+              v-if="store?.state.status === 'error'"
+              kind="error"
+              pose="fixing"
+              :code="problemCode(store.state.error)"
             >
-              {{ t('inbox.filters.clear') }}
-            </UiButton>
+              <template #actions>
+                <UiButton
+                  variant="secondary"
+                  @click="store.load()"
+                >
+                  {{ t('common.retry') }}
+                </UiButton>
+              </template>
+            </UiState>
+            <UiState
+              v-else-if="filtered"
+              kind="empty"
+              pose="searching"
+              :title="t('inbox.noResults.title')"
+              :description="t('inbox.noResults.text')"
+            >
+              <template #actions>
+                <UiButton
+                  variant="secondary"
+                  @click="clearFilters"
+                >
+                  {{ t('inbox.filters.clear') }}
+                </UiButton>
+              </template>
+            </UiState>
+            <UiState
+              v-else-if="oneStatus !== undefined"
+              kind="empty"
+              pose="searching"
+              :title="t('inbox.emptyTab.title', { status: oneStatus })"
+              :description="t('inbox.emptyTab.text')"
+            />
+            <UiState
+              v-else
+              kind="empty"
+              :pose="view === 'discarded' ? undefined : 'inbox-zero'"
+              :title="t(`inbox.empty.${view}.title`)"
+              :description="t(`inbox.empty.${view}.text`)"
+            />
           </template>
-        </UiState>
-        <UiState
-          v-else-if="!listLoading && onScreen.length === 0 && view"
-          kind="empty"
-          :pose="view === 'discarded' ? undefined : 'inbox-zero'"
-          :title="t(`inbox.empty.${view}.title`)"
-          :description="t(`inbox.empty.${view}.text`)"
-        />
-        <template v-else-if="view">
-          <!-- One table from the placeholders to the rows: what has the focus in its header stays there when the list arrives. -->
-          <InboxTable
-            :items="onScreen"
-            :lookup="lookup"
-            :now="now"
-            :selected-id="activeId"
-            :ticket-link="rowLink"
-            :sort="filters.sort"
-            :menu="works"
-            :loading="listLoading"
-            :moves="works ? moves : undefined"
-            :assignments="works ? assignments : undefined"
-            :selection="works ? selection : undefined"
-            :announcement="bulkAnnouncement"
-            :density="preferences.inboxDensity"
-            :field-columns="fieldColumns"
-            :hide-sla="view === 'discarded'"
-            @toggle-priority-sort="togglePrioritySort"
-          />
+        </InboxTable>
+        <template v-if="tableShown">
           <div
             v-if="store && !listLoading"
             class="queue__more"
@@ -920,6 +1000,12 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
   margin: var(--space-2) var(--space-4);
 }
 
+/* What a bulk action is doing or did, on the sheet of the list under the tabs. */
+.queue__bulk {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-line);
+}
+
 .queue__stale {
   margin: var(--space-3) var(--space-4);
 }
@@ -937,5 +1023,13 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
 
 .queue :deep(.state) {
   margin: var(--space-4);
+}
+
+/* On the sheet of the list an empty state is part of it, not a card in a card. */
+.queue :deep(.queue-sheet .state--card) {
+  margin: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 </style>

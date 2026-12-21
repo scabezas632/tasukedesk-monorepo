@@ -1994,6 +1994,17 @@
       },
       "announce": "Acción en bloque aplicada: {changed} cambiados, {unchanged} sin cambio, {refused} rechazados.",
       "failed": "La acción en bloque no se aplicó: {reason}"
+    },
+    "tabs": {
+      "label": "Estado",
+      "active": "Activos",
+      "every": "Todos los estados",
+      "several": "Varios estados",
+      "withCount": "{name} ({count})"
+    },
+    "emptyTab": {
+      "title": "No hay tickets en «{status}»",
+      "text": "Elige otro estado para ver los demás."
     }
   },
   "triageQueue": {
