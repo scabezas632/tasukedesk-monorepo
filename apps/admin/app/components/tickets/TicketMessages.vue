@@ -18,6 +18,7 @@ import { listAvatarOf } from '../../utils/agent-avatar';
 import { agentMark, type SelectMark } from '../../utils/select-marks';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
+import type { IconName } from '../ui/icons';
 import ActivityFact from './ActivityFact.vue';
 import EmailTable from './EmailTable.vue';
 import EmailText from './EmailText.vue';
@@ -78,6 +79,9 @@ const productName = (id: string): string | undefined => productList.value.find((
 
 type Message = AgentTicketView['messages'][number];
 const isBounced = (reply: NonNullable<Message['reply']>): boolean => reply.status === 'FAILED' && reply.failureReason === 'BOUNCED';
+/** ADR-0160 §2: the marks of a reply that left and of one that did not, so the two are never told apart by green and red alone. */
+const DELIVERY_MARKS: Partial<Record<NonNullable<Message['reply']>['status'], IconName>> = { SENT: 'check', FAILED: 'triangle-alert' };
+
 /** The words of a delivery state; a scheduled reply whose time has come is already being sent, whatever the last read said. */
 const deliveryText = (reply: NonNullable<Message['reply']>, now: number): string => {
   if (isBounced(reply)) {
@@ -541,7 +545,11 @@ const markOf = (message: Message, name: string): SelectMark => {
           <span
             v-if="!quietSent(item.message)"
             class="delivery__state"
-          >{{ deliveryText(item.message.reply, now) }}</span>
+          ><UiIcon
+            v-if="DELIVERY_MARKS[item.message.reply.status]"
+            :name="DELIVERY_MARKS[item.message.reply.status]!"
+            :size="16"
+          />{{ deliveryText(item.message.reply, now) }}</span>
           <span
             v-if="item.message.reply.status === 'SENT' && item.message.reply.deliveryDelayedAt"
             class="delivery__wait"
@@ -672,8 +680,8 @@ const markOf = (message: Message, name: string): SelectMark => {
 
 .delivery--scheduled .delivery__state { color: var(--seal-waiting); }
 .delivery--sending .delivery__state { color: var(--seal-open); }
-.delivery--sent .delivery__state { color: var(--seal-solved); }
-.delivery--failed .delivery__state { color: var(--triage-urgent); }
+.delivery--sent .delivery__state { color: var(--color-success-ink); }
+.delivery--failed .delivery__state { color: var(--color-error-line); }
 .delivery--cancelled { color: var(--color-ink-muted); }
 
 .delivery__wait {
@@ -682,6 +690,10 @@ const markOf = (message: Message, name: string): SelectMark => {
 
 .delivery__state {
   font-weight: 600;
+}
+
+.delivery__state .icon {
+  margin-inline-end: var(--space-1);
 }
 
 /* A reply of a common reply: a chip with its words (sunken ground, small radius, label type), never colour alone. */

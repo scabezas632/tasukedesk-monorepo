@@ -2,7 +2,7 @@
  * Design tokens of the admin panel. The world: a working planner in layers (DESIGN.md, 2026-10-20). An indigo rail behind, a canvas tinted towards indigo tucked under it, white work
  * surfaces floating on soft indigo-tinted shadows, the open ticket as the highest layer, slate ink.
  * Priority is a strip of flat washi tape and status is a round hanko seal: both families are reserved for what they mean and are never a button or an ornament.
- * Action color is indigo. Vermilion (the hanko red) is used for the solved seal and for nothing else.
+ * Action color is indigo. Red says urgent, late or failed, and never done: a solved ticket is green (ADR-0160).
  */
 :root {
   /* Shell, ground and work surfaces */
@@ -24,7 +24,7 @@
   --color-surface-pane: var(--color-surface); /* the open ticket pane: the same white in light, a lighter step in dark (ADR-0097 §8) */
   --color-surface-pop: var(--color-surface); /* what pops above the page: the same white in light, the lightest step in dark */
   --color-surface-sunken: #f4f6fa;
-  --color-selected: #e4eaf9; /* the solved seal's word is 4.52:1 on it, the tightest pair of the panel (tests: layers.spec.ts) */ /* the selected row of a list: a wash and nothing else. The inset action ring belongs to keyboard focus alone, so j/k focus and the open ticket never look alike */
+  --color-selected: #e4eaf9; /* the waiting seal's word is 4.92:1 on it, the tightest seal of light (tests: contrast.spec.ts) */ /* the selected row of a list: a wash and nothing else. The inset action ring belongs to keyboard focus alone, so j/k focus and the open ticket never look alike */
   --color-scrim: rgb(17 24 39 / 0.5); /* what covers the page behind a dialog or the drawer */
   /* The words of a toast: the base surface on the ink. Written on :root, the alias is resolved there, so a layer that lifts --color-surface on itself (a dialog, the pane) never reaches a toast */
   --color-toast-ink: var(--color-surface);
@@ -37,11 +37,6 @@
   --color-line-strong: #76839a; /* 3.9:1 on white, 3.3:1 on the canvas: the edge of a control */
   --color-ink: #111827;
   --color-ink-muted: #4b5563; /* 7.6:1 on white, 6.6:1 on the canvas, 6.3:1 on the selected row */
-
-  /* Brand colors that are not text: decorative accents only (the rail edge, the mascot moments) */
-  --brand-coral: #ff7d61;
-  --brand-amber: #fbbf24;
-  --brand-blue: #3b82f6;
 
   /* Action: indigo, only on what can be pressed. --color-action fills it; --color-action-text is the same indigo as text or a thin line (a link, a tab, a quiet button, an edge of
      the workflow), which in light is the fill itself and in dark a lighter indigo (ADR-0100) */
@@ -65,37 +60,38 @@
   --triage-low-ink: #1e3a8a;
 
   /* Status seals (hanko), one per status category. The seal is ink on paper: a ring, a tint and a kanji in one color, 3:1 or more on white (graphic) and 4.5:1 or more on white, the canvas, the selected row and the sunken surface for the word beside it (tests: contrast.spec.ts).
-     Solved is vermilion, the red of the stamp, and no other part of the panel uses it. */
+     Solved is a deep green, far from the urgent tape and from an error (ADR-0160; tests: color-families.spec.ts), and only the solved seal uses it. */
   --seal-new: #1d4fd8;
   --seal-open: #1e3a8a;
   --seal-waiting: #8a5a00;
   --seal-hold: #5b6472;
-  --seal-solved: #bf3a2d;
+  --seal-solved: #0e653f;
   --seal-closed: #4a557a;
   --seal-tint: 0.1; /* how much of the seal color tints its inside */
 
 
   /* Internal notes: a pale amber card pinned by a strip of amber tape */
-  --note-bg: #fff4cf; /* a pale amber card */
+  --note-bg: #ffecb0; /* an amber card, deeper than any notice, so what is private never reads as a warning (ADR-0160) */
   --note-line: #d9a514;
   --note-ink: #111827;
-  --note-text: #4a3b12; /* the text written in a note: 9.9:1 on the note surface */
+  --note-text: #4a3b12; /* the text written in a note: 9.3:1 on the note surface */
   --note-tape: #fbbf24; /* the strip of amber tape that pins it; slate on it is 10.6:1 */
 
   /* Errors, warnings and done things: a plain ground with an edge of the same hue, and always words (never color alone). Slate ink on either ground is above 14:1; each edge is 3:1 or more on
      its ground and on white (tests: feedback-colors.spec.ts). Blocked or archived things that are neither are plain gray. */
   --color-error-bg: #fdecec; /* a pale red */
   --color-error-line: #b42318;
-  --color-warning-bg: #fef6d8; /* a pale yellow, lighter and cooler than an internal note */
-  --color-warning-line: #9a6700;
+  --color-warning-bg: #ffecd4; /* a pale persimmon: apart from the amber of an internal note and from the coral of the ALTA tape */
+  --color-warning-line: #ba5d1d;
   --color-success-bg: #e8f5ec; /* a pale green: something done (a first step) */
   --color-success-line: #1f7a3a;
+  --color-success-ink: #17602d; /* the word of a done thing: 6.3:1 or more on every layer, 6.8:1 on the green ground */
   --blocked-bg: #f3f4f6;
 
   /* State tags of a configuration summary card: the word plus a mark (a dot or a check), never color alone. On and configured are green (a filled dot and a check); off stays neutral with a hollow dot.
      The word is 4.5:1 or more on its fill and the mark 3:1 or more (tests: layers.spec.ts). */
   --color-state-on-bg: var(--color-success-bg);
-  --color-state-on-ink: #17602d; /* 6.8:1 on the green fill */
+  --color-state-on-ink: var(--color-success-ink);
   --color-state-on-line: var(--color-success-line);
   --color-state-on-mark: var(--color-success-line); /* the filled dot */
   --color-state-off-bg: var(--color-surface);
@@ -124,7 +120,7 @@
   /*
    * ADR-0102 §2.6: the tones of an agent's mark, eight soft tints for the initials when there is no image (UiAgentMark). The hue comes from the agent's id (utils/agent-hue.ts), so an agent
    * wears the same one everywhere. A pale fill, the initials in a deep ink of the same hue (6.8:1 or more on the fill) and an edge 3:1 or more on every layer (3.1:1 on the selected row, the
-   * tightest; tests: contrast.spec.ts). Agent marks only: never a status, a priority, a tag, a seal, a tape, a note or the hanko red, and none of them is the indigo of what can be pressed.
+   * tightest; tests: contrast.spec.ts). Agent marks only: never a status, a priority, a tag, a seal, a tape or a note, and none of them is the indigo of what can be pressed.
    */
   --color-agent-rose-fill: #ffe0eb;
   --color-agent-rose-ink: #763350;
@@ -208,7 +204,7 @@
 }
 
 /*
- * The dark theme (ADR-0097 §6-§8, §17; values of ADR-0100, «Sumi y añil»): the same names with their dark values, nothing but colour. A desk at night: warm sumi ink grounds, washi off-white ink,
+ * The dark theme (ADR-0097 §6-§8, §17; values of ADR-0100, «Sumi y añil», and ADR-0160): the same names with their dark values, nothing but colour. A desk at night: warm sumi ink grounds, washi off-white ink,
  * and indigo (ai) kept for the rail, the selected row and what can be pressed. A shadow barely shows on a dark ground, so here a higher layer is a lighter surface with a faint edge, and the
  * shadows only reinforce what floats. From back to front: the indigo rail, then canvas, sunken, surface, pane, pop, each a lighter step of the warm ink. Each family keeps its meaning; the ratios are held by
  * contrast.spec.ts, layers.spec.ts and feedback-colors.spec.ts, and a colour token left out of this block fails dark-theme.spec.ts. The tokens that are a plain `var(--other)` in `:root` follow
@@ -231,55 +227,52 @@
   --color-spine: rgb(8 6 4 / 0.55); /* the warm near-black of the dark shadows: an indigo shade would vanish on the dark paper */
   --color-ground: #161412; /* the canvas: warm sumi ink, no longer tinted towards indigo (ADR-0100) */
   --color-surface: #201d1a;
-  --color-surface-pane: #26221e; /* the open ticket pane: a lighter step of the same ink */
-  --color-surface-pop: #2e2a25; /* what pops above the page: the lightest step */
+  --color-surface-pane: #2a2621; /* the open ticket pane: a step the eye can tell from the list beside it (ADR-0160) */
+  --color-surface-pop: #322d28; /* what pops above the page: the lightest step */
   --color-surface-sunken: #1b1916;
-  --color-selected: #2b2c3a; /* an indigo wash over the ink; the closed seal's word is 4.65:1 on it, the tightest seal of dark */
+  --color-selected: #2b2c3a; /* an indigo wash over the ink; the closed seal's word is 4.65:1 on it and 4.59:1 on the pop layer, the tightest seal of dark */
   --color-scrim: rgb(8 7 6 / 0.66);
-  --color-line: #3b362f;
+  --color-line: #443d35;
   --color-line-tint: rgb(236 230 220 / 0.08); /* the faint edge in washi ink */
-  --color-line-strong: #8c8376; /* 3.7:1 on the selected row and 3.8:1 on the pop layer, its tightest */
+  --color-line-strong: #8c8376; /* 3.7:1 on the selected row and 3.65:1 on the pop layer, its tightest */
   --color-ink: #ece6dc; /* washi off-white */
-  --color-ink-muted: #b9b0a3; /* 6.4:1 on the selected row, its tightest */
+  --color-ink-muted: #b9b0a3; /* 6.4:1 on the selected row and on the pop layer, its tightest */
   /* Tasu's speech bubble keeps its white paper and ink in dark too: the same values as light, on purpose */
   --color-speech: #ffffff;
   --color-speech-ink: #111827;
   --color-speech-line: #e2e6ee;
 
-  --brand-coral: #ff7d61;
-  --brand-amber: #fbbf24;
-  --brand-blue: #7aa7ff;
-
   /* Action: a filled indigo with white words (5.6:1), the only colour of what can be pressed. Under the pointer it darkens (6.7:1), because a lighter fill would lose the white words. The fill is
-     3.0:1 on the surface and 2.56:1 on the pop layer, where its white label identifies it; as text or a thin line it is the lighter action text (6.2:1 or more on every layer). */
+     3.0:1 on the surface and 2.45:1 on the pop layer, where its white label identifies it; as text or a thin line it is the lighter action text (6.1:1 or more on every layer). */
   --color-action: #4a5bd8;
   --color-action-hover: #3f4fc4;
   --color-action-ink: #ffffff;
   --color-action-text: #9aa8ff;
-  --color-focus-on-surface: #9aa8ff; /* 6.2:1 or more on every layer; around a filled action it lies on the layer, past --focus-offset */
+  --color-focus-on-surface: #9aa8ff; /* 6.1:1 or more on every layer; around a filled action it lies on the layer, past --focus-offset */
 
-  /* Priority tape: the same ramp, from a bright vermilion strip to deep washes with light inks, nearly opaque because the ground under it is dark */
+  /* Priority tape: the same ramp, from a bright vermilion strip to deep washes with light inks, nearly opaque because the ground under it is dark. ALTA is a brick a clear step
+     over the quiet olive of NORM, for a colour blind eye too (ADR-0160) */
   --tape-alpha: 0.96;
   --triage-urgent: #f0705f;
   --triage-urgent-ink: #1e0805;
-  --triage-high: #6b3024;
-  --triage-high-ink: #ffd9cf;
-  --triage-normal: #5c4a12;
+  --triage-high: #a64734;
+  --triage-high-ink: #ffe6df;
+  --triage-normal: #483c13;
   --triage-normal-ink: #fdeaa0;
   --triage-low: #24427a;
   --triage-low-ink: #d5e4fe;
 
-  /* Status seals: light inks that keep 4.5:1 up to the selected row. Solved stays the hanko red, and nothing else uses it */
-  --seal-new: #9dbcff;
+  /* Status seals: light inks that keep 4.5:1 up to the selected row. New is a sky blue, apart from the indigo of a ticket in progress; solved is green, and nothing else uses it (ADR-0160) */
+  --seal-new: #81daef;
   --seal-open: #9aa8ff;
   --seal-waiting: #e3b35c;
   --seal-hold: #c4b79c;
-  --seal-solved: #ff9a88;
+  --seal-solved: #8ee0ab;
   --seal-closed: #9c958a;
   --seal-tint: 0.18;
 
   /* Internal notes */
-  --note-bg: #3b3013;
+  --note-bg: #463708;
   --note-line: #b08a1f;
   --note-ink: #f5eedb;
   --note-text: #f1e2b6;
@@ -288,14 +281,12 @@
   /* Errors, warnings and done things */
   --color-error-bg: #3d1c26;
   --color-error-line: #f2838e;
-  --color-warning-bg: #322c12;
-  --color-warning-line: #d9a514;
+  --color-warning-bg: #3a250b;
+  --color-warning-line: #eb9259;
   --color-success-bg: #14321f;
   --color-success-line: #55c27c;
+  --color-success-ink: #aeeac3;
   --blocked-bg: #2a2723; /* a plain warm grey a step above the surface */
-
-  /* State tags */
-  --color-state-on-ink: #aeeac3;
 
   /* Tag marks (ADR-0091 §1) */
   --color-tag-gray: #a2aabd;

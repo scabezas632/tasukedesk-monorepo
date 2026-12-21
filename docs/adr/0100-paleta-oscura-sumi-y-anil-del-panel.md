@@ -5,6 +5,7 @@
 - Fecha: 2026-11-05
 - Aceptada: 2026-11-05 (dueño del producto, elegida entre tres maquetas del tema oscuro)
 - Modifica: [ADR-0097](0097-tema-oscuro-del-panel-y-del-widget.md) (§8: los valores oscuros del panel y la acción)
+- Modificada por: [ADR-0160](0160-colores-del-panel-que-se-distinguen.md) (los valores oscuros del panel del ticket, lo que flota, la línea, dos cintas, los sellos nuevo y resuelto, la nota y el aviso)
 
 ## Contexto
 El tema oscuro de ADR-0097 tradujo los colores del tema claro, pero no su metáfora. El tema claro es una agenda de trabajo:

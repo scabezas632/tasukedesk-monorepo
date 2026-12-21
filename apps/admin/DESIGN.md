@@ -36,9 +36,9 @@ colors:
   seal-open: "#1e3a8a"
   seal-waiting: "#8a5a00"
   seal-hold: "#5b6472"
-  seal-solved: "#bf3a2d"
+  seal-solved: "#0e653f"
   seal-closed: "#4a557a"
-  note-bg: "#fff4cf"
+  note-bg: "#ffecb0"
   note-line: "#d9a514"
   note-text: "#4a3b12"
   note-tape: "#fbbf24"
@@ -63,11 +63,11 @@ colors-dark:
   focus: "#9aa8ff"
   ground: "#161412"
   surface: "#201d1a"
-  surface-pane: "#26221e"
-  surface-pop: "#2e2a25"
+  surface-pane: "#2a2621"
+  surface-pop: "#322d28"
   surface-sunken: "#1b1916"
   selected: "#2b2c3a"
-  line: "#3b362f"
+  line: "#443d35"
   line-tint: "rgb(236 230 220 / 0.08)"
   line-strong: "#8c8376"
   ink: "#ece6dc"
@@ -76,19 +76,19 @@ colors-dark:
   scrim: "rgb(8 7 6 / 0.66)"
   triage-urgent: "#f0705f"
   triage-urgent-ink: "#1e0805"
-  triage-high: "#6b3024"
-  triage-high-ink: "#ffd9cf"
-  triage-normal: "#5c4a12"
+  triage-high: "#a64734"
+  triage-high-ink: "#ffe6df"
+  triage-normal: "#483c13"
   triage-normal-ink: "#fdeaa0"
   triage-low: "#24427a"
   triage-low-ink: "#d5e4fe"
-  seal-new: "#9dbcff"
+  seal-new: "#81daef"
   seal-open: "#9aa8ff"
   seal-waiting: "#e3b35c"
   seal-hold: "#c4b79c"
-  seal-solved: "#ff9a88"
+  seal-solved: "#8ee0ab"
   seal-closed: "#9c958a"
-  note-bg: "#3b3013"
+  note-bg: "#463708"
   note-line: "#b08a1f"
   note-text: "#f1e2b6"
   note-tape: "#d9a514"
@@ -307,7 +307,7 @@ Private content, refusals and differences are told apart by pattern and words, n
 
 ## Colors
 
-Indigo shell and action, a neutral cool page, and four reserved colour families: tape, seal, note and the hanko red.
+Indigo shell and action, a neutral cool page, and three reserved colour families: tape, seal and note. Colours that mean different things also look different (the Distinct Families Rule).
 
 ### Primary
 - **Planner Indigo** (rail / action / action-text): the rail and top bar ground, and the only colour of things that can be pressed. `--color-action` is the fill (the action button, `accent-color`, `::selection`, the skip link); `--color-action-text` is the same indigo as text or a thin line (secondary edge and text, quiet and link text, links, tabs, the caret, the workflow's arrows and anchors). In light the two are one value; in dark the text is a lighter indigo (ADR-0100). The focus ring off the rail is `--color-focus-on-surface` (the action indigo in light, `#9aa8ff` in dark); a component inside the rail that pops above the page, such as the bell's list, sets `--color-focus` back to it.
@@ -325,7 +325,7 @@ One scale from solid to light. Alpha is 0.92, so the tape reads as laid on the s
 ### Tertiary: the status seals (status only)
 One ink per status category. The ring, the 10 % tint (`--seal-tint: 0.1`), the kanji and the word beside the seal share that ink. Each ink is ≥3:1 on white as a graphic, and every seal word is ≥4.5:1 on surface, ground, selected and sunken (`app/components/design/__tests__/contrast.spec.ts` enforces this).
 - **New Blue** (seal-new) 新 · **In-progress Indigo** (seal-open) 進 · **Waiting Umber** (seal-waiting) 待 · **On-hold Slate** (seal-hold) 止 · **Closed Grey-Indigo** (seal-closed) 閉.
-- **Hanko Red** (seal-solved) 済: the red of the stamp. It is used for the solved seal and nothing else.
+- **Solved Green** (seal-solved) 済: a deep green, for the solved seal and nothing else. It was the red of the stamp until ADR-0160; the ring, the kanji and the stamp motion still say hanko.
 
 ### State tags (configuration state only)
 - **On Green** (state-on-bg / state-on-ink / state-on-line): «Encendido». A pale green fill, a green edge, a filled green dot and the word in deep green (6.8:1 on the fill).
@@ -337,22 +337,22 @@ One ink per status category. The ring, the 10 % tint (`--seal-tint: 0.1`), the k
 
 ### Agent tones (ADR-0102 §2.6, agent marks only)
 - **Agent tones** (`--color-agent-<hue>-fill`, `-ink`, `-edge` for `rose`, `clay`, `sand`, `olive`, `sage`, `teal`, `sky` and `plum`): eight soft tints for the initials of an agent's `UiAgentMark` when there is no image. A pale fill, the initials in a deep ink of the same hue, and a 1 px edge a step stronger; the plain disc of a name with no initials takes the tone too. The hue comes from the agent's id (`utils/agent-hue.ts`, a stable FNV-1a hash), never from the name, so an agent wears the same tone in every list, on the rail, in the profile, on every device and in both themes, and a rename never recolours them. The tones are for agent marks only: a mark that names no agent keeps the neutral tone, nobody keeps the empty dashed ring, and an image keeps its faint edge.
-- **Never a meaning.** A tone only tells agents apart at a glance; the name beside the mark says who it is. It is never a status, a priority, a tag, a seal, a tape, a note or the hanko red, and none of the tones is indigo (the Pressable Indigo Rule).
+- **Never a meaning.** A tone only tells agents apart at a glance; the name beside the mark says who it is. It is never a status, a priority, a tag, a seal, a tape or a note, and none of the tones is indigo (the Pressable Indigo Rule).
 - **Contrast:** the initials hold 6.8:1 or more on their fill in light and 8.1:1 in dark (4.5:1 asked); the edge holds 3:1 or more on every layer (3.1:1 on the selected row in light, its tightest; 4.2:1 in dark). On the indigo rail the pale fill tells the mark from the rail in light (8.4:1 or more) and the edge does in dark (5.1:1 or more). `contrast.spec.ts` reads the pairs in both themes.
 
 ### Feedback (notices, errors and done things)
-- **Warning** (`--color-warning-bg`, `--color-warning-line`), **Error** (`--color-error-bg`, `--color-error-line`), **Success** (`--color-success-bg`, `--color-success-line`): a pale ground with an edge of the same hue, always in the normal ink and always with words. Each edge holds 3:1 on its ground and on every surface; the ink holds 4.5:1 on each ground, in both themes (`feedback-colors.spec.ts`). The warning yellow is lighter and cooler than the Note Card, and it is never drawn with a pin tape.
+- **Warning** (`--color-warning-bg`, `--color-warning-line`), **Error** (`--color-error-bg`, `--color-error-line`), **Success** (`--color-success-bg`, `--color-success-line`): a pale ground with an edge of the same hue, always in the normal ink and always with words. Each edge holds 3:1 on its ground and on every surface; the ink holds 4.5:1 on each ground, in both themes (`feedback-colors.spec.ts`). The warning is a pale persimmon, apart from the amber of the Note Card and from the coral of the ALTA tape (`color-families.spec.ts`), and it is never drawn with a pin tape. A done thing said as a word with no ground takes `--color-success-ink` (6.35:1 or more in light, 9.96:1 in dark), and a failed one `--color-error-line`; both carry a mark.
 - **Info:** no hue of its own (the One Palette Rule). A notice in this tone is Sunken with a Control Edge. It is never indigo (the Pressable Indigo Rule).
 - **Fact:** no token of its own and no ground: Muted Ink on whatever surface it sits on (see Notices).
 
 ### Note amber (internal notes only)
-- **Note Card** (note-bg), **Note Edge** (note-line), **Note Writing** (note-text, 9.9:1 on the card), **Pin Tape** (note-tape, the blank strip that pins the card).
+- **Note Card** (note-bg), **Note Edge** (note-line), **Note Writing** (note-text, 9.3:1 on the card), **Pin Tape** (note-tape, the blank strip that pins the card).
 
 ### Neutral
 - **Canvas** (ground, `#eceff6`): the plain page under the work area (`.canvas`, the shell's work area, the conversation of a ticket), tinted a step towards indigo in light (in dark it is warm sumi ink, ADR-0100). It is darker than the surface so each white layer reads on its own; it never carries a pattern.
 - **Surface White** (surface): every layer above the canvas (lists, cards, messages, the ticket pane, dialogs) and the controls. The layer is told by its shadow, never by a second white.
 - **Sunken** (surface-sunken): table heads, chips, quiet hovers.
-- **Selected Wash** (selected, `#e4eaf9`): the open ticket's row. It is a wash and nothing else. The solved seal's word on it is 4.52:1, the tightest pair of the panel; `layers.spec.ts` holds it at 4.5:1.
+- **Selected Wash** (selected, `#e4eaf9`): the open ticket's row. It is a wash and nothing else. The waiting seal's word on it is 4.92:1, the tightest seal of light; `contrast.spec.ts` holds every seal at 4.5:1.
 - **Line** (line): rules between rows and inside a card. **Faint Edge** (line-tint, indigo at 6 % in light, washi ink at 8 % in dark): the faint edge of a raised surface or the pane. **Control Edge** (line-strong): the 1 px edge of inputs, selects and blocked states (3.9:1 on white, 3.3:1 on the canvas).
 - **Slate Ink** (ink) for text. **Muted Ink** (ink-muted) for secondary text (7.6:1 on white, 6.6:1 on the canvas).
 - **Blocked** (blocked-bg) behind blocked and absent things. **Scrim** (scrim) behind dialogs and the drawer.
@@ -360,18 +360,18 @@ One ink per status category. The ring, the 10 % tint (`--seal-tint: 0.1`), the k
 ### The dark theme (ADR-0097, values of ADR-0100)
 «Sumi y añil», a desk at night: warm sumi ink grounds instead of navy, washi off-white ink, and indigo (*ai*) kept for the rail, the selected row and what can be pressed. The same families with their night values (`colors-dark` above); the names do not change, so a component does not know which theme it is in. Type, spacing, shapes and motion are the same in both. `data-theme` on `<html>` decides, and it always holds `light` or `dark`, never `system`. The catalog (`/_design`) previews either, with a control that sets the attribute while the page is open and gives the agent's theme back when it leaves. The token catalog says the values of the theme on view.
 - **The selector:** `ThemeSelect`, a native select of Sistema, Claro and Oscuro with a visible label (a bare «Sistema» says nothing), between the language and the logout on the rail, and at the foot of the «Agenda abierta» frame on every screen before sign-in (ADR-0101, widening ADR-0097 §4): login, invitation, setup and the organization screens. The choice stays in this browser (`tasuke.theme`, ADR-0097 §5); Sistema is the default and follows the system live. A script in the head (`utils/theme-preference.ts`) applies it before the first paint.
-- **Action:** a filled indigo (`#4a5bd8`) with white words (5.56:1). Under the pointer it darkens (`#3f4fc4`, 6.72:1), because a lighter fill would lose the white words. The fill reads 3.0:1 on the surface, too low for text, so a link, a tab, a quiet button or a thin line takes `--color-action-text` (`#9aa8ff`, 6.18:1 or more on every layer). It stays the only colour of what can be pressed. The toast is the ink colour with `--color-toast-ink` as its words, the base surface: an alias resolved on `:root`, so a layer that lifts `--color-surface` on itself never reaches it. It inverts in dark too.
+- **Action:** a filled indigo (`#4a5bd8`) with white words (5.56:1). Under the pointer it darkens (`#3f4fc4`, 6.72:1), because a lighter fill would lose the white words. The fill reads 3.0:1 on the surface, too low for text, so a link, a tab, a quiet button or a thin line takes `--color-action-text` (`#9aa8ff`, 6.11:1 or more on every layer). It stays the only colour of what can be pressed. The toast is the ink colour with `--color-toast-ink` as its words, the base surface: an alias resolved on `:root`, so a layer that lifts `--color-surface` on itself never reaches it. It inverts in dark too.
 - **The rail** is an indigo (`#101a3d`) behind the warm canvas, told from it by its hue rather than by being darker; its inks and control edges are a soft indigo (`rgb(170 182 232 / …)`), and nothing else of the panel is lavender.
-- **Grounds and lines:** warm sumi steps from the canvas (`#161412`) to what pops (`#2e2a25`); the selected row is an indigo wash over the ink (`#2b2c3a`); the faint edge is washi ink at 8 %. The focus ring, the in-progress seal and the action text share `#9aa8ff`; the on-hold and closed seals are warm (`#c4b79c`, `#9c958a`).
-- **Tape:** the same ramp, from a bright vermilion strip with a dark ink (URG) to deep washes of coral, amber and blue with light inks. Alpha rises to 0.96.
-- **Seals:** light inks that hold 4.5:1 on every layer, up to the selected row; the tint rises to 18 % so the inside of a seal still shows. Hanko Red stays reserved for the solved seal and the URG tape stays the only other vermilion; an error edge is a rosier red (`#f2838e`).
+- **Grounds and lines:** warm sumi steps from the canvas (`#161412`) to what pops (`#322d28`); the selected row is an indigo wash over the ink (`#2b2c3a`); the faint edge is washi ink at 8 %. The focus ring, the in-progress seal and the action text share `#9aa8ff`; the on-hold and closed seals are warm (`#c4b79c`, `#9c958a`).
+- **Tape:** the same ramp, from a bright vermilion strip with a dark ink (URG) to washes with light inks: a brick (ALTA), a quiet olive (NORM) and a deep blue (BAJA), each a clear step from the next, for a colour blind eye too. Alpha rises to 0.96.
+- **Seals:** light inks that hold 4.5:1 on every layer, up to the selected row; the tint rises to 18 % so the inside of a seal still shows. New is a sky blue, apart from the indigo of a ticket in progress; Solved Green stays reserved for the solved seal, and the URG tape is the only vermilion; an error edge is a rosier red (`#f2838e`).
 - **Notes, feedback, state tags, tag marks:** deep grounds of the same hue, with a light edge and light words. Tag marks stay at 3:1 on every surface a chip can lie on.
 - **Agent tones:** deep fills of each hue with light initials (8.1:1 or more) and a mid edge, 4.2:1 or more on every layer and 5.1:1 on the rail.
 - **Brand:** the full lockup is for light grounds only, so `BrandLockup` shows `logo-mark-on-dark` in dark, through CSS and with one accessible name. On a ground that is dark in both themes (the indigo cover of the sign-in frame) `onDark` shows that mark always, with «Tasuke Desk» written beside it in the title face and hidden from assistive technology, so the name is said once. Tasu keeps its images: it reads on the dark surfaces with no backing.
 - **Chevrons:** `--chevron-down` holds its stroke inside the SVG, so it has a dark value of its own (the muted ink).
 - **Native controls:** the block sets `color-scheme: dark`. A native checkbox keeps the browser's dark look until it is checked; a text field takes the surface of its layer (`base.css`), and its placeholder the muted ink.
 
-Tightest pairs in dark: the action fill on the pop layer 2.56:1 and on the surface 3.02:1, accepted because its white words (5.56:1) identify it; the focus ring against the action fill 2.49:1, which never touches it (it lies past `--focus-offset`, on the layer, 6.18:1 or more); the control edge on the selected row 3.69:1, the note edge on its card 4.0:1 (graphics, 3:1 asked); the closed seal's word on the selected row 4.65:1, the tightest text pair (4.5:1 asked). `contrast.spec.ts`, `layers.spec.ts` and `feedback-colors.spec.ts` read the pairs in both themes.
+Tightest pairs in dark: the action fill on the pop layer 2.45:1 and on the surface 3.02:1, accepted because its white words (5.56:1) identify it; the focus ring against the action fill 2.49:1, which never touches it (it lies past `--focus-offset`, on the layer, 6.11:1 or more); the control edge on the pop layer 3.65:1, the note edge on its card 3.6:1 (graphics, 3:1 asked); the closed seal's word on the pop layer 4.59:1, the tightest text pair (4.5:1 asked). `contrast.spec.ts`, `layers.spec.ts` and `feedback-colors.spec.ts` read the pairs in both themes.
 
 ### Named Rules
 **The Tape-Is-Priority Rule.** The zig-zag washi tape and the four `--triage-*` colours mark priority and nothing else. They are never a button, a status, a tag or an ornament. Coral elsewhere never takes tape form.
@@ -380,7 +380,9 @@ Tightest pairs in dark: the action fill on the pop layer 2.56:1 and on the surfa
 
 **The Seal-Is-Status Rule.** A status is shown as a hanko seal in its category's ink. A seal never stands for anything else, and a status is never a pastel pill.
 
-**The Hanko Red Rule.** `seal-solved` appears only in the solved seal (済) and its word.
+**The Solved Green Rule.** `seal-solved` appears only in the solved seal (済), its word and the solved node of the workflow. Red says urgent, late or failed, and never done.
+
+**The Distinct Families Rule.** Contrast tells a colour from its ground, not from its neighbour. Two colours that mean different things keep a distance between them, measured in OKLab and held by `color-families.spec.ts` in both themes; the four tapes keep it for a colour blind eye too. Where red and green alone would tell two states apart, each carries a mark.
 
 **The Tone-Is-An-Agent Rule.** The eight `--color-agent-*` tones colour an agent's mark and nothing else, and the hue always comes from the agent's id (`agentHueOf`), never chosen by hand. A tone never says a state, and a mark that is not an agent's stays neutral.
 
@@ -440,7 +442,7 @@ Tightest pairs in dark: the action fill on the pop layer 2.56:1 and on the surfa
 The world is a planner in layers. Depth comes from where a thing sits: the rail behind, the canvas tucked under it, the work surfaces on the canvas, the open ticket above them, and the pop layers above the page. Every layer above the canvas is white; its shadow, tinted with the rail's indigo and never black, says its height. Lines stay for what is inside a layer (rows, card heads and feet).
 
 ### The dark exception (ADR-0097 §8)
-A shadow barely shows on a dark ground, so in dark the rule turns around: **a higher layer is a lighter surface with a faint edge**, and the shadow only reinforces what floats. From back to front: the indigo rail `#101a3d`, then the warm canvas `#161412`, sunken `#1b1916`, surface `#201d1a`, pane `#26221e`, pop `#2e2a25` (ADR-0100: the rail is told by its hue, not by being the darkest). In light the pane and the pop tokens are the white surface, so nothing changes there. A layer declares `--color-surface: var(--color-surface-pane)` (or `-pop`) on itself, so what lies on it (a field, a seal's tint, a card) takes that surface too. A new pop surface does the same. The faint edge is washi ink at 8 % instead of indigo at 6 %. The shadows stay three, a warm near-black of the sumi, never pure black.
+A shadow barely shows on a dark ground, so in dark the rule turns around: **a higher layer is a lighter surface with a faint edge**, and the shadow only reinforces what floats. From back to front: the indigo rail `#101a3d`, then the warm canvas `#161412`, sunken `#1b1916`, surface `#201d1a`, pane `#2a2621`, pop `#322d28` (ADR-0100: the rail is told by its hue, not by being the darkest). In light the pane and the pop tokens are the white surface, so nothing changes there. A layer declares `--color-surface: var(--color-surface-pane)` (or `-pop`) on itself, so what lies on it (a field, a seal's tint, a card) takes that surface too. A new pop surface does the same. The faint edge is washi ink at 8 % instead of indigo at 6 %. The shadows stay three, a warm near-black of the sumi, never pure black.
 
 ### Shadow Vocabulary
 - **Raised** (`--shadow-raised`: `0 1px 2px rgb(23 37 84 / 0.06), 0 6px 16px -6px rgb(23 37 84 / 0.12)`): the surfaces on the canvas. The inbox sheet, a configuration card (`.cfg-card`), a section or table, a message in the conversation, a state card. An internal note carries no shadow: its amber paper and pin tape say what it is.
@@ -573,7 +575,7 @@ Who wrote a message reads before its words, by place, mark and word, never by co
 - **The mark** sits outside the card on the lane's outer edge, at the top: `UiAgentMark` at the `message` size (2.25rem). An agent wears their image or the tone of their id; the customer keeps the neutral tone (the Tone-Is-An-Agent Rule); an automation or an integration is a plain neutral disc, and so is an agent the directory does not know (named «—»). The mark is decoration: the name in the head says who.
 - **The head** says the name (700), then the side in muted ink («Cliente», «Solicitante», «Mesa de ayuda»; in a request the product, as a sunken chip), then the assistant that wrote it when one did («vía …»), and the time at the end. The foot is left to «Dividir», on a customer message only. There is no «Público» badge: the amber note is what tells private content.
 - **The card** is the raised surface on the canvas (surface, faint edge, raised shadow, `--radius-card`), with the corner towards its mark square (`--radius-sm`), like a speech bubble. A note keeps its amber card.
-- **«Enviada»** shows for five seconds when a reply leaves while the conversation is open, then the reply shows no state (the card keeps it in `data-delivery`, for the browser tests only). The states that ask for attention, «Enviada desde su correo», the delayed delivery and the marks of a common reply and of the fields link stay.
+- **«Enviada»**, with a check in `--color-success-ink`, shows for five seconds when a reply leaves while the conversation is open, then the reply shows no state (the card keeps it in `data-delivery`, for the browser tests only). The states that ask for attention, «Enviada desde su correo», the delayed delivery and the marks of a common reply and of the fields link stay.
 
 ### Composer editor (`RichTextEditor`, `ReplyComposer`, `NoteComposer`)
 One white frame (1 px strong line, 12px radius): the text on top, the files of the draft as `UiChip`s under it, and a 44 px bar at the bottom behind a 1 px line. The bar is one row that never wraps: `Aa` (the formatting switch), a divider, then the tools as fixed 32 px squares with a stroke picture from `UiIcon` at 18 px and an accessible name, and the composer's main move (Send, `action`) at the end. In the insert mode the tools are link, emoji, image, attach and the alternative text of a selected image; `Aa` switches to bold, italic, the two lists and `⋯` (headings, underline, strike, quote, code) at the same height. What does not fit the width goes into `⋯`. A pressed tool is the selected ground (`--color-selected`), its picture in `--color-action-text` and a 2 px bar under it; never bolder, never wider. The link, alternative-text and emoji panels and the `⋯` menu are pop layers that open upward from the bar over the text, so nothing moves; Escape gives the focus back to the tool that opened them. The label sits at the start of the head line with «Respuestas rápidas · /» (`quiet`) at its end, and the Ctrl+Enter hint and the character count sit under the frame. Surfaces without a send button (a common reply, a quick reply, the signature) keep the same bar without it.
@@ -616,7 +618,7 @@ The plain surface holds no grid or dots; the list stays the accessible route and
 ### Don't:
 - **Don't** write a hex or colour function outside `app/assets/css/tokens.css`. The lint fails.
 - **Don't** use tape form or a `--triage-*` colour for anything but priority, and don't cut the note's pin tape in a zig-zag.
-- **Don't** use `seal-solved` (the hanko red) outside the solved seal.
+- **Don't** use `seal-solved` outside the solved seal and its workflow node, or red for anything done.
 - **Don't** use action indigo on anything that cannot be pressed (outside the rail).
 - **Don't** put Tasu in working rows, tables, ticket headers, conversations, a configured or on card, a notice's every line, or as decoration (an unreachable or missing ticket in the detail pane is an error moment, not decoration). Once per view applies to repeated lines: a notices list carries one avatar at its head, not one per notice; distinct cards in the same state each show their first use.
 - **Don't** use the torii, Fuji, sakura or other souvenir motifs as decoration. The torii is the logo mark only.
@@ -628,6 +630,7 @@ The plain surface holds no grid or dots; the list stays the accessible route and
 
 ## Recorded adaptations
 
+- **2026-12-21: colours that mean different things look different (ADR-0160).** The specs held every colour against its ground and never against its neighbour, so pairs that passed AA were nearly one colour: «Resuelto» and the URG tape, «Enviada» and «No se pudo enviar», the internal note and a warning, and in dark the new and in-progress seals, ALTA and NORM, and the open ticket and the list beside it. Solved is now green, the warning is persimmon, the note a deeper amber, and the dark tapes, new seal, pane, pop and lines move apart. A reply that left has a check and one that did not a triangle. The unused `--brand-*` tokens are gone. Two costs are accepted: the warning and error grounds of light are closer to each other (3.2, told by the edge, the icon and the words), and the action fill on the dark pop layer goes from 2.56:1 to 2.45:1. The widget keeps its vermilion seal.
 - **2026-12-17: who wrote a message reads at a glance (ADR-0158).** The customer's message and the help desk's reply were the same white card with the same edge, told apart by a written label and a 24 px indent, with the author at the foot and a «Público» badge on every public message; the two sides of an internal request were identical. The conversation now has two lanes (the other side leading, the help desk trailing), the author's mark outside the card, the name, side and time in the head, and a square corner towards the mark. «Enviada» stays only a few seconds after a reply leaves.
 - **2026-12-21: the seal of a ticket goes up to its bar.** With a long conversation the number and the status left the screen, and the pinned bar had actions only. The seal moves from the right of the header to a column at its left, so on its way to the start of the bar it crosses no text, and the facts take the whole width under it. The tags leave their cell for one line that folds: a ticket may have fifty, with names of fifty characters. «Ampliar» becomes a picture so the pair has room at 460 px.
 - **2026-12-14: an automation rule is tried on a ticket, and its history says what changed (ADR-0148).** «Probar con un ticket» is a `secondary` button beside «Guardar», since it is no step of the rule; its detail takes the place of a step's, with the edge of the open one on the button. The answer is said first, in 600, then one sheet of flat rows for what each action would do and another for the conditions, with a word in the first column («Cumple», «No cumple», «Lo haría», «Sin cambios», «No podría») and never an icon or a colour alone. Only a condition that keeps the rule from applying has the error ground: an alternative that does not hold beside one that does is no failure. An answer for a rule that has changed since is dropped, not greyed. The history was a dialog with one line per action; it is now a table on its own address, one block per ticket, with the value after the change in 600 after an arrow that is read aloud as «pasó a». The list has a column with when each rule last applied, in muted ink.
@@ -664,7 +667,7 @@ The plain surface holds no grid or dots; the list stays the accessible route and
 - **2026-10-20: the layered direction («A · Capas») replaces the flat one.** The Pop-Only Rule and "no shadows on rows, cards or panes" are replaced by the three heights (raised, pane, pop) and the Flat Row Rule; the canvas moves from neutral `#f3f4f7` to indigo-tinted `#eceff6` (sunken `#f4f6fa`, selected `#e4eaf9`, line `#e2e6ee`); `--radius-md` goes from 10 to 12px with 14px cards. Two elements come from direction «C»: Tasu in notifications and missing-configuration states, and the green «Encendido» state tag. Typography, hierarchy, the accent and the tape, seal and hanko red rules are unchanged. The token values land first; components adopt the shadows, the grouped rail and the summary cards in later steps.
 
 - **URG tape is a deep vermilion (`#c8391f`), not solid brand coral `#ff7d61`.** White ink on coral fails AA. The ramp still reads as one coral family (solid → light coral), then amber, then blue.
-- **Solved seal red is `#bf3a2d`**, moved from the contract's `#d9483b` so the seal word reaches 4.5:1. **New seal is `#1d4fd8`** for the same reason.
+- **Solved seal red was `#bf3a2d`**, moved from the contract's `#d9483b` so the seal word reaches 4.5:1; it is green since ADR-0160. **New seal is `#1d4fd8`** for the same reason.
 - **A sixth seal, 閉 closed** (`seal-closed`), because the API has a `CLOSED` status category the contract's five kanji did not cover.
 - **The re-stamp starts at scale 1.1 with −5° extra tilt**, not 1.08 as the contract described.
 - **The rail is 200 px and the detail pane is 460 px** (the contract said ~420 px).

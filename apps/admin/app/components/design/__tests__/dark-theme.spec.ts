@@ -90,17 +90,17 @@ describe('the surfaces of the higher layers in light', () => {
   });
 });
 
-/** ADR-0100: «Sumi y añil», the dark palette the user chose on 2026-11-05. */
+/** ADR-0100: «Sumi y añil», the dark palette the user chose on 2026-11-05; the pane, the pop layer and the lines are a step lighter since ADR-0160. */
 describe('the Sumi y añil palette of the dark theme', () => {
   const { hex } = paletteOf('dark');
   const PINNED: Record<string, string> = {
     '--color-ground': '#161412',
     '--color-surface': '#201d1a',
-    '--color-surface-pane': '#26221e',
-    '--color-surface-pop': '#2e2a25',
+    '--color-surface-pane': '#2a2621',
+    '--color-surface-pop': '#322d28',
     '--color-surface-sunken': '#1b1916',
     '--color-selected': '#2b2c3a',
-    '--color-line': '#3b362f',
+    '--color-line': '#443d35',
     '--color-line-strong': '#8c8376',
     '--color-ink': '#ece6dc',
     '--color-ink-muted': '#b9b0a3',

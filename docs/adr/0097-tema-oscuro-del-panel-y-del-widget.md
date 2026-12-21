@@ -8,6 +8,7 @@
 - Modificada por: [ADR-0100](0100-paleta-oscura-sumi-y-anil-del-panel.md) (los valores oscuros del panel; el widget no cambia)
 - Modificada por: [ADR-0101](0101-selector-de-tema-en-todas-las-pantallas-previas-al-ingreso.md) (§4: el selector de tema en todas las pantallas previas al ingreso, no solo en el inicio de sesión)
 - Modificada por: [ADR-0102](0102-perfil-del-agente.md) (§5: la preferencia de tema se guarda en el agente; el navegador conserva una copia)
+- Modificada por: [ADR-0160](0160-colores-del-panel-que-se-distinguen.md) (§8: en el panel, el sello de resuelto es verde; el widget no cambia)
 
 ## Contexto
 El panel de administración y el widget solo tienen un tema claro, pero cada uno responde a un dueño distinto. El panel

@@ -451,17 +451,17 @@
       },
       "seal-solved": {
         "role": "tertiary",
-        "displayName": "Hanko Red seal 済 (solved only)",
-        "canonical": "#bf3a2d",
+        "displayName": "Solved Green seal 済 (solved only)",
+        "canonical": "#0e653f",
         "tonalRamp": [
-          "oklch(15.0% 0.160 29.4)",
-          "oklch(26.4% 0.160 29.4)",
-          "oklch(37.9% 0.160 29.4)",
-          "oklch(49.3% 0.160 29.4)",
-          "oklch(60.7% 0.160 29.4)",
-          "oklch(72.1% 0.160 29.4)",
-          "oklch(83.6% 0.160 29.4)",
-          "oklch(95.0% 0.160 29.4)"
+          "oklch(15.0% 0.100 158.0)",
+          "oklch(26.4% 0.100 158.0)",
+          "oklch(37.9% 0.100 158.0)",
+          "oklch(49.3% 0.100 158.0)",
+          "oklch(60.7% 0.100 158.0)",
+          "oklch(72.1% 0.100 158.0)",
+          "oklch(83.6% 0.100 158.0)",
+          "oklch(95.0% 0.100 158.0)"
         ]
       },
       "seal-closed": {
@@ -482,16 +482,16 @@
       "note-bg": {
         "role": "tertiary",
         "displayName": "Note Card",
-        "canonical": "#fff4cf",
+        "canonical": "#ffecb0",
         "tonalRamp": [
-          "oklch(15.0% 0.049 93.4)",
-          "oklch(26.4% 0.049 93.4)",
-          "oklch(37.9% 0.049 93.4)",
-          "oklch(49.3% 0.049 93.4)",
-          "oklch(60.7% 0.049 93.4)",
-          "oklch(72.1% 0.049 93.4)",
-          "oklch(83.6% 0.049 93.4)",
-          "oklch(95.0% 0.049 93.4)"
+          "oklch(15.0% 0.079 92.6)",
+          "oklch(26.4% 0.079 92.6)",
+          "oklch(37.9% 0.079 92.6)",
+          "oklch(49.3% 0.079 92.6)",
+          "oklch(60.7% 0.079 92.6)",
+          "oklch(72.1% 0.079 92.6)",
+          "oklch(83.6% 0.079 92.6)",
+          "oklch(95.0% 0.079 92.6)"
         ]
       },
       "note-line": {
@@ -1007,8 +1007,8 @@
         "section": "colors"
       },
       {
-        "name": "The Hanko Red Rule",
-        "body": "`seal-solved` appears only in the solved seal (済) and its word.",
+        "name": "The Solved Green Rule",
+        "body": "`seal-solved` appears only in the solved seal (済), its word and the solved node of the workflow. Red says urgent, late or failed, and never done.",
         "section": "colors"
       },
       {
@@ -1066,7 +1066,7 @@
     "donts": [
       "Don't write a hex or colour function outside `app/assets/css/tokens.css`. The lint fails.",
       "Don't use tape form or a `--triage-*` colour for anything but priority, and don't cut the note's pin tape in a zig-zag.",
-      "Don't use `seal-solved` (the hanko red) outside the solved seal.",
+      "Don't use `seal-solved` outside the solved seal and its workflow node, or red for anything done.",
       "Don't use action indigo on anything that cannot be pressed (outside the rail).",
       "Don't put Tasu in working rows, tables, ticket headers, conversations, a configured or on card, a notice's every line, or as decoration (an unreachable or missing ticket in the detail pane is an error moment, not decoration). Once per view applies to repeated lines: a notices list carries one avatar at its head, not one per notice; distinct cards in the same state each show their first use.",
       "Don't use the torii, Fuji, sakura or other souvenir motifs as decoration. The torii is the logo mark only.",

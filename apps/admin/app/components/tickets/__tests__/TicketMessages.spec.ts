@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { TicketActivityEntry } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import { agentHueOf } from '../../../utils/agent-hue';
+import { ICON_PATHS } from '../../ui/icons';
 import TicketMessages from '../TicketMessages.vue';
 import { lookup, ticket, stubWorkspace } from './fixtures';
 
@@ -395,6 +396,20 @@ describe('the delivery of a reply (ADR-0008, ADR-0048 §9)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  // ADR-0160 §2: red and green alone do not tell the two apart for every eye, so each state has its mark.
+  it('marks a reply that left with a check and one that did not with an alert, and no other state', async () => {
+    const mark = (wrapper: ReturnType<typeof make>) => replyOf(wrapper).find('.delivery__state svg path');
+    const leaving = withReply({ status: 'SENDING' });
+    expect(mark(leaving).exists()).toBe(false);
+    await leaving.setProps({ messages: messagesWith({ status: 'SENT', sentAt: '2026-10-08T10:00:11.000Z' }) });
+    expect(mark(leaving).attributes('d')).toBe(ICON_PATHS.check);
+    leaving.unmount();
+    expect(mark(withReply({ status: 'FAILED', failureReason: 'RETRIES_EXHAUSTED' })).attributes('d')).toBe(ICON_PATHS['triangle-alert']);
+    expect(mark(withReply({ status: 'FAILED', sentAt: '2026-10-08T10:00:10.000Z', failureReason: 'BOUNCED', bounceCode: 'OTHER' })).attributes('d')).toBe(ICON_PATHS['triangle-alert']);
+    expect(mark(withReply({ status: 'SCHEDULED' })).exists()).toBe(false);
+    expect(mark(withReply({ status: 'CANCELLED' })).exists()).toBe(false);
   });
 
   it('opens the bare address of a PLAIN signature through the redirect page (ADR-0108 §2)', () => {

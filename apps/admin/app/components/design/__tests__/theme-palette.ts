@@ -104,3 +104,31 @@ export const strokeOf = (value: string): string => {
   const found = /stroke='%23([0-9a-fA-F]{6})'/.exec(value)?.[1];
   return found === undefined ? '' : `#${found}`;
 };
+
+/** Linear-light sRGB of a hex, the space a colour vision simulation works in. */
+const linear = (color: string): number[] => rgb(color).map(channel);
+
+const oklab = ([r, g, b]: number[]): number[] => {
+  const l = Math.cbrt(0.4122214708 * r! + 0.5363325363 * g! + 0.0514459929 * b!);
+  const m = Math.cbrt(0.2119034982 * r! + 0.6806995451 * g! + 0.1073969566 * b!);
+  const s = Math.cbrt(0.0883024619 * r! + 0.2817188376 * g! + 0.6299787005 * b!);
+  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+};
+
+/** How an eye reads the colours: `normal`, or without its red or its green cones (Machado et al. 2009, severity 1, on linear light). */
+export type Vision = 'normal' | 'protanopia' | 'deuteranopia';
+const SIMULATION: Record<Exclude<Vision, 'normal'>, number[][]> = {
+  protanopia: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+  deuteranopia: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]],
+};
+const seen = (color: string, vision: Vision): number[] => {
+  const light = linear(color);
+  if (vision === 'normal') return light;
+  return SIMULATION[vision].map((row) => Math.min(1, Math.max(0, row.reduce((sum, weight, index) => sum + weight * light[index]!, 0))));
+};
+
+/** How far apart two colours look, as 100 times their distance in OKLab: 0 is the same colour, and below about 5 they are hard to tell apart. Contrast says nothing of this. */
+export const distance = (a: string, b: string, vision: Vision = 'normal'): number => {
+  const [from, to] = [oklab(seen(a, vision)), oklab(seen(b, vision))];
+  return 100 * Math.hypot(...from.map((value, index) => value - to[index]!));
+};

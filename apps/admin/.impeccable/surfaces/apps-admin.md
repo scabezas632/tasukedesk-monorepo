@@ -48,8 +48,7 @@ OWN-WORLD: Indigo #1E3A8A rail and action colour on white work surfaces; the inb
 slightly translucent, zig-zag cut ends): URG solid coral #FF7D61 with white text, ALTA light coral, NORM
 light amber, BAJA light blue; the tape form is reserved for priority, so the brand coral elsewhere never
 takes tape form. Status is a round hanko seal (kanji 新 進 待 止 済 plus the word): new blue, in progress
-indigo, waiting amber-brown, on hold grey, solved vermilion #D9483B (the hanko red, used for nothing
-else). Internal notes: a pale amber card pinned by an amber tape strip, labelled "no sale al cliente".
+indigo, waiting amber-brown, on hold grey, solved green (used for nothing else, ADR-0160). Internal notes: a pale amber card pinned by an amber tape strip, labelled "no sale al cliente".
 Type: M PLUS Rounded 1c heavy for titles, ticket numbers and tape codes; Zen Kaku Gothic New for the
 interface; Klee One only for the planner date line and the kanji in seals.
 
@@ -73,7 +72,7 @@ DESIGN.md, and every shipping raster carrying its provenance
 
 ## Signature interaction and motion grammar
 - The hanko: a transition re-stamps the row's and the header's seal (a 160 ms press: scale 1.08 → 1 with
-  a slight rotation settle); none under reduced motion. Solving a ticket stamps 済 in vermilion.
+  a slight rotation settle); none under reduced motion. Solving a ticket stamps 済 in green.
 - Next ticket: `j` / `k` and swipe on phones move through the filtered queue; the next detail is
   prefetched so the move is instant.
 - Motion otherwise: short (120–180 ms) opacity/translate for panes and toasts only.

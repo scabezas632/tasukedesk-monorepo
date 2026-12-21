@@ -60,7 +60,7 @@ async function realisticInbox(world: Workspace): Promise<Made[]> {
 
 /**
  * A working inbox is not all NEW: some tickets are in progress, waiting for the customer, on hold or solved, and one is assigned. The moves are real transitions through the API (the first status of each
- * category), so the status seals of the capture show every color of the family, the vermilion 済 included. Returns the tickets with `clockRuns` as the moves leave it: the longer NORMAL wait goes
+ * category), so the status seals of the capture show every color of the family, the green 済 included. Returns the tickets with `clockRuns` as the moves leave it: the longer NORMAL wait goes
  * on hold (its clock keeps running) and the shorter one waits for the customer (its clock pauses), so the bands still read from the longest wait to the shortest.
  */
 async function mixStatuses(world: Workspace, made: readonly Made[]): Promise<Made[]> {
