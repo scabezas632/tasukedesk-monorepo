@@ -114,7 +114,6 @@ describe('the order by a column on Mongo: plans over a big product (ADR-0161 §5
     return { plans: explained, rows: rows.length };
   };
   const bounded = (result: { plans: Plan[] }, most: number): void => {
-  process.stdout.write(`[plan numbers] ${expect.getState().currentTestName ?? ''}: examined ${result.plans.map((p) => p.examined).join('+')} for ${result.plans.map((p) => p.returned).join('+')} returned\n`);
     for (const plan of result.plans) {
       expect(plan.stages).toContain('IXSCAN');
       expect(plan.stages).not.toContain('COLLSCAN');
@@ -186,7 +185,6 @@ describe('the order by a column on Mongo: plans over a big product (ADR-0161 §5
     it('is bounded when the category is also asked by the ids of its statuses', async () => {
       const slow = await plans({ by: 'subject', direction: 'asc' }, { statusCategories: ['NEW'] });
       const fast = await plans({ by: 'subject', direction: 'asc' }, { statusCategories: ['NEW'], statusIds: [STATUS_NEW] });
-      process.stdout.write(`[plan numbers] subject asc, small category, category only: examined ${slow.plans.map((p) => p.examined).join('+')}; with status ids: examined ${fast.plans.map((p) => p.examined).join('+')}\n`);
       expect(fast.rows).toBe(SMALL - 0 > 25 ? 25 : SMALL);
       for (const plan of fast.plans) expect(plan.examined).toBeLessThanOrEqual(SMALL * 2 + 10);
       expect(fast.plans.reduce((sum, plan) => sum + plan.examined, 0)).toBeLessThanOrEqual(slow.plans.reduce((sum, plan) => sum + plan.examined, 0));
@@ -213,7 +211,6 @@ describe('the order by a column on Mongo: plans over a big product (ADR-0161 §5
   it('asks which agents hold tickets with one distinct over the index, not a scan of the tickets', async () => {
     expect(new Set(await reader.assigneeIdsInUse())).toEqual(new Set(AGENTS));
     const explained = (await tickets.collection.aggregate([{ $match: { tenantId: toBinary(TEST_TENANT_ID), assigneeId: { $type: 'binData' } } }, { $group: { _id: '$assigneeId' } }]).explain('executionStats')) as unknown as { stages?: unknown[]; executionStats?: { totalDocsExamined: number; totalKeysExamined: number } };
-    process.stdout.write(`[plan numbers] distinct assignees: ${JSON.stringify(explained.executionStats ?? {})} ${JSON.stringify(explained).includes('DISTINCT_SCAN') ? 'DISTINCT_SCAN' : 'no DISTINCT_SCAN'}\n`);
     expect(JSON.stringify(explained)).toContain('DISTINCT_SCAN');
   });
 });
