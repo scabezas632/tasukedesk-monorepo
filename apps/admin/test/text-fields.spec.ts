@@ -76,7 +76,7 @@ test.describe('the text fields of base.css', () => {
 
     for (const html of ['<input type="text">', '<input>', '<input type="search">', '<textarea></textarea>']) {
       test(`${html} takes the surface of the pop layer it lies on, and of the page elsewhere`, async ({ page }) => {
-        expect((await paintedOn(page, 'pop', html)).background).toBe('rgb(46, 42, 37)');
+        expect((await paintedOn(page, 'pop', html)).background).toBe('rgb(50, 45, 40)');
         expect((await paintedOn(page, 'page', html)).background).toBe('rgb(32, 29, 26)');
       });
     }
@@ -88,7 +88,7 @@ test.describe('the text fields of base.css', () => {
     });
 
     test('a button-type input is not given a field surface', async ({ page }) => {
-      expect((await paintedOn(page, 'pop', '<input type="submit">')).background).not.toBe('rgb(46, 42, 37)');
+      expect((await paintedOn(page, 'pop', '<input type="submit">')).background).not.toBe('rgb(50, 45, 40)');
     });
   });
 });

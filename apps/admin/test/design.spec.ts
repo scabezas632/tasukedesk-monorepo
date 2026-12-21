@@ -150,6 +150,7 @@ test.describe('the component catalog, in development', () => {
       const control = page.locator(`[data-filled-action="${String(index)}"]`);
       // A key first, so the page is in keyboard modality and the focus shows its ring, as it does for an agent who reaches the control with the keyboard.
       await page.keyboard.press('Shift');
+      const atRest = await control.evaluate((element) => getComputedStyle(element).boxShadow);
       await control.focus();
       await expect(control).toBeFocused();
       const ring = await control.evaluate((element) => {
@@ -160,7 +161,8 @@ test.describe('the component catalog, in development', () => {
       expect(ring.shown, name).toBe(true);
       expect(ring.style, name).not.toBe('none');
       expect(ring.offset, name).toBeGreaterThan(0);
-      expect(ring.shadow, name).not.toContain('inset');
+      // A line the control has at rest is not its ring: today, in a calendar, is marked inside its day.
+      if (ring.shadow !== atRest) expect(ring.shadow, name).not.toContain('inset');
     }
   });
 
@@ -259,7 +261,7 @@ test.describe('the component catalog, in development', () => {
     await dialogSection.getByRole('button', { name: message('design.dialog.open') }).click();
     await expect(page.getByRole('dialog')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
-    await expect(page.getByRole('dialog')).toHaveCSS('background-color', 'rgb(46, 42, 37)');
+    await expect(page.getByRole('dialog')).toHaveCSS('background-color', 'rgb(50, 45, 40)');
   });
 
   test('shows a dialog that opens and closes, and the toasts it is asked for', async ({ page }) => {

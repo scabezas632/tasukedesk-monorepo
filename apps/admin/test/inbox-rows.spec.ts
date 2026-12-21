@@ -318,7 +318,8 @@ test.describe('the list while it loads for the first time', () => {
       const real = await page.locator('tbody [data-ticket-id]').evaluateAll((rows) => rows.map((element) => element.getBoundingClientRect().height));
       // On a phone a long subject takes a second line: the placeholders are as tall as the row of one.
       const usual = Math.min(...real);
-      for (const height of heights) expect(Math.abs(height - usual), `a placeholder of ${height} px against a row of ${usual} px`).toBeLessThanOrEqual(1);
+      // The last row of a list has no line under it, and here the last ticket is the one of two lines: rows with a line are compared with rows with a line.
+      for (const height of heights.slice(0, -1)) expect(Math.abs(height - usual), `a placeholder of ${height} px against a row of ${usual} px`).toBeLessThanOrEqual(1);
       await expect(placeholder(page)).toHaveCount(0);
       await expect(refresh(page)).toBeEnabled();
     });

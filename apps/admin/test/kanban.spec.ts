@@ -64,7 +64,8 @@ test.describe('the kanban board of the inbox (ADR-0064)', () => {
       await expect(column(page, 'Nuevo').locator('[data-ticket-id]')).toHaveCount(2);
       await expect(column(page, 'En progreso').locator('[data-part="count"] [aria-hidden="true"]')).toHaveText('0');
       await expect(column(page, 'En progreso').locator('[data-part="toggle"]')).toHaveAttribute('aria-expanded', 'false');
-      expect((await column(page, 'En progreso').boundingBox())?.width ?? 0, 'an empty column leaves its room to the others').toBeLessThanOrEqual(48);
+      // Its width travels for a moment when the counts arrive and it folds.
+      await expect.poll(async () => (await column(page, 'En progreso').boundingBox())?.width ?? Infinity, { message: 'an empty column leaves its room to the others' }).toBeLessThanOrEqual(48);
     });
 
     await test.step('a press anywhere on a strip opens it, and folding it gives it back to its count', async () => {
