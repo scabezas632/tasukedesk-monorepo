@@ -60,6 +60,8 @@ beforeEach(() => {
   const api = vi.fn((url: string, options?: { query?: unknown }) => {
     // The menus of the rows read the workflow version of the tickets ahead (ADR-0064 §4): not a read of the list.
     if (url.includes('/workflow-versions/')) return Promise.resolve({ id: 'w1', number: 1, productId: 'p', publishedAt: '2026-10-01T00:00:00.000Z', transitions: [] });
+    // Nor are the counts of the tabs and of the SLA filters (ADR-0159).
+    if (url === '/api/tickets/status-counts') return Promise.resolve({ counts: [] });
     listQueries.push(options?.query);
     listCalls += 1;
     const next = listOutcome.shift();

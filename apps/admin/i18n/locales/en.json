@@ -1865,7 +1865,10 @@
         "none": "There is no status to move it to.",
         "moved": "{number} moved to {status}.",
         "refused": "{number} was not moved to {status}: {reason}"
-      }
+      },
+      "tickets": "{count} ticket | {count} tickets",
+      "breached": "{count} breached | {count} breached",
+      "drop": "Drop here"
     },
     "menu": {
       "label": "More actions for {number}",

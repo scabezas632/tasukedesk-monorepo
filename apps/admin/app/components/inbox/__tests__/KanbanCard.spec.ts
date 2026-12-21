@@ -70,9 +70,10 @@ describe('a card of the kanban board', () => {
     expect(JSON.parse(link.attributes('href') ?? '')).toEqual({ path: '/inbox/tk1', query: { layout: 'kanban' } });
   });
 
-  it('shows the subject and the start of the message, or the start alone when there is no subject', () => {
+  // ADR-0159 §4: the start of the message is only for a ticket with no subject.
+  it('shows the subject, or the start of the message in the place of one that is not there', () => {
     expect(card().get('[data-part="subject"]').text()).toBe('No puedo entrar al panel');
-    expect(card().get('[data-part="excerpt"]').text()).toContain('desde ayer');
+    expect(card().find('[data-part="excerpt"]').exists()).toBe(false);
     const bare = card({ subject: null });
     expect(bare.find('[data-part="subject"]').exists()).toBe(false);
     expect(bare.get('[data-part="excerpt"]').text()).toContain('desde ayer');
@@ -87,6 +88,7 @@ describe('a card of the kanban board', () => {
 
   it('says in words that nobody has it, and marks an assignee who is no longer active', () => {
     expect(card({ assigneeId: null }).get('[data-part="assignee"]').text()).toBe(es.inbox.row.unassigned);
+    expect(card().get('.card__foot [data-part="agent-mark"]').attributes('data-initials')).toBe('AA');
     expect(card({ assigneeId: 'a2' }).get('[data-part="assignee"]').text()).toBe(`Bruno Baja ${es.inbox.row.inactive}`);
   });
 
@@ -97,7 +99,7 @@ describe('a card of the kanban board', () => {
   it('shows the SLA badge of a ticket whose target is breached', () => {
     const due = (minutes: number): string => new Date(NOW + minutes * 60_000).toISOString();
     const wrapper = card({ sla: { firstResponse: { state: 'RUNNING', standing: 'BREACHED', dueAt: due(-125), breachedAt: due(-125), metAt: null }, resolution: { state: 'RUNNING', standing: 'ON_TIME', dueAt: due(600), breachedAt: null, metAt: null } } });
-    expect(wrapper.get('[data-part="sla-badge"] [data-part="sla-text"]').text()).toBe('Vencido hace 2 h 5 min');
+    expect(wrapper.get('.card__foot [data-part="sla-badge"] [data-part="sla-text"]').text()).toBe('Vencido hace 2 h 5 min');
     expect(card().find('[data-part="sla-badge"]').exists()).toBe(false);
   });
 
@@ -209,15 +211,23 @@ describe('the assignee picker of a card', () => {
   }
 
   it('is a button in the foot, named for the ticket and who has it, that gives the ticket to the one pressed', async () => {
-    const { wrapper, assign } = withAssignments({ assigneeId: null });
+    const { wrapper, assign } = withAssignments();
     const picker = wrapper.get('.card__foot [data-part="assignee-picker"]');
-    expect(picker.attributes('aria-label')).toBe('Cambiar el asignado de IBU-1042 (Sin asignar)');
+    expect(picker.attributes('aria-label')).toBe('Cambiar el asignado de IBU-1042 (Ada Agent)');
     await picker.trigger('click');
     await flushPromises();
     const choices = wrapper.findAll('[data-part="picker-assign-target"]');
-    expect(choices.map((choice) => choice.text())).toEqual([es.inbox.assign.me, es.inbox.row.unassigned]);
-    await choices[0]?.trigger('click');
+    await choices.find((choice) => choice.text() === es.inbox.row.unassigned)?.trigger('click');
     await flushPromises();
+    expect(assign).toHaveBeenCalledWith('tk1', null);
+  });
+
+  // ADR-0159 §4: a ticket nobody has is taken with one press, as in the table.
+  it('takes a ticket nobody has with one press', async () => {
+    const { wrapper, assign } = withAssignments({ assigneeId: null });
+    const take = wrapper.get('.card__foot [data-part="take"]');
+    expect(take.attributes('aria-label')).toBe('Asignarme IBU-1042');
+    await take.trigger('click');
     expect(assign).toHaveBeenCalledWith('tk1', 'a1');
   });
 

@@ -86,27 +86,43 @@ export function createColumnBoard<T extends { readonly id: string }, C extends C
     }
   }
 
-  /** The first read: the open columns' pages and the counts, then the pages of the archived columns the counts revealed. */
-  async function start(): Promise<void> {
-    await Promise.all([...sync(), readCounts()]);
-    await Promise.all(sync());
+  /**
+   * Reads the counts, then the pages of the columns they opened: an archived status that has tickets, or a column that was folded for having none (its page is from when it was empty).
+   */
+  async function count(): Promise<void> {
+    const wasOpen = new Set(columns.value.filter((column) => !column.collapsed).map((column) => column.status.id));
+    await readCounts();
+    const reopened = columns.value.filter((column) => !column.collapsed && !wasOpen.has(column.status.id)).map((column) => lists.get(column.status.id)?.refresh({ queue: true }));
+    await Promise.all([...reopened, ...sync()]);
   }
 
-  /** Opens a collapsed column (reading its page and counting it) or collapses an open one (its list is kept for when it opens again). */
+  /** The first read: the open columns' pages and the counts, then the pages of the columns the counts opened. */
+  async function start(): Promise<void> {
+    await Promise.all([...sync(), count()]);
+  }
+
+  /**
+   * Opens a collapsed column (reading its page and counting it) or collapses an open one (its list is kept for when it opens again). A column that would be collapsed anyway (it is empty) is
+   * given back to the board, so it opens by itself when it has something to show.
+   */
   async function toggle(statusId: string): Promise<void> {
     const column = columns.value.find((candidate) => candidate.status.id === statusId);
     if (column === undefined) return;
-    state.open = { ...state.open, [statusId]: column.collapsed };
-    if (!column.collapsed) return;
+    if (!column.collapsed) {
+      const untouched = Object.fromEntries(Object.entries(state.open).filter(([id]) => id !== statusId));
+      const collapses = options.columnsOf(state.counts, untouched).find((candidate) => candidate.status.id === statusId)?.collapsed === true;
+      state.open = collapses ? untouched : { ...state.open, [statusId]: false };
+      return;
+    }
+    state.open = { ...state.open, [statusId]: true };
     const existing = lists.get(statusId);
-    await Promise.all([...sync(), readCounts(), ...(existing === undefined ? [] : [existing.refresh()])]);
+    await Promise.all([...sync(), count(), ...(existing === undefined ? [] : [existing.refresh()])]);
   }
 
   /** The 30-second refresh, and the one after an action: the pages of the open columns and the counts. */
   async function refresh(): Promise<void> {
     const refreshes = columns.value.filter((column) => !column.collapsed).map((column) => lists.get(column.status.id)?.refresh());
-    await Promise.all([...refreshes, readCounts()]);
-    await Promise.all(sync());
+    await Promise.all([...refreshes, count()]);
   }
 
   /**
@@ -116,7 +132,7 @@ export function createColumnBoard<T extends { readonly id: string }, C extends C
   async function syncColumns(): Promise<void> {
     const loads = sync();
     if (loads.length === 0) return;
-    await Promise.all([...loads, readCounts()]);
+    await Promise.all([...loads, count()]);
   }
 
   /**
@@ -125,8 +141,7 @@ export function createColumnBoard<T extends { readonly id: string }, C extends C
    */
   async function refreshColumns(statusIds: readonly string[]): Promise<void> {
     const open = columns.value.filter((column) => !column.collapsed && statusIds.includes(column.status.id));
-    await Promise.all([...open.map((column) => lists.get(column.status.id)?.refresh({ queue: true })), readCounts()]);
-    await Promise.all(sync());
+    await Promise.all([...open.map((column) => lists.get(column.status.id)?.refresh({ queue: true })), count()]);
   }
 
   return {

@@ -1865,7 +1865,10 @@
         "none": "No hay estados a los que moverlo.",
         "moved": "{number} se movió a {status}.",
         "refused": "{number} no se movió a {status}: {reason}"
-      }
+      },
+      "tickets": "{count} ticket | {count} tickets",
+      "breached": "{count} vencido | {count} vencidos",
+      "drop": "Suelta aquí"
     },
     "menu": {
       "label": "Más acciones de {number}",

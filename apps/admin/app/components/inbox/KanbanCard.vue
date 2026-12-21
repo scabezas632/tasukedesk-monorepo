@@ -7,26 +7,26 @@ import type { MenuHandle } from '../../utils/context-menu';
 import type { Lookup } from '../../utils/directory';
 import type { KanbanMoves } from '../../utils/kanban-moves';
 import type { TicketAssignments } from '../../utils/ticket-assignments';
-import { ticketAssignee, ticketCompany, ticketCompanyTagIds, ticketCustomer } from '../../utils/ticket-people';
-import { bandTone } from '../../utils/triage';
+import { ticketCompany, ticketCompanyTagIds, ticketCustomer } from '../../utils/ticket-people';
 import PriorityTape from '../tickets/PriorityTape.vue';
 import SlaBadge from '../sla/SlaBadge.vue';
-import AssigneePicker from './AssigneePicker.vue';
+import TicketAssignee from './TicketAssignee.vue';
 import TicketCheckbox from './TicketCheckbox.vue';
 import TicketContextMenu from './TicketContextMenu.vue';
-import ListItemTags from '../tags/ListItemTags.vue';
+import FirstTag from '../tags/FirstTag.vue';
 
 /**
- * One ticket on the kanban board (ADR-0064 §6): the row's data without the status, which the column already says. The tape leads (priority and waiting time), then the number (the
- * link that opens the ticket, its hit area stretched over the card) with the SLA badge, the subject and the start of the message, the company with the contact, and the assignee.
+ * One ticket on the kanban board (ADR-0064 §6, ADR-0159 §4): the row's data without the status, which the column already says. The tape leads (priority and waiting time) with the number (the
+ * link that opens the ticket, its hit area stretched over the card), then the subject in two lines at most, the company with the contact, and its tags in one line (`FirstTag`); the foot has the
+ * SLA, who has it (their mark, or the «+» that takes a ticket nobody has: `TicketAssignee`) and the menu. The start of the message shows only in the place of a subject that is not there.
  * No e-mail or phone of the customer, ever (golden rule 7).
  * For the moves (ADR-0064 §4, §7): `moving` marks a card whose move waits for the API, its menu offers «Cambiar estado» with the board's `moves`, the `actions` slot holds what
  * else a screen adds to the foot, and the root carries the ticket and status ids; attributes
  * such as `draggable` and drag listeners fall through to the root. The link is not draggable itself, so a drag that starts on it drags the card.
  * The card carries the context menu of its ticket, as a row of the table does: its «⋯» button in the foot, and the same menu on a right click, a long press, Shift+F10 or the
- * ContextMenu key on the card. With the board's `assignments` the menu offers «Asignar a» too, and the assignee is a picker of the same people (`AssigneePicker`), except on a
+ * ContextMenu key on the card. With the board's `assignments` the menu offers «Asignar a» too, and the assignee is a picker of the same people, except on a
  * ticket that takes no change (discarded, closed).
- * Where the board marks tickets for a bulk action (ADR-0084 §7, `checkable`) the head starts with the box of the ticket (`checked` as the selection says): a press asks for the mark
+ * Where the board marks tickets for a bulk action (ADR-0084 §7, `checkable`) the head ends with the box of the ticket (`checked` as the selection says): a press asks for the mark
  * (`check`, with `range` for Shift+click), never opens the ticket and never starts the long press of its menu.
  */
 const props = withDefaults(
@@ -47,12 +47,11 @@ const props = withDefaults(
   { moving: false, moves: undefined, assignments: undefined, checkable: false, checked: false, checkLocked: false },
 );
 defineEmits<{ check: [range: boolean] }>();
-const { t } = useI18n();
 
 const customer = computed(() => ticketCustomer(props.item));
 const company = computed(() => ticketCompany(props.item, props.lookup));
-const assigneeText = computed(() => ticketAssignee(props.item, props.lookup, t));
-const tone = computed(() => bandTone(props.item.priority));
+/** «Constructora Andes · Jane Customer», whole, for whoever sees it cut. */
+const clientText = computed(() => (company.value === undefined ? customer.value.displayName : `${company.value} · ${customer.value.displayName}`));
 const assigneePicker = computed(() => (props.assignments?.still(props.item) === undefined ? props.assignments : undefined));
 
 const ticketMenu = useTemplateRef<MenuHandle>('ticketMenu');
@@ -62,7 +61,7 @@ const triggers = contextMenuTriggers((point, back) => void ticketMenu.value?.ope
 <template>
   <article
     class="card"
-    :class="[`card--${tone}`, { 'card--selected': selected, 'card--moving': moving }]"
+    :class="{ 'card--selected': selected, 'card--moving': moving }"
     :data-ticket-id="item.id"
     :data-status-id="item.statusId"
     :aria-busy="moving ? 'true' : undefined"
@@ -76,18 +75,6 @@ const triggers = contextMenuTriggers((point, back) => void ticketMenu.value?.ope
   >
     <div class="card__body">
       <p class="card__head">
-        <span
-          v-if="checkable"
-          class="card__check"
-          @pointerdown.stop
-        >
-          <TicketCheckbox
-            :number="item.number"
-            :checked="checked"
-            :disabled="checkLocked"
-            @toggle="(range) => $emit('check', range)"
-          />
-        </span>
         <PriorityTape
           class="card__tape"
           :priority="item.priority"
@@ -100,57 +87,61 @@ const triggers = contextMenuTriggers((point, back) => void ticketMenu.value?.ope
           draggable="false"
           :to="to"
         >{{ item.number }}</NuxtLink>
-        <SlaBadge
-          v-if="item.sla"
-          class="card__sla"
-          :sla="item.sla"
-          :now="now"
-        />
+        <span
+          v-if="checkable"
+          class="card__check"
+          @pointerdown.stop
+        >
+          <TicketCheckbox
+            :number="item.number"
+            :checked="checked"
+            :disabled="checkLocked"
+            @toggle="(range) => $emit('check', range)"
+          />
+        </span>
       </p>
-      <p class="card__summary">
-        <span
-          v-if="item.subject"
-          class="card__subject"
-          data-part="subject"
-        >{{ item.subject }}</span>
-        <span
-          class="card__excerpt"
-          :class="{ 'card__excerpt--lead': !item.subject }"
-          data-part="excerpt"
-        >{{ item.excerpt }}</span>
+      <p
+        v-if="item.subject"
+        class="card__subject"
+        data-part="subject"
+        :title="item.subject"
+      >
+        {{ item.subject }}
       </p>
-      <p class="card__client">
-        <span
-          v-if="company !== undefined"
-          class="card__company"
-          data-part="company"
-          :title="company"
-        >{{ company }}</span>
-        <span
-          class="card__contact"
-          :class="{ 'card__contact--muted': company !== undefined }"
-          data-part="contact"
-          :title="customer.displayName"
-        >{{ customer.displayName }}</span>
+      <p
+        v-else
+        class="card__subject card__subject--none"
+        data-part="excerpt"
+      >
+        {{ item.excerpt }}
       </p>
-      <ListItemTags
+      <p
+        class="card__client"
+        data-part="client"
+        :title="clientText"
+      >
+        <template v-if="company !== undefined"><span data-part="company">{{ company }}</span> · </template><span data-part="contact">{{ customer.displayName }}</span>
+      </p>
+      <FirstTag
+        class="card__tags"
         :tag-ids="item.tagIds"
         :company-tag-ids="ticketCompanyTagIds(item)"
         :lookup="lookup"
       />
       <div class="card__foot">
-        <AssigneePicker
-          v-if="assigneePicker !== undefined"
-          class="card__assignee card__assignee--picker"
-          :item="item"
-          :assignments="assigneePicker"
-          :text="assigneeText"
+        <SlaBadge
+          v-if="item.sla"
+          class="card__sla"
+          :sla="item.sla"
+          :now="now"
+          brief
         />
-        <span
-          v-else
+        <TicketAssignee
           class="card__assignee"
-          data-part="assignee"
-        >{{ assigneeText }}</span>
+          :item="item"
+          :lookup="lookup"
+          :assignments="assigneePicker"
+        />
         <div class="card__actions">
           <slot name="actions" />
           <TicketContextMenu
@@ -167,40 +158,22 @@ const triggers = contextMenuTriggers((point, back) => void ticketMenu.value?.ope
 </template>
 
 <style scoped>
-/* A card is narrow, so the tape rides in the head at its own size and the priority colour runs down the leading edge. */
 .card {
   position: relative;
   -webkit-touch-callout: none; /* a long press opens the ticket's menu, not the callout of the link */
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-inline-start: 4px solid var(--card-tone, var(--color-line));
   border-radius: var(--radius-md);
   overflow: hidden;
 }
 
-.card--urgent {
-  --card-tone: var(--triage-urgent);
-}
-
-.card--high {
-  --card-tone: var(--triage-high);
-}
-
-.card--normal {
-  --card-tone: var(--triage-normal);
-}
-
-.card--low {
-  --card-tone: var(--triage-low);
-}
-
 .card:hover {
-  background: var(--color-surface-sunken);
+  border-color: var(--color-line-strong);
 }
 
-.card--selected,
-.card--selected:hover {
+.card--selected {
   background: var(--color-selected);
+  border-color: var(--color-action-text);
 }
 
 .card--moving {
@@ -212,28 +185,33 @@ const triggers = contextMenuTriggers((point, back) => void ticketMenu.value?.ope
   outline-offset: -3px;
 }
 
-.card__tape {
-  --tape-min: 0;
-}
-
 .card__body {
   display: grid;
-  gap: var(--space-1);
+  gap: 0.1875rem;
   min-width: 0;
-  padding: var(--space-2) var(--space-3);
+  padding: 0.625rem var(--space-3) 0.375rem;
   font-size: var(--text-sm);
 }
 
 .card__head {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
+  margin-bottom: 0.1875rem;
+}
+
+.card__tape {
+  --tape-min: 0;
+
+  flex: none;
 }
 
 .card__number {
+  flex: none;
   font-family: var(--font-title);
   font-weight: 800;
+  white-space: nowrap;
   color: var(--color-ink);
   text-decoration: none;
 }
@@ -249,81 +227,59 @@ const triggers = contextMenuTriggers((point, back) => void ticketMenu.value?.ope
   outline: none;
 }
 
-/* Two lines at most: the subject, then the start of the message in what is left. */
-.card__summary {
+.card__subject {
   display: -webkit-box;
+  overflow: hidden;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
 }
 
-.card__subject {
-  font-weight: 700;
-  margin-inline-end: var(--space-2);
-}
-
-.card__excerpt {
-  color: var(--color-ink-muted);
-}
-
-.card__excerpt--lead {
-  color: var(--color-ink);
+.card__subject--none {
+  font-weight: 400;
 }
 
 .card__client {
-  display: flex;
-  align-items: baseline;
-  min-width: 0;
-}
-
-.card__company {
-  flex: 0 1 auto;
-  min-width: 0;
-  font-weight: 600;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.card__contact {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.card__contact--muted {
-  color: var(--color-ink-muted);
   font-size: var(--text-xs);
-}
-
-.card__contact--muted::before {
-  content: '\00a0·\00a0';
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-ink-muted);
 }
 
 .card__foot {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  color: var(--color-ink-muted);
-  font-size: var(--text-xs);
+  gap: var(--space-1);
+  min-width: 0;
 }
 
-.card__assignee {
+.card__sla {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.card__sla :deep([data-part='sla-text']) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-/* The picker's button keeps its focus ring inside the card, which clips what overflows. */
-.card__assignee--picker {
-  overflow: visible;
-  margin-inline-start: var(--space-1);
+/* The card has room for the mark alone; the name is its title and what assistive technology reads. */
+.card__assignee {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.card__assignee :deep(.assignee__name) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 /* The box that marks the ticket stays above the link that covers the card: a press marks it, never opens it. */
@@ -331,6 +287,8 @@ const triggers = contextMenuTriggers((point, back) => void ticketMenu.value?.ope
   position: relative;
   z-index: 1;
   display: inline-flex;
+  flex: none;
+  margin-inline-start: auto;
 }
 
 /* The actions of the card («⋯» and what the board adds) stay above the link that covers the card. */
@@ -338,8 +296,26 @@ const triggers = contextMenuTriggers((point, back) => void ticketMenu.value?.ope
   position: relative;
   z-index: 1;
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--space-1);
-  margin-inline-start: auto;
+  margin-inline-end: calc(-1 * var(--space-1));
+}
+
+/* With a mouse the «⋯» is as tall as the mark beside it, so the foot is one line; a finger gets its full target. */
+@media (min-width: 48rem) {
+  .card__actions :deep(.btn) {
+    min-block-size: 1.75rem;
+    min-inline-size: 1.75rem;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .card__assignee :deep(.assignee__take),
+  .card__assignee :deep(.picker__trigger) {
+    min-block-size: var(--tap);
+    min-inline-size: var(--tap);
+    justify-content: center;
+  }
 }
 </style>

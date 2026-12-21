@@ -58,8 +58,11 @@ let replace: ReturnType<typeof vi.fn>;
 let calls: Array<{ url: string; query: Record<string, unknown>; method?: string; body?: unknown }>;
 let transitionAnswer: () => Promise<unknown>;
 let poll: (() => void) | undefined;
+/** How many tickets each status has, as the API counts them. */
+let counted: Record<string, number>;
 
 beforeEach(() => {
+  counted = { 's-open': 1 };
   window.localStorage.clear();
   forgetAgentPreferences(); // a layout switched before the API answered is module state
   route = reactive({ params: { view: 'inbox' }, query: {}, path: '/inbox' });
@@ -78,7 +81,7 @@ beforeEach(() => {
     if (url.startsWith('/api/products/')) return Promise.resolve(WORKFLOW);
     if (url === '/api/tickets/status-counts') {
       const ids = typeof query.statusIds === 'string' ? query.statusIds.split(',') : [];
-      return Promise.resolve({ counts: ids.map((statusId) => ({ statusId, count: statusId === 's-open' ? 1 : 0, capped: false })) });
+      return Promise.resolve({ counts: ids.map((statusId) => ({ statusId, count: counted[statusId] ?? 0, capped: false })) });
     }
     const items = query.statusId === 's-open' || query.statusId === undefined ? [item('tk1', 'UNO-1', 's-open')] : [];
     return Promise.resolve({ items, nextCursor: null });
@@ -195,7 +198,7 @@ describe('the layout of the inbox page', () => {
     const before = { lists: listCalls().length, counts: countCalls().length };
     poll?.();
     await flushPromises();
-    expect(listCalls().length).toBe(before.lists + 2);
+    expect(listCalls().length).toBe(before.lists + 1); // the empty column is a strip: only its count is read (ADR-0159 §4)
     expect(countCalls().length).toBe(before.counts + 3);
     wrapper.unmount();
   });
@@ -225,6 +228,7 @@ describe('the layout of the inbox page', () => {
     };
     dispatch('[data-ticket-id="tk1"]', 'dragstart');
     await flushPromises();
+    counted = { 's-new': 1 }; // what the API counts once the ticket moved
     dispatch('section[data-status-id="s-new"]', 'drop');
     await flushPromises();
     expect(calls.filter((call) => call.method === 'POST')).toEqual([{ url: '/api/tickets/tk1/transitions', query: {}, method: 'POST', body: { statusId: 's-new' } }]);

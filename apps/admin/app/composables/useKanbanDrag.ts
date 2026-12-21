@@ -38,6 +38,8 @@ export function useKanbanDrag<I extends { readonly id: string }>(options: Kanban
     return item === undefined ? undefined : (options.targetsOf(item) ?? new Set<string>());
   });
   const accepts = (columnId: string): boolean => dropTargets.value?.has(columnId) === true;
+  /** The column under the dragged card, when it takes it. */
+  const over = ref<string>();
 
   function onDragStart(item: I, event: DragEvent): void {
     if (!options.draggable(item)) {
@@ -54,7 +56,9 @@ export function useKanbanDrag<I extends { readonly id: string }>(options: Kanban
 
   /** A column that takes the card says so by cancelling the event; one that does not leaves it, and the browser shows no drop. */
   function onDragOver(columnId: string, event: DragEvent): void {
-    if (!accepts(columnId) || event.dataTransfer?.types.includes(CARD_FORMAT) !== true) return; // during a drag only the formats can be read, not the data
+    const takes = accepts(columnId) && event.dataTransfer?.types.includes(CARD_FORMAT) === true; // during a drag only the formats can be read, not the data
+    over.value = takes ? columnId : undefined;
+    if (!takes) return;
     event.preventDefault();
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
   }
@@ -108,11 +112,15 @@ export function useKanbanDrag<I extends { readonly id: string }>(options: Kanban
   /** Leaving the columns stops the scroll; a `dragleave` that only moves between their own children does not. The next `dragover` over them starts it again. */
   function onColumnsDragLeave(event: DragEvent): void {
     const inside = event.relatedTarget instanceof Node && options.columnsElement.value?.contains(event.relatedTarget) === true;
-    if (!inside) stopEdgeScroll();
+    if (inside) return;
+    over.value = undefined;
+    stopEdgeScroll();
   }
 
   watch(dragging, (item) => {
-    if (item === undefined) stopEdgeScroll();
+    if (item !== undefined) return;
+    over.value = undefined;
+    stopEdgeScroll();
   });
   onBeforeUnmount(stopEdgeScroll);
 
@@ -138,5 +146,5 @@ export function useKanbanDrag<I extends { readonly id: string }>(options: Kanban
   /** The board appears once it has columns: measured then too. */
   watch(options.columnsElement, () => measureColumnsTop(), { flush: 'post' });
 
-  return { dragging, dropTargets, accepts, onDragStart, onDragOver, onDrop, endDrag, onColumnsDragOver, onColumnsDragLeave, columnsTop };
+  return { dragging, dropTargets, accepts, over, onDragStart, onDragOver, onDrop, endDrag, onColumnsDragOver, onColumnsDragLeave, columnsTop };
 }

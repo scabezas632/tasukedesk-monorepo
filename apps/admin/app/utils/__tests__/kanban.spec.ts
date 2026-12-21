@@ -52,6 +52,17 @@ describe('the columns of the board', () => {
     expect(columns.find((column) => column.status.id === 'open-a')?.collapsed).toBe(true);
   });
 
+  // ADR-0159 §4: a column known to be empty folds by itself, still counted, so it opens when a ticket arrives; the agent can open it, and an archived status without tickets has no column.
+  it('folds an active column whose count is zero, with its count, unless the agent opened it', () => {
+    const counts = { 'open-a': { statusId: 'open-a', count: 0, capped: false }, 'open-b': { statusId: 'open-b', count: 1, capped: false } };
+    const of = (open: Record<string, boolean>, id: string) => boardColumns(STATUSES, { counts, open }).find((column) => column.status.id === id);
+    expect(of({}, 'open-a')).toMatchObject({ collapsed: true, count: { count: 0, capped: false } });
+    expect(of({}, 'open-b')?.collapsed).toBe(false);
+    expect(of({}, 'new')?.collapsed).toBe(false); // not counted yet: nothing says it is empty
+    expect(of({ 'open-a': true }, 'open-a')).toMatchObject({ collapsed: false, count: { count: 0, capped: false } });
+    expect(countedStatusIds(STATUSES, { open: {} })).toContain('open-a');
+  });
+
   it('carries the count of a column that is open, and none for a collapsed one', () => {
     const counts = { 'open-a': { statusId: 'open-a', count: 1000, capped: true }, closed: { statusId: 'closed', count: 7, capped: false } };
     const columns = boardColumns(STATUSES, { counts, open: {} });

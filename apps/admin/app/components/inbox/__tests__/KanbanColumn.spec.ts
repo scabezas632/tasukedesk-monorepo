@@ -69,6 +69,27 @@ describe('a column of the kanban board', () => {
     expect(capped.get('[data-part="count"]').text()).toContain('1000+');
   });
 
+  // ADR-0159 §4: the head wears the seal of the status and says how many tickets the column has and how many are breached.
+  it('wears the seal of its status, and says how many of its tickets are breached, when some are', () => {
+    const facts = (props: Record<string, unknown>) => mountColumn(props).get('[data-part="facts"]').text().replace(/\s+/g, ' ');
+    expect(mountColumn().get('.column__head [data-part="seal"] [data-kanji]').attributes('data-kanji')).toBe('進');
+    expect(facts({})).toBe('2 tickets');
+    expect(facts({ breached: { count: 0, capped: false } })).toBe('2 tickets');
+    expect(facts({ breached: { count: 1, capped: false } })).toBe('2 tickets · 1 vencido');
+    expect(facts({ column: column({ count: { count: 1, capped: false } }) })).toBe('1 ticket');
+    expect(facts({ column: column({ count: { count: 1000, capped: true } }), breached: { count: 1000, capped: true } })).toBe('1000+ tickets · 1000+ vencidos');
+  });
+
+  it('folded, is a strip with its seal, its count and its name, and says where a card dragged over it goes', async () => {
+    const wrapper = mountColumn({ column: column({ collapsed: true, count: { count: 0, capped: false } }), list: listState(), breached: { count: 0, capped: false } });
+    expect(wrapper.classes()).toContain('column--strip');
+    expect(wrapper.find('[data-part="seal"]').exists()).toBe(true);
+    expect(wrapper.get('[data-part="count"] [aria-hidden="true"]').text()).toBe('0');
+    expect(wrapper.find('[data-part="drop-hint"]').exists()).toBe(false);
+    await wrapper.setProps({ hot: true });
+    expect(wrapper.get('[data-part="drop-hint"]').text()).toBe('Suelta aquí');
+  });
+
   it('links each card to its ticket in this view, with the query of the inbox', () => {
     const link = mountColumn().get('[data-ticket-id="t1"] [data-part="number"]');
     expect(JSON.parse(link.attributes('href') ?? '')).toEqual({ path: '/inbox/t1', query: { layout: 'kanban' } });
@@ -154,5 +175,8 @@ describe('a column of the kanban board', () => {
     expect(wrapper.get('[data-part="count"]').text()).toContain('1000+');
     expect(wrapper.text()).toContain(es.escalations.kanban.empty);
     expect(wrapper.get('[data-part="toggle"]').attributes('aria-label')).toBe('Ocultar Pendiente');
+    // It keeps its own look (ADR-0159 does not touch it): no seal, and folded it is its head, not a strip.
+    expect(wrapper.find('[data-part="seal"]').exists()).toBe(false);
+    expect(wrapper.classes()).not.toContain('column--sealed');
   });
 });

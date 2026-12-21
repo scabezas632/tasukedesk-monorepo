@@ -136,11 +136,37 @@ describe('the columns of the kanban board', () => {
     expect(wrapper.find('[data-part="tasu"]').exists()).toBe(false);
   });
 
+  it('gives the head of each column its breached tickets', async () => {
+    const { wrapper } = await setup();
+    await wrapper.setProps({ breachedOf: (statusId: string) => (statusId === 's-new' ? { count: 1, capped: false } : undefined) });
+    expect(column(wrapper, 's-new').get('[data-part="breached"]').text()).toBe('1 vencido');
+    expect(column(wrapper, 's-old').find('[data-part="breached"]').exists()).toBe(false);
+  });
+
+  // ADR-0159 §4: with every column folded for having no tickets, the page says why in the room they leave.
+  it('leaves the room to the words of the page while it holds no ticket, and not once the agent opened a column', async () => {
+    const board = createKanbanBoard<TicketListItem>({ statuses: () => STATUSES, categories: undefined, fetchPage: () => Promise.resolve({ items: [], nextCursor: null }), fetchCounts: (ids) => Promise.resolve(ids.map((statusId) => ({ statusId, count: 0, capped: false }))) });
+    const moves = createKanbanMoves({ workflows: createWorkflowVersions(() => Promise.resolve(WORKFLOW)), lookup: () => lookup, transition: () => Promise.resolve(), refresh: () => Promise.resolve() });
+    const wrapper = mount(KanbanBoard, {
+      props: { board, moves, lookup, now: 0, view: 'inbox', query: {}, selectedId: undefined },
+      slots: { empty: '<p data-part="nothing">Nada</p>' },
+      attachTo: document.body,
+    });
+    mounted.push(wrapper);
+    expect(wrapper.find('[data-part="nothing"]').exists()).toBe(false); // not known yet
+    await board.start();
+    await flushPromises();
+    expect(wrapper.find('[data-part="nothing"]').exists()).toBe(true);
+    await wrapper.get('section[data-status-id="s-hold"] [data-part="toggle"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="nothing"]').exists()).toBe(false);
+  });
+
   // A status added to the directory while the board is on screen gets its column with its cards, not a column that loads until the next refresh.
   it('reads the cards of a column that a new status of the directory added', async () => {
     const statuses = ref<Status[]>([...STATUSES]);
     const fetchPage = vi.fn((statusId: string) => Promise.resolve({ items: statusId === 's-wait' ? [item('t8', 'UNO-8', 's-wait')] : [], nextCursor: null }));
-    const board = createKanbanBoard<TicketListItem>({ statuses: () => statuses.value, categories: undefined, fetchPage, fetchCounts: (ids) => Promise.resolve(ids.map((statusId) => ({ statusId, count: 0, capped: false }))) });
+    const board = createKanbanBoard<TicketListItem>({ statuses: () => statuses.value, categories: undefined, fetchPage, fetchCounts: (ids) => Promise.resolve(ids.map((statusId) => ({ statusId, count: statusId === 's-wait' ? 1 : 0, capped: false }))) });
     await board.start();
     const moves = createKanbanMoves({ workflows: createWorkflowVersions(() => Promise.resolve(WORKFLOW)), lookup: () => lookup, transition: () => Promise.resolve(), refresh: () => Promise.resolve() });
     const wrapper = mount(KanbanBoard, {
@@ -217,6 +243,27 @@ describe('moving a card on the kanban board', () => {
     expect(column(wrapper, 's-new').find('[data-ticket-id="t1"]').exists()).toBe(false);
     expect(announcer(wrapper).attributes('aria-live')).toBe('polite');
     expect(announcer(wrapper).text()).toBe('UNO-1 se movió a En progreso.');
+  });
+
+  // ADR-0159 §4: the columns that take the card are marked, the others step back; the one the card is in stays as it is, and the one under the pointer says so.
+  it('steps back only the columns that do not take the card, and marks the one under it', async () => {
+    const { wrapper } = await setup();
+    drag(card(wrapper, 't1'), 'dragstart');
+    await flushPromises();
+    const refused = ['s-new', 's-open', 's-hold', 's-old'].filter((id) => column(wrapper, id).classes().includes('column--refused'));
+    expect(refused).toEqual(['s-hold', 's-old']);
+    expect(card(wrapper, 't1').classes()).toContain('card--dragging');
+    expect(column(wrapper, 's-open').find('[data-part="drop-hint"]').exists()).toBe(false);
+    drag(column(wrapper, 's-open'), 'dragover');
+    await flushPromises();
+    expect(column(wrapper, 's-open').classes()).toContain('column--hot');
+    expect(column(wrapper, 's-open').get('[data-part="drop-hint"]').text()).toBe('Suelta aquí'); // it is empty, so it is a strip, and still a destination
+    drag(column(wrapper, 's-hold'), 'dragover');
+    await flushPromises();
+    expect(column(wrapper, 's-open').classes()).not.toContain('column--hot');
+    drag(card(wrapper, 't1'), 'dragend');
+    await flushPromises();
+    expect(wrapper.findAll('.column--refused, .column--hot, .card--dragging')).toHaveLength(0);
   });
 
   it('ignores a drop on a column that is not a destination', async () => {

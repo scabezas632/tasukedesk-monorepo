@@ -25,6 +25,9 @@ export const startsCollapsed = (category: StatusCategory): boolean => COLLAPSED_
 
 const isCollapsed = (status: Status, open: OpenColumns): boolean => !(open[status.id] ?? !startsCollapsed(status.category));
 
+/** ADR-0159 §4: a column known to be empty folds by itself, unless the agent opened it. It is still counted, so it opens again when a ticket arrives. */
+const isEmpty = (status: Status, open: OpenColumns, counts: Counts): boolean => open[status.id] === undefined && counts[status.id]?.count === 0;
+
 /** ADR-0064 §3: the board counts the open columns and every archived status (its count says whether it has a column at all), never a collapsed active one. */
 const isCounted = (status: Status, open: OpenColumns): boolean => status.archived || !isCollapsed(status, open);
 
@@ -40,7 +43,7 @@ function orderedStatuses(statuses: readonly Status[], categories: readonly Statu
 }
 
 /**
- * The columns of the board (ADR-0064 §2): every active status, empty ones too, because each is a possible destination; an archived one only while it still holds tickets. The category
+ * The columns of the board (ADR-0064 §2): every active status, empty ones too (folded, ADR-0159 §4), because each is a possible destination; an archived one only while it still holds tickets. The category
  * filter of the table keeps only its own columns. A column carries its count only while the board counts it: an open one, or an archived one even collapsed. A collapsed active
  * column carries none, not even one kept from an earlier opening, since it is not counted again until it is opened and that count would go stale.
  */
@@ -49,7 +52,7 @@ export function boardColumns(statuses: readonly Status[], options: { readonly ca
     .filter((status) => !status.archived || (options.counts[status.id]?.count ?? 0) > 0)
     .map((status) => {
       const counted = isCounted(status, options.open) ? options.counts[status.id] : undefined;
-      return { status, archived: status.archived, collapsed: isCollapsed(status, options.open), count: counted === undefined ? undefined : { count: counted.count, capped: counted.capped } };
+      return { status, archived: status.archived, collapsed: isCollapsed(status, options.open) || isEmpty(status, options.open, options.counts), count: counted === undefined ? undefined : { count: counted.count, capped: counted.capped } };
     });
 }
 

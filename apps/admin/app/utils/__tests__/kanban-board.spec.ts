@@ -145,6 +145,57 @@ describe('the kanban board', () => {
     expect(board.columns.value.find((column) => column.status.id === 'waiting')?.count?.count).toBe(1);
   });
 
+  // ADR-0159 §4: an empty column is a strip that is only counted. When its count says it has tickets it opens, and the page it read while empty is read again.
+  describe('a column with no tickets', () => {
+    const empties = () => {
+      const pages: Record<string, string[]> = { new: ['t1'], open: [] };
+      const fetchPage = vi.fn((statusId: string) => Promise.resolve(page(pages[statusId] ?? [])));
+      const fetchCounts = vi.fn((statusIds: readonly string[]) => Promise.resolve(statusIds.map((id) => count(id, pages[id]?.length ?? 0))));
+      const board = createKanbanBoard<Card>({ statuses: () => STATUSES, categories: undefined, fetchPage, fetchCounts });
+      const folded = (id: string): boolean | undefined => board.columns.value.find((column) => column.status.id === id)?.collapsed;
+      return { board, pages, fetchPage, folded };
+    };
+
+    it('folds, and its page is not read again until it has some', async () => {
+      const { board, pages, fetchPage, folded } = empties();
+      await board.start();
+      expect([folded('new'), folded('open')]).toEqual([false, true]);
+      fetchPage.mockClear();
+      await board.refresh();
+      expect(fetchPage.mock.calls.map(([statusId]) => statusId)).toEqual(['new']);
+      pages.open = ['t2'];
+      await board.refresh();
+      expect(folded('open')).toBe(false);
+      expect(board.list('open')?.state.items).toEqual([{ id: 't2' }]);
+    });
+
+    it('opens with the ticket moved to it, and the column that lost its last one folds', async () => {
+      const { board, pages, folded } = empties();
+      await board.start();
+      pages.new = [];
+      pages.open = ['t1'];
+      await board.refreshColumns(['new', 'open']);
+      expect([folded('new'), folded('open')]).toEqual([true, false]);
+      expect(board.list('open')?.state.items).toEqual([{ id: 't1' }]);
+    });
+
+    it('stays open once the agent opened it, and goes back to following its count when they fold it empty', async () => {
+      const { board, pages, folded } = empties();
+      await board.start();
+      await board.toggle('open');
+      await board.refresh();
+      expect(folded('open')).toBe(false);
+      await board.toggle('open');
+      expect(folded('open')).toBe(true);
+      pages.open = ['t2'];
+      await board.refresh();
+      expect(folded('open')).toBe(false);
+      await board.toggle('open'); // folded with tickets in it: it stays folded
+      await board.refresh();
+      expect(folded('open')).toBe(true);
+    });
+  });
+
   it('counts in requests of at most 50 statuses', async () => {
     const many = Array.from({ length: 60 }, (_, index) => status(`s${String(index).padStart(2, '0')}`, 'OPEN'));
     const fetchCounts = vi.fn((statusIds: readonly string[]) => Promise.resolve(statusIds.map((id) => count(id, 1))));

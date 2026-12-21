@@ -634,7 +634,34 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
           :view="view"
           :query="route.query"
           :selected-id="activeId"
-        />
+          :breached-of="counts?.breachedOf"
+        >
+          <template #empty>
+            <UiState
+              v-if="filtered"
+              kind="empty"
+              pose="searching"
+              :title="t('inbox.noResults.title')"
+              :description="t('inbox.noResults.text')"
+            >
+              <template #actions>
+                <UiButton
+                  variant="secondary"
+                  @click="clearFilters"
+                >
+                  {{ t('inbox.filters.clear') }}
+                </UiButton>
+              </template>
+            </UiState>
+            <UiState
+              v-else
+              kind="empty"
+              pose="inbox-zero"
+              :title="t(`inbox.empty.${view}.title`)"
+              :description="t(`inbox.empty.${view}.text`)"
+            />
+          </template>
+        </KanbanBoardView>
         <UiState
           v-else-if="!directoryError"
           kind="loading"

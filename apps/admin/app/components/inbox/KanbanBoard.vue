@@ -3,6 +3,7 @@ import { computed, ref, useTemplateRef, watch } from 'vue';
 import type { TicketListItem } from '@tasuke/sdk';
 import type { LocationQueryRaw } from 'vue-router';
 import type { Lookup } from '../../utils/directory';
+import type { ColumnCount } from '../../utils/kanban';
 import type { KanbanBoard } from '../../utils/kanban-board';
 import { announcementText, refusalText } from '../../utils/kanban-moves';
 import type { KanbanMoves } from '../../utils/kanban-moves';
@@ -25,6 +26,8 @@ import KanbanColumn from './KanbanColumn.vue';
  * The page's `assignments` give the menu of a card «Asignar a» (ADR-0063 §3): the result is said in the same live region, a refusal stays on the card in words, as a move's does.
  * With the page's `selection` (ADR-0084 §7) every card has the box of its ticket; Shift+click marks the range within its column. What the page says after a bulk action
  * (`announcement`) goes in the same live region.
+ * A column without tickets is a strip, still a destination (ADR-0159 §4). While every one is, the `empty` slot says why in the room they leave. `breachedOf` is how many tickets of a status
+ * are breached, for the head of its column.
  */
 const props = withDefaults(
   defineProps<{
@@ -33,6 +36,7 @@ const props = withDefaults(
     assignments?: TicketAssignments;
     selection?: TicketSelection;
     announcement?: { readonly key: string; readonly text: string };
+    breachedOf?: ((statusId: string) => ColumnCount | undefined) | undefined;
     lookup: Lookup;
     now: number;
     view: View;
@@ -41,8 +45,9 @@ const props = withDefaults(
     /** ADR-0121 §5: the board of a VIEWER, read only: no card is dragged and the menus of the cards change nothing. */
     readOnly?: boolean;
   }>(),
-  { assignments: undefined, selection: undefined, announcement: undefined, readOnly: false },
+  { assignments: undefined, selection: undefined, announcement: undefined, breachedOf: undefined, readOnly: false },
 );
+defineSlots<{ empty?: () => unknown }>();
 const { t, te } = useI18n();
 
 /** Every card on the board: the workflow versions of their tickets are read ahead, so a drag knows its destinations at once. */
@@ -54,18 +59,32 @@ watch(
   () => void props.board.syncColumns(),
 );
 
+/** Every column the board counts is empty, and the agent neither opened nor folded any: there is nothing to look at but why. */
+const nothing = computed(() => {
+  const columns = props.board.columns.value;
+  const counted = columns.filter((column) => column.count !== undefined);
+  return counted.length > 0 && counted.every((column) => column.count?.count === 0) && columns.every((column) => column.collapsed && props.board.state.open[column.status.id] === undefined);
+});
+
 const columnsElement = useTemplateRef<HTMLElement>('columns');
 const archived = computed(() => new Set(props.board.columns.value.filter((column) => column.archived).map((column) => column.status.id)));
 const busy = (item: TicketListItem): boolean => props.moves.state.moving[item.id] !== undefined;
 const draggable = (item: TicketListItem): 'true' | 'false' => (!props.readOnly && props.moves.movable(item) && !busy(item) ? 'true' : 'false');
 /** The drag of the cards (`useKanbanDrag`): the columns that take a card are its destinations, never an archived status. */
-const { dragging, dropTargets, accepts, onDragStart, onDragOver, onDrop, endDrag, onColumnsDragOver, onColumnsDragLeave, columnsTop } = useKanbanDrag<TicketListItem>({
+const { dragging, dropTargets, accepts, over, onDragStart, onDragOver, onDrop, endDrag, onColumnsDragOver, onColumnsDragLeave, columnsTop } = useKanbanDrag<TicketListItem>({
   cards,
   columnsElement,
   targetsOf: (item) => new Set((props.moves.targets(item) ?? []).map((move) => move.statusId).filter((statusId) => !archived.value.has(statusId))),
   draggable: (item) => draggable(item) === 'true',
   label: (item) => item.number,
   drop: (item, statusId) => void props.moves.move(item, statusId),
+});
+
+/** While a card is dragged: the columns that take it are outlined (the one under it filled too) and the others step back, but the one it is in. */
+const dropClasses = (statusId: string): Record<string, boolean> => ({
+  'column--target': accepts(statusId),
+  'column--hot': over.value === statusId,
+  'column--refused': dropTargets.value !== undefined && !accepts(statusId) && dragging.value?.statusId !== statusId,
 });
 
 const has = (key: string): boolean => te(key);
@@ -156,7 +175,9 @@ function check(item: TicketListItem, range: boolean): void {
         :view="view"
         :query="query"
         :selected-id="selectedId"
-        :class="{ 'column--target': accepts(column.status.id), 'column--refused': dropTargets !== undefined && !accepts(column.status.id) }"
+        :breached="breachedOf?.(column.status.id)"
+        :hot="over === column.status.id"
+        :class="dropClasses(column.status.id)"
         :data-drop-target="dropTargets === undefined ? undefined : String(accepts(column.status.id))"
         @toggle="board.toggle(column.status.id)"
         @load-more="board.loadMore(column.status.id)"
@@ -174,6 +195,7 @@ function check(item: TicketListItem, range: boolean): void {
             :to="to"
             :moving="busy(item)"
             :draggable="draggable(item)"
+            :class="{ 'card--dragging': dragging?.id === item.id }"
             :moves="readOnly ? undefined : moves"
             :assignments="readOnly ? undefined : assignments"
             :checkable="!readOnly && selection !== undefined"
@@ -207,6 +229,12 @@ function check(item: TicketListItem, range: boolean): void {
           </UiNotice>
         </template>
       </KanbanColumn>
+      <div
+        v-if="nothing"
+        class="kanban__empty"
+      >
+        <slot name="empty" />
+      </div>
     </div>
   </div>
 </template>
@@ -225,7 +253,7 @@ function check(item: TicketListItem, range: boolean): void {
   position: relative;
   display: flex;
   align-items: stretch;
-  gap: var(--space-3);
+  gap: var(--space-2);
   /* From where the columns start to the bottom of the screen, less the padding under the board; never so short that a column shows no card (a very short window scrolls the page). */
   max-height: max(16rem, calc(100dvh - var(--kanban-top, 12rem) - var(--space-4)));
   overflow-x: auto;
@@ -243,14 +271,37 @@ function check(item: TicketListItem, range: boolean): void {
   scroll-snap-type: none;
 }
 
-/* While a card is dragged: the columns that take it are outlined, the others step back. */
 .column--target {
-  outline: 2px dashed var(--color-ink);
+  outline: 2px dashed var(--color-action-text);
   outline-offset: -2px;
 }
 
+.column--hot {
+  background: var(--color-selected);
+}
+
 .column--refused {
-  opacity: 0.55;
+  opacity: 0.5;
+}
+
+.card--dragging {
+  opacity: 0.5;
+}
+
+.kanban__empty {
+  display: grid;
+  flex: 1 1 18rem;
+  align-content: start;
+  justify-items: center;
+  min-width: 16rem;
+}
+
+/* On a phone the strips would push the words out of sight: they come first. */
+@media (max-width: 47.99rem) {
+  .kanban__empty {
+    flex-basis: calc(100% - 3.5rem);
+    order: -1;
+  }
 }
 
 /* A refused move, in words, under the card that stayed where it was. */
