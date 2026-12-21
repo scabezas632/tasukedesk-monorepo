@@ -226,7 +226,8 @@ export class TicketsController {
    * board, ADR-0064), by priority, by source or by topic (each of those filters but the status takes several values, `?priority=HIGH&priority=URGENT`: any of them, and every filter
    * given), the exact number, the number of an imported ticket in Zendesk (`zendeskNumber`, ADR-0078 §5), (`discarded=true`) the discarded tickets, (`breached=true`, ADR-0058 §4) the breached ones, (`slaAtRisk=true`, ADR-0074 §1) the ones at risk or
    * breached, (`slaAtRiskOnly=true`, ADR-0159 §6) the ones at risk and not breached and (`syncRole`, ADR-0074 §1) the ones in the holder of a sync role. The order is `sort`: `newest` (the default), `oldest`, `priority`
-   * (URGENT first), `triage` (priority, then the nearest SLA due instant, then the longest wait) or `due` (the nearest SLA due instant), each with cursors of its own: a cursor of another sort is a 422. What an agent may see is decided in the query, and the filters only take tickets away from it.
+   * (URGENT first), `triage` (priority, then the nearest SLA due instant, then the longest wait) or `due` (the nearest SLA due instant), each with cursors of its own: a cursor of another sort is a 422. ADR-0161 §9: `sort` also takes `subject`, `status`, `assignee`, `lastMessage` and `customField` (with `sortCustomFieldId`), and `direction` (`asc` or `desc`)
+   * for those and for `priority` and `due`: the tickets without a value last in both directions. What an agent may see is decided in the query, and the filters only take tickets away from it.
    */
   @Get()
   @UseGuards(AgentAuthGuard)
@@ -243,6 +244,8 @@ export class TicketsController {
         ...(query.statusId === undefined ? {} : { statusId: query.statusId }),
         ...(query.assignee === undefined ? {} : { assignees: query.assignee }),
         ...(query.sort === undefined ? {} : { sort: query.sort }),
+        ...(query.direction === undefined ? {} : { direction: query.direction }), // ADR-0161 §9
+        ...(query.sortCustomFieldId === undefined ? {} : { sortCustomFieldId: query.sortCustomFieldId }),
         ...(query.number === undefined ? {} : { number: query.number }),
         ...(query.zendeskNumber === undefined ? {} : { zendeskNumber: query.zendeskNumber }), // ADR-0078 §5
         ...(query.priority === undefined ? {} : { priorities: query.priority }),

@@ -103,6 +103,7 @@ import { ProductsCannedResponseProductDirectory, ProductsCannedResponseTeamDirec
 import { AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_PRODUCT_LIST, AUTOMATION_PRODUCT_NOTICES } from '../automations/automations.tokens.js';
 import { ProductsAutomationDirectory } from './infrastructure/automation-directories.js';
 import { CANNED_RESPONSE_PRODUCT_DIRECTORY, CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY } from '../canned-responses/canned-responses.tokens.js';
+import { ProductsStatusBoardDirectory, TICKET_STATUS_BOARD_DIRECTORY } from './infrastructure/ticketing-status-board.directory.js';
 import { ProductsActivityDirectory, ProductsAliasDirectory, ProductsCompanyTagDirectory, ProductsCustomFieldFormDirectory, ProductsIntakeDirectory, ProductsInternalRequestTargetDirectory, ProductsStatusDirectory, ProductsReplySettingsDirectory, ProductsTagDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWidgetOriginDirectory, ProductsWorkflowDirectory, ProductsWorkflowMigrationDirectory } from './infrastructure/ticketing-directories.js';
 import { TeamMembershipDirectory } from './infrastructure/team-membership.directory.js';
 import { SLA_POLICY_EXPORTS, SLA_POLICY_PROVIDERS } from './sla-policies.providers.js';
@@ -493,6 +494,8 @@ class ProductsTaskRegistration implements OnModuleInit {
     { provide: TICKET_TAG_DIRECTORY, useFactory: (catalogs: TagCatalogRepository) => new ProductsTagDirectory(catalogs), inject: [TAG_CATALOG_REPOSITORY] },
     { provide: TICKET_COMPANY_TAG_DIRECTORY, useFactory: (assignments: CompanyTagAssignments) => new ProductsCompanyTagDirectory(assignments), inject: [COMPANY_TAG_ASSIGNMENTS] },
     { provide: TICKET_STATUS_DIRECTORY, useFactory: (catalogs: StatusCatalogRepository) => new ProductsStatusDirectory(catalogs), inject: [STATUS_CATALOG_REPOSITORY] },
+    // ADR-0161 §5: every status with its category and name, for the ticket list's order by status.
+    { provide: TICKET_STATUS_BOARD_DIRECTORY, useFactory: (catalogs: StatusCatalogRepository) => new ProductsStatusBoardDirectory(catalogs), inject: [STATUS_CATALOG_REPOSITORY] },
     { provide: TICKET_TEAM_DIRECTORY, useFactory: (teams: TeamRepository) => new ProductsTeamDirectory(teams), inject: [TEAM_REPOSITORY] },
     { provide: ESCALATION_TEAM_DIRECTORY, useFactory: (teams: TeamRepository) => new ProductsEscalationTeamDirectory(teams), inject: [TEAM_REPOSITORY] },
     // ADR-0080: what the quick replies ask of products (a team's product, level and name, the topics of a product, a product's name).
@@ -573,6 +576,7 @@ class ProductsTaskRegistration implements OnModuleInit {
     GetPublicWidgetAppearance,
     ...WIDGET_LOGO_EXPORTS,
     ...PRODUCT_DELETION_EXPORTS,
+    TICKET_STATUS_BOARD_DIRECTORY,
     CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness, RenameProduct, RenameTeam, DeactivateProduct, ReactivateProduct,
     TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, GROUP_MEMBERSHIP_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_EXPIRY_PREVIEW, SIGNATURE_FILES_IN_USE_READER, PRODUCT_WIDGET_APPEARANCES,
     TICKET_PUBLIC_PAGE_APPEARANCE_DIRECTORY, TICKET_INTAKE_DIRECTORY, TICKET_PRODUCT_ACTIVITY_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY, TICKET_WIDGET_ORIGIN_DIRECTORY, TICKET_ALIAS_DIRECTORY, TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, ESCALATION_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_WORKFLOW_MIGRATION_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, PRODUCT_SLA_READER,

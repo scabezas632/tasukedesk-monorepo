@@ -9,6 +9,7 @@ import type { DiscardReason, TicketOriginKind, TicketPriority, TicketSource } fr
 import type { TicketSort } from '../../application/ticket-cursor.js';
 import type { CustomFieldFilter } from '../../domain/ticket-custom-field-filter.js';
 import { customFieldsOf, slaOf } from './mongo-ticket.repository.js';
+import { assigneeIdsInUse, pageByColumn } from './mongo-ticket-column-order.js';
 import type { TicketDoc } from './ticket.schema.js';
 
 /** The order of the list: newest first, the id breaking a tie of instants. Both never change, so a page is the same page whatever happens to the tickets. */
@@ -29,7 +30,7 @@ export const TICKET_LIST_SORTS = {
 /** What the store reads of a ticket for a list: everything but the address of the requester (golden rule 7: the list does not need it, so it is not even read). */
 export const TICKET_LIST_PROJECTION = { 'contact.pii.email': 0 } as const;
 
-type Clause = Record<string, unknown>;
+export type Clause = Record<string, unknown>;
 
 /** The scope as a clause of the query (`TicketAccessPolicy.readerOf` for an agent, ADR-0063), or `undefined` when it lets nothing through. */
 export function visibleBy(scope: TicketVisibilityScope): Clause | undefined {
@@ -203,7 +204,7 @@ export function ticketCountFilter(criteria: TicketCountCriteria, statusId: strin
  * is the last activity: the tickets of a higher rank, or of the same rank and a later due key, or the same due key and a later last activity (they waited less), or the same instant
  * and a greater id. `undefined` for a cursor whose id is not an id, like a filter that is not one.
  */
-function keysetAfter(sort: TicketSort, after: NonNullable<TicketListCriteria['after']>): Clause | undefined {
+export function keysetAfter(sort: TicketSort, after: NonNullable<TicketListCriteria['after']>): Clause | undefined {
   const { createdAt } = after;
   const id = canonicalUuid(after.id);
   if (id === undefined) return undefined;
@@ -231,7 +232,7 @@ function keysetAfter(sort: TicketSort, after: NonNullable<TicketListCriteria['af
  * The projection of a page: without the requester's address, and without the custom field values unless a column asks for them (ADR-0118 §10: then the row keeps
  * only the values of those fields).
  */
-const projectionOf = (criteria: { readonly customFieldColumns?: readonly string[] }) => (criteria.customFieldColumns === undefined ? { ...TICKET_LIST_PROJECTION, customFields: 0 } : TICKET_LIST_PROJECTION);
+export const projectionOf = (criteria: { readonly customFieldColumns?: readonly string[] }) => (criteria.customFieldColumns === undefined ? { ...TICKET_LIST_PROJECTION, customFields: 0 } : TICKET_LIST_PROJECTION);
 
 /** The values of the fields asked as columns, in the ticket's order; `undefined` when no column was asked. */
 const columnValuesOf = (doc: TicketDoc, columns: readonly string[] | undefined) => {
@@ -240,7 +241,7 @@ const columnValuesOf = (doc: TicketDoc, columns: readonly string[] | undefined) 
   return customFieldsOf(doc).filter((value) => wanted.has(value.fieldId));
 };
 
-const rowOf = (doc: TicketDoc, columns?: readonly string[]): TicketListRow => {
+export const rowOf = (doc: TicketDoc, columns?: readonly string[]): TicketListRow => {
   if (doc.productId === null || doc.ownerTeamId === null) throw new Error(`The ticket ${fromBinary(doc._id)} is listed but has no product or owner team`); // the query only asks for them
   // A ticket in a workflow is in its status; a discarded one is listed with the place it had (ADR-0024). The query only selects documents that have one or the other.
   const discard = doc.state === 'DISCARDED' ? doc.discard : null;
@@ -456,7 +457,13 @@ export class MongoTicketListReader implements TicketListReader {
     return counts;
   }
 
+  /** ADR-0161 §9: every agent that holds a ticket: a distinct over the index `tenantId, assigneeId` (a few seeks, not a scan). */
+  async assigneeIdsInUse(): Promise<readonly string[]> {
+    return assigneeIdsInUse(this.tickets);
+  }
+
   async page(criteria: TicketListCriteria): Promise<readonly TicketListRow[]> {
+    if (criteria.columnOrder !== undefined) return pageByColumn(this.tickets, criteria, criteria.columnOrder);
     const filter = ticketListFilter(criteria);
     if (filter === undefined) return [];
     // The driver's collection, not the model: Mongoose casts a BSON UUID and refuses `$lt` on it, and the keyset needs it on `_id`.

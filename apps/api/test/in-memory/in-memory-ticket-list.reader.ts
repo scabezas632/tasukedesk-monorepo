@@ -1,13 +1,14 @@
-import type { ContactTicketListCriteria, CustomerTicketListRow, OpenTicketsOfContactCriteria, TicketCountCriteria, TicketCountDate, TicketCountDimension, TicketGroupCountRow, TicketListCriteria, TicketListReader, TicketListRow, TicketRowsCriteria, TicketStatusCountRow } from '../../src/ticketing/application/ports/ticket-list.reader.js';
+import type { TicketColumnOrder, ContactTicketListCriteria, CustomerTicketListRow, OpenTicketsOfContactCriteria, TicketCountCriteria, TicketCountDate, TicketCountDimension, TicketGroupCountRow, TicketListCriteria, TicketListReader, TicketListRow, TicketRowsCriteria, TicketStatusCountRow } from '../../src/ticketing/application/ports/ticket-list.reader.js';
 import { canSeeInScope } from '../../src/ticketing/application/ticket-visibility.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 import { customerSubjectOf, importedSourceOf } from '../../src/ticketing/domain/ticket.js';
 import type { TicketSnapshot } from '../../src/ticketing/domain/ticket.js';
 import { PRIORITY_RANK } from '../../src/ticketing/domain/ticket-vocabulary.js';
-import { copyTicketSla, slaBreachAtOf, slaDueKeyOf } from '../../src/ticketing/domain/ticket-sla.js';
+import { NO_SLA_DUE, copyTicketSla, slaBreachAtOf, slaDueKeyOf } from '../../src/ticketing/domain/ticket-sla.js';
 import { isSlaAtRiskAsOf } from '../../src/ticketing/application/sla-at-risk.js';
 import type { CustomFieldFilter } from '../../src/ticketing/domain/ticket-custom-field-filter.js';
 import type { TicketCustomFieldValue } from '../../src/ticketing/domain/ticket-custom-fields.js';
+import { customFieldSortValueOf, TEXT_COLLATOR } from '../../src/ticketing/application/ticket-column-order.js';
 import type { InMemoryTicketRepository } from './in-memory-ticket.repository.js';
 
 /**
@@ -172,13 +173,66 @@ export class InMemoryTicketListReader implements TicketListReader {
       .filter((s) => inRange(new Date(s.createdAt), criteria.createdFrom, criteria.createdTo))
       .filter((s) => (criteria.solvedFrom === undefined && criteria.solvedTo === undefined) || (s.solvedAt !== null && inRange(new Date(s.solvedAt), criteria.solvedFrom, criteria.solvedTo)))
       .filter((s) => criteria.customFields === undefined || criteria.customFields.every((filter) => matchesCustomField(s.customFields, filter)))
-      .filter(afterCursor)
-      .sort(order);
+      .filter((s) => criteria.columnOrder !== undefined || afterCursor(s))
+      .sort(criteria.columnOrder !== undefined ? () => 0 : order);
     return rows;
   }
 
+  /**
+   * ADR-0161 §5, §9: the tickets of the query in the order of a column, from the place of `columnAfter` on: no value last in both directions, a tie in the order of triage
+   * (`priorityRank, slaDueKey, lastMessageAt, id`, ascending whatever the direction). The store reads it segment by segment; this sorts what the filters let through.
+   */
+  private byColumn(criteria: TicketListCriteria, order: TicketColumnOrder): TicketSnapshot[] {
+    const rank = (s: TicketSnapshot): number => PRIORITY_RANK[s.priority];
+    const due = (s: TicketSnapshot): number => slaDueKeyOf(s.sla ?? null).getTime();
+    const sign = (direction: 'asc' | 'desc'): number => (direction === 'asc' ? 1 : -1);
+    const byId = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+    const triage = (a: TicketSnapshot, b: TicketSnapshot): number => rank(a) - rank(b) || due(a) - due(b) || a.lastMessageAt.getTime() - b.lastMessageAt.getTime() || byId(a.id, b.id);
+    const placeOf = (s: TicketSnapshot) => (s.state.type === 'PRODUCT' ? s.state : s.state.type === 'DISCARDED' ? s.state.previous : null);
+    // The value of a ticket in the order: a group's place, or the value to compare (`null`: none, so last). Groups not listed are not in the answer (`undefined`).
+    const valueOf = (s: TicketSnapshot): number | string | null | undefined => {
+      switch (order.by) {
+        case 'priority':
+          return rank(s);
+        case 'status': {
+          const at = order.groups.indexOf(placeOf(s)?.statusId ?? '');
+          return at < 0 ? undefined : at;
+        }
+        case 'assignee': {
+          if (s.assigneeId === null) return order.groups.length; // nobody: after every listed agent
+          const at = order.groups.indexOf(s.assigneeId);
+          return at < 0 ? undefined : at;
+        }
+        case 'subject':
+          return s.subject;
+        case 'due':
+          return due(s) === NO_SLA_DUE.getTime() ? null : due(s);
+        case 'lastMessage':
+          return s.lastMessageAt.getTime();
+        case 'customField':
+          return customFieldSortValueOf(order.field, s.customFields);
+      }
+    };
+    const direction = 'direction' in order ? order.direction : 'asc'; // a group order is already in the direction asked
+    const isText = order.by === 'subject' || (order.by === 'customField' && order.field.type === 'TEXT');
+    const compareValues = (a: number | string, b: number | string): number => (isText ? TEXT_COLLATOR.compare(String(a), String(b)) : typeof a === 'number' && typeof b === 'number' ? a - b : a < b ? -1 : a > b ? 1 : 0);
+    const compare = (a: TicketSnapshot, b: TicketSnapshot): number => {
+      const [va, vb] = [valueOf(a) ?? null, valueOf(b) ?? null];
+      if (va === null || vb === null) return va === vb ? triage(a, b) : va === null ? 1 : -1; // no value last in both directions
+      return sign(direction) * compareValues(va, vb) || triage(a, b);
+    };
+    const rows = this.matching({ ...criteria, columnOrder: order }).filter((s) => valueOf(s) !== undefined || (order.by !== 'status' && order.by !== 'assignee')).sort(compare);
+    const last = criteria.columnAfter;
+    if (last === undefined) return rows;
+    const lastSnapshot = this.tickets.snapshots().find((s) => s.id === last.id);
+    // The position is the row read again: its place now, wherever the ticket is (a ticket changed meanwhile moves the page, pages are no snapshot).
+    const at = lastSnapshot === undefined ? undefined : rows.findIndex((s) => s.id === last.id);
+    if (lastSnapshot !== undefined && at !== undefined && at >= 0) return rows.slice(at + 1);
+    return rows.filter((s) => lastSnapshot !== undefined && compare(s, lastSnapshot) > 0);
+  }
+
   page(criteria: TicketListCriteria): Promise<readonly TicketListRow[]> {
-    const rows = this.matching(criteria).slice(0, criteria.limit);
+    const rows = (criteria.columnOrder === undefined ? this.matching(criteria) : this.byColumn(criteria, criteria.columnOrder)).slice(0, criteria.limit);
     const columns = criteria.customFieldColumns?.flatMap((id) => canonicalUuid(id) ?? []);
     return Promise.resolve(rows.map((s) => rowOf(s, this.tickets.companyTagIdsOf(s.id), columns)));
   }
@@ -193,6 +247,11 @@ export class InMemoryTicketListReader implements TicketListReader {
       const row = rows.get(id);
       return row === undefined ? [] : [row];
     });
+  }
+
+  /** ADR-0161 §9: the agents that hold any ticket, in no order. */
+  assigneeIdsInUse(): Promise<readonly string[]> {
+    return Promise.resolve([...new Set(this.tickets.snapshots().flatMap((s) => (s.assigneeId === null ? [] : [s.assigneeId])))]);
   }
 
   /** ADR-0064 §5: the page's query for each status, every ticket of it, cut at the cap: the same scope and filters as `page`, so a count never holds what a page would not show. */

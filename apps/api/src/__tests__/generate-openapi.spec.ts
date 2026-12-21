@@ -122,7 +122,7 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
       const { paths } = await documentOf();
       const operation = paths['/v1/tickets']?.['get'] as unknown as { parameters: Array<{ in: string; name: string; required?: boolean }> };
       expect(operation.parameters.filter((p) => p.in === 'query').map((p) => [p.name, p.required ?? false]).sort()).toEqual(
-        [['assignee', false], ['breached', false], ['companyId', false], ['companyTagId', false], ['contactId', false], ['createdFrom', false], ['createdTo', false], ['cursor', false], ['customField', false], ['customFieldColumn', false], ['discarded', false], ['limit', false], ['number', false], ['ownerTeamId', false], ['priority', false], ['productId', false], ['slaAtRisk', false], ['slaAtRiskOnly', false], ['solvedFrom', false], ['solvedTo', false], ['sort', false], ['source', false], ['statusCategory', false], ['statusId', false], ['syncRole', false], ['tagId', false], ['topicId', false], ['topicScope', false], ['zendeskNumber', false]],
+        [['assignee', false], ['breached', false], ['companyId', false], ['companyTagId', false], ['contactId', false], ['createdFrom', false], ['createdTo', false], ['cursor', false], ['customField', false], ['customFieldColumn', false], ['direction', false], ['discarded', false], ['limit', false], ['number', false], ['ownerTeamId', false], ['priority', false], ['productId', false], ['slaAtRisk', false], ['slaAtRiskOnly', false], ['solvedFrom', false], ['solvedTo', false], ['sort', false], ['sortCustomFieldId', false], ['source', false], ['statusCategory', false], ['statusId', false], ['syncRole', false], ['tagId', false], ['topicId', false], ['topicScope', false], ['zendeskNumber', false]],
       );
     });
 

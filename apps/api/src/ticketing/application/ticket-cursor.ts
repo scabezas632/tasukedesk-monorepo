@@ -98,3 +98,54 @@ export function decodeListCursor(text: string): Option<ListCursor> {
   if (typeof due !== 'number' || !Number.isInteger(due) || due < 0 || due > MAX_INSTANT) return None;
   return Some({ sort, createdAt: new Date(instant), id: canonical, priorityRank: rank, slaDueKey: new Date(due) });
 }
+
+/** ADR-0161 §9: the orders of a column of the inbox that are new: each puts the tickets without a value last, in both directions. */
+export type ColumnSort = 'subject' | 'status' | 'assignee' | 'lastMessage' | 'customField';
+export const COLUMN_SORTS: readonly ColumnSort[] = Object.freeze(['subject', 'status', 'assignee', 'lastMessage', 'customField']);
+export const isColumnSort = (value: string): value is ColumnSort => (COLUMN_SORTS as readonly string[]).includes(value);
+
+/** ADR-0161 §9: `asc` is the first click on a column. */
+export type SortDirection = 'asc' | 'desc';
+export const isSortDirection = (value: string): value is SortDirection => value === 'asc' || value === 'desc';
+
+/** The orders a `direction` can be given to: the new ones, and `priority` and `due` (which without it are what they were). */
+export type ColumnOrderSort = ColumnSort | 'priority' | 'due';
+export const isColumnOrderSort = (value: string): value is ColumnOrderSort => isColumnSort(value) || value === 'priority' || value === 'due';
+
+/**
+ * ADR-0161 §9: where a page of an order by a column ended. Only the order, its direction (and the field of `customField`) and the id of the last row: the position of
+ * that row in the order (its subject, its name, its value) is read again from the row, within the scope of the agent who asks, so the cursor never carries a subject, a
+ * name or a field value (it travels in the URL) and cannot be used to learn one. Unsigned, as the others: whoever edits it only chooses where to start.
+ */
+export interface ColumnCursor {
+  readonly sort: ColumnOrderSort;
+  readonly direction: SortDirection;
+  /** Only `customField`: the field it orders by. */
+  readonly fieldId?: string;
+  readonly id: string;
+}
+
+const COLUMN_CODE = 'c';
+
+export function encodeColumnCursor(cursor: ColumnCursor): string {
+  return Buffer.from(JSON.stringify([COLUMN_CODE, cursor.sort, cursor.direction, cursor.fieldId ?? null, cursor.id])).toString('base64url');
+}
+
+/** `None` for anything that is not a cursor of a column this module made. */
+export function decodeColumnCursor(text: string): Option<ColumnCursor> {
+  if (text === '' || text.length > MAX_CURSOR_LENGTH || !/^[A-Za-z0-9_-]+$/.test(text)) return None;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(text, 'base64url').toString('utf8'));
+  } catch {
+    return None;
+  }
+  if (!Array.isArray(parsed) || parsed.length !== 5 || parsed[0] !== COLUMN_CODE) return None;
+  const [, sort, direction, field, id] = parsed as [unknown, unknown, unknown, unknown, unknown];
+  if (typeof sort !== 'string' || !isColumnOrderSort(sort) || typeof direction !== 'string' || !isSortDirection(direction)) return None;
+  const canonicalId = typeof id === 'string' ? canonicalUuid(id) : undefined;
+  if (canonicalId === undefined) return None;
+  if (sort !== 'customField') return field === null ? Some({ sort, direction, id: canonicalId }) : None;
+  const fieldId = typeof field === 'string' ? canonicalUuid(field) : undefined;
+  return fieldId === undefined ? None : Some({ sort, direction, fieldId, id: canonicalId });
+}

@@ -24,6 +24,7 @@ import { contactTicketListFilter, CUSTOMER_TICKET_LIST_PROJECTION, MongoTicketLi
 import { MongoTicketRepository } from '../mongo-ticket.repository.js';
 import { TicketSchema } from '../ticket.schema.js';
 import type { TicketDoc } from '../ticket.schema.js';
+import { ticketListColumnOrderContract } from './ticket-list-column-order.contract.js';
 import { ADA, CONTACT, PRODUCT_A, PRODUCT_B, STATUS_NEW, STATUS_OPEN, TEAM_1, TEAM_2, TEAM_3, ticketListReaderContract } from './ticket-list.reader.contract.js';
 import { scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 
@@ -123,7 +124,7 @@ describe('MongoTicketListReader', () => {
     await tickets.collection.insertMany(docs);
   };
 
-  ticketListReaderContract(() =>
+  const world = () =>
     Promise.resolve({
       reader,
       tickets: repository,
@@ -131,8 +132,9 @@ describe('MongoTicketListReader', () => {
       setCompanyTagIds: async (ticketId: string, tagIds: readonly string[]) => {
         await tickets.collection.updateOne({ _id: toBinary(ticketId) }, { $set: { companyTagIds: tagIds.map(toBinary) } });
       },
-    }),
-  );
+    });
+  ticketListReaderContract(world);
+  ticketListColumnOrderContract(world);
 
   describe('what it asks the store', () => {
     it('does not read the address of the requester: the projection leaves it out, and the rows have none', async () => {

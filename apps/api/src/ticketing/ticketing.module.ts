@@ -159,6 +159,10 @@ import { SetTicketSatisfactionSurveySuppressed } from './application/set-ticket-
 import { DiscardTicket } from './application/discard-ticket.js';
 import { GetTicket } from './application/get-ticket.js';
 import { ListMyTickets } from './application/list-my-tickets.js';
+import { TICKET_LIST_AGENT_NAMES } from '../identity/infrastructure/ticket-list-agent-names.js';
+import { TICKET_STATUS_BOARD_DIRECTORY } from '../products/infrastructure/ticketing-status-board.directory.js';
+import type { AgentNamesDirectory } from './application/ports/agent.directory.js';
+import type { StatusBoardDirectory } from './application/ports/status-board.directory.js';
 import { ListTickets } from './application/list-tickets.js';
 import { OriginCustomers } from './application/origin-customers.js';
 import { TicketListFilters } from './application/ticket-list-filters.js';
@@ -890,8 +894,10 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     },
     {
       provide: ListTickets,
-      useFactory: (reader: TicketListReader, filters: TicketListFilters, sla: TicketSlaReadout, originCustomers: OriginCustomers) => new ListTickets(reader, filters, sla, originCustomers),
-      inject: [TICKET_LIST_READER, TicketListFilters, TicketSlaReadout, OriginCustomers],
+      // ADR-0161 §5, §9: the order by status, assignee and custom field resolves statuses, names and options through ports of its own.
+      useFactory: (reader: TicketListReader, filters: TicketListFilters, sla: TicketSlaReadout, originCustomers: OriginCustomers, agentNames: AgentNamesDirectory, statuses: StatusBoardDirectory, customFields: CustomFieldFormDirectory) =>
+        new ListTickets(reader, filters, sla, originCustomers, { agentNames, statuses, customFields }),
+      inject: [TICKET_LIST_READER, TicketListFilters, TicketSlaReadout, OriginCustomers, TICKET_LIST_AGENT_NAMES, TICKET_STATUS_BOARD_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY],
     },
     {
       // ADR-0064 §5: the totals of the columns of the board, with the list's scope and filters.

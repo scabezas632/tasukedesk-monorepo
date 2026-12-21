@@ -6,8 +6,15 @@ import { InvalidTicketQueryError } from '../domain/ticketing.errors.js';
 import type { CustomFieldFilterNeedsProductError, TicketListNotAllowedError } from '../domain/ticketing.errors.js';
 import type { OriginCustomers, OriginCustomerView } from './origin-customers.js';
 import type { TicketListReader, TicketListRow } from './ports/ticket-list.reader.js';
-import { decodeListCursor, decodeTicketCursor, encodeListCursor, isTicketSort } from './ticket-cursor.js';
-import type { TicketCursor, TicketSort } from './ticket-cursor.js';
+import { decodeColumnCursor, decodeListCursor, decodeTicketCursor, encodeColumnCursor, encodeListCursor, isColumnOrderSort, isColumnSort, isSortDirection, isTicketSort } from './ticket-cursor.js';
+import type { ColumnOrderSort, SortDirection, TicketCursor, TicketSort } from './ticket-cursor.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import type { AgentNamesDirectory } from './ports/agent.directory.js';
+import type { CustomFieldFormDirectory } from './ports/custom-field-form.directory.js';
+import type { StatusBoardDirectory } from './ports/status-board.directory.js';
+import type { TicketColumnOrder, TicketListCriteria } from './ports/ticket-list.reader.js';
+import { assigneeGroupsOf, statusGroupsOf } from './ticket-column-order.js';
+import type { ResolvedTicketFilters } from './ticket-list-filters.js';
 import { slaDueKeyOf } from '../domain/ticket-sla.js';
 import type { TicketListFilterQuery, TicketListFilters } from './ticket-list-filters.js';
 import type { TicketSlaReadout, TicketSlaView } from './ticket-sla-readout.js';
@@ -34,6 +41,13 @@ export interface ListTicketsQuery extends TicketListFilterQuery {
   readonly actor: ActorRef;
   /** `newest` (the default), `oldest`, `priority` (URGENT first, the newest first within each) `triage` (URGENT first, the longest wait first within each) or `due` (the nearest SLA due instant first). Each has cursors of its own. */
   readonly sort?: string;
+  /**
+   * ADR-0161 §5, §9: `asc` (the default of the orders of a column) or `desc`, for `priority` and `due` (which without it are what they were), `subject`, `status`, `assignee`,
+   * `lastMessage` and `customField`: the tickets without a value last in both directions, a tie in the order of `triage`. For any other order it is refused (`direction`).
+   */
+  readonly direction?: string;
+  /** ADR-0161 §9: the field `sort=customField` orders by: a field of the product asked, not archived. Refused (`sortCustomFieldId`) with another order. */
+  readonly sortCustomFieldId?: string;
   /** Tickets per page, from 1 to 100; 25 when it is not given. */
   readonly limit?: number;
   /** Where the previous page ended: the `nextCursor` it answered. */
@@ -52,6 +66,43 @@ export interface TicketPage {
   /** Where the next page begins, or `null` when this one was the last. */
   readonly nextCursor: string | null;
 }
+
+/** What the orders by status, assignee and custom field read, each through a port of its own so that the ones that read less stay narrow (ADR-0161 §5, §9). */
+export interface ColumnOrderDirectories {
+  readonly agentNames: AgentNamesDirectory;
+  readonly statuses: StatusBoardDirectory;
+  readonly customFields: Pick<CustomFieldFormDirectory, 'catalogOf'>;
+}
+
+/** An order by a column, validated: which, in which direction and, for `customField`, which field. */
+interface ColumnRequest {
+  readonly sort: ColumnOrderSort;
+  readonly direction: SortDirection;
+  readonly fieldId?: string;
+}
+
+/**
+ * ADR-0161 §9: whether the query asks an order by a column, and whether what it gives is coherent. `direction` is only for `priority`, `due` and the orders of a column;
+ * `sortCustomFieldId` only for `customField`, which needs a product. A 422 names what is wrong. `undefined`: the orders of before, untouched.
+ */
+function columnRequestOf(query: ListTicketsQuery): Result<ColumnRequest | undefined, InvalidTicketQueryError> {
+  const { sort, direction, sortCustomFieldId } = query;
+  if (sort !== undefined && !isTicketSort(sort) && !isColumnSort(sort)) return Err(new InvalidTicketQueryError('sort'));
+  if (direction !== undefined && (!isSortDirection(direction) || sort === undefined || !isColumnOrderSort(sort))) return Err(new InvalidTicketQueryError('direction'));
+  if (sortCustomFieldId !== undefined && sort !== 'customField') return Err(new InvalidTicketQueryError('sortCustomFieldId'));
+  if (sort === undefined || !isColumnOrderSort(sort) || ((sort === 'priority' || sort === 'due') && direction === undefined)) return Ok(undefined);
+  const way: SortDirection = direction !== undefined && isSortDirection(direction) ? direction : 'asc';
+  if (sort !== 'customField') return Ok({ sort, direction: way });
+  if (query.productId === undefined) return Err(new InvalidTicketQueryError('productId'));
+  const fieldId = sortCustomFieldId === undefined ? undefined : canonicalUuid(sortCustomFieldId);
+  return fieldId === undefined ? Err(new InvalidTicketQueryError('sortCustomFieldId')) : Ok({ sort, direction: way, fieldId });
+}
+
+/** The products whose statuses an order reads: the one asked, or every product the scope reaches. */
+const productsOf = (filters: ResolvedTicketFilters): readonly string[] => (filters.productId === undefined ? [...new Set([...filters.scope.wholeProductIds, ...filters.scope.memberProductIds])] : [filters.productId]);
+
+/** Both lists when both are given, else the one given: the statuses a ticket must be in to pass every filter on them. */
+const intersect = (a: readonly string[] | undefined, b: readonly string[] | undefined): readonly string[] | undefined => (a === undefined ? b : b === undefined ? a : a.filter((id) => b.includes(id)));
 
 export type ListTicketsError = TicketListNotAllowedError | InvalidTicketQueryError | CustomFieldFilterNeedsProductError;
 
@@ -87,11 +138,16 @@ export class ListTickets {
     private readonly sla: TicketSlaReadout,
     /** ADR-0147: who the internal requests of the page are about; without it, no row says so. */
     private readonly originCustomers?: OriginCustomers,
+    /** ADR-0161 §5, §9: what the orders by status, assignee and custom field resolve names and options with; without it those orders are refused (`sort`). */
+    private readonly columns?: ColumnOrderDirectories,
   ) {}
 
   async execute(query: ListTicketsQuery): Promise<Result<TicketPage, ListTicketsError>> {
     const granted = this.filters.scopeOf(query.actor);
     if (granted.isErr()) return granted;
+    const requested = columnRequestOf(query);
+    if (requested.isErr()) return requested;
+    if (requested.unwrap() !== undefined) return this.executeByColumn(query, requested.unwrap() as ColumnRequest, granted.unwrap());
     const paged = this.pageOf(query);
     if (paged.isErr()) return paged;
     const resolved = await this.filters.resolve(query, granted.unwrap());
@@ -103,14 +159,92 @@ export class ListTickets {
     const rows = await this.reader.page({ ...filters, sort, ...(after === undefined ? {} : { after }), limit: limit + 1 });
     const shown = rows.slice(0, limit);
     const last = shown[shown.length - 1];
+    const items = await this.itemsOf(query.actor, shown);
+    return Ok({ items, nextCursor: rows.length > limit && last !== undefined ? encodeListCursor({ sort, ...positionOf(sort, last) }) : null });
+  }
+
+  /** The rows of a page as the agent gets them: each with its SLA read now and, on an internal request, who it is about. */
+  private async itemsOf(actor: ActorRef, shown: readonly TicketListRow[]): Promise<TicketListItem[]> {
     const slaOf = await this.sla.viewerFor(shown.flatMap((row) => (row.sla === null ? [] : [row.productId])));
-    const customerOf = await this.originCustomers?.viewerFor(query.actor, shown);
-    const items = shown.map(({ sla, ...row }): TicketListItem => {
+    const customerOf = await this.originCustomers?.viewerFor(actor, shown);
+    return shown.map(({ sla, ...row }): TicketListItem => {
       const view = slaOf(row.productId, sla);
       const originCustomer = customerOf?.(row.id);
       return { ...row, ...(view === undefined ? {} : { sla: view }), ...(originCustomer === undefined ? {} : { originCustomer }) };
     });
-    return Ok({ items, nextCursor: rows.length > limit && last !== undefined ? encodeListCursor({ sort, ...positionOf(sort, last) }) : null });
+  }
+
+  /**
+   * ADR-0161 §5, §9: the page in the order of a column. The use case turns names, statuses and options into ordered ids (the reader knows no names), asks the store for one
+   * row more than it shows and answers a cursor of the order, the direction and the id of the last row: its subject, name or value is read again, WITHIN the scope of
+   * the agent, so the cursor tells nobody what a ticket they may not see holds, and a last row that is no longer visible is a cursor that is no longer valid (422).
+   */
+  private async executeByColumn(query: ListTicketsQuery, request: ColumnRequest, scope: Awaited<ReturnType<TicketListFilters['scopeOf']>> extends infer R ? (R extends { unwrap(): infer V } ? V : never) : never): Promise<Result<TicketPage, ListTicketsError>> {
+    const paged = pageOf(query.limit === undefined ? {} : { limit: query.limit });
+    if (paged.isErr()) return paged;
+    const { limit } = paged.unwrap();
+    let cursorId: string | undefined;
+    if (query.cursor !== undefined) {
+      const cursor = decodeColumnCursor(query.cursor);
+      if (cursor.isNone() || cursor.unwrap().sort !== request.sort || cursor.unwrap().direction !== request.direction || cursor.unwrap().fieldId !== request.fieldId) return Err(new InvalidTicketQueryError('cursor')); // a cursor of another order is not this list's
+      cursorId = cursor.unwrap().id;
+    }
+    const resolved = await this.filters.resolve(query, scope);
+    if (resolved.isErr()) return resolved;
+    const filters = resolved.unwrap();
+    if (filters === undefined) return Ok({ items: [], nextCursor: null });
+    const ordered = await this.orderOf(request, filters);
+    if (ordered.isErr()) return ordered;
+    const { order, criteria } = ordered.unwrap();
+    let columnAfter: TicketListRow | undefined;
+    if (cursorId !== undefined) {
+      // The scope is part of this read too: the last row is read as any page reads, and what the agent may not see is not read.
+      const found = await this.reader.rowsByIds({ scope: filters.scope, ...(filters.discarded === undefined ? {} : { discarded: filters.discarded }), ...(request.fieldId === undefined ? {} : { customFieldColumns: [request.fieldId] }) }, [cursorId]);
+      columnAfter = found[0];
+      if (columnAfter === undefined) return Err(new InvalidTicketQueryError('cursor'));
+    }
+    const rows = await this.reader.page({ ...criteria, columnOrder: order, ...(columnAfter === undefined ? {} : { columnAfter }), limit: limit + 1 });
+    const shown = rows.slice(0, limit);
+    const last = shown[shown.length - 1];
+    const items = await this.itemsOf(query.actor, shown);
+    const next = rows.length > limit && last !== undefined ? encodeColumnCursor({ sort: request.sort, direction: request.direction, ...(request.fieldId === undefined ? {} : { fieldId: request.fieldId }), id: last.id }) : null;
+    return Ok({ items, nextCursor: next });
+  }
+
+  /** The order as data for the reader, and the criteria with what the order adds to the filters (never anything that widens them). */
+  private async orderOf(request: ColumnRequest, filters: ResolvedTicketFilters): Promise<Result<{ order: TicketColumnOrder; criteria: Omit<TicketListCriteria, 'limit'> }, InvalidTicketQueryError>> {
+    const { sort, direction } = request;
+    if (sort === 'priority' || sort === 'subject' || sort === 'due' || sort === 'lastMessage') {
+      // The `es` collation of the subject cannot bound the TEXT condition by category with an index of the store; the same condition by the ids of those statuses (binary) can.
+      return Ok({ order: { by: sort, direction }, criteria: sort === 'subject' ? await this.withStatusIdsOfCategories(filters) : filters });
+    }
+    if (sort === 'status') {
+      if (this.columns === undefined) return Err(new InvalidTicketQueryError('sort'));
+      const places = await this.columns.statuses.statusesOf(productsOf(filters));
+      const statusIds = intersect(filters.statusIds, filters.statusId === undefined ? undefined : [filters.statusId]);
+      return Ok({ order: { by: 'status', groups: statusGroupsOf(places, { direction, ...(filters.statusCategories === undefined ? {} : { categories: filters.statusCategories }), ...(statusIds === undefined ? {} : { statusIds }) }) }, criteria: filters });
+    }
+    if (sort === 'assignee') {
+      if (this.columns === undefined) return Err(new InvalidTicketQueryError('sort'));
+      const inUse = await this.reader.assigneeIdsInUse(); // who holds tickets: a distinct over an index, so only their names are asked
+      const asked = filters.assignees === undefined ? undefined : filters.assignees.flatMap((assignee) => (assignee === 'UNASSIGNED' ? [] : [assignee.agentId]));
+      const agents = asked === undefined ? inUse : inUse.filter((id) => asked.includes(id));
+      const names = await this.columns.agentNames.displayNamesOf(agents);
+      return Ok({ order: { by: 'assignee', groups: assigneeGroupsOf(agents, names, direction) }, criteria: filters });
+    }
+    if (this.columns === undefined || filters.productId === undefined || request.fieldId === undefined) return Err(new InvalidTicketQueryError('sortCustomFieldId'));
+    const field = (await this.columns.customFields.catalogOf(filters.productId)).find((candidate) => candidate.fieldId === request.fieldId);
+    if (field === undefined || field.archived) return Err(new InvalidTicketQueryError('sortCustomFieldId'));
+    const order: TicketColumnOrder = { by: 'customField', direction, field: { fieldId: field.fieldId, type: field.type, options: (field.options ?? []).map((option) => option.value) } };
+    return Ok({ order, criteria: field.type === 'TEXT' ? await this.withStatusIdsOfCategories(filters) : filters });
+  }
+
+  /** The criteria with the statuses of the categories asked as ids too (an intersection with any statuses already asked): the same tickets, a condition the collation does not blunt. */
+  private async withStatusIdsOfCategories(filters: ResolvedTicketFilters): Promise<ResolvedTicketFilters> {
+    if (this.columns === undefined || filters.statusCategories === undefined) return filters;
+    const places = await this.columns.statuses.statusesOf(productsOf(filters));
+    const ofCategories = places.filter((place) => (filters.statusCategories as readonly string[]).includes(place.category)).map((place) => place.statusId);
+    return { ...filters, statusIds: intersect(filters.statusIds, ofCategories) ?? ofCategories };
   }
 
   /** The order, the size and the start of the page: a cursor of another sort is not this list's. */

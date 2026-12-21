@@ -4,7 +4,8 @@ import type { DiscardReason, ImportSystem, TicketOriginKind, TicketPriority, Tic
 import type { TicketSlaSnapshot } from '../../domain/ticket-sla.js';
 import type { CustomFieldFilter } from '../../domain/ticket-custom-field-filter.js';
 import type { TicketCustomFieldValue } from '../../domain/ticket-custom-fields.js';
-import type { TicketCursor, TicketSort } from '../ticket-cursor.js';
+import type { CustomFieldDefinitionType } from '../../domain/ticket-custom-fields.js';
+import type { SortDirection, TicketCursor, TicketSort } from '../ticket-cursor.js';
 
 /**
  * Which tickets an agent may see, as data the store can put in its query (ADR-0017, ADR-0025, ADR-0063). It is the same rule as
@@ -56,6 +57,39 @@ export interface TicketGroupCountRow {
 
 /** ADR-0128 §4: the date a count is cut into periods by: when the ticket was created, or when it last entered a SOLVED-category status (`solvedAt`, ADR-0107 §15). */
 export type TicketCountDate = 'createdAt' | 'solvedAt';
+
+/**
+ * ADR-0161 §9: the custom field `customField` orders by, as data: its id, its type and, for a SELECT or a MULTI_SELECT, the values of its options in the order of the field's list
+ * (the place of an option in it is its value). The reader knows no names.
+ */
+export interface CustomFieldSortField {
+  readonly fieldId: string;
+  readonly type: CustomFieldDefinitionType;
+  readonly options: readonly string[];
+}
+
+/**
+ * ADR-0161 §5, §9: an order by a column of the inbox, resolved by the use case into ids the reader can order by (it never learns a name). The tickets WITHOUT a value come last in
+ * BOTH directions, and a tie goes on in the order of `triage` (`priorityRank, slaDueKey, lastMessageAt, _id`, all ascending) whatever the direction.
+ * - `priority`: the four priorities in the direction.
+ * - `status`, `assignee`: group by group, `groups` being the status ids (or agent ids) in the order asked; a ticket in none of them is not in the answer, and for `assignee` nobody is the last group.
+ * - `subject` (text, `es` collation, strength 1), `due` (`slaDueKey`) and `lastMessage` (`lastMessageAt`): by that value in the direction.
+ * - `customField`: by the value of one field of the tickets that pass the filters.
+ */
+export type TicketColumnOrder = DirectedColumnOrder | GroupedColumnOrder | CustomFieldColumnOrder;
+export interface DirectedColumnOrder {
+  readonly by: 'priority' | 'subject' | 'due' | 'lastMessage';
+  readonly direction: SortDirection;
+}
+export interface GroupedColumnOrder {
+  readonly by: 'status' | 'assignee';
+  readonly groups: readonly string[];
+}
+export interface CustomFieldColumnOrder {
+  readonly by: 'customField';
+  readonly direction: SortDirection;
+  readonly field: CustomFieldSortField;
+}
 
 /** One agent, or nobody. */
 export type AssigneeFilter = { readonly agentId: string } | 'UNASSIGNED';
@@ -131,6 +165,12 @@ export interface TicketListCriteria {
    * is for `triage` and `due`, which have no place to start without it.
    */
   readonly after?: TicketCursor & { readonly priorityRank?: number; readonly slaDueKey?: Date };
+  /**
+   * ADR-0161 §9: an order by a column, instead of `sort` (which is then ignored); `columnAfter` is the last row of the previous page, read again within the scope of the agent
+   * (the cursor never carries a value), and the page continues after its place in the order.
+   */
+  readonly columnOrder?: TicketColumnOrder;
+  readonly columnAfter?: TicketListRow;
   /** The most rows to answer, in the order of `sort`. */
   readonly limit: number;
 }
@@ -257,6 +297,11 @@ export interface TicketListReader {
    * `statusIds`, each stopping at `cap`. A status that is not an id counts nothing; so does a filter that is not one.
    */
   countByStatus(criteria: TicketCountCriteria, statusIds: readonly string[], cap: number): Promise<readonly TicketStatusCountRow[]>;
+  /**
+   * ADR-0161 §9: the agents that hold any ticket of the organization, by id, in no order (a distinct over an index: cheap), so that an order by assignee asks for the names of
+   * those and not of every agent. It says only who holds tickets; which tickets a page shows is decided by its query, with the scope.
+   */
+  assigneeIdsInUse(): Promise<readonly string[]>;
   /**
    * ADR-0128 §3: how many tickets of each value of `dimension` the query would let through (the same scope and filters as `page`, with no position and no size),
    * every value that has any, in no order, each count exact (the use case applies the cap). Zero-count values are not rows. A filter that is not an id counts nothing.

@@ -421,6 +421,18 @@ TicketSchema.index({ tenantId: 1, ownerTeamId: 1, priorityRank: 1, slaDueKey: 1,
 TicketSchema.index({ tenantId: 1, assigneeId: 1, priorityRank: 1, slaDueKey: 1, lastMessageAt: 1, _id: 1 });
 // ADR-0074 §1: the Home's «SLA at risk or breached» is the personal inbox nearest due first (`due`): the assignee, then the due key and the id, both ascending.
 TicketSchema.index({ tenantId: 1, assigneeId: 1, slaDueKey: 1, _id: 1 });
+// ADR-0161 §5, §9: the order by a column of the inbox. Each is led by the tenant and the product (the scope's equality) and then the value, so the planner reads the product in the
+// order asked and stops at the limit; the ties of a value go on in the order of triage (the keys after the value, all ascending: the direction of a column never turns them around).
+// A descending value with ascending ties is another order for the index, so each column has the two. `subject` has the `es` collation, strength 1 (letters only, no case, no
+// accents), because a query is served by an index of its own collation only; the tickets without a subject sit in it as null and are read with an equality. `due` also serves
+// the tickets without a running clock (`slaDueKey` equal to `NO_SLA_DUE`) in triage. Price: each is one more entry moved by a message (`lastMessageAt`) or a change of clocks.
+export const TICKET_SUBJECT_COLLATION = { locale: 'es', strength: 1 } as const;
+TicketSchema.index({ tenantId: 1, productId: 1, 'pii.subject': 1, priorityRank: 1, slaDueKey: 1, lastMessageAt: 1, _id: 1 }, { collation: TICKET_SUBJECT_COLLATION });
+TicketSchema.index({ tenantId: 1, productId: 1, 'pii.subject': -1, priorityRank: 1, slaDueKey: 1, lastMessageAt: 1, _id: 1 }, { collation: TICKET_SUBJECT_COLLATION });
+TicketSchema.index({ tenantId: 1, productId: 1, slaDueKey: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 });
+TicketSchema.index({ tenantId: 1, productId: 1, slaDueKey: -1, priorityRank: 1, lastMessageAt: 1, _id: 1 });
+TicketSchema.index({ tenantId: 1, productId: 1, lastMessageAt: 1, priorityRank: 1, slaDueKey: 1, _id: 1 });
+TicketSchema.index({ tenantId: 1, productId: 1, lastMessageAt: -1, priorityRank: 1, slaDueKey: 1, _id: 1 });
 // «Vencidos» (ADR-0058 §4): the tickets breached by now are a range on `slaBreachAt` after the scope's equality. PARTIAL: only tickets with a clock that runs or waits are in it.
 TicketSchema.index({ tenantId: 1, productId: 1, slaBreachAt: 1 }, { partialFilterExpression: { slaBreachAt: { $type: 'date' } } });
 TicketSchema.index({ tenantId: 1, ownerTeamId: 1, slaBreachAt: 1 }, { partialFilterExpression: { slaBreachAt: { $type: 'date' } } });
