@@ -1,3 +1,4 @@
+import { STATUS_CATEGORIES } from '../../../shared/kernel/status-category.js';
 import type { EscalationFactsView, RelatedTicketFactsView } from '../../application/get-ticket-facts.js';
 import type { SearchTicketsWithTicketDataToolArguments } from '@tasuke/contracts';
 import type { TicketDataFilters, TicketRowFactsView } from '../../application/search-ticket-facts.js';
@@ -63,13 +64,14 @@ export function relatedTicketFactsOutput(view: RelatedTicketFactsView, panelUrl:
 /**
  * The link «ver todo en el panel» (ADR-0077 §2, `search_tickets` and, ADR-0128 §3, `count_tickets`): the agent's list, or «Asignados a mí» with `assignedToMe`, with the filters the panel's address can carry
  * (`status`, `priority`, `breached`, the product and the ticket data filters). The number is not one of them (the panel's `q` is its text search box), nor is «SLA en
- * riesgo», which the address does not express: the panel then shows more rows, never other ones. Nor is the text (ADR-0104 §6): it is personal data, and an address
+ * riesgo»: the panel then shows more rows, never other ones. Nor is the text (ADR-0104 §6): it is personal data, and an address
  * ends up in proxies and access logs (ADR-0082 §5 keeps it in the body of a request), so the link opens the list with the filters and the panel's own box searches.
  * Neither are the company nor the contact (ADR-0121 §6): the link is the same whether they name anyone or not, so it says nothing of who exists, and the
  * e-mail never reaches an address.
+ * With no filter in its address the panel opens on the active tickets (ADR-0159 §2), while a call that names no status means every one: the link then names them all.
  */
 export function seeAllOf(args: ListLinkFilters, view: ListLinkView, panelUrl: string | undefined): string | null {
-  const query: [string, string][] = [
+  const filters: [string, string][] = [
     ...(args.statusCategories ?? []).map((category): [string, string] => ['status', category]),
     ...(args.priorities ?? []).map((priority): [string, string] => ['priority', priority]),
     ...(args.breached === true ? [['breached', 'true'] as [string, string]] : []),
@@ -80,5 +82,6 @@ export function seeAllOf(args: ListLinkFilters, view: ListLinkView, panelUrl: st
     // ADR-0128 §4: the date ranges, under the names the panel address takes (the API's own).
     ...(['createdFrom', 'createdTo', 'solvedFrom', 'solvedTo'] as const).flatMap((key): [string, string][] => (args[key] === undefined ? [] : [[key, args[key]]])),
   ];
+  const query = filters.length > 0 ? filters : STATUS_CATEGORIES.map((category): [string, string] => ['status', category]);
   return panelLink(panelUrl, args.assignedToMe === true ? '/assigned' : '/inbox', query, view.productId);
 }

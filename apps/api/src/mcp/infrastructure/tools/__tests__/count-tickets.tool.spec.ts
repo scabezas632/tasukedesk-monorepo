@@ -86,7 +86,7 @@ describe('the count_tickets tool', () => {
     it('answers the total, the zone and the link, and no groups when none was asked', async () => {
       const parsed = countTicketsToolResultSchema.parse((await call({})).structuredContent);
 
-      expect(parsed).toEqual({ total: total(12), timeZone: 'UTC', url: 'https://desk.example.com/inbox' });
+      expect(parsed).toEqual({ total: total(12), timeZone: 'UTC', url: 'https://desk.example.com/inbox?status=NEW&status=OPEN&status=WAITING_CUSTOMER&status=ON_HOLD&status=SOLVED&status=CLOSED' });
       expect(parsed).not.toHaveProperty('groups');
     });
 
@@ -114,11 +114,12 @@ describe('the count_tickets tool', () => {
     });
 
     it.each([
-      [{}, 'https://desk.example.com/inbox'],
-      [{ assignedToMe: true }, 'https://desk.example.com/assigned'],
+      // ADR-0159 §2: the panel opens on the active tickets, so a link to every status names them all.
+      [{}, 'https://desk.example.com/inbox?status=NEW&status=OPEN&status=WAITING_CUSTOMER&status=ON_HOLD&status=SOLVED&status=CLOSED'],
+      [{ assignedToMe: true }, 'https://desk.example.com/assigned?status=NEW&status=OPEN&status=WAITING_CUSTOMER&status=ON_HOLD&status=SOLVED&status=CLOSED'],
       [{ statusCategories: ['OPEN', 'ON_HOLD'], priorities: ['URGENT'], breached: true, groupBy: 'topic' }, 'https://desk.example.com/inbox?status=OPEN&status=ON_HOLD&priority=URGENT&breached=true'],
       // The panel's address has no filter for «SLA en riesgo», the company or the contact: the link shows more, never who exists.
-      [{ slaAtRisk: true, company: 'Acme SpA', contactEmail: 'jane@acme.example.com' }, 'https://desk.example.com/inbox'],
+      [{ slaAtRisk: true, company: 'Acme SpA', contactEmail: 'jane@acme.example.com' }, 'https://desk.example.com/inbox?status=NEW&status=OPEN&status=WAITING_CUSTOMER&status=ON_HOLD&status=SOLVED&status=CLOSED'],
     ])('links «ver todo en el panel» with the filters the panel address can carry: %j', async (args, url) => {
       const result = await call(args);
 

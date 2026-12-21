@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { CustomField } from '@tasuke/sdk';
-import { MAX_FILTER_VALUES, MAX_SEARCH_TEXT, PRIORITIES, SOURCES, STATUS_CATEGORIES, clauseText, hasFilters, searchOf } from '../../utils/ticket-query';
+import { MAX_FILTER_VALUES, MAX_SEARCH_TEXT, PRIORITIES, SOURCES, STATUS_CATEGORIES, clauseText, hasFilters, openingFilters, searchOf, withNumber } from '../../utils/ticket-query';
 import type { CustomFieldClause, Filters } from '../../utils/ticket-query';
+import { tabOf } from '../../utils/status-tabs';
 import { clauseChipText, columnFields, filterableFields } from '../../utils/inbox-custom-fields';
 import { agentsMeFirst } from '../../utils/directory';
 import type { View } from '../../utils/navigation';
@@ -121,7 +122,7 @@ const chips = computed(() => {
   };
   if (props.searchText !== undefined) list.push({ key: 'text', text: `${t('inbox.filters.textShort')}: ${props.searchText}` });
   if (f.number !== undefined) list.push({ key: 'number', text: `${t('inbox.filters.numberShort')}: ${f.number}` });
-  each('statuses', f.statuses, t('inbox.filters.status'), (value) => t(`tickets.category.${value}`));
+  if (tabOf(f.statuses) !== 'ACTIVE') each('statuses', f.statuses, t('inbox.filters.status'), (value) => t(`tickets.category.${value}`));
   if (showAssignee.value) each('assignees', f.assignees, t('inbox.filters.assignee'), assigneeName);
   each('priorities', f.priorities, t('inbox.filters.priority'), (value) => t(`tickets.priority.${value}`));
   each('sources', f.sources, t('inbox.filters.source'), (value) => t(`tickets.source.${value}`));
@@ -182,8 +183,10 @@ function without(key: Exclude<Key, 'text'>, value?: string): Filters {
     return next as unknown as Filters;
   }
   if (value !== undefined && key !== 'number' && key !== 'contactId' && key !== 'breached') return withValues(key, (props.filters[key] ?? []).filter((one) => one !== value));
+  if (key === 'number') return withNumber(props.filters, undefined, props.view);
   const next: Record<string, unknown> = { ...props.filters };
   delete next[key];
+  if (key === 'contactId' && props.filters.statuses === undefined) next['statuses'] = openingFilters(props.view).statuses; // the history of the customer was what listed every status
   return next as unknown as Filters;
 }
 function setSubtopics(on: boolean): void {
@@ -218,13 +221,13 @@ function search(): void {
   switch (input.kind) {
     case 'none':
       endTextSearch();
-      return void emit('update:filters', without('number'));
+      return void emit('update:filters', withNumber(props.filters, undefined, props.view));
     case 'number': // a Tasuke number, or the Zendesk number of an imported ticket (ADR-0078 §5): the exact path, in the address
       endTextSearch();
-      return void emit('update:filters', { ...props.filters, number: input.number });
+      return void emit('update:filters', withNumber(props.filters, input.number, props.view));
     case 'text': // ADR-0082 §5: the page searches; the text never becomes a filter
       emit('search', input.text);
-      if (props.filters.number !== undefined) emit('update:filters', without('number'));
+      if (props.filters.number !== undefined) emit('update:filters', withNumber(props.filters, undefined, props.view));
       return;
     case 'tooShort':
     case 'tooLong':
@@ -238,7 +241,7 @@ const remove = (key: Key, value?: string): void => (key === 'text' ? endTextSear
 /** Every filter off; the order and the columns (not filters) stay. */
 const clear = (): void => {
   endTextSearch();
-  emit('update:filters', { sort: props.filters.sort, ...(props.filters.columns === undefined ? {} : { columns: props.filters.columns }) });
+  emit('update:filters', { ...openingFilters(props.view), sort: props.filters.sort, ...(props.filters.columns === undefined ? {} : { columns: props.filters.columns }) });
 };
 const options = <T extends string>(values: readonly T[], label: (value: T) => string) => values.map((value) => ({ value, label: label(value) }));
 </script>

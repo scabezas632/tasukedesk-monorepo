@@ -89,11 +89,13 @@ describe('the search_tickets tool', () => {
   });
 
   it.each([
-    [{}, 'https://desk.example.com/inbox'],
-    [{ assignedToMe: true }, 'https://desk.example.com/assigned'],
+    // ADR-0159 §2: with nothing in its address the panel opens on the active tickets, so a link to every status names them all; any filter already means every status.
+    [{}, 'https://desk.example.com/inbox?status=NEW&status=OPEN&status=WAITING_CUSTOMER&status=ON_HOLD&status=SOLVED&status=CLOSED'],
+    [{ assignedToMe: true }, 'https://desk.example.com/assigned?status=NEW&status=OPEN&status=WAITING_CUSTOMER&status=ON_HOLD&status=SOLVED&status=CLOSED'],
+    [{ breached: true }, 'https://desk.example.com/inbox?breached=true'],
     [{ statusCategories: ['OPEN', 'ON_HOLD'], priorities: ['URGENT'], breached: true }, 'https://desk.example.com/inbox?status=OPEN&status=ON_HOLD&priority=URGENT&breached=true'],
     // The panel's address has no filter for the number (its `q` is the text search box) nor for «SLA en riesgo»: the link shows more, never text.
-    [{ number: 'BIL-7', slaAtRisk: true }, 'https://desk.example.com/inbox'],
+    [{ number: 'BIL-7', slaAtRisk: true }, 'https://desk.example.com/inbox?status=NEW&status=OPEN&status=WAITING_CUSTOMER&status=ON_HOLD&status=SOLVED&status=CLOSED'],
   ])('links «ver todo en el panel» with the filters the panel address can carry: %j', async (args, url) => {
     expect(searchTicketsToolResultSchema.parse((await call(args)).structuredContent).url).toBe(url);
   });
@@ -101,7 +103,7 @@ describe('the search_tickets tool', () => {
   it('names the product in the link by its id, as the panel reads it', async () => {
     answer = Ok({ tickets: [], productId: PRODUCT, nextCursor: null });
 
-    expect(searchTicketsToolResultSchema.parse((await call({ product: 'BIL' })).structuredContent).url).toBe(`https://desk.example.com/inbox?product=${PRODUCT}`);
+    expect(searchTicketsToolResultSchema.parse((await call({ product: 'BIL' })).structuredContent).url).toBe(`https://desk.example.com/inbox?status=NEW&status=OPEN&status=WAITING_CUSTOMER&status=ON_HOLD&status=SOLVED&status=CLOSED&product=${PRODUCT}`);
   });
 
   // ADR-0104 §6: words to search, listed to every caller (what they may match is the use case's), never in the link and never with an exact number.

@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { setDisplayTimeZone } from '../../../utils/format';
-import { DEFAULT_FILTERS } from '../../../utils/ticket-query';
+import { DEFAULT_FILTERS, OPENING_FILTERS } from '../../../utils/ticket-query';
 import type { Filters } from '../../../utils/ticket-query';
 import InboxFilters from '../InboxFilters.vue';
 
@@ -120,7 +120,7 @@ describe('the filter bar, in one compact row', () => {
     it('clears it with the other filters', async () => {
       const wrapper = make({ filters: { sort: 'priority', contactId: CUSTOMER }, customerName: 'Jane Customer' });
       await wrapper.get('[data-part="clear"]').trigger('click');
-      expect(lastUpdate(wrapper)).toEqual({ sort: 'priority' });
+      expect(lastUpdate(wrapper)).toEqual({ ...OPENING_FILTERS, sort: 'priority' });
     });
   });
 
@@ -239,7 +239,7 @@ describe('the filter bar', () => {
       await wrapper.get('input[type="search"]').setValue('factura');
       await wrapper.get('form').trigger('submit');
       expect(wrapper.emitted('search')).toEqual([['factura']]);
-      expect(lastUpdate(wrapper)).toEqual({ sort: 'newest' });
+      expect(lastUpdate(wrapper)).toEqual({ ...OPENING_FILTERS, sort: 'newest' });
     });
 
     it('says a text is too short under 3 characters, and asks for nothing', async () => {
@@ -275,7 +275,7 @@ describe('the filter bar', () => {
       const cleared = make({ searchText: 'factura', filters: { sort: 'newest' } });
       await cleared.get('[data-part="clear"]').trigger('click');
       expect(cleared.emitted('search')).toEqual([[undefined]]);
-      expect(lastUpdate(cleared)).toEqual({ sort: 'newest' });
+      expect(lastUpdate(cleared)).toEqual({ ...OPENING_FILTERS, sort: 'newest' });
     });
 
     it('ends the text search when an exact number replaces it', async () => {
@@ -313,14 +313,14 @@ describe('the filter bar', () => {
     expect((wrapper.get('input[type="search"]').element as HTMLInputElement).value).toBe('IBU-7');
     await wrapper.get('input[type="search"]').setValue('');
     await wrapper.get('form').trigger('submit');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'newest' });
+    expect(lastUpdate(wrapper)).toEqual({ ...OPENING_FILTERS, sort: 'newest' });
   });
 
   it('offers to clear the filters only when some are on, and keeps the sort', async () => {
     expect(make().find('[data-part="clear"]').exists()).toBe(false);
     const wrapper = make({ filters: { sort: 'priority', statuses: ['OPEN'], number: 'IBU-7' } });
     await wrapper.get('[data-part="clear"]').trigger('click');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'priority' });
+    expect(lastUpdate(wrapper)).toEqual({ ...OPENING_FILTERS, sort: 'priority' });
   });
 
   it('can be folded away on a phone, and says how many filters are on', async () => {
@@ -550,7 +550,7 @@ describe('the custom field filter and columns', () => {
     await chips.find((chip) => chip.text().startsWith('Plataforma'))!.get('button').trigger('click');
     expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', customFields: [{ fieldId: SEATS, op: 'gte', value: '10' }], columns: [NOTES] });
     await wrapper.get('[data-part="clear"]').trigger('click');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', columns: [NOTES] });
+    expect(lastUpdate(wrapper)).toEqual({ ...OPENING_FILTERS, columns: [NOTES] });
   });
 
   it('chooses the columns among every field, without a chip', async () => {

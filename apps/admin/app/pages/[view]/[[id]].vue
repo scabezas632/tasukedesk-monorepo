@@ -38,7 +38,7 @@ import { actionOf, bulkActionsOf, bulkAnnouncementText, bulkChoices, createTicke
 import type { BulkActionType } from '../../utils/ticket-bulk-actions';
 import { createTicketSelection, selectedOf, selectionProducts } from '../../utils/ticket-selection';
 import { createWorkflowVersions, workflowVersionUrl } from '../../utils/workflow-versions';
-import { DEFAULT_FILTERS, filtersFromRoute, filtersToRoute, hasFilters, listParams, searchBody } from '../../utils/ticket-query';
+import { boardFilters, filtersFromRoute, filtersToRoute, hasFilters, listParams, openingFilters, searchBody } from '../../utils/ticket-query';
 import type { Filters } from '../../utils/ticket-query';
 import { keptForCatalog } from '../../utils/inbox-custom-fields';
 import { useCustomFieldCatalog } from '../../composables/useCustomFieldCatalog';
@@ -110,15 +110,15 @@ function setFull(next: boolean): Promise<unknown> {
 }
 /** The address of a set of filters: the filters, the layout next to them when it is the board, and the wide view when it is on. */
 const queryOf = (next: Filters, shown: Layout = chosenLayout.value): Record<string, string | string[]> => ({
-  ...filtersToRoute(next),
+  ...filtersToRoute(next, view.value),
   ...(view.value === undefined ? {} : layoutToRoute(shown, view.value)),
   ...fullViewToRoute(full.value),
 });
-/** ADR-0058 §4: the discarded list has no «Vencidos»; an address that still carries it (a link, a bookmark) is cleaned, the other filters kept. */
+/** ADR-0058 §4, ADR-0159 §1: the discarded list has no «Vencidos» and no «En riesgo»; an address that still carries it (a link, a bookmark) is cleaned, the other filters kept. */
 watch(
-  () => [view.value, route.query.breached] as const,
-  ([current, breached]) => {
-    if (current === 'discarded' && breached !== undefined) void router.replace({ path: route.path, query: queryOf(filters.value) });
+  () => [view.value, route.query.breached ?? route.query.atRisk] as const,
+  ([current, sla]) => {
+    if (current === 'discarded' && sla !== undefined) void router.replace({ path: route.path, query: queryOf(filters.value) });
   },
   { immediate: true },
 );
@@ -180,11 +180,12 @@ watch(
     if (product === undefined || current === undefined || fieldsWaiting.value) return;
     if (layout.value === 'kanban') {
       if (!directoryReady.value) return;
+      const shown = boardFilters(selected);
       board.value = createKanbanBoard<TicketListItem>({
         statuses: () => directory.value.statuses,
-        categories: selected.statuses,
-        fetchPage: (statusId, cursor) => api<TicketList>('/api/tickets', { query: columnParams(current, selected, product, statusId, cursor) }),
-        fetchCounts: async (statusIds) => (await api<TicketStatusCounts>('/api/tickets/status-counts', { query: countParams(current, selected, product, statusIds) })).counts,
+        categories: shown.statuses,
+        fetchPage: (statusId, cursor) => api<TicketList>('/api/tickets', { query: columnParams(current, shown, product, statusId, cursor) }),
+        fetchCounts: async (statusIds) => (await api<TicketStatusCounts>('/api/tickets/status-counts', { query: countParams(current, shown, product, statusIds) })).counts,
       });
       const created = board.value;
       // After a move the two columns and the counts are read again.
@@ -297,7 +298,7 @@ function setLayout(next: Layout): Promise<unknown> {
 }
 const clearFilters = (): Promise<unknown> => {
   searchText.value = undefined;
-  return setFilters({ ...DEFAULT_FILTERS, sort: filters.value.sort });
+  return setFilters({ ...openingFilters(view.value), sort: filters.value.sort });
 };
 /** The priority column: the inbox is ordered by priority (by triage, or plainly by priority) or it is not; pressing it goes to the creation order and back to triage. */
 const togglePrioritySort = (): Promise<unknown> => setFilters({ ...filters.value, sort: filters.value.sort === 'triage' || filters.value.sort === 'priority' ? 'newest' : 'triage' });

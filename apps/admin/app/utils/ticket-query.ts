@@ -2,6 +2,8 @@ import type { SearchTicketsRequest, TicketsListParams } from '@tasuke/sdk';
 import type { View } from './navigation';
 
 export const STATUS_CATEGORIES = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'] as const;
+/** ADR-0159 §2: the open categories, what the inbox opens on («Activos»). */
+export const ACTIVE_CATEGORIES = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD'] as const satisfies readonly (typeof STATUS_CATEGORIES)[number][];
 export const PRIORITIES = ['URGENT', 'HIGH', 'NORMAL', 'LOW'] as const;
 /** Where a ticket came from (`Ticket.source`): the widget, an e-mail, the API of a product or an internal request from another ticket (ADR-0110 §2). */
 export const SOURCES = ['WEB', 'EMAIL', 'API', 'INTERNAL'] as const;
@@ -35,7 +37,7 @@ export const clauseText = (clause: CustomFieldClause): string => `${clause.field
 
 /**
  * What the filter bar holds. Status, assignee, priority, source, topic, team and the two tag filters take several values each: a ticket with any of the values of a filter, and every filter given (the API
- * decides). A filter that is off is absent, never an empty list. An assignee is `me`, `unassigned` or an agent id; the ids of the rest are the ones of the directory.
+ * decides). A filter that is off is absent, never an empty list; without `statuses` the tickets of every status are listed. An assignee is `me`, `unassigned` or an agent id; the ids of the rest are the ones of the directory.
  */
 export interface Filters {
   readonly statuses?: readonly StatusCategoryName[];
@@ -57,6 +59,8 @@ export interface Filters {
   readonly contactId?: string;
   /** ADR-0058 §4: «Vencidos», the tickets whose SLA is breached by now. Kept in the address as `breached=true`. */
   readonly breached?: true;
+  /** ADR-0159 §1: «En riesgo», the tickets at risk that are not breached; with `breached` too, the tickets of either. Kept in the address as `atRisk=true`. */
+  readonly atRisk?: true;
   /**
    * ADR-0128 §4: the ranges of creation and of the last resolution, ISO 8601 instants with their offset, `from` included and `to` excluded. Kept in the address under the
    * API's names, so the link «ver todo en el panel» of an AI assistant opens the same list.
@@ -73,7 +77,10 @@ export interface Filters {
 
 /** The inbox opens by triage (user decision, 2026-10-08): by priority and, within each, the SLA due first (ADR-0058 §4), then the ticket that has waited longest. The API orders it. */
 export const DEFAULT_SORT: Sort = 'triage';
+/** No filter at all: the tickets of every status, in the order the inbox opens by. */
 export const DEFAULT_FILTERS: Filters = { sort: DEFAULT_SORT };
+/** ADR-0159 §2: what the inbox opens on, the active tickets. */
+export const OPENING_FILTERS: Filters = { sort: DEFAULT_SORT, statuses: ACTIVE_CATEGORIES };
 export const PAGE_SIZE = 30;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -138,6 +145,13 @@ function many<T>(value: unknown, read: (value: unknown) => T | undefined): reado
 /** A list of values on: not absent, not empty. */
 const on = <T>(values: readonly T[] | undefined): values is readonly T[] => values !== undefined && values.length > 0;
 
+/** The filters a view opens on: the active tickets, and every one on the discarded list, which has no tabs. */
+export const openingFilters = (view: View | undefined): Filters => (view === 'discarded' ? DEFAULT_FILTERS : OPENING_FILTERS);
+
+/** Whether a list of statuses is exactly these categories, in any order. */
+export const areStatuses = (statuses: readonly StatusCategoryName[] | undefined, categories: readonly StatusCategoryName[]): boolean =>
+  on(statuses) && new Set(statuses).size === categories.length && categories.every((category) => statuses.includes(category));
+
 /** ADR-0128 §4: an ISO 8601 date and time with its offset, as the API takes it; a date alone names no instant. */
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;
 const instant = (value: unknown): string | undefined => (typeof value === 'string' && ISO_INSTANT.test(value) && !Number.isNaN(Date.parse(value)) ? value : undefined);
@@ -160,7 +174,11 @@ function rangesOf(from: Partial<Record<RangeKey, unknown>>): Partial<Record<Rang
   return kept;
 }
 
-/** Reads the filters from the address. A value it does not know is dropped, not passed on, and so is «Vencidos» on the discarded list, where no clock runs. */
+/**
+ * Reads the filters from the address. A value it does not know is dropped, not passed on, and so are «Vencidos» and «En riesgo» on the discarded list, where no clock runs.
+ * ADR-0159 §2: an address that names no status opens on the active tickets when nothing else filters it. One that does filter means every status, as it always did: a link
+ * saved before, the history of a customer, an exact number, a link of an AI assistant (ADR-0128 §4). The discarded list has no tabs and always means every status.
+ */
 export function filtersFromRoute(query: Record<string, unknown>, view?: View): Filters {
   const typedNumber = text(query.q);
   const statuses = many(query.status, (value) => oneOf(value, STATUS_CATEGORIES));
@@ -175,12 +193,12 @@ export function filtersFromRoute(query: Record<string, unknown>, view?: View): F
   const number = typedNumber === undefined ? undefined : normalizeSearch(typedNumber);
   const contactId = id(query.customer);
   const breached = query.breached === 'true' && view !== 'discarded' ? true : undefined;
+  const atRisk = query.atRisk === 'true' && view !== 'discarded' ? true : undefined;
   const ranges = rangesOf(query);
   const customFields = many(query.field, clause)?.map(clauseOf);
   const columns = many(query.column, id);
-  return {
+  const read: Filters = {
     sort: oneOf(query.sort, SORTS) ?? DEFAULT_SORT,
-    ...(statuses === undefined ? {} : { statuses }),
     ...(assignees === undefined ? {} : { assignees }),
     ...(priorities === undefined ? {} : { priorities }),
     ...(sources === undefined ? {} : { sources }),
@@ -192,21 +210,22 @@ export function filtersFromRoute(query: Record<string, unknown>, view?: View): F
     ...(number === undefined ? {} : { number }),
     ...(contactId === undefined ? {} : { contactId }),
     ...(breached === undefined ? {} : { breached }),
+    ...(atRisk === undefined ? {} : { atRisk }),
     ...ranges,
     ...(customFields === undefined ? {} : { customFields }),
     ...(columns === undefined ? {} : { columns }),
   };
+  const chosen = statuses ?? (narrows(read) ? undefined : openingFilters(view).statuses);
+  return chosen === undefined || areStatuses(chosen, STATUS_CATEGORIES) ? read : { ...read, statuses: chosen };
 }
 
 /** A filter in the address: one value as the parameter, several as the parameter repeated (the router writes a list so); nothing when it is off. */
 const routeValue = (name: string, values: readonly string[] | undefined): Record<string, string | string[]> =>
   !on(values) ? {} : { [name]: values.length === 1 ? (values[0] as string) : [...values] };
 
-/** Writes only what differs from the defaults. */
-export function filtersToRoute(filters: Filters): Record<string, string | string[]> {
+/** The filters in the address but the statuses, the sort and the columns. */
+function narrowingToRoute(filters: Filters): Record<string, string | string[]> {
   return {
-    ...(filters.sort === DEFAULT_SORT ? {} : { sort: filters.sort }),
-    ...routeValue('status', filters.statuses),
     ...routeValue('assignee', filters.assignees),
     ...routeValue('priority', filters.priorities),
     ...routeValue('source', filters.sources),
@@ -218,14 +237,56 @@ export function filtersToRoute(filters: Filters): Record<string, string | string
     ...(filters.number === undefined ? {} : { q: filters.number }),
     ...(filters.contactId === undefined ? {} : { customer: filters.contactId }),
     ...(filters.breached === true ? { breached: 'true' } : {}),
+    ...(filters.atRisk === true ? { atRisk: 'true' } : {}),
     ...rangesOf(filters),
     ...routeValue('field', filters.customFields?.map(clauseText)),
+  };
+}
+/** Whether something besides the statuses filters the list. */
+const narrows = (filters: Filters): boolean => Object.keys(narrowingToRoute(filters)).length > 0;
+
+/** Writes only what `filtersFromRoute` would not read from an address that does not say it: the sort and the statuses the view opens by are left out. */
+export function filtersToRoute(filters: Filters, view?: View): Record<string, string | string[]> {
+  const statuses = on(filters.statuses) ? filters.statuses : undefined;
+  const implied = narrows(filters) ? undefined : openingFilters(view).statuses;
+  const same = implied === undefined ? statuses === undefined : areStatuses(statuses, implied);
+  return {
+    ...(filters.sort === DEFAULT_SORT ? {} : { sort: filters.sort }),
+    ...(same ? {} : routeValue('status', statuses ?? STATUS_CATEGORIES)),
+    ...narrowingToRoute(filters),
     ...routeValue('column', filters.columns),
   };
 }
 
-/** Whether any filter narrows the list. The sort is not a filter, nor are the columns. */
-export const hasFilters = (filters: Filters): boolean => Object.keys(filtersToRoute({ ...filters, sort: DEFAULT_SORT, columns: [] })).length > 0;
+/**
+ * ADR-0159 §2: the filters with an exact number, or without the one there was. A number is looked for in every status, whatever the tab, and the list goes back to what the view
+ * opens on when it goes.
+ */
+export function withNumber(filters: Filters, number: string | undefined, view: View | undefined): Filters {
+  const { number: before, statuses, ...rest } = filters;
+  if (number !== undefined) return { ...rest, number };
+  const kept = statuses ?? (before === undefined ? undefined : openingFilters(view).statuses);
+  return kept === undefined ? rest : { ...rest, statuses: kept };
+}
+
+/** Whether the statuses chosen are more than one and not «Activos»: no tab says them, so they read as a filter (ADR-0159 §2). */
+const mixesStatuses = (statuses: readonly StatusCategoryName[] | undefined): boolean => on(statuses) && statuses.length > 1 && !areStatuses(statuses, ACTIVE_CATEGORIES);
+
+/** Whether any filter narrows the list. The sort is not a filter, nor are the columns or the statuses of one tab. */
+export const hasFilters = (filters: Filters): boolean => narrows(filters) || mixesStatuses(filters.statuses);
+
+/** ADR-0159 §4: the filters as the board takes them. «Activos» narrows the table only: the board keeps a column for every status, the solved and closed ones folded. */
+export function boardFilters(filters: Filters): Filters {
+  const { statuses, ...rest } = filters;
+  return areStatuses(statuses, ACTIVE_CATEGORIES) ? rest : filters;
+}
+
+/** ADR-0159 §1: the SLA filter as the API takes it: breached, at risk without the breached ones, or, with both on, the tickets of either. None on the discarded list. */
+function slaFlag(view: View, filters: Filters): 'breached' | 'slaAtRiskOnly' | 'slaAtRisk' | undefined {
+  if (view === 'discarded') return undefined;
+  if (filters.breached === true) return filters.atRisk === true ? 'slaAtRisk' : 'breached';
+  return filters.atRisk === true ? 'slaAtRiskOnly' : undefined;
+}
 
 /** ADR-0118 §10: the clauses and the columns as the API takes them (`customField`, `customFieldColumn`), for the list and the search alike. */
 const customFieldParams = (filters: Filters) => ({
@@ -246,6 +307,7 @@ function searchParam(search: string | undefined): { number?: string; zendeskNumb
  */
 export function listParams(view: View, filters: Filters, productId: string, cursor?: string): TicketsListParams {
   const assignees = view === 'assigned' ? ['me'] : view === 'unassigned' ? ['unassigned'] : filters.assignees;
+  const sla = slaFlag(view, filters);
   return {
     productId,
     sort: filters.sort,
@@ -261,7 +323,7 @@ export function listParams(view: View, filters: Filters, productId: string, curs
     ...(on(filters.companyTagIds) ? { companyTagId: [...filters.companyTagIds] } : {}),
     ...searchParam(filters.number),
     ...(filters.contactId === undefined ? {} : { contactId: filters.contactId }),
-    ...(filters.breached === true && view !== 'discarded' ? { breached: 'true' as const } : {}),
+    ...(sla === undefined ? {} : { [sla]: 'true' as const }),
     ...rangesOf(filters),
     ...(view === 'discarded' ? { discarded: 'true' as const } : {}),
     ...customFieldParams(filters),
@@ -295,6 +357,7 @@ export function searchOf(typed: string): SearchInput {
  */
 export function searchBody(view: View, filters: Filters, productId: string, text: string, cursor?: string): SearchTicketsRequest {
   const assignees = view === 'assigned' ? ['me'] : view === 'unassigned' ? ['unassigned'] : filters.assignees;
+  const sla = slaFlag(view, filters);
   return {
     q: text,
     productId,
@@ -308,7 +371,7 @@ export function searchBody(view: View, filters: Filters, productId: string, text
     ...(on(filters.tagIds) ? { tagId: [...filters.tagIds] } : {}),
     ...(on(filters.companyTagIds) ? { companyTagId: [...filters.companyTagIds] } : {}),
     ...(filters.contactId === undefined ? {} : { contactId: filters.contactId }),
-    ...(filters.breached === true && view !== 'discarded' ? { breached: true } : {}),
+    ...(sla === undefined ? {} : { [sla]: true }),
     ...rangesOf(filters),
     ...(view === 'discarded' ? { discarded: true } : {}),
     ...customFieldParams(filters),

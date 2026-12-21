@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { countParams } from '../kanban';
-import { DEFAULT_FILTERS, filtersFromRoute, filtersToRoute, hasFilters, listParams, normalizeNumber, normalizeSearch, searchBody, searchOf } from '../ticket-query';
+import { DEFAULT_FILTERS, OPENING_FILTERS, STATUS_CATEGORIES, boardFilters, filtersFromRoute, filtersToRoute, hasFilters, listParams, normalizeNumber, normalizeSearch, searchBody, searchOf, withNumber } from '../ticket-query';
 
 const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 const OTHER = '1d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
@@ -8,10 +8,11 @@ const OTHER = '1d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 describe('the filters of the inbox in the address', () => {
   it('reads what the address says, and the defaults when it says nothing', () => {
     // The inbox opens by triage (a user decision of 2026-10-08): by priority and, within each, the ticket that has waited longest first.
-    expect(DEFAULT_FILTERS).toEqual({ sort: 'triage' });
-    expect(filtersFromRoute({})).toEqual(DEFAULT_FILTERS);
-    expect(filtersFromRoute({ sort: 'triage' })).toEqual(DEFAULT_FILTERS);
-    expect(filtersFromRoute({ sort: 'newest' })).toEqual({ sort: 'newest' });
+    // ADR-0159 §2: on the four open categories, «Activos».
+    expect(OPENING_FILTERS).toEqual({ sort: 'triage', statuses: ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD'] });
+    expect(filtersFromRoute({})).toEqual(OPENING_FILTERS);
+    expect(filtersFromRoute({ sort: 'triage' })).toEqual(OPENING_FILTERS);
+    expect(filtersFromRoute({ sort: 'newest' })).toEqual({ ...OPENING_FILTERS, sort: 'newest' });
     // An address of before the multi-value filters (one value each) still opens the same list: one value is a list of one.
     expect(filtersFromRoute({ status: 'OPEN', assignee: 'me', priority: 'URGENT', topic: ID, team: ID, sort: 'priority', q: 'IBU-1042' })).toEqual({
       statuses: ['OPEN'],
@@ -34,7 +35,7 @@ describe('the filters of the inbox in the address', () => {
       topicIds: [ID, OTHER],
       teamIds: [OTHER],
     });
-    expect(filtersFromRoute({ status: ['DONE', null] })).toEqual(DEFAULT_FILTERS);
+    expect(filtersFromRoute({ status: ['DONE', null] })).toEqual(OPENING_FILTERS);
   });
 
   it('reads an id in capitals as the same id, and keeps at most the 20 values the API takes', () => {
@@ -52,7 +53,7 @@ describe('the filters of the inbox in the address', () => {
       topic: [ID, OTHER],
       team: [ID, OTHER],
     });
-    expect(filtersToRoute({ ...DEFAULT_FILTERS, statuses: [] })).toEqual({});
+    expect(filtersToRoute({ ...OPENING_FILTERS, priorities: [] })).toEqual({});
   });
 
   // ADR-0032 (updated): the history of one customer, opened from a ticket. The address carries the id the agent already sees, never an address or a name.
@@ -60,7 +61,7 @@ describe('the filters of the inbox in the address', () => {
     expect(filtersFromRoute({ customer: ID })).toEqual({ ...DEFAULT_FILTERS, contactId: ID });
     expect(filtersToRoute({ ...DEFAULT_FILTERS, contactId: ID })).toEqual({ customer: ID });
     expect(hasFilters({ ...DEFAULT_FILTERS, contactId: ID })).toBe(true);
-    expect(filtersFromRoute({ customer: 'jane@acme.test' })).toEqual(DEFAULT_FILTERS);
+    expect(filtersFromRoute({ customer: 'jane@acme.test' })).toEqual(OPENING_FILTERS);
   });
 
   // ADR-0128 §4: the ranges of creation and of resolution, ISO instants in the address under the API's names, so a link of the MCP opens the same list.
@@ -88,7 +89,7 @@ describe('the filters of the inbox in the address', () => {
   // ADR-0058 §4: «Vencidos» is a filter like the others, kept in the address (it names no person) and sent to the API as `breached=true`.
   it('reads the breached filter from the address, writes it back, counts it and sends it to the API', () => {
     expect(filtersFromRoute({ breached: 'true' })).toEqual({ ...DEFAULT_FILTERS, breached: true });
-    expect(filtersFromRoute({ breached: 'yes' })).toEqual(DEFAULT_FILTERS);
+    expect(filtersFromRoute({ breached: 'yes' })).toEqual(OPENING_FILTERS);
     expect(filtersToRoute({ ...DEFAULT_FILTERS, breached: true })).toEqual({ breached: 'true' });
     expect(hasFilters({ ...DEFAULT_FILTERS, breached: true })).toBe(true);
     expect(listParams('inbox', { ...DEFAULT_FILTERS, breached: true }, ID)).toMatchObject({ breached: 'true', sort: 'triage' });
@@ -102,17 +103,81 @@ describe('the filters of the inbox in the address', () => {
   });
 
   it('ignores a value it does not know instead of passing it on', () => {
-    expect(filtersFromRoute({ status: 'DONE', priority: 'MEGA', sort: 'random', assignee: 'someone', topic: 'x', q: '<script>' })).toEqual(DEFAULT_FILTERS);
+    expect(filtersFromRoute({ status: 'DONE', priority: 'MEGA', sort: 'random', assignee: 'someone', topic: 'x', q: '<script>' })).toEqual(OPENING_FILTERS);
   });
 
   it('writes only what differs from the defaults, so the address stays short and the inbox has one address', () => {
-    expect(filtersToRoute(DEFAULT_FILTERS)).toEqual({});
+    expect(filtersToRoute(OPENING_FILTERS)).toEqual({});
     expect(filtersToRoute({ ...DEFAULT_FILTERS, statuses: ['OPEN'], sort: 'oldest', number: 'IBU-7' })).toEqual({ status: 'OPEN', sort: 'oldest', q: 'IBU-7' });
-    expect(filtersToRoute({ ...DEFAULT_FILTERS, sort: 'newest' })).toEqual({ sort: 'newest' }); // the creation order is a choice now, and the address says so
+    expect(filtersToRoute({ ...OPENING_FILTERS, sort: 'newest' })).toEqual({ sort: 'newest' }); // the creation order is a choice now, and the address says so
   });
 
-  it('knows whether any filter is on, the sort not being a filter', () => {
+  // ADR-0159 §2: the inbox opens on the active tickets, and an address that already filters keeps listing what it listed: a link saved before, the history of a customer,
+  // an exact number or a link of an AI assistant (ADR-0128 §4) names no status and means all of them.
+  describe('the statuses an address does not name', () => {
+    it('are the four open ones while nothing else filters, and every status once something does', () => {
+      expect(filtersFromRoute({ column: ID, sort: 'oldest' }).statuses).toEqual(OPENING_FILTERS.statuses); // neither the order nor a column is a filter
+      for (const query of [{ q: 'IBU-7' }, { customer: ID }, { priority: 'URGENT' }, { breached: 'true' }, { atRisk: 'true' }, { createdFrom: '2026-12-01T03:00:00Z' }]) {
+        expect(filtersFromRoute(query)).not.toHaveProperty('statuses');
+      }
+    });
+
+    it.each([
+      ['«Activos» alone', OPENING_FILTERS, {}],
+      ['«Activos» with a filter', { ...OPENING_FILTERS, breached: true as const }, { status: ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD'], breached: 'true' }],
+      ['every status alone', DEFAULT_FILTERS, { status: [...STATUS_CATEGORIES] }],
+      ['every status with a filter', { ...DEFAULT_FILTERS, breached: true as const }, { breached: 'true' }],
+      ['one status', { ...DEFAULT_FILTERS, statuses: ['SOLVED' as const] }, { status: 'SOLVED' }],
+    ])('writes %s so that it reads back as it was', (_, filters, query) => {
+      expect(filtersToRoute(filters)).toEqual(query);
+      expect(filtersFromRoute(query)).toEqual(filters);
+    });
+
+    it('are every status on the discarded list, which has no tabs', () => {
+      expect(filtersFromRoute({}, 'discarded')).toEqual(DEFAULT_FILTERS);
+      expect(filtersToRoute(DEFAULT_FILTERS, 'discarded')).toEqual({});
+    });
+  });
+
+  it('looks for an exact number in every status, and goes back to the active tickets when it goes', () => {
+    const found = withNumber({ ...DEFAULT_FILTERS, statuses: ['SOLVED'], priorities: ['HIGH'] }, 'IBU-7', 'inbox');
+    expect(found).toEqual({ ...DEFAULT_FILTERS, priorities: ['HIGH'], number: 'IBU-7' });
+    expect(withNumber(found, undefined, 'inbox')).toEqual({ ...OPENING_FILTERS, priorities: ['HIGH'] });
+    expect(withNumber({ ...DEFAULT_FILTERS, number: 'IBU-7' }, undefined, 'discarded')).toEqual(DEFAULT_FILTERS);
+    expect(withNumber({ ...DEFAULT_FILTERS, statuses: ['SOLVED'] }, undefined, 'inbox')).toEqual({ ...DEFAULT_FILTERS, statuses: ['SOLVED'] }); // there was no number to take off
+  });
+
+  // ADR-0159 §1: «En riesgo» beside «Vencidos»; one filter each, and with both on the tickets of either.
+  it('reads «En riesgo» from the address, writes it back, counts it and sends it to the list, the search and the counts', () => {
+    const atRisk = { ...DEFAULT_FILTERS, atRisk: true as const };
+    expect(filtersFromRoute({ atRisk: 'true' })).toEqual(atRisk);
+    expect(filtersToRoute(atRisk)).toEqual({ atRisk: 'true' });
+    expect(filtersFromRoute({ atRisk: 'true' }, 'discarded')).toEqual(DEFAULT_FILTERS);
+    expect(hasFilters(atRisk)).toBe(true);
+    expect(listParams('inbox', atRisk, ID)).toEqual({ productId: ID, sort: 'triage', limit: 30, slaAtRiskOnly: 'true' });
+    expect(searchBody('inbox', atRisk, ID, 'factura')).toMatchObject({ slaAtRiskOnly: true });
+    expect(countParams('inbox', atRisk, ID, [ID])).toMatchObject({ slaAtRiskOnly: 'true' });
+    expect(listParams('discarded', atRisk, ID)).not.toHaveProperty('slaAtRiskOnly');
+  });
+
+  it('asks for the tickets at risk or breached with both on, never for the two filters at once, which no ticket meets', () => {
+    const both = { ...DEFAULT_FILTERS, breached: true as const, atRisk: true as const };
+    expect(listParams('inbox', both, ID)).toEqual({ productId: ID, sort: 'triage', limit: 30, slaAtRisk: 'true' });
+    expect(searchBody('inbox', both, ID, 'factura')).toEqual({ q: 'factura', productId: ID, slaAtRisk: true, pageSize: 30 });
+  });
+
+  // ADR-0159 §4: the board keeps a column per status, the solved ones folded: «Activos» narrows the table only.
+  it('gives the board every column on «Activos», and only the ones of the statuses chosen otherwise', () => {
+    expect(boardFilters(OPENING_FILTERS)).toEqual(DEFAULT_FILTERS);
+    expect(boardFilters({ ...OPENING_FILTERS, priorities: ['HIGH'] })).toEqual({ ...DEFAULT_FILTERS, priorities: ['HIGH'] });
+    expect(boardFilters({ ...DEFAULT_FILTERS, statuses: ['NEW'] })).toEqual({ ...DEFAULT_FILTERS, statuses: ['NEW'] });
+  });
+
+  it('knows whether any filter is on, the sort and a tab not being filters', () => {
     expect(hasFilters(DEFAULT_FILTERS)).toBe(false);
+    expect(hasFilters(OPENING_FILTERS)).toBe(false);
+    expect(hasFilters({ ...DEFAULT_FILTERS, statuses: ['SOLVED'] })).toBe(false);
+    expect(hasFilters({ ...DEFAULT_FILTERS, statuses: ['SOLVED', 'CLOSED'] })).toBe(true); // no tab says it, so it reads as a filter
     expect(hasFilters({ ...DEFAULT_FILTERS, sort: 'priority' })).toBe(false);
     expect(hasFilters({ ...DEFAULT_FILTERS, sort: 'newest' })).toBe(false);
     expect(hasFilters({ ...DEFAULT_FILTERS, topicIds: [ID] })).toBe(true);
@@ -201,10 +266,10 @@ describe('the ticket number the agent types', () => {
     it('reads and writes the scope in the address, next to its topic only', () => {
       expect(filtersFromRoute({ topic: ID, topicScope: 'subtree' })).toEqual({ ...DEFAULT_FILTERS, topicIds: [ID], topicScope: 'subtree' });
       expect(filtersFromRoute({ topic: [ID, OTHER], topicScope: 'subtree' })).toEqual({ ...DEFAULT_FILTERS, topicIds: [ID, OTHER], topicScope: 'subtree' });
-      expect(filtersFromRoute({ topicScope: 'subtree' })).toEqual(DEFAULT_FILTERS);
+      expect(filtersFromRoute({ topicScope: 'subtree' })).toEqual(OPENING_FILTERS);
       expect(filtersFromRoute({ topic: ID, topicScope: 'everything' })).toEqual({ ...DEFAULT_FILTERS, topicIds: [ID] });
       expect(filtersToRoute({ ...DEFAULT_FILTERS, topicIds: [ID], topicScope: 'subtree' })).toEqual({ topic: ID, topicScope: 'subtree' });
-      expect(filtersToRoute({ ...DEFAULT_FILTERS, topicIds: [], topicScope: 'subtree' })).toEqual({});
+      expect(filtersToRoute({ ...OPENING_FILTERS, topicIds: [], topicScope: 'subtree' })).toEqual({});
     });
 
     it('asks the API for the subtree only with a topic', () => {
