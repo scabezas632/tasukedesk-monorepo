@@ -1,3 +1,5 @@
+import { UuidV7IdGenerator } from '../../uuid-v7-id-generator.js';
+import { toBinary } from '../../persistence/uuid-binary.js';
 import type { Binary } from '../../persistence/uuid-binary.js';
 import { isOpenEscalationState, levelSlaBreachAtOf } from '../../../../escalations/domain/escalation.js';
 import { toAggregate } from '../../../../escalations/infrastructure/persistence/escalation.mapper.js';
@@ -5,7 +7,7 @@ import type { EscalationDoc } from '../../../../escalations/infrastructure/persi
 import { levelAtRiskAtOf } from '../../../../escalations/domain/level-sla.js';
 import { calendarOf } from '../../../../products/domain/product-sla.js';
 import type { ProductSlaSettings } from '../../../../products/domain/product-sla.js';
-import type { Migration, MigrationDb } from '../migration.js';
+import type { Migration, MigrationContext, MigrationDb } from '../migration.js';
 
 /** Frozen with the migration: the names and words as they were when it was written. */
 const ESCALATIONS = 'escalations';
@@ -14,6 +16,12 @@ const PRODUCTS = 'products';
 /** The rank of a priority in the ticket lists, URGENT first (what the copy of the first ticket stores). */
 const PRIORITY_RANK: Readonly<Record<string, number>> = { URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 };
 const BATCH = 200;
+const TASKS = 'scheduled_tasks';
+const FOLLOW_UP = 'escalations.repair-queue-order';
+const HOUR_MS = 3_600_000;
+/** The follow-up's first run, an hour from now, and its last, a day from now. */
+const FIRST_RUN_MS = HOUR_MS;
+const LAST_RUN_MS = 24 * HOUR_MS;
 
 /** The calendars of the products, read once each: `null` for a product that has no readable one (its clocks then have no at-risk instant). */
 type Calendars = Map<string, ReturnType<typeof calendarOf> | null>;
@@ -25,11 +33,14 @@ type Calendars = Map<string, ReturnType<typeof calendarOf> | null>;
  * from its ticket). By batches in `_id` order. Idempotent and safe after a crash: the instants are only written on the version they were computed from (a save in between
  * keeps its own), and the copy only where it is absent, of another ticket or of an older version. Never touches `version` or any other field. A row with clocks it cannot read keeps both instants `null`,
  * and one whose ticket is gone keeps no copy: neither fails the migration.
+ *
+ * During a rolling update a replica of the previous version still opens, moves and closes escalations after this ran, without these fields: so it also schedules, for each organization of the location,
+ * a repair (`escalations.repair-queue-order`, dedupe key per organization), hourly for a day, as the scheduler writes a task. It covers, too, a row that a save in between made this skip.
  */
 export const escalationQueueOrder: Migration = {
   id: '2026-12-21-001-escalation-queue-order',
   target: 'organization',
-  async up(db: MigrationDb): Promise<void> {
+  async up(db: MigrationDb, context?: MigrationContext): Promise<void> {
     const calendars: Calendars = new Map();
     let after: unknown;
     for (;;) {
@@ -39,13 +50,40 @@ export const escalationQueueOrder: Migration = {
         .sort({ _id: 1 })
         .limit(BATCH)
         .toArray();
-      if (docs.length === 0) return;
+      if (docs.length === 0) break;
       await fill(db, docs, calendars);
       after = docs.at(-1)?._id;
-      if (docs.length < BATCH) return;
+      if (docs.length < BATCH) break;
     }
+    await scheduleFollowUps(db, context?.tenantIds ?? []);
   },
 };
+
+/** One active repair per organization: the upsert on the dedupe key adds none where one is, and one written by the scheduler at the same moment (a duplicate key) counts as scheduled. */
+async function scheduleFollowUps(db: MigrationDb, tenantIds: readonly unknown[]): Promise<void> {
+  const ids = new UuidV7IdGenerator();
+  for (const tenantId of tenantIds) {
+    const now = new Date();
+    const task = {
+      _id: toBinary(ids.next()),
+      type: FOLLOW_UP,
+      payload: { until: new Date(now.getTime() + LAST_RUN_MS).toISOString() },
+      runAt: new Date(now.getTime() + FIRST_RUN_MS),
+      status: 'PENDING',
+      attempts: 0,
+      claimedBy: null,
+      leaseUntil: null,
+      lastError: null,
+      createdAt: now,
+      finishedAt: null,
+    };
+    try {
+      await db.collection(TASKS).updateOne({ tenantId, dedupeKey: FOLLOW_UP }, { $setOnInsert: task }, { upsert: true });
+    } catch (error) {
+      if ((error as { code?: unknown } | null)?.code !== 11000) throw error;
+    }
+  }
+}
 
 async function calendarOfProduct(db: MigrationDb, productId: Binary, calendars: Calendars): Promise<ReturnType<typeof calendarOf> | null> {
   const key = productId.toString('hex');

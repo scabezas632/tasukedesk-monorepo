@@ -63,7 +63,7 @@ describe('MongoEscalationRepository', () => {
     await Promise.all([escalations.deleteMany({}), outbox.deleteMany({})]);
   };
 
-  escalationRepositoryContract(() => Promise.resolve({ repository, queue: repository, copies: repository, reset }));
+  escalationRepositoryContract(() => Promise.resolve({ repository, queue: repository, copies: repository, repairs: repository, reset }));
 
   describe('on MongoDB', () => {
     let contexts: DefaultDomainContextFactory;
@@ -97,6 +97,26 @@ describe('MongoEscalationRepository', () => {
         expect(explained.executionStats.nReturned).toBe(2);
         expect(explained.executionStats.totalDocsExamined).toBe(2); // none of the 26 escalations of the other agent
       }
+    });
+
+    // ADR-0161 §10: a replica of the previous version closes an escalation without knowing the instants, so they stay as they were.
+    it('never counts a closed escalation as breached or at risk, whatever instants an older replica left on it, and a repair clears them', async () => {
+      const escalation = anEscalation();
+      expectOk(escalation.returnToHelpDesk('Not ours', ctxOf(SPECIALIST)));
+      expectOk(await repository.save(escalation));
+      await repository.writeFirstTicket(escalation.id, { ticketId: TICKET, version: 1, priorityRank: 0, subject: 'Invoice' });
+      expect(await repository.idsToRepair(10)).toEqual([]);
+      const past = new Date(Date.UTC(2020, 0, 1));
+      await escalations.collection.updateOne({ _id: toBinary(escalation.id) }, { $set: { levelSlaBreachAt: past, levelSlaAtRiskAt: past } });
+      const states = [EscalationState.RETURNED];
+      expect(await repository.countQueue({ scope: { teamIds: [TECH.id] }, states, cap: 10 })).toEqual([{ state: 'RETURNED', count: 1 }]);
+      expect(await repository.countQueue({ scope: { teamIds: [TECH.id] }, states, cap: 10, sla: { kind: 'breached', now: new Date() } })).toEqual([{ state: 'RETURNED', count: 0 }]);
+      expect(await repository.countHelpDesk({ ownerTeamIds: [HELP_DESK], ticketIds: undefined, openedBy: undefined, states, cap: 10, sla: { kind: 'breached', now: new Date() } })).toEqual([{ state: 'RETURNED', count: 0 }]);
+      expect(await repository.idsToRepair(10)).toEqual([escalation.id]);
+      const snapshot = (await repository.findById(escalation.id)).unwrap().toSnapshot();
+      expect(await repository.writeSlaInstants(snapshot)).toBe(true);
+      expect(await escalations.collection.findOne({ _id: toBinary(escalation.id) })).toMatchObject({ levelSlaBreachAt: null, levelSlaAtRiskAt: null, version: snapshot.version });
+      expect(await repository.idsToRepair(10)).toEqual([]);
     });
 
     describe('stored level clocks it cannot read (R3 review): one bad row never fails a page', () => {

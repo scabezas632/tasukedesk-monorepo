@@ -5,6 +5,7 @@ import type { EscalationSnapshot } from '../../src/escalations/domain/escalation
 import type { EscalationRepository } from '../../src/escalations/domain/escalation.repository.js';
 import { ESCALATION_STATE_ORDER } from '../../src/escalations/application/ports/escalation-queue.reader.js';
 import type { EscalationOrderCopies, FirstTicketCopy } from '../../src/escalations/application/ports/escalation-order-copies.js';
+import type { EscalationQueueOrderRepairs } from '../../src/escalations/application/ports/escalation-queue-order-repairs.js';
 import type { SortedEscalationPage, SortedParties, SortedPosition, SortedSource } from '../../src/escalations/application/ports/escalation-queue.reader.js';
 import type { ClosedEscalationPage, ClosedEscalationQueuePage, EscalationQueuePage, EscalationQueueReader, EscalationSlaFilter, EscalationQueueRow, HelpDeskCount, HelpDeskEscalationPage, QueueCount, QueuePosition, QueueScope, StateCount } from '../../src/escalations/application/ports/escalation-queue.reader.js';
 import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
@@ -80,7 +81,7 @@ interface SortKey extends Omit<SortedPosition, 'value'> {
 }
 
 /** Same contract as the Mongo repository and queue reader, in the tenant of the test context (ADR-0030). */
-export class InMemoryEscalationRepository implements EscalationRepository, EscalationQueueReader, EscalationOrderCopies {
+export class InMemoryEscalationRepository implements EscalationRepository, EscalationQueueReader, EscalationOrderCopies, EscalationQueueOrderRepairs {
   private readonly rows = new TenantRows<EscalationSnapshot>();
   private readonly copies = new TenantRows<FirstTicketCopy & { readonly id: string }>();
   readonly outbox: DomainEvent[] = [];
@@ -294,7 +295,8 @@ export class InMemoryEscalationRepository implements EscalationRepository, Escal
     const idAsc = (key: SortKey): boolean => query.source.kind === 'helpDesk' && key.group < 2;
     const compare = (a: SortKey, b: SortKey): number => {
       if (a.noValue !== b.noValue) return a.noValue ? 1 : -1;
-      if (!a.noValue && a.value !== b.value) return direction * (typeof a.value === 'string' || typeof b.value === 'string' ? text.compare(String(a.value), String(b.value)) : (a.value as number) - (b.value as number));
+      const byValue = a.noValue ? 0 : typeof a.value === 'string' || typeof b.value === 'string' ? text.compare(String(a.value), String(b.value)) : (a.value as number) - (b.value as number);
+      if (byValue !== 0) return direction * byValue; // subjects that differ only in case or accents are a tie, as in the store's collation
       return a.group - b.group || a.tie - b.tie || (idAsc(a) ? 1 : -1) * a.id.localeCompare(b.id);
     };
     let rows = keys;
@@ -339,6 +341,22 @@ export class InMemoryEscalationRepository implements EscalationRepository, Escal
     const held = this.copies.get(id);
     if (held !== undefined && held.ticketId === ticketId && held.version >= copy.version) return Promise.resolve(false);
     this.copies.set(id, { ...copy, ticketId, id });
+    return Promise.resolve(true);
+  }
+
+  idsToRepair(limit: number, afterId?: string): Promise<readonly string[]> {
+    const after = afterId === undefined ? undefined : canonicalUuid(afterId);
+    if (afterId !== undefined && after === undefined) return Promise.resolve([]);
+    const ids = this.rows.values().filter((row) => (after === undefined || row.id > after) && (isOpenEscalationState(row.state) || this.copies.get(row.id) === undefined)).map((row) => row.id).sort();
+    return Promise.resolve(ids.slice(0, limit));
+  }
+
+  /** The breach instant is computed when it is read here, so only the at-risk one can be behind. */
+  writeSlaInstants(snapshot: EscalationSnapshot): Promise<boolean> {
+    const row = this.rows.get(snapshot.id);
+    const atRiskAt = levelSlaAtRiskAtOf(snapshot);
+    if (row === undefined || row.version !== snapshot.version || levelSlaAtRiskAtOf(row)?.getTime() === atRiskAt?.getTime()) return Promise.resolve(false);
+    this.rows.set(snapshot.id, { ...row, levelSlaAtRiskAt: atRiskAt });
     return Promise.resolve(true);
   }
 

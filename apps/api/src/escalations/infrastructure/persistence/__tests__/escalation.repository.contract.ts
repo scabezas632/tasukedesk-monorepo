@@ -7,6 +7,7 @@ import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-co
 import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import type { EscalationOrderCopies } from '../../../application/ports/escalation-order-copies.js';
+import type { EscalationQueueOrderRepairs } from '../../../application/ports/escalation-queue-order-repairs.js';
 import type { EscalationQueueReader, EscalationSort, HelpDeskPagePosition, SortedEscalationPage } from '../../../application/ports/escalation-queue.reader.js';
 import { CLOSED_ESCALATION_STATES, Escalation, EscalationState, OPEN_ESCALATION_STATES } from '../../../domain/escalation.js';
 import type { EscalationRepository } from '../../../domain/escalation.repository.js';
@@ -16,6 +17,7 @@ export interface EscalationRepositoryWorld {
   readonly repository: EscalationRepository;
   readonly queue: EscalationQueueReader;
   readonly copies: EscalationOrderCopies;
+  readonly repairs: EscalationQueueOrderRepairs;
   reset(): Promise<void>;
 }
 
@@ -711,6 +713,34 @@ export function escalationRepositoryContract(make: () => Promise<EscalationRepos
       expect(await world.copies.idsWithFirstTicket(T(2), 10)).toEqual([b]);
       expect(await world.copies.idsWithFirstTicket(T(1), 10, a)).toEqual([]);
       expect(await world.copies.idsWithFirstTicket('not an id', 10)).toEqual([]);
+    });
+
+    // ADR-0161 §10: what an older replica left behind after the backfill.
+    it('finds what a repair has to look at: every open escalation, and a closed one without its copy, in id order, after a cursor', async () => {
+      const { a, b, c, d } = await seed();
+      for (const id of [b, d]) {
+        const loaded = (await world.repository.findById(id)).unwrap();
+        expectOk(loaded.returnToHelpDesk('Not ours', ctxOf(SPECIALIST)));
+        await saved(loaded);
+      }
+      expect(await world.repairs.idsToRepair(10)).toEqual([a, c, d]); // `b` is closed and has its copy
+      expect(await world.repairs.idsToRepair(2)).toEqual([a, c]);
+      expect(await world.repairs.idsToRepair(10, c.toUpperCase())).toEqual([d]);
+      expect(await world.repairs.idsToRepair(10, 'not an id')).toEqual([]);
+    });
+
+    it('corrects the instants only where they differ and only on the version they were read from, and never changes the version', async () => {
+      const escalation = anEscalation(T(5));
+      escalation.startLevelSla({ policyId: null, priority: 'NORMAL', targets: { takeMinutes: 100, resolveMinutes: 1080 }, calendar: EVERY_MINUTE }, ctxOf(HELPER));
+      const right = escalation.levelSlaAtRiskAt;
+      const stored = (await saved(Escalation.fromSnapshot({ ...escalation.toSnapshot(), levelSlaAtRiskAt: null }))).toSnapshot();
+      const read = async () => (await world.repository.findById(stored.id)).unwrap().toSnapshot();
+      expect(right).not.toBeNull();
+      expect(await world.repairs.writeSlaInstants({ ...stored, version: stored.version - 1, levelSlaAtRiskAt: right })).toBe(false); // a save in between wins
+      expect((await read()).levelSlaAtRiskAt).toBeNull();
+      expect(await world.repairs.writeSlaInstants({ ...stored, levelSlaAtRiskAt: right })).toBe(true);
+      expect(await read()).toEqual({ ...stored, levelSlaAtRiskAt: right });
+      expect(await world.repairs.writeSlaInstants({ ...stored, levelSlaAtRiskAt: right })).toBe(false); // nothing to correct
     });
 
     it('orders by priority, the most urgent first, no copy last in both directions, ties in the default order of the list', async () => {

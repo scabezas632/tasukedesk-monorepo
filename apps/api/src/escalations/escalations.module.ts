@@ -21,6 +21,7 @@ import { IdentityModule } from '../identity/identity.module.js';
 import { ProductsModule } from '../products/products.module.js';
 import { AGENT_PRODUCT_ACCESS, ESCALATION_TEAM_DIRECTORY, PRODUCT_POLICY_SLA_READER, TEAM_REPOSITORY } from '../products/products.tokens.js';
 import { RefreshEscalationQueueOrder } from './application/refresh-escalation-queue-order.js';
+import { RepairEscalationQueueOrder } from './application/repair-escalation-queue-order.js';
 import type { EscalationNames } from './application/ports/escalation-names.js';
 import type { EscalationFirstTicketReader } from './application/ports/escalation-first-ticket-facts.js';
 import { DirectoryEscalationNames } from './infrastructure/escalation-names.js';
@@ -33,6 +34,7 @@ import { CheckLevelSlaNotice } from './application/check-level-sla-notice.js';
 import { LevelSlaNotices } from './application/level-sla-notices.js';
 import { LevelSlaViews } from './application/level-sla-views.js';
 import { LevelSlaNoticeTaskHandler } from './infrastructure/sla/level-sla-notice.task-handler.js';
+import { RepairEscalationQueueOrderTaskHandler } from './infrastructure/sla/repair-escalation-queue-order.task-handler.js';
 import type { ProductPolicySlaReader } from '../products/application/ports/product-sla.reader.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { EscalationSlaKeeper } from './application/escalation-sla-keeper.js';
@@ -124,6 +126,7 @@ class EscalationHandlerRegistration implements OnModuleInit {
     @Inject(DOMAIN_CONTEXT_FACTORY) private readonly contexts: DomainContextFactory,
     @Inject(LinkRelatedTickets) private readonly linkRelated: LinkRelatedTickets,
     @Inject(RefreshEscalationQueueOrder) private readonly refreshOrder: RefreshEscalationQueueOrder,
+    @Inject(RepairEscalationQueueOrder) private readonly repairOrder: RepairEscalationQueueOrder,
   ) {}
 
   onModuleInit(): void {
@@ -135,6 +138,8 @@ class EscalationHandlerRegistration implements OnModuleInit {
     this.registry.register(new LevelSlaCalendarHandler(this.scheduler));
     // ADR-0161 §9: the copy of the first ticket (priority rank and subject) that the lists sort by follows the ticket and the escalation's tickets.
     this.registry.register(new EscalationQueueOrderHandler(this.refreshOrder));
+    // ADR-0161 §10: and for a day after the upgrade, what a replica of the previous version left without those fields.
+    this.tasks.register(new RepairEscalationQueueOrderTaskHandler(this.repairOrder));
     this.tasks.register(new RecomputeLevelSlaDueTaskHandler(this.recompute, this.clock));
     this.tasks.register(new RecomputeLevelSlaDueFollowUpTaskHandler(this.scheduler, this.clock));
     // ADR-0065: what a deactivated agent took goes back to the queue of its team, in the background, per agent, by the system.
@@ -210,6 +215,12 @@ const useCase = <T>(type: new (deps: EscalationDeps) => T) => ({ provide: type, 
       provide: RefreshEscalationQueueOrder,
       useFactory: (escalations: MongoEscalationRepository, tickets: EscalationFirstTicketReader) => new RefreshEscalationQueueOrder({ escalations, copies: escalations, tickets }),
       inject: [ESCALATION_REPOSITORY, ESCALATION_FIRST_TICKET_READER],
+    },
+    {
+      provide: RepairEscalationQueueOrder,
+      useFactory: (escalations: MongoEscalationRepository, terms: LevelSlaTermsDirectory, refresh: RefreshEscalationQueueOrder, clock: Clock) =>
+        new RepairEscalationQueueOrder({ escalations, repairs: escalations, terms, refresh, clock, logger: new NestAppLogger(RepairEscalationQueueOrder.name) }),
+      inject: [ESCALATION_REPOSITORY, LEVEL_SLA_TERMS, RefreshEscalationQueueOrder, CLOCK],
     },
     {
       provide: RecalculateEscalationLevelSla,

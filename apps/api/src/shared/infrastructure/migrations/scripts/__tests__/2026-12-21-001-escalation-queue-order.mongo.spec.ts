@@ -6,9 +6,11 @@ import type { TestDatabase } from '../../../../../../test/support/mongo.js';
 import { toBinary } from '../../../persistence/uuid-binary.js';
 import { DefaultDomainContextFactory } from '../../../../kernel/domain-context.js';
 import { expectOk } from '../../../../../../test/support/result.js';
-import { contextOfCurrentTenant, TEST_TENANT_ID } from '../../../../../../test/support/tenant.js';
+import { contextOfCurrentTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../../test/support/tenant.js';
+import { REPAIR_EVERY_MS, REPAIR_QUEUE_ORDER_TASK } from '../../../../../escalations/application/repair-escalation-queue-order.js';
 import { Escalation } from '../../../../../escalations/domain/escalation.js';
 import { toDocument } from '../../../../../escalations/infrastructure/persistence/escalation.mapper.js';
+import { calendarOf, defaultSlaSettings } from '../../../../../products/domain/product-sla.js';
 import type { MigrationDb } from '../../migration.js';
 import { MIGRATIONS } from '../../registry.js';
 import { escalationQueueOrder } from '../2026-12-21-001-escalation-queue-order.js';
@@ -37,7 +39,7 @@ describe('migration 2026-12-21-001-escalation-queue-order', () => {
     await database.close();
   });
   beforeEach(async () => {
-    await Promise.all(['escalations', 'tickets', 'products'].map((name) => db.collection(name).deleteMany({})));
+    await Promise.all(['escalations', 'tickets', 'products', 'scheduled_tasks'].map((name) => db.collection(name).deleteMany({})));
   });
 
   const ctx = () => contextOfCurrentTenant(contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: HELPER, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] } }));
@@ -109,5 +111,98 @@ describe('migration 2026-12-21-001-escalation-queue-order', () => {
     await escalationQueueOrder.up(db);
     expect(await read(broken)).toMatchObject({ levelSlaBreachAt: null, levelSlaAtRiskAt: null });
     expect(await db.collection('escalations').countDocuments({ levelSlaBreachAt: { $exists: false } })).toBe(0);
+  });
+
+  describe('against what the application stores (a real working calendar)', () => {
+    const settings = expectOk(defaultSlaSettings('America/Santiago', true));
+    const calendar = calendarOf(settings);
+    const keep = (escalation: Escalation): Escalation => {
+      escalation.keepLevelSla(calendar, ctx());
+      return escalation;
+    };
+    const fresh = (measureTake = true): Escalation => {
+      const escalation = expectOk(Escalation.open({ productId: PRODUCT, ownerTeamId: HELP_DESK, ticketId: T(1), windowKey: null, target: TECH, reason: 'Login fails', summary: 'Jane cannot log in' }, ctx()));
+      escalation.startLevelSla({ policyId: null, priority: 'HIGH', targets: { takeMinutes: 120, resolveMinutes: 540 }, calendar, measureTake }, ctx());
+      return escalation;
+    };
+    const taken = (): Escalation => {
+      const escalation = fresh();
+      clock.advance({ minutes: 30 });
+      expectOk(escalation.take(ctx()));
+      return keep(escalation);
+    };
+
+    it.each<[string, () => Escalation]>([
+      ['nobody took it', () => fresh()],
+      ['its team does not measure the take', () => fresh(false)],
+      ['somebody took it', taken],
+      ['it waits for information', () => {
+        const escalation = taken();
+        expectOk(escalation.requestInformation('Which card?', ctx()));
+        return keep(escalation);
+      }],
+      ['it breached, and then waits for information', () => {
+        const escalation = taken();
+        clock.advance({ minutes: 60 * 24 * 4 });
+        keep(escalation);
+        expectOk(escalation.requestInformation('Which card?', ctx()));
+        return keep(escalation);
+      }],
+      ['it breached with nobody on it', () => {
+        const escalation = fresh();
+        clock.advance({ minutes: 60 * 24 * 4 });
+        return keep(escalation);
+      }],
+      ['it is resolved', () => {
+        const escalation = taken();
+        expectOk(escalation.resolve('Fixed', ctx()));
+        return keep(escalation);
+      }],
+      ['the SLA of its product is off', () => {
+        const escalation = fresh();
+        escalation.followLevelSlaSwitch(false);
+        return escalation;
+      }],
+      ['its team stopped measuring the take', () => {
+        const escalation = fresh();
+        escalation.followTakeSwitch(false);
+        return keep(escalation);
+      }],
+      ['it went to another team', () => {
+        const escalation = fresh();
+        clock.advance({ minutes: 10 });
+        expectOk(escalation.redirect({ id: '00000000-0000-7000-8000-0000000000c4', productId: PRODUCT, level: 3 }, 'It is code', ctx()));
+        escalation.startLevelSla({ policyId: null, priority: 'HIGH', targets: { takeMinutes: 60, resolveMinutes: 480 }, calendar }, ctx());
+        return keep(escalation);
+      }],
+    ])('writes the very instants a save writes when %s', async (_, build) => {
+      await db.collection('products').insertOne({ _id: toBinary(PRODUCT), sla: settings } as never);
+      const escalation = build();
+      const { levelSlaBreachAt, levelSlaAtRiskAt, ...older } = toDocument(escalation.toSnapshot());
+      await db.collection('escalations').insertOne({ ...older, tenantId: toBinary(TEST_TENANT_ID), version: 5 } as never);
+      await escalationQueueOrder.up(db);
+      const row = await read(escalation.id);
+      expect({ breach: row.levelSlaBreachAt, atRisk: row.levelSlaAtRiskAt }).toEqual({ breach: levelSlaBreachAt, atRisk: levelSlaAtRiskAt });
+    });
+  });
+
+  it('schedules one repair per organization of the location, hourly for a day, for what an older replica writes meanwhile', async () => {
+    const tenants = [toBinary(TEST_TENANT_ID), toBinary(OTHER_TENANT_ID)];
+    const before = Date.now();
+    await escalationQueueOrder.up(db, { tenantIds: tenants });
+    await escalationQueueOrder.up(db, { tenantIds: tenants }); // a rerun adds none
+    const tasks = await db.collection('scheduled_tasks').find({}).toArray();
+    expect(tasks).toHaveLength(2);
+    for (const task of tasks) {
+      expect(task).toMatchObject({ type: REPAIR_QUEUE_ORDER_TASK, dedupeKey: REPAIR_QUEUE_ORDER_TASK, status: 'PENDING', attempts: 0, claimedBy: null, leaseUntil: null, lastError: null, finishedAt: null });
+      const runAt = (task['runAt'] as Date).getTime();
+      expect(runAt).toBeGreaterThanOrEqual(before + REPAIR_EVERY_MS);
+      expect(new Date(String((task['payload'] as { until: string }).until)).getTime() - runAt).toBe(23 * REPAIR_EVERY_MS);
+    }
+  });
+
+  it('schedules nothing on a location without organizations', async () => {
+    await escalationQueueOrder.up(db);
+    expect(await db.collection('scheduled_tasks').countDocuments({})).toBe(0);
   });
 });

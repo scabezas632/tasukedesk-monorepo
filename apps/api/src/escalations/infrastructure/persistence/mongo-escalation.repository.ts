@@ -9,10 +9,11 @@ import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { ESCALATION_STATE_ORDER } from '../../application/ports/escalation-queue.reader.js';
 import type { EscalationOrderCopies, FirstTicketCopy } from '../../application/ports/escalation-order-copies.js';
+import type { EscalationQueueOrderRepairs } from '../../application/ports/escalation-queue-order-repairs.js';
 import type { SortedEscalationPage, SortedParties, SortedPosition, SortedSource } from '../../application/ports/escalation-queue.reader.js';
 import type { ClosedEscalationPage, ClosedEscalationQueuePage, ClosedPagePosition, EscalationQueuePage, EscalationSlaFilter, EscalationQueueReader, EscalationQueueRow, HelpDeskCount, HelpDeskEscalationPage, QueueCount, QueuePosition, QueueScope, StateCount } from '../../application/ports/escalation-queue.reader.js';
-import { CLOSED_ESCALATION_STATES, EscalationState, isEscalationState, OPEN_ESCALATION_STATES } from '../../domain/escalation.js';
-import type { Escalation } from '../../domain/escalation.js';
+import { CLOSED_ESCALATION_STATES, EscalationState, isEscalationState, isOpenEscalationState, levelSlaAtRiskAtOf, levelSlaBreachAtOf, OPEN_ESCALATION_STATES } from '../../domain/escalation.js';
+import type { Escalation, EscalationSnapshot } from '../../domain/escalation.js';
 import type { EscalationRepository } from '../../domain/escalation.repository.js';
 import { NO_LEVEL_SLA_DUE } from '../../domain/level-sla.js';
 import { legSlaOf, toAggregate, toDocument } from './escalation.mapper.js';
@@ -72,6 +73,9 @@ export function slaClause(filter: EscalationSlaFilter | undefined): Record<strin
   if (filter.kind === 'breached') return { levelSlaBreachAt: { $lte: filter.now } };
   return { levelSlaAtRiskAt: { $lte: filter.now }, levelSlaBreachAt: { $not: { $lte: filter.now } } };
 }
+
+/** A closed escalation is neither breached nor at risk, whatever instants a replica of an older version left on it (ADR-0161 §10): the lists refuse it the same way. */
+const neverPasses = (state: EscalationState, filter: EscalationSlaFilter | undefined): boolean => filter !== undefined && !isOpenEscalationState(state);
 
 /** What the queue of the teams of a scope asks the store; `undefined` when an id is not one. Exported for the plan tests. */
 export function teamQueueFilter(query: Omit<EscalationQueuePage, 'limit'>): Record<string, unknown> | undefined {
@@ -259,7 +263,7 @@ function afterOrder(after: SortedPosition, query: Pick<SortedEscalationPage, 'so
 const sortOf = (direction: 1 | -1): Record<string, 1 | -1> => ({ _nv: 1, _sk: direction, _g: 1, _tk: 1, _ia: 1, _idd: -1 });
 
 /** The `escalations` collection behind the tenant chokepoint (ADR-0030): the aggregate with its outbox rows in one transaction, and the queue of a team. */
-export class MongoEscalationRepository implements EscalationRepository, EscalationQueueReader, EscalationOrderCopies {
+export class MongoEscalationRepository implements EscalationRepository, EscalationQueueReader, EscalationOrderCopies, EscalationQueueOrderRepairs {
   constructor(
     private readonly escalations: TenantScopedCollection<EscalationDoc>,
     private readonly writer: AggregateWriter,
@@ -411,7 +415,7 @@ export class MongoEscalationRepository implements EscalationRepository, Escalati
     return Promise.all(
       query.states.map(async (state) => {
         const filter = teamQueueFilter({ scope: query.scope, holderId: query.holderId, states: [state], after: undefined, sla: query.sla });
-        return { state, count: filter === undefined ? 0 : await this.escalations.driver.countDocuments(filter, { limit: query.cap }) };
+        return { state, count: filter === undefined || neverPasses(state, query.sla) ? 0 : await this.escalations.driver.countDocuments(filter, { limit: query.cap }) };
       }),
     );
   }
@@ -419,7 +423,7 @@ export class MongoEscalationRepository implements EscalationRepository, Escalati
   async countHelpDesk(query: HelpDeskCount): Promise<StateCount[]> {
     const unreadable = query.ownerTeamIds.length === 0 || query.ticketIds?.length === 0 || (query.openedBy !== undefined && canonicalUuid(query.openedBy) === undefined);
     return Promise.all(
-      query.states.map(async (state) => ({ state, count: unreadable ? 0 : await this.escalations.driver.countDocuments(helpDeskGroupFilter(query, [state], undefined), { limit: query.cap }) })),
+      query.states.map(async (state) => ({ state, count: unreadable || neverPasses(state, query.sla) ? 0 : await this.escalations.driver.countDocuments(helpDeskGroupFilter(query, [state], undefined), { limit: query.cap }) })),
     );
   }
 
@@ -513,6 +517,26 @@ export class MongoEscalationRepository implements EscalationRepository, Escalati
       $or: [{ firstTicket: { $exists: false } }, { 'firstTicket.ticketId': { $ne: toBinary(ticketId) } }, { 'firstTicket.version': { $lt: copy.version } }],
     };
     const { matchedCount } = await this.escalations.updateOne(filter, { $set: { firstTicket: { ticketId: toBinary(ticketId), version: copy.version, priorityRank: copy.priorityRank, pii: { subject: copy.subject } } } });
+    return matchedCount > 0;
+  }
+
+  /** ADR-0161 §10: in `_id` order; a closed one with an instant is one an older replica closed. */
+  async idsToRepair(limit: number, afterId?: string): Promise<readonly string[]> {
+    const after = afterId === undefined ? undefined : canonicalUuid(afterId);
+    if (afterId !== undefined && after === undefined) return [];
+    const filter = {
+      $or: [{ state: { $in: [...OPEN_ESCALATION_STATES] } }, { firstTicket: { $exists: false } }, { levelSlaBreachAt: { $type: 'date' } }, { levelSlaAtRiskAt: { $type: 'date' } }],
+      ...(after === undefined ? {} : { _id: { $gt: toBinary(after) } }),
+    };
+    const docs = await this.escalations.driver.find(filter, { projection: { _id: 1 }, sort: { _id: 1 }, limit });
+    return docs.map((doc) => fromBinary(doc._id));
+  }
+
+  /** ADR-0161 §10: one conditional update on the version it was read with; an instant that is absent reads as `null`, so it is no difference. */
+  async writeSlaInstants(snapshot: EscalationSnapshot): Promise<boolean> {
+    const instants = { levelSlaBreachAt: levelSlaBreachAtOf(snapshot), levelSlaAtRiskAt: levelSlaAtRiskAtOf(snapshot) };
+    const differ = [{ levelSlaBreachAt: { $ne: instants.levelSlaBreachAt } }, { levelSlaAtRiskAt: { $ne: instants.levelSlaAtRiskAt } }];
+    const { matchedCount } = await this.escalations.updateOne({ _id: toBinary(snapshot.id), version: snapshot.version, $or: differ }, { $set: instants });
     return matchedCount > 0;
   }
 }
