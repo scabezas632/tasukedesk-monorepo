@@ -37,6 +37,7 @@ import TicketActions from './TicketActions.vue';
 import TicketFields from './TicketFields.vue';
 import TicketHeader from './TicketHeader.vue';
 import TicketDock from './TicketDock.vue';
+import TicketWideDock from './TicketWideDock.vue';
 import type { DockRiding } from '../../utils/ticket-dock';
 import TicketMessages from './TicketMessages.vue';
 import ActivityViewSwitch from './ActivityViewSwitch.vue';
@@ -599,7 +600,10 @@ onMounted(() => {
 });
 onBeforeUnmount(() => barObserver?.disconnect());
 
-/** The seal and the number stay in the bar where it is pinned over the header: beside the list on a wide screen. Widened, the header is always in sight; on a phone the bar is not pinned. */
+/**
+ * The seal and the number stay in the bar where it is pinned over the header. Beside the list they travel to it (`TicketDock`); widened, the header leaves with the scroll of the side column, at the
+ * other end of the screen, and they come up in the bar itself (`TicketWideDock`). On a phone the bar is not pinned.
+ */
 const docks = computed(() => props.canExpand && !props.expanded);
 const riding = ref<DockRiding>('none');
 const header = useTemplateRef<{ settle: (code?: string) => void; settleCopy: (code?: string) => void }>('header');
@@ -748,7 +752,18 @@ const onTouchEnd = (event: TouchEvent): void => {
         />
         <span class="detail__back-text">{{ t('tickets.detail.back') }}</span>
       </UiButton>
+      <TicketWideDock
+        v-if="expanded && ticket && capabilities && store.state.status === 'ready'"
+        :key="`wide-dock-${ticketId}`"
+        class="detail__spacer"
+        :column="sideId"
+        :number="ticket.number"
+        :subject="ticket.subject ?? ticket.excerpt"
+        :category="ticket.statusCategory"
+        :status-name="statusName"
+      />
       <span
+        v-else
         class="detail__spacer"
         data-part="dock-slot"
       />

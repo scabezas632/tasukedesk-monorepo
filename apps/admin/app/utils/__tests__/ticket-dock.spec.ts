@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dockFrame } from '../ticket-dock';
-import type { DockPlaces } from '../ticket-dock';
+import { dockFrame, wideDockFrame } from '../ticket-dock';
+import type { DockPlaces, WideDockPlaces } from '../ticket-dock';
 
 /** The header of a ticket in its 460 px pane, as the browser lays it out: px from the top left corner of the pane, at the top of the scroll. */
 const places: DockPlaces = {
@@ -127,5 +127,42 @@ describe('under reduced motion', () => {
     const wide: DockPlaces = { ...places, bar: { ...places.bar, right: 420 } };
     expect(dockFrame(wide, 72, true).subject.shown).toBe(false);
     expect(dockFrame(wide, 73, true).subject).toMatchObject({ shown: true, opacity: 1 });
+  });
+});
+
+/** The header at the top of the side column of a widened ticket, whose own scroll takes it under the edge of the column. */
+describe('the seal, the number and the subject of a widened ticket', () => {
+  const EDGE = 66;
+  const at = (scrolled: number): WideDockPlaces => ({ edge: EDGE, seal: { top: 78 - scrolled, bottom: 150 - scrolled }, title: { top: 166 - scrolled, bottom: 216 - scrolled } });
+
+  it('leaves the bar alone while the header is whole in the column', () => {
+    for (const scrolled of [0, 12]) expect(wideDockFrame(at(scrolled), false)).toEqual({ seal: 0, subject: 0 });
+  });
+
+  it('brings the seal and the number in as the seal goes under the edge of the column', () => {
+    expect(wideDockFrame(at(12 + 18), false)).toEqual({ seal: 0.25, subject: 0 });
+    expect(wideDockFrame(at(12 + 72), false)).toEqual({ seal: 1, subject: 0 });
+  });
+
+  it('brings the subject in as its own goes, and keeps all of it from there on', () => {
+    expect(wideDockFrame(at(100 + 25), false)).toEqual({ seal: 1, subject: 0.5 });
+    for (const scrolled of [150, 4000]) expect(wideDockFrame(at(scrolled), false)).toEqual({ seal: 1, subject: 1 });
+  });
+
+  it('never has the subject before the seal and the number, where a short header puts it beside the seal', () => {
+    const beside = (scrolled: number): WideDockPlaces => ({ edge: EDGE, seal: { top: 78 - scrolled, bottom: 150 - scrolled }, title: { top: 110 - scrolled, bottom: 138 - scrolled } });
+    for (const still of [false, true]) {
+      for (const scrolled of steps) {
+        const { seal, subject } = wideDockFrame(beside(scrolled), still);
+        expect(subject, `at scroll ${scrolled}`).toBeLessThanOrEqual(seal);
+      }
+    }
+  });
+
+  it('shows each one whole or not at all under reduced motion', () => {
+    expect(wideDockFrame(at(83), true)).toEqual({ seal: 0, subject: 0 });
+    expect(wideDockFrame(at(84), true)).toEqual({ seal: 1, subject: 0 });
+    expect(wideDockFrame(at(149), true)).toEqual({ seal: 1, subject: 0 });
+    expect(wideDockFrame(at(150), true)).toEqual({ seal: 1, subject: 1 });
   });
 });

@@ -3,6 +3,12 @@
  * sticky and stops in the middle of the bar by itself), so what is said here is where it stops, how far it moves sideways and how small it is. Nothing here reads the page (`TicketDock` does).
  */
 
+/** From where to where a part of the header goes, in px down. */
+export interface Extent {
+  readonly top: number;
+  readonly bottom: number;
+}
+
 /** Where things are, in px from the top left corner of the ticket's pane, with the ticket at the top of its scroll. */
 export interface DockPlaces {
   /** The pinned bar: its height, the middle of its first row, and the free room at its start, before the actions. */
@@ -11,7 +17,7 @@ export interface DockPlaces {
   readonly seal: { readonly x: number; readonly y: number; readonly size: number };
   /** The number in the header: its start, its middle and its size. */
   readonly number: { readonly left: number; readonly y: number; readonly width: number; readonly height: number };
-  readonly title: { readonly top: number; readonly bottom: number };
+  readonly title: Extent;
 }
 
 /** `seal`: the bar has no room for the number, which stays in the header. */
@@ -45,6 +51,11 @@ const SUBJECT_MIN = 96;
 const clamp = (value: number): number => Math.min(1, Math.max(0, value));
 const between = (from: number, to: number, part: number): number => from + (to - from) * part;
 const eased = (part: number): number => (part < 0.5 ? 2 * part * part : 1 - (2 - 2 * part) ** 2 / 2);
+/** How much of a part of the header has gone under an edge, 0 to 1; under reduced motion (`still`), all of it or nothing. */
+const goneUnder = (edge: number, part: Extent, still: boolean): number => {
+  const gone = clamp((edge - part.top) / Math.max(1, part.bottom - part.top));
+  return still ? Math.floor(gone) : gone;
+};
 
 /** Where the seal, the number and the short subject are when the ticket is `scrolled` px. `still` is reduced motion: nothing travels, each one is in the bar once the header's own is under it. */
 export function dockFrame({ bar, seal, number, title }: DockPlaces, scrolled: number, still: boolean): DockFrame {
@@ -61,8 +72,7 @@ export function dockFrame({ bar, seal, number, title }: DockPlaces, scrolled: nu
   const numberFits = dockedNumber >= SMALLEST_NUMBER;
   const numberScale = between(1, dockedNumber, settled);
 
-  const passed = clamp((scrolled + bar.height - title.top) / Math.max(1, title.bottom - title.top));
-  const opacity = still ? Math.floor(passed) : passed;
+  const opacity = goneUnder(scrolled + bar.height, title, still);
   const roomInBar = bar.right - (numberStart + number.width * dockedNumber + SUBJECT_GAP);
   /** At rest under reduced motion: its own is under the bar, and the place it takes is in the middle of it. */
   const arrived = (middle: number, half: number): boolean => scrolled >= Math.max(middle - bar.middle, middle + half - bar.height);
@@ -76,4 +86,26 @@ export function dockFrame({ bar, seal, number, title }: DockPlaces, scrolled: nu
     number: { shown: numberFits && (still ? arrived(number.y, number.height / 2) : moving), stop: bar.middle - (number.y - bar.height), shift: numberShift, scale: numberScale, edge: Math.min(scrolled, number.y - bar.middle) },
     subject: { shown: opacity > 0 && roomInBar >= SUBJECT_MIN, opacity, left, width: Math.max(0, bar.right - left) },
   };
+}
+
+/** The header of a widened ticket, in its side column: `edge` is the top of the column, where its own scroll cuts it. */
+export interface WideDockPlaces {
+  readonly edge: number;
+  readonly seal: Extent;
+  readonly title: Extent;
+}
+
+/** How much of the seal (with the number, which leaves before it) and of the subject is in the bar, 0 to 1. */
+export interface WideDockFrame {
+  readonly seal: number;
+  readonly subject: number;
+}
+
+/**
+ * What the bar of a widened ticket holds of its header. The bar starts at the other end of the screen, so nothing travels to it: each one comes up in its place as its own leaves the column. The
+ * subject is never there before the seal and the number it follows, even where a short header has it beside the seal.
+ */
+export function wideDockFrame({ edge, seal, title }: WideDockPlaces, still: boolean): WideDockFrame {
+  const sealGone = goneUnder(edge, seal, still);
+  return { seal: sealGone, subject: Math.min(sealGone, goneUnder(edge, title, still)) };
 }

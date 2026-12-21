@@ -13,6 +13,7 @@ import CommonReplyDialog from '../CommonReplyDialog.vue';
 import TicketActions from '../TicketActions.vue';
 import TicketDetail from '../TicketDetail.vue';
 import TicketDock from '../TicketDock.vue';
+import TicketWideDock from '../TicketWideDock.vue';
 import TicketFields from '../TicketFields.vue';
 import { createLookup } from '../../../utils/directory';
 import { fieldOf, textOf, write } from './editor-helpers';
@@ -1266,22 +1267,35 @@ describe('widening the ticket', () => {
   });
 });
 
-// The seal and the number stay in the bar where the bar is pinned over the header: the side pane of a wide screen. A phone pins no bar, and the widened ticket keeps its header in sight.
+// The seal and the number stay in the bar where the bar is pinned over the header: the side pane of a wide screen. Widened, the side column scrolls
+// on its own and takes the header away, so the bar shows them too. A phone pins no bar.
 describe('the seal and the number in the bar', () => {
   const mountIn = (props: { canExpand: boolean; expanded: boolean }) =>
     mount(TicketDetail, { props: { ticketId: 'tk1', me, lookup, now: NOW, canGoPrevious: true, canGoNext: true, showBack: false, ...props }, attachTo: document.body });
 
-  it('are offered to the side pane only, right after the bar', async () => {
+  it('travel from the header right after the bar in the side pane, and come up inside the bar once widened', async () => {
     const side = mountIn({ canExpand: true, expanded: false });
     await flushPromises();
     expect(side.get('[data-part="bar"]').element.nextElementSibling?.matches('.dock')).toBe(true);
+    expect(side.find('.wide-dock').exists()).toBe(false);
     await side.setProps({ expanded: true });
     expect(side.find('.dock').exists()).toBe(false);
+    expect(side.find('[data-part="bar"] .wide-dock').exists()).toBe(true);
     side.unmount();
     const phone = mountIn({ canExpand: false, expanded: false });
     await flushPromises();
     expect(phone.find('.dock').exists()).toBe(false);
+    expect(phone.find('.wide-dock').exists()).toBe(false);
     phone.unmount();
+  });
+
+  it('follow the header of the side column once widened, with the text the header has', async () => {
+    const wrapper = mountIn({ canExpand: true, expanded: true });
+    await flushPromises();
+    const dock = wrapper.getComponent(TicketWideDock);
+    expect(dock.props()).toMatchObject({ number: wrapper.get('[data-part="number"]').text(), statusName: wrapper.get('.head__seal [data-part="status"]').text() });
+    expect(document.getElementById(dock.props('column'))?.querySelector('header [data-part="seal"]')).not.toBeNull();
+    wrapper.unmount();
   });
 
   it('take the place of the ones in the header only while they travel, and the header keeps its text', async () => {

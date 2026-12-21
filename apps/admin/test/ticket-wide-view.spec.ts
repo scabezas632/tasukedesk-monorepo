@@ -82,6 +82,41 @@ test.describe('the wide view of a ticket (ADR-0068)', () => {
     });
   });
 
+  // The side column has its own scroll, which takes the header away: the bar keeps the seal, the number and the subject at its start, clear of the actions and of the conversation.
+  test('keeps the seal, the number and the subject at the start of the bar while the side column scrolls', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 400 }); // a low window: even a short ticket has a side column that scrolls
+    const world = await seedWorkspace();
+    const subject = `No puedo descargar las facturas ${'ni las notas de crédito '.repeat(6)}`.trim();
+    const ticket = await world.openTicket({ body: 'La página queda cargando', subject });
+    await signIn(page, world.agent);
+    await page.goto(`/inbox/${ticket.id}?full=1`);
+    const column = detail(page).locator('.detail__side');
+    const seal = detail(page).locator('[data-part="docked-seal"] .seal__stamp');
+    const number = detail(page).locator('[data-part="docked-number"]');
+    const short = detail(page).locator('[data-part="docked-subject"]');
+    await expect(detail(page).locator('header.head')).toBeVisible();
+    await expect(seal).toHaveCount(0);
+
+    await column.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
+    await expect(number).toHaveText(ticket.number);
+    await expect(short).toHaveText(subject);
+    await expect(async () => {
+      const [bar, tabs, stamp, small, text, action] = await Promise.all([box(detail(page).locator('[data-part="bar"]')), box(detail(page).locator('.activity-switch')), box(seal), box(number), box(short), box(detail(page).locator('[data-part="escalate"]'))]);
+      for (const item of [stamp, small, text]) {
+        expect(item.y, 'inside the bar').toBeGreaterThanOrEqual(bar.y);
+        expect(item.y + item.height, 'inside the bar').toBeLessThanOrEqual(bar.y + bar.height);
+      }
+      expect(Math.abs(stamp.x - tabs.x), 'in line with the tabs of the activity').toBeLessThan(4);
+      expect(small.x, 'the number is after the seal').toBeGreaterThan(stamp.x + stamp.width);
+      expect(text.x, 'the subject is after the number').toBeGreaterThan(small.x + small.width);
+      expect(text.x + text.width, 'a long subject ends before the actions').toBeLessThanOrEqual(action.x);
+    }).toPass({ timeout: 5_000 });
+
+    await column.evaluate((element) => element.scrollTo({ top: 0 }));
+    await expect(seal).toHaveCount(0);
+    await expect(detail(page).locator('[data-part="number"]')).toBeVisible();
+  });
+
   test('changes nothing on a phone: no «Ampliar», and full=1 has no effect', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const world = await seedWorkspace();
