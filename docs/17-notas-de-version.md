@@ -12,6 +12,82 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.34.0 — 2026-12-21
+
+Publicada desde la etiqueta `v0.34.0` (commit `PENDIENTE`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
+La bandeja cambia de diseño y abre en los tickets activos, los colores del panel se distinguen mejor entre sí, el número
+y el sello del ticket quedan a la vista al desplazarlo, y el ticket o la derivación abiertos ya no se mezclan con otro
+producto. No hay migraciones, variables nuevas ni cambios en el chart; `/v1` suma un filtro opcional y el widget no
+cambia.
+
+### Qué trae
+
+- **La bandeja, rediseñada** ([ADR-0159](adr/0159-rediseno-de-la-tabla-el-kanban-y-los-filtros-de-la-bandeja.md)).
+  - **Abre en «Activos».** Una pestaña por estado, con su conteo, reemplaza al filtro «Estado». Los resueltos y los
+    cerrados ya no se mezclan con los demás: están en sus pestañas, sin conteo. Un enlace guardado con filtros, el
+    historial de un cliente y un número exacto siguen buscando en todos los estados.
+  - **Cada dato en su lugar.** El asunto empieza siempre en la misma posición, con el número, el canal, el cliente y las
+    etiquetas debajo. El SLA dice qué reloj es, y «Asignarme» toma en un clic un ticket que nadie tiene.
+  - **Los filtros, en una línea.** «Vencidos» y «En riesgo» muestran cuántos tickets hay; un filtro activo muestra su
+    valor en su propio botón, con una × para quitarlo, y «Más filtros» guarda el resto. Las columnas y la densidad pasan
+    al menú «Vista». Al seleccionar tickets, la barra de acciones ocupa el lugar de las pestañas y la lista no se mueve.
+  - **Kanban más angosto.** Una columna vacía se pliega a una franja que sigue recibiendo tarjetas. El encabezado de
+    cada columna dice cuántos tickets hay y cuántos están vencidos, y las tarjetas son más bajas.
+  - **En el teléfono,** cada ticket es un bloque, el estado se elige en un selector y «Filtros» abre una hoja con el orden
+    y todos los filtros.
+- **Colores que no se confunden** ([ADR-0160](adr/0160-colores-del-panel-que-se-distinguen.md)). «Resuelto» pasa a
+  verde: antes llevaba casi el mismo rojo que un ticket urgente. La nota interna y los avisos dejan de parecerse, y en el
+  tema oscuro se separan también las prioridades alta y normal, y los estados nuevo y en curso. Una respuesta enviada
+  lleva una marca de verificación y una que no salió, un triángulo. El sello del widget sigue en rojo.
+- **El número y el sello siempre a la vista.** Al desplazar el ticket en el panel del costado, el número y el sello del
+  estado quedan, en pequeño, en la barra de arriba. El sello del encabezado tiene su propia columna, a la izquierda, y ya
+  no tapa ningún texto; los campos ocupan todo el ancho, y las etiquetas que no caben en una línea esperan detrás de
+  «+n más».
+- **El producto en uso y lo que está abierto van juntos.**
+  - Al elegir otro producto con un ticket o una derivación abiertos, el panel los cierra y muestra la lista del producto
+    elegido. Antes quedaban abiertos y ofrecían las personas, los temas y los equipos del otro producto. La API ya
+    rechazaba una asignación así.
+  - Abrir por un enlace un ticket o una derivación de otro producto del agente pone ese producto en uso.
+  - Cada pestaña del navegador conserva su producto. Una pestaña nueva o recargada empieza en el último elegido.
+  - Al cambiar de producto, la lista deja los filtros propios del anterior (temas, equipos, personas, etiquetas, campos
+    personalizados y número) y conserva los que valen en cualquiera, como el estado, la prioridad o las fechas.
+
+### Cambios que rompen
+
+Ninguno. `/v1` suma `slaAtRiskOnly`, un filtro opcional de `GET /v1/tickets`, de la búsqueda y de los conteos por estado:
+los tickets en riesgo sin los vencidos. `slaAtRisk` no cambia y sigue incluyendo los dos.
+
+### Actualizar desde 0.33.1
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin variables nuevas, sin migraciones y sin
+cambios en el chart; una actualización progresiva (`rolling`) basta, y volver a 0.33.1 es posible con `helm rollback`.
+
+- **Mientras conviven las dos versiones,** «En riesgo» falla en el panel nuevo si lo atiende una API 0.33.1, que rechaza
+  el filtro que no conoce. Se corrige solo al terminar la actualización.
+- **Avisar a los agentes** que la bandeja abre en «Activos»: los tickets resueltos y cerrados están en sus pestañas.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.34.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). El widget no cambia en esta versión.
+- **Desde 0.33.0 o antes:** vale además lo de [«Actualizar desde 0.33.0»](#actualizar-desde-0330).
+
+### Limitaciones conocidas (0.34.0)
+
+- En la densidad compacta la mayoría de los asuntos se corta en una pantalla de 1440 px.
+- Los conteos de las pestañas, de «Vencidos» y de «En riesgo» no se muestran con un texto buscado, porque la búsqueda no
+  da totales.
+- Siguen las [limitaciones de 0.33.0](#limitaciones-conocidas-0330).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.34.0` (`sha256:PENDIENTE`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.34.0` (`sha256:PENDIENTE`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.34.0` (`sha256:PENDIENTE`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.34.0` |
+
 ## 0.33.1 — 2026-12-18
 
 Publicada desde la etiqueta `v0.33.1` (commit `c05def28`). Las referencias de las imágenes y del chart están en

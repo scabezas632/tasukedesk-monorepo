@@ -8,6 +8,40 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.34.0',
+    date: '2026-12-21',
+    changes: [
+      {
+        title: { es: 'La bandeja, más fácil de leer', en: 'An inbox that is easier to read' },
+        text: {
+          es: 'La bandeja abre en «Activos» y tiene una pestaña por estado con su cantidad: los tickets resueltos y cerrados están en sus pestañas. Cada dato tiene un lugar fijo, los filtros van en una sola línea con «Vencidos» y «En riesgo» a la vista, y «Asignarme» toma un ticket en un clic. En el kanban, una columna vacía ocupa una franja angosta donde se puede soltar una tarjeta. Las columnas y la densidad están en «Vista».',
+          en: 'The inbox opens on “Active” and has a tab per status with its count: solved and closed tickets are in their own tabs. Every fact has a fixed place, the filters are on a single line with “Breached” and “At risk” in sight, and “Assign to me” takes a ticket in one click. In the kanban, an empty column is a narrow strip where a card can still be dropped. Columns and density are under “View”.',
+        },
+      },
+      {
+        title: { es: 'Resuelto es verde', en: 'Solved is green' },
+        text: {
+          es: 'El sello de un ticket resuelto pasa a verde, para que el rojo signifique solo urgente, vencido o fallido. Las notas internas y los avisos ya no se parecen, y una respuesta enviada lleva una marca distinta de la que no pudo salir.',
+          en: 'The seal of a solved ticket is now green, so that red only means urgent, breached or failed. Internal notes and warnings no longer look alike, and a reply that was sent carries a different mark from one that could not go out.',
+        },
+      },
+      {
+        title: { es: 'El número y el sello, siempre a la vista', en: 'The number and the seal, always in sight' },
+        text: {
+          es: 'Al desplazar un ticket largo, su número y el sello de su estado quedan en la barra de arriba. Los campos usan todo el ancho y las etiquetas ocupan una línea.',
+          en: 'As a long ticket scrolls, its number and the seal of its status stay in the bar at the top. The fields use the whole width and the tags take one line.',
+        },
+      },
+      {
+        title: { es: 'Cambiar de producto sin mezclar tickets', en: 'Switching products without mixing tickets' },
+        text: {
+          es: 'Al elegir otro producto, el ticket o la derivación que estaba abierta se cierra y se ve la lista del producto elegido, sin los filtros que eran del anterior. Cada pestaña del navegador conserva su producto.',
+          en: 'Choosing another product closes the open ticket or escalation and shows the list of the chosen product, without the filters that belonged to the previous one. Each browser tab keeps its own product.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.33.1',
     date: '2026-12-18',
     changes: [
