@@ -36,6 +36,8 @@ import { TICKET_POLL_INTERVAL_MS, ticketPollStep } from '../../utils/ticket-poll
 import TicketActions from './TicketActions.vue';
 import TicketFields from './TicketFields.vue';
 import TicketHeader from './TicketHeader.vue';
+import TicketDock from './TicketDock.vue';
+import type { DockRiding } from '../../utils/ticket-dock';
 import TicketMessages from './TicketMessages.vue';
 import ActivityViewSwitch from './ActivityViewSwitch.vue';
 import TicketActivity from './TicketActivity.vue';
@@ -588,6 +590,10 @@ onMounted(() => {
   measureBar();
 });
 onBeforeUnmount(() => barObserver?.disconnect());
+
+/** The seal and the number stay in the bar where it is pinned over the header: beside the list on a wide screen. Widened, the header is always in sight; on a phone the bar is not pinned. */
+const docks = computed(() => props.canExpand && !props.expanded);
+const riding = ref<DockRiding>('none');
 const header = useTemplateRef<{ settle: (code?: string) => void; settleCopy: (code?: string) => void }>('header');
 /** The editor of the subject closes with the result, or keeps its draft and says why. A result for a ticket that is no longer the open one is not for the editor in front of the agent. */
 async function changeSubject(subject: string | null): Promise<void> {
@@ -709,7 +715,7 @@ const onTouchEnd = (event: TouchEvent): void => {
 <template>
   <section
     class="detail"
-    :class="{ 'detail--wide': expanded }"
+    :class="{ 'detail--wide': expanded, 'detail--riding': docks && riding !== 'none', 'detail--riding-number': docks && riding === 'both' }"
     :style="barHeight === undefined ? undefined : { '--detail-bar-height': `${String(barHeight)}px` }"
     :aria-label="t('tickets.detail.label')"
     @touchstart.passive="onTouchStart"
@@ -718,6 +724,7 @@ const onTouchEnd = (event: TouchEvent): void => {
     <div
       ref="bar"
       class="detail__bar"
+      :class="{ 'detail__bar--compact': canExpand }"
       data-part="bar"
     >
       <UiButton
@@ -733,7 +740,10 @@ const onTouchEnd = (event: TouchEvent): void => {
         />
         <span class="detail__back-text">{{ t('tickets.detail.back') }}</span>
       </UiButton>
-      <span class="detail__spacer" />
+      <span
+        class="detail__spacer"
+        data-part="dock-slot"
+      />
       <!-- T7: «Derivar» in sight and the rare actions behind «Más acciones», in the bar: nothing sits between the header and the conversation. -->
       <TicketActions
         v-if="ticket && capabilities && store.state.status === 'ready'"
@@ -757,14 +767,19 @@ const onTouchEnd = (event: TouchEvent): void => {
         :can-move="canMove"
         @move="openMove"
       />
-      <!-- ADR-0068: «Ampliar» / «Reducir», a word that says what pressing it does; only on a wide screen, so the one-row bar of a phone does not grow. -->
+      <!-- ADR-0068: «Ampliar» / «Reducir», only on a wide screen. A picture, so the seal and the number have room at the start of the bar; its word is the tooltip and what a screen reader says. -->
       <UiButton
         v-if="canExpand"
         variant="quiet"
         data-part="expand"
+        :title="t(expanded ? 'tickets.detail.reduce' : 'tickets.detail.expand')"
         @click="emit('expand', !expanded)"
       >
-        {{ t(expanded ? 'tickets.detail.reduce' : 'tickets.detail.expand') }}
+        <UiIcon
+          :name="expanded ? 'reduce' : 'expand'"
+          :size="18"
+        />
+        <span class="sr-only">{{ t(expanded ? 'tickets.detail.reduce' : 'tickets.detail.expand') }}</span>
       </UiButton>
       <nav
         class="detail__nav"
@@ -810,6 +825,16 @@ const onTouchEnd = (event: TouchEvent): void => {
       </UiButton>
       </nav>
     </div>
+
+    <TicketDock
+      v-if="docks && ticket && capabilities && store.state.status === 'ready'"
+      :key="`dock-${ticketId}`"
+      :number="ticket.number"
+      :subject="ticket.subject ?? ticket.excerpt"
+      :category="ticket.statusCategory"
+      :status-name="statusName"
+      @riding="(value) => (riding = value)"
+    />
 
     <UiState
       v-if="store.state.status === 'loading' || store.state.status === 'idle'"
@@ -1298,6 +1323,19 @@ const onTouchEnd = (event: TouchEvent): void => {
 .detail__spacer {
   flex: 1;
 }
+
+/* Beside the list the pictures of the bar give up padding, 36 px each, so the seal and the number of a scrolled ticket have room before them. A phone keeps the 44 px of a finger. */
+.detail__bar--compact :deep(:is([data-part='more-actions'], [data-part='expand'])),
+.detail__bar--compact .detail__nav :deep(.btn) {
+  padding-inline: var(--space-2);
+}
+
+/* While the seal and the number travel to the bar (`TicketDock`), the header keeps the room and the text of its own, without the ink. */
+.detail--riding-number :deep(.head__number),
+.detail--riding :deep(.head__seal [data-part='seal']) {
+  opacity: 0;
+}
+
 .detail__stale-link {
   margin-inline-start: var(--space-2);
   color: var(--color-link);

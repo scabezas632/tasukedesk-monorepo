@@ -12,6 +12,7 @@ import EscalationsPanel from '../../escalations/EscalationsPanel.vue';
 import CommonReplyDialog from '../CommonReplyDialog.vue';
 import TicketActions from '../TicketActions.vue';
 import TicketDetail from '../TicketDetail.vue';
+import TicketDock from '../TicketDock.vue';
 import TicketFields from '../TicketFields.vue';
 import { createLookup } from '../../../utils/directory';
 import { fieldOf, textOf, write } from './editor-helpers';
@@ -1261,6 +1262,58 @@ describe('widening the ticket', () => {
   it('is there while the ticket is still loading', () => {
     const wrapper = mountExpandable(false);
     expect(wrapper.find('[data-part="expand"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+});
+
+// The seal and the number stay in the bar where the bar is pinned over the header: the side pane of a wide screen. A phone pins no bar, and the widened ticket keeps its header in sight.
+describe('the seal and the number in the bar', () => {
+  const mountIn = (props: { canExpand: boolean; expanded: boolean }) =>
+    mount(TicketDetail, { props: { ticketId: 'tk1', me, lookup, now: NOW, canGoPrevious: true, canGoNext: true, showBack: false, ...props }, attachTo: document.body });
+
+  it('are offered to the side pane only, right after the bar', async () => {
+    const side = mountIn({ canExpand: true, expanded: false });
+    await flushPromises();
+    expect(side.get('[data-part="bar"]').element.nextElementSibling?.matches('.dock')).toBe(true);
+    await side.setProps({ expanded: true });
+    expect(side.find('.dock').exists()).toBe(false);
+    side.unmount();
+    const phone = mountIn({ canExpand: false, expanded: false });
+    await flushPromises();
+    expect(phone.find('.dock').exists()).toBe(false);
+    phone.unmount();
+  });
+
+  it('take the place of the ones in the header only while they travel, and the header keeps its text', async () => {
+    const wrapper = mountIn({ canExpand: true, expanded: false });
+    await flushPromises();
+    const dock = wrapper.getComponent(TicketDock);
+    const ride = (value: string): void => (dock.vm as { $emit: (event: 'riding', value: string) => void }).$emit('riding', value);
+    expect(dock.props()).toMatchObject({ number: wrapper.get('[data-part="number"]').text(), statusName: wrapper.get('.head__seal [data-part="status"]').text() });
+    expect(wrapper.classes('detail--riding')).toBe(false);
+    ride('seal'); // a bar without room for the number: the header keeps it
+    await flushPromises();
+    expect(wrapper.classes()).toContain('detail--riding');
+    expect(wrapper.classes()).not.toContain('detail--riding-number');
+    ride('both');
+    await flushPromises();
+    expect(wrapper.classes()).toEqual(expect.arrayContaining(['detail--riding', 'detail--riding-number']));
+    expect(wrapper.find('header [data-part="number"]').exists()).toBe(true);
+    ride('none');
+    await flushPromises();
+    expect(wrapper.classes('detail--riding')).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('leave «Ampliar» and «Reducir» as a picture with their words for a tooltip and a screen reader', async () => {
+    const wrapper = mountIn({ canExpand: true, expanded: false });
+    await flushPromises();
+    const expand = wrapper.get('[data-part="expand"]');
+    expect(expand.find('svg').exists()).toBe(true);
+    expect(expand.get('.sr-only').text()).toBe(es.tickets.detail.expand);
+    expect(expand.attributes('title')).toBe(es.tickets.detail.expand);
+    await wrapper.setProps({ expanded: true });
+    expect(wrapper.get('[data-part="expand"]').attributes('title')).toBe(es.tickets.detail.reduce);
     wrapper.unmount();
   });
 });

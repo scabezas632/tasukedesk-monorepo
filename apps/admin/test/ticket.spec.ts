@@ -545,6 +545,41 @@ test.describe('on a phone', () => {
     });
   });
 
+  // The approved scroll of the ticket (2026-12-21): the seal and the number become small in the bar, never over a text of the ticket nor over an action.
+  test('keeps the number and the seal in the bar while the ticket scrolls, and gives them back to the header at the top', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const { world, number } = await withTicket({ subject: 'Sin acceso', body: `Hola, necesito ayuda.\n\n${'Una línea más del mensaje del cliente.\n\n'.repeat(40)}` });
+    await signIn(page, world.agent);
+    await open(page, number);
+    const pane = page.locator('.workspace__detail');
+    const box = async (locator: Locator): Promise<{ x: number; y: number; width: number; height: number }> => {
+      const measured = await locator.boundingBox();
+      if (measured === null) throw new Error('the element is on screen but has no box');
+      return measured;
+    };
+    const dockedNumber = detail(page).locator('[data-part="docked-number"]');
+    const dockedSeal = detail(page).locator('[data-part="docked-seal"] .seal__stamp');
+    await expect(detail(page).locator('header.head')).toBeVisible();
+    await expect(dockedSeal).toHaveCount(0);
+
+    await pane.evaluate((element) => element.scrollTo({ top: 600 }));
+    await expect(dockedNumber).toHaveText(number);
+    await expect(async () => {
+      const [bar, seal, small, action] = await Promise.all([box(detail(page).locator('[data-part="bar"]')), box(dockedSeal), box(dockedNumber), box(detail(page).locator('[data-part="escalate"]'))]);
+      for (const item of [seal, small]) {
+        expect(item.y, 'inside the bar').toBeGreaterThanOrEqual(bar.y);
+        expect(item.y + item.height, 'inside the bar').toBeLessThanOrEqual(bar.y + bar.height);
+      }
+      expect(seal.width, 'the seal is small').toBeLessThan(36);
+      expect(small.x, 'the number is after the seal').toBeGreaterThan(seal.x + seal.width);
+      expect(small.x + small.width, 'the number ends before the actions').toBeLessThanOrEqual(action.x);
+    }).toPass({ timeout: 5_000 });
+
+    await pane.evaluate((element) => element.scrollTo({ top: 0 }));
+    await expect(dockedSeal).toHaveCount(0);
+    await expect(detail(page).locator('[data-part="number"]')).toBeVisible();
+  });
+
   test('says a refused move under the facts, across both of their columns', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const { world, id, number } = await withTicket();
