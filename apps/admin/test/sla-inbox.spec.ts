@@ -52,13 +52,15 @@ test.describe('the SLA in the inbox', () => {
     });
 
     await test.step('«Vencidos» lives in the address and lists only the breached ticket', async () => {
-      await page.getByRole('checkbox', { name: message('inbox.filters.breached') }).check();
+      const breachedFilter = page.locator('[data-sla="breached"]');
+      await breachedFilter.click();
       await expect(page).toHaveURL(/[?&]breached=true(&|$)/);
       await expect(row(page, breached.number)).toBeVisible();
       await expect(row(page, onTime.number)).toHaveCount(0);
-      await expect(page.locator('[data-part="chip"]')).toHaveText([message('inbox.filters.breachedChip')]);
+      await expect(breachedFilter).toHaveAttribute('aria-pressed', 'true');
+      await expect(breachedFilter.locator('[data-part="sla-count"]')).toHaveText('1');
       await page.reload();
-      await expect(page.getByRole('checkbox', { name: message('inbox.filters.breached') })).toBeChecked();
+      await expect(breachedFilter).toHaveAttribute('aria-pressed', 'true');
       await expect(row(page, onTime.number)).toHaveCount(0);
     });
 
@@ -109,7 +111,7 @@ test.describe('the SLA in the inbox', () => {
     await signIn(page, world.agent);
     const urgent = row(page, breached.number).locator('[data-part="sla-badge"]');
     const atRisk = row(page, onTime.number).locator('[data-part="sla-badge"]');
-    await expect(atRisk.locator('[data-part="sla-text"]')).toHaveText(message('tickets.sla.badge.atRisk', { time: '2 h 15 min' }));
+    await expect(atRisk.locator('[data-part="sla-text"]')).toHaveText(message('tickets.sla.badge.onTime', { time: '2 h 15 min' })); // the inbox leaves the risk to the ground and the clock (ADR-0159 §3)
 
     const paint = (badge: typeof urgent) =>
       badge.evaluate((node) => {

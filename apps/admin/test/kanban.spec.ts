@@ -58,11 +58,21 @@ test.describe('the kanban board of the inbox (ADR-0064)', () => {
       await expect(page.getByRole('table')).toHaveCount(0);
     });
 
-    await test.step('every status is a column, empty ones too, in the order a ticket travels, each open one with its count', async () => {
+    await test.step('every status is a column in the order a ticket travels, each active one with its count, the empty ones folded to a strip (ADR-0159 §4)', async () => {
       await expect(columns(page).locator('h2 .column__name')).toHaveText(BOARD_ORDER);
-      await expect(column(page, 'Nuevo').locator('[data-part="count"] [aria-hidden="true"]')).toHaveText('2');
-      await expect(column(page, 'En progreso').locator('[data-part="count"] [aria-hidden="true"]')).toHaveText('0');
+      await expect(column(page, 'Nuevo').locator('[data-part="count"]')).toHaveText(message('inbox.kanban.tickets', { count: 2 }, 2));
       await expect(column(page, 'Nuevo').locator('[data-ticket-id]')).toHaveCount(2);
+      await expect(column(page, 'En progreso').locator('[data-part="count"] [aria-hidden="true"]')).toHaveText('0');
+      await expect(column(page, 'En progreso').locator('[data-part="toggle"]')).toHaveAttribute('aria-expanded', 'false');
+      expect((await column(page, 'En progreso').boundingBox())?.width ?? 0, 'an empty column leaves its room to the others').toBeLessThanOrEqual(48);
+    });
+
+    await test.step('a press anywhere on a strip opens it, and folding it gives it back to its count', async () => {
+      await column(page, 'En progreso').click({ position: { x: 20, y: 300 } });
+      await expect(column(page, 'En progreso').locator('[data-part="toggle"]')).toHaveAttribute('aria-expanded', 'true');
+      await expect(column(page, 'En progreso').locator('[data-part="count"]')).toHaveText(message('inbox.kanban.tickets', { count: 0 }, 0));
+      await column(page, 'En progreso').locator('[data-part="toggle"]').click();
+      await expect(column(page, 'En progreso').locator('[data-part="toggle"]')).toHaveAttribute('aria-expanded', 'false');
     });
 
     await test.step('the solved and closed columns start collapsed, with no count, and open on demand', async () => {
@@ -72,7 +82,7 @@ test.describe('the kanban board of the inbox (ADR-0064)', () => {
       }
       await column(page, 'Resuelto').locator('[data-part="toggle"]').click();
       await expect(column(page, 'Resuelto').locator('[data-part="toggle"]')).toHaveAttribute('aria-expanded', 'true');
-      await expect(column(page, 'Resuelto').locator('[data-part="count"] [aria-hidden="true"]')).toHaveText('0');
+      await expect(column(page, 'Resuelto').locator('[data-part="count"]')).toHaveText(message('inbox.kanban.tickets', { count: 0 }, 0));
       await expect(column(page, 'Cerrado').locator('[data-part="toggle"]')).toHaveAttribute('aria-expanded', 'false');
       // Collapsed again it is no longer counted (ADR-0064 §3), so the count it had would go stale: it is gone.
       await column(page, 'Resuelto').locator('[data-part="toggle"]').click();
@@ -126,8 +136,8 @@ test.describe('the kanban board of the inbox (ADR-0064)', () => {
       await expect(card(column(page, 'Nuevo'), second.id)).toHaveCount(0);
       await expect(page.locator('section[data-drop-target]')).toHaveCount(0);
       await expect(announcer(page)).toHaveText(message('inbox.kanban.move.moved', { number: second.number, status: 'En progreso' }));
-      await expect(column(page, 'En progreso').locator('[data-part="count"] [aria-hidden="true"]')).toHaveText('2');
-      await expect(column(page, 'Nuevo').locator('[data-part="count"] [aria-hidden="true"]')).toHaveText('0');
+      await expect(column(page, 'En progreso').locator('[data-part="count"]')).toHaveText(message('inbox.kanban.tickets', { count: 2 }, 2));
+      await expect(column(page, 'Nuevo').locator('[data-part="count"] [aria-hidden="true"]')).toHaveText('0'); // it lost its last ticket: it folds
       await statusBecomes(world, second.id, id('En progreso'));
     });
   });

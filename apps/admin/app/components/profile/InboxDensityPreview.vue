@@ -4,8 +4,8 @@ import StatusSeal from '../tickets/StatusSeal.vue';
 import type { Priority } from '../../utils/triage';
 
 /**
- * What a density of the inbox looks like (ADR-0102 §5.2), at its real scale and with the inbox's real pieces: the tape and the seal. Comfortable rows are 44 px with the
- * subject and the muted start of the message; compact rows are 36 px with the number and the subject only. Decoration: the option card hides it from assistive technology.
+ * What a density of the inbox looks like (ADR-0102 §5.2), at its real scale and with the inbox's real pieces: the tape and the seal. Comfortable rows are 56 px with the
+ * subject over the number and the customer (ADR-0159 §3); compact rows are 36 px with the number and the subject only. Decoration: the option card hides it from assistive technology.
  */
 defineProps<{ density: 'comfortable' | 'compact' }>();
 const { t } = useI18n();
@@ -40,8 +40,8 @@ const ROWS: ReadonlyArray<{ readonly priority: Priority; readonly number: string
         <span class="density__subject">{{ t(`profile.preferences.sample.subject${row.sample}`) }}</span>
         <span
           v-if="density === 'comfortable'"
-          class="density__excerpt"
-        >{{ t(`profile.preferences.sample.excerpt${row.sample}`) }}</span>
+          class="density__client"
+        >{{ t(`profile.preferences.sample.client${row.sample}`) }}</span>
       </span>
       <StatusSeal
         category="OPEN"
@@ -62,7 +62,7 @@ const ROWS: ReadonlyArray<{ readonly priority: Priority; readonly number: string
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  height: var(--row-height);
+  height: var(--row-height-ticket);
   padding-inline-end: var(--space-3);
   overflow: hidden;
   border-bottom: 1px solid var(--color-line);
@@ -78,6 +78,7 @@ const ROWS: ReadonlyArray<{ readonly priority: Priority; readonly number: string
 
 .density__tape {
   flex: none;
+  min-width: 5.625rem; /* one column of tapes, so the subjects start together */
 }
 
 .density__text {
@@ -90,6 +91,22 @@ const ROWS: ReadonlyArray<{ readonly priority: Priority; readonly number: string
   white-space: nowrap;
 }
 
+/* The subject over the line of the number and the customer, as in the inbox. */
+.density--comfortable .density__text {
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+}
+
+.density--comfortable .density__subject {
+  flex: 1 0 100%;
+  order: -1;
+  font-weight: 700;
+}
+
+.density--comfortable .density__number {
+  font-size: var(--text-xs);
+}
+
 .density__number {
   flex: none;
   font-family: var(--font-title);
@@ -98,7 +115,7 @@ const ROWS: ReadonlyArray<{ readonly priority: Priority; readonly number: string
 }
 
 .density__subject,
-.density__excerpt {
+.density__client {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -108,7 +125,7 @@ const ROWS: ReadonlyArray<{ readonly priority: Priority; readonly number: string
   flex: 0 1 auto;
 }
 
-.density__excerpt {
+.density__client {
   flex: 1 1 0;
   font-size: var(--text-xs);
   color: var(--color-ink-muted);

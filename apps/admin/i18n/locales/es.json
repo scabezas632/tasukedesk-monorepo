@@ -7466,9 +7466,9 @@
       "density": {
         "legend": "Densidad de la bandeja",
         "comfortable": "Cómoda",
-        "comfortableHint": "Filas de 44 px: asunto y comienzo del mensaje.",
+        "comfortableHint": "Dos líneas por ticket: el asunto y, debajo, su número y el cliente.",
         "compact": "Compacta",
-        "compactHint": "Filas de 36 px, solo número y asunto. En el teléfono, 44 px."
+        "compactHint": "Una línea por ticket: número y asunto. En el teléfono se ve como la cómoda."
       },
       "layout": {
         "legend": "Vista de la bandeja",
@@ -7479,11 +7479,11 @@
       },
       "sample": {
         "subject1": "No puedo iniciar sesión en la app",
-        "excerpt1": "Desde ayer me pide el código y nunca llega",
         "subject2": "Factura duplicada en octubre",
-        "excerpt2": "Me cobraron dos veces el mismo plan",
         "subject3": "Cambiar el correo de la cuenta",
-        "excerpt3": "Quiero usar mi correo nuevo para entrar"
+        "client1": "Ferretería Sur · Ana Díaz",
+        "client2": "Librería Norte · Luis Soto",
+        "client3": "Café Central · Eva Ríos"
       }
     },
     "notifications": {

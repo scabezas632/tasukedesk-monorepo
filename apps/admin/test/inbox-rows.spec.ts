@@ -181,7 +181,7 @@ test.describe('the box of an inbox row', () => {
 
 test.describe('the list beside an open ticket', () => {
   for (const width of [1440, 1920]) {
-    test(`keeps every row on one line at ${width} px, the long company cut inside its cell with its whole name at hand and the status words whole`, async ({ page }) => {
+    test(`keeps every row two lines high at ${width} px, the long company inside its cell with its whole name at hand and the status words whole`, async ({ page }) => {
       const company = `Construcciones y Servicios Industriales ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`; // company names are unique across the run
       const world = await seedWorkspace({ companyName: company });
       const [first, second] = await twoTickets(world);
@@ -202,21 +202,19 @@ test.describe('the list beside an open ticket', () => {
       for (const ticket of [first, second, third]) {
         const target = row(page, ticket.id);
         const height = (await target.boundingBox())?.height ?? 0;
-        expect(height, `${ticket.number} stays one row high`).toBeLessThanOrEqual(width === 1920 ? 53 : 45); // a list over 62 rem keeps the roomier cells of the wide list
-        const name = target.locator('[data-part="company"]');
-        await expect(name).toHaveAttribute('title', company);
+        expect(height, `${ticket.number} stays two lines high`).toBeLessThanOrEqual(63);
+        const name = target.locator('[data-part="client"]');
+        await expect(name).toHaveAttribute('title', `${company} · Jane Customer`);
         expect(await name.evaluate((element) => element.getClientRects().length === 1 && element.getBoundingClientRect().height <= 24), 'the company takes one line').toBe(true);
         const painted = await name.evaluate((element) => {
           const text = document.createRange();
           text.selectNodeContents(element);
           const clipped = getComputedStyle(element).overflowX !== 'visible';
           return {
-            cut: element.scrollWidth > element.clientWidth,
             right: (clipped ? element : text).getBoundingClientRect().right, // a box that clips paints no further than itself; otherwise the text does
             cellRight: element.closest('td')?.getBoundingClientRect().right ?? 0,
           };
         });
-        expect(painted.cut, 'the name is long enough to be cut').toBe(true);
         expect(painted.right, 'the name paints inside its own cell').toBeLessThanOrEqual(painted.cellRight);
         const word = target.locator('.row__seal [data-part="status"]');
         expect(await word.evaluate((element) => element.scrollWidth <= element.clientWidth), `${await word.textContent()} is whole`).toBe(true);
@@ -226,33 +224,30 @@ test.describe('the list beside an open ticket', () => {
     });
   }
 
-  test('folds the filters behind «Filtros», and their state and chips stay available', async ({ page }) => {
+  // ADR-0159 §5: beside a ticket the line keeps the search, «Vencidos», «En riesgo» and one button, which opens every filter in a sheet and says how many are on.
+  test('gathers the filters in one button, which says how many are on', async ({ page }) => {
     const world = await seedWorkspace();
     const [first, second] = await twoTickets(world);
     await page.setViewportSize({ width: 1440, height: 900 });
     await signIn(page, world.agent);
     const toggle = page.locator('.filters [data-part="toggle"]');
-    await expect(page.locator('#filter-status'), 'with no ticket open, nothing folds').toBeVisible();
+    await expect(page.locator('[data-filter="priority"]'), 'with no ticket open, the filters are on the line').toBeVisible();
     await expect(toggle).toBeHidden();
 
     await openBeside(page, first);
     await expect(toggle).toBeVisible();
-    await expect(page.locator('#filter-status')).toBeHidden();
-    await expect(page.getByRole('checkbox', { name: message('inbox.filters.breached') }), '«Vencidos» stays on the line').toBeVisible();
-    const lineHeight = (await page.locator('.filters__row').boundingBox())?.height ?? 0;
-    expect(lineHeight, 'the search, the button and «Vencidos» take one line').toBeLessThanOrEqual(48);
+    await expect(page.locator('[data-filter="priority"]')).toBeHidden();
+    for (const sla of ['breached', 'atRisk']) await expect(page.locator(`[data-sla="${sla}"]`), 'the SLA filters stay on the line').toBeVisible();
+    const lineHeight = (await page.locator('.filters__line').boundingBox())?.height ?? 0;
+    expect(lineHeight, 'the search, the SLA filters and the button take one line').toBeLessThanOrEqual(48);
 
-    await test.step('the button opens them, and a value chosen stays as a chip and in the address once folded', async () => {
+    await test.step('the button opens them, and a value chosen counts on it and stays in the address', async () => {
       await toggle.click();
-      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-      const filter = page.locator('#filter-priority');
-      await filter.locator('[data-part="multi-select-trigger"]').click();
-      await filter.getByRole('group').getByLabel(message('tickets.priority.URGENT'), { exact: true }).check();
-      await page.keyboard.press('Escape');
-      await toggle.click();
-      await expect(page.locator('#filter-priority')).toBeHidden();
-      await expect(page.locator('[data-part="chip"]')).toContainText([`${message('inbox.filters.priority')}: ${message('tickets.priority.URGENT')}`]);
-      await expect(toggle).toContainText('(1)');
+      await page.getByRole('dialog').locator('[data-row="priority"]').getByRole('button').click();
+      await page.getByRole('dialog').getByRole('checkbox', { name: message('tickets.priority.URGENT'), exact: true }).check();
+      await page.locator('[data-part="sheet-show"]').click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(toggle.locator('[data-part="toggle-count"]')).toHaveText('1');
       await expect(page).toHaveURL(/priority=URGENT/);
       await expect(row(page, second.id)).toHaveCount(0);
     });
@@ -299,7 +294,7 @@ test.describe('the list while it loads for the first time', () => {
     test(`keeps the frame of ${name}: nothing moves when the rows arrive, and the placeholders are as tall as they are`, async ({ page }) => {
       const world = await seedWorkspace();
       const [first] = await twoTickets(world);
-      await world.openTicket({ body: 'Una duda sobre la exportación', subject: 'Exportar las obras a una planilla de cálculo con todos sus datos' }); // on a phone its summary takes the two lines a row can have
+      await world.openTicket({ body: 'Una duda sobre la exportación', subject: 'Exportar las obras a una planilla de cálculo con todos sus datos' }); // on a phone its subject takes the two lines it can have
       await page.setViewportSize({ width, height: 900 });
       const release = await holdList(page);
       await signIn(page, world.agent);
@@ -322,8 +317,9 @@ test.describe('the list while it loads for the first time', () => {
 
       expect(heights.length).toBeGreaterThanOrEqual(3);
       const real = await page.locator('tbody [data-ticket-id]').evaluateAll((rows) => rows.map((element) => element.getBoundingClientRect().height));
-      const tallest = Math.max(...real);
-      for (const height of heights) expect(Math.abs(height - tallest), `a placeholder of ${height} px against a row of ${tallest} px`).toBeLessThanOrEqual(1);
+      // On a phone a long subject takes a second line: the placeholders are as tall as the row of one.
+      const usual = Math.min(...real);
+      for (const height of heights) expect(Math.abs(height - usual), `a placeholder of ${height} px against a row of ${usual} px`).toBeLessThanOrEqual(1);
       await expect(placeholder(page)).toHaveCount(0);
       await expect(refresh(page)).toBeEnabled();
     });

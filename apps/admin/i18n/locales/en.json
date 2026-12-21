@@ -7466,9 +7466,9 @@
       "density": {
         "legend": "Inbox density",
         "comfortable": "Comfortable",
-        "comfortableHint": "44 px rows: subject and the start of the message.",
+        "comfortableHint": "Two lines per ticket: the subject and, under it, its number and the customer.",
         "compact": "Compact",
-        "compactHint": "36 px rows, number and subject only. On a phone, 44 px."
+        "compactHint": "One line per ticket: number and subject. On a phone it looks like the comfortable one."
       },
       "layout": {
         "legend": "Inbox view",
@@ -7479,11 +7479,11 @@
       },
       "sample": {
         "subject1": "I cannot sign in to the app",
-        "excerpt1": "Since yesterday it asks for the code and it never arrives",
         "subject2": "Duplicate invoice in October",
-        "excerpt2": "I was charged twice for the same plan",
         "subject3": "Change the account email",
-        "excerpt3": "I want to sign in with my new email"
+        "client1": "Ferretería Sur · Ana Díaz",
+        "client2": "Librería Norte · Luis Soto",
+        "client3": "Café Central · Eva Ríos"
       }
     },
     "notifications": {

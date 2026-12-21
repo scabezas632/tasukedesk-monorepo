@@ -53,6 +53,8 @@ test.describe('bulk actions from the inbox (ADR-0084)', () => {
     const first = await statusOf(world);
     for (const category of ['OPEN', 'SOLVED', 'CLOSED']) await world.asAgent.ticketsTransition(closed.id, { statusId: first(category) });
     await signIn(page, world.agent);
+    const everyStatus = `/inbox?${['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'].map((category) => `status=${category}`).join('&')}`; // the inbox opens on the active ones
+    await page.goto(everyStatus);
     await expect(page.locator('tbody [data-ticket-id]')).toHaveCount(4);
     const order = await page.locator('tbody [data-ticket-id]').evaluateAll((rows) => rows.map((element) => element.getAttribute('data-ticket-id') ?? ''));
     expect(order).toHaveLength(4);
@@ -61,7 +63,7 @@ test.describe('bulk actions from the inbox (ADR-0084)', () => {
       await expect(bar(page)).toHaveCount(0);
       await expect(box(row(page, order[0]!))).toHaveAccessibleName(message('inbox.selection.check', { number: (await row(page, order[0]!).locator('[data-part="number"]').textContent()) ?? '' }));
       await box(row(page, order[0]!)).click();
-      await expect(page).toHaveURL(/\/inbox$/);
+      expect(new URL(page.url()).pathname).toBe('/inbox');
       await expect(count(page)).toHaveText(message('inbox.selection.count', { n: 1 }, 1));
     });
 

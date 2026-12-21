@@ -295,17 +295,17 @@ test.describe('the companies', () => {
       await expect(detail.locator('[data-part="number"]')).toHaveText(other.number);
     });
 
-    await test.step('the ticket links to the other tickets of its customer, as a chip that takes the filter off', async () => {
+    await test.step('the ticket links to the other tickets of its customer, as a filter on the line that its × takes off', async () => {
       await open(here.number);
       await detail.getByRole('link', { name: message('tickets.detail.customerHistory') }).click();
-      const chip = page.locator('[data-part="chip"]').filter({ hasText: message('inbox.filters.customer') });
-      await expect(chip).toHaveText(`${message('inbox.filters.customer')}: Jane Customer`);
+      const customer = page.locator('[data-filter="customer"]');
+      await expect(customer.locator('[data-part="filter-said"]')).toHaveText(`${message('inbox.filters.customer')}: Jane Customer`);
       await expect(page).toHaveURL(/customer=/);
       await expect(page.getByRole('row').filter({ hasText: here.number })).toBeVisible();
       await expect(page.getByRole('row').filter({ hasText: other.number })).toBeVisible();
       await expect(page.getByRole('row').filter({ hasText: stranger.number })).toHaveCount(0);
       await expect(page.getByText(requester)).toHaveCount(0); // the address of the customer is shown nowhere
-      await chip.getByRole('button').click();
+      await customer.locator('[data-part="filter-clear"]').click();
       await expect(page).not.toHaveURL(/customer=/);
       await expect(page.getByRole('row').filter({ hasText: stranger.number })).toBeVisible();
     });

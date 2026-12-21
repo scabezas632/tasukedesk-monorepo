@@ -56,7 +56,7 @@ test.describe('screenshots of the dialogs of the history work', () => {
     await both(page, 'inbox-customer-chip', async () => {
       await page.goto(`/inbox/${first.id}`);
       await page.getByRole('region', { name: message('tickets.detail.label') }).getByRole('link', { name: message('tickets.detail.customerHistory') }).click();
-      await expect(page.locator('[data-part="chip"]').filter({ hasText: message('inbox.filters.customer') })).toBeVisible();
+      await expect(page.locator('[data-filter="customer"]').or(page.locator('.filters [data-part="toggle-count"]')).filter({ visible: true }).first()).toBeVisible(); // on a phone the sheet has it
       await expect(page.locator('tbody [data-ticket-id]')).toHaveCount(3);
     });
   });

@@ -1028,7 +1028,7 @@ function onAllTargetClick(event: MouseEvent): void {
     display: block;
     flex: 1 0 100%;
     order: 1;
-    min-height: 2.75rem;
+    min-height: 2.9375rem; /* a line of subject and the line under it, so the rows that arrive move nothing */
   }
 
   .inbox :deep(.row--placeholder .row__clock .placeholder-bar) {

@@ -188,7 +188,7 @@ test.describe('the ticket', () => {
     await assigneeSelect(page).selectOption({ label: message('inbox.row.unassigned') });
     await expect(page.getByRole('status').filter({ hasText: message('tickets.toast.unassigned') })).toBeVisible();
     await expect(assigneeSelect(page).locator('option:checked')).toHaveText(message('inbox.row.unassigned'));
-    await expect(row(page, number).locator('[data-part="assignee"]')).toHaveText(message('inbox.row.unassigned'));
+    await expect(row(page, number).locator('[data-part="take"]'), 'nobody has it: the row offers to take it').toBeVisible();
   });
 
   test('moves a ticket along the workflow it was created with, and shows a refused move blocked with its reason @critical', async ({ page }) => {

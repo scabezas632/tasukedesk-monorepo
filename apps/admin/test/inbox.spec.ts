@@ -7,13 +7,22 @@ import type { Workspace } from './support/seed';
 const row = (page: Page, number: string) => page.getByRole('row').filter({ hasText: number });
 const ALL_DAY = [{ start: '00:00', end: '24:00' }];
 
-/** Checks the options of one multi-value filter of the bar (its button opens a group of checkboxes), then closes it with Escape. */
-async function pickFilter(page: Page, id: 'status' | 'assignee' | 'priority' | 'topic' | 'team', ...options: string[]): Promise<void> {
-  const filter = page.locator(`#filter-${id}`);
-  await filter.locator('[data-part="multi-select-trigger"]').click();
-  for (const option of options) await filter.getByRole('group').getByLabel(option, { exact: true }).check();
+const filterOf = (page: Page, id: string) => page.locator(`[data-filter="${id}"]`);
+
+/** Checks the options of one filter of the line (its button opens a group of checkboxes), then closes it with Escape. */
+async function pickFilter(page: Page, id: 'assignee' | 'priority' | 'topic', ...options: string[]): Promise<void> {
+  const filter = filterOf(page, id);
+  await filter.locator('[data-part="filter-trigger"]').click();
+  for (const option of options) await filter.getByRole('group').getByRole('checkbox', { name: option, exact: true }).check();
   await page.keyboard.press('Escape');
   await expect(filter.getByRole('group')).toHaveCount(0);
+}
+
+/** Opens a custom field from «Más filtros»: its filter shows on the line, open. */
+async function addField(page: Page, label: string): Promise<void> {
+  await page.locator('[data-part="more-filters"]').click();
+  await page.locator('[data-more="fields"]').click();
+  await page.locator('[data-more^="field:"]').filter({ hasText: label }).click();
 }
 
 /** The SLA of the world's product off: the triage order is then priority and the longest wait (ADR-0058 §4: tickets without a clock keep that order), whatever the hour. */
@@ -56,13 +65,13 @@ test.describe('the inbox', () => {
 
     await test.step('the contact and the status are names, and the status has a seal column of its own', async () => {
       await expect(row(page, urgent.number).locator('[data-part="contact"]')).toHaveText('Jane Customer');
-      await expect(row(page, urgent.number).locator('[data-part="assignee"]')).toHaveText(message('inbox.row.unassigned'));
+      await expect(row(page, urgent.number).locator('[data-part="take"]')).toHaveText(message('inbox.assign.me')); // nobody has it: one press takes it
       await expect(row(page, urgent.number).locator('.row__seal [data-part="status"]')).toHaveText('Nuevo');
       await expect(row(page, urgent.number).locator('.row__seal .seal__kanji')).toHaveText('新');
     });
   });
 
-  // Beside a ticket the rows stay on one line (DESIGN.md, «Rows»): a long company ends in an ellipsis, its whole name in its title, and the subject keeps its share.
+  // The rows keep their two lines beside a ticket (DESIGN.md, «Rows»): a long company ends in an ellipsis, its whole name in the title, and the subject keeps its share.
   test('keeps the company of the customer on one line, its whole name at hand, in every row while the detail is open beside the list', async ({ page }) => {
     const company = 'Construcciones y Servicios Industriales Acme Limitada';
     const world = await seedWorkspace({ companyName: company });
@@ -73,17 +82,18 @@ test.describe('the inbox', () => {
     await row(page, first.number).getByRole('link', { name: first.number }).click();
     await expect(page.getByRole('region', { name: message('tickets.detail.label') }).locator('[data-part="number"]')).toHaveText(first.number);
     for (const ticket of [first, second]) {
-      const companyCell = row(page, ticket.number).locator('[data-part="company"]');
-      await expect(companyCell).toHaveText(company);
-      await expect(companyCell).toHaveAttribute('title', company);
-      expect((await row(page, ticket.number).boundingBox())?.height ?? 0, `${ticket.number}: the row stays one line high`).toBeLessThanOrEqual(45);
+      const client = row(page, ticket.number).locator('[data-part="client"]');
+      await expect(client.locator('[data-part="company"]')).toHaveText(company);
+      await expect(client).toHaveAttribute('title', `${company} · Jane Customer`);
+      expect((await client.boundingBox())?.height ?? 0, `${ticket.number}: the company takes one line`).toBeLessThanOrEqual(24);
+      expect((await row(page, ticket.number).boundingBox())?.height ?? 0, `${ticket.number}: the row stays two lines high`).toBeLessThanOrEqual(63);
     }
-    // the summary (number and subject) keeps a readable share of the row
+    // the cell of the ticket (the subject over its number and its customer) keeps a readable share of the row
     const subject = await row(page, first.number).locator('.row__summary').boundingBox();
     expect(subject?.width ?? 0).toBeGreaterThan(200);
   });
 
-  // The subject is what the agent scans: with the detail open the list is narrow, and a short subject must still read whole beside its number.
+  // The subject is what the agent scans: with the detail open the list is narrow, and a short subject must still read whole.
   test('does not cut a short subject while the detail is open beside the list', async ({ page }) => {
     const world = await seedWorkspace({ companyName: `Constructora Andes ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}` }) // company names are unique across the run: every spec tags its own;
     const short = await world.openTicket({ body: 'Necesito que me envíen de nuevo el certificado de la última obra', subject: 'Reenvío de certificado' });
@@ -94,9 +104,8 @@ test.describe('the inbox', () => {
     await expect(page.getByRole('region', { name: message('tickets.detail.label') }).locator('[data-part="number"]')).toHaveText(short.number);
     for (const subject of ['Reenvío de certificado', 'Exportar obras a planilla']) {
       const text = page.locator('tbody [data-part="subject"]', { hasText: subject });
-      const [box, cell] = [await text.boundingBox(), await text.locator('xpath=ancestor::td').boundingBox()];
-      expect(box, `${subject} has a box`).not.toBeNull();
-      expect((box?.x ?? 0) + (box?.width ?? 0), `${subject} ends inside its cell: it is not cut`).toBeLessThanOrEqual((cell?.x ?? 0) + (cell?.width ?? 0) - 8);
+      await expect(text).toBeVisible();
+      expect(await text.evaluate((element) => element.scrollWidth <= element.clientWidth), `${subject} is not cut`).toBe(true);
     }
   });
 
@@ -108,33 +117,70 @@ test.describe('the inbox', () => {
     await expect(page.locator('aside [data-part="tasu"]')).toHaveAttribute('src', '/brand/tasu-searching.webp'); // the detail, not the list beside it
   });
 
-  // On a phone the row is a block of three lines: a long company wraps in its line and never pushes the page sideways.
-  test('keeps a long company inside the row on a phone', async ({ page }) => {
+  // On a phone the row is a block of lines: a long company ends in an ellipsis on its own, its whole name at hand, and never pushes the page sideways.
+  test('keeps a long company on its line of the row on a phone', async ({ page }) => {
     const company = `Construcciones y Servicios Industriales ${Date.now().toString(36)}`; // company names are unique
     const world = await seedWorkspace({ companyName: company });
     const ticket = await world.openTicket({ body: 'No puedo iniciar sesión desde ayer', subject: 'Sin acceso' });
     await page.setViewportSize({ width: 390, height: 844 });
     await signIn(page, world.agent);
-    const cell = row(page, ticket.number).locator('.row__client');
-    await expect(cell.locator('[data-part="company"]')).toHaveText(company);
+    const client = row(page, ticket.number).locator('[data-part="client"]');
+    await expect(client.locator('[data-part="company"]')).toHaveText(company);
+    await expect(client).toHaveAttribute('title', `${company} · Jane Customer`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the page does not scroll sideways').toBe(true);
-    expect(await cell.evaluate((element) => element.scrollWidth <= element.clientWidth), 'the company is not cut by its cell').toBe(true);
+    const [line, whole] = [await client.boundingBox(), await row(page, ticket.number).boundingBox()];
+    expect(line?.height ?? 0, 'it takes one line').toBeLessThanOrEqual(24);
+    expect((line?.x ?? 0) + (line?.width ?? 0), 'it ends inside the row').toBeLessThanOrEqual((whole?.x ?? 0) + (whole?.width ?? 0));
   });
 
-  test('folds the filters behind their toggle only where the bar is narrow', async ({ page }) => {
+  // ADR-0159 §1: on a phone the filters are a sheet from the bottom of the screen, which says what each one has.
+  test('gathers the filters in a sheet only where the line is narrow', async ({ page }) => {
     const world = await seedWorkspace();
     await world.openTicket({ body: 'No puedo iniciar sesión desde ayer', subject: 'Sin acceso' });
     await page.setViewportSize({ width: 1440, height: 900 });
     await signIn(page, world.agent);
-    const toggle = page.locator('[data-part="toggle"]');
-    await expect(page.locator('#filter-status')).toBeVisible();
-    await expect(toggle, 'the toggle shows where nothing is folded').toBeHidden();
-    expect(await toggle.evaluate((element) => getComputedStyle(element).display)).toBe('none');
+    const toggle = page.locator('.filters [data-part="toggle"]');
+    await expect(filterOf(page, 'priority')).toBeVisible();
+    await expect(toggle, 'the button of the sheet stays away where the filters are on the line').toBeHidden();
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(toggle, 'the toggle is the way to the filters on a phone').toBeVisible();
-    await expect(page.locator('#filter-status')).toBeHidden();
+    await expect(toggle, 'it is the way to the filters on a phone').toBeVisible();
+    await expect(filterOf(page, 'priority')).toBeHidden();
     await toggle.click();
-    await expect(page.locator('#filter-status')).toBeVisible();
+    const sheet = page.getByRole('dialog', { name: message('inbox.filters.toggle') });
+    await sheet.locator('[data-row="priority"]').getByRole('button').click();
+    await page.getByRole('dialog').getByRole('checkbox', { name: message('tickets.priority.URGENT'), exact: true }).check();
+    await page.locator('[data-part="sheet-back"]').click();
+    await expect(sheet.locator('[data-row="priority"]')).toContainText(message('tickets.priority.URGENT'));
+    await page.locator('[data-part="sheet-show"]').click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(toggle.locator('[data-part="toggle-count"]')).toHaveText('1');
+    await expect(page).toHaveURL(/priority=URGENT/);
+  });
+
+  // ADR-0159 §2: the inbox opens on the tickets that still ask for something, and a tab is one press away from the others.
+  test('opens on «Activos», and its tabs reach the solved tickets, with their counts and in the address @critical', async ({ page }) => {
+    const { world, urgent, normal, low } = await worldWithThreeTickets();
+    const { statuses } = await world.asAgent.statusesRead(world.productId);
+    for (const category of ['OPEN', 'SOLVED']) await world.asAgent.ticketsTransition(low.id, { statusId: statuses.find((status) => status.category === category && !status.archived)!.id });
+    await signIn(page, world.agent);
+    const tab = (id: string) => page.locator(`[data-tab="${id}"]`);
+    await expect(tab('ACTIVE')).toHaveAttribute('aria-pressed', 'true');
+    await expect(tab('ACTIVE').locator('[data-part="tab-count"]')).toHaveText('2');
+    await expect(row(page, urgent.number)).toBeVisible();
+    await expect(row(page, normal.number)).toBeVisible();
+    await expect(row(page, low.number)).toHaveCount(0);
+    await expect(page).not.toHaveURL(/status=/);
+
+    await tab('SOLVED').click();
+    await expect(page).toHaveURL(/[?&]status=SOLVED(&|$)/);
+    await expect(row(page, low.number)).toBeVisible();
+    await expect(row(page, urgent.number)).toHaveCount(0);
+
+    // An exact number looks in every status: whoever types it knows the ticket, not where it is.
+    await tab('ACTIVE').click();
+    await page.getByLabel(message('inbox.filters.number')).fill(low.number);
+    await page.getByRole('button', { name: message('inbox.filters.search') }).click();
+    await expect(row(page, low.number)).toBeVisible();
   });
 
   test('narrows the list with filters that live in the address, and finds a ticket by its exact number', async ({ page }) => {
@@ -170,7 +216,9 @@ test.describe('the inbox', () => {
       await pickFilter(page, 'topic', 'Acceso');
       await expect(row(page, normal.number)).toBeVisible();
       await expect(row(page, onLogin.number)).toHaveCount(0);
-      await page.getByLabel(message('inbox.filters.subtopics')).check();
+      await filterOf(page, 'topic').locator('[data-part="filter-trigger"]').click();
+      await filterOf(page, 'topic').getByRole('checkbox', { name: message('inbox.filters.subtopics') }).check();
+      await page.keyboard.press('Escape');
       await expect(row(page, onLogin.number)).toBeVisible();
       await expect(row(page, normal.number)).toBeVisible();
       await expect(page).toHaveURL(/topicScope=subtree/);
@@ -203,7 +251,7 @@ test.describe('the inbox', () => {
     expect(page.url()).toBe(address);
     expect(page.url()).not.toContain('logo');
 
-    await page.locator('[data-part="chip"]').filter({ hasText: 'logo' }).locator('[data-part="chip-remove"]').click();
+    await page.locator('[data-part="search-clear"]').click();
     await expect(row(page, normal.number)).toBeVisible();
     await expect(row(page, low.number)).toBeVisible();
   });
@@ -219,20 +267,22 @@ test.describe('the inbox', () => {
       await expect(row(page, low.number)).toBeVisible();
       await expect(row(page, normal.number)).toHaveCount(0);
       await expect(page).toHaveURL(/priority=URGENT&priority=LOW/);
-      await expect(page.locator('[data-part="chip"]')).toHaveText([
-        `${message('inbox.filters.priority')}: ${message('tickets.priority.URGENT')}`,
-        `${message('inbox.filters.priority')}: ${message('tickets.priority.LOW')}`,
-      ]);
+      await expect(filterOf(page, 'priority').locator('[data-part="filter-said"]')).toHaveText(`${message('inbox.filters.priority')}: ${message('tickets.priority.URGENT')}, ${message('tickets.priority.LOW')}`);
     });
 
-    await test.step('the address alone brings both back, and a chip takes one value off', async () => {
+    await test.step('the address alone brings both back, its list takes one value off, and the × takes the filter off', async () => {
       await page.reload();
       await expect(row(page, low.number)).toBeVisible();
       await expect(row(page, normal.number)).toHaveCount(0);
-      await page.getByRole('button', { name: message('inbox.filters.remove', { filter: `${message('inbox.filters.priority')}: ${message('tickets.priority.LOW')}` }) }).click();
+      await filterOf(page, 'priority').locator('[data-part="filter-trigger"]').click();
+      await filterOf(page, 'priority').getByRole('checkbox', { name: message('tickets.priority.LOW'), exact: true }).uncheck();
+      await page.keyboard.press('Escape');
       await expect(row(page, low.number)).toHaveCount(0);
       await expect(row(page, urgent.number)).toBeVisible();
       await expect(page).not.toHaveURL(/priority=LOW/);
+      await filterOf(page, 'priority').getByRole('button', { name: message('inbox.filters.remove', { filter: `${message('inbox.filters.priority')}: ${message('tickets.priority.URGENT')}` }) }).click();
+      await expect(row(page, normal.number)).toBeVisible();
+      await expect(page).not.toHaveURL(/priority=/);
     });
   });
 
@@ -368,8 +418,8 @@ test.describe('the inbox', () => {
 test.describe('the custom fields in the inbox', () => {
   test('filters by the value of a field and shows the chosen field as a column', async ({ page }) => {
     const world = await seedWorkspace();
-    await world.asAgent.customFieldsAdd(world.productId, { key: 'platform', label: 'Plataforma', type: 'SELECT', options: [{ value: 'web', label: 'Web' }, { value: 'app', label: 'App móvil' }] });
-    await world.asAgent.customFieldsAdd(world.productId, { key: 'seats', label: 'Puestos', type: 'NUMBER' });
+    const platform = await world.asAgent.customFieldsAdd(world.productId, { key: 'platform', label: 'Plataforma', type: 'SELECT', options: [{ value: 'web', label: 'Web' }, { value: 'app', label: 'App móvil' }] });
+    const seats = await world.asAgent.customFieldsAdd(world.productId, { key: 'seats', label: 'Puestos', type: 'NUMBER' });
     const app = await world.openTicket({ body: 'La aplicación se cierra al abrir el informe' });
     const web = await world.openTicket({ body: 'El panel web no carga los reportes' });
     await world.asAgent.ticketsChangeCustomFields(app.id, { values: { platform: 'app', seats: 40 } });
@@ -378,28 +428,28 @@ test.describe('the custom fields in the inbox', () => {
     await expect(row(page, web.number)).toBeVisible();
 
     await test.step('a SELECT «is» one option', async () => {
-      await page.locator('#filter-field').selectOption({ label: 'Plataforma' });
-      await page.locator('#filter-field-value').selectOption({ label: 'App móvil' });
+      await addField(page, 'Plataforma');
+      await page.getByRole('radiogroup', { name: 'Plataforma' }).getByRole('radio', { name: 'App móvil', exact: true }).click(); // one choice closes the list
       await expect(row(page, app.number)).toBeVisible();
       await expect(row(page, web.number)).toHaveCount(0);
-      await expect(page.locator('[data-part="chip"]').filter({ hasText: 'Plataforma: App móvil' })).toBeVisible();
+      await expect(filterOf(page, `field:${platform.id}`).locator('[data-part="filter-said"]')).toHaveText('Plataforma: App móvil');
       await expect(page).toHaveURL(/field=/);
     });
 
     await test.step('a NUMBER range, every clause applies', async () => {
-      await page.locator('#filter-field').selectOption({ label: 'Puestos' });
-      await page.locator('#filter-field-to').fill('10');
-      await page.locator('#filter-field-to').press('Enter');
-      await expect(page.locator('[data-part="chip"]').filter({ hasText: 'Puestos' })).toBeVisible();
+      await addField(page, 'Puestos');
+      await page.locator('[data-part="bound-to"]').fill('10');
+      await page.locator('[data-part="bound-to"]').press('Enter');
+      await page.keyboard.press('Escape');
+      await expect(filterOf(page, `field:${seats.id}`).locator('[data-part="filter-said"]')).toContainText('Puestos');
       await expect(row(page, app.number)).toHaveCount(0);
-      await page.locator('[data-part="chip"]').filter({ hasText: 'Plataforma: App móvil' }).getByRole('button').click();
+      await filterOf(page, `field:${platform.id}`).locator('[data-part="filter-clear"]').click();
       await expect(row(page, web.number)).toBeVisible();
     });
 
     await test.step('a column per chosen field, kept when the filters are cleared', async () => {
-      const columns = page.locator('#filter-columns');
-      await columns.locator('[data-part="multi-select-trigger"]').click();
-      await columns.getByRole('group').getByLabel('Plataforma', { exact: true }).check();
+      await page.locator('[data-part="view-menu"]').click();
+      await page.getByRole('group', { name: message('inbox.view.columns') }).getByRole('checkbox', { name: 'Plataforma', exact: true }).check();
       await page.keyboard.press('Escape');
       await page.locator('[data-part="clear"]').click();
       await expect(page.getByRole('columnheader', { name: 'Plataforma' })).toBeVisible();

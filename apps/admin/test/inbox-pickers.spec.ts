@@ -27,47 +27,47 @@ async function assigneeBecomes(world: Workspace, ticketId: string, expected: str
 }
 
 test.describe('changing the assignee and the status from the inbox list', () => {
-  test('gives a row\'s ticket to the agent from its assignee cell, takes it away with the keyboard, and the row follows @critical', async ({ page }) => {
+  test('takes a ticket nobody has with one press, gives it away with the keyboard, and the row follows @critical', async ({ page }) => {
     const world = await seedWorkspace();
     const ticket = await world.openTicket({ body: 'No puedo iniciar sesión desde ayer', subject: 'Sin acceso' });
     await signIn(page, world.agent);
     const picker = assigneePicker(row(page, ticket.id));
-    await expect(picker).toHaveAccessibleName(message('inbox.picker.assignee', { number: ticket.number, name: message('inbox.row.unassigned') }));
+    const take = row(page, ticket.id).locator('[data-part="take"]');
 
-    await test.step('a press opens the people right there, «Asignarme» first and «Sin asignar» checked; «Asignarme» goes through the API', async () => {
-      await picker.click();
-      const choices = row(page, ticket.id).locator('[data-part="picker-assign-target"]');
-      await expect(choices.first()).toBeFocused();
-      await expect(choices.first()).toHaveText(message('inbox.assign.me'));
-      await expect(choices.last()).toHaveText(message('inbox.row.unassigned'));
-      await expect(choices.last()).toHaveAttribute('aria-checked', 'true');
+    await test.step('«Asignarme» takes it through the API, and leaves the focus on the button that changes who has it', async () => {
+      await expect(take).toHaveAccessibleName(message('inbox.assign.take', { number: ticket.number }));
       const answer = assignment(page, ticket.id);
-      await choices.first().click();
+      await take.click();
       expect((await answer).ok()).toBe(true);
       await assigneeBecomes(world, ticket.id, world.agent.id);
       await expect(row(page, ticket.id).locator('[data-part="assignee"]')).toHaveText('Grace Hopper');
       await expect(announcer(page)).toHaveText(message('inbox.assign.assigned', { number: ticket.number, name: 'Grace Hopper' }));
-      await expect(picker).toBeFocused(); // the focus is back on the cell's button
-    });
-
-    await test.step('Enter opens it from the keyboard, End reaches «Sin asignar», Enter takes the ticket away', async () => {
-      await page.keyboard.press('Enter');
-      await expect(row(page, ticket.id).locator('[data-part="picker-assign-target"]').first()).toBeFocused();
-      await page.keyboard.press('End');
-      const answer = assignment(page, ticket.id);
-      await page.keyboard.press('Enter');
-      expect((await answer).ok()).toBe(true);
-      await assigneeBecomes(world, ticket.id, null);
-      await expect(row(page, ticket.id).locator('[data-part="assignee"]')).toHaveText(message('inbox.row.unassigned'));
-      await expect(announcer(page)).toHaveText(message('inbox.assign.unassigned', { number: ticket.number }));
+      await expect(take).toHaveCount(0);
+      await expect(picker).toBeFocused();
+      await expect(picker).toHaveAccessibleName(message('inbox.picker.assignee', { number: ticket.number, name: 'Grace Hopper' }));
     });
 
     await test.step('Escape closes it without a change and the row link was never followed', async () => {
       await picker.click();
+      await expect(row(page, ticket.id).locator('[data-part="picker-assign-target"]').first()).toBeFocused();
       await page.keyboard.press('Escape');
       await expect(row(page, ticket.id).locator('[data-part="picker-assign-target"]')).toHaveCount(0);
       await expect(picker).toBeFocused();
       await expect(page).toHaveURL(/\/inbox$/);
+    });
+
+    await test.step('Enter opens it from the keyboard, End reaches «Sin asignar», Enter takes the ticket away', async () => {
+      await page.keyboard.press('Enter');
+      const choices = row(page, ticket.id).locator('[data-part="picker-assign-target"]');
+      await expect(choices.first()).toBeFocused();
+      await page.keyboard.press('End');
+      await expect(choices.last()).toHaveText(message('inbox.row.unassigned'));
+      const answer = assignment(page, ticket.id);
+      await page.keyboard.press('Enter');
+      expect((await answer).ok()).toBe(true);
+      await assigneeBecomes(world, ticket.id, null);
+      await expect(take).toBeVisible();
+      await expect(announcer(page)).toHaveText(message('inbox.assign.unassigned', { number: ticket.number }));
     });
   });
 

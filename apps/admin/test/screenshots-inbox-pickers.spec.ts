@@ -17,6 +17,7 @@ const directory = fileURLToPath(new URL('../.impeccable/review/', import.meta.ur
 async function inbox(): Promise<{ world: Workspace; first: { id: string; number: string } }> {
   const world = await seedWorkspace();
   const first = await world.openTicket({ body: 'No puedo iniciar sesión desde ayer, me dice que mi cuenta no existe.', subject: 'Sin acceso', priority: 'HIGH', topicId: world.topics.access });
+  await world.asAgent.ticketsAssign(first.id, { agentId: world.agent.id }); // the picker is of a ticket somebody has; one nobody has offers to take it
   const second = await world.openTicket({ body: 'La factura de octubre sale en blanco al descargarla.', subject: 'Factura vacía', topicId: world.topics.billing });
   await world.asAgent.ticketsAssign(second.id, { agentId: world.agent.id });
   await world.openTicket({ body: 'Quisiera cambiar el contacto de facturación de mi cuenta.', priority: 'LOW' });

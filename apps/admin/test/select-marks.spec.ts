@@ -287,7 +287,8 @@ test.describe('on a touch screen', () => {
 test.describe('the pickers of an inbox row', () => {
   test('wear the marks beside the words', async ({ page }) => {
     const world = await seedWorkspace();
-    const { number } = await world.openTicket({ body: 'Otro ticket', subject: 'Otro' });
+    const { id, number } = await world.openTicket({ body: 'Otro ticket', subject: 'Otro' });
+    await world.asAgent.ticketsAssign(id, { agentId: world.agent.id }); // a ticket nobody has offers to take it instead
     await signIn(page, world.agent);
     const row = page.getByRole('row').filter({ hasText: number });
     await row.locator('[data-part="assignee-picker"]').click();

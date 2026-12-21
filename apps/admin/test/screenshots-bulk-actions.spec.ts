@@ -66,6 +66,7 @@ test.describe('pictures of the bulk actions on a desktop', () => {
   test('the result summary with a refused ticket', async ({ page }) => {
     const { world, tickets, closed } = await inbox();
     await signIn(page, world.agent);
+    await page.goto(`/inbox?${['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'].map((category) => `status=${category}`).join('&')}`); // the closed one too: the inbox opens on the active ones
     await select(page, [...tickets, closed].map((ticket) => ticket.id), 'tbody');
     await openPriority(page);
     await page.getByRole('dialog').getByRole('button', { name: message('inbox.bulk.apply') }).click();
