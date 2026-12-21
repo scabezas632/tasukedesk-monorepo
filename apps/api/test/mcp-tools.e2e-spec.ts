@@ -20,6 +20,9 @@ import { expectOk } from './support/result.js';
 import { inTenant, TEST_TENANT_ID } from './support/tenant.js';
 import { admin, adminOf, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, SECRET_NOTE, START, ticketingWorld } from './support/ticketing-world.js';
 
+// ADR-0159 §2: the panel opens on the active tickets, so a link to every status names them all.
+const EVERY_STATUS = 'status=NEW&status=OPEN&status=WAITING_CUSTOMER&status=ON_HOLD&status=SOLVED&status=CLOSED';
+
 /**
  * ADR-0103 §1, ADR-0077 §1–§3 through the real wiring: the common read-only tool layer answers `get_ticket` with the panel's own use cases and stores, as the
  * agent the gate hands it (there is no gate yet: slices 2 and 3c), and answers facts only.
@@ -171,7 +174,7 @@ describe('the MCP tool layer through the app', () => {
     const range = { createdFrom: new Date(START.getTime() - 7 * day).toISOString(), createdTo: new Date(START.getTime() + 7 * day).toISOString() };
 
     const byPriority = countTicketsToolResultSchema.parse((await countTickets(ada, { groupBy: 'priority' })).structuredContent);
-    expect(byPriority).toEqual({ total: { count: 1, capped: false }, groups: [{ label: 'NORMAL', count: 1, capped: false }], timeZone: 'UTC', url: 'https://desk.example.com/inbox' });
+    expect(byPriority).toEqual({ total: { count: 1, capped: false }, groups: [{ label: 'NORMAL', count: 1, capped: false }], timeZone: 'UTC', url: `https://desk.example.com/inbox?${EVERY_STATUS}` });
 
     const byWeek = countTicketsToolResultSchema.parse((await countTickets(ada, { groupBy: 'createdWeek', ...range })).structuredContent);
     expect(byWeek.total).toEqual({ count: 1, capped: false });
@@ -202,7 +205,7 @@ describe('the MCP tool layer through the app', () => {
 
     expect(everything.tickets.map((row) => row.number)).not.toContain(ticket.number);
     expect(elsewhere).toEqual(nobody);
-    expect(searchTicketsToolResultSchema.parse(nobody.structuredContent)).toEqual({ tickets: [], url: 'https://desk.example.com/inbox', nextCursor: null });
+    expect(searchTicketsToolResultSchema.parse(nobody.structuredContent)).toEqual({ tickets: [], url: `https://desk.example.com/inbox?${EVERY_STATUS}`, nextCursor: null });
   });
 
   it('finds the tickets of a customer by the exact e-mail, and answers an e-mail nobody has like one whose tickets the agent may not see (ADR-0121 §6)', async () => {
@@ -218,7 +221,7 @@ describe('the MCP tool layer through the app', () => {
     expect(found.tickets.map((row) => row.number)).toEqual([ticket.number]);
     expect(unseen).toEqual(nobody);
     expect(searchTicketsToolResultSchema.parse(partial.structuredContent).tickets).toEqual([]);
-    expect(searchTicketsToolResultSchema.parse(nobody.structuredContent)).toEqual({ tickets: [], url: 'https://desk.example.com/inbox', nextCursor: null });
+    expect(searchTicketsToolResultSchema.parse(nobody.structuredContent)).toEqual({ tickets: [], url: `https://desk.example.com/inbox?${EVERY_STATUS}`, nextCursor: null });
     expect(JSON.stringify([found, partial, unseen, nobody])).not.toMatch(/acme\.example|nobody@/u);
     logs.expectCaptured();
     expect(logs.lines.join('\n')).not.toMatch(/acme\.example|nobody@/iu);
@@ -245,7 +248,7 @@ describe('the MCP tool layer through the app', () => {
     const unknownId = await searchTickets(ada, { company: '00000000-0000-7000-8000-0000000000c9' });
 
     for (const answer of [partial, empty, unseen, unknownId]) expect(answer).toEqual(nobody);
-    expect(searchTicketsToolResultSchema.parse(nobody.structuredContent)).toEqual({ tickets: [], url: 'https://desk.example.com/inbox', nextCursor: null });
+    expect(searchTicketsToolResultSchema.parse(nobody.structuredContent)).toEqual({ tickets: [], url: `https://desk.example.com/inbox?${EVERY_STATUS}`, nextCursor: null });
   });
 
   // ADR-0128 §1-§2: a page of the size asked and the cursor of the next one, inside the agent's scope, until the last page says there is none.
@@ -278,7 +281,7 @@ describe('the MCP tool layer through the app', () => {
 
     expect(found.tickets.map((row) => row.number)).toEqual([first.number]);
     expect(found.tickets.map((row) => row.number)).not.toContain(second.number);
-    expect(found.url).toBe('https://desk.example.com/inbox'); // the number never rides the link (the panel's `q` is its text box)
+    expect(found.url).toBe(`https://desk.example.com/inbox?${EVERY_STATUS}`); // the number never rides the link (the panel's `q` is its text box)
   });
 
   it('narrows the search to the tickets assigned to the agent who asks, and links «Asignados a mí»', async () => {
@@ -291,7 +294,7 @@ describe('the MCP tool layer through the app', () => {
     const everything = searchTicketsToolResultSchema.parse((await searchTickets(ada, {})).structuredContent);
 
     expect(assigned.tickets.map((row) => [row.number, row.assignee])).toEqual([[mine.number, 'Ada Lovelace']]);
-    expect(assigned.url).toBe('https://desk.example.com/assigned');
+    expect(assigned.url).toBe(`https://desk.example.com/assigned?${EVERY_STATUS}`);
     expect(everything.tickets.map((row) => row.number).sort()).toEqual([mine.number, other.number].sort());
   });
 

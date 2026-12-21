@@ -13,6 +13,9 @@ import { expectOk } from './support/result.js';
 import { inTenant, TEST_TENANT_ID } from './support/tenant.js';
 import { admin } from './support/ticketing-world.js';
 
+// ADR-0159 §2: the panel opens on the active tickets, so a link to every status names them all.
+const EVERY_STATUS = 'status=NEW&status=OPEN&status=WAITING_CUSTOMER&status=ON_HOLD&status=SOLVED&status=CLOSED';
+
 /** A word only a message of each kind has: never in a subject, an excerpt, a number or a name. */
 const IN_PUBLIC = 'zarzamora';
 const IN_NOTE = 'frambuesa';
@@ -87,7 +90,7 @@ describe('search_tickets with a text through the app (ADR-0104 §6)', () => {
     const result = await call({ text: `${IN_PUBLIC} ${IN_SUBJECT}` });
     expect(Object.keys(result.structuredContent as object).sort()).toEqual(['nextCursor', 'notice', 'tickets', 'url']);
     const parsed = searchTicketsToolResultSchema.parse(result.structuredContent);
-    expect([parsed.url, parsed.nextCursor, parsed.notice]).toEqual(['https://desk.example.com/inbox', null, MCP_TEXT_SEARCH_NOTICE]);
+    expect([parsed.url, parsed.nextCursor, parsed.notice]).toEqual([`https://desk.example.com/inbox?${EVERY_STATUS}`, null, MCP_TEXT_SEARCH_NOTICE]);
     expect(JSON.stringify(result)).not.toMatch(/truncat|degraded/iu);
     logs.expectCaptured(); // the tool call and the search are logged: by their facts only
     expect(logs.lines.join('\n')).not.toMatch(new RegExp(`${IN_PUBLIC}|${IN_SUBJECT}`, 'u'));
