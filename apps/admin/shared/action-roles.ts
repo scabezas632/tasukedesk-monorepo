@@ -27,12 +27,6 @@ export interface ActionAllowance {
 /** The deliberate uses of the fill as a line: each is the edge of an element filled with the same action, so the edge is part of the fill, not a line on a surface. */
 export const ACTION_LINE_ALLOWED: readonly ActionAllowance[] = [
   {
-    file: 'components/inbox/InboxFilters.vue',
-    selector: '.filters__go',
-    property: 'border',
-    reason: 'the edge of the search button, filled with the action itself: it keeps the fill the same size as the field it closes',
-  },
-  {
     file: 'components/workflow/WorkflowCanvas.vue',
     selector: '.endpoint__dot',
     property: 'fill',

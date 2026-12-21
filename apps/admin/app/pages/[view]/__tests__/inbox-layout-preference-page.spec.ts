@@ -141,3 +141,36 @@ describe('the layout of the inbox', () => {
     wrapper.unmount();
   });
 });
+
+// ADR-0159 §1: «Vista» holds the density of the table, the same preference as the profile's; the board has none.
+describe('the «Vista» menu of the inbox', () => {
+  const density = async (wrapper: ReturnType<typeof mountPage>, value: string) => {
+    if (!wrapper.find('[data-part="view-menu"] ~ [data-part="menu-panel"]').exists()) await wrapper.get('[data-part="view-menu"]').trigger('click');
+    await flushPromises();
+    await wrapper.get(`input[type="radio"][value="${value}"]`).setValue(true);
+    await flushPromises();
+  };
+
+  it('saves the density chosen, and is not there on the board', async () => {
+    agent.value = { kind: 'AGENT', id: 'a1', displayName: 'Ana', platformAdmin: false, memberships: [], teamIds: [], preferences: { ...preferences, inboxLayout: 'table' } };
+    const wrapper = mountPage();
+    await flushPromises();
+    const next = preferences.inboxDensity === 'compact' ? 'comfortable' : 'compact';
+    await density(wrapper, next);
+    expect(api).toHaveBeenCalledWith('/api/me/preferences', { method: 'PATCH', body: { inboxDensity: next } });
+    expect(toasts.value).toEqual([]);
+    await choose(wrapper, 'kanban');
+    expect(wrapper.find('[data-part="view-menu"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('says it when the API refuses the density', async () => {
+    agent.value = { kind: 'AGENT', id: 'a1', displayName: 'Ana', platformAdmin: false, memberships: [], teamIds: [], preferences: { ...preferences, inboxLayout: 'table' } };
+    savePreferences = () => Promise.reject(new Error('refused'));
+    const wrapper = mountPage();
+    await flushPromises();
+    await density(wrapper, preferences.inboxDensity === 'compact' ? 'comfortable' : 'compact');
+    expect(toasts.value.map((toast) => toast.message)).toEqual([es.shell.preferenceNotSaved]);
+    wrapper.unmount();
+  });
+});

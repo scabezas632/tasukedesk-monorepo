@@ -242,7 +242,7 @@ describe('the text search of the inbox', () => {
     expect(wrapper.get('[data-layout="kanban"]').attributes('disabled')).toBeDefined();
     expect(route.query).toEqual({ layout: 'kanban' });
 
-    await wrapper.get('[data-part="chip-remove"]').trigger('click');
+    await wrapper.get('[data-part="search-clear"]').trigger('click');
     await flushPromises();
     expect(board(wrapper).exists()).toBe(true);
     expect(wrapper.find('[data-part="search-table-only"]').exists()).toBe(false);
@@ -258,7 +258,7 @@ describe('the text search of the inbox', () => {
 
     expect(listCalls()).toHaveLength(listed + 1);
     expect(rows(wrapper)).toEqual(['tk1']);
-    expect(wrapper.find('[data-part="chip"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="search-clear"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -291,7 +291,7 @@ describe('the text search of the inbox', () => {
     expect(board(wrapper).exists()).toBe(true);
     expect(listCalls().at(-1)?.query).toMatchObject({ productId: 'p2' });
     expect((wrapper.get('input[type="search"]').element as HTMLInputElement).value).toBe('');
-    expect(wrapper.find('[data-part="chip"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="search-clear"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="search-table-only"]').exists()).toBe(false);
     wrapper.unmount();
   });
@@ -311,7 +311,7 @@ describe('the text search of the inbox', () => {
     expect(listCalls()).toHaveLength(listed + 1);
     expect(rows(wrapper)).toEqual(['tk1']);
     expect((wrapper.get('input[type="search"]').element as HTMLInputElement).value).toBe('');
-    expect(wrapper.find('[data-part="chip"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="search-clear"]').exists()).toBe(false);
     wrapper.unmount();
   });
 

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
-import type { TicketBulkActionResults, TicketList, TicketListItem, TicketSearchPage, TicketStatusCounts, WorkflowVersion } from '@tasuke/sdk';
+import type { AgentPreferences, TicketBulkActionResults, TicketList, TicketListItem, TicketSearchPage, TicketStatusCounts, WorkflowVersion } from '@tasuke/sdk';
 import type { RouteLocationRaw } from 'vue-router';
 import InboxFilters from '../../components/inbox/InboxFilters.vue';
 import SortSelect from '../../components/inbox/SortSelect.vue';
+import ViewMenu from '../../components/inbox/ViewMenu.vue';
 import InboxTable from '../../components/inbox/InboxTable.vue';
 import KanbanBoardView from '../../components/inbox/KanbanBoard.vue';
 import LayoutToggle from '../../components/inbox/LayoutToggle.vue';
@@ -42,9 +43,10 @@ import type { BulkActionType } from '../../utils/ticket-bulk-actions';
 import { createTicketSelection, selectedOf, selectionProducts } from '../../utils/ticket-selection';
 import { createWorkflowVersions, workflowVersionUrl } from '../../utils/workflow-versions';
 import { tabOf } from '../../utils/status-tabs';
-import { boardFilters, filtersFromRoute, filtersToRoute, hasFilters, listParams, openingFilters, searchBody } from '../../utils/ticket-query';
+import { boardFilters, filtersFromRoute, filtersToRoute, hasFilters, listParams, searchBody } from '../../utils/ticket-query';
 import type { Filters } from '../../utils/ticket-query';
-import { keptForCatalog } from '../../utils/inbox-custom-fields';
+import { cleared, withColumns } from '../../utils/filter-changes';
+import { columnFields, keptForCatalog } from '../../utils/inbox-custom-fields';
 import { useCustomFieldCatalog } from '../../composables/useCustomFieldCatalog';
 import { plannerDate } from '../../utils/format';
 import { problemCode } from '../../utils/problem';
@@ -63,7 +65,7 @@ useHead({ title: () => (view.value ? t(`shell.queue.${view.value}`) : undefined)
 const { lookup, directory, ready: directoryReady, error: directoryError, refresh: refreshDirectory } = useDirectory();
 const now = useNow();
 const cache = useTicketCache();
-const phone = useMediaQuery('(max-width: 47.99rem)'); // the sort is in the head of the page, except on a phone where it folds into the Filters sheet
+const phone = useMediaQuery('(max-width: 47.99rem)'); // the sort is in the head of the page, except on a phone, where it is the first row of the sheet of filters
 const wide = useMediaQuery('(min-width: 80rem)'); // the detail sits beside the list from here on; below it replaces the list
 
 /**
@@ -77,7 +79,8 @@ const catalogSettled = computed(() => fieldCatalog.value !== undefined || fieldC
 const askedFilters = computed(() => filtersFromRoute(route.query, view.value));
 const namesFields = computed(() => (askedFilters.value.customFields?.length ?? 0) > 0 || (askedFilters.value.columns?.length ?? 0) > 0);
 const filters = computed(() => (fieldCatalog.value === undefined ? askedFilters.value : keptForCatalog(askedFilters.value, catalogFields.value)));
-/** The fields shown as columns, in the order chosen. */
+/** The fields «Vista» offers as columns, and the ones shown, in the order chosen. */
+const columnChoices = computed(() => columnFields(catalogFields.value).map((field) => ({ value: field.id, label: field.label })));
 const fieldColumns = computed(() => (filters.value.columns ?? []).flatMap((id) => catalogFields.value.filter((field) => field.id === id)));
 /**
  * ADR-0082 §5: the text search on, if any. It lives here only: never in the address, the history, the browser's storage or a log, so it is gone after a reload. It lists
@@ -353,9 +356,13 @@ function setLayout(next: Layout): Promise<unknown> {
   savePreferences({ inboxLayout: next }).catch(() => pushToast({ kind: 'error', message: t('shell.preferenceNotSaved') }));
   return router.replace({ path: route.path, query: queryOf(filters.value, next) });
 }
+/** ADR-0159 §1: the density of the table is the preference of the profile (ADR-0102 §5): it changes at once, and goes back when the API refuses it. */
+function setDensity(next: AgentPreferences['inboxDensity']): void {
+  savePreferences({ inboxDensity: next }).catch(() => pushToast({ kind: 'error', message: t('shell.preferenceNotSaved') }));
+}
 const clearFilters = (): Promise<unknown> => {
   searchText.value = undefined;
-  return setFilters({ ...openingFilters(view.value), sort: filters.value.sort });
+  return view.value === undefined ? Promise.resolve() : setFilters(cleared(filters.value, view.value));
 };
 /** The priority column: the inbox is ordered by priority (by triage, or plainly by priority) or it is not; pressing it goes to the creation order and back to triage. */
 const togglePrioritySort = (): Promise<unknown> => setFilters({ ...filters.value, sort: filters.value.sort === 'triage' || filters.value.sort === 'priority' ? 'newest' : 'triage' });
@@ -496,6 +503,15 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
           :sort="filters.sort"
           @update:sort="(sort) => setFilters({ ...filters, sort })"
         />
+        <ViewMenu
+          v-if="!phone && productId !== undefined && layout === 'table'"
+          class="queue__view"
+          :density="preferences.inboxDensity"
+          :columns="columnChoices"
+          :chosen="filters.columns ?? []"
+          @update:density="setDensity"
+          @update:columns="(columns) => setFilters(withColumns(filters, columns))"
+        />
         <UiButton
           v-if="productId !== undefined"
           class="queue__refresh"
@@ -553,6 +569,8 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
         v-if="view"
         :filters="filters"
         :view="view"
+        :tabs="hasTabs && layout === 'table'"
+        :sla-counts="{ breached: counts?.breached.value, atRisk: counts?.atRisk.value }"
         :product-prefix="productPrefix"
         :topics="topicChoices"
         :teams="lookup.teams()"
@@ -992,6 +1010,26 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
   .queue__refresh {
     min-inline-size: var(--tap);
     padding-inline: var(--space-1);
+  }
+}
+
+/* Beside an open ticket the head has no room for every word: the date goes and the refresh is its icon. */
+@container queue (max-width: 62rem) {
+  .queue__date {
+    display: none;
+  }
+
+  .queue__refresh-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .queue__refresh {
+    padding-inline: var(--space-2);
   }
 }
 

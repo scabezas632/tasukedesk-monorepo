@@ -221,3 +221,33 @@ describe('the tabs of the inbox', () => {
     wrapper.unmount();
   });
 });
+
+// ADR-0159 §1: the two SLA buttons say how many tickets they would list, and the status is on the line only when no tab says it.
+describe('the filter line of the inbox', () => {
+  const sla = (wrapper: Page, key: string) => wrapper.get(`[data-sla="${key}"]`);
+
+  it('counts what is breached and at risk among the tickets of the tabs, and lists them when it is pressed', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(sla(wrapper, 'breached').get('[data-part="sla-count"]').text()).toBe('2');
+    expect(sla(wrapper, 'atRisk').get('[data-part="sla-count"]').text()).toBe('0');
+    await sla(wrapper, 'breached').trigger('click');
+    await flushPromises();
+    expect(route.query.breached).toBeDefined();
+    expect(listCalls().at(-1)?.query.breached).toBe('true');
+    expect(sla(wrapper, 'breached').attributes('aria-pressed')).toBe('true');
+    wrapper.unmount();
+  });
+
+  it('says the status only when the address asks for one no tab has, and its × goes back to «Activos»', async () => {
+    route.query = { status: ['NEW', 'SOLVED'] };
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.get('[data-filter="status"] [data-part="filter-said"]').text()).toBe('Estado: Nuevo, Resuelto');
+    await wrapper.get('[data-filter="status"] [data-part="filter-clear"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-filter="status"]').exists()).toBe(false);
+    expect(tab(wrapper, 'ACTIVE').attributes('aria-pressed')).toBe('true');
+    wrapper.unmount();
+  });
+});

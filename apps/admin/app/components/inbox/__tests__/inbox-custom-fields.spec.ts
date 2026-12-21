@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CustomField, TicketListItem } from '@tasuke/sdk';
 import { DEFAULT_FILTERS } from '../../../utils/ticket-query';
-import { clauseChipText, columnFields, columnText, filterableFields, keptForCatalog, withFieldClauses } from '../../../utils/inbox-custom-fields';
+import { clauseValueText, columnFields, columnText, filterableFields, keptForCatalog } from '../../../utils/inbox-custom-fields';
 
 const field = (id: string, key: string, type: CustomField['type'], override: Partial<CustomField> = {}): CustomField =>
   ({ id, key, label: `Label ${key}`, type, options: [], archived: false, fill: 'MANUAL', source: 'STATIC', trust: null, help: null, condition: null, defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false, scope: 'PRODUCT', ...override });
@@ -24,18 +24,12 @@ describe('the custom fields of the inbox (ADR-0118 §10, Q9)', () => {
     expect(keptForCatalog({ ...DEFAULT_FILTERS, customFields: [{ fieldId: 'f6', op: 'is', value: 'x' }, { fieldId: 'f1', op: 'is', value: 'web' }] }, [PLATFORM, files]).customFields?.map((c) => c.fieldId)).toEqual(['f1']);
   });
 
-  it('replaces the clauses of one field, keeping the others in order', () => {
-    const clauses = [{ fieldId: 'f1', op: 'is' as const, value: 'web' }, { fieldId: 'f3', op: 'gte' as const, value: '1' }];
-    expect(withFieldClauses(clauses, 'f1', [{ fieldId: 'f1', op: 'is', value: 'app' }])).toEqual([{ fieldId: 'f3', op: 'gte', value: '1' }, { fieldId: 'f1', op: 'is', value: 'app' }]);
-    expect(withFieldClauses(clauses, 'f3', [])).toEqual([{ fieldId: 'f1', op: 'is', value: 'web' }]);
-  });
-
-  it('names a clause by its field and its value as the agent reads it', () => {
-    expect(clauseChipText({ fieldId: 'f1', op: 'is', value: 'app' }, PLATFORM, words)).toBe('Label platform: App móvil');
-    expect(clauseChipText({ fieldId: 'f2', op: 'is', value: 'false' }, URGENT, words)).toBe('Label urgent: No');
-    expect(clauseChipText({ fieldId: 'f3', op: 'gte', value: '10' }, SEATS, words)).toBe('Label seats: desde 10');
-    expect(clauseChipText({ fieldId: 'f3', op: 'lte', value: '20' }, SEATS, words)).toBe('Label seats: hasta 20');
-    expect(clauseChipText({ fieldId: 'zz', op: 'is', value: 'x' }, undefined, words)).toBe('x');
+  it('says the value of a clause as the agent reads it', () => {
+    expect(clauseValueText({ fieldId: 'f1', op: 'is', value: 'app' }, PLATFORM, words)).toBe('App móvil');
+    expect(clauseValueText({ fieldId: 'f2', op: 'is', value: 'false' }, URGENT, words)).toBe('No');
+    expect(clauseValueText({ fieldId: 'f3', op: 'gte', value: '10' }, SEATS, words)).toBe('desde 10');
+    expect(clauseValueText({ fieldId: 'f3', op: 'lte', value: '20' }, SEATS, words)).toBe('hasta 20');
+    expect(clauseValueText({ fieldId: 'zz', op: 'is', value: 'x' }, undefined, words)).toBe('x');
   });
 
   it('writes the value of a column cell from the row, an option by its label, nothing when the ticket has none', () => {

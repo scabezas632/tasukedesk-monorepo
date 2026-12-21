@@ -13,12 +13,6 @@ export const filterableFields = (fields: readonly CustomField[]): CustomField[] 
 /** The active fields a column can show, in form order: any type. */
 export const columnFields = (fields: readonly CustomField[]): CustomField[] => fields.filter((field) => !field.archived);
 
-/** The clauses with the ones of `fieldId` replaced by `next` (none takes that field's filter off); the other fields' keep their order, the new ones go last. */
-export const withFieldClauses = (clauses: readonly CustomFieldClause[], fieldId: string, next: readonly CustomFieldClause[]): CustomFieldClause[] => [
-  ...clauses.filter((clause) => clause.fieldId !== fieldId),
-  ...next,
-];
-
 export interface FieldWords {
   readonly yes: string;
   readonly no: string;
@@ -30,16 +24,12 @@ export interface FieldWords {
 }
 
 /** The value a clause names, as the agent reads it: an option by its label, a checkbox as yes or no, a bound with its words. */
-const clauseValueText = (clause: CustomFieldClause, field: CustomField | undefined, words: FieldWords): string => {
+export const clauseValueText = (clause: CustomFieldClause, field: CustomField | undefined, words: FieldWords): string => {
   if (clause.op === 'gte') return words.from(clause.value);
   if (clause.op === 'lte') return words.to(clause.value);
   if (field?.type === 'CHECKBOX') return clause.value === 'true' ? words.yes : words.no;
   return field?.options.find((option) => option.value === clause.value)?.label ?? clause.value;
 };
-
-/** The words of the chip of a clause: the field's label and the value; the value alone for a field the catalog does not (yet) have. */
-export const clauseChipText = (clause: CustomFieldClause, field: CustomField | undefined, words: FieldWords): string =>
-  field === undefined ? clauseValueText(clause, field, words) : `${field.label}: ${clauseValueText(clause, field, words)}`;
 
 /** The text of a column cell: the row's value of the field as the ticket's «Campos» reads it; empty when the ticket has none. */
 export function columnText(item: TicketListItem, field: CustomField, words: Pick<FieldWords, 'yes' | 'no' | 'files'>): string {

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
+import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { nextTick } from 'vue';
 import { setDisplayTimeZone } from '../../../utils/format';
 import { DEFAULT_FILTERS, OPENING_FILTERS } from '../../../utils/ticket-query';
 import type { Filters } from '../../../utils/ticket-query';
@@ -11,203 +11,249 @@ const A1 = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 const TOPIC = '1d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 const TEAM = '2d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 const base = {
-  filters: DEFAULT_FILTERS,
+  filters: OPENING_FILTERS,
   view: 'inbox' as const,
+  tabs: true,
   topics: [{ id: TOPIC, name: 'Acceso' }],
   teams: [{ id: TEAM, name: 'Mesa de ayuda' }],
   agents: [{ id: A1, displayName: 'Ada Agent' }],
   productPrefix: 'MLS',
   customerName: undefined as string | undefined,
 };
-/** Each bar is unmounted after its test: an open multi-select keeps its listeners on the document. */
-const mounted: Array<ReturnType<typeof mount>> = [];
+/** Each bar is attached to the page (its menus are layers that listen on the document and give the focus back), so it is unmounted after its test. */
+const mounted: VueWrapper[] = [];
 afterEach(() => {
   for (const wrapper of mounted.splice(0)) wrapper.unmount();
 });
-const make = (props: Record<string, unknown> = {}) => {
-  const wrapper = mount(InboxFilters, { props: { ...base, ...props } as never });
+const make = (props: Record<string, unknown> = {}): VueWrapper => {
+  const wrapper: VueWrapper = mount(InboxFilters, { props: { ...base, ...props } as never, attachTo: document.body });
   mounted.push(wrapper);
   return wrapper;
 };
-const lastUpdate = (wrapper: ReturnType<typeof make>): Filters => (wrapper.emitted('update:filters') ?? []).at(-1)?.[0] as Filters;
-const triggerOf = (wrapper: ReturnType<typeof make>, id: string) => wrapper.get(`#filter-${id} [data-part="multi-select-trigger"]`);
-/** Opens the multi-select of a filter and answers its options as the words of their checkboxes. */
-async function openFilter(wrapper: ReturnType<typeof make>, id: string): Promise<string[]> {
-  if (wrapper.find(`#filter-${id} [data-part="menu-panel"]`).exists()) return optionsOf(wrapper, id);
-  await triggerOf(wrapper, id).trigger('click');
-  await nextTick();
-  return optionsOf(wrapper, id);
-}
-const optionsOf = (wrapper: ReturnType<typeof make>, id: string) => wrapper.findAll(`#filter-${id} [data-part="menu-panel"] label`).map((label) => label.text());
-/** Checks (or unchecks) the option of a filter that reads `label`. */
-async function pick(wrapper: ReturnType<typeof make>, id: string, label: string, on = true): Promise<void> {
-  await openFilter(wrapper, id);
-  const row = wrapper.findAll(`#filter-${id} [data-part="menu-panel"] .check`).find((check) => check.get('label').text() === label);
-  await row!.get('input').setValue(on);
-}
+const lastUpdate = (wrapper: VueWrapper): Filters => (wrapper.emitted('update:filters') ?? []).at(-1)?.[0] as Filters;
 
-describe('the filter bar, in one compact row', () => {
+/** The filters of the line, by id, and what each says. */
+const line = (wrapper: VueWrapper): string[] => wrapper.findAll('[data-filter]').map((pill) => pill.attributes('data-filter') ?? '');
+const pill = (wrapper: VueWrapper, id: string) => wrapper.get(`[data-filter="${id}"]`);
+const said = (wrapper: VueWrapper, id: string): string => pill(wrapper, id).get('[data-part="filter-said"]').text();
+const press = async (wrapper: VueWrapper, selector: string): Promise<void> => {
+  await wrapper.get(selector).trigger('click');
+  await flushPromises();
+};
+const more = '[data-part="more-filters"]';
+/** Opens a filter from its own button, or from «Más filtros» when it is not on the line. */
+async function open(wrapper: VueWrapper, id: string): Promise<void> {
+  if (!line(wrapper).includes(id)) {
+    await press(wrapper, more);
+    if (id.startsWith('field:')) await press(wrapper, '[data-more="fields"]');
+    await press(wrapper, `[data-more="${id}"]`);
+  } else if (!pill(wrapper, id).find('[data-part="menu-panel"]').exists()) await press(wrapper, `[data-filter="${id}"] [data-part="filter-trigger"]`);
+}
+const choices = (wrapper: VueWrapper, id: string): string[] => pill(wrapper, id).findAll('[data-part="choice"]').map((choice) => choice.text());
+/** Opens a filter and checks (or unchecks) the choice that reads `label`. */
+async function pick(wrapper: VueWrapper, id: string, label: string, on = true): Promise<void> {
+  await open(wrapper, id);
+  const choice = pill(wrapper, id).findAll('[data-part="choice"]').find((candidate) => candidate.text() === label);
+  await choice!.get('input').setValue(on);
+}
+const takeOff = (wrapper: VueWrapper, id: string): Promise<void> => press(wrapper, `[data-filter="${id}"] [data-part="filter-clear"]`);
+
+// ADR-0159 §1: one line. The filters used the most have their button there; the rest wait in «Más filtros».
+describe('the line of filters', () => {
   it('invites a text or a number with the prefix of the product in use', () => {
     expect(make().get('input[type="search"]').attributes('placeholder')).toBe('Texto o MLS-1042');
   });
 
-  // The sort lives in the head of the page beside the refresh; only where the filters fold into a sheet (a phone) does the bar carry it.
-  it('does not hold the sort unless the page asks, and then as a select named for assistive technology only', async () => {
-    expect(make({ filters: { sort: 'newest' } }).find('#filter-sort').exists()).toBe(false);
-    const wrapper = make({ filters: { sort: 'newest' }, withSort: true });
-    const label = wrapper.get('label[for="filter-sort"]');
-    expect(label.text()).toBe('Orden');
-    expect(label.classes()).toContain('sr-only');
-    await wrapper.get('#filter-sort').setValue('oldest');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'oldest' });
-  });
-
-  it('names every multi-select by what it filters, short on its button and in full on its group of options', async () => {
+  it('holds the assignee, the priority and the topic, with nothing chosen and nothing to clear', () => {
     const wrapper = make();
-    for (const [id, short, name] of [['status', 'Estado', 'Estado'], ['assignee', 'Asignado', 'Asignado a'], ['priority', 'Prioridad', 'Prioridad'], ['topic', 'Tema', 'Tema'], ['team', 'Equipo', 'Equipo']] as const) {
-      expect(triggerOf(wrapper, id).text()).toBe(short);
-      await openFilter(wrapper, id);
-      expect(wrapper.get(`#filter-${id} [role="group"]`).attributes('aria-label')).toBe(name);
-    }
+    expect(line(wrapper)).toEqual(['assignee', 'priority', 'topic']);
+    expect(['assignee', 'priority', 'topic'].map((id) => said(wrapper, id))).toEqual(['Asignado', 'Prioridad', 'Tema']);
+    expect(wrapper.find('[data-part="filter-clear"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="clear"]').exists()).toBe(false);
   });
 
-  it('shows each filter that is on as a chip that says what it is and takes it off', async () => {
-    const wrapper = make({ filters: { sort: 'newest', statuses: ['OPEN'], assignees: [A1], priorities: ['URGENT'], topicIds: [TOPIC], teamIds: [TEAM], number: 'MLS-7' } });
-    expect(wrapper.findAll('[data-part="chip"]').map((chip) => chip.text())).toEqual([
-      'Número: MLS-7',
-      'Estado: Abierto',
-      'Asignado a: Ada Agent',
-      'Prioridad: Urgente',
-      'Tema: Acceso',
-      'Equipo: Mesa de ayuda',
-    ]);
-    await wrapper.findAll('[data-part="chip-remove"]')[1]!.trigger('click');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'newest', assignees: [A1], priorities: ['URGENT'], topicIds: [TOPIC], teamIds: [TEAM], number: 'MLS-7' });
-    expect(wrapper.findAll('[data-part="chip-remove"]')[1]!.attributes('aria-label')).toBe('Quitar el filtro Estado: Abierto');
+  it('says what is chosen on the button of the filter: up to two values by name, then the first and how many more', () => {
+    const wrapper = make({ filters: { sort: 'triage', assignees: ['me', 'unassigned'], priorities: ['URGENT', 'HIGH', 'NORMAL'], topicIds: [TOPIC] } });
+    expect(said(wrapper, 'assignee')).toBe('Asignado: Yo, Sin asignar');
+    expect(said(wrapper, 'priority')).toBe('Prioridad: Urgente +2');
+    expect(said(wrapper, 'topic')).toBe('Tema: Acceso');
   });
 
-  it('shows one chip per value of a filter that takes several, and its chip takes only that value off', async () => {
-    const wrapper = make({ filters: { sort: 'newest', statuses: ['NEW', 'OPEN'], priorities: ['URGENT', 'HIGH'] } });
-    expect(wrapper.findAll('[data-part="chip"]').map((chip) => chip.text())).toEqual(['Estado: Nuevo', 'Estado: Abierto', 'Prioridad: Urgente', 'Prioridad: Alta']);
-    await wrapper.findAll('[data-part="chip-remove"]')[3]!.trigger('click');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'newest', statuses: ['NEW', 'OPEN'], priorities: ['URGENT'] });
-    await wrapper.setProps({ filters: { sort: 'newest', priorities: ['URGENT'] } });
-    await wrapper.get('[data-part="chip-remove"]').trigger('click');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'newest' });
+  it('takes a whole filter off with the × of its button, which names it, and gives the focus back to the button', async () => {
+    const wrapper = make({ filters: { sort: 'newest', priorities: ['URGENT', 'HIGH'], sources: ['EMAIL'] } });
+    const clear = pill(wrapper, 'priority').get('[data-part="filter-clear"]');
+    expect(clear.attributes('aria-label')).toBe('Quitar el filtro Prioridad: Urgente, Alta');
+    await takeOff(wrapper, 'priority');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'newest', sources: ['EMAIL'] });
+    expect(document.activeElement).toBe(pill(wrapper, 'priority').get('[data-part="filter-trigger"]').element);
   });
 
-  // ADR-0032 (updated): "other tickets of this customer" opens the inbox filtered by customer. The chip names the customer by the name the rows show, never by address.
-  describe('the customer of the history', () => {
-    const CUSTOMER = '3d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
-
-    it('shows a chip with the name of the customer, and no other trace of them', () => {
-      const wrapper = make({ filters: { sort: 'newest', contactId: CUSTOMER }, customerName: 'Jane Customer' });
-      expect(wrapper.get('[data-part="chip"]').text()).toBe('Cliente: Jane Customer');
-      expect(wrapper.html()).not.toContain(CUSTOMER);
-    });
-
-    it('says "this customer" while the name is not known yet', () => {
-      expect(make({ filters: { sort: 'newest', contactId: CUSTOMER } }).get('[data-part="chip"]').text()).toBe('Cliente: este cliente');
-    });
-
-    it('takes the customer off with the chip, keeping the rest of the filters and the sort', async () => {
-      const wrapper = make({ filters: { sort: 'oldest', contactId: CUSTOMER, statuses: ['OPEN'] }, customerName: 'Jane Customer' });
-      await wrapper.findAll('[data-part="chip-remove"]')[1]!.trigger('click');
-      expect(lastUpdate(wrapper)).toEqual({ sort: 'oldest', statuses: ['OPEN'] });
-      expect(wrapper.findAll('[data-part="chip-remove"]')[0]!.attributes('aria-label')).toBe('Quitar el filtro Estado: Abierto');
-    });
-
-    it('clears it with the other filters', async () => {
-      const wrapper = make({ filters: { sort: 'priority', contactId: CUSTOMER }, customerName: 'Jane Customer' });
-      await wrapper.get('[data-part="clear"]').trigger('click');
-      expect(lastUpdate(wrapper)).toEqual({ ...OPENING_FILTERS, sort: 'priority' });
-    });
+  it('names the choices of a filter in full, and wears the mark of a person or a priority beside its word', async () => {
+    const wrapper = make();
+    await open(wrapper, 'assignee');
+    const group = pill(wrapper, 'assignee').get('[role="group"]');
+    expect(wrapper.get(`#${group.attributes('aria-labelledby') ?? ''}`).text()).toBe('Asignado a');
+    expect(group.findAll('[data-part="mark"]')).toHaveLength(3);
+    await open(wrapper, 'priority');
+    expect(pill(wrapper, 'priority').findAll('.tape')).toHaveLength(4);
   });
 
-  it('shows no chips when nothing filters, and the sort is not a chip', () => {
-    expect(make().find('[data-part="chip"]').exists()).toBe(false);
-    expect(make({ filters: { sort: 'priority' } }).find('[data-part="chip"]').exists()).toBe(false);
-  });
-
-  it('says me and unassigned in words in the assignee chip', () => {
-    expect(make({ filters: { sort: 'newest', assignees: ['me', 'unassigned'] } }).findAll('[data-part="chip"]').map((chip) => chip.text())).toEqual(['Asignado a: Yo', 'Asignado a: Sin asignar']);
+  it('offers to clear the filters only when some are on, and keeps the sort and the columns', async () => {
+    const wrapper = make({ filters: { sort: 'priority', statuses: ['OPEN'], number: 'IBU-7', columns: ['f1'] } });
+    expect(wrapper.get('[data-part="clear"]').text()).toBe('Limpiar');
+    await press(wrapper, '[data-part="clear"]');
+    expect(lastUpdate(wrapper)).toEqual({ ...OPENING_FILTERS, sort: 'priority', columns: ['f1'] });
   });
 });
 
-describe('the filter bar', () => {
-  it('filters by several status categories, in words, and by none when the last one is taken off', async () => {
-    const wrapper = make();
-    expect(await openFilter(wrapper, 'status')).toEqual(['Nuevo', 'Abierto', 'Esperando al cliente', 'En pausa', 'Resuelto', 'Cerrado']);
-    await pick(wrapper, 'status', 'Abierto');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', statuses: ['OPEN'] });
-    await wrapper.setProps({ filters: { sort: 'newest', statuses: ['OPEN'] } });
-    await pick(wrapper, 'status', 'Nuevo');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'newest', statuses: ['NEW', 'OPEN'] });
-    expect(triggerOf(wrapper, 'status').text()).toBe('Estado: Abierto');
-    await pick(wrapper, 'status', 'Abierto', false);
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'newest' });
+describe('«Más filtros»', () => {
+  const tags = [{ id: 'g1', name: 'Riesgo de churn', archived: false }];
+
+  it('lists the other filters by what they are about', async () => {
+    const wrapper = make({ tags });
+    await press(wrapper, more);
+    expect(wrapper.findAll('[data-part="more-group"]').map((group) => [group.get('[data-part="more-heading"]').text(), group.findAll('[data-more]').map((item) => item.text())])).toEqual([
+      ['Ticket', ['Canal', 'Equipo', 'Etiqueta']],
+      ['Empresa', ['Etiqueta de empresa']],
+      ['Fechas', ['Creado', 'Resuelto']],
+    ]);
   });
 
+  it('puts the filter pressed on the line, open, and it stays there while it has a value', async () => {
+    const wrapper = make({ filters: { sort: 'triage' } });
+    await open(wrapper, 'source');
+    expect(line(wrapper)).toEqual(['status', 'assignee', 'priority', 'topic', 'source']);
+    expect(choices(wrapper, 'source')).toEqual(['Widget', 'Correo', 'API', 'Solicitud interna']);
+    expect(pill(wrapper, 'source').element.contains(document.activeElement)).toBe(true);
+    await pick(wrapper, 'source', 'Correo');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', sources: ['EMAIL'] });
+    await wrapper.setProps({ filters: { sort: 'triage', sources: ['EMAIL'] } });
+    await press(wrapper, '[data-filter="source"] [data-part="filter-trigger"]');
+    expect(said(wrapper, 'source')).toBe('Canal: Correo');
+  });
+
+  it('takes it back when it closes with nothing chosen, and gives the focus back to «Más filtros»', async () => {
+    const wrapper = make();
+    await open(wrapper, 'team');
+    await pill(wrapper, 'team').get('[data-part="menu-panel"]').trigger('keydown', { key: 'Escape' });
+    await flushPromises();
+    expect(line(wrapper)).not.toContain('team');
+    expect(document.activeElement).toBe(wrapper.get(more).element);
+  });
+
+  it('gives the focus back to «Más filtros» when the × takes one of its filters off the line', async () => {
+    const wrapper = make({ filters: { sort: 'triage', teamIds: [TEAM] } });
+    expect(said(wrapper, 'team')).toBe('Equipo: Mesa de ayuda');
+    await takeOff(wrapper, 'team');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage' });
+    expect(document.activeElement).toBe(wrapper.get(more).element);
+  });
+});
+
+// ADR-0159 §2: the tabs of the table say the status; the line says it only when no tab does.
+describe('the status on the line', () => {
+  it('is not there while a tab says it, nor when the board shows every status', () => {
+    expect(line(make({ filters: { sort: 'triage', statuses: ['SOLVED'] } }))).not.toContain('status');
+    expect(line(make({ tabs: false, filters: DEFAULT_FILTERS }))).not.toContain('status');
+    expect(line(make({ tabs: false }))).not.toContain('status');
+  });
+
+  it('is there with several that are no tab, and its × goes back to «Activos»', async () => {
+    const wrapper = make({ filters: { sort: 'triage', statuses: ['NEW', 'SOLVED'] } });
+    expect(said(wrapper, 'status')).toBe('Estado: Nuevo, Resuelto');
+    expect(pill(wrapper, 'status').find('[data-part="filter-trigger"]').exists()).toBe(false);
+    await takeOff(wrapper, 'status');
+    expect(lastUpdate(wrapper)).toEqual(OPENING_FILTERS);
+  });
+
+  it('is there when the table lists every status, unless a number or a customer is what asks for them all', () => {
+    expect(said(make({ filters: { sort: 'triage', priorities: ['LOW'] } }), 'status')).toBe('Estado: Todos los estados');
+    expect(line(make({ filters: { sort: 'triage', number: 'IBU-7' } }))).not.toContain('status');
+    expect(line(make({ filters: { sort: 'triage', contactId: A1 } }))).not.toContain('status');
+  });
+
+  it('is there over the board, which has no tabs, and its × brings every column back', async () => {
+    const wrapper = make({ tabs: false, filters: { sort: 'triage', statuses: ['NEW'], priorities: ['LOW'] } });
+    expect(said(wrapper, 'status')).toBe('Estado: Nuevo');
+    await takeOff(wrapper, 'status');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', priorities: ['LOW'], statuses: OPENING_FILTERS.statuses });
+  });
+});
+
+// ADR-0032 (updated): "other tickets of this customer" opens the inbox filtered by customer, named by the name the rows show, never by address.
+describe('the customer of the history', () => {
+  const CUSTOMER = '3d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
+
+  it('is on the line by their name, with no other trace of them, and as "this customer" until it is known', () => {
+    const wrapper = make({ filters: { sort: 'newest', contactId: CUSTOMER }, customerName: 'Jane Customer' });
+    expect(said(wrapper, 'customer')).toBe('Cliente: Jane Customer');
+    expect(wrapper.html()).not.toContain(CUSTOMER);
+    expect(said(make({ filters: { sort: 'newest', contactId: CUSTOMER } }), 'customer')).toBe('Cliente: este cliente');
+  });
+
+  it('goes off with its ×, keeping the rest of the filters and the sort', async () => {
+    const wrapper = make({ filters: { sort: 'oldest', contactId: CUSTOMER, statuses: ['OPEN'] }, customerName: 'Jane Customer' });
+    await takeOff(wrapper, 'customer');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'oldest', statuses: ['OPEN'] });
+  });
+
+  it('clears with the other filters', async () => {
+    const wrapper = make({ filters: { sort: 'priority', contactId: CUSTOMER }, customerName: 'Jane Customer' });
+    await press(wrapper, '[data-part="clear"]');
+    expect(lastUpdate(wrapper)).toEqual({ ...OPENING_FILTERS, sort: 'priority' });
+  });
+});
+
+describe('the values of the filters', () => {
   // ADR-0134 §3: «Yo» and «Sin asignar» keep their place; the agents follow by name, without the logged-in one, whom «Yo» stands for.
   it('lists the other agents by name after «Yo» and «Sin asignar», and not the logged-in agent again', async () => {
     const agents = [{ id: 'z', displayName: 'Zoe' }, { id: A1, displayName: 'Marta Me' }, { id: 'b', displayName: 'Abel' }];
-    expect(await openFilter(make({ agents, meId: A1 }), 'assignee')).toEqual(['Yo', 'Sin asignar', 'Abel', 'Zoe']);
+    const wrapper = make({ agents, meId: A1 });
+    await open(wrapper, 'assignee');
+    expect(choices(wrapper, 'assignee')).toEqual(['Yo', 'Sin asignar', 'Abel', 'Zoe']);
   });
 
-  it('still names the logged-in agent in the chip of an address that holds their id', () => {
-    const agents = [{ id: A1, displayName: 'Marta Me' }];
-    expect(make({ agents, meId: A1, filters: { sort: 'newest', assignees: [A1] } }).findAll('[data-part="chip"]').map((chip) => chip.text())).toEqual(['Asignado a: Marta Me']);
+  it('still names the logged-in agent on the button when the address holds their id', () => {
+    expect(said(make({ agents: [{ id: A1, displayName: 'Marta Me' }], meId: A1, filters: { sort: 'newest', assignees: [A1] } }), 'assignee')).toBe('Asignado: Marta Me');
   });
 
-  it('filters by assignee: me, unassigned and agents, mixed at will', async () => {
-    const wrapper = make();
-    expect(await openFilter(wrapper, 'assignee')).toEqual(['Yo', 'Sin asignar', 'Ada Agent']);
-    await pick(wrapper, 'assignee', 'Ada Agent');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', assignees: [A1] });
-    await wrapper.setProps({ filters: { sort: 'triage', assignees: [A1] } });
+  it('mixes me, unassigned and agents at will, in the order of the choices', async () => {
+    const wrapper = make({ filters: { sort: 'triage', assignees: [A1] } });
     await pick(wrapper, 'assignee', 'Sin asignar');
     expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', assignees: ['unassigned', A1] });
   });
 
-  it('leaves the assignee filter out of the views that are about the assignee', () => {
-    expect(make({ view: 'assigned' }).find('#filter-assignee').exists()).toBe(false);
-    expect(make({ view: 'unassigned' }).find('#filter-assignee').exists()).toBe(false);
-    expect(make({ view: 'discarded' }).find('#filter-assignee').exists()).toBe(true);
+  it('keeps a value it has no choice for (an agent no longer listed) when another one is chosen', async () => {
+    const wrapper = make({ agents: [], filters: { sort: 'triage', assignees: [A1] } });
+    expect(said(wrapper, 'assignee')).toBe('Asignado: —');
+    await pick(wrapper, 'assignee', 'Yo');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', assignees: ['me', A1] });
   });
 
-  it('filters by priority, topic and team, and sorts', async () => {
-    const wrapper = make();
-    expect(await openFilter(wrapper, 'priority')).toEqual(['Urgente', 'Alta', 'Normal', 'Baja']);
-    await pick(wrapper, 'priority', 'Urgente');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', priorities: ['URGENT'] });
-    await pick(wrapper, 'topic', 'Acceso');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', topicIds: [TOPIC] });
-    await pick(wrapper, 'team', 'Mesa de ayuda');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', teamIds: [TEAM] });
-    expect(wrapper.find('#filter-sort').exists()).toBe(false); // the order of the list is in the head of the page
+  it('leaves the assignee out of the views that are about the assignee', () => {
+    expect(line(make({ view: 'assigned' }))).toEqual(['priority', 'topic']);
+    expect(line(make({ view: 'unassigned' }))).toEqual(['priority', 'topic']);
+    expect(line(make({ view: 'discarded', tabs: false, filters: DEFAULT_FILTERS }))).toEqual(['assignee', 'priority', 'topic']);
   });
 
-  // The API takes several values per filter (OR within, AND across): the bar combines them.
-  // Where the tickets came from (`Ticket.source`), in the words of the panel.
-  it('filters by source, in words, with a chip per source that takes it off', async () => {
-    const wrapper = make({ filters: { sort: 'triage' } });
-    expect(await openFilter(wrapper, 'source')).toEqual(['Widget', 'Correo', 'API', 'Solicitud interna']);
-    await pick(wrapper, 'source', 'Correo');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', sources: ['EMAIL'] });
-    await wrapper.setProps({ filters: { sort: 'triage', sources: ['EMAIL', 'WEB'] } });
-    expect(wrapper.findAll('[data-part="chip"]').map((chip) => chip.text())).toEqual(expect.arrayContaining([expect.stringContaining('Canal: Correo'), expect.stringContaining('Canal: Widget')]));
-  });
-
-  it('combines several values of several filters in one search', async () => {
-    const wrapper = make({ filters: { sort: 'triage', priorities: ['URGENT'] } });
+  it('combines several values of several filters, and takes a filter off with its last value', async () => {
+    const wrapper = make({ filters: { sort: 'triage', priorities: ['URGENT'], topicIds: [TOPIC] } });
     await pick(wrapper, 'priority', 'Alta');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', priorities: ['URGENT', 'HIGH'] });
-    await wrapper.setProps({ filters: { sort: 'triage', priorities: ['URGENT', 'HIGH'] } });
-    expect(triggerOf(wrapper, 'priority').text()).toBe('Prioridad (2)');
-    await pick(wrapper, 'status', 'Nuevo');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', priorities: ['URGENT', 'HIGH'], statuses: ['NEW'] });
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', priorities: ['URGENT', 'HIGH'], topicIds: [TOPIC] });
+    await pick(wrapper, 'priority', 'Urgente', false);
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', topicIds: [TOPIC] });
   });
 
+  it('stops at the most values the API takes: the other choices wait, disabled', async () => {
+    const agents = Array.from({ length: 25 }, (_, index) => ({ id: `agent-${String(index).padStart(2, '0')}`, displayName: `Agent ${String(index).padStart(2, '0')}` }));
+    const wrapper = make({ agents, filters: { sort: 'triage', assignees: agents.slice(0, 20).map((agent) => agent.id) } });
+    await open(wrapper, 'assignee');
+    expect(pill(wrapper, 'assignee').findAll('input:disabled')).toHaveLength(7);
+    expect(pill(wrapper, 'assignee').findAll('input:checked:disabled')).toHaveLength(0);
+  });
+});
+
+describe('the search', () => {
   it('searches an exact ticket number, however it is typed, through the address as today and with no text search', async () => {
     const wrapper = make();
     await wrapper.get('input[type="search"]').setValue('ibu 1042');
@@ -257,13 +303,25 @@ describe('the filter bar', () => {
       expect(make().get('input[type="search"]').attributes('maxlength')).toBe('200');
     });
 
-    it('keeps the text of the search in the box and shows it as a chip that ends it', async () => {
+    it('keeps the text of the search in the box, which has a button that ends it', async () => {
       const wrapper = make({ searchText: 'factura' });
       expect((wrapper.get('input[type="search"]').element as HTMLInputElement).value).toBe('factura');
-      const chip = wrapper.findAll('[data-part="chip"]');
-      expect(chip.map((one) => one.text())).toEqual(['Texto: factura']);
-      await wrapper.get('[data-part="chip-remove"]').trigger('click');
+      expect(wrapper.find('[data-filter]').attributes('data-filter')).toBe('assignee'); // the text is in the box: no filter repeats it
+      const end = wrapper.get('[data-part="search-clear"]');
+      expect(end.attributes('aria-label')).toBe('Borrar la búsqueda');
+      await end.trigger('click');
       expect(wrapper.emitted('search')).toEqual([[undefined]]);
+      expect((wrapper.get('input[type="search"]').element as HTMLInputElement).value).toBe('');
+      expect(document.activeElement).toBe(wrapper.get('input[type="search"]').element);
+    });
+
+    it('has nothing to clear while the box is empty, and takes off what was only typed without asking for anything', async () => {
+      const wrapper = make();
+      expect(wrapper.find('[data-part="search-clear"]').exists()).toBe(false);
+      await wrapper.get('input[type="search"]').setValue('fac');
+      await wrapper.get('[data-part="search-clear"]').trigger('click');
+      expect(wrapper.emitted('search')).toBeUndefined();
+      expect(wrapper.emitted('update:filters')).toBeUndefined();
     });
 
     it('ends the text search when the box is emptied and sent, and with the other filters when they are cleared', async () => {
@@ -316,22 +374,6 @@ describe('the filter bar', () => {
     expect(lastUpdate(wrapper)).toEqual({ ...OPENING_FILTERS, sort: 'newest' });
   });
 
-  it('offers to clear the filters only when some are on, and keeps the sort', async () => {
-    expect(make().find('[data-part="clear"]').exists()).toBe(false);
-    const wrapper = make({ filters: { sort: 'priority', statuses: ['OPEN'], number: 'IBU-7' } });
-    await wrapper.get('[data-part="clear"]').trigger('click');
-    expect(lastUpdate(wrapper)).toEqual({ ...OPENING_FILTERS, sort: 'priority' });
-  });
-
-  it('can be folded away on a phone, and says how many filters are on', async () => {
-    const wrapper = make({ filters: { sort: 'newest', statuses: ['OPEN'], priorities: ['HIGH'] } });
-    const toggle = wrapper.get('[data-part="toggle"]');
-    expect(toggle.text()).toContain('Filtros');
-    expect(toggle.text()).toContain('2');
-    expect(toggle.attributes('aria-expanded')).toBe('false');
-    await toggle.trigger('click');
-    expect(toggle.attributes('aria-expanded')).toBe('true');
-  });
 });
 
 // ADR-0042: a topic of the tree can bring its subtopics into the filter; the choices are the paths of the active topics.
@@ -342,77 +384,62 @@ describe('filtering by a topic with its subtopics', () => {
     { id: PARENT, name: 'Aplicación Mobile', hasChildren: true },
     { id: LEAF, name: 'Aplicación Mobile › Problema de Login', hasChildren: false },
   ];
-  const box = (wrapper: ReturnType<typeof make>) => wrapper.find('[data-part="subtopics"] input[type="checkbox"]');
+  const box = (wrapper: VueWrapper) => wrapper.find('[data-part="subtopics"] input[type="checkbox"]');
 
-  it('offers to include the subtopics only for a chosen topic that has some', () => {
-    expect(box(make({ topics })).exists()).toBe(false);
-    expect(box(make({ topics, filters: { sort: 'triage', topicIds: [LEAF] } })).exists()).toBe(false);
-    expect(box(make({ topics, filters: { sort: 'triage', topicIds: [PARENT] } })).exists()).toBe(true);
-    expect(box(make({ topics, filters: { sort: 'triage', topicIds: [LEAF, PARENT] } })).exists()).toBe(true);
+  it('offers to include the subtopics only for a chosen topic that has some', async () => {
+    const offers = async (topicIds: string[]): Promise<boolean> => {
+      const wrapper = make({ topics, filters: { sort: 'triage', ...(topicIds.length === 0 ? {} : { topicIds }) } });
+      await open(wrapper, 'topic');
+      return box(wrapper).exists();
+    };
+    expect(await offers([])).toBe(false);
+    expect(await offers([LEAF])).toBe(false);
+    expect(await offers([PARENT])).toBe(true);
+    expect(await offers([LEAF, PARENT])).toBe(true);
   });
 
-  it('turns the subtopics on and off, and the chip says so', async () => {
+  it('turns the subtopics on and off, and the button says so', async () => {
     const wrapper = make({ topics, filters: { sort: 'triage', topicIds: [PARENT] } });
+    await open(wrapper, 'topic');
     await box(wrapper).setValue(true);
     expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', topicIds: [PARENT], topicScope: 'subtree' });
-    const on = make({ topics, filters: { sort: 'triage', topicIds: [PARENT, LEAF], topicScope: 'subtree' } });
-    expect((box(on).element as HTMLInputElement).checked).toBe(true);
-    expect(on.findAll('[data-part="chip"]').map((chip) => chip.text())).toEqual(['Tema: Aplicación Mobile (con subtemas)', 'Tema: Aplicación Mobile › Problema de Login']);
-    await box(on).setValue(false);
-    expect(lastUpdate(on)).toEqual({ sort: 'triage', topicIds: [PARENT, LEAF] });
+    await wrapper.setProps({ filters: { sort: 'triage', topicIds: [PARENT], topicScope: 'subtree' } });
+    expect(said(wrapper, 'topic')).toBe('Tema: Aplicación Mobile (con subtemas)');
+    await box(wrapper).setValue(false);
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', topicIds: [PARENT] });
   });
 
-  it('drops the subtopics with the topics that have some: topics without subtopics, or no topic, start without them', async () => {
-    const wrapper = make({ topics, filters: { sort: 'triage', topicIds: [PARENT], topicScope: 'subtree' } });
-    await pick(wrapper, 'topic', 'Aplicación Mobile › Problema de Login');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', topicIds: [PARENT, LEAF], topicScope: 'subtree' });
-    await wrapper.setProps({ filters: { sort: 'triage', topicIds: [PARENT, LEAF], topicScope: 'subtree' } });
+  it('drops the subtopics with the last topic that has some', async () => {
+    const wrapper = make({ topics, filters: { sort: 'triage', topicIds: [PARENT, LEAF], topicScope: 'subtree' } });
     await pick(wrapper, 'topic', 'Aplicación Mobile', false);
     expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', topicIds: [LEAF] });
-    await wrapper.setProps({ filters: { sort: 'triage', topicIds: [LEAF] } });
-    await wrapper.get('[data-part="chip-remove"]').trigger('click');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage' });
-  });
-
-  it('keeps the subtopics when a topic goes before the topics are known: unknown is not «without subtopics»', async () => {
-    const wrapper = make({ topics: [], filters: { sort: 'triage', topicIds: [PARENT, LEAF], topicScope: 'subtree' } });
-    await wrapper.get('[data-part="chip-remove"]').trigger('click');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', topicIds: [LEAF], topicScope: 'subtree' });
-  });
-
-  it('keeps the subtopics when a remaining topic is missing from the known topics', async () => {
-    const wrapper = make({ topics: [topics[0]!], filters: { sort: 'triage', topicIds: [PARENT, LEAF], topicScope: 'subtree' } });
-    await wrapper.get('[data-part="chip-remove"]').trigger('click');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', topicIds: [LEAF], topicScope: 'subtree' });
-  });
-
-  it('drops the subtopics with the last topic, known or not', async () => {
-    const wrapper = make({ topics: [], filters: { sort: 'triage', topicIds: [PARENT], topicScope: 'subtree' } });
-    await wrapper.get('[data-part="chip-remove"]').trigger('click');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage' });
   });
 });
 
-// ADR-0058 §4: «Vencidos», a toggle of the bar like the others; the order stays the one the API gives the sort.
-describe('the breached filter', () => {
-  const box = (wrapper: ReturnType<typeof make>) => wrapper.find('[data-part="breached"] input[type="checkbox"]');
+// ADR-0058 §4, ADR-0159 §1: two buttons that stay pressed, each with how many tickets it would list; the order stays the one the API gives the sort.
+describe('«Vencidos» and «En riesgo»', () => {
+  const button = (wrapper: VueWrapper, key: string) => wrapper.get(`[data-sla="${key}"]`);
 
-  it('turns «Vencidos» on and off without touching the sort, and the chip takes it off', async () => {
+  it('say how many tickets each lists, once it is known', async () => {
     const wrapper = make();
-    expect(wrapper.get('[data-part="breached"] label').text()).toBe('Vencidos');
-    await box(wrapper).setValue(true);
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', breached: true });
-    const on = make({ filters: { sort: 'triage', breached: true } });
-    expect((box(on).element as HTMLInputElement).checked).toBe(true);
-    expect(on.findAll('[data-part="chip"]').map((chip) => chip.text())).toEqual(['SLA vencido']);
-    await on.get('[data-part="chip-remove"]').trigger('click');
-    expect(lastUpdate(on)).toEqual({ sort: 'triage' });
-    await box(on).setValue(false);
-    expect(lastUpdate(on)).toEqual({ sort: 'triage' });
+    expect(button(wrapper, 'breached').text()).toBe('Vencidos');
+    await wrapper.setProps({ slaCounts: { breached: { count: 3, capped: false }, atRisk: { count: 100, capped: true } } });
+    expect(button(wrapper, 'breached').get('[data-part="sla-count"]').text()).toBe('3');
+    expect(button(wrapper, 'atRisk').text()).toContain('En riesgo');
+    expect(button(wrapper, 'atRisk').get('[data-part="sla-count"]').text()).toBe('100+');
   });
 
-  it('is not offered on the discarded list, where no clock runs', () => {
-    expect(box(make({ view: 'discarded' })).exists()).toBe(false);
+  it('turn on and off, each on its own, without touching the sort', async () => {
+    const wrapper = make({ filters: { sort: 'triage', atRisk: true } });
+    expect(['breached', 'atRisk'].map((key) => button(wrapper, key).attributes('aria-pressed'))).toEqual(['false', 'true']);
+    await button(wrapper, 'breached').trigger('click');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', atRisk: true, breached: true });
+    await button(wrapper, 'atRisk').trigger('click');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage' });
+  });
+
+  it('are not offered on the discarded list, where no clock runs', () => {
+    expect(make({ view: 'discarded', tabs: false, filters: DEFAULT_FILTERS }).find('[data-sla]').exists()).toBe(false);
   });
 });
 
@@ -427,52 +454,40 @@ describe('the date range filters', () => {
     vi.useRealTimers();
     setDisplayTimeZone(null);
   });
-  const trigger = (wrapper: ReturnType<typeof make>, range: string) => wrapper.get(`[data-part="range-${range}"] [data-part="date-range-trigger"]`);
-  const openRange = async (wrapper: ReturnType<typeof make>, range: string): Promise<void> => {
-    await trigger(wrapper, range).trigger('click');
-    await flushPromises();
-  };
-  const day = (wrapper: ReturnType<typeof make>, value: string) => wrapper.get(`[data-day="${value}"]`);
+  const day = (wrapper: VueWrapper, value: string): Promise<void> => press(wrapper, `[data-day="${value}"]`);
 
-  it('turns the days picked into instants of the agent\'s zone, the last day included, and shows each range on its button and as a chip', async () => {
+  it('turns the days picked into instants of the zone of the agent, the last day included, and says the range on the button', async () => {
     setDisplayTimeZone('America/Santiago');
-    const wrapper = make();
-    expect(trigger(wrapper, 'created').text()).toBe('Creado');
-    expect(trigger(wrapper, 'solved').text()).toBe('Resuelto');
-    await openRange(wrapper, 'created');
-    await day(wrapper, '2026-11-01').trigger('click');
+    const wrapper = make({ filters: { sort: 'triage' } });
+    await open(wrapper, 'created');
+    expect(document.activeElement?.getAttribute('data-day')).toBe('2026-11-20');
+    await day(wrapper, '2026-11-01');
     expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', createdFrom: '2026-11-01T03:00:00.000Z' });
 
     const ranged = make({ filters: { sort: 'triage', createdFrom: '2026-11-01T03:00:00.000Z', createdTo: '2026-12-01T03:00:00.000Z', solvedTo: '2026-12-01T03:00:00.000Z' } });
-    expect(trigger(ranged, 'created').text()).toBe('Creado: 1 nov 2026 – 30 nov 2026');
-    expect(trigger(ranged, 'solved').text()).toBe('Resuelto: hasta 30 nov 2026');
-    await openRange(ranged, 'solved');
-    await day(ranged, '2026-11-15').trigger('click');
-    expect(lastUpdate(ranged)).toEqual({ sort: 'triage', createdFrom: '2026-11-01T03:00:00.000Z', createdTo: '2026-12-01T03:00:00.000Z', solvedFrom: '2026-11-15T03:00:00.000Z', solvedTo: '2026-12-01T03:00:00.000Z' });
-    expect(ranged.findAll('[data-part="chip"]').map((chip) => chip.text())).toEqual(['Creado: 1 nov 2026 – 30 nov 2026', 'Resuelto: hasta 30 nov 2026']);
+    expect(said(ranged, 'created')).toBe('Creado: 1 nov 2026 – 30 nov 2026');
+    expect(said(ranged, 'solved')).toBe('Resuelto: hasta 30 nov 2026');
   });
 
-  it('keeps a start alone as a range with no end, takes a later day as its end, and starts again from a day picked in a whole range', async () => {
+  it('keeps a start alone as a range with no end, open for its last day, and closes with it', async () => {
     setDisplayTimeZone('UTC');
-    const open = make({ filters: { sort: 'triage', createdFrom: '2026-11-10T00:00:00.000Z' } });
-    expect(trigger(open, 'created').text()).toBe('Creado: desde 10 nov 2026');
-    await openRange(open, 'created');
-    await day(open, '2026-11-25').trigger('click');
-    expect(lastUpdate(open)).toEqual({ sort: 'triage', createdFrom: '2026-11-10T00:00:00.000Z', createdTo: '2026-11-26T00:00:00.000Z' });
-
-    const whole = make({ filters: { sort: 'triage', createdFrom: '2026-11-10T00:00:00.000Z', createdTo: '2026-11-21T00:00:00.000Z' } });
-    await openRange(whole, 'created');
-    await day(whole, '2026-11-05').trigger('click');
-    expect(lastUpdate(whole)).toEqual({ sort: 'triage', createdFrom: '2026-11-05T00:00:00.000Z' });
+    const wrapper = make({ filters: { sort: 'triage' } });
+    await open(wrapper, 'created');
+    await day(wrapper, '2026-11-10');
+    await wrapper.setProps({ filters: { sort: 'triage', createdFrom: '2026-11-10T00:00:00.000Z' } });
+    expect(said(wrapper, 'created')).toBe('Creado: desde 10 nov 2026');
+    await day(wrapper, '2026-11-25');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', createdFrom: '2026-11-10T00:00:00.000Z', createdTo: '2026-11-26T00:00:00.000Z' });
+    expect(wrapper.find('[data-part="calendar"]').exists()).toBe(false);
   });
 
-  it('takes a whole range off with its chip, or with «Limpiar» in the calendar', async () => {
+  it('takes a whole range off with the × of its button, or with «Limpiar» in the calendar', async () => {
     setDisplayTimeZone('UTC');
     const wrapper = make({ filters: { sort: 'triage', createdFrom: '2026-11-01T00:00:00.000Z', createdTo: '2026-12-01T00:00:00.000Z' } });
-    await openRange(wrapper, 'created');
-    await wrapper.get('[data-part="calendar-clear"]').trigger('click');
+    await open(wrapper, 'created');
+    await press(wrapper, '[data-part="calendar-clear"]');
     expect(lastUpdate(wrapper)).toEqual({ sort: 'triage' });
-    await wrapper.get('[data-part="chip-remove"]').trigger('click');
+    await takeOff(wrapper, 'created');
     expect(lastUpdate(wrapper)).toEqual({ sort: 'triage' });
   });
 });
@@ -484,25 +499,24 @@ describe('the tag filters', () => {
   const tags = [{ id: CHURN, name: 'Riesgo de churn', archived: false }, { id: OLD, name: 'Migración', archived: true }];
 
   it('offer every tag of the catalog, an archived one marked, and filter by the tags of the ticket and of its company apart', async () => {
-    const wrapper = make({ tags });
-    expect(await openFilter(wrapper, 'tag')).toEqual(['Riesgo de churn', 'Migración (archivada)']);
+    const wrapper = make({ tags, filters: { sort: 'triage', tagIds: [CHURN] } });
+    expect(said(wrapper, 'tag')).toBe('Etiqueta: Riesgo de churn');
     await pick(wrapper, 'tag', 'Migración (archivada)');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', tagIds: [OLD] });
-    expect(await openFilter(wrapper, 'company-tag')).toEqual(['Riesgo de churn', 'Migración (archivada)']);
-    await pick(wrapper, 'company-tag', 'Riesgo de churn');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', companyTagIds: [CHURN] });
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', tagIds: [CHURN, OLD] });
+    await pick(wrapper, 'companyTag', 'Riesgo de churn');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', tagIds: [CHURN], companyTagIds: [CHURN] });
   });
 
-  it('show a chip per tag that says which filter it is and takes only that tag off', async () => {
-    const wrapper = make({ tags, filters: { sort: 'triage', tagIds: [CHURN], companyTagIds: [OLD] } });
-    expect(wrapper.findAll('[data-part="chip"]').map((chip) => chip.text())).toEqual(['Etiqueta del ticket: Riesgo de churn', 'Etiqueta de la empresa: Migración (archivada)']);
-    await wrapper.findAll('[data-part="chip-remove"]')[0]!.trigger('click');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', companyTagIds: [OLD] });
+  it('are not offered by a product without tags', async () => {
+    const wrapper = make();
+    await press(wrapper, more);
+    expect(wrapper.find('[data-more="tag"]').exists()).toBe(false);
+    expect(wrapper.find('[data-more="companyTag"]').exists()).toBe(false);
   });
 });
 
-// ADR-0118 §10, Q9: a field of the product, then its value by type; each clause a chip; and the columns of chosen fields, which are not filters.
-describe('the custom field filter and columns', () => {
+// ADR-0118 §10, Q9: a field of the product, then its value by type. Each field with a value has a button of its own on the line.
+describe('the custom field filters', () => {
   const PLATFORM = '3d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a01';
   const URGENT = '3d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a02';
   const MODULES = '3d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a03';
@@ -518,52 +532,125 @@ describe('the custom field filter and columns', () => {
     field(NOTES, 'Notas', 'TEXT'),
   ];
 
-  it('offers every field but a TEXT one, and sets «is» on a SELECT and a CHECKBOX', async () => {
+  it('lists every field but a TEXT one behind «Campo personalizado», with the way back', async () => {
     const wrapper = make({ customFields });
-    expect(wrapper.findAll('#filter-field option').map((option) => option.text())).toEqual(['Campo', 'Plataforma', 'Urgente', 'Módulos', 'Puestos']);
-    await wrapper.get('#filter-field').setValue(PLATFORM);
-    await wrapper.get('#filter-field-value').setValue('app');
+    await press(wrapper, more);
+    await press(wrapper, '[data-more="fields"]');
+    expect(wrapper.findAll('[data-more]').map((item) => item.text())).toEqual(['Plataforma', 'Urgente', 'Módulos', 'Puestos']);
+    expect(document.activeElement).toBe(wrapper.get('[data-part="more-back"]').element);
+    await press(wrapper, '[data-part="more-back"]');
+    expect(wrapper.findAll('[data-more]').map((item) => item.text())).toContain('Campo personalizado');
+    expect(document.activeElement).toBe(wrapper.get('[data-more="fields"]').element);
+  });
+
+  it('sets one value on a SELECT or a CHECKBOX and closes, and any of the options of a MULTI_SELECT', async () => {
+    const wrapper = make({ customFields });
+    await pick(wrapper, `field:${PLATFORM}`, 'App móvil');
     expect(lastUpdate(wrapper).customFields).toEqual([{ fieldId: PLATFORM, op: 'is', value: 'app' }]);
-    await wrapper.get('#filter-field').setValue(URGENT);
-    expect(wrapper.findAll('#filter-field-value option').map((option) => option.text())).toEqual(['Cualquiera', 'Sí', 'No']);
-  });
-
-  it('sets «includes» for each option of a MULTI_SELECT, and a range on a NUMBER keeping the other bound', async () => {
-    const wrapper = make({ customFields });
-    await wrapper.get('#filter-field').setValue(MODULES);
-    await pick(wrapper, 'field-options', 'Facturación');
+    await flushPromises();
+    expect(wrapper.find('[data-part="menu-panel"]').exists()).toBe(false);
+    await open(wrapper, `field:${URGENT}`);
+    expect(choices(wrapper, `field:${URGENT}`)).toEqual(['Sí', 'No']);
+    await pick(wrapper, `field:${MODULES}`, 'Facturación');
     expect(lastUpdate(wrapper).customFields).toEqual([{ fieldId: MODULES, op: 'includes', value: 'billing' }]);
-
-    const ranged = make({ customFields, filters: { sort: 'triage', customFields: [{ fieldId: SEATS, op: 'gte', value: '10' }] } });
-    expect((ranged.get('#filter-field').element as HTMLSelectElement).value).toBe(SEATS); // what is on can be changed
-    await ranged.get('#filter-field-to').setValue('20');
-    expect(lastUpdate(ranged).customFields).toEqual([{ fieldId: SEATS, op: 'gte', value: '10' }, { fieldId: SEATS, op: 'lte', value: '20' }]);
-    await ranged.get('#filter-field-from').setValue('');
-    expect(lastUpdate(ranged)).not.toHaveProperty('customFields'); // no bound left: the field's filter is off
   });
 
-  it('shows each clause as a chip in words, which takes that clause alone off; clearing keeps the columns', async () => {
-    const filters = { sort: 'triage' as const, customFields: [{ fieldId: PLATFORM, op: 'is' as const, value: 'app' }, { fieldId: SEATS, op: 'gte' as const, value: '10' }], columns: [NOTES] };
+  it('takes from and to on a NUMBER, each on its own, and goes off with the last one', async () => {
+    const wrapper = make({ customFields, filters: { sort: 'triage', customFields: [{ fieldId: SEATS, op: 'gte', value: '10' }] } });
+    expect(said(wrapper, `field:${SEATS}`)).toBe('Puestos: desde 10');
+    await open(wrapper, `field:${SEATS}`);
+    await wrapper.get('[data-part="bound-to"]').setValue('20');
+    expect(lastUpdate(wrapper).customFields).toEqual([{ fieldId: SEATS, op: 'gte', value: '10' }, { fieldId: SEATS, op: 'lte', value: '20' }]);
+    await wrapper.get('[data-part="bound-from"]').setValue('');
+    expect(lastUpdate(wrapper)).not.toHaveProperty('customFields');
+  });
+
+  it('has a button per field with a value, whose × takes only that field off', async () => {
+    const filters = { sort: 'triage' as const, customFields: [{ fieldId: PLATFORM, op: 'is' as const, value: 'app' }, { fieldId: SEATS, op: 'gte' as const, value: '10' }] };
     const wrapper = make({ customFields, filters });
-    const chips = wrapper.findAll('[data-part="chip"]');
-    expect(chips.map((chip) => chip.text())).toEqual(expect.arrayContaining(['Plataforma: App móvil', 'Puestos: desde 10']));
-    await chips.find((chip) => chip.text().startsWith('Plataforma'))!.get('button').trigger('click');
-    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', customFields: [{ fieldId: SEATS, op: 'gte', value: '10' }], columns: [NOTES] });
-    await wrapper.get('[data-part="clear"]').trigger('click');
-    expect(lastUpdate(wrapper)).toEqual({ ...OPENING_FILTERS, columns: [NOTES] });
+    expect(said(wrapper, `field:${PLATFORM}`)).toBe('Plataforma: App móvil');
+    await takeOff(wrapper, `field:${PLATFORM}`);
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', customFields: [{ fieldId: SEATS, op: 'gte', value: '10' }] });
   });
 
-  it('chooses the columns among every field, without a chip', async () => {
-    const wrapper = make({ customFields });
-    expect(await openFilter(wrapper, 'columns')).toEqual(['Plataforma', 'Urgente', 'Módulos', 'Puestos', 'Notas']);
-    await pick(wrapper, 'columns', 'Notas');
-    expect(lastUpdate(wrapper).columns).toEqual([NOTES]);
-    expect(make({ customFields, filters: { sort: 'triage', columns: [NOTES] } }).findAll('[data-part="chip"]')).toHaveLength(0);
+  it('still says a clause while the catalog is not known, and lets it go', async () => {
+    const wrapper = make({ filters: { sort: 'triage', customFields: [{ fieldId: PLATFORM, op: 'is', value: 'app' }] } });
+    expect(said(wrapper, `field:${PLATFORM}`)).toBe('Campo personalizado: app');
+    await takeOff(wrapper, `field:${PLATFORM}`);
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage' });
+  });
+});
+
+// ADR-0159 §5: beside an open ticket and on a phone the filters wait behind «Filtros», in a sheet, whatever does not fit the line.
+describe('the sheet of filters', () => {
+  const toggle = '[data-part="toggle"]';
+  const row = (wrapper: VueWrapper, id: string) => wrapper.get(`[data-row="${id}"]`);
+  const rows = (wrapper: VueWrapper): string[] => wrapper.findAll('[data-row]').map((one) => one.text());
+  const opened = async (props: Record<string, unknown> = {}): Promise<VueWrapper> => {
+    const wrapper = make(props);
+    await press(wrapper, toggle);
+    return wrapper;
+  };
+
+  it('opens from «Filtros», which says how many filters it holds that are on, and not those in sight beside it', () => {
+    const filters = { sort: 'triage', priorities: ['LOW', 'HIGH'], sources: ['EMAIL'], breached: true, number: 'IBU-7' };
+    const button = make({ filters }).get(toggle);
+    expect(button.get('[data-part="toggle-count"]').text()).toBe('2');
+    expect(button.attributes('aria-haspopup')).toBe('dialog');
+    expect(make().get(toggle).find('[data-part="toggle-count"]').exists()).toBe(false);
   });
 
-  it('offers neither without custom fields', () => {
-    const wrapper = make();
-    expect(wrapper.find('#filter-field').exists()).toBe(false);
-    expect(wrapper.find('#filter-columns').exists()).toBe(false);
+  it('lists every filter with its value, and the order only where the page asks for it', async () => {
+    const wrapper = await opened({ filters: { sort: 'triage', priorities: ['URGENT', 'HIGH', 'LOW'] }, tabs: false, withSort: true });
+    expect((wrapper.get('dialog').element as HTMLDialogElement).open).toBe(true);
+    expect(rows(wrapper)).toEqual([
+      expect.stringMatching(/^Orden.*Prioridad, luego la que más espera$/),
+      expect.stringMatching(/^Asignado.*Cualquiera$/),
+      expect.stringMatching(/^Prioridad.*Urgente, Alta, Baja$/),
+      expect.stringMatching(/^Tema.*Cualquiera$/),
+      expect.stringMatching(/^Canal.*Cualquiera$/),
+      expect.stringMatching(/^Equipo.*Cualquiera$/),
+      expect.stringMatching(/^Creado.*Cualquier fecha$/),
+      expect.stringMatching(/^Resuelto.*Cualquier fecha$/),
+    ]);
+    expect((await opened()).find('[data-row="sort"]').exists()).toBe(false);
+  });
+
+  it('opens the choices of a row in its place, applies each one at once, and goes back to its row', async () => {
+    const wrapper = await opened();
+    await press(wrapper, '[data-row="priority"] button');
+    expect(wrapper.get('dialog h2').text()).toBe('Prioridad');
+    expect(wrapper.find('[data-row]').exists()).toBe(false);
+    expect(document.activeElement).toBe(wrapper.get('[data-part="sheet-back"]').element);
+    await wrapper.findAll('dialog [data-part="choice"]')[1]!.get('input').setValue(true);
+    expect(lastUpdate(wrapper)).toEqual({ ...OPENING_FILTERS, priorities: ['HIGH'] });
+    await press(wrapper, '[data-part="sheet-back"]');
+    expect(wrapper.get('dialog h2').text()).toBe('Filtros');
+    expect(document.activeElement).toBe(row(wrapper, 'priority').get('button').element);
+  });
+
+  it('orders the list from its row', async () => {
+    const wrapper = await opened({ withSort: true });
+    await press(wrapper, '[data-row="sort"] button');
+    await wrapper.findAll('dialog [data-part="choice"]')[2]!.get('input').setValue(true);
+    expect(lastUpdate(wrapper)).toEqual({ ...OPENING_FILTERS, sort: 'oldest' });
+  });
+
+  it('takes a filter with nothing to choose off from its own row', async () => {
+    const wrapper = await opened({ tabs: false, filters: { sort: 'triage', statuses: ['NEW'] } });
+    expect(row(wrapper, 'status').text()).toContain('Nuevo');
+    await press(wrapper, '[data-row="status"] button');
+    expect(lastUpdate(wrapper)).toEqual(OPENING_FILTERS);
+  });
+
+  it('clears every filter and stays, and closes with «Ver tickets»', async () => {
+    const wrapper = await opened({ filters: { sort: 'triage', priorities: ['LOW'] } });
+    await press(wrapper, '[data-part="sheet-clear"]');
+    expect(lastUpdate(wrapper)).toEqual(OPENING_FILTERS);
+    expect((wrapper.get('dialog').element as HTMLDialogElement).open).toBe(true);
+    const show = wrapper.get('[data-part="sheet-show"]');
+    expect(show.text()).toBe('Ver tickets');
+    await show.trigger('click');
+    expect((wrapper.get('dialog').element as HTMLDialogElement).open).toBe(false);
   });
 });
