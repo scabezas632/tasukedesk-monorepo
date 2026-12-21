@@ -1,0 +1,98 @@
+import type { Binary } from '../../persistence/uuid-binary.js';
+import { isOpenEscalationState, levelSlaBreachAtOf } from '../../../../escalations/domain/escalation.js';
+import { toAggregate } from '../../../../escalations/infrastructure/persistence/escalation.mapper.js';
+import type { EscalationDoc } from '../../../../escalations/infrastructure/persistence/escalation.schema.js';
+import { levelAtRiskAtOf } from '../../../../escalations/domain/level-sla.js';
+import { calendarOf } from '../../../../products/domain/product-sla.js';
+import type { ProductSlaSettings } from '../../../../products/domain/product-sla.js';
+import type { Migration, MigrationDb } from '../migration.js';
+
+/** Frozen with the migration: the names and words as they were when it was written. */
+const ESCALATIONS = 'escalations';
+const TICKETS = 'tickets';
+const PRODUCTS = 'products';
+/** The rank of a priority in the ticket lists, URGENT first (what the copy of the first ticket stores). */
+const PRIORITY_RANK: Readonly<Record<string, number>> = { URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 };
+const BATCH = 200;
+
+/** The calendars of the products, read once each: `null` for a product that has no readable one (its clocks then have no at-risk instant). */
+type Calendars = Map<string, ReturnType<typeof calendarOf> | null>;
+
+/**
+ * ADR-0161 §8, §9, §10: fills, on every escalation already stored (open and closed, of every tenant of the location), the fields the new filters and orders read:
+ * `levelSlaBreachAt` and `levelSlaAtRiskAt` (computed by the aggregate's own functions over the stored clocks, with the working calendar of the escalation's
+ * product: the same arithmetic the application uses, none reimplemented here) and `firstTicket` (the priority rank, subject and version of `ticketIds[0]`, read
+ * from its ticket). By batches in `_id` order. Idempotent and safe after a crash: the instants are only written on the version they were computed from (a save in between
+ * keeps its own), and the copy only where it is absent, of another ticket or of an older version. Never touches `version` or any other field. A row with clocks it cannot read keeps both instants `null`,
+ * and one whose ticket is gone keeps no copy: neither fails the migration.
+ */
+export const escalationQueueOrder: Migration = {
+  id: '2026-12-21-001-escalation-queue-order',
+  target: 'organization',
+  async up(db: MigrationDb): Promise<void> {
+    const calendars: Calendars = new Map();
+    let after: unknown;
+    for (;;) {
+      const docs = await db
+        .collection<EscalationDoc>(ESCALATIONS)
+        .find(after === undefined ? {} : { _id: { $gt: after } } as never)
+        .sort({ _id: 1 })
+        .limit(BATCH)
+        .toArray();
+      if (docs.length === 0) return;
+      await fill(db, docs, calendars);
+      after = docs.at(-1)?._id;
+      if (docs.length < BATCH) return;
+    }
+  },
+};
+
+async function calendarOfProduct(db: MigrationDb, productId: Binary, calendars: Calendars): Promise<ReturnType<typeof calendarOf> | null> {
+  const key = productId.toString('hex');
+  const known = calendars.get(key);
+  if (known !== undefined) return known;
+  const product = await db.collection<{ sla?: ProductSlaSettings | null }>(PRODUCTS).findOne({ _id: productId }, { projection: { sla: 1 } });
+  let calendar: ReturnType<typeof calendarOf> | null;
+  try {
+    calendar = product?.sla === null || product?.sla === undefined ? null : calendarOf(product.sla);
+  } catch {
+    calendar = null; // stored settings that are not valid: no calendar, no at-risk instant
+  }
+  calendars.set(key, calendar);
+  return calendar;
+}
+
+async function fill(db: MigrationDb, docs: EscalationDoc[], calendars: Calendars): Promise<void> {
+  const firsts = docs.flatMap((doc) => (doc.ticketIds[0] === undefined ? [] : [doc.ticketIds[0]]));
+  const tickets = new Map(
+    (await db.collection(TICKETS).find({ _id: { $in: firsts } } as never, { projection: { version: 1, priority: 1, 'pii.subject': 1 } }).toArray()).map((ticket) => [(ticket._id as unknown as Binary).toString('hex'), ticket] as const),
+  );
+  const writes = [];
+  for (const doc of docs) {
+    let breachAt: Date | null;
+    let atRiskAt: Date | null = null;
+    try {
+      const snapshot = toAggregate(doc).toSnapshot();
+      breachAt = levelSlaBreachAtOf(snapshot);
+      const sla = snapshot.legs.at(-1)?.sla ?? null;
+      const calendar = sla === null ? null : await calendarOfProduct(db, doc.productId, calendars);
+      if (sla !== null && calendar !== null && isOpenEscalationState(snapshot.state) && !snapshot.levelSlaSuspended) atRiskAt = levelAtRiskAtOf(sla, calendar);
+    } catch {
+      breachAt = null; // clocks or settings it cannot read: both instants stay null (the row is not a failure)
+      atRiskAt = null;
+    }
+    writes.push({ updateOne: { filter: { _id: doc._id, version: doc.version }, update: { $set: { levelSlaBreachAt: breachAt, levelSlaAtRiskAt: atRiskAt } } } });
+    const first = doc.ticketIds[0];
+    const ticket = first === undefined ? undefined : tickets.get(first.toString('hex'));
+    if (first !== undefined && ticket !== undefined && typeof ticket.version === 'number' && PRIORITY_RANK[String(ticket.priority)] !== undefined) {
+      const subject = (ticket as { pii?: { subject?: unknown } }).pii?.subject;
+      writes.push({
+        updateOne: {
+          filter: { _id: doc._id, $or: [{ firstTicket: { $exists: false } }, { 'firstTicket.ticketId': { $ne: first } }, { 'firstTicket.version': { $lt: ticket.version } }] },
+          update: { $set: { firstTicket: { ticketId: first, version: ticket.version, priorityRank: PRIORITY_RANK[String(ticket.priority)], pii: { subject: typeof subject === 'string' && subject !== '' ? subject : null } } } },
+        },
+      });
+    }
+  }
+  if (writes.length > 0) await db.collection(ESCALATIONS).bulkWrite(writes, { ordered: false });
+}
