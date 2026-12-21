@@ -36,21 +36,20 @@ async function twoTickets(world: Workspace): Promise<[{ id: string; number: stri
 }
 
 test.describe('the box of an inbox row', () => {
-  // Beside a ticket a list of up to 62 rem folds the box away until it is wanted; a wider one, beside a ticket or not, always shows it.
-  for (const [name, width, beside, folds] of [['beside an open ticket', 1440, true, true], ['in a list over 62 rem beside an open ticket', 1920, true, false], ['in the wide list', 1600, false, false]] as const) {
-    test(`keeps the priority code in sight on hover, focus and selection, and shows the box then, ${name}`, async ({ page }) => {
+  // The box has its column at every width and always shows: nothing on the row appears only on hover (ADR-0159 §3).
+  for (const [name, width, beside] of [['beside an open ticket', 1440, true], ['in a list over 62 rem beside an open ticket', 1920, true], ['in the wide list', 1600, false]] as const) {
+    test(`keeps the box and the priority code in sight at rest, on hover, focus and selection, ${name}`, async ({ page }) => {
       const world = await seedWorkspace();
       const [first, second] = await twoTickets(world);
       await page.setViewportSize({ width, height: 900 });
       await signIn(page, world.agent);
       if (beside) await openBeside(page, first);
       const target = row(page, second.id);
-      /** The pointer off the list and the focus off the row: only what the state itself does shows the box. */
+      /** The pointer off the list and the focus off the row: the row at rest. */
       const leave = async (): Promise<void> => {
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         await page.mouse.move(0, 0);
       };
-      const atRest = folds ? '0' : '1';
 
       await test.step('the box has a column of its own before the tape', async () => {
         const [checkCell, tapeCell] = [await cell(target).boundingBox(), await target.locator('td.row__tape').boundingBox()];
@@ -62,21 +61,21 @@ test.describe('the box of an inbox row', () => {
 
       await test.step('at rest', async () => {
         await leave();
-        await expect(cell(target)).toHaveCSS('opacity', atRest);
+        await expect(cell(target)).toHaveCSS('opacity', '1');
       });
       await test.step('on hover', async () => {
         await target.hover();
         await expect(cell(target)).toHaveCSS('opacity', '1');
         await expectCodeInSight(target);
         await leave();
-        await expect(cell(target)).toHaveCSS('opacity', atRest);
+        await expect(cell(target)).toHaveCSS('opacity', '1');
       });
       await test.step('on focus', async () => {
         await target.locator('[data-part="number"]').focus();
         await expect(cell(target)).toHaveCSS('opacity', '1');
         await expectCodeInSight(target);
         await leave();
-        await expect(cell(target)).toHaveCSS('opacity', atRest);
+        await expect(cell(target)).toHaveCSS('opacity', '1');
       });
       await test.step('on selection, and on every other row while one is marked', async () => {
         await box(target).click();
@@ -88,7 +87,7 @@ test.describe('the box of an inbox row', () => {
         await box(target).click();
         await expect(box(target)).not.toBeChecked();
         await leave();
-        await expect(cell(target)).toHaveCSS('opacity', atRest);
+        await expect(cell(target)).toHaveCSS('opacity', '1');
       });
     });
   }
@@ -390,7 +389,7 @@ test.describe('the list while it loads for the first time', () => {
         return { first: share('[data-part="placeholder-bar"]'), second: share('.placeholder-bar--second') };
       }),
     );
-    expect(shares.slice(0, 3)).toEqual([{ first: 70, second: 40 }, { first: 50, second: 40 }, { first: 60, second: 40 }]);
+    expect(shares.slice(0, 3)).toEqual([{ first: 70, second: 35 }, { first: 50, second: 35 }, { first: 60, second: 35 }]);
   });
 
   test('keeps the keyboard on the priority sort while the list loads and when it arrives', async ({ page }) => {

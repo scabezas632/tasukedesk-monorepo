@@ -224,6 +224,12 @@ test.describe('the kanban board of the inbox (ADR-0064)', () => {
     await signIn(page, world.agent);
     await openBoard(page);
     await expect(column(page, 'Nuevo').locator('[data-ticket-id]')).toHaveCount(12);
+    // An empty status is a strip, so the board is wider than the window only with its columns open.
+    const folded = page.locator('section[data-status-id] [data-part="toggle"][aria-expanded="false"]');
+    for (let left = await folded.count(); left > 0; left -= 1) {
+      await folded.first().click();
+      await expect(folded).toHaveCount(left - 1);
+    }
 
     /** How far each scroller overflows its box, in pixels: what it can scroll. */
     const overflow = () =>
