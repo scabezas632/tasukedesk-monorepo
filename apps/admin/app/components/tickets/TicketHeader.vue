@@ -491,6 +491,11 @@ defineExpose({ settle, settleCopy });
   padding-block-end: var(--space-3);
 }
 
+/* The history link ends the text with room of its own under the words, so the facts need no more between them. */
+.head__main:has(~ .head__facts) {
+  padding-block-end: 0;
+}
+
 .head__main {
   display: grid;
   gap: var(--space-2);
@@ -663,5 +668,13 @@ defineExpose({ settle, settleCopy });
 
 .head__history:hover {
   color: var(--color-action-hover);
+}
+
+/* With a mouse the links under the subject are as tall as a compact control, not as a touch target: beside the seal the header is long, and the first message must start on the first screen. */
+@media (hover: hover) and (pointer: fine) {
+  .head__history,
+  .head__who .btn--link {
+    min-height: var(--control-height);
+  }
 }
 </style>
