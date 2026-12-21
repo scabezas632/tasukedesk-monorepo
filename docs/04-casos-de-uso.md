@@ -496,7 +496,8 @@ bandeja se muestra como tabla, y avisa cuando los resultados vienen del modo red
 categorías abiertas. Los resueltos y los cerrados están en sus pestañas. Un número exacto y el historial de un cliente
 buscan en todos los estados; un texto busca en la pestaña abierta. Es una regla del panel: `GET /v1/tickets` sin
 `statusCategory` sigue devolviendo todos. Las pestañas, «Vencidos» y «En riesgo» toman sus conteos de
-`GET /v1/tickets/status-counts`.
+`GET /v1/tickets/status-counts`. Si un filtro no encuentra nada en «Activos», la lista y el tablero dicen que ningún ticket
+activo coincide y proponen mirar entre los resueltos y los cerrados, que no se contaron.
 
 **Motor de búsqueda** (`GetTicketSearchEngine` y `ChooseTicketSearchEngine`, `GET|PUT /v1/ticket-search/engine`): solo el
 administrador de la organización (`TENANT_ADMIN`, `platformAdmin` en el panel: Plataforma › Búsqueda de tickets), en los dos

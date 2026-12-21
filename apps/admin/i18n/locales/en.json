@@ -1905,7 +1905,9 @@
     },
     "noResults": {
       "title": "No ticket matches",
-      "text": "Try other filters or clear them."
+      "text": "Try other filters or clear them.",
+      "activeTitle": "No active ticket matches",
+      "activeText": "Try other filters, or look among the solved and closed ones."
     },
     "empty": {
       "inbox": {

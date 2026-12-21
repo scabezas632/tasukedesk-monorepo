@@ -272,8 +272,9 @@ export function withNumber(filters: Filters, number: string | undefined, view: V
 /** Whether the statuses chosen are more than one and not «Activos»: no tab says them, so they read as a filter (ADR-0159 §2). */
 const mixesStatuses = (statuses: readonly StatusCategoryName[] | undefined): boolean => on(statuses) && statuses.length > 1 && !areStatuses(statuses, ACTIVE_CATEGORIES);
 
-/** Whether any filter narrows the list. The sort is not a filter, nor are the columns or the statuses of one tab. */
-export const hasFilters = (filters: Filters): boolean => narrows(filters) || mixesStatuses(filters.statuses);
+/** Whether any filter narrows the list. The sort is not a filter, nor are the columns or the statuses of one tab; without `tabs` to say it (the board), any status but «Activos» is one. */
+export const hasFilters = (filters: Filters, { tabs = true }: { readonly tabs?: boolean } = {}): boolean =>
+  narrows(filters) || mixesStatuses(filters.statuses) || (!tabs && on(filters.statuses) && !areStatuses(filters.statuses, ACTIVE_CATEGORIES));
 
 /** ADR-0159 §4: the filters as the board takes them. «Activos» narrows the table only: the board keeps a column for every status, the solved and closed ones folded. */
 export function boardFilters(filters: Filters): Filters {

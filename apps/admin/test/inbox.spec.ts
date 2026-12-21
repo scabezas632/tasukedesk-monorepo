@@ -203,7 +203,7 @@ test.describe('the inbox', () => {
 
     await test.step('with nothing left to show it says so and offers to clear the filters', async () => {
       await pickFilter(page, 'topic', 'Acceso');
-      await expect(page.getByText(message('inbox.noResults.title'))).toBeVisible();
+      await expect(page.getByText(message('inbox.noResults.activeTitle'))).toBeVisible();
       await expect(page.locator('[data-part="tasu"]')).toHaveAttribute('src', '/brand/tasu-searching.webp');
       await page.locator('.state').getByRole('button', { name: message('inbox.filters.clear') }).click();
       await expect(row(page, low.number)).toBeVisible();

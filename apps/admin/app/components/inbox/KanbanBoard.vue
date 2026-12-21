@@ -47,7 +47,7 @@ const props = withDefaults(
   }>(),
   { assignments: undefined, selection: undefined, announcement: undefined, breachedOf: undefined, readOnly: false },
 );
-defineSlots<{ empty?: () => unknown }>();
+defineSlots<{ empty?: (props: { uncounted: boolean }) => unknown }>();
 const { t, te } = useI18n();
 
 /** Every card on the board: the workflow versions of their tickets are read ahead, so a drag knows its destinations at once. */
@@ -65,6 +65,9 @@ const nothing = computed(() => {
   const counted = columns.filter((column) => column.count !== undefined);
   return counted.length > 0 && counted.every((column) => column.count?.count === 0) && columns.every((column) => column.collapsed && props.board.state.open[column.status.id] === undefined);
 });
+
+/** Some column on screen is not counted (a folded solved or closed one), so it may hold tickets: the words of an empty board must not deny them. */
+const uncounted = computed(() => props.board.columns.value.some((column) => column.count === undefined));
 
 const columnsElement = useTemplateRef<HTMLElement>('columns');
 const archived = computed(() => new Set(props.board.columns.value.filter((column) => column.archived).map((column) => column.status.id)));
@@ -233,7 +236,10 @@ function check(item: TicketListItem, range: boolean): void {
         v-if="nothing"
         class="kanban__empty"
       >
-        <slot name="empty" />
+        <slot
+          name="empty"
+          :uncounted="uncounted"
+        />
       </div>
     </div>
   </div>

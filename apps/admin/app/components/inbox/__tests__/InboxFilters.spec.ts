@@ -104,6 +104,11 @@ describe('the line of filters', () => {
     await press(wrapper, '[data-part="clear"]');
     expect(lastUpdate(wrapper)).toEqual({ ...OPENING_FILTERS, sort: 'priority', columns: ['f1'] });
   });
+
+  it('offers to clear the one status of the board, which has no tabs to change it with', () => {
+    expect(make({ tabs: false, filters: { sort: 'triage', statuses: ['OPEN'] } }).find('[data-part="clear"]').exists()).toBe(true);
+    expect(make({ filters: { sort: 'triage', statuses: ['OPEN'] } }).find('[data-part="clear"]').exists()).toBe(false);
+  });
 });
 
 describe('«Más filtros»', () => {

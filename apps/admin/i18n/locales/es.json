@@ -1905,7 +1905,9 @@
     },
     "noResults": {
       "title": "Ningún ticket coincide",
-      "text": "Prueba con otros filtros o límpialos."
+      "text": "Prueba con otros filtros o límpialos.",
+      "activeTitle": "Ningún ticket activo coincide",
+      "activeText": "Prueba con otros filtros, o mira entre los resueltos y los cerrados."
     },
     "empty": {
       "inbox": {

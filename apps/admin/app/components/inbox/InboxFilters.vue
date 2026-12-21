@@ -56,7 +56,7 @@ const fields = useFilterFields(() => props);
 const adding = ref<string>();
 const onLine = computed(() => fields.value.filter((field) => field.place === 'line' || field.said.length > 0 || field.id === adding.value));
 const active = computed(() => fields.value.filter((field) => field.said.length > 0).length);
-const clearable = computed(() => hasFilters(props.filters) || props.searchText !== undefined);
+const clearable = computed(() => hasFilters(props.filters, { tabs: props.tabs }) || props.searchText !== undefined);
 const change = (filters: Filters): void => emit('update:filters', filters);
 
 const pills = useTemplateRef<Array<{ $props: { field: FilterField }; open: (back: HTMLElement | null) => void; focus: () => void }>>('pills');

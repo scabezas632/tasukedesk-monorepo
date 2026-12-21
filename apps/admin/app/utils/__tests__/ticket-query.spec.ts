@@ -184,6 +184,14 @@ describe('the filters of the inbox in the address', () => {
     expect(hasFilters({ ...DEFAULT_FILTERS, topicIds: [ID], topicScope: 'subtree' })).toBe(true);
     expect(hasFilters({ ...DEFAULT_FILTERS, priorities: [] })).toBe(false);
   });
+
+  it('counts any status but «Activos» as a filter where there are no tabs to say it (the board)', () => {
+    expect(hasFilters({ ...DEFAULT_FILTERS, statuses: ['OPEN'] }, { tabs: false })).toBe(true);
+    expect(hasFilters({ ...DEFAULT_FILTERS, statuses: ['SOLVED', 'CLOSED'] }, { tabs: false })).toBe(true);
+    expect(hasFilters(OPENING_FILTERS, { tabs: false })).toBe(false);
+    expect(hasFilters(DEFAULT_FILTERS, { tabs: false })).toBe(false);
+    expect(hasFilters({ ...OPENING_FILTERS, topicIds: [ID] }, { tabs: false })).toBe(true);
+  });
 });
 
 describe('the request to the BFF for a view', () => {

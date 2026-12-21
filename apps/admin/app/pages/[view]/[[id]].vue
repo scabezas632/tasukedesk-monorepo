@@ -463,7 +463,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
 const today = computed(() => plannerDate(now.value, locale.value));
 const productPrefix = computed(() => productList.value.find((product) => product.id === productId.value)?.prefix ?? '')
-const filtered = computed(() => hasFilters(filters.value) || searching.value);
+const filtered = computed(() => hasFilters(filters.value, { tabs: layout.value === 'table' }) || searching.value);
+/** The words of a list with filters and no tickets: over «Activos» they speak of the active ones only, since the solved and closed ones may match and have no count. */
+const noMatch = (activeOnly: boolean): { title: string; description: string } => (activeOnly ? { title: t('inbox.noResults.activeTitle'), description: t('inbox.noResults.activeText') } : { title: t('inbox.noResults.title'), description: t('inbox.noResults.text') });
 /** The tab of one category, by name: its empty list says so, and not that the inbox is at zero. */
 const oneStatus = computed(() => {
   const tab = tabOf(filters.value.statuses);
@@ -636,13 +638,12 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
           :selected-id="activeId"
           :breached-of="counts?.breachedOf"
         >
-          <template #empty>
+          <template #empty="{ uncounted }">
             <UiState
               v-if="filtered"
               kind="empty"
               pose="searching"
-              :title="t('inbox.noResults.title')"
-              :description="t('inbox.noResults.text')"
+              v-bind="noMatch(uncounted)"
             >
               <template #actions>
                 <UiButton
@@ -775,8 +776,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
               v-else-if="filtered"
               kind="empty"
               pose="searching"
-              :title="t('inbox.noResults.title')"
-              :description="t('inbox.noResults.text')"
+              v-bind="noMatch(hasTabs && tabOf(filters.statuses) === 'ACTIVE')"
             >
               <template #actions>
                 <UiButton

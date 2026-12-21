@@ -54,6 +54,8 @@ let ready: Ref<boolean>;
 let poll: (() => void) | undefined;
 /** The tickets of the list, by the statuses asked for. */
 let listed: (statuses: unknown) => ReturnType<typeof item>[];
+/** Every count, when it is not the usual ones. */
+let counted: number | undefined;
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -68,13 +70,14 @@ beforeEach(() => {
   ready = ref(true);
   poll = undefined;
   listed = () => [item('tk1', 'UNO-1'), item('tk2', 'UNO-2')];
+  counted = undefined;
   const api = vi.fn((url: string, options?: { query?: Record<string, unknown>; method?: string; body?: Record<string, unknown> }) => {
     const query = options?.query ?? {};
     calls.push({ url, query, method: options?.method, body: options?.body });
     if (url === '/api/tickets/search') return Promise.resolve({ items: [item('tk9', 'UNO-9')], degraded: false, truncated: false });
     if (url === '/api/tickets/status-counts') {
       const ids = typeof query.statusIds === 'string' ? query.statusIds.split(',') : [];
-      return Promise.resolve({ counts: ids.map((statusId) => ({ statusId, count: query.breached === 'true' ? 1 : query.slaAtRiskOnly === 'true' ? 0 : statusId === 's-open' ? 3 : 2, capped: false })) });
+      return Promise.resolve({ counts: ids.map((statusId) => ({ statusId, count: counted ?? (query.breached === 'true' ? 1 : query.slaAtRiskOnly === 'true' ? 0 : statusId === 's-open' ? 3 : 2), capped: false })) });
     }
     return Promise.resolve({ items: listed(query.statusCategory), nextCursor: null });
   });
@@ -166,6 +169,36 @@ describe('the tabs of the inbox', () => {
     expect(wrapper.get('.queue-sheet').text()).toContain(es.inbox.empty.inbox.title);
     expect(tab(wrapper, 'ACTIVE').attributes('aria-pressed')).toBe('true');
     wrapper.unmount();
+  });
+
+  // «Resuelto» and «Cerrado» have no count, so «Ningún ticket coincide» would deny what may be a press away.
+  it.each([
+    ['a filter over «Activos»', { priority: 'URGENT', status: ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD'] }],
+    ['a filter on the board, whose solved columns are folded', { priority: 'URGENT', layout: 'kanban' }],
+  ])('says that no ACTIVE ticket matches, and where else to look, with %s', async (_, query) => {
+    listed = () => [];
+    counted = 0;
+    route.query = query;
+    const wrapper = mountPage();
+    await flushPromises();
+    const words = wrapper.get('.state--empty').text();
+    expect(words).toContain('Ningún ticket activo coincide');
+    expect(words).toContain('Prueba con otros filtros, o mira entre los resueltos y los cerrados.');
+    expect(words).toContain('Limpiar');
+  });
+
+  it.each([
+    ['the filters look in every status', { priority: 'URGENT', status: ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'] }],
+    ['the board has only the column of the status chosen', { status: 'OPEN', layout: 'kanban' }],
+  ])('says that no ticket matches when %s', async (_, query) => {
+    listed = () => [];
+    counted = 0;
+    route.query = query;
+    const wrapper = mountPage();
+    await flushPromises();
+    const words = wrapper.get('.state--empty').text();
+    expect(words).toContain('Ningún ticket coincide');
+    expect(words).toContain('Limpiar');
   });
 
   it('are counted again with the list, and once the statuses of the product are read', async () => {
