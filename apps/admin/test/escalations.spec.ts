@@ -331,6 +331,9 @@ test.describe('the escalations', () => {
     await page.goto('/escalations');
     await expect(page.locator('[data-part="escalation-queue"] tbody tr')).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the queue does not scroll sideways').toBe(true);
+    const queued = page.locator('[data-part="escalation-queue"] tbody tr');
+    const [rowBox, tapeBox] = [await queued.boundingBox(), await queued.locator('.row__tape .tape').boundingBox()];
+    expect(Math.abs((tapeBox?.x ?? -9) - (rowBox?.x ?? 9)), 'the tape is flush with the edge of the list').toBeLessThanOrEqual(1);
     await page.locator('[data-part="escalation-queue"] tbody tr').getByRole('link', { name: ticket.number }).click();
     await expect(card(page, tomas.teamName)).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the escalation does not scroll sideways').toBe(true);

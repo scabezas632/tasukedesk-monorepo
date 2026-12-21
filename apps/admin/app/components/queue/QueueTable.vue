@@ -93,12 +93,12 @@ const tableAttrs = computed(() => Object.fromEntries(Object.entries(attrs).filte
     margin-inline: var(--space-2);
   }
 
-  .queue-sheet--rows .queue-table,
-  .queue-sheet--rows .queue-table tbody {
+  :where(.queue-sheet--rows) .queue-table,
+  :where(.queue-sheet--rows) .queue-table tbody {
     display: block;
   }
 
-  .queue-sheet--rows .queue-table__head {
+  :where(.queue-sheet--rows) .queue-table__head {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -106,7 +106,7 @@ const tableAttrs = computed(() => Object.fromEntries(Object.entries(attrs).filte
     clip-path: inset(50%);
   }
 
-  .queue-sheet--rows .queue-table :deep(.row) {
+  :where(.queue-sheet--rows) .queue-table :deep(.row) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
@@ -114,23 +114,23 @@ const tableAttrs = computed(() => Object.fromEntries(Object.entries(attrs).filte
     padding-block: var(--space-1);
   }
 
-  .queue-sheet--rows .queue-table :deep(.row > td) {
+  :where(.queue-sheet--rows) .queue-table :deep(.row > td) {
     display: block;
     min-width: 0;
     padding: var(--space-1) var(--space-3);
   }
 
-  .queue-sheet--rows .queue-table :deep(.row > td.row__tape) {
+  :where(.queue-sheet--rows) .queue-table :deep(.row > td.row__tape) {
     grid-area: tape;
   }
 
-  .queue-sheet--rows .queue-table :deep(.row__tape .tape) {
+  :where(.queue-sheet--rows) .queue-table :deep(.row__tape .tape) {
     width: auto;
     min-width: var(--band-width);
   }
 
   /* The summary has two lines at most. */
-  .queue-sheet--rows .queue-table :deep(.row > td.row__summary) {
+  :where(.queue-sheet--rows) .queue-table :deep(.row > td.row__summary) {
     grid-area: summary;
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -141,7 +141,7 @@ const tableAttrs = computed(() => Object.fromEntries(Object.entries(attrs).filte
   }
 
   /* The start of the message is for the row that has no subject. */
-  .queue-sheet--rows .queue-table :deep(.row__subject + .row__excerpt) {
+  :where(.queue-sheet--rows) .queue-table :deep(.row__subject + .row__excerpt) {
     display: none;
   }
 }
